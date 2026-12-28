@@ -83,7 +83,7 @@ import {
   // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 } from "../scripts/gate-select.mjs";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
-import { gitPaths, nearestTests } from "../scripts/nearest-tests.mjs";
+import { gitPaths, nearestTests, selectionInputs } from "../scripts/nearest-tests.mjs";
 import { digestFiles, EXCLUDED, readTree } from "../scripts/digest-preview/select.js";
 import { EXTS as SURFACE_EXTS } from "../scripts/gen-surface.js";
 import { INDEX_PATHSPECS } from "../scripts/gen-test-index.js";
@@ -91,11 +91,14 @@ import { sha256 } from "./helpers/digest.js";
 import { withTmpDir } from "./helpers/tmp.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-// The real checkout is read-only throughout these cases. Take its inventory once, after collection.
+// Only the real checkout is immutable across cases. Temporary trees get fresh selections after edits.
 let files: string[];
+let inputs: ReturnType<typeof selectionInputs>;
 beforeAll(() => {
   files = gitPaths(ROOT, "ls-files", "-z", "--cached", "--others", "--exclude-standard");
+  inputs = selectionInputs(ROOT, files);
 });
+const nearest = (changed: string[]) => nearestTests(ROOT, changed, [], inputs);
 type Pick = { file: string; secs?: number; why?: string; rule?: string };
 const files_ = (l: Pick[]): string[] => l.map((g) => g.file);
 
@@ -1623,7 +1626,7 @@ describe("handTests: the expectations written by hand (RM9.573)", () => {
   });
 
   const planOf = (changed: string[]) => {
-    const p = planTests({ ROOT, changed, files, related: nearestTests(ROOT, changed) });
+    const p = planTests({ ROOT, changed, files, related: nearest(changed), inputs });
     return p as { picked: string[]; unrun: Hand[]; unrunSamples: Pick[] };
   };
   /** A real change that went red outside the session: `run` are in the plan, `said` at least named as not run. */
@@ -1704,7 +1707,7 @@ describe("handTests: the expectations written by hand (RM9.573)", () => {
     const modules = files.filter((f) => /^src\/.*\.ts$/.test(f));
     const changed = [...new Set(["src/impact.ts", ...modules.filter((_, i) => i % 4 === 0)])];
     const p = planOf(changed);
-    const reach = nearestTests(ROOT, changed) as string[];
+    const reach = nearest(changed) as string[];
     const starved: string[] = [];
     let judged = 0;
     for (const f of changed) {
@@ -1803,7 +1806,7 @@ describe("corpusPins", () => {
     const guards = scanningGuards(ROOT, ["examples"], files);
     const pins = new Set(files_(guards.filter((g: { pins: boolean }) => g.pins)));
     for (const file of PIN_SURFACES.keys()) expect(pins.has(file), file).toBe(true);
-    const related = nearestTests(ROOT, ["src/lint.ts"]);
+    const related = nearest(["src/lint.ts"]);
     const cost = Object.fromEntries(surfaces.map((file) => [file, 4]));
     const got = corpusPins([...guards, ...cheap], [...related, ...Object.keys(prices)], PIN_SECS, {
       ...prices,
@@ -1848,7 +1851,7 @@ describe("pins3d: the 3D package's pins, for a change to the core's geometry (RM
     durations: Record<string, number> = {},
     held = new Set<string>(),
     secs = PINS_3D_SECS,
-  ) => pins3d(ROOT, changed, files, durations, held, secs) as Pins;
+  ) => pins3d(ROOT, changed, files, durations, held, secs, [], inputs) as Pins;
   const JOINERY = "src/geometry/joinery.ts";
   const at = (n: string) => `packages/archlang-3d/test/${n}.test.ts`;
 
@@ -1899,7 +1902,7 @@ describe("pins3d: the 3D package's pins, for a change to the core's geometry (RM
 
   it("a change to the package's own src/ takes the pins that import it, and names the rest (RM9.629)", () => {
     const plan = (changed: string[], pins3dSecs = PINS_3D_SECS) =>
-      planTests({ ROOT, changed, files, related: nearestTests(ROOT, changed), pins3dSecs }) as {
+      planTests({ ROOT, changed, files, related: nearest(changed), pins3dSecs, inputs }) as {
         extras: Pick[];
         picked: string[];
         unrun3d: Pick[];
@@ -1911,7 +1914,7 @@ describe("pins3d: the 3D package's pins, for a change to the core's geometry (RM
       const p = plan([f]);
       expect(p.picked, f).toContain(at("site-ground"));
       // Each pin holder that imports the module runs or is named, never neither.
-      const reached = nearestTests(ROOT, [f]);
+      const reached = nearest([f]);
       const want = holders.filter((h) => reached.includes(h));
       expect(want.length, f).toBeGreaterThan(5);
       expect(
@@ -1930,7 +1933,7 @@ describe("pins3d: the 3D package's pins, for a change to the core's geometry (RM
 
   it("planTests adds them beyond --max, moves no other pick, and names each one left out once", () => {
     const run = (pins3dSecs: number) =>
-      planTests({ ROOT, changed: [JOINERY], files, related: nearestTests(ROOT, [JOINERY]), max: 3, pins3dSecs }) as {
+      planTests({ ROOT, changed: [JOINERY], files, related: nearest([JOINERY]), max: 3, pins3dSecs, inputs }) as {
         extras: Pick[];
         picked: string[];
         unrun: Pick[];
@@ -2009,7 +2012,7 @@ describe("scanningGuards (moved from check-quick.mjs, behaviour unchanged)", () 
 
 describe("planTests: what the gate runs for a change set", () => {
   const plan = (changed: string[], related: string[], extra: Record<string, unknown> = {}) =>
-    planTests({ ROOT, changed, files, related, ...extra }) as {
+    planTests({ ROOT, changed, files, related, inputs: extra.ROOT ? undefined : inputs, ...extra }) as {
       own: string[];
       extras: Pick[];
       picked: string[];
@@ -2184,6 +2187,7 @@ describe("planTests: what the gate runs for a change set", () => {
       const pick = (sampleSecs: number) =>
         planTests({
           ROOT,
+          inputs,
           files: inventory,
           changed: ["src/lint/rules/bed-head-at-window.ts"],
           related: [...required, cheap, ...near],
@@ -2208,6 +2212,7 @@ describe("planTests: what the gate runs for a change set", () => {
       expect(SAMPLE_SECS).toBe(80);
       const p = planTests({
         ROOT,
+        inputs,
         files: inventory,
         changed: ["src/lint/rules/bed-head-at-window.ts"],
         related: near,
@@ -2835,6 +2840,63 @@ describe("planTests: what the gate runs for a change set", () => {
       for (const f of TEXT_GUARDS) expect(files).toContain(f);
     }, 30_000);
 
+    it("reads each module once across ranking, helpers, text guards and offline checks", async () => {
+      await withTmpDir((dir) => {
+        const module = "src/message.ts";
+        const helper = "test/helper.ts";
+        const suite = "test/tools-room.test.ts";
+        const tree: Record<string, string> = {
+          ...Object.fromEntries(ALWAYS_GUARDS.map((f: string) => [f, ""])),
+          [module]: 'export const result = { message: "room" };',
+          [helper]: 'import "../src/message.js";',
+          [FIX_TEXTS]: 'import "./helper.js";',
+          [suite]: 'import "./helper.js";',
+          "tools/room/check.mjs": 'import "../../src/message.js";',
+          "src/index.ts": 'export * from "./message.js";',
+        };
+        for (const [file, text] of Object.entries(tree)) {
+          mkdirSync(dirname(join(dir, file)), { recursive: true });
+          writeFileSync(join(dir, file), text);
+        }
+        const inventory = Object.keys(tree);
+        const reads = new Map<string, number>();
+        const snapshot = selectionInputs(dir, inventory, (file: string) => {
+          reads.set(file, (reads.get(file) ?? 0) + 1);
+          return readFileSync(file, "utf8");
+        });
+        const changed = [module];
+        const related = nearestTests(dir, changed, [], snapshot);
+        const imports = snapshot.specs(helper);
+        expect(imports).toEqual(["../src/message.js"]);
+        expect(related).toEqual([FIX_TEXTS, suite]);
+        const p = planTests({ ROOT: dir, files: inventory, related, changed, inputs: snapshot });
+        expect(p.picked).toEqual(expect.arrayContaining([FIX_TEXTS, suite]));
+        expect(p.tools.run[0].why).toContain(module);
+        expect(snapshot.specs(helper)).toBe(imports);
+        expect(composesFixText(dir, module, snapshot)).toContain("message:");
+        for (const f of inventory) expect(reads.get(join(dir, f)), f).toBe(1);
+      });
+    });
+
+    it("sees rewritten helper imports on the next selection in the same tree", async () => {
+      await withTmpDir((dir) => {
+        mkdirSync(join(dir, "test"));
+        mkdirSync(join(dir, "src"));
+        writeFileSync(join(dir, FIX_TEXTS), 'import "./helper.js";');
+        const helper = join(dir, "test/helper.ts");
+        const file = "src/message.ts";
+        writeFileSync(join(dir, file), 'export const result = { hint: "room" };');
+        writeFileSync(helper, 'import "../src/message.js";');
+        expect(composesFixText(dir, file)).toContain("hint:");
+        writeFileSync(helper, 'import "../src/missing.js";');
+        expect(composesFixText(dir, file)).toBeUndefined();
+        const snapshot = selectionInputs(dir);
+        const missing = "src/missing.ts";
+        expect([...guardImports(dir, "test/helper.ts", new Set([missing]), snapshot)]).toEqual([missing]);
+        expect([...guardImports(dir, "test/helper.ts", null, snapshot)]).toEqual([]);
+      });
+    });
+
     // Each source now also runs sample discovery. Give Vitest a turn after each independent plan.
     const fixTexts = (f: string) => whys([f]).filter(([file]) => file === FIX_TEXTS);
     it.each([
@@ -2915,13 +2977,13 @@ describe("planTests: what the gate runs for a change set", () => {
       const ordinary = ["src/axes.ts", "src/chrome-layout.ts", "src/compile-work.ts", "src/cursor.ts", "src/doc.ts"];
       for (const f of ordinary) {
         expect(files, f).toContain(f);
-        expect(composesFixText(ROOT, f), f).toBeUndefined();
+        expect(composesFixText(ROOT, f, inputs), f).toBeUndefined();
         expect(guards([f]), f).toEqual([]);
       }
       // Ceiling: of every src/**/*.ts, the share whose own change wakes lint-fix-texts by its trigger stays
       // under half (measured 120/286 when the import-closure and comment-line narrowings landed).
       const src = files.filter((f) => f.startsWith("src/") && f.endsWith(".ts"));
-      const ctx = { excluded: new Set(), docs: new Set(), root: ROOT };
+      const ctx = { excluded: new Set(), docs: new Set(), root: ROOT, inputs };
       const woken = src.filter((f) => textGuardTrigger(FIX_TEXTS, f, ctx) !== undefined);
       console.info(`lint-fix-texts wakes for ${woken.length}/${src.length} src/**/*.ts`);
       expect(woken.length / src.length).toBeLessThan(0.5);
@@ -2959,15 +3021,15 @@ describe("planTests: what the gate runs for a change set", () => {
       "RR.16 (4): %s composes no fix text for the guard",
       (f) => {
         expect(files, f).toContain(f);
-        expect(composesFixText(ROOT, f), f).toBeUndefined();
+        expect(composesFixText(ROOT, f, inputs), f).toBeUndefined();
         expect(guards([f]), f).not.toContain(FIX_TEXTS);
       },
       10_000,
     );
 
     it("RR.16 (4): no source to read", () => {
-      expect(composesFixText(ROOT, "CHANGELOG.md")).toBeUndefined();
-      expect(composesFixText(ROOT, "src/no-such-module.ts")).toBeUndefined();
+      expect(composesFixText(ROOT, "CHANGELOG.md", inputs)).toBeUndefined();
+      expect(composesFixText(ROOT, "src/no-such-module.ts", inputs)).toBeUndefined();
     });
 
     it("RR.16 (5): opaque-literal-guard wakes on the published IndexNow key and on the error catalogue", () => {
@@ -2990,7 +3052,7 @@ describe("planTests: what the gate runs for a change set", () => {
       const page = "docs/says-no.md";
       const without = files.filter((f) => f !== page);
       const gone = (changed: string[]) =>
-        (planTests({ ROOT, changed, files: without, related: [], gone: [page] }) as { extras: Pick[] }).extras
+        (planTests({ ROOT, changed, files: without, related: [], gone: [page], inputs }) as { extras: Pick[] }).extras
           .filter((e) => e.rule === "textGuards")
           .map((e) => [e.file, e.why]);
       expect(gone([])).toEqual([[DOCS_FLAGS, `a page ${DOCS_FLAGS} reads changed (${page})`]]);

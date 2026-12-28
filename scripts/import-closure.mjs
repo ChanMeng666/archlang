@@ -6,9 +6,7 @@
  * Unlike the ranking walk of `scripts/nearest-tests.mjs`, a comment's import and a type-only one do not count: neither
  * reaches a bundle, and one of either kind joins the core into a single knot. Zero dependencies, plain Node.
  */
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { CODE, resolveSpec } from "./nearest-tests.mjs";
+import { CODE, selectionInputs } from "./nearest-tests.mjs";
 
 /** A string, kept as it is, or a comment. This does not lex regular expressions. A single or double
  * quote in one can pair within its line, and a backtick can pair across lines like a template. */
@@ -25,22 +23,32 @@ const STATIC_IMPORT = /^(?:import|export)\b(?!\s+type\b)(?:[^"'`;()=]*?\bfrom\b)
 /** `import("./x.js")`. */
 const LAZY_IMPORT = /\bimport\(\s*["']([^"'\n]+)["']/g;
 
-/** The specifiers a module's text imports for their values, lazy ones too. */
-export function valueImports(text) {
+// Keep the bindings as well as the specifiers: the tool walk narrows named
+// re-exports while the core and playground walks follow the whole entry.
+function statements(text) {
   const code = uncommented(text);
-  return [...code.matchAll(STATIC_IMPORT), ...code.matchAll(LAZY_IMPORT)].map((m) => m[1]);
+  const eager = [...code.matchAll(STATIC_IMPORT)];
+  const lazy = [...code.matchAll(LAZY_IMPORT)];
+  return { eager, lazy, specs: [...eager, ...lazy].map((m) => m[1]) };
 }
 
-const read = (ROOT, f) => {
+/** The specifiers a module's text imports for their values, lazy ones too. */
+export function valueImports(text) {
+  return statements(text).specs;
+}
+
+function read(inputs, f, scan) {
+  let text;
   try {
-    return readFileSync(join(ROOT, f), "utf8");
+    text = inputs.text(f);
   } catch {
-    return "";
+    return scan ? scan("") : "";
   }
-};
+  return scan ? inputs.derive(f, scan) : text;
+}
 
 /** The repository files `roots` reach, themselves included. Reuse `cache` only within one graph. */
-export function importClosure(ROOT, roots, aliases = {}, { gone, cache, entries } = {}) {
+export function importClosure(ROOT, roots, aliases = {}, { gone, cache, entries, inputs = selectionInputs(ROOT) } = {}) {
   const seen = new Set();
   const queue = [...roots];
   const barrels = new Set();
@@ -49,18 +57,18 @@ export function importClosure(ROOT, roots, aliases = {}, { gone, cache, entries 
     if (seen.has(f)) continue;
     let edges = cache?.get(f);
     if (!edges) {
-      if (!existsSync(join(ROOT, f)) && !gone?.has(f)) continue;
+      if (!inputs.exists(f) && !gone?.has(f)) continue;
       edges = { deps: [], entries: [] };
-      const text = CODE.test(f) ? read(ROOT, f) : "";
-      for (const raw of new Set(valueImports(text))) {
+      const imports = CODE.test(f) ? read(inputs, f, statements) : undefined;
+      for (const raw of new Set(imports?.specs)) {
         const spec = raw.replace(/[?#].*$/, ""); // `?raw`
         const to = Object.hasOwn(aliases, spec)
           ? aliases[spec]
           : spec.startsWith(".")
-            ? resolveSpec(ROOT, f, spec, gone)
+            ? inputs.resolve(f, spec, gone)
             : null;
         if (to === null) continue;
-        const named = entries?.has(to) && namedSources(ROOT, text, spec, to, gone);
+        const named = entries?.has(to) && namedSources(inputs, imports, spec, to, gone);
         if (named) {
           edges.entries.push(to);
           edges.deps.push(...named);
@@ -81,11 +89,10 @@ export function importClosure(ROOT, roots, aliases = {}, { gone, cache, entries 
  * Keep the entry's own imports too (e.g. parse lives in src/index.ts). A namespace,
  * dynamic import or unfamiliar binding falls back to the whole entry.
  */
-function namedSources(ROOT, text, spec, entry, gone) {
-  const code = uncommented(text);
-  if ([...code.matchAll(LAZY_IMPORT)].some((m) => m[1] === spec)) return;
+function namedSources(inputs, imports, spec, entry, gone) {
+  if (imports.lazy.some((m) => m[1] === spec)) return;
   const names = new Set();
-  for (const m of code.matchAll(STATIC_IMPORT)) {
+  for (const m of imports.eager) {
     if (m[1] !== spec) continue;
     const binding = /^import\s*\{([^}]*)\}/.exec(m[0]);
     if (!binding) return;
@@ -93,7 +100,7 @@ function namedSources(ROOT, text, spec, entry, gone) {
   }
   if (!names.size) return;
   const deps = [];
-  for (const m of uncommented(read(ROOT, entry)).matchAll(STATIC_IMPORT)) {
+  for (const m of read(inputs, entry, statements).eager) {
     const list = /^export\s*\{([^}]*)\}/.exec(m[0]);
     if (
       list &&
@@ -107,7 +114,7 @@ function namedSources(ROOT, text, spec, entry, gone) {
       )
     )
       continue;
-    const dep = resolveSpec(ROOT, entry, m[1], gone);
+    const dep = inputs.resolve(entry, m[1], gone);
     if (dep) deps.push(dep);
   }
   return deps;
@@ -118,9 +125,9 @@ const VITE = "playground/vite.config.js";
 const builtFrom = (f) => (f.startsWith("dist/") ? f.replace(/^dist\//, "src/").replace(/\.js$/, ".ts") : f);
 
 /** `playground/vite.config.js`'s aliases, each to the source it is built from. */
-export function playgroundAliases(ROOT) {
+export function playgroundAliases(ROOT, inputs = selectionInputs(ROOT)) {
   const out = {};
-  for (const m of read(ROOT, VITE).matchAll(/^\s*"?([@\w/-]+)"?:\s*resolve\(__dirname,\s*"\.\.\/([^"]+)"\)/gm))
+  for (const m of read(inputs, VITE).matchAll(/^\s*"?([@\w/-]+)"?:\s*resolve\(__dirname,\s*"\.\.\/([^"]+)"\)/gm))
     out[m[1]] = builtFrom(m[2]);
   return out;
 }
@@ -130,17 +137,17 @@ export function playgroundAliases(ROOT) {
  * build entries that decide its chunks, and what the build and the measurement themselves are made of. Empty where
  * there is no playground.
  */
-export function playgroundInputs(ROOT) {
-  if (!existsSync(join(ROOT, VITE))) return new Set();
+export function playgroundInputs(ROOT, inputs = selectionInputs(ROOT)) {
+  if (!inputs.exists(VITE)) return new Set();
   const pages = ["playground/index.html", "playground/embed.html"];
   const scripts = pages.flatMap((p) =>
-    [...read(ROOT, p).matchAll(/<script type="module"[^>]*\bsrc="\/([^"]+)"/g)].map((m) => `playground/${m[1]}`),
+    [...read(inputs, p).matchAll(/<script type="module"[^>]*\bsrc="\/([^"]+)"/g)].map((m) => `playground/${m[1]}`),
   );
   // The entries that split `dist/` into the chunks the page takes. The CLI's are no part of the page.
-  const entries = [...read(ROOT, "tsup.config.ts").matchAll(/"(src\/(?!cli\b)[^"]+\.ts)"/g)].map((m) => m[1]);
+  const entries = [...read(inputs, "tsup.config.ts").matchAll(/"(src\/(?!cli\b)[^"]+\.ts)"/g)].map((m) => m[1]);
   const tools = [VITE, "tsup.config.ts", "scripts/embed-path-size.mjs"];
   return new Set([
-    ...importClosure(ROOT, [...scripts, ...entries, ...tools], playgroundAliases(ROOT)),
+    ...importClosure(ROOT, [...scripts, ...entries, ...tools], playgroundAliases(ROOT, inputs), { inputs }),
     ...pages,
     "package.json",
     "package-lock.json",
@@ -165,11 +172,11 @@ const CORE = "@chanmeng666/archlang";
 const READOUTS = new Set(["compile", "describe", "lint"]);
 
 /** What the 3D package's modules take from the core by value: named imports, `core.x` and `(core as …).x`. */
-export function taken3d(ROOT, files) {
+export function taken3d(ROOT, files, inputs = selectionInputs(ROOT)) {
   const names = new Set();
   for (const f of files) {
     if (!f.startsWith(SRC_3D) || !CODE.test(f)) continue;
-    const text = uncommented(read(ROOT, f));
+    const text = read(inputs, f, uncommented);
     for (const m of text.matchAll(/^import\s*\{([^}]*)\}\s*from\s*["']([^"']+)["']/gm)) {
       if (m[2] !== CORE) continue;
       for (const part of m[1].split(",")) {
@@ -190,10 +197,10 @@ export function taken3d(ROOT, files) {
  * The core modules that decide the geometry the 3D package builds: those that declare what it takes from the core by
  * value (`taken3d`), and all they reach. `files` is the tracked file list.
  */
-export function core3dModules(ROOT, files) {
-  const names = taken3d(ROOT, files);
+export function core3dModules(ROOT, files, inputs = selectionInputs(ROOT)) {
+  const names = taken3d(ROOT, files, inputs);
   const roots = [];
-  for (const m of uncommented(read(ROOT, CORE_ROOT)).matchAll(/^export\s*\{([^}]*)\}\s*from\s*"([^"]+)"/gm)) {
+  for (const m of read(inputs, CORE_ROOT, uncommented).matchAll(/^export\s*\{([^}]*)\}\s*from\s*"([^"]+)"/gm)) {
     const exported = m[1].split(",").map((p) =>
       p
         .trim()
@@ -205,6 +212,8 @@ export function core3dModules(ROOT, files) {
   }
   return importClosure(
     ROOT,
-    roots.map((spec) => resolveSpec(ROOT, CORE_ROOT, spec)).filter((f) => f !== null),
+    roots.map((spec) => inputs.resolve(CORE_ROOT, spec)).filter((f) => f !== null),
+    {},
+    { inputs },
   );
 }
