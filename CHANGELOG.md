@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `archlang3d roof-plan` now stops lower walls at the slab above, leaves the ridge out of an open chimney flue and shows it through a passage without a lintel. It omits fully covered lower parapet tops and the level of a lower eave hidden by a coincident higher eave (RM9.669).
 - In the repository only: The dataset generator keeps the centre of a piece crossing an exterior wall inside the room so `repair` can move it back inside. Tests check the full footprint after repair (RM9.677).
 - The compiler recognizes CR-only line breaks in comments and diagnostic locations. In a file with no LF, an unescaped CR inside a string now reports `Unterminated string literal`. The language server preserves CR line endings for clients that send CR-only documents. Completing a room after `against` or `on` keeps a real edge such as `.top` and drops an unrecognized suffix such as `.old` (RM9.664a).
+- `impact` reports a door, window or cased opening when its wall turns about its centre and moves the jambs. When reversing a wall leaves the jambs in place, `impact` and `--lock` now distinguish a hinge or swing changing sides from a vertical-lift garage door that stays put.
+- `impact` tracks a room named `exterior` separately from the exterior wall that `walls from rooms` derives.
+- `impact` shows a change between hard and soft even when the keep holds on both sides.
+- `keep fixed`, `keep align`, `keep offset`, `keep equal` and `keep stacked` now round a difference of exactly half a grid step away from zero in either direction. For an edge, a difference of 0.0005 mm breaks the keep.
+- In the repository only: projecting access edges for `describe` no longer adds a step per edge to the analysis count.
 
 ### Changed
 
