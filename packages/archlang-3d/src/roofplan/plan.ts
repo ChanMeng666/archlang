@@ -3,8 +3,8 @@
  * above of the roofs the plan declares. No style, no annotation and no drawing.
  *
  * Seen from above every declared roof plane is a plan polygon whose height is an affine function of the point, so
- * what hides what is a plan problem (§ 5). Only the planes of different roofs, and a wall's own top (a wall whose
- * `height` the plan writes) and a plane, are compared; two planes of one roof only share edges. Heights are
+ * what hides what is a plan problem (§ 5). Compare planes of different roofs, authored wall tops against planes
+ * and lower wall tops against higher storeys. Two planes of one roof only share edges. Heights are
  * absolute: the storey's elevation plus the plane's own `z`. A roof without planes (an outline) hides nothing and
  * nothing hides it.
  *
@@ -44,10 +44,23 @@
  * Every length is whole micrometres on the Scene3D's axes; heights are on its z (above the lowest storey's floor;
  * ±0 is the drawing's). A position comes from the shape (an edge's stretch, a declared line), never from a box.
  */
-import { movedTops } from "../mesh/build.js";
+import { buildMesh, movedTops, slabBottom } from "../mesh/build.js";
 import { MAX_VIEW_LOOKS } from "../section/draw.js";
-import type { Level, Pt, Roof, RoofDatumSource, RoofEdge, RoofWindow, Scene3D, Um } from "../scene3d/types.js";
-import { roundUm } from "../units.js";
+import { RoofCuts } from "../mesh/roof.js";
+import type {
+  Level,
+  Opening,
+  Polygon,
+  Pt,
+  Roof,
+  RoofDatumSource,
+  RoofEdge,
+  RoofWindow,
+  Scene3D,
+  Um,
+  Wall,
+} from "../scene3d/types.js";
+import { roundUm, um } from "../units.js";
 import {
   type Box,
   boxesMeet,
@@ -248,6 +261,8 @@ export interface InvalidJoin {
 }
 export interface RoofPlanTooLarge {
   tooLarge: true;
+  /** The mesh preparation allowance stopped the view before a geometry total was available. */
+  wallCuts?: true;
   looks: number;
   limit: number;
 }
@@ -275,6 +290,12 @@ interface Hider {
   exterior?: Pt[][];
   /** The thickness of the wall whose top it is. */
   thickness?: Um;
+  /** This part stops against a solid slab, which hides the top even where there is no roof. */
+  stopped?: boolean;
+  /** The wall material tested for complete coverage from above, holes included. */
+  top?: Polygon;
+  /** Roof slots opened to the outside of this stack. Its own top still has a bore. */
+  opens?: Set<number>;
   /** One wall solid without holes or openings. */
   simpleTop?: boolean;
   /** Outer ring first; a wall top's holes after it. */
@@ -309,10 +330,6 @@ export const segmentCost = (n: number): number => n + (2 * n + 1) * n;
 /** The same where a stretch may also lie along an edge, found against the `n` edges once more. */
 const sharedCost = (n: number): number => n + (2 * n + 1) * 2 * n;
 
-const comparable = (a: Hider, b: Hider): boolean =>
-  a !== b &&
-  (a.wall !== undefined || b.wall !== undefined ? a.wall === undefined || b.wall === undefined : a.roof !== b.roof);
-
 function slotsOf(scene: Scene3D): RoofSlot[] {
   return scene.levels.flatMap((level) => {
     const slots = level.roofs.map((roof, i) => ({
@@ -335,7 +352,95 @@ function slotsOf(scene: Scene3D): RoofSlot[] {
   });
 }
 
-function hidersOf(scene: Scene3D, slots: readonly RoofSlot[]): Hider[] {
+/** Wall material at a single absolute height, shared with the sheet's clearance tests. */
+export interface WallSurface {
+  rings: Pt[][];
+  h: Height;
+}
+
+/**
+ * Read the builder's actual stops and successful roof openings. In particular a floor outline alone says
+ * nothing about a stair void, a partial stop or a chimney that the roof could not be opened for. Like movedTops,
+ * use the flat ground of the sheet. Build lazily, once, and index by storey as well as id.
+ */
+function builtWalls(scene: Scene3D, slots: readonly RoofSlot[], work: RoofCuts) {
+  const { terrain: _, ...meta } = scene.meta;
+  const mesh = buildMesh({ ...scene, meta });
+  const stopped = new Map<string, { height: Um; under?: Polygon[] }>();
+  const opened = new Map<string, Set<number>>();
+  if (!work.charge(slots.length + mesh.assumptions.length)) return;
+  const roofs = new Map(slots.map(({ ref }, k) => [`opening(L${ref.level})/${ref.id}`, k]));
+  for (const { kind, id, field, rule, value } of mesh.assumptions) {
+    if (kind === "wall") {
+      if (rule === "stops-under-slab-above" && typeof value === "number")
+        stopped.set(`${field}/${id}`, { height: um(value) });
+      if (rule === "part-stops-under-slab-above") {
+        // The ledger gives the stopped part of the whole footprint in mm. Reading individual
+        // prisms instead would draw the seams between lintels and jambs, and even hidden sills.
+        const { top, plan } = value as { top: number; plan: Pt[][][] };
+        if (!work.charge(plan.length)) return;
+        const under: Polygon[] = [];
+        for (const piece of plan) {
+          if (!work.charge(piece.length)) return;
+          const rings: Pt[][] = [];
+          for (const ring of piece) {
+            if (!work.charge(ring.length)) return;
+            rings.push(ring.map(([x, y]) => [um(x), um(y)]));
+          }
+          under.push({ outer: rings[0] as Pt[], holes: rings.slice(1) });
+        }
+        stopped.set(`${field}/${id}`, { height: um(top), under });
+      }
+    } else if (rule === "roof-opened-for-chimney") {
+      const k = roofs.get(`${field}/${id}`);
+      if (k === undefined) continue;
+      const { level, wall } = value as { level: number; wall: string };
+      const key = `top_mm(L${level})/${wall}`;
+      const set = opened.get(key) ?? new Set<number>();
+      opened.set(key, set.add(k));
+    }
+  }
+  return { stopped, opened };
+}
+
+/** Remove only the stopped material or the openings that reach this particular top. */
+function without(plan: Polygon[], remove: Polygon[], work: RoofCuts): Polygon[] | undefined {
+  if (!remove.length) return plan;
+  if (!work.charge(plan.length)) return;
+  const parts: Polygon[] = [];
+  for (const f of plan) {
+    const clear = work.split(f, remove);
+    if (!clear || !work.charge(clear.length)) return;
+    pushAll(parts, clear);
+  }
+  return parts;
+}
+
+/** A passage through the top exposes both jambs. Keep the whole lintel over any other cut on the same wall. */
+function atTop(
+  w: Wall,
+  plan: Polygon[],
+  openings: ReadonlyMap<string, Opening> | undefined,
+  height: Um,
+  work: RoofCuts,
+) {
+  if (!openings || !w.cuts.length) return plan;
+  if (!work.charge(w.cuts.length)) return;
+  const through: Polygon[] = [];
+  for (const id of w.cuts) {
+    const o = openings.get(id);
+    if (o && !o.on?.unbuilt && o.head >= height) through.push({ outer: o.cut });
+  }
+  if (plan === w.footprint && through.length === w.cuts.length) return w.body;
+  return without(plan, through, work);
+}
+
+function hidersOf(
+  scene: Scene3D,
+  slots: readonly RoofSlot[],
+  work: RoofCuts,
+  surfaces?: Map<Level, WallSurface[]>,
+): Hider[] | undefined {
   const out: Hider[] = [];
   slots.forEach((s, k) => {
     (s.roof.planes ?? []).forEach((p, j) => {
@@ -343,6 +448,8 @@ function hidersOf(scene: Scene3D, slots: readonly RoofSlot[]): Hider[] {
       const height = heightOf(p.ring, z);
       if (!height) return;
       const line = p.datum?.line;
+      // At most two endpoint tests per edge to put a datum on its own eave.
+      if (line && !work.charge(2 * p.ring.length)) return;
       out.push({
         order: out.length,
         roof: k,
@@ -358,26 +465,75 @@ function hidersOf(scene: Scene3D, slots: readonly RoofSlot[]): Hider[] {
       });
     });
   });
+  // Mesh preparation has one RoofCuts allowance for the sheet, including indexing its inputs and outputs.
+  // The geometry count below then charges the actual pieces, including every new jamb and slab return.
+  if (work.refused || !work.charge(scene.levels.length)) return;
   const moved = movedTops(scene);
-  for (const level of scene.levels)
+  let built: ReturnType<typeof builtWalls>;
+  for (const [i, level] of scene.levels.entries()) {
+    const above = scene.levels[i + 1];
+    const ceiling = above ? slabBottom(above, level) - level.elevation : Infinity;
+    let openings: Map<string, Opening> | undefined;
+    if (!work.charge(level.walls.length)) return;
+    const tops: WallSurface[] = [];
+    surfaces?.set(level, tops);
     for (const w of level.walls) {
       if (!w.heightAuthored) continue;
-      for (const f of w.footprint) {
-        const rings = [f.outer, ...(f.holes ?? [])];
-        out.push({
-          order: out.length,
-          wall: { level: level.level, id: w.id },
-          simpleTop: w.footprint.length === 1 && rings.length === 1 && w.cuts.length === 0,
-          rings,
-          exterior: w.category === "exterior" && rings.length === 1 ? level.footprint : undefined,
-          thickness: w.thickness,
-          // A hole's inside is the wall's outside: the wall lies on the other side of its edges.
-          solid: rings.map((r, i) => (i === 0 ? insideOf(r) : (-insideOf(r) as 1 | -1))),
-          height: { gx: 0, gy: 0, c: level.elevation + (moved.get(w) ?? w.height) },
-          box: boxOf(rings),
-        });
+      const height = moved.get(w) ?? w.height;
+      const key = `top_mm(L${level.level})/${w.id}`;
+      const bore = w.cuts.length === 0 && w.footprint[0]?.holes?.length === 1;
+      if (height > ceiling || bore) {
+        built ??= builtWalls(scene, slots, work);
+        if (!built) return;
+      }
+      const stop = built?.stopped.get(key);
+      if (!openings && w.cuts.length) {
+        if (!work.charge(level.openings.length)) return;
+        openings = new Map(level.openings.map((o) => [o.id, o]));
+      }
+      if (!work.charge(stop?.under ? 2 : 1)) return;
+      const bands = stop?.under
+        ? [
+            { plan: without(w.footprint, stop.under, work), height },
+            { plan: stop.under, height: stop.height },
+          ]
+        : [{ plan: w.footprint, height: stop?.height ?? height }];
+      for (const band of bands) {
+        if (!band.plan) return;
+        if (stop && band.height <= 0) continue;
+        // A top that went to the ground took its openings with it. Compare the head
+        // and the top in the same (authored) frame.
+        const pieces = atTop(w, band.plan, openings, band.height - (height - w.height), work);
+        if (!pieces || !work.charge(pieces.length)) return;
+        // Preserve separate marks for separate original footprints. Jambs left by a new
+        // cut share one mark at this height.
+        const group = pieces === w.footprint ? undefined : { level: level.level, id: w.id };
+        for (const f of pieces) {
+          if (!work.charge(1 + (f.holes?.length ?? 0))) return;
+          const rings = [f.outer, ...(f.holes ?? [])];
+          // Reserve the side and box scans of each new piece before visiting its vertices.
+          for (const ring of rings) if (!work.charge(2 * ring.length)) return;
+          const h = { gx: 0, gy: 0, c: level.elevation + band.height };
+          tops.push({ rings, h });
+          out.push({
+            order: out.length,
+            wall: group ?? { level: level.level, id: w.id },
+            top: f,
+            stopped: band.height === stop?.height,
+            opens: bore ? built?.opened.get(key) : undefined,
+            simpleTop: pieces.length === 1 && rings.length === 1 && w.cuts.length === 0,
+            rings,
+            exterior: w.category === "exterior" && rings.length === 1 ? level.footprint : undefined,
+            thickness: w.thickness,
+            // A hole's inside is the wall's outside: the wall lies on the other side of its edges.
+            solid: rings.map((r, i) => (i === 0 ? insideOf(r) : (-insideOf(r) as 1 | -1))),
+            height: h,
+            box: boxOf(rings),
+          });
+        }
       }
     }
+  }
   return out;
 }
 
@@ -415,6 +571,8 @@ interface Counted {
   hiders: readonly Hider[];
   tops: Hider[];
   coveredTops: Set<number>;
+  /** Fully covered by higher walls. Keep the ordinary roof comparisons and wall face accounting. */
+  stacked: Set<number>;
   looks: number;
   shares: CountShares;
   cand: number[][];
@@ -458,6 +616,7 @@ function coveredTop(top: Hider, plane: Hider): boolean {
  */
 function looksOf(
   hiders: readonly Hider[],
+  work: RoofCuts,
   faces: readonly Pt[][],
   faceLevels: readonly number[],
   slots: readonly RoofSlot[],
@@ -504,6 +663,7 @@ function looksOf(
     hiders,
     tops: tops.map((i) => hiders[i] as Hider),
     coveredTops: new Set(),
+    stacked: new Set(),
     looks,
     shares,
     cand: [],
@@ -524,7 +684,20 @@ function looksOf(
   const S: number[] = [];
   const outlineCost = sum(slots.map((slot) => (slot.roof.planes?.length ? 0 : sharedCost(slot.roof.ring.length))));
   for (const a of hiders) {
-    cand.push(hiders.flatMap((b, j) => (comparable(a, b) && boxesMeet(a.box, b.box) ? [j] : [])));
+    const upper: Polygon[] = [];
+    const near: number[] = [];
+    for (const b of hiders) {
+      if (a === b || !boxesMeet(a.box, b.box)) continue;
+      if (a.wall && b.wall) {
+        if (b.wall.level > a.wall.level && b.height.c > a.height.c && b.top) upper.push(b.top);
+      } else if (a.roof !== b.roof) near.push(b.order);
+    }
+    cand.push(near);
+    // The pair scan above is paid by building(). A higher wall must cover all the material, including
+    // every return. A partly exposed parapet keeps its original strokes and level. RoofCuts reserves
+    // the square of the participating edge count before the polygon difference.
+    if (!a.stopped && a.top && upper.length && work.split(a.top, upper)?.length === 0) out.stacked.add(a.order);
+    if (work.refused) return { ...out, looks: limit + 1 };
   }
   for (const i of tops) {
     const top = hiders[i] as Hider;
@@ -722,7 +895,10 @@ function looksOf(
 /** Geometry subtotal (§ 8). The sheet charges label searches against what remains of the same limit. */
 export function roofPlanLooks(scene: Scene3D, limit = MAX_VIEW_LOOKS): number {
   const slots = slotsOf(scene);
-  return looksOf(hidersOf(scene, slots), footprintsOf(scene), faceLevelsOf(scene), slots, limit).looks;
+  const work = new RoofCuts();
+  const hiders = hidersOf(scene, slots, work);
+  // A failed wall cut also refuses this view. There is no final set of edges to count.
+  return hiders ? looksOf(hiders, work, footprintsOf(scene), faceLevelsOf(scene), slots, limit).looks : limit + 1;
 }
 
 /** A stretch of a segment along an edge of a surface, and the side of the segment the surface lies on there. */
@@ -737,7 +913,13 @@ interface Along {
  * The stretches of `a`→`b` strictly inside `h` (its rings a polygon with holes, outer first), and those that run
  * along one of its edges, each with the side of `a`→`b` that `h` lies on.
  */
-function against(a: Pt, b: Pt, h: Hider, seams?: boolean): { inside: Span[]; along: Along[]; deep: Span[] } {
+function against(
+  a: Pt,
+  b: Pt,
+  h: Hider,
+  seams?: boolean,
+  eavesOnly?: boolean,
+): { inside: Span[]; along: Along[]; deep: Span[] } {
   const beside: Array<Rounded & { ring: number }> = [];
   const cuts = (r: Pt[], ring: number): number[] => {
     const rounded: Rounded[] = [];
@@ -771,6 +953,8 @@ function against(a: Pt, b: Pt, h: Hider, seams?: boolean): { inside: Span[]; alo
             const d = ring[(i + 1) % ring.length] as Pt;
             return onSegment(x, y, c[0], c[1], d[0], d[1]);
           });
+      // A coincident high side, verge or wall is not another eave.
+      if (eavesOnly && h.edges?.[e] !== "eave") continue;
       const c = ring[e] as Pt;
       const d = ring[(e + 1) % ring.length] as Pt;
       const same = (d[0] - c[0]) * dx + (d[1] - c[1]) * dy > 0;
@@ -1008,13 +1192,20 @@ function look(
     roofCover,
     equalEdges,
     joinedTo,
-  }: { skip?: Hider; roofCover?: Span[]; equalEdges?: Map<Hider, boolean>; joinedTo?: ReadonlySet<number> } = {},
+    datum,
+  }: {
+    datum?: boolean;
+    skip?: Hider;
+    roofCover?: Span[];
+    equalEdges?: Map<Hider, boolean>;
+    joinedTo?: ReadonlySet<number>;
+  } = {},
 ): Looked {
   const r: Looked = { drawn: [], seen: [], hit: [], over: [], under: [] };
   for (const h of by) {
     if (h === skip) continue;
     const seams = joinedTo?.has(h.roof as number) === true;
-    const { inside, along, deep } = against(a, b, h, seams);
+    const { inside, along, deep } = against(a, b, h, seams, datum);
     // For an exterior parapet the building ends at the inside face. Reuse
     // the already charged ring cuts, independent of height and ink ownership.
     if (roofCover) {
@@ -1041,6 +1232,7 @@ function look(
         Math.abs(gap) <= (soon ? 2 : 1) * roundedGap(self, h) &&
         h.rings.some((ring) => nearRing(ring, x, y)));
     const fromTie =
+      !datum &&
       side !== 0 &&
       !self.wall &&
       (Math.abs(da) < Math.abs(db) ? db > HIDE_UM && tie(da, a) : da > HIDE_UM && tie(db, b)) &&
@@ -1065,6 +1257,8 @@ function look(
       const both = side !== 0 && solid === side && !(seams && (span[1] - span[0]) * lengthOf(a, b) <= SEAM_UM);
       const { level, won: w } = sharedEdge(self, h, a, b, span, rounded);
       if (both) {
+        // The uphill slope orders faces, but neither datum on a tied edge is lower.
+        if (datum && level) continue;
         if (level && !sameSurface(self, h)) {
           // At a common eave the height on the line alone cannot say which surface is exposed.
           const rise = rounded
@@ -1223,11 +1417,17 @@ export function roofPlan(
   scene: Scene3D,
   limit = MAX_VIEW_LOOKS,
   shares?: CountShares,
+  surfaces?: Map<Level, WallSurface[]>,
 ): RoofPlan | RoofPlanTooLarge | InvalidJoin {
   const slots = slotsOf(scene);
-  const hiders = hidersOf(scene, slots);
+  const work = new RoofCuts();
+  const hiders = hidersOf(scene, slots, work, surfaces);
+  if (!hiders && !work.refused)
+    return { invalidJoin: true, looks: 0, message: "Could not resolve the wall top at a slab or opening boundary." };
+  if (!hiders) return { tooLarge: true, wallCuts: true, looks: limit + 1, limit };
   const faces = footprintsOf(scene);
-  const counted = looksOf(hiders, faces, faceLevelsOf(scene), slots, limit);
+  const counted = looksOf(hiders, work, faces, faceLevelsOf(scene), slots, limit);
+  if (work.refused) return { tooLarge: true, wallCuts: true, looks: limit + 1, limit };
   if (shares) Object.assign(shares, counted.shares);
   if (counted.looks > limit) return { tooLarge: true, looks: counted.looks, limit };
   // Check both incident planes, even if the join will be hidden or its twin suppressed.
@@ -1267,6 +1467,8 @@ export function roofPlan(
   const roofFaces: RoofFace[] = [];
   const marks: LevelMark[] = [];
   const wallTops: WallTopLine[] = [];
+  // Pieces of one cut at the same height share a mark on the longest visible stretch.
+  const topMarks = new Map<WallRef, { mark: LevelMark; len: number }>();
   /** `topPieces[i][ring][edge]`: the seen pieces of that edge of wall top `i`. */
   const topPieces = hiders.map((h) => h.rings.map((r) => r.map((): Array<[Pt, Pt]> => [])));
   /** `hits[k]`: what hid some of roof `k` from sight. */
@@ -1283,8 +1485,13 @@ export function roofPlan(
   );
 
   hiders.forEach((h, i) => {
-    if (counted.coveredTops.has(i)) return;
-    const by = (cand[i] as number[]).map((j) => hiders[j] as Hider);
+    if (h.stopped || counted.coveredTops.has(i) || counted.stacked.has(i)) return;
+    const by = (cand[i] as number[]).map((j) => {
+      const other = hiders[j] as Hider;
+      // The roof stops on the outside face. The masonry itself, including its bore, is still
+      // tested against other walls and drawn with both rings. An unopened roof keeps both too.
+      return h.roof !== undefined && other.opens?.has(h.roof) ? { ...other, rings: [other.rings[0] as Pt[]] } : other;
+    });
     if (h.wall) {
       // A wall's top: each of its rings' edges, level at its top.
       const z = h.height.c;
@@ -1337,7 +1544,17 @@ export function roofPlan(
         enclosed.add(i);
         if (!meetsRoof) unmet.set(i, walls);
       }
-      if (best) marks.push({ kind: "wall-top", z, at: best.at, wall: h.wall });
+      if (best) {
+        const prev = topMarks.get(h.wall);
+        if (!prev) {
+          const mark: LevelMark = { kind: "wall-top", z, at: best.at, wall: h.wall };
+          marks.push(mark);
+          topMarks.set(h.wall, { mark, len: best.len });
+        } else if (best.len > prev.len) {
+          prev.len = best.len;
+          prev.mark.at = best.at;
+        }
+      }
       return;
     }
     const k = h.roof as number;
@@ -1410,6 +1627,7 @@ export function roofPlan(
     }
     const equalEdges = new Map<Hider, boolean>();
     let planeSeen = false;
+    let datumSide: -1 | 0 | 1 = 0;
     let eaves: { at: Pt; len: number } | undefined;
     const fronts: Front[] = [];
     ring.forEach((a, e) => {
@@ -1422,12 +1640,20 @@ export function roofPlan(
       if (seen.length > 0) planeSeen = true;
       for (const span of seen) fronts.push({ a, b, span, side });
       const word = words[e] as RoofEdge;
-      if (word === "eave")
+      if (word === "eave") {
+        // Only a datum on the edge has an inside. A wall-face datum set back from
+        // the edge by an overhang remains an interior line, visible from either side.
+        if (h.datum?.line) {
+          const [p, q] = h.datum.line;
+          if (onSegment(...p, ...a, ...b) && onSegment(...q, ...a, ...b))
+            datumSide = (q[0] - p[0]) * (b[0] - a[0]) + (q[1] - p[1]) * (b[1] - a[1]) > 0 ? side : side === 1 ? -1 : 1;
+        }
         for (const [t0, t1] of seen) {
           const len = lengthOf(pointAt(a, b, t0), pointAt(a, b, t1));
           const at = pointAt(a, b, (t0 + t1) / 2);
           if (!eaves || len > eaves.len || (len === eaves.len && earlier(at, eaves.at))) eaves = { at, len };
         }
+      }
       // An edge two planes share is drawn once, from the first of them.
       if ((word === "join" || word === "valley") && twinBefore(slot.roof, h.plane as number, a, b)) return;
       // The main roof stops there under the wing's eaves, or a dormer's side, whose line it is.
@@ -1467,7 +1693,7 @@ export function roofPlan(
     const d = h.datum;
     if (d?.line) {
       const [a, b] = d.line;
-      const covered = look(a, b, d.z, d.z, h, 0, by).seen;
+      const covered = look(a, b, d.z, d.z, h, datumSide, by, { datum: true }).seen;
       const past = hasDormer(slot.roof) ? outsideOf(a, b, h) : [];
       const at = middleOfLongest(a, b, seenOf(a, b, past.length ? unionOf([...covered, ...past]) : covered));
       if (at) marks.push({ kind: "eaves", z: d.z, at, roof: slot.ref, plane: h.plane as number, source: d.source });

@@ -1215,7 +1215,8 @@ describe("the low cellar walls of #1734", () => {
   });
 
   it("reserves the first proof before skipping a comparison, and keeps uncertain tops", () => {
-    const { scene, rp } = drawSource(cellar(1));
+    // The high and flush controls below need a path through the slab over p1 (x 800..1800, y 900..1100).
+    const { scene, rp } = drawSource(cellar(1, 0, { above: "void id=v at (500,600) size 1600x800" }));
     const base = roofPlanLooks(scene, 1);
     expect(roofPlan(scene, base)).toEqual({ tooLarge: true, looks: base + 29, limit: base });
     const wall = scene.levels[0]?.walls.find((w) => w.id === "p1");
