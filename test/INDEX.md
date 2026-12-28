@@ -476,6 +476,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/intent-net-total.test.ts` — RM9.605: a `totalAreaM2` band's net verdict reads the plan's net floor before any rounding, never the sum of figures each rounded to 0.01 m². Imports `src/expr.ts`, `src/index.ts`, `src/intent.ts`, `src/resolve-full.ts`, `test/helpers/cli.ts`.
 - `test/intent-schema-drift.test.ts` — intent.schema.json drift.
 - `test/intent-scope.test.ts` — AF31: `scope` reports what a brief's check covered apart from how it scored: the denominator, what is unmet (advisory too), what was never measured, that the original brief's coverage is unknown, and what each area ba... Imports `src/index.ts`, `test/helpers/cli.ts`.
+- `test/intent-verdicts.test.ts` — RM9.671: count assigned rooms, judge the building and keep decisions separate from display rounding. Imports `src/index.ts`.
 - `test/intent.test.ts` — validateIntent — corpus round-trip (goldens satisfy their own intent); validateIntent — determinism; validateIntent — per-kind gating; validateIntent — window f… Imports `src/index.ts`.
 - `test/interner-oracle.test.ts` — `PointInterner` against a brute-force reference of its documented contract. Imports `src/ast.ts`, `src/geometry/band.ts`, `test/setup/fast-check.ts`.
 - `test/intersect.test.ts` — `src/geometry/intersect.ts` — the closed-form meeting and ray-crossing primitives the wall-joinery layer is built on. Imports `src/geometry/arc.ts`, `src/geometry/intersect.ts`.

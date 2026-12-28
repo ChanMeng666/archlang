@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Intent checks reserve required halls by label or id, use each room once for net area and count reachable rooms across all storeys. Overlapping rooms can meet a total area cap through their shared floor. An unresolved total earns no credit.
+- Intent checks compare centreline sizes before rounding, round exact half mm² ties up for straight room outlines and mark printed room net areas within 0.005 m² of a limit as uncertain (RM9.671).
+
 ## [1.81.1] - 2026-12-28
 
 ### Added
