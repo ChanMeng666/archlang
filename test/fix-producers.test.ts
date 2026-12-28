@@ -117,6 +117,85 @@ describe("off-wall placements (RM9.637)", () => {
   const wall = "wall id=w exterior thickness 200 { (0,0) (5000,0) }";
   const other = "wall id=p partition thickness 100 { (0,3000) (5000,3000) }";
 
+  const bend = "wall id=w exterior thickness 200 { (0,0) (5000,0) (5000,4000) }";
+  const ring = "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }";
+  const corner = "The nearest point is a wall corner. Move along one wall segment.";
+  const split = "A room corner would fall between the jambs.";
+  const floating = "door at (5500,-500) width 900";
+  const refused = (src: string, hint?: string) => {
+    const warning = diag(src);
+    expect(warning.fixes).toBeUndefined();
+    expect(warning.hints).toEqual(hint ? [hint] : undefined);
+    expect(describePlan(src).diagnostics).toEqual([warning]);
+  };
+
+  it("explains a wall turn, including the closing vertex, and keeps a free end distinct (RM9.675)", () => {
+    refused(plan(bend, floating), corner);
+    refused(plan(ring, "window at (-500,-500) width 900"), corner);
+    for (const at of ["(-500,-500)", "(4999,-500)"])
+      refused(plan(bend, `window at ${at} width 900`), "Too little clear wall. Reduce the width or move it.");
+    refused(plan(bend, "door at (5500,-500) width 6000"));
+    refused(plan(arc, "door at (2500,0) width 900"), "The whole arc is equally near its centre.");
+    // The line and arc share a tangent at (0,0).
+    refused(plan(arc.replace("(0,0)", "(0,5000) (0,0)"), "window at (-500,0) width 900"));
+    for (const width of [900, 1000])
+      expect(compile(plan(bend, `door at (2500,0) width ${width}`)).diagnostics).toEqual([]);
+  });
+
+  it("explains a room corner strictly inside the printed jambs on one wall (RM9.675)", () => {
+    // Top and bottom tie. 15% of the 20000 mm ring lands at (3000,0), with jambs at 2550 and 3450.
+    const rooms = (x: number, y = 0) =>
+      plan(
+        ring,
+        `room id=a at (0,${y}) size ${x}x4000 label ""`,
+        `room id=b at (${x},${y}) size ${6000 - x}x4000 label "卧室"`,
+        "opening at (3000,2000) width 900",
+      );
+    refused(rooms(3000), split);
+    refused(rooms(3449).replace("opening", "door"), split);
+    for (const x of [3450, 3451]) {
+      const src = rooms(x).replace("opening", "window");
+      const warning = diag(src);
+      expect(warning.hints).toBeUndefined();
+      expect(warning.fixes).toHaveLength(1);
+      const { output } = applyFixes(src, warning.fixes!, { maxApplicability: "maybe-incorrect" });
+      expect(output).toContain("window on w at 15% width 900");
+      expect(compile(output).diagnostics).toEqual([]);
+    }
+    expect(compile(rooms(3000).replace("(3000,2000)", "(1500,0)")).diagnostics).toEqual([]);
+    // Both still block a move, but neither proves a corner on the wall.
+    refused(rooms(3000, 1));
+    refused(
+      plan(ring, "room id=a polygon (0,0) (3000,0) (6000,0) (6000,4000) (0,4000)", "window at (3000,2000) width 900"),
+    );
+  });
+
+  it("keeps a tied alternative and never attributes one wall's corner to another (RM9.675)", () => {
+    const second = "wall id=p partition thickness 100 { (500,-1000) (8500,-1000) }";
+    paste(plan(bend, second, "window at (5000,-500) width 900"), "window on p at 56.25% width 900", true);
+    refused(plan(bend, second, floating + " wall w"));
+    const opposite = "wall id=p partition thickness 100 { (0,-1000) (5000,-1000) (5000,-4000) }";
+    refused(plan(bend, opposite, floating));
+    refused(plan(opposite, bend, floating));
+  });
+
+  it("uses the placed wall's turn and keeps each storey's own answer (RM9.675)", () => {
+    const unit = ["component c() {", bend, "}", "place c() as west at (0,0)"];
+    const mirrored = [...unit, "place c() as east at (15000,0) mirror x"];
+    refused(plan(...mirrored, "door at (9500,-500) width 900 wall east.w"), corner);
+    // Same source span. The note points at the middle of west.w, but only east.w is eligible.
+    refused(plan(...mirrored, "door at (2500,-500) width 900 wall east.w"));
+    refused(plan(...unit, "place c() as east at (15000,0) rotate 90", "door at (15500,5500) width 900"), corner);
+    const src = plan("level 1 {", bend, floating, "}", "level 2 {", wall.replace("5000", "11000"), floating, "}");
+    const ds = compile(src).diagnostics;
+    expect(ds.map((d) => d.code)).toEqual(["W_DOOR_OFF_WALL", "W_DOOR_OFF_WALL"]);
+    expect(ds[0]!.hints).toEqual([corner]);
+    expect(ds[0]!.fixes).toBeUndefined();
+    expect(ds[1]!.hints).toBeUndefined();
+    expect(ds[1]!.fixes?.[0]?.edits[0]?.newText).toBe("door on w at 50% width 900");
+    refused(applyFixes(src, ds[1]!.fixes!).output, corner);
+  });
+
   it("uses a meeting wall's face as the jamb of a cased opening only", () => {
     const meeting = "wall id=p partition thickness 100 { (2000,0) (2000,3000) }";
     const src = plan(wall, meeting, "opening at (2500,400) width 900");
@@ -528,17 +607,21 @@ describe("off-wall placements (RM9.637)", () => {
   });
 });
 
-// Measured independently on 167a70a65. Remove only the optional edits for
+// Originally measured on 167a70a65. Remove only the optional edits for
 // these three warnings. All remaining fields (including order), every SVG
 // and every lint diagnostic must retain their old bytes, even on refusals.
 describe("off-wall edit boundaries (RM9.637b)", () => {
   const expected: Record<string, string> = {
-    "inline:window-refusals": "3f977fb6310ca9b4b6b813b1f262518280108134d7716eedf2b5b3fac0a4e564",
-    "inline:edge-words-as-names": "ca43ced418a51d20444b804bcd48a133ea8587473a3a539eda9ba48c7945aa25",
-    "inline:clause-words-as-names": "b34f089a31fba9b1fe5e7ad886fd0218f7797e75e6ef3016404f4439c546e838",
+    // RM9.675 (was 3f977fb6). Hint only for the window at the (8000,5000) turn.
+    "inline:window-refusals": "6b797ab684910f8c3aae550abeefbd9b31094cd07d12d877d1a8b5204b012ded",
+    // RM9.675 (was ca43ced4). Hint only for the Verge/Edges split between the jambs.
+    "inline:edge-words-as-names": "7140870e2a558f0c299ab2abe2256b4cd7338aad857ae9fea388fbea6adb472c",
+    // RM9.675 (was b34f089a). Hint only for the Flat/Rise split between the jambs.
+    "inline:clause-words-as-names": "82c325856f6adbbd184edfb2b69e35201fd56acbea52f6761520ec9984e29cd2",
     "test/fixtures/zones-wings.arch": "05e5754b1ef4d845d012e7127061099b84d362ef123ce8fbdada14a137ddd27b",
+    // RM9.675 (was 1d122d51). Hint only for the door at the w3 turn.
     "test/resolve-order/rooms-and-walls-diagnose.arch":
-      "1d122d514ad9bb4f31e7fd767e5739ab47a5c5aaaf6c82934cd431f937d3e697",
+      "c348814ff02474f34154da99746d57d28fdaa105e5ebbc108eec51eba723addb",
     "examples/museum-wings.arch": "d09389a771224d15687f405a0e33839ae28a87995aff4dd4f52bb8a0d08f1eff",
   };
   const strip = (ds: readonly Diagnostic[]) =>

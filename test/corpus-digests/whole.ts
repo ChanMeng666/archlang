@@ -1629,8 +1629,9 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM9.637b (was 6888bdcf). At 50% the window would straddle the (8000,5000) turn. No attachment edit.
+  // RM9.675 (was a5f28187). Hint only for the window at the (8000,5000) turn.
   [
-    "a5f2818754c5eafe2d1b1a245ecd11a4da9ce9079f9222d13159649cef7776b8",
+    "2fda58ec571685d4dcc1af1e29a89505eaefa702e5e1631d1e098c4bcca517a6",
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:window-refusals]",
   ],
 
