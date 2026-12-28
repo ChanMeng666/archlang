@@ -608,6 +608,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `while-deprecation.ts` | W7 — soft-deprecation of `while` and reassignment (`NAME = expr`): the advisory warnings only. The machine-applicable fix lives one layer up, in `src/while-fix.ts` + `src/index.ts` — see that module's header for why (a fix here could only… | none |
 | `while-fix.ts` | W7's machine-applicable fix: `let I = A; while I < B { …; I = I + 1 }` rewritten to `for I in A..B { … }`. | none |
 | `world.ts` | The `World` seam — the compiler's single window onto its environment. | none |
+| `zone-fill.ts` | What a storey's `zone … fill "#rrggbb"` paints (RM9.80b): the colour each zone path gives the `outdoor` surfaces written in it, and the legend rows of the zones that colour at least one. | charges the step meter |
 
 ## `src/algebra/`
 

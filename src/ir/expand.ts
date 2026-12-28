@@ -851,19 +851,7 @@ function expandScopeFrame(
         // the byte-identity law (`test/zones.test.ts`) total rather than approximate.
         const opened = declareZone(zone, stmt.id, stmt.label);
         recordZoneFill(opened, stmt, ectx, diagnostics);
-        pushAll(
-          out,
-          expandScope(
-            stmt.body,
-            scope,
-            global,
-            components,
-            diagnostics,
-            depth,
-            ectx,
-            opened,
-          ),
-        );
+        pushAll(out, expandScope(stmt.body, scope, global, components, diagnostics, depth, ectx, opened));
         break;
       }
       case "keep":
