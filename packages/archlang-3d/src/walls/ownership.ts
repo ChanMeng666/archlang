@@ -369,6 +369,8 @@ export type GoneWall = Pick<OwnedWall, "wall" | "pieces" | "body">;
 /** What {@link ownershipBeside} finds. */
 export interface Beside {
   standing: Ownership;
+  /** Joined faces of the standing walls before curves are divided into chords. */
+  exactOutline: readonly EdgeLoop[];
   gone: GoneWall[];
   /** The outer rings some of the standing walls have alone, their curves cut where those of all of them are
    *  (up to `most` corners more). */
@@ -414,6 +416,7 @@ export function ownershipBeside(
   const bodies = ringsByFace(both, alone ?? cut.body, tessellateGone);
   return {
     standing: standing.length > 0 ? ownershipIn(joined, tessellate, cut) : wallOwnership([]),
+    exactOutline: joined.solid?.result.outline ?? [],
     outlineOf: (some) => {
       if (some.length === 0) return [];
       const solid = joinerOf(some)(solidOf(some));
