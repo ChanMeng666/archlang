@@ -78,6 +78,19 @@ describe("visible roof lines and their levels (RM9.669)", () => {
     ]);
   });
 
+  it("does not label the underside of a slab as an exposed top", () => {
+    // Shift the upper wall and lower its floor to 2999. Only the part west of
+    // x = 650 - 150 is still exposed at 2800. The slab stops the rest at 2799.
+    const rp = plan(parapets(650).replace("level 0 height 3200", "level 0 height 2999"));
+    expect(tops(rp)).toEqual([
+      ["low", 2800],
+      ["high", 6099],
+    ]);
+    const low = rp.wallTops.filter((line) => line.wall.id === "low");
+    expect(low.length).toBeGreaterThan(0);
+    expect(low.every((line) => Math.max(line.a[0], line.b[0]) <= 500_000)).toBe(true);
+  });
+
   it("keeps a wall passing through a real void in the upper floor", () => {
     const rp = plan(below(8500).replace("slab 250 {", "slab 250 { void id=v at (3600,400) size 800x4200\n"));
     expect(ridge(rp)).toEqual([

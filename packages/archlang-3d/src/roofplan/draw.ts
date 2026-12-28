@@ -264,7 +264,7 @@ function lineOf(budget: PlacementBudget, m: LevelMark, rp: RoofPlan, scene: Scen
   if (m.kind === "wall-top") {
     const l = budget.find(
       rp.wallTops,
-      (t) => t.wall.level === m.wall?.level && t.wall.id === m.wall?.id && lies(m.at, t.a, t.b),
+      (t) => t.wall.level === m.wall?.level && t.wall.id === m.wall?.id && t.z === m.z && lies(m.at, t.a, t.b),
     );
     return l ? [l.a, l.b] : undefined;
   }
@@ -328,6 +328,11 @@ function draw(source: string, opts: DrawOptions, suggest: boolean, count?: Place
       `this roof plan would be charged at least ${looks} looks, over the limit of ${MAX_VIEW_LOOKS}; nothing is drawn. ${tips.join(" ")}`,
     );
   };
+  if ("tooLarge" in rp && rp.wallCuts)
+    return refuse(
+      "E3D_VIEW_TOO_LARGE",
+      "Wall-top cuts exceed the roof cut budget. Simplify the walls or their openings.",
+    );
   if ("tooLarge" in rp)
     return over(rp.looks, "Use fewer roof planes, or fewer that overlap, or simplify their outlines.");
   if (rp.outlineOnly.length === scene.levels.reduce((n, l) => n + l.roofs.length, 0)) return none();
@@ -803,6 +808,14 @@ function placeLabels(
  * than {@link HIDE_UM} higher there: the rule `roofPlan` hides by (§ 5), for where an eaves figure may stand.
  */
 function coverOf(scene: Scene3D, budget: PlacementBudget, walls: Map<Level, WallSurface[]>) {
+  const topsOf = (l: Level) => {
+    const tops = walls.get(l) ?? [];
+    budget.reserve(tops.length);
+    return tops.map(({ rings, h }) => {
+      budget.visit?.();
+      return { level: l.level, roof: -1, rings, h };
+    });
+  };
   const surfaces = scene.levels.flatMap((l) => [
     ...l.roofs.flatMap((r, i) =>
       (r.planes ?? []).flatMap((p) => {
@@ -817,7 +830,7 @@ function coverOf(scene: Scene3D, budget: PlacementBudget, walls: Map<Level, Wall
         return h ? [{ level: l.level, roof: i, rings: [p.ring], h }] : [];
       }),
     ),
-    ...(walls.get(l) ?? []).map(({ rings, h }) => ({ level: l.level, roof: -1, rings, h })),
+    ...topsOf(l),
   ]);
   // A clear label cannot cross drawn edges. Its centre must also be
   // outside solid footprints, including walls (but excluding their holes)
