@@ -36,6 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: The [host-side replay](tools/host-side/README.md) shows when a door follows a translated partition, how reversing the wall changes the panel side and why a split needs confirmation.
 - In the repository only: The [bedside access example](tools/bed-access/README.md) checks furniture overlap, the entrance door swing, a chosen bedside area and the clear width of a passage to it in one rectangular room.
 
+### Changed
+
+- When a door, window or cased opening is off the wall, the warning can now explain why there is no suggested move. The nearest point may be a wall corner, or a room corner may fall between the jambs (RM9.675).
+
 ## [1.81.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.

@@ -241,6 +241,13 @@ function continuousHost(host: WallSegment, segs: readonly WallSegment[], closed:
   return { ...host, a: end(-1).a, b: end(1).b };
 }
 
+/** A straight-sided wall or room can have an extra vertex on a straight run. */
+function turnsAt(points: readonly Point[], index: number): boolean {
+  const n = points.length;
+  const p = points[index % n]!;
+  return !parallel(sub(points[(index + n - 1) % n]!, p), sub(points[(index + 1) % n]!, p));
+}
+
 type Opening = RDoor | RWindow | ROpening;
 // Small scans fit the diagnostic allowance. Charge larger ones up front.
 const afford = (n: number) => n <= DIAGNOSTIC_STEPS || tryChargeAdvice(n);
@@ -354,6 +361,8 @@ export function offWallFix(
       const outs = keepOuts(run, all, openBoundaryIds(walls), door, standing, panelOf(o), chord, o);
       const fits = (p: Point) => clearAt(alongHost(run, p) ?? -1, half, outs);
       const foot = segmentPointAlong(host, along);
+      // A reason for one candidate need not explain a tie or the wall in a different note.
+      const singleWall = !tied && (!note || note.span === wall.span);
       if (!fits(foot)) {
         // At a turn no width can put a jamb on either side of the foot on one run.
         const station = before + along;
@@ -361,8 +370,17 @@ export function offWallFix(
           !host.arc &&
           (wall.closed || (station > 0 && station < total)) &&
           (length(sub(foot, run.a)) <= 1e-6 || length(sub(foot, run.b)) <= 1e-6)
-        )
-          why = undefined;
+        ) {
+          why =
+            singleWall &&
+            near.unique &&
+            !host.arcWall &&
+            width <= segmentLength(run) &&
+            (along === 0 || along === segmentLength(host)) &&
+            turnsAt(wall.points, host.index + (along === 0 ? 0 : 1))
+              ? "The nearest point is a wall corner. Move along one wall segment."
+              : undefined;
+        }
         continue;
       }
       // Check the text after rounding, grid snap and settlement on the host.
@@ -380,9 +398,18 @@ export function offWallFix(
         if (retry || !near.unique || mm || (node.wall && note?.span !== wall.span)) {
           for (const r of rooms) {
             if (!afford(r.edges?.length ?? r.poly?.length ?? 4)) return;
-            if (roomCorners(r).some((c) => length(sub(c, landed)) < half)) {
-              // A room split is not a shortage of clear wall either.
-              why = undefined;
+            const corners = roomCorners(r);
+            const i = corners.findIndex((c) => length(sub(c, landed)) < half);
+            if (i >= 0) {
+              // The refusal also covers nearby vertices off the wall. Only explain a proven turn on it.
+              why =
+                singleWall &&
+                !host.arc &&
+                !r.edges &&
+                alongHost(run, corners[i]!, 1e-6) !== undefined &&
+                turnsAt(corners, i)
+                  ? "A room corner would fall between the jambs."
+                  : undefined;
               continue candidate;
             }
           }
