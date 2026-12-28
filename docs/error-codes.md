@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**197 errors** · **142 warnings**
+**198 errors** · **142 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -214,6 +214,7 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`E_WINDOW_CORNER`](#e_window_corner) | error | A window placed `at corner` does not stand at a true corner of two walls. |
 | [`E_WINDOW_KIND_CLAUSE`](#e_window_kind_clause) | error | That clause is not available on this kind of window. |
 | [`E_WINDOW_WIDTH`](#e_window_width) | error | Window must have a positive width. |
+| [`E_ZONE_FILL_CONFLICT`](#e_zone_fill_conflict) | error | One zone path is given two different `fill` colours. |
 | [`W_ACCESSIBLE_WC_SIDE_WALL`](#w_accessible_wc_side_wall) | warning | An accessible WC's pan stands too far from every side wall. |
 | [`W_ALIAS_MATCH`](#w_alias_match) | warning | A room's use was inferred from an indirect alias, not stated. |
 | [`W_ANNOTATION_OVERLAP`](#w_annotation_overlap) | warning | A label or a `dims auto` number is printed over a symbol, a wall, a door swing, a section mark or another label, or a label runs off its room. |
@@ -3966,6 +3967,26 @@ window at (0,0) width 0   # error
 
 ```arch static
 window at (0,0) width 1200   # fixed: a positive width
+```
+
+## E_ZONE_FILL_CONFLICT
+
+*error* — One zone path is given two different `fill` colours.
+
+**Cause.** Blocks that open the same zone path are one group, so they share one colour: the first `fill` written on the path tints the whole group, members of an earlier block included. Leaving `fill` out of a later block, or writing the same colour again, is fine. A different colour would leave one of the two unread, so it is refused.
+
+**Fix.** Delete the later `fill`, or give the later block an id of its own. The related span marks the first.
+
+```arch static
+zone u8 "Unit 8" fill "#b9d9fa" { outdoor paving at (0,0) size 2500x5000 }
+zone u8 fill "#ffd5a3" { outdoor lawn at (0,5000) size 2500x1000 }   # error: "u8" is already filled
+```
+
+**Fixed.**
+
+```arch static
+zone u8 "Unit 8" fill "#b9d9fa" { outdoor paving at (0,0) size 2500x5000 }
+zone u8 { outdoor lawn at (0,5000) size 2500x1000 }   # fixed: one colour for the whole zone
 ```
 
 ## W_ACCESSIBLE_WC_SIDE_WALL
