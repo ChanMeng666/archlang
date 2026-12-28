@@ -298,8 +298,13 @@ function replyFor(i: number, e: ManifestEntry): { text: string; stop: string } {
       return { text: fence(bare(plan)), stop: "end_turn" };
     case 1:
       return { text: fence(bare(injectFault("off-wall-door", plan)!.plan)), stop: "end_turn" };
-    case 2:
-      return { text: fence(bare(injectFault("furniture-through-wall", withPiece(plan))!.plan)), stop: "end_turn" };
+    case 2: {
+      // Keep the centre inside while crossing the north wall. At y=-500
+      // the old push to -800 left the whole sofa outside the building.
+      const damaged = injectFault("furniture-through-wall", withPiece(plan))!.plan;
+      damaged.furniture[0]!.at.y = -100;
+      return { text: fence(bare(damaged)), stop: "end_turn" };
+    }
     case 3:
       return { text: fence(bare(injectFault("combined", withPiece(plan))!.plan)), stop: "end_turn" };
     case 4: {
@@ -485,7 +490,9 @@ describe("build — deterministic, replayed, canary-carrying", () => {
     expect(rows.map((r) => r.fix_kind)).toEqual(["none", "fix", "repair", "both", "none", "none", "none"]);
     expect(rows[0]!.l0.sound).toBe(true);
     expect(rows[0]!.l0.intent.ok).toBe(true);
+    expect(rows[2]!.l0.sound).toBe(false);
     expect(rows[2]!.final.sound).toBe(true);
+    expect(rows[2]!.after_repair_source).toContain("furniture sofa at (300, 100)");
     expect(rows[4]!.repair_unresolved.length).toBeGreaterThan(0);
     expect(rows[4]!.final.sound).toBe(false);
     expect(rows[5]!.l0.valid).toBe(false);

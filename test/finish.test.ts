@@ -1,10 +1,10 @@
 /** finish law 4 — no core path moved; finish law 6 — a source that does not compile is returned untouched; finish — fill only what is missing; choosing the sheet; an authored sheet is kept; stages; edge layouts; the title; the notes rows. The rest of the former single file (FT3c). */
 
 import fc from "fast-check";
-import { describe as suite, expect, it } from "vitest";
+import { describe as suite, expect, it, vi } from "vitest";
 import { titleValueFits } from "../src/title-fit.js";
 import { escapeStr } from "../src/expr-source.js";
-import { fittedProject } from "../src/finish.js";
+import { codesOf, fittedProject, sheetStage } from "../src/finish.js";
 import {
   compile,
   describe as describePlan,
@@ -15,7 +15,7 @@ import {
   lint,
 } from "../src/index.js";
 import { fmtTenthsOf2dp } from "../src/num-format.js";
-import { parse } from "../src/parser.js";
+import * as parser from "../src/parser.js";
 import { PAPER_SIZES } from "../src/sheet.js";
 import { AUTHORS_HEIGHT, BASELINE, SEMANTIC_BASELINE } from "./byte-identity-baseline.js";
 import { type CompilerApi, allStoreysDigestWith, semanticDigestWith } from "./helpers/byte-identity-digest.js";
@@ -293,6 +293,58 @@ suite("finish — an authored sheet is kept unless reissue is asked for", () => 
 }
 `;
 
+  it.each(["\n", "\r\n"])("reissues the value tokens around comments with %j line endings", (eol) => {
+    const opts = { only: "sheet", reissue: true } as const;
+    const lines = (...parts: string[]) => parts.join(eol);
+    const scale = lines("scale 1: # 留下", " 10");
+    const paper = lines("paper A4 # 纸张", " portrait");
+    for (const sheet of [scale, lines(paper, "scale 1:50"), lines(paper, scale)]) {
+      const src = lines('plan "P" {', sheet, "wall exterior thickness 200 { (0,0) (30000,0) }", "}");
+      const r = finish(src, opts);
+      expect(r.changed).toBe(true);
+      expect(r.unresolved).toEqual([]);
+      expect(r.source).toContain(sheet.replace(" 10", " 50").replace("A4", "A1").replace("portrait", "landscape"));
+      expect(r.source.match(/#[^\n]*/g)).toEqual(src.match(/#[^\n]*/g));
+      for (const c of r.changes.filter((c) => c.kind === "replaced")) {
+        expect(src.slice(c.span.start, c.span.end)).toBe(c.from);
+        expect(r.source).toContain(c.text);
+      }
+      expect(compile(r.source).diagnostics).toEqual([]);
+      expect(lint(r.source)).toEqual([]);
+      expect(finish(r.source, opts).source).toBe(r.source);
+    }
+  });
+
+  it.each(["paper", "scale"] as const)("reports a refused %s replacement without touching its text", (setting) => {
+    const src = TIGHT.replace("scale 1:50", "scale 1: # keep me\n  10");
+    const parsed = parser.parse(src);
+    const field = setting === "paper" ? "paperSpan" : "scaleSpan";
+    const span = parsed.plan![field]!;
+    const original = src.slice(span.start, span.end);
+    const codes = codesOf(src, {}, new Map());
+    expect(codes.errors).toBe(false);
+    // The current grammar always gives a complete span. Simulate a future
+    // clause in that span with one extra token, without changing the memo.
+    const end = src.indexOf(setting === "paper" ? "scale" : "wall", span.end) + (setting === "paper" ? 5 : 4);
+    const spy = vi.spyOn(parser, "parse").mockReturnValueOnce({
+      ...parsed,
+      plan: { ...parsed.plan!, [field]: { ...span, end } },
+    });
+    try {
+      const r = sheetStage(src, {}, true, (s) => (s === src ? codes : codesOf(s, {}, new Map())));
+      expect(
+        r.unresolved.some((u) =>
+          u.reason.includes(`the ${setting} values could not be replaced without losing authored text`),
+        ),
+      ).toBe(true);
+      expect(r.changes.some((c) => c.kind === "replaced")).toBe(false);
+      expect(r.source).toContain(original);
+      expect(r.source).toContain("scale 1: # keep me\n  10");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("without reissue nothing is added and the misfit is reported", () => {
     const r = finish(TIGHT, { only: "sheet" });
     expect(r.source).toBe(TIGHT);
@@ -448,10 +500,10 @@ suite("finish — the title's project is the plan's name, exactly", () => {
   for (const name of NAMES_TO_KEEP)
     it(`round-trips ${JSON.stringify(name)}`, () => {
       const src = `plan ${lit(name)} {\n  units mm\n${SHELL}\n}\n`;
-      expect(parse(src).plan?.name).toBe(name);
+      expect(parser.parse(src).plan?.name).toBe(name);
       const r = finish(src);
       expect(r.changes.map((c) => c.statement)).toContain("title");
-      expect(parse(r.source).plan?.title?.project).toBe(name);
+      expect(parser.parse(r.source).plan?.title?.project).toBe(name);
       expect(errorsOf(r.source)).toEqual([]);
       expect(finish(r.source).source).toBe(r.source);
     });
@@ -465,7 +517,7 @@ suite("finish — the title it writes fits its row: no W_TITLE_OVERFLOW from fin
     lint(src)
       .filter((d) => d.code === "W_TITLE_OVERFLOW")
       .map((d) => d.message);
-  const projectOf = (src: string): string | undefined => parse(src).plan?.title?.project;
+  const projectOf = (src: string): string | undefined => parser.parse(src).plan?.title?.project;
   /** A value `finish` wrote for `name`: the name, or a prefix of it with the cut mark after it. */
   const isShortened = (value: string, name: string): boolean =>
     value.endsWith("…") && value.length > 1 && name.startsWith(value.slice(0, -1));

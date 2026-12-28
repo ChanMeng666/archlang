@@ -181,22 +181,19 @@ export function keepMeasuresFiles(read, exists, compiler) {
   return exists("index.js") ? new Set([KEEP_MEASURES_ENTRY, ...files]) : files;
 }
 
-/** The build entry whose imports beyond the compiler, describe and fix-text chunks are the `site-keeps` chunk (src/site-keeps-path.ts). */
+/** The built entry for terrain checks and site limits (src/site-keeps-path.ts). */
 export const SITE_KEEPS_ENTRY = "site-keeps-path.js";
 
 /**
- * The built core's files that make the playground's `site-keeps` chunk: the chunks
- * `site-keeps-path.js` imports, transitively, that are in none of the compiler, `describe` and
- * `fix-text` chunks (`loaded`). `site-keeps-path.js` (src/site-keeps-path.ts) names
- * `siteKeepReader`, what measures a plan's `keep site …`: no compile or describe carries it, so the
- * page loads it with the first source that writes one. vite.config.js puts exactly these files in
- * one chunk with the playground's door to them (playground/src/site-keeps-core.ts), which the page
- * imports dynamically and the compile worker imports by that chunk's own URL; the `lint` chunk,
- * whose `lint` hands the reader in itself, imports it. Pure over `read`/`exists`.
+ * Walk the reader's imports beyond the compiler and keep measures. Include the files shared
+ * with describe so vite.config.js can put that intersection in `site-shared`. The remaining
+ * files and playground/src/site-keeps-core.ts form `site-keeps-core`. The page loads it
+ * on the first source with terrain or `keep site`, and the worker imports it by its own URL.
+ * Pure over `read`/`exists`.
  *
  * @param {(rel: string) => string} read the text of a file under dist/, by its relative path
  * @param {(rel: string) => boolean} exists whether that file exists
- * @param {ReadonlySet<string>} loaded the compiler, describe and fix-text chunks' files
+ * @param {ReadonlySet<string>} loaded the compiler and keep-measures chunks' files
  * @returns {Set<string>} the relative paths, in walk order
  */
 export function siteKeepsFiles(read, exists, loaded) {

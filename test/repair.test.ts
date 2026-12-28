@@ -1,6 +1,7 @@
 /** arch repair. */
 
 import { resolvePlan } from "../src/resolve-full.js";
+import { homesOf, leftHomeOf } from "../src/repair.js";
 import { describe, expect, it } from "vitest";
 import { compile, format, repair, lint } from "../src/index.js";
 import type { RFurniture } from "../src/ir.js";
@@ -741,5 +742,223 @@ describe("arch repair — the input's own errors (RM9.94)", () => {
     it("reports every error of a trial that does not resolve", () => {
       expect(newRepairErrors([marker], trial([marker], false))).toEqual([marker]);
     });
+  });
+});
+
+describe("repair respects the crossed run and the whole inset footprint (RM9.637)", () => {
+  const across = (along: number, width: number, points = "(0,0) (5000,0) (5000,1000) (0,1000)") => `plan "P" {
+wall id=w partition thickness 100 { ${points} }
+opening on w at ${along} width ${width}
+furniture id=a table at (1000,-1050) size 3000x1000
+furniture id=b table at (2000,-500) size 1000x400
+}`;
+
+  it.each([1999, 2000, 2001])("cannot use a %i mm opening in the return of the wall", (width) => {
+    const src = across(8500, width);
+    expect(lint(src).map((d) => d.code)).toEqual(["W_FURNITURE_OVERLAP"]);
+    const r = repair(src);
+    expect(r.source).toBe(src);
+    expect(r.changes).toEqual([]);
+    expect(r.unresolved).toMatchObject([{ id: "b", reason: expect.stringContaining('through wall "w"') }]);
+  });
+
+  it("allows the crossing up to a real jamb, also across a collinear vertex", () => {
+    // Ask about this exact move independently of the separate doorway landing rule.
+    for (const points of ["(0,0) (5000,0)", "(0,0) (2200,0) (2500,0) (5000,0)"]) {
+      for (const width of [1999, 2000, 2001]) {
+        const src = across(1500, width, points);
+        const after = homesOf(src.replace("(2000,-500)", "(2000,50)"));
+        expect(after.pieces.size).toBe(2);
+        expect([...leftHomeOf(homesOf(src), after).keys()]).toEqual(width < 2000 ? ["|b"] : []);
+      }
+    }
+  });
+
+  it("keeps a collinear run together across the closing seam", () => {
+    const points = "(2000,0) (5000,0) (5000,1000) (0,1000) (0,0) close";
+    const src = across(11950, 1200, points);
+    const after = homesOf(src.replace("(2000,-500)", "(2000,50)"));
+    expect(after.pieces.size).toBe(2);
+    expect(leftHomeOf(homesOf(src), after).size).toBe(0);
+  });
+
+  const notch = "room polygon (0,0) (4000,0) (4000,4000) (1800,4000) (1800,2000) (1200,2000) (1200,4000) (0,4000)";
+  const tables = (floor: string) => `plan "P" {
+${floor}
+furniture id=a table at (1000,500) size 2000x1000
+furniture id=b table at (1000,1000) size 2000x1000
+}`;
+
+  it("leaves b in place over a notch, an enclosed courtyard or a one-millimetre gap on level 1", () => {
+    for (const floor of [
+      notch,
+      notch.replace("(1800,4000)", "(1800,4000) (1800,3000)"),
+      notch + "\nroom at (1200,2600) size 600x1400",
+      notch + "\nroom at (1200,2000) size 599x2000",
+    ]) {
+      const src = tables(floor);
+      const r = repair(src);
+      expect(r.source).toBe(src);
+      expect(r.unresolved).toMatchObject([{ id: "b", reason: expect.stringContaining("floor no room covers") }]);
+    }
+    const upstairs =
+      tables(notch).replace(notch, `level 0 { room at (0,0) size 4000x4000 }\nlevel 1 {\n${notch}`) + "\n}";
+    expect(compile(upstairs).diagnostics).toEqual([]);
+    expect(repair(upstairs).unresolved[0]?.reason).toContain("floor no room covers");
+  });
+
+  it("checks lines and points left by a 100 mm inset, including the closed boundary", () => {
+    for (const [size, x] of [
+      ["2000x200", 1000],
+      ["200x200", 1300],
+    ] as const) {
+      const src = tables(notch).replace("(1000,1000) size 2000x1000", `(1000,1000) size ${size}`);
+      const before = homesOf(src);
+      expect(before.pieces.size).toBe(2);
+      for (const y of [1900, 1901]) {
+        const after = homesOf(src.replace("(1000,1000)", `(${x},${y})`));
+        expect(after.pieces.size).toBe(2);
+        expect([...leftHomeOf(before, after).keys()]).toEqual(y === 1900 ? [] : ["|b"]);
+      }
+    }
+  });
+
+  it("checks both copies of a rotated and reflected component in their own frames", () => {
+    const src = `plan "P" {
+component c() { ${notch}
+furniture id=b table at (1000,1000) size 2000x1000 }
+place c() as a at (0,0) rotate 90
+place c() as b at (5000,0) mirror y
+}`;
+    const after = homesOf(src.replace("(1000,1000)", "(1000,1500)"));
+    expect([...leftHomeOf(homesOf(src), after).keys()]).toEqual(["|a.b", "|b.b"]);
+  });
+
+  it("does not count a floating point opening as a cut in the wall", () => {
+    for (const y of [150, 151]) {
+      // Wall reach = half-thickness + thickness. Both have a nearest host.
+      const src = across(2500, 1400, "(0,0) (5000,0)").replace("on w at 2500", `at (2500,${y})`);
+      const before = homesOf(src);
+      const st = before.storeys.get("")!;
+      expect(st.walls[0]!.openings).toHaveLength(1);
+      expect(st.cuts.size).toBe(y === 150 ? 1 : 0);
+      expect(compile(src).diagnostics.map((d) => d.code)).toEqual(y === 150 ? [] : ["W_OPENING_OFF_WALL"]);
+      const after = homesOf(src.replace("(2000,-500)", "(2000,50)"));
+      expect(after.pieces.size).toBe(2);
+      expect([...leftHomeOf(before, after).keys()]).toEqual(y === 150 ? [] : ["|b"]);
+    }
+  });
+
+  const shallow = "room polygon (0,0) (4000,0) (4000,2000) (1700,2000) (1700,1600) (1500,1600) (1500,2000) (0,2000)";
+  const seam = "room at (0,0) size 1500x2000\nroom at (1505,0) size 2495x2000";
+  const partial = (floor: string) =>
+    tables(floor).replace("(1000,500)", "(1000,400)").replace("(1000,1000)", "(1000,900)");
+
+  it.each([
+    // 200 × 200 = 40000 before. After: 200 × 400 in the notch and 1800 × 300 outside.
+    ["a partial notch", partial(shallow), "b"],
+    // The 5 mm slot grows from 5 × 800 to 5 × 500 + 1800 × 300.
+    ["a five-millimetre seam", partial(seam), "b"],
+    [
+      "the rotated notch",
+      partial(shallow).replace('plan "P" {', 'plan "P" {\ncomponent c() {') +
+        "\nplace c() as u at (7000,5000) rotate 90\n}",
+      "u.b",
+    ],
+  ] as const)("rejects a larger uncovered footprint over %s", (_label, src, id) => {
+    expect(compile(src).diagnostics).toEqual([]);
+    expect(lint(src).some((d) => d.code === "W_FURNITURE_OVERLAP")).toBe(true);
+    const r = repair(src);
+    expect(r.source).toBe(src);
+    expect(r.changes).toEqual([]);
+    expect(r.unresolved).toMatchObject([{ id, reason: expect.stringContaining("floor no room covers") }]);
+  });
+
+  it("compares uncovered area even when both positions have a gap", () => {
+    const src = partial(shallow);
+    const start = homesOf(src);
+    const move = (y: number) => homesOf(src.replace("(1000,900)", `(1000,${y})`));
+    // Moving down by a millimetre adds 200 mm² without leaving the outer rectangle.
+    expect([...leftHomeOf(start, move(901)).keys()]).toEqual(["|b"]);
+    expect(leftHomeOf(start, move(899)).size).toBe(0);
+    // A five-millimetre seam runs under the entire inset at both positions.
+    const same = partial(seam.replaceAll("x2000", "x3000"));
+    const r = repair(same);
+    expect(r.changes).toMatchObject([{ id: "b", to: { x: 1000, y: 1400 } }]);
+    expect(r.unresolved).toEqual([]);
+    expect(repair(r.source).source).toBe(r.source);
+  });
+
+  it("compares missing lengths on a line inset already spanning a gap", () => {
+    const src = partial(shallow).replace("(1000,900) size 2000x1000", "(1000,1600) size 2000x200");
+    const move = (y: number) => homesOf(src.replace("(1000,1600)", `(1000,${y})`));
+    const start = homesOf(src);
+    expect(start.pieces.size).toBe(2);
+    expect(leftHomeOf(start, move(1800)).size).toBe(0);
+    expect([...leftHomeOf(start, move(1901)).keys()]).toEqual(["|b"]);
+  });
+
+  it("measures the curved room and the piece in the same frame", () => {
+    const src = (y: number) => `plan "P" {
+component c() {
+room id=h polygon (0,0) (4000,0) (4000,4000) arc (0,4000) radius 2000 cw
+furniture id=b table at (1500,${y}) size 1000x1000
+}
+place c() as i at (12000,30000)
+}`;
+    // The arc starts at y=4000 and reaches y=6000. The inset top
+    // corners at x=1600 and 2400 have y limit 4000 + sqrt(2000² - 400²).
+    const start = homesOf(src(4500));
+    expect(start.storeys.get("")!.rooms[0]!.edges).toBeDefined();
+    expect(leftHomeOf(start, homesOf(src(4800))).size).toBe(0);
+    expect([...leftHomeOf(start, homesOf(src(5500))).keys()]).toEqual(["|i.b"]);
+  });
+
+  it("pins a move if the strip sweep cannot afford the room intersections", () => {
+    const trial = (n: number, y: number) =>
+      homesOf(`plan "P" {
+for i in 0..${n} { room polygon (i*1000,0) (i*1000+700,0) (i*1000+800,2000) (i*1000,2000) }
+furniture id=b table at (0,${y}) size ${n * 1000}x1000
+}`);
+    // The trapezoids widen toward the move. With 400 the first
+    // preflight alone costs 4 × choose(1604, 2) > 5 million.
+    expect(leftHomeOf(trial(200, 100), trial(200, 200)).size).toBe(0);
+    // At 300 each sweep fits alone, but two exceed the same allowance.
+    expect(leftHomeOf(trial(300, 100), trial(300, 200)).get("|b")).toContain("exceed the floor and wall check budget");
+    const before = trial(400, 100);
+    expect(before.storeys.get("")!.rooms).toHaveLength(400);
+    expect(leftHomeOf(before, trial(400, 200)).get("|b")).toContain("exceed the floor and wall check budget");
+  });
+
+  it("does not treat an exhausted shared wall check as a clear path", { timeout: 30_000 }, () => {
+    const points = Array.from({ length: 1251 }, (_, i) => `(${i * 1000},0)`).join(" ");
+    const trial = (y: number) =>
+      homesOf(`plan "P" {
+wall id=w partition thickness 100 { ${points} }
+for i in 0..1010 { furniture table at (i*1000,${y}) size 800x500 }
+}`);
+    // The wall stays clear of every move. 1010 × 1251 × 4
+    // exceeds the shared step cap even before the other checks.
+    const before = trial(500);
+    expect(before.pieces.size).toBe(1010);
+    const pinned = leftHomeOf(before, trial(600));
+    expect(pinned.has("|table_1")).toBe(false);
+    expect(pinned.get("|table_1010")).toContain("exceed the floor and wall check budget");
+  });
+
+  it("allows the same move on continuous floor, including several rooms and an exact inset boundary", () => {
+    for (const floor of [
+      'room at (0,0) size 4000x4000 label ""',
+      notch + "\nroom at (1200,2000) size 600x2000",
+      'room at (0,0) size 1400x4000 label "厅"\nroom at (1400,0) size 800x4000 label "厅"\nroom at (2200,0) size 1800x4000',
+      notch.replaceAll(",2000)", ",2400)"),
+    ]) {
+      const r = repair(tables(floor));
+      expect(r.changes).toMatchObject([{ id: "b", to: { x: 1000, y: 1500 } }]);
+      expect(r.unresolved).toEqual([]);
+      expect(compile(r.source).diagnostics).toEqual([]);
+      expect(has(r.source, "W_FURNITURE_OVERLAP")).toBe(false);
+      expect(repair(r.source).source).toBe(r.source);
+    }
   });
 });
