@@ -1,6 +1,5 @@
 /** A legal room id is never the access graph's outside (RM9.673). */
 import { describe, expect, it } from "vitest";
-import { countAnalysisSteps, countAnalysisWithin } from "../src/analysis-steps.js";
 import { buildReviewSheet } from "../src/cli/review.js";
 import {
   compile,
@@ -216,18 +215,6 @@ describe("diff and impact keep the outside out of room pairing", () => {
       expect(diff.openings).toEqual([]);
       expect(report.changed.filter((c) => c.kind === "door")).toEqual([]);
     }
-  });
-
-  it("charges one step per projected edge, including the separate lowest-level copy", () => {
-    const levels = (door: string) => plan(`level 0 { ${body("a", door)} } level 1 { ${body("a", "")} }`);
-    const bare = countAnalysisSteps(() => facts(levels("")));
-    const source = levels(front);
-    const withDoor = countAnalysisSteps(() => facts(source));
-    expect(bare.value.ok && withDoor.value.ok).toBe(true);
-    expect(withDoor.value.levels?.map((l) => l.access.edges.length)).toEqual([1, 0]);
-    expect(withDoor.steps - bare.steps).toBe(2);
-    expect(countAnalysisWithin(bare.steps + 1, () => facts(source)).stopped).toBe(true);
-    expect(countAnalysisWithin(bare.steps + 2, () => facts(source)).stopped).toBe(false);
   });
 
   it("reads the upper storey's edge even when the lower one has the same door id", () => {

@@ -4491,7 +4491,7 @@ The keyword takes a subject — `rooms`, `openings`, `outdoor` or `fixtures` —
 error with a did-you-mean, never a silently ignored word. The subjects compose: write any of
 them, in any order, as often as you like, and each table you named draws once.
 
-Room labels show the net floor area by default, even without a schedule. When a wall covers part of the room, the label rounds the schedule’s two-decimal net figure half up to one decimal (9.45 prints as 9.5). With no deduction the label rounds the outline directly to one decimal. For example, 8.245 m² prints as 8.2 on an untouched outline. After a wall deduction the same area rounds to 8.25 in the table and 8.3 on the label. The calculation deducts walls standing on the floor and follows the room outline along open edges. When the net figure is unavailable, the schedule shows `-` and the label prints the outline area with an asterisk. The sheet states the basis whenever a wall deduction changes a printed figure or an outline figure is marked. The note also explains the asterisk.
+Room labels show the net floor area by default, even without a schedule. The label rounds the measured area half up to one decimal, with or without a wall deduction. The schedule and `describe()` round the same measurement independently to two decimals. For example, 9.4473 m² and 9.45 m² both read 9.45 in the table, but their labels read 9.4 and 9.5 respectively. An area of 8.245 m² reads 8.25 in the table and 8.2 on the label. The calculation deducts walls standing on the floor and follows the room outline along open edges. When the net figure is unavailable, the schedule shows `-` and the label prints the outline area with an asterisk. The sheet states the basis whenever a wall deduction changes a printed figure or an outline figure is marked. The note also explains the asterisk.
 
 **`schedule rooms net`** adds the translated word `net` where the reported figures differ, for example `10.4 m² net`. Both forms of the schedule retain the centreline and net columns.
 
@@ -4957,8 +4957,8 @@ by level then the plan's: the statement, form, grade, targets, `holds`, `residua
 `diagnostics` when either side declares a keep: each keep is matched across the two versions by
 its storey, its text and its place among keeps of the same text (so a keep a `for` loop repeats
 is told apart by order), and listed under `broke` (broken after, and held before or its residual
-moved), `healed`, `held` (held on both sides while a target it names changed, or its residual
-moved), `added` or `removed`, with its residual before and after (for a `site coverage` or `site far` keep the ratio's, marked
+moved), `healed`, `held` (held on both sides while its grade, a target it names or its residual
+changed), `added` or `removed`, with its residual before and after (for a `site coverage` or `site far` keep the ratio's, marked
 `unit: "ratio"`; a site keep also carries `unknown`, `omitted` and `outside_lot` for each side they
 apply to, a setback every side's residual under `sides`, and a side that measured nothing has no
 residual and prints `not measured` with the reason), the targets whose position or
@@ -6092,6 +6092,13 @@ The returned `PlanDiff` reports:
   and the summary says so once. Two rows can carry one `kind` and `id`: a `removed` one gives the old number, which another opening
   can have now, so tell rows apart by `change` as well. An `id=` taken off a door makes it another door. An `open between` with no `id=` has its rooms' ids in its own, so when one is renamed it pairs with
   the one joining the same two rooms, else with the one in the same place and of the same width.
+
+  To read `"exterior"` in a door or opening row, use the [access graph](analysis.md#the-access-graph)
+  from `describe()` on the same side as the list. For `betweenBefore` and a removed row's `between`,
+  use the **before** plan. For every other `between`, use the **after** plan. Find the connector
+  by its id on that side (`doorId` or either id in `leaves`). Only the first end can mean outside,
+  and only when the edge has `exterior: true`, `onto` or `closedGround`. Otherwise `"exterior"`
+  names a room. For a window it always names a room.
 - **`walls`** — every wall, authored or derived by `walls from rooms`, `added` / `removed` /
   `moved` (with its `offset`) / `resized` (centreline length before and after) /
   `rethickened` (thickness before and after; a moved or resized wall carries these too when

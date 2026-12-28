@@ -70,7 +70,8 @@ const WRITER_DXF = new Map<string, string>([
 
   ["examples/classroom-block.arch", "ef7b58294d71f438da85d0dd10d078d4d5be0881da58f5a0959714516b0a216c"],
 
-  ["examples/clinic.arch", "fe27010793ad5a5454866d5c31ab11f1bcb91ef22f310091c0aa904b8ca49b0d"],
+  // RM9.667: round deducted stamps once (was fe270107).
+  ["examples/clinic.arch", "00488f00b5070b738572ed55bae7c718692be695d3d13a84ed78880cdff71cf5"],
 
   ["examples/corner-cafe.arch", "3567b9f4d0b3bbebf7a1adb1a1d8df3cf5e9ca8a95544d703790818eafbcd972"],
 
@@ -81,9 +82,11 @@ const WRITER_DXF = new Map<string, string>([
 
   ["examples/furnished-flat.arch", "9875c7fc733dff9a960c5d571548e8aafcde1c9f26c968ede5b67bdc18dd96a0"],
 
-  ["examples/gallery-l.arch", "0c9ab0a801a05b6dc8fe13f52b4a0207cbf9c1fb6291d1302291926ca89b21f6"],
+  // RM9.667: round deducted stamps once (was 0c9ab0a8).
+  ["examples/gallery-l.arch", "28a3c5a68d78adec83390de61614f11c5bde6a1e244e5a8c93de10ceeb2b79e1"],
 
-  ["examples/garden-house.arch", "463415831bc49125ef8e925d0ffb5632b4dffb311a3d074e58ff6e0ffb902f85"],
+  // RM9.667: round deducted stamps once (was 46341583).
+  ["examples/garden-house.arch", "7edd31345db96559185f2419951c7208823179160115d103fa1b473e62f3f27e"],
 
   ["examples/garden-loft.arch", "c33a8483fdc6f2ea87ea8a2296025adc33021d347f2ca2727169462819af60dd"],
 
@@ -111,7 +114,8 @@ const WRITER_DXF = new Map<string, string>([
 
   ["examples/parametric.arch", "61856ff1c5e406020fb39f652d1432caa93cebc85c9c8415dad44bfe67b50a60"],
 
-  ["examples/practice-office.arch", "e317e5763b5e5605b1d29ab3e31d780e118653ae4921280c161c0eb916a00bfc"],
+  // RM9.667: round deducted stamps once (was e317e576).
+  ["examples/practice-office.arch", "7050fa7265ee8a4c697bbf64f613c480471a8c457bc5406d5a3080efae55a394"],
 
   ["examples/relational.arch", "f8cfc4caa2b244e39c3b31683152c2137dba24bf53aed5e2e2961bae096296f3"],
 
@@ -175,10 +179,12 @@ const WRITER_DXF = new Map<string, string>([
   ["examples/showcase/health-centre.arch", "564423784b355c79527e92f70ee69f643b9676139a3f66cc3350e36b1affa5ee"],
 
   // RM9.651: the 4.225 m² net floor rounds to 4.23 and the printed rows add to 90.76 (was 5c6af316).
-  ["examples/showcase/kit-of-parts.inline.arch", "7088f5ff3e687e5cbf20fae64234b255c517ea9ff8fd4f5667fa6402d265b815"],
+  // RM9.667: round deducted stamps once (was 7088f5ff).
+  ["examples/showcase/kit-of-parts.inline.arch", "0d2f51dfedcbe2717fb2d287bfcfa8e8f5b29e845e1edc2ba61225843ee6e892"],
 
   // RM9.641 DXF with RM9.630 parallel jambs (was 6d267b84).
-  ["examples/showcase/library-pavilion.arch", "6d47aed024dfb7ff58f5a4ab55d6342554c6f1b30aa38b20bdb253e3f0c369dd"],
+  // RM9.667: round deducted stamps once (was 6d47aed0).
+  ["examples/showcase/library-pavilion.arch", "376bf0c850e83cc532e66111bb0cae9d5e832a56039c888235c70b9a49cbbc23"],
 
   ["examples/showcase/renovation.arch", "03f349c2a6c90e5034f0df6860e11907b228cce5e1fa9f04a7562e5932da5fbf"],
 
@@ -190,7 +196,8 @@ const WRITER_DXF = new Map<string, string>([
 
   ["examples/studio.arch", "79603849dcb37db666f2623d4162ae257670a1d6e042394d1f7a76c8e2bf4284"],
 
-  ["examples/terrace-row.arch", "9786749a447f2b9cbbee43ca0958afb56cdad428311c3bc012cb1f952726c3d4"],
+  // RM9.667: round deducted stamps once (was 9786749a).
+  ["examples/terrace-row.arch", "f7acbc265b2c517c0f8f1e41c5aadc96a9e335c3edcd74dafd214f68a740206b"],
 
   ["examples/themed.arch", "e450ff5017abb00266103d2db5db7e8de3e31b990b15cd6abd0d19fe7abf161a"],
 
@@ -216,7 +223,8 @@ const WRITER_DXF = new Map<string, string>([
     "540480f564d8afb086fa4ccedbed27d9a45e65bcb915508b375a6dcfdc795f20",
   ],
 
-  ["test/fixtures/dense-office.arch", "a31bca25b34346e02e8ccf432bfeecc72c02f6684e349068e8ec7aa65ac7c708"],
+  // RM9.667: round deducted stamps once (was a31bca25).
+  ["test/fixtures/dense-office.arch", "9af60898e271f9070ecaa58f6f4e8e4d8c6f9a8b35cf9f9dcc61c8137b2b9e01"],
 
   ["test/fixtures/diff-a.arch", "fb4390c7bec60edcd080394c7cf75fda5039bb136a1df7f290b5a7116a963693"],
 
@@ -285,7 +293,8 @@ const WRITER_DXF = new Map<string, string>([
 
   ["test/fixtures/window-kinds/window-kinds.arch", "c5731d99435c51a654a6bad160948a2e9a889974b49c25fc63a1af314c86cc73"],
 
-  ["test/stair-facts-fixtures/haus_winders.arch", "c1b06f20f55198e223eca3c63499c6eedd2ff06d8f32380acc187b5062551403"],
+  // RM9.667: round deducted stamps once (was c1b06f20).
+  ["test/stair-facts-fixtures/haus_winders.arch", "237a5f4fa0bf50f90a76d27f86f2eb608a26571b741b3ae9b6abb026fd58e98c"],
 
   ["inline:load-bearing-other-head-clauses", "e0ce24dddb872cba4af95c4b6f7232d26e9e4d02ca850ac0187c4a404f574742"],
 ]);
@@ -304,7 +313,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/classroom-block.arch", "58c939a2d34d59d5654d2f94256f224ca57051b533d4fd36ccf7c0861b99fec0"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 344493fb). RM9.510: a free wall end stops on its last point (was f457e50a). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was cd519559)
 
-  ["examples/clinic.arch", "28cd4ade96074ef6bdc61891fcccba129d5985f122d0896c19861452e5b08778"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 24aa1e56)
+  // RM9.667: round deducted stamps once (was 28cd4ade).
+  ["examples/clinic.arch", "a89c2939ec0219f8404fea40cb88ad2dd2b3473151d98895b43e91035712ff66"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 24aa1e56)
 
   ["examples/corner-cafe.arch", "f92e57907d3980dd3912457f7370c07d09d7bb4cfc4944febbe315d82d84869c"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was b4a0a0bb)
 
@@ -315,9 +325,11 @@ const BASELINE: [string, string][] = [
 
   ["examples/furnished-flat.arch", "b3c41458e096fcd6fe22aa0939b985d53697a86ed9c841743dc93638fe794934"],
 
-  ["examples/gallery-l.arch", "bcdf9cd8aae3ba887329e53992762acc8341450a07e07796b535253c1ac9af8a"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was aa844599)
+  // RM9.667: round deducted stamps once (was bcdf9cd8).
+  ["examples/gallery-l.arch", "c4a6387037c8ffbf163c914270b6f0d782ec0b87bedf3e8d93299c79850c8cda"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was aa844599)
 
-  ["examples/garden-house.arch", "5948c56449908133af41a3f3f82dc70dccc5804c6454922b6b17cb2488ed10ca"], // RM1.5b: a printed negative half rounds away from zero (was 4f274d93)
+  // RM9.667: round deducted stamps once (was 5948c564).
+  ["examples/garden-house.arch", "a62791c59319d8b163915bccc8becfef16f93f5b1c4432a260b39fcd1974f0dd"], // RM1.5b: a printed negative half rounds away from zero (was 4f274d93)
 
   ["examples/garden-loft.arch", "87be3e2caf9f61f306e3199ed78200e68580f68005ee545225d36a812a56657f"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 19dbd5f0)
 
@@ -355,7 +367,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/parametric.arch", "15f78ae8ce8568f84d71628dc20b8c40a12f037453363fe899d5564d71902530"],
 
-  ["examples/practice-office.arch", "8c835e5aa1367dad057435bb206fb6b1a296d0184fea0950fc1240767c578de1"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4f834467)
+  // RM9.667: round deducted stamps once (was 8c835e5a).
+  ["examples/practice-office.arch", "3f326a06e127ea7231ddbfe4395cdd8b054093fd4b76d29fe77916736ef0964d"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4f834467)
 
   ["examples/relational.arch", "941f05ce48a2be7594f537c93cbe23b562d516cbeeaaeb02c3f9d1a83a7da80d"],
 
@@ -428,7 +441,8 @@ const BASELINE: [string, string][] = [
   ["examples/showcase/kit-of-parts.arch", "54291adad4b53663fd5c4a323b93f48ac4400b7521b4a1523700bb8891a8f31e"],
 
   // RM9.651: the 4.225 m² net floor rounds to 4.23 and the printed rows add to 90.76 (was 1c3048c1).
-  ["examples/showcase/kit-of-parts.inline.arch", "efe435c79a6c99648b86f8868aa4a055ceccc56b3a98f398bb7865a00850440a"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 60ce3577). RM9.516: a default sill is marked `sill_default` (was d9b8850a)
+  // RM9.667: round deducted stamps once (was efe435c7).
+  ["examples/showcase/kit-of-parts.inline.arch", "a19dbecb7101f741584f6750e9926c48898dddd7c46abd67e7f97f113a3f4823"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 60ce3577). RM9.516: a default sill is marked `sill_default` (was d9b8850a)
 
   ["examples/showcase/lib/bathrooms.arch", "05856f83a8f93873fd8e112087617444b130bdb8d1c4648aff5134000caec9ee"],
 
@@ -437,7 +451,8 @@ const BASELINE: [string, string][] = [
   ["examples/showcase/lib/kitchens.arch", "e151ccbbe1b53fad18d20cf67f787c7ea1d8e5d5581555cce800617a30b1a10b"],
 
   // RM9.630: parallel jambs on curved doorways (was fb7a8f7d).
-  ["examples/showcase/library-pavilion.arch", "40a7b19f1de1ef61066f39a89c708fb3042b92f9f46d7f29d8b7eb8304179972"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 59239215). RM9.516: a default sill is marked `sill_default` (was 06277223)
+  // RM9.667: round deducted stamps once (was 40a7b19f).
+  ["examples/showcase/library-pavilion.arch", "2166c31a30d8a10dbc2f1f0cf0c32168261470b7c1cea0ad0635f62555950169"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 59239215). RM9.516: a default sill is marked `sill_default` (was 06277223)
 
   ["examples/showcase/renovation.arch", "9e21738ef864e3e0a5305f79a87c755b7a8081d24dace2d30c010eb846ce1e33"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2df7495e). RM9.510: no wall moves; the Scene marks an end that keeps its cap (was 1c88ff29). RM9.516: a default sill is marked `sill_default` (was 9d1ababe)
 
@@ -449,7 +464,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/studio.arch", "87d6a33e8c1778b23a4224d0b4c10758e184ffd6a37cce5bf7b9a9aeeee927e5"],
 
-  ["examples/terrace-row.arch", "01e4978e49a0f8e8ddc36a9d05f9b6408982c2c19c292ec689b2efa82df723aa"], // RM1.5b: a printed negative half rounds away from zero (was a62dd144)
+  // RM9.667: round deducted stamps once (was 01e4978e).
+  ["examples/terrace-row.arch", "3e6b259cc381111edf892eab2436a7d2ef6e2d3b9c324c05f8f57ae55c9f019d"], // RM1.5b: a printed negative half rounds away from zero (was a62dd144)
 
   ["examples/themed.arch", "6577551e2fdb51b091041e47576c32fffbdf9ccae3f98dae58e293fdb69effea"], // RM1.5b: a printed negative half rounds away from zero (was 0fcc4e60)
 
@@ -479,7 +495,8 @@ const BASELINE: [string, string][] = [
 
   ["test/fixtures/dense-bays.arch", "f8b2c12aea6a7160100ddc41df7292bff1f0e5da85d4bd664485c1b080faf6cd"], // RM1.5b: a printed negative half rounds away from zero (was 1d13d546)
 
-  ["test/fixtures/dense-office.arch", "073427f2d0a5c48c43801f1486c3b869809d2d8e32d24f9470aef9436dc298dd"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was d605e065)
+  // RM9.667: round deducted stamps once (was 073427f2).
+  ["test/fixtures/dense-office.arch", "d40f3c89bd271e0f8deacdf87ea879d10fbf4e9348d215493b5daec04e97fa71"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was d605e065)
 
   ["test/fixtures/diff-a.arch", "633a0f1075e149eeb35924d86e5e1a8b901df104ffbddb55f7a438252cd679f6"],
 
@@ -560,7 +577,8 @@ const BASELINE: [string, string][] = [
 
   ["test/fixtures/zones-wings.arch", "e4c1fdaf43adac40909cc5c42dc654542d4f48ac591ff4f035165457c2549330"],
 
-  ["test/stair-facts-fixtures/haus_winders.arch", "3c6ec179820c1882a7899ef01f59d9b4ca2559eda75481961019bd99a00ef4a6"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6c8bba84). RM9.516: a default sill is marked `sill_default` (was 71eaf509)
+  // RM9.667: round deducted stamps once (was 3c6ec179).
+  ["test/stair-facts-fixtures/haus_winders.arch", "6c17a5af10793743c31b713214695c59143e5344bae1f84e1b97829676dfab80"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6c8bba84). RM9.516: a default sill is marked `sill_default` (was 71eaf509)
 
   ["inline:load-bearing-words-as-names", "6ce68c5d54d952af9c63bc0a338ebcdc652fc6fa72734594ab86eb6816ef7bbb"],
 

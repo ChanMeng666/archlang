@@ -205,7 +205,8 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   ["test/fixtures/dense-bays.arch", "2a30b39fe333267e06248061ab0c0e6645062a1bb512157eca6c9b372c116f6a"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0d35966b). RM9.299: fridge redrawn (was ef58fa5c). Net stamp precision (was dac04810). single rounding of room stamps (was ef58fa5c); net room stamps and basis note (was 7f7f4f6d); SR.15 (was 7042ab31); AL6: a new row; E.18 (was 56a59d22), see ./byte-identity-baseline.ts
-  ["test/fixtures/dense-office.arch", "ff5c291a59ac26d6b73967f12d96dbe3f7503cec5eec62b099c1c0e35616546e"],
+  // RM9.667: round deducted stamps once (was ff5c291a).
+  ["test/fixtures/dense-office.arch", "299428772df76471b90908d55a94ef289edfbe811cfb6f8a4913aea30869c910"],
 
   // net room stamps and basis note (was 3f9b9379)
   ["test/fixtures/diff-a.arch", "7bc922ed5c9f578fb23d7e9e62afb107c4b487f4efb934e0dde5f8655b60d611"],

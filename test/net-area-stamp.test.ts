@@ -1,5 +1,5 @@
 /**
- * `schedule rooms net`: the room stamp prints the schedule's NET AREA figure, named.
+ * `schedule rooms net`: the room stamp names the measured net area.
  *
  * The default stamp uses the same measured net area. The explicit form keeps the named
  * stamp for a deduction. Both forms retain the schedule's separate outline and net figures.
@@ -11,7 +11,6 @@ import { room } from "../src/elements/room.js";
 import { compile, describe as describePlan, format, lint, planToJson, toDxf } from "../src/index.js";
 import { areaNoteFooter } from "../src/chrome-layout.js";
 import { inkExtent, textBox } from "../src/text-layout.js";
-import { fmtTenthsOf2dp } from "../src/num-format.js";
 import type { RRoom } from "../src/ir.js";
 import { renderSizes } from "../src/sheet.js";
 import { DEFAULT_THEME } from "../src/theme.js";
@@ -119,15 +118,10 @@ suite("schedule rooms net: the stamp", () => {
     expect(stamps(compile(NET).svg).slice(0, 2)).toEqual(["10.4 m² net", "10.4 m² net"]);
   });
 
-  it("polygon and circle rooms print the figure describe() gives them", () => {
-    const rooms = describePlan(SHAPES_NET).rooms;
-    const printed = stamps(compile(SHAPES_NET).svg);
-    for (const r of rooms) {
-      expect(r.net_area_m2).toBeDefined();
-      expect(printed).toContain(
-        r.net_area_m2 === r.area_m2 ? `${r.area_m2.toFixed(1)} m²` : `${fmtTenthsOf2dp(r.net_area_m2!)} m² net`,
-      );
-    }
+  it("prints the deducted polygon and the untouched circle at each output's precision", () => {
+    // The L is 3.8 × 3.7 minus a 1.85 × 1.85 notch. The circle has radius 1.5 and clears the walls.
+    expect(describePlan(SHAPES_NET).rooms.map((r) => r.net_area_m2)).toEqual([10.64, 7.07]);
+    expect(stamps(compile(SHAPES_NET).svg).slice(0, 2)).toEqual(["10.6 m² net", "7.1 m²"]);
   });
 
   it("a direct element renderer can supply its own measurement without a sheet legend", () => {
@@ -168,14 +162,13 @@ suite("schedule rooms net: the stamp", () => {
 });
 
 suite("schedule rooms net: what the stamp claims", () => {
-  it("rounds the table's two decimals half up: 9.45 stamps 9.5, and the net and the default stamp round the same way", () => {
+  it("distinguishes 9.4473 from 9.45 on both stamps even when the schedule reads 9.45", () => {
     expect(describePlan(ROUND).rooms[0]!.net_area_m2).toBe(9.45);
     expect(stamps(compile(ROUND).svg)[0]).toBe("9.5 m² net");
-    expect([9.45, 9.95, 0.04, 10.36, 12].map(fmtTenthsOf2dp)).toEqual(["9.5", "10.0", "0.0", "10.4", "12.0"]);
     const justBelow = ROUND.replaceAll("3800", "3799");
     expect(describePlan(justBelow).schedule![0]!.net_area_m2).toBe(9.45);
-    expect(stamps(compile(justBelow).svg)[0]).toBe("9.5 m² net");
-    // Owner ruling 2026-12-11: the default stamp is the net figure too (it was the centreline "11.4 m²"), rounded the same way.
+    expect(stamps(compile(justBelow).svg)[0]).toBe("9.4 m² net");
+    expect(stamps(compile(justBelow.replace("schedule rooms net", "schedule rooms")).svg)[0]).toBe("9.4 m²");
     expect(stamps(compile(ROUND.replace("schedule rooms net", "schedule rooms")).svg)[0]).toBe("9.5 m²");
   });
 

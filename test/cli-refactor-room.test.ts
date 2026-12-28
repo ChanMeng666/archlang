@@ -261,6 +261,19 @@ describe("fix --refactor relative-room", () => {
     },
   );
 
+  it("shows both sides of a CR-only room edit as a single unified diff line", async () => {
+    const source = good.replaceAll("\n", "\r");
+    const after = source.replace("id=b at (3000,0)", "id=b right-of a align top");
+    const file = join(dir, "cr.arch");
+    writeFileSync(file, source);
+    const preview = await runArch(["fix", file, ...fix, "--dry-run", "--json"]);
+    expect(preview.status).toBe(0);
+    const { diff } = JSON.parse(preview.stdout);
+    expect(diff).toContain("-" + source + "\n+" + after + "\n");
+    expect(diff).toBe(unifiedDiff(source, after, "a/" + file, "b/" + file));
+    expect(readFileSync(file, "utf8")).toBe(source);
+  });
+
   it("marks an unterminated final line both as context and as the edit", () => {
     const edit = { start: 0, end: 3, text: "new" };
     const marker = "\\ No newline at end of file\n";
@@ -284,12 +297,12 @@ describe("fix --refactor relative-room", () => {
     expect(diff.length).toBeLessThan(300);
   });
 
-  it("allows only the three required changes on shipped examples", () => {
+  describe("allows only the three required changes on shipped examples", () => {
     // Small single-storey plans with both successful edits and ambiguous references.
     const plans = ["accessible", "themed", "two-bed", "studio", "materials", "museum-wing", "sheet-notes"];
     let accepted = 0;
     let ambiguous = 0;
-    for (const example of plans) {
+    it.each(plans)("checks every absolute room in %s", (example) => {
       const source = readFileSync(`examples/${example}.arch`, "utf8");
       const original = compile(source);
       expect(original.errors, example).toEqual([]);
@@ -321,8 +334,11 @@ describe("fix --refactor relative-room", () => {
         expect(JSON.stringify(after), key).toBe(JSON.stringify(before));
         accepted++;
       }
-    }
-    expect(accepted).toBeGreaterThanOrEqual(10);
-    expect(ambiguous).toBeGreaterThanOrEqual(4);
+    });
+
+    it("covers both accepted edits and ambiguous references across the examples", () => {
+      expect(accepted).toBeGreaterThanOrEqual(10);
+      expect(ambiguous).toBeGreaterThanOrEqual(4);
+    });
   });
 });

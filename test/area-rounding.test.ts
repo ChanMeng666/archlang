@@ -117,18 +117,71 @@ it("keeps the intent fallback when whole mm² do not reproduce the reported row"
   expect(validateIntent(src.replace("9004.9997", "9005"), intent).violations).toEqual([]);
 });
 
-it("rounds a wall deduction through hundredths but an untouched outline directly to tenths", () => {
-  // 4850 × 1700 = 8,245,000 mm². Converting to m² and back loses the exact tie.
+it("rounds equal measured areas alike with and without a wall deduction", () => {
+  // 4850 × 1700 = 8,245,000 mm², exactly halfway between two hundredths.
   const inset = ROUND.replaceAll("3000", "5150").replaceAll("3800", "2000");
   const bare = plan("room at (0,0) size 4850x1700");
   expect(describe(inset).schedule?.[0]?.net_area_m2).toBe(8.25);
   expect(describe(bare).rooms[0]?.net_area_m2).toBe(8.25);
-  expect(compile(inset).svg).toContain(">8.3 m² net</text>");
-  expect(compile(inset.replace("schedule rooms net", "")).svg).toContain(">8.3 m²</text>");
+  expect(compile(inset).svg).toContain(">8.2 m² net</text>");
+  expect(compile(inset.replace("schedule rooms net", "")).svg).toContain(">8.2 m²</text>");
   expect(compile(bare).svg).toContain(">8.2 m²</text>");
   const below = ROUND.replaceAll("3800", "3799");
-  expect(describe(below).schedule?.[0]?.net_area_m2).toBe(9.45);
-  expect(compile(below).svg).toContain(">9.5 m² net</text>");
+  // 2700 × 3499 = 9,447,300 mm². Only the stamp distinguishes this from 9.45.
+  const d = describe(below, { facts: ["quantities"] });
+  expect(d.rooms[0]?.net_area_m2).toBe(9.45);
+  expect(d.schedule?.[0]?.net_area_m2).toBe(9.45);
+  expect(d.quantities?.rooms[0]?.area_net_m2).toBe(9.45);
+  expect(planToJson(below).json?.rooms[0]?.area).toBe(11.4);
+  const svg = compile(below).svg;
+  expect(svg).toContain(">9.45</text>");
+  expect(svg).toContain(">9.4 m² net</text>");
+  expect(compile(below.replace("schedule rooms net", "")).svg).toContain(">9.4 m²</text>");
+});
+
+it("checks sheet fit with the area note only when the printed deduction is visible", () => {
+  // This short wall removes 0.002 m². Only the deeper room crosses a tenth.
+  const sheet = (depth: number) =>
+    plan(`grid 0 paper A3 landscape scale 1:50
+      wall partition thickness 100 { (0,0) (0,40) }
+      room at (0,0) size 1000x${depth} label "Study" at (500,15000)`);
+  const same = compile(sheet(9449));
+  const different = compile(sheet(9450));
+  expect(same.errors).toEqual([]);
+  expect(different.errors).toEqual([]);
+  for (const page of [same, different]) expect(page.svg).toContain(">9.4 m²</text>");
+  expect(same.svg).not.toContain("Room areas net of walls");
+  expect(different.svg).toContain("Room areas net of walls");
+  expect(same.diagnostics.map((d) => d.code)).not.toContain("W_DRAWING_OVERFLOW");
+  expect(different.diagnostics.map((d) => d.code)).toContain("W_DRAWING_OVERFLOW");
+  const fits = describe(sheet(9449));
+  const overflows = describe(sheet(9450));
+  expect(fits.sheet).toBeDefined();
+  expect(fits.sheet).not.toHaveProperty("drawing_fits");
+  expect(overflows.sheet?.drawing_fits).toBe(false);
+  expect(fits.diagnostics.map((d) => d.code)).not.toContain("W_DRAWING_OVERFLOW");
+  expect(overflows.diagnostics.map((d) => d.code)).toContain("W_DRAWING_OVERFLOW");
+  for (const depth of [9449, 9450])
+    expect(lint(sheet(depth)).map((d) => d.code)).toEqual(["W_ROOM_DISCONNECTED", "W_NO_ENTRANCE"]);
+});
+
+it("rounds each storey's deduction separately for English and Chinese stamps", () => {
+  const floor = (level: number, depth: number, name: string) => `level ${level} {
+    wall exterior thickness 300 { (0,0) (3000,0) (3000,${depth}) (0,${depth}) close }
+    room id=a at (0,0) size 3000x${depth} label "${name}"
+  }`;
+  const floors = floor(1, 3799, "Study") + floor(2, 3800, "书房");
+  for (const word of ["net", "净"]) {
+    const src = plan(`schedule rooms net sheet text { net "${word}" } ${floors}`);
+    const result = compile(src);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.pages).toHaveLength(2);
+    expect(result.pages![0]!.svg).toContain(">Study</text>");
+    expect(result.pages![0]!.svg).toContain(`>9.4 m² ${word}</text>`);
+    expect(result.pages![1]!.svg).toContain(">书房</text>");
+    expect(result.pages![1]!.svg).toContain(`>9.5 m² ${word}</text>`);
+    expect(describe(src).levels?.map((l) => l.rooms[0]?.net_area_m2)).toEqual([9.45, 9.45]);
+  }
 });
 
 it("keeps a custom renderer's net m² callback on the same side of the half", () => {
@@ -144,8 +197,16 @@ it("keeps a custom renderer's net m² callback on the same side of the half", ()
       })
       .flatMap((n) => (n.prim.t === "text" ? [n.prim.value] : []));
   expect(label(8.244999)).toEqual(["8.2 m² net"]);
-  expect(label(8.245)).toEqual(["8.3 m² net"]);
-  expect(label(8.245001)).toEqual(["8.3 m² net"]);
+  expect(label(8.245)).toEqual(["8.2 m² net"]);
+  expect(label(8.245001)).toEqual(["8.2 m² net"]);
+  expect(label(9.449999)).toEqual(["9.4 m² net"]);
+  expect(label(9.45)).toEqual(["9.5 m² net"]);
+  expect(label(9.450001)).toEqual(["9.5 m² net"]);
+  expect(label(9.499999)).toEqual(["9.5 m² net"]);
+  expect(label(9.5)).toEqual(["9.5 m² net"]);
+  expect(label(9.500001)).toEqual(["9.5 m² net"]);
+  expect(label(9.549999)).toEqual(["9.5 m² net"]);
+  expect(label(9.55)).toEqual(["9.6 m² net"]);
 });
 
 it("rounds exact tenths ties identically across shapes, turns and reflections", () => {

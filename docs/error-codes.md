@@ -4605,7 +4605,7 @@ door on w1 at 3000 width 900   # fixed: clear of the corner
 
 *warning* — Door does not lie on any wall.
 
-**Cause.** A door's position is not within tolerance of any wall segment, so it has no host.
+**Cause.** A door's position is not within tolerance of any wall segment, so it has no host. A hint can explain why there is no suggested move. The nearest point may be a wall corner, or a room corner may fall between the jambs.
 
 **Fix.** Move the door onto a wall, or name its host with `wall <id|category>`. The diagnostic points at the nearest wall.
 
@@ -5736,7 +5736,7 @@ dim (4360,4230)->(3640,5190) offset 0   # fixed: a hand dim, jamb to jamb, on th
 
 *warning* — Opening does not lie on any wall.
 
-**Cause.** A cased opening's position is not within tolerance of any wall segment, so it has no host.
+**Cause.** A cased opening's position is not within tolerance of any wall segment, so it has no host. A hint can explain why there is no suggested move. The nearest point may be a wall corner, or a room corner may fall between the jambs.
 
 **Fix.** Move the opening onto a wall, or name its host with `wall <id|category>`. The diagnostic points at the nearest wall.
 
@@ -7111,7 +7111,7 @@ for i in 0..5 {
 
 *warning* — Window does not lie on any wall.
 
-**Cause.** A window's position is not within tolerance of any wall segment, so it has no host.
+**Cause.** A window's position is not within tolerance of any wall segment, so it has no host. A hint can explain why there is no suggested move. The nearest point may be a wall corner, or a room corner may fall between the jambs.
 
 **Fix.** Move the window onto a wall, or name its host with `wall <id|category>`. The diagnostic points at the nearest wall.
 
