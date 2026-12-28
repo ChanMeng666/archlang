@@ -7,11 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- When a door, window or cased opening is off the wall, the warning can now explain why there is no suggested move. The nearest point may be a wall corner, or a room corner may fall between the jambs (RM9.675).
+
+## [1.81.1] - 2026-12-28
+
+### Added
+
+- In the repository only: [receiver examples](tools/receiver/) count and price furniture, check one door width and read Plan JSON and GeoJSON with Python. An offline replay compares the hob warning in npm releases 1.70.0 and 1.81.0.
+- In the repository only: the [host-side replay](tools/host-side/README.md) shows when a door follows a translated partition, how reversing the wall changes the panel side and why a split needs confirmation.
+- In the repository only: the [bedside access example](tools/bed-access/README.md) checks furniture overlap, the entrance door swing, a chosen bedside area and the clear width of a passage to it in one rectangular room.
+
 ### Fixed
 
-- `finish` can now furnish an empty kitchen under `walls from rooms`. When a wall has no writable id, the kitchen fixtures name the room edge and their offsets along it.
+- `finish` can now furnish an empty kitchen under `walls from rooms`. When a wall has no writable id, the kitchen fixtures name the room edge and their offsets along it. `lint` checks the new fixtures like any others, so a plan can gain advisories such as `W_HOB_NO_LANDING`.
 - The playground can draw a plan with terrain or `keep site` before its description loads. It blocks drawing exports when terrain or site checks could not load. If the drawing description also fails to load, the page shows both warnings (RM9.663).
-- `repair` leaves furniture in place when a move would cross a solid run of a folded wall or leave part of its inset footprint over a gap between rooms. Off-wall fixes measure curves along their arcs and no longer suggest putting a sliding door on a curve. `finish --only sheet --reissue` keeps comments inside `paper` and `scale`. `applyFixes` retains insertions into empty source. A straight window near the modelling limit no longer counts its width across the wall (RM9.637).
+- `repair` leaves furniture in place when a move would cross a solid run of a folded wall. Off-wall fixes measure curves along their arcs and no longer suggest putting a sliding door on a curve. `finish --only sheet --reissue` keeps comments inside `paper` and `scale`. `applyFixes` retains insertions into empty source. A straight window near the modelling limit no longer counts its width across the wall (RM9.637).
 - Off-wall fixes respect a named wall or category, flag equally near positions on one wall for review, and check both jambs and nearby openings. A fix can use a distance when a rounded percentage would cross a wall end (RM9.637b).
 - `repair` leaves furniture in place if moving it would increase the area without floor beneath its inset footprint. Off-wall suggestions explain why a wide window cannot fit at a point on an arc or why the arc centre is ambiguous. Off-wall, door and window clause, and door `open` range fixes require review when they would reprint a multiline statement and could remove a comment (RM9.637b).
 - Off-wall fixes can place a cased opening flush with a meeting wall, pair two leaves at one latch and use a placed component's wall. Automatic edits skip positions past a wall end, across a meeting wall or too close to another opening. When two walls tie and only the second fits, the fix suggests it for review (RM9.637b).
@@ -29,16 +41,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `preview --review` follows curved walls when marking warnings. `compile --combine-levels --annotate` preserves room labels starting with `url(#` on every storey.
 - `diff` and `impact` distinguish the outside from a room with the id `exterior`. Renaming that room leaves unrelated front doors alone, and moving an interior door to the outside reports the change in connection.
 - In the repository only: the offline fidelity check for a room's door widths excludes outside doors belonging only to other rooms.
-
-### Added
-
-- In the repository only: [receiver examples](tools/receiver/) count and price furniture, check one door width and read Plan JSON and GeoJSON with Python. An offline replay compares the hob warning in npm releases 1.70.0 and 1.81.0.
-- In the repository only: The [host-side replay](tools/host-side/README.md) shows when a door follows a translated partition, how reversing the wall changes the panel side and why a split needs confirmation.
-- In the repository only: The [bedside access example](tools/bed-access/README.md) checks furniture overlap, the entrance door swing, a chosen bedside area and the clear width of a passage to it in one rectangular room.
-
-### Changed
-
-- When a door, window or cased opening is off the wall, the warning can now explain why there is no suggested move. The nearest point may be a wall corner, or a room corner may fall between the jambs (RM9.675).
+- If terrain or `keep site` checks load late, the playground checks the current drawing again before enabling exports.
+  Once a shared plan is open, Copy PNG and Download PNG need no further code downloads.
+- Opening suggestions keep a named offset such as `at offset` when adding `from start` or `from end`.
+  If a loop or repeated component shares the statement, the hint leaves the choice of end to you.
+  Width suggestions account for nearby openings and the moving panel of a sliding door.
+- Floor and wall checks in `repair` have a work limit. If a check reaches it, `repair` leaves the piece in place
+  and reports why.
+- After a wall deduction, a room label rounds the net area from the schedule's hundredths. For example,
+  8.245 m² becomes 8.25 in the schedule and 8.3 on the label. Without a deduction the label reads 8.2.
+- `describe --room exterior` excludes front doors that lead only into other rooms. To tell which end of a
+  connection leads outside, check `access.edges[].exterior`. When true, the first end is outside.
 
 ## [1.81.0] - 2026-12-27
 
