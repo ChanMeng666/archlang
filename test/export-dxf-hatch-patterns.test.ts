@@ -680,6 +680,18 @@ describe("DXF pattern hatches: definition lines, the SVG's spacing, the pattern 
     expect(Math.round(gravel.scale! / f.scale)).toBeGreaterThan(1);
   });
 
+  it("keeps wall tile dimensions, ink and rotation in SVG attribute order", () => {
+    const base = { fmt: String, gap: 10, thin: 2, base: "white", line: "black" };
+    expect(hatchPattern({ material: "poche", scale: 2, angle: -45 }, base)).toBe(
+      '<pattern id="poche-s2-an45" patternUnits="userSpaceOnUse" width="20" height="20">' +
+        '<rect width="20" height="20" fill="white"/>' +
+        '<line x1="0" y1="0" x2="0" y2="20" stroke="black" stroke-width="1.4"/></pattern>',
+    );
+    expect(hatchPattern({ material: "brick", scale: 1, angle: 30 }, base)).toMatch(
+      /^<pattern id="hatch-brick-s1-a30" patternUnits="userSpaceOnUse" width="30" height="14" patternTransform="rotate\(30\)">/,
+    );
+  });
+
   it("decking and paving are laid from where the SVG tile draws its lines, turned with it", () => {
     const gap = 10;
     for (const material of ["deck", "paving"]) {

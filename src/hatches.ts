@@ -257,6 +257,19 @@ function xform(natural: number, c: HatchCtx): string {
   return a === 0 ? "" : ` patternTransform="rotate(${c.fmt(a)})"`;
 }
 
+/** Opening tag for a repeating tile. A solid fill ignores the hatch angle. */
+function patternStart(id: string, c: HatchCtx, w: number, h = w, natural = 0): string {
+  return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(h)}"${xform(natural, c)}>`;
+}
+
+function wallBase(c: HatchCtx, w: number, h = w): string {
+  return `<rect width="${c.fmt(w)}" height="${c.fmt(h)}" fill="${c.base}"/>`;
+}
+
+function patternPath(c: HatchCtx, d: string, pen: number): string {
+  return `<path d="${d}" stroke="${c.line}" stroke-width="${c.fmt(pen)}" fill="none"/>`;
+}
+
 /**
  * The FROZEN scatters the ground patterns are drawn from — every position, size and lean a
  * FRACTION of the tile (or of the module), measured once and fixed here.
@@ -429,8 +442,8 @@ export const META: Record<string, HatchMeta> = {
     build: (id, c, k, pen) => {
       const g = c.gap * k * c.scale;
       return (
-        `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(g)}" height="${c.fmt(g)}"${xform(45, c)}>` +
-        `<rect width="${c.fmt(g)}" height="${c.fmt(g)}" fill="${c.base}"/>` +
+        patternStart(id, c, g, g, 45) +
+        wallBase(c, g) +
         `<line x1="0" y1="0" x2="0" y2="${c.fmt(g)}" stroke="${c.line}" stroke-width="${c.fmt(pen)}"/>` +
         `</pattern>`
       );
@@ -446,8 +459,8 @@ export const META: Record<string, HatchMeta> = {
     build: (id, c, k, pen) => {
       const w = c.gap * k * c.scale;
       return (
-        `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(w)}"${xform(0, c)}>` +
-        `<rect width="${c.fmt(w)}" height="${c.fmt(w)}" fill="${c.base}"/>` +
+        patternStart(id, c, w) +
+        wallBase(c, w) +
         `<circle cx="${c.fmt(w * 0.25)}" cy="${c.fmt(w * 0.3)}" r="${c.fmt(pen * 0.9)}" fill="${c.line}"/>` +
         `<circle cx="${c.fmt(w * 0.7)}" cy="${c.fmt(w * 0.62)}" r="${c.fmt(pen * 0.6)}" fill="${c.line}"/>` +
         `<circle cx="${c.fmt(w * 0.45)}" cy="${c.fmt(w * 0.85)}" r="${c.fmt(pen * 0.75)}" fill="${c.line}"/>` +
@@ -467,8 +480,8 @@ export const META: Record<string, HatchMeta> = {
       const h = c.gap * k * c.scale;
       const sw = c.fmt(pen);
       return (
-        `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(h)}"${xform(0, c)}>` +
-        `<rect width="${c.fmt(w)}" height="${c.fmt(h)}" fill="${c.base}"/>` +
+        patternStart(id, c, w, h) +
+        wallBase(c, w, h) +
         `<line x1="0" y1="${c.fmt(h)}" x2="${c.fmt(w)}" y2="${c.fmt(h)}" stroke="${c.line}" stroke-width="${sw}"/>` +
         `<line x1="0" y1="${c.fmt(h / 2)}" x2="${c.fmt(w)}" y2="${c.fmt(h / 2)}" stroke="${c.line}" stroke-width="${sw}"/>` +
         `<line x1="${c.fmt(w / 2)}" y1="0" x2="${c.fmt(w / 2)}" y2="${c.fmt(h / 2)}" stroke="${c.line}" stroke-width="${sw}"/>` +
@@ -488,8 +501,8 @@ export const META: Record<string, HatchMeta> = {
     build: (id, c, k, pen) => {
       const w = c.gap * k * c.scale;
       return (
-        `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(w)}"${xform(0, c)}>` +
-        `<rect width="${c.fmt(w)}" height="${c.fmt(w)}" fill="${c.base}"/>` +
+        patternStart(id, c, w) +
+        wallBase(c, w) +
         `<path d="M0,0 L${c.fmt(w)},${c.fmt(w)} M${c.fmt(w)},0 L0,${c.fmt(w)}" stroke="${c.line}" stroke-width="${c.fmt(pen)}" fill="none"/>` +
         `</pattern>`
       );
@@ -505,8 +518,8 @@ export const META: Record<string, HatchMeta> = {
     build: (id, c, k, pen) => {
       const w = c.gap * k * c.scale;
       return (
-        `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(w)}"${xform(0, c)}>` +
-        `<rect width="${c.fmt(w)}" height="${c.fmt(w)}" fill="${c.base}"/>` +
+        patternStart(id, c, w) +
+        wallBase(c, w) +
         `<rect x="0" y="0" width="${c.fmt(w)}" height="${c.fmt(w)}" fill="none" stroke="${c.line}" stroke-width="${c.fmt(pen)}"/>` +
         `</pattern>`
       );
@@ -523,7 +536,7 @@ export const META: Record<string, HatchMeta> = {
       const g = c.gap * k * c.scale;
       return (
         `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(g)}" height="${c.fmt(g)}">` +
-        `<rect width="${c.fmt(g)}" height="${c.fmt(g)}" fill="${c.base}"/>` +
+        wallBase(c, g) +
         `</pattern>`
       );
     },
@@ -560,11 +573,7 @@ export const META: Record<string, HatchMeta> = {
           ` stroke="${c.line}" stroke-width="${sw}" fill="none"/>`
         );
       };
-      return (
-        `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(w)}"${xform(0, c)}>` +
-        GRASS_TUFTS.map(tuft).join("") +
-        `</pattern>`
-      );
+      return patternStart(id, c, w) + GRASS_TUFTS.map(tuft).join("") + `</pattern>`;
     },
   },
 
@@ -590,11 +599,7 @@ export const META: Record<string, HatchMeta> = {
           ` stroke="${c.line}" stroke-width="${c.fmt(hl)}"/>`
         );
       }).join("");
-      return (
-        `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(w)}"${xform(0, c)}>` +
-        marks +
-        `</pattern>`
-      );
+      return patternStart(id, c, w) + marks + `</pattern>`;
     },
   },
 
@@ -609,7 +614,7 @@ export const META: Record<string, HatchMeta> = {
       const w = c.gap * k * c.scale;
       const sw = c.fmt(pen);
       return (
-        `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(w)}"${xform(0, c)}>` +
+        patternStart(id, c, w) +
         `<line x1="0" y1="${c.fmt(w / 2)}" x2="${c.fmt(w)}" y2="${c.fmt(w / 2)}" stroke="${c.line}" stroke-width="${sw}"/>` +
         `<line x1="${c.fmt(w / 2)}" y1="0" x2="${c.fmt(w / 2)}" y2="${c.fmt(w)}" stroke="${c.line}" stroke-width="${sw}"/>` +
         `</pattern>`
@@ -639,11 +644,7 @@ export const META: Record<string, HatchMeta> = {
       for (let k = 0; k < 3; k++) d += seg(w * DECK_JOINTS[k]!, y(k), w * DECK_JOINTS[k]!, y(k + 1));
       d += seg(w * DECK_JOINTS[3]!, y(3), w * DECK_JOINTS[3]!, h);
       d += seg(w * DECK_JOINTS[3]!, 0, w * DECK_JOINTS[3]!, y(0));
-      return (
-        `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(h)}"${xform(0, c)}>` +
-        `<path d="${d.slice(1)}" stroke="${c.line}" stroke-width="${c.fmt(pen)}" fill="none"/>` +
-        `</pattern>`
-      );
+      return patternStart(id, c, w, h) + patternPath(c, d.slice(1), pen) + `</pattern>`;
     },
   },
 
@@ -665,12 +666,7 @@ export const META: Record<string, HatchMeta> = {
       const grit = GRAVEL_GRIT.map(
         ([fx, fy]) => `<circle cx="${c.fmt(w * fx)}" cy="${c.fmt(w * fy)}" r="${c.fmt(hl * 0.7)}" fill="${c.line}"/>`,
       ).join("");
-      return (
-        `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(w)}"${xform(0, c)}>` +
-        stones +
-        grit +
-        `</pattern>`
-      );
+      return patternStart(id, c, w) + stones + grit + `</pattern>`;
     },
   },
 
@@ -692,12 +688,7 @@ export const META: Record<string, HatchMeta> = {
         `<path d="M0,${c.fmt(y)} q${c.fmt(w * 0.25)},${c.fmt(-a * up)} ${c.fmt(w * 0.5)},0` +
         ` q${c.fmt(w * 0.25)},${c.fmt(a * up)} ${c.fmt(w * 0.5)},0"` +
         ` stroke="${c.line}" stroke-width="${sw}" fill="none"/>`;
-      return (
-        `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(h)}"${xform(0, c)}>` +
-        wave(h * 0.25, 1) +
-        wave(h * 0.75, -1) +
-        `</pattern>`
-      );
+      return patternStart(id, c, w, h) + wave(h * 0.25, 1) + wave(h * 0.75, -1) + `</pattern>`;
     },
   },
 
@@ -711,7 +702,7 @@ export const META: Record<string, HatchMeta> = {
       const w = c.gap * k * c.scale;
       const r = c.fmt(pen * 0.6);
       return (
-        `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(w)}"${xform(0, c)}>` +
+        patternStart(id, c, w) +
         TARMAC_SPECKS.map(
           ([fx, fy]) => `<circle cx="${c.fmt(w * fx)}" cy="${c.fmt(w * fy)}" r="${r}" fill="${c.line}"/>`,
         ).join("") +
@@ -732,7 +723,7 @@ export const META: Record<string, HatchMeta> = {
       const hl = pen;
       const r = [c.fmt(hl * 0.5), c.fmt(hl * 0.9)];
       return (
-        `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(w)}"${xform(0, c)}>` +
+        patternStart(id, c, w) +
         SAND_GRAINS.map(
           ([fx, fy, k]) => `<circle cx="${c.fmt(w * fx)}" cy="${c.fmt(w * fy)}" r="${r[k]}" fill="${c.line}"/>`,
         ).join("") +
@@ -767,11 +758,7 @@ export const META: Record<string, HatchMeta> = {
           d += across ? seg(s * (cx + 0.15), v, s * (cx + 0.85), v) : seg(u, s * (cy + 0.15), u, s * (cy + 0.85));
         }
       }
-      return (
-        `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(s * 2)}" height="${c.fmt(s * 2)}"${xform(0, c)}>` +
-        `<path d="${d.slice(1)}" stroke="${c.line}" stroke-width="${c.fmt(pen)}" fill="none"/>` +
-        `</pattern>`
-      );
+      return patternStart(id, c, s * 2) + patternPath(c, d.slice(1), pen) + `</pattern>`;
     },
   },
 
@@ -792,11 +779,7 @@ export const META: Record<string, HatchMeta> = {
       const d = herringboneBlocks()
         .map(([x, y, w, h]) => `M${c.fmt(a * x)},${c.fmt(a * y)} h${c.fmt(a * w)} v${c.fmt(a * h)} h${c.fmt(-a * w)} Z`)
         .join(" ");
-      return (
-        `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(a * 8)}" height="${c.fmt(a * 8)}"${xform(45, c)}>` +
-        `<path d="${d}" stroke="${c.line}" stroke-width="${c.fmt(pen)}" fill="none"/>` +
-        `</pattern>`
-      );
+      return patternStart(id, c, a * 8, a * 8, 45) + patternPath(c, d, pen) + `</pattern>`;
     },
   },
 
@@ -810,7 +793,7 @@ export const META: Record<string, HatchMeta> = {
     build: (id, c, k, pen) => {
       const w = c.gap * k * c.scale;
       return (
-        `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(w)}"${xform(0, c)}>` +
+        patternStart(id, c, w) +
         `<circle cx="${c.fmt(w / 2)}" cy="${c.fmt(w / 2)}" r="${c.fmt(pen * 0.6)}" fill="${c.line}"/>` +
         `</pattern>`
       );
@@ -840,11 +823,7 @@ export const META: Record<string, HatchMeta> = {
         for (const f of joints) d += seg(w * f, y0, w * f, y1);
       }
       const h = m * rise;
-      return (
-        `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${c.fmt(w)}" height="${c.fmt(h)}"${xform(0, c)}>` +
-        `<path d="${d.slice(1)}" stroke="${c.line}" stroke-width="${c.fmt(pen)}" fill="none"/>` +
-        `</pattern>`
-      );
+      return patternStart(id, c, w, h) + patternPath(c, d.slice(1), pen) + `</pattern>`;
     },
   },
 };
