@@ -80,12 +80,17 @@ export function runRevision(revision, source, opts = {}) {
   return record;
 }
 
+/** Standalone lint repeats compile's door warnings. Keep the raw channels intact, and each door once. */
+export function combinedDiagnostics(compiled, checked) {
+  return [...compiled, ...(checked ?? []).filter((d) => d.code !== "W_DOOR_OFF_WALL")];
+}
+
 /** The three answers a host owes its author, and the state that sums them up. */
 function verdict(record) {
   const canDisplay = record.drawing.drawn;
   const checkComplete = record.check.ran;
   // A compile warning (W_EMPTY_PLAN on an empty plan) stays, whatever the check returns.
-  const toHandle = [...record.compile.diagnostics, ...(record.check.diagnostics ?? [])].map(locate);
+  const toHandle = combinedDiagnostics(record.compile.diagnostics, record.check.diagnostics).map(locate);
   const state = !canDisplay
     ? "cannot-draw"
     : !checkComplete

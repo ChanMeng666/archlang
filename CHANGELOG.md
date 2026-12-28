@@ -11,11 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - In the repository only: The train and `release:ship` explain how to clear an edited review withdrawal. After tagging, a withdrawal holds ClawHub publication while channel checks and ZIP instructions continue. The local gate reads continued PowerShell commands after block comments containing quotes (RM9.678).
 - Standalone `lint()` and `archlang lint` now report `W_DOOR_OFF_WALL` for a missing host
-  wall. Validation and the review sheet keep one warning per affected door.
+  wall. Validation, the review sheet, strict MCP compilation and the MCP viewer
+  keep one warning per affected door.
 - Access reports flag an unchecked courtyard only where a door could open onto one.
   Lint coverage lists `walled-courts-budget` under reachability in that case.
-- The duplicate-seat fix now leaves a chair or stool in place if deleting it would
-  renumber a later piece that another piece faces.
+- The duplicate-seat fix now leaves a chair or stool in place if deleting seats could
+  break a `facing` reference or shift an automatic id onto a later written
+  furniture id.
 - Diagnostic spans from `/svg/` and `/dxf/` now include a leading byte order mark
   in the source offsets, as they do in the CLI.
 - A pocket door less than a millimetre short of its run now says so. When a stair

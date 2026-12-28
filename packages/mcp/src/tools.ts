@@ -648,6 +648,10 @@ function narrowed(
 
 const errorCount = (ds: Diagnostic[]): number => ds.filter((d) => d.severity === "error").length;
 const toJson = (source: string, ds: Diagnostic[]) => ds.map((d) => diagnosticToJson(source, d));
+
+/** Standalone lint repeats the resolver's door warning. Keep compile's original per door. */
+const afterCompile = (ds: Diagnostic[]) => ds.filter((d) => d.code !== "W_DOOR_OFF_WALL");
+
 /**
  * `lint` and `validate` attach each warning's ruleset number and its provenance (`rule`, card
  * RM1.6b), and each `W_ANNOTATION_OVERLAP` warning what it says is printed over what (`overprint`,
@@ -1212,7 +1216,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           diagnostics: diags,
         });
       if (a.strict) {
-        const findings = toJsonWithRule(r.source, lint(r.source));
+        const findings = toJsonWithRule(r.source, afterCompile(lint(r.source)));
         if (diags.length || findings.some((d) => !("expectation" in d)))
           return failed("source", { format, diagnostics: [...diags, ...findings] });
         diags.push(...findings);
@@ -1452,8 +1456,8 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       } = together
         ? together(source, { profile, taste: score })
         : {
-            lint: lint(source),
-            profileLint: profile !== undefined ? lint(source, { profile }) : undefined,
+            lint: afterCompile(lint(source)),
+            profileLint: profile !== undefined ? afterCompile(lint(source, { profile })) : undefined,
             taste: score !== undefined ? taste(source, { profile: score }) : undefined,
           };
       const all = [...diagnostics, ...(profileLint ?? lintDiags)];
@@ -1631,7 +1635,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         const compiled = compile(src, { noCache: true });
         compiledErrors = errorCount(compiled.diagnostics);
         const linted = lint(src);
-        const ds = [...compiled.diagnostics, ...linted.filter((d) => d.code !== "W_DOOR_OFF_WALL")];
+        const ds = [...compiled.diagnostics, ...afterCompile(linted)];
         if (!proveWhileFixes || budget?.untried.length || !ds.some((d) => d.code === "W_WHILE_DEPRECATED")) return ds;
         const proven = proveWhileFixes(src, { budget }, { compile: compiled, lint: linted });
         const fixAt = new Map(proven.map((p) => [`${p.span.start}:${p.span.end}`, p.fix]));

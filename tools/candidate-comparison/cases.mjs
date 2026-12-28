@@ -27,7 +27,8 @@ function check(original, source, fixed, softCode) {
   const drawing = compile(source);
   const plan = describe(source);
   const lint = lintWithCoverage(source);
-  const diagnostics = strictDiagnostics([...drawing.diagnostics, ...lint.diagnostics], true);
+  const findings = lint.diagnostics.filter((d) => d.code !== "W_DOOR_OFF_WALL");
+  const diagnostics = strictDiagnostics([...drawing.diagnostics, ...findings], true);
   const { lock } = impact(original, source, { lock: fixed });
   const reasons = [];
   const unknown = [];

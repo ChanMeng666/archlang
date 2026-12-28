@@ -885,6 +885,23 @@ describe("compile tool", () => {
     expect(payload(result)).toMatchObject({ ok: false, error_kind: "source" });
     expect(codes(payload(result))).toEqual(["W_GLYPH_UNSUPPORTED"]);
   });
+  it("strict keeps the compiler's warning once per unhosted door and the independent lint findings", async () => {
+    const client = await connect();
+    const source = `plan "Door" {
+  wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=r at (0,0) size 6000x4000 label "Living" uses living
+  door id=d at (3000,4000) width 900 wall nosuch
+}`;
+    const code = "W_DOOR_OFF_WALL";
+    const plain = await call(client, "compile", { source });
+    expect(codes(plain)).toEqual([code]);
+    expect(codes(await call(client, "lint", { source }))).toContain(code);
+    const strict = await call(client, "compile", { source, strict: true });
+    expect(strict).toMatchObject({ ok: false, error_kind: "source" });
+    expect(codes(strict)).toContain("W_NO_ENTRANCE");
+    expect((strict.diagnostics as { code: string }[]).filter((d) => d.code === code)).toEqual(plain.diagnostics);
+  });
+
   it("strict refuses new output on compile and lint warnings, while clean output is identical", async () => {
     const client = await connect();
     for (const [source, code] of [
