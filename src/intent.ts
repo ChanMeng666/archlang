@@ -37,7 +37,7 @@ import { ringWithArcs } from "./geometry/polygon-extra.js";
 import { isCirculationRoom, roomsMatchingConcept } from "./intent-concepts.js";
 import { type InfeasibilityProof, intentRequirements, proveInfeasible } from "./intent-feasibility.js";
 import { makeNaming, type NameableRoom, sizeWords } from "./naming.js";
-import { fmt2, plainDigits, roundAway, roundArea } from "./num-format.js";
+import { areaNeedsPrecision, fmt2, plainDigits, roundAway, roundArea } from "./num-format.js";
 import { chargeSteps, tryChargeSteps, withStepMeter } from "./expr.js";
 import { storeyClearSpans } from "./clear-spans.js";
 import { pure } from "./pure.js";
@@ -916,12 +916,8 @@ function checkOne(
       const a = totalFloorArea(summary);
       const exact = exactTotalFloorArea(summary);
       const pass = exact >= p.minM2 && exact <= p.maxM2;
-      // The printed figure, unless it alone would contradict the verdict either way ("40 m² outside
-      // [0, 40]", "40.01 m² within [0, 40]"): then the exact one, in full. Printed as this line
-      // always printed its figure, `${}`: a whole mm² in m² has at most 6 dp, so the shortest
-      // decimal is every digit and never an exponent (no `fmtWritten`, whose import would add an
-      // export to the playground's `compiler` chunk, on the embed path's budget).
-      const shown = (a >= p.minM2 && a <= p.maxM2) !== pass ? exact : a;
+      // The exact figure in m² has at most six decimal places (whole mm²).
+      const shown = areaNeedsPrecision(a, exact, p.minM2, p.maxM2) ? exact : a;
       const detail = pass
         ? `area: total ${shown} m² within ${band(p.minM2, p.maxM2)}`
         : `area: total ${shown} m² outside ${band(p.minM2, p.maxM2)} (${p.source})`;

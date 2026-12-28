@@ -25,7 +25,7 @@ import { litOtherwise, type OtherLight, otherLight } from "../../analyze/dayligh
 import type { WallSegment } from "../../geometry.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { zoneFixtureCategories } from "../../fixtures-catalog-facts.js";
-import { fmt2, fmtWritten, roundArea } from "../../num-format.js";
+import { areaNeedsPrecision, fmt2, fmtWritten, plainDigits, roundArea } from "../../num-format.js";
 import { deficitMm, mm, shortfall } from "../measure.js";
 import { missedDoorHints } from "../missed-doors.js";
 import type { UseKind } from "../../ast.js";
@@ -596,11 +596,11 @@ export const perRoomRules: LintRule = {
       const m2 = (byNet || r.poly || r.circle || r.edges ? mm2 : r.size.w * r.size.h) / 1_000_000;
       const a = byNet ? roundArea(mm2, 1_000_000) : Math.round(m2 * 100) / 100;
       if (floor !== null && a < floor.m2) {
-        // Show the more precise reading when the row would say "5 under 5".
         const printed = roundArea(mm2);
         const precise = byNet || m2 >= floor.m2 ? a : m2;
-        const shown = printed >= floor.m2 ? fmtWritten(precise) : String(printed);
-        const limit = byNet ? fmtWritten(floor.m2) : fmt2(floor.m2);
+        const expand = areaNeedsPrecision(printed, precise, floor.m2);
+        const shown = expand ? fmtWritten(precise) : String(printed);
+        const limit = expand ? plainDigits(floor.m2) : byNet ? fmtWritten(floor.m2) : fmt2(floor.m2);
         const noun = floor.double
           ? "a double bedroom"
           : floor.use === null

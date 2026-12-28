@@ -159,6 +159,16 @@ export const fmt2 = makeNumFmt(100);
 /** 3 dp, non-finite → "0" — expression stringification and the source formatter. */
 export const fmt3 = makeNumFmt(1000, true);
 
+/** Show the measurement if the displayed hundredths would hide its distance from a
+ * limit or contradict the verdict. A total may be a sum of printed rows. */
+export function areaNeedsPrecision(printed: number, measured: number, min: number, max = Infinity): boolean {
+  return (
+    (printed >= min && printed <= max) !== (measured >= min && measured <= max) ||
+    printed === Number(fmt2(min)) ||
+    printed === Number(fmt2(max))
+  );
+}
+
 /** Quote an out-of-range value without rounding it back onto the legal boundary. */
 export function fmtOutOfRange(n: number, limit = MODEL_RANGE_MM): string {
   const rounded = fmt3(n);
