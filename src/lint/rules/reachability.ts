@@ -1,6 +1,6 @@
 /**
  * Room-graph reachability: builds the room-connectivity graph from doors/openings
- * (rooms + the literal "exterior") once, then — per room, in source order — emits
+ * (rooms and a distinct outside node) once, then — per room, in source order — emits
  * W_BATH_VIA_BEDROOM and W_ROOM_UNREACHABLE, preserving the historical interleaving.
  *
  * The graph is the `"probe"` access graph `describe().access` reads too: a connector

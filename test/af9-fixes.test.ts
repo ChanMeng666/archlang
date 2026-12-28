@@ -171,7 +171,7 @@ describe("AF9: the design's plans (§2)", () => {
     expect(paste(many, e.fixes![0]!)).toBe(many);
   });
 
-  it("E_OPENING_DATUM: a parallel edge is swapped for each edge through an end; no datum or no position get skeletons", () => {
+  it("E_OPENING_DATUM: a parallel edge is swapped for each edge through an end; a bare offset gets ends, a missing position gets a skeleton", () => {
     const par = AF9_PLANS.par;
     const d = one(par, "E_OPENING_DATUM");
     expect(edits(par, d)).toEqual([
@@ -181,11 +181,14 @@ describe("AF9: the design's plans (§2)", () => {
     expect(centreOf(paste(par, d.fixes![0]!), "y")).toBe(600);
     expect(centreOf(paste(par, d.fixes![1]!), "y")).toBe(2400);
 
-    const nopos = AF9_PLANS.nopos;
+    const nopos = AF9_PLANS.nopos.replaceAll("}", "  door between a and b at 600 width 800\n}");
     const ds = errors(nopos);
     expect(ds.map((x) => x.code)).toEqual(["E_OPENING_DATUM", "E_OPENING_DATUM"]);
     expect(edits(nopos, ds[0]!)).toEqual([["", " at <mm> from start", "has-placeholders"]]);
-    expect(edits(nopos, ds[1]!)).toEqual([["", " from <start or end>", "has-placeholders"]]);
+    expect(edits(nopos, ds[1]!)).toEqual([
+      ["", " from start", "maybe-incorrect"],
+      ["", " from end", "maybe-incorrect"],
+    ]);
     expect(nopos.slice(0, ds[1]!.fixes![0]!.edits[0]!.span.start).endsWith("at 600")).toBe(true);
     const pct = one(AF9_PLANS.pct, "E_OPENING_DATUM");
     expect(edits(AF9_PLANS.pct, pct)).toEqual([["at 40%", "at <mm> from <start or end>", "has-placeholders"]]);

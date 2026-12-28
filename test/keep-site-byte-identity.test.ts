@@ -90,7 +90,8 @@ const BASELINE: [string, string][] = WHOLE.rows([
   // RM9.15: W_KEEP_VIOLATED suffix (was ed6e80ab).
   ["test/keep-corpus/min-clear-joins.arch", "318a1194f667e872a4f384f89c4c3893e704c908a5d5274290ee34a7b0f5c140"],
   // RM9.15: W_KEEP_VIOLATED suffix (was f39fadcd).
-  ["test/keep-corpus/min-clear-lining300.arch", "b7077d88d8322ee815422a4d098d87df64ef0933ef6d9c59674263d547754b61"],
+  // RM9.651: the net room and total round from 37.035 m² to 37.04 (was b7077d88).
+  ["test/keep-corpus/min-clear-lining300.arch", "bc5160c8b303f6ea6f098e0cd5e0f5f46200157f08c2f160b933b81961c5533e"],
   // RM9.15: W_KEEP_VIOLATED suffix (was 7db39723).
   ["test/keep-corpus/min-clear-nib100.arch", "00396f7143c679d94ee044c95bb9d3a70cd57a1e08c9263de4ad66d90fbfaccc"],
   ["test/keep-corpus/min-clear-t45.arch", "500c2f254d9b90f78c5a4cd70f7193d07777c160b1352e9fbc890b1159313704"], // RM9.510: a free wall end stops on its last point (was 74e56c50).

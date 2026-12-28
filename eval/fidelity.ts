@@ -53,6 +53,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { outsideConnectors } from "../site-shared/outside-connectors.js";
 import type { RoomSummary, SceneSummary } from "../src/index.js";
 import { describe as describePlan } from "../src/index.js";
 import type { Intent, IntentCode } from "./assertions.js";
@@ -227,7 +228,11 @@ export function checkRequirement(r: Requirement, s: SceneSummary): RequirementCh
     }
     case "door-width": {
       const ids = r.concept === undefined ? null : new Set(scopeRooms(r.concept, s).map((x) => x.id));
-      const doors = ids === null ? s.doors : s.doors.filter((d) => d.between.some((b) => ids.has(b)));
+      const outside = ids?.has("exterior") ? outsideConnectors(s.access.edges) : undefined;
+      const doors =
+        ids === null
+          ? s.doors
+          : s.doors.filter((d) => d.between.some((b, i) => !(i === 0 && outside?.has(d.id)) && ids.has(b)));
       const what = r.concept === undefined ? "every doorway" : `doorway of "${r.concept}"`;
       return {
         ...base,

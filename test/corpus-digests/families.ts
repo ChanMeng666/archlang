@@ -119,7 +119,8 @@ export const FAMILIES = digestTable("FAMILIES", [
   ["8e8429e4cb0760bfc432a6738c36a4feab7931994476ecd80af2de1cb01e8218", "examples/townhouse.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 75a5e879). net room stamps and basis note (was 7d968036)
-  ["5d98737871b66cccb852aeab1b54785257422d20f5b5279d395a7dc9a5b2af8c", "examples/transit-hall.arch"],
+  // RM9.651: 65.475 m² rounds to 65.48 in the unpaid zone and adds 0.01 to both totals (was 5d987378).
+  ["89738ced5fa1c4dce38a648040244ec6f1043418b6bd426b8c1a48d9b80835da", "examples/transit-hall.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6293536e). RM9.516: a default sill is marked `sill_default` (was 6daebc95). net room stamps and basis note (was bb52787a); SR7.38 (was 6e3014ee; thickness figure outside its unchained wall); RM1.3a, see test/byte-identity-baseline.ts; RM1.2a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 9914c01d)
   ["05234c660b5cf193d7b578c59b73b1d6d5b83067966e249d58a9eef58caa22a0", "examples/turning-stair.arch"],
