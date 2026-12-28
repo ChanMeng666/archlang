@@ -661,9 +661,11 @@ function positionOnRun(
     alts.push({ word: "start", c: run.r0 + v }, { word: "end", c: run.r1 - v });
     return alts;
   };
+  if (pos.kind === "center" || (pos.kind === "default" && kind === "window")) {
+    return { c: midpoint(run), anchor: start };
+  }
   switch (pos.kind) {
     case "default":
-      if (kind === "window") return { c: (run.r0 + run.r1) / 2, anchor: start };
       manual(
         datumDiag(
           `${what} has no position: a ${kind === "door" ? "door" : "cased opening"} is held to an end of the ${runWord} or to a room edge, never centred by default; ${forms}`,
@@ -673,8 +675,6 @@ function positionOnRun(
         "give it a position",
       );
       return undefined;
-    case "center":
-      return { c: (run.r0 + run.r1) / 2, anchor: start };
     case "mm":
     case "percent": {
       const bare = pos.kind === "mm";
@@ -728,8 +728,7 @@ function positionOnRun(
         ctx.diag(datumDiag(`${what}'s offset is not a finite number (got ${v})`, posSpan));
         return undefined;
       }
-      const at = (e: "r0" | "r1") => (e === "r0" ? run.r0 + v : run.r1 - v);
-      const offset = (end: "r0" | "r1", word: string) => ({ c: at(end), anchor: { end, word }, v });
+      const offset = (end: "r0" | "r1", word: string) => ({ c: fromEnd(run, end, v), anchor: { end, word }, v });
       if ("word" in pos.from) return offset(pos.from.word === "start" ? "r0" : "r1", pos.from.word);
       const { datum, span } = pos.from;
       const edge = readEdge(datum, span, ctx, what);
@@ -744,7 +743,7 @@ function positionOnRun(
         for (const side of ["top", "bottom", "left", "right"] as const) {
           const met = ctx.datums ? edgeOfRoom(ctx.datums.table, room, side) : undefined;
           const e = met && runEndMet(met, run);
-          if (e) alts.push({ word: `${room}.${side}`, c: at(e) });
+          if (e) alts.push({ word: `${room}.${side}`, c: fromEnd(run, e, v) });
         }
         return {
           refused: datumDiag(
@@ -752,12 +751,12 @@ function positionOnRun(
             span,
           ),
           alts: ends(v, alts),
-          span: span,
+          span,
         };
       }
       ctx.diag(
         datumDiag(
-          `\`${datum}\` meets the ${runWord} (on ${lineText(run)}, ${alongText(run, run.r0)}–${numStr(run.r1)}) at neither of its ends, so an offset cannot be measured from it: name an edge through an end, or write \`from start|end\``,
+          `\`${datum}\` meets the ${runWord} (${runText(run)}) at neither of its ends, so an offset cannot be measured from it: name an edge through an end, or write \`from start|end\``,
           span,
         ),
       );
@@ -783,7 +782,7 @@ function scanRun(
     for (const s of segmentsOfWall(w)) {
       const c = s.a[axis];
       if (s.arc || s.b[axis] !== c || Math.abs(c - run.c) > tolerance) continue;
-      const [lo, hi] = extent(s, run.vertical);
+      const [lo, hi] = extent(s, run);
       if (Math.min(hi, run.r1) > Math.max(lo, run.r0)) visit(s, w, c);
     }
   }
@@ -817,9 +816,13 @@ function nearMiss(
   return best;
 }
 
-const extent = (s: WallSegment, vertical: boolean): [number, number] => {
-  const a = vertical ? s.a.y : s.a.x;
-  const b = vertical ? s.b.y : s.b.x;
+const midpoint = (run: Run): number => (run.r0 + run.r1) / 2;
+const fromEnd = (run: Run, end: "r0" | "r1", v: number): number => (end === "r0" ? run.r0 + v : run.r1 - v);
+const along = (run: Run, p: Point): number => (run.vertical ? p.y : p.x);
+
+const extent = (s: WallSegment, run: Run): [number, number] => {
+  const a = along(run, s.a);
+  const b = along(run, s.b);
   return [Math.min(a, b), Math.max(a, b)];
 };
 
@@ -829,7 +832,7 @@ function bodiesUnder(bodies: readonly WallSegment[], c: number, width: number, r
   const lo = c - width / 2;
   const hi = c + width / 2;
   return bodies.filter((s) => {
-    const [bl, bh] = extent(s, run.vertical);
+    const [bl, bh] = extent(s, run);
     return bl < hi - JUNCTION_EPS && bh > lo + JUNCTION_EPS;
   });
 }
@@ -851,7 +854,7 @@ function meetingWalls(ctx: RelationCtx): { segs: WallSegment[]; voided: Readonly
 function hostFit(host: WallSegment, run: Run, { segs, voided }: ReturnType<typeof meetingWalls>): HostFit {
   chargeSteps(segs.length + 1);
   if (voided.size > 0) chargeSteps(2 * segs.length); // a scan past each end of the host
-  const [bl, bh] = extent(host, run.vertical);
+  const [bl, bh] = extent(host, run);
   // The meeting walls, by the lint's own measure, in run coordinates.
   const a0 = along(run, host.a);
   const sign = along(run, host.b) >= a0 ? 1 : -1;
@@ -864,14 +867,14 @@ function hostFit(host: WallSegment, run: Run, { segs, voided }: ReturnType<typeo
   return { R0: Math.max(run.r0, bl), R1: Math.min(run.r1, bh), js, need };
 }
 
+const samePoint = (a: Point, b: Point): boolean => a.x === b.x && a.y === b.y;
+
 /** The wall a segment belongs to (by identity: its id and that exact segment). */
 function wallOfSeg(walls: readonly RWall[], s: WallSegment): RWall | undefined {
   return walls.find(
     (w) =>
       w.id === s.wallId &&
-      segmentsOfWall(w).some(
-        (t) => t.index === s.index && t.a.x === s.a.x && t.a.y === s.a.y && t.b.x === s.b.x && t.b.y === s.b.y,
-      ),
+      segmentsOfWall(w).some((t) => t.index === s.index && samePoint(t.a, s.a) && samePoint(t.b, s.b)),
   );
 }
 
@@ -991,7 +994,6 @@ function judgeLanding(
 }
 
 const edgeRun = ({ vertical, c, lo, hi }: EdgeLine): Run => ({ vertical, c, r0: lo, r1: hi });
-const along = (run: Run, p: Point): number => (run.vertical ? p.y : p.x);
 
 /** A plan point on a run, at `t` along it. */
 const pointOn = (run: Run, t: number): Point => (run.vertical ? { x: run.c, y: t } : { x: t, y: run.c });
@@ -1087,7 +1089,7 @@ function placeOnRun(
       "Add the wall (`walls from rooms` derives it, or write it by hand on that line), or place the opening on a wall that exists.";
     ctx.diag({
       severity: "error",
-      message: `${what} has no wall to stand in: no wall lies on the ${runWord} \`${where}\` names (on ${lineText(run)}, ${alongText(run, run.r0)}–${numStr(run.r1)})`,
+      message: `${what} has no wall to stand in: no wall lies on the ${runWord} \`${where}\` names (${runText(run)})`,
       code: "E_OPENING_NO_SHARED_WALL",
       span,
       ...followsFrom(
@@ -1113,8 +1115,7 @@ function placeOnRun(
   const quote = (t: number, host?: WallSegment) => {
     const s = snap(t);
     const text = legalText(placed.anchor, s, run);
-    const v = Number.parseFloat(text);
-    const read = placed.anchor.end === "r0" ? run.r0 + v : run.r1 - v;
+    const read = fromEnd(run, placed.anchor.end, Number.parseFloat(text));
     return snap(read) === s && lands(s, host) ? { s, text } : undefined;
   };
   const edit = ({ s, text }: { s: number; text: string }): PosEdit | undefined =>
@@ -1168,15 +1169,16 @@ function placeOnRun(
     return null;
   }
   if (j.why === "open") {
-    const [a, b] = hostWall!._derived!.between!;
+    const { between, open } = hostWall!._derived!;
+    const [a, b] = between!;
     ctx.diag({
       severity: "error",
       message: `${what} cannot stand between "${a}" and "${b}": \`walls from rooms\` declares that pair open, so the edge they share is already voided`,
       code: "E_WALL_BETWEEN_OPEN",
       span,
       // The clause is in the deriving statement's file; offered only where this opening's is (AF1).
-      ...(hostWall!._derived!.open!.span && (ctx.sameFile?.(hostWall!._file) ?? true)
-        ? { relatedSpans: [{ span: hostWall!._derived!.open!.span, message: "the `open between` clause" }] }
+      ...(open!.span && (ctx.sameFile?.(hostWall!._file) ?? true)
+        ? { relatedSpans: [{ span: open!.span, message: "the `open between` clause" }] }
         : {}),
       hints: [
         `Remove the ${kind} (the edge is already open), or remove the \`open between\` clause and keep the wall with the ${kind} in it.`,
@@ -1204,7 +1206,7 @@ function placeOnRun(
       // Until we can check them, publish neither an edit nor a width.
       const noFit = "No position fits this width.";
       const d = nibRefusal(j.fault, host, what, span, ctx, [noFit]);
-      const mid = snap((run.r0 + run.r1) / 2);
+      const mid = snap(midpoint(run));
       // The 300 mm window minimum applies only to suggestions.
       const here = fittingWidth(j.fault, ctx.grid);
       // On a pair with several runs, `at center` would not pick this one.
@@ -1267,14 +1269,13 @@ function otherEdge(
     const v = placed.v;
     const t =
       pos.kind === "default" || pos.kind === "center"
-        ? (r.r0 + r.r1) / 2
+        ? midpoint(r)
         : pos.kind === "from" && "word" in pos.from && v !== undefined
-          ? pos.from.word === "start"
-            ? r.r0 + v
-            : r.r1 - v
+          ? fromEnd(r, placed.anchor.end, v)
           : undefined;
-    const bodies = t === undefined ? [] : bodiesOn(r, ctx.walls);
-    if (t === undefined || bodies.length === 0) return false;
+    if (t === undefined) return false;
+    const bodies = bodiesOn(r, ctx.walls);
+    if (!bodies.length) return false;
     const p = ctx.snapPt(pointOn(r, t));
     const j = judgeLanding(along(r, p), width, bodies, r, ext, flushOk, ctx);
     return j.host !== undefined && !j.why && j.wall?.status !== "demolish";
@@ -1537,14 +1538,13 @@ function placeCorner(
   const bodies = bodiesOn(run, ctx.walls);
   const facing = bodiesOn(across, ctx.walls);
   chargeSteps((bodies.length + facing.length) * ctx.walls.length);
-  const endsThere = (p: Point): boolean => p.x === corner.x && p.y === corner.y;
   /** The one wall on `list` ending at the corner, or why there is none. */
   const wallOn = (list: readonly WallSegment[], name: string, line: Run): WallSegment | string => {
-    const ending = list.filter((s) => endsThere(s.a) || endsThere(s.b));
+    const ending = list.filter((s) => samePoint(s.a, corner) || samePoint(s.b, corner));
     if (ending.length === 0) {
       const at = along(line, corner);
       const passes = list.some((s) => {
-        const [lo, hi] = extent(s, line.vertical);
+        const [lo, hi] = extent(s, line);
         return lo < at && at < hi;
       });
       return passes ? `the wall on \`${name}\` runs on past the corner` : `no wall on \`${name}\` reaches the corner`;
@@ -1653,7 +1653,7 @@ function drawnTwice(standing: readonly PartyWall[], run: Run): string {
   const names = [...new Set(standing.map(({ w }) => `"${w.id}"`))];
   const owners = [...new Set(standing.map(({ w }) => (w._instance === undefined ? "the plan" : `"${w._instance}"`)))];
   // Walls that only follow each other along the line share no opening.
-  const ext = standing.map(({ s }) => extent(s, run.vertical));
+  const ext = standing.map(({ s }) => extent(s, run));
   const lapped = maxOf(ext.map(([lo]) => lo)) < minOf(ext.map(([, hi]) => hi)) - JUNCTION_EPS;
   return `${list(names)} stand on one line, drawn by ${list(owners)}${lapped ? ": where they lie on each other an opening in one is cut through them all, so none has to go" : ", so none has to go"}.`;
 }
@@ -1681,7 +1681,7 @@ function reportParty(
     for (const w of ctx.walls) points += w.points.length;
     if (!tryChargeAdvice(standing.length * (7 * (ctx.walls.length + points) + others.length))) return;
     const covers = ({ s }: PartyWall): boolean => {
-      const [lo, hi] = extent(s, run.vertical);
+      const [lo, hi] = extent(s, run);
       return lo <= c && c <= hi;
     };
     // One name must pick one wall: `on exterior` names every exterior wall.
@@ -1748,7 +1748,7 @@ const DEMOLISHED_HINT =
 
 /** `3 wall runs (…)`: what a run carries, each wall named once. */
 function wallRuns(bodies: readonly WallSegment[], phrase: (s: WallSegment) => string): string {
-  const names = [...new Set(bodies.map((s) => phrase(s)))];
+  const names = [...new Set(bodies.map(phrase))];
   return `${bodies.length} wall runs (${names.join(", ")}${names.length < bodies.length ? ", in pieces" : ""})`;
 }
 
@@ -1861,7 +1861,7 @@ function edgeHints(
   walls: ReturnType<typeof meetingWalls>,
   ctx: RelationCtx,
 ): { hints: string[]; moves: PosEdit[] } {
-  const exteriors = [...standing].sort((p, q) => extent(p, run.vertical)[0] - extent(q, run.vertical)[0]);
+  const exteriors = [...standing].sort((p, q) => extent(p, run)[0] - extent(q, run)[0]);
   const fits: string[] = [];
   const moves: PosEdit[] = [];
   let doubled = false;
@@ -1876,14 +1876,14 @@ function edgeHints(
       if (m) moves.push(m);
     } else doubled = true;
   }
-  if (fits.length > 0) return { hints: fits, moves };
-  if (doubled) return { hints: [ONE_WALL_HINT], moves };
-  return {
-    hints: [
-      `No position along the ${runWord} \`${where}\` names fits a ${numStr(width)} mm opening with its nibs in an exterior wall: narrow it, or move a wall that meets the ${runWord}.`,
-    ],
-    moves,
-  };
+  if (!fits.length) {
+    fits.push(
+      doubled
+        ? ONE_WALL_HINT
+        : `No position along the ${runWord} \`${where}\` names fits a ${numStr(width)} mm opening with its nibs in an exterior wall: narrow it, or move a wall that meets the ${runWord}.`,
+    );
+  }
+  return { hints: fits, moves };
 }
 
 /**
@@ -1934,7 +1934,7 @@ function nibFault(c: number, width: number, fit: HostFit, flushOk: boolean, run:
   if (lo < R0 - JUNCTION_EPS || hi > R1 + JUNCTION_EPS) return fault();
   for (const j of js) if (j.lo < hi - JUNCTION_EPS && j.hi > lo + JUNCTION_EPS) return fault(j);
   for (const j of js) {
-    const nib = j.hi <= lo + JUNCTION_EPS ? Math.max(0, lo - j.hi) : Math.max(0, j.lo - hi);
+    const nib = Math.max(0, j.hi <= lo + JUNCTION_EPS ? lo - j.hi : j.lo - hi);
     if (nib < need - JUNCTION_EPS && !(flushOk && nib <= FLUSH_MM)) return fault(j, nib);
   }
   return null;
