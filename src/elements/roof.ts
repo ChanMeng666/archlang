@@ -76,9 +76,8 @@
  * pitch and no height. A roof without `edges` draws byte for byte as before.
  */
 
-import { listedRing, transformRing, halfWidths, type RoofSupport } from "../roof-ring.js";
+import { listedRing, suggestedRing, shortWallId, transformRing, halfWidths, type RoofSupport } from "../roof-ring.js";
 import { noteIdUse, pendRefSpan } from "../id-spans.js";
-import { wallPhraseOf } from "../wall-phrase.js";
 import { wallClauseAt } from "../attach.js";
 import { isClause } from "../clause-order.js";
 import type { ExprPoint, Point, RoofDormer, RoofEdges, RoofNode, RoofSide, RoofSlope } from "../ast.js";
@@ -91,7 +90,7 @@ import { weightWidth } from "../scene.js";
 import type { Theme } from "../theme.js";
 import type { RRoof, RRoofSurface, RWall } from "../ir.js";
 import { MAX_HEIGHT, heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
-import { chargeSteps, type Expr } from "../expr.js";
+import { chargeSteps, MAX_EVAL_STEPS, tryChargeAdvice, withStepMeter, type Expr } from "../expr.js";
 import { axisRectangle } from "../geometry/roof-plane.js";
 import { hasClosingSegment, wallHasArc } from "../geometry.js";
 import {
@@ -101,7 +100,7 @@ import {
   polygonSelfIntersects,
   polygonSignedArea2,
 } from "../geometry/polygon.js";
-import { atDblDig, fmtMessage } from "../num-format.js";
+import { atDblDig, fmtMessage, fmtWritten, MODEL_RANGE_MM } from "../num-format.js";
 import { dashedPattern } from "./glyph-lib.js";
 import { ROOF_CLAUSE_WORDS, ROOF_EDGE_WORDS, type RoofEdgeWord } from "../grammar/tokens.js";
 import { resolveDormers, transformDormer } from "./roof-dormers.js";
@@ -235,47 +234,49 @@ export function offsetSupport(w: RoofSupport, projection = 0, inside = false, ke
   return offsetRingOutward(w.points, (i) => by(w.segments[i]!.thickness), keep);
 }
 
+/** Reserve a bounded part of the advice budget before trying a list. The nested meter
+ * pays for the walk, both polygon checks and the projection out of that reservation.
+ * At most 30 trials per plan. A refusal here only omits the ids, never the diagnostic. */
+function listHint(ctx: ResolveCtx, overhang: number): string | undefined {
+  const cost = 8192;
+  if (!tryChargeAdvice(cost)) return;
+  const trial = withStepMeter(MAX_EVAL_STEPS - cost, () => {
+    const w = suggestedRing(ctx.walls);
+    if (!w) return;
+    const ring = project(w, overhang);
+    chargeSteps(w.points.length + w.ids.length);
+    if (ring?.every((p) => Math.abs(p.x) <= MODEL_RANGE_MM && Math.abs(p.y) <= MODEL_RANGE_MM)) return w.ids.join(",");
+  });
+  if ("value" in trial) return trial.value;
+}
+
 /** Pick the wall ring the `overhang` sugar follows, or report why it cannot. */
-function selectRing(n: RoofNode, id: string, ctx: ResolveCtx): RWall | null {
+function selectRing(n: RoofNode, id: string, ctx: ResolveCtx, overhang: number): RWall | null {
+  const name = `Roof "${id}"`;
+  // A list needs at least two walls. Keep the single-wall advice when no list is possible.
+  const list = ctx.walls.length >= 2;
   if (n.wall !== undefined) {
     noteIdUse("wall", n.wall, n, "wall");
     const named = ctx.walls.find((w) => w.id === n.wall);
-    if (!named) {
-      ctx.diag({
-        severity: "error",
-        message: `Roof "${id}" names wall "${n.wall}", which this plan does not declare`,
-        code: "E_ROOF_WALL",
-        span: n.span,
-      });
-      return null;
-    }
-    // A `status demolish` wall (B3a) is coming out: the roof is the one over the plan after the
-    // demolition, so it follows a wall that stays.
-    if (named.status === "demolish") {
-      ctx.diag({
-        severity: "error",
-        message:
-          `Roof "${id}" follows wall "${named.id}", which is marked \`status demolish\`: a demolished wall ` +
-          `holds no roof, so name a wall that stays (or use \`roof polygon …\` to state the outline)`,
-        code: "E_ROOF_WALL",
-        span: n.span,
-      });
-      return null;
-    }
-    if (!hasClosingSegment(named)) {
-      ctx.diag({
-        severity: "error",
-        message:
-          `Roof "${id}" follows wall "${named.id}", which is not a closed ring — an overhang is ` +
-          (named.closed
-            ? "offset from a loop, so give the wall at least three points or state the outline with `roof polygon …`"
-            : `offset from a loop, so the wall needs \`close\` (or use \`roof polygon …\` to state the outline)`),
-        code: "E_ROOF_WALL",
-        span: n.span,
-      });
-      return null;
-    }
-    return named;
+    if (named && named.status !== "demolish" && hasClosingSegment(named)) return named;
+    const ref = shortWallId(n.wall);
+    const host = `${name} follows wall "${ref}"`;
+    ctx.diag({
+      severity: "error",
+      message: !named
+        ? `${name} names wall "${ref}", which this plan does not declare`
+        : named.status === "demolish"
+          ? `${host}, which is marked \`status demolish\`. Name a wall that stays.`
+          : `${host}, which is not a closed ring — an overhang is offset from a loop, so ` +
+            (list
+              ? "list open exterior walls in order with `wall (a,b,…)` or use `close` with at least three points"
+              : named.closed
+                ? "give the wall at least three points"
+                : "the wall needs `close` (or use `roof polygon …` to state the outline)"),
+      code: "E_ROOF_WALL",
+      span: n.span,
+    });
+    return null;
   }
   // A courtyard ring `walls from rooms` derived is not a candidate: only the outer ring is
   // the building's eaves line (ADR 0028 §3).
@@ -285,17 +286,19 @@ function selectRing(n: RoofNode, id: string, ctx: ResolveCtx): RWall | null {
   );
   const candidates = rings.filter((w) => w.status !== "demolish");
   if (candidates.length === 1) return candidates[0]!;
-  const demolished = candidates.length === 0 && rings.length > 0;
+  const count = candidates.length;
+  const ids = list && !count && listHint(ctx, overhang);
+  const why = count
+    ? `is ambiguous — ${count} closed \`exterior\` walls`
+    : `has no ring to follow — the plan declares no closed \`exterior\` wall${rings.length ? " that stays" : ""}`;
   ctx.diag({
     severity: "error",
     message:
-      candidates.length === 0
-        ? `Roof "${id}" has no ring to follow — the plan declares no closed \`exterior\` wall` +
-          `${demolished ? " that stays (each one is marked `status demolish`)" : ""}. ` +
-          `Name the wall to offset (\`roof overhang <mm> wall <id>\`), or state the outline with \`roof polygon …\`.`
-        : `Roof "${id}" is ambiguous — ${candidates.length} closed \`exterior\` walls could be the one it follows ` +
-          `(${candidates.map((w) => (w._derived ? wallPhraseOf(w) : `"${w.id}"`)).join(", ")}). ` +
-          `Name one (\`roof overhang <mm> wall <id>\`), or state the outline with \`roof polygon …\`.`,
+      `${name} ${why}. ` +
+      (list
+        ? `List open exterior walls in order (\`roof overhang ${fmtWritten(overhang)} wall (${ids || "<id>,<id>,…"})\`), use \`wall <id>\` for one closed wall, `
+        : "Name the wall to offset (`roof overhang <mm> wall <id>`), ") +
+      "or state the outline with `roof polygon …`.",
     code: "E_ROOF_AMBIGUOUS",
     span: n.span,
   });
@@ -1116,6 +1119,42 @@ function strayVerge(ctx: ParseCtx, node: RoofNode): void {
   );
 }
 
+/** Check the same offset for a written selector and a proposed one. */
+function project(
+  wall: RoofSupport,
+  overhang: number,
+  verge = overhang,
+  dir?: RoofSlope["dir"],
+  edges = false,
+): Point[] | null {
+  if (edges) chargeSteps(wall.points.length);
+  const multi = "segments" in wall;
+  let ring = offsetSupport(wall, overhang, false, edges || multi);
+  let collapsed = false;
+  if (multi) {
+    chargeSteps(2 * ring.length);
+    collapsed = ring.some((p, i) => {
+      const j = (i + 1) % ring.length,
+        q = ring[j]!,
+        a = wall.points[i]!,
+        b = wall.points[j]!;
+      return (q.x - p.x) * (b.x - a.x) + (q.y - p.y) * (b.y - a.y) <= 0;
+    });
+    if (!edges) ring = effectiveVertices(ring);
+    collapsed ||= ring.length < 3;
+  }
+  if (verge !== overhang && axisRectangle(effectiveVertices(ring))) {
+    // The two edges across the ridge move to the verge. The ring has its four corners alone: a point written in the
+    // middle of a wall went with the offset.
+    const c = dir === "x" ? "x" : "y";
+    const ends = ring.map((p) => p[c]);
+    const [lo, hi] = [minOf(ends), maxOf(ends)];
+    const by = verge - overhang;
+    ring = ring.map((p) => ({ ...p, [c]: p[c] + (p[c] === lo ? -by : p[c] === hi ? by : 0) }));
+  }
+  return collapsed || polygonSelfIntersects(ring) ? null : ring;
+}
+
 /** The roof statement's outline and planes (both spellings); `resolve` adds the `status`. */
 function resolveRoof(n: RoofNode, ctx: ResolveCtx): RRoof {
   const id = ctx.id;
@@ -1176,53 +1215,25 @@ function resolveRoof(n: RoofNode, ctx: ResolveCtx): RRoof {
     }
   }
 
-  const wall = n.walls ? listedRing(n.walls, ctx) : selectRing(n, id, ctx);
+  const wall = n.walls ? listedRing(n.walls, ctx) : selectRing(n, id, ctx, overhang);
   if (!wall) return { kind: "roof", id, ring: [], span: n.span };
 
   if ("thickness" in wall && wallHasArc(wall)) {
     ctx.diag({
       severity: "error",
-      message:
-        `Roof "${id}" cannot follow wall "${wall.id}": it has a curved (\`arc\`) edge, and an offset curve ` +
-        `is a different construction that this release refuses rather than facets. State the outline with ` +
-        `\`roof polygon …\`.`,
+      message: `Roof "${id}" cannot follow wall "${shortWallId(wall.id)}" with an arc. Use \`roof polygon …\`.`,
       code: "E_ROOF_CURVED",
       span: n.span,
     });
     return { kind: "roof", id, ring: [], span: n.span };
   }
 
-  if (n.edges) chargeSteps(wall.points.length);
   const multi = "segments" in wall;
-  let ring = offsetSupport(wall, overhang, false, !!n.edges || multi);
-  let collapsed = false;
-  if (multi) {
-    chargeSteps(2 * ring.length);
-    collapsed = ring.some((p, i) => {
-      const j = (i + 1) % ring.length,
-        q = ring[j]!,
-        a = wall.points[i]!,
-        b = wall.points[j]!;
-      return (q.x - p.x) * (b.x - a.x) + (q.y - p.y) * (b.y - a.y) <= 0;
-    });
-    if (!n.edges) ring = effectiveVertices(ring);
-    collapsed ||= ring.length < 3;
-  }
-  if (verge !== overhang && axisRectangle(effectiveVertices(ring))) {
-    // The two edges across the ridge move to the verge. The ring has its four corners alone: a point written in the
-    // middle of a wall went with the offset.
-    const c = dir === "x" ? "x" : "y";
-    const ends = ring.map((p) => p[c]);
-    const [lo, hi] = [minOf(ends), maxOf(ends)];
-    const by = verge - overhang;
-    ring = ring.map((p) => ({ ...p, [c]: p[c] + (p[c] === lo ? -by : p[c] === hi ? by : 0) }));
-  }
-  if (collapsed || polygonSelfIntersects(ring)) {
+  const ring = project(wall, overhang, verge, dir, !!n.edges);
+  if (!ring) {
     ctx.diag({
       severity: "error",
-      message:
-        `Roof "${id}" self-intersects at ${fmtMessage(overhang)} mm of overhang — the projection is wide enough to swallow ` +
-        `a notch in ${multi ? "the listed walls" : wallPhraseOf(wall)}. Reduce the overhang, or state the outline with \`roof polygon …\`.`,
+      message: `Roof "${id}" self-intersects at ${fmtMessage(overhang)} mm of overhang. Reduce the overhang or use \`roof polygon …\`.`,
       code: "E_ROOF_SELF_INTERSECT",
       span: n.span,
     });
@@ -1288,7 +1299,7 @@ export const roof: ElementDef = {
       }
       if (list) ctx.eat("rparen");
       if ((list || ctx.peek(1).type === "lparen") && wallClauseAt(ctx))
-        ctx.fail("A roof takes one wall selector. Put the ids in one ordered list.", ctx.peek());
+        ctx.fail("List wall ids once in order with `wall (a,b,…)`.", ctx.peek());
     }
     // Contextual lookahead keeps the expected list of unrelated bad overhang tails stable.
     if (ctx.peek().value === "edges" && edgesOf(ctx, node)) return statusOf(ctx, node);

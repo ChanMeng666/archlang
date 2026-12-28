@@ -58,25 +58,63 @@ export function halfWidths(w: RoofSupport): [number, number, number, number] {
 
 const same = (a: Point, b: Point) => a.x === b.x && a.y === b.y;
 const xy = (p: Point) => `(${fmtMessage(p.x)},${fmtMessage(p.y)})`;
-const short = (id: string) => (id.length <= 72 ? id : id.slice(0, 69) + "…");
+export const shortWallId = (id: string) => (id.length <= 72 ? id : id.slice(0, 69) + "…");
+
+const end = (w: RWall, last: boolean) => w.points[last ? w.points.length - 1 : 0]!;
+
+/**
+ * Only suggest the whole set of standing exterior paths. Start along the first one as
+ * written. In a simple circuit there is exactly one unused continuation at every join.
+ * A fork would have to revisit a point, which the ordinary circuit check rejects.
+ * The caller reserves 8192 advice steps. The quadratic charge alone bounds the search
+ * to 89 paths, and 256 characters including commas keeps every quoted id whole.
+ */
+export function suggestedRing(all: readonly RWall[]): RoofWallRing | null {
+  chargeSteps(all.length);
+  const paths = all.filter((w) => w.category === "exterior" && w.status !== "demolish");
+  const n = paths.length;
+  if (n < 2) return null;
+  chargeSteps(n * n + n); // searches and swaps below, plus the id and endpoint checks
+  let length = n - 1;
+  for (const w of paths) {
+    length += w.id.length;
+    if (!w._idAuthored || w.points.length < 2 || length > 256) return null;
+    // A compound keyword like right-of lexes on its own but not after an instance prefix.
+    chargeSteps(w.id.length);
+    if (w.id.includes(".") && w.id.includes("-")) return null;
+  }
+  let p = end(paths[0]!, true);
+  for (let i = 1; i < n; i++) {
+    let j = i;
+    while (j < n && !same(p, end(paths[j]!, false)) && !same(p, end(paths[j]!, true))) j++;
+    if (j === n) return null;
+    const w = paths[j]!;
+    paths[j] = paths[i]!;
+    paths[i] = w;
+    p = end(w, same(p, end(w, false)));
+  }
+  return listedRing(paths);
+}
 
 /** At most two walks. Keep the longer matching prefix for a useful failure at the far join. */
-export function listedRing(refs: NonNullable<RoofNode["walls"]>, ctx: ResolveCtx): RoofWallRing | null {
+export function listedRing(refs: NonNullable<RoofNode["walls"]> | RWall[], ctx?: ResolveCtx): RoofWallRing | null {
   chargeSteps(3 * refs.length);
-  const byId = ctx.roofWallIndex?.() ?? indexRoofWalls(ctx.walls);
+  const byId = ctx && (ctx.roofWallIndex?.() ?? indexRoofWalls(ctx.walls));
   const walls: RWall[] = [];
   const seen = new Map<string, number>();
   const fail = (i: number, message: string, code: "E_ROOF_WALL" | "E_ROOF_CURVED" = "E_ROOF_WALL") => {
-    ctx.diag({ severity: "error", code, span: refs[i]!.span, message });
+    ctx?.diag({ severity: "error", code, span: refs[i]!.span, message });
     return null;
   };
-  for (const { id, span } of refs) noteIdUse("wall", id, span);
-  for (const [i, { id }] of refs.entries()) {
+  // A proposed list has no source references, diagnostics or effect on the wall index.
+  if (ctx) for (const { id, span } of refs) noteIdUse("wall", id, span);
+  for (const [i, ref] of refs.entries()) {
+    const { id } = ref;
     chargeSteps(id.length + 1);
-    const w = byId.get(id);
-    const name = `Wall "${short(id)}"`;
-    if (seen.has(id)) return fail(i, `${name} repeats member ${seen.get(id)! + 1}. List each wall once, in order.`);
-    if (!w) return fail(i, `${name} is missing on this storey. Name an exterior wall on the roof's storey.`);
+    const w = "points" in ref ? ref : byId?.get(id);
+    const name = `Wall "${shortWallId(id)}"`;
+    if (seen.has(id)) return fail(i, `${name} repeats member ${seen.get(id)! + 1}. List each wall once.`);
+    if (!w) return fail(i, `${name} is missing on this storey.`);
     if (
       w.status === "demolish" ||
       w.category !== "exterior" ||
@@ -84,13 +122,12 @@ export function listedRing(refs: NonNullable<RoofNode["walls"]>, ctx: ResolveCtx
       w.points.length < 2 ||
       same(w.points[0]!, w.points[w.points.length - 1]!)
     )
-      return fail(i, `${name} must be a standing, open exterior wall. List whole paths without \`close\`.`);
+      return fail(i, `${name} must be an open exterior wall without \`close\` or \`status demolish\`.`);
     chargeSteps(w.points.length);
-    if (wallHasArc(w)) return fail(i, `${name} has an arc. Use a roof polygon for a curved wall.`, "E_ROOF_CURVED");
+    if (wallHasArc(w)) return fail(i, `${name} has an arc. Use \`roof polygon …\`.`, "E_ROOF_CURVED");
     seen.set(id, i);
     walls.push(w);
   }
-  const end = (w: RWall, last: boolean) => w.points[last ? w.points.length - 1 : 0]!;
   const walk = (reverse: boolean) => {
     chargeSteps(walls.length);
     const reversed = [reverse];
@@ -115,7 +152,7 @@ export function listedRing(refs: NonNullable<RoofNode["walls"]>, ctx: ResolveCtx
     const j = i % walls.length;
     return fail(
       j,
-      `Roof walls "${short(walls[i - 1]!.id)}" and "${short(walls[j]!.id)}" do not meet at ${xy(p)} and ${xy(q)}. Correct the endpoint or the list order.`,
+      `Roof walls "${shortWallId(walls[i - 1]!.id)}" and "${shortWallId(walls[j]!.id)}" do not meet at ${xy(p)} and ${xy(q)}. Check endpoints and order.`,
     );
   }
   const points: Point[] = [],
@@ -134,10 +171,10 @@ export function listedRing(refs: NonNullable<RoofNode["walls"]>, ctx: ResolveCtx
   const pair = (i: number, j: number, why: string) => {
     const a = segments[i]!.wallId,
       b = segments[j]!.wallId;
-    return fail(seen.get(b)!, `Roof walls "${short(a)}" and "${short(b)}" ${why}`);
+    return fail(seen.get(b)!, `Roof walls "${shortWallId(a)}" and "${shortWallId(b)}" ${why}`);
   };
   const n = points.length;
-  if (n < 3) return pair(0, n - 1, "need at least three corners. Correct the endpoints.");
+  if (n < 3) return pair(0, n - 1, "need at least three corners.");
   const turns = ringTurns(points);
   let corners = 0;
   for (let i = 0; i < n; i++) {
@@ -150,13 +187,9 @@ export function listedRing(refs: NonNullable<RoofNode["walls"]>, ctx: ResolveCtx
       b = points[i]!,
       c = points[(i + 1) % n]!;
     if ((b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y) < 0)
-      return pair(j, i, "double back. Correct the endpoints or list order.");
+      return pair(j, i, "double back. Check endpoints and order.");
     if (segments[j]!.thickness !== segments[i]!.thickness)
-      return pair(
-        j,
-        i,
-        "change thickness on a straight run. Keep it constant or draw the step with roof polygon without a lining.",
-      );
+      return pair(j, i, "must keep the same thickness on a straight run.");
   }
   let a = 0,
     b = n - 1;
@@ -167,11 +200,7 @@ export function listedRing(refs: NonNullable<RoofNode["walls"]>, ctx: ResolveCtx
       b = j;
     })
   )
-    return pair(
-      a,
-      b,
-      "do not form a simple circuit. Correct the endpoints or list order to avoid touching or crossing.",
-    );
+    return pair(a, b, "do not form a simple loop. Check endpoints and order.");
   return { ids: [...seen.keys()], points, segments };
 }
 
