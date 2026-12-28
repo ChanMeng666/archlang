@@ -189,7 +189,7 @@ export const DRAFTING_ENTRIES = defineEntries({
   ),
   W_EXPECT_UNFULFILLED: w(
     "An expected warning did not occur.",
-    "No built-in lint ruleset reported the requested warning on this element or dimension group.",
+    "No built-in lint ruleset reported the requested warning on this element or dimension group. The hint names the code and the kinds of element that can receive it.",
     "Remove the obsolete expect prefix or check its code and target.",
     'expect W_ROOM_DISCONNECTED reason "Meter cupboard"\nroom id=a at (0,0) size 1500x2000\nwalls from rooms exterior 100 partition 100\ndoor on a.bottom at center width 800',
     'expect W_ROOM_TOO_SMALL reason "Meter cupboard"\nroom id=a at (0,0) size 1500x2000\nwalls from rooms exterior 100 partition 100\ndoor on a.bottom at center width 800',

@@ -80,6 +80,7 @@ function stubCore(over: Partial<CoreLsp>): CoreLsp {
     codeActions: nope("codeActions"),
     refactorActions: nope("refactorActions"),
     lint: nope("lint"),
+    displayExpectationReason: nope("displayExpectationReason"),
     ...over,
   } as CoreLsp;
 }
@@ -781,16 +782,21 @@ describe("published diagnostic metadata (AF19)", () => {
 
 describe("codeAction", () => {
   const uri = "file:///p.arch";
-  it("marks an expected lint warning with its reason on the problem and its quick fix", () => {
-    const text = 'plan "P" { expect W_ALIAS_MATCH reason "Guest use" room at (0,0) size 3000x3000 label "Powder" }';
-    const doc = TextDocument.create(uri, "arch", 1, text);
-    const warnings = h.diagnostics(doc, uri);
-    const marker = warnings.find((d) => d.code === "W_ALIAS_MATCH")!;
-    expect(marker.message).toContain("Expected (Guest use)");
-    expect(warnings.filter((d) => d.message.includes("Expected ("))).toHaveLength(1);
-    const actions = h.codeAction(doc, uri, marker.range, ["quickfix"], CodeActionTriggerKind.Automatic);
-    expect(actions).toMatchObject([{ diagnostics: [{ code: marker.code, message: marker.message }] }]);
-  });
+  it.each(["Guest use", "Gue\u202est\u2069 \u0000\u001buse"])(
+    "marks the problem and quick fix with the safe reason (case %#)",
+    (reason) => {
+      const text = `plan "P" { expect W_ALIAS_MATCH reason "${reason}" room at (0,0) size 3000x3000 label "Powder" }`;
+      const doc = TextDocument.create(uri, "arch", 1, text);
+      const warnings = h.diagnostics(doc, uri);
+      const marker = warnings.find((d) => d.code === "W_ALIAS_MATCH")!;
+      expect(marker.message).toContain("Expected (Guest use)");
+      expect(h.hover(doc, atText(text, "room at"))?.contents).toMatchObject({ value: expect.stringContaining("room") });
+      expect(h.hover(doc, atText(text, reason))).toBeNull();
+      expect(warnings.filter((d) => d.message.includes("Expected ("))).toHaveLength(1);
+      const actions = h.codeAction(doc, uri, marker.range, ["quickfix"], CodeActionTriggerKind.Automatic);
+      expect(actions).toMatchObject([{ diagnostics: [{ code: marker.code, message: marker.message }] }]);
+    },
+  );
   const doorAt = QUICKFIX_SRC.indexOf("door id=d");
   const doorRange = { start: pos(QUICKFIX_SRC, doorAt), end: pos(QUICKFIX_SRC, doorAt) };
 

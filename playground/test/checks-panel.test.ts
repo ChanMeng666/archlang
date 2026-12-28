@@ -156,6 +156,12 @@ const storey = (level: number, label: string) => `  level ${level} "S${level}" {
 const TWO = `plan "Two" {\n  units mm\n${storey(1, "Lower bed")}${storey(2, "Upper bed")}}`;
 
 describe("the Checks panel and the drawing's library (RM9.356)", () => {
+  it("shows a cleaned reason as escaped text in the review list", () => {
+    const src = 'plan "P" { expect W_ROOM_TOO_SMALL reason "A\u202eB\u2069 <C>" room at (0,0) size 1500x2000 }';
+    panel.overlay(drawing(src), src, null, undefined);
+    expect(list()).toContain("Expected (AB &lt;C&gt;) — The room is only 3 m²");
+  });
+
   it("a plan that imports its parts is checked, and is clean", () => {
     const svg = drawing(KIT, BUNDLED_LIBS);
     expect(panel.overlay(svg, KIT, 3, BUNDLED_LIBS)).toContain('class="pg-checks"');

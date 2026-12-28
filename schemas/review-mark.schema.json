@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://archlang.uk/schemas/review-mark/v0.schema.json",
+  "title": "One mark in archlang preview --review --json",
+  "type": "object",
+  "required": ["n", "code", "message", "channel", "ringed"],
+  "properties": {
+    "n": { "type": "integer", "minimum": 1 },
+    "code": { "type": "string" },
+    "message": { "type": "string", "description": "Original warning text without the expectation label." },
+    "expectation": {
+      "description": "Present only for a matched lint warning.",
+      "type": "object",
+      "required": ["span", "reason"],
+      "properties": {
+        "span": { "$ref": "#/$defs/span", "description": "The expect prefix in the warning's file." },
+        "reason": {
+          "type": "string",
+          "description": "Decoded excerpt with controls intact. Read the source span for the full reason."
+        }
+      }
+    },
+    "channel": { "enum": ["compile", "lint"] },
+    "span": { "$ref": "#/$defs/span" },
+    "line": { "type": "integer", "minimum": 1 },
+    "col": { "type": "integer", "minimum": 1 },
+    "file": { "type": "string" },
+    "ringed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "box"],
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "type": "string" },
+          "box": {
+            "type": "object",
+            "description": "Extent of the ring in plan millimetres.",
+            "required": ["x", "y", "w", "h"],
+            "properties": {
+              "x": { "type": "number" },
+              "y": { "type": "number" },
+              "w": { "type": "number" },
+              "h": { "type": "number" }
+            }
+          }
+        }
+      }
+    },
+    "unringed": {
+      "type": "object",
+      "required": ["reason"],
+      "properties": {
+        "reason": { "enum": ["whole-plan", "imported", "no-element", "repeated", "not-drawn"] },
+        "copies": { "type": "integer", "minimum": 1 }
+      }
+    }
+  },
+  "$defs": {
+    "span": {
+      "description": "Half-open range in UTF-16 code units.",
+      "type": "array",
+      "items": { "type": "integer", "minimum": 0 },
+      "minItems": 2,
+      "maxItems": 2
+    }
+  }
+}

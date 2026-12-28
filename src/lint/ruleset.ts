@@ -812,7 +812,8 @@ export type TableKey = {
 }[keyof LintRuleset];
 
 export interface LintOptions extends AnalyzeOptions {
-  /** For a human-facing view, add a bounded excerpt of the reason to each matched prefix.
+  /** Add a bounded excerpt of the decoded reason to each matched prefix.
+   * Use displayExpectationReason before showing it in a human-facing view.
    * The default report carries only its source span, even for a repeated statement. */
   includeExpectationReason?: boolean;
   /** A named profile from {@link LINT_PROFILES} (applied before `ruleset`); `""` is none. Any other

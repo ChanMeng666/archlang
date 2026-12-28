@@ -62,7 +62,12 @@ export type LintFn = typeof import("@chanmeng666/archlang", { with: { "resolutio
 
 type Fixes = NonNullable<ReturnType<CompileFn>["diagnostics"][number]["fixes"]>;
 
+type DisplayReason = typeof import("@chanmeng666/archlang", { with: {
+  "resolution-mode": "import",
+}}).displayExpectationReason;
+
 interface DiagnosticOptions {
+  displayReason?: DisplayReason;
   codeDescriptionSupport?: boolean;
   dataSupport?: boolean;
 }
@@ -83,7 +88,7 @@ export function codeDescription(code: string | undefined, support?: DiagnosticOp
  * a partial multi-edit fix or offsets from another file. Quick fixes use server results
  * for the current document, even when the client sends back stale or modified data.
  */
-export function publishableFixes(documentLength: number) {
+export function publishableFixes(documentLength: number, displayReason?: DisplayReason) {
   let items = 1024;
   let units = 32_768;
   return (fixes: Fixes, marker?: Marker): boolean => {
@@ -93,7 +98,7 @@ export function publishableFixes(documentLength: number) {
     if (groupItems > items) return false;
     // Each action echoes the marker. Diagnostic data itself only adds the fixes.
     if (marker) {
-      let length = marker.message.length + expectationLabel(marker).length;
+      let length = marker.message.length + expectationLabel(marker, displayReason).length;
       for (const hint of marker.hints ?? []) length += "\nhelp: ".length + hint.length;
       groupUnits += length * fixes.length;
     }
@@ -119,8 +124,10 @@ interface Marker {
   expectation?: { reason?: string };
 }
 
-function expectationLabel(d: Marker): string {
-  return d.expectation ? `Expected${d.expectation.reason ? ` (${d.expectation.reason})` : ""} — ` : "";
+function expectationLabel(d: Marker, displayReason?: DisplayReason): string {
+  if (!d.expectation) return "";
+  const reason = displayReason?.(d.expectation.reason);
+  return `Expected${reason ? ` (${reason})` : ""} — `;
 }
 
 /**
@@ -128,8 +135,8 @@ function expectationLabel(d: Marker): string {
  * `help: <hint>`, the words `archlang validate` prints after `= ` (`formatDiagnostic`), so an
  * `E_UNKNOWN_REF` carries the CLI's "did you mean" (RM9.53).
  */
-export function messageWithHints(d: Marker): string {
-  return [expectationLabel(d) + d.message, ...(d.hints ?? []).map((h) => `help: ${h}`)].join("\n");
+export function messageWithHints(d: Marker, displayReason?: DisplayReason): string {
+  return [expectationLabel(d, displayReason) + d.message, ...(d.hints ?? []).map((h) => `help: ${h}`)].join("\n");
 }
 
 /** The server already has a line index. A standalone request builds one at most once. */
@@ -181,7 +188,7 @@ export function lspDiagnostics(
     const out: LspDiagnostic = {
       range: visibleRange(doc, d.span),
       severity: d.severity === "error" ? Severity.Error : Severity.Warning,
-      message: messageWithHints(d),
+      message: messageWithHints(d, options?.displayReason),
       code: d.code,
       source: "archlang",
     };

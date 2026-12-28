@@ -5,7 +5,8 @@ import { readFileSync } from "node:fs";
 import { GENERATORS } from "../scripts/generators.js";
 import { LINT_RULES_SCHEMA_DRAFT } from "../src/lint/provenance.js";
 
-/** The one hand-written published schema; the rest come from the generator table. */
+/** Hand-written schema drafts. The rest come from the generator table. */
+const REVIEW_MARK_SCHEMA = "schemas/review-mark.schema.json";
 const SCENE3D_SCHEMA = "packages/archlang-3d/src/scene3d/scene3d.schema.json";
 
 /**
@@ -21,11 +22,18 @@ const NEW_ID = /^https:\/\/archlang\.uk\/schemas\/[a-z0-9-]+\/v\d+\.schema\.json
 
 describe("published schema $id", () => {
   // Derived from the generator table, never typed: a schema a generator starts to write is checked at once.
-  const files = [...GENERATORS.flatMap((g) => g.artifacts).filter((a) => a.endsWith(".schema.json")), SCENE3D_SCHEMA];
+  const files = [
+    ...GENERATORS.flatMap((g) => g.artifacts).filter((a) => a.endsWith(".schema.json")),
+    SCENE3D_SCHEMA,
+    REVIEW_MARK_SCHEMA,
+  ];
 
   it("finds the schema files", () => {
     expect(files).toContain("schemas/plan.schema.json");
     expect(files).toContain("schemas/intent.schema.json");
+    expect(JSON.parse(readFileSync(REVIEW_MARK_SCHEMA, "utf8")).$id).toBe(
+      "https://archlang.uk/schemas/review-mark/v0.schema.json",
+    );
   });
 
   it("every file carries an $id: a named legacy value, or the versioned form", () => {

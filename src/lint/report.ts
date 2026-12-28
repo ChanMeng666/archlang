@@ -54,7 +54,7 @@ export interface LintReportOptions {
  */
 export function lintFindings(
   source: string,
-  opts: LintReportOptions = {},
+  opts: LintReportOptions & { includeExpectationReason?: boolean } = {},
 ): { diagnostics: Diagnostic[]; coverage?: LintCoverage } {
   const { world, profile } = opts;
   // The option's own fault before the plan's: no edit to the source answers it.
@@ -66,7 +66,7 @@ export function lintFindings(
   const errs = diagnostics.filter((d) => d.severity === "error");
   if (errs.length) return { diagnostics: errs };
   // One run of the rules gives the diagnostics `lint()` returns and the coverage report.
-  const linted = lintWithCoverage(source, { world, profile });
+  const linted = lintWithCoverage(source, { world, profile, includeExpectationReason: opts.includeExpectationReason });
   // RM1.4 review: a furniture word near a catalogued kind is compile()'s, but it is the same
   // kind of finding as the lint rule `W_ALIAS_MATCH`, so `lint --strict` fails on it as on that
   // one. Then a theme name the drawing cannot select (RM1.4b). Both are listed before the lint
