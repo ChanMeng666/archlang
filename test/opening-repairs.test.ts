@@ -1,5 +1,7 @@
 /** RM9.657: paste each end or width into the source that failed, then check the actual opening. */
 import { describe, expect, it } from "vitest";
+import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
+import { placeOnEdge } from "../src/opening-relation.js";
 import { compile, type Diagnostic } from "../src/index.js";
 import { AF9_PLANS, af9Fixes, judgeFix, openingsOf, paste, plan } from "./helpers/opening-moves.js";
 
@@ -28,6 +30,11 @@ function repairs(src: string, code: string, from: string, choices: string[]) {
 }
 
 const datum = "E_OPENING_DATUM";
+const split = [
+  "room id=a at (0,0) size 6000x3000",
+  "wall id=w exterior thickness 200 { (0,0) (600,0) }",
+  "wall id=y exterior thickness 200 { (600,0) (6000,0) }",
+];
 const nib = "E_OPENING_NIB";
 const ends = (v: string) => [`at ${v} from start`, `at ${v} from end`];
 
@@ -109,6 +116,80 @@ describe("an offset with no datum", () => {
     expect(hint).toMatch(reason);
     expect(hint).toContain("from start|end");
     expect(hint).not.toContain("Neither end");
+    expect(d.fixes).toBeUndefined();
+  });
+
+  it("keeps the missing end beside a misspelt binding", () => {
+    const src = plan("typo", "let offset = 1500", pair(4000, edge.replace("1500", "ofset")));
+    const ds = errors(src);
+    expect(ds.map((d) => d.code).sort()).toEqual([datum, "E_UNKNOWN_REF"]);
+    expect(ds.find((d) => d.code === datum)?.hints?.join(" ")).toContain("from start|end");
+    expect(errors(src.replace("at ofset", "at offset from start"))).toEqual([]);
+  });
+
+  it("quotes a usable distance for arithmetic on an axis", () => {
+    const src = plan("axes", "axes { x at 1000 }", pair(4000, edge.replace("1500", "axis.1 + 500")));
+    const d = refusal(src, datum);
+    expect(d.hints?.join(" ")).toContain("at 1500 from start|end");
+    expect(d.fixes?.[0]?.applicability).toBe("has-placeholders");
+    expect(errors(src.replace("axis.1 + 500", "1500 from start"))).toEqual([]);
+  });
+
+  it("keeps the number even when no advice steps remain", () => {
+    const ds: Diagnostic[] = [];
+    const end = edge.indexOf(" width");
+    const posSpan = { start: edge.indexOf("at "), end };
+    const result = withStepMeter(
+      0,
+      () =>
+        placeOnEdge(
+          {
+            wall: "a.top",
+            wallSpan: { start: 10, end: 15 },
+            span: { start: 7, end },
+            pos: { kind: "mm", value: { t: "num", value: 1500 } },
+            posSpan,
+          },
+          "window",
+          800,
+          {
+            grid: 0,
+            walls: [],
+            diag: (d) => ds.push(d),
+            evaluate: () => {
+              throw new Error("no allowance to evaluate the offset");
+            },
+            snapPt: (p) => p,
+            datums: {
+              read: () => 0,
+              table: {
+                rooms: new Map([["a", { top: 0, bottom: 3000, left: 0, right: 4000, cx: 2000, cy: 1500 }]]),
+                rings: new Map(),
+                refused: new Map(),
+                axes: [],
+              },
+            },
+          },
+          "Window",
+        ),
+      MAX_EVAL_STEPS / 20,
+    );
+    expect(result).toHaveProperty("value", null);
+    expect(ds.map((d) => d.code)).toEqual([datum]);
+    expect(ds[0]!.hints?.join(" ")).toContain("at 1500 from start|end");
+    expect(ds[0]!.fixes?.[0]?.edits).toEqual([{ span: { start: end, end }, newText: " from <start or end>" }]);
+  });
+
+  it("a north bearing alone does not put a root edge in component coordinates", () => {
+    const d = refusal(plan("north", "north right", pair(4000, edge)), datum);
+    expect(d.hints).toHaveLength(2);
+    expect(d.hints!.join(" ")).not.toContain("local coordinates");
+  });
+
+  it("distinguishes an offset outside the edge from a gap in its wall", () => {
+    const d = refusal(plan("outside", ...split, edge.replace("1500", "7200")), datum);
+    expect(d.hints?.join(" ")).toMatch(/outside.*edge|past.*edge/i);
+    expect(d.hints?.join(" ")).not.toContain("No wall here");
     expect(d.fixes).toBeUndefined();
   });
 
@@ -214,6 +295,45 @@ describe("no position fits the written width", () => {
     refusal(src.replace("at 300 from start width 800", "at center width 701"), nib);
     const blocked = src.replace("width 800", "width 800\ndoor between a and b at center width 700");
     expect(refusal(blocked, nib).hints?.join(" ")).not.toContain("at center width 700");
+  });
+
+  it("limits the refusal to the selected wall of a split edge", () => {
+    const src = plan("split", ...split, "window on a.top at 100 from start width 700");
+    expect(refusal(src, nib).hints?.join(" ")).toContain("on this wall");
+    expect(errors(src.replace("100 from start", "center"))).toEqual([]);
+  });
+
+  it("limits the refusal to the selected run of a pair of rooms", () => {
+    const src = plan(
+      "runs",
+      "room id=liv polygon (0,0) (6000,0) (6000,3000) (3000,3000) (3000,6000) (0,6000)",
+      "room id=bed at (3000,3000) size 3000x3000",
+      walls,
+      "door between liv and bed at 200 from bed.top width 4000",
+    );
+    expect(refusal(src, nib).hints?.join(" ")).toContain("on this wall");
+  });
+
+  it("qualifies the wider centred position inside a placed component", () => {
+    const rooms = pair(1100, "door between a and b at 300 from start width 800");
+    const src = plan("placed", "component Unit() {", rooms, "}", "place Unit() as u at (0,0)");
+    const d = refusal(src, nib);
+    const hint = d.hints?.find((s) => s.includes("at center width 700"));
+    expect(hint).toContain("The walls outside this component were not checked.");
+    expect(errors(src.replace("300 from start width 800", "center width 700"))).toEqual([]);
+    expect(refusal(plan("root", rooms), nib).hints?.join(" ")).not.toContain("outside this component");
+  });
+
+  it("checks the suggested width's own sliding panel at either centre", () => {
+    const pocket = "door pocket between a and b at center width 800 slide right";
+    const d = refusal(plan("short", pair(1100, pocket)), nib);
+    expect(d.fixes).toBeUndefined();
+    expect(d.hints?.join(" ")).not.toContain("width 700");
+    const long = pocket.replace("center width 800", "550 from start width 2900");
+    const src = plan("run", pair(3000, long));
+    repairs(src, nib, "width 2900", ["width 700"]);
+    expect(refusal(src, nib).hints?.join(" ")).not.toContain("at center width 2600");
+    expect(refusal(src.replace("slide right", "slide left"), nib).fixes).toBeUndefined();
   });
 
   const neighbor = "window on a.left at center width 300";
