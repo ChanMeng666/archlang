@@ -142,13 +142,11 @@ it("rounds equal measured areas alike with and without a wall deduction", () => 
 it("checks sheet fit with the area note only when the printed deduction is visible", () => {
   // This short wall removes 0.002 m². Only the deeper room crosses a tenth.
   const sheet = (depth: number) =>
-    compile(
-      plan(`grid 0 paper A3 landscape scale 1:50
-        wall partition thickness 100 { (0,0) (0,40) }
-        room at (0,0) size 1000x${depth} label "Study" at (500,15000)`),
-    );
-  const same = sheet(9449);
-  const different = sheet(9450);
+    plan(`grid 0 paper A3 landscape scale 1:50
+      wall partition thickness 100 { (0,0) (0,40) }
+      room at (0,0) size 1000x${depth} label "Study" at (500,15000)`);
+  const same = compile(sheet(9449));
+  const different = compile(sheet(9450));
   expect(same.errors).toEqual([]);
   expect(different.errors).toEqual([]);
   for (const page of [same, different]) expect(page.svg).toContain(">9.4 m²</text>");
@@ -156,6 +154,15 @@ it("checks sheet fit with the area note only when the printed deduction is visib
   expect(different.svg).toContain("Room areas net of walls");
   expect(same.diagnostics.map((d) => d.code)).not.toContain("W_DRAWING_OVERFLOW");
   expect(different.diagnostics.map((d) => d.code)).toContain("W_DRAWING_OVERFLOW");
+  const fits = describe(sheet(9449));
+  const overflows = describe(sheet(9450));
+  expect(fits.sheet).toBeDefined();
+  expect(fits.sheet).not.toHaveProperty("drawing_fits");
+  expect(overflows.sheet?.drawing_fits).toBe(false);
+  expect(fits.diagnostics.map((d) => d.code)).not.toContain("W_DRAWING_OVERFLOW");
+  expect(overflows.diagnostics.map((d) => d.code)).toContain("W_DRAWING_OVERFLOW");
+  for (const depth of [9449, 9450])
+    expect(lint(sheet(depth)).map((d) => d.code)).toEqual(["W_ROOM_DISCONNECTED", "W_NO_ENTRANCE"]);
 });
 
 it("rounds each storey's deduction separately for English and Chinese stamps", () => {

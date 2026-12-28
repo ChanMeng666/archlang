@@ -25,7 +25,7 @@ import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { NULL_WORLD } from "../src/world.js";
 import { AREA_BASIS_NOTE, type Scene } from "../src/scene.js";
 import { renderSvg } from "../src/backends/svg.js";
-import { fmtTenthsOf2dp, roundArea } from "../src/num-format.js";
+import { roundArea } from "../src/num-format.js";
 import { roomAreaMm2 } from "../src/analyze/rooms.js";
 import { storeyStampAreas } from "../src/analyze/stamp-areas.js";
 import { withNetAreaBudget } from "../src/analyze/net-area-memo.js";
@@ -53,6 +53,9 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const toDxf = (scene: Scene): string => beforeCoversAndExtents(scene, writeDxf);
 const OLD_NOTE = "Unmarked room areas follow room outlines";
 
+// Historical DXF stamps rounded the nonnegative schedule figure a second time.
+const historicalStamp = (area: number): string => (Math.round(area * 10) / 10).toFixed(1);
+
 /** RM9.667. Project only changed deducted figures back through hundredths.
  * Match the stamp by storey, room id and current text, even for repeated labels.
  * The export law separately pins the unmodified DXF and PDF. */
@@ -71,7 +74,7 @@ const beforeDeductedRounding: typeof compile = (src, opts) => {
       const net = scheduled ? scheduled.get(room) : stamps?.get(room.id);
       if (net === undefined || net === roomAreaMm2(room)) continue;
       const now = roundArea(net, 10).toFixed(1);
-      const was = fmtTenthsOf2dp(roundArea(net));
+      const was = historicalStamp(roundArea(net));
       if (now !== was) changes.set(room.id, { now, was });
     }
     if (!changes.size) continue;
@@ -144,7 +147,7 @@ const beforeNetLabels: typeof compile = (src, opts) => {
     const owner = annotated.nodes[i]!;
     const room = owner.elementKind === "room" && owner.elementId ? rooms.get(owner.elementId) : undefined;
     if (!room || n.prim.t !== "text" || !/^\d+\.\d m²$/.test(n.prim.value)) return n;
-    expect(n.prim.value).toBe(`${fmtTenthsOf2dp(room.net_area_m2!)} m²`);
+    expect(n.prim.value).toBe(`${historicalStamp(room.net_area_m2!)} m²`);
     return { ...n, prim: { ...n.prim, value: `${room.area_m2.toFixed(1)} m²` } };
   });
   const prior: Scene = Object.create(Object.getPrototypeOf(scene), Object.getOwnPropertyDescriptors(scene));

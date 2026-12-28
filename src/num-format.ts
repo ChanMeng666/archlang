@@ -112,11 +112,6 @@ export function makeNumFmt(scale: number, zeroNonFinite = false): (n: number) =>
   };
 }
 
-/** Round an existing two-decimal figure to tenths, half up. Use roundArea for measurements. */
-export function fmtTenthsOf2dp(n: number): string {
-  return (roundAway(n * 10) / 10).toFixed(1);
-}
-
 /** A positive opening width in mm, printed in cm to two decimals. The hundredths
  * digit of the mm value decides the tie before unit conversion or rounding. A width
  * under 0.05 mm, which would round to `0`, prints as {@link WIDTH_CM_FLOOR}: a drawn

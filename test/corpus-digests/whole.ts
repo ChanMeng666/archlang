@@ -497,8 +497,8 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // single rounding of room stamps (was 7525664f); net room stamps and basis note (was 6846f91e); Net stamp precision (was 25f8d4e2)
+  // RM9.667: round deducted stamps once (was 7525664f).
   [
-    // RM9.667: round deducted stamps once (was 7525664f).
     "25f8d4e2cfbec02de0e49e12f626d7a4125bfb3eb9f3957ec2bc46eb00acf264",
     "eval/fidelity-plans/four-bed-cap.laundered.arch",
   ],
@@ -523,15 +523,15 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // Net stamp precision (was f5f8e225). single rounding of room stamps (was fc39790a); net room stamps and basis note (was 5b189415); CV-F1 (was b12281ae): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+  // RM9.667: round deducted stamps once (was fc39790a).
   [
-    // RM9.667: round deducted stamps once (was fc39790a).
     "f5f8e2257fb62f5b981fb230792243fee6bcb3f3d6d9db0599c27b798616dd2b",
     "eval/fidelity-plans/two-bed-min-area.faithful.arch",
   ],
 
   // single rounding of room stamps (was 72254b54); net room stamps and basis note (was 5d728d9e); Net stamp precision (was eee85c23)
+  // RM9.667: round deducted stamps once (was 72254b54).
   [
-    // RM9.667: round deducted stamps once (was 72254b54).
     "eee85c23021b5dd7f436a2277705afb301f6928ba5cfdc97d73fb0ad3f0712af",
     "eval/fidelity-plans/two-bed-min-area.laundered.arch",
   ],
