@@ -1,13 +1,13 @@
 /**
  * What one statement's resolution reads: names, ids and axis labels. The resolver's AF3 sweep
- * ({@link statementReadIds}) and `describe --facts depends` (`depends.ts`, whose header says what
+ * (src/ir.ts) and `describe --facts depends` (`depends.ts`, whose header says what
  * each id is) read it here. Apart from the fact itself (card RM9.500), which no compile computes.
  */
 
 import type { Statement } from "../ast.js";
 import { nonElementKind } from "../elements/facets.js";
 import { BUILTIN_NAMES } from "../builtins.js";
-import { exprChildren, statementReads } from "../cursor.js";
+import { exprChildren, type StatementReads } from "../cursor.js";
 import type { Expr } from "../expr.js";
 import type { ElementDef } from "../registry.js";
 import { axisRead, splitDatum } from "../room-datums.js";
@@ -58,9 +58,12 @@ const datumRoom = (name: string | undefined, ids: Set<string>): void => {
 
 /** What `s` reads: `plugin`'s declared `reads` when its kind has a plugin def, else the core's
  *  own reading; `undefined` when nothing proves it, `null` when it is malformed
- *  (`statementReads`). */
-export function readsOf(s: Statement, plugin?: ElementDef): Reads | null | undefined {
-  const r = statementReads(s, plugin);
+ *  (`statementReads` in cursor-reads.ts, `readRow` in cursor.ts). */
+export function readsFrom(
+  s: Statement,
+  r: StatementReads | null | undefined,
+  plugin?: ElementDef,
+): Reads | null | undefined {
   if (!r) return r;
   const names = new Set<string>();
   const ids = new Set<string>(r.ids);
@@ -123,13 +126,4 @@ export function readsOf(s: Statement, plugin?: ElementDef): Reads | null | undef
       nonElementKind(s.kind);
   }
   return { names, ids, axes };
-}
-
-/** The ids one statement's resolution reads (its `on`, before namespacing), for the resolver's
- *  AF3 sweep: a statement that reads an element dropped for the error value goes with it.
- *  `plugin` is its kind's plugin def (`pluginDefOf`): one that declares no `reads`, or a
- *  malformed one, names no id the sweep can prove, so the sweep takes none with it (AF27); nor
- *  does one whose declared id names nothing, which the sweep checks against the storey. */
-export function statementReadIds(s: Statement, plugin?: ElementDef): ReadonlySet<string> {
-  return readsOf(s, plugin)?.ids ?? new Set();
 }

@@ -33,7 +33,8 @@ import {
   tableReader,
   type TableReaderOpts,
 } from "./room-datums.js";
-import { statementReadIds } from "./analyze/statement-reads.js";
+import { readsFrom } from "./analyze/statement-reads.js";
+import { ELEMENT_EXPRS, readRow } from "./cursor.js";
 import { numberAxes } from "./axes.js";
 import type { Frame } from "./frame.js";
 import { tryTransformElement } from "./frame.js";
@@ -2520,7 +2521,8 @@ function resolveBody(
           // `resolve`: `pluginDefOf`) is opaque: only the ids its `reads` declares are read, none
           // when it declares none (AF27). A wrapper keeping the built-in `resolve` is read here.
           const plugin = pluginDefOf(registry, e.node.kind);
-          const own = [...statementReadIds(e.node, plugin)];
+          const reads = plugin ? plugins!.statementReads(e.node, plugin) : readRow(ELEMENT_EXPRS, e.node);
+          const own = [...(readsFrom(e.node, reads, plugin)?.ids ?? [])];
           const n = e.node as {
             attach?: { wall?: string };
             wall?: string;

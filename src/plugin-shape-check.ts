@@ -37,6 +37,7 @@ import { KNOWN_MATERIALS } from "./hatches.js";
 import { type Entry, stampProvenance } from "./ir/expand.js";
 import { checkedWalls, frozenPluginElements, isPluginElement, stampDerived, thawed } from "./ir/side-tables.js";
 import type { ResolvedElement } from "./ir/types.js";
+import { statementReads } from "./cursor-reads.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { chargeSteps, currentStepSite, stepSite } from "./expr.js";
 import { type Frame, type TransformRefusal, tryTransformElement } from "./frame.js";
@@ -551,7 +552,7 @@ function forPlan({ registry, dropped, refusedIds, quietIds, planId, report, acti
       if (more > 0)
         d.message += `. The same goes for ${more} more ${more === 1 ? "element" : "elements"} of this statement`;
   }
-  return { forKind, carry, carried, children, settled, finish, transformRefusal };
+  return { forKind, carry, carried, children, settled, finish, transformRefusal, statementReads };
 }
 
 /** Handed in at all entry points that accept plugins (`ResolveExtras.pluginChecks`, `src/ir.ts`). */
