@@ -13,6 +13,7 @@
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
 
+import { withoutExpect } from "./helpers/without-expect.js";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
@@ -92,8 +93,10 @@ const BASELINE: [string, string][] = LINING.digestFirst([
   ["inline:dormer-reassigned-after-roof", "b74d2c88fb1e1b78bd8d7d8eba73fcb169c7700851d07175021b33f5b1bb74ba"],
   // RM1.5b: a printed negative half rounds away from zero (was 9bb4d318)
   ["inline:dormer-called-after-roof", "c385834d982bfba2ed0fd4777ae998c1aabbc4c61d6666dac369eff4c09937e0"],
-  ["inline:malformed-after-gable", "e916693318a13128918ce9338bd26394309ad920968ebbb8d96be3798d00ad9b"],
-  ["inline:malformed-after-side", "c916fb08f3467dbab72bf3fa1c02e20f30681c089b6df1c03a25d1e6bbe55af7"],
+  // AF12b (was e9166933, now 0dd3690b): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
+  ["inline:malformed-after-gable", "0dd3690b2197a1401135b798c8ba60d48fd55ef876fa4b14cd05c51cb5ec5139"],
+  // AF12b (was c916fb08, now e013ad87): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
+  ["inline:malformed-after-side", "e013ad871d206d4da4c128bf0a1ca731e9738cabfbbb9d8cbd8956d8929c7cb3"],
 ]);
 
 /** Does any roof of the plan, at any depth, write a `dormer`? */
@@ -107,6 +110,15 @@ function writesDormer(x: unknown): boolean {
 const ROWS = new Map(roofDormerLawRows(ROOT).map((r) => [r.name, r]));
 
 suite("wall dormers — the byte-identity law", () => {
+  it.each([
+    ["inline:malformed-after-gable", "e916693318a13128918ce9338bd26394309ad920968ebbb8d96be3798d00ad9b"],
+    ["inline:malformed-after-side", "c916fb08f3467dbab72bf3fa1c02e20f30681c089b6df1c03a25d1e6bbe55af7"],
+  ])("%s: restores the pre-expect digest", (name, was) => {
+    const row = ROWS.get(name)!;
+    const world = row.dir ? makeNodeWorld(row.dir) : undefined;
+    expect(liningDigest(withoutExpect(API), row.src, world)).toBe(was);
+  });
+
   it("the table and the rows are the same set", () => {
     expect(BASELINE.map(([, name]) => name)).toEqual([...ROWS.keys()]);
   });

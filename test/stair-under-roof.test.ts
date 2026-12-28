@@ -177,6 +177,55 @@ suite("the issue's plan, by hand", () => {
 });
 
 suite("a stair and its void", () => {
+  it("checks the whole overlapping opening, independent of a cell cut level with the stair", () => {
+    const src = (hole: string) => `plan "Roof" {
+  level -1 height 2500 {
+    wall exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
+    roof overhang 300 ridge x pitch 45 eaves 1400
+    stair id=s at (1000,2000) size 3000x1000 dir up
+  }
+  level 1 {
+    stair id=s at (1000,2000) size 3000x1000 dir down
+    ${hole}
+  }
+}`;
+    // At 45 degrees the roof meets the floor at y = -100 + (2500 - 1400) = 1000.
+    // Both openings reach y = 500. Only the second has a cut at y = 2000.
+    const rectangle = "void at (1000,500) size 3000x2500";
+    const widened = "void polygon (1000,500) (4000,500) (4000,2000) (4500,2000) (4500,3000) (1000,3000)";
+    const height = { roof_level: -1, unlined: true, head_at_most_mm: 1000, flight_at_most_mm: 1000 };
+    for (const hole of [rectangle, widened]) {
+      expect(findings(src(hole))).toEqual([`${PAST}@s`]);
+      expect(underRoof(src(hole), 1).s).toEqual({ ...height, past_line: true, past_mm: 500 });
+    }
+    // A stair redraw hands over the same opening as separate cells.
+    const storeys = resolvePlan(src(widened)).levels.map((l) => l.ir);
+    const upper = storeys[1]!;
+    const cells = buildLintContext(upper, DEFAULT_RULESET, LINT_RULES).voids;
+    expect(cells).toHaveLength(3);
+    const arriving = stairArrivalsByStorey(storeys)[1]!;
+    const read = stairsUnderRoof(upper, carrier(storeys)(1), arriving, undefined, storeys, cells);
+    expect(read.get(arriving[0]!.v)).toMatchObject({ pastBy: "void", byVoid: [{ mm: 500 }] });
+
+    // Only the distant arm runs outside the roof. The cell over the stair is covered.
+    const arm = "void polygon (1000,2000) (9000,2000) (9000,4000) (5000,4000) (5000,3000) (1000,3000)";
+    expect(findings(src(arm))).toEqual([`${LOW}@s`]);
+    expect(underRoof(src(arm), 1).s).toEqual(height);
+    // The cell that overlaps the stair itself runs outside the roof in this version.
+    const partial = "void at (1000,2000) size 8000x1000";
+    expect(underRoof(src(partial), 1).s).toEqual({ omitted: "partly-uncovered" });
+    expect(findings(src(partial))).toEqual([]);
+
+    // A separate low opening, and an L whose box overlaps but whose cells only touch.
+    for (const hole of [
+      "void at (1000,2000) size 3000x1000\n    void at (1000,500) size 3000x1400",
+      "void polygon (1000,500) (4500,500) (4500,3000) (4000,3000) (4000,2000) (1000,2000)",
+    ]) {
+      expect(findings(src(hole))).toEqual([`${LOW}@s`]);
+      expect(underRoof(src(hole), 1).s).toEqual(height);
+    }
+  });
+
   it("are one finding, whichever of them goes past the line, and the message names only what does", () => {
     const LINE = "the roof of level 2 meets this floor on the line y 907.61 (x 0 to 9000)";
     const STAIR = 'the stair in "Attic" on level 3';

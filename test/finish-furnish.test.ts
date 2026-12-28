@@ -6,6 +6,7 @@ import { CATALOG_CATEGORIES, fixtureSpec } from "../src/fixtures-catalog.js";
 import { finish } from "../src/index.js";
 import { canonicalFixture } from "../src/elements/fixture-families.js";
 import { finishDigest, PARTLY } from "./helpers/finish-digest.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 import {
   world,
   NAMES,
@@ -28,39 +29,11 @@ import {
  * generated row of rooms.
  */
 
-suite("furnish — the corpus is not empty", () => {
-  it("some shipped example has an empty room the stage furnishes", () => {
-    const changed = NAMES.filter((n) => finish(srcOf(n), { world, only: "furnish" }).changed);
-    expect(changed.length).toBeGreaterThan(0);
-  }, 120000);
-
-  it("furnishes the flat's bedroom and bathroom, and names the hall it leaves empty", () => {
-    const r = finish(FLAT, { only: "furnish" });
-    expect(r.unresolved).toEqual([
-      {
-        stage: "furnish",
-        room: "r_hall",
-        scope: "outside-table",
-        reason:
-          '"r_hall" is outside the furnish table and was left empty — its use `hall` has no row there; add furniture yourself only if it should hold some',
-        span: { start: FLAT.indexOf("room id=r_hall"), end: FLAT.indexOf("\n  door id=d_bed") },
-      },
-    ]);
-    expect([...new Set(r.changes.map((c) => c.room))]).toEqual(["r_bed", "r_bath"]);
-    const words = r.changes.map((c) => c.text.split(" ")[1]);
-    expect(words).toEqual(expect.arrayContaining(["bed", "wc", "basin"]));
-    expect(r.source).not.toMatch(/furniture \w+ .*r_hall/);
-    expect(gainedBy(FLAT, r.source, undefined, r.unresolved)).toEqual([]);
-    expect(codes(FLAT, undefined).has("W_ROOM_NO_FIXTURE")).toBe(true);
-    expect(codes(r.source, undefined).has("W_ROOM_NO_FIXTURE")).toBe(false);
-  });
-});
-
-suite("furnish law — placement is relative: `against wall` or `in <room> anchor`, never `at (x,y)`", () => {
+suite("furnish law — placement is relative: `against wall`, `against <room>.<edge>` or `in <room> anchor`, never `at (x,y)`", () => {
   const FORM =
-    /^furniture \w+ (against wall \w+( segment \d+)? offset \d+ side (left|right) in \w+|in \w+ anchor [a-z-]+( flush)?( inset \d+)? size \d+x\d+ rotate (0|90|180|270))$/;
+    /^furniture \w+ (against wall \w+( segment \d+)? offset \d+ side (left|right) in \w+|against (\w+)\.(top|bottom|left|right) offset \d+( size 400x600)? in \4|in \w+ anchor [a-z-]+( flush)?( inset \d+)? size \d+x\d+ rotate (0|90|180|270))$/;
   for (const name of NAMES)
-    it(`${name}: every statement written is one of the two relative forms`, () => {
+    it(`${name}: every statement written is one of the three relative forms`, () => {
       for (const c of finish(srcOf(name), { world, only: "furnish" }).changes) {
         expect(c.text).toMatch(FORM);
         expect(c).toMatchObject({ stage: "furnish", kind: "added", statement: "furniture" });
@@ -127,10 +100,11 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
       .filter((u) => u.reason.includes(PARTLY))
       .map((u) => [u.room!, /requires — (.*?) missing/.exec(u.reason)![1]!]);
 
-  it("the agent-UX audit plan: the kitchen/living room's missing worktop and sofa are named; the bedrooms are furnished; the bathroom is silent", () => {
-    const src = readFileSync("test/finish-fixtures/agent-ux-prefinish.arch", "utf8");
-    expect(errorsOf(src)).toEqual([]);
-    for (const r of [finish(src, { only: "furnish" }), finish(src)]) {
+  for (const mode of ["furnish", "full"] as const)
+    it(`the agent-UX audit plan reports the missing worktop and sofa and furnishes the bedrooms (${mode})`, () => {
+      const src = readFileSync("test/finish-fixtures/agent-ux-prefinish.arch", "utf8");
+      expect(errorsOf(src)).toEqual([]);
+      const r = mode === "furnish" ? finish(src, { only: "furnish" }) : finish(src);
       expect([...new Set(r.changes.filter((c) => c.stage === "furnish").map((c) => c.room))]).toEqual([
         "r_bed1",
         "r_bed2",
@@ -149,8 +123,7 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
         furnitureLines(src).filter((l) => l.includes("in r_live")),
       );
       expect(r.unresolved.some((u) => u.room === "r_bath")).toBe(false);
-    }
-  });
+    });
 
   it("a living room with only a lamp is named; a bedroom with its bed is not; an empty kitchen is furnished", () => {
     const src = `plan "Lamp" {
@@ -195,22 +168,21 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
       `${pieces.map((p) => `  furniture ${p}\n`).join("")}  door id=d_bed`,
     );
 
-  it("a piece of the same family, or one the catalogue says serves the job, counts: no note", () => {
-    for (const [use, pieces] of [
-      ["living", ["couch in r_bed anchor center size 2000x900"]], // the `sofa` family
-      ["living", ["loveseat in r_bed anchor center size 1500x850"]], // serves `sofa`
-      ["bedroom", ["double_bed in r_bed anchor center size 1600x2000"]], // serves `bed`
-      ["bedroom", ["bunk_bed in r_bed anchor center size 1000x2000"]],
-      ["dining", ["table in r_bed anchor center size 1400x900"]], // serves `dining_table`
-      ["office", ["reception_desk in r_bed anchor center size 2400x900"]], // serves `desk`
-      ["bath", ["wc against wall w_bb offset 600 in r_bed", "sink against wall w_bb offset 1600 in r_bed"]],
-      ["wc", ["urinal against wall w_bb offset 600 in r_bed", "basin against wall w_bb offset 1600 in r_bed"]],
-    ] as const) {
+  for (const [use, pieces] of [
+    ["living", ["couch in r_bed anchor center size 2000x900"]], // the `sofa` family
+    ["living", ["loveseat in r_bed anchor center size 1500x850"]], // serves `sofa`
+    ["bedroom", ["double_bed in r_bed anchor center size 1600x2000"]], // serves `bed`
+    ["bedroom", ["bunk_bed in r_bed anchor center size 1000x2000"]],
+    ["dining", ["table in r_bed anchor center size 1400x900"]], // serves `dining_table`
+    ["office", ["reception_desk in r_bed anchor center size 2400x900"]], // serves `desk`
+    ["bath", ["wc against wall w_bb offset 600 in r_bed", "sink against wall w_bb offset 1600 in r_bed"]],
+    ["wc", ["urinal against wall w_bb offset 600 in r_bed", "basin against wall w_bb offset 1600 in r_bed"]],
+  ] as const)
+    it(`${use} accepts ${pieces.join(" + ")} from the same family or serving the same purpose`, () => {
       const src = holding(use, pieces);
       expect(errorsOf(src), pieces.join(" + ")).toEqual([]);
       expect(partly(finish(src, { only: "furnish" })), pieces.join(" + ")).toEqual([]);
-    }
-  });
+    });
 
   it("a `kitchen_sink` is not a basin: the catalogue zones it for the kitchen only", () => {
     const src = holding("bath", [
@@ -528,7 +500,8 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
         ["dee56189f9c75fbdbfa75ed1e1ccc4fe65f8b667900d6d58ece6d3979f8400c4", "corner-cafe"], // SR7.34 review m1 + M2: the example's stale legend comment reworded at the same length (only rows hashing its source move), and the finish legend reason (was d1f918fd); first measurement with the example; PS2.9 source edit; PS2.17 source edit (a worktop), see above; CV11-examples (was 35c8741f): example source edited (hob landings added)
         // RM9.347: courtyard-family bedroom window moved along the wall (was b6678f76).
         ["72aa5810d18d7d85406cc4fbb26314730c8e5a38cedab4ff055a1955a7a87f31", "courtyard-family"], // SR7.74h: courtyard-family's patio 500 mm deeper, pergola 2800x2000, fire pit and chairs moved west (was 0907cb32); SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 752582fb); first measurement, added with the example (RM8.5); re-measured after its review's source edit (a deeper garage, a gym with no `uses`); CO.1 source edit (the snapped `against` sizes written out), `finish` echoes the source: main's source still gives the old digest under this compiler, and main's compiler gives this one on the new source (was e252c466); CV11-examples (was 6ede0a00): example source edited (hob landings added)
-        ["854cde2fda2baf5acdff6ae40d63084fd446d3d0a984de13cd66b1aea2b6c60a", "courtyard-house"], // PS2.4 source edit, see above; PS2.11e source edit, see above; CV13 (was 18fff217): example source edited (chairs added); CV11-examples (was f165a51a): example source edited (hob landings added)
+        // RM9.658: finish returns the revised courtyard-house zone comment (was 854cde2f).
+        ["f33c4848b27b7c699c19181e854fad8abd7e2384967f9017832d3f6817e3bcd5", "courtyard-house"], // PS2.4 source edit, see above; PS2.11e source edit, see above; CV13 (was 18fff217): example source edited (chairs added); CV11-examples (was f165a51a): example source edited (hob landings added)
         ["e0c840f0d1138471af7958ad89b7698f8044281bf17160800661e4281ff73b07", "furnished-flat"], // SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was 0927147d); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was ce10c9c2); PS2.11e source edit, see above; CV11-examples (was 45ee887c): example source edited (hob landings added)
         ["ed7e730617e5a3270bcbe0cb4e9efd717bdd2dfda610ec22938703e93b77ad0f", "gallery-l"], // SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was f66376fd); PS2.10, PS2.11e source edits; the fit-out comment corrected, same length: the old comment gives 4fbdbd13, the row before it; RM1.4 source edit (snapped values written as drawn), `finish` echoes the source: the old source still gives the old digest (was 62ef4254)
         // Re-measured 2026-10-18 (plan-soundness PS2.6): the example's SOURCE changed, one door
@@ -542,7 +515,8 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
         // RM9.347: knob-flat bedroom window moved to the right wall (was d3ad6333).
         ["2f1fb6bcab358f30c08af689a3244db7b38fa94c11848f651359d798e725e711", "knob-flat"], // SR7.1e (was 64e7a1de): the full run writes `paper A4 portrait` where it wrote `paper A3 landscape`: the sheet fit no longer reserves the sheet margin under the title block and margin tables, so the smaller sheet holds the drawing at 1:50; the furnish run and every other field unchanged; SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was a658d12b); first measurement, added with the example (P4); CV11-examples (was 86801700): example source edited (hob landings added)
         ["38fd2c30df0c0f9109d04b2a170f2b12e3064c24a8dbf5c28d44fc1f15b0709d", "laneway-house"], // SR7.1e (was 9bea5cc6): the full run writes `paper A4 portrait` where it wrote `paper A3 landscape`: the sheet fit no longer reserves the sheet margin under the title block and margin tables, so the smaller sheet holds the drawing at 1:50; the furnish run and every other field unchanged; SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was 428ba5b4); PS2.17 source edit (a worktop), see above; PS2.11e source edit, see above; CV13 (was 878f41b1): example source edited (chairs added); CV11-examples (was 784e6b57): example source edited (hob landings added)
-        ["b33677a0eb095f30891abee475f773c2988a7349422a597452af9415cfcb3dd2", "library"], // SR7.34 review m1 + M2: the example's stale legend comment reworded at the same length (only rows hashing its source move), and the finish legend reason (was f77f0fed); PS2.11e source edit, see above; CV11-examples (was d30296c2): example source edited (hob landings added)
+        // RM9.658: finish returns the revised library zone comment (was b33677a0).
+        ["064c1f08b6d5298ad5530e1ed682a8ac1d87209a9b74eb75b1c506f19c420488", "library"], // SR7.34 review m1 + M2: the example's stale legend comment reworded at the same length (only rows hashing its source move), and the finish legend reason (was f77f0fed); PS2.11e source edit, see above; CV11-examples (was d30296c2): example source edited (hob landings added)
         ["0d4b125210afc56c2be489a1610d6eb00f0f79c8e8ed8dcfed9775b4c90139aa", "materials"], // RM9.516: the workshop's outer size in materials.arch's comment, 16300 to 16215, same length (was 40b99442). SR7.34 review m1 + M2: the example's stale legend comment reworded at the same length (only rows hashing its source move), and the finish legend reason (was 0a8902f6)
         ["cea63120e2455c30660d6259d1d4a46f2cb29a186180b4793c5b78172ecb9291", "museum"], // SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was 618d9567); PS2.11e source edit, see above; PS2.74 source edit, see above; CO.1 source edit (the snapped `against` sizes written out), `finish` echoes the source: main's source still gives the old digest under this compiler, and main's compiler gives this one on the new source (was 536031a0)
         ["12cbdc8adf82e2942d2e014b8b3191698f6fe86bbb39c3d965700db4a93d0ee6", "museum-wing"], // SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was e56adeb8)
@@ -580,4 +554,38 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
       for (const [room] of named) expect(r.changes.some((c) => c.room === room)).toBe(false);
       expect(finishDigest(src, world)).toBe(FINISH_DIGESTS.get(name));
     }, 120000);
+});
+
+// Run the whole-corpus count after the per-example laws, with an independent call for every input.
+suite("furnish — the corpus is not empty", () => {
+  it("some shipped example has an empty room the stage furnishes", async () => {
+    await settleWorkerRpc();
+    const changed: string[] = [];
+    for (const name of NAMES) {
+      if (finish(srcOf(name), { world, only: "furnish" }).changed) changed.push(name);
+      await yieldToEventLoop();
+    }
+    expect(changed.length).toBeGreaterThan(0);
+  }, 120000);
+
+  it("furnishes the flat's bedroom and bathroom, and names the hall it leaves empty", () => {
+    const r = finish(FLAT, { only: "furnish" });
+    expect(r.unresolved).toEqual([
+      {
+        stage: "furnish",
+        room: "r_hall",
+        scope: "outside-table",
+        reason:
+          '"r_hall" is outside the furnish table and was left empty — its use `hall` has no row there; add furniture yourself only if it should hold some',
+        span: { start: FLAT.indexOf("room id=r_hall"), end: FLAT.indexOf("\n  door id=d_bed") },
+      },
+    ]);
+    expect([...new Set(r.changes.map((c) => c.room))]).toEqual(["r_bed", "r_bath"]);
+    const words = r.changes.map((c) => c.text.split(" ")[1]);
+    expect(words).toEqual(expect.arrayContaining(["bed", "wc", "basin"]));
+    expect(r.source).not.toMatch(/furniture \w+ .*r_hall/);
+    expect(gainedBy(FLAT, r.source, undefined, r.unresolved)).toEqual([]);
+    expect(codes(FLAT, undefined).has("W_ROOM_NO_FIXTURE")).toBe(true);
+    expect(codes(r.source, undefined).has("W_ROOM_NO_FIXTURE")).toBe(false);
+  });
 });

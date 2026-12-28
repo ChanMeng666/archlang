@@ -165,7 +165,8 @@ const BASELINE: [string, string, string][] = [
     WHOLE.of("examples/courtyard-house.arch"),
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 25a92395)
     // CV13 (was c6d8fe29): example source edited (chairs added); CV11-examples (was 689a6f05): example source edited (hob landings added)
-    "9fc57f410cca8885082d4d70fe41521eda88e6b3d36b3c76fe7cb016c5da69aa",
+    // RM9.658: only the courtyard-house zone comment changed in the parse, at the same length (was 9fc57f41).
+    "7c80446f0f6edaf7d080901b79094c68e9e992c4f6cf765f88b66d829b75301d",
     "examples/courtyard-house.arch",
   ],
   [
@@ -251,7 +252,8 @@ const BASELINE: [string, string, string][] = [
     WHOLE.of("examples/library.arch"),
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 2656d94d)
     // SR7.34 review m1: the example's stale legend comment reworded at the same length (only rows hashing its source move) (was f36e34c0); CV11-examples (was 6e737b91): example source edited (hob landings added)
-    "e0476630a7680b60699ca3b0e737522a902b0796ab00a82ab371af36d947c67e",
+    // RM9.658: only the library zone comment changed in the parse, at the same length (was e0476630).
+    "5dd1745bbe4fd6dc5ff3c5d60413f39f6646907329cf01b7efc0042f2169dd7e",
     "examples/library.arch",
   ],
   [

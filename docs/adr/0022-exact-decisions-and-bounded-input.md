@@ -56,7 +56,9 @@ one, not by sampling and not by a tolerance chosen after the fact.
 - **Arc radius**: endpoints and radius are quantised to the 0.001 mm lattice (the precision the
   formatter prints) and `4R²` is compared with `DX² + DY²` in `BigInt`
   (`arcRadiusCompare`, `src/geometry/arc.ts`). An exact tie is built as the exact semicircle.
-  The `E_ARC_RADIUS` fix is solved for the endpoint as printed, so applying it always clears.
+  The `E_ARC_RADIUS` and `E_ROOM_ARC_RADIUS` fixes preserve both endpoint expressions.
+  They check the printed radius after grid snapping against the resolved chord and replace only
+  the radius expression, adding a space after `radius` if needed. Coincident endpoints get no edit.
   Pinned by `test/arc-radius-exact.test.ts`.
 - **Door swings**: `swingsCollide` (`src/geometry/swing-overlap.ts`) decides with the separating-axis test over
   the two sectors' finite candidate set (`sectorsObstruct`): a separating gap is clear, contact

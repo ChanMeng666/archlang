@@ -1,20 +1,14 @@
 /** finish — the corpus is not empty; finish law 1 — fixpoint; finish law 3 — an already-sheeted plan is a byte no-op; finish law 5 — a sheet finish wrote holds the drawing. Split out of `finish.test.ts` (FT3c). */
 
 import { describe as suite, expect, it } from "vitest";
+import { runArch } from "./helpers/cli.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 import { compile, finish } from "../src/index.js";
 import { NAMES, overflows, srcOf, world, wroteSheet } from "./helpers/finish-shared.js";
 
-suite("finish — the corpus is not empty", () => {
-  it("reads every shipped example, and most of them have something to add", () => {
-    expect(NAMES.length).toBeGreaterThanOrEqual(30);
-    const changed = NAMES.filter((n) => finish(srcOf(n), { world }).changed);
-    expect(changed.length).toBeGreaterThan(NAMES.length / 2);
-  }, 120000);
-});
-
 suite("finish law 1 — fixpoint: finishing a finished plan changes nothing", () => {
   for (const name of NAMES)
-    it(`${name}: finish(finish(s)) === finish(s), with and without reissue`, () => {
+    it(`${name}: finish(finish(s)) === finish(s), with and without reissue`, async () => {
       for (const reissue of [false, true]) {
         const once = finish(srcOf(name), { world, reissue });
         const twice = finish(once.source, { world, reissue });
@@ -22,6 +16,7 @@ suite("finish law 1 — fixpoint: finishing a finished plan changes nothing", ()
         expect(twice.changed).toBe(false);
         expect(twice.changes).toEqual([]);
         expect(once.unresolved.map((u) => u.reason).join("\n")).not.toContain("did not settle");
+        await yieldToEventLoop();
       }
     }, 120000);
 });
@@ -94,5 +89,49 @@ suite("finish law 5 — a sheet finish wrote holds the drawing", () => {
     expect(overflows(kept.source)).toEqual(overflows(asWas));
     expect(kept.unresolved.some((u) => u.reason.includes("--reissue"))).toBe(true);
     expect(overflows(finish(asWas, { world, reissue: true }).source)).toEqual([]);
+  }, 120000);
+});
+
+suite("finish — a run on a derived edge survives both stages", () => {
+  const kitchen = `plan "Kitchen" {
+  units mm
+  room id=k at (700,300) size 5000x3200 uses kitchen
+  walls from rooms exterior 200 partition 100
+  window on k.bottom at 900 from start width 1000
+  door on k.bottom at center width 900 swing into k
+}
+`;
+  for (const reissue of [false, true])
+    it(`writes the run before the sheet and reaches a fixpoint (reissue: ${reissue})`, async () => {
+      const once = finish(kitchen, { reissue });
+      const written = once.changes.filter((c) => c.stage === "furnish");
+      expect(written.map((c) => c.text)).toEqual([
+        "furniture kitchen_sink against k.top offset 500 in k",
+        "furniture counter against k.top offset 1200 in k",
+        "furniture stove against k.top offset 1800 in k",
+        "furniture counter against k.top offset 2400 in k",
+        "furniture fridge against k.top offset 3000 in k",
+      ]);
+      expect(once.changes[written.length]?.stage).toBe("sheet");
+      expect(once.unresolved).toEqual([]);
+      expect(compile(once.source).diagnostics).toEqual([]);
+      const strict = await runArch(["validate", "-", "--strict", "--json"], { input: once.source });
+      expect(strict.status, strict.stdout).toBe(0);
+      expect(overflows(once.source)).toEqual([]);
+      expect(finish(once.source, { reissue })).toMatchObject({ source: once.source, changes: [], changed: false });
+    });
+});
+
+// Run the whole-corpus count after the per-example laws, with an independent call for every input.
+suite("finish — the corpus is not empty", () => {
+  it("reads every shipped example, and most of them have something to add", async () => {
+    await settleWorkerRpc();
+    expect(NAMES.length).toBeGreaterThanOrEqual(30);
+    const changed: string[] = [];
+    for (const name of NAMES) {
+      if (finish(srcOf(name), { world }).changed) changed.push(name);
+      await yieldToEventLoop();
+    }
+    expect(changed.length).toBeGreaterThan(NAMES.length / 2);
   }, 120000);
 });

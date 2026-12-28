@@ -402,7 +402,7 @@ door on w at 50% width 1700
 
 **Cause.** An `arc (x,y) radius R` edge asks for a circle of radius R through the previous vertex and this one, but R is less than half the straight-line distance between them (or is not positive) — no such circle exists.
 
-**Fix.** Raise the radius to at least half the chord (the message states the minimum), or move the endpoints closer together. `archlang fix` applies the minimum for you, unless the statement draws several arcs from computed values.
+**Fix.** Keep the endpoints distinct after grid snapping. For a nonzero chord, raise the radius to at least half its length or move the endpoints closer together. `archlang fix` changes only the radius expression when it can supply a minimum for the statement.
 
 ```arch static
 wall exterior thickness 200 { (0,0) arc (10000,0) radius 3000 }   # error: needs R >= 5000
@@ -596,7 +596,7 @@ wall interior thickness 100 { (0, hall.top) (4000, hall.top) }   # fixed: the fr
 
 *error* — A `datum level` names no storey of the plan.
 
-**Cause.** `datum level <n>` says which storey's finished floor is ±0, and `describe().heights[].elevation` is then measured from it. It must name a `level` the plan declares; a single-storey plan has no `level` blocks, and its one storey is already its datum. Like any error, it stops the compile until the line is fixed.
+**Cause.** `datum level <n>` sets the finished floor of a declared `level` to ±0. `describe()` reports the lowest storey's elevation in `heights.elevation` and each declared storey's in `levels[i].heights.elevation`. Even a single `level` block can serve as the datum. With no `level` blocks, the only floor is already at ±0.
 
 **Fix.** Name a declared storey (its number, as its `level` header writes it), or delete the line.
 
@@ -1098,9 +1098,9 @@ fence picket { (0,0) (1000,300) (2000,1000) (2700,2000) (3000,3000) }   # fixed:
 
 *error* — Floor boards need a positive size, a joint of zero or more, a finite direction and a pitch the drawing can hold.
 
-**Cause.** A `floor boards <width>x<length>` measure evaluated out of its domain: a width or length of zero or less, a negative `joint`, or an `along` angle that is not a finite number; or the pitch (width plus joint) is so fine that the room would draw more seams than one DXF hatch holds (50,000). The room draws no boards: a field is refused, never thinned.
+**Cause.** A `floor boards <width>x<length>` measure evaluated out of its domain: a width or length of zero or less, a negative `joint`, a width, length or joint above 33,554,432 mm, or a non-finite `along` angle. A pitch (width plus joint) too fine to print or requiring more than 50,000 seams in one DXF hatch also leaves the room without boards.
 
-**Fix.** Give the boards a positive `<width>x<length>`, a `joint` of 0 or more, `along x`, `along y` or an angle in degrees, and a width in millimetres.
+**Fix.** Use a positive board width and length and a `joint` of zero or more. Keep each measure and the pitch (width plus joint) at most 33,554,432 mm. Use `along x`, `along y` or a finite angle in degrees.
 
 ```arch static
 room at (0,0) size 4000x3000 floor boards 0x7000   # error: width is 0
@@ -1260,7 +1260,7 @@ site { street south ground -450 }   # fixed: 450 mm below the datum
 
 **Cause.** A `height`, `slab`, `clear`, `sill` or `head` clause, or a `roof`'s `eaves`, `ceiling` or `flat`, evaluated to a number no building has: zero or negative, not finite, or above 100 m. A clause value must lie in (0, 100 m]; a roof plane's derived height must lie in [−100 m, 100 m] (the lower bound is a terrain's ground bound): a steep `pitch` over a wide span or a long `overhang` is refused at its `pitch`, and a lining that a `slope` lifts past 100 m at its `slope`. A wall or a head at zero is not a low one, it is a missing one. A window `sill` of exactly 0 is the one exception and is legal — it means a floor-length window. **The range guards the ENDS, not the units:** heights are millimetres like every other number in the language, so `height 3` is three millimetres, is inside the range, and is accepted — the compiler will not guess that three metres was meant, because that would put a number in the datum the author never wrote.
 
-**Fix.** Write the height in millimetres, or drop the clause (the fix does exactly that, unless the statement draws several elements from a computed height): a `height`, `sill` or `head` then inherits its default — 3000 for a storey, 2100 for a door or window head, 900 for a window sill — and a storey without its `slab` or `clear` simply states none. A roof clause carries no automatic fix: lower the clause value, or the `pitch` or `overhang` that derives the height.
+**Fix.** Write the height in millimetres. Dropping a `height`, `sill` or `head` clause restores its default — 3000 for a storey, 2100 for a door or window head, 900 for a window sill. For an opening, the automatic fix can drop a lone height clause if the defaults fit. A storey without its `slab` or `clear` simply states none. A roof clause carries no automatic fix. Lower the clause value or the `pitch` or `overhang` that determines it.
 
 ```arch static
 wall id=w1 exterior thickness 200 height 0 { (0,0) (4000,0) close }   # error: a wall with no height
@@ -1294,12 +1294,18 @@ room id=r at (0,0) size 12ft6inx10ft   # fixed: feet then inches, in words
 
 *error* — Malformed import spec.
 
-**Cause.** The string after `import` is not a recognizable module reference.
+**Cause.** The string after `import` starts with `@` but does not match a supported package spec.
 
-**Fix.** Use a relative path ("lib/x.arch") or a namespaced spec ("@scope/name:1.0.0").
+**Fix.** Use a relative path like `"lib/x.arch"` or a local package. `"@local/name:1.0.0"` resolves to `@local/name/1.0.0/index.arch`.
 
 ```arch static
-import "???" : a   # error
+import "@bad" : a   # error
+```
+
+**Fixed.**
+
+```arch static
+import "@local/name:1.0.0" : a   # fixed: the local package exports a
 ```
 
 ## E_IMPORT_CONFLICT
@@ -1515,7 +1521,7 @@ furniture wc against r_bath.top offset 1400 in r_bath
 **Fix.** If the two rooms share a wall, add a `door` (or `opening`) on it, e.g. `door between <a> and <b>`. If they share none (a room between them, or only a corner), no door can join them: move or resize one first, or accept the way through the room between; `validate --intent --feedback` says which, from the rooms' own geometry. Advisory tier: this is scored and reported by `validateIntent` but does NOT fail `ok` (gate: false) — one-shot topology is what the loop tools address.
 
 ```arch static
-door on wall_hall_bath width 800   # connect the hall to the bathroom
+door on wall_hall_bath at 50% width 800   # connect the hall to the bathroom
 ```
 
 ## E_INTENT_NO_DOOR
@@ -1638,7 +1644,7 @@ wall id=n exterior thickness 200 { (0,0) (9000,0) (9000,7000) }   # an open run 
 **Fix.** Add interior doors so every room connects back to the entrance. Advisory tier: reported and scored by `validateIntent` but does NOT fail `ok` (gate: false).
 
 ```arch static
-door on wall_hall_store width 800   # connect the isolated room
+door on wall_hall_store at 50% width 800   # connect the isolated room
 ```
 
 ## E_JSON_DERIVED_IN_INSTANCE
@@ -2066,7 +2072,7 @@ room id=r at (0,0) size 1000x3000   # fixed: the digits written out
 
 **Cause.** A `door`/`window`/`opening` whose `head` exceeds its host wall's own `height` would run out through the top of the wall. The wall's height is the authored `wall … height`, else this storey's, else the 3000 mm default — so this fires on a low parapet or a short storey as readily as on a mistyped head.
 
-**Fix.** Lower the `head` to the wall's height (the fix does exactly that where the statement draws one opening), or raise the wall with `wall … height`.
+**Fix.** Keep the `head` at or below the wall top and above the `sill`, or raise the wall with `wall … height`. The automatic fix can lower a written `head` to the wall top only for a single opening with a valid sill below that height.
 
 ```arch static
 wall id=w1 exterior thickness 200 height 2200 { (0,0) (4000,0) close }
@@ -2881,7 +2887,7 @@ room id=b right-of a align bottom size 3000x3000   # fixed: a vertical edge for 
 
 **Cause.** An `arc (x,y) radius R` edge in a `room polygon` ring asks for a circle of radius R through the previous vertex and this one, but R is less than half the straight-line distance between them (or is not positive) — no such circle exists. The edge is kept straight, so the room still has a floor.
 
-**Fix.** Raise the radius to at least half the chord (the message states the minimum), or move the vertices closer together. `archlang fix` applies the minimum for you, unless the statement draws several arcs from computed values.
+**Fix.** Keep the vertices distinct after grid snapping. For a nonzero chord, raise the radius to at least half its length or move the vertices closer together. `archlang fix` changes only the radius expression when it can supply a minimum for the statement.
 
 ```arch static
 room polygon (0,0) (4000,0) arc (4000,4000) radius 1000 cw (0,4000)   # error: needs R >= 2000
@@ -3211,7 +3217,14 @@ window id=w on wall1 at 50% width 1200 sill 900 head 2100   # fixed: sill under 
 
 ```arch static
 site { street north
-  boundary (0,0) (10000,0) }   # error: two points is not a lot
+  boundary (0,0) (10000,0) (20000,0) }   # error: all three points lie on one line
+```
+
+**Fixed.**
+
+```arch static
+site { street north
+  boundary (0,0) (10000,0) (20000,10000) }   # fixed: the third point makes a triangle
 ```
 
 ## E_SITE_BOUNDARY_SELF_INTERSECT
@@ -3408,12 +3421,18 @@ strip right at (0,0) gap 0 { room size 3000x3000 room size 3000x3000 }   # fixed
 
 *error* — Room in a `strip` is missing a size.
 
-**Cause.** A room inside a `strip { … }` gives no main-axis extent, or gives none while the strip supplies no cross-axis `height`/`width` for it to inherit — so its rectangle is undetermined.
+**Cause.** The room gives only its size along the strip. The strip supplies no `height` or `width` for the other direction.
 
 **Fix.** Give the room a `size <main>` (main-axis extent) plus either a strip `height`/`width` or its own `size <main>x<cross>`.
 
 ```arch static
-strip right at (0,0) gap 100 { room size }   # error: no extent
+strip right at (0,0) gap 100 { room size 1000 }   # error: missing height
+```
+
+**Fixed.**
+
+```arch static
+strip right at (0,0) gap 100 { room size 1000x3000 }   # fixed: the room supplies its height
 ```
 
 ## E_SWING_SIDE
@@ -6461,7 +6480,7 @@ level 2 "First" {
 
 **Category.** suspicious
 
-**Cause.** Beyond the end a flight is entered from on this storey (its foot where it goes `up`, its head where it comes `down`, and the head of a flight from below that continues upward), a wall stands, a `void` opens (at a foot), or the floor ends, nearer than the landing the flight needs: as long as the flight is wide (Approved Document K (2013) 1.20, "At the top and bottom of every flight, provide landings the width and length at least as great as the smallest width of the flight"; at least 1200 mm in a building other than a dwelling, 1.23a). The floor is a room's, or `outdoor` ground a person can walk on (not `water` or a `planting` bed, and not a `lawn` in the air: one on a storey numbered above 0, not the lowest, where the landing's middle lies over no lower storey; where surfaces overlap, the one drawn last decides), so an exterior stair steps off onto paving or a balcony. Ground has no walls, so it counts only as deep as it covers the middle half of the flight's width, read on its shape: a strip shallower than the landing reports where the floor ends ("the floor ends 600 mm past the bottom step"), and a path narrower than that band, or ground that begins only some way past the step, reports that there is no floor; the hint says to extend the ground, or to draw a firm surface where a soft one lies, or to move the stair. The depth is measured across the middle half of the flight's width, from the wall's drawn body (a cased opening is passable and cut out; a door's closed leaf is not), so a wall drawn along the flight's flank is not read as standing across its end. A person stepping off walks into the wall, or must turn on the last step. A curved wall is not measured. On a block stair the foot is the first flight's and the head the last's, and another part of the same stair standing past that end cuts the landing short, as it does for the walking grid. A landing between its flights must run that length along each flight that meets it, from that flight's step, because a flight is stepped off straight ahead: the walking line is read leg by leg, never as its whole length, which a half-turn landing 500 mm deep would pass. Each flight meets its landing along its whole `width` (`E_STAIR_PIECES`), so a landing at a corner is never shorter than that: there only a wall across it, or the 1200 mm of a building other than a dwelling, reports. A wall counts only on a stop the flights rise from, as far up as it stands, because the landing stands above that floor, and one drawn on the landing's edge is half in it. A `dir down` stop with no matching block below reads the landing's own length and no wall, because its walls stand above its floor and the landing below it. A `void` or the lack of a room under a landing does not count. Such a landing is read on the stop its flights climb from, so a shaft reports it once; lengthen it, with the flights moved so they still touch it.
+**Cause.** Beyond the end a flight is entered from on this storey (its foot where it goes `up`, its head where it comes `down`, and the head of a flight from below that continues upward), a wall stands, a `void` opens (at a foot), or the floor ends, nearer than the landing the flight needs: as long as the flight is wide (Approved Document K (2013) 1.20, "At the top and bottom of every flight, provide landings the width and length at least as great as the smallest width of the flight"; at least 1200 mm in a building other than a dwelling, 1.23a). The floor must cover the middle half of the flight's width continuously from the step. Adjoining rooms can supply it together. A cased `opening` supplies floor across its clear width through the wall thickness, including when the rooms end at the wall faces. A closed door leaf still blocks the landing. A wall along the flight's flank stays outside the measured band. Walkable `outdoor` ground can continue the floor onto paving or a balcony. Where outdoor surfaces overlap, the last one drawn decides. Water, planting beds and a lawn in the air provide no support. A lawn is in the air on a storey above 0, other than the lowest, when the landing's middle lies over no lower storey. The warning gives the distance to the first gap (for example, "the floor ends 600 mm past the bottom step"). A path narrower than the band from the start leaves no floor at the step. A person stepping off walks into the wall, or must turn on the last step. A curved wall is not measured. On a block stair the foot is the first flight's and the head the last's, and another part of the same stair standing past that end cuts the landing short, as it does for the walking grid. A landing between its flights must run that length along each flight that meets it, from that flight's step, because a flight is stepped off straight ahead: the walking line is read leg by leg, never as its whole length, which a half-turn landing 500 mm deep would pass. Each flight meets its landing along its whole `width` (`E_STAIR_PIECES`), so a landing at a corner is never shorter than that: there only a wall across it, or the 1200 mm of a building other than a dwelling, reports. A wall counts only on a stop the flights rise from, as far up as it stands, because the landing stands above that floor, and one drawn on the landing's edge is half in it. A `dir down` stop with no matching block below reads the landing's own length and no wall, because its walls stand above its floor and the landing below it. A `void` or the lack of a room under a landing does not count. Such a landing is read on the stop its flights climb from, so a shaft reports it once; lengthen it, with the flights moved so they still touch it.
 
 **Fix.** Move the stair, shorten it, or move the wall until the quoted depth stands clear beyond the end. There is no machine-applicable fix: moving a stair moves the rooms around it.
 

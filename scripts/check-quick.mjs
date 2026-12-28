@@ -54,6 +54,10 @@
  *      rules above left out (`handTests`; within 60 recorded seconds, and besides them each changed module's nearest
  *      named test and up to 15 seconds of those its name starts). The ones that do not fit are named at the end.
  *      `release-compat` runs beyond the cap for changes to .ts files reached from the public core entry or the test itself, including MCP tools.
+ *      `public-surface` runs for the core entry graph and its surface map. Tests that check published samples
+ *      for warnings run for lint, finish and repair inputs and the sample sources they read. Neither costs a slot.
+ *      Together they have 80 recorded seconds. The surface and four regression checks always run when
+ *      triggered. The rest fit cheapest first, with each omission named at the end.
  *      All of it is in `scripts/gate-select.mjs`.
  *      A changed module that decides the core's geometry also runs the 3D package's tests that hold a pinned value
  *      (`pins3d`; within 100 recorded seconds, the ones left out named at the end; RM9.602), and so does a changed module
@@ -106,6 +110,7 @@ import {
   PINS_3D_SECS,
   missingBuild,
   PIN_SECS as DEFAULT_PIN_SECS,
+  SAMPLE_SECS,
   planTests,
   playgroundNodeMissing,
   unseenFiles,
@@ -237,7 +242,7 @@ if (ONLY) {
   const step = vitestStep("only the files you named", want);
   // vitest runs every file whose path CONTAINS an argument, letter case aside: `test/roof.test.ts` is also in
   // `packages/archlang-3d/test/roof.test.ts`.
-  const over = lines(git("ls-files", "--cached", "--others", "--exclude-standard")).filter(
+  const over = gitPaths(ROOT, "ls-files", "-z", "--cached", "--others", "--exclude-standard").filter(
     (f) => isTest(f) && !want.includes(f) && want.some((w) => f.toLowerCase().includes(w.toLowerCase())),
   );
   step.args.push(...over.map((f) => `--exclude=${f}`), "--reporter=default", "--reporter=json");
@@ -299,14 +304,12 @@ try {
 // The added lines the nightly secret scan is likely to take for a key: said first, and again as the last thing before the end.
 const digestReport = digestRowReport(branchDigestRows(ROOT, mergeBase));
 if (digestReport !== undefined) console.error(`${digestReport}\n`);
-const changed = [
-  ...new Set([
-    ...lines(git("diff", "--name-only", "--diff-filter=d", mergeBase)),
-    ...lines(git("ls-files", "--others", "--exclude-standard")),
-  ]),
-]
-  .map((f) => f.replace(/\\/g, "/"))
-  .filter((f) => existsSync(join(ROOT, f)) && !f.startsWith(".claude/worktrees/"));
+// NUL delimiters keep non-ASCII paths literal in every inventory, including a train's own files.
+const untracked = gitPaths(ROOT, "ls-files", "-z", "--others", "--exclude-standard");
+const modified = gitPaths(ROOT, "diff", "-z", "--name-only", "--diff-filter=d", mergeBase, "--");
+const changed = [...new Set([...modified, ...untracked])].filter(
+  (f) => existsSync(join(ROOT, f)) && !f.startsWith(".claude/worktrees/"),
+);
 // The paths the branch deleted or renamed away (`--no-renames` splits a rename into a deletion and an
 // addition): their importers and text guards need the same paths, relative to the same chosen merge base.
 const gone = gitPaths(ROOT, "diff", "--name-only", "--no-renames", "--diff-filter=D", "-z", mergeBase, "--").filter(
@@ -315,9 +318,8 @@ const gone = gitPaths(ROOT, "diff", "--name-only", "--no-renames", "--diff-filte
 
 // The files this branch wrote itself. A merged-in branch that the base does not hold (a train head) brings files
 // that count as changed too; its own tests are not this branch's and must not push those out of the plan.
-const merges = lines(git("rev-list", "--first-parent", "--merges", "--parents", `${mergeBase}..HEAD`)).map((l) =>
-  l.split(" "),
-);
+const range = `${mergeBase}..HEAD`;
+const merges = lines(git("rev-list", "--first-parent", "--merges", "--parents", range)).map((l) => l.split(" "));
 const foreignMerges = merges
   .map((ids) => ids[2])
   .filter((p) => spawnSync("git", ["merge-base", "--is-ancestor", p, BASE], { cwd: ROOT }).status !== 0);
@@ -326,16 +328,18 @@ const mine =
     ? changed
     : (() => {
         const touched = new Set([
-          ...lines(git("log", "--first-parent", "--no-merges", "--format=", "--name-only", `${mergeBase}..HEAD`)),
+          ...gitPaths(ROOT, "log", "-z", "--first-parent", "--no-merges", "--format=", "--name-only", range),
           // A merge's own files: those whose merged text differs from both sides, its conflict resolutions.
-          ...merges.flatMap(([m]) => lines(git("diff-tree", "--cc", "--name-only", "--no-commit-id", "-r", m))),
-          ...lines(git("diff", "--name-only", "HEAD")),
-          ...lines(git("ls-files", "--others", "--exclude-standard")),
+          ...merges.flatMap(([m]) =>
+            gitPaths(ROOT, "diff-tree", "-z", "--cc", "--name-only", "--no-commit-id", "-r", m),
+          ),
+          ...gitPaths(ROOT, "diff", "-z", "--name-only", "HEAD"),
+          ...untracked,
         ]);
         return changed.filter((f) => touched.has(f));
       })();
 
-const files = lines(git("ls-files", "--cached", "--others", "--exclude-standard")).map((f) => f.replace(/\\/g, "/"));
+const files = gitPaths(ROOT, "ls-files", "-z", "--cached", "--others", "--exclude-standard");
 try {
   alwaysGuards(files, ROOT);
 } catch (e) {
@@ -390,7 +394,7 @@ for (const ws of WORKSPACES) {
 const unbuilt = typechecks.find((s) => s.needsBuild);
 let dist;
 if (!LIST) {
-  const unseen = unseenFiles(lines(git("ls-files", "--others", "--exclude-standard")));
+  const unseen = unseenFiles(untracked);
   if (unseen.length > 0) {
     const them = unseen.length === 1 ? "it" : "them";
     problems.push(
@@ -466,6 +470,7 @@ const EXTRA_LABELS = {
   textGuards:
     "text guards woken by their own inputs (catalogue, fix-text modules, .gitleaksignore paths, docs-flags pages)",
   wakeRules: "tests this kind of change has failed in CI",
+  publishedSamples: `published samples checked for warnings (${SAMPLE_SECS}s including the public surface)`,
   handTests: "tests whose expectations are written by hand (snapshots, and tests named after a changed module)",
   pins3d: `the 3D package's pins this change can move (within ${PINS_3D_SECS}s of recorded time)`,
   corpusPins: `corpus pins reachable from src/ (within ${PIN_SECS}s of recorded time)`,
@@ -474,7 +479,7 @@ if (!flag("--no-tests")) {
   const related = nearestTestsOf(ROOT, changed, gone);
   // `planTests` (`scripts/gate-select.mjs`): the capped list (the branch's own changed test files, the
   // directory-scanning guards, the nearest tests), then the extras the import graph ranks too far away.
-  const { own, authored, woken, guards, guardPick, extras, picked, first, total, unrun, unrun3d } = planTests({
+  const plan = planTests({
     ROOT,
     changed,
     mine,
@@ -484,6 +489,7 @@ if (!flag("--no-tests")) {
     max: MAX,
     pinSecs: PIN_SECS,
   });
+  const { own, authored, woken, guards, guardPick, extras, picked, first, total, unrun, unrun3d, unrunSamples } = plan;
   if (total > picked.length) {
     cutNote = `ran ${picked.length} of ${total} related tests; CI runs the rest`;
   }
@@ -499,6 +505,12 @@ if (!flag("--no-tests")) {
       `NOT run, ${unrun3d.length} more test${unrun3d.length === 1 ? "" : "s"} of the 3D package that pin${unrun3d.length === 1 ? "s" : ""} what this change can move (${PINS_3D_SECS}s budget). ` +
         "CI runs them; `npm run check:quick -- --only <file>...` runs them here:\n" +
         unrun3d.map((g) => `    - ${g.file} (${g.secs}s recorded)`).join("\n"),
+    );
+  }
+  if (unrunSamples.length > 0) {
+    unrunNotes.push(
+      `Published samples beyond the ${SAMPLE_SECS}s budget. CI runs them. Run locally with \`npm run check:quick -- --only <file>...\`:\n` +
+        unrunSamples.map((g) => `    NOT run: ${g.file} (${g.secs}s)`).join("\n"),
     );
   }
   if (woken.length > 0) {

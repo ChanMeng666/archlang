@@ -661,8 +661,8 @@ This plan is a hypothesis about what will make AI-written plans professional. Tr
   correct its conclusions here in the card it affects, with a one-line reason.
 - **A new idea:** add a card in the right workstream of `cards.md` with goal, design, acceptance and open
   questions, and mark which prior evidence supports it. If it changes a decision in §3, add a new
-  decision (D5, …) that names what it supersedes and why. The paid eval stays with the owner; a
-  release starts only when the owner asks (`docs/agents/iron-laws.md` § Owner policies). An
+  decision (D5, …) that names what it supersedes and why. The paid eval stays with the owner; the
+  coordinator decides a release (RM-D470, `docs/agents/iron-laws.md` § Owner policies). An
   iron-law change is proposed in a PR, recorded here as a decision with its reverse-if and marked
   *awaiting ratification* until the owner ratifies it in words (D18).
 - **Size limit (D16):** README ≤ 60,000 bytes (`wc -c`); `cards.md` unbounded. New cards go in

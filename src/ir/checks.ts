@@ -48,12 +48,16 @@ export function farthest(values: readonly number[]): number | undefined {
 
 /** The one `E_OUT_OF_RANGE` diagnostic: names the value, the limit and the unit. */
 export function outOfRange(what: string, value: number, span: Span | undefined, file?: string): Diagnostic {
-  return outOfRangeDiagnostic(
-    `${what} reaches ${drawnSize(value)}, outside the modelling range of ±${fmt3(MODEL_RANGE_MM)} mm ` +
-      `(2^25 mm, about 33.5 km)`,
-    span,
-    file,
-  );
+  return outOfRangeDiagnostic(`${what} reaches ${drawnSize(value)}, outside ${DRAWN_LIMIT}`, span, file);
+}
+
+/** Charge before attaching a placement and its related span, as for other instance reports. */
+function placedRange(el: ResolvedElement, d: Diagnostic): Diagnostic {
+  const frame = elementFrames.get(el) as Frame | undefined;
+  if (!frame) return d;
+  elementSite(el);
+  chargeSteps(DIAGNOSTIC_STEPS);
+  return stampProvenance(d, frame, el._file);
 }
 
 /**
@@ -176,11 +180,7 @@ export function checkNumberDomain(
           d = outOfRange(`The geometry of ${el.kind} "${el.id}"`, far, el.span, el._file);
         }
       }
-      if (frame) {
-        elementSite(el);
-        chargeSteps(DIAGNOSTIC_STEPS);
-        d = stampProvenance(d, frame, el._file);
-      }
+      d = placedRange(el, d);
       domainOf.set(el, d);
       diagnostics.push(d);
     }
@@ -223,8 +223,7 @@ export function checkDrawnSizes(
 ): void {
   const lw = ast.theme?.lineWeight;
   if (lw === undefined && !walls.some((w) => w.hatchScale > 1)) return;
-  const b = drawingBounds(elements, siteBoundary, registry);
-  const sizes = renderSizes(sheet, b.maxX - b.minX, b.maxY - b.minY, lw ?? 1);
+  const sizes = drawnSizes(elements, siteBoundary, registry, sheet, lw ?? 1);
   if (checkPen && lw !== undefined && !(Math.abs(sizes.wallStroke) <= MODEL_RANGE_MM)) {
     diagnostics.push(penOutOfRange(lw, sizes.wallStroke, ast.lineWeightSpan));
   }
@@ -233,10 +232,13 @@ export function checkDrawnSizes(
     const tile = hatchTileMm(hatchOf(w), sizes.hatchGap);
     if (tile <= MODEL_RANGE_MM) continue;
     diagnostics.push(
-      outOfRangeDiagnostic(
-        `Wall "${w.id}" hatch \`scale\` ${fmt3(w.hatchScale)} draws a pattern tile of ${drawnSize(tile)} on this drawing, outside ${DRAWN_LIMIT}`,
-        w._hatchScaleSpan ?? w.span,
-        w._file,
+      placedRange(
+        w,
+        outOfRangeDiagnostic(
+          `Wall "${w.id}" hatch \`scale\` ${fmt3(w.hatchScale)} draws a pattern tile of ${drawnSize(tile)} on this drawing, outside ${DRAWN_LIMIT}`,
+          w._hatchScaleSpan ?? w.span,
+          w._file,
+        ),
       ),
     );
   }
@@ -265,13 +267,18 @@ function penOutOfRange(lw: number, stroke: number, span: Span | undefined, from?
 }
 
 /**
- * The heaviest pen a `lineWeight` draws on one resolved storey: the wall stroke of the same
- * {@link renderSizes} `toScene()` draws with, measured on the same drawing bounds (the lot line
- * only where that storey's page draws it, {@link drawnLotLine}).
+ * Check both the hatch and the heaviest pen with the same sizes and drawing bounds as
+ * `toScene()` (the lot line only where that storey's page draws it, {@link drawnLotLine}).
  */
-function heaviestPen(ir: ResolvedPlan, lw: number, registry: Registry): number {
-  const b = drawingBounds(drawnView(ir).elements, drawnLotLine(ir), registry);
-  return renderSizes(ir.sheet, b.maxX - b.minX, b.maxY - b.minY, lw).wallStroke;
+function drawnSizes(
+  elements: readonly ResolvedElement[],
+  siteBoundary: readonly Point[] | undefined,
+  registry: Registry,
+  sheet: ResolvedSheet | undefined,
+  lw: number,
+) {
+  const b = drawingBounds(elements, siteBoundary, registry);
+  return renderSizes(sheet, b.maxX - b.minX, b.maxY - b.minY, lw);
 }
 
 /**
@@ -287,7 +294,8 @@ export function lineWeightOutOfRange(
   from?: string,
 ): Diagnostic | undefined {
   for (const s of storeys) {
-    const stroke = heaviestPen(s.ir, lw, registry);
+    const { ir } = s;
+    const stroke = drawnSizes(drawnView(ir).elements, drawnLotLine(ir), registry, ir.sheet, lw).wallStroke;
     if (Math.abs(stroke) <= MODEL_RANGE_MM) continue;
     const d = penOutOfRange(lw, stroke, span, from);
     return s.level !== undefined ? { ...d, level: s.level } : d;

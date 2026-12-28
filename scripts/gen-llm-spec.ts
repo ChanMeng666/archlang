@@ -1019,7 +1019,7 @@ self-correcting (every error carries a machine code and a \`fix\`).
 ## The 7 rules that matter
 
 1. **Units are millimetres.** A 4-metre wall is \`4000\`, not \`4\`. Suffixes fold to mm: \`3.5m\`=3500, \`40cm\`=400, \`20mm\`=20, \`12ft6in\`=3810, \`1in\`=25 (25.4 rounded half away from 0).
-2. **Origin is top-left; +x goes right, +y goes DOWN** (screen/SVG convention).
+2. **Top-left origin, +x right, +y DOWN** (SVG).
 3. **Coordinates are \`(x, y)\` tuples; sizes are \`WxH\`** or \`<expr> x <expr>\` with spaces.
 4. **Doors and windows must lie ON a wall segment** (on its centerline), or
    \`W_DOOR_OFF_WALL\` / \`W_WINDOW_OFF_WALL\`.
@@ -1044,6 +1044,7 @@ An L is one \`room polygon\` with only horizontal and vertical edges, and \`wall
 \`\`\`arch static
 plan "Title" {
 ${settingLines}
+  # … elements and scripting …
   title { ${TITLE_FIELDS.map((f) => `${f} "…"`).join(" ")} }
 }
 \`\`\`

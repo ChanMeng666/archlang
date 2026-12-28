@@ -251,6 +251,71 @@ suite("arc radius — the `arc-radius-min` fix always clears the error", () => {
   };
   const ri = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1));
 
+  for (const kind of ["wall", "room"] as const) {
+    const code = kind === "wall" ? "E_ARC_RADIUS" : "E_ROOM_ARC_RADIUS";
+    const source = (length: string, radius: string, grid = ""): string => {
+      const edge = `(0,0) arc (L,0) radius ${radius} cw`;
+      const body =
+        kind === "wall"
+          ? `wall exterior thickness 200 { ${edge} }`
+          : `room polygon ${edge} (4000,4000) (0,4000) label ""`;
+      return `plan "弧" {\n${grid}let L = ${length}\n${body}\n}`;
+    };
+    const paste = (src: string, expected: string): string => {
+      const ds = compile(src, { noCache: true }).diagnostics;
+      expect(ds.map((d) => d.code)).toEqual([code]);
+      const fix = ds[0]!.fixes![0]!;
+      expect(fix.fixId).toBe("arc-radius-min");
+      expect(fix.applicability).toBe("machine-applicable");
+      expect(fix.edits.map((e) => e.newText)).toEqual([expected]);
+      const fixed = applyFixes(src, [fix]).output;
+      expect(compile(fixed, { noCache: true }).diagnostics).toEqual([]);
+      return fixed;
+    };
+
+    it.each([
+      ["", "4000", "500", "2000"],
+      ["grid 100\n", "4100", "(250 + 250)", "2100"],
+    ])(`${kind}: edits only the radius and keeps L live (grid %s)`, (grid, length, radius, min) => {
+      const fixed = paste(source(length, radius, grid), min);
+      expect(fixed).toBe(source(length, min, grid));
+      const changed = fixed.replace(`L = ${length}`, "L = 3000");
+      expect(compile(changed, { noCache: true }).diagnostics).toEqual([]);
+      const el = resolve(parse(changed).plan!).ir.elements[0]!;
+      expect(el.kind).toBe(kind);
+      const edge = el.kind === "room" ? el.edges?.[0] : undefined;
+      const arc = el.kind === "wall" ? el.arcs?.[0] : edge?.t === "arc" ? edge.arc : undefined;
+      expect(arc?.b).toEqual({ x: 3000, y: 0 });
+    });
+
+    it.each(["(L/8)", "-500", "(500)"])(`${kind}: separates radius%s from the new number`, (expr) => {
+      const src = source("4000", expr).replace("radius ", "radius");
+      const fixed = paste(src, " 2000");
+      expect(fixed).toBe(source("4000", "2000"));
+      expect(compile(fixed.replace("L = 4000", "L = 3000"), { noCache: true }).diagnostics).toEqual([]);
+    });
+
+    it(`${kind}: keeps a 0.0001 mm chord and withholds the fix when the grid collapses it`, () => {
+      const src = source("0.0001", "0").replace("let L = 0.0001\n", "").replace("(L,0)", "(0.0001,0)");
+      expect(paste(src, "0.001")).toBe(src.replace("radius 0", "radius 0.001"));
+      const snapped = compile(src.replace("{\n", "{\ngrid 1\n"), { noCache: true }).diagnostics;
+      expect(snapped.map((d) => d.code)).toEqual([code]);
+      expect(snapped[0]!.fixes).toBeUndefined();
+      expect(snapped[0]!.hints?.[0]).toContain("distinct");
+    });
+  }
+
+  it("checks the closing endpoint as written before fixing a shared room arc", () => {
+    const src = `plan "P" {
+      for i in 0..2 {
+        room polygon (0,0) (4000,0) (4000,4000) arc (i*1000,0) radius 500 cw
+      }
+    }`;
+    const ds = compile(src, { noCache: true }).diagnostics.filter((d) => d.code === "E_ROOM_ARC_RADIUS");
+    expect(ds).toHaveLength(2);
+    for (const d of ds) expect(d.fixes).toBeUndefined();
+  });
+
   it("random integer chords (any span, any quadrant): the fix clears, and is the smallest printed radius", () => {
     let n = 0;
     for (let i = 0; i < 400; i++) {
@@ -303,15 +368,15 @@ suite("arc radius — the `arc-radius-min` fix always clears the error", () => {
   });
 
   it("expression end points with more than 3 decimals: the fix still clears", () => {
-    // The fix rewrites the end point as printed (3 dp), which moves the chord of an
-    // expression end point such as `20000/7`; the minimum is solved for the PRINTED chord.
+    // Keep both endpoint expressions intact, even off the printed lattice.
     let n = 0;
     for (let i = 0; i < 300; i++) {
       const frac = (): string => `${ri(-30000, 30000)}/${[3, 7, 9, 11, 13, 17][ri(0, 5)]}`;
       const src = `plan "p" {\n  wall id=w exterior thickness 200 { (${frac()}, ${frac()}) arc (${frac()}, ${frac()}) radius 1${i % 2 ? " cw" : ""} }\n}\n`;
       const d = compile(src, { noCache: true }).diagnostics.filter((x) => x.code === "E_ARC_RADIUS");
       if (d.length === 0) continue; // a chord under 2 mm: radius 1 already spans it
-      applyArcFix(src);
+      const radius = applyArcFix(src);
+      expect(applyFixes(src, d[0]!.fixes!).output).toBe(src.replace("radius 1", `radius ${radius}`));
       n++;
     }
     expect(n).toBeGreaterThan(290);

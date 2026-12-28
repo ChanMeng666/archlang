@@ -82,6 +82,15 @@ describe("expect syntax", () => {
     expect(lint(source)).toEqual([]);
   });
 
+  it.each([
+    ["strip right at (0,0) gap 0 height 3000 { rooom size 1000 }", "room"],
+    ["walls from rooms exterior 100 partition 100 { opnen between a and b }", "open"],
+  ])("does not suggest a refused prefix in %s", (body, allowed) => {
+    const error = parse(plan(body)).diagnostics.find((d) => d.code === "E_PARSE");
+    expect(error?.expected).toContain(allowed);
+    expect(error?.expected).not.toContain("expect");
+  });
+
   it("points to a prefix inside a group and names the unsupported clause", () => {
     const rooms = `${room} room id=b at (1500,0) size 3000x2000`;
     for (const [body, clause] of [

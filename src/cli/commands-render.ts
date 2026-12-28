@@ -27,6 +27,7 @@ import {
 } from "../markdown.js";
 import type { ArchBlock, InPlaceEdit } from "../markdown.js";
 import { readGuarded, sha256Hex } from "./source-hash.js";
+import { isStdoutTarget } from "./artifact.js";
 import {
   type Args,
   type CliIo,
@@ -37,6 +38,7 @@ import {
   RESIDENT,
   baseDirOf,
   defaultOut,
+  displayName,
   echoList,
   emitDiagnosticsHuman,
   emitJson,
@@ -68,6 +70,7 @@ import {
   type Rendered,
   aggregateExit,
   aggregateKind,
+  collectInto,
   drawFailure,
   renderFailure,
   reportDrawFailure,
@@ -84,6 +87,27 @@ import { buildReviewSheet } from "./review.js";
 
 /** Byte length of a rendered artifact (string or binary). */
 const byteLen = (b: string | Uint8Array): number => (typeof b === "string" ? Buffer.byteLength(b) : b.length);
+
+/** Check the explicit stream before dispatching a renderer or arming a watcher. */
+function refuseSharedStdout(io: CliIo, args: Args, command: string): number | undefined {
+  if (!args.json || !isStdoutTarget(args.o)) return undefined;
+  if (args.o === "-") return stdoutJsonConflict(io, command);
+  return usageErrorFor(
+    io,
+    command,
+    `-o ${args.o} writes to stdout and conflicts with --json — drop --json or give \`-o <file>\``,
+  );
+}
+
+/** Streamed previews and batch summaries historically omit compile diagnostics. Report
+ * lost glyphs without also copying arbitrary source excerpts to these channels. */
+function emitGlyphWarnings(io: CliIo, diagnostics: Diagnostic[], input?: string): void {
+  for (const d of diagnostics) {
+    if (d.code !== "W_GLYPH_UNSUPPORTED" && d.code !== "W_CJK_FONT_MISSING") continue;
+    if (input !== undefined) io.stderr.write(`${input}: `);
+    emitDiagnosticsHuman(io, "", [d]);
+  }
+}
 
 /** Which page(s) a render command should produce, from `--level`. */
 const pageSelect = (args: Args, whenAbsent: PageSelect): PageSelect =>
@@ -192,7 +216,8 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
   if ("code" in th) return th.code;
   // Checked before any read: two writers for one stdout is a usage error, not a silent
   // redirect to `out.svg` (see `stdoutJsonConflict`).
-  if (args.json && args.o === "-") return stdoutJsonConflict(io, "compile");
+  const conflict = refuseSharedStdout(io, args, "compile");
+  if (conflict !== undefined) return conflict;
   // `-o dir/` names a directory; a multi-storey compile would otherwise derive `dir/.L1.svg`-style
   // names from it, so it is refused here, before anything is read or written.
   if (args.o !== undefined && args.o !== "-" && endsInSeparator(args.o))
@@ -209,20 +234,30 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
   // canonical `.arch` here, then fall through to the normal pipeline so every flag
   // (-f/-o/--overlay/--accessible/--error-svg/--cols/--charset) composes unchanged.
   let jsonNotes: Diagnostic[] = [];
+  let jsonErrors: Diagnostic[] | undefined;
   if (args.fromJson) {
     const conv = sourceFromJson(source);
     if ("error" in conv) {
-      const projSrc = conv.generated ?? source;
-      if (args.json) {
-        emitJson(io, { ok: false, ...failureFields, diagnostics: conv.error.map((d) => diagnosticToJson(projSrc, d)) });
+      source = conv.generated ?? source;
+      if (args.errorSvg && (format === "svg" || format === "png")) {
+        jsonErrors = conv.error;
       } else {
-        emitDiagnosticsHuman(io, projSrc, conv.error, args.quiet);
-        if (!args.quiet) io.stderr.write("✗ plan JSON is invalid\n");
+        if (args.json) {
+          emitJson(io, {
+            ok: false,
+            ...failureFields,
+            diagnostics: conv.error.map((d) => diagnosticToJson(source, d)),
+          });
+        } else {
+          emitDiagnosticsHuman(io, source, conv.error, args.quiet);
+          if (!args.quiet) io.stderr.write("✗ plan JSON is invalid\n");
+        }
+        return EXIT.USER;
       }
-      return EXIT.USER;
+    } else {
+      source = conv.source;
+      jsonNotes = conv.notes;
     }
-    source = conv.source;
-    jsonNotes = conv.notes;
   }
 
   // `--view iso|axon`: the illustrative axonometric. It is a WHOLE-BUILDING
@@ -236,7 +271,7 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
   // A multi-storey plan (`level` blocks) renders one artifact per storey unless `--level`
   // narrows it to one; a single-storey plan is unaffected by either.
   const select: PageSelect = args.combineLevels ? { combine: true, width: args.width } : pageSelect(args, "all");
-  const r = await renderArtifact(source, format, args, baseDirOf(io, input), select, rv.view, io);
+  const r = await renderArtifact(source, format, args, baseDirOf(io, input), select, rv.view, io, jsonErrors);
   if (r.badTarget === "tooManyLevels") return tooManyLevels(io, "compile", r.levels);
   if (r.badLevel) return unknownLevel(io, "compile", args.level!, r.levels);
   if (r.badTarget === "multiPageStdout") return stdoutMultiPage(io, "compile", r.levels);
@@ -379,7 +414,10 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
     emitDiagnosticsHuman(io, source, warnings, args.quiet);
     const len = typeof bytes === "string" ? Buffer.byteLength(bytes) : bytes.length;
     const joined = r.combined ? `levels ${r.levels.join(", ")} in one picture, ` : "";
-    if (!args.quiet) io.stdout.write(`✓ ${input} → ${target} (${joined}${len} bytes, ${format.toUpperCase()})\n`);
+    if (!args.quiet)
+      (isStdoutTarget(target) ? io.stderr : io.stdout).write(
+        `✓ ${input} → ${target} (${joined}${len} bytes, ${format.toUpperCase()})\n`,
+      );
   }
   return noted(EXIT.OK);
 }
@@ -493,13 +531,16 @@ export async function cmdWatch(args: Args, io: CliIo): Promise<CommandResult> {
   // bad `--theme` would otherwise leave a watcher running that can never draw.
   // So is a drawing flag `cmdCompile` would refuse for this format (`--annotate` with `-f pdf`).
   const wf = parseFormat({ ...args, format: args.format ?? formatOfOutput(args.o) });
-  if (wf) {
-    const refusal = refuseJsonDrawingFlags(io, args, wf, "watch");
-    if (refusal !== undefined) return refusal;
-    if (args.theme !== undefined) {
-      const th = resolveTheme(io, args, wf, "watch");
-      if ("code" in th) return th.code;
-    }
+  if (!wf) return usageErrorFor(io, "watch", `unknown format "${displayName(args.format ?? "")}" (use ${FORMAT_LIST})`);
+  const conflict = refuseSharedStdout(io, args, "watch");
+  if (conflict !== undefined) return conflict;
+  if (args.o !== undefined && endsInSeparator(args.o))
+    return usageErrorFor(io, "watch", separatorRefusal(displayName(args.o)));
+  const refusal = refuseJsonDrawingFlags(io, args, wf, "watch");
+  if (refusal !== undefined) return refusal;
+  if (args.theme !== undefined) {
+    const th = resolveTheme(io, args, wf, "watch");
+    if ("code" in th) return th.code;
   }
   await cmdCompile(args, io);
   // ARM THE WATCHER BEFORE ANNOUNCING IT. A save landing between the banner and the
@@ -525,7 +566,7 @@ export async function cmdWatch(args: Args, io: CliIo): Promise<CommandResult> {
       io.stderr.write(`✗ recompile failed: ${e instanceof Error ? e.message : String(e)}\n`);
     });
   });
-  io.stderr.write(`watching ${input} … (Ctrl+C to stop)\n`);
+  if (!args.quiet) io.stderr.write(`watching ${input} … (Ctrl+C to stop)\n`);
   return RESIDENT;
 }
 
@@ -643,6 +684,8 @@ export async function cmdPreview(args: Args, io: CliIo, preread?: string): Promi
   if (!input) return usageError(io, "preview needs an input file (use a path or `-` for stdin)");
   const combineRefusal = refuseCombineLevels(io, args, "png", "preview");
   if (combineRefusal !== undefined) return combineRefusal;
+  const conflict = refuseSharedStdout(io, args, "preview");
+  if (conflict !== undefined) return conflict;
 
   if (args.review) {
     // The review sheet draws its own overlay and is a raster of the PLAN, so each of these
@@ -669,7 +712,6 @@ export async function cmdPreview(args: Args, io: CliIo, preread?: string): Promi
   if (args.ascii) return cmdPreviewAscii(io, args, input);
 
   const format: Format = "png";
-  if (args.json && args.o === "-") return stdoutJsonConflict(io, "preview");
   const rv = resolveView(io, args, format, "preview");
   if ("code" in rv) return rv.code;
   const th = resolveTheme(io, args, format, "preview");
@@ -745,6 +787,7 @@ export async function cmdPreview(args: Args, io: CliIo, preread?: string): Promi
 
   if (target === "-") {
     io.stdout.write(r.bytes);
+    if (!args.quiet) emitGlyphWarnings(io, r.diagnostics);
     return EXIT.OK;
   }
   try {
@@ -771,7 +814,9 @@ export async function cmdPreview(args: Args, io: CliIo, preread?: string): Promi
     const px = r.combined?.png_width ?? args.width;
     const joined = r.combined ? `levels ${r.levels.join(", ")} in one picture, ` : "";
     if (!args.quiet)
-      io.stdout.write(`✓ ${input} → ${target} (${joined}${bytes} bytes, PNG${px ? ` ${px}px` : ""}@${args.scale}x)\n`);
+      (isStdoutTarget(target) ? io.stderr : io.stdout).write(
+        `✓ ${input} → ${target} (${joined}${bytes} bytes, PNG${px ? ` ${px}px` : ""}@${args.scale}x)\n`,
+      );
   }
   return EXIT.OK;
 }
@@ -785,7 +830,6 @@ export async function cmdPreview(args: Args, io: CliIo, preread?: string): Promi
  */
 async function cmdPreviewReview(io: CliIo, args: Args, input: string): Promise<number> {
   const format: Format = "png";
-  if (args.json && args.o === "-") return stdoutJsonConflict(io, "preview");
   let source: string;
   try {
     source = readInput(io, input);
@@ -807,17 +851,12 @@ async function cmdPreviewReview(io: CliIo, args: Args, input: string): Promise<n
   }
   const scale = args.scale !== undefined && args.scale > 0 ? args.scale : 1;
   const warnings: Diagnostic[] = [];
+  const onDiagnostic = collectInto(warnings, sheet.level);
   let bytes: Uint8Array;
   try {
     bytes = await runWithInstall(
       io,
-      () =>
-        renderPngFromSvg(sheet.svg, {
-          scale,
-          onDiagnostic: (d) => {
-            if (!warnings.some((w) => w.code === d.code && w.message === d.message)) warnings.push(d);
-          },
-        }),
+      () => renderPngFromSvg(sheet.svg, { scale, onDiagnostic }),
       "@resvg/resvg-js",
       args,
     );
@@ -826,6 +865,7 @@ async function cmdPreviewReview(io: CliIo, args: Args, input: string): Promise<n
   }
   if (target === "-") {
     io.stdout.write(bytes);
+    if (!args.quiet) emitGlyphWarnings(io, warnings);
     return EXIT.OK;
   }
   try {
@@ -855,7 +895,7 @@ async function cmdPreviewReview(io: CliIo, args: Args, input: string): Promise<n
   } else {
     emitDiagnosticsHuman(io, source, reported, args.quiet);
     if (!args.quiet)
-      io.stdout.write(
+      (isStdoutTarget(target) ? io.stderr : io.stdout).write(
         `✓ ${input} → ${target} (review sheet: ${sheet.marks.length} flagged, ${ringed} ringed, ${sheet.crops.length} close-up${sheet.crops.length === 1 ? "" : "s"}; ${bytes.length} bytes)\n`,
       );
   }
@@ -921,8 +961,12 @@ export async function cmdBatch(args: Args, io: CliIo): Promise<number> {
     emitJson(io, { ok: exit === EXIT.OK, results: results.map(perFileJson) }, aggregateKind(results, exit));
   } else if (!args.quiet) {
     for (const r of results) {
+      if (format === "png" || format === "pdf") emitGlyphWarnings(io, r.diagnostics, r.input);
       if (r.ok) io.stdout.write(`✓ ${r.input} → ${r.output} (${r.bytes} bytes, ${format.toUpperCase()})\n`);
-      else io.stderr.write(`✗ ${r.input}: ${r.error ?? "compilation failed"}\n`);
+      else {
+        const card = r.output ? `; wrote error card → ${r.output}` : "";
+        io.stderr.write(`✗ ${r.input}: ${r.error ?? "compilation failed"}${card}\n`);
+      }
     }
   }
   // What `-f json` left out, as `compile` says it: one stderr line each, never a diagnostic.
@@ -981,7 +1025,8 @@ export async function cmdMd(args: Args, io: CliIo): Promise<number> {
   if (drawingRefusal !== undefined) return drawingRefusal;
   const th = resolveTheme(io, args, format, "md");
   if ("code" in th) return th.code;
-  if (args.json && args.o === "-") return stdoutJsonConflict(io, "md");
+  const conflict = refuseSharedStdout(io, args, "md");
+  if (conflict !== undefined) return conflict;
   if (args.inPlace) return mdInPlace(args, io, input, format);
   if (args.expectedHash !== undefined || Object.hasOwn(args, "expectedHash"))
     return usageErrorFor(io, "md", "--expected-hash guards the file --in-place rewrites; add --in-place");
@@ -1051,7 +1096,7 @@ export async function cmdMd(args: Args, io: CliIo): Promise<number> {
       diagnostics: r.diagnostics,
       source: b.source,
     });
-    const image = `![${blockAlt(b.index)}](${imgName})`;
+    const image = `![${blockAlt(b.index)}](${inPlaceImageTarget(outBase, b.index + 1, format)})`;
     replacements[b.index] = args.keepSource ? keepSourceReplacement(md, b, image) : image;
   }
 
@@ -1080,7 +1125,7 @@ export async function cmdMd(args: Args, io: CliIo): Promise<number> {
     );
   } else if (!args.quiet) {
     const rendered = images.filter((i) => i.ok).length;
-    io.stdout.write(
+    (isStdoutTarget(target) ? io.stderr : io.stdout).write(
       `✓ ${input} → ${target} (${blocks.length} block${blocks.length === 1 ? "" : "s"}, ${rendered} rendered)\n`,
     );
   }

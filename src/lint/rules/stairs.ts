@@ -640,9 +640,10 @@ export const stairHeadVoid: LintRule = {
     for (const sf of f.stairs) {
       const v = sf.v;
       sf.landings.forEach((l, i) => {
-        if (l.end !== "head") return;
-        const need = sf.needs[i]!;
-        const zone = beyond(l.rect, l.edge, need, l.width);
+        if (l.end !== "head" && l.arrivalWidth === undefined) return;
+        const width = l.arrivalWidth ?? l.width;
+        const need = l.arrivalWidth === undefined ? sf.needs[i]! : landingDepth(width, ctx);
+        const zone = beyond(l.rect, l.edge, need, width);
         const hole = ctx.voids.find((vd) => rectsOverlap(rectOf(vd), zone));
         if (!hole) return;
         // Every piece of that void the zone reaches (a `polygon` void is several rectangles with
@@ -662,7 +663,7 @@ export const stairHeadVoid: LintRule = {
           ...ctx.at(v),
           message: `A void opens on the landing at the head of ${stairName(v, ctx)}: the floor ends ${m.available} mm past the top step, where a person stepping off the flight needs ${m.required} mm (${m.short} mm short).`,
           hints: [
-            `Move the void \`${hole.id}\` clear of the ${m.required} × ${mm(l.width)} mm landing beyond the head of \`${v.id}\` (beside the stairwell, or drawn as the stairwell itself), or shrink it.`,
+            `Move the void \`${hole.id}\` clear of the ${m.required} × ${mm(width)} mm landing beyond the head of \`${v.id}\` (beside the stairwell, or drawn as the stairwell itself), or shrink it.`,
           ],
         });
       });

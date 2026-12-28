@@ -197,9 +197,12 @@ group("the sheet", () => {
     ["1:50.5", 50.5],
     ["1.5:75", 50],
     ["1.5:75.75", 50.5],
+    ["1:50.123456", 50.123456],
+    ["3:100", 100 / 3],
+    ["11:1", 1 / 11],
   ] as const)("keeps an authored scale %s on paper", (scale, denominator) => {
     const doc = { ...sheet, scale };
-    expect(valid(doc)).toBe(scale === "1:50");
+    expect(valid(doc)).toBe(true);
     const { source, diagnostics } = planFromJson(doc);
     expect(diagnostics).toEqual([]);
     expect(source).toContain(`  scale ${scale}\n`);
@@ -207,15 +210,34 @@ group("the sheet", () => {
     const direct = plan(`paper A4\n  scale ${scale}\n  room id=r at (0,0) size 4000x3000`);
     const trip = roundTrip(direct);
     expect(trip.doc.scale).toBe(`1:${denominator}`);
-    expect(valid(trip.doc)).toBe(Number.isInteger(denominator));
+    expect(valid(trip.doc)).toBe(true);
     expect(compile(source!).svg).toBe(compile(direct).svg);
+  });
+
+  it("writes a tiny denominator as ordinary digits on every storey, separate from the rounded stamp", () => {
+    const source = plan(
+      "paper A4\n  scale 6000000:1\n  level 1 { room at (0,0) size 40x30 }\n  level 2 { room at (0,0) size 30x20 }",
+    );
+    const { pages } = planToJson(source);
+    expect(pages).toHaveLength(2);
+    for (const { json } of pages!) {
+      expect(valid(json)).toBe(true);
+      expect(json.scale).toBe("1:0.00000016666666666666668");
+      const back = planFromJson(json);
+      expect(back.diagnostics).toEqual([]);
+      expect(describePlan(back.source!)).toMatchObject({
+        ok: true,
+        scale: "1:0.000000166667",
+        sheet: { scale_denominator: 1 / 6000000, scale_auto: false },
+      });
+    }
   });
 
   it("applies the A4 drawing limit to a fractional scale instead of silently auto-fitting", () => {
     // A4's long edge is 297 mm. The sheet can be at most 112977 times as long in model space.
     for (const denominator of [112976.5, 112977.5]) {
       const doc = { ...sheet, scale: `1:${denominator}` };
-      expect(valid(doc)).toBe(false);
+      expect(valid(doc)).toBe(true);
       const { source, diagnostics } = planFromJson(doc);
       expect(diagnostics).toEqual([]);
       const drawn = compile(source!);
@@ -309,9 +331,9 @@ group("the sheet", () => {
     for (const [head, scale, accepted] of [
       ["scale 1:0", "1:0", true],
       ["scale 0:50", "0:50", true],
-      ["scale 1.5:75", "1.5:75", false],
-      ["paper A4\n  scale 1:50.5", "1:50.5", false],
-      ["paper A4\n  scale 1:50.123456", "1:50.1235", false],
+      ["scale 1.5:75", "1.5:75", true],
+      ["paper A4\n  scale 1:50.5", "1:50.5", true],
+      ["paper A4\n  scale 1:50.123456", "1:50.123456", true],
     ] as const) {
       const original = plan(`${head}\n  ${room}`);
       const { json } = planToJson(original);
