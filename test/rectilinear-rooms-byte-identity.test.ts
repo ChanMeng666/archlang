@@ -279,7 +279,7 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   ["plans:open-width", "3b03decb893f24f18db7dc5dc2200db621fc516c03a9867b97d209673e260df5"],
 
   // net room stamps and basis note (was 95a9316d); CV-F1 (was f69a63ac): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-  ["plans:open-instances", "0caa455fb6199d9bf87932008a569a3268b7b9fb137f865a1d20996c138cf32a"],
+  ["plans:open-instances", "39d2ac4c647164d32130f7d270ee4629d3a172c83b9d99dd2b25b7fe5ade67d8"],
 
   ["plans:clauses-refused", "6d2f8ec2e8511dd5497f752dabee9f37fbf42905e5d1774dd9de64762eb131c3"],
 

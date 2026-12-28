@@ -1239,6 +1239,15 @@ describe.skipIf(!HAS_DEFLATE_RAW)("GET /svg/<payload> and the pinned /v/<render 
     });
   });
 
+  it.each(["svg", "dxf"])("/%s/ counts a leading BOM in the diagnostic span", async (route) => {
+    const source = '\ufeffplan "厨房" { room at (0,0) size missing x 3000 }';
+    const res = await get(`/${route}/${encodePlanHash(source)}`);
+    expect(res.status).toBe(422);
+    const { diagnostics } = (await res.json()) as { diagnostics: { code: string; span: number[] }[] };
+    const start = source.indexOf("missing");
+    expect(diagnostics[0]).toMatchObject({ code: "E_UNKNOWN_REF", span: [start, start + "missing".length] });
+  });
+
   it("a plan that does not compile is 422 with its diagnostics, not an image", async () => {
     const res = await get(`/svg/${encodePlanHash('plan "Bad" { room at (0,0) size 0x0 }')}`);
     expect(res.status).toBe(422);

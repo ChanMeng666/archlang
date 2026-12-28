@@ -172,6 +172,18 @@ it("preserves the original keep independently of the edited drawing", () => {
   }
 });
 
+it("reports a missing host once in the candidate's diagnostics and rejection reasons", () => {
+  const src = bedroom.replace(
+    "on sleep.bottom at 3800 from start width 900 swing into sleep",
+    "at (3800,4500) width 900 wall nosuch",
+  );
+  const result = inspectBedroom(src);
+  for (const codes of [result.diagnostics, result.reasons]) {
+    expect(codes.filter((code: string) => code === "W_DOOR_OFF_WALL")).toHaveLength(1);
+    expect(codes).toContain("W_NO_ENTRANCE");
+  }
+});
+
 it("even a second bed and zero warnings cannot replace the named bed", () => {
   const trials = inventoryTrials();
   const get = (id: string) => trials.find((r: { id: string }) => r.id === id);

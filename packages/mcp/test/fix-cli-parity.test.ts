@@ -177,17 +177,14 @@ describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
   );
 
   it("rolls back a pass that adds a compile error, also when lint already raises one (RM9.537)", async () => {
-    // Deleting the chair the table already draws moves the other chair's automatic id, so `facing chair_3`
-    // names nothing and the plan no longer compiles. Counting lint's own error before the pass and not after
-    // it, both kept that pass: 1 before, 1 after.
+    // Swapping the bed's size moves its right edge to x=2000. The TV at x=2250 can no longer
+    // face it. Counting lint's own error only before the pass would keep it: one before, one after.
     const body = [
       "  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }",
       '  room id=a at (0,0) size 6000x4000 label "Living" uses living',
       "  door id=d1 at (2000,4700) width 900",
-      "  furniture dining_table at (3500,1000) size 2000x2000",
-      "  furniture chair at (4275,1050) size 450x450",
-      "  furniture chair at (975,600) size 450x450",
-      "  furniture tv_unit at (600,2600) size 1200x400 facing chair_3",
+      "  furniture id=b bed at (500,600) size 2000x1500",
+      "  furniture tv_unit at (1650,3000) size 1200x400 facing b",
     ].join("\n");
     // The second plan is there for an error that `lint` raises and `compile` does not. Without it the two are one case.
     const errorsOf = (src: string) => ({
@@ -196,6 +193,9 @@ describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
     });
     expect(errorsOf(plan(body))).toEqual({ compile: 0, lint: [] });
     expect(errorsOf(plan(`${body}\n${LINT_ERROR}`))).toEqual({ compile: 0, lint: ["E_STEP_LIMIT"] });
+    expect(compile(plan(body.replace("2000x1500", "1500x2000"))).diagnostics.map((d) => d.code)).toContain(
+      "E_FACING_MISS",
+    );
     const reason = "pass 1 would raise the error count 0 → 1; rolled back";
     for (const src of [plan(body), plan(`${body}\n${LINT_ERROR}`)]) {
       const { cli, mcp } = await both(src, true);

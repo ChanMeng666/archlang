@@ -8,7 +8,8 @@ import type { Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
 import { exprSpan } from "./expr.js";
 import { siteBlock } from "./site-block.js";
-import { statementReads, exprChildren } from "./cursor.js";
+import { exprChildren } from "./cursor.js";
+import { statementReads } from "./cursor-reads.js";
 
 /** Inclusive containment: `offset` lies within `[span.start, span.end]`. */
 function inSpan(span: Span | undefined, offset: number): boolean {

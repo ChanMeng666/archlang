@@ -1191,6 +1191,12 @@ describe("the most a view may take", () => {
     };
     // Each full-width passage costs one opening, one roof and four sides.
     const west = elevation("west");
+    // The roofs have room by the second count, and lose no passage; the view without them was refused (card RM9.687).
+    const roofed = draw(plan(16), west);
+    expect(roofed.assumptions.map((r) => r.rule)).toContain("section-roof-buildup-default");
+    expect(english(roofed).filter((n) => /cut short|too many/.test(n))).toEqual([]);
+    // What the view without its roofs is charged.
+    withoutRoofs();
     expect(english(draw(plan(15), west))).toContain(
       "Doors, windows and openings cut short or left out under a pitched roof or the slab above: 15.",
     );

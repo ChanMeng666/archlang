@@ -258,9 +258,11 @@ export function createHandlers(core: CoreLsp, client?: TextDocumentClientCapabil
       const text = doc.getText();
       const offset = doc.offsetAt(position);
       // Use the core's token span even when the old suffix extends beyond NAME_REACH.
+      let word: Span | undefined;
       let reference: Span | undefined;
       let edge: number | undefined;
       const items = core.completion(text, offset, undefined, (start, end) => {
+        word = { start, end };
         const dot = text.slice(start, end).lastIndexOf(".");
         if (dot < 0) return;
         const prefix = text.slice(0, start).trimEnd().slice(-NAME_REACH);
@@ -284,7 +286,11 @@ export function createHandlers(core: CoreLsp, client?: TextDocumentClientCapabil
           detail: c.detail,
           documentation: c.doc,
         };
-        if (range && name) {
+        // A complete clause replaces the entire word even when the caret is in its middle.
+        if (c.insertText) {
+          if (word) item.textEdit = { range: spanToRange(doc, word), newText: c.insertText };
+          else item.insertText = c.insertText;
+        } else if (range && name) {
           // The core distinguishes room and wall ids by their declaration detail.
           // An LSP completion edit must contain the caret, even inside the suffix.
           if (edge !== undefined && c.detail?.startsWith("room · ")) {

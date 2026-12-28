@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- A door, window or cased opening can now cut through both an arc and a straight run of the
+  same wall. On a straight run its scene entry has `jambForm: "parallel"` when its cut follows
+  the curve. A door there has no lining or casing, as on a curved wall.
 - In `section` and `elevation`, the top level now includes the lining of a full-height passage.
   The sheet counts clipped window, door and passage heads even at wall height. A passage
   without a written head still ends with its wall. Stairs and pitched roofs hidden below
@@ -11,6 +14,14 @@
   the marked line to the nearest millimetre, including on curved walls. It omits ends
   that round to zero. In `roof-plan`, an exposed parapet gap has a solid line even when
   the roof reaches the inside face (RM9.670).
+- The wall under a landing door whose sill is at or over the next storey's floor stops at the
+  underside of that storey's slab. It ran on through the slab, 0.054 m³ under a 900 mm doorway
+  in a 300 mm wall.
+- Sections and elevations of shallow roofs (0.1 to 1.5 degrees) now omit stray sloping marks
+  that rise at most 0.002 mm and span at most 1 mm horizontally (0.02 mm at 1:50).
+- More `elevation` and `section` sheets keep their pitched roofs. A view with roofs that is over the
+  limit is now counted the second way before its roofs are left out. Each attempt is still bounded
+  work under the same limit. A sheet without its roofs still says so (#2545, RM9.687).
 
 ## [0.20.0] - 2026-12-28
 

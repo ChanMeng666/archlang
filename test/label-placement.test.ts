@@ -11,7 +11,7 @@ import type { RRoom } from "../src/ir.js";
 import type { Scene, SceneNode } from "../src/scene.js";
 import { roomLabelAnchor } from "../src/elements/room.js";
 import { outdoorLabelAnchor, outdoorRing } from "../src/elements/outdoor.js";
-import { COLLIDE_MIN, FRACTIONS } from "../src/label-placement.js";
+import { COLLIDE_MIN, FRACTIONS, labelTextIndices } from "../src/label-placement.js";
 import { pointInPolygon, rectRing } from "../src/geometry/polygon.js";
 import { textWidth } from "../src/text-metrics.js";
 import type { ROutdoor } from "../src/ir.js";
@@ -43,6 +43,15 @@ const roomsOf = (src: string): RRoom[] =>
 
 const outdoorsOf = (src: string): ROutdoor[] =>
   resolve(parse(src).plan!).ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor");
+
+it("finds only label texts inside the group's half-open range, in draw order", () => {
+  const { nodes } = sceneOf('plan "P" { room id=r at (0,0) size 4000x3000 label "厨房" }');
+  const label = nodes.find((n) => n.layer === "labels" && n.prim.t === "text");
+  if (!label) throw new Error("missing room name");
+  const line: SceneNode = { ...label, prim: { t: "line", a: { x: 0, y: 0 }, b: { x: 1, y: 0 } } };
+  const range = { from: 1, to: 5, anchor: { x: 0, y: 0 }, ring: [], fixed: false };
+  expect(labelTextIndices([label, label, { ...label, layer: "dims" }, line, label, label], range)).toEqual([1, 4]);
+});
 
 /** Every `labels`-pass text node, in draw order. */
 const labelTexts = (scene: Scene): Array<{ value: string; x: number; y: number; size: number }> =>

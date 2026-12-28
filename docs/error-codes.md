@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**198 errors** · **142 warnings**
+**198 errors** · **144 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -357,6 +357,8 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`W_WET_ROOM_DOOR`](#w_wet_room_door) | warning | A bathroom or WC has no door, opens onto a kitchen, or is a passage. |
 | [`W_WHILE_DEPRECATED`](#w_while_deprecated) | warning | `while` is deprecated and will be removed in a future major version. |
 | [`W_WINDOW_OFF_WALL`](#w_window_off_wall) | warning | Window does not lie on any wall. |
+| [`W_ZONE_FILL_INSTANCE`](#w_zone_fill_instance) | warning | A zone fill on a placed instance has no effect. |
+| [`W_ZONE_FILL_LABEL`](#w_zone_fill_label) | warning | A zone named `fill` has a colour for its label. |
 
 ## E_ACC_PLACEMENT
 
@@ -6296,7 +6298,7 @@ room at (0,0) size 4000x3000
 
 **Cause.** Some symbols draw their own seats inside their footprint, which is the whole zone, seats included: a `dining_table`'s and a `meeting_table`'s chairs (one at each end, more along the sides), a `workstation`'s desk chairs along its two long sides, a `reception_desk`'s staff chair inside its L, and a `bar_counter`'s stools along its front. A separate `chair`, `office_chair`, `outdoor_chair` or `stool` (`barstool`) whose footprint overlaps one of those drawn seats, or stands within `seatTableReachMm` (600 mm) behind it where a second seat would be pulled up to the same place, is drawn twice. Which pieces draw seats, and where, is read off the seat layout each one's symbol is drawn by, so a seat at a side the symbol leaves free (a desk pod's end, a bar's back, a visitor's side of the reception desk) is never reported. Seat and piece must stand in the same room (or both in none). `seatTableReachMm: null` turns the rule off.
 
-**Fix.** Delete the separate seat (the fix does, when its statement places that one piece and nothing names it: no authored id, no piece `facing` it), or keep the seats and draw the place with a piece that draws none of its own: a `table` for a dining or meeting table, a `desk` for a workstation, a `counter` for a bar counter. The fix is `maybe-incorrect`: which of the two is meant is the author's call.
+**Fix.** Delete the separate seat if safe. The fix is for a single unnamed seat. It is withheld if deleting seats could break a `facing` reference or shift an automatic id onto a later written furniture id. Alternatively, keep the seats and draw the place with a piece that draws none of its own: a `table` for a dining or meeting table, a `desk` for a workstation, a `counter` for a bar counter. The fix is `maybe-incorrect`: which of the two is meant is the author's call.
 
 ```arch static
 furniture dining_table at (0,0) size 1800x1000
@@ -6619,7 +6621,7 @@ level 2 "First" {
 
 **Category.** suspicious
 
-**Cause.** The stair arrives under a roof with planes (a `roof overhang` or `roof polygon` that writes a `pitch`): its storey's own or, where that storey has no roof over the stair, that of a storey below (each storey between writing its `height`), and the stair, or the `void` over it on the storey where it arrives, goes more than 1 mm past the line where that roof comes down to the floor: the line `describe --facts headroom` reads, on the same carried roof. `W_ROOM_PAST_ROOF` reads that line too, and where a wing's roof runs into the main one both read the higher of the two. A stair arrives on a storey when the stop of its id on the nearest storey below is `dir up`, or, with none, when it is drawn `dir down` there. Past that line there is no headroom at all, so a stair and its void give one warning, which names every line, the stretch it runs along, how far past it they go (`past_mm` in `under_roof`) and the storey the roof is written on; `W_STAIR_HEADROOM_LOW` is then not given as well. The surface is the declared lining where it rises above the floor, otherwise the roof's outer planes, and then the finished ceiling meets the floor further in still. A stair two roofs stand over, or one some of which no single roof covers, is not judged: the coverage report names it (`stair-roof-unclear`). Nor is one under a roof with no planes (an eaves outline) that keeps the roof below from it (`roof-outline`). Nor is one over a lower storey's roof with a storey between that writes no `height` (`stair-roof-height`). Under a roof with hips or a `roof polygon` the warning says that some of the stair or its void is where the roof is below the floor, and names no line. **Why:** past that line the roof is under the floor, so the top of the stair and the hole for it stand in or outside the roof.
+**Cause.** The stair arrives under a roof with planes (a `roof overhang` or `roof polygon` that writes a `pitch`): its storey's own or, where that storey has no roof over the stair, that of a storey below (each storey between writing its `height`), and the stair, or the `void` over it on the storey where it arrives, goes more than 1 mm past the line where that roof comes down to the floor: the line `describe --facts headroom` reads, on the same carried roof. `W_ROOM_PAST_ROOF` reads that line too, and where a wing's roof runs into the main one both read the higher of the two. A stair arrives on a storey when the stop of its id on the nearest storey below is `dir up`, or, with none, when it is drawn `dir down` there. Past that line this roof gives no headroom. Another roof may cover a distant part of the opening. A stair and its void give one warning, which names every line, the stretch it runs along, how far past it they go (`past_mm` in `under_roof`) and the storey the roof is written on; `W_STAIR_HEADROOM_LOW` is then not given as well. The surface is the declared lining where it rises above the floor, otherwise the roof's outer planes, and then the finished ceiling meets the floor further in still. A stair two roofs stand over, or one some of which no single roof covers, is not judged: the coverage report names it (`stair-roof-unclear`). Nor is one under a roof with no planes (an eaves outline) that keeps the roof below from it (`roof-outline`). Nor is one over a lower storey's roof with a storey between that writes no `height` (`stair-roof-height`). Under a roof with hips or a `roof polygon` the warning says that some of the stair or its void is where the roof is below the floor, and names no line. **Why:** past that line the roof is under the floor, so the top of the stair and the hole for it stand in or outside the roof.
 
 **Fix.** Move the stair and its void, on every storey it is drawn on, to where the roof is above the floor. Under the roof of a storey below, giving the upper `level` its own `roof` over the stair works too: a storey's own roof is read first. Under the storey's own roof, raise that roof instead, by its `pitch` or `eaves`. There is no machine fix: where a stair goes moves the rooms around it.
 
@@ -7117,4 +7119,45 @@ for i in 0..5 {
 
 ```arch static
 window at (9999,9999) width 1200   # warning: not on a wall
+```
+
+## W_ZONE_FILL_INSTANCE
+
+*warning* — A zone fill on a placed instance has no effect.
+
+**Cause.** A `place` declared this path first. A later block with the same path joins that instance. Its fill colours neither the component nor surfaces added by the block. Each `outdoor` surface takes its tint from the innermost written zone around it, skipping instance names. A zone without a fill keeps the usual tint.
+
+**Fix.** Wrap the placement and any extra surfaces in a filled zone with a fresh id.
+
+```arch static
+component bay() { outdoor paving at (0,0) size 2500x5000 }
+place bay() as west at (0,0)
+zone west fill "#b9d9fa" { }
+```
+
+**Fixed.**
+
+```arch static
+component bay() { outdoor paving at (0,0) size 2500x5000 }
+zone court fill "#b9d9fa" {
+  place bay() as west at (0,0)
+}
+```
+
+## W_ZONE_FILL_LABEL
+
+*warning* — A zone named `fill` has a colour for its label.
+
+**Cause.** In `zone fill "#b9d9fa"`, `fill` is the required zone id. The quoted text is a valid label. The drawing still compiles.
+
+**Fix.** To colour the ground, put an unused id before `fill`.
+
+```arch static
+zone fill "#b9d9fa" { outdoor paving at (0,0) size 2500x5000 }
+```
+
+**Fixed.**
+
+```arch static
+zone west fill "#b9d9fa" { outdoor paving at (0,0) size 2500x5000 }
 ```

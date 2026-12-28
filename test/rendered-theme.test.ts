@@ -120,7 +120,7 @@ const BASELINE: [string, string][] = [
 
   ["1fadeec295052a9d4088ad6657c228fc815b6df78d8e821618dab8ce7bc249c1", "examples/museum-wing.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was c01b345a). net room stamps and basis note (was 5012abb6)
 
-  ["3986da27855c884b719f7881656f68f73854af113ceee8ee262a362416e91caf", "examples/museum-wings.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 7d1494c1). RM1.3c: museum-wings' two main leaves are one doorway (was f558d882). net room stamps and basis note (was 82e7a2f4)
+  ["8415b62b1ac6f556382fd90460bba55dc3d9e6cceb102e8244d57f172bb1e9e8", "examples/museum-wings.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 7d1494c1). RM1.3c: museum-wings' two main leaves are one doorway (was f558d882). net room stamps and basis note (was 82e7a2f4)
 
   ["e9280a6a4298213ff7767d59bf43281d924242cf87f7a43da6510d4c0580fc9a", "examples/museum.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4b49694d). Net stamp precision (was 4b49694d). net room stamps and basis note (was baf86b84). RM9.45 round 4: half-up net rounding (was c959bbc2)
 
@@ -140,7 +140,7 @@ const BASELINE: [string, string][] = [
   ["04f72cfdd50e549433a0fa7cdbb154508b12201d3662ec6c2cf789ae9c094522", "examples/studio.arch"], // RM9.299: fridge redrawn (was 58e7e703). net room stamps and basis note (was c9c9d9a8); CV11-examples (was 58bfb74a): example source edited (hob landings added)
 
   // RM9.667: round deducted stamps once (was 86426459).
-  ["96c1137e45a1f399374b6f1cbd65f804e7c46a1f95bf7b8cc0138dfe1f72c5c9", "examples/terrace-row.arch"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was ca5222da). RM9.299: fridge redrawn (was ebfff48a). Net stamp precision (was 59471894). single rounding of room stamps (was ebfff48a); net room stamps and basis note (was 08405d3e); CV08 (was d311b42f): example source edited (sofa turned to face the room); CV11-examples (was 7aaf67c6): example source edited (hob landings added)
+  ["75ed573c0a352945080056fb512e57e023b373e27cc878ef3d01e4dbc1ac6d53", "examples/terrace-row.arch"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was ca5222da). RM9.299: fridge redrawn (was ebfff48a). Net stamp precision (was 59471894). single rounding of room stamps (was ebfff48a); net room stamps and basis note (was 08405d3e); CV08 (was d311b42f): example source edited (sofa turned to face the room); CV11-examples (was 7aaf67c6): example source edited (hob landings added)
 
   ["c53e12a542928f6f499d6a46afa06dbc1fbfb72cbccde486f426d6f81c5cffcc", "examples/themed.arch"], // RM1.5b: a printed negative half rounds away from zero (was 5dcfe181). net room stamps and basis note (was 98dc578f)
 

@@ -65,7 +65,7 @@ import {
   sheetExtents,
 } from "./ir.js";
 import { lex, type Token } from "./lexer.js";
-import { ADVISORY_CODE_PROFILES, LINT_PROFILES, lint } from "./lint.js";
+import { ADVISORY_CODE_PROFILES, LINT_PROFILES, lintAfterCompile } from "./lint.js";
 import { fmt3 } from "./num-format.js";
 import { parse } from "./parser.js";
 import { compileUncached } from "./compile-uncached.js";
@@ -339,11 +339,12 @@ export function codesOf(source: string, env: AnalyzeOptions, memo: CodesMemo): C
     }
     return m;
   };
-  const codes = count([...compiled.diagnostics, ...lint(source, env)]);
+  const codes = count([...compiled.diagnostics, ...lintAfterCompile(source, env)]);
   const errors = compiled.diagnostics.some((d) => d.severity === "error");
   const profiles = new Map<string, Map<string, number>>();
   if (!errors)
-    for (const profile of STRICTER_PROFILES) profiles.set(profile, count(lint(source, { ...env, profile }), profile));
+    for (const profile of STRICTER_PROFILES)
+      profiles.set(profile, count(lintAfterCompile(source, { ...env, profile }), profile));
   const out: Codes = { errors, codes, profiles, ...(storeys.size > 0 ? { storeys } : {}) };
   memo.set(source, out);
   return out;

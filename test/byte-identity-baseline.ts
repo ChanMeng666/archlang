@@ -156,7 +156,7 @@ export const BASELINE: [string, string][] = [
 
   ["museum-wing", "07f8c94b5ba7cc8d7ab6d90b0d2d522027206ccb845c519bbdfe328945d73e4c"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 16df2555). net room stamps and basis note (was 9cd492d6)
 
-  ["museum-wings", "519813c32a7011aaedd3d927ca424b14bb2e49ba7d3346b1f2500621b3b0fe2b"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was fe05b979). RM1.3c: museum-wings' two main leaves are one doorway (was c09f064c). net room stamps and basis note (was 951c488f); re-measured, see header; PS2.11e, see header
+  ["museum-wings", "576e8dbd1bec6c2cb8f63703bc73149d255eb0bf57518dbcf528c487e03080b8"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was fe05b979). RM1.3c: museum-wings' two main leaves are one doorway (was c09f064c). net room stamps and basis note (was 951c488f); re-measured, see header; PS2.11e, see header
 
   ["museum", "0ba558276b05596083968fc5093ffa6ee6d97dbfbd404569a33b6103b1351ad6"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was d6bd6ef4). Net stamp precision (was d6bd6ef4). net room stamps and basis note (was e62aeec5); PS2.11e, see header; PS2.74 source edit, see header. RM9.45 round 4: half-up net rounding (was 7075258a)
 
@@ -174,7 +174,7 @@ export const BASELINE: [string, string][] = [
 
   ["studio", "590b85bc1e34382abafec99e5ce473e5e3dac6e0365d04480773108bd8c9c21c"], // RM9.299: fridge redrawn (was 6801857b). net room stamps and basis note (was 47a9cb18); PS2.11e, see header; CV11-examples (was c1b79a49): example source edited (hob landings added)
 
-  ["terrace-row", "c2ce643d46b281052786909cda68f37e3d0e300f6d9ecda9a29897afa68de094"], // RM9.667: round deducted stamps once (was b527df91). RM1.5b: the north arrow's last decimal rounds a half away from zero (was d1632874). RM9.299: fridge redrawn (was bda639d4). Net stamp precision (was f9d2379c). single rounding of room stamps (was bda639d4); net room stamps and basis note (was 91d19e70); re-measured, see header; CV08 (was ec839a41): example source edited (sofa turned to face the room); CV11-examples (was 1a7bbcde): example source edited (hob landings added)
+  ["terrace-row", "53b9ad3b13354d6cdfe93420ac39023682324af6d428227b78b9a253b9c25ec6"], // RM9.667: round deducted stamps once (was b527df91). RM1.5b: the north arrow's last decimal rounds a half away from zero (was d1632874). RM9.299: fridge redrawn (was bda639d4). Net stamp precision (was f9d2379c). single rounding of room stamps (was bda639d4); net room stamps and basis note (was 91d19e70); re-measured, see header; CV08 (was ec839a41): example source edited (sofa turned to face the room); CV11-examples (was 1a7bbcde): example source edited (hob landings added)
 
   ["themed", "4ddffefcf7241f49b23616b578009f94132819ea8849fe2dde38c1e8840165e5"], // RM1.5b: a printed negative half rounds away from zero (was 99bc8fd6). net room stamps and basis note (was eb979813); PS2.11e, see header
 
@@ -245,7 +245,7 @@ export const SEMANTIC_BASELINE: [string, string][] = [
 
   ["museum-wing", "e185d55c240c1c3df463aed1665aec2b33159838277d65d2246e984bd58aed1b"],
 
-  ["museum-wings", "3388a05ba3a4aaacadc9225a4039c4eaafb3c0c91c6177148c519eeff0c75dbf"], // RM1.3c: museum-wings' two main leaves are one doorway (was 78c6d81a). re-measured, see header; PS2.11e, see header
+  ["museum-wings", "70a76dbfa32156d44cd681629020bd21954ecd41c145bcda20eda1027c180ca2"], // RM1.3c: museum-wings' two main leaves are one doorway (was 78c6d81a). re-measured, see header; PS2.11e, see header
 
   ["museum", "e01a7d9b9b26ed3d22f200ad386bd49235253b61cdc83fde90743e0df4575eeb"], // PS2.11e, see header
 
@@ -263,7 +263,7 @@ export const SEMANTIC_BASELINE: [string, string][] = [
 
   ["studio", "6509e91238c9700df2f7f66be02dff2a62421390d53f2e28ca77a172c725dcdb"], // CV11-examples (was 8ec08c91): example source edited (hob landings added); RM9.41 (was b37613ed): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
 
-  ["terrace-row", "0c6a718e41994d2dd96348ff899c63380b6b06e6c510933b6c86495dbfdf22a8"], // CV08 (was 0c37d23b): example source edited (sofa turned to face the room); CV11-examples (was 816ee27f): example source edited (hob landings added)
+  ["terrace-row", "6de27f3939bd72477df9cbf9a6581384f3ae3795834d667ecc808e33d1990f83"], // CV08 (was 0c37d23b): example source edited (sofa turned to face the room); CV11-examples (was 816ee27f): example source edited (hob landings added)
 
   ["themed", "badd7da1156da0237a55a8e055c3891dba7f798c34855deab1cbc8a151e5644a"], // RM9.41 (was 7e222ca4): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
 

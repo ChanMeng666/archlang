@@ -53,7 +53,8 @@ The algorithm is closed form and zero-dependency, in three modules:
   rotated rectangle on a straight host. On a curve a window cuts an annular sector with **radial**
   jambs, its width an arc length on the centreline. A door with a straight leaf or a cased opening
   cuts the part of the wall between two **parallel** jambs, its width apart, square to the wall at
-  the opening’s centre.
+  the opening’s centre. An opening that runs past its segment onto a curve, or off one, is cut
+  along the faces the wall has there (`pastEnd`), as far as the jamb.
 - **`geometry/intersect.ts`** — the closed-form meets and the half-open ray crossings the
   above needs, with no epsilon nudging.
 - **`geometry/joinery.ts`** — `joinWalls`: split every edge at every mutual crossing,

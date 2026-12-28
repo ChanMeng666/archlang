@@ -862,9 +862,8 @@ describe("glyphs-misc — the meeting table's chairs", () => {
   });
 
   it("draws the dining table's chairs byte for byte (the same band, pitch and construction)", () => {
-    // `chairAt` here is a statement-for-statement copy of the pilot's, and the placement is the
-    // pilot's offsets-from-the-centre scheme: wherever the two tables seat the same number of chairs
-    // — up to four a side — every chair node is identical, not merely close.
+    // Both tables now share a layout. Below the dining cap their different tops must
+    // still leave exactly the same chairs, in the same order.
     for (const r of [
       { x: 0, y: 0, w: 2400, h: 1200 },
       { x: 500, y: 700, w: 2000, h: 2000 },

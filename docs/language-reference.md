@@ -712,11 +712,12 @@ work with no `zone` declaration. (An explicit `zone` around a `place` still nest
 `zone north` makes the zone `north.west` while the rooms stay `west.*`, because a
 zone is metadata and never renames anything.)
 
-**`describe()` reports the composition:** an `instances[]` block (name,
-component, origin, transform), plus `instance`/`component` on each room and
-fixture, and an `instance` marker in `freedom`. Read it as: the instance's
-placement is the one authored-absolute degree of freedom, and everything inside
-derives from it — so nudging a wing is one edit, not N.
+**`describe()` reports the composition.** Each entry in `instances[]` gives the name,
+component, origin and transform of one placement. Rooms, fixtures, doors, windows
+and cased openings created inside it carry its name in `instance`. Rooms and
+fixtures also carry `component`. A bare call at plan level adds no `instance`.
+In `freedom`, the same `instance` marker tells you which placement to edit
+to move the whole wing.
 
 **Plan JSON.** A placed plan is exported twice over. Every instance row sits in
 `rooms`/`walls`/`openings`/`furniture` under its dotted id, in plan coordinates, marked
@@ -2144,11 +2145,13 @@ form, so an arc plan's output does not depend on anything being installed. A doo
 curve is a **real hole**: a hinged or double door or a cased opening has parallel jambs
 square to the wall at its centre, exactly `width` apart on both faces. The width must be less
 than twice the radius minus the wall thickness (`E_ARC_DOORWAY_WIDTH`).
-Windows on a single arc retain their radial cut. Across a smooth join between two arcs,
-the cut follows the adjoining faces up to the jambs, including for a window.
-The host circle remains the fallback at sharp turns, where a jamb misses a face,
-and beyond the 32-segment search. At a turn greater than 45 degrees the cut
-can leave a strip of the adjoining wall across the opening.
+Windows on a single arc retain their radial cut. Where an opening runs past its arc onto
+another arc or a straight run of the same wall, or from a straight run onto an arc, the cut
+follows the adjoining faces up to the jambs, including for a window.
+The opening's own segment decides the cut at a turn greater than 45 degrees, where a jamb misses
+a face or meets the wall at too sharp a slant, where a corner takes the whole inner face of a
+short segment, and beyond the 32-segment search. The cut can then leave a strip of the adjoining
+wall across the opening.
 
 **What declines rather than guesses.** `furniture … against wall <id>` on an arc segment
 raises [`E_FURN_AGAINST`](error-codes.md): a curve has no single back direction, so place
@@ -5636,13 +5639,19 @@ plan "Two units" {
 - **The value** is one string: `#` and six hex digits, upper or lower case. Keep the quotes, because
   an unquoted `#` starts a comment. Anything else is an `E_PARSE`, and a second `fill` in one header is
   [`E_DUP_CLAUSE`](error-codes.md#e_dup_clause).
+- **The id comes first.** In `zone fill "#b9d9fa"`, `fill` is the id and the colour is the label.
+  The drawing still compiles with [`W_ZONE_FILL_LABEL`](error-codes.md#w_zone_fill_label).
+  To colour the ground, choose a different unused id for each colour, for example
+  `zone west fill "#b9d9fa"` if `west` is free. The editor offers `fill` after the id or label.
 - **What it colours.** Every `outdoor` surface in the zone, named or not, whatever its kind. The
   material's pattern, the edge, the rails and the labels are drawn over it as before. Rooms, floors,
   areas and schedules do not change, and the colour says nothing about use or ownership.
 - **Nested zones.** Only the innermost zone you wrote counts. If it has no `fill`, its surfaces keep
   their usual tint, even inside a filled zone. A `place`d instance is not a written zone, so its
   surfaces take the colour of the zone round the `place`. If a `place` has already used the name, a
-  later `zone` block of that name adds to the instance, and its `fill` colours nothing.
+  later `zone` block of that name adds to the instance, and its `fill` colours nothing
+  ([`W_ZONE_FILL_INSTANCE`](error-codes.md#w_zone_fill_instance)). Put the `place` and any extra
+  surfaces inside a filled zone with a fresh id.
 - **Reopened zones.** The first `fill` written for a path colours the whole group, earlier blocks
   included. The same colour again is fine; a different one is
   [`E_ZONE_FILL_CONFLICT`](error-codes.md#e_zone_fill_conflict). Each storey has its own zones, so the

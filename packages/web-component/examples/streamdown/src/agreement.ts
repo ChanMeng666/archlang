@@ -184,7 +184,9 @@ export function coreTools(core: Core, version: string): Tools {
       const byPath = new Map(measures.map((m) => [m.path, m]));
       return {
         drawn: !diagnostics.some((d) => d.severity === "error"),
-        findings: [...diagnostics, ...core.lint(source)].map((d) => finding({ ...d })),
+        findings: [...diagnostics, ...core.lint(source).filter((d) => d.code !== "W_DOOR_OFF_WALL")].map((d) =>
+          finding({ ...d }),
+        ),
         readings: ask.map((_, i): Reading => {
           if (refused?.[i]) return refused[i];
           const m = byPath.get(pathOf(i));

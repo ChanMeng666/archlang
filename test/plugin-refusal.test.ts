@@ -22,6 +22,7 @@ import {
   type ParseCtx,
   type ResolveCtx,
 } from "../src/index.js";
+import { compileDrawing } from "../src/compile-drawing.js";
 import { compileWithoutErrorCard } from "../src/compile-memo.js";
 import { compileWithWalks } from "../src/compile-walks.js";
 import { link } from "../src/import.js";
@@ -74,6 +75,7 @@ suite("the playground's compile takes no plugins (RM9.598)", () => {
   // It carries no checks of a plugin's results, so it must never read one: a malformed element there would
   // throw, or draw unchecked.
   it.each([
+    ["compileDrawing", compileDrawing],
     ["compileWithoutErrorCard", compileWithoutErrorCard],
     ["compileWithWalks", compileWithWalks],
   ] as const)("%s resolves with the built-ins, whatever plugins it is handed", (_, entry) => {

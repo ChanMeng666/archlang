@@ -144,6 +144,8 @@ export interface StairUnderRoof {
   /** Of {@link past}, those the run's own footprint goes past, and those its void does, each with how far. */
   byStair: PastLine[];
   byVoid: PastLine[];
+  /** The line test includes cells outside the flight, where other roofs have not been ruled out. */
+  remoteVoid: boolean;
   /** Which of them goes past one: the run's own footprint, its void, or both. */
   pastBy?: "stair" | "void" | "both";
 }
@@ -589,6 +591,7 @@ export function readStairUnderRoof(
     past,
     byStair,
     byVoid,
+    remoteVoid: byVoid.length > 0 && lineHoles.length > holes.length,
     ...(past.length > 0
       ? {
           pastBy:

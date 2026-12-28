@@ -14,6 +14,7 @@ server over IPC when an `arch` document opens.
   requests to `src/handlers.ts`. The handlers provide hover, completion, go to definition,
   rename, document formatting, signature help and quick fixes for compiler and lint diagnostics. An explicit code action
   request that allows `refactor.rewrite` can also turn repeated statements into a `for` loop.
+  Zone completions use the core's `insertText` for both a partial word and an empty slot.
   For room completions after `against` and `on`, the handler reads the core's identifier
   span and keeps only suffixes in `ROOM_EDGES` or `COMPASS_DIRECTIONS`. The core prints
   canonical LF text. The server restores the client's line endings before comparing

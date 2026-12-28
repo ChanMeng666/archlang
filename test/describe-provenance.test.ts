@@ -877,7 +877,7 @@ suite("describe --facts provenance: bounded", () => {
  * here may move because it exists.
  */
 const PINS: Readonly<Record<string, string>> = {
-  FORMS: "0da74f12e46923fd035aace304e0806655af61bf6a4905dc994f8412f8b35ba5",
+  FORMS: "d04b3383949ed2a28effc07e8d369840ccb999fe99d5d74d8e110d1336eb5e6c",
   STOREYS: "b975fa949346c0568e12267dc524ef3080a0b0c26bfad12a3c65d62992905ba8",
   // RM9.648 puts the outer placement first. The old digest is checked below.
   NESTED: "17b6a36d93a5b581373ca9672264b6ae990c9426508081edb71a1e0603dcadd5",

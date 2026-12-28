@@ -322,7 +322,7 @@ export function drawBbq(r: Rect, g: GlyphCtx): SceneNode[] {
   g.path(roundedRectPath(grate, shortSide(grate) * 0.04), g.basin, "extraThin");
   for (let i = 1; i <= GRILL_BARS; i++) {
     const x = grate.x + (grate.w * i) / (GRILL_BARS + 1);
-    g.seg({ x, y: grate.y }, { x, y: grate.y + grate.h }, "extraThin");
+    g.vertical(x, grate.y, grate.y + grate.h);
   }
   for (const f of [0.38, 0.5, 0.62]) g.dot({ x: r.x + r.w * f, y: r.y + r.h * 0.85 }, shortSide(r) * 0.035);
   return g.nodes;
@@ -489,7 +489,7 @@ export function drawOutdoorChair(r: Rect, g: GlyphCtx): SceneNode[] {
   g.nodes.push(mirroredTwin(g.nodes[g.nodes.length - 1]!, r, true));
   for (const f of [0.4, 0.6, 0.8]) {
     const y = r.y + r.h * f;
-    g.seg({ x: seat.x, y }, { x: seat.x + seat.w, y }, "extraThin");
+    g.horizontal(y, seat.x, seat.x + seat.w);
   }
   return g.nodes;
 }
@@ -655,10 +655,10 @@ export function drawHotTub(r: Rect, g: GlyphCtx): SceneNode[] {
   g.path(roundedRectPath(well, s * 0.05), "none", "extraThin");
   // Each division runs OUTWARD, from the footwell to the water's edge, so a quarter-turn maps
   // one onto the next end for end.
-  g.seg({ x: c.x, y: well.y }, { x: c.x, y: water.y }, "extraThin");
-  g.seg({ x: well.x + well.w, y: c.y }, { x: water.x + water.w, y: c.y }, "extraThin");
-  g.seg({ x: c.x, y: well.y + well.h }, { x: c.x, y: water.y + water.h }, "extraThin");
-  g.seg({ x: well.x, y: c.y }, { x: water.x, y: c.y }, "extraThin");
+  g.vertical(c.x, well.y, water.y);
+  g.horizontal(c.y, well.x + well.w, water.x + water.w);
+  g.vertical(c.x, well.y + well.h, water.y + water.h);
+  g.horizontal(c.y, well.x, water.x);
   return g.nodes;
 }
 
@@ -738,7 +738,7 @@ export function drawBin(r: Rect, g: GlyphCtx): SceneNode[] {
   g.path(roundedRectPath(insetRectSides(r, 0.08, 0.08, 0.2, 0.07), s * 0.05), "none", "extraThin");
   g.path(pill(insetRectSides(r, 0.12, 0.12, 0.03, 0.86)), g.body);
   const y = r.y + r.h * 0.86;
-  g.seg({ x: r.x + r.w * 0.35, y }, { x: r.x + r.w * 0.65, y }, "extraThin");
+  g.horizontal(y, r.x + r.w * 0.35, r.x + r.w * 0.65);
   return g.nodes;
 }
 
@@ -756,7 +756,7 @@ export function drawMailbox(r: Rect, g: GlyphCtx): SceneNode[] {
   const box = insetRectSides(r, 0.12, 0.2, 0.14, 0.12);
   g.path(roundedRectPath(box, shortSide(box) * 0.18), g.body);
   const y = box.y + box.h * 0.78;
-  g.seg({ x: box.x, y }, { x: box.x + box.w, y }, "extraThin");
+  g.horizontal(y, box.x, box.x + box.w);
   g.path(pill(insetRectSides(r, 0.86, 0.06, 0.24, 0.36)), g.body);
   return g.nodes;
 }
@@ -807,13 +807,13 @@ export function drawPergola(r: Rect, g: GlyphCtx): SceneNode[] {
   const c = centerOf(r);
   for (let i = 1; i <= nx; i++) {
     const x = r.x + (r.w * i) / (nx + 1);
-    g.seg({ x, y: c.y }, { x, y: r.y }, "extraThin", true);
-    g.seg({ x, y: c.y }, { x, y: r.y + r.h }, "extraThin", true);
+    g.vertical(x, c.y, r.y, true);
+    g.vertical(x, c.y, r.y + r.h, true);
   }
   for (let i = 1; i <= ny; i++) {
     const y = r.y + (r.h * i) / (ny + 1);
-    g.seg({ x: c.x, y }, { x: r.x, y }, "extraThin", true);
-    g.seg({ x: c.x, y }, { x: r.x + r.w, y }, "extraThin", true);
+    g.horizontal(y, c.x, r.x, true);
+    g.horizontal(y, c.x, r.x + r.w, true);
   }
   const posts = insetRect(r, 0.08);
   const half = s * 0.03;
@@ -960,9 +960,9 @@ export function drawShed(r: Rect, g: GlyphCtx): SceneNode[] {
   const { horizontal } = axes(r);
   if (horizontal) {
     const y = r.y + r.h * 0.5;
-    g.seg({ x: r.x + t, y }, { x: r.x + r.w - t, y }, "extraThin", true);
+    g.horizontal(y, r.x + t, r.x + r.w - t, true);
   } else {
-    g.seg({ x: cx, y: r.y + t }, { x: cx, y: r.y + r.h - t }, "extraThin", true);
+    g.vertical(cx, r.y + t, r.y + r.h - t, true);
   }
   return g.nodes;
 }
@@ -1187,9 +1187,9 @@ export function drawSlide(r: Rect, g: GlyphCtx): SceneNode[] {
     "extraThin",
   );
   g.path(roundedRectPath({ x: x(0.1), y: y(0.13), w: r.w * 0.8, h: r.h * 0.14 }, r.w * 0.03), g.body);
-  for (const f of [0.16, 0.84]) g.seg({ x: x(f), y: y(0.16) }, { x: x(f), y: y(0.24) }, "extraThin");
-  for (const f of [0.24, 0.76]) g.seg({ x: x(f), y: y(0) }, { x: x(f), y: y(0.13) }, "extraThin");
-  for (const f of [0.03, 0.065, 0.1]) g.seg({ x: x(0.24), y: y(f) }, { x: x(0.76), y: y(f) }, "extraThin");
+  for (const f of [0.16, 0.84]) g.vertical(x(f), y(0.16), y(0.24));
+  for (const f of [0.24, 0.76]) g.vertical(x(f), y(0), y(0.13));
+  for (const f of [0.03, 0.065, 0.1]) g.horizontal(y(f), x(0.24), x(0.76));
   return g.nodes;
 }
 
@@ -1318,7 +1318,7 @@ export function drawGardenGate(r: Rect, g: GlyphCtx): SceneNode[] {
   const t = Math.max(0, Math.min(r.h * 0.12, r.w * 0.04));
   g.poly(rectPoly({ x: r.x, y: r.y, w: r.w, h: t }), g.body);
   const c = centerOf(r);
-  g.seg({ x: c.x, y: r.y }, { x: c.x, y: r.y + t }, "extraThin");
+  g.vertical(c.x, r.y, r.y + t);
   g.poly(rectPoly({ x: r.x, y: r.y, w: t, h: t }), g.ink);
   g.nodes.push(mirroredTwin(g.nodes.at(-1)!, r, true));
   const rho = Math.max(0, Math.min(r.w / 2, r.h - t));
@@ -1417,7 +1417,7 @@ export function drawClimber(r: Rect, g: GlyphCtx): SceneNode[] {
   const m = clampCount(r.w / (1.5 * r.h), 1, 16);
   for (let i = 0; i < m; i++) {
     const x = r.x + (r.w * (2 * i + 1)) / (2 * m);
-    g.seg({ x, y: r.y + rail }, { x, y: r.y + r.h * 0.6 }, "extraThin");
+    g.vertical(x, r.y + rail, r.y + r.h * 0.6);
   }
   return g.nodes;
 }

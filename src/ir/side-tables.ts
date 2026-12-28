@@ -11,7 +11,7 @@
  * `stepsSpent` records what a resolution's meter counted, and `evaluationSteps` (`./side-table-reads.ts`) reads it back.
  */
 
-import type { NodeBase, Point } from "../ast.js";
+import type { NodeBase, Point, ZoneNode } from "../ast.js";
 import type { Span } from "../diagnostics.js";
 import type { Standing } from "../host-spot.js";
 import type { CeilingFacts } from "../datum.js";
@@ -21,6 +21,9 @@ import type { KeepRecord, KeepResult } from "../keep.js";
 import type { WallGround } from "../terrain.js";
 import type { PaperOpeningTags } from "../opening-schedule.js";
 import type { ResolvedElement, ResolvedPlan, ROutdoor, RWall } from "./types.js";
+
+/** Zone headers to explain when drawing, by written site and source file. */
+export const zoneFillHints = new WeakMap<ResolvedPlan, ReadonlyMap<ZoneNode, string | undefined>>();
 
 /** In expansion order, before demolition. No mutable match state in the resolution memo. */
 export interface ExpectedWarning {

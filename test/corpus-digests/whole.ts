@@ -90,7 +90,7 @@ export const WHOLE = digestTable("WHOLE", [
   ["6c161da4ec97b5cb3ffb8003f3242c7317463b36ab7cf672c97e4c7328e953f5", "examples/museum-wing.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was c351a53a). RM1.3c: museum-wings' two main leaves are one doorway (was 6ba8e1e8). net room stamps and basis note (was 4acccb8e); re-measured, see the header of test/while-byte-identity-baseline.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts; PS2.11e, see the header of test/import-module-lets.test.ts
-  ["4fe3e728d00fea424b36aeac7cd92a2906e5ad5e99388a4bdca8dc0ef3967294", "examples/museum-wings.arch"],
+  ["37eb6a3603c99895c960196edd993d5767d5e08bc2fb04b18a7744f199e4c976", "examples/museum-wings.arch"],
 
   // RM9.637b (was c6dbf64c). Without imports the wing walls are missing. Both former hall-end edits lost 900 mm of wall.
   ["e07c965d2b7cfe0fab3ad70cf3924e88768eb41d8fb4e19bd7d63ded2eab872e", "examples/museum-wings.arch (no world)"],
@@ -122,7 +122,7 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 590c3bbd); RM9.299: fridge redrawn (was 84613296); Net stamp precision (was 5d42ac0c). single rounding of room stamps (was 84613296); net room stamps and basis note (was fa5792f3); CV08 (was 6667da00): example source edited (sofa turned to face the room); CV11-examples (was 3e8d6696): example source edited (hob landings added); RM1.5b: a printed negative half rounds away from zero (was 590c3bbd)
   // RM9.667: round deducted stamps once (was bef0c426).
-  ["0405e069d97455fa1b9780e5272a15cc7cafa903b9dd918da121e2802e6fb8cc", "examples/terrace-row.arch"],
+  ["41093adf13bb9f5bcfdb985813e7370fa3b2de1af3f45b9419fc506c289551d4", "examples/terrace-row.arch"],
 
   // RM1.5b: a printed negative half rounds away from zero (was b560bb35). net room stamps and basis note (was cd70df9b); PS2.11e, see the header of test/import-module-lets.test.ts; Re-measured 2026-10-18 (PS0.7, the label classifier emits living; `describe()` only): the same row, with the same digest body, as `test/while-byte-identity-baseline.ts`, whose header has the reasons.; PS2.11e, see the header of test/while-byte-identity-baseline.ts
   ["37de6948c98db6033c6ab4186d046c7250cbf5d84114f452f95faa4e05fb5ad4", "examples/themed.arch"],
@@ -268,7 +268,7 @@ export const WHOLE = digestTable("WHOLE", [
   ["29016564682721293dceb2f7f9c667aac57fa63934969ea2a3025b93c4bf2c54", "examples/showcase/riverside-house.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 5f2ba23b). RM9.516: a default sill is marked `sill_default` (was 6d6e8c88); RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 16d6229c); RM9.299: fridge redrawn (was 6294fee6); RM9.299: the bicycle redrawn (was 70350e50); net room stamps and basis note (was be73bb4f); SR7.1a: `dims auto all` replaces the hand dims; a bicycle 100 mm nearer the street (was 002760cc); SR7.2: upper storey drops the lot line and its frame (was f605e64f); SR7.37 (was c02d25fe; label mask); SR2: new showcase file, measured on this tree; SR7.8 (was 24041f74 on main): example source edited, separate chairs drawn twice round dining_table (W_SEAT_DRAWN_TWICE, SR7.8): the four chairs round each ground-floor dining_table removed; the old source gives 24041f74 with the rule out of LINT_RULES and 105cf44f with it
-  ["9f33b7a58dc8484248a0a0cdcb2ff178607a6b3804b2dc9119b6b40b56ea21a6", "examples/showcase/row-houses.arch"],
+  ["a353c9cdd47d5b8297190cc38b48100472c4ee78052ac9e413eec2cfab1bb0aa", "examples/showcase/row-houses.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 39cb26be). RM9.516: a default sill is marked `sill_default` (was d1c4d7eb); RM9.469: rack, two pods, one WC moved off columns (was 2254dad0); RM9.299: dishwasher, fridge redrawn (was fc7069f8). net room stamps and basis note (was 40aac189); SR7.1a: `dims auto all` on A2 landscape (was A3) replaces the hand dims; its W_DRAWING_OVERFLOW is gone (was f1c37768); SR7.1e (was ed9d92cb): the sheet fit now reserves the margin its axis bubbles take past the `dims auto` chains, so `describe().sheet.drawing_fits` is false and `W_DRAWING_OVERFLOW` reports 110 mm down, as much as its A3 page grows (it grew with no warning before); SVG and lint() unchanged; SR7.37 (was fc41587c; label mask); SR2: new showcase file, measured on this tree; SR7.1h (was 9aefcf06): the `W_DRAWING_OVERFLOW` message text reworded (the overrun is what is drawn beyond the building's outer faces; no margin gives way first), still 110 mm down
   ["abba12880e82424de9e4655b1b0f5f9d8efc75c16da12c6466451e120d9b4647", "examples/showcase/studio-office.arch"],
@@ -281,7 +281,7 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8c3c7fa9). RM9.516: a default sill is marked `sill_default` (was 134a5edb). net room stamps and basis note (was b6b2c4f4); SR7.37 (was 8318594d; tag fill)
   [
-    "3de50df6544668e9a0da3142848aa59e6759da26d92f12ed5f64b85201267e46",
+    "908f921334ef4e94d5c478afa583b9873790088e26addd8b449e1e6a33e5b9ee",
     "test/fixtures/corner-window/corner-window.arch",
   ],
 
@@ -420,7 +420,7 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM1.5b: a printed negative half rounds away from zero (was 02ae5307); RM9.299: fridge redrawn (was e675c101); Net stamp precision (was 144ca41c). single rounding of room stamps (was e675c101); net room stamps and basis note (was a6d9d6ac); RM9.6 CV08 (was 776d912f): lint() gains W_SEAT_FACING_WALL x4 (this copy keeps the sofa the example turned); RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 2ba32fb8)
   // RM9.667: round deducted stamps once (was 673d162a).
-  ["e1816d0541a469c8504f2332c9dfdc53c5de72447a452b611ae3a2a7e57611dc", "test/recovery-corpus/terrace-row.arch"],
+  ["2523bd5396f9cf1409f9efda45f5e74f89823398b6da7f1aada9d4bf349aaeff", "test/recovery-corpus/terrace-row.arch"],
 
   // RM1.5b: a printed negative half rounds away from zero; RM9.551: lint hints name a change that was tried (was 15fd06ad). net room stamps and basis note (was 03129395); PS2.11e, see the header of test/import-module-lets.test.ts; Re-measured 2026-10-18 (PS0.7): a copy of `examples/themed.arch`, the same cause and value.
   ["4e6e014353cf19e2868d42f7854fbdc127632d532245656cf77117941b91711e", "test/recovery-corpus/themed.arch"],
@@ -771,7 +771,7 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   [
-    "d69b38ef719ca5fa5014e0d3500d4c05018fafd03decfcc53c00072a6b5f25fe",
+    "67e984691883b1b50af9e2482b9bd7629e8f2998ef75f96148c9953e4d34b287",
     "table:corner-window-plans#CORNER_INLINE_ROWS[inline:windows-through-a-frame]",
   ],
 
@@ -997,7 +997,7 @@ export const WHOLE = digestTable("WHOLE", [
   // RM1.5b: a printed negative half rounds away from zero (was bc56b344)
   ["29cce44e8241dc0ed22ab19e76f7e9a384d94cc325d8b8e767c6d7c4d1d3d9c7", "table:open-crossing-plans#FOUR_OPEN"],
 
-  ["07e4ceae0fe9efb89e79fc3de97952de57feb92e8b58158a8f9a5bec8296e138", "table:open-crossing-plans#FOUR_OPEN_PLACED"],
+  ["4c6bb011c44e2b337e0f77927ca8290c50a4e9faa42b7915a042c812111fe96e", "table:open-crossing-plans#FOUR_OPEN_PLACED"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 0009c3b5)
   ["ec609e1d5f4f335143e67011b0ccfb2923d4013f007bf2a14293d3fbcb516d58", "table:open-crossing-plans#NIB.acrossLine"],
@@ -1070,9 +1070,9 @@ export const WHOLE = digestTable("WHOLE", [
 
   ["c44ce562526dca2736f37bfdf6e118e935f648454aac16f6e6307a179c1e69ad", "table:open-crossing-plans#NIB_HOSTS.underOpen"],
 
-  ["624d3b9d2e2d290da81089bcc79a1d2c4bc25fb1eccc5bffeb3f3a534477c033", "table:open-crossing-plans#NIB_PLACED"],
+  ["45c78491e17db5ac9b6aad7e63c5a6c3291b4e1840e902e43b76bf09ca0bc0b6", "table:open-crossing-plans#NIB_PLACED"],
 
-  ["69b5e929d557bae1e72c0132dedcd1cfee3acb274abc3fd9676263ac780ef05e", "table:open-crossing-plans#THREE_OPEN_PLACED"],
+  ["3dac9f357faf0bb5673b785ae895119f1771608d8af89305846139847a3d3bdf", "table:open-crossing-plans#THREE_OPEN_PLACED"],
 
   // RM1.5b: a printed negative half rounds away from zero (was b4146a07). net room stamps and basis note (was c287dad1); CV-F1 (was e89d040b): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["07f4e9ce1f438cbc28fe7ee4c2601478eb009fc887461f0c44cd1c3c23a6587d", "table:open-crossing-plans#UNMOVED[0][1]"],
@@ -1109,7 +1109,7 @@ export const WHOLE = digestTable("WHOLE", [
 
   // net room stamps and basis note (was d0465c15); PS2.29: message text only, same code, same span; `centreline_at`, see test/byte-identity-baseline.ts; AL3a: SVG only, see test/byte-identity-baseline.ts
   [
-    "1950813ad5caae9b1b7c570c0932da158a195716d348ff7db32c143ea6c68d93",
+    "4ddd41cf9b3f069351f4404118c6db478661c949f524b5e61b8e5355e64a74ee",
     "table:openings-between-plans#OPENINGS_BETWEEN_PLANS[2][1]",
   ],
 
@@ -1544,7 +1544,7 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.516: a default sill is marked `sill_default` (was d27f327f). net room stamps and basis note (was 9538cf26); `centreline_at`, see test/byte-identity-baseline.ts; #367, see test/byte-identity-baseline.ts; AL3a: SVG + lint, see test/byte-identity-baseline.ts; CV-F1 (was d9f1e88d): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   [
-    "5925f798c6b5cca4a7b1e83b64cb24ad6e810dc132092cc6a16e2e0ec368c3dc",
+    "d4aa9f0dd1db684d24be8d73141ce59afd4ce2f8e25edd44352fef279ebc291a",
     "table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[2][1]",
   ],
 
@@ -1574,7 +1574,7 @@ export const WHOLE = digestTable("WHOLE", [
 
   // net room stamps and basis note (was ec35a226); PS2.29: message text only, same code, same span; PS2.11e, see the header of test/walls-from-rooms-digests.test.ts; CV-F1 (was 9cc496c9): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   [
-    "aee3665ae847bcdc99ab5244e9425e608f31ddbf31146c108f5d4fc43efd623b",
+    "75acd48887922b5133beb37c7c5bd2016b5de483828aedb9d0d621fca8e7a52e",
     "table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[11][1]",
   ],
 
@@ -1655,7 +1655,7 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.510: a free wall end stops on its last point (was acfa7f43)
   [
-    "604fac0bc6553ea832ce768aa04ae9b42bdedc7e32b5122e7a82ada48c927041",
+    "11097bcba84e628561fabca0fa0f0e0b1503067123fa8d651f5cf3f3f521f5db",
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:window-placed-and-curved]",
   ],
 

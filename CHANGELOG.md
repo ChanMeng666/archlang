@@ -9,12 +9,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A door, window or cased opening that runs from an arc of a wall onto a straight run of the same
+  wall, or from a straight run onto an arc, no longer leaves a thin strip of wall across the hole.
+  The plan, DXF and the 3D model share the cut. The strip can remain at a turn of more than
+  45 degrees, at a smooth joint where a jamb meets the wall at a steep slant, or where the
+  opening crosses into a second wall.
+- `validate` and `validateIntent` match the brief's rooms to the drawn rooms by what each room offers
+  (area, windows, furniture), and no longer by concept alone. A brief could fail because an entry was
+  credited with the wrong room, and could pass or fail with the order of `roomsInclude` or of the rooms in
+  the source. These briefs start to pass when the plan has the rooms for them, except in rare cases where
+  rooms have to answer an entry together and the bounded search misses the combination:
+  - several entries for one kind of room, where only some ask for an area, a window or a piece of
+    furniture ("two bedrooms, one of at least 12 m²");
+  - an entry with a `count.max`, or with windows or furniture limited by a `max`, beside another entry that
+    can take the remaining rooms ("at most one bathroom, and a WC" with two WCs drawn);
+  - an entry with a `count.max` for halls, where the second hall is the surplus the room count already
+    excuses.
+
+  A brief that passes today still passes, and one that also holds on the net area still holds. A failing brief can name a different entry
+  or room than before.
 - In the repository only: The train and `release:ship` explain how to clear an edited review withdrawal. After tagging, a withdrawal holds ClawHub publication while channel checks and ZIP instructions continue. The local gate reads continued PowerShell commands after block comments containing quotes (RM9.678).
+- Standalone `lint()` and `archlang lint` now report `W_DOOR_OFF_WALL` for a missing host
+  wall. Validation, the review sheet, strict MCP compilation and the MCP viewer
+  keep one warning per affected door.
+- Access reports flag an unchecked courtyard only where a door could open onto one.
+  Lint coverage lists `walled-courts-budget` under reachability in that case.
+- The duplicate-seat fix now leaves a chair or stool in place if deleting seats could
+  break a `facing` reference or shift an automatic id onto a later written
+  furniture id.
+- Diagnostic spans from `/svg/` and `/dxf/` now include a leading byte order mark
+  in the source offsets, as they do in the CLI.
+- A pocket door less than a millimetre short of its run now says so. When a stair
+  opening extends beyond the cells checked for other roofs, the headroom warning
+  speaks only for the roof it measured.
 
 ### Changed
 
 - In the repository only: `check:quick` now names offline tool checks affected by a change, runs those that fit the existing budgets and reports any left to CI. It reuses file contents and import lookups within a selection. The stair elevations example runs against source as well as in CI's package check (RM9.680).
 - When several closed walls qualify, `E_ROOF_AMBIGUOUS` lists the first few so you can choose one. For a short loop of open exterior walls it can suggest a `wall (…)` clause to insert after `overhang` and any `verge`. A named open wall still gets a `close` hint even alongside a partition. The messages for repeated selectors, invalid wall lists, curved walls and self-intersecting overhangs also changed (RM9.676).
+- In the repository only: the embedded drawing loads a smaller compiler. It shares fixture and label drawing helpers and leaves plugin checks to the library (EMBED-SLIM).
+
+### Added
+
+- The editor offers `fill "#b9d9fa"` after a zone id or label and keeps a colour already written.
+  Compilation warns when `zone fill "#b9d9fa"` gives the zone a label (`W_ZONE_FILL_LABEL`)
+  or a later fill on a placed instance has no effect (`W_ZONE_FILL_INSTANCE`). Both still draw.
+- `describe()` and `describe --json` now report `instance` on windows and cased openings
+  inside a placed component, just as they do on doors. A nested placement gives the full
+  path, such as `east.inner`. Plan-level rows omit the field.
+- In the repository only: `check:quick` runs the generated-file ignore check whenever a file
+  is added or renamed, even when the usual test slots are full.
+- In the repository only: Deploy jobs have time limits. The hosted MCP server checks for
+  changes since its last successful upload and deploys when that commit is unknown.
 
 ## [1.82.0] - 2026-12-28
 

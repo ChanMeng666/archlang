@@ -129,6 +129,16 @@ describe("glyph-lib — weight resolution", () => {
 describe("glyph-lib — the dash convention", () => {
   const { sizes, theme } = sceneOf();
 
+  it("preserves endpoint order and dashes on horizontal and vertical detail strokes", () => {
+    const g = glyphCtx(theme, sizes);
+    g.horizontal(-1, 30, 12, true);
+    g.vertical(5, 7, -8);
+    const expected = glyphCtx(theme, sizes);
+    expected.seg({ x: 30, y: -1 }, { x: 12, y: -1 }, "extraThin", true);
+    expected.seg({ x: 5, y: 7 }, { x: 5, y: -8 }, "extraThin");
+    expect(g.nodes).toEqual(expected.nodes);
+  });
+
   it("a dashed segment's lineType and paint.dash resolve to the same pattern", () => {
     const g = glyphCtx(theme, sizes);
     g.seg({ x: 100, y: 100 }, { x: 900, y: 100 }, "thin", true);

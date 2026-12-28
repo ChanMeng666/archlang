@@ -760,7 +760,9 @@ otherwise leaves the first layout as it was.
   The offset measures to the centre from the left end of a horizontal edge or the top of a
   vertical edge. There is no `side`. Each piece needs a wall across its full width. Several
   segments on the edge line can support one piece if their thicknesses agree and none of
-  that span is declared `open between`. A WC, basin or bath on an unnamed wall keeps its
+  that span is declared `open between`.
+  With both named and unnamed walls, `finish` can keep an anchor if the room edge cannot support the piece.
+  A WC, basin or bath on an unnamed wall keeps its
   anchor. Free-standing pieces also use `in <room> anchor …`. The stage never writes `at (x,y)`.
 - **Never worse.** The plan must still compile. `finish` tries another position if a
   checked diagnostic count increases. It leaves out optional pieces that do not fit.

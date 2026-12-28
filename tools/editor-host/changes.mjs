@@ -92,6 +92,11 @@ export const UNPAIRABLE_CAUSES = Object.freeze({
 /** A draft's check: `{ rules, run(source) → { diagnostics, coverage } }`, `null` for none. */
 const DEFAULT_CHECK = Object.freeze({ rules: IMPACT_RULES, run: (source) => lintWithCoverage(source) });
 
+/** Compare the same reports as impact(), without changing the raw check kept for the editor. */
+function combinedDiagnostics(compiled, checked) {
+  return [...compiled, ...(checked ?? []).filter((d) => d.code !== "W_DOOR_OFF_WALL")];
+}
+
 /** What a check result holds when a part of it is absent. */
 const NOTHING = Object.freeze({ diagnostics: null, coverage: null, unchecked: null });
 
@@ -419,7 +424,7 @@ function changedFindings(report, raw, statements) {
     return rows.reduce((x, y) => (y[1] - y[0] < x[1] - x[0] ? y : x))[3];
   };
   const texts = (draft, gone) => {
-    const rows = [...raw[draft].compile, ...raw[draft].check.diagnostics]
+    const rows = combinedDiagnostics(raw[draft].compile, raw[draft].check.diagnostics)
       .filter((d) => !(keepsMoved && d.code === "W_KEEP_VIOLATED"))
       .map((d) => ({ d, object: objectOf(draft, d) }));
     for (const g of gone) {
@@ -542,7 +547,7 @@ export function diagnosticList(original, candidate, opts = {}) {
     for (const d of c)
       if (RANGE_CODES.includes(d.code)) notes.push({ kind: "out-of-range", draft, cause: d.code });
       else if (LIMIT_CODES.includes(d.code)) notes.push({ kind: "check-truncated", draft, cause: d.code });
-    const all = [...c, ...(check.diagnostics ?? [])];
+    const all = combinedDiagnostics(c, check.diagnostics);
     notes.push(...sameSpan(draft, all), ...sharedStatement(draft, statements[draft], all));
   }
   if (!report.ok && !notes.some((n) => n.kind === "not-resolved")) notes.push({ kind: "not-resolved", draft: null });
@@ -628,7 +633,7 @@ function where(i) {
 export function presentDiagnostics(list) {
   const lines = [];
   if (!list.compared) {
-    const n = (r) => r.compile.length + (r.check.diagnostics?.length ?? 0);
+    const n = (r) => combinedDiagnostics(r.compile, r.check.diagnostics).length;
     lines.push(
       `not compared; kept as returned: original ${n(list.raw.original)} diagnostics, candidate ${n(list.raw.candidate)}`,
     );

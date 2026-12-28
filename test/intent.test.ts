@@ -266,8 +266,8 @@ describe("validateIntent — room assignment (one room, one concept; #104)", () 
     expect(r.violations).toEqual([]);
     expect(claimedFound(r, "storage")).toBe('label: concept "storage" ok (found 2)');
     expect(claimedFound(r, "utility")).toBe('label: concept "utility" ok (found 1)');
-    // Needing three rooms from three is feasible; needing four is not, and the LATER
-    // concept is the one reported short.
+    // Needing three rooms from three is feasible; needing four is not. The first
+    // three requests filled keep their rooms, so `utility` is the one reported short.
     const short = validateIntent(TWO_STORES_ONE_TECH, {
       roomsInclude: [
         { concept: "storage", count: { min: 2 } },

@@ -48,17 +48,15 @@ export interface StoreyGround {
   readonly courts: boolean;
   /** Only after a probe actually needed the street reading and it exceeded MAX_GROUND_WORK. */
   readonly closedGroundOmitted?: "budget";
-  /** A door needed the no-route reading, but a wall or floor work limit intervened. */
-  readonly walledCourtsOmitted?: "budget";
-  /** Can any ground be closed? `false` spares the caller the question for each door. */
-  mayClose(): boolean;
+  /** Ask about uncertain courts only when reporting the basis of an entrance. */
+  mayClose(includeUncertain?: boolean): boolean;
   /**
    * The key of the closed ground `p` lies on, or `undefined` where the ground is open, undrawn, a
    * balcony, water, or not read (past the cap). Each closed region has a key of its own: the id of the
    * first of its surfaces in element order, and where one surface gives its name to several regions
    * (a fence cuts a lawn in two), `#1`, `#2` … after it. {@link groundName} is the id for a sentence.
    */
-  closedAt(p: Point): string | undefined;
+  closedAt(p: Point, onUncertain?: () => void): string | undefined;
   /**
    * Which stretches of the straight line `a`–`b` lie in a closed region: `[from, to]` as parameters on
    * it, and the region's key. For a hint that sites a door nobody drew. Read only where the cap also
@@ -162,20 +160,18 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
   });
   if (!outdoors.some((o) => groundRoute(o.surface))) {
     let courts: WalledCourts | undefined;
-    const read = (): WalledCourts => (courts ??= walledCourts(ir, outdoors, floorOf(ir)));
+    const read = (): WalledCourts => (courts ??= walledCourts(ir, outdoors, floorOf(ir), MAX_GROUND_WORK));
     g = {
       ...NO_GROUND,
       outdoors,
       courts: true,
-      get walledCourtsOmitted() {
-        return courts?.omitted;
-      },
-      mayClose: () => read().any,
-      closedAt: (p) => {
-        if (!read().any) return undefined;
+      mayClose: (includeUncertain) => read().any || (includeUncertain === true && !!read().uncertainAt),
+      closedAt: (p, onUncertain) => {
         const top = topmost(surfaces, p);
         // Onto a balcony or water another rule reads the door, as below.
-        return top === undefined || isPlainGround(surfaces[top]!.o) ? read().at(p) : undefined;
+        if (top !== undefined && !isPlainGround(surfaces[top]!.o)) return undefined;
+        if (onUncertain && read().uncertainAt?.(p)) onUncertain();
+        return read().at(p);
       },
       closedAlong: (a, b) => read().along(a, b),
     };

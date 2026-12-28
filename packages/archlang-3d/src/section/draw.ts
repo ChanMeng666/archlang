@@ -115,7 +115,7 @@ export interface DrawOptions {
 
 /**
  * The most looks (`viewLooks`) one way of working a view out may take; each stops there. A view is counted with its
- * roofs and without, then, over it each time, worked out near what changes (`near.ts`), and refused where that is over
+ * roofs, over it worked out near what changes (`near.ts`), then both ways without them, and refused where that is over
  * it too. A count, never a time. The shipped examples and `haus_winders` stay far below it (`docs/plans/drawing-set/design/section.md`).
  */
 export const MAX_VIEW_LOOKS = 2_000_000;
@@ -1040,33 +1040,31 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   // The pitched roofs and the walls up to them, where the view can take them; else as a plan whose roofs are not drawn
   // (card RM9.452): a plan is refused only where that is over the limit too.
   // What is built round the roofs comes first of all to go (card RM9.453): with it no roof is lost that is drawn without.
+  // Both are counted band by band, then near what changes (`near.ts`, card RM9.668), before the roofs are given up
+  // (card RM9.687); the view without them is then counted both ways too. What fits band by band is drawn as it was. So a
+  // view is counted at most six times, twice where it has no pitched roof, each time up to the limit and no further.
   let looks = 0;
-  const prepared: PreparedView = {};
-  const fits = (of: CollectedMesh | undefined): of is CollectedMesh => {
-    if (!of) return false;
-    looks = viewLooks(of.solids, view, MAX_VIEW_LOOKS, undefined, prepared);
+  let prepared: PreparedView = {};
+  const fits = (of: CollectedMesh, near: boolean, costs?: ViewCosts): boolean => {
+    prepared = near ? { near } : {};
+    looks = viewLooks(of.solids, view, MAX_VIEW_LOOKS, costs, prepared);
     return looks <= MAX_VIEW_LOOKS;
   };
   const whole = withRoofs(built);
-  const roofed = whole ? [withDetails(built), whole] : [];
-  // Only the last attempt can refuse. A discarded roof or an invisible stair cannot be its cause.
+  const roofed = whole ? [withDetails(built), whole].filter((of) => of !== undefined) : [];
+  const shownOf = roofed.find((of) => fits(of, false)) ?? roofed.find((of) => fits(of, true)) ?? built;
+  // Only the view without its roofs can be refused. A discarded roof or an invisible stair cannot be its cause.
+  // The costs are the first count's of it, and so is what they are a share of.
   const costs: ViewCosts = {};
-  let shownOf = roofed.find(fits) ?? built;
-  if (shownOf === built) looks = viewLooks(built.solids, view, MAX_VIEW_LOOKS, costs, prepared);
-  // The costs are the first count's, and so is what they are a share of. That count refuses nothing, and is not said.
-  const counted = looks;
+  let counted = 0;
   const tooLarge = (count?: number) =>
     refuse(
       "E3D_VIEW_TOO_LARGE",
       `this view takes ${count === undefined ? "more looks than" : `${count} looks, over`} the limit of ${MAX_VIEW_LOOKS}; nothing is drawn. ${sizeAdvice(costs, prepared.near || count === undefined ? counted : count)}`,
     );
-  // Over it all three ways, the view is worked out near what changes, in the same order (`near.ts`, card RM9.668): never
-  // where one of them fits, so what a view drew before it still draws.
-  if (counted > MAX_VIEW_LOOKS) {
-    prepared.near = true;
-    const found = [...roofed, built].find(fits);
-    if (!found) return tooLarge();
-    shownOf = found;
+  if (shownOf === built && !fits(built, false, costs)) {
+    counted = looks;
+    if (!fits(built, true)) return tooLarge();
   }
   const roofsDrawn = shownOf !== built;
   const zero = zeroOf(scene, storeys);

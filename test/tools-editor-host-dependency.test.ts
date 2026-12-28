@@ -115,6 +115,16 @@ suite("a heavier frame on the shared room door", () => {
   const after = withFile(flat, DOORS, HEAVIER);
   const event = eventFor("heavier-frame", flat, DOORS, HEAVIER, TOOL);
 
+  it("counts the existing unhosted entry door once when the shared frame changes", () => {
+    const src = swap(flat.files[ENTRY]!, "wall exterior hinge", "wall nosuch hinge");
+    const base = withFile(flat, ENTRY, src);
+    const round: Round = open(base).handle(eventFor("frame", base, DOORS, HEAVIER, TOOL));
+    expect(round.still.filter((d) => d.code === "W_DOOR_OFF_WALL")).toEqual([
+      expect.objectContaining({ message: expect.stringContaining("d_entry") }),
+    ]);
+    expect(round.still.map((d) => d.code)).toContain("W_NO_ENTRANCE");
+  });
+
   it("opens one round for the two doors made from it, and agrees with the whole plan worked out again", () => {
     const host = open();
     const round: Round = host.handle(event);

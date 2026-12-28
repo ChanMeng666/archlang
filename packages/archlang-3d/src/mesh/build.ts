@@ -3040,9 +3040,10 @@ function levelNodes(
       for (const x of cutOf(o)) {
         const sill = Math.min(sillOf(o), head, builtTop(w, x));
         if (sill > start) shells.push(prism(x.poly, e + start, e + sill, splitsHere));
-        // Fill the slab band over a short door, retaining any taller projecting host.
+        // Fill the slab band over a short door, retaining any taller projecting host. A doorway that starts in a
+        // storey over this one opens a slab further up: the one over this wall is there (card RM9.666).
         const end =
-          o.on?.top !== undefined && above && !o.on.slab
+          o.on?.top !== undefined && above && !o.on.slab && !o.on.from
             ? Math.max(builtTop(w, x), Math.min(w.height, above.elevation - e))
             : builtTop(w, x);
         if (head < end) shells.push(prism(x.poly, e + head, e + end, split || deep ? splitsHere : undefined));

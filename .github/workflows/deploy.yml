@@ -47,6 +47,9 @@ permissions:
   contents: read
 
 jobs:
+  # Twice the longest successful job in the 30 days to 2026-12-28, rounded up
+  # to whole minutes, with a 15-minute floor. Authorize 9s, docs 4m23s,
+  # playground 28m05s, MCP 1m54s. A cancelled checkout sets no precedent.
   # This job has no production credentials and runs before any repository checkout. Automatic
   # deploys consume the exact successful CI push commit. Requested redeploys consume GitHub's
   # default-branch event SHA, then independently require successful push CI for that exact commit.
@@ -55,6 +58,7 @@ jobs:
     name: Authorize exact green main commit
     if: ${{ github.event_name == 'repository_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       actions: read
       contents: read
@@ -118,15 +122,18 @@ jobs:
     # Holds the Cloudflare credentials: the `production` environment admits only `main`.
     environment: production
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.minutes }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: docs
+            minutes: 15
             dir: docs-site
             build: docs:build
             url: https://archlang.uk
           - name: playground
+            minutes: 57
             dir: playground
             build: playground:build
             url: https://playground.archlang.uk
@@ -318,9 +325,10 @@ jobs:
     # Holds the Cloudflare credentials: the `production` environment admits only `main`.
     environment: production
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
-      actions: read # find the previous green push run of CI on main, the diff base below
+      actions: read # find the last successful MCP upload in this workflow
     steps:
       - name: Check Cloudflare credentials are set
         env:
@@ -344,31 +352,60 @@ jobs:
           AFTER: ${{ needs.authorize.outputs.sha }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-          RUN_CREATED: ${{ github.event.workflow_run.created_at }}
-          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
         run: |
+          set -euo pipefail
+          # A Deploy run's head_sha can be newer than the CI commit authorized above.
+          # Read that exact SHA from a successful MCP upload. Walk past explicit skips
+          # only. Bound the lookback, and deploy again if the history is uncertain.
+          deployed() {
+            local since runs id retry result
+            # A re-run can repeat just one job, leaving upload evidence from a different attempt.
+            [ "$GITHUB_RUN_ATTEMPT" = 1 ] || return 1
+            # GitHub allows re-runs for 30 days and lists them by original creation time.
+            # Read a day extra. Reject incomplete pages, overlapping ids and the search cap.
+            since=$(date -u -d '31 days ago' +%FT%TZ) || return 1
+            runs=$(gh api "repos/$REPO/actions/workflows/deploy.yml/runs?branch=main&created=%3E%3D$since&per_page=100" \
+              --paginate --slurp | jq -er --arg current "$GITHUB_RUN_ID" '
+                [.[].workflow_runs[]] as $all | ($all | length) as $n
+                | select($n < 1000 and all(.[]; .total_count == $n) and ($all | unique_by(.id) | length) == $n)
+                | $all | map(select((.id | tostring) != $current) | .updated_at |= fromdateiso8601)
+                | select(all(.[]; (.id | type) == "number" and (.run_attempt | type) == "number" and .run_attempt >= 1))
+                | select((unique_by(.updated_at) | length) == length)
+                | (map(select(.run_attempt > 1) | .updated_at) | max // 0) as $retry
+                | sort_by(.updated_at) | reverse | .[:10][]
+                | if .conclusion == "success" and .run_attempt == 1 then "\(.id) \($retry)" else "unknown" end') || return 1
+            # Bound job lookups as before. Every candidate still sees the latest retry on ANY page.
+            while read -r id retry; do
+              [[ "$id" =~ ^[0-9]+$ ]] || return 1
+              result=$(gh api "repos/$REPO/actions/runs/$id/jobs" | jq -er --argjson retry "$retry" '
+                select(.total_count == (.jobs | length))
+                | [.jobs[] | select(.name == "Deploy mcp (scripted Worker)" and .conclusion == "success")
+                 | .steps[] | select(.name | startswith("Deploy MCP at "))]
+                | if length != 1 then empty
+                  elif .[0].conclusion == "skipped" then "skip"
+                  elif .[0].conclusion == "success" then
+                    .[0] | select((.completed_at | fromdateiso8601) > $retry)
+                    | .name | ltrimstr("Deploy MCP at ") | select(test("^[0-9a-f]{40}$"))
+                  else empty end') || return 1
+              if [ "$result" != skip ]; then echo "$result"; return 0; fi
+            done <<< "$runs"
+            return 1
+          }
+
           if [ "$EVENT" = "repository_dispatch" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"; echo "requested redeploy: deploying"; exit 0
           fi
-          # A workflow_run event carries no push `before`. The base is the head of the previous green
-          # push run of CI on main: the last commit whose push CI was green, so a change in a push
-          # whose own CI was red is still seen here. No such run, an API error, or a base that is not
-          # an ancestor of this commit deploys.
-          BEFORE=$(gh api "repos/$REPO/actions/workflows/$WORKFLOW_ID/runs?branch=main&event=push&status=success&per_page=50" \
-            | jq -r --argjson id "$RUN_ID" --arg created "$RUN_CREATED" \
-              '[.workflow_runs[] | select(.id != $id and .conclusion == "success" and .created_at < $created)][0].head_sha // empty' \
-            || true)
-          echo "previous green push run of CI on main: ${BEFORE:-none}"
-          if [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null \
+          if ! BEFORE=$(deployed) || ! [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]] \
             || ! git merge-base --is-ancestor "$BEFORE" "$AFTER"; then
-            echo "run=true" >> "$GITHUB_OUTPUT"; echo "no comparable previous commit: deploying"; exit 0
+            echo "run=true" >> "$GITHUB_OUTPUT"; echo "no comparable deployed commit: deploying"; exit 0
           fi
-          if git diff --name-only "$BEFORE" "$AFTER" \
-            | grep -E '^(packages/mcp-worker/|packages/mcp/|src/|spec\.llm\.md$|llms-full(\.mcp)?\.txt$|schemas/|grammars/|package\.json$|package-lock\.json$|tsup\.config\.ts$)'; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
+          echo "last deployed MCP commit: $BEFORE"
+          # Only a successful, empty diff can skip. A rename out of a bundled path is a deletion.
+          if git diff --quiet --no-renames "$BEFORE" "$AFTER" -- packages/mcp-worker/ packages/mcp/ src/ \
+            spec.llm.md llms-full.txt llms-full.mcp.txt schemas/ grammars/ package.json package-lock.json tsup.config.ts; then
             echo "run=false" >> "$GITHUB_OUTPUT"; echo "nothing the hosted MCP server bundles changed: skipping"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
           fi
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -394,7 +431,7 @@ jobs:
         # pinned for reproducibility in a token-bearing job; the same pin as the sites
         run: npm i -g wrangler@4.151.3
 
-      - name: Deploy to Cloudflare
+      - name: Deploy MCP at ${{ needs.authorize.outputs.sha }}
         id: deploy
         if: steps.changed.outputs.run == 'true'
         working-directory: packages/mcp-worker

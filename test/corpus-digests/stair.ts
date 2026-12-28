@@ -84,7 +84,7 @@ export const STAIR = digestTable("STAIR", [
   ["b2dfa7bf89fb87cfe0b33db7c607ac396886e2a6059dc78774d0f4f84d02e4b8", "examples/museum-wing.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was f85ce352). RM1.3c: museum-wings' two main leaves are one doorway (was 7166f761). net room stamps and basis note (was e19d0a54)
-  ["a47006460d3e5afb2cbe9f8efe3de14edd0f87f1149a6b3d73f744bfc3061649", "examples/museum-wings.arch"],
+  ["00bc52ac3fb6d13b7f91311a301becb15b0d52197e50066689c4e33cc032abc2", "examples/museum-wings.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was febb18fe). RM9.469: overlay walk goes round columns (was e6d0fbe1); Net stamp precision (was e6d0fbe1). net room stamps and basis note (was 0f549bd3); CO.1: the example writes its 5 snapped `against` sizes out (+65 bytes), so only spans and the steps of the written clauses (+10) moved; see the header of test/block-stair-byte-identity.test.ts (was 8acbd708); RM9.45 round 4: half-up net rounding (was 7ac27bb8); see the header of test/corner-window-byte-identity.test.ts (was 8acbd708); see the header of test/floor-materials-byte-identity.test.ts (was 8acbd708); see the header of test/gaps-byte-identity.test.ts (was 8acbd708); see the header of test/shared-grid-byte-identity.test.ts (was 8acbd708); see the header of test/sheet-text-byte-identity.test.ts (was 8acbd708); see the header of test/slab-clear-byte-identity.test.ts (was 8acbd708); see the header of test/void-rail-byte-identity.test.ts (was 8acbd708); see the header of test/window-kinds-byte-identity.test.ts (was 8acbd708)
   ["0c1b919c0696a0baab5b8596bd03f8a5e386cdefd568a26c93dab29f2fce0aa7", "examples/museum.arch"],
@@ -113,7 +113,7 @@ export const STAIR = digestTable("STAIR", [
 
   // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 053446cf); RM9.299: fridge redrawn (was 20556d68); Net stamp precision (was 9b357ee5). single rounding of room stamps (was 20556d68); net room stamps and basis note (was 5a6702b7); CV08 (was bd6056a8): example source edited (sofa turned to face the room); CV11-examples (was 4cf26b4a): example source edited (hob landings added)
   // RM9.667: round deducted stamps once (was 26580119).
-  ["0ca6667d68c12d5b3ae002338cf58ce689895dab5d4f703d006775037ddb98ba", "examples/terrace-row.arch"],
+  ["5b92c849e5029a36df45aa03746552fa07ac47615a72bb2eb35efd5edf523834", "examples/terrace-row.arch"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 52ec13a3). net room stamps and basis note (was 267462f9)
   ["1b3933fd924fff81ac68fc2ac114466c6981bc3e967ed387d5c10a0f43e6baf3", "examples/themed.arch"],
@@ -507,7 +507,7 @@ export const STAIR = digestTable("STAIR", [
   ["d9207297063971502576c2960bfe1bd67c2498e53f140fb46c2633fb75118ce4", "plans:instances"],
 
   // net room stamps and basis note (was 04225c59); CV-F1 (was fc878a60): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-  ["adfe00b84d2356bc52d9f682fb768df6c4fc43e1471fd3466478401eb15a6a8b", "plans:open-instances"],
+  ["3b2bcbadcb49e3125fe0a7b06938691bf499115cefb2e8457cbee2f5d86d3b11", "plans:open-instances"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 50da7255). net room stamps and basis note (was 51afd9a7); SR7.1c (was 3aaa811b; SVG only: the 100 thickness figure leaves the boundary `open between a and b` voids whole, which the drawing does not show, for the drawn b|c wall; with that fix off the old digest returns); SR7.38 (was af558fd3; thickness figure outside its unchained wall); SR7.37 (was 3eb57e6f; tag fill); CV-F1 (was 3242407c): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["f18152fb316ea3f7f4172c720a76e55402e0c93a8bb8839418688e91fba8a7f6", "plans:open-plan"],

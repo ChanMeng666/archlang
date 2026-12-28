@@ -115,7 +115,8 @@ function pastRoof(ctx: LintContext, v: RStair, r: StairUnderRoof, level: string)
     ...ctx.at(v),
     message:
       `${opening}: the ${r.roof.unlined ? "roof" : "roof's lining"}${level} ` +
-      `meets this floor on ${several ? "the lines" : "the line"} ${listOf(r.past.map(lineWords))}, and ${which}, where there is no headroom at all.`,
+      `meets this floor on ${several ? "the lines" : "the line"} ${listOf(r.past.map(lineWords))}, and ${which}, ` +
+      (r.remoteVoid ? "where this roof gives no headroom." : "where there is no headroom at all."),
     hints: [
       `Move \`${v.id}\` and its void on every storey it is drawn on to where the roof is above this floor${r.roof.from === r.roof.onto ? "." : ", or give this `level` its own `roof` over the stair: a storey's own roof is read first."}`,
       ...(r.roof.unlined

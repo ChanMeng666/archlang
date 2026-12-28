@@ -458,14 +458,14 @@ const BASELINE: [string, string][] = [
 
   ["examples/showcase/riverside-house.arch", "12b7a314082521d4e962eb6147fa04fe183a8026b5c3610a0bad563d5abf0a7e"], // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 45c0cf1c). RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was f1fc41f4)
 
-  ["examples/showcase/row-houses.arch", "b1b87fc501aba6162832e1c3ff0f31abd04346f5d168d1e6764d210de4447c7e"], // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 6caf14b6). RM9.516: a default sill is marked `sill_default` (was 50db4aeb). RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 9206a924).
+  ["examples/showcase/row-houses.arch", "adb14080f35733fcd45ecd527fd39441e6de61159d59703c13f7181d3d7a3471"], // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 6caf14b6). RM9.516: a default sill is marked `sill_default` (was 50db4aeb). RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 9206a924).
 
   ["examples/showcase/studio-office.arch", "736dc9fa6d5bccd64b67b21ed607d9ed3e12671b65e386ff7c57ef118146642a"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was dc70e2df). RM9.516: a default sill is marked `sill_default` (was 213a1358)
 
   ["examples/studio.arch", "87d6a33e8c1778b23a4224d0b4c10758e184ffd6a37cce5bf7b9a9aeeee927e5"],
 
   // RM9.667: round deducted stamps once (was 01e4978e).
-  ["examples/terrace-row.arch", "3e6b259cc381111edf892eab2436a7d2ef6e2d3b9c324c05f8f57ae55c9f019d"], // RM1.5b: a printed negative half rounds away from zero (was a62dd144)
+  ["examples/terrace-row.arch", "c3522415cdce4221d0f5e1ab8df6f4d6ea81d0cabaf11c9a1df4a1511c0848e3"], // RM1.5b: a printed negative half rounds away from zero (was a62dd144)
 
   ["examples/themed.arch", "6577551e2fdb51b091041e47576c32fffbdf9ccae3f98dae58e293fdb69effea"], // RM1.5b: a printed negative half rounds away from zero (was 0fcc4e60)
 
@@ -490,7 +490,7 @@ const BASELINE: [string, string][] = [
 
   [
     "test/fixtures/corner-window/corner-window.arch",
-    "2d052a1e159223c9a44e3881ab0bd015ae467bc528317a71f5bf8df591d239c7", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5ac896e0). RM9.516: a default sill is marked `sill_default` (was bc8fa037)
+    "c2cd4b32ceaa44ed93b13d9c42c6335ab7412e80f09a591c20f2d9ae1255f044", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5ac896e0). RM9.516: a default sill is marked `sill_default` (was bc8fa037)
   ],
 
   ["test/fixtures/dense-bays.arch", "f8b2c12aea6a7160100ddc41df7292bff1f0e5da85d4bd664485c1b080faf6cd"], // RM1.5b: a printed negative half rounds away from zero (was 1d13d546)

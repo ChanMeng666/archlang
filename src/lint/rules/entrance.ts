@@ -221,6 +221,7 @@ export const noEntrance: LintRule = {
     const graph = access();
     const reachedByShaft = building.arrivalRooms.length > 0;
     if (graph.closed_ground_omitted) ctx.skip("closed-ground-budget");
+    if (graph.walled_courts_omitted) ctx.skip("walled-courts-budget");
     if (!graph.hasEntrance && !reachedByShaft) {
       const named = (building.storeyCount ?? 1) > 1 && ir.level !== undefined;
       // A door that opens onto water, or onto ground shut off from the street, exists (backlog 4.5, RM1.3e): say so

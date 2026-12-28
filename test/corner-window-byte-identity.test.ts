@@ -225,7 +225,7 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   // net room stamps and basis note (was 68aed91c); CV-F1 (was a039c78e): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["inline:opening-between", "f89f9460a1ddb089203801501e38f5f45e0c6f6b75107d907f76bb5d2166245e"],
   // net room stamps and basis note (was 25438c61)
-  ["inline:windows-through-a-frame", "17904f2ed397efc83515dbadc86b828a9f8cd5652a33532cda4c4a4d0f7df4f8"],
+  ["inline:windows-through-a-frame", "3bc76d6037b09b42dd3e922ec5da6b682620f5b04375720e89f3ecb29330e0dc"],
 ]);
 
 /** AF7 (RM-D69): `main`'s digest of each row AF7 re-measured. The law's own digest body, with AF7's
