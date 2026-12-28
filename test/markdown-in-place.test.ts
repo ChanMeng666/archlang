@@ -9,6 +9,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import MarkdownIt from "markdown-it";
 import { describe, expect, it } from "vitest";
 import { extractArchBlocks } from "../src/index.js";
 import { applyEdits, inPlaceEdit, inPlaceImageTarget, isInPlaceImageTarget } from "../src/markdown.js";
@@ -150,6 +151,38 @@ function snapshot(dir: string): Record<string, string> {
   for (const f of readdirSync(dir).sort()) out[f] = sha256Hex(readFileSync(join(dir, f)));
   return out;
 }
+
+describe("CLI — md output", () => {
+  const text = `\`\`\`arch\n${PLAN("Hall")}\n\`\`\`\n`;
+
+  it("keeps the summary out of streamed Markdown and silences it with -q", async () => {
+    const { dir } = docDir("d.md", text);
+    for (const quiet of [false, true]) {
+      const r = await runArch(["md", "d.md", "-o", "-", ...(quiet ? ["-q"] : [])], { cwd: dir });
+      expect(r.status).toBe(0);
+      expect(r.stdout).toBe("![Floor plan 1](out-1.svg)\n");
+      expect(r.stderr).toBe(quiet ? "" : "✓ d.md → - (1 block, 1 rendered)\n");
+      expect(readFileSync(join(dir, "out-1.svg"), "utf8")).toMatch(/^<svg /);
+    }
+  });
+
+  it("writes a CommonMark image whose URL resolves to the unescaped file", async () => {
+    const { dir } = docDir("d.md", text);
+    const name = "A B(1)#图";
+    const r = await runArch(["md", "d.md", "-o", `${name}.md`], { cwd: dir });
+    expect(r.status).toBe(0);
+    expect(r.stderr).toBe("");
+    expect(r.stdout).toBe(`✓ d.md → ${name}.md (1 block, 1 rendered)\n`);
+    const md = readFileSync(join(dir, `${name}.md`), "utf8");
+    expect(md).toBe("![Floor plan 1](A%20B%281%29%23图-1.svg)\n");
+    const html = new MarkdownIt("commonmark").render(md);
+    const url = new URL(/<img src="([^"]+)"/.exec(html)![1]!, "https://example.org/");
+    expect(url.hash).toBe("");
+    const file = decodeURIComponent(url.pathname.slice(1));
+    expect(file).toBe(`${name}-1.svg`);
+    expect(readFileSync(join(dir, file), "utf8")).toMatch(/^<svg /);
+  });
+});
 
 describe("CLI — md --in-place (EMB.15)", () => {
   it("two runs: the second changes no byte; editing one block rewrites only its image", async () => {

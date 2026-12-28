@@ -176,7 +176,12 @@ export function renderCliReference(): string {
     "",
     "## Output formats",
     "",
-    "`-f <format>` on `compile`, `batch`, `md` and `preview`.",
+    "| Command | Output format flag |",
+    "| --- | --- |",
+    ...m.commands.flatMap(({ name, flags }) => {
+      const format = flags.find((f) => f.alias === "-f");
+      return format ? [`| \`${name}\` | ${codeCell(flagSignature(format))} |`] : [];
+    }),
     "",
     "| Format | Dependency |",
     "| --- | --- |",

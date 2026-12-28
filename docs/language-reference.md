@@ -3019,8 +3019,9 @@ Exterior walls come first. The next group, "interior", lists both `partition` an
 the same figure. Other categories follow in source order under the names you gave
 them. The line includes sloped and curved walls and omits walls marked `status demolish`.
 It starts at the building's left corner or just past the first axis line there.
-It breaks at a `·` when it does not fit before
-the next axis line. In a garden that fills the place below the chains it goes under
+It breaks at a `·` to fit before the next axis line. If a group is too wide
+even on its own row, the list can wrap between thicknesses. The group name
+stays with the first number. In a garden that fills the place below the chains it goes under
 the drawing. On a `paper` sheet with no height left for it, it stands at the left end of the
 overall dimension's row instead, so it never makes the page outgrow its paper and
 never changes the scale. When no place is clear, the call-outs stay beside their
@@ -5007,7 +5008,7 @@ the four kinds stay in the report below.
 | `keep` | a `keep` that reads an axis, another storey, the lot or a flattened instance; every other one is a row of `keeps` |
 | `poche hatch` | `scale` or `angle` on a wall of the default `poche` material |
 | `door landing` | a door's `on <stair>.landing`: the document lists the stair's landings (`verticals`) and has no field for which door stands on one, so the door comes back on the floor, at its own height |
-| `opening host` | which wall a door, window or opening stands in. The document writes the point and wall category, so another wall of that category at the same point can take the opening on import. The report also covers a demolished host replaced by a wall of another category, or an exported category that names the demolished wall by id, which makes the compiler reject the opening. The outer ring derived by `walls from rooms` always has the id `exterior`. An opening in a carried instance (`components`/`instances`) is named by its plan id (`u.o`). A flattened instance's openings are covered by `place` |
+| `opening host` | which wall a door, window or opening stands in. For a hosted opening, the document writes the point and wall category, so another wall of that category at the same point can take the opening on import. If no wall matched the requested category, the document omits that restriction. The report includes an opening that had no host and gains one on import. It also covers a demolished host replaced by a wall of another category, or an exported category that names the demolished wall by id, which makes the compiler reject the opening. The outer ring derived by `walls from rooms` always has the id `exterior`. An opening in a carried instance (`components`/`instances`) is named by its plan id (`u.o`). A flattened instance's openings are covered by `place` |
 | `dim radius` | under `dims auto overall`, `rooms` or `all`, that a `dim radius` measures an arc: the document writes it as two points and its text, so `dims auto` draws the same radius a second time. `ids` names the walls |
 | `circle` | a circular room: the document keeps its 48-sided polygon |
 | `label at` | a room's `label … at` position |
@@ -5015,7 +5016,7 @@ the four kinds stay in the report below.
 | `opening order` | on a plan that `place`s a component at its root, a door, window or opening written before a root `walls from rooms` whose `open` clause derives an opening: the way back writes the statement first, so the derived opening comes back before it. `ids` names the openings. Everywhere else `walls_from_rooms.after_openings` says how many openings the statement comes after |
 | `outdoor order` | an `outdoor` written before a `room`: the document lists the ground after the rooms |
 | `fence order` | a `fence` written before a `furniture` or a `column`: the document lists the fences after them |
-| `snap warnings` | the compile's `W_GRID_SNAPPED` warnings, counted as it lists them: the document holds sizes and positions as the plan draws them, so nothing is left for `grid` to move on the way back. One warning may cover both sides of a size, or a catalogued size the plan never wrote; a room's position that moved gives none |
+| `snap warnings` | `W_GRID_SNAPPED` warnings lost on import. The document normally stores sizes and positions after snapping. If `grid` snaps a default furniture dimension to zero against a wall or room edge, the document keeps the placement clause and omits the size. Recompiling repeats the warning, so the report excludes it. One warning may cover both dimensions or a default size. Snapping a room's position gives no warning |
 | `unknown materials` | the compile's `W_UNKNOWN_MATERIAL` warnings: a wall `material` or a room `floor` the language does not know draws as none, and the document has none. A compile lists at most 500 diagnostics, and a warning past them is not counted here either |
 | `auto id` | that an id was made by the resolver, not written: the document writes every id, so ids the plan did not write come back as written ids |
 | `place` | a `place`d instance the record cannot hold (a nested `place`, a component from an `import`), exported flattened, and one that drew nothing. One carried as `components`/`instances` is not reported |
@@ -6111,7 +6112,9 @@ to branch on a change.
   and (when known) `line`/`col`.
 - `warnings` are advisory (e.g. *door does not lie on any wall*, *rooms overlap*)
   and do not block rendering.
-- `errors`/`warnings` are **projections** of `diagnostics` — kept for back-compat.
+- `errors` and `warnings` are projections of `diagnostics`. For an imported module, the optional
+  `file` names the module and `line` and `col` count from its start. Without `file`, positions
+  refer to the entry source. A report with no known position omits both numbers.
 - `scene` is the backend-neutral {@link Scene} IR — the geometry computed once and
   shared by every backend.
 

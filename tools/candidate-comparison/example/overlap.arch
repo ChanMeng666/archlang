@@ -1,0 +1,6 @@
+plan "Two rooms covering the same floor" {
+  units mm
+  wall id=shell exterior thickness 240 { (0,0) (12000,0) (12000,8000) (0,8000) close }
+  room id=west at (0,0) size 12000x8000 label "West"
+  room id=east at (0,0) size 12000x8000 label "East"
+}

@@ -185,6 +185,28 @@ suite("every coordinate and length is held, wherever it is written", () => {
     }, 60_000);
   }
 
+  it.each(["cw", "ccw"])(
+    "checks the outer face of a shallow %s arc and keeps soil relative to its centreline",
+    (dir) => {
+      const curved = (r: number, marker = "") =>
+        compile(plan(`wall id=w exterior thickness 200 ${marker} { (0,0) arc (4000,0) radius ${r} ${dir} }`), {
+          noCache: true,
+        });
+      const edge = curved(33554332);
+      expect(edge.diagnostics).toEqual([]);
+      expect(edge.svg).toContain(" A 33554432 33554432 ");
+      for (const r of [33554333, 33554432, 33554433]) {
+        const out = curved(r);
+        expect(out.diagnostics.map((d) => d.code)).toEqual(["E_OUT_OF_RANGE"]);
+        expect(out.diagnostics[0]!.message).toContain(`${r + 100} mm`);
+        expect(out.svg).toBe("");
+      }
+      expect(curved(33554132, "retaining right").diagnostics).toEqual([]);
+      expect(curved(33554133, "retaining right").diagnostics.map((d) => d.code)).toEqual(["E_OUT_OF_RANGE"]);
+      expect(curved(33554332, "status demolish retaining left").diagnostics).toEqual([]);
+    },
+  );
+
   it("an `axes` position past the range is reported (at the block: a literal has no span)", () => {
     const src = plan(R, `axes { x at 0, ${P} y at 0, 8000 }\n`);
     expect(surfaces(src).codes).toEqual(["E_OUT_OF_RANGE"]);

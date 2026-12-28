@@ -1,9 +1,13 @@
 /** onError: 'svg' (opt-in error card). */
 
+import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderCompileErrorSvg } from "../src/backends/error-svg.js";
 import { compileWithoutErrorCard } from "../src/compile-memo.js";
 import { clearCache, compile, ERROR_CATALOG, renderErrorSvg } from "../src/index.js";
+import { runArch } from "./helpers/cli.js";
 
 /**
  * `onError: "svg"` — the opt-in error card (T2.1).
@@ -32,6 +36,47 @@ const VALID = `plan "ok" {
   wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
   room id=r1 at (0,0) size 4000x3000 label "Room"
 }`;
+
+describe("CLI error cards", () => {
+  it.each(['{"rooms":1}', "{"])("keeps invalid Plan JSON a source failure with a real card: %s", async (input) => {
+    const cwd = mkdtempSync(join(tmpdir(), "arch-schema-"));
+    const flags = ["compile", "-", "--from-json", "--error-svg"];
+    const check = await runArch([...flags, "--json"], { cwd, input });
+    expect(check.status).toBe(2);
+    expect(check.stderr).toBe("");
+    expect(readdirSync(cwd)).toEqual([]);
+    const file = await runArch([...flags, "--json", "-o", "card.svg"], { cwd, input });
+    expect(file.status).toBe(2);
+    expect(file.stderr).toBe("");
+    const card = readFileSync(join(cwd, "card.svg"));
+    expect(card.toString()).toMatch(/^<svg /);
+    expect(card.toString()).toContain("E_JSON_SCHEMA");
+    const facts = { ok: false, error_kind: "source", bytes: card.length, diagnostics: [{ code: "E_JSON_SCHEMA" }] };
+    expect(JSON.parse(check.stdout)).toMatchObject({ ...facts, written: false });
+    expect(JSON.parse(file.stdout)).toMatchObject({ ...facts, output: join(cwd, "card.svg") });
+    const stream = await runArch([...flags, "-o", "-"], { cwd, input });
+    expect(stream.status).toBe(2);
+    expect(stream.stdout).toBe(card.toString());
+    expect(stream.stderr).toContain("error[E_JSON_SCHEMA]");
+  });
+
+  it("includes the PNG card's glyph loss after the original source error", async () => {
+    const input = 'plan "P" { import "🦉.arch" as foo }';
+    const args = ["compile", "-", "-f", "png", "--error-svg"];
+    const json = await runArch([...args, "--json=brief"], { input });
+    expect(json.status).toBe(2);
+    expect(json.stderr).toBe("");
+    const { diagnostics, written, error_kind } = JSON.parse(json.stdout);
+    expect(written).toBe(false);
+    expect(error_kind).toBe("source");
+    expect(diagnostics[0].code).toBe("E_IMPORT_NOT_FOUND");
+    expect(diagnostics.at(-1)).toMatchObject({ code: "W_GLYPH_UNSUPPORTED", severity: "warning" });
+    const r = await runArch([...args, "-o", "-"], { input });
+    expect(r.status).toBe(2);
+    expect(r.stdout).toMatch(/^�PNG\r\n/);
+    expect(r.stderr).toContain("warning[W_GLYPH_UNSUPPORTED]");
+  });
+});
 
 describe("onError: 'svg' (opt-in error card)", () => {
   it("default (no onError) leaves svg empty on a broken plan — the invariant", () => {
