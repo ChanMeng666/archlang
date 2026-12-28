@@ -302,7 +302,7 @@ for (const { level, svg } of negative) {
 // separate from a landing whose level is unknown. Never fill in a refused view from the mesh.
 const crowded = source.replace(
   "    wall id=n",
-  `    for i in 0..400 {
+  `    for i in 0..800 {
       wall partition thickness 100 height (1000 + i * 5) { (5000 - i * 300,i * 7) (5000 - i * 300,3000 + i * 7) }
     }
     wall id=n`,

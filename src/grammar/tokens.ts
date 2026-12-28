@@ -197,6 +197,9 @@ export const ATTRIBUTE_KEYWORDS = [
   // `section … look <compass>` (RM6.1): read only after a section mark's second point, so
   // contextual like `slab`: `let look = 1` keeps parsing.
   "look",
+  // Contextual statement prefix, so expect() and expect = ... remain legal.
+  "expect",
+  "reason",
   // `datum level <n>` (BW11): a plan setting read only when `level` and a number follow it, so
   // contextual like `sheet`, never a `STATEMENT_STARTS` word: `room id=datum` and `let datum = 1`
   // keep parsing.
@@ -218,6 +221,9 @@ export const ATTRIBUTE_KEYWORDS = [
   // `tri` a line inside it, read only there, so `room id=terrain` and `let tri = 1` keep parsing.
   "terrain",
   "tri",
+  // `zone <id> ["Label"] fill "#rrggbb" { … }` (RM9.80b): read only in a `zone` header, on its line, so
+  // contextual: `zone fill { … }` and `let fill = 1` keep parsing.
+  "fill",
   // `roof … ridge x|y | rise <side> pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]`: the declared
   // planes (sloped-ceilings design), clauses read only after a roof's outline; `roof … edges <word>…
   // pitch <deg> [eaves <mm>]` (RM9.140) names each edge instead.
@@ -708,7 +714,8 @@ export const TOKEN_TEXT = {
  * (`test/import-openplan3d.test.ts`). The three floor words of RM8.7 are not keywords at all.
  *
  * `retaining` (BW15.4) is read only after a wall's head clauses, so it is no reserved word either;
- * nor are `terrain` and `tri` (BW15.2), read only inside a `site` block.
+ * nor are `terrain` and `tri` (BW15.2), read only inside a `site` block, or `fill` (RM9.80b), read only in a
+ * `zone` header and never offered for a misspelt word outside one.
  *
  * Nor are four older clause words (RM9.111): `datum` (a plan setting read only before `level` and a
  * number, and a `site` field), `ground` (a `site` field), `sheet` (read only before `text {`) and
@@ -744,6 +751,7 @@ export const UNRESERVED_KEYWORDS: readonly string[] = [
   "load_bearing",
   "terrain",
   "tri",
+  "fill",
   "datum",
   "ground",
   "sheet",
@@ -795,6 +803,8 @@ export const STATEMENT_STARTS: readonly string[] = [
   "notes",
   // `keep <form> [grade]` (ADR 0033): a body statement, legal wherever a statement is.
   "keep",
+  // A prefix in any statement body. In a value or target list the parser checks the following words.
+  "expect",
 ];
 
 /**

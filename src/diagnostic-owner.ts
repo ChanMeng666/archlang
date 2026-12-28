@@ -12,12 +12,16 @@ import type { FloorShape } from "./analyze/shared-floor.js";
 
 /** What was recorded of a diagnostic as it was raised. */
 export interface DiagnosticOwner {
+  /** Owning level when the warning appears on another floor. */
+  level?: number;
   /** The plan's id of the element it was raised on. */
   id?: string;
   /** The snapped clause, or the zero-based index in the written polygon, for impact. */
   snapClause?: "at" | "width" | "radius" | "vertices" | "exterior" | "partition" | number;
   /** The id of the other element it names, for one about two (`W_ROOM_OVERLAP`). */
   other?: string;
+  /** The non-owning member of a lint pair, regardless of declaration order. */
+  pairedWith?: string;
   /** For a finding about a piece of floor, which only sits on an element beside it: that floor. */
   floor?: FloorShape;
 }

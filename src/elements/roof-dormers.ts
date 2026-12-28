@@ -18,12 +18,13 @@
  * neighbours, before each.
  */
 
+import { halfWidths, type RoofSupport } from "../roof-ring.js";
 import type { Point, RoofDormer, RoofNode } from "../ast.js";
 import { heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
 import type { Span } from "../diagnostics.js";
 import { evaluateIn } from "../evaluator.js";
 import { chargeSteps } from "../expr.js";
-import type { RRoof, RRoofDormer, RRoofSurface, RWall } from "../ir.js";
+import type { RRoof, RRoofDormer, RRoofSurface } from "../ir.js";
 import { atDblDig, fmtMessage } from "../num-format.js";
 import type { ResolveCtx } from "../registry.js";
 import { maxOf, minOf } from "../many.js";
@@ -63,7 +64,7 @@ function hostRefusal(n: RoofNode): string | undefined {
 type Refuse = (why: string, span: Span | undefined, code?: "E_ROOF_PITCH" | "E_ROOF_CEILING") => undefined;
 
 /** `r`'s dormers, each refused one left out after its diagnostic. `r` carries its declared planes. */
-export function resolveDormers(n: RoofNode, id: string, ctx: ResolveCtx, r: RRoof, wall?: RWall): RRoofDormer[] {
+export function resolveDormers(n: RoofNode, id: string, ctx: ResolveCtx, r: RRoof, wall?: RoofSupport): RRoofDormer[] {
   const written = n.dormers!;
   const refuse: Refuse = (why, span, code) => {
     const d = {
@@ -111,7 +112,7 @@ function resolveOne(
   n: RoofNode,
   ctx: ResolveCtx,
   r: RRoof,
-  wall: RWall,
+  wall: RoofSupport,
   refuse: Refuse,
 ): { from: number; to: number; r: RRoofDormer } | undefined {
   const dir = n.slope!.dir as Axis;
@@ -133,6 +134,10 @@ function resolveOne(
       `has a dormer from ${fmtMessage(from)} to ${fmtMessage(to)}: write its smaller ${b} first, then the larger`,
       d.rangeSpan,
     );
+  if ("segments" in wall) chargeSteps(wall.points.length);
+  const halves = halfWidths(wall);
+  const cross = b === "x" ? 0 : 1;
+  const thickness = 2 * halves[1 - cross + 2 * which]!;
   const ends = wall.points.map((p) => p[b]);
   const [least, most] = [minOf(ends), maxOf(ends)];
   if (from < least - NOISE || to > most + NOISE)
@@ -180,9 +185,9 @@ function resolveOne(
       `has a dormer that would meet the roof ${fmtMessage(Math.round(deep))} mm in from the wall's outer face, at or past the ridge, ${fmtMessage(Math.round(Math.abs(ridge - face)))} mm in: lower its \`eaves\` or its \`pitch\``,
       d.eavesSpan,
     );
-  if (!(deep > wall.thickness + NOISE))
+  if (!(deep > thickness + NOISE))
     return refuse(
-      `has a dormer that meets the roof ${fmtMessage(Math.round(deep))} mm in from the wall's outer face, inside the ${fmtMessage(wall.thickness)} mm wall: raise its \`eaves\``,
+      `has a dormer that meets the roof ${fmtMessage(Math.round(deep))} mm in from the wall's outer face, inside the ${fmtMessage(thickness)} mm wall: raise its \`eaves\``,
       d.eavesSpan,
     );
   const foot = atDblDig(face + way * deep);
@@ -220,10 +225,10 @@ function resolveOne(
     ? way > 0
       ? minOf(reaches.map((q) => q.c0))
       : maxOf(reaches.map((q) => q.c1))
-    : face + way * wall.thickness;
+    : face + way * thickness;
   const across = lined.length
     ? [lined[0]!.ring[0]![b], lined[0]!.ring[2]![b]]
-    : [least + wall.thickness / 2, most - wall.thickness / 2];
+    : [least + halves[cross], most - halves[cross + 2]!];
   const [b0, b1] = [Math.max(from, across[0]!), Math.min(to, across[1]!)];
   const mainAt = (cc: number): number => maxOf(reaches.filter((q) => q.c0 <= cc && cc <= q.c1).map((q) => on(q, cc)));
   /** How far in the dormer changes the lining; undefined where it leaves it as it is. */

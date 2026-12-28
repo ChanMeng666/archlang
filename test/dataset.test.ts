@@ -4,13 +4,15 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe as vdescribe, expect, it } from "vitest";
-import { compile, describe as describePlan, lint, validateIntent } from "../src/index.js";
+import { compile, describe as describePlan, lint, resolvePlan, validateIntent } from "../src/index.js";
 import { CANARY, CANARY_COMMENT } from "../dataset/canary.js";
 import type { HoldoutIndex } from "../dataset/dedup.js";
 import { fingerprint, loadHoldout, normalizeText, structReject, textReject } from "../dataset/dedup.js";
+import { FAULT_FAMILIES, injectFault } from "../dataset/faults.js";
 import { DEFAULT_AUTHORING_ROWS, DEFAULT_REPAIR_ROWS, DEFAULT_SEED, generateAll } from "../dataset/generate.js";
 import { PUBLISHED, fidelityIndex, indexOfRows } from "../dataset/model-authoring/corpora.js";
 import { DEFAULT_BRIEF_SEED, buildBriefSet, manifestJsonl } from "../dataset/model-authoring/manifest.js";
+import { type PlanModel, allCodes, emit } from "../dataset/templates.js";
 import { recordTrajectory } from "../dataset/trajectory.js";
 
 /**
@@ -289,6 +291,105 @@ vdescribe("d. self-verification — a sample of rows re-verifies from scratch", 
       }
     }
   });
+});
+
+vdescribe("furniture in the repair split (RM9.677)", () => {
+  it.each(["furniture-through-wall", "combined"] as const)("%s keeps whole pieces inside in every family", (fault) => {
+    const rows = repairRows.filter((r) => r.id.includes(`-${fault}-`));
+    expect(rows.length).toBeGreaterThan(0);
+    for (const family of FAULT_FAMILIES[fault]) {
+      expect(
+        rows.some((r) => r.id.startsWith(`repair-${family}-`)),
+        family,
+      ).toBe(true);
+    }
+    const both = fault === "combined";
+    for (const r of rows) {
+      expect(r.fix_kind, r.id).toBe(both ? "both" : "repair");
+      const codes = allCodes(r.broken_source);
+      expect(codes, r.id).toContain(both ? "W_DOORWAY_BLOCKED" : "W_FURNITURE_WALL_COLLISION");
+      if (both) expect(codes, r.id).toContain("W_DOOR_OFF_WALL");
+      expect(allCodes(r.fixed_source), r.id).toEqual([]);
+
+      // All three template shells are rectangles. A clean lint alone
+      // used to accept a piece wholly outside, flush to the outer face.
+      const { ir } = resolvePlan(r.fixed_source);
+      expect(ir, r.id).not.toBeNull();
+      const shell = ir!.walls.find((w) => w.category === "exterior")!;
+      const pieces = ir!.elements.filter((e) => e.kind === "furniture");
+      expect(pieces, r.id).toHaveLength(1);
+      const { at, size } = pieces[0]!;
+      const xs = shell.points.map((p) => p.x);
+      const ys = shell.points.map((p) => p.y);
+      const half = shell.thickness / 2;
+      expect(at.x, r.id).toBeGreaterThanOrEqual(Math.min(...xs) + half);
+      expect(at.y, r.id).toBeGreaterThanOrEqual(Math.min(...ys) + half);
+      expect(at.x + size.w, r.id).toBeLessThanOrEqual(Math.max(...xs) - half);
+      expect(at.y + size.h, r.id).toBeLessThanOrEqual(Math.max(...ys) - half);
+    }
+  });
+
+  // The shell runs from (-1000,500) to (5000,5500). The near edge
+  // reaches the outer face except on the south: a 400 mm piece at
+  // that face would put its centre on the inside face. Cross by 50 mm.
+  it.each([
+    // Side, piece, thickness, original point, size, broken point, repaired point.
+    ["north", "chest", 200, [1000, 800], [1200, 700], [1000, 400], [1000, 600]],
+    ["east", "chest", 100, [4000, 2500], [700, 1200], [4350, 2500], [4250, 2500]],
+    ["south", "chest", 200, [1000, 4700], [1200, 400], [1000, 5150], [1000, 5000]],
+    ["west", "chest", 300, [-600, 2500], [1000, 700], [-1150, 2500], [-850, 2500]],
+    // A wardrobe at the north window would still block it after the push.
+    ["east", "wardrobe", 200, [3000, 800], [1200, 700], [3900, 800], [3700, 800]],
+    // This chest fits wholly within the window cut, so only the east wall is solid here.
+    ["east", "chest", 200, [3250, 800], [700, 700], [4400, 800], [4200, 800]],
+  ] as const)(
+    "crosses the %s wall with a %s and repairs to its inside face (%i mm)",
+    (_, category, thickness, [x, y], [w, h], [bx, by], [fx, fy]) => {
+      const base: PlanModel = {
+        family: "studio",
+        name: "Shifted studio",
+        grid: 50,
+        walls: [
+          {
+            kind: "exterior",
+            id: "ext",
+            thickness,
+            close: true,
+            points: [
+              { x: -1000, y: 500 },
+              { x: 5000, y: 500 },
+              { x: 5000, y: 5500 },
+              { x: -1000, y: 5500 },
+            ],
+          },
+        ],
+        rooms: [{ id: "r", at: { x: -1000, y: 500 }, size: { w: 6000, h: 5000 }, label: "Studio", uses: ["living"] }],
+        openings: [
+          {
+            kind: "door",
+            id: "d_main",
+            at: { x: 3600, y: 5500 },
+            width: 900,
+            wall: "exterior",
+            hinge: "left",
+            swing: "in",
+          },
+          { kind: "window", id: "win", at: { x: 3600, y: 500 }, width: 1000, wall: "exterior" },
+        ],
+        furniture: [{ id: "f", category, movable: true, at: { x, y }, size: { w, h } }],
+      };
+      expect(allCodes(emit(base))).toEqual([]);
+      const damaged = injectFault("furniture-through-wall", base)!.plan;
+      expect(damaged.furniture[0]!.at).toEqual({ x: bx, y: by });
+      const broken = emit(damaged);
+      expect(allCodes(broken)).toEqual(["W_FURNITURE_WALL_COLLISION"]);
+      const trajectory = recordTrajectory(broken);
+      expect(trajectory.fixKind).toBe("repair");
+      expect(allCodes(trajectory.fixedSource)).toEqual([]);
+      const piece = resolvePlan(trajectory.fixedSource).ir!.elements.find((e) => e.kind === "furniture");
+      expect(piece).toMatchObject({ at: { x: fx, y: fy }, size: { w, h } });
+    },
+  );
 });
 
 /**

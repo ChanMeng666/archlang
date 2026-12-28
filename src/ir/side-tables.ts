@@ -11,7 +11,7 @@
  * `stepsSpent` records what a resolution's meter counted, and `evaluationSteps` (`./side-table-reads.ts`) reads it back.
  */
 
-import type { Point } from "../ast.js";
+import type { NodeBase, Point } from "../ast.js";
 import type { Span } from "../diagnostics.js";
 import type { Standing } from "../host-spot.js";
 import type { CeilingFacts } from "../datum.js";
@@ -21,6 +21,15 @@ import type { KeepRecord, KeepResult } from "../keep.js";
 import type { WallGround } from "../terrain.js";
 import type { PaperOpeningTags } from "../opening-schedule.js";
 import type { ResolvedElement, ResolvedPlan, ROutdoor, RWall } from "./types.js";
+
+/** In expansion order, before demolition. No mutable match state in the resolution memo. */
+export interface ExpectedWarning {
+  element: ResolvedElement;
+  prefix: NonNullable<NodeBase["expectation"]>;
+}
+export const expectedWarnings = new WeakMap<ResolvedPlan, readonly ExpectedWarning[]>();
+/** A whole-statement deletion would leave this element's prefix behind, even on a miss. */
+export const prefixedElements = new WeakSet<ResolvedElement>();
 
 /**
  * A plugin's element the plugin froze or sealed, so it carries no `_plugin` mark (RM9.287): the

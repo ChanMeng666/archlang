@@ -156,7 +156,9 @@ the lining the roof declares (`ceiling`), where it is cut, as one thin line with
 it with sides assumed square to the slope, and a void in the floor above with plumb ones. Not drawn yet: the
 boards that close the sides of a wing's eaves; the sheet says so. Two pitched roofs that cross with no valley
 between them are not drawn, and the sheet names both. A view with too many sloping parts is drawn without those three,
-which the sheet then names (`section-roof-details-over-limit` in the ledger), and one with too many still is drawn without its pitched roofs, and says so. Where the lining alone is too much, the sheet leaves it out and says so
+which the sheet then names (`section-roof-details-over-limit` in the ledger), and one with too many still is drawn without its pitched roofs, and says so.
+A view over the limit even then is worked out a second way, which skips what is hidden and what has not changed
+with the height, and takes far fewer steps; it is refused if that is over the limit too. Where the lining alone is too much, the sheet leaves it out and says so
 (`section-roof-lining-over-limit`). If telling the seams of a curved wall from its edges is, every line is drawn
 (`section-curved-seams-over-limit`). Under a roof that is not drawn for that reason
 the walls, posts, doors and windows stop at one height, the lowest the roof comes over the outer walls,
@@ -188,8 +190,9 @@ lower than the house is taken for a yard and has no roof: write a `room` in it. 
 (`roof-open-to-sky`, with the `voids` it is open over and `under_voids_mm2`), what is roofed though the plan names no room there (`roof-over-no-room`, from 1 m², on a storey
 with a room or an `outdoor` surface), and where it could not be told (`roof-open-to-sky-unresolved`).
 It lies at the storey height, or on the tallest wall where all of them are lower, a chimney not counted. A flat roof you write with
-`eaves <mm>` and no pitch has its top at that height, and walls and posts keep their own. Any other flat
-`roof overhang` you write lies on the wall it follows. Any other flat `roof polygon` lies at the storey height when a column, or a wall without
+`eaves <mm>` and no pitch has its top at that height, and walls and posts keep their own. Without `eaves`,
+a flat `roof overhang` following one closed wall rests on that wall. A list such as `wall (wn,we,ws,ww)`
+uses the same height and warnings as `roof polygon` with the same outline. Both use the storey height when a column, or a wall without
 a `height` of its own, stands under its outline. Otherwise it takes the height that the greatest length of
 wall inside the outline has, taken along each wall's own line. Lengths within 1 mm of each other are a tie,
 and the lower height is taken. A wall counts when more of it lies inside than the storey's thickest wall is

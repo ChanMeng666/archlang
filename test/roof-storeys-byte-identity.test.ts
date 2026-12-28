@@ -31,6 +31,7 @@
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
 
+import { withoutExpect } from "./helpers/without-expect.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
@@ -220,9 +221,11 @@ const BASELINE: [string, string][] = WHOLE.rows([
   ["inline:slope-reassigned-after-roof", "8ad06fdabb16d1baed81561d579c39c587e371c5607bf7a4427d4466d55a4f9a"],
   ["inline:slope-called-after-roof", "b6fa7ba4895953097cf59afe2b48756f208a8413dea8b05afcef2546c12c640e"],
   // roof status (was 8361f0c7): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives 8361f0c7
-  ["inline:slope-after-flat", "360232154bc5bf752d7ea5d8f75dadc345b12fac78c26362dd47549cfe2d8472"],
+  // AF12b (was 36023215, now 8551e2d5): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
+  ["inline:slope-after-flat", "8551e2d55a3867d5de6474f0b0d608ad9ad1d403929c6bbc8f7a32004f17b2e8"],
   // roof status (was 6600d7fe): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives 6600d7fe
-  ["inline:malformed-after-ceiling", "e7179989e5fa480cb902079ba30a5cc0d52eff632375dd0dc4fca753a6bd3489"],
+  // AF12b (was e7179989, now 4a412f48): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
+  ["inline:malformed-after-ceiling", "4a412f4873733a657980a55c2540476616141d356651f2666172136ca37bb5da"],
   ["inline:placed-gable-turned", "6c5015c500c4b801c1426bc1b796618329941c0e9e7573effe8512a98ac0146a"],
   ["inline:collar-edge-snap", "279d0bef3c0fff1ef0a561e5cff29f528c69fcecab6683fe40114ae8ff9e5186"],
   ["inline:attic-before", "bfd36afc58af85d4f182540a28ec674956000752ab619d069792c67a447c0a22"],
@@ -267,9 +270,11 @@ const CLEAR_HEIGHT_ROWS: [string, string][] = CLEAR_HEIGHT.rows([
   // RM9.588: "1.00 m" leaves the gap over "Nook" for a leader (was 1abaf425; putting the old SVG back gives it). RM9.201: the label moves, lines broken at a name (was bf4fffe5)
   ["inline:slope-called-after-roof", "d123f52f6a5f2015b1aac56bbe90ae5cc330568156ecb2ea8c797e4f887c8eae"],
   // roof status (was e66b2017): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives e66b2017
-  ["inline:slope-after-flat", "f3d6b6bf1dd392cdfc4bab5d217882406378591a9b98747adc09cbf165152053"],
+  // AF12b (was f3d6b6bf, now 98d27bb4): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
+  ["inline:slope-after-flat", "98d27bb4ce3916a6e4f7f32cfbdccea7381b2c27711e9bd7f40467912aeb865c"],
   // roof status (was f397ed28): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives f397ed28
-  ["inline:malformed-after-ceiling", "4b3d2561ab741be44ee4791303cbb484f03d47b823df5608e77cfe07202352cd"],
+  // AF12b (was 4b3d2561, now fe1d7079): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
+  ["inline:malformed-after-ceiling", "fe1d70797dde4913282cde5033f4d2d7c29b9f902960d4c21ec06ea4b13951ea"],
   ["inline:placed-gable-turned", "ccee6c2519012f1dc9d6721a9717f9781770b6a31fa95be511ada337e1202c2b"],
   ["inline:collar-edge-snap", "64e0cf0a06f47710add1dcc33dbc56dd469bfdefff8d4f3911cf8ee4ffede702"],
   ["inline:attic-before", "289376508fbb058bcae479f9dc85cb4b03457249f3810a46d0f299cc32bc1c41"],
@@ -357,6 +362,20 @@ const planedOrRefused = (name: string): boolean => {
 };
 
 suite("a roof carried across storeys — the byte-identity law", () => {
+  it.each([
+    ["inline:slope-after-flat", "360232154bc5bf752d7ea5d8f75dadc345b12fac78c26362dd47549cfe2d8472"],
+    ["inline:malformed-after-ceiling", "e7179989e5fa480cb902079ba30a5cc0d52eff632375dd0dc4fca753a6bd3489"],
+  ])("%s: restores the pre-expect digest for default output", (name, was) => {
+    expect(defaultDigest(withoutExpect(API), ROWS.get(name)!.src, worldOf(name))).toBe(was);
+  });
+
+  it.each([
+    ["inline:slope-after-flat", "f3d6b6bf1dd392cdfc4bab5d217882406378591a9b98747adc09cbf165152053"],
+    ["inline:malformed-after-ceiling", "4b3d2561ab741be44ee4791303cbb484f03d47b823df5608e77cfe07202352cd"],
+  ])("%s: restores the pre-expect digest for clear height", (name, was) => {
+    expect(clearHeightDigest(withoutExpect(API), ROWS.get(name)!.src, worldOf(name))).toBe(was);
+  });
+
   it("the table and the rows are the same set", () => {
     expect(BASELINE.map(([name]) => name)).toEqual([...ROWS.keys()]);
   });

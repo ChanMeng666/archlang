@@ -298,13 +298,8 @@ function replyFor(i: number, e: ManifestEntry): { text: string; stop: string } {
       return { text: fence(bare(plan)), stop: "end_turn" };
     case 1:
       return { text: fence(bare(injectFault("off-wall-door", plan)!.plan)), stop: "end_turn" };
-    case 2: {
-      // Keep the centre inside while crossing the north wall. At y=-500
-      // the old push to -800 left the whole sofa outside the building.
-      const damaged = injectFault("furniture-through-wall", withPiece(plan))!.plan;
-      damaged.furniture[0]!.at.y = -100;
-      return { text: fence(bare(damaged)), stop: "end_turn" };
-    }
+    case 2:
+      return { text: fence(bare(injectFault("furniture-through-wall", withPiece(plan))!.plan)), stop: "end_turn" };
     case 3:
       return { text: fence(bare(injectFault("combined", withPiece(plan))!.plan)), stop: "end_turn" };
     case 4: {

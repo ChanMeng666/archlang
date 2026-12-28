@@ -830,8 +830,9 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM9.146 (was 30961256): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 30961256
+  // AF12b (was 817493ff, now 93493935): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
   [
-    "817493ffbe786e673553f91240749e2925069d15247889fdfd920aa23643c6ae",
+    "93493935db4f8e456d22cda6690cbe990e2f128df97a31f2e785e7a4e58bf4e9",
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:hidden-near-miss-2]",
   ],
 
@@ -1352,47 +1353,55 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM9.146 (was 3fe51ab3): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 3fe51ab3
+  // AF12b (was 69b501aa, now ed33eee0): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
   [
-    "69b501aab6cc09962d3c4a5a04be01f2e2812f9e696ff891d1107321c08fc5ee",
+    "ed33eee05988dcab7b38a07abc218555ba703b53992bfcba3e8a42a1a39fe987",
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-0]",
   ],
 
   // RM9.146 (was 3fe51ab3): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 3fe51ab3
+  // AF12b (was 69b501aa, now ed33eee0): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
   [
-    "69b501aab6cc09962d3c4a5a04be01f2e2812f9e696ff891d1107321c08fc5ee",
+    "ed33eee05988dcab7b38a07abc218555ba703b53992bfcba3e8a42a1a39fe987",
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-1]",
   ],
 
   // RM9.146 (was 3fe51ab3): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 3fe51ab3
+  // AF12b (was 69b501aa, now ed33eee0): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
   [
-    "69b501aab6cc09962d3c4a5a04be01f2e2812f9e696ff891d1107321c08fc5ee",
+    "ed33eee05988dcab7b38a07abc218555ba703b53992bfcba3e8a42a1a39fe987",
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-2]",
   ],
 
   // RM9.146 (was 3fe51ab3): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 3fe51ab3
+  // AF12b (was 69b501aa, now ed33eee0): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
   [
-    "69b501aab6cc09962d3c4a5a04be01f2e2812f9e696ff891d1107321c08fc5ee",
+    "ed33eee05988dcab7b38a07abc218555ba703b53992bfcba3e8a42a1a39fe987",
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-3]",
   ],
 
   // RM9.146 (was 3fe51ab3): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 3fe51ab3
+  // AF12b (was 69b501aa, now ed33eee0): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
   [
-    "69b501aab6cc09962d3c4a5a04be01f2e2812f9e696ff891d1107321c08fc5ee",
+    "ed33eee05988dcab7b38a07abc218555ba703b53992bfcba3e8a42a1a39fe987",
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-4]",
   ],
 
+  // AF12b (was f7523cfe, now a619f6c2): `expect` can start a level statement here. Removing it from `E_PARSE.expected` restores the old digest.
   [
-    "f7523cfea413edd4d4815493eae3d600d86b0d687c443c61f8e0725b8af103a6",
+    "a619f6c287be7e7a5ca1a2e3baacd606b69b222badfc89d1ec010c21ea998df3",
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-in-a-level-0]",
   ],
 
+  // AF12b (was f7523cfe, now a619f6c2): `expect` can start a level statement here. Removing it from `E_PARSE.expected` restores the old digest.
   [
-    "f7523cfea413edd4d4815493eae3d600d86b0d687c443c61f8e0725b8af103a6",
+    "a619f6c287be7e7a5ca1a2e3baacd606b69b222badfc89d1ec010c21ea998df3",
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-in-a-level-1]",
   ],
 
+  // AF12b (was f7523cfe, now a619f6c2): `expect` can start a level statement here. Removing it from `E_PARSE.expected` restores the old digest.
   [
-    "f7523cfea413edd4d4815493eae3d600d86b0d687c443c61f8e0725b8af103a6",
+    "a619f6c287be7e7a5ca1a2e3baacd606b69b222badfc89d1ec010c21ea998df3",
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-in-a-level-2]",
   ],
 

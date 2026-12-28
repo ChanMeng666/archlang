@@ -418,8 +418,10 @@ the geometry as you wrote it.
 
 ## Make warnings fail: `validate --strict`
 
-A warning does not stop a build by itself. `--strict` (alias `--fail-on-warning`) counts advisory
-warnings as failures too: the command exits `2` and `ok` is `false`. Errors fail with or without it.
+A warning does not stop a build by itself. `--strict` (alias `--fail-on-warning`) counts unmarked
+warnings as failures too. The command exits `2` and `ok` is `false`. A warning that matches
+[an `expect` prefix](analysis.md#expected-warnings) stays in the report without causing a strict failure.
+An unfulfilled prefix fails it. Errors fail with or without strict checks.
 It suits a CI step or a generator pipeline that must not ship a plan with an open warning. It does
 not turn a warning into an error in the plan, and it does not change what is measured. Here it is on
 the bed-behind-the-door plan from the top of this page:

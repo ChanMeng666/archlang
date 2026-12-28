@@ -3,6 +3,7 @@
  * The step meter pays for pairing, declaration and storey indexes and shared candidate lists
  * before allocation.
  */
+import { followsWalls } from "./roof-support.js";
 import type { ComponentDef, PlanNode, Statement } from "./ast.js";
 import type { StatementIndex } from "./analyze/depends.js";
 import { statementBodies } from "./cursor-walk.js";
@@ -92,7 +93,7 @@ export function writtenAside(e: ResolvedElement): Record<string, unknown> {
     case "window":
       return { corner: e._corner?.at, sillWritten: e._sillAuthored, headWritten: printed(e._head) };
     case "roof":
-      return { follows: e._follows !== undefined };
+      return { follows: followsWalls(e) };
     case "route":
       return { shown: e._shown };
     default:

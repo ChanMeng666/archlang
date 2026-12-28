@@ -271,6 +271,37 @@ describe("Scene3D v1: the schema and the validator agree", () => {
     }
   });
 
+  it.each([
+    ["flat", ""],
+    ["gable", " ridge x pitch 35 eaves 2600"],
+  ])("accepts a listed %s roof and checks its ordered wall ids", (form, slope) => {
+    const r = adaptPlan(`plan "Listed" { units mm
+      wall id=north exterior thickness 200 { (0,0) (6000,0) }
+      wall id=rest exterior thickness 420 { (6000,0) (6000,5000) (0,5000) (0,0) }
+      roof overhang 400 wall (north,rest)${slope}
+    }`);
+    if (!r.ok) throw new Error(r.refusal.message);
+    const scene = r.scene;
+    expect(scene.levels[0]!.roofs[0]).toMatchObject({ form, walls: ["north", "rest"] });
+    expect(schemaValid(scene) ? [] : schemaValid.errors).toEqual([]);
+    expect(validateScene3D(scene)).toEqual([]);
+
+    const reject = (patch: object, path: string, schemaSees = true) => {
+      const bad = structuredClone(scene);
+      Object.assign(bad.levels[0]!.roofs[0]!, patch);
+      expect(schemaValid(bad), JSON.stringify(patch)).toBe(!schemaSees);
+      expect(validateScene3D(bad).map((e) => e.path)).toContain(`/levels/0/roofs/0/${path}`);
+    };
+    reject({ walls: "north" }, "walls");
+    reject({ walls: [] }, "walls");
+    reject({ walls: ["north"] }, "walls");
+    reject({ walls: ["north", ""] }, "walls/1");
+    reject({ walls: ["north", "north"] }, "walls/1");
+    reject({ wall: "north" }, "wall");
+    // Only the runtime validator can look up each id on the roof's level.
+    reject({ walls: ["north", "missing"] }, "walls/1", false);
+  });
+
   // Card RM9.77: no shipped example declares roof planes.
   it("accepts declared roof planes and an authored wall height, and rejects each field broken", () => {
     const r = adaptPlan(

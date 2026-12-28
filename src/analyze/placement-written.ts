@@ -68,7 +68,7 @@ import { isPluginElement } from "../ir/side-tables.js";
 import { instancePlacesOf } from "../ir/side-table-reads.js";
 import { lex, type Token } from "../lexer.js";
 import { splitDatum } from "../room-datums.js";
-import { listSteps, type StatementIndex } from "./depends.js";
+import { listSteps, reserveRoofHosts, type StatementIndex } from "./depends.js";
 import { walkExprs } from "./statement-reads.js";
 
 /** How a position was written (the module header says what each means). */
@@ -103,6 +103,8 @@ export interface ProvenanceEntry extends ProvenanceReads {
   along?: string;
   /** The wall it is hosted on or backed onto, authored or derived (as `depends` gives it). */
   hostWallId?: string;
+  /** All supporting walls of a listed roof, in traversal order, even when optional detail is omitted. */
+  hostWallIds?: string[];
   /** The `for` variables around its statement, outermost first; `while` for a `while` loop. */
   loops?: string[];
   /** The component whose body holds its statement. */
@@ -584,10 +586,12 @@ function readProvenance(ir: ResolvedPlan, index: ProvenanceIndex): ProvenanceFac
   const elements: ProvenanceEntry[] = [];
   /** The room each strip line made: a strip's rooms resolve in its own order. */
   const roomOfLine = new Map<StripNode, string[]>();
+  reserveRoofHosts(ir, statements);
   for (const e of ir.elements as ResolvedElement[]) {
     if (e.kind === "walls") continue;
     const prefix = (id: string): string => (e._instance ? `${e._instance}.${id}` : id);
     const core = !statements.plugin(e.kind) && !isPluginElement(e);
+    const hostWallIds = core && e.kind === "roof" ? (e as RRoof)._wallRing?.ids : undefined;
     let hostWallId: string | undefined;
     if (core) {
       if (e.kind === "door" || e.kind === "window" || e.kind === "opening") hostWallId = e.host?.wallId;
@@ -621,7 +625,7 @@ function readProvenance(ir: ResolvedPlan, index: ProvenanceIndex): ProvenanceFac
         }
       : { omitted: "budget" };
     const row = (how: ProvenanceHow, rest: Partial<ProvenanceEntry> = {}): void => {
-      elements.push({ id: e.id, kind: e.kind, how, ...rest, ...where });
+      elements.push({ id: e.id, kind: e.kind, how, ...rest, ...where, ...(hostWallIds ? { hostWallIds } : {}) });
     };
     if (e.kind === "opening" && e._derived) {
       // An `open between` clause's opening: no statement of its own. A row that could not pay for
@@ -668,9 +672,7 @@ function readProvenance(ir: ResolvedPlan, index: ProvenanceIndex): ProvenanceFac
       const onEdge = w.edgeRoom !== undefined && typeof edge === "object" && edge !== null && "edge" in edge;
       to = onEdge
         ? [prefix(w.edgeRoom!)]
-        : hostWallId !== undefined && !derivedWall.has(hostWallId)
-          ? [hostWallId]
-          : [];
+        : (hostWallIds ?? (hostWallId !== undefined && !derivedWall.has(hostWallId) ? [hostWallId] : []));
     }
     if (w.toCurve && e.kind === "dim" && e._curve) to = [e._curve.target];
     const how: ProvenanceHow = w.relation !== undefined ? "relative" : w.literal ? "literal" : "computed";

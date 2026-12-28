@@ -910,7 +910,12 @@ export function cheekBoards(
     const fronts = dormer ? new Set() : frontsOf(p);
     if (split && (split.under.length ? short.length : fronts.size)) {
       // From the board on, the main wall has nothing over it but the wing's eaves, as far as the wing's own wall.
-      const own = host.wall === undefined ? [] : walls.filter((o) => o.id === host.wall);
+      const ids = host.walls && new Set(host.walls);
+      const own = ids
+        ? walls.filter((o) => ids.has(o.id))
+        : host.wall === undefined
+          ? []
+          : walls.filter((o) => o.id === host.wall);
       const face = wing.dormer ? null : wallFace(a, b, Math.sign(w), own);
       let strip: Polygon[] | null | undefined = face && [{ outer: [move(a), move(b), face[1], face[0]] }];
       if (face && !p.dormer) {

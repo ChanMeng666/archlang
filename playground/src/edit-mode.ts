@@ -559,7 +559,12 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       const lintDiags = !ok
         ? []
         : (given ??
-          lint(source, { profile: lintProfileSelect.value, noCache: true, ...worldFor(source) } as LintOptions & {
+          lint(source, {
+            profile: lintProfileSelect.value,
+            includeExpectationReason: true,
+            noCache: true,
+            ...worldFor(source),
+          } as LintOptions & {
             noCache?: boolean;
           }));
       // `repair` only corrects furniture-placement faults — offer it exactly when one

@@ -19,6 +19,7 @@
  */
 
 import { doorwayJambs } from "./elements/curved-jambs.js";
+import { indexRoofWalls } from "./roof-ring.js";
 import type { ExprPoint, LevelNode, PlanNode, Point, RoomEdge } from "./ast.js";
 import { placeRelational } from "./layout.js";
 import { dimensionRooms, isRectRoom, noRoomSizes } from "./ir/room-sizes.js";
@@ -73,6 +74,7 @@ import {
 import { markNativeEvaluator } from "./evaluator.js";
 import type { ResolveCtx, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY, pluginDefOf } from "./registry.js";
+import type { indexedRooms, StoreyRooms } from "./keep-naming.js";
 import type { KeepMeasures } from "./keep-measure.js";
 import type { PluginChecks, ShapeGap } from "./plugin-shape-check.js";
 import type { World } from "./world.js";
@@ -99,6 +101,7 @@ import {
 import { StampAreaPlan, type StampAreas, stampAreasOf } from "./analyze/stamp-areas.js";
 import { fixtureSchedule } from "./fixture-schedule.js";
 import { chargeOutdoorSchedule, measureRoomUnions } from "./sheet-tables.js";
+import { zoneFills } from "./zone-fill.js";
 import { effectiveVertices, polygonSelfIntersects } from "./geometry/polygon.js";
 import { BUILTIN_NAMES, registerBuiltins } from "./builtins.js";
 import { scopeTrace } from "./scope-trace.js";
@@ -116,9 +119,6 @@ import {
   type KeepRecord,
   type KeepSink,
   noteKeepIds,
-  type StoreyRooms,
-  indexedRooms,
-  storeyRooms,
   type WallScan,
   type StackedStorey,
   violationOf,
@@ -141,7 +141,7 @@ import { edgeRoomProbes } from "./vertical.js";
 import { barriersOf, wallAtEdge } from "./wall-band.js";
 import { MAX_ELEMENTS, rootZoneFrame, Scope, expandScope, keepValueOf, stampProvenance } from "./ir/expand.js";
 import { instanceKeepPlan } from "./ir/instance-keeps.js";
-import type { InstanceBody, KeepState } from "./ir/side-tables.js";
+import type { ExpectedWarning, InstanceBody, KeepState } from "./ir/side-tables.js";
 import {
   ceilingOfIr,
   droppedForErrorValue,
@@ -159,6 +159,8 @@ import {
   isPluginElement,
   lotLineOffIr,
   openingTagsOfIr,
+  expectedWarnings,
+  prefixedElements,
   stepsSpent,
   storeysOfIr,
   keepStateOfIr,
@@ -1891,6 +1893,8 @@ function resolveBody(
     if (grp.frame && notingIds())
       for (const rec of keepSink.list) if (rec.frame === grp.frame && rec.file === undefined) noteKeepIds(rec.node);
     ctx.walls = grpWalls;
+    let roofWalls: Map<string, RWall> | undefined;
+    ctx.roofWallIndex = () => (roofWalls ??= indexRoofWalls(grpWalls));
     ctx.unplacedWall = (ref) => refusedWalls.has(ref);
     ctx.rooms = grpRooms;
     delete ctx.datums;
@@ -2549,11 +2553,17 @@ function resolveBody(
   //    inside each group's resolution (3a, ADR 0004), so every room here is final. The
   //    elements a statement derives (`ElementDef.yieldsElements`) follow it.
   const poisoned = new Set<ResolvedElement>();
+  let expected: ExpectedWarning[] | undefined;
   const resolvedElements = entries
     .filter((e) => !dropped.has(e))
     .flatMap((e) => {
       const el = e.resolved!;
       const def = registry.byKind.get(el.kind);
+      if (e.node.expectation) {
+        expected ??= [];
+        expected.push({ element: el, prefix: e.node.expectation });
+        prefixedElements.add(el);
+      }
       const kids = def?.yieldsElements?.(el) ?? [];
       if (def?.yieldsElements && def.yieldsElements !== BUILTIN_REGISTRY.byKind.get(el.kind)?.yieldsElements) {
         const saved = currentStepSite();
@@ -2655,6 +2665,12 @@ function resolveBody(
             roof?: string;
             facing?: { target: string };
           };
+          const listed = !plugin && e.node.kind === "roof" ? e.node.walls : undefined;
+          const listedStart = own.length;
+          if (listed) {
+            chargeSteps(listed.length * (2 + (inst?.length ?? 0)));
+            for (const w of listed) own.push(w.id);
+          }
           if (!plugin) {
             // `in <room>` on a piece at fixed coordinates only says whose it is: still its room's.
             if (e.node.kind === "furniture" && e.node.room !== undefined) own.push(e.node.room);
@@ -2667,6 +2683,7 @@ function resolveBody(
           if (!plugin && refusedIds.size > 0)
             out = out.filter((_, i) => {
               const kind = refusedIds.get(out[i]!);
+              if (kind === "wall" && listed && i >= listedStart && i < listedStart + listed.length) return true;
               const slots =
                 kind === "wall"
                   ? [n.attach?.wall, n.wall, n.against?.wall, n.curve?.ref]
@@ -2690,6 +2707,10 @@ function resolveBody(
             const r = el as { _againstWall?: string; _follows?: string };
             if (r._againstWall !== undefined) out.push(r._againstWall);
             if (r._follows !== undefined) out.push(r._follows);
+            if (el.kind === "roof" && el._wallRing) {
+              chargeSteps(el._wallRing.ids.length);
+              pushAll(out, el._wallRing.ids);
+            }
           }
           readsOf.set(e, out);
           ids = out;
@@ -2917,6 +2938,9 @@ function resolveBody(
   if (ast.outdoorSchedule)
     chargeOutdoorSchedule(elements, zoneFrame.declared.size > 0 ? [...zoneFrame.declared.values()] : undefined);
 
+  // The ground colours of the zones that write a `fill`, before the sheet fit counts their legend rows.
+  const fills = zoneFrame.fills.size > 0 ? zoneFills([...zoneFrame.declared.values()], elements) : undefined;
+
   if (ast.autoDims === "rooms clear") dimensionRooms(elements, walls, diagnostics, extras.level === undefined);
   const fixtureTable = ast.fixtureSchedule ? fixtureSchedule(elements) : undefined;
 
@@ -2938,6 +2962,7 @@ function resolveBody(
         registry,
         axes,
         fixtureTable,
+        fills,
       );
   const sheet = paper?.sheet;
 
@@ -2993,6 +3018,7 @@ function resolveBody(
     // Declared wing/department grouping — metadata only, absent when the plan
     // declares no `zone`, so an existing IR is byte-identical.
     ...(zoneFrame.declared.size > 0 ? { zones: [...zoneFrame.declared.values()] } : {}),
+    ...(fills ? { _zoneFills: fills } : {}),
     // Page identity for a multi-storey plan (absent otherwise → byte-identical IR).
     ...(extras.level ? { level: extras.level.level } : {}),
     ...(extras.level?.name !== undefined ? { levelName: extras.level.name } : {}),
@@ -3039,6 +3065,7 @@ function resolveBody(
   if (paper && "stampAreas" in paper && paper.stampAreas) stampAreasOf.set(ir, paper.stampAreas);
   if (paper?.openingTags) openingTagsOfIr.set(ir, paper.openingTags);
   datumTablesOfIr.set(ir, datumTables);
+  if (expected) expectedWarnings.set(ir, expected);
   scopeTrace()?.finish(ir, [...ir.elements, ...ir.walls], (e) => entryOf.get(e));
   if (grounds) groundOfIr.set(ir, grounds);
   if (stepsGrounds) stepsGroundOfIr.set(ir, stepsGrounds);
@@ -3132,10 +3159,10 @@ function resolveBody(
         return openings.get(id);
       };
       let rooms: StoreyRooms | undefined;
-      const storey = (): StoreyRooms => {
+      const storey = (read: typeof indexedRooms): StoreyRooms => {
         if (!rooms) {
           chargeSteps(ir.elements.length + 1);
-          rooms = indexedRooms(storeyRooms(ir.elements, common.namingLevel));
+          rooms = read(ir.elements, common.namingLevel);
         }
         return rooms;
       };

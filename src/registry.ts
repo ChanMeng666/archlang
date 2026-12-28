@@ -122,6 +122,8 @@ export interface ResolveCtx {
   storeyHeight: number;
   /** Resolved walls, ready before openings resolve (walls resolve first). */
   walls: RWall[];
+  /** Built lazily once in each resolution scope that uses ordered roof selectors. */
+  roofWallIndex?(): ReadonlyMap<string, RWall>;
   /** Resolved rooms (absolute ones carry final coords; relational ones are placed
    *  after resolve, so their `at` is still a placeholder here). */
   rooms: RRoom[];
@@ -316,6 +318,11 @@ export interface RenderCtx {
    * length. Optional because this interface is append-only.
    */
   text?: SheetText;
+  /**
+   * The colour (`#rrggbb`) a `zone … fill` gives the ground surfaces written in the zone at this dotted
+   * path (RM9.80b), or undefined for the theme's own tint. Absent on a drawing with none.
+   */
+  groundFillOf?(zone: string): string | undefined;
 }
 
 /**

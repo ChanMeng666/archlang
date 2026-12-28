@@ -1,16 +1,14 @@
 # One roof over several exterior walls (RM9.202, part a)
 
-**I recommend an ordered wall list.** Change just `wall wn` to `wall (wn,we,ws,ww)` on the roof.
-The author chooses the circuit and the first edge. An extra wall at a corner or around a
-courtyard cannot redirect the roof. The owner decides the syntax and spec cost. All three
-forms below are proposals.
+**Status.** The owner approved A on 2026-12-27 (RM-D456). RM9.202a implements the ordered
+list. B and C remain alternatives in the design record. Part (b) stays parked.
 
 In [#1370, point 5](https://github.com/ChanMeng666/archlang/issues/1370#issuecomment-7781052492)
 the exterior walls were 400, 415 and 420 mm thick. The author redrew them as one wall to get
 an overhang. The [correction](https://github.com/ChanMeng666/archlang/issues/1370#issuecomment-7798461627)
 keeps that request and gives the lining height at the inside face. Part (b) stays parked.
 
-## What the CLI accepts today
+## What the CLI accepted before A
 
 At `main` `c46b0d14a`, the corrected [two-storey example](../../../../test/fixtures/roof-planes/measured-living-room.arch)
 compiles with one closed 420 mm wall per storey. This reduction uses its centreline dimensions
@@ -170,9 +168,9 @@ these changes for implementation. Line numbers refer to that revision.
 In `packages/archlang-3d/src/`, `adapter/adapt.ts:153` reads the public dependency
 report. Pass the ordered hosts through `scene3d/build.ts` (`roofWalls` and plane rebuilds),
 `scene3d/roof.ts`, `scene3d/types.ts` and `scene3d/validate.ts`. Validate each member on
-its storey. Use all members for flat roof support in `mesh/flat-roof.ts:97,190,211` and
-the wing's wall face in `mesh/roof.ts:892`. A missing scalar id alone must never send a
-listed roof down the polygon path.
+its storey. Keep the ordered members for the wing's wall face in `mesh/roof.ts`.
+For a flat roof, keep each wall's centreline and use the same slab height and warnings
+as `roof polygon` with that outline (`mesh/flat-roof.ts`). A written `eaves` sets the slab top.
 
 Keep the single-host controls in `test/headroom-ridge-line.test.ts`, `test/roof-planes.test.ts`,
 `test/roof-storeys.test.ts`, `test/roof-valleys.test.ts` and `test/wall-status.test.ts`.
@@ -243,6 +241,4 @@ or `ring auto` for one outer exterior loop (exact endpoint joins, no open chains
 | C · Automatic | 22 | 139 | 139 | 29,945 | 54 |
 
 A costs three units more than C and needs no new keyword or search for the outside.
-I recommend exact endpoint matches and refusing thickness changes on straight runs.
-The owner decides the form and spec wording before implementation. Recount the
-generated spec then. This draft adds zero spec bytes and changes no cap.
+The implementation uses A’s two lines, with exact endpoint matches and constant thickness on straight runs. The cap is unchanged.

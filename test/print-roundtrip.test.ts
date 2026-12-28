@@ -68,6 +68,12 @@ const ALL = [...EXAMPLES, ...LIBS];
 const readExample = (name: string): string => readFileSync(`examples/${name}`, "utf8");
 
 describe("print-roundtrip — parse(format(s)) ≡ parse(s), modulo spans and trivia", () => {
+  it("keeps a decoded reason on its own element through comments and a loop", () => {
+    checkRoundtrip(
+      'plan "P" { for i in 0..2 { expect # why\n W_ROOM_TOO_SMALL reason "北" # keep\n room at (i*5000,0) size 1000x2000 room at (i*5000,3000) size 4000x4000 } }',
+    );
+  });
+
   for (const name of ALL) {
     it(`${name} round-trips through the formatter unchanged`, () => {
       checkRoundtrip(readExample(name));

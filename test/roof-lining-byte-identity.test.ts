@@ -38,6 +38,7 @@
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
 
+import { withoutExpect } from "./helpers/without-expect.js";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
@@ -103,7 +104,8 @@ const BASELINE: [string, string][] = LINING.digestFirst([
   ["inline:slope-reassigned-after-roof", "627e6b71b45c6e48f52d35e0cd00b50f95517daf7d7d6f0c582811ad55ded06c"],
   ["inline:slope-called-after-roof", "8bf7ef47a96dde877cf515ec3d1802e5e228d25dd7a125b0241eaa69d3264d34"],
   // RM9.146 (was 70eaaca9): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 70eaaca9 · then roof status (was 719e619c): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives 719e619c
-  ["inline:slope-after-flat", "33d0f7d355c589870322e597e3b5d76f3267ae9d36875726210475c1fc973189"],
+  // AF12b (was 33d0f7d3, now 4621c4f8): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
+  ["inline:slope-after-flat", "4621c4f8e91fd333bf1e477a80409de25fb7dd0e8c9ec9f472292924a80ea86f"],
   ["inline:malformed-after-ceiling", "3432fcd9e0152e1aa1b2066e35def2bb7c550175454b0d2c89606431f4e4931a"],
   ["inline:placed-gable-turned", "d09bf4e2242862ca59110899e5c1c61d8154e9bc0041d196ff1185894b5d76a0"],
   ["inline:collar-edge-snap", "ec87603edf0313fb26cf5b02174f1c57af2e21bb29c4ddea5b84b0545f2adcac"],
@@ -114,9 +116,10 @@ const MOVED: Record<string, { now: string; was: string; back: () => LiningApi }>
   "inline:malformed-after-ceiling": {
     // RM9.146 (was 44ee875f): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 44ee875f.
     // roof status (was cbd5f0d8): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives cbd5f0d8.
-    now: "f671c7673a4b44955d80cf86c9e7819f025fd3155331e42d8dd2b8da2a2e4493",
+    // AF12b (was f671c767, now 05fa0a2e): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
+    now: "05fa0a2eba60811e3a0cd318ac67c0595677bcdff08b9a47ba7ffb5edb4f9364",
     was: "3432fcd9e0152e1aa1b2066e35def2bb7c550175454b0d2c89606431f4e4931a",
-    back: () => WITHOUT_SLOPE,
+    back: () => withoutExpect(WITHOUT_SLOPE),
   },
   "inline:collar-edge-snap": {
     now: "0167c11e0cfa6f1022ed4e933bb3dbc1be5e689810f474fb94b12a4f89ffbae3",
@@ -180,6 +183,15 @@ const UNSNAPPED: LiningApi = {
 const ROWS = new Map(roofLiningLawRows(ROOT).map((r) => [r.name, r]));
 
 suite("roof lining slope — the byte-identity law", () => {
+  it.each([
+    ["inline:slope-after-flat", "33d0f7d355c589870322e597e3b5d76f3267ae9d36875726210475c1fc973189"],
+    ["inline:malformed-after-ceiling", "f671c7673a4b44955d80cf86c9e7819f025fd3155331e42d8dd2b8da2a2e4493"],
+  ])("%s: restores the pre-expect digest", (name, was) => {
+    const row = ROWS.get(name)!;
+    const world = row.dir ? makeNodeWorld(row.dir) : undefined;
+    expect(liningDigest(withoutExpect(API), row.src, world)).toBe(was);
+  });
+
   it("the table and the rows are the same set", () => {
     expect(BASELINE.map(([, name]) => name)).toEqual([...ROWS.keys()]);
   });

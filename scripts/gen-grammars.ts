@@ -40,6 +40,7 @@ export function renderTmLanguage(): string {
       { include: "#strings" },
       { include: "#id-binding" },
       { include: "#component-def" },
+      { include: "#wall-list" },
       { include: "#numbers" },
       { include: "#keywords" },
       { include: "#constants" },
@@ -69,6 +70,16 @@ export function renderTmLanguage(): string {
           "1": { name: "keyword.control.arch" },
           "2": { name: "entity.name.function.arch" },
         },
+      },
+      "wall-list": {
+        begin: "\\b(wall)\\s*(\\()",
+        beginCaptures: { "1": { name: "storage.type.element.arch" } },
+        end: "\\)|(?=[{}])",
+        patterns: [
+          { include: "#comments" },
+          { match: RULES.ident, name: "variable.other.arch" },
+          { include: "#operators" },
+        ],
       },
       numbers: {
         patterns: [
@@ -122,7 +133,7 @@ const archStream = StreamLanguage.define({
 
   // Where an \`id=<name>\` binding stands on this line: 1 after \`id\`, 2 after its \`=\`. The name that
   // follows is the author's, whatever word it spells (\`room id=section\`), as in the TextMate grammar.
-  startState: () => ({ id: 0 }),
+  startState: () => ({ id: 0, walls: false }),
 
   token(stream, state) {
     if (stream.sol()) state.id = 0;
@@ -159,13 +170,16 @@ const archStream = StreamLanguage.define({
     }
     if (stream.match(/^(->|==|!=|<=|>=|&&|\\|\\||\\.\\.)/)) return "operator";
     if (stream.match(/^[+\\-*/%=:,<>!\\[\\]]/)) return "operator";
+    if (binding === 3 && stream.peek() === "(") state.walls = true;
+    if (state.walls && /[){}]/.test(stream.peek())) state.walls = false;
     if (stream.match(/^[(){}]/)) return "bracket";
 
     // Identifier / keyword.
     const id = stream.match(/^[A-Za-z_][A-Za-z0-9_]*/);
     if (id) {
       const word = id[0];
-      if (binding === 2) return "variableName";
+      if (binding === 2 || state.walls) return "variableName";
+      if (word === "wall") state.id = 3;
       if (word === "id") state.id = 1;
       if (CONTROL.has(word)) return "keyword";
       if (ELEMENT.has(word)) return "typeName";
@@ -349,10 +363,13 @@ export function highlightArch(source) {
   let m;
   // Where an \`id=<name>\` binding stands: 1 after \`id\`, 2 after its \`=\`. The name that follows is the
   // author's, whatever word it spells (\`room id=section\`), as in the TextMate grammar.
+  let walls = false;
   let id = 0;
   TOKEN.lastIndex = 0; // module-level and /g — never trust the cursor a prior call left
   while ((m = TOKEN.exec(source)) !== null) {
     const gap = source.slice(last, m.index);
+    if (/[){}]/.test(gap)) walls = false;
+    else if (id === 3 && gap.includes("(")) walls = true;
     out += esc(gap);
     const binding = /[^ \\t]/.test(gap) ? 0 : id;
     id = 0;
@@ -364,8 +381,8 @@ export function highlightArch(source) {
       if (binding === 1 && m[4] === "=") id = 2;
     } else if (m[5]) {
       const w = m[5];
-      if (w === "id" && binding !== 2) id = 1;
-      if (binding === 2) out += esc(w);
+      if (!walls && binding !== 2) id = w === "id" ? 1 : w === "wall" ? 3 : 0;
+      if (binding === 2 || walls) out += esc(w);
       else if (CONTROL.has(w)) out += span("keyword", w);
       else if (ELEMENT.has(w)) out += span("typename", w);
       else if (ATTR.has(w)) out += span("propertyname", w);

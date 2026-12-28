@@ -12,15 +12,8 @@ import { type Frame, tp } from "./frame.js";
 import { chargeSteps, closest, stepSite } from "./expr.js";
 import { segmentsOfWall, type WallSegment } from "./geometry.js";
 import type { RColumn, RRoom, RVoid, ResolvedElement, ResolvedPlan, RWall } from "./ir.js";
-import {
-  capFirst,
-  makeNaming,
-  type Naming,
-  type NameableRoom,
-  nameableOf,
-  type WallRun,
-  wallRunPhrase,
-} from "./naming.js";
+import { capFirst, makeNaming, type Naming, type NameableRoom, nameableOf } from "./naming.js";
+import { indexedRooms, storeyRooms, type StoreyRooms, type WallRun, wallRunPhrase } from "./keep-naming.js";
 import { fmt3, fmtHalfLattice } from "./num-format.js";
 import { axisRead, COMPASS_DATUM_ALIASES, type DatumWord } from "./room-datums.js";
 import { keepFormText, keepRefText } from "./statement-print-placed.js";
@@ -33,10 +26,8 @@ import { nameOrId } from "./element-name.js";
 import {
   lattice,
   refsOf,
-  type StoreyRooms,
   type WallScan,
   type KeepRecord,
-  storeyRooms,
   halfOf,
   datumWordName,
   type KeepResidual,
@@ -118,7 +109,7 @@ export interface KeepStoreyCtx {
   /** Set for the keeps of one `place`d instance: its frame, and the storey's rooms. A message names a
    *  room as the plan shows it, and a clear span, the same length in every frame, is read in plan
    *  coordinates, where the walls that cut it may be the plan's or another instance's. */
-  instance?: { frame: Frame; storey(): StoreyRooms };
+  instance?: { frame: Frame; storey(read: typeof indexedRooms): StoreyRooms };
   /** The walls a clear span is cut by: the whole storey's, scanned once. */
   scan(read: typeof wallScan): WallScan;
   snap(v: number): number;
@@ -183,7 +174,7 @@ function namesInPlan({
   frame: f,
   storey,
 }: NonNullable<KeepStoreyCtx["instance"]>): Pick<StoreyIndex, "naming" | "nameable" | "roomAt" | "nameOf"> {
-  const { naming, nameable, roomAt } = storey();
+  const { naming, nameable, roomAt } = storey(indexedRooms);
   const names = nameable.get.bind(nameable);
   return {
     nameable: { get: (id) => names(`${f.prefix}.${id}`) },
@@ -995,7 +986,7 @@ function measureOffset(
 
 /** An instance's room as it stands in the plan. */
 function roomInPlan({ frame, storey }: NonNullable<KeepStoreyCtx["instance"]>, id: string): RRoom | undefined {
-  return storey().roomById.get(`${frame.prefix}.${id}`);
+  return storey(indexedRooms).roomById.get(`${frame.prefix}.${id}`);
 }
 
 function measureMinClear(

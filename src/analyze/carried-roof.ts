@@ -51,9 +51,11 @@
  * between two of them.
  */
 
+import { halfWidths } from "../roof-ring.js";
+import { supportOf, type RoofSupport } from "../roof-support.js";
 import type { Point } from "../ast.js";
 import { axisRectangle, planeOf, zAt } from "../geometry/roof-plane.js";
-import { offsetRingOutward } from "../elements/roof.js";
+import { offsetSupport } from "../elements/roof.js";
 import { standingRoof } from "../elements/standing-roof.js";
 import { dormerTop, exteriorPieces, wayIn } from "../elements/roof-dormer-exterior.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
@@ -115,6 +117,8 @@ export interface CarriedRoof {
   box: PlanBox;
   /** Inset in mm from the wall centrelines to the inside faces, for fitting flights and landings. */
   halfWall: number;
+  /** Listed widths at x0, y0, x1, y1. */
+  halves?: PlanBox;
   /** The surface above the upper floor: rectangles, each corner's height in mm above that floor; `dormer`: a wall dormer's. */
   surfaces: { ring: Point[]; z: number[]; dormer?: true }[];
   /** The floor past a {@link lines} line, where the surface is below the floor; of no depth when the line is on the ring. */
@@ -142,11 +146,12 @@ export const dormered = (c: CarriedRoof): boolean => c.gaps !== undefined || c.s
 interface Standing {
   roof: RRoof;
   /** The `overhang` form's wall ring. */
-  wall?: RWall;
+  wall?: RoofSupport;
   ring: readonly Point[];
   box: PlanBox;
   /** Half the wall's thickness, and the ring at its outer faces (a `polygon`'s own outline, 0). */
   half: number;
+  halves?: PlanBox;
   outer: readonly Point[];
   /** The highest any plane of it stands above its own storey's floor; `Infinity` with none to tell. */
   top: number;
@@ -204,15 +209,30 @@ function roofsOn(ir: ResolvedPlan, read: Map<ResolvedPlan, Standing[]>): Standin
   for (const roof of ir.elements) {
     if (!standingRoof(roof) || roof.ring.length < 3) continue;
     walls ??= new Map(ir.walls.map((w) => [w.id, w]));
-    const wall = roof._follows === undefined ? undefined : walls.get(roof._follows);
+    const wall = supportOf(roof, walls);
     const ring = wall ? wall.points : roof.ring;
     chargeSteps(1);
     const z = roof.surfaces?.flatMap((s) => s.z);
     charge(2 * ring.length + (z?.length ?? 0));
     const top = z ? z.reduce((m, v) => Math.max(m, v), 0) : Number.POSITIVE_INFINITY;
-    const half = wall ? wall.thickness / 2 : 0;
-    const outer = wall ? offsetRingOutward(ring, half) : ring;
-    out.push({ roof, ...(wall ? { wall } : {}), ring, box: boxOf(ring), half, outer, top });
+    const halves = wall && "segments" in wall ? halfWidths(wall) : undefined;
+    // The maximum only widens the quick rejection box for a plain roof. Actual cuts use the local edge.
+    const half = !wall
+      ? 0
+      : "thickness" in wall
+        ? wall.thickness / 2
+        : wall.segments.reduce((m, s) => Math.max(m, s.thickness / 2), 0);
+    const outer = wall ? offsetSupport(wall) : ring;
+    out.push({
+      roof,
+      ...(wall ? { wall } : {}),
+      ...(halves ? { halves } : {}),
+      ring,
+      box: boxOf(ring),
+      half,
+      outer,
+      top,
+    });
   }
   read.set(ir, out);
   return out;
@@ -252,7 +272,11 @@ function valleys(
     const e = edges(o.outer, [], swap);
     charge(2 * e.length);
     for (const [a, b] of sideCover(e, 1, face - up * REACH, -up as 1 | -1))
-      if (Math.min(b - o.half, hi) - Math.max(a + o.half, lo) > REACH)
+      if (
+        Math.min(b - (o.halves?.[swap ? 2 : 3] ?? o.half), hi) -
+          Math.max(a + (o.halves?.[swap ? 0 : 1] ?? o.half), lo) >
+        REACH
+      )
         out.push([Math.max(a, lo), Math.min(b, hi), [o]]);
   }
   out.sort((p, q) => p[0] - q[0]);
@@ -360,6 +384,7 @@ function carry(
     unlined,
     box,
     halfWall: self.half,
+    ...(self.halves ? { halves: self.halves } : {}),
     surfaces: [],
     strips: [],
     junctions: [],
@@ -430,7 +455,7 @@ function carry(
         const past = (u: number, v: number): PlanBox => (up > 0 ? part(p, at, u, v) : part(at, q, u, v));
         if (up > 0) above(at, q, 0, hq);
         else above(p, at, hp, 0);
-        const face = (up > 0 ? p : q) - up * self.half;
+        const face = (up > 0 ? p : q) - up * (self.halves?.[up > 0 ? k : k + 2] ?? self.half);
         const runs: [number, number][] = [];
         let u = c0;
         for (const [s, t, by] of valleys(self, on, drop, k === 1, face, up, c0, c1)) {
@@ -466,7 +491,10 @@ function carry(
     };
     const own = d.surfaces.filter((s) => s.kind === kind);
     // Past the main roof's line another roof may stand against these eaves, as against the main ones.
-    const joined = main === undefined ? [] : valleys(self, on, drop, k === 1, edge - up * self.half, up, from, to);
+    const joined =
+      main === undefined
+        ? []
+        : valleys(self, on, drop, k === 1, edge - up * (self.halves?.[up > 0 ? k : k + 2] ?? self.half), up, from, to);
     // How far in the dormer's floor past the main line runs: to that line, or to where a gap ends short of it.
     const end = up > 0 ? n[k + 2]! : n[k];
     const reach = main === undefined ? edge : own.length === 0 && up * (main - end) > 0 ? end : main;

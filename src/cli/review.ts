@@ -422,7 +422,7 @@ export function reviewSheetAndWarnings(
   const onStorey = (d: Diagnostic): boolean => level === undefined || d.level === undefined || d.level === level;
   const raw: Array<{ d: Diagnostic; channel: ReviewMark["channel"] }> = [];
   for (const d of plain.diagnostics) if (d.severity === "warning" && onStorey(d)) raw.push({ d, channel: "compile" });
-  for (const d of lint(source, world ? { world } : {}))
+  for (const d of lint(source, { world, includeExpectationReason: true }))
     if (d.severity === "warning" && onStorey(d)) raw.push({ d, channel: "lint" });
   const order = raw.map((x, i) => ({ ...x, i }));
   order.sort((a, b) => {
@@ -460,7 +460,7 @@ export function reviewSheetAndWarnings(
     const mark: ReviewMark = {
       n: i + 1,
       code: d.code ?? "",
-      message: d.message,
+      message: d.expectation ? `Expected (${d.expectation.reason}) — ${d.message}` : d.message,
       channel,
       ...(j.span ? { span: j.span } : {}),
       ...(j.line !== undefined ? { line: j.line, col: j.col } : {}),

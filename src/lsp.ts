@@ -633,7 +633,7 @@ function declaredNames(tokens: Token[], offset: number): { names: Declared[]; sc
 
 /** Find the statement owning a reference slot even after other statements on
  * this line. A room, wall or category named `door` is still a value. */
-const REFERENCE_HEADS = new Set(["room", "door", "window", "opening", "furniture", "for", "keep"]);
+const REFERENCE_HEADS = new Set(["room", "roof", "door", "window", "opening", "furniture", "for", "keep"]);
 const NAMING = new Set(["wall", "on", "into", "between", "and", "in", "against"]);
 
 /** The opening token of each completed group before a reference. Missing
@@ -703,7 +703,7 @@ function referenceHead(tokens: Token[], anchor: number, zoneStart?: number): { a
 
 /**
  * What the word at `offset` names when it is a reference to a room or a wall of this file, or null:
- * `rooms`; `walls` (a wall id or a category, the `wall <id|category>` clause); `on` (a wall, or a
+ * `rooms`; `walls` (a wall id or category); `roofWalls` (wall ids only); `on` (a wall, or a
  * room for `<room>.<edge>`); `landings` (a door's `on <stair>.landing`); or `against` (the `wall` keyword, then the rooms). `anchor` is the last
  * token closed before the cursor, which must stand on the cursor's line: a word that ended the
  * line before is a finished statement, not a slot.
@@ -712,7 +712,7 @@ function referenceSlot(
   tokens: Token[],
   anchor: number,
   { at, placed }: ReturnType<typeof referenceHead>,
-): "rooms" | "walls" | "on" | "landings" | "against" | null {
+): "rooms" | "walls" | "roofWalls" | "on" | "landings" | "against" | null {
   const t = tokens[anchor]!;
   const head = tokens[at];
   const opening = isIdentTok(head, "door") || isIdentTok(head, "window") || isIdentTok(head, "opening");
@@ -730,6 +730,7 @@ function referenceSlot(
       // A door's second `on` names a stair landing.
       return placed && isIdentTok(head, "door") ? "landings" : opening ? "on" : null;
     case "wall":
+      if (isIdentTok(head, "roof") && isIdentTok(tokens[at + 1], "overhang")) return "roofWalls";
       return isIdentTok(tokens[anchor - 1], "against") || opening ? "walls" : null;
     case "in":
       return furniture ? "rooms" : null;
@@ -754,11 +755,23 @@ function referenceSlot(
  * member is a public-surface commitment bought for an icon.
  */
 function referenceItems(source: string, tokens: Token[], anchor: number, offset: number): CompletionItem[] | null {
-  const t = tokens[anchor];
-  if (t?.type !== "ident" || source.slice(t.end, offset).includes("\n")) return null;
-  const head = referenceHead(tokens, anchor);
-  const slot = referenceSlot(tokens, anchor, head);
-  if (slot === null) return null;
+  // An unfinished list belongs to its wall selector. A comma or opening
+  // parenthesis touching the caret is already complete, even without a space.
+  const next = tokens[anchor + 1];
+  let start = next?.end === offset && (next.type === "comma" || next.type === "lparen") ? anchor + 1 : anchor;
+  while (tokens[start]?.type === "comma" && tokens[start - 1]?.type === "ident") start -= 2;
+  const list = tokens[start]?.type === "lparen" && isIdentTok(tokens[start - 1], "wall");
+  const selector = list ? start - 1 : anchor;
+  const t = tokens[selector];
+  if (t?.type !== "ident" || (!list && source.slice(t.end, offset).includes("\n"))) return null;
+  let head = referenceHead(tokens, selector);
+  // The selector itself can start a new line after the overhang.
+  if (t.value === "wall" && head.at < 0) {
+    const wrapped = referenceHead(tokens, selector, -1);
+    if (isIdentTok(tokens[wrapped.at], "roof")) head = wrapped;
+  }
+  const slot = referenceSlot(tokens, selector, head);
+  if (slot === null || (list && slot !== "roofWalls")) return null;
   const { names, scope } = declaredNames(tokens, offset);
   // `room id=study right-of ▸`: the room being declared is not its own neighbour.
   const relational = ["right-of", "left-of", "below", "above"].includes(t.value);
@@ -775,16 +788,18 @@ function referenceItems(source: string, tokens: Token[], anchor: number, offset:
   const items =
     slot === "rooms"
       ? of("room")
-      : slot === "walls"
-        ? [...of("wall"), ...of("category")]
-        : slot === "landings"
-          ? of("stair").map((i) => ({ ...i, label: `${i.label}.landing` }))
-          : slot === "on"
-            ? [...of("wall"), ...of("room")]
-            : [
-                { label: "wall", kind: "keyword" as const, doc: "`against wall <id|category>`: back onto a wall." },
-                ...of("room"),
-              ];
+      : slot === "roofWalls"
+        ? of("wall")
+        : slot === "walls"
+          ? [...of("wall"), ...of("category")]
+          : slot === "landings"
+            ? of("stair").map((i) => ({ ...i, label: `${i.label}.landing` }))
+            : slot === "on"
+              ? [...of("wall"), ...of("room")]
+              : [
+                  { label: "wall", kind: "keyword" as const, doc: "`against wall <id|category>`: back onto a wall." },
+                  ...of("room"),
+                ];
   const seen = new Set<string>();
   return items.filter((i) => !seen.has(i.label) && seen.add(i.label));
 }

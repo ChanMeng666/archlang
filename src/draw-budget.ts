@@ -109,7 +109,7 @@ const AXIS_PRIMITIVES = 3;
  * What one storey's plan-wide passes draw, beyond its elements: the `dims auto` chains (each a
  * `dim`, estimated as the `dim` kind is), the axis bubbles, the lot line and the margin
  * tables (`sheet-tables.ts`: a flat schedule is 11 + 4 per room, a grouped one adds 7 per
- * zone; a legend row is a rule, a swatch and a name, a fixture's swatch its glyph; the
+ * zone; a legend row is a rule, a swatch and a name, a zone colour's row among them, a fixture's swatch its glyph; the
  * opening tags and their schedule; the OUTDOOR SCHEDULE; the NOTES).
  */
 export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number {
@@ -158,6 +158,7 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
         all,
         boardsLegendFields(ir.elements.filter((e): e is RRoom => e.kind === "room")),
         drawsCoreBand(ir.walls),
+        ir._zoneFills?.rows,
       ),
       all,
     );

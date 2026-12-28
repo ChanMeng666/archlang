@@ -138,9 +138,10 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   under a plane. The slab lies at the storey height, or at the tallest wall where every wall but a chimney is lower
   (`assumedHeight`, `flat-roof.ts`). For a flat roof the plan writes, `flatHeight` decides. One with a written
   height (`Roof.top`, `roof … eaves <mm>` with no pitch, card RM9.464) has its top there; `gapUnder` ledgers the walls and posts that end below it
-  (`roof-flat-gap`), and one that lies in a storey above has a `roof-over-storey-above-not-read` row. Any other `roof overhang` lies
-  on the wall it follows (`Roof.wall`, which the adapter reads from the core's public `describe()`, `depends`,
-  because the resolved plan keeps it in an underscore field). A `roof polygon` lies at the storey height when a
+  (`roof-flat-gap`), and one that lies in a storey above has a `roof-over-storey-above-not-read` row. Without a written top,
+  a single closed wall sets the height (`Roof.wall`). Listed walls (`Roof.walls`) and `roof polygon`
+  share the outline calculation. The adapter reads `hostWallId` or `hostWallIds` from the core's public
+  `describe()`, `depends`. The outline calculation chooses the storey height when a
   column (more than 1 cm² of it), or a wall without a `height` of its own, stands under its outline. Otherwise it
   takes the height that the greatest length of wall inside the outline has, measured along each wall's own line
   (`Wall.line`, `lengthInside`), never on its owned region, whose corners go to the wall written first. Lengths
@@ -219,7 +220,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `houseStack` finds a flue built on the house, which owns the sides they share: the two ends of the flue's piece lie on
   one line of house wall, of one wall or two, or on the two faces of an inner corner. Each leg goes on to half the
   flue's thickness past that wall's centreline, or as far as its own brick shows on the other side. The Scene3D holds the
-  line drawn (`Wall.line`) only on a storey with a flat roof that follows no wall, so the outline goes by the brick. A
+  line drawn (`Wall.line`) only on a storey with a flat roof over a wall list or polygon, so the outline goes by the brick. A
   ring more than 1,200 mm wide (`HOUSE_STACK_MAX_UM`, across the shorter side of its outside) is an annexe: a wall like
   any other, with `no_chimney` in its `wall-through-roof` or `roof-flat-height` row. A house opening counts as one into
   the flue where its cut reaches between the two legs, measured along the face. What is found is kept for each
@@ -277,7 +278,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   what is round them; `lining.ts`: the declared lining where a section cuts it, read from the core's `ceiling` patches
   and never from the mesh, with what opens it (card RM9.315); `draw.ts`: `drawView`, from source to
   SVG or a named refusal: the side or the mark, the count limit (`viewLooks`, before any band is worked
-  out; over it the view is counted and drawn without what is round the roofs, then without the roofs), the crop at the ground, and the notes a reader is told. `test/section-oracle.ts` checks the
+  out; over it the view is counted and drawn without what is round the roofs, then without the roofs; over it all three ways, `near.ts` works them out in the same order, the cells of `sloped.ts` with hidden stairs left out, only where a band differs from the last and over faces that can show, each step charged before it is taken), the crop at the ground, and the notes a reader is told. `test/section-oracle.ts` checks the
   cells with rays through the mesh's triangles, and through closed stairs of its own built from the
   Scene3D's flights, and shares no code with them.
 - `src/roofplan/`: what is seen from above of the roofs a plan declares (card DS23;
@@ -286,9 +287,21 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `roofPlan`, each plane's edges less what a higher surface of another roof (or a wall's own top)
   hides, the kind of each line, one downhill arrow and the pitch per plane, the levels (the eaves at
   the plane's declared `datum` line), the outer wall face under a roof or not, and the count
-  (`roofPlanLooks`, the geometry subtotal before clipping). The view limit also covers label
-  placement. Each search reserves frame, ink, surface and ring tests before scanning. A second
-  layout spends what remains after the first pass even though it replaces the first pass's ledger.
+  (`roofPlanLooks`, the geometry subtotal). The 2,000,000-look view limit covers geometry
+  and label placement. Each search reserves frame, ink, surface and ring tests before scanning.
+  A second layout spends what remains after the first pass even though it replaces the first pass's ledger.
+  For wall tops the view reads the flat-ground mesh on demand. `collectMesh` supplies the
+  built slabs and their voids. The mesh ledger identifies full and partial wall stops and which
+  roofs opened for a chimney. The roof and its panes use the stack's outside contour, including
+  the side a house wall closes. The masonry keeps its own outline and height on each side of a stop.
+  A through cut leaves the jambs and any sill. A door starting upstairs leaves its lower wall intact.
+  The view clips the original edges against slabs and taller walls, then combines those intervals
+  with roof coverage before locating a level on a remaining stretch. At an exterior passage the
+  inner face still has to meet the roof.
+  A separate `RoofCuts` allowance of 8,000,000 steps pays for the view's indexing, wall cuts,
+  slab and wall edge comparisons and eave endpoint tests. The mesh retains its own limits.
+  A wall difference that cannot be resolved keeps the wall whole and records
+  `roof-plan-wall-cut-unresolved`. Exhausting the allowance returns `E3D_VIEW_TOO_LARGE`.
   A rise into an `edges` plane counts as a valley only beyond what micrometre rounding of its
   ring and of the join explains. An apparent rise reserves a further ring scan.
   A `valley` edge is two roofs' own, never that error; roofs that share one leave no meeting, and a `cheek`

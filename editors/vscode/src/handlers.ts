@@ -230,7 +230,7 @@ export function createHandlers(core: CoreLsp, client?: TextDocumentClientCapabil
     diagnostics(source, uri, opts) {
       const doc = documentOf(source);
       const lint = (text: string) => {
-        const diagnostics = core.lint(text);
+        const diagnostics = core.lint(text, { includeExpectationReason: true });
         published.set(doc, { version: doc.version, text, fixes: diagnostics.filter((d) => d.fixes?.length) });
         return diagnostics;
       };
@@ -360,7 +360,8 @@ export function createHandlers(core: CoreLsp, client?: TextDocumentClientCapabil
         if (opts?.lint !== false) {
           const cached = published.get(doc);
           if (cached?.version === doc.version && cached.text === text) findings = cached.fixes;
-          else if (triggerKind === CodeActionTriggerKind.Invoked) findings = core.lint(text);
+          else if (triggerKind === CodeActionTriggerKind.Invoked)
+            findings = core.lint(text, { includeExpectationReason: true });
         }
         // Charge only groups in this selection. A long file must still offer its
         // last fix, even if the diagnostic data allowance ran out on the first page.
