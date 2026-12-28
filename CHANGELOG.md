@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `finish` can now furnish an empty kitchen under `walls from rooms`. When a wall has no writable id, the kitchen fixtures name the room edge and their offsets along it.
 - A room named `exterior` keeps its interior doors and neighbours. A sealed plan with a door between that room and another now fails the reachability check and shows no entrance on the review sheet.
 - `preview --review` follows curved walls when marking warnings. `compile --combine-levels --annotate` preserves room labels starting with `url(#` on every storey.
+- `diff` and `impact` distinguish the outside from a room with the id `exterior`. Renaming that room leaves unrelated front doors alone, and moving an interior door to the outside reports the change in connection.
+- In the repository only: the offline fidelity check for a room's door widths excludes outside doors belonging only to other rooms.
 
 ## [1.81.0] - 2026-12-27
 

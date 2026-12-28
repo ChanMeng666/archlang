@@ -247,6 +247,9 @@ export function depthFromDoor(graph: AccessGraph, door: string): ReadonlyMap<str
  */
 export function withMainEntrance(graph: AccessGraph, inp: EntranceInputs): AccessGraph {
   const fact = mainEntranceOf(graph, inp);
+  // Prepay one analysis step per reported edge. With levels, the lowest storey's
+  // edges are projected both here and in its own level summary. Only metered proofs
+  // (reroll and while fixes) can run out here. Ordinary describe has no such tally.
   noteAnalysisSteps(graph.edges.length);
   const edges = graph.edges.map((e) => (e.exterior ? { ...e, between: reportedSpaces(e.between) } : e));
   if (fact === null) return { ...graph, edges };

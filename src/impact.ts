@@ -199,6 +199,7 @@ import type { SnapOwner, VertexSnap } from "./ir/silent-accepts.js";
 import { type FloorShape, floorKey, sharedFloor } from "./analyze/shared-floor.js";
 import { faceCover, floorMeasurement } from "./analyze/face-cover.js";
 import { holdsCircle, unassignedPieces } from "./analyze/unassigned-pieces.js";
+import { EXTERIOR_NODE } from "./analyze/rooms.js";
 import type { FacePiece } from "./analyze/wall-faces.js";
 import { roomCurveCount } from "./geometry/room-ring.js";
 import type { Diagnostic, Severity } from "./diagnostics.js";
@@ -207,6 +208,7 @@ import {
   areaDelta,
   type DiffAreas,
   diffSides,
+  spacesPhrase as spaces,
   removedWallKey,
   emptyAreas,
   type OpeningChange,
@@ -914,8 +916,6 @@ function lockSideOf(
 
 const EDGE_EPS_MM = 10;
 const m2 = (v: number): string => `${v.toFixed(1).replace(/\.0$/, "")} m²`;
-
-const spaces = (s: readonly string[] | undefined): string => (!s || s.length === 0 ? "nothing" : s.join(" and "));
 
 /** The characters of the names {@link openingDetail} quotes. */
 const openingNames = (o: OpeningChange): number =>
@@ -1817,7 +1817,7 @@ function buildChanges(
     const o = kind ? openingById.get(`${kind}\u0000${key}`) : undefined;
     if (o?.betweenBefore !== undefined)
       for (const r of [...new Set([...o.betweenBefore, ...(o.between ?? [])])].sort(cmp))
-        out.push({ via: "joins", key: r });
+        if (r !== EXTERIOR_NODE) out.push({ via: "joins", key: r });
     return out;
   };
   const editedMemo = new Map<string, boolean>();
