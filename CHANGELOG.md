@@ -15,21 +15,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `roof overhang 400 wall (wn,we,ws,ww)`. The overhang follows each wall's outer face and the lining
   follows its inner face. For a list of two or more walls, `describe --facts depends` returns
   `hostWallIds` in that order. A single support keeps `hostWallId` (#1370).
-- Put `expect W_ROOM_TOO_SMALL reason "Store"` before a small room to mark the first matching lint
-  warning as expected. The warning stays in the report and still counts in scores and evaluation.
-  Strict checks and `next` skip the match, including in MCP. If the built-in checks finish without a
-  match, `W_EXPECT_UNFULFILLED` points to the prefix. Plan JSON v1 omits the prefix and reports it
-  in `dropped` with `annotation: "expect"`.
-- The playground and VS Code show **Expected** and the reason beside a matching warning.
-  Custom views can request an excerpt with `lint(source, { includeExpectationReason: true })`.
-  The new `lintForValidation` export runs lint with optional profile and taste checks.
+- Put `expect W_ROOM_TOO_SMALL reason "Store"` before a small room to mark the first matching
+  lint warning as expected. Only lint warnings assigned to a single element are eligible.
+  Warnings in the `correctness` category are always excluded. The marked warning stays in the report
+  and counts in scores and evaluation. Strict checks and `next` skip the match, including in MCP.
+- A prefix on the wrong kind of element gives a parse error. If the built-in checks finish
+  without a match, `W_EXPECT_UNFULFILLED` points to the prefix. Both hints name the code and
+  list the eligible element kinds. Plan JSON v1 omits the prefix and reports it in `dropped`
+  with `annotation: "expect"`.
+- The playground, VS Code and the review legend label a match **Expected**. They and the terminal
+  omit control characters from displayed reasons. In `preview --review --json`, `marks[].message`
+  holds the warning text. Only a match adds `marks[].expectation.span` for the prefix and
+  `marks[].expectation.reason` for the excerpt. The excerpt preserves decoded characters,
+  including line breaks. The review mark schema is a v0 draft.
+- Custom views can request an excerpt with `lint(source, { includeExpectationReason: true })`
+  and call `displayExpectationReason` before escaping it for display. `lintForValidation` runs
+  lint with optional profile and taste checks.
 - Expectation checks have a work limit. If they cannot finish, `validate --json` and the MCP
   `validate` tool list the unchecked codes in `coverage.families` under `annotation`. An incomplete
   check alone does not fail strict validation.
 - `zone unit8 "Unit 8" fill "#b9d9fa" { … }` tints the zone's `outdoor` surfaces under their usual
   pattern. A `legend` gets one row per zone that colours a surface. The innermost written zone
   decides, so a nested zone without `fill` keeps the usual tint. Two different colours on the same
-  zone path on one storey give `E_ZONE_FILL_CONFLICT`. DXF omits the tint (#1383).
+  zone path on one storey give `E_ZONE_FILL_CONFLICT`. DXF lists the zone in the legend
+  without its colour (#1383).
 
 ### Fixed
 
@@ -40,24 +49,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `E3D_VIEW_TOO_LARGE`. The work limit stays in place (#2545).
 - On the [examples page](https://archlang.uk/examples), the plan in view becomes editable first.
   Nearby examples wait while you edit.
+- In files with only CR line endings, a line break ends a comment and starts a new line for
+  diagnostics. An unescaped CR inside a string gives `Unterminated string literal`. The language
+  server preserves CR line endings when formatting these files.
+- In VS Code, completing a room after `against` or `on` keeps a real edge such as `.top` and
+  drops an unrecognised suffix such as `.old`.
+- `impact` reports a door, window or cased opening when its wall turns about its centre and
+  moves the jambs. If reversing a wall leaves the jambs in place, `impact` and `--lock` report
+  a hinge or swing that changes sides. A vertical-lift garage door stays in place.
+- `impact` distinguishes a room named `exterior` from the exterior wall derived by
+  `walls from rooms`. It also reports a change between hard and soft when the keep still holds.
+- `keep fixed`, `keep align`, `keep offset`, `keep equal` and `keep stacked` round a difference
+  of exactly half a grid step away from zero in either direction. For an edge, a difference
+  of 0.0005 mm breaks the keep.
+- Intent checks use each requirement's assigned rooms for its net area evidence. Reachability
+  counts rooms across all storeys. Shared floor in overlapping rooms counts once towards a
+  total area cap. An unresolved total earns no credit.
+- Intent checks compare centreline sizes before display rounding and ignore floating-point
+  noise from expressions and room placement. For straight room outlines, exact half mm² ties
+  round up. A printed net room area within 0.005 m² of a minimum, including either endpoint,
+  leaves the result uncertain. A maximum met on centrelines also holds for net area.
 - In the repository only: the dataset generator keeps the centre of a piece crossing an exterior
   wall inside the room so `repair` can move it back inside. Tests check the full footprint after repair.
 - In the repository only: tests keep the roof support and `keep` naming helpers out of the
   playground compiler bundle and check which warning codes an element can expect.
-- The compiler recognizes CR-only line breaks in comments and diagnostic locations. In a file with no LF, an unescaped CR inside a string now reports `Unterminated string literal`. The language server preserves CR line endings for clients that send CR-only documents. Completing a room after `against` or `on` keeps a real edge such as `.top` and drops an unrecognized suffix such as `.old` (RM9.664a).
-- `impact` reports a door, window or cased opening when its wall turns about its centre and moves the jambs. When reversing a wall leaves the jambs in place, `impact` and `--lock` now distinguish a hinge or swing changing sides from a vertical-lift garage door that stays put.
-- `impact` tracks a room named `exterior` separately from the exterior wall that `walls from rooms` derives.
-- `impact` shows a change between hard and soft even when the keep holds on both sides.
-- `keep fixed`, `keep align`, `keep offset`, `keep equal` and `keep stacked` now round a difference of exactly half a grid step away from zero in either direction. For an edge, a difference of 0.0005 mm breaks the keep.
-- In the repository only: projecting access edges for `describe` no longer adds a step per edge to the analysis count.
-- Intent checks use each requirement’s assigned rooms for its net area evidence. Reachability counts rooms across all storeys. Overlapping rooms can meet a total area cap through their shared floor. An unresolved total earns no credit.
-- Intent checks compare centreline sizes before display rounding and ignore floating-point noise from expressions and room placement. Straight room outlines round exact half mm² ties up. A printed net area within 0.005 m² of a minimum is uncertain. A maximum met on centrelines also holds net (RM9.671).
+- In the repository only: projecting access edges for `describe` no longer adds a step per
+  edge to the analysis count.
 
 ### Changed
 
-- When a door, window or cased opening is off the wall, the warning can now explain why there is no suggested move. The nearest point may be a wall corner, or a room corner may fall between the jambs (RM9.675).
-- After a wall deduction, room labels now round the measured area directly to one decimal place. A net area of 9.4473 m² prints as 9.4 m² on the plan and still reads 9.45 in the room schedule and `describe`. If the revised label adds or removes the area note, the sheet may gain or lose a `W_DRAWING_OVERFLOW` warning. `describe()` reflects that change in `sheet.drawing_fits` and `diagnostics`. The `lint()` verdict is unchanged (RM9.667).
-- `preview --review --json` keeps the warning in `marks[].message` and the reason excerpt in `marks[].expectation.reason` for matching `expect` prefixes. The review mark schema is a v0 draft. Displayed reasons omit control characters. A wrong target or an unfulfilled expectation now names the code and lists the eligible element kinds in its hint.
+- When a door, window or cased opening is off the wall, the warning can explain why there is
+  no suggested move. The nearest point may be a wall corner, or a room corner may fall between
+  the jambs.
+- After a wall deduction, a room label rounds the measured area directly to one decimal place.
+  A net area of 9.4473 m² prints as 9.4 m² on the plan and still reads 9.45 in the room schedule
+  and `describe`. If the label adds or removes the area note, the sheet may gain or lose a
+  `W_DRAWING_OVERFLOW` warning. `describe()` reflects that change in `sheet.drawing_fits` and
+  `diagnostics`. The `lint()` verdict stays the same.
 
 ## [1.81.1] - 2026-12-28
 

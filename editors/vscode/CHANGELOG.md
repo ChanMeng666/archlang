@@ -18,8 +18,9 @@ are documented here. The format is based on
 
 ### Added
 
-- In the Problems panel, a matching lint warning now shows **Expected** and the reason from its
-  `expect` prefix. If the warning no longer applies, `W_EXPECT_UNFULFILLED` points to the prefix.
+- The Problems panel labels a matching lint warning **Expected** and shows the reason from its
+  `expect` prefix without control characters. If the warning no longer applies,
+  `W_EXPECT_UNFULFILLED` points to the prefix.
 
 ### Changed
 
@@ -27,8 +28,10 @@ are documented here. The format is based on
 
 ### Fixed
 
-- Completing a room in `door on bax.old` or `against bax.old` removes the stale suffix. A real edge such as `.top` or `.north` stays in place.
-- The language server preserves CR line endings for clients that send CR-only documents. In those documents, line comments stop at the line break and the server reports errors on the correct lines.
+- Completing a room in `door on bax.old` or `against bax.old` removes the stale suffix.
+  A real edge such as `.top` or `.north` stays in place.
+- The language server preserves CR line endings when formatting CR-only documents. In these
+  documents, line comments stop at the line break and diagnostics use the correct line numbers.
 
 ## [0.67.1] - 2026-12-28
 

@@ -6,7 +6,10 @@
 
 ### Added
 
-- `Roof.walls` keeps the ordered supports of `roof overhang … wall (wn,we,ws,ww)`. A listed flat roof uses the same height and warnings as a `roof polygon` with the same outline. A wing can meet the main roof along any listed wall.
+- `Roof.walls` keeps the ordered supports of `roof overhang … wall (wn,we,ws,ww)`.
+  A listed flat roof uses the same height and warnings as a `roof polygon` with the same
+  outline. A wing can meet the main roof along any listed wall.
+  The schema of 0.19.0 rejects `Roof.walls`.
 
 ### Fixed
 
@@ -16,7 +19,7 @@
   when the roof reaches the inside face.
 - A chimney opening in the roof now clips the ridge, verge and roof window lines, including
   where the house wall closes the flue. A higher coincident eave hides the lower level
-  even when the lower eave consists of two collinear edges (RM9.669).
+  even when the lower eave consists of two collinear edges.
 - `elevation` and `section` can draw more views that previously returned `E3D_VIEW_TOO_LARGE`
   (#2545). Each attempt still has a work limit. If a drawing omits pitched roofs, the sheet
   says so.
