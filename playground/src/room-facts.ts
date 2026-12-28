@@ -10,6 +10,7 @@
  *   trapezoid has no single width.
  */
 import type { RoomSummary, SceneSummary } from "archlang";
+import { outsideConnectors } from "../../site-shared/outside-connectors.js";
 import { areaText } from "./facts-line.js";
 
 // The facts line's own words live in a plain .js module, which scripts/gen-static.mjs reads too.
@@ -81,8 +82,10 @@ export interface RoomCardFacts {
 /** The card for `room`, its neighbours and openings read from the same summary. */
 export function roomCardFacts(
   room: FactsRoom,
-  summary: Pick<SceneSummary, "rooms" | "doors" | "windows" | "openings">,
+  summary: Pick<SceneSummary, "rooms" | "doors" | "windows" | "openings" | "access">,
 ): RoomCardFacts {
+  const outside = room.id === "exterior" ? outsideConnectors(summary.access.edges) : undefined;
+  const touches = (d: { id: string; between: string[] }) => d.between.includes(room.id, outside?.has(d.id) ? 1 : 0);
   const names = new Map(summary.rooms.map((r) => [r.id, roomName(r)]));
   return {
     name: roomName(room),
@@ -91,9 +94,9 @@ export function roomCardFacts(
     size: sizeText(room),
     use: room.uses.length > 0 ? room.uses.join(", ") : "not stated",
     neighbours: room.adjacent.map((id) => names.get(id) ?? id),
-    doors: summary.doors.filter((d) => d.between.includes(room.id)).length,
+    doors: summary.doors.filter(touches).length,
     windows: summary.windows.filter((w) => w.room === room.id).length,
-    openings: summary.openings.filter((o) => o.between.includes(room.id)).length,
+    openings: summary.openings.filter(touches).length,
   };
 }
 

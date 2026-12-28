@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A room named `exterior` keeps its interior doors and neighbours. A sealed plan with a door between that room and another now fails the reachability check and shows no entrance on the review sheet.
+- `preview --review` follows curved walls when marking warnings. `compile --combine-levels --annotate` preserves room labels starting with `url(#` on every storey.
+
 ## [1.81.0] - 2026-12-27
 
 Read these before you upgrade; each has its entry below.
