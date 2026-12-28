@@ -881,42 +881,53 @@ function trialDoor(
   return {};
 }
 
-/** Check one predicate that does NOT participate in the room assignment pool.
- *  (`room-exists`/`room-area`/`room-windows`/`room-fixtures` are handled by their own checkers.) */
+/** Policy B can only depend on the assignment when the plan has enough
+ * circulation for the surplus before reserving rooms required by other names.
+ * Classify once, keeping the same storey order as the room matching. */
+function roomCount(p: Extract<Predicate, { kind: "room-count" }>, summary: SceneSummary) {
+  const storeys = storeysOf(summary);
+  chargeSteps(2 * storeys.length);
+  const got = storeys.reduce((n, s) => n + s.totals.rooms, 0);
+  const surplus = got - p.exact;
+  const eligible = surplus >= 1 && surplus <= storeys.length;
+  const circulation: number[] = [];
+  if (eligible) {
+    let ri = 0;
+    for (const s of storeys) {
+      chargeSteps(2 * s.rooms.length);
+      for (const room of s.rooms) {
+        chargeSteps(room.label?.length ?? 0);
+        if (isCirculationRoom(room)) circulation.push(ri);
+        ri++;
+      }
+    }
+  }
+  const available = circulation.length - p.expectedCirc;
+  const reserve = eligible && available >= surplus ? surplus : 0;
+  const verdict = (otherRequired: number): AssertionResult => {
+    const pass = surplus === 0 || (eligible && available - otherRequired >= surplus);
+    let note = "";
+    if (eligible) {
+      if (!pass) note = " (surplus is not a circulation room)";
+      else
+        note =
+          surplus === 1
+            ? " (surplus is a circulation room — policy B)"
+            : ` (surplus is ${surplus} circulation rooms — policy B)`;
+    }
+    // Only an exact match earns a perfect score.
+    const score = surplus === 0 ? 1 : pass || Math.abs(surplus) <= 1 ? 0.5 : 0;
+    return { predicate: p, pass, detail: `rooms: expected ${p.exact}, got ${got}${note}`, score };
+  };
+  return { reserve, circulation, verdict };
+}
+
+/** Check a building-wide predicate independent of the room assignment. */
 function checkOne(
-  p: Exclude<Predicate, { kind: "room-exists" | "room-area" | "room-windows" | "room-fixtures" | BriefMeasureKind }>,
+  p: Extract<Predicate, { kind: "total-area" | "adjacent" | "reachable" }>,
   summary: SceneSummary,
-  otherRequiredCirc: number,
 ): AssertionResult {
   switch (p.kind) {
-    case "room-count": {
-      // Policy B (approved rubric): exact, OR a surplus of up to one room per storey
-      // attributable to circulation — the plan has at least that many more circulation
-      // rooms than the brief's named circulation, because each storey needs its own hall or
-      // landing and a brief rarely lists them. A surplus BEDROOM in a plan that already has
-      // its hall still fails (the extra room is not circulation).
-      const got = storeysOf(summary).reduce((n, s) => n + s.totals.rooms, 0);
-      const exactMatch = got === p.exact;
-      let pass = exactMatch;
-      let note = "";
-      const surplus = got - p.exact;
-      if (surplus >= 1 && surplus <= storeysOf(summary).length) {
-        const planCirc = allRooms(summary).filter(isCirculationRoom).length;
-        if (planCirc >= p.expectedCirc + otherRequiredCirc + surplus) {
-          pass = true;
-          note =
-            surplus === 1
-              ? " (surplus is a circulation room — policy B)"
-              : ` (surplus is ${surplus} circulation rooms — policy B)`;
-        } else {
-          note = " (surplus is not a circulation room)";
-        }
-      }
-      // Subscore grading is stricter than the gate: only an exact match is a perfect
-      // rooms score; a policy-B pass still records its delta as 0.5.
-      const score = exactMatch ? 1 : pass || Math.abs(surplus) <= 1 ? 0.5 : 0;
-      return { predicate: p, pass, detail: `rooms: expected ${p.exact}, got ${got}${note}`, score };
-    }
     case "total-area": {
       if (!summary.ok)
         return {
@@ -1001,30 +1012,54 @@ function checkOne(
   }
 }
 
-/** Assign rooms to the brief's `room-exists` predicates under rubric §2's
- *  one-room-one-concept rule. Returns one claim list per predicate index (an entry only
- *  for `room-exists` predicates); every room is claimed by at most one predicate.
- *
- *  Two phases, both deterministic:
- *
- *  1. **Feasibility matching.** Each `room-exists` predicate needs `min` distinct rooms, so
- *     it contributes `min` slots; a maximum bipartite matching of slots to matching rooms
- *     (Kuhn augmenting paths) credits as many of those needs as the plan can meet at once.
- *     Slots are tried in predicate order, so an earlier slot, once matched, stays matched
- *     (it may be moved to another room, never dropped). Each slot ranks its candidates as
- *     the rooms its predicate would have claimed on its own — rooms no EARLIER predicate
- *     matches — then the rest, each group in source order; it takes the first FREE room
- *     in that ranking, and only when none is free walks an augmenting path.
- *  2. **Leftovers.** Every room the matching did not use goes to the FIRST predicate, in
- *     predicate order, that matches it.
- *
- *  A room's first matching predicate is the one the old greedy pass handed it to, so when
- *  greedy already met every `min` the matching only picks rooms greedy gave the same
- *  predicate, and phase 2 hands back the rest — the claims are exactly greedy's. They
- *  differ only when greedy would let a concept swallow a room a later concept needs (rooms
- *  `uses storage` and `uses utility` share a room_type, so greedy lets `storage` claim
- *  both, starving `utility`). */
-function assignRooms(preds: Predicate[], summary: SceneSummary) {
+type RoomArea = Extract<Predicate, { kind: "room-area" }>;
+
+/** A maximum matching of required slots to distinct rooms. A last, virtual owner
+ * asks for spare circulation. An augmenting path may move earlier claims but
+ * cannot drop one. A reserved room cannot also qualify for an area band. */
+function matchRooms(
+  prefs: number[][],
+  slots: number[],
+  roomCount: number,
+  circulation: number[],
+  surplus: number,
+  allowPartial: boolean,
+) {
+  chargeSteps(roomCount + slots.length + surplus);
+  const owner = new Array<number>(roomCount).fill(-1);
+  const augment = (k: number, seen: boolean[]): boolean => {
+    const candidates = prefs[k] ?? circulation;
+    chargeSteps(2 * candidates.length);
+    for (const ri of candidates) {
+      if (!seen[ri] && owner[ri] === -1) {
+        owner[ri] = k;
+        return true;
+      }
+    }
+    for (const ri of candidates) {
+      if (seen[ri]) continue;
+      seen[ri] = true;
+      if (augment(owner[ri]!, seen)) {
+        owner[ri] = k;
+        return true;
+      }
+    }
+    return false;
+  };
+  const add = (k: number) => {
+    chargeSteps(roomCount);
+    return augment(k, new Array<boolean>(roomCount).fill(false));
+  };
+  for (const k of slots) if (!add(k) && !allowPartial) return undefined;
+  for (let i = 0; i < surplus; i++) if (!add(prefs.length)) return { owner, spare: false };
+  return { owner, spare: true };
+}
+
+/** Match the required counts first, then hand each leftover to the first
+ * matching concept. Prefer a complete assignment meeting the area bands on
+ * both bases, then on centrelines alone. A missed band must not turn an
+ * existing room into a missing one. All passes share the intent meter. */
+function assignRooms(preds: Predicate[], summary: SceneSummary, policy?: ReturnType<typeof roomCount>) {
   const storeys = storeysOf(summary);
   chargeSteps(2 * preds.length + storeys.length);
   for (const s of storeys) chargeSteps(6 * s.rooms.length);
@@ -1032,7 +1067,7 @@ function assignRooms(preds: Predicate[], summary: SceneSummary) {
   const idx = new Map<RoomSummary, number>(rooms.map((r, i) => [r, i]));
 
   // Which rooms each room-exists predicate matches, as source-ordered room indices.
-  const exists: { pi: number; min: number; matches: number[] }[] = [];
+  const exists: { pi: number; min: number; matches: number[]; area: RoomArea | undefined }[] = [];
   preds.forEach((p, pi) => {
     if (p.kind !== "room-exists") return;
     // Matching, indices, both preference lists and the eventual claims.
@@ -1040,7 +1075,10 @@ function assignRooms(preds: Predicate[], summary: SceneSummary) {
     const matches = roomsMatchingConcept(p.concept, rooms)
       .map((r) => idx.get(r))
       .filter((i): i is number => i !== undefined);
-    exists.push({ pi, min: p.min, matches });
+    // compileWithPaths emits the band immediately after its own count.
+    const next = preds[pi + 1];
+    const area = next?.kind === "room-area" && next.concept === p.concept ? next : undefined;
+    exists.push({ pi, min: p.min, matches, area });
   });
 
   // The first predicate (position in `exists`) that matches each room — its greedy owner.
@@ -1062,50 +1100,55 @@ function assignRooms(preds: Predicate[], summary: SceneSummary) {
     chargeSteps(slots);
     for (let n = 0; n < slots; n++) slotOwner.push(k);
   });
-  const roomSlot = new Array<number>(rooms.length).fill(-1); // room → matched slot
-  const tryAugment = (slot: number, seen: boolean[]): boolean => {
-    const cands = prefs[slotOwner[slot] as number] as number[];
-    chargeSteps(2 * cands.length);
-    // A free room first, so a claim is only moved when no free room will do.
-    for (const ri of cands) {
-      if (!seen[ri] && roomSlot[ri] === -1) {
-        roomSlot[ri] = slot;
-        return true;
-      }
-    }
-    for (const ri of cands) {
-      if (seen[ri]) continue;
-      seen[ri] = true;
-      const held = roomSlot[ri] as number;
-      if (held === -1 || tryAugment(held, seen)) {
-        roomSlot[ri] = slot;
-        return true;
-      }
-    }
-    return false;
+
+  const circulation = policy?.circulation ?? [];
+  const surplus = policy?.reserve ?? 0;
+
+  // Omit identical passes. In particular an unconstrained brief runs only
+  // the original concept matching, with its original tie breaking.
+  const passes = [prefs];
+  const restrict = (accept: (room: RoomSummary, area: RoomArea) => boolean) => {
+    chargeSteps(exists.length);
+    let changed = false;
+    const filtered = passes[0]!.map((candidates, k) => {
+      const area = exists[k]!.area;
+      if (!area || area.min === 0) return candidates;
+      chargeSteps(candidates.length);
+      const kept = candidates.filter((ri) => accept(rooms[ri]!, area));
+      if (kept.length !== candidates.length) changed = true;
+      return kept;
+    });
+    if (changed) passes.unshift(filtered);
   };
-  for (let slot = 0; slot < slotOwner.length; slot++) {
-    chargeSteps(rooms.length);
-    tryAugment(slot, new Array<boolean>(rooms.length).fill(false));
+  restrict(inRoomBand);
+  const centreline = passes[0]!;
+  restrict((r, p) => netVerdict(r.net_area_m2, p.minM2, p.maxM2) === "within");
+
+  let best: number[] | undefined;
+  for (const candidates of passes) {
+    // If only a hall fits the centreline band, it is required. Keep that
+    // witness instead of making the room count pass with a room too small.
+    if (best && candidates === prefs && centreline !== prefs) break;
+    const match = matchRooms(candidates, slotOwner, rooms.length, circulation, surplus, candidates === prefs);
+    if (!match) continue;
+    best ??= match.owner;
+    if (match.spare) {
+      best = match.owner;
+      break;
+    }
   }
 
-  // Phase 2 — each room's claimant: its matched slot's predicate, else its first owner.
-  const countRooms = preds.some((p) => p.kind === "room-count");
+  // The unrestricted pass always returns an assignment, even for a shortfall.
+  const required = (owner: number) => owner !== -1 && owner !== exists.length;
   let otherRequiredCirc = 0;
-  const claimant = rooms.map((room, ri) => {
-    const slot = roomSlot[ri] as number;
-    if (slot === -1) return firstOwner[ri] as number;
-    const owner = slotOwner[slot]!;
+  chargeSteps(circulation.length);
+  for (const ri of circulation) {
+    const owner = best![ri]!;
+    if (!required(owner)) continue;
     const p = preds[exists[owner]!.pi]!;
-    // Policy B already reserves explicit hall/corridor minima. Also reserve
-    // actual circulation matched to a required slot by id, label or another
-    // concept. Phase-two leftovers remain eligible as surplus.
-    if (countRooms && p.kind === "room-exists" && !CIRCULATION_CONCEPTS.has(p.concept)) {
-      chargeSteps(1 + (room.label?.length ?? 0));
-      if (isCirculationRoom(room)) otherRequiredCirc++;
-    }
-    return owner;
-  });
+    if (p.kind === "room-exists" && !CIRCULATION_CONCEPTS.has(p.concept)) otherRequiredCirc++;
+  }
+  const claimant = best!.map((owner, ri) => (owner === -1 ? firstOwner[ri]! : owner));
   const claims = new Map<number, RoomSummary[]>();
   exists.forEach((e, k) => {
     claims.set(
@@ -1140,15 +1183,16 @@ function checkRoomExists(
 const creditedRooms = Symbol("creditedRooms");
 type AreaAssertion = AssertionResult & { [creditedRooms]?: readonly RoomSummary[] };
 
+function inRoomBand(room: RoomSummary, p: RoomArea): boolean {
+  const a = exactRoomArea(room);
+  return a >= (p.minM2 ?? 0) && a <= (p.maxM2 ?? INF);
+}
+
 /** A `room-area` check over a concept's ASSIGNED rooms (rubric §2 — the same rooms its
  *  `room-exists` claimed), so an area band is measured against the rooms credited to
  *  this concept, not any room that merely matches it. Falls back to a full match if no
  *  `room-exists` preceded it (compileIntent always emits one, so this is defensive). */
-function checkRoomArea(
-  p: Extract<Predicate, { kind: "room-area" }>,
-  summary: SceneSummary,
-  claims: Map<string, RoomSummary[]>,
-): AssertionResult {
+function checkRoomArea(p: RoomArea, summary: SceneSummary, claims: Map<string, RoomSummary[]>): AssertionResult {
   const lo = p.minM2 ?? 0;
   const hi = p.maxM2 ?? INF;
   const assigned = claims.get(p.concept) ?? roomsMatchingConcept(p.concept, allRooms(summary));
@@ -1156,10 +1200,7 @@ function checkRoomArea(
   // One row per assigned room in the filter and one in scope's net list.
   // Reserve both before exposing the assignment to intentScope.
   chargeSteps(2 * assigned.length);
-  const within = assigned.filter((r) => {
-    const a = exactRoomArea(r);
-    return a >= lo && a <= hi;
-  }).length;
+  const within = assigned.filter((r) => inRoomBand(r, p)).length;
   const pass = within >= p.min;
   const detail = pass
     ? `area: concept "${p.concept}" ok (${within} within ${band(lo, hi)} m²)`
@@ -1368,8 +1409,18 @@ function rectOfRoom(r: RoomSummary): { w: number; h: number } | null {
   }
   const xs = ring.map((p) => p.x);
   const ys = ring.map((p) => p.y);
-  const w = decimalDifference(maxOf(xs), minOf(xs));
-  const h = decimalDifference(maxOf(ys), minOf(ys));
+  // Translated endpoints may carry a few units of last-place noise. Recover
+  // short decimals only inside that error, before either band or size checks.
+  const extent = (values: number[]) => {
+    const hi = maxOf(values);
+    const lo = minOf(values);
+    const length = decimalDifference(hi, lo);
+    const short = roundAway(length * 1e6) / 1e6;
+    const noise = 2 * Number.EPSILON * Math.max(Math.abs(lo), Math.abs(hi), length);
+    return Math.abs(short - length) <= noise ? short : length;
+  };
+  const w = extent(xs);
+  const h = extent(ys);
   return w > 0 && h > 0 ? { w, h } : null;
 }
 
@@ -1624,7 +1675,7 @@ function checkRoomSize(
 
 /**
  * Check every predicate against a plan summary. `room-exists`/`room-area`/`room-windows`
- * are resolved over a one-room-one-concept assignment (rubric §2) computed up front by
+ * are resolved over a one-room-one-concept assignment (rubric §2) computed by
  * {@link assignRooms}: a matching that lets every concept reach its `min` wherever the
  * plan's rooms allow it, then each spare room to the first concept that matches it.
  * `adjacent` deliberately matches over ALL rooms (rubric §4 — required-edge subset
@@ -1658,8 +1709,13 @@ function checkWithPlan(
     readSpan?: ReturnType<typeof spanReader>;
   },
 ): AssertionResult[] {
-  const assignment = withStepMeter(0, () => assignRooms(preds, summary));
-  let used = assignment.used;
+  let used = 0;
+  const read = <T>(fn: () => T): T | undefined => {
+    const check = withStepMeter(used, fn);
+    // A refused charge did no work. Keep the remaining steps for other checks.
+    used = "value" in check ? check.used : check.signal.before;
+    return "value" in check ? check.value : undefined;
+  };
   const claims = new Map<string, RoomSummary[]>();
   // Built only when a room-bound measure asks for one.
   let rooms: StoreyRoom[] | undefined;
@@ -1674,25 +1730,49 @@ function checkWithPlan(
     unread: true,
     detail: INTENT_BUDGET,
   });
-  const check = (p: Predicate, i: number): AssertionResult => {
-    if (!("value" in assignment)) return unavailable(p);
-    if (p.kind === "room-exists") return checkRoomExists(p, assignment.value.claims.get(i) ?? [], claims);
-    if (p.kind === "room-area") return checkRoomArea(p, summary, claims);
-    if (p.kind === "room-windows")
-      return checkRoomWindows(p, summary, claims, plan.siteWithoutStreet === true, plan.light);
-    if (p.kind === "room-fixtures") return checkRoomFixtures(p, summary, claims, plan.pieces);
-    if (p.kind === "gross-area") return checkGrossArea(p, summary);
-    if (p.kind === "room-dimension") return checkRoomDimension(p, summary, index, plan.readSpan);
-    if (p.kind === "room-size") return checkRoomSize(p, summary, index);
-    return checkOne(p, summary, assignment.value.otherRequiredCirc);
-  };
+  // Independent readings do not need a successful matching. A room count
+  // depends on claims only if a circulation surplus could change its verdict.
+  let policy: ReturnType<typeof roomCount> | undefined;
+  let needsRooms = false;
+  if (!read(() => tryChargeSteps(2 * preds.length))) return preds.map(unavailable);
+  const independent = preds.map((p) => {
+    if (p.kind === "room-exists") needsRooms = true;
+    if (p.kind === "room-exists" || p.kind === "room-area" || p.kind === "room-windows" || p.kind === "room-fixtures")
+      return undefined;
+    if (p.kind === "room-count") {
+      const count = read(() => roomCount(p, summary));
+      if (!count) return unavailable(p);
+      if (count.reserve === 0) return count.verdict(0);
+      if (!policy || count.reserve > policy.reserve) policy = count;
+      return count.verdict;
+    }
+    return (
+      read(() => {
+        if (p.kind === "gross-area") return checkGrossArea(p, summary);
+        if (p.kind === "room-dimension") return checkRoomDimension(p, summary, index, plan.readSpan);
+        if (p.kind === "room-size") return checkRoomSize(p, summary, index);
+        return checkOne(p, summary);
+      }) ?? unavailable(p)
+    );
+  });
+  const assignment = needsRooms
+    ? read(() => assignRooms(preds, summary, policy))
+    : { claims: new Map<number, RoomSummary[]>(), otherRequiredCirc: 0 };
   return preds.map((p, i) => {
-    const read = withStepMeter(used, () => {
-      chargeSteps(1);
-      return check(p, i);
-    });
-    used = read.used;
-    return "value" in read ? read.value : unavailable(p);
+    const ready = independent[i];
+    if (ready && typeof ready !== "function") return ready;
+    if (!assignment) return unavailable(p);
+    if (ready) return ready(assignment.otherRequiredCirc);
+    return (
+      read(() => {
+        if (p.kind === "room-exists") return checkRoomExists(p, assignment.claims.get(i) ?? [], claims);
+        if (p.kind === "room-area") return checkRoomArea(p, summary, claims);
+        if (p.kind === "room-windows")
+          return checkRoomWindows(p, summary, claims, plan.siteWithoutStreet === true, plan.light);
+        if (p.kind === "room-fixtures") return checkRoomFixtures(p, summary, claims, plan.pieces);
+        return unavailable(p);
+      }) ?? unavailable(p)
+    );
   });
 }
 
@@ -2643,19 +2723,16 @@ const BASIS_WORDS: Partial<Record<Predicate["kind"], string>> = {
   "room-size": "the room's size on wall centrelines, not its clear span",
 };
 
-/** Half the 0.01 m² a net figure is printed to: a bound this near a printed figure is undecided. */
+/** A printed reading this close to a minimum cannot prove it. A ceiling
+ * already met on centrelines holds net, since walls only deduct area. */
 const NET_PRINT_HALF_STEP = 0.005;
 
-/**
- * A printed net reading within half a display step of either bound cannot
- * establish which side of the bound the unrounded area was on.
- */
 function netVerdict(net: number | undefined, min: number | undefined, max: number | undefined): NetVerdict {
   if (net === undefined) return "unmeasured";
-  const near = (limit: number | undefined) =>
-    limit !== undefined && Math.abs(decimalDifference(net, limit)) <= NET_PRINT_HALF_STEP;
-  if (near(min) || near(max)) return "undetermined";
-  return (min === undefined || net > min) && (max === undefined || net < max) ? "within" : "outside";
+  if (min !== undefined && Math.abs(decimalDifference(net, min)) <= NET_PRINT_HALF_STEP) return "undetermined";
+  return (min === undefined || net > min) && (max === undefined || decimalDifference(net, max) <= NET_PRINT_HALF_STEP)
+    ? "within"
+    : "outside";
 }
 
 /** The least and the most a floor can be, in mm²: equal when it was measured. */

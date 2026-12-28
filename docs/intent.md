@@ -113,7 +113,9 @@ even with only a maximum. Its path appears in `scope.unmeasured`, and `net_total
 verdict `unmeasured` with no number. A measured total outside the band instead gives
 `E_INTENT_TOTAL_AREA`.
 
-Centreline widths, depths and sizes are compared before rounding. The size tolerance
+Centreline widths, depths and sizes are compared before display rounding. The
+checker removes floating-point noise from translated endpoints, so moving a
+rectangle to a fractional origin preserves its stated size. The size tolerance
 defaults to zero and includes both endpoints on each axis. A width of 2999.999 mm
 misses a minimum of 3000 mm by 0.001 mm and meets a target of 3000 mm with a
 tolerance of 0.001 mm. The reading and residual keep extra digits when displaying
@@ -263,21 +265,34 @@ write `uses` on every room.
 
 Matching is a **one-room-one-concept assignment**: a room is credited to at most one
 concept. The assignment first gives every concept the number of distinct rooms its `count`
-asks for (a bipartite matching), wherever the plan's rooms allow it, then hands each spare
-room to the first concept in the brief that matches it. So the order of `roomsInclude` does
+asks for (a bipartite matching), wherever the plan's rooms allow it. It reserves
+any circulation needed to explain the surplus under policy B, then hands each
+remaining room to the first concept in the brief that matches it. So the order of `roomsInclude` does
 not decide which concept passes: a `storage` room and a `utility` room that share a
 `room_type` satisfy both concepts, whichever the brief names first. A single "WC" room
 still cannot clear both a `bathroom` and a separate `wc` expectation, and a concept's
 area/window checks score over exactly the rooms it was credited with. Repeating an
 entry requires distinct rooms. Its net area evidence in `scope` follows the same
 assignment, even when two rooms have the same name or repeat an id on different storeys.
+When several assignments meet the required counts and leave the allowed surplus,
+the checker looks for one that meets the room area bands on both centrelines and
+net floor. If none does, it tries the centreline bands alone, then the room counts
+alone. A room can still be present when its area falls short.
 
 The room-count check applies **policy B**: an exact count passes; a count over the target by
 up to one room per storey passes *only* when the surplus rooms are pure circulation (a hall,
 landing or corridor) beyond what the brief's own circulation named. A surplus *bedroom* in a plan that already has its
 hall still fails. A hall used to meet a minimum is reserved whether the brief calls it
-`hall`, uses its id or names it by a label such as `过厅`. A second, spare hall can
-still explain a surplus.
+`hall`, uses its id or names it by a label such as `过厅`. If a complete assignment
+can leave a hall free, the checker uses that assignment. For example, with
+"Living hall", "Living room" and "Bedroom", a request for a living room and
+a bedroom can leave "Living hall" as the spare in either drawing order. If only
+the hall meets the living room's centreline area requirement, the brief needs
+that hall and it cannot also explain a surplus.
+
+The work is bounded. If matching stops early, the checks that need the
+assignment are unmeasured. Independent results such as an exact room count,
+a dimension or a total area keep their own verdicts.
 
 ## Gating vs. advisory
 
@@ -411,10 +426,14 @@ brief, never the brief, so a requirement no assertion states is not checked. An 
 still scores `1` and exits `0`, but its `holds` is `false`. `bases` says what each area or size
 band reads: a room's `areaM2` reads the floor to the wall centrelines (the exact figure
 `area_m2` prints rounded), and beside it each room assigned to that entry with its net area
-(inside the wall faces). A printed room net area at most 0.005 m² from either bound,
+(inside the wall faces). A printed room net area at most 0.005 m² from a minimum,
 including exactly 0.005 m², is `undetermined`. For example, 12.00 m² against a minimum
-of 11.995 m² is too close to call. An unavailable reading is `unmeasured`. Neither
-counts toward `holds`. A clear miss is `outside`, as in this example.
+of 11.995 m² is too close to call. A maximum met on centrelines also holds net,
+since walls can only reduce floor area. The printed net figure may exceed the
+maximum by up to 0.005 m² through rounding. A room measuring 12 m² on both bases
+is `within` a maximum of 12 m². An unavailable reading is `unmeasured`. Neither
+`undetermined` nor `unmeasured` counts toward `holds`. A clear miss is `outside`,
+as in this example.
 
 ```jsonc
 // a bedroom 12.67 m² on centrelines, 11.97 m² net, against "areaM2": { "min": 12 }

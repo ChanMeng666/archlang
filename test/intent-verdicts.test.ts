@@ -28,10 +28,41 @@ it("2. a hall required by label, id or use cannot excuse an extra bedroom", () =
     const brief = { rooms: 1, roomsInclude: [{ concept }] };
     expect(judge(plan(hall, bedroom), brief).codes).toEqual(["E_INTENT_ROOM_COUNT"]);
     expect(judge(plan(hall), brief).codes).toEqual([]);
-    // The matching's leftover is a real spare hall, even when credited to this entry.
+    // Only one hall is needed. The other can account for the surplus.
     expect(judge(plan(hall, extraHall), brief).codes).toEqual([]);
   }
   expect(judge(plan(hall, bedroom), { rooms: 1, roomsInclude: [{ concept: "bedroom" }] }).codes).toEqual([]);
+});
+
+it("2. reserve a spare hall whenever a full assignment can leave one free", () => {
+  const hall = 'room id=h at (0,0) size 3000x4000 label "Living hall"';
+  const living = 'room id=l at (3000,0) size 3000x4000 label "Living room"';
+  const bed = 'room id=b at (6000,0) size 3000x4000 label "Bedroom"';
+  const roomsInclude = [{ concept: "living-room" }, { concept: "bedroom" }];
+  for (const order of [
+    [hall, living, bed],
+    [living, hall, bed],
+  ]) {
+    const spare = judge(plan(...order), { rooms: 2, roomsInclude });
+    expect(spare.codes).toEqual([]);
+    expect(spare.scope.holds).toBe(true);
+  }
+  // A room held aside as surplus cannot also prove an area requirement.
+  const needsLargeLiving = [{ concept: "living-room", areaM2: { min: 13, source } }, { concept: "bedroom" }];
+  const largeHall = hall.replace("3000x4000", "3000x5000");
+  const largeLiving = living.replace("3000x4000", "3000x5000");
+  const conflict = judge(plan(largeHall, living, bed), { rooms: 2, roomsInclude: needsLargeLiving });
+  expect(conflict.scope.holds).toBe(false);
+  expect(conflict.codes).toEqual(["E_INTENT_ROOM_COUNT"]);
+  expect(judge(plan(largeHall, largeLiving, bed), { rooms: 2, roomsInclude: needsLargeLiving }).scope.holds).toBe(true);
+  // The only spare is obtained by moving living to l, then bedroom to b.
+  const shared = living.replace("Living room", "Living bedroom");
+  for (const entries of [roomsInclude, [...roomsInclude].reverse()]) {
+    expect(judge(plan(hall, shared, bed), { rooms: 2, roomsInclude: entries }).codes).toEqual([]);
+    expect(
+      judge(plan(hall, shared, bed.replace("Bedroom", "Kitchen")), { rooms: 2, roomsInclude: entries }).codes,
+    ).toEqual(["E_INTENT_ROOM_COUNT"]);
+  }
 });
 
 it("3. the same two distinct bedrooms answer the centreline and net questions", () => {
@@ -65,6 +96,39 @@ it("3. the same two distinct bedrooms answer the centreline and net questions", 
     [{ room: "a", net_m2: 10.64, verdict: "outside" }],
     [{ room: "a", net_m2: 12.54, verdict: "within" }],
   ]);
+});
+
+it("3. allocate the room that meets the area band in either requirement order", () => {
+  const a = 'room id=a at (0,0) size 3000x4000 label "卧室"';
+  const b = 'room id=b at (3000,0) size 3500x4000 label "卧室"';
+  const plain = { concept: "卧室" };
+  const large = { ...plain, areaM2: { min: 12, source } };
+  for (const src of [plan(a, b, walls), plan(b, a, walls)]) {
+    for (const roomsInclude of [
+      [large, plain],
+      [plain, large],
+    ]) {
+      const { result, scope } = judge(src, { roomsInclude });
+      expect(result.satisfied).toBe(3);
+      expect(scope.holds).toBe(true);
+      expect(scope.bases[0]!.net).toEqual([{ room: "b", net_m2: 12.73, verdict: "within" }]);
+    }
+    const small = { ...plain, areaM2: { max: 12, source } };
+    for (const roomsInclude of [
+      [large, small],
+      [small, large],
+    ]) {
+      const { scope } = judge(src, { roomsInclude });
+      expect(scope.holds).toBe(true);
+      expect(scope.bases.map((v) => v.net![0]!.room)).toEqual(roomsInclude.map((e) => (e === large ? "b" : "a")));
+    }
+    // No room clears this minimum net. The centreline band still has a witness.
+    const tight = { ...plain, areaM2: { min: 14, source } };
+    const miss = judge(src, { roomsInclude: [tight, plain] });
+    expect(miss.result.satisfied).toBe(3);
+    expect(miss.scope.holds).toBe(false);
+    expect(miss.scope.bases[0]!.net).toEqual([{ room: "b", net_m2: 12.73, verdict: "outside" }]);
+  }
 });
 
 it("6. an entrance on either level serves the building, with a live stair", () => {
@@ -150,6 +214,39 @@ it("11. width, depth and both orientations use the unrounded size and tolerance"
   expect(judge(plan(room("3000x4000")), { roomDimensions: [{ room: "a", sizeMm: size }] }).codes).toEqual([]);
 });
 
+it("11. translated rectangles keep their dimensions across fractional origins and chains", () => {
+  const check = (src: string, room: string, w: number, h: number) =>
+    judge(src, {
+      roomDimensions: [
+        {
+          room,
+          widthMm: { min: w, max: w, source },
+          depthMm: { min: h, max: h, source },
+          sizeMm: { w, h, source },
+        },
+      ],
+    });
+  const first = ["let w = 10000/3", room("w x 3000")];
+  const chain = Array.from(
+    { length: 12 },
+    (_, i) => `room id=r${i} right-of ${i === 0 ? "a" : "r" + (i - 1)} size 3000x3000`,
+  );
+  const src = plan(...first, ...chain);
+  for (const id of ["r0", "r1", "r4", "r11"]) {
+    const { result, codes } = check(src, id, 3000, 3000);
+    expect(codes).toEqual([]);
+    expect(result.measures!.map((m) => m.residual)).toEqual([[0], [0], [0, 0]]);
+  }
+  for (const origin of ["1234.56,-9876.54", "-333333.33,999999.99", "28888888.88,-22222222.22"]) {
+    const placed = (w: number) => plan(`room id=b at (${origin}) size ${w}x3000.01`);
+    expect(check(placed(3000.01), "b", 3000.01, 3000.01).codes).toEqual([]);
+    expect(check(placed(2999.999), "b", 3000, 3000.01).codes).toEqual([
+      "E_INTENT_ROOM_DIMENSION",
+      "E_INTENT_ROOM_DIMENSION",
+    ]);
+  }
+});
+
 it("13. half a square millimetre rounds up once for both area gates, including a JSON summary", () => {
   // 4,096,003 µm × 3,500 mm = 14,336,010.5 mm².
   const min = 14.336011;
@@ -174,7 +271,7 @@ it("13. half a square millimetre rounds up once for both area gates, including a
   expect(check("4096.003x3500", { min: 14.336012, source })).toEqual([true, false, false]);
 });
 
-it("14. the uncertainty interval includes both ends and stops immediately outside them", () => {
+it("14. the minimum uncertainty interval includes both ends and stops immediately outside them", () => {
   const src = plan(room("3200x4200"), walls); // 3 × 4 m clear
   const at = (min: number) => {
     const { scope } = judge(src, { roomsInclude: [{ concept: "a", areaM2: { min, source } }] });
@@ -184,9 +281,19 @@ it("14. the uncertainty interval includes both ends and stops immediately outsid
   expect(at(12.005)).toEqual(["undetermined", false]);
   expect(at(11.994999)).toEqual(["within", true]);
   expect(at(12.005001)).toEqual(["outside", false]);
-  const ceiling = (max: number) =>
-    judge(src, { roomsInclude: [{ concept: "a", areaM2: { max, source } }] }).scope.bases[0]!.net![0]!.verdict;
-  expect([ceiling(12.005), ceiling(12.005001)]).toEqual(["undetermined", "within"]);
+});
+
+it("14. a centreline ceiling met exactly also holds net", () => {
+  const ceiling = (src: string, max: number) => {
+    const { scope } = judge(src, { roomsInclude: [{ concept: "a", areaM2: { max, source } }] });
+    return [scope.bases[0]!.net![0]!.verdict, scope.holds];
+  };
+  const bare = plan(room("3000x4000"));
+  expect(ceiling(bare, 12)).toEqual(["within", true]);
+  expect(ceiling(bare, 12.005)).toEqual(["within", true]);
+  expect(ceiling(bare, 11.994999)).toEqual(["outside", false]);
+  expect(ceiling(plan(room("3200x4200"), walls), 12.005)).toEqual(["within", false]);
+  expect(ceiling(plan(room("3001.5x4000")), 12.006)).toEqual(["within", true]);
 });
 
 it("bounds matching by actual candidates and refuses an exhausted assignment without partial credit", () => {
@@ -196,5 +303,27 @@ it("bounds matching by actual candidates and refuses an exhausted assignment wit
   expect(checkPredicates(asks, base)[0]).toMatchObject({ pass: false, detail: expect.stringContaining("found 1") });
   const rooms = Array.from({ length: 1600 }, (_, i) => ({ ...base.rooms[0]!, id: `r${i}`, label: "卧室" }));
   const demand = compileIntent({ roomsInclude: [{ concept: "卧室", count: { min: 1600 } }] });
-  expect(checkPredicates(demand, { ...base, rooms })[0]).toMatchObject({ pass: false, unread: true });
+  const independent = compileIntent({
+    rooms: rooms.length,
+    totalAreaM2: { max: rooms.length * 12, source },
+    roomDimensions: [{ room: "r0", widthMm: { min: 3000, source } }],
+    reachable: true,
+  });
+  const summary = { ...base, rooms, totals: { ...base.totals, rooms: rooms.length, floor_area_m2: 12 * rooms.length } };
+  const dependent = compileIntent({
+    roomsInclude: [
+      {
+        concept: "卧室",
+        count: { min: rooms.length },
+        areaM2: { min: 12, source },
+        windows: { min: 1 },
+        fixtures: [{ category: "bed", min: 1 }],
+      },
+    ],
+  });
+  expect(dependent[0]).toEqual(demand[0]);
+  const results = checkPredicates([...dependent, ...independent], summary);
+  for (const r of results.slice(0, dependent.length)) expect(r).toMatchObject({ pass: false, unread: true });
+  expect(results.slice(dependent.length)).toEqual(checkPredicates(independent, summary));
+  expect(results.slice(dependent.length).map((r) => r.pass)).toEqual([true, true, true, false]);
 }, 30_000);
