@@ -99,6 +99,7 @@ import {
 import { StampAreaPlan, type StampAreas, stampAreasOf } from "./analyze/stamp-areas.js";
 import { fixtureSchedule } from "./fixture-schedule.js";
 import { chargeOutdoorSchedule, measureRoomUnions } from "./sheet-tables.js";
+import { zoneFills } from "./zone-fill.js";
 import { effectiveVertices, polygonSelfIntersects } from "./geometry/polygon.js";
 import { BUILTIN_NAMES, registerBuiltins } from "./builtins.js";
 import { scopeTrace } from "./scope-trace.js";
@@ -2917,6 +2918,9 @@ function resolveBody(
   if (ast.outdoorSchedule)
     chargeOutdoorSchedule(elements, zoneFrame.declared.size > 0 ? [...zoneFrame.declared.values()] : undefined);
 
+  // The ground colours of the zones that write a `fill`, before the sheet fit counts their legend rows.
+  const fills = zoneFrame.fills.size > 0 ? zoneFills([...zoneFrame.declared.values()], elements) : undefined;
+
   if (ast.autoDims === "rooms clear") dimensionRooms(elements, walls, diagnostics, extras.level === undefined);
   const fixtureTable = ast.fixtureSchedule ? fixtureSchedule(elements) : undefined;
 
@@ -2938,6 +2942,7 @@ function resolveBody(
         registry,
         axes,
         fixtureTable,
+        fills,
       );
   const sheet = paper?.sheet;
 
@@ -2993,6 +2998,7 @@ function resolveBody(
     // Declared wing/department grouping — metadata only, absent when the plan
     // declares no `zone`, so an existing IR is byte-identical.
     ...(zoneFrame.declared.size > 0 ? { zones: [...zoneFrame.declared.values()] } : {}),
+    ...(fills ? { _zoneFills: fills } : {}),
     // Page identity for a multi-storey plan (absent otherwise → byte-identical IR).
     ...(extras.level ? { level: extras.level.level } : {}),
     ...(extras.level?.name !== undefined ? { levelName: extras.level.name } : {}),

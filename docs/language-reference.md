@@ -61,7 +61,7 @@ plan "My Home" {
 | `schedule openings` | Tag every door (`D01`…) and window (`W01`…) beside it and draw the **DOOR & WINDOW SCHEDULE** — tag, room(s), width, kind and a hinged door's hand. Derived; composes with `schedule rooms`. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
 | `schedule fixtures` | Draw the **FIXTURE SCHEDULE** of furniture and sanitary fittings by room, family and label. | none |
 | `schedule outdoor` | Draw the **OUTDOOR SCHEDULE** — name, kind and area of every `outdoor` with a written id or a label, grouped by zone with subtotals and a total. Outside the floor area; composes with the other two. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
-| `legend [all]` | Draw the **LEGEND** table beside the schedule — one row per hatch (wall, ground or room `floor`), wall `status` and window kind the drawing actually uses, each with a real swatch. Furniture symbols explain themselves and get no row; `legend all` lists them too. Fully derived. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
+| `legend [all]` | Draw the **LEGEND** table beside the schedule — one row per hatch (wall, ground or room `floor`), wall `status`, window kind and [zone colour](#colouring-a-zones-ground-surfaces) the drawing actually uses, each with a real swatch. Furniture symbols explain themselves and get no row; `legend all` lists them too. Fully derived. See [Sheet tables](#sheet-tables--room-schedule--legend). | off |
 | `notes "…" ["…" …]` | The sheet's general **NOTES**, drawn as a numbered table in the same band. Repeated statements append. See [Sheet tables](#sheet-tables--room-schedule--legend). | none |
 | `sheet text { … }` | The sheet's fixed **words** and the **decimal mark** of its drawn numbers, as the plan writes them. See [Sheet text](#sheet-text). | none |
 | `height <mm>` | The building's default **floor-to-floor** storey height. The vertical datum: it draws nothing at all, because a floor plan is a horizontal cut. A `level` may override it and a `wall` may override that. See [Heights (the datum layer)](#heights-the-datum-layer). | `3000` |
@@ -4074,7 +4074,8 @@ a `balcony` given a ring — a railing is derived per named edge, and a ring has
 [`E_OUTDOOR_POLY_SELF_INTERSECT`](error-codes.md#e_outdoor_poly_self_intersect).
 
 With `legend`, each ground material used adds a row with a real swatch, beside the wall
-materials. Inside a `component` both spellings are allowed and transform exactly — a placed
+materials. A [`zone … fill`](#colouring-a-zones-ground-surfaces) gives the surfaces written in it a
+colour of their own in place of their kind's tint. Inside a `component` both spellings are allowed and transform exactly — a placed
 wing may carry its own terrace, and under `mirror` the rail edges and the side of its `steps` move with it.
 
 `examples/garden-house.arch` is the worked example: fifteen surfaces across nine of the eleven
@@ -4576,7 +4577,9 @@ a reader cannot read off the plan unaided:
   `load-bearing (annotation only)` row, its swatch the core band, only when it draws a wall
   annotated `load_bearing`;
 - one row per **window kind** in use and one for a `glazed_sliding` door, each swatch the real
-  symbol. The other door kinds have no row.
+  symbol. The other door kinds have no row;
+- last, one row per **zone** whose `fill` colours a ground surface, its swatch that colour and its
+  name the zone's label ([zone colours](#colouring-a-zones-ground-surfaces)).
 
 Furniture and fixtures get no row: a bed or a basin reads on a plan without a key, and listing
 each one filled half the sheet of a furnished plan. **`legend all`** lists them too: one row per
@@ -4588,7 +4591,7 @@ read as part of the setting (`legend` then `all` on its own line is `legend all`
 or a `=` follows it: `all()` is a component call and `all = …` a reassignment.
 
 Nothing is listed that is not drawn. A `legend` with nothing to list (a plan with no wall,
-ground or floor pattern, status or window kind) draws no table; a `legend all` with nothing to
+ground or floor pattern, status, window kind or zone colour) draws no table; a `legend all` with nothing to
 list draws its caption alone. There is nothing to configure beyond its words
 ([`sheet text`](#sheet-text)) — which is the point: the legend cannot drift from the drawing.
 
@@ -5531,13 +5534,13 @@ Removing a `zone … { }` wrapper preserves the geometry, ids and auto-id number
 It can change the row order in `schedule rooms` and `schedule outdoor`. Each room's
 `no` follows its position in the table, so it can change too. A schedule that loses
 its grouping also loses its group headings and subtotals. The museum above loses
-three subtotals. Without a grouped schedule, the drawing stays byte-identical.
+three subtotals. Without a grouped schedule or a `fill` (below), the drawing stays byte-identical.
 
 Two rules apply to every zone.
 
 - **Scope.** A `let` or `set` inside a zone stays visible after the closing brace.
-- **Drawing.** A zone adds no outline, tint or label to the plan. Its membership
-  appears in `describe()` and in the room and outdoor schedules.
+- **Drawing.** A zone adds no outline, tint or label to the plan unless its header writes a
+  `fill`. Its membership appears in `describe()` and in the room and outdoor schedules.
 
 **Membership is declared, never inferred.** A room is in the west wing because you wrote it
 inside `zone west`, not because the compiler noticed it sits on the west side. ArchLang
@@ -5557,6 +5560,51 @@ zone is still [`E_LEVEL_NEST`](error-codes.md#e_level_nest), and a `zone` sittin
 level blocks of a multi-storey plan is [`E_LEVEL_MIX`](error-codes.md#e_level_mix) like any
 other drawable statement — it belongs to a floor.) Re-declaring the same path merges into
 the zone already declared; the first declaration's label wins.
+
+### Colouring a zone's ground surfaces
+
+`fill "#rrggbb"` in the header, after the label, tints the `outdoor` surfaces written in the zone.
+With `legend`, each zone that colours a surface gets a row of its own:
+
+```arch
+plan "Two units" {
+  units mm
+  legend
+  schedule outdoor
+  zone u8 "Unit 8" fill "#b9d9fa" {
+    outdoor paving id=s12 at (0,0) size 2500x5000 label "S12"
+    outdoor patio id=t8 at (0,5600) size 2500x2000 label "Patio 8"
+  }
+  zone u9 "Unit 9" fill "#ffd5a3" {
+    outdoor paving id=s13 at (3100,0) size 2500x5000 label "S13"
+    outdoor patio id=t9 at (3100,5600) size 2500x2000 label "Patio 9"
+  }
+}
+```
+
+- **The value** is one string: `#` and six hex digits, upper or lower case. Keep the quotes, because
+  an unquoted `#` starts a comment. Anything else is an `E_PARSE`, and a second `fill` in one header is
+  [`E_DUP_CLAUSE`](error-codes.md#e_dup_clause).
+- **What it colours.** Every `outdoor` surface in the zone, named or not, whatever its kind. The
+  material's pattern, the edge, the rails and the labels are drawn over it as before. Rooms, floors,
+  areas and schedules do not change, and the colour says nothing about use or ownership.
+- **Nested zones.** Only the innermost zone you wrote counts. If it has no `fill`, its surfaces keep
+  their usual tint, even inside a filled zone. A `place`d instance is not a written zone, so its
+  surfaces take the colour of the zone round the `place`. If a `place` has already used the name, a
+  later `zone` block of that name adds to the instance, and its `fill` colours nothing.
+- **Reopened zones.** The first `fill` written for a path colours the whole group, earlier blocks
+  included. The same colour again is fine; a different one is
+  [`E_ZONE_FILL_CONFLICT`](error-codes.md#e_zone_fill_conflict). Each storey has its own zones, so the
+  same id can have another colour there.
+- **Themes.** The colour is not a theme key, so it wins over `theme`, `style outdoor` and `--theme`,
+  `mono` included. For a black-and-white copy, leave the fills out. Check that the pattern and the
+  labels still read against it.
+- **The legend row** pairs a plain swatch with the zone's label, or its path when it has none. The
+  materials keep their own rows. A long name is cut to the column and ends in `...`. Two zones never
+  share a row, even with the same colour.
+
+SVG, PNG and PDF draw the colour. DXF lists the zone in the legend but leaves its colour out. The 3D
+view and Plan JSON do not carry it.
 
 **Reading the grouping back.** `describe()` gains a `zones[]` block — see
 [Analysis](analysis.md#zones--the-declared-grouping) — and the CLI can read one wing at a

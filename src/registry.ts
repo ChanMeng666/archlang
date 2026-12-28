@@ -316,6 +316,11 @@ export interface RenderCtx {
    * length. Optional because this interface is append-only.
    */
   text?: SheetText;
+  /**
+   * The colour (`#rrggbb`) a `zone … fill` gives the ground surfaces written in the zone at this dotted
+   * path (RM9.80b), or undefined for the theme's own tint. Absent on a drawing with none.
+   */
+  groundFillOf?(zone: string): string | undefined;
 }
 
 /**

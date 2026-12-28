@@ -599,7 +599,9 @@ export const outdoor: ElementDef = {
     });
 
     // 1. The flat tint. Under everything, including the hatch drawn over it.
-    nodes.push(on({ prim: { t: "polygon", pts: ring.map((p) => ({ ...p })) }, paint: { fill: theme[spec.tint] } }));
+    //    A `zone … fill` is local paint outside the theme, so it wins over every palette (RM9.80b).
+    const fill = (o._zone !== undefined ? ctx.groundFillOf?.(o._zone) : undefined) ?? theme[spec.tint];
+    nodes.push(on({ prim: { t: "polygon", pts: ring.map((p) => ({ ...p })) }, paint: { fill } }));
 
     // 2. The material hatch, over the tint (ground patterns paint no background of their
     //    own — see `src/hatches.ts`). Emitted as the same `hatch` primitive the wall poché

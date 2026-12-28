@@ -1349,7 +1349,8 @@ export interface LevelNode extends NodeBase {
  * It has **zero geometric semantics**. Every statement in the body resolves *exactly* as
  * if the `zone … { }` wrapper were not written — same coordinates, same ids, same
  * auto-id numbering, same `let`/`set` visibility (a zone is deliberately **not** a scope,
- * which is what makes that law total), byte-identical Scene and SVG. The only thing it
+ * which is what makes that law total), byte-identical Scene and SVG unless it writes a
+ * {@link ZoneNode.fill}, which tints ground surfaces. The only other thing it
  * adds is metadata: every element born inside it records the zone's dotted **path**, and
  * `describe().zones` reports the grouping.
  *
@@ -1368,6 +1369,11 @@ export interface ZoneNode extends NodeBase {
   // The zone's own identifier is {@link NodeBase.id} — the last segment of its path.
   /** Optional printed name (`zone west "West wing"`), a fact + a schedule group heading. */
   label?: string;
+  /** `fill "#rrggbb"` (RM9.80b), as written: the tint of the `outdoor` surfaces this zone is the innermost
+   *  written one of. Drawing only. */
+  fill?: string;
+  /** Byte span of the `fill` value (its string literal). */
+  fillSpan?: Span;
   body: Statement[];
 }
 

@@ -526,7 +526,10 @@ function rules(): [string, string][] {
     ],
 
     // ---- zone (a wing/department grouping; legal wherever a statement is) ----
-    ["zone-stmt", `"zone" rws ident ( rws string )? ws block`],
+    // `fill "#rrggbb"` (RM9.80b) after the label, on the header's own line (`blank`), once.
+    ["zone-stmt", `"zone" rws ident ( rws string )? ( blank "fill" blank zone-fill )? ws block`],
+    ["zone-fill", `"\\"#" hex6 "\\""`],
+    ["hex6", `[0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F]`],
 
     // ---- elements --------------------------------------------------------
     [

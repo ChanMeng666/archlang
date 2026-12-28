@@ -128,6 +128,8 @@ export interface RZone {
    * `groupRoomsByZone` in `sheet-tables.ts`).
    */
   instance?: boolean;
+  /** The first `fill` written on this path, in lowercase (RM9.80b); absent when none is. */
+  fill?: string;
 }
 
 /**
@@ -1328,6 +1330,8 @@ export interface ResolvedPlan {
    * {@link RBase._zone}; nothing here has geometric meaning.
    */
   zones?: RZone[];
+  /** What this storey's zone `fill`s paint (`src/zone-fill.ts`, RM9.80b). Absent on a storey whose zones write none. */
+  _zoneFills?: import("../zone-fill.js").ZoneFills;
   /** Rounded area unions for overlapping room sets, measured after demolition. */
   _roomUnions?: import("../analyze/room-union.js").StoreyRoomUnions;
   /**

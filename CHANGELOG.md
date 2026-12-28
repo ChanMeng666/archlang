@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `zone unit8 "Unit 8" fill "#b9d9fa" { … }` tints the `outdoor` surfaces written in the zone, under their usual pattern, and `legend` gains one row per zone that colours a surface. The innermost written zone decides, and one with no `fill` keeps the usual tint. Two different colours on one zone path are `E_ZONE_FILL_CONFLICT` (new). DXF does not carry the colour. A plan with no `fill` draws exactly as before (#1383, RM9.80b).
 - In the repository only: [receiver examples](tools/receiver/) count and price furniture, check one door width and read Plan JSON and GeoJSON with Python. An offline replay compares the hob warning in npm releases 1.70.0 and 1.81.0.
 - In the repository only: The [host-side replay](tools/host-side/README.md) shows when a door follows a translated partition, how reversing the wall changes the panel side and why a split needs confirmation.
 - In the repository only: The [bedside access example](tools/bed-access/README.md) checks furniture overlap, the entrance door swing, a chosen bedside area and the clear width of a passage to it in one rectangular room.

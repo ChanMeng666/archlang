@@ -226,9 +226,10 @@ export const STATEMENT_GRAMMAR: Record<string, string> = {
   level:
     'level <int> ["Name"] [height <mm>] [slab <mm>] [clear <mm>] { … }   # ONE STOREY = one whole drawing. `height` in the body: E_LEVEL_MIX; `heights.elevation` ACCUMULATES heights up from ±0 = the lowest storey or plan-level `datum level <n>`. `slab`: floor build-up UNDER this storey; `clear`: its clear height. Neither draws; `heights` adds `slab`, `clear_height` (the `clear`, else height − slab above) or `clear_height_omitted`; W_CLEAR_HEIGHT_MISMATCH. A plan is single-storey or ALL levels (a drawable statement beside them = E_LEVEL_MIX); settings/`component`/`import`/plan-global `let`/`set` stay OUTSIDE, applying to every level. Integers, unique, 0/negative legal, ASCENDING — lowest = page 1. Ids unique WITHIN a level (see `stair`). `arch compile` writes plan.L<n>.svg (`--level <n>` = one). Adds `levels[]`. Plan-level only',
   strip: `strip <${STRIP_DIRS.join("|")}> at (x,y) gap <mm> [height|width <mm>] { room [id=…] size <main>[x<cross>] [label "…"] [uses …] … }   # a row/column of rooms laid end to end, \`gap\` apart; the shared cross dimension is the strip's height (right/left) or width (down/up). Expands to absolute rooms. Plan-level block only`,
-  zone: 'zone <id> ["Label"] { … }   # a WING/DEPARTMENT grouping: every statement inside resolves as if the wrapper were deleted. Nests (`zone west { zone galleries { … } }` → path `west.galleries`, innermost wins) and is legal wherever a statement is, incl. inside `level`. Adds `zones[]` (path/rooms/floor_area_m2; nested rooms roll UP, so summing zones double-counts) + `describe --zone <path>` to read one wing',
+  zone: 'zone <id> ["Label"] [fill "#rrggbb"] { … }  # Group a wing anywhere a statement fits, even in `level`. Same scope, ids and geometry. Nests (`zone west { zone galleries { … } }` → `west.galleries`). Innermost written zone alone tints `outdoor` under the hatch. `zones[]` (path/rooms/floor_area_m2) rolls rooms UP, so sums double-count. `describe --zone <path>` selects one wing',
   schedule: `schedule ${SCHEDULE_SUBJECTS.join("|")}   # Derived, any mix. \`rooms [${SCHEDULE_MODIFIERS.rooms}]\`: NAME (label or id), AREA, NET AREA, TOTALs, \`zone\` SUBTOTALs = \`schedule[]\`. \`net\` names the default net stamp. \`outdoor\`: NAME/KIND/AREA by zone for \`id=\`/label surfaces = \`schedule_outdoor[]\`. \`openings [${SCHEDULE_MODIFIERS.openings}]\`: D01…/W01… tags (sizes adds cm width) + door/window table. \`fixtures\`: family/label counts by room, no \`floor_lamp\``,
-  legend: "legend [all]   # LEGEND: hatches, status, window kinds (`all`: + fixtures)",
+  legend:
+    "legend [all]  # Hatches, status, window kinds, one row per zone tinting ground (`all` adds fixtures)",
   notes:
     'notes "…" ["…" …]   # a numbered NOTES table; repeats append. Drawing-only, like `legend` and title `number`/`revision`',
   site: `site { [street ${COMPASS_DIRECTIONS.join("|")}] [hemisphere ${HEMISPHERES.join("|")}] [boundary (x,y) (x,y) (x,y) …] [ground <mm>] [datum <mm> "<system>"] [terrain { tri (x,y,z) (x,y,z) (x,y,z) … }] }   # ONLY \`boundary\`, the LOT LINE, draws and grows the page, adding \`site.lot_area_m2\` + \`site.lot_bbox\`; \`ground\`: outdoor level vs ±0, up + (\`heights.ground\`); \`datum\`: ±0 above sea level (\`heights.datum_*\`); \`terrain\`: surveyed faces, whole mm, z vs ±0 (walls' ground: \`heights.walls[]\`). \`street\` is a TRUE compass direction (read WITH \`north\`) naming on \`site\`: \`back\`, \`equator_side\` (S north of the equator, else N), \`sunrise_side\` (E), \`sunset_side\` (W). An intent's \`windows.facing\` may assert those NAMES (no \`street\` = E_INTENT_NO_SITE). HEURISTIC: no sun model. ≥1 field (E_SITE_NO_STREET); no \`street\`: no \`site\` key (lot in \`lot\`), \`hemisphere\` feeds lint+taste only, one block (E_SITE_DUP), plan-level only`,
@@ -435,6 +436,8 @@ export const CLAUSE_ATTRIBUTES: readonly string[] = [
   // `site { … terrain { tri … } }` (BW15.2), taught by `STATEMENT_GRAMMAR.site`.
   "terrain",
   "tri",
+  // `zone … fill "#rrggbb"` (RM9.80b), taught by `STATEMENT_GRAMMAR.zone`.
+  "fill",
   // A roof's declared planes (sloped-ceilings design), taught by `ELEMENT_GRAMMAR.roof`'s prose.
   "ridge",
   "rise",

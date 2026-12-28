@@ -478,6 +478,7 @@ function tableRows(m: Measured, schedule: boolean, legend: boolean): { tableRows
       fixtureTable: ir.fixtureTable,
       elements: ir.elements,
       notes: ir.notes,
+      _zoneFills: ir._zoneFills,
     };
     rows = Math.max(rows, planTableRows(tables));
     widths.push(
@@ -504,6 +505,7 @@ function legendDraws(m: Measured): boolean {
         furniture: ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
         outdoor: ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor"),
         elements: ir.elements,
+        _zoneFills: ir._zoneFills,
       }) !== null,
   );
 }

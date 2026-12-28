@@ -1416,6 +1416,7 @@ export function drawScene(
       return named ? ` ${wording.word("net")}` : "";
     },
     ...(wording !== PLAIN_SHEET_TEXT ? { text: wording } : {}),
+    ...(ir._zoneFills ? { groundFillOf: (zone: string) => ir._zoneFills!.tints.get(zone) } : {}),
   };
   const ctxFor = (kind: string): RenderCtx => {
     const st = styledByKind.get(kind);
@@ -1634,6 +1635,7 @@ export function drawScene(
             legendAll,
             boardsLegendFields(drawnRooms),
             coreBands.length > 0,
+            ir._zoneFills?.rows,
           ).map((e) =>
             (e.kind === "demolished" || e.kind === "new" || e.kind === "load_bearing") &&
             wallPen !== undefined &&

@@ -72,6 +72,13 @@ export const LANGUAGE_ENTRIES = defineEntries({
     'room id=a at (0,0) size 1x1\nroom id=a at (1,0) size 1x1   # error: duplicate id "a"',
     "room id=a at (0,0) size 1x1\nroom id=b at (1,0) size 1x1   # fixed: each id once",
   ),
+  E_ZONE_FILL_CONFLICT: e(
+    "One zone path is given two different `fill` colours.",
+    "Blocks that open the same zone path are one group, so they share one colour: the first `fill` written on the path tints the whole group, members of an earlier block included. Leaving `fill` out of a later block, or writing the same colour again, is fine. A different colour would leave one of the two unread, so it is refused.",
+    "Delete the later `fill`, or give the later block an id of its own. The related span marks the first.",
+    'zone u8 "Unit 8" fill "#b9d9fa" { outdoor paving at (0,0) size 2500x5000 }\nzone u8 fill "#ffd5a3" { outdoor lawn at (0,5000) size 2500x1000 }   # error: "u8" is already filled',
+    'zone u8 "Unit 8" fill "#b9d9fa" { outdoor paving at (0,0) size 2500x5000 }\nzone u8 { outdoor lawn at (0,5000) size 2500x1000 }   # fixed: one colour for the whole zone',
+  ),
   E_DUP_INSTANCE: e(
     "Duplicate `place … as <name>` instance name.",
     "Two `place` statements claim the same instance name. The name is the id NAMESPACE for everything inside the instance, so reusing it would silently merge two instances' ids.",
