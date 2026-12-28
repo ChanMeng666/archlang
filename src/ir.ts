@@ -2298,28 +2298,8 @@ function resolveBody(
         dropped.add(e);
         if (!refusedKinds.has(local.kind)) {
           refusedKinds.add(local.kind);
-          const refusal = stampProvenance(
-            {
-              severity: "error",
-              message:
-                t === "none"
-                  ? `Element kind "${local.kind}" in component "${f.component}" cannot be placed: its plugin ElementDef has no transform()`
-                  : `Element kind "${local.kind}" in component "${f.component}" cannot be placed: its plugin ElementDef has no transform(), and the built-in "${local.kind}" transform() it inherits could not read the plugin's resolved shape — the plugin must define its own transform()`,
-              code: "E_INSTANCE_NO_TRANSFORM",
-              span: f.span,
-            },
-            f,
-            f.file,
-          );
-          // The primary span IS the `place` statement, so the "placed here" related span
-          // `stampProvenance` appends would only repeat it. Dropped for this code alone:
-          // every other placed diagnostic points INTO the instance and keeps its pointer out.
-          const extra = refusal.relatedSpans?.filter(
-            (r) => r.span.start !== f.span?.start || r.span.end !== f.span?.end,
-          );
-          if (extra?.length) refusal.relatedSpans = extra;
-          else delete refusal.relatedSpans;
-          diagSink.push(refusal);
+          // Every built-in has a transform (test/transform-seam.test.ts).
+          diagSink.push(plugins!.transformRefusal(f, local.kind, t));
         }
         continue;
       }

@@ -34,12 +34,12 @@
 import { COMPASS_DIRECTIONS, FENCE_STYLES, OUTDOOR_KINDS, ROUTE_KINDS, VERTICAL_DIRS } from "./ast.js";
 import { DOOR_ENUMS } from "./grammar/tokens.js";
 import { KNOWN_MATERIALS } from "./hatches.js";
-import type { Entry } from "./ir/expand.js";
+import { type Entry, stampProvenance } from "./ir/expand.js";
 import { checkedWalls, frozenPluginElements, isPluginElement, stampDerived, thawed } from "./ir/side-tables.js";
 import type { ResolvedElement } from "./ir/types.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { chargeSteps, currentStepSite, stepSite } from "./expr.js";
-import { type Frame, tryTransformElement } from "./frame.js";
+import { type Frame, type TransformRefusal, tryTransformElement } from "./frame.js";
 import { BUILTIN_REGISTRY, pluginDefOf, type ElementDef, type Registry } from "./registry.js";
 import { isObject, isPoint, isSize } from "./plugin-shape.js";
 
@@ -347,6 +347,31 @@ function markedPlugin<T extends ResolvedElement>(el: T): T {
   return el;
 }
 
+/** Only a plugin can omit its transform or inherit one that cannot read its shape. */
+function transformRefusal(f: Frame, kind: string, t: TransformRefusal): Diagnostic {
+  const message = `Element kind "${kind}" in component "${f.component}" cannot be placed: its plugin ElementDef has no transform()`;
+  const refusal = stampProvenance(
+    {
+      severity: "error",
+      message:
+        t === "none"
+          ? message
+          : `${message}, and the built-in "${kind}" transform() it inherits could not read the plugin's resolved shape — the plugin must define its own transform()`,
+      code: "E_INSTANCE_NO_TRANSFORM",
+      span: f.span,
+    },
+    f,
+    f.file,
+  );
+  // The primary span IS the `place` statement, so the "placed here" related span
+  // `stampProvenance` appends would only repeat it. Dropped for this code alone:
+  // every other placed diagnostic points INTO the instance and keeps its pointer out.
+  const extra = refusal.relatedSpans?.filter((r) => r.span.start !== f.span?.start || r.span.end !== f.span?.end);
+  if (extra?.length) refusal.relatedSpans = extra;
+  else delete refusal.relatedSpans;
+  return refusal;
+}
+
 interface Resolution {
   registry: Registry;
   dropped: Set<Entry>;
@@ -526,7 +551,7 @@ function forPlan({ registry, dropped, refusedIds, quietIds, planId, report, acti
       if (more > 0)
         d.message += `. The same goes for ${more} more ${more === 1 ? "element" : "elements"} of this statement`;
   }
-  return { forKind, carry, carried, children, settled, finish };
+  return { forKind, carry, carried, children, settled, finish, transformRefusal };
 }
 
 /** Handed in at all entry points that accept plugins (`ResolveExtras.pluginChecks`, `src/ir.ts`). */
