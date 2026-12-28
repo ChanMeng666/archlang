@@ -19,6 +19,9 @@
   in a 300 mm wall.
 - An elevation of a roof that falls 0.2 or 0.3 degrees no longer has stray sloping marks
   shorter than 0.02 mm at 1:50.
+- More `elevation` and `section` sheets keep their pitched roofs. A view with roofs that is over the
+  limit is now counted the second way before its roofs are left out. Each attempt is still bounded
+  work under the same limit. A sheet without its roofs still says so (#2545, RM9.687).
 
 ## [0.20.0] - 2026-12-28
 
