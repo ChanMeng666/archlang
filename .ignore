@@ -43,7 +43,8 @@ docs/agents/module-map.md
 docs/agents/workspace-seams.md
 playground/worker/plan-names.ts
 grammars/archlang.gbnf
-schemas/*.schema.json
+schemas/plan.schema.json
+schemas/intent.schema.json
 editors/archlang.tmLanguage.json
 playground/src/arch-language.js
 docs-site/.vitepress/theme/arch-highlight.js
