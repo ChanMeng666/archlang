@@ -1,6 +1,7 @@
 /** RM9.669. Measurements in mm from the authored centrelines, independent of the mesh. */
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import { readSheet } from "./drawing-oracle.js";
 import { RoofCuts } from "../src/mesh/roof.js";
 import { adaptPlan, drawView } from "../src/index.js";
 import { type RoofPlan, roofPlan, roofPlanLooks } from "../src/roofplan/plan.js";
@@ -369,11 +370,41 @@ describe("visible roof lines and their levels (RM9.669)", () => {
     const rp = roofPlan(result.scene);
     if (!("lines" in rp)) throw new Error("missing roof");
     expect(rp.noRoofWritten).toBe(false);
-    expect(rp.wallFaces).toEqual([{ a: [3_500_000, -100_000], b: [4_500_000, -100_000], under: true }]);
+    expect(rp.wallFaces).toEqual([{ a: [3_500_000, -100_000], b: [4_500_000, -100_000], under: false }]);
     // Moving the roof 1 mm off the inner face really does leave a strip open.
     const away = adaptPlan(body.replace("(100,100) (7900,100)", "(100,101) (7900,101)"));
     if (!away.ok) throw new Error(away.refusal.message);
     expect(roofPlan(away.scene)).toMatchObject({ noRoofWritten: true });
+  });
+
+  it.each([
+    ["", 100, false, false],
+    ["mirror x", 100, false, false],
+    ["rotate 90", 100, false, false],
+    ["", 101, false, true],
+    ["", -99, false, false],
+    ["", -100, true, false],
+    ["", -101, true, false],
+  ] as const)("draws the parapet gap by outer coverage (%s, y=%i)", (move, y, under, missing) => {
+    // The roof meets the inner face at +100, but the 1 m gap is exposed down to y = -100.
+    const base = `wall id=w exterior thickness 200 height 3600 { ${shell} }
+      opening on w at 4000 width 1000
+      roof polygon (100,${y}) (7900,${y}) (7900,4900) (100,4900) rise left pitch 3 eaves 3000`;
+    const body =
+      move === "mirror x"
+        ? base.replaceAll(/\((\d+),/g, "(-$1,").replace("rise left", "rise right")
+        : move === "rotate 90"
+          ? base.replaceAll(/\((\d+),(\d+)\)/g, "(-$2,$1)").replace("rise left", "rise up")
+          : base;
+    const rp = plan(body);
+    expect(rp.noRoofWritten).toBe(missing);
+    const sheet = drawView(source(body), { kind: "roof-plan" });
+    if (!sheet.ok) throw new Error(sheet.refusal.message);
+    const page = readSheet(sheet.svg);
+    const faces = page.lines.filter((l) => l.name.startsWith("wall-face"));
+    expect(faces.map((l) => Math.round(page.denom * Math.hypot(l.x1 - l.x0, l.y1 - l.y0)))).toEqual([1000]);
+    expect(faces.map((l) => l.dash !== "")).toEqual([under]);
+    expect(sheet.notes.some((n) => n.en.includes("writes no roof"))).toBe(missing);
   });
 
   it("keeps only the high level over an eave made of two collinear edges", () => {

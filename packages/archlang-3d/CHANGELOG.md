@@ -20,6 +20,12 @@
   again only where it changes with the height, and without what stands wholly behind something else. The limit is still
   2,000,000 looks, and a view that was drawn before is drawn as it was, also one drawn without its roofs. A very heavy
   view is still refused, and some of those drawn now are without their pitched roofs, which the sheet says.
+- In `section` and `elevation`, the top level now includes the lining of a full-height passage.
+  The sheet counts clipped window, door and passage heads even at wall height. A passage
+  without a written head still ends with its wall. Stairs and pitched roofs hidden below
+  ground no longer get construction notes. A section gives the distance past each end of
+  the marked line. In `roof-plan`, an exposed parapet gap has a solid line even when the
+  roof reaches the inside face (RM9.670).
 
 ## [0.19.0] - 2026-12-27
 

@@ -4,7 +4,7 @@
  */
 import type { CollectedMesh } from "../mesh/build.js";
 import { CHEEK, type LeftOut, type Solid } from "../mesh/solids.js";
-import type { Assumption } from "../scene3d/types.js";
+import type { Assumption, Um } from "../scene3d/types.js";
 import { SECTION_WAIST_MM } from "../mesh/stair.js";
 import { isRoofWindow, ROOF_BUILDUP_MM } from "../mesh/roof.js";
 import { type Band, bandsOf, classOf, type RawEnvelope, rawEnvelope, type View } from "./envelope.js";
@@ -16,6 +16,8 @@ export interface SectionView {
   /** Bottom to top. */
   bands: Band[];
   lines: ViewLine[];
+  /** Where the section exposes the building below ground, also used to crop the lines. */
+  dug: Array<[Um, Um]>;
   /** The mesh's ledger (the Scene3D's with it), then what no view shows. */
   assumptions: Assumption[];
 }
@@ -154,19 +156,37 @@ const isDetail = (s: { key: string; whole?: string }): boolean => s.whole !== un
 export const windowsIn = (solids: readonly Solid[]): Set<string> =>
   new Set(solids.flatMap((s) => (isDetail(s) && s.kind === "window" ? [`${s.id}(L${s.level})`] : [])));
 
-/**
- * How many stairs show their plinth. It is the one solid of a stair without a foot (`SolidSink.stair`), and has the
- * stair's key: a view may show the stair and not the plinth, so each piece is asked for its own solid.
- */
-const plinthsShown = (raw: RawEnvelope): number =>
-  new Set(
-    raw.bands.flatMap((b) =>
-      b.pieces.flatMap(({ solid }) => {
-        const { s } = raw.solids[solid] as RawEnvelope["solids"][number];
-        return s.kind === "stair" && s.foot === undefined ? [s.key] : [];
-      }),
-    ),
-  ).size;
+/** The stretches along which the plane cuts something standing in the ground: there the earth is dug out. */
+function dugOut(bands: readonly Band[], ground: Um): Array<[Um, Um]> {
+  // A cell a sloping foot leans (`Cell.top`) spans the most it spans at either end.
+  const of = (c: Band["cells"][number]): [Um, Um] =>
+    c.top ? [Math.min(c.u0, c.top.u0), Math.max(c.u1, c.top.u1)] : [c.u0, c.u1];
+  const spans = bands
+    .filter((b) => b.z0 < ground)
+    .flatMap((b) => b.cells.flatMap((c): Array<[Um, Um]> => (c.cut && c.cls === "structure" ? [of(c)] : [])))
+    .sort((a, b) => a[0] - b[0]);
+  const out: Array<[Um, Um]> = [];
+  for (const [a, b] of spans) {
+    const last = out[out.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
+  }
+  return out;
+}
+
+/** Positive overlap with one of the sorted disjoint excavations, including a leaning face. */
+function exposed(c: Band["cells"][number], dug: readonly [Um, Um][]): boolean {
+  const left = Math.min(c.u0, c.top?.u0 ?? c.u0);
+  const right = Math.max(c.u1, c.top?.u1 ?? c.u1);
+  let lo = 0;
+  let hi = dug.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (dug[mid]![1] <= left) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo < dug.length && dug[lo]![0] < right;
+}
 
 /**
  * What `view` shows of the plan whose mesh and solids were collected (`collectMesh`). Of a plan with a pitched roof it
@@ -177,21 +197,33 @@ export function sectionView(
   view: View,
   sameArc?: SameArc,
   raw = rawEnvelope(of.solids, view),
+  ground = Number.NEGATIVE_INFINITY,
 ): SectionView {
   const bands = bandsOf(raw);
-  // A stair is drawn in a view where a cell of it shows; one hidden behind a wall is neither drawn nor left out.
-  const shows = (of: (s: Solid) => boolean): boolean => {
-    const keys = new Set(raw.solids.filter(({ s }) => of(s)).map(({ s }) => s.key));
-    return keys.size > 0 && bands.some((b) => b.cells.some((c) => keys.has(c.key)));
-  };
-  const draws = {
-    stairs: shows((s) => s.kind === "stair"),
-    plinths: plinthsShown(raw),
-    roofs: shows((s) => s.whole !== undefined),
-  };
+  const dug = view.kind === "section" ? dugOut(bands, ground) : [];
+  // One pass over the same pieces as the drawing. A plinth shares its stair's
+  // key but has no foot. Only a visible part warrants a construction note.
+  const plinths = new Set<string>();
+  let stairs = false;
+  let roofs = false;
+  for (const [i, b] of raw.bands.entries()) {
+    if (b.z1 <= ground && !dug.length) continue;
+    for (const [j, p] of b.pieces.entries()) {
+      const { s } = raw.solids[p.solid]!;
+      if (s.kind !== "stair" && s.whole === undefined) continue;
+      if (b.z1 <= ground && !exposed(bands[i]!.cells[j]!, dug)) continue;
+      if (s.kind === "stair") {
+        if (s.foot) stairs = true;
+        else plinths.add(s.key);
+      }
+      if (s.whole !== undefined) roofs = true;
+    }
+  }
+  const draws = { stairs, roofs, plinths: plinths.size };
   return {
     view,
     bands,
+    dug,
     lines: linesOf(raw, sameArc),
     assumptions: [...of.mesh.assumptions, ...viewLedger(of, raw.left ?? [], draws)],
   };

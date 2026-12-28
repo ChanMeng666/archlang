@@ -11,7 +11,7 @@
 import { outdoorReach } from "../scene3d/steps.js";
 import * as core from "@chanmeng666/archlang";
 import type { SectionSummary, World } from "@chanmeng666/archlang";
-import { adaptPlan, type Refusal, type Warning3D } from "../adapter/adapt.js";
+import { adaptWithHeads, type Refusal, type Warning3D } from "../adapter/adapt.js";
 import {
   type Annotated,
   DEMOLISHED_ROOF_WINDOWS,
@@ -50,7 +50,7 @@ import type { Storey } from "../scene3d/build.js";
 import { drawRoofPlan } from "../roofplan/draw.js";
 import { um } from "../units.js";
 import { inRing } from "../walls/ownership.js";
-import { type Band, type Look, type PreparedView, toView, type View, type ViewCosts, viewLooks } from "./envelope.js";
+import { type Look, type PreparedView, toView, type View, type ViewCosts, viewLooks } from "./envelope.js";
 import { FAULT_ZH } from "./foot.js";
 import type { LineKind, SameArc, ViewLine } from "./lines.js";
 import { cutLining, type Lined } from "./lining.js";
@@ -280,24 +280,6 @@ export function levelFigure(v: Um): string {
   return mm === 0 ? `±${m}` : `${v < 0 ? "-" : "+"}${m}`;
 }
 
-/** The stretches along which the plane cuts something standing in the ground: there the earth is dug out. */
-function dugOut(bands: readonly Band[], ground: Um): Array<[Um, Um]> {
-  // A cell a sloping foot leans (`Cell.top`) spans the most it spans at either end.
-  const of = (c: Band["cells"][number]): [Um, Um] =>
-    c.top ? [Math.min(c.u0, c.top.u0), Math.max(c.u1, c.top.u1)] : [c.u0, c.u1];
-  const spans = bands
-    .filter((b) => b.z0 < ground)
-    .flatMap((b) => b.cells.flatMap((c): Array<[Um, Um]> => (c.cut && c.cls === "structure" ? [of(c)] : [])))
-    .sort((a, b) => a[0] - b[0]);
-  const out: Array<[Um, Um]> = [];
-  for (const [a, b] of spans) {
-    const last = out[out.length - 1];
-    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
-    else out.push([a, b]);
-  }
-  return out;
-}
-
 /**
  * `lines` less what lies in the earth: below the ground, outside the stretches dug out. `steps`: the plan has a
  * landing solid down to its foot (card RM9.432), whose side against the building would show under the slab.
@@ -452,11 +434,13 @@ function unroofed(
   });
 }
 
-/**
- * Whether the opening a row of {@link OPENING_RULES} names loses anything: it is gone, or its head is under its
- * wall's height. One that goes to the top of its wall (a passage that writes no head) ends where the wall does.
- */
-function loses(a: Assumption, storeys: Scene3D["levels"], down: CollectedMesh["down"]): boolean {
+/** Only a passage with no written head inherits the top of its wall when that top moves. */
+function loses(
+  a: Assumption,
+  storeys: Scene3D["levels"],
+  down: CollectedMesh["down"],
+  heads: ReadonlySet<string>,
+): boolean {
   const whole = (a.value as { omitted?: unknown } | null)?.omitted;
   if (a.rule.startsWith("opening-omitted") || whole === "all of it") return true;
   const level = storeys.find((l) => a.field.endsWith(`(L${l.level})`));
@@ -470,8 +454,9 @@ function loses(a: Assumption, storeys: Scene3D["levels"], down: CollectedMesh["d
   // A landing door can extend beyond its own wall. Compare its written
   // head with the top allowed across storeys when the next slab lowers it.
   if (a.rule === "head-at-slab-above" && opening?.on?.top !== undefined) return opening.head > opening.on.top;
-  const host = level?.walls.find((w) => w.id === opening?.host);
-  return !opening || !host || opening.head < host.height;
+  if (!level || opening?.kind !== "opening" || heads.has(`${level.level}/${opening.id}`)) return true;
+  const host = level.walls.find((w) => w.id === opening.host);
+  return !host || opening.head !== host.height;
 }
 
 /**
@@ -592,6 +577,7 @@ function notesOf(
   rows: readonly Assumption[],
   looks: number,
   terrain: boolean,
+  heads: ReadonlySet<string>,
 ): Words[] | number {
   const of = (rule: string): Assumption[] => rows.filter((a) => a.rule === rule);
   const out: Words[] = [];
@@ -679,7 +665,7 @@ function notesOf(
   const untrimmed = new Set<string>();
   const missingWalls = new Map<string, boolean>();
   for (const a of rows) {
-    if (OPENING_RULES.has(a.rule) && loses(a, storeys, c.down))
+    if (OPENING_RULES.has(a.rule) && loses(a, storeys, c.down, heads))
       lostOpenings.add(`${/\(L-?\d+\)$/.exec(a.field)?.[0] ?? ""} ${a.id ?? ""}`);
     if (!gone.size || !a.id) continue;
     if (a.rule === "opening-end-bare") untrimmed.add(a.id);
@@ -1001,7 +987,8 @@ function linedStoreys(scene: Scene3D, storeys: readonly Storey[], of: CollectedM
 /** The plan in `source` drawn as `ask` says, or the reason it is not. */
 export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): DrawResult {
   if (ask.kind === "roof-plan") return drawRoofPlan(source, opts);
-  const plan = adaptPlan(source, opts);
+  const written = new Set<object>();
+  const plan = adaptWithHeads(source, opts, written);
   if (!plan.ok) return plan;
   const { scene, storeys } = plan;
   // No sheet draws a terrain, so none is missing from it.
@@ -1044,6 +1031,18 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
     if (!found) return tooLarge();
     shownOf = found;
   }
+  // A statement can produce several ids, and an id can recur on a different floor.
+  const heads = new Set<string>();
+  if (written.size) {
+    looks += storeys.length;
+    if (looks > MAX_VIEW_LOOKS) return tooLarge(looks);
+    for (const { level, ir } of storeys) {
+      looks += ir.elements.length;
+      if (looks > MAX_VIEW_LOOKS) return tooLarge(looks);
+      for (const e of ir.elements)
+        if (e.kind === "opening" && e.span && written.has(e.span)) heads.add(`${level}/${e.id}`);
+    }
+  }
   const roofsDrawn = shownOf !== built;
   const zero = zeroOf(scene, storeys);
   const site = storeys[0]?.ir.site ?? storeys[0]?.ir.siteWithoutStreet;
@@ -1061,18 +1060,18 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
       })
     : undefined;
   const raw = prepared.draw?.();
-  let drawing = sectionView(shownOf, view, sameArc, raw);
+  let drawing = sectionView(shownOf, view, sameArc, raw, ground);
   let rows: Assumption[] = [...groundRows, ...drawing.assumptions];
   let notes: Words[] | number =
     looks + seams > MAX_VIEW_LOOKS
       ? looks + seams
-      : notesOf(shownOf, zero, ground, scene.levels, rows, looks + seams, terrain);
+      : notesOf(shownOf, zero, ground, scene.levels, rows, looks + seams, terrain, heads);
   // Drawn again without the seams, the view has spent nothing on them.
   const resorted = typeof notes === "number" && seams > 0;
   if (resorted) {
-    drawing = sectionView(shownOf, view, undefined, raw);
+    drawing = sectionView(shownOf, view, undefined, raw, ground);
     rows = [...groundRows, ...drawing.assumptions];
-    notes = notesOf(shownOf, zero, ground, scene.levels, rows, looks, terrain);
+    notes = notesOf(shownOf, zero, ground, scene.levels, rows, looks, terrain, heads);
     rows.push({
       kind: "view",
       field: "curved_wall_seams",
@@ -1082,9 +1081,8 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
     });
   }
   if (typeof notes === "number") return tooLarge(notes);
-  const { bands, lines } = drawing;
+  const { bands, lines, dug } = drawing;
   const section = view.kind === "section";
-  const dug = section ? dugOut(bands, ground) : [];
   const shown = aboveGround(
     lines,
     ground,
@@ -1232,9 +1230,14 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
       { mark: ends.map((u) => u / MM), building: [b0 / MM, b1 / MM], drawn: "the whole building" },
       "section-runs-past-its-mark",
     );
+    // Both intervals run left to right on the sheet, even for a reversed mark.
+    const left = (ends[0] - b0) / MM;
+    const right = (b1 - ends[1]) / MM;
+    const zh = [left > 0 ? `左端 ${left} mm` : "", right > 0 ? `右端 ${right} mm` : ""];
+    const en = [left > 0 ? `${left} mm past the left end` : "", right > 0 ? `${right} mm past the right end` : ""];
     notes.push({
-      zh: "剖切线比建筑短；本图仍剖切整栋建筑。",
-      en: "The section line is shorter than the building; the cut runs through all of it.",
+      zh: `建筑超出剖切线${zh.filter(Boolean).join("、")}。本图剖切整栋建筑。`,
+      en: `The building extends ${en.filter(Boolean).join(" and ")} of the section line. The cut spans the whole building.`,
     });
   }
   if (section && !bands.some((b) => b.cells.some((c) => c.cut && c.cls === "structure"))) {
@@ -1287,8 +1290,9 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
     name: l.name ?? (scene.levels.length > 1 ? `层 Level ${l.level}` : "室内地面 Floor"),
   }));
   let roofTop = Number.NEGATIVE_INFINITY;
-  for (const b of bands)
-    if (b.z1 > ground && b.cells.some((c) => c.cls === "structure")) roofTop = Math.max(roofTop, b.z1);
+  // The lining at a full-height jamb can hide all the masonry. Read the building's
+  // drawn lines, including secondary ones, but never take a fence for its top.
+  for (const l of shown) if (l.cls !== "site") roofTop = Math.max(roofTop, l.z1);
   const partial = rows.some((a) => a.rule === SLOPED_ROOF_RULE);
   const heights = [
     ...floors,
