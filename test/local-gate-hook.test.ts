@@ -271,17 +271,49 @@ describe(".claude/hooks/local-gate.mjs", () => {
   it.each(["\\\n", "`\r\n"])(
     "joins %j within a word and across launcher arguments",
     (line) => {
-      expect(check(`np${line}m run che${line}ck`)).toBe("npm run check");
-      expect(check(`npx --yes ${line}  tsx scripts/e2e.ts`)).toBe("e2e / bench");
-      expect(check(`bash ${line}  -c 'npm test'`)).toBe("npm test");
-      expect(check(`bash -c 'npm run ch${line}eck'`)).toBe("npm run check");
-      expect(check(`npm run che${line}ck:quick`)).toBeNull();
-      expect(check(`git commit -m "npm run ch${line}eck"`)).toBeNull();
-      expect(check(`cd "${other}" && np${line}m test`)).toBeNull();
-      expect(check("npm run\ncheck")).toBeNull();
+      const shell = line.startsWith("\\") ? "Bash" : "PowerShell";
+      const child = shell === "Bash" ? "bash" : "pwsh";
+      const read = (text: string) => verdict(text, here, here, 0, shell);
+      expect(read(`np${line}m run che${line}ck`)).toBe("npm run check");
+      expect(read(`npx --yes ${line}  tsx scripts/e2e.ts`)).toBe("e2e / bench");
+      expect(read(`bash ${line}  -c 'npm test'`)).toBe("npm test");
+      expect(read(`${child} -c 'npm run ch${line}eck'`)).toBe("npm run check");
+      expect(read(`npm run che${line}ck:quick`)).toBeNull();
+      expect(read(`git commit -m "npm run ch${line}eck"`)).toBeNull();
+      expect(read(`cd "${other}" && np${line}m test`)).toBeNull();
+      expect(read("npm run\ncheck")).toBeNull();
     },
     5_000,
   );
+
+  it("reads a PowerShell child with its own line endings under Bash", () => {
+    const script = "pwsh -Command 'cd D:\\repo\\archlang\\\nnpm test'";
+    expect(verdict(script, here, here, 0, "Bash")).toBe("npm test");
+  });
+
+  it("keeps a PowerShell child's newline after a Windows directory separator", () => {
+    const script = 'powershell -Command "Set-Location D:\\x\\\nnpm run check"';
+    expect(verdict(script, here, here, 0, "PowerShell")).toBe("npm run check");
+    expect(verdict("pwsh -c 'npm run che\\\nck'", here, here, 0, "Bash")).toBeNull();
+  });
+
+  it("checks both literal and joined lines when a launcher does not specify a shell", () => {
+    expect(verdict("npx -c 'echo D:\\x\\\nnpm test'", here, here, 0, "Bash")).toBe("npm test");
+    expect(verdict("npx -c 'np\\\nm test'", here, here, 0, "Bash")).toBe("npm test");
+    expect(verdict("echo C:\\x\\\nnpm test", here, here, 0, "cmd")).toBe("npm test");
+  });
+
+  it("resumes joining after a PowerShell here-string containing an unmatched quote", () => {
+    for (const q of ["'", '"']) {
+      const command = `$text = @${q}\r\nit's done\r\n${q}@\r\nnpm run \`\r\n check`;
+      expect(verdict(command, here, here, 0, "PowerShell")).toBe("npm run check");
+    }
+  });
+
+  it("resumes joining after an escaped apostrophe in a Bash ANSI-C string", () => {
+    expect(verdict("echo $'it\\'s'; npm \\\n test", here, here, 0, "Bash")).toBe("npm test");
+    expect(verdict("echo $'it\\'s npm test'", here, here, 0, "Bash")).toBeNull();
+  });
 
   it("keeps a new command after an escaped escape or a comment, and leaves quoted data alone", () => {
     expect(check("echo text # comment\\\nnpm test")).toBe("npm test");

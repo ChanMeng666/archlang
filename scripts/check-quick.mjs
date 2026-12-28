@@ -90,7 +90,6 @@
  * such line: read that as a failed run.
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { biomeSteps } from "./biome-steps.mjs";
 import { capLine, capsOf } from "./byte-caps.mjs";
 import { branchDigestRows, digestRowReport } from "./digest-rows.mjs";
@@ -99,10 +98,11 @@ import { distNote, distState } from "./dist-fresh.mjs";
 import { holdDist } from "./dist-lock.mjs";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
-import { dirname, join, posix, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   alwaysGuards,
+  assetNote,
   digestTableNote,
   driftWanted,
   generatedArtifacts,
@@ -124,6 +124,7 @@ import { checkQuickWorkspaces } from "./workspaces.mjs";
 // Keep refusals through a later exception (for example, an invalid workspace or tool manifest).
 // Print them once on exit, even if the rest of preflight could not finish.
 const problems = [];
+let assets;
 
 // The last line of every run, written synchronously so it follows everything a step printed. A thrown error
 // prints its trace first (Node's own report would come after the exit handlers).
@@ -135,6 +136,7 @@ process.on("uncaughtException", (e) => {
 const ONLY = process.argv.includes("--only");
 process.on("exit", (code) => {
   if (problems.length > 0) writeSync(2, `${problems.join("\n")}\n`);
+  if (assets) writeSync(1, `check:quick: ${assets}\n`);
   writeSync(1, `check:quick${ONLY ? " --only" : ""} EXIT=${code}\n`);
 });
 
@@ -352,28 +354,12 @@ if (problems.length === 0 && changed.length === 0 && gone.length === 0) {
   process.exit(0);
 }
 
-// gen:all does not refresh the 3D assets. Their manifest hashes source text
-// (comments included) and each import relative to its plan's directory.
-function assetNote(touched) {
-  const manifest = join(ROOT, "docs-site/public/3d/manifest.json");
-  if (!touched.some((f) => f.startsWith("examples/")) || !existsSync(manifest)) return;
-  const paths = new Set(touched);
-  const stale = new Set();
-  const check = (file, expected) => {
-    if (!paths.has(file)) return;
-    const path = join(ROOT, file);
-    if (!existsSync(path) || createHash("sha256").update(readFileSync(path, "utf8")).digest("hex") !== expected)
-      stale.add(file);
-  };
-  for (const { source } of JSON.parse(readFileSync(manifest, "utf8")).assets) {
-    if (source.external) continue;
-    check(source.path, source.sha256);
-    for (const dep of source.imports ?? []) check(posix.join(posix.dirname(source.path), dep.path), dep.sha256);
-  }
-  if (stale.size) return `3D asset sources changed (${[...stale].join(", ")}). Run npm run gen:3d-assets.`;
+try {
+  assets = assetNote(ROOT, [...changed, ...gone]);
+  if (assets) console.log(`check:quick: ${assets}`);
+} catch (error) {
+  problems.push(`check:quick: ${error.message}`);
 }
-const assets = assetNote([...changed, ...gone]);
-if (assets) console.log(`check:quick: ${assets}`);
 
 // A page over its size cap fails CI minutes from now, and nothing below changes its size: say it first.
 const caps = capsOf(ROOT, changed);

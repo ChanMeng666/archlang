@@ -33,7 +33,7 @@ import { describe, expect, it } from "vitest";
 import pkg from "../package.json" with { type: "json" };
 // @ts-expect-error plain repository example outside the TypeScript program
 import { startingPlan } from "../../../tools/editor-host/shared-wall.mjs";
-import { playgroundLibraryJson } from "../../../scripts/gen-mcp-playground-libs.js";
+import { PLAYGROUND_LIBRARY_REFRESH, playgroundLibraryJson } from "../../../scripts/gen-mcp-playground-libs.js";
 import { PINNED_ZLIB } from "../../../test/helpers/zlib-bytes.js";
 import { loadPlanLinks } from "../src/server.js";
 import {
@@ -1495,7 +1495,7 @@ const payloadOf = (url: unknown): string => /^#z=([A-Za-z0-9_-]+)/.exec(new URL(
 
 describe("link tool", () => {
   it("bundles exactly the CLI Playground modules and resolves only those modules", async () => {
-    const refresh = "Run npm run gen:mcp-playground-libs to refresh the bundled Playground library";
+    const refresh = PLAYGROUND_LIBRARY_REFRESH;
     const packed = readFileSync(new URL("../src/playground-libs.json", import.meta.url), "utf8");
     const generated = playgroundLibraryJson();
     // CI pins the compressed bytes. System zlib can encode the same module differently.

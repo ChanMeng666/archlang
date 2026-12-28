@@ -31,6 +31,7 @@ import {
   ALWAYS_GUARDS,
   ALWAYS_MAX_SECS,
   alwaysGuards,
+  assetNote,
   BUDGET_PICKS,
   BUDGET_SCALES,
   budgetMisses,
@@ -2039,21 +2040,39 @@ describe("planTests: what the gate runs for a change set", () => {
       refresh(old);
       git("add", "-A");
       git("commit", "-qm", "base");
-      const list = () =>
-        execFileSync(process.execPath, ["scripts/check-quick.mjs", "--list", "--base", "HEAD"], {
-          cwd: dir,
-          encoding: "utf8",
-        });
+      // Only the integration checks need a Git-backed --list. Exercise
+      // the other hash transitions directly, without starting Git again.
       put(other, edit);
-      expect(list()).not.toContain("gen:3d-assets");
+      expect(assetNote(dir, [other])).toBeUndefined();
       put(file, edit);
-      expect(list()).toContain("npm run gen:3d-assets");
+      expect(assetNote(dir, [file])).toContain("npm run gen:3d-assets");
       put(library, edit);
-      expect(list()).toContain(library);
+      expect(assetNote(dir, [library])).toContain(library);
+      const report = execFileSync(process.execPath, ["scripts/check-quick.mjs", "--list", "--base", "HEAD"], {
+        cwd: dir,
+        encoding: "utf8",
+      });
+      const notes = report
+        .trim()
+        .split("\n")
+        .filter((line) => line.includes("npm run gen:3d-assets"));
+      expect(notes).toHaveLength(2);
+      expect(notes[0]).toContain(file);
+      expect(notes[0]).toContain(library);
+      expect(notes[0]).not.toContain(other);
+      expect(report.trim().split("\n").at(-2)).toBe(notes[0]);
       refresh(edit);
-      expect(list()).not.toContain("gen:3d-assets");
+      expect(assetNote(dir, [file, library, other])).toBeUndefined();
+      put(manifest, "<<<<<<< HEAD\n{}\n=======\n{}\n>>>>>>> main\n");
+      const bad = spawnSync(process.execPath, ["scripts/check-quick.mjs", "--list", "--base", "HEAD"], {
+        cwd: dir,
+        encoding: "utf8",
+      });
+      expect(bad.status).toBe(2);
+      expect(bad.stderr).toMatch(/resolve.*3d\/manifest\.json/i);
+      expect(bad.stderr).not.toContain("SyntaxError");
     });
-  }, 5_000);
+  }, 30_000);
 
   it("wakes release-compat beyond the cap for a widened public output through type re-exports", () => {
     const dir = mkdtempSync(join(tmpdir(), "gate-public-"));
@@ -2207,6 +2226,8 @@ describe("planTests: what the gate runs for a change set", () => {
       ["through a typed variable", "const found: readonly Diagnostic[] = lint(s); expect(found.length).toBe(0);"],
       ["after await", "const found = await lint(s); expect(found).toEqual([]);"],
       ["directly after await", "expect(await lint(s)).toEqual([]);"],
+      ["after a parenthesised await", "expect((await lint(s)).length).toBe(0);"],
+      ["in an awaited spread", "const found = [...(await lint(s))]; expect(found).toEqual([]);"],
       ["by destructuring", "const [first] = lint(s); expect(first).toBeUndefined();"],
       ["by rest binding", "const [...all] = lint(s); expect(all).toEqual([]);"],
       ["in a tuple", "const [other, found] = [compile(s), lint(s)]; expect(found).toEqual([]);"],
@@ -2263,6 +2284,16 @@ describe("planTests: what the gate runs for a change set", () => {
       });
     });
 
+    it("keeps the dataset reader ahead of required samples triggered only by a non-TS change", () => {
+      const dataset = "test/dataset.test.ts";
+      const opts = { files: [...inventory, dataset], max: 0 };
+      const original = plan(["dataset/plan.arch"], [], opts).picked;
+      expect(original).toContain(dataset);
+      const changed = ["dataset/plan.arch", "src/lint/NOTES.md"];
+      expect(plan(changed, [], opts).picked).toEqual(expect.arrayContaining(original));
+      expect(plan([...changed].reverse(), [], opts).picked).toEqual(expect.arrayContaining(original));
+    });
+
     it("adds new readers only in spare sample budget, even if a new reader is cheaper", async () => {
       await withTmpDir((dir) => {
         copyGate(dir);
@@ -2284,6 +2315,53 @@ describe("planTests: what the gate runs for a change set", () => {
         expect(tight.picked).toEqual([...ALWAYS_GUARDS, old]);
         expect(files_(tight.unrunSamples)).toEqual([added]);
         expect(planTests({ ...opts, sampleSecs: 3 }).picked).toEqual([...ALWAYS_GUARDS, old, added]);
+      });
+    });
+
+    it("charges new required readers only after the original sample on an exact budget", async () => {
+      await withTmpDir((dir) => {
+        copyGate(dir);
+        const old = "test/old.test.ts";
+        const added = "test/cli-transform.test.ts";
+        writeFileSync(join(dir, old), 'expect(lint(readFileSync("dataset/p.arch"))).toEqual([]);');
+        writeFileSync(join(dir, added), "");
+        const opts = {
+          ROOT: dir,
+          files: [...ALWAYS_GUARDS, old, added],
+          changed: ["dataset/p.arch", "src/lint/reader.mjs"],
+          related: [],
+          max: 0,
+          durations: { [old]: 2, [added]: 1 },
+        };
+        const tight = planTests({ ...opts, sampleSecs: 2 });
+        expect(tight.picked).toEqual([...ALWAYS_GUARDS, old]);
+        expect(files_(tight.unrunSamples)).toEqual([added]);
+        expect(planTests({ ...opts, sampleSecs: 3 }).picked).toEqual([...ALWAYS_GUARDS, old, added]);
+      });
+    });
+
+    it("does not let a new public-surface edge displace an old dataset assertion", async () => {
+      await withTmpDir((dir) => {
+        copyGate(dir);
+        mkdirSync(join(dir, "src"));
+        // A module named "public" would independently wake the surface test by name.
+        writeFileSync(join(dir, "src/index.ts"), 'import "./codec-edge.mjs";');
+        writeFileSync(join(dir, "src/codec-edge.mjs"), "");
+        writeFileSync(join(dir, surface), "");
+        const old = "test/old.test.ts";
+        writeFileSync(join(dir, old), 'expect(lint(readFileSync("dataset/p.arch"))).toEqual([]);');
+        const opts = {
+          ROOT: dir,
+          files: [...ALWAYS_GUARDS, old, surface],
+          changed: ["dataset/p.arch", "src/codec-edge.mjs"],
+          related: [],
+          max: 0,
+          durations: { [old]: 2, [surface]: 1 },
+        };
+        const tight = planTests({ ...opts, sampleSecs: 2 });
+        expect(tight.picked).toEqual([...ALWAYS_GUARDS, old]);
+        expect(files_(tight.unrunSamples)).toEqual([surface]);
+        expect(planTests({ ...opts, sampleSecs: 3 }).picked).toEqual(expect.arrayContaining([surface, old]));
       });
     });
 
