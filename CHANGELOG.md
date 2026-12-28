@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `archlang3d roof-plan` now stops lower walls at the slab above, leaves the ridge out of an open chimney flue and shows it through a passage without a lintel. It omits fully covered lower parapet tops and the level of a lower eave hidden by a coincident higher eave (RM9.669).
+
 ## [1.81.1] - 2026-12-28
 
 ### Added

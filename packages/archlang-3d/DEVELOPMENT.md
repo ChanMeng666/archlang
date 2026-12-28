@@ -286,9 +286,21 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `roofPlan`, each plane's edges less what a higher surface of another roof (or a wall's own top)
   hides, the kind of each line, one downhill arrow and the pitch per plane, the levels (the eaves at
   the plane's declared `datum` line), the outer wall face under a roof or not, and the count
-  (`roofPlanLooks`, the geometry subtotal before clipping). The view limit also covers label
-  placement. Each search reserves frame, ink, surface and ring tests before scanning. A second
-  layout spends what remains after the first pass even though it replaces the first pass's ledger.
+  (`roofPlanLooks`, the geometry subtotal). The 2,000,000-look view limit covers geometry
+  and label placement. Each search reserves frame, ink, surface and ring tests before scanning.
+  A second layout spends what remains after the first pass even though it replaces the first pass's ledger.
+  For wall tops the view reads the flat-ground mesh on demand. `collectMesh` supplies the
+  built slabs and their voids. The mesh ledger identifies full and partial wall stops and which
+  roofs opened for a chimney. The roof and its panes use the stack's outside contour, including
+  the side a house wall closes. The masonry keeps its own outline and height on each side of a stop.
+  A through cut leaves the jambs and any sill. A door starting upstairs leaves its lower wall intact.
+  The view clips the original edges against slabs and taller walls, then combines those intervals
+  with roof coverage before locating a level on a remaining stretch. At an exterior passage the
+  inner face still has to meet the roof.
+  A separate `RoofCuts` allowance of 8,000,000 steps pays for the view's indexing, wall cuts,
+  slab and wall edge comparisons and eave endpoint tests. The mesh retains its own limits.
+  A wall difference that cannot be resolved keeps the wall whole and records
+  `roof-plan-wall-cut-unresolved`. Exhausting the allowance returns `E3D_VIEW_TOO_LARGE`.
   A rise into an `edges` plane counts as a valley only beyond what micrometre rounding of its
   ring and of the join explains. An apparent rise reserves a further ring scan.
   A `valley` edge is two roofs' own, never that error; roofs that share one leave no meeting, and a `cheek`
