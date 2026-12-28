@@ -64,6 +64,13 @@ export interface Token {
   end: number;
 }
 
+/** A token as a parse error names it, including the quotes on a string. */
+export function describeToken(t: Token): string {
+  if (t.type === "eof") return "end of input";
+  if (t.type === "string") return `string ${JSON.stringify(t.value)}`;
+  return `"${t.value}"`;
+}
+
 /** A piece of trivia: a line comment, kept so the formatter is non-destructive. */
 export interface Comment {
   /** Byte span covering the comment including its leading `#` (excludes the newline). */

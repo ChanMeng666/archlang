@@ -7,6 +7,13 @@
 - An opening that runs from an arc onto a straight run of one wall, or back, has no strip of wall
   across it. On a straight run its scene entry has `jambForm: "parallel"` when its cut follows
   the curve. A door there has no lining or casing, as on a curved wall.
+- In `section` and `elevation`, the top level now includes the lining of a full-height passage.
+  The sheet counts clipped window, door and passage heads even at wall height. A passage
+  without a written head still ends with its wall. Stairs and pitched roofs hidden below
+  ground no longer get construction notes. A section gives the distance past each end of
+  the marked line to the nearest millimetre, including on curved walls. It omits ends
+  that round to zero. In `roof-plan`, an exposed parapet gap has a solid line even when
+  the roof reaches the inside face (RM9.670).
 
 ## [0.20.0] - 2026-12-28
 

@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   wall, or from a straight run onto an arc, no longer leaves a thin strip of wall across the hole.
   The plan, DXF and the 3D model share the cut. At a turn of more than 45 degrees, and into a
   second wall, the strip can remain.
+- In the repository only: The train and `release:ship` explain how to clear an edited review withdrawal. After tagging, a withdrawal holds ClawHub publication while channel checks and ZIP instructions continue. The local gate reads continued PowerShell commands after block comments containing quotes (RM9.678).
+
+### Changed
+
+- In the repository only: `check:quick` now names offline tool checks affected by a change, runs those that fit the existing budgets and reports any left to CI. It reuses file contents and import lookups within a selection. The stair elevations example runs against source as well as in CI's package check (RM9.680).
+- When several closed walls qualify, `E_ROOF_AMBIGUOUS` lists the first few so you can choose one. For a short loop of open exterior walls it can suggest a `wall (…)` clause to insert after `overhang` and any `verge`. A named open wall still gets a `close` hint even alongside a partition. The messages for repeated selectors, invalid wall lists, curved walls and self-intersecting overhangs also changed (RM9.676).
 
 ## [1.82.0] - 2026-12-28
 
