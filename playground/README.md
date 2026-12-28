@@ -83,7 +83,10 @@ consumes the built core (`../dist/index.js`). Deployed at
 - **Export (Share ▾):** **copy** SVG/PNG to the clipboard, or **download** SVG / PNG / PDF / DXF /
   TXT / GLB. Exports strip the `data-span` annotations, so downloaded files stay clean. **Image to
   share** previews a PNG with one "Drawn with ArchLang" line added under the drawing, which the
-  user can turn off before saving; no other export carries a credit (RM-D201).
+  user can turn off before saving. No other export carries a credit (RM-D201). If terrain or
+  `keep site` checks fail to load, the drawing stays visible but these exports are blocked.
+  If the reader arrives late, the current plan is checked again automatically. Reload to retry
+  a failed request. Copy and Download PNG need no further code once a shared plan is open.
 - **Layout:** draggable resizable split, Default plus five named render themes, every lint profile `LINT_PROFILES` lists (`src/lint/ruleset.ts`); responsive —
   at ≤900px view mode is the drawing full screen, and edit mode shows one of
   **Code / Plan / 3D / Facts / Checks** at a time under a sticky switcher, its one view control
@@ -97,9 +100,10 @@ consumes the built core (`../dist/index.js`). Deployed at
     by `scripts/gen-static.mjs`. The compiler loads on first use, or is imported, with nothing
     compiled, when the browser is idle. It is never loaded early under Save-Data or 2g. A failed
     load is forgotten, so the next use tries again.
-  - No first drawing waits for `describe()`. Its chunk loads once a plan is drawn, the compile job
-    sends the facts after that drawing (`html[data-facts="pending"]` until then, `failed` when the
-    chunk did not load), and from then on a render brings both at once.
+  - In view mode, a shared plan can draw before `describe()` loads, including plans with terrain
+    or `keep site`. The page and the compile worker use the same site reader URL. The worker sends
+    the facts after the drawing (`html[data-facts="pending"]` until then, `failed` if the chunk
+    did not load). If both loads fail, the stage shows both warnings.
   - Every render's compile, describe and lint run in a module Web Worker (`compile-worker.ts`), and
     so does a dragged knob's.
     - Sequence numbers drop stale replies, so the last edit wins.

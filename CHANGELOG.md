@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `finish` can now furnish an empty kitchen under `walls from rooms`. When a wall has no writable id, the kitchen fixtures name the room edge and their offsets along it.
+- The playground can draw a plan with terrain or `keep site` before its description loads. It blocks drawing exports when terrain or site checks could not load. If the drawing description also fails to load, the page shows both warnings (RM9.663).
 
 ### Added
 
