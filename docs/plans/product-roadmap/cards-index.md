@@ -368,7 +368,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.412 | 真实住宅缺口清单的余项（discussion #1575） | `parked` | 依赖第二位用户的同类实例，或报告人指出最痛的一项 | RM-D38 RM-D39 RM-D380 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-412) |
 | RM9.413 | 社区清单里 hausverwaltung 的配图（#1985） | `done` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-413) |
 | RM9.415 | 连续改图交接的最小实验（N2、N5） | `done` | 依赖无（AF14、AF52、AF53、RM9.217 已合） | RM-D389 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-415) |
-| RM9.416 | 让外部用户装得上嵌入入口：发布 Markdown 插件（L2） | `done` | 依赖无；首版发布归所有者 | RM-D389 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-416) |
+| RM9.416 | 让外部用户装得上嵌入入口：发布 Markdown 插件（L2） | `done` | 依赖无；首版发布归所有者 | RM-D389 RM-D470 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-416) |
 | RM9.417 | 3D：平屋面落在承它的墙上，不落在本层最高的墙上（#2062） | `done` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-417) |
 | RM9.418 | 3D：上层只盖住一部分时，其余的墙仍要接到屋面（#2063） | `done` | 依赖 RM9.417 先合（同改 `mesh/build.ts`） |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-418) |
 | RM9.419 | 3D 预览：重叠的 `outdoor` 面拉近后出现条纹，或整块被盖住（#2064） | `done` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-419) |
@@ -643,7 +643,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.652 | `describe` 的窗与门洞也写明来自哪个组件实例 | `todo` | 依赖 RM9.651 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-652) |
 | RM9.663 | 演练场：带地形的图首次显示前多下载约 70 KB | `todo` | 依赖 RM9.662 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-663) |
 | RM9.664 | 检查与提示的余项（第四阶段） | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-664) |
-| RM9.665 | 流程与测试脚本的余项（第四阶段） | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-665) |
+| RM9.665 | 流程与测试脚本的余项（第四阶段） | `todo` | 依赖无 | RM-D470 | 独立开放的行业 Benchmark | [↗](cards.md#rm9-665) |
 | RM9.666 | 3D 的余项（第四阶段） | `todo` | 依赖 RM9.630 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-666) |
 | RM9.667 | 扣掉墙体的房间标注只取整一次 | `todo` | 依赖 RM9.651 | RM-D469 | 独立开放的行业 Benchmark | [↗](cards.md#rm9-667) |
 | RM9.668 | 3D 立面与剖面：坡屋顶和斜放的栅栏让真实的房子超限（#2545，SunboX） | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-668) |

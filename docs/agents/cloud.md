@@ -6,14 +6,14 @@ Code session on the owner's machine (RM-D400; § Coordinator and sessions). The 
 local sessions are finished there; after them only a card that needs the machine itself runs locally,
 in one short session. The owner gives approvals only (§ Owner-only).
 GitHub Actions is the deterministic backbone: required checks, the merge train, scheduled jobs and
-owner-gated releases.
+coordinator-run releases.
 
 ## Lanes
 
 | Lane | Does | Branches |
 |---|---|---|
 | Coordinator (one Claude Code session on the owner's machine) | Dispatches cards, answers sessions, gets reviews done, merges, keeps the records; writes no implementation code | `claude/<slug>` (records) |
-| Claude Code cloud | Main implementation lane; visual QA of deployed sites in a browser (never the e2e suites); every pinned review, in a fresh session that reports to the coordinator; never merges (a release PR: § Releases) | `claude/<card>-<slug>` |
+| Claude Code cloud | Main implementation lane; visual QA of deployed sites in a browser (never the e2e suites); every pinned review, in a fresh session that reports to the coordinator; never merges | `claude/<card>-<slug>` |
 | Codex cloud | Main implementation lane beside Claude, and the same visual QA; never merges; `@codex review` as an extra P0/P1 net, never the review of record | `codex/<card>-<slug>` |
 | Grok Build cloud | Very simple cards only: about three files, no design judgement; anything else goes back to Claude or Codex; never merges | `grok/<card>-<slug>` |
 | Grok Bot | Scheduled, daily and growth work (research and competitor work in the growth repository), syncs and logged-in browser work (directories; the OpenAI directory also by any agent with the owner's browser, § Releases); syncs, logged-in browser work and sends only on the owner's schedule and approved text | none |
@@ -161,19 +161,17 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
   generated files; the `release/` prefix makes the PR run every leg), `check:quick`.
   The preparing session stops at "ready to release vX.Y.Z"; only the coordinator merges it.
 - The owner's yes is standing (RM-D470, their words below); only the coordinator uses it, for one release at
-  a time. It lets the coordinator walk `.claude/commands/release-check.md`, put the line `Owner's yes for <version>: "<the owner's words>"` in the
-  release PR's body, then run `npm run release:ship -- <pr> --sha <reviewed head>
-  --yes "<the owner's words>"` (`scripts/release-ship.mjs`). The words: "以后发版不要再问我要同意，我授权一直同意". It merges the release PR directly (never
+  a time. What it leaves out stands in the ruling: a major version, a package's first publish, any loosened
+  check. The coordinator walks `.claude/commands/release-check.md`, puts the line
+  `Owner's yes for <version>: "<the owner's words>"` in the release PR's body, then runs `npm run release:ship -- <pr> --sha <reviewed head>
+  --yes "<the owner's words>"` (`scripts/release-ship.mjs`). It merges the release PR directly (never
   through the train), waits until the merge commit's `ci.yml` push run is green (proven, about a minute
   after a `release/` PR, or full), creates the `v<version>` tag on that commit over REST, watches
   `release.yml` and `publish-openvsx.yml`, which the tag starts as the owner, and reads every channel
   back. A failed run is re-run once its cause is fixed, then the same command goes on; it never publishes
-  from another commit.
+  from another commit. The owner's words, the same in both places: "以后发版不要再问我要同意，我授权一直同意".
 - The OpenAI directory (upload, Submit with its attestations, Publish) is standing-delegated for every
   release (RM-D391): whichever agent has the owner's signed-in browser does it, without asking.
-- Planned, waiting on owner actions: a `release` GitHub environment whose required reviewer is the
-  owner, holding the only token that may create a tag, and a dispatch-only tag workflow that runs in it,
-  so the owner's approval of that deployment is the release decision and no session can tag at all.
 - There is deliberately no tag ruleset. `scripts/release-guard.sh` publishes only a tag that equals
   `v` + `package.json`'s version, on a commit of `main` whose required checks are all green and whose
   `CHANGELOG.md` has that version's heading, so a stray tag publishes nothing new; a ruleset cannot tell

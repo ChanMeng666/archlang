@@ -208,9 +208,10 @@ listed in the stage report (`docs/plans/plan-soundness/README.md` D18).
   the newest `main`. A major bump waits for the owner.
 - **The release chain** (version-bump PR, tag, `release.yml`, proofs, hand publishes, listings) runs
   end to end by the coordinator on the owner's standing yes (RM-D470): it picks the moment and asks
-  nobody. It covers no check, budget or breaking change that a ruling keeps for the owner. The owner pauses it only for OTP/2FA, logins,
+  nobody. It does not allow a loosened check, a raised budget, a major version or a new package's first
+  publish; the ruling has the whole list and how the yes ends. The owner is needed only for OTP/2FA, logins,
   account/token/secret creation, acceptance of terms and attestations, and native file pickers.
-  *Ratified by the owner in words:* "以后发版不要再问我要同意，我授权一直同意。"
+  *Ratified by the owner in words:* "以后发版不要再问我要同意，我授权一直同意"
 - **Listings**: an agent may drive a submission form or a publish step through the owner's logged-in
   browser or CLI when the owner has asked for that listing; the final submit of anything that
   accepts terms, and Cloudflare dashboard edits, are the owner's (`docs/seo.md` section 8).
