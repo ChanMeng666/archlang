@@ -18,13 +18,14 @@
 
 import type { NavStats } from "./analyze/nav-grid.js";
 import { noteAnalysisSteps } from "./analysis-steps.js";
-import { checkExpectations, expectUnfulfilled } from "./lint/rules/expectations.js";
+import { checkExpectations, expectUnfulfilled, type RoomNames } from "./lint/rules/expectations.js";
 import { resolvePlan } from "./resolve-full.js";
 import { roomUses } from "./analyze/room-uses.js";
 import { createRegistry, type Runtime } from "./registry.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands, withNetAreaBudget } from "./analyze/net-area-memo.js";
 import type { PlanNode } from "./ast.js";
 import type { ResolvedLevel, ResolvedPlan, RRoom } from "./ir.js";
+import { expectedWarnings } from "./ir/side-tables.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import {
   type BuildingContext,
@@ -205,7 +206,10 @@ function lintRun(
   // A compile with plugins draws with their registry; so does a drafting rule (AF27).
   const runtime = opts.plugins?.length ? { registry: createRegistry(opts.plugins) } : undefined;
   const notes: SkipNote[] = [];
-  const out = lintResolved(ir, levels, rules, work, plan, runtime, notes);
+  // Misses are known only after all profiles have run. Reuse the primary
+  // pass's lazy room names, including its own storey and use information.
+  const roomNames: RoomNames = new Map();
+  const out = lintResolved(ir, levels, rules, work, plan, runtime, notes, roomNames);
   const reported = notes.length;
   const builtin = (profile?: string) => resolveRuleset(profile ? LINT_PROFILES[profile] : {});
   // A caller override is not itself a built-in profile. It cannot stand in for the
@@ -223,31 +227,39 @@ function lintRun(
   // Only user-requested reports run the full suite. Silent passes share building
   // facts at the same tolerance, including the counters closed over by roofsAbove.
   let building: { tol: number; storeys: ReturnType<typeof lintStoreys> } | undefined;
-  const unchecked = checkExpectations(ir, levels, reports, LINT_RULES, notes, (profile, checksFor, planSteps) => {
-    const probe = builtin(profile);
-    if (building?.tol !== probe.tolMm)
-      building = {
-        tol: probe.tolMm,
-        storeys: lintStoreys(ir, levels, probe.tolMm, { plan, roofs: roofsAbove, planSteps }),
+  const unchecked = checkExpectations(
+    ir,
+    levels,
+    reports,
+    LINT_RULES,
+    notes,
+    roomNames,
+    (profile, checksFor, planSteps) => {
+      const probe = builtin(profile);
+      if (building?.tol !== probe.tolMm)
+        building = {
+          tol: probe.tolMm,
+          storeys: lintStoreys(ir, levels, probe.tolMm, { plan, roofs: roofsAbove, planSteps }),
+        };
+      const stats: NavStats = work;
+      stats.reserveNavCells = (cells) => {
+        if (cells > planSteps.left) throw gridRefused;
+        planSteps.left -= cells;
+        noteAnalysisSteps(cells);
       };
-    const stats: NavStats = work;
-    stats.reserveNavCells = (cells) => {
-      if (cells > planSteps.left) throw gridRefused;
-      planSteps.left -= cells;
-      noteAnalysisSteps(cells);
-    };
-    try {
-      return building.storeys.flatMap((st) => {
-        const checks = checksFor(st.level);
-        if (!checks.length) return [];
-        const ds = lintStorey(st.ir, probe, st.building, notes, work, st.level, runtime, checks);
-        if (st.level !== undefined) for (const d of ds) d.level = st.level;
-        return ds;
-      });
-    } finally {
-      delete stats.reserveNavCells;
-    }
-  });
+      try {
+        return building.storeys.flatMap((st) => {
+          const checks = checksFor(st.level);
+          if (!checks.length) return [];
+          const ds = lintStorey(st.ir, probe, st.building, notes, work, st.level, runtime, { checks });
+          if (st.level !== undefined) for (const d of ds) d.level = st.level;
+          return ds;
+        });
+      } finally {
+        delete stats.reserveNavCells;
+      }
+    },
+  );
   if (unchecked && out.coverage) {
     notes.length = reported;
     notes.push({
@@ -266,6 +278,11 @@ function lintRun(
   return out;
 }
 
+interface StoreyPass {
+  checks?: readonly LintRule[];
+  roomNames?: RoomNames;
+}
+
 /**
  * {@link lintOne} under the storey's own net-area total (U.22, `net-area-memo.ts`), as
  * `describe()` summarises and `compile()` draws each storey. A ruleset that reads net floor asks
@@ -281,8 +298,9 @@ function lintStorey(
   work: LintWork,
   level?: number,
   runtime?: Runtime,
-  checks?: readonly LintRule[],
+  pass?: StoreyPass,
 ): Diagnostic[] {
+  const checks = pass?.checks;
   return withNetAreaBudget(() => {
     if (
       rules.roomAreaMeasure === "net" &&
@@ -291,7 +309,7 @@ function lintStorey(
       const bands = storeyNetAreaBands(ir.walls);
       for (const e of ir.elements) if (e.kind === "room") memoRoomNetAreaMm2(e as RRoom, bands);
     }
-    return lintOne(ir, rules, building, notes, work, level, runtime, checks);
+    return lintOne(ir, rules, building, notes, work, level, runtime, pass);
   });
 }
 
@@ -304,7 +322,9 @@ function lintResolved(
   plan?: PlanNode,
   runtime?: Runtime,
   notes: SkipNote[] = [],
+  roomNames?: RoomNames,
 ): { diagnostics: Diagnostic[]; coverage: LintCoverage | null; layers: Readonly<Record<string, LintLayer>> } {
+  const pass = roomNames ? { roomNames } : undefined;
   const unclassified: LintUnclassifiedRoom[] = [];
   const storeys = lintStoreys(ir, levels, rules.tolMm, { plan, roofs: roofsAbove });
   if (levels.length > 0) {
@@ -326,7 +346,7 @@ function lintResolved(
     shareDoorStatements(storeys);
     const out = storeys.flatMap((st) => {
       pushAll(unclassified, unclassifiedRooms(st.ir, st.level));
-      return lintStorey(st.ir, rules, st.building, notes, work, st.level, runtime).map((d) =>
+      return lintStorey(st.ir, rules, st.building, notes, work, st.level, runtime, pass).map((d) =>
         carry(d, { ...d, level: st.level }),
       );
     });
@@ -338,9 +358,10 @@ function lintResolved(
   }
   pushAll(unclassified, unclassifiedRooms(ir));
   return {
-    diagnostics: reconcileSharedFixes(lintStorey(ir, rules, storeys[0]!.building, notes, work, undefined, runtime), [
-      { ir },
-    ]),
+    diagnostics: reconcileSharedFixes(
+      lintStorey(ir, rules, storeys[0]!.building, notes, work, undefined, runtime, pass),
+      [{ ir }],
+    ),
     coverage: foldCoverage(LINT_RULES, notes, unclassified, 1),
     layers: LINT_CODE_LAYERS,
   };
@@ -513,8 +534,9 @@ function lintOne(
   work: LintWork,
   level?: number,
   runtime?: Runtime,
-  checks: readonly LintRule[] = LINT_RULES,
+  pass?: StoreyPass,
 ): Diagnostic[] {
+  const checks = pass?.checks ?? LINT_RULES;
   // The coverage seam: a rule's `ctx.skip(...)` is filed under the family of the rule
   // running, which the fold — not the rule — supplies.
   let current = LINT_RULES[0]!;
@@ -535,6 +557,7 @@ function lintOne(
     work,
     runtime,
   );
+  if (pass?.roomNames && expectedWarnings.has(ir)) pass.roomNames.set(level, ctx.nameOf);
   const out: Diagnostic[] = [];
   const unread = ctx.openRunsStop;
   for (const rule of checks) {

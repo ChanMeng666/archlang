@@ -117,9 +117,9 @@ times in a loop. The existing `expected` array lists parser alternatives. Leave 
 along with the warning's span, severity, code, message, fixes and position. Show the mark in
 human output too. Omit `expectation` on every other diagnostic.
 
-**How should a miss count?** Report `W_EXPECT_UNFULFILLED` at the prefix, naming the
-requested code and the resolved element id. For an expectation on the earlier member
-of a reported pair, identify the later member that owns the warning. Append misses
+**How should a miss count?** Report `W_EXPECT_UNFULFILLED` at the prefix. Name the
+requested code and use the element's label or an id-free description (PS2.29).
+For a reported pair, the hint identifies the owner by id. Append misses
 in expansion order. If
 the bedroom gains a south-facing window, the author can clear the miss by removing the
 obsolete prefix. Classify the miss as `correctness` so it cannot itself be expected.
