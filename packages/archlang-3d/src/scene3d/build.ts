@@ -579,7 +579,10 @@ function wallsAndOpenings(
       jambs,
       // Radial is the existing window representation. Only serialize the override
       // or a compound cut which needs its host circle as well.
-      ...(op.jambs === "parallel" ? { jambForm: op.jambs } : {}),
+      // So is a straight host's cut that runs on along a curve: its jambs are parallel, whatever its outline.
+      ...(op.jambs === "parallel" || (cut.loop.length > 4 && !hosted?.host?.arc)
+        ? { jambForm: "parallel" as const }
+        : {}),
       ...(op.jambs === "radial" && hosted?.host?.arc && cut.loop.length > 4
         ? { jambForm: op.jambs, hostCircle: { c: umPoint(hosted.host.arc.center), r: um(hosted.host.arc.r) } }
         : {}),
@@ -700,7 +703,8 @@ function inCut(at: Point, host: RDoor["host"], loop: EdgeLoop): Point {
     const p = e.t === "arc" ? e.arc.a : e.a;
     return (p.x - at.x) * nx + (p.y - at.y) * ny;
   });
-  const v = (minOf(across) + maxOf(across)) / 2;
+  // A cut that runs on past the host's end, along a curve, is centred on the host's line (core card RM9.666a).
+  const v = loop.length > 4 ? (host.a.x - at.x) * nx + (host.a.y - at.y) * ny : (minOf(across) + maxOf(across)) / 2;
   // Half the core's fusing distance, as the core itself reads "on the line" (`ON_LINE_MM`).
   return Math.abs(v) <= 0.0075 ? at : { x: at.x + nx * v, y: at.y + ny * v };
 }

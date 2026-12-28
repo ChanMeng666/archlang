@@ -722,11 +722,12 @@ export function lowerWallSet(
   );
   if (!joined) return [];
   // A compound reveal follows more than one circle. Share the exact joined
-  // cut with the unpainted cover rather than reconstructing it from one arc.
+  // cut with the unpainted cover rather than reconstructing it from one arc. A cut that runs on along a
+  // straight run has more lines than its two jambs, which the ASCII backend reads a cover by: it keeps the host's.
   if (covers?.size)
     for (const { opening, loop } of joined.cuts) {
       if (loop.length <= 4 || opening.jambs !== "parallel" || !opening.ownerId) continue;
-      const cover = covers.get(opening.ownerId);
+      const cover = loop.filter((e) => e.t === "line").length === 2 && covers.get(opening.ownerId);
       if (cover) cover.prim = emitLoops([loop]);
     }
   const result = joined.result;
