@@ -5882,8 +5882,9 @@ adds what the plan lacks, as a second **explicit, opt-in** source-to-source tran
 
 1. **`furnish`** puts furniture in each rectangular room that holds none, by the room's use
    ([ADR 0025](adr/0025-furnish-as-explicit-transform.md)), storey by storey on a plan with `level`
-   blocks, each storey's statements inside its own block. The pieces per use, the placement
-   forms and the limits are in [Furniture & Fixtures](furniture.md).
+   blocks, each storey's statements inside its own block. A kitchen can use
+   `against <room>.<edge> offset <mm>` when its wall has no writable id, including under
+   `walls from rooms`. See [Furniture & Fixtures](furniture.md) for the pieces and limits.
 2. **`sheet`** adds the sheet statements ([ADR 0024](adr/0024-finish-as-explicit-transform.md)).
    It runs second, so the sheet is fitted to the furnished plan.
 
