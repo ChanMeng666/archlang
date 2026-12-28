@@ -49,7 +49,7 @@ plan "My Home" {
 
 | Statement | Meaning | Default |
 |-----------|---------|---------|
-| `units mm` | Measurement unit (only `mm` in v0.1). | `mm` |
+| `units mm` | Measurement unit (only `mm` is allowed). | `mm` |
 | `grid <n>` | Snap module in mm. All *built* coordinates round to the nearest multiple, a coordinate halfway between two going away from zero (`25` and `-25` on `grid 50` are `50` and `-50`), so a written coordinate and its mirror image snap to mirror images. That holds for one coordinate, not for a whole shape: a room snaps its written corner and its size, each on its own, so a room that crosses `x = 0` or two rooms that meet on a half step on either side of it can part (on `grid 100`, `a at (-1050,0) size 2100x3000` ends at `1000` and `b at (1050,0)` starts at `1100`). Write such coordinates on the grid. The `round()` function is not the snap: `round(-2.5)` is `-2`, a half toward +∞. (A `dim`'s endpoints do not snap: a dimension measures, it is not built.) `0` disables. | `0` |
 | `paper A4\|A3\|A2\|A1\|A0 [landscape\|portrait]` | The sheet the drawing is issued on. Declaring it makes `scale` **operative** — every annotation size becomes a fixed number of millimetres on that sheet (see [Paper and scale](#paper-and-scale-the-sheet)). Orientation defaults to `landscape`. | none |
 | `scale 1:50 [hidden]` | Drawing scale. On its own, the title block reads `NOT TO SCALE`. **With `paper`, it is the operative scale** every size derives from; omit it and the sheet auto-fits one. `hidden` draws no scale bar: see [Hiding the sheet marks](#hiding-the-sheet-marks). | none |
