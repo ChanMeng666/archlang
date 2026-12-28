@@ -680,31 +680,33 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
     }
   }, 60_000);
 
-  it("runs ignore-generators beyond the cap for additions and rename destinations, even outside scanner roots", () => {
-    const { dir, git, write, run } = repo();
-    try {
-      const guard = "test/ignore-generators.test.ts";
-      write(guard, "");
-      write("old.json", "{}");
-      git("add", "-A");
-      git("commit", "-q", "-m", "guard and existing file");
-      const picks = () => {
+  // One invocation per case so each keeps the normal five seconds even on a slow process start.
+  it.each(["edit", "addition", "rename"])(
+    "ignore-generators beyond the cap for a path outside scanner roots: %s",
+    (change) => {
+      const { dir, git, write, run } = repo();
+      try {
+        const guard = "test/ignore-generators.test.ts";
+        write(guard, "");
+        write("old.json", "{}");
+        git("add", "-A");
+        git("commit", "-q", "-m", "guard and existing file");
+        const path = change === "rename" ? "another.json" : "schemas/手写.json";
+        if (change === "rename") git("mv", "old.json", path);
+        else {
+          write(change === "edit" ? "old.json" : path, "[]");
+          git("add", "-A");
+        }
         const result = run("--base", "HEAD", "--list", "--max", "0");
         expect(result.status, result.stderr).toBe(0);
-        return result.stdout.split("\n").filter((line) => line.includes(`+ ${guard} `));
-      };
-      write("old.json", "[]");
-      expect(picks()).toEqual([]);
-      write("schemas/手写.json", "{}");
-      git("add", "-A");
-      expect(picks()).toEqual([expect.stringContaining("schemas/手写.json")]);
-      git("commit", "-q", "-m", "schema");
-      git("mv", "old.json", "another.json");
-      expect(picks()).toEqual([expect.stringContaining("another.json")]);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
+        const picks = result.stdout.split("\n").filter((line) => line.includes(`+ ${guard} `));
+        expect(picks).toEqual(change === "edit" ? [] : [expect.stringContaining(path)]);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    5_000,
+  );
 
   it("ranks importers of deleted and renamed files, never a deleted test or a replaced module", () => {
     const { dir, git, write, run } = repo();
