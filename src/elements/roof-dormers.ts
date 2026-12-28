@@ -18,7 +18,7 @@
  * neighbours, before each.
  */
 
-import { halfWidths, type RoofSupport } from "../roof-support.js";
+import { halfWidths, type RoofSupport } from "../roof-ring.js";
 import type { Point, RoofDormer, RoofNode } from "../ast.js";
 import { heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
 import type { Span } from "../diagnostics.js";

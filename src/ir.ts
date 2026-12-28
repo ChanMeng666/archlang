@@ -19,7 +19,7 @@
  */
 
 import { doorwayJambs } from "./elements/curved-jambs.js";
-import { indexRoofWalls } from "./roof-support.js";
+import { indexRoofWalls } from "./roof-ring.js";
 import type { ExprPoint, LevelNode, PlanNode, Point, RoomEdge } from "./ast.js";
 import { placeRelational } from "./layout.js";
 import { dimensionRooms, isRectRoom, noRoomSizes } from "./ir/room-sizes.js";
@@ -74,6 +74,7 @@ import {
 import { markNativeEvaluator } from "./evaluator.js";
 import type { ResolveCtx, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY, pluginDefOf } from "./registry.js";
+import type { indexedRooms, StoreyRooms } from "./keep-naming.js";
 import type { KeepMeasures } from "./keep-measure.js";
 import type { PluginChecks, ShapeGap } from "./plugin-shape-check.js";
 import type { World } from "./world.js";
@@ -118,9 +119,6 @@ import {
   type KeepRecord,
   type KeepSink,
   noteKeepIds,
-  type StoreyRooms,
-  indexedRooms,
-  storeyRooms,
   type WallScan,
   type StackedStorey,
   violationOf,
@@ -3161,10 +3159,10 @@ function resolveBody(
         return openings.get(id);
       };
       let rooms: StoreyRooms | undefined;
-      const storey = (): StoreyRooms => {
+      const storey = (read: typeof indexedRooms): StoreyRooms => {
         if (!rooms) {
           chargeSteps(ir.elements.length + 1);
-          rooms = indexedRooms(storeyRooms(ir.elements, common.namingLevel));
+          rooms = read(ir.elements, common.namingLevel);
         }
         return rooms;
       };

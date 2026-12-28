@@ -76,7 +76,7 @@
  * pitch and no height. A roof without `edges` draws byte for byte as before.
  */
 
-import { listedRing, transformRing, halfWidths, type RoofSupport } from "../roof-support.js";
+import { listedRing, transformRing, halfWidths, type RoofSupport } from "../roof-ring.js";
 import { noteIdUse, pendRefSpan } from "../id-spans.js";
 import { wallPhraseOf } from "../wall-phrase.js";
 import { wallClauseAt } from "../attach.js";

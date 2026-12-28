@@ -40,16 +40,11 @@ import type { Frame } from "./frame.js";
 import { chargeSteps, stepSite } from "./expr.js";
 import { segmentsOfWall, type WallSegment } from "./geometry.js";
 import { arcExtremes } from "./geometry/arc.js";
-import { cellsFilled, type GridBox, GridIndex } from "./geometry/grid-index.js";
-import { pointInPolygon } from "./geometry/polygon.js";
-import type { RRoom, ResolvedElement, ResolvedPlan } from "./ir.js";
-import { makeNaming, type Naming, type NameableRoom, nameableOf } from "./naming.js";
+import type { RRoom, ResolvedPlan } from "./ir.js";
 import { fmt3, fmtMessage, MODEL_RANGE_MM } from "./num-format.js";
 import { COMPASS_DATUM_ALIASES, type DatumWord } from "./room-datums.js";
 import { keepFormText, keepRefText } from "./statement-print-placed.js";
-import { classifyLabelUses } from "./vocabulary.js";
 import { maxOf, minOf } from "./many.js";
-import { nameOrId } from "./element-name.js";
 
 // The compiler and describe entries both load this module. Keep diag.ts off their
 // startup paths (RM9.500), but check the same catalogue and retain the wire order
@@ -498,77 +493,6 @@ export function violationOf(r: KeepResult): Diagnostic {
     ...(r.node.span ? { span: r.node.span } : {}),
     hints: r.hints!,
     ...(r.placed ? { relatedSpans: r.placed } : {}),
-  };
-}
-
-/** A storey's rooms, and how a message names each and a point beside them. */
-export interface StoreyRooms {
-  naming: Pick<Naming, "phrase" | "placeAt">;
-  nameable: ReadonlyMap<string, NameableRoom>;
-  /** The room whose floor holds `p`, if any (its own shape, never its bbox, for a polygon). */
-  roomAt(p: Point): RRoom | undefined;
-  roomById: ReadonlyMap<string, RRoom>;
-}
-
-const holdsPoint = (r: RRoom, p: Point): boolean => {
-  if (r._unplaced) return false;
-  if (r.poly && r.poly.length >= 3) return pointInPolygon(p.x, p.y, r.poly);
-  return p.x > r.at.x && p.x < r.at.x + r.size.w && p.y > r.at.y && p.y < r.at.y + r.size.h;
-};
-
-/** Read off every element of the storey: charged by the caller. */
-export function storeyRooms(elements: readonly ResolvedElement[], level: number | undefined): StoreyRooms {
-  const rooms = elements.filter((e): e is RRoom => e.kind === "room");
-  const nameable = new Map(
-    rooms.map(
-      (r) => [r.id, nameableOf(r, r.uses && r.uses.length > 0 ? r.uses : classifyLabelUses(nameOrId(r)).uses)] as const,
-    ),
-  );
-  return {
-    naming: makeNaming([...nameable.values()], level),
-    nameable,
-    roomAt: (p) => rooms.find((r) => holdsPoint(r, p)),
-    roomById: new Map(rooms.map((r) => [r.id, r])),
-  };
-}
-
-/** The same answers for many instances of one storey: each asks about its own few points, so the rooms are
- *  indexed once, and every room a query reads is charged. */
-export function indexedRooms(s: StoreyRooms): StoreyRooms {
-  const rooms = [...s.roomById.values()].filter((r) => !r._unplaced);
-  const boxOf = (r: RRoom): GridBox => ({
-    minX: r.at.x,
-    minY: r.at.y,
-    maxX: r.at.x + r.size.w,
-    maxY: r.at.y + r.size.h,
-  });
-  chargeSteps(rooms.length + 1);
-  const boxes = rooms.map(boxOf);
-  const extent = boxes.reduce((n, b) => n + (b.maxX - b.minX) + (b.maxY - b.minY), 0);
-  const grid = new GridIndex<number>(extent / Math.max(1, 2 * boxes.length));
-  for (const [i, b] of boxes.entries()) {
-    chargeSteps(cellsFilled(b, grid.cellSize));
-    grid.insert(b, i);
-  }
-  return {
-    ...s,
-    roomAt: (p) => {
-      let first = rooms.length;
-      const at = { minX: p.x, minY: p.y, maxX: p.x, maxY: p.y };
-      chargeSteps(1);
-      grid.forEachBucket(
-        at,
-        (bucket) => {
-          for (const i of bucket) {
-            if (i >= first) continue;
-            chargeSteps(1 + (rooms[i]!.poly?.length ?? 0));
-            if (holdsPoint(rooms[i]!, p)) first = i;
-          }
-        },
-        chargeSteps,
-      );
-      return rooms[first];
-    },
   };
 }
 

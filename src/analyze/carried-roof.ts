@@ -51,7 +51,8 @@
  * between two of them.
  */
 
-import { supportOf, halfWidths, type RoofSupport } from "../roof-support.js";
+import { halfWidths } from "../roof-ring.js";
+import { supportOf, type RoofSupport } from "../roof-support.js";
 import type { Point } from "../ast.js";
 import { axisRectangle, planeOf, zAt } from "../geometry/roof-plane.js";
 import { offsetSupport } from "../elements/roof.js";

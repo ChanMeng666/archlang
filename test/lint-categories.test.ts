@@ -25,7 +25,12 @@ import {
   lint,
   lintWithCoverage,
 } from "../src/lint.js";
-import { expectationTargets } from "../src/expectation-targets.js";
+import {
+  EXPECTABLE_CODES,
+  expectationTargets,
+  INELIGIBLE_WARNINGS,
+  NON_ELEMENT_CODES,
+} from "../src/expectation-targets.js";
 import { runArch } from "./helpers/cli.js";
 import { EXAMPLES_WORLD, EXAMPLE_FILES, SHIPPED_EXAMPLES } from "./helpers/d4-oracle.js";
 
@@ -181,12 +186,19 @@ describe("lint rule categories: the table", () => {
   it("admits exactly the non-correctness lint warnings with an element owner", () => {
     // A floor finding sits beside an element but is about the uncovered floor itself.
     const unowned = ["W_NO_ENTRANCE", "W_TITLE_OVERFLOW", "W_SCALE_WITHOUT_PAPER", "W_FLOOR_UNASSIGNED"];
+    const eligible: string[] = [];
+    const ineligible: string[] = [];
     for (const code of Object.keys(ERROR_CATALOG)) {
       const category = LINT_CODE_CATEGORIES[code];
-      expect(!!expectationTargets(code), code).toBe(
-        !!category && category !== "correctness" && !unowned.includes(code),
-      );
+      const allowed = !!category && category !== "correctness" && !unowned.includes(code);
+      expect(!!expectationTargets(code), code).toBe(allowed);
+      if (allowed) eligible.push(code);
+      else if (code.startsWith("W_")) ineligible.push(code);
     }
+    expect([...EXPECTABLE_CODES].sort()).toEqual(eligible.sort());
+    expect([...INELIGIBLE_WARNINGS].sort()).toEqual(ineligible.sort());
+    expect([...NON_ELEMENT_CODES].sort()).toEqual(unowned.sort());
+    for (const key of ["constructor", "__proto__", "toString"]) expect(expectationTargets(key)).toBeUndefined();
   });
 
   it("the `correctness` class is exactly this list", () => {
