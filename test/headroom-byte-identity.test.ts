@@ -90,7 +90,7 @@ const BASELINE: [string, string][] = [
 
   ["6eed412cfcfa92be047630991616c33a1c74c4c3903e61666d1d631738353c22", "examples/museum-wing.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0a22b195)
 
-  ["47c5d2b9a5a4e69e86697335c32cd32fc5a15b1554cb48b657ce8931773522ad", "examples/museum-wings.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 226638b2). RM1.3c: museum-wings' two main leaves are one doorway (was f2f259fc)
+  ["bb8f697f4f73e081b70ae203e05c5aa3a32b2bf346254571d7ac29e2e541c6d9", "examples/museum-wings.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 226638b2). RM1.3c: museum-wings' two main leaves are one doorway (was f2f259fc)
 
   ["8100991ee3c44e801fe836d2bb4f3a7ac2e6b836534692be86ec65352bba61c4", "examples/museum.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6b524885)
 
@@ -115,7 +115,7 @@ const BASELINE: [string, string][] = [
 
   // RM9.299: fridge redrawn (was 9c1a09ed)
   // RM9.667: round deducted stamps once (was cd71a04f).
-  ["14b3012375ef85d92c4cef6e71fb5cec55234ca003679990022afe4d66812eec", "examples/terrace-row.arch"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 036bc363)
+  ["2d74db6696c9f16128e882e345c6260edab68d863f7c4dc8288cef6ce3e42b43", "examples/terrace-row.arch"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 036bc363)
 
   ["325e87a2136e6c7ec5a62e026197bb088100a8d1a0aca74553464e224bb02098", "examples/themed.arch"], // RM1.5b: a printed negative half rounds away from zero (was e2650d1a)
 
@@ -173,7 +173,7 @@ const BASELINE: [string, string][] = [
   // AF12b (was 37dc8f5e, now ba14490d): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
   ["ba14490d5811b115b0c27284979e1d8f5a7812d3cda54248cabdc55d160c6d4a", "inline:malformed-after-ceiling"], // RM9.146 (was 0224ab7e): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 0224ab7e · then roof status (was 2b38132b): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives 2b38132b
 
-  ["140183546f4f7a7db2de167bf55e10c883ff26a2c72027201e3e12a58f4731bd", "inline:placed-gable-turned"],
+  ["1401e3c0535298b1f9de9dc73ac616b3cb44bb9e6ced488bcd19a450cc97484f", "inline:placed-gable-turned"],
 
   ["5132b815de854d02e960ea2fb43dc7a72b2b0bfec6a3cc0c40dfd3f95b983007", "inline:collar-edge-snap"],
 

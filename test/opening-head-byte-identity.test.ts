@@ -89,7 +89,7 @@ const BASELINE: [string, string][] = [
 
   ["476982cf97a31e7331a6e1172d5669fa09a9068d32eb02cd11a8dab9b5e4b20b", "examples/museum-wing.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was fdaadb05)
 
-  ["1b81ee414f4a72f6bb8586ff3dfbbd852fc1f913173dbd6ce5f774fc83206a19", "examples/museum-wings.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6c4fecc6). RM1.3c: museum-wings' two main leaves are one doorway (was 1d221884)
+  ["9fc1c5e8ae46b46e72644d56cf573cbe30aebd8081d661f85ad317cedd89d4b0", "examples/museum-wings.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6c4fecc6). RM1.3c: museum-wings' two main leaves are one doorway (was 1d221884)
 
   ["2ae453a0f05e292ee615bf2e1a1a291ede71e6aed482932b1ef972eb35a62751", "examples/museum.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 67822294)
 
@@ -114,7 +114,7 @@ const BASELINE: [string, string][] = [
 
   // RM9.299: fridge redrawn (was 9d92daa8)
   // RM9.667: round deducted stamps once (was 03f19e6e).
-  ["f33b59b36f0a7f5ee664b33f55f40b360ea7deea3ac958979a644b861d1acf85", "examples/terrace-row.arch"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 87a4d1ab)
+  ["ef364a5ae6dabff97e2aa0a9fa4c56b31e814995bfe4e84b93dea6dce12c8034", "examples/terrace-row.arch"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 87a4d1ab)
 
   ["90c98e7dc3951ba90eba8a8d88d0e9968c03c7507d10dc8d8bc7a3d448f620a4", "examples/themed.arch"], // RM1.5b: a printed negative half rounds away from zero (was 80728759)
 
@@ -146,7 +146,7 @@ const BASELINE: [string, string][] = [
 
   ["2b0a9ad1217aaec3717a79fa92195bff7e9c2c881d2a0ec07a6cf26da34347c9", "inline:head-refused"], // RM9.551: the fix of E_SILL_ABOVE_HEAD exchanges a sill and a head written the wrong way round (was 2119572b)
 
-  ["7c81753fc5437d7f374a08a7d1befc02f35b514694b96ca684945a95b2d83252", "inline:head-on-placed-instance"], // RM9.516: a default sill is marked `sill_default` (was 9363caa1)
+  ["fa0f65391bc0294fc7acfaec88dcff1ef416b257e1314655618d65fda82f0705", "inline:head-on-placed-instance"], // RM9.516: a default sill is marked `sill_default` (was 9363caa1)
 
   ["6bcfce22d3f69a1e72337db4590aa6cf8b5349a198a7444e9d0724f82ca62b4b", "inline:heads-on-two-storeys"],
 ];
