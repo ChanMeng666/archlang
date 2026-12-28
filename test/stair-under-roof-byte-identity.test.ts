@@ -61,7 +61,8 @@ const BASELINE: [string, string][] = [
   ["examples/classroom-block.arch", "08e2b256ff14d959af137a1e8498335d216e245ca6451857f556715b0bb91e33"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was e1379039). RM9.600 (decision on #2452): only the step count (was 5eae756e). RM9.510: a free wall end stops on its last point (was 3380e1d3). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was f3640271)
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0528cdd5). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 7391 to 9042, for the index's columns (was 4b01d884)
-  ["examples/clinic.arch", "0d9296bacff715b93a779c7752f1a0ae713054929b0264eabf507e668d714f7a"],
+  // RM9.667: round deducted stamps once (was 0d9296ba).
+  ["examples/clinic.arch", "3bba19c9a7c19cf9960a199eebfe600a76853d07a5119c98c2efda34e2b4d2d9"],
 
   // RM9.299: fridge redrawn (was 83441bd6) — lint work on the new marks 3374 → 3381
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was cdfb12f0). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 3381 to 4351, for the index's columns (was 976188b7)
@@ -79,10 +80,12 @@ const BASELINE: [string, string][] = [
   ["examples/furnished-flat.arch", "764fa581ec1632ad04827e53a34250b306a00fe39d32fd5fc3d57dcefd60b829"], // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 3c252a21) — lint work on the new marks 4999 → 4998. RM9.299: vanity redrawn (was ac07cb50); RM9.299: the bidet redrawn (was c33ace06)
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was b559225a). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 470 to 769, for the index's columns (was 278e66da)
-  ["examples/gallery-l.arch", "ddcdd97b957b00029fa3781ebac362f84fb9ef8510fbad203c760447e300a3fb"],
+  // RM9.667: round deducted stamps once (was ddcdd97b).
+  ["examples/gallery-l.arch", "5e7e807cddd9094bc7d42be0986dd6121074a5616be41ca33b5e4b0864c36ddf"],
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 14614 to 16313, for the index's columns (was 0731eb94)
-  ["examples/garden-house.arch", "987f2b4d1bd188fc6bf6fee934cdd686bd3a614d95162945e3dc105971152bf2"], // RM9.299: dryer, fridge redrawn (was a22be6d9) — lint work on the new marks 14605 → 14614. RM9.299: the bicycle redrawn (was 1bef36de)
+  // RM9.667: round deducted stamps once (was 987f2b4d).
+  ["examples/garden-house.arch", "e264999e76fa9c9e7e2e10858b36d0d0756f19530fbbd5098ed33fe02a57c2a1"], // RM9.299: dryer, fridge redrawn (was a22be6d9) — lint work on the new marks 14605 → 14614. RM9.299: the bicycle redrawn (was 1bef36de)
 
   // RM9.299: fridge redrawn (was 3ce7c1a5) — lint work on the new marks 3152 → 3121
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 3138 to 3735, for the index's columns (was 94614203)
@@ -131,7 +134,8 @@ const BASELINE: [string, string][] = [
 
   // RM9.299: fridge redrawn (was fc94c116) — lint work on the new marks 5563 → 5586
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 811f21e1). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 5586 to 7080, for the index's columns (was a5343711)
-  ["examples/practice-office.arch", "8e73e5b3ad071da60f0428a9b205031254a003cab102fdfcf2cfa24e48e5c501"],
+  // RM9.667: round deducted stamps once (was 8e73e5b3).
+  ["examples/practice-office.arch", "c80c90e229dd7e8d060bc3a21a9bcbee30b372a83711d61415d1decd98e246c5"],
 
   // RM9.299: fridge redrawn (was 8e16d3e3) — lint work on the new marks 1833 → 1827
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 1827 to 2445, for the index's columns (was 801a813c)
@@ -150,7 +154,8 @@ const BASELINE: [string, string][] = [
 
   // RM9.299: fridge redrawn (was 856a3970) — lint work on the new marks 6394 → 6385
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 6385 to 8190, for the index's columns (was 756ab4e1)
-  ["examples/terrace-row.arch", "99b969edc9de0afdb3b23e1c4f12e678b5ef2694d8f795ba5bbbe4272803c3f8"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 737cc7d8)
+  // RM9.667: round deducted stamps once (was 99b969ed).
+  ["examples/terrace-row.arch", "4fc6613975f695d232a463520eea0a9753d1cb1a6ca395c0b074ee9bc7510eff"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 737cc7d8)
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 884 to 1108, for the index's columns (was de96a131)
   ["examples/themed.arch", "59c294183ce8c335be3e3cbebaad598b21bb1ee2d99e06b12fb376703bc66dc3"], // RM1.5b: a printed negative half rounds away from zero (was d6001213)

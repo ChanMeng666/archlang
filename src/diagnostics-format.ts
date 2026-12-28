@@ -2,22 +2,16 @@
  * A diagnostic as text with its source line, and `--strict`'s reading of a list.
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
  */
-import { offsetToLineCol } from "./diagnostics.js";
+import { lineStartsOf, offsetToLineCol } from "./diagnostics.js";
 import type { Diagnostic } from "./diagnostics.js";
 
-/** Offset (UTF-16 code units) of the start of the line containing `offset`. */
-function lineStart(source: string, offset: number): number {
-  let k = Math.max(0, Math.min(offset, source.length));
-  while (k > 0 && source[k - 1] !== "\n") k--;
+/** Use the diagnostic's own line table for the excerpt, including in a CR-only file. */
+function lineBounds(source: string, line: number, offset: number): [number, number] {
+  const starts = lineStartsOf(source);
+  const start = starts[line - 1]!;
+  const end = line < starts.length ? starts[line]! - 1 : source.length;
   // The excerpt of line 1 leaves out a leading byte-order mark, as `offsetToLineCol`'s `col` does.
-  return k === 0 && offset >= 1 && source.charCodeAt(0) === 0xfeff ? 1 : k;
-}
-
-/** Offset (UTF-16 code units) just past the end of the line containing `offset` (excludes `\n`). */
-function lineEnd(source: string, offset: number): number {
-  let k = Math.max(0, Math.min(offset, source.length));
-  while (k < source.length && source[k] !== "\n") k++;
-  return k;
+  return [start === 0 && offset >= 1 && source.charCodeAt(0) === 0xfeff ? 1 : start, end];
 }
 
 /**
@@ -64,8 +58,7 @@ export function formatDiagnostic(source: string, d: Diagnostic): string {
     }
   } else if (d.span) {
     const { line, col } = offsetToLineCol(source, d.span.start);
-    const ls = lineStart(source, d.span.start);
-    const le = lineEnd(source, d.span.start);
+    const [ls, le] = lineBounds(source, line, d.span.start);
     const srcLine = source.slice(ls, le);
     // Underline within this one line; multi-line spans underline to line end.
     const caretStart = d.span.start - ls;
@@ -99,8 +92,7 @@ export function formatDiagnostic(source: string, d: Diagnostic): string {
       continue;
     }
     const { line, col } = offsetToLineCol(source, rel.span.start);
-    const ls = lineStart(source, rel.span.start);
-    const le = lineEnd(source, rel.span.start);
+    const [ls, le] = lineBounds(source, line, rel.span.start);
     const srcLine = source.slice(ls, le);
     const caretStart = rel.span.start - ls;
     const caretLen = Math.max(1, Math.min(rel.span.end, le) - ls - caretStart);

@@ -59,9 +59,11 @@ type CoreCompletionKind = import("@chanmeng666/archlang", { with: { "resolution-
 
 /** A byte span in the source (the core's `Span`). */
 export type Span = import("@chanmeng666/archlang", { with: { "resolution-mode": "import" }}).Span;
-/** The slice of `@chanmeng666/archlang` this adapter uses: the core's own functions, by name. */
+/** The slice of `@chanmeng666/archlang` this adapter uses: services and room-edge vocabulary. */
 export type CoreLsp = Pick<
   Core,
+  | "ROOM_EDGES"
+  | "COMPASS_DIRECTIONS"
   | "compile"
   | "hover"
   | "completion"
@@ -221,6 +223,7 @@ export interface Handlers {
 /** Build the handler set over an injected core. No I/O or connection. */
 export function createHandlers(core: CoreLsp, client?: TextDocumentClientCapabilities): Handlers {
   const support = client?.publishDiagnostics;
+  const edges = new Set<string>([...core.ROOM_EDGES, ...core.COMPASS_DIRECTIONS]);
   // The server updates a document in place. Never trust fixes echoed by the client or
   // reuse a report after a change or a close/reopen, even if the URI is identical.
   const published = new WeakMap<TextDocument, { version: number; text: string; fixes: LintDiagnostics }>();
@@ -253,21 +256,27 @@ export function createHandlers(core: CoreLsp, client?: TextDocumentClientCapabil
       const doc = documentOf(source);
       const text = doc.getText();
       const offset = doc.offsetAt(position);
-      const name = dottedNameAt(text, offset);
+      // Use the core's token span even when the old suffix extends beyond NAME_REACH.
+      let reference: Span | undefined;
+      let edge: number | undefined;
+      const items = core.completion(text, offset, undefined, (start, end) => {
+        const dot = text.slice(start, end).lastIndexOf(".");
+        if (dot < 0) return;
+        const prefix = text.slice(0, start).trimEnd().slice(-NAME_REACH);
+        if (!/\b(?:against|on)$/.test(prefix)) return;
+        reference = { start, end };
+        if (edges.has(text.slice(start + dot + 1, end))) edge = start + dot;
+      });
+      // Keep the editor's existing handling of other names, including dotted
+      // expressions in string interpolations where the core sees only one word.
+      const name = reference ?? dottedNameAt(text, offset);
       const range = name && spanToRange(doc, name);
-      // Only an edge slot splits a dotted name. A wall in the same list and a
+      // Only a real edge splits a dotted name. A wall in the same list and a
       // stair's entire `s1.landing` still replace the full reference.
-      // NAME_REACH bounds the name, not whitespace before it. Read the
-      // preceding keyword just once, even for a long list of candidates.
-      const prefix = name && text.slice(0, name.start).trimEnd().slice(-NAME_REACH);
-      const edge =
-        name && prefix && /\b(?:against|on)$/.test(prefix)
-          ? text.slice(name.start, name.end).lastIndexOf(".") + name.start
-          : undefined;
       const suffix = name && edge !== undefined ? text.slice(edge, name.end) : "";
       const roomRange =
         name && edge !== undefined && offset <= edge && spanToRange(doc, { start: name.start, end: edge });
-      return core.completion(text, offset).map((c) => {
+      return items.map((c) => {
         const item: CompletionItem = {
           label: c.label,
           kind: COMPLETION_KIND[c.kind] ?? CompletionItemKind.Text,
@@ -322,7 +331,11 @@ export function createHandlers(core: CoreLsp, client?: TextDocumentClientCapabil
       // such diagnostic when its formatted text would be read differently.
       if (refusal === "readback") throw new ResponseError(LSPErrorCodes.RequestFailed, diagnostics[0]!.message);
       if (formatted === text) return [];
-      const newText = text.includes("\r\n") ? formatted.replaceAll("\n", "\r\n") : formatted;
+      const eol = text.includes("\r\n") ? "\r\n" : !text.includes("\n") && text.includes("\r") ? "\r" : "\n";
+      // The printer can unescape a CR inside a string. Removing the last LF would
+      // turn that literal CR into a line break after the core's readback check.
+      if (eol === "\r" && formatted.includes("\r")) return [];
+      const newText = eol === "\n" ? formatted : formatted.replaceAll("\n", eol);
       if (newText === text) return [];
       const end = doc.positionAt(text.length);
       return [{ range: { start: { line: 0, character: 0 }, end }, newText }];

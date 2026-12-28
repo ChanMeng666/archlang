@@ -289,7 +289,8 @@ describe("one access policy across storeys: a shaft relays only from a reachable
     expect(noEntrance(src)).toEqual([]);
     const a = reachableAssertion(src);
     expect(a.pass).toBe(true);
-    expect(a.detail).toBe("reachable: all 2 room(s) reachable");
+    // Hall and store below, landing and bedroom above.
+    expect(a.detail).toBe("reachable: all 4 room(s) reachable");
   });
 
   /** Three storeys: stair `a` hall→landing, then stair `b` from a study on storey 2 to storey 3. */

@@ -14,7 +14,6 @@ import {
   format,
   lint,
 } from "../src/index.js";
-import { fmtTenthsOf2dp } from "../src/num-format.js";
 import * as parser from "../src/parser.js";
 import { PAPER_SIZES } from "../src/sheet.js";
 import { AUTHORS_HEIGHT, BASELINE, SEMANTIC_BASELINE } from "./byte-identity-baseline.js";
@@ -125,14 +124,14 @@ suite("finish — fill only what is missing, delete nothing", () => {
     const text = [...svg.matchAll(/<text\b[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]!);
     const heading = text.indexOf("NET AREA (m²)");
     expect(heading).toBeGreaterThan(-1);
-    for (const [room, expectedNet] of [
-      ["West", "9.45"],
-      ["East", "11.20"],
+    for (const [room, expectedNet, stamp] of [
+      ["West", "9.45", "9.5"],
+      ["East", "11.20", "11.2"],
     ] as const) {
       // Each schedule row prints the room name, centreline area, then net area.
       const net = text[text.indexOf(room, heading) + 2];
       expect(net).toBe(expectedNet);
-      expect(text[text.indexOf(room) + 1]).toBe(`${fmtTenthsOf2dp(Number(net))} m²`);
+      expect(text[text.indexOf(room) + 1]).toBe(`${stamp} m²`);
     }
     expect(text.filter((value) => value === "Room areas net of walls (* room outline)")).toHaveLength(1);
   });
