@@ -106,7 +106,7 @@ export function memoised(
     ...(tag ? [tag] : []),
   ]);
   if (opts.noCache) return uncached(source, opts);
-  // The reader joins the key only for a result that read a site keep: any other plan has one
+  // The reader joins the key only for a result that read a site keep or survey: any other plan has one
   // result, the same object from `compile()` and from `compileWithoutErrorCard`.
   return memoisedBySiteKeeps(cache, CACHE_MAX, key, site, () => uncached(source, opts));
 }

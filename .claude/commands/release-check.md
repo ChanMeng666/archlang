@@ -6,7 +6,7 @@ disable-model-invocation: true
 # Release check
 
 Walk it before pushing a `v*` tag and report each item pass/fail with the evidence. It
-only verifies: push nothing. Only the session that holds the owner's yes for this release walks it and
+only verifies: push nothing. Only the coordinator, on the owner's standing yes (RM-D470), walks it and
 then runs the release steps (`docs/agents/cloud.md` § Releases).
 
 ## Checklist
@@ -112,8 +112,8 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
    release PR's full run (`scripts/release-ci-run.mjs`). A records-only push run is
    neither; the bump commit's never is one (it changes `package.json`).
 
-   The version-bump PR lands directly (up to date, green), never through the train, merged by the session that holds the
-   owner's yes; tag the resulting `main` commit when its push run is full or proven, and green.
+   The version-bump PR lands directly (up to date, green), never through the train, merged by the
+   coordinator if no `withdrawn <sha>` follows the pin; tag the resulting `main` commit when its push run is full or proven, and green.
 
 6. **Built artifacts** (CI's `builds` job; run them if it has not run), in a fresh checkout of the
    release branch with its own `npm ci` (`bash scripts/cloud-setup.sh`;
@@ -241,8 +241,8 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
      `https://open-vsx.org/api/ChanMeng/archlang`; it can lag minutes behind "Published", so poll `/latest`.
   3. An auth failure means redo that store's trusted-publisher registration (the workflow header
      names both), never add a PAT.
-  4. Fallback when the Marketplace step cannot publish, only with the owner's go-ahead for this
-     release (a published version cannot be withdrawn): build a `.vsix` from the tag (a checkout at
+  4. Fallback when the Marketplace step cannot publish
+     (a published version cannot be withdrawn): build a `.vsix` from the tag (a checkout at
      `v<core version>`, root `npm run build`, `npm run package` in `editors/vscode`), check inside it
      as in step 2, and upload the highest un-uploaded `.vsix` only, in the owner's signed-in Chrome
      at `https://marketplace.visualstudio.com/manage/publishers/ChanMeng` (the ArchLang row's "More

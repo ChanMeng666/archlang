@@ -3019,8 +3019,9 @@ Exterior walls come first. The next group, "interior", lists both `partition` an
 the same figure. Other categories follow in source order under the names you gave
 them. The line includes sloped and curved walls and omits walls marked `status demolish`.
 It starts at the building's left corner or just past the first axis line there.
-It breaks at a `·` when it does not fit before
-the next axis line. In a garden that fills the place below the chains it goes under
+It breaks at a `·` to fit before the next axis line. If a group is too wide
+even on its own row, the list can wrap between thicknesses. The group name
+stays with the first number. In a garden that fills the place below the chains it goes under
 the drawing. On a `paper` sheet with no height left for it, it stands at the left end of the
 overall dimension's row instead, so it never makes the page outgrow its paper and
 never changes the scale. When no place is clear, the call-outs stay beside their
@@ -6111,7 +6112,9 @@ to branch on a change.
   and (when known) `line`/`col`.
 - `warnings` are advisory (e.g. *door does not lie on any wall*, *rooms overlap*)
   and do not block rendering.
-- `errors`/`warnings` are **projections** of `diagnostics` — kept for back-compat.
+- `errors` and `warnings` are projections of `diagnostics`. For an imported module, the optional
+  `file` names the module and `line` and `col` count from its start. Without `file`, positions
+  refer to the entry source. A report with no known position omits both numbers.
 - `scene` is the backend-neutral {@link Scene} IR — the geometry computed once and
   shared by every backend.
 

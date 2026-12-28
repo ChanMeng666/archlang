@@ -4,10 +4,10 @@
  *
  *   npm run release:ship -- <pr> --sha <reviewed head, 40 hex> --yes "<the owner's words>" [--out <dir>]
  *
- * Only for the session that holds the owner's yes for THIS release (docs/agents/cloud.md § Releases):
+ * Only for the coordinator, on the owner's standing yes (RM-D470, docs/agents/cloud.md § Releases):
  * the PR's body must hold the line `Owner's yes for <version>: "<the owner's words>"`, whole and for this
- * version, and `--yes` the same words. The script cannot know who wrote that line; the session answers for
- * it. It decides nothing the checklist asks a person
+ * version, and `--yes` the same words. The words are the same for every release and public, so the line shows
+ * the consent, not who runs this: a session that is not the coordinator stops here. It decides nothing the checklist asks a person
  * or an agent to judge; walk `.claude/commands/release-check.md` first. Then it:
  *   1. checks the PR (open, a `release/` branch of this repository into `main`, at that head, whose
  *      package.json version is newer than npm's, with a `reviewed <sha>` comment by the owner) and that
@@ -51,7 +51,7 @@ export function parseArgs(argv) {
   const yes = (flag("--yes") ?? "").trim();
   if (!Number.isInteger(pr) || pr <= 0) throw new Error("name the release PR's number first");
   if (!SHA.test(sha)) throw new Error("--sha takes the full 40-character reviewed head");
-  if (yes === "") throw new Error("--yes takes the owner's words for this release, as the PR body quotes them");
+  if (yes === "") throw new Error("--yes takes the owner's words, as the PR body quotes them");
   return { pr, sha, yes, out: flag("--out") };
 }
 

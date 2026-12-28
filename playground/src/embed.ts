@@ -17,8 +17,8 @@ import { createPanZoom } from "./pan-zoom.js";
 import { worldFor } from "./lib-world.js";
 import { libFilesFor, libFilesNow } from "./libs.js";
 import { KEEPS_NOT_CHECKED, keepMeasuresFor, keepMeasuresNow, keepsUnchecked } from "./keep-measures-page.js";
-import { siteKeepsNow, soon } from "./site-keeps.js";
-import { siteKeepsUrlFor } from "./site-keeps-page.js";
+import { siteKeepsNow, soon, terrainUnchecked } from "./site-keeps.js";
+import { siteKeepsUrlFor, TERRAIN_NOT_CHECKED } from "./site-keeps-page.js";
 import { LINK_TOO_LARGE_NOTICE, readShared, shareIdFromHash } from "./share.js";
 import { createSharedNotice, SHARED_PLAN_NOTICE_SHORT, shouldShowSharedNotice } from "./shared-notice.js";
 // The fallback plan for a hash-less embed: the canonical smallest complete plan,
@@ -68,17 +68,20 @@ const renders = embedRenders(() => import("./error-card.js"));
 function render(source: string, refit: boolean): void {
   const at = renders.begin();
   // A plan that imports reads the playground's bundled library modules (libs.ts, card SR8.2).
-  // A plan that writes `keep site` is compiled with the reader of it, once that has loaded
+  // A plan that writes `keep site` or a terrain is compiled with the reader of it, once that has loaded
   // (site-keeps-page.ts). So is one that writes any other keep, with what measures it (keep-measures-page.ts).
-  // Without them the plan is drawn, and the strip says that its keeps were not checked.
-  const { svg, errors, diagnostics } = compile(
+  // If either load fails the strip names the checks still missing from the preview.
+  const site = siteKeepsNow();
+  const { svg, errors, diagnostics, ast } = compile(
     source,
     { ...opts, ...worldFor(source) },
-    siteKeepsNow(),
+    site,
     undefined,
     keepMeasuresNow(),
   );
-  const decision = renderDecision(hasGoodRender, errors, keepsUnchecked(source) ? KEEPS_NOT_CHECKED : null);
+  let notice = keepsUnchecked(source) ? KEEPS_NOT_CHECKED : "";
+  if (terrainUnchecked(ast, site)) notice = notice ? `${notice} ${TERRAIN_NOT_CHECKED}` : TERRAIN_NOT_CHECKED;
+  const decision = renderDecision(hasGoodRender, errors, notice || null);
   hasGoodRender = decision.hasGoodRender;
   if (decision.error !== null) {
     errEl.hidden = false;
@@ -113,14 +116,14 @@ let asked = 0;
 /**
  * `render`, once the bundled library modules a source that may `import` reads have loaded (libs.ts,
  * card SR8.2), what measures the keeps of a source that writes one (keep-measures-page.ts), and the reader
- * of `keep site …` (site-keeps-page.ts);
+ * of site keeps and terrain (site-keeps-page.ts);
  * at once for any other source, or once they are in. A load that fails renders without them (each
  * import is then the core's `E_IMPORT_NOT_FOUND`, and the strip says that the keeps were not checked).
  */
 function renderWhenReady(source: string, refit: boolean): void {
   const mine = ++asked;
   const libs = libFilesNow(source) ? undefined : libFilesFor(source);
-  // The readers of a source that writes a keep: a promise only until each has loaded.
+  // A promise only until each reader has loaded.
   const keeps = siteKeepsUrlFor(source);
   const readers = [typeof keeps === "string" ? undefined : keeps, keepMeasuresFor(source)].filter(
     (p) => p !== undefined,

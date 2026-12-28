@@ -616,7 +616,7 @@
       "name": "courtyard-house",
       "source": {
         "path": "examples/courtyard-house.arch",
-        "sha256": "2c0a2de10364876c5b7f258f0aa2e2b087533bb03c84956338f2e94324177761"
+        "sha256": "7080538c3255e3ded6be4fad86bc6c8f14469571a4ce623eadbdf53c0fd48e9b"
       },
       "posters": [
         {
@@ -627,7 +627,7 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "c43e16b0a49af565d6d5bffcc8fd40e46c346c90e86fa3c86e598d03e7fc162b",
+          "frameSha256": "72743e3e47f144677067aa15740f8955d7dda7e1677c52d59623fccd35a249b4",
           "webpQuality": 0.9,
           "environment": {
             "platform": "win32",
@@ -655,15 +655,15 @@
       "files": [
         {
           "path": "courtyard-house.poster.webp",
-          "bytes": 57316,
-          "archlang": "1.74.1",
-          "archlang3d": "0.12.0"
+          "bytes": 57308,
+          "archlang": "1.80.0",
+          "archlang3d": "0.18.0"
         },
         {
           "path": "courtyard-house.poster.png",
-          "bytes": 197713,
-          "archlang": "1.74.1",
-          "archlang3d": "0.12.0"
+          "bytes": 197798,
+          "archlang": "1.80.0",
+          "archlang3d": "0.18.0"
         },
         {
           "path": "courtyard-house.glb",
@@ -846,7 +846,7 @@
       "name": "library",
       "source": {
         "path": "examples/library.arch",
-        "sha256": "eadc8bfe259d796bec84facb54284229f536d6f9002c8357263d526bf341baec"
+        "sha256": "634135124beb271d36d48c24dc3efbe4a9add7828f51cc34c356600860c792e6"
       },
       "posters": [
         {

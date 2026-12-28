@@ -3,7 +3,7 @@
 //   low    — CI green is enough to merge.
 //   medium — plus one independent review in a fresh context, against REVIEW.md.
 //   high   — plus the coordinator's own judgement after that review (the owner's standing approval,
-//            2026-11-09); an executor never merges its own PR; releases stay owner-only.
+//            2026-11-09); an executor never merges its own PR; only the coordinator releases (RM-D470).
 // The highest tier any path reaches wins; a path no rule names is medium. Usage:
 //   node scripts/risk-tier.mjs [base]        (default base: origin/main; base...HEAD plus uncommitted)
 //   node scripts/risk-tier.mjs --files a b c

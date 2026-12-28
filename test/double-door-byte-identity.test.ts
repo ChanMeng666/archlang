@@ -169,7 +169,8 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
   [
     "examples/courtyard-house.arch",
     "8b5d4e8983381ff5ebd465ba58486dca5ec01daf350824e4c622fc0208933981", // RM9.621: the wall-thickness figures leave the floor for one line of words (was bc88d30d). RM9.299: fridge redrawn (was fd11f154). Net stamp precision (was fd11f154). net room stamps and basis note (was 67e96843); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 9dc281ff); CV13 (was 657cad4c): example source edited (chairs added). RM9.45 round 4: half-up net rounding (was d60addb8)
-    "b38deef72b83dee87b8dec17a3788f9a3a2ce11b57d6ad4c1dcbf1b96d086d5b", // CV13 (was 0bc00da7): example source edited (chairs added)
+    // RM9.658: the rebuilt source includes the revised zone comment (was b38deef7).
+    "50d126427a31d6e25f32345559c151d5cc09937d3dda83583b78761bf4ff85d6", // CV13 (was 0bc00da7): example source edited (chairs added)
     [
       // CV11-examples: undo the hob-landing edits first, so the rows below rebuild the same source.
       [

@@ -15,6 +15,8 @@ export interface CompileError {
   line?: number;
   /** 1-based source column, when known. */
   col?: number;
+  /** Imported module containing this position. Omitted for the entry source. */
+  file?: string;
 }
 
 export type CompileWarning = CompileError;

@@ -88,7 +88,7 @@ export interface Band {
  */
 export const SNAP_UM = 2;
 /** A face is in front of another only by more than this (µm): less is the rounding of their ends. */
-const NEARER_UM = 1;
+export const NEARER_UM = 1;
 
 const DIRECTION: Readonly<Record<Look, readonly [dx: number, dy: number]>> = {
   up: [0, -1],
@@ -322,20 +322,41 @@ function prepare(solids: readonly Solid[], view: View): Prepared {
   return { all, faces, cuts, grid, ends, zs };
 }
 
+/** Attributable looks only. Leave shared or unknown costs unassigned. */
+export type ViewCosts = Partial<Record<NodeKind, number>>;
+
+/** The exact plan that fit, including the choice of cached stretches in each band. */
+export interface PreparedView {
+  draw?: () => RawEnvelope;
+}
+
+export function account(costs: ViewCosts | undefined, kind: NodeKind | undefined, looks: number): void {
+  if (costs && kind) costs[kind] = (costs[kind] ?? 0) + looks;
+}
+
 /**
  * How many looks the envelope of `solids` takes: each face and cut once over every breakpoint stretch it spans
  * in every height of its solid, and each breakpoint once a band. No cell is made without one, so it bounds the
  * cells too; and it is counted before the first band is worked out.
  */
-export function viewLooks(solids: readonly Solid[], view: View, limit = Number.POSITIVE_INFINITY): number {
-  if (solids.some(leans)) return footedLooks(solids, view, limit);
+export function viewLooks(
+  solids: readonly Solid[],
+  view: View,
+  limit = Number.POSITIVE_INFINITY,
+  costs?: ViewCosts,
+  prepared?: PreparedView,
+): number {
+  if (prepared) prepared.draw = undefined;
+  if (solids.some(leans)) return footedLooks(solids, view, limit, undefined, costs, prepared);
   const { all, faces, cuts, grid, zs } = prepare(solids, view);
   let looks = Math.max(0, zs.length - 1) * grid.length;
   all.forEach(({ s }, i) => {
     let across = 0;
     for (const f of faces[i] as Face[]) across += f.i1 - f.i0;
     for (const c of cuts[i] as Span[]) across += c.i1 - c.i0;
-    looks += across * (indexOf(zs, s.z1) - indexOf(zs, s.z0));
+    const stretches = across * (indexOf(zs, s.z1) - indexOf(zs, s.z0));
+    account(costs, s.kind, stretches);
+    looks += stretches;
   });
   return looks;
 }
