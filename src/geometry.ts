@@ -3,8 +3,9 @@
  *
  * `doorLeaves` gives each leaf's sector (a `double` door's two) and is shared by `door.render()`
  * and every swing measure; `doorSwing` is the hinged leaf and returns null for a `double`. On a
- * curved host both hang each leaf on a jamb of the cut (`arcCutJambs`). What a swept leaf meets
- * (`sectorIntersectsRect`, `swingsCollide`) is in `./geometry/swing-overlap.ts`.
+ * curved host both hang each leaf on a jamb of the cut (`arcCutJambs`). For a rectangle see
+ * `sectorIntersectsRect` in `./geometry/swing-overlap.ts`. For two leaves see `swingsCollide`
+ * in `./geometry/swing-pair.ts`.
  */
 
 import { wallPhraseOf } from "./wall-phrase.js";
@@ -232,7 +233,7 @@ function swingBetween(from: Point, to: Point, hingeSide: DoorHinge, swingSide: D
  * Every leaf a door sweeps, as {@link doorSwing} draws one: a hinged door's one leaf; a `double`
  * door's two (plan-soundness PS2.11e), each half the width, hung on its own jamb and closing onto
  * the other at the doorway's centre, both to the `swing` side — exactly the pair
- * `isDoubleDoorPair` (`./geometry/swing-overlap.ts`) reads as one assembly. On a curved host the
+ * `isDoubleDoorPair` (`./geometry/swing-pair.ts`) reads as one assembly. On a curved host the
  * two hang on the cut's jambs ({@link arcCutJambs}) and meet at the chord's middle. `[]` for an
  * unhosted door and for every kind that sweeps no quarter-disc. The drawing and every swing measure (the swing and
  * door–door lint rules, the clear zones, `repair`, `finish`, the symmetry facts, the 3D package)
