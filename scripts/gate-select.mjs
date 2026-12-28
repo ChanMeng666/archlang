@@ -956,7 +956,10 @@ function toolData(ROOT, inputs, file, dir, known, gone) {
 
 /** Follow the suite and program imports in one value graph, including esbuild entry points. */
 export function offlineChecks(ROOT, files, touched, gone = new Set()) {
-  const aliases = { "@chanmeng666/archlang": "src/index.ts", "@chanmeng666/archlang-3d": "packages/archlang-3d/src/index.ts" };
+  const aliases = {
+    "@chanmeng666/archlang": "src/index.ts",
+    "@chanmeng666/archlang-3d": "packages/archlang-3d/src/index.ts",
+  };
   const graph = { gone, cache: new Map(), entries: new Set(Object.values(aliases)) };
   const checks = toolChecks(files, gone);
   const known = new Set([...files, ...gone]);
@@ -1675,7 +1678,21 @@ export function planTests({
   const unrunSamples = samples.cut.filter((g) => !reported.has(g.file));
   for (const g of unrunSamples) reported.add(g.file);
   const left = unrun.filter((g) => !reported.has(g.file));
-  return { own, authored, woken, guards, guardPick, extras, picked, first, total, unrun: left, unrun3d, unrunSamples, tools };
+  return {
+    own,
+    authored,
+    woken,
+    guards,
+    guardPick,
+    extras,
+    picked,
+    first,
+    total,
+    unrun: left,
+    unrun3d,
+    unrunSamples,
+    tools,
+  };
 }
 
 // ---- which deterministic CI steps a change set needs -----------------------------------------

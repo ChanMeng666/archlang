@@ -35,7 +35,10 @@ it("requires a CI reader for every tool directory and wires every check program 
     const text = readFileSync(file, "utf8");
     for (const program of programs.filter((p) => p.endsWith("/check.mjs"))) {
       const entries = [...text.matchAll(/(?:from\s*|entryPoints:\s*\[\s*)["'](?:\.\.\/)?([^"']+)["']/g)];
-      expect(entries.map((m) => m[1]), file).toContain(program);
+      expect(
+        entries.map((m) => m[1]),
+        file,
+      ).toContain(program);
     }
   }
 });
@@ -68,7 +71,12 @@ it.each([
   ["tools/extend-without-fork/example/flat.arch", []],
 ] as const)("selects exactly the readers of %s", (input, want) => {
   const rows: Check[] = offlineChecks(ROOT, files, [input]);
-  expect(rows.filter((r) => r.why).map((r) => r.file).sort()).toEqual(want.map(suite).sort());
+  expect(
+    rows
+      .filter((r) => r.why)
+      .map((r) => r.file)
+      .sort(),
+  ).toEqual(want.map(suite).sort());
 });
 
 it("follows a new tool through a named re-export and a cycle to a deleted module", async () => {
@@ -76,7 +84,8 @@ it("follows a new tool through a named re-export and a cycle to a deleted module
     const sources = {
       "test/tools-楼梯.test.ts": 'import "../tools/楼梯/check.mjs";',
       "tools/楼梯/check.mjs": 'import { view as check } from "@chanmeng666/archlang-3d";',
-      "packages/archlang-3d/src/index.ts": 'export { draw as view } from "./a.js";\nexport { other } from "./other.js";',
+      "packages/archlang-3d/src/index.ts":
+        'export { draw as view } from "./a.js";\nexport { other } from "./other.js";',
       "packages/archlang-3d/src/a.ts": 'import "./b.js";',
       "packages/archlang-3d/src/b.ts": 'import "./a.js";\nimport "./gone.js";',
       "packages/archlang-3d/src/other.ts": "",

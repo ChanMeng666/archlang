@@ -95,7 +95,18 @@ function namedSources(ROOT, text, spec, entry, gone) {
   const deps = [];
   for (const m of uncommented(read(ROOT, entry)).matchAll(STATIC_IMPORT)) {
     const list = /^export\s*\{([^}]*)\}/.exec(m[0]);
-    if (list && !list[1].split(",").some((p) => names.has(p.trim().split(/\s+as\s+/).at(-1)))) continue;
+    if (
+      list &&
+      !list[1].split(",").some((p) =>
+        names.has(
+          p
+            .trim()
+            .split(/\s+as\s+/)
+            .at(-1),
+        ),
+      )
+    )
+      continue;
     const dep = resolveSpec(ROOT, entry, m[1], gone);
     if (dep) deps.push(dep);
   }
