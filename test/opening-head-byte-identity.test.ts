@@ -44,7 +44,8 @@ const BASELINE: [string, string][] = [
 
   ["11ebf40758e4258ae8a8422a8846974182c292d231859a0f4760e11c1730fac9", "examples/classroom-block.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 526a2bb5). RM9.510: a free wall end stops on its last point (was f6ff45f4). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 4dd6f6f6)
 
-  ["df745c6a15c5462b1eb346de2cdf32c1254cab3d528ef359d402c5ce4b414c75", "examples/clinic.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 06d99f2d)
+  // RM9.667: round deducted stamps once (was df745c6a).
+  ["ebd19f1f232aa60a30bddf70e29f89815a69af26b9ae4439050d03eb6ed8a275", "examples/clinic.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 06d99f2d)
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was e9fcd486). RM9.299: fridge redrawn (was 168679f2)
   ["bc20db501c1eb59977b33ccd359798c2d60b76c4268a9fe4d48654192c3a803e", "examples/corner-cafe.arch"],
@@ -57,9 +58,11 @@ const BASELINE: [string, string][] = [
 
   ["28aeea817496c042c17aafcd375384ff6763c182ee0817b353bf37aabaa2fbe6", "examples/furnished-flat.arch"], // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 52341b91). RM9.299: vanity redrawn (was d17b1f9e); RM9.299: the bidet redrawn (was ddabda9a)
 
-  ["4909d174ef850de2fb0dc1a90c63462b49ef31ae132ee48a85e3996e1b61220c", "examples/gallery-l.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was aca4fcce)
+  // RM9.667: round deducted stamps once (was 4909d174).
+  ["93f4eeac80d65c9886bf61c228858b3ca50aece363acea31a1ff17daf1647fbb", "examples/gallery-l.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was aca4fcce)
 
-  ["90b0d8f83d924a2104e4a18827b96d5e61ee1af58edb8c845b100a09275cc8f4", "examples/garden-house.arch"], // RM9.299: dryer, fridge redrawn (was 95ea8100). RM9.299: the bicycle redrawn (was abca859e)
+  // RM9.667: round deducted stamps once (was 90b0d8f8).
+  ["fffe28aaa9909d40ff6d9fec029875df6b1595ecbde946d7e7792b5755901d16", "examples/garden-house.arch"], // RM9.299: dryer, fridge redrawn (was 95ea8100). RM9.299: the bicycle redrawn (was abca859e)
 
   // RM9.299: fridge redrawn (was 98c317c3)
   ["142544335290f65a1bb9e79799572656d02bd565a043987f72a761efd25d602f", "examples/garden-loft.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was af4ed8fc). RM9.438: example source edited (was 89b9b1a3)
@@ -95,7 +98,8 @@ const BASELINE: [string, string][] = [
   ["637585bb9685299bd45990862c4af5eb8d6e41a0a9fc9a967f3bece6dbfa3b9e", "examples/parametric.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2af50d1b). RM9.299: fridge redrawn (was 68de243b)
-  ["61005615f457c2e7a247f9648980151424b276a9ff4da5471f3db89ed884499e", "examples/practice-office.arch"],
+  // RM9.667: round deducted stamps once (was 61005615).
+  ["9b36661cc237ec5e581b187b6dd45ddc7b946a2b7133e117584bd0f7b836de9a", "examples/practice-office.arch"],
 
   // RM9.299: fridge redrawn (was 5e02ae1e)
   ["b4bc3b9a3b432af215cb226d341889c3c30e0fd7b8f5e31ab8cbab00e81fb147", "examples/relational.arch"],
@@ -109,7 +113,8 @@ const BASELINE: [string, string][] = [
   ["f7d33bbf1ac1341419cbccb27f7eb4798bd396060e2ccc5e4cc690ee499cb891", "examples/studio.arch"],
 
   // RM9.299: fridge redrawn (was 9d92daa8)
-  ["03f19e6ed9c1fd9d10415ce677a22736fcdb24721db261a0772b8931c855989b", "examples/terrace-row.arch"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 87a4d1ab)
+  // RM9.667: round deducted stamps once (was 03f19e6e).
+  ["f33b59b36f0a7f5ee664b33f55f40b360ea7deea3ac958979a644b861d1acf85", "examples/terrace-row.arch"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 87a4d1ab)
 
   ["90c98e7dc3951ba90eba8a8d88d0e9968c03c7507d10dc8d8bc7a3d448f620a4", "examples/themed.arch"], // RM1.5b: a printed negative half rounds away from zero (was 80728759)
 

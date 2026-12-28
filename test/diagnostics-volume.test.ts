@@ -5,24 +5,32 @@ import fc from "fast-check";
 import { capDiagnostics, LIMIT_CODES, MAX_DIAGNOSTICS, offsetToLineCol } from "../src/diagnostics.js";
 import { MAX_RUN_TREADS, TREAD_GOING_MM } from "../src/elements/vertical-glyphs.js";
 import type { Diagnostic } from "../src/diagnostics.js";
-import { compile, describe as describePlan, ERROR_CATALOG, lint } from "../src/index.js";
+import {
+  compile,
+  describe as describePlan,
+  diagnosticToJson,
+  ERROR_CATALOG,
+  formatDiagnostic,
+  lint,
+} from "../src/index.js";
 import { parse } from "../src/parser.js";
 import { lex } from "../src/lexer.js";
 import { runs } from "./setup/fast-check.js";
 
 /**
- * The oracle: `offsetToLineCol` as it was before the line-start table (EH1.11) — a scan
- * from byte 0 on every call. Only `\n` ends a line; a `\r` (lone, or before `\n`) is an
- * ordinary column. The table version must return the same numbers for every source and
+ * The oracle scans from byte 0 on every call. In a CR-only document CR ends a line.
+ * With LF anywhere in the source, CR stays an ordinary column, even just before LF.
+ * The table version must return the same numbers for every source and
  * every offset, clamped, fractional and NaN included. A byte-order mark the source opens with is no
  * column of line 1 (card RM9.168), which that scan did not know.
  */
 function oracle(source: string, offset: number): { line: number; col: number } {
   const o = Math.max(0, Math.min(offset, source.length));
+  const crOnly = !source.includes("\n");
   let line = 1;
   let col = 1;
   for (let k = 0; k < o; k++) {
-    if (source[k] === "\n") {
+    if (source[k] === "\n" || (crOnly && source[k] === "\r")) {
       line++;
       col = 1;
     } else {
@@ -43,6 +51,55 @@ const lineySource = fc
 const maybeMarked = fc.tuple(fc.constantFrom("", "\uFEFF"), lineySource).map(([mark, src]) => mark + src);
 
 describe("offsetToLineCol — line-start table agrees with the scan", () => {
+  it.each(["\n", "\r\n", "\r"])("agrees with the lexer, reports and excerpts after comments with %j", (eol) => {
+    const row = '  room at (0,0) size 3000x3000 label "房🏠" @';
+    const source = ['\uFEFFplan "P" { # side', "# own line", row, "}", "# last"].join(eol);
+    const { comments, tokens } = lex(source);
+    expect(comments.map((c) => c.text)).toEqual(["# side", "# own line", "# last"]);
+    for (const c of comments) expect(source.slice(c.span.start, c.span.end)).toBe(c.text);
+    expect(tokens.find((t) => t.value === "room")).toMatchObject({ line: 3, col: 3, start: source.indexOf("room") });
+    const at = source.indexOf("@");
+    const where = { line: 3, col: row.length };
+    const result = compile(source);
+    expect(result.errors).toMatchObject([where]);
+    expect(result.diagnostics).toMatchObject([{ code: "E_PARSE", span: { start: at, end: at + 1 } }]);
+    const d = result.diagnostics[0]!;
+    expect(diagnosticToJson(source, d)).toMatchObject(where);
+    expect(formatDiagnostic(source, d)).toContain("3 | " + row + (eol === "\r\n" ? "\r\n" : "\n"));
+    expect(compile(source.replaceAll("@", "")).diagnostics).toEqual([]);
+  });
+
+  it.each(["\n", "\r\n", "\r"])("an unclosed string leaves the next line visible with %j", (eol) => {
+    const row = '  room at (0,0) size 3000x3000 label "湾" @';
+    const source = ['plan "P" {', '  notes "broken', row, "}"].join(eol);
+    expect(compile(source).errors).toEqual([
+      { message: "Unterminated string literal", line: 2, col: 9 },
+      { message: 'Unexpected character "@"', line: 3, col: row.length },
+    ]);
+  });
+
+  it.each(["\n", "\r\n"])("keeps a CR inside an interpolation comment in a %j file", (eol) => {
+    const row = '  room at (0,0) size 3000x3000 label "x{1 # c\r + 2}y"';
+    const result = compile(['plan "P" {', row, "}"].join(eol));
+    expect(result.errors).toEqual([]);
+    expect(result.svg).toContain("x1y");
+    expect(result.svg).not.toContain("x3y");
+  });
+
+  it("separates cached CR-only sources from fragments in either order", () => {
+    for (const first of [true, false]) {
+      const text = first ? "1 # first\r + 2" : "1 # second\r + 2";
+      for (const fragment of [first, !first]) {
+        expect(lex(text, fragment).tokens.map((t) => t.value)).toEqual(fragment ? ["1", ""] : ["1", "+", "2", ""]);
+      }
+    }
+  });
+
+  it("keeps the end-of-line semicolon hint before a CR break", () => {
+    const errors = lex('plan "P" {\runits mm;\r}').errors;
+    expect(errors).toMatchObject([{ hints: ["statements end at the line break; delete the `;`"] }]);
+  });
+
   it("random sources (CRLF, lone CR, empty, trailing newline) and random offsets", () => {
     fc.assert(
       fc.property(

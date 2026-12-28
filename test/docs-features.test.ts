@@ -32,7 +32,7 @@ import {
   repair,
   THEMES,
 } from "../src/index.js";
-import { fmtTenthsOf2dp } from "../src/num-format.js";
+import { ROUND } from "./helpers/net-area-stamp-fixtures.js";
 // Imported statically (as test/docs-words.test.ts does) so that the local gate's import graph runs
 // this file when features.mjs changes; its exports are typed below.
 // @ts-expect-error plain .mjs module without declarations
@@ -332,28 +332,46 @@ suite("the /features page", () => {
     expect(copies(svg).every((el) => el.includes(label))).toBe(true);
   });
 
-  it("lists each room's area as the drawing beside it labels it: describe()'s net area to one decimal", () => {
+  it("lists the drawing's room areas alongside the total and counts from describe()", () => {
     const source = read(show("facts").facts!);
     const d = describe(source);
     const c = card("facts");
     const svg = svgOf(c.pictures[0]!);
     expect(svg).toBe(drawing(source, true));
-    // One number per room on the tile: the table's equals the drawing's label, and both are the
-    // core's own one-decimal rounding (src/num-format.ts) of describe()'s net area.
-    expect(c.facts!.rooms).toEqual(
-      d.rooms.map((r) => ({ label: r.label, area: `${fmtTenthsOf2dp(r.net_area_m2!)} m² (net)` })),
-    );
-    for (const r of d.rooms) {
+    expect(d.rooms.map((r) => r.net_area_m2)).toEqual([22.33, 8.12, 3.71, 4.13]);
+    const stamps = ["22.3", "8.1", "3.7", "4.1"];
+    expect(c.facts!.rooms).toEqual(d.rooms.map((r, i) => ({ label: r.label, area: `${stamps[i]} m² (net)` })));
+    for (const [i, r] of d.rooms.entries()) {
       expect(svg, r.label).toContain(` data-arch-id="${r.id}" `);
-      expect(svg, r.label).toContain(`>${fmtTenthsOf2dp(r.net_area_m2!)} m²</text>`);
+      expect(svg, r.label).toContain(`>${stamps[i]} m²</text>`);
       expect(svg, r.label).toContain(`>${r.label}</text>`);
     }
-    expect(c.facts!.total).toBe(`${fmtTenthsOf2dp(d.totals.net_floor_area_m2!)} m² (net)`);
+    expect(d.totals.net_floor_area_m2).toBe(38.29);
+    expect(c.facts!.total).toBe("38.29 m² (net)");
     // Counts in the site's words (theme/facts-text.ts), and the alt's room count from describe().
     expect(c.facts!.counts).toBe(
       [count(d.totals.rooms, "room"), count(d.totals.doors, "door"), count(d.totals.windows, "window")].join(" · "),
     );
     expect(c.pictures[0]!.alt).toContain(` ${count(d.totals.rooms, "room")}, `);
+  });
+
+  it("reads 9.4473 and 9.45 m² from the drawing even when both report 9.45", () => {
+    const tie = ROUND.replace("schedule rooms net", "schedule rooms");
+    for (const [source, stamp] of [
+      [tie.replaceAll("3800", "3799"), "9.4"], // 2.7 × 3.499
+      [tie, "9.5"], // 2.7 × 3.5
+    ] as const) {
+      expect(describe(source).rooms[0]!.net_area_m2).toBe(9.45);
+      const result = featuresPage(
+        process.cwd(),
+        { ...core, compile: (_, opts) => compile(source, opts), describe: () => describe(source) },
+        FEATURES.filter((f) => f.key === "facts"),
+      );
+      const facts = result.cards[0]!;
+      expect(result.files[fileOf(facts.pictures[0]!)]).toContain(`>${stamp} m²</text>`);
+      expect(facts.facts!.rooms).toEqual([{ label: "Nine", area: `${stamp} m² (net)` }]);
+      expect(facts.facts!.total).toBe("9.45 m² (net)");
+    }
   });
 
   it("draws the plan in every theme the core names, in its order", () => {
@@ -527,7 +545,7 @@ suite("the /features page", () => {
         }) as unknown as typeof repair,
       }),
     ).toThrow(/repair: after repair\(\), bed_1's outline is not inside a room/);
-    // A drawing's room area no longer the one-decimal net area.
+    // A drawing's room area no longer matches its scene.
     expect(run(withSvg((svg) => svg.replace(">22.3 m²</text>", ">22.4 m²</text>")))).toThrow(
       /labels Living \/ Kitchen 22\.4 m², not 22\.3 m²/,
     );

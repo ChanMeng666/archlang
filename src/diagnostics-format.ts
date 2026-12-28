@@ -2,7 +2,7 @@
  * A diagnostic as text with its source line, and `--strict`'s reading of a list.
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
  */
-import { offsetToLineCol } from "./diagnostics.js";
+import { lineStartsOf, offsetToLineCol } from "./diagnostics.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { ECHO_NAME_MAX, echoName } from "./element-name.js";
 import { lex, type Token } from "./lexer.js";
@@ -17,19 +17,13 @@ export function displayExpectationReason(reason = ""): string {
     .trim();
 }
 
-/** Offset (UTF-16 code units) of the start of the line containing `offset`. */
-function lineStart(source: string, offset: number, min: number): number {
-  let k = Math.max(0, Math.min(offset, source.length));
-  while (k > min && source[k - 1] !== "\n") k--;
+/** Use the diagnostic's own line table for the excerpt, including in a CR-only file. */
+function lineBounds(source: string, line: number, offset: number): [number, number] {
+  const starts = lineStartsOf(source);
+  const start = starts[line - 1]!;
+  const end = line < starts.length ? starts[line]! - 1 : source.length;
   // The excerpt of line 1 leaves out a leading byte-order mark, as `offsetToLineCol`'s `col` does.
-  return k === 0 && offset >= 1 && source.charCodeAt(0) === 0xfeff ? 1 : k;
-}
-
-/** Offset (UTF-16 code units) just past the end of the line containing `offset` (excludes `\n`). */
-function lineEnd(source: string, offset: number, max: number): number {
-  let k = Math.max(0, Math.min(offset, source.length));
-  while (k < max && source[k] !== "\n") k++;
-  return k;
+  return [start === 0 && offset >= 1 && source.charCodeAt(0) === 0xfeff ? 1 : start, end];
 }
 
 function isReason(token: Token, i: number, tokens: Token[]): boolean {
@@ -47,15 +41,15 @@ function isReason(token: Token, i: number, tokens: Token[]): boolean {
 // an invalid target or a different warning. Locate the actual string tokens so
 // comments and labels that look like prefixes remain untouched. Share the lexer
 // result across a batch and only visit tokens overlapping the printed line.
-function excerpt(source: string, span: Span, tokens?: Token[]) {
+function excerpt(source: string, line: number, span: Span, tokens?: Token[]) {
   // A 60k reason in a loop must not turn into a 60k source line per copy.
   // Keep at most one name's worth of context on either side of the location.
-  const radius = tokens ? ECHO_NAME_MAX : source.length;
-  let ls = lineStart(source, span.start, Math.max(0, span.start - radius));
-  let le = lineEnd(source, span.start, Math.min(source.length, span.start + radius));
+  const [start, end] = lineBounds(source, line, span.start);
+  let ls = tokens ? Math.max(start, span.start - ECHO_NAME_MAX) : start;
+  let le = tokens ? Math.min(end, span.start + ECHO_NAME_MAX) : end;
   if (tokens && ls > 0 && source.codePointAt(ls - 1)! > 0xffff) ls--;
   if (tokens && le > 0 && source.codePointAt(le - 1)! > 0xffff) le++;
-  let text = ls > 0 && source[ls - 1] !== "\n" && source[ls - 1] !== "\uFEFF" ? "…" : "";
+  let text = ls > start ? "…" : "";
   let caretStart = text.length + span.start - ls;
   let caretEnd = text.length + Math.min(span.end, le) - ls;
   let cursor = ls;
@@ -81,7 +75,7 @@ function excerpt(source: string, span: Span, tokens?: Token[]) {
     }
   }
   text += source.slice(cursor, le);
-  if (le < source.length && source[le] !== "\n") text += "…";
+  if (le < end) text += "…";
   return { text, caretStart, caretLen: Math.max(1, caretEnd - caretStart) };
 }
 
@@ -142,7 +136,7 @@ function framedDiagnostic(source: string, d: Diagnostic, tokens?: Token[]): stri
     }
   } else if (d.span) {
     const { line, col } = offsetToLineCol(source, d.span.start);
-    const { text: srcLine, caretStart, caretLen } = excerpt(source, d.span, tokens);
+    const { text: srcLine, caretStart, caretLen } = excerpt(source, line, d.span, tokens);
 
     const gutter = String(line);
     const pad = " ".repeat(gutter.length);
@@ -171,7 +165,7 @@ function framedDiagnostic(source: string, d: Diagnostic, tokens?: Token[]): stri
       continue;
     }
     const { line, col } = offsetToLineCol(source, rel.span.start);
-    const { text: srcLine, caretStart, caretLen } = excerpt(source, rel.span, tokens);
+    const { text: srcLine, caretStart, caretLen } = excerpt(source, line, rel.span, tokens);
     const gutter = String(line);
     const pad = " ".repeat(gutter.length);
     lines.push(`${pad} --> ${line}:${col}`);

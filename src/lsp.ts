@@ -17,7 +17,7 @@
 
 import { resolvePlan } from "./resolve-full.js";
 import { AUTO_DIMS_MODES, SCHEDULE_SUBJECTS, type PlanNode, type Statement } from "./ast.js";
-import type { Diagnostic, FixEdit, Span } from "./diagnostics.js";
+import { type Diagnostic, type FixEdit, sourceLineBreak, type Span } from "./diagnostics.js";
 import { type Expr, exprContinuations, exprSpan } from "./expr.js";
 import type { ParamDoc, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY } from "./element-docs.js";
@@ -763,7 +763,7 @@ function referenceItems(source: string, tokens: Token[], anchor: number, offset:
   const list = tokens[start]?.type === "lparen" && isIdentTok(tokens[start - 1], "wall");
   const selector = list ? start - 1 : anchor;
   const t = tokens[selector];
-  if (t?.type !== "ident" || (!list && source.slice(t.end, offset).includes("\n"))) return null;
+  if (t?.type !== "ident" || (!list && source.slice(t.end, offset).includes(sourceLineBreak(source)))) return null;
   let head = referenceHead(tokens, selector);
   // The selector itself can start a new line after the overhang.
   if (t.value === "wall" && head.at < 0) {
@@ -877,7 +877,7 @@ export function completion(
     dims(anchor - 2) &&
     isIdentTok(tokens[anchor - 1], "auto") &&
     isIdentTok(tokens[anchor], "rooms") &&
-    !source.slice(tokens[anchor]!.end, offset).includes("\n")
+    !source.slice(tokens[anchor]!.end, offset).includes(sourceLineBreak(source))
   )
     items.push({ label: "clear", kind: "keyword", doc: "Add face-to-face sizes to rectangular room labels." });
   if (isSchedule(anchor - 1)) {

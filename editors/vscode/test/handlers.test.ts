@@ -67,6 +67,8 @@ function stubCore(over: Partial<CoreLsp>): CoreLsp {
     throw new Error(`stub core: ${name} not stubbed`);
   };
   return {
+    ROOM_EDGES: archlang.ROOM_EDGES,
+    COMPASS_DIRECTIONS: archlang.COMPASS_DIRECTIONS,
     compile: compileReturning([]),
     hover: nope("hover"),
     completion: nope("completion"),
@@ -103,7 +105,7 @@ describe("capabilities", () => {
 describe("formatting", () => {
   const lines = ['plan "房" {', "units mm", "} # 🏠"];
 
-  it.each(["\n", "\r\n"])("replaces the whole document with line ending %j", (eol) => {
+  it.each(["\n", "\r\n", "\r"])("replaces the whole document with line ending %j", (eol) => {
     const text = lines.join(eol);
     expect(h.formatting(text)).toEqual([
       {
@@ -113,8 +115,59 @@ describe("formatting", () => {
     ]);
   });
 
-  it.each(["\n", "\r\n"])("returns no edits for an already formatted document with line ending %j", (eol) => {
+  it.each(["\n", "\r\n", "\r"])("returns no edits for an already formatted document with line ending %j", (eol) => {
     expect(h.formatting(archlang.format(SRC).split("\n").join(eol))).toEqual([]);
+  });
+
+  it("leaves a CR-only document alone when the printer puts a literal CR inside a name", () => {
+    const text = ['plan "A\\\rB" {', "room at (0,0) size 3000x3000", "}"].join("\r");
+    expect(archlang.compile(text).errors).toEqual([]);
+    const { formatted } = archlang.formatChecked(text);
+    expect(formatted).toContain('"A\rB"');
+    expect(archlang.compile(formatted).errors).toEqual([]);
+    expect(h.formatting(text)).toEqual([]);
+  });
+
+  it.each(["\n", "\r\n", "\r"])("keeps comments and blank lines with %j and diagnoses the next line", (eol) => {
+    const lines = [
+      'plan "房" {',
+      'room id=bay at (0,0) size 3000x3000 label "" # side',
+      "",
+      "# middle",
+      "column at (800,800) size 200x200",
+      "}",
+      "# last",
+    ];
+    const text = lines.join(eol);
+    const doc = TextDocument.create("file:///comments.arch", "arch", 1, text);
+    const edits = h.formatting(doc);
+    expect(edits).toHaveLength(1);
+    const formatted = TextDocument.applyEdits(doc, edits);
+    expect(formatted).toBe(
+      [
+        'plan "房" {',
+        "  units mm",
+        "",
+        '  room id=bay at (0, 0) size 3000x3000 label ""  # side',
+        "",
+        "  # middle",
+        "  column at (800, 800) size 200x200",
+        "  # last",
+        "}",
+        "",
+      ].join(eol),
+    );
+    expect(h.formatting(formatted)).toEqual([]);
+    const original = archlang.compile(text);
+    expect(original.diagnostics).toEqual([]);
+    expect(original.svg).not.toBe("");
+    expect(archlang.compile(formatted).svg).toBe(original.svg);
+    lines[4] = "  @";
+    const broken = lines.join(eol);
+    expect(h.formatting(broken)).toEqual([]);
+    expect(h.diagnostics(broken, undefined, { lint: false })).toMatchObject([
+      { code: "E_PARSE", range: { start: { line: 4, character: 2 }, end: { line: 4, character: 3 } } },
+    ]);
   });
 
   it("converts the retained setting run to CRLF exactly once", () => {
@@ -150,7 +203,7 @@ describe("formatting", () => {
     expect(() => h.formatting(text)).toThrow("Formatting would change how the plan is read");
   });
 
-  it.each(["\n", "\r\n"])("leaves an incomplete document with line ending %j for diagnostics", (eol) => {
+  it.each(["\n", "\r\n", "\r"])("leaves an incomplete document with line ending %j for diagnostics", (eol) => {
     const text = ['plan "P" {', "units mm"].join(eol);
     expect(h.formatting(text)).toEqual([]);
     expect(h.diagnostics(text).some((d) => d.severity === DiagnosticSeverity.Error)).toBe(true);
@@ -418,6 +471,66 @@ describe("completion", () => {
       if (clause.startsWith("door")) expect(accept(doc, start + 2, "n").fixed).toBe(text.replace("bay.top", "n"));
     },
   );
+
+  it.each(["furniture chair against", "door on"])("drops a stale non-edge after %s", (lead) => {
+    const tail = lead === "door on" ? "at center width 800" : "size 400x400";
+    const plan = (ref: string) =>
+      [
+        'plan "P" {',
+        "room id=bay at (0,0) size 3000x3000",
+        "wall id=n exterior thickness 200 { (0,0) (3000,0) }",
+        [lead, ref, tail].join(" "),
+        "}",
+      ].join("\n");
+    for (const stale of ["old", "topper", "cx", "landing", "x".repeat(60_000)]) {
+      const ref = "bax." + stale;
+      const text = plan(ref);
+      const doc = TextDocument.create("file:///edges.arch", "arch", 1, text);
+      const start = text.indexOf(ref);
+      for (const delta of [2, 3, 4, ref.length]) {
+        const caret = doc.positionAt(start + delta);
+        const edit = h.completion(doc, caret).find((i) => i.label === "bay")?.textEdit;
+        if (!TextEdit.is(edit)) throw new Error("Expected a room edit");
+        expect(doc.getText(edit.range)).toBe(ref);
+        const fixed = TextDocument.applyEdits(doc, [edit]);
+        expect(fixed).toBe(plan("bay"));
+        // The user still chooses the side. The completion must not invent one.
+        const next = fixed.slice(0, start + 3) + ".top" + fixed.slice(start + 3);
+        expect(archlang.compile(next).diagnostics).toEqual([]);
+      }
+    }
+  });
+
+  it("retains the four edges and their compass aliases on an upper storey", () => {
+    for (const side of ["left", "right", "top", "bottom", "west", "east", "north", "south"]) {
+      const text = [
+        'plan "P" {',
+        "level 1 { room id=bay at (0,0) size 2000x2000 }",
+        "level 2 { room id=bay at (0,0) size 3000x3000",
+        "furniture chair against bax." + side + " size 400x400",
+        "} }",
+      ].join("\r");
+      const doc = TextDocument.create("file:///edges.arch", "arch", 1, text);
+      for (const delta of [2, 5])
+        expect(accept(doc, text.indexOf("bax.") + delta, "bay").fixed).toBe(text.replace("bax.", "bay."));
+    }
+  });
+
+  it.each(["\n", "\r\n", "\r"])("ends the reference slot and counts lines for rename with %j", (eol) => {
+    const head = ['plan "P" {', "room id=bay at (0,0) size 3000x3000"];
+    const partial = [...head, "furniture chair against", "  "].join(eol);
+    expect(h.completion(partial, { line: 3, character: 2 }).some((item) => item.label === "bay")).toBe(false);
+    const text = [...head, "if false { furniture chair against bay.top size 400x400 }", "}"].join(eol);
+    expect(() => h.rename(text, "file:///edges.arch", pos(text, text.indexOf("bay")), "alcove")).toThrow(
+      '"bay" is written on line 3',
+    );
+  });
+
+  it("still replaces an entire dotted expression inside an interpolation", () => {
+    const text = 'plan "P" { let n = 1 room at (0,0) size 3000x3000 label "{bay.left}" }';
+    const doc = TextDocument.create("file:///label.arch", "arch", 1, text);
+    expect(accept(doc, text.indexOf("bay.left") + 2, "n").fixed).toBe(text.replace("bay.left", "n"));
+  });
 
   it("accepts the whole landing name on a turning stair", () => {
     const text = `plan "X" {

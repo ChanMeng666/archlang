@@ -77,7 +77,8 @@ const BASELINE: [string, string][] = WHOLE.rows([
   "examples/two-bed.arch",
   "examples/two-storey.arch",
   // RM9.15: W_KEEP_VIOLATED suffix (was ca75d51c).
-  ["test/keep-corpus/align-equal.arch", "ccc3502daf2d4c67791875e758140a0343a22c3f0c1eb9248fc1a899f5c95d31"],
+  // RM9.667: round deducted stamps once (was ccc3502d).
+  ["test/keep-corpus/align-equal.arch", "94cc5ec2bfdc68347b97b848ac0e4e0091ece17ebaf46ed52b84b17c99f72d4b"],
   // RM1.5b: a printed negative half rounds away from zero (was c06fab09)
   // RM9.15: W_KEEP_VIOLATED suffix (was bd48b4a0).
   ["test/keep-corpus/grid50-cx.arch", "a8fda55fb44e63e4588529ce08923f505f8a0448233b53c016d0ff49bf83c7fd"],
@@ -86,14 +87,16 @@ const BASELINE: [string, string][] = WHOLE.rows([
   ["test/keep-corpus/loops.arch", "f58ef7e7272693575529d3598cf57bd424557a315ed10cc23e043e61f31bca6b"],
   // RM1.5b: a printed negative half rounds away from zero (was 312d45db)
   ["test/keep-corpus/min-clear-arcbbox.arch", "fd9354e0dffd72b93bee3c0b8b3c091b32220e7084598cbbb47bfd35905a7bbc"], // RM9.510: a free wall end stops on its last point (was 2ca87291).
-  ["test/keep-corpus/min-clear-derived.arch", "9d01238394adb6ce67d83e97a6a6034be5655576b764eb0916c4b7515f1548f3"],
+  // RM9.667: round deducted stamps once (was 9d012383).
+  ["test/keep-corpus/min-clear-derived.arch", "19a08e2cad996cc9986d147c906e1708e056ac1aaa9d93493b94b9ae904c6345"],
   // RM9.15: W_KEEP_VIOLATED suffix (was ed6e80ab).
   ["test/keep-corpus/min-clear-joins.arch", "318a1194f667e872a4f384f89c4c3893e704c908a5d5274290ee34a7b0f5c140"],
   // RM9.15: W_KEEP_VIOLATED suffix (was f39fadcd).
   // RM9.651: the net room and total round from 37.035 m² to 37.04 (was b7077d88).
   ["test/keep-corpus/min-clear-lining300.arch", "bc5160c8b303f6ea6f098e0cd5e0f5f46200157f08c2f160b933b81961c5533e"],
   // RM9.15: W_KEEP_VIOLATED suffix (was 7db39723).
-  ["test/keep-corpus/min-clear-nib100.arch", "00396f7143c679d94ee044c95bb9d3a70cd57a1e08c9263de4ad66d90fbfaccc"],
+  // RM9.667: round deducted stamps once (was 00396f71).
+  ["test/keep-corpus/min-clear-nib100.arch", "21b73a452e25c1e69de249cc9ee7c96d73ca8c163468d83c1bcdfc555ed8cf0d"],
   ["test/keep-corpus/min-clear-t45.arch", "500c2f254d9b90f78c5a4cd70f7193d07777c160b1352e9fbc890b1159313704"], // RM9.510: a free wall end stops on its last point (was 74e56c50).
   // RM9.15: W_KEEP_VIOLATED suffix (was 79b48950).
   ["test/keep-corpus/min-clear-thick2face.arch", "f83fe4b50a1ae1af441316375efa214a6fbcdc6cc0d93424ca4d85fdce243abb"],

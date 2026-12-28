@@ -92,9 +92,11 @@ const BASELINE: [string, string, string][] = [
     "examples/clinic.arch",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 59d01525). RM9.536: no line across a doorway; extents and view (was bb0307e8) — DXF
     // RM9.641: remove window masks and preserve ARC angles (was b7387811) — DXF
-    "bc9842c973877cc905d13ccd0cffd6b38b758704a7f00a3372bc1333475809e5",
+    // RM9.667: round deducted stamps once (was bc9842c9).
+    "b045b34e9a424091a551ac06d3935f68691f558a0f44b43e0b5555a69a8e7dec",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was cfd55eb8). RM9.535: no box round a doorway, page at most 14,400 pt (was 3c5998d1) — PDF
-    "183aa11822d46285dd04e11eb26c5bbc11b0274e058407a21b59abd3f92776dd",
+    // RM9.667: round deducted stamps once (was 183aa118).
+    "6387f0ce67d731a01cdbd069ffdbd17cfe69ac45a6ebf3a03bf4f51131b41863",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 391bd7f8)
   [
@@ -150,9 +152,11 @@ const BASELINE: [string, string, string][] = [
     "examples/gallery-l.arch",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5e0e27da). RM9.536: no line across a doorway; extents and view (was 26e63719) — DXF
     // RM9.641: remove window masks and preserve ARC angles (was e9d69105) — DXF
-    "ae3864ff667e65112614e9f15bf9e1dc47a3264c78c7474a7b63e280cb74b55f",
+    // RM9.667: round deducted stamps once (was ae3864ff).
+    "b8e15435fdf2c6b56178378ade6b263aee302d0b28eb8d215358b279a3cad51b",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 685f64dc). RM9.535: no box round a doorway, page at most 14,400 pt (was c4e0ffab) — PDF
-    "051167d177830ec4b9267072179fb9083d46c72c80efaf9c2fbed492cdb209ac",
+    // RM9.667: round deducted stamps once (was 051167d1).
+    "4edea43fc5a997cf204a5aa2bc8c7dfd99c0047061747b465788718bf5193417",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 2e40bb92)
   [
@@ -160,10 +164,12 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: dryer, fridge redrawn (was 1e41e8e2) — DXF
     // RM9.536: no line across a doorway; extents and view (was ad9ad0a7) — DXF
     // RM9.641: remove window masks and preserve ARC angles (was dfbe0fb0) — DXF
-    "1c5afe29d90c64cebd56bab5b90746e9cfb07b35be8a3f99a3dbfce1b6257f4c", // RM1.5b: a printed negative half rounds away from zero (was 2baf785d)
+    // RM9.667: round deducted stamps once (was 1c5afe29).
+    "2f455186c4c4cb7ade760740e4ea4252f653ba12d28425fa902847c137383655", // RM1.5b: a printed negative half rounds away from zero (was 2baf785d)
     // RM9.299: dryer, fridge redrawn (was 47aeea63) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 21a17057) — PDF
-    "a15d0d378e6e59ebd6707da4ba7f4e026169c330646b54e91d0b595a67075f9b",
+    // RM9.667: round deducted stamps once (was a15d0d37).
+    "3955ef5e6c9e6fd0c735aaac0ec558e37683f8c0a606f4f59508cf0ccd864b1d",
   ],
   [
     "examples/garden-loft.arch",
@@ -300,10 +306,12 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: fridge redrawn (was 8ebd88a1) — DXF
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2ce07ace). RM9.536: no line across a doorway; extents and view (was d3314251) — DXF
     // RM9.641: remove window masks and preserve ARC angles (was 45a349e8) — DXF
-    "ce4d8d4f730c7bc4a024fed0f0b646d775eba2736deebace0b5de558c9fc4dd8",
+    // RM9.667: round deducted stamps once (was ce4d8d4f).
+    "d071b48143c4eeb3093b69d633325e0bd26b1e362d2961cc25fa3bf704ad4ec0",
     // RM9.299: fridge redrawn (was 5ef5c481) — PDF
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 600d939d). RM9.535: no box round a doorway, page at most 14,400 pt (was 32de14c9) — PDF
-    "89e3442bb4b5ec017ae96af432ca58bf7c52e9a1b182808055529b9d181f0417",
+    // RM9.667: round deducted stamps once (was 89e3442b).
+    "1ea4b4c7935cf39cb4aef7e5dbb98251181bd2d4cdba0be9ee814751b0389758",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 96c5fe07)
   [
@@ -352,10 +360,12 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: fridge redrawn (was ae74fd13) — DXF
     // RM9.536: no line across a doorway; extents and view (was 1beaa037) — DXF
     // RM9.641: remove window masks and preserve ARC angles (was e8e14a38) — DXF
-    "3d5a25b1d9ee63d1106071ec1b2a851719d10df26b3f1a60b5abb716782a3914",
+    // RM9.667: round deducted stamps once (was 3d5a25b1).
+    "5af73b28406691d5d5f181e16987f0cd5f3b93b219f00ee5d354780fee0dda69",
     // RM9.299: fridge redrawn (was 379e78b4) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 6f830389) — PDF
-    "298889d8a97606bf289b195d8c22f33a4ee56faae59e684933f73cf05b2b5a77",
+    // RM9.667: round deducted stamps once (was 298889d8).
+    "f3db511d79726b033d4cf14279ef014e44b59db4d030d45a2594a062b88ed222",
   ],
   [
     "examples/themed.arch",
@@ -691,8 +701,10 @@ const BASELINE: [string, string, string][] = [
   [
     "inline:woflv-l-stair",
     // RM9.536: extents and view (was 1af62f10) — DXF
-    "960e4a49aa6065595b831d49fb1b54687828e2e633ca74901bf9d6089e20edc2",
-    "4e448a2066f4783942aa9dd47e5bb56ab80bbdd457e594a315c0804f4dcba65a",
+    // RM9.667: round deducted stamps once (was 960e4a49).
+    "79a526d78862b008cd42fcd1f5f6a7502a1531789d7c66e8014a2264e738a887",
+    // RM9.667: round deducted stamps once (was 4e448a20).
+    "35bf7acad4d09921fdd3df4fe5600edbf759f30ca0ce2f7795cd7a4021fcb1a4",
   ],
   [
     "inline:woflv-column-in-wall",
@@ -758,7 +770,8 @@ const worldOf = (name: string) => {
 // RM9.630: parallel jambs on curved doorways (was 5c9d0348).
 // RM9.347: both bedroom windows moved (was 5c9d0348).
 // RM9.651: PDF content for the transit-hall totals and both piles' stamps (was ea42023a).
-const PDF_CONTENT = "b1128a1c8f597e827140dfb6ec0de1aad223bb2427573651f2b41eedb9d30505"; // RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
+// RM9.667: round deducted stamps once (was b1128a1c).
+const PDF_CONTENT = "1a0de90eb505ed161d9feafddfb073fcd0143a4599adc23abc6ac3b8b5df33f8"; // RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
 
 /** The optional `pdfkit` probe, once at collection time (see `test/roof.test.ts`). */
 async function hasPdfkit(): Promise<boolean> {
