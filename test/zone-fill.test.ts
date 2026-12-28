@@ -369,7 +369,7 @@ suite("the header", () => {
   });
 
   it("points into an imported component once across two placements", () => {
-    const lib = `component wing() { zone fill "${BLUE}" { outdoor paving at (0,0) size 1000x2000 } }`;
+    const lib = plan(`  component wing() { zone fill "${BLUE}" { outdoor paving at (0,0) size 1000x2000 } }`);
     const src = plan('  import "lib.arch": wing\n  place wing() as west at (0,0)\n  place wing() as east at (3000,0)');
     const got = compile(src, { world: { read: () => lib } as unknown as World });
     expect(got.diagnostics.map((d) => d.code)).toEqual(["W_ZONE_FILL_LABEL"]);

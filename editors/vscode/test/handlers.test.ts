@@ -439,11 +439,19 @@ describe("completion", () => {
 
   it("accepts a complete zone fill after a label and preserves a colour already present", () => {
     for (const tail of ["", ' "#ABC123"']) {
-      const text = `plan "P" { zone west "西" fi${tail} { outdoor lawn at (0,0) size 1000x1000 } }`;
+      const text = `plan "P" { zone west "西" fill${tail} { outdoor lawn at (0,0) size 1000x1000 } }`;
       const doc = TextDocument.create("file:///zones.arch", "arch", 1, text);
       const { fixed } = accept(doc, text.indexOf(" fi") + 3, "fill");
       expect(fixed).toContain(`"西" fill${tail || ' "#b9d9fa"'} {`);
     }
+  });
+
+  it("supplies the full insert text when there is no partial word", () => {
+    const text = 'plan "P" { zone west  { outdoor paving at (0,0) size 1000x1000 } }';
+    const at = text.indexOf("  {") + 1;
+    const item = h.completion(text, pos(text, at)).find((c) => c.label === "fill");
+    expect(item?.insertText).toBe('fill "#b9d9fa"');
+    expect(archlang.compile(text.slice(0, at) + item!.insertText + text.slice(at)).diagnostics).toEqual([]);
   });
 
   function accept(doc: TextDocument, at: number, label: string) {
