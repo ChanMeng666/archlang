@@ -140,6 +140,17 @@ it("distinguishes the quarter-disc from its bounding box and from the parked lea
   });
 });
 
+it("checks the reveal before the first square on the inner floor", () => {
+  // A cabinet ends flush with the inner face. The centred clear span is y = 1650..2550.
+  // With the leaf opening out, the cabinet takes 100 mm of the span without touching the sweep.
+  const reveal = add("furniture counter id=bar at (0,1650) size 100x100").replace("swing in", "swing out");
+  expect(inspect(reveal, { clearWidthMm: 800 })).toMatchObject({
+    swing: { status: "clear" },
+    route: { status: "clear", approachBlockedBy: "bar", reached: { y: 2150 } },
+  });
+  expect(inspect(reveal, { clearWidthMm: 801 }).route.status).toBe("blocked");
+});
+
 it("uses the named entrance even when another one is wider, and reports absent sweep evidence", () => {
   const two = add("door id=second at (3000,0) width 860");
   expect(inspect(two, { entry: "second" }).route).toMatchObject({
@@ -300,7 +311,7 @@ it("checks clear strips against walking a two-by-two tile square on integral flo
     }
     const reaches = seen.has(4 * 12 + 10);
     if (reaches) passed++;
-    expect(connected(floor, start, end, blocks, 2) !== null, JSON.stringify(blocks)).toBe(reaches);
+    expect(connected(floor, { start, dx: 0, dy: 0 }, end, blocks, 2) !== null, JSON.stringify(blocks)).toBe(reaches);
   }
   expect(passed).toBeGreaterThan(10);
   expect(128 - passed).toBeGreaterThan(10);

@@ -93,10 +93,11 @@ piece, and ends higher. It applies to static furniture pairs only.
   position. The bed stays in place. Touching an edge is clear.
 - **`route`** assumes the requested state. A closed entrance blocks passage.
   For an open single hinged door, the host centres the access edge's estimated
-  clear span on the doorway. It starts immediately inside the wall and checks
-  whether the centre of an axis-aligned square of the required width can
-  reach any point of the zone, boundary included. The square must fit on the
-  floor and clear furniture and the parked leaf. The [passage check](passage.mjs)
+  clear span on the doorway. It checks a straight crossing from the outer
+  wall face to the first square inside the room. The square has sides of the
+  required width and stays aligned with the plan axes. Its centre must reach
+  some point of the zone, boundary included. Inside, the square must fit on
+  the floor and clear furniture and the parked leaf. The [passage check](passage.mjs)
   connects clear horizontal and vertical strips at their limiting coordinates.
   Equality counts. The doorway reading, approach obstacle, room-wide grid
   bottleneck and declared side clearance are context. A room walk can start

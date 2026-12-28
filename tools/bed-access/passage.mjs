@@ -8,18 +8,24 @@ const inset = (b, d) => box(b.left + d, b.top + d, b.right - d, b.bottom - d);
 export const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 export const contains = (a, b) => a.left <= b.left && a.top <= b.top && a.right >= b.right && a.bottom >= b.bottom;
 
-// The host assumes the reported clear span is centred on the opening. Start just inside the room.
+// Centre the reported span on the opening. The first square lies just inside the room.
+// Back its centre up by one wall thickness to include the entire reveal when seeding the walk.
 // The leaf's fully open position is an obstacle, not the whole sector it moved through.
 export function threshold(door, floor, spare, width) {
   const { x, y } = door.at;
-  const half = door.host.thickness / 2;
+  const { thickness } = door.host;
+  const half = thickness / 2;
   const inside = inset(floor, width / 2);
   if (door.host.a.x === door.host.b.x) {
     const face = x + half === floor.left ? inside.left : x - half === floor.right ? inside.right : null;
-    return face === null ? null : box(face, y - spare / 2, face, y + spare / 2);
+    return face === null
+      ? null
+      : { start: box(face, y - spare / 2, face, y + spare / 2), dx: x < face ? -thickness : thickness, dy: 0 };
   }
   const face = y + half === floor.top ? inside.top : y - half === floor.bottom ? inside.bottom : null;
-  return face === null ? null : box(x - spare / 2, face, x + spare / 2, face);
+  return face === null
+    ? null
+    : { start: box(x - spare / 2, face, x + spare / 2, face), dx: 0, dy: y < face ? -thickness : thickness };
 }
 
 // Connectivity of clear strips in ONE rectangular room, for ONE fixed width. The centre of a
@@ -27,7 +33,7 @@ export function threshold(door, floor, spare, width) {
 // Between consecutive rectangle edges the set of blocked intervals is constant. A clear path can
 // slide to those edges, including a gap of exactly the requested width. Test whole segments:
 // two clear endpoints can stand on opposite faces of a solid.
-export function connected(floor, start, zone, obstacles, width) {
+export function connected(floor, { start, dx, dy }, zone, obstacles, width) {
   if (obstacles.length > MAX_ITEMS) throw new RangeError("Too many footprints");
   const half = width / 2;
   const inside = inset(floor, half);
@@ -56,7 +62,7 @@ export function connected(floor, start, zone, obstacles, width) {
   }
   for (const [i, x] of xs.entries()) {
     for (const [j, y] of ys.entries()) {
-      if (contains(start, box(x, y, x, y))) visit(i, j, x, y);
+      if (contains(start, box(x, y, x, y))) visit(i, j, x + dx, y + dy);
     }
   }
   for (const index of queue) {

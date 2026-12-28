@@ -182,12 +182,12 @@ function arrival(facts, door, request, floor, standing, parked, zone) {
   };
   if (doorState === "closed") return { ...blocked("closed entry"), ...evidence };
   if (spare < 0) return { ...blocked("entry too narrow"), ...evidence };
-  if (!parked || parked.length !== 1) return { ...unknown("no single measured entry leaf"), ...evidence };
-  const start = threshold(door, floor, spare, clearWidthMm);
-  if (!start) return { ...unknown("entry off floor"), ...evidence };
+  if (parked?.length !== 1) return { ...unknown("no single measured entry leaf"), ...evidence };
+  const crossing = threshold(door, floor, spare, clearWidthMm);
+  if (!crossing) return { ...unknown("entry off floor"), ...evidence };
   const obstacles = [...standing.map((p) => p.bounds), ...parked];
-  const reached = connected(floor, start, zone, obstacles, clearWidthMm);
-  return { ...(reached ? clear : blocked("no clear passage")), ...evidence, start, reached };
+  const reached = connected(floor, crossing, zone, obstacles, clearWidthMm);
+  return { ...(reached ? clear : blocked("no clear passage")), ...evidence, start: crossing.start, reached };
 }
 
 export function checkBedAccess(source, options) {
