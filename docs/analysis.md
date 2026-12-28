@@ -3025,9 +3025,16 @@ door whose open leaf blocks the other doorway, whichever door was written first.
 
 The first matching warning stays in the report. Its `expectation.span` points back to the
 prefix. Strict checks and `next` skip it. Scores and evaluation still count it.
+`preview --review`, the playground's Lint panel and VS Code mark a match as
+**Expected** and show its reason. To include the same bounded excerpt in a
+custom view, use `lint(source, { includeExpectationReason: true })` and read
+`expectation.reason`. The default result keeps only the span.
 If the checks finish without finding the warning on that target, `W_EXPECT_UNFULFILLED`
 points to the prefix. A work limit that prevents a conclusion is reported in
 `coverage` under `annotation` with `reason: "plan-budget"` and the affected codes.
+`validate` also shows these skips on stderr. Its JSON result and the MCP `validate`
+result include the corresponding `coverage.families` entry only when expectations
+could not be judged. A skip alone does not fail strict validation.
 Delete a stale prefix after changing the design, including after `finish`.
 Plan JSON v1 omits these prefixes and reports them in
 [`dropped[]`](language-reference.md) with `annotation: "expect"`.

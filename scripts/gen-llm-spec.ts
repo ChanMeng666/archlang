@@ -1013,8 +1013,7 @@ export function renderLlmSpec(examples: Record<string, string>): string {
 
 # ArchLang in one prompt
 
-ArchLang compiles a declarative \`.arch\` source file into a floor-plan drawing: deterministic and
-self-correcting (every error carries a machine code and a \`fix\`).
+ArchLang compiles declarative \`.arch\` files to floor plans deterministically. Every error has a machine code and a \`fix\`.
 
 ## The 7 rules that matter
 
@@ -1029,8 +1028,8 @@ self-correcting (every error carries a machine code and a \`fix\`).
 
 ## Start here: rooms first
 
-Write the rooms (a corridor is a room), derive every wall, and host each
-opening by the rooms it joins. This plan compiles and lints clean:
+Write rooms (including corridors), derive walls and host openings by the rooms they join.
+This plan compiles and lints clean:
 
 \`\`\`arch
 ${LEAD_EXAMPLE}
@@ -1082,9 +1081,8 @@ ${CONTROL_MARK}${ENUMS_MARK}
 
 ## CLI loop
 
-Every command takes \`--json\` (structured result on **stdout**, human messages on **stderr**) and
-reads a file or stdin (\`-\`; not \`edit\`/\`watch\`). Exit codes: ${exitLines}.
-Every \`arch\` in this spec means the \`archlang\` CLI: coreutils owns \`arch\` on Linux, macOS and Git Bash.
+Commands take \`--json\` (result on **stdout**, messages on **stderr**) and read a file or stdin (\`-\`; not \`edit\`/\`watch\`). Exit codes: ${exitLines}.
+Here \`arch\` means \`archlang\`. Coreutils owns \`arch\` on Linux, macOS and Git Bash.
 
 ${cliLines}
 

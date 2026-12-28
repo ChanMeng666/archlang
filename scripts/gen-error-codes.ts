@@ -276,10 +276,12 @@ const owners: readonly [readonly ElementKind[], readonly string[]][] = [
 
 export function renderExpectationTargets(): string {
   const lines: string[] = [];
+  const unused = new Set(ERROR_CODES.filter((c) => c.startsWith("W_")));
   for (const [kinds, codes] of owners) {
     for (const code of codes) {
       const category = LINT_CODE_CATEGORIES[code];
       if (ERROR_CATALOG[code]?.severity !== "warning" || !category || category === "correctness") continue;
+      unused.delete(code);
       lines.push(`  ${code}: [${kinds.map((k) => JSON.stringify(k)).join(", ")}],`);
     }
   }
@@ -287,6 +289,11 @@ export function renderExpectationTargets(): string {
 const targets: Readonly<Record<string, readonly string[]>> = {
 ${lines.join("\n")}
 };
+
+// A known but ineligible warning is not a spelling mistake.
+export const EXPECTABLE_CODES = Object.keys(targets);
+export const NON_ELEMENT_CODES = new Set(${JSON.stringify([...unused].filter((c) => LINT_CODE_CATEGORIES[c] && LINT_CODE_CATEGORIES[c] !== "correctness"))});
+export const INELIGIBLE_WARNINGS = new Set(${JSON.stringify([...unused])});
 
 export function expectationTargets(code: string): readonly string[] | undefined {
   return Object.hasOwn(targets, code) ? targets[code] : undefined;

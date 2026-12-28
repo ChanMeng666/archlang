@@ -65,7 +65,10 @@ export function renderLint(
           ? `<button class="diag-apply" type="button" data-i="${i}" title="${escapeHtml(prosePlain(best.title))}">Apply fix</button>`
           : "";
         const hint = d.hints?.length ? `<span class="hint">${proseHtml(d.hints[0]!)}</span>` : "";
-        return `<div class="lintrow" data-i="${i}"><code>${d.code}</code> ${proseHtml(d.message)}${hint}${apply}</div>`;
+        const expected = d.expectation
+          ? `<strong>Expected</strong>${d.expectation.reason ? ` (${escapeHtml(d.expectation.reason)})` : ""} — `
+          : "";
+        return `<div class="lintrow" data-i="${i}"><code>${d.code}</code> ${expected}${proseHtml(d.message)}${hint}${apply}</div>`;
       })
       .join("");
   return lintDiags;

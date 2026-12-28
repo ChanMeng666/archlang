@@ -173,7 +173,7 @@ export interface Diagnostic {
    */
   expected?: string[];
   /** Source prefix that predicted this warning, in the same file. */
-  expectation?: { span: Span };
+  expectation?: { span: Span; reason?: string };
   /** The offset (UTF-16 code units, as {@link Span}) of the token {@link expected} describes, when the diagnostic is spanned
    *  elsewhere (a missing clause is spanned on its statement; card AF4). Append-only field. */
   expectedAt?: number;

@@ -86,14 +86,14 @@ export function codeDescription(code: string | undefined, support?: DiagnosticOp
 export function publishableFixes(documentLength: number) {
   let items = 1024;
   let units = 32_768;
-  return (fixes: Fixes, marker?: { message: string; hints?: readonly string[] }): boolean => {
+  return (fixes: Fixes, marker?: Marker): boolean => {
     // A rejected group leaves both allowances available to later diagnostics.
     let groupItems = fixes.length;
     let groupUnits = 0;
     if (groupItems > items) return false;
     // Each action echoes the marker. Diagnostic data itself only adds the fixes.
     if (marker) {
-      let length = marker.message.length;
+      let length = marker.message.length + expectationLabel(marker).length;
       for (const hint of marker.hints ?? []) length += "\nhelp: ".length + hint.length;
       groupUnits += length * fixes.length;
     }
@@ -113,13 +113,23 @@ export function publishableFixes(documentLength: number) {
   };
 }
 
+interface Marker {
+  message: string;
+  hints?: readonly string[];
+  expectation?: { reason?: string };
+}
+
+function expectationLabel(d: Marker): string {
+  return d.expectation ? `Expected${d.expectation.reason ? ` (${d.expectation.reason})` : ""} — ` : "";
+}
+
 /**
  * A diagnostic's message as the editor shows it: the message, then each hint on its own line,
  * `help: <hint>`, the words `archlang validate` prints after `= ` (`formatDiagnostic`), so an
  * `E_UNKNOWN_REF` carries the CLI's "did you mean" (RM9.53).
  */
-export function messageWithHints(d: { message: string; hints?: readonly string[] }): string {
-  return [d.message, ...(d.hints ?? []).map((h) => `help: ${h}`)].join("\n");
+export function messageWithHints(d: Marker): string {
+  return [expectationLabel(d) + d.message, ...(d.hints ?? []).map((h) => `help: ${h}`)].join("\n");
 }
 
 /** The server already has a line index. A standalone request builds one at most once. */

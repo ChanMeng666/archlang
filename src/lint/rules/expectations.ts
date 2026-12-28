@@ -58,6 +58,28 @@ export const expectUnfulfilled: LintRule = {
   check: () => [],
 };
 
+// These checks (including their helpers) do not read ctx.rules. Built-in
+// profiles also share the tolerance used to prepare the storey. Keep new
+// codes on the probing path until their dependencies have been audited.
+const PROFILE_INDEPENDENT = new Set([
+  "W_FIXTURE_WRONG_ROOM",
+  "W_ALIAS_MATCH",
+  "W_DIM_INSIDE",
+  "W_STAIR_UNMATCHED",
+  "W_DIM_OVERLAP",
+  "W_OUTDOOR_OVERLAPS_ROOM",
+  "W_BALCONY_NO_DOOR",
+  "W_FOOTPRINT_TRANSPOSED",
+  "W_SHAFT_FOOTPRINT_MISMATCH",
+  "W_FURNITURE_ON_VOID",
+  "W_DIM_THICKNESS_UNPLACED",
+  "W_EXTERIOR_DOOR_ONTO_ROOF",
+  "W_SEAT_FACING_WALL",
+  "W_WALL_OUTSIDE_SHELL",
+  "W_OPENING_LONGER_THAN_WALL",
+  "W_STAIR_DIR_MISMATCH",
+]);
+
 interface Unit extends ExpectedWarning {
   level?: number;
   matched: boolean;
@@ -81,6 +103,7 @@ export function checkExpectations(
   rules: readonly LintRule[],
   notes: readonly SkipNote[],
   roomNames: RoomNames,
+  includeReason: boolean,
   probe: (
     profile: string | undefined,
     checksFor: (level?: number) => readonly LintRule[],
@@ -142,25 +165,36 @@ export function checkExpectations(
       if (mark) {
         u.last = findings;
         d.expectation = { span: { ...u.prefix.span } };
+        if (includeReason) d.expectation.reason = echoName(u.prefix.reason).replace(/\s+/gu, " ").trim();
       }
     }
   };
   for (const report of reports.values()) visit(report, true);
+  // A caller override may have changed even the storey tolerance. Require
+  // one complete built-in check before reusing a profile-independent result.
+  let covered = reports.has(undefined) || LINT_PROFILE_NAMES.some((name) => reports.has(name));
+  const needed = (code: string) => pending.has(code) && (!covered || !PROFILE_INDEPENDENT.has(code));
   const budget = { left: MAX_EVAL_STEPS };
   for (const profile of [undefined, ...LINT_PROFILE_NAMES]) {
     if (!pending.size) return;
     if (reports.has(profile)) continue;
-    const checks = rules.filter((rule) => rule.codes.some((code) => pending.has(code)));
+    const checks = rules.filter((rule) => rule.codes.some(needed));
+    if (!checks.length) break;
     // Prepay the building and context reads and a visit per element and selected
     // rule. The rules' own step meters draw from the very same remaining total.
     const reservation = meterStorey(budget, 0, () => chargeSteps(size * (2 + checks.length)));
-    if (reservation.stop) return [...pending.keys()];
+    if (reservation.stop) {
+      // Preserve conclusions already reached for independent checks.
+      for (const [code, floors] of pending) if (needed(code)) floors.clear();
+      break;
+    }
     // Only a passing stair can be reported on a different floor from its owner.
     const checksFor = (level?: number) =>
       checks.filter((rule) =>
         rule.codes.some((code) => (code === "W_STAIR_NO_VOID" ? pending.has(code) : pending.get(code)?.has(level))),
       );
     visit(probe(profile, checksFor, budget), false);
+    covered = true;
   }
   if (!pending.size) return;
 

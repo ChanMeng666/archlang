@@ -16,6 +16,8 @@ import {
   lintReport,
   lintWithCoverage,
   LINT_PROFILE_NAMES,
+  LINT_PROFILES,
+  DEFAULT_RULESET,
   makeVirtualWorld,
   planFromJson,
   planToJson,
@@ -23,6 +25,7 @@ import {
   repair,
   taste,
 } from "../src/index.js";
+import { reviewSheetAndWarnings } from "../src/cli/review.js";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { storeyAllowance } from "../src/lint/storey-allowance.js";
@@ -48,6 +51,25 @@ const start = small.indexOf(prefix);
 const span = { start, end: start + prefix.length };
 
 describe("expect syntax", () => {
+  it("names the rejected code and suggests a real spelling only for a typo", () => {
+    const bad = (word: string) => compile(small.replace(code, word)).diagnostics[0]!;
+    const typo = bad("W_ROOM_TOO_SMAL");
+    expect(typo.message).toContain("W_ROOM_TOO_SMAL");
+    expect(typo.hints).toContain("did you mean `W_ROOM_TOO_SMALL`?");
+    const corrected = small.replace(code, "W_ROOM_TOO_SMAL").replace("W_ROOM_TOO_SMAL", typo.hints![0]!.split("`")[1]!);
+    expect(compile(corrected).errors).toEqual([]);
+    expect(matches(corrected)).toMatchObject([{ code }]);
+    const whole = bad("W_NO_ENTRANCE");
+    expect(whole.message).toMatch(/W_NO_ENTRANCE.*whole plan.*element/);
+    expect(whole.hints?.join(" ") ?? "").not.toContain("did you mean");
+    for (const name of ["W_DIM_TEXT_MISMATCH", "W_ROOM_OVERLAP", "E_ROOM_SIZE"]) {
+      const rejected = bad(name);
+      expect(rejected.message).toContain(name);
+      expect(rejected.hints?.join(" ") ?? "").not.toContain("did you mean");
+    }
+    expect(bad("W_" + "A".repeat(60000)).message.length).toBeLessThan(300);
+  });
+
   it.each([
     ["expect W_ROOM_TOO_SMALL room", "room"],
     ["expect W_ROOM_TOO_SMALL reason 42", "42"],
@@ -384,6 +406,28 @@ describe("the primary reporting unit", () => {
     ]);
   });
 
+  it("shows the reason in review marks and the legend, leaving the warning text alone", () => {
+    const source = small.replace("Store", "库房 <North> & East");
+    const review = reviewSheetAndWarnings(source);
+    if ("kind" in review) throw new Error(review.kind);
+    expect(review.sheet.marks).toMatchObject([
+      { code, message: expect.stringContaining("Expected (库房 <North> & East)") },
+    ]);
+    expect(review.sheet.svg).toContain("Expected (库房 &lt;North&gt; &amp; East)");
+    expect(review.warnings[0]!.message).toBe(lint(twin)[0]!.message);
+    expect(lint(source)[0]!.expectation).not.toHaveProperty("reason");
+    expect(reviewSheetAndWarnings(twin)).toMatchObject({ sheet: { marks: [{ message: lint(twin)[0]!.message }] } });
+  });
+
+  it("bounds the optional reason for displays, including JSON used by code actions", () => {
+    const source = small.replace("Store", "北".repeat(60000));
+    const [d] = lint(source, { includeExpectationReason: true });
+    const reason = "北".repeat(200) + "…";
+    expect(d?.expectation?.reason).toBe(reason);
+    expect(diagnosticToJson(source, d!).expectation?.reason).toBe(reason);
+    expect(lint(source)[0]!.expectation).not.toHaveProperty("reason");
+  });
+
   it("does not multiply a large reason in the report", () => {
     const source = plan(
       `for i in 0..64 { expect ${code} reason "${"x".repeat(60000)}" room at (i*5000,0) size 1500x2000 }`,
@@ -402,6 +446,95 @@ describe("any built-in ruleset, one pass each", () => {
     expect(result.coverage?.families.flatMap((f) => f.skipped ?? [])).toContainEqual(
       expect.objectContaining({ reason: "single-storey" }),
     );
+  });
+
+  it("shares the storey tolerance only across built-ins and runs a built-in after a custom pass", () => {
+    for (const profile of Object.values(LINT_PROFILES))
+      expect(profile.tolMm ?? DEFAULT_RULESET.tolMm).toBe(DEFAULT_RULESET.tolMm);
+    const rule = LINT_RULES.find((r) => r.codes.includes("W_ALIAS_MATCH"))!;
+    const spy = vi.spyOn(rule, "check");
+    try {
+      const input = stale.replace(code, "W_ALIAS_MATCH");
+      expect(lint(input, { ruleset: { tolMm: DEFAULT_RULESET.tolMm + 1 } })).toMatchObject([{ code: miss }]);
+      expect(spy.mock.calls.map(([ctx]) => ctx.rules.tolMm)).toEqual([
+        DEFAULT_RULESET.tolMm + 1,
+        DEFAULT_RULESET.tolMm,
+      ]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  const fixedTargets = {
+    room: "room at (0,0) size 5000x3000",
+    dim: "dim (0,0)->(3000,0) offset 500",
+    stair: "stair at (500,900) size 900x3600 dir up",
+    wall: "wall exterior thickness 100 {(0,0) (4000,0)}",
+    door: "door on w at 900 width 1000",
+    outdoor: "outdoor patio at (0,0) size 2000x2000",
+    furniture: "furniture sofa at (0,0) size 2000x800",
+  };
+  it.each([
+    ["W_FIXTURE_WRONG_ROOM", "furniture"],
+    ["W_ALIAS_MATCH", "room"],
+    ["W_DIM_INSIDE", "dim"],
+    ["W_STAIR_UNMATCHED", "stair"],
+    ["W_DIM_OVERLAP", "dim"],
+    ["W_OUTDOOR_OVERLAPS_ROOM", "outdoor"],
+    ["W_BALCONY_NO_DOOR", "outdoor"],
+    ["W_FOOTPRINT_TRANSPOSED", "furniture"],
+    ["W_SHAFT_FOOTPRINT_MISMATCH", "stair"],
+    ["W_FURNITURE_ON_VOID", "furniture"],
+    ["W_DIM_THICKNESS_UNPLACED", "wall"],
+    ["W_EXTERIOR_DOOR_ONTO_ROOF", "door"],
+    ["W_SEAT_FACING_WALL", "furniture"],
+    ["W_WALL_OUTSIDE_SHELL", "wall"],
+    ["W_OPENING_LONGER_THAN_WALL", "door"],
+    ["W_STAIR_DIR_MISMATCH", "stair"],
+  ] as const)("checks %s only once across built-in profiles", (warning, kind) => {
+    const head = kind === "door" ? "wall id=w exterior thickness 100 {(0,0) (4000,0)}" : "";
+    const input = plan(`${head} expect ${warning} reason "test" ${fixedTargets[kind]}`);
+    expect(compile(input).errors).toEqual([]);
+    const rule = LINT_RULES.find((r) => r.codes.includes(warning))!;
+    const original = rule.check;
+    const spy = vi.spyOn(rule, "check").mockImplementation((ctx) => {
+      const copy = Object.create(ctx, {
+        rules: {
+          get() {
+            throw new Error("rule read the profile");
+          },
+        },
+      });
+      return original(copy);
+    });
+    try {
+      expect(misses(input)).toHaveLength(1);
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("a skipped profile-dependent check does not hide an established miss", () => {
+    const rule = LINT_RULES.find((r) => r.codes.includes(code))!;
+    const original = rule.check;
+    const spy = vi.spyOn(rule, "check").mockImplementation((ctx) => {
+      const budget = ctx.building.planSteps;
+      if (budget) storeyAllowance(budget).take(budget.left);
+      return original(ctx);
+    });
+    try {
+      const source = plan(`${prefix} ${fixedTargets.room} expect W_DIM_OVERLAP reason "test" ${fixedTargets.dim}`);
+      const r = lintWithCoverage(source);
+      expect(r.diagnostics.filter((d) => d.code === miss)).toMatchObject([
+        { message: expect.stringContaining("W_DIM_OVERLAP") },
+      ]);
+      expect(r.coverage?.families.flatMap((f) => f.skipped ?? [])).toContainEqual(
+        expect.objectContaining({ reason: "plan-budget", codes: [miss, code] }),
+      );
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("bounds rule visits and charged steps across storeys independently of the prefix count", () => {
@@ -542,6 +675,69 @@ describe("any built-in ruleset, one pass each", () => {
       spy.mockRestore();
     }
   });
+
+  it.each(["plain", "stage", "graph", "intent", "MCP"])(
+    "reports unjudged expectations in strict validation (%s)",
+    async (mode) => {
+      const rule = LINT_RULES.find((r) => r.codes.includes(code))!;
+      const original = rule.check;
+      const spy = vi.spyOn(rule, "check").mockImplementation((ctx) => {
+        const budget = ctx.building.planSteps;
+        if (budget) storeyAllowance(budget).take(budget.left);
+        return original(ctx);
+      });
+      const expected = {
+        ok: true,
+        next: null,
+        diagnostics: [],
+        coverage: {
+          families: expect.arrayContaining([
+            expect.objectContaining({
+              family: "annotation",
+              skipped: expect.arrayContaining([
+                expect.objectContaining({
+                  reason: "plan-budget",
+                  codes: [miss, code],
+                  why: expect.stringContaining("expectations"),
+                }),
+              ]),
+            }),
+          ]),
+        },
+      };
+      try {
+        if (mode === "MCP") {
+          const { call, connect } = await import("../packages/mcp/test/helpers.js");
+          const client = await connect();
+          try {
+            expect(await call(client, "validate", { source: stale, strict: true })).toMatchObject(expected);
+            expect(await call(client, "validate", { source: small, strict: true })).not.toHaveProperty("coverage");
+          } finally {
+            await client.close();
+          }
+          return;
+        }
+        const args = ["validate", "-", "--strict"];
+        if (mode === "stage") args.push("--stage", "drafting");
+        if (mode === "intent" || mode === "graph") {
+          const path = join(mkdtempSync(join(tmpdir(), "arch-expect-")), "check.json");
+          writeFileSync(path, JSON.stringify(mode === "intent" ? { rooms: 1 } : { a: [] }));
+          args.push("--" + mode, path);
+        }
+        const r = await runArch([...args, "--json"], { input: stale });
+        expect(r.status, r.stderr).toBe(0);
+        expect(JSON.parse(r.stdout)).toMatchObject(expected);
+        const human = await runArch(args, { input: stale });
+        expect(human.stderr).toContain("expectations were not judged");
+        expect(human.stderr).toContain(code);
+        expect(JSON.parse((await runArch([...args, "--json"], { input: small })).stdout)).not.toHaveProperty(
+          "coverage",
+        );
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
 
   it("keeps a checked miss when the same rule ran out of work on another floor", () => {
     const source = plan(
