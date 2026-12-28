@@ -3,17 +3,20 @@ import { readFileSync } from "node:fs";
 import { describe, doorLeaves, resolvePlan } from "@chanmeng666/archlang";
 import { isDirectRun } from "../../scripts/direct-run.ts";
 import { ABOVE_FLOOR, NOT_IN_THE_WAY } from "../turning-space/turning_space.mjs";
-import { MAX_ITEMS, box, connected, contains, overlaps, threshold } from "./passage.mjs";
+import { MAX_ITEMS, bedside, box, connected, contains, mm, overlaps, threshold } from "./passage.mjs";
 
+// The public package does not export the catalogue layer flags. The test checks
+// this list against every overhead and clear-of-floor category, including TVs.
+export const HANGING = Object.freeze([...ABOVE_FLOOR, "tv"]);
 const validId = (s) => typeof s === "string" && s.length > 0 && s.length <= 96;
 const length = (n) => Number.isFinite(n) && n > 0 && n <= 2 ** 25;
 const clear = Object.freeze({ status: "clear" });
 const blocked = (reason, by) => ({ status: "blocked", reason, ...(by && { by }) });
-const unknown = (reason) => ({ status: "unverified", reason });
-const unchecked = ["equipment sweeps", "maintenance space", "headroom", "door hardware and other leaves"];
+const unknown = (reason, by) => ({ status: "unverified", reason, ...(by && { by }) });
+const unchecked = ["equipment sweeps", "maintenance space", "headroom", "door hardware"];
 
-function missing(reason) {
-  const row = unknown(reason);
+function missing(reason, by) {
+  const row = unknown(reason, by);
   return { static: row, swing: row, zone: row, route: row, unverified: ["entry sweep", ...unchecked] };
 }
 
@@ -21,11 +24,33 @@ const record = (o) =>
   o !== null && typeof o === "object" && [Object.prototype, null].includes(Object.getPrototypeOf(o));
 
 function validate(request) {
-  const fields = ["level", "bed", "side", "widthMm", "depthMm", "doorState", "clearWidthMm", "entry", "heights"];
+  const fields = [
+    "level",
+    "bed",
+    "side",
+    "widthMm",
+    "depthMm",
+    "doorState",
+    "clearWidthMm",
+    "entry",
+    "bodyHeightMm",
+    "heights",
+  ];
   if (!record(request)) throw new TypeError("Expected a request");
   for (const key in request)
     if (!Object.hasOwn(request, key) || !fields.includes(key)) throw new RangeError("Unknown request field");
-  const { level, bed, side, widthMm, depthMm, doorState, clearWidthMm, entry, heights = {} } = request;
+  const {
+    level,
+    bed,
+    side,
+    widthMm,
+    depthMm,
+    doorState,
+    clearWidthMm,
+    entry,
+    bodyHeightMm = clearWidthMm,
+    heights = {},
+  } = request;
   if (
     !Number.isSafeInteger(level) ||
     !validId(bed) ||
@@ -37,8 +62,9 @@ function validate(request) {
     !length(clearWidthMm)
   )
     throw new RangeError("Supply the level, bed, side, zone dimensions, door state, clear width and entry");
+  if (!length(bodyHeightMm)) throw new RangeError("Supply a positive body height in mm");
   if (!record(heights)) throw new TypeError("Expected height ranges");
-  return { level, bed, side, widthMm, depthMm, doorState, clearWidthMm, entry, heights };
+  return { level, bed, side, widthMm, depthMm, doorState, clearWidthMm, entry, bodyHeightMm, heights };
 }
 
 function footprint({ at, size }) {
@@ -54,8 +80,8 @@ function rectangle(rings) {
   const ys = edges.map((e) => e.a.y);
   const floor = box(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys));
   for (const { a, b } of edges) {
-    if (a.x === b.x && (a.x === floor.left || a.x === floor.right)) continue;
-    if (a.y === b.y && (a.y === floor.top || a.y === floor.bottom)) continue;
+    if (a.x === b.x && (mm(a.x) === floor.left || mm(a.x) === floor.right)) continue;
+    if (a.y === b.y && (mm(a.y) === floor.top || mm(a.y) === floor.bottom)) continue;
     return null;
   }
   return floor;
@@ -63,23 +89,9 @@ function rectangle(rings) {
 
 // Left and right are local to the upright bed, before reflection and rotation.
 // The resolved footprint already has its final plan dimensions.
-function bedside(bed, { side, widthMm, depthMm }) {
-  const b = footprint(bed);
-  const x = (b.left + b.right) / 2;
-  const y = (b.top + b.bottom) / 2;
-  const half = widthMm / 2;
+function bedEdge(bed, side) {
   const left = (side === "left") !== !!bed._mirror;
-  const edge = ["left", "top", "right", "bottom"][((bed.rotate ?? 0) / 90 + (left ? 0 : 2)) % 4];
-  switch (edge) {
-    case "left":
-      return box(b.left - depthMm, y - half, b.left, y + half);
-    case "right":
-      return box(b.right, y - half, b.right + depthMm, y + half);
-    case "top":
-      return box(x - half, b.top - depthMm, x + half, b.top);
-    case "bottom":
-      return box(x - half, b.bottom, x + half, b.bottom + depthMm);
-  }
+  return ["left", "top", "right", "bottom"][((bed.rotate ?? 0) / 90 + (left ? 0 : 2)) % 4];
 }
 
 // Host measurements are keyed by resolved id on this floor. No catalogue height is assumed.
@@ -87,7 +99,7 @@ function inventory(elements, heights) {
   const pieces = new Map();
   for (const e of elements) {
     if (e.kind !== "furniture") continue;
-    const hanging = ABOVE_FLOOR.includes(e.category);
+    const hanging = HANGING.includes(e.category);
     if (!hanging && NOT_IN_THE_WAY.includes(e.category)) continue;
     pieces.set(e.id, { id: e.id, bounds: footprint(e), hanging });
   }
@@ -110,7 +122,7 @@ function inventory(elements, heights) {
 }
 
 // Show one pair, preferring a proven collision over missing heights over separated projections.
-function collisions(pieces) {
+function collisions(pieces, floor) {
   let finding = clear;
   for (const [i, a] of pieces.entries()) {
     for (let j = 0; j < i; j++) {
@@ -128,7 +140,8 @@ function collisions(pieces) {
       if (finding.status === "clear") finding = { ...clear, ...evidence };
     }
   }
-  return finding;
+  const outside = pieces.find((p) => !contains(floor, p.bounds));
+  return outside ? unknown("outside net floor", outside.id) : finding;
 }
 
 function span(a, b) {
@@ -143,15 +156,56 @@ function sweeps({ hinge, farJamb, leafEnd, radius }, b) {
   return Math.hypot(dx, dy) < radius;
 }
 
-function operation(zone, floor, standing, parked) {
-  if (!contains(floor, zone)) return blocked("outside net floor");
-  const hit = standing.find((p) => overlaps(zone, p.bounds));
-  if (hit) return blocked("occupied", hit.id);
-  if (!parked) return unknown("unmeasured leaf");
-  return parked.some((b) => overlaps(zone, b)) ? blocked("parked leaf") : clear;
+// Standing pieces always reach the floor. For hanging pieces, contact with
+// the top of the host's required volume leaves that volume clear.
+function obstacles(pieces, height) {
+  const standing = [];
+  const low = [];
+  const uncertain = [];
+  for (const p of pieces) {
+    if (!p.hanging) standing.push(p);
+    else if (!p.z) uncertain.push(p);
+    else if (p.z[0] < height) low.push(p);
+  }
+  return { standing, low, uncertain };
 }
 
-function arrival(facts, door, request, floor, standing, parked, zone) {
+function operation(zone, floor, { standing, low, uncertain }, parked) {
+  if (!contains(floor, zone)) return blocked("outside net floor");
+  const covers = (p) => overlaps(zone, p.bounds);
+  const hit = standing.find(covers) ?? low.find(covers);
+  if (hit) return blocked("occupied", hit.id);
+  if (parked?.some((b) => overlaps(zone, b))) return blocked("parked leaf");
+  const hanging = uncertain.find(covers);
+  if (hanging) return unknown("missing height", hanging.id);
+  return parked ? clear : unknown("unmeasured leaf");
+}
+
+// First try avoiding every hanging footprint. If that fails, adding low pieces
+// before unknown ones makes the first lost connection diagnostic: a measured
+// obstruction is decisive even when a different piece has no height.
+function passage(floor, crossing, destination, { standing, low, uncertain }, parked, width) {
+  const base = [...standing.map((p) => p.bounds), ...parked];
+  const hanging = [...low, ...uncertain];
+  const bounds = [...base, ...hanging.map((p) => p.bounds)];
+  const walk = (n) => connected(floor, crossing, destination, bounds.slice(0, base.length + n), width);
+  const reached = walk(hanging.length);
+  if (reached) return { ...clear, reached };
+  if (!hanging.length || !walk(0)) return { ...blocked("no clear passage"), reached: null };
+  // Connectivity is monotone in the prefix length. At most five more
+  // searches for a 32-item inventory. Report one witness in source order.
+  let lo = 0;
+  let hi = hanging.length;
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (walk(mid)) lo = mid;
+    else hi = mid;
+  }
+  const by = hanging[lo].id;
+  return { ...(lo < low.length ? blocked("no clear passage", by) : unknown("missing height", by)), reached: null };
+}
+
+function arrival(facts, door, request, floor, furniture, parked, destination) {
   const { entry, doorState, clearWidthMm } = request;
   if (!door) return unknown("missing entry");
   const access = facts.access;
@@ -169,11 +223,11 @@ function arrival(facts, door, request, floor, standing, parked, zone) {
     reading.clear_width_mm === undefined
   )
     return unknown("unverified entrance");
-  const spare = edge.estimatedClearWidth - clearWidthMm;
+  const spare = mm(edge.estimatedClearWidth - clearWidthMm);
   const evidence = {
     entry,
     clearWidthMm,
-    estimatedMm: edge.estimatedClearWidth,
+    estimatedMm: mm(edge.estimatedClearWidth),
     entryMarginMm: spare,
     doorwayMm: reading.clear_width_mm,
     approachBlockedBy: reading.approach.blocked_by?.id ?? null,
@@ -185,9 +239,11 @@ function arrival(facts, door, request, floor, standing, parked, zone) {
   if (parked?.length !== 1) return { ...unknown("no single measured entry leaf"), ...evidence };
   const crossing = threshold(door, floor, spare, clearWidthMm);
   if (!crossing) return { ...unknown("entry off floor"), ...evidence };
-  const obstacles = [...standing.map((p) => p.bounds), ...parked];
-  const reached = connected(floor, crossing, zone, obstacles, clearWidthMm);
-  return { ...(reached ? clear : blocked("no clear passage")), ...evidence, start: crossing.start, reached };
+  return {
+    ...passage(floor, crossing, destination, furniture, parked, clearWidthMm),
+    ...evidence,
+    start: crossing.start,
+  };
 }
 
 export function checkBedAccess(source, options) {
@@ -205,7 +261,8 @@ export function checkBedAccess(source, options) {
   if (!ir) return missing("missing level");
   if (ir.elements.length > MAX_ITEMS) return missing("inventory budget");
   const target = ir.elements.find((e) => e.kind === "furniture" && e.id === bed);
-  if (!target || !["bed", "double_bed"].includes(target.category)) return missing("missing bed");
+  if (!target) return missing("missing bed");
+  if (!["bed", "double_bed"].includes(target.category)) return missing("unsupported bed category", bed);
   const shell = ir.walls[0];
   if (
     ir.walls.length !== 1 ||
@@ -219,23 +276,22 @@ export function checkBedAccess(source, options) {
   const facts = summary.levels ? summary.levels.find((s) => s.level === level) : summary;
   if (!summary.ok || !facts || facts.rooms.length !== 1) return missing("need one room");
   const floor = rectangle(facts.quantities?.rooms[0]?.net_floor_rings);
-  if (!floor || !contains(floor, footprint(target))) return missing("bed or rectangular net floor unverified");
+  if (!floor) return missing("rectangular net floor unverified");
+  const bedBox = footprint(target);
+  if (!contains(floor, bedBox)) return missing("outside net floor", bed);
   const pieces = inventory(ir.elements, heights);
-  const standing = pieces.filter((p) => !p.hanging);
-  const zone = bedside(target, request);
+  const furniture = obstacles(pieces, request.bodyHeightMm);
+  const { zone, destination } = bedside(bedBox, bedEdge(target, request.side), request);
+  const unverifiedDoors = ir.elements.filter((e) => e.kind === "door" && e.id !== entry).map((e) => e.id);
   const door = ir.elements.find((e) => e.kind === "door" && e.id === entry);
   const host = door?.host;
   const leaves = host && (host.a.x === host.b.x || host.a.y === host.b.y) ? doorLeaves(door) : [];
   const parked = leaves.length ? leaves.map((l) => span(l.hinge, doorState === "open" ? l.leafEnd : l.farJamb)) : null;
-  const hit = standing.find((p) => leaves.some((l) => sweeps(l, p.bounds)));
+  const hit = furniture.standing.find((p) => leaves.some((l) => sweeps(l, p.bounds)));
   const overhead = pieces.find((p) => p.hanging && leaves.some((l) => sweeps(l, p.bounds)));
   const swing = parked
     ? {
-        ...(hit
-          ? blocked("entry sweep", hit.id)
-          : overhead
-            ? { ...unknown("overhead piece in sweep"), by: overhead.id }
-            : clear),
+        ...(hit ? blocked("entry sweep", hit.id) : overhead ? unknown("overhead piece in sweep", overhead.id) : clear),
         crossesZone: leaves.some((l) => sweeps(l, zone)),
         leaves: leaves.length,
       }
@@ -246,17 +302,19 @@ export function checkBedAccess(source, options) {
     entry,
     doorState,
     side: request.side,
-    footprint: footprint(target),
+    bodyHeightMm: request.bodyHeightMm,
+    footprint: bedBox,
     declaredSides: facts.furniture.find((f) => f.id === bed)?.clear?.sides ?? null,
-    static: collisions(pieces),
+    static: collisions(pieces, floor),
     swing,
     zone: {
-      ...operation(zone, floor, standing, parked),
+      ...operation(zone, floor, furniture, parked),
       widthMm: request.widthMm,
       depthMm: request.depthMm,
       bounds: zone,
     },
-    route: arrival(facts, door, request, floor, standing, parked, zone),
+    route: arrival(facts, door, request, floor, furniture, parked, destination),
+    unverifiedDoors,
     unverified: swing.status === "unverified" ? ["entry sweep", ...unchecked] : [...unchecked],
   };
 }

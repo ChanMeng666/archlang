@@ -29,7 +29,11 @@ side the host chose.
 
 The open leaf runs from the hinge at (0,2580) to (960,2580). Its estimated clear width
 is 960 − 60 = 900, exactly the requested width. With the door open, a clear
-900 mm square can go straight from centre (550,2100) to (3000,2100).
+900 mm square can go straight from centre (550,2100) to (3550,2100).
+Its right edge then touches the bed at x = 4000. The square spans
+x = 3100–4000 and y = 1650–2550, entirely inside the reserved area.
+Reaching the outer corner (3000,1500) with the centre would leave most
+of the square outside the area.
 
 | Trial | Static furniture | Entry swing | Bedside area | Passage |
 | --- | --- | --- | --- | --- |
@@ -64,52 +68,87 @@ console.log(report.zone, report.route);
 ```
 
 Use exact resolved ids on the selected level, including instance prefixes.
+The host accepts `bed` and `double_bed`. Other categories, including
+`bunk_bed`, `daybed`, `crib` and `hospital_bed`, give `unsupported bed category`.
+A missing id gives `missing bed`. The check reads the post-remodelling
+layout. Walls marked `status demolish` have already been removed.
 For a plan without level blocks use 1. `left` and `right` follow the upright
 bed through mirroring and rotation. Width runs along that side, centred,
 and depth runs outwards. The host chooses `open` or `closed` independently
 of any drawing angle. All dimensions must be positive and at most 2²⁵ mm.
 An invalid or extra term throws a usage error.
 
-Only `heights` is optional. Supply a map such as
-`{ work: [0, 900], hung: [1400, 2100] }` for the counter trial. Each measured
-interval starts at zero for standing furniture or above zero for a hanging
-piece, and ends higher. It applies to static furniture pairs only.
+Two optional terms control vertical comparisons.
+
+- `heights` maps furniture ids to measured [bottom, top] intervals in mm
+  above the floor, for example `{ work: [0, 900], hung: [1400, 2100] }`.
+  Each interval starts at zero for standing furniture or above zero for a
+  hanging piece, and ends higher. A wall-mounted `tv` can therefore sit
+  above a sideboard. Both intervals are needed to verify the separation.
+- `bodyHeightMm` gives the height to keep free over the square and the
+  reserved area. With only `clearWidthMm`, this host checks a cube of that
+  side length (900 mm here). The report shows the height used. Supply the
+  actual required height to check standing room under a hanging piece.
+  For example, at `bodyHeightMm: 1800` an underside at 1800 just clears
+  the volume. An underside at 1799 obstructs it. Ceiling headroom remains
+  unverified.
 
 ## What the four readings cover
 
 - **`static`** compares resolved furniture boxes on this floor. Two standing
   pieces with overlapping interiors collide. A projected overlap involving
   hanging furniture needs both height intervals. The report shows one pair,
-  giving priority to collision, then missing heights. The
-  [turning-space lists](../turning-space/turning_space.mjs) identify hanging
-  pieces and floor coverings. Rugs and carpets are left out.
+  giving priority to collision. A piece across or outside the net floor
+  boundary leaves the result unverified and `by` identifies it. The
+  [turning-space lists](../turning-space/turning_space.mjs) and the
+  wall-mounted TV follow the catalogue's overhead and clear-of-floor
+  categories. Rugs and carpets are left out.
 - **`swing`** compares the quarter-discs from `doorLeaves()` against standing
   furniture in either state. A hanging piece in the sweep leaves vertical
   clearance unverified. `crossesZone` records travel through the reserved
   area separately. A double door has two sectors. A pocket door has no
-  measured sector here.
-- **`zone`** checks the whole rectangle against the net floor from
-  `describe()`, standing furniture and the selected leaf in its parked
-  position. The bed stays in place. Touching an edge is clear.
+  measured sector here. `unverifiedDoors` lists each other door id on
+  this level. Only the selected door's sweep and parked position are checked.
+- **`zone`** checks the entire rectangle against the net floor, furniture
+  and the selected leaf in its parked position. A hanging piece below
+  the required height blocks the area. When the answer depends on an
+  unknown height, `by` names the piece and the status is `unverified`.
 - **`route`** assumes the requested state. A closed entrance blocks passage.
   For an open single hinged door, the host centres the access edge's estimated
-  clear span on the doorway. It checks a straight crossing from the outer
-  wall face to the first square inside the room. The square has sides of the
-  required width and stays aligned with the plan axes. Its centre must reach
-  some point of the zone, boundary included. Inside, the square must fit on
-  the floor and clear furniture and the parked leaf. The [passage check](passage.mjs)
-  connects clear horizontal and vertical strips at their limiting coordinates.
-  Equality counts. The doorway reading, approach obstacle, room-wide grid
-  bottleneck and declared side clearance are context. A room walk can start
-  at a different entrance. Only the selected opening and the local gaps
-  determine this route.
+  clear span on the doorway. The crossing starts at the outer wall face
+  and includes the reveal. Obstacles wholly outside that face do not affect
+  this route. The check covers no exterior approach.
+
+  Inside, an axis-aligned square of the required width must fit on the
+  floor and clear furniture and the parked leaf. At the destination one
+  edge rests against the chosen bed side. In each direction the square
+  must fit within the reserved span if that span is at least as wide as
+  the square. For a narrower span the square must cover it. For example,
+  reducing the depth to 400 mm still lets the 900 mm square stand at
+  (3550,2100), covering the last 400 mm next to the bed.
+
+  The [passage check](passage.mjs) tries a route avoiding all hanging
+  pieces of unknown height. A verified detour counts. If only ignoring
+  unknown heights allows passage, the result is `unverified`. To identify
+  one obstacle, the host considers measured low pieces first, then those
+  with missing heights, in source order within each group. `by` names
+  the piece at which the last route disappears.
+
+Plan coordinates and the entry margin are rounded to 0.000001 mm for
+comparison so equivalent decimal edges coincide. Touching counts as
+clear. On a 0.1 mm grid the 899.8 mm gap beside a 3100.2 mm screen
+admits 899.8 mm and blocks 899.801 mm. The entry comparison uses the
+access edge estimate (`estimatedMm`). The whole-mm doorway display
+(`doorwayMm`) may round 899.8 to 900. The doorway approach, room-wide
+grid bottleneck and declared side clearance are context. A room walk
+can start at a different entrance.
 
 The example handles one rectangular net floor in one closed straight shell
 on the selected storey, with walls, a room, doors, windows and furniture.
 It reports unsupported layouts and missing evidence as `unverified`.
 The source limit is 65,536 UTF-16 units, ids 96 units, with up to 32 levels,
 32 elements on the selected floor, 32 shell vertices and 32 net floor edges.
-Equipment sweeps, maintenance space, headroom, hardware and other leaves
+Equipment sweeps, maintenance space, ceiling headroom and door hardware
 stay on the unverified list. There is no motion simulation or lint threshold
 in this host. See the [tests](../../test/tools-bed-access.test.ts) for
 boundary cases and a second calculation on unit tiles.

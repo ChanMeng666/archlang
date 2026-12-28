@@ -1,9 +1,11 @@
 /** The bed access host separates static overlap, entry sweep, bedside floor and passage from a selected entrance (AF99). */
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { isClearOfFloor, isOverhead } from "../src/fixtures-catalog-facts.js";
+import { CATALOG_CATEGORIES } from "../src/fixtures-catalog.js";
 import { compile, lint } from "../src/index.js";
 // @ts-expect-error Checkout-only JavaScript example, resolved against the source package by Vitest.
-import { checkBedAccess, main } from "../tools/bed-access/check.mjs";
+import { HANGING, checkBedAccess, main } from "../tools/bed-access/check.mjs";
 // @ts-expect-error Checkout-only JavaScript example.
 import { connected } from "../tools/bed-access/passage.mjs";
 
@@ -58,7 +60,7 @@ it("keeps the measured 400 mm on the other side advisory, even with a real lint 
       doorwayMm: 900,
       entryMarginMm: 0,
       start: { left: 550, top: 2100, right: 550, bottom: 2100 },
-      reached: { x: 3000, y: 2100 },
+      reached: { x: 3550, y: 2100 },
     },
   });
   expect(report.unverified).toEqual(expect.arrayContaining(["equipment sweeps", "maintenance space"]));
@@ -251,6 +253,7 @@ it("rejects absent, invalid and extra host terms instead of supplying or ignorin
     { depthMm: -1 },
     { widthMm: 0 },
     { clearWidthMm: Infinity },
+    { bodyHeightMm: 0 },
     { entry: "x".repeat(60000) },
     { heights: { cot: [10, 0] } },
     { heights: { absent: [0, 1] } },
@@ -315,4 +318,166 @@ it("checks clear strips against walking a two-by-two tile square on integral flo
   }
   expect(passed).toBeGreaterThan(10);
   expect(128 - passed).toBeGreaterThan(10);
+});
+
+it("rejects touching just a corner of the bedside with the centre of a 900 mm square", () => {
+  const source = add(`furniture wardrobe id=a at (2500,1950) size 500x2150
+    furniture nightstand id=n at (3450,1100) size 550x400`);
+  // The inflated wardrobe ends at x=3450 and starts at y=1500. The nightstand
+  // starts at x=3000 and ends at y=1950. The corner (3000,1500) is a dead end.
+  expect(inspect(source)).toMatchObject({
+    static: { status: "clear" },
+    swing: { status: "clear" },
+    zone: { status: "clear" },
+    route: { status: "blocked", reached: null },
+  });
+});
+
+it("covers shallow or narrow zones from the bed edge instead of requiring the centre inside", () => {
+  expect(inspect(room, { depthMm: 400 }).route).toMatchObject({ status: "clear", reached: { x: 3550, y: 2100 } });
+  // A 400 mm wide strip runs y=1900..2300. The square must cover all of it.
+  const edge = add("furniture nightstand id=stop at (3100,1100) size 900x800");
+  expect(inspect(edge, { widthMm: 400, depthMm: 400 }).route.reached).toEqual({ x: 3550, y: 2350 });
+  expect(inspect(edge.replace("900x800", "900x801"), { widthMm: 400, depthMm: 400 }).route.status).toBe("blocked");
+});
+
+it("names hanging furniture when the only usable destination depends on its height", () => {
+  const source = add("furniture upper_cabinet id=hung at (3000,1500) size 1000x1200");
+  const missing = { status: "unverified", by: "hung" };
+  expect(inspect(source)).toMatchObject({ zone: missing, route: missing });
+  const low = { status: "blocked", by: "hung" };
+  expect(inspect(source, { heights: { hung: [300, 900] } })).toMatchObject({ zone: low, route: low });
+  const high = { status: "clear" };
+  expect(inspect(source, { bodyHeightMm: 1800, heights: { hung: [1800, 2100] } })).toMatchObject({
+    zone: high,
+    route: high,
+  });
+  expect(inspect(source, { bodyHeightMm: 1801, heights: { hung: [1800, 2100] } })).toMatchObject({
+    zone: low,
+    route: low,
+  });
+});
+
+it("uses a verified detour, distinguishes an unavoidable unknown from a known barrier and names the relevant id", () => {
+  const source = add(`furniture upper_cabinet id=elsewhere at (1500,100) size 100x100
+    furniture wall_cabinet id=across at (2000,100) size 600x3200`);
+  expect(inspect(source)).toMatchObject({
+    zone: { status: "clear" },
+    route: { status: "unverified", by: "across" },
+  });
+  expect(inspect(source.replace("600x3200", "600x3100")).route.status).toBe("clear");
+  expect(inspect(source, { heights: { across: [300, 900] } }).route).toMatchObject({ status: "blocked", by: "across" });
+  expect(inspect(source, { heights: { across: [2200, 2500] } }).route.status).toBe("clear");
+  expect(inspect(source, { clearWidthMm: 901 }).route.status).toBe("blocked");
+});
+
+it("tracks every overhead and clear-of-floor category in the compiler catalogue", () => {
+  const expected = CATALOG_CATEGORIES.filter((c) => isOverhead(c) || isClearOfFloor(c));
+  expect([...HANGING].sort()).toEqual(expected.sort());
+});
+
+const screen = add(`furniture sideboard id=low at (1200,100) size 1600x450
+    furniture tv id=screen at (1400,100) size 1200x80`);
+
+it("asks for heights for the wall-mounted TV over a low sideboard", () => {
+  expect(inspect(screen).static).toMatchObject({
+    status: "unverified",
+    reason: "missing height",
+    pair: ["low", "screen"],
+  });
+});
+
+it("accepts measured TV elevations and compares them with the low sideboard", () => {
+  const check = (bottom: number) => inspect(screen, { heights: { low: [0, 600], screen: [bottom, 1500] } });
+  expect(check(900).static).toMatchObject({ status: "clear", gapMm: 300 });
+  expect(check(599).static).toMatchObject({ status: "blocked", gapMm: -1 });
+});
+
+it("names a footprint across or beyond the inner face, and allows contact", () => {
+  const unit = (x: number) => add(`furniture wardrobe id=unit at (${x},3300) size 600x600`);
+  expect(inspect(unit(5300)).static.status).toBe("clear");
+  for (const x of [5600, 6200]) {
+    expect(inspect(unit(x)).static).toMatchObject({ status: "unverified", reason: "outside net floor", by: "unit" });
+  }
+  expect(inspect(room.replace("(4000,1100)", "(4500,1100)")).static.by).toBe("cot");
+  const outside = add("furniture counter id=street at (-1000,1650) size 900x900");
+  expect(inspect(outside).route.status).toBe("clear");
+});
+
+it("lists other door ids separately and uses the right hinge sector", () => {
+  const two = add("door id=second at (3000,0) width 960");
+  expect(inspect(two).unverifiedDoors).toEqual(["second"]);
+  expect(inspect(two, { entry: "second" }).unverifiedDoors).toEqual(["entry"]);
+  const source = add("furniture chair id=seat at (800,1700) size 100x100");
+  expect(inspect(source).swing.status).toBe("clear");
+  expect(inspect(source.replace("hinge left", "hinge right")).swing).toMatchObject({ status: "blocked", by: "seat" });
+});
+
+it("distinguishes unsupported bed categories from an absent bed", () => {
+  for (const category of ["bunk_bed", "daybed", "crib", "hospital_bed"]) {
+    expect(inspect(room.replace("bed id", category + " id")).route).toMatchObject({
+      status: "unverified",
+      reason: "unsupported bed category",
+    });
+  }
+  expect(inspect(room.replace("bed id", "double_bed id")).route.status).toBe("clear");
+});
+
+it("locates the right side after quarter turns and reaches a shallow strip from the correct axis", () => {
+  const turn = (deg: number) => room.replace("1500x2000", "1500x2000 rotate " + deg);
+  expect(inspect(turn(180), { side: "right" }).zone.bounds).toEqual({
+    left: 3000,
+    top: 1500,
+    right: 4000,
+    bottom: 2700,
+  });
+  for (const [deg, top, y] of [
+    [90, 3100, 3550],
+    [270, 700, 650],
+  ] as const) {
+    expect(inspect(turn(deg), { side: "right", depthMm: 400 })).toMatchObject({
+      zone: { status: "clear", bounds: { left: 4150, top, right: 5350, bottom: top + 400 } },
+      route: { status: "clear", reached: { y } },
+    });
+  }
+});
+
+it("checks the last of exactly 32 elements and reads the post-demolition room", () => {
+  const full = add(`for i in 0..27 { furniture counter at (1200+i*50,100) size 50x50 }
+    furniture wardrobe id=last at (3000,1500) size 1000x1200`);
+  expect(inspect(full).zone).toMatchObject({ status: "blocked", by: "last" });
+  const demolished = add("wall partition id=old thickness 100 status demolish { (2500,0) (2500,4200) }");
+  expect(inspect(demolished).route.status).toBe("clear");
+});
+
+it("accepts an exact 899.8 mm detour on a decimal grid and rejects a bigger square", () => {
+  const fractional = pinch(3100.2).replace("grid 1", "grid 0.1");
+  expect(inspect(fractional, { clearWidthMm: 899.8 }).route.status).toBe("clear");
+  expect(inspect(fractional, { clearWidthMm: 899.801 }).route.status).toBe("blocked");
+});
+
+it("uses the decimal doorway estimate even when the whole-mm doorway display rounds it up", () => {
+  const source = room
+    .replace("grid 1", "grid 0.1")
+    .replace("thickness 200", "thickness 200.2")
+    .replace("width 960", "width 959.8");
+  expect(inspect(source, { clearWidthMm: 899.8 }).route).toMatchObject({
+    status: "clear",
+    entryMarginMm: 0,
+    doorwayMm: 900,
+    estimatedMm: 899.8,
+    start: { left: 550 },
+  });
+  expect(inspect(source, { clearWidthMm: 899.801 }).route).toMatchObject({ status: "blocked", entryMarginMm: -0.001 });
+});
+
+it("keeps an unknown overhead footprint from hiding a measured obstruction at the inventory limit", () => {
+  const source = add(`for i in 0..27 { furniture upper_cabinet at (1200+i*50,100) size 50x50 }
+    furniture wall_cabinet id=last at (3000,1500) size 1000x1200`);
+  expect(inspect(source).route).toMatchObject({ status: "unverified", by: "last" });
+  expect(inspect(source, { heights: { last: [300, 900] } }).route).toMatchObject({ status: "blocked", by: "last" });
+  expect(inspect(source, { heights: { last: [900, 1800] } })).toMatchObject({
+    bodyHeightMm: 900,
+    route: { status: "clear" },
+  });
 });

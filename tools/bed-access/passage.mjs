@@ -3,7 +3,15 @@
 export const MAX_ITEMS = 32;
 
 // Closed rectangles in plan axes. Touching a boundary uses exactly the available clearance.
-export const box = (left, top, right, bottom) => ({ left, top, right, bottom });
+// A decimal grid step can leave two versions of the same edge (e.g. 3100.2).
+// Canonicalise derived coordinates before comparing them or inserting them into a Set.
+export const mm = (n) => Math.round(n * 1e6) / 1e6;
+export const box = (left, top, right, bottom) => ({
+  left: mm(left),
+  top: mm(top),
+  right: mm(right),
+  bottom: mm(bottom),
+});
 const inset = (b, d) => box(b.left + d, b.top + d, b.right - d, b.bottom - d);
 export const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 export const contains = (a, b) => a.left <= b.left && a.top <= b.top && a.right >= b.right && a.bottom >= b.bottom;
@@ -17,15 +25,34 @@ export function threshold(door, floor, spare, width) {
   const half = thickness / 2;
   const inside = inset(floor, width / 2);
   if (door.host.a.x === door.host.b.x) {
-    const face = x + half === floor.left ? inside.left : x - half === floor.right ? inside.right : null;
+    const face = mm(x + half) === floor.left ? inside.left : mm(x - half) === floor.right ? inside.right : null;
     return face === null
       ? null
       : { start: box(face, y - spare / 2, face, y + spare / 2), dx: x < face ? -thickness : thickness, dy: 0 };
   }
-  const face = y + half === floor.top ? inside.top : y - half === floor.bottom ? inside.bottom : null;
+  const face = mm(y + half) === floor.top ? inside.top : mm(y - half) === floor.bottom ? inside.bottom : null;
   return face === null
     ? null
     : { start: box(x - spare / 2, face, x + spare / 2, face), dx: 0, dy: y < face ? -thickness : thickness };
+}
+
+// Along the bed, the allowable centres lie between the two edge alignments.
+// If the strip is wider, the square fits inside. If narrower, the square covers
+// the strip. In the other direction it sits flush with the selected bed face.
+export function bedside(bed, edge, { widthMm, depthMm, clearWidthMm }) {
+  const vertical = edge === "left" || edge === "right";
+  const sign = edge === "left" || edge === "top" ? -1 : 1;
+  const mid = vertical ? (bed.top + bed.bottom) / 2 : (bed.left + bed.right) / 2;
+  const face = bed[edge];
+  const outer = face + sign * depthMm;
+  const centre = face + (sign * clearWidthMm) / 2;
+  function strip(lo, hi, half) {
+    return vertical ? box(lo, mid - half, hi, mid + half) : box(mid - half, lo, mid + half, hi);
+  }
+  return {
+    zone: strip(Math.min(face, outer), Math.max(face, outer), widthMm / 2),
+    destination: strip(centre, centre, Math.abs(widthMm - clearWidthMm) / 2),
+  };
 }
 
 // Connectivity of clear strips in ONE rectangular room, for ONE fixed width. The centre of a
@@ -33,12 +60,12 @@ export function threshold(door, floor, spare, width) {
 // Between consecutive rectangle edges the set of blocked intervals is constant. A clear path can
 // slide to those edges, including a gap of exactly the requested width. Test whole segments:
 // two clear endpoints can stand on opposite faces of a solid.
-export function connected(floor, { start, dx, dy }, zone, obstacles, width) {
+export function connected(floor, { start, dx, dy }, destination, obstacles, width) {
   if (obstacles.length > MAX_ITEMS) throw new RangeError("Too many footprints");
   const half = width / 2;
   const inside = inset(floor, half);
   const blocks = obstacles.map((b) => inset(b, -half));
-  const regions = [inside, start, zone, ...blocks];
+  const regions = [inside, start, destination, ...blocks];
   function axis(lo, hi) {
     const values = new Set();
     for (const b of regions) {
@@ -70,7 +97,7 @@ export function connected(floor, { start, dx, dy }, zone, obstacles, width) {
     const j = Math.floor(index / xs.length);
     const x = xs[i];
     const y = ys[j];
-    if (contains(zone, box(x, y, x, y))) return { x, y };
+    if (contains(destination, box(x, y, x, y))) return { x, y };
     visit(i - 1, j, x, y);
     visit(i + 1, j, x, y);
     visit(i, j - 1, x, y);
