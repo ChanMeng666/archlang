@@ -5,8 +5,8 @@ Card RM9.684. A design only: no source, test or verdict changes with it. Behavio
 to the unchanged checks in `src/intent.ts`, so only the assignment differs.
 
 **Recommendation:** option 3, a cost-aware matching improved by single moves and swaps, over rooms and
-requirements put in an order of their own. Verdicts change only in the ways § 6 lists. The owner's
-choices are in § 7.
+requirements put in an order of their own. Verdicts change only in the ways § 6 lists. The
+decisions on them are in § 7.
 
 ## 1. How it is read today
 
@@ -259,41 +259,45 @@ These do not change:
 depends on the order of the rooms in the source. The matching cannot repair this. The guarantee about room
 order is therefore for `validateIntent`, and for `checkPredicates` only where no window touches two rooms.
 
-## 7. Decisions for the owner
+## 7. Decisions
 
-Each one changes a public verdict or what a verdict says.
+Each one changes a public verdict or what a verdict says. Decided 2026-12-28 by the coordinator, under the
+owner's standing delegation: **A yes, B yes, C yes, D not now, E keep `"2"`** on its condition.
 
 **A. Accept that some failing briefs start to pass.** This is the purpose of the card (§ 6, first three
-rows). *Recommended: yes.*
+rows). *Recommended: yes.* **Decided: yes.**
 
 **B. May a hall that policy B excuses stay outside `count.max`?** The card asks that a spare hall can be
 left unassigned. The visible effect is case 7: "two rooms, at most one hall", drawn with two halls and a
 bedroom, starts to pass. Against it: the brief did write a maximum. *Recommended: yes, as the card asks.*
-If no, spare halls stay credited as today and nothing else in the design changes.
+If no, spare halls stay credited as today and nothing else in the design changes. **Decided: yes.**
 
 **C. Which entry is blamed when two compete for one room?** Today the later one in the brief. If order
 must not matter, it has to follow from what the entries ask. One WC, with `bathroom` and `wc` both asked
 for, then always reports `wc`. The feedback names a different entry in some orders. The number of misses
 is the same. *Recommended: yes, since the card's rule on order requires it.*
+**Decided: yes.**
 
 **D. Should the room count require a hall that is really spare?** Today policy B counts halls without
 looking at the assignment. Case 8 passes although the surplus room is a bedroom, because the only hall is
 the one asked for by its label. Case 9 passes although no single hall has both the window and the wardrobe.
 A stricter rule fails both, and it turned 19 of 2,000 random briefs that `main` passes into misses.
 *Recommended: not now.* It is a different question from who gets which room, and it is what RM9.671 had to
-withdraw. If wanted, it is a card of its own.
+withdraw. If wanted, it is a card of its own. **Decided: not now, and no card.**
 
 **E. Does `JUDGE_VERSION` move?** The eval scores through `checkPredicates`, so its pass rule changes. By
 the written rule (`eval/assertions.ts`) the version moves when a judgment on the corpus changes. None
 does, on the corpus or on the 972 recorded plans. *Recommended: keep `"2"` if the implementation proves
 both again.* The cautious choice is `"3"`, since a future plan could be judged differently. That would
-also move `eval/judge-fixture.json`'s tag and the pin that reads it.
+also move `eval/judge-fixture.json`'s tag and the pin that reads it. **Decided: keep `"2"`**, provided the
+implementation proves the corpus and the 972 recorded plans unchanged again. If either moves, stop and
+report.
 
 ## 8. Implementation cards
 
-The coordinator assigns the ids. They are in order, and each can ship alone.
+They are in order, and each can ship alone.
 
-### Card 1: what each room offers, and the fixed order. No verdict changes
+### Card 1 (RM9.684a): what each room offers, and the fixed order. No verdict changes
 
 Move the assignment out of `src/intent.ts` into its own module. Read once, per room and entry: the area
 verdicts, the window elements, the pieces. Add the two sort keys. The matching still runs in the brief's
@@ -304,7 +308,7 @@ order.
   cannot drift apart. The sort keys do not change when the input is shuffled or a room is renamed.
 - **Pinned values:** none move.
 
-### Card 2: the matching (needs A, B, C and E)
+### Card 2 (RM9.684b): the matching
 
 Option 3 with § 5's order of work. Rewrite the assignment paragraph in `docs/intent.md` and the notes on
 `assignRooms` and `checkPredicates`. Add a CHANGELOG entry.
@@ -329,12 +333,9 @@ Option 3 with § 5's order of work. Rewrite the assignment paragraph in `docs/in
   Raising a size limit is the owner's decision. The comment "the LATER concept is the one reported short"
   in `test/intent.test.ts` stops being the rule, though its assertion holds.
 
-### Card 3: only if D is accepted
+### No other cards
 
-Make the room count require unassigned halls. Accept: cases 8 and 9 fail with the reason stated, and the
-corpus stays as it is.
-
-Option 4 gets no card. The evidence for one would be a real brief that fails with option 3 and that a
+Decision D gets none. Option 4 gets none either. The evidence for one would be a real brief that fails with option 3 and that a
 person can satisfy by hand from the same drawing.
 
 ## 9. Not covered
