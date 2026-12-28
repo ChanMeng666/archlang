@@ -41,6 +41,7 @@ import { rectRing } from "../geometry/polygon.js";
 import {
   bulgeArc,
   centerOf,
+  CHAIR_BAND,
   clamp,
   clampCount,
   dashedPoly,
@@ -51,6 +52,7 @@ import {
   roundedRectPath,
   scallopPath,
   shortSide,
+  tableChairs,
 } from "./glyph-lib.js";
 
 /**
@@ -382,13 +384,6 @@ export function drawSunLounger(r: Rect, g: GlyphCtx): SceneNode[] {
 // the two large objects a room is given over to. Appended at the foot of the file for the same
 // reason they are appended to `FIXTURE_FAMILIES`: that table's order is the LEGEND's order.
 
-/** The chair-zone band of a meeting table, as a fraction of the footprint's short side. */
-const MEETING_BAND = 0.22;
-/** The spacing of the chairs along a side, in chair-zone bands (the pilot dining table's pitch). */
-const CHAIR_PITCH = 2.2;
-/** The fraction of a chair's depth tucked under the table top. */
-const CHAIR_TUCK = 0.3;
-
 /**
  * The meeting table: an eased boardroom top inside a chair-zone band, with the pilot dining
  * chairs tucked under it, backrests out.
@@ -411,8 +406,7 @@ const CHAIR_TUCK = 0.3;
  * Prim count: `2 + 2 x chairs`, i.e. 18 at the catalogued 2400x1200 (3 a side and 2 ends).
  */
 export function drawMeetingTable(r: Rect, g: GlyphCtx): SceneNode[] {
-  const band = shortSide(r) * MEETING_BAND;
-  const top: Rect = { x: r.x + band, y: r.y + band, w: r.w - 2 * band, h: r.h - 2 * band };
+  const top = insetRect(r, CHAIR_BAND);
   const st = shortSide(top);
   g.path(roundedRectPath(top, st * 0.14), g.body);
   g.path(roundedRectPath(insetRect(top, 0.04), st * 0.1), "none", "extraThin");
@@ -426,41 +420,7 @@ export function drawMeetingTable(r: Rect, g: GlyphCtx): SceneNode[] {
  * Chairs per long side: one per 2.2 chair bands of top length, `[1, 6]`; one at each end.
  */
 export function meetingChairs(r: Rect): ChairSpot[] {
-  const band = shortSide(r) * MEETING_BAND;
-  const top: Rect = { x: r.x + band, y: r.y + band, w: r.w - 2 * band, h: r.h - 2 * band };
-  const horizontal = r.w >= r.h;
-  const runLen = horizontal ? top.w : top.h;
-  const perSide = clampCount(runLen / (CHAIR_PITCH * band), 1, 6);
-  const cw = band * 0.9;
-  const vis = band * (1 - CHAIR_TUCK); // a chair is a band deep; this much shows
-  // Every chair is placed by its centre's OFFSET from the footprint centre, exactly as the dining
-  // table does: counterpart chairs get exactly negated or swapped offsets (`along(n-1-i)` is
-  // `-along(i)`, an integer numerator negating), and the two sides share one `+-(half + vis/2)`. So
-  // a mirror, a half-turn and, on a square, a quarter-turn carry each chair onto a chair built from
-  // the very same numbers, not onto one that took a different rounding path.
-  const C = centerOf(r);
-  const out = (half: number): number => half + vis / 2;
-  const along = (i: number): number => (runLen * (2 * i + 1 - perSide)) / (2 * perSide);
-  const spots: ChairSpot[] = [];
-  const at = (off: Point, back: SeatBack): void => void spots.push({ c: C, off, back, w: cw, vis, tuck: CHAIR_TUCK });
-  for (let i = 0; i < perSide; i++) {
-    const u = along(i);
-    if (horizontal) {
-      at({ x: u, y: -out(top.h / 2) }, "top");
-      at({ x: u, y: out(top.h / 2) }, "bottom");
-    } else {
-      at({ x: -out(top.w / 2), y: u }, "left");
-      at({ x: out(top.w / 2), y: u }, "right");
-    }
-  }
-  if (horizontal) {
-    at({ x: -out(top.w / 2), y: 0 }, "left");
-    at({ x: out(top.w / 2), y: 0 }, "right");
-  } else {
-    at({ x: 0, y: -out(top.h / 2) }, "top");
-    at({ x: 0, y: out(top.h / 2) }, "bottom");
-  }
-  return spots;
+  return tableChairs(r, 6);
 }
 
 /**

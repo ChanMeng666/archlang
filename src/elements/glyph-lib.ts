@@ -831,6 +831,57 @@ export interface ChairSpot {
   readonly tuck: number;
 }
 
+/** The chair-zone band of a seated table, as a fraction of the footprint's short side. */
+export const CHAIR_BAND = 0.22;
+
+/** The spacing of a seated table's chairs along a side, in chair-zone bands. */
+const CHAIR_PITCH = 2.2;
+
+/**
+ * The fraction of a dining chair's depth that is tucked under the table top. Only the part in
+ * front of the table edge is drawn, so a seat meets the top instead of floating beside it.
+ */
+const CHAIR_TUCK = 0.3;
+
+/** Long sides first, then one chair at either end. Only the cap differs between dining and meeting tables. */
+export function tableChairs(r: Rect, maxPerSide: 4 | 6): ChairSpot[] {
+  const band = shortSide(r) * CHAIR_BAND;
+  const top = insetRectXY(r, band, band);
+  const horizontal = r.w >= r.h;
+  const runLen = horizontal ? top.w : top.h;
+  const perSide = clampCount(runLen / (CHAIR_PITCH * band), 1, maxPerSide);
+  const cw = band * 0.9;
+  const vis = band * (1 - CHAIR_TUCK); // a chair is a band deep; this much shows
+  // Every chair is placed by its centre's OFFSET from the footprint centre, and counterpart
+  // chairs get exactly negated or swapped offsets: `along(n−1−i)` is `−along(i)` exactly (an
+  // integer numerator negates), and the two sides of the table share one `±(half + vis/2)`. So
+  // a mirror, a half-turn and — on a square — a quarter-turn carry each chair onto a chair
+  // built from the very same numbers, not onto one that took a different rounding path.
+  const C = centerOf(r);
+  const out = (half: number): number => half + vis / 2;
+  const along = (i: number): number => (runLen * (2 * i + 1 - perSide)) / (2 * perSide);
+  const spots: ChairSpot[] = [];
+  const at = (off: Point, back: SeatBack): void => void spots.push({ c: C, off, back, w: cw, vis, tuck: CHAIR_TUCK });
+  for (let i = 0; i < perSide; i++) {
+    const u = along(i);
+    if (horizontal) {
+      at({ x: u, y: -out(top.h / 2) }, "top");
+      at({ x: u, y: out(top.h / 2) }, "bottom");
+    } else {
+      at({ x: -out(top.w / 2), y: u }, "left");
+      at({ x: out(top.w / 2), y: u }, "right");
+    }
+  }
+  if (horizontal) {
+    at({ x: -out(top.w / 2), y: 0 }, "left");
+    at({ x: out(top.w / 2), y: 0 }, "right");
+  } else {
+    at({ x: 0, y: -out(top.h / 2) }, "top");
+    at({ x: 0, y: out(top.h / 2) }, "bottom");
+  }
+  return spots;
+}
+
 /** Draw each chair of a layout, in its order, with {@link chairAt}. */
 export function drawChairs(g: GlyphCtx, spots: readonly ChairSpot[]): void {
   for (const s of spots) chairAt(g, s.c, s.off, s.back, s.w, s.vis, s.tuck);

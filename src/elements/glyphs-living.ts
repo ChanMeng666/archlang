@@ -73,11 +73,12 @@
 
 import type { Point } from "../ast.js";
 import type { PathEdge, PathLoop, SceneNode } from "../scene.js";
-import type { ChairSpot, GlyphCtx, Rect, SeatBack } from "./glyph-lib.js";
+import type { ChairSpot, GlyphCtx, Rect } from "./glyph-lib.js";
 import {
   bulgeArc,
   centerOf,
   chairAt,
+  CHAIR_BAND,
   clamp,
   clampCount,
   dashedPoly,
@@ -88,6 +89,7 @@ import {
   rectPoly,
   roundedRectPath,
   shortSide,
+  tableChairs,
 } from "./glyph-lib.js";
 
 /**
@@ -220,27 +222,15 @@ export function drawTable(r: Rect, g: GlyphCtx): SceneNode[] {
   return g.nodes;
 }
 
-/** The chair-zone band of a dining table, as a fraction of the footprint's short side. */
-const DINING_BAND = 0.22;
-
-/** The spacing of a dining table's chairs along a side, in chair-zone bands (see `drawDiningTable`). */
-const CHAIR_PITCH = 2.2;
-
-/**
- * The fraction of a dining chair's depth that is tucked under the table top. Only the part in
- * front of the table edge is drawn, so a seat meets the top instead of floating beside it.
- */
-const CHAIR_TUCK = 0.3;
-
 /**
  * The dining table: the top inside a chair-zone band, and the chairs tucked under it.
  *
  * **The declared footprint is the whole eating zone, chairs included** — see the module
  * header for why. The band is `0.22 × min(w, h)` on all four sides; a chair is a band deep and
- * nine tenths of one wide, and {@link CHAIR_TUCK} of it is under the top, so it never floats
+ * nine tenths of one wide, and 30% of it is under the top, so it never floats
  * detached from the table and never reaches past the footprint.
  *
- * Seats per LONG side: one per {@link CHAIR_PITCH} bands of top length, `[1, 4]`; plus ONE at
+ * Seats per LONG side: one per 2.2 bands of top length, `[1, 4]`; plus ONE at
  * each end. The pitch is chosen so that a SQUARE top seats exactly one per side —
  * `0.56 / (2.2 × 0.22)` is 1.16 — which is what keeps the catalog's `symmetric: true` honest: a
  * square table maps onto itself under a quarter-turn. A 2:1 footprint (`3.2` pitches of top)
@@ -253,11 +243,7 @@ const CHAIR_TUCK = 0.3;
  * Prim count: `2 + 2 × chairs`, i.e. 10 for the square four-seater and 22 at the clamp.
  */
 export function drawDiningTable(r: Rect, g: GlyphCtx): SceneNode[] {
-  const band = short(r) * DINING_BAND;
-  const top: Rect = { x: r.x + band, y: r.y + band, w: r.w - 2 * band, h: r.h - 2 * band };
-  const st = short(top);
-  g.path(roundedRectPath(top, st * 0.012), g.body);
-  g.path(roundedRectPath(insetRect(top, 0.03), st * 0.008), "none", "extraThin");
+  drawTable(insetRect(r, CHAIR_BAND), g);
   drawChairs(g, diningChairs(r));
   return g.nodes;
 }
@@ -265,44 +251,10 @@ export function drawDiningTable(r: Rect, g: GlyphCtx): SceneNode[] {
 /**
  * The chairs {@link drawDiningTable} draws at footprint `r`, in draw order, from the footprint
  * alone: the drawer draws them and `W_SEAT_DRAWN_TWICE` reads them (`familySeats`), one layout.
- * Seats per long side: one per {@link CHAIR_PITCH} bands of top length, `[1, 4]`; one at each end.
+ * Seats per long side: one per 2.2 bands of top length, `[1, 4]`; one at each end.
  */
 export function diningChairs(r: Rect): ChairSpot[] {
-  const band = short(r) * DINING_BAND;
-  const top: Rect = { x: r.x + band, y: r.y + band, w: r.w - 2 * band, h: r.h - 2 * band };
-  const horizontal = r.w >= r.h;
-  const runLen = horizontal ? top.w : top.h;
-  const perSide = clampCount(runLen / (CHAIR_PITCH * band), 1, 4);
-  const cw = band * 0.9;
-  const vis = band * (1 - CHAIR_TUCK); // a chair is a band deep; this much shows
-  // Every chair is placed by its centre's OFFSET from the footprint centre, and counterpart
-  // chairs get exactly negated or swapped offsets: `along(n−1−i)` is `−along(i)` exactly (an
-  // integer numerator negates), and the two sides of the table share one `±(half + vis/2)`. So
-  // a mirror, a half-turn and — on a square — a quarter-turn carry each chair onto a chair
-  // built from the very same numbers, not onto one that took a different rounding path.
-  const C = centerOf(r);
-  const out = (half: number): number => half + vis / 2;
-  const along = (i: number): number => (runLen * (2 * i + 1 - perSide)) / (2 * perSide);
-  const spots: ChairSpot[] = [];
-  const at = (off: Point, back: SeatBack): void => void spots.push({ c: C, off, back, w: cw, vis, tuck: CHAIR_TUCK });
-  for (let i = 0; i < perSide; i++) {
-    const u = along(i);
-    if (horizontal) {
-      at({ x: u, y: -out(top.h / 2) }, "top");
-      at({ x: u, y: out(top.h / 2) }, "bottom");
-    } else {
-      at({ x: -out(top.w / 2), y: u }, "left");
-      at({ x: out(top.w / 2), y: u }, "right");
-    }
-  }
-  if (horizontal) {
-    at({ x: -out(top.w / 2), y: 0 }, "left");
-    at({ x: out(top.w / 2), y: 0 }, "right");
-  } else {
-    at({ x: 0, y: -out(top.h / 2) }, "top");
-    at({ x: 0, y: out(top.h / 2) }, "bottom");
-  }
-  return spots;
+  return tableChairs(r, 4);
 }
 
 /**
