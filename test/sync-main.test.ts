@@ -1,7 +1,7 @@
 /** scripts/sync-main.mjs: merge origin/main, script the record and generated-artifact conflicts, focus the re-review. */
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
@@ -427,6 +427,8 @@ describe("partial artifacts in the real generator table", () => {
   /** Read by their own generator only to compare with the new rendering; written whole. */
   const READ_TO_COMPARE: Record<string, string> = {
     "src/context-size.ts": "gen:llms reads it to decide whether the measured size moved, then writes it whole",
+    "packages/mcp/src/playground-libs.json":
+      "compare inflated modules with source, then keep or regenerate the entire archive",
   };
 
   it("a generator that reads its own artifact marks it partial, and nothing else is marked", () => {
@@ -474,21 +476,31 @@ function setup(base: Files) {
   roots.push(root);
   const origin = join(root, "origin");
   const work = join(root, "work");
-  const git = (cwd: string, ...args: string[]) =>
-    execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-  const configure = (cwd: string) => {
-    const config: [string, string][] = [
-      ["core.autocrlf", "false"],
-      ["user.email", "sync-main@example.invalid"],
-      ["user.name", "sync-main"],
-      ["commit.gpgsign", "false"],
-      ["core.hooksPath", join(root, "no-hooks")],
-      // No background gc or maintenance holding files open while afterEach removes the directory.
-      ["gc.auto", "0"],
-      ["maintenance.auto", "false"],
-    ];
-    for (const [k, v] of config) git(cwd, "config", k, v);
+  let starts = 0;
+  const git = (cwd: string, ...args: string[]) => {
+    starts++;
+    return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   };
+  // Each repository is private to this test. Append local overrides in one write
+  // instead of starting seven git config processes per repository on Windows.
+  const configure = (cwd: string) =>
+    appendFileSync(
+      join(cwd, ".git", "config"),
+      `
+[core]
+    autocrlf = false
+    hooksPath = ${JSON.stringify(join(root, "no-hooks"))}
+[user]
+    name = sync-main
+    email = sync-main@example.invalid
+[commit]
+    gpgsign = false
+[gc]
+    auto = 0
+[maintenance]
+    auto = false
+`,
+    );
   const write = (cwd: string, files: Files) => {
     for (const [p, text] of Object.entries(files)) {
       mkdirSync(dirname(join(cwd, p)), { recursive: true });
@@ -522,7 +534,7 @@ function setup(base: Files) {
     return { code, out: lines.out, err: lines.err, json: () => JSON.parse(lines.out.join("\n")) };
   };
   const remoteHead = (branch: string) => git(origin, "rev-parse", "-q", "--verify", `refs/heads/${branch}`);
-  return { root, origin, work, git, write, commit, run, remoteHead };
+  return { root, origin, work, git, write, commit, run, remoteHead, setupStarts: starts };
 }
 
 const BASE: Files = {
@@ -541,11 +553,11 @@ const BASE: Files = {
 const withEntry = (entry: string, text = CHANGELOG_BASE) => text.replace("- base entry\n", `- base entry\n${entry}\n`);
 const ends = (one: string, five: string) => `${one}\ntwo\nthree\nfour\n${five}\n`;
 
-// Each case spawns about 40 git processes: well under a second on Linux, 2–5 s on Windows, where the
-// default 5 s timeout would be too close (the main-only Windows leg runs this file).
+// These integration cases start real Git processes. Keep the existing Windows timeout.
 describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
   it("scripts a CHANGELOG and a generated-file conflict, commits, lists the focus, then pushes", () => {
     const r = setup(BASE);
+    expect(r.setupStarts).toBeLessThanOrEqual(5); // init, add, commit, clone, checkout
     r.commit(
       r.work,
       {

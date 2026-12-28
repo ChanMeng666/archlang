@@ -268,6 +268,60 @@ describe(".claude/hooks/local-gate.mjs", () => {
   }, 30_000);
 
   // Review of SR7.78: the shapes the incidents and their near variants take around a launcher.
+  it.each(["\\\n", "`\r\n"])(
+    "joins %j within a word and across launcher arguments",
+    (line) => {
+      const shell = line.startsWith("\\") ? "Bash" : "PowerShell";
+      const child = shell === "Bash" ? "bash" : "pwsh";
+      const read = (text: string) => verdict(text, here, here, 0, shell);
+      expect(read(`np${line}m run che${line}ck`)).toBe("npm run check");
+      expect(read(`npx --yes ${line}  tsx scripts/e2e.ts`)).toBe("e2e / bench");
+      expect(read(`bash ${line}  -c 'npm test'`)).toBe("npm test");
+      expect(read(`${child} -c 'npm run ch${line}eck'`)).toBe("npm run check");
+      expect(read(`npm run che${line}ck:quick`)).toBeNull();
+      expect(read(`git commit -m "npm run ch${line}eck"`)).toBeNull();
+      expect(read(`cd "${other}" && np${line}m test`)).toBeNull();
+      expect(read("npm run\ncheck")).toBeNull();
+    },
+    5_000,
+  );
+
+  it("reads a PowerShell child with its own line endings under Bash", () => {
+    const script = "pwsh -Command 'cd D:\\repo\\archlang\\\nnpm test'";
+    expect(verdict(script, here, here, 0, "Bash")).toBe("npm test");
+  });
+
+  it("keeps a PowerShell child's newline after a Windows directory separator", () => {
+    const script = 'powershell -Command "Set-Location D:\\x\\\nnpm run check"';
+    expect(verdict(script, here, here, 0, "PowerShell")).toBe("npm run check");
+    expect(verdict("pwsh -c 'npm run che\\\nck'", here, here, 0, "Bash")).toBeNull();
+  });
+
+  it("checks both literal and joined lines when a launcher does not specify a shell", () => {
+    expect(verdict("npx -c 'echo D:\\x\\\nnpm test'", here, here, 0, "Bash")).toBe("npm test");
+    expect(verdict("npx -c 'np\\\nm test'", here, here, 0, "Bash")).toBe("npm test");
+    expect(verdict("echo C:\\x\\\nnpm test", here, here, 0, "cmd")).toBe("npm test");
+  });
+
+  it("resumes joining after a PowerShell here-string containing an unmatched quote", () => {
+    for (const q of ["'", '"']) {
+      const command = `$text = @${q}\r\nit's done\r\n${q}@\r\nnpm run \`\r\n check`;
+      expect(verdict(command, here, here, 0, "PowerShell")).toBe("npm run check");
+    }
+  });
+
+  it("resumes joining after an escaped apostrophe in a Bash ANSI-C string", () => {
+    expect(verdict("echo $'it\\'s'; npm \\\n test", here, here, 0, "Bash")).toBe("npm test");
+    expect(verdict("echo $'it\\'s npm test'", here, here, 0, "Bash")).toBeNull();
+  });
+
+  it("keeps a new command after an escaped escape or a comment, and leaves quoted data alone", () => {
+    expect(check("echo text # comment\\\nnpm test")).toBe("npm test");
+    expect(check("echo text\\\\\nnpm test")).toBe("npm test");
+    expect(check("echo 'npm run che\\\nck'")).toBeNull();
+    expect(check("cat <<EOF\nnp\\\nm test\nEOF")).toBeNull();
+  }, 5_000);
+
   it("reads a launcher behind an assignment, a prefix command or a valued option", () => {
     const blocked: Array<[string, string]> = [
       // A PowerShell assignment, a block, a pipeline or a parenthesis around the launcher.
@@ -527,6 +581,11 @@ describe(".claude/hooks/local-gate.mjs RULES", () => {
   });
 
   describe("filtered-update", () => {
+    it("reads continued update flags even with the heavy-suite exception", () => {
+      expect(ruleOf("Bash", "npx vitest --up\\\ndate -t x #allow-local-heavy test")).toBe("filtered-update");
+      expect(ruleOf("PowerShell", "npx vite`\r\nst -u -t x")).toBe("filtered-update");
+    }, 5_000);
+
     it("refuses a filtered -u, and -u on fixture-byte-identity, even under #allow-local-heavy", () => {
       for (const command of [
         'npx vitest run -u -t "multi-level" test/snapshot.test.ts #allow-local-heavy owner',
