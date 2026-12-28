@@ -2523,7 +2523,7 @@ wall exterior thickness 300 retaining right { (0,0) (6000,0) }   # fixed: earth 
 
 **Cause.** Without a `wall` selector the roof follows one closed `exterior` wall on its storey. There are several or none. Walls marked `status demolish` and courtyard rings derived by `walls from rooms` do not count. Even when separate walls meet in a loop, the roof needs their ids in order. Give each wall an `id=` if it has none.
 
-**Fix.** After `overhang <mm>` and any `verge <mm>`, insert `wall <id>` for one closed wall or list open exterior walls in loop order with `wall (wn,we,ws,ww)`. You can also draw a `roof polygon (x,y) (x,y) (x,y) …`.
+**Fix.** After `overhang <mm>` and any `verge <mm>`, insert `wall <id>` for one closed wall. If two or more open exterior walls form a loop, list them in order with `wall (wn,we,ws,ww)` instead. You can also draw a `roof polygon (x,y) (x,y) (x,y) …`.
 
 ```arch static
 plan "H" {
@@ -2748,7 +2748,7 @@ roof overhang 500 ridge x pitch 35 eaves 2400 up eaves 3000   # fixed: the side 
 
 **Cause.** The roof needs walls on its own storey that stay after demolition. One wall must be closed. Two or more must be distinct open `exterior` walls that form a simple loop in list order. Either direction works for each path. A straight run cannot change thickness. For a step without a lining, draw a `roof polygon`.
 
-**Fix.** Use `close` on one wall with at least three points. In `wall (wn,we,ws,ww)` list each open exterior wall once. Match ends exactly after grid snapping, last to first too. Keep straight runs at one thickness.
+**Fix.** Use `close` on one wall with at least three points. For two or more open exterior walls, list each once in `wall (wn,we,ws,ww)`. Match ends exactly after grid snapping, last to first too. Keep straight runs at one thickness.
 
 ```arch static
 wall id=w1 exterior thickness 200 { (0,0) (8000,0) }

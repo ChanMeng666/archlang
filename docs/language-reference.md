@@ -3352,7 +3352,9 @@ Use `wall ring` or `wall (ring)` for one closed wall. Without a selector the roo
 wall of category `exterior` that stays after demolition, excluding any courtyard ring derived
 by `walls from rooms`. With none or several, [`E_ROOF_AMBIGUOUS`](error-codes.md#e_roof_ambiguous)
 asks you to choose a wall or draw a `roof polygon`. If several closed walls qualify, choose
-one with `wall <id>`. For a short loop of open exterior walls the message can suggest a
+one with `wall <id>`. You can also name a closed partition this way. A single named wall
+needs at least three points and `close`. For a short loop of two or more open exterior
+walls the message can suggest a
 clause such as `wall (wn,we,ws,ww)`. Insert it after `overhang <mm>` and any `verge <mm>`,
 keeping the rest of the roof statement. If it shows placeholders, give each open wall
 an `id=` and list the ids in order as below.

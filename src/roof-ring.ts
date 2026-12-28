@@ -62,6 +62,14 @@ export const shortWallId = (id: string) => (id.length <= 72 ? id : id.slice(0, 6
 
 const end = (w: RWall, last: boolean) => w.points[last ? w.points.length - 1 : 0]!;
 
+/** The same open paths qualify for a list and for advice about listing walls. */
+export const openExterior = (w: RWall) =>
+  w.status !== "demolish" &&
+  w.category === "exterior" &&
+  !w.closed &&
+  w.points.length >= 2 &&
+  !same(end(w, false), end(w, true));
+
 /**
  * Only suggest the whole set of standing exterior paths. Start along the first one as
  * written. In a simple circuit there is exactly one unused continuation at every join.
@@ -104,15 +112,8 @@ export function listedRing(refs: NonNullable<RoofNode["walls"]> | RWall[], ctx?:
     }
     const name = `Wall "${shortWallId(id)}"`;
     if (seen.has(id)) return fail(i, `${name} repeats member ${seen.get(id)! + 1}.`);
-    if (!w) return fail(i, `${name} is missing.`);
-    if (
-      w.status === "demolish" ||
-      w.category !== "exterior" ||
-      w.closed ||
-      w.points.length < 2 ||
-      same(end(w, false), end(w, true))
-    )
-      return fail(i, `${name} must be a standing open exterior wall.`);
+    if (!w) return fail(i, `${name} is missing on this storey.`);
+    if (!openExterior(w)) return fail(i, `${name} must be a standing open exterior wall.`);
     chargeSteps(w.points.length);
     if (wallHasArc(w)) return fail(i, `${name} has an arc. Use \`roof polygon …\`.`, "E_ROOF_CURVED");
     seen.set(id, i);

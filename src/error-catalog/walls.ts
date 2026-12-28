@@ -32,7 +32,7 @@ export const WALLS_ENTRIES = defineEntries({
   E_ROOF_AMBIGUOUS: e(
     "`roof overhang` cannot tell which wall ring to follow.",
     "Without a `wall` selector the roof follows one closed `exterior` wall on its storey. There are several or none. Walls marked `status demolish` and courtyard rings derived by `walls from rooms` do not count. Even when separate walls meet in a loop, the roof needs their ids in order. Give each wall an `id=` if it has none.",
-    "After `overhang <mm>` and any `verge <mm>`, insert `wall <id>` for one closed wall or list open exterior walls in loop order with `wall (wn,we,ws,ww)`. You can also draw a `roof polygon (x,y) (x,y) (x,y) …`.",
+    "After `overhang <mm>` and any `verge <mm>`, insert `wall <id>` for one closed wall. If two or more open exterior walls form a loop, list them in order with `wall (wn,we,ws,ww)` instead. You can also draw a `roof polygon (x,y) (x,y) (x,y) …`.",
     'plan "H" {\n  units mm\n  wall id=wn exterior thickness 200 { (0,0) (4000,0) }\n  wall id=we exterior thickness 200 { (4000,0) (4000,3000) }\n  wall id=ws exterior thickness 200 { (4000,3000) (0,3000) }\n  wall id=ww exterior thickness 200 { (0,3000) (0,0) }\n  roof overhang 400   # error: no single closed wall\n}',
     'plan "H" {\n  units mm\n  wall id=wn exterior thickness 200 { (0,0) (4000,0) }\n  wall id=we exterior thickness 200 { (4000,0) (4000,3000) }\n  wall id=ws exterior thickness 200 { (4000,3000) (0,3000) }\n  wall id=ww exterior thickness 200 { (0,3000) (0,0) }\n  roof overhang 400 wall (wn,we,ws,ww)   # fixed: follow the four walls in order\n}',
   ),
@@ -109,7 +109,7 @@ export const WALLS_ENTRIES = defineEntries({
   E_ROOF_WALL: e(
     "The walls named by `roof overhang` do not form one usable ring.",
     "The roof needs walls on its own storey that stay after demolition. One wall must be closed. Two or more must be distinct open `exterior` walls that form a simple loop in list order. Either direction works for each path. A straight run cannot change thickness. For a step without a lining, draw a `roof polygon`.",
-    "Use `close` on one wall with at least three points. In `wall (wn,we,ws,ww)` list each open exterior wall once. Match ends exactly after grid snapping, last to first too. Keep straight runs at one thickness.",
+    "Use `close` on one wall with at least three points. For two or more open exterior walls, list each once in `wall (wn,we,ws,ww)`. Match ends exactly after grid snapping, last to first too. Keep straight runs at one thickness.",
     "wall id=w1 exterior thickness 200 { (0,0) (8000,0) }\nroof overhang 600 wall w1   # error: not a closed ring",
     "wall id=w1 exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\nroof overhang 600 wall w1   # fixed: a closed ring",
   ),

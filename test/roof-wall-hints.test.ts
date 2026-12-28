@@ -1,6 +1,7 @@
 /** A roof hint must name a circuit the author can actually paste (RM9.676). */
 import { expect, it } from "vitest";
-import { compile, ERROR_CATALOG, makeVirtualWorld, resolvePlan } from "../src/index.js";
+import { stepsOf } from "../src/ir/side-tables.js";
+import { compile, ERROR_CATALOG, makeVirtualWorld, parse, resolve, resolvePlan } from "../src/index.js";
 
 const plan = (body: string) => `plan "屋顶" { units mm\n${body}\n}`;
 const north = "wall id=n exterior thickness 200 { (0,0) (6000,0) }";
@@ -116,12 +117,69 @@ it("names closed candidates for a single selector and bounds the preview", () =>
   expect(long.length).toBeLessThan(320);
 });
 
+const divider = "wall id=p partition thickness 100 { (2500,0) (2500,5000) }";
+const partition = closed.replace("exterior", "partition");
+
+it("closes a named wall even alongside a partition or a demolished path", () => {
+  const open = closed.replace(" close", "");
+  const removed = east.replace("300 {", "300 status demolish {");
+  const curved = east.replace("(6000,5000)", "arc (6000,5000) radius 5000");
+  for (const other of [divider, removed, curved]) {
+    const src = plan(`${open}\n${other}\n${line} wall main`);
+    const ds = errors(src);
+    expect(ds.map((d) => d.code)).toEqual(["E_ROOF_WALL"]);
+    const message = ds[0]!.message;
+    expect(message).not.toContain("wall (");
+    const keyword = message.split("`").find((s) => s === "close");
+    expect(keyword).toBe("close");
+    expect(errors(src.replace(open, open.replace(" }", ` ${keyword} }`)))).toEqual([]);
+  }
+});
+
+it("selects a closed partition with zero, one or several open exterior walls", () => {
+  for (const extra of [divider, north, walls]) {
+    const src = over(`${partition}\n${extra}`);
+    const message = ambiguous(src);
+    const selector = message.split("`").find((s) => s === "wall <id>");
+    expect(selector).toBe("wall <id>");
+    expect(errors(src.replace(line, `${line} ${selector!.replace("<id>", "main")}`))).toEqual([]);
+    if (extra === walls) paste(src, "n,e,s,w");
+    else expect(message).not.toContain("wall (");
+  }
+});
+
+it("prepays the search through every wall before offering a list for a named path", () => {
+  const parts = Array.from({ length: 98 }, (_, i) => divider.replace("id=p", `id=p${i}`));
+  const src = plan([north, ...parts, east, `${line} wall n`].join("\n"));
+  const parsed = parse(src);
+  expect(parsed.diagnostics).toEqual([]);
+  const result = resolve(parsed.plan!);
+  expect(result.diagnostics.map((d) => d.code)).toContain("E_ROOF_WALL");
+  expect(stepsOf(result.ir).advice).toBe(100);
+});
+
+it("looks for listed walls on this storey and steers away from demolished walls", () => {
+  const listed = plan(`${walls}\n${line} wall (missing,e,s,w)`);
+  const missing = errors(listed);
+  expect(missing.map((d) => d.code)).toEqual(["E_ROOF_WALL"]);
+  expect(missing[0]!.message).toContain('Wall "missing" is missing on this storey');
+  expect(errors(listed.replace("missing", "n"))).toEqual([]);
+  const removed = shed.replace("200 {", "200 status demolish {");
+  const named = plan(`${closed}\n${removed}\n${line} wall shed`);
+  const demolished = errors(named);
+  expect(demolished.map((d) => d.code)).toEqual(["E_ROOF_WALL"]);
+  expect(demolished[0]!.message).toContain("wall that stays");
+  expect(errors(named.replace("wall shed", "wall main"))).toEqual([]);
+});
+
 it("names the closed wall whose offset swallows a notch", () => {
   const dent =
     "wall id=dent exterior thickness 100 { (0,0) (8000,0) (8000,5000) (4300,5000) (4300,600) (3700,600) (3700,5000) (0,5000) close }";
   const ds = errors(over(dent));
   expect(ds.map((d) => d.code)).toEqual(["E_ROOF_SELF_INTERSECT"]);
   expect(ds[0]!.message).toContain('"dent"');
+  expect(ds[0]!.message).toContain("`roof polygon …`");
+  expect(errors(over(dent).replace(line, "roof polygon (-450,-450) (8450,-450) (8450,5450) (-450,5450)"))).toEqual([]);
   expect(errors(over(dent).replace(line, "roof overhang 100"))).toEqual([]);
 });
 
@@ -227,6 +285,7 @@ it("distinguishes an open single host from a repeat, gap and non-exterior list m
     expect(ds.map((d) => d.code)).toEqual(["E_ROOF_WALL"]);
     return ds[0]!.message;
   };
+  expect(refusal("n")).toContain("`close`");
   expect(refusal("n")).toContain("wall (");
   expect(refusal("(n,e,s,n)")).toContain("repeats member 1");
   expect(refusal("(n,s,e,w)")).toContain("endpoints and order");

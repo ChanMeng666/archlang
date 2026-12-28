@@ -76,7 +76,15 @@
  * pitch and no height. A roof without `edges` draws byte for byte as before.
  */
 
-import { listedRing, suggestedRing, shortWallId, transformRing, halfWidths, type RoofSupport } from "../roof-ring.js";
+import {
+  listedRing,
+  openExterior,
+  suggestedRing,
+  shortWallId,
+  transformRing,
+  halfWidths,
+  type RoofSupport,
+} from "../roof-ring.js";
 import { noteIdUse, pendRefSpan } from "../id-spans.js";
 import { wallPhraseOf } from "../wall-phrase.js";
 import { wallClauseAt } from "../attach.js";
@@ -240,7 +248,8 @@ export function offsetSupport(w: RoofSupport, projection = 0, inside = false, ke
  * At most 30 trials per plan. A refusal here only omits the ids, never the diagnostic. */
 function listHint(n: RoofNode, walls: readonly RWall[], overhang: number, verge: number): string {
   let ids = "<id>,<id>,…";
-  if (tryChargeAdvice(8192))
+  // A named wall has its own repair. Only infer ids for an unqualified roof.
+  if (n.wall === undefined && tryChargeAdvice(8192))
     withStepMeter(MAX_EVAL_STEPS - 8192, () => {
       const w = suggestedRing(walls);
       if (!w) return;
@@ -260,9 +269,18 @@ function selectRing(n: RoofNode, ctx: ResolveCtx, overhang: number, verge: numbe
     ctx.diag({ severity: "error", message: `Roof "${ctx.id}" ${why}`, code, span: n.span });
     return null;
   };
-  // A list needs at least two walls. Keep the single-wall advice when no list is possible.
   const { walls } = ctx;
-  const list = walls.length > 1;
+  // Only look for a second path on refusal. Do not allocate a candidate list.
+  const list = () => {
+    let paths = 0;
+    if (
+      walls.length < 2 ||
+      !tryChargeAdvice(walls.length) ||
+      !walls.some((w) => openExterior(w) && !w.arcs && ++paths === 2)
+    )
+      return "";
+    return `. List open exterior walls in order with \`wall (${listHint(n, walls, overhang, verge)})\` instead`;
+  };
   if (n.wall !== undefined) {
     noteIdUse("wall", n.wall, n, "wall");
     const named = walls.find((w) => w.id === n.wall);
@@ -271,13 +289,11 @@ function selectRing(n: RoofNode, ctx: ResolveCtx, overhang: number, verge: numbe
     if (!named) return diag("E_ROOF_WALL", `names ${ref}, which this plan does not declare`);
     const why =
       named.status === "demolish"
-        ? "marked `status demolish`."
+        ? "marked `status demolish`. Name a wall that stays."
         : "not a closed ring — an overhang is offset from a loop, so " +
           (named.closed
             ? "use at least three points"
-            : list
-              ? "list open exterior walls in order with `wall (a,b,…)`"
-              : "the wall needs `close` (or use `roof polygon …` to state the outline)");
+            : "the wall needs `close` (or use `roof polygon …` to state the outline)" + list());
     return diag("E_ROOF_WALL", `follows ${ref}, which is ${why}`);
   }
   // A courtyard ring `walls from rooms` derived is not a candidate: only the outer ring is
@@ -293,11 +309,8 @@ function selectRing(n: RoofNode, ctx: ResolveCtx, overhang: number, verge: numbe
       (tryChargeAdvice(9) ? ` (e.g. ${candidates.slice(0, 3).map(wallName).join(", ")})` : "")
     : `has no ring to follow — the plan declares no closed \`exterior\` wall${rings.length ? " that stays" : ""}`;
   const how =
-    list || n.verge
-      ? (count || !list
-          ? "Use `wall <id>`"
-          : `List open exterior walls in order with \`wall (${listHint(n, walls, overhang, verge)})\``) +
-        " after `overhang` and any `verge`"
+    walls.length > 1 || n.verge
+      ? "Use `wall <id>` after `overhang` and any `verge` for a closed wall" + (count ? "" : list())
       : "Name the wall to offset (`roof overhang <mm> wall <id>`)";
   return diag("E_ROOF_AMBIGUOUS", `${why}. ${how}, or state the outline with \`roof polygon …\`.`);
 }
@@ -1212,7 +1225,7 @@ function resolveRoof(n: RoofNode, ctx: ResolveCtx): RRoof {
   if (!ring)
     return diag(
       "E_ROOF_SELF_INTERSECT",
-      `self-intersects at ${fmtMessage(overhang)} mm of overhang on ${multi ? "these walls" : wallName(wall)}. Reduce the overhang.`,
+      `self-intersects at ${fmtMessage(overhang)} mm of overhang on ${multi ? "these walls" : wallName(wall)}. Reduce the overhang or use \`roof polygon …\`.`,
     );
   const r: RRoof = { kind: "roof", id, ring, ...(multi ? { _wallRing: wall } : { _follows: wall.id }), span: n.span };
   return n.edges || n.slope
