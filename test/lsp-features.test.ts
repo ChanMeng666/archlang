@@ -128,6 +128,59 @@ for i in 0..2 { furniture chair at (500+i*1000,500) size 400x400 in bay }
   });
 });
 
+describe("zone fill completion", () => {
+  it.each([
+    ["zone west |", "#b9d9fa"],
+    ['zone west "" f|', "#b9d9fa"],
+    ['zone west "西区" fi|ll', "#b9d9fa"],
+    ['zone fill fi| "#A01b23"', "#A01b23"],
+    ['zone west "West" fi| "#123456"', "#123456"],
+    ["zone schedule |", "#b9d9fa"],
+  ])("inserts one usable colour at %s", (header, colour) => {
+    const marked = `plan "P" {\n  ${header} { outdoor lawn at (0,0) size 1000x2000 }\n}`;
+    const caret = marked.indexOf("|");
+    const src = marked.replace("|", "");
+    let from = caret;
+    let to = caret;
+    const items = completion(src, caret, undefined, (start, end) => {
+      from = start;
+      to = end;
+    });
+    expect(items).toMatchObject([{ label: "fill", kind: "keyword" }]);
+    const item = items[0]!;
+    expect(item.doc).toMatch(/six hex digits.*fill "#b9d9fa".*innermost.*outdoor.*place/);
+    const fixed = src.slice(0, from) + (item.insertText ?? item.label) + src.slice(to);
+    expect(fixed).toContain(`fill "${colour}" {`);
+    const result = compile(fixed);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.svg).toContain(`fill="${colour.toLowerCase()}"`);
+  });
+
+  it.each([
+    "zone |",
+    "zone west|",
+    "zone west {|",
+    "zone west { |",
+    "zone west fill |",
+    "zone zone fill |",
+    'zone west fill "#b9d9fa" |',
+    'zone west | fill "#b9d9fa"',
+    'zone west | "Label"',
+    'zone west "西|区"',
+    "zone west # fi|",
+    "zone west\n fi|",
+    'zone west "Y"\r fi|',
+    "zone a.b |",
+    "place wing() as zone at |",
+    "room id=zone label |",
+    "let zone = 1\n fi|",
+    'room at (0,0) size 1000x2000 label "zone west |"',
+  ])("does not offer a fill clause at %s", (body) => {
+    const src = `plan "P" {\n  ${body}\n}`.replaceAll("\n", body.includes("\r") ? "\r" : "\n");
+    expect(completion(src.replace("|", ""), src.indexOf("|")).map((i) => i.label)).not.toContain("fill");
+  });
+});
+
 describe("T5.3 — completion", () => {
   it("offers element keywords, control keywords, and in-scope bindings", () => {
     const items = completion(SRC, at("bed(300")); // plan scope

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The editor offers `fill "#b9d9fa"` after a zone id or label and keeps a colour already written.
+  Compilation warns when `zone fill "#b9d9fa"` gives the zone a label (`W_ZONE_FILL_LABEL`)
+  or a later fill on a placed instance has no effect (`W_ZONE_FILL_INSTANCE`). Both still draw.
+
 ## [1.82.0] - 2026-12-28
 
 ### Added

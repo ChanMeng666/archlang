@@ -44,7 +44,9 @@ import {
 import type { PlanNode } from "./ast.js";
 import type { toIso } from "./view/iso.js";
 import { renderSvg } from "./backends/svg.js";
-import { capDiagnostics, offsetToLineCol } from "./diagnostics.js";
+import { wordSpanOf } from "./id-spans.js";
+import { zoneFillHints } from "./ir/side-tables.js";
+import { capDiagnostics, MAX_DIAGNOSTICS, offsetToLineCol } from "./diagnostics.js";
 import { createRegistry, BUILTIN_REGISTRY } from "./registry.js";
 import type { Runtime } from "./registry.js";
 import { NULL_WORLD } from "./world.js";
@@ -204,6 +206,34 @@ export function compileUncachedWithoutErrorCard(
   // plan that would otherwise be drawn (an error already draws nothing).
   if (plan && resolved && !hasError()) {
     const storeys = resolved.levels.length > 0 ? resolved.levels : [{ ir: resolved.ir }];
+    // Only the drawing explains paint. Keep resolve, describe and lint unchanged. Reserve at most
+    // the ordinary diagnostic slots and one for the truncation marker across all storeys.
+    for (const { ir } of storeys) {
+      const hints = zoneFillHints.get(ir);
+      if (!hints) continue;
+      for (const [zone, file] of hints) {
+        if (all.length > MAX_DIAGNOSTICS) break;
+        all.push({
+          severity: "warning",
+          file,
+          level: ir.level,
+          span: zone.fillSpan ?? wordSpanOf(zone),
+          ...(zone.fill
+            ? {
+                code: "W_ZONE_FILL_INSTANCE",
+                message: "This name belongs to a placed instance, so this fill colours nothing",
+                hints: [
+                  "Wrap `place` and any extra surfaces in a new filled zone. Each `outdoor` uses only its innermost written zone. A nested zone without `fill` keeps the usual tint.",
+                ],
+              }
+            : {
+                code: "W_ZONE_FILL_LABEL",
+                message: "`fill` is the zone id and the colour is its label. Did you mean to put an id before `fill`?",
+                hints: [`To colour outdoor surfaces, write \`zone west fill "${zone.label}"\`.`],
+              }),
+        });
+      }
+    }
     const extra = layer?.(storeys, plan.headerSpan);
     const over = drawBudgetDiagnostic(storeys, registry, plan.headerSpan, extra?.units, room);
     if (over) all.push(over);

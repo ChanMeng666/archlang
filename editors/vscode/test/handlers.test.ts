@@ -437,6 +437,15 @@ describe("completion", () => {
     expect(labels("span,inset")).toContain("inset");
   });
 
+  it("accepts a complete zone fill after a label and preserves a colour already present", () => {
+    for (const tail of ["", ' "#ABC123"']) {
+      const text = `plan "P" { zone west "西" fi${tail} { outdoor lawn at (0,0) size 1000x1000 } }`;
+      const doc = TextDocument.create("file:///zones.arch", "arch", 1, text);
+      const { fixed } = accept(doc, text.indexOf(" fi") + 3, "fill");
+      expect(fixed).toContain(`"西" fill${tail || ' "#b9d9fa"'} {`);
+    }
+  });
+
   function accept(doc: TextDocument, at: number, label: string) {
     const caret = doc.positionAt(at);
     const edit = h.completion(doc, caret).find((i) => i.label === label)?.textEdit;

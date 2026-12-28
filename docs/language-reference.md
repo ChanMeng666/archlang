@@ -5630,13 +5630,18 @@ plan "Two units" {
 - **The value** is one string: `#` and six hex digits, upper or lower case. Keep the quotes, because
   an unquoted `#` starts a comment. Anything else is an `E_PARSE`, and a second `fill` in one header is
   [`E_DUP_CLAUSE`](error-codes.md#e_dup_clause).
+- **The id comes first.** In `zone fill "#b9d9fa"`, `fill` is the id and the colour is the label.
+  The drawing still compiles with [`W_ZONE_FILL_LABEL`](error-codes.md#w_zone_fill_label).
+  To colour the ground, write `zone west fill "#b9d9fa"`. The editor offers `fill` after the id or label.
 - **What it colours.** Every `outdoor` surface in the zone, named or not, whatever its kind. The
   material's pattern, the edge, the rails and the labels are drawn over it as before. Rooms, floors,
   areas and schedules do not change, and the colour says nothing about use or ownership.
 - **Nested zones.** Only the innermost zone you wrote counts. If it has no `fill`, its surfaces keep
   their usual tint, even inside a filled zone. A `place`d instance is not a written zone, so its
   surfaces take the colour of the zone round the `place`. If a `place` has already used the name, a
-  later `zone` block of that name adds to the instance, and its `fill` colours nothing.
+  later `zone` block of that name adds to the instance, and its `fill` colours nothing
+  ([`W_ZONE_FILL_INSTANCE`](error-codes.md#w_zone_fill_instance)). Put the `place` and any extra
+  surfaces inside a filled zone with a fresh id.
 - **Reopened zones.** The first `fill` written for a path colours the whole group, earlier blocks
   included. The same colour again is fine; a different one is
   [`E_ZONE_FILL_CONFLICT`](error-codes.md#e_zone_fill_conflict). Each storey has its own zones, so the

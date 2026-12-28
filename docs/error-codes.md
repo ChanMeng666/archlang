@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**198 errors** · **142 warnings**
+**198 errors** · **144 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -357,6 +357,8 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`W_WET_ROOM_DOOR`](#w_wet_room_door) | warning | A bathroom or WC has no door, opens onto a kitchen, or is a passage. |
 | [`W_WHILE_DEPRECATED`](#w_while_deprecated) | warning | `while` is deprecated and will be removed in a future major version. |
 | [`W_WINDOW_OFF_WALL`](#w_window_off_wall) | warning | Window does not lie on any wall. |
+| [`W_ZONE_FILL_INSTANCE`](#w_zone_fill_instance) | warning | A zone fill on a placed instance has no effect. |
+| [`W_ZONE_FILL_LABEL`](#w_zone_fill_label) | warning | A zone named `fill` has a colour for its label. |
 
 ## E_ACC_PLACEMENT
 
@@ -7111,4 +7113,45 @@ for i in 0..5 {
 
 ```arch static
 window at (9999,9999) width 1200   # warning: not on a wall
+```
+
+## W_ZONE_FILL_INSTANCE
+
+*warning* — A zone fill on a placed instance has no effect.
+
+**Cause.** A `place` declared this path first. A later block with the same path joins that instance. Its fill colours neither the component nor surfaces added by the block. Each `outdoor` surface takes its tint from the innermost written zone around it, skipping instance names. A zone without a fill keeps the usual tint.
+
+**Fix.** Wrap the placement and any extra surfaces in a filled zone with a fresh id.
+
+```arch static
+component bay() { outdoor paving at (0,0) size 2500x5000 }
+place bay() as west at (0,0)
+zone west fill "#b9d9fa" { }
+```
+
+**Fixed.**
+
+```arch static
+component bay() { outdoor paving at (0,0) size 2500x5000 }
+zone court fill "#b9d9fa" {
+  place bay() as west at (0,0)
+}
+```
+
+## W_ZONE_FILL_LABEL
+
+*warning* — A zone named `fill` has a colour for its label.
+
+**Cause.** In `zone fill "#b9d9fa"`, `fill` is the required zone id. The quoted text is a valid label. The drawing still compiles.
+
+**Fix.** If you meant to colour the ground, put the id first, as in `zone west fill "#b9d9fa"`. Otherwise keep the label.
+
+```arch static
+zone fill "#b9d9fa" { outdoor paving at (0,0) size 2500x5000 }
+```
+
+**Fixed.**
+
+```arch static
+zone west fill "#b9d9fa" { outdoor paving at (0,0) size 2500x5000 }
 ```

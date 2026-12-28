@@ -289,8 +289,8 @@ export function createHandlers(core: CoreLsp, client?: TextDocumentClientCapabil
           // An LSP completion edit must contain the caret, even inside the suffix.
           if (edge !== undefined && c.detail?.startsWith("room · ")) {
             item.textEdit = roomRange ? { range: roomRange, newText: c.label } : { range, newText: c.label + suffix };
-          } else item.textEdit = { range, newText: c.label };
-        }
+          } else item.textEdit = { range, newText: c.insertText ?? c.label };
+        } else if (c.insertText) item.insertText = c.insertText;
         return item;
       });
     },

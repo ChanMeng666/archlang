@@ -72,6 +72,20 @@ export const LANGUAGE_ENTRIES = defineEntries({
     'room id=a at (0,0) size 1x1\nroom id=a at (1,0) size 1x1   # error: duplicate id "a"',
     "room id=a at (0,0) size 1x1\nroom id=b at (1,0) size 1x1   # fixed: each id once",
   ),
+  W_ZONE_FILL_LABEL: w(
+    "A zone named `fill` has a colour for its label.",
+    'In `zone fill "#b9d9fa"`, `fill` is the required zone id. The quoted text is a valid label. The drawing still compiles.',
+    'If you meant to colour the ground, put the id first, as in `zone west fill "#b9d9fa"`. Otherwise keep the label.',
+    'zone fill "#b9d9fa" { outdoor paving at (0,0) size 2500x5000 }',
+    'zone west fill "#b9d9fa" { outdoor paving at (0,0) size 2500x5000 }',
+  ),
+  W_ZONE_FILL_INSTANCE: w(
+    "A zone fill on a placed instance has no effect.",
+    "A `place` declared this path first. A later block with the same path joins that instance. Its fill colours neither the component nor surfaces added by the block. Each `outdoor` surface takes its tint from the innermost written zone around it, skipping instance names. A zone without a fill keeps the usual tint.",
+    "Wrap the placement and any extra surfaces in a filled zone with a fresh id.",
+    'component bay() { outdoor paving at (0,0) size 2500x5000 }\nplace bay() as west at (0,0)\nzone west fill "#b9d9fa" { }',
+    'component bay() { outdoor paving at (0,0) size 2500x5000 }\nzone court fill "#b9d9fa" {\n  place bay() as west at (0,0)\n}',
+  ),
   E_ZONE_FILL_CONFLICT: e(
     "One zone path is given two different `fill` colours.",
     "Blocks that open the same zone path are one group, so they share one colour: the first `fill` written on the path tints the whole group, members of an earlier block included. Leaving `fill` out of a later block, or writing the same colour again, is fine. A different colour would leave one of the two unread, so it is refused.",

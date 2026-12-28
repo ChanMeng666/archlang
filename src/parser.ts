@@ -7,7 +7,7 @@ import { COMPONENT_KEEP_REFUSED, mayStandInComponent } from "./keep-forms.js";
 import type { LexResult, Token } from "./lexer.js";
 import { IMPERIAL_FORMS, lex, lexUnmemoised } from "./lexer.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
-import { commitRefSpans, recordIdSpan, recordRoofClause, takeRefSpans } from "./id-spans.js";
+import { commitRefSpans, recordIdSpan, recordRoofClause, recordWordSpan, takeRefSpans } from "./id-spans.js";
 import { LEVEL_MIX_FIX } from "./level-mix-fix.js";
 import { capDiagnostics, isLimitClass, MAX_DIAGNOSTICS } from "./diagnostics.js";
 import type {
@@ -361,6 +361,7 @@ export function blockBodySpan(body: Statement[]): Span | undefined {
 }
 
 /** How a zone's colour is written, quoted by both refusals of one. */
+const ZONE_COLOUR = /^#[0-9a-f]{6}$/i;
 const ZONE_FILL_HINT = 'write it quoted, with six hex digits: `fill "#b9d9fa"`';
 
 // Native private names let the browser build shorten the parser's internal vocabulary.
@@ -1376,8 +1377,19 @@ class Parser {
     const id = this.#declName(this.#eatIdent());
     const label = this.#isType("string") ? this.#eatString() : undefined;
     const fill = this.#zoneFill();
+    // A possible missing id is still a legal label. Keep just the header span for the drawing's advice.
+    const ambiguous = id === "fill" && !fill.fill && label && ZONE_COLOUR.test(label) && this.#spanFrom(kw.start);
     const body = this.#parseBlockBody(components, selfName);
-    return { kind: "zone", id, ...(label !== undefined ? { label } : {}), ...fill, body, line: kw.line };
+    const zone: ZoneNode = {
+      kind: "zone",
+      id,
+      ...(label !== undefined ? { label } : {}),
+      ...fill,
+      body,
+      line: kw.line,
+    };
+    if (ambiguous) recordWordSpan(zone, ambiguous);
+    return zone;
   }
 
   /**
@@ -1402,7 +1414,7 @@ class Parser {
       this.#next();
       const span = { start: kw.start, end: t.end };
       const value = { start: t.start, end: t.end };
-      const good = /^#[0-9a-f]{6}$/i.test(t.value);
+      const good = ZONE_COLOUR.test(t.value);
       if (!good) {
         this.#report({
           severity: "error",
