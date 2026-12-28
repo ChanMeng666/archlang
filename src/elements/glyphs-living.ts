@@ -330,9 +330,9 @@ export function drawBench(r: Rect, g: GlyphCtx): SceneNode[] {
   for (let i = 1; i <= joints; i++) {
     const f = i / (joints + 1);
     if (horizontal) {
-      g.seg({ x: r.x, y: r.y + r.h * f }, { x: r.x + r.w, y: r.y + r.h * f }, "extraThin");
+      g.horizontal(r.y + r.h * f, r.x, r.x + r.w);
     } else {
-      g.seg({ x: r.x + r.w * f, y: r.y }, { x: r.x + r.w * f, y: r.y + r.h }, "extraThin");
+      g.vertical(r.x + r.w * f, r.y, r.y + r.h);
     }
   }
   return g.nodes;
@@ -351,13 +351,13 @@ export function drawBench(r: Rect, g: GlyphCtx): SceneNode[] {
 function cabinetFront(r: Rect, g: GlyphCtx, doors: number, pullFrac: number, pullAt: number): void {
   for (let i = 1; i < doors; i++) {
     const x = r.x + (r.w * i) / doors;
-    g.seg({ x, y: r.y }, { x, y: r.y + r.h }, "extraThin");
+    g.vertical(x, r.y, r.y + r.h);
   }
   const half = ((r.w / doors) * pullFrac) / 2;
   const y = r.y + r.h * pullAt;
   for (let i = 0; i < doors; i++) {
     const cx = r.x + (r.w * (i + 0.5)) / doors;
-    g.seg({ x: cx - half, y }, { x: cx + half, y }, "extraThin");
+    g.horizontal(y, cx - half, cx + half);
   }
 }
 
@@ -442,13 +442,13 @@ export function drawRug(r: Rect, g: GlyphCtx): SceneNode[] {
     const t = (i + 0.5) / ticks;
     if (sides) {
       const y = body.y + body.h * t;
-      g.seg({ x: r.x, y }, { x: r.x + fringe, y }, "extraThin");
-      g.seg({ x: r.x + r.w - fringe, y }, { x: r.x + r.w, y }, "extraThin");
+      g.horizontal(y, r.x, r.x + fringe);
+      g.horizontal(y, r.x + r.w - fringe, r.x + r.w);
     }
     if (ends) {
       const x = body.x + body.w * t;
-      g.seg({ x, y: r.y }, { x, y: r.y + fringe }, "extraThin");
-      g.seg({ x, y: r.y + r.h - fringe }, { x, y: r.y + r.h }, "extraThin");
+      g.vertical(x, r.y, r.y + fringe);
+      g.vertical(x, r.y + r.h - fringe, r.y + r.h);
     }
   }
   return g.nodes;
@@ -780,7 +780,7 @@ export function drawPiano(r: Rect, g: GlyphCtx): SceneNode[] {
   const keys = clampCount(kb.w / (kb.h * 0.4), 8, 24);
   for (let i = 1; i <= keys; i++) {
     const x = kb.x + (kb.w * i) / (keys + 1);
-    g.seg({ x, y: kb.y }, { x, y: kb.y + kb.h }, "extraThin");
+    g.vertical(x, kb.y, kb.y + kb.h);
   }
 
   if (bench) {
@@ -839,7 +839,7 @@ export function drawFireplace(r: Rect, g: GlyphCtx): SceneNode[] {
     ],
     g.body,
   );
-  g.seg({ x: x0 + hx, y: yb }, { x: x1 - hx, y: yb }, "extraThin");
+  g.horizontal(yb, x0 + hx, x1 - hx);
   const cx = r.x + r.w / 2;
   const back = r.y + r.h * 0.24;
   const mouth = r.w * 0.24;
@@ -856,7 +856,7 @@ export function drawFireplace(r: Rect, g: GlyphCtx): SceneNode[] {
   // The grate: a bar across the firebox, two thirds of the way to its mouth.
   const gy = back + (yb - back) * 0.62;
   const gx = rear + (mouth - rear) * 0.62 - r.w * 0.03;
-  g.seg({ x: cx - gx, y: gy }, { x: cx + gx, y: gy }, "extraThin");
+  g.horizontal(gy, cx - gx, cx + gx);
   return g.nodes;
 }
 
@@ -884,10 +884,10 @@ export function drawRadiator(r: Rect, g: GlyphCtx): SceneNode[] {
     const f = i / (fins + 1);
     if (horizontal) {
       const x = r.x + r.w * f;
-      g.seg({ x, y: r.y + r.h * 0.2 }, { x, y: r.y + r.h * 0.8 }, "extraThin");
+      g.vertical(x, r.y + r.h * 0.2, r.y + r.h * 0.8);
     } else {
       const y = r.y + r.h * f;
-      g.seg({ x: r.x + r.w * 0.2, y }, { x: r.x + r.w * 0.8, y }, "extraThin");
+      g.horizontal(y, r.x + r.w * 0.2, r.x + r.w * 0.8);
     }
   }
   return g.nodes;
@@ -1143,7 +1143,7 @@ export function drawConsoleTable(r: Rect, g: GlyphCtx): SceneNode[] {
   const top = insetRect(r, 0.08);
   g.path(roundedRectPath(top, s * 0.03), "none", "extraThin");
   const railY = r.y + r.h * 0.22;
-  g.seg({ x: top.x, y: railY }, { x: top.x + top.w, y: railY }, "extraThin");
+  g.horizontal(railY, top.x, top.x + top.w);
   dashedPoly(
     g,
     rectPoly({ x: r.x + r.w * 0.12, y: r.y + r.h * 0.36, w: r.w * 0.76, h: r.h * 0.42 }),
@@ -1226,9 +1226,9 @@ export function drawDisplayCabinet(r: Rect, g: GlyphCtx): SceneNode[] {
   const f = short(r) * 0.1;
   const frontY = r.y + r.h * 0.88;
   g.poly(rectPoly({ x: r.x + f, y: r.y + f, w: r.w - 2 * f, h: r.h * 0.8 - f }), g.basin, "extraThin");
-  g.seg({ x: r.x, y: frontY }, { x: r.x + r.w, y: frontY }, "extraThin");
+  g.horizontal(frontY, r.x, r.x + r.w);
   const c = centerOf(r);
-  g.seg({ x: c.x, y: frontY }, { x: c.x, y: r.y + r.h }, "extraThin");
+  g.vertical(c.x, frontY, r.y + r.h);
   const k = Math.min(r.h * 0.025, r.w * 0.015);
   const d = r.w * 0.04;
   for (const x of [c.x - d, c.x + d]) g.dot({ x, y: r.y + r.h * 0.94 }, k);

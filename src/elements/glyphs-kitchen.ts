@@ -157,7 +157,7 @@ function sinkBowl(g: GlyphCtx, bowl: Rect): void {
  */
 function tap(g: GlyphCtx, base: Point, radius: number, spoutTo: number): void {
   g.ring(base, radius, "extraThin");
-  g.seg({ x: base.x, y: base.y + radius }, { x: base.x, y: spoutTo }, "extraThin");
+  g.vertical(base.x, base.y + radius, spoutTo);
 }
 
 // ---------------------------------------------------------------------------
@@ -219,7 +219,7 @@ export function drawKitchenSink(r: Rect, g: GlyphCtx): SceneNode[] {
       g.path(roundedRectPath(board, shortSide(board) * 0.08), "none", "extraThin");
       for (let k = 1; k <= 4; k++) {
         const y = board.y + (bh * k) / 5;
-        g.seg({ x: board.x + dw * 0.12, y }, { x: board.x + dw * 0.88, y }, "extraThin");
+        g.horizontal(y, board.x + dw * 0.12, board.x + dw * 0.88);
       }
     }
   }
@@ -254,7 +254,7 @@ export function drawCounter(r: Rect, g: GlyphCtx): SceneNode[] {
     const count = Math.min(Math.ceil(r.w / CABINET_PITCH_MM) - 1, MAX_DIVISIONS);
     for (let k = 1; k <= count; k++) {
       const x = r.x + k * CABINET_PITCH_MM;
-      g.seg({ x, y: upstandY }, { x, y: edgeY }, "extraThin");
+      g.vertical(x, upstandY, edgeY);
     }
   }
   return g.nodes;
@@ -319,7 +319,7 @@ export function drawFridge(r: Rect, g: GlyphCtx): SceneNode[] {
   g.path(roundedRectPath(pull, pull.h / 2), g.blank, "extraThin");
   for (const i of [-2, -1, 0, 1, 2]) {
     const x = r.x + r.w / 2 + i * s * 0.1;
-    g.seg({ x, y: r.y + s * 0.085 }, { x, y: r.y + s * 0.215 }, "extraThin");
+    g.vertical(x, r.y + s * 0.085, r.y + s * 0.215);
   }
   return g.nodes;
 }
@@ -393,11 +393,11 @@ export function drawDishwasher(r: Rect, g: GlyphCtx): SceneNode[] {
   const cx = r.x + r.w / 2;
   for (const offset of [-0.27, -0.09, 0.09, 0.27]) {
     const x = cx + offset * s;
-    g.seg({ x, y: r.y + r.h * 0.2 }, { x, y: r.y + r.h * 0.65 }, "extraThin");
+    g.vertical(x, r.y + r.h * 0.2, r.y + r.h * 0.65);
   }
   for (const f of [0.29, 0.56]) {
     const y = r.y + f * r.h;
-    g.seg({ x: cx - s * 0.35, y }, { x: cx + s * 0.35, y }, "extraThin");
+    g.horizontal(y, cx - s * 0.35, cx + s * 0.35);
   }
   across(g, r, r.y + r.h * 0.83);
   const pull = { x: r.x + r.w * 0.28, y: r.y + r.h * 0.88, w: r.w * 0.44, h: r.h * 0.07 };
@@ -522,7 +522,7 @@ export function drawUpperCabinet(r: Rect, g: GlyphCtx): SceneNode[] {
     const count = Math.min(Math.ceil(r.w / CABINET_PITCH_MM) - 1, MAX_DIVISIONS);
     for (let k = 1; k <= count; k++) {
       const x = r.x + k * CABINET_PITCH_MM;
-      g.seg({ x, y: r.y }, { x, y: r.y + r.h }, "extraThin", true);
+      g.vertical(x, r.y, r.y + r.h, true);
     }
   }
   return g.nodes;
@@ -604,7 +604,7 @@ export function drawDryer(r: Rect, g: GlyphCtx): SceneNode[] {
     [0.185, 0.125],
   ] as const) {
     const y = c.y + drop * s;
-    g.seg({ x: c.x - half * s, y }, { x: c.x + half * s, y }, "extraThin");
+    g.horizontal(y, c.x - half * s, c.x + half * s);
   }
   const slotW = r.w * 0.3;
   const slotH = s * 0.04;
@@ -639,7 +639,7 @@ export function drawLaundrySink(r: Rect, g: GlyphCtx): SceneNode[] {
   sinkBowl(g, bowl);
   for (const f of [0.7, 0.84]) {
     const y = bowl.y + f * bowl.h;
-    g.seg({ x: bowl.x + bowl.w * 0.14, y }, { x: bowl.x + bowl.w * 0.86, y }, "extraThin");
+    g.horizontal(y, bowl.x + bowl.w * 0.14, bowl.x + bowl.w * 0.86);
   }
   tap(g, { x: cx, y: r.y + r.h * 0.11 }, s * 0.035, bowl.y + shortSide(bowl) * 0.12);
   return g.nodes;
@@ -677,7 +677,7 @@ export function drawWaterHeater(r: Rect, g: GlyphCtx): SceneNode[] {
   g.ring(c, rad * 0.8, "extraThin");
   for (const f of [-0.3, 0.3]) {
     const x = c.x + rad * f;
-    g.seg({ x, y: r.y }, { x, y: c.y - rad * Math.sqrt(1 - f * f) }, "extraThin");
+    g.vertical(x, r.y, c.y - rad * Math.sqrt(1 - f * f));
   }
   return g.nodes;
 }
@@ -830,19 +830,19 @@ export function barStools(r: Rect): { c: Point; r: number }[] {
 export function drawPantry(r: Rect, g: GlyphCtx): SceneNode[] {
   g.poly(rectPoly(r), g.body);
   const frontY = r.y + r.h * 0.88;
-  g.seg({ x: r.x, y: frontY }, { x: r.x + r.w, y: frontY }, "extraThin");
+  g.horizontal(frontY, r.x, r.x + r.w);
   g.seg({ x: r.x, y: r.y }, { x: r.x + r.w, y: frontY }, "extraThin");
   g.seg({ x: r.x + r.w, y: r.y }, { x: r.x, y: frontY }, "extraThin");
   const doors = clampCount(r.w / (r.h * 0.9), 1, 4);
   for (let i = 1; i < doors; i++) {
     const x = r.x + (r.w * i) / doors;
-    g.seg({ x, y: frontY }, { x, y: r.y + r.h }, "extraThin");
+    g.vertical(x, frontY, r.y + r.h);
   }
   const pullY = r.y + r.h * 0.94;
   const half = (r.w / doors) * 0.16;
   for (let i = 0; i < doors; i++) {
     const cx = r.x + (r.w * (i + 0.5)) / doors;
-    g.seg({ x: cx - half, y: pullY }, { x: cx + half, y: pullY }, "extraThin");
+    g.horizontal(pullY, cx - half, cx + half);
   }
   return g.nodes;
 }
@@ -866,7 +866,7 @@ export function drawWallAc(r: Rect, g: GlyphCtx): SceneNode[] {
   across(g, r, r.y + r.h * 0.62, "extraThin", true);
   const inset = Math.min(r.w * 0.08, r.h * 0.4);
   const y = r.y + r.h * 0.82;
-  g.seg({ x: r.x + inset, y }, { x: r.x + r.w - inset, y }, "extraThin", true);
+  g.horizontal(y, r.x + inset, r.x + r.w - inset, true);
   across(g, r, r.y + r.h * 0.18, "extraThin", true);
   return g.nodes;
 }
@@ -901,7 +901,7 @@ export function drawCondenser(r: Rect, g: GlyphCtx): SceneNode[] {
     }
     for (let i = 1; i <= vents; i++) {
       const x = fan.x + sx * (rad + (gap * i) / (vents + 1));
-      g.seg({ x, y: fan.y - rad * 0.68 }, { x, y: fan.y + rad * 0.68 }, "extraThin");
+      g.vertical(x, fan.y - rad * 0.68, fan.y + rad * 0.68);
     }
   }
   g.dot(fan, rad * 0.16, g.fillFor(g.material?.secondary));

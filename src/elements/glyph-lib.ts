@@ -160,6 +160,9 @@ export interface GlyphCtx {
    * shape; several loops draw as ONE node (holes by opposite winding, fill-rule nonzero).
    */
   path(loops: PathLoop | readonly PathLoop[], fill: string, weight?: GlyphWeight): void;
+  /** Axis-aligned detail strokes, in the same point order as seg. */
+  horizontal(y: number, x0: number, x1: number, dashed?: boolean): void;
+  vertical(x: number, y0: number, y1: number, dashed?: boolean): void;
   /** A single straight segment. `dashed` names the line type AND its dash pattern. */
   seg(a: Point, b: Point, weight?: GlyphWeight, dashed?: boolean): void;
   /**
@@ -347,6 +350,14 @@ export function glyphCtx(theme: Theme, sizes: RenderSizes, material?: FamilyMate
         paint: { fill, stroke: tone(weight), width: width(weight) },
         lineWeight: weight,
       });
+    },
+
+    horizontal(y, x0, x1, dashed) {
+      this.seg({ x: x0, y }, { x: x1, y }, "extraThin", dashed);
+    },
+
+    vertical(x, y0, y1, dashed) {
+      this.seg({ x, y: y0 }, { x, y: y1 }, "extraThin", dashed);
     },
 
     seg(a, b, weight = "thin", dashed = false) {
