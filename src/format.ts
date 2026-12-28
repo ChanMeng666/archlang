@@ -381,11 +381,13 @@ function statementDoc(s: Statement, comments: Comment[], source: string): Doc {
         blockDoc(s.body, s.span!, comments, source),
       ]);
     case "zone":
-      // `zone <id> ["Label"] { … }` — a wing/department grouping. Formatted like any other
+      // `zone <id> ["Label"] [fill "#rrggbb"] { … }` — a wing/department grouping. Formatted like any other
       // block: dropping the wrapper would silently erase the plan's declared grouping
       // (and, with `schedule rooms`, the table's group headings).
       return concat([
-        `zone ${s.id}${s.label !== undefined ? ` ${quote(s.label)}` : ""} `,
+        // The colour in the author's own spelling, upper or lower case.
+        `zone ${s.id}${s.label !== undefined ? ` ${quote(s.label)}` : ""}` +
+          `${s.fill !== undefined ? ` fill ${quote(s.fill)}` : ""} `,
         blockDoc(s.body, s.span!, comments, source),
       ]);
     case "error":

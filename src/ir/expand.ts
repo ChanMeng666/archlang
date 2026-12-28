@@ -19,6 +19,7 @@ import type {
   RoomNode,
   Statement,
   StripNode,
+  ZoneNode,
 } from "../ast.js";
 import { moduleBindings } from "../import.js";
 import { type Registry, setReads } from "../registry.js";
@@ -330,10 +331,20 @@ interface ZoneFrame {
   readonly path: readonly string[];
   /** Every zone declared so far, keyed by dotted path; first declaration wins. */
   readonly declared: Map<string, RZone>;
+  /** Where each path's `fill` was first written (RM9.80b). Empty on a plan that writes none. */
+  readonly fills: Map<string, ZoneFillSite>;
+}
+
+/** The first `fill` of a zone path: the compiled source's when `file` is absent. */
+interface ZoneFillSite {
+  span?: Span;
+  file?: string;
+  /** The later, different fills already reported, so a loop reports each written one once. */
+  readonly told: Set<string>;
 }
 
 /** A fresh, empty zone frame (plan level, nothing declared). */
-export const rootZoneFrame = (): ZoneFrame => ({ path: [], declared: new Map() });
+export const rootZoneFrame = (): ZoneFrame => ({ path: [], declared: new Map(), fills: new Map() });
 
 /** `{ zone: "a.b" }`, or `{}` at plan level — spread onto an {@link Entry}. */
 const zoneOf = (z: ZoneFrame): { zone?: string } => (z.path.length > 0 ? { zone: z.path.join(".") } : {});
@@ -367,7 +378,49 @@ function declareZone(frame: ZoneFrame, id: string, label?: string, instance = fa
       ...(instance ? { instance: true } : {}),
     });
   }
-  return { path, declared: frame.declared };
+  return { path, declared: frame.declared, fills: frame.fills };
+}
+
+/**
+ * Record a `zone` block's `fill` on the path it just opened (`frame`). The first one written on a path is
+ * the whole group's, members of an earlier block included; the same colour again says nothing new, and a
+ * different one is `E_ZONE_FILL_CONFLICT` at the later value.
+ */
+function recordZoneFill(frame: ZoneFrame, stmt: ZoneNode, ectx: ExpandCtx, diagnostics: Diagnostic[]): void {
+  if (stmt.fill === undefined) return;
+  chargeSteps(1);
+  const key = frame.path.join(".");
+  const zone = frame.declared.get(key)!;
+  const fill = stmt.fill.toLowerCase();
+  const first = frame.fills.get(key);
+  if (!first) {
+    zone.fill = fill;
+    frame.fills.set(key, { span: stmt.fillSpan, file: ectx.file, told: new Set() });
+    return;
+  }
+  if (zone.fill === fill) return;
+  const site = `${stmt.fillSpan?.start} ${ectx.file ?? ""}`;
+  if (first.told.has(site)) return;
+  chargeSteps(DIAGNOSTIC_STEPS);
+  first.told.add(site);
+  const d = stampProvenance(
+    {
+      severity: "error",
+      code: "E_ZONE_FILL_CONFLICT",
+      message: `This zone is already filled "${zone.fill}": one zone path has one \`fill\``,
+      span: stmt.fillSpan,
+      hints: ["delete this `fill`, or give the block an id of its own"],
+    },
+    ectx.frame,
+    ectx.file,
+  );
+  // Added after the stamp, which would file it where the later block stands: the two can be in different files.
+  const at = first.span && {
+    span: first.span,
+    message: "the zone's `fill` first written here",
+    ...(first.file !== undefined ? { file: first.file } : {}),
+  };
+  diagnostics.push({ ...d, relatedSpans: [...(at ? [at] : []), ...(d.relatedSpans ?? [])] });
 }
 
 /**
@@ -796,19 +849,9 @@ function expandScopeFrame(
         // The body is expanded against the *same* Scope, so a `let`/`set` written inside a
         // zone behaves exactly as it would with the braces deleted — that is what makes
         // the byte-identity law (`test/zones.test.ts`) total rather than approximate.
-        pushAll(
-          out,
-          expandScope(
-            stmt.body,
-            scope,
-            global,
-            components,
-            diagnostics,
-            depth,
-            ectx,
-            declareZone(zone, stmt.id, stmt.label),
-          ),
-        );
+        const opened = declareZone(zone, stmt.id, stmt.label);
+        recordZoneFill(opened, stmt, ectx, diagnostics);
+        pushAll(out, expandScope(stmt.body, scope, global, components, diagnostics, depth, ectx, opened));
         break;
       }
       case "keep":

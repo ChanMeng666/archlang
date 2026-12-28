@@ -617,6 +617,13 @@ const POSITIVE: Snippet[] = [
     src: plan(`  zone west "West wing" {\n    zone galleries {\n      room id=g1 at (0,0) size 4000x3000\n    }\n  }`),
   },
   {
+    keyword: "zone",
+    note: "`fill` colours the zone's ground surfaces, with a legend row; a nested zone with its own wins",
+    src: plan(
+      `  legend\n  zone west "West wing" fill "#b9d9fa" {\n    outdoor paving at (0,0) size 2500x5000\n    zone garden fill "#ffd5a3" {\n      outdoor lawn at (2500,0) size 2500x5000\n    }\n  }`,
+    ),
+  },
+  {
     keyword: "schedule",
     note: "`rooms` subject",
     src: plan(`  paper A3\n  room id=r1 at (0,0) size 4000x3000 label "Hall"\n  schedule rooms`),
@@ -968,6 +975,12 @@ const NEGATIVE: Negative[] = [
     channel: "compile",
     note: "a `set door` key other than `hinge` and `swing`, which nothing reads (RM9.555)",
     src: plan(`  set door(width: 900)\n  room id=r1 at (0,0) size 4000x3000`),
+  },
+  {
+    code: "E_ZONE_FILL_CONFLICT",
+    channel: "compile",
+    note: "one zone path has one colour, however many blocks write it (RM9.80b)",
+    src: plan(`  zone west fill "#b9d9fa" { }\n  zone west fill "#ffd5a3" { }`),
   },
   {
     code: "E_DUP_CLAUSE",

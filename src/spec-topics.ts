@@ -118,6 +118,7 @@ export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
   E_WINDOW_CORNER: ["window"],
   E_WINDOW_KIND_CLAUSE: ["window"],
   E_WINDOW_WIDTH: ["window"],
+  E_ZONE_FILL_CONFLICT: ["zone"],
   W_AXES_DIFFER: ["axes"],
   W_DIM_INSIDE: ["dim"],
   W_DIM_NO_WALL: ["dim"],

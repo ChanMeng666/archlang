@@ -359,6 +359,9 @@ export function blockBodySpan(body: Statement[]): Span | undefined {
   return BLOCK_SPANS.get(body);
 }
 
+/** How a zone's colour is written, quoted by both refusals of one. */
+const ZONE_FILL_HINT = 'write it quoted, with six hex digits: `fill "#b9d9fa"`';
+
 class Parser {
   private pos = 0;
   /** How many `{ … }` statement blocks enclose the cursor (see {@link MAX_NEST_DEPTH}). */
@@ -687,6 +690,7 @@ class Parser {
       ...(lead === "roof" ? [] : ROOF_CLAUSE_WORDS),
       ...(lead === "outdoor" ? [] : OUTDOOR_STEPS_WORDS),
       "turn",
+      "fill",
     ];
     return [
       ...(this.afterUses(t, true) ? USE_KINDS : []),
@@ -1358,7 +1362,7 @@ class Parser {
   }
 
   /**
-   * `zone <id> ["Label"] { <statements> }` — a wing/department grouping. The body is an
+   * `zone <id> ["Label"] [fill "#rrggbb"] { <statements> }` — a wing/department grouping. The body is an
    * ordinary statement block, so anything legal in a plan (including a nested `zone`) is
    * legal inside one; `level` is not, and `parseOneBodyStatement` already rejects it with
    * `E_LEVEL_NEST`.
@@ -1367,8 +1371,58 @@ class Parser {
     const kw = this.eatKeyword("zone");
     const id = this.declName(this.eatIdent());
     const label = this.isType("string") ? this.eatString() : undefined;
+    const fill = this.zoneFill();
     const body = this.parseBlockBody(components, selfName);
-    return { kind: "zone", id, ...(label !== undefined ? { label } : {}), body, line: kw.line };
+    return { kind: "zone", id, ...(label !== undefined ? { label } : {}), ...fill, body, line: kw.line };
+  }
+
+  /**
+   * The header's `fill "#rrggbb"` (RM9.80b), read only there and on the header's own line. A value that is
+   * no six-digit colour is reported and dropped, and a second `fill` is `E_DUP_CLAUSE`; the zone still parses.
+   */
+  private zoneFill(): Pick<ZoneNode, "fill" | "fillSpan"> {
+    let first: Span | undefined;
+    let read: Pick<ZoneNode, "fill" | "fillSpan"> = {};
+    while (this.isTrailingWord("fill")) {
+      const kw = this.next();
+      const t = this.peek();
+      if (t.type !== "string") {
+        // An unquoted `#…` is a comment to the end of the line, so the token here may stand lines below.
+        const at = t.line === kw.line ? t : kw;
+        this.fail("`fill` takes a colour in quotes", t, {
+          span: { start: at.start, end: at.end },
+          expected: [TOKEN_TEXT.string],
+          hint: ZONE_FILL_HINT,
+        });
+      }
+      this.next();
+      const span = { start: kw.start, end: t.end };
+      const value = { start: t.start, end: t.end };
+      const good = /^#[0-9a-f]{6}$/i.test(t.value);
+      if (!good) {
+        this.report({
+          severity: "error",
+          code: "E_PARSE",
+          message: "`fill` takes one colour, `#` and exactly six hex digits",
+          span: value,
+          hints: [ZONE_FILL_HINT],
+        });
+      }
+      if (first) {
+        this.report({
+          severity: "error",
+          code: "E_DUP_CLAUSE",
+          message: "`fill` is written twice on this zone: each clause is written once",
+          span,
+          relatedSpans: [{ span: first, message: "`fill` first written here" }],
+          hints: ["delete one of the two"],
+        });
+        continue;
+      }
+      first = span;
+      if (good) read = { fill: t.value, fillSpan: value };
+    }
+    return read;
   }
 
   private isType(type: Token["type"]): boolean {
