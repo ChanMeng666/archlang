@@ -640,7 +640,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.657 | 门窗报错时给出能直接用的写法 | `done` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-657) |
 | RM9.637 | 自动修复、`repair` 与 `finish`：会弄坏方案的改动 | `done` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-637) |
 | RM9.651 | 所有印出的面积用同一条取整规则 | `done` | 依赖无 | RM-D463 | 独立开放的行业 Benchmark | [↗](cards.md#rm9-651) |
-| RM9.652 | `describe` 的窗与门洞也写明来自哪个组件实例 | `todo` | 依赖 RM9.651 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-652) |
+| RM9.652 | `describe` 的窗与门洞也写明来自哪个组件实例 | `done` | 依赖 RM9.651 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-652) |
 | RM9.663 | 演练场：带地形的图首次显示前多下载约 70 KB | `done` | 依赖 RM9.662 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-663) |
 | RM9.664 | 检查与提示的余项（第四阶段） | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-664) |
 | RM9.664a | 编辑器补全房间名、保留 CR 换行和 Markdown 预览选层（RM9.664 的编辑器部分） | `done` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-664a) |
@@ -654,19 +654,23 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.671 | 按要求核对（`intent`）有八处判断与规则不符 | `done` | 依赖 RM9.651 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-671) |
 | RM9.672 | 改前改后对比（`impact`、`keep`）有四处漏报或误报 | `done` | 依赖 RM9.651 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-672) |
 | RM9.673 | 名叫 `exterior` 的房间、弧墙的审图圈注和带注释的 SVG | `done` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-673) |
-| RM9.674 | 文档站示例页先让第一张图能改，再在空闲时唤醒旁边的图 | `doing` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-674) |
+| RM9.674 | 文档站示例页先让第一张图能改，再在空闲时唤醒旁边的图 | `done` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-674) |
 | RM9.675 | 门窗离墙时，说明为何在墙角或房间分界处不给修法 | `done` | 依赖 RM9.637 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-675) |
 | RM9.676 | `E_ROOF_AMBIGUOUS` 的提示说清可以列出几面墙 | `done` | 依赖 RM9.202a |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-676) |
 | RM9.677 | 改正 dataset 里家具穿墙的样本 | `done` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-677) |
 | RM9.678 | 撤回审查后的发布提示与 PowerShell 块注释（RM9.665 评审余项） | `done` | 依赖 RM9.665（#2576） |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-678) |
-| RM9.679 | 分区着色的提示和编辑器补全（RM9.80b 余项） | `todo` | 依赖 RM9.80b |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-679) |
+| RM9.679 | 分区着色的提示和编辑器补全（RM9.80b 余项） | `done` | 依赖 RM9.80b |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-679) |
 | RM9.680 | 快检按改动选跑工具的离线检查 | `done` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-680) |
-| RM9.681 | 分开显示预期提醒和理由，补全代号提示（AF12b 余项） | `todo` | 依赖 AF12 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-681) |
+| RM9.681 | 分开显示预期提醒和理由，补全代号提示（AF12b 余项） | `done` | 依赖 AF12 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-681) |
 | RM9.682 | 门窗离墙时的墙角提示（RM9.675 余项） | `todo` | 依赖 RM9.675 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-682) |
 | RM9.683 | 约束的差值提示和换成派生墙后的变化原因（RM9.672 余项） | `todo` | 依赖 RM9.672 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-683) |
-| RM9.684 | 需求单里的房间怎样分配给画出的房间 | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-684) |
+| RM9.684 | 需求单里的房间怎样分配给画出的房间 | `done` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-684) |
 | RM9.685 | 屋顶提示里的外墙编号和步数（RM9.676 余项） | `todo` | 依赖 RM9.676 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-685) |
 | RM9.686 | 夜间覆盖率第一片的工作线程超时（2026-12-27） | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-686) |
+| RM9.687 | 3D 视图画得下时保留坡屋顶（#2545） | `done` | 依赖 RM9.668 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-687) |
+| RM9.688 | 一面墙挨着很多房间和门时，`lint` 的工作量要有上限 | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-688) |
+| RM9.689 | 按需求核对房间的余项（RM9.684） | `todo` | 依赖 RM9.684 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-689) |
+| RM9.690 | 1.83.0 评审余项 | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-690) |
 
 ## Closed cards (tombstones)
 
