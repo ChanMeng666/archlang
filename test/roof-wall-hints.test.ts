@@ -125,8 +125,14 @@ it("keeps the refusal when the plan runs out of advice or a single walk is too l
   expect(repeated.map((d) => d.code)).toEqual(Array(40).fill("E_ROOF_AMBIGUOUS"));
   expect(repeated[0]!.message).toContain("wall (n,e,s,w)");
   expect(repeated[39]!.message).toContain("wall (<id>,<id>,…)");
-  const path = Array.from({ length: 100 }, (_, i) => `(${i * 60},0)`).join(" ");
-  const long = walls.replace("(0,0) (6000,0)", `${path} (6000,0)`);
+  // Splitting a straight run costs pairs in the wall check, but only four corners
+  // remain after offset. The 123-edge wall loop alone costs 7,503 pairs.
+  const split = (length: number) => {
+    const path = Array.from({ length }, (_, i) => `(${(i * 6000) / length},0)`).join(" ");
+    return walls.replace("(0,0) (6000,0)", `${path} (6000,0)`);
+  };
+  paste(over(split(100)), "n,e,s,w");
+  const long = split(120);
   expect(hint(over(long))).toContain("<id>");
   expect(errors(plan(`${long}\n${line} wall (n,e,s,w)`))).toEqual([]);
 });
