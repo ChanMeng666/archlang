@@ -42,6 +42,8 @@ import {
   siteKeepsNow,
   soon,
   terrainUnchecked,
+  RETRY_SITE_CHECKS,
+  TERRAIN_NOT_CHECKED,
 } from "./site-keeps.js";
 
 // `lint` is no compile's, embed's or view-mode render's (only edit mode's requests ask for it), so
@@ -287,12 +289,25 @@ export interface CompileResult extends Omit<PlanFacts, "whole"> {
   siteKeepsUnchecked?: true;
 }
 
+export type SiteChecks = Pick<CompileResult, "terrainUnchecked" | "siteKeepsUnchecked">;
+
+/** The warning belongs to the drawing, even if the reader has since loaded on the page.
+ * Until the facts arrive, treat a site keep in a conditional as potentially active.
+ * The first result has null while facts are pending. A failed follow-up has no summary. */
+export function siteNotice(checks: SiteChecks, facts: SceneSummary | null | undefined): string | undefined {
+  const lot = checks.siteKeepsUnchecked && (!facts?.ok || facts.keeps?.some((k) => k.unknown?.includes("not-loaded")));
+  if (!lot && !checks.terrainUnchecked) return;
+  const description = facts === undefined ? "The description did not load. " : "";
+  const keep = lot ? "Site keeps were not checked. " : "";
+  return description + keep + (checks.terrainUnchecked ? TERRAIN_NOT_CHECKED : RETRY_SITE_CHECKS);
+}
+
 /** Only inspect a parsed lot when the reader is missing. A loop body is read once,
  * irrespective of its iteration count. A component cannot declare a site keep. */
 function hasSiteKeep(body: Statement[]): boolean {
   return body.some((s) => {
     if (s.kind === "keep") return s.form.startsWith("site-");
-    if (s.kind === "if") return hasSiteKeep(s.then) || (s.else !== undefined && hasSiteKeep(s.else));
+    if (s.kind === "if") return hasSiteKeep(s.then) || (s.else && hasSiteKeep(s.else));
     return "body" in s && hasSiteKeep(s.body);
   });
 }

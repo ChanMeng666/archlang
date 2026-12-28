@@ -47,6 +47,32 @@ const box = (page: Page) =>
   });
 
 test.describe("the first drawing does not wait for describe()", () => {
+  test("the compile worker loads the survey reader by URL while describe is held", async ({ page }) => {
+    const release = await hold(page);
+    try {
+      await page.goto(`/${await shareHash(SURVEY)}`);
+      await expect(pending(page)).toHaveCount(1);
+      await expect(page.locator(".pz-stage svg")).toContainText("Main");
+      await expect(page.locator("#statusText")).not.toContainText("Terrain checks did not load");
+      // A page fallback can draw the same SVG. Inspect the worker's own realm and request.
+      await expect(page.locator("html")).toHaveAttribute("data-compiler", "worker");
+      const worker = page.workers().find((w) => /\/assets\/compile-worker-/.test(w.url()));
+      expect(worker).toBeDefined();
+      const read = await worker!.evaluate(() => ({
+        reader: typeof (globalThis as Record<string, unknown>).__archlangSiteKeeps,
+        describe: typeof (globalThis as Record<string, unknown>).__archlangDescribe,
+        resources: performance.getEntriesByType("resource").map((entry) => entry.name),
+      }));
+      expect(read.reader).toBe("function");
+      expect(read.describe).toBe("undefined");
+      expect(read.resources.some((url) => SITE_CHUNK.test(url))).toBe(true);
+    } finally {
+      release();
+    }
+    await waitForPlan(page);
+    await expect(page.locator("#facts")).toContainText("1 room");
+  });
+
   test("a link draws while the chunk is held; the facts line keeps its place until they come", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -346,7 +372,11 @@ test.describe("the first drawing does not wait for describe()", () => {
 
 test("a provisional survey blocks every drawing export until checked", async ({ page }) => {
   const downloads: string[] = [];
+  const raster: string[] = [];
   page.on("download", (d) => downloads.push(d.suggestedFilename()));
+  page.on("request", (r) => {
+    if (r.url().includes("/assets/raster-image-")) raster.push(r.url());
+  });
   await page.route(SITE_CHUNK, (route) => route.abort());
   await page.goto(`/${await shareHash(SURVEY)}`);
   await waitForPlan(page);
@@ -376,11 +406,15 @@ test("a provisional survey blocks every drawing export until checked", async ({ 
   for (const [name, message] of blocked)
     expect(message, name!).toContain("Export blocked. Terrain checks did not load");
   expect(downloads).toEqual([]);
+  expect(raster).toEqual([]);
   await page.unroute(SITE_CHUNK);
   await page.reload();
   await waitForPlan(page);
   await expect(page.locator("#statusText")).not.toContainText("Terrain checks did not load");
   expect((await downloadFromShare(page, "svg")).suggestedFilename()).toMatch(/\.svg$/);
+  expect(raster).toEqual([]);
+  expect((await downloadFromShare(page, "png")).suggestedFilename()).toMatch(/\.png$/);
+  expect(raster).toHaveLength(1);
 });
 
 test("a missing site reader blocks an advisory keep even when the facts arrive", async ({ page }) => {

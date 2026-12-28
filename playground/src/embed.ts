@@ -17,8 +17,8 @@ import { createPanZoom } from "./pan-zoom.js";
 import { worldFor } from "./lib-world.js";
 import { libFilesFor, libFilesNow } from "./libs.js";
 import { KEEPS_NOT_CHECKED, keepMeasuresFor, keepMeasuresNow, keepsUnchecked } from "./keep-measures-page.js";
-import { siteKeepsNow, soon, terrainUnchecked } from "./site-keeps.js";
-import { siteKeepsUrlFor, TERRAIN_NOT_CHECKED } from "./site-keeps-page.js";
+import { siteKeepsNow, soon, terrainUnchecked, TERRAIN_NOT_CHECKED } from "./site-keeps.js";
+import { siteKeepsUrlFor } from "./site-keeps-page.js";
 import { LINK_TOO_LARGE_NOTICE, readShared, shareIdFromHash } from "./share.js";
 import { createSharedNotice, SHARED_PLAN_NOTICE_SHORT, shouldShowSharedNotice } from "./shared-notice.js";
 // The fallback plan for a hash-less embed: the canonical smallest complete plan,
