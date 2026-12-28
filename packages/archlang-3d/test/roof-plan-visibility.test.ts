@@ -93,6 +93,28 @@ describe("visible roof lines and their levels (RM9.669)", () => {
     expect(low.every((line) => Math.max(line.a[0], line.b[0]) <= 500_000)).toBe(true);
   });
 
+  it("shows a short wall only through the accepted upper slab void", () => {
+    const rp = plan(
+      below(2800).replace(
+        "roof overhang 300 wall box ridge x pitch 30 eaves 3000",
+        `void id=v at (3500,1700) size 1000x1600
+      roof polygon (0,0) (8000,0) (8000,1000) (0,1000) rise down pitch 5 eaves 3000`,
+      ),
+    );
+    // The short roof ends at y=1000. Only y=1700..3300 is exposed through the slab.
+    expect(rp.wallTops.map((l) => [l.a, l.b])).toEqual([
+      [
+        [3_900_000, 3_300_000],
+        [3_900_000, 1_700_000],
+      ],
+      [
+        [4_100_000, 1_700_000],
+        [4_100_000, 3_300_000],
+      ],
+    ]);
+    expect(rp.marks.find((m) => m.wall?.id === "screen")?.at).toEqual([3_900_000, 2_500_000]);
+  });
+
   it("keeps a wall passing through a real void in the upper floor", () => {
     const rp = plan(below(8500).replace("slab 250 {", "slab 250 { void id=v at (3600,400) size 800x4200\n"));
     expect(ridge(rp)).toEqual([
@@ -237,6 +259,21 @@ describe("visible roof lines and their levels (RM9.669)", () => {
       [-400, 3900],
       [4100, 8400],
     ]);
+  });
+
+  it("a stopped sill still hides the ridge below, but has no exposed top", () => {
+    // Storey 5200 minus slab 200 stops the jambs at 5000. The 4700 sill
+    // stands above the 4501.111 ridge even though the slab hides both jambs.
+    const rp = plan(`level 0 height 5200 { ${gable}
+      ${partition(5200)}
+      window id=w on screen at 2000 width 1200 sill 4700 head 5200 }
+      level 1 height 3000 { wall exterior thickness 200 { ${shell} } }`);
+    expect(ridge(rp)).toEqual([
+      [-400, 3900],
+      [4100, 8400],
+    ]);
+    expect(tops(rp)).toEqual([]);
+    expect(rp.wallTops).toEqual([]);
   });
 
   it("a landing door starting upstairs leaves the entire lower wall", () => {

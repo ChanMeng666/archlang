@@ -4,7 +4,7 @@
  *
  * Seen from above every declared roof plane is a plan polygon whose height is an affine function of the point, so
  * what hides what is a plan problem (§ 5). Compare planes of different roofs, authored wall tops against planes
- * and lower wall tops against higher storeys. Two planes of one roof only share edges. Heights are
+ * and wall tops against built slabs and taller walls. Two planes of one roof only share edges. Heights are
  * absolute: the storey's elevation plus the plane's own `z`. A roof without planes (an outline) hides nothing and
  * nothing hides it.
  *
@@ -22,8 +22,9 @@
  *
  * The count (§ 8). One look is one elementary test: two boxes compared, a vertex taken into a box, a height or a
  * side, or a point or a segment placed against one edge of a ring (crossing it, lying on it, or the edge found that
- * a stretch lies along). `looksOf` adds up, before any stretch is worked out, an upper bound on the looks of every
- * loop below: building the surfaces, comparing every pair of boxes, then for each pair whose boxes meet each
+ * a stretch lies along). Wall preparation and the intervals covered by higher walls and slabs are charged
+ * separately to WallWork. Before clipping against roofs, `looksOf` charges for building the surfaces,
+ * comparing every pair of boxes, then for each pair whose boxes meet each
  * segment's test against the other's rings ({@link sharedCost}, the cut points then each piece placed), the twin
  * search, the fallback a plane needs when none of its own edges or eaves is seen, each edge of the outer wall face
  * against the boxes near its ring and then against the rings its own box reaches and the wall-top lines it may lie
@@ -382,7 +383,7 @@ function builtWalls(scene: Scene3D, slots: readonly RoofSlot[], work: WallWork) 
   const { mesh } = collected;
   // A slab hides even a short wall. Use the built solids, including accepted voids,
   // cutbacks and threshold slots, rather than extending the storey outline across them.
-  const solids = collected.sloped?.solids ?? collected.solids;
+  const solids = collected.detailed?.solids ?? collected.sloped?.solids ?? collected.solids;
   if (!work.charge(solids.length)) return;
   for (const s of solids) {
     if (s.kind !== "slab" || s.level === scene.levels[0]?.level) continue;
@@ -473,12 +474,18 @@ function bandsOf(
         const cut = { outer: o.cut };
         through.push(cut);
         // A partial stop cuts the sill at the same boundary as the wall.
-        if (!stopped && (o.sill > 0 || w.category === "exterior")) {
+        const gap = !stopped && w.category === "exterior";
+        if (o.sill > 0 || gap) {
           if (!work.charge(2)) return false;
-          const pieces = stop?.under ? without([cut], stop.under, work) : [cut];
-          if (!pieces) return false;
-          if (o.sill > 0) bands.push({ pieces, height: o.sill + shift });
-          if (w.category === "exterior") bands.push({ pieces, height: top, gap: true });
+          let pieces = [cut];
+          if (stop?.under) {
+            const split = work.divide(cut, stop.under);
+            if (!split) return false;
+            pieces = stopped ? split.under : split.clear;
+          }
+          // Material hidden by a slab can still obstruct a lower roof.
+          if (o.sill > 0) bands.push({ pieces, height: o.sill + shift, stopped });
+          if (gap) bands.push({ pieces, height: top, gap: true });
         }
       }
     }
@@ -737,7 +744,7 @@ function buryEdges(top: Hider, upper: Mask[], work: WallWork): boolean {
 }
 
 /**
- * What the roof plan costs (§ 8), before any stretch is worked out (the module's head comment says what one look
+ * What the roof plan costs (§ 8), before clipping against roofs (the module's head comment says what one look
  * is). When the surfaces and the boxes alone are past `limit`, it stops there and compares none.
  */
 function looksOf(
