@@ -2245,11 +2245,12 @@ test.describe("startup chunks", () => {
     expect(describeReach, "ordinary facts do not fetch the site reader").not.toContain(siteKeeps);
     const siteReach = reach([siteKeeps]);
     expect(siteReach, "a survey or site keep must draw before describe() loads").not.toContain(describes);
+    const describeMarkers = SENTINELS.filter(([, , owner]) => owner === "describe");
+    expect(describeMarkers.length, "at least one marker for describe code").toBeGreaterThan(0);
     for (const file of siteReach) {
       const text = readFileSync(join(DIST, file), "utf8");
       // Also catch a split that puts the implementation here and leaves only its door in describe.
-      for (const [, marker, owner] of SENTINELS)
-        if (owner === "describe") expect(text, `${file} carries describe code`).not.toContain(marker);
+      for (const [, marker] of describeMarkers) expect(text, `${file} carries describe code`).not.toContain(marker);
       for (const marker of LAZY.editor) expect(text, `${file} carries editor code`).not.toContain(marker);
     }
     // Every chunk the worker runs, whether it imports it by name or by URL, reaches none of the view

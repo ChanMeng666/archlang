@@ -50,7 +50,7 @@ suite("a compile job without the reader of the site keeps", () => {
     for (const result of [before, loop]) {
       expect(result.errors).toEqual([]);
       expect(result.whole).toBeNull();
-      expect(siteNotice(result, null)).toContain("Site keeps were not checked.");
+      expect(siteNotice(result, null)).toContain("The plan's site limits (`keep site`) were not checked.");
     }
     const normal = runCompileJob(
       req(PLAN('room id=a at (5000,8000) size 3000x3000 label "keep site terrain"\n  keep fixed a.left at 5000')),
@@ -64,7 +64,7 @@ suite("a compile job without the reader of the site keeps", () => {
     expect(siteNotice(before, skipped)).toBeUndefined();
     const facts = runFactsJob(active, true, true).whole;
     expect(facts.keeps?.map((k) => k.unknown)).toEqual([["not-loaded"]]);
-    expect(siteNotice(loop, facts)).toContain("Site keeps were not checked.");
+    expect(siteNotice(loop, facts)).toContain("The plan's site limits (`keep site`) were not checked.");
   });
 
   it("says of each site keep that it was not checked, never that it holds", async () => {
@@ -75,7 +75,7 @@ suite("a compile job without the reader of the site keeps", () => {
       const r = runCompileJob(req(PLAN(keep)));
       expect(r.errors).toEqual([]);
       expect(r.svg).not.toBe("");
-      expect(siteNotice(r, r.whole)).toContain("Site keeps were not checked.");
+      expect(siteNotice(r, r.whole)).toContain("The plan's site limits (`keep site`) were not checked.");
       expect(r.whole!.keeps!.map((k) => [k.holds, k.unknown])).toEqual([[false, ["not-loaded"]]]);
       const said = r.diagnostics.filter((d) => d.code === "W_KEEP_VIOLATED");
       expect(said.map((d) => /was not checked/.test(d.message))).toEqual(keep.endsWith("hard") ? [true] : []);
@@ -108,9 +108,7 @@ suite("a compile job without the reader of the site keeps", () => {
       "  wall exterior thickness 100 { (0,0) (1000,0) }\n}";
     expect(siteKeepsUrlFor(PLAN(""))).toBeUndefined();
     expect(siteKeepsNow()).toBeUndefined();
-    expect(
-      runCompileJob(req('plan "terrain" { room at (0,0) size 3000x3000 label "" }')).terrainUnchecked,
-    ).toBeUndefined();
+    expect(runCompileJob(req('plan "terrain" { room at (0,0) size 3000x3000 label "" }')).unchecked).toBeUndefined();
     const original = (globalThis as { Worker?: unknown }).Worker;
     (globalThis as { Worker?: unknown }).Worker = undefined;
     try {
@@ -121,13 +119,13 @@ suite("a compile job without the reader of the site keeps", () => {
       const preview = await client.run(req(src));
       expect(preview?.svg).toContain("<svg");
       expect(preview?.errors).toEqual([]);
-      expect(preview?.terrainUnchecked).toBe(true);
+      expect(preview?.unchecked).toEqual({ terrain: true, lot: false });
       expect(siteNotice(preview!, undefined)).toBe(
         "The description did not load. Terrain checks did not load. Reload the page to try again.",
       );
       offline = false;
       const checked = await client.run(req(src, { seq: 2 }));
-      expect(checked?.terrainUnchecked).toBeUndefined();
+      expect(checked?.unchecked).toBeUndefined();
       expect(siteNotice(checked!, checked!.whole)).toBeUndefined();
       expect(siteNotice(preview!, null)).toContain("Terrain checks did not load.");
       expect(checked?.diagnostics.map((d) => d.code)).toEqual(["E_TERRAIN_DEGENERATE"]);

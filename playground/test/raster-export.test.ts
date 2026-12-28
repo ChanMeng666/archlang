@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { compile } from "archlang";
 import { planPdf } from "../src/pdf-export.js";
 import { PDF_PICTURE_NOTE, paperSizeMm, picturePageSize } from "../src/picture-pdf.js";
-import { MAX_RASTER_EDGE, rasterSize } from "../src/raster-image.js";
+import { MAX_RASTER_EDGE, rasterSize } from "../src/raster-export.js";
 
 const svgWith = (vb: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}"><g/></svg>`;
 

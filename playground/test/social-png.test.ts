@@ -3,7 +3,7 @@
  * the raster, never over it, and stays one quiet line from a phone-sized raster to the largest.
  */
 import { describe, expect, it } from "vitest";
-import { MAX_RASTER_EDGE } from "../src/raster-image.js";
+import { MAX_RASTER_EDGE } from "../src/raster-export.js";
 import { CREDIT_LINE, creditBand, IMAGE_NOTE } from "../src/social-png.js";
 
 describe("creditBand", () => {

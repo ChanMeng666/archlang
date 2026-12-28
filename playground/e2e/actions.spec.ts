@@ -603,6 +603,34 @@ test.describe("header actions", () => {
   });
 });
 
+test.describe("offline PNG exports", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto(`/${await shareHash(SIMPLE_PLAN)}`);
+    await waitForPlan(page);
+    await expect(page.locator(".pz-stage svg")).toContainText("Main");
+    await page.context().setOffline(true);
+  });
+
+  test("Download PNG needs no more code after opening a plan", async ({ page }) => {
+    const download = await downloadAs(page, "png");
+    expect((await payload(download)).subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+  });
+
+  test("Copy PNG needs no more code after opening a plan", async ({ page }) => {
+    await page.evaluate(() => navigator.clipboard.writeText("before copying"));
+    const status = await watchStatus(page);
+    await openShare(page);
+    await page.locator("#copyPng").click();
+    await status.expectFlash("PNG copied");
+    const bytes = await page.evaluate(async () => {
+      const [item] = await navigator.clipboard.read();
+      const png = await item!.getType("image/png");
+      return Array.from(new Uint8Array(await png.slice(0, 8).arrayBuffer()));
+    });
+    expect(Buffer.from(bytes).toString("hex")).toBe("89504e470d0a1a0a");
+  });
+});
+
 test.describe("downloads", () => {
   test.beforeEach(async ({ page }) => {
     await gotoEdit(page);

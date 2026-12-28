@@ -6,7 +6,9 @@
  */
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import { KEYS } from "../src/storage.js";
 import {
+  countCompiles,
   downloadFromShare,
   gotoEdit,
   JOINT_ON_BOTH,
@@ -27,15 +29,15 @@ const LOT = SIMPLE_PLAN.replace(
   "site { boundary (-500,-500) (8000,-500) (8000,6000) (-500,6000) }\n  keep site coverage max 90%",
 );
 
-/** Hold the describe chunk until `release()`. */
-async function hold(page: Page): Promise<() => void> {
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => {
+/** Hold a chunk until `release()`, or fail it with `release(true)`. */
+async function hold(page: Page, chunk = CHUNK): Promise<(fail?: boolean) => void> {
+  let release!: (fail?: boolean) => void;
+  const held = new Promise<boolean | undefined>((resolve) => {
     release = resolve;
   });
-  await page.route(CHUNK, async (route) => {
-    await held;
-    await route.continue();
+  await page.route(chunk, async (route) => {
+    if (await held) await route.abort();
+    else await route.continue();
   });
   return release;
 }
@@ -370,6 +372,119 @@ test.describe("the first drawing does not wait for describe()", () => {
   });
 });
 
+test("a late survey reader rechecks the drawing before unblocking exports", async ({ page }) => {
+  const compiles = await countCompiles(page);
+  await page.clock.install();
+  const release = await hold(page, SITE_CHUNK);
+  const requested = page.waitForRequest(SITE_CHUNK);
+  try {
+    await page.goto(`/${await shareHash(SURVEY)}`);
+    await requested;
+    await page.clock.fastForward(4100);
+    await waitForPlan(page);
+    await expect(page.locator("#statusText")).toContainText("Terrain checks did not load");
+    expect(await compiles()).toBe(1);
+  } finally {
+    release();
+  }
+  await expect(page.locator("#statusText")).toHaveText("ready");
+  expect(await compiles()).toBe(2);
+  await expect(page.locator("html")).toHaveAttribute("data-compiler", "worker");
+  expect((await downloadFromShare(page, "png")).suggestedFilename()).toBe("floorplan.png");
+});
+
+test("the worker rechecks the plan when its own survey import arrives late", async ({ page }) => {
+  // The page has the URL. Shorten only the worker's remaining wait and hold its request.
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, ...args: Parameters<Worker["postMessage"]>) {
+      if (args[0]?.siteKeepsUrl) args[0].siteKeepsWaitMs = 50;
+      return post.apply(this, args);
+    } as Worker["postMessage"];
+  });
+  const release = await hold(page, SITE_CHUNK);
+  await page.route(SITE_CHUNK, (route) => route.continue(), { times: 1 });
+  try {
+    await page.goto(`/${await shareHash(SURVEY)}`);
+    await waitForPlan(page);
+    await expect(page.locator("#statusText")).toContainText("Terrain checks did not load");
+    await expect(page.locator("html")).toHaveAttribute("data-compiler", "worker");
+  } finally {
+    release();
+  }
+  await expect(page.locator("#statusText")).toHaveText("ready");
+  await expect(page.locator("html")).toHaveAttribute("data-compiler", "worker");
+  expect((await downloadFromShare(page, "svg")).suggestedFilename()).toBe("floorplan.svg");
+});
+
+test("changing the plan brings back the same dismissed terrain warning", async ({ page }) => {
+  // A returning visitor has already seen the first-knob hint that shares the same notice.
+  await page.addInitScript((key) => localStorage.setItem(key, "1"), KEYS.nudged);
+  const source = SURVEY.replace("wall exterior", "let W = 6000\n  wall exterior")
+    .replaceAll("(6000,", "(W,")
+    .replace("size 6000x4000", "size W x 4000");
+  await page.route(SITE_CHUNK, (route) => route.abort());
+  await page.goto(`/${await shareHash(source)}`);
+  await waitForPlan(page);
+  const text = page.locator("#statusText");
+  await expect(text).toContainText("Terrain checks did not load");
+  await page.locator("#statusDismiss").click();
+  await expect(text).toBeHidden();
+  await page.locator('details.knobs input[type="range"][data-knob="W"]').fill("7000");
+  await expect(text).toBeVisible();
+  await expect(text).toContainText("Terrain checks did not load");
+});
+
+test("dismissing a survey warning covers only this drawing and message", async ({ page }) => {
+  const source = JOINT_ON_BOTH.replace(
+    "height 3000",
+    "height 3000\n  site { terrain { tri (0,0,0) (16000,0,0) (0,16000,0) } }",
+  );
+  await page.route(SITE_CHUNK, (route) => route.abort());
+  const release = await hold(page);
+  const text = page.locator("#statusText");
+  try {
+    await page.goto(`/${await shareHash(source)}`);
+    await expect(text).toContainText("Terrain checks did not load");
+    await page.locator("#statusDismiss").click();
+    await expect(text).toBeHidden();
+    await page
+      .locator("#storeys button")
+      .filter({ hasText: /2|First/ })
+      .first()
+      .click();
+    await expect(text).toBeVisible();
+    await expect(text).toContainText("Terrain checks did not load");
+    await page.locator("#statusDismiss").click();
+    await expect(text).toBeHidden();
+  } finally {
+    release(true);
+  }
+  await expect(text).toBeVisible();
+  await expect(text).toContainText("The description did not load");
+  await expect(text).toContainText("Terrain checks did not load");
+});
+
+test("facts rule out a skipped site limit without clearing the grid warning", async ({ page }) => {
+  const source = LOT.replace("keep site coverage max 90%", "if 1 == 0 { keep site coverage max 90% }").replace(
+    "units mm",
+    "units mm\n  grid 100",
+  );
+  await page.route(SITE_CHUNK, (route) => route.abort());
+  const release = await hold(page);
+  try {
+    await page.goto(`/${await shareHash(source)}`);
+    await expect(pending(page)).toHaveCount(1);
+    await expect(page.locator("#statusText")).toContainText("The plan's site limits (`keep site`) were not checked");
+  } finally {
+    release();
+  }
+  await waitForPlan(page);
+  await expect(page.locator("#statusText")).toHaveText("1 warning");
+  await expect(page.locator("#status")).toBeHidden();
+  expect((await downloadFromShare(page, "svg")).suggestedFilename()).toBe("floorplan.svg");
+});
+
 test("a provisional survey blocks every drawing export until checked", async ({ page }) => {
   const downloads: string[] = [];
   const raster: string[] = [];
@@ -414,7 +529,7 @@ test("a provisional survey blocks every drawing export until checked", async ({ 
   expect((await downloadFromShare(page, "svg")).suggestedFilename()).toMatch(/\.svg$/);
   expect(raster).toEqual([]);
   expect((await downloadFromShare(page, "png")).suggestedFilename()).toMatch(/\.png$/);
-  expect(raster).toHaveLength(1);
+  expect(raster).toEqual([]);
 });
 
 test("a missing site reader blocks an advisory keep even when the facts arrive", async ({ page }) => {
@@ -422,9 +537,11 @@ test("a missing site reader blocks an advisory keep even when the facts arrive",
   await page.goto(`/${await shareHash(LOT)}`);
   await waitForPlan(page);
   await expect(page.locator("#facts")).toContainText("1 room");
-  await expect(page.locator("#statusText")).toContainText("Site keeps were not checked");
+  await expect(page.locator("#statusText")).toContainText("The plan's site limits (`keep site`) were not checked");
   await page.locator('#share [data-download="glb"]').evaluate((button: HTMLButtonElement) => button.click());
-  await expect(page.locator("#statusText")).toContainText("Export blocked. Site keeps were not checked");
+  await expect(page.locator("#statusText")).toContainText(
+    "Export blocked. The plan's site limits (`keep site`) were not checked",
+  );
 });
 
 /** More's a11y switch loads the spoken `<desc>` with the describe chunk (RM9.510). */

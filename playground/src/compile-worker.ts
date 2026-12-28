@@ -140,6 +140,13 @@ const siteKeepsDoor = byUrl(
 /** Load the reader of `keep site …` (once) from its door's URL (site-keeps-core.ts `SITE_KEEPS_URL`). */
 export const loadSiteKeeps = (url: string | undefined): Promise<SiteKeepReader> => siteKeepsDoor.load(url);
 
+/** Either half of the load can run out of time. Only a late success calls for another render. */
+async function waitForSite<T>(load: Promise<T>, ms: number | undefined, onLate?: () => void) {
+  const value = await soon(load, ms);
+  if (value === undefined && onLate) void load.then(onLate, () => {});
+  return value;
+}
+
 type Needs = Pick<CompileRequest, "accessible" | "lintProfile" | "describeUrl" | "siteKeepsUrl">;
 /** Each thing `req` waits for that is not in yet. */
 const waitsFor = (req: Needs) => ({
@@ -159,13 +166,13 @@ export const jobReady = (req: Needs): boolean => !Object.values(waitsFor(req)).i
  * draws (its facts, and an accessible drawing's caption, then follow), and so it does without the site keeps'
  * reader. Neither is waited for longer than `soon` says.
  */
-const prepare = (req: CompileRequest): Promise<unknown> => {
+const prepare = (req: CompileRequest, onLateSite?: () => void): Promise<unknown> => {
   const waits = waitsFor(req);
   const describeLeft = describeDoor.left(req.describeWaitMs ?? DESCRIBE_WAIT_MS);
   return Promise.all([
     waits.lint ? loadLint(req.lintUrl) : undefined,
     waits.describe ? soon(loadDescribe(req.describeUrl), describeLeft) : undefined,
-    waits.siteKeeps ? soon(loadSiteKeeps(req.siteKeepsUrl), req.siteKeepsWaitMs) : undefined,
+    waits.siteKeeps ? waitForSite(loadSiteKeeps(req.siteKeepsUrl), req.siteKeepsWaitMs, onLateSite) : undefined,
   ]);
 };
 
@@ -283,23 +290,28 @@ export interface CompileResult extends Omit<PlanFacts, "whole"> {
    * and they must not say it holds.
    */
   siteKeepsUnread?: true;
-  /** The drawing is provisional until its survey has been checked. */
-  terrainUnchecked?: true;
-  /** A site keep was written but its reader was absent. The facts can rule out an inactive branch. */
-  siteKeepsUnchecked?: true;
+  /** Only present on a provisional drawing. The facts may still rule out an inactive site keep. */
+  unchecked?: { terrain: boolean; lot: boolean };
 }
 
-export type SiteChecks = Pick<CompileResult, "terrainUnchecked" | "siteKeepsUnchecked">;
+/** Notices for missing facts live with the job, off the startup path. */
+export const NO_CAPTION =
+  "The description did not load, so the drawing and its exports are without it. Reload the page";
+export const NO_PATHS = "Paths did not load. The drawing is shown without it. Reload the page to try again";
 
 /** The warning belongs to the drawing, even if the reader has since loaded on the page.
  * Until the facts arrive, treat a site keep in a conditional as potentially active.
  * The first result has null while facts are pending. A failed follow-up has no summary. */
-export function siteNotice(checks: SiteChecks, facts: SceneSummary | null | undefined): string | undefined {
-  const lot = checks.siteKeepsUnchecked && (!facts?.ok || facts.keeps?.some((k) => k.unknown?.includes("not-loaded")));
-  if (!lot && !checks.terrainUnchecked) return;
+export function siteNotice(
+  { unchecked }: Pick<CompileResult, "unchecked">,
+  facts: SceneSummary | null | undefined,
+): string | undefined {
+  if (!unchecked) return;
+  const lot = unchecked.lot && (!facts?.ok || facts.keeps?.some((k) => k.unknown?.includes("not-loaded")));
+  if (!lot && !unchecked.terrain) return;
   const description = facts === undefined ? "The description did not load. " : "";
-  const keep = lot ? "Site keeps were not checked. " : "";
-  return description + keep + (checks.terrainUnchecked ? TERRAIN_NOT_CHECKED : RETRY_SITE_CHECKS);
+  const keep = lot ? "The plan's site limits (`keep site`) were not checked. " : "";
+  return description + keep + (unchecked.terrain ? TERRAIN_NOT_CHECKED : RETRY_SITE_CHECKS);
 }
 
 /** Only inspect a parsed lot when the reader is missing. A loop body is read once,
@@ -471,9 +483,11 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   if (scene?.sheet) result.onPaper = true;
   if (ok && scene && ast?.imports.length) result.localSpans = localSpans(req.source, ast, scene, pages);
   if (!whole && !site) result.siteKeepsUnread = true;
-  if (terrainUnchecked(ast, site)) result.terrainUnchecked = true;
-  if (ok && !site && ast && (ast.site ?? ast.siteWithoutStreet)?.boundary && hasSiteKeep(ast.body))
-    result.siteKeepsUnchecked = true;
+  if (ok && !site && ast) {
+    const terrain = terrainUnchecked(ast, site);
+    const lot = !!(ast.site ?? ast.siteWithoutStreet)?.boundary && hasSiteKeep(ast.body);
+    if (terrain || lot) result.unchecked = { terrain, lot };
+  }
   // After lint, which reads the Scene the first compile drew.
   if (ok && req.paths && describes) result.paths = drawPaths(req, describes, site);
   // The render's options change no diagnostic but a theme's (a theme's line weight is named in
@@ -546,6 +560,7 @@ type Reply =
   | { seq: number; ok: true; result: CompileResult }
   | { seq: number; ok: false; error: string }
   | { seq: number; frames: DrawingFrame[] }
+  | { seq: number; siteReady: true }
   /** What an earlier result of that request owed (`whole: null`), or why it does not come. */
   | { seq: number; facts: PlanFacts }
   | { seq: number; factsFailed: string };
@@ -638,7 +653,7 @@ if (typeof scope.WorkerGlobalScope === "function" && globalThis instanceof scope
     // writes `keep site` loads its reader. A `lint` that does not load is a worker that cannot answer, so
     // the page compiles this request itself, as for any failure here.
     if (jobReady(req)) answer();
-    else prepare(req).then(answer, fail);
+    else prepare(req, () => self.postMessage({ seq, siteReady: true })).then(answer, fail);
   });
 }
 
@@ -695,6 +710,7 @@ export function createCompileClient(
     filesFor,
     siteKeepsFor,
     siteKeepsWaitMs = SITE_KEEPS_WAIT_MS,
+    onSiteReady,
     onFrames,
     onFacts,
   }: {
@@ -708,6 +724,8 @@ export function createCompileClient(
     siteKeepsFor?: (source: string) => Promise<string> | string | undefined;
     /** How long a request waits for the reader, here and in its job together; a test shortens it. */
     siteKeepsWaitMs?: number;
+    /** A site reader that missed this request's deadline is now available. */
+    onSiteReady?: (seq: number) => void;
     /** A plan on `paper` opened with `CompileRequest.frame`: its drawing's box, by request (card SR4c). */
     onFrames?: (seq: number, frames: DrawingFrame[]) => void;
     /**
@@ -833,6 +851,7 @@ export function createCompileClient(
         onFrames?.(reply.seq, reply.frames);
         return;
       }
+      if ("siteReady" in reply) return onSiteReady?.(reply.seq);
       if ("facts" in reply) return factsIn(reply.seq, reply.facts);
       if ("factsFailed" in reply) return factsIn(reply.seq, null, reply.factsFailed);
       const done = inFlight;
@@ -892,9 +911,10 @@ export function createCompileClient(
       };
       // Each load settles on its own: one that fails leaves its part of the request unset.
       // The reader's is waited for no longer than `siteKeepsWaitMs`: the drawing is not held back.
-      return Promise.all([files?.catch(() => undefined), reader && soon(reader, siteKeepsWaitMs)]).then(
-        ([loaded, url]) => attached(loaded, url),
-      );
+      return Promise.all([
+        files?.catch(() => undefined),
+        reader && waitForSite(reader, siteKeepsWaitMs, () => onSiteReady?.(req.seq)),
+      ]).then(([loaded, url]) => attached(loaded, url));
     },
     describeFrom(url) {
       if (owed) owed.req.describeUrl = url;

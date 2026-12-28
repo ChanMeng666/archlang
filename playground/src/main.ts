@@ -34,14 +34,7 @@
  */
 import type { Diagnostic, PlanNode, SceneSummary } from "archlang";
 import type { ActionsHandle } from "./actions.js";
-import type {
-  CompileClient,
-  CompileRequest,
-  CompileResult,
-  DrawingFrame,
-  PlanFacts,
-  SiteChecks,
-} from "./compile-worker.js";
+import type { CompileClient, CompileRequest, CompileResult, DrawingFrame, PlanFacts } from "./compile-worker.js";
 import type { ChecksPanel } from "./checks-panel.js";
 import type { EditMode } from "./edit-mode.js";
 import { createPreview } from "./preview.js";
@@ -335,7 +328,13 @@ let lastSvg = "";
  * The request of the last good render and the storey it drew: a DXF or TXT download compiles the
  * Scene of that drawing on demand (`sceneFor`), the one output no render sends from the worker.
  */
-let lastGood: (SiteChecks & { req: CompileRequest; level: number | null; siteWarning?: string }) | null = null;
+let lastGood: {
+  req: CompileRequest;
+  level: number | null;
+  warnings: number;
+  unchecked?: CompileResult["unchecked"];
+  siteWarning?: string;
+} | null = null;
 /** The plan and storey reported by the facts line. */
 let factsOf: { source: string; level: number | null; all: boolean } | undefined;
 /** describe() of the storey on screen, at the last good compile (the room facts card reads it). */
@@ -395,15 +394,14 @@ type StatusState = "ok" | "busy" | "err" | "paths";
 let statusState: StatusState = "ok";
 /** The resting error is the plan's own (it has a place in the source to show). */
 let statusFromSource = false;
-/** The notice of the current state was dismissed (until the state changes). */
+/** Dismissal lasts for this notice on this drawing. */
 let statusDismissed = false;
 /** A first compile this long in coming says so; a quicker one never flashes a notice. */
 const BUSY_AFTER_MS = 400;
 
 /** Set the resting status: its state and its text (a flash on screen keeps it until it ends). */
 function setStatus(state: StatusState, text: string, fromSource = false) {
-  if (state !== statusState || (state === "paths" && text !== (flashOn ? flashResting : statusText.textContent)))
-    statusDismissed = false;
+  if (state !== statusState || text !== (flashOn ? flashResting : statusText.textContent)) statusDismissed = false;
   statusState = state;
   statusFromSource = state === "err" && fromSource;
   statusEl.classList.toggle("err", state === "err");
@@ -964,14 +962,11 @@ function factsLanded(seq: number, facts: PlanFacts | null) {
   if (lastGood.siteWarning) {
     // A conditional site keep may have been skipped. Only the same drawing's facts can clear it.
     lastGood.siteWarning = jobs!.siteNotice(lastGood, facts?.whole);
-    if (!facts) statusDismissed = false; // a new failure, even if the first notice was dismissed
     if (lastGood.siteWarning) setStatus("err", lastGood.siteWarning);
-    else setStatus("ok", "ready");
-  } else if (!facts && lastGood.req.accessible)
-    setStatus("err", "The description did not load, so the drawing and its exports are without it. Reload the page");
+    else setStatus("ok", okStatus(lastGood.warnings));
+  } else if (!facts && lastGood.req.accessible) setStatus("err", jobs!.NO_CAPTION);
   knobsPanel.facts(analysis.source, facts?.whole);
-  if (!facts && lastGood.req.paths)
-    flash("Paths did not load. The drawing is shown without it. Reload the page to try again");
+  if (!facts && lastGood.req.paths) flash(jobs!.NO_PATHS);
   if (facts?.paths) {
     lastPaths = facts.paths;
     const reason = core?.emptyPathsReason(lastSummary);
@@ -1128,6 +1123,14 @@ function framePlan(seq: number, frames: DrawingFrame[]): void {
   framing = undefined;
   const frame = frames.find((f) => f.level === activeLevel) ?? frames[0];
   if (frame) previewCtl.setFrame(frame.viewBox);
+}
+
+/** The reader may arrive between the timeout and the worker's reply. Wait for that drawing
+ * before checking it again, and never redraw over a subsequent request or a pending edit. */
+async function siteReady(seq: number) {
+  if (inFlight?.seq === seq) await inFlight.done;
+  if (seq === renderSeq && lastGood?.req.seq === seq && lastGood.siteWarning && currentSource() === lastGood.req.source)
+    void render(lastGood.req.source);
 }
 
 /** A render request for `source` with the settings on screen now. */
@@ -1328,6 +1331,7 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
     void preview3d.then((p) =>
       refit ? p?.show(source, previewLevel(), drawnFor(source)) : p?.update(source, previewLevel(), drawnFor(source)),
     );
+  if (analysis?.source !== source || levelWas !== activeLevel) statusDismissed = false;
   analysis = { seq: req.seq, source, ok, whole: result.whole, lint: result.lint };
   setFactsOwed(result.whole ? undefined : "pending");
   updateAnalysis();
@@ -1368,10 +1372,11 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   delete root.dataset.stale;
   // Missing checks take precedence over a pending caption or an empty Paths overlay.
   const reason = result.paths && core?.emptyPathsReason(lastSummary);
+  const warnings = diagnostics.filter((d) => d.severity === "warning").length;
   if (siteWarning) setStatus("err", siteWarning);
   else if (req.accessible && !result.whole) setStatus("busy", "The drawing's description is still loading…");
   else if (reason) setStatus("paths", reason);
-  else setStatus("ok", okStatus(diagnostics.filter((d) => d.severity === "warning").length));
+  else setStatus("ok", okStatus(warnings));
   if (pendingLinkLevel !== null) {
     if (pendingLinkLevel !== activeLevel)
       flash(
@@ -1407,8 +1412,7 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   framing = refit && result.onPaper ? { seq: req.seq, source } : undefined;
   if (checksOn) checks?.shown();
   lastSvg = pageSvg;
-  const { terrainUnchecked, siteKeepsUnchecked } = result;
-  lastGood = { req, level: activeLevel, terrainUnchecked, siteKeepsUnchecked, siteWarning };
+  lastGood = { req, level: activeLevel, warnings, unchecked: result.unchecked, siteWarning };
   // The knobs read the parse's top-level statements and grid, which is all `knobPlan` carries.
   // The facts of the one-storey plan built into the page are there already.
   const builtIn = planData?.source === source && !planData.pages ? planData.summary : undefined;
@@ -1959,6 +1963,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
     filesFor: examples.libFilesFor,
     // A source that writes `keep site` or a terrain waits for the reader of it too (site-keeps-page.ts).
     siteKeepsFor: siteKeepsUrlFor,
+    onSiteReady: siteReady,
     onFrames: framePlan,
     onFacts: factsLanded,
   });

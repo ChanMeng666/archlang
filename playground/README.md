@@ -85,7 +85,8 @@ consumes the built core (`../dist/index.js`). Deployed at
   share** previews a PNG with one "Drawn with ArchLang" line added under the drawing, which the
   user can turn off before saving. No other export carries a credit (RM-D201). If terrain or
   `keep site` checks fail to load, the drawing stays visible but these exports are blocked.
-  Reload the page to retry the checks.
+  If the reader arrives late, the current plan is checked again automatically. Reload to retry
+  a failed request. Copy and Download PNG need no further code once a shared plan is open.
 - **Layout:** draggable resizable split, Default plus five named render themes, every lint profile `LINT_PROFILES` lists (`src/lint/ruleset.ts`); responsive —
   at ≤900px view mode is the drawing full screen, and edit mode shows one of
   **Code / Plan / 3D / Facts / Checks** at a time under a sticky switcher, its one view control
@@ -160,7 +161,7 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | `social-png.ts` | Share → Export → Image to share: the PNG with an optional credit band, previewed in a dialog (its own chunk) |
 | `embed-dialog.ts` / `embed-snippets.ts` | Share → Embed: the dialog (its own chunk) and the snippets it offers |
 | `press-core.ts` / `press-panels.ts` | what Format, Finish, Repair and the DXF and TXT downloads run, and the panels Finish and Repair fill, loaded on the press or when their menu opens |
-| `raster-export.ts` / `raster-image.ts` | the download helper and the canvas code loaded on demand for PNG, Image to share and PDF |
+| `raster-export.ts` | the PNG rasterising and the download helper behind Share → Export |
 | `pdf-export.ts` | Download PDF's lazy door: the core's vector `toPdf` on pdfkit's browser build, with the bundled face |
 | `snapshots.ts` / `storage.ts` | named snapshot history UI + defensive `localStorage` helpers |
 | `gallery.ts` / `plan-label.js` | the header's plan gallery (opens a plan in place, marks the current one, filters, keyboard), and the label → name + tag split it shares with `scripts/gen-static.mjs` |
