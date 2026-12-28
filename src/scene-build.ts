@@ -125,15 +125,14 @@ import type { CirculationWalks } from "./overlays/circulation.js";
 import type { Captions } from "./describe/caption.js";
 import type { RoomBox } from "./analyze.js";
 import { pointInRoomBox, roomBox } from "./analyze.js";
-import { stampNeedsBasis } from "./room-stamp.js";
+import { type StampContext, stampNeedsBasis } from "./room-stamp.js";
 import { storeyStampAreas } from "./analyze/stamp-areas.js";
 import { withNetAreaBudget } from "./analyze/net-area-memo.js";
-import { r2 } from "./describe/shared.js";
 import { DEFAULT_THEME, THEMES, mergeTheme, sanitizeTheme, derivePoche } from "./theme.js";
 import type { Theme } from "./theme.js";
 
 /** Deterministic mm formatter for computed label text (round 2dp, strip zeros, no -0). */
-import { fmt2 as fmtMm } from "./num-format.js";
+import { fmt2 as fmtMm, roundArea } from "./num-format.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "./sheet-text.js";
 import { maxOf, pushAll, spliceAll } from "./many.js";
 
@@ -1390,11 +1389,12 @@ export function drawScene(
   const rooms = plan.elements.filter((e): e is RRoom => e.kind === "room");
   const areas = plan.schedule ? withNetAreaBudget(() => measureRoomAreas(rooms, plan.walls)) : undefined;
   const stampAreas = areas ? undefined : storeyStampAreas(plan)();
-  const netMm2 = (room: RRoom) => (areas ? areas.get(room) : stampAreas?.get(room.id));
+  const netMm2 = (room: RRoom | undefined) => room && (areas ? areas.get(room) : stampAreas?.get(room.id));
   let stampNeedsNote = false;
   const roomsById = new Map(rooms.map((r) => [r.id, r]));
   const curvedCovers = new Map<string, SceneNode>();
-  const baseCtx: RenderCtx = {
+  const baseCtx: RenderCtx & StampContext = {
+    netMm2,
     theme,
     sizes,
     bounds: b,
@@ -1402,17 +1402,16 @@ export function drawScene(
     openingsVoided: true,
     floorAt,
     netAreaOf(id) {
-      const room = roomsById.get(id);
-      const mm2 = room && netMm2(room);
+      const mm2 = netMm2(roomsById.get(id));
       return mm2 === undefined ? undefined : mm2 / 1_000_000;
     },
     areaSuffixOf(id) {
       const room = roomsById.get(id);
-      const mm2 = room && netMm2(room);
+      const mm2 = netMm2(room);
       stampNeedsNote ||= !room || stampNeedsBasis(room, mm2);
       if (!room || mm2 === undefined) return "*";
       // The explicit schedule names a deduction when its two displayed cells differ.
-      const named = ir.scheduleNet && r2(mm2 / 1_000_000) !== r2(roomAreaMm2(room) / 1_000_000);
+      const named = ir.scheduleNet && roundArea(mm2) !== roundArea(roomAreaMm2(room));
       return named ? ` ${wording.word("net")}` : "";
     },
     ...(wording !== PLAIN_SHEET_TEXT ? { text: wording } : {}),

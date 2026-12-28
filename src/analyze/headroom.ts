@@ -63,8 +63,7 @@ import { roomRing } from "../geometry/room-ring.js";
 import { clipToBox, meetIntervals, ringArea2, sideCover, type SlabEdge } from "../geometry/slab-area.js";
 import type { ResolvedPlan, RRoof, RRoofSurface, RRoom, RVoid, RWall } from "../ir.js";
 import { ceilingOf } from "../ir/side-table-reads.js";
-import { atDblDig, fmt2, MODEL_RANGE_MM } from "../num-format.js";
-import { r2 } from "../describe/shared.js";
+import { atDblDig, fmt2, MODEL_RANGE_MM, roundArea as m2 } from "../num-format.js";
 import {
   type CarriedRoof,
   carrier,
@@ -1124,7 +1123,6 @@ export function measureHeadroom(
   });
 }
 
-const m2 = (mm2: number): number => r2(mm2 / 1e6);
 /**
  * Whether `mm2` of floor is floor: what prints as at least 0.01 m², so 0.005 m² or more. The one threshold
  * of `uncovered_m2` here and of both floor tests of the WoFlV fact (`src/analyze/woflv.ts`).

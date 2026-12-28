@@ -17,6 +17,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Off-wall fixes can place a cased opening flush with a meeting wall, pair two leaves at one latch and use a placed component's wall. Automatic edits skip positions past a wall end, across a meeting wall or too close to another opening. When two walls tie and only the second fits, the fix suggests it for review (RM9.637b).
 - In the repository only: `check:quick` points to `npm run gen:3d-assets` for edited example sources with stale 3D hashes and finds more sample and release compatibility tests. The local gate reads continued commands in nested shells. The Playground library generator reuses equivalent payloads up to 10% larger per module and accepts `--force` to re-encode them. `release:ship` checks for withdrawals before merging and before creating a tag. Only the owner can approve a release head.
 - For an opening on a room edge or between rooms, a bare offset such as `at 1500` can now suggest `at 1500 from start` and `at 1500 from end` when both placements fit. If no position on the host fits the width, `E_OPENING_NIB` can suggest a narrower width at the same centre (RM9.657).
+- Equal areas round alike on outdoor labels and on room labels with no wall
+  deduction. For example, 9.45 m² reads 9.5. A 9.075 m² room reads 9.08 in
+  the schedule, `describe`, Plan JSON and quantities.
+- `W_ROOM_TOO_SMALL` and total-area requirements show more digits when rounding
+  would hide a difference from the limit. For example, a 5.002 m² bedroom
+  reads 5.002 against a 5.003 m² minimum.
+- `diff` and `impact` round room and roof areas in change descriptions directly
+  from the measured outlines. For example, 8.245 m² reads 8.2 and 9.45 m² reads 9.5.
 
 ### Added
 

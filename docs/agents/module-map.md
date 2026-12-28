@@ -386,6 +386,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `analysis-steps.ts` | The steps analysis outside a resolution spends under meters of its own: room adjacency in `describe()` (`meteredAdjacency`, `src/describe/adjacency.ts`) runs under a fresh step meter per storey and reports what that meter counted here, as… | none |
 | `analyze.ts` | Shared semantic-analysis layer for the agent-facing tools. | none |
 | `any-catalog-fix.ts` | The catalogued remediation for any catalogue code (card NR.10): {@link catalogFix}'s table, the codes `compile()` raises, then the intent violations' (`E_INTENT_*`, which only `validateIntent` raises). The two generated tables are… | none |
+| `area-reading.ts` | Choose the precision of an area quoted against a limit in lint and intent messages. | none |
 | `ast.ts` | Abstract syntax tree for an ArchLang `plan`. All distances are in millimetres. | none |
 | `attach.ts` | Opening attachment (`door\|window\|opening … on <wall> at <pos>`). | none |
 | `axes.ts` | **Positioning axes** (定位轴线) — GB/T 50001's structural datum grid. | none |
@@ -425,7 +426,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `diff-report.ts` | `arch diff <a.arch> <b.arch>` (card RM2.2): what differs between two plans, grouped by what a reader looks for (rooms; doors, windows and openings; furniture; walls; everything else), with how many of each group did not change. | none |
 | `diff-roofs.ts` | The roof half of `diffPlans` (card RM9.308): which roofs and roof windows came, went, moved, were reshaped, re-pitched or re-hosted between two plans. | charges the step meter |
 | `diff-shape.ts` | The shape tests and phrases `diffPlans` reads rooms, walls and roofs with (`src/diff.ts`, `src/diff-roofs.ts`), moved verbatim from `src/diff.ts`: whether one translation carries a ring or a line onto another, and how a move is worded.… | none |
-| `diff.ts` | `diffPlans(sourceA, sourceB)` — a pure, structural semantic diff of two plans. | none |
+| `diff.ts` | `diffPlans(sourceA, sourceB)` — a pure, structural semantic diff of two plans. | charges the step meter |
 | `dimension.ts` | The dimension a number is proven to have (AF10 step 2): how many lengths were multiplied to make it. Carried on the number {@link Value} that arithmetic allocates in any case (its `d`), so tracking it allocates nothing and costs no… | none |
 | `doc.ts` | A tiny Wadler/Prettier "Doc" intermediate representation and printer. | none |
 | `draw-budget.ts` | The drawing budget: before `toScene()` runs, the primitives a plan will draw are estimated over EVERY storey (a multi-storey compile holds all its pages at once), and a plan past {@link MAX_DRAW_UNITS} is one `E_DRAWING_LIMIT` instead of… | none |
@@ -759,7 +760,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `adjacency.ts` | Each room's `adjacent` list for `describe()`: {@link roomAdjacency}, which asks `roomsAdjacent` of only the pairs that can touch, and the all-pairs definition it falls back to (first moved from `src/describe.ts`, since rewritten to charge… | charges the step meter |
 | `analysis-meter.ts` | A shared step budget for one of describe()'s opt-in facts. | none |
 | `caption.ts` | The caption sentence: `describe()`'s `caption`, and the accessible drawing's `<desc>`, which `compile()` writes from the resolved plan ({@link captionForPlan}, {@link levelCaptions}). | none |
-| `diff-summary.ts` | What `diffPlans` reads beside a summary, from the same resolve: which room ids were assigned, and the fabric it compares. No `describe()` reports either, so neither stands on the playground's describe path… | none |
+| `diff-summary.ts` | What `diffPlans` reads beside a summary, from the same resolve: which room ids were assigned, and the fabric it compares. No `describe()` reports either, so neither stands on the playground's describe path… | charges the step meter |
 | `fabric.ts` | The fabric `diffPlans` compares and `describe()` never reports: each wall and each opening's host, read from the same resolve as the summary (moved verbatim from `src/describe.ts`). | none |
 | `furniture.ts` | The `furniture` list of a `describe()` summary: {@link furnitureSummaries}, one {@link FurnitureSummary} per piece, with the `clear` zone facts when a piece declares one. Moved out of `summarize`. | none |
 | `instance-transform.ts` | The transform of a placed instance, for a library caller. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |

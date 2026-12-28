@@ -706,12 +706,10 @@ export function edit(current: string, expectedSource: string, request: EditReque
   });
   if ("signal" in paid) return none(refuse("step-limit"));
 
-  // Outside the meters above, so this is the report `impact` gives on its own. Both drafts are compiled
-  // already, and their drawings kept for its lint: it compiles and draws neither again.
-  const report = impactOf(current, draft.source, ids ? { lock: ids } : {}, {
-    before: before.diagnostics,
-    after: after.diagnostics,
-  });
+  // Like the two compiles, the comparison owns its budgets. Its room index and outline reads
+  // must not charge the caller's meter after the edit's own meters have returned.
+  const diagnostics = { before: before.diagnostics, after: after.diagnostics };
+  const report = withoutStepMeter(() => impactOf(current, draft.source, ids ? { lock: ids } : {}, diagnostics));
   const judged = withStepMeter(0, (): EditResult => {
     const locks = lockColumns(ids, report);
     const silent = unreportedWalls(before.ir, after.ir, report);

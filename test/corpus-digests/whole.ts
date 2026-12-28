@@ -129,7 +129,8 @@ export const WHOLE = digestTable("WHOLE", [
   ["83fd0ddd467bf1c91574bc980171c1aad84654eaa322eddd1714ae5f805706a9", "examples/townhouse.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was c806b489). net room stamps and basis note (was 649e39d3); PS2.11e, see the header of test/import-module-lets.test.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts
-  ["c5712390fcf770519aa5f0055367c99e2393ae62c77e12a4cc786ca4c7ff6ca4", "examples/transit-hall.arch"],
+  // RM9.651: 65.475 m² rounds to 65.48 in the unpaid zone and adds 0.01 to both totals (was c5712390).
+  ["001d598ded55987fccbc410aebd00db513feab221d0d7afe6edc7fdda47d3191", "examples/transit-hall.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 00bd01ae). RM9.516: a default sill is marked `sill_default` (was 96bc8c1a). net room stamps and basis note (was 547f1250); SR7.38 (was 4278a96b; thickness figure outside its unchained wall); new example (S2), see the header of test/double-door-byte-identity.test.ts; `centreline_at`, see test/byte-identity-baseline.ts; RM1.3a, see test/byte-identity-baseline.ts; RM1.2a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 4d2fb9dc); new example (S2), see the header of test/import-module-lets.test.ts; new example (S2), see the header of test/open-crossing.test.ts; new example (S2), see the header of test/while-byte-identity-baseline.ts; RM1.2a, see the header of test/while-byte-identity-baseline.ts
   ["391c9b7de4fbe68341efa81206096fab117a19a2a8e12e77d72eaab2c391d113", "examples/turning-stair.arch"],
@@ -157,47 +158,56 @@ export const WHOLE = digestTable("WHOLE", [
   ["052a957a92faba29d2e241b68c867456eaa1e23212ac936d33d9ae4620b51e60", "examples/showcase/courtyard-home.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was e219ae57). RM9.516: a default sill is marked `sill_default` (was b30109ef); RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 91c3a002). net room stamps and basis note (was 0a602fe6); SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was db65ff0c); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 628a5ef4); SR7.73: lounger drawn along its length (was df64c6e5); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 0912d24a); SR7.37 (was 0dbfd664; tag fill and label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was eeb0c4d8)
-  ["7a7a6dea4d010c27d58e3957150d2602575da50f5412e613f6664bece9ba7288", "examples/showcase/drafting-sheets.arch"],
+  // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was 7a7a6dea).
+  ["79bea0c53540202db948b288483a5951c420c44c2de62969528a817a869f4259", "examples/showcase/drafting-sheets.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was c5c7c2b4). RM9.516: a default sill is marked `sill_default` (was 7f28799e); SR2: new showcase file, measured on this tree; RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was cd4f5362). net room stamps and basis note (was 1f4a71b3); SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 7f1a20d5); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was bfc43aff); SR7.73: lounger drawn along its length (was 9b01af9b); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was a8561e09); SR7.37 (was 972da9f1; tag fill and label mask); CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was 5008a9c6)
+  // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was 8c4342a4).
   [
-    "8c4342a4b1b5f110234325d71fff49042d44e8b914e9727a0bd3dbb0fa9e5417",
+    "aa6a47a77c386ddc7945feb1c8b45c20fcb141caadd9e912a2680b8fb658b213",
     "examples/showcase/drafting-sheets.blueprint.arch",
   ],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5801545b). RM9.516: a default sill is marked `sill_default` (was a29729b7); RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was fce3b93f). net room stamps and basis note (was d916c49f); SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 0e0485e4); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 5489b174); SR7.73: lounger drawn along its length (was 5437aee8); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was a4beca2a); SR7.37 (was 14904264; tag fill and label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was 5dc7440e)
-  ["a0a67eaf0a790371acf509d0731ad6d5105fa346a691a153f98f08ab4ee8bc8d", "examples/showcase/drafting-sheets.dark.arch"],
+  // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was a0a67eaf).
+  ["163d3ff54936773659b7327b12ab768b10cf336f91379242a401bcb42aec7906", "examples/showcase/drafting-sheets.dark.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and door tag D09 stands where it does with no figure (was b421ac93). RM9.516: a default sill is marked `sill_default` (was 54e75c6e); RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 6fa2e562); SR2: new showcase file, measured on this tree; Net stamp precision (was 6fa2e562). net room stamps and basis note (was bcb4553f); SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 57b5800e); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 2bb6eb0c); SR7.73: lounger drawn along its length (was a5f4d0e3); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 196e86df); SR7.37 (was a6150940; tag fill and label mask); CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was d87474ee); RM9.45 round 4: half-up net rounding (was d0715b5b)
+  // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was e29b0dff).
   [
-    "e29b0dff473cbafda853aaf8f0dd884acd280a9d91ab15e9c32a95464206bb86",
+    "c7594c0b503027526a4ae601498e2227523e1631178d3eeea6ac2e37930dcf39",
     "examples/showcase/drafting-sheets.materials.arch",
   ],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 514bb1f4). RM9.516: a default sill is marked `sill_default` (was ca8eedb9); RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 4678d85d). net room stamps and basis note (was 37ad37e0); SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 8fec2183); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was a654638e); SR7.73: lounger drawn along its length (was ff15286a); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 35af4f7f); SR7.37 (was 6b5cc3a2; tag fill and label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was 40a5bfaf)
-  ["17c6ed2065972e8a9c284a6decf999743bb5d2ddd27208de4878e742ec3f4c79", "examples/showcase/drafting-sheets.mono.arch"],
+  // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was 17c6ed20).
+  ["8fe4712ce8ad5438402a26a1f633d545d6abc0de74b2d636c3cf7e27abe5b609", "examples/showcase/drafting-sheets.mono.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 58c3bc7a). RM9.516: a default sill is marked `sill_default` (was df090789); SR2: new showcase file, measured on this tree; RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 16efdcc4). net room stamps and basis note (was e3190045); SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 363e17f0); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 77556c4d); SR7.73: lounger drawn along its length (was 4b7fa2ab); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 9ade50cb); SR7.37 (was 77b7a1fb; tag fill and label mask); CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was b8f4856f)
+  // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was dffc6e14).
   [
-    "dffc6e147726d007fc677f4db2425fa4d2355253fa65a4a6c74e8f325bd067f7",
+    "3b27f505e1700b0e53ff56399244aed5b5c64432540ffea3d4b9eb2cbbebfe4e",
     "examples/showcase/drafting-sheets.presentation.arch",
   ],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 886a0e63). RM9.516: a default sill is marked `sill_default` (was 6be1348e); SR2: new showcase file, measured on this tree; RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 6aba76a8). net room stamps and basis note (was 07ff37d4); SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 46155d99); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 8f6c88e8); SR7.73: lounger drawn along its length (was 54c46efe); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 1f4fbb09); SR7.37 (was 07fde798; tag fill and label mask); CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was 6f75b7ed)
+  // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was 68929305).
   [
-    "689293056fabae41267350b5ff87be48d0fc06414d9fdd5b9833ca1606535b6d",
+    "851372191cea3de5e68d701674e8cc437cce61030a0daa9983d1d96d8d11d424",
     "examples/showcase/drafting-sheets.rendered.arch",
   ],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was fab7ce4a). RM9.516: a default sill is marked `sill_default` (was 7c4437e9); SR2: new showcase file, measured on this tree; RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was a749d4c0). net room stamps and basis note (was 2db768ab); SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was e343573a); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 0cd344e4); SR7.73: lounger drawn along its length (was ec3a4418); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 72136a1e); SR7.37 (was 59bf4eba; tag fill and label mask); CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was 6ec7c392)
+  // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was aedf6608).
   [
-    "aedf660819390310c61c47fd6398afa8b69a15b7962e260653ca17f9871f2004",
+    "855a80b33718f54c953d70658d5079b3d35beed4f3de06a36443286c76cea16a",
     "examples/showcase/drafting-sheets.theme-from.arch",
   ],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 9de93ceb). RM9.516: a default sill is marked `sill_default` (was b87003b5); SR2: new showcase file, measured on this tree; RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was b24128d3). net room stamps and basis note (was aa1655d8); SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was eff91b73); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 93251928); SR7.73: lounger drawn along its length (was 94a608bc); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was dba31cd3); SR7.37 (was 54a22336; tag fill and label mask); CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was 7928cfa9)
+  // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was 317dc027).
   [
-    "317dc0279f0a58dd7dd88ea2614129ab5db8880eb00f3d6c326fdeed13f590fa",
+    "643b95b1c426cc5187b8252556873a5517f9cd4816e97c8fe61658eb2b5155a0",
     "examples/showcase/drafting-sheets.theme-override.arch",
   ],
 
@@ -217,7 +227,8 @@ export const WHOLE = digestTable("WHOLE", [
   ["9e90be8cf4010a14d65abc2fe454cc6569363fb43070daf55b6071fdd390b33e", "examples/showcase/health-centre.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 50de1864). RM9.516: a default sill is marked `sill_default` (was 4c4b7093); RM9.299: dishwasher, fridge redrawn (was d3cf8af6); RM9.133: balcony rail written out on its three free sides, none along the door (was a84c5015); Net stamp precision (was 6799f296). single rounding of room stamps (was a84c5015); net room stamps and basis note (was 043613a0); SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was 20efc1a2); SR7.37 (was cfb882a2; label mask); SR2: new showcase file, measured on this tree. RM9.45 round 4: half-up net rounding (was f9989af0)
-  ["47a05aa85670fbc9955cb7779163c0ca03c157565721a6742d568c19c9de7012", "examples/showcase/kit-of-parts.arch"],
+  // RM9.651: the 4.225 m² net floor rounds to 4.23 and the printed rows add to 90.76 (was 47a05aa8).
+  ["4c0cc7f764fa443801467f91a20b1694c6a7ccd95701bb8e308dd4775578bb17", "examples/showcase/kit-of-parts.arch"],
 
   // SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was 2aabec00)
   [
@@ -226,7 +237,8 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 50de1864). RM9.516: a default sill is marked `sill_default` (was 4c4b7093); RM9.299: dishwasher, fridge redrawn (was d3cf8af6); RM9.133: balcony rail written out on its three free sides, none along the door (was a84c5015); Net stamp precision (was 6799f296). single rounding of room stamps (was a84c5015); net room stamps and basis note (was 043613a0); SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was 20efc1a2); SR7.37 (was cfb882a2; label mask); SR2: new showcase file, measured on this tree. RM9.45 round 4: half-up net rounding (was f9989af0)
-  ["47a05aa85670fbc9955cb7779163c0ca03c157565721a6742d568c19c9de7012", "examples/showcase/kit-of-parts.inline.arch"],
+  // RM9.651: the 4.225 m² net floor rounds to 4.23 and the printed rows add to 90.76 (was 47a05aa8).
+  ["4c0cc7f764fa443801467f91a20b1694c6a7ccd95701bb8e308dd4775578bb17", "examples/showcase/kit-of-parts.inline.arch"],
 
   // SR2: new showcase file, measured on this tree
   ["3a82849517b2be87feaacf26f839adb6cc2a4ce37dc5ce0f48b50fc5be1b2dab", "examples/showcase/lib/bathrooms.arch"],
@@ -491,8 +503,9 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // net room stamps and basis note (was 08052b9b); CV-F1 (was bd25f8cb): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+  // RM9.651: the 18.705 m² net area rounds to 18.71 (was c9034338).
   [
-    "c90343386ad0401fd4dc52357c14783b264e00e5ce8db0a0791c5e1c50cab3da",
+    "fa0f08e8ac8487990ba25c5ffef35c5a7140f8ad1a77abf17dc4f5740117c9c3",
     "eval/fidelity-plans/over-programmed-flat.laundered.arch",
   ],
 
@@ -543,7 +556,8 @@ export const WHOLE = digestTable("WHOLE", [
   ["5d7e60b1763fd345f349cd2686414b4c6caa3ae553932d066735e48a6e642767", "eval/goldens/compact-studio.arch"],
 
   // RM9.551: lint hints name a change that was tried (was c8a9da40). net room stamps and basis note (was 03c83efb); SR.15 (was d9b566a0); PS2.11e, see the header of test/import-module-lets.test.ts; RM1.4: snapping is now reported (eval golden, not edited: W_GRID_SNAPPED x2) (was b84aa455); RM1.4: the W_GRID_SNAPPED span points at the written value (was e036e8fc); steps 284 -> 412, +128 = two DIAGNOSTIC_STEPS; CV-F1 (was 5a5529c3): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-  ["1d99d6d026eaeb2d2397681bde0f781eb450267ab0793411268b5db6f63855f7", "eval/goldens/core-and-shell.arch"],
+  // RM9.651: the 18.705 m² net area rounds to 18.71 (was 1d99d6d0).
+  ["6e272e0549bb7638a055dc91e0b836ed3bcdf6e2faede6a7b1896106ee456cfb", "eval/goldens/core-and-shell.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was aa24306a). RM9.551: lint hints name a change that was tried (was fc95c51a). net room stamps and basis note (was 5e37da59); PS2.11e, see the header of test/import-module-lets.test.ts; CV11 (was a26077dd): W_HOB_NO_LANDING registered
   ["5031c02a3418262d9aecf142995c2b71057ab57a2dcdc8c414127b4635d85476", "eval/goldens/dims-auto-cottage.arch"],

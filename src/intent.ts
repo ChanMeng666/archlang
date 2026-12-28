@@ -37,7 +37,8 @@ import { ringWithArcs } from "./geometry/polygon-extra.js";
 import { isCirculationRoom, roomsMatchingConcept } from "./intent-concepts.js";
 import { type InfeasibilityProof, intentRequirements, proveInfeasible } from "./intent-feasibility.js";
 import { makeNaming, type NameableRoom, sizeWords } from "./naming.js";
-import { fmt2, plainDigits, roundAway } from "./num-format.js";
+import { areaNeedsPrecision } from "./area-reading.js";
+import { fmt2, plainDigits, roundAway, roundArea } from "./num-format.js";
 import { chargeSteps, tryChargeSteps, withStepMeter } from "./expr.js";
 import { storeyClearSpans } from "./clear-spans.js";
 import { pure } from "./pure.js";
@@ -618,13 +619,14 @@ function arcRingAreaMm2(r: RoomSummary): number {
 function exactRoomMm2(r: RoomSummary): number | undefined {
   const c = r.floor_circle;
   const mm2 = c ? Math.PI * c.r * c.r : r.floor_arcs ? arcRingAreaMm2(r) : ringAreaMm2(r.floor_polygon);
-  return r2(Math.round(mm2) / 1_000_000) === r.area_m2 ? mm2 : undefined;
+  // Preserve the intent evidence rule: whole mm² must reproduce the published row.
+  return roundArea(Math.round(mm2)) === r.area_m2 ? mm2 : undefined;
 }
 
 /** A room's exact floor area in m², to a whole mm², or its printed `area_m2`. */
 function exactRoomArea(r: RoomSummary): number {
   const mm2 = exactRoomMm2(r);
-  return mm2 === undefined ? r.area_m2 : Math.round(mm2) / 1_000_000;
+  return mm2 === undefined ? r.area_m2 : roundArea(mm2, 1_000_000);
 }
 
 /** Recover the resolver's room geometry from a summary, including one read back from JSON.
@@ -673,7 +675,7 @@ function overlappingTotalMm2(summary: SceneSummary): number | undefined {
     const seen = new Set<object>();
     for (const [i, room] of rooms.entries()) {
       const own = roomAreaMm2(room);
-      if (r2(own / 1_000_000) !== s.rooms[i]!.area_m2) return undefined;
+      if (roundArea(own) !== s.rooms[i]!.area_m2) return undefined;
       const area = union?.covered.get(room.id);
       if (!area) mm2 += own;
       else if (!seen.has(area)) {
@@ -691,7 +693,7 @@ function overlappingTotalMm2(summary: SceneSummary): number | undefined {
 function exactTotalFloorArea(summary: SceneSummary): number {
   if (summary.diagnostics.some((d) => d.code === "W_ROOM_OVERLAP")) {
     const read = withStepMeter(0, () => overlappingTotalMm2(summary));
-    return "value" in read && read.value !== undefined ? Math.round(read.value) / 1_000_000 : totalFloorArea(summary);
+    return "value" in read && read.value !== undefined ? roundArea(read.value, 1_000_000) : totalFloorArea(summary);
   }
   let mm2 = 0;
   for (const s of storeysOf(summary)) {
@@ -703,7 +705,7 @@ function exactTotalFloorArea(summary: SceneSummary): number {
       mm2 += x;
     }
   }
-  return Math.round(mm2) / 1_000_000;
+  return roundArea(mm2, 1_000_000);
 }
 
 /** Whether `a` and `b` (concept ids) are joined by an interior door/opening in the
@@ -915,12 +917,8 @@ function checkOne(
       const a = totalFloorArea(summary);
       const exact = exactTotalFloorArea(summary);
       const pass = exact >= p.minM2 && exact <= p.maxM2;
-      // The printed figure, unless it alone would contradict the verdict either way ("40 m² outside
-      // [0, 40]", "40.01 m² within [0, 40]"): then the exact one, in full. Printed as this line
-      // always printed its figure, `${}`: a whole mm² in m² has at most 6 dp, so the shortest
-      // decimal is every digit and never an exponent (no `fmtWritten`, whose import would add an
-      // export to the playground's `compiler` chunk, on the embed path's budget).
-      const shown = (a >= p.minM2 && a <= p.maxM2) !== pass ? exact : a;
+      // The exact figure in m² has at most six decimal places (whole mm²).
+      const shown = areaNeedsPrecision(a, exact, p.minM2, p.maxM2) ? exact : a;
       const detail = pass
         ? `area: total ${shown} m² within ${band(p.minM2, p.maxM2)}`
         : `area: total ${shown} m² outside ${band(p.minM2, p.maxM2)} (${p.source})`;
@@ -2738,8 +2736,8 @@ function netTotalVerdict(irs: readonly ResolvedPlan[], min: number, max: number)
     lo += range.lo;
     hi += range.hi;
   }
-  lo = Math.round(lo) / 1_000_000;
-  hi = Math.round(hi) / 1_000_000;
+  lo = roundArea(lo, 1_000_000);
+  hi = roundArea(hi, 1_000_000);
   if (hi < min || lo > max) return "outside";
   return lo >= min && hi <= max ? "within" : "undetermined";
 }
