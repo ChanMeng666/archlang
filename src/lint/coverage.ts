@@ -240,7 +240,9 @@ export type LintSkipReason =
    *  that roof stands above the floor is not known (`stair-under-roof`); `roof-not-carried` in the `stairs` fact. */
   | "stair-roof-height"
   /** The bed-head rule measures windows on axis-aligned walls only. */
-  | "oblique-window-host";
+  | "oblique-window-host"
+  /** An outward probe could be in an enclosed courtyard that was not checked. */
+  | "walled-courts-budget";
 
 /** What each family checks, as the human coverage line names it. */
 export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
@@ -338,6 +340,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "closed-ground-budget":
     "too much ground geometry to check which barriers cut off the street or path, so walkable ground is treated as open",
   "oblique-window-host": "a window stands on an angled wall, which the bed-head check does not measure",
+  "walled-courts-budget":
+    "courtyard access could not be checked, so a door into a closed courtyard may count as an entrance",
 };
 
 /**
