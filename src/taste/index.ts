@@ -33,7 +33,7 @@ import type { SceneSummary } from "../describe.js";
 import { describe } from "../describe-full.js";
 import type { ResolvedLevel, ResolvedPlan } from "../ir.js";
 import type { Diagnostic } from "../diagnostics.js";
-import { LINT_PROFILES, lintWithProfiles } from "../lint.js";
+import { LINT_PROFILES, lintWithProfiles, type LintCoverage } from "../lint.js";
 import { fmtPermyriad } from "../num-format-exact.js";
 import type { World } from "../world.js";
 import { adviceOf } from "./advice.js";
@@ -121,11 +121,18 @@ function advisoryName(name?: string): string | undefined {
 export function lintForValidation(
   source: string,
   opts: { world?: World; profile?: string; taste?: string } = {},
-): { lint: Diagnostic[]; profileLint?: Diagnostic[]; taste?: TasteReport } {
+): { lint: Diagnostic[]; profileLint?: Diagnostic[]; taste?: TasteReport; coverage?: Pick<LintCoverage, "families"> } {
   const { world, profile, taste } = opts;
   const reports = lintWithProfiles(source, { world }, [profile, advisoryName(taste)]);
+  // Validation only needs the expectation skip. Do not repeat unrelated
+  // coverage, room names or the findings of a silent profile.
+  const annotations = reports.coverage?.families.find((f) => f.family === "annotation");
+  const skip = annotations?.skipped?.find(
+    (s) => s.reason === "plan-budget" && s.codes?.includes("W_EXPECT_UNFULFILLED"),
+  );
   return {
     lint: reports.diagnostics,
+    ...(annotations && skip ? { coverage: { families: [{ ...annotations, skipped: [skip] }] } } : {}),
     ...(profile !== undefined ? { profileLint: reports.profiles.get(profile)! } : {}),
     ...(taste !== undefined
       ? { taste: scoreFromReports(source, { world, profile: taste }, TASTE_BUDGET, reports) }

@@ -1,6 +1,7 @@
 /** Recursive-descent parser: tokens -> PlanNode. Registry-driven element dispatch. */
 
-import { expectationTargets } from "./expectation-targets.js";
+import { EXPECTABLE_CODES, expectationTargets, INELIGIBLE_WARNINGS, NON_ELEMENT_CODES } from "./expectation-targets.js";
+import { echoName } from "./element-name.js";
 import { COMPONENT_KEEP_REFUSED, mayStandInComponent } from "./keep-forms.js";
 import type { LexResult, Token } from "./lexer.js";
 import { IMPERIAL_FORMS, lex, lexUnmemoised } from "./lexer.js";
@@ -2899,7 +2900,19 @@ class Parser {
     const start = this.next().start;
     const code = this.eatIdent();
     const targets = expectationTargets(code.value);
-    if (!targets) this.fail("Expected an element lint warning other than a correctness warning", code);
+    if (!targets) {
+      const name = `"${echoName(code.value)}"`;
+      if (NON_ELEMENT_CODES.has(code.value)) {
+        const scope = code.value === "W_NO_ENTRANCE" ? "the whole plan or storey" : "a feature of the plan or sheet";
+        this.fail(`${name} concerns ${scope} and does not target a single element`, code);
+      }
+      if (INELIGIBLE_WARNINGS.has(code.value) || code.value.startsWith("E_"))
+        this.fail(
+          `Cannot expect ${name}. Only element lint warnings outside the correctness category are allowed`,
+          code,
+        );
+      this.fail(`Unknown warning code ${name}`, code, { near: EXPECTABLE_CODES });
+    }
     this.eatKeyword("reason");
     const reason = this.eat("string");
     if (!reason.value.trim()) this.fail("An expected warning needs a non-blank reason", reason);

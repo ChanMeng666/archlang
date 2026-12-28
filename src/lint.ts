@@ -234,6 +234,7 @@ function lintRun(
     LINT_RULES,
     notes,
     roomNames,
+    opts.includeExpectationReason === true,
     (profile, checksFor, planSteps) => {
       const probe = builtin(profile);
       if (building?.tol !== probe.tolMm)

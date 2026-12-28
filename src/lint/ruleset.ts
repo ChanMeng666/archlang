@@ -812,6 +812,9 @@ export type TableKey = {
 }[keyof LintRuleset];
 
 export interface LintOptions extends AnalyzeOptions {
+  /** For a human-facing view, add a bounded excerpt of the reason to each matched prefix.
+   * The default report carries only its source span, even for a repeated statement. */
+  includeExpectationReason?: boolean;
   /** A named profile from {@link LINT_PROFILES} (applied before `ruleset`); `""` is none. Any other
    *  name runs no rule: `lint()` returns `E_UNKNOWN_PROFILE` (`validateProfile`,
    *  `./ruleset-values.ts`). */

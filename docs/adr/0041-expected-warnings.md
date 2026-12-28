@@ -116,6 +116,8 @@ warning's source file. Copying a long reason into every match could multiply it 
 times in a loop. The existing `expected` array lists parser alternatives. Leave it untouched,
 along with the warning's span, severity, code, message, fixes and position. Show the mark in
 human output too. Omit `expectation` on every other diagnostic.
+For human-facing views only, `includeExpectationReason` opts into a bounded,
+single-line `expectation.reason` excerpt. The default stays a source reference.
 
 **How should a miss count?** Report `W_EXPECT_UNFULFILLED` at the prefix. Name the
 requested code and use the element's label or a description without an internal id.
@@ -152,9 +154,12 @@ form names none. The owner chose option 2 on 2026-12-27.
 
 Consult other rulesets only for unresolved expectations. Reuse complete
 results and run each remaining ruleset at most once per plan, with expectation processing
-disabled in those probes. Select only rules declaring an outstanding code. Prepay
+disabled in those probes. Select only rules declaring an outstanding code. Reuse
+a completed built-in result if the rule does not read profile settings. Prepay
 dispatch and share one step allowance across probes and storeys. If the allowance
 prevents a conclusion, record a coverage skip and omit the unverified miss.
+Show the skipped expectations in CLI and MCP validation as well as in lint.
+A skip leaves the strict verdict and warning count unchanged.
 Match before stage and display filters. A coverage skip is still visible and cannot
 satisfy an expectation. An error that
 prevents lint from running produces no misses. Probe findings never enter the caller's
@@ -203,16 +208,7 @@ changed goldens. Also compare an annotated plan with a twin whose prefix is repl
 preserving offsets and line breaks. Within budget, the drawing, measured facts and compile
 diagnostics must agree. Lint may differ only by the specified marks and miss warnings.
 
-**Spec budget.** At `c46b0d14a`, `renderLlmSpec()` with the repository examples produces
-29,806 UTF-16 code units. `test/llm-spec-drift.test.ts` requires strictly fewer than 30,000,
-so **193** are available. This candidate bullet under Scripting costs 165 including its final LF.
-
-```text
-- `expect <CODE> reason "…"` before an element marks one matching lint warning (except `correctness`). Misses warn. `next` skips matches. Score and eval count them.
-```
-
-In the `--strict` example, replacing `ship-gate: fails on warnings too` with
-`fails on unexpected warnings` saves four units. The proposed net cost is **161**,
-giving **29,967** and leaving **32** usable units. This is an estimate for those two edits.
-Remeasure the full in-memory render with the new vocabulary on the integration branch.
-If it no longer fits, trim only proven duplication and measure again. The cap stays fixed.
+**Spec budget.** Keep the generated spec below its existing limit. Measure the
+in-memory render with the repository examples after integration. Trim only
+proven repetition. Describe the prefix in Scripting and use “fails on unexpected
+warnings” in the strict validation example.

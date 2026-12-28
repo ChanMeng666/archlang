@@ -473,7 +473,12 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   // (`src/scene-memo.ts`) when the render has no theme and no a11y; otherwise it draws its own.
   const lintDiags =
     ok && req.lintProfile !== null
-      ? lintDoor.value!(req.source, { profile: req.lintProfile, noCache: true, ...world } as LintOptions & {
+      ? lintDoor.value!(req.source, {
+          profile: req.lintProfile,
+          includeExpectationReason: true,
+          noCache: true,
+          ...world,
+        } as LintOptions & {
           noCache?: boolean;
         })
       : null;

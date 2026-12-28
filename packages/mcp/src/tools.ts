@@ -1440,7 +1440,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           lintForValidation?: (
             s: string,
             opts: { profile?: string; taste?: string },
-          ) => { lint: Diagnostic[]; profileLint?: Diagnostic[]; taste?: ReturnType<typeof taste> };
+          ) => { lint: Diagnostic[]; profileLint?: Diagnostic[]; taste?: ReturnType<typeof taste>; coverage?: unknown };
         }
       ).lintForValidation;
       const score = errorCount(compiled.diagnostics) === 0 ? tasteProfile : undefined;
@@ -1448,6 +1448,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         lint: lintDiags,
         profileLint,
         taste: tasteReport,
+        coverage,
       } = together
         ? together(source, { profile, taste: score })
         : {
@@ -1515,6 +1516,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         ok,
         strict: strict ?? false,
         diagnostics: toJsonWithRule(source, all),
+        ...(coverage ? { coverage } : {}),
         ...(graph ? { graph: graphReport } : {}),
         ...(intentBlock ? { intent: intentBlock } : {}),
         // Last, as `validate --json` puts it: the item to fix first, or null, with the spec topics
