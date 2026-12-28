@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Write `zone west fill "#b9d9fa"` with an unused id to colour it.
   If a placement already took the name, a later fill has no effect (`W_ZONE_FILL_INSTANCE`).
   Put the placement inside a new filled zone instead.
+- Completion items from `completion()`, `archlang complete --json` and the MCP `complete` tool
+  can now have `insertText`. Insert it instead of `label` when it is present.
+- TypeScript: `LintSkipReason` has the new value `"walled-courts-budget"`. Exhaustive checks
+  over this type need the new case.
 
 ### Changed
 
@@ -40,16 +44,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A door, window or cased opening across a smooth join between an arc and a straight run of
   the same wall could leave a strip of wall in the opening. The plan and DXF now cut through
   both runs. At a turn over 45 degrees or where a jamb meets the wall
-  at a steep angle, keep the opening on one run.
+  at too sharp a slant, keep the opening on one run.
 - `archlang validate --intent` and `validateIntent()` now consider area, windows and furniture
   when matching similar rooms to a brief. For example, a request for two bedrooms with only
   one needing a window can now pass whichever entry comes first.
   With a `count.max` of one bathroom, a WC can now satisfy a separate `wc` entry.
   A spare hall allowed by the total room count can now be left out of a hall limit.
-  Check the assigned rooms when several must meet one requirement together.
+  When several rooms must meet one requirement together, the search can miss a combination
+  that would pass. Check such a failure against the plan by hand.
 - Standalone `lint()` and `archlang lint` now report `W_DOOR_OFF_WALL` when a door names a
   missing wall. Validation, review sheets, strict MCP compilation and the MCP viewer
   still report it once per affected door.
+  If your code joins `compile()` diagnostics with `lint()`, keep only the compiler's copy
+  of this warning.
 - Access reports now flag an unchecked courtyard only at entrances that could lead into it.
   Lint coverage then lists `walled-courts-budget` under reachability.
 - The duplicate-seat warning no longer offers to delete a chair or stool when that could

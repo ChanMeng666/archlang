@@ -9,7 +9,7 @@
 - With ArchLang 1.83.0, a door, window or cased opening across a smooth join between an arc
   and a straight run of one wall now cuts through both runs in the 3D preview.
   On the straight run, the scene records `jambForm: "parallel"` for this cut.
-  A door there omits the lining and casing.
+  A door there omits the lining and casing, and a cased opening omits the casing.
 - In sections and elevations, the top level now includes the lining of a full-height
   passage. Both drawings count clipped door, window and passage heads even when set to wall
   height. Leave the head off a passage to let it end with the wall.
