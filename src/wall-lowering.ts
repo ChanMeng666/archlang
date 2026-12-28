@@ -139,7 +139,7 @@ export interface JoinedCut {
   /** The resolved opening, so a consumer can read its `kind`/`sill`/`head`. */
   opening: Opening;
   /** The plan footprint the opening removes — `openingCut`'s loop. */
-  loop: CutLoop;
+  loop: EdgeLoop;
 }
 
 /** What `joinWallSet` produces: the joinery result, plus the cuts that made it. */
@@ -728,7 +728,7 @@ export function lowerWallSet(
     for (const { opening, loop } of joined.cuts) {
       if (loop.length <= 4 || opening.jambs !== "parallel" || !opening.ownerId) continue;
       const cover = covers.get(opening.ownerId);
-      if (cover && !loop.straight) cover.prim = emitLoops([loop]);
+      if (cover && !(loop as CutLoop).straight) cover.prim = emitLoops([loop]);
     }
   const result = joined.result;
   const nodes: SceneNode[] = [];
