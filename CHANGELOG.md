@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.81.1] - 2026-12-28
+
+### Added
+
+- In the repository only: [receiver examples](tools/receiver/) count and price furniture, check one door width and read Plan JSON and GeoJSON with Python. An offline replay compares the hob warning in npm releases 1.70.0 and 1.81.0.
+- In the repository only: The [host-side replay](tools/host-side/README.md) shows when a door follows a translated partition, how reversing the wall changes the panel side and why a split needs confirmation.
+- In the repository only: The [bedside access example](tools/bed-access/README.md) checks furniture overlap, the entrance door swing, a chosen bedside area and the clear width of a passage to it in one rectangular room.
+
 ### Fixed
 
 - `finish` can now furnish an empty kitchen under `walls from rooms`. When a wall has no writable id, the kitchen fixtures name the room edge and their offsets along it.
@@ -29,12 +37,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `preview --review` follows curved walls when marking warnings. `compile --combine-levels --annotate` preserves room labels starting with `url(#` on every storey.
 - `diff` and `impact` distinguish the outside from a room with the id `exterior`. Renaming that room leaves unrelated front doors alone, and moving an interior door to the outside reports the change in connection.
 - In the repository only: the offline fidelity check for a room's door widths excludes outside doors belonging only to other rooms.
-
-### Added
-
-- In the repository only: [receiver examples](tools/receiver/) count and price furniture, check one door width and read Plan JSON and GeoJSON with Python. An offline replay compares the hob warning in npm releases 1.70.0 and 1.81.0.
-- In the repository only: The [host-side replay](tools/host-side/README.md) shows when a door follows a translated partition, how reversing the wall changes the panel side and why a split needs confirmation.
-- In the repository only: The [bedside access example](tools/bed-access/README.md) checks furniture overlap, the entrance door swing, a chosen bedside area and the clear width of a passage to it in one rectangular room.
+- If terrain or `keep site` checks load late, the playground checks the current drawing again before enabling exports.
+  Once a shared plan is open, Copy PNG and Download PNG need no further code downloads.
+- Opening suggestions keep a named offset such as `at offset` when adding `from start` or `from end`.
+  If a loop or repeated component shares the statement, the hint leaves the choice of end to you.
+  Width suggestions account for nearby openings and the moving panel of a sliding door.
+- Floor and wall checks in `repair` have a work limit. If a check reaches it, `repair` leaves the piece in place
+  and reports why.
+- After a wall deduction, a room label rounds the net area from the schedule's hundredths. For example,
+  8.245 m² becomes 8.25 in the schedule and 8.3 on the label. Without a deduction the label reads 8.2.
+- `describe --room exterior` excludes front doors that lead only into other rooms. To tell which end of a
+  connection leads outside, check `access.edges[].exterior`. When true, the first end is outside.
 
 ## [1.81.0] - 2026-12-27
 
