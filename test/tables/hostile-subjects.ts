@@ -68,6 +68,8 @@ export const READERS: Readonly<Record<string, Reader>> = {
   describe: (s) => core.describe(s),
   lint: (s) => core.lint(s),
   lintCoverage: (s) => core.lintCoverage(s),
+  lintForValidation: (s) =>
+    core.lintForValidation(s, { profile: "uk-residential-advisory", taste: "us-residential-advisory" }),
   lintWithCoverage: (s) => core.lintWithCoverage(s),
   lintReport: (s) => core.lintReport(s),
   taste: (s) => core.taste(s),
