@@ -61,6 +61,70 @@ describe("the backing is measured across each piece", () => {
     expect(codesOf(r.source, {}, new Map()).codes.has("W_HOB_NO_LANDING")).toBe(false);
   });
 
+  // Keep the sample repeatable. Each seed fixes the room offset, wall directions, ids and seam.
+  const sample = (seed: number): string => {
+    let state = seed;
+    const draw = (n: number): number => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state % n;
+    };
+    const width = draw(2301);
+    const h = 2100 + draw(2101);
+    const shift = seed === 1 ? 0 : seed === 2 ? 250 : draw(251);
+    const mode = draw(5);
+    const w = (mode < 2 ? 3400 : 1980) + width;
+    const seam = 1400 + draw(w - 1700);
+    const edge = (a: number, b: number, y: number, id: string): string => {
+      const kind = draw(3) === 0 ? "exterior" : "partition";
+      const span = draw(3) === 0 ? [b, a] : [a, b];
+      return `wall ${id}${kind} thickness 100 { (${span[0]},${y}) (${span[1]},${y}) }`;
+    };
+    const walls =
+      mode === 0
+        ? ["walls from rooms exterior 200 partition 100"]
+        : [
+            edge(0, seam, 0, mode === 1 ? "" : "id=topWall "),
+            edge(seam, w, 0, mode === 3 ? "id=endWall " : ""),
+            edge(0, w, h, mode === 2 || mode === 3 ? "id=bottomWall " : ""),
+          ];
+    return `plan "Sample" {
+  units mm
+  room id=k at (${shift},0) size ${w}x${h} uses kitchen
+  ${walls.join("\n  ")}
+}`;
+  };
+
+  // [seed, kitchen pieces] from 1.81.0 before the edge change. None gained a
+  // W_HOB_NO_LANDING. The final five seeds lost a fridge with the edge order.
+  // Use one case per seed so every plan gets a full check within the default timeout.
+  for (const [seed, previous] of [
+    [1, 5],
+    [2, 0],
+    [3, 5],
+    [4, 5],
+    [5, 4],
+    [6, 0],
+    [7, 0],
+    [8, 5],
+    [9, 5],
+    [10, 5],
+    [11, 0],
+    [12, 0],
+    [40, 5],
+    [86, 5],
+    [206, 5],
+    [211, 5],
+    [216, 5],
+  ] as const)
+    it(`preserves kitchen capacity and hob landings across wall forms (seed ${seed})`, async () => {
+      const r = await checkedKitchen(sample(seed));
+      const words = r.changes.filter((c) => c.room === "k").map((c) => c.text.split(" ")[1]);
+      expect(words).toContain("kitchen_sink");
+      expect(words).toContain("stove");
+      expect(words.length).toBeGreaterThanOrEqual(previous);
+      expect(codesOf(r.source, {}, new Map()).codes.has("W_HOB_NO_LANDING")).toBe(false);
+    });
+
   // These are the five placements from the named-wall search before room edges were offered.
   for (const [start, end, y, other] of [
     [0, 3400, -50, "(3400,-50) (4000,-50)"],

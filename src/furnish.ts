@@ -977,9 +977,11 @@ export function furnishStage(
       const mixed = site.hasNamed && site.hasUnnamed && uses.some(hasRun);
       const previous = mixed ? propose(siteOf(null, true)) : null;
       let result = previous && budget === 0 ? previous : propose(site);
-      if (previous && previous.pieces.some((p) => hasRun(p.use))) {
-        const missing = result.dropped.some((d) => hasRun(d.use));
-        if (missing || (result.landless && previous.landless === false)) result = previous;
+      if (previous && previous !== result) {
+        const count = (pieces: Placed[]): number => pieces.reduce((n, p) => n + Number(hasRun(p.use)), 0);
+        const was = count(previous.pieces);
+        const now = count(result.pieces);
+        if (now < was || (was > 0 && previous.landless === false && result.landless !== false)) result = previous;
       }
       const { pieces, dropped, blocking } = result;
       if (pieces.length > 0) {
@@ -1433,7 +1435,7 @@ interface Placed {
   middle: boolean;
   /** Written with an offset from a wall or a room edge. */
   against: boolean;
-  /** A detached worktop or a former anchor cannot take another piece after it. */
+  /** A detached worktop cannot take another piece after it. */
   endsRun?: boolean;
   /** Backed by the wall across this span, whose face may differ from the rest of the edge. */
   onRoomEdge?: boolean;
@@ -1719,8 +1721,9 @@ class Site {
                   // Prefer an edge offset for the old anchor. Without continuous backing
                   // only the anchor is legal, and neither form may extend the old row.
                   const piece = this.against(item, category, e, true, anchor.lo + along / 2, along, depth);
-                  if (piece) offer({ ...piece, endsRun: true }, true);
-                  else offer(anchor, true);
+                  // Changing the spelling must preserve the old footprint and fit test.
+                  const same = piece && piece.rect.x === anchor.rect.x && piece.rect.y === anchor.rect.y;
+                  offer(same ? { ...anchor, text: piece.text } : anchor, true);
                 } else offer(anchor, true);
                 return;
               }
