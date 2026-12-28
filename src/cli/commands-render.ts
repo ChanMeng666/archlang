@@ -83,7 +83,7 @@ import {
 // Bundle the Markdown plugins' pure info-string reader. No plugin or compiler dependency at runtime.
 import { levelOf } from "../../packages/markdown/src/render.js";
 import { COMBINE_MAX_LEVELS } from "./combine-levels.js";
-import { buildReviewSheet } from "./review.js";
+import { buildReviewSheet, reviewMessage } from "./review.js";
 
 /** Byte length of a rendered artifact (string or binary). */
 const byteLen = (b: string | Uint8Array): number => (typeof b === "string" ? Buffer.byteLength(b) : b.length);
@@ -873,9 +873,14 @@ async function cmdPreviewReview(io: CliIo, args: Args, input: string): Promise<n
   } catch (e) {
     return ioError(io, (e as Error).message, args.json, { format });
   }
-  const ringed = sheet.marks.filter((m) => m.ringed.length > 0).length;
   // What plain `preview` reports: compile()'s warnings (every storey), then the render's own.
   const reported = [...sheet.diagnostics, ...warnings].filter((d) => d.severity === "warning");
+  if (!args.json) emitDiagnosticsHuman(io, source, reported, args.quiet);
+  let ringed = 0;
+  for (const m of sheet.marks) {
+    if (m.ringed.length) ringed++;
+    if (!args.json && !args.quiet && m.expectation) io.stderr.write(`#${m.n} [${m.code}] ${reviewMessage(m)}\n`);
+  }
   if (args.json) {
     emitJson(io, {
       ok: true,
@@ -892,12 +897,10 @@ async function cmdPreviewReview(io: CliIo, args: Args, input: string): Promise<n
       cropsOmitted: sheet.cropsOmitted,
       diagnostics: reported.map((d) => diagnosticToJson(source, d)),
     });
-  } else {
-    emitDiagnosticsHuman(io, source, reported, args.quiet);
-    if (!args.quiet)
-      (isStdoutTarget(target) ? io.stderr : io.stdout).write(
-        `✓ ${input} → ${target} (review sheet: ${sheet.marks.length} flagged, ${ringed} ringed, ${sheet.crops.length} close-up${sheet.crops.length === 1 ? "" : "s"}; ${bytes.length} bytes)\n`,
-      );
+  } else if (!args.quiet) {
+    (isStdoutTarget(target) ? io.stderr : io.stdout).write(
+      `✓ ${input} → ${target} (review sheet: ${sheet.marks.length} flagged, ${ringed} ringed, ${sheet.crops.length} close-up${sheet.crops.length === 1 ? "" : "s"}; ${bytes.length} bytes)\n`,
+    );
   }
   return EXIT.OK;
 }

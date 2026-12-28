@@ -1,6 +1,6 @@
 /** The same default compile/lint and circulation findings as the plan's Checks sheet. */
 import type { Warning3D } from "@chanmeng666/archlang-3d";
-import { reviewSheetAndWarnings } from "archlang/review";
+import { reviewMessage, reviewSheetAndWarnings } from "archlang/review";
 import type { Element3d, Span } from "./inspect-data.js";
 import { worldFor } from "./lib-world.js";
 
@@ -40,7 +40,7 @@ export async function findings(
         const match = floor.filter((e) => e.span && e.span[0] <= a && e.span[1] >= b);
         if (match.length === 1) items.push(...match);
       }
-      result.push({ code: m.code, message: m.message, level, items, span: m.file ? undefined : m.span });
+      result.push({ code: m.code, message: reviewMessage(m), level, items, span: m.file ? undefined : m.span });
     }
     for (const w of warnings) {
       if (w.level !== level) continue;

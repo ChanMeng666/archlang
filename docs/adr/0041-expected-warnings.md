@@ -116,8 +116,11 @@ warning's source file. Copying a long reason into every match could multiply it 
 times in a loop. The existing `expected` array lists parser alternatives. Leave it untouched,
 along with the warning's span, severity, code, message, fixes and position. Show the mark in
 human output too. Omit `expectation` on every other diagnostic.
-For human-facing views only, `includeExpectationReason` opts into a bounded,
-single-line `expectation.reason` excerpt. The default stays a source reference.
+By default the warning carries only the source reference. With
+`includeExpectationReason`, `expectation.reason` holds a bounded excerpt of the
+decoded reason, including line breaks and control characters. Review JSON keeps
+that excerpt. Human-facing views use `displayExpectationReason` to remove
+directional controls and fold whitespace to a single space before showing it.
 
 **How should a miss count?** Report `W_EXPECT_UNFULFILLED` at the prefix. Name the
 requested code and use the element's label or a description without an internal id.

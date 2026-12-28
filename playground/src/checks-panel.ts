@@ -18,7 +18,7 @@
  * lint. The overlay is added to the SVG on screen only (main.ts), so the exports never carry it.
  */
 import { type Diagnostic, diagnosticToJson } from "archlang";
-import { type ReviewSheet, reviewSheetAndWarnings } from "archlang/review";
+import { type ReviewSheet, reviewMessage, reviewSheetAndWarnings } from "archlang/review";
 import {
   type Box,
   findingArea,
@@ -344,7 +344,7 @@ export function mountChecks({
       findings = r.sheet.marks.map((m, i) => ({
         n: m.n,
         code: m.code,
-        message: m.message,
+        message: reviewMessage(m),
         fix: fixOf(source, r.warnings[i]),
         ...(m.span ? { span: m.span } : {}),
         imported: m.file !== undefined,

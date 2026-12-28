@@ -258,6 +258,10 @@ export const NOT_READERS: readonly { why: string; names: readonly string[] }[] =
     names: ["utf8ByteLength", "inputTooLarge", "fnv1a"],
   },
   {
+    why: "formats one decoded string in isolation. test/expected-warnings.test.ts covers control characters and long reasons",
+    names: ["displayExpectationReason"],
+  },
+  {
     why: "reads a brief, a config or a foreign file, never a plan: its own suites give it hostile JSON (`test/intent*.test.ts`, `test/sanitize.test.ts`, `test/openplan3d-malformed.test.ts`)",
     names: ["intentFromJson", "compileIntent", "sanitizeConfig", "openPlan3dToArch", "lookupReference"],
   },
