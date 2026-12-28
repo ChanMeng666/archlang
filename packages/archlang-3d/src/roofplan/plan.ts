@@ -255,7 +255,7 @@ export interface RoofPlan {
   outlineOnly: RoofRef[];
   /** Some of the outer wall face lies under no roof. */
   noRoofWritten: boolean;
-  /** What the plan cost, in looks (§ 8), counted before any stretch was worked out. */
+  /** The geometry subtotal in looks (§ 8), excluding WallWork and label placement. */
   looks: number;
 }
 export interface InvalidJoin {
@@ -265,7 +265,7 @@ export interface InvalidJoin {
 }
 export interface RoofPlanTooLarge {
   tooLarge: true;
-  /** The mesh preparation allowance stopped the view before a geometry total was available. */
+  /** The separate WallWork allowance ran out before the geometry subtotal was complete. */
   wallCuts?: true;
   looks: number;
   limit: number;
@@ -1033,7 +1033,7 @@ export function roofPlanLooks(scene: Scene3D, limit = MAX_VIEW_LOOKS): number {
   const slots = slotsOf(scene);
   const work = new WallWork();
   const hiders = hidersOf(scene, slots, work);
-  // A failed wall cut also refuses this view. There is no final set of edges to count.
+  // An exhausted wall budget leaves no edges to count. An unresolved cut keeps the whole wall.
   return hiders ? looksOf(hiders, work, footprintsOf(scene), faceLevelsOf(scene), slots, limit).looks : limit + 1;
 }
 
