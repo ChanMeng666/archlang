@@ -44,6 +44,59 @@ suite("opening jambs in impact", () => {
     expect(translated.held).toEqual([]);
   });
 
+  const reverseRun = "(4000,0) (0,0)";
+  const garage = (line: string, lift: string) =>
+    plan(`wall id=p partition thickness 100 { ${line} }\ndoor garage id=d on p at 2000 width 2400 ${lift}`);
+
+  it("ignores a host reversal for a vertical garage door but still detects a turn", () => {
+    const compare = (line: string) =>
+      impact(garage(run, "lift vertical"), garage(line, "lift vertical"), { lock: ["d"] });
+    const same = compare(reverseRun);
+    expect(same.ok).toBe(true);
+    expect(same.changed.map((c) => c.id)).toEqual(["p"]);
+    expect(same.held.map((c) => c.id)).toEqual(["d"]);
+    expect(same.lock).toMatchObject({ checked: true, ok: true, violations: [] });
+    const turn = compare(pivot);
+    expect(turn.ok).toBe(true);
+    const detail = "jamb moved 1200 mm right, 1200 mm up";
+    expect(turn.changed.find((c) => c.id === "d")).toMatchObject({ change: "changed", detail });
+    expect(turn.lock?.violations).toMatchObject([{ id: "d", detail }]);
+  });
+
+  it.each(["", "lift standard head 2200", "lift high 500 head 2000"])(
+    "reports the changed face of a projecting garage door (%s)",
+    (lift) => {
+      const r = impact(garage(run, lift), garage(reverseRun, lift), { lock: ["d"] });
+      expect(r.ok).toBe(true);
+      const detail = "overhead projection changed sides";
+      expect(r.changed.find((c) => c.id === "d")).toMatchObject({ change: "changed", detail });
+      expect(r.held).toEqual([]);
+      expect(r.lock).toMatchObject({ checked: true, ok: false, violations: [{ id: "d", detail }] });
+    },
+  );
+
+  it.each([
+    ["door", "", "hinge changed sides"],
+    ["window casement", " hinge right", "hinge changed sides"],
+    ["door double", "", "swing changed sides"],
+    ["door barn", " slide both", "panels changed sides"],
+    ["door pocket", " slide left", "panel changed sides"],
+  ])("names what changed on a reversed %s with fixed jambs", (kind, tail, detail) => {
+    const r = impact(plan(host(kind, run) + tail), plan(host(kind, reverseRun) + tail), { lock: ["d"] });
+    expect(r.ok).toBe(true);
+    expect(r.changed.find((c) => c.id === "d")).toMatchObject({ change: "changed", detail });
+    expect(r.lock?.violations).toMatchObject([{ id: "d", detail }]);
+  });
+
+  it("keeps a pair of pocket leaves that slide into both ends of the same opening", () => {
+    const source = (line: string) => plan(`${host("door pocket", line)} slide both`);
+    const r = impact(source(run), source(reverseRun), { lock: ["d"] });
+    expect(r.ok).toBe(true);
+    expect(r.changed.map((c) => c.id)).toEqual(["p"]);
+    expect(r.held.map((c) => c.id)).toEqual(["d"]);
+    expect(r.lock?.ok).toBe(true);
+  });
+
   it("compares the upper storey's own jambs under a reflected placement", () => {
     const two = (line: string) =>
       plan(`component unit() { ${host("window", line)} }
@@ -165,6 +218,30 @@ suite("keep comparisons", () => {
     expect(r.keeps?.[residual ? "broke" : "held"]).toMatchObject([{ residual_mm: { before: 0, after: residual } }]);
     expect(r.keeps?.[residual ? "held" : "broke"]).toEqual([]);
     expect(r.diagnostics.broke.some((d) => d.code === "W_KEEP_VIOLATED")).toBe(false);
+  });
+
+  it.each([
+    ["1000.0005", 0.001],
+    ["999.9995", -0.001],
+    ["1000.0004999999999", 0],
+  ] as const)("applies the same edge rounding to the other keep forms at %s", (width, residual_mm) => {
+    const room = (w: string) => `room id=a at (0,0) size ${w}x4000`;
+    const comparisons = describe(
+      plan(`${room("1000")}
+      room id=b at (0,5000) size ${width}x4000
+      keep align a.right b.right
+      keep offset b.right from a.left 1000
+      keep equal width a b`),
+    );
+    const levels = describe(
+      plan(`level 0 { ${room("1000")} }
+      level 1 { ${room(width)} }
+      keep stacked a on levels 0 1`),
+    );
+    expect(comparisons.ok && levels.ok).toBe(true);
+    const held = { holds: residual_mm === 0, residual_mm };
+    expect(comparisons.keeps).toMatchObject(["align", "offset", "equal"].map((form) => ({ form, ...held })));
+    expect(levels.keeps).toMatchObject([{ form: "stacked", ...held }]);
   });
 
   it("distinguishes the actual edge from the target when both print on the same lattice point", () => {

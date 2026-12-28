@@ -5,7 +5,7 @@ import type { WallChange } from "./diff.js";
 import { chargeSteps } from "./expr.js";
 import { type WallSegment, segmentLength, segmentsOfWall } from "./geometry.js";
 import { roomCurveCount, roomEdges } from "./geometry/room-ring.js";
-import type { ResolvedElement, RFurniture, RRoom, RWall } from "./ir.js";
+import type { RDoor, ResolvedElement, RFurniture, ROpening, RRoom, RWall, RWindow } from "./ir.js";
 import { mmNumber } from "./keep-mm.js";
 import { keepHalfOf } from "./keep-summary.js";
 import type { LockViolation } from "./lock.js";
@@ -226,6 +226,18 @@ function boundaryChange(a: RWall | RRoom, b: RWall | RRoom): Change | undefined 
 }
 
 const opening = (e: ResolvedElement) => e.kind === "door" || e.kind === "window" || e.kind === "opening";
+const samePoint = (a: Point, b: Point) => delta(a.x, b.x) === 0 && delta(a.y, b.y) === 0;
+
+/** What depends on traversal when the jambs exchange places, as in symmetry's doorRec and windowRec. */
+function reversalDetail(e: RDoor | ROpening | RWindow): string | undefined {
+  if (e.kind === "opening") return undefined;
+  if (e.kind === "window") return e.hinge === undefined ? undefined : "hinge changed sides";
+  if (e.doorKind === "garage") return e.lift?.depth === 0 ? undefined : "overhead projection changed sides";
+  if (e.doorKind === "double") return "swing changed sides";
+  if (e.slide === "both") return e.doorKind === "pocket" ? undefined : "panels changed sides";
+  if (e.doorKind === undefined || e.doorKind === "hinged") return "hinge changed sides";
+  return "panel changed sides";
+}
 
 /** @internal Only the facts the ordinary change rows can miss. */
 export function geometryChange(a: ResolvedElement, b: ResolvedElement): Change | undefined {
@@ -253,17 +265,15 @@ export function geometryChange(a: ResolvedElement, b: ResolvedElement): Change |
     const p = jambs(a.at, a.width, a.host, a.kind === "window" && !!a._corner, a.jambs);
     const q = jambs(b.at, b.width, b.host, b.kind === "window" && !!b._corner, b.jambs);
     if (p.length !== q.length) return changed("host changed");
-    // The jambs come in the host's drawing order. A wall only written the other way swaps
-    // them, which turns a door or a hinged window about but leaves a plain opening as it was.
-    const plain = (e: ResolvedElement) => e.kind === "opening" || (e.kind === "window" && e.hinge === undefined);
-    if (p.length === 2 && plain(a) && plain(b)) {
-      const { dx, dy } = offset(p[0]!, q[1]!);
-      const back = offset(p[1]!, q[0]!);
-      if (!dx && !dy && !back.dx && !back.dy) return undefined;
-    }
     for (let i = 0; i < p.length; i++) {
       const { dx, dy } = offset(p[i]!, q[i]!);
-      if (dx || dy) return changed(`jamb moved ${offsetPhrase({ dx: mmNumber(dx), dy: mmNumber(dy) })}`);
+      if (!dx && !dy) continue;
+      // Reversing the host can swap the order of two stationary jambs.
+      if (p.length === 2 && samePoint(p[0]!, q[1]!) && samePoint(p[1]!, q[0]!)) {
+        const detail = reversalDetail(b) ?? reversalDetail(a);
+        return detail ? changed(detail) : undefined;
+      }
+      return changed(`jamb moved ${offsetPhrase({ dx: mmNumber(dx), dy: mmNumber(dy) })}`);
     }
   }
   return undefined;
