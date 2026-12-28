@@ -284,8 +284,8 @@ const boxesOverlap = (a: BBox, b: BBox): boolean =>
  *
  * The fix deletes the seat's statement, offered only when that statement places this one piece
  * (not a loop, not a `place`d component) and nothing can name the seat: its id is not authored
- * (an authored id is a name `facing`, a `keep` or a hint may use) and no piece faces it. It is
- * `maybe-incorrect`: drawing the place with a piece that draws no seat (a `table`) and keeping
+ * (an authored id is a name `facing`, a `keep` or a hint may use) and no piece faces it or
+ * a later auto-numbered piece in the same group. It is `maybe-incorrect`: drawing the place with a piece that draws no seat (a `table`) and keeping
  * the chairs is as good an answer.
  */
 export const seatDrawnTwice: LintRule = {
@@ -325,12 +325,18 @@ export const seatDrawnTwice: LintRule = {
       return [];
     }
     if (hosts.length === 0) return [];
-    // How many pieces each statement places (a loop's or a component's statement places several).
+    // assignIds numbers all furniture together in expansion order, independently inside each
+    // place. Deleting an earlier piece shifts even a different category's automatic id.
+    const faced = new Set<string>();
+    for (const f of furniture) if (f._facing !== undefined) faced.add(f._facing);
     const spanKey = (f: RFurniture): string => `${f._file ?? ""}:${f.span?.start}:${f.span?.end}`;
-    const placed = new Map<string, number>();
-    for (const f of furniture) placed.set(spanKey(f), (placed.get(spanKey(f)) ?? 0) + 1);
-    // The ids some piece faces: a seat named by one is not deleted by a fix.
-    const faced = new Set(furniture.flatMap((f) => (f._facing === undefined ? [] : [f._facing])));
+    const onlyAt = new Map<string, number>(); // -1 for a statement that places several pieces
+    let lastTarget = -1;
+    for (const [i, f] of furniture.entries()) {
+      const key = spanKey(f);
+      onlyAt.set(key, onlyAt.has(key) ? -1 : i);
+      if (f._instance === undefined && !f._idAuthored && faced.has(f.id)) lastTarget = i;
+    }
     const out: Diagnostic[] = [];
     for (const s of seats) {
       const rect = rectOf(s);
@@ -341,13 +347,15 @@ export const seatDrawnTwice: LintRule = {
       if (!seatWarning(ctx, pairs)) break;
       const family = canonicalFixture(host.category) ?? host.category;
       const where = at(s);
+      const index = onlyAt.get(spanKey(s))!;
+      const referenced = faced.has(s.id) || (s._instance === undefined && index >= 0 && index < lastTarget);
       const sole =
         where.span !== undefined &&
         s._instance === undefined &&
-        placed.get(spanKey(s)) === 1 &&
+        index >= 0 &&
         s._idAuthored !== true &&
         !prefixedElements.has(s) &&
-        !faced.has(s.id);
+        !referenced;
       const plain = SEATLESS[family];
       out.push({
         severity: "warning",
@@ -355,7 +363,11 @@ export const seatDrawnTwice: LintRule = {
         ...where,
         message: `${/^[aeiou]/i.test(pieceName(s)) ? "An" : "A"} ${pieceName(s)}${inRoomPhrase(s, ctx)} stands on a seat the ${pieceName(host)} already draws: its symbol draws its own seats, so the plan shows two.`,
         hints: [
-          `Delete "${s.id}"${prefixedElements.has(s) ? " and its expect prefix" : ""}: a \`${family}\` draws its seats inside its own footprint, which is the whole zone, seats included.`,
+          referenced
+            ? faced.has(s.id)
+              ? "Another piece faces this seat. Redirect its `facing` clause before deleting the seat."
+              : "Deleting this seat renumbers a later piece. Give that piece an explicit id and update its `facing` references first."
+            : `Delete "${s.id}"${prefixedElements.has(s) ? " and its expect prefix" : ""}: a \`${family}\` draws its seats inside its own footprint, which is the whole zone, seats included.`,
           ...(plain
             ? [
                 `Or keep the separate seats and write the ${pieceName(host)} as a \`${plain}\`, which draws no seat of its own.`,

@@ -8,7 +8,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe as suite, expect, it } from "vitest";
-import { applyFixes, type Diagnostic, ERROR_CATALOG, lint } from "../src/index.js";
+import { applyFixes, compile, type Diagnostic, ERROR_CATALOG, lint } from "../src/index.js";
 import { CATALOG_CATEGORIES } from "../src/fixtures-catalog.js";
 import { fixtureGlyph } from "../src/elements/fixtures-glyphs.js";
 import { canonicalFixture, familySeats, seatDrawingFamilies } from "../src/elements/fixture-families.js";
@@ -205,6 +205,39 @@ suite("W_SEAT_DRAWN_TWICE", () => {
     const quoted = [...hint.matchAll(/`(furniture [^`]+)`/g)].map((m) => m[1]!);
     const pasted = src.replace(/\n}\n$/, `\n${quoted.map((q) => `  ${q}`).join("\n")}\n}\n`);
     expect(of(pasted)).toEqual([]);
+  });
+
+  it("does not renumber a later facing target when deleting a duplicate seat", () => {
+    const seat = "  furniture chair at (1800,1050) size 450x450 in r";
+    const target = "  furniture chair at (5150,3200) size 450x450 in r";
+    const facing = "  furniture armchair at (5000,900) size 800x800 facing chair_3 in r";
+    const src = plan(ROOM, TABLE, seat, target, facing);
+    for (const s of [
+      src,
+      src.replace("5150", "5200"),
+      src.replace("chair at (5150", "stool at (5150").replace("chair_3", "stool_3"),
+    ]) {
+      expect(compile(s).errors).toEqual([]);
+      expect(compile(s.replace(seat, "")).diagnostics.map((d) => d.code)).toContain("E_FACING_TARGET");
+      const [d] = of(s);
+      expect(d!.fixes).toBeUndefined();
+      expect(d!.hints![0]).toContain("`facing`");
+      const plain = d!.hints![1]!.match(/as a `(\w+)`/)![1]!;
+      const kept = s.replace("dining_table", plain);
+      expect(compile(kept).errors).toEqual([]);
+      expect(of(kept)).toEqual([]);
+    }
+    // An authored target or a target before the deletion keeps its identity.
+    for (const safe of [
+      src.replace(target, target.replace("furniture", "furniture id=guest")).replace("chair_3", "guest"),
+      plan(ROOM, TABLE, target, seat, facing.replace("chair_3", "chair_2")),
+    ]) {
+      const [d] = of(safe);
+      expect(d!.fixes).toHaveLength(1);
+      const result = applyFixes(safe, d!.fixes!, { maxApplicability: "maybe-incorrect" }).output;
+      expect(compile(result).errors).toEqual([]);
+      expect(of(result)).toEqual([]);
+    }
   });
 
   it("offers a maybe-incorrect fix that deletes the seat when its statement places it alone", () => {
