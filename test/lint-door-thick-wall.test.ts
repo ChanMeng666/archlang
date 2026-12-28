@@ -167,6 +167,22 @@ suite("a door at the face of a thick wall (RM9.141)", () => {
     expect(sheet.marks.filter((m) => m.code === code).map((m) => m.channel)).toEqual(["compile"]);
   });
 
+  it("keeps a missing host after the findings of lower storeys", () => {
+    const src = one(
+      'level 1 { room at (0,0) size 3000x3000 label "Bedroom" uses bedroom }',
+      "level 2 { wall partition thickness 100 { (0,0) (3000,0) } door at (1500,0) width 900 wall absent }",
+    );
+    expect(compile(src).errors).toEqual([]);
+    expect(
+      lint(src)
+        .filter((d) => d.code === "W_NO_ENTRANCE" || d.code === "W_DOOR_OFF_WALL")
+        .map((d) => [d.level, d.code]),
+    ).toEqual([
+      [1, "W_NO_ENTRANCE"],
+      [2, "W_DOOR_OFF_WALL"],
+    ]);
+  });
+
   it("keeps each imported instance and storey even at a shared door span", () => {
     const lib = one(
       "component Bay() {",

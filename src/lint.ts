@@ -173,28 +173,19 @@ export function lintAfterCompile(source: string, opts: LintOptions = {}): Diagno
   return lintRun(source, opts, newLintWork()).diagnostics;
 }
 
-/** Only forward the resolver's missing hosts. A wall-free sketch raises no warning, and a
- * distant point can still have a host. Match the plan id, not a shared component or loop span. */
-function missingHosts(ir: ResolvedPlan, levels: ResolvedLevel[], diagnostics: Diagnostic[]): Diagnostic[] {
-  const reports = diagnostics.filter((d) => d.code === "W_DOOR_OFF_WALL");
-  if (!reports.length) return [];
-  const missing = new Map<number | undefined, Set<string>>();
-  for (const storey of levels.length ? levels : [{ ir, level: undefined }]) {
-    const ids = new Set<string>();
-    for (const e of storey.ir.elements) if (e.kind === "door" && !e.host) ids.add(e.id);
-    missing.set(storey.level, ids);
-  }
-  const out: Diagnostic[] = [];
-  for (const d of reports) {
+/** Index the resolver's capped reports by storey and plan id. A loop or component may
+ * share one span between hosted and unhosted doors. */
+function offWallReports(diagnostics: Diagnostic[]) {
+  const reports = new Map<number | undefined, Map<string, Diagnostic>>();
+  for (const d of diagnostics) {
+    if (d.code !== "W_DOOR_OFF_WALL") continue;
     const id = ownerOfSpan(d.span)?.id;
-    if (id && missing.get(d.level)?.has(id))
-      out.push({
-        ...d,
-        message: "A door has no host wall.",
-        hints: d.hints ?? ["Name the wall the door stands on with `wall <id>`."],
-      });
+    if (!id) continue;
+    const storey = reports.get(d.level) ?? new Map<string, Diagnostic>();
+    storey.set(id, d);
+    reports.set(d.level, storey);
   }
-  return out;
+  return reports;
 }
 
 /**
@@ -240,7 +231,10 @@ function lintRun(
   // Misses are known only after all profiles have run. Reuse the primary
   // pass's lazy room names, including its own storey and use information.
   const roomNames: RoomNames = new Map();
-  const out = lintResolved(ir, levels, rules, work, plan, runtime, notes, roomNames);
+  const out = lintResolved(ir, levels, rules, work, plan, runtime, notes, {
+    roomNames,
+    offWall: standalone && diagnostics.length ? offWallReports(diagnostics) : undefined,
+  });
   const reported = notes.length;
   const builtin = (profile?: string) => resolveRuleset(profile ? LINT_PROFILES[profile] : {});
   // A caller override is not itself a built-in profile. It cannot stand in for the
@@ -307,15 +301,11 @@ function lintRun(
     out.diagnostics,
     opts.profile !== undefined && Object.hasOwn(LINT_PROFILES, opts.profile) ? opts.profile : null,
   );
-  // Combined reports keep this compile-channel warning in its original position.
-  if (standalone && diagnostics.length) {
-    const hosts = missingHosts(ir, levels, diagnostics);
-    if (hosts.length) out.diagnostics = hosts.concat(out.diagnostics);
-  }
   return out;
 }
 
 interface StoreyPass {
+  offWall?: ReturnType<typeof offWallReports>;
   checks?: readonly LintRule[];
   roomNames?: RoomNames;
 }
@@ -359,9 +349,8 @@ function lintResolved(
   plan?: PlanNode,
   runtime?: Runtime,
   notes: SkipNote[] = [],
-  roomNames?: RoomNames,
+  pass?: StoreyPass,
 ): { diagnostics: Diagnostic[]; coverage: LintCoverage | null; layers: Readonly<Record<string, LintLayer>> } {
-  const pass = roomNames ? { roomNames } : undefined;
   const unclassified: LintUnclassifiedRoom[] = [];
   const storeys = lintStoreys(ir, levels, rules.tolMm, { plan, roofs: roofsAbove });
   if (levels.length > 0) {
@@ -596,6 +585,21 @@ function lintOne(
   );
   if (pass?.roomNames && expectedWarnings.has(ir)) pass.roomNames.set(level, ctx.nameOf);
   const out: Diagnostic[] = [];
+  // Only standalone reports need this compile warning. A distant point can still have a
+  // host. A sketch without walls has no resolver warning. Keep each storey's order.
+  const reports = pass?.offWall?.get(level);
+  if (reports) {
+    for (const door of ctx.doors) {
+      if (door.host) continue;
+      const d = reports.get(door.id);
+      if (d)
+        out.push({
+          ...d,
+          message: "A door has no host wall.",
+          hints: d.hints ?? ["Name the wall the door stands on with `wall <id>`."],
+        });
+    }
+  }
   const unread = ctx.openRunsStop;
   for (const rule of checks) {
     current = rule;
