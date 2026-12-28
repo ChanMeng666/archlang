@@ -4,9 +4,7 @@
  * `sectorsObstruct` is the exact two-sector test (separating axes, no sampling). The sectors are
  * `doorLeaves`' (`../geometry.ts`).
  *
- * Kept apart from `../geometry.ts`: only the lint rules, `finish` and `repair` ask these questions,
- * and `compile()` and `describe()` reach `../geometry.ts`, so a bundle of the compile path that takes
- * that file whole (the playground's compiler chunk) takes none of this one.
+ * Off-wall door fixes share the lint rules' test for a pair of leaves at one latch.
  */
 
 import type { Point } from "../ast.js";
