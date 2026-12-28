@@ -4916,8 +4916,8 @@ by level then the plan's: the statement, form, grade, targets, `holds`, `residua
 `diagnostics` when either side declares a keep: each keep is matched across the two versions by
 its storey, its text and its place among keeps of the same text (so a keep a `for` loop repeats
 is told apart by order), and listed under `broke` (broken after, and held before or its residual
-moved), `healed`, `held` (held on both sides while a target it names changed, or its residual
-moved), `added` or `removed`, with its residual before and after (for a `site coverage` or `site far` keep the ratio's, marked
+moved), `healed`, `held` (held on both sides while its grade, a target it names or its residual
+changed), `added` or `removed`, with its residual before and after (for a `site coverage` or `site far` keep the ratio's, marked
 `unit: "ratio"`; a site keep also carries `unknown`, `omitted` and `outside_lot` for each side they
 apply to, a setback every side's residual under `sides`, and a side that measured nothing has no
 residual and prints `not measured` with the reason), the targets whose position or
@@ -5997,6 +5997,13 @@ The returned `PlanDiff` reports:
   and the summary says so once. Two rows can carry one `kind` and `id`: a `removed` one gives the old number, which another opening
   can have now, so tell rows apart by `change` as well. An `id=` taken off a door makes it another door. An `open between` with no `id=` has its rooms' ids in its own, so when one is renamed it pairs with
   the one joining the same two rooms, else with the one in the same place and of the same width.
+
+  To read `"exterior"` in a door or opening row, use the [access graph](analysis.md#the-access-graph)
+  from `describe()` on the same side as the list. For `betweenBefore` and a removed row's `between`,
+  use the **before** plan. For every other `between`, use the **after** plan. Find the connector
+  by its id on that side (`doorId` or either id in `leaves`). Only the first end can mean outside,
+  and only when the edge has `exterior: true`, `onto` or `closedGround`. Otherwise `"exterior"`
+  names a room. For a window it always names a room.
 - **`walls`** — every wall, authored or derived by `walls from rooms`, `added` / `removed` /
   `moved` (with its `offset`) / `resized` (centreline length before and after) /
   `rethickened` (thickness before and after; a moved or resized wall carries these too when
