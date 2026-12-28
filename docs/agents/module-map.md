@@ -481,6 +481,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `input-limit.ts` | A host's refusals, as catalogued diagnostics. | none |
 | `intent-concepts.ts` | The intent channel's concept vocabulary — production name resolution for the NL→ArchLang intent contract. | none |
 | `intent-feasibility.ts` | Infeasibility of a brief's stated numbers: the arithmetic that makes "this brief is impossible" checkable, before any plan exists. | none |
+| `intent-match.ts` | The matching of a brief's `roomsInclude` entries to the drawn rooms by what each room offers (RM9.684b). `room-matching.md` has the reasons. | charges the step meter |
 | `intent-rooms.ts` | Which drawn rooms answer which `roomsInclude` entry of a brief, and what each room offers it. | charges the step meter |
 | `intent.ts` | The intent channel — author-time checking of a brief's INTENT against a plan. | charges the step meter |
 | `ir.ts` | Intermediate representation + `resolve(ast)`. | charges the step meter |

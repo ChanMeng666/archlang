@@ -196,7 +196,7 @@ describe("which section", () => {
       expect(draw(marked(src), { kind: "section" }).view).toEqual({ kind: "section", mark: "A", look: "up" });
     },
   );
-  it("a line shorter than the building cuts all of it, and says so", () => {
+  it("a short line cuts the whole building and gives both missing lengths", () => {
     const short = bare.replace("grid 50", "grid 50\n  section S (1000,3000)->(5000,3000) look north");
     const [a, b] = [draw(short, { kind: "section" }), draw(HAND, { kind: "section", at: "A" })];
     const drawn = (d: DrawnView) => readSheet(d.svg).boxes.length;
@@ -204,7 +204,10 @@ describe("which section", () => {
     const rows = (d: DrawnView) => d.assumptions.filter((r) => r.rule === "section-runs-past-its-mark");
     expect(rows(a)).toHaveLength(1);
     expect(rows(b)).toEqual([]);
-    expect(a.notes.some((n) => n.en.includes("shorter than the building"))).toBe(true);
+    // The outside faces are at -100 and 10100, the mark at 1000 and 5000.
+    expect(a.notes.map((n) => n.en)).toContain(
+      "The building extends 1100 mm past the left end and 5100 mm past the right end of the section line. The cut spans the whole building.",
+    );
   });
   it("a line with nothing on or beyond it is refused", () => {
     const off = bare.replace("grid 50", "grid 50\n  section S (-1000,-3000)->(11000,-3000) look north");
@@ -469,6 +472,19 @@ describe("what the sheet says", () => {
     const villa = draw(sourceOf("hillside-villa"), elevation("south"));
     expect(villa.assumptions.filter((a) => a.rule === "head-at-slab-above")).toHaveLength(3);
     expect(lostOf(villa)).toBe(0);
+  });
+
+  it("still counts a written passage head when visibility uses its full allowance", () => {
+    const wall = "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }";
+    const source = `plan "Limit" { units mm
+      level 0 height 3000 { ${wall} opening on w at 2000 width 1000 head 3000 }
+      level 1 height 2800 slab 240 { ${wall} }
+    }`;
+    counted.as = MAX_VIEW_LOOKS;
+    const d = draw(source, elevation("north"));
+    expect(d.notes.map((n) => n.zh)).toContain("坡屋面或上层楼板下截短或未画的门窗洞口：1 个。");
+    counted.as = MAX_VIEW_LOOKS + 1;
+    expect(refusal(source, elevation("north"))?.code).toBe("E3D_VIEW_TOO_LARGE");
   });
 
   it("a passage named after its rooms is lost with its wall, just like one with an id of its own", () => {
