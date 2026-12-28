@@ -387,6 +387,18 @@ const withdrawalsOf = (comments, { trainPins = false } = {}) =>
     }));
   });
 
+/** The release requires the owner. A member pin always belongs on its own PR, even when held on the train. */
+function reapproval(sha, { kind = "member", pr, edited, source }) {
+  const who = kind === "release" ? "the owner" : "the owner or a collaborator";
+  const where = pr ? `${kind} PR #${pr}` : `this ${kind} PR`;
+  const review = `After re-review, ${who} must post a new comment on ${where} with first line \`reviewed ${sha}\` and the reviewing model on line two`;
+  if (!edited) return review;
+  return (
+    `${review}. A new approval alone cannot clear an edited withdrawal. ` +
+    `For each such hold on ${source ?? where}, once all its findings are resolved, have its author prefix the comment with \`Resolved: \`, preserving the reason`
+  );
+}
+
 /**
  * Why the withdrawals among `comments` keep `sha` from merging, or null; `what` names it in the answer.
  *   1. The newest comment about `sha` is a withdrawal. One that fits neither `sha` nor any approved SHA (not
@@ -394,21 +406,25 @@ const withdrawalsOf = (comments, { trainPins = false } = {}) =>
  *   2. Another SHA's approval was withdrawn and not given again. The content may live on in `sha` (a sync),
  *      so `sha` needs its own approval, whatever its tier.
  */
-export function withdrawalRefusal(comments, sha, what) {
+export function withdrawalRefusal(comments, sha, what, { kind = "member", pr } = {}) {
   const approvals = approvalsOf(comments);
-  const answer = `a new \`reviewed ${sha}\` approves it`;
   const quote = (w) => `\`${w.line.replaceAll("`", "").slice(0, 80)}\``;
   const standing = withdrawalsOf(comments).filter(
     (w) => !approvals.some((a) => isNewer(a, w) && (a.sha === sha || (w.hex !== null && a.sha.startsWith(w.hex)))),
   );
   const fits = (w, s) => w.hex !== null && s.startsWith(w.hex);
+  const unrecognized = (w) => !approvals.some((a) => fits(w, a.sha));
+  // A new approval of this head is enough for a hold on a different, known pin.
+  const answer = () =>
+    reapproval(sha, { kind, pr, edited: standing.some((w) => w.at === Infinity && (fits(w, sha) || unrecognized(w))) });
   const own = standing.find((w) => fits(w, sha));
-  if (own) return `${what} was withdrawn (${quote(own)}); ${answer}`;
-  const unread = standing.find((w) => !approvals.some((a) => fits(w, a.sha)));
-  if (unread) return `${what} is held by a withdrawal that names no commit approved here (${quote(unread)}); ${answer}`;
+  if (own) return `${what} was withdrawn (${quote(own)}). ${answer()}`;
+  const unread = standing.find(unrecognized);
+  if (unread)
+    return `${what} is held by a withdrawal that names no commit approved here (${quote(unread)}). ${answer()}`;
   const newest = approvals.reduce((best, a) => (!best || isNewer(a, best) ? a : best), null);
   if (standing.length > 0 && newest?.sha !== sha)
-    return `${what} needs its own approval, at any tier: an earlier commit was withdrawn (${quote(standing[0])}); ${answer}`;
+    return `${what} needs its own approval, at any tier: an earlier commit was withdrawn (${quote(standing[0])}). ${answer()}`;
   return null;
 }
 
@@ -525,7 +541,7 @@ export function memberVerdict({ pr, repo, tier, run, jobs, unlinked = null }) {
   let pinned = null;
   if (!TIERS.includes(tier)) reasons.push("its risk tier could not be read");
   else if (SHA.test(head ?? "")) {
-    const withdrawn = withdrawalRefusal(pr.comments, head, "its head");
+    const withdrawn = withdrawalRefusal(pr.comments, head, "its head", { pr: pr.number });
     if (withdrawn) reasons.push(withdrawn);
     else if (tier === "low" || approvedAt(pr.comments, head)) pinned = head;
     else reasons.push(`its newest approval is not \`reviewed ${head}\` (tier ${tier}; law 1)`);
@@ -802,9 +818,15 @@ export function landVerdict(f) {
       refuse("member", `${who}'s head is ${v.headRefOid}, not its pinned ${m.pinned}: abandon and rebuild`);
     if (!Array.isArray(v.comments)) refuse("member", `cannot read withdrawals on ${who}`);
     const last = onTrain(m.pinned);
-    if (last && !reapproved(v.comments, m.pinned, last))
-      refuse("member", `${who}'s pin was withdrawn on the train; post a new \`reviewed ${m.pinned}\` on #${m.number}`);
-    const withdrawn = withdrawalRefusal(v.comments, m.pinned, `${who}'s pin`);
+    if (last && !reapproved(v.comments, m.pinned, last)) {
+      const help = reapproval(m.pinned, {
+        pr: m.number,
+        edited: last === Infinity,
+        source: train.number ? `train PR #${train.number}` : "the train PR",
+      });
+      refuse("member", `${who}'s pin was withdrawn on the train. ${help}`);
+    }
+    const withdrawn = withdrawalRefusal(v.comments, m.pinned, `${who}'s pin`, { pr: m.number });
     if (!TIERS.includes(d?.tier)) refuse("member", `${who}'s tier could not be recomputed`);
     else if (d.tier !== m.tier) refuse("member", `${who} is tier ${d.tier} now, not the recorded ${m.tier}: rebuild`);
     else if (withdrawn) refuse("member", withdrawn);
@@ -819,7 +841,10 @@ export function landVerdict(f) {
     changed: f.changed,
     brought: f.brought,
   });
-  const withdrawn = withdrawalRefusal(train?.comments, rec.head, "the train head");
+  const withdrawn = withdrawalRefusal(train?.comments, rec.head, "the train head", {
+    kind: "train",
+    pr: train?.number,
+  });
   if (withdrawn) refuse("review", withdrawn);
   else if (law.required && !approvedAt(train?.comments, rec.head))
     refuse("review", `law 3: the train PR's newest approval is not \`reviewed ${rec.head}\` (${law.why})`);
@@ -1827,7 +1852,8 @@ export function main(argv, opts = {}) {
         rec.repo.toLowerCase() !== repo.toLowerCase()
       )
         throw new Stop(2, ["cannot verify the train for copying withdrawals"]);
-      const help = `Verify #${m.number} and its pin. Post \`withdrawn ${m.pinned}\` if missing before retrying. Answer it there with \`reviewed ${m.pinned}\` only after re-review.`;
+      const review = reapproval(m.pinned, { pr: m.number, edited: last === Infinity, source: `train PR #${args.pr}` });
+      const help = `Verify #${m.number} and its pin. Post \`withdrawn ${m.pinned}\` if missing before retrying. ${review}.`;
       let pr;
       try {
         pr = viewPr(m.number, BUILD_FIELDS);

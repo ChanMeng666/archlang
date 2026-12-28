@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- In the repository only: The train and `release:ship` explain how to clear an edited review withdrawal. After tagging, a withdrawal holds ClawHub publication while channel checks and ZIP instructions continue. The local gate reads continued PowerShell commands after block comments containing quotes (RM9.678).
 - Standalone `lint()` and `archlang lint` now report `W_DOOR_OFF_WALL` for a missing host
   wall. Validation and the review sheet keep one warning per affected door.
 - Access reports flag an unchecked courtyard only where a door could open onto one.
@@ -20,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A pocket door less than a millimetre short of its run now says so. When a stair
   opening extends beyond the cells checked for other roofs, the headroom warning
   speaks only for the roof it measured.
+
+### Changed
+
+- In the repository only: `check:quick` now names offline tool checks affected by a change, runs those that fit the existing budgets and reports any left to CI. It reuses file contents and import lookups within a selection. The stair elevations example runs against source as well as in CI's package check (RM9.680).
+- When several closed walls qualify, `E_ROOF_AMBIGUOUS` lists the first few so you can choose one. For a short loop of open exterior walls it can suggest a `wall (…)` clause to insert after `overhang` and any `verge`. A named open wall still gets a `close` hint even alongside a partition. The messages for repeated selectors, invalid wall lists, curved walls and self-intersecting overhangs also changed (RM9.676).
 
 ## [1.82.0] - 2026-12-28
 

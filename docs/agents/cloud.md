@@ -132,10 +132,15 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
   red-team review first (a new cloud session, or `redteam`; model per § Usage), at most 2 rounds; leftover findings become
   backlog cards. Then approve at the reviewed head, as `commands.md` § Merging a PR asks, over REST:
   `gh api repos/ChanMeng666/archlang/issues/<n>/comments -f body="reviewed <full 40-char head sha>"`.
-  The first line stays exactly that; a second line names the reviewing model. To take a pin back, post
-  `withdrawn <full sha>` as the first line (a reason may follow): the train refuses that SHA until a
-  newer `reviewed <full sha>`, and any later head without its own, at every tier; a direct merge reads no comment, so look for one by hand. The train refuses a medium
-  or high PR without it.
+  The first line stays exactly that. A second line names the reviewing model. To take a pin back, post
+  `withdrawn <full sha>` on the first line (a reason may follow). At every tier the train refuses that
+  SHA until a newer approval, and any later head without its own approval. Medium and high PRs always
+  need approval. A direct merge reads no comments, so check them by hand.
+  After re-review the owner or a collaborator posts a fresh `reviewed <full sha>` for the exact head on
+  its PR. A member needs this on its own PR even if the withdrawal was on the train. Only the owner can
+  re-approve a release head on the release PR. An edited withdrawal that holds this head takes precedence
+  over later approvals. Once all its findings are resolved, its author must also prefix the original
+  comment with `Resolved: `, keeping the reason.
 - Read a PR with `gh api repos/ChanMeng666/archlang/pulls/<n>` (`head.sha`, `mergeable_state`) and
   its CI with `gh api repos/ChanMeng666/archlang/commits/<sha>/check-runs`.
 - Before any merge, list open PRs (`gh api "repos/ChanMeng666/archlang/pulls?state=open"`); never
@@ -168,8 +173,13 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
   through the train), waits until the merge commit's `ci.yml` push run is green (proven, about a minute
   after a `release/` PR, or full), creates the `v<version>` tag on that commit over REST, watches
   `release.yml` and `publish-openvsx.yml`, which the tag starts as the owner, and reads every channel
-  back. A failed run is re-run once its cause is fixed, then the same command goes on; it never publishes
-  from another commit. The owner's words, the same in both places: "以后发版不要再问我要同意，我授权一直同意".
+  back. With approval in force, fix the cause of a failed run, rerun its failed jobs and continue with
+  the same command. It never publishes from another commit. The owner's words, the same in both places:
+  "以后发版不要再问我要同意，我授权一直同意".
+- A withdrawal before tagging stops the release. After tagging, it cannot undo the tag or stop the
+  registry workflows already started. On a held release, leave failed jobs stopped. When the runs
+  succeed, `release:ship` finishes read-back and ZIP instructions and reports the hold. Wait for the
+  owner's renewed approval before retrying jobs, publishing to ClawHub or uploading the OpenAI ZIP.
 - The OpenAI directory (upload, Submit with its attestations, Publish) is standing-delegated for every
   release (RM-D391): whichever agent has the owner's signed-in browser does it, without asking.
 - There is deliberately no tag ruleset. `scripts/release-guard.sh` publishes only a tag that equals
