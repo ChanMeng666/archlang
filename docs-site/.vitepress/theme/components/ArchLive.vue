@@ -125,6 +125,7 @@ function activate(event?: Event): void {
   stopObserving();
   const focused = document.activeElement === pane;
   const { scrollTop, scrollLeft } = pane;
+  compileAhead();
   preview.value = null;
   // The facts on screen came with the page, so describing the plan can wait for idle time too. It
   // only readies the analysis for an edit here, which an edited plan has already had.
@@ -156,7 +157,6 @@ onMounted(() => {
   if (document.activeElement === plainEl.value || typeof IntersectionObserver === "undefined") return activate();
   watchSleeper(widget.value, {
     wake() {
-      compileAhead();
       activate();
       rehearseEdit();
     },

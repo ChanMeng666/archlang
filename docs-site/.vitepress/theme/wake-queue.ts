@@ -68,8 +68,7 @@ function arrive(entries: IntersectionObserverEntry[], observer: IntersectionObse
   if (!front) return;
   // The plan that fills most of the window wakes at once. One that is only near does so while the
   // reader has no live plan in front of them, and otherwise waits like the rest.
-  const idle = () =>
-    !waiting.length && !paused && ![...awake].some((el) => inWindow(el.getBoundingClientRect()) > 0);
+  const idle = () => !waiting.length && !paused && ![...awake].some((el) => inWindow(el.getBoundingClientRect()) > 0);
   const reached = !settling && (inWindow(front.boundingClientRect) > 0 || idle());
   if (reached) {
     settling = true;
