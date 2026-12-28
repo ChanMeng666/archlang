@@ -31,7 +31,7 @@ import { classifyLabelUses } from "./vocabulary.js";
 import { matchesLivingDining } from "./analyze/room-uses.js";
 import { namesOpenAir } from "./vocabulary-match.js";
 import { nonResidentialWord } from "./vocabulary-words.js";
-import type { Diagnostic, FixEdit, Span } from "./diagnostics.js";
+import { type Diagnostic, type FixEdit, offsetToLineCol, type Span } from "./diagnostics.js";
 import type { Registry } from "./registry.js";
 import { BUILTIN_REGISTRY } from "./element-docs.js";
 import { parse } from "./parser.js";
@@ -343,7 +343,7 @@ function notRun(index: IdIndex): { span: Span; why: NotRun }[] {
  * of a dotted name in an expression that was not evaluated. Why the rename is refused, or undefined.
  */
 function stray(index: IdIndex, source: string, name: string): string | undefined {
-  const line = (at: number): number => source.slice(0, at).split("\n").length;
+  const line = (at: number): number => offsetToLineCol(source, at).line;
   const has = (word: string): boolean => word === name || word.split(".").includes(name);
   const spans = notRun(index);
   if (spans.length > 0) {

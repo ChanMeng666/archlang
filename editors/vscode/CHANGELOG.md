@@ -14,6 +14,11 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- Completing a room in `door on bax.old` or `against bax.old` removes the stale suffix. A real edge such as `.top` or `.north` stays in place.
+- Format Document keeps CR line endings. In CR-only files, line comments stop at the line break and the server reports errors on the correct lines.
+
 ## [0.67.0] - 2026-12-27
 
 ### Added
