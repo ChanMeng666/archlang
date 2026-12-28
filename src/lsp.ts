@@ -24,7 +24,8 @@ import { BUILTIN_REGISTRY } from "./element-docs.js";
 import { pluginDefOf } from "./registry.js";
 import { lex, type Token } from "./lexer.js";
 import { parse } from "./parser.js";
-import { exprChildren, statementReads } from "./cursor.js";
+import { exprChildren } from "./cursor.js";
+import { statementReads } from "./cursor-reads.js";
 import { eachStatement, nodeAt, statementBodies, statementExprs } from "./cursor-walk.js";
 import {
   type Binding,

@@ -39,28 +39,6 @@ import {
   drawWc,
 } from "./glyphs-bath.js";
 import {
-  drawBarCounter,
-  drawChestFreezer,
-  drawCondenser,
-  drawCounter,
-  drawDishwasher,
-  drawDryer,
-  drawFridge,
-  drawIsland,
-  drawKitchenSink,
-  drawLaundrySink,
-  drawMicrowave,
-  drawOven,
-  drawPantry,
-  drawRangeHood,
-  drawStove,
-  drawUpperCabinet,
-  drawWallAc,
-  drawWasher,
-  drawWaterHeater,
-  drawWineFridge,
-} from "./glyphs-kitchen.js";
-import {
   drawBed,
   drawBunkBed,
   drawCrib,
@@ -159,6 +137,30 @@ import {
   drawTree,
   drawUmbrella,
 } from "./glyphs-outdoor.js";
+// Kitchen also imports the footprint catalogue. Keep it beside the family vocabulary
+// so the compiler bundle can share the spellings of categories and aliases.
+import {
+  drawBarCounter,
+  drawChestFreezer,
+  drawCondenser,
+  drawCounter,
+  drawDishwasher,
+  drawDryer,
+  drawFridge,
+  drawIsland,
+  drawKitchenSink,
+  drawLaundrySink,
+  drawMicrowave,
+  drawOven,
+  drawPantry,
+  drawRangeHood,
+  drawStove,
+  drawUpperCabinet,
+  drawWallAc,
+  drawWasher,
+  drawWaterHeater,
+  drawWineFridge,
+} from "./glyphs-kitchen.js";
 import type { FIXTURE_MATERIALS } from "./fixture-families.js";
 
 export type { Rect } from "./glyph-lib.js";

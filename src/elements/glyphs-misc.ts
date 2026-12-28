@@ -41,6 +41,7 @@ import { rectRing } from "../geometry/polygon.js";
 import {
   bulgeArc,
   centerOf,
+  CHAIR_BAND,
   clamp,
   clampCount,
   dashedPoly,
@@ -51,6 +52,7 @@ import {
   roundedRectPath,
   scallopPath,
   shortSide,
+  tableChairs,
 } from "./glyph-lib.js";
 
 /**
@@ -74,13 +76,13 @@ export function drawDesk(r: Rect, g: GlyphCtx): SceneNode[] {
   const top = insetRect(r, 0.035);
   g.path(roundedRectPath(top, s * 0.008), "none", "extraThin");
   const my = r.y + r.h * 0.12;
-  g.seg({ x: top.x, y: my }, { x: top.x + top.w, y: my }, "extraThin");
+  g.horizontal(my, top.x, top.x + top.w);
   // The drawer pedestal: under the top, so hidden, so dashed; clear of the bevel on all its sides.
   const ped = { x: r.x + r.w * 0.7, y: r.y + r.h * 0.2, w: r.w * 0.25, h: r.h * 0.72 };
   dashedPoly(g, rectPoly(ped), "none", "extraThin");
   for (const f of [1 / 3, 2 / 3]) {
     const y = ped.y + ped.h * f;
-    g.seg({ x: ped.x, y }, { x: ped.x + ped.w, y }, "extraThin", true);
+    g.horizontal(y, ped.x, ped.x + ped.w, true);
   }
   // The monitor: a slim bar at the back of the working surface, over the knee space.
   const mw = r.w * 0.28;
@@ -179,7 +181,7 @@ export function drawBookshelf(r: Rect, g: GlyphCtx): SceneNode[] {
   for (let i = 1; i <= n; i++) {
     const u = (long * i) / (n + 1);
     if (horizontal) g.seg(at(u, 0), at(u, short), "extraThin");
-    else g.seg({ x: r.x, y: r.y + u }, { x: r.x + r.w, y: r.y + u }, "extraThin");
+    else g.horizontal(r.y + u, r.x, r.x + r.w);
   }
   // The books: one block per bay on each side of the back panel, a gap in from the dividers, split
   // into three spines. Along a wall the block runs from the panel to half the depth; on a stack it
@@ -329,7 +331,7 @@ export function drawCar(r: Rect, g: GlyphCtx): SceneNode[] {
     [0.03, 0.19],
     [0.81, 0.97],
   ] as const) {
-    g.seg({ x: bx(a), y: y(0.495) }, { x: bx(b), y: y(0.495) }, "extraThin");
+    g.horizontal(y(0.495), bx(a), bx(b));
   }
   // A mirror each side at the foot of the windscreen, standing off the body, inside the footprint.
   const mw = r.w * 0.07;
@@ -382,13 +384,6 @@ export function drawSunLounger(r: Rect, g: GlyphCtx): SceneNode[] {
 // the two large objects a room is given over to. Appended at the foot of the file for the same
 // reason they are appended to `FIXTURE_FAMILIES`: that table's order is the LEGEND's order.
 
-/** The chair-zone band of a meeting table, as a fraction of the footprint's short side. */
-const MEETING_BAND = 0.22;
-/** The spacing of the chairs along a side, in chair-zone bands (the pilot dining table's pitch). */
-const CHAIR_PITCH = 2.2;
-/** The fraction of a chair's depth tucked under the table top. */
-const CHAIR_TUCK = 0.3;
-
 /**
  * The meeting table: an eased boardroom top inside a chair-zone band, with the pilot dining
  * chairs tucked under it, backrests out.
@@ -411,8 +406,7 @@ const CHAIR_TUCK = 0.3;
  * Prim count: `2 + 2 x chairs`, i.e. 18 at the catalogued 2400x1200 (3 a side and 2 ends).
  */
 export function drawMeetingTable(r: Rect, g: GlyphCtx): SceneNode[] {
-  const band = shortSide(r) * MEETING_BAND;
-  const top: Rect = { x: r.x + band, y: r.y + band, w: r.w - 2 * band, h: r.h - 2 * band };
+  const top = insetRect(r, CHAIR_BAND);
   const st = shortSide(top);
   g.path(roundedRectPath(top, st * 0.14), g.body);
   g.path(roundedRectPath(insetRect(top, 0.04), st * 0.1), "none", "extraThin");
@@ -426,41 +420,7 @@ export function drawMeetingTable(r: Rect, g: GlyphCtx): SceneNode[] {
  * Chairs per long side: one per 2.2 chair bands of top length, `[1, 6]`; one at each end.
  */
 export function meetingChairs(r: Rect): ChairSpot[] {
-  const band = shortSide(r) * MEETING_BAND;
-  const top: Rect = { x: r.x + band, y: r.y + band, w: r.w - 2 * band, h: r.h - 2 * band };
-  const horizontal = r.w >= r.h;
-  const runLen = horizontal ? top.w : top.h;
-  const perSide = clampCount(runLen / (CHAIR_PITCH * band), 1, 6);
-  const cw = band * 0.9;
-  const vis = band * (1 - CHAIR_TUCK); // a chair is a band deep; this much shows
-  // Every chair is placed by its centre's OFFSET from the footprint centre, exactly as the dining
-  // table does: counterpart chairs get exactly negated or swapped offsets (`along(n-1-i)` is
-  // `-along(i)`, an integer numerator negating), and the two sides share one `+-(half + vis/2)`. So
-  // a mirror, a half-turn and, on a square, a quarter-turn carry each chair onto a chair built from
-  // the very same numbers, not onto one that took a different rounding path.
-  const C = centerOf(r);
-  const out = (half: number): number => half + vis / 2;
-  const along = (i: number): number => (runLen * (2 * i + 1 - perSide)) / (2 * perSide);
-  const spots: ChairSpot[] = [];
-  const at = (off: Point, back: SeatBack): void => void spots.push({ c: C, off, back, w: cw, vis, tuck: CHAIR_TUCK });
-  for (let i = 0; i < perSide; i++) {
-    const u = along(i);
-    if (horizontal) {
-      at({ x: u, y: -out(top.h / 2) }, "top");
-      at({ x: u, y: out(top.h / 2) }, "bottom");
-    } else {
-      at({ x: -out(top.w / 2), y: u }, "left");
-      at({ x: out(top.w / 2), y: u }, "right");
-    }
-  }
-  if (horizontal) {
-    at({ x: -out(top.w / 2), y: 0 }, "left");
-    at({ x: out(top.w / 2), y: 0 }, "right");
-  } else {
-    at({ x: 0, y: -out(top.h / 2) }, "top");
-    at({ x: 0, y: out(top.h / 2) }, "bottom");
-  }
-  return spots;
+  return tableChairs(r, 6);
 }
 
 /**
@@ -557,12 +517,12 @@ export function drawReceptionDesk(r: Rect, g: GlyphCtx): SceneNode[] {
   );
   // The transaction ledge, a step in from the two outer (visitor) faces, held clear of the fillets.
   const led = s * 0.12;
-  g.seg({ x: x0 + led, y: y0 + led }, { x: x1 - led, y: y0 + led }, "extraThin");
-  g.seg({ x: x0 + led, y: y0 + led }, { x: x0 + led, y: y1 - led }, "extraThin");
+  g.horizontal(y0 + led, x0 + led, x1 - led);
+  g.vertical(x0 + led, y0 + led, y1 - led);
   // The nosing on each working face (the staff side).
   const nose = s * 0.06;
-  g.seg({ x: retX + led, y: runY - nose }, { x: x1 - led, y: runY - nose }, "extraThin");
-  g.seg({ x: retX - nose, y: runY + led }, { x: retX - nose, y: y1 - led }, "extraThin");
+  g.horizontal(runY - nose, retX + led, x1 - led);
+  g.vertical(retX - nose, runY + led, y1 - led);
   // The staff chair, in the open quadrant, its back to the far side.
   drawChairs(g, [receptionChair(r)]);
   return g.nodes;
@@ -601,7 +561,7 @@ export function drawFilingCabinet(r: Rect, g: GlyphCtx): SceneNode[] {
   g.path(roundedRectPath(top, s * 0.01), "none", "extraThin");
   for (const f of [0.25, 0.5, 0.75]) {
     const y = r.y + r.h * f;
-    g.seg({ x: top.x, y }, { x: top.x + top.w, y }, "extraThin");
+    g.horizontal(y, top.x, top.x + top.w);
   }
   const ph = Math.max(0, s * 0.045);
   g.path(
@@ -628,16 +588,16 @@ export function drawLocker(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
   g.path(roundedRectPath(r, s * 0.01), g.body);
   const frontY = r.y + r.h * 0.95;
-  g.seg({ x: r.x, y: frontY }, { x: r.x + r.w, y: frontY }, "extraThin");
+  g.horizontal(frontY, r.x, r.x + r.w);
   const doors = clampCount(r.w / r.h, 2, 6);
   for (let i = 1; i < doors; i++) {
     const x = r.x + (r.w * i) / doors;
-    g.seg({ x, y: r.y }, { x, y: r.y + r.h }, "extraThin");
+    g.vertical(x, r.y, r.y + r.h);
   }
   for (let i = 0; i < doors; i++) {
     const cx = r.x + (r.w * (i + 0.5)) / doors;
     const half = (r.w / doors) * 0.14;
-    g.seg({ x: cx - half, y: r.y + r.h * 0.82 }, { x: cx + half, y: r.y + r.h * 0.82 }, "extraThin");
+    g.horizontal(r.y + r.h * 0.82, cx - half, cx + half);
   }
   return g.nodes;
 }
@@ -751,7 +711,7 @@ export function drawWhiteboard(r: Rect, g: GlyphCtx): SceneNode[] {
   const tray: Rect = { x: r.x + r.w * 0.04, y: r.y + r.h * 0.5, w: r.w * 0.92, h: r.h * 0.46 };
   g.path(roundedRectPath(tray, Math.min(tray.w, tray.h) * 0.4), g.basin, "extraThin");
   const gy = tray.y + tray.h / 2;
-  g.seg({ x: tray.x + tray.w * 0.03, y: gy }, { x: tray.x + tray.w * 0.97, y: gy }, "extraThin");
+  g.horizontal(gy, tray.x + tray.w * 0.03, tray.x + tray.w * 0.97);
   return g.nodes;
 }
 
@@ -772,9 +732,9 @@ export function drawPrinter(r: Rect, g: GlyphCtx): SceneNode[] {
   const lid: Rect = { x: r.x + r.w * 0.07, y: r.y + r.h * 0.06, w: r.w * 0.86, h: r.h * 0.6 };
   g.path(roundedRectPath(lid, s * 0.025), g.body, "extraThin");
   const hy = lid.y + lid.h * 0.1;
-  g.seg({ x: lid.x, y: hy }, { x: lid.x + lid.w, y: hy }, "extraThin");
+  g.horizontal(hy, lid.x, lid.x + lid.w);
   const ey = r.y + r.h * 0.72;
-  g.seg({ x: lid.x, y: ey }, { x: lid.x + lid.w, y: ey }, "extraThin");
+  g.horizontal(ey, lid.x, lid.x + lid.w);
   const panel: Rect = { x: r.x + r.w * 0.2, y: r.y + r.h * 0.78, w: r.w * 0.6, h: r.h * 0.15 };
   g.path(roundedRectPath(panel, Math.min(panel.w, panel.h) * 0.25), g.blank, "extraThin");
   const disp: Rect = { x: r.x + r.w * 0.36, y: panel.y + panel.h * 0.2, w: r.w * 0.28, h: panel.h * 0.6 };
@@ -799,20 +759,20 @@ export function drawServerRack(r: Rect, g: GlyphCtx): SceneNode[] {
   g.path(roundedRectPath(r, s * 0.01), g.body);
   const frontY = r.y + r.h * 0.93;
   const rearY = r.y + r.h * 0.07;
-  g.seg({ x: r.x, y: rearY }, { x: r.x + r.w, y: rearY }, "extraThin");
-  g.seg({ x: r.x, y: frontY }, { x: r.x + r.w, y: frontY }, "extraThin");
+  g.horizontal(rearY, r.x, r.x + r.w);
+  g.horizontal(frontY, r.x, r.x + r.w);
   const racks = clampCount(r.w / (r.h * 0.6), 1, 8);
   for (let i = 1; i < racks; i++) {
     const x = r.x + (r.w * i) / racks;
-    g.seg({ x, y: r.y }, { x, y: r.y + r.h }, "extraThin");
+    g.vertical(x, r.y, r.y + r.h);
   }
   const bay = r.w / racks;
   for (let i = 0; i < racks; i++) {
     const cx = r.x + bay * (i + 0.5);
     for (const f of [-0.36, 0.36]) {
-      g.seg({ x: cx + bay * f, y: rearY }, { x: cx + bay * f, y: frontY }, "extraThin", true);
+      g.vertical(cx + bay * f, rearY, frontY, true);
     }
-    g.seg({ x: cx - bay * 0.14, y: r.y + r.h * 0.965 }, { x: cx + bay * 0.14, y: r.y + r.h * 0.965 }, "extraThin");
+    g.horizontal(r.y + r.h * 0.965, cx - bay * 0.14, cx + bay * 0.14);
   }
   return g.nodes;
 }

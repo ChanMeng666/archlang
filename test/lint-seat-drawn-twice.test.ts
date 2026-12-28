@@ -125,6 +125,21 @@ suite("W_SEAT_DRAWN_TWICE", () => {
     expect(canonicalFixture("barstool")).toBe("stool");
   });
 
+  it("keeps the distinct table caps and chair order when five chairs fit a long side", () => {
+    // 220 mm band, 2560 mm of top, 484 mm pitch. The first chair sits half a pitch
+    // of the evenly divided top in from its end, 77 mm outside the edge.
+    const r = { x: 100, y: 200, w: 3000, h: 1000 };
+    const dining = diningChairs(r);
+    const meeting = meetingChairs(r);
+    expect(dining).toHaveLength(10);
+    expect(meeting).toHaveLength(12);
+    expect(dining[0]).toMatchObject({ back: "top", off: { x: -960, y: -357 } });
+    expect(meeting[0]).toMatchObject({ back: "top", off: { x: -1024, y: -357 } });
+    expect(meeting[1]).toMatchObject({ back: "bottom", off: { x: -1024, y: 357 } });
+    expect(meeting[10]).toMatchObject({ back: "left", off: { x: -1357, y: 0 } });
+    expect(meeting[11]).toMatchObject({ back: "right", off: { x: 1357, y: 0 } });
+  });
+
   it("the seats it reads are the chairs and stools the drawer draws, from one layout", () => {
     const sizes = {
       refDim: 1,

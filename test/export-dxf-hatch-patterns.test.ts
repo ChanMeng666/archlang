@@ -289,9 +289,9 @@ function sameHatch(h: WrittenHatch, f: Fill, frame?: { at: Point; turn: CadTurn 
  * `AR-SAND` serves `sand` and `tarmac` at different repeats), line for line. A solid HATCH carries
  * no pattern data.
  */
-function hatchProblems(dxf: string, fills: readonly Fill[]): string[] {
+function hatchProblems(hatches: readonly WrittenHatch[], fills: readonly Fill[]): string[] {
   const out: string[] = [];
-  for (const h of hatchesOf(dxf)) {
+  for (const h of hatches) {
     const at = `${h.layer} ${h.name}`;
     if (h.solid) {
       if (h.lineweight !== undefined || h.count !== undefined || h.scale !== undefined) {
@@ -304,8 +304,15 @@ function hatchProblems(dxf: string, fills: readonly Fill[]): string[] {
       out.push(`${at}: no fill of the scene names this pattern`);
       continue;
     }
-    const why = mine.map((f) => mismatch(h, f));
-    if (!why.includes(null)) out.push(`${at}: ${why.join(" | ")}`);
+    // One matching fill proves this hatch. On failure still report every mismatch.
+    const why: string[] = [];
+    const matched = mine.some((f) => {
+      const problem = mismatch(h, f);
+      if (problem === null) return true;
+      why.push(problem);
+      return false;
+    });
+    if (!matched) out.push(`${at}: ${why.join(" | ")}`);
   }
   return out;
 }
@@ -422,7 +429,7 @@ describe("DXF pattern hatches: definition lines, the SVG's spacing, the pattern 
     const scene = everyScene();
     const dxf = toDxf(scene);
     const fills = fillsOf(scene);
-    expect(hatchProblems(dxf, fills)).toEqual([]);
+    expect(hatchProblems(hatchesOf(dxf), fills)).toEqual([]);
     // A legend swatch's re-framed ground hatch: its lines do not start at the plan origin.
     const swatch = /\n53\n[^\n]+\n43\n(-?[1-9][^\n]*)\n44\n/.exec(dxf);
     expect(swatch, "a hatch laid from a swatch origin").not.toBeNull();
@@ -455,7 +462,7 @@ describe("DXF pattern hatches: definition lines, the SVG's spacing, the pattern 
     ];
     for (const [name, text] of plants) {
       expect(text, name).not.toBe(dxf);
-      expect(hatchProblems(text, fills), name).not.toEqual([]);
+      expect(hatchProblems(hatchesOf(text), fills), name).not.toEqual([]);
     }
   });
 
@@ -464,9 +471,10 @@ describe("DXF pattern hatches: definition lines, the SVG's spacing, the pattern 
       for (const scene of scenesOf(src, world)) {
         const fills = fillsOf(scene);
         for (const dxf of [toDxf(scene), toDxf({ ...scene })]) {
-          expect(hatchProblems(dxf, fills), name).toEqual([]);
+          const hatches = hatchesOf(dxf);
+          expect(hatchProblems(hatches, fills), name).toEqual([]);
           // And no fill is lost: every patterned fill the scene draws is a HATCH holding its lines.
-          const written = hatchesOf(dxf).filter((h) => !h.solid);
+          const written = hatches.filter((h) => !h.solid);
           for (const f of fills) {
             expect(
               written.some((h) => mismatch(h, f) === null),
@@ -617,8 +625,9 @@ describe("DXF pattern hatches: definition lines, the SVG's spacing, the pattern 
     ).scene!;
     const dxf = toDxf(scene);
     const fills = fillsOf(scene);
-    expect(hatchProblems(dxf, fills)).toEqual([]);
-    const stone = hatchesOf(dxf).find((h) => h.name === "AR-RSHKE")!;
+    const hatches = hatchesOf(dxf);
+    expect(hatchProblems(hatches, fills)).toEqual([]);
+    const stone = hatches.find((h) => h.name === "AR-RSHKE")!;
     const f = fills.find((x) => x.material === "stone")!;
     const k = Math.round(stone.scale! / f.scale);
     expect(k).toBeGreaterThan(1);
@@ -639,7 +648,7 @@ describe("DXF pattern hatches: definition lines, the SVG's spacing, the pattern 
       ["one step sparser than needed", rescaled((k + 1) / k)],
     ] as const) {
       expect(text, name).not.toBe(dxf);
-      expect(hatchProblems(text, fills), name).not.toEqual([]);
+      expect(hatchProblems(hatchesOf(text), fills), name).not.toEqual([]);
     }
   });
 
@@ -678,6 +687,18 @@ describe("DXF pattern hatches: definition lines, the SVG's spacing, the pattern 
     expect(gravel.count).toBe(0);
     expect(mismatch(gravel, f)).toBeNull();
     expect(Math.round(gravel.scale! / f.scale)).toBeGreaterThan(1);
+  });
+
+  it("keeps wall tile dimensions, ink and rotation in SVG attribute order", () => {
+    const base = { fmt: String, gap: 10, thin: 2, base: "white", line: "black" };
+    expect(hatchPattern({ material: "poche", scale: 2, angle: -45 }, base)).toBe(
+      '<pattern id="poche-s2-an45" patternUnits="userSpaceOnUse" width="20" height="20">' +
+        '<rect width="20" height="20" fill="white"/>' +
+        '<line x1="0" y1="0" x2="0" y2="20" stroke="black" stroke-width="1.4"/></pattern>',
+    );
+    expect(hatchPattern({ material: "brick", scale: 1, angle: 30 }, base)).toMatch(
+      /^<pattern id="hatch-brick-s1-a30" patternUnits="userSpaceOnUse" width="30" height="14" patternTransform="rotate\(30\)">/,
+    );
   });
 
   it("decking and paving are laid from where the SVG tile draws its lines, turned with it", () => {

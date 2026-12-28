@@ -1,29 +1,16 @@
 /**
- * Read-only navigation over the parsed AST (a `LinkedNode`-style cursor).
- *
- * Given a byte offset it finds the innermost span-bearing node covering it
- * (statement, component, and/or expression) plus the enclosing statement path;
- * it also walks every statement / expression for whole-document passes (rename,
- * reference search). Pure and zero-dependency — reuses the `span` fields the
- * parser already records and `exprSpan`. Consumed by the LSP (T5.3) and
- * `explain` (T5.5). Borrows Typst `typst-syntax`'s `LinkedNode` cursor idea.
- *
- * Charges the step meter for one thing only: what a plugin's `ElementDef.reads` declares, one
- * step per declared id and expression node, read during a resolution's error-value sweep
- * (`statementReads`, RM9.287). Outside a resolution no meter runs.
+ * Expressions of resolved element statements, in source order. The resolver's AF3 sweep
+ * only sees elements. The full statement table and plugin checks live in cursor-reads.ts.
  */
-
 import type { AstElement, ExprPoint, FloorClause, OpeningAttach, Statement, WallArcNode } from "./ast.js";
 import type { Expr } from "./expr.js";
-import { StepLimitSignal, chargeSteps } from "./expr.js";
-import type { ElementDef } from "./registry.js";
 
 /** Anything `statementExprs`' per-kind handlers can push an `Expr` onto — a real
  *  `Expr[]` satisfies this (its own `push` is strictly more capable), so no
  *  wrapper allocation is needed at the call site. */
 type ExprSink = { push(...es: Expr[]): void };
 
-const pt = (out: ExprSink, p: ExprPoint | undefined): void => {
+export const pushPoint = (out: ExprSink, p: ExprPoint | undefined): void => {
   if (p) out.push(p.x, p.y);
 };
 
@@ -37,7 +24,7 @@ const openingLead = (
   if (pos) {
     if ("value" in pos && pos.value !== undefined) out.push(pos.value);
   } else {
-    pt(out, s.at);
+    pushPoint(out, s.at);
   }
 };
 
@@ -45,25 +32,25 @@ const openingLead = (
  *  radius follows that point. A wall and a `room polygon` index their arcs alike. */
 const chain = (out: ExprSink, points: readonly ExprPoint[], arcs: readonly (WallArcNode | undefined)[] = []): void => {
   points.forEach((p, i) => {
-    pt(out, p);
+    pushPoint(out, p);
     const arc = i > 0 ? arcs[i - 1] : undefined;
     if (arc) out.push(arc.radius);
   });
 };
 
 /** The measures of a room's `floor boards` clause (a strip's room child carries one too). */
-const floor = (out: ExprSink, f: FloorClause | undefined): void => {
+export const pushFloor = (out: ExprSink, f: FloorClause | undefined): void => {
   const b = f?.boards;
   if (!b) return;
   out.push(b.size.w, b.size.h);
   if (b.joint !== undefined) out.push(b.joint);
   if (typeof b.along === "object") out.push(b.along);
-  pt(out, b.origin);
+  pushPoint(out, b.origin);
 };
 
 /**
- * One `Expr`-collecting handler per {@link Statement} kind, keyed by `kind` so adding
- * a new statement kind fails typecheck here until it is handled — the switch this
+ * One `Expr`-collecting handler per statement kind, keyed by `kind` so adding
+ * a new statement kind fails typecheck here or in cursor-reads.ts until it is handled — the switch this
  * replaced had no such guarantee (silently reachable with no case, as `opening` and
  * `level` both were: `opening`'s attach position and width were invisible to the LSP,
  * and `level`'s `height` binding could not be renamed).
@@ -83,7 +70,10 @@ const floor = (out: ExprSink, f: FloorClause | undefined): void => {
  * position of their own (`elements/dim.ts`) and are always emitted first, ahead of the
  * real `segment`/`offset`/`text` clauses that follow them in the source.
  */
-const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind: K }>, out: ExprSink) => void } = {
+export type ExpressionRows<S extends Statement> = {
+  [K in S["kind"]]: (s: Extract<S, { kind: K }>, out: ExprSink) => void;
+};
+export const ELEMENT_EXPRS: ExpressionRows<AstElement> = {
   wall: (s, out) => {
     out.push(s.thickness);
     if (s.materialScale !== undefined) out.push(s.materialScale);
@@ -92,10 +82,10 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     chain(out, s.points, s.arcs);
   },
   room: (s, out) => {
-    pt(out, s.at);
+    pushPoint(out, s.at);
     chain(out, s.polygon ?? [], s.arcs);
     if (s.circle) {
-      pt(out, s.circle.c);
+      pushPoint(out, s.circle.c);
       out.push(s.circle.r);
     }
     // A relational room's `gap` sits INSIDE the `DIR ref align E gap G` clause, which
@@ -104,8 +94,8 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     if (s.size) out.push(s.size.w, s.size.h);
     if (s.clear) out.push(s.clear.w, s.clear.h);
     if (s.label) out.push(s.label);
-    pt(out, s.labelAt);
-    floor(out, s.floor);
+    pushPoint(out, s.labelAt);
+    pushFloor(out, s.floor);
   },
   door: (s, out) => {
     openingLead(out, s);
@@ -126,7 +116,7 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     if (s.head !== undefined) out.push(s.head);
   },
   furniture: (s, out) => {
-    pt(out, s.at);
+    pushPoint(out, s.at);
     if (s.against) {
       if (s.against.segment !== undefined) out.push(s.against.segment);
       if (s.against.offset !== undefined) out.push(s.against.offset);
@@ -143,14 +133,14 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     // `from`/`to` are placeholders with no source position on the curve form — see the
     // handler-table doc comment. `segment` (curve form only) trails the reference in the
     // grammar and leads `offset`, which the non-curve form's written points precede.
-    pt(out, s.from);
-    pt(out, s.to);
+    pushPoint(out, s.from);
+    pushPoint(out, s.to);
     if (s.curve?.segment !== undefined) out.push(s.curve.segment);
     out.push(s.offset);
     if (s.text) out.push(s.text);
   },
   column: (s, out) => {
-    pt(out, s.at);
+    pushPoint(out, s.at);
     out.push(s.size.w, s.size.h);
   },
   stair: (s, out) => {
@@ -158,23 +148,23 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     if (s.pieces) {
       if (s.width !== undefined) out.push(s.width);
       for (const p of s.pieces) {
-        pt(out, p.at);
+        pushPoint(out, p.at);
         out.push(p.size.w, p.size.h);
         if (p.risers !== undefined) out.push(p.risers);
         if (p.winders !== undefined) out.push(p.winders);
       }
       return;
     }
-    pt(out, s.at);
+    pushPoint(out, s.at);
     if (s.size) out.push(s.size.w, s.size.h);
     if (s.width !== undefined) out.push(s.width);
   },
   elevator: (s, out) => {
-    pt(out, s.at);
+    pushPoint(out, s.at);
     out.push(s.size.w, s.size.h);
   },
   escalator: (s, out) => {
-    pt(out, s.at);
+    pushPoint(out, s.at);
     out.push(s.size.w, s.size.h);
   },
   roof: (s, out) => {
@@ -183,7 +173,7 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     if (s.overhang) out.push(s.overhang);
     if (s.verge) out.push(s.verge);
     if (s.eaves) out.push(s.eaves);
-    for (const p of s.polygon ?? []) pt(out, p);
+    for (const p of s.polygon ?? []) pushPoint(out, p);
     const sl = s.edges ?? s.slope;
     if (sl) for (const e of [sl.pitch, sl.eaves, sl.ceiling, sl.slope, sl.flat]) if (e) out.push(e);
     for (const d of sl?.sides ?? []) for (const e of [d.pitch, d.eaves, d.ceiling]) if (e) out.push(e);
@@ -192,22 +182,22 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
   void: (s, out) => {
     // Exactly one of the two spellings is present; the `rail` edges are words and literal
     // edge numbers, not expressions.
-    pt(out, s.at);
+    pushPoint(out, s.at);
     if (s.size) out.push(s.size.w, s.size.h);
-    for (const p of s.polygon ?? []) pt(out, p);
+    for (const p of s.polygon ?? []) pushPoint(out, p);
   },
   outdoor: (s, out) => {
     // Exactly one of the two spellings is present. `surface`, the `rail` edges and the steps' direction and side
     // are closed-vocabulary WORDS, not expressions, so none contributes here.
-    pt(out, s.at);
+    pushPoint(out, s.at);
     if (s.size) out.push(s.size.w, s.size.h);
-    for (const p of s.polygon ?? []) pt(out, p);
+    for (const p of s.polygon ?? []) pushPoint(out, p);
     if (s.label) out.push(s.label);
     if (s.steps) out.push(s.steps.risers, s.steps.going);
     if (s.steps?.drop) out.push(s.steps.drop);
   },
   fence: (s, out) => {
-    for (const p of s.points) pt(out, p);
+    for (const p of s.points) pushPoint(out, p);
   },
   walls: (s, out) => {
     out.push(s.exterior);
@@ -219,61 +209,16 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     }
   },
   section: (s, out) => {
-    pt(out, s.from);
-    pt(out, s.to);
+    pushPoint(out, s.from);
+    pushPoint(out, s.to);
   },
   route: (s, out) => {
-    for (const p of s.points) pt(out, p);
+    for (const p of s.points) pushPoint(out, p);
     if (s.label) out.push(s.label);
   },
   roof_window: (s, out) => {
-    pt(out, s.at);
+    pushPoint(out, s.at);
     out.push(s.width, s.length);
-  },
-  strip: (s, out) => {
-    pt(out, s.at);
-    out.push(s.gap);
-    if (s.cross !== undefined) out.push(s.cross);
-    for (const r of s.rooms) {
-      out.push(r.main);
-      if (r.cross !== undefined) out.push(r.cross);
-      if (r.label) out.push(r.label);
-      floor(out, r.floor);
-    }
-  },
-  let: (s, out) => out.push(s.value),
-  assign: (s, out) => out.push(s.value),
-  instance: (s, out) => {
-    for (const a of s.args) out.push(a);
-  },
-  place: (s, out) => {
-    for (const a of s.args) out.push(a);
-    pt(out, s.at);
-  },
-  for: (s, out) => out.push(s.iter),
-  if: (s, out) => out.push(s.cond),
-  while: (s, out) => out.push(s.cond),
-  set: (s, out) => {
-    for (const o of s.over) out.push(o.value);
-  },
-  level: (s, out) => {
-    if (s.height !== undefined) out.push(s.height);
-    if (s.slab !== undefined) out.push(s.slab);
-    if (s.clear !== undefined) out.push(s.clear);
-  },
-  zone: () => {
-    // A zone is a pure lexical/metadata wrapper (label is a string, not an Expr) —
-    // no expression of its own; its body is walked separately (`statementBodies`).
-  },
-  keep: (s, out) => {
-    // A keep's values, in source order: its `<mm>`, or a `stacked` keep's levels.
-    if (s.form === "offset" || s.form === "min-clear" || s.form === "fixed") out.push(s.mm);
-    else if (s.form === "stacked") for (const l of s.levels) out.push(l);
-    else if (s.form === "site-setback") for (const x of s.sides) out.push(x.mm);
-    else if (s.form === "site-coverage" || s.form === "site-far") out.push(s.max);
-  },
-  error: () => {
-    // A parse failure carries no evaluable expression.
   },
 };
 
@@ -284,85 +229,13 @@ export interface StatementReads {
   ids: readonly string[];
 }
 
-/**
- * Every expression a statement READS, in the grammar's own left-to-right order (see the
- * {@link STATEMENT_EXPRS} table's doc comment for the one named exception, a `dim
- * radius|diameter` call-out's placeholder `from`/`to`), for `describe --facts depends`, the
- * resolver's error-value sweep and the LSP. `plugin` is the def of a statement kind whose node
- * the core cannot read (`pluginDefOf`, `src/registry.ts`: a new kind, or a built-in kind
- * replaced with its own `resolve`): its declared `reads` is the whole truth (`undefined`
- * entries dropped: an optional clause not written; a repeated entry once), checked before
- * anything walks it ({@link wellFormed}; malformed, or throwing, this is `null`: invalid,
- * nothing it declared is used), and without one the plugin's node is opaque, so this is
- * `undefined`: unknown, never an empty list. So is a kind with no row and no plugin. The
- * furniture clauses PS3.7 added (`against <room>.<edge> offset <mm>`,
- * `clear front|sides <mm>`) were once read here only, outside {@link STATEMENT_EXPRS}, so the
- * LSP's rename and references missed a `let` used in them. They joined the table when the
- * shipped examples first wrote `against <room>.<edge> offset` (PS2.11a), which
- * `test/cursor-exhaustive.test.ts` reads.
- */
-export function statementReads(s: Statement, plugin?: ElementDef): StatementReads | null | undefined {
-  if (plugin) {
-    if (!plugin.reads) return undefined;
-    try {
-      const r = plugin.reads(s as AstElement);
-      // What the plugin declared is its own to build, but every walk over it is the core's: one
-      // step per declared expression and id, charged before either is copied or checked, and one
-      // per node `wellFormed` visits (RM9.287). Outside a resolution no meter runs and this is free.
-      const ids = r.ids ?? [];
-      chargeSteps((Array.isArray(r.exprs) ? r.exprs.length : 0) + (Array.isArray(ids) ? ids.length : 0));
-      const exprs = [...new Set(r.exprs.filter((e) => e !== undefined))];
-      if (Array.isArray(ids) && ids.every((i) => typeof i === "string") && wellFormed(exprs)) return { exprs, ids };
-    } catch (e) {
-      // The plan's budget ran out: that is the resolution's to report, not a malformed `reads`.
-      if (e instanceof StepLimitSignal) throw e;
-      // A `reads` that throws, or data that does when walked, declared nothing usable.
-    }
-    return null;
-  }
-  if (!hasStatementRow(s.kind)) return undefined;
+/** Read a row only for an own key. A plugin may supply an unknown kind. */
+export function readRow<S extends Statement>(rows: ExpressionRows<S>, s: S): StatementReads | undefined {
+  if (!Object.hasOwn(rows, s.kind)) return undefined;
   const exprs: Expr[] = [];
-  (STATEMENT_EXPRS[s.kind] as (s: Statement, out: ExprSink) => void)(s, exprs);
+  (rows[s.kind as S["kind"]] as (s: S, out: ExprSink) => void)(s, exprs);
   return { exprs, ids: [] };
 }
-
-/**
- * Whether a plugin's declared expressions are what every walker of them assumes (AF27): each
- * node an object, its children nodes, a `ref` with a string name, a `call` with a string callee
- * and an argument list, a `fnlit` with a parameter list, and the whole a tree as the parser
- * makes it: a node reached twice (a cycle, or a shared subtree a walk would repeat), or a hole
- * in a child list, fails it. Each node visited, and each child list before it is copied, is
- * charged to the step meter (RM9.287). A throw while checking is the caller's to catch. Spans are the
- * editor's to check (`src/lsp.ts`): nothing else reads a plugin expression's span.
- */
-function wellFormed(exprs: readonly unknown[]): boolean {
-  const seen = new Set<unknown>();
-  const ok = (e: Expr): boolean => {
-    if (seen.has(e) || typeof e?.t !== "string") return false;
-    chargeSteps(1);
-    seen.add(e);
-    // The lists read before the children: a string's parts and a function literal's parameters,
-    // each charged by its length before it is walked or copied.
-    if (e.t === "str") {
-      if (!Array.isArray(e.parts)) return false;
-      chargeSteps(e.parts.length);
-    }
-    if (e.t === "fnlit") {
-      if (!Array.isArray(e.params)) return false;
-      chargeSteps(e.params.length);
-      if (!e.params.every((p) => typeof p === "string")) return false;
-    }
-    const kids = exprChildren(e);
-    if (typeof (e.t === "ref" ? e.name : e.t === "call" ? e.callee : "") !== "string" || !Array.isArray(kids))
-      return false;
-    chargeSteps(kids.length);
-    return [...kids].every(ok);
-  };
-  return exprs.every((e) => ok(e as Expr));
-}
-
-/** Whether the core reads a statement of this kind itself: false for a plugin's own kind. */
-export const hasStatementRow = (kind: string): boolean => Object.hasOwn(STATEMENT_EXPRS, kind);
 
 /** The sub-expressions of an expression, in source order. */
 export function exprChildren(e: Expr): Expr[] {

@@ -83,7 +83,7 @@ export function drawWc(r: Rect, g: GlyphCtx): SceneNode[] {
   const hy1 = r.y + cisH + (bowlCy - ry + ring * 2 - r.y - cisH) * 0.75;
   for (const f of [-0.17, 0.17]) {
     const x = cx + r.w * f;
-    g.seg({ x, y: hy0 }, { x, y: hy1 }, "extraThin");
+    g.vertical(x, hy0, hy1);
   }
   g.dot({ x: cx, y: r.y + cisH * 0.5 }, unit * 0.04);
   return g.nodes;
@@ -130,7 +130,7 @@ export function drawBasin(r: Rect, g: GlyphCtx): SceneNode[] {
     g.path(ovalPath(cx, bowlCy, rx, ry), g.basin);
     g.path(ovalPath(cx, bowlCy, rx - rim, ry - rim), g.basin, "extraThin");
     g.dot({ x: cx, y: tapY }, s * 0.035);
-    g.seg({ x: cx, y: tapY }, { x: cx, y: r.y + r.h * 0.31 }, "extraThin");
+    g.vertical(cx, tapY, r.y + r.h * 0.31);
     g.dot({ x: cx, y: bowlCy + ry * 0.1 }, s * 0.03);
   }
   return g.nodes;
@@ -251,7 +251,7 @@ export function drawBidet(r: Rect, g: GlyphCtx): SceneNode[] {
   const radius = s * 0.035;
   for (const side of [-1, 1]) g.dot({ x: cx + side * s * 0.15, y: tapY }, radius, g.body, "extraThin");
   g.ring({ x: cx, y: tapY }, s * 0.047, "extraThin");
-  g.seg({ x: cx, y: tapY + s * 0.047 }, { x: cx, y: y + h * 0.395 }, "extraThin");
+  g.vertical(cx, tapY + s * 0.047, y + h * 0.395);
   g.dot({ x: cx, y: y + h * 0.57 }, s * 0.041);
   return g.nodes;
 }
@@ -356,7 +356,7 @@ export function drawTowelRail(r: Rect, g: GlyphCtx): SceneNode[] {
   const x1 = r.x + r.w - stile;
   g.path(roundedRectPath({ x: x0, y: barY - bar, w: x1 - x0, h: 2 * bar }, bar), g.body);
   for (const x of [x0, x1]) {
-    g.seg({ x, y: r.y }, { x, y: barY - stile }, "extraThin");
+    g.vertical(x, r.y, barY - stile);
     g.dot({ x, y: barY }, stile, g.body, "thin");
   }
   g.path(

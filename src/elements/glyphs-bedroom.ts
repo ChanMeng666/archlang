@@ -161,8 +161,8 @@ export function drawNightstand(r: Rect, g: GlyphCtx): SceneNode[] {
   g.ring(lamp, s * 0.09, "extraThin");
   // The drawer front on the room side, and its pull.
   const drawerY = r.y + r.h * 0.7;
-  g.seg({ x: top.x, y: drawerY }, { x: top.x + top.w, y: drawerY }, "extraThin");
-  g.seg({ x: r.x + r.w * 0.36, y: r.y + r.h * 0.85 }, { x: r.x + r.w * 0.64, y: r.y + r.h * 0.85 }, "extraThin");
+  g.horizontal(drawerY, top.x, top.x + top.w);
+  g.horizontal(r.y + r.h * 0.85, r.x + r.w * 0.36, r.x + r.w * 0.64);
   return g.nodes;
 }
 
@@ -208,14 +208,14 @@ export function drawWardrobe(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = Math.max(0, shortSide(r));
   g.path(roundedRectPath(r, s * 0.01), g.body);
   const frontY = r.y + r.h * (1 - WARDROBE_FRONT);
-  g.seg({ x: r.x, y: frontY }, { x: r.x + r.w, y: frontY }, "extraThin");
+  g.horizontal(frontY, r.x, r.x + r.w);
 
   // `clamp` lands the NaN of a zero-area footprint on 1 and pins the Infinity of a zero-depth one to 5.
   const bays = clamp(Math.round(r.w / (WARDROBE_DOOR_PITCH * r.h)), 1, WARDROBE_MAX_BAYS);
   const bayW = r.w / bays;
   for (let i = 1; i < bays; i++) {
     const x = r.x + bayW * i;
-    g.seg({ x, y: r.y }, { x, y: r.y + r.h }, "extraThin");
+    g.vertical(x, r.y, r.y + r.h);
   }
 
   const railY = r.y + r.h / 2;
@@ -225,11 +225,11 @@ export function drawWardrobe(r: Rect, g: GlyphCtx): SceneNode[] {
   for (let b = 0; b < bays; b++) {
     const x0 = r.x + bayW * (b + WARDROBE_RAIL_INSET);
     const x1 = r.x + bayW * (b + 1 - WARDROBE_RAIL_INSET);
-    g.seg({ x: x0, y: railY }, { x: x1, y: railY }, "extraThin", true);
+    g.horizontal(railY, x0, x1, true);
     const n = clamp(Math.round((x1 - x0) / (WARDROBE_HANGER_PITCH * r.h)), 3, 5);
     for (let i = 0; i < n; i++) {
       const x = x0 + ((x1 - x0) * (i + 0.5)) / n;
-      g.seg({ x, y: railY - half }, { x, y: railY + half }, "extraThin");
+      g.vertical(x, railY - half, railY + half);
     }
   }
   return g.nodes;
@@ -295,10 +295,10 @@ export function drawBunkBed(r: Rect, g: GlyphCtx): SceneNode[] {
   const foot = r.y + r.h;
   const left = r.x + r.w * 0.32;
   const right = r.x + r.w * 0.68;
-  for (const x of [left, right]) g.seg({ x, y: head }, { x, y: foot }, "extraThin");
+  for (const x of [left, right]) g.vertical(x, head, foot);
   for (const f of [0.25, 0.5, 0.75]) {
     const y = head + (foot - head) * f;
-    g.seg({ x: left, y }, { x: right, y }, "extraThin");
+    g.horizontal(y, left, right);
   }
   return g.nodes;
 }
@@ -349,12 +349,12 @@ export function drawCrib(r: Rect, g: GlyphCtx): SceneNode[] {
     const offset = end + ((long - 2 * end) * i) / (bars - 1);
     if (horizontal) {
       const x = r.x + offset;
-      g.seg({ x, y: r.y }, { x, y: mat.y }, "extraThin");
-      g.seg({ x, y: mat.y + mat.h }, { x, y: r.y + r.h }, "extraThin");
+      g.vertical(x, r.y, mat.y);
+      g.vertical(x, mat.y + mat.h, r.y + r.h);
     } else {
       const y = r.y + offset;
-      g.seg({ x: r.x, y }, { x: mat.x, y }, "extraThin");
-      g.seg({ x: mat.x + mat.w, y }, { x: r.x + r.w, y }, "extraThin");
+      g.horizontal(y, r.x, mat.x);
+      g.horizontal(y, mat.x + mat.w, r.x + r.w);
     }
   }
   return g.nodes;
@@ -387,7 +387,7 @@ export function drawDresser(r: Rect, g: GlyphCtx): SceneNode[] {
     g.path(roundedRectPath({ x, y: top, w: fw, h: bottom - top }, s * 0.012), "none", "extraThin");
     const cx = x + fw / 2;
     const y = top + (bottom - top) * 0.3;
-    g.seg({ x: cx - fw * 0.17, y }, { x: cx + fw * 0.17, y }, "extraThin");
+    g.horizontal(y, cx - fw * 0.17, cx + fw * 0.17);
   }
   return g.nodes;
 }
@@ -433,7 +433,7 @@ export function drawVanity(r: Rect, g: GlyphCtx): SceneNode[] {
   for (const x of [r.x + r.w * 0.035, r.x + r.w * 0.785]) {
     g.path(roundedRectPath({ x, ...ped }, [0, 0, s * 0.03, s * 0.03]), "none", "extraThin");
     const py = r.y + r.h * 0.77;
-    g.seg({ x: x + ped.w * 0.25, y: py }, { x: x + ped.w * 0.75, y: py }, "extraThin");
+    g.horizontal(py, x + ped.w * 0.25, x + ped.w * 0.75);
   }
   // Leave knee room on narrow tables, too.
   const rad = Math.min(s * 0.29, Math.max(0, r.w * 0.245));
@@ -482,7 +482,7 @@ export function drawHospitalBed(r: Rect, g: GlyphCtx): SceneNode[] {
   g.path(roundedRectPath(mat, s * 0.05), g.basin, "extraThin");
   for (const f of [0.38, 0.55, 0.72]) {
     const y = r.y + r.h * f;
-    g.seg({ x: mat.x, y }, { x: mat.x + mat.w, y }, "extraThin");
+    g.horizontal(y, mat.x, mat.x + mat.w);
   }
   const ph = r.h * 0.12;
   g.path(
