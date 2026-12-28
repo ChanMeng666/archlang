@@ -240,6 +240,44 @@ suite("W_SEAT_DRAWN_TWICE", () => {
     }
   });
 
+  it("does not shift an automatic id onto a later written id", () => {
+    const seat = "  furniture stool at (1800,1050) size 450x450 in r";
+    const chair = "  furniture chair at (5150,3200) size 450x450 in r";
+    const named = "  furniture id=chair_2 armchair at (5000,900) size 800x800 in r";
+    const src = plan(ROOM, TABLE, seat, chair, named);
+    expect(compile(src).errors).toEqual([]);
+    expect(compile(src.replace(seat, "")).diagnostics.map((d) => d.code)).toContain("E_DUP_ID");
+    const [warning] = of(src);
+    expect(warning!.fixes).toBeUndefined();
+    expect(warning!.hints![0]).toContain("duplicate an id");
+    // An earlier name makes the shifted automatic id gain an underscore.
+    const suffix = plan(ROOM, TABLE.replace("id=t", "id=chair_2"), seat, chair, named.replace("chair_2", "chair_2_"));
+    expect(compile(suffix).errors).toEqual([]);
+    expect(compile(suffix.replace(seat, "")).diagnostics.map((d) => d.code)).toContain("E_DUP_ID");
+    expect(of(suffix)[0]!.fixes).toBeUndefined();
+    // Either edit alone is valid. Accepting both would move chair_4 onto chair_2.
+    const second = seat.replace("1800", "2350");
+    const both = plan(ROOM, TABLE, seat, second, chair, named);
+    expect(compile(both).errors).toEqual([]);
+    expect(compile(both.replace(seat, "")).errors).toEqual([]);
+    expect(compile(both.replace(second, "")).errors).toEqual([]);
+    const deleted = both.replace(seat, "").replace(second, "");
+    expect(compile(deleted).diagnostics.map((d) => d.code)).toContain("E_DUP_ID");
+    expect(of(both).map((d) => d.fixes)).toEqual([undefined, undefined]);
+    for (const safe of [
+      src.replace(chair, chair.replace("furniture", "furniture id=guest")),
+      src.replace("chair_2", "guest"),
+      src.replace("chair_2", "chair_2_"),
+      plan(ROOM, named, seat, chair, TABLE),
+    ]) {
+      const [d] = of(safe);
+      expect(d!.fixes).toHaveLength(1);
+      const edited = applyFixes(safe, d!.fixes!, { maxApplicability: "maybe-incorrect" }).output;
+      expect(compile(edited).errors).toEqual([]);
+      expect(of(edited)).toEqual([]);
+    }
+  });
+
   it("offers a maybe-incorrect fix that deletes the seat when its statement places it alone", () => {
     const src = plan(ROOM, TABLE, "  furniture chair at (1800,1050) size 450x450 in r");
     const [d] = of(src);

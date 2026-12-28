@@ -285,7 +285,8 @@ const boxesOverlap = (a: BBox, b: BBox): boolean =>
  * The fix deletes the seat's statement, offered only when that statement places this one piece
  * (not a loop, not a `place`d component) and nothing can name the seat: its id is not authored
  * (an authored id is a name `facing`, a `keep` or a hint may use) and no piece faces it or
- * a later auto-numbered piece in the same group. It is `maybe-incorrect`: drawing the place with a piece that draws no seat (a `table`) and keeping
+ * a later auto-numbered piece in the same group. A possible collision with a later written
+ * furniture id also withholds the edit. It is `maybe-incorrect`: drawing the place with a piece that draws no seat (a `table`) and keeping
  * the chairs is as good an answer.
  */
 export const seatDrawnTwice: LintRule = {
@@ -328,14 +329,70 @@ export const seatDrawnTwice: LintRule = {
     // assignIds numbers all furniture together in expansion order, independently inside each
     // place. Deleting an earlier piece shifts even a different category's automatic id.
     const faced = new Set<string>();
-    for (const f of furniture) if (f._facing !== undefined) faced.add(f._facing);
     const spanKey = (f: RFurniture): string => `${f._file ?? ""}:${f.span?.start}:${f.span?.end}`;
     const onlyAt = new Map<string, number>(); // -1 for a statement that places several pieces
-    let lastTarget = -1;
     for (const [i, f] of furniture.entries()) {
+      if (f._facing !== undefined) faced.add(f._facing);
       const key = spanKey(f);
       onlyAt.set(key, onlyAt.has(key) ? -1 : i);
-      if (f._instance === undefined && !f._idAuthored && faced.has(f.id)) lastTarget = i;
+    }
+    // A caller can accept several deletions together. Bound each automatic number by
+    // removing every eligible earlier seat, before testing which actually overlap.
+    const ranges = new Map<string, { low: number; high: number; index: number }[]>();
+    let taken: Set<string> | undefined;
+    let lastTarget = -1;
+    let lastConflict = -1;
+    let ordinal = 0;
+    let removable = 0;
+    for (const [i, f] of furniture.entries()) {
+      if (f._instance !== undefined) continue;
+      ordinal++;
+      if (f._idAuthored) {
+        // assignIds appends underscores to get past names already taken. A name
+        // written *after* the shifted piece would instead raise E_DUP_ID.
+        const suffix = /_([1-9]\d*)_*$/.exec(f.id);
+        if (!suffix) continue;
+        const prior = ranges.get(f.id.slice(0, suffix.index));
+        if (!prior) continue;
+        if (f.id.endsWith("_")) {
+          // A trailing underscore is reachable only if the shorter name was taken.
+          if (!taken) {
+            if (!pairs.take(pairReads(ctx.ir.elements.length))) break;
+            taken = new Set(ctx.ir.elements.map((e) => e.id));
+          }
+          if (!taken.has(f.id.slice(0, -1))) continue;
+        }
+        const number = Number(suffix[1]);
+        // Both ends are nondecreasing. Only the last range starting at or below
+        // this number can extend the prefix of seats whose fixes we must withhold.
+        if (!pairs.take(pairReads(Math.ceil(Math.log2(prior.length + 1))))) break;
+        let lo = 0;
+        let hi = prior.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          if (prior[mid]!.low <= number) lo = mid + 1;
+          else hi = mid;
+        }
+        const hit = prior[lo - 1];
+        if (hit && number <= hit.high) lastConflict = Math.max(lastConflict, hit.index);
+        continue;
+      }
+      if (removable) {
+        const prior = ranges.get(f.category) ?? [];
+        prior.push({ low: ordinal - removable, high: ordinal - 1, index: i });
+        ranges.set(f.category, prior);
+      }
+      if (faced.has(f.id)) lastTarget = i;
+      else if (
+        !prefixedElements.has(f) &&
+        onlyAt.get(spanKey(f)) === i &&
+        SEPARATE_SEATS.has(canonicalFixture(f.category) ?? "")
+      )
+        removable++;
+    }
+    if (pairs.stop) {
+      filePairSkips(ctx.skip, pairs);
+      return [];
     }
     const out: Diagnostic[] = [];
     for (const s of seats) {
@@ -348,14 +405,16 @@ export const seatDrawnTwice: LintRule = {
       const family = canonicalFixture(host.category) ?? host.category;
       const where = at(s);
       const index = onlyAt.get(spanKey(s))!;
-      const referenced = faced.has(s.id) || (s._instance === undefined && index >= 0 && index < lastTarget);
+      const single = s._instance === undefined && index >= 0;
+      const referenced = faced.has(s.id) || (single && index < lastTarget);
+      const conflict = single && index < lastConflict;
       const sole =
         where.span !== undefined &&
-        s._instance === undefined &&
-        index >= 0 &&
+        single &&
         s._idAuthored !== true &&
         !prefixedElements.has(s) &&
-        !referenced;
+        !referenced &&
+        !conflict;
       const plain = SEATLESS[family];
       out.push({
         severity: "warning",
@@ -367,7 +426,9 @@ export const seatDrawnTwice: LintRule = {
             ? faced.has(s.id)
               ? "Another piece faces this seat. Redirect its `facing` clause before deleting the seat."
               : "Deleting this seat renumbers a later piece. Give that piece an explicit id and update its `facing` references first."
-            : `Delete "${s.id}"${prefixedElements.has(s) ? " and its expect prefix" : ""}: a \`${family}\` draws its seats inside its own footprint, which is the whole zone, seats included.`,
+            : conflict
+              ? "Deleting seats here could duplicate an id. Give the later automatically numbered piece a unique id first."
+              : `Delete "${s.id}"${prefixedElements.has(s) ? " and its expect prefix" : ""}: a \`${family}\` draws its seats inside its own footprint, which is the whole zone, seats included.`,
           ...(plain
             ? [
                 `Or keep the separate seats and write the ${pieceName(host)} as a \`${plain}\`, which draws no seat of its own.`,
