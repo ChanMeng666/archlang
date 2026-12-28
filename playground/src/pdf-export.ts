@@ -13,7 +13,7 @@ import type { Scene } from "archlang";
 import { toPdf } from "archlang/pdf-path";
 import PDFDocument from "pdfkit";
 import { PDF_PICTURE_NOTE, paperSizeMm, picturePageSize } from "./picture-pdf.js";
-import { svgToCanvas } from "./raster-export.js";
+import { svgToCanvas } from "./raster-image.js";
 import fontUrl from "../../assets/fonts/Roboto-Regular.ttf?url";
 
 let face: Promise<Uint8Array> | undefined;

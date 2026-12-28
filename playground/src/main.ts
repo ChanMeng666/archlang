@@ -34,7 +34,14 @@
  */
 import type { Diagnostic, PlanNode, SceneSummary } from "archlang";
 import type { ActionsHandle } from "./actions.js";
-import type { CompileClient, CompileRequest, CompileResult, DrawingFrame, PlanFacts } from "./compile-worker.js";
+import type {
+  CompileClient,
+  CompileRequest,
+  CompileResult,
+  DrawingFrame,
+  PlanFacts,
+  SiteChecks,
+} from "./compile-worker.js";
 import type { ChecksPanel } from "./checks-panel.js";
 import type { EditMode } from "./edit-mode.js";
 import { createPreview } from "./preview.js";
@@ -54,7 +61,8 @@ import { isNarrow, mountMobileViews, VIEW_TAB } from "./mobile-views.js";
 import { LINK_TOO_LARGE_NOTICE, readHash } from "./share.js";
 import { has3dFlag, hasEditFlag, set3dFlag, setEditFlag, updateHash } from "./share-write.js";
 import { createSharedNotice, shouldShowSharedNotice } from "./shared-notice.js";
-import { type SiteChecks, siteKeepsUrlFor, siteNotice } from "./site-keeps-page.js";
+import { lazyOnce } from "./lazy-once.js";
+import { siteKeepsUrlFor } from "./site-keeps-page.js";
 import { mountGallery } from "./gallery.js";
 import { mountNudge } from "./nudge.js";
 import type { KnobsTip } from "./knobs-tip.js";
@@ -84,37 +92,19 @@ type Examples = typeof import("./examples.js") & { samples: typeof import("./sam
 
 // Requested on first need (`up`) or by the idle import, never by this module's top level: the
 // drawing is already on screen. A failed load is forgotten, so the next use asks again.
-let compilerP: Promise<unknown> | undefined;
-let coreP: Promise<Core> | undefined;
-let examplesP: Promise<Examples> | undefined;
-const loadCompiler = (): Promise<unknown> =>
-  (compilerP ??= import("./compiler.js").catch((err: unknown) => {
-    compilerP = undefined;
-    throw err;
-  }));
-/** `describe()`'s chunk: once a plan is drawn (`loadFacts`), with the editor, or when idle; never before a drawing. */
-const loadCore = (): Promise<Core> => {
-  if (coreP) return coreP;
+const loadCompiler = lazyOnce(() => import("./compiler.js"));
+/** `describe()`'s chunk: once a plan is drawn (`loadFacts`), with the editor, or when idle. */
+const loadCore = lazyOnce(async () => {
   coreAsked = performance.now();
-  coreP = import("./describe-core.js").then(
-    (m) => (core = m),
-    (err: unknown) => {
-      coreP = undefined;
-      throw err;
-    },
-  );
-  return coreP;
-};
+  core = await import("./describe-core.js");
+  return core;
+});
 /** When the load under way began. */
 let coreAsked = 0;
-const loadExamples = (): Promise<Examples> =>
-  (examplesP ??= Promise.all([import("./examples.js"), import("./samples.js")]).then(
-    ([examples, samples]) => ({ ...examples, samples }),
-    (err: unknown) => {
-      examplesP = undefined;
-      throw err;
-    },
-  ));
+const loadExamples = lazyOnce(async (): Promise<Examples> => {
+  const [examples, samples] = await Promise.all([import("./examples.js"), import("./samples.js")]);
+  return { ...examples, samples };
+});
 /** `describe()`'s door, once it has loaded (card RM9.285). A plan compiles and is drawn without it. */
 let core: Core | undefined;
 /**
@@ -122,12 +112,7 @@ let core: Core | undefined;
  * compiler, so a render's compile, describe and lint run off the page. A failed load is forgotten.
  */
 type Jobs = typeof import("./compile-worker.js");
-let jobsP: Promise<Jobs> | undefined;
-const loadJobs = (): Promise<Jobs> =>
-  (jobsP ??= import("./compile-worker.js").catch((err: unknown) => {
-    jobsP = undefined;
-    throw err;
-  }));
+const loadJobs = lazyOnce(() => import("./compile-worker.js"));
 let jobs: Jobs | undefined;
 let compiler: CompileClient | undefined;
 /**
@@ -138,13 +123,7 @@ let compiler: CompileClient | undefined;
  * with the press (press-core.ts, card 3.18), and the compile worker's `lint` with edit mode
  * (lint-core.ts, card 3.19b). A failed load is forgotten.
  */
-type Actions = typeof import("./actions.js");
-let actionsP: Promise<Actions> | undefined;
-const loadActions = (): Promise<Actions> =>
-  (actionsP ??= import("./actions.js").catch((err: unknown) => {
-    actionsP = undefined;
-    throw err;
-  }));
+const loadActions = lazyOnce(() => import("./actions.js"));
 
 /**
  * The page's events (telemetry.ts, ruling RM-D86): its own lazy chunk, loaded by the first event
@@ -356,7 +335,7 @@ let lastSvg = "";
  * The request of the last good render and the storey it drew: a DXF or TXT download compiles the
  * Scene of that drawing on demand (`sceneFor`), the one output no render sends from the worker.
  */
-let lastGood: { req: CompileRequest; level: number | null; siteChecks: SiteChecks; siteWarning?: string } | null = null;
+let lastGood: (SiteChecks & { req: CompileRequest; level: number | null; siteWarning?: string }) | null = null;
 /** The plan and storey reported by the facts line. */
 let factsOf: { source: string; level: number | null; all: boolean } | undefined;
 /** describe() of the storey on screen, at the last good compile (the room facts card reads it). */
@@ -388,7 +367,14 @@ let lastPages: readonly LevelPage[] | undefined;
 
 /** The current preview SVG with the editor-only `data-span` annotations removed —
  *  used for every export so a downloaded/copied file never carries them. */
-const cleanSvg = () => lastSvg.replace(/ data-span="\d+:\d+"/g, "");
+function cleanSvg(): string | undefined {
+  // A later reader load cannot certify a drawing already made without the checks.
+  if (lastGood?.siteWarning) {
+    flash(`Export blocked. ${lastGood.siteWarning}`);
+    return undefined;
+  }
+  return lastSvg.replace(/ data-span="\d+:\d+"/g, "");
+}
 
 // ---- the status (ruling PG-D3) ----
 // `#status` is a notice on the stage and `#statusText` its text. It is shown only while the plan is
@@ -977,7 +963,7 @@ function factsLanded(seq: number, facts: PlanFacts | null) {
   }
   if (lastGood.siteWarning) {
     // A conditional site keep may have been skipped. Only the same drawing's facts can clear it.
-    lastGood.siteWarning = siteNotice(lastGood.siteChecks, facts?.whole ?? null, !facts);
+    lastGood.siteWarning = jobs!.siteNotice(lastGood, facts?.whole);
     if (!facts) statusDismissed = false; // a new failure, even if the first notice was dismissed
     if (lastGood.siteWarning) setStatus("err", lastGood.siteWarning);
     else setStatus("ok", "ready");
@@ -1306,8 +1292,7 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   // Something it depends on changed on the way (the Checks tab left): it lands as things are now, so
   // it is not what the request, asked again, would show.
   const asAsked = key === renderKey(source, knobMoving);
-  const siteChecks = { terrainUnchecked: result.terrainUnchecked, siteKeepsUnchecked: result.siteKeepsUnchecked };
-  const siteWarning = siteNotice(siteChecks, result.whole);
+  const siteWarning = jobs!.siteNotice(result, result.whole);
   onScreen = knobMoving || unread.length > 0 || siteWarning || !asAsked ? undefined : { key, seq: req.seq, ok };
   // In the order they were made, so what each does next happens in that order too.
   while (renderWaiters.length > 0 && renderWaiters[0]!.seq <= req.seq)
@@ -1422,7 +1407,8 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   framing = refit && result.onPaper ? { seq: req.seq, source } : undefined;
   if (checksOn) checks?.shown();
   lastSvg = pageSvg;
-  lastGood = { req, level: activeLevel, siteChecks, siteWarning };
+  const { terrainUnchecked, siteKeepsUnchecked } = result;
+  lastGood = { req, level: activeLevel, terrainUnchecked, siteKeepsUnchecked, siteWarning };
   // The knobs read the parse's top-level statements and grid, which is all `knobPlan` carries.
   // The facts of the one-storey plan built into the page are there already.
   const builtIn = planData?.source === source && !planData.pages ? planData.summary : undefined;
@@ -1989,12 +1975,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
     getSource: currentSource,
     loadSource,
     flash,
-    // A later reader load cannot certify a drawing already made without the checks.
-    getCleanSvg: () => {
-      if (!lastGood?.siteWarning) return cleanSvg();
-      flash(`Export blocked. ${lastGood.siteWarning}`);
-      return undefined;
-    },
+    getCleanSvg: cleanSvg,
     // The Scene of the drawing on screen, compiled on the page on demand (a DXF or TXT download):
     // the one compile output a render does not send from the worker.
     getScene: () => (lastGood && jobs ? jobs.sceneFor(lastGood.req, lastGood.level) : null),

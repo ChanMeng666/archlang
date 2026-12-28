@@ -11,7 +11,8 @@
  * The geometry is pure ({@link creditBand}) and unit-tested in playground/test.
  */
 import { escapeHtml } from "./escape.js";
-import { saveBlob, svgToCanvas } from "./raster-export.js";
+import { saveBlob } from "./raster-export.js";
+import { svgToCanvas } from "./raster-image.js";
 
 /** The credit's one line. Words only: no logo, no link (a PNG cannot carry one). */
 export const CREDIT_LINE = "Drawn with ArchLang · archlang.uk";

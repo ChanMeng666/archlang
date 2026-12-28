@@ -99,9 +99,10 @@ consumes the built core (`../dist/index.js`). Deployed at
     by `scripts/gen-static.mjs`. The compiler loads on first use, or is imported, with nothing
     compiled, when the browser is idle. It is never loaded early under Save-Data or 2g. A failed
     load is forgotten, so the next use tries again.
-  - No first drawing waits for `describe()`. Its chunk loads once a plan is drawn, the compile job
-    sends the facts after that drawing (`html[data-facts="pending"]` until then, `failed` when the
-    chunk did not load), and from then on a render brings both at once.
+  - In view mode, a shared plan can draw before `describe()` loads, including plans with terrain
+    or `keep site`. The page and the compile worker use the same site reader URL. The worker sends
+    the facts after the drawing (`html[data-facts="pending"]` until then, `failed` if the chunk
+    did not load). If both loads fail, the stage shows both warnings.
   - Every render's compile, describe and lint run in a module Web Worker (`compile-worker.ts`), and
     so does a dragged knob's.
     - Sequence numbers drop stale replies, so the last edit wins.
@@ -159,7 +160,7 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | `social-png.ts` | Share → Export → Image to share: the PNG with an optional credit band, previewed in a dialog (its own chunk) |
 | `embed-dialog.ts` / `embed-snippets.ts` | Share → Embed: the dialog (its own chunk) and the snippets it offers |
 | `press-core.ts` / `press-panels.ts` | what Format, Finish, Repair and the DXF and TXT downloads run, and the panels Finish and Repair fill, loaded on the press or when their menu opens |
-| `raster-export.ts` | the PNG rasterising and the download helper behind Share → Export |
+| `raster-export.ts` / `raster-image.ts` | the download helper and the canvas code loaded on demand for PNG, Image to share and PDF |
 | `pdf-export.ts` | Download PDF's lazy door: the core's vector `toPdf` on pdfkit's browser build, with the bundled face |
 | `snapshots.ts` / `storage.ts` | named snapshot history UI + defensive `localStorage` helpers |
 | `gallery.ts` / `plan-label.js` | the header's plan gallery (opens a plan in place, marks the current one, filters, keyboard), and the label → name + tag split it shares with `scripts/gen-static.mjs` |
