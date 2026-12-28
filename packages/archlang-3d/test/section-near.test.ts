@@ -89,6 +89,41 @@ it("a row of 80,000 posts of two heights is counted, and one of 2,000 drawn as i
   expect(cells(prepared.draw?.())).toEqual(cells(rawEnvelope(few, VIEW)));
 }, 30_000);
 
+it("a face read at a breakpoint before a sweep, and ending inside it, is asked about for a split height", () => {
+  // Marks 2 µm apart are read at the first of their run. `b4` starts at 8 µm among such a run and the sloping foot's
+  // sides move by a few µm along the view while they go 180 mm away from it, past the faces of the others.
+  const block = (id: string, z1: number, ring: Array<[number, number]>, foot?: Solid["foot"]): Solid => {
+    return { key: id, id, level: 0, kind: "wall", rings: [ring], z0: 0, z1, ...(foot ? { foot } : {}) };
+  };
+  const slab = (x0: number, x1: number, y0: number, y1: number, deep: number): Array<[number, number]> => [
+    [x0, y0],
+    [x1, y1],
+    [x1, y1 + deep],
+    [x0, y0 + deep],
+  ];
+  const solids = [
+    block(
+      "f0",
+      2_000_000,
+      [
+        [11, -100_000],
+        [29_992, -100_000],
+        [30_010, 100_000],
+        [-9, 100_000],
+      ],
+      { kind: "plane", from: [0, -90_000], to: [2000, 90_000], z0: 0, z1: 1_300_000 },
+    ),
+    block("b4", 1_000_000, slab(8, 31, -51_000, -48_000, 4000)),
+    block("b3", 500_000, slab(40_010, 40_044, -34_000, -25_000, 4000)),
+    block("b2", 1_500_000, slab(-11, -5, 34_000, 28_000, 10_000)),
+    block("b1", 1_500_000, slab(30_008, 30_046, -51_000, -48_000, 8000)),
+  ];
+  const view: View = { kind: "elevation", look: "down" };
+  const prepared: PreparedView = { near: true };
+  viewLooks(solids, view, MAX_VIEW_LOOKS, undefined, prepared);
+  expect(prepared.draw?.().bands).toEqual(rawEnvelope(solids, view).bands);
+});
+
 const SEEDS = 14;
 
 describe("small houses made from a seed", () => {

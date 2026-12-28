@@ -13,13 +13,15 @@
  * - A piece of a band that moves is worked out over the stretches that something moving can show in or end in. The
  *   cells of the rest are the still ones.
  *
- * So the split heights, the breakpoints, every choice and every rounding are `sloped.ts`'s, whose own code reads the
- * cells at a piece's two ends (`readBand`) and writes the bands (`bandWriter`).
+ * So the breakpoints, every choice and every rounding are `sloped.ts`'s, whose own code reads the cells at a piece's two
+ * ends (`readBand`) and writes the bands (`bandWriter`). A split height is one of `sloped.ts`'s. Not every one of its is
+ * looked for: it can also split a band where only the lines of two edges cross, past the end of one, and there the cells
+ * on both sides are the same.
  *
  * Every step is charged before it is taken (`Pay`), and the counting is the drawing: what fits is kept and never worked
- * out again. Not counted, as in `sloped.ts`: what is read once a solid in about its own size, sorting and a binary
- * search. Moving a list's entries along, when some in its middle are replaced, is a step a thousand.
+ * out again.
  */
+import { maxOf, minOf, pushAll } from "../many.js";
 import type { Solid } from "../mesh/solids.js";
 import type { Pt, Um } from "../scene3d/types.js";
 import {
@@ -93,26 +95,28 @@ interface Stretch {
  */
 const behind = (): number => 10 * NEARER_UM;
 
+type Range = readonly [number, number];
+
 /** Items by the ranges they span, for those that meet a range: how many there are, and each of them. */
 class Ranges<T> {
   private readonly items: T[];
-  private readonly los: number[];
+  private readonly his: number[];
   private readonly starts: number[];
   private readonly ends: number[];
   private readonly most: number[];
   constructor(all: ReadonlyArray<{ x: T; lo: number; hi: number }>) {
     const sorted = [...all].sort((p, q) => p.lo - q.lo);
     this.items = sorted.map((o) => o.x);
-    this.los = sorted.map((o) => o.lo);
-    this.starts = this.los;
-    this.ends = sorted.map((o) => o.hi).sort((p, q) => p - q);
-    this.most = fold(sorted.map((o) => o.hi));
+    this.starts = sorted.map((o) => o.lo);
+    this.his = sorted.map((o) => o.hi);
+    this.ends = [...this.his].sort((p, q) => p - q);
+    this.most = fold(this.his);
   }
-  count(lo: number, hi: number): number {
+  count([lo, hi]: Range): number {
     return upTo(this.starts, hi) - below(this.ends, lo);
   }
-  each(lo: number, hi: number, out: (x: T) => void): void {
-    const last = upTo(this.los, hi);
+  each([lo, hi]: Range, out: (x: T) => void): void {
+    const last = upTo(this.starts, hi);
     const go = (k: number, from: number, to: number): void => {
       if (from >= last || (this.most[k] as number) < lo) return;
       if (to - from === 1) {
@@ -125,10 +129,18 @@ class Ranges<T> {
     };
     go(1, 0, this.most.length / 2);
   }
+  /** Each two that come within `reach` of each other, once: of those after an item, the ones that start by its end. */
+  pairs(reach: number, pay: Pay, out: (p: T, q: T) => void): void {
+    this.items.forEach((p, i) => {
+      const last = upTo(this.starts, (this.his[i] as number) + reach);
+      pay(last - i);
+      for (let j = i + 1; j < last; j++) out(p, this.items[j] as T);
+    });
+  }
 }
 
 /** The nearest cover of each of `n` places in a row, given nearest first: each place is taken once (`painter`). */
-function painter(n: number, take: (place: number, by: number) => void): (from: number, to: number, by: number) => void {
+function painter(n: number, take: (place: number, by: number) => void): (places: Range, by: number) => void {
   const next = Array.from({ length: n + 1 }, (_, i) => i);
   const free = (i: number): number => {
     let k = i;
@@ -138,7 +150,7 @@ function painter(n: number, take: (place: number, by: number) => void): (from: n
     }
     return k;
   };
-  return (from, to, by) => {
+  return ([from, to], by) => {
     for (let i = free(from); i < to; i = free(i + 1)) {
       take(i, by);
       next[i] = i + 1;
@@ -150,7 +162,7 @@ function painter(n: number, take: (place: number, by: number) => void): (from: n
  * The places of `[from, to)` whose value is at least `v`, in no order, each once: down from the few nodes of `tree`
  * (`fold`) that make up the range, past a node whose most is less. A step a node looked at.
  */
-function placesOver(tree: readonly number[], v: number, from: number, to: number, pay: Pay, out: (i: number) => void) {
+function placesOver(tree: readonly number[], v: number, [from, to]: Range, pay: Pay, out: (i: number) => void) {
   const leaves = tree.length / 2;
   const go = (k: number): void => {
     pay(1);
@@ -231,7 +243,7 @@ function stretches(
     const [a, b] = [marks[i] as Um, marks[i + 1] as Um];
     return { a, b, over: [], cut: undefined, near: Number.POSITIVE_INFINITY, cells: [] };
   });
-  const placed = (x: Face | Span): [number, number] => [
+  const placed = (x: Face | Span): Range => [
     x.i0 <= from ? 0 : placeOf(marks, x.i0),
     x.i1 >= to ? n : placeOf(marks, x.i1),
   ];
@@ -241,7 +253,7 @@ function stretches(
   });
   const bySolid = [...spans].sort((p, q) => p.solid - q.solid);
   bySolid.forEach((c, by) => {
-    paint(...placed(c), by);
+    paint(placed(c), by);
   });
   const read = faces.map((f) => {
     const [d0, d1] = [depthAt(f, f.u0), depthAt(f, f.u1)];
@@ -253,11 +265,11 @@ function stretches(
     s.near = Math.min(s.near, (nearest[by] as (typeof read)[number]).most);
   });
   nearest.forEach(({ where }, by) => {
-    cover(...where, by);
+    cover(where, by);
   });
   const tree = fold(out.map((s) => s.near));
   for (const { f, where, least } of read)
-    placesOver(tree, least - behind(), ...where, pay, (i) => {
+    placesOver(tree, least - behind(), where, pay, (i) => {
       (out[i] as Stretch).over.push(f);
     });
   for (const s of out) {
@@ -278,7 +290,7 @@ function showing(s: Pick<Stretch, "a" | "b" | "over" | "near">, pay: Pay): void 
   pay(s.over.length);
   const ends = s.over.map((f) => [depthAt(f, s.a), depthAt(f, s.b)] as const);
   for (const [p, q] of ends) s.near = Math.min(s.near, Math.max(p, q));
-  s.over = s.over.filter((_, i) => Math.min(...(ends[i] as readonly [number, number])) <= s.near + behind());
+  s.over = s.over.filter((_, i) => minOf(ends[i] as readonly [number, number]) <= s.near + behind());
 }
 
 /** The corners of what stands still that a split height is looked for at (`Context`, `sloped.ts`), sorted both ways. */
@@ -305,7 +317,13 @@ class Corners {
     for (let i = from; i < to; i++) out(list[i] as Pt);
   }
 }
-type Range = readonly [number, number];
+
+/** What stands still that a split height is looked for at: its corners, and its faces along the view and away from it. */
+interface Known {
+  corners: Corners;
+  along: Ranges<Seen>;
+  away: Ranges<Seen>;
+}
 
 /** How many windows of one band are worked out apart (`Stills.go`). */
 const MOST_WINDOWS = 256;
@@ -328,10 +346,10 @@ class Stills {
   /** How many faces and cuts stand in the band. */
   private size = 0;
   private band = -1;
-  private known: { version: number; lo: number; hi: number; corners: Corners; faces: Ranges<Seen> } | undefined;
+  private known: (Known & { version: number; lo: number; hi: number }) | undefined;
 
   constructor(
-    plan: Plan,
+    private readonly plan: Plan,
     private readonly pay: Pay,
   ) {
     this.snap = snapper(plan.grid, plan.ends);
@@ -366,14 +384,14 @@ class Stills {
   }
 
   /** The faces and cuts of the band that meet `[lo, hi]`: through all of the view's there, or all of the band's. */
-  private over(lo: number, hi: number): { faces: Seen[]; spans: Through[] } {
+  private over([lo, hi]: Range): { faces: Seen[]; spans: Through[] } {
     const out: { faces: Seen[]; spans: Through[] } = { faces: [], spans: [] };
-    const there = this.faces.count(lo, hi) + this.spans.count(lo, hi);
+    const there = this.faces.count([lo, hi]) + this.spans.count([lo, hi]);
     this.pay(Math.min(there, this.size));
     if (there <= this.size) {
       const stands = (o: { b0: number; b1: number }): boolean => o.b0 <= this.band && this.band < o.b1;
-      this.faces.each(lo, hi, (o) => stands(o) && out.faces.push(o.x));
-      this.spans.each(lo, hi, (o) => stands(o) && out.spans.push(o.x));
+      this.faces.each([lo, hi], (o) => stands(o) && out.faces.push(o.x));
+      this.spans.each([lo, hi], (o) => stands(o) && out.spans.push(o.x));
       return out;
     }
     for (const s of this.now) {
@@ -433,14 +451,15 @@ class Stills {
 
   /** Works out the row again from its stretch `i` (-1: from before the row) up to `j`, and its cells with it. */
   private renew(i: number, j: number): void {
-    const { row, cells } = this;
-    const [first, after] = [row[i], row[j]];
+    const { cells } = this;
+    const [first, after] = [this.row[i], this.row[j]];
     const lo = first ? first.a : Number.NEGATIVE_INFINITY;
     const hi = after ? after.a : Number.POSITIVE_INFINITY;
-    const { faces, spans } = this.over(lo, hi);
+    const { faces, spans } = this.over([lo, hi]);
     const ordered = faces.sort((f, g) => f.solid - g.solid);
     const made = stretches(ordered, spans, lo, hi, this.snap, this.pay);
-    replace(row, Math.max(0, i), j, made);
+    const row = replaced(this.row, Math.max(0, i), j, made);
+    this.row = row;
     // The cell cut off at its start goes on from there; the one cut off at its end is made again from its stretches.
     let from = firstPast(cells, lo);
     const { cells: fresh, push } = joiner();
@@ -461,7 +480,7 @@ class Stills {
       if (k + 1 === row.length) to = cells.length;
     }
     if (hi === Number.POSITIVE_INFINITY) to = cells.length;
-    replace(cells, from, to, fresh);
+    this.cells = replaced(cells, from, to, fresh);
   }
 
   /** The cells over `[lo, hi]`, cut off at its ends. */
@@ -476,16 +495,24 @@ class Stills {
   }
 
   /** The corners and faces a split height in `[lo, hi]` is looked for at, kept while nothing changes. */
-  corners(lo: number, hi: number): { corners: Corners; faces: Ranges<Seen> } {
+  corners(lo: number, hi: number): Known {
     const had = this.known;
     if (had && had.version === this.version && had.lo <= lo && had.hi >= hi) return had;
-    const { faces, spans } = this.over(lo, hi);
+    // `over` goes by breakpoints, each the first of the marks read at it: one that ends in here can be read before `lo`.
+    const { grid, ends } = this.plan;
+    const { faces, spans } = this.over([Math.min(lo, grid[below(ends, lo)] ?? lo), hi]);
     this.pay(faces.length + spans.length);
     const points: Pt[] = [];
     for (const f of faces) points.push([f.u0, depthOf(f, f.u0)], [f.u1, depthOf(f, f.u1)]);
     for (const c of spans) points.push([c.u0, 0], [c.u1, 0]);
-    const ranges = new Ranges(faces.map((x) => ({ x, lo: x.u0, hi: x.u1 })));
-    this.known = { version: this.version, lo, hi, corners: new Corners(points), faces: ranges };
+    const along = new Ranges(faces.map((x) => ({ x, lo: x.u0, hi: x.u1 })));
+    const away = new Ranges(
+      faces.map((x) => {
+        const [d0, d1] = [depthOf(x, x.u0), depthOf(x, x.u1)];
+        return { x, lo: Math.min(d0, d1), hi: Math.max(d0, d1) };
+      }),
+    );
+    this.known = { version: this.version, lo, hi, corners: new Corners(points), along, away };
     return this.known;
   }
 
@@ -521,16 +548,9 @@ class Stills {
   }
 }
 
-/** Puts `made` in the place of `list[from, to)`, a long one an item at a time: a call takes only so many arguments. */
-function replace<T>(list: T[], from: number, to: number, made: readonly T[]): void {
-  const after = made.length > 1000 ? list.splice(to) : undefined;
-  if (!after) list.splice(from, to - from, ...made);
-  else {
-    list.length = from;
-    for (const x of made) list.push(x);
-    for (const x of after) list.push(x);
-  }
-}
+/** `list` with `made` in the place of `[from, to)`. */
+const replaced = <T>(list: readonly T[], from: number, to: number, made: readonly T[]): T[] =>
+  list.slice(0, from).concat(made, list.slice(to));
 /** The first of `cells` that ends past `u`. */
 function firstPast(cells: readonly Mid[], u: number): number {
   let [a, b] = [0, cells.length];
@@ -586,7 +606,7 @@ function splits(
   z1: Um,
   polys: readonly Poly[],
   crossings: readonly Crossing[],
-  known: { corners: Corners; faces: Ranges<Seen> },
+  known: Known,
   seen: Corners,
   section: boolean,
   pay: Pay,
@@ -633,7 +653,17 @@ function splits(
   for (const { t, of } of crossings) corner(t, polys.length, of);
   const along = new Ranges(tracks.map((x) => ({ x, lo: x.u[0], hi: x.u[1] })));
   const away = new Ranges(tracks.map((x) => ({ x, lo: x.d[0], hi: x.d[1] })));
+  // An edge that stands still is asked about the corners that move alone.
+  const going = tracks.filter((x) => moves(x.t));
+  const goingAlong = new Ranges(going.map((x) => ({ x, lo: x.u[0], hi: x.u[1] })));
+  const goingAway = new Ranges(going.map((x) => ({ x, lo: x.d[0], hi: x.d[1] })));
   const wide = ([lo, hi]: Range): Range => [lo - REACH_UM, hi + REACH_UM];
+  /** The items that meet a range along the view, or one away from it where that is given and holds fewer. */
+  const meeting = <T>(us: Ranges<T>, ds: Ranges<T>, u: Range, d: Range | undefined, out: (x: T) => void): void => {
+    const [near, range] = d && ds.count(d) < us.count(u) ? ([ds, d] as const) : ([us, u] as const);
+    pay(near.count(range));
+    near.each(range, out);
+  };
 
   for (const p of tracks) {
     if (moves(p.t)) {
@@ -652,8 +682,7 @@ function splits(
         const t = -p0[1] / (p1[1] - p0[1]);
         if (t > 0 && t < 1) put(t);
       }
-      pay(known.faces.count(...p.u));
-      known.faces.each(...p.u, (f) => {
+      meeting(known.along, known.away, p.u, wide(p.d), (f) => {
         onLine(
           still(f.a),
           still(f.b),
@@ -666,17 +695,15 @@ function splits(
         );
       });
     }
-    const beside = wide(p.u);
-    pay(along.count(...beside));
-    along.each(...beside, (q) => {
-      if (q.n <= p.n || (!moves(p.t) && !moves(q.t))) return;
-      const first = p.t.p0[0] - q.t.p0[0];
-      const b = p.t.p1[0] - q.t.p1[0] - first;
-      if (b === 0) return;
-      const t = -first / b;
-      if (t > 0 && t < 1) put(t);
-    });
   }
+  along.pairs(REACH_UM, pay, ({ t: p }, { t: q }) => {
+    if (!moves(p) && !moves(q)) return;
+    const first = p.p0[0] - q.p0[0];
+    const b = p.p1[0] - q.p1[0] - first;
+    if (b === 0) return;
+    const t = -first / b;
+    if (t > 0 && t < 1) put(t);
+  });
 
   for (const { a: from0, b: to0, k, own } of edges.values()) {
     const [a, b] = [from0.t, to0.t];
@@ -684,7 +711,7 @@ function splits(
     const u = spread([a, b]);
     const [from, to] = [b.p0[0] - a.p0[0], b.p1[0] - a.p1[0]];
     const ds = [a.p0[1], a.p1[1], b.p0[1], b.p1[1]];
-    const d: Range = [Math.min(...ds) - REACH_UM, Math.max(...ds) + REACH_UM];
+    const d: Range = [minOf(ds) - REACH_UM, maxOf(ds) + REACH_UM];
     // An edge along the view, at some height, is met at any depth on its line (`within` reads places along alone).
     const deep = from * to > 0 ? d : undefined;
     const within = (at0: (t: number) => number) => (t: number) => {
@@ -727,11 +754,8 @@ function splits(
       if (one(p) && (p === from0 || p === to0)) return false;
       return !p.of || !own.every(([ek, ei]) => p.of?.some(([ck, ci]) => ek === ck && ei === ci));
     };
-    const byDepth = deep !== undefined && away.count(...deep) < along.count(...beside);
-    const near = byDepth ? away : along;
-    const range = byDepth ? (deep as Range) : beside;
-    pay(near.count(...range));
-    near.each(...range, (p) => {
+    const [us, vs] = moving ? [along, away] : [goingAlong, goingAway];
+    meeting(us, vs, beside, deep, (p) => {
       if (one(p) || !asks(p)) return;
       onLine(
         a,
@@ -743,8 +767,7 @@ function splits(
     });
     // In a section, every corner of the footed solids under the edge's crossing of the plane.
     if (!section || (deep !== undefined && !cuts)) continue;
-    pay(along.count(...beside));
-    along.each(...beside, (p) => {
+    meeting(us, vs, beside, undefined, (p) => {
       if (!asks(p)) return;
       onLine(
         a,
@@ -840,7 +863,7 @@ function movingParts(plan: Plan, stills: Stills, polys: readonly Poly[], pay: Pa
 
   /** The places a mark can be in: any other's cells are the row's, unless an edge can show there. */
   const marked = new Array<number>(count + 1).fill(0);
-  const mark = (lo: number, hi: number): void => {
+  const mark = ([lo, hi]: Range): void => {
     const [i, j] = [placeIn(lo - slack), placeIn(hi + slack) + 1];
     marked[i] = (marked[i] as number) + 1;
     marked[j] = (marked[j] as number) - 1;
@@ -858,17 +881,15 @@ function movingParts(plan: Plan, stills: Stills, polys: readonly Poly[], pay: Pa
   for (const { at: ts } of polys) {
     const ds = ts.flatMap((t) => [t.p0[1], t.p1[1]]);
     // Cut, its cut's ends are marks, and it decides every stretch between them.
-    if (plan.section && Math.min(...ds) <= 0) {
-      if (Math.max(...ds) >= 0) mark(...spread(ts));
-    }
+    if (plan.section && minOf(ds) <= 0 && maxOf(ds) >= 0) mark(spread(ts));
     ts.forEach((a, i) => {
       const b = ts[(i + 1) % ts.length] as Track;
       const mine = number++;
-      mark(...spread([a]));
+      mark(spread([a]));
       const [from, to] = [b.p0[0] - a.p0[0], b.p1[0] - a.p1[0]];
       if (from === 0 && to === 0) return;
       const depths = [a.p0[1], a.p1[1], b.p0[1], b.p1[1]];
-      const [least, most] = [Math.min(...depths), Math.max(...depths)];
+      const [least, most] = [minOf(depths), maxOf(depths)];
       if (plan.section && most < 0) return;
       const [lo, hi] = spread([a, b]);
       const [l, r] = from > 0 ? [a, b] : [b, a];
@@ -887,11 +908,11 @@ function movingParts(plan: Plan, stills: Stills, polys: readonly Poly[], pay: Pa
     // The places wholly inside it.
     const i = placeAt(lo) - first;
     const j = placeAt(hi) - first;
-    paint(Math.max(0, i < 0 || bounds(first + i)[0] < lo ? i + 1 : i), Math.min(count, Math.max(0, j)), by);
+    paint([Math.max(0, i < 0 || bounds(first + i)[0] < lo ? i + 1 : i), Math.min(count, Math.max(0, j))], by);
   });
   const tree = fold(places.map((p) => p.near));
   for (const e of edges)
-    placesOver(tree, e.least - behind(), placeIn(e.lo - slack), placeIn(e.hi + slack) + 1, pay, (i) => {
+    placesOver(tree, e.least - behind(), [placeIn(e.lo - slack), placeIn(e.hi + slack) + 1], pay, (i) => {
       (places[i] as Place).edges.push(e.n);
     });
 
@@ -918,7 +939,7 @@ function pieceCells(
   z0: Um,
   z1: Um,
   pay: Pay,
-): { mids: Mid[]; moved: Array<Seen | Through> } {
+): { mids: Mid[]; moved: Array<Seen | Through>; kept: number } {
   const made = pieceEdges(plan, moving, z0, z1);
   const marks: number[] = [];
   for (const { faces, spans } of made) for (const x of [...faces, ...spans]) marks.push(x.u0, x.u1);
@@ -947,12 +968,17 @@ function pieceCells(
   cuts.sort(order);
   const breaks = [...new Set([...faces, ...cuts].flatMap((x) => [x.i0, x.i1]))].sort((x, y) => x - y);
   const { cells, push } = joiner();
-  let [b, c] = [0, 0];
+  let [b, c, kept] = [0, 0, 0];
   let inside: Through[] = [];
   for (const part of parts) {
     if (Array.isArray(part)) {
+      // Joined as they are, but for the two at its ends: they go in untouched.
       pay(part.length);
-      part.forEach(push);
+      kept += part.length;
+      const [head, tail] = [part[0], part[part.length - 1]];
+      if (head) push(head);
+      if (part.length > 2) pushAll(cells, part.slice(1, -1));
+      if (tail && tail !== head) push(tail);
       continue;
     }
     // The faces that move here, in the order of the list: a solid's own by where they start.
@@ -987,7 +1013,7 @@ function pieceCells(
     for (; b < breaks.length && (breaks[b] as number) < part.b; b++) upto(breaks[b] as number);
     upto(part.b);
   }
-  return { mids: cells, moved: [...faces, ...cuts] };
+  return { mids: cells, moved: [...faces, ...cuts], kept };
 }
 
 /** Every band of `plan`, worked out as it is charged. */
@@ -1034,10 +1060,10 @@ function draw(plan: Plan, left: LeftOut["left"], pay: Pay): RawEnvelope {
     for (let n = 0; n + 1 < heights.length; n++) {
       pay(plan.tracksIn[k] as number);
       const [a, b] = [heights[n] as Um, heights[n + 1] as Um];
-      const { mids, moved } = pieceCells(plan, now, parts, a, b, pay);
+      const { mids, moved, kept } = pieceCells(plan, now, parts, a, b, pay);
       if (mids.length === 0) continue;
-      // Read at both ends, and written beside the last.
-      pay(mids.length + moved.length);
+      // Read at both ends, and written beside the last: a look a cell, which what was kept has had.
+      pay(Math.max(0, mids.length - kept) + moved.length);
       moving(readBand(plan, a, b, mids, moved, snapStill, (u) => u));
     }
   }
