@@ -982,7 +982,7 @@ describe("codeAction — quick fixes and the re-roll refactor, real core", () =>
   door at (2000,5000) width 900 wall exterior hinge left
   door at (6000,5000) width 900 wall exterior hinge left
   door at (10000,5000) width 900 wall exterior hinge left
-  door id=d at (2500,9000) width 900
+  door id=d at (2500,-4000) width 900
 }`);
   const whole = { start: pos(text, 0), end: pos(text, text.length) };
 
