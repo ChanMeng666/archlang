@@ -14,6 +14,7 @@ import type { StoreyGround } from "../src/mesh/site-ground.js";
 import { walkBuilding } from "../src/replay/walk.js";
 import type { Level, Opening } from "../src/scene3d/types.js";
 import { WORLD } from "./corpus.js";
+import { inside } from "./probe.js";
 
 const MM = 1000;
 const STAIR = (dir: string, risers = [6, 6], clause = ""): string => `stair id=st dir ${dir} width 1000 ${clause}{
@@ -499,5 +500,42 @@ describe("a storey the climb passes that lies on the ground (RM9.576 over RM9.55
     expect(rows.map((a) => [a.field, a.value])).toEqual([
       ["beside(gate, flight 2, right)", { sill: -800, head: 1300, tread: 1405, read_as: "wall" }],
     ]);
+  });
+});
+
+describe("the wall under a doorway that starts in a storey over it stops under the slab there (card RM9.666)", () => {
+  /** How many walls and slabs are solid at the doorway's middle, every 50 mm from the floor up to `top` mm. */
+  const counts = (src: string, top: number): number[] => {
+    const { scene, mesh } = built(src);
+    const o = scene.levels[0]?.openings.find((x) => x.id.endsWith("front")) as Opening;
+    const shells = mesh.nodes.filter((n) => n.kind === "wall" || n.kind === "slab").flatMap((n) => n.shells);
+    return Array.from({ length: top / 50 }, (_, k) => 25 + 50 * k).map(
+      (z) => shells.filter((s) => inside(s, [o.centre[0] + 11, z * MM, o.centre[1] + 7])).length,
+    );
+  };
+  // By hand: under the sill the wall is whole, and each slab it passes lies between two storeys' walls. One solid
+  // everywhere, none twice, none missing. The slab was in the wall of the storey under it: 2 from 2600 to 2800.
+  const cases: Array<[string, string, number]> = [
+    ["the landing at the floor", building(4, [DOOR], [4, 8]), 2800],
+    ["the landing over the floor", building(4, [DOOR]), 4200],
+    ["two storeys up", building(4, [DOOR], [9, 3]), 6300],
+    ["a thicker slab", building(4, [DOOR], [4, 8]).replaceAll("height 2800 {", "height 2800 slab 330 {"), 2800],
+    ["a thin one", building(4, [DOOR], [4, 8]).replaceAll("height 2800 {", "height 2800 slab 90 {"), 2800],
+    ["no slab over the wall", building(4, [DOOR], [4, 8], "void id=v at (8300,0) size 2260x3300"), 2800],
+  ];
+  it.each(cases)("%s: one solid at every height under the sill", (_, src, sill) => {
+    const seen = counts(src, sill);
+    expect(seen).toHaveLength(sill / 50);
+    expect(
+      seen.every((n) => n === 1),
+      seen.join(""),
+    ).toBe(true);
+  });
+  it.each(["rotate 90", "rotate 180", "mirror x", "mirror y"])("placed with %s", (placed) => {
+    const seen = counts(building(4, [DOOR], [4, 8], VOID, {}, placed), 2800);
+    expect(
+      seen.every((n) => n === 1),
+      seen.join(""),
+    ).toBe(true);
   });
 });

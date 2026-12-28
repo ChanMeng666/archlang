@@ -14,6 +14,11 @@
   the marked line to the nearest millimetre, including on curved walls. It omits ends
   that round to zero. In `roof-plan`, an exposed parapet gap has a solid line even when
   the roof reaches the inside face (RM9.670).
+- The wall under a landing door whose sill is at or over the next storey's floor stops at the
+  underside of that storey's slab. It ran on through the slab, 0.054 m³ under a 900 mm doorway
+  in a 300 mm wall.
+- An elevation of a roof that falls 0.2 or 0.3 degrees no longer has stray sloping marks
+  shorter than 0.02 mm at 1:50.
 
 ## [0.20.0] - 2026-12-28
 

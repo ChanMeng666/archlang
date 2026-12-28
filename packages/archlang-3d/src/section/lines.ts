@@ -291,6 +291,13 @@ const JOG_UM = 10;
  * boundary (card RM9.608). It was a dot. 2 µm at 1:50.
  */
 const DOT_UM = 100;
+/**
+ * And for a sloping line that stands alone and rises no more than two roundings (`SLIT_UM` in `sloped.ts`), under this
+ * length: where a plane falls 0.2 degrees one micrometre of height is 286 µm along the view (card RM9.666). 0.02 mm at
+ * 1:50. A real eave that runs nearly level is metres long.
+ */
+const FLAT_UM = 2;
+const FLAT_DOT_UM = 1000;
 
 /**
  * Reads how much of `[a, b]` a slit's closing passed over at a height (`RawBand.shut`): the cells of the band start there
@@ -471,7 +478,7 @@ export function footedLines(raw: RawEnvelope, sameArc?: SameArc): ViewLine[] {
   const kept = slopes.filter((l) => {
     if (!pieced || l.z1 - l.z0 > JOG_UM) return true;
     if (l.u0 === l.u1) upright.push(l);
-    return l.u0 !== l.u1 && Math.abs(l.u1 - l.u0) > DOT_UM;
+    return l.u0 !== l.u1 && Math.abs(l.u1 - l.u0) > (l.z1 - l.z0 <= FLAT_UM ? FLAT_DOT_UM : DOT_UM);
   });
   upright.sort((a, b) => a.u0 - b.u0 || what(a, b) || a.z0 - b.z0);
   // One left alone that is no higher than a jog is a dot too.
