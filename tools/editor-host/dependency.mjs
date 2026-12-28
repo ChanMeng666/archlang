@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual as same } from "node:util";
 import { compile, impact, lint, parse } from "@chanmeng666/archlang";
 import { digest, installedVersion } from "./handoff.mjs";
+import { combinedDiagnostics } from "./host.mjs";
 import { differences, openGrant, resolved } from "./shared-set.mjs";
 
 const ENTRY = "flat.arch";
@@ -114,7 +115,7 @@ const plain = (path) =>
 /** Everything the compiler and the check say of one state, each with its storey. Undefined when either fails. */
 function standing({ entry, files }, world) {
   try {
-    const all = [...compile(files[entry], { world }).diagnostics, ...lint(files[entry], { world })];
+    const all = combinedDiagnostics(compile(files[entry], { world }).diagnostics, lint(files[entry], { world }));
     return all.map((d) => ({ level: d.level ?? null, code: d.code, message: d.message }));
   } catch {
     return undefined;

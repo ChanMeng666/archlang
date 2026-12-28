@@ -2637,6 +2637,11 @@ plan. It has `hints` and a `fix` but no position or edits. Warnings never block 
 | Enclosure | `W_BOUNDARY_NO_WALL`, `W_FLOOR_UNASSIGNED`, `W_ROOF_CONFLICT`, `W_ROOM_OUTSIDE_SHELL`, `W_ROOM_PAST_ROOF`, `W_WALL_OUTSIDE_SHELL` |
 | Annotation | `W_DIM_INSIDE`, `W_DIM_OVERLAP`, `W_DIM_TEXT_MISMATCH`, `W_OPENING_NOT_DIMENSIONED`, `W_DIM_THICKNESS_UNPLACED`, `W_SCALE_WITHOUT_PAPER`, `W_EXPECT_UNFULFILLED` |
 
+Standalone `lint()` includes the compiler's `W_DOOR_OFF_WALL` when a door has no host.
+A door far from its nearest wall can still have a host, in which case only the compiler
+reports the placement warning. A sketch without walls gets neither warning.
+When combining both reports, keep the compiler's copy of this code for each door.
+
 Every code is documented — with cause, fix, and example — in the
 [error catalog](error-codes.md), or run `archlang explain W_SWING_OBSTRUCTED`. (In human
 mode each diagnostic already prints its catalogued `= fix:` line, so the lookup is
@@ -3153,6 +3158,7 @@ label, as in every lint message. The reasons:
 | `landing-door` | stair checks, door checks | a [door on a stair landing](language-reference.md#a-door-on-a-stair-landing) shares its storey with another stair, whose height against the landing is not worked out: `W_SWING_OVER_STAIR` and `W_STAIR_SIDE_ENTRY` do not compare the two. Or its leaf meets that of a door at another level on the plan, or one of the two parks across the other's doorway: `W_SWING_OBSTRUCTED` and `W_LEAF_ACROSS_DOORWAY` do not compare them |
 | `column-budget` | door checks, furniture checks, circulation walk | the storey has too many doors, walls and columns to read within the step budget. `W_FURNITURE_OVERLAP` then compares no piece with a column. Every walk is then measured as if no column stood on the storey. What `W_SWING_OBSTRUCTED` had found stands; the leaves not yet read are compared with no column, and no hinge flip, narrower leaf or slid door is offered as clear of them. A column and a collision with another leaf can both be reported for the same door. This skip also covers an unfinished search for that second obstruction or an unchecked move for `W_DOORWAY_BLOCKED` |
 | `open-run-budget` | room, reachability, circulation, privacy and enclosure checks | the storey has too many demolished walls to read which rooms they leave joined (`access.open_runs_omitted`): no warning on how a room is reached, on the walk to it or on a boundary without a wall is reported there. The rest of those checks still run |
+| `walled-courts-budget` | reachability | the check could not tell whether a door opens into a closed courtyard (`access.walled_courts_omitted`). The door may count as an entrance |
 | `closed-ground-budget` | reachability | the check for ground cut off from the street or path ran out of steps (`access.closed_ground_omitted`). Doors onto walkable ground can count as entrances even behind a fence |
 | `way-around-budget` | circulation walk | a wider way around the passages the storey's demolished walls leave was not looked for (`circulation.ways_around_omitted`): `W_PATH_TOO_NARROW` judges the walk at the width of the doors and passages on it |
 | `stair-roof-unclear` | stair checks | a stair arrives where two roofs (of its own storey, or of one below) stand over it, or some of it has no single roof over it (outside the roof's ring, by another roof's eaves, or under another roof): `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it |

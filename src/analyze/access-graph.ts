@@ -184,12 +184,13 @@ export function connectorEdges(
    *  from the street joins that ground alone (RM1.3e). Append-only: omitted, every connector to the
    *  outside joins the exterior, as before. */
   ground: StoreyGround = NO_GROUND,
+  onUncertain?: () => void,
 ): AccessEdge[] {
   return connectors.map((c) => {
     const { between, ambiguous, straddles } = connectorConnection(c, roomRects, tol, policy);
     const out = between.includes(EXTERIOR_NODE);
     const onto = out ? unwalkableGroundAt(c, roomRects, ground.outdoors) : undefined;
-    const closed = out && !ambiguous && !onto ? closedGroundAt(c, roomRects, ground) : undefined;
+    const closed = out && !ambiguous && !onto ? closedGroundAt(c, roomRects, ground, onUncertain) : undefined;
     // A door onto a pond leads nowhere a person can go: its outside end is no node at all, so the
     // edge joins nothing (the `""` end every reader already skips), and `onto` says why.
     const ends = onto || closed !== undefined ? between.map((n) => (n === EXTERIOR_NODE ? "" : n)) : between;
@@ -246,11 +247,14 @@ function closedGroundAt(
   c: Pick<AccessConnector, "host" | "at" | "_foot">,
   roomRects: ReadonlyMap<string, RoomBox>,
   ground: StoreyGround,
+  onUncertain?: () => void,
 ): string | undefined {
-  if (!c.host || !ground.mayClose()) return undefined;
-  const boxes = [...roomRects.values()];
-  const p = outwardProbe(c, (q) => boxes.some((b) => pointInRoomBox(q, b)))?.p;
-  return p && ground.closedAt(p);
+  if (!c.host || !ground.mayClose(!!onUncertain)) return undefined;
+  const p = outwardProbe(c, (q) => {
+    for (const box of roomRects.values()) if (pointInRoomBox(q, box)) return true;
+    return false;
+  })?.p;
+  return p && ground.closedAt(p, onUncertain);
 }
 
 /** The node a closed ground stands for in a graph ({@link accessDigraph}); no room's id holds a `#`. */
@@ -320,8 +324,12 @@ export function buildDoorAccessGraph(
   const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r)]));
   // Doors and cased openings are both connectors, doors first; then the runs a demolished wall
   // leaves open ({@link openRunsOf}, B3a), last, so a plan without one has the edges it had.
+  // The ground is memoised and shared with other readers. Only this graph's probes count.
+  let uncertain = false;
   const edges = pairLeaves(
-    connectorEdges(roomRects, [...doors, ...openings, ...openRuns], tol, clearAllowanceMm, "probe", ground),
+    connectorEdges(roomRects, [...doors, ...openings, ...openRuns], tol, clearAllowanceMm, "probe", ground, () => {
+      uncertain = true;
+    }),
     doors,
     balconyReader(rooms, ground.outdoors),
   );
@@ -332,7 +340,7 @@ export function buildDoorAccessGraph(
   // Reading the edges above triggers the lazy ground check only for doors that need it.
   const omitted = ground.closedGroundOmitted;
   if (omitted) graph.closed_ground_omitted = omitted;
-  if (ground.walledCourtsOmitted) graph.walled_courts_omitted = ground.walledCourtsOmitted;
+  if (uncertain) graph.walled_courts_omitted = "budget";
   return graph;
 }
 

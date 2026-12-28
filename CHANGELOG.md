@@ -15,6 +15,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   45 degrees, at a smooth joint where a jamb meets the wall at a steep slant, or where the
   opening crosses into a second wall.
 - In the repository only: The train and `release:ship` explain how to clear an edited review withdrawal. After tagging, a withdrawal holds ClawHub publication while channel checks and ZIP instructions continue. The local gate reads continued PowerShell commands after block comments containing quotes (RM9.678).
+- Standalone `lint()` and `archlang lint` now report `W_DOOR_OFF_WALL` for a missing host
+  wall. Validation, the review sheet, strict MCP compilation and the MCP viewer
+  keep one warning per affected door.
+- Access reports flag an unchecked courtyard only where a door could open onto one.
+  Lint coverage lists `walled-courts-budget` under reachability in that case.
+- The duplicate-seat fix now leaves a chair or stool in place if deleting seats could
+  break a `facing` reference or shift an automatic id onto a later written
+  furniture id.
+- Diagnostic spans from `/svg/` and `/dxf/` now include a leading byte order mark
+  in the source offsets, as they do in the CLI.
+- A pocket door less than a millimetre short of its run now says so. When a stair
+  opening extends beyond the cells checked for other roofs, the headroom warning
+  speaks only for the roof it measured.
 
 ### Changed
 

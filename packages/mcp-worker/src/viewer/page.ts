@@ -323,7 +323,9 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
       }
       const text = (r.content ?? []).find((c) => c.type === "text") as { text?: string } | undefined;
       const lint = JSON.parse(text?.text ?? "{}") as { diagnostics?: DiagnosticJson[] };
-      listDiagnostics("Lint findings", [...compileDiagnostics, ...(lint.diagnostics ?? [])], true);
+      // Standalone lint repeats the door warnings already in this drawing's compile result.
+      const findings = (lint.diagnostics ?? []).filter((d) => d.code !== "W_DOOR_OFF_WALL");
+      listDiagnostics("Lint findings", [...compileDiagnostics, ...findings], true);
     } catch {
       if (at !== display) return;
       listDiagnostics("Compile diagnostics (lint unavailable)", compileDiagnostics);

@@ -198,6 +198,15 @@ suite("a stair and its void", () => {
       expect(findings(src(hole))).toEqual([`${PAST}@s`]);
       expect(underRoof(src(hole), 1).s).toEqual({ ...height, past_line: true, past_mm: 500 });
     }
+    // A second roof covers just the far end of the void past the line, clear of the stair.
+    const corner = src(`void polygon (1000,500) (6000,500) (6000,1500) (4000,1500) (4000,3000) (1000,3000)
+    roof polygon (5000,300) (6500,300) (6500,1200) (5000,1200) rise down pitch 10 eaves 2000`);
+    expect(findings(corner)).toEqual([`${PAST}@s`]);
+    expect(underRoof(corner, 1).s).toEqual({ ...height, past_line: true, past_mm: 500 });
+    const warning = lint(corner).find((d) => d.code === PAST)!;
+    expect(warning.message).toContain("the void goes 500 mm past that line, where this roof gives no headroom.");
+    expect(warning.message).not.toContain("no headroom at all");
+
     // A stair redraw hands over the same opening as separate cells.
     const storeys = resolvePlan(src(widened)).levels.map((l) => l.ir);
     const upper = storeys[1]!;

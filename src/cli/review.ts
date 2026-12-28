@@ -20,7 +20,8 @@
 
 import { closedGroundNote } from "../../site-shared/closed-ground-note.js";
 import { resolvePlan } from "../resolve-full.js";
-import { compile, describe, describeLevel, diagnosticToJson, lint } from "../index.js";
+import { compile, describe, describeLevel, diagnosticToJson } from "../index.js";
+import { lintAfterCompile } from "../lint.js";
 import type { Diagnostic, DiagnosticJson, Scene, SceneNode, World } from "../index.js";
 import { arcExtremes, arcPieces } from "../geometry/arc.js";
 import { edgeConnector } from "../analyze/door-pair-spans.js";
@@ -433,7 +434,7 @@ export function reviewSheetAndWarnings(
   const onStorey = (d: Diagnostic): boolean => level === undefined || d.level === undefined || d.level === level;
   const raw: Array<{ d: Diagnostic; channel: ReviewMark["channel"] }> = [];
   for (const d of plain.diagnostics) if (d.severity === "warning" && onStorey(d)) raw.push({ d, channel: "compile" });
-  for (const d of lint(source, { world, includeExpectationReason: true }))
+  for (const d of lintAfterCompile(source, { world, includeExpectationReason: true }))
     if (d.severity === "warning" && onStorey(d)) raw.push({ d, channel: "lint" });
   const order = raw.map((x, i) => ({ ...x, i }));
   order.sort((a, b) => {

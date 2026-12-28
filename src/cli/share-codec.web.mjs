@@ -126,5 +126,6 @@ export async function decodePlanHashWeb(hash, opts = {}) {
   }
   const raw = await inflateCapped(input, opts.maxBytes ?? SHARE_INFLATE_CAP_BYTES);
   if (typeof raw === "string") return { ok: false, code: raw };
-  return { ok: true, source: new TextDecoder("utf-8").decode(raw) };
+  // Keep a leading BOM in the source, as Node does. Diagnostic spans count it.
+  return { ok: true, source: new TextDecoder("utf-8", { ignoreBOM: true }).decode(raw) };
 }

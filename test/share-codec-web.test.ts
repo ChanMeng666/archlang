@@ -54,6 +54,11 @@ describe.skipIf(!HAS_DEFLATE_RAW)("share-codec.web.mjs ↔ share-codec.mjs", () 
     expect(decodePlanHash(payload)).toBe(source);
   });
 
+  it("keeps a leading BOM in the string the compiler indexes", async () => {
+    const source = '\ufeffplan "厨房" { room at (0,0) size missing x 3000 }';
+    expect(await decodePlanHashWeb(encodePlanHash(source))).toEqual({ ok: true, source });
+  });
+
   it("keeps non-ASCII text intact", async () => {
     const source = 'plan "厨房 🏠" {\n  room at (0,0) size 4000x3000 label "Küche"\n}\n';
     expect(await decodePlanHashWeb(encodePlanHash(source))).toEqual({ ok: true, source });
