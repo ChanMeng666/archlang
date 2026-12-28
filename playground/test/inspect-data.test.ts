@@ -17,6 +17,20 @@ function inspect(source: string) {
   );
 }
 
+it("names the outside and the room named exterior separately in door properties", () => {
+  const { elements } = inspect(`plan "P" {
+    room id=exterior at (0,0) size 3000x4000 label "甲"
+    room id=b right-of exterior size 3000x4000 label "乙"
+    walls from rooms exterior 200 partition 100
+    door id=inner between exterior and b at center width 800
+    door id=front on b.top at center width 900
+  }`);
+  const ends = (id: string) =>
+    elements.find((e) => e.kind === "door" && e.id === id)?.rows.find((r) => r.name === "Connects")?.value;
+  expect(ends("inner")).toBe("甲 ↔ 乙");
+  expect(ends("front")).toBe("exterior ↔ 乙");
+});
+
 describe("inspection of the assembled building", () => {
   const src = riverside.replace("Riverside House", "河畔 · House");
   const r = adaptPlan(src);

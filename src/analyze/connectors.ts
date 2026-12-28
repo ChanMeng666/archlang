@@ -15,10 +15,9 @@ import { polygonEdges } from "../geometry/polygon.js";
 import { arcLength, arcParamAt, arcPointAt } from "../geometry/arc.js";
 import type { RoomBox } from "./rooms.js";
 import { edgeRoomPoints, edgeRoomProbes } from "../vertical.js";
-import { doorConnections, pointInRoomBox, roomRing, roomsAtPoint } from "./rooms.js";
+import { doorConnections, EXTERIOR_NODE, pointInRoomBox, roomRing, roomsAtPoint } from "./rooms.js";
 
-/** The synthetic graph node standing for the world outside the building. */
-export const EXTERIOR_NODE = "exterior";
+export { EXTERIOR_NODE };
 
 /**
  * Default mm subtracted from a door's *nominal* width to estimate its *clear*

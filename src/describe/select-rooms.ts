@@ -2,6 +2,7 @@
  * The room filter over a `describe()` summary: which rows of a finished {@link SceneSummary} belong to
  * the named rooms. It computes no fact; every row it keeps is the summary's own.
  */
+import { outsideConnectors } from "../../site-shared/outside-connectors.js";
 import type { FreedomElement, FreedomReport, SceneSummary } from "./types.js";
 
 /** Tally a {@link FreedomReport} bucket without fighting the placement unions. */
@@ -47,12 +48,14 @@ function recountFreedom(elements: FreedomElement[], walls: FreedomReport["walls"
  */
 export function describeRooms(s: SceneSummary, ids: readonly string[]): SceneSummary {
   const keep = new Set(ids);
-  const touches = (spaces: readonly string[]): boolean => spaces.some((x) => keep.has(x));
+  const outside = keep.has("exterior") ? outsideConnectors(s.access.edges) : undefined;
+  const touches = (spaces: readonly string[], out = false): boolean =>
+    spaces.some((x, i) => !(out && i === 0) && keep.has(x));
 
   const rooms = s.rooms.filter((r) => keep.has(r.id));
-  const doors = s.doors.filter((d) => touches(d.between));
+  const doors = s.doors.filter((d) => touches(d.between, outside?.has(d.id)));
   const windows = s.windows.filter((w) => w.room !== null && keep.has(w.room));
-  const openings = s.openings.filter((o) => touches(o.between));
+  const openings = s.openings.filter((o) => touches(o.between, outside?.has(o.id)));
   // Furniture is attributed by its declared `in <room>` clause — describe() carries no
   // position for it, so a fixture with no owning room cannot be tied to a kept room.
   const furniture = s.furniture.filter((f) => f.room !== undefined && keep.has(f.room));
@@ -80,7 +83,7 @@ export function describeRooms(s: SceneSummary, ids: readonly string[]): SceneSum
     access: {
       ...s.access,
       entrances: s.access.entrances.filter((id) => connectorIds.has(id)),
-      edges: s.access.edges.filter((e) => touches(e.between)),
+      edges: s.access.edges.filter((e) => touches(e.between, e.exterior)),
       rooms: s.access.rooms.filter((r) => keep.has(r.id)),
     },
     circulation:
