@@ -6,6 +6,7 @@ import { CATALOG_CATEGORIES, fixtureSpec } from "../src/fixtures-catalog.js";
 import { finish } from "../src/index.js";
 import { canonicalFixture } from "../src/elements/fixture-families.js";
 import { finishDigest, PARTLY } from "./helpers/finish-digest.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 import {
   world,
   NAMES,
@@ -28,39 +29,11 @@ import {
  * generated row of rooms.
  */
 
-suite("furnish — the corpus is not empty", () => {
-  it("some shipped example has an empty room the stage furnishes", () => {
-    const changed = NAMES.filter((n) => finish(srcOf(n), { world, only: "furnish" }).changed);
-    expect(changed.length).toBeGreaterThan(0);
-  }, 120000);
-
-  it("furnishes the flat's bedroom and bathroom, and names the hall it leaves empty", () => {
-    const r = finish(FLAT, { only: "furnish" });
-    expect(r.unresolved).toEqual([
-      {
-        stage: "furnish",
-        room: "r_hall",
-        scope: "outside-table",
-        reason:
-          '"r_hall" is outside the furnish table and was left empty — its use `hall` has no row there; add furniture yourself only if it should hold some',
-        span: { start: FLAT.indexOf("room id=r_hall"), end: FLAT.indexOf("\n  door id=d_bed") },
-      },
-    ]);
-    expect([...new Set(r.changes.map((c) => c.room))]).toEqual(["r_bed", "r_bath"]);
-    const words = r.changes.map((c) => c.text.split(" ")[1]);
-    expect(words).toEqual(expect.arrayContaining(["bed", "wc", "basin"]));
-    expect(r.source).not.toMatch(/furniture \w+ .*r_hall/);
-    expect(gainedBy(FLAT, r.source, undefined, r.unresolved)).toEqual([]);
-    expect(codes(FLAT, undefined).has("W_ROOM_NO_FIXTURE")).toBe(true);
-    expect(codes(r.source, undefined).has("W_ROOM_NO_FIXTURE")).toBe(false);
-  });
-});
-
-suite("furnish law — placement is relative: `against wall` or `in <room> anchor`, never `at (x,y)`", () => {
+suite("furnish law — placement is relative: `against wall`, `against <room>.<edge>` or `in <room> anchor`, never `at (x,y)`", () => {
   const FORM =
-    /^furniture \w+ (against wall \w+( segment \d+)? offset \d+ side (left|right) in \w+|in \w+ anchor [a-z-]+( flush)?( inset \d+)? size \d+x\d+ rotate (0|90|180|270))$/;
+    /^furniture \w+ (against wall \w+( segment \d+)? offset \d+ side (left|right) in \w+|against (\w+)\.(top|bottom|left|right) offset \d+( size 400x600)? in \4|in \w+ anchor [a-z-]+( flush)?( inset \d+)? size \d+x\d+ rotate (0|90|180|270))$/;
   for (const name of NAMES)
-    it(`${name}: every statement written is one of the two relative forms`, () => {
+    it(`${name}: every statement written is one of the three relative forms`, () => {
       for (const c of finish(srcOf(name), { world, only: "furnish" }).changes) {
         expect(c.text).toMatch(FORM);
         expect(c).toMatchObject({ stage: "furnish", kind: "added", statement: "furniture" });
@@ -127,10 +100,11 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
       .filter((u) => u.reason.includes(PARTLY))
       .map((u) => [u.room!, /requires — (.*?) missing/.exec(u.reason)![1]!]);
 
-  it("the agent-UX audit plan: the kitchen/living room's missing worktop and sofa are named; the bedrooms are furnished; the bathroom is silent", () => {
-    const src = readFileSync("test/finish-fixtures/agent-ux-prefinish.arch", "utf8");
-    expect(errorsOf(src)).toEqual([]);
-    for (const r of [finish(src, { only: "furnish" }), finish(src)]) {
+  for (const mode of ["furnish", "full"] as const)
+    it(`the agent-UX audit plan reports the missing worktop and sofa and furnishes the bedrooms (${mode})`, () => {
+      const src = readFileSync("test/finish-fixtures/agent-ux-prefinish.arch", "utf8");
+      expect(errorsOf(src)).toEqual([]);
+      const r = mode === "furnish" ? finish(src, { only: "furnish" }) : finish(src);
       expect([...new Set(r.changes.filter((c) => c.stage === "furnish").map((c) => c.room))]).toEqual([
         "r_bed1",
         "r_bed2",
@@ -149,8 +123,7 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
         furnitureLines(src).filter((l) => l.includes("in r_live")),
       );
       expect(r.unresolved.some((u) => u.room === "r_bath")).toBe(false);
-    }
-  });
+    });
 
   it("a living room with only a lamp is named; a bedroom with its bed is not; an empty kitchen is furnished", () => {
     const src = `plan "Lamp" {
@@ -195,22 +168,21 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
       `${pieces.map((p) => `  furniture ${p}\n`).join("")}  door id=d_bed`,
     );
 
-  it("a piece of the same family, or one the catalogue says serves the job, counts: no note", () => {
-    for (const [use, pieces] of [
-      ["living", ["couch in r_bed anchor center size 2000x900"]], // the `sofa` family
-      ["living", ["loveseat in r_bed anchor center size 1500x850"]], // serves `sofa`
-      ["bedroom", ["double_bed in r_bed anchor center size 1600x2000"]], // serves `bed`
-      ["bedroom", ["bunk_bed in r_bed anchor center size 1000x2000"]],
-      ["dining", ["table in r_bed anchor center size 1400x900"]], // serves `dining_table`
-      ["office", ["reception_desk in r_bed anchor center size 2400x900"]], // serves `desk`
-      ["bath", ["wc against wall w_bb offset 600 in r_bed", "sink against wall w_bb offset 1600 in r_bed"]],
-      ["wc", ["urinal against wall w_bb offset 600 in r_bed", "basin against wall w_bb offset 1600 in r_bed"]],
-    ] as const) {
+  for (const [use, pieces] of [
+    ["living", ["couch in r_bed anchor center size 2000x900"]], // the `sofa` family
+    ["living", ["loveseat in r_bed anchor center size 1500x850"]], // serves `sofa`
+    ["bedroom", ["double_bed in r_bed anchor center size 1600x2000"]], // serves `bed`
+    ["bedroom", ["bunk_bed in r_bed anchor center size 1000x2000"]],
+    ["dining", ["table in r_bed anchor center size 1400x900"]], // serves `dining_table`
+    ["office", ["reception_desk in r_bed anchor center size 2400x900"]], // serves `desk`
+    ["bath", ["wc against wall w_bb offset 600 in r_bed", "sink against wall w_bb offset 1600 in r_bed"]],
+    ["wc", ["urinal against wall w_bb offset 600 in r_bed", "basin against wall w_bb offset 1600 in r_bed"]],
+  ] as const)
+    it(`${use} accepts ${pieces.join(" + ")} from the same family or serving the same purpose`, () => {
       const src = holding(use, pieces);
       expect(errorsOf(src), pieces.join(" + ")).toEqual([]);
       expect(partly(finish(src, { only: "furnish" })), pieces.join(" + ")).toEqual([]);
-    }
-  });
+    });
 
   it("a `kitchen_sink` is not a basin: the catalogue zones it for the kitchen only", () => {
     const src = holding("bath", [
@@ -582,4 +554,38 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
       for (const [room] of named) expect(r.changes.some((c) => c.room === room)).toBe(false);
       expect(finishDigest(src, world)).toBe(FINISH_DIGESTS.get(name));
     }, 120000);
+});
+
+// Run the whole-corpus count after the per-example laws, with an independent call for every input.
+suite("furnish — the corpus is not empty", () => {
+  it("some shipped example has an empty room the stage furnishes", async () => {
+    await settleWorkerRpc();
+    const changed: string[] = [];
+    for (const name of NAMES) {
+      if (finish(srcOf(name), { world, only: "furnish" }).changed) changed.push(name);
+      await yieldToEventLoop();
+    }
+    expect(changed.length).toBeGreaterThan(0);
+  }, 120000);
+
+  it("furnishes the flat's bedroom and bathroom, and names the hall it leaves empty", () => {
+    const r = finish(FLAT, { only: "furnish" });
+    expect(r.unresolved).toEqual([
+      {
+        stage: "furnish",
+        room: "r_hall",
+        scope: "outside-table",
+        reason:
+          '"r_hall" is outside the furnish table and was left empty — its use `hall` has no row there; add furniture yourself only if it should hold some',
+        span: { start: FLAT.indexOf("room id=r_hall"), end: FLAT.indexOf("\n  door id=d_bed") },
+      },
+    ]);
+    expect([...new Set(r.changes.map((c) => c.room))]).toEqual(["r_bed", "r_bath"]);
+    const words = r.changes.map((c) => c.text.split(" ")[1]);
+    expect(words).toEqual(expect.arrayContaining(["bed", "wc", "basin"]));
+    expect(r.source).not.toMatch(/furniture \w+ .*r_hall/);
+    expect(gainedBy(FLAT, r.source, undefined, r.unresolved)).toEqual([]);
+    expect(codes(FLAT, undefined).has("W_ROOM_NO_FIXTURE")).toBe(true);
+    expect(codes(r.source, undefined).has("W_ROOM_NO_FIXTURE")).toBe(false);
+  });
 });

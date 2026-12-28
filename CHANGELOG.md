@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `finish` can now furnish an empty kitchen under `walls from rooms`. When a wall has no writable id, the kitchen fixtures name the room edge and their offsets along it.
 - For an opening on a room edge or between rooms, a bare offset such as `at 1500` can now suggest `at 1500 from start` and `at 1500 from end` when both placements fit. If no position on the host fits the width, `E_OPENING_NIB` can suggest a narrower width at the same centre (RM9.657).
 
 ## [1.81.0] - 2026-12-27
