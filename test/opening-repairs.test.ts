@@ -92,12 +92,30 @@ describe("an offset with no datum", () => {
     for (const f of d.fixes!) expect(errors(paste(long, f))).toEqual([]);
   });
 
-  it("never offers an end that leaves the opening in a wall or on a partition", () => {
-    for (const target of ["a.right at 1500", "a.top at 100"]) {
-      const d = refusal(plan("no end", pair(4000, `window on ${target} width 800`)), datum);
-      expect(d.fixes).toBeUndefined();
-      expect(d.hints?.join(" ")).toContain("Neither end");
-    }
+  const edge = "window on a.top at 1500 width 800";
+  const host = "wall id=w exterior thickness 200 { (0,0) (4000,0) }";
+  it.each([
+    [pair(4000, edge.replace("top", "right")), /partition/],
+    [pair(4000, edge).replace(walls, ""), /no wall/i],
+    [pair(4000, edge).replace(walls, host.replace("200", "200 status demolish")), /demolish/],
+    [pair(4000, edge).replace(walls, host + "\n" + host.replace("id=w", "id=z")), /several walls|more than one wall/i],
+    [
+      pair(4000, "door between a and b at 1500 width 800").replace(walls, walls + " { open between a and b }"),
+      /open between/,
+    ],
+  ] as const)("names the host problem instead of blaming the offset (%#)", (body, reason) => {
+    const d = refusal(plan("no host", body), datum);
+    const hint = d.hints?.join(" ");
+    expect(hint).toMatch(reason);
+    expect(hint).toContain("from start|end");
+    expect(hint).not.toContain("Neither end");
+    expect(d.fixes).toBeUndefined();
+  });
+
+  it("blames the offset only when both placements hit a junction", () => {
+    const d = refusal(plan("nibs", pair(4000, edge.replace("1500", "100"))), datum);
+    expect(d.fixes).toBeUndefined();
+    expect(d.hints?.join(" ")).toContain("Neither end fits this offset and width.");
   });
 
   it("a window between rooms is still a grammar error", () => {
@@ -150,12 +168,14 @@ describe("no position fits the written width", () => {
     const src = plan("end", pair(1300, "door between a and b at 550 from end width 1000"));
     const [out] = repairs(src, nib, "width 1000", ["width 700"]);
     expect(openingsOf(out!)[0]!.at.y).toBe(750);
+    expect(refusal(src, nib).hints?.join(" ")).toContain("at center width 900");
+    expect(errors(src.replace("at 550 from end width 1000", "at center width 900"))).toEqual([]);
     const double = (h: number) => plan("leaves", pair(h, "door double between a and b at center width 1800"));
     repairs(double(1800), nib, "width 1800", ["width 1400"]);
     expect(refusal(double(1700), nib).fixes).toBeUndefined();
   });
 
-  it("keeps a positive width that would snap to zero", () => {
+  it("withholds a sub-grid window below the minimum, even though 249.999 compiles", () => {
     const src = plan(
       "snap",
       "grid 500",
@@ -165,8 +185,53 @@ describe("no position fits the written width", () => {
       "wall partition thickness 500 { (1500,0) (1500,3000) }",
       "window on a.top at center width 2000",
     );
-    repairs(src, nib, "width 2000", ["width 249.999"]);
+    expect(refusal(src, nib).fixes).toBeUndefined();
+    expect(errors(src.replace("width 2000", "width 249.999"))).toEqual([]);
     refusal(src.replace("width 2000", "width 250"), nib);
+  });
+
+  const wide = "window on a.left at center width 1000";
+  it.each([
+    [1100, "210 from start"],
+    [405, "center"],
+    [699, "center"],
+  ] as const)("withholds a window below 300 mm on a %i mm run at %s", (height, position) => {
+    const d = refusal(plan("narrow", pair(height, wide.replace("center", position))), nib);
+    expect(d.hints?.join(" ")).toMatch(/no position.*width/i);
+    expect(d.fixes).toBeUndefined();
+  });
+
+  it("offers 300 mm exactly", () => {
+    repairs(plan("limit", pair(700, wide)), nib, "width 1000", ["width 300"]);
+  });
+
+  it("also reports the wider centred option without moving the door", () => {
+    const src = plan("off", pair(1100, "door between a and b at 300 from start width 800"));
+    const d = refusal(src, nib);
+    expect(d.fixes).toBeUndefined();
+    expect(d.hints?.join(" ")).toContain("at center width 700");
+    expect(errors(src.replace("at 300 from start width 800", "at center width 700"))).toEqual([]);
+    refusal(src.replace("at 300 from start width 800", "at center width 701"), nib);
+    const blocked = src.replace("width 800", "width 800\ndoor between a and b at center width 700");
+    expect(refusal(blocked, nib).hints?.join(" ")).not.toContain("at center width 700");
+  });
+
+  const neighbor = "window on a.left at center width 300";
+  it.each([wide + "\n" + neighbor, neighbor + "\n" + wide])("checks existing openings in either order (%#)", (body) => {
+    const d = refusal(plan("taken", pair(1100, body)), nib);
+    expect(d.fixes).toBeUndefined();
+    expect(d.hints?.join(" ")).not.toContain("width 700");
+  });
+
+  it("reserves a width suggestion once but ignores the opposite wall", () => {
+    const ds = errors(plan("twice", pair(1100, wide + "\n" + wide)));
+    expect(ds.map((d) => [d.code, d.fixes?.length])).toEqual([
+      [nib, 1],
+      [nib, undefined],
+    ]);
+    repairs(plan("apart", pair(1100, wide + "\n" + neighbor.replace("a.left", "b.right"))), nib, "width 1000", [
+      "width 700",
+    ]);
   });
 
   it("does not overwrite one width for every iteration", () => {
@@ -180,7 +245,7 @@ describe("no position fits the written width", () => {
   it.each([1099, 400])("no door suggestion below the default passage width on a %i mm run", (h) => {
     const d = refusal(plan("tight", pair(h, "door between a and b at center width 800")), nib);
     expect(d.fixes).toBeUndefined();
-    expect(d.hints?.join(" ")).toMatch(/no width|only|below|too narrow/i);
+    expect(d.hints?.join(" ")).toMatch(/no position.*width/i);
   });
 });
 
@@ -197,6 +262,7 @@ describe("edits belong to the opening's own frame and source", () => {
     repairs(src, nib, "width 800", ["width 700"]);
     const win = src.replace("door between a and b at center", "window on a.top at 1500");
     repairs(win, datum, "at 1500", ends("1500"));
+    expect(refusal(win, datum).hints?.every((h) => /local|component/.test(h))).toBe(true);
     const twice = src.replace("level 2 {", "level 2 { place Unit() as v at (0,0)\n");
     expect(errors(twice).map((d) => [d.code, d.fixes])).toEqual([
       [nib, undefined],

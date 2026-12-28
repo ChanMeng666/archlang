@@ -899,8 +899,10 @@ export const WHOLE = digestTable("WHOLE", [
     "table:helpers/rectilinear-rooms-law#INLINE_ROWS[inline:door-positions]",
   ],
 
+  // RM9.657 (was 05c53e9a): d5's bare offset gets two checked ends in compile and describe.
+  // Restoring that diagnostic and its search cost (1114 -> 1084 steps) restores the old digest.
   [
-    "05c53e9aad6a01848c5e726121f148d899dc288ea14b39545d46882742809bab",
+    "35546fbc5779a9b4c4f6f4ac888afadd9eb2b7a8a74b99f5d96072e191081585",
     "table:helpers/rectilinear-rooms-law#INLINE_ROWS[inline:door-refusals]",
   ],
 
