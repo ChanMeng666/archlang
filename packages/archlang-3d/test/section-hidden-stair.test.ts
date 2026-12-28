@@ -6,7 +6,7 @@ import { adaptPlan, drawView, MAX_VIEW_LOOKS, type ViewAsk } from "../src/index.
 import { collectMesh } from "../src/mesh/build.js";
 import type { Solid } from "../src/mesh/solids.js";
 import { sizeAdvice } from "../src/section/draw.js";
-import { bandsOf, rawEnvelope, type View, viewLooks } from "../src/section/envelope.js";
+import { bandsOf, type PreparedView, rawEnvelope, type View, viewLooks } from "../src/section/envelope.js";
 import { leftOutOf } from "../src/section/foot.js";
 import { hideStairs } from "../src/section/hidden.js";
 import { footedLooks, type Meter } from "../src/section/sloped.js";
@@ -253,6 +253,37 @@ function visible(solids: Solid[], view: View) {
 }
 
 describe("proof of complete cover", () => {
+  it("reserves both counts before handing off the cheaper two-wall drawing", () => {
+    // The ordinary count reaches the pair check with 96 reserved: 10 foot reads,
+    // 50 phase steps, 12 walk/setup, 4 tracks, 4 corners, 4 faces and 12 sweep
+    // steps. Its next 80 pairs plus the 14 still looks would exceed either cap.
+    // Hiding the flight costs 30 for the proof, 50 for its phases and 5 to
+    // preserve its marks. Only two walls remain, each entering and leaving once.
+    const reserved = 96 + 30 + 50 + 5 + 2 * 2;
+    const items = [FLIGHT, BACK, SCREEN];
+    const short: PreparedView = {};
+    const fit: PreparedView = {};
+    const meter: Meter = { work: 0, bands: [] };
+    expect(footedLooks(items, SOUTH, reserved - 1, meter, {}, short)).toBe(reserved);
+    expect(short.draw).toBeUndefined();
+    // Ordinary work uses 26 phase steps and three walk steps (no removals),
+    // then the proof spends its 85. The reserved wall walk has no moving band.
+    const observed = 10 + 26 + (3 + 4) + 4 + 4 + 4 + 12 + 85;
+    expect(meter.work).toBe(observed);
+    const paid: Meter = { work: 0, bands: [] };
+    const costs = {};
+    expect(footedLooks(items, SOUTH, reserved, paid, costs, fit)).toBe(reserved);
+    expect(paid.work).toBe(observed);
+    expect(paid.bands).toEqual([]);
+    // Two back faces over three stretches and two front faces over one.
+    expect(costs).toEqual({ wall: 2 * 3 + 2 });
+    expect(
+      fit.draw!()
+        .solids.map(({ s }) => s.key)
+        .sort(),
+    ).toEqual(["back", "front"]);
+  });
+
   it("never refuses at the original price, including a failed or incomplete proof", () => {
     // e958c28be's independent prices in the six directions/cuts below.
     const cases: [Solid[], number[]][] = [

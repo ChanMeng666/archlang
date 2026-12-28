@@ -10,7 +10,7 @@
  * the consent, not who runs this: a session that is not the coordinator stops here. It decides nothing the checklist asks a person
  * or an agent to judge; walk `.claude/commands/release-check.md` first. Then it:
  *   1. checks the PR (open, a `release/` branch of this repository into `main`, at that head, whose
- *      package.json version is newer than npm's, with a `reviewed <sha>` comment by the owner) and that
+ *      package.json version is newer than npm's, with a current `reviewed <sha>` comment by the owner) and that
  *      `main` is not red; waits for its checks; merges that exact head with a merge commit;
  *   2. waits for the merge commit's `ci.yml` push run and tags the commit the moment it is green;
  *   3. waits for `release.yml` and `publish-openvsx.yml` on the tag (their guards re-check everything);
@@ -27,6 +27,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { redMessage, readMainState } from "./main-red.mjs";
+import { approvedAt, withdrawalRefusal } from "./merge-train.mjs";
 
 const REPO = "ChanMeng666/archlang";
 const SHA = /^[0-9a-f]{40}$/;
@@ -64,6 +65,31 @@ export function ownersYes(body, version) {
   return undefined;
 }
 
+/** REST supplies updated_at, while the train treats an edited withdrawal as
+ * newer than any creation time. A collaborator may hold a release but cannot
+ * supply the owner's approval or cancel a hold by approving it. */
+function reviewRefusal(comments, sha) {
+  const decisions = comments
+    .filter((c) => c.author_association === "OWNER" || !/^reviewed /.test(c.body ?? ""))
+    .map((c) => ({
+      authorAssociation: c.author_association,
+      createdAt: c.created_at,
+      includesCreatedEdit: !!c.updated_at && c.updated_at !== c.created_at,
+      body: c.body,
+    }));
+  const hold = withdrawalRefusal(decisions, sha, "the release head");
+  if (hold) return hold;
+  // Check the exact owner line with the train's own parser. Withdrawals
+  // above already considered the entire thread, including other heads.
+  const approved = decisions.some((c) => c.authorAssociation === "OWNER" && approvedAt([c], sha));
+  return approved ? null : `no owner comment starts with "reviewed ${sha}"`;
+}
+
+function recheckReview(pr, sha, io) {
+  const refusal = reviewRefusal(commentsOf(pr, io), sha);
+  if (refusal) throw new Error(`PR #${pr} may not ship: ${refusal}`);
+}
+
 /** Why this PR may not ship, one line each; empty when it may. `pr` is a REST pull, `comments` its issue comments. */
 export function prRefusals(pr, comments, { sha, yes }) {
   const why = [];
@@ -76,10 +102,8 @@ export function prRefusals(pr, comments, { sha, yes }) {
   const version = /(\d+\.\d+\.\d+)$/.exec(pr.head?.ref ?? "")?.[1];
   if (version && ownersYes(pr.body, version) !== yes)
     why.push(`its body has no line \`Owner's yes for ${version}: "<the owner's words, as given to --yes>"\``);
-  const reviewed = comments.some(
-    (c) => c.author_association === "OWNER" && (c.body ?? "").split(/\r?\n/, 1)[0].trim() === `reviewed ${sha}`,
-  );
-  if (!reviewed) why.push(`no owner comment starts with "reviewed ${sha}"`);
+  const refusal = reviewRefusal(comments, sha);
+  if (refusal) why.push(refusal);
   return why;
 }
 
@@ -210,6 +234,8 @@ export async function merge({ pr, sha, yes }, io = IO) {
     throw new Error(
       main.red ? redMessage(main, "a fix PR, not a release") : `cannot tell whether main is red: ${main.why}`,
     );
+  // Approval can be withdrawn while CI runs, even if the head never moves.
+  recheckReview(pr, sha, io);
   const body = JSON.stringify({ sha, merge_method: "merge" });
   const done = JSON.parse(io.gh(["api", "-X", "PUT", `repos/${REPO}/pulls/${pr}/merge`, "--input", "-"], body));
   say(`merged as ${done.sha}`);
@@ -223,10 +249,12 @@ function tagCommit(tag, io) {
   return ref.object.type === "tag" ? api(`repos/${REPO}/git/tags/${ref.object.sha}`, io).object.sha : ref.object.sha;
 }
 
-export function tagRelease(tag, commit, io = IO) {
+export function tagRelease(tag, commit, io, { pr, sha }) {
   const at = tagCommit(tag, io);
   if (at !== undefined && at !== commit) throw new Error(`${tag} already exists at ${at}, not ${commit}`);
   if (at === undefined) {
+    // The merge commit has its own CI wait. The review names the PR head.
+    recheckReview(pr, sha, io);
     const body = JSON.stringify({ ref: `refs/tags/${tag}`, sha: commit });
     io.gh(["api", "-X", "POST", `repos/${REPO}/git/refs`, "--input", "-"], body);
   }
@@ -334,7 +362,7 @@ async function main(argv) {
   const { version, commit } = await merge(args);
   const tag = tagName(version);
   await waitRun(commit, "ci.yml", 40);
-  tagRelease(tag, commit);
+  tagRelease(tag, commit, IO, args);
   // Both start from the tag's push. The Marketplace run does not wait for npm, and neither waits for ClawHub.
   const results = await Promise.allSettled([
     waitRun(commit, "release.yml", 60),

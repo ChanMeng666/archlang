@@ -8,7 +8,7 @@
  */
 
 import { resolvePlan } from "../resolve-full.js";
-import { roundAway } from "../num-format.js";
+import { roundArea } from "../num-format.js";
 import { outlineRoomTotal } from "../analyze/room-union.js";
 import type { NorthDir, TitleNode } from "../ast.js";
 import { TITLE_FIELD_KEY } from "../ast.js";
@@ -100,8 +100,6 @@ function pairsJson(stmt: RWallsFromRooms): Pick<WallsFromRoomsJson, "open" | "be
   return { ...(open.length > 0 ? { open } : {}), ...(between.length > 0 ? { between } : {}) };
 }
 
-const r2 = (n: number): number => roundAway(n * 100) / 100;
-
 /** Rectangle corners of a resolved sized element, clockwise from top-left. */
 export function rectPolygon(x: number, y: number, w: number, h: number): PointJson[] {
   return rectRing({ x, y, w, h });
@@ -127,7 +125,7 @@ function buildEdges(access: AccessGraph): EdgeJson[] {
   for (const e of access.edges) {
     if (e.ambiguous || e.between[0] === "" || e.between[1] === "") continue;
     edges.push({
-      from: e.between[0],
+      from: e.exterior ? "exterior" : e.between[0],
       to: e.between[1],
       via: e.kind,
       type: e.exterior ? "front" : "interior",
@@ -250,7 +248,7 @@ export function resolvedToJson(
 
   const rooms = roomEls.map((r): RoomJson & { id: string } => {
     const uses = [...roomUses(r)];
-    const area = r2(roomAreaMm2(r) / 1_000_000);
+    const area = roundArea(roomAreaMm2(r));
     return {
       id: r.id,
       ...(r.label !== undefined ? { label: r.label } : {}),

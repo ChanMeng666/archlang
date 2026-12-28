@@ -5,7 +5,7 @@
  */
 
 import { type AccessEdge, type AccessGraph, EXTERIOR_NODE, type RoomBox } from "../analyze.js";
-import { accessDigraph, accessGraphOf } from "./access-graph.js";
+import { accessDigraph, accessGraphOf, edgeNodes } from "./access-graph.js";
 import { isOutsideNode } from "./outside-node.js";
 import { reachFrom } from "./reach-from.js";
 import { doorFacesBalcony } from "./storey-walk.js";
@@ -68,7 +68,7 @@ export function entranceWays(graph: AccessGraph, inp: EntranceInputs): EntranceW
   const out: EntranceWay[] = [];
   for (const e of graph.edges) {
     if (!ids.has(e.doorId)) continue;
-    const room = e.between[0] === EXTERIOR_NODE ? e.between[1] : e.between[0];
+    const room = edgeNodes(e)[0] === EXTERIOR_NODE ? e.between[1] : e.between[0];
     const c = edgeConnector(e, connectors);
     out.push({
       doorId: e.doorId,

@@ -10,6 +10,8 @@
  * runs on top of `describe()` plus the walls and opening hosts of the same resolve
  * (`describeWithAutoIds`'s `fabric`), so it inherits the same purity, determinism and
  * never-throw contract. Every loop is one pass per element list with map lookups.
+ * Before reading a changed room's outline for the text, charge its curve count to the
+ * active step meter. Each side of a pair contributes at most one outline.
  *
  * Pure, synchronous, deterministic. It never throws on bad input: a side that fails
  * to resolve yields `{ ok: false, …empty… }`.
@@ -20,9 +22,14 @@
  * consumes `PlanDiff` verbatim.
  */
 
-import { roundAway } from "./num-format.js";
+import { outsideConnectors } from "../site-shared/outside-connectors.js";
+import { reportedSpaces } from "./analyze/access-graph.js";
+import { EXTERIOR_NODE } from "./analyze/rooms.js";
+import { roomAreaMm2, roomCurveCount } from "./geometry/room-ring.js";
+import { chargeSteps } from "./expr.js";
+import { roundArea, roundAway } from "./num-format.js";
 import type { DescribeOptions, DiffHostFact, DiffWallFact, RoomSummary, SceneSummary } from "./describe.js";
-import { autoRoomIdsOf, describeWithAutoIds } from "./describe/diff-summary.js";
+import { diffRoomsOf, describeWithAutoIds } from "./describe/diff-summary.js";
 import { indexStatements } from "./analyze/depends.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { type DiffFabric, diffFabricOf } from "./describe/fabric.js";
@@ -172,8 +179,8 @@ function uniqueLabels(rooms: RoomSummary[]): Set<string> {
 function matchRooms(
   before: RoomSummary[],
   after: RoomSummary[],
-  autoBefore: ReadonlySet<string>,
-  autoAfter: ReadonlySet<string>,
+  roomsBefore: StoreySide["rooms"],
+  roomsAfter: StoreySide["rooms"],
 ): Array<[RoomSummary | null, RoomSummary | null]> {
   const pairs: Array<[RoomSummary | null, RoomSummary | null]> = [];
   const unmatchedAfter = new Map(after.map((r) => [r.id, r]));
@@ -182,11 +189,11 @@ function matchRooms(
   // a new "Bedroom" is a relabel plus an add, not a swap). Authored-on-both is a property of
   // the pair, read identically from either side.
   const authoredAfter = new Map<string, RoomSummary>();
-  for (const b of after) if (!autoAfter.has(b.id)) authoredAfter.set(b.id, b);
+  for (const b of after) if (roomsAfter.get(b.id)?._idAuthored) authoredAfter.set(b.id, b);
   const partner = new Map<RoomSummary, RoomSummary>();
   const claimed = new Set<RoomSummary>();
   for (const a of before) {
-    const b = autoBefore.has(a.id) ? undefined : authoredAfter.get(a.id);
+    const b = roomsBefore.get(a.id)?._idAuthored ? authoredAfter.get(a.id) : undefined;
     if (!b) continue;
     partner.set(a, b);
     claimed.add(b);
@@ -345,8 +352,12 @@ function wallLength(w: DiffWallFact): number {
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** `a and b`, `exterior and a`, or `nothing`: the spaces as `describe()` names them. */
-const spacesPhrase = (s: readonly string[]) => (s.length === 0 ? "nothing" : s.join(" and "));
+/** @internal Both diff and impact spell the outside as usual and qualify a room of the same name. */
+export function spacesPhrase(s: readonly string[] | undefined): string {
+  if (!s?.length) return "nothing";
+  const name = (id: string) => (id === EXTERIOR_NODE ? "exterior" : id === "exterior" ? 'room "exterior"' : id);
+  return s.map(name).join(" and ");
+}
 
 /** `A`, `A and B`, `A, B and C`. */
 const listPhrase = (s: readonly string[]) =>
@@ -534,7 +545,7 @@ const goneWall = (key: string): string => `${key} (removed)`;
 function renamedOpenings(
   before: readonly OpeningLike[],
   after: readonly OpeningLike[],
-  hosts: Pick<HostSides, "before" | "after" | "roomAfter">,
+  hosts: HostSides,
 ): Map<string, string> {
   const out = new Map<string, string>();
   const alone = (
@@ -564,8 +575,8 @@ function renamedOpenings(
   };
   const joins = (ids: readonly string[]): string => JSON.stringify([...ids].sort());
   pair(
-    (o) => joins(spacesOf(o).map(hosts.roomAfter)),
-    (o) => joins(spacesOf(o)),
+    (o) => joins(pairedSpaces(hosts.spaces.before(o), hosts)),
+    (o) => joins(hosts.spaces.after(o)),
   );
   pair(
     (o) => hosts.before.get(o.id)?.place,
@@ -634,8 +645,20 @@ function diffWalls(
   return out;
 }
 
-/** The spaces an opening joins: a door's or cased opening's `between`, a window's room. */
-const spacesOf = (o: OpeningLike): string[] => o.between ?? (o.room ? [o.room] : []);
+/** Read the outside as a private node on each side, before pairing rooms or opening ids.
+ * A window names only its room. Only a storey with a room named exterior needs the edge index. */
+function spacesOf(s: StoreySide["summary"]): (o: OpeningLike) => string[] {
+  const outside = Object.hasOwn(s.input_graph, "exterior") ? outsideConnectors(s.access.edges) : undefined;
+  return (o) => {
+    if (!o.between) return o.room ? [o.room] : [];
+    if (o.between[0] !== "exterior" || (outside && !outside.has(o.id))) return o.between;
+    return o.between.length === 1 ? [EXTERIOR_NODE] : [EXTERIOR_NODE, o.between[1]!];
+  };
+}
+
+const pairedSpaces = (spaces: string[], hosts: HostSides) =>
+  spaces.map((id) => (id === EXTERIOR_NODE ? id : hosts.roomAfter(id)));
+
 const sameSpaces = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 
@@ -650,6 +673,7 @@ interface OpeningLike {
 
 /** Both sides' opening hosts, and how each side names a wall key. */
 interface HostSides {
+  spaces: { before: (o: OpeningLike) => string[]; after: (o: OpeningLike) => string[] };
   before: ReadonlyMap<string, DiffHostFact>;
   after: ReadonlyMap<string, DiffHostFact>;
   wallName: { before: (key: string | null) => string; after: (key: string | null) => string };
@@ -689,14 +713,11 @@ function diffOpenings(
     const hostMoved =
       renamed === undefined &&
       ((wallA === null ? null : hosts.wallAfter(wallA)) !== wallB || ha?.relation !== hb?.relation);
-    const sa = spacesOf(a);
-    const sb = spacesOf(b);
+    const sa = hosts.spaces.before(a);
+    const sb = hosts.spaces.after(b);
     // Compared through the room pairing: under a shifted auto-id the same id names another
     // room, so a before-side room id is read as its after-side partner's.
-    const spacesMoved = !sameSpaces(
-      sa.map((id) => hosts.roomAfter(id)),
-      sb,
-    );
+    const spacesMoved = !sameSpaces(pairedSpaces(sa, hosts), sb);
     const extra: Partial<OpeningChange> = {
       ...(hostMoved
         ? {
@@ -715,7 +736,7 @@ function diffOpenings(
         change: "resized",
         widthBeforeMm: a.width,
         widthAfterMm: b.width,
-        between: b.between,
+        between: b.between ? sb : undefined,
         ...extra,
       });
     else if (hostMoved || spacesMoved)
@@ -753,6 +774,16 @@ export interface AreaFact {
   net_area_m2?: number;
 }
 
+/** @internal A change keeps the measurements of the actual pair, even if its ids shifted.
+ *  Only the published hundredths enter the structured report. */
+export interface RoomPair {
+  before?: AreaFact;
+  after?: AreaFact;
+  beforeMm2?: number;
+  afterMm2?: number;
+  relabeled?: true;
+}
+
 /**
  * @internal The areas behind a diff (RM9.46), for `impact --json`, all `describe()`'s own figures
  * (rounded to 0.01 m²) off the lowest storey, as `changed[]` reads it:
@@ -774,7 +805,7 @@ export interface AreaFact {
  * - `storey`: the same for one level, on demand (RM9.504).
  */
 export interface DiffAreas {
-  pairs: Map<RoomChange, { before?: AreaFact; after?: AreaFact; relabeled?: true }>;
+  pairs: Map<RoomChange, RoomPair>;
   rooms: { before: Map<string, AreaFact>; after: Map<string, AreaFact> };
   totals: { before: AreaFact; after: AreaFact };
   wallRows: Map<string, WallChange>;
@@ -810,8 +841,8 @@ export const areaDelta = (before: number, after: number): number => r2(after - b
 
 /** What {@link diffStorey} reads of one storey of one side. */
 interface StoreySide {
-  summary: Pick<SceneSummary, "rooms" | "doors" | "windows" | "openings" | "totals">;
-  autoRoomIds: ReadonlySet<string>;
+  summary: Pick<SceneSummary, "rooms" | "doors" | "windows" | "openings" | "totals" | "input_graph" | "access">;
+  rooms: ReturnType<typeof diffRoomsOf>;
   fabric: DiffFabric;
 }
 
@@ -820,11 +851,11 @@ interface StoreySide {
  *  With `areas`, also fills in the areas and pairs behind them ({@link DiffAreas}). */
 function diffStorey(
   base: Pick<PlanDiff, "rooms" | "openings" | "walls">,
-  { summary: before, autoRoomIds: autoBefore, fabric: fabricBefore }: StoreySide,
-  { summary: after, autoRoomIds: autoAfter, fabric: fabricAfter }: StoreySide,
+  { summary: before, rooms: roomsBefore, fabric: fabricBefore }: StoreySide,
+  { summary: after, rooms: roomsAfter, fabric: fabricAfter }: StoreySide,
   areas?: DiffAreas,
 ): { pairs: ReturnType<typeof matchRooms>; changedRooms: ReadonlyMap<string, string> } {
-  const pairs = matchRooms(before.rooms, after.rooms, autoBefore, autoAfter);
+  const pairs = matchRooms(before.rooms, after.rooms, roomsBefore, roomsAfter);
   if (areas) {
     areas.totals = { before: totalArea(before), after: totalArea(after) };
     for (const [side, rooms] of [
@@ -833,13 +864,21 @@ function diffStorey(
     ] as const)
       for (const r of rooms) if (!side.has(r.id)) side.set(r.id, roomArea(r));
   }
+  function measured(rooms: StoreySide["rooms"], id: string): number {
+    const room = rooms.get(id)!;
+    chargeSteps(roomCurveCount(room));
+    return roomAreaMm2(room);
+  }
   for (const [a, b] of pairs) {
     const pushed = base.rooms.length;
     pushRoomChange(a, b);
-    if (areas && base.rooms.length > pushed)
-      areas.pairs.set(base.rooms[pushed]!, {
+    const row = base.rooms[pushed];
+    if (areas && row)
+      areas.pairs.set(row, {
         ...(a ? { before: roomArea(a) } : {}),
         ...(b ? { after: roomArea(b) } : {}),
+        ...(a && row.areaBeforeM2 !== undefined ? { beforeMm2: measured(roomsBefore, a.id) } : {}),
+        ...(b && row.areaAfterM2 !== undefined ? { afterMm2: measured(roomsAfter, b.id) } : {}),
         ...(a && b && (a.label ?? "") !== (b.label ?? "") ? { relabeled: true as const } : {}),
       });
   }
@@ -887,6 +926,7 @@ function diffStorey(
   const renames = renamedWalls(fabricBefore.walls, fabricAfter.walls);
   for (const [from, to] of renumbered) renames.set(from, to ?? goneWall(from));
   const hosts: HostSides = {
+    spaces: { before: spacesOf(before), after: spacesOf(after) },
     wallAfter: (key) => renames.get(key) ?? key,
     roomAfter: (id) => pairedAfter.get(id) ?? id,
     before: fabricBefore.hosts,
@@ -932,7 +972,7 @@ function storeyDiffs(
   const read = (s: typeof a, level: number): StoreySide | undefined => {
     const summary = s.summary.levels?.find((l) => l.level === level);
     const ir = s.resolved.levels.find((l) => l.level === level)?.ir;
-    return summary && ir && { summary, autoRoomIds: autoRoomIdsOf(ir), fabric: diffFabricOf(ir) };
+    return summary && ir && { summary, rooms: diffRoomsOf(ir), fabric: diffFabricOf(ir) };
   };
   return (level) => {
     const [sa, sb] = [read(a, level), read(b, level)];
@@ -947,7 +987,8 @@ function storeyDiffs(
 /**
  * @internal {@link diffPlans} with each side read under its own options: `arch impact --against`
  * resolves each file's `import`s against its own directory. With `areas`, also fills in the
- * areas behind the diff ({@link DiffAreas}) when both sides resolve. Not public API.
+ * areas behind the diff ({@link DiffAreas}) when both sides resolve and retains EXTERIOR_NODE
+ * on paired openings for impact's dependency walk. Not public API.
  */
 export function diffSides(
   sourceA: string,
@@ -1006,7 +1047,7 @@ export function diffSides(
 
   const name = (id: string, label?: string) => nameOrId({ id, label });
   const mm = (v: number) => `${roundAway(v)} mm`;
-  const m2 = (v: number) => `${v.toFixed(1)} m²`;
+  const m2 = (mm2: number) => `${roundArea(mm2, 10).toFixed(1)} m²`;
 
   // A room's circulation is compared against its MATCHED room (the pairing above), not
   // whatever room holds the same id on the other side: under a shifted auto-id the same id
@@ -1057,17 +1098,18 @@ export function diffSides(
   }
 
   for (const r of base.rooms) {
-    if (r.change === "added") base.summary.push(`Added ${name(r.id, r.label)} (${m2(r.areaAfterM2!)})`);
-    else if (r.change === "removed") base.summary.push(`Removed ${name(r.id, r.label)} (${m2(r.areaBeforeM2!)})`);
+    const pair = own.pairs.get(r)!;
+    if (r.change === "added") base.summary.push(`Added ${name(r.id, r.label)} (${m2(pair.afterMm2!)})`);
+    else if (r.change === "removed") base.summary.push(`Removed ${name(r.id, r.label)} (${m2(pair.beforeMm2!)})`);
     else if (r.change === "relabeled") base.summary.push(`Relabeled ${r.id} to "${r.label ?? ""}"`);
     else if (r.change === "moved") base.summary.push(`Moved ${name(r.id, r.label)} ${offsetPhrase(r.offset!)}`);
     else if (r.change === "reshaped") base.summary.push(`Reshaped ${name(r.id, r.label)} (same area, same extent)`);
     else {
-      const delta = r.areaAfterM2! - r.areaBeforeM2!;
+      const delta = pair.afterMm2! - pair.beforeMm2!;
       const edge = Object.entries(r.edges!).reduce((m, e) => (Math.abs(e[1]) > Math.abs(m[1]) ? e : m));
       const edgeNote =
         Math.abs(edge[1]) > EDGE_EPS_MM ? `; ${edge[0]} edge ${edge[1] > 0 ? "+" : ""}${mm(edge[1])}` : "";
-      base.summary.push(`${name(r.id, r.label)} ${delta >= 0 ? "+" : ""}${m2(delta)}${edgeNote}`);
+      base.summary.push(`${name(r.id, r.label)} ${delta >= 0 ? "+" : "-"}${m2(Math.abs(delta))}${edgeNote}`);
     }
   }
   for (const o of base.openings) {
@@ -1087,7 +1129,12 @@ export function diffSides(
         base.summary.push(`${who} re-hosted: ${host}`);
       }
       if (o.betweenBefore !== undefined)
-        base.summary.push(`${who} joins ${spacesPhrase(o.betweenBefore)} → ${spacesPhrase(o.between ?? [])}`);
+        base.summary.push(`${who} joins ${spacesPhrase(o.betweenBefore)} → ${spacesPhrase(o.between)}`);
+      // Only diffPlans publishes these arrays. Added and removed rows already have the wire spelling.
+      if (!areas) {
+        if (o.betweenBefore) o.betweenBefore = reportedSpaces(o.betweenBefore);
+        if (o.between) o.between = reportedSpaces(o.between);
+      }
     }
   }
   const numbered = numberedNote(base.openings);
@@ -1116,7 +1163,7 @@ export function diffSides(
     else base.summary.push(`${capitalise(w.name)} thickness ${mm(w.thicknessBeforeMm!)} → ${mm(w.thicknessAfterMm!)}`);
   }
   // The roof sections' sentences, appended after the walls' the same way.
-  for (const r of base.roofs) base.summary.push(`${capitalise(roofName("roof", r))}: ${roofDetail(r)}`);
+  for (const r of base.roofs) base.summary.push(`${capitalise(roofName("roof", r))}: ${roofDetail(r, roofs)}`);
   for (const w of base.roofWindows)
     base.summary.push(`${capitalise(roofName("roof window", w))}: ${roofWindowDetail(w, roofs)}`);
   if (base.roofsOmitted) base.summary.push("Roofs and roof windows not compared (comparison budget exhausted)");

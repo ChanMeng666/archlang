@@ -115,7 +115,8 @@ export const SCENE_AND_STEPS = digestTable("SCENE_AND_STEPS", [
   ["98976085baa5bae6a23d56e913d2acc8883f001886140fcb1ccd86d43bd76f66", "examples/townhouse.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 0a527272). net room stamps and basis note (was 1582b227)
-  ["1897d72e731c10620c21b0411d9df4311f1e3853f4a34f3b90506c61251e70a7", "examples/transit-hall.arch"],
+  // RM9.651: 65.475 m² rounds to 65.48 in the unpaid zone and adds 0.01 to both totals (was 1897d72e).
+  ["75872528432a67f75681f7fea3e7db5bc4282c3420f3ee2258ce02bd260d6338", "examples/transit-hall.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was fde437a0). RM9.516: a default sill is marked `sill_default` (was 19abef79). net room stamps and basis note (was 3fe759c1); SR7.38 (was 6b783a64; thickness figure outside its unchained wall); new example (S2): no rectilinear room; `centreline_at`, see test/byte-identity-baseline.ts; RM1.3a, see test/byte-identity-baseline.ts; RM1.2a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 9be220d7)
   ["50eab83ee3bbaf1ded43c18c3a55f2e5a6d0746e1e3f93421e98642ca8d14896", "examples/turning-stair.arch"],

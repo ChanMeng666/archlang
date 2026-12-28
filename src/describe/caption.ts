@@ -21,7 +21,7 @@ import { roomCurveCount, roomEdges } from "../geometry/room-ring.js";
 import { VERTEX_EPS } from "../geometry/polygon.js";
 import { segmentsOfWall } from "../geometry.js";
 import type { RDoor, ResolvedPlan, ROpening, ROutdoor, RRoom } from "../ir.js";
-import { fmt2 } from "../num-format.js";
+import { roundArea } from "../num-format.js";
 import { r2 } from "./shared.js";
 import type { RoomSummary, SceneSummary } from "./types.js";
 import type { SceneNode } from "../scene.js";
@@ -134,7 +134,7 @@ const roomsText = (n: number): string => `${n} room${n === 1 ? "" : "s"}`;
  * Bedroom (12 m²); 3 doors, 3 windows, entrance via d_main.`
  *
  * Composed **only** from already-computed summary fields, in the summary's own
- * (source) order, so it is byte-stable. Numbers route through {@link fmt2}. Long
+ * (source) order, so it is byte-stable. Areas use the published rows and totals. Long
  * plans list the first {@link CAPTION_ROOM_CAP} rooms then "and N more" so the
  * sentence stays bounded. `describe()` prints it as `summary.caption`; the accessible SVG's
  * `<desc>` is the same sentence with the same figures, its ids said in words
@@ -147,7 +147,7 @@ const roomsText = (n: number): string => `${n} room${n === 1 ? "" : "s"}`;
  */
 export function buildCaption(s: CaptionInput, basis?: CaptionAreaBasis, buildingWalled = basis?.allWalled): string {
   const area = (m2: number, walled = basis?.allWalled, rooms = s.totals.rooms): string =>
-    `${fmt2(m2)} m²${basis && rooms > 0 ? (walled ? " to wall centrelines" : " on room outlines") : ""}`;
+    `${m2} m²${basis && rooms > 0 ? (walled ? " to wall centrelines" : " on room outlines") : ""}`;
   const named = s.plan ? `"${s.plan}" — a` : "A";
   let list = "";
   if (s.rooms.length > 0) {
@@ -155,7 +155,7 @@ export function buildCaption(s: CaptionInput, basis?: CaptionAreaBasis, building
     const parts = shown.map((r) => {
       const figure =
         basis && r.net_area_m2 !== undefined
-          ? `${fmt2(r.net_area_m2)} m²${r.net_area_m2 === r.area_m2 ? "" : " net"}`
+          ? `${r.net_area_m2} m²${r.net_area_m2 === r.area_m2 ? "" : " net"}`
           : area(r.area_m2, basis?.walled.has(r.id));
       // `label ""` draws no name (`room.render`), so the room goes by its id here too.
       return `${nameOrId(r)} (${figure})`;
@@ -195,8 +195,8 @@ export function buildCaption(s: CaptionInput, basis?: CaptionAreaBasis, building
 export function roomAreaFigures(r: RRoom, bands: readonly NetAreaBand[]): Pick<RoomSummary, "area_m2" | "net_area_m2"> {
   const net = memoRoomNetAreaMm2(r, bands);
   return {
-    area_m2: r2(roomAreaMm2(r) / 1_000_000),
-    ...(net === undefined ? {} : { net_area_m2: r2(net / 1_000_000) }),
+    area_m2: roundArea(roomAreaMm2(r)),
+    ...(net === undefined ? {} : { net_area_m2: roundArea(net) }),
   };
 }
 

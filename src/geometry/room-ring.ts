@@ -68,7 +68,7 @@ export function roomCurveCount(r: RoomShape): number {
 /**
  * A room's floor area in mm² — the ONE expression every area reader shares
  * (`describe().rooms[].area_m2`, the room schedule, Plan JSON, the too-small lint, the
- * drawn area label). A rectangle keeps the exact historical product; a polygon is
+ * drawn area label). A rectangle uses its side lengths. A polygon is
  * measured by the shoelace formula, which is exact (not sampled) for any simple ring; a
  * circle by πR², exact.
  */
@@ -84,7 +84,15 @@ export function roomAreaMm2(r: Omit<RoomShape, "at">): number {
     const origin = edgeStart(r.edges[0]!);
     return Math.abs(loopAreaFrom(r.edges, origin.x, origin.y));
   }
-  return r.poly ? polygonArea(r.poly) : r.size.w * r.size.h;
+  if (r.poly) return polygonArea(r.poly);
+  // Recover whole mm² from integer tenths of a millimetre: 6250 * 4458.4
+  // falls just below 27,865,000 in binary. Keep the original product for
+  // finer lengths, unsafe products and fractional mm² (including lint ties).
+  const { w, h } = r.size;
+  const x = w * 10;
+  const y = h * 10;
+  const product = x * y;
+  return x % 1 || y % 1 || product % 100 || !Number.isSafeInteger(product) ? w * h : product / 100;
 }
 
 /** The floor's exact extent: a circle's centre ± radius, the ring's extreme coordinates, or `at`/`size`. */

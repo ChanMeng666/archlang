@@ -26,7 +26,7 @@ import { homedir } from "node:os";
 import { basename, dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Words of one command: no pattern below crosses a newline or a separator (`bareOf` joins continued lines).
+// Words of one command: no pattern below crosses a newline or a separator (join continued lines first).
 const GAP = String.raw`[^\S\n]+`;
 const WORD = String.raw`[^\s;&|]`;
 /** npm's options that take the next word as their value, those a command here is likely to carry. */
@@ -135,7 +135,16 @@ function repoId(dir) {
 /** Heredoc bodies are data, not commands. */
 export const dropHeredocs = (command) => command.replace(/<<-?\s*['"]?\w+['"]?[\s\S]*$/, "");
 /** A quoted string: double quotes (a backslash escapes) or single. */
-const QUOTED = /"(?:\\.|[^"\\])*"|'[^']*'/g;
+const QUOTED = /"(?:\\.|[^"\\])*"|\$'(?:\\[\s\S]|[^'\\])*'|'[^']*'/g;
+
+/** The closing quote of Bash's $'...' (an escaped apostrophe is data). */
+function ansiEnd(text, start) {
+  for (let i = start + 2; i < text.length; i++) {
+    if (text[i] === "\\") i++;
+    else if (text[i] === "'") return i;
+  }
+  return -1;
+}
 
 /**
  * For `text`, read left to right: where the PowerShell here-string opened at `i` (`@"` or `@'`
@@ -172,11 +181,46 @@ function dropHereStrings(command) {
   return out + command.slice(from);
 }
 
-/** Invocations, not mentions: heredoc bodies dropped, every quoted string emptied, a continued line joined. */
-const bareOf = (command) =>
-  dropHereStrings(dropHeredocs(command))
-    .replace(QUOTED, '""')
-    .replace(/[\\`]\r?\n/g, "  ");
+/** An escaped newline vanishes, including in the middle of a word. Do this
+ * before the cheap prefilters and the launcher split, so they see the same
+ * command. Leave escaped escapes, single-quoted data and comments alone.
+ * A launcher passes its quoted script through this again as a command. */
+function joinLines(text, shell) {
+  if (!/[\\`]\r?\n/.test(text)) return text;
+  let from = 0;
+  let out = "";
+  let quote = "";
+  const hereStringEnd = hereStrings(text);
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (!quote && c === "@" && shell !== "Bash") {
+      const end = hereStringEnd(i);
+      if (end >= 0) i = end - 1;
+    } else if (!quote && c === "$" && text[i + 1] === "'" && shell === "Bash") {
+      const end = ansiEnd(text, i);
+      if (end < 0) break;
+      i = end;
+    } else if (c === quote) quote = "";
+    else if (quote === "'") continue;
+    else if ((c === "\\" && shell !== "PowerShell") || (c === "`" && shell !== "Bash")) {
+      const end = text[i + 1] === "\r" ? i + 2 : i + 1;
+      if (text[end] === "\n") {
+        out += text.slice(from, i);
+        i = end;
+        from = end + 1;
+      } else if (c === text[i + 1] || /["']/.test(text[i + 1])) i++;
+    } else if (!quote && (c === "'" || c === '"')) quote = c;
+    else if (!quote && c === "#" && (!i || /[\s;&|()]/.test(text[i - 1]))) {
+      const end = text.indexOf("\n", i);
+      if (end < 0) break;
+      i = end;
+    }
+  }
+  return out + text.slice(from);
+}
+
+/** Invocations, not mentions: heredoc bodies dropped, every quoted string emptied. */
+const bareOf = (command) => dropHereStrings(dropHeredocs(command)).replace(QUOTED, '""');
 
 /**
  * The simple commands of `text`, best effort, each `{ at, words, orBefore }`: `at` is where its
@@ -222,7 +266,7 @@ export function shellCommands(text) {
       i = here - 1;
     } else if (c === "'" || (c === "$" && text[i + 1] === "'")) {
       const from = c === "$" ? i + 2 : i + 1;
-      const j = text.indexOf("'", from);
+      const j = c === "$" ? ansiEnd(text, i) : text.indexOf("'", from);
       if (j < 0) {
         add(text.slice(i), false, i);
         break;
@@ -323,6 +367,10 @@ const quotedTexts = (words) => words.filter((w) => w.quoted).map((w) => w.text);
  * (`-Message 'ran npm test'`).
  */
 function startsHeavy(text) {
+  return lineReadings(text).some(startsHeavyCommand);
+}
+
+function startsHeavyCommand(text) {
   const bare = bareOf(text);
   const at = Math.min(...HEAVY.map(([re]) => bare.search(re)).filter((i) => i >= 0));
   if (!Number.isFinite(at)) return false;
@@ -346,22 +394,8 @@ function suiteOf(words) {
   return name === "tsx" && words.slice(1).some((w) => commandName(w.text) === "e2e.ts") ? ["tsx e2e.ts"] : [];
 }
 
-/**
- * What one simple command runs that the hook must read, as command texts: `[]` for an ordinary
- * command. After `$x =`, `X=1`, `.` and the prefix commands in `PREFIX`:
- * - a shell with a `-c` option (`bash -o pipefail -c '…'`): its command word, and its quoted
- *   arguments that start with a heavy call; without `-c`, a script (`bash x.sh "npx vitest"`): those
- *   arguments;
- * - `pwsh`/`powershell` after `-Command` (any prefix down to `-c`), `-CommandWithArgs`/`-cwa` or a
- *   `powershell` positional, `cmd /c` or `/k`, and `Invoke-Expression`/`iex`: what `commandOf` reads;
- *   `pwsh`/`powershell` after `-File` or a `pwsh` positional (a script): the quoted arguments that
- *   start with a heavy call;
- * - `npx -c`/`npm exec -c` (`--call`): its command; `npx`, `npm exec`, `pnpm exec`/`dlx`, `yarn
- *   exec`/`dlx` or `bunx` naming `vitest` or `tsx … e2e.ts` past their options, a bare `tsx`, and
- *   `node --import tsx`: `suiteOf`;
- * - a script by its name (`x.ps1`, `./x.sh`, `x.cmd`): its quoted arguments that start with a heavy call.
- */
-function runs(words) {
+/** Drop assignments and prefix commands before identifying the child shell. */
+function launchWords(words) {
   const all = words.filter((x) => x.text !== "" || x.quoted);
   // `s` walks past the prefixes; the array is sliced once, after them.
   let s = 0;
@@ -382,9 +416,27 @@ function runs(words) {
       s = i + lead;
     } else break;
   }
-  const w = all.slice(s);
+  return all.slice(s);
+}
+
+/**
+ * What one simple command runs that the hook must read, as command texts: `[]` for an ordinary
+ * command. After `$x =`, `X=1`, `.` and the prefix commands in `PREFIX`:
+ * - a shell with a `-c` option (`bash -o pipefail -c '…'`): its command word, and its quoted
+ *   arguments that start with a heavy call; without `-c`, a script (`bash x.sh "npx vitest"`): those
+ *   arguments;
+ * - `pwsh`/`powershell` after `-Command` (any prefix down to `-c`), `-CommandWithArgs`/`-cwa` or a
+ *   `powershell` positional, `cmd /c` or `/k`, and `Invoke-Expression`/`iex`: what `commandOf` reads;
+ *   `pwsh`/`powershell` after `-File` or a `pwsh` positional (a script): the quoted arguments that
+ *   start with a heavy call;
+ * - `npx -c`/`npm exec -c` (`--call`): its command; `npx`, `npm exec`, `pnpm exec`/`dlx`, `yarn
+ *   exec`/`dlx` or `bunx` naming `vitest` or `tsx … e2e.ts` past their options, a bare `tsx`, and
+ *   `node --import tsx`: `suiteOf`;
+ * - a script by its name (`x.ps1`, `./x.sh`, `x.cmd`): its quoted arguments that start with a heavy call.
+ */
+function runs(w, name) {
   const head = w[0];
-  const name = commandName(head.text);
+  if (!head) return [];
   const args = w.slice(1);
   if (SH.has(name)) {
     let i = 0;
@@ -453,7 +505,7 @@ function runs(words) {
 
 /**
  * The commands `command`'s simple commands run that a bare reading does not see (`runs`), each
- * `{ at, body, orBefore }`: `body` the texts joined by `;`, `at` where its simple command starts
+ * `{ at, body, orBefore, shell }`: `body` the texts joined by `;`, `at` where its simple command starts
  * in `command`, `orBefore` whether an unquoted `||` comes before it.
  * Not read, so never blocked here: a command a shell reads from stdin (`… | bash`, `bash <<< '…'`,
  * `pwsh -Command -`), `Start-Process`, `node -e "execSync(…)"`, `-EncodedCommand`, `env -S '…'`, a git
@@ -464,12 +516,27 @@ export function launched(command) {
   // `iex ('…')`: the parenthesis splits the quoted command off into a group of its own.
   let afterIex = false;
   for (const { at, words, orBefore } of shellCommands(dropHeredocs(command))) {
-    const texts = [...runs(words), ...(afterIex ? quotedTexts(words) : [])].filter((t) => t.trim() !== "");
-    if (texts.length > 0) out.push({ at, body: texts.join("; "), orBefore });
+    const args = launchWords(words);
+    const name = commandName(args[0]?.text ?? "");
+    const texts = [...runs(args, name), ...(afterIex ? quotedTexts(words) : [])].filter((t) => t.trim() !== "");
+    if (texts.length > 0) {
+      let shell;
+      if (SH.has(name)) shell = "Bash";
+      else if (PWSH.has(name) || afterIex || name === "iex" || name === "invoke-expression") shell = "PowerShell";
+      out.push({ at, body: texts.join("; "), orBefore, shell });
+    }
     const last = words[words.length - 1];
     afterIex = !last.quoted && /^(?:iex|invoke-expression)$/i.test(last.text);
   }
   return out;
+}
+
+// A generic launcher can run either shell. A literal newline can start
+// another command, so never discard that reading when the shell is unknown.
+function lineReadings(text, shell) {
+  if (SHELLS.includes(shell)) return [joinLines(text, shell)];
+  if (!/[\\`]\r?\n/.test(text)) return [text];
+  return [...new Set([text, joinLines(text, "Bash"), joinLines(text, "PowerShell")])];
 }
 
 /**
@@ -479,8 +546,16 @@ export function launched(command) {
  * from the directory the launcher runs in. What `launched` does not read is guarded by the
  * executor briefs alone (a blocked call is never routed through a wrapper).
  */
-export function verdict(command, cwd, hookRepo, depth = 0) {
-  if (!command || command.includes("#allow-local-heavy")) return null;
+export function verdict(raw, cwd, hookRepo, depth = 0, shell) {
+  if (!raw || raw.includes("#allow-local-heavy")) return null;
+  for (const command of lineReadings(raw, shell)) {
+    const hit = commandVerdict(command, cwd, hookRepo, depth);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function commandVerdict(command, cwd, hookRepo, depth) {
   // Match invocations, not mentions: drop heredoc bodies and quoted strings first.
   const bare = bareOf(command);
   const hit = HEAVY.find(([re]) => re.test(bare));
@@ -503,9 +578,9 @@ export function verdict(command, cwd, hookRepo, depth = 0) {
   const prefix = /--prefix[=\s]/.test(bare) || npmDirs(command).length > 0;
   const afterOr = prefix ? null : targetDir(command, cwd, bare, Number.POSITIVE_INFINITY);
   const noOr = prefix ? null : targetDir(command, cwd, bare, -1);
-  for (const { body, orBefore } of bodies) {
+  for (const { body, orBefore, shell } of bodies) {
     const dir = orBefore ? afterOr : noOr;
-    const inner = verdict(body, dir ?? hookRepo, hookRepo, depth + 1);
+    const inner = verdict(body, dir ?? hookRepo, hookRepo, depth + 1, shell);
     if (inner) return inner;
   }
   return null;
@@ -918,11 +993,17 @@ export const RULES = [
   },
 ];
 
+function continuedInput(input) {
+  const raw = input?.tool_input?.command;
+  if (!SHELLS.includes(input?.tool_name) || typeof raw !== "string") return input;
+  return { ...input, tool_input: { ...input.tool_input, command: joinLines(raw, input.tool_name) } };
+}
+
 /** The first rule that refuses this hook input (`{ tool_name, tool_input, cwd }`), or null. */
 export function decide(input, hookRepo, env = process.env) {
   const call = {
     tool: String(input?.tool_name ?? ""),
-    input: input?.tool_input ?? {},
+    input: continuedInput(input)?.tool_input ?? {},
     cwd: input?.cwd || process.cwd(),
     hookRepo,
     env,
@@ -940,7 +1021,8 @@ export function decide(input, hookRepo, env = process.env) {
  * loaded only then, and guarded: one that cannot load (a syntax error or a conflict marker mid-merge)
  * warns and lets the call run, and never costs the rules above. `load` replaces the import in tests.
  */
-export async function redMainExit(input, hookRepo, load = () => import("./red-main-gate.mjs")) {
+export async function redMainExit(raw, hookRepo, load = () => import("./red-main-gate.mjs")) {
+  const input = continuedInput(raw);
   const command = String(input?.tool_input?.command ?? "");
   if (!SHELLS.includes(input?.tool_name) || !/\bgh\b/i.test(command) || !/\bmerge\b/.test(command)) return 0;
   try {
@@ -970,7 +1052,13 @@ async function main() {
     process.stderr.write(`Blocked by .claude/hooks/local-gate.mjs [${hit.rule}]: ${hit.reason}.\nWhy: ${hit.why}\n`);
     process.exit(2);
   }
-  const reason = verdict(String(input?.tool_input?.command ?? ""), input?.cwd || process.cwd(), hookRepo);
+  const reason = verdict(
+    String(input?.tool_input?.command ?? ""),
+    input?.cwd || process.cwd(),
+    hookRepo,
+    0,
+    input?.tool_name,
+  );
   // No heavy call: the red-main gate (`red-main-gate.mjs`) reads the same input in this process.
   if (!reason) process.exit(await redMainExit(input, hookRepo));
   process.stderr.write(

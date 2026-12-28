@@ -1,4 +1,5 @@
 /** Join replay parts by resolved identity within a storey, never by label or ID alone. */
+import { outsideConnectors } from "../../site-shared/outside-connectors.js";
 import type { PlanNode, SceneSummary, Statement } from "archlang";
 import { TERRAIN_PART } from "@chanmeng666/archlang-3d";
 import type { Box, Level, Mesh3D, MeshNode, NodeKind, Scene3D, Storey, Vec3 } from "@chanmeng666/archlang-3d";
@@ -127,6 +128,7 @@ function detail(
   lv: Level,
   ir: Storey["ir"],
   summary: SceneSummary,
+  outside: ReadonlySet<string> | undefined,
   plan: PlanNode,
   syntax: Map<number, Statement>,
   stair?: Level["stairs"][number],
@@ -226,7 +228,10 @@ function detail(
         add("Facing", win?.facing);
       } else {
         const opening = (kind === "door" ? summary.doors : summary.openings)?.find((d) => d.id === id);
-        add("Connects", opening?.between.map(roomName).join(" ↔ "));
+        add(
+          "Connects",
+          opening?.between.map((end, i) => (i === 0 && outside?.has(id) ? end : roomName(end))).join(" ↔ "),
+        );
       }
       if (o.doorKind === "hinged" || o.doorKind === "double") {
         const into = local?.kind === "door" ? local.swingInto : undefined;
@@ -331,6 +336,9 @@ export function catalogue(
     }
     if (!groups.size) continue;
     const summary = summaryFor(lv.level);
+    const outside = Object.hasOwn(summary.input_graph, "exterior")
+      ? outsideConnectors(summary.access.edges)
+      : undefined;
     for (const parts of groups.values()) {
       const { kind, id } = parts[0];
       const stair =
@@ -338,7 +346,7 @@ export function catalogue(
           ? (lv.stairs.find((s) => s.dir === "up" && s.id === id) ??
             scene.levels[i + 1]?.stairs.find((s) => s.dir === "down" && s.id === id))
           : undefined;
-      const e = detail(parts, lv, storeys[i].ir, summary, plan, syntax, stair, vertical);
+      const e = detail(parts, lv, storeys[i].ir, summary, outside, plan, syntax, stair, vertical);
       elements.push(e);
       if (parts.some((n) => n.part !== TERRAIN_PART)) sized.push(e);
       for (const key of e.keys) byKey.set(key, e);
