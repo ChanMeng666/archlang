@@ -2,6 +2,9 @@
  * Read every kind of statement for the cursor and dependency facts. Only the library
  * accepts plugins, so their checked reads live here too. The drawing's error sweep
  * uses just the element rows in cursor.ts.
+ *
+ * The step meter charges declared expressions and ids before checking them,
+ * then charges each visited node and its child lists during validation.
  */
 import type { AstElement, Statement } from "./ast.js";
 import {

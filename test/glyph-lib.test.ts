@@ -130,7 +130,6 @@ describe("glyph-lib — the dash convention", () => {
   const { sizes, theme } = sceneOf();
 
   it("preserves endpoint order and dashes on horizontal and vertical detail strokes", () => {
-    const { theme, sizes } = sceneOf();
     const g = glyphCtx(theme, sizes);
     g.horizontal(-1, 30, 12, true);
     g.vertical(5, 7, -8);
