@@ -515,9 +515,10 @@ export function exteriorEdgeFix(edits: readonly PosEdit[], placeholder: boolean)
 }
 
 /**
- * AF9: `E_OPENING_DATUM`. A parallel datum edge is swapped for an edge of the same room that meets
- * the run at an end (`maybe-incorrect`: which end the author measured from is not in the source); a
- * position with no datum, or none at all, gets the placeholder skeleton.
+ * AF9: `E_OPENING_DATUM`. Offer the ends a bare offset can use or replace a parallel edge
+ * with one meeting the run (`maybe-incorrect`: only the author knows the intended end).
+ * When no instance can speak for all uses or the search cannot run, a placeholder keeps
+ * the offset. Missing positions and percentages need a full position skeleton.
  */
 export function openingDatumFix(edits: readonly PosEdit[], placeholder: boolean): FixSuggestion[] | null {
   return edits.length === 0

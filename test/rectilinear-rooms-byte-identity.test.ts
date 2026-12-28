@@ -302,7 +302,9 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
 
   // refused as it was, in the same steps: `E_UNKNOWN_REF` and `E_DATUM_UNPLACED` now name the room the line wrote, not `.top` (#401 residue); AF2 (was 28e9a779): `E_LAYOUT_REF` on room e is spanned on its unknown id `nowhere`, not the statement, and the search for a near room id charges 8 steps (1027 -> 1035); SVG, lint() and every other diagnostic are unchanged, and main's span and steps put back give 28e9a779; AF9 (was afbed95c): `E_OPENING_DATUM` on d4 (no position) and d5 (`at 800`, no datum) gains a has-placeholders fix and `E_OPENING_NIB` on d7 a maybe-incorrect move to `at 600 from start`, in `compile().diagnostics` and `describe().diagnostics`, and the refusal paths' search charges 49 steps (1035 -> 1084); SVG, lint(), every message and hint are unchanged, and with those fixes taken out and main's steps put back the old digest returns
   // RM9.657 (was 6cdcfa1f): d5's bare offset gets two checked ends in compile and describe.
-  // Restoring that diagnostic and its search cost (1114 -> 1084 steps) restores the old digest.
+  // 1084 -> 1114 steps (+30): 8 for advice, 1 to evaluate 800, 9 to find the host
+  // (2 walls + 6 points + 1), then 6 per end to check its junctions (5 segments + 1).
+  // Restoring only d5's diagnostic and the step count restores the previous digest.
   ["inline:door-refusals", "45a3040e21617301f0bb1b7243f006e5fa63a565791cb1d361f05fcf5e463cc0"],
 ]);
 

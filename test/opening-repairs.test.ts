@@ -132,7 +132,11 @@ describe("an offset with no datum", () => {
     const d = refusal(src, datum);
     expect(d.hints?.join(" ")).toContain("at 1500 from start|end");
     expect(d.fixes?.[0]?.applicability).toBe("has-placeholders");
-    expect(errors(src.replace("axis.1 + 500", "1500 from start"))).toEqual([]);
+    const [edit] = d.fixes![0]!.edits;
+    const fixed =
+      src.slice(0, edit!.span.start) + edit!.newText.replace("<start or end>", "start") + src.slice(edit!.span.end);
+    expect(fixed).toBe(src.replace("axis.1 + 500", "1500 from start"));
+    expect(errors(fixed)).toEqual([]);
   });
 
   it("keeps the number even when no advice steps remain", () => {

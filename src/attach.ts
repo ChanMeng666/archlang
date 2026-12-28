@@ -20,7 +20,7 @@ import { noteIdUse, pendRefSpan, refSpanOf } from "./id-spans.js";
 import type { AttachFrom, AttachPos, ExprPoint, OpeningAttach, OpeningBetween, Point, WallsPairRoom } from "./ast.js";
 import type { Diagnostic, FixSuggestion, Span } from "./diagnostics.js";
 import type { Expr, ParseExprOpts } from "./expr.js";
-import { chargeSteps, tryChargeAdvice } from "./expr.js";
+import { standingWalls, tryChargeAdvice } from "./expr.js";
 import { evaluateIn } from "./evaluator.js";
 import type { ParseCtx, ResolveCtx } from "./registry.js";
 import type { TailClause } from "./clause-order.js";
@@ -29,18 +29,16 @@ import type { WallLike, WallSegment } from "./geometry.js";
 import { segmentLength, segmentPointAlong, segmentsOfWall } from "./geometry.js";
 import { alongHost, clearAt, halfOn, keepOuts, nearestClear, panelOf, type Standing } from "./host-spot.js";
 import type { OpeningRelation, WindowCorner } from "./ir.js";
-import { openBoundaryIds } from "./opening-junctions.js";
 import { ownStatement } from "./fix-producers.js";
 import { enumList } from "./grammar/tokens.js";
 import { axisRead, EDGE_WORDS } from "./room-datums.js";
 import { fmtMessage, fmt3 as numStr } from "./num-format.js";
 import {
-  axisArithmeticDiag,
-  axisCrossingDistance,
-  axisLabelsRead,
+  refuseAxisArithmetic,
   cornerOnWall,
-  declaredAxes,
   hostedDatumDistance,
+  meetingWalls,
+  wallPoints,
   placeBetween,
   placeOnEdge,
   type RelationCtx,
@@ -85,16 +83,14 @@ function attachPosFix(
   // wall is not all known here.
   if (!attach.span || !(f.width > 0) || wall.status === "demolish" || wall._instance !== undefined) return undefined;
   if (wall._derived?.open) return undefined;
-  const voided = openBoundaryIds(rel.walls);
-  const host = past ? segs[segs.length - 1] : segs[0];
+  const host = segs.at(past ? -1 : 0);
   const half = host && halfOn(host, f.width, f.parallel);
   if (!host || half === undefined) return undefined;
   // A curve takes a hinged leaf or a pair of them, no straight panel (`E_DOOR_KIND_CURVED`).
   if (host.arc && rel.leaf && rel.leaf.doorKind !== "double") return undefined;
-  let points = 1;
-  for (const w of rel.walls) points += w.points.length;
+  const points = 1 + wallPoints(rel.walls);
   if (!tryChargeAdvice(rel.walls.length + 7 * points + others.length)) return undefined;
-  const all = rel.walls.flatMap((w) => segmentsOfWall(w));
+  const { segs: all, voided } = meetingWalls(rel);
   const outs = keepOuts(host, all, voided, f.door, others, panelOf({ ...rel.leaf, width: f.width }), f.parallel);
   const len = segmentLength(host);
   const before = past ? total - len : 0;
@@ -464,11 +460,9 @@ export function percentOf(len: number, pct: number): number {
  * sheet. The copy is charged to the step meter before it is allocated, and only when a wall is
  * demolished.
  */
-function wallsNamed<W extends WallLike & { status?: string }>(walls: readonly W[], ref: string): W[] {
+function wallsNamed<W extends WallLike & { status?: string }>(walls: readonly W[], ref: string): readonly W[] {
   const named = walls.filter((w) => w.id === ref || w.category === ref);
-  if (!named.some((w) => w.status === "demolish")) return named;
-  chargeSteps(named.length);
-  const standing = named.filter((w) => w.status !== "demolish");
+  const standing = standingWalls(named);
   return standing.length > 0 ? standing : named;
 }
 
@@ -542,11 +536,16 @@ export function resolveAttachment(
   }
   const wall = matches[0]!;
   const segs = segmentsOfWall(wall);
-  /** Report a literal position off the run, with the fix `ownStatement` allows. */
-  const outOfRange = (message: string, past: boolean, unit: "percent" | "mm"): null => {
-    const d: Diagnostic = { severity: "error", message, code: "E_ATTACH_POS_RANGE", span: attach.span };
+  /** Only a literal position off the run has a unit for a clamp fix. */
+  const outOfRange = (message: string, past = false, unit?: "percent" | "mm"): null => {
+    const d: Diagnostic = {
+      severity: "error",
+      message: `${what} attachment position ${message}`,
+      code: "E_ATTACH_POS_RANGE",
+      span: attach.span,
+    };
     // Where it fits depends on this wall: never one position for a statement that draws several.
-    if (!opening || !rel || !ownStatement(rel)) diag(d);
+    if (!unit || !opening || !rel || !ownStatement(rel)) diag(d);
     else {
       const f = {
         attach,
@@ -575,63 +574,34 @@ export function resolveAttachment(
   const p = attach.pos;
   // One evaluation, shared by both value kinds. `center` carries no expression.
   const value = "value" in p ? p.value : undefined;
-  const raw = value === undefined ? 0 : evalNum(value);
+  const raw = value ? evalNum(value) : 0;
   // Arithmetic on an axis (`at axis.2 + 500`) adds a plan coordinate to a distance along the
   // wall: refused, with the distance that reaches the coordinate it meant (decision CR-D5).
-  const axes = value === undefined ? [] : axisLabelsRead(value);
-  if (axes.length > 0) {
-    // Only the declared labels: an undeclared one is the evaluator's E_UNKNOWN_REF already, so a
-    // position reading no declared axis adds no second error, and no hint names a missing label.
-    const known = declaredAxes(axes, rel, p.kind === "mm" && Number.isFinite(raw));
-    if (!known) return null;
-    const { vertical } = known;
-    const d = vertical === undefined ? undefined : axisCrossingDistance({ vertical, c: raw }, segs);
-    const along = vertical !== undefined && d !== undefined ? { wall: attach.wall, vertical, c: raw, d } : undefined;
-    // A mistake in the text, so it stands beside an undeclared label's E_UNKNOWN_REF (AF3).
-    (rel?.rootDiag ?? diag)(axisArithmeticDiag(what, p, known.label, attach.span, along));
-    return null;
-  }
-  if (p.kind !== "center" && !Number.isFinite(raw)) {
-    diag({
-      severity: "error",
-      message: `${what} attachment position is not a finite number (got ${raw})`,
-      code: "E_ATTACH_POS_RANGE",
-      span: attach.span,
-    });
-    return null;
-  }
+  if (value && refuseAxisArithmetic(value, p, what, attach.span, rel, diag, attach.wall, segs, raw)) return null;
+  if (p.kind !== "center" && !Number.isFinite(raw)) return outOfRange(`is not a finite number (got ${raw})`);
   if (p.kind === "from" || p.kind === "axis" || p.kind === "default") {
     // A datum position: measured from an end of the run or from where a datum line crosses
     // it, then held to the run exactly as a millimetre position is (no clamp to offer: the
     // written form is not a distance from the start).
     const d = rel ? hostedDatumDistance(attach, segs, total, raw, rel, what) : null;
     if (d === null) return null;
-    if (!(d >= 0 && d <= total)) {
-      diag({
-        severity: "error",
-        message: `${what} attachment position is ${numStr(d)} mm along the wall run, outside it (0…${fmtMessage(total)})`,
-        code: "E_ATTACH_POS_RANGE",
-        span: attach.span,
-      });
-      return null;
-    }
+    if (!(d >= 0 && d <= total))
+      return outOfRange(`is ${numStr(d)} mm along the wall run, outside it (0…${fmtMessage(total)})`);
     dist = d;
   } else if (p.kind === "center") {
     dist = total / 2;
-  } else if (p.kind === "percent") {
-    const pct = raw;
-    if (pct < 0 || pct > 100)
-      return outOfRange(`${what} attachment position ${fmtMessage(pct)}% is outside 0–100%`, pct > 100, "percent");
-    dist = percentOf(total, pct);
   } else {
-    const mm = raw;
-    if (mm < 0 || mm > total)
+    const percent = p.kind === "percent";
+    const limit = percent ? 100 : total;
+    if (raw < 0 || raw > limit) {
+      const value = fmtMessage(raw);
       return outOfRange(
-        `${what} attachment position ${fmtMessage(mm)} mm is outside the wall run (0…${fmtMessage(total)})`,
-        mm > total,
-        "mm",
+        percent ? `${value}% is outside 0–100%` : `${value} mm is outside the wall run (0…${fmtMessage(total)})`,
+        raw > limit,
+        percent ? "percent" : "mm",
       );
-    dist = mm;
+    }
+    dist = percent ? percentOf(total, raw) : raw;
   }
 
   // Walk segments until the running length reaches `dist`; the last segment
@@ -725,7 +695,7 @@ export function resolveOpeningLead(
     ctx.snapPt,
     ctx.diag,
     what,
-    (e) => evaluateIn(ctx, e),
+    rel.evaluate,
     rel,
     ctx.unplacedWall,
     kind === "door",

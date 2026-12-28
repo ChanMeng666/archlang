@@ -900,7 +900,9 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM9.657 (was 05c53e9a): d5's bare offset gets two checked ends in compile and describe.
-  // Restoring that diagnostic and its search cost (1114 -> 1084 steps) restores the old digest.
+  // 1084 -> 1114 steps (+30): 8 for advice, 1 to evaluate 800, 9 to find the host
+  // (2 walls + 6 points + 1), then 6 per end to check its junctions (5 segments + 1).
+  // Restoring only d5's diagnostic and the step count restores the previous digest.
   [
     "35546fbc5779a9b4c4f6f4ac888afadd9eb2b7a8a74b99f5d96072e191081585",
     "table:helpers/rectilinear-rooms-law#INLINE_ROWS[inline:door-refusals]",

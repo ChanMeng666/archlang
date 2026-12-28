@@ -255,7 +255,9 @@ describe("the relational fixes that name an edge or a datum", () => {
       expect(f.title).not.toContain("write it in mm");
       expect(f.edits).toEqual([{ span: { start: end, end }, newText: " from <start or end>" }]);
       const suffix = f.edits[0]!.newText.replace("<start or end>", "end");
-      expect(compile(src.slice(0, end) + suffix + src.slice(end)).diagnostics.filter((x) => x.severity === "error")).toEqual([]);
+      expect(
+        compile(src.slice(0, end) + suffix + src.slice(end)).diagnostics.filter((x) => x.severity === "error"),
+      ).toEqual([]);
     }
   });
 

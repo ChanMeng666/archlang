@@ -48,9 +48,12 @@ import {
   ownStatement,
   type PosEdit,
 } from "./fix-producers.js";
-import { chargeSteps, tryChargeAdvice } from "./expr.js";
+import { chargeSteps, currentStepSite, tryChargeAdvice } from "./expr.js";
 import type { Expr } from "./expr.js";
 import {
+  add,
+  sub,
+  mul,
   distPointToWallSegment,
   segmentLength,
   segmentPointAlong,
@@ -207,9 +210,12 @@ function withValue(relation: OpeningRelation, pos: AttachPos, v: number | undefi
   return { ...relation, _atValue: `${plainDigits(v)} from ${"word" in pos.from ? pos.from.word : pos.from.datum}` };
 }
 
+const relationLead = (r: OpeningRelation) =>
+  r.between ? `between ${r.between[0]} and ${r.between[1]}` : `on ${r.edge}`;
+
 /** The relation as one phrase: `between a and b at 800 from end`, `on r.top`. */
 export function relationText(r: OpeningRelation): string {
-  const lead = r.between ? `between ${r.between[0]} and ${r.between[1]}` : `on ${r.edge}`;
+  const lead = relationLead(r);
   return r.at !== undefined ? `${lead} at ${r.at}` : lead;
 }
 
@@ -227,9 +233,9 @@ function readEdge(
   chargeSteps(1);
   const d = splitDatum(name);
   const access = ctx.datums;
-  const v = d && access ? access.read(name, span, reword) : undefined;
+  const v = d && access?.read(name, span, reword);
   if (v === null) return undefined;
-  if (d === undefined || v === undefined || access === undefined) {
+  if (!d || v === undefined || !access) {
     ctx.diag(
       datumDiag(
         `${what} is measured from \`${name}\`, which is not a room edge: write \`<room>.top|bottom|left|right\`, \`start\` or \`end\``,
@@ -311,12 +317,13 @@ function axisLine(
   ctx: RelationCtx,
   what: string,
 ): { vertical: boolean; c: number } | undefined {
-  chargeSteps(1 + (ctx.datums?.table.axes.length ?? 0));
-  const a = ctx.datums?.table.axes.find((x) => x.label === label);
+  const axes = ctx.datums?.table.axes ?? [];
+  chargeSteps(1 + axes.length);
+  const a = axes.find((x) => x.label === label);
   if (!a) {
     ctx.diag(
       datumDiag(
-        `${what} stands on \`axis ${label}\`, but ${ctx.datums?.table.axes.length ? `no positioning axis is labelled "${label}"` : "this plan or component declares no positioning axes"}`,
+        `${what} stands on \`axis ${label}\`, but ${axes.length ? `no positioning axis is labelled "${label}"` : "this plan or component declares no positioning axes"}`,
         span,
       ),
     );
@@ -334,7 +341,7 @@ function axisLine(
  * same expression has just paid for, and charging it would move the step count of every plan
  * that writes an expression position.
  */
-export function axisLabelsRead(e: Expr): string[] {
+function axisLabelsRead(e: Expr): string[] {
   const out = new Set<string>();
   const go = (x: Expr): void => {
     if (x.t === "ref") {
@@ -351,24 +358,49 @@ export function axisLabelsRead(e: Expr): string[] {
  * The refusal of arithmetic on an axis in an opening's position (decision CR-D5). An axis is a
  * plan coordinate and a position along a wall is a distance along it, so `at axis.2 + 500` used
  * to land 3500 mm from the wall's start: on the axis only on a wall that starts at 0, and
- * somewhere else without a word on any other. `along` is the distance that reaches the plan
- * coordinate the expression meant, when one is known; the hint quotes it.
+ * somewhere else without a word on any other. A hosted position may quote the distance along
+ * that wall to reach the written coordinate. Return true for every axis read, declared or not.
  */
-export function axisArithmeticDiag(
-  what: string,
+export function refuseAxisArithmetic(
+  value: Expr,
   pos: AttachPos,
-  first: string,
+  what: string,
   span: Span | undefined,
-  along?: { wall: string; vertical: boolean; c: number; d: number },
-): Diagnostic {
-  const reach = along
-    ? `; for the point on \`${along.wall}\` where ${along.vertical ? "x" : "y"} = ${numStr(along.c)}, write \`at ${numStr(along.d)}\` (mm from the wall's start)`
-    : "; for a point off the axis, measure it from an end of the run: `at <mm> from start|end`";
-  return datumDiag(
-    `${what} is placed \`at ${attachPosStr(pos)}\`, arithmetic on \`axis.${first}\`: an axis is a plan coordinate, but a position along a wall is a distance along it, so the result lands on the axis only by chance`,
-    span,
-    [`To stand on the axis, write \`at axis ${first}\`${reach}.`],
+  ctx: RelationCtx | undefined,
+  diag: RelationCtx["diag"],
+  wall?: string,
+  segs?: readonly WallSegment[],
+  raw = 0,
+): boolean {
+  const labels = axisLabelsRead(value);
+  if (!labels.length) return false;
+  // Name the first declared label. The evaluator already reports missing ones.
+  const axes = ctx?.datums?.table.axes ?? [];
+  const cost = 1 + labels.length * axes.length;
+  chargeSteps(cost);
+  const read = labels.map((label) => axes.find((a) => a.label === label));
+  const first = read.find(Boolean);
+  if (!first) return true;
+  let d: number | undefined;
+  const vertical = first.axis === "x";
+  if (segs && pos.kind === "mm" && Number.isFinite(raw)) {
+    // Keep the original family check's charge. A distance needs a single family.
+    chargeSteps(cost);
+    if (read.every((a) => a?.axis === first.axis)) d = axisCrossingDistance({ vertical, c: raw }, segs);
+  }
+  const reach =
+    d !== undefined
+      ? `; for the point on \`${wall}\` where ${vertical ? "x" : "y"} = ${numStr(raw)}, write \`at ${numStr(d)}\` (mm from the wall's start)`
+      : "; for a point off the axis, measure it from an end of the run: `at <mm> from start|end`";
+  // A mistake in the text stands beside an undeclared label's E_UNKNOWN_REF (AF3).
+  (ctx?.rootDiag ?? diag)(
+    datumDiag(
+      `${what} is placed \`at ${attachPosStr(pos)}\`, arithmetic on \`axis.${first.label}\`: an axis is a plan coordinate, but a position along a wall is a distance along it, so the result lands on the axis only by chance`,
+      span,
+      [`To stand on the axis, write \`at axis ${first.label}\`${reach}.`],
+    ),
   );
+  return true;
 }
 
 /**
@@ -376,13 +408,14 @@ export function axisArithmeticDiag(
  * crosses it at exactly one point; `undefined` otherwise (a curved run, a run along the line,
  * none or several crossings). Used for both placement and hints. Only placement reports a refusal.
  */
-export function axisCrossingDistance(
+function axisCrossingDistance(
   line: { vertical: boolean; c: number },
   segs: readonly WallSegment[],
   report?: { ctx: RelationCtx; attach: OpeningAttach; what: string; name: string },
 ): number | undefined {
   chargeSteps(segs.length + 1);
-  const hits: Array<{ p: Point; dist: number }> = [];
+  const hits = new Set<string>();
+  let distance: number | undefined;
   const name = report?.name;
   const wall = report?.attach.wall;
   const fail = (message: string) => {
@@ -403,37 +436,19 @@ export function axisCrossingDistance(
       return fail(`\`${name}\` runs along \`${wall}\` instead of crossing it, so it marks no point on it`);
     if (Math.min(ka, kb) <= line.c && line.c <= Math.max(ka, kb)) {
       const t = (line.c - ka) / (kb - ka);
-      const p = t === 0 ? s.a : t === 1 ? s.b : { x: s.a.x + t * (s.b.x - s.a.x), y: s.a.y + t * (s.b.y - s.a.y) };
-      if (!hits.some((h) => h.p.x === p.x && h.p.y === p.y)) hits.push({ p, dist: acc + t * len });
+      const p = t === 0 ? s.a : t === 1 ? s.b : add(s.a, mul(sub(s.b, s.a), t));
+      // Exact shared endpoints count once. Preserve the first distance along the wall.
+      hits.add(`${p.x},${p.y}`);
+      distance ??= acc + t * len;
     }
     acc += len;
   }
-  if (hits.length === 1) return hits[0]!.dist;
+  if (hits.size === 1) return distance;
   return fail(
-    hits.length === 0
+    hits.size === 0
       ? `\`${name}\` does not cross \`${wall}\`, so it marks no point on it`
-      : `\`${name}\` crosses \`${wall}\` at ${hits.length} points, so it does not say which one`,
+      : `\`${name}\` crosses \`${wall}\` at ${hits.size} points, so it does not say which one`,
   );
-}
-
-/**
- * The first label this scope declares, in source order. An undeclared one (`axis.9` on a grid of
- * two) is already `E_UNKNOWN_REF` at the datum, from the evaluator; when none is declared the
- * arithmetic refusal is not added on top, so one mistake is one error and no hint names a label
- * the plan does not have. One step per label and axis, as `at axis` pays.
- */
-export function declaredAxes(labels: readonly string[], ctx: RelationCtx | undefined, measure = false) {
-  const axes = ctx?.datums?.table.axes ?? [];
-  const cost = 1 + labels.length * axes.length;
-  chargeSteps(cost);
-  const read = labels.map((label) => axes.find((a) => a.label === label));
-  const first = read.find((a) => a !== undefined);
-  if (!first) return undefined;
-  // Only quote a distance for one family of declared axes. Keep the original
-  // family check's charge even though the lookups are now shared.
-  if (measure) chargeSteps(cost);
-  const vertical = measure && read.every((a) => a?.axis === first.axis) ? first.axis === "x" : undefined;
-  return { label: first.label, vertical };
 }
 
 // ---- relational placement (`between`, `on <room>.<edge>`) ------------------------------
@@ -450,7 +465,8 @@ type PairRoom = RoomDatums | { ring: readonly Point[] };
  */
 function pairRoom(room: WallsPairRoom, ctx: RelationCtx, what: string): PairRoom | undefined {
   noteIdUse("room", room.id, room.span);
-  const ring = ctx.datums?.table.rings.get(room.id);
+  const table = ctx.datums?.table;
+  const ring = table?.rings.get(room.id);
   if (ring === null) return undefined;
   if (ring !== undefined) return { ring };
   // The refusals a datum read gives (`E_UNKNOWN_REF`, `E_ROOM_NOT_RECTANGLE`, `E_DATUM_UNPLACED`),
@@ -458,7 +474,6 @@ function pairRoom(room: WallsPairRoom, ctx: RelationCtx, what: string): PairRoom
   // `.top` it reads to get there is no word the author wrote.
   const unseen = `${what} names "${room.id}", which is not a room this plan or component can see`;
   const reword = (d: Diagnostic): Diagnostic => {
-    const table = ctx.datums?.table;
     if (d.code === "E_UNKNOWN_REF") {
       // The reader's near miss, already paid for, as the room it suggests: the `.top` is this read's.
       const hints = d.hints?.map((h) => h.replace(/\.top"\?$/, '"?'));
@@ -482,7 +497,7 @@ function pairRoom(room: WallsPairRoom, ctx: RelationCtx, what: string): PairRoom
   };
   const v = ctx.datums?.read(`${room.id}.top`, room.span, reword);
   if (v === null) return undefined;
-  const lines = ctx.datums?.table.rooms.get(room.id);
+  const lines = table?.rooms.get(room.id);
   if (lines === undefined) {
     ctx.diag({ severity: "error", message: unseen, code: "E_UNKNOWN_REF", span: room.span });
   }
@@ -565,7 +580,7 @@ function pickRun(
   ctx: RelationCtx,
   what: string,
 ): Run | undefined {
-  const where = relationText({ between: [b.a.id, b.b.id] });
+  const where = relationLead({ between: [b.a.id, b.b.id] });
   const said = runs.map(runText).join("; ");
   const hints = (): string[] => pickHints(where, runPicks([edgesOf(b.a.id, A), edgesOf(b.b.id, B)], runs), ctx);
   const pair = `"${b.a.id}" and "${b.b.id}"`;
@@ -581,13 +596,13 @@ function pickRun(
     const met = runs.filter((r) => runEndMet(edge, r) !== undefined);
     if (met.length === 1) return met[0];
     if (met.length === 0) {
-      ctx.diag({
-        ...datumDiag(
+      ctx.diag(
+        datumDiag(
           `\`${name}\` meets none of the ${runs.length} edges ${pair} share (${said}) at an end, so it does not say which`,
           pos.from.span,
+          hints(),
         ),
-        hints: hints(),
-      });
+      );
       return undefined;
     }
     why = `\`${name}\` meets ${met.length} of them at an end, so it does not say which`;
@@ -603,9 +618,10 @@ function pickRun(
 }
 
 /** `x 4000` / `y 3000`: a run's line, as a reader looks it up. */
-const lineText = (r: { vertical: boolean; c: number }): string => `${r.vertical ? "x" : "y"} ${numStr(r.c)}`;
+const lineText = (r: { vertical: boolean; c: number }, c = r.c): string => `${r.vertical ? "x" : "y"} ${numStr(c)}`;
 /** A coordinate along a run: `y 1200` on a vertical run. */
 const alongText = (r: Run, t: number): string => `${r.vertical ? "y" : "x"} ${numStr(t)}`;
+const rangeText = (r: Run, lo: number, hi: number) => `${alongText(r, lo)}–${numStr(hi)}`;
 
 /** A position on a run: its centre, the end it is measured from with the word written, and the
  *  offset a `from` position evaluated to (AF9's moves keep it). */
@@ -620,6 +636,12 @@ export interface OnRun {
  * statement stays as written, including spacing and expression parentheses.
  */
 type Clause = OpeningBetween | OpeningAttach;
+
+/** A missing end is a mistake in the text even when evaluating the offset also failed. */
+function reportDatum(ctx: RelationCtx, pos: AttachPos, d: Diagnostic, edits: PosEdit[], placeholder: boolean) {
+  const report = pos.kind === "mm" && ctx.rootDiag ? ctx.rootDiag : ctx.diag;
+  report({ ...d, code: "E_OPENING_DATUM", ...fixesFrom(openingDatumFix(edits, placeholder)) });
+}
 
 /** The edit that writes `at <text>` as the clause's position: over the written one, or inserted. */
 const atEdit = (clause: Clause, text: string): Pick<PosEdit, "span" | "text"> =>
@@ -650,12 +672,13 @@ function positionOnRun(
   what: string,
   runWord: string,
   clause: Clause | undefined,
+  written: string | undefined,
 ): OnRun | DatumRefusal | undefined {
   const forms = `write \`at <mm> from start|end\`, \`at <mm> from <room>.<edge>\`, \`at axis <label>\` or \`at center\``;
   const start = { end: "r0", word: "start" } as const;
-  const manual = (d: Diagnostic, text: string, title: string) => {
-    const edits = clause ? [{ ...atEdit(clause, text), title }] : [];
-    ctx.diag({ ...d, code: "E_OPENING_DATUM", ...fixesFrom(openingDatumFix(edits, true)) });
+  const manual = (d: Diagnostic, text: string, title: string, span?: Span) => {
+    const edits = clause ? [{ ...(span ? { span, text } : atEdit(clause, text)), title }] : [];
+    reportDatum(ctx, pos, d, edits, true);
   };
   const ends = (v: number, alts: DatumRefusal["alts"] = []) => {
     alts.push({ word: "start", c: run.r0 + v }, { word: "end", c: run.r1 - v });
@@ -675,24 +698,37 @@ function positionOnRun(
         "give it a position",
       );
       return undefined;
-    case "mm":
-    case "percent": {
-      const bare = pos.kind === "mm";
-      const refused = datumDiag(
-        bare
-          ? `${what}'s offset needs an end of the ${runWord}.`
-          : `${what} is placed \`at ${posText(pos)}\`, which names no datum: along ${runWord === "edge" ? "an" : "a"} ${runWord} ${forms}`,
-        posSpan,
+    case "percent":
+      manual(
+        datumDiag(
+          `${what} is placed \`at ${written}\`, which names no datum: along ${runWord === "edge" ? "an" : "a"} ${runWord} ${forms}`,
+          posSpan,
+        ),
+        "<mm> from <start or end>",
+        "write it in mm from an end of the run",
       );
-      if (bare && pos.value && ownStatement(ctx) && tryChargeAdvice(8)) {
-        const v = ctx.evaluate(pos.value);
-        if (Number.isFinite(v) && !axisLabelsRead(pos.value).length) {
-          // The edit keeps the expression. Bound the quote independently of its size.
-          const offset = pos.value.t === "ref" && pos.value.name.length <= 80 ? posText(pos)! : plainDigits(v);
-          return { refused, offset, alts: ends(v), span: { start: posSpan.end, end: posSpan.end } };
+      return undefined;
+    case "mm": {
+      const refused = datumDiag(`${what}'s offset needs an end of the ${runWord}.`, posSpan);
+      // Quote the source, never an instance's value, for a shared statement.
+      // Even when there is no allowance for the search, keep the author's expression.
+      let offset = written && written.length <= 80 ? written : "<mm>";
+      const span = { start: posSpan.end, end: posSpan.end };
+      let insert = offset !== "(axis)";
+      const e = pos.value;
+      if (e && ownStatement(ctx) && tryChargeAdvice(8)) {
+        const v = ctx.evaluate(e);
+        // A failed evaluation also reads as zero. Never suggest a landing from it.
+        if (Number.isFinite(v) && (v || e.t === "num")) {
+          if (e.t !== "ref" || offset === "<mm>") offset = plainDigits(v);
+          if (!axisLabelsRead(e).length) return { refused, offset, alts: ends(v), span };
+          // Arithmetic on an axis cannot take a "from" suffix. Quote the distance instead.
+          insert = false;
         }
       }
-      manual(refused, "<mm> from <start or end>", "write it in mm from an end of the run");
+      const title = offsetHint(offset);
+      refused.hints = [title];
+      manual(refused, (insert ? "" : offset) + " from <start or end>", title, insert ? span : undefined);
       return undefined;
     }
     case "axis": {
@@ -703,7 +739,7 @@ function positionOnRun(
           datumDiag(
             line.vertical === run.vertical
               ? `\`axis ${pos.label}\` runs parallel to the ${runWord} (on ${lineText(run)}), so it marks no point on it`
-              : `\`axis ${pos.label}\` (${lineText(line)}) does not cross the ${runWord}, which runs ${alongText(run, run.r0)}–${numStr(run.r1)}`,
+              : `\`axis ${pos.label}\` (${lineText(line)}) does not cross the ${runWord}, which runs ${rangeText(run, run.r0, run.r1)}`,
             pos.span,
           ),
         );
@@ -716,14 +752,7 @@ function positionOnRun(
       return undefined;
     case "from": {
       const v = ctx.evaluate(pos.value);
-      const axes = axisLabelsRead(pos.value);
-      if (axes.length > 0) {
-        // Only the declared labels: an undeclared one is the evaluator's E_UNKNOWN_REF already.
-        const known = declaredAxes(axes, ctx);
-        // A mistake in the text, so it stands beside an undeclared label's E_UNKNOWN_REF (AF3).
-        if (known) (ctx.rootDiag ?? ctx.diag)(axisArithmeticDiag(what, pos, known.label, posSpan));
-        return undefined;
-      }
+      if (refuseAxisArithmetic(pos.value, pos, what, posSpan, ctx, ctx.diag)) return undefined;
       if (!Number.isFinite(v)) {
         ctx.diag(datumDiag(`${what}'s offset is not a finite number (got ${v})`, posSpan));
         return undefined;
@@ -765,6 +794,8 @@ function positionOnRun(
   }
 }
 
+export const wallPoints = (walls: readonly RWall[]) => walls.reduce((n, w) => n + w.points.length, 0);
+
 /** Visit parallel wall segments overlapping a run, on its line or within the
  * imperial rounding tolerance. Charge every wall and point before the scan. */
 function scanRun(
@@ -774,9 +805,7 @@ function scanRun(
   visit: (s: WallSegment, w: RWall, c: number) => void,
 ): void {
   chargeSteps(walls.length + 1);
-  let n = 0;
-  for (const w of walls) n += w.points.length;
-  chargeSteps(n);
+  chargeSteps(wallPoints(walls));
   const axis = run.vertical ? "x" : "y";
   for (const w of walls) {
     for (const s of segmentsOfWall(w)) {
@@ -816,6 +845,7 @@ function nearMiss(
   return best;
 }
 
+const offsetHint = (offset: string) => `Use \`at ${offset} from start|end\`.`;
 const midpoint = (run: Run): number => (run.r0 + run.r1) / 2;
 const fromEnd = (run: Run, end: "r0" | "r1", v: number): number => (end === "r0" ? run.r0 + v : run.r1 - v);
 const along = (run: Run, p: Point): number => (run.vertical ? p.y : p.x);
@@ -847,7 +877,7 @@ interface HostFit {
 }
 
 /** {@link hostFit}'s reading of the group's walls, shared by every host of one placement. */
-function meetingWalls(ctx: RelationCtx): { segs: WallSegment[]; voided: ReadonlySet<string> } {
+export function meetingWalls(ctx: RelationCtx): { segs: WallSegment[]; voided: ReadonlySet<string> } {
   return { segs: ctx.walls.flatMap((w) => segmentsOfWall(w)), voided: openBoundaryIds(ctx.walls) };
 }
 
@@ -855,14 +885,11 @@ function hostFit(host: WallSegment, run: Run, { segs, voided }: ReturnType<typeo
   chargeSteps(segs.length + 1);
   if (voided.size > 0) chargeSteps(2 * segs.length); // a scan past each end of the host
   const [bl, bh] = extent(host, run);
-  // The meeting walls, by the lint's own measure, in run coordinates.
-  const a0 = along(run, host.a);
-  const sign = along(run, host.b) >= a0 ? 1 : -1;
-  const js = standingJunctionSpans(host, segs, voided).map((j) => {
-    const p = a0 + sign * j.lo;
-    const q = a0 + sign * j.hi;
-    return { ...j, lo: Math.min(p, q), hi: Math.max(p, q) };
-  });
+  // Reverse the ends of each junction interval when the host runs backwards.
+  const forward = along(run, host.a) === bl;
+  const js = standingJunctionSpans(host, segs, voided).map((j) =>
+    forward ? { ...j, lo: bl + j.lo, hi: bl + j.hi } : { ...j, lo: bh - j.hi, hi: bh - j.lo },
+  );
   const need = requiredOpeningNib(host.thickness);
   return { R0: Math.max(run.r0, bl), R1: Math.min(run.r1, bh), js, need };
 }
@@ -898,7 +925,7 @@ export function placeBetween(
   what: string,
 ): Placed | null {
   const A = pairRoom(b.a, ctx, what);
-  const B = A ? pairRoom(b.b, ctx, what) : undefined;
+  const B = A && pairRoom(b.b, ctx, what);
   if (!A || !B) return null;
   const runs = b.a.id === b.b.id ? [] : runsBetween(b, A, B, ctx, what);
   if (runs === null) return null;
@@ -923,11 +950,7 @@ export function placeBetween(
   if (!run) return null;
   // UF.13: the edge of `a` on the run, for a near miss's hint to name (a ring room has none).
   const side =
-    "top" in A
-      ? run.vertical
-        ? (A.right === run.c && "right") || (A.left === run.c && "left")
-        : (A.bottom === run.c && "bottom") || (A.top === run.c && "top")
-      : false;
+    "top" in A && (run.vertical ? (A.left === run.c ? "left" : "right") : A.top === run.c ? "top" : "bottom");
   return placeOnRun(run, b, kind, width, ctx, what, side ? `${b.a.id}.${side}` : undefined, runs.length > 1);
 }
 
@@ -981,15 +1004,14 @@ function judgeLanding(
     // On a room's edge the position has already named a point of it, so where the span lands can
     // settle the wall. A shared run keeps its one-wall rule: two bodies there are never told apart.
     const under = exterior ? bodiesUnder(bodies, c, width, run) : undefined;
-    const lands = under?.length === 1 && under[0]!.category === "exterior" ? under[0] : undefined;
-    if (lands === undefined) return under ? { under } : {};
-    host = lands;
+    if (under?.length !== 1 || under[0]!.category !== "exterior") return { under };
+    host = under[0]!;
   }
   const wall = wallOfSeg(ctx.walls, host);
   if (exterior && host.category !== "exterior") return { host, wall, why: "partition" };
   if (wall?._derived?.open) return { host, wall, why: "open" };
   const fit = hostFit(host, run, meetingWalls(ctx));
-  const fault = nibFault(c, width, fit, flushOk, run) ?? undefined;
+  const fault = nibFault(c, width, fit, flushOk, run);
   return fault ? { host, wall, fault, why: "nib" } : { host, wall };
 }
 
@@ -1024,8 +1046,8 @@ function placeOnRun(
   // An imported statement has offsets in a different file.
   const clause = lead.span && (!exterior || lead.wallSpan) && ctx.sameFile?.(undefined) !== false ? lead : undefined;
   const wall = clause && exterior ? lead.wallSpan : undefined;
-  const where = relationText({ ...relation, at: undefined });
-  const placed = positionOnRun(pos, span, run, kind, ctx, what, runWord, clause);
+  const where = relationLead(relation);
+  const placed = positionOnRun(pos, span, run, kind, ctx, what, runWord, clause, relation.at);
   if (placed === undefined) return null;
   const flushOk = kind === "opening";
   const bodies = bodiesOn(run, ctx.walls);
@@ -1036,10 +1058,9 @@ function placeOnRun(
   const lands = (s: number, host?: WallSegment) => {
     const j = judgeLanding(s, width, bodies, run, exterior, flushOk, ctx);
     if (j.wall?.status === "demolish") blocked = DEMOLISHED_HINT;
-    else if (j.wall?._derived?.open) blocked = "This edge is already `open between` the rooms.";
-    else if (j.why === "partition" || j.under?.length === 1)
-      blocked = "Use an exterior wall instead of this partition.";
-    else if (!j.host) blocked = j.under?.length === 0 ? "No wall here." : "More than one wall on this edge.";
+    else if (j.wall?._derived?.open) blocked = "Already `open between` the rooms.";
+    else if (j.why === "partition" || j.under?.length === 1) blocked = "Use an exterior wall. This is a partition.";
+    else if (!j.host) blocked = j.under?.length === 0 ? "No wall here." : "Several walls here.";
     else return !j.why && (!host || sameSeg(j.host, host));
     return false;
   };
@@ -1062,21 +1083,19 @@ function placeOnRun(
       if (offset) {
         const side = word === "start" ? (run.vertical ? "top" : "left") : run.vertical ? "bottom" : "right";
         text = ` from ${word}`;
-        title = `Measure from the ${side}${ctx.datums?.compass?.aliases ? "" : " in local coordinates"} with \`at ${offset}${text}\`.`;
+        title = `Measure from the ${side}${currentStepSite()?.frame ? " in this component" : ""} with \`at ${offset}${text}\`.`;
       }
       // A binding called axis followed by "from" would parse as an axis label.
       const edit = offset === "(axis)" && clause ? atEdit(clause, offset + text) : { span: placed.span, text };
       edits.push({ ...edit, title });
     }
-    if (offset)
+    if (offset) {
+      if (alts[0]!.c < run.r0 || alts[0]!.c > run.r1) blocked = "The offset is outside the edge.";
       refused.hints = edits.length
         ? edits.map((e) => e.title)
-        : [blocked ? `${blocked} Use \`at ${offset} from start|end\`.` : "Neither end fits this offset and width."];
-    ctx.diag({
-      ...refused,
-      code: "E_OPENING_DATUM",
-      ...fixesFrom(openingDatumFix(editable ? edits : [], false)),
-    });
+        : [blocked ? `${blocked} ${offsetHint(offset)}` : "Neither end fits this offset and width."];
+    }
+    reportDatum(ctx, pos, refused, editable ? edits : [], false);
     return null;
   }
   if (bodies.length === 0) {
@@ -1098,7 +1117,7 @@ function placeOnRun(
         "`walls from rooms` refused, so it derived no wall here",
         near
           ? [
-              `The ${runWord} is on ${lineText(run)} and ${wallPhraseOf(near.w)} on ${lineText({ vertical: run.vertical, c: near.c })}, ${numStr(Math.abs(near.c - run.c))} mm off. If these lengths are sums or multiples of imperial literals, they round to a whole millimetre one by one, so they can miss the same length written once (\`12ft + 12ft\` is 7316, \`24ft\` is 7315): write each length once and build on it (\`let H = 12ft\`, then \`2 * H\`), or draw the wall to the datum \`${relation.edge ?? datum ?? `${named[0]}.<edge>`}\`.`,
+              `The ${runWord} is on ${lineText(run)} and ${wallPhraseOf(near.w)} on ${lineText(run, near.c)}, ${numStr(Math.abs(near.c - run.c))} mm off. If these lengths are sums or multiples of imperial literals, they round to a whole millimetre one by one, so they can miss the same length written once (\`12ft + 12ft\` is 7316, \`24ft\` is 7315): write each length once and build on it (\`let H = 12ft\`, then \`2 * H\`), or draw the wall to the datum \`${relation.edge ?? datum ?? `${named[0]}.<edge>`}\`.`,
               add,
             ]
           : [add],
@@ -1204,33 +1223,35 @@ function placeOnRun(
     } else {
       // Width advice waits for openings written later on the same wall.
       // Until we can check them, publish neither an edit nor a width.
-      const noFit = "No position fits this width.";
+      const single = !multipleRuns && bodies.length === 1;
+      const noFit = `No position${single ? "" : " on this wall"} fits this width.`;
       const d = nibRefusal(j.fault, host, what, span, ctx, [noFit]);
       const mid = snap(midpoint(run));
       // The 300 mm window minimum applies only to suggestions.
       const here = fittingWidth(j.fault, ctx.grid);
       // On a pair with several runs, `at center` would not pick this one.
-      const centered =
-        multipleRuns || c === mid || bodies.length > 1
-          ? 0
-          : fittingWidth(checkNibs(mid, width, fit, flushOk, run), ctx.grid);
+      const centered = !single || c === mid ? 0 : fittingWidth(checkNibs(mid, width, fit, flushOk, run), ctx.grid);
       const target = clause && ownStatement(ctx) && ctx.widthSpan;
       if (!ctx.diagWithOpenings) ctx.diag(d);
       else
-        ctx.diagWithOpenings(d, (others) => {
-          // Check both positions against the other openings and their panels.
-          if (!tryChargeAdvice(3 * (others.length + 2))) return;
-          const outs = keepOuts(host, [], new Set(), false, others);
-          const fits = (t: number, w: number) =>
-            (kind === "window" ? w >= 300 : activeLeafWidth({ ...ctx.leaf, width: w }) >= MIN_DOOR_WIDTH_MM) &&
-            clearAt(alongHost(host, pointOn(run, t))!, w / 2, outs);
-          const stands = fits(c, here) ? { ...ctx.leaf, at, host, width: here } : undefined;
+        ctx.diagWithOpenings(d, (others, inInstance) => {
+          // Each candidate needs its own panel length. Prepay both the
+          // keep-out scan and the clearance check before allocating stretches.
+          const candidate = (at: Point, width: number) => {
+            const opening = { ...ctx.leaf, at, host, width };
+            if (kind === "window" ? width < 300 : activeLeafWidth(opening) < MIN_DOOR_WIDTH_MM) return;
+            if (!tryChargeAdvice(2 * (others.length + 2))) return;
+            const outs = keepOuts(host, [], new Set(), false, others, panelOf(opening));
+            if (clearAt(alongHost(host, at)!, width / 2, outs)) return opening;
+          };
+          const stands = candidate(at, here);
           const text = `width ${plainDigits(here)}`;
-          const title = stands ? `The widest fit here is \`${text}\`.` : noFit;
+          const outside = inInstance ? OUTSIDE_UNREAD : "";
+          const title = stands ? `The widest fit here is \`${text}\`.${outside}` : noFit;
           if (stands && target) moves.push({ span: target, text, title });
           const hints = [title];
-          if (centered > here && fits(mid, centered))
-            hints.push(`More fits at the centre: \`at center width ${plainDigits(centered)}\`.`);
+          if (centered > here && candidate(pointOn(run, mid), centered))
+            hints.push(`For more width, use \`at center width ${plainDigits(centered)}\`.${outside}`);
           return { code: "E_OPENING_NIB", hints, ...fixesFrom(openingMoveFix(moves)), stands };
         });
       return null;
@@ -1262,8 +1283,7 @@ function otherEdge(
   const room = splitDatum(relation.edge ?? "")?.room;
   const table = ctx.datums?.table;
   if (room === undefined || table === undefined) return undefined;
-  const at = posText(pos);
-  const tail = at === undefined ? "" : ` at ${at}`;
+  const tail = relation.at === undefined ? "" : ` at ${relation.at}`;
   /** Is a span the same words put on `r` legal there? Only words that name no other datum are read. */
   const lands = (r: Run, ext: boolean): boolean => {
     const v = placed.v;
@@ -1284,8 +1304,8 @@ function otherEdge(
     const pair = hostWall?._derived?.between;
     const other = pair?.[0] === room ? pair[1] : pair?.[1] === room ? pair[0] : undefined;
     const A = table.rooms.get(room);
-    const B = other === undefined ? undefined : table.rooms.get(other);
-    const run = A && B ? sharedRun(A, B) : undefined;
+    const B = other && table.rooms.get(other);
+    const run = A && B && sharedRun(A, B);
     if (!run || !lands(run, false)) return undefined;
     const to = `between ${room} and ${other}`;
     return {
@@ -1328,14 +1348,15 @@ function movesHint(
   run: Run,
   anchor: OnRun["anchor"],
 ): string {
-  const q = (m: { s: number }): string =>
-    `\`${where} at ${legalText(anchor, m.s, run)}\` (centre at ${alongText(run, m.s)}`;
+  const q = ({ s }: { s: number }): string =>
+    `\`${where} at ${legalText(anchor, s, run)}\` (centre at ${alongText(run, s)}`;
   const [m, n] = moves;
   if (n === undefined) return `The nearest legal position is ${q(m!)}).`;
-  const d = (x: { s: number }): string => numStr(Math.abs(x.s - c));
-  return d(m!) === d(n)
-    ? `Two positions are equally near, ${d(m!)} mm either way: ${q(m!)}) and ${q(n)}).`
-    : `The nearest legal positions are ${q(m!)}, ${d(m!)} mm away) and ${q(n)}, ${d(n)} mm away).`;
+  const a = numStr(Math.abs(m!.s - c));
+  const b = numStr(Math.abs(n.s - c));
+  return a === b
+    ? `Two positions are equally near, ${a} mm either way: ${q(m!)}) and ${q(n)}).`
+    : `The nearest legal positions are ${q(m!)}, ${a} mm away) and ${q(n)}, ${b} mm away).`;
 }
 
 /**
@@ -1433,7 +1454,7 @@ function nibRefusal(
         ? `${name}${end && `${end},`} ${boundary ? "lies" : "stands"} inside its span ${extent}`
         : `its span ${extent} leaves a jamb ${numStr(nib)} mm from the ${boundary ? "edge" : "face"} of ${name}${end}`;
   } else {
-    why = `its span ${extent} runs past the end of the wall it can stand in there (${alongText(run, R0)}–${numStr(R1)})`;
+    why = `its span ${extent} runs past the end of the wall it can stand in there (${rangeText(run, R0, R1)})`;
   }
   const measure = boundary ? "that edge" : "a meeting wall's face";
   return {
@@ -1677,8 +1698,7 @@ function reportParty(
   else ctx.diag({ ...d, hints: answer([], false)?.hints ?? d.hints });
 
   function answer(others: readonly Standing[], inInstance: boolean) {
-    let points = 0;
-    for (const w of ctx.walls) points += w.points.length;
+    const points = wallPoints(ctx.walls);
     if (!tryChargeAdvice(standing.length * (7 * (ctx.walls.length + points) + others.length))) return;
     const covers = ({ s }: PartyWall): boolean => {
       const [lo, hi] = extent(s, run);
@@ -1753,8 +1773,7 @@ function wallRuns(bodies: readonly WallSegment[], phrase: (s: WallSegment) => st
 }
 
 /** `x 2400–3600`: an opening's span along its run. */
-const spanText = (c: number, width: number, run: Run): string =>
-  `${alongText(run, c - width / 2)}–${numStr(c + width / 2)}`;
+const spanText = (c: number, width: number, run: Run): string => rangeText(run, c - width / 2, c + width / 2);
 
 /** Where an opening landed on a run, and the words a refusal quotes it in. */
 interface Landing {
@@ -1870,7 +1889,7 @@ function edgeHints(
     const legal = nearestLegal(c, width, fit, flushOk, ctx.grid, run);
     if (legal === undefined) continue;
     if (bodiesUnder(bodies, legal, width, run).length === 1) {
-      const on = `${alongText(run, fit.R0)}–${numStr(fit.R1)}`;
+      const on = rangeText(run, fit.R0, fit.R1);
       fits.push(`\`${where} at ${legalText(anchor, legal, run)}\` stands in the exterior wall on ${on}.`);
       const m = move(legal, s);
       if (m) moves.push(m);
