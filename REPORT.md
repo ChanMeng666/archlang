@@ -15,7 +15,52 @@ The first command counts distinct single-page inputs, once per source even when 
 Checked [cards.md](docs/plans/product-roadmap/cards.md) first. Excluded HUNT-20 placement and clipping (RM9.713–715), the already tracked short partition at a facade (RM9.693) and window attribution by a corner (RM9.705). The findings below are grouped by cause and sorted by impact. P1 means a misleading building quantity or omitted measurement, P2 a narrower error in content, P3 a precision or presentation defect. Reference line numbers below are in [the language reference](docs/language-reference.md) at the base commit.
 
 
-**First batch** — 4 drawings, 3 affected, 3 distinct findings.
+**Second batch cumulative result** — 10 drawings, 7 affected, 6 distinct findings.
+
+## Confirmed
+
+### D3 · P1 · A wall beyond the measurement line moves an endpoint already on a face
+
+```arch
+plan "Test" {
+  wall exterior thickness 400 { (0,0) (0,1000) }
+  wall partition thickness 100 { (-200,1100) (-200,2000) }
+  wall exterior thickness 200 { (5000,0) (5000,1000) }
+  dim faces (-200,960)->(5100,960)
+}
+```
+
+Run `node report/check.mjs D3`. **5350** without warning. Delete the middle wall and the same line reads **5300**. In the clear-width twin, move the short partition to x = 200 and use `dim clear (200,960)->(4900,960)`. It prints **4650** instead of **4700**.
+
+At y = 960 only the two exterior walls exist. Their outer faces are −200 and 5100, their inner faces 200 and 4900. Lines 2928–2932 say “an endpoint already on the outer face stays put”. The partition starts 140 mm beyond the measurement line. Its endpoint is closer than the exterior centreline (140 < 200) and passes the 150 mm proximity test. `src/geometry.ts` (`projectToWallFace`, `onWallReach`) selects it, then projects onto its infinite line, moving the endpoint another 50 mm. `src/elements/dim.ts` (`resolve`) accepts that result.
+
+No matching card. RM9.368 compares two source revisions for stale annotations. This projection fails on a single unchanged drawing.
+
+### C2 · P1 · A round wall gets two overall figures short by the wall thickness
+
+```arch
+plan "Test" {
+  dims auto overall
+  wall exterior thickness 200 { (0,0) arc (5000,0) radius 2500 arc (0,0) radius 2500 }
+}
+```
+
+Run `node report/check.mjs C2 --cli`. Actual `5000 | 5000 | R2500`. Expected **R2500 only**. Lines 2210–2212 say “a curved facade carries no chain and no tick”. Even if overall spans were intended here, line 2945 defines overall as outer face to outer face. Both such spans would be 2 × (2500 + 200/2) = **5200 mm**. The printed 5000 measures the centreline circle.
+
+`src/facade.ts` (`measureExtent`, `outlineOuter`, `sideGeoms`) takes the centreline extrema and has no straight wall for the face correction. `src/scene-build.ts` (`synthGbChains`) emits both overall spans anyway. No matching card. RM9.706 addresses a shallow straight step and RM9.367 addresses duplicated curve call-outs.
+
+### C1 · P1 · A circular room generates 48 spurious partition dimensions
+
+```arch
+plan "Test" {
+  dims auto rooms
+  room circle at (0,0) radius 3000
+}
+```
+
+Run `node report/check.mjs C1 --cli`. The stamp `28.3 m²` and `φ6000` are correct (9π m², 2 × 3000 mm). In between are two chains of **24** spans each. Each reads `25.67 | 76.56 | 126.14 | 173.56 | 218.02 | 258.74 | 295.04 | 326.28 | 351.95 | 371.59 | 384.88 | 391.58` followed by that sequence in reverse. Expected **zero** linear spans. There are no axes, straight edges or partitions. Lines 2210–2212 and 2944 exclude ticks on a curved facade.
+
+The first false span is 3000 × (1 − cos(2π/48)) ≈ 25.67 mm. `src/scene-build.ts` (`synthGbChains`) reads `roomRing` for a circle. In `src/geometry/room-ring.ts`, `ringOfCircle` supplies 48 drawing samples while `roomCorners` correctly has no authored vertices. This is independent of C2, with the overall mode disabled. No matching card. RM9.367 and RM9.446 concern pairing handwritten and automatic curve labels. This input has no handwritten label.
 
 ### D1 · P3 · The same opening changes width on reflection
 

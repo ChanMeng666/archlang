@@ -74,6 +74,22 @@ wall exterior thickness 200 material brick scale 1.002 { (0,3000) (5000,3000) }`
   check("L1",a,["LEGEND","brick x1.001","brick x1.002","N","0","1 m"]);
 });
 
+for(const kind of ["faces","clear"]) for(const extra of [true,false]){
+  const x=kind==="faces"?-200:200, end=kind==="faces"?5100:4900;
+  run("D3-"+kind+(extra?"":"-control"),[
+    "wall exterior thickness 400 { (0,0) (0,1000) }",
+    ...(extra?[`wall partition thickness 100 { (${x},1100) (${x},2000) }`]:[]),
+    "wall exterior thickness 200 { (5000,0) (5000,1000) }",
+    `dim ${kind} (${x},960)->(${end},960)`
+  ].join("\n"),({a,check})=>check("D3",a,nums([end-x,"N",0,"1 m"])));
+}
+run("C1","dims auto rooms\nroom circle at (0,0) radius 3000",({a,check})=>{
+  check("C1",a,[(Math.PI*9).toFixed(1)+" m²","φ6000","N","0","1 m"]);
+});
+run("C2","dims auto overall\nwall exterior thickness 200 { (0,0) arc (5000,0) radius 2500 arc (0,0) radius 2500 }",({a,check})=>{
+  check("C2",a,["R2500","N","0","1 m"]);
+});
+
 if(!seen.size) throw Error("No such case");
 if(mode!=="--source") console.log({seed,ran,bad,unexpected,counts:Object.fromEntries(counts)});
 if(unexpected) process.exitCode=1;
