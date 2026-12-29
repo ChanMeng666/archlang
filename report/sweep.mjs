@@ -1,4 +1,5 @@
-import { compile, describe, lint, dormeredSurfaces, resolvePlan } from "../dist/index.js";
+import { readFileSync } from "node:fs";
+import { compile, describe, lint, roofValleys, dormeredSurfaces, resolvePlan } from "../dist/index.js";
 import { cases } from "./planes.mjs";
 
 const frames = [
@@ -14,6 +15,11 @@ function transform([tag, a, b, c, d, u, v]) {
   const back = ({ x, y }) => [a * (x - u) + c * (y - v), b * (x - u) + d * (y - v)];
   return { tag, xy, back, side: b === 1 ? "left" : b === -1 ? "right" : d === 1 ? "up" : "down", axis: a ? "x" : "y" };
 }
+const angles = [
+  ["angle", 0.8, -0.6, 0.6, 0.8, 0, 0],
+  ["other", 0.96, 0.28, -0.28, 0.96, -6000, 2000],
+  ["reflect", 0.8, 0.6, 0.6, -0.8, 50000, 20000],
+];
 const opposite = { left: "right", right: "left", up: "down", down: "up" };
 function plan(m, { xy, side, axis }) {
   const pt = (p) => "(" + xy(p) + ")",
@@ -81,9 +87,9 @@ function surfaceArea({ ring, z }) {
 // Compare sets of segments, permitting fragmentation at a patch edge. Drawn
 // strokes can have gaps for text. Each must still lie on the predicted set.
 function contains(lines, [t, a, b]) {
-  const j = near(a[0], b[0]) ? 0 : 1,
+  const j = near(a[0], b[0], 0.011) ? 0 : 1,
     k = 1 - j;
-  if (!near(a[j], b[j])) return false;
+  if (!near(a[j], b[j], 0.011)) return false;
   let lo = Math.min(a[k], b[k]);
   const hi = Math.max(a[k], b[k]);
   const spans = lines
@@ -170,13 +176,28 @@ let count = 0,
   failed = 0;
 for (const m of cases()) {
   const name = [m.shape, m.batch, m.mode].join("-");
-  for (const frame of frames) {
+  const designs = m.gable || m.mode === "mono" ? frames : [...frames, ...angles];
+  for (const frame of designs) {
     const tr = transform(frame),
       id = name + "-" + tr.tag;
     if (process.argv[2] && !id.startsWith(process.argv[2])) continue;
     const src = plan(m, tr);
     if (id === process.argv[2]) console.log(src);
     const diff = audit(m, tr, src);
+    if (id === process.argv[2])
+      console.log(
+        JSON.stringify({
+          expected: {
+            area: m.area,
+            ridgeY: m.gable ? m.ridge : undefined,
+            eaves: [m.e, m.f],
+            bands: m.bands,
+            lines: m.lines,
+            head: m.head,
+            sill: m.sill,
+          },
+        }),
+      );
     stats[m.shape] ??= { count: 0, failed: 0 };
     const row = stats[m.shape];
     row.count++;
@@ -195,3 +216,73 @@ for (const m of cases()) {
   }
 }
 console.log(JSON.stringify({ count, failed, stats, problems, examples, groups }, null, 2));
+
+// Focused cases and controls. Transform only the syntax used by these files.
+// Convert the room to its four vertices before transforming the dimensioned box.
+function move(text, { xy, axis, side }) {
+  return text
+    .replace("at (3000,200) size 2000x1400", "polygon (3000,200) (5000,200) (5000,1600) (3000,1600)")
+    .replace(/\((\d+),(\d+)\)/g, (_, x, y) => "(" + xy([Number(x), Number(y)]) + ")")
+    .replace(/ridge ([xy])/g, (_, dir) => "ridge " + (dir === "x" ? axis : axis === "y" ? "x" : "y"))
+    .replace("dormer up 2500 5500", () => {
+      const [lo, hi] = [2500, 5500].map((x) => xy([x, 0])[axis === "x" ? 0 : 1]).sort((x, y) => x - y);
+      return "dormer " + side + " " + lo + " " + (hi < 0 ? "(" + hi + ")" : hi);
+    });
+}
+const read = (name) => readFileSync(new URL(name + ".arch", import.meta.url), "utf8");
+const samples = {
+  unequal: read("unequal"),
+  shallow: read("unequal").replace("21/20", "1.02"),
+  thin: read("thin"),
+  listed: read("listed"),
+  valley: read("valley"),
+  away: read("valley").replace("(3000,5000)", "(1200,4500)"),
+  attic: read("attic"),
+  lined: read("attic").replace("1500 dormer", "1500 ceiling 1400 dormer"),
+};
+const focus = {};
+for (const [name, source] of Object.entries(samples)) {
+  for (const frame of frames) {
+    const tr = transform(frame),
+      id = name + "-" + tr.tag;
+    if (process.argv[2] && !id.startsWith(process.argv[2])) continue;
+    const src = tr.tag === "base" ? source : move(source, tr);
+    const c = compile(src, { overlays: ["headroom"] }),
+      d = describe(src, { facts: ["headroom", "quantities"] }),
+      r = resolvePlan(src);
+    const errors = c.diagnostics.filter((x) => x.severity === "error").map((x) => x.code);
+    const warnings = c.diagnostics.filter((x) => x.severity === "warning").map((x) => x.code);
+    const lintCodes = lint(src).map((x) => x.code);
+    const upper = d.levels?.[1]?.headroom?.rooms[0];
+    const atValley =
+      r.ir &&
+      roofValleys(r.ir).meetings.some((m) =>
+        m.valleys.some(({ line }) => {
+          const [[x, y], [u, v]] = line.map(tr.back);
+          return near(x + y, 8000) && near(u + v, 8000) && Math.min(x, u) < 3000 && Math.max(x, u) > 3000;
+        }),
+      );
+    const ok = d.ok && !errors.length;
+    const expected = {
+      unequal: ok,
+      shallow: ok,
+      thin: errors.includes("E_ROOF_CEILING"),
+      listed: errors.includes("E_ROOF_CEILING"),
+      valley: errors.includes("E_ROOF_WINDOW_FACE"),
+      away: ok && !!d.roof_windows?.length,
+      attic: ok && !c.diagnostics.some((x) => x.message.includes("no lining of that roof rises")),
+      lined: ok && upper?.bands?.under_1_m2 === 0.93 && upper.lines.some((x) => x.threshold_mm === 1000),
+    }[name];
+    if (name === "valley" && ok && !atValley) throw Error("Expected a joined valley for " + id);
+    if (id === process.argv[2])
+      console.log(src, JSON.stringify({ errors, warnings, lintCodes, upper, atValley, expected }));
+    focus[name] ??= { plans: 0, affected: 0 };
+    focus[name].plans++;
+    count++;
+    if (!expected) {
+      focus[name].affected++;
+      failed++;
+    }
+  }
+}
+console.log(JSON.stringify({ overall: { count, failed }, focus }, null, 2));

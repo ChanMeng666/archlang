@@ -15,7 +15,7 @@ for (const path of process.argv.slice(2)) {
         diagnostics,
         compile: drawings.diagnostics,
         lint: lint(src).map(({ code, message }) => ({ code, message })),
-        headroom: d.headroom,
+        headroom: d.levels?.map((l) => l.headroom) ?? d.headroom,
         windows: d.roof_windows,
         quantities: d.quantities,
         valleys: joins?.meetings.map((m) => m.valleys),

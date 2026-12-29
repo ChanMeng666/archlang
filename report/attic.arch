@@ -1,0 +1,10 @@
+plan "Attic" {
+  units mm
+  level 1 height 2500 {
+    wall id=a exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    roof overhang 200 ridge x pitch 45 eaves 1500 dormer up 2500 5500 eaves 3600 pitch 10 ceiling 3400
+  }
+  level 2 {
+    room id=r at (3000,200) size 2000x1400
+  }
+}
