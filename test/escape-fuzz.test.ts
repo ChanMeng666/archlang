@@ -327,19 +327,23 @@ function compileInjection(site: string, payload: string, opts: { annotate?: bool
   return { scene, svg };
 }
 
-// At the original count, inherit the same runner default (5 s, or 30 s under coverage)
-// where the test had no explicit limit. Deep fuzz runs under Vitest's 5 s default.
+// Quick and default runs retain their original limits, including Vitest's default
+// (5 s, or 30 s under coverage). Scale only extra draws, up to the 120 s test limit.
 function fuzzBudget(baseRuns: number, baseMs?: number, numRuns = runs(baseRuns)) {
   const msPerRun = (baseMs ?? 5_000) / baseRuns;
-  return { numRuns, timeout: numRuns === baseRuns ? baseMs : Math.round(msPerRun * numRuns) };
+  const ms = numRuns <= baseRuns ? baseMs : Math.round(msPerRun * numRuns);
+  return { numRuns, options: ms === undefined ? {} : { timeout: Math.min(120_000, ms) } };
 }
 
-it("keeps the per-run allowance for the default, deep and rounded quick counts", () => {
-  expect(fuzzBudget(220, undefined, 220).timeout).toBeUndefined();
-  expect(fuzzBudget(150, 30_000, 150).timeout).toBe(30_000);
-  expect(fuzzBudget(220, undefined, 2200)).toEqual({ numRuns: 2200, timeout: 50_000 });
-  expect(fuzzBudget(150, 30_000, 1500).timeout).toBe(300_000);
-  expect(fuzzBudget(150, 30_000, 38)).toEqual({ numRuns: 38, timeout: 7_600 });
+it("keeps quick and default limits and caps the per-run allowance for extra draws", () => {
+  expect(fuzzBudget(220, undefined, 55).options).toEqual({});
+  expect(fuzzBudget(220, undefined, 220).options).toEqual({});
+  expect(fuzzBudget(150, 30_000, 38)).toEqual({ numRuns: 38, options: { timeout: 30_000 } });
+  expect(fuzzBudget(150, 30_000, 150).options.timeout).toBe(30_000);
+  expect(fuzzBudget(150, 30_000, 151).options.timeout).toBe(30_200);
+  expect(fuzzBudget(220, undefined, 2200)).toEqual({ numRuns: 2200, options: { timeout: 50_000 } });
+  expect(fuzzBudget(150, 30_000, 1500).options.timeout).toBe(120_000);
+  expect(fuzzBudget(220, undefined, 22_000).options.timeout).toBe(120_000);
 });
 
 // ---------------------------------------------------------------------------
@@ -348,7 +352,7 @@ it("keeps the per-run allowance for the default, deep and rounded quick counts",
 
 describe("escaping fuzz — SVG", () => {
   const xml = fuzzBudget(220, 30_000);
-  it("stays well-formed XML with only known tags, in every text position", { timeout: xml.timeout }, async () => {
+  it("stays well-formed XML with only known tags, in every text position", xml.options, async () => {
     await fc.assert(
       fc.asyncProperty(fc.constantFrom(...SITE_NAMES), hostile, async (site, payload) => {
         await yieldToEventLoop();
@@ -365,7 +369,7 @@ describe("escaping fuzz — SVG", () => {
   });
 
   const markup = fuzzBudget(220);
-  it("never lets a payload's markup through verbatim", { timeout: markup.timeout }, async () => {
+  it("never lets a payload's markup through verbatim", markup.options, async () => {
     await fc.assert(
       fc.asyncProperty(fc.constantFrom(...SITE_NAMES), hostile, async (site, payload) => {
         await yieldToEventLoop();
@@ -391,9 +395,7 @@ describe("escaping fuzz — SVG", () => {
   });
 
   const repeated = fuzzBudget(150, 30_000);
-  it("is byte-identical across repeated compiles of the same hostile source", {
-    timeout: repeated.timeout,
-  }, async () => {
+  it("is byte-identical across repeated compiles of the same hostile source", repeated.options, async () => {
     await fc.assert(
       fc.asyncProperty(fc.constantFrom(...SITE_NAMES), hostile, async (site, payload) => {
         await yieldToEventLoop();
@@ -413,7 +415,7 @@ describe("escaping fuzz — SVG", () => {
 
 describe("escaping fuzz — error-card SVG", () => {
   const errorCard = fuzzBudget(200);
-  it("renders hostile diagnostic text as well-formed, tag-safe XML", { timeout: errorCard.timeout }, async () => {
+  it("renders hostile diagnostic text as well-formed, tag-safe XML", errorCard.options, async () => {
     await fc.assert(
       fc.asyncProperty(hostile, hostile, hostile, async (message, code, source) => {
         await yieldToEventLoop();
@@ -430,7 +432,7 @@ describe("escaping fuzz — error-card SVG", () => {
   });
 
   const errorPlan = fuzzBudget(150);
-  it("is well-formed for a plan compiled with onError: 'svg'", { timeout: errorPlan.timeout }, async () => {
+  it("is well-formed for a plan compiled with onError: 'svg'", errorPlan.options, async () => {
     await fc.assert(
       fc.asyncProperty(hostile, async (payload) => {
         await yieldToEventLoop();
@@ -455,7 +457,7 @@ const ASCII_UNSAFE = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\uD800-\uDFFF]/u;
 
 describe("escaping fuzz — ASCII plan", () => {
   const grid = fuzzBudget(150, 30_000);
-  it("emits no control character and keeps the fixed-width grid intact", { timeout: grid.timeout }, async () => {
+  it("emits no control character and keeps the fixed-width grid intact", grid.options, async () => {
     await fc.assert(
       fc.asyncProperty(fc.constantFrom("roomLabel", "furnitureLabel", "planName"), hostile, async (site, payload) => {
         await yieldToEventLoop();
@@ -475,7 +477,7 @@ describe("escaping fuzz — ASCII plan", () => {
   });
 
   const width = fuzzBudget(120);
-  it("keeps every row within the requested width", { timeout: width.timeout }, async () => {
+  it("keeps every row within the requested width", width.options, async () => {
     await fc.assert(
       fc.asyncProperty(hostile, async (payload) => {
         await yieldToEventLoop();
@@ -516,9 +518,7 @@ function assertDxfPairing(dxf: string): void {
 
 describe("escaping fuzz — DXF export", () => {
   const dxfPairs = fuzzBudget(150, 30_000);
-  it("keeps the group-code pairing and the entity count independent of the payload", {
-    timeout: dxfPairs.timeout,
-  }, async () => {
+  it("keeps the group-code pairing and the entity count independent of the payload", dxfPairs.options, async () => {
     const baseline = compileInjection("roomLabel", "Room");
     const baseCount = dxfEntityCount(toDxf(baseline.scene));
     let crScenes = 0;
