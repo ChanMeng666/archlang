@@ -127,8 +127,8 @@ function edgesOf(r: BBox): Edge[] {
  *  or null when the segment does not lie on the edge line. */
 function segOnEdge(s: WallSegment, e: Edge, tol: number, window: boolean): { lo: number; hi: number } | null {
   if (s.arc && !window) return null; // A chord is not a wall along a straight room edge.
-  const isH = Math.abs(s.a.y - s.b.y) < 1e-6;
-  const isV = Math.abs(s.a.x - s.b.x) < 1e-6;
+  const isH = Math.abs(s.a.y - s.b.y) < VERTEX_EPS;
+  const isV = Math.abs(s.a.x - s.b.x) < VERTEX_EPS;
   if (e.axis === "h") {
     if (!isH || Math.abs((s.a.y + s.b.y) / 2 - e.fixed) > tol) return null;
     const lo = Math.max(Math.min(s.a.x, s.b.x), e.lo);
@@ -371,7 +371,7 @@ function composeOpening(
   const nominal = kind === "door" ? DOOR_WIDTH : WINDOW_WIDTH;
   const width = snapToGrid(nominal, ir.grid) || nominal;
   const half = Math.max(width, nominal) / 2;
-  const axis = Math.abs(run.a.y - run.b.y) < 1e-6 ? "x" : "y";
+  const axis = Math.abs(run.a.y - run.b.y) < VERTEX_EPS ? "x" : "y";
   const mid = (gap.lo + gap.hi) / 2;
   const distance = run.before + (run.arc ? mid : Math.abs(mid - run.a[axis]));
   const station = distance < 0 ? distance + host.total : distance;
@@ -379,7 +379,7 @@ function composeOpening(
   const snap = (p: Point) => ({ x: snapToGrid(p.x, ir.grid), y: snapToGrid(p.y, ir.grid) });
   const fits = (p: Point) => {
     const pos = run.arc ? alongHost(run, p) : p[axis];
-    return pos !== undefined && pos - half >= gap.lo && pos + half <= gap.hi;
+    return pos !== undefined && pos - half >= gap.lo - VERTEX_EPS && pos + half <= gap.hi + VERTEX_EPS;
   };
   const point = (mm: number) => segmentPointAlong(run, mm - run.before);
   const unwrap = (mm: number) => (distance < 0 ? mm - host.total : mm);
@@ -608,7 +608,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, take: TakeSteps): Sug
       if (!take(1 + occupied.length)) return;
       for (const gap of freeRuns(on.lo, on.hi, occupied)) {
         const len = gap.hi - gap.lo;
-        if (len < (kind === "door" ? DOOR_WIDTH : WINDOW_WIDTH) || (best && len <= best.len)) continue;
+        if (len + VERTEX_EPS < (kind === "door" ? DOOR_WIDTH : WINDOW_WIDTH) || (best && len <= best.len)) continue;
         if (!take(corners + (ref ? 0 : wallSegs.length))) return;
         const c = composeOpening(kind, host, run, gap, ref, ir);
         if (!c) continue;

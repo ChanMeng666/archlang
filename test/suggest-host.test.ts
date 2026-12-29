@@ -310,3 +310,18 @@ it("keeps all three entrance choices even when each one serves a different room"
     ["exterior", "c"],
   ]);
 });
+
+const decimal = `plan "Decimal" {
+  room id=a at (100.3,0) size 900x2000
+  wall id=w exterior thickness 200 { (0,0) (5000,0) }
+}`;
+
+it("admits an exact decimal fit but not a room 0.001 mm too short", () => {
+  const h = suggestTopology(decimal)[0]!;
+  const text = h.candidates[0]!.insertText;
+  expect(text).toBe("door on w at 11.006% width 900");
+  checkPaste(decimal, h, text);
+  const narrow = decimal.replace("900x2000", "899.999x2000");
+  expect(describe(narrow).ok).toBe(true);
+  expect(suggestTopology(narrow)).toEqual([]);
+});
