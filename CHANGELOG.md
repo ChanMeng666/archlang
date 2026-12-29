@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- In the repository only: the docs bridge logs missing asset counts and reports up to ten
+  files with HTTP status and content type on timeout. The hosted MCP job skips an upload
+  if the authorized commit is a strict ancestor of the last known successful MCP upload.
+
 - At a cased opening in a straight, axis-aligned wall, the `clearances` fact and the walk now
   limit the width to the longest span left by columns in the opening or within 1 mm of either face.
 
