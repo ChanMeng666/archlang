@@ -188,6 +188,57 @@ suite("decimal limits on a shared edge (RM9.711)", () => {
   const codes = (src: string) => errors(src).map((d) => d.code);
   const open = (src: string) => describe(src, { facts: ["walls"] }).walls?.find((w) => w.id === "a|b")?.open;
 
+  // The non-terminating quotient prevents a decimal retry from hiding a bad first reading.
+  const noRetry = "let t = 1000/3\n";
+  for (const dir of ["below", "right-of"]) {
+    it.each([3000.2, 4000.2])(`keeps the full span of b ${dir} c, extent %s, in either order`, (extent) => {
+      const down = dir === "below";
+      const size = (v: number) => (down ? `3000x${v}` : `${v}x3000`);
+      const rooms =
+        `room id=c at (${down ? "0,0.2" : "0.2,0"}) size ${size(3000.2)}\n` +
+        `room id=b ${dir} c size ${size(extent)}\n` +
+        `room id=a at (${down ? "3000,0.2" : "0.2,3000"}) size ${size(6000.4)}\n`;
+      // In micrometres, a ends at 6000600 and b starts at 3000400.
+      // The partition takes 50 mm and the exterior takes 100 mm.
+      const clear = 6000600 - 3000400 - 50000 - 100000;
+      for (const pair of ["a and b", "b and a"]) {
+        const source = (delta?: number) => {
+          const width = delta === undefined ? "" : ` width ${(clear + delta) / 1000}`;
+          return plan(noRetry + rooms + stmt(`open between ${pair}${width}`) + "dims auto walls", 0);
+        };
+        const full = source(0);
+        const opening = (src: string) => describe(src, { facts: ["walls"] }).walls?.find((w) => w.open)?.open;
+        expect(codes(full), full).toEqual([]);
+        expect(opening(full), full).toEqual({ whole: true });
+        expect(opening(source(-1))).toEqual({});
+        expect(codes(source(1))).toEqual(["E_WALL_BETWEEN_WIDTH"]);
+        const implicit = source();
+        expect(codes(implicit)).toEqual([]);
+        expect(irOf(implicit).elements.find((e) => e.kind === "opening")).toMatchObject({ width: clear / 1000 });
+        expect(compile(full).svg).toBe(compile(implicit).svg);
+        if (extent === 3000.2) {
+          const window = `window on b.${down ? "bottom" : "right"} at 450 from end width 800`;
+          expect(codes(plan(noRetry + rooms + stmt(`open between ${pair} width 2850.2`) + window, 0))).toEqual([]);
+        }
+      }
+    });
+  }
+
+  it.each(["a and b", "b and a"])("uses the stored room size for both forms of partition between %s", (pair) => {
+    const rooms = "room id=a at (0,0.1) size 3000x3000.7\nroom id=b at (3000,2900.8) size 3000x3000\n";
+    const shared = 100 + 3000700 - 2900800; // micrometres
+    for (const delta of [-1, 0, 1]) {
+      const t = (shared + delta) / 1000;
+      for (const wall of [
+        `wall id=w partition thickness ${t} between ${pair}`,
+        stmt(`between ${pair} thickness ${t}`),
+      ]) {
+        const src = plan(noRetry + rooms + wall, 0);
+        expect(codes(src), src).toEqual(delta > 0 ? ["E_PARTITION_TOO_SHORT"] : []);
+      }
+    }
+  });
+
   // Reflect each axis and transpose independently, before resolution. All dimensions,
   // including the translated corners and both limits, are integer tenths of a mm.
   for (const shift of [0, 60000, 320000001]) {

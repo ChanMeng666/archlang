@@ -106,7 +106,12 @@ function roomOf(room: WallsPairRoom, ctx: WallRelationCtx, what: string): TileRo
   noteIdUse("room", room.id, room.span);
   const table = ctx.datums?.table;
   const lines = table?.rooms.get(room.id);
-  if (lines) return { id: room.id, rect: { x0: lines.left, y0: lines.top, x1: lines.right, y1: lines.bottom } };
+  if (lines)
+    return {
+      id: room.id,
+      size: lines.size,
+      rect: { x0: lines.left, y0: lines.top, x1: lines.right, y1: lines.bottom },
+    };
   const why = table?.refused.get(room.id);
   if (why === "polygon" || why === "circle") {
     ctx.diag(

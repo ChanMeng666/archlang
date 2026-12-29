@@ -35,6 +35,9 @@ import { type EdgeLine, extremeRuns, rectilinear, runsText, type SideWord } from
 
 /** A rectangular room's lines: edges and centre, in the group's own frame (mm). */
 export interface RoomDatums {
+  /** The frozen table also keeps the resolved size for `wall between`.
+   * Subtracting the lines can lose digits at a translated corner. */
+  readonly size?: Readonly<RRoom["size"]>;
   readonly top: number;
   readonly bottom: number;
   readonly left: number;
@@ -107,6 +110,7 @@ export function buildDatumTable(rooms: readonly RRoom[], axes: readonly RAxis[] 
       lines.push([
         r.id,
         Object.freeze({
+          size: Object.freeze({ w, h }),
           top: y,
           bottom: far.y,
           left: x,

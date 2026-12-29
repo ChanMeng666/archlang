@@ -247,7 +247,9 @@ const lineOfRun = (r: TileRun): RunLine =>
 /** The available length and its comparison with a width or thickness (RM9.711).
  * A rectangle's far edge may already have lost digits in the addition to its corner.
  * Measure from its resolved size less the stagger when it supplies that end. Otherwise
- * use the run endpoints, as for a polygon. Only the comparison needs exact decimals.
+ * use the run endpoints, as for a polygon. A relative placement can round the near
+ * end too. Preserve exact equality of the two placed faces before subtracting a
+ * rounded stagger from a written size. Neither comparison admits a tolerance.
  * The sweep, junctions and opening centre keep their actual coordinates. */
 function measureRun(
   a: Point,
@@ -266,27 +268,16 @@ function measureRun(
   const origin = room ? (vertical ? room.rect!.y0 : room.rect!.x0) : 0;
   const length = room ? (vertical ? room.size!.h : room.size!.w) : hi;
   const raw = length - (lo - origin) - start - end;
-  // Whole mm are already exact within the model range. The range check follows wall
-  // derivation, so also leave overflows to it before converting anything to BigInt.
-  if (
-    !Number.isFinite(raw) ||
-    (required !== undefined && !Number.isFinite(required)) ||
-    (Number.isInteger(length) &&
-      Number.isInteger(lo) &&
-      Number.isInteger(origin) &&
-      Number.isInteger(start) &&
-      Number.isInteger(end))
-  )
-    return {
-      length: raw,
-      fits: required === undefined || required <= raw,
-      whole: required === undefined || required === raw,
-    };
-  const run = decSub(decOf(length), decSub(decOf(lo), decOf(origin)));
-  const span = decSub(decSub(run, decOf(start)), decOf(end));
-  // Compare before converting back to mm, even if the difference is below one ulp of the span.
-  const spare = required === undefined ? 0n : decSub(span, decOf(required)).units;
-  return { length: Number(`${span.units}e-${span.scale}`), fits: spare >= 0n, whole: spare === 0n };
+  const placed = hi - end - (lo + start);
+  // Only the sign is used. The range check follows wall derivation, so
+  // never pass an overflow to BigInt. Preserve a zero on the placed faces.
+  let spare = placed - (required ?? 0);
+  if (spare && Number.isFinite(spare) && Number.isFinite(raw)) {
+    const run = decSub(decOf(length), decSub(decOf(lo), decOf(origin)));
+    const span = decSub(decSub(run, decOf(start)), decOf(end));
+    spare = Number(decSub(span, decOf(required ?? 0)).units);
+  }
+  return { length: raw, spare };
 }
 
 /** A pair's runs in the order they number: the walls' `A|B`, `A|B#2`, …. The sort is stable, so
@@ -528,13 +519,19 @@ export function deriveWallsFromRooms(
       const t1 = vertical ? b.y : b.x;
       const start = faceAt(a, vertical, faces);
       const end = faceAt(b, vertical, faces);
-      const {
-        length: clear,
-        fits,
-        whole,
-      } = measureRun(a, b, rooms[index0.get(p.a)!]!, rooms[index0.get(p.b)!]!, p.width, start, end);
+      // Use the partition's room order for either spelling of the pair.
+      const [first, second] = s.between!;
+      const { length: clear, spare } = measureRun(
+        a,
+        b,
+        rooms[index0.get(first)!]!,
+        rooms[index0.get(second)!]!,
+        p.width,
+        start,
+        end,
+      );
       const width = p.width ?? clear;
-      if (!(clear > 0) || !fits) {
+      if (!(clear > 0) || spare < 0 || (p.width === undefined && !spare)) {
         bad.push({
           code: "E_WALL_BETWEEN_WIDTH",
           rooms: [...s.between!],
@@ -551,7 +548,7 @@ export function deriveWallsFromRooms(
         clause,
         at: vertical ? { x: a.x, y: mid } : { x: mid, y: a.y },
         width,
-        ...(whole ? { whole: true as const } : {}),
+        ...(p.width === undefined || !spare ? { whole: true as const } : {}),
       };
     }
     if (bad.length > 0) return { ok: false, refusals: bad };
@@ -862,8 +859,8 @@ export function deriveBetween(
       },
     };
   }
-  const { length: len, fits } = measureRun(run.a, run.b, a, b, thickness);
-  if (thickness > 0 && !fits) {
+  const { length: len, spare } = measureRun(run.a, run.b, a, b, thickness);
+  if (thickness > 0 && spare < 0) {
     return {
       ok: false,
       refusal: {
@@ -929,7 +926,7 @@ function shortRuns(
 ): TilingRefusal | undefined {
   const measure = (r: TileRun) => measureRun(r.a, r.b, rooms[r.lo]!, rooms[r.hi]!, thick(r));
   const short = runs
-    .filter((r) => !measure(r).fits)
+    .filter((r) => measure(r).spare < 0)
     .map((r) => (r.lo < r.hi ? { ...r, p: r.lo, q: r.hi, t: thick(r) } : { ...r, p: r.hi, q: r.lo, t: thick(r) }))
     .sort((u, v) => u.p - v.p || u.q - v.q);
   if (short.length === 0) return undefined;

@@ -44,11 +44,35 @@ suite("the datum table", () => {
   it("holds each rectangular room's four edges and centre, relational rooms at their FINAL place", () => {
     const root = tablesOf(SRC).get("")!;
     expect([...root.rooms.keys()]).toEqual(["living", "kitchen", "bath"]);
-    expect(root.rooms.get("living")).toEqual({ top: 0, bottom: 4000, left: 0, right: 5000, cx: 2500, cy: 2000 });
+    expect(root.rooms.get("living")).toEqual({
+      size: { w: 5000, h: 4000 },
+      top: 0,
+      bottom: 4000,
+      left: 0,
+      right: 5000,
+      cx: 2500,
+      cy: 2000,
+    });
     // `right-of living align top gap 0`: placed before the table froze, not at (0,0).
-    expect(root.rooms.get("kitchen")).toEqual({ top: 0, bottom: 4050, left: 5000, right: 8000, cx: 6500, cy: 2025 });
+    expect(root.rooms.get("kitchen")).toEqual({
+      size: { w: 3000, h: 4050 },
+      top: 0,
+      bottom: 4050,
+      left: 5000,
+      right: 8000,
+      cx: 6500,
+      cy: 2025,
+    });
     // A chain: `below kitchen` reads kitchen's final box.
-    expect(root.rooms.get("bath")).toEqual({ top: 4050, bottom: 5550, left: 5000, right: 7000, cx: 6000, cy: 4800 });
+    expect(root.rooms.get("bath")).toEqual({
+      size: { w: 2000, h: 1500 },
+      top: 4050,
+      bottom: 5550,
+      left: 5000,
+      right: 7000,
+      cx: 6000,
+      cy: 4800,
+    });
   });
 
   it("records why a room exposes no lines: polygon, circle, unplaced", () => {
@@ -76,6 +100,7 @@ suite("the datum table", () => {
     expect(Object.isFrozen(root)).toBe(true);
     expect(Object.isFrozen(root.axes)).toBe(true);
     expect(Object.isFrozen(root.rooms.get("living"))).toBe(true);
+    expect(Object.isFrozen(root.rooms.get("living")!.size)).toBe(true);
     expect(() => (root.rooms as Map<string, unknown>).set("x", {})).toThrow(TypeError);
     expect(() => (root.refused as Map<string, unknown>).delete("hex")).toThrow(TypeError);
     expect(() => (root.rooms as Map<string, unknown>).clear()).toThrow(TypeError);
@@ -97,8 +122,24 @@ suite("the datum table", () => {
     expect([...tables.keys()].sort()).toEqual(["", "west"]);
     const west = tables.get("west")!;
     // Local frame: what the component says, before the turn.
-    expect(west.rooms.get("main")).toEqual({ top: 0, bottom: 2000, left: 0, right: 3000, cx: 1500, cy: 1000 });
-    expect(west.rooms.get("side")).toEqual({ top: 0, bottom: 2000, left: 3000, right: 4000, cx: 3500, cy: 1000 });
+    expect(west.rooms.get("main")).toEqual({
+      size: { w: 3000, h: 2000 },
+      top: 0,
+      bottom: 2000,
+      left: 0,
+      right: 3000,
+      cx: 1500,
+      cy: 1000,
+    });
+    expect(west.rooms.get("side")).toEqual({
+      size: { w: 1000, h: 2000 },
+      top: 0,
+      bottom: 2000,
+      left: 3000,
+      right: 4000,
+      cx: 3500,
+      cy: 1000,
+    });
     expect(west.axes).toEqual([]);
     // The root sees the instance's rooms carried into the plan, under their prefixed ids.
     const root = tables.get("")!;
@@ -106,6 +147,7 @@ suite("the datum table", () => {
     const main = root.rooms.get("west.main")!;
     expect(main.right - main.left).toBe(2000); // turned a quarter: 3000 x 2000 → 2000 x 3000
     expect(main.bottom - main.top).toBe(3000);
+    expect(main.size).toEqual({ w: 2000, h: 3000 });
   });
 
   it("refuses a room of no positive size as degenerate", () => {
