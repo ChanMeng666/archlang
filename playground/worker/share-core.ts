@@ -93,7 +93,8 @@ export async function decodePayload(payload: string, cap = SOURCE_CAP_BYTES): Pr
   const raw = await inflateCapped(bytes, cap);
   if (typeof raw === "string") return raw;
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(raw);
+    // The content address and diagnostic spans include a leading BOM.
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(raw);
   } catch {
     return "bad_payload";
   }

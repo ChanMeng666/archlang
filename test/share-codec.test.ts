@@ -272,6 +272,18 @@ describe(`${ARCHLIVE}'s inline codec matches the canonical one`, () => {
   });
 });
 
+it("preserves a leading BOM in compressed, legacy and stored sources (RM9.733)", async () => {
+  const source = '\ufeffplan "D" { ? }';
+  const legacy = Buffer.from(source).toString("base64url");
+  expect(await readHash(`#src=${legacy}&edit`)).toEqual({ src: source });
+  if (HAS_DEFLATE_RAW) {
+    const payload = encodePlanHash(source);
+    expect(await readHash(`#z=${payload}&level=2&3d`)).toEqual({ src: source });
+    expect(await srcFromHash(await encodeSrc(source))).toBe(source);
+    expect(await decodePayload(payload)).toBe(source);
+  }
+});
+
 /** Every top-level example, read from disk rather than listed. */
 const EXAMPLES = exampleNames()
   .sort()

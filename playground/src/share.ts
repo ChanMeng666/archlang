@@ -13,7 +13,7 @@
  * ENCODER is `share-write.ts`, beside the short links and the mode flags: the embed page only reads a
  * link, so what writes one stays off its download (card RM9.598, `embedPathBudget`).
  */
-import { fromBase64Url, inflateCapped, isShareId, SHARE_INFLATE_CAP_BYTES } from "archlang/share";
+import { decodePlanHashWeb, fromBase64Url, isShareId, SHARE_INFLATE_CAP_BYTES } from "archlang/share";
 
 /** base64url → bytes, the core's decoder under this module's name; its pair is `bytesToB64url` (share-write.ts). */
 export const b64urlToBytes: (b64: string) => Uint8Array = fromBase64Url;
@@ -37,14 +37,11 @@ export type HashRead = { src: string } | { refused: "too_large" } | null;
 export async function readHash(hash: string = location.hash): Promise<HashRead> {
   const z = hash.match(/[#&]z=([^&]*)/);
   if (z) {
-    if (typeof DecompressionStream === "undefined") return null;
+    if (!z[1] || typeof DecompressionStream === "undefined") return null;
     try {
-      const bytes = z[1]! === "" ? null : b64urlToBytes(z[1]!);
-      if (!bytes) return null;
-      const raw = await inflateCapped(bytes, LINK_INFLATE_CAP_BYTES);
-      if (raw === "source_too_large") return { refused: "too_large" };
-      if (typeof raw === "string") return null;
-      return { src: new TextDecoder().decode(raw) };
+      const plan = await decodePlanHashWeb(z[1]);
+      if (plan.ok) return { src: plan.source };
+      return plan.code === "source_too_large" ? { refused: "too_large" } : null;
     } catch {
       return null;
     }
@@ -54,7 +51,8 @@ export async function readHash(hash: string = location.hash): Promise<HashRead> 
   const m = hash.match(/[#&]src=([^&]*)/);
   if (!m) return null;
   try {
-    return { src: new TextDecoder().decode(b64urlToBytes(m[1]!)) };
+    // Keep the BOM as part of the source, just as decodePlanHashWeb does for #z=.
+    return { src: new TextDecoder("utf-8", { ignoreBOM: true }).decode(b64urlToBytes(m[1]!)) };
   } catch {
     return null;
   }
