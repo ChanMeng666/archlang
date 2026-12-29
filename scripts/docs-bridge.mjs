@@ -267,6 +267,53 @@ export async function prepareDocs({ base, dist, out }, opts = {}) {
   return { bridge: true, pages: pages.size, carried: assets.size, counts, carriedBytes, clean, bridgeSize, final };
 }
 
+async function settleDocs(base, names, deps) {
+  // A deadline can cut the last poll short. Keep the latest observation for each asset,
+  // clearing recovered misses and distinguishing untouched files from failed reads.
+  const missing = new Map();
+  // One miss per poll can be the same bad file every time or a different file each time.
+  const failedReads = new Map();
+  let seen = 0;
+  let polls = 0;
+  const onDocsPoll = (results, ms) => {
+    seen = Math.max(seen, results.length);
+    let count = 0;
+    for (const [i, miss] of results.entries()) {
+      const name = names[i];
+      if (miss) {
+        const failure = { ...miss, reads: (failedReads.get(name)?.reads ?? 0) + 1 };
+        missing.set(name, failure);
+        failedReads.set(name, failure);
+        count++;
+      } else missing.delete(name);
+    }
+    // At most 40 polls at the production interval, even if reads take no time.
+    if (++polls <= 40)
+      console.log(
+        `docs bridge: poll ${polls}: ${count} missing, checked ${results.length}/${names.length} in ${ms} ms`,
+      );
+  };
+  const { settled, misses } = await settleAssets(base, names, { ...deps, docs: true, onDocsPoll });
+  console.log(`docs bridge: ${names.length} new build assets, ${misses} polls with a miss`);
+  if (settled) return;
+  console.log(
+    `docs bridge: timeout, ${missing.size} missing at last check, ${names.length - seen} never checked, distinct files with misses: ${failedReads.size}`,
+  );
+  // The last poll may be clean without enough time left for a full quiet period.
+  const sample = missing.size ? missing : failedReads;
+  const label = missing.size ? "" : "recovered, last failure for ";
+  let shown = 0;
+  for (const [name, { status, contentType, reason, reads }] of sample) {
+    // Keep untrusted headers on one line and out of Actions command syntax.
+    const type = contentType.replaceAll(/[^ -~]|#/g, "?") || "(none)";
+    console.log(
+      `docs bridge: ${label}/assets/${name}: HTTP ${status ?? "n/a"}, content-type ${type} (${reason}), failed reads: ${reads}`,
+    );
+    if (++shown === 10) break;
+  }
+  throw new Error("docs bridge did not settle, keeping the bridge live");
+}
+
 export async function main([command, base, dist, out], deps = {}) {
   if (command === "check") {
     const site = build(base, dist);
@@ -276,10 +323,7 @@ export async function main([command, base, dist, out], deps = {}) {
     console.log("docs bridge (files, total bytes, largest file in bytes)", result);
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `bridge=${result.bridge}\n`);
   } else if (command === "settle") {
-    const names = [...build(base, dist).names];
-    const { settled, misses } = await settleAssets(base, names, { ...deps, docs: true });
-    console.log(`docs bridge: ${names.length} new build assets, ${misses} polls with a miss`);
-    if (!settled) throw new Error("docs bridge did not settle, keeping the bridge live");
+    await settleDocs(base, [...build(base, dist).names], deps);
   } else if (command === "arrived") {
     const served = { "index.html": "/", "showcase.html": "/showcase" };
     const result = await arrived({ base, dist, served }, deps);
