@@ -269,7 +269,8 @@ describe("fix --refactor relative-room", () => {
     const preview = await runArch(["fix", file, ...fix, "--dry-run", "--json"]);
     expect(preview.status).toBe(0);
     const { diff } = JSON.parse(preview.stdout);
-    expect(diff).toContain("-" + source + "\n+" + after + "\n");
+    const marker = "\n\\ No newline at end of file\n";
+    expect(diff).toContain("-" + source + marker + "+" + after + marker);
     expect(diff).toBe(unifiedDiff(source, after, "a/" + file, "b/" + file));
     expect(readFileSync(file, "utf8")).toBe(source);
   });

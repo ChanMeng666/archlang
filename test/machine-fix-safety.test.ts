@@ -1,6 +1,6 @@
 /** Machine edits must be safe on their own, before the CLI's pass guard runs. */
 import { describe, expect, it } from "vitest";
-import { applyFixes, compile, lint, makeVirtualWorld } from "../src/index.js";
+import { applyFixes, compile, lint, makeVirtualWorld, unifiedDiff } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
 
 const plan = (body: string) => `plan "P" {\n${body}\n}`;
@@ -157,5 +157,28 @@ furniture wc at (1800,3200) size 400x700 label "盆#一"${column}`);
     expect(out).toBe(input.replace(column, " rotate 180 " + column));
     expect(errors(out)).toEqual([]);
     expect(lint(out).map((d) => d.code)).not.toContain("W_FIXTURE_BACK_TO_ROOM");
+  });
+});
+
+describe("patches without a final LF", () => {
+  const marker = "\\ No newline at end of file\n";
+  const header = "--- a/p.arch\n+++ b/p.arch\n";
+  it("marks both lines of the actual fix preview", async () => {
+    const input = 'plan "P" { height 0 }';
+    const { stdout, status } = await runArch(["fix", "-", "--dry-run", "--json"], { input });
+    expect(status).toBe(0);
+    expect(JSON.parse(stdout).diff).toBe(
+      `--- a/stdin\n+++ b/stdout\n@@ -1,1 +1,1 @@\n-${input}\n${marker}+plan "P" {  }\n${marker}`,
+    );
+  });
+
+  it.each([
+    ["a", "a\n", "-a\n" + marker + "+a\n"],
+    ["a\n", "a", "-a\n+a\n" + marker],
+    ["a\nb", "c\nb", "-a\n+c\n b\n" + marker],
+    ["a\r\n", "b\r\n", "-a\r\n+b\r\n"],
+  ])("distinguishes line endings from %j to %j", (src, out, body) => {
+    const n = src === "a\nb" ? 2 : 1;
+    expect(unifiedDiff(src, out, "a/p.arch", "b/p.arch")).toBe(header + `@@ -1,${n} +1,${n} @@\n` + body);
   });
 });
