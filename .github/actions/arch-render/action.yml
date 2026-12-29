@@ -27,8 +27,8 @@ inputs:
   out-dir:
     description: >-
       Directory to write the rewritten "<name>.out.md" and its images into. Empty
-      (the default) writes them alongside each source file. Files that share a
-      basename collide here — keep them empty (per-directory) if that matters.
+      (the default) writes them alongside each source file. When set, conflicting
+      output names fail the step before any Markdown or image is written.
     required: false
     default: ""
   error-svg:
@@ -116,7 +116,7 @@ runs:
         check_path() {
           case "$1" in
             *$'\n'*|*$'\r'*)
-              echo "::error::arch-render: a Markdown path contains a newline. Rename the file or narrow the files input."
+              echo "::error::arch-render: a Markdown path or out-dir contains a newline. Rename it or narrow the files input."
               exit 1
               ;;
           esac
@@ -149,18 +149,32 @@ runs:
           exit 0
         fi
 
+        declare -a targets=()
+        if [ -n "${INPUT_OUT_DIR}" ]; then
+          check_path "$INPUT_OUT_DIR"
+          # Capture the whole plan so a planning error stops the step before
+          # mkdir or the first render. Read literal pairs without re-globbing.
+          plan=$(printf '%s\n' "${files[@]}" | node "$GITHUB_ACTION_PATH/out-dir.mjs")
+          files=()
+          while IFS= read -r file && IFS= read -r target; do
+            files+=("$file")
+            targets+=("$target")
+          done <<< "$plan"
+          mkdir -p -- "$INPUT_OUT_DIR"
+        fi
+
         total_rendered=0
         total_failed=0
         fatal=0
         declare -a touched=()
 
-        for f in "${files[@]}"; do
+        for index in "${!files[@]}"; do
+          f="${files[index]}"
           args=("$f" -f "${INPUT_FORMAT}" --json)
           if [ "${INPUT_IN_PLACE}" = "true" ]; then
             args+=(--in-place)
           elif [ -n "${INPUT_OUT_DIR}" ]; then
-            mkdir -p "${INPUT_OUT_DIR}"
-            args+=(-o "${INPUT_OUT_DIR}/$(basename "${f%.md}").out.md")
+            args+=(-o "${targets[index]}")
           fi
           if [ "${INPUT_ERROR_SVG}" = "true" ]; then
             args+=(--error-svg)
