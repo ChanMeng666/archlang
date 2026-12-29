@@ -71,3 +71,8 @@ for(const name of ['wc','sofa']){
  const r=await cli(['compile','-','-f','json','-o','-'],src)
  console.log('L10',src,r.status,r.status?r.err.slice(0,130):JSON.parse(r.out).furniture)
 }
+for(const s of ['\ufeffplan "P" { height 0 }','plan "房" { for i in 0..501 { let a = 1 / 0 } }']){
+ const ds=compile(s).diagnostics
+ const d=ds.find(d=>d.code==='E_DIAGNOSTIC_LIMIT')??ds[0]
+ console.log('L11',d.code,d.span,'UTF-8 start',Buffer.byteLength(s.slice(0,d.span.start)))
+}

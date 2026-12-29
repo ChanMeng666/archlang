@@ -180,6 +180,26 @@ plan "P" { furniture wc at (0,0) }
 
 Run `node dist/cli.js compile - -f json -o -`. Actual exit 0, `"width":400,"height":700`. Replacing wc with sofa gives exit 2, `E_FURN_SIZE`. The absolute form in the grammar at `docs/language-reference.md:2729` requires `size <w>x<h>` even for wc. The correct condition is absence of a catalogued footprint, as in `docs/furniture.md:29,74–79`. See `src/elements/furniture.ts:furniture.resolve` and `missingSizeDiagnostic`. No duplicate found.
 
+### Low · L11 · Two remaining byte-offset claims misplace the diagnostic
+
+```arch
+plan "P" { height 0 }
+```
+
+Prefix that file with one UTF-8 BOM. For the limit marker the minimal repeat count over 500 is
+
+```arch
+plan "房" { for i in 0..501 { let a = 1 / 0 } }
+```
+
+Run `node --import tsx report/findings.mjs`. Actual `E_HEIGHT_RANGE {start:12,end:20}` and `E_DIAGNOSTIC_LIMIT {start:42,end:43}`. The UTF-8 byte starts would be 14 and 44. Each of the BOM and 房 takes three UTF-8 bytes and one UTF-16 code unit. `docs/backlog.md:2644` says the original byte offsets are preserved and `docs/whats-new.md:694` locates the marker by byte. The applicable contract in `docs/language-reference.md:6525,6536,6558–6560` is UTF-16 code units. See `src/lexer.ts` (leading BOM), `src/datum.ts:heightRangeDiagnostic` and `src/diagnostics.ts:capDiagnostics`. **Duplicate of the unit issue in RM9.186**, marked done. These two pages still state it. Counted once.
+
+## Reference and output checks
+
+- `node report/reference.mjs` shuffles all 1,487 cases with seed 38. All passed the explicit predictions in this script. It reads 119 furniture table rows and checks all 202 names in six forms, including the 90° turn and an explicit-size control. The other 275 check metric and imperial conversions, arithmetic, range endpoints, grid ties, settings, sheet limits, indexing, position, use, placement, materials, heights, slabs, clear heights, grades, roofs, stairs and door/window combinations. For 19 defaults it compares the SVG with the explicit spelling. The predictions incorporate the qualifications above. The separate findings script tests the disputed wording.
+- `node --import tsx report/claims.mjs` made 128 comparisons, including the README programs and their negative controls, the recognition conversion, abridged studio facts, egress, cabin CSV, German sheet, stairs and hob edits, the repair lesson and 11 CLI demonstrations. All matched on the stated fields. The program snippets run against the local build with disposable output paths. TypeScript call examples get local inputs. The script also decoded and compiled all 18 shared plan links (15 distinct hashes) and checked 13 changelog fragments against the checkout.
+- `node --import tsx report/help.mjs --all` read 34 help screens (top, 30 commands and 3 aliases), checked 219 flag rows and ran all 99 advertised command examples with local fixtures. 98 exited 0. The strict accessibility lint example exited 2 with `W_PATH_TOO_NARROW`, as expected for this fixture. It uses an installed renderer, skips the install switch, expands placeholders locally, supplies stdin directly, stops watch after first output and never sends the command strings to a shell.
+
 ## Catalog checks
 
 `node --import tsx report/catalog.mjs --all` parses the 342 headings directly from `docs/error-codes.md`. The human and JSON forms of `explain` matched for all 342, comparing shared fields and checking the human category and expectation guidance. All 277 published before/Fixed pairs raised the intended code and cleared it with zero errors afterwards. The script reports all additional warning codes, including 58 pairs with newly visible warnings. Many spatial rules become applicable only after the source resolves. A fragment clearing its named error makes no promise of lint silence. JSON examples use `planFromJson`, modules use a virtual file system, named profiles and overlays follow the example. The remaining 65 entries need separate context.
