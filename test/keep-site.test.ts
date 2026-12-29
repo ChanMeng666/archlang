@@ -44,6 +44,29 @@ const HOUSE = ring(5000, 8000, 15000, 20000);
 const plan = (...lines: string[]): string => `plan "S" {\n  units mm\n${lines.join("\n")}\n}\n`;
 
 suite("keep site setback", () => {
+  it("RM9.762 G: subtracts the unsnapped setback before rounding either sign of a half tick", () => {
+    // The outer face is 1000 - 200/2 = 900 mm from the street, measured in 0.0001 mm below.
+    const offsets = [-6, -5, -4, 0, 4, 5, 6];
+    for (const grid of [0, 50]) {
+      const src = decimalSite(
+        grid > 0,
+        grid > 0,
+        grid,
+        3200,
+        3200,
+        ...offsets.map((d) => `keep site setback front ${(9000000 + d) / 10000} hard`),
+      );
+      const result = describe(src);
+      expect(result.ok, src).toBe(true);
+      const expected = offsets.map((d) => {
+        const residual_mm = Math.abs(d) < 5 ? 0 : d < 0 ? 0.001 : -0.001;
+        return { holds: residual_mm >= 0, residual_mm, sides: [{ side: "front", measured_mm: 900, residual_mm }] };
+      });
+      expect(result.keeps).toMatchObject(expected);
+      expect(codes(result.diagnostics)).toEqual(["W_KEEP_VIOLATED", "W_KEEP_VIOLATED"]);
+    }
+  });
+
   it("measures each side from the outer wall faces, and holds exactly on the number", () => {
     // Front: 30000 − 20100 = 9900. Sides: 4900 and 20000 − 15100 = 4900. Rear: 7900.
     const k = one(plan(LOT, HOUSE, "  keep site setback front 9900 side 4900 rear 7900"));
