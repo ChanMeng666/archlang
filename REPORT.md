@@ -12,9 +12,24 @@ node report/run.mjs
 
 Run from the repository root. Each case name below also works with `node report/run.mjs NAME`. Add `--source` to print its complete input. The harness prints mismatches and a summary. It counts each distinct source once, even when several observations fail. It throws on duplicate sources. Minimal cases are fixed. All distances are in mm, areas in m². The reference in [report/reference.mjs](report/reference.mjs) uses no ArchLang geometry.
 
-## Findings after three batches
+## Results
 
-13 distinct plans, 8 affected, including one public documentation conflict. Grouped by common cause, then severity.
+136 distinct plans, 9 affected, including one public documentation conflict. Five groups after deduplication. Three high, two medium.
+
+### Seeded coverage
+
+[report/sweep.mjs](report/sweep.mjs) starts a 32-bit linear congruential generator at 27. The following 120 plans passed the listed checks. Append an index from 0 through 23 to any prefix, for example `node report/run.mjs bow-3 --source`.
+
+| Family | Plans | Reference |
+|---|---:|---|
+| `slant-` | 24 | Rotated rectangles on a 3–4–5 frame. Offset all four edges by half thickness, compare both areas and perimeters, wall length, clear and outside spans |
+| `circle-`, `ring-` | 48 | Whole circles, both directions, as a circle room or a pair of semicircular edges. Concentric inner wall face. Check radius leaders and, for circles, diameter |
+| `half-` | 24 | Half-disc rooms with just the curved edge walled. The net straight edge is the inner diameter. Check radius leaders |
+| `bow-` | 24 | Shallow walls and matching rooms, R = 120000, 1000000, 12000000 and 33000000, including sweeps below 0.0003 radians. Inset only the curved side, retain both radial end faces |
+
+Each curved case uses 65536 straight intervals per run. Compare gross and net shoelace areas and polygonal lengths to `describe` and its `quantities` at the printed precision. Walk cumulative distances to locate both openings. Test floor membership one thickness either side by even-odd crossings. Compare `between` and window room, resolved centres, radial window edges on both faces, and resolved dimension lengths and text, and radius tips. For the door, intersect the polyline with parallel jambs, rotate each leaf numerically and compare 1025 positions against the compiler Scene. There are 32 each of left-hinged, right-hinged and double doors. Rounded to 0.001, the largest deviations were 0 for centres, window edges and radius tips, and 0.002 for swings (tolerance 0.05).
+
+## Findings
 
 ### High · R1 · A curved room can pass validation with two crossings, or fail with none
 
@@ -59,6 +74,16 @@ CLI cross-checks used `npm run -s cli -- describe report/cross.arch --facts quan
 **Basis.** [Language reference, lines 2145–48](docs/language-reference.md#L2145) specifies “parallel jambs square to the wall at its centre, exactly `width` apart on both faces.” Both compiler paths have jambs at x = ±600. [solids.mjs](report/solids.mjs) integrates 16384 vertical slices through each footprint against 1200 ≤ radius ≤ 1800, y ≥ 0, excluding |x| < 600. The 70 × 60 box at (620,1600) lies completely in solid wall and spans over 80 radially, above the 30 slack in [src/lint/measure.ts](src/lint/measure.ts#L45). `node report/run.mjs no-cut` on [the same box without a door](report/no-cut.arch) reports 82 mm. The other footprint ends at x = 580, inside the cut throughout.
 
 **Trace.** [src/lint/rules/furniture.ts](src/lint/rules/furniture.ts#L593) `furnitureWallCollision` calls [wallIntrusionDepth → arcIntrusionDepth](src/geometry/wall-intrusion.ts#L155). [arcOpeningVoid](src/geometry/arc-opening.ts#L15) returns one angular interval using [jambHalf](src/geometry/arc.ts#L418) at radius 1500. The angle needed is asin(600/ρ) at **each** radius ρ. [The error catalogue](docs/error-codes.md#L5171) also says curved edges are never checked. The positive control and [existing test](test/furniture-lint.test.ts#L289) demonstrate otherwise.
+
+### Medium · P1 · Two distinct circular boundaries contribute only one circumference
+
+**Roadmap** — Related to [RM9.273](docs/plans/product-roadmap/cards.md#rm9-273) (ring assembly and omissions) and [RM9.664](docs/plans/product-roadmap/cards.md#rm9-664) (fixed probes). The scalar perimeter being wrong before ring assembly is distinct. The 0.01 gap is 100 times the current 0.0001 probe. This is an extreme precision case.
+
+[gap.arch](report/gap.arch) with `node report/run.mjs gap` and `node dist/cli.js describe report/gap.arch --facts quantities --json` gives net area **24.63**, net perimeter **36443**, `net_floor_rings_omitted="inconsistent"`. Expected **24.63** and **55292**. `node report/run.mjs gap-circle` on [the same room as a circle](report/gap-circle.arch) returns 55292. `node report/run.mjs gap-wide` on [a 0.02 gap](report/gap-wide.arch) also agrees with its reference.
+
+**Basis.** [Analysis, lines 1525–28](docs/analysis.md#L1525) says “a wall standing free on the floor adds its outline.” The two faces at radii 2800 and 3000 both lie strictly inside radius 3000.01. The floor is a disc and an outer annulus. [gaps.mjs](report/gaps.mjs) sums three dense lengths, agreeing with 2π(2800 + 3000 + 3000.01). Even collapsing the gap to zero would leave only the 2800 circle and give 17593. The documented 0.015 endpoint rule permits an omitted ring list. It does not explain reporting a perimeter for only one side of the narrow annulus.
+
+**Trace.** [roomNetPerimeter](src/analyze/quantities.ts#L216) calls [regionBoundary](src/analyze/net-area.ts#L681) without its net-area options. The non-adaptive branch keys arcs by the interned endpoints and midpoint alone. [PointInterner.get](src/geometry/band.ts#L264) snaps the two similarly split semicircles together. A single full-circle room has different keys. The area path additionally checks `sameInterval`.
 
 ### Medium · C1 · Two-point arc with `close` loses the diameter promised by the reference
 
