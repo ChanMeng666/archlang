@@ -45,6 +45,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   find its statement in **Source**, including inside a dashed demolition outline. At a
   crossing the first local wall on the clicked layer in drawing order wins.
 
+### Added
+
+- In the repository only: a geometry helper finds a room from a point between
+  straight, axis-aligned walls and checks its outline against the enclosed floor.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
