@@ -44,10 +44,16 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("arch fix — safe retries (--backup / diff preview)", () => {
-  it("backs up undecodable bytes of the input or an existing output verbatim", async () => {
+  it("refuses undecodable input before backup but backs up an existing output verbatim", async () => {
     const original = Buffer.concat([Buffer.from('plan "P" { room at (0,0) size 3000x4000 } #'), Buffer.from([255])]);
     writeFileSync(file, original);
-    const finish = await run(["finish", file, "--backup", "--json"]);
+    const refused = await run(["finish", file, "--backup", "--json"]);
+    expect(refused.status).toBe(2);
+    expect(JSON.parse(refused.stdout)).toMatchObject({ reason: "invalid-text", wrote: false });
+    expect(readFileSync(file)).toEqual(original);
+    expect(existsSync(file + ".bak")).toBe(false);
+
+    const finish = await run(["finish", "-", "-o", file, "--backup", "--json"], OFF_WALL);
     expect(finish.status).toBe(0);
     expect(JSON.parse(finish.stdout).wrote).toBe(true);
     expect(readFileSync(file + ".bak")).toEqual(original);

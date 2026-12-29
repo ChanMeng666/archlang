@@ -1172,14 +1172,6 @@ async function mdInPlace(args: Args, io: CliIo, input: string, format: "svg" | "
   const read = readGuarded(io, args, "md", input);
   if ("code" in read) return read.code;
 
-  // The file is written back as text, so a file that is not valid UTF-8 would have every
-  // undecodable byte replaced: refuse it before anything is written.
-  if (sha256Hex(read.source) !== read.hash)
-    return ioError(
-      io,
-      `${input} is not valid UTF-8; md --in-place rewrites only UTF-8 files, and nothing was written`,
-      args.json,
-    );
   const crlf = read.source.includes("\r\n") && !/(^|[^\r])\n/.test(read.source);
   const md = crlf ? read.source.replace(/\r\n/g, "\n") : read.source;
   const mdAbs = resolvePath(input);

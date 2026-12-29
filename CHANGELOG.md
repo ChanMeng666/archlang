@@ -65,6 +65,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+### Fixed
+
+- `fmt --write`, `fix` (including let refactors), `finish`, `repair -o <file>` and
+  `reroll --write` refuse to write files from invalid UTF-8 input. They could
+  replace bytes even in an untouched comment. Like `transform`, `md --in-place`
+  now reports `invalid-text` and exits 2 for this input.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
