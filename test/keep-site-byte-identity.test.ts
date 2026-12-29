@@ -88,7 +88,8 @@ const BASELINE: [string, string][] = WHOLE.rows([
   // RM1.5b: a printed negative half rounds away from zero (was 312d45db)
   ["test/keep-corpus/min-clear-arcbbox.arch", "fd9354e0dffd72b93bee3c0b8b3c091b32220e7084598cbbb47bfd35905a7bbc"], // RM9.510: a free wall end stops on its last point (was 2ca87291).
   // RM9.667: round deducted stamps once (was 9d012383).
-  ["test/keep-corpus/min-clear-derived.arch", "19a08e2cad996cc9986d147c906e1708e056ac1aaa9d93493b94b9ae904c6345"],
+  // RM9.718 (was 19a08e2c). W_HABITABLE_NO_WINDOW hint only.
+  ["test/keep-corpus/min-clear-derived.arch", "d3b43fee7bb9c8110b6a3c07ea8983cd06c141da0deddd493ed09d98688e3eb6"],
   // RM9.15: W_KEEP_VIOLATED suffix (was ed6e80ab).
   ["test/keep-corpus/min-clear-joins.arch", "318a1194f667e872a4f384f89c4c3893e704c908a5d5274290ee34a7b0f5c140"],
   // RM9.15: W_KEEP_VIOLATED suffix (was f39fadcd).
@@ -108,18 +109,22 @@ const BASELINE: [string, string][] = WHOLE.rows([
   // RM9.15: W_KEEP_VIOLATED suffix (was 480441f1).
   ["test/keep-corpus/offset-fixed.arch", "15a304ad14958612d5a38cb8cdfbcc09056635f63848c421e4c510e8b219b78a"],
   // RM9.15: W_KEEP_VIOLATED suffix (was a454fa87).
-  ["test/keep-corpus/on-axis.arch", "001854c05acc00d531557ac1acff7989d920b612ab446bfbcdfdbd8fb9627d3d"],
+  // RM9.718 (was 001854c0). W_HABITABLE_NO_WINDOW hint only.
+  ["test/keep-corpus/on-axis.arch", "52751e4f1d71aaaf0331c73b614c5bbe409e5441c5b473d1bcbe5c548fb8efba"],
   // RM9.528: a stair brings people to a room; RM9.9 pinned the row before it (was 8dead2d8)
-  ["test/keep-corpus/paper.arch", "dbf7435925f5c48cd16f99eaf2055cc2115a6d79ef011c40a6af310df0b9a934"],
+  // RM9.718 (was dbf74359). W_HABITABLE_NO_WINDOW hint only.
+  ["test/keep-corpus/paper.arch", "8e4256e40c6baf5764750bd683afb1ca9ca47c1e5f1bb945c5faa6d02a03089b"],
   ["test/keep-corpus/refused-limit.arch", "aa9205b540a3532d3f86b03a0a86e0ef96cc87e6f91c66ec88594d938c7bd900"],
   ["test/keep-corpus/refused-placement.arch", "d20aded34f23672cb7db1f141016cff687e6fa8e3b64a852c87fd6fe6d38eb3a"],
   ["test/keep-corpus/refused.arch", "5092101cc42915e4a5f5eca98dfafdad47c72dc9ee8836d1afa58838a40397ad"],
   ["test/keep-corpus/single-storey-stacked.arch", "910eb9dae07a03aabad774866090c9d3b50378ffb960a9e3ea5754fb6c391584"],
   // RM9.15: W_KEEP_VIOLATED suffix (was 4d32a4a3).
   // RM9.347: bed-head warning added (was 4d32a4a3).
-  ["test/keep-corpus/widen-after.arch", "1d2ca414c9f25482282ecb340bf5a00c231e010005e380246c8fb52ce79bb065"],
+  // RM9.718 (was 1d2ca414). W_HABITABLE_NO_WINDOW hint only.
+  ["test/keep-corpus/widen-after.arch", "1b7ed80eb8a686f44d5a2282a141f8b2c92daf7dbfe2d69ee217f20ec06fdb99"],
   // RM9.347: bed-head warning added (was 29730b42).
-  ["test/keep-corpus/widen-before.arch", "18486306202e6c5b9e71122149e05517b38f30dc71b898ec48f123b6d3b3aab4"],
+  // RM9.718 (was 18486306). W_HABITABLE_NO_WINDOW hint only.
+  ["test/keep-corpus/widen-before.arch", "4951b338281501bed84edb9222d909ff2dc100941c5d781536ef3b47b4b33acd"],
 ]);
 
 suite("keep site: a plan that writes none of the forms is unchanged", () => {
