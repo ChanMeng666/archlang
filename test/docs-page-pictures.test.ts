@@ -288,7 +288,9 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
 
   it("places the page's furniture lines in a plan where they are true as the page says: it lints clean", () => {
     const plan = read("docs/lessons/pages/placement.arch");
-    const found = [...compile(plan, { noCache: true }).diagnostics, ...lintAfterCompile(plan)].map((d) => d.code);
+    // The published lesson must also be clean in standalone lint, including missing hosts.
+    const found = [...compile(plan, { noCache: true }).diagnostics, ...lint(plan)].map((d) => d.code);
+    expect(lintAfterCompile(plan)).toEqual([]);
     expect(found).not.toContain("W_FIXTURE_BACK_TO_ROOM");
     expect(found).not.toContain("W_FOOTPRINT_TRANSPOSED");
     expect(found).toEqual([]);
