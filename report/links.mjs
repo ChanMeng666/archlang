@@ -56,7 +56,9 @@ console.log({ pages: pages.length, local, anchors, missing, external: external.s
 if (process.argv.includes("--list")) for (const [url, where] of external) console.log(where, url);
 
 // Optional online pass. Only check public links from this exact audit snapshot.
-if (process.argv.includes("--online")) {
+const github = process.argv.includes("--github-lines");
+const comments = process.argv.includes("--comments");
+if (process.argv.includes("--online") || github || comments) {
   const { execFile, execFileSync } = await import("node:child_process");
   const { promisify } = await import("node:util");
   const { parse } = await import("parse5");
@@ -66,6 +68,8 @@ if (process.argv.includes("--online")) {
   const targets = new Map();
   for (const [url, where] of external) {
     const [path, hash] = url.split("#");
+    if (github && !(path.startsWith("https://github.com/") && /^L\d+(-L\d+)?$/.test(hash))) continue;
+    if (comments && (!/\/issues\/(2062|1370)$/.test(path) || !hash?.startsWith("issuecomment-"))) continue;
     if (!targets.has(path)) targets.set(path, []);
     targets.get(path).push({ where, hash });
   }
@@ -95,11 +99,45 @@ if (process.argv.includes("--online")) {
       if (status !== "200") return status + " " + path;
       if (!refs.some((r) => r.hash)) return status;
       const ids = new Set();
+      let lines = 0;
+      function inspect(value) {
+        if (value && typeof value === "object") {
+          if (Array.isArray(value.rawLines)) lines = Math.max(lines, value.rawLines.length);
+          else for (const child of Object.values(value)) inspect(child);
+        }
+      }
       function walk(n) {
+        if (
+          github &&
+          n.tagName === "script" &&
+          n.attrs.some((a) => a.name === "type" && a.value === "application/json")
+        ) {
+          const txt = n.childNodes.map((v) => v.value).join("");
+          if (txt.includes("rawLines")) inspect(JSON.parse(txt));
+        }
         for (const a of n.attrs ?? []) if (["id", "name"].includes(a.name)) ids.add(a.value);
         n.childNodes?.forEach(walk);
       }
       walk(parse(stdout));
+      if (comments) {
+        const published = [...ids].filter((v) => /^issuecomment-\d+$/.test(v));
+        console.log(path, published.length, "comment IDs");
+        for (const { hash } of refs) console.log(hash, ids.has(hash) ? "present" : "not in HTML");
+        if (path.endsWith("/2062"))
+          console.log("issuecomment-8007601540", ids.has("issuecomment-8007601540") ? "present" : "not in HTML");
+      }
+      if (github) {
+        const own = path.match(/^https:\/\/github\.com\/ChanMeng666\/archlang\/blob\/([a-f0-9]{8,40})\/(.+)$/);
+        if (own && !lines) {
+          const source = execFileSync("git", ["show", own[1] + ":" + own[2]], { encoding: "utf8" });
+          lines = source.trimEnd().split("\n").length;
+        }
+        for (const { hash } of refs) {
+          const [a, b = a] = hash.slice(1).split("-L").map(Number);
+          if (a >= 1 && b >= a && b <= lines) ids.add(hash);
+        }
+        console.log("lines", refs[0].where, refs.map((r) => r.hash).join(","), lines);
+      }
       const missing = refs.filter(
         (r) => r.hash && !ids.has(decodeURIComponent(r.hash)) && !ids.has("user-content-" + decodeURIComponent(r.hash)),
       );

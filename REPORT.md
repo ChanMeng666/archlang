@@ -1,12 +1,12 @@
 # ArchLang documentation audit
 
-**18 confirmed findings after deduplication, 8 medium and 10 low.** No high-severity finding confirmed. There are 16 findings with a plan and two link defects. One of the 18, M8, is a remaining occurrence of closed card RM9.186. The other 17 have no matching card found in `docs/plans/product-roadmap/cards.md`. Recurrences across generated pages, help and the catalog count once.
+**19 confirmed findings after deduplication, 8 medium and 11 low.** No high-severity finding confirmed. There are 16 findings with a plan and three link defects. One of the 19, M8, is a remaining occurrence of closed card RM9.186. The other 18 have no matching card found in `docs/plans/product-roadmap/cards.md`. Recurrences across generated pages, help and the catalog count once.
 
 Base `origin/main` at `10a7d3bc9`, Linux, Node v24.22.3. Run from the repository root after `npm ci` and `npm run build`. The replay scripts use seed 38 for case order and no random sampling. To keep a report-only branch, the scripts use the built compiler, the CLI dispatcher and the repository's own documentation tools. Input and output files for command tests are temporary.
 
 ## Counts and replay
 
-**55 distinct minimal plans and controls, 33 counterexamples and 22 controls** in `node --import tsx report/findings.mjs`. The script prints the breakdown by finding. This is a deliberately selected reproduction set. For example, six different attempts to name a wall in M3 illustrate one error. The two navigation issues need no input plan. The following broader checks have different units and overlap. Their counts must not be added to estimate distinct drawings.
+**55 distinct minimal plans and controls, 33 counterexamples and 22 controls** in `node --import tsx report/findings.mjs`. The script prints the breakdown by finding. This is a deliberately selected reproduction set. For example, six different attempts to name a wall in M3 illustrate one error. The three navigation issues need no input plan. The following broader checks have different units and overlap. Their counts must not be added to estimate distinct drawings.
 
 | Corpus | Executed | Result |
 |---|---:|---|
@@ -27,7 +27,7 @@ Base `origin/main` at `10a7d3bc9`, Linux, Node v24.22.3. Run from the repository
 
 `node report/links.mjs` reads 206 tracked Markdown files under docs plus the two root documents. It resolves 4,985 local links and image references including 4,016 Markdown fragments. Root-relative site images resolve under `docs-site/public`. It includes explicit HTML IDs and uses the repository's GitHub heading algorithm. Three missing fragments share one cause (L1).
 
-`node report/links.mjs --list` lists 519 distinct external URLs. With `--online` the script groups them into 444 public HTTPS requests without fragments. Of these, 262 returned HTTP 200, one returned 404 (L4), one returned 403, and 180 failed at transport. Results are time-dependent. The remaining uncertainty is separated below.
+`node report/links.mjs --list` lists 519 distinct external URLs. With `--online` the script groups them into 444 public HTTPS requests without fragments. Of these, 262 returned HTTP 200, one returned 404 (L4), one returned 403, and 180 failed at transport. Results are time-dependent. Of the 262 successful requests, 23 had fragments that required manual or dynamic checks. The playground hashes and changelog IDs were verified locally. `node report/links.mjs --github-lines` verified 21 line references across 19 GitHub files using the pinned source line counts. For the final two pages, `--comments` checks the HTML, which can omit comments. The complete issue comment lists confirmed both links for issue 1370 (including 7798461627, absent from HTML) and ruled out the cited ID on issue 2062 (L11).
 
 ## Confirmed findings
 
@@ -221,6 +221,18 @@ plan "P" { furniture wc at (0,0) }
 
 Run `node dist/cli.js compile - -f json -o -`. Actual exit 0, `"width":400,"height":700`. Replacing wc with sofa gives exit 2, `E_FURN_SIZE`. The absolute form in the grammar at `docs/language-reference.md:2729` requires `size <w>x<h>` even for wc. The correct condition is absence of a catalogued footprint, as in `docs/furniture.md:29,74–79`. See `src/elements/furniture.ts:furniture.resolve` and `missingSizeDiagnostic`. No duplicate found.
 
+### Low · L11 · A roadmap citation opens issue 2062 without the cited comment
+
+No plan dependency, same control as L1. Run `node report/links.mjs --comments`. Actual for issue 2062
+
+```text
+https://github.com/ChanMeng666/archlang/issues/2062 7 comment IDs
+issuecomment-8007600893 not in HTML
+issuecomment-8007601540 present
+```
+
+The link in `docs/plans/product-roadmap/cards.md:5174` (RM9.464) cites the report that used `rise up pitch 1 eaves 3700`. The public GitHub issue comments list, checked across all pages, includes [the report with that exact workaround](https://github.com/ChanMeng666/archlang/issues/2062#issuecomment-8007601540). It contains no comment 8007600893. The ID 8007601540 is also in `docs/plans/product-roadmap/feedback-social.json:5483`. To verify independently, list the IDs from `GET /repos/ChanMeng666/archlang/issues/2062/comments?per_page=100`. Expect the citation to open the report. A direct Markdown link, no generator or product function. No duplicate. RM9.464 implements the flat roof feature and contains the faulty citation.
+
 ## Reference and output checks
 
 - `node report/reference.mjs` shuffles all 1,487 cases with seed 38. All passed the explicit predictions in this script. It reads 119 furniture table rows and checks all 202 names in six forms, including the 90° turn and an explicit-size control. The other 275 check metric and imperial conversions, arithmetic, range endpoints, grid ties, settings, sheet limits, indexing, position, use, placement, materials, heights, slabs, clear heights, grades, roofs, stairs and door/window combinations. For 19 defaults it compares the SVG with the explicit spelling. The predictions incorporate the qualifications above. The separate findings script tests the disputed wording.
@@ -233,8 +245,12 @@ Run `node dist/cli.js compile - -f json -o -`. Actual exit 0, `"width":400,"heig
 
 `node --import tsx report/contexts.mjs` supplies 55 before/after checks for the remaining entries including all 14 intent codes. `node --import tsx report/hosts.mjs` supplies nine more. All 64 triggered and cleared the target with no new errors on the selected remedy. The optional dependency checks simulate an absent module in a subprocess and use the installed renderer or the SVG alternative. The rate limiter is a local Worker stub followed by the local compile alternative. No hosted quota was consumed. M3 and M4 above test additional remedies that fail. The final entry, `W_LABEL_LIMIT`, was checked separately. It cleared without errors. The stress fixture is omitted.
 
+## Local verification
+
+`npm ci`, `npm run build`, `npm run docs:build` and `docker-init -s -- npm run check:quick` passed. The first quick run detected an extra API consumer from the audit's source import. Switching the script to the build and running `npm run gen:surface` restored the generated page to the original bytes. No product or generated file is part of the delivery.
+
 ## Unconfirmed and limits
 
-- The 403 and 180 curl code 56 responses are inconclusive. Of 262 HTTP 200 targets, 23 had at least one fragment absent from static HTML. The playground hashes and changelog IDs were verified locally. GitHub line links and issue fragments on the other 21 targets may require client-side rendering. They are not counted as broken. Use `--online` for the per-target list.
+- The 403 response and 180 curl code 56 transport failures are inconclusive. They are not counted as broken. Use `node report/links.mjs --online` for the per-target list.
 - The scanner attempts all ArchLang fences and the selected inline candidates. Some fragments have no declared environment or describe a future design. They are not standalone acceptance tests. Output comparisons cover the scripted claims above. Passing syntax alone cannot confirm every adjoining sentence or every combination of settings in the reference. The reference matrix records the exact tested cases.
 - Command checks are local Linux runs. Installation on a clean host, external accounts, paid services, release operations, real Windows/VS Code integration and browser-only interactions were not exercised. Non-ArchLang source excerpts, diagrams and pseudocode without runnable inputs were not treated as plans.
