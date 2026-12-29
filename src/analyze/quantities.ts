@@ -23,7 +23,7 @@
  *   caller passes a waste percentage. Never a default.
  *
  * Exact or omitted, as net area is (ADR 0027 §2): the outline is measured by the boundary walk of
- * `net-area.ts` ({@link regionBoundary}), every crossing in closed form, no sampling and no bounding
+ * `region-boundary.ts` ({@link regionBoundary}), every crossing in closed form, no sampling and no bounding
  * box in a figure. Past {@link MAX_FACE_CURVES} band edges, or {@link MAX_NET_PROBE_WORK} counted
  * probe work, a storey's face lengths are omitted with a reason; a room's net perimeter past the
  * per-room caps is omitted (its key absent). Both are charged to the storey's net-area total
@@ -43,7 +43,6 @@ import { fmt0, roundArea } from "../num-format.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands, withNetAreaBudget } from "./net-area-memo.js";
 import { meteredRoomFigure, storeyFigureAdmit } from "./net-area-figures.js";
 import {
-  type BoundaryPiece,
   boxesMeet,
   type Curve,
   curvesOfLoop,
@@ -53,11 +52,10 @@ import {
   type NetAreaBand,
   netAreaPairWork,
   netAreaProbeWork,
-  pieceCount,
-  regionBoundary,
   roomRegion,
   splitCurves,
 } from "./net-area.js";
+import { type BoundaryPiece, pieceCount, regionBoundary } from "./region-boundary.js";
 
 /**
  * The most band edges one storey's wall outline may read. The split is quadratic in them; past

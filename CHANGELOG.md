@@ -101,9 +101,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Where the slab above a garage door's open panel leaves no clear height, `describe()` now
   reports `headroom_omitted: "no-height"` for `lift` instead of measuring to the storey height.
 
-- Measurements of shared and unassigned floor keep nearby edges distinct and shorten
-  their probes when another edge is close. Net perimeter and wall face lengths still use
-  the drawing's snap distance.
+- Measurements of shared and unassigned floor can now shorten their probes to
+  distinguish nearby edges. When too many crossings prevent that extra scan,
+  the unassigned floor check keeps its fixed probe. Net perimeter and wall face
+  lengths still use the drawing's snap distance.
 
 ### Changed
 

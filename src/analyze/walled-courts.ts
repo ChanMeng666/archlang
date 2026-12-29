@@ -45,10 +45,10 @@ import {
   curvesOfLoop,
   MAX_NET_CURVES,
   type NetAreaRoom,
-  regionBoundary,
   roomRegion,
   type RoomRegion,
 } from "./net-area.js";
+import { regionBoundary } from "./region-boundary.js";
 import { DEFAULT_TOL, pointInRoomBox, roomBox, roomRing as boxRing } from "./rooms.js";
 import { type WallFaces, wallFaces } from "./wall-faces.js";
 

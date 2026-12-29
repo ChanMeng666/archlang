@@ -12,10 +12,9 @@ import {
   type NetAreaAdmit,
   netAreaPairWork,
   netAreaProbeWork,
-  pieceCount,
-  regionBoundary,
   splitCurves,
 } from "./net-area.js";
+import { pieceCount, regionBoundary } from "./region-boundary.js";
 import type { WallFace } from "./wall-faces.js";
 
 /** A face's shape: enough to know the floor again. */
