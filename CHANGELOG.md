@@ -71,6 +71,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A shallow arc and its chord can enclose a room even when the sampled boundary misses the bulge.
 - The net floor perimeter now counts both sides of a 0.01 mm gap between a circular wall
   and a room drawn with two semicircles.
+- The wall reference and quantity definitions now explain that `close` adds a return
+  only on walls with at least three points.
 
 ## [1.83.0] - 2026-12-28
 
