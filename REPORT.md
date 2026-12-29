@@ -6,7 +6,16 @@ Tested on Linux, Node 24.22.3, against `origin/main` at `f405442b7e857c0c6115d27
 
 Run `npm ci`, then `npm run build` from the repository root. The scripts use the built package and CLI. They create their own inputs. Every code block below ends in one LF. CLI examples use `archlang` for the absolute path to `node dist/cli.js` from the build, run in the example directory. Output excerpts retain the relevant fields. Positions are one-based, spans are half-open UTF-16 ranges.
 
-**7 projects checked, 5 affected.** Counts combine 4 source-location cases (3 affected) and 3 output-directory cases (2 affected). Each project counts once across commands. These cases use fixed literals.
+**224 logical drawings checked, 6 affected, 5 distinct findings.**
+
+One logical drawing per pair or standalone project, including intentionally invalid inputs. A failure means a wrong result or location. An expected rejection passes. An output-directory change counts as a separate project. Repeated commands, formatting passes and exploratory reductions are excluded. Scripts run from the repository root in any order.
+
+| Command | Drawings | Affected | Check |
+| --- | ---: | ---: | --- |
+| `node report/pairs.mjs` | 204 | 0 | Each in two forms, then recheck formatted modules |
+| `node report/locations.mjs` | 4 | 3 | Raw diagnostics, legacy line/column, four CLI commands |
+| `node report/finish.mjs` | 3 | 2 | Output relocation, including an identical-module control |
+| `node report/graphs.mjs` | 13 | 1 | Cycles, missing files, nested parse errors, name and arity errors |
 
 ## Confirmed after checking [roadmap cards](docs/plans/product-roadmap/cards.md)
 
@@ -54,7 +63,7 @@ The input has `bbox: {w:5000,h:0}` and no lint diagnostics. In all three cases f
 | different | 0 | 50000 | W_SCALE_OVERFLOW |
 | identical | 0 | 5000 | none |
 
-The written wall must still span 5000 − 0 = **5000 mm**. Preserve the binding or report the problem before writing. [Language reference](docs/language-reference.md#finish) says “`finish` rejects changes that add compile errors.” [CLI reference](docs/cli-reference.md#archlang-finish) includes “finished source (to the input file or -o)”. [src/finish.ts](src/finish.ts) also specifies that a sheet it chooses fits. [src/cli/commands-author.ts](src/cli/commands-author.ts) `cmdFinish` builds a world from the input location, checks there and passes unchanged relative imports to `writeBack`. The next reader resolves them from the output directory. This is one unchecked relocation with two failure modes. **Cards** — no match. RM9.708 concerns CR and tab preservation during insertion. The examples here are LF-only and retain the exact import text.
+The written wall must still span 5000 − 0 = **5000 mm**. Preserve the binding or report the problem before writing. [Language reference](docs/language-reference.md#completing-the-drawing--archlang-finish) says “`finish` rejects changes that add compile errors.” [CLI reference](docs/cli-reference.md#archlang-finish) includes “finished source (to the input file or -o)”. [src/finish.ts](src/finish.ts) also specifies that a sheet it chooses fits. [src/cli/commands-author.ts](src/cli/commands-author.ts) `cmdFinish` builds a world from the input location, checks there and passes unchanged relative imports to `writeBack`. The next reader resolves them from the output directory. This is one unchecked relocation with two failure modes. **Cards** — no match. RM9.708 concerns CR and tab preservation during insertion. The examples here are LF-only and retain the exact import text.
 
 ### D1 · P2 · A duplicate ID in a module points past the end of the entry file
 
@@ -136,3 +145,41 @@ Run `node report/locations.mjs` or `archlang describe main.arch --json`. Exit 2,
 ```
 
 `compile().errors` also says 2:2, inside the word `import`. The 27-unit furniture statement follows the 11-unit header and a blank line. Expect **a.arch:3:1**, `file:"a.arch"`, `[12,39)` by the same module diagnostic rule as D1. [src/ir/checks.ts](src/ir/checks.ts) `checkFurnitureRooms` copies `el.span` without `el._file`. It is a separate validation pass from D1 and D2. **Cards** — RM9.664's legacy coordinate symptom overlaps, but this producer drops the file in the raw diagnostic too. No furniture-specific match.
+
+### D4 · P2 · A cycle through the entry is reported one import late
+
+`main.arch`
+
+```arch
+plan "P" {
+import "a.arch": *
+component cell() {}
+}
+```
+
+`a.arch`
+
+```arch
+plan "P" {
+
+  import "main.arch": *
+}
+```
+
+Run `node report/graphs.mjs`, or `archlang describe main.arch --json` and `archlang finish main.arch --dry-run --json`. Both exit 2. The first error and the unexpected second code are
+
+```text
+E_IMPORT_CYCLE  Cyclic import of module "a.arch"  file="main.arch" span=[11,29]
+E_IMPORT_CONFLICT
+```
+
+The API gives main.arch:2:1. There is only one declaration of `cell` in the project. Removing it leaves the misplaced cycle error. The entry first visits `a.arch`. Its back edge to the already active `main.arch` closes the cycle at **a.arch:3:3**, after 11 + 1 + 2 units, span **[14,35)**. Expect that site and no conflict with the entry's own declaration. The [cycle regression test](test/import.test.ts) states “a cycle names the statement that closes it”. This is also what the same walk does for main → a → lib/b → a, where the reported file is lib/b.arch.
+
+[src/import.ts](src/import.ts) `link` starts with an empty stack. `loadModule` only pushes files it reads, so the back edge reloads the entry as a new module and `mergeImport` can bring the entry's own symbols back via `*`. [src/cli/io.ts](src/cli/io.ts) `makeNodeWorld` gets the base directory. The CLI knows the input path, while a source-only caller cannot in general know that two texts name the same file. The finding is about a real CLI file. **Cards** — no exact match. RM9.635 fixed which importer owns a nested failure. Here the traversal picks the wrong edge before the span is attached.
+
+## Checks that passed
+
+- Seed 24 fixes all generated coordinates and dimensions. Each of the 12 outer rotation/reflection spellings is paired with all 12 inner ones (144), plus named, renamed, wildcard, whole-file and deliberately disconnected cases (60). The two files in a nested library use a relative import. For all **204 pairs**, SVG bytes and serialized `describe()` match. The two versions also match the independently computed room ID and bounds. The script reflects each of four corners, applies one `(x,y) → (−y,x)` per clockwise quarter turn and adds the translation, inside out. It runs the same comparisons after formatting the imported project and checks formatter idempotence.
+- Raw `lint()` JSON matches for 192 pairs. In the 12 disconnected cases it must identify two different sources. After checking the file and replacing the location with its actual statement, the warnings match, including messages and hints. After formatting, the comparison accounts for the space added after the coordinate comma.
+- On two cycles, a missing library and a broken nested module, `ast --json` and `fmt --json` exit 0 for a parseable entry. AST retains the import and only local components. Formatting keeps the import. These commands parse the entry only ([CLI reference](docs/cli-reference.md)). `describe` and `finish --dry-run` exit 2. Finish returns the input unchanged. For the nested parse failure the import is at a.arch:3:3 and its message correctly gives lib/b.arch:5:1. A comment containing a non-BMP character before a missing import also gives the correct 3:3 in a.arch.
+- Local versus named, alias, whole-file and wildcard collisions all give `E_IMPORT_CONFLICT`. Repeated placement aliases identify the second alias. The arity error identifies the call. A module importing itself and a cycle wholly inside the library both identify the closing statement.
