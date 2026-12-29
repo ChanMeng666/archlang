@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- In the repository only: the docs bridge logs missing asset counts and reports up to ten
+  files with HTTP status and content type on timeout. The hosted MCP job skips an upload
+  if the authorized commit is a strict ancestor of the last known successful MCP upload.
 - With `--overlay headroom`, the attic ridge now shows along a room edge on either side of the ridge.
   Two rooms sharing that edge still draw it once.
 - The same overlay can now show a wing's ridge beyond the attic rooms, even on a floor with no rooms.
