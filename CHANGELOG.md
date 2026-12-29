@@ -80,6 +80,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Corner hints recognise straight turns on walls with an arc elsewhere and walls closed
   by repeating the first point. Suggested moves check the adjoining walls even in a tie.
 
+### Changed
+
+- In the repository only: the embedded drawing loads less JavaScript by sharing the grammar
+  and fixture tables and loading the full element and dependency details with reports.
+
 ### Fixed
 
 - `W_ROOM_NOT_ENCLOSED` now counts only the parts of a straight bathroom or WC edge
