@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On a wall drawn by points, `retaining left|right` may precede or follow `status`.
   `fmt` continues to put `status` first and the parser reports duplicate clauses.
 
+- Very narrow floor strips can contribute both long sides to the net perimeter. Measurements
+  of shared and unassigned floor also keep nearby edges distinct and shorten their probes
+  when another edge is close. The drawing's snap distance is unchanged.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
