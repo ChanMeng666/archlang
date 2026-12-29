@@ -51,9 +51,10 @@ import { mountLevelSwitcher } from "./level-switcher.js";
 import { renderFacts, renderFactsOwed } from "./facts-strip.js";
 import { mountKnobsPanel } from "./knobs-panel.js";
 import { isNarrow, mountMobileViews, VIEW_TAB } from "./mobile-views.js";
-import { LINK_TOO_LARGE_NOTICE, readHash } from "./share.js";
+import { LINK_TOO_LARGE_NOTICE, readHash, unreadableLink } from "./share.js";
 import { has3dFlag, hasEditFlag, set3dFlag, setEditFlag, updateHash } from "./share-write.js";
-import { createSharedNotice, shouldShowSharedNotice } from "./shared-notice.js";
+import { SHARED_PLAN_NOTICE, shouldShowSharedNotice } from "./share-attribution.js";
+import { createSharedNotice } from "./shared-notice.js";
 import { lazyOnce } from "./lazy-once.js";
 import { siteKeepsUrlFor } from "./site-keeps-page.js";
 import { mountGallery } from "./gallery.js";
@@ -1740,8 +1741,6 @@ accessibleToggle?.addEventListener("change", () => redraw());
 /** What boot chose before any chunk loads: the plan this visit opens, as far as it can tell. */
 interface Choice {
   sharedSrc: string | null;
-  /** The link was refused for its size: say so, open the default plan. */
-  tooLarge: boolean;
   savedSrc: string | null;
   /** The plan built into the page (`#planData`), when this visit opens on it as drawn; else null. */
   built: BuiltInPlan | null;
@@ -1757,8 +1756,11 @@ async function choose(): Promise<Choice> {
     pendingLinkLevel = requested;
     selectedLevel = requested;
     lastPicked = selectedLevel;
+  } else {
+    // Show the warning once, before opening the draft or default (even if start retries).
+    const notice = read ? LINK_TOO_LARGE_NOTICE : unreadableLink(hash);
+    if (notice) stageSwitchRow.before(createSharedNotice(notice, document, leaveStrip));
   }
-  const tooLarge = read !== null && "refused" in read;
   const savedSrc = sharedSrc === null ? readStr(KEYS.source) : null;
   openedDraft = savedSrc;
   // A storey beside no source is this history entry's own, of the draft it was picked on
@@ -1803,7 +1805,7 @@ async function choose(): Promise<Choice> {
     setStatus("ok", okStatus(built.warnings));
     docChosen();
   }
-  return { sharedSrc, tooLarge, savedSrc, built };
+  return { sharedSrc, savedSrc, built };
 }
 
 /** The app is up: the compiler in, the header actions mounted, the plan rendered by it. */
@@ -1922,7 +1924,7 @@ async function builtInLabelFor(src: string, examples: Examples): Promise<string 
   return label;
 }
 
-async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<void> {
+async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
   const compilerPending = loadCompiler();
   const jobsPending = loadJobs();
   // Both imports can reject. Observe them now without making the
@@ -1932,10 +1934,6 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
   const { DEFAULT_EXAMPLE, EXAMPLES } = examples;
   fillGallery(examples);
   await tipReady;
-  // A link inflating past the cap was refused unread: say so above the stage (it is not a shared plan).
-  if (tooLarge && !document.querySelector(".shared-notice")) {
-    stageSwitchRow.before(createSharedNotice(LINK_TOO_LARGE_NOTICE, document, leaveStrip));
-  }
   if (built) {
     // The page's own plan, which the gallery already names; unless a plan was picked meanwhile
     // (`pickExample` names it again once this is up).
@@ -1960,7 +1958,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
 
     // A `#z=` payload that is not one of the bundled examples is third-party text on
     // our page — say so, once, at the top of the stage. Silent for a stock-example
-    // permalink and for a hash-less visit. See shared-notice.ts for why it is not
+    // permalink and for a hash-less visit. See share-attribution.ts for why it is not
     // remembered. Above the Plan | 3D switch, not inside the drawing's panel: the 3D
     // preview shows the same plan, its names included, so it is attributed too (card X5). A boot
     // that is a retry (the first one failed after this point) finds it there already.
@@ -1969,7 +1967,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
       builtIn === undefined &&
       shouldShowSharedNotice(sharedSrc, [...Object.values(EXAMPLES), ...examples.samples.SAMPLES.map((s) => s.source)])
     ) {
-      stageSwitchRow.before(createSharedNotice(undefined, document, leaveStrip));
+      stageSwitchRow.before(createSharedNotice(SHARED_PLAN_NOTICE, document, leaveStrip));
     }
     doc = initialDoc;
     docChosen();
