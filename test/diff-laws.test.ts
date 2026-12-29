@@ -87,6 +87,7 @@ function invertRoom(r: RoomChange): RoomChange {
  *  value, like `between`, is direction-dependent and excluded by the normalizer). */
 function invertHost(o: OpeningChange): Partial<OpeningChange> {
   return {
+    ...(o.placementChanged ? { placementChanged: true as const } : {}),
     ...(o.hostBefore !== undefined ? { hostBefore: o.hostAfter, hostAfter: o.hostBefore } : {}),
     ...(o.relationAfter !== undefined ? { relationBefore: o.relationAfter } : {}),
     ...(o.relationBefore !== undefined ? { relationAfter: o.relationBefore } : {}),
@@ -104,6 +105,7 @@ function invertOpening(o: OpeningChange): OpeningChange {
     case "removed":
       return { id, kind, change: "added", widthAfterMm: o.widthBeforeMm, ...mark };
     case "resized":
+    case "changed":
     case "rehosted":
       return {
         id,

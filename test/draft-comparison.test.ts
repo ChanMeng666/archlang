@@ -1,5 +1,6 @@
 /** RM9.751 compares the reports of changes against the edits made to the two drafts. */
 import { expect, it } from "vitest";
+import { diffPlans } from "../src/diff.js";
 import { diffReport } from "../src/diff-report.js";
 import { edit } from "../src/edit.js";
 import { impact } from "../src/impact.js";
@@ -109,4 +110,40 @@ it("reports the slide alongside a width change, through the lock and edit", () =
   expect(diffReport(door(4000, "2000"), door(4500, "2000")).openings.changed).toEqual([
     { id: "d", name: "d", kind: "door", change: "resized", detail: "width 800 mm → 900 mm" },
   ]);
+});
+
+it("locks a new placement rule without claiming that the door changed walls", () => {
+  const direct = plan(
+    "room id=a at (0,0) size 4000x3000",
+    "wall id=w exterior thickness 200 { (0,0) (4000,0) }",
+    "door id=d on w at 2000 width 900",
+  );
+  const edge = direct.replace("on w at 2000", "on a.top at center");
+  const detail = 'placement rule changed: wall "w" → on a.top';
+  const row = { id: "d", change: "changed", detail };
+  const lock = ["d"];
+  expect(impact(direct, edge, { lock })).toMatchObject({
+    ok: true,
+    changed: [row],
+    lock: { ok: false, violations: [{ ...row, code: "E_LOCKED_ELEMENT_CHANGED" }] },
+  });
+  expect(diffReport(edge, direct).openings.changed).toMatchObject([
+    { change: "changed", detail: 'placement rule changed: on a.top → wall "w"' },
+  ]);
+  const pair = diffPlans(direct, edge);
+  expect(pair.openings).toMatchObject([
+    { change: "changed", placementChanged: true, hostBefore: 'wall "w"', hostAfter: 'wall "w"' },
+  ]);
+  expect(pair.summary).toContain(`door d ${detail}`);
+  expect(diffPlans(direct, edge.replace("900", "800")).openings).toMatchObject([
+    { change: "resized", placementChanged: true },
+  ]);
+  expect(impact(direct, edge.replace("900", "800"), { lock }).lock?.violations).toMatchObject([
+    { change: "resized", detail: `width 900 mm → 800 mm; ${detail}` },
+  ]);
+  expect(impact(direct, direct.replace("2000", "(1000+1000)"), { lock })).toMatchObject({
+    ok: true,
+    changed: [],
+    lock: { ok: true },
+  });
 });
