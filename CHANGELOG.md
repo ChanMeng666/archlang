@@ -44,6 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `walls from rooms` to highlight the walls it produces on this storey. Click a wall to
   find its statement in **Source**, including inside a dashed demolition outline. At a
   crossing the first local wall on the clicked layer in drawing order wins.
+- In the repository only: a test checks the functions in each recursive group found by name
+  in `src/` against `test/recursion.allow.json`. The register lists depth bounds and known gaps.
 
 ## [1.83.0] - 2026-12-28
 
