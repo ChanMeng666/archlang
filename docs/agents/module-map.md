@@ -489,6 +489,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `intent.ts` | The intent channel — author-time checking of a brief's INTENT against a plan. | charges the step meter |
 | `ir.ts` | Intermediate representation + `resolve(ast)`. | charges the step meter |
 | `keep-clear.ts` | Only a keep or a brief needs joined wall bodies. The drawing reads raw faces from the same scan, without loading the join index (RM9.662). The step meter pays for sorting the runs, searching the index and visiting each join. | charges the step meter |
+| `keep-figures.ts` | The operands and rounded difference shared by linear keeps and clear-span bands. Kept off the drawing path, which never compares a keep. | none |
 | `keep-forms.ts` | Which keep forms are the whole plan's. A leaf, read by the parser and the resolver, so parsing one never loads the measures (`src/keep-measure.ts`). | none |
 | `keep-measure.ts` | What measures a plan's `keep` statements once it is resolved (all but `keep site …`, `src/keep-site.ts`): a keep moves nothing, so no drawing reads this. The resolver (`src/ir.ts`) is handed it as {@link KEEP_MEASURES} and never imports… | charges the step meter |
 | `keep-measures-path.ts` | A build entry, not a package export, as `src/site-keeps-path.ts` is: `KEEP_MEASURES`, what measures every keep of a plan but `keep site …` (`src/keep-measure.ts`, card RM9.627). | none |
