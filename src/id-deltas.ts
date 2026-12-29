@@ -5,7 +5,7 @@
  */
 import { followsWalls } from "./roof-support.js";
 import type { ComponentDef, PlanNode, Statement } from "./ast.js";
-import type { StatementIndex } from "./analyze/depends.js";
+import { type StatementIndex, walkComponents } from "./analyze/depends.js";
 import { statementBodies } from "./cursor-walk.js";
 import type { RoofDiff } from "./diff-roofs.js";
 import { BUILTIN_NAMES } from "./builtins.js";
@@ -622,8 +622,9 @@ function declarations(plan: PlanNode | undefined) {
       for (const list of statementBodies(s)) reread(list, scope, first);
     }
   };
-  const components = (scope: PlanNode["components"], owner = "") => {
-    for (const [name, c] of scope) {
+  if (plan) {
+    walk(plan.body, plan.components);
+    walkComponents(plan.components, (c, name, scope, owner) => {
       chargeSteps(1 + name.length + c.name.length + c.params.length + owner.length + (c.file?.length ?? 0));
       for (const p of c.params) chargeSteps(p.length);
       rows.push({ text: keyOf([name, c.file, c.params]) });
@@ -635,7 +636,7 @@ function declarations(plan: PlanNode | undefined) {
           read.add(from);
           reread(c.body, from, read.values().next().value!);
         }
-        continue;
+        return false;
       }
       seen.set(c, new Set([from]));
       const bindings = moduleBindings(c)?.body;
@@ -644,12 +645,8 @@ function declarations(plan: PlanNode | undefined) {
         walk(bindings, scope, c.file);
       }
       walk(c.body, c.scope ?? scope, c.file);
-      if (c.scope) components(c.scope, c.file);
-    }
-  };
-  if (plan) {
-    walk(plan.body, plan.components);
-    components(plan.components);
+      return true;
+    });
   }
   return { rows, sites, strips, literals, parameters, places, targets, ...inputs.signature() };
 }

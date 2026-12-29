@@ -6,6 +6,7 @@ import { keepFacts } from "../src/analyze/keep-facts.js";
 import { resolvePlan } from "../src/resolve-full.js";
 import { indexProvenance } from "../src/analyze/placement-written.js";
 import { soilBands } from "../src/elements/wall-soil-band.js";
+import { idDeltas, pairFurniture } from "../src/id-deltas.js";
 import { link } from "../src/import.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { expect, it } from "vitest";
@@ -251,4 +252,30 @@ it("finishes soil rays at the last representable station", () => {
     { x: 1024, y: 5e-17 },
   ]);
   expect(thin.flatMap((b) => b.ring).every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))).toBe(true);
+});
+
+const blank = () => ({ bodies: new Map(), fp: new Map(), stmt: new Map(), pluginKinds: new Set<string>() });
+it("uses nested declaration targets when deciding whether ids can be paired", () => {
+  // Supply the primary pairs so this only exercises the declaration index.
+  const pairs = pairFurniture(blank(), blank())!;
+  const draft = (n: number, xs: number[], target: string) => {
+    const src = plan(xs.map((x) => `column at (${x},0) size 100x100`).join("\n"));
+    const d = resolvePlan(src);
+    const { components } = nested(n, []);
+    components.get("alias")!.name = target;
+    components.delete("alias");
+    const tree = { ...d.plan!, components };
+    return { ...d, plan: tree, index: indexStatements(tree) };
+  };
+  for (const n of [2, 4500]) {
+    const rows = idDeltas(draft(n, [1000, 5000], "A"), draft(n, [5000, 1000], n === 2 ? "A" : "B"), pairs);
+    expect(rows).toMatchObject(
+      n === 2
+        ? [{ after: "column_2" }, { after: "column_1" }]
+        : [
+            { status: "undecided", after: null },
+            { status: "undecided", after: null },
+          ],
+    );
+  }
 });
