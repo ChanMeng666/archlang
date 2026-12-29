@@ -15,14 +15,13 @@ import { compile, diagnosticToJson, impact, unifiedDiff } from "../index.js";
 import type { ImpactReport } from "../index.js";
 import {
   type Args,
-  baseDirOf,
   type CliIo,
   EXIT,
   emitDiagnosticsHuman,
   emitJson,
-  makeNodeWorld,
   usageErrorFor,
   writeBack,
+  writeBackWorld,
 } from "./io.js";
 import { readGuarded, sha256Hex } from "./source-hash.js";
 import { pushAll } from "../many.js";
@@ -85,8 +84,10 @@ export function cmdTransform(args: Args, io: CliIo): number {
 
   if (sha256Hex(source) !== hash)
     return refuse("invalid-text", "the text is not valid UTF-8, so its numbers could not be rewritten");
-  const world = makeNodeWorld(baseDirOf(io, input));
+  const world = writeBackWorld(io, args, input, read);
   const errors = compile(source, { noCache: true, world }).diagnostics.filter((d) => d.severity === "error");
+  const stop = world.checkImports();
+  if (stop !== undefined) return stop;
   if (errors.length > 0) {
     if (args.json)
       emitJson(io, {
