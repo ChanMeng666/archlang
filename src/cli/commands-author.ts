@@ -311,7 +311,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     const proven = proveWhileFixes(src, { world }, { compile: compiled, lint: linted });
     if (proven.length === 0) return ds;
     return ds.map((d) => {
-      if (d.code !== "W_WHILE_DEPRECATED" || !d.span) return d;
+      if (d.code !== "W_WHILE_DEPRECATED" || d.file !== undefined || !d.span) return d;
       const p = proven.find((x) => x.span.start === d.span!.start && x.span.end === d.span!.end);
       return p ? { ...d, fixes: [p.fix] } : d;
     });

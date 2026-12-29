@@ -234,3 +234,24 @@ it("redrawing a stair cannot exchange side-entry warnings between two files at t
     }
   }
 });
+
+it("fix counts the entry's while once when an imported loop has the same span", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "arch-loop-"));
+  const call = 'import "a.arch": *\n';
+  const loop = "  let i = 0\n  while i < 4 {\n    column at (i * 300, 0) size 100x100\n    i = i + 1\n  }";
+  const main = plan(call + loop);
+  const body = plan(" ".repeat(call.length - 1) + "\n" + loop);
+  const world = makeVirtualWorld({ "a.arch": body });
+  const ds = compile(main, { world }).diagnostics.filter((d) => d.code === "W_WHILE_DEPRECATED");
+  expect(ds.map((d) => d.file)).toEqual([undefined, "a.arch"]);
+  expect(ds[0]!.span).toEqual(ds[1]!.span);
+  writeFileSync(join(dir, "a.arch"), body);
+  for (const source of [plan(loop), main]) {
+    writeFileSync(join(dir, "main.arch"), source);
+    const { status, stdout } = await runArch(["fix", "main.arch", "--dry-run", "--json"], { cwd: dir });
+    expect(status).toBe(0);
+    const result = JSON.parse(stdout);
+    expect(result.diff).toContain("for i in 0..4");
+    expect(result.applied).toEqual([expect.objectContaining({ code: "W_WHILE_DEPRECATED" })]);
+  }
+});
