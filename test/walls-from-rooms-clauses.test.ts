@@ -191,9 +191,36 @@ suite("decimal limits on a shared edge (RM9.711)", () => {
   // The non-terminating quotient prevents a decimal retry from hiding a bad first reading.
   const noRetry = "let t = 1000/3\n";
   for (const dir of ["below", "right-of"]) {
+    const down = dir === "below";
+    const size = (v: number) => (down ? `3000x${v}` : `${v}x3000`);
+
+    // Integer micrometres. The placed faces give a negative residual in A and
+    // a positive one in B. The decimal calculation gives the opposite signs.
+    it.each([
+      { name: "A", at: 200, c: 3000100, a: 6000400, prefix: "" },
+      { name: "B", at: 300, c: 3000400, a: 6000100, prefix: noRetry },
+    ])(`keeps the full opening when the signs disagree ($name, b ${dir} c)`, ({ at, c, a, prefix }) => {
+      const corner = (x: number) => (down ? `${x},${at / 1000}` : `${at / 1000},${x}`);
+      const rooms =
+        `room id=c at (${corner(0)}) size ${size(c / 1000)}\n` +
+        `room id=b ${dir} c size ${size(4000.2)}\n` +
+        `room id=a at (${corner(3000)}) size ${size(a / 1000)}\n`;
+      // The shared edge runs from the end of c to the end of a, less both half walls.
+      const clear = a - c - 50000 - 100000;
+      for (const pair of ["a and b", "b and a"]) {
+        for (const delta of [-1, 0, 1]) {
+          const width = (clear + delta) / 1000;
+          const src = plan(prefix + rooms + stmt(`open between ${pair} width ${width}`), 0);
+          expect(codes(src), src).toEqual(delta > 0 ? ["E_WALL_BETWEEN_WIDTH"] : []);
+          if (delta <= 0) {
+            const wall = describe(src, { facts: ["walls"] }).walls?.find((w) => w.id === "b|a");
+            expect(wall?.open, src).toEqual(delta === 0 ? { whole: true } : {});
+          }
+        }
+      }
+    });
+
     it.each([3000.2, 4000.2])(`keeps the full span of b ${dir} c, extent %s, in either order`, (extent) => {
-      const down = dir === "below";
-      const size = (v: number) => (down ? `3000x${v}` : `${v}x3000`);
       const rooms =
         `room id=c at (${down ? "0,0.2" : "0.2,0"}) size ${size(3000.2)}\n` +
         `room id=b ${dir} c size ${size(extent)}\n` +

@@ -248,18 +248,10 @@ const lineOfRun = (r: TileRun): RunLine =>
  * A rectangle's far edge may already have lost digits in the addition to its corner.
  * Measure from its resolved size less the stagger when it supplies that end. Otherwise
  * use the run endpoints, as for a polygon. A relative placement can round the near
- * end too. Preserve exact equality of the two placed faces before subtracting a
- * rounded stagger from a written size. Neither comparison admits a tolerance.
+ * end too. Only call a run longer or shorter if the placed faces and the decimal
+ * calculation agree on which side of the limit it falls. No tolerance is added.
  * The sweep, junctions and opening centre keep their actual coordinates. */
-function measureRun(
-  a: Point,
-  b: Point,
-  first: TileRoom,
-  second: TileRoom,
-  required: number | undefined,
-  start = 0,
-  end = 0,
-) {
+function measureRun(a: Point, b: Point, first: TileRoom, second: TileRoom, required = 0, start = 0, end = 0) {
   const vertical = a.x === b.x;
   const lo = vertical ? a.y : a.x;
   const hi = vertical ? b.y : b.x;
@@ -268,14 +260,14 @@ function measureRun(
   const origin = room ? (vertical ? room.rect!.y0 : room.rect!.x0) : 0;
   const length = room ? (vertical ? room.size!.h : room.size!.w) : hi;
   const raw = length - (lo - origin) - start - end;
-  const placed = hi - end - (lo + start);
-  // Only the sign is used. The range check follows wall derivation, so
-  // never pass an overflow to BigInt. Preserve a zero on the placed faces.
-  let spare = placed - (required ?? 0);
+  let spare = hi - end - (lo + start) - required;
+  // The range check follows wall derivation. Never pass an overflow to BigInt.
   if (spare && Number.isFinite(spare) && Number.isFinite(raw)) {
     const run = decSub(decOf(length), decSub(decOf(lo), decOf(origin)));
     const span = decSub(decSub(run, decOf(start)), decOf(end));
-    spare = Number(decSub(span, decOf(required ?? 0)).units);
+    // Only the sign of this integer matters. A zero or opposite sign means a fit at the boundary.
+    const exact = Number(decSub(span, decOf(required)).units);
+    if (spare * exact <= 0) spare = 0;
   }
   return { length: raw, spare };
 }
