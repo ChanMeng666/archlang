@@ -26,7 +26,7 @@ import { type BBox, pointInRect } from "../geometry/rect.js";
 import { pointInPolygon, RING_READS_PER_STEP } from "../geometry/polygon.js";
 import { piecesOf, type RVertical } from "../vertical.js";
 import { connectorConnection, footRoom } from "./connectors.js";
-import { openingContact } from "./connector-facts.js";
+import { onPerimeter } from "./connector-facts.js";
 import { neighbours4 } from "./grid.js";
 
 export interface RoomClearance {
@@ -207,6 +207,7 @@ export function computeRoomClearances(
     ...openings.map((o) => ({ el: o, leaves: [] })),
   ];
   const rects = new Map(rooms.map((r) => [r.id, roomBox(r)]));
+  const perimeter = onPerimeter(connectors, rects, tolMm);
   // A door on a stair landing lets a person onto the floor at the foot of the stair, along the whole
   // edge stepped off, and into the room beyond its wall at the door; never into the one under the landing.
   const landed = doors.flatMap((d) =>
@@ -226,9 +227,10 @@ export function computeRoomClearances(
   return rooms.map((r) => {
     const rb = rects.get(r.id)!;
     const onPerim: Array<{ at: Point; leaves?: readonly LeafSeed[] }> = [];
-    for (const { el, leaves } of connectors) {
-      const at = openingContact(el, rb, rects, tolMm);
-      if (!at) continue;
+    for (const {
+      link: { el, leaves },
+      at,
+    } of perimeter(rb)) {
       // Move each double-door seed across the wall by the same amount as its centre.
       const shift = (leaf: LeafSeed): LeafSeed => ({
         ...leaf,

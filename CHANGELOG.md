@@ -114,6 +114,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
 
+### Changed
+
+- Bounded work in `lint()`.
+
 ### Fixed
 
 - `keep align`, `keep offset`, `keep equal`, `keep stacked` and `keep site setback` show the

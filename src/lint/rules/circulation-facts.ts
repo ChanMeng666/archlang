@@ -59,7 +59,7 @@ import type { RVertical } from "../../vertical.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { openingName } from "../element-phrases.js";
 import type { LintContext, LintRule } from "../context.js";
-import { openingClauseById } from "../../wall-ref.js";
+import { openingClauseOf } from "../../wall-ref.js";
 import { distPointToRect, mm, shortfall } from "../measure.js";
 import { widenedStair } from "../widened-stair.js";
 import { MAX_ATTRIBUTION_MEASURES, MAX_PINCH_MEASURES } from "../work.js";
@@ -634,7 +634,7 @@ function narrowRemedies(
 /** How to widen the connector `e` to what the minimum needs; `clears` says what that does, or nothing. */
 function widerHint(e: AccessEdge, ctx: LintContext, clears: string): string {
   if (e.leaves) return widerPairHint(e, e.leaves, ctx, clears);
-  const derived = openingClauseById(ctx.ir.elements, e.doorId);
+  const derived = openingClauseOf(connectorsById(ctx).get(e.doorId));
   const what = derived ? `the opening ${derived} derives (give it a \`width\`)` : `${e.kind} "${e.doorId}"`;
   const leaf =
     edgeLeaves(e, ctx) === 2
@@ -854,7 +854,7 @@ function clearingWidth(e: AccessEdge, ctx: LintContext): number {
 function bottleneckDoors(
   ctx: LintContext,
   widthOf: ReadonlyMap<string, number>,
-  edges: readonly AccessEdge[],
+  graph: ReturnType<typeof accessDigraph>,
 ): (roomId: string) => AccessEdge[] | null {
   const order = new Map<string, number>([
     [EXTERIOR_NODE, -1],
@@ -865,7 +865,7 @@ function bottleneckDoors(
   const via = new Map<string, AccessEdge>();
   const prev = new Map<string, string>();
   const viaShaft = balconiesOnlyWalkedFromShafts(ctx);
-  if (!viaShaft && edges.some((e) => e.between.includes(EXTERIOR_NODE))) {
+  if (!viaShaft && graph.out(EXTERIOR_NODE).length) {
     cap.set(EXTERIOR_NODE, Number.POSITIVE_INFINITY);
     hops.set(EXTERIOR_NODE, 0);
   }
@@ -878,10 +878,13 @@ function bottleneckDoors(
     }
   }
   const done = new Set<string>();
-  for (;;) {
+  // A non-source with only the incoming edge has no onward relaxation. Its final
+  // label and predecessor stand without putting it in the frontier.
+  const pending = new Set(cap.keys());
+  while (pending.size) {
     let u: string | null = null;
-    for (const [n, c] of cap) {
-      if (done.has(n)) continue;
+    for (const n of pending) {
+      const c = cap.get(n)!;
       if (
         u === null ||
         c > cap.get(u)! ||
@@ -891,10 +894,9 @@ function bottleneckDoors(
         u = n;
     }
     if (u === null) break;
+    pending.delete(u);
     done.add(u);
-    for (const e of edges) {
-      if (!e.between.includes(u)) continue;
-      const v: string = e.between[0] === u ? e.between[1] : e.between[0];
+    for (const { to: v, w: e } of graph.out(u)) {
       if (v === u || done.has(v) || v === EXTERIOR_NODE) continue;
       const nc = Math.min(cap.get(u)!, e.estimatedClearWidth);
       const nh = hops.get(u)! + 1;
@@ -902,6 +904,7 @@ function bottleneckDoors(
       if (oc === undefined || nc > oc || (nc === oc && nh < hops.get(v)!)) {
         cap.set(v, nc);
         hops.set(v, nh);
+        if (graph.out(v).length > 1) pending.add(v);
         via.set(v, e);
         prev.set(v, u);
       }
@@ -1047,6 +1050,7 @@ function attributeBottlenecks(
   { solids, deadEnds }: Ground = walkOf(ctx),
 ): Map<string, AccessEdge[]> {
   const min = ctx.rules.minPathClearWidthMm;
+  if (warnedRooms.length === 0) return new Map();
   // A run a demolished wall leaves open has no leaf to widen, so it is no candidate; `openRunPinch` names the
   // ones that hold a walk. One under the minimum counts at its width where the first readings show that no
   // way round it is wider: a room at one end reads under the minimum and under the other end's reading,
@@ -1070,7 +1074,8 @@ function attributeBottlenecks(
         ? e
         : { ...e, estimatedClearWidth: Number.POSITIVE_INFINITY },
     );
-  const tree = bottleneckDoors(ctx, widthOf, edges);
+  const graph = accessDigraph([], edges);
+  const tree = bottleneckDoors(ctx, widthOf, graph);
   const gaps = shared(ctx).columnGaps;
   const candidates = new Map<string, AccessEdge[][]>();
   for (const roomId of warnedRooms) {
@@ -1090,9 +1095,10 @@ function attributeBottlenecks(
     // be a leaf no wider than its allowance, for which widening is still worth trying.
     if (sealed.has(roomId)) continue;
     const under = (path ?? []).filter((e) => e.estimatedClearWidth < min);
-    const own = edges.filter(
-      (e) => doorIds.has(e.doorId) && e.between.includes(roomId) && Math.round(e.estimatedClearWidth) === w,
-    );
+    const own = graph
+      .out(roomId)
+      .filter(({ w: e }) => doorIds.has(e.doorId) && Math.round(e.estimatedClearWidth) === w)
+      .map(({ w: e }) => e);
     const both = [...atW, ...own.filter((e) => !atW.includes(e))];
     const seen = new Set<string>();
     const sets: AccessEdge[][] = [];
@@ -1163,10 +1169,7 @@ function attributeBottlenecks(
       view.ways ?? (view.access === ctx.access() ? null : new Set(view.access.entrances)),
     );
     const request = new Map<string, Set<string>>();
-    for (const [roomId, set] of own) {
-      const mine = new Set(set.map((e) => e.doorId));
-      request.set(roomId, new Set([...wider.keys()].filter((id) => !mine.has(id))));
-    }
+    for (const [roomId, set] of own) request.set(roomId, new Set(set.map((e) => e.doorId)));
     const result = new Map<string, number>();
     const readings = roomBottlenecks(
       ctx.rooms,
@@ -1179,7 +1182,7 @@ function attributeBottlenecks(
       verticals,
       ctx.voids,
       ctx.building.arrivalShafts,
-      { request, result },
+      { own: request, wider, result },
       ctx.work,
       ctx.openRuns,
       deadEnds,
@@ -1231,28 +1234,20 @@ function doorCapacity(
   edges: readonly AccessEdge[],
   wider: ReadonlyMap<string, number>,
   from?: string,
-): Map<string, number> {
-  const cap = new Map<string, number>();
-  if (from !== undefined) cap.set(from, Number.POSITIVE_INFINITY);
-  else if (ctx.access().hasEntrance && !balconiesOnlyWalkedFromShafts(ctx))
-    cap.set(EXTERIOR_NODE, Number.POSITIVE_INFINITY);
-  // An arrival room is a source at an unbounded width here: this is an UPPER bound.
-  else for (const id of ctx.building.arrivalRooms) cap.set(id, Number.POSITIVE_INFINITY);
-  const done = new Set<string>();
-  for (;;) {
-    let u: string | null = null;
-    for (const [k, c] of cap) if (!done.has(k) && (u === null || c > cap.get(u)!)) u = k;
-    if (u === null) break;
-    done.add(u);
-    for (const e of edges) {
-      if (!e.between.includes(u)) continue;
-      const v = e.between[0] === u ? e.between[1] : e.between[0];
-      if (done.has(v)) continue;
-      const nc = Math.min(cap.get(u)!, widenedClear(e, wider, ctx));
-      if (nc > (cap.get(v) ?? Number.NEGATIVE_INFINITY)) cap.set(v, nc);
-    }
-  }
-  return cap;
+): ReadonlyMap<string, number> {
+  // Arrival rooms are sources at an unbounded width here: this is an upper bound.
+  const starts =
+    from !== undefined
+      ? [from]
+      : ctx.access().hasEntrance && !balconiesOnlyWalkedFromShafts(ctx)
+        ? [EXTERIOR_NODE]
+        : ctx.building.arrivalRooms;
+  return bestPaths(accessDigraph([], edges), {
+    s: MAX_MIN,
+    weight: (e) => widenedClear(e, wider, ctx),
+    sources: starts.map((id) => [id, Infinity] as const),
+    rank: () => 0,
+  }).value;
 }
 
 /** A connector's clear width with `wider` applied (the leaf allowance kept for a door; a
@@ -1277,13 +1272,13 @@ function widenedClear(e: AccessEdge, wider: ReadonlyMap<string, number>, ctx: Li
 const edgeLeaves = (e: AccessEdge, ctx: LintContext): number => {
   if (e.leaves) return 2;
   if (e.kind !== "door") return 1;
-  const d = ctx.doors.find((x) => x.id === e.doorId);
+  const d = doorOf(e, ctx);
   return d ? leavesOf(d) : 1;
 };
 
 /** What a door whose width two leaves share is called, and what each of them is. */
 const pairOf = (e: AccessEdge, ctx: LintContext): { name: string; leaf: string } =>
-  ctx.doors.find((x) => x.id === e.doorId)?.doorKind === "glazed_sliding"
+  doorOf(e, ctx)?.doorKind === "glazed_sliding"
     ? { name: "a glazed sliding door", leaf: "panel" }
     : { name: "a double door", leaf: "leaf" };
 
@@ -1304,6 +1299,17 @@ function throughSet(
   const wider = new Map(set.map((e) => [e.doorId, clearingWidth(e, ctx)]));
   let best = Number.NEGATIVE_INFINITY;
   for (const e of set) {
+    // A direct entrance attains the bound for this edge: both other legs have
+    // unbounded capacity. No search with the entrance removed is needed.
+    if (
+      e.between.includes(EXTERIOR_NODE) &&
+      e.between.includes(roomId) &&
+      ctx.access().hasEntrance &&
+      !balconiesOnlyWalkedFromShafts(ctx)
+    ) {
+      best = Math.max(best, widenedClear(e, wider, ctx));
+      continue;
+    }
     const others = edges.filter((x) => x.doorId !== e.doorId);
     const toNear = doorCapacity(ctx, others, wider);
     for (const [near, far] of [
@@ -1321,6 +1327,7 @@ function throughSet(
   return best;
 }
 
+const roomOrder = new WeakMap<LintContext, Map<string, number>>();
 const hopsCache = new WeakMap<LintContext, Map<AccessGraph, ReadonlyMap<string, number>>>();
 
 /**
@@ -1337,7 +1344,10 @@ function hopsOf(ctx: LintContext, view: View): ReadonlyMap<string, number> {
   }
   const memo = byView.get(view.access);
   if (memo) return memo;
-  const edges = view.access.edges.filter((e) => !e.ambiguous);
+  const graph = accessDigraph(
+    [],
+    view.access.edges.filter((e) => !e.between.includes("")),
+  );
   const hops = new Map<string, number>();
   let frontier =
     ctx.access().hasEntrance && !balconiesOnlyWalkedFromShafts(ctx) ? [EXTERIOR_NODE] : [...ctx.building.arrivalRooms];
@@ -1345,10 +1355,8 @@ function hopsOf(ctx: LintContext, view: View): ReadonlyMap<string, number> {
   for (let d = 1; frontier.length > 0; d++) {
     const next: string[] = [];
     for (const u of frontier)
-      for (const e of edges) {
-        if (!e.between.includes(u)) continue;
-        const v = e.between[0] === u ? e.between[1] : e.between[0];
-        if (v === "" || hops.has(v)) continue;
+      for (const { to: v } of graph.out(u)) {
+        if (hops.has(v)) continue;
         hops.set(v, d);
         next.push(v);
       }
@@ -1366,11 +1374,14 @@ function hopsOf(ctx: LintContext, view: View): ReadonlyMap<string, number> {
  * ({@link hopsOf}; source order on a tie), so the phrase reads in the walk's direction.
  */
 function connectorPhrase(e: AccessEdge, ctx: LintContext, view: View): string {
-  const byId = new Map(ctx.rooms.map((r, i) => [r.id, { r, i }] as const));
-  const depth = hopsOf(ctx, view);
+  let byId = roomOrder.get(ctx);
+  if (!byId) {
+    byId = new Map(ctx.rooms.map((r, i) => [r.id, i]));
+    roomOrder.set(ctx, byId);
+  }
   const name = (id: string): string => {
     const hit = byId.get(id);
-    return hit ? ctx.nameOf(hit.r) : "another room";
+    return hit !== undefined ? ctx.nameOf(ctx.rooms[hit]!) : "another room";
   };
   // A `double` door is passed through one leaf, so the phrase says so (its clear width is a leaf's).
   const pair = edgeLeaves(e, ctx) === 2 ? pairOf(e, ctx) : null;
@@ -1384,7 +1395,8 @@ function connectorPhrase(e: AccessEdge, ctx: LintContext, view: View): string {
     const inside = e.between[0] === EXTERIOR_NODE ? e.between[1] : e.between[0];
     return `the ${what} from outside into ${name(inside)}${leaf}`;
   }
-  const rank = (id: string): [number, number] => [depth.get(id) ?? Number.POSITIVE_INFINITY, byId.get(id)?.i ?? 0];
+  const depth = hopsOf(ctx, view);
+  const rank = (id: string): [number, number] => [depth.get(id) ?? Number.POSITIVE_INFINITY, byId.get(id) ?? 0];
   const [a, b] = e.between;
   const [ra, rb] = [rank(a), rank(b)];
   const [first, second] = ra[0] < rb[0] || (ra[0] === rb[0] && ra[1] <= rb[1]) ? [a, b] : [b, a];

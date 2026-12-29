@@ -10,7 +10,7 @@
  * are off, ask for no access graph and file no skip, so default `lint()` is byte-identical.
  */
 
-import { openingContact } from "../../analyze/connector-facts.js";
+import { onPerimeter, openingContact } from "../../analyze/connector-facts.js";
 import { EXTERIOR_NODE, pointInRoomBox, roomAreaMm2 } from "../../analyze.js";
 import { largestPerimeterGapEdges } from "../../analyze/edge-cover.js";
 import { rectOf } from "../../analyze/size-rect.js";
@@ -66,6 +66,8 @@ function shaftRooms(ctx: LintContext): ReadonlySet<string | null | undefined> {
   return rooms;
 }
 
+const waysIn = new WeakMap<LintContext, (room: RRoom) => boolean>();
+
 /** A door on a stair landing. */
 const onLanding = (c: LintContext["connectors"][number]): boolean => c.kind === "door" && c._foot !== undefined;
 
@@ -76,11 +78,30 @@ const onLanding = (c: LintContext["connectors"][number]): boolean => c.kind === 
  * lift that stops in the room is one too ({@link shaftRooms}): a loft has no other.
  */
 export function hasWayIn(ctx: LintContext, r: RRoom): boolean {
-  const rect = ctx.roomRects.get(r.id)!;
-  if (ctx.connectors.some((c) => !onLanding(c) && openingContact(c, rect, ctx.roomRects, ctx.rules.tolMm))) return true;
-  if (ctx.openRuns.some((c) => c.openRun?.between.includes(r.id))) return true;
-  if (shaftRooms(ctx).has(r.id)) return true;
-  return ctx.connectors.some(onLanding) && ctx.access().edges.some((e) => e.on && e.between.includes(r.id));
+  let has = waysIn.get(ctx);
+  if (!has) {
+    const plain = ctx.connectors.filter((c) => !onLanding(c));
+    const perimeter = onPerimeter(
+      plain.map((el) => ({ el })),
+      ctx.roomRects,
+      ctx.rules.tolMm,
+    );
+    const runs = new Set(ctx.openRuns.flatMap((c) => c.openRun?.between ?? []));
+    let landed: Set<string> | undefined;
+    const known = new Map<string, boolean>();
+    const check = (id: string) => {
+      if (runs.has(id) || shaftRooms(ctx).has(id) || perimeter(ctx.roomRects.get(id)!).length) return true;
+      if (plain.length === ctx.connectors.length) return false;
+      landed ??= new Set(ctx.access().edges.flatMap((e) => (e.on ? e.between : [])));
+      return landed.has(id);
+    };
+    has = ({ id }) => {
+      if (!known.has(id)) known.set(id, check(id));
+      return known.get(id)!;
+    };
+    waysIn.set(ctx, has);
+  }
+  return has(r);
 }
 
 /** Furniture categories that count as a plumbing fixture for a wet room — derived

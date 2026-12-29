@@ -27,6 +27,7 @@ import {
   swingsCollide,
   swingsCollideAsIndependent,
 } from "../../geometry/swing-overlap.js";
+import { nearby } from "../../analyze/room-index.js";
 import { type GridBox, overlapIndex } from "../../geometry/grid-index.js";
 import { type BBox, rectsOverlap } from "../../geometry/rect.js";
 import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../../geometry/door-rects.js";
@@ -95,9 +96,17 @@ export const swingObstructed: LintRule = {
     const swings: Array<{ d: RDoor; s: DoorSwing }> = [];
     for (const d of doors) for (const s of doorLeaves(d)) swings.push({ d, s });
     const clr = rules.swingClearanceMm;
+    // swingsCollide first rejects hinges farther apart than both radii plus clearance.
+    // Pad both discs for rounding. The exact test, including its double-leaf exception, stays last.
+    const disc = ({ hinge: { x, y }, radius }: DoorSwing, pad: number) => {
+      const r = radius + pad + 1;
+      return { minX: x - r, minY: y - r, maxX: x + r, maxY: y + r };
+    };
+    const nearSwing = nearby(swings.map(({ s }) => disc(s, 0)));
+    const candidates = (s: DoorSwing) => nearSwing(disc(s, Math.max(0, clr)));
     const apart = (a: (typeof swings)[number], b: (typeof swings)[number]): boolean =>
       !sameStanding(a.d, b.d) && swingsCollide(a.s, b.s, clr);
-    if (swings.some((a) => a.d.on && swings.some((b) => apart(a, b)))) ctx.skip("landing-door");
+    if (swings.some((a) => a.d.on && candidates(a.s).some((j) => apart(a, swings[j]!)))) ctx.skip("landing-door");
     const min = passableDoorWidthMm(rules);
     const warned = new Set<RDoor>();
     const standing = leafColumns(ctx);
@@ -108,7 +117,12 @@ export const swingObstructed: LintRule = {
     // leaf too, since the ordinary first-obstruction pass will not reach that leaf.
     const collision = (i: number, behindColumn: boolean) => {
       const { d, s } = swings[i]!;
-      for (let j = i + 1; j < swings.length; j++) {
+      // The extra pass behind a column has its own per-pair allowance. Keep even its
+      // partial charges at the cutoff by leaving that metered scan intact.
+      const hits = behindColumn ? undefined : candidates(s);
+      for (let k = hits ? 0 : i + 1; k < (hits ?? swings).length; k++) {
+        const j = hits ? hits[k]! : k;
+        if (j <= i) continue;
         if (behindColumn && !extra.take(1)) {
           ctx.skip(extra.stop === "budget" ? "column-budget" : "plan-budget");
           return null;

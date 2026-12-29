@@ -207,6 +207,7 @@ import {
 import { EM_PER_CHAR, fitEnd } from "../../text-metrics.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "../../sheet-text.js";
 import { pointInRoomBox, roomBox } from "../../analyze.js";
+import { nearby } from "../../analyze/room-index.js";
 import { GridIndex } from "../../geometry/grid-index.js";
 import { clippedArea, clippedSigned, distPointToSegment, pointInPolygon, VERTEX_EPS } from "../../geometry/polygon.js";
 import { distPointToArc } from "../../geometry/arc.js";
@@ -632,6 +633,7 @@ export const annotationOverlap: LintRule = {
 
     // The walls, swings and floors, on their own count (see Bounds).
     let fabricWork = labels.length * (swings.length + 1);
+    const nearSwing = nearby(swings.map((s) => s.box));
     /** Charge `n` units of fabric work; false once the count is spent. */
     const charge = (n: number): boolean => {
       fabricWork += n;
@@ -751,7 +753,10 @@ export const annotationOverlap: LintRule = {
       // Past the count nothing measured here is reported, so nothing more is measured.
       if (fabricWork > MAX_ANNOTATION_WORK) break;
       if (l.room.labelAt && !pointInRoomFloor(l.room.labelAt, l.room)) continue;
-      const doors = swings.filter((s) => overSwing(l.ink, s)).map((s) => s.door);
+      const doors = nearSwing(l.ink.box)
+        .map((i) => swings[i]!)
+        .filter((s) => overSwing(l.ink, s))
+        .map((s) => s.door);
       const wall = overWall(l.ink);
       const outside = leaves(l.ink, floorOf(l.room));
       if (doors.length > 0 || wall || outside) fabric.push({ l, doors, wall, outside });
