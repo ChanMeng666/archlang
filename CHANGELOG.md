@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `dims auto walls` now includes the corner wall's thickness when the facade ends
+  short of that wall's centreline but still reaches its inner face (#2607).
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
