@@ -439,7 +439,10 @@ const sides = new WeakMap<Map<string, RoomBox>, WeakMap<HostedPoint, OpenSides>>
  *  over a shallow room drawn to the centreline into the room beyond it. */
 function openSides(c: HostedPoint, rooms: Map<string, RoomBox>, tol: number): OpenSides {
   let memo = sides.get(rooms);
-  if (!memo) sides.set(rooms, (memo = new WeakMap()));
+  if (!memo) {
+    memo = new WeakMap();
+    sides.set(rooms, memo);
+  }
   const known = memo.get(c);
   if (known?.tol === tol) return known;
   const probe = wallFaceProbes(c.host!, c.at, tol);
