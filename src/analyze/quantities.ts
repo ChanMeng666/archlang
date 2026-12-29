@@ -188,7 +188,8 @@ export function wallFaceLengths(
   const work = netAreaProbeWork(pieceCount(splits), probe, 0);
   if (work > MAX_NET_PROBE_WORK) return { ok: false, reason: "too-much-work" };
   if (admit && !admit(work)) return { ok: false, reason: "plan-budget" };
-  regionBoundary(
+  let refused = false;
+  const area = regionBoundary(
     curves,
     (p) => inBands(bands, p),
     { x: 0, y: 0 },
@@ -196,7 +197,13 @@ export function wallFaceLengths(
       byWall[owner[piece.curve]!]! += piece.length;
     },
     splits,
+    (visits) => {
+      if (work + visits > MAX_NET_PROBE_WORK) return false;
+      refused = !!admit && !admit(visits);
+      return !refused;
+    },
   );
+  if (!Number.isFinite(area)) return { ok: false, reason: refused ? "plan-budget" : "too-much-work" };
   return { ok: true, byWall };
 }
 
@@ -233,7 +240,7 @@ export function roomNetPerimeter(
   if (admit && !admit(work)) return undefined;
   if (visit && admit && !admit(pieceCount(splits))) return undefined;
   let len = 0;
-  regionBoundary(
+  const area = regionBoundary(
     curves,
     (p) => region.inside(p) && !inBands(near, p),
     { x: region.box.minX, y: region.box.minY },
@@ -242,8 +249,9 @@ export function roomNetPerimeter(
       visit?.(piece, curves[piece.curve]!);
     },
     splits,
+    (visits) => work + visits <= MAX_NET_PROBE_WORK && (!admit || admit(visits)),
   );
-  return Number.isFinite(len) ? len : undefined;
+  return Number.isFinite(area) && Number.isFinite(len) ? len : undefined;
 }
 
 /**

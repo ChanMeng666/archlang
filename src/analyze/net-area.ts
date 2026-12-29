@@ -506,6 +506,7 @@ function probeLists(curves: readonly Curve[]): Curve[][] {
 function probeDistance(m: Point, c: Curve, curves: readonly Curve[]): number {
   let step = c.t === "arc" ? Math.min(PROBE_MM, c.arc.r / 2) : PROBE_MM;
   for (const other of curves) {
+    if (other === c) continue;
     const b = other.box;
     if (m.x < b.minX - 2 * step || m.x > b.maxX + 2 * step || m.y < b.minY - 2 * step || m.y > b.maxY + 2 * step)
       continue;
@@ -624,6 +625,9 @@ function joinedLine(a: Curve, b: Curve): Curve | undefined {
   return { t: "line", a: start, b: end, box: lineBox(start, end) };
 }
 
+/** Each curve starts as one piece. Each other curve can cut it twice. */
+export const piecesBound = (c: number): number => c + 2 * c * Math.max(0, c - 1);
+
 /**
  * Split every curve at every crossing with every other (the first half of
  * {@link regionBoundary}), so a caller can count the pieces ({@link pieceCount}) and charge the
@@ -675,8 +679,8 @@ export function pieceCount(splits: readonly (readonly Split[])[]): number {
  * share it. Curves that do not bound `S` may be included; their pieces have `S` on both sides
  * or neither and contribute nothing. `onPiece`, when given, sees every counted piece.
  *
- * The caller bounds the pairwise split and the walk separately. Net area also charges
- * the adaptive distance and interval scans before requesting them.
+ * The caller bounds the pairwise split and the walk separately. Each prepaid
+ * piece also supplies one comparison to the shared interval pool.
  */
 export function regionBoundary(
   curves: readonly Curve[],
@@ -684,16 +688,25 @@ export function regionBoundary(
   origin: Point,
   onPiece?: (piece: BoundaryPiece) => void,
   splits: readonly (readonly Split[])[] = splitCurves(curves),
-  // Only net area prepays the additional scans. Other consumers have their own
-  // budgets and keep the original point keys and probes.
-  net?: { pieces: number; neighbours: Curve[][] | undefined; gross: number; roomBox: GridBox },
+  // Net area prepays sparse neighbour lists. The other measurements reserve
+  // a scan of all curves per piece off the exact grid, without building lists.
+  payment?: NetAreaAdmit | { pieces: number; neighbours: Curve[][] | undefined; gross: number; roomBox: GridBox },
 ): number {
-  // The finer buckets separate even adjacent micron-grid intervals without changing
-  // the interner used to build or draw the wall bands.
+  const net = typeof payment === "function" ? undefined : payment;
+  const pieces = net?.pieces ?? pieceCount(splits);
+  const scan = !net && !curves.every(gridLine);
+  if (scan) {
+    const visits = curves.length * pieces;
+    // Unmetered face readers already reserve two probes per possible piece
+    // (one edge plus two cuts per other edge). Keep the scan within that pool.
+    if (typeof payment === "function" ? !payment(visits) : visits > 2 * piecesBound(curves.length)) return Number.NaN;
+  }
   const adaptive = net?.neighbours;
-  let comparisons = net?.pieces ?? 0;
-  const seen = new PointInterner(net ? 100 : 1);
-  const counted = new Map<string, Interval[] | null>();
+  let comparisons = pieces;
+  // Keys select candidates only. Close parallel supports can occupy one bucket
+  // even at this finer resolution and must still bound different intervals.
+  const seen = new PointInterner(100);
+  const counted = new Map<string, Interval[]>();
   let area = 0;
   let uncertainty = 0;
   let dx = 0;
@@ -709,17 +722,20 @@ export function regionBoundary(
       const { t: t1, p: p1 } = ts[k + 1]!;
       // The same crossing can arrive from both incident edges a few ulps apart.
       if (!(t1 > t0)) continue;
-      if (adaptive && closePoint(p0, p1) && (c.t === "line" || Math.abs(c.arc.sweep * (t1 - t0)) < Math.PI)) continue;
+      if ((scan || adaptive) && closePoint(p0, p1) && (c.t === "line" || Math.abs(c.arc.sweep * (t1 - t0)) < Math.PI))
+        continue;
       const tm = (t0 + t1) / 2;
       const m = curvePoint(c, tm);
       const dir = curveTangent(c, tm);
       const n = { x: -dir.y, y: dir.x };
-      const step = adaptive ? probeDistance(m, c, adaptive[i]!) : PROBE_MM;
+      const neighbours = scan ? curves : adaptive?.[i];
+      const step = neighbours ? probeDistance(m, c, neighbours) : PROBE_MM;
       // Test representability here. A sub-nanometre offset can still separate
       // the sides of a strip close to the origin.
       const left = { x: m.x + n.x * step, y: m.y + n.y * step };
       const right = { x: m.x - n.x * step, y: m.y - n.y * step };
-      if (net && adaptive && ((left.x === m.x && left.y === m.y) || (right.x === m.x && right.y === m.y))) {
+      if (neighbours && ((left.x === m.x && left.y === m.y) || (right.x === m.x && right.y === m.y))) {
+        if (!net) return Number.NaN;
         // Outside the room box neither side can contribute. Otherwise allow
         // either sign of the entire piece, and check the total error below.
         const b = net.roomBox;
@@ -736,18 +752,15 @@ export function regionBoundary(
         const ids = [seen.get(p0), seen.get(p1)].map(keyOf).sort();
         const key = `${c.t}|${ids[0]}|${ids[1]}|${keyOf(seen.get(m))}`;
         const bucket = counted.get(key);
-        if (bucket === null) continue;
-        if (net) {
-          const candidate = { curve: c, p0, p1, mid: m };
-          if (bucket) {
-            // One comparison per piece across the walk. Coincident copies need just
-            // one each. A crowded bucket may spend the unused share of other pieces.
-            if (bucket.length > comparisons) return Number.NaN;
-            comparisons -= bucket.length;
-            if (bucket.some((piece) => sameInterval(piece, candidate))) continue;
-            bucket.push(candidate);
-          } else counted.set(key, [candidate]);
-        } else counted.set(key, null);
+        const candidate = { curve: c, p0, p1, mid: m };
+        if (bucket) {
+          // One comparison per piece across the walk. Coincident copies need just
+          // one each. A crowded bucket may spend the unused share of other pieces.
+          if (bucket.length > comparisons) return Number.NaN;
+          comparisons -= bucket.length;
+          if (bucket.some((piece) => sameInterval(piece, candidate))) continue;
+          bucket.push(candidate);
+        } else counted.set(key, [candidate]);
       }
       const v = curveIntegral(c, t0, t1, p0, p1, origin);
       area += plus ? v : -v;

@@ -25,9 +25,18 @@ import { resolve as resolvePath } from "node:path";
 import fc from "fast-check";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, roomSchedule, toDxf } from "../src/index.js";
-import { MAX_NET_CURVES, MAX_NET_PROBE_WORK, netAreaBands, netAreaDetail } from "../src/analyze/net-area.js";
+import {
+  MAX_NET_CURVES,
+  MAX_NET_PROBE_WORK,
+  netAreaBands,
+  netAreaDetail,
+  roomRegion,
+} from "../src/analyze/net-area.js";
 import { pointInPolygon, polygonInsideTest, VERTEX_EPS } from "../src/geometry/polygon.js";
 import type { RRoom } from "../src/ir.js";
+import { sharedFloor } from "../src/analyze/shared-floor.js";
+import { wallFaces } from "../src/analyze/wall-faces.js";
+import { faceCover } from "../src/analyze/face-cover.js";
 import { oracleNetArea } from "./helpers/net-area-oracle.js";
 import { runs } from "./setup/fast-check.js";
 
@@ -53,6 +62,39 @@ function measure(src: string, id: string) {
 
 /** The closed form and the oracle agree within the oracle's bound. */
 const agrees = (m: { mm2: number; oracle: number; bound: number }): boolean => Math.abs(m.mm2 - m.oracle) <= m.bound;
+
+it("distinguishes both sides of a strip narrower than a drawing snap or even a fixed probe", () => {
+  const square = (x: number) => {
+    const r = roomRegion({ at: { x, y: 0 }, size: { w: 4000, h: 4000 } });
+    return { ...r, area: 16_000_000 };
+  };
+  for (const gap of [0, 0.00001, 0.001, 0.01, 0.015, 0.016]) {
+    const a = square(0);
+    const b = square(4000 - gap);
+    expect(sharedFloor(a, b, () => true)).toBeCloseTo(gap * 4000, 6);
+    expect(sharedFloor(b, a, () => true)).toBeCloseTo(gap * 4000, 6);
+    // The inner face is at x=100. Only the strip to the left of the room is unassigned.
+    const src = plan(`wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+room id=r at (${100 + gap},100) size 5800x3800`);
+    const { ir } = resolvePlan(src);
+    if (!ir) throw new Error("strip did not resolve");
+    const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
+    const wf = wallFaces(ir.walls, rooms, rooms);
+    if (!wf || "refused" in wf) throw new Error("expected a closed face");
+    expect(faceCover(wf, 0, rooms)?.unassigned).toBeCloseTo(gap * 3800, 6);
+    // A partition on the edge leaves one rectangle. Move it inward and a
+    // second rectangle adds two 4000 mm sides, even when its width rounds away.
+    const thin = plan(`room id=r at (0,0) size 6000x4000
+wall partition thickness 100 { (${50 + gap},-100) (${50 + gap},4100) }`);
+    const result = describePlan(thin, { facts: ["quantities"] });
+    expect(result.ok).toBe(true);
+    expect(result.quantities!.rooms[0]).toMatchObject({ area_net_m2: 23.6, perimeter_net_mm: gap ? 27800 : 19800 });
+  }
+  // The third reservation is for the off-grid distance scan, before any probe runs.
+  let charges = 0;
+  expect(sharedFloor(square(0), square(3999.99999), () => ++charges < 3)).toBeUndefined();
+  expect(charges).toBe(3);
+});
 
 suite("net area — the agent-UX audit plan (the card's numbers, by hand)", () => {
   // test/callout-fixtures/agent-ux-flat.arch is the audit plan verbatim under a header.

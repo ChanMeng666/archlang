@@ -51,6 +51,7 @@ export function sharedFloor(p: FloorShape, q: FloorShape, admit: NetAreaAdmit): 
     { x: p.box.minX, y: p.box.minY },
     undefined,
     splits,
+    admit,
   );
   return Number.isFinite(area) ? Math.max(0, area) : undefined;
 }
