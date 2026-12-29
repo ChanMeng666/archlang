@@ -2,7 +2,7 @@
 
 Base `origin/main` at `f405442b7e857c0c6115d27964a78286b5cf5f1a`. Node 24.22.3, npm 11.19.1. Only this report and its reproducer are changed.
 
-**31 distinct plans run, 9 affected, 5 confirmed defects.** Counts cover the reproducible corpus, including controls. Each unique source counts once across compile, describe, lint and CLI replays. Affected means a confirmed mismatch. These are targeted cases, so the fraction does not estimate prevalence.
+**37 distinct plans run, 12 affected, 6 confirmed defects.** Counts cover the reproducible corpus, including controls. Each unique source counts once across compile, describe, lint and CLI replays. Affected means a confirmed mismatch. These are targeted cases, so the fraction does not estimate prevalence.
 
 ## Deduplication
 
@@ -68,6 +68,43 @@ Actual `[true,null,["d"],false]`. Expected `[false,"a",[],true]`. Gap = 2300 −
 [Language reference, lines 3959–3961](docs/language-reference.md#it-is-not-a-room-and-it-obstructs-nothing) says “A narrower gap there is closed.” [Access facts, line 321](docs/analysis.md) specify “the topmost surface at the door decides”. Here the door always sees lawn. The changed gap sees the same deck in both dry cases. The ground algorithm itself specifies “the edge of visible `water`” in `src/analyze/ground-walk.ts` line 6.
 
 `closedRegions` in that file (449–484) adds **every** water edge to `stops` before checking visibility. Both loose ends then appear to stand on a barrier and lose their 500 mm bridge. The later `topmost` pass removes the water barrier but cannot restore the bridge. **Cards** · No duplicate. RM1.3e (c) covers the general rule. RM9.419 deals with 3D display.
+
+## P1 · F6 · SVG layer grouping reverses water coverage and hides fences
+
+`node report/run.mjs wet`
+
+```arch
+plan "P" {
+  units mm
+  wall id=w exterior thickness 200 { (0,0) (4000,0) }
+  room at (0,-3000) size 4000x3000
+  door on w at 2000 width 900
+  outdoor deck at (5000,0) size 1000x1000
+  outdoor lawn at (0,0) size 4000x2000
+  outdoor water at (0,0) size 4000x2000
+}
+```
+
+Output is the door's `onto` (`dry` for absent), scene hatches, then SVG hatch fills after `</defs>`.
+
+- Actual `["water",["deck","grass","water"],["deck","water","grass"]]`. The SVG paints an opaque grass base over all 8 m² of the pond at the door.
+- Expected `["water",["deck","grass","water"],["deck","grass","water"]]`. The 1 m² deck sits 1000 mm clear. Removing only the deck (`wet-control`) restores water on top. [Analysis, line 321](docs/analysis.md) says “the topmost surface at the door decides: the last one drawn there”. `unwalkableGroundAt` in `src/analyze/access-graph.ts` correctly denies access.
+- The converse, `node report/run.mjs dry`, gives `["dry",["grass","water","soil"],["grass","soil","water"]]`. The drawing puts water on top of a walkable patch. Expected soil last, matching the scene.
+
+`node report/run.mjs hidden-fence`
+
+```arch
+plan "P" {
+  units mm
+  outdoor deck at (5000,0) size 1000x1000
+  outdoor lawn at (0,0) size 3000x2000
+  fence { (500,1000) (2500,1000) }
+}
+```
+
+Actual `[2000,5,false]`. Expected `[2000,5,true]` for measured length, SVG fence lines including posts and whether removing those lines changes any pixel. Resvg renders the original and the same SVG without those five lines at 960 px width, with identical RGBA buffers. `visible-fence` removes just the distant deck and the lines become visible. [Language reference, line 4165](docs/language-reference.md) specifies “above the ground fills and below the building”.
+
+**Common cause** · `src/backends/svg.ts` → `renderSvg` (516–537, 597–602) creates one bucket per CAD layer on first encounter across all passes. The deck introduces `L-SITE` before `L-PLNT`. Later water and even the furniture-pass fence go into that early bucket. See `src/elements/outdoor.ts` → `outdoor.render` and `src/elements/fence.ts` → `fence.render`. **Cards** · No duplicate. RM9.419 and RM9.437 concern 3D. The PDF tint and swatch cases at lines 441–452 concern colour, not SVG order.
 
 ## P2 · F3 · Two complementary triangles leave a courtyard “uncovered”
 

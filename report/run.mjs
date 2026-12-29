@@ -1,6 +1,7 @@
-// Run from the repository root after npm run build. No network, writes or external packages.
+// Run from the repository root after npm run build. No network or writes. Resvg is installed by npm ci.
 import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
+import { Resvg } from "@resvg/resvg-js";
 import { compile, describe, lint } from "../dist/index.js";
 
 const cases = new Map();
@@ -116,6 +117,56 @@ for (const t of [0, 100, 499, 500, 600]) {
     (_d, _svg, codes) => codes.filter((x) => x === "W_BALCONY_NO_DOOR"),
     ["W_BALCONY_NO_DOOR"],
     "F5",
+  );
+}
+
+const surf = (k) => "outdoor " + k + " at (0,0) size 4000x2000";
+const distant = (k) => "outdoor " + k + " at (5000,0) size 1000x1000";
+const draw = (ks) =>
+  plan(
+    [
+      "wall id=w exterior thickness 200 { (0,0) (4000,0) }",
+      "room at (0,-3000) size 4000x3000",
+      "door on w at 2000 width 900",
+      ...ks,
+    ].join("\n"),
+  );
+const stack = (d, svg, _warnings, c) => {
+  const order = [...svg.split("</defs>")[1].matchAll(/fill="url\(#hatch-(\w+)\)"/g)].map((m) => m[1]);
+  const scene = c.scene.nodes.filter((n) => n.layer === "floor" && n.prim.t === "hatch").map((n) => n.prim.material);
+  return [d.access.edges[0].onto ?? "dry", scene, order];
+};
+for (const [name, kinds, top, order] of [
+  ["wet", [distant("deck"), surf("lawn"), surf("water")], "water", ["deck", "grass", "water"]],
+  ["dry", [distant("lawn"), surf("water"), surf("soil")], "dry", ["grass", "water", "soil"]],
+  ["wet-control", [surf("lawn"), surf("water")], "water", ["grass", "water"]],
+  ["dry-control", [surf("water"), surf("soil")], "dry", ["water", "soil"]],
+])
+  add(name, draw(kinds), stack, [top, order, order], "F6");
+
+function pixels(svg) {
+  return new Resvg(svg, { fitTo: { mode: "width", value: 960 }, font: { loadSystemFonts: false } }).render().pixels;
+}
+const fenceInk = (d, svg, _warnings, c) => {
+  let count = 0;
+  const stripped = svg.replace(/<g id="L-SITE"[^>]*>[\s\S]*?<\/g>/, (g) =>
+    g.replace(/<line [^>]*\/>/g, () => {
+      count++;
+      return "";
+    }),
+  );
+  assert.equal(count, c.scene.nodes.filter((n) => n.layer === "furniture").length);
+  return [d.fences[0].length_mm, count, !pixels(svg).equals(pixels(stripped))];
+};
+for (const extra of [true, false]) {
+  add(
+    extra ? "hidden-fence" : "visible-fence",
+    plan(
+      (extra ? distant("deck") + "\n" : "") + "outdoor lawn at (0,0) size 3000x2000\nfence { (500,1000) (2500,1000) }",
+    ),
+    fenceInk,
+    [2000, 5, true],
+    "F6",
   );
 }
 
