@@ -1,0 +1,5 @@
+plan "Test" {
+  wall partition thickness 100 { (0,0) (1000,0) }
+  wall id=w exterior thickness 200 { (8000,0) (12000,0) }
+  opening on w at center width 4000
+}

@@ -39,6 +39,8 @@ class DXF:
             c, v = int(lines[i]), lines[i+1]
             if c == 0:
                 r = Record(v)
+                if v == "VPORT":
+                    self.view = r
                 if v == "ENDSEC":
                     section = None
                 elif v == "ENDBLK":

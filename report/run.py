@@ -17,12 +17,14 @@ WIDTH = 1072
 FORMATS = ("json", "svg", "png", "pdf", "dxf", "txt")
 
 
-def render(source, fmt, level=None, view=None):
+def render(source, fmt, level=None, view=None, overlay=None):
     level_args = ["--level", str(level)] if level is not None else []
     if fmt == "json":
         args = ["describe", "-", "--json", "--facts", "walls"] + level_args
     else:
         args = ["compile", "-", "-f", fmt, "-o", "-"] + level_args
+        if overlay and fmt != "txt":
+            args += ["--overlay", overlay]
         if view:
             args += ["--view", view]
         if fmt == "png":
@@ -34,9 +36,9 @@ def render(source, fmt, level=None, view=None):
 
 
 class Sheet:
-    def __init__(self, source, level=None, view=None):
+    def __init__(self, source, level=None, view=None, overlay=None):
         with ThreadPoolExecutor(3) as pool:
-            self.raw = dict(zip(FORMATS, pool.map(lambda f: render(source, f, level, view), FORMATS)))
+            self.raw = dict(zip(FORMATS, pool.map(lambda f: render(source, f, level, view, overlay), FORMATS)))
         raw = self.raw
         self.j = json.loads(raw["json"])
         assert self.j["ok"] and self.j["units"] == "mm"
@@ -66,7 +68,7 @@ def inspect(name, s):
         lines = d.lines("A-WALL-EXTR")
         assert len(lines) == 4 and max(math.dist(*pair) for pair in lines) == 260000
         unit = s.doc.xref_get_key(p.xref, "UserUnit")
-        s.observe("P1", max(p.rect.width, p.rect.height) > 14400, p.mediabox, unit,
+        s.observe("F1", max(p.rect.width, p.rect.height) > 14400, p.mediabox, unit,
                   s.svg.get("width"), "viewBox", s.svg.get("viewBox"))
     if name in ("zero", "normal"):
         assert j["wall_status"]["counts"]["demolish"] == 1
@@ -79,15 +81,48 @@ def inspect(name, s):
         def channel(im):
             return im.crop((240, 110, 850, 200)).getextrema()[0]
         a, b = channel(s.png), channel(pic)
-        s.observe("P2", (a[0] == 255) != (b[0] == 255), "SVG", wall.get("stroke-width"),
+        s.observe("F2", (a[0] == 255) != (b[0] == 255), "SVG", wall.get("stroke-width"),
                   "PDF", stroke.get("width"), stroke.get("dashes"), "red PNG/PDF", a, b)
+
+
+    if name == "walk":
+        route = j["circulation"]["rooms"][0]
+        n = next(e for e in d.find("LINE", "A-ANNO")
+                 if math.dist(e.xy(), e.xy(11)) == route["walkDistanceMm"])
+        assert (n.xy(), n.xy(11)) == ((1950, 150), (1950, 1450))
+        svg = [a.get("stroke-dasharray") for a in s.svg.iter() if a.get("stroke-dasharray")]
+        pdf = [v["dashes"] for v in p.get_drawings() if v["dashes"] not in (None, "[] 0")]
+        assert svg and pdf
+        style = n.get(6, d.layers[n.get(8)].get(6))
+        s.observe("D1", style == "CONTINUOUS", n.xy(), n.xy(11), style, svg, pdf)
+    if name == "metadata":
+        area, = d.find("LWPOLYLINE", "A-AREA")
+        fields = area.tags[1000]
+        data = "".join(fields)
+        assert json.loads(data) == ["a", j["rooms"][0]["label"]]
+        s.observe("D2", len(data) > 16384, "tags", len(fields), "max", max(map(len, fields)),
+                  "total bytes", len(data), "letters", len(j["rooms"][0]["label"]))
+    if name == "passage":
+        op, = d.find("INSERT", "A-DOOR")
+        assert j["openings"][0]["width"] == 4000 and "·" in s.txt
+        assert not d.blocks[op.get(2)]
+        v = d.view
+        print("  U1 INSERT", op.xy(), "extents", d.header["$EXTMIN"].xy(),
+              d.header["$EXTMAX"].xy(), "view x max", v.n(12)+v.n(40)*v.n(41)/2)
+    if name in ("tie", "origin"):
+        gap, = [e for e in d.find("DIMENSION") if abs(e.measure()-900.005) < .001]
+        labels = [e.label for e in d.blocks[gap.get(2)] if e.kind == "TEXT"]
+        table = [e.label for e in d.find("TEXT", "A-ANNO") if e.label.startswith("900")]
+        assert j["doors"][0]["width"] == 900.005 and table and labels
+        assert all(x in p.get_text().splitlines() and x in list(s.svg.itertext()) for x in labels+table)
+        s.observe("K1", labels != table, gap.xy(13), gap.xy(14), labels, table, "override", gap.get(1))
 
 
 def main(names):
     failures = {}
     for name in names:
         source = (CASES / (name + ".arch")).read_bytes()
-        s = Sheet(source)
+        s = Sheet(source, overlay="circulation" if name == "walk" else None)
         inspect(name, s)
         if s.issues:
             failures[name] = sorted(s.issues)

@@ -1,0 +1,7 @@
+plan "Test" {
+  room id=r at (2000,0) size 4000x3000
+  walls from rooms exterior 200 partition 100
+  door on r.top at center width 900.005
+  dims auto all
+  schedule openings
+}
