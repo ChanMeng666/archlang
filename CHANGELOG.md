@@ -45,6 +45,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   find its statement in **Source**, including inside a dashed demolition outline. At a
   crossing the first local wall on the clicked layer in drawing order wins.
 
+### Fixed
+
+- In the repository only: the hosted MCP workflow warns when it cannot identify the last
+  successful upload. When it skips an older commit, it reports the last recorded upload
+  without claiming that version is still live.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
