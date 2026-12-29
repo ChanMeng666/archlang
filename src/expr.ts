@@ -62,7 +62,7 @@ export type Value =
   | { t: "num"; v: number; sq?: string; sqOf?: Value; d?: Dim }
   | { t: "bool"; v: boolean }
   | { t: "str"; v: string }
-  | { t: "arr"; v: Value[] }
+  | { t: "arr"; v: Value[]; poisoned?: true }
   /** A user value-function captures its defining scope and source. Null names the entry file. */
   | { t: "fn"; params: string[]; body: Expr; closure: Env; file: string | null }
   /** A built-in function, dispatched by name through the frozen builtins map. */
@@ -196,6 +196,10 @@ export const BUDGET_SUBSTITUTE: Value = { t: "num", v: 0 };
  * holds one.
  */
 export const POISON: Value = { t: "num", v: 0 };
+
+// Equality can stop at a length or first-item mismatch. Remember failed descendants
+// as each literal is evaluated, without walking shared arrays or losing usable siblings.
+const containsError = (v: Value) => v === POISON || (v.t === "arr" && v.poisoned);
 
 /** A value `asBool` refuses (the error value included): the truth it stood for is unknown. */
 const notBool = (v: Value): boolean => v.t !== "bool" && v !== BUDGET_SUBSTITUTE;
@@ -1066,9 +1070,13 @@ export function evalExpr(e: Expr, env: Env, onError: EvalReport, depth = 0, want
         return bad ? POISON : { t: "str", v: s }; // error value: passed on
       }
       case "arr": {
-        const items: Value[] = [];
-        for (const it of e.items) items.push(evalExpr(it, env, onError, depth));
-        return { t: "arr", v: items };
+        const array: Value = { t: "arr", v: [] };
+        for (const it of e.items) {
+          const item = evalExpr(it, env, onError, depth);
+          if (containsError(item)) array.poisoned = true;
+          array.v.push(item);
+        }
+        return array;
       }
       case "fnlit":
         return { t: "fn", params: e.params, body: e.body, closure: env, file: null };
@@ -1331,7 +1339,7 @@ function evalBin(e: Extract<Expr, { t: "bin" }>, env: Env, onError: (d: Diagnost
   if (op === "==" || op === "!=") {
     const lv = evalExpr(e.l, env, onError, depth);
     const rv = evalExpr(e.r, env, onError, depth);
-    if (lv === POISON || rv === POISON) return POISON; // error value: passed on
+    if (containsError(lv) || containsError(rv)) return POISON; // error value: passed on
     const eq = valueEq(lv, rv);
     return { t: "bool", v: op === "==" ? eq : !eq };
   }

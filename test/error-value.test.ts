@@ -175,6 +175,19 @@ describe("AF3: an unknown name is one diagnostic, never a cascade", () => {
     expect(ids(src)).toEqual([]);
   });
 
+  it("array equality propagates a failed item even behind an earlier mismatch", () => {
+    for (const cond of ["[1/0] == [0]", "[[0]] != [[1/0]]", "[0, [1/0]] == [1, [2]]", "[] != [1/0]"]) {
+      const src = plan(`if ${cond} { let a=1%0 } else { let b=1%0 } room id=r at (0,0) size 1mx1m`);
+      expect(diagnostics(src), cond).toEqual(["E_DIV_ZERO Division by zero"]);
+      expect(ids(src)).toEqual(["r"]);
+    }
+    const nested = plan("let a=[1,[missing]] if a == a { let n=1/0 } else { let m=1/0 } room at (0,0) size 1mx1m");
+    expect(diagnostics(nested)).toEqual(['E_UNKNOWN_REF Unknown name "missing"']);
+    const ok = plan("let a=[1,[0]] if a == [1,[0]] && a != [] { room id=r at (0,0) size 1mx1m }");
+    expect(diagnostics(ok)).toEqual([]);
+    expect(ids(ok)).toEqual(["r"]);
+  });
+
   it("the error value propagates through operators, indexes, conditions and built-ins", () => {
     compile(plan(""), { noCache: true }); // installs the built-in dispatch
     const sink: unknown[] = [];
