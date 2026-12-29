@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- In the repository only: the docs bridge logs missing asset counts and reports up to ten
+  files with HTTP status and content type on timeout. The hosted MCP job skips an upload
+  if the authorized commit is a strict ancestor of the last known successful MCP upload.
 - `keep align`, `keep offset`, `keep equal`, `keep stacked` and `keep site setback` show the
   original values when rounding them separately would hide or misstate the difference.
 - `keep min clear` and a brief's `clearSpanMm` use the wall faces inside the room and
