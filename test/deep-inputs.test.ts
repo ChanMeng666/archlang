@@ -315,6 +315,7 @@ it("finds the first reachable cause before truncation, stopping at that edge", (
       (k) => k !== "idle",
       (k) => (k === String(n) || k === "last" ? "let" : undefined),
       true,
+      () => false,
     );
     graph.reach("start");
     expect(graph.nextOf.get("start")?.key).toBe("0");
@@ -322,5 +323,15 @@ it("finds the first reachable cause before truncation, stopping at that edge", (
     expect(graph.nextOf.size).toBe(n + 2);
     expect(graph.readers.get("start")).toEqual(["dead"]);
     expect(graph.readers.has("last")).toBe(false);
+    const fallback = impactPaths(
+      (k) => (k === "dead" ? [{ key: "end", via: "param" }] : edges(k)),
+      (k) => k !== "idle",
+      () => undefined,
+      false,
+      (k) => k === "dead",
+    );
+    fallback.reach("start");
+    expect(fallback.nextOf.get("start")?.key).toBe("dead");
+    expect(fallback.nextOf.get("dead")).toBeUndefined();
   }
 });

@@ -272,6 +272,8 @@ export interface CompileResult extends Omit<PlanFacts, "whole"> {
   whole: SceneSummary | null;
   /** `lint()` under `lintProfile` for a plan that compiles; null when not asked or not compiled. */
   lint: Diagnostic[] | null;
+  /** Whether this drawing needs a local span map before its shapes can link to Source. */
+  hasImports: boolean;
   /** Local source targets per storey, only for a drawing that may also carry library spans. */
   localSpans?: Map<number | null, Map<string, string>>;
   /** Local wall statements in the parse, as start/end pairs. Only the editor asks for these. */
@@ -383,7 +385,7 @@ function sourceRanges(
   scene: Scene,
   pages?: { level: number; scene: Scene }[],
 ) {
-  const imports = ast.imports.length > 0;
+  const imports = result.hasImports;
   if (!imports && !edit) return;
   const ranges: number[] = [];
   type Span = NonNullable<Statement["span"]>;
@@ -502,7 +504,14 @@ export function runCompileJob(req: CompileRequest): CompileResult {
           noCache?: boolean;
         })
       : null;
-  const result: CompileResult = { svg, errors, diagnostics: diagnostics ?? [], whole, lint: lintDiags };
+  const result: CompileResult = {
+    svg,
+    errors,
+    diagnostics: diagnostics ?? [],
+    whole,
+    lint: lintDiags,
+    hasImports: !!ast?.imports.length,
+  };
   const drawn = drawnPages(pages);
   if (drawn) result.pages = drawn;
   if (scene?.sheet) result.onPaper = true;

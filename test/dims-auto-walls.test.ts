@@ -3,8 +3,9 @@
 import { noLine, thicknessLine } from "./helpers/thickness-line.js";
 import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { facadeAt, facadeProfile } from "../src/facade.js";
-import { compile, describe as describePlan, lint } from "../src/index.js";
+import { facadeAt, facadeProfile, measureExtent, sideGeoms, wallsMeetingFacade } from "../src/facade.js";
+import { compile, describe as describePlan, lint, planJsonToArch, planToJson, toDxf } from "../src/index.js";
+import { dxfRecords, dxfSection, groupOf } from "./helpers/dxf.js";
 import { parse } from "../src/parser.js";
 import { autoDimensions } from "../src/scene-drawn.js";
 import { BUILTIN_RUNTIME } from "../src/registry.js";
@@ -204,6 +205,186 @@ describe("`dims auto walls`: a walls chain on each facade", () => {
         .filter((d) => d.code !== "W_ANNOTATION_OVERLAP" && d.code !== "W_DIM_THICKNESS_UNPLACED")
         .map((d) => `${d.code} ${d.message}`);
     expect(codes(BAR)).toEqual(codes(without));
+  });
+});
+
+describe("wall ends that meet short of the centreline (RM9.693, #2607)", () => {
+  const walls = (gap = 30) => `
+  wall id=n exterior thickness 720 { (360,360) (${7190 - gap},360) }
+  wall id=e exterior thickness 660 { (7190,330) (7190,7670) }
+  wall id=s exterior thickness 720 { (360,7640) (${7190 - gap},7640) }
+  wall id=w exterior thickness 720 { (360,360) (360,7640) }`;
+  const plan = (body: string) => `plan "Corners" {
+  units mm
+  grid 0
+  paper A3 landscape
+  scale 1:100
+  dims auto walls
+  ${body}
+}`;
+  const outer = { minX: 0, minY: 0, maxX: 7520, maxY: 8000 };
+  const across = ["720", "6140", "660"];
+  const down = ["720", "6560", "720"];
+  const expected = { top: across, bottom: across, left: down, right: down };
+  const placed = (at: string, body = walls()) =>
+    scene(plan(`component bay() { ${body}\n  }\n  place bay() as a at ${at}`));
+  const turned = { ...outer, maxX: 8000, maxY: 7520 };
+  const back = ["660", "6140", "720"];
+
+  it("reads the same four chains as the aligned corners, without a separate 660 figure", () => {
+    const aligned = walls(0).replace("(7190,330) (7190,7670)", "(7190,360) (7190,7640)");
+    expect(chains(scene(plan(aligned)), outer)).toEqual(expected);
+    const s = scene(plan(walls()));
+    expect(chains(s, outer)).toEqual(expected);
+    expect(s.nodes.filter((n) => n.layer === "dims" && n.prim.t === "text" && n.prim.value === "660")).toHaveLength(2);
+  });
+
+  it("requires the written endpoint to reach the inner face even when the drawn cap projects farther", () => {
+    for (const gap of [1, 330, 330.01, 331, 690]) {
+      const c = chains(scene(plan(walls(gap))), outer);
+      const spans = gap <= 330 ? across : ["720", "6800"];
+      expect(c.top, `gap ${gap}`).toEqual(spans);
+      expect(c.bottom, `gap ${gap}`).toEqual(spans);
+    }
+  });
+
+  for (const [name, body, east] of [
+    [
+      "a partition",
+      `${walls()}\n  wall partition thickness 100 { (4680,4000) (7190,4000) }`,
+      ["720", "3230", "100", "3230", "720"],
+    ],
+    ["the opposite wall", walls().replace("(7160,7640)", "(7190,7640)"), down],
+  ] as const) {
+    it(`finds the short run on all four sides when ${name} spans the corner centreline`, () => {
+      expect(chains(scene(plan(body)), outer)).toEqual({ ...expected, right: east });
+      expect(chains(placed("(8000,0) rotate 90", body), turned)).toEqual({
+        top: down,
+        bottom: east,
+        left: across,
+        right: across,
+      });
+      expect(chains(placed("(7520,8000) rotate 180", body), outer)).toEqual({
+        top: back,
+        bottom: back,
+        left: east,
+        right: down,
+      });
+      expect(chains(placed("(0,7520) rotate 270", body), turned)).toEqual({
+        top: east,
+        bottom: down,
+        left: back,
+        right: back,
+      });
+    });
+  }
+
+  it("keeps contact at the inner face after a 0.1 mm translation", () => {
+    // 4100.1 - 4000.1 rounds just above the 100 mm half-width.
+    for (const d of [0, 0.1]) {
+      const src = plan(`
+  wall exterior thickness 200 { (${d},${d}) (${4000 + d},${d}) }
+  wall exterior thickness 200 { (${4100 + d},${d}) (${4100 + d},${4000 + d}) }
+  wall exterior thickness 200 { (${d},${4000 + d}) (${4000 + d},${4000 + d}) }
+  wall exterior thickness 200 { (${d},${d}) (${d},${4000 + d}) }`);
+      const c = chains(scene(src), { minX: d - 100, minY: d - 100, maxX: 4200 + d, maxY: 4100 + d });
+      expect(c.top).toEqual(["200", "3900", "200"]);
+      expect(c.bottom).toEqual(["200", "3900", "200"]);
+    }
+  });
+
+  it("splits the 2790 run after a partition into 2130 clear and 660 of wall", () => {
+    const src = plan(`${walls()}
+  wall partition thickness 100 { (4680,360) (4680,4000) }
+  opening at (2500,360) width 900 wall n`);
+    const c = chains(scene(src), outer);
+    expect(c.top).toEqual(["720", "3910", "100", "2130", "660"]);
+    expect(c.bottom).toEqual(across);
+  });
+
+  it("turns and reflects both short corners with the component", () => {
+    expect(chains(placed("(7520,0) mirror x"), outer)).toEqual({ ...expected, top: back, bottom: back });
+    for (const [at, run] of [
+      ["(8000,0) rotate 90", across],
+      ["(8000,7520) rotate 90 mirror x", back],
+    ] as const) {
+      expect(chains(placed(at), turned)).toEqual({ top: down, bottom: down, left: run, right: run });
+    }
+  });
+
+  it("reads the recessed leg even when the opposite wall ends closer", () => {
+    const ell = plan(`
+  wall exterior thickness 200 { (7970,0) (0,0) (0,6000) (4000,6000) (4000,3000) (7960,3000) }
+  wall exterior thickness 200 { (8000,0) (8000,3000) }`);
+    const c = chains(scene(ell), { minX: -100, minY: -100, maxX: 8100, maxY: 6100 });
+    expect(c.top).toEqual(["200", "7800", "200"]);
+    expect(c.bottom).toEqual(["200", "3800", "200", "3800", "200"]);
+  });
+
+  it("keeps the short corners of an enclosed courtyard off all four outer chains", () => {
+    const src = plan(`
+  wall exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
+  wall exterior thickness 200 { (2030,2000) (5970,2000) }
+  wall exterior thickness 200 { (6000,2030) (6000,5970) }
+  wall exterior thickness 200 { (5970,6000) (2030,6000) }
+  wall exterior thickness 200 { (2000,5970) (2000,2030) }`);
+    const run = ["200", "7800", "200"];
+    expect(chains(scene(src), { minX: -100, minY: -100, maxX: 8100, maxY: 8100 })).toEqual({
+      top: run,
+      bottom: run,
+      left: run,
+      right: run,
+    });
+  });
+
+  it("requires contact across the partition end and preserves straight and curved outlines at its centre", () => {
+    const meets = (run: string, y = 100) => {
+      const src = plan(`wall exterior thickness 200 { ${run} }
+  wall partition thickness 100 { (4000,${y}) (4000,3000) }`);
+      scene(src);
+      const ir = resolve(parse(src).plan!).ir;
+      return wallsMeetingFacade(ir.walls, sideGeoms(ir, measureExtent(ir)!).top).some((w) => w.v === 4000);
+    };
+    const short = "(0,0) (3970,0)";
+    expect(meets(short)).toBe(true);
+    expect(meets(short, 4100.1 - 4000.1)).toBe(true);
+    expect(meets(short, 100.01)).toBe(false);
+    expect(meets(short, 101)).toBe(false);
+    expect(meets("(0,0) (3949,0)")).toBe(false);
+    // Keep an existing contact at x=4000. An inner short run cannot override the outline either.
+    expect(meets("(0,-1000) (3970,-1000) (3970,0) (8000,0)")).toBe(true);
+    expect(meets(`${short} (3970,-1000) (8000,-1000)`)).toBe(false);
+    expect(meets(`${short} arc (7970,0) radius 2000`)).toBe(false);
+    // Extending this almost vertical run to x=4000 puts its line at y=100, far past its end.
+    expect(meets("(3969,-3000) (3970,-2900)")).toBe(false);
+  });
+
+  it("exports the north chain's actual DXF endpoints and rebuilds the chain from Plan JSON", () => {
+    const src = plan(walls());
+    const north = dxfRecords(dxfSection(toDxf(scene(src)), "ENTITIES"))
+      .filter((r) => r.type === "DIMENSION" && Number(groupOf(r, 21)) > 0)
+      .map((r) => [Number(groupOf(r, 14)), Number(groupOf(r, 13))]);
+    expect(north).toEqual([
+      [0, 720],
+      [720, 6860],
+      [6860, 7520],
+    ]);
+    const { json } = planToJson(src);
+    expect(json?.dims_auto).toBe("walls");
+    expect(json?.dims).toBeUndefined();
+    expect(chains(scene(planJsonToArch(json!).source!), outer)).toEqual(expected);
+  });
+
+  it("keeps the overall lengths and separate thickness figures under all", () => {
+    const src = plan(walls()).replace("dims auto walls", "dims auto all");
+    const { json } = planToJson(src);
+    expect(json?.dims_auto).toBe("all");
+    for (const input of [src, planJsonToArch(json!).source!]) {
+      const values = scene(input).nodes.flatMap((n) =>
+        n.layer === "dims" && n.prim.t === "text" ? [n.prim.value] : [],
+      );
+      expect(values.sort()).toEqual(["660", "720", "7520", "8000"]);
+    }
   });
 });
 

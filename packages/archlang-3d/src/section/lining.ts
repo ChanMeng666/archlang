@@ -8,6 +8,7 @@
  * Only what the plane cuts is here: no lining and no opening beyond it.
  */
 import { heightOf, ROOF_BUILDUP_MM } from "../mesh/roof.js";
+import { isLevelSlope } from "../mesh/sloped-pieces.js";
 import type { Surface } from "../scene3d/roof-valleys.js";
 import type { Level, Pt, Um } from "../scene3d/types.js";
 import type { Band } from "./envelope.js";
@@ -336,7 +337,13 @@ export function cutLining(
       if (!plane) continue;
       const z = heightOf(plane.ring, plane.z);
       const o = w.footprint[0] as Pt;
-      const [gx, gy] = [(z([o[0] + 1e6, o[1]]) - z(o)) / 1e6, (z([o[0], o[1] + 1e6]) - z(o)) / 1e6];
+      // Rounded heights on a clipped roof can give a level direction a small apparent slope.
+      // Use the same gradient for the shaft's depth test and the projection onto its foot.
+      const slope = (p: Pt): number => {
+        const g = (z(p) - z(o)) / 1e6;
+        return isLevelSlope(g) ? 0 : g;
+      };
+      const [gx, gy] = [slope([o[0] + 1e6, o[1]]), slope([o[0], o[1] + 1e6])];
       const top: Half = ([u, h]) => e + z(planAt(u)) - h;
       const under: Half = (p) => top(p) - ROOF_BUILDUP_MM * MM;
       /** The place on the roof's underside a point is square under. */
@@ -346,10 +353,16 @@ export function cutLining(
         return [x - t * gx, y - t * gy];
       };
       const n = w.footprint.length;
+      const fore = toView(o)[1] < 0;
+      let straddles = false;
       const area = w.footprint.reduce((s, p, i) => {
         const q = w.footprint[(i + 1) % n] as Pt;
+        straddles ||= toView(q)[1] < 0 !== fore;
         return s + (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
       }, 0);
+      // If the shaft keeps the frame's depth, both must straddle the cut as in crossed(): d < 0 on
+      // the viewer's side, d >= 0 beyond. A shaft leaning in depth can be cut past the frame.
+      if (gx * dx + gy * dy === 0 && !straddles) continue;
       /** Inside each side of the window: how far, in µm of plan. */
       const inside = w.footprint.map((a, i) => {
         const b = w.footprint[(i + 1) % n] as Pt;
@@ -362,12 +375,15 @@ export function cutLining(
           (p) =>
             f(foot(p)),
       );
-      const hole = inside.map(
-        (f): Half =>
-          (p) =>
-            f(planAt(p[0])),
-      );
-      open.push([...hole, top, (p) => -under(p)]);
+      // Within the roof thickness the opening is plumb, even when the shaft below leans.
+      if (straddles) {
+        const hole = inside.map(
+          (f): Half =>
+            (p) =>
+              f(planAt(p[0])),
+        );
+        open.push([...hole, top, (p) => -under(p)]);
+      }
       const id = `L${level.level}/${w.id}`;
 
       // What floors stand in the window's way to the lining, by where it is across that way: `v` is level along the slope's

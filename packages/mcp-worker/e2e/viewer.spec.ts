@@ -4,6 +4,7 @@
  * `test/viewer-*.test.ts`; these cases drive the page the Worker serves, through its own handshake.
  */
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { expect, type Locator, test } from "@playwright/test";
 import { callTool, type Host, openHost, payloadOf } from "./host.js";
 
@@ -103,6 +104,35 @@ test("the wheel zooms about the pointer; a resized card refits only while the pe
   expect(await transform(h)).toBe(kept);
 });
 
+test("Fit and Zoom out show a wide plan in a narrow card and keep the usual limit on the next plan", async ({
+  page,
+}) => {
+  const h = await openHost(page, { width: 320 });
+  const stage = h.viewer.locator("#stage");
+  const svg = h.viewer.locator("#canvas svg");
+  const zoomOut = h.viewer.getByRole("button", { name: "Zoom out" });
+  const toLimit = () => stage.dispatchEvent("wheel", { deltaY: 1e6 });
+
+  expect((await h.show({ source: 'plan "W" { room id=r at (0,0) size 800000x400000 }' })).ok).toBe(true);
+  await h.viewer.getByRole("button", { name: "Zoom in" }).click();
+  await h.viewer.getByRole("button", { name: "Fit to view" }).click();
+  await expectFitted(h, svg);
+  const fit = await box(svg);
+  await zoomOut.click();
+  const out = await box(svg);
+  expect(out.width).toBeCloseTo(fit.width * 0.8, 1);
+  expect(out.x + out.width / 2).toBeCloseTo(fit.x + fit.width / 2, 1);
+  expect(out.y + out.height / 2).toBeCloseTo(fit.y + fit.height / 2, 1);
+  await toLimit();
+  expect((await box(svg)).width).toBeCloseTo(out.width, 1);
+
+  expect((await h.show({ source: PLAN })).ok).toBe(true);
+  await expectFitted(h, svg);
+  await toLimit();
+  const width = await svg.evaluate((e) => (e as SVGSVGElement).viewBox.baseVal.width);
+  expect((await box(svg)).width).toBeCloseTo(width * 0.0005, 2);
+});
+
 test("Fit frames the plan on a paper sheet, not the sheet", async ({ page }) => {
   const h = await openHost(page);
   await h.show({ source: SHEET });
@@ -156,6 +186,53 @@ test("in text mode the same drag selects a label and leaves the view alone", asy
   await page.mouse.up();
   expect(await selected(h)).toContain("ivin");
   expect(await transform(h)).toBe(still);
+});
+
+test("errors and manual saves wrap in a 320 px card without changing copied text", async ({ page }) => {
+  const h = await openHost(page, { width: 320 });
+  const copy = h.viewer.getByRole("button", { name: "Copy as code" });
+  const expectWrapped = async (block: Locator, text: string) => {
+    await expect(block).toBeVisible();
+    expect(await block.textContent()).toBe(text);
+    expect(await block.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    await expect(copy).toBeVisible();
+    const { width, viewport, right } = await copy.evaluate((button) => {
+      const root = document.documentElement;
+      return { width: root.scrollWidth, viewport: root.clientWidth, right: button.getBoundingClientRect().right };
+    });
+    expect(width).toBe(viewport);
+    expect(right).toBeLessThanOrEqual(viewport - 12);
+  };
+
+  const contract = JSON.parse(readFileSync(new URL("../http-contract.openapi.json", import.meta.url), "utf8"));
+  const cap = contract["x-archlang-limits"].SOURCE_CAP_BYTES.value as number;
+  const prefix = PLAN + "#é  ";
+  const source = prefix + "x".repeat(cap - Buffer.byteLength(prefix) - 1) + "\n";
+  expect(Buffer.byteLength(source)).toBe(cap);
+  expect((await h.show({ source })).ok).toBe(true);
+  await h.viewer.getByRole("button", { name: "Show .arch original to save by hand" }).click();
+  await expectWrapped(h.viewer.locator("#manual-text"), source);
+  expect(await selected(h)).toBe(source);
+
+  // Both the JSON hash and the unknown statement in the diagnostic are unbroken tokens.
+  const bad = `plan "D" { ${"x".repeat(80)} }\n`;
+  const result = await h.show({ source: bad });
+  expect(result.ok).toBe(false);
+  await expectWrapped(h.viewer.locator("#fallback"), JSON.stringify(result, null, 2));
+  await copy.click();
+  await expect(h.viewer.locator("#note")).toContainText("the source is selected below");
+  expect(await selected(h)).toBe(bad);
+});
+
+test("manual save and Copy as code select every CRLF, including the last one", async ({ page }) => {
+  const h = await openHost(page, { width: 320 });
+  const source = 'plan "C" {\r\n  room id=r at (0,0) size 2000x2000\r\n}\r\n';
+  expect((await h.show({ source })).ok).toBe(true);
+  await h.viewer.getByRole("button", { name: "Show .arch original to save by hand" }).click();
+  expect(await selected(h)).toBe(source);
+  await h.viewer.getByRole("button", { name: "Copy as code" }).click();
+  await expect(h.viewer.locator("#note")).toContainText("the source is selected below");
+  expect(await selected(h)).toBe(source);
 });
 
 test("Copy Plan JSON gives the text whose SHA-256 the result carries, though the host reordered the keys", async ({

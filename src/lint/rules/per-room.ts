@@ -39,6 +39,9 @@ import { cite, type RuleKey } from "../rule-ref.js";
 import { arcLength, arcParamAt } from "../../geometry/arc.js";
 import { subArc } from "../../geometry/intersect.js";
 import { innerFaceOfRoomEdge } from "../../fixture-orientation.js";
+import { RING_READS_PER_STEP } from "../../geometry/polygon.js";
+import { pairAllowance } from "../storey-allowance.js";
+import { payReads } from "../storey-steps.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands } from "../../analyze/net-area-memo.js";
 import { netAreaOmission } from "../../analyze/net-area-omission.js";
 import { itemWords, pasteSet, roomDefiningItems, withClearances } from "../defining.js";
@@ -573,6 +576,13 @@ export const perRoomRules: LintRule = {
       : null;
     const mainDouble = beds ? mainDoubleOf(ctx, beds) : null;
     const widths = asksWidths(rules);
+    // A demolished run deliberately joins rooms. Every wet room on this
+    // storey reads the same segments and shares their wall-end index.
+    const perimeter = pairAllowance(ctx.building.planSteps);
+    let segs = wallSegs;
+    if (ctx.openRuns.length && rooms.some(isWetRoom) && perimeter.take(wallSegs.length + 2 * ctx.openRuns.length)) {
+      segs = [...wallSegs, ...openRunSegs(ctx)];
+    }
 
     for (const r of rooms) {
       const rect = roomRects.get(r.id)!;
@@ -680,23 +690,28 @@ export const perRoomRules: LintRule = {
       }
 
       // A wet room not fully walled in (a partition that stops short leaves it open).
-      if (isWetRoom(r)) {
-        // A circle room is measured by angle against concentric arc walls (its `poly` is
-        // only the tessellation, which an arc's chord never backs); a polygon room around
-        // its own ring (any edge angle); a rectangle keeps the four-sided test,
-        // byte-for-byte.
-        // A run a demolished wall leaves open (B3a) closes the perimeter there, as it joins the
-        // rooms for reachability and for W_BOUNDARY_NO_WALL: the room is open to its neighbour
-        // by design, not left unwalled by mistake.
-        const segs = ctx.openRuns.length > 0 ? [...wallSegs, ...openRunSegs(ctx)] : wallSegs;
-        const gap = r.circle
-          ? largestPerimeterGapCircle(r.circle.c, r.circle.r, segs, rules.tolMm)
-          : r.edges
-            ? largestPerimeterGapEdges(r.edges, segs, rules.tolMm)
-            : r.poly
-              ? largestPerimeterGapRing(r.poly, ir.walls, rules.tolMm, segs)
-              : largestPerimeterGap(rect, ir.walls, rules.tolMm, segs);
-        if (gap > rules.maxUnenclosedMm) {
+      if (isWetRoom(r) && !ctx.openRunsStop) {
+        let gap = 0;
+        // Reserve one step per read, including each end of a crowded
+        // joint. A refused measurement never supplies a partial verdict.
+        const stop =
+          perimeter.stop ??
+          payReads(perimeter, (take) => {
+            const pay = (reads: number, building = false) => {
+              take(reads * RING_READS_PER_STEP);
+              ctx.work.wetRoomReads = (ctx.work.wetRoomReads ?? 0) + reads;
+              if (building) ctx.work.wetRoomIndexes = (ctx.work.wetRoomIndexes ?? 0) + 1;
+            };
+            gap = r.circle
+              ? largestPerimeterGapCircle(r.circle.c, r.circle.r, segs, rules.tolMm)
+              : r.edges
+                ? largestPerimeterGapEdges(r.edges, segs, rules.tolMm, "wall", pay)
+                : r.poly
+                  ? largestPerimeterGapRing(r.poly, ir.walls, rules.tolMm, segs, pay)
+                  : largestPerimeterGap(rect, ir.walls, rules.tolMm, segs, pay);
+          });
+        if (stop) ctx.skip(stop === "budget" ? "enclosure-budget" : stop, r);
+        else if (gap > rules.maxUnenclosedMm) {
           out.push(
             cite(rules, "maxUnenclosedMm", {
               severity: "warning",
