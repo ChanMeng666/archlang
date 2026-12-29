@@ -38,3 +38,10 @@ export const haus = (body: string) => `plan "Haus" {
   accTitle "Haus: Erdgeschoß"
   ${body}
 }`;
+
+/** Old program, including a call and reassignment immediately after another statement. */
+export const oldNames = (join: string) =>
+  haus(`let face = 200
+      component face() { column at (0,0) size 300x300 }
+      room id=face at (0,0) size 3000x2000 label ""${join}face = 1
+      wall face thickness (face * 200) { (0,0) (4000,0) }${join}face()`);

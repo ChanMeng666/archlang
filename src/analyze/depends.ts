@@ -7,7 +7,7 @@
  *   rooms of `between A and B`; the room of `on <room>.<edge>`, `against <room>.<edge>` and
  *   `segment containing <room>.<edge>`; a `facing` target; the room of `in <room> anchor|
  *   centered`, and of `in <room>` on an `against wall` piece with no `side` (the side is
- *   inferred from it); `swing into <room>`; a pairwise wall's rooms; `dim radius|diameter`'s
+ *   inferred from it); `swing into <room>`; a pairwise wall's rooms; a measured corner's supporting wall; `dim radius|diameter`'s
  *   element; every room whose datum (`r.top|bottom|left|right|cx|cy`, or a compass alias) one
  *   of its expressions or `from <room>.<edge>` reads; and every AUTHORED host or backing wall
  *   (an opening's host, an `against wall` piece's wall, the walls a `roof overhang` follows).
@@ -70,7 +70,6 @@
  */
 
 import { noteAnalysisSteps } from "../analysis-steps.js";
-import { wallFaceSupports } from "../ir/side-tables.js";
 import type { PlanNode, Statement, StripNode, StripRoomChild, WallsFromRoomsNode, WallsPairClause } from "../ast.js";
 import { hasStatementRow, statementReads } from "../cursor-reads.js";
 import { statementBodies } from "../cursor-walk.js";
@@ -88,7 +87,7 @@ import type {
   RWallsFromRooms,
 } from "../ir.js";
 import { BUILTIN_REGISTRY, type ElementDef, pluginDefOf } from "../registry.js";
-import { isPluginElement } from "../ir/side-tables.js";
+import { isPluginElement, wallFaceSupports } from "../ir/side-tables.js";
 import { clearInputOf } from "../room-clear.js";
 import { type ContactFact, contactIndex } from "./contacts.js";
 import type { KeepFact } from "./keep-facts.js";

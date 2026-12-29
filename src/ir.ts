@@ -2211,7 +2211,7 @@ function resolveBody(
           resolveKind(i);
           if (i === wallKind && hasFace) {
             // Resolve the group's own axes before a deriver or host indexes a wall.
-            survey ??= terrainReader(extras.siteReader)?.wallSurvey(g, entryOf, diagnostics);
+            survey ??= terrainReader(extras.siteReader)?.wallSurvey(g, entryOf, diagnostics, ownerOf);
             if (survey) survey.convert(grp.entries);
             else
               pushDiag({

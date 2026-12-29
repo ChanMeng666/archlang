@@ -341,7 +341,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `shared-notice.ts` | The shared-plan notice — the one piece of UI that exists because a `#z=` link is THIRD-PARTY CONTENT. | none |
 | `shell.ts` | The header's own behaviour: the Source toggle, the two menus, Share and More (⋯), and the Make-your-own dialog. Part of the startup chunk, so it holds no compiler, no editor and no doors (the sheet's body is make-own.ts, loaded on its… | none |
 | `site-keeps-core.ts` | What measures a plan's site keeps and terrain (the core's `siteKeepReader`), behind a door of its own: no compile, describe or embed carries it (`src/site-keeps-path.ts`), so the page loads this chunk the first time a source writes `keep… | none |
-| `site-keeps-page.ts` | The page's load of the site keeps' reader (site-keeps-core.ts), the first time a source writes `keep site` or a terrain: as libs.ts loads the bundled library modules for a source that may import. Page only: it holds a literal `import()`… | none |
+| `site-keeps-page.ts` | The page's load of the site keeps' reader (site-keeps-core.ts), the first time a source writes `keep site`, terrain or a measured wall face: as libs.ts loads the bundled library modules for a source that may import. Page only: it holds a… | none |
 | `site-keeps.ts` | The reader of a plan's `keep site …` once it has loaded, for every compile and describe the playground runs: `compile(source, opts, siteKeepsNow())`. The compiler and describe chunks carry no reader (`src/site-keeps-path.ts`); a call… | none |
 | `snapshots.ts` | Saved snapshots — a lightweight, vanilla "history" for the playground. | none |
 | `social-png.ts` | "Image to share" (Share → Export, card EMB.4): a PNG of the drawing on screen, made for posting, with one small credit line under the drawing that the user sees before saving and can turn off. | none |
@@ -943,7 +943,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `side-tables.ts` | What one resolution keeps beside its {@link ResolvedPlan}, never on it: the frozen datum tables, the `place`d instances' bodies, the evaluation steps spent and the keep state. Each is a `WeakMap` keyed by the IR object (or, for a wall's… | none |
 | `silent-accepts.ts` | Warnings for what the resolver used to accept without a word (product-roadmap RM1.4): a length that reads as metres (`W_LENGTH_IN_METRES`) and a written size, vertex or door or window position that `grid` moved (`W_GRID_SNAPPED`); and a… | charges the step meter |
 | `types.ts` | The resolved IR's types: every `R*` element interface, {@link ResolvedElement}, {@link ResolvedPlan}, and what a resolution returns ({@link ResolvedLevel}, {@link PlanResolution}). | none |
-| `wall-survey.ts` | Measured walls in one storey. Convert a group before hosting, then read the final bands once in storey coordinates, before cuts. Charge group entries, runs and segments before materialising them, then the box index and each candidate pair. | charges the step meter |
+| `wall-survey.ts` | Measured walls in one storey. Convert a group before hosting, then read the final bands once in storey coordinates, before cuts. The step meter prepays group entries, runs and segments before materialisation, then the box index and each… | charges the step meter |
 
 ## `src/lint/`
 

@@ -70,10 +70,7 @@ export const wall: ElementDef = {
         } else break;
       }
     }
-    // `height <expr>` — how tall the wall stands (the vertical datum layer). It is
-    // the LAST head clause, immediately before the body, so the wall line reads
-    // thickness → material → height → points, and it draws nothing at all: a floor plan is
-    // a horizontal cut. Absent, the wall inherits its storey's height.
+    // A wall without a height clause inherits its storey's height.
     mark.read();
     let height: ReturnType<ParseCtx["parseExpr"]> | undefined;
     let heightSpan: Span | undefined;

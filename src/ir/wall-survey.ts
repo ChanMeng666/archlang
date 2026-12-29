@@ -1,9 +1,10 @@
 /**
  * Measured walls in one storey. Convert a group before hosting, then read the final
- * bands once in storey coordinates, before cuts. Charge group entries, runs and
- * segments before materialising them, then the box index and each candidate pair.
+ * bands once in storey coordinates, before cuts. The step meter prepays group entries,
+ * runs and segments before materialisation, then the box index and each candidate pair.
  */
 import type { Point, WallNode } from "../ast.js";
+import { diag } from "../diag.js";
 import { ownedSpan } from "../diagnostic-owner.js";
 import { type Diagnostic, MAX_DIAGNOSTICS, type Span } from "../diagnostics.js";
 import { chargeSteps, DIAGNOSTIC_STEPS, elementSite, stepSite } from "../expr.js";
@@ -13,6 +14,7 @@ import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
 import { cross2, dot2, perp, sub2 } from "../geometry/intersect.js";
 import { FACE_RUN_STEPS, type MeasuredRun, wallAxes } from "../geometry/wall-by-face.js";
 import { wordSpanOf } from "../id-spans.js";
+import { maxOf, minOf } from "../many.js";
 import { fmtMessage, MODEL_RANGE_MM } from "../num-format.js";
 import { sortSteps } from "../room-tiling.js";
 import { type Entry, stampProvenance } from "./expand.js";
@@ -35,21 +37,25 @@ const pointSpan = (s: Source, index: number): Span | undefined => {
 };
 
 /** Charge for the fixed words, up to ten bounded measurements, the spans and provenance. */
-function prepay(s: Source): void {
+function prepay(s: Source, other?: Source): void {
   const frame = s.entry?.frame;
-  chargeSteps(DIAGNOSTIC_STEPS + 640 + (frame?.prefix.length ?? 0) + (frame?.component.length ?? 0));
+  const placement = frame ? 3 * frame.prefix.length + frame.component.length + s.wall.id.length : 0;
+  const files = (s.entry?.file?.length ?? 0) + ((other ?? s).entry?.file?.length ?? 0);
+  chargeSteps(DIAGNOSTIC_STEPS + 640 + placement + files);
 }
 
 function report(out: Diagnostic[], s: Source, d: Diagnostic, other?: Source, span?: Span): void {
   const entry = s.entry;
-  if (d.span) d.span = ownedSpan(d.span, { id: s.wall.id });
+  const id = entry?.frame && s.wall.id === entry.id ? `${entry.frame.prefix}.${entry.id}` : s.wall.id;
+  if (d.span) d.span = ownedSpan(d.span, { id });
+  const relatedFile = (other ?? s).entry?.file;
   const stamped = stampProvenance(d, entry?.frame, entry?.file);
   if (span)
     stamped.relatedSpans = [
       {
         span,
         message: other ? "Other wall at this joint" : "Wall thickness",
-        ...(other?.entry?.file ? { file: other.entry.file } : {}),
+        ...(relatedFile === undefined ? {} : { file: relatedFile }),
       },
       ...(stamped.relatedSpans ?? []),
     ];
@@ -59,10 +65,15 @@ function report(out: Diagnostic[], s: Source, d: Diagnostic, other?: Source, spa
 const cornerMessage = "These wall faces cannot form the requested corner";
 const cornerHint = "Check sides and joint coordinates or write both walls by centreline.";
 
-export function wallSurvey(grid: number, entryOf: ReadonlyMap<ResolvedElement, Entry>, diagnostics: Diagnostic[]) {
+export function wallSurvey(
+  grid: number,
+  entryOf: ReadonlyMap<ResolvedElement, Entry>,
+  diagnostics: Diagnostic[],
+  ownerOf: Map<Diagnostic, Entry>,
+) {
   const sources = new Map<Entry, Source>();
   function convert(entries: readonly Entry[]): void {
-    chargeSteps(entries.length);
+    chargeSteps(2 * entries.length);
     const runs: MeasuredRun[] = [];
     const group: Source[] = [];
     for (const e of entries) {
@@ -84,54 +95,59 @@ export function wallSurvey(grid: number, entryOf: ReadonlyMap<ResolvedElement, E
       const { error, at, other } = result;
       const s = group[at.run]!;
       const node = s.entry!.node as WallNode;
+      stepSite(node.span, s.entry?.file, s.entry?.frame);
+      prepay(s, other && group[other.run]);
       const span = pointSpan(s, at.end);
-      prepay(s);
+      const before = diagnostics.length;
       if (error === "grid") {
         const half = fmtMessage(s.wall.thickness / 2);
         report(
           diagnostics,
           s,
-          {
-            severity: "error",
-            code: "E_WALL_FACE_GRID",
+          diag(
+            "E_WALL_FACE_GRID",
+            `The wall axis would be ${half} mm off the measured face, between grid lines`,
             span,
-            message: `The wall axis would be ${half} mm off the measured face, between grid lines`,
-            hints: [`Use a finer grid such as \`grid ${fmtMessage(grid / 2)}\` or turn snapping off.`],
-          },
+            {
+              hints: [
+                `Use a finer grid such as \`grid ${fmtMessage(Math.min(grid, s.wall.thickness) / 2)}\` or turn snapping off.`,
+              ],
+            },
+          ),
           undefined,
           node.thicknessSpan,
         );
       } else if (error === "range") {
-        report(diagnostics, s, {
-          severity: "error",
-          code: "E_OUT_OF_RANGE",
-          span,
-          message: `Measured wall coordinates, length and band must stay within ±${MODEL_RANGE_MM} mm`,
-        });
+        report(
+          diagnostics,
+          s,
+          diag(
+            "E_OUT_OF_RANGE",
+            `Measured wall coordinates, length and band must stay within ±${MODEL_RANGE_MM} mm`,
+            span,
+          ),
+        );
       } else if (error === "shape") {
-        report(diagnostics, s, {
-          severity: "error",
-          code: "E_WALL_FACE",
-          span,
-          message: "A measured face needs two distinct points on one horizontal or vertical run",
-        });
+        report(
+          diagnostics,
+          s,
+          diag("E_WALL_FACE", "A measured face needs two distinct points on one horizontal or vertical run", span),
+        );
       } else if (other) {
         const peer = group[other.run]!;
         const side = node.face!.side === "right" ? "left" : "right";
         report(
           diagnostics,
           s,
-          {
-            severity: "error",
-            code: "E_WALL_FACE_CORNER",
-            span,
-            message: cornerMessage,
+          diag("E_WALL_FACE_CORNER", cornerMessage, span, {
             hints: [error === "side" ? `Check the measured side. Try \`face ${side}\` on this wall.` : cornerHint],
-          },
+          }),
           peer,
           pointSpan(peer, other.end),
         );
       }
+      // The ordinary range pass owns an element it drops, including its sole range error.
+      if (diagnostics.length > before) ownerOf.set(diagnostics[before]!, s.entry!);
       return;
     }
     for (const [i, axis] of result.axes.entries()) {
@@ -185,7 +201,7 @@ export function wallSurvey(grid: number, entryOf: ReadonlyMap<ResolvedElement, E
         const band = [plus.a, plus.b, minus.b, minus.a];
         const x = band.map((p) => p.x);
         const y = band.map((p) => p.y);
-        const box = { minX: Math.min(...x), maxX: Math.max(...x), minY: Math.min(...y), maxY: Math.max(...y) };
+        const box = { minX: minOf(x), maxX: maxOf(x), minY: minOf(y), maxY: maxOf(y) };
         const r: Run = {
           s,
           band,
@@ -202,17 +218,16 @@ export function wallSurvey(grid: number, entryOf: ReadonlyMap<ResolvedElement, E
           // A through wall can have prevented cornerOf from limiting the thicker square cap.
           const reach = Math.abs(dot2(sub2(band[k]!, r.axis[k]), r.d));
           if (reach > other.wall.thickness / 2 + 1e-8) {
-            prepay(s);
+            prepay(s, other);
             report(
               diagnostics,
               s,
-              {
-                severity: "error",
-                code: "E_WALL_FACE_CORNER",
-                span: pointSpan(s, k),
-                message: "Another wall prevents the measured corner from stopping on its face",
-                hints: [cornerHint],
-              },
+              diag(
+                "E_WALL_FACE_CORNER",
+                "Another wall prevents the measured corner from stopping on its face",
+                pointSpan(s, k),
+                { hints: [cornerHint] },
+              ),
               other,
               pointSpan(other, other.corners[0] === s ? 0 : 1),
             );
@@ -226,6 +241,7 @@ export function wallSurvey(grid: number, entryOf: ReadonlyMap<ResolvedElement, E
     const query = costedOverlapIndex(
       runs.map((r) => r.box),
       chargeSteps,
+      { columns: true },
     );
     for (const [i, a] of runs.entries()) {
       if (!a.measured) continue;
@@ -325,7 +341,7 @@ function joint(a: Run, b: Run): Witness | undefined {
 }
 
 function warn(out: Diagnostic[], { run, end, other, excess, reached, far }: Witness): void {
-  prepay(run.s);
+  prepay(run.s, other.s);
   const i = run.index + end;
   const from = run.s.written[i]!;
   const written = other.s.written;
@@ -341,13 +357,12 @@ function warn(out: Diagnostic[], { run, end, other, excess, reached, far }: Witn
   report(
     out,
     run.s,
-    {
-      severity: "warning",
-      code: "W_WALL_FACE_OVERRUN",
-      span: pointSpan(run.s, i),
-      message: `Wall end ${point(from)} reaches ${coordinate(reached)}, ${fmtMessage(excess)} mm beyond the far face at ${coordinate(far)}. Other endpoint ${point(to)}, difference (${signed(to.x - from.x)},${signed(to.y - from.y)}) mm.`,
-      hints: ["Check the corner coordinates. Use a common face vertex or a common centreline joint."],
-    },
+    diag(
+      "W_WALL_FACE_OVERRUN",
+      `Wall end ${point(from)} reaches ${coordinate(reached)}, ${fmtMessage(excess)} mm beyond the far face at ${coordinate(far)}. Other endpoint ${point(to)}, difference (${signed(to.x - from.x)},${signed(to.y - from.y)}) mm.`,
+      pointSpan(run.s, i),
+      { hints: ["Check the corner coordinates. Use a common face vertex or a common centreline joint."] },
+    ),
     other.s,
     pointSpan(other.s, target),
   );

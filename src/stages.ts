@@ -117,6 +117,7 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   W_ROOM_OVERLAP: "rooms",
   // A site terrain no wall point lies on (BW15.3): judged on the walls' points, so first at `walls`.
   W_TERRAIN_MISSES_PLAN: "walls",
+  W_WALL_FACE_OVERRUN: "walls",
   // An opening that did not land on its wall, or a swing naming a room it does not border.
   W_DOOR_OFF_WALL: "openings",
   W_WINDOW_OFF_WALL: "openings",
@@ -130,7 +131,6 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   W_DUP_ACC_METADATA: "drafting",
   W_HATCH_SCALE: "drafting",
   W_SANITIZED_CONFIG: "drafting",
-  W_WALL_FACE_OVERRUN: "walls",
   W_UNKNOWN_MATERIAL: "drafting",
   W_UNKNOWN_STYLE_KEY: "drafting",
   W_UNKNOWN_THEME_KEY: "drafting",

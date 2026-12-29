@@ -1,8 +1,9 @@
 /** Read a measured wall in source coordinates, then use the ordinary wall pipeline on its resolved axis. */
 import { expect, it } from "vitest";
 import { compile, describe, edit, format, hover, lint, makeVirtualWorld, type Span } from "../src/index.js";
+import { ownerOfSpan } from "../src/diagnostic-owner.js";
 import { resolvePlan } from "../src/resolve-full.js";
-import { haus, survey } from "./helpers/wall-survey.js";
+import { haus, oldNames, survey } from "./helpers/wall-survey.js";
 
 function twin(a: string, b: string) {
   const got = compile(a);
@@ -15,9 +16,10 @@ function twin(a: string, b: string) {
 }
 
 it("matches every byte of the four ordinary walls, varying each survey dimension separately", () => {
-  const sizes = [7520, 8000, 720, 660, 720, 720];
+  const sizes: [number, number, number, number, number, number] = [7520, 8000, 720, 660, 720, 720];
   for (const i of [-1, ...sizes.keys()]) {
-    const row = sizes.map((v, j) => (i === j ? v - 1 : v));
+    const row: typeof sizes = [...sizes];
+    if (i >= 0) row[i] = sizes[i]! - 1;
     twin(haus(survey(true, row)), haus(survey(false, row)));
   }
 });
@@ -76,6 +78,36 @@ it("checks terminal contact in both directions, including an exact T, either fac
   expect(diagnostics(pair.replace("660 face", "660 status demolish face"))).toEqual([]);
 });
 
+it("includes cap contact at equality, breaking equal projections in source order", () => {
+  const a = "wall partition thickness 200 face left { (0,0) (1000,0) }";
+  const b = (y: number) => `wall partition thickness 200 { (900,${y}) (900,2000) }`;
+  for (const y of [299, 300, 301])
+    expect(diagnostics(a + "\n" + b(y)).map((d) => d.code)).toEqual(y <= 300 ? ["W_WALL_FACE_OVERRUN"] : []);
+  for (const [first, second, point] of [
+    [a, b(0), "(1000,0)"],
+    [b(0), a, "(900,0)"],
+    [b(1), a, "(1000,0)"],
+  ] as const) {
+    const src = haus(first + "\n" + second);
+    const ds = compile(src).diagnostics;
+    expect(ds.map((d) => d.code)).toEqual(["W_WALL_FACE_OVERRUN"]);
+    expect(text(src, ds[0]!.span!)).toEqual(point);
+    expect(ds[0]!.message).toContain("100 mm beyond");
+  }
+});
+
+it("measures a projecting straight end along its slope, including the last run of a polyline", () => {
+  const v = "wall partition thickness 660 face left { (7520,0) (7520,8000) }";
+  for (const extra of ["", "(-1500,-5000) "]) {
+    const ds = diagnostics(v + "\n" + `wall partition thickness 200 { ${extra}(-500,-5000) (7500,5000) }`);
+    expect(ds.map((d) => d.code)).toEqual(["W_WALL_FACE_OVERRUN"]);
+    // A 100 mm cap, less the 20 mm horizontal distance to the face along an 8:10 slope.
+    const excess = Number(ds[0]!.message.match(/, ([\d.]+) mm beyond/)?.[1]);
+    expect(excess).toBeCloseTo(100 - Math.hypot(20, 25), 7);
+    expect(ds[0]!.message).toContain("far face at (7520,5025)");
+  }
+});
+
 it("keeps a 60 mm axis step, relates both stations on a wrong side and checks the suggested repair", () => {
   const step =
     "wall exterior thickness 720 face left { (0,0) (3000,0) }\nwall exterior thickness 600 face right { (3000,0) (6000,0) }";
@@ -121,7 +153,7 @@ it("snaps once, refuses half pitches and retains the existing range and thicknes
     y: 360,
   });
   expect(diagnostics(top.replace("720", "0")).map((d) => d.code)).toContain("E_WALL_THICKNESS");
-  expect(diagnostics(top.replace("7520", "33554432")).map((d) => d.code)).toContain("E_OUT_OF_RANGE");
+  expect(diagnostics(top.replace("7520", "33554432")).map((d) => d.code)).toEqual(["E_OUT_OF_RANGE"]);
 });
 
 it("reports incompatible syntax and shape at the offending token", () => {
@@ -152,10 +184,7 @@ it("reports incompatible syntax and shape at the offending token", () => {
 
 it("leaves face as a name, a thickness, a category, a call and a reassignment", () => {
   for (const join of [" ", "\n"]) {
-    const src = haus(`let face = 200
-      component face() { column at (0,0) size 300x300 }
-      room id=face at (0,0) size 3000x2000 label ""${join}face = 1
-      wall face thickness (face * 200) { (0,0) (4000,0) }${join}face()`);
+    const src = oldNames(join);
     expect(compile(src).diagnostics.map((d) => d.code)).toEqual(["W_REASSIGN_DEPRECATED"]);
     expect(resolvePlan(src).ir!.walls[0]).toMatchObject({
       category: "face",
@@ -212,12 +241,59 @@ it("resolves locally before a rotation or mirror, keeps instance dependencies, a
   expect(levels[1]!.walls!.map((w) => w.points[0]!.y)).toEqual([50, 3050]);
 });
 
+it("reads contacts before cuts and keeps the measured geometry through full and partial openings", () => {
+  for (const width of [900, 4000]) {
+    const cut = "\nopening on w at center width " + width;
+    twin(
+      haus("wall id=w partition thickness 100 face right { (0,0) (4000,0) }" + cut),
+      haus("wall id=w partition thickness 100 { (0,-50) (4000,-50) }" + cut),
+    );
+  }
+  const crossing = top + "\nwall partition thickness 660 { (7190,-3000) (7190,3000) }";
+  const ds = diagnostics(crossing + "\nopening on t at 50% width 7520");
+  expect(ds.map((d) => d.code)).toContain("W_WALL_FACE_OVERRUN");
+});
+
+it("bounds the warning text independently of a long thickness binding", () => {
+  const name = "x".repeat(60_000);
+  const ds = diagnostics(
+    `let ${name} = 720\n` + pair.replace("720", name).replace("(7520,0) (7520,8000)", "(7520,1) (7520,8000)"),
+  );
+  expect(ds.map((d) => d.code)).toEqual(["W_WALL_FACE_OVERRUN"]);
+  expect(JSON.stringify(ds).length).toBeLessThan(600);
+});
+
+it("charges repeated neighbour bindings and omits whole dependency lists when they no longer fit", () => {
+  const name = "x".repeat(60_000);
+  const src = `plan "Rows" {
+    let ${name} = 200
+    for i in 0..100 {
+      wall partition thickness 200 face left { (0,i * 5000) (1000,i * 5000) }
+      wall partition thickness ${name} face left { (1000,i * 5000) (1000,i * 5000 + 2500) }
+    }
+  }`;
+  const facts = describe(src, { facts: ["depends"] });
+  expect(facts.ok).toBe(true);
+  expect(facts.depends!.omitted).toBe("budget");
+  const rows = facts.depends!.elements;
+  expect(rows).toHaveLength(200);
+  expect(rows[0]!.params).toContain(name);
+  expect(rows[0]).toMatchObject({ id: "partition_1", on: ["partition_2"] });
+  expect(rows.filter((r) => !r.omitted)).toHaveLength(83);
+  for (const r of rows) if (r.omitted) expect([r.on, r.params, r.axes]).toEqual([[], [], []]);
+});
+
 it("reports the imported joint on its storey and in its instance", () => {
   const world = makeVirtualWorld({ "shell.arch": haus(pair.replace("660 face left", "660 face right")) });
   const src = 'plan "Placed" { import "shell.arch" as shell\nlevel 1 { place shell() as wing at (0,0) } }';
   const d = compile(src, { world }).diagnostics.find((d) => d.code === "E_WALL_FACE_CORNER");
   expect(d).toMatchObject({ level: 1, instance: "wing", file: "shell.arch" });
   expect(d!.relatedSpans![0]!.file).toBe("shell.arch");
+  expect(ownerOfSpan(d!.span)).toEqual({ id: "wing.r" });
+  const odd = makeVirtualWorld({ "shell.arch": haus(top.replace("720", "210")) });
+  const placed = src.replace("import", "grid 10\nimport");
+  const grid = compile(placed, { world: odd }).diagnostics.find((d) => d.code === "E_WALL_FACE_GRID");
+  expect(grid?.relatedSpans?.[0]?.file).toBe("shell.arch");
 });
 
 it("recompiles a room width shared by a measured pair before accepting a locked edit", () => {
