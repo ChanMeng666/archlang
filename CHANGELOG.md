@@ -65,6 +65,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+### Fixed
+
+- Deeply linked modules, component calls and binding chains now return results in the
+  compiler and analysis tools. Nested strips beyond 256 levels get a depth diagnostic.
+  `sanitizeConfig` skips cyclic references with a warning.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
