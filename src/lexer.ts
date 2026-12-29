@@ -124,11 +124,9 @@ const isIdentPart = (c: string) => isIdentStart(c) || isDigit(c);
  */
 function shiftDecimalLeft(raw: string, shift: number): string {
   if (shift === 0) return raw;
-  const dot = raw.indexOf(".");
-  const intPart = dot === -1 ? raw : raw.slice(0, dot);
-  let fracPart = dot === -1 ? "" : raw.slice(dot + 1);
-  while (fracPart.length < shift) fracPart += "0";
-  const newInt = intPart + fracPart.slice(0, shift);
+  // scanDigits consumes at most one decimal point, and a leading dot leaves an empty integer part.
+  const [intPart, fracPart = ""] = raw.split(".");
+  const newInt = intPart + fracPart.slice(0, shift).padEnd(shift, "0");
   const newFrac = fracPart.slice(shift);
   return newFrac.length > 0 ? `${newInt}.${newFrac}` : newInt;
 }
