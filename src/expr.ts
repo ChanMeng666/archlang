@@ -1031,7 +1031,7 @@ export function withDatumReader<T>(
  *  calls it from `ir.ts` before the builtin scope is built, which avoids a static import cycle.
  *  Until set, built-in calls are unknown. */
 let builtinDispatch:
-  | ((name: string, args: Value[], onError: (d: Diagnostic, index?: number) => void, span?: Span) => Value)
+  | ((name: string, args: Value[], onError: (d: Diagnostic) => void, call: Extract<Expr, { t: "call" }>) => Value)
   | null = null;
 export function setBuiltinDispatch(fn: typeof builtinDispatch): void {
   builtinDispatch = fn;
@@ -1042,8 +1042,13 @@ export function setBuiltinDispatch(fn: typeof builtinDispatch): void {
 export type EvalReport = ((d: Diagnostic, bodyFile?: string | null) => void) & { sink?: EvalReport };
 
 /** An unconstrained value can itself be a function, e.g. a function argument or alias. */
-type ValueHint = "value" | "num" | "arr" | "bool";
+type ValueHint = "value" | "num" | "arr" | "bool" | ((v: Value) => boolean);
 type HintTarget = ValueHint | "fn" | "assign";
+
+/** The same argument checks serve dispatch and spelling suggestions. */
+export const hasLength = (v: Value) => v.t === "arr" || v.t === "str";
+export const variadic = (name: string) => name === "min" || name === "max";
+export const acceptsArity = (name: string, count: number) => (variadic(name) ? count > 0 : count === 1);
 
 /** Evaluate an expression to a {@link Value}. Errors (unknown ref, type
  *  mismatch, division by zero, bad index, arity, recursion) emit a diagnostic
@@ -1212,9 +1217,18 @@ function evalCall(
 ): Value {
   // A loop, not `.map`: each nested call would otherwise cost two extra stack frames, and
   // the stack is what bounds nested evaluation (see `MAX_EVAL_NEST`).
+  // Read a direct binding for its argument types (including aliases and shadows).
+  // A module fallback can run code, so leave that lookup until after the arguments.
+  const bound = env.get(e.callee);
+  const argHint = bound?.t !== "builtin" || bound.name === "str" ? "value" : bound.name === "len" ? hasLength : "num";
   const args: Value[] = [];
-  for (const a of e.args) args.push(evalExpr(a, env, onError, depth));
-  const callee = lookup(env, e.callee);
+  let numeric = true;
+  for (const a of e.args) {
+    const v = evalExpr(a, env, onError, depth, argHint);
+    if (v.t !== "num") numeric = false;
+    args.push(v);
+  }
+  const callee = bound ?? lookup(env, e.callee);
   if (callee?.t === "fn") {
     if (args.length !== callee.params.length) {
       onError({
@@ -1266,12 +1280,11 @@ function evalCall(
     const r = builtinDispatch(
       callee.name,
       args,
-      (d, index = 0) => {
+      (d) => {
         if (d.severity === "error") raised = true;
-        if (d.code === "E_TYPE") d.span = typeSpan(e.args[index], d.span);
         onError(d);
       },
-      e.span,
+      e,
     );
     return raised ? POISON : r; // error value: E_ARITY, E_DOMAIN, E_TYPE, E_UNKNOWN_FN (src/builtins.ts)
   }
@@ -1282,7 +1295,14 @@ function evalCall(
     message: known ? `"${e.callee}" is not a function (got ${typeName(callee)})` : `Unknown function "${e.callee}"`,
     code: "E_UNKNOWN_FN",
     span: e.span,
-    hints: nameHints(e.callee, env, "fn"),
+    // Check each candidate in constant time. In particular, aliases of min/max
+    // must not each walk the argument list again.
+    hints: nameHints(e.callee, env, (v) => {
+      if (v.t === "fn") return v.params.length === args.length;
+      if (v.t !== "builtin" || !acceptsArity(v.name, args.length)) return false;
+      if (want !== "value" && want !== (v.name === "str" ? hasLength : "num")) return false;
+      return v.name === "len" ? hasLength(args[0]!) : v.name === "str" || numeric;
+    }),
   });
   return POISON; // error value: E_UNKNOWN_FN
 }
@@ -1476,7 +1496,9 @@ function nearest(
       const v = candidates.get(c)!;
       if (c === name || v === POISON || v === BUDGET_SUBSTITUTE) continue;
       const kind = v.t === "builtin" ? "fn" : v.t;
-      if (want === "assign" ? kind === "fn" : want !== "value" && kind !== want) continue;
+      if (typeof want === "function") {
+        if (!want(v)) continue;
+      } else if (want === "assign" ? kind === "fn" : want !== "value" && kind !== want) continue;
     }
     const d = want ? editDistance(name, c, 1) : indelDistance(name.toLowerCase(), c.toLowerCase());
     if (d <= limit) within++;
