@@ -13,7 +13,7 @@ import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { expect, it } from "vitest";
 import { describe, impact, parse, sanitizeConfig } from "../src/index.js";
 import { BindingChanges, type BindingSide } from "../src/impact-bindings.js";
-import { ScopeTrace } from "../src/scope-trace.js";
+import { type Binding, ScopeTrace } from "../src/scope-trace.js";
 import type { Expr } from "../src/expr.js";
 
 const plan = (body: string) => `plan "T" {\nunits mm\n${body}\n}`;
@@ -24,25 +24,29 @@ function side(n: number, v: number, fn = false): BindingSide {
   const trace = new ScopeTrace(),
     scope = {};
   const stmt = parse(plan("place c(0) as p at (0,0)")).plan!.body[0]!;
-  for (let i = n; i >= 0; i--) {
-    const body: Expr =
-      i === n
-        ? { t: "num", value: v }
-        : fn
-          ? { t: "call", callee: "f" + (i + 1), args: [] }
-          : { t: "ref", name: "f" + (i + 1) };
-    trace.bind(
-      scope,
-      "f" + i,
-      fn ? { t: "fn", params: [], body, closure: new Map(), file: null } : { t: "num", v },
-      body,
-      stmt,
-      scope,
-      undefined,
-      undefined,
-    );
+  const at = { scope, env: new Map(), seq: 1 };
+  const literal: Expr = { t: "num", value: v };
+  const number = { t: "num" as const, v };
+  const closure = new Map();
+  // Only the root needs a scope lookup. Link its sources directly instead
+  // of building two large variable tables for each walk.
+  const call = (i: number): Expr => (i === n ? literal : { t: "call", callee: "f" + (i + 1), args: [] });
+  const value = (body: Expr) => (fn ? { t: "fn" as const, params: [], body, closure, file: null } : number);
+  trace.bind(scope, "f0", value(call(0)), undefined, stmt, scope, undefined, undefined);
+  let parent = trace.read(at, new Set(["f0"])).get("f0")!.binding;
+  if (fn) parent.exprs.add(call(0));
+  for (let i = 1; i <= n; i++) {
+    const body = fn ? call(i) : literal;
+    const child: Binding = {
+      ...parent,
+      name: "f" + i,
+      values: [value(body)],
+      exprs: fn ? new Set([body]) : parent.exprs,
+      sources: [],
+    };
+    parent.sources.push([child]);
+    parent = child;
   }
-  const at = { scope, env: new Map(), seq: n + 2 };
   const floor = { elements: new Map([["x", at]]), walls: new Map(), places: new Map(), bindings: [] };
   return { trace, groups: new Map(), texts: new Map(), groupOf: new Map(), storeys: new Map([[undefined, floor]]) };
 }
