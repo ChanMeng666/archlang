@@ -52,6 +52,22 @@ In the working directory put `plan "Lib" { component p() { room at (0,0) size 30
 
 `node dist/cli.js describe --help` and `docs/cli-reference.md:117` and the other copies of the shared flag say “a module outside it … is refused with a diagnostic, never read”. That predicts `E_IMPORT_OUTSIDE_ROOT`. The language reference at 833–837 correctly says the entry directory is also included. This is documented local file behavior. See `src/manifest.ts:IMPORT_ROOT_FLAG`, `src/cli/help.ts:renderCommandHelp`, `scripts/gen-cli-reference.ts:flagTable` and `src/cli/io.ts:makeNodeWorld`. No duplicate found.
 
+### Medium · M6 · Silence from the off-wall check does not prove centreline placement
+
+```arch
+plan "P" { wall id=w exterior thickness 200 { (0,0) (4000,0) } door at (1000,300) width 900 window at (3000,300) width 900 }
+```
+
+Actual exit 0, `diagnostics: []`. At y = 301 mm both `W_DOOR_OFF_WALL` and `W_WINDOW_OFF_WALL` appear. A wall-free control with a room and two off-site openings also gives no warnings (see M6 in the script). Rule 4 of `spec.llm.md:12–13` says “on its centerline” or these warnings. Here the centreline is y = 0 and the face y = 100. The test allows 100 + 200 = 300 mm and skips plans with no walls. This affects whether a checker can infer valid placement. M3 concerns what to do once a warning exists. See `scripts/gen-llm-spec.ts:1025–1026`, `src/geometry.ts:onWallReach` and `src/fix-producers.ts:offWallFix`. No duplicate. The projection discussion in cards.md:5775 concerns drawing and analysis agreement.
+
+### Medium · M7 · A positive top-level literal can have no slider
+
+```arch
+plan "P" { grid 100 let D = 100 let N = 2 let W = 3000 room at (0,0) size W x 3000 }
+```
+
+Run `node --import tsx report/findings.mjs`. Actual `compile` diagnostics are empty. The playground's `extractKnobs` returns only `[["N",1,3,1],["W",1800,4200,100]]` (name, min, max, step). There is no D control. `docs/whats-new.md:626` promises “every top-level `let` whose value is a positive number literal gets a slider, from 40 % below to 40 % above the written value, on the plan's grid”. D would need a step in a 40 mm half-range, smaller than the 100 mm grid. N actually moves by one, ±50%. See `playground/src/knobs.ts:extractKnobs`, `knobRange`, `countName`. No duplicate. RM9.49 covers exact value input and area changes.
+
 ### Medium · M1 · A ground level alone produces a heights block
 
 ```arch
@@ -111,6 +127,30 @@ plan "P" { site { street north } room id=a at (0,0) size 4000x4000 uses living w
 ```
 
 Run `node dist/cli.js lint - --json`, then substitute `dining`, then `bedroom`. Actual exit 0 each time. Only diagnostic for living and dining is `W_HABITABLE_NO_WINDOW`. Only the bedroom gets `W_BEDROOM_NO_WINDOW`. In the context of all three room uses, `docs/error-codes.md:6194` and `node dist/cli.js explain W_ROOM_NOT_EQUATOR_FACING` say “a room with NO window is `W_BEDROOM_NO_WINDOW`'s report”. The correct split is at lines 4172 and 5345. See `src/error-catalog/rooms.ts`, `src/lint/rules/site.ts:roomNotEquatorFacing.check`, `src/lint/rules/room-contents.ts:habitableNoWindow.check` and `src/lint/rules/per-room.ts:perRoomRules.check`. No duplicate found. RM9.718 concerns a living room with a sliding door and the explanation of a different code.
+
+### Low · L6 · The garage lift summary incorrectly requires a head for vertical lift
+
+```arch
+plan "P" { wall id=w exterior thickness 200 { (0,0) (4000,0) } door garage on w at center width 2400 lift vertical }
+```
+
+Actual exit 0, `diagnostics: []`, `lift.kind: "vertical"`, `overhead_depth_mm: 0`. Replacing vertical with standard or high 300 produces exit 2 and `E_DOOR_LIFT`. The summary at `docs/error-codes.md:47,803` and `node dist/cli.js explain E_DOOR_LIFT` says “A garage door's `lift` needs a `head`”. Its cause at 805 and `docs/language-reference.md:2547–2556` correctly exempt vertical lift. See `src/error-catalog/openings.ts` and `src/elements/door.ts:resolveLift`. No duplicate found.
+
+### Low · L7 · Furniture turns outside the four listed numbers can be valid
+
+```arch
+plan "P" { furniture wc at (0,0) rotate -90 }
+```
+
+Actual exit 0, no diagnostics, `furniture[0].rotate: 270`. Also 450 gives 90 and 360 gives the default. The control 45 gets `E_FURN_ROTATE`. The cause at `docs/error-codes.md:1214` and `node dist/cli.js explain E_FURN_ROTATE` says “not one of 0, 90, 180, or 270 degrees”. `docs/language-reference.md:2729,2734` and `spec.llm.md:78` show the same closed list. It is the angle modulo 360 that must be in this set. See `src/elements/furniture.ts:furniture.resolve`, `mod360`, `src/error-catalog/furniture.ts` and `scripts/gen-llm-spec.ts`. No duplicate found.
+
+### Low · L8 · Negative north bearings fail before the range check
+
+```arch
+plan "P" { north -30 room at (0,0) size 3000x3000 }
+```
+
+Actual exit 2, `E_PARSE`, `Expected a north direction (up|down|left|right|<degrees>) but found "-"`. At −33,554,433 the code is still `E_PARSE`. The positive endpoint 33,554,432 passes and the next degree gives `E_OUT_OF_RANGE`. `docs/language-reference.md:509–512` groups north and hatch angle under “±33,554,432 degrees” with `E_OUT_OF_RANGE` outside. The actual lower bound for a written numeric north bearing is 0, as `spec.llm.md:50` says. See `src/parser.ts:#parseNorth`. No duplicate found.
 
 ## Catalog checks
 

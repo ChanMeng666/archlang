@@ -45,3 +45,21 @@ for(const use of ['living','dining','bedroom']){
  const result=await cli(['lint','-','--json'],source)
  console.log('L5',use,result.status,JSON.parse(result.out).diagnostics.map(d=>d.code))
 }
+
+import {compile} from '../dist/index.js'
+import {extractKnobs} from '../playground/src/knobs.ts'
+const slider='plan "P" { grid 100 let D = 100 let N = 2 let W = 3000 room at (0,0) size W x 3000 }'
+console.log('M7',compile(slider).diagnostics,extractKnobs(slider,compile(slider).ast).map(k=>[k.name,k.min,k.max,k.step]))
+const wall='wall id=w exterior thickness 200 { (0,0) (4000,0) } '
+for(const [id,body] of [
+ ...[0,200,300,301,500].map(y=>['M6',wall+'door at (1000,'+y+') width 900 window at (3000,'+y+') width 900']),
+ ['M6',room+' door at (6000,6000) width 900 window at (7500,7500) width 900'],
+ ...['vertical','standard','high 300'].map(k=>['L6',wall+'door garage on w at center width 2400 lift '+k]),
+ ...[-90,270,360,450,45].map(n=>['L7','furniture wc at (0,0) rotate '+n]),
+ ...[-30,-33554433,33554432,33554433].map(n=>['L8','north '+n+' '+room])
+]){
+ const src='plan "P" { '+body+' }'
+ const r=await cli(['describe','-','--json'],src)
+ const d=JSON.parse(r.out)
+ console.log(id,body,r.status,d.diagnostics.map(d=>d.code),d.furniture[0]?.rotate??d.doors[0]?.lift??'')
+}
