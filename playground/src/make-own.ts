@@ -10,7 +10,7 @@
  *
  * Privacy (PS-D9): opening the sheet sends nothing anywhere. "Start from this plan" is the one
  * control here that stores the plan on a server (a short link, `/api/share`), and only when it is
- * clicked, next to the note that says so; any failure falls back to the full `#z=` link, which
+ * clicked, next to the note that says so. If the source fits, a failure falls back to the full `#z=` link, which
  * no browser sends to a server. The chat links say, next to them, that they put the plan in
  * that site's address.
  *
@@ -22,7 +22,8 @@
 import { agentPrompt, canonicalLine, doors, links, order } from "../../site-shared/doors.json";
 import { escapeHtml } from "./escape.js";
 import { CHAT_HOSTS } from "./llm-prompt.js";
-import { createShortLink, encodeSrc } from "./share-write.js";
+import { sourceDownload } from "./raster-export.js";
+import { createShortLink, encodeSrc, fitsFullLink } from "./share-write.js";
 
 /**
  * The two most-asked questions, answered by a docs page each (not doors: no plan comes out). The
@@ -275,11 +276,23 @@ export function mountSheet(body: HTMLElement, ctx: SheetCtx): Sheet {
   let busy = false;
   startBtn.addEventListener("click", async () => {
     if (busy) return;
+    const source = ctx.getSource();
+    if (!fitsFullLink(source)) {
+      say("Source too large for a link. No prompt copied. ");
+      const { label, run } = sourceDownload(source);
+      const save = body.ownerDocument.createElement("button");
+      save.type = "button";
+      save.className = "mo-copybtn";
+      save.textContent = label;
+      save.addEventListener("click", run);
+      status.append(save);
+      return;
+    }
     busy = true;
     startBtn.setAttribute("aria-busy", "true");
     say("Making a link to this plan…");
     try {
-      const hash = await encodeSrc(ctx.getSource());
+      const hash = await encodeSrc(source);
       const full = `${location.origin}${location.pathname}${hash}`;
       const short = await createShortLink(hash);
       prompt = promptWithPlan(short ?? full);

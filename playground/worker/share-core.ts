@@ -74,7 +74,8 @@ export const shareKey = (id: string): string => `s:${id}`;
 
 /** base64url → bytes, or null when `s` is not base64url (or is a length no encoder writes). */
 export function b64urlToBytes(s: string): Uint8Array | null {
-  if (!s) return null;
+  // Stored tokens must remain unpadded base64url, even though full links are more permissive.
+  if (!/^[A-Za-z0-9_-]+$/.test(s)) return null;
   try {
     return fromBase64Url(s);
   } catch {

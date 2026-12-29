@@ -11,6 +11,6 @@ export declare function encodePlanHash(source: string): string;
 
 /**
  * Decode a `#z=` payload back to plan source. The inverse of {@link encodePlanHash}. Throws on invalid
- * base64url or when the source inflates past `opts.maxBytes` (default 1 MiB).
+ * base64url or standard base64 (padding optional), or when the source inflates past `opts.maxBytes` (default 1 MiB).
  */
 export declare function decodePlanHash(hash: string, opts?: { maxBytes?: number }): string;

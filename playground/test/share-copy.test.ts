@@ -1,6 +1,7 @@
 import { JSDOM } from "jsdom";
 import { expect, it, vi } from "vitest";
 import { mountActions } from "../src/actions.js";
+import { mountSheet } from "../src/make-own.js";
 import type { FlashOpts } from "../src/notice-core.js";
 import { LINK_INFLATE_CAP_BYTES, srcFromHash } from "../src/share.js";
 
@@ -13,6 +14,7 @@ it("copies through the UTF-8 limit, then offers the exact .arch file without cop
   });
   const full = window.document.createElement("button");
   const short = window.document.createElement("button");
+  const embed = window.document.createElement("button");
   const writeText = vi.fn(async (_text: string) => {});
   const post = vi.fn();
   vi.stubGlobal("window", window);
@@ -36,6 +38,7 @@ it("copies through the UTF-8 limit, then offers the exact .arch file without cop
       els: {
         copyLinkBtn: full,
         copyShortLinkBtn: short,
+        embedBtn: embed,
         savedBtn: window.document.createElement("button"),
         chatLinks: [],
         downloadBtns: [],
@@ -55,7 +58,7 @@ it("copies through the UTF-8 limit, then offers the exact .arch file without cop
     source += "x"; // One byte over, but still only LINK_INFLATE_CAP_BYTES UTF-16 code units.
     const download = vi.spyOn(window.HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     const blob = vi.spyOn(URL, "createObjectURL");
-    for (const button of [full, short]) {
+    for (const button of [full, short, embed]) {
       const { message, opts } = await click(button);
       expect(message).toMatch(/too large.*no link copied/i);
       expect(opts?.action?.label).toBe("Download .arch");
@@ -69,6 +72,21 @@ it("copies through the UTF-8 limit, then offers the exact .arch file without cop
       download.mockClear();
       blob.mockClear();
     }
+    const body = window.document.querySelector("main")!;
+    mountSheet(body, { getSource: () => source });
+    const prompt = body.querySelector("#moPrompt")!.textContent;
+    body.querySelector<HTMLButtonElement>("#moStartHere")!.click();
+    expect(body.querySelector("#moStatus")!.textContent).toMatch(/too large/i);
+    expect(body.querySelector("#moPrompt")!.textContent).toBe(prompt);
+    const save = body.querySelector<HTMLButtonElement>("#moStatus button")!;
+    expect(save.textContent).toBe("Download .arch");
+    expect(download).not.toHaveBeenCalled();
+    save.click();
+    expect((download.mock.contexts[0] as HTMLAnchorElement).download).toBe("floorplan.arch");
+    expect(await (blob.mock.calls[0]![0] as Blob).text()).toBe(source);
+    expect(location.href).toBe(before);
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(post).not.toHaveBeenCalled();
   } finally {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
