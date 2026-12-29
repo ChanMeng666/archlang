@@ -108,6 +108,21 @@ it("counts an overlap once and checks its exact area, even on another storey", (
   expect(validateIntent(src, { totalAreaM2: limit }).violations).toEqual([]);
 });
 
+it("checks an overlap total against a rectangular polygon's own published area", () => {
+  const src = plan(`grid 0
+    room id=p polygon (0,0) (1024.32,0) (1024.32,15625) (0,15625)
+    room id=a at (3000,0) size 4000x4000
+    room id=b at (6000,0) size 4000x4000`);
+  const d = describe(src);
+  expect(d.ok).toBe(true);
+  expect(d.rooms[0]?.area_m2).toBe(16.01);
+  expect(d.totals.floor_area_m2).toBe(44.01);
+  // 16.005 + 16 + 16 - 4 = 44.005 m², before the schedule rounds.
+  const check = (max: number) => validateIntent(src, { totalAreaM2: { min: 0, max, source: "brief" } });
+  expect(check(44.005).violations).toEqual([]);
+  expect(check(44.004999).violations.map((v) => v.code)).toEqual(["E_INTENT_TOTAL_AREA"]);
+});
+
 it("keeps the intent fallback when whole mm² do not reproduce the reported row", () => {
   // The measured 9,004,999.7 mm² prints as 9.00. Whole mm² would print 9.01.
   const src = plan("grid 0 room at (0,0) size 1000x9004.9997 uses bedroom");

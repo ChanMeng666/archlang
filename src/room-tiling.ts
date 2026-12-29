@@ -765,7 +765,7 @@ export function linkRings(
       const remedy = !covers
         ? "an `around` wall is one ring, so it cannot also go round a hole"
         : excluded
-          ? `Outdoor surface "${echoName(excluded)}" has a slanted edge and does not count. Cover the entire courtyard with horizontal or vertical edges only`
+          ? `outdoor surface "${echoName(excluded)}" has a slanted edge, so it does not count; cover the whole hole with surfaces whose edges are all horizontal or vertical`
           : "a hole must be covered exactly by `outdoor` surfaces (a courtyard) or by a `void`";
       notTiling.push(
         `the rooms enclose a hole ${box}${verdict ? ` that is ${verdict}` : ""} (bounded by ${by}); ${remedy}`,

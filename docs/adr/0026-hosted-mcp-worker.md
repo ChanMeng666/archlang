@@ -287,8 +287,10 @@ not from Cloudflare; the unit tests exercise the version-keyed cache with an in-
 
 ## Consequences
 
-- One more thing deploys on a push to `main`, but only when its inputs changed. The site job is
-  unchanged, and the two site Workers still have no script.
+- After a push to `main` passes CI, `deploy-mcp` skips the build if it can verify that the bundle
+  inputs are unchanged since the last comparable upload of a strict ancestor. The site job
+  is unchanged. [ADR 0034](0034-playground-short-links.md) describes when each site Worker runs
+  its script.
 - The stdio server is unchanged in behaviour: `server.ts` reads the resources from disk and passes
   them, with the lazy link loader, to the shared registry. The tool set has one definition.
 - `compile` on the hosted server says png is unavailable in its own description; on npm it says
@@ -325,9 +327,11 @@ not from Cloudflare; the unit tests exercise the version-keyed cache with an in-
 
 ## Addendum: production
 
-- **Deploy and domain.** `deploy.yml`'s `deploy-mcp` job deploys `archlang-mcp` on every `main`
-  push. The custom domain `https://mcp.archlang.uk` (Production, zone `archlang.uk`) is attached in
-  the dashboard and is smoke-checked after deployment. `workers_dev: false` disables the former
+- **Deploy and domain.** Even on a retry or a `deploy-main` request, `deploy.yml`'s `deploy-mcp` job
+  skips the upload if the authorized commit is a strict ancestor of the last successful MCP upload
+  it can identify in the workflow history. The custom domain `https://mcp.archlang.uk` (Production,
+  zone `archlang.uk`) is attached in the dashboard and is smoke-checked after deployment.
+  `workers_dev: false` disables the former
   `https://archlang-mcp.chanmeng-dev.workers.dev` route, so callers cannot bypass the zone WAF by
   changing hostnames.
 - **The Worker's rate-limit bindings are best-effort.** Measured from one address: 700 POSTs in

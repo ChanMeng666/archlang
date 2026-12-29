@@ -40,7 +40,7 @@ import { makeNaming, type NameableRoom, sizeWords } from "./naming.js";
 import { areaNeedsPrecision } from "./area-reading.js";
 import { fmt2, MODEL_RANGE_MM, plainDigits, roundAway, roundArea } from "./num-format.js";
 import { chargeSteps, currentSteps, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./expr.js";
-import { storeyClearSpans } from "./clear-spans.js";
+import { type ClearReading, storeyClearSpans } from "./clear-spans.js";
 import {
   claimByConcept,
   type Entry,
@@ -691,8 +691,15 @@ function overlappingTotalMm2(summary: SceneSummary): number | undefined {
     if (outlineRoomTotal(s.rooms, (r) => r.area_m2, union) !== s.totals.floor_area_m2) return undefined;
     const seen = new Set<object>();
     for (const [i, room] of rooms.entries()) {
-      const own = roomAreaMm2(room);
-      if (roundArea(own) !== s.rooms[i]!.area_m2) return undefined;
+      const row = s.rooms[i]!;
+      let own = roomAreaMm2(room);
+      // The summary cannot distinguish a size from an axis-aligned four-point
+      // polygon. Retry the original ring only when the rectangle misses its row.
+      if (!room.poly && roundArea(own) !== row.area_m2) {
+        chargeSteps(row.floor_polygon.length);
+        own = roomAreaMm2({ size: room.size, poly: row.floor_polygon });
+      }
+      if (roundArea(own) !== row.area_m2) return undefined;
       const area = union?.covered.get(room.id);
       if (!area) mm2 += own;
       else if (!seen.has(area)) {
@@ -1600,8 +1607,8 @@ function spanReader(source: string, opts: DescribeOptions) {
   let resolved: ReturnType<typeof resolvePlan> | undefined;
   let used = 0;
   const scans = new Map<ResolvedPlan, ReturnType<typeof storeyClearSpans>>();
-  const readings = new Map<RoomSummary, number | string>();
-  return ({ room, level }: StoreyRoom): number | string => {
+  const readings = new Map<RoomSummary, ClearReading | string>();
+  return ({ room, level }: StoreyRoom): ClearReading | string => {
     const cached = readings.get(room);
     if (cached !== undefined) return cached;
     resolved ??= resolvePlan(source, opts);
@@ -1639,34 +1646,40 @@ function checkRoomDimension(
   const what = `${nameOfBound(bound, index)} ${clear ? "clear span" : p.axis}`;
   if ("reason" in bound) return unmeasured(p, what, "mm", bound.reason);
   if (!bound.rect) return unmeasured(p, what, "mm", "room-not-rectangular", levelOf(bound).level);
-  const v = p.directional
+  const value = p.directional
     ? "clearSpanMm measures the shorter span only and takes no direction"
     : clear
       ? (readSpan?.(bound.at) ?? "a summary alone has no resolved wall scan")
       : p.axis === "width"
         ? bound.rect.w
         : bound.rect.h;
-  if (typeof v === "string") {
+  if (typeof value === "string") {
     return {
       predicate: p,
       pass: false,
-      detail: `size: cannot measure ${what}: ${v}`,
-      measure: { what, unit: "mm", clearSpanIssue: v, ...levelOf(bound) },
+      detail: `size: cannot measure ${what}: ${value}`,
+      measure: { what, unit: "mm", clearSpanIssue: value, ...levelOf(bound) },
     };
   }
   const lo = p.minMm ?? 0;
   const hi = p.maxMm ?? INF;
-  const pass = v >= lo && v <= hi;
-  const delta = spanResidual(v, lo, hi);
+  const v = typeof value === "number" ? value : value.measured;
+  const delta = spanResidual(value, lo, hi);
+  const pass = typeof value === "number" ? v >= lo && v <= hi : lo <= hi && delta === 0;
   // Preserve the usual hundredths unless they hide a miss or change the verdict.
   const precise = clear || (r2(v) >= lo && r2(v) <= hi) !== pass || (!pass && r2(delta) === 0);
   const measured = precise ? v : r2(v);
   const residual = precise ? delta : r2(delta);
-  const reading = clear ? `${plainDigits(v)} mm between wall faces` : `${plainDigits(measured)} mm on centrelines`;
+  // At a tie the separately rounded measurement can equal the missed bound.
+  const showRaw =
+    typeof value !== "number" && !pass && delta !== 0 && value.raw !== v && spanResidual(v, lo, hi) !== delta;
+  const reading = clear
+    ? `${plainDigits(showRaw ? value.raw : v)} mm between wall faces`
+    : `${plainDigits(measured)} mm on centrelines`;
   const miss = clear
     ? residual === 0
       ? "a bound that is not a number"
-      : `${plainDigits(Math.abs(residual))} mm ${residual < 0 ? "short" : "over"}`
+      : `${plainDigits(Math.abs(residual))} mm ${residual < 0 ? "short" : "over"}${showRaw ? " after rounding" : ""}`
     : `residual ${signedText(residual)} mm`;
   const detail = pass
     ? `size: ${what} ${reading} within ${band(lo, hi)} mm`
@@ -1988,11 +2001,14 @@ function decimalDifference(a: number, b: number): number {
 }
 
 /** Preserve even a half-lattice miss without printing floating-point subtraction noise. */
-function spanResidual(value: number, lo: number, hi: number): number {
+function spanResidual(reading: number | ClearReading, lo: number, hi: number): number {
+  const value = typeof reading === "number" ? reading : reading.raw;
   if (value >= lo && value <= hi) return 0;
   const bound = value < lo ? lo : value > hi ? hi : NaN;
   // A caller that skips `intentFromJson` can pass a bound that is no number.
   if (!Number.isFinite(bound)) return bandResidual(value, lo, hi);
+  // A library caller may also supply a finite bound outside the model range.
+  if (typeof reading !== "number" && Math.abs(bound) <= MODEL_RANGE_MM) return reading.margin(bound);
   return decimalDifference(value, bound);
 }
 
