@@ -9,6 +9,19 @@ no account and no AI.
 
 <PagePictures id="install/first-plan" />
 
+## Where to run ArchLang
+
+- **Can I compile on my computer?** Run `archlang` as shown below or let your MCP client start the
+  [local stdio server](https://github.com/ChanMeng666/archlang/blob/main/packages/mcp/src/server.ts)
+  with `npx -y @chanmeng666/archlang-mcp`. On first use, `npx` may go online to fetch the package.
+- **What can I host myself?** Build the [playground](https://github.com/ChanMeng666/archlang/tree/main/playground)
+  with Node.js and npm, then serve `playground/dist` as static files. Short links need server storage,
+  and HTTP MCP runs in a separate Cloudflare Worker (`packages/mcp-worker/`).
+- **Who receives my plan?** With hosted MCP, your client sends the plan text to
+  [ArchLang's Worker](https://github.com/ChanMeng666/archlang/blob/main/packages/mcp-worker/src/worker.ts)
+  at `https://mcp.archlang.uk/mcp`. The playground compiles in your browser and keeps the plan after
+  `#` in a full link, but **Copy short link** sends it to the playground server for storage.
+
 ## 1. Check that you have Node.js
 
 You type the commands on this page in a terminal: Terminal on macOS and Linux, Command Prompt on
@@ -153,5 +166,6 @@ npm rm -g @chanmeng666/archlang
 - [What is ArchLang?](/guide): the language, one idea at a time.
 - [Language reference](/reference): look up how to write a [room](/reference#room), a
   [wall](/reference#wall) or a [door](/reference#door).
+- [Self-host the MCP server](/mcp#self-hosting) and connect your AI client.
 - [CLI reference](/cli): every command and option.
 - [Examples](/examples): plans to copy and change.
