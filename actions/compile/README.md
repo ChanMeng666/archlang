@@ -79,18 +79,19 @@ and the checkout must be the workspace root (no `path:`).
 
 ## Put the plan in your README
 
-Each run writes a snippet per plan to the job summary: the SVG, linked to the same plan opened in
-the [playground](https://playground.archlang.uk), where a reader can edit it.
+The job summary includes one Markdown snippet per compiled plan. Each image links to the
+[playground](https://playground.archlang.uk) when the CLI can make an edit link.
 
 ```markdown
 [![studio](plans/studio.svg)](https://playground.archlang.uk/#z=…)
-
-Source: [plans/studio.arch](plans/studio.arch)
 ```
 
-The image path is relative to the repository root, so it works in the root `README.md`; from a
-file in a subdirectory, adjust the path. The `#z=` link carries the whole plan, so it opens
-the version you compiled; take the new snippet from the summary after you change the plan.
+The image path is relative to the repository root. Paste it into the root `README.md` or adjust
+it for a subdirectory. The snippet encodes special characters and non-ASCII text in the URL.
+For example, `plans/a b#1.svg` becomes `plans/a%20b%231.svg`. The file on disk and the `svgs`
+output keep the original name.
+
+The `#z=` link carries the plan you compiled. Copy the new snippet after a change.
 `archlang link plans/studio.arch` prints the same link locally.
 
 ## When a plan does not compile

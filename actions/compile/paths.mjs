@@ -37,11 +37,27 @@ export function planOutputs(files, { describe, workspace, outDir, version }) {
       const key = outputKey(target);
       const first = claimed.get(key);
       if (first !== undefined) {
-        return { error: `${first} and ${file} would both write ${target}. Rename one source or narrow the files input.` };
+        return {
+          error: `${first} and ${file} would both write ${target}. Rename one source or narrow the files input.`,
+        };
       }
       claimed.set(key, file);
     }
     jobs.push({ file, out });
   }
   return { jobs };
+}
+
+/** A README image, optionally linked to the editor. */
+export function summaryImage(svg, playground) {
+  // The standalone action has no TS loader or built src/markdown.ts. Keep the
+  // CLI's unbracketed image-target escapes, also encoding non-ASCII for URLs.
+  const target = encodeURIComponent(svg).replaceAll("%2F", "/").replaceAll("(", "%28").replaceAll(")", "%29");
+  const name = svg
+    .slice(svg.lastIndexOf("/") + 1, -".svg".length)
+    .replaceAll("\\", "\\\\")
+    .replaceAll("[", "\\[")
+    .replaceAll("]", "\\]");
+  const image = `![${name}](${target})`;
+  return playground ? `[${image}](${playground})` : image;
 }

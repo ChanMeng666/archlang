@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
-import { planOutputs } from "./paths.mjs";
+import { planOutputs, summaryImage } from "./paths.mjs";
 
 const env = process.env;
 const files = process.argv.slice(2);
@@ -175,13 +175,7 @@ if (env.GITHUB_STEP_SUMMARY && summary.length > 0) {
   ];
   for (const { file, written, playground } of summary) {
     lines.push(`**${file}**`, "", "```markdown");
-    for (const svg of written) {
-      const name = svg
-        .split("/")
-        .pop()
-        .replace(/\.svg$/, "");
-      lines.push(playground ? `[![${name}](${svg})](${playground})` : `![${name}](${svg})`);
-    }
+    for (const svg of written) lines.push(summaryImage(svg, playground));
     lines.push("```", "");
   }
   appendFileSync(env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");

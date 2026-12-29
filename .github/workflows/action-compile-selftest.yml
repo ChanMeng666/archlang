@@ -16,6 +16,7 @@ on:
       - "src/cli.ts"
       - "src/cli/**"
       - "src/diagnostic-json.ts"
+      - "src/markdown.ts"
   pull_request:
     paths:
       - "actions/compile/**"
@@ -24,6 +25,7 @@ on:
       - "src/cli.ts"
       - "src/cli/**"
       - "src/diagnostic-json.ts"
+      - "src/markdown.ts"
 
 permissions:
   contents: read
@@ -89,8 +91,8 @@ jobs:
           grep -q '>Sleeping<' selftest-tmp/plans/studio.svg
           echo "byte-identical to the CLI."
 
-      - name: Check output paths before rendering
-        run: node actions/compile/selftest.mjs
+      - name: Check output paths and README snippets
+        run: node --import tsx actions/compile/selftest.mjs
 
       - name: Commit to a throwaway local remote
         shell: bash
