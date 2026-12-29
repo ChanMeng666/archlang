@@ -59,6 +59,19 @@ test.describe("shared-plan notice", () => {
     await expect(page.locator(".cm-content")).toContainText("Session expired - sign in");
   });
 
+  test("a shared plan has a 44 px Dismiss target on a narrow screen @engines", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/${await shareHash(CRAFTED_PLAN)}&edit`);
+    await waitForPlan(page);
+    const dismiss = page.getByRole("button", { name: "Dismiss the shared-plan notice" });
+    await expect(dismiss).toBeVisible();
+    const box = await dismiss.boundingBox();
+    expect(box!.width).toBeGreaterThanOrEqual(44);
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    await dismiss.click();
+    await expect(page.locator(NOTICE)).toHaveCount(0);
+  });
+
   test("the notice dismisses, and stays dismissed for this view only", async ({ page }) => {
     await page.goto(`/${await shareHash(CRAFTED_PLAN)}`);
     await waitForPlan(page);
