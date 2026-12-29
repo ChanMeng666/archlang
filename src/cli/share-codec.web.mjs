@@ -30,8 +30,17 @@ export function toBase64Url(bytes) {
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+/**
+ * Both atob and Buffer accept spellings no share encoder emits. Even the original #src= writer
+ * used unpadded base64url. The empty string is valid for an empty legacy source.
+ */
+export function assertBase64Url(hash) {
+  if (hash.length % 4 === 1 || /[^A-Za-z0-9_-]/.test(hash)) throw new TypeError("Invalid base64url");
+}
+
 /** base64url (no padding) → bytes. Throws on a character outside the alphabet. */
 export function fromBase64Url(hash) {
+  assertBase64Url(hash);
   const bin = atob(hash.replace(/-/g, "+").replace(/_/g, "/"));
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);

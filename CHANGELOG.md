@@ -65,6 +65,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+### Fixed
+
+- When a plan exceeds 1 MiB of UTF-8 source, the playground's copy-link buttons offer
+  **Download .arch** and leave the clipboard unchanged. Shared plans keep a leading
+  byte order mark. The Node, web and playground readers now reject characters outside
+  the unpadded base64url alphabet, as the short-link decoder does.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
