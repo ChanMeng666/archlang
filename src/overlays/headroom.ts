@@ -944,10 +944,8 @@ function cutKeepingRooms(
   const visible = (run: Ridge) => {
     if (!front) return cut(run);
     const { a, b } = run;
-    if (front.outer < front.inner && a[axis] < front.inner)
-      return cut({ a: { ...a, [axis]: front.inner }, b });
-    if (front.outer > front.inner && b[axis] > front.inner)
-      return cut({ a, b: { ...b, [axis]: front.inner } });
+    if (front.outer < front.inner && a[axis] < front.inner) return cut({ a: { ...a, [axis]: front.inner }, b });
+    if (front.outer > front.inner && b[axis] > front.inner) return cut({ a, b: { ...b, [axis]: front.inner } });
     return cut(run);
   };
   const pieces = visible(ridge);

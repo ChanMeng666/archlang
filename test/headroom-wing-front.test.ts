@@ -85,7 +85,9 @@ it("checks the whole outward ray for contact with standing wall bands", () => {
 
 it.each(TURNS)("ignores an indoor room boundary and joins one room across two roof patches, %s", (_, turn) => {
   expect(runs(plan(box, room(3500, 4800) + "\n" + room(4800)), turn)).toEqual([[4150, 5500]]);
-  const overBoth = ring("(0,4000) (3000,4000) (3000,-1000) (6000,-1000) (6000,4000) (10000,4000) (10000,9000) (0,9000)");
+  const overBoth = ring(
+    "(0,4000) (3000,4000) (3000,-1000) (6000,-1000) (6000,4000) (10000,4000) (10000,9000) (0,9000)",
+  );
   // The area label can break the stroke, depending on the orientation.
   const pieces = runs(plan(overBoth, room(-1500)), turn);
   expect(pieces[0]![0]).toBe(-850);
