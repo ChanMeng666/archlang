@@ -3482,7 +3482,7 @@ writes one Plan JSON file per storey (`plan.L1.json`, `plan.L2.json`, …).
 | `sill` and `head` on doors and windows | the openings in `describe --json`, once any height clause is written |
 | `wall` statements | `compile -f json` (Plan JSON) `walls[]`: `id`, `category`, `points`, `thickness`, `closed`, and `height` once any height clause is written |
 | `walls from rooms` | Plan JSON keeps the statement (`walls_from_rooms`), not the walls it derives; `describe --json` `derived_walls[]` names each derived wall, for example `exterior`, or `a\|b` between two rooms (a later run adds `#2`, a split run `~2`) |
-| `stair` and `landing … winders <n>` | `describe --json` gives `verticals[]` (per storey in `levels[]`), with `winders` on each landing that has them. With `--facts stairs`, `stairs[]` adds each flight's treads and risers, the riser height where available, a winder's going on the walking line and each landing's `after_riser` and `level_mm` or `level_omitted` (§ Stairs). |
+| `stair` and `landing … winders <n>` | `describe --json` gives `verticals[]` (per storey in `levels[]`), with `winders` on each landing that has them. With `--facts stairs`, `stairs[]` adds each flight's treads and risers, the riser height where available, a winder's going on the walking line and each landing's `after_riser` and `level_mm` or `level_omitted`. For a stair arriving under a roof, see § Stairs for `under_roof` and the reasons a measurement may be omitted. |
 
 **Note on winder stairs:** Carpenters commonly follow a rule of thumb of one winder per three risers
 when designing winding stairs. This is a practical guideline, not a code default in ArchLang.

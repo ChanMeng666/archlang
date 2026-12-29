@@ -65,6 +65,29 @@ suite("a roof that follows a ring, on its own storey and on the attic above", ()
     expect(ridges(GABLE_ATTIC, 3)).toEqual(across(GABLE_ATTIC, 3, 3500, 200, 8800, "Attic"));
   });
 
+  it("keeps a ridge on either edge of the only room, clipped to the gable faces", () => {
+    for (const y of [1552, 3500]) {
+      const src = edited(GABLE_ATTIC, ["at (0,1552) size 9000x3896", `at (0,${y}) size 9000x1948`]);
+      expect(ridges(src, 3)).toEqual([[200, 3500, 8800, 3500]]);
+    }
+    expect(ridges(edited(GABLE_ATTIC, ["9000x3896", "9000x1947"]), 3)).toEqual([]);
+  });
+
+  it("breaks a newly visible edge ridge at a pinned name", () => {
+    const src = edited(GABLE_ATTIC, ["9000x3896", "9000x1948"], ['label "Attic"', 'label "阁楼" at (4200,3500)']);
+    expect(ridges(src, 3)).toEqual(across(src, 3, 3500, 200, 8800, "阁楼"));
+    expect(ridges(src, 3)).toHaveLength(2);
+  });
+
+  it("includes only the two arms of a notched room, even with an extra vertex on the edge", () => {
+    const shape =
+      "polygon (0,1552) (9000,1552) (9000,3500) (6000,3500) (6000,2600) (3000,2600) (3000,3500) (800,3500) (0,3500)";
+    expect(ridges(edited(GABLE_ATTIC, [ROOM, `room id=attic ${shape} label "" uses storage`]), 3)).toEqual([
+      [200, 3500, 3000, 3500],
+      [6000, 3500, 8800, 3500],
+    ]);
+  });
+
   it("gives way to a stair, whose arrow and word it would cross", () => {
     for (const level of [2, 3])
       expect(ridges(STAIRS_ATTIC, level)).toEqual([

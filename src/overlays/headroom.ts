@@ -681,8 +681,8 @@ function ridgesOf(ir: ResolvedPlan, joined: ReturnType<typeof roofValleys>["surf
  * The ridge of each roof of a storey below carried up to this one, over the floor of every room the measurement
  * read under it (`under`), joined where two rooms meet: so it is drawn on each storey the roof covers, and only
  * inside rooms, which the page holds. A carried plane is a rectangle, so its ridge runs along x or y; each room
- * covers its line by the even-odd rule, an edge on the line counting for the room on its greater side, so a
- * ridge along two rooms' shared edge is drawn once. It stops where the carried surface does, at the ring's
+ * covers its line by the even-odd rule plus edges on the line. Joining the spans counts a shared edge once.
+ * It stops where the carried surface does, at the ring's
  * centreline box, not at the eaves outline its own storey draws it to: past that box the measurement has no surface.
  * Over that box the ridge of each wing run into the roof (`joinedOf`) goes on to where its own storey ends it, at the
  * main roof (`joined`, by storey).
@@ -718,17 +718,20 @@ function carriedRidges(
       const ax = along === "x" ? 0 : 1;
       const lo = Math.max(Math.min(a[along], b[along]), box[ax]!);
       const hi = Math.min(Math.max(a[along], b[along]), box[ax + 2]!);
+      const keep = (a: number, b: number): void => {
+        const [u, v] = [Math.max(a, lo), Math.min(b, hi)];
+        if (v > u) held.spans.push([u, v]);
+      };
       const cuts: number[] = [];
       ring.forEach((p, i) => {
         const q = ring[(i + 1) % ring.length]!;
-        if (p[across] > at !== q[across] > at)
+        // A half-open crossing misses an edge whose room is entirely on the lesser side.
+        if (p[across] === at && q[across] === at) keep(Math.min(p[along], q[along]), Math.max(p[along], q[along]));
+        else if (p[across] > at !== q[across] > at)
           cuts.push(p[along] + ((at - p[across]) * (q[along] - p[along])) / (q[across] - p[across]));
       });
       cuts.sort((u, v) => u - v);
-      for (let j = 0; j + 1 < cuts.length; j += 2) {
-        const [u, v] = [Math.max(cuts[j]!, lo), Math.min(cuts[j + 1]!, hi)];
-        if (v > u) held.spans.push([u, v]);
-      }
+      for (let j = 0; j + 1 < cuts.length; j += 2) keep(cuts[j]!, cuts[j + 1]!);
     }
   });
   const out: { a: Point; b: Point }[] = [];

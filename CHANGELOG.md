@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- With `--overlay headroom`, the attic ridge now shows along a room edge on either side of the ridge.
+  Two rooms sharing that edge still draw it once.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
