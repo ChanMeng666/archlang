@@ -6,7 +6,8 @@ import type { Point } from "../ast.js";
 import { distPointToWallSegment, type WallSegment } from "../geometry.js";
 import type { RoomBox } from "./rooms.js";
 import { pointInRoomBox, pointOnRoomEdge } from "./rooms.js";
-import { connectorFaces, roomOfFace } from "./connectors.js";
+import { connectorFaces, openingFloors, openingReach, roomOfFace, type AccessConnector } from "./connectors.js";
+import { around, boundsOfRoom, nearby, roomCandidates } from "./room-index.js";
 
 /** Do the open segments p1–p2 and q1–q2 cross (a proper crossing, not a touch)? */
 function segmentsCross(p1: Point, p2: Point, q1: Point, q2: Point): boolean {
@@ -85,4 +86,80 @@ export function arcWindowRoom(
   }
   for (const [id, box] of roomRects) if (pointInRoomBox(probe, box) && pointOnRoomEdge(crossing, box, tol)) return id;
   return null;
+}
+
+type HostedPoint = Pick<AccessConnector, "at" | "host">;
+
+// These per-room readers use the same two hits for the whole storey.
+// The schedule asks about an opening once and needs no cache.
+const floors = new WeakMap<
+  HostedPoint,
+  { rooms: Map<string, RoomBox>; tol: number; hits: ReturnType<typeof openingFloors> }
+>();
+
+/** Retain the ordinary edge tolerance. Any extra reach is strictly along
+ *  the normal, never along the host into a neighbouring room. */
+export function openingContact(
+  c: HostedPoint,
+  box: RoomBox,
+  rooms: Map<string, RoomBox>,
+  tol: number,
+  candidates?: () => Map<string, RoomBox>,
+): Point | undefined {
+  if (pointOnRoomEdge(c.at, box, tol)) return c.at;
+  return openingFacePoint(c, box, rooms, tol, candidates);
+}
+
+/** The actual contact along the host normal, for both reach and aspect. */
+export function openingFacePoint(
+  c: HostedPoint,
+  box: RoomBox,
+  rooms: Map<string, RoomBox>,
+  tol: number,
+  candidates?: () => Map<string, RoomBox>,
+) {
+  if (!c.host || c.host.thickness < 2 * tol) return undefined;
+  let cached = floors.get(c);
+  if (cached?.rooms !== rooms || cached.tol !== tol) {
+    // Only the first probe needs the nearby rooms. Key the two hits by the full
+    // storey so the cache neither retains a submap per opening nor repeats a scan.
+    cached = { rooms, tol, hits: openingFloors(c, candidates?.() ?? rooms, tol) };
+    floors.set(c, cached);
+  }
+  return cached.hits.find((h) => h.box === box)?.point;
+}
+
+/**
+ * A centre can reach a wall face beyond the ordinary edge tolerance. Use the
+ * same envelope for the opening search and for both first-floor probes, with
+ * one millimetre of slack at closed boundaries. Only openingContact decides.
+ */
+export function onPerimeter<T extends { el: HostedPoint }>(links: T[], rooms: Map<string, RoomBox>, tol: number) {
+  const ranges = links.map(({ el }) => around(el.at, Math.max(0, openingReach(el, tol)) + 1));
+  const near = nearby(ranges);
+  let floors: ReturnType<typeof roomCandidates> | undefined;
+  return (box: RoomBox) => {
+    const hits: { link: T; at: Point }[] = [];
+    for (const i of near(boundsOfRoom(box))) {
+      const link = links[i]!;
+      const at = openingContact(link.el, box, rooms, tol, () => {
+        floors ??= roomCandidates(rooms);
+        return floors(ranges[i]!);
+      });
+      if (at) hits.push({ link, at });
+    }
+    return hits;
+  };
+}
+
+/** The original edge contacts and the rooms reached at a wall face, both in source order. */
+export function roomsAtOpening(c: HostedPoint, rooms: Map<string, RoomBox>, tol: number) {
+  const touching: string[] = [];
+  const reached: string[] = [];
+  for (const [id, box] of rooms) {
+    const p = openingContact(c, box, rooms, tol);
+    if (p === c.at) touching.push(id);
+    if (p) reached.push(id);
+  }
+  return { touching, reached };
 }

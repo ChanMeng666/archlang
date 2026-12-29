@@ -91,7 +91,7 @@ import { isPluginElement } from "../ir/side-tables.js";
 import { clearInputOf } from "../room-clear.js";
 import { type ContactFact, contactIndex } from "./contacts.js";
 import type { KeepFact } from "./keep-facts.js";
-import { type Reads, readsFrom, walkExprs } from "./statement-reads.js";
+import { type Reads, readsFrom, walkExprs } from "./statement-names.js";
 
 /** One element's dependencies. */
 export interface DependsEntry {

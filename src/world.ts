@@ -17,6 +17,10 @@
  */
 
 export interface World {
+  /** Canonical path of the entry in the same namespace as read(), absent for source text alone. */
+  readonly entry?: string;
+  /** Whether another canonical import path names the entry (for example, a filesystem alias). */
+  isEntry?(path: string): boolean;
   /** Resolve a (already canonicalized) module path to its source, or `null` if absent. */
   read(path: string): string | null;
   /**

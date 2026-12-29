@@ -34,7 +34,7 @@ import { parse } from "./parser.js";
 import { isNumericThemeKey, type Theme } from "./theme.js";
 import { styleKeyFor } from "./theme-style-key.js";
 import { concat, type Doc, hardline, indent, join, printDoc } from "./doc.js";
-import { type Diagnostic, sourceLineBreak } from "./diagnostics.js";
+import { type Diagnostic, sourceLineBreak, sourceReprint } from "./diagnostics.js";
 // Expression re-emission lives in one place (shared with the fix producers) so
 // the formatter and `arch fix` render an expression byte-identically. A number prints
 // through the one literal printer: `fmtSource` (3 dp) for `formatPlan`'s other caller,
@@ -161,6 +161,8 @@ export interface FormatResult {
   parsed: boolean;
   /** The input failed to parse, or the formatted text failed the read-back check. */
   refusal?: "parse" | "readback";
+  /** The LF reprint was safe, but restoring CR would split a literal. */
+  lineEndingConflict?: true;
   /** The diagnostics explaining refusal, or `[]` on success. */
   diagnostics: Diagnostic[];
 }
@@ -170,8 +172,16 @@ export interface FormatResult {
  * diagnostics instead of a silent verbatim copy. A reprint must parse back into the
  * same statements. If moving settings would join two neighbors, try once with settings
  * in place. Never report offsets from a rejected reprint against the original source.
+ * The default reprint uses LF. Set `preserveLineEndings` to retain CR or CRLF
+ * and to match mixed LF and CRLF lines on a best-effort basis.
  */
-export function formatChecked(source: string): FormatResult {
+export function formatChecked(source: string, options?: { preserveLineEndings?: boolean }): FormatResult {
+  return formatWithReadback(source, options?.preserveLineEndings ? sourceReprint : undefined);
+}
+
+// The playground calls format() with LF output. Keep the mixed-ending matcher
+// out of its bundle by passing it only from the opt-in entry above.
+function formatWithReadback(source: string, restoreEndings?: typeof sourceReprint): FormatResult {
   const { plan, diagnostics } = parse(source);
   // Never reformat broken input — a parse error could mean we'd drop or mangle
   // something. Return it verbatim (idempotent: a clean file re-formats to itself).
@@ -179,12 +189,14 @@ export function formatChecked(source: string): FormatResult {
     return { formatted: source, parsed: false, refusal: "parse", diagnostics: [...diagnostics] };
   // Every number `format()` prints is a literal the author wrote, so it prints losslessly:
   // the text reads back as the same double, never rounded to 0.001 mm (M.8).
-  const formatted = checkedPlan(plan, source, "fmt");
+  const printed = checkedPlan(plan, source, "fmt");
+  const formatted = restoreEndings && printed !== undefined ? restoreEndings(source, printed) : printed;
   if (formatted !== undefined) return { formatted, parsed: true, diagnostics: [] };
   return {
     formatted: source,
     parsed: false,
     refusal: "readback",
+    ...(printed !== undefined ? { lineEndingConflict: true } : {}),
     diagnostics: [
       {
         severity: "error",
@@ -200,7 +212,7 @@ export function format(source: string): string;
 /** Ask for the full result through the same lazy entry as the playground's Format button. */
 export function format(source: string, options: { checked: true }): FormatResult;
 export function format(source: string, options?: { checked: true }): string | FormatResult {
-  const result = formatChecked(source);
+  const result = formatWithReadback(source);
   return options?.checked ? result : result.formatted;
 }
 

@@ -29,8 +29,8 @@ compile it, describe it, lint it and fix it. There are two ways to connect, the 
 
 | Server | How it runs |
 | --- | --- |
-| [`@chanmeng666/archlang-mcp`](https://www.npmjs.com/package/@chanmeng666/archlang-mcp) | A local stdio server, run with `npx`. Plan sources up to 4 MiB. Listed on the official MCP registry as `io.github.ChanMeng666/archlang-mcp`. |
-| `https://mcp.archlang.uk/mcp` | A hosted Streamable HTTP server. No sign-in and no install; plan sources up to a size cap, rate-limited per address, no PNG output. |
+| [`@chanmeng666/archlang-mcp`](https://www.npmjs.com/package/@chanmeng666/archlang-mcp) | Your client starts the [local stdio server](https://github.com/ChanMeng666/archlang/blob/main/packages/mcp/src/server.ts) with `npx`. Plan sources up to 4 MiB. Listed on the official MCP registry as `io.github.ChanMeng666/archlang-mcp`. |
+| `https://mcp.archlang.uk/mcp` | ArchLang's [hosted Worker](https://github.com/ChanMeng666/archlang/blob/main/packages/mcp-worker/src/worker.ts) receives plan text over Streamable HTTP and processes it in memory. No install or sign-in required. It limits plan size and request rates per address and offers no PNG output. |
 
 Glama lists the hosted server as a connector, with its quality score:
 [ArchLang MCP connector on Glama](https://glama.ai/mcp/connectors/io.github.ChanMeng666/archlang-mcp).
@@ -38,6 +38,17 @@ Glama lists the hosted server as a connector, with its quality score:
 If the agent can run shell commands, the [CLI](/agents) does the same work and costs nothing in
 the context window until it is called; an MCP server's tool list sits in the context all the time.
 The MCP server is for hosts without a shell, and for people who prefer to install a server.
+
+## Self-hosting
+
+From the repository root, run `npm run mcp-worker:build` to build the core and then the HTTP server
+in [`packages/mcp-worker/`](https://github.com/ChanMeng666/archlang/tree/main/packages/mcp-worker).
+The included `wrangler.jsonc` is for ArchLang's hosted service. It disables `workers.dev` and
+defines no routes, so set up your own Cloudflare route or custom domain for `/mcp`.
+The configured CPU limit (`limits.cpu_ms`) requires the Workers Paid plan.
+
+The [playground](https://github.com/ChanMeng666/archlang/tree/main/playground) is a separate static site.
+Its [short links](/privacy#short-links) need the playground Worker and Workers KV.
 
 ## Install the floor plan MCP server
 
