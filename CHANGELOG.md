@@ -47,6 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `walls from rooms` to highlight the walls it produces on this storey. Click a wall to
   find its statement in **Source**, including inside a dashed demolition outline. At a
   crossing the first local wall on the clicked layer in drawing order wins.
+- The `W_HABITABLE_NO_WINDOW` hint and explanation show how to check a sliding door’s
+  kind and where it leads, and which room a pitched roof window lights.
 
 ## [1.83.0] - 2026-12-28
 
