@@ -30,6 +30,16 @@ it("keeps a distinct seed span and prints the shape before the ordinary room tai
 });
 
 it("leaves old names and missing sizes alone and rejects mixed shapes and split phrases", () => {
+  // A lookahead must not add a new alternative to a pre-existing parse error.
+  expect(parse(plan("room id=r nope")).diagnostics[0]?.expected).toEqual([
+    "polygon",
+    "circle",
+    "at",
+    "right-of",
+    "left-of",
+    "below",
+    "above",
+  ]);
   for (const name of ["from", "walls"]) {
     const src = plan(`let ${name} = 2\nroom id=${name} at (${name},0) size 2000x1000`);
     expect(compile(format(src)).errors).toEqual([]);
