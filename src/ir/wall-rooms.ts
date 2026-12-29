@@ -14,10 +14,17 @@ import { boardsWithinBound, floorOf, labelOutsideDiag } from "../elements/room.j
 import { chargeSteps, type DatumReader, POISON, stepSite } from "../expr.js";
 import { tp } from "../frame.js";
 import { pointInPolygon } from "../geometry/polygon.js";
-import { localWallRooms, roomsFromWalls, type RoomsFromWalls, type WallRoom } from "../geometry/room-from-walls.js";
+import {
+  MAX_ROOM_WALL_EDGES,
+  overlapsWallFloor,
+  localWallRooms,
+  roomsFromWalls,
+  type RoomsFromWalls,
+  type WallRoom,
+} from "../geometry/room-from-walls.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { wordSpanOf } from "../id-spans.js";
-import { MODEL_RANGE_MM } from "../num-format.js";
+import { fmt4, MODEL_RANGE_MM } from "../num-format.js";
 import type { ResolveCtx } from "../registry.js";
 import { splitDatum } from "../room-datums.js";
 import { type Entry, stampProvenance } from "./expand.js";
@@ -39,11 +46,139 @@ function dependency(e: Request, span?: Span): Diagnostic {
   });
 }
 
-function refused(r: Extract<RoomsFromWalls, { ok: false }>, claims: Claim[], walls: RWall[]): Diagnostic {
-  chargeSteps(256);
-  const e = claims[r.seed ?? 0]!.entry;
-  if (r.wall !== undefined) chargeSteps(walls.length);
-  return problem(e, diag("E_ROOM_WALL_SHAPE", "The walls do not define a single room.", e.node.seed.span));
+const text = (p: Point) => `(${fmt4(p.x)},${fmt4(p.y)})`;
+function refused(
+  r: Extract<RoomsFromWalls, { ok: false }>,
+  claims: Claim[],
+  walls: RWall[],
+  origins: Map<ResolvedElement, Entry>,
+): Diagnostic {
+  chargeSteps(640);
+  const { entry: e, point } = claims[r.seed ?? 0]!;
+  const span = e.node.seed.span;
+  const wall = r.wall === undefined ? undefined : walls[r.wall];
+  const origin = wall && origins.get(wall);
+  const atWall = wall?.span;
+  const relatedSpans = atWall ? [{ span: atWall, message: "Wall here", file: wall?._file }] : undefined;
+  switch (r.reason) {
+    case "range":
+      return problem(
+        origin ?? e,
+        diag("E_OUT_OF_RANGE", "The wall or room is outside the model range.", atWall ?? span),
+      );
+    case "limit":
+      return problem(
+        origin ?? e,
+        diag(
+          "E_ROOM_WALL_LIMIT",
+          `The wall bands and axes need at least ${r.edges} edges. The limit is ${MAX_ROOM_WALL_EDGES}.`,
+          atWall ?? span,
+          { hints: ["Simplify the walls or give the room an explicit shape."] },
+        ),
+      );
+    case "wall":
+      return problem(
+        e,
+        diag("E_ROOM_SEED_WALL", `The point ${text(point)} touches a wall or lies inside it.`, span, {
+          relatedSpans,
+          hints: ["Put the point strictly on the room floor, away from the walls."],
+        }),
+      );
+    case "outside":
+      return problem(
+        e,
+        diag("E_ROOM_NOT_ENCLOSED", `The outside is reachable from ${text(point)}.`, span, {
+          hints: ["Check that the walls meet all the way around the room."],
+        }),
+      );
+    case "duplicate": {
+      const first = claims[r.first!]!;
+      return problem(
+        e,
+        diag(
+          "E_ROOM_SEED_DUPLICATE",
+          `The points ${text(first.point)} and ${text(point)} are in the same room.`,
+          span,
+          {
+            relatedSpans: [{ span: first.entry.node.seed.span, file: first.entry.file, message: "First point here" }],
+            hints: ["Check for a missing divider or keep just one point in this room."],
+          },
+        ),
+      );
+    }
+    case "arc":
+    case "slanted": {
+      const n = origin?.node;
+      const arcs = n?.kind === "wall" ? n.arcs : undefined;
+      chargeSteps(arcs?.length ?? 0);
+      const where = r.reason === "arc" ? arcs?.find(Boolean)?.span : undefined;
+      return problem(
+        origin ?? e,
+        diag(
+          "E_ROOM_WALL_SHAPE",
+          "Rooms from points need horizontal and vertical standing walls throughout this storey.",
+          where ?? atWall ?? span,
+          { hints: ["Use straight horizontal or vertical runs, or draw explicit rooms."] },
+        ),
+      );
+    }
+    default: {
+      const message =
+        r.reason === "hole"
+          ? "The room would wrap around a courtyard or another room."
+          : r.reason === "off-lattice"
+            ? "A coordinate or wall offset cannot be represented in half micrometres."
+            : "The walls do not give this point one simple centreline outline.";
+      return problem(
+        e,
+        diag("E_ROOM_WALL_SHAPE", message, span, {
+          relatedSpans,
+          hints: ["Check the wall joints or draw an explicit room polygon."],
+        }),
+      );
+    }
+  }
+}
+
+function conflict(c: Claim, shape: WallRoom, elements: ResolvedElement[], selected: Set<ResolvedElement>) {
+  chargeSteps(elements.length);
+  for (const other of elements) {
+    if ((other.kind !== "room" && other.kind !== "outdoor" && other.kind !== "void") || selected.has(other)) continue;
+    const { x, y } = other.at,
+      { w, h } = other.size;
+    if (x >= shape.at.x + shape.size.w || x + w <= shape.at.x || y >= shape.at.y + shape.size.h || y + h <= shape.at.y)
+      continue;
+    chargeSteps(12 * (other.poly?.length ?? 4));
+    const ring = roomRing(other);
+    const overlap =
+      other.kind === "void"
+        ? pointInPolygon(c.point.x, c.point.y, ring, 0)
+        : other.kind === "room" && (other.edges || other.circle)
+          ? undefined
+          : overlapsWallFloor(shape, ring);
+    if (overlap === false) continue;
+    chargeSteps(400);
+    const span = c.entry.node.seed.span;
+    const relatedSpans = other.span
+      ? [{ span: other.span, file: other._file, message: "Other shape here" }]
+      : undefined;
+    if (overlap === undefined)
+      return diag("E_ROOM_WALL_SHAPE", "Cannot check the floor against a slanted or curved shape.", span, {
+        relatedSpans,
+        hints: ["Draw an explicit room polygon."],
+      });
+    if (other.kind === "room")
+      return diag("E_ROOM_SEED_DUPLICATE", "This floor overlaps an explicitly drawn room.", span, {
+        relatedSpans,
+        hints: ["Check for a missing divider or keep just one room."],
+      });
+    return diag(
+      "E_ROOM_SEED_OUTSIDE",
+      other.kind === "void" ? "The room point is on or inside a void." : "The selected floor includes outdoor ground.",
+      span,
+      { relatedSpans, hints: ["Put the point on indoor floor and leave any courtyard unseeded."] },
+    );
+  }
 }
 
 function roomOf(e: Request, shape: WallRoom, ctx: ResolveCtx): RRoom {
@@ -85,7 +220,7 @@ function matches(room: RRoom, shape: WallRoom) {
   return a.every((p, i) => same(p, b[(start + b.length + dir * i) % b.length]!));
 }
 
-export function wallRooms(entries: Entry[]) {
+export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>) {
   chargeSteps(3 * entries.length);
   const requests = entries.filter((e): e is Request => e.node.kind === "room" && !!e.node.seed);
   const selected = new Map<Entry, Claim>();
@@ -164,7 +299,7 @@ export function wallRooms(entries: Entry[]) {
       if (!grp.frame) root = local;
       const r = local.result;
       if (!r.ok) {
-        reports.push(refused(r, points, standing));
+        reports.push(refused(r, points, standing, origins));
         return;
       }
       for (const [i, c] of points.entries()) {
@@ -209,14 +344,21 @@ export function wallRooms(entries: Entry[]) {
           ends,
         );
     if (!result.ok) {
-      reports.push(refused(result, claims, standing));
+      reports.push(refused(result, claims, standing, origins));
       return;
     }
+    chargeSteps(3 * claims.length);
+    const inferred = new Set(claims.map((c) => c.entry.resolved!));
     for (const [i, c] of claims.entries()) {
       const e = c.entry;
       site(e);
       const room = e.resolved as RRoom;
       const shape = result.rooms[i]!;
+      const clash = conflict(c, shape, elements, inferred);
+      if (clash) {
+        reports.push(problem(e, clash));
+        return;
+      }
       if (!matches(room, shape)) {
         reports.push(
           problem(e, diag("E_ROOM_WALL_SHAPE", "The final walls change this room's outline.", e.node.seed.span)),

@@ -28,7 +28,9 @@ let loading: Promise<string> | undefined;
  * core then reports each site keep as not checked.
  */
 export function siteKeepsUrlFor(source: string): Promise<string> | string | undefined {
-  if (!writesSiteKeep(source) && !writesTerrain(source)) return undefined;
+  // The same lazy reader certifies wall enclosures. Both words are on
+  // one line, and the bundled libraries are checked for hidden requests.
+  if (!writesSiteKeep(source) && !writesTerrain(source) && !/from\s+walls\s+at\b/.test(source)) return undefined;
   if (url !== undefined) return url;
   loading ??= import("./site-keeps-core.js").then(
     (m) => {

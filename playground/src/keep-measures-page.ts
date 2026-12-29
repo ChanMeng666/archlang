@@ -28,13 +28,7 @@ export const keepMeasuresNow = (): KeepMeasures | undefined => loaded;
  * them meanwhile, and the core reports each `hard` keep as not checked, never as holding.
  */
 export function keepMeasuresFor(source: string): Promise<KeepMeasures> | undefined {
-  // The same module measures a room from its walls. The phrase must
-  // stay on one line, but comments between tokens may be trivia.
-  if (
-    loaded ||
-    (!writesKeep(source) && !(source.includes("from") && source.includes("walls") && source.includes("room")))
-  )
-    return undefined;
+  if (loaded || !writesKeep(source)) return undefined;
   loading ??= import("./keep-measures-core.js").then(
     (m) => (loaded = m.KEEP_MEASURES),
     (err: unknown) => {

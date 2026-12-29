@@ -102,6 +102,13 @@ suite("a compile job without the reader of the site keeps", () => {
     expect(after.size - before.size).toBe(1);
   });
 
+  it("does not cache an unavailable enclosure as a room", async () => {
+    const src = PLAN("room id=r from   walls at (8000,9000)");
+    expect(siteKeepsNow()).toBeUndefined();
+    expect(runCompileJob(req(src)).diagnostics.map((d) => d.code)).toContain("E_ROOM_WALL_SHAPE");
+    expect(core.compile(src).errors).toEqual([]);
+  });
+
   it("draws a provisional survey on a failed load, then checks it on the next request", async () => {
     const src =
       'plan "地形" { site { terrain # survey\n { tri (0,0,0) (1000,0,0) (2000,0,0) } }\n' +
@@ -134,6 +141,14 @@ suite("a compile job without the reader of the site keeps", () => {
     } finally {
       (globalThis as { Worker?: unknown }).Worker = original;
     }
+  });
+
+  it("loads the enclosure reader on the phrase and rechecks the same text", async () => {
+    const src = PLAN("room id=r from   walls at (8000,9000)");
+    expect(await siteKeepsUrlFor(src)).toBe(SITE_KEEPS_URL);
+    const out = runCompileJob(req(src));
+    expect(out.errors).toEqual([]);
+    expect(out.svg).toBe(core.compile(src).svg);
   });
 
   it("with the reader loaded, the job's facts are describe()'s", async () => {

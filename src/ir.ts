@@ -1433,7 +1433,6 @@ function resolveBody(
   //    perimeter`) resolve against the instance's own namespace.
   let seeded = false;
   for (const grp of groups) if (assignIds(grp.entries, registry, diagnostics)) seeded = true;
-  const survey = seeded ? extras.keepMeasures?.wallRooms(entries) : undefined;
 
   // 3. Resolve each group — rooms and their relational placement first, then the frozen
   //    datum table, then walls, then the openings that host against them and the rest in
@@ -1468,6 +1467,7 @@ function resolveBody(
   const ownerOf = new Map<Diagnostic, Entry>();
   /** The entry a resolved element (local, or carried into plan coordinates) came from. */
   const entryOf = new Map<ResolvedElement, Entry>();
+  const survey = seeded ? terrainReader(extras.siteReader)?.wallRooms(entries, entryOf) : undefined;
   const pushDiag = (d: Diagnostic, bodyFile?: string | null): Diagnostic => {
     chargeSteps(DIAGNOSTIC_STEPS);
     const e = activeEntry;

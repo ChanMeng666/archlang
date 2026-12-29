@@ -77,3 +77,68 @@ it("rejects a backwards reference and competing derivations", () => {
     ).toContain("E_ROOM_WALL_DEPENDENCY");
   }
 });
+
+function issue(body: string, code: string) {
+  const src = plan(body);
+  const out = compile(src);
+  const d = out.diagnostics.find((d) => d.code === code);
+  if (!d?.span) throw new Error(JSON.stringify(out.diagnostics));
+  const at = src.slice(d.span.start, d.span.end);
+  const related = d.relatedSpans?.map((r) => src.slice(r.span.start, r.span.end));
+  return { d, at, related };
+}
+
+it("shows the later point and relates the first, even with equal, empty or translated labels", () => {
+  for (const label of ["", "房", "Hall"]) {
+    const both = `${one} label "${label}"\n${two} label "${label}"`;
+    const { d, at, related } = issue(`${shell}\n${both}`, "E_ROOM_SEED_DUPLICATE");
+    expect(at).toBe("(5000,1000)");
+    expect(related).toEqual(["(1000,1000)"]);
+    expect(d.hints?.join(" ")).toMatch(/missing divider/);
+    for (const t of [200, 210])
+      expect(compile(plan(`${shell}\n${split.replace("200", String(t))}\n${both}`)).errors).toEqual([]);
+    expect(issue(both, "E_ROOM_NOT_ENCLOSED").at).toBe("(1000,1000)");
+  }
+});
+
+it("diagnoses strict wall boundaries, open floors, annuli, slants and arcs on the right storey", () => {
+  for (const x of [99, 100]) {
+    const { at, related } = issue(`${shell}\nroom from walls at (${x},1000)`, "E_ROOM_SEED_WALL");
+    expect(at).toBe(`(${x},1000)`);
+    expect(related?.[0]).toContain("(0,4000)");
+  }
+  expect(compile(plan(`${shell}\nroom from walls at (101,1000)`)).errors).toEqual([]);
+  expect(issue(`${shell.split("\n").slice(1).join("\n")}\n${one}`, "E_ROOM_NOT_ENCLOSED").at).toBe("(1000,1000)");
+  const court = "wall partition thickness 150 { (2000,1000) (4000,1000) (4000,3000) (2000,3000) close }";
+  expect(issue(`${shell}\n${court}\n${one}`, "E_ROOM_WALL_SHAPE").d.message).toMatch(/courtyard/);
+  for (const path of ["(8000,0) (9000,1)", "(8000,0) arc (9000,0) radius 900 cw"]) {
+    const wall = `wall exterior thickness 100 { ${path} }`;
+    expect(issue(`${shell}\n${one}\n${wall}`, "E_ROOM_WALL_SHAPE").at).toContain("(9000,");
+    expect(compile(plan(`level 1 { ${wall} } level 2 { ${shell}\n${one} }`)).errors).toEqual([]);
+  }
+});
+
+it("uses the actual open floor for overlap, including containment, wall material and a notched yard", () => {
+  const base = `${shell}\n${one}\n`;
+  for (const [extra, code] of [
+    ["outdoor patio at (4500,1000) size 500x500", "E_ROOM_SEED_OUTSIDE"],
+    ["void at (1000,1000) size 500x500", "E_ROOM_SEED_OUTSIDE"],
+    ["room at (3000,2000) size 1000x500", "E_ROOM_SEED_DUPLICATE"],
+    ["room at (-1000,-1000) size 8000x6000", "E_ROOM_SEED_DUPLICATE"],
+  ] as const)
+    expect(issue(base + extra, code).at).toBe("(1000,1000)");
+  for (const extra of [
+    "room at (-900,0) size 1000x3000",
+    "void at (3500,2500) size 300x500",
+    "outdoor patio polygon (-1000,-1000) (7000,-1000) (7000,0) (0,0) (0,5000) (-1000,5000)",
+  ])
+    expect(compile(plan(base + extra)).errors, extra).toEqual([]);
+});
+
+it("checks a placed selection again without borrowing a neighbouring wall to close it", () => {
+  const place = "place wing() as west at (0,0)";
+  const wrapped = (body: string) => `component wing() { ${body}\n${one} }\n${place}\n`;
+  expect(issue(wrapped(shell) + split, "E_ROOM_WALL_SHAPE").d.instance).toBe("west");
+  const [top, ...other] = shell.split("\n");
+  expect(issue(wrapped(other.join("\n")) + top, "E_ROOM_NOT_ENCLOSED").d.instance).toBe("west");
+});

@@ -8,6 +8,41 @@
 import { defineEntries, e, w } from "./entry.js";
 
 export const ROOMS_ENTRIES = defineEntries({
+  E_ROOM_SEED_WALL: e(
+    "Room point on a wall.",
+    "The point touches wall material, even if a door or window cuts the wall.",
+    "Put the point strictly on the room floor.",
+    "wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close } room from walls at (100,500)",
+    "wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close } room from walls at (500,500)",
+  ),
+  E_ROOM_SEED_OUTSIDE: e(
+    "Room point on a void or floor on outdoor ground.",
+    "The point is in a floor opening or the room would claim outdoor ground.",
+    "Keep the point off voids and leave outdoor ground unclaimed.",
+    "wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close } room from walls at (500,500) void at (400,400) size 500x500",
+    "wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close } room from walls at (500,500) void at (1400,400) size 500x500",
+  ),
+  E_ROOM_NOT_ENCLOSED: e(
+    "The point can reach the outside.",
+    "Standing wall bands do not enclose the point.",
+    "Check for a gap at a wall end.",
+    "wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) } room from walls at (500,500)",
+    "wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close } room from walls at (500,500)",
+  ),
+  E_ROOM_SEED_DUPLICATE: e(
+    "Two rooms claim the same floor.",
+    "Two points share one floor or a point selects floor already inside an explicit room.",
+    "Check for a missing divider or keep one room.",
+    "wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close } room from walls at (500,500) room from walls at (2500,500)",
+    "wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close } room from walls at (500,500) wall partition thickness 100 { (2000,0) (2000,3000) } room from walls at (2500,500)",
+  ),
+  E_ROOM_WALL_LIMIT: e(
+    "Too many edges to find a room.",
+    "Wall band boundaries, axes and their links exceed 2000 edges before splitting.",
+    "Simplify the walls or give the room an explicit shape.",
+    "for i in 0..401 { wall partition thickness 100 { (0,i*500) (2000,i*500) } } room from walls at (500,500)",
+    "for i in 0..401 { wall partition thickness 100 { (0,i*500) (2000,i*500) } } room at (3000,0) size 2000x3000",
+  ),
   E_ROOM_WALL_DEPENDENCY: e(
     "A room from walls is needed too soon.",
     "A room or a wall reads the result before the walls exist, or the group derives walls from rooms.",

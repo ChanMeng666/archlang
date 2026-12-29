@@ -620,6 +620,7 @@ interface Axis {
 }
 
 interface Floor {
+  regions: Region[];
   area: bigint;
   axis: Axis;
   multiple?: boolean;
@@ -789,9 +790,9 @@ function label(regions: Region[], halves: Half[], gaps: Map<number, Witness>): n
   for (const start of regions) {
     if (start.floor || start.winding!.size) continue;
     floors++;
-    const floor: Floor = { area: 0n, axis: start.axis! };
-    start.floor = floor;
     const queue = [start];
+    const floor: Floor = { area: 0n, axis: start.axis!, regions: queue };
+    start.floor = floor;
     for (const r of queue) {
       chargeSteps(5 + 2 * r.boundary.length);
       floor.area += r.area;
@@ -975,6 +976,7 @@ function solve(
   for (const [seed, floor] of claims.entries()) {
     const room = outline(floor, seed, outside, mm(scaled(seeds[seed]!)));
     if ("reason" in room) return room;
+    floors.set(room, floor);
     rooms.push(room);
   }
   return { ok: true, faces, edges: edges.length, rooms };
@@ -1030,4 +1032,54 @@ export function localWallRooms(walls: readonly EndWall[], seeds: readonly Point[
     });
   };
   return { result, unchanged };
+}
+
+// Only a successful selection keeps this handle to the already classified
+// regions. It dies with the solver result, never part of a resolved room.
+const floors = new WeakMap<WallRoom, Floor>();
+
+/** Positive area in common with the selected *free* floor. In each open
+ * horizontal slab, intersect the two lists of inside intervals. Coincident
+ * internal edges toggle twice, so neither islands nor wall material count. */
+export function overlapsWallFloor(room: WallRoom, ring: readonly Point[]): boolean | undefined {
+  const rows: number[] = [];
+  type Side = { x: number; y: number; end: number; bit: number };
+  const sides: Side[] = [];
+  const add = (a: Point, b: Point, bit: number) => {
+    if (a.y === b.y) return;
+    chargeSteps(5);
+    const y = Math.min(a.y, b.y);
+    const end = Math.max(a.y, b.y);
+    rows.push(y, end);
+    sides.push({ x: a.x, y, end, bit });
+  };
+  chargeSteps(3 * ring.length);
+  for (const [i, a] of ring.entries()) {
+    const b = ring[(i + 1) % ring.length]!;
+    if (a.x !== b.x && a.y !== b.y) return undefined;
+    add(a, b, 1);
+  }
+  const floor = floors.get(room)!;
+  chargeSteps(floor.regions.length);
+  for (const r of floor.regions) {
+    chargeSteps(3 * r.boundary.length);
+    for (const e of r.boundary) if (e.from.x === e.to.x) add(mm(e.from), mm(e.to), 2);
+  }
+  chargeSteps(sortSteps(rows.length) + sortSteps(sides.length) + 2 * rows.length);
+  rows.sort((a, b) => a - b);
+  sides.sort((a, b) => a.x - b.x);
+  for (let i = 1; i < rows.length; i++) {
+    const y = rows[i - 1]!;
+    if (y === rows[i]) continue;
+    chargeSteps(3 * sides.length);
+    let inside = 0;
+    let prev = 0;
+    for (const s of sides) {
+      if (s.y > y || s.end <= y) continue;
+      if (inside === 3 && prev < s.x) return true;
+      inside ^= s.bit;
+      prev = s.x;
+    }
+  }
+  return false;
 }
