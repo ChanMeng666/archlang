@@ -621,6 +621,21 @@ suite("RM9.634: adjacent and coincident boundaries", () => {
     }
   });
 
+  it("closes the outline where an arc ends a hair short of the foot of its tangent", () => {
+    // The arc is trimmed to the end of the wall at x -960 and touches its face there: written to
+    // rounded points, it ends 0.000017 mm short of the foot.
+    const d = detail(
+      plan(`wall partition thickness 100 { (-437.5,8770) (-437.5,4489.922) }
+        wall partition thickness 100 { (-960,4110) (-960,-640) }
+        wall partition thickness 100 { (-437.5,4489.922) arc (-960,4110) radius 399.375 ccw major }
+        room id=r polygon (-960,4110) (-960,-640) (-4000,-640) (-4000,8770) (-437.5,8770) (-437.5,4489.922) arc (-960,4110) radius 399.375 ccw major`),
+    );
+    if (!d.ok) throw new Error(d.reason);
+    // Half of each wall's band: 50 mm along the two straight ones and the curve between them.
+    const curve = 399.375 * (2 * Math.PI - 2 * Math.asin(Math.hypot(522.5, 379.922) / 2 / 399.375));
+    expect(d.covered / 1e6).toBeCloseTo((50 * (4280.078 + 4750 + curve)) / 1e6, 1);
+  });
+
   it("distinguishes a tangent from a real circular segment", () => {
     const r = 2000.7;
     for (const depth of [-1, 0, 0.001, 10]) {
