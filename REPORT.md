@@ -359,3 +359,25 @@ A further 96 drawings vary the grade of an offset from a room edge to a box cent
 
 - **Mixed-use surplus room (possible P1 under a stricter reading).** [Plan](report/policy.arch) and [brief](report/policy.json). Run `node dist/cli.js validate report/policy.arch --intent report/policy.json --json`. Two rooms, one `uses bedroom`, one `uses kitchen hall`. Requested count 1 with a bedroom. Exit 0, 2/2, `scope.holds:true`, `subscores.rooms:0.5`. “Pure circulation” in docs/intent.md would exclude the kitchen and fail `/rooms`. However, eval/rubric.md lines 56–58 explicitly allow `uses hall`. `src/intent-concepts.ts` (`isCirculationRoom`) and `src/intent.ts` (`checkOne`) follow that broader definition. Related to RM9.684 and the explicit deferral of stricter counting in [room-matching.md, decision D](docs/plans/product-roadmap/design/room-matching.md). No separate defect claimed.
 - **Missing site (possible P3 wording gap).** [Plan](report/only.arch) and [brief](report/site.json). Run `node dist/cli.js validate report/only.arch --intent report/site.json --json`. Exit 2, `scope.unmet` names `/roomsInclude/0/windows` with `E_INTENT_NO_SITE` but `scope.unmeasured:[]`. The street direction has no value. The broad wording in docs/intent.md suggests listing the path there too. `src/intent.ts` (`intentScope`, `IntentScope.unmeasured`) limits that list to `E_INTENT_UNMEASURED`. No duplicate found. The refusal itself is correct.
+
+## Repository verification
+
+The fixed-seed replay completed with 3,208 distinct sources and 925 affected. The last change to the brief script switched its standalone validator import to the built entry. Its 416 inputs were rerun with the same 139 affected, 4,480 individual assertion checks and 164 door trials. Biome passed on the report scripts and data.
+
+`docker-init -s -- npm run check:quick` selected 28 files. The combined check did **not** pass. The generator initially recorded the report script as a new source consumer. After changing that import, `npm run gen:surface` regenerated `docs/agents/public-surface.md` byte-identically to the base. No generated changes are included. The original test run passed 17 files, reported 11 failures or timed-out setups and recorded an `onTaskUpdate` timeout. Each affected file was rerun once in isolation with `npx vitest run <file> --poolOptions.forks.maxForks=1`. No timeouts or tests were changed. The full suite was not run.
+
+| File | Isolated result |
+|---|---|
+| `test/expected-warnings.test.ts` | 112 passed, including review JSON and cross-storey rule visits |
+| `test/cli-refactor-room.test.ts` | 47 passed |
+| `test/cli-levels.test.ts` | 18 passed |
+| `test/tools-editor-host-edit.test.ts` | 40 passed |
+| `test/tools-dishwasher-door.test.ts` | 38 passed |
+| `test/tools-cross-storey.test.ts` | 33 passed |
+| `packages/web-component/test/takeover.test.ts` | 18 passed |
+| `test/analysis-meter-byte-identity.test.ts` | 16 passed |
+| `test/taste-digests.test.ts` | 825 passed |
+| `test/expect-byte-identity.test.ts` | 37 passed, 1 timeout. The aquarium fixture took 5,592 ms against 5,000 ms. No digest mismatch was reported. |
+| `test/cli-commands.test.ts` | 18 passed, 3 failures. Compile to `/dev/stdout`, preview to `/dev/stdout`, and review preview to `/dev/fd/1` returned child status `null` instead of 0. Durations were 12,241, 12,291 and 12,526 ms with a 12,000 ms subprocess limit. Consistent with timeout, cause unconfirmed. |
+
+The four remaining failures are excluded from the audit counts.
