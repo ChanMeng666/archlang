@@ -36,9 +36,9 @@ export const DEFAULT_CLEAR_ALLOWANCE_MM = 60;
  *
  *  - `"probe"` asks the connector's HOST WALL: which room lies on each side
  *    of its centreline at the probe point ({@link wallFaceProbes}, {@link pointInRoomBox})?
- *    A probe on no floor gives {@link EXTERIOR_NODE} when the host is an exterior wall.
- *    When both faces resolve, to two different
- *    spaces, the connector joins exactly those. When either face cannot be decided —
+ *    A missed probe can still identify one end contact on a thick wall
+ *    ({@link faceConnection}). An empty side of an exterior wall gives {@link EXTERIOR_NODE}.
+ *    When the faces resolve to two different spaces, the connector joins them. When either face cannot be decided —
  *    the probe lies on a room boundary (in two floors at once), or in no floor behind a
  *    non-exterior host — the edge is `ambiguous` and joins nothing. Every surface uses
  *    it: `describe().access`, Plan JSON, circulation, lint reachability,
@@ -233,8 +233,9 @@ export function orderedPair(a: string, b: string, roomRects: Map<string, RoomBox
 /**
  * The two spaces a hosted connector joins, read off its host wall's
  * faces, or `null` when they do not name two different spaces. A face whose centre probe
- * is on one floor names that room. Off the floor it gives {@link EXTERIOR_NODE} behind an
- * exterior host, otherwise no answer. On a shared boundary it gives the room covering
+ * is on one floor names that room. Just past a room end on a thick wall, the only
+ * room covering the clear span counts if it touches at the original tolerance.
+ * An empty side of an exterior host gives {@link EXTERIOR_NODE}. On a shared boundary take the room covering
  * more of that face's clear span — a measured length, ties to `roomRects` order.
  *
  * A face's room counts only when the connector's point `touches` it
@@ -247,9 +248,15 @@ export function faceConnection(
   hostCategory: string,
   touches: (id: string) => boolean,
   roomRects: Map<string, RoomBox>,
+  endContacts?: readonly string[],
 ): [string, string] | null {
   const off = hostCategory === "exterior" ? EXTERIOR_NODE : undefined;
-  const rooms = faces.map(roomOfFace);
+  const rooms = faces.map((f) => {
+    const room = roomOfFace(f);
+    if (room !== undefined || !endContacts || f.cover.length !== 1) return room;
+    const id = f.cover[0]!.id;
+    return endContacts.includes(id) ? id : undefined;
+  });
   const [a, b] = [rooms[0] ?? off, rooms[1] ?? off];
   if (a === undefined || b === undefined || a === b) return null;
   if (rooms.some((id) => id !== undefined && !touches(id))) return null;
@@ -402,7 +409,13 @@ export function connectorConnection(
     !split &&
     faces &&
     (many ? policy === "probe" && faces.every((f) => f.holders.length <= 1) : onHost) &&
-    faceConnection(faces, c.host!.category, (id) => many || touching.includes(id) || onNormal(id), roomRects);
+    faceConnection(
+      faces,
+      c.host!.category,
+      (id) => many || touching.includes(id) || onNormal(id),
+      roomRects,
+      hits.length ? touching : undefined,
+    );
   const ambiguous = !pair && !!(many || thickStraddle);
   let between: string[];
   if (pair) between = pair;

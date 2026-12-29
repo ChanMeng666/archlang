@@ -93,3 +93,32 @@ it("uses the active tolerance and samples exactly 1 mm past the face only on the
   expect(read(201)).toEqual({ holders: [], cover: [] });
   expect(read(200, 601)).toEqual({ holders: [], cover: [] });
 });
+
+const end = (t: number) => `${wall(t).replace("exterior", "partition")}
+room id=a at (0,200) size 3000x3000 uses living
+room id=b at (0,-3200) size 6000x3000 uses living`;
+
+it.each([400, 800, 1000, 1200])("keeps a sole end contact opposite a full hit at %i mm", (t) => {
+  // The aperture overlaps a by 350 mm. Only the opposite room holds its centre.
+  for (const kind of ["door", "opening", "window"]) check(end(t), kind, ["a", "b"], 3100);
+});
+
+it("requires positive clear cover and the original end tolerance on the missed face", () => {
+  for (const [x, width, touches] of [
+    [3200, 900, true],
+    [3201, 900, false],
+    [3100, 300, false], // the inset jamb is exactly at x=3000
+    [3100, 302, true],
+  ] as const) {
+    const src = `plan "End" {
+${end(800)}
+opening id=d on w at ${x} width ${width}
+}`;
+    expect(compile(src).errors).toEqual([]);
+    expect(describe(src).openings[0]!.between).toEqual(touches ? ["a", "b"] : ["b"]);
+  }
+});
+
+it("checks the sole end contact before treating a missed probe as outside", () => {
+  check(end(800).replace("partition", "exterior"), "door", ["a", "b"], 3100);
+});
