@@ -1,6 +1,8 @@
+import { JSDOM } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
 import { compile, describe as facts } from "archlang";
 import { loadLint, runCompileJob } from "../src/compile-worker.js";
+import { wallOverlay } from "../src/wall-overlay.js";
 import { wallPaths } from "../src/wall-paths.js";
 import { marksIndex } from "../src/mark-live.js";
 import {
@@ -86,7 +88,13 @@ describe("spanAtCaret: the statement under the caret", () => {
   it("names the wall from its centreline even though the merged SVG has no such span", () => {
     const wall = wallPaths(PLAN, {}).get(null)!;
     const statement = "wall exterior thickness 150 { (0,0) (6000,0) (6000,4000) (0,4000) close }";
-    expect(wall).toEqual([{ span: expect.any(String), thickness: 150, d: "M0 0L6000 0L6000 4000L0 4000Z" }]);
+    // grid 100 rounds a thickness of 150 up. Just below halfway it rounds down.
+    const start = after(PLAN, statement);
+    const span = `${start}:${start + statement.length}`;
+    expect(wall).toEqual([{ span, thickness: 200, d: "M0 0L6000 0L6000 4000L0 4000Z" }]);
+    expect(wallPaths(PLAN.replace("thickness 150", "thickness 149"), {}).get(null)).toEqual([
+      { span, thickness: 100, d: "M0 0L6000 0L6000 4000L0 4000Z" },
+    ]);
     expect(spans).not.toContain(wall[0].span);
     const all = [...spans, wall[0].span];
     expect(textOf(PLAN, markAt(PLAN, all, after(PLAN, "wall exterior", 3)))).toBe(statement);
@@ -361,6 +369,35 @@ describe("wall statements on the drawing (RM9.692)", () => {
     expect(structuredClone(edited.walls)?.get(null)).toEqual([
       { span: `${head.length}:${head.length + statement.length}`, thickness: 200, d: "M0 0L4000 0" },
     ]);
+  });
+
+  it("paints all pieces of one statement in two strokes per thickness, outside the sheet", () => {
+    const src = `plan "Copies" { units mm
+      for i in 0..3 { wall partition thickness 100 { (i*1000,0) (i*1000,2000) } }
+      wall exterior thickness 150 { (0,3000) (3000,3000) }
+    }`;
+    const result = compile(src, { annotate: true, accessible: true });
+    expect(result.errors).toEqual([]);
+    const { window } = new JSDOM(`<div id="stage">${result.svg}</div>`);
+    vi.stubGlobal("document", window.document);
+    vi.stubGlobal("MutationObserver", window.MutationObserver);
+    try {
+      const stage = document.getElementById("stage")!;
+      const before = stage.innerHTML;
+      const paint = wallOverlay(stage);
+      const walls = wallPaths(src, {}).get(null)!;
+      paint(walls, walls[0].span);
+      const layer = document.querySelector(".pg-wall-mark")!;
+      expect(layer.getAttribute("aria-hidden")).toBe("true");
+      expect(layer.querySelectorAll("path")).toHaveLength(2);
+      expect(layer.querySelector("g path")!.getAttribute("d")).toBe("M0 0L0 2000M1000 0L1000 2000M2000 0L2000 2000");
+      expect(stage.innerHTML).toBe(before);
+      paint(walls, null);
+      expect(document.querySelector(".pg-wall-mark")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+      window.close();
+    }
   });
 
   it("leaves both compiler SVGs and default facts byte-identical", () => {

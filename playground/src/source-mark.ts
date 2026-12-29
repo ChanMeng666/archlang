@@ -1,6 +1,6 @@
 /**
  * The marked statement in the editor (card RM9.64), one state with the drawing's outline: the caret
- * (its head) names a statement (mark-span.ts `spanAtCaret`, over the drawing's `data-span`s), and a
+ * (its head) names a statement (mark-span.ts `spanAtCaret`, over wall paths and `data-span`s), and a
  * click on the drawing names the statement that drew the shape (`reveal`). Either way the editor
  * bands that statement's lines (`.pg-mark-line`, editor.css) and tells the page (`setMark`), which
  * outlines what it drew (mark-live.ts). Loaded with edit mode, never on a visit that only looks.

@@ -39,30 +39,42 @@ export function wallOverlay(stage: HTMLElement) {
     layer = undefined;
     shown = span;
     if (!sheet || !paths || !span) return;
+    // One path per thickness, even for thousands of instances of one statement.
+    // Merge only for paint: picking still reads walls in the original order.
+    const runs = new Map<number, string>();
     for (const wall of paths) {
-      if (wall.span !== span) continue;
-      if (!layer) {
-        layer = document.createElementNS(NS, "svg");
-        layer.classList.add("pg-wall-mark");
-        layer.setAttribute("aria-hidden", "true");
-        layer.setAttribute("focusable", "false");
-        layer.style.cssText =
-          "position:absolute;top:0;left:0;transform-origin:0 0;pointer-events:none;border:1px solid transparent";
-        layer.style.transform = stage.style.transform;
-        for (const key of ["width", "height", "viewBox"]) layer.setAttribute(key, sheet.getAttribute(key)!);
-        layer.setAttribute("fill", "none");
-        layer.setAttribute("stroke-linecap", "square");
-      }
+      if (wall.span === span) runs.set(wall.thickness, (runs.get(wall.thickness) ?? "") + wall.d);
+    }
+    if (!runs.size) return;
+
+    layer = document.createElementNS(NS, "svg");
+    layer.classList.add("pg-wall-mark");
+    layer.setAttribute("aria-hidden", "true");
+    layer.setAttribute("focusable", "false");
+    layer.style.cssText =
+      "position:absolute;top:0;left:0;transform-origin:0 0;pointer-events:none;border:1px solid transparent";
+    layer.style.transform = stage.style.transform;
+    for (const key of ["width", "height", "viewBox"]) {
+      const value = sheet.getAttribute(key);
+      if (value !== null) layer.setAttribute(key, value);
+    }
+    layer.setAttribute("fill", "none");
+    layer.setAttribute("stroke-linecap", "square");
+    layer.setAttribute("opacity", "0.8");
+    const bodies = document.createElementNS(NS, "g");
+    for (const [thickness, d] of runs) {
       const path = document.createElementNS(NS, "path");
-      path.setAttribute("d", wall.d);
+      path.setAttribute("d", d);
       path.setAttribute("stroke", "var(--paper-panel)");
-      path.style.strokeWidth = `calc(${wall.thickness}px + 4px * var(--pg-k, 1))`;
+      path.style.strokeWidth = `calc(${thickness}px + 4px * var(--pg-k, 1))`;
       layer.append(path);
       const body = path.cloneNode() as SVGPathElement;
       body.setAttribute("stroke", "var(--plum-deep)");
-      body.style.strokeWidth = `max(${wall.thickness}px, 2px * var(--pg-k, 1))`;
-      layer.append(body);
+      body.style.strokeWidth = `max(${thickness}px, 2px * var(--pg-k, 1))`;
+      bodies.append(body);
     }
-    if (layer) stage.after(layer);
+    // All casings below all bodies, so a partition never cuts a ring in two.
+    layer.append(bodies);
+    stage.after(layer);
   };
 }

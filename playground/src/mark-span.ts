@@ -36,9 +36,9 @@ export function commentStart(text: string): number {
  *
  * Null when `stale` (the drawing is not of the text in the editor, so its spans do not index it), on
  * a blank line or in a comment, except inside a wall (every line between its braces counts).
- * A caret in the line's indentation
- * or after its last character counts as on its first or last character, so a click in the margin of
- * a line names that line's statement. Otherwise the innermost span that holds the caret (start and
+ * A caret in the line's indentation or after its last character counts as on its first or last
+ * character, so a click in the margin of a line names that line's statement.
+ * Otherwise the innermost span that holds the caret (start and
  * end inclusive, so a caret just after a statement is on it): the shortest, and of two equally short
  * the later one, the statement the caret is at the start of.
  */
