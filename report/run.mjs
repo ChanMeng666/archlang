@@ -51,6 +51,31 @@ for (const curved of [true,false]) {
   });
 }
 
+const poche=svg=>svg.match(/class="poche" d="([^"]+)/)?.[1].split("Z").filter(Boolean);
+for(const order of ["ab","ba","a","b"]) {
+  const src=read("wells").replace(/(  void id=a.*\n)(  void id=b.*\n)/,
+    (_,a,b)=>[...order].map(k=>k==="a"?a:b).join(""));
+  test("wells-"+order,src,({node,d,mesh,flag,say,section})=>{
+    const slab=node("slab"), finish=node("floor");
+    const expected=(24540000-(order.includes("a")?5000000:0)-(order.includes("b")?1440000:0))*200;
+    say("voids",d.voids.map(v=>v.id),"slab",volume(slab),"finish",volume(finish),
+      "A",vertical(slab,2500,1000),"B",vertical(slab,2500,2600));
+    say("missed",mesh.assumptions.filter(a=>a.rule==="void-not-cut-non-rect").map(a=>a.id+"/"+a.value),
+      "section",poche(section()).slice(0,2));
+    flag("S1",volume(slab)!==expected||volume(finish)!==(expected/200-2040000)*5);
+  });
+}
+for(const head of [2800,2801]) {
+  test("head-"+head,read("clerestory").replace("2801",String(head)),({node,nodes,d,mesh,section,say,flag})=>{
+    const w=node("wall","w",undefined,0);
+    const glass=nodes.find(n=>n.part==="glass");
+    say("head",d.levels[0].windows[0].head,"wall",vertical(w,1500,0),"glass",glass?bounds(glass)[1]:"absent",
+      mesh.assumptions.filter(a=>a.id==="a"&&a.rule!=="window-inside-probe").map(a=>[a.rule,a.value]));
+    say("section",poche(section()).slice(1,3));
+    flag("W2",!glass || bounds(glass)[1][1]!==2800);
+  });
+}
+
 // Run all cases or a list of exact names.
 const filter=process.argv.slice(2);
 const selected=cases.filter(c=>!filter.length||filter.includes(c.name));

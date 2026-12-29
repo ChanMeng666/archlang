@@ -1,0 +1,10 @@
+plan "Test" {
+  section A (1500,-500)->(1500,4500) look east
+  level 0 height 3000 {
+    wall id=w exterior thickness 200 { (0,0) (3000,0) }
+    window id=a on w at 1500 width 900 sill 2740 head 2801
+  }
+  level 1 slab 200 {
+    wall id=w exterior thickness 200 { (0,0) (3000,0) }
+  }
+}

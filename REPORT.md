@@ -1,7 +1,7 @@
 # ArchLang 3D geometry audit
 
 Base `10a7d3bc9083014d91edd401111dfebcfe036de6`. Node 24.22.3, Linux.
-First checkpoint, 2 distinct regression plans, 1 affected by 1 confirmed fault.
+8 distinct regression plans, 4 affected by 3 confirmed faults.
 Counts cover the reproducible corpus, once per source, excluding exploratory edits.
 All inputs are original. No product changes.
 
@@ -19,7 +19,7 @@ uses per geometric edge within each shell and sums signed tetrahedral volumes pe
 edge-connected component with BigInt. Consistent winding plus a positive sum
 indicates outward normals for an embedded closed component. This cannot rule out
 self-intersections or overlaps between separate solids. Those need separate probes.
-So far 22 shells, 1,248 triangles, no failures in these three checks.
+So far 57 shells, 2,148 triangles, no failures in these three checks.
 
 ## Deduplication
 
@@ -29,7 +29,61 @@ W1 is new. RM9.644 addresses short window rails in the vertical direction
 (see the package changelog), RM9.666 concerns openings across wall segments
 and RM9.747 concerns section strokes. None covers radial frame depth.
 
+S1 is adjacent to RM9.644. Its recorded fix covers a void flush with or crossing
+a nonrectangular boundary. These two voids are strictly internal and disjoint.
+W2 is also adjacent to RM9.644. Reduced rails work on a short window until
+the head is clipped. RM9.670 concerns the count on the sheet, which is correct here.
+No matching open card found for either case.
+
 ## Confirmed
+
+### S1 · P2 · Two disjoint wells close each other on a nonrectangular floor
+
+[Minimal source](report/wells.arch) includes one room to check the finish too.
+Run `node --import tsx report/run.mjs wells-ab wells-ba wells-a wells-b`.
+The first two swap only the void declarations. A and B are vertical ray hits in
+the slab at (2500,1000) and (2500,2600). Empty means open.
+
+```text
+wells-ab voids ["a","b"] slab 3908000000 finish 87500000 A [] B [[-200,0]]
+wells-ba voids ["b","a"] slab 4420000000 finish 100300000 A [[-200,0]] B []
+wells-a voids ["a"] slab 3908000000 finish 87500000 A [] B [[-200,0]]
+wells-b voids ["b"] slab 4620000000 finish 105300000 A [[-200,0]] B []
+```
+
+Both probes should be open with both voids. [spec.llm.md](spec.llm.md) defines
+a void as “a hole in THIS storey's floor”. The L-shaped void has area
+3000 × 1000 + 1000 × 2000 = 5,000,000 mm². The square is 400 mm clear of both arms.
+For either order, (6200 × 4200 − 1000 × 1500 − 5,000,000 − 1200²) × 200 =
+**3,620,000,000** for the slab. The finish uses 6000 × 4000 instead and 5 mm
+thickness, giving **80,300,000**. The error fills 1.44 or 4 m² of floor.
+Section A at 1:50 shows only one gap, 103.213–123.213 or 131.213–155.213 on paper.
+Both should appear. The ledger reports `void-not-cut-non-rect` for b or for a#1 and a#2.
+
+[mesh/slab.ts](packages/archlang-3d/src/mesh/slab.ts) `voidPieces` uses
+`apart(box)` and `taken.push(box)` even after reconstructing the polygon with
+`unionRing`. This treats its empty notch as occupied. In reverse order
+`cutCell` falls back to testing cells that touch one another.
+
+### W2 · P2 · Raising a window head 1 mm removes the whole opening
+
+[Minimal source](report/clerestory.arch).
+Run `node --import tsx report/run.mjs head-2800 head-2801`.
+
+```text
+head-2800 head 2800 wall [[0,2740]] glass [2740,2800] [["window-rails-reduced",29.5]]
+head-2801 head 2801 wall [[0,2800]] glass absent [["opening-omitted-at-slab-above",{"omitted":"no room over the sill","sill_mm":2740,"top_mm":2800}]]
+```
+
+The first head in each row comes from `describe`. The slab underside is
+3000 − 200 = 2800, so min(head,2800) − 2740 = **60 mm** for both.
+Section A at 1:50 has a 93.575 − 92.375 = 1.2 mm paper gap in the control
+and 90.5 − 90.5 = 0 in the other. The wall gains 900 × 200 × 60 mm³.
+The package's [short-window fix](packages/archlang-3d/CHANGELOG.md) says
+“Short window rails leave room for glass.” Two 29.5 mm rails and 1 mm of glass fit.
+In [mesh/build.ts](packages/archlang-3d/src/mesh/build.ts) `levelNodes` →
+`lowered` requires more than two full 40 mm rails when clipping. It closes
+the opening before the adaptive `railHeight` branch runs.
 
 ### W1 · P3 · A curved window frame sticks through both faces of a thin wall
 
