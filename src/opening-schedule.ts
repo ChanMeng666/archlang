@@ -228,8 +228,9 @@ export function openingTypeRows(elements: readonly ResolvedElement[]): OpeningRo
 /**
  * The steps {@link exteriorDoorCells} charges before it probes: an upper bound on the ring reads
  * `connectorConnection` makes for each door on an exterior wall, at {@link RING_READS_PER_STEP}, plus
- * one scan of the storey. Per room of `e` ring points and per door: the edge-touch tests, twice
- * (`roomsAtPoint`, and `doorConnections` when the faces decide nothing), `2e`; on each of the two
+ * one scan of the storey. Per room of `e` ring points and per door: the centre edge test and
+ * at most one crossing scan per side (`firstFloor`), `3e`, and two containment tests
+ * at the original tolerance, `4e`; on each of the two
  * faces a containment test (`2e`), the ring (`e`) and, on each leg of the face path, `e` crossing
  * tests, a sort of at most `2e + 2` cuts (counted as their square) and a containment test (`2e`)
  * per piece between cuts, at most `2e + 1` of them: `2(16e² + 25e + 8)`; and the face bookkeeping, `4`.
@@ -244,7 +245,7 @@ export function exteriorDoorCellSteps(elements: readonly ResolvedElement[]): num
   for (const e of elements) {
     if (e.kind === "room") {
       const n = e.poly?.length ?? 4;
-      reads += 32 * n * n + 52 * n + 20;
+      reads += 32 * n * n + 57 * n + 20;
       rooms++;
     } else if (e.kind === "door" && e.host?.category === "exterior") doors++;
   }
