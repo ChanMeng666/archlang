@@ -2,7 +2,7 @@
 
 import { expectationTargetHint } from "./expectation-hint.js";
 import { EXPECTABLE_CODES, expectationTargets, INELIGIBLE_WARNINGS, NON_ELEMENT_CODES } from "./expectation-targets.js";
-import { ECHO_NAME_MAX, echoName } from "./element-name.js";
+import { echoName } from "./element-name.js";
 import { COMPONENT_KEEP_REFUSED, mayStandInComponent } from "./keep-forms.js";
 import type { LexResult, Token } from "./lexer.js";
 import { describeToken as describe, IMPERIAL_FORMS, lex, lexUnmemoised } from "./lexer.js";
@@ -2216,9 +2216,7 @@ class Parser {
       span: { start: t.start, end: t.end },
       hints: [
         local
-          ? name.length > ECHO_NAME_MAX
-            ? "Use a short local name without dots."
-            : `Local names cannot contain dots. Use "${name}" directly.`
+          ? `Use ${echoName(name) === name ? `"${name}" directly as a` : "a short"} local name without dots.`
           : `declare it as "${name}" and address it from outside as "<instance>.${name}"`,
       ],
     });

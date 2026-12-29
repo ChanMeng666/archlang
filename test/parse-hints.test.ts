@@ -353,7 +353,7 @@ describe("declaration names and parameter scopes (RM9.632)", () => {
       {
         code: "E_DOTTED_DECL",
         span: { start, end: start + 3 },
-        hints: ['Local names cannot contain dots. Use "x" directly.'],
+        hints: ['Use "x" directly as a local name without dots.'],
       },
     ]);
     const { hints, span } = diagnostics[0]!;
