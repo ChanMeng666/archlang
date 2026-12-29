@@ -7,7 +7,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { type DoorSwing, type RDoor, doorLeaves, lint, lintWithCoverage, resolvePlan } from "../src/index.js";
 import { withTmpDir } from "./helpers/tmp.js";
 // @ts-expect-error Plain Node recipe outside the TypeScript program.
@@ -217,18 +217,27 @@ it("uses the centre on the skipped floor, including its boundary but excluding t
   expect(dishwasherDoor(turned, 1, "a.dw", 500)).toMatchObject(unknownFront);
 });
 
-it("declines an unread front at both the storey and plan work limits", () => {
+describe("declines an unread front at both the storey and plan work limits", () => {
   // All the backs face the wall. 4500 pieces x 4000 segments exhaust the storey
   // allowance and, on two storeys, leave too little for the second floor's check.
   const points = Array.from({ length: 4001 }, (_, i) => `(${i * 1000},-50)`).join(" ");
   const wall = `wall interior id=w thickness 100 { ${points} }`;
   const last = "furniture dishwasher id=dw at (3600000,0)";
   const crowd = `${wall}\n for i in 0..4499 { furniture dishwasher at (i*800,0) }\n ${last}`;
-  expect(dishwasherDoor(plan(`${wall}\n ${last}`), 1, "dw", 500).open.status).toBe("clear");
-  expect(dishwasherDoor(plan(crowd), 1, "dw", 500)).toMatchObject(unknownFront);
-  const pair = plan(`level 1 { ${crowd} }\n level 2 { ${wall}\n ${last} }`);
-  expect(dishwasherDoor(pair, 2, "dw", 500)).toMatchObject(unknownFront);
-}, 30_000);
+
+  it("reads the front without the crowd", () => {
+    expect(dishwasherDoor(plan(`${wall}\n ${last}`), 1, "dw", 500).open.status).toBe("clear");
+  }, 30_000);
+
+  it("declines it past the storey limit", () => {
+    expect(dishwasherDoor(plan(crowd), 1, "dw", 500)).toMatchObject(unknownFront);
+  }, 30_000);
+
+  it("declines it on the second storey past the plan limit", () => {
+    const pair = plan(`level 1 { ${crowd} }\n level 2 { ${wall}\n ${last} }`);
+    expect(dishwasherDoor(pair, 2, "dw", 500)).toMatchObject(unknownFront);
+  }, 30_000);
+});
 
 it("declines a corner with two walls and a centered piece, but accepts an explicit front", () => {
   const corner = placed("in r anchor bottom-left");

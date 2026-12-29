@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- In the repository only: the escaping tests scale their timeouts with the number of random inputs.
+  Long coverage tests run in batches or yield between inputs. The gate's real Vitest test now
+  reports a missing local runner and the install command before it creates a temporary repository.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
