@@ -4,8 +4,7 @@
  * towards the wing. The two roofs give the line and its end. The walls on THIS floor say how
  * much can show. No evidence, no extension. Openings leave a wall's two faces in place.
  *
- * Keep the room reading separate. A pair of piers, a gable end or a possible court can
- * limit extra ink without saying that the floor a room already covers is outside.
+ * These spans can only extend a ridge. Wall readings never shorten the room runs.
  *
  * Called under the overlay's step meter. Prepay the per-point lists and sorts, then charge
  * a possible court's boundary comparison before reading either ring again.
@@ -19,8 +18,6 @@ type Span = [number, number];
 
 export interface WingFloor {
   spans: Span[];
-  /** Only a proven exclusion can take anything away from a room. */
-  outside?: Span;
 }
 
 interface Section {
@@ -83,11 +80,7 @@ export function wingFloor(
   let closedWalls = 0;
   let crossings = 0;
   let before = 0;
-  let onLine: Span | undefined;
-  let multiple = false;
-  let front: { x: number; y: number; t: number; half: number } | undefined;
   let sloping = false;
-  let outside: Span | undefined;
   // A loose wall stops the extension on the side away from the main ridge.
   const stop = (u: number, v: number): void => {
     if (u <= main) lo = Math.max(lo, v);
@@ -116,14 +109,8 @@ export function wingFloor(
       const v = b[along];
       if (x === y) {
         const span: Span = [Math.min(u, v), Math.max(u, v)];
-        if (Math.abs(x) <= half) {
-          stop(span[0] - half, span[1] + half);
-          // A ridge directly down an exterior wall does not stand on the room's floor.
-          if (closed && x === 0) {
-            multiple ||= !!onLine;
-            onLine = span;
-          }
-        } else if (!closed) sides[x < 0 ? 0 : 1].push([x, ...span]);
+        if (Math.abs(x) <= half) stop(span[0] - half, span[1] + half);
+        else if (!closed) sides[x < 0 ? 0 : 1].push([x, ...span]);
         continue;
       }
       // A lone sloping front has two known offsets only well away from its ends.
@@ -141,7 +128,6 @@ export function wingFloor(
           crossings++;
           if (t < main) before++;
         }
-        if (x < 0 && y > 0 && u === v) front = { x, y, t, half };
       } else {
         // Remember both hands and the greatest thickness, independent of declaration order.
         const side = fronts.get(t);
@@ -155,8 +141,7 @@ export function wingFloor(
   // With every end joined in pairs and one crossing on either side, the section
   // itself closes the floor. The two shoulders of a T are not a front across it.
   if (sloping && (closedWalls > 0 || crossings !== 1)) return undefined;
-  if (closedWalls === 1 && !multiple) outside = onLine;
-  const floor = (): WingFloor => ({ spans: hi > lo ? [[lo, hi]] : [], outside });
+  const floor = (): WingFloor => ({ spans: hi > lo ? [[lo, hi]] : [] });
   if (lo >= hi) return floor();
   if (!closedWalls && crossings === 2 && before === 1 && pairedEnds(walls)) return floor();
   for (const [t, { hands, half }] of fronts) if (hands === 3) stop(t - half, t + half);
@@ -180,12 +165,8 @@ export function wingFloor(
     if (start < main && main < end) shell = [start, end];
     previous = s;
   }
-  // A real front can also limit a room when it joins both gables, or when
-  // both its returns reach the same exterior wall, enclosing a loggia.
-  const barrier = crossings === 1 ? front : undefined;
   if (!shell) {
     // Only continuous gables on both sides certify a run. A stub past a gap adds nothing.
-    let full = !closedWalls;
     for (const side of sides) {
       side.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
       let found = false;
@@ -196,42 +177,13 @@ export function wingFloor(
         if (start > main || end < main) continue;
         if (found) return undefined;
         found = true;
-        if (barrier) full &&= barrier.x <= x && x <= barrier.y && start <= barrier.t && barrier.t <= end;
         lo = Math.max(lo, start);
         hi = Math.min(hi, end);
       }
       if (!found) return undefined;
     }
-    if (full && barrier)
-      outside = barrier.t < main ? [-Infinity, barrier.t + barrier.half] : [barrier.t - barrier.half, Infinity];
     for (const s of sections) stop(s.start - s.wall.thickness / 2, s.end + s.wall.thickness / 2);
     return floor();
-  }
-  if (barrier && !outside && closedWalls === 1 && sections.length === 1) {
-    const { x, y, t, half } = barrier;
-    const { start, end, wall } = sections[0]!;
-    const edge = t < main ? start : end;
-    const a = Math.min(edge, t);
-    const b = Math.max(edge, t);
-    // A short loose wall inside the ring is insufficient. Check both returns
-    // and the actual segment at their feet, including when written separately.
-    if (
-      t > start &&
-      t < end &&
-      sides.every((side, i) => side.some(([d, u, v]) => d === (i === 0 ? x : y) && u === a && v === b))
-    ) {
-      chargeSteps(wall.points.length);
-      const acrossBoth = wall.points.some((p, i, points) => {
-        const q = points[(i + 1) % points.length]!;
-        return (
-          p[along] === edge &&
-          q[along] === edge &&
-          Math.min(p[across], q[across]) <= at + x &&
-          Math.max(p[across], q[across]) >= at + y
-        );
-      });
-      if (acrossBoth) outside = t < main ? [edge, t + half] : [t - half, edge];
-    }
   }
   lo = Math.max(lo, shell[0]);
   hi = Math.min(hi, shell[1]);
@@ -241,5 +193,5 @@ export function wingFloor(
     lo = Math.max(lo, v);
   }
   if (lo < hi) out.push([lo, hi]);
-  return { spans: out, outside };
+  return { spans: out };
 }

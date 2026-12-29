@@ -10,6 +10,11 @@ import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint, resolvePlan } from "../src/index.js";
 import { drawBudgetDiagnostic, MAX_DRAW_UNITS } from "../src/draw-budget.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
+import { joinedOf } from "../src/analyze/carried-roof.js";
+import { headroomCaps, measureHeadroom } from "../src/analyze/headroom.js";
+import { roofValleys } from "../src/analyze/roof-valleys.js";
+import { dashedPattern } from "../src/elements/glyph-lib.js";
+import { roomRing } from "../src/geometry/room-ring.js";
 import { wingFloor } from "../src/geometry/wing-ridge.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { headroomLayer, MAX_HEADROOM_LABEL_WORK } from "../src/overlays/headroom.js";
@@ -546,6 +551,7 @@ suite("a wing's ridge over the floor in no room (RM9.305, RM9.666)", () => {
     // A front set back between the gables: what lies past it is outside, however far the gables go on.
     ["a front set back", `${LONG}\n    ${OPEN(FRONT)}`, [[4650, 5500]]],
     ["the same, the room up to it", `${LONG}\n    ${OPEN(FRONT)}`, [[4650, 5500]], 4500],
+    // At 4499 the room end still lies in the wall. The ordinary end cut on main also gives 4650.
     ["the same, the room a millimetre past it", `${LONG}\n    ${OPEN(FRONT)}`, [[4650, 5500]], 4499],
     ["two fronts", `${LONG}\n    ${OPEN(FRONT)}\n    ${OPEN("(0,4000) (10000,4000)")}`, [[4650, 5500]]],
     ["a front that ends on the ridge", `${LONG}\n    ${OPEN("(0,4500) (4500,4500)")}`, [[4650, 5500]]],
@@ -566,7 +572,7 @@ suite("a wing's ridge over the floor in no room (RM9.305, RM9.666)", () => {
     ["a loose pier to one side", BOX + "\n" + OPEN("(6000,5100) (6200,5100)"), [[4150, 5500]]],
     ["a front exactly at the end", LONG + OPEN("(0,5350) (10000,5350)"), []],
     ["a front a millimetre clear", LONG + OPEN("(0,5349) (10000,5349)"), [[5499, 5500]]],
-    ["the room drawn through the front", LONG + OPEN(FRONT), [[4650, 5500]], 4000],
+    ["the room drawn through the front", LONG + OPEN(FRONT), [[4000, 5500]], 4000],
     ["a ring with two stubs in front", `${BOX}\n    ${STUBS}`, [[4150, 5500]]],
     ["four walls with two stubs in front", `${without()}\n    ${STUBS}`, [[4150, 5500]]],
     [
@@ -625,12 +631,6 @@ suite("a wing's ridge over the floor in no room (RM9.305, RM9.666)", () => {
     }
   });
 
-  it.each(TURNS)("does not put the ridge back through a wall when the room follows it, %s", (_, turn) => {
-    const src = plan(BOX, 4000).replaceAll("(10000,4000) (10000,9000)", "(4500,4000) (4500,9000)");
-    const [ux] = turn(1, 0);
-    expect(ridges(turnedPlan(src, turn), 2).filter(([a, b, c, d]) => (ux === 0 ? b === d : a === c))).toEqual([]);
-  });
-
   const house = "(0,3000) (10000,3000) (10000,11000) (0,11000)";
   const wing = "(2000,-2000) (7000,-2000) (7000,3000) (2000,3000)";
   const joined = "(0,3000) (2000,3000) (2000,-2000) (7000,-2000) (7000,3000) (10000,3000) (10000,11000) (0,11000)";
@@ -652,6 +652,11 @@ suite("a wing's ridge over the floor in no room (RM9.305, RM9.666)", () => {
       )
       .sort((a, b) => a[0]! - b[0]!);
   };
+
+  it.each(TURNS)("keeps a room edge even along a closed exterior wall, %s", (_, turn) => {
+    const src = plan(BOX, 4000).replaceAll("(10000,4000) (10000,9000)", "(4500,4000) (4500,9000)");
+    expect(runs(src, turn)).toEqual([[4000, 5500]]);
+  });
 
   it.each(TURNS)("keeps the T's neck with separate walls or one ring, %s", (_, turn) => {
     const back = upperRoom("(0,5000) (10000,5000) (10000,9000) (0,9000)");
@@ -693,9 +698,9 @@ suite("a wing's ridge over the floor in no room (RM9.305, RM9.666)", () => {
     }
   });
 
-  it("only cuts back a room at a proven loggia, not at a loose pier", () => {
+  it("keeps the room run across both a loggia and a loose pier", () => {
     for (const walls of [loggia.map(OPEN).join(""), OPEN("(4000,4000) (4000,5000) (5000,5000) (5000,4000)")]) {
-      expect(runs(plan(BOX + "\n" + walls, 4000), TURNS[0]![1])).toEqual([[5150, 5500]]);
+      expect(runs(plan(BOX + "\n" + walls, 4000), TURNS[0]![1])).toEqual([[4150, 5500]]);
     }
     expect(runs(plan(BOX + "\n" + OPEN(loggia[1]!), 4000), TURNS[0]![1])).toEqual([[4150, 5500]]);
   });
@@ -733,9 +738,95 @@ suite("a wing's ridge over the floor in no room (RM9.305, RM9.666)", () => {
     expect(runs(plan(walls, 4000), TURNS[0]![1])).toEqual([[4150, 5500]]);
   });
 
-  // Generate room intervals independently of the overlay. On main each room below spans the
-  // wing from its written end (plus half a wall there, if any) to the valley at 5500.
-  // Labels stand off the section. A full front across both gables is the only outside cut.
+  const occupiedRecess = (left = 4000, back = 5000) => {
+    const inside = `(${left},4000) (${left},${back}) (5000,${back}) (5000,4000)`;
+    const around = `(0,4000) ${inside} (10000,4000) (10000,9000) (0,9000)`;
+    const walls = ends(inside).slice(0, 3).join("");
+    return attic(BOX + "\n" + walls, upperRoom(inside, `(${left},4500)`) + upperRoom(around));
+  };
+  const splitFront = (front = FRONT, gap = 1000) =>
+    plan(LONG + OPEN(front) + OPEN(`(0,3500) (${4500 - gap},3500)`) + OPEN(`(${4500 + gap},3500) (10000,3500)`), 3500);
+  const alongRing = (outer: string, near = 4300, far = 5000) =>
+    plan(outer + "\n" + ring(`(4500,${near}) (5500,${near}) (5500,${far}) (4500,${far})`), 4000);
+
+  it.each(TURNS)("keeps the room inside three walls and the attic around it, %s", (_, turn) => {
+    expect(runs(occupiedRecess(), turn)).toEqual([[4150, 5500]]);
+  });
+
+  it.each(TURNS)("keeps the room through a front behind two separate wall fragments, %s", (_, turn) => {
+    expect(runs(splitFront(), turn)).toEqual([[3500, 5500]]);
+  });
+
+  it.each(TURNS)("keeps the room along an inner ring with either spelling of the outer walls, %s", (_, turn) => {
+    for (const outer of [without(), BOX]) expect(runs(alongRing(outer), turn)).toEqual([[4150, 5500]]);
+  });
+
+  // The room-only algorithm from main (9ab95f778), restricted to plan()'s single wing.
+  // Use its carried patches, half-open crossings, union and ordinary page cuts. Never
+  // consult wingFloor or the overlay under test to decide which intervals to keep.
+  function mainRoomRuns(src: string, turn: (typeof TURNS)[number][1]): [number, number][] {
+    const source = turnedPlan(src, turn);
+    const page = pageOf(source, 2);
+    const plans = resolvePlan(source).levels.map((l) => l.ir);
+    const upper = plans[1]!;
+    const rooms = upper.elements.filter((e): e is RRoom => e.kind === "room");
+    const measured = measureHeadroom(plans, headroomCaps(plans))[1]!;
+    const joined = roofValleys(plans[0]!).surfaces;
+    const [dx, dy] = turn(0, 1);
+    const along = dx === 0 ? "y" : "x";
+    const across = dx === 0 ? "x" : "y";
+    const axis = dx === 0 ? 1 : 0;
+    const spans: [number, number][] = [];
+    let at: number | undefined;
+    measured.forEach((m, k) => {
+      const ring = roomRing(rooms[k]!);
+      for (const c of m.under ?? []) {
+        const wings = new Set((joinedOf(c)?.faces ?? []).map(({ of }) => of));
+        wings.delete(c.roof);
+        for (const surfaces of [c.roof.surfaces, ...Array.from(wings, (w) => joined.get(w))]) {
+          const ridge = surfaces?.find((s) => s.kind === "roof" && s.ridge)?.ridge;
+          if (!ridge || ridge[0][across] !== ridge[1][across]) continue;
+          const [a, b] = ridge;
+          at = a[across];
+          const lo = Math.max(Math.min(a[along], b[along]), c.box[axis]!);
+          const hi = Math.min(Math.max(a[along], b[along]), c.box[axis + 2]!);
+          const cuts: number[] = [];
+          for (const [i, p] of ring.entries()) {
+            const q = ring[(i + 1) % ring.length]!;
+            if (p[across] > at !== q[across] > at)
+              cuts.push(p[along] + ((at - p[across]) * (q[along] - p[along])) / (q[across] - p[across]));
+          }
+          cuts.sort((u, v) => u - v);
+          for (let j = 0; j + 1 < cuts.length; j += 2) {
+            const [u, v] = [Math.max(cuts[j]!, lo), Math.min(cuts[j + 1]!, hi)];
+            if (v > u) spans.push([u, v]);
+          }
+        }
+      }
+    });
+    if (at === undefined) throw new Error(source);
+    const runs: [number, number][] = [];
+    for (const [u, v] of spans.sort((a, b) => a[0] - b[0])) {
+      const last = runs.at(-1);
+      if (last && u <= last[1]) last[1] = Math.max(last[1], v);
+      else runs.push([u, v]);
+    }
+    const cut = ridgeCutter(upper, page.nodes, dashedPattern(page.sizes)[0], () => true);
+    const lineAt = at;
+    const point = (t: number) => (along === "x" ? { x: t, y: lineAt } : { x: lineAt, y: t });
+    const visible: [number, number][] = [];
+    for (const [u, v] of runs) {
+      if (v - u < 0.01) continue;
+      const pieces = cut({ a: point(u), b: point(v) });
+      if (!pieces) throw new Error(source);
+      for (const [a, b] of pieces) {
+        const sign = dx || dy;
+        visible.push(sign > 0 ? [a[along], b[along]] : [-b[along], -a[along]]);
+      }
+    }
+    return visible.sort((a, b) => a[0] - b[0]);
+  }
+
   function sampleWings(seed: number, count: number) {
     const pick = (n: number): number => {
       seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
@@ -750,46 +841,46 @@ suite("a wing's ridge over the floor in no room (RM9.305, RM9.666)", () => {
       const gap = OPEN(`(0,${shoulder}) (${l},${shoulder})`) + OPEN(`(${r},${shoulder}) (10000,${shoulder})`);
       const shape = `(0,${shoulder}) (${l},${shoulder}) (${l},${front}) (${r},${front}) (${r},${shoulder}) (10000,${shoulder}) (10000,9000) (0,9000)`;
       const turn = TURNS[pick(TURNS.length)]![1];
-      switch (i % 6) {
+      switch (i % 9) {
         case 0: {
           // Omit the back. There is no closed-loop shortcut to preserving this room.
           const sides = ends(shape);
           sides.splice(6, 1);
-          return { src: attic(sides.join(""), upperRoom(shape)), turn, start: front + 150 };
+          return { src: attic(sides.join(""), upperRoom(shape)), turn };
         }
         case 1: {
           const walls = ring(house) + ring(wing).replace("thickness 300", `thickness ${2 * half}`);
-          return { src: attic(walls, upperRoom(house) + upperRoom(wing, "(3000,1000)")), turn, start: -2000 + half };
+          return { src: attic(walls, upperRoom(house) + upperRoom(wing, "(3000,1000)")), turn };
         }
         case 2:
-          return { src: plan(LONG + gap, front), turn, start: front };
+          return { src: plan(LONG + gap, front), turn };
         case 3:
-          return { src: plan(BOX + "\n" + OPEN(`(${l},${shoulder}) (${r},${shoulder})`), 4000), turn, start: 4150 };
+          return { src: plan(BOX + "\n" + OPEN(`(${l},${shoulder}) (${r},${shoulder})`), 4000), turn };
         case 4:
-          return { src: plan(BOX, shoulder), turn, start: shoulder, extended: 4150 };
+          return { src: plan(BOX, shoulder), turn, extendsRoom: true };
+        case 5:
+          return { src: plan(LONG + OPEN(`(0,${shoulder}) (10000,${shoulder})`), front), turn };
+        case 6:
+          return { src: occupiedRecess(3700 + pick(301), 4700 + pick(500)), turn };
+        case 7:
+          return { src: splitFront(`(0,${shoulder}) (10000,${shoulder})`, 300 + pick(2000)), turn };
         default:
-          return {
-            src: plan(LONG + OPEN(`(0,${shoulder}) (10000,${shoulder})`), front),
-            turn,
-            start: front,
-            inside: shoulder + 150,
-          };
+          return { src: alongRing(without(), 4200 + pick(300), 4800 + pick(450)), turn };
       }
     });
   }
 
-  it("contains every generated in-room ridge interval from main", () => {
-    const samples = sampleWings(9666, 60);
-    for (const { src, turn, start, inside, extended } of samples) {
-      const got = runs(src, turn);
+  it.each(sampleWings(9666, 90))("contains every room interval from main, wing %#", ({ src, turn, extendsRoom }) => {
+    const original = mainRoomRuns(src, turn);
+    const got = runs(src, turn);
+    expect(original.length, src).toBeGreaterThan(0);
+    for (const [u, v] of original)
       expect(
-        got.some(([a, b]) => a! <= (inside ?? start) && b! >= 5500),
+        got.some(([a, b]) => a! <= u && b! >= v),
         src,
       ).toBe(true);
-      if (inside !== undefined) expect(got, src).toEqual([[inside, 5500]]);
-      if (extended !== undefined) expect(got, src).toEqual([[extended, 5500]]);
-    }
-    expect(samples).toHaveLength(60);
+    if (extendsRoom) expect(got, src).toEqual(mainRoomRuns(plan(BOX, 4000), turn));
+    else expect(got, src).toEqual(original);
   });
 
   it("pays for the wall reading before reading the first point", () => {
@@ -798,7 +889,7 @@ suite("a wing's ridge over the floor in no room (RM9.305, RM9.666)", () => {
     // Two wall reads, then four points at 12 + 4 * ceil(log2(4 + 1)).
     expect(withStepMeter(MAX_EVAL_STEPS - 98, read)).toEqual({
       used: MAX_EVAL_STEPS,
-      value: { spans: [[4150, 5500]], outside: undefined },
+      value: { spans: [[4150, 5500]] },
     });
     let touched = false;
     const points = new Proxy(wall.points, {

@@ -69,7 +69,7 @@ import { isOpenAirForHeadroom } from "../analyze/room-kind-checks.js";
 import { ceilingOf } from "../ir/side-table-reads.js";
 import { pushAll } from "../many.js";
 import { fmtMessage } from "../num-format.js";
-import { wingFloor, type WingFloor } from "../geometry/wing-ridge.js";
+import { wingFloor } from "../geometry/wing-ridge.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { arcExtremes, arcSteps } from "../geometry/arc.js";
 import { arcFromPrimitive } from "../geometry/arc-primitive.js";
@@ -696,9 +696,8 @@ interface AtticRidge {
   spans: Run[];
   additions?: Run[];
 }
-interface Extension extends AtticRidge, WingFloor {
+interface Extension extends AtticRidge {
   roof: RRoof;
-  main: RRoof;
 }
 
 /**
@@ -753,7 +752,7 @@ function ridgeExtensions(irs: readonly ResolvedPlan[], surfacesOn: SurfacesOn) {
           hi = Math.min(hi, Math.max(a[along], b[along]));
           if (hi <= lo) continue;
           const floor = wingFloor(ir.walls, along, at, main[0][along], lo, hi);
-          if (floor) out.push({ roof, main: carried.roof, along, at, ...floor });
+          if (floor) out.push({ roof, along, at, ...floor });
         }
       }
       return out;
@@ -784,29 +783,15 @@ function carriedRidges(
   takeEdge: (count?: number) => boolean,
 ): PageRidge[] {
   const by = new Map<RRoof, AtticRidge>();
-  // Start with exactly the room runs. A guessed limit, even one between two
-  // apparent fronts, applies only to extra ink. Keep proven exclusions local
-  // to the joined end, since one wing can link two different houses.
-  const outside = new Map<RRoof, Map<RRoof, [number, number]>>();
-  for (const e of extensions) {
-    if (!e.outside) continue;
-    const cuts = outside.get(e.main) ?? new Map<RRoof, [number, number]>();
-    cuts.set(e.roof, e.outside);
-    outside.set(e.main, cuts);
-  }
+  // Read every room before adding any spans inferred from the walls.
   measured.forEach((m, k) => {
     const ring = roomRing(rooms[k]!);
     const extent = boxOf(ring);
     const over = (m.under ?? []).flatMap((c) => [
-      { roof: c.roof, box: c.box, ridge: ridgeOf(c.roof.surfaces), excluded: undefined },
-      ...wingsIn(c).map((roof) => ({
-        roof,
-        box: c.box,
-        ridge: ridgeOf(surfacesOn(c.from).get(roof)),
-        excluded: outside.get(c.roof)?.get(roof),
-      })),
+      { roof: c.roof, box: c.box, ridge: ridgeOf(c.roof.surfaces) },
+      ...wingsIn(c).map((roof) => ({ roof, box: c.box, ridge: ridgeOf(surfacesOn(c.from).get(roof)) })),
     ]);
-    for (const { roof, box, ridge, excluded } of over) {
+    for (const { roof, box, ridge } of over) {
       if (!ridge) continue;
       const [a, b] = ridge;
       const along = a.y === b.y ? "x" : a.x === b.x ? "y" : undefined;
@@ -824,17 +809,7 @@ function carriedRidges(
       const hi = Math.min(Math.max(a[along], b[along]), box[ax + 2]!);
       const keep = (a: number, b: number): void => {
         const [u, v] = [Math.max(a, lo), Math.min(b, hi)];
-        if (v <= u) return;
-        if (!excluded || v <= excluded[0] || u >= excluded[1]) held.spans.push([u, v]);
-        else {
-          // A split needs one extra interval. With no budget, keep the room.
-          if (u < excluded[0] && v > excluded[1] && !takeEdge()) {
-            held.spans.push([u, v]);
-            return;
-          }
-          if (u < excluded[0]) held.spans.push([u, excluded[0]]);
-          if (v > excluded[1]) held.spans.push([excluded[1], v]);
-        }
+        if (v > u) held.spans.push([u, v]);
       };
       const cuts: number[] = [];
       ring.forEach((p, i) => {

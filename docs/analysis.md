@@ -1909,10 +1909,9 @@ high the roof stands above the room.
   gap in the extension.
 
   With only two straight gables, the line can extend as far as both gables run. Wall fragments on opposite
-  sides of a gap can limit the extension to the inner face of the thickest fragment on that line. They
-  cannot shorten a room's ridge. A room drawn through a front joining both gables or into a loggia with
-  both returns on the outer wall stops at the inner face. A stretch down the centre of a closed exterior
-  wall is left out.
+  sides of a gap can limit the extension to the inner face of the thickest fragment on that line.
+  The overlay keeps the ridge over each room even when the room crosses a front wall or follows
+  an exterior wall along the ridge.
 
   There is no extension if the attic has its own roof (even an outline), a curved exterior wall or a
   sloping exterior corner. A slanting exterior wall also prevents the extension except for one straight
