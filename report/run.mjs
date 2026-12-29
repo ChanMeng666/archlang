@@ -36,6 +36,28 @@ for (const fixed of [false, true]) {
     return { levels, hint: w.hints[0] };
   });
 }
+const front = entry.match(/    wall[^]*?width 1000\n/)[0];
+for (const [from, to, broken, fixed] of [[-1,7,"ddu","udu"],[7,-1,"duu","dud"]]) {
+  const template = from === -1 ? entry : entry.replace(front,"").replace("level 7 {", "level 7 {\n"+front);
+  for (const dirs of [broken, fixed]) {
+    let i=0;
+    const p = template.replace(/dir (up|down)/g, () => dirs[i++] === "u" ? "dir up" : "dir down");
+    check("entry", "entrance on "+from+" "+dirs, p, (d,ws)=>{
+      const entrance = d.levels.find(l=>l.level===from).access.rooms[0];
+      assert.equal(entrance.reachable,true);
+      assert.equal(entrance.depthFromEntrance,1);
+      if (dirs===fixed) {
+        assert.deepEqual(d.vertical.reachable_levels,[-1,2,7]);
+        return assert.deepEqual(ws,[]);
+      }
+      const far = ws.find(w=>w.level===to && w.code==="W_NO_ENTRANCE");
+      assert.deepEqual(d.vertical.reachable_levels,[from]);
+      assert(far.message.includes("room nobody can walk to on level "+from));
+      return {entrance, message:far.message,hint:far.hints[0]};
+    });
+  }
+}
+
 const car = source("car");
 const run = "elevator id=e at (0,0) size 1500x1800";
 check("car", "original", car, (_, warnings) => {

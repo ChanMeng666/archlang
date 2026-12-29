@@ -9,7 +9,7 @@ npm run build
 node report/run.mjs
 ```
 
-**365 distinct plans, 14 affected, 10 findings.** The counts cover the reproducible set, including
+**369 distinct plans, 16 affected, 10 findings.** The counts cover the reproducible set, including
 controls and attempted edits. A rejected edit counts as a trial. Its bad advice counts against
 the original plan once. Replays, CLI cross-checks and exploratory drafts add no cases.
 The runner uses seed 40 and checks the observed baseline. On a changed build a failure can
@@ -109,7 +109,8 @@ Writing 1500 on both stops also reveals the warning.
 beyond the head as wide as the flight and as deep”. The lower 1500 mm flight
 ends at y = 1500. Its landing [0,1500] × [0,1500] overlaps the hole by 200 × 500 mm.
 The upper 900 mm flight occupies x = 300…1200. Its narrower band cannot clear
-the lower flight's arrival. At minimum, report the conflict consistently.
+the lower flight's arrival. The [changelog](CHANGELOG.md#L426-L428) explicitly says
+“`W_STAIR_HEAD_VOID` checks the width of the flight arriving from below.”
 
 **Trace and overlap.** [stair-facts.ts](src/lint/stair-facts.ts), `landingsOf`, merges
 coincident heads by rectangle and side alone. It keeps the arriving width only
