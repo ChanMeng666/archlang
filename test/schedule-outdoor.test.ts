@@ -179,19 +179,22 @@ describe("the table's shapes", () => {
   });
 });
 
-it("matches every printed outdoor subtotal and total on seeded overlapping lots", () => {
-  const random = rng(9104);
+describe("outdoor totals on seeded overlapping lots", () => {
   const valid = new Ajv2020().compile(JSON.parse(readFileSync("schemas/schedule-outdoor-totals.schema.json", "utf8")));
-  expect(valid({ groups: [], total_m2: 0 })).toBe(true);
-  expect(valid({ groups: [] })).toBe(false);
-  expect(valid({ groups: [{ name: "A", count: 1 }], total_m2: 1 })).toBe(false);
+  it("requires a total and a subtotal for every group in the schema", () => {
+    expect(valid({ groups: [], total_m2: 0 })).toBe(true);
+    expect(valid({ groups: [] })).toBe(false);
+    expect(valid({ groups: [{ name: "A", count: 1 }], total_m2: 1 })).toBe(false);
+  });
 
-  for (let i = 0; i < 32; i++) {
+  const random = rng(9104);
+  const dimension = () => 100 + Math.floor(random() * 9000);
+  const lots = Array.from({ length: 32 }, (_, i) => ({
+    grouped: i % 2 === 0,
+    sizes: Array.from({ length: 6 }, () => [dimension(), dimension()] as const),
+  }));
+  it.each(lots)("matches every printed SUBTOTAL and TOTAL on lot %#", ({ sizes, grouped }) => {
     // All share a corner. Use integer mm² to round each rectangle independently to hundredths.
-    const sizes = Array.from(
-      { length: 6 },
-      () => [100 + Math.floor(random() * 9000), 100 + Math.floor(random() * 9000)] as const,
-    );
     const size = (j: number) => `at (0,0) size ${sizes[j]!.join("x")}`;
     const cents = sizes.map(([w, h]) => Math.floor((w * h + 5000) / 10000));
     const sum = (...ids: number[]) => ids.reduce((s, j) => s + cents[j]!, 0) / 100;
@@ -200,7 +203,6 @@ it("matches every printed outdoor subtotal and total on seeded overlapping lots"
       outdoor paving ${size(2)} label "庭院"`;
     const second = `outdoor patio ${size(3)} label ""
       outdoor patio ${size(4)} label "庭院"`;
-    const grouped = i % 2 === 0;
     const source = `plan "Lot" {
       grid 0
       schedule outdoor
@@ -231,7 +233,7 @@ it("matches every printed outdoor subtotal and total on seeded overlapping lots"
       "TOTAL",
       totals.total_m2.toFixed(2),
     ]);
-  }
+  });
 });
 
 describe("rooms, openings and outdoor tables together", () => {
