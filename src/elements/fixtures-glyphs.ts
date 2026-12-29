@@ -184,11 +184,6 @@ export interface FamilyMaterials {
 const M = (primary: FixtureMaterial, secondary?: FixtureMaterial): FamilyMaterials =>
   Object.freeze(secondary === undefined ? { primary } : { primary, secondary });
 
-/** The canonical families that have a drawer, for the guard that holds them equal to {@link CANONICAL_FIXTURES}. */
-export function drawnFamilies(): readonly string[] {
-  return Object.keys(DRAW_BY_FAMILY);
-}
-
 type DrawFn = (r: Rect, g: GlyphCtx) => SceneNode[];
 
 /** Each row gives the drawer, materials and aliases of one canonical family.
@@ -379,8 +374,8 @@ export const FAMILY_OF: ReadonlyMap<string, CanonicalFamily> = new Map<string, C
 /**
  * Every canonical family's material (visual-assets V-D2): a property of the FAMILY, never read
  * from a `label`, never a language keyword. An alias resolves through its family
- * (`familyMaterials`). Exported so the 3D package reads this table instead of retyping it;
- * `test/rendered-theme.test.ts` holds its keys equal to {@link CANONICAL_FIXTURES}. Frozen, on a
+ * (`familyMaterials`). Exported so the 3D package reads this table instead of retyping it.
+ * `test/rendered-theme.test.ts` checks the keys against the handedness baseline. Frozen, on a
  * null prototype, so a consumer can neither edit it nor read an inherited key off it.
  */
 export const FIXTURE_FAMILY_MATERIALS: Readonly<Record<string, FamilyMaterials>> = Object.freeze(
