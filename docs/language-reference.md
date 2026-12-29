@@ -1402,9 +1402,13 @@ first: an error elsewhere in such a plan can turn a branch that tests a sum. Eac
 | An authored wall beside it takes the id `exterior` (the derived ring's name) | `E_WALL_ID_RESERVED` |
 | What it would derive (authored walls on its lines split the runs) passes the element budget | `E_ELEMENT_LIMIT` |
 
-A hole is legal when `outdoor` surfaces cover it exactly (a courtyard, which gets a second,
-inner exterior ring) or a `void` covers it exactly (no wall is derived round it). A 1 mm jog
-in the outline is a legal tiling, and the ring follows it.
+To make a courtyard, cover the entire hole exactly with `outdoor` surfaces in the same
+plan or component. Every edge of each surface must be horizontal or vertical. A surface
+with even one slanted edge does not count toward coverage, so two triangles that fill
+a square still leave it uncovered. Use a rectangle or split the square into rectangles.
+The courtyard gets an inner exterior ring. A `void` with horizontal and vertical edges
+that covers the hole exactly leaves it open without a wall. A 1 mm jog in the outline
+is a legal tiling, and the ring follows it.
 
 **An L is one room.** A `room polygon` whose every edge is horizontal or vertical joins the set
 and stays one room, with one stamp and one area. Where it wraps another room the two share

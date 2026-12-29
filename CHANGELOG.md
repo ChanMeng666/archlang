@@ -178,6 +178,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   parallel door jambs at the furniture's position. A box inside the opening can
   clear the wall even near the inner face, and a box beyond a jamb can trigger
   the warning near the outer face.
+- Polygon rooms, outdoor surfaces, lots and voids now keep decimal area ties on the
+  0.0001 mm grid. Turning or reflecting a 2000.8 × 6250 mm polygon now gives the
+  same 12.51 m² schedule row and total.
+- When a courtyard lacks full coverage, `walls from rooms` now identifies an overlapping
+  outdoor surface excluded for a slanted edge and explains how to cover the hole.
 
 ## [1.83.0] - 2026-12-28
 

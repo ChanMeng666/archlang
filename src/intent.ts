@@ -703,8 +703,15 @@ function overlappingTotalMm2(summary: SceneSummary): number | undefined {
     if (outlineRoomTotal(s.rooms, (r) => r.area_m2, union) !== s.totals.floor_area_m2) return undefined;
     const seen = new Set<object>();
     for (const [i, room] of rooms.entries()) {
-      const own = roomAreaMm2(room);
-      if (roundArea(own) !== s.rooms[i]!.area_m2) return undefined;
+      const row = s.rooms[i]!;
+      let own = roomAreaMm2(room);
+      // The summary cannot distinguish a size from an axis-aligned four-point
+      // polygon. Retry the original ring only when the rectangle misses its row.
+      if (!room.poly && roundArea(own) !== row.area_m2) {
+        chargeSteps(row.floor_polygon.length);
+        own = roomAreaMm2({ size: room.size, poly: row.floor_polygon });
+      }
+      if (roundArea(own) !== row.area_m2) return undefined;
       const area = union?.covered.get(room.id);
       if (!area) mm2 += own;
       else if (!seen.has(area)) {
