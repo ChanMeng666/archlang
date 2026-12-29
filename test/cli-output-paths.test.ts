@@ -24,7 +24,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { isNamedStream } from "../src/cli/artifact.js";
-import { writeOutput } from "../src/cli/io.js";
+import { makeNodeWorld, writeOutput } from "../src/cli/io.js";
 import { runArch } from "./helpers/cli.js";
 
 function run(args: string[]): Promise<{ status: number | null; stdout: string; stderr: string }> {
@@ -600,5 +600,13 @@ describe("source imports after -o moves the entry file (RM9.739)", () => {
     expect(report.error).toContain("E_IMPORT_OUTSIDE_ROOT");
     expect(report.error).toContain("--import-root");
     expect(report.error).toContain("outside the import root");
+  });
+
+  it("reads device and inode IDs as bigints for exact file comparisons", () => {
+    const cwd = project();
+    const module = makeNodeWorld(cwd).readModule("a.arch");
+    const { dev, ino } = lstatSync(join(cwd, "a.arch"), { bigint: true });
+    expect(module?.stat.dev).toBe(dev);
+    expect(module?.stat.ino).toBe(ino);
   });
 });

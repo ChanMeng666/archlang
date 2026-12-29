@@ -5,7 +5,7 @@
  * and real time are allowed here — and across `src/cli/` — the one place they are.
  */
 
-import { readFileSync, existsSync, lstatSync, mkdirSync, realpathSync, statSync, type Stats } from "node:fs";
+import { readFileSync, existsSync, lstatSync, mkdirSync, realpathSync, statSync, type BigIntStats } from "node:fs";
 import { resolve as resolvePath, dirname, isAbsolute, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { diagnosticFormatter, expectationExample } from "../diagnostics-format.js";
@@ -543,7 +543,7 @@ const isArch = (p: string): boolean => /\.arch$/i.test(p);
 interface ModuleFile {
   text: string;
   bytes: Buffer;
-  stat: Stats;
+  stat: BigIntStats;
 }
 
 /**
@@ -596,7 +596,7 @@ export function makeNodeWorld(baseDir: string, root?: string): World & { readMod
     }
     if (!inRealRoot(real)) return outside(path);
     if (!isArch(real)) return notArch(path);
-    const st = statSync(real);
+    const st = statSync(real, { bigint: true });
     if (!st.isFile()) return null;
     const tooLarge = (): WorldRefusal => ({
       code: "E_IMPORT_TOO_LARGE",
@@ -1117,12 +1117,12 @@ export function writeOutput(target: string, data: string | Uint8Array, named?: s
  * equality with bytes the input World already allowed. No text from this path
  * can reach the linker, and a mismatch retains the ordinary root refusal.
  */
-function matchingCopy(file: string, expected: Buffer): Stats | undefined {
+function matchingCopy(file: string, expected: Buffer): BigIntStats | undefined {
   try {
     const real = realOrNull(file);
     if (!real || !isArch(file) || !isArch(real)) return;
-    const stat = statSync(real);
-    if (stat.isFile() && stat.size === expected.length && readFileSync(real).equals(expected)) return stat;
+    const stat = statSync(real, { bigint: true });
+    if (stat.isFile() && stat.size === BigInt(expected.length) && readFileSync(real).equals(expected)) return stat;
   } catch {
     // An unreadable copy cannot establish equality.
   }
@@ -1154,14 +1154,14 @@ export function writeBackWorld(
   // Overwriting a module (even via another name) invalidates a matching copy.
   const existing = (file: string) => {
     try {
-      return lstatSync(resolvePath(file));
+      return lstatSync(resolvePath(file), { bigint: true });
     } catch {
       return undefined; // A new file is normal. writeBack handles output path errors.
     }
   };
   const out = existing(target);
   const backup = out && args.backup ? existing(`${target}.bak`) : undefined;
-  const overwrites = (stat: Stats) =>
+  const overwrites = (stat: BigIntStats) =>
     (out?.dev === stat.dev && out.ino === stat.ino) || (backup?.dev === stat.dev && backup.ino === stat.ino);
 
   // Keep both the distinguishing directory and the filename. Never echo module contents.
