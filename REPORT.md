@@ -8,7 +8,7 @@ The audit confirmed **13 findings** (4 P1, 8 P2 and 1 P3). Three contract questi
 
 ## Results
 
-**6,000 generated plans, 1,780 affected** by at least one confirmed discrepancy. These are deliberately selected fault families with randomized geometry, placements and source forms. This fraction does not estimate incidence on user drawings. Reduced examples and repeat runs are outside the denominator. A plan and its imports count once. The 5,600-row main run and the 400-row route extension (`--routes`) use disjoint ids. The first command below runs both. Every input had a diagnostic.
+**6,000 generated plans, 1,780 affected** by at least one confirmed discrepancy. These are deliberately selected fault families with randomized geometry, placements and source forms. This fraction does not estimate incidence on user drawings. Reduced examples and repeat runs are outside the denominator. A plan and its imports count once. The 5,600-row main run and 400-row route extension use disjoint ids. The first command below runs both. Add `--routes` to run just the extension. Every input had a diagnostic.
 
 | Check | Affected plans | First replay id |
 | --- | ---: | ---: |
@@ -41,7 +41,7 @@ node report/cli.mjs
 - **643** multi-offer sets ran in original, reverse and cyclic order. The **140** order-dependent batches all reported overlaps. **407** unskipped sets with distinct diagnostic keys also ran forward and backward with freshly obtained edits after each step. **87** diverged silently, all F1. For the other 53 tall-wall cases without a position offer, the script independently puts the door at length minus half-width and checks that the head fits.
 - **4,940** candidates on **1,660** plans were pasted individually at the supplied level offset or the final plan brace, using the file's line endings. The script rechecks the advertised code and errors. An error that disables lint is a failed paste.
 - **6,750** calls to `repair` on the 6,000 inputs. All **750** changed plans stabilized on the very next call. **60** calls gave explicit cycle or non-settling notices. No external oscillation, new compile error, or single-storey move-log mismatch was seen. The residue check covers wall/fixture, furniture overlap, swing and doorway warnings when `unresolved` is empty. The CLI import limitation is counted only on inputs independently resolved with their dependencies.
-- [Disk](report/disk.mjs) invokes `runCli` with real files in a fresh scratch directory. **3,650** default fix writes, including 113 multi-pass results and **245** writes still containing errors. Those errors were reported. All preview hashes, reported diffs and statuses agreed with the write run. No dependency changed. Repair wrote **3,620** outputs and declined **2,380**, leaving a sentinel destination intact every time. Of 750 changed files, 378 differed from the JSON text only in line endings. [Focused CLI checks](report/cli.mjs) also exercise the built executable and independent patch application.
+- [Disk](report/disk.mjs) invokes `runCli` with real files in a fresh scratch directory and verifies changed outputs with the built library. **3,650** default fix writes, including 113 multi-pass results and **245** writes still containing errors. Those errors were reported. All preview hashes, reported diffs and statuses agreed with the write run. No dependency changed. Repair wrote **3,620** outputs and declined **2,380**, leaving a sentinel destination intact every time. Of 750 changed files, 378 differed from the JSON text only in line endings. [Focused CLI checks](report/cli.mjs) also exercise the built executable and independent patch application.
 
 ## Confirmed findings
 
@@ -197,7 +197,7 @@ furniture sofa at (800,50) size 1200x700
 }
 ```
 
-Compile returns `ok:true`, lint returns `W_FURNITURE_WALL_COLLISION`. Repair returns `changed:false`, `"the plan does not resolve — fix the errors first (\`archlang validate\`), then re-run repair"`. File mode exits 0 and writes the original. Removing just the unused import moves y from 50 to 100. The wall's inside face is at 200/2 = 100 mm, so the same local 50 mm correction is available with the empty component. At minimum the command should not diagnose failed resolution of this valid input.
+Compile returns `ok:true`, lint returns `W_FURNITURE_WALL_COLLISION`. Repair returns `changed:false`, ``"the plan does not resolve — fix the errors first (`archlang validate`), then re-run repair"``. File mode exits 0 and writes the original. Removing just the unused import moves y from 50 to 100. The wall's inside face is at 200/2 = 100 mm, so the same local 50 mm correction is available with the empty component. At minimum the command should not diagnose failed resolution of this valid input.
 
 `src/cli/commands-author.ts::cmdRepair` uses a filesystem world only for the later check. `src/repair.ts::repairPass` calls `resolvePlan(source)` without it. No matching product card found. **Known outside that list** in [SR7.59](docs/plans/showcase-redesign/README.md) (missing World, playground). This confirms the CLI impact without an imported collision.
 

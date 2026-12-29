@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { runCli } from "../src/cli/run.ts";
-import { compile, lint, makeVirtualWorld } from "../src/index.ts";
+import { compile, lint, makeVirtualWorld } from "../dist/index.js";
 import { count, generate, routesStart } from "./generate.mjs";
 
 const scratch = mkdtempSync("report/.disk-");
