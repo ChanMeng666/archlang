@@ -137,6 +137,29 @@ describe("a section across the ridge", () => {
     ]);
   });
 
+  it.each(["east", "west", "south", "north"])(
+    "cuts the lining and frame on the same side of a jamb looking %s",
+    (look) => {
+      const turned = look === "south" || look === "north";
+      // From the viewer the near jamb belongs to the uncut roof, the far one to the opening.
+      const forward = look === "east" || look === "south";
+      for (const x of [2659, 2660, 2661, 3339, 3340, 3341]) {
+        const cut = forward ? x > 2660 && x <= 3340 : x >= 2660 && x < 3340;
+        const d = draw(house(`${ACROSS.replaceAll("3000,", `${x},`)} ${look}`, WINDOW, undefined, turned));
+        expect(segs(d.svg, "cut-secondary").length > 0, String(x)).toBe(cut);
+        const lines = lining(d, -550, -200);
+        expect(lines, String(x)).toHaveLength(cut ? 5 : 2);
+        expect(ofLining(d).some((a) => a.rule === "section-roof-window-reveal-default")).toBe(cut);
+        if (!cut) {
+          same(lines, [
+            [150, 2400, 3000, inner(3000)],
+            [3000, inner(3000), 5850, 2400],
+          ]);
+        }
+      }
+    },
+  );
+
   it("with no window, or cut beside it, the lining is unbroken", () => {
     const want: Seg[] = [
       [150, 2400, 3000, inner(3000)],

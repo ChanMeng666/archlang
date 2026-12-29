@@ -346,10 +346,16 @@ export function cutLining(
         return [x - t * gx, y - t * gy];
       };
       const n = w.footprint.length;
+      const fore = toView(o)[1] < 0;
+      let straddles = false;
       const area = w.footprint.reduce((s, p, i) => {
         const q = w.footprint[(i + 1) % n] as Pt;
+        straddles ||= toView(q)[1] < 0 !== fore;
         return s + (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
       }, 0);
+      // If the shaft keeps the frame's depth, both must straddle the cut as in crossed(): d < 0 on
+      // the viewer's side, d >= 0 beyond. A shaft leaning in depth can be cut past the frame.
+      if (gx * dx + gy * dy === 0 && !straddles) continue;
       /** Inside each side of the window: how far, in µm of plan. */
       const inside = w.footprint.map((a, i) => {
         const b = w.footprint[(i + 1) % n] as Pt;

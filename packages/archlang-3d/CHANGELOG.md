@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A section along the near jamb of a roof window now leaves the ceiling lining
+  continuous where the cut misses the frame.
+
 ## [0.20.1] - 2026-12-28
 
 ### Fixed
