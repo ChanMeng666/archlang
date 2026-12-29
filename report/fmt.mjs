@@ -1,3 +1,4 @@
+import { count } from "./count.mjs";
 // Run from the checkout root after npm run build. No files are rewritten.
 import { spawnSync } from "node:child_process";
 import { compile, format } from "../dist/index.js";
@@ -20,8 +21,23 @@ for (const [id, input] of Object.entries(cases)) {
   const first = fmt(input);
   const second = fmt(first.formatted);
   if (compile(input).errors.length || !first.parsed || !second.parsed) throw new Error(id);
-  console.log(id, JSON.stringify({
-    input, first: first.formatted, second: second.formatted,
-    changedAgain: second.changed, libraryFixed: format(format(input)) === format(input),
-  }));
+  const firstText = first.formatted;
+  const moved = {
+    F1: firstText.includes("let a = 1  # B"),
+    F2: firstText.includes("let a = 1  # N"),
+    F3: firstText.indexOf("# end") < firstText.indexOf("}"),
+    F4: !/\(0, 0\)\n\n/.test(firstText),
+    F5: second.changed,
+  };
+  count(input, moved[id]);
+  console.log(
+    id,
+    JSON.stringify({
+      input,
+      first: first.formatted,
+      second: second.formatted,
+      changedAgain: second.changed,
+      libraryFixed: format(format(input)) === format(input),
+    }),
+  );
 }
