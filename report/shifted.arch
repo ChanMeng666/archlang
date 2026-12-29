@@ -1,0 +1,4 @@
+plan "Hall" {
+  units mm
+  roof polygon (0.3,0) (7680.3,-2240) (9360.3,3520) (1680.3,5760) edges eave verge eave verge pitch 45
+}

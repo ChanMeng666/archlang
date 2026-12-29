@@ -86,6 +86,7 @@ export function model(params) {
   const X = sorted(xs),
     Y = sorted(ys),
     bands = [0, 0, 0, 0],
+    probes = [],
     lines = [];
   const band = (x, y) => {
     const z = ceiling(x, y);
@@ -104,6 +105,7 @@ export function model(params) {
         cx = mid(x, u),
         cy = mid(y, v);
       const b = band(cx, cy);
+      if (b >= -1 && u - x > 1e-6 && v - y > 1e-6) probes.push([cx, cy, ceiling(cx, cy)]);
       if (b >= -1) bands[b + 1] += ((u - x) * (v - y)) / 1e6;
       if (i > 1) border(b, band(mid(X[i - 2], x), cy), [x, y], [x, v]);
       if (j > 1) border(b, band(cx, mid(Y[j - 2], y)), [x, y], [u, y]);
@@ -121,7 +123,21 @@ export function model(params) {
     [hw, hy],
     [-hw, hy],
   ].map(([x, y]) => [win[0] + x, win[1] + y]);
+  // Intersect the horizontal meeting line with the actual cross-section.
+  // On a hip the west/east planes cut it back by half the roof depth.
+  const stem = !rect && ridge >= bar + pad;
+  const lo = Math.max(stem ? left - end : -end, hip ? h / 2 : -Infinity);
+  const hi = Math.min(stem ? right + end : w + end, hip ? w - h / 2 : Infinity);
+  const crest =
+    mono || hi <= lo
+      ? undefined
+      : [
+          [lo, ridge],
+          [hi, ridge],
+        ];
   return {
+    probes,
+    crest,
     ...params,
     walls,
     outline,

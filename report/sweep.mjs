@@ -11,7 +11,10 @@ const frames = [
   ["turn3", 0, 1, -1, 0, 0, 0],
 ];
 function transform([tag, a, b, c, d, u, v]) {
-  const xy = ([x, y]) => [a * x + b * y + u, c * x + d * y + v];
+  // Integral input points and rotation matrices with denominator 100. Emit the
+  // exact decimal coordinates, including when two roof edges must be parallel.
+  const [A, B, C, D] = [a, b, c, d].map((k) => Math.round(100 * k));
+  const xy = ([x, y]) => [(A * x + B * y + 100 * u) / 100, (C * x + D * y + 100 * v) / 100];
   const back = ({ x, y }) => [a * (x - u) + c * (y - v), b * (x - u) + d * (y - v)];
   return { tag, xy, back, side: b === 1 ? "left" : b === -1 ? "right" : d === 1 ? "up" : "down", axis: a ? "x" : "y" };
 }
@@ -99,6 +102,22 @@ function contains(lines, [t, a, b]) {
   for (const [x, y] of spans) if (x <= lo + 0.011) lo = Math.max(lo, y);
   return lo >= hi - 0.011;
 }
+// Lining patches in this corpus are convex. Recover the height from xyz
+// coordinates by barycentric interpolation, independently of the plane oracle.
+function heightOf({ ring, z }, x, y) {
+  const [a, b] = ring[0];
+  for (let i = 2; i < ring.length; i++) {
+    const [p, q] = ring[i - 1],
+      [r, s] = ring[i];
+    const det = (p - a) * (s - b) - (q - b) * (r - a);
+    if (Math.abs(det) < 1e-7) continue;
+    const u = ((x - a) * (s - b) - (y - b) * (r - a)) / det;
+    const v = ((p - a) * (y - b) - (q - b) * (x - a)) / det;
+    if (u >= -1e-9 && v >= -1e-9 && u + v <= 1 + 1e-9) return z[0] + u * (z[i - 1] - z[0]) + v * (z[i] - z[0]);
+  }
+  return undefined;
+}
+let points = 0;
 function audit(m, tr, src) {
   const back = tr.back,
     differences = {},
@@ -115,7 +134,24 @@ function audit(m, tr, src) {
   const polygons = roofNodes.filter((p) => p.t === "polygon").map((p) => p.pts.map(back));
   if (!samePoints(r.ring.map(back), m.outline) || !polygons.some((p) => samePoints(p, m.outline)))
     fail("outline", r.ring);
-  const faces = dormeredSurfaces(r).filter((s) => s.kind === "roof");
+  const all = dormeredSurfaces(r);
+  const faces = all.filter((s) => s.kind === "roof");
+  const ceilings = all.filter((s) => s.kind === "ceiling").map((s) => ({ ring: s.ring.map(back), z: s.z }));
+  for (const [x, y, z] of m.probes) {
+    points++;
+    const read = ceilings.map((face) => heightOf(face, x, y)).filter((v) => v !== undefined);
+    if (z === -1 ? read.length : !read.length || read.some((v) => !near(v, z))) fail("point", [x, y, z, read]);
+  }
+  if (m.crest) {
+    if (!faces.some((s) => s.ridge && samePoints(s.ridge.map(back), m.crest)))
+      fail("ridgeEnds", [m.crest, faces.map((f) => f.ridge)]);
+    const spans = roofNodes.filter((p) => p.t === "line").map((p) => [back(p.a), back(p.b)]);
+    if (!m.gable && !spans.some((line) => samePoints(line, m.crest))) fail("ridgeStroke", [m.crest, spans]);
+    if (m.gable) {
+      const ends = spans.flat().map((p) => p[0]);
+      if (!near(Math.min(...ends), m.t / 2) || !near(Math.max(...ends), m.w - m.t / 2)) fail("ridgeTrim", ends);
+    }
+  }
   const actual = faces.reduce((sum, s) => sum + surfaceArea(s), 0);
   if (!near(actual, m.area, 1e-6)) fail("area", [actual, m.area]);
   for (const face of faces) {
@@ -215,7 +251,7 @@ for (const m of cases()) {
     }
   }
 }
-console.log(JSON.stringify({ count, failed, stats, problems, examples, groups }, null, 2));
+console.log(JSON.stringify({ count, failed, points, stats, problems, examples, groups }, null, 2));
 
 // Focused cases and controls. Transform only the syntax used by these files.
 // Convert the room to its four vertices before transforming the dimensioned box.
@@ -230,7 +266,28 @@ function move(text, { xy, axis, side }) {
     });
 }
 const read = (name) => readFileSync(new URL(name + ".arch", import.meta.url), "utf8");
+function simple(roof, window) {
+  const walls = "(0,0) (8000,0) (8000,6000) (0,6000)";
+  return [
+    'plan "Hall" {',
+    "  units mm",
+    "  wall id=a exterior thickness 200 { " + walls + " close }",
+    "  roof " + roof,
+    ...(window ? ["  roof_window at " + window + " width 800 length 1000"] : []),
+    "}",
+  ].join("\n");
+}
+const pitched = "overhang 200 ridge x pitch 45 eaves 1200";
 const samples = {
+  decimalOriginal: read("polygon"),
+  decimalShift: read("shifted"),
+  checkFlat: simple("overhang 200 eaves 2450"),
+  checkPolygon: simple("polygon (0,0) (8000,0) (8000,6000) (0,6000) eaves 2450"),
+  checkHost: simple("overhang 200 eaves 2450", "(4000,1000)"),
+  checkRidge: simple(pitched, "(4000,2900)"),
+  checkHip: simple("overhang 200 edges eave eave eave eave pitch 45 eaves 1200", "(1200,1200)"),
+  checkDormer: simple(pitched + " dormer up 2500 5500 eaves 2100 pitch 10", "(4000,500)"),
+  checkParallel: simple(pitched + " dormer up 2500 5500 eaves 2100 pitch 45"),
   unequal: read("unequal"),
   shallow: read("unequal").replace("21/20", "1.02"),
   thin: read("thin"),
@@ -242,7 +299,8 @@ const samples = {
 };
 const focus = {};
 for (const [name, source] of Object.entries(samples)) {
-  for (const frame of frames) {
+  const decimal = name.startsWith("decimal");
+  for (const frame of decimal ? frames.slice(0, 1) : frames) {
     const tr = transform(frame),
       id = name + "-" + tr.tag;
     if (process.argv[2] && !id.startsWith(process.argv[2])) continue;
@@ -263,7 +321,30 @@ for (const [name, source] of Object.entries(samples)) {
         }),
       );
     const ok = d.ok && !errors.length;
+    const levelRoof = r.ir?.elements.find((e) => e.kind === "roof");
+    const flatOK =
+      ok &&
+      levelRoof?.eaves === 2450 &&
+      !levelRoof.surfaces &&
+      !c.scene?.nodes.some((n) => n.layerName === "A-ROOF" && n.prim.t === "line");
+    const refused = (code) => errors.includes(code) && !d.ok && d.diagnostics.some((x) => x.code === code);
+    const offset = name === "decimalShift" ? 0.3 : 0;
+    const crest = [
+      [840 + offset, 2880],
+      [8520 + offset, 640],
+    ];
+    const ridges = levelRoof?.surfaces?.map((s) => s.ridge?.map(tr.back));
+    const hasCrest = ok && ridges?.length === 2 && ridges.every((ridge) => ridge && samePoints(ridge, crest));
     const expected = {
+      decimalOriginal: hasCrest,
+      decimalShift: hasCrest,
+      checkFlat: flatOK,
+      checkPolygon: flatOK,
+      checkHost: refused("E_ROOF_WINDOW_HOST"),
+      checkRidge: refused("E_ROOF_WINDOW_FACE"),
+      checkHip: refused("E_ROOF_WINDOW_FACE"),
+      checkDormer: refused("E_ROOF_WINDOW_FACE"),
+      checkParallel: refused("E_ROOF_DORMER"),
       unequal: ok,
       shallow: ok,
       thin: errors.includes("E_ROOF_CEILING"),
@@ -275,7 +356,7 @@ for (const [name, source] of Object.entries(samples)) {
     }[name];
     if (name === "valley" && ok && !atValley) throw Error("Expected a joined valley for " + id);
     if (id === process.argv[2])
-      console.log(src, JSON.stringify({ errors, warnings, lintCodes, upper, atValley, expected }));
+      console.log(src, JSON.stringify({ errors, warnings, lintCodes, upper, atValley, ridges, expected }));
     focus[name] ??= { plans: 0, affected: 0 };
     focus[name].plans++;
     count++;

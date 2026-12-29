@@ -2,16 +2,17 @@
 
 Tested on `f405442b7e857c0c6115d27964a78286b5cf5f1a` (Node 24.22.3). All inputs are synthetic. The only tracked changes are the report and its reproduction files.
 
-**1,074 plans checked, 24 affected, four distinct findings.** Two medium and two low. One additional interpretation of the attic result remains open. The 1,026 generated plans passed. Each of the four focused failures reproduced in all six basic frames. All 24 corresponding controls passed. This is a deliberately targeted set, so the ratio does not estimate how often users encounter these problems.
+**1,118 plans checked, 53 affected, five distinct findings.** Two medium and three low. One additional interpretation of the attic result remains open. The 1,026 seeded plans exposed 28 instances of one issue, missing ridge metadata after an oblique rotation. The 92 focused inputs added 25 affected plans. The inputs deliberately exercise specific faults, so the ratio does not estimate how often users encounter these problems.
 
 | Priority | Finding | Affected | Control |
 | --- | --- | ---: | --- |
 | Medium | [S1](report/unequal.arch) · valid slope rejected on unequal walls | 6/6 | `shallow` lowers the slope to 1.02 |
 | Medium | [V1](report/valley.arch) · window accepted across a valley | 6/6 | `away` moves it to (1200,4500) |
+| Low | [R1](report/shifted.arch) · missing ridge metadata | 28 seeded + 1 focused | [Original](report/polygon.arch) before a 0.3 mm shift |
 | Low | [D1](report/attic.arch) · warning denies a dormer lining | 6/6 | `lined` also declares a main lining |
 | Low | [C1](report/thin.arch) · reversed lining between overlapping walls | 6/6 | `listed` splits the same path into two |
 
-Counts are distinct inputs in the rerunnable matrix. Each transformed input is one plan. Repeated commands, reductions during exploration and reruns are excluded. No pass/fail changed under a tested transformation. The four discrepancies also hold in the original orientation.
+Counts are distinct inputs in the rerunnable matrix. Each transformed input is one plan. Repeated commands, reductions during exploration and reruns are excluded. S1, V1, D1 and C1 reproduced in every basic frame. R1 was sensitive to orientation and translation. The 92 focused inputs comprise those four cases and their controls in six frames (48), the decimal pair (2), and seven additional controls in six frames (42). All 42 passed. They exercise level `eaves` on both outline forms, refusal of a skylight on a level roof and across a ridge, hip or dormer, and refusal of a dormer parallel to the host.
 
 ## Reproduce
 
@@ -45,8 +46,12 @@ The drawing comparison reads the scene used to emit SVG. Every reported boundary
 | Rectangle, 6 dimension sets × 11 roof variants × 6 frames | 396 | 0 |
 | L, 6 × 5 × 6 | 180 | 0 |
 | T, 6 × 5 × 6 | 180 | 0 |
-| Additional oblique frames, 3 shapes × 6 sets × 5 variants × 3 frames | 270 | 0 |
-| **Total** | **1026** | **0** |
+| Additional oblique frames, 3 shapes × 6 sets × 5 variants × 3 frames | 270 | 28 |
+| **Total** | **1026** | **28** |
+
+The 28 affected plans are 12 rectangles, 8 L plans and 8 T plans. All are in the `other` frame (rotation with cosine 24/25 and sine −7/25 followed by a translation), with `polyhip` or `polyedges`. See `node report/sweep.mjs R-0-polyhip-other`. The generator writes the transformed input using integer hundredths to avoid adding floating-point tails to exact coordinates. I excluded an earlier exploratory run that did introduce those tails. The independently predicted ridge endpoints matched the drawing in these cases. The missing fields are detailed in R1.
+
+Across all 1,026 generated inputs the script checked 12,231 floor points (one per non-empty partition cell on the lined plans, including unlined dormer gaps). It interpolated the resolved ceiling triangles at each point and compared to the reference equations. No point or band failed. No exterior vertex height, slope area, ridge stroke, contour, roof window or lint comparison failed either. The ridge checks compare both endpoints of the segment clipped to the actual projected cross-section, including the hip cutbacks. Drawn gable strokes are trimmed to the inner walls.
 
 Three worked checks at 45°. The ridge elevation is the eave height plus half the span between outer faces. The lining is capped at 2000. Areas use the full outlined roof and clear floor respectively. The observed outputs agreed to the tolerances above.
 
@@ -85,6 +90,16 @@ I checked [cards.md](docs/plans/product-roadmap/cards.md) at the tested revision
 **Expected.** [Language reference, Roof window](docs/language-reference.md#roof-window--a-window-in-the-roof-plane) says “across a ridge, a hip or a valley, or past the roof's outline, the window is refused with `E_ROOF_WINDOW_FACE`”. At 45° the main south plane is `1000 + 6100 − y` and the wing's west plane is `1000 + x − 1900`. Equality gives `x + y = 8000`, through the centre. At y = 5000 the main plane is 2100, the wing rises from 1700 at x = 2600 to 2500 at x = 3400. A rigid pane cannot lie on that fold. Its projected depth is 707.107. The entire footprint lies north of the wing's original edge y = 5700, so the host selection is unambiguous.
 
 **Trace and deduplication.** [resolveRoofWindow, facesOf, insideFace](src/elements/roof-window.ts) check the declared face and dormer cutouts. [meetRoofs and roofValleys](src/analyze/roof-valleys.ts) compute the join separately. The latter file explicitly says roof windows read the declared planes. This confirms a contract mismatch. The impact is an accepted and drawn impossible window on a joined roof. [Cards](docs/plans/product-roadmap/cards.md) RM9.146 and RM9.314 cover windows and valleys separately, RM9.276 addresses parsing and window details, RM9.282 and RM9.440 address 3D. No matching valley validation card found.
+
+## Low · R1 — A translation drops both ridge fields from the resolved faces
+
+[Original](report/polygon.arch) and [translated](report/shifted.arch) · run the commands above for both. Compare `node report/inspect.mjs report/polygon.arch report/shifted.arch` or `node report/sweep.mjs decimal`.
+
+**Observed.** Both plans compile and describe with `"ok":true,"diagnostics":[]`. Neither has rooms. Lint says `no warnings`. The first plan has `"ridge":[{"x":840,"y":2880},{"x":8520,"y":640}]` on each of its two faces. Adding 0.3 to each x removes **both** keys. The shared segment still appears in `hips`. The translated SVG even contains `<line x1="840.3" y1="2880" x2="8520.3" y2="640"` with the correct coordinates. The error affects consumers of `RRoofSurface.ridge`. No area or visible displacement is claimed.
+
+**Expected.** Both translated faces should retain that translated ridge. The [roof reference](docs/language-reference.md#roof--the-eaves-projection-line-v129) says “two parallel eaves a **ridge**”. [RRoofSurface](src/ir/types.ts#L993) defines the field as “A gable's ridge, the line this patch shares with its twin”. The eaves have directions (7680,−2240) and (−7680,2240) in both inputs. The perpendicular side is (1680,5760), length 6000. Half that vector gives the ridge offset (840,2880). With pitch 45° the ridge is 3000 above the support and the two sloping faces total `48√2 = 67.882251` m².
+
+**Trace and deduplication.** [deriveEdgeFaces](src/elements/roof-edges.ts#L444) records the shared segment, then on a polygon compares the floating-point cross product to exactly zero. With the shifted decimals, JavaScript evaluates `1680.3 − 9360.3` as −7679.999999999999 and the cross product as 3.725290298461914e−9. RM9.140 introduced edge faces. RM9.322 discusses fractional vertices causing a refused valley, a different failure from losing the ridge on an accepted polygon. No matching card found.
 
 ## Low · D1 — The attic overlay denies an existing dormer lining
 
