@@ -110,6 +110,7 @@ describe("Markdown storeys", () => {
       "",
       " [Upper floor]level=2",
       " level=2[Upper floor]",
+      ' "My plan"level=2',
     ];
     writeFileSync(doc, flags.map(fence).join("\n"));
     const args = ["md", doc, "--json", ...(inPlace ? ["--in-place"] : ["--keep-source"])];
@@ -121,7 +122,7 @@ describe("Markdown storeys", () => {
     const stem = join(dir, inPlace ? "doc" : "doc.out");
     const image = (i: number) => readFileSync(`${stem}-${i}.svg`, "utf8");
     const upper = drawn.pages![1]!.svg;
-    expect([1, 2, 3, 4, 5, 6].map(image)).toEqual([drawn.svg, upper, drawn.svg, drawn.svg, upper, upper]);
+    expect([1, 2, 3, 4, 5, 6, 7].map(image)).toEqual([drawn.svg, upper, drawn.svg, drawn.svg, upper, upper, upper]);
     expect(readFileSync(stem + ".md", "utf8")).toContain(fence(flags[1]!));
     if (inPlace) expect(JSON.parse((await run(args)).stdout)).toMatchObject({ changed: false, updated_images: [] });
   });

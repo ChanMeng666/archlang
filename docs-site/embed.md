@@ -140,14 +140,24 @@ export default defineConfig({
 });
 ```
 
-On a page without layout rules for drawings, also import the optional stylesheet
-in your theme entry. It fits wide drawings to the page and wraps error messages
-and fallback source. The default HTML leaves layout to your theme.
+The default HTML leaves layout to your theme. On a page without layout rules
+for drawings, use the optional `responsive.css` stylesheet to fit wide drawings
+and wrap error messages and fallback source. It is available in any release of
+the plugin after 0.3.0.
+
+For VitePress with the default theme, create `.vitepress/theme/index.ts` with
+the complete file below. If you already have a theme entry, add only the
+`responsive.css` import and keep your existing export.
 
 ```ts
 // .vitepress/theme/index.ts
+import DefaultTheme from "vitepress/theme";
 import "@chanmeng666/archlang-markdown/responsive.css";
+export default DefaultTheme;
 ```
+
+If your theme uses CSS cascade layers, follow the
+[package README's layered import example](https://github.com/ChanMeng666/archlang/tree/main/packages/markdown#fit-drawings-on-narrow-pages).
 
 Then write a plan in a code block whose language is `arch`. A plan with errors shows them in its
 place. A plan with several storeys draws its lowest one; in any release of the plugin after 0.1.1,

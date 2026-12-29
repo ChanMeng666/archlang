@@ -356,6 +356,10 @@ describe("a fence's level", () => {
           "level='2'",
           "wide level=2",
           "level=2 level=1",
+          '"My plan"level=2',
+          '"楼上"level=2',
+          "wide 'My plan'level=2",
+          '"My level=1 plan"level="2"',
           "[Upper floor]level=2",
           "level=2[Upper floor]",
           "[Upper level=1]level=2",
@@ -369,6 +373,7 @@ describe("a fence's level", () => {
       it("draws the lowest storey without one, and a plan without levels as before", () => {
         expect(draw(null, TWO)).toBe(drawn(svgOf(1)));
         expect(draw("wide", TWO)).toBe(drawn(svgOf(1)));
+        expect(draw('title="My plan"level=2', TWO)).toBe(drawn(svgOf(1)));
         expect(draw(null, PLAN)).toBe(drawn(compile(PLAN).svg));
       });
 
@@ -442,6 +447,7 @@ describe("a fence's level", () => {
     });
     for (const [meta, value] of [
       ['level="2 " level=1', "2 "],
+      ['"My plan"level="2 " level=1', "2 "],
       ["level='  二 \t 层  ' level=2", "  二 \t 层  "],
       ['title="A static level=1 view" [a level=1 b] level="2"', "2"],
       ['level="" level=2', ""],
@@ -519,6 +525,30 @@ describe("a fence's level", () => {
 });
 
 describe("the package", () => {
+  it.each(["README.md", "../../docs-site/embed.md"])("bundles the VitePress theme entry from %s", async (file) => {
+    const doc = readFileSync(join(PKG, file), "utf8");
+    const entry = new MarkdownIt()
+      .parse(doc, {})
+      .find(
+        (token) =>
+          token.type === "fence" && token.content.includes('import "@chanmeng666/archlang-markdown/responsive.css"'),
+      );
+    expect(entry).toBeDefined();
+    const out = await build({
+      stdin: { contents: entry!.content, loader: "ts", resolveDir: PKG },
+      bundle: true,
+      external: ["vitepress/theme"],
+      format: "esm",
+      outdir: "out",
+      write: false,
+      metafile: true,
+    });
+    const js = Object.values(out.metafile.outputs).find((output) => output.entryPoint);
+    expect(js?.exports).toContain("default");
+    expect(js?.imports.map((item) => item.path)).toContain("vitepress/theme");
+    expect(out.outputFiles.find((f) => f.path.endsWith(".css"))?.text).toContain(":where(.arch-plan > svg)");
+  });
+
   it("ships the optional stylesheet as a CSS import that bundlers must keep", () => {
     const pkg = JSON.parse(readFileSync(join(PKG, "package.json"), "utf8"));
     expect(pkg.files).toContain("responsive.css");

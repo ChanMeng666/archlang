@@ -52,19 +52,41 @@ the array is `['title="a static view"']`.
 
 ## Fit drawings on narrow pages
 
-The plugins leave layout to the page by default. If your theme does not already
-size drawings and wrap long lines, import the optional stylesheet in the site's
-browser entry (in VitePress, `.vitepress/theme/index.ts`).
+The plugins leave layout to the page by default. In any release of the plugin
+after 0.3.0, the optional `responsive.css` stylesheet scales wide inline drawings
+down without enlarging smaller ones or changing the SVG's physical dimensions.
+It wraps diagnostics and the source of an unregistered `<arch-plan>`. The rules
+target the default `arch-plan` class. If you set `className`, adapt the two
+selectors to your class in your own CSS.
 
-```js
+For VitePress with the default theme, create `.vitepress/theme/index.ts` with
+the complete file below. If you already have a theme entry, add only the
+`responsive.css` import and keep your existing export.
+
+```ts
+// .vitepress/theme/index.ts
+import DefaultTheme from "vitepress/theme";
 import "@chanmeng666/archlang-markdown/responsive.css";
+export default DefaultTheme;
 ```
 
-It scales wide inline drawings down without enlarging smaller ones or changing the
-SVG's physical dimensions. Diagnostics and the source of an unregistered
-`<arch-plan>` wrap inside the page. The rules use `:where()` so an ordinary theme
-selector takes precedence. They target the default `arch-plan` class. If you set
-`className`, adapt the two selectors to your class in your own CSS.
+In Astro, put the `responsive.css` import in the frontmatter of the shared
+`.astro` layout used by your Markdown pages, between the two `---` lines.
+
+The selectors use `:where()` for zero specificity. When both stylesheets are
+unlayered, a selector such as `.arch-plan svg` wins in either order. Normal
+unlayered declarations take precedence over normal declarations in a cascade
+layer, even if the layered selector is more specific.
+
+If your theme uses `@layer`, import the stylesheet into an earlier layer in
+your CSS entry. Omit the direct `responsive.css` import above. Declare the
+order before the layers are first used, replacing `theme` with your theme's
+layer name.
+
+```css
+@layer archlang, theme;
+@import "@chanmeng666/archlang-markdown/responsive.css" layer(archlang);
+```
 
 ## A plan with several storeys
 
