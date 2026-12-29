@@ -122,6 +122,8 @@ def inspect(name, s):
     print(name, "bbox_outer", j["bbox_outer"], "PNG", s.png.size,
           "TXT rows", len(s.txt.splitlines()), [x["code"] for x in j["diagnostics"]])
     matrix.controls(name, s, pdf_edges, sample)
+    if name in ("renew", "imperial"):
+        assert d.header["$ACADVER"].get(1) == "AC1015" and d.header["$LWDISPLAY"].n(290) == 1
     if name in ("junction", "bend", "plainarc"):
         joined_door(s)
     if name in ("oversize", "unscaled"):
@@ -151,7 +153,10 @@ def inspect(name, s):
         assert (n.xy(), n.xy(11)) == ((1950, 150), (1950, 1450))
         svg = [a.get("stroke-dasharray") for a in s.svg.iter() if a.get("stroke-dasharray")]
         pdf = [v["dashes"] for v in p.get_drawings() if v["dashes"] not in (None, "[] 0")]
-        assert svg and pdf
+        assert svg == ["53.76 33.6"] and pdf == ["[ 53.76 33.6 ] 0"]
+        pixels = [sample(s, (1950,y)) for y in (960,1000,1050)]
+        assert pixels[0] < 100 and pixels[1] > 240 and pixels[2] < 100
+        print("  PNG red on route, gap, route", pixels)
         style = n.get(6, d.layers[n.get(8)].get(6))
         s.observe("D1", style == "CONTINUOUS", n.xy(), n.xy(11), style, svg, pdf)
     if name == "metadata":

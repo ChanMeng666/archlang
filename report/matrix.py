@@ -129,6 +129,13 @@ def controls(name, s, pdf_edges, sample):
         for x in [1448,2362]:
             assert has_segment(d.lines("A-WALL-EXTR"), (x,76), (x,-76))
         assert d.layers["A-DOOR"].n(370) == 25 and "·" in s.txt
+        assert d.layers["A-ANNO-DIMS"].n(370) == 18
+        door = s.svg.findall(".//{*}g[@id='A-DOOR']/*")
+        assert [n.get("stroke-width") for n in door if n.get("stroke-width")] == ["23.4", "13"]
+        pens = [path["width"]*25.4/72 for path in s.p.get_drawings() if path.get("width")]
+        assert approx(pens[:3], (.5, .234, .13), .0001)
+        assert not s.doc.get_ocgs()
+        print("  wall, leaf, swing PDF pens (mm)", pens[:3])
         print("  A0", s.p.rect, "faces 3962 clear 3658, 914 mm D01 91,4")
     if name == "mixed":
         paper(s, 297, 210, 50)
@@ -147,6 +154,22 @@ def controls(name, s, pdf_edges, sample):
         assert len([v for v in s.p.get_drawings() if v["dashes"] not in (None,"[] 0")]) == 2
         assert len([n for n in s.svg.iter() if n.get("stroke-dasharray")]) == 2
         assert sample(s, (4000,1200)) < 70
+        # The 200 mm existing wall owns the joint, leaving a 100 mm notch for the new return.
+        chains = {
+            "EXTR": [(3950,100),(0,100),(0,-100),(6000,-100),(6000,100),(4050,100)],
+            "NEWW": [(4050,100),(4050,3000),(3950,3000),(3950,100)],
+            "DEMO": [(1950,-50),(2050,-50),(2050,3000),(1950,3000),(1950,-50)],
+        }
+        strokes = [(a,b) for k,a,b in pdf_edges(s) if k=="l"]
+        for suffix, chain in chains.items():
+            layer = "A-WALL-" + suffix
+            segments = d.lines(layer)
+            assert len(segments) == len(chain)-1 and d.layers[layer].n(370) == 50
+            for a,b in zip(chain, chain[1:]):
+                assert has_segment(segments, a, b, .001) and has_segment(strokes, a, b), (suffix,a,b)
+        assert not d.lines("A-WALL-INTR")
+        assert not s.doc.get_ocgs()
+        print("  12 wall edges checked in PDF and in three CAD layers")
         print("  DEMO four DASHED lines, NEWW ANSI32, dashed PDF wall and legend")
     if name == "fixtures":
         parts = d.find("INSERT","A-FURN")
