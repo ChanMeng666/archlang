@@ -72,6 +72,27 @@ export function roundArea(mm2: number, scale: 10 | 100 | 1_000_000 = 100): numbe
   return roundAway(mm2 / (1_000_000 / scale)) / scale;
 }
 
+/** A finite number as an exact decimal: `units / 10^scale`. */
+export interface Dec {
+  units: bigint;
+  scale: number;
+}
+
+export const decOf = (n: number): Dec => {
+  const s = plainDigits(n);
+  const dot = s.indexOf(".");
+  return dot < 0
+    ? { units: BigInt(s), scale: 0 }
+    : { units: BigInt(s.slice(0, dot) + s.slice(dot + 1)), scale: s.length - dot - 1 };
+};
+
+export const decAdd = (a: Dec, b: Dec): Dec => {
+  const k = Math.max(a.scale, b.scale);
+  return { units: a.units * 10n ** BigInt(k - a.scale) + b.units * 10n ** BigInt(k - b.scale), scale: k };
+};
+
+export const decSub = (a: Dec, b: Dec): Dec => decAdd(a, { ...b, units: -b.units });
+
 /** Two finite, non-negative numbers in the same decimal units. Only the round-tripping
  * digits of two doubles enter the integers, even for a much longer source literal. */
 export function decimalPair(a: number, b: number): [bigint, bigint] {

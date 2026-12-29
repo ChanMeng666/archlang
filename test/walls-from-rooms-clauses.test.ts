@@ -184,6 +184,77 @@ suite("the derivation (src/room-tiling.ts)", () => {
 
 // ------------------------------------------------------------------------------------------
 
+suite("decimal limits on a shared edge (RM9.711)", () => {
+  const codes = (src: string) => errors(src).map((d) => d.code);
+  const open = (src: string) => describe(src, { facts: ["walls"] }).walls?.find((w) => w.id === "a|b")?.open;
+
+  // Reflect each axis and transpose independently, before resolution. All dimensions,
+  // including the translated corners and both limits, are integer tenths of a mm.
+  it.each([0, 1, 2, 3, 4, 5, 6, 7])("frame %i keeps the exact fit and both neighbours", (frame) => {
+    for (const shift of [0, 60000, 320000001]) {
+      const room = (id: string, x: number, y: number, h: number) => {
+        const u = (shift + (frame & 1 ? -x - 30000 : x)) / 10;
+        const v = (shift + (frame & 2 ? -y - h : y)) / 10;
+        const box = frame & 4 ? `(${v},${u}) size ${h / 10}x3000` : `(${u},${v}) size 3000x${h / 10}`;
+        return `room id=${id} at ${box}\n`;
+      };
+      const aligned = room("a", 0, 0, 30003) + room("b", 30000, 0, 30003);
+      const staggered = room("a", 0, 0, 30001) + room("b", 30000, 29000, 30000);
+      for (const delta of [-1, 0, 1]) {
+        const width = (30003 - 2000 + delta) / 10;
+        const src = plan(aligned + stmt(`open between a and b width ${width}`), 0);
+        expect(codes(src), src).toEqual(delta > 0 ? ["E_WALL_BETWEEN_WIDTH"] : []);
+        if (delta <= 0) expect(open(src), src).toEqual(delta === 0 ? { whole: true } : {});
+        const thickness = (30001 - 29000 + delta) / 10;
+        const partition = plan(staggered + stmt(`between a and b thickness ${thickness}`), 0);
+        expect(codes(partition), partition).toEqual(delta > 0 ? ["E_PARTITION_TOO_SHORT"] : []);
+      }
+    }
+  });
+
+  it("a window can meet the voided boundary only when the opening spans it all", () => {
+    const pair = "room id=a at (0,6000) size 3000x3000.1\nroom id=b right-of a size 3000x3000.1\n";
+    const source = (width: string) =>
+      plan(pair + stmt(`open between a and b${width}`) + "window on a.top at 450 from end width 800", 0);
+    const full = source(" width 2800.1");
+    expect(codes(full)).toEqual([]);
+    expect(open(full)).toEqual({ whole: true });
+    expect(compile(full).svg).toBe(compile(source("")).svg);
+    expect(codes(source(" width 2800"))).toEqual(["E_OPENING_NIB"]);
+  });
+
+  it("measures the shared run of two polygons past a redundant vertex upstairs", () => {
+    const src = plan(
+      "level 0 { room id=l at (0,0) size 3000x3000 }\nlevel 1 {\n" +
+        "room id=a polygon (0,6000) (3000,6000) (3000,7000) (3000,9000.3) (0,9000.3)\n" +
+        "room id=b polygon (3000,6000) (6000,6000) (6000,9000.3) (3000,9000.3)\n" +
+        stmt("open between a and b width 2800.3") +
+        "}",
+      0,
+    );
+    expect(codes(src)).toEqual([]);
+    const upper = describe(src, { facts: ["walls"] }).levels?.[1];
+    expect(upper?.walls?.find((w) => w.id === "a|b")?.open).toEqual({ whole: true });
+  });
+
+  it("keeps decimal wall faces and a stagger finer than a millionth", () => {
+    const pair = "room id=a at (0,6000.1) size 3000x3000.3\nroom id=b right-of a size 3000x3000.3\n";
+    const src = (width: number) =>
+      plan(pair + `walls from rooms exterior 200.1 partition 100 { open between b and a width ${width} }`, 0);
+    expect(open(src(2800.2))).toEqual({ whole: true });
+    expect(open(src(2800.1999999))).toEqual({});
+    expect(codes(src(2800.2000001))).toEqual(["E_WALL_BETWEEN_WIDTH"]);
+    const rooms = "room id=a at (0,0) size 3000x3000.0000001\nroom id=b at (3000,2900) size 3000x3000\n";
+    for (const wall of [
+      "wall partition thickness 100.0000001 between a and b",
+      stmt("between a and b thickness 100.0000001"),
+    ]) {
+      expect(codes(plan(rooms + wall, 0))).toEqual([]);
+      expect(codes(plan(rooms + wall.replace("100.0000001", "100.0000002"), 0))).toEqual(["E_PARTITION_TOO_SHORT"]);
+    }
+  });
+});
+
 suite("the statement", () => {
   it("every refusal is a catalogued error on its clause (on the room name for E_WALL_BETWEEN_ROOM)", () => {
     const cases: Array<[string, string, string]> = [

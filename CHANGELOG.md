@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: the docs bridge logs missing asset counts and reports up to ten
   files with HTTP status and content type on timeout. The hosted MCP job skips an upload
   if the authorized commit is a strict ancestor of the last known successful MCP upload.
+- With decimal dimensions, `open between` now recognizes an opening exactly as wide as the
+  clear span. A window beside that fully open boundary no longer needs a nib there. A shared
+  edge exactly as long as the partition is thick now fits. On a coarse `grid`, a positive
+  room `clear` dimension is snapped after adding the two half walls.
 
 ## [1.83.0] - 2026-12-28
 
