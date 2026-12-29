@@ -2444,6 +2444,9 @@ test.describe("3D inspection", () => {
     const dock = page.locator(".inspect-dock");
     await dock.getByLabel("Inspect an element").selectOption({ label: "L1 · Room · a" });
     await dock.getByRole("button", { name: "Show source" }).click();
+    // The LF render rebinds the inspection dock after the first editor focus.
+    await expect(page.locator(".cm-content")).toBeVisible();
+    await expect(page.locator("html[data-rendering]")).toHaveCount(0);
     await expect(page.locator(".cm-content")).toBeFocused();
     await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe(room);
     await expect(page.locator(".cm-activeLine")).toHaveText(room);
