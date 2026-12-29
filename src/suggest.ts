@@ -52,7 +52,7 @@ import type { LevelNode } from "./ast.js";
 import type { BBox } from "./geometry/rect.js";
 import { hostInfoForWalls, segmentLength, segmentPointAlong, segmentsOfWall, type WallSegment } from "./geometry.js";
 import { collinearOverlapLength, polygonEdges, VERTEX_EPS } from "./geometry/polygon.js";
-import { percentOf } from "./attach.js";
+import { printedAttachment } from "./attach.js";
 import { chargeSteps, withStepMeter } from "./expr.js";
 import { arcOpeningVoid } from "./geometry/arc-opening.js";
 import { alongHost } from "./host-spot.js";
@@ -383,23 +383,18 @@ function composeOpening(
     const pos = run.arc ? alongHost(run, p) : p[axis];
     return pos !== undefined && pos - half >= gap.lo - VERTEX_EPS && pos + half <= gap.hi + VERTEX_EPS;
   };
-  const point = (mm: number) => segmentPointAlong(run, mm - run.before);
-  const unwrap = (mm: number) => (distance < 0 ? mm - host.total : mm);
-  const onRun = (mm: number) => mm > run.before && mm <= run.before + segmentLength(run);
   if (ref) {
-    const percent = numStr(pct);
-    let mm = unwrap(percentOf(host.total, Number(percent)));
-    let position = percent + "%";
-    if (!onRun(mm) || !fits(snap(point(mm)))) {
-      position = numStr(station);
-      mm = unwrap(Number(position));
-    }
-    const at = snap(point(mm));
-    if (!onRun(mm) || !fits(at)) return;
-    return { at, width, pct, host: run, insertText: `${kind} on ${ref} at ${position} width ${nominal}` };
+    const before = distance < 0 ? run.before + host.total : run.before;
+    const place = (text: string, percent: boolean) => {
+      const { offset, length, at } = printedAttachment(run, before, host.total, text, percent, snap);
+      if (offset <= 0 || offset > length || !fits(at)) return;
+      const position = percent ? text + "%" : text;
+      return { at, width, pct, host: run, insertText: `${kind} on ${ref} at ${position} width ${nominal}` };
+    };
+    return place(numStr(pct), true) ?? place(numStr(station), false);
   }
   // The coordinate form binds the nearest wall. Check the actual winner, including ties.
-  const p = point(distance);
+  const p = segmentPointAlong(run, distance - run.before);
   const x = numStr(p.x),
     y = numStr(p.y);
   const at = snap({ x: Number(x), y: Number(y) });
