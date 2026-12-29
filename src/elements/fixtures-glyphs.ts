@@ -9,16 +9,14 @@
  * changes no output.
  *
  * The symbols themselves live in the `glyphs-*.ts` domain modules beside this one; this file
- * is the vocabulary table plus the dispatch. Keeping the dispatch HERE is load-bearing:
- * `test/cli-manifest.test.ts` scrapes the `case "…"` labels out of this very file and
- * set-equates them with {@link FIXTURE_CATEGORIES}, which is what stops a category from being
- * advertised by `arch manifest` and then not drawn (or drawn and not advertised).
+ * is the vocabulary table plus the dispatch. The drawing, names and order of every
+ * category are checked against the pinned catalogue in test/glyph-dispatch-table.test.ts.
  *
  * Symbols are drawn with their "back" (the side placed against a wall) along the top edge of
  * the footprint, which matches the standard library sizes in `examples/lib/fixtures.arch`.
  * Pure and deterministic (no clock, no randomness).
  *
- * Dispatch, plus the single-source `FIXTURE_FAMILIES`; `glyph-lib.ts` holds the shared drawing
+ * Dispatch and its projection `FIXTURE_FAMILIES`; `glyph-lib.ts` holds the shared drawing
  * helpers, `glyphs-*.ts` the art by domain and `fixtures-catalog.ts` the semantics.
  */
 
@@ -165,210 +163,6 @@ import type { FIXTURE_MATERIALS } from "./fixture-families.js";
 
 export type { Rect } from "./glyph-lib.js";
 
-/**
- * One fixture FAMILY: a canonical category name followed by its aliases. Aliases are
- * synonyms all the way down — they share a drawer in {@link DRAW_BY_FAMILY} and carry a duplicate catalog row,
- * the pattern `wc`/`toilet` has used since the first symbol shipped.
- *
- * Declaration ORDER is meaningful: {@link FIXTURE_CATEGORIES} is this table flattened, and
- * the legend prints its fixture rows in that order (a stable reference list, not source
- * order). **Append new families at the END** — inserting one in the middle re-orders the
- * legend of every plan that draws one.
- */
-export const FIXTURE_FAMILIES = [
-  // ---- bath (glyphs-bath.ts) ----
-  ["wc", "toilet"],
-  ["basin", "lavatory"],
-  ["shower"],
-  ["bathtub", "tub", "bath"],
-  // ---- kitchen (glyphs-kitchen.ts) ----
-  ["kitchen_sink", "sink"],
-  ["counter", "worktop"],
-  ["stove", "hob", "cooktop"],
-  ["fridge", "refrigerator"],
-  // ---- bedroom (glyphs-bedroom.ts) ----
-  ["bed"],
-  ["double_bed"],
-  ["nightstand", "bedside_table"],
-  ["wardrobe", "robe", "closet"],
-  // ---- living (glyphs-living.ts) ----
-  ["sofa", "couch"],
-  ["armchair"],
-  ["coffee_table"],
-  ["tv_unit"],
-  // ---- dining & seating (glyphs-living.ts) ----
-  ["table"],
-  ["dining_table"],
-  ["chair"],
-  ["stool", "barstool"],
-  ["bench"],
-  // ---- office (glyphs-misc.ts) ----
-  ["desk"],
-  ["office_chair"],
-  ["bookshelf", "bookcase", "shelf"],
-  // ---- kitchen appliances & utility (glyphs-kitchen.ts) ----
-  ["oven"],
-  ["dishwasher"],
-  ["island"],
-  ["upper_cabinet", "wall_cabinet"],
-  ["washer", "washing_machine"],
-  ["dryer"],
-  // ---- misc (glyphs-misc.ts) ----
-  ["plant", "planter"],
-  ["car"],
-  // ---- the second furniture tranche (glyphs-living.ts, glyphs-misc.ts) ----
-  // Appended, not slotted in beside their domain neighbours, because this table's order is
-  // the LEGEND's order: inserting `rug` up beside `sofa` would re-order the legend of every
-  // shipped plan that draws a sofa, for nothing.
-  ["rug", "carpet"],
-  ["sofa_l", "corner_sofa"],
-  ["piano", "grand_piano"],
-  ["sun_lounger", "lounger"],
-  // ---- the outdoor tranche (glyphs-outdoor.ts) ----
-  // Appended at the END for the reason stated above: this table's order IS the legend's
-  // order. Twenty-one families that take the drawing off the building and onto the site —
-  // planting, garden furniture, the things parked on a driveway, and the small standing
-  // objects a survey records. None of them is `requiresWall`: that flag means services.
-  ["tree", "deciduous_tree"],
-  ["conifer", "pine"],
-  ["shrub", "bush"],
-  ["hedge"],
-  ["bbq", "grill", "barbecue"],
-  ["outdoor_table", "patio_table"],
-  ["outdoor_chair", "patio_chair"],
-  ["umbrella", "parasol"],
-  ["bicycle", "bike"],
-  ["motorcycle"],
-  ["hot_tub", "spa"],
-  ["swing", "swing_set"],
-  ["trampoline"],
-  ["bin", "wheelie_bin"],
-  ["mailbox", "letterbox"],
-  ["ev_charger"],
-  ["pergola"],
-  ["sandpit", "sandbox"],
-  ["fire_pit"],
-  ["shed", "garden_shed"],
-  ["clothesline", "washing_line"],
-  // ── kitchen & bath ──
-  // Eight families that finish the two wet domains: the three sanitary fixtures a bathroom
-  // or a WC block needs beside the four that shipped, the two services a utility room is
-  // built around, and the three worktop pieces a kitchen has and the language had no word
-  // for. Appended at the END, never slotted in beside their domain neighbours, because this
-  // table's order IS the legend's order.
-  ["bidet"],
-  ["urinal"],
-  ["laundry_sink", "laundry_tub"],
-  ["water_heater", "boiler"],
-  ["mirror"],
-  ["range_hood"],
-  ["microwave"],
-  ["bar_counter"],
-  // ── living, bedroom, office ──
-  // Eighteen families appended, again at the END and again for the one reason this table has:
-  // its order IS the legend's order, so slotting `dresser` in beside `wardrobe` would re-order
-  // the legend of every shipped plan that draws a robe. Grouped bedroom, then living, then
-  // office/commercial, which is the order the domain modules and the docs tables read in.
-  ["bunk_bed"],
-  ["crib", "cot"],
-  ["dresser", "chest_of_drawers"],
-  ["vanity", "dressing_table"],
-  ["fireplace"],
-  ["radiator"],
-  ["sideboard", "buffet"],
-  ["loveseat", "sofa_2"],
-  ["chaise"],
-  ["tv"],
-  ["coat_rack"],
-  ["shoe_cabinet"],
-  ["meeting_table"],
-  ["reception_desk"],
-  ["filing_cabinet"],
-  ["locker"],
-  ["pool_table"],
-  ["treadmill"],
-  // ── the visual-assets tranche (V8) ──
-  // Twenty families appended, at the END again, because this table's order IS the legend's
-  // order. Living, kitchen, bath, outdoor (planting, then play and street furniture), office,
-  // care — the order the domain modules hold them in. `rack` is deliberately not an alias of
-  // `server_rack`: a coat rack, a bike rack and a wine rack are racks too, so the bare word names
-  // no one piece.
-  ["floor_lamp"],
-  ["side_table", "end_table"],
-  ["console_table"],
-  ["ottoman", "pouf", "footstool"],
-  ["bean_bag"],
-  ["pantry", "tall_cabinet", "larder"],
-  ["towel_rail", "towel_radiator"],
-  ["palm", "palm_tree"],
-  ["flower_bed", "planting_bed"],
-  ["boulder", "rock"],
-  ["picnic_table"],
-  ["slide", "playground_slide"],
-  ["bollard"],
-  ["bike_rack", "cycle_stand"],
-  ["raised_bed", "vegetable_bed"],
-  ["whiteboard"],
-  ["printer", "copier"],
-  ["server_rack"],
-  ["hospital_bed"],
-  ["workstation", "desk_pod"],
-  // ── the new-families batch (product-roadmap RM8.9) ──
-  // Sixteen families appended, at the END again, because this table's order IS the legend's order:
-  // the twelve of the card (cooling, cold storage and display, the living room, the garden), then
-  // the four planting families of RM-D29. `freezer` is not an alias of `chest_freezer` (an upright
-  // freezer looks like a fridge), nor `gate` of `garden_gate` (a gate in a fence line is a later
-  // `fence` clause's word), nor `screen` of `folding_screen` (it is a material's name).
-  ["wall_ac", "split_ac", "air_conditioner", "ac_indoor"],
-  ["condenser", "ac_outdoor", "outdoor_unit", "heat_pump"],
-  ["chest_freezer"],
-  ["wine_fridge", "wine_cooler"],
-  ["display_cabinet", "vitrine", "curio_cabinet"],
-  ["folding_screen", "room_divider", "privacy_screen"],
-  ["daybed", "day_bed"],
-  ["pool", "swimming_pool", "plunge_pool"],
-  ["garden_gate", "yard_gate"],
-  ["gazebo", "pavilion", "garden_pavilion"],
-  ["greenhouse", "glasshouse"],
-  ["wall_art", "artwork", "painting", "picture"],
-  ["climber", "climbing_plant"],
-  ["bamboo"],
-  ["potted_tree", "indoor_tree"],
-  ["stepping_stones"],
-] as const satisfies readonly (readonly [string, ...string[]])[];
-
-/** The canonical name of a family: the first word of a {@link FIXTURE_FAMILIES} row. */
-export type CanonicalFamily = (typeof FIXTURE_FAMILIES)[number][0];
-
-/**
- * The fixture categories the language knows (every alias of {@link FIXTURE_FAMILIES}). Exported
- * as the single source of truth so the CLI capability manifest (`arch manifest`) can
- * advertise them without re-listing; the `test/cli-manifest.test.ts` drift guard asserts they
- * match the family table and its drawers exactly.
- *
- * "Known" is not the same as "drawn": a family whose symbol is not written yet is still in
- * this list, because the catalog gives it a footprint, a wall requirement and lint
- * semantics — which is what `furniture bed …` needs to behave like a bed. Use
- * {@link hasFixtureGlyph} to ask the narrower question.
- */
-export const FIXTURE_CATEGORIES: readonly string[] = FIXTURE_FAMILIES.flatMap((f) => [...f]);
-
-/**
- * Every catalogued word mapped to the canonical name of the family it belongs to (a canonical
- * name maps to itself). Derived from {@link FIXTURE_FAMILIES}, so an alias can never drift
- * away from the family whose symbol it draws.
- *
- * Exists because a consumer that has one WORD sometimes needs the family: the LSP category
- * completion tells an author that `tub` and `bath` are the same piece as `bathtub`, which is
- * a fact only this table holds — the catalog stores a duplicate row per alias and so cannot
- * say which of the three is the canonical one.
- */
-export const FAMILY_OF: ReadonlyMap<string, CanonicalFamily> = new Map<string, CanonicalFamily>(
-  FIXTURE_FAMILIES.flatMap((f): [string, CanonicalFamily][] =>
-    f.map((word): [string, CanonicalFamily] => [word, f[0]]),
-  ),
-);
-
 export type FixtureMaterial = (typeof FIXTURE_MATERIALS)[number];
 
 /**
@@ -387,289 +181,208 @@ export interface FamilyMaterials {
   readonly secondary?: FixtureMaterial;
 }
 
-/** A frozen copy of `rows` on a null prototype: only its own keys read as entries. */
-function frozenTable<T>(rows: Record<string, T>): Readonly<Record<string, T>> {
-  return Object.freeze(Object.assign(Object.create(null) as Record<string, T>, rows));
-}
-
 const M = (primary: FixtureMaterial, secondary?: FixtureMaterial): FamilyMaterials =>
   Object.freeze(secondary === undefined ? { primary } : { primary, secondary });
+
+type DrawFn = (r: Rect, g: GlyphCtx) => SceneNode[];
+
+/** Each row gives the drawer, materials and aliases of one canonical family.
+ * Append new rows at the end. Their order is the legend order. */
+const DRAW_BY_FAMILY = {
+  // ---- bath ----
+  wc: [drawWc, M("ceramic"), "toilet"],
+  basin: [drawBasin, M("ceramic"), "lavatory"],
+  shower: [drawShower, M("ceramic", "glass")],
+  bathtub: [drawBathtub, M("ceramic"), "tub", "bath"],
+  // ---- kitchen ----
+  kitchen_sink: [drawKitchenSink, M("stone", "metal"), "sink"],
+  counter: [drawCounter, M("stone"), "worktop"],
+  stove: [drawStove, M("appliance"), "hob", "cooktop"],
+  fridge: [drawFridge, M("appliance"), "refrigerator"],
+  // ---- bedroom ----
+  bed: [drawBed, M("linen")],
+  double_bed: [drawDoubleBed, M("linen")],
+  nightstand: [drawNightstand, M("wood"), "bedside_table"],
+  wardrobe: [drawWardrobe, M("wood"), "robe", "closet"],
+  // ---- living ----
+  sofa: [drawSofa, M("fabric", "cushion"), "couch"],
+  armchair: [drawArmchair, M("fabric", "cushion")],
+  coffee_table: [drawCoffeeTable, M("wood", "glass")],
+  tv_unit: [drawTvUnit, M("wood_dark")],
+  // ---- dining & seating ----
+  table: [drawTable, M("wood")],
+  dining_table: [drawDiningTable, M("wood")],
+  chair: [drawChair, M("wood")],
+  stool: [drawStool, M("wood", "cushion"), "barstool"],
+  bench: [drawBench, M("wood")],
+  // ---- office ----
+  desk: [drawDesk, M("wood")],
+  office_chair: [drawOfficeChair, M("fabric", "cushion")],
+  bookshelf: [drawBookshelf, M("wood"), "bookcase", "shelf"],
+  // ---- kitchen appliances & utility ----
+  oven: [drawOven, M("appliance", "glass")],
+  dishwasher: [drawDishwasher, M("appliance")],
+  island: [drawIsland, M("stone")],
+  upper_cabinet: [drawUpperCabinet, M("paint"), "wall_cabinet"],
+  washer: [drawWasher, M("appliance", "glass"), "washing_machine"],
+  dryer: [drawDryer, M("appliance")],
+  // ---- misc ----
+  plant: [drawPlant, M("foliage"), "planter"],
+  car: [drawCar, M("paint", "glass")],
+  // ---- the second furniture tranche ----
+  rug: [drawRug, M("wool"), "carpet"],
+  sofa_l: [drawSofaL, M("fabric", "cushion"), "corner_sofa"],
+  piano: [drawPiano, M("wood_dark"), "grand_piano"],
+  sun_lounger: [drawSunLounger, M("wood", "cushion"), "lounger"],
+  // ---- the outdoor tranche ----
+  tree: [drawTree, M("foliage"), "deciduous_tree"],
+  conifer: [drawConifer, M("foliage"), "pine"],
+  shrub: [drawShrub, M("foliage"), "bush"],
+  hedge: [drawHedge, M("foliage")],
+  bbq: [drawBbq, M("metal"), "grill", "barbecue"],
+  outdoor_table: [drawOutdoorTable, M("wood"), "patio_table"],
+  outdoor_chair: [drawOutdoorChair, M("wood", "cushion"), "patio_chair"],
+  umbrella: [drawUmbrella, M("fabric"), "parasol"],
+  bicycle: [drawBicycle, M("metal", "rubber"), "bike"],
+  motorcycle: [drawMotorcycle, M("metal", "rubber")],
+  hot_tub: [drawHotTub, M("wood", "water"), "spa"],
+  swing: [drawSwing, M("wood"), "swing_set"],
+  trampoline: [drawTrampoline, M("metal", "rubber")],
+  bin: [drawBin, M("paint"), "wheelie_bin"],
+  mailbox: [drawMailbox, M("metal"), "letterbox"],
+  ev_charger: [drawEvCharger, M("appliance", "screen")],
+  pergola: [drawPergola, M("wood")],
+  sandpit: [drawSandpit, M("wood", "soil"), "sandbox"],
+  fire_pit: [drawFirePit, M("stone")],
+  shed: [drawShed, M("wood"), "garden_shed"],
+  clothesline: [drawClothesline, M("metal"), "washing_line"],
+  // ── kitchen & bath ──
+  bidet: [drawBidet, M("ceramic")],
+  urinal: [drawUrinal, M("ceramic")],
+  laundry_sink: [drawLaundrySink, M("ceramic"), "laundry_tub"],
+  water_heater: [drawWaterHeater, M("metal"), "boiler"],
+  mirror: [drawMirror, M("glass")],
+  range_hood: [drawRangeHood, M("metal")],
+  microwave: [drawMicrowave, M("appliance", "glass")],
+  bar_counter: [drawBarCounter, M("stone", "cushion")],
+  // ── living, bedroom, office ──
+  bunk_bed: [drawBunkBed, M("wood", "linen")],
+  crib: [drawCrib, M("wood", "linen"), "cot"],
+  dresser: [drawDresser, M("wood"), "chest_of_drawers"],
+  vanity: [drawVanity, M("wood", "cushion"), "dressing_table"],
+  fireplace: [drawFireplace, M("stone")],
+  radiator: [drawRadiator, M("metal")],
+  sideboard: [drawSideboard, M("wood"), "buffet"],
+  loveseat: [drawLoveseat, M("fabric", "cushion"), "sofa_2"],
+  chaise: [drawChaise, M("fabric", "cushion")],
+  tv: [drawTv, M("screen")],
+  coat_rack: [drawCoatRack, M("wood")],
+  shoe_cabinet: [drawShoeCabinet, M("wood")],
+  meeting_table: [drawMeetingTable, M("wood")],
+  reception_desk: [drawReceptionDesk, M("wood")],
+  filing_cabinet: [drawFilingCabinet, M("metal")],
+  locker: [drawLocker, M("metal")],
+  pool_table: [drawPoolTable, M("wood_dark", "fabric")],
+  treadmill: [drawTreadmill, M("appliance", "rubber")],
+  // ── the visual-assets tranche (V8) ──
+  floor_lamp: [drawFloorLamp, M("fabric", "metal")],
+  side_table: [drawSideTable, M("wood"), "end_table"],
+  console_table: [drawConsoleTable, M("wood")],
+  ottoman: [drawOttoman, M("fabric", "cushion"), "pouf", "footstool"],
+  bean_bag: [drawBeanBag, M("fabric", "cushion")],
+  pantry: [drawPantry, M("paint"), "tall_cabinet", "larder"],
+  towel_rail: [drawTowelRail, M("metal"), "towel_radiator"],
+  palm: [drawPalm, M("foliage", "bark"), "palm_tree"],
+  flower_bed: [drawFlowerBed, M("soil", "foliage"), "planting_bed"],
+  boulder: [drawBoulder, M("stone"), "rock"],
+  picnic_table: [drawPicnicTable, M("wood")],
+  slide: [drawSlide, M("paint", "metal"), "playground_slide"],
+  bollard: [drawBollard, M("metal")],
+  bike_rack: [drawBikeRack, M("metal"), "cycle_stand"],
+  raised_bed: [drawRaisedBed, M("wood", "foliage"), "vegetable_bed"],
+  whiteboard: [drawWhiteboard, M("paint", "metal")],
+  printer: [drawPrinter, M("appliance", "screen"), "copier"],
+  // No bare aliases: `rack` is ambiguous, `freezer` may be upright, `gate` belongs to fences and `screen` names a material.
+  server_rack: [drawServerRack, M("metal")],
+  hospital_bed: [drawHospitalBed, M("metal", "linen")],
+  workstation: [drawWorkstation, M("wood", "fabric"), "desk_pod"],
+  // ── the new-families batch (RM8.9) ──
+  wall_ac: [drawWallAc, M("appliance"), "split_ac", "air_conditioner", "ac_indoor"],
+  condenser: [drawCondenser, M("appliance", "metal"), "ac_outdoor", "outdoor_unit", "heat_pump"],
+  chest_freezer: [drawChestFreezer, M("appliance")],
+  wine_fridge: [drawWineFridge, M("appliance", "glass"), "wine_cooler"],
+  display_cabinet: [drawDisplayCabinet, M("wood", "glass"), "vitrine", "curio_cabinet"],
+  folding_screen: [drawFoldingScreen, M("wood", "fabric"), "room_divider", "privacy_screen"],
+  daybed: [drawDaybed, M("fabric", "cushion"), "day_bed"],
+  pool: [drawPool, M("stone", "water"), "swimming_pool", "plunge_pool"],
+  garden_gate: [drawGardenGate, M("wood"), "yard_gate"],
+  gazebo: [drawGazebo, M("wood"), "pavilion", "garden_pavilion"],
+  greenhouse: [drawGreenhouse, M("metal", "glass"), "glasshouse"],
+  wall_art: [drawWallArt, M("wood", "paint"), "artwork", "painting", "picture"],
+  climber: [drawClimber, M("foliage", "wood"), "climbing_plant"],
+  bamboo: [drawBamboo, M("foliage")],
+  potted_tree: [drawPottedTree, M("foliage", "ceramic"), "indoor_tree"],
+  stepping_stones: [drawSteppingStones, M("stone")],
+} as const satisfies Record<string, readonly [DrawFn, FamilyMaterials, ...string[]]>;
+
+export type CanonicalFamily = keyof typeof DRAW_BY_FAMILY;
+
+// Build the three lookups in legend order without temporary key/value pairs for every word.
+const families: [CanonicalFamily, ...string[]][] = [];
+const familyOf = new Map<string, CanonicalFamily>();
+const familyMaterials: Record<string, FamilyMaterials> = Object.create(null);
+for (const family of Object.keys(DRAW_BY_FAMILY) as CanonicalFamily[]) {
+  const [, materials, ...aliases] = DRAW_BY_FAMILY[family];
+  const words: [CanonicalFamily, ...string[]] = [family, ...aliases];
+  families.push(words);
+  familyMaterials[family] = materials;
+  for (const word of words) familyOf.set(word, family);
+}
+
+/**
+ * One fixture family holds a canonical name followed by its aliases. The words share
+ * a drawer and materials. Each word has its own row in the fixture catalogue.
+ *
+ * Declaration ORDER is meaningful: {@link FIXTURE_CATEGORIES} is this table flattened, and
+ * the legend prints its fixture rows in that order (a stable reference list, not source
+ * order). **Append new families at the END** — inserting one in the middle re-orders the
+ * legend of every plan that draws one.
+ */
+export const FIXTURE_FAMILIES: readonly (readonly [CanonicalFamily, ...string[]])[] = families;
+
+/**
+ * The fixture categories the language knows (every alias of {@link FIXTURE_FAMILIES}). Exported
+ * as the single source of truth so the CLI capability manifest (`arch manifest`) can
+ * advertise them without re-listing; the `test/cli-manifest.test.ts` drift guard asserts they
+ * match the family table and its drawers exactly.
+ *
+ * "Known" is not the same as "drawn": a family whose symbol is not written yet is still in
+ * this list, because the catalog gives it a footprint, a wall requirement and lint
+ * semantics — which is what `furniture bed …` needs to behave like a bed. Use
+ * {@link hasFixtureGlyph} to ask the narrower question.
+ */
+export const FIXTURE_CATEGORIES: readonly string[] = FIXTURE_FAMILIES.flat();
+
+/**
+ * Every catalogued word mapped to the canonical name of the family it belongs to (a canonical
+ * name maps to itself). Derived from {@link FIXTURE_FAMILIES}, so an alias can never drift
+ * away from the family whose symbol it draws.
+ *
+ * Exists because a consumer that has one WORD sometimes needs the family: the LSP category
+ * completion tells an author that `tub` and `bath` are the same piece as `bathtub`, which is
+ * a fact only this table holds — the catalog stores a duplicate row per alias and so cannot
+ * say which of the three is the canonical one.
+ */
+export const FAMILY_OF: ReadonlyMap<string, CanonicalFamily> = familyOf;
 
 /**
  * Every canonical family's material (visual-assets V-D2): a property of the FAMILY, never read
  * from a `label`, never a language keyword. An alias resolves through its family
- * (`familyMaterials`). Exported so the 3D package reads this table instead of retyping it;
- * `test/rendered-theme.test.ts` holds its keys equal to {@link CANONICAL_FIXTURES}. Frozen, on a
+ * (`familyMaterials`). Exported so the 3D package reads this table instead of retyping it.
+ * `test/rendered-theme.test.ts` checks the keys against the handedness baseline. Frozen, on a
  * null prototype, so a consumer can neither edit it nor read an inherited key off it.
  */
-export const FIXTURE_FAMILY_MATERIALS: Readonly<Record<string, FamilyMaterials>> = frozenTable({
-  // ---- bath ----
-  wc: M("ceramic"),
-  basin: M("ceramic"),
-  shower: M("ceramic", "glass"),
-  bathtub: M("ceramic"),
-  // ---- kitchen ----
-  kitchen_sink: M("stone", "metal"),
-  counter: M("stone"),
-  stove: M("appliance"),
-  fridge: M("appliance"),
-  // ---- bedroom ----
-  bed: M("linen"),
-  double_bed: M("linen"),
-  nightstand: M("wood"),
-  wardrobe: M("wood"),
-  // ---- living ----
-  sofa: M("fabric", "cushion"),
-  armchair: M("fabric", "cushion"),
-  coffee_table: M("wood", "glass"),
-  tv_unit: M("wood_dark"),
-  // ---- dining & seating ----
-  table: M("wood"),
-  dining_table: M("wood"),
-  chair: M("wood"),
-  stool: M("wood", "cushion"),
-  bench: M("wood"),
-  // ---- office ----
-  desk: M("wood"),
-  office_chair: M("fabric", "cushion"),
-  bookshelf: M("wood"),
-  // ---- kitchen appliances & utility ----
-  oven: M("appliance", "glass"),
-  dishwasher: M("appliance"),
-  island: M("stone"),
-  upper_cabinet: M("paint"),
-  washer: M("appliance", "glass"),
-  dryer: M("appliance"),
-  // ---- misc ----
-  plant: M("foliage"),
-  car: M("paint", "glass"),
-  // ---- the second furniture tranche ----
-  rug: M("wool"),
-  sofa_l: M("fabric", "cushion"),
-  piano: M("wood_dark"),
-  sun_lounger: M("wood", "cushion"),
-  // ---- the outdoor tranche ----
-  tree: M("foliage"),
-  conifer: M("foliage"),
-  shrub: M("foliage"),
-  hedge: M("foliage"),
-  bbq: M("metal"),
-  outdoor_table: M("wood"),
-  outdoor_chair: M("wood", "cushion"),
-  umbrella: M("fabric"),
-  bicycle: M("metal", "rubber"),
-  motorcycle: M("metal", "rubber"),
-  hot_tub: M("wood", "water"),
-  swing: M("wood"),
-  trampoline: M("metal", "rubber"),
-  bin: M("paint"),
-  mailbox: M("metal"),
-  ev_charger: M("appliance", "screen"),
-  pergola: M("wood"),
-  sandpit: M("wood", "soil"),
-  fire_pit: M("stone"),
-  shed: M("wood"),
-  clothesline: M("metal"),
-  // ── kitchen & bath ──
-  bidet: M("ceramic"),
-  urinal: M("ceramic"),
-  laundry_sink: M("ceramic"),
-  water_heater: M("metal"),
-  mirror: M("glass"),
-  range_hood: M("metal"),
-  microwave: M("appliance", "glass"),
-  bar_counter: M("stone", "cushion"),
-  // ── living, bedroom, office ──
-  bunk_bed: M("wood", "linen"),
-  crib: M("wood", "linen"),
-  dresser: M("wood"),
-  vanity: M("wood", "cushion"),
-  fireplace: M("stone"),
-  radiator: M("metal"),
-  sideboard: M("wood"),
-  loveseat: M("fabric", "cushion"),
-  chaise: M("fabric", "cushion"),
-  tv: M("screen"),
-  coat_rack: M("wood"),
-  shoe_cabinet: M("wood"),
-  meeting_table: M("wood"),
-  reception_desk: M("wood"),
-  filing_cabinet: M("metal"),
-  locker: M("metal"),
-  pool_table: M("wood_dark", "fabric"),
-  treadmill: M("appliance", "rubber"),
-  // ── the visual-assets tranche (V8) ──
-  floor_lamp: M("fabric", "metal"),
-  side_table: M("wood"),
-  console_table: M("wood"),
-  ottoman: M("fabric", "cushion"),
-  bean_bag: M("fabric", "cushion"),
-  pantry: M("paint"),
-  towel_rail: M("metal"),
-  palm: M("foliage", "bark"),
-  flower_bed: M("soil", "foliage"),
-  boulder: M("stone"),
-  picnic_table: M("wood"),
-  slide: M("paint", "metal"),
-  bollard: M("metal"),
-  bike_rack: M("metal"),
-  raised_bed: M("wood", "foliage"),
-  whiteboard: M("paint", "metal"),
-  printer: M("appliance", "screen"),
-  server_rack: M("metal"),
-  hospital_bed: M("metal", "linen"),
-  workstation: M("wood", "fabric"),
-  // ── the new-families batch (RM8.9) ──
-  wall_ac: M("appliance"),
-  condenser: M("appliance", "metal"),
-  chest_freezer: M("appliance"),
-  wine_fridge: M("appliance", "glass"),
-  display_cabinet: M("wood", "glass"),
-  folding_screen: M("wood", "fabric"),
-  daybed: M("fabric", "cushion"),
-  pool: M("stone", "water"),
-  garden_gate: M("wood"),
-  gazebo: M("wood"),
-  greenhouse: M("metal", "glass"),
-  wall_art: M("wood", "paint"),
-  climber: M("foliage", "wood"),
-  bamboo: M("foliage"),
-  potted_tree: M("foliage", "ceramic"),
-  stepping_stones: M("stone"),
-});
-
-/**
- * The drawer of each canonical family, in the order of {@link FIXTURE_FAMILIES}. Typed over
- * {@link CanonicalFamily}, so a family added to that table without a drawer here fails `tsc`;
- * an alias reaches its drawer through {@link FAMILY_OF}, never through a second list of names.
- */
-/** The canonical families that have a drawer, for the guard that holds them equal to {@link CANONICAL_FIXTURES}. */
-export function drawnFamilies(): readonly string[] {
-  return Object.keys(DRAW_BY_FAMILY);
-}
-
-type DrawFn = (r: Rect, g: GlyphCtx) => SceneNode[];
-const DRAW_BY_FAMILY: Readonly<Record<CanonicalFamily, DrawFn>> = {
-  wc: drawWc,
-  basin: drawBasin,
-  shower: drawShower,
-  bathtub: drawBathtub,
-  kitchen_sink: drawKitchenSink,
-  counter: drawCounter,
-  stove: drawStove,
-  fridge: drawFridge,
-  bed: drawBed,
-  double_bed: drawDoubleBed,
-  nightstand: drawNightstand,
-  wardrobe: drawWardrobe,
-  sofa: drawSofa,
-  armchair: drawArmchair,
-  coffee_table: drawCoffeeTable,
-  tv_unit: drawTvUnit,
-  table: drawTable,
-  dining_table: drawDiningTable,
-  chair: drawChair,
-  stool: drawStool,
-  bench: drawBench,
-  desk: drawDesk,
-  office_chair: drawOfficeChair,
-  bookshelf: drawBookshelf,
-  oven: drawOven,
-  dishwasher: drawDishwasher,
-  island: drawIsland,
-  upper_cabinet: drawUpperCabinet,
-  washer: drawWasher,
-  dryer: drawDryer,
-  plant: drawPlant,
-  car: drawCar,
-  rug: drawRug,
-  sofa_l: drawSofaL,
-  piano: drawPiano,
-  sun_lounger: drawSunLounger,
-  tree: drawTree,
-  conifer: drawConifer,
-  shrub: drawShrub,
-  hedge: drawHedge,
-  bbq: drawBbq,
-  outdoor_table: drawOutdoorTable,
-  outdoor_chair: drawOutdoorChair,
-  umbrella: drawUmbrella,
-  bicycle: drawBicycle,
-  motorcycle: drawMotorcycle,
-  hot_tub: drawHotTub,
-  swing: drawSwing,
-  trampoline: drawTrampoline,
-  bin: drawBin,
-  mailbox: drawMailbox,
-  ev_charger: drawEvCharger,
-  pergola: drawPergola,
-  sandpit: drawSandpit,
-  fire_pit: drawFirePit,
-  shed: drawShed,
-  clothesline: drawClothesline,
-  bidet: drawBidet,
-  urinal: drawUrinal,
-  laundry_sink: drawLaundrySink,
-  water_heater: drawWaterHeater,
-  mirror: drawMirror,
-  range_hood: drawRangeHood,
-  microwave: drawMicrowave,
-  bar_counter: drawBarCounter,
-  bunk_bed: drawBunkBed,
-  crib: drawCrib,
-  dresser: drawDresser,
-  vanity: drawVanity,
-  fireplace: drawFireplace,
-  radiator: drawRadiator,
-  sideboard: drawSideboard,
-  loveseat: drawLoveseat,
-  chaise: drawChaise,
-  tv: drawTv,
-  coat_rack: drawCoatRack,
-  shoe_cabinet: drawShoeCabinet,
-  meeting_table: drawMeetingTable,
-  reception_desk: drawReceptionDesk,
-  filing_cabinet: drawFilingCabinet,
-  locker: drawLocker,
-  pool_table: drawPoolTable,
-  treadmill: drawTreadmill,
-  floor_lamp: drawFloorLamp,
-  side_table: drawSideTable,
-  console_table: drawConsoleTable,
-  ottoman: drawOttoman,
-  bean_bag: drawBeanBag,
-  pantry: drawPantry,
-  towel_rail: drawTowelRail,
-  palm: drawPalm,
-  flower_bed: drawFlowerBed,
-  boulder: drawBoulder,
-  picnic_table: drawPicnicTable,
-  slide: drawSlide,
-  bollard: drawBollard,
-  bike_rack: drawBikeRack,
-  raised_bed: drawRaisedBed,
-  whiteboard: drawWhiteboard,
-  printer: drawPrinter,
-  server_rack: drawServerRack,
-  hospital_bed: drawHospitalBed,
-  workstation: drawWorkstation,
-  wall_ac: drawWallAc,
-  condenser: drawCondenser,
-  chest_freezer: drawChestFreezer,
-  wine_fridge: drawWineFridge,
-  display_cabinet: drawDisplayCabinet,
-  folding_screen: drawFoldingScreen,
-  daybed: drawDaybed,
-  pool: drawPool,
-  garden_gate: drawGardenGate,
-  gazebo: drawGazebo,
-  greenhouse: drawGreenhouse,
-  wall_art: drawWallArt,
-  climber: drawClimber,
-  bamboo: drawBamboo,
-  potted_tree: drawPottedTree,
-  stepping_stones: drawSteppingStones,
-};
+export const FIXTURE_FAMILY_MATERIALS: Readonly<Record<string, FamilyMaterials>> = Object.freeze(familyMaterials);
 
 /**
  * Scene primitives drawing a plan symbol for fixture `category` inside footprint `r`, or
@@ -678,7 +391,8 @@ const DRAW_BY_FAMILY: Readonly<Record<CanonicalFamily, DrawFn>> = {
 export function fixtureGlyph(category: string, r: Rect, theme: Theme, sizes: RenderSizes): SceneNode[] | null {
   const family = FAMILY_OF.get(category);
   if (family === undefined) return null;
-  return DRAW_BY_FAMILY[family](r, glyphCtx(theme, sizes, FIXTURE_FAMILY_MATERIALS[family]));
+  const [draw, materials] = DRAW_BY_FAMILY[family];
+  return draw(r, glyphCtx(theme, sizes, materials));
 }
 
 /** A unit footprint and unit pen sizes — enough to ask a glyph whether it draws at all. */

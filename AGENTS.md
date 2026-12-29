@@ -28,7 +28,7 @@ also runs in browsers. Executor sessions run in the cloud: set up with `bash scr
 - New element = one `src/elements/` module registered in `defs.ts`, no switch; it declares
   `drawCost` (an upper bound on what it draws) and `bounds()`/`measures()` covering every coordinate
   and length it draws, so the budget and range checks see it (ADR 0022). New fixture category = a
-  `FIXTURE_FAMILIES` row + a `CATALOG` entry; a drawn symbol ignores its `label`.
+  `DRAW_BY_FAMILY` row + a `CATALOG` entry; a drawn symbol ignores its `label`.
 - Never hand-edit `dist/` or a generated file; run `gen:*`. Drift-green proves reproducibility, not
   correctness: derive generator templates from the source of truth, never retype.
 - A derived position comes from the shape, never its bounding box or centroid.

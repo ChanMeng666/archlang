@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from "vitest";
 import { BUILTIN_DEFS } from "../src/elements/defs.js";
-import { KIND_FACETS, type KindFacets, type KindsWith, kindsWith } from "../src/elements/facets.js";
+import { KIND_FACETS, type KindFacets, type KindsWith, kindsWith, labelField } from "../src/elements/facets.js";
 import { KEYWORDS } from "../src/grammar/tokens.js";
 import { VERTICAL_KINDS } from "../src/vertical.js";
 import { STYLE_KEYS } from "../src/theme.js";
@@ -60,6 +60,11 @@ describe("element facets (src/elements/facets.ts)", () => {
   // Today's members of every set BUILT from the table, pinned as literals: the rows above only
   // prove each kind answers, not that it answers right, so a flipped flag would pass them.
   const CHANGED = "a changed facet is a behaviour change: say why in the PR";
+  it("the drawing reads exactly the label column, including for unknown kinds", () => {
+    for (const kind of KINDS) expect(labelField(kind), kind).toBe(rowOf(kind)?.label);
+    for (const kind of ["", "unknown", "constructor", "__proto__"]) expect(labelField(kind), kind).toBeNull();
+  });
+
   it("the sets built from KIND_FACETS have today's members", () => {
     expect(kindsWith("cropped"), `src/cli/review.ts CROPPED: ${CHANGED}`).toEqual([
       "door",
