@@ -63,7 +63,7 @@
 
 import { resolveAll } from "./resolve-full.js";
 import type { PlanNode, Statement } from "./ast.js";
-import type { Diagnostic, Span } from "./diagnostics.js";
+import { type Diagnostic, sourceLineAt, type Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
 import { compileUncached } from "./compile-uncached.js";
 import type { CompileOptions, CompileResult } from "./types.js";
@@ -122,11 +122,6 @@ const LOOP_VAR_CANDIDATES = ["i", "j", "k", "n", "idx"];
  *  `lsp.ts`'s own `spansTouch` — duplicated rather than imported (`lsp.ts`
  *  already imports THIS module; importing it back would be a cycle). */
 const spansTouch = (a: Span, b: Span): boolean => a.start <= b.end && a.end >= b.start;
-
-/** Are offsets `a` and `b` on the same source line (no `\n` between them,
- *  either order)? Mirrors `format.ts`'s own trailing-comment test. */
-const sameLine = (a: number, b: number, src: string): boolean =>
-  !src.slice(Math.min(a, b), Math.max(a, b)).includes("\n");
 
 // ---- generic, span-blind structural diff over a run of statements --------
 
@@ -320,14 +315,11 @@ function indentBy(n: number, doc: Doc): Doc {
  *  extra indent levels so the loop's body and closing brace land at the same
  *  column `format()` would put them at (the opening `for … {` line needs none:
  *  it is spliced in at the first statement's own column, already correct).
- *  `eol` is `"\r\n"` when the SOURCE uses CRLF (detected once, over the whole
- *  file, by the caller) — `printDoc` always emits `"\n"`, so a CRLF source
- *  gets its replacement's newlines translated to match, or the spliced-in loop
- *  would be the one CRLF file's one block of LF line endings. */
+ *  `printDoc` emits LF. The replacement uses the break before the run. */
 function printForLoop(loopVar: string, count: number, body: LeafStatement, depth: number, eol: string): string {
   const block = concat(["{", indent(concat([hardline, statementText(body)])), hardline, "}"]);
   const text = printDoc(indentBy(depth, concat([`for ${loopVar} in 0..${count} `, block])), PRINT_WIDTH);
-  return eol === "\n" ? text : text.replace(/\n/g, eol);
+  return eol === "\n" ? text : text.replaceAll("\n", eol);
 }
 
 // ---- token counting (the shortening gate) ---------------------------------
@@ -341,17 +333,8 @@ const tokenCount = (text: string): number => lex(text).tokens.filter((t) => t.ty
  *  The formatter (`format.ts`) preserves every comment by weaving it back in
  *  by position; a refactor that deletes one by silently overwriting its span
  *  would be lossier than `format`, which this project never accepts. */
-function commentInOrTrailingRun(
-  comments: readonly { span: Span }[],
-  start: number,
-  end: number,
-  source: string,
-): boolean {
-  return comments.some((c) => {
-    if (c.span.start >= start && c.span.start < end) return true; // swallowed by the splice
-    if (c.span.start >= end && sameLine(end, c.span.start, source)) return true; // trails the last statement
-    return false;
-  });
+function commentInOrTrailingRun(comments: readonly { span: Span }[], start: number, lastLineEnd: number): boolean {
+  return comments.some((c) => c.span.start >= start && c.span.start < lastLineEnd);
 }
 
 // ---- the proof obligation --------------------------------------------------
@@ -600,7 +583,6 @@ type Candidate = RerollSuggestion;
 function buildCandidate(
   source: string,
   comments: readonly { span: Span }[],
-  eol: string,
   stmts: Statement[],
   start: number,
   run: RunFound,
@@ -612,7 +594,7 @@ function buildCandidate(
   const spanEnd = stmts[start + run.length - 1]!.span!.end;
   if (!charge(meter, comments.length + 2 * (spanEnd - spanStart))) return undefined;
   const group = stmts.slice(start, start + run.length);
-  if (commentInOrTrailingRun(comments, spanStart, spanEnd, source)) return undefined;
+  if (commentInOrTrailingRun(comments, spanStart, sourceLineAt(source, spanEnd).end)) return undefined;
   const runSource = source.slice(spanStart, spanEnd);
 
   const loopVar = pickLoopVar(bound, runSource);
@@ -623,7 +605,7 @@ function buildCandidate(
     return slotExpr(vals[0]!, vals[1]! - vals[0]!, loopVar);
   });
   const bodyStmt = buildReplacement(group[0], replacements) as LeafStatement;
-  const replacement = printForLoop(loopVar, run.length, bodyStmt, depth, eol);
+  const replacement = printForLoop(loopVar, run.length, bodyStmt, depth, sourceLineAt(source, spanStart).before);
 
   const tokensBefore = tokenCount(runSource);
   const tokensAfter = tokenCount(replacement);
@@ -652,7 +634,6 @@ function detectCandidates(
   meter?: RerollMeter,
 ): Candidate[] {
   const comments = lex(source).comments;
-  const eol = source.includes("\r\n") ? "\r\n" : "\n";
   const out: Candidate[] = [];
   function scan(stmts: Statement[], depth: number): void {
     let i = 0;
@@ -660,7 +641,7 @@ function detectCandidates(
       if (meter?.exhausted) return;
       const run = find(stmts, i, meter);
       if (run) {
-        const candidate = buildCandidate(source, comments, eol, stmts, i, run, depth + 1, bound, meter);
+        const candidate = buildCandidate(source, comments, stmts, i, run, depth + 1, bound, meter);
         if (candidate) {
           out.push(candidate);
           i += run.length;
