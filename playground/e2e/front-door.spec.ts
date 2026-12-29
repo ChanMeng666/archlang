@@ -115,7 +115,7 @@ test.describe("front door", () => {
       expect(controls.length, `header controls at ${width}px: ${controls.join(", ")}`).toBeLessThanOrEqual(5);
       // Exactly the gallery, Source, Share, ⋯ and Make your own (PG-D6); Checks is the stage's
       // (PG-D3). The gallery is the one plan-choosing control (PG-D2): no <select> in the header.
-      expect(controls).toEqual(["planPicker", "sourceToggle", "Share ▾", "⋯", "makeOwn"]);
+      expect(controls).toEqual(["planPicker", "sourceToggle", "Share & export ▾", "⋯", "makeOwn"]);
       await expect(page.locator("header select:visible")).toHaveCount(0);
       await expect(page.locator("#share > summary")).toBeVisible();
       await expect(page.locator("#more > summary")).toHaveAccessibleName("More");
@@ -262,7 +262,7 @@ test.describe("the header's menus (card PG5b)", () => {
   test("are named by their words, not their glyphs", async ({ page }) => {
     await page.goto("/");
     await waitForPlan(page);
-    await expect(page.locator("#share > summary")).toHaveAccessibleName("Share");
+    await expect(page.locator("#share > summary")).toHaveAccessibleName("Share & export");
     await expect(page.locator("#more > summary")).toHaveAccessibleName("More");
     await expect(page.locator("#gallery > summary")).toHaveAccessibleName(/^Plan: \S/);
     await expect(page.locator("#gallery > summary")).not.toHaveAccessibleName(/[▦▾]/);
