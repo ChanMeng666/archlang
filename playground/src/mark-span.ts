@@ -7,6 +7,8 @@
  * proves it with Chinese text and an emoji before the statement).
  */
 
+import { parse } from "archlang";
+
 /** The caret's line: where it starts in the document, and its text without the line break. */
 export interface CaretLine {
   from: number;
@@ -113,13 +115,13 @@ export function codeOf(text: string): string {
 
 let scanned: { text: string; has: boolean } | undefined;
 /**
- * Whether `text` holds an `import` statement: the keyword as code, never in a comment or a label.
+ * Match the compile worker's sourceRanges decision. Even a bare `import` followed by
+ * a string can be a name and label (zone import "West"), so ask the parser.
  * An imported component's shapes carry spans into its library file, not into `text`. The last
  * text's answer is kept: every caret move asks again of the same text.
  */
 export function hasImport(text: string): boolean {
-  if (scanned?.text !== text)
-    scanned = { text, has: text.split(/\r\n?|\n/).some((line) => /\bimport\b/.test(codeOf(line))) };
+  if (scanned?.text !== text) scanned = { text, has: !!parse(text).plan?.imports.length };
   return scanned.has;
 }
 

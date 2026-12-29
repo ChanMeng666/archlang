@@ -1,5 +1,6 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
+import * as archlang from "archlang";
 import { compile, describe as facts } from "archlang";
 import { loadLint, runCompileJob } from "../src/compile-worker.js";
 import { wallAt, wallOverlay } from "../src/wall-overlay.js";
@@ -207,6 +208,23 @@ describe("marksIndex: when the drawing's spans index the editor's text", () => {
 });
 
 describe("hasImport and codeOf: code as the lexer reads it", () => {
+  it.each([
+    "room id=import at (0,0) size 3000x2000",
+    "let import = 3000\n  room id=a at (0,0) size import x 2000",
+    'zone import "西" { room id=a at (0,0) size 3000x2000 }',
+  ])("keeps local shapes navigable when import is a name in %s", (body) => {
+    const source = `plan "I" {\n  ${body}\n}`;
+    expect(compile(source).errors).toEqual([]);
+    expect(hasImport(source)).toBe(false);
+    expect(marksIndex(source, source)).toBe(true);
+  });
+
+  it("still requires a local map for a real import split across lines after a namesake", () => {
+    const source = 'plan "I" { room id=import at (0,0) size 3000x2000 import # kit\r\n "lib/a.arch" as house }';
+    expect(hasImport(source)).toBe(true);
+    expect(marksIndex(source, source)).toBe(false);
+  });
+
   it("finds the keyword as code, never in a comment, a string or a longer name", () => {
     expect(hasImport('plan "P" {\n  import "lib/a.arch": sofa\n}')).toBe(true);
     expect(hasImport('plan "P" {\r\n  import "lib/a.arch": *\r\n}')).toBe(true);
@@ -216,13 +234,13 @@ describe("hasImport and codeOf: code as the lexer reads it", () => {
   });
   it("scans a text once: every caret move asks again of the same text", () => {
     const text = `${PLAN}\n  # scanned once`;
-    const split = vi.spyOn(String.prototype, "split");
+    const parse = vi.spyOn(archlang, "parse");
     try {
       expect(hasImport(text)).toBe(false);
       expect(hasImport(text)).toBe(false);
-      expect(split.mock.contexts.filter((self) => String(self) === text)).toHaveLength(1);
+      expect(parse).toHaveBeenCalledExactlyOnceWith(text);
     } finally {
-      split.mockRestore();
+      parse.mockRestore();
     }
   });
   it("blanks a string's contents, escapes too, and cuts the comment", () => {
