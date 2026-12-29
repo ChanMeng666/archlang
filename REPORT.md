@@ -11,13 +11,30 @@ I checked [cards.md](docs/plans/product-roadmap/cards.md) before ranking. The fi
 Run `npm ci`, `npm run build`, then `node report/repro.mjs` from the repository root. For each file the script runs the following commands and prints a JSON projection of actual fields. `codes` contains every lint code. Pass just the basename to replay one case.
 
 ```sh
+name=gate # or any of the other linked basenames without .arch
 node dist/cli.js describe report/"$name".arch --json --facts egress,clearances
 node dist/cli.js lint report/"$name".arch --json
 ```
 
-## First checkpoint
+## Run totals
 
-Three reduced plans, three confirmed discrepancies. Randomized totals will be counted separately.
+508 distinct generated plans. **120 had a confirmed problem**, including 40 covered by RM9.691. Another five had an unconfirmed stair-width difference. The other 383 agreed on the tested fields. Count one plan once, even if multiple fields fail. Reduced CLI cases, exploratory edits and reruns are outside these totals. This is a targeted sample with deliberately injected boundary cases.
+
+| Family | Plans | Confirmed | Unconfirmed only |
+| --- | ---: | ---: | ---: |
+| Random room networks | 160 | 0 | 0 |
+| Stair-only upper floors | 96 | 0 | 5 |
+| Exterior thresholds | 72 | 48 | 0 |
+| Wall thickness | 84 | 40 | 0 |
+| Cabinet gaps | 96 | 32 (16 cap, 16 zero) | 0 |
+
+## How the comparison works
+
+Run `node report/hunt.mjs` after building. The seed is `0x25c0de`. Each family/index derives its own 32-bit linear congruential sequence, so `node report/hunt.mjs network/0` or `node report/hunt.mjs pinch/8` prints a single plan, the independent evidence, mismatches and diagnostic codes without replaying earlier cases. No generated plans are written. [hunt.mjs](report/hunt.mjs) calls the built public `describe` and `lint` APIs. [oracle.mjs](report/oracle.mjs) has no product imports. The reduced cases below use the built CLI.
+
+- The generator records each connection before compilation. BFS from outside gives depth. Repeating it at decreasing width cutoffs finds the widest path and its limiting connectors. For egress, deleting each link or place on one shortest path and retesting reach gives the mandatory chain. Two edge-disjoint routes exist exactly when a path exists and no individual edge deletion breaks reachability in these undirected graphs. The script also walks the returned witnesses, checking their endpoints, lengths and shared edges.
+- The independent four-neighbour raster uses 100 mm cells indoors. Wall bands are painted solid, openings cut at their actual positions, and cabinet footprints restrict diameter by twice the Euclidean distance to them. Each candidate width gets a fresh flood. In the network family corners contain only small cabinets, so reaching each room centre and reaching its floor give the same width. The pinch family also computes the unavoidable cross section directly. The confirmed comparisons avoid inferring millimetre accuracy from a coarse grid.
+- The stair tests use a new source on the upper landing, with a separate flight edge in the whole-building egress graph. Only the upstairs raster starts on the landing. No outside door upstairs is fabricated. The thickness family compares face and centreline placement to a hand-derived single edge.
 
 ## Confirmed findings
 
@@ -62,3 +79,57 @@ The street is north. The only break in the south enclosure is 2200 − 1800 = 40
 `src/analyze/ground-walk.ts` → `closedRegions` includes every water edge in `stops` before visibility is tested. Both endpoints appear to stand on the invisible edge. The `stands` filter discards the other end across the gap. The later `topmost` pass cannot restore the missing barrier. `connectorEdges` in `src/analyze/access-graph.ts` then treats `d` as an entrance.
 
 **Card check.** No exact match. RM1.3e implemented fences and street access. Its remaining outdoor walking graph is unnecessary to decide this gap. RM9.613 applies when no street is drawn.
+
+### P1 · Door on a thick wall loses the only room (existing RM9.691)
+
+[thick.arch](report/thick.arch) · `node report/repro.mjs thick.arch`
+
+```text
+thick.arch {"entrances":[],"between":["exterior",""],"exits":[{"door":"d","kind":"door","door_kind":"hinged","room":"@d"}],"hops":null,"codes":["W_ROOM_DISCONNECTED","W_NO_ENTRANCE"]}
+```
+
+The 600 wall has its inside face 300 from the centreline. The room begins exactly there. The inward probe (2000,600) is in `a`. The opening spans 1500–2500 and is the only way out. Expect `d` to join outside and `a`, depth and egress hops 1, clear width 1000 − 60 = 940, and neither warning. Egress creates an exit from an apparent courtyard `@d` instead.
+
+`src/analyze/connectors.ts` → `connectorConnection` and `src/lint/rules/per-room.ts` → `hasWayIn` miss the inner face beyond 200. `noEntrance.check` in `src/lint/rules/entrance.ts` consumes the graph and `egressWalk` reads the orphaned door as a gate.
+
+**Card check.** Exact duplicate of [RM9.691](docs/plans/product-roadmap/cards.md#rm9-691), including its requested inside-face versus centreline control. The fictitious courtyard is an additional symptom.
+
+### P2 · The reported blocked width exceeds a mandatory opening
+
+[cap.arch](report/cap.arch) · `node report/repro.mjs cap.arch`
+
+```text
+cap.arch {"graph":200,"blocked":[{"roomId":"b","widestWayInMm":400}],"message":"The walk from the entrance to the room on the right of the plan squeezes to 400 mm and stops there — no way in is wider, so no route reaches the room (300 mm below the 700 mm minimum).","codes":["W_PATH_TOO_NARROW"]}
+```
+
+Every route into `b` passes through `e` at (6000,2500). The cabinet gap is 2800 − 2200 = 600. The full-width path has capacities 1140, 600 and 200. A 200 body passes centrally, anything wider fails at `e`. Expect 200, shortfall 500. [ADR 0008](docs/adr/0008-circulation-as-facts.md#L283) states “no walk or key route is wider than the widest door path it must take.” [Analysis, line 318](docs/analysis.md#L318) gives a leafless opening its full width.
+
+`src/analyze/circulation.ts` → `computeCirculation` → `measureWaysIn` checks free-cell reach at smaller radii via `reachableFromAny` (`src/analyze/nav-reach.ts`). That check does not bound the diameter by the widths of the traversed connectors. `pathTooNarrow.check` in `src/lint/rules/circulation-facts.ts` quotes the first successful diameter.
+
+**Card check.** No exact match. RM9.543 concerns runs after demolition. RM9.553 addresses wording about widening a door. The incorrect numeric result occurs with an ordinary cased opening.
+
+### P2 · A visible 200 mm slot is called completely sealed
+
+[zero.arch](report/zero.arch) · `node report/repro.mjs zero.arch`
+
+```text
+zero.arch {"graph":940,"blocked":[{"roomId":"b","widestWayInMm":0}],"message":"The walk from the entrance to the room on the right of the plan is blocked: furniture and its clearances leave no gap at all (0 mm against the 700 mm minimum).","codes":["W_PATH_TOO_NARROW"]}
+```
+
+The cabinets end at y = 2400 and start at 2600 over x = 2400–3600. Both y = 2450 and 2550 are clear rows for a point on the product's own 100 grid. A 50 mm diameter disk clears the entire row at 2450 with 25 to spare. The geometric bottleneck is 200. Expect the warning to remain and acknowledge a nonzero gap. [W_PATH_TOO_NARROW](docs/error-codes.md#w_path_too_narrow) “calls the walk blocked only when there is no gap at all.” [BlockedRoom](src/analyze/circulation.ts#L235) explicitly reserves zero for failure even for a point.
+
+`src/analyze/circulation.ts` → `measureWaysIn` stops at radius 50. In `src/analyze/nav-grid.ts` → `buildGrid`, distance equal to the radius fails. Both rows therefore fail the last trial, and no point trial runs. `pathTooNarrow.check` in `src/lint/rules/circulation-facts.ts` interprets that as a seal.
+
+**Card check.** No exact match. RM9.553 deals with the proposed remedy. This is a lower-bound classification error independent of connector caps.
+
+## Unconfirmed · Stair landing width (provisional P2)
+
+[landing.arch](report/landing.arch) · `node report/repro.mjs landing.arch` · `node report/hunt.mjs stairs/9`
+
+```text
+landing.arch {"room":{"id":"c","depthFromEntrance":2,"reachable":true,"bottleneckClearWidth":1040},"walk":{"roomId":"c","walkDistanceMm":12100,"bottleneckClearWidthMm":900,"detourRatio":2.16},"codes":["W_PATH_TOO_NARROW"]}
+```
+
+The 1200 flight, 1500 clear landing ahead, 2300 beside it and 1100 − 60 = 1040 at `e` allow 1040 geometrically. The independent raster also finds 1040. The warning is downstairs for the 640 front door. Upstairs `buildNav` seeds the landing at 1200, but the first step away from the seed row is two cells from the stair footprint. `buildGrid` and `centreFreedomToClearWidth` in `src/analyze/nav-grid.ts` give (2 × 2 − 1) × 100 + 600 = 900 there. This may be the specified coarse clearance model ([analysis, lines 455–475](docs/analysis.md#L455)). No false reachability or warning demonstrated. Excluded from confirmed counts.
+
+**Card check.** No exact match. RM9.567 and RM9.594 cover arrival rooms and absent walks at a wall. There is ample landing space here.

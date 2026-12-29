@@ -1,0 +1,5 @@
+plan "A" {
+ wall id=w exterior thickness 600 { (0,0) (4000,0) (4000,4000) (0,4000) close }
+ room id=a at (300,300) size 3400x3400
+ door id=d at (2000,0) width 1000
+}
