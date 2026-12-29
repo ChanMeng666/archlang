@@ -12,9 +12,22 @@ node report/run.mjs
 
 Run from the repository root. Each case name below also works with `node report/run.mjs NAME`. Add `--source` to print its complete input. The harness prints mismatches and a summary. It counts each distinct source once, even when several observations fail. It throws on duplicate sources. Minimal cases are fixed. All distances are in mm, areas in m². The reference in [report/reference.mjs](report/reference.mjs) uses no ArchLang geometry.
 
-## Results
+## Results and deduplication
 
-143 distinct plans, 12 affected, including one public documentation conflict. Seven groups after deduplication. Three high, four medium.
+**149 distinct plans, 14 affected.** This is the reproducible corpus, excluding exploratory edits and repeat runs. The 120 seeded plans passed. Of 29 named plans, 12 show six defects and one documentation conflict, two reproduce an existing card, twelve are passing controls, two illustrate documented limits and one is unconfirmed. These deliberately selected cases do not estimate prevalence.
+
+Checked [the roadmap](docs/plans/product-roadmap/cards.md) first. The thick-wall case repeats RM9.691 and is reported separately. The seven remaining groups are ordered by impact. High means an invalid measured floor, incorrect swing or collision result, or lost access. Medium covers a wrong assignment, a precise measurement boundary or a misleading documented rule.
+
+| Severity | Group | Affected plans | Roadmap disposition |
+|---|---|---:|---|
+| High | R1 · Room validation | 3 | No matching card |
+| High | D1 · Directed door swing | 2 | Archived backlog P.2 still reproducible |
+| High | F1 · Parallel jambs and furniture | 2 | Additional lint case for RM9.630 |
+| Medium | W1 · Window behind another arc | 1 | Related to RM9.705, different fallback |
+| Medium | A1 · Area ties | 2 | Residual cases after RM9.651 |
+| Medium | P1 · Net perimeter | 1 | Distinct from RM9.273 ring omissions |
+| Medium | C1 · Two-point close | 1 | Reference conflicts with RM9.495 semantics |
+| High, duplicate | K1 · Thick wall | 2 | RM9.691 |
 
 ### Seeded coverage
 
@@ -120,6 +133,24 @@ In both cases `quantities.rooms[0].area_net_m2` and `totals.net_floor_area_m2` r
 
 **Trace.** [src/geometry.ts](src/geometry.ts#L358) `hasClosingSegment` requires more than two points. `segmentsOfWall` therefore drops the return for [wallCentrelineLength](src/analyze/quantities.ts#L140) and [wallBand](src/geometry/band.ts#L775). This explains the three readings together.
 
+## Confirmed duplicate, excluded from new findings
+
+### High · K1 · Thick arc loses the only entrance — RM9.691
+
+[thick-410.arch](report/thick-410.arch) and [thick-720.arch](report/thick-720.arch), `node report/run.mjs thick-410` and `node report/run.mjs thick-720`, both give `between=["exterior"]`, `W_ROOM_DISCONNECTED` and `W_NO_ENTRANCE`. Expected `["exterior","r"]` and neither warning. The window remains assigned to r. [thick-200.arch](report/thick-200.arch) and [thick-400.arch](report/thick-400.arch) give the expected connection. Direct duplicate of [RM9.691](docs/plans/product-roadmap/cards.md#rm9-691), including its inner-face convention.
+
+[limits.mjs](report/limits.mjs) probes at radii 3000 ± t, on either side of the wall. Only the inner point is inside radius 3000 − t/2. All openings lie on cardinal axes, where the 48-gon has exact vertices. [connectorConnection](src/analyze/connectors.ts#L384) requires the ordinary door's centre to touch the room, using the same tolerance at every thickness. [faceConnection](src/analyze/connectors.ts#L256) discards the valid face when that test fails. The gaps to the centreline at 410 and 720 are 205 and 360.
+
+## Documented limits
+
 ### Documented limit · Declared furniture clearance
 
 [strip.arch](report/strip.arch), `node report/run.mjs strip`, gives `{"declared":900,"measured":900}` and no warnings. The dense inner semicircle gives 456.589 of free space, approaching √(2900² − 500²) − 2400 = 456.571. [ADR 0029 §4](docs/adr/0029-furniture-relations.md#L181) explicitly says “an arc segment is not measured in this work”. [src/furniture-relation.ts](src/furniture-relation.ts#L126) `wallBody` returns null and `wallBoxes` skips it in `readStrip`. RM9.376 and RM9.377 cover appliances and columns. This is a scope caveat for the general wording in [analysis.md](docs/analysis.md#L102). Excluded from failure counts.
+
+### Documented limit · 48 sides at large radius
+
+[large.arch](report/large.arch), `node report/run.mjs large`, gives `between=["exterior"]`, `window=null`, `W_SWING_ROOM_NOT_ADJACENT` and tip radius 100899.991. At R = 100000 both one-thickness-inward probes are on the true floor and outside the 48-gon. The dense reference would connect r, assign its window and swing inward. [Language reference, lines 2185–87](docs/language-reference.md#L2185) explicitly makes door attribution chordal. [pointOnRoomEdge](src/analyze/rooms.ts#L69), [arcWindowRoom](src/analyze/connector-facts.ts#L46) and [swingInto](src/elements/door.ts#L123) read that polygon. Different from RM9.691 because this wall is 100 thick and its room follows the centreline. Excluded from failure counts.
+
+## Unconfirmed, excluded from counts of affected plans
+
+**Low if actionable · Radial face dimensions.** [radial.arch](report/radial.arch), `node report/run.mjs radial`, prints 6000 for both `clear` and `faces`, with two `W_DIM_NO_WALL` warnings. The diameter at the two faces of a 200 wall is 5800 and 6200 respectively, also measured by [limits.mjs](report/limits.mjs). At each endpoint the local tangent is perpendicular to the dimension. [Language reference, lines 2928–32](docs/language-reference.md#L2928) refers to a perpendicular segment and does not explicitly include tangents. [dim resolution](src/elements/dim.ts#L303) calls [projectToWallFace](src/geometry.ts#L819), which deliberately skips arcs. No matching card found. RM9.367 concerns duplicate leaders. This is a possible clarification to the reference, with no established requirement for projection onto a curve.

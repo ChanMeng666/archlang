@@ -1,0 +1,7 @@
+plan "Test" {
+  units mm
+  wall id=w exterior thickness 200 { (3000,0) arc (-3000,0) radius 3000 cw arc (3000,0) radius 3000 cw }
+  room id=r circle at (0,0) radius 2900
+  door id=d on w at 25% width 900 swing into r
+  window id=v on w at 75% width 800
+}
