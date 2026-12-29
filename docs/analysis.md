@@ -2637,10 +2637,10 @@ plan. It has `hints` and a `fix` but no position or edits. Warnings never block 
 | Enclosure | `W_BOUNDARY_NO_WALL`, `W_FLOOR_UNASSIGNED`, `W_ROOF_CONFLICT`, `W_ROOM_OUTSIDE_SHELL`, `W_ROOM_PAST_ROOF`, `W_WALL_OUTSIDE_SHELL` |
 | Annotation | `W_DIM_INSIDE`, `W_DIM_OVERLAP`, `W_DIM_TEXT_MISMATCH`, `W_OPENING_NOT_DIMENSIONED`, `W_DIM_THICKNESS_UNPLACED`, `W_SCALE_WITHOUT_PAPER`, `W_EXPECT_UNFULFILLED` |
 
-Standalone `lint()` includes the compiler's `W_DOOR_OFF_WALL` when a door has no host.
-A door far from its nearest wall can still have a host, in which case only the compiler
-reports the placement warning. A sketch without walls gets neither warning.
-When combining both reports, keep the compiler's copy of this code for each door.
+Standalone `lint()` reports `W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL` and `W_OPENING_OFF_WALL`
+when the door, window or cased opening has no host. A distant point can still have a host.
+In that case only the compiler reports the placement warning. A sketch without walls gets
+no placement warning. When combining both reports, keep the compiler's copy of each warning.
 
 Every code is documented — with cause, fix, and example — in the
 [error catalog](error-codes.md), or run `archlang explain W_SWING_OBSTRUCTED`. (In human
