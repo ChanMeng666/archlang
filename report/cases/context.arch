@@ -1,0 +1,5 @@
+plan "P" {
+  let furniture=3000
+  let n=furniture
+  room at (0,0) size n x 3000
+}

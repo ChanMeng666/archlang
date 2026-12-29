@@ -1,0 +1,4 @@
+plan "P" {
+  room id=a at (0,0) size 3000x3000
+  furniture bed at (0,0) label "{a.right}"
+}

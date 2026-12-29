@@ -67,6 +67,38 @@ At (3,19) in `in a centered`, the list is `["a","b"]`. Accepting `b` in place of
 
 `src/lsp.ts` → `declaredNames` and `referenceItems` use token declarations and level/component scopes. The code includes even a statically false arm. No exact card found. RM9.642 covers scope recovery and conditional expression syntax, a different case.
 
+### F07 · P2 · A resolved room datum in an interpolated fixture label has a one-way rename
+
+[datum.arch](report/cases/datum.arch) • `node report/boundary.mjs datum`
+
+The plan compiles and the label is `"3000"`. At (2,33) on `a` in `{a.right}`, definition returns null and rename to `q` returns `-32803` with “inside a string's `{…}` is not followed to the element it names”. From the declaration, the server edits **both** [21,22) and [80,81), recompiles without errors and still yields `"3000"`.
+
+The only room starts at x = 0 and is 3000 mm wide. Its right edge is exactly 3000. The lookup succeeded, so the use should navigate to [21,22) and give the same two edits. In `src/lsp.ts`, `definition` and `renameOutcome` gate id lookup on `identAt`, while the outer token is a string. `src/lsp-ids.ts` → `buildIndex` does have this use. Related to RM9.53. The refusal in `test/lsp-id-rename.test.ts` uses a room label before rooms resolve. Here a furniture label reads a resolved edge. No separate card found for this asymmetry.
+
+### F08 · P2 · An unfinished room jumps forward to a function that is out of scope
+
+[future.arch](report/cases/future.arch) • `node report/boundary.mjs future`
+
+With the last dimension missing (`E_PARSE`), the width at (3,23) jumps to [71,72) and shows `let n(v) = …`. Completion there already says `let n = …`. Adding just ` 2000` after `x` changes definition to [17,18) and hover to the outer value. The area is 6 m².
+
+At the read, only the outer 3000 is defined, and 3000 × 2000 / 1,000,000 = 6. In `src/lsp.ts`, `bindingAt` on recovered text picks the smallest enclosing scope without checking declaration order, unlike `visible`. This is a recovery case of RM9.560's earlier-read rule. RM9.583 addresses completion, which is already correct here.
+
+### F09 · P2 · A variable named `furniture` turns the next statement into a fixture category
+
+[context.arch](report/cases/context.arch) • `node report/boundary.mjs context`
+
+At the start of `room` (3,2), 202 items, no `room`. Accepting `wc` over the word gives `E_PARSE`. Renaming only the binding and read to `widthValue` gives 55 items including `room`, with no `wc`. Both unedited plans compile. The previous line is a complete assignment of 3000. The next statement is a room in both cases. The README places “fixture categories after `furniture`” in the element's category slot.
+
+`src/lsp.ts` → `closesFurniturePrefix` only checks the preceding spelling and excludes `set`, so even a value read triggers the special list in `completion`. No matching card found. RM9.583 concerns a declaration that occurs too late.
+
+### F10 · P2 · A component parameter remains visible just outside the closing brace
+
+[scope.arch](report/cases/scope.arch) • `node report/boundary.mjs scope`
+
+The valid call at (0,57) immediately follows `}`. The 55 suggestions include `n` as “parameter n of c”. Applying it over `c` produces `E_UNKNOWN_COMPONENT`. Adding one space between brace and call yields 54 suggestions at (0,58), without `n`. The call is outside the component in both versions. The README promises parameters “declared in this file that are in scope”.
+
+`src/lsp-scope.ts` → `resolveNames` uses the component span as the parameter scope. `src/lsp.ts` → `visible` uses the inclusive end in `inSpan`, counting the first position beyond the closing brace. RM9.642 concerns scope recovery, but this example parses cleanly. No matching card found.
+
 ### F04 · P3 · The completion line number disagrees with the definition in mixed endings
 
 [lines.arch](report/cases/lines.arch) • `node report/slots.mjs lines` • The script makes the prefix exactly `plan "中😀" {\r\n\t\r\troom id=a`, then LF before the furniture.
@@ -90,6 +122,14 @@ At (0,19) definition returns [19,22), the declared room `abs`. Hover returns `ab
 Immediately after `#x` at (0,63) the list contains `min,max,abs,sqrt,floor,ceil,round,len,str,n`. Replacing `#x` with `#ignored` leaves SVG and describe identical. The README says “Nothing is offered in a comment or a label's own words”. Expect zero items.
 
 `src/lsp.ts` → `completion` checks only outer lexer comments. `textAt` counts braces, while `src/expr.ts` → `parseTemplate` lexes the inner expression separately. **Partial duplicate of completed RM9.561**, isolated here to nested trivia.
+
+### F11 · P3 · An unexpected emoji becomes two diagnostics on half characters
+
+[emoji.arch](report/cases/emoji.arch) • `node report/boundary.mjs emoji` • The script sets the first break to CRLF and the second to LF.
+
+On the raw emoji after the tab, the server publishes two `E_PARSE` messages, `Unexpected character "\ud83d"` on (1,1)–(1,2) and `Unexpected character "\ude00"` on (1,2)–(1,3). The quoted emoji in the title is valid. The bad token is one U+1F600 consuming **two** UTF-16 units. Expect one diagnostic naming 😀 on (1,1)–(1,3), with no boundary in the surrogate pair.
+
+This originates upstream in `src/lexer.ts` → `lexImpl`, which takes a single code unit in its unknown-character branch. `editors/vscode/src/diagnostics.ts` → `lspDiagnostics` and `visibleRange` pass both ranges through. RM9.186 documents offset units and RM9.746 F4 covers syntax errors **inside** strings. No matching card found for this outside-string case.
 
 ## Known limits and existing decisions
 

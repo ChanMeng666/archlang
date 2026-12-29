@@ -1,0 +1,1 @@
+plan "P" { component c(n) { room at (0,0) size n x 3000 }c(3000) }

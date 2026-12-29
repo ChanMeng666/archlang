@@ -1,0 +1,7 @@
+plan "P" {
+  let n=3000
+  if true {
+    room at (0,0) size n x
+    let n(v)=4000
+  }
+}
