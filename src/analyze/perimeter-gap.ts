@@ -8,7 +8,7 @@ import { segmentsOfWall, type WallLike, type WallSegment } from "../geometry.js"
 import { mergedLength, type BBox } from "../geometry/rect.js";
 import { effectiveVertices } from "../geometry/polygon.js";
 import { arcAngleOffset, fullCircleArc } from "../geometry/arc.js";
-import { edgeWallCover, perimeterReach } from "./edge-cover.js";
+import { type CornerMeter, edgeWallCover, perimeterReach } from "./edge-cover.js";
 
 /**
  * How open a room's perimeter is (mm): the uncovered length of its WORST edge. For
@@ -29,12 +29,14 @@ export function largestPerimeterGap(
   tol: number,
   // Callers looping over many rooms hoist the segment list once and pass it in.
   segs: readonly WallSegment[] = walls.flatMap((w) => segmentsOfWall(w)),
+  pay?: CornerMeter,
 ): number {
   const { x, y, w, h } = rect;
   const right = { x: x + w, y };
   const bottom = { x, y: y + h };
   const far = { x: right.x, y: bottom.y };
-  const gap = (a: Point, b: Point) => b.x - a.x + (b.y - a.y) - mergedLength(edgeWallCover(a, b, segs, tol, "axis"));
+  const gap = (a: Point, b: Point) =>
+    b.x - a.x + (b.y - a.y) - mergedLength(edgeWallCover(a, b, segs, tol, "axis", pay));
   return Math.max(0, gap(rect, right), gap(bottom, far), gap(rect, bottom), gap(right, far));
 }
 
@@ -48,6 +50,7 @@ export function largestPerimeterGapRing(
   walls: WallLike[],
   tol: number,
   segs: readonly WallSegment[] = walls.flatMap((w) => segmentsOfWall(w)),
+  pay?: CornerMeter,
 ): number {
   let worst = 0;
   // A vertex halfway across a missing wall must not turn a 500 mm gap into two 250 mm gaps.
@@ -57,7 +60,7 @@ export function largestPerimeterGapRing(
     const b = corners[(i + 1) % corners.length]!;
     const len = Math.hypot(b.x - a.x, b.y - a.y);
     if (len === 0) continue;
-    const gap = len - mergedLength(edgeWallCover(a, b, segs, tol));
+    const gap = len - mergedLength(edgeWallCover(a, b, segs, tol, "wall", pay));
     if (gap > worst) worst = gap;
   }
   return worst;

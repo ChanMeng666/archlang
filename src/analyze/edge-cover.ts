@@ -8,7 +8,7 @@
 
 import type { Point } from "../ast.js";
 import type { WallSegment } from "../geometry.js";
-import { type Arc, arcAngleOffset } from "../geometry/arc.js";
+import { type Arc, arcAngleOffset, arcTangentAt } from "../geometry/arc.js";
 import { type EdgeLoop, pointKey } from "../geometry/band.js";
 import { collinearOverlapLength, cross3, VERTEX_EPS } from "../geometry/polygon.js";
 import { mergedLength } from "../geometry/rect.js";
@@ -120,56 +120,120 @@ function arcCover(
   }
 }
 
-/**
- * A joined end can reach the other wall's face at a re-entrant corner. A free end
- * stops flush. capReach alone would also give square caps to nearby but separate
- * runs and would use the wrong half-thickness where two unequal walls meet.
- * Pair ends once for the storey's shared, immutable segment list.
- */
-const corners = new WeakMap<readonly Run[], Map<Run, [number, number]>>();
+/** Charge reads before indexing or visiting a joint. The second argument marks a cache miss. */
+export type CornerMeter = (reads: number, building?: boolean) => void;
 
-function cornerReach(segs: readonly Run[]): Map<Run, [number, number]> {
+interface End {
+  wall: Run;
+  at: Point;
+  into: Point;
+  length: number;
+}
+
+type Ends = Map<string, End[]>;
+const corners = new WeakMap<readonly Run[], Ends>();
+
+/** One bucket per joint. Storing every end avoids privileging the first wall in source order. */
+function cornerEnds(segs: readonly Run[], pay?: CornerMeter): Ends {
   const cached = corners.get(segs);
   if (cached) return cached;
-  const reach = new Map<Run, [number, number]>();
-  const ends = new Map<string, { run: Run; end: 0 | 1 }>();
-  const join = (s: Run, end: 0 | 1) => {
-    const at = end ? s.b : s.a;
-    const key = pointKey(at);
-    const other = ends.get(key);
-    if (!other) {
-      ends.set(key, { run: s, end });
-      return;
+  pay?.(2 * segs.length, true);
+  const ends: Ends = new Map();
+  for (const wall of segs) {
+    const dx = wall.b.x - wall.a.x;
+    const dy = wall.b.y - wall.a.y;
+    const length = Math.hypot(dx, dy);
+    if (!length || !wall.thickness) continue;
+    for (const at of [wall.a, wall.b]) {
+      const dir = wall.arc ? arcTangentAt(wall.arc, at) : { x: dx / length, y: dy / length };
+      const into = at === wall.a ? dir : { x: -dir.x, y: -dir.y };
+      const key = pointKey(at);
+      const bucket = ends.get(key) ?? [];
+      bucket.push({ wall, at, into, length });
+      ends.set(key, bucket);
     }
-    const t = other.run;
-    const x = (end ? s.a : s.b).x - at.x;
-    const y = (end ? s.a : s.b).y - at.y;
-    const u = (other.end ? t.a : t.b).x - at.x;
-    const v = (other.end ? t.a : t.b).y - at.y;
-    const scale = Math.hypot(x, y) * Math.hypot(u, v);
-    const sin = Math.abs(x * v - y * u) / scale;
-    if (!(sin > 1e-9)) return;
-    const cos = (x * u + y * v) / scale;
-    // Intersection of the two outer offset lines. At a square corner each
-    // run continues by exactly half the OTHER wall's thickness.
-    const set = (run: Run, side: 0 | 1, thickness: number) => {
-      const distance = (thickness + cos * run.thickness) / (2 * sin);
-      if (distance <= 0 || Math.hypot(distance, run.thickness / 2) > (MITER_LIMIT * (s.thickness + t.thickness)) / 4)
-        return;
-      const pair = reach.get(run) ?? [0, 0];
-      pair[side] = Math.max(pair[side], distance);
-      reach.set(run, pair);
-    };
-    set(s, end, t.thickness);
-    set(t, other.end, s.thickness);
-  };
-  for (const s of segs) {
-    if (s.arc) continue;
-    join(s, 0);
-    join(s, 1);
   }
-  corners.set(segs, reach);
-  return reach;
+  corners.set(segs, ends);
+  return ends;
+}
+
+/**
+ * Slice the joined wall at the room edge's depth. Local x points past the
+ * straight wall's end, y towards the other run. In that frame its direction
+ * is (cos, sin), sin positive. Its outer face solves x sin - y cos = k.
+ * The mitre tip is only the answer at y = -h. At a free end there is no join.
+ */
+function joinedCover(
+  covered: Array<[number, number]>,
+  ends: Ends,
+  wall: Run,
+  at: Point,
+  a: Point,
+  ux: number,
+  uy: number,
+  station: number,
+  dir: number,
+  len: number,
+  pay?: CornerMeter,
+): void {
+  if (dir > 0 ? station >= len : station <= 0) return;
+  const bucket = ends.get(pointKey(at));
+  if (!bucket || bucket.length < 2) return;
+  pay?.(bucket.length);
+  const h = wall.thickness / 2;
+  const x = ux * dir;
+  const y = uy * dir;
+  const depth = (a.y - at.y) * x - (a.x - at.x) * y;
+  for (const end of bucket) {
+    if (end.wall === wall) continue;
+    const turn = x * end.into.y - y * end.into.x;
+    const sin = Math.abs(turn);
+    if (sin <= 1e-9) continue;
+    const cos = x * end.into.x + y * end.into.y;
+    const d = Math.sign(turn) * depth;
+    const k = end.wall.thickness / 2;
+    const limit = (MITER_LIMIT * (h + k)) / 2;
+    let lo = 0;
+    let hi: number;
+    const arc = end.wall.arc;
+    if (arc) {
+      // arcCover already counts the annular sector. Only add the joint
+      // behind its radial end. Take the circle root on the joint's side.
+      const dx = arc.center.x - end.at.x;
+      const dy = arc.center.y - end.at.y;
+      const cx = dx * x + dy * y;
+      const cy = Math.sign(turn) * (dy * x - dx * y);
+      const r = arc.r - Math.sign(cx) * k;
+      const face = (offset: number) => cx - Math.sign(cx) * Math.sqrt(r * r - (offset - cy) ** 2);
+      // As in band.joinAt, bevel if the two faces cannot meet within
+      // the mitre limit. The bevel runs from (0,-h) to (k sin,-k cos).
+      if (r > 0 && Math.hypot(face(-h), h) <= limit) hi = face(d);
+      else if (d <= -k * cos && h > k * cos) hi = (k * sin * (d + h)) / (h - k * cos);
+      else continue;
+      if (cos > 0) hi = Math.min(hi, (-sin * d) / cos);
+      else if (cos < 0) lo = Math.max(lo, (-sin * d) / cos);
+      else if (d > 0) continue;
+    } else {
+      // At a face almost parallel to the edge, k + cos*d can lose
+      // every significant digit. Use 1 - |cos| = sin² / (1 + |cos|).
+      hi = cos * d < 0 ? (k - Math.abs(d)) / sin + (Math.abs(d) * sin) / (1 + Math.abs(cos)) : (k + cos * d) / sin;
+      // A short return can end before this slice, or start beyond a
+      // gap when the two thicknesses differ. Clip to its finite body.
+      if (cos > 0) {
+        lo = Math.max(0, (cos * d - k) / sin);
+        hi = Math.min(hi, (end.length - sin * d) / cos);
+      } else if (cos < 0) lo = Math.max(0, (end.length - sin * d) / cos);
+      else if (sin * d > end.length) continue;
+      // Beyond the mitre limit the outer faces are joined by a bevel
+      // from (0,-h) to (k sin,-k cos).
+      if (d < -k * cos && Math.hypot((k - cos * h) / sin, h) > limit)
+        hi = Math.min(hi, (k * sin * (d + h)) / (h - k * cos));
+    }
+    if (!(hi > lo)) continue;
+    const from = Math.max(0, station + (dir > 0 ? lo : -hi));
+    const to = Math.min(len, station + (dir > 0 ? hi : -lo));
+    if (to > from) covered.push([from, to]);
+  }
 }
 
 /**
@@ -184,6 +248,7 @@ export function edgeWallCover(
   segs: readonly Run[],
   tol: number,
   test: WallBodyTest | CoverBasis | "axis" = "wall",
+  pay?: CornerMeter,
 ): Array<[number, number]> {
   const len = Math.hypot(b.x - a.x, b.y - a.y);
   if (len === 0) return [];
@@ -191,7 +256,8 @@ export function edgeWallCover(
   const uy = (b.y - a.y) / len;
   const covered: Array<[number, number]> = [];
   const wet = test === "wall" || test === "axis";
-  let joins: ReturnType<typeof cornerReach> | undefined;
+  let joins: Ends | undefined;
+  pay?.(segs.length);
   for (const s of segs) {
     if (s.arc) {
       if (wet) arcCover(covered, a, b, ux, uy, len, s.arc, s.thickness / 2);
@@ -215,16 +281,13 @@ export function edgeWallCover(
         if (len < VERTEX_EPS || across > perimeterReach(s.thickness, tol)) continue;
       } else if (across - s.thickness / 2 - test.slack > test.halfGap) continue;
     }
-    let t1 = (s.a.x - a.x) * ux + (s.a.y - a.y) * uy;
-    let t2 = (s.b.x - a.x) * ux + (s.b.y - a.y) * uy;
+    const t1 = (s.a.x - a.x) * ux + (s.a.y - a.y) * uy;
+    const t2 = (s.b.x - a.x) * ux + (s.b.y - a.y) * uy;
     if (wet && across <= s.thickness / 2 + VERTEX_EPS && (Math.min(t1, t2) > 0 || Math.max(t1, t2) < len)) {
-      joins ??= cornerReach(segs);
-      const pair = joins.get(s);
-      if (pair) {
-        const dir = t1 < t2 ? 1 : -1;
-        t1 -= dir * pair[0];
-        t2 += dir * pair[1];
-      }
+      joins ??= cornerEnds(segs, pay);
+      const dir = t1 < t2 ? 1 : -1;
+      joinedCover(covered, joins, s, s.a, a, ux, uy, t1, -dir, len, pay);
+      joinedCover(covered, joins, s, s.b, a, ux, uy, t2, dir, len, pay);
     }
     const lo = Math.max(0, Math.min(t1, t2));
     const hi = Math.min(len, Math.max(t1, t2));
@@ -248,6 +311,7 @@ export function largestPerimeterGapEdges(
   segs: readonly WallSegment[],
   tol: number,
   basis: CoverBasis = "wall",
+  pay?: CornerMeter,
 ): number {
   let worst = 0;
   // Start on a curve so a straight run across the ring's closing vertex stays together.
@@ -273,7 +337,7 @@ export function largestPerimeterGapEdges(
       }
       const len = Math.hypot(end.x - e.a.x, end.y - e.a.y);
       if (len === 0) continue;
-      gap = len - mergedLength(edgeWallCover(e.a, end, segs, tol, basis));
+      gap = len - mergedLength(edgeWallCover(e.a, end, segs, tol, basis, pay));
     } else {
       const arc = e.arc;
       const mag = Math.abs(arc.sweep);

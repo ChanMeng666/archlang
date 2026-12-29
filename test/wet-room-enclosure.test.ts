@@ -130,6 +130,27 @@ suite("wet-room corners in both wall directions", () => {
   const notch =
     "room polygon (180,180) (7820,180) (7820,5820) (5180,5820) (5180,2320) (2820,2320) (2820,5820) (180,5820) uses bath";
   const reverse = (points: string) => points.split(" ").reverse().join(" ");
+  it.each(transforms)("slices the mitre at the room edge and reads every end under %s", (transform) => {
+    const straight = "(3000,0) (0,0) (0,3000) (4000,3000) (4000,0) (3600,0)";
+    const slant = `(2000,-1000) ${straight}`;
+    const withPartition = "room polygon (360,360) (5640,360) (5640,2640) (2640,2640) (2640,2950) (360,2950) uses bath";
+    for (const backwards of [false, true]) {
+      const run = (points: string) => (backwards ? reverse(points) : points);
+      const skew = `wall exterior thickness 300 { ${run(slant)} }`;
+      // The room crosses the centreline. The return covers 150 sqrt(2) of 600 mm.
+      expect(gaps(placed(`${skew}\n${RECT}`, transform))).toEqual(["~388 mm"]);
+      const shell = `wall exterior thickness 720 { ${run(l)} close }`;
+      const partition = `wall partition thickness 100 { ${run("(0,3000) (3000,3000)")} }`;
+      for (const first of [false, true]) {
+        const pair = (a: string, b: string) => (first ? `${a}\n${b}` : `${b}\n${a}`);
+        expect(gaps(placed(`${pair(shell, partition)}\n${withPartition}`, transform))).toEqual([]);
+        const turn = `wall exterior thickness 300 { ${run("(2000,-1000) (3000,0)")} }`;
+        const rest = `wall exterior thickness 300 { ${run(straight)} }`;
+        expect(gaps(placed(`${pair(turn, rest)}\n${RECT}`, transform))).toEqual(["~388 mm"]);
+      }
+    }
+  });
+
   it.each(transforms)("counts only the joined ends under %s", (transform) => {
     for (const backwards of [false, true]) {
       const run = (points: string) => (backwards ? reverse(points) : points);
