@@ -28,7 +28,8 @@ import { failExpected } from "./clause-order.js";
 import type { WallLike, WallSegment } from "./geometry.js";
 import { segmentLength, segmentPointAlong, segmentsOfWall } from "./geometry.js";
 import { alongHost, clearAt, halfOn, keepOuts, nearestClear, panelOf, type Standing } from "./host-spot.js";
-import type { OpeningRelation, WindowCorner } from "./ir.js";
+import type { UnplacedOpening } from "./datum.js";
+import type { OpeningRelation, RWall, WindowCorner } from "./ir.js";
 import { ownStatement } from "./fix-producers.js";
 import { enumList } from "./grammar/tokens.js";
 import { axisRead, EDGE_WORDS } from "./room-datums.js";
@@ -44,13 +45,10 @@ import {
   type RelationCtx,
 } from "./opening-relation.js";
 
-/** What an attachment reads of a wall. */
-type AttachWall = WallLike & { status?: string; _instance?: string; _derived?: { open?: object } };
-
 /** What the fix for `E_ATTACH_POS_RANGE` needs to know of the opening and its wall. */
 interface OutOfRange {
   attach: OpeningAttach;
-  wall: AttachWall;
+  wall: RWall;
   segs: readonly WallSegment[];
   total: number;
   /** Past the wall's end, or before its start. */
@@ -492,7 +490,7 @@ function wallsNamed<W extends WallLike & { status?: string }>(walls: readonly W[
  */
 export function resolveAttachment(
   attach: OpeningAttach,
-  walls: readonly AttachWall[],
+  walls: readonly RWall[],
   snapPt: (p: Point) => Point,
   diag: (d: Diagnostic) => void,
   what: string,
@@ -507,6 +505,7 @@ export function resolveAttachment(
   /** The opening's width and the report whose fix waits for the group's openings (RM9.564);
    *  without it an out-of-range position carries no fix. */
   opening?: { parallel: boolean; width: number; report: NonNullable<ResolveCtx["diagWithOpenings"]> },
+  unplaced: UnplacedOpening = {},
 ): { at: Point; host: WallSegment } | null {
   const matches = wallsNamed(walls, attach.wall);
   if (matches.length === 0) {
@@ -535,6 +534,7 @@ export function resolveAttachment(
     return null;
   }
   const wall = matches[0]!;
+  unplaced.wall = wall;
   const segs = segmentsOfWall(wall);
   /** Only a literal position off the run has a unit for a clamp fix. */
   const outOfRange = (message: string, past = false, unit?: "percent" | "mm"): null => {
@@ -560,7 +560,7 @@ export function resolveAttachment(
         rel,
       };
       // What a placed component is written into, a wall of the plan round it, is not known inside it.
-      opening.report(d, (others, inInstance) => (inInstance ? undefined : attachPosFix(f, others)));
+      opening.report(d, (others, inInstance) => (inInstance || !unplaced.fits ? undefined : attachPosFix(f, others)));
     }
     return null;
   };
@@ -655,7 +655,15 @@ export function resolveOpeningLead(
   width: number,
   ctx: ResolveCtx,
   what: string,
-): { at: Point; host: WallSegment | null; relation?: OpeningRelation; corner?: WindowCorner } | undefined {
+):
+  | {
+      at: Point;
+      host: WallSegment | null;
+      relation?: OpeningRelation;
+      corner?: WindowCorner;
+      unplaced?: UnplacedOpening;
+    }
+  | undefined {
   if (!n.between && !n.attach) return undefined;
   // Delegate reads to the resolve context, including members inherited by plugin
   // wrappers. Keep this group's walls for advice deferred past the next group.
@@ -665,7 +673,7 @@ export function resolveOpeningLead(
     widthSpan: { value: refSpanOf(n, "width") },
     leaf: { value: n.doorKind ? { doorKind: n.doorKind, ...(n.slide ? { slide: n.slide } : {}) } : undefined },
   });
-  const none = { at: { x: 0, y: 0 }, host: null };
+  const none = { at: { x: 0, y: 0 }, host: null, unplaced: {} };
   if (n.between) return placeBetween(n.between, kind, width, rel, what) ?? none;
   const attach = n.attach!;
   noteIdUse("wall", attach.wall, attach.wallSpan);
@@ -700,6 +708,7 @@ export function resolveOpeningLead(
     ctx.unplacedWall,
     kind === "door",
     ctx.diagWithOpenings ? { width, parallel: kind !== "window", report: ctx.diagWithOpenings } : undefined,
+    none.unplaced,
   );
   return a ?? none;
 }
