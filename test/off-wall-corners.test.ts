@@ -119,3 +119,183 @@ it("breaks a tie by geometry before positional wall ids", () => {
     expect(win?.at).toEqual({ x: 3000, y: 0 });
   }
 });
+
+const reduce = "Too little clear wall. Reduce the width or move it.";
+
+it("only suggests moving along a run that has room for the opening", () => {
+  const square = "wall id=w exterior thickness 100 { (0,0) (800,0) (800,800) (0,800) close }";
+  for (const wall of [square, square.replace("close", "(0,0)")]) {
+    const d = warning(plan(wall, "opening at (400,400) width W"), "opening");
+    expect(d.fixes).toBeUndefined();
+    expect(d.hints).toEqual([reduce]);
+    clean(plan(wall, "opening at (400,0) width W / 2"));
+  }
+});
+
+it("ignores demolished junctions at both tied midpoints and a demolished corner leg", () => {
+  const demolished = (x: number, y: number, end: number) =>
+    `wall partition thickness 100 status demolish { (${x},${y}) (${x},${end}) }`;
+  const walls = [sides[0]!, sides[2]!, demolished(3000, 0, 1500), demolished(3000, 4000, 2500)];
+  for (const order of [walls, [...walls].reverse()]) {
+    const src = plan(...order, "door at (3000,2000) width W");
+    const ds = compile(src, { noCache: true }).diagnostics;
+    expect(ds.map((d) => d.code)).toEqual(["W_DOOR_OFF_WALL", "E_OPENING_ON_DEMOLISHED_WALL"]);
+    expect(ds[0]!.hints).toBeUndefined();
+    const { output, applied } = applyFixes(src, ds[0]!.fixes!, { maxApplicability: "maybe-incorrect" });
+    expect(applied).toHaveLength(1);
+    expect(output).toContain("door on north at 50% width W");
+    clean(output);
+  }
+  const leg = plan(sides[0]!, demolished(0, 0, 1500), "door at (-500,-500) width W");
+  expect(warning(leg, "door").hints).toEqual([reduce]);
+  clean(leg.replace("(-500,-500)", "(3000,0)"));
+});
+
+it("uses decimal distance for both the note and the edit across translations and reorderings", () => {
+  for (const [top, mid, bottom] of [
+    [100, 600, 1100],
+    [100.1, 600.1, 1100.1],
+    [-100.1, -600.1, -1100.1],
+  ] as const) {
+    const a = `wall id=a exterior thickness 100 { (0,${top}) (6000,${top}) }`;
+    const b = `wall exterior thickness 100 { (0,${bottom}) (6000,${bottom}) }`;
+    for (const walls of [
+      [a, b],
+      [b, a],
+    ]) {
+      for (const ref of ["", " wall a"]) {
+        const src = plan(...walls, `window at (3000,${mid}) width W${ref}`);
+        expect(warning(src, "window").relatedSpans![0]!.message).toBe('nearest wall "a" is here');
+        paste(src, "window", "a at 50%", !ref);
+      }
+    }
+  }
+  // A real difference smaller than a millionth still wins, even over the reference in the note.
+  for (const ref of ["", " wall a"]) {
+    const src = plan(
+      "wall id=a exterior thickness 100 { (0,100.1) (6000,100.1) }",
+      "wall exterior thickness 100 { (0,1100.1) (6000,1100.1) }",
+      `window at (3000,600.10000001) width W${ref}`,
+    );
+    expect(warning(src, "window").relatedSpans![0]!.message).toBe('nearest wall "exterior_2" is here');
+    paste(src, "window", ref ? "a at 50%" : "exterior_2 at 50%", !!ref);
+  }
+});
+
+it("orders oblique walls by millionths of a millimetre for the note and the edit", () => {
+  const a = "wall id=a exterior thickness 100 { (0,0) (6000,6000) }";
+  const b = "wall id=b exterior thickness 100 { (0,2000) (6000,8000) }";
+  // The distances are (1000 ± offset) / sqrt(2). At the first offset both round to 707.106781.
+  for (const walls of [
+    [a, b],
+    [b, a],
+  ]) {
+    for (const [y, id, pct] of [
+      ["4000.00000001", "a", "58.333"],
+      ["4000.000001", "b", "41.667"],
+    ] as const) {
+      const src = plan(...walls, `window at (3000,${y}) width W`);
+      expect(warning(src, "window").relatedSpans![0]!.message).toBe(`nearest wall "${id}" is here`);
+      paste(src, "window", `${id} at ${pct}%`, id === "a");
+    }
+  }
+});
+
+it("compares oblique millionths and exact axis distances in the same units", () => {
+  // The sloping wall's midpoint (3300,1900) is 500 mm away by the 3-4-5 triangle.
+  const a = "wall id=a exterior thickness 100 { (0,1000) (6000,1000) }";
+  const b = "wall id=b exterior thickness 100 { (1300,3400) (5300,400) }";
+  for (const walls of [
+    [a, b],
+    [b, a],
+  ]) {
+    for (const [y, id] of [
+      ["1500", "a"],
+      ["1500.000001", "b"],
+    ] as const) {
+      const src = plan(...walls, `window at (3000,${y}) width W`);
+      expect(warning(src, "window").relatedSpans![0]!.message).toBe(`nearest wall "${id}" is here`);
+      paste(src, "window", `${id} at 50%`, id === "a");
+    }
+  }
+});
+
+it("recognises a decimal oblique turn from either direction at either end of the segment", () => {
+  const points = ["(2000,1100.1)", "(3000,2100.1)", "(2000,3100.1)", "(1000,2100.1)"];
+  for (const path of [points, [...points].reverse()]) {
+    for (const close of ["close", path[0]!]) {
+      const wall = `wall id=w exterior thickness 100 { ${path.join(" ")} ${close} }`;
+      const src = plan(wall, "door at (2500,600.1) width W");
+      const d = warning(src, "door");
+      expect(d.hints).toEqual([corner]);
+      expect(d.fixes).toBeUndefined();
+      clean(src.replace("(2500,600.1)", "(2500,1600.1)"));
+    }
+  }
+});
+
+it("prefers a writable wall to a derived wall for a computed position", () => {
+  const derive = "walls from rooms exterior 200 partition 100";
+  const explicit = "wall partition thickness 200 { (0,1000) (6000,1000) }";
+  for (const walls of [
+    [derive, explicit],
+    [explicit, derive],
+  ]) {
+    const src = plan(
+      "room id=a at (0,0) size 6000x4000",
+      ...walls,
+      "door at (3000,4000) width 900",
+      "window at (W+2100,500) width W",
+    );
+    const d = warning(src, "window");
+    expect(d.relatedSpans![0]!.message).toBe('nearest wall "partition_1" is here');
+    expect(d.hints).toEqual([expect.stringContaining("position of this window is computed")]);
+    expect(d.fixes).toBeUndefined();
+    clean(src.replace("at (W+2100,500)", "on partition_1 at 50%"));
+    paste(src.replace("W+2100", "3000"), "window", "partition_1 at 50%", true);
+  }
+});
+
+const rows = (length: number) =>
+  Array.from({ length }, (_, i) => `wall id=w${i} exterior thickness 100 { (0,${i * 2000}) (6000,${i * 2000}) }`);
+
+it("keeps shared notes and hints without spending the later edit's allowance", () => {
+  const src = plan(...rows(300), "for i in 0..60 { window at (3000,-500) width W }", "window at (3000,598500) width W");
+  const ds = compile(src, { noCache: true }).diagnostics;
+  expect(ds.map((d) => d.code)).toEqual(Array(61).fill("W_WINDOW_OFF_WALL"));
+  for (const d of ds.slice(0, 60)) {
+    expect(d.relatedSpans![0]!.message).toBe('nearest wall "w0" is here');
+    expect(d.hints).toEqual([expect.stringContaining("more than one window")]);
+    expect(d.fixes).toBeUndefined();
+  }
+  expect(ds[60]!.fixes?.[0]?.edits[0]?.newText).toContain("window on w299 at 50% width W");
+});
+
+it("keeps nearest spans and shared and computed hints on a later storey after exhausting advice", () => {
+  // With 300 walls, 600 vertices and 360 elements the first 47 edits cost 5220 each.
+  // The 13 remaining attempts each spend 300 on the wall scan. Under 1000 steps remain.
+  const windows = Array.from({ length: 60 }, (_, i) => `window at (3000,${2000 * i - 500}) width W`);
+  const src = plan(
+    "level 1 {",
+    ...rows(300),
+    ...windows,
+    "}",
+    "level 2 {",
+    ...rows(1000),
+    "window at (W+2100,-500) width W",
+    "for i in 0..2 { window at (3000,-500) width W }",
+    "window at (3000,1998500) width W",
+    "}",
+  );
+  const ds = compile(src, { noCache: true }).diagnostics;
+  expect(ds.map((d) => d.code)).toEqual(Array(64).fill("W_WINDOW_OFF_WALL"));
+  expect(ds.filter((d) => d.fixes)).toHaveLength(47);
+  expect(ds[59]!.fixes).toBeUndefined();
+  expect(ds[63]!.fixes).toBeUndefined();
+  for (const [i, d] of ds.entries()) {
+    const row = i < 60 ? i : i === 63 ? 999 : 0;
+    expect(d.relatedSpans![0]!.message).toBe(`nearest wall "w${row}" is here`);
+  }
+  expect(ds[60]!.hints).toEqual([expect.stringContaining("position of this window is computed")]);
+  for (const d of ds.slice(61, 63)) expect(d.hints).toEqual([expect.stringContaining("more than one window")]);
+});
