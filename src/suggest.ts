@@ -53,7 +53,9 @@ import { hostInfoForWalls, segmentLength, segmentPointAlong, segmentsOfWall, typ
 import { collinearOverlapLength, polygonEdges, VERTEX_EPS } from "./geometry/polygon.js";
 import { percentOf } from "./attach.js";
 import { ownAllowance, type TakeSteps } from "./analyze/column-parts.js";
-import { roomsAtOpening } from "./analyze/connector-facts.js";
+import { arcOpeningVoid } from "./geometry/arc-opening.js";
+import { alongHost } from "./host-spot.js";
+import { arcWindowRoom, roomsAtOpening } from "./analyze/connector-facts.js";
 import { fmt3 as numStr, snapToGrid } from "./num-format.js";
 import type { Point } from "./ast.js";
 import type { RDoor, RFurniture, ROpening, RRoom, RWall, RWindow, ResolvedPlan } from "./ir.js";
@@ -122,8 +124,8 @@ function edgesOf(r: BBox): Edge[] {
 
 /** The along-edge span a wall segment shares with edge `e` (collinear, within tol),
  *  or null when the segment does not lie on the edge line. */
-function segOnEdge(s: WallSegment, e: Edge, tol: number): { lo: number; hi: number } | null {
-  if (s.arc) return null; // A chord is not a wall along a straight room edge.
+function segOnEdge(s: WallSegment, e: Edge, tol: number, window: boolean): { lo: number; hi: number } | null {
+  if (s.arc && !window) return null; // A chord is not a wall along a straight room edge.
   const isH = Math.abs(s.a.y - s.b.y) < 1e-6;
   const isV = Math.abs(s.a.x - s.b.x) < 1e-6;
   if (e.axis === "h") {
@@ -181,13 +183,13 @@ type Host = ReturnType<typeof wallRuns>;
 
 /** Try the wall covering most of this edge first, then the others in the same order.
  * A longer wall can be completely occupied by an existing opening. */
-function hostsForEdge(e: Edge, hosts: Host[], tol: number, exterior: boolean, take: TakeSteps) {
+function hostsForEdge(e: Edge, hosts: Host[], tol: number, exterior: boolean, window: boolean, take: TakeSteps) {
   const choices: Array<{ host: Host; covered: number }> = [];
   for (const host of hosts) {
     if (host.wall._derived?.open || (exterior && host.wall.category !== "exterior")) continue;
     let covered = 0;
     for (const s of host.runs) {
-      const on = segOnEdge(s, e, tol);
+      const on = segOnEdge(s, e, tol, window);
       if (on) covered += on.hi - on.lo;
     }
     if (covered > 0) choices.push({ host, covered });
@@ -370,11 +372,14 @@ function composeOpening(
   const half = Math.max(width, nominal) / 2;
   const axis = Math.abs(run.a.y - run.b.y) < 1e-6 ? "x" : "y";
   const mid = (gap.lo + gap.hi) / 2;
-  const distance = run.before + Math.abs(mid - run.a[axis]);
+  const distance = run.before + (run.arc ? mid : Math.abs(mid - run.a[axis]));
   const station = distance < 0 ? distance + host.total : distance;
   const pct = (station / host.total) * 100;
   const snap = (p: Point) => ({ x: snapToGrid(p.x, ir.grid), y: snapToGrid(p.y, ir.grid) });
-  const fits = (p: Point) => p[axis] - half >= gap.lo && p[axis] + half <= gap.hi;
+  const fits = (p: Point) => {
+    const pos = run.arc ? alongHost(run, p) : p[axis];
+    return pos !== undefined && pos - half >= gap.lo && pos + half <= gap.hi;
+  };
   const point = (mm: number) => segmentPointAlong(run, mm - run.before);
   const unwrap = (mm: number) => (distance < 0 ? mm - host.total : mm);
   const onRun = (mm: number) => mm > run.before && mm <= run.before + segmentLength(run);
@@ -400,7 +405,9 @@ function composeOpening(
   // Two unnamed room outlines may share a side. A tie in source order can
   // select the other outline. Verify the line and probe the actual host.
   const cross = axis === "x" ? "y" : "x";
-  if (
+  if (run.arc) {
+    if (hit.wallId !== run.wallId || hit.index !== run.index) return;
+  } else if (
     hit.arc ||
     Math.abs(hit.a[cross] - run.a[cross]) > VERTEX_EPS ||
     Math.abs(hit.b[cross] - run.a[cross]) > VERTEX_EPS
@@ -561,6 +568,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, take: TakeSteps): Sug
   if (!take(wallSegs.length + walls.length + rooms.length)) return [];
   const hosts = walls.map(wallRuns);
   const corners = rooms.reduce((n, r) => n + (r.poly?.length ?? 4), 0);
+  const connectors = [...doors, ...openings, ...windows];
   const onHost = (
     room: RRoom,
     e: Edge,
@@ -575,10 +583,29 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, take: TakeSteps): Sug
     const ref = wall._idAuthored ? wall.id : categoryCount.get(wall.category) === 1 ? wall.category : undefined;
     let best: Omit<RawCandidate, "rationale"> | undefined;
     for (const run of runs) {
-      const on = segOnEdge(run, e, tol);
+      const on = segOnEdge(run, e, tol, kind === "window");
       if (!on) continue;
-      if (!take(1 + blocked.length)) return;
-      for (const gap of freeRuns(on.lo, on.hi, blocked)) {
+      let occupied = blocked;
+      if (run.arc) {
+        // A bay faces the room along its chord. Search the corresponding
+        // part of the curve in arc length, including existing curved openings.
+        if (!take(connectors.length)) return;
+        const axis = e.axis === "h" ? "x" : "y";
+        const scale = segmentLength(run) / Math.abs(run.b[axis] - run.a[axis]);
+        const a = Math.abs(on.lo - run.a[axis]) * scale;
+        const b = Math.abs(on.hi - run.a[axis]) * scale;
+        on.lo = Math.min(a, b);
+        on.hi = Math.max(a, b);
+        occupied = [];
+        for (const c of connectors) {
+          const span = arcOpeningVoid(run.arc, c.at, c.width, run.thickness, c.jambs);
+          if (span) occupied.push([span[0] - OPENING_CLEARANCE, span[1] + OPENING_CLEARANCE]);
+        }
+        if (!take(sortCost(occupied.length))) return;
+        occupied.sort((a, b) => a[0] - b[0]);
+      }
+      if (!take(1 + occupied.length)) return;
+      for (const gap of freeRuns(on.lo, on.hi, occupied)) {
         const len = gap.hi - gap.lo;
         if (len < (kind === "door" ? DOOR_WIDTH : WINDOW_WIDTH) || (best && len <= best.len)) continue;
         if (!take(corners + (ref ? 0 : wallSegs.length))) return;
@@ -593,7 +620,12 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, take: TakeSteps): Sug
           if (!to && view.ontoRoof?.(opening)) continue;
         } else {
           const { touching, reached } = roomsAtOpening(opening, roomRects, tol);
-          if ((touching[0] ?? reached[0]) !== room.id) continue;
+          let id = touching[0] ?? reached[0];
+          if (id === undefined && run.arc) {
+            if (!take(corners + wallSegs.length)) return;
+            id = arcWindowRoom(opening, roomRects, tol, wallSegs) ?? undefined;
+          }
+          if (id !== room.id) continue;
         }
         best = { len, wallId: wall.id, pct: c.pct, insertText: c.insertText };
       }
@@ -607,12 +639,10 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, take: TakeSteps): Sug
       e.lo + r.from,
       e.lo + r.to,
     ]);
-  // Every connector (door/opening) that can block a new opening's site.
-  const connectors = [...doors, ...openings, ...windows].map((c) => ({ at: c.at, width: c.width }));
 
   const site = (room: RRoom, e: Edge, kind: "door" | "window", to: string | null = null) => {
     if (!take(wallSegs.length + hosts.length)) return;
-    const choices = hostsForEdge(e, hosts, tol, to === null, take);
+    const choices = hostsForEdge(e, hosts, tol, to === null, kind === "window", take);
     if (!choices.length || !take(connectors.length + (kind === "door" ? furniture.length : 0))) return;
     const occupied = blockedRuns(e, connectors, tol);
     if (kind === "door") {

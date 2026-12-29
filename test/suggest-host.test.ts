@@ -268,3 +268,20 @@ it("uses the shorter wall when a window blocks the longer one", () => {
   expect(win.candidates[0]!.insertText).toBe("window at (4600, 0) width 1200");
   checkPaste(bedroom, win, win.candidates[0]!.insertText);
 });
+
+const bay = `plan "Bay" {
+  room id=r at (0,0) size 4000x4000 uses bedroom
+  wall id=bow exterior thickness 200 { (3000,4000) arc (1000,4000) radius 1000 cw }
+}`;
+
+it("offers a window on the bay itself and no door on its chord", () => {
+  const hints = suggestTopology(bay);
+  expect(hints.map((h) => h.code)).toEqual(["W_BEDROOM_NO_WINDOW"]);
+  const text = hints[0]!.candidates[0]!.insertText;
+  expect(text).toBe("window on bow at 50% width 1200");
+  const fixed = checkPaste(bay, hints[0]!, text);
+  expect(lint(fixed).map((d) => d.code)).not.toContain("W_BEDROOM_NO_WINDOW");
+  const closed = paste(bay, "wall partition thickness 100 { (1000,4000) (3000,4000) }");
+  expect(describe(closed).ok).toBe(true);
+  expect(suggestTopology(closed)).toEqual([]);
+});
