@@ -1,11 +1,12 @@
 /** Hand and automatic dimensions on short, open and curved walls. */
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { compile } from "../src/index.js";
 
-function drawing(body: string) {
+function drawing(body: string, layer = "dims") {
   const out = compile(`plan "Targets" {\n${body}\n}`);
   expect(out.errors).toEqual([]);
-  const figures = out.scene!.nodes.flatMap((n) => (n.layer === "dims" && n.prim.t === "text" ? [n.prim.value] : []));
+  const figures = out.scene!.nodes.flatMap((n) => (n.layer === layer && n.prim.t === "text" ? [n.prim.value] : []));
   return { figures, warnings: out.diagnostics.map((d) => d.code) };
 }
 
@@ -112,4 +113,29 @@ it("omits overall spans on arc-only walls and preserves radius and diameter call
     expect(plan("overall", "(0,0)").figures.sort()).toEqual(["2600", "5000", "R2500"]);
   }
   expect(drawing("dims auto overall\nroom at (0,0) size 4000x3000").figures).toEqual(["4000", "3000"]);
+});
+
+it("draws the reference's outside axes without a span, schedules only doors and windows and omits radii in walls mode", () => {
+  const reference = readFileSync("docs/language-reference.md", "utf8");
+  const outside = /`(axes \{ x at -\d+, \d+ \})`/.exec(reference)?.[1];
+  expect(outside).toBeDefined();
+  const room = `dims auto rooms\n${outside}\nroom at (0,0) size 4000x3000`;
+  expect(drawing(room, "axes").figures).toEqual(["1", "2"]);
+  expect(drawing(room).figures).toEqual(["3000"]);
+  const near = (start: number) =>
+    drawing(`dims auto rooms
+    axes { x at ${start}, 4000 }
+    room at (0,0) size 4000x3000`).figures;
+  expect(near(-0.5)).toEqual(["4000.5", "3000"]);
+  expect(near(-0.51)).toEqual(["3000"]);
+  expect(drawing(`schedule openings\n${pair("{ open between a and b }")}`, "annotations").figures).toEqual([
+    "DOOR & WINDOW SCHEDULE",
+    "TAG",
+    "ROOM(S)",
+    "WIDTH",
+    "TYPE",
+    "HAND",
+  ]);
+  expect(drawing(`dims auto walls\n${arc("")}`)).toEqual({ figures: [], warnings: [] });
+  expect(drawing("dims auto walls\nroom circle at (0,0) radius 3000").figures).toEqual([]);
 });

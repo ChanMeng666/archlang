@@ -45,6 +45,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   find its statement in **Source**, including inside a dashed demolition outline. At a
   crossing the first local wall on the clicked layer in drawing order wins.
 
+### Fixed
+
+- `dim faces` and `dim clear` prefer walls that cross the measurement line and keep
+  endpoints already on the requested face. They ignore fully open `open between`
+  boundaries and warn with `W_DIM_NO_WALL` if an endpoint has no wall to measure to.
+- Round rooms no longer add partition ticks along the circle. When all wall segments
+  are arcs, automatic dimensions omit the overall spans and keep the curve call-outs.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
