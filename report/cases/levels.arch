@@ -1,0 +1,5 @@
+plan "P" {
+  component c() { room at (0,0) size n x 3000 }
+  level 0 { let n = 2000 room at (0,0) size n x 3000 }
+  level 1 { let n = 4000 c() }
+}

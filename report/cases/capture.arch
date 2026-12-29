@@ -1,0 +1,4 @@
+plan "P" {
+  let f(x) = x+1000
+  room at (0,0) size abs(2000) x f(2000)
+}

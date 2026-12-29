@@ -1,0 +1,1 @@
+plan "L" { component c() { room at (0,0) size 2000x3000 } }
