@@ -28,6 +28,24 @@ const example = (name: string) =>
  * the identical edit.
  */
 test.describe("editing", () => {
+  test("accepting room at ro|om keeps the original source", async ({ page }) => {
+    const room = "room id=a at (0,0) size 3000x2000";
+    await gotoEdit(page, await shareHash(`plan "A" {\n  ${room}\n}`));
+    await page.locator(".cm-content").focus();
+    await page.keyboard.press("ControlOrMeta+Home");
+    await page.keyboard.press("ArrowDown");
+    for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Control+Space");
+    await page
+      .locator(".cm-completionLabel")
+      .filter({ hasText: /^room$/ })
+      .click();
+    await expect(page.locator(".cm-tooltip-autocomplete")).toBeHidden();
+    await expect(page.locator(".cm-activeLine")).toHaveText(room);
+    await waitForPlan(page);
+    await expect(page.locator("#status")).not.toHaveClass(/err/);
+  });
+
   test("a typed edit recompiles the preview after the debounce", async ({ page }) => {
     await gotoEdit(page);
 
