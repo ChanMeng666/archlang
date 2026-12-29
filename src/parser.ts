@@ -2,7 +2,7 @@
 
 import { expectationTargetHint } from "./expectation-hint.js";
 import { EXPECTABLE_CODES, expectationTargets, INELIGIBLE_WARNINGS, NON_ELEMENT_CODES } from "./expectation-targets.js";
-import { echoName } from "./element-name.js";
+import { ECHO_NAME_MAX, echoName } from "./element-name.js";
 import { COMPONENT_KEEP_REFUSED, mayStandInComponent } from "./keep-forms.js";
 import type { LexResult, Token } from "./lexer.js";
 import { describeToken as describe, IMPERIAL_FORMS, lex, lexUnmemoised } from "./lexer.js";
@@ -2206,16 +2206,19 @@ class Parser {
     }
     const dot = t.value.lastIndexOf(".");
     if (dot < 0) return t.value;
+    const local = role === "local";
     const tail = t.value.slice(dot + 1);
     const name = /^\d/.test(tail) || (role && isBooleanLiteral(tail)) ? t.value.replaceAll(".", "_") : tail;
     this.#report({
       severity: "error",
       code: "E_DOTTED_DECL",
-      message: `"${t.value}" cannot be DECLARED — a dotted name addresses an element inside a \`place\`d instance, so it is a reference only`,
+      message: `"${local ? echoName(t.value) : t.value}" cannot be DECLARED — a dotted name addresses an element inside a \`place\`d instance, so it is a reference only`,
       span: { start: t.start, end: t.end },
       hints: [
-        role === "local"
-          ? `Local names cannot contain dots. Use "${name}" directly.`
+        local
+          ? name.length > ECHO_NAME_MAX
+            ? "Use a short local name without dots."
+            : `Local names cannot contain dots. Use "${name}" directly.`
           : `declare it as "${name}" and address it from outside as "<instance>.${name}"`,
       ],
     });

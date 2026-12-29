@@ -346,6 +346,17 @@ describe("declaration names and parameter scopes (RM9.632)", () => {
     expect(describePlan(fixed).rooms.map((r) => r.bbox.w)).toEqual([1500, 2000]);
   });
 
+  it("keeps a long dotted parameter's span without quoting an unusable partial name", () => {
+    const bad = `a.${"w".repeat(60_000)}`;
+    const src = plan(`component C(${bad}) {}`);
+    const start = src.indexOf(bad);
+    const { diagnostics } = parse(src);
+    expect(diagnostics).toMatchObject([{ code: "E_DOTTED_DECL", span: { start, end: start + bad.length } }]);
+    expect(JSON.stringify(diagnostics).length).toBeLessThan(1000);
+    expect(diagnostics[0]?.hints).toEqual(["Use a short local name without dots."]);
+    expect(parse(src.replaceAll(bad, "w")).diagnostics).toEqual([]);
+  });
+
   it("allows a short import alias and a placed room reference", () => {
     const src = plan(
       'import "unit.arch": C as main\nplace main() as w at (0,0)\nroom id=b right-of w.r size 2000x3000',
