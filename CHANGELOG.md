@@ -67,9 +67,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `true` and `false` are reserved in `let` declarations, parameter lists, loop variables
-  and aliases. A dotted local name now gets a hint you can use inside the component.
-  Assigning to a built-in function requires a `let` binding first.
+- Older plans that use `true` or `false` as a `let` name, component name, parameter,
+  loop variable or alias now report a syntax error. Rename the declaration and its
+  references, for example to `flag`. Room IDs can still use either spelling.
+- A dotted local name now gets a hint you can use inside the component.
+  Assigning to a built-in name without a binding of your own now reports an error.
 - Ranges report an error when a unit step would repeat or skip an integer beyond ±2⁵³.
   Label interpolation and `str()` preserve large integers such as `150000000000002`.
 - In `size 1mx1/2in`, the imperial fraction error points to `1/2in`. Write `1mx0.5in`.

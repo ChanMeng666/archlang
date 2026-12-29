@@ -572,11 +572,16 @@ room at (0, 0) size W x H
   (no forward references).
 - Re-defining a name in the same scope is an error. An inner scope (a component
   body or a control-flow block) may **shadow** an outer name.
-- Unknown names produce a `did you mean …?` hint.
+- `true` and `false` are boolean literals. Both are reserved in `let` and component
+  names, function and component parameters, `for` variables and `as` aliases for
+  imports and placed components. Room IDs can still use either spelling.
+- An unknown name may get a `did you mean …?` hint.
 
 **Reassignment (deprecated).** Once a name is bound, `name = <expr>` updates it
 (this is how a `while` loop makes progress — see [Control flow](#control-flow)).
-Assigning a name that was never `let`-bound is an error.
+Assigning to an undefined name or to a built-in is an error (`E_ASSIGN_UNDEF`).
+For example, `max = 1` fails on its own. If you first write `let max = 0`,
+the assignment updates your own binding and leaves the built-in unchanged.
 
 ```
 let i = 0
