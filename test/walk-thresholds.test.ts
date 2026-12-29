@@ -39,3 +39,21 @@ it("does not jump a shallow cabinet at a polygon threshold or between two leaves
     expect(describe(src).circulation!.blocked).toEqual([{ roomId: "u.a", widestWayInMm: 0 }]);
   }
 });
+
+it.each(frames)("skips a gate onto bare water but allows a bridge drawn over it (%s)", (frame) => {
+  const court = `${shell}
+    wall exterior thickness 200 { (0,3000) (0,6000) (4000,6000) (4000,3000) }
+    opening id=g at (2000,6000) width 1000`;
+  const pond = "outdoor water at (0,6100) size 4000x1500";
+  const bridge = "outdoor deck at (1400,6100) size 1200x1500";
+  const read = (surfaces: string) => describe(plan(`${court}\n${surfaces}`, frame), { facts: ["egress"] }).egress!;
+  const wet = read(pond);
+  expect(wet.exits).toEqual([]);
+  expect(wet.rooms[0]).toMatchObject({ hops: null, no_route: "no-way-out" });
+  expect(wet.not_walked).toContainEqual({ id: "u.g", kind: "opening", reason: "onto-unwalkable-ground" });
+  expect(read(`${bridge}\n${pond}`).exits).toEqual([]);
+  for (const dry of [read(""), read(`${pond}\n${bridge}`)]) {
+    expect(dry.exits[0]?.door).toBe("u.g");
+    expect(dry.rooms[0]?.hops).toBe(2);
+  }
+});
