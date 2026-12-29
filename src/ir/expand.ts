@@ -785,12 +785,12 @@ function expandScopeFrame(
       }
       case "if": {
         const cv = evalIn(stmt.cond, "bool");
-        // An error-valued condition (AF3) expands neither branch: either would be a guess.
-        if (cv === POISON) {
+        const cond = asBool(cv, diag, exprSpan(stmt.cond));
+        // An error or type mismatch (AF3) leaves the condition unknown.
+        if (cv.t !== "bool") {
           if (ectx.errorValue) ectx.errorValue.skipped = true;
           break;
         }
-        const cond = asBool(cv, diag, exprSpan(stmt.cond));
         const branch = cond ? stmt.then : stmt.else;
         if (branch) {
           pushAll(out, expandScope(branch, new Scope(scope), global, components, diagnostics, depth, ectx, zone));
