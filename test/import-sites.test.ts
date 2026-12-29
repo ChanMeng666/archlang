@@ -133,3 +133,30 @@ it("L1 uses expansion across files and written order within a single file", () =
   expect(targets(split).map((d) => [d.file, d.fixes?.[0]?.file])).toEqual([["a.arch", "a.arch"]]);
   expect(targets(inline).map((d) => [d.file, d.span?.start])).toEqual([[undefined, inline.lastIndexOf(line)]]);
 });
+
+it("L2 distinguishes equal offsets across files and rechecks the pasted clearance hint", () => {
+  const fridge = "furniture id=x fridge at (0,0) size 500x500";
+  const box = "furniture id=y box at (0,1000) size 500x800";
+  const both = plan('import "a.arch" as aa\nimport "b.arch" as bb\naa()\nbb()');
+  const hint = 'Or shrink "box" by 50 mm (`at (0,1050) size 500x750`) on the axis facing "fridge".';
+  const clearance = (src: string, body: string) => {
+    const world = makeVirtualWorld({ "a.arch": plan(fridge), "b.arch": plan(body) });
+    expect(compile(src, { world }).errors).toEqual([]);
+    return lint(src, { world }).filter((d) => d.code === "W_FURN_CLEARANCE");
+  };
+  for (const [src, body] of [
+    [plan(`${fridge}\n${box}`), ""],
+    [both, box],
+    [both, "\n" + box],
+  ] as const) {
+    const hits = clearance(src, body);
+    expect(hits).toHaveLength(1);
+    expect(hits[0]!.hints).toHaveLength(4);
+    expect(hits[0]!.hints).toContain(hint);
+  }
+  expect(clearance(both, box.replace("at (0,1000) size 500x800", hint.split("`")[1]!))).toEqual([]);
+  const loop = "for i in [0, 3000] { furniture box at (i,1000) size 500x800 }";
+  const shared = clearance(both, loop);
+  expect(shared).toHaveLength(1);
+  expect(shared[0]!.hints?.join(" ")).not.toContain("at (0,1050)");
+});
