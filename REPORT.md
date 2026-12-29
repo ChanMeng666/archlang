@@ -4,9 +4,9 @@ Tested on Linux, Node 24.22.3, against `origin/main` at `f405442b7e857c0c6115d27
 
 ## Reproduction and counting
 
-Run `npm ci`, then `npm run build` from the repository root. The scripts use the built package and CLI. They create their own inputs. Every code block below ends in one LF. CLI examples use `archlang` for the absolute path to `node dist/cli.js` from the build, run in the example directory. Output excerpts retain the relevant fields. Positions are one-based, spans are half-open UTF-16 ranges.
+Run `npm ci`, then `npm run build` from the repository root. The scripts use the built package and CLI. They create their own inputs. Run `node report/run.mjs` for the complete reproduction set. Each `.arch` block has a final LF. In the example directories, `archlang` stands for `node /absolute/path/to/archlang/dist/cli.js`. Output excerpts retain the relevant fields. Positions are one-based, spans are half-open UTF-16 ranges.
 
-**227 logical drawings checked, 9 affected, 8 distinct findings.**
+**240 logical drawings checked, 9 with confirmed problems.** The 8 distinct findings comprise one P1, six P2s and one P3. Another 3 drawings are listed separately as unconfirmed. The highest risk is a successful `finish -o` that changes a 5 m wall to 50 m.
 
 One logical drawing per pair or standalone project, including intentionally invalid inputs. A failure means a wrong result or location. An expected rejection passes. An output-directory change counts as a separate project. Repeated commands, formatting passes and exploratory reductions are excluded. Scripts run from the repository root in any order.
 
@@ -18,6 +18,11 @@ One logical drawing per pair or standalone project, including intentionally inva
 | `node report/graphs.mjs` | 13 | 1 | Cycles, missing files, nested parse errors, name and arity errors |
 | `node report/dimensions.mjs` | 1 | 1 | Overlapping dimensions, comment and formatter controls |
 | `node report/offsets.mjs` | 2 | 2 | Storey tags and clearance advice with matching offsets in distinct files |
+| `node report/scope.mjs` | 10 | 0 | Name precedence, parameters, defaults and valid CLI round trips |
+| `node report/open.mjs` | 3 | — | Observed behavior with an unsettled interpretation |
+| **Total** | **240** | **9** | **228 pass, 9 confirmed affected, 3 unresolved** |
+
+I checked the [roadmap cards](docs/plans/product-roadmap/cards.md) at the tested commit by diagnostic code, symptom and function, including completed cards. I grouped command variants under the code that first produces the discrepancy. F1 covers two affected projects. D1–D3 have separate producers, each already missing the file before JSON projection. P1 means a silently incorrect or unusable delivered drawing, P2 a misleading diagnosis or changed lint result, and P3 loss of optional advice.
 
 ## Confirmed after checking [roadmap cards](docs/plans/product-roadmap/cards.md)
 
@@ -65,7 +70,7 @@ The input has `bbox: {w:5000,h:0}` and no lint diagnostics. In all three cases f
 | different | 0 | 50000 | W_SCALE_OVERFLOW |
 | identical | 0 | 5000 | none |
 
-The written wall must still span 5000 − 0 = **5000 mm**. Preserve the binding or report the problem before writing. [Language reference](docs/language-reference.md#completing-the-drawing--archlang-finish) says “`finish` rejects changes that add compile errors.” [CLI reference](docs/cli-reference.md#archlang-finish) includes “finished source (to the input file or -o)”. [src/finish.ts](src/finish.ts) also specifies that a sheet it chooses fits. [src/cli/commands-author.ts](src/cli/commands-author.ts) `cmdFinish` builds a world from the input location, checks there and passes unchanged relative imports to `writeBack`. The next reader resolves them from the output directory. This is one unchecked relocation with two failure modes. **Cards** — no match. RM9.708 concerns CR and tab preservation during insertion. The examples here are LF-only and retain the exact import text.
+The written wall must still span 5000 − 0 = **5000 mm**. Preserve the binding or report the problem before writing. [Language reference](docs/language-reference.md#L6026-L6031) says “`finish` rejects changes that add compile errors.” [CLI reference](docs/cli-reference.md#archlang-finish) includes “finished source (to the input file or -o)”. [src/finish.ts](src/finish.ts) also specifies that a sheet it chooses fits. [src/cli/commands-author.ts](src/cli/commands-author.ts) `cmdFinish` builds a world from the input location, checks there and passes unchanged relative imports to `writeBack`. The next reader resolves them from the output directory. This is one unchecked relocation with two failure modes. **Cards** — no match. RM9.708 concerns CR and tab preservation during insertion. The examples here are LF-only and retain the exact import text.
 
 ### D1 · P2 · A duplicate ID in a module points past the end of the entry file
 
@@ -245,7 +250,7 @@ Run `node report/dimensions.mjs`. It runs `archlang lint main.arch --json` on ea
 | Split, remove only the comment | 2 | main.arch [60,90) → 698 and [91,124) → 698 |
 | Split, format both files | 2 | a.arch [110,145) → 698 and main.arch [114,149) → 896 |
 
-All four have identical SVG bytes and serialized descriptions. The middle run [1000,3500] overlaps each outer run by **1000 mm**. The outer runs are **500 mm** apart. The three lines share y and offset. Expect the same two warnings as the single file, on the same two outer runs. [Language reference](docs/language-reference.md#components) says “`lint` names one of two overlapping dimensions by which stands first in the source.” Neither the order within either file nor the order of expansion changed.
+All four have identical SVG bytes and serialized descriptions. The middle run [1000,3500] overlaps each outer run by **1000 mm**. The outer runs are **500 mm** apart. The three lines share y and offset. Expect the same two warnings as the single file, on the same two outer runs. [Language reference](docs/language-reference.md#L761-L762) says “`lint` names one of two overlapping dimensions by which stands first in the source.” Neither the order within either file nor the order of expansion changed.
 
 [src/lint/rules/dims.ts](src/lint/rules/dims.ts) `band` stores `span.start` as `at`. `dimOverlap.check` compares these offsets across files, then suppresses repeated reports on the chosen later statement. In the split version 94 exceeds both 60 and 91. Removing the comment makes it 11. **Cards** — RM9.566 addresses checking that a proposed move clears other dimensions. Here the set of warnings changes before any fix is applied. No exact match.
 
@@ -292,3 +297,76 @@ SVG and serialized descriptions match in all three cases. The gap is 1000 − 50
 - Raw `lint()` JSON matches for 192 pairs. In the 12 disconnected cases it must identify two different sources. After checking the file and replacing the location with its actual statement, the warnings match, including messages and hints. After formatting, the comparison accounts for the space added after the coordinate comma.
 - On two cycles, a missing library and a broken nested module, `ast --json` and `fmt --json` exit 0 for a parseable entry. AST retains the import and only local components. Formatting keeps the import. These commands parse the entry only ([CLI reference](docs/cli-reference.md)). `describe` and `finish --dry-run` exit 2. Finish returns the input unchanged. For the nested parse failure the import is at a.arch:3:3 and its message correctly gives lib/b.arch:5:1. A comment containing a non-BMP character before a missing import also gives the correct 3:3 in a.arch.
 - Local versus named, alias, whole-file and wildcard collisions all give `E_IMPORT_CONFLICT`. Repeated placement aliases identify the second alias. The arity error identifies the call. A module importing itself and a cycle wholly inside the library both identify the closing statement.
+- Nine scope checks cover module constants, entry precedence, caller-local isolation, parameters, local bindings, value-function closures, re-exports, private helpers in whole-file imports and per-key door defaults under a reflected quarter turn. A tenth project checks a valid named alias through the CLI. The AST retains the call and its argument. For `place cell(3200) as u at (0,0) rotate 90 mirror y` the local room at (100,200) with size 3200 × 3000 maps to **(200,100), 3000 × 3200**. Both the formatted source and the same-directory finish preview recompile with the same room facts.
+
+## Unconfirmed interpretations
+
+The observations below reproduce with `node report/open.mjs`, which runs `archlang describe main.arch --json`. Their expected behavior needs a language or diagnostic policy decision. The priorities below are provisional. None contributes to the confirmed count.
+
+### U1 · Potential P1 · Which helper should a named import call?
+
+`main.arch`
+
+```arch
+plan "P" {
+import "a.arch": c
+component h() { room id=r at (0,0) size 5000x3000 }
+place c() as u at (0,0)
+}
+```
+
+`a.arch`
+
+```arch
+plan "P" {
+component h() { room id=r at (0,0) size 2000x3000 }
+component c() { h() }
+}
+```
+
+The single file with the module definitions and placement yields width **2000**. Importing only `c` without an entry `h` gives exit 2, `E_UNKNOWN_COMPONENT` at a.arch [79,82). With the entry helper shown above the output is **5000**, exit 0, no diagnostics. Lexical lookup would keep 2000. [The reference](docs/language-reference.md#L771-L799) explicitly protects private helpers for whole-file imports. [The set tests](test/import-module-sets.test.ts) describe caller lookup for named calls, including calls a module never defined. They leave the collision policy less clear. [src/ir/expand.ts](src/ir/expand.ts) `expandScopeFrame` uses `comp.scope ?? components` and [src/import.ts](src/import.ts) `wholeFileComponent` supplies the private scope. **Cards** — no exact match. RM9.555 concerns defaults. Decide whether a locally defined helper takes precedence when importing its caller by name.
+
+### U2 · Potential P2 · Is a module fallback writable?
+
+Use U1's entry without its `component h` line. Replace `a.arch` with
+
+```arch
+plan "P" {
+let W = 2000
+component c() {
+W = W + 500
+room id=r at (0,0) size W x 3000
+}
+}
+```
+
+Combining the definitions and placement in one file yields 2000 + 500 = **2500 mm** with `W_REASSIGN_DEPRECATED`, exit 0. Splitting gives the same warning plus `E_ASSIGN_UNDEF` at a.arch [40,51), exit 2. [Language reference](docs/language-reference.md) says “Once a name is bound, `name = <expr>` updates it” but describes imported bindings in terms of lookup. [The module tests](test/import-module-lets.test.ts) restrict the fallback to formerly unknown references and functions. [src/ir/expand.ts](src/ir/expand.ts) `Scope.owner` searches parents for writes while `Scope.flatten` includes the fallback for reads. **Cards** — no exact match. RM9.635 concerns binding evaluation and diagnostic attribution. Decide whether deprecated assignments should reach fallback bindings or explicitly remain unsupported.
+
+### U3 · Potential P3 · One missing path, two referring files
+
+`main.arch`
+
+```arch
+plan "P" {
+import "a.arch": *
+import "b.arch": *
+}
+```
+
+`a.arch`
+
+```arch
+plan "P" {
+import "missing.arch": *
+}
+```
+
+`b.arch`
+
+```arch
+plan "P" {
+import "./missing.arch": *
+}
+```
+
+Both orders exit 2. The order shown reports one `E_IMPORT_NOT_FOUND` at a.arch [11,35). Reversing the two root lines reports one at b.arch [11,37). Both imports are broken at 2:1, but there is only one missing path. [The catalog](docs/error-codes.md#e_import_not_found) says to check the path relative to the importing file. It gives no multiplicity rule. [src/import.ts](src/import.ts) `loadModule` caches a null result and returns it without re-emitting the error at a second site. **Cards** — no exact match. RM9.635 addresses attribution of an emitted nested error. Decide whether to keep one report per path or identify all referencing sites.

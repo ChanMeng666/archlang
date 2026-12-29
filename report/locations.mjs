@@ -12,26 +12,30 @@ const cases = [
 
 let bad = 0;
 for (const [code, second] of cases) {
-  const files = code === "E_FURN_ROOM"
-    ? project('import "a.arch" as c\nplace c() as u at (0,0)', { "a.arch": "\n" + second })
-    : project(root, { "a.arch": "component c() {\n" + first + "\n" + second + "\n}" });
+  const files =
+    code === "E_FURN_ROOM"
+      ? project('import "a.arch" as c\nplace c() as u at (0,0)', { "a.arch": "\n" + second })
+      : project(root, { "a.arch": "component c() {\n" + first + "\n" + second + "\n}" });
   const { c } = inspect(files);
-  const d = c.diagnostics.find(x => x.code === code);
+  const d = c.diagnostics.find((x) => x.code === code);
   assert.ok(d?.span, code);
   const token = code === "E_UNKNOWN_REF" ? "bad" : second;
   const start = files["a.arch"].indexOf(token);
   const prefix = files["a.arch"].slice(0, start).split("\n");
   const expected = { file: "a.arch", line: prefix.length, col: prefix.at(-1).length + 1 };
-  const legacy = [...c.errors, ...c.warnings].find(x => x.message === d.message);
+  const legacy = [...c.errors, ...c.warnings].find((x) => x.message === d.message);
   assert.ok(legacy);
-  const failed = d.file !== expected.file || d.span.start !== start || d.span.end !== start + token.length ||
+  const failed =
+    d.file !== expected.file ||
+    d.span.start !== start ||
+    d.span.end !== start + token.length ||
     Object.entries(expected).some(([k, v]) => legacy[k] !== v);
   console.log(code, JSON.stringify({ actual: d, legacy, expected, start, failed }));
   bad += Number(failed);
-  cliProject(files, run => {
+  cliProject(files, (run) => {
     for (const verb of ["compile", "describe", "lint", "finish"]) {
       const { exit, out } = run(verb, "main.arch", "--json", ...(verb === "finish" ? ["--dry-run"] : []));
-      const found = out.diagnostics?.find(x => x.code === code);
+      const found = out.diagnostics?.find((x) => x.code === code);
       console.log(verb, exit, JSON.stringify(found ?? null));
     }
   });

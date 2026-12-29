@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { compile, describe, lint, makeVirtualWorld } from "../dist/index.js";
 
-export const plan = (body) => 'plan "P" {\n' + body + '\n}\n';
+export const plan = (body) => 'plan "P" {\n' + body + "\n}\n";
 export const project = (root, files = {}) =>
   Object.fromEntries(Object.entries({ "main.arch": root, ...files }).map(([k, v]) => [k, plan(v)]));
 
