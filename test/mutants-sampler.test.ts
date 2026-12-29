@@ -165,13 +165,18 @@ describe("sampling", () => {
   });
 });
 
-it("each shipped planted fault names an existing rule and test file", () => {
+it("each shipped planted fault names an existing rule, exact edit and test file", { timeout: 5_000 }, async () => {
   const faults = JSON.parse(readFileSync("test/planted-faults.json", "utf8"));
   expect(faults).toHaveLength(12);
   for (const { file, rule, test } of faults) {
     expect(readFileSync(file, "utf8"), file).toContain(`name: "${rule}"`);
     expect(existsSync(test), test).toBe(true);
   }
+  const run = vi.fn();
+  const log = vi.fn();
+  const code = await main(["--planted", "--dry-run"], { run, log, env: {} });
+  expect(code, log.mock.calls.flat().join("\n")).toBe(0);
+  expect(run).not.toHaveBeenCalled();
 });
 
 describe("allow-list", () => {
@@ -304,7 +309,7 @@ describe("--dry-run", () => {
 describe("classify (what one vitest run says about a mutant)", () => {
   const root = "/r";
   const file = (status: string, extra: object) => ({ name: "/r/test/x.test.ts", status, ...extra });
-  it("a failed test is a kill; a file that failed to load is a kill unless the mutant does not compile", () => {
+  it("distinguishes failed tests and file loads from compiler and runner errors", () => {
     expect(classify(0, undefined, root)).toEqual({ status: "pass" });
     expect(classify(1, undefined, root).status).toBe("error");
     expect(
@@ -314,11 +319,10 @@ describe("classify (what one vitest run says about a mutant)", () => {
         root,
       ),
     ).toEqual({ status: "fail", killer: "test/x.test.ts › x fails" });
-    expect(
-      classify(1, { testResults: [file("failed", { message: "TypeError: lt is not a function" })] }, root),
-    ).toEqual({
+    expect(classify(1, { testResults: [file("failed", { message: "Error: invariant failed" })] }, root)).toEqual({
       status: "fail",
       killer: "test/x.test.ts (failed to load)",
+      reason: "Error: invariant failed",
     });
     const noCompile = classify(
       1,
@@ -337,7 +341,7 @@ describe("classify (what one vitest run says about a mutant)", () => {
     });
   });
 
-  it("separates Vitest timeouts from kills and bounds the baseline failure message", () => {
+  it("separates crashes and Vitest timeouts from kills and bounds the failure message", () => {
     const failure = (message: string) => {
       const assertion = { status: "failed", title: "red", failureMessages: [message] };
       return classify(1, { testResults: [file("failed", { assertionResults: [assertion] })] }, root);
@@ -345,6 +349,12 @@ describe("classify (what one vitest run says about a mutant)", () => {
     for (const message of ["Test timed out in 5000ms.\nstack", "Error: STACK_TRACE_ERROR\n at a.test.ts"]) {
       expect(failure(message)).toEqual({ status: "timeout", reason: "Vitest timeout in test/x.test.ts › red" });
     }
+    for (const reason of ["TypeError: lt is not a function", "ReferenceError: x is not defined"]) {
+      const message = `${reason}\n    at a.test.ts`;
+      expect(failure(message)).toEqual({ status: "error", reason });
+      expect(classify(1, { testResults: [file("failed", { message })] }, root)).toEqual({ status: "error", reason });
+    }
+    expect(failure("AssertionError: expected TypeError: invalid width").status).toBe("fail");
     expect(failure("assertion failed\nstack")).toMatchObject({ status: "fail", reason: "assertion failed" });
     expect(failure("x".repeat(60_000)).reason).toHaveLength(240);
   });
@@ -439,10 +449,14 @@ describe("rotation and planted faults in a throwaway checkout", { timeout: 10_00
       expect(await main(args, { ...quiet(), run })).toBe(0);
       const r = report();
       expect(r.tests[rule].list).toHaveLength(cap);
-      expect(r.byFile[rule]).toEqual({
+      const { timeout, ...otherVerdicts } = r.byFile[rule];
+      expect(timeout).toEqual([]);
+      expect(otherVerdicts).toEqual({
         killed: [{ site: 1, test: "test/d0.test.ts" }],
         survived: [2, 3],
         equivalent: [],
+        error: [],
+        skipped: [],
       });
       expect(r.results[0].coverageNote).toBeUndefined();
       const md = markdown(r);
@@ -460,7 +474,9 @@ describe("rotation and planted faults in a throwaway checkout", { timeout: 10_00
     const seen: [string[], string][] = [];
     const run = async (tests: string[]) => {
       seen.push([tests, read().toString()]);
-      return seen.length === 2 ? { status: "fail", killer: `${named} › limit` } : { status: "pass" };
+      return seen.length === 2
+        ? { status: "fail", killer: `${named} › limit`, reason: "AssertionError: expected 50" }
+        : { status: "pass" };
     };
     expect(await main(faultArgs, { ...quiet(), run })).toBe(0);
     expect(seen).toEqual([
@@ -471,10 +487,51 @@ describe("rotation and planted faults in a throwaway checkout", { timeout: 10_00
     ]);
     const r = report();
     expect(r.results).toMatchObject([
-      { test: named, verdict: "killed", killer: `${named} › limit` },
+      { test: named, verdict: "killed", killer: `${named} › limit`, reason: "AssertionError: expected 50" },
       { test: other, verdict: "survived", reason: `MISSED by ${other}` },
     ]);
+    expect(markdown(r)).toContain("killed (AssertionError: expected 50)");
     expect(markdown(r)).toContain(`survived (MISSED by ${other})`);
+    expect(read()).toEqual(Buffer.from(original));
+  });
+
+  it("marks both kinds of planted timeout as misses with zero score and keeps the cause", async () => {
+    const run = vi
+      .fn()
+      .mockResolvedValueOnce({ status: "pass" })
+      .mockResolvedValueOnce({ status: "timeout" })
+      .mockResolvedValueOnce({ status: "pass" })
+      .mockResolvedValueOnce({ status: "timeout", reason: "Vitest timeout in check" });
+    expect(await main(faultArgs, { ...quiet(), run })).toBe(0);
+    const r = report();
+    expect(r.score).toBe(0);
+    expect(r.counts).toMatchObject({ killed: 0, survived: 0, timeout: 2 });
+    expect(r.results).toMatchObject([
+      { verdict: "timeout", reason: `MISSED by ${named} (timeout)` },
+      { verdict: "timeout", reason: `MISSED by ${other} (Vitest timeout in check)` },
+    ]);
+    expect(r.byFile[rule].killed).toEqual([]);
+    expect(r.byFile[rule].timeout).toEqual([1, 2]);
+    expect(markdown(r)).toContain("Timeouts: #1, #2.");
+    expect(markdown(r)).toContain("Mutation score 0% (killed over killed + survived + timeout)");
+    expect(read()).toEqual(Buffer.from(original));
+  });
+
+  it("credits neither a runtime crash nor a file that failed to load without an exception name", async () => {
+    const run = vi
+      .fn()
+      .mockResolvedValueOnce({ status: "pass" })
+      .mockResolvedValueOnce({ status: "error", reason: "TypeError: invalid width" })
+      .mockResolvedValueOnce({ status: "pass" })
+      .mockResolvedValueOnce({ status: "fail", killer: `${other} (failed to load)`, reason: "x is not defined" });
+    expect(await main(faultArgs, { ...quiet(), run })).toBe(0);
+    const r = report();
+    expect(r.results).toMatchObject([
+      { verdict: "error", reason: "TypeError: invalid width" },
+      { verdict: "error", reason: "x is not defined" },
+    ]);
+    expect(r.score).toBeNull();
+    expect(r.byFile[rule]).toMatchObject({ killed: [], error: [1, 2] });
     expect(read()).toEqual(Buffer.from(original));
   });
 
@@ -485,8 +542,22 @@ describe("rotation and planted faults in a throwaway checkout", { timeout: 10_00
       .mockResolvedValueOnce({ status: "pass" })
       .mockResolvedValueOnce({ status: "fail", killer: `${named} › unrelated` });
     expect(await main(faultArgs, { ...quiet(), run })).toBe(0);
-    expect(report().results).toMatchObject([{ verdict: "skipped" }, { verdict: "error" }]);
+    const r = report();
+    expect(r.results).toMatchObject([{ verdict: "skipped" }, { verdict: "error" }]);
+    expect(r.byFile[rule]).toMatchObject({ killed: [], skipped: [1], error: [2] });
+    expect(markdown(r)).toContain("Errors: #2. Skipped: #1.");
     expect(read()).toEqual(Buffer.from(original));
+  });
+
+  it("reports missing allow-list paths and stale selected sites but ignores files in another rotation", async () => {
+    const missing = { ...first, file: "src/lint/rules/old-name.ts", line: 3, reason: "renamed" };
+    const stale = { ...missing, file: rule, line: 999 };
+    const unselected = { ...missing, file: analysis };
+    write("stale.json", JSON.stringify([missing, stale, unselected]));
+    const args = ["--rotate", "--seed", "20261231", "--allow", "stale.json", "--report", "report.json", "--dry-run"];
+    expect(await main(args, quiet())).toBe(0);
+    expect(report().staleAllow).toEqual([missing, stale]);
+    expect(markdown(report())).toContain("src/lint/rules/old-name.ts:3");
   });
 
   it("refuses ambiguous options and a stale edit before starting even the first baseline", async () => {
@@ -698,6 +769,9 @@ describe("safety paths, in a throwaway git repository", () => {
     const r = report();
     expect(r.final).toBe(true);
     expect(r.counts).toMatchObject({ killed: 1, equivalent: 1, survived: 1, timeout: 1, pending: 0 });
+    expect(r.score).toBe(33.3);
+    expect(r.byFile[SRC].timeout).toEqual([4]);
+    expect(r.byFile[SRC]).toMatchObject({ survived: [3], equivalent: [2] });
     const md = readFileSync(summary, "utf8");
     expect(md).toContain("all 1 related test files");
     expect(md).toContain("| killed | test/a.test.ts › lt |");

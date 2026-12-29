@@ -59,14 +59,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `walls from rooms` to highlight the walls it produces on this storey. Click a wall to
   find its statement in **Source**, including inside a dashed demolition outline. At a
   crossing the first local wall on the clicked layer in drawing order wins.
-- In the repository only: `scripts/mutants.mjs --rotate` cycles through the default files,
-  lint rules and analysis by UTC day. `--planted` checks each of 12 lint faults against
-  its named test file and reports misses. The default nightly sample is unchanged.
 
 ### Added
 
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
+- In the repository only: `scripts/mutants.mjs --rotate` cycles through the default files,
+  lint rules and analysis by UTC day. The default nightly sample is unchanged.
+  `--planted` checks 12 lint faults against their named test files and marks timeouts
+  as misses. Only kills earn points. Timeouts stay in the score denominator.
+  `ReferenceError` and `TypeError` count as errors. Per-file summaries now list
+  timeouts, errors and skipped sites.
 
 ## [1.83.0] - 2026-12-28
 
