@@ -4,10 +4,10 @@ import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { expect, it, suite } from "vitest";
 import { makeNodeWorld } from "../src/cli/io.js";
-import { suggestResolved } from "../src/suggest.js";
+import { type Suggestion, suggestResolved } from "../src/suggest.js";
 import { rng } from "./helpers/order-shuffle.js";
 import { yieldToEventLoop } from "./helpers/event-loop.js";
-import { compile, describe, lint, resolvePlan, suggestTopology, type Suggestion, type World } from "../src/index.js";
+import { compile, describe, lint, resolvePlan, suggestTopology, type World } from "../src/index.js";
 
 const bent = (leg: number, gap = 1000) => `plan "P" {
   room id=a at (0,0) size 6000x3000
@@ -55,6 +55,17 @@ it("checks both jambs, even at a redundant vertex and after printing the station
   }
 });
 
+it("treats a vertex at the seam of a closed wall like any other straight vertex", () => {
+  const src = `plan "Seam" {
+    room id=r at (0,0) size 1000x2000
+    wall id=w exterior thickness 200 { (500,0) (1000,0) (1000,2000) (0,2000) (0,0) close }
+  }`;
+  const entry = suggestTopology(src)[0]!;
+  const text = "door on w at 0% width 900";
+  expect(entry.candidates.map((c) => c.insertText)).toContain(text);
+  checkPaste(src, entry, text);
+});
+
 it("uses a second covered stretch after subtracting existing openings, never the gap", () => {
   const src = `plan "Interrupted" {
     room id=a at (0,0) size 9000x3000
@@ -99,15 +110,20 @@ it("uses the actual wall line for an unnamed host, including near a parallel leg
 
 // Pasting is deliberately confined to tests. The statement goes at the end of the
 // indicated storey so the added door/window is its last one, even with repeated ids.
-function checkPaste(src: string, h: Suggestion, text: string, world?: World) {
+function checkPaste(src: string, h: Suggestion, text: string, world?: World, before = 0) {
   const fixed = paste(src, text, h.insertAt);
   const errors = compile(fixed, { world }).diagnostics.filter((d) => d.severity === "error");
   expect(errors, text).toEqual([]);
   const summary = describe(fixed, { world });
   expect(summary.ok, text).toBe(true);
   const storey = h.level === undefined ? summary : summary.levels!.find((l) => l.level === h.level)!;
-  if (h.code === "W_BEDROOM_NO_WINDOW") expect(storey.windows.at(-1)?.room, text).toBe(h.roomId);
-  else expect(storey.doors.at(-1)?.between, text).toContain(h.roomId);
+  if (h.code === "W_BEDROOM_NO_WINDOW") {
+    expect(storey.windows, text).toHaveLength(before + 1);
+    expect(storey.windows.at(-1)?.room, text).toBe(h.roomId);
+  } else {
+    expect(storey.doors, text).toHaveLength(before + 1);
+    expect(storey.doors.at(-1)?.between, text).toContain(h.roomId);
+  }
   return fixed;
 }
 
@@ -124,20 +140,24 @@ suite("every tracked plan, including local imports and level blocks", () => {
     const hints = suggestResolved(src, resolved);
     if (hints.length) offered++;
     // One test per paste: chain30 alone gives 59 candidates.
-    for (const h of hints)
+    for (const h of hints) {
+      const ir = h.level === undefined ? resolved.ir! : resolved.levels.find((l) => l.level === h.level)!.ir;
+      const kind = h.code === "W_BEDROOM_NO_WINDOW" ? "window" : "door";
+      const before = ir.elements.filter((el) => el.kind === kind).length;
       for (const c of h.candidates) {
         candidates++;
         it(`${file} · level ${h.level ?? "-"} · ${h.roomId} · ${c.insertText}`, async () => {
           await yieldToEventLoop();
-          checkPaste(src, h, c.insertText, world);
+          checkPaste(src, h, c.insertText, world, before);
         });
       }
+    }
   }
   it("exercises the whole corpus and hundreds of non-empty candidates", () => {
     expect(files.length).toBeGreaterThanOrEqual(703);
     expect(files.length - invalid).toBeGreaterThanOrEqual(690);
-    expect(offered).toBeGreaterThanOrEqual(80);
-    expect(candidates).toBeGreaterThan(300);
+    expect(offered).toBeGreaterThanOrEqual(85);
+    expect(candidates).toBeGreaterThanOrEqual(350);
   });
 });
 

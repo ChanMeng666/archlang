@@ -145,23 +145,37 @@ interface Run extends WallSegment {
   last: number;
 }
 
+/** Consecutive, axis-aligned and still travelling in the same direction. */
+function continues(prev: Run, next: WallSegment): boolean {
+  const { a, b } = next;
+  return (
+    !prev.arc &&
+    !next.arc &&
+    ((prev.a.x === a.x && a.x === b.x && (a.y - prev.a.y) * (b.y - a.y) > 0) ||
+      (prev.a.y === a.y && a.y === b.y && (a.x - prev.a.x) * (b.x - a.x) > 0))
+  );
+}
+
 function wallRuns(wall: RWall) {
   const runs: Run[] = [];
   let total = 0;
   for (const s of segmentsOfWall(wall)) {
     const prev = runs.at(-1);
-    const { a, b } = s;
-    if (
-      prev &&
-      !prev.arc &&
-      !s.arc &&
-      ((prev.a.x === a.x && a.x === b.x && (a.y - prev.a.y) * (b.y - a.y) > 0) ||
-        (prev.a.y === a.y && a.y === b.y && (a.x - prev.a.x) * (b.x - a.x) > 0))
-    ) {
-      prev.b = b;
+    if (prev && continues(prev, s)) {
+      prev.b = s.b;
       prev.last = s.index;
     } else runs.push({ ...s, before: total, last: s.index });
     total += segmentLength(s);
+  }
+  // A closed wall may start partway along a straight side. Measure the part
+  // before the seam at negative stations, wrapping only when printing.
+  const first = runs[0],
+    last = runs.at(-1);
+  if (wall.closed && first && last && first !== last && continues(last, first)) {
+    first.a = last.a;
+    first.index = last.index;
+    first.before = last.before - total;
+    runs.pop();
   }
   return { wall, runs, total };
 }
@@ -359,30 +373,36 @@ function composeOpening(
   const half = Math.max(width, nominal) / 2;
   const axis = Math.abs(run.a.y - run.b.y) < 1e-6 ? "x" : "y";
   const mid = (gap.lo + gap.hi) / 2;
-  const station = run.before + Math.abs(mid - run.a[axis]);
+  const distance = run.before + Math.abs(mid - run.a[axis]);
+  const station = distance < 0 ? distance + host.total : distance;
   const pct = (station / host.total) * 100;
   const snap = (p: Point) => ({ x: snapToGrid(p.x, ir.grid), y: snapToGrid(p.y, ir.grid) });
   const fits = (p: Point) => p[axis] - half >= gap.lo && p[axis] + half <= gap.hi;
   const point = (mm: number) => segmentPointAlong(run, mm - run.before);
+  const unwrap = (mm: number) => (distance < 0 ? mm - host.total : mm);
+  const onRun = (mm: number) => mm > run.before && mm <= run.before + segmentLength(run);
   if (ref) {
     const percent = numStr(pct);
-    let mm = percentOf(host.total, Number(percent));
+    let mm = unwrap(percentOf(host.total, Number(percent)));
     let position = percent + "%";
-    if (!fits(snap(point(mm)))) {
+    if (!onRun(mm) || !fits(snap(point(mm)))) {
       position = numStr(station);
-      mm = Number(position);
+      mm = unwrap(Number(position));
     }
     const at = snap(point(mm));
-    if (mm <= run.before || mm > run.before + segmentLength(run) || !fits(at)) return;
+    if (!onRun(mm) || !fits(at)) return;
     return { at, width, pct, insertText: `${kind} on ${ref} at ${position} width ${nominal}` };
   }
   // The coordinate form binds the nearest wall. Check the actual winner, including ties.
-  const p = point(station);
+  const p = point(distance);
   const x = numStr(p.x),
     y = numStr(p.y);
   const at = snap({ x: Number(x), y: Number(y) });
-  const hit = hostInfoForWalls(ir.walls, at).host;
-  if (!hit || hit.wallId !== host.wall.id || hit.index < run.index || hit.index > run.last || !fits(at)) return;
+  const { host: hit, onWall } = hostInfoForWalls(ir.walls, at);
+  if (!hit || !onWall || hit.wallId !== host.wall.id || !fits(at)) return;
+  const before = hit.index < run.index,
+    after = hit.index > run.last;
+  if (run.index <= run.last ? before || after : before && after) return;
   return { at, width, pct, insertText: `${kind} at (${x}, ${y}) width ${nominal}` };
 }
 
@@ -548,6 +568,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, take: TakeSteps): Sug
     to: string | null = null,
   ) => {
     const { wall, runs } = host;
+    if (wall._derived?.open) return;
     if (!take(runs.length + blocked.length * Math.ceil(Math.log2(blocked.length + 1)))) return;
     blocked.sort((a, b) => a[0] - b[0]);
     const ref = wall._idAuthored ? wall.id : categoryCount.get(wall.category) === 1 ? wall.category : undefined;
@@ -617,7 +638,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, take: TakeSteps): Sug
           ...closedRuns(room, e, host.wall),
         ];
         const c = site(room, e, host, blocked, "door");
-        if (!c) continue;
+        if (!c || !take(2 + blocked.length)) continue;
         // Preserve the entrance room preference by free edge length. Only the
         // part the wall actually covers can receive the door.
         let len = 0;
@@ -642,6 +663,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, take: TakeSteps): Sug
             : "The building has no entrance — no exterior door or opening lets anyone in.",
         code: "W_NO_ENTRANCE",
         roomId: sorted[0]!.roomId,
+        // The suggestion names one room. Its alternatives have to serve it too.
         candidates: toCandidates(sorted.filter((c) => c.roomId === sorted[0]!.roomId)),
       });
     }
