@@ -34,6 +34,16 @@ describe("heights on a failed attachment", () => {
     expect(errors(applyFixes(full, machine(full)).output)).toEqual([]);
   });
 
+  it("only exchanges a sill and head when the wall can take the new head", () => {
+    const window = "window on w at 2000 width 1200 sill 2400 head 2100";
+    expect(errors(plan(window)).map((d) => d.code)).toEqual(["E_ATTACH_WALL_REF", "E_SILL_ABOVE_HEAD"]);
+    expect(machine(plan(window))).toEqual([]);
+    const src = plan(`${wall(2400)}\n${window}`);
+    const fixed = applyFixes(src, machine(src)).output;
+    expect(fixed).toBe(src.replace("sill 2400 head 2100", "head 2400 sill 2100"));
+    expect(errors(fixed)).toEqual([]);
+  });
+
   it("makes no wall-height claim for missing or ambiguous hosts", () => {
     for (const ref of ["missing", "exterior"]) {
       const src = plan(
