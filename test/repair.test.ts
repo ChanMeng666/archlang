@@ -2,7 +2,8 @@
 
 import { resolvePlan } from "../src/resolve-full.js";
 import { homesOf, leftHomeOf } from "../src/repair.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as swing from "../src/geometry/swing-overlap.js";
 import { compile, format, repair, lint } from "../src/index.js";
 import type { RFurniture } from "../src/ir.js";
 import type { Diagnostic } from "../src/diagnostics.js";
@@ -70,6 +71,49 @@ describe("arch repair", () => {
     expect(r.changed).toBe(true);
     expect(r.changes[0]!.reason).toContain("swing");
     expect(has(r.source, "W_SWING_OBSTRUCTED")).toBe(false);
+  });
+
+  it("clears the leaf even without a grid, with bounded work on a fine grid (RM9.772)", () => {
+    const plan = (grid: string, x: string) => `plan "P" {
+      ${grid}
+      wall exterior thickness 200 { (0,0) (4000,0) }
+      door at (2000,0) width 1000 hinge left swing in
+      furniture table at (${x},600) size 500x500
+    }`;
+    // The open leaf runs along x=1500. Contact at the table's right edge still counts.
+    const spy = vi.spyOn(swing, "sectorIntersectsRect");
+    try {
+      for (const [grid, x] of [
+        ["", 999],
+        ["grid 50", 950],
+        ["grid 0.001", 999.999],
+      ] as const) {
+        const src = plan(grid, "1100");
+        expect(has(src, "W_SWING_OBSTRUCTED")).toBe(true);
+        spy.mockClear();
+        const r = repair(src);
+        expect(spy.mock.calls.length).toBeGreaterThan(0);
+        expect(spy.mock.calls.length).toBeLessThan(32);
+        expect(r.changes.map((c) => c.to)).toEqual([{ x, y: 600 }]);
+        expect(r.unresolved).toEqual([]);
+        expect(compile(r.source).errors).toEqual([]);
+        expect(lint(r.source)).toEqual([]);
+        expect(repair(r.source)).toMatchObject({ changed: false, unresolved: [] });
+      }
+      spy.mockClear();
+      const fine = plan("grid 0.000001", "1100");
+      const refused = repair(fine);
+      expect(refused.source).toBe(fine);
+      expect(refused.unresolved[0]?.reason).toContain("swing");
+      expect(spy.mock.calls.length).toBeLessThan(32);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(repair(plan("", "1000")).changes[0]?.to.x).toBe(999);
+    expect(repair(plan("", "999"))).toMatchObject({ changed: false, unresolved: [] });
+    const scripted = repair(plan("", "1100 + 0"));
+    expect(scripted.changed).toBe(false);
+    expect(scripted.unresolved[0]?.reason).toContain("swing");
   });
 
   it("snaps a floating wall-fixture onto the nearest wall", () => {

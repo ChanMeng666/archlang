@@ -123,6 +123,7 @@ import {
   type WallSegment,
 } from "./geometry.js";
 import { sectorIntersectsRect } from "./geometry/swing-overlap.js";
+import { vecInCone } from "./geometry/swing-pair.js";
 import { pointInPolygon } from "./geometry/polygon.js";
 import { DEFAULT_RULESET, LINT_RULES, lint } from "./lint.js";
 import { type BuildingContext, buildLintContext, type LintContext } from "./lint/context.js";
@@ -158,7 +159,7 @@ import { edgesOf, sideCover } from "./geometry/slab-area.js";
 import { dot2, parallel, sub2, unit2 } from "./geometry/intersect.js";
 import { openRunsOf } from "./analyze/access-graph.js";
 import { voidPieces } from "./elements/void.js";
-import { maxOf, pushAll } from "./many.js";
+import { pushAll } from "./many.js";
 import { echoName, nameOrId } from "./element-name.js";
 
 /** Intrusion (mm) past which a piece counts as colliding with a wall — mirrors lint. */
@@ -599,24 +600,50 @@ function computeFloatingSnap(
   return { dx: pick.dx, dy: pick.dy, tie: { edges, words } };
 }
 
-/** Move `fr` out of every door-swing quarter-disc it sits in. The swing is a 90°
- *  sector (not an AABB), so the minimal clearing distance along each axis is found by
- *  grid-stepping against the *same* predicate the lint uses (`sectorIntersectsRect`) —
- *  so repair clears exactly what `W_SWING_OBSTRUCTED` flags. The smallest clearing
- *  shift wins, preferring one that doesn't drive the piece into a wall; an exact tie is
- *  "ambiguous". Bounded: the disc has radius = door width, so a shift past it always
- *  clears. */
+/** Distance from the trailing edge to the last point of this sector in the strip
+ * swept by the piece. The extreme of the clipped disc is at the strip coordinate
+ * nearest the hinge. If outside the wedge, the extreme lies on a clipped radius. */
+function swingExit(s: DoorSwing, fr: BBox, ux: number, uy: number): number {
+  const x = fr.x - s.hinge.x;
+  const y = fr.y - s.hinge.y;
+  const lo = ux ? y : x;
+  const hi = lo + (ux ? fr.h : fr.w);
+  const trailing = ux ? ux * (x + (ux < 0 ? fr.w : 0)) : uy * (y + (uy < 0 ? fr.h : 0));
+  const a = sub2(s.farJamb, s.hinge);
+  const b = sub2(s.leafEnd, s.hinge);
+  const near = Math.max(lo, Math.min(0, hi));
+  const far = Math.sqrt(Math.max(0, s.radius * s.radius - near * near));
+  const point = ux ? { x: ux * far, y: near } : { x: near, y: uy * far };
+  if (vecInCone(point, a, b)) return far - trailing;
+  const extent = (d: Point): number => {
+    const cross = ux ? d.y : d.x;
+    const along = ux * d.x + uy * d.y;
+    if (!cross) return lo <= 0 && hi >= 0 ? Math.max(0, along) : -Infinity;
+    const start = Math.max(0, (cross > 0 ? lo : hi) / cross);
+    const end = Math.min(1, (cross > 0 ? hi : lo) / cross);
+    return start <= end ? along * (along > 0 ? end : start) : -Infinity;
+  };
+  return Math.max(extent(a), extent(b)) - trailing;
+}
+
+/** Move clear of all obstructed leaves. Prefer a wall-free exit, then the
+ * shortest shift. Only an empty set of hits means there is nothing to do. */
 function computeSwingPush(
   fr: BBox,
-  swings: DoorSwing[],
+  swings: DoorSwing[] | null,
   walls: RWall[],
   grid: number,
-): { dx: number; dy: number } | "ambiguous" | null {
+  take: (steps: number) => boolean,
+): { dx: number; dy: number } | "ambiguous" | "unchecked" | null {
   const clr = DEFAULT_RULESET.swingClearanceMm;
+  if (!swings || !take(swings.length)) return "unchecked";
   const hit = swings.filter((s) => sectorIntersectsRect(s, fr, clr));
-  if (hit.length === 0 || grid <= 0) return null;
-  const maxR = maxOf(hit.map((s) => s.radius));
-  const bound = 2 * maxR + Math.max(fr.w, fr.h) + 4 * grid;
+  if (hit.length === 0) return null;
+  // Four directions, each with one extent and at most three contact checks per hit.
+  if (!take(4 * 4 * hit.length)) return "unchecked";
+  // A reprint must not turn a fine grid into a different one (or no grid).
+  if (grid > 0 && printed(grid) !== grid) return "ambiguous";
+  const step = grid > 0 ? grid : 1;
   let best: { shift: number; clean: boolean; dx: number; dy: number } | null = null;
   let tie = false;
   for (const [ux, uy] of [
@@ -625,7 +652,14 @@ function computeSwingPush(
     [0, 1],
     [0, -1],
   ] as const) {
-    for (let k = grid; k <= bound; k += grid) {
+    let exit = 0;
+    for (const s of hit) exit = Math.max(exit, swingExit(s, fr, ux, uy));
+    // Test the ticks adjoining contact (including a boundary rounded just
+    // above a tick). Lint counts a graze on the open leaf as an obstruction.
+    const tick = Math.floor(exit / step);
+    for (let i = 0; i <= 2; i++) {
+      const k = (tick + i) * step;
+      if (!(k > 0 && Number.isFinite(k))) continue;
       const cand: BBox = { x: fr.x + ux * k, y: fr.y + uy * k, w: fr.w, h: fr.h };
       if (hit.some((s) => sectorIntersectsRect(s, cand, clr))) continue;
       const c = { shift: k, clean: !hitsWall(cand, walls), dx: ux * k, dy: uy * k };
@@ -640,8 +674,7 @@ function computeSwingPush(
       break; // first clearing step in this direction is its minimal shift
     }
   }
-  if (!best) return null;
-  if (tie) return "ambiguous";
+  if (!best || tie) return "ambiguous";
   return { dx: best.dx, dy: best.dy };
 }
 
@@ -760,7 +793,8 @@ interface FixCtx {
   earlier: Array<{ id: string; rect: BBox }>;
   walls: RWall[];
   landings: BBox[];
-  swings: DoorSwing[];
+  swings: DoorSwing[] | null;
+  takeSwing: (steps: number) => boolean;
   grid: number;
   /** The storey's stair floor ({@link onStairZones}); absent on a storey with no stair. */
   stairs?: readonly StairZone[];
@@ -843,7 +877,12 @@ function nextFix(fr: BBox, ctx: FixCtx): NextFix {
       problem: "blocks the clear approach through a door",
     };
 
-  const swing = computeSwingPush(fr, ctx.swings, ctx.walls, ctx.grid);
+  const swing = computeSwingPush(fr, ctx.swings, ctx.walls, ctx.grid, ctx.takeSwing);
+  if (swing === "unchecked")
+    return {
+      ambiguous: "the door swing check reached its work limit — check the placement manually",
+      problem: "could not be checked against door swings within the work limit",
+    };
   if (swing === "ambiguous")
     return {
       ambiguous: "sits in a door's swing with no clear way out — move it manually",
@@ -2635,6 +2674,7 @@ function repairStorey(
       landingFor(lintCtx, l.c, l.at, r),
     );
   const swings: DoorSwing[] = floorDoors.flatMap((d) => doorLeaves(d));
+  const takeSwing = ownAllowance();
   const roomRects = new Map<string, BBox>(
     ir.elements
       .filter((e): e is RRoom => e.kind === "room")
@@ -2896,7 +2936,8 @@ function repairStorey(
       earlier: earlierThan(ord, category, view),
       walls: view.walls(walls),
       landings: landingsFor(category, at).map(view.rect),
-      swings: swings.map(view.swing),
+      swings: takeSwing(swings.length) ? swings.map(view.swing) : null,
+      takeSwing,
       grid,
       stairs: own ? stairs.map((z) => ({ ...z, rect: view.rect(z.rect) })) : stairs,
     };
