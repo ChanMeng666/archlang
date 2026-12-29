@@ -89,12 +89,10 @@ export const wall: ElementDef = {
     mark.read();
     const loadBearing = mark.written();
     let face: WallNode["face"];
-    const invalidFace = (): never =>
-      ctx.fail(
-        "Write `face left` or `face right` once, just before two points on one horizontal or vertical run",
-        ctx.peek(),
-        "E_WALL_FACE",
-      );
+    const invalidFace = (): never => {
+      const message = "Write `face left` or `face right` once, just before two points on one horizontal or vertical run";
+      return ctx.failCode ? ctx.failCode("E_WALL_FACE", message) : ctx.fail(message);
+    };
     const word = ctx.peek();
     if (
       word.type === "ident" &&
