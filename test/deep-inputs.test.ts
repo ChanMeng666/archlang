@@ -9,13 +9,27 @@ const plan = (body: string) => `plan "T" {\nunits mm\n${body}\n}`;
 
 // Exercise the trace in isolation so constructing a deep chain does not spend
 // the evaluator's budget copying environments before the comparison starts.
-function side(n: number, v: number): BindingSide {
+function side(n: number, v: number, fn = false): BindingSide {
   const trace = new ScopeTrace(),
     scope = {};
   const stmt = parse(plan("place c(0) as p at (0,0)")).plan!.body[0]!;
   for (let i = n; i >= 0; i--) {
-    const body: Expr = i === n ? { t: "num", value: v } : { t: "ref", name: "f" + (i + 1) };
-    trace.bind(scope, "f" + i, { t: "num", v }, body, stmt, scope, undefined, undefined);
+    const body: Expr =
+      i === n
+        ? { t: "num", value: v }
+        : fn
+          ? { t: "call", callee: "f" + (i + 1), args: [] }
+          : { t: "ref", name: "f" + (i + 1) };
+    trace.bind(
+      scope,
+      "f" + i,
+      fn ? { t: "fn", params: [], body, closure: new Map(), file: null } : { t: "num", v },
+      body,
+      stmt,
+      scope,
+      undefined,
+      undefined,
+    );
   }
   const at = { scope, env: new Map(), seq: n + 2 };
   const floor = { elements: new Map([["x", at]]), walls: new Map(), places: new Map(), bindings: [] };
@@ -42,4 +56,21 @@ place c(1,${v}) as p at (0,0)`);
   const n = 6000;
   const storey = new BindingChanges(side(n, 1), side(n, 2)).storeys(undefined, undefined);
   expect(storey.readBy(["f0"], "x", "x", "", false, false).map((p) => p.name)).toEqual(["f6000"]);
+});
+
+it("settles indirect function reads in postorder, including the unchanged case", () => {
+  const f = (v: number) => plan(`let z() = ${v}\nlet b() = z()\nlet a() = b()`);
+  expect(impact(f(1), f(2)).lets.map((l) => [l.name, l.reads])).toEqual([
+    ["a", ["b"]],
+    ["b", ["z"]],
+    ["z", undefined],
+  ]);
+  for (const [n, v, expected] of [
+    [3, 1, []],
+    [4000, 2, ["f4000"]],
+  ] as const) {
+    const changes = new BindingChanges(side(n, 1, true), side(n, v, true));
+    const floor = changes.storeys(undefined, undefined);
+    expect(floor.readBy(["f0"], "x", "x", "", false, false).map((p) => p.name)).toEqual(expected);
+  }
 });
