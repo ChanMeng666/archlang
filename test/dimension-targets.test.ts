@@ -83,6 +83,21 @@ it("keeps a whole open boundary at the written point and warns only for the miss
   }
 });
 
+it("explains why a fully open boundary has no face and gives a usable alternative", () => {
+  for (const mode of ["clear", "faces"]) {
+    const source = (ref: string) => `plan "Open" {
+      ${pair("{ open between a and b }")}
+      dim ${ref} (0,1500)->(3000,1500)
+    }`;
+    const out = compile(source(mode));
+    expect(out.errors).toEqual([]);
+    const warning = out.diagnostics.find((d) => d.code === "W_DIM_NO_WALL");
+    expect(warning?.hints?.[0]).toContain("open between");
+    expect(warning?.hints?.[0]).toContain("Drop `" + mode + "`");
+    expect(compile(source("")).diagnostics).toEqual([]);
+  }
+});
+
 it("takes partition ticks from authored corners only, retaining circle diameters and declared axes", () => {
   for (const frame of ["", "rotate 90", "mirror x", "rotate 270 mirror y"]) {
     const round = `component drum() { room circle at (0,0) radius 3000 }
