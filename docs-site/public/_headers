@@ -109,6 +109,10 @@
   Content-Type: text/markdown; charset=utf-8
   X-Robots-Tag: noindex
 
+/related-work.md
+  Content-Type: text/markdown; charset=utf-8
+  X-Robots-Tag: noindex
+
 /spec.md
   Content-Type: text/markdown; charset=utf-8
   X-Robots-Tag: noindex

@@ -20,6 +20,7 @@ common-mistakes.md
 says-no.md
 repair-a-room.md
 whats-new.md
+related-work.md
 spec.md
 adr/0*.md
 adr.md
@@ -106,6 +107,7 @@ public/common-mistakes.md
 public/says-no.md
 public/repair-a-room.md
 public/whats-new.md
+public/related-work.md
 public/spec.md
 
 # The hand-written pages' raw copies (SITE_PAGES in sync-docs.mjs), served at /<route>.md.

@@ -332,6 +332,8 @@ https://github.com/user-attachments/assets/879a4b71-415e-4848-a4af-db9c879d6a71
 
 [What's new →](https://archlang.uk/whats-new)
 
+[Related work and open questions →](https://archlang.uk/related-work)
+
 <sub>[Release notes](https://github.com/ChanMeng666/archlang/blob/main/CHANGELOG.md) (installed: `node_modules/@chanmeng666/archlang/CHANGELOG.md`) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)</sub>
 
 <sub>ArchCanvas is a hosted app built on ArchLang. Maintained by [Chan Meng](https://github.com/ChanMeng666), a single maintainer; written with AI coding agents and checked in CI. [Governance](GOVERNANCE.md).</sub>
