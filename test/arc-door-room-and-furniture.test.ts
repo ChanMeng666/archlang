@@ -1,6 +1,7 @@
 /** Doors on curved walls use the local normal for swing and parallel jambs for furniture collisions. */
 import { arcFromChord } from "../src/geometry/arc.js";
 import { wallIntrusionDepth } from "../src/geometry/wall-intrusion.js";
+import { resolvePlan } from "../src/resolve-full.js";
 import { expect, it } from "vitest";
 import { compile, describe, lint } from "../src/index.js";
 
@@ -68,7 +69,13 @@ for (let i = 0; i < 8; i++) {
   }
 }
 
-it("keeps the straight-wall centre test when the room is shallower than one probe", () => {
+function swing(src: string) {
+  const { ir, diagnostics } = resolvePlan(src);
+  expect(diagnostics, src).toEqual([]);
+  return ir!.elements.find((e) => e.kind === "door")!.swing;
+}
+
+it("uses the local normal when a rectangle is shallower than one probe", () => {
   const source = (wall: string) => `plan "Shallow" {
     units mm
     wall exterior thickness 200 { ${wall} }
@@ -77,8 +84,29 @@ it("keeps the straight-wall centre test when the room is shallower than one prob
   }`;
   expect(compile(source("(3000,-2400) (3000,2400)")).diagnostics).toEqual([]);
   const arc = source("(1800,-2400) arc (-1800,-2400) radius 3000 cw major");
-  expect(compile(arc).diagnostics.map((d) => d.code)).toEqual(["W_SWING_ROOM_NOT_ADJACENT"]);
+  expect(swing(arc)).toBe("out");
 });
+
+for (const reverse of [false, true]) {
+  for (const y of [-250, 200, 250, 300]) {
+    it(`opens into a rectangle when the bow is ${y} mm from its edge, reversed=${reverse}`, () => {
+      const radius = (1500 ** 2 + y ** 2) / (2 * Math.abs(y));
+      const dir = (y > 0) !== reverse ? "cw" : "ccw";
+      const src = `plan "Bow" {
+        units mm
+        wall id=w exterior thickness 200 { (${reverse ? 1500 : 4500},0) arc (${reverse ? 4500 : 1500},0) radius ${radius} ${dir} }
+        room id=r at (0,0) size 6000x4000
+        door id=d at (3000,${y}) width 900 swing into r
+      }`;
+      expect(swing(src)).toBe(reverse ? "in" : "out");
+      const c = compile(src);
+      expect(c.diagnostics).toEqual([]);
+      const leaf = c.scene!.nodes.find((n) => n.layer === "doors" && n.prim.t === "arc")?.prim;
+      if (leaf?.t !== "arc") throw Error(src);
+      expect(leaf.start.y).toBeGreaterThan(y + 800);
+    });
+  }
+}
 
 // Independent area oracle for the lower semicircle. Sample the furniture, keeping
 // points in the annulus and outside the two straight jambs on the door's side.
