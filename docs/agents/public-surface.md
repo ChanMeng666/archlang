@@ -1220,7 +1220,7 @@ Totals: 816 exports (267 values, 549 types), 485 flagged (64 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `RepairChange` | type | `dataset` |
+| `RepairChange` | type | `dataset`, `test` |
 | `RepairNote` | type | `dataset` |
 | `RepairResult` | type | `playground` |
 | `repair` | value | `dataset`, `docs-site`, `eval`, `packages/mcp`, `playground`, `src/cli`, `test` |
