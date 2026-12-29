@@ -1,4 +1,6 @@
 /** RM9.759 — traversals over source, linked plans and resolution traces. */
+import { indexStatements } from "../src/analyze/depends.js";
+import type { PlanNode, Statement, ComponentDef } from "../src/ast.js";
 import { link } from "../src/import.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { expect, it } from "vitest";
@@ -175,5 +177,28 @@ keep fixed r.right at 1000`);
     expect(describe(src, { facts: ["depends"] }).depends?.keeps).toMatchObject([
       { targets: ["r.right"], constrains: ["w"] },
     ]);
+  }
+});
+
+// Model linked whole-file components without charging parsing thousands of
+// source files to each independent consumer. The leaf has a second alias.
+function nested(n: number, body: Statement[], source = plan("")) {
+  const leaf: ComponentDef = { name: "leaf", file: "lib", body, params: [], line: 1 };
+  let scope: PlanNode["components"] = new Map([["inner", leaf]]);
+  for (let i = 0; i < n; i++)
+    scope = new Map([["part", { name: "part", file: String(i), scope, body: [], params: [], line: 1 }]]);
+  scope.set("alias", leaf);
+  leaf.scope = scope;
+  return { ...parse(source).plan!, components: scope };
+}
+
+it("indexes nested definitions before siblings with overlapping source positions", () => {
+  const first = parse(plan("let w = 1")).plan!.body;
+  const other = parse(plan("let w = 2")).plan!.body;
+  for (const n of [2, 8000]) {
+    const p = nested(n, first);
+    p.components.delete("alias");
+    p.components.set("later", { name: "later", file: "lib", params: [], line: 1, body: other });
+    expect(indexStatements(p).statement(first[0]!.span, "lib")).toBe(first[0]);
   }
 });
