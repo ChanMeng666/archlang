@@ -327,12 +327,28 @@ function compileInjection(site: string, payload: string, opts: { annotate?: bool
   return { scene, svg };
 }
 
+// At the original count, inherit the same runner default (5 s, or 30 s under coverage)
+// where the test had no explicit limit. Deep fuzz runs under Vitest's 5 s default.
+function fuzzBudget(baseRuns: number, baseMs?: number, numRuns = runs(baseRuns)) {
+  const msPerRun = (baseMs ?? 5_000) / baseRuns;
+  return { numRuns, timeout: numRuns === baseRuns ? baseMs : Math.round(msPerRun * numRuns) };
+}
+
+it("keeps the per-run allowance for the default, deep and rounded quick counts", () => {
+  expect(fuzzBudget(220, undefined, 220).timeout).toBeUndefined();
+  expect(fuzzBudget(150, 30_000, 150).timeout).toBe(30_000);
+  expect(fuzzBudget(220, undefined, 2200)).toEqual({ numRuns: 2200, timeout: 50_000 });
+  expect(fuzzBudget(150, 30_000, 1500).timeout).toBe(300_000);
+  expect(fuzzBudget(150, 30_000, 38)).toEqual({ numRuns: 38, timeout: 7_600 });
+});
+
 // ---------------------------------------------------------------------------
 // (1) SVG — default, annotate, accessible
 // ---------------------------------------------------------------------------
 
 describe("escaping fuzz — SVG", () => {
-  it("stays well-formed XML with only known tags, in every text position", async () => {
+  const xml = fuzzBudget(220, 30_000);
+  it("stays well-formed XML with only known tags, in every text position", { timeout: xml.timeout }, async () => {
     await fc.assert(
       fc.asyncProperty(fc.constantFrom(...SITE_NAMES), hostile, async (site, payload) => {
         await yieldToEventLoop();
@@ -344,13 +360,15 @@ describe("escaping fuzz — SVG", () => {
           assertSafeSvg(svg);
         }
       }),
-      { numRuns: runs(220) },
+      { numRuns: xml.numRuns },
     );
-  }, 30_000);
+  });
 
-  it("never lets a payload's markup through verbatim", () => {
-    fc.assert(
-      fc.property(fc.constantFrom(...SITE_NAMES), hostile, (site, payload) => {
+  const markup = fuzzBudget(220);
+  it("never lets a payload's markup through verbatim", { timeout: markup.timeout }, async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.constantFrom(...SITE_NAMES), hostile, async (site, payload) => {
+        await yieldToEventLoop();
         const { svg } = compileInjection(site, payload, { accessible: true });
         // Anything the payload contributes is entity-escaped, so a construct the
         // backends never emit cannot appear at all — not even once.
@@ -368,21 +386,25 @@ describe("escaping fuzz — SVG", () => {
           expect(svg).toContain(entity);
         }
       }),
-      { numRuns: runs(220) },
+      { numRuns: markup.numRuns },
     );
   });
 
-  it("is byte-identical across repeated compiles of the same hostile source", () => {
-    fc.assert(
-      fc.property(fc.constantFrom(...SITE_NAMES), hostile, (site, payload) => {
+  const repeated = fuzzBudget(150, 30_000);
+  it("is byte-identical across repeated compiles of the same hostile source", {
+    timeout: repeated.timeout,
+  }, async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.constantFrom(...SITE_NAMES), hostile, async (site, payload) => {
+        await yieldToEventLoop();
         expect(compileInjection(site, payload).svg).toBe(compileInjection(site, payload).svg);
         expect(compileInjection(site, payload, { annotate: true }).svg).toBe(
           compileInjection(site, payload, { annotate: true }).svg,
         );
       }),
-      { numRuns: runs(150) },
+      { numRuns: repeated.numRuns },
     );
-  }, 30_000);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -390,9 +412,11 @@ describe("escaping fuzz — SVG", () => {
 // ---------------------------------------------------------------------------
 
 describe("escaping fuzz — error-card SVG", () => {
-  it("renders hostile diagnostic text as well-formed, tag-safe XML", () => {
-    fc.assert(
-      fc.property(hostile, hostile, hostile, (message, code, source) => {
+  const errorCard = fuzzBudget(200);
+  it("renders hostile diagnostic text as well-formed, tag-safe XML", { timeout: errorCard.timeout }, async () => {
+    await fc.assert(
+      fc.asyncProperty(hostile, hostile, hostile, async (message, code, source) => {
+        await yieldToEventLoop();
         const diagnostics: Diagnostic[] = [
           { severity: "error", code, message, span: { start: 0, end: 1 } },
           { severity: "warning", code: `${code}_W`, message: `${message} again`, span: { start: 0, end: 2 } },
@@ -401,20 +425,22 @@ describe("escaping fuzz — error-card SVG", () => {
         assertSafeSvg(svg);
         expect(renderErrorSvg(source, diagnostics)).toBe(svg); // determinism
       }),
-      { numRuns: runs(200) },
+      { numRuns: errorCard.numRuns },
     );
   });
 
-  it("is well-formed for a plan compiled with onError: 'svg'", () => {
-    fc.assert(
-      fc.property(hostile, (payload) => {
+  const errorPlan = fuzzBudget(150);
+  it("is well-formed for a plan compiled with onError: 'svg'", { timeout: errorPlan.timeout }, async () => {
+    await fc.assert(
+      fc.asyncProperty(hostile, async (payload) => {
+        await yieldToEventLoop();
         // A deliberately broken plan whose text carries the payload.
         const src = `plan "${lit(payload)}" { room id=r at (0,0) size ??? }\n`;
         const { svg } = compile(src, { noCache: true, onError: "svg" });
         expect(svg).not.toBe("");
         assertSafeSvg(svg);
       }),
-      { numRuns: runs(150) },
+      { numRuns: errorPlan.numRuns },
     );
   });
 });
@@ -428,9 +454,11 @@ describe("escaping fuzz — error-card SVG", () => {
 const ASCII_UNSAFE = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\uD800-\uDFFF]/u;
 
 describe("escaping fuzz — ASCII plan", () => {
-  it("emits no control character and keeps the fixed-width grid intact", () => {
-    fc.assert(
-      fc.property(fc.constantFrom("roomLabel", "furnitureLabel", "planName"), hostile, (site, payload) => {
+  const grid = fuzzBudget(150, 30_000);
+  it("emits no control character and keeps the fixed-width grid intact", { timeout: grid.timeout }, async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.constantFrom("roomLabel", "furnitureLabel", "planName"), hostile, async (site, payload) => {
+        await yieldToEventLoop();
         const { scene } = compileInjection(site, payload, { annotate: true });
         const txt = renderAscii(scene);
         // (a)+(b): nothing but printable text and the row separators the format
@@ -442,19 +470,21 @@ describe("escaping fuzz — ASCII plan", () => {
         expect(txt.split("\n").length).toBe(renderAscii(baseline.scene).split("\n").length);
         expect(renderAscii(scene)).toBe(txt); // determinism
       }),
-      { numRuns: runs(150) },
+      { numRuns: grid.numRuns },
     );
-  }, 30_000);
+  });
 
-  it("keeps every row within the requested width", () => {
-    fc.assert(
-      fc.property(hostile, (payload) => {
+  const width = fuzzBudget(120);
+  it("keeps every row within the requested width", { timeout: width.timeout }, async () => {
+    await fc.assert(
+      fc.asyncProperty(hostile, async (payload) => {
+        await yieldToEventLoop();
         const { scene } = compileInjection("roomLabel", payload, { annotate: true });
         for (const row of renderAscii(scene, { cols: 60 }).split("\n")) {
           expect([...row].length).toBeLessThanOrEqual(60);
         }
       }),
-      { numRuns: runs(120) },
+      { numRuns: width.numRuns },
     );
   });
 });
@@ -485,7 +515,10 @@ function assertDxfPairing(dxf: string): void {
 }
 
 describe("escaping fuzz — DXF export", () => {
-  it("keeps the group-code pairing and the entity count independent of the payload", async () => {
+  const dxfPairs = fuzzBudget(150, 30_000);
+  it("keeps the group-code pairing and the entity count independent of the payload", {
+    timeout: dxfPairs.timeout,
+  }, async () => {
     const baseline = compileInjection("roomLabel", "Room");
     const baseCount = dxfEntityCount(toDxf(baseline.scene));
     let crScenes = 0;
@@ -511,11 +544,11 @@ describe("escaping fuzz — DXF export", () => {
         expect(toDxf(scene)).toBe(dxf); // determinism
       }),
       // The first draw is CR_RECORD in a room label, even at the smallest run count.
-      { numRuns: runs(150), seed: 10420 },
+      { numRuns: dxfPairs.numRuns, seed: 10420 },
     );
     console.info(`DXF injections with CR compiled to a scene: ${crScenes}`);
     expect(crScenes).toBeGreaterThan(0);
-  }, 30_000);
+  });
 });
 
 // ---------------------------------------------------------------------------
