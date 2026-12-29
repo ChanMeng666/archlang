@@ -1,0 +1,5 @@
+plan "Test" {
+  wall id=w exterior thickness 200 { (0,0) arc (6000,0) radius 3000 cw }
+  window on w at center width 1200
+  dim radius w
+}

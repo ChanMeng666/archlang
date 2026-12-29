@@ -1,0 +1,10 @@
+plan "Test" {
+  paper A0 portrait scale 1:100
+  sheet text { decimal "," }
+  room id=r at (0,0) size 12ft6inx10ft label "点检室"
+  walls from rooms exterior 6in partition 4in
+  door on r.top at center width 3ft
+  dim faces (0,0)->(12ft6in,0) offset -500
+  dim clear (0,10ft)->(12ft6in,10ft)
+  schedule openings sizes
+}

@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 import fitz
 from PIL import Image
 from cad import DXF
+import matrix
 
 CASES = Path("report/cases")
 WIDTH = 1072
@@ -37,8 +38,9 @@ def render(source, fmt, level=None, view=None, overlay=None):
 
 class Sheet:
     def __init__(self, source, level=None, view=None, overlay=None):
+        formats = FORMATS[:-1] if view else FORMATS
         with ThreadPoolExecutor(3) as pool:
-            self.raw = dict(zip(FORMATS, pool.map(lambda f: render(source, f, level, view, overlay), FORMATS)))
+            self.raw = dict(zip(formats, pool.map(lambda f: render(source, f, level, view, overlay), formats)))
         raw = self.raw
         self.j = json.loads(raw["json"])
         assert self.j["ok"] and self.j["units"] == "mm"
@@ -49,8 +51,8 @@ class Sheet:
         self.svg = ET.fromstring(raw["svg"])
         self.x, self.y, self.w, self.h = map(float, self.svg.get("viewBox").split())
         self.png = Image.open(io.BytesIO(raw["png"])).convert("RGB")
-        self.txt = raw["txt"].decode()
-        assert self.png.width == WIDTH and self.txt.strip()
+        self.txt = raw.get("txt", b"").decode()
+        assert self.png.width == WIDTH and (view or self.txt.strip())
         self.issues = set()
 
     def observe(self, code, failed, *data):
@@ -118,6 +120,7 @@ def inspect(name, s):
     j, p, d = s.j, s.p, s.d
     print(name, "bbox_outer", j["bbox_outer"], "PNG", s.png.size,
           "TXT rows", len(s.txt.splitlines()), [x["code"] for x in j["diagnostics"]])
+    matrix.controls(name, s, pdf_edges, sample)
     if name in ("junction", "bend", "plainarc"):
         joined_door(s)
     if name in ("oversize", "unscaled"):
@@ -179,8 +182,17 @@ def main(names):
     failures = {}
     for name in names:
         source = (CASES / (name + ".arch")).read_bytes()
+        if name == "levels":
+            issues = matrix.exported(source, Sheet, render, WIDTH)
+            if issues:
+                failures[name] = sorted(issues)
+            continue
         s = Sheet(source, overlay="circulation" if name == "walk" else None)
         inspect(name, s)
+        if name in ("derived","written"):
+            assert len(s.d.lines("A-WALL-EXTR")) == 8
+            assert s.j["bbox_outer"] == {"w":4200, "h":3200}
+            s.issues.update(matrix.view_checks(source, Sheet))
         if s.issues:
             failures[name] = sorted(s.issues)
         s.doc.close()

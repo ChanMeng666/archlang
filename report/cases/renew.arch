@@ -1,0 +1,6 @@
+plan "Test" {
+  wall exterior thickness 200 { (0,0) (6000,0) }
+  wall partition thickness 100 status demolish { (2000,0) (2000,3000) }
+  wall partition thickness 100 material brick status new { (4000,0) (4000,3000) }
+  legend
+}

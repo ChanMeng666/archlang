@@ -1,0 +1,5 @@
+plan "Test" {
+  paper A4 scale 1:50
+  room id=r at (0,0) size 1800x3600 label "东区实验室 A101 资料储藏室 North Archive"
+  walls from rooms exterior 200 partition 100
+}

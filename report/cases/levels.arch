@@ -1,0 +1,15 @@
+plan "Test" {
+  paper A3 scale 1:50
+  level 2 "Upper" height 3200 {
+    room id=r at (0,0) size 5000x3000 label "书房"
+    walls from rooms exterior 200 partition 100
+    window on r.right at center width 1200
+    dim (0,3000)->(5000,3000)
+  }
+  level -1 "Lower" height 3000 {
+    room id=r at (0,0) size 4000x3000 label "Hall"
+    walls from rooms exterior 200 partition 100
+    door on r.bottom at center width 900
+    dim (0,3000)->(4000,3000)
+  }
+}

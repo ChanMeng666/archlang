@@ -1,0 +1,6 @@
+plan "Test" {
+  room at (0,0) size 6000x4500 label "Office"
+  furniture sofa at (100,300) size 800x1800 rotate 90
+  furniture sofa at (3900,300) size 800x1800 rotate 270
+  furniture sofa at (1600,2900) size 1800x800 rotate 180
+}

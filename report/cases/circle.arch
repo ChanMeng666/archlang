@@ -1,0 +1,4 @@
+plan "Test" {
+  room id=r circle at (0,0) radius 2700 label "大厅"
+  dim diameter r
+}
