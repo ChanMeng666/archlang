@@ -281,8 +281,9 @@ async function settleDocs(base, names, deps) {
     for (const [i, miss] of results.entries()) {
       const name = names[i];
       if (miss) {
-        missing.set(name, miss);
-        failedReads.set(name, (failedReads.get(name) ?? 0) + 1);
+        const failure = { ...miss, reads: (failedReads.get(name)?.reads ?? 0) + 1 };
+        missing.set(name, failure);
+        failedReads.set(name, failure);
         count++;
       } else missing.delete(name);
     }
@@ -298,12 +299,15 @@ async function settleDocs(base, names, deps) {
   console.log(
     `docs bridge: timeout, ${missing.size} missing at last check, ${names.length - seen} never checked, distinct files with misses: ${failedReads.size}`,
   );
+  // The last poll may be clean without enough time left for a full quiet period.
+  const sample = missing.size ? missing : failedReads;
+  const label = missing.size ? "" : "recovered, last failure for ";
   let shown = 0;
-  for (const [name, { status, contentType, reason }] of missing) {
+  for (const [name, { status, contentType, reason, reads }] of sample) {
     // Keep untrusted headers on one line and out of Actions command syntax.
     const type = contentType.replaceAll(/[^ -~]|#/g, "?") || "(none)";
     console.log(
-      `docs bridge: /assets/${name}: HTTP ${status ?? "n/a"}, content-type ${type} (${reason}), failed reads: ${failedReads.get(name)}`,
+      `docs bridge: ${label}/assets/${name}: HTTP ${status ?? "n/a"}, content-type ${type} (${reason}), failed reads: ${reads}`,
     );
     if (++shown === 10) break;
   }

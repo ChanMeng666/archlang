@@ -258,18 +258,17 @@ export async function settleAssets(
       );
       ok.push(...batch);
     }
+    const clean = ok.every(Boolean);
+    if (!clean) misses++;
     if (docs) {
-      // Report even the last partial poll, but never count it towards the quiet period.
+      // A partial poll can record a miss but can never establish a quiet period.
       onDocsPoll?.(results, now() - at);
       if (results.length < names.length || now() - start >= capMs) return { settled: false, misses, names };
     }
-    if (ok.every(Boolean)) {
+    if (clean) {
       since ??= docs ? now() : at;
       if (now() - since >= quietMs) return { settled: true, misses, names };
-    } else {
-      since = null;
-      misses++;
-    }
+    } else since = null;
     await wait(pollMs);
   }
   return { settled: false, misses, names };

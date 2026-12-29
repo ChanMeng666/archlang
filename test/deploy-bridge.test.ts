@@ -435,6 +435,7 @@ describe("docs bridge (RM9.444)", () => {
         `docs bridge: /assets/extra-227.abcdefgh.js: HTTP 200, content-type text/html (wrong content type), failed reads: ${failures}`,
       ]);
     },
+    30_000,
   );
 
   it("bounds poll lines, file samples and header text without truncating the counts", async () => {
@@ -497,11 +498,39 @@ describe("docs bridge (RM9.444)", () => {
     };
     await expect(docsBridge.main(["settle", a.base, a.dist], { ...c, fetchImpl })).rejects.toThrow("did not settle");
     expect(lines()).toContain("docs bridge: poll 1: 1 missing, checked 8/11 in 120000 ms");
+    expect(lines()).toContain("docs bridge: 11 new build assets, 1 polls with a miss");
     expect(lines()).toContain(
       "docs bridge: timeout, 1 missing at last check, 3 never checked, distinct files with misses: 1",
     );
     expect(lines()).toContain(
       "docs bridge: /assets/app.CppkvRv5.js: HTTP 404, content-type (none) (expected 200), failed reads: 1",
+    );
+  });
+
+  it("samples the last failures of up to ten recovered files if the quiet period runs out", async () => {
+    const a = args();
+    const c = clock();
+    const fetchImpl = (url: string) => {
+      if (c.now() === 0) return new Response(null, { status: 503 });
+      if (c.now() === 3_000 && url.endsWith(".css"))
+        return new Response("fallback", { headers: { "content-type": "text/html" } });
+      return docsServer(next)(url);
+    };
+    await expect(docsBridge.main(["settle", a.base, a.dist], { ...c, fetchImpl, capMs: 9_000 })).rejects.toThrow(
+      "keeping the bridge live",
+    );
+    expect(lines().slice(3, 5)).toEqual([
+      "docs bridge: 11 new build assets, 2 polls with a miss",
+      "docs bridge: timeout, 0 missing at last check, 0 never checked, distinct files with misses: 11",
+    ]);
+    const sample = lines().slice(5);
+    expect(sample).toHaveLength(10);
+    expect(new Set(sample).size).toBe(10);
+    expect(sample).toContain(
+      "docs bridge: recovered, last failure for /assets/style.CppkvRv5.css: HTTP 200, content-type text/html (wrong content type), failed reads: 2",
+    );
+    expect(sample).toContain(
+      "docs bridge: recovered, last failure for /assets/app.CppkvRv5.js: HTTP 503, content-type (none) (expected 200), failed reads: 1",
     );
   });
 
@@ -798,61 +827,172 @@ describe("docs bridge (RM9.444)", () => {
 
 describe("the deploy workflow", () => {
   const docsSmoke = `smoke.mjs --site ${matrix("name")}`;
-  const hasBash = spawnSync("bash", ["--version"]).status === 0;
-  it.skipIf(!hasBash && !process.env.CI)(
-    "rechecks main before MCP upload and skips stale commits",
-    () => {
-      const steps = yml.slice(yml.indexOf("\n  deploy-mcp:")).split(/\n(?= {6}- )/);
-      const upload = steps.findIndex((step) => step.includes("id: deploy\n"));
-      const guard = steps[upload - 1]!;
-      expect(guard).toContain("id: current\n        if: steps.changed.outputs.run == 'true'");
-      expect(guard).toContain(`CANDIDATE: \${{ needs.authorize.outputs.sha }}`);
-      expect(guard).not.toContain("continue-on-error");
-      const condition = "if: steps.changed.outputs.run == 'true' && steps.current.outputs.run == 'true'";
-      expect(steps[upload]).toContain("wrangler deploy");
-      expect(steps[upload]).toContain(condition);
-      expect(steps[upload + 1]).toContain("smoke.mjs --site mcp");
-      expect(steps[upload + 1]).toContain(condition);
+  const mcpSteps = yml.slice(yml.indexOf("\n  deploy-mcp:")).split(/\n(?= {6}- )/);
+  const upload = mcpSteps.findIndex((step) => step.includes("id: deploy\n"));
+  const guard = mcpSteps[upload - 1]!;
+  const diff = mcpSteps.find((step) => step.includes("id: changed\n"))!;
+  it("checks the authorized SHA before uploading MCP and smokes only a successful upload", () => {
+    expect(guard).toContain("id: current\n        if: steps.changed.outputs.run == 'true'");
+    expect(guard).toContain(`CANDIDATE: \${{ needs.authorize.outputs.sha }}`);
+    expect(guard).not.toContain("continue-on-error");
+    const condition = "if: steps.changed.outputs.run == 'true' && steps.current.outputs.run == 'true'";
+    expect(mcpSteps[upload]).toContain("wrangler deploy");
+    expect(mcpSteps[upload]).toContain(condition);
+    expect(mcpSteps[upload + 1]).toContain("smoke.mjs --site mcp");
+    expect(mcpSteps[upload + 1]).toContain(`${condition} && steps.deploy.outcome == 'success'`);
+    expect(diff).not.toContain(": deploying");
+  });
 
-      // Run the actual step against a local origin that advances after checkout.
+  const hasTools = ["bash", "jq"].every((tool) => spawnSync(tool, ["--version"]).status === 0);
+  describe.skipIf(!hasTools && !process.env.CI)("MCP upload order", { timeout: 15_000 }, () => {
+    const script = (step: string) => step.split("run: |")[1]!.replace(/^ {10}/gm, "");
+    const at = (seconds: number) => `2026-12-28T00:00:${seconds}Z`;
+    const job = (sha: string, seconds = 30, conclusion = "success") => ({
+      name: "Deploy mcp (scripted Worker)",
+      conclusion: "success",
+      steps: [{ name: `Deploy MCP at ${sha}`, conclusion, completed_at: at(seconds) }],
+    });
+    const jobs = (entries: object[]) => JSON.stringify({ total_count: entries.length, jobs: entries });
+    const fixture = () => {
       const dir = scratch({});
       const git = (...args: string[]) =>
         execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
           cwd: dir,
           encoding: "utf8",
         }).trim();
-      const check = (candidate: string, expected: string) => {
+      const commit = (name: string) => {
+        writeFileSync(join(dir, "package.json"), JSON.stringify({ name }));
+        git("add", "package.json");
+        git("commit", "-qm", name);
+        return git("rev-parse", "HEAD");
+      };
+      git("init", "-q", "-b", "main");
+      const first = commit("first");
+      const next = commit("next");
+      const tip = commit("main moved again");
+      git("switch", "-q", "--detach", first);
+      const fork = commit("other line");
+      const check = (
+        candidate: string,
+        recent: object[],
+        expected: "run=true" | "run=false" | "error",
+        { earlier = [] as object[], retry = false, requested = false, fail = "", extraRuns = 0 } = {},
+      ) => {
+        const ids = [3, 2, 1, ...Array.from({ length: extraRuns }, (_, i) => i + 4)];
+        const runs = ids.map((id) => ({
+          id,
+          head_sha: tip,
+          updated_at: at(id <= 3 ? 40 + id : 44 - id),
+          run_attempt: id === 3 && retry ? 2 : 1,
+          conclusion: id === 3 ? null : "success",
+        }));
+        writeFileSync(join(dir, "build"), "");
+        writeFileSync(join(dir, "lookups"), "");
         writeFileSync(join(dir, "out"), "");
+        writeFileSync(join(dir, "summary"), "");
         const result = spawnSync("bash", ["-s"], {
           cwd: dir,
           encoding: "utf8",
-          env: { ...process.env, CANDIDATE: candidate, GITHUB_OUTPUT: "out" },
-          input: guard.split("run: |")[1]!,
+          env: {
+            ...process.env,
+            REPO: "owner/project",
+            EVENT: requested ? "repository_dispatch" : "workflow_run",
+            GITHUB_RUN_ID: "3",
+            GITHUB_RUN_ATTEMPT: retry ? "2" : "1",
+            GITHUB_OUTPUT: "out",
+            GITHUB_STEP_SUMMARY: "summary",
+            CANDIDATE: candidate,
+            AFTER: candidate,
+            RUNS: JSON.stringify([{ total_count: runs.length, workflow_runs: runs }]),
+            CURRENT: jobs(retry ? [job(candidate, 15)] : []),
+            RECENT: jobs(recent),
+            EARLIER: jobs(earlier),
+            FAIL_API: fail,
+          },
+          // Even an API failure with parseable stdout must fail the final guard.
+          input: `${process.platform === "win32" ? 'jq() { command jq -b "$@"; }' : ""}
+          gh() {
+            if [[ "$2" == *"jobs?filter=all"* ]]; then echo "$2" >> lookups; fi
+            case "$2" in
+              "repos/owner/project/actions/workflows/deploy.yml/runs?branch=main&created="*)
+                [ "$3 $4" = "--paginate --slurp" ] || return 1
+                echo "$RUNS"
+                [ "$FAIL_API" != runs ] ;;
+              "repos/owner/project/actions/runs/2/jobs") echo "$RECENT" ;;
+              "repos/owner/project/actions/runs/1/jobs") echo "$EARLIER" ;;
+              "repos/owner/project/actions/runs/3/jobs?filter=all&per_page=100") echo "$CURRENT" ;;
+              "repos/owner/project/actions/runs/2/jobs?filter=all&per_page=100")
+                echo "$RECENT"
+                [ "$FAIL_API" != jobs ] ;;
+              "repos/owner/project/actions/runs/"*"/jobs?filter=all&per_page=100") echo "$EARLIER" ;;
+              *) return 1 ;;
+            esac
+          }
+          (
+            export GITHUB_OUTPUT=build
+            ${script(diff)}
+          ) || exit 1
+          ${script(guard)}`,
         });
-        if (expected) expect(result.status, result.stderr).toBe(0);
-        else expect(result.status).toBeGreaterThan(0);
-        expect(readFileSync(join(dir, "out"), "utf8").trim()).toBe(expected);
-        return result.stdout;
+        expect(readFileSync(join(dir, "build"), "utf8").trim()).toBe("run=true");
+        if (expected === "error") expect(result.status).toBeGreaterThan(0);
+        else expect(result.status, result.stderr).toBe(0);
+        expect(readFileSync(join(dir, "out"), "utf8").trim()).toBe(expected === "error" ? "" : expected);
+        const summary = readFileSync(join(dir, "summary"), "utf8").trim();
+        if (expected === "run=false") {
+          expect(result.stdout).toContain(`::warning::MCP commit ${candidate} was not uploaded.`);
+          expect(summary).toContain(`MCP commit ${candidate} was not uploaded.`);
+          expect(result.stdout).toContain(`::warning::${summary}`);
+        } else expect(summary).toBe("");
+        const lookups = readFileSync(join(dir, "lookups"), "utf8").trim().split("\n").filter(Boolean);
+        return { log: result.stdout, summary, lookups };
       };
-      git("init", "-q", "-b", "main");
-      git("remote", "add", "origin", ".");
-      git("commit", "-qm", "first", "--allow-empty");
-      const first = git("rev-parse", "HEAD");
-      check(first, "run=true");
-      git("switch", "-q", "--detach");
-      git("commit", "-qm", "next", "--allow-empty");
-      const next = git("rev-parse", "HEAD");
-      check(next, "run=true"); // Descendant of the current tip.
-      git("update-ref", "refs/heads/main", next);
-      expect(check(first, "run=false")).toContain(
-        `Skipping MCP upload: ${first} does not contain current main ${next}`,
-      );
-      check("a".repeat(40), ""); // A comparison error must not be reported as a successful skip.
-      git("remote", "set-url", "origin", "./missing");
-      check(next, ""); // A failed fetch must not reuse the previous FETCH_HEAD.
-    },
-    10_000,
-  ); // Allow for repeated Git and Bash process startup on Windows.
+      return { first, next, tip, fork, check };
+    };
+
+    it("compares against the upload, even when main has moved past both commits", () => {
+      const { first, next, fork, check } = fixture();
+      check(next, [job(first)], "run=true");
+      check(next, [job(fork)], "run=true");
+      expect(check(first, [job(next)], "run=false").summary).toContain(`${next} remains live`);
+    });
+
+    it("checks retries and requested redeploys even though both bypass the bundle diff", () => {
+      const { first, next, check } = fixture();
+      expect(check(next, [job(next)], "run=true").log).toContain("same commit requested again");
+      expect(check(next, [], "run=true", { retry: true }).log).toContain(`Repeating MCP upload of ${next}`);
+      check(first, [job(next)], "run=false", { retry: true });
+      check(first, [job(next)], "run=false", { requested: true });
+      check(next, [job(next)], "run=true", { requested: true });
+    });
+
+    it("uses upload completion across attempts, ignoring a later workflow update, skip or failure", () => {
+      const { first, next, tip, check } = fixture();
+      const recent = [job(first, 10), job(first, 35, "skipped"), job(first, 40, "failure")];
+      // The upload succeeded, then smoke failed. A later site-only retry did not replace it.
+      const earlier = [{ ...job(tip, 20), conclusion: "failure" }];
+      expect(check(next, recent, "run=false", { earlier }).summary).toContain(`${tip} remains live`);
+      check(next, [job(tip, 10), job(first, 25)], "run=true", { earlier: [job(tip, 20)] });
+    });
+
+    it("declines to infer the last upload if an eleventh run could still contain it", () => {
+      const { first, next, check } = fixture();
+      // The eleventh run was updated at second 32. Only a later upload can rule it out.
+      const uncertain = check(first, [job(next, 32)], "run=true", { extraRuns: 9 });
+      expect(uncertain.log).toContain("upload unknown");
+      expect(uncertain.lookups).toHaveLength(10);
+      expect(check(first, [job(next, 33)], "run=false", { extraRuns: 9 }).lookups).toHaveLength(10);
+    });
+
+    it("explains unknown history, but fails on API and comparison errors", () => {
+      const { first, next, check } = fixture();
+      expect(check(first, [], "run=true").log).toContain("Last successful MCP upload unknown");
+      expect(check(first, [job(next), job(first)], "run=true").log).toContain("upload unknown");
+      check(first, [], "error", { fail: "runs" });
+      check(first, [], "error", { fail: "jobs" });
+      expect(check(first, [job("a".repeat(40))], "error").log).toContain("::error::Could not compare");
+    });
+  });
 
   it("gates both docs uploads and runs the original smoke before verifying final arrival", () => {
     const steps = [
