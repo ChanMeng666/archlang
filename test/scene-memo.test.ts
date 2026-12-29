@@ -24,6 +24,7 @@ import {
 import { memoScene } from "../src/scene-memo-read.js";
 import { toScene } from "../src/to-scene.js";
 import { AREA_BASIS_NOTE, type Scene } from "../src/scene.js";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
 
 const read = (p: string): string => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 /** 31 `W_ANNOTATION_OVERLAP` findings, so lint's answer depends on the Scene it reads. */
@@ -80,29 +81,38 @@ suite("lint reuses the compile's Scene", () => {
     expect(hit[AREA_BASIS_NOTE]).toBe(miss[AREA_BASIS_NOTE]);
   });
 
-  it("a hit is the Scene a miss draws, field for field, on every example", () => {
-    const names = readdirSync(new URL("../examples/", import.meta.url)).filter((f) => f.endsWith(".arch"));
-    let compared = 0;
-    for (const name of names) {
-      const src = read(`examples/${name}`);
-      clearCache();
-      lint(variant(STAR, "ask")); // ask for the annotated Scene
-      const res = compile(src, ANNOTATED); // offer each storey
-      if (res.errors.length > 0) continue;
-      const { ir, levels } = resolvePlan(src); // the very IR objects the compile drew
-      for (const storey of levels.length > 0 ? levels.map((l) => l.ir) : [ir!]) {
-        const before = hits();
-        const shared = memoScene(storey, { annotate: true });
-        expect(hits(), name).toBe(before + 1);
-        // The copy leaves out `walls`, the lazy DXF projection no lint reads.
-        const { walls: _walls, ...drawn } = toScene(storey, { annotate: true });
-        expect("walls" in shared, name).toBe(false);
-        expect(shared, name).toStrictEqual(drawn);
-        compared++;
+  // The full sweep can exceed 60 s under coverage even with a yield per file.
+  const names = readdirSync(new URL("../examples/", import.meta.url)).filter((f) => f.endsWith(".arch"));
+  const middle = Math.ceil(names.length / 2);
+  const batches = [{ files: names.slice(0, middle) }, { files: names.slice(middle) }];
+  it.each(batches)(
+    "a hit is the Scene a miss draws, field for field, on every example (batch %#)",
+    async ({ files }) => {
+      let compared = 0;
+      for (const name of files) {
+        await yieldToEventLoop();
+        const src = read(`examples/${name}`);
+        clearCache();
+        lint(variant(STAR, "ask")); // ask for the annotated Scene
+        const res = compile(src, ANNOTATED); // offer each storey
+        if (res.errors.length > 0) continue;
+        const { ir, levels } = resolvePlan(src); // the very IR objects the compile drew
+        for (const storey of levels.length > 0 ? levels.map((l) => l.ir) : [ir!]) {
+          const before = hits();
+          const shared = memoScene(storey, { annotate: true });
+          expect(hits(), name).toBe(before + 1);
+          // The copy leaves out `walls`, the lazy DXF projection no lint reads.
+          const { walls: _walls, ...drawn } = toScene(storey, { annotate: true });
+          expect("walls" in shared, name).toBe(false);
+          expect(shared, name).toStrictEqual(drawn);
+          compared++;
+        }
       }
-    }
-    expect(compared).toBeGreaterThan(30);
-  }, 60_000);
+      // Require the original floor across the sweep, with neither half able to cover for the other.
+      expect(compared).toBeGreaterThan(30 / batches.length);
+    },
+    60_000,
+  );
 });
 
 suite("a caller's Scene never reaches lint", () => {

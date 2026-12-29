@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: the docs bridge logs missing asset counts and reports up to ten
   files with HTTP status and content type on timeout. The hosted MCP job skips an upload
   if the authorized commit is a strict ancestor of the last known successful MCP upload.
+- In the repository only: the escaping tests scale their timeouts with the number of random inputs.
+  Long coverage tests run in batches or yield between inputs. The gate's real Vitest test now
+  reports a missing local runner and the install command before it creates a temporary repository.
 
 ## [1.83.0] - 2026-12-28
 
