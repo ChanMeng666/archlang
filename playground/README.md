@@ -78,8 +78,11 @@ consumes the built core (`../dist/index.js`). Deployed at
   the first local wall on the clicked layer in resolved drawing order. On a joined corner beyond
   the ends of both runs, the first matching square end wins. Click inside a dashed demolition
   outline to select that wall, even over a patterned room floor. The room card still opens.
-  Doors, windows, furniture and room labels keep their own clicks. The highlight stays out of
-  downloads.
+  Doors, windows, furniture and room labels keep their own clicks. A label's line and dot
+  select its room even inside the outline. The highlight stays out of downloads.
+  Loading the wall worker and finding the walls share an eight-second limit. If either fails
+  or the time runs out, wall highlighting pauses across storeys until the source changes.
+  You can still select other shapes and edit the plan.
 - **Embed:** an **Embed** button builds an `<iframe>` snippet pointing at the
   chrome-less viewer page (`embed.html`), which reads a plan from the `#z=` hash.
 - **Persistence & sharing:** autosaved draft + named **snapshot history** in

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { compile, describe as describeArch } from "../../src/index.js";
 import { DRAG_SLOP, type HitBox, isDragNotClick, mountInteract, pickSmallestContaining } from "../src/interact.js";
 
@@ -17,6 +17,10 @@ function demolitionClicks(source: string) {
   expect(result.errors).toEqual([]);
   const { window } = new JSDOM(`<div id="viewport"><div id="stage">${result.svg}</div></div>`);
   vi.stubGlobal("document", window.document);
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+    window.close();
+  });
   const viewport = document.getElementById("viewport")!;
   const stage = document.getElementById("stage")!;
   const pick = vi.fn();
@@ -40,35 +44,11 @@ function demolitionClicks(source: string) {
     expect(pick).toHaveBeenCalledOnce();
     return hit;
   };
-  return { window, click, pick, point, outline };
+  return { click, pick, point, outline };
 }
 
-it("checks demolition behind both room fills while labels, doors, windows and furniture keep their clicks", () => {
-  const { window, click, pick, point, outline } = demolitionClicks(example("showcase/renovation"));
-  try {
-    for (const tag of ["polygon", "path"]) {
-      const floor = click(`${tag}[data-arch-id="r_kdl"]`, 1700, 3400);
-      expect(floor.hasAttribute("data-arch-primary")).toBe(tag === "polygon");
-      const demolitionPen = Number(outline.getAttribute("stroke-width"));
-      expect(pick).toHaveBeenCalledWith({ point, demolitionPen, room: floor });
-    }
-    for (const selector of [
-      'text[data-arch-id="r_kdl"]',
-      '[data-arch-kind="door"]',
-      '[data-arch-kind="window"]',
-      '[data-arch-kind="furniture"]',
-    ]) {
-      const shape = click(selector, 1700, 3400);
-      expect(pick.mock.calls[0][0]).toBe(shape);
-    }
-  } finally {
-    vi.unstubAllGlobals();
-    window.close();
-  }
-});
-
-it("keeps a room leader and dot inside a demolition outline clickable, unlike a round floor", () => {
-  const { window, click, pick, point, outline } = demolitionClicks(`plan "Label" {
+it("selects the room on its leader and dot and the demolition wall on its dashes or a round floor", () => {
+  const { click, pick, point, outline } = demolitionClicks(`plan "Label" {
   units mm
   paper A4 landscape
   scale 1:100
@@ -77,22 +57,38 @@ it("keeps a room leader and dot inside a demolition outline clickable, unlike a 
   room id=round circle at (2000,1000) radius 800 label ""
   wall partition thickness 200 status demolish { (0,1000) (3000,1000) }
 }`);
-  try {
-    // The line ends at the dot (500, 1000). Sample it beyond the dot, still inside y = 900..1100.
-    const line = click('line[data-arch-id="small"]', 530, 1060);
-    expect(line.getAttribute("x2")).toBe("500");
-    expect(line.getAttribute("y2")).toBe("1000");
-    expect(pick.mock.calls[0][0]).toBe(line);
-    const dot = click('circle[data-arch-id="small"]', 500, 1000);
-    expect(pick.mock.calls[0][0]).toBe(dot);
+  // The line ends at the dot (500, 1000). Sample it beyond the dot, still inside y = 900..1100.
+  const line = click('line[data-arch-id="small"]', 530, 1060);
+  expect(line.getAttribute("x2")).toBe("500");
+  expect(line.getAttribute("y2")).toBe("1000");
+  expect(pick.mock.calls[0][0]).toBe(line);
+  const dot = click('circle[data-arch-id="small"]', 500, 1000);
+  expect(pick.mock.calls[0][0]).toBe(dot);
+  const demolitionPen = Number(outline.getAttribute("stroke-width"));
+  const floor = click('circle[data-arch-id="round"]', 2200, 1000);
+  expect(pick).toHaveBeenCalledWith({ point, demolitionPen, room: floor });
+  click("#A-WALL path[stroke-dasharray]", 0, 1050);
+  expect(pick).toHaveBeenCalledWith({ point, demolitionPen, room: undefined });
+});
+
+it("checks demolition behind both room fills while labels, doors, windows and furniture keep their clicks", () => {
+  const { click, pick, point, outline } = demolitionClicks(example("showcase/renovation"));
+  for (const tag of ["polygon", "path"]) {
+    const floor = click(`${tag}[data-arch-id="r_kdl"]`, 1700, 3400);
+    expect(floor.hasAttribute("data-arch-primary")).toBe(tag === "polygon");
     const demolitionPen = Number(outline.getAttribute("stroke-width"));
-    const floor = click('circle[data-arch-id="round"]', 2200, 1000);
     expect(pick).toHaveBeenCalledWith({ point, demolitionPen, room: floor });
-    click("#A-WALL path[stroke-dasharray]", 0, 1050);
-    expect(pick).toHaveBeenCalledWith({ point, demolitionPen, room: undefined });
-  } finally {
-    vi.unstubAllGlobals();
-    window.close();
+  }
+  click("#A-WALL path:not([stroke-dasharray])", 0, 0);
+  expect(pick).toHaveBeenCalledWith({ point });
+  for (const selector of [
+    'text[data-arch-id="r_kdl"]',
+    '[data-arch-kind="door"]',
+    '[data-arch-kind="window"]',
+    '[data-arch-kind="furniture"]',
+  ]) {
+    const shape = click(selector, 1700, 3400);
+    expect(pick.mock.calls[0][0]).toBe(shape);
   }
 });
 

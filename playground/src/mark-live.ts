@@ -34,7 +34,7 @@ export interface Marks {
   cancelPick(): void;
   /** Request geometry only when the caret could be on a wall. */
   loadWalls(pos: number, refresh: () => void): void;
-  /** Local wall statements on this page, absent from the sheet's data-span attributes. */
+  /** Undefined while unresolved. A failed lookup supplies an empty set so caret moves skip it. */
   wallSpans(): Set<string> | undefined;
   /** The shape's span if it belongs to this source file. */
   spanOf(shape: Element): string | null;
@@ -72,48 +72,66 @@ export function createMarks(
   type Page = {
     source: string;
     level: number | null;
-    paths?: WallPath[];
+    /** Pending until settled. A failure (null) disables wall marks for this source on every storey. */
+    paths?: WallPath[] | null;
     spans?: Set<string>;
     refresh?: () => void;
     pick?: () => void;
   };
   let page: Page | undefined;
-  const current = () => (page && page.source === drawnSrc() && page.level === wallPage().level ? page : undefined);
+  const current = () =>
+    page && page.source === drawnSrc() && (page.paths === null || page.level === wallPage().level) ? page : undefined;
   let worker: Worker | undefined;
   let busy = false;
-  const resolve = async (next: Page) => {
-    busy = true;
+
+  const readPaths = async (next: Page) => {
+    // One deadline for loading the module and waiting for the worker. Racing
+    // the import itself prevents a late load from ever starting a stale job.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(reject, 8_000);
+    });
     try {
-      const { WALL_WORKER_URL, resolvePage } = await loadWallPaths();
+      const { WALL_WORKER_URL } = await Promise.race([loadWallPaths(), deadline]);
       if (next !== page) return;
       const { source, level } = next;
       const job: WallRequest = { source, level, files: libFilesNow(source) };
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      try {
-        next.paths = await new Promise<WallPath[]>((accept, reject) => {
-          worker ??= new Worker(WALL_WORKER_URL, { type: "module", name: "archlang-walls" });
-          worker.onmessage = (e: MessageEvent<WallPath[]>) => accept(e.data);
-          worker.onerror = worker.onmessageerror = reject;
-          timer = setTimeout(reject, 8_000); // Same deadline as the compile worker.
-          worker.postMessage(job);
-        });
-      } catch {
-        worker?.terminate();
-        worker = undefined;
-        if (next === page) next.paths = resolvePage(job);
-      } finally {
-        clearTimeout(timer);
-      }
-      if (next !== page || !next.paths) return;
-      next.spans = new Set(next.paths.map((w) => w.span));
-      next.refresh?.();
-      next.pick?.();
-      next.pick = next.refresh = undefined;
+      const reply = new Promise<WallPath[]>((accept, reject) => {
+        worker ??= new Worker(WALL_WORKER_URL, { type: "module", name: "archlang-walls" });
+        worker.onmessage = (e: MessageEvent<WallPath[]>) => accept(e.data);
+        worker.onerror = worker.onmessageerror = reject;
+        worker.postMessage(job);
+      });
+      return await Promise.race([reply, deadline]);
     } catch {
-      if (next === page) page = undefined;
+      worker?.terminate();
+      worker = undefined;
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const resolve = async (next: Page) => {
+    busy = true;
+    try {
+      const paths = await readPaths(next);
+      const target = page;
+      if (!target || paths === undefined || target.source !== next.source) return;
+      // Resolution reads the entire plan. A queued storey of the same source
+      // shares a failure, but only the requested page can use a success.
+      if (paths !== null && target !== next) return;
+      target.paths = paths;
+      target.spans = new Set(paths?.map((w) => w.span));
+      const { refresh, pick } = target;
+      target.pick = target.refresh = undefined;
+      refresh?.();
+      pick?.();
+    } catch {
+      if (next === page && page.paths !== null) page = undefined;
     } finally {
       busy = false;
-      if (page && page !== next) void resolve(page);
+      if (page && page !== next && !page.spans) void resolve(page);
     }
   };
   const request = (source: string): Page => {
@@ -159,7 +177,7 @@ export function createMarks(
     }
     for (const el of stage.querySelectorAll(".pg-mark")) el.classList.remove("pg-mark");
     const live = span !== null && marksIndex(drawnSrc(), src!, localSpans());
-    paintWalls(current()?.paths, live ? span : null);
+    paintWalls(current()?.paths ?? undefined, live ? span : null);
     if (live) {
       for (const el of stage.querySelectorAll(`[data-span="${span}"]`)) {
         if (spanOf(el)) el.classList.add("pg-mark");
@@ -184,9 +202,10 @@ export function createMarks(
     if (shape instanceof Element) return choose(spanOf(shape));
     const source = drawnSrc();
     if (source === undefined || !sameSource(source, currentSource())) return;
+    const level = wallPage().level;
     const target = request(source);
     const apply = () => {
-      if (ticket !== selection || target.level !== wallPage().level) return;
+      if (ticket !== selection || level !== wallPage().level) return;
       const drawn = drawnSrc();
       if (drawn === undefined || !sameSource(source, currentSource())) return;
       // Opening Source can replace a CRLF drawing with its LF counterpart.
@@ -194,9 +213,10 @@ export function createMarks(
         if (sameSource(source, drawn)) pick(shape);
         return;
       }
-      choose(wallAt(target.paths!, shape) ?? (shape.room && spanOf(shape.room)) ?? null);
+      const wall = target.paths && wallAt(target.paths, shape);
+      choose(wall ?? (shape.room && spanOf(shape.room)) ?? null);
     };
-    if (target.paths) apply();
+    if (target.spans) apply();
     else target.pick = apply;
   };
   return {
@@ -208,7 +228,7 @@ export function createMarks(
     loadWalls(pos, refresh) {
       const { wallRanges } = wallPage();
       const source = drawnSrc();
-      if (!wallRanges || source === undefined || current()?.paths) return;
+      if (!wallRanges || source === undefined || current()?.spans) return;
       // A candidate can be in an unplaced component or on a different
       // storey. Only resolved spans can actually mark a line.
       for (let i = 0; i < wallRanges.length; i += 2) {

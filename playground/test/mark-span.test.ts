@@ -3,8 +3,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { compile, describe as facts } from "archlang";
 import { loadLint, runCompileJob } from "../src/compile-worker.js";
 import { wallAt, wallOverlay } from "../src/wall-overlay.js";
-import { resolvePage, wallPaths, type WallRequest } from "../src/wall-paths.js";
-import * as wallModule from "../src/wall-paths.js";
+import { resolvePage, wallPaths, WALL_WORKER_URL, type WallRequest } from "../src/wall-paths.js";
 import { createMarks, marksIndex } from "../src/mark-live.js";
 import {
   type CaretLine,
@@ -485,7 +484,7 @@ describe("wall statements on the drawing (RM9.692)", () => {
     const span = `${start}:${start + stmt.length}`;
     const reveal = vi.fn();
     const onPage = vi.fn(resolvePage);
-    const module = { ...wallModule, resolvePage: onPage };
+    const module = { WALL_WORKER_URL, wallPaths, resolvePage: onPage };
     const load = vi.fn(async () => module);
     let doc = source;
     let level: number | null = null;
@@ -507,7 +506,23 @@ describe("wall statements on the drawing (RM9.692)", () => {
     };
     const point = (y: number) => ({ x: 2000, y }) as DOMPoint;
     const hit = { point: point(0), demolitionPen: 12 };
-    return { mark, reveal, source, start, span, point, hit, change, storey, requests, workers, reply: () => reply(), load, module, onPage };
+    return {
+      mark,
+      reveal,
+      source,
+      start,
+      span,
+      point,
+      hit,
+      change,
+      storey,
+      requests,
+      workers,
+      reply: () => reply(),
+      load,
+      module,
+      onPage,
+    };
   }
 
   it("shares one wall worker across edits, cancels stale picks and skips intermediate edits", async () => {
@@ -606,6 +621,11 @@ describe("wall statements on the drawing (RM9.692)", () => {
     mark.pick(room);
     expect(reveal).toHaveBeenCalledWith(room.getAttribute("data-span"));
     expect(room.classList.contains("pg-mark")).toBe(true);
+    mark.set(null);
+    mark.pick({ ...hit, room });
+    expect(reveal).toHaveBeenCalledTimes(2);
+    expect(reveal).toHaveBeenLastCalledWith(room.getAttribute("data-span"));
+    expect(load).toHaveBeenCalledOnce();
 
     change("4400");
     mark.paint();
@@ -622,9 +642,12 @@ describe("wall statements on the drawing (RM9.692)", () => {
   it("releases a stalled import at eight seconds and ignores it after a newer request starts", async () => {
     const { mark, start, span, hit, change, requests, workers, reply, load, module, onPage } = wallSession();
     let release!: () => void;
-    load.mockImplementationOnce(() => new Promise((done) => {
-      release = () => done(module);
-    }));
+    load.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          release = () => done(module);
+        }),
+    );
     mark.loadWalls(start, vi.fn());
     await vi.advanceTimersByTimeAsync(8_000);
     expect(mark.wallSpans()).toEqual(new Set());
@@ -669,6 +692,18 @@ describe("wall statements on the drawing (RM9.692)", () => {
     expect(workers[1].terminate).toHaveBeenCalledOnce();
     expect(mark.wallSpans()).toEqual(new Set());
     expect(onPage).not.toHaveBeenCalled();
+  });
+
+  it("shares a failure with a queued storey of the same plan", async () => {
+    const { mark, hit, start, storey, requests, load } = wallSession();
+    mark.pick(hit);
+    await vi.advanceTimersByTimeAsync(1);
+    storey(1);
+    mark.loadWalls(start, vi.fn());
+    await vi.advanceTimersByTimeAsync(7_999);
+    expect(mark.wallSpans()).toEqual(new Set());
+    expect(load).toHaveBeenCalledOnce();
+    expect(requests).toHaveLength(1);
   });
 
   it("remembers a rejected module load across wall clicks and caret moves", async () => {
