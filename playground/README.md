@@ -73,19 +73,22 @@ consumes the built core (`../dist/index.js`). Deployed at
   A stale preview has no highlight.
 - **Walls** — any line of a `wall` statement highlights its share of the drawn wall, including
   joined ends and mitred corners. A free end stops at its last point. A thin line follows the
-  centreline across openings and overlaps, with dots at the coordinates you wrote. Both keep
-  their size on screen as you zoom. One statement can draw several copies. `walls from rooms`
-  highlights all its walls, including courtyard walls and partitions. A fully open boundary
-  has no wall to highlight. At overlaps the thicker wall owns the fill and gets the click.
-  Drawing order breaks ties. Click inside a dashed demolition
+  centreline across openings and overlaps, with dots at the coordinates you wrote. The dots
+  keep their size as you zoom. At small scales the light line thins so the purple band stays
+  visible. One statement can draw several copies. `walls from rooms` highlights all its walls,
+  including courtyard walls and partitions. A fully open boundary has no wall to highlight.
+  At overlaps the thicker wall owns the fill and gets the click. For equal thicknesses,
+  the drawing settles new and existing walls at square T joints and in-line joints first.
+  Drawing order breaks remaining ties. Click inside a dashed demolition
   outline to select that wall, even over a patterned room floor. The room card still opens.
   Doors, windows, furniture and room labels keep their own clicks. A label's line and dot
   select its room even inside the outline. The highlight stays out of downloads.
   Loading the wall module and waiting for its worker share an eight-second limit. A timeout
-  skips the highlight and leaves other shapes selectable. Undoing an edit back to the
-  most recent timed-out plan and storey skips that lookup too. If the module fails
-  to load, click a wall again to retry. Moving the caret alone does not retry the download.
-  If the worker cannot start or returns an error, the page finds the walls itself.
+  during the wall join leaves the centreline and dots available. Click along the written
+  run to select it. If the coordinates never arrived, the wall has no highlight. Other
+  shapes remain selectable. Undoing an edit back to the most recent timed-out plan and
+  storey reuses that result. If the module fails to load, click a wall again to retry.
+  If the worker cannot start, the page can still show the centreline and dots.
 - **Embed:** an **Embed** button builds an `<iframe>` snippet pointing at the
   chrome-less viewer page (`embed.html`), which reads a plan from the `#z=` hash.
 - **Persistence & sharing:** autosaved draft + named **snapshot history** in

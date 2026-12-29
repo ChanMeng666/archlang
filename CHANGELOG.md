@@ -58,10 +58,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the playground, put the caret on a `wall` statement to highlight its full run or on
   `walls from rooms` to highlight the walls it produces on this storey. Click a wall to
   find its statement in **Source**, including inside a dashed demolition outline. At a
-  crossing the first local wall on the clicked layer in drawing order wins. Clicking
-  a room label's line or dot inside a dashed outline selects the room. If loading
-  and finding the walls together take eight seconds, the playground skips the wall
-  highlight. Other shapes remain selectable.
+  crossing the wall that owns the fill gets the click. Clicking a room label's
+  line or dot inside a dashed outline selects the room. If the eight-second limit
+  expires, the playground keeps any wall lines and dots it has already received.
+  Other shapes remain selectable.
 - The install guide links to the source for the playground and both MCP servers. It explains
   when sharing a plan sends it to a server.
 
@@ -88,6 +88,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A sloping return covers only as far as its face reaches the room edge.
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
+- Playground wall highlights now reach joined ends and mitres. A line and dots show
+  the written coordinates even when the wall looks thin at fit (#2607). In remodels,
+  highlights respect re-hosted door openings and the joints between new and existing walls.
 
 ## [1.83.0] - 2026-12-28
 
