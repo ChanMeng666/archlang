@@ -6,7 +6,7 @@
  */
 import type { StatementIndex } from "./analyze/depends.js";
 import { chargeSteps, withStepMeter } from "./expr.js";
-import { elementKey, type IdDeltas, idDeltas, idWritten, reservePluginValue } from "./id-deltas.js";
+import { elementKey, type IdDeltas, idDeltas, idWritten, reservePluginValue, sameFingerprint } from "./id-deltas.js";
 import type { ResolvedElement, ResolvedLevel, ResolvedPlan, ROpening } from "./ir.js";
 import { isPluginElement } from "./ir/side-tables.js";
 import type { PlanNode } from "./ast.js";
@@ -317,7 +317,8 @@ export function placedOpenings(
       for (const e of before) {
         const to = moves.get(e.id);
         const y = to === null ? undefined : byId.get(to ?? e.id);
-        if (y && y.kind === e.kind && own(e, A, y.id) !== own(y, B, y.id)) differ.push({ id: y.id, change: "changed" });
+        if (y && y.kind === e.kind && !sameFingerprint(own(e, A, y.id), own(y, B, y.id), pluginKind(A, B, e.kind)))
+          differ.push({ id: y.id, change: "changed" });
       }
     });
     // Out of steps: whatever is on both sides may differ.

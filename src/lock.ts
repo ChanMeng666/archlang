@@ -25,7 +25,7 @@
  */
 
 import { chargeSteps, withStepMeter } from "./expr.js";
-import { keyOf, reservePluginValue } from "./id-deltas.js";
+import { keyOf, reservePluginValue, sameFingerprint } from "./id-deltas.js";
 import { asideDetail, geometryChange, pieceDetail } from "./impact-geometry.js";
 import type { ResolvedElement, RRoom } from "./ir.js";
 import { roomAsRewritten } from "./room-rewriting.js";
@@ -144,7 +144,7 @@ function sameButLabel(a: ResolvedLockElement, b: ResolvedLockElement): boolean {
     const read = e.kind === "room" && !side.plugin ? roomAsRewritten(e as RRoom) : e;
     return keyOf({ ...read, label: undefined }, side.plugin === true);
   });
-  return p === q;
+  return sameFingerprint(p!, q!, a.plugin || b.plugin);
 }
 
 /** A piece's written `clear` and `facing` and whether a route is shown, which a new label's row hides. */
