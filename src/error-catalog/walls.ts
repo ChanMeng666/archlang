@@ -31,8 +31,8 @@ export const WALLS_ENTRIES = defineEntries({
   ),
   E_ROOF_AMBIGUOUS: e(
     "`roof overhang` cannot tell which wall ring to follow.",
-    "Without a `wall` selector the roof follows one closed `exterior` wall on its storey. There are several or none. Walls marked `status demolish` and courtyard rings derived by `walls from rooms` do not count. Even when separate walls meet in a loop, the roof needs their ids in order. Give each wall an `id=` if it has none.",
-    "After `overhang <mm>` and any `verge <mm>`, insert `wall <id>` for one closed wall. If two or more open exterior walls form a loop, list them in order with `wall (wn,we,ws,ww)` instead. You can also draw a `roof polygon (x,y) (x,y) (x,y) …`.",
+    "Without a `wall` selector the roof follows one closed `exterior` wall on its storey. There are several or none. Walls marked `status demolish` and courtyard rings derived by `walls from rooms` do not count. A loop of separate walls needs explicit wall ids.",
+    "After `overhang <mm>` and any `verge <mm>`, insert `wall <id>` for one closed wall. For a loop of open exterior walls, first give each unnamed wall a unique `id=` and recompile. List the ids in order with `wall (wn,we,ws,ww)` instead. You can also draw a `roof polygon (x,y) (x,y) (x,y) …`.",
     'plan "H" {\n  units mm\n  wall id=wn exterior thickness 200 { (0,0) (4000,0) }\n  wall id=we exterior thickness 200 { (4000,0) (4000,3000) }\n  wall id=ws exterior thickness 200 { (4000,3000) (0,3000) }\n  wall id=ww exterior thickness 200 { (0,3000) (0,0) }\n  roof overhang 400   # error: no single closed wall\n}',
     'plan "H" {\n  units mm\n  wall id=wn exterior thickness 200 { (0,0) (4000,0) }\n  wall id=we exterior thickness 200 { (4000,0) (4000,3000) }\n  wall id=ws exterior thickness 200 { (4000,3000) (0,3000) }\n  wall id=ww exterior thickness 200 { (0,3000) (0,0) }\n  roof overhang 400 wall (wn,we,ws,ww)   # fixed: follow the four walls in order\n}',
   ),

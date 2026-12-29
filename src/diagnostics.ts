@@ -310,6 +310,89 @@ export function clearLineTableCache(): void {
   lineTables.length = 0;
 }
 
+/** The full separator immediately before a line start in the lexer's table. */
+function endingBefore(source: string, start: number): string {
+  if (!start) return "\n";
+  if (source[start - 1] === "\r") return "\r";
+  return source[start - 2] === "\r" ? "\r\n" : "\n";
+}
+
+/** Bounds exclude the terminator. Insert above a line with the break before it,
+ * below with the break after it. At either edge borrow the other break, or LF
+ * for a one-line file. A bare CR inside an LF file is still ordinary text. */
+export function sourceLineAt(source: string, offset: number) {
+  const starts = lineStartsOf(source);
+  const line = lineIndexAt(starts, offset);
+  const start = starts[line]!;
+  const next = starts[line + 1];
+  const before = endingBefore(source, start || next || 0);
+  const after = next === undefined ? before : endingBefore(source, next);
+  return { start, end: next === undefined ? source.length : next - after.length, before, after };
+}
+
+/** A whole-document reprint has no splice offsets. Match unchanged lines
+ * first, then pair rewritten statements by leading word in occurrence order.
+ * New lines inherit the preceding break. Never turn a literal CR in the
+ * printer's output into a line break by taking away the file's last LF. */
+export function sourceReprint(source: string, printed: string): string | undefined {
+  if (!source.includes("\r")) return printed;
+  if (sourceLineBreak(source) === "\r") return printed.includes("\r") ? undefined : printed.replaceAll("\n", "\r");
+  if (!source.includes("\r\n")) return printed;
+  if (!/(^|[^\r])\n/.test(source)) return printed.replaceAll("\n", "\r\n");
+
+  const starts = lineStartsOf(source);
+  const key = (s: string) => /^[ \t]*([a-zA-Z_][\w-]*)/.exec(s)?.[1] ?? s.replaceAll(/[ \t]/g, "");
+  // Keep a blank with the line just above it. A new gap after the settings
+  // must not consume a blank from between two later statements.
+  type Ending = { eol: string; blank?: string; reserved?: boolean };
+  const exact = new Map<string, Ending[]>();
+  const byWord = new Map<string, Ending[]>();
+  const add = (index: Map<string, Ending[]>, name: string, ending: Ending) => {
+    const stack = index.get(name);
+    if (stack) stack.push(ending);
+    else index.set(name, [ending]);
+  };
+  let blank: string | undefined;
+  for (let i = starts.length - 1; i > 0; i--) {
+    const next = starts[i]!;
+    const eol = endingBefore(source, next);
+    const line = source.slice(starts[i - 1], next - eol.length);
+    const word = key(line);
+    if (!word) {
+      blank = eol;
+      continue;
+    }
+    const ending = { eol, blank };
+    add(exact, line, ending);
+    add(byWord, word, ending);
+    blank = undefined;
+  }
+  // Reserve all exact matches before a split line can borrow a later line's
+  // ending. Each source entry is popped at most once from each index.
+  const lines = printed.split("\n");
+  const matches = lines.map((line) => {
+    const match = exact.get(line)?.pop();
+    if (match) match.reserved = true;
+    return match;
+  });
+  let previous = endingBefore(source, starts[1]!);
+  blank = undefined;
+  for (let i = 0; i < lines.length - 1; i++) {
+    const line = lines[i]!;
+    let match = matches[i];
+    if (!match && line) {
+      const stack = byWord.get(key(line));
+      do {
+        match = stack?.pop();
+      } while (match?.reserved);
+    }
+    previous = (line ? match?.eol : blank) ?? previous;
+    blank = match?.blank;
+    lines[i] = line + previous;
+  }
+  return lines.join("");
+}
+
 /**
  * Convert an offset in UTF-16 code units (a {@link Span}'s `start` or `end`) into a 1-based
  * `{line, col}`. Offsets are clamped. `line` is one more than the line breaks before the offset; `col`
@@ -321,6 +404,13 @@ export function offsetToLineCol(source: string, offset: number): { line: number;
   const o = Math.min(Math.ceil(offset), source.length);
   if (!(o > 0)) return { line: 1, col: 1 }; // includes NaN, which counts no units
   const starts = lineStartsOf(source);
+  const index = lineIndexAt(starts, o);
+  // At a positive offset, only the first line can lose a column to a BOM.
+  const start = index === 0 && source.charCodeAt(0) === 0xfeff ? 1 : starts[index]!;
+  return { line: index + 1, col: o - start + 1 };
+}
+
+function lineIndexAt(starts: Readonly<Uint32Array>, o: number): number {
   // The last line start at or before `o`.
   let lo = 0;
   let hi = starts.length - 1;
@@ -329,9 +419,7 @@ export function offsetToLineCol(source: string, offset: number): { line: number;
     if (starts[mid]! <= o) lo = mid;
     else hi = mid - 1;
   }
-  // At a positive offset, only the first line can lose a column to a BOM.
-  const start = lo === 0 && source.charCodeAt(0) === 0xfeff ? 1 : starts[lo]!;
-  return { line: lo + 1, col: o - start + 1 };
+  return lo;
 }
 
 /**

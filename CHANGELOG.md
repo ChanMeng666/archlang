@@ -26,9 +26,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: the docs bridge logs missing asset counts and reports up to ten
   files with HTTP status and content type on timeout. The hosted MCP job skips an upload
   if the authorized commit is a strict ancestor of the last known successful MCP upload.
+- Doors, windows and cased openings on thick walls now reach rooms drawn to the wall face.
+  A 720 mm exterior wall could leave an entrance out of the access graph and make a room
+  with a window appear windowless (#2608).
 - In the repository only: the escaping tests scale their timeouts with the number of random inputs.
   Long coverage tests run in batches or yield between inputs. The gate's real Vitest test now
   reports a missing local runner and the install command before it creates a temporary repository.
+- `finish` keeps tabs after `{` and spaces before `}` even on a one-line plan.
+  On CR-only files, a `#` comment no longer hides the next column when finishing
+  a plan or hides a shared wall when checking a proposed door. A title can
+  copy a name containing an escaped CR. The `while` rewrite in `fix`,
+  `fix --refactor extract-let` and `reroll` also use local line endings.
+- `fmt` and `repair -o <file>` used to convert CRLF to LF. They now keep CRLF
+  and CR, with best-effort preservation for mixed LF and CRLF. The CLI and
+  MCP `fmt` previews and hashes use the same endings as `fmt --write`.
+  For CR-only input with a literal CR inside quoted text, `fmt` on stdout,
+  `fmt --json` and MCP `fmt` now refuse to format instead of printing with LF.
+  The library adds `formatChecked(source, { preserveLineEndings: true })`
+  and `FormatResult.lineEndingConflict`. The default reprint still uses LF.
 - PDF labels, dimensions and title blocks now collapse repeated spaces and omit leading
   and trailing spaces on each line, matching SVG and PNG.
 - The language reference now shows that a 1001.05 mm opening prints as `100.11` cm on a size tag.
@@ -47,6 +62,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Write a straight horizontal or vertical wall by its measured edge with `face left` or
   `face right`. Two matching face endpoints can form a corner even when the walls
   differ in thickness. A warning points out an unpaired end that sticks out.
+- The install guide links to the source for the playground and both MCP servers. It explains
+  when sharing a plan sends it to a server.
+
+### Fixed
+
+- When a door, window or opening moves from a demolished wall to a standing wall,
+  `archlang lint` no longer suggests a second `expect` on it or on the wall that takes it.
+- For a loop of open exterior walls, `E_ROOF_AMBIGUOUS` now tells you to add missing
+  wall ids before listing them on the roof. The compiler skips suggestions that would
+  spend the steps needed to report the roof error.
+- `dims auto walls` now includes the corner wall's thickness when the facade ends
+  short of that wall's centreline but still reaches its inner face (#2607).
+- In the repository only: the hosted MCP workflow warns when it cannot identify the last
+  successful upload. When it skips an older commit, it reports the last recorded upload
+  without claiming that version is still live.
+- In the repository only: the digest preview tests reuse the same test file selection.
+  The test timeout check now reads shorthand properties, quoted keys and assignments
+  such as `options.timeout = ms`.
+- `W_ROOM_NOT_ENCLOSED` now counts only the parts of a straight bathroom or WC edge
+  inside a curved wall. A shallow arc can cover the whole edge. A thick wall counts
+  at its inside face, including at a joined corner or on a concentric curve.
+  A sloping return covers only as far as its face reaches the room edge.
+  Gaps on either side of an extra vertex on a straight edge now add up, so two
+  250 mm gaps there give a warning of about 500 mm.
+
+### Added
+
+- In the repository only: a geometry helper finds a room from a point between
+  straight, axis-aligned walls and checks its outline against the enclosed floor.
+
+### Changed
+
+- In the repository only: the embedded drawing loads less JavaScript by sharing the grammar
+  and fixture tables and loading the full element and dependency details with reports.
+
 
 ## [1.83.0] - 2026-12-28
 
