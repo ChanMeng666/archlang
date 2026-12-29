@@ -301,18 +301,20 @@ win per direction, otherwise the room chain uses vertex coordinates.
 straight opposing faces and open lengths on rectangles. These distinctions
 explain why one door or one printed area is too weak a test.
 
-#### Owner decision before A2
+#### Owner approval for A2
 
 [ADR 0028](../../../adr/0028-rooms-primary-derived-walls.md) §1 says
 “`resolve()` places every room first” and “It then freezes a **datum
 table**”. Its alternatives reject “Walls primary, rooms derived” because
-“a missing wall simply merges two rooms”. A2 breaks the first promise
-and must address the second objection. **Before A2, the owner must
-approve an amendment to ADR 0028 or a new ADR superseding these parts.**
-I recommend a narrow amendment because the existing room graph, its
-wall derivation and its ordering all survive unchanged. A1 is a pure
+“a missing wall simply merges two rooms”.
+
+On 2026-12-29 the owner approved both the optional
+`room … from walls at (x,y)` form and the corresponding amendment to ADR 0028.
+**The A2 implementation PR will include the ADR 0028 amendment.**
+Only the new form needs a second datum table. The default room graph,
+wall derivation and resolution order stay unchanged. A1 is a pure
 function. B1 and B2 resolve authored walls in the existing wall phase.
-All three can land without that decision.
+All three can land independently of the amendment.
 
 Proposed replacement for the opening of §1, headed **Resolve ordinary
 rooms, freeze datums, resolve walls, then any surveyed rooms and openings**.
@@ -802,8 +804,8 @@ arc offsets, rooms with holes, any automatic partition repair, a circuit
 statement, direct wall or seed editing and a tape-to-jamb origin. Leave
 warning suppression, the old thick-wall association bug and facade tolerance
 changes out of these cards. Keep the geometry dependencies, schemas and
-baselines unchanged. The ADR decision above gates A2 alone among the
-four A and B cards.
+baselines unchanged. Include the approved change to ADR 0028 in the
+same PR as A2.
 
 #### Independently mergeable cards
 
@@ -818,7 +820,7 @@ Neither requires the other to merge.
 | B1. Convert measured runs | New `src/geometry/wall-by-face.ts` and `test/wall-by-face.test.ts`. Solve signed offsets and endpoint pairs. Cover all four written directions, reversal, inside and outside corners, 720/660, a flush 720 to 600 change, 210 on grids 5 and 10, a T, a third end, collapse and range edges. | Pure helper. The same physical face survives all eight rotations and reflections. No compiler path changes. |
 | B2. Accept `face` after B1 | `src/ast.ts`, `src/elements/wall.ts`, `src/ir.ts`, `src/statement-print.ts`, `src/error-catalog/walls.ts`, `src/analyze/depends.ts` and the language files below. Test the explicit-room twin in `test/dims-auto-walls.test.ts` and `test/describe-walls.test.ts`, with doors, windows, locked wall impact and JSON re-import. | For the four exterior walls, SVG, `describe()` and `lint()` must be byte-for-byte identical to the correct centreline version. The old 7160 miss remains reproducible on ordinary walls. |
 | A1. Find and certify a cell | New `src/geometry/room-from-walls.ts` and `test/room-from-walls-geometry.test.ts` using `band.ts`, `free-ends.ts` and `intersect.ts`. Compare exact hand rings and free areas to `wallFaces` as a second reading of the same bands. Include the 60 mm link, stubs, a solid island, duplicated and split runs, a real gap, pinch, nested court and a missing side. | No grid fill, no wall movement, no parser changes. Every accepted ring passes the two-way floor comparison. |
-| A2. Resolve a named point after A1 and owner approval of the ADR change | `src/elements/room.ts`, `src/ast.ts`, `src/ir.ts`, `src/ir/groups.ts`, `src/room-datums.ts`, `src/statement-print.ts`, `src/error-catalog/rooms.ts`, `src/analyze/depends.ts`, `src/edit.ts` and the language files. New `test/room-from-walls.test.ts` and cases in `test/step-budget.test.ts`. Check ordinary walls, the original and corrected polygon, doors, daylight, net, locks, refusals, provenance and final-storey validation. | Old missing-size errors stand. No cycle, phantom room, fabricated edit or lost seed after formatting. |
+| A2. Resolve a named point after A1 | Amend `docs/adr/0028-rooms-primary-derived-walls.md` in the A2 implementation PR. Update `src/elements/room.ts`, `src/ast.ts`, `src/ir.ts`, `src/ir/groups.ts`, `src/room-datums.ts`, `src/statement-print.ts`, `src/error-catalog/rooms.ts`, `src/analyze/depends.ts`, `src/edit.ts` and the language files. New `test/room-from-walls.test.ts` and cases in `test/step-budget.test.ts`. Check ordinary walls, the original and corrected polygon, doors, daylight, net, locks, refusals, provenance and final-storey validation. | Old missing-size errors stand. No cycle, phantom room, fabricated edit or lost seed after formatting. |
 | AB. Pin the whole survey after A2 and B2 | A new `test/fixtures/rooms-by-face/` survey and explicit twin, `test/rooms-by-face.test.ts` and a downstream test in `packages/archlang-3d/test/`. Compare points, ring vertices, both area columns, four chains, hosts, access, Plan JSON round trip and 3D floor and wall footprints. | Same physical result as the explicit twin. No inferred bath door, vanished junction warning or automatic 70 mm extension. |
 
 **B2 acceptance.** Take only the four exterior walls from the full
