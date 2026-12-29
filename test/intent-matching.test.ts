@@ -11,7 +11,7 @@ import {
   validateIntent,
 } from "../src/index.js";
 import * as matching from "../src/intent-match.js";
-import { compare, room, verdicts } from "./helpers/intent-matching.js";
+import { compare, previousOwners, room, verdicts } from "./helpers/intent-matching.js";
 
 const source = "brief";
 const walls = "walls from rooms exterior 200 partition 100";
@@ -337,6 +337,48 @@ suite("no order changes a verdict", () => {
     const first = verdicts(at(["a", "b", "c"]), entries);
     expect(verdicts(at(["z", "y", "x"]), entries)).toEqual(first);
     expect(verdicts(at(["m", "z", "a"]), entries)).toEqual(first);
+  });
+});
+
+suite("a failing brief can meet fewer checks than in 1.82.0 (RM9.689)", () => {
+  const src = plan(...row(["a", 3000, "WC"], ["b", 3000, "WC"]));
+  const wc = { concept: "wc" };
+  const bathroom = (min: number) => ({ concept: "bathroom", count: { min } });
+
+  const compareCounts = (entries: Entries, before: boolean[], now: boolean[]) => {
+    // Both WCs match both concepts. In 1.82.0 the first two requested slots keep the rooms.
+    const drawn = { concepts: ["wc", "bathroom"] };
+    const owners = previousOwners([drawn, drawn], entries);
+    expect(entries.map((e, k) => owners.filter((o) => o === k).length >= (e.count?.min ?? 1))).toEqual(before);
+
+    const check = (roomsInclude: Entries, expected: boolean[]) => {
+      const result = validateIntent(src, { roomsInclude });
+      expect(result.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      expect(result.assertions.filter((a) => a.unread)).toEqual([]);
+      expect(result.assertions.map((a) => a.pass)).toEqual(expected);
+      expect(result.total).toBe(expected.length);
+      expect(result.satisfied).toBe(expected.filter(Boolean).length);
+      expect(result.ok).toBe(expected.every(Boolean));
+      return result.assertions;
+    };
+    check([...entries].reverse(), [...now].reverse());
+    return check(entries, now);
+  };
+
+  it("credits both rooms to the request for three, leaving the request for two unmet", () => {
+    const checks = compareCounts([{ ...wc, count: { min: 2 } }, bathroom(3)], [true, false], [false, false]);
+    expect(checks.map((a) => a.detail)).toEqual([
+      'label: no room matching concept "wc" (needed 2, found 0)',
+      'label: no room matching concept "bathroom" (needed 3, found 2)',
+    ]);
+  });
+
+  it("can meet both single requests only by giving up the pair", () => {
+    compareCounts([wc, wc, bathroom(2)], [true, true, false], [false, false, true]);
+  });
+
+  it("still meets both single requests when there is no competition for a pair", () => {
+    compareCounts([wc, bathroom(1)], [true, true], [true, true]);
   });
 });
 
