@@ -66,6 +66,7 @@ const OUTSIDE_PROBE_MM = 400;
 function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
   const box = ctx.roomRects.get(r.id)!;
   const ring = roomRing(box);
+  const floors = [...ctx.roomRects.values()];
   const out: string[] = [];
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i]!;
@@ -77,10 +78,19 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
       const p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
       const side = pointInRoomBox({ x: p.x + n.x, y: p.y + n.y }, box) ? -1 : 1;
       const probe = { x: p.x + side * n.x * OUTSIDE_PROBE_MM, y: p.y + side * n.y * OUTSIDE_PROBE_MM };
-      if ([...ctx.roomRects.values()].some((other) => pointInRoomBox(probe, other))) continue;
+      if (floors.some((other) => pointInRoomBox(probe, other))) continue;
+      let shared: boolean | undefined;
       for (const s of ctx.wallSegs) {
         if (s.category !== "exterior" || out.includes(s.wallId)) continue;
-        if (distPointToWallSegment(p, s) <= openingReach({ at: p, host: s }, ctx.rules.tolMm)) out.push(s.wallId);
+        const distance = distPointToWallSegment(p, s);
+        if (distance > ctx.rules.tolMm) {
+          if (distance > openingReach({ at: p, host: s }, ctx.rules.tolMm)) continue;
+          // The outside probe can step over a shallow neighbour. A window on
+          // that neighbour's wall would light it, not the room behind it.
+          shared ??= floors.some((other) => other !== box && pointInRoomBox(p, other));
+          if (shared) continue;
+        }
+        out.push(s.wallId);
       }
     }
   }

@@ -147,6 +147,9 @@ door id=d on w at 3700 width 900`);
     expect(s.windows[0]!.room).toBe("r");
     expect(s.access.rooms.find((r) => r.id === "back")?.reachable).toBe(false);
     expect(codes(src)).toEqual(expect.arrayContaining(["W_BEDROOM_NO_WINDOW", "W_ROOM_DISCONNECTED"]));
+    const behind = src.replace("uses bedroom", "uses living");
+    expect(compile(behind).errors).toEqual([]);
+    expect(lint(behind).find((d) => d.code === "W_HABITABLE_NO_WINDOW")?.hints?.[0]).toContain("No `exterior` wall");
   });
 
   it("stops at the face, and a distant nearest segment lends no reach to a free door", () => {
