@@ -14,6 +14,7 @@
 import type {
   AxesNode,
   ComponentDef,
+  FurnitureNode,
   ImportNode,
   KeepNode,
   PlanNode,
@@ -26,6 +27,9 @@ import type {
   TitleNode,
   WallNode,
 } from "./ast.js";
+import { eachStatement } from "./cursor-walk.js";
+import { chargeSteps, withStepMeter } from "./expr.js";
+import { refSpanOf } from "./id-spans.js";
 import { TITLE_FIELD_KEY } from "./ast.js";
 import { KEEP_GRADES, TITLE_FIELDS } from "./grammar/tokens.js";
 import { keepGradeOf } from "./keep.js";
@@ -37,12 +41,12 @@ import { concat, type Doc, hardline, indent, join, printDoc } from "./doc.js";
 import { type Diagnostic, sourceLineBreak, sourceReprint } from "./diagnostics.js";
 // Both whole-plan writers must preserve literal operands. Repair rounds its own
 // computed coordinates before applying them to the cloned tree.
-import { escapeStr, exprToSource as exprStr, numLiteral as numStr, literalPrinter } from "./expr-source.js";
-import { fmtLiteral } from "./num-format-literal.js";
+import { escapeStr, exprToSource as exprStr, numLiteral as numStr } from "./expr-source.js";
 // The leaf (non-block) statement kinds print through the one shared printer an
 // element's own fix producers also lower onto — see `statement-print.ts`'s header.
 import { ptStr } from "./statement-print-placed.js";
 import {
+  placeStr,
   stairHeadStr,
   stairPieceStr,
   statementText,
@@ -55,17 +59,6 @@ import { siteBlock } from "./site-block.js";
 import { pushAll } from "./many.js";
 
 const PRINT_WIDTH = 80;
-
-/** Run `f` with every numeric literal printed losslessly (`fmtLiteral`). */
-function withLosslessLiterals<T>(f: () => T): T {
-  const prev = literalPrinter.now;
-  literalPrinter.now = fmtLiteral;
-  try {
-    return f();
-  } finally {
-    literalPrinter.now = prev;
-  }
-}
 
 /**
  * `s` as an ArchLang string literal, written by the language's own escaper (`escapeStr`, as
@@ -135,14 +128,68 @@ export function readsBack(original: PlanNode, text: string, repairing = false): 
   );
 }
 
+/** A lossless decimal still drops units, leading or trailing zeros, and digits
+ * beyond double precision. Only the original source knows those spellings.
+ * Interpolations have their own token stream inside a string. */
+function keepSpelling(t: Token): boolean {
+  if (t.type === "number") return t.value !== numStr(t.num!);
+  if (t.type === "dimension") return t.value !== `${numStr(t.num!)}x${numStr(t.num2!)}`;
+  return t.type === "string" && !!t.raw?.includes("{");
+}
+
+/** Repair changes only furniture placement and rotation. When a full print
+ * would normalize other numbers, splice those fields at their parsed spans
+ * and require the same edited-tree proof, including on a replay. */
+function repairSplices(plan: PlanNode, source: string): string | undefined {
+  const original = parse(source).plan!;
+  const result = withStepMeter(0, () => {
+    chargeSteps(source.length);
+    const before = new Map<number, FurnitureNode>();
+    eachStatement(original, (s) => {
+      if (s.kind !== "furniture") return;
+      chargeSteps(1);
+      before.set(s.span!.start, s);
+    });
+    const edits: (Range & { text: string })[] = [];
+    eachStatement(plan, (s) => {
+      if (s.kind !== "furniture") return;
+      const old = before.get(s.span!.start)!;
+      if (!sameTree(s.at, old.at, true) || !sameTree(s.place, old.place, true)) {
+        const span = refSpanOf(old, "placement");
+        if (span) {
+          chargeSteps(1);
+          const text = s.place ? placeStr(s.place, s.room!) : `at ${ptStr(s.at!)}${old.place ? ` in ${s.room}` : ""}`;
+          edits.push({ ...span, text });
+        }
+      }
+      if (s.rotate && s.rotateSpan && !sameTree(s.rotate, old.rotate, true)) {
+        chargeSteps(1);
+        edits.push({ ...s.rotateSpan, text: `${old.rotate ? "" : " "}rotate ${exprStr(s.rotate)}` });
+      }
+    });
+    // Components and the plan body have separate statement arrays.
+    chargeSteps(edits.length * Math.ceil(Math.log2(1 + edits.length)));
+    edits.sort((a, b) => a.start - b.start);
+    let out = "";
+    let at = 0;
+    for (const edit of edits) {
+      out += source.slice(at, edit.start) + edit.text;
+      at = edit.end;
+    }
+    return out + source.slice(at);
+  });
+  return "value" in result && readsBack(plan, result.value, true) ? result.value : undefined;
+}
+
 /** Try the canonical order, then keep every setting in place. A caller may
  * use the candidate only if the reparse matches the intended, possibly edited AST. */
 export function checkedPlan(plan: PlanNode, source: string, mode: "fmt" | "repair"): string | undefined {
+  if (mode === "repair" && lex(source).tokens.some(keepSpelling)) return repairSplices(plan, source);
   // The printer reads gaps and retained source runs in LF. CR-only input can use
   // the same offsets throughout. Values and comment text still come from the AST.
   const printSource = sourceLineBreak(source) === "\r" ? source.replaceAll("\r", "\n") : source;
   for (const inPlace of [false, true]) {
-    const formatted = withLosslessLiterals(() => formatPlan(plan, printSource, inPlace));
+    const formatted = formatPlan(plan, printSource, inPlace);
     if (readsBack(plan, formatted, mode === "repair")) return formatted;
   }
   return undefined;

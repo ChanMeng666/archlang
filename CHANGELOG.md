@@ -127,6 +127,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   thickness change to the replacement. For a move or resize it follows the room
   change first, and reports the replacement as well if the thickness changed.
   Without a traced cause for the geometry it identifies the replacement.
+- `repair` and `fix` keep the precision of numbers you wrote. Moving a bed no longer
+  makes a room guarded by `if 0.0004 > 0` disappear. Attaching a door to a wall
+  keeps its width expression, and a small head height is written without an exponent.
 
 ## [1.83.0] - 2026-12-28
 

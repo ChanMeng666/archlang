@@ -27,7 +27,10 @@ const shell = (door: string): string => `plan "P" {
 describe("off-wall opening fix (W_*_OFF_WALL → attachment form)", () => {
   it.each(["door", "window", "opening"])("attaches a %s without reprinting the other clauses (RM9.770)", (kind) => {
     const wall = "wall id=w exterior thickness 200 { (0,0) (4000,0) }";
-    for (const [width, mm] of [["1/0.00125", 800], ["(1 / 0.00100)", 1000]] as const) {
+    for (const [width, mm] of [
+      ["1/0.00125", 800],
+      ["(1 / 0.00100)", 1000],
+    ] as const) {
       const src = `plan "P" { ${wall} ${kind} at (1500,500) head 2100.00004 wall w  width ${width} }`;
       const d = compile(src).diagnostics.find((d) => d.code?.endsWith("_OFF_WALL"))!;
       const { output, applied } = applyFixes(src, d.fixes!);

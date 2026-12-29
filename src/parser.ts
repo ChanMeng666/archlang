@@ -74,6 +74,7 @@ import {
   exprContinuations,
   literalOf,
   MAX_NEST_DEPTH,
+  numberAtom,
   parseExpr as parseExprPratt,
   spelling,
 } from "./expr.js";
@@ -3480,9 +3481,7 @@ const SITE_DATUM_NAME_MAX = 64;
  */
 function dimensionSides(d: Token): [Expr & { t: "num" }, Expr & { t: "num" }] {
   const x = d.value.indexOf("x");
-  const side = (value: number, text: string): Expr & { t: "num" } =>
-    /[a-z]/.test(text) ? { t: "num", value, unit: true } : { t: "num", value };
-  return [side(d.num!, d.value.slice(0, x)), side(d.num2!, d.value.slice(x + 1))];
+  return [numberAtom(d.num!, d.value.slice(0, x)), numberAtom(d.num2!, d.value.slice(x + 1))];
 }
 
 /**

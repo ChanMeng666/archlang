@@ -18,13 +18,7 @@ import type {
   WindowNode,
 } from "./ast.js";
 import type { Expr } from "./expr.js";
-import {
-  endsWithName,
-  exprToSource as exprStr,
-  numLiteral as numStr,
-  positionToSource,
-  withRatioLiterals,
-} from "./expr-source.js";
+import { endsWithName, exprToSource as exprStr, numLiteral as numStr, positionToSource } from "./expr-source.js";
 import { segmentExprText, segmentSelectText } from "./segment-select.js";
 
 /** Also used by `format.ts`'s `site { … boundary … }` — one canonical point printer. */
@@ -131,11 +125,6 @@ export function keepRefText(r: KeepRef): string {
   }
 }
 
-/** A site keep's ratio or percentage: every literal in it that the source printer would round
- *  (it prints lengths, to 0.001) is printed to the 0.000001 a ratio is read at, so a row never
- *  shows another limit than the one compared. */
-const ratioStr = (e: Expr): string => withRatioLiterals(() => exprStr(e));
-
 /**
  * The levels of a `keep stacked`, each its own expression. One after the first that does not start
  * with a number is parenthesised so it cannot fuse with the one before it (`1 -1` would read as
@@ -180,10 +169,10 @@ export function keepFormText(s: KeepNode): string {
     case "site-coverage": {
       // The percentage is one number, one name or a parenthesised expression, so `%` is never read
       // as the remainder operator.
-      const t = ratioStr(s.max);
+      const t = exprStr(s.max);
       return `site coverage max ${/^[\w.]+$/.test(t) ? t : `(${t})`}%`;
     }
     case "site-far":
-      return `site far max ${ratioStr(s.max)}`;
+      return `site far max ${exprStr(s.max)}`;
   }
 }

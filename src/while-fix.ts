@@ -48,7 +48,7 @@ import type { AssignNode, LetNode, PlanNode, Statement, WhileNode } from "./ast.
 import type { Comment } from "./lexer.js";
 import { type Diagnostic, type FixEdit, type FixSuggestion, sourceLineAt } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
-import { exprToSource } from "./expr-source.js";
+import { exprToSource, withOriginalLiterals } from "./expr-source.js";
 import type { AnalyzeOptions } from "./analyze.js";
 import { countAnalysisSteps, countAnalysisWithin } from "./analysis-steps.js";
 import { whileSpanKey } from "./ir.js";
@@ -295,7 +295,7 @@ export function buildCandidateEdit(
   // guarantees `}` is on a line of its own, below the increment's.
   const closeIndent = source.slice(sourceLineAt(source, closeIdx).start, closeIdx);
 
-  const header = `for ${name} in ${exprToSource(a)}..${exprToSource(b)} {`;
+  const header = withOriginalLiterals(() => `for ${name} in ${exprToSource(a)}..${exprToSource(b)} {`);
   const newText = `${header}${carriedLines}${inner}${closeIndent}}`;
   return { span: { start: letStmt.span!.start, end: whileStmt.span!.end }, newText };
 }

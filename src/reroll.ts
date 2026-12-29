@@ -72,6 +72,7 @@ import { describe } from "./describe-full.js";
 import { lint } from "./lint.js";
 import { statementBodies } from "./cursor-walk.js";
 import { concat, type Doc, hardline, indent, printDoc } from "./doc.js";
+import { withOriginalLiterals } from "./expr-source.js";
 import { statementText, type LeafStatement } from "./statement-print.js";
 import { lex } from "./lexer.js";
 import { evaluationSteps } from "./ir/side-table-reads.js";
@@ -317,7 +318,12 @@ function indentBy(n: number, doc: Doc): Doc {
  *  it is spliced in at the first statement's own column, already correct).
  *  `printDoc` emits LF. The replacement uses the break before the run. */
 function printForLoop(loopVar: string, count: number, body: LeafStatement, depth: number, eol: string): string {
-  const block = concat(["{", indent(concat([hardline, statementText(body)])), hardline, "}"]);
+  const block = concat([
+    "{",
+    indent(concat([hardline, withOriginalLiterals(() => statementText(body))])),
+    hardline,
+    "}",
+  ]);
   const text = printDoc(indentBy(depth, concat([`for ${loopVar} in 0..${count} `, block])), PRINT_WIDTH);
   return eol === "\n" ? text : text.replaceAll("\n", eol);
 }
