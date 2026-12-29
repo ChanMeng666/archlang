@@ -99,6 +99,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
+- With `schedule outdoor`, `describe().schedule_outdoor_totals` reports the printed zone
+  subtotals and total for listed surfaces. Run `archlang describe plan.arch --json --select schedule_outdoor_totals`
+  so a script can read the sheet's figures without adding up the rows. The new field has a draft
+  JSON Schema. `totals.outdoor_area_m2` still includes surfaces with neither an id nor a label.
 
 ### Changed
 
@@ -113,6 +117,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A sloping return covers only as far as its face reaches the room edge.
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
+- Older plans that use `true` or `false` as a `let` name, component name, parameter,
+  loop variable or alias now report a syntax error. Rename the declaration and its
+  references, for example to `flag`. Room IDs can still use either spelling.
+- A dotted local name now gets a hint you can use inside the component.
+  Assigning to a built-in name without a binding of your own now reports an error.
+- Ranges report an error when a unit step would repeat or skip an integer beyond ±2⁵³.
+  Label interpolation and `str()` preserve large integers such as `150000000000002`.
+- In `size 1mx1/2in`, the imperial fraction error points to `1/2in`. Write `1mx0.5in`.
+- An `if` with a non-boolean condition or an array comparison containing a failed item
+  skips both branches, avoiding errors from a branch that should never run.
+- One exception to the attic ridge rule above applies when a room extends past the outside
+  of a wing. With `--overlay headroom`, the ridge can now stop at the inner wall face where
+  closed exterior outlines show a continuous floor up to that wall and the ridge line
+  meets no further standing wall. A room boundary farther inside leaves this cut in place.
+
+### Changed
+
+- Bounded work in `lint()`.
 
 ### Fixed
 
