@@ -190,3 +190,19 @@ All five cases differ only on the walk width of upper room `c`. The door graph a
 | 72 | 1200 | 1140 | 1140 | 900 |
 
 **Card check.** No exact match. RM9.567 and RM9.594 cover arrival rooms and absent walks at a wall. There is ample landing space here.
+
+## Verification on the audit branch
+
+`npm ci` and `npm run build` completed. `node report/hunt.mjs` completed all 1,000 cases. `node report/repro.mjs` produced the nine CLI projections quoted here.
+
+`docker-init -s -- npm run check:quick` exited 1 with two timeouts. Biome, drift (92 artifacts), the first 35 tests and 2,584 of 2,586 tests in the remaining selection passed. Only the timed-out files ran again, one at a time, with unchanged time limits.
+
+| File and case | Original limit | Isolated time | File result |
+| --- | ---: | ---: | ---: |
+| `test/lint-hob-no-landing.test.ts` · `W_HOB_NO_LANDING > is silent over every plan under examples/ under every profile` | 120 s | 54.575 s | 16/16 passed |
+| `test/taste-digests.test.ts` · `taste digests > recovers all three courtyard-family digests by removing only the R3, R14 and R38 inference note` | 5 s | 3.293 s | 825/825 passed |
+
+```sh
+npx vitest run test/lint-hob-no-landing.test.ts --poolOptions.forks.maxForks=1
+npx vitest run test/taste-digests.test.ts --poolOptions.forks.maxForks=1
+```
