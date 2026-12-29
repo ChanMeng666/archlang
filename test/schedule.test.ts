@@ -13,6 +13,8 @@ import type { RRoom } from "../src/ir.js";
 import type { Scene, SceneNode } from "../src/scene.js";
 import { weightWidth } from "../src/scene.js";
 import { DESCRIBE_KEYS } from "../src/cli/commands-analyze.js";
+import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
+import { inkWidth } from "../src/text-metrics.js";
 import { fmt2, fmtMm } from "../src/num-format.js";
 import { planTableRows } from "../src/sheet-tables.js";
 
@@ -301,6 +303,52 @@ describe("printed millimetres", () => {
 });
 
 describe("legend — derived closed-form from what the drawing paints", () => {
+  it("expands only colliding scales, including non-adjacent rows and a decimal comma", () => {
+    for (const turn of ["", "rotate 90 mirror x"]) {
+      const source = `plan "Test" {
+        legend
+        sheet text { decimal "," }
+        component bay() {
+          wall exterior thickness 200 material brick scale 1.001 { (0,0) (5000,0) }
+          wall exterior thickness 200 material brick scale 1.002 { (0,3000) (5000,3000) }
+          wall exterior thickness 200 material brick scale 1.003 { (0,6000) (5000,6000) }
+          wall exterior thickness 200 material brick scale 1.456 { (0,9000) (5000,9000) }
+          wall exterior thickness 200 material brick scale 1.001 angle 30.123 { (0,12000) (5000,12000) }
+        }
+        place bay() as a at (0,0) ${turn}
+      }`;
+      expect(tableText(source).filter((s) => s.startsWith("brick"))).toEqual([
+        "brick x1,001",
+        "brick x1 @30,12°",
+        "brick x1,002",
+        "brick x1,003",
+        "brick x1,46",
+      ]);
+    }
+  });
+
+  it("holds every digit of expanded names and charges before reading the hatch list", () => {
+    const scene = sceneOf(`plan "Long scales" {
+      legend
+      wall exterior thickness 200 material brick scale 1.001234567890123 { (0,0) (5000,0) }
+      wall exterior thickness 200 material brick scale 1.002345678901234 { (0,3000) (5000,3000) }
+    }`);
+    const legend = scene.chrome!.tables!.legend!;
+    const names = ["brick x1.001234567890123", "brick x1.002345678901234"];
+    expect(legend.entries.map((e) => e.name)).toEqual(names);
+    for (const name of names) {
+      expect(legend.w - legend.swatchW - 2 * legend.pad).toBeGreaterThanOrEqual(inkWidth(name, legend.fs));
+    }
+    const spent = withStepMeter(MAX_EVAL_STEPS - 1, () => legendEntries(scene.hatches, []));
+    expect("signal" in spent).toBe(true);
+  });
+
+  it("prints both factors in full when rounded scales and angles collide", () => {
+    const specs = [22.501, 22.502].map((angle) => ({ material: "brick", scale: 1.001, angle }));
+    expect(legendEntries(specs, []).map((e) => e.name)).toEqual(["brick x1.001 @22.501°", "brick x1.001 @22.502°"]);
+    expect(legendEntries([specs[0]!], [])[0]!.name).toBe("brick x1 @22.5°");
+  });
+
   it("lists exactly the hatch materials in use, in the Scene's stable order", () => {
     const s = sceneOf(fixture("schedule-sheet.arch"));
     const entries = legendEntries(s.hatches, []);

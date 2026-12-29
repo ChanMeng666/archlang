@@ -76,7 +76,7 @@ import { dashedPattern } from "./elements/glyph-lib.js";
 import type { RenderSizes, SceneNode } from "./scene.js";
 import type { Theme } from "./theme.js";
 import { FAMILY_OF, FIXTURE_CATEGORIES, fixtureGlyph, hasFixtureGlyph } from "./elements/fixtures-glyphs.js";
-import { fmt2, roundArea } from "./num-format.js";
+import { fmt2, plainDigits, roundArea } from "./num-format.js";
 import { roomAreaMm2 } from "./analyze/rooms.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands } from "./analyze/net-area-memo.js";
 import { r2 } from "./describe/shared.js";
@@ -523,11 +523,11 @@ function boardsName(b: BoardsLegendField, text: SheetText): string {
 
 /** A hatch spec's printed name: the material, qualified only when it is not the default
  *  scale/angle or is a floor's (so two specs of one material never collapse to the same label). */
-function hatchName(h: HatchSpec, text: SheetText): string {
+function hatchName(h: HatchSpec, text: SheetText, fmt = fmt2): string {
   let s = text.word(h.material);
   if (h.bare) s += ` ${text.word("floor")}`;
-  if (h.scale !== 1) s += ` x${text.num(fmt2(h.scale))}`;
-  if (h.angle !== 0) s += ` @${text.num(fmt2(h.angle))}°`;
+  if (h.scale !== 1) s += ` x${text.num(fmt(h.scale))}`;
+  if (h.angle !== 0) s += ` @${text.num(fmt(h.angle))}°`;
   return s;
 }
 
@@ -597,8 +597,18 @@ export function legendEntries(
   zones: readonly ZoneFillRow[] = [],
 ): LegendEntry[] {
   const out: LegendEntry[] = [];
+  // Key by the original printed name, even after expanding the first of three or more matches.
+  chargeSteps(hatches.length);
+  const first = new Map<string, LegendEntry>();
   for (const h of hatches) {
-    out.push({ kind: "material", key: hatchId(h), name: hatchName(h, text), hatch: h });
+    const name = hatchName(h, text);
+    const row: LegendEntry = { kind: "material", key: hatchId(h), name, hatch: h };
+    const prior = first.get(name);
+    if (prior) {
+      prior.name = hatchName(prior.hatch!, text, plainDigits);
+      row.name = hatchName(h, text, plainDigits);
+    } else first.set(name, row);
+    out.push(row);
   }
   // After the patterns: one row per board size, joint and direction.
   for (const b of boards) {
@@ -856,10 +866,11 @@ function legendNameColumn(entries: readonly LegendEntry[]): number {
   return Math.max(LEGEND_NAME, wordsColumn(longest));
 }
 
-/** Is a legend row worded by an authored `sheet text` key? Never a zone's, whose path can spell one (`paving`). */
+/** Measure authored words and expanded hatch labels. A zone path can spell a word key. */
 const legendWorded = (e: LegendEntry, text: SheetText): boolean =>
   e.kind !== "zone" &&
-  text.has(e.kind === "demolished" ? "demolished" : e.kind === "material" ? e.hatch!.material : e.key);
+  (text.has(e.kind === "demolished" ? "demolished" : e.kind === "material" ? e.hatch!.material : e.key) ||
+    (e.kind === "material" && e.name !== hatchName(e.hatch!, text)));
 
 /** Latin characters per NOTES line, and per ROOM(S) cell. */
 export const NOTE_LINE_CHARS = charsIn(NOTES_TEXT);
