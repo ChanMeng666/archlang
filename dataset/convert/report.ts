@@ -8,7 +8,7 @@
  * Imports only the pure core surface. No I/O, no clock, no randomness.
  */
 
-import { compile, describe, lint } from "../../src/index.js";
+import { compile, describe, lintAfterCompile } from "../../src/index.js";
 import { type Conversion, type DroppedRoom, type SourceInfo, pairKey } from "./msd.js";
 
 export interface RoomArea {
@@ -83,7 +83,7 @@ export function checkPlan(conv: Conversion): PlanReport {
   const seen = new Set<string>();
   const errors: string[] = [];
   const warnings: string[] = [];
-  for (const d of [...compile(conv.arch).diagnostics, ...lint(conv.arch)]) {
+  for (const d of [...compile(conv.arch).diagnostics, ...lintAfterCompile(conv.arch)]) {
     const key = `${d.code}@${d.span ? `${d.span.start}-${d.span.end}` : ""}:${d.message}`;
     if (seen.has(key)) continue;
     seen.add(key);

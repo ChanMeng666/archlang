@@ -225,6 +225,18 @@ describe("determinism", () => {
 });
 
 describe("hasIssues", () => {
+  it.each(["window", "opening"])("reports an unhosted %s once without requesting another round", (kind) => {
+    const src = `plan "T" {
+wall id=w partition thickness 100 { (0,0) (4000,0) }
+${kind} at (2000,0) width 900 wall bad
+}`;
+    const code = `W_${kind.toUpperCase()}_OFF_WALL`;
+    const feedback = buildFeedback(src);
+    expect(feedback.split(`"code": "${code}"`)).toHaveLength(2);
+    expect(feedback.split("## Lint")[0]).toContain(code);
+    expect(hasIssues(src)).toBe(false);
+  });
+
   it("is false for a clean plan and true for one with a lint warning", () => {
     expect(hasIssues(CLEAN)).toBe(false);
     expect(hasIssues(WARN)).toBe(true);

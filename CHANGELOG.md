@@ -54,7 +54,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or of an `open` clause in `walls from rooms`.
 
 - Standalone `lint()` and `archlang lint` now report a window or cased opening with no host
-  when the compiler warns that it is off the wall.
+  when the compiler warns that it is off the wall. If your code joins `compile()` diagnostics
+  with `lint()`, keep only the compiler's copy for windows and cased openings as for doors.
+  Use `lintAfterCompile()` to get the remaining lint findings.
 
 - Where the slab above a garage door's open panel leaves no clear height, `describe()` now
   reports `headroom_omitted: "no-height"` for `lift` instead of measuring to the storey height.

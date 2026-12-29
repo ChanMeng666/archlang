@@ -2658,6 +2658,7 @@ Standalone `lint()` reports `W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL` and `W_OPENIN
 when the door, window or cased opening has no host. A distant point can still have a host.
 In that case only the compiler reports the placement warning. A sketch without walls gets
 no placement warning. When combining both reports, keep the compiler's copy of each warning.
+Use `[...compile(src).diagnostics, ...lintAfterCompile(src)]` to do this in the library.
 
 Every code is documented — with cause, fix, and example — in the
 [error catalog](error-codes.md), or run `archlang explain W_SWING_OBSTRUCTED`. (In human
