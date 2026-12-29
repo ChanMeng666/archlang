@@ -1,6 +1,6 @@
 # Export audit at 10a7d3bc9083014d91edd401111dfebcfe036de6
 
-**9 distinct source drawings, 5 affected.** Each source counts once across formats, levels, views and repeat runs. Counts cover the reproducible corpus under `report/`. An affected source has at least one confirmed failure. No product changes.
+**12 distinct source drawings, 7 affected.** Each source counts once across formats, levels, views and repeat runs. Counts cover the reproducible corpus under `report/`. An affected source has at least one confirmed failure. No product changes.
 
 ## Reproduce
 
@@ -27,9 +27,26 @@ node dist/cli.js compile - -f txt -o -
 
 ## Deduplication
 
-Compared against [cards.md](docs/plans/product-roadmap/cards.md) at the revision above before ranking. RM9.535 fixed the no-paper limit and ordinary dashes. RM9.641 covers scale precision, glyph fallback and wall seams per [CHANGELOG](CHANGELOG.md#unreleased). The two PDF cases below exercise other paths. RM9.738 already covers K1, which is kept as a reproduction and excluded from the new issue count. The normal-width and no-paper controls pass. Severity P2 denotes a visible or interoperability error with a usable workaround. P3 denotes a narrower drafting edge case.
+Compared against [cards.md](docs/plans/product-roadmap/cards.md) at the revision above before ranking. RM9.535 fixed the no-paper limit and ordinary dashes. RM9.641 covers scale precision, glyph fallback and wall seams per [CHANGELOG](CHANGELOG.md#unreleased). The two PDF cases below exercise other paths. RM9.738 already covers K1, which is kept as a reproduction and excluded from the new issue count. The normal-width and no-paper controls pass. P1 denotes a physically incorrect placement. P2 denotes a visible or interoperability error with a usable workaround. P3 denotes a narrower drafting edge case.
 
 ## Confirmed, highest severity first
+
+### P1 · G1 · Hinge floats 100 mm beyond the end of its jamb
+
+[junction.arch](report/cases/junction.arch) · `python3 -B report/run.py junction bend plainarc`
+
+```arch
+plan "Test" {
+  wall id=w exterior thickness 200 { (-1000,1000) arc (0,0) radius 1000 cw (4000,0) }
+  door at (0,0) width 1200 wall w hinge right
+}
+```
+
+- `describe` reports one door of width 1200, outer bounds 5100 × 1100, no diagnostics. DXF A-WALL-EXTR ends at **(600,100)–(600,−100)**. In the expanded A-DOOR block the leaf starts at **(600,200)** and ends at (600,1400). The 90° ARC has radius 1200 and centre (600,200). PDF has `600 100 l 600 -100 l` on the wall, `600 200 m 600 1400 l` on the leaf and a cubic ending at (−600,200). SVG has the same separation. PNG red minima on the jamb, halfway across the gap and on the hinge read **27, 255, 85**. TXT shows the opening, with no swing detail.
+- The [language reference](docs/language-reference.md#L2161-L2183) says “A door's leaf hangs on a **jamb of the curved opening**” and the cut “follows the adjoining faces up to the jambs”. This is a tangent join with no turn. The centre of the quarter circle is (0,1000). The right half of the opening lies on the straight run, so x = 1200/2 and −100 ≤ y ≤ 100 on its jamb. The hinge must touch that segment. Instead y = 1000 − √(1000² − 600²) = 200, the continuation of the circle. The leaf and its swing miss the frame together.
+- [bend.arch](report/cases/bend.arch) puts the centre 1500 mm along the arc, 70.796 mm before the join. Hinge (541.9072,159.5617) is **59.711 mm** from the finite jamb (537.6834,100)–(523.5005,−100). [plainarc.arch](report/cases/plainarc.arch) continues the same circle. The same hinge falls on the jamb at x = 600 between y = 78.0456 and 329.1796, giving zero gap.
+- `src/geometry/band.ts` · `openingCut` and `cutThrough` follow the adjoining wall. `src/geometry.ts` · `arcCutJambs`, `doorSwing` and `doorLeaves` use the host circle for both ends. `src/elements/door.ts` · `drawDoor` passes those leaf and arc points to both exporters. Check the common geometry before changing either serializer.
+- Related to RM9.630 and RM9.666 (#2595), which address the cut itself and leftover wall strips. Here the cut is clear. RM9.742 concerns swing choice and furniture collision. AF108 calls for a receiver test. None tracks a hinge off the finished jamb.
 
 ### P2 · D1 · A dashed walk becomes a continuous line in CAD
 
@@ -44,7 +61,7 @@ Compared against [cards.md](docs/plans/product-roadmap/cards.md) at the revision
 [metadata.arch](report/cases/metadata.arch) · `python3 -B report/run.py metadata`. The one label is 2730 copies of 室. No tables or walls are required.
 
 - `describe` retains 2730 characters. The CLI emits one A-AREA LWPOLYLINE with 66 group-1000 strings, each ≤250 ASCII bytes. They reassemble correctly in this reader. Their **16388 bytes** exceed AutoCAD's 16 KB extended-data limit per entity even before record overhead. This is an interoperability risk, with no claim that a particular reader discarded a specific tag.
-- [Room outlines in DXF](docs/language-reference.md#exports) specifies the JSON pair. Autodesk AutoLISP Reference, `xdsize` and `xdroom`, limits total xdata to 16 KB per object. `["a",""]` costs 8 bytes and each JSON escape `\u5ba4` costs 6. Thus 8 + 2730 × 6 = 16388 > 16384. One fewer character gives 16382 payload bytes. An interoperable export needs to stay within the aggregate limit or report the loss.
+- [Room outlines in DXF](docs/language-reference.md#output-formats) specifies the JSON pair. Autodesk AutoLISP Reference, `xdsize` and `xdroom`, limits total xdata to 16 KB per object. `["a",""]` costs 8 bytes and each JSON escape `\u5ba4` costs 6. Thus 8 + 2730 × 6 = 16388 > 16384. One fewer character gives 16382 payload bytes. An interoperable export needs to stay within the aggregate limit or report the loss.
 - `src/export/dxf.ts` · `DxfBuilder.roomArea`, called by `toDxf`, splits the JSON per string without checking the total. RM9.272 considers control codes, copies and the work limit. RM9.715 concerns page clipping. Neither addresses the per-entity capacity. This finding counts only the capacity issue.
 
 ### P2 · F1 · Scaled overflow exceeds the PDF page limit
@@ -60,7 +77,7 @@ Compared against [cards.md](docs/plans/product-roadmap/cards.md) at the revision
 [zero.arch](report/cases/zero.arch) · `python3 -B report/run.py zero normal`
 
 - One demolition wall, axis (0,0)–(4000,0), faces at y = ±100. `wall_status.counts.demolish = 1`. SVG has `stroke-width="0"` and `stroke-dasharray="0 0"`. DXF retains four DASHED lines on A-WALL-DEMO as expected for its independent pens. PDF emits `0 w`, `[] 0 d`, `S`. At 1072 × 312, the central crop (240,110)–(850,200) has red range **255–255 in PNG, 224–255 in PDF**. It includes the two long faces at rows 136 and 176 and no page furniture.
-- [Theme](docs/language-reference.md#theme) defines `lineWeight` as a “multiplier on all stroke widths”. SVG 1.1 §11.4 makes a zero-width stroke invisible. PDF 32000-1 §8.4.3.2 makes zero the thinnest device line. A zero times 11.2 stroke should leave the background untouched. [normal.arch](report/cases/normal.arch) gets red 27–255 in both, with PDF dash [38.4 25.6].
+- [Theme](docs/language-reference.md#theming) defines `lineWeight` as a “multiplier on all stroke widths”. SVG 1.1 §11.4 makes a zero-width stroke invisible. PDF 32000-1 §8.4.3.2 makes zero the thinnest device line. A zero times 11.2 stroke should leave the background untouched. [normal.arch](report/cases/normal.arch) gets red 27–255 in both, with PDF dash [38.4 25.6].
 - `src/export/pdf.ts` · `drawNode` and `applyPaint` retain the stroke, turn off the all-zero dash and ask PDFKit to stroke at zero width. RM9.535(1) fixed ordinary dashes. It does not address the zero-pen case.
 
 ### P3 · K1 · A translated door loses a hundredth and its DXF text override (duplicate)
@@ -68,9 +85,9 @@ Compared against [cards.md](docs/plans/product-roadmap/cards.md) at the revision
 [tie.arch](report/cases/tie.arch) and [origin.arch](report/cases/origin.arch) · `python3 -B report/run.py tie origin`
 
 - Both report width 900.005. Moving the room 2000 mm right changes the SVG, PDF and DXF anonymous dimension block from **900.01 to 900**, while all three schedules stay at **900.01**. The native DIMENSION loses group 1. The received points are x = 4450.0025 and 3549.9975 at y = −100, versus 2450.0025 and 1549.9975 before translation.
-- Both decimal differences equal 900.005 mm. At the half-hundredth they must yield 900.01 under [RM9.738](docs/plans/product-roadmap/cards.md#rm9-738) D1/D2, which covers this exact rounding path. The [DXF dimension contract](docs/language-reference.md#exports) specifies an override for a fractional reading.
+- Both decimal differences equal 900.005 mm. At the half-hundredth they must yield 900.01 under [RM9.738](docs/plans/product-roadmap/cards.md#rm9-738) D1/D2, which covers this exact rounding path. The [DXF dimension contract](docs/language-reference.md#output-formats) specifies an override for a fractional reading.
 - `src/scene-build.ts` · `emitChain`, `src/elements/dim.ts` · `dimTextPrim` subtracts the endpoints before formatting, `src/num-format.ts` · `makeNumFmt` rounds, `src/export/dxf.ts` · `writePart` infers a whole reading from the printed digits. Already tracked, counted once.
 
 ## Unconfirmed or contract-dependent observations
 
-**U1 · Empty cased opening outside the CAD viewport** (potential P3, excluded). [passage.arch](report/cases/passage.arch) · `python3 -B report/run.py passage`. The 4000 mm opening consumes its host, so `describe` has a 12000 mm outer span and TXT marks the rightmost third. Its empty OPENING-4000 INSERT lands correctly at (8000 + 12000)/2 = 10000. CAD header x spans only 0…1000 and the viewport ends at 1026.31582. There is no visible missing ink. The [DXF contract](docs/language-reference.md#exports) says “the opening view holds” the extents but does not settle whether to include invisible references. `src/elements/opening.ts` · `cadPart` supplies the reference, `src/export/dxf.ts` · `toDxf` skips `isUnpaintedCover` in the extent pass before `openingView`. Related to RM9.536 and RM4.2/J18, neither explicitly addresses the combined case.
+**U1 · Empty cased opening outside the CAD viewport** (potential P3, excluded). [passage.arch](report/cases/passage.arch) · `python3 -B report/run.py passage`. The 4000 mm opening consumes its host, so `describe` has a 12000 mm outer span and TXT marks the rightmost third. Its empty OPENING-4000 INSERT lands correctly at (8000 + 12000)/2 = 10000. CAD header x spans only 0…1000 and the viewport ends at 1026.31582. There is no visible missing ink. The [DXF contract](docs/language-reference.md#output-formats) says “the opening view holds” the extents but does not settle whether to include invisible references. `src/elements/opening.ts` · `cadPart` supplies the reference, `src/export/dxf.ts` · `toDxf` skips `isUnpaintedCover` in the extent pass before `openingView`. Related to RM9.536 and RM4.2/J18, neither explicitly addresses the combined case.

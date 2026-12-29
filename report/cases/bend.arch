@@ -1,0 +1,4 @@
+plan "Test" {
+  wall id=w exterior thickness 200 { (-1000,1000) arc (0,0) radius 1000 cw (4000,0) }
+  door on w at 1500 from start width 1200 hinge right
+}

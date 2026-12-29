@@ -59,10 +59,67 @@ class Sheet:
             self.issues.add(code)
 
 
+def segment_distance(p, a, b):
+    ux, uy = b[0]-a[0], b[1]-a[1]
+    t = ((p[0]-a[0])*ux + (p[1]-a[1])*uy)/(ux*ux+uy*uy)
+    t = min(1, max(0, t))
+    return math.dist(p, (a[0]+t*ux, a[1]+t*uy))
+
+
+def pdf_edges(s):
+    """Unscaled audit plans below 14400 pt. Expand MuPDF's rectangle shortcuts."""
+    def xy(q):
+        return q.x + s.x, q.y + s.y
+    for path in s.p.get_drawings():
+        if not path["type"].endswith("s"):
+            continue
+        for k, *args in path["items"]:
+            if k in ("c", "l"):
+                yield k, xy(args[0]), xy(args[-1])
+            elif k in ("qu", "re"):
+                r = args[0]
+                q = [xy(p) for p in ((r.ul, r.ur, r.lr, r.ll) if k == 'qu' else (r.tl, r.tr, r.br, r.bl))]
+                for a, b in zip(q, q[1:]+q[:1]):
+                    yield "l", a, b
+
+
+def sample(s, point, radius=1):
+    x, y = [round((v-start)*WIDTH/s.w) for v, start in zip(point, (s.x, s.y))]
+    return s.png.crop((x-radius, y-radius, x+radius+1, y+radius+1)).getextrema()[0][0]
+
+
+def joined_door(s):
+    d = s.d
+    (hinge, r, sweep, ends), = d.arcs("A-DOOR")
+    assert s.j["doors"][0]["width"] == r == 1200 and abs(sweep-90) < .001
+    assert "·" in s.txt
+    leaf = max(d.lines("A-DOOR"), key=lambda ab: math.dist(*ab))
+    assert math.dist(hinge, leaf[0]) < .001
+    wall = d.lines("A-WALL-EXTR")
+    a, b = min((ab for ab in wall if math.dist(*ab) < 300), key=lambda ab: segment_distance(hinge, *ab))
+    edges = list(pdf_edges(s))
+    def seen(kind, u, v):
+        return any(k == kind and min(math.dist(u,x)+math.dist(v,y),
+                                     math.dist(u,y)+math.dist(v,x)) < .03 for k,x,y in edges)
+    assert seen("l", a, b) and seen("l", *leaf) and seen("c", *ends)
+    slab = s.svg.find(".//{*}g[@id='A-DOOR']/{*}polygon")
+    assert math.dist(hinge, list(map(float, slab.get("points").split()[0].split(",")))) < .01
+    gap = segment_distance(hinge, a, b)
+    s.observe("G1", gap > .01, "jamb", a, b, "hinge", hinge, "gap", round(gap, 3))
+    if gap > 10:
+        c = min([a, b], key=lambda q: math.dist(q, hinge))
+        middle = tuple((x+y)/2 for x,y in zip(c, hinge))
+        levels = [sample(s, q) for q in (c, middle, hinge)]
+        print("    PNG red at wall, gap, hinge", levels)
+        assert levels[0] < 240 and levels[1] == 255 and levels[2] < 240
+
+
 def inspect(name, s):
     j, p, d = s.j, s.p, s.d
     print(name, "bbox_outer", j["bbox_outer"], "PNG", s.png.size,
           "TXT rows", len(s.txt.splitlines()), [x["code"] for x in j["diagnostics"]])
+    if name in ("junction", "bend", "plainarc"):
+        joined_door(s)
     if name in ("oversize", "unscaled"):
         assert j["walls"][0]["points"][1]["x"] == 260000
         lines = d.lines("A-WALL-EXTR")
