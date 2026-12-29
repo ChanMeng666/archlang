@@ -58,7 +58,7 @@
  * A helper moves here verbatim on its second caller.
  */
 
-import { distanceBetween, midpointOf, pointAt, rectangle, translated } from "../geometry/coordinates.js";
+import { determinant, distanceBetween, midpointOf, pointAt, rectangle, translated } from "../geometry/coordinates.js";
 import type { Point } from "../ast.js";
 import { rectRing } from "../geometry/polygon.js";
 import {
@@ -455,6 +455,62 @@ export function roundedRectPath(r: Rect, radius: number | CornerRadii): PathLoop
     edges.push({ t: "arc", to: start, center: pointAt(x0 + tl, y0 + tl), r: tl, sweep: 1 });
   } else if (left || edges.length === 0) edges.push({ t: "line", to: start });
   return { start, edges };
+}
+
+/**
+ * The six corners of a sofa or counter with a left return. Both leave the
+ * reflex seam square. The sofa path begins before the top-left fillet,
+ * the counter just after it. Keep that order even when fillets touch.
+ */
+export function roundedL(r: Rect, seam: Point, radius: number, begin: "entry" | "exit"): PathLoop {
+  const right = r.x + r.w;
+  const bottom = r.y + r.h;
+  const pts = [
+    pointAt(r.x, r.y),
+    pointAt(right, r.y),
+    pointAt(right, seam.y),
+    seam,
+    pointAt(seam.x, bottom),
+    pointAt(r.x, bottom),
+  ];
+  const edges: PathEdge[] = [];
+  let first = pts[0]!;
+  let cur: Point | undefined;
+  let closing: PathEdge | undefined;
+
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[(i + pts.length - 1) % pts.length]!;
+    const v = pts[i]!;
+    const q = pts[(i + 1) % pts.length]!;
+    const lp = distanceBetween(v, p);
+    const lq = distanceBetween(q, v);
+    const ui = lp > 0 ? pointAt((v.x - p.x) / lp, (v.y - p.y) / lp) : pointAt(0, 0);
+    const uo = lq > 0 ? pointAt((q.x - v.x) / lq, (q.y - v.y) / lq) : pointAt(0, 0);
+    const rr = clamp(v === seam ? 0 : radius, 0, Math.min(lp, lq) / 2);
+    const entry = pointAt(v.x - ui.x * rr, v.y - ui.y * rr);
+    if (i === 0) first = entry;
+    if (cur && (cur.x !== entry.x || cur.y !== entry.y)) edges.push({ t: "line", to: entry });
+    cur = entry;
+    if (rr > 0) {
+      cur = translated(v, uo, rr);
+      // Retain each symbol's order of operations for its fillet centre.
+      const center =
+        begin === "entry" ? translated(entry, uo, rr) : pointAt(v.x + (-ui.x + uo.x) * rr, v.y + (-ui.y + uo.y) * rr);
+      const arc: PathEdge = {
+        t: "arc",
+        to: cur,
+        center,
+        r: rr,
+        sweep: begin === "exit" || determinant(ui, uo) > 0 ? 1 : 0,
+      };
+      if (i === 0 && begin === "exit") closing = arc;
+      else edges.push(arc);
+    }
+  }
+  if (cur?.x !== first.x || cur.y !== first.y || (begin === "entry" && edges.length === 0))
+    edges.push({ t: "line", to: first });
+  if (closing) edges.push(closing);
+  return { start: closing?.to ?? first, edges };
 }
 
 /** The flattest {@link ovalPath} drawn as a pure four-centre oval: semi-major ≤ 4 × semi-minor. */
