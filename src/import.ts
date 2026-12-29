@@ -434,8 +434,10 @@ export function link(
     const frames = [frame(merged, imp)];
     for (;;) {
       const next = frames[frames.length - 1]!.next();
-      if (!next.done) frames.push(frame(...next.value));
-      else {
+      if (!next.done) {
+        const [target, item, from] = next.value;
+        frames.push(frame(target, item, from));
+      } else {
         frames.pop();
         if (!frames.length) return next.value;
       }
