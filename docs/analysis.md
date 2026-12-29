@@ -1902,7 +1902,23 @@ high the roof stands above the room.
   and the wing's lining does not rise above this floor. The wing's outer roof may do so, but how high the ceiling under
   it is, nobody has said. `W_ROOM_PAST_ROOF` and `W_FLOOR_UNASSIGNED` read this surface too, and say nothing about a
   stretch that stays a junction. With `--overlay headroom` the wing's ridge is drawn on over the main roof's floor to
-  where the valleys meet, as on its own storey.
+  where the valleys meet, as on its own storey. It can continue beyond a room or appear on a floor with no rooms.
+  The overlay keeps the ridge over the rooms and uses the attic's standing exterior walls to extend it.
+  The shoulders of a T leave the floor between them open. Two closed outlines sharing a wall along the
+  wing's path form one continuous floor. A closed outline strictly inside another can leave a courtyard
+  gap in the extension.
+
+  With only two straight gables, the line can extend as far as both gables run. Wall fragments on opposite
+  sides of a gap can limit the extension to the inner face of the thickest fragment on that line.
+  The overlay keeps the ridge over each room even when the room crosses a front wall or follows
+  an exterior wall along the ridge.
+
+  There is no extension if the attic has its own roof (even an outline), a curved exterior wall or a
+  sloping exterior corner. A slanting exterior wall also prevents the extension except for one straight
+  front between open gables. It must cross the ridge clear of both ends and run at least as far across
+  it as along it. When the wall reading is uncertain or exceeds its work budget, the room reading stands.
+  If an extension would hide a short end between two labels, the overlay keeps the original room strokes.
+
   On a main house 10 m × 8 m with 300 mm walls, both roofs at 45°, `eaves 1500` for the main one and `eaves 2600` for
   a wing 5 m wide, the storey `height 2600`, the attic has 24.01 m² from 2 m, 21.70 m² from 1 to 2 m and 17.70 m²
   under 1 m.
@@ -3500,7 +3516,7 @@ writes one Plan JSON file per storey (`plan.L1.json`, `plan.L2.json`, …).
 | `sill` and `head` on doors and windows | the openings in `describe --json`, once any height clause is written |
 | `wall` statements | `compile -f json` (Plan JSON) `walls[]`: `id`, `category`, `points`, `thickness`, `closed`, and `height` once any height clause is written |
 | `walls from rooms` | Plan JSON keeps the statement (`walls_from_rooms`), not the walls it derives; `describe --json` `derived_walls[]` names each derived wall, for example `exterior`, or `a\|b` between two rooms (a later run adds `#2`, a split run `~2`) |
-| `stair` and `landing … winders <n>` | `describe --json` gives `verticals[]` (per storey in `levels[]`), with `winders` on each landing that has them. With `--facts stairs`, `stairs[]` adds each flight's treads and risers, the riser height where available, a winder's going on the walking line and each landing's `after_riser` and `level_mm` or `level_omitted` (§ Stairs). |
+| `stair` and `landing … winders <n>` | `describe --json` gives `verticals[]` (per storey in `levels[]`), with `winders` on each landing that has them. With `--facts stairs`, `stairs[]` adds each flight's treads and risers, the riser height where available, a winder's going on the walking line and each landing's `after_riser` and `level_mm` or `level_omitted`. For a stair arriving under a roof, see § Stairs for `under_roof` and the reasons a measurement may be omitted. |
 
 **Note on winder stairs:** Carpenters commonly follow a rule of thumb of one winder per three risers
 when designing winding stairs. This is a practical guideline, not a code default in ArchLang.
