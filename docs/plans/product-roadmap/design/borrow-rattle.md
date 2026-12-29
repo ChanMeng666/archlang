@@ -71,10 +71,28 @@
 | 自举后两次构建逐字节相同 | `fmt` 是不动点（`test/fmt-lossless.test.ts`）、跨引擎摘要 |
 | 生成名的命名规则与何时会改名 | `E_LOCK_UNNAMED` 与 AF14 的 `id_deltas` |
 
+<a id="language"></a>
+
+### 3.1 语言特性照搬不了，背后的想法逐条对过
+
+Rattle 的 README 列的三个目标是正确、编译快、产物快，没有自称面向 AI 的语言。它与模型有关的话有两句。一句在 `README.md`：“formal verification of programs is a critical technology for enabling the correct and secure development of software when LLMs write most code”。一句在 `antt/README.md`：AnTT “is designed for large-scale verification projects consisting primarily of agent-authored code”，所以 “we favor more predictable algorithms at the cost that the user must sometimes provide additional annotations”。
+
+契约、依赖类型、所有权和证明这些特性本身搬不过来：平面图没有函数、循环和内存，也没有要证的定理。特性背后的想法与领域无关，逐条对过：
+
+| 想法 | Rattle 的写法 | 本仓的对应 | 剩下的差距 |
+|---|---|---|---|
+| 作者把要求写成机器能判的句子，对不对由工具判，不靠人看 | `requires`、`ensures` | 源内的 `keep`，破坏时 `W_KEEP_VIOLATED` 给带符号的毫米差值；`validate --intent` 按要求文件核对，不满足时退出码 2，做不到的要求给 `E_INTENT_INFEASIBLE`；`score` | 判了什么、没判什么，没有一页说清：AF120、AF121 |
+| 没写完的文本也能查，工具逐条说出还差什么、能用什么、贴什么 | 洞 `?name`；输出 “names each open goal, the facts that it may use, and the text to paste”（`skills/rattle/SKILL.md`） | `validate --stage` 只查到当前写到的阶段；`next` 点名先修哪条；`fix`、`fixes`、`hints`；`E_PARSE` 的 `expected[]` | 实测值与对象只在英文句子里：AF124、AF125。贴回去是否成立没有清点：AF117 |
+| 宁可让作者多写一句，也不替作者猜 | 隐式参数定不下来就拒绝：`ImplicitNotDetermined` 的改法是 “make the argument explicit”（`skills/antt/SKILL.md`） | 定不下来就报错或警告：`E_OPENING_HOST_AMBIGUOUS`、`E_ROOF_AMBIGUOUS`、`W_CONNECTOR_AMBIGUOUS`；`describe` 的事实写明是 `authored` 还是 `derived`，`--facts provenance` 给放置出处 | 仍有会被接受而读法出人意料的写法：AF122 |
+| 要求不能为了通过而改弱 | 技能里的规则：“Never get a pass by weakening a contract”（`skills/rattle/SKILL.md`） | 要求文件与源文件分开；`expect` 带 `reason`，评分把它计入 | 没有一张表写明每条捷径由哪道检查拦住：AF123 |
+| 表面语法沿用模型已经熟的语言 | 类 Rust 语法，技能里有“What to copy”表 | 语法是自己的。AF21 量过：可读数据里没有编译错误指向借来的语法 | 无 |
+
+所以这组卡不只是工程做法：AF120 到 AF125 改的是语言对作者的承诺和诊断的公开形状。没有另开语言特性的卡，因为上表每一行本仓都已有对应，剩下的差距都已有卡。
+
 ## 4. 不借
 
-- **契约、证明义务和依赖类型。** 平面图的“要求”已由 `keep` 与 intent 表达，核心不做定理证明，也不做通用代数求解（`ai-native.md`）。
-- **源码里的洞 `?`。** AnTT 允许未完成的声明带洞检查。对应到平面图是“这个尺寸待定，请给出可行区间”，那是求解器。只按触发：两个独立宿主各自提出同一需求时再议。
+- **契约、证明义务和依赖类型。** 不借的是写法，想法本仓已有（[§3.1](#language)）：平面图的“要求”已由 `keep` 与 intent 表达，核心不做定理证明，也不做通用代数求解（`ai-native.md`）。
+- **源码里的洞 `?`。** AnTT 允许未完成的声明带洞检查。查没写完的图已有 `validate --stage`。洞多出来的一步对应到平面图是“这个尺寸待定，请给出可行区间”，那是求解器。只按触发：两个独立宿主各自提出同一需求时再议。
 - **“从别的语言带来的习惯”表。** AF21 的结论是可读数据里没有一条编译错误指向借来的语法：语法错误是本语言自己的词用在了语法不收的位置，最大的一类是家具没写 `size`。没有证据就不写这张表。
 - **第二个内核复核。** 复核平面事实需要第二套几何实现，成本高。只按触发：同一类 `describe` 事实错误两次到达用户。
 - **撞上限用单独的退出码。** 本仓的上限是常量，AF47 已让宿主分清画不出、未检查与无提示。
