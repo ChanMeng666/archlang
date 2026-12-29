@@ -199,32 +199,46 @@ export function wallScan(ir: Pick<ResolvedPlan, "walls">): WallScan {
 }
 
 /** The widest interval of `[lo, hi]` left free by the `cuts` (each clipped to it). */
-function widestFree(lo: number, hi: number, cuts: readonly [number, number][]): number {
+function widestFree(
+  lo: number,
+  hi: number,
+  cuts: readonly [number, number][],
+  mm?: (end: number, start: number) => number,
+): number {
   const cs = cuts
     .map(([a, b]) => [Math.max(a, lo), Math.min(b, hi)] as [number, number])
     .filter(([a, b]) => b > a)
     .sort((p, q) => p[0] - q[0] || p[1] - q[1]);
-  let best = 0;
+  let start = lo;
+  let end = lo;
   let at = lo;
+  const consider = (to: number) => {
+    if (to - at > end - start) {
+      start = at;
+      end = to;
+    }
+  };
   for (const [a, b] of cs) {
-    if (a > at) best = Math.max(best, a - at);
+    consider(a);
     at = Math.max(at, b);
   }
-  return Math.max(best, hi - at);
+  consider(hi);
+  // Only the winning interval on each axis needs decimal subtraction.
+  return mm ? mm(end, start) : end - start;
 }
 
 /** The brief reads the lattice scan. A keep needs the actual mm on both sides
  * of the comparison. With no cut, use the room's size directly, even far from zero. */
-export function clearSpan(r: RRoom, sc: WallScan, units: "half-lattice" | "mm" = "half-lattice") {
-  const raw = units === "mm";
+export function clearSpan(r: RRoom, sc: WallScan, mm?: (end: number, start: number) => number) {
+  const raw = mm !== undefined;
   const scan = roomWallCuts(r, sc, undefined, raw);
   const { skipped, reasons, why, xCuts, yCuts } = scan;
   const X0 = raw ? r.at.x : scan.X0;
   const X1 = raw ? r.at.x + r.size.w : scan.X1;
   const Y0 = raw ? r.at.y : scan.Y0;
   const Y1 = raw ? r.at.y + r.size.h : scan.Y1;
-  const across = raw && !xCuts.length ? r.size.w : widestFree(X0, X1, xCuts);
-  const down = raw && !yCuts.length ? r.size.h : widestFree(Y0, Y1, yCuts);
+  const across = raw && !xCuts.length ? r.size.w : widestFree(X0, X1, xCuts, mm);
+  const down = raw && !yCuts.length ? r.size.h : widestFree(Y0, Y1, yCuts, mm);
   const clear = Math.min(across, down);
   return { across, down, clear, skipped, reasons, why, xCuts, yCuts, X0, X1, Y0, Y1 };
 }

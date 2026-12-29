@@ -67,13 +67,17 @@ function diffH(a: { raw: number; centre: boolean }, b: { raw: number; centre: bo
 
 /** Subtract the three resolved values in common decimal units before rounding.
  * Only the round-tripping digits of three doubles enter this calculation. */
-function decimalDifference(a: number, b: number, c: number, scale: number): number {
+function decimalDifference(a: number, b: number, c = 0, scale?: number): number {
   const [ai, af = ""] = plainDigits(a).split(".");
   const [bi, bf = ""] = plainDigits(b).split(".");
   const [ci, cf = ""] = plainDigits(c).split(".");
   const places = Math.max(af.length, bf.length, cf.length);
   const units = (i: string, f: string) => BigInt(i + f.padEnd(places, "0"));
-  const n = (units(ai!, af) - units(bi!, bf) - units(ci!, cf)) * BigInt(scale);
+  const difference = units(ai!, af) - units(bi!, bf) - units(ci!, cf);
+  // A clear span still has its minimum to subtract. Convert the decimal
+  // difference once, without first rounding the two face coordinates.
+  if (scale === undefined) return Number(`${difference}e-${places}`);
+  const n = difference * BigInt(scale);
   const base = 10n ** BigInt(places);
   // BigInt division truncates towards zero.
   return Number((2n * n + (n < 0n ? -base : base)) / (2n * base));
@@ -1066,7 +1070,7 @@ function measureMinClear(
   const { across, down, clear, skipped, reasons, why, xCuts, yCuts } = clearSpan(
     ctx.instance ? (roomInPlan(ctx.instance, ref.id) ?? r) : r,
     ctx.scan(wallScan),
-    "mm",
+    decimalDifference,
   );
   // The room was read on the page; a copy turned a quarter has its own x running down it.
   const [alongX, alongY] = ctx.instance && ctx.instance.frame.a === 0 ? [down, across] : [across, down];

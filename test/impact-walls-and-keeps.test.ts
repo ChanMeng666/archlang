@@ -335,11 +335,15 @@ suite("keep figures before rounding (RM9.683)", () => {
     ["200.00025", -0.0005],
     ["200.000251", -0.0005],
   ] as const)("subtracts both unrounded half-thicknesses of a %s mm shell", (thickness, residual_mm) => {
-    const src = plan(`room id=r at (0,0) size 1200x4000
-      walls from rooms exterior ${thickness} partition 100
-      keep min clear r 1000`);
-    expect(describe(src).keeps).toMatchObject([{ holds: residual_mm === 0, residual_mm, skipped_walls: 0 }]);
-    expect(warnings(src)).toHaveLength(residual_mm === 0 ? 0 : 1);
+    // At x = 5000, subtracting the faces as doubles gives 999.9997500000009
+    // on the tie. The same 1200 minus the two half thicknesses must still fail.
+    for (const x of [0, 5000]) {
+      const src = plan(`room id=r at (${x},0) size 1200x4000
+        walls from rooms exterior ${thickness} partition 100
+        keep min clear r 1000`);
+      expect(describe(src).keeps).toMatchObject([{ holds: residual_mm === 0, residual_mm, skipped_walls: 0 }]);
+      expect(warnings(src)).toHaveLength(residual_mm === 0 ? 0 : 1);
+    }
   });
 });
 
