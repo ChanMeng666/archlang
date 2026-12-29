@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: the escaping tests scale their timeouts with the number of random inputs.
   Long coverage tests run in batches or yield between inputs. The gate's real Vitest test now
   reports a missing local runner and the install command before it creates a temporary repository.
+- PDF labels, dimensions and title blocks now collapse repeated spaces and omit leading
+  and trailing spaces on each line, matching SVG and PNG.
+- The language reference now shows that a 1001.05 mm opening prints as `100.11` cm on a size tag.
 
 ### Added
 
