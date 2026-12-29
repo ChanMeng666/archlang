@@ -1,5 +1,7 @@
 /** A roof hint must name a circuit the author can actually paste (RM9.676). */
 import { expect, it } from "vitest";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
+import { resolveImpl } from "../src/ir.js";
 import { stepsOf } from "../src/ir/side-tables.js";
 import { compile, ERROR_CATALOG, makeVirtualWorld, parse, resolve, resolvePlan } from "../src/index.js";
 
@@ -41,6 +43,7 @@ it("pastes the catalogue example and keeps the actual projection and wall ids", 
   const entry = ERROR_CATALOG.E_ROOF_AMBIGUOUS!;
   paste(entry.example, "wn,we,ws,ww");
   expect(entry.fix).toContain("After `overhang <mm>` and any `verge <mm>`");
+  expect(entry.fix).toContain("a unique `id=` and recompile");
   expect(entry.fix).toContain("`wall (wn,we,ws,ww)`");
   expect(entry.fixed).toContain("roof overhang 400 wall (wn,we,ws,ww)");
   paste(over(walls), "n,e,s,w");
@@ -48,6 +51,31 @@ it("pastes the catalogue example and keeps the actual projection and wall ids", 
   paste(over(walls.replace("id=n ", "id=right-of ")), "right-of,e,s,w");
   paste(over(walls).replace(line, "roof overhang 725.25"), "n,e,s,w", "roof overhang 725.25");
   paste(over(walls).replace(line, "roof overhang 2 * 250"), "n,e,s,w", "roof overhang 2 * 250");
+});
+
+it("asks for missing ids before suggesting a list, including when only the last wall lacks one", () => {
+  for (const projection of [line, "roof overhang 725 verge 300"]) {
+    const src = plan(`${walls.replace("id=w ", "")}\n${projection} ridge x pitch 35`);
+    const message = ambiguous(src);
+    expect(message).toContain("on each unnamed exterior wall and recompile");
+    expect(hint(src)).toBe("wall (<id>,<id>,…)");
+    const field = message.split("`").find((s) => s === "id=");
+    expect(field).toBe("id=");
+    const named = src.replace("wall exterior", `wall ${field}west exterior`);
+    expect(ambiguous(named)).not.toContain("`id=`");
+    paste(named, "n,e,s,west", projection);
+  }
+});
+
+it("does not ask for ids on unrelated walls or blame a gap on missing ids", () => {
+  const extra = `wall partition thickness 100 { (3000,0) (3000,5000) }
+wall exterior thickness 200 status demolish { (0,0) (6000,0) }`;
+  const src = over(`${walls}\n${extra}`);
+  expect(ambiguous(src)).not.toContain("`id=`");
+  paste(src, "n,e,s,w");
+  const gap = over(walls.replace("(0,5000) (0,0)", "(0,5000) (0,100)"));
+  expect(hint(gap)).toContain("<id>");
+  expect(ambiguous(gap)).not.toContain("`id=`");
 });
 
 it("inserts only the selector after the verge and preserves the gable and its heights", () => {
@@ -260,6 +288,51 @@ place box() as two at (8000,0)`);
   expect(ambiguous(derived)).toContain("the exterior wall derived from the rooms");
   expect(ambiguous(derived)).not.toContain("wall (");
   expect(errors(derived)[0]!.message).not.toMatch(/one\.|two\.|exterior#/);
+});
+
+// Resolve the same parsed storey each time. Vary only the steps already spent
+// downstairs, relative to the last step that fits the full suggestion.
+function atLimit(src: string) {
+  const parsed = parse(src);
+  expect(parsed.diagnostics).toEqual([]);
+  const read = (stepsBefore: number) => {
+    const { diagnostics, ir } = resolveImpl(parsed.plan!, undefined, undefined, { stepsBefore });
+    return { ...stepsOf(ir), codes: diagnostics.map((d) => d.code), message: diagnostics[0]!.message };
+  };
+  const start = MAX_EVAL_STEPS - read(0).used;
+  return (extra: number) => read(start + extra);
+}
+
+it("yields the wall trial, then the scan, before spending the roof diagnostic's steps", () => {
+  const read = atLimit(over(walls));
+  const trial = 8192;
+  const scan = 4;
+  const codes = ["E_ROOF_AMBIGUOUS"];
+  const full = read(0);
+  expect(full).toMatchObject({ codes, used: MAX_EVAL_STEPS, advice: scan + trial });
+  expect(full.message).toContain("wall (n,e,s,w)");
+  const short = read(1);
+  expect(short).toMatchObject({ codes, used: MAX_EVAL_STEPS - trial + 1, advice: scan });
+  expect(short.message).toContain("wall (<id>,<id>,…)");
+  expect(short.message).not.toContain("`id=`");
+  expect(read(trial)).toMatchObject({ codes, used: MAX_EVAL_STEPS, advice: scan });
+  const bare = read(trial + 1);
+  expect(bare.codes).toEqual(codes);
+  expect(bare.advice).toBeUndefined();
+  expect(bare.message).not.toContain("wall (");
+  expect(read(trial + scan)).toMatchObject({ codes, used: MAX_EVAL_STEPS });
+  expect(read(trial + scan + 1).codes).toEqual(["E_STEP_LIMIT"]);
+});
+
+it("protects the refusal from the closed-wall preview and the named-wall scan too", () => {
+  const closedAt = atLimit(over(`${closed}\n${shed}`));
+  expect(closedAt(0).message).toContain('"main", "shed"');
+  expect(closedAt(1).codes).toEqual(["E_ROOF_AMBIGUOUS"]);
+  expect(closedAt(1).message).not.toContain('"main", "shed"');
+  const namedAt = atLimit(plan(`${walls}\n${line} wall n`));
+  expect(namedAt(0).message).toContain("wall (");
+  expect(namedAt(1).codes).toEqual(["E_ROOF_WALL"]);
+  expect(namedAt(1).message).not.toContain("wall (");
 });
 
 it("keeps the refusal when the plan runs out of advice or a single walk is too large", () => {
