@@ -2,7 +2,7 @@
 
 import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { compile } from "../src/index.js";
+import { compile, describe as describePlan, diagnosticToJson } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import {
   asNum,
@@ -218,6 +218,18 @@ describe("expression grammar (T2.2)", () => {
       });
     }
     expect(ev("9007199254740996..9007199254740994")).toEqual({ value: { t: "arr", v: [] }, diags: [] });
+  });
+
+  it("the range advice gives usable offsets for both missing rooms", () => {
+    const range = "9007199254740994..9007199254740996";
+    const src = `plan "P" { for i in ${range} { room at (i*1000,0) size 1mx1m } }`;
+    const error = compile(src).diagnostics.find((d) => d.code === "E_OUT_OF_RANGE")!;
+    const { fix } = diagnosticToJson(src, error);
+    const offsets = fix?.match(/`(\d+\.\.\d+)`/)?.[1];
+    expect(offsets).toBe("0..2");
+    const fixed = src.replaceAll(range, offsets!);
+    expect(compile(fixed).errors).toEqual([]);
+    expect(describePlan(fixed).rooms.map((r) => r.bbox.x)).toEqual([0, 1000]);
   });
 
   it("indexing, with bounds checking", () => {
