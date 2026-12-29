@@ -54,13 +54,13 @@
  * one whose labels are missing. Every drawn point lies inside a room, at most
  * 1 mm outside one (a 0.00 m line, drawn at its true place where the room stops that near it) or on a ridge inside
  * its roof's outline on its own storey or between the attic's exterior walls. A separate step meter shared by all
- * storeys bounds the optional extensions of the wings. Exhaustion leaves the room spans alone.
+ * storeys bounds extra spans on room edges and wings. Exhaustion leaves the original room crossings alone.
  */
 
 import { followsWalls } from "../roof-support.js";
 import type { Point } from "../ast.js";
 import { type Diagnostic, MAX_DIAGNOSTICS } from "../diagnostics.js";
-import { chargeSteps, withStepMeter } from "../expr.js";
+import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../expr.js";
 import { headroomCaps, measureHeadroom, type HeadroomMeasure, type HeadroomOmitted } from "../analyze/headroom.js";
 import type { ResolvedPlan, RRoof, RRoom } from "../ir.js";
 import { type CarriedRoof, carrier, joinedOf } from "../analyze/carried-roof.js";
@@ -293,14 +293,15 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
     read.set(i, held);
     return held;
   };
-  const extensions = wingExtensions(irs, surfacesOn);
+  const extensions = ridgeExtensions(irs, surfacesOn);
   const ridges = irs.map((ir, i) => [
     ...ridgesOf(ir, surfacesOn(i)),
     ...carriedRidges(
       measured[i]!,
       ir.elements.filter((e): e is RRoom => e.kind === "room"),
       surfacesOn,
-      extensions(ir, i),
+      extensions.wings(ir, i),
+      extensions.takeEdge,
     ),
   ]);
   // A storey with no line and no ridge has nothing to read for.
@@ -698,14 +699,21 @@ interface Extension extends AtticRidge, WingFloor {
  * A nearer roof, even an outline, can keep a lower one off this floor. Use only wings whose
  * joined faces actually rise above the floor. One step meter for the plan, room spans on exhaustion.
  */
-function wingExtensions(irs: readonly ResolvedPlan[], surfacesOn: SurfacesOn) {
+function ridgeExtensions(irs: readonly ResolvedPlan[], surfacesOn: SurfacesOn) {
   const onto = carrier(irs);
   let used = 0;
   let joined = false;
-  return (ir: ResolvedPlan, i: number): Extension[] => {
+  // Prepay the extra interval and its share of the final sort and union, even for a long
+  // chain of collinear edges. The old half-open crossings remain available on exhaustion.
+  const edgeCost = 2 + Math.ceil(Math.log2(MAX_EVAL_STEPS + 1));
+  const takeEdge = (): boolean => {
+    used += edgeCost;
+    return used <= MAX_EVAL_STEPS;
+  };
+  const wings = (ir: ResolvedPlan, i: number): Extension[] => {
     if (i === 0) return [];
     joined ||= surfacesOn(i - 1).size > 0;
-    if (!joined || !ir.walls.length) return [];
+    if (!joined || !ir.walls.length || used >= MAX_EVAL_STEPS) return [];
     const result = withStepMeter(used, () => {
       const layer = onto(i)?.find((l) => l.length > 0);
       if (!layer || layer.length < 2) return [];
@@ -746,6 +754,7 @@ function wingExtensions(irs: readonly ResolvedPlan[], surfacesOn: SurfacesOn) {
     used = result.used;
     return "value" in result ? result.value : [];
   };
+  return { wings, takeEdge };
 }
 
 /**
@@ -765,6 +774,7 @@ function carriedRidges(
   rooms: readonly RRoom[],
   surfacesOn: SurfacesOn,
   extensions: readonly Extension[],
+  takeEdge: () => boolean,
 ): { a: Point; b: Point }[] {
   const by = new Map<RRoof, AtticRidge>();
   // A wall across the wing wins over a room drawn across that wall. A link may
@@ -813,7 +823,8 @@ function carriedRidges(
       ring.forEach((p, i) => {
         const q = ring[(i + 1) % ring.length]!;
         // A half-open crossing misses an edge whose room is entirely on the lesser side.
-        if (p[across] === at && q[across] === at) keep(Math.min(p[along], q[along]), Math.max(p[along], q[along]));
+        if (p[across] === at && q[across] === at && takeEdge())
+          keep(Math.min(p[along], q[along]), Math.max(p[along], q[along]));
         else if (p[across] > at !== q[across] > at)
           cuts.push(p[along] + ((at - p[across]) * (q[along] - p[along])) / (q[across] - p[across]));
       });

@@ -445,6 +445,12 @@ suite("a wing's ridge over the floor in no room (RM9.305, RM9.666)", () => {
     const slope = (degrees: number) => Math.tan((degrees * Math.PI) / 180);
     const end = 4190 + (1300 + 3010 * slope(20)) / slope(37);
     expect(wing).toEqual([8700, 6200, 8700, expect.closeTo(end, 6)]);
+    const closed = edited(
+      cut,
+      ["(0,6200) (0,10140)", "(0,6200) (0,10140) (11500,10140) (11500,6200) close"],
+      ["    wall id=ge exterior thickness 420 { (11500,6200) (11500,10140) }\n", ""],
+    );
+    expect(ridges(closed, 3).filter(([x, , u]) => x === u)).toEqual([[8700, 6410, 8700, expect.closeTo(end, 6)]]);
     for (const src of [
       edited(cut, ["(0,7500) size 11500x2640", "(0,6800) size 11500x3340"]),
       edited(cut, ['    room id=attic at (0,7500) size 11500x2640 label "Attic" uses storage\n', ""]),

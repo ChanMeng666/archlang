@@ -8,6 +8,7 @@ RM9.305 and RM9.666. Main at `216242447` and the patch on this branch. Coordinat
 | [text](text.arch) | [none](text-before.png) | [y=3500, x=200…3850.32 and y=3500, x=4549.68…8800](text-after.png) | The same recovered edge breaks around the offset Loft label. |
 | [arms](arms.arch) | [none](arms-before.png) | [y=3500, x=200…3000 and y=3500, x=6000…8800](arms-after.png) | Only two arms touch the ridge. A collinear vertex adds no seam or duplicate. |
 | [wing](wing.arch) | [none](wing-before.png) | [x=8700, y=6200…7369.003](wing-after.png) | The shifted room misses the wing. Two continuous gables reach 6200. |
+| [closed](closed.arch) | [none](closed-before.png) | [x=8700, y=6410…7369.003](closed-after.png) | Closing the 420 mm wall at 6200 moves the limit to the inside face at 6410. |
 | [short](short.arch) | [x=8700, y=6800…7369.003](short-before.png) | [x=8700, y=6200…7369.003](short-after.png) | The room starts at 6800. The same two gables reach 6200. |
 | [bare](bare.arch) | [none](bare-before.png) | [x=8700, y=6200…7369.003](bare-after.png) | No attic room. Both gables reach 6200 and the valleys meet at 7369.003. |
 | [ring](ring.arch) | [none](ring-before.png) | [x=4500, y=4150…5500](ring-after.png) | A closed attic wall at 4000 is 300 mm thick. Stop 150 mm inside. |
@@ -22,4 +23,4 @@ RM9.305 and RM9.666. Main at `216242447` and the patch on this branch. Coordinat
 | [wall](wall.arch) | [x=4500, y=4000…5500](wall-before.png) | [none](wall-after.png) | A room drawn to the edge cannot carry the joined ridge along an exterior wall. |
 | [cross](cross.arch) | [x=4500, y=4150…5500](cross-before.png) | [x=4500, y=5150…5500](cross-after.png) | An oversized room crosses a loggia. The inside face at 5150 takes precedence. |
 
-All 17 pairs retain identical SVG without the overlay, all other scene nodes, default and selected describe facts, and lint output. The tracked corpus produced no changed drawings.
+All 18 pairs retain identical SVG without the overlay, all other scene nodes, default and selected describe facts, and lint output. The tracked corpus produced no changed drawings.
