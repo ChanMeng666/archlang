@@ -333,11 +333,7 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
       const cutRidge = ridgeCutter(ir, scene.nodes, dash, spend);
       let simple: boolean | undefined;
       const ridgeNodes = ridges[i]!.flatMap((ridge) => {
-        let pieces = cutKeepingRooms(ridge, cutRidge, spend);
-        if (pieces && pieces.length > 1 && !extra(pieces.length - 1)) pieces = undefined;
-        // Keep the same cuts, budget and label obstacles. Trim only the ink left
-        // after the room fallback, so a gap cannot swallow a short indoor end.
-        const candidate = pieces && ridge.front;
+        const candidate = ridge.front;
         let front: WingFront | undefined;
         if (candidate && extensions.prove(() => crossesFront(candidate.spans, candidate.faces))) {
           simple ??= extensions.prove(() => simpleWingWalls(ir.walls));
@@ -346,18 +342,11 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
           if (simple && extensions.prove(() => clearWingFront(ir.walls, axis, at, candidate.faces)))
             front = candidate.faces;
         }
-        const drawn: SceneNode[] = [];
-        for (let [a, b] of pieces ?? [[{ ...ridge.a }, { ...ridge.b }] as [Point, Point]]) {
-          if (front) {
-            const axis = a.x === b.x ? "y" : "x";
-            if (front.outer < front.inner) {
-              if (a[axis] < front.inner) a = { ...a, [axis]: front.inner };
-            } else if (b[axis] > front.inner) b = { ...b, [axis]: front.inner };
-            if (b[axis] - a[axis] < 0.01) continue;
-          }
-          drawn.push({ ...roofLine({ t: "line", a, b }, theme, sizes), overlay: true });
-        }
-        return drawn;
+        let pieces = cutKeepingRooms(ridge, cutRidge, spend, front);
+        if (pieces && pieces.length > 1 && !extra(pieces.length - 1)) pieces = undefined;
+        return (pieces ?? [[{ ...ridge.a }, { ...ridge.b }] as [Point, Point]]).map(
+          ([a, b]): SceneNode => ({ ...roofLine({ t: "line", a, b }, theme, sizes), overlay: true }),
+        );
       });
       const lines = measured[i]!.flatMap((m, k) =>
         (m.lines ?? []).map(({ t, a, b, up }) => ({
@@ -942,10 +931,27 @@ function unionRuns(spans: (Run | RoomRun)[]): Run[] {
  * two texts. Compare the ordered pieces after cutting. Keep the room drawing
  * if the longer candidate would erase even one of those pieces.
  */
-function cutKeepingRooms(ridge: PageRidge, cut: ReturnType<typeof ridgeCutter>, spend: (n: number) => boolean) {
-  const pieces = cut(ridge);
-  if (!pieces || !ridge.rooms) return pieces;
+function cutKeepingRooms(
+  ridge: PageRidge,
+  cut: ReturnType<typeof ridgeCutter>,
+  spend: (n: number) => boolean,
+  front?: WingFront,
+) {
   const axis = ridge.a.x === ridge.b.x ? "y" : "x";
+  // Start both the extension and its room fallback at the proven face.
+  // The ordinary cutter can then follow any abutting walls and leave the
+  // usual gaps by labels. Keep the full ridge for label placement.
+  const visible = (run: Ridge) => {
+    if (!front) return cut(run);
+    const { a, b } = run;
+    if (front.outer < front.inner && a[axis] < front.inner)
+      return cut({ a: { ...a, [axis]: front.inner }, b });
+    if (front.outer > front.inner && b[axis] > front.inner)
+      return cut({ a, b: { ...b, [axis]: front.inner } });
+    return cut(run);
+  };
+  const pieces = visible(ridge);
+  if (!pieces || !ridge.rooms) return pieces;
   if (pieces.length === 1 && pieces[0]![0][axis] === ridge.a[axis] && pieces[0]![1][axis] === ridge.b[axis])
     return pieces;
   if (!spend(pieces.length + ridge.rooms.length)) return undefined;
@@ -953,7 +959,7 @@ function cutKeepingRooms(ridge: PageRidge, cut: ReturnType<typeof ridgeCutter>, 
   let lost = false;
   let i = 0;
   for (const room of ridge.rooms) {
-    const old = cut(room);
+    const old = visible(room);
     if (!old || !spend(old.length)) return undefined;
     for (const part of old) {
       original.push(part);

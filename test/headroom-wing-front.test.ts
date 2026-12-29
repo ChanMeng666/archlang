@@ -121,6 +121,19 @@ it("respects both faces, a collinear vertex and a window through the front", () 
   expect(runs(plan(window))).toEqual([[4150, 5500]]);
 });
 
+it.each(TURNS)("follows the inner face through an abutting partition, %s", (_, turn) => {
+  const walls = box + "\n    wall partition thickness 200 { (0,4250) (10000,4250) }";
+  expect(runs(plan(walls, room(3849)), turn)).toEqual([[4350, 5500]]);
+});
+
+it("follows abutting walls in the room fallback but stops at a 1 mm gap", () => {
+  const walls = box + "\n    wall partition thickness 200 { (0,4250) (10000,4250) }";
+  const chain = walls + "\n    wall party thickness 100 { (0,4400) (10000,4400) }";
+  expect(runs(plan(chain, room(3849)))).toEqual([[4450, 5500]]);
+  expect(runs(plan(walls, room(3849, 4900)))).toEqual([[4350, 5500]]);
+  expect(runs(plan(walls.replaceAll("4250", "4251"), room(3849)))).toEqual([[4150, 5500]]);
+});
+
 it("keeps the indoor strokes on either side of a pinned label", () => {
   const src = plan(box, room().replace('label ""', 'label "阁楼" at (4500,4600)'));
   const plain = compile(src, { noCache: true });
