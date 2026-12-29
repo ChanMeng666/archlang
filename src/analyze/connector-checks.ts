@@ -7,6 +7,8 @@ import { wallFaceProbes, type WallSegment } from "../geometry.js";
 import type { RoomBox } from "./rooms.js";
 import {
   pathLengthInRoom,
+  faceArc,
+  arcLengthInRoom,
   alongHost,
   faceProbeDistance,
   connectorFaces,
@@ -33,6 +35,8 @@ export function faceLengthInRoom(
   box: RoomBox,
   tol: number,
 ): number {
+  const arc = faceArc(host, at, from, to, side, tol);
+  if (arc) return arcLengthInRoom(arc, box);
   const dist = faceProbeDistance(host, at, tol);
   const path = [from, (from + to) / 2, to].map((s) => wallFaceProbes(host, alongHost(host, at, s), dist)[side]);
   return pathLengthInRoom(path, box);

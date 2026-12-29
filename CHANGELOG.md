@@ -113,12 +113,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A sloping return covers only as far as its face reaches the room edge.
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
-- A shallow room beside a thick wall could turn an internal door into an entrance, or a gap
-  behind the room could hide a real entrance. The access graph, glazed door daylight and
-  opening schedule now use the floor just past the wall face. The graph and schedule also
-  keep a single room touched near its end when the other side has a room at the centre.
-- Daylight advice no longer suggests a thick exterior wall when the room lies beyond its
-  end by more than the contact tolerance.
 
 ### Fixed
 
@@ -133,6 +127,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   thickness change to the replacement. For a move or resize it follows the room
   change first, and reports the replacement as well if the thickness changed.
   Without a traced cause for the geometry it identifies the replacement.
+- A shallow room beside a thick wall could turn an internal door into an entrance, or a gap
+  behind the room could hide a real entrance. The access graph, glazed door daylight and
+  opening schedule now use the floor just past the wall face. The graph and schedule also
+  keep a single room touched near its end when the other side has a room at the centre.
+- Daylight advice no longer suggests a thick exterior wall when the room lies beyond its
+  end by more than the contact tolerance.
 
 ## [1.83.0] - 2026-12-28
 

@@ -10,10 +10,30 @@
 
 import type { Point } from "../ast.js";
 import type { RDoor } from "../ir.js";
-import { add, distPointToWallSegment, mul, onWallReach, sub, wallFaceProbes, type WallSegment } from "../geometry.js";
+import {
+  add,
+  distPointToSegment,
+  distPointToWallSegment,
+  mul,
+  onWallReach,
+  sub,
+  wallFaceProbes,
+  type WallSegment,
+} from "../geometry.js";
 import { polygonEdges, VERTEX_EPS } from "../geometry/polygon.js";
-import { arcContainsRay, arcLength, arcParamAt, arcPointAt } from "../geometry/arc.js";
-import { lineCircleParams, lineLineParams } from "../geometry/intersect.js";
+import {
+  type Arc,
+  arcContainsRay,
+  arcExtremes,
+  arcLength,
+  arcOffset,
+  arcParamAt,
+  arcPointAt,
+  distPointToArc,
+} from "../geometry/arc.js";
+import { lineCircleParams, lineLineParams, subArc } from "../geometry/intersect.js";
+import { type Edge, loopWinding } from "../geometry/band.js";
+import { crossPoints } from "../geometry/joinery.js";
 import { roomEdges } from "../geometry/room-ring.js";
 import type { RoomBox } from "./rooms.js";
 import { edgeRoomPoints, edgeRoomProbes } from "../vertical.js";
@@ -169,6 +189,58 @@ export function faceProbeDistance(host: NonNullable<AccessConnector["host"]>, at
   return thickHost({ host, at }, tol) ? host.thickness / 2 + 1 : Math.max(host.thickness, 1);
 }
 
+/** The exact probe arc between offsets along the host, clipped at its ends.
+ * A room's 7.5 degree chords can miss a probe only 1 mm past a curved face. */
+export function faceArc(
+  host: NonNullable<AccessConnector["host"]>,
+  at: Point,
+  from: number,
+  to: number,
+  side: "minus" | "plus",
+  tol: number | "beyond",
+): Arc | undefined {
+  const a = host.arc;
+  if (!a || tol === "beyond" || !thickHost({ host, at }, tol)) return;
+  const t = arcParamAt(a, at);
+  const end = (mm: number) => Math.max(0, Math.min(1, t + mm / arcLength(a)));
+  const inward = (side === "plus") === a.sweep > 0;
+  return arcOffset(subArc(a, end(from), end(to)), (inward ? -1 : 1) * (host.thickness / 2 + 1));
+}
+
+const edgeDistance = (p: Point, e: Edge) =>
+  e.t === "line" ? distPointToSegment(p, e.a, e.b) : distPointToArc(p, e.arc);
+
+/** Winding counts the interior. A shared boundary belongs to both floors. */
+function onFace(p: Point, box: RoomBox): boolean {
+  return box.edges
+    ? loopWinding(box.edges, p) !== 0 || box.edges.some((e) => edgeDistance(p, e) <= VERTEX_EPS)
+    : pointInRoomBox(p, box);
+}
+
+/** Cut the probe at actual line/circle or circle/circle crossings. An
+ * overlapping room arc contributes its endpoints. No chord sampling. */
+export function arcLengthInRoom(arc: Arc, box: RoomBox): number {
+  const length = arcLength(arc);
+  if (!length) return 0;
+  const cuts = [0, 1];
+  const probe: Edge = { t: "arc", arc };
+  for (const edge of box.edges ?? roomEdges({ at: box, size: box, poly: box.poly })) {
+    for (const p of crossPoints(probe, edge)) {
+      if (edgeDistance(p, edge) > VERTEX_EPS) continue;
+      const t = arcParamAt(arc, p);
+      if (t > 0 && t < 1) cuts.push(t);
+    }
+  }
+  cuts.sort((a, b) => a - b);
+  let total = 0;
+  for (let i = 1; i < cuts.length; i++) {
+    const a = cuts[i - 1]!;
+    const b = cuts[i]!;
+    if (b > a && onFace(arcPointAt(arc, (a + b) / 2), box)) total += (b - a) * length;
+  }
+  return total;
+}
+
 /**
  * The two sides of a connector's host wall, `[minus, plus]` ({@link wallFaceProbes}),
  * sampled at the centre and just inside both jambs ({@link JAMB_PROBE_INSET_MM}).
@@ -201,9 +273,10 @@ export function connectorFaces(
     probes.push(i === 0 ? centre : wallFaceProbes(host, alongHost(host, c.at, (half * i) / legs), dist));
   const read = (side: "minus" | "plus"): FaceReading => {
     const mid = centre[side];
+    const arc = !c.openRun && faceArc(host, c.at, -half, half, side, tol);
     const path = probes.map((p) => p[side]);
     let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
-    for (const p of path) {
+    for (const p of arc ? arcExtremes(arc) : path) {
       x0 = Math.min(x0, p.x - dist);
       x1 = Math.max(x1, p.x + dist);
       y0 = Math.min(y0, p.y - dist);
@@ -215,8 +288,8 @@ export function connectorFaces(
     for (const [id, box] of roomRects) {
       if (box.x > x1 || box.x + box.w < x0 || box.y > y1 || box.y + box.h < y0) continue;
       pay?.(roomRing(box).length);
-      if (pointInRoomBox(mid, box)) holders.push(id);
-      const mm = pathLengthInRoom(path, box, pay);
+      if (arc ? onFace(mid, box) : pointInRoomBox(mid, box)) holders.push(id);
+      const mm = arc ? arcLengthInRoom(arc, box) : pathLengthInRoom(path, box, pay);
       if (mm > 0) cover.push({ id, mm });
     }
     return { holders, cover };
@@ -284,7 +357,13 @@ function landingConnection(
   if (c.host && faces) {
     const face = faces[landingOnPlus(c.at, c.host, foot) ? 0 : 1];
     const best = roomOfFace(face);
-    if (best !== undefined && touching.includes(best)) far = best;
+    // A landing's far room can touch the true arc between vertices of its chordal ring.
+    if (
+      best !== undefined &&
+      (touching.includes(best) ||
+        (c.host.arc && openingFloors(c, roomRects, tol).some((h) => h.box === roomRects.get(best))))
+    )
+      far = best;
     else if (c.host.category === "exterior") far = EXTERIOR_NODE;
     straddles = straddledRooms([face], roomRects);
   }
