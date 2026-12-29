@@ -298,6 +298,13 @@ describe("wall statements on the drawing (RM9.692)", () => {
     expect(pick(after(src, "outside"))).toBeNull();
   });
 
+  it("joins a ring written as two semicircles without an explicit close", () => {
+    const statement = "wall exterior thickness 100 { (0,0) arc (2000,0) radius 1000 cw arc (0,0) radius 1000 cw }";
+    expect(paths(statement)).toEqual([
+      { statement, thickness: 100, d: "M0 0A1000 1000 0 0 1 2000 0A1000 1000 0 0 1 0 0Z" },
+    ]);
+  });
+
   it("carries both placed copies and reverses a major arc's sweep only for the mirror", () => {
     const statement = "wall exterior thickness 200 { (0,0) arc (2000,0) radius 2000 cw major }";
     expect(
@@ -389,6 +396,7 @@ describe("wall statements on the drawing (RM9.692)", () => {
       paint(walls, walls[0].span);
       const layer = document.querySelector(".pg-wall-mark")!;
       expect(layer.getAttribute("aria-hidden")).toBe("true");
+      expect(layer.getAttribute("stroke-linecap")).toBe("butt");
       expect(layer.querySelectorAll("path")).toHaveLength(2);
       expect(layer.querySelector("g path")!.getAttribute("d")).toBe("M0 0L0 2000M1000 0L1000 2000M2000 0L2000 2000");
       expect(stage.innerHTML).toBe(before);

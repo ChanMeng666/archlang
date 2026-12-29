@@ -4,7 +4,7 @@
  *     hit-tested against describe()'s room shapes (`floor_circle`, `floor_polygon`);
  *   - click a room → its facts card (room-card.ts), or close it on a click off every room;
  *   - click any drawn element → mark the statement that produced it and jump the editor caret
- *     there (C3, card RM9.64), using the shape’s `data-span` or the point on the joined wall layer.
+ *     there (C3, card RM9.64), using the shape's `data-span` or the point on the joined wall layer.
  *
  * Coordinate mapping uses the SVG's own `getScreenCTM().inverse()`, which folds in
  * the pan/zoom CSS transform and the viewBox — so screen px map straight to plan mm

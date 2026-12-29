@@ -597,6 +597,14 @@ test.describe("wall selection (RM9.692)", () => {
     expect(await viewport.ariaSnapshot()).toBe(reading);
     expect(await sheet.innerHTML()).toBe(before);
     await expect(layer.locator("path").last()).toHaveAttribute("d", "M3000 0L3000 4000");
+    // At a free end the highlight stops at the authored point.
+    const vertical = layer.locator("path").last();
+    expect(
+      await vertical.evaluate((el) => {
+        const path = el as SVGPathElement;
+        return [1, -1].map((y) => path.isPointInStroke(new DOMPoint(3000, y)));
+      }),
+    ).toEqual([true, false]);
     for (const zoom of ["in", "fit"]) {
       await page.locator(`[data-pz="${zoom}"]`).click();
       await expect

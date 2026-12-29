@@ -18,7 +18,11 @@ function centreline({ points, arcs, closed }: RWall): string {
     d += arc ? `A${arc.r} ${arc.r} 0 ${Math.abs(arc.sweep) > Math.PI ? 1 : 0} ${arc.sweep > 0 ? 1 : 0} ` : "L";
     d += `${points[i].x} ${points[i].y}`;
   }
-  return closed && points.length > 2 ? d + "Z" : d;
+  // Two arcs can finish back at the first point without a closing segment.
+  const first = points[0];
+  const last = points[points.length - 1];
+  const cycle = closed || (first.x === last.x && first.y === last.y);
+  return cycle && points.length > 2 ? d + "Z" : d;
 }
 
 export function wallPaths(source: string, opts: { world?: World }): Map<number | null, WallPath[]> {

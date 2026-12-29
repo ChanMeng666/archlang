@@ -5,17 +5,24 @@ import type { WallPath } from "./wall-paths.js";
 const NS = "http://www.w3.org/2000/svg";
 
 /** Only called over real wall ink. The first local stroke in resolved order
- * wins a crossing. Use the very same square ends and mitres as the overlay. */
+ * wins a crossing. Only fall back to a square cap on a joined corner that
+ * projects past both runs. A free end has no wall ink beyond the endpoint. */
 export function wallAt(paths: WallPath[], point: DOMPoint): string | null {
   const ctx = document.createElement("canvas").getContext("2d");
   if (!ctx) return null;
-  ctx.lineCap = "square";
   ctx.miterLimit = 4;
+  let corner: string | null = null;
   for (const wall of paths) {
+    const path = new Path2D(wall.d);
     ctx.lineWidth = wall.thickness;
-    if (ctx.isPointInStroke(new Path2D(wall.d), point.x, point.y)) return wall.span;
+    if (ctx.isPointInStroke(path, point.x, point.y)) return wall.span;
+    if (!corner && !wall.d.endsWith("Z")) {
+      ctx.lineCap = "square";
+      if (ctx.isPointInStroke(path, point.x, point.y)) corner = wall.span;
+      ctx.lineCap = "butt";
+    }
   }
-  return null;
+  return corner;
 }
 
 /** Paint only the chosen statement, including every placement or derived run.
@@ -59,7 +66,7 @@ export function wallOverlay(stage: HTMLElement) {
       if (value !== null) layer.setAttribute(key, value);
     }
     layer.setAttribute("fill", "none");
-    layer.setAttribute("stroke-linecap", "square");
+    layer.setAttribute("stroke-linecap", "butt");
     layer.setAttribute("opacity", "0.8");
     const bodies = document.createElementNS(NS, "g");
     for (const [thickness, d] of runs) {
