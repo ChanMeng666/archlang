@@ -278,6 +278,28 @@ suite("retaining: the words", () => {
 });
 
 suite("retaining: the printer and Plan JSON", () => {
+  it("accepts either order, keeps the first marker and recovers at a missing side", () => {
+    const wall = (head: string) => plan(`  wall id=g garden thickness 250 ${head} { (0,0) (8000,0) }`);
+    for (const status of ["existing", "new", "demolish"]) {
+      const src = wall(`retaining left load_bearing status ${status}`);
+      expect(diagnosticsOf(src)).toEqual([]);
+      const ir = resolvePlan(src).ir!;
+      expect((ir.drawn ?? ir).walls[0]).toMatchObject({ status, retaining: "left", loadBearing: true });
+      expect(ir.walls).toHaveLength(status === "demolish" ? 0 : 1);
+      expect(format(src)).toContain(`status ${status} retaining left`);
+      expect(format(format(src))).toBe(format(src));
+      expect(pagesOf(src)).toEqual(pagesOf(wall(`status ${status} retaining left load_bearing`)));
+    }
+    for (const extra of ["retaining right", "status demolish"]) {
+      const src = wall(`retaining left status new ${extra}`);
+      const [dup] = diagnosticsOf(src);
+      expect(dup?.code).toBe("E_DUP_CLAUSE");
+      expect(src.slice(dup!.span!.start, dup!.span!.end)).toBe(extra);
+      expect(diagnosticsOf(src.replace(extra, ""))).toEqual([]);
+    }
+    expect(diagnosticsOf(wall("retaining status new")).map((d) => d.code)).toEqual(["E_RETAINING_SIDE"]);
+  });
+
   it("`fmt` prints it after `status`, and a second `fmt` changes nothing", () => {
     const src = plan(
       "  wall id=g garden thickness 250 height 1200 status new retaining left { (0,0) (8000,0) }\n" +
