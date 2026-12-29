@@ -41,8 +41,12 @@ The MCP server is for hosts without a shell, and for people who prefer to instal
 
 ## Self-hosting
 
-To host MCP over HTTP, build [`packages/mcp-worker/`](https://github.com/ChanMeng666/archlang/tree/main/packages/mcp-worker)
-for Cloudflare Workers and point your client at your own `/mcp` URL.
+From the repository root, run `npm run mcp-worker:build` to build the core and then the HTTP server
+in [`packages/mcp-worker/`](https://github.com/ChanMeng666/archlang/tree/main/packages/mcp-worker).
+The included `wrangler.jsonc` is for ArchLang's hosted service. It disables `workers.dev` and
+defines no routes, so set up your own Cloudflare route or custom domain for `/mcp`.
+The configured CPU limit (`limits.cpu_ms`) requires the Workers Paid plan.
+
 The [playground](https://github.com/ChanMeng666/archlang/tree/main/playground) is a separate static site.
 Its [short links](/privacy#short-links) need the playground Worker and Workers KV.
 
