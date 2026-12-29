@@ -43,8 +43,9 @@ export function planOutputs(files, { describe, workspace, outDir, version }) {
     if (!info) continue;
     for (const page of info.levels?.length ? info.levels : [null]) {
       const target = page ? storeyTarget(out, page.level, templates) : out;
-      // Compare destinations without case as in archlang batch. Keep source identity exact.
-      const key = outputPath(target).toLowerCase();
+      // Compare destinations without case or Unicode composition differences.
+      // Source identity and the paths passed to the CLI keep their actual spelling.
+      const key = outputPath(target).normalize("NFC").toLowerCase();
       const first = claimed.get(key);
       if (first && first.source !== source) {
         return {

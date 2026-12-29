@@ -55,7 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The compile action checks for conflicting SVG paths before writing any drawings, including
   per-storey outputs. Workflows with `A.arch` and `a.arch`, or `Plans/a.arch` and `plans/a.arch`,
   now fail even on Linux. Rename one file or directory so the paths differ by more than case,
-  for example `A.arch` and `annex.arch`. README snippets now URL-encode image paths.
+  for example `A.arch` and `annex.arch`. The check also catches paths that differ only by
+  Unicode composition. README snippets now URL-encode image paths.
   The `arch-render` action keeps spaces in glob matches and refuses Markdown paths with line breaks.
 
 ### Added

@@ -42,7 +42,8 @@ jobs:
 storey, `plans/house.L1.svg`, `plans/house.L2.svg`, as the CLI does.
 
 Before writing any SVG the action checks the output paths for the whole run, ignoring case
-as `archlang batch` does. For example, `house.arch` with a level 1 and `house.L1.arch` would
+as `archlang batch` does. The action also treats composed and decomposed spellings of the
+same character as equal. For example, `house.arch` with a level 1 and `house.L1.arch` would
 both write `house.L1.svg`. The step fails and names both inputs and the conflicting path.
 Rename one source or narrow `files` so each SVG has one source.
 

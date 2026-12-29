@@ -22,6 +22,9 @@ for (const [single, svg] of [
 }
 assert.ok(planOutputs(["floor.arch", "./floor.L1.arch"], options).error);
 assert.ok(planOutputs(["A.arch", "a.arch"], options).error);
+assert.ok(planOutputs(["café.arch", "cafe\u0301.arch"], options).error);
+assert.ok(planOutputs(["Étage/a.arch", "e\u0301tage/a.arch"], options).error);
+assert.equal(planOutputs(["café.arch", "cafe.arch"], options).jobs.length, 2);
 assert.ok(planOutputs(["Plans/a.arch", "plans/a.arch"], options).error);
 assert.equal(planOutputs(["A.arch", "annex.arch"], options).jobs.length, 2);
 assert.deepEqual(planOutputs(["a.arch", "./a.arch"], options).jobs, [{ file: "a.arch", out: "drawings/a.svg" }]);
