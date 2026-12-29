@@ -131,6 +131,13 @@ it.each(TURNS)("follows the inner face through an abutting partition, %s", (_, t
   expect(runs(plan(walls, short), turn)).toEqual([[4350, 5500]]);
 });
 
+it.each(TURNS)("keeps the wing when a second room lies entirely in the partition, %s", (_, turn) => {
+  const walls = box + "\n    wall partition thickness 200 { (0,4250) (10000,4250) }";
+  const first = room(3849, 4200).replace('label ""', 'label "A" at (1000,4000)');
+  const second = room(4250, 4340).replace('label ""', 'label "B" at (1000,4300)');
+  expect(runs(plan(walls, first + "\n    " + second), turn)).toEqual([[4350, 5500]]);
+});
+
 it("follows abutting walls in the room fallback but stops at a 1 mm gap", () => {
   const walls = box + "\n    wall partition thickness 200 { (0,4250) (10000,4250) }";
   const chain = walls + "\n    wall party thickness 100 { (0,4400) (10000,4400) }";
@@ -147,6 +154,8 @@ it.each([
   // Only the tip fits in the room itself. The rest of the stroke is an extension.
   [4371.3, 5, 4450],
   [4376.3, 10, 4450],
+  // A second 5 mm tip fits between the name and the room end at 4469.
+  [4371.3, 5, 4469],
 ])("checks the trimmed end by a label at y=%s (%s mm left, room to %s)", (y, length, end) => {
   const src = plan(box, room(3500, end).replace('label ""', `label "阁楼" at (4500,${y})`));
   const plain = compile(src, { noCache: true });

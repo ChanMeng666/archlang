@@ -162,9 +162,9 @@ export function ridgeCutter(
     let [start, end] = reverse ? [atB, atA] : [atA, atB];
     // A ridge that lies in a wall from end to end has no inner face to stop at.
     if (!(end - start >= MIN_PIECE_MM)) {
-      // A shortened room can end inside the adjoining wall. Restoring
-      // that run would replace the visible wing with a line in the wall.
-      if (trimLo || trimHi) return [];
+      // With a proven front, even an untrimmed room run can lie entirely
+      // in the adjoining wall. Restoring it would displace the whole wing.
+      if (front) return [];
       [start, end] = [lo, hi];
     }
 
@@ -205,10 +205,9 @@ export function ridgeCutter(
       const between = from > start && u < end;
       const byText = u === firstText || from === lastText;
       if (length >= (between ? dash : byText ? END_MARK_MM : MIN_PIECE_MM)) pieces.push(segment(from, u));
-      else if (!between && byText && length >= MIN_PIECE_MM) {
-        // A clipped tip is not a short ridge, even in a room-only fallback.
-        const tip = (trimLo && from === start) || (trimHi && u === end);
-        if (!tip && (!longest || length > longest[1] - longest[0])) longest = [from, u];
+      else if (!front && !between && byText && length >= MIN_PIECE_MM) {
+        // A room's far end can also be a stray mark inside a longer wing.
+        if (!longest || length > longest[1] - longest[0]) longest = [from, u];
       }
       from = Math.max(from, v);
     }
