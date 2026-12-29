@@ -8,10 +8,11 @@
 
 import type { Point } from "../ast.js";
 import type { WallSegment } from "../geometry.js";
-import { arcAngleOffset } from "../geometry/arc.js";
-import type { EdgeLoop } from "../geometry/band.js";
+import { type Arc, arcAngleOffset } from "../geometry/arc.js";
+import { type EdgeLoop, pointKey } from "../geometry/band.js";
 import { collinearOverlapLength, cross3, VERTEX_EPS } from "../geometry/polygon.js";
 import { mergedLength } from "../geometry/rect.js";
+import { MITER_LIMIT } from "../scene.js";
 
 /**
  * How {@link edgeWallCover} decides that a wall stands on an edge by its BODY, not its
@@ -25,11 +26,12 @@ export interface WallBodyTest {
 }
 
 type CoverBasis = "wall" | "centreline";
+type Run = Pick<WallSegment, "a" | "b" | "thickness" | "arc">;
 
 /**
  * A wet-room edge can meet either the usual centreline tolerance or the wall itself.
- * Spend the extra reach only across the wall. For a curve, reserve any centre offset
- * from the half-thickness so a displaced drum cannot claim its far side by radius alone.
+ * For a curve, reserve any centre offset from the half-thickness so a displaced
+ * drum cannot claim its far side by radius alone.
  * A caption that says "to wall centrelines" needs the original line test throughout.
  */
 export function perimeterReach(thickness: number, tol: number, basis: CoverBasis = "wall", offset = 0): number {
@@ -37,7 +39,141 @@ export function perimeterReach(thickness: number, tol: number, basis: CoverBasis
 }
 
 /**
- * The runs of a straight edge `a`→`b` backed by parallel walls, clipped to the edge,
+ * The part of a straight edge in a wall's annular sector. In edge coordinates the
+ * two circles cut out concentric intervals. Subtract the inner one and clip to
+ * the two radial ends. A major arc excludes the open wedge between its ends.
+ */
+function arcCover(
+  covered: Array<[number, number]>,
+  a: Point,
+  b: Point,
+  ux: number,
+  uy: number,
+  len: number,
+  arc: Arc,
+  half: number,
+): void {
+  const { center, r, sweep } = arc;
+  const dx = center.x - a.x;
+  const dy = center.y - a.y;
+  const across = Math.abs(dx * uy - dy * ux);
+  if (across >= r + half || sweep === 0) return;
+  const mid = dx * ux + dy * uy;
+  const span = (radius: number) => Math.sqrt((radius - across) * (radius + across));
+  const outer = span(r + half);
+  const left = Math.max(0, mid - outer);
+  const right = Math.min(len, mid + outer);
+  if (right <= left) return;
+
+  const major = Math.abs(sweep) > Math.PI;
+  let lo = left;
+  let hi = right;
+  // A half-plane test along the edge is linear in the two endpoint values.
+  const clip = (from: number, to: number) => {
+    if (from < 0 && to >= 0) lo = Math.max(lo, (len * from) / (from - to));
+    else if (from >= 0 && to < 0) hi = Math.min(hi, (len * from) / (from - to));
+    else if (from < 0 || (major && from === 0 && to === 0)) hi = lo;
+  };
+  const radial = (p: Point, q: Point, sign: number) => {
+    // The centre solve can put an axis-aligned radius a few ulps off its
+    // line. If p is on the edge, check the other endpoint against the
+    // circle centred exactly one radius along that line. No slack.
+    if (cross3(a, b, p) === 0) {
+      const d = (center.x - p.x) * ux + (center.y - p.y) * uy;
+      if (Math.abs(d) === r && (q.x - p.x - d * ux) ** 2 + (q.y - p.y - d * uy) ** 2 === r * r) {
+        if (major) hi = lo;
+        return;
+      }
+    }
+    clip(sign * cross3(center, p, a), sign * cross3(center, p, b));
+  };
+  const sign = sweep > 0 !== major ? 1 : -1;
+  if (Math.abs(sweep) === Math.PI) {
+    // Both radii are on the written diameter, even on a sloping chord.
+    clip(-sign * cross3(arc.a, arc.b, a), -sign * cross3(arc.a, arc.b, b));
+  } else {
+    radial(arc.a, arc.b, sign);
+    radial(arc.b, arc.a, -sign);
+  }
+  const add = (start: number, end: number) => {
+    if (!major || hi <= lo) {
+      const from = Math.max(start, major ? left : lo);
+      const to = Math.min(end, major ? right : hi);
+      if (to > from) covered.push([from, to]);
+    } else {
+      if (start < lo) covered.push([start, Math.min(end, lo)]);
+      if (end > hi) covered.push([Math.max(start, hi), end]);
+    }
+  };
+  // On the written chord, eliminate the centre distance before taking
+  // the square root. Squaring a rounded centre can turn exactly 300 mm
+  // into 300.0000000001 mm and change the warning.
+  let inner = 0;
+  if (r > half && cross3(a, b, arc.a) === 0 && cross3(a, b, arc.b) === 0) {
+    const chord2 = (arc.b.x - arc.a.x) ** 2 + (arc.b.y - arc.a.y) ** 2;
+    inner = Math.sqrt(Math.max(0, chord2 / 4 - half * (2 * r - half)));
+  } else if (across < r - half) inner = span(r - half);
+  if (inner === 0) add(left, right);
+  else {
+    if (left < mid - inner) add(left, Math.min(right, mid - inner));
+    if (right > mid + inner) add(Math.max(left, mid + inner), right);
+  }
+}
+
+/**
+ * A joined end can reach the other wall's face at a re-entrant corner. A free end
+ * stops flush. capReach alone would also give square caps to nearby but separate
+ * runs and would use the wrong half-thickness where two unequal walls meet.
+ * Pair ends once for the storey's shared, immutable segment list.
+ */
+const corners = new WeakMap<readonly Run[], Map<Run, [number, number]>>();
+
+function cornerReach(segs: readonly Run[]): Map<Run, [number, number]> {
+  const cached = corners.get(segs);
+  if (cached) return cached;
+  const reach = new Map<Run, [number, number]>();
+  const ends = new Map<string, { run: Run; end: 0 | 1 }>();
+  const join = (s: Run, end: 0 | 1) => {
+    const at = end ? s.b : s.a;
+    const key = pointKey(at);
+    const other = ends.get(key);
+    if (!other) {
+      ends.set(key, { run: s, end });
+      return;
+    }
+    const t = other.run;
+    const x = (end ? s.a : s.b).x - at.x;
+    const y = (end ? s.a : s.b).y - at.y;
+    const u = (other.end ? t.a : t.b).x - at.x;
+    const v = (other.end ? t.a : t.b).y - at.y;
+    const scale = Math.hypot(x, y) * Math.hypot(u, v);
+    const sin = Math.abs(x * v - y * u) / scale;
+    if (!(sin > 1e-9)) return;
+    const cos = (x * u + y * v) / scale;
+    // Intersection of the two outer offset lines. At a square corner each
+    // run continues by exactly half the OTHER wall's thickness.
+    const set = (run: Run, side: 0 | 1, thickness: number) => {
+      const distance = (thickness + cos * run.thickness) / (2 * sin);
+      if (distance <= 0 || Math.hypot(distance, run.thickness / 2) > (MITER_LIMIT * (s.thickness + t.thickness)) / 4)
+        return;
+      const pair = reach.get(run) ?? [0, 0];
+      pair[side] = Math.max(pair[side], distance);
+      reach.set(run, pair);
+    };
+    set(s, end, t.thickness);
+    set(t, other.end, s.thickness);
+  };
+  for (const s of segs) {
+    if (s.arc) continue;
+    join(s, 0);
+    join(s, 1);
+  }
+  corners.set(segs, reach);
+  return reach;
+}
+
+/**
+ * The runs of a straight edge `a`→`b` backed by walls, clipped to the edge,
  * as intervals in mm from `a` (unmerged, in `segs` order). Wet rooms and captions use
  * {@link perimeterReach}. A {@link WallBodyTest} instead measures the strip between
  * two rooms for `W_BOUNDARY_NO_WALL` and related checks, independently of `tol`.
@@ -45,29 +181,51 @@ export function perimeterReach(thickness: number, tol: number, basis: CoverBasis
 export function edgeWallCover(
   a: Point,
   b: Point,
-  segs: readonly Pick<WallSegment, "a" | "b" | "thickness" | "arc">[],
+  segs: readonly Run[],
   tol: number,
-  test: WallBodyTest | CoverBasis = "wall",
+  test: WallBodyTest | CoverBasis | "axis" = "wall",
 ): Array<[number, number]> {
   const len = Math.hypot(b.x - a.x, b.y - a.y);
   if (len === 0) return [];
   const ux = (b.x - a.x) / len;
   const uy = (b.y - a.y) / len;
   const covered: Array<[number, number]> = [];
+  const wet = test === "wall" || test === "axis";
+  let joins: ReturnType<typeof cornerReach> | undefined;
   for (const s of segs) {
-    if (s.arc) continue; // Its endpoints give a chord, never a straight wall.
-    if (typeof test === "string") {
-      if (collinearOverlapLength(a, b, s.a, s.b, perimeterReach(s.thickness, tol, test)) <= 0) continue;
+    if (s.arc) {
+      if (wet) arcCover(covered, a, b, ux, uy, len, s.arc, s.thickness / 2);
+      continue;
+    }
+    const sx = s.b.x - s.a.x;
+    const sy = s.b.y - s.a.y;
+    const across = Math.abs((s.a.x - a.x) * -uy + (s.a.y - a.y) * ux);
+    if (test === "centreline") {
+      if (collinearOverlapLength(a, b, s.a, s.b, tol) <= 0) continue;
+    } else if (test === "axis") {
+      // Retain the rectangle rule's absolute parallel test and midpoint.
+      if (Math.abs(ux * sy - uy * sx) >= 1e-6) continue;
+      const fixed = ux ? a.y : a.x;
+      const mid = ux ? (s.a.y + s.b.y) / 2 : (s.a.x + s.b.x) / 2;
+      if (Math.abs(mid - fixed) > perimeterReach(s.thickness, tol)) continue;
     } else {
-      const sx = s.b.x - s.a.x;
-      const sy = s.b.y - s.a.y;
       const sl = Math.hypot(sx, sy);
       if (sl < VERTEX_EPS || Math.abs(ux * sy - uy * sx) / sl > 1e-9) continue;
-      const across = Math.abs((s.a.x - a.x) * -uy + (s.a.y - a.y) * ux);
-      if (across - s.thickness / 2 - test.slack > test.halfGap) continue;
+      if (test === "wall") {
+        if (len < VERTEX_EPS || across > perimeterReach(s.thickness, tol)) continue;
+      } else if (across - s.thickness / 2 - test.slack > test.halfGap) continue;
     }
-    const t1 = (s.a.x - a.x) * ux + (s.a.y - a.y) * uy;
-    const t2 = (s.b.x - a.x) * ux + (s.b.y - a.y) * uy;
+    let t1 = (s.a.x - a.x) * ux + (s.a.y - a.y) * uy;
+    let t2 = (s.b.x - a.x) * ux + (s.b.y - a.y) * uy;
+    if (wet && across <= s.thickness / 2 + VERTEX_EPS && (Math.min(t1, t2) > 0 || Math.max(t1, t2) < len)) {
+      joins ??= cornerReach(segs);
+      const pair = joins.get(s);
+      if (pair) {
+        const dir = t1 < t2 ? 1 : -1;
+        t1 -= dir * pair[0];
+        t2 += dir * pair[1];
+      }
+    }
     const lo = Math.max(0, Math.min(t1, t2));
     const hi = Math.min(len, Math.max(t1, t2));
     if (hi > lo) covered.push([lo, hi]);

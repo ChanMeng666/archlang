@@ -73,14 +73,16 @@ suite("W_ROOM_NOT_ENCLOSED on a circle room enclosed by arc walls", () => {
     expect(enclosure(plan(`${walls}\n${BATH}`))).toEqual([]);
   });
 
-  it("control on the identical geometry: the ring path still reads one facet (2R·sin 3.75°) open", () => {
-    // Proves the test above exercises the NEW branch: the old measure of the same plan is
-    // over the threshold, and the circle measure is ~0.
+  it("a facet inside the wall is covered, but only the circle test allows a radial clearance", () => {
     const { room, segs } = resolved(plan(`${FULL}\n${BATH}`));
-    const ring = largestPerimeterGapRing(room.poly!, [], TOL, segs);
+    expect(largestPerimeterGapRing(room.poly!, [], TOL, segs)).toBeCloseTo(0, 9);
+    // The 200 mm wall now begins 50 mm outside the room. Its centreline stays within TOL.
+    const wall = "wall partition thickness 200 { (8150,5000) arc (1850,5000) radius 3150 arc (8150,5000) radius 3150 }";
+    const outside = resolved(plan(`${wall}\n${BATH}`)).segs;
+    const ring = largestPerimeterGapRing(room.poly!, [], TOL, outside);
     expect(ring).toBeCloseTo(2 * R * Math.sin((3.75 * Math.PI) / 180), 6);
     expect(ring).toBeGreaterThan(DEFAULT_RULESET.maxUnenclosedMm);
-    expect(largestPerimeterGapCircle(room.circle!.c, room.circle!.r, segs, TOL)).toBeCloseTo(0, 9);
+    expect(largestPerimeterGapCircle(room.circle!.c, room.circle!.r, outside, TOL)).toBeCloseTo(0, 9);
   });
 
   it("a missing 90° arc reports R·π/2 (≈ 4712 mm)", () => {

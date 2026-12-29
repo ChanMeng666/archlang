@@ -12,9 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: the docs bridge logs missing asset counts and reports up to ten
   files with HTTP status and content type on timeout. The hosted MCP job skips an upload
   if the authorized commit is a strict ancestor of the last known successful MCP upload.
-- `W_ROOM_NOT_ENCLOSED` now reports a missing straight partition across a curved wall's
-  chord. A bathroom or WC drawn to the inside face of a thick wall can now count that
-  wall as enclosing the room, including on a concentric curve.
+- `W_ROOM_NOT_ENCLOSED` now counts only the parts of a straight bathroom or WC edge
+  inside a curved wall. A shallow arc can cover the whole edge. A thick wall counts
+  at its inside face, including at a joined corner or on a concentric curve.
+  Gaps on either side of an extra vertex on a straight edge now add up, so two
+  250 mm gaps there give a warning of about 500 mm.
 
 ## [1.83.0] - 2026-12-28
 
