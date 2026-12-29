@@ -188,7 +188,7 @@ header {
 .hd-btn[hidden] {
   display: none;
 }
-/* Make your own, and Copy short link in Share — the loud controls: solid
+/* Make your own and Download PNG use the solid
    redline fill, both worlds' accent. White on --redline-ink = 6.5:1; the hover lightens
    to --redline, still 5.4:1. */
 .hd-btn.hd-primary,

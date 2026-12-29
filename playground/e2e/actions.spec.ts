@@ -965,6 +965,7 @@ test.describe("Share: one menu for the links, Embed and every export (ruling PG-
     const share = page.locator("#share");
     // RM9.720: keep direct downloads ahead of links, clipboard actions and the image dialog.
     await expect(share.locator(".tools-h")).toHaveText(["Download", "Share"]);
+    await expect(share.locator(".tb-primary")).toHaveAccessibleName("Download PNG");
     // ADR 0034's note, word for word, describes both link buttons.
     await expect(share.locator("#shareNote")).toHaveText(
       "A short link stores this plan on archlang.uk's server; the full link does not.",
