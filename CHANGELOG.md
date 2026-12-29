@@ -127,6 +127,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   thickness change to the replacement. For a move or resize it follows the room
   change first, and reports the replacement as well if the thickness changed.
   Without a traced cause for the geometry it identifies the replacement.
+- `repair` now moves furniture out of a door's swing even without a grid,
+  with bounded work on fine grids. If an obstruction remains, a second run
+  flags it for manual review. The CLI and playground can repair local furniture
+  in plans with imports. Library callers can pass an optional `World` to
+  `repair(source, world)`. Imported files stay untouched. The source and hash
+  in `repair --json` now match the line endings written to disk.
 
 ## [1.83.0] - 2026-12-28
 

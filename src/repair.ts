@@ -1965,6 +1965,20 @@ function repaired(source: string, ctx: RepairContext): RepairResult {
 /** How the note of a piece that stands in a column begins. */
 const COLUMN_NOTE = 'overlaps column "';
 
+// A warning can concern something the furniture passes never visit, such
+// as a column blocking a leaf or two doors swinging into each other.
+const PLACEMENT_WARNINGS = new Set([
+  "W_FURNITURE_WALL_COLLISION",
+  "W_FURNITURE_OVERLAP",
+  "W_DOORWAY_BLOCKED",
+  "W_SWING_OBSTRUCTED",
+  "W_FURNITURE_ON_STAIR",
+  "W_FIXTURE_WRONG_ROOM",
+  "W_FIXTURE_FLOATING",
+  "W_FIXTURE_BACK_TO_ROOM",
+  "W_SEAT_FACING_WALL",
+]);
+
 /** Report a fixed wall/edge placement when lint still flags that statement (including
  * clearance rules outside the mover), and a facing piece left behind by a moved target. */
 function noteDependentPlacements(result: RepairResult, { book, world }: RepairContext): void {
@@ -1976,6 +1990,8 @@ function noteDependentPlacements(result: RepairResult, { book, world }: RepairCo
   const onColumn = new Set<string>();
   const noted = new Set<string>();
   for (const u of result.unresolved) (u.reason.startsWith(COLUMN_NOTE) ? onColumn : noted).add(key(u.level, u.span));
+  let diagnostics: Diagnostic[] | undefined;
+  const findings = () => (diagnostics ??= lint(result.source, { world }));
   let warnings: Map<string, ReturnType<typeof lint>> | undefined;
   for (const st of levels.length ? levels : [{ level: undefined, ir }]) {
     const pieces = st.ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
@@ -1994,7 +2010,7 @@ function noteDependentPlacements(result: RepairResult, { book, world }: RepairCo
       if (!anchor || noted.has(key(st.level, span))) continue;
       if (!warnings) {
         warnings = new Map();
-        for (const d of lint(result.source, { world })) {
+        for (const d of findings()) {
           if (d.file || !d.span) continue;
           const at = key(d.level, d.span);
           const list = warnings.get(at);
@@ -2013,6 +2029,18 @@ function noteDependentPlacements(result: RepairResult, { book, world }: RepairCo
         )
           note(`${d.code}: ${d.message} — anchored with \`${anchor}\`; adjust the placement manually`);
     }
+  }
+  // Check the all-clear against lint itself. Point to the first remaining
+  // fault without duplicating a potentially long list of obstructions.
+  if (!result.changed && !result.unresolved.length) {
+    const d = findings().find((d) => PLACEMENT_WARNINGS.has(d.code ?? ""));
+    if (d)
+      result.unresolved.push({
+        id: "plan",
+        reason: `${d.code} remains — run \`${CLI_NAME} lint\` and adjust the plan manually`,
+        ...(!d.file && d.span ? { span: d.span } : {}),
+        ...(d.level !== undefined ? { level: d.level } : {}),
+      });
   }
 }
 
