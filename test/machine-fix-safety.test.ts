@@ -1,6 +1,7 @@
 /** Machine edits must be safe on their own, before the CLI's pass guard runs. */
 import { describe, expect, it } from "vitest";
 import { applyFixes, compile, lint } from "../src/index.js";
+import { runArch } from "./helpers/cli.js";
 
 const plan = (body: string) => `plan "P" {\n${body}\n}`;
 const wall = (height: number) => `wall id=w exterior thickness 200 height ${height} { (0,0) (4000,0) }`;
@@ -62,5 +63,40 @@ door sliding on v at 50% width 800`);
     const out = applyFixes(src, machine(src)).output;
     expect(out).toBe(src.replace("radius 500", "radius 2000"));
     expect(errors(out)).toEqual([]);
+  });
+});
+
+describe("fix pass error identity", () => {
+  it("rejects a new cycle at equal count even with earlier edits and a cycle elsewhere", async () => {
+    const src = plan(`height 0
+room id=x right-of y size 300x300
+room id=y right-of x size 300x300
+room id=hall right-of bedrom size 3000x3000
+room id=bedroom right-of hall size 3000x3000`);
+    const plain = src.replace("height 0", "");
+    for (const input of [plain, src]) {
+      const args = ["fix", "-", "--unsafe", "--dry-run", "--json"];
+      const result = await runArch(args, { input });
+      expect(result.status).toBe(2);
+      const report = JSON.parse(result.stdout);
+      expect(report.passes).toBe(0);
+      expect(report.stopReason).toContain("E_LAYOUT_CYCLE");
+      expect(report.diff).toBeUndefined();
+      const forced = JSON.parse((await runArch([...args, "--force"], { input })).stdout);
+      expect(forced.passes).toBe(1);
+      expect(forced.diff).toContain("+room id=hall right-of bedroom");
+    }
+  });
+
+  it("keeps the spelling repair that reveals a duplicate already in the input", async () => {
+    for (const suffix of [true, false]) {
+      const typo = " uses bedrom";
+      const input = plan(`room id=a at (0,0) size 4000x3000${suffix ? typo : ""}
+room id=a at (4000,0) size 4000x3000${suffix ? "" : typo}`);
+      const report = JSON.parse((await runArch(["fix", "-", "--dry-run", "--json"], { input })).stdout);
+      expect(report.passes).toBe(1);
+      expect(report.unresolved).toEqual(["E_DUP_ID"]);
+      expect(report.diff).toContain("uses bedroom");
+    }
   });
 });
