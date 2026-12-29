@@ -8054,7 +8054,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 <a id="rm9-732"></a>
 
-### RM9.732 · Markdown 插件与网页组件：改了图上的字、丢了名字、撑宽页面 — `todo` · 未估 · 依赖无
+### RM9.732 · Markdown 插件与网页组件：改了图上的字、丢了名字、撑宽页面 — `done`（#2679） · 未估 · 依赖无
 
 复现见[找错第 29 轮](https://github.com/ChanMeng666/archlang/blob/b282f95ce/REPORT.md)。
 
@@ -8066,7 +8066,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 <a id="rm9-733"></a>
 
-### RM9.733 · 演练场的完整链接：太长时别说已复制，开头的 BOM 别丢 — `todo` · 未估 · 依赖无
+### RM9.733 · 演练场的完整链接：太长时别说已复制，开头的 BOM 别丢 — `done`（#2680） · 未估 · 依赖无
 
 复现见[找错第 29 轮](https://github.com/ChanMeng666/archlang/blob/b282f95ce/REPORT.md)。
 
@@ -8146,7 +8146,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 <a id="rm9-740"></a>
 
-### RM9.740 · 多文件图纸：提示指错文件 — `todo` · 未估 · 依赖无
+### RM9.740 · 多文件图纸：提示指错文件 — `done`（#2681） · 未估 · 依赖无
 
 复现见[找错第 24 轮](https://github.com/ChanMeng666/archlang/blob/6c0c73e5f/REPORT.md)。
 
