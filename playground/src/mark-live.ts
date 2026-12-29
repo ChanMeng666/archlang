@@ -72,30 +72,41 @@ export function createMarks(
   type Page = {
     source: string;
     level: number | null;
-    /** Pending until settled. A failure (null) disables wall marks for this source on every storey. */
-    paths?: WallPath[] | null;
+    paths?: WallPath[];
+    failure?: "timeout" | "retry-on-click";
     spans?: Set<string>;
     refresh?: () => void;
     pick?: () => void;
   };
   let page: Page | undefined;
+  // Undo can return to a timed-out request after a newer page has replaced it.
+  // Remember just the latest job, without callbacks, paths or DOM nodes.
+  let lastTimeout: WallRequest | undefined;
   const current = () =>
-    page && page.source === drawnSrc() && (page.paths === null || page.level === wallPage().level) ? page : undefined;
+    page && page.source === drawnSrc() && (page.failure || page.level === wallPage().level) ? page : undefined;
   let worker: Worker | undefined;
   let busy = false;
 
-  const readPaths = async (next: Page) => {
+  const timedOut = Symbol("wall deadline");
+  const readPaths = async (next: Page): Promise<WallPath[] | Page["failure"]> => {
+    // Knob values are written into source. The library map is immutable.
+    const { source, level } = next;
+    const job: WallRequest = { source, level, files: libFilesNow(source) };
+    if (lastTimeout?.source === source && lastTimeout.level === level && lastTimeout.files === job.files) {
+      return "timeout";
+    }
+
     // One deadline for loading the module and waiting for the worker. Racing
     // the import itself prevents a late load from ever starting a stale job.
     let timer: ReturnType<typeof setTimeout> | undefined;
     const deadline = new Promise<never>((_, reject) => {
-      timer = setTimeout(reject, 8_000);
+      timer = setTimeout(() => reject(timedOut), 8_000);
     });
+    let onPage: (() => WallPath[]) | undefined;
     try {
-      const { WALL_WORKER_URL } = await Promise.race([loadWallPaths(), deadline]);
+      const { WALL_WORKER_URL, resolvePage } = await Promise.race([loadWallPaths(), deadline]);
       if (next !== page) return;
-      const { source, level } = next;
-      const job: WallRequest = { source, level, files: libFilesNow(source) };
+      onPage = () => resolvePage(job);
       const reply = new Promise<WallPath[]>((accept, reject) => {
         worker ??= new Worker(WALL_WORKER_URL, { type: "module", name: "archlang-walls" });
         worker.onmessage = (e: MessageEvent<WallPath[]>) => accept(e.data);
@@ -103,10 +114,17 @@ export function createMarks(
         worker.postMessage(job);
       });
       return await Promise.race([reply, deadline]);
-    } catch {
+    } catch (error) {
       worker?.terminate();
       worker = undefined;
-      return null;
+      if (error === timedOut) {
+        lastTimeout = job;
+        return "timeout";
+      }
+      // A failed import leaves no resolver. Only an explicit pick retries it.
+      if (!onPage) return "retry-on-click";
+      // A worker that cannot start or reply still has a usable page module.
+      if (next === page) return onPage();
     } finally {
       clearTimeout(timer);
     }
@@ -115,28 +133,28 @@ export function createMarks(
   const resolve = async (next: Page) => {
     busy = true;
     try {
-      const paths = await readPaths(next);
+      const result = await readPaths(next);
       const target = page;
-      if (!target || paths === undefined || target.source !== next.source) return;
-      // Resolution reads the entire plan. A queued storey of the same source
-      // shares a failure, but only the requested page can use a success.
-      if (paths !== null && target !== next) return;
-      target.paths = paths;
-      target.spans = new Set(paths?.map((w) => w.span));
+      if (!target || result === undefined || target.source !== next.source) return;
+      if (Array.isArray(result)) {
+        if (target !== next) return;
+        target.paths = result;
+      } else target.failure = result;
+      target.spans = new Set(target.paths?.map((w) => w.span));
       const { refresh, pick } = target;
       target.pick = target.refresh = undefined;
       refresh?.();
       pick?.();
     } catch {
-      if (next === page && page.paths !== null) page = undefined;
+      if (next === page && !page.failure) page = undefined;
     } finally {
       busy = false;
       if (page && page !== next && !page.spans) void resolve(page);
     }
   };
-  const request = (source: string): Page => {
+  const request = (source: string, click = false): Page => {
     const existing = current();
-    if (existing) return existing;
+    if (existing && !(click && existing.failure === "retry-on-click")) return existing;
     page = { source, level: wallPage().level };
     if (!busy) void resolve(page);
     return page;
@@ -177,7 +195,7 @@ export function createMarks(
     }
     for (const el of stage.querySelectorAll(".pg-mark")) el.classList.remove("pg-mark");
     const live = span !== null && marksIndex(drawnSrc(), src!, localSpans());
-    paintWalls(current()?.paths ?? undefined, live ? span : null);
+    paintWalls(current()?.paths, live ? span : null);
     if (live) {
       for (const el of stage.querySelectorAll(`[data-span="${span}"]`)) {
         if (spanOf(el)) el.classList.add("pg-mark");
@@ -203,7 +221,7 @@ export function createMarks(
     const source = drawnSrc();
     if (source === undefined || !sameSource(source, currentSource())) return;
     const level = wallPage().level;
-    const target = request(source);
+    const target = request(source, true);
     const apply = () => {
       if (ticket !== selection || level !== wallPage().level) return;
       const drawn = drawnSrc();
