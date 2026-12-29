@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: the docs bridge logs missing asset counts and reports up to ten
   files with HTTP status and content type on timeout. The hosted MCP job skips an upload
   if the authorized commit is a strict ancestor of the last known successful MCP upload.
+- `W_ROOM_NOT_ENCLOSED` now reports a missing straight partition across a curved wall's
+  chord. A bathroom or WC drawn to the inside face of a thick wall can now count that
+  wall as enclosing the room, including on a concentric curve.
 
 ## [1.83.0] - 2026-12-28
 

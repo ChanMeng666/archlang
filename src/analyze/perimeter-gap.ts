@@ -8,12 +8,12 @@ import { segmentsOfWall, type WallLike, type WallSegment } from "../geometry.js"
 import { mergedLength, overlap1d, type BBox } from "../geometry/rect.js";
 import { polygonEdges } from "../geometry/polygon.js";
 import { arcAngleOffset, fullCircleArc } from "../geometry/arc.js";
-import { edgeWallCover } from "./edge-cover.js";
+import { edgeWallCover, perimeterReach } from "./edge-cover.js";
 
 /**
  * How open a room's perimeter is (mm): the uncovered length of its WORST edge. For
- * each of the four axis-aligned edges, the orthogonal wall segments collinear with it
- * (within `tol`) are clipped to the edge and merged, and that edge's
+ * each of the four axis-aligned edges, parallel straight walls within
+ * {@link perimeterReach} are clipped to the edge and merged, and that edge's
  * `edgeLength − coveredLength` is its uncovered total — summed over every gap on the
  * edge, not the longest contiguous run. The largest per-edge total is returned.
  *
@@ -40,15 +40,17 @@ export function largestPerimeterGap(
   for (const e of edges) {
     const covered: Array<[number, number]> = [];
     for (const s of segs) {
+      if (s.arc) continue; // Only the straight runs of a mixed wall can back a rectangle.
+      const reach = perimeterReach(s.thickness, tol);
       const isH = Math.abs(s.a.y - s.b.y) < 1e-6;
       const isV = Math.abs(s.a.x - s.b.x) < 1e-6;
       if (e.axis === "h") {
-        if (!isH || Math.abs((s.a.y + s.b.y) / 2 - e.fixed) > tol) continue;
+        if (!isH || Math.abs((s.a.y + s.b.y) / 2 - e.fixed) > reach) continue;
         const slo = Math.min(s.a.x, s.b.x);
         const shi = Math.max(s.a.x, s.b.x);
         if (overlap1d(slo, shi, e.lo, e.hi) > 0) covered.push([Math.max(slo, e.lo), Math.min(shi, e.hi)]);
       } else {
-        if (!isV || Math.abs((s.a.x + s.b.x) / 2 - e.fixed) > tol) continue;
+        if (!isV || Math.abs((s.a.x + s.b.x) / 2 - e.fixed) > reach) continue;
         const slo = Math.min(s.a.y, s.b.y);
         const shi = Math.max(s.a.y, s.b.y);
         if (overlap1d(slo, shi, e.lo, e.hi) > 0) covered.push([Math.max(slo, e.lo), Math.min(shi, e.hi)]);
@@ -62,8 +64,8 @@ export function largestPerimeterGap(
 
 /**
  * {@link largestPerimeterGap} for an arbitrary room RING: the worst run of any edge —
- * at any angle — not backed by a collinear wall centerline. Same measure, same
- * tolerance, expressed with the parallel-and-within-`tol` test from
+ * at any angle — not backed by a parallel wall. Same measure, same
+ * reach, expressed with the parallel-and-within-reach test from
  * {@link collinearOverlapLength} instead of the four axis-aligned edge cases, so a
  * trapezoid's sloping wall counts as enclosing it exactly as a square's side does.
  *
@@ -91,14 +93,12 @@ export function largestPerimeterGapRing(
  * `r`): the length (mm) of its circumference NOT backed by a concentric arc wall —
  * measured by angle, never by the 48-gon tessellation, so the answer cannot move with
  * `ARC_STEP_DEG`. (The ring path matches wall centrelines PARALLEL to each facet; an
- * arc wall enters it only by its chord, which is parallel to no facet, so a fully
- * walled drum used to read as open by exactly one facet, 2R·sin 3.75°.)
+ * arc wall backs no straight facet, so a fully walled drum used to read as open by
+ * exactly one facet, 2R·sin 3.75°.)
  *
  * **What counts.** Only an `arc` wall segment whose centre is within `tol` of `c` and
- * whose radius is within `tol` of `r` — the circle analogue of "collinear within `tol`".
- * Both tests read the wall's CENTRELINE, exactly as the rect path does: an arc wall whose
- * inner face sits on `r` but whose half-thickness exceeds `tol` (a 420 mm wall has its
- * centreline at `r + 210`) backs nothing, and the room reads as open all the way round.
+ * whose radius is within {@link perimeterReach} of `r`. A concentric 420 mm wall
+ * at `r + 210` backs the room at its inner face even with the usual 200 mm tolerance.
  *
  * Each admitted arc covers the angular interval between its two ENDPOINTS as seen from
  * the ROOM's centre `c` — never its own `|sweep|` hung off one endpoint — walked in the
@@ -133,8 +133,8 @@ export function largestPerimeterGapCircle(c: Point, r: number, segs: readonly Wa
   for (const s of segs) {
     const arc = s.arc;
     if (!arc) continue;
-    if (Math.hypot(arc.center.x - c.x, arc.center.y - c.y) > tol) continue;
-    if (Math.abs(arc.r - r) > tol) continue;
+    const offset = Math.hypot(arc.center.x - c.x, arc.center.y - c.y);
+    if (offset > tol || Math.abs(arc.r - r) > perimeterReach(s.thickness, tol, "wall", offset)) continue;
     // Walk the arc clockwise: it starts at `a` when it runs clockwise, else at `b`.
     const cw = arc.sweep >= 0;
     const lo = arcAngleOffset(ref, cw ? arc.a : arc.b);

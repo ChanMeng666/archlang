@@ -169,15 +169,17 @@ ${BATH}`);
     expect(largestPerimeterGapCircle(room.circle!.c, R, segs, TOL)).toBeCloseTo(0, 6);
   });
 
-  it("the radius test reads the wall CENTRELINE: a 420 mm drum with its inner face on R backs nothing (documented)", () => {
-    // Centreline at R + 210 > R + tol, exactly as a rect room's wall more than tol off its edge.
-    const src = plan(`  wall id=drum exterior thickness 420 {
+  it("a 420 mm drum backs the room at its inner face, but a 1 mm clearance leaves the whole circle open", () => {
+    const drum = (thickness: number) =>
+      plan(`  wall id=drum exterior thickness ${thickness} {
     (8210,5000)
     arc (1790,5000) radius 3210
     arc (8210,5000) radius 3210
   }
 ${BATH}`);
-    expect(gapMm(src)).toBe(Math.round(2 * Math.PI * R));
+    expect(compile(drum(420)).errors).toEqual([]);
+    expect(enclosure(drum(420))).toEqual([]);
+    expect(gapMm(drum(418))).toBe(Math.round(2 * Math.PI * R));
   });
 
   it("a diagonal offset of (150,150) is |d| ≈ 212 mm — OUTSIDE the 200 mm tol, so no wall counts", () => {
