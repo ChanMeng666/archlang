@@ -120,3 +120,31 @@ it("falls back when the near faces agree and keeps the tolerance boundary inclus
     expect(outwardProbe(door, (p) => (Math.abs(p.y) === 201 ? both : p.y < 0))?.p).toEqual({ x: 3000, y: 400 });
   }
 });
+
+const hint = (src: string) => lint(src).find((d) => d.code === "W_HABITABLE_NO_WINDOW")?.hints?.[0];
+
+it.each([6000, 6100, 6200])("rejects a perpendicular room edge at x=%i beside a thick wall end", (x) => {
+  const body = `wall id=w exterior thickness 1000 { (0,0) (6000,0) }
+room id=a at (${x},0) size 4000x1800 uses living`;
+  const fixed = plan(`${body}\nwindow id=v on w at 5700 width 600`);
+  expect(compile(fixed).errors).toEqual([]);
+  expect(describe(fixed).windows[0]!.room).toBeNull();
+  expect(hint(plan(body))).toContain("No `exterior` wall");
+  expect(hint(fixed)).toContain("No `exterior` wall");
+  // A narrow window right at the corner still meets the ordinary 200 mm rule.
+  const narrow = plan(`${body}\nwindow id=v on w at 5850 width 300`);
+  expect(compile(narrow).errors).toEqual([]);
+  expect(describe(narrow).windows[0]!.room).toBe(x === 6000 ? "a" : null);
+});
+
+it("still suggests an almost parallel wall and credits a window on it", () => {
+  const body = `wall id=w exterior thickness 1000 { (0,0) (6000,500) }
+room id=a at (1000,650) size 4000x1800 uses living`;
+  expect(hint(plan(body))).toContain("Add a `window` on wall `w`");
+  for (const at of [2800, 3200]) {
+    const src = plan(`${body}\nwindow id=v on w at ${at} width 900`);
+    expect(compile(src).errors).toEqual([]);
+    expect(describe(src).windows[0]!.room).toBe("a");
+    expect(hint(src)).toBeUndefined();
+  }
+});

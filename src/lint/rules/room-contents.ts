@@ -18,7 +18,7 @@ import { CATALOG_CATEGORIES, defaultFootprint, fixtureSpec } from "../../fixture
 import type { FurnishItem } from "../../furnish-table.js";
 import { FURNISH_TABLE, familyOf, servedBy, servedByPiece } from "../../furnish-table.js";
 import { distPointToWallSegment, segmentDirAt, segmentLength, sub, type WallSegment } from "../../geometry.js";
-import { arcAngleOffset } from "../../geometry/arc.js";
+import { ARC_STEP_DEG, arcAngleOffset } from "../../geometry/arc.js";
 import { dot2 } from "../../geometry/intersect.js";
 import type { RFurniture, RRoom } from "../../ir.js";
 import { fmt2 } from "../../num-format.js";
@@ -58,6 +58,9 @@ function withArea(name: string, area: string): string {
 
 /** The ordinary outside probe. A thick host also needs the distance to its far face. */
 const OUTSIDE_PROBE_MM = 400;
+
+// Allow one room-ring chord step of variation from the local wall tangent.
+const ALONG_SIN = Math.sin((ARC_STEP_DEG * Math.PI) / 180);
 
 /** Extra reach is across a thick wall only. Measure any overrun along its
  *  centreline, including the shorter way back to the start of a curved run. */
@@ -100,6 +103,9 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
         const tol = ctx.rules.tolMm;
         if (distance > openingReach({ at: p, host: s }, tol)) continue;
         if (s.thickness >= 2 * tol && pastWallEnd(p, s, tol)) continue;
+        // Only extra reach across a thick wall needs a matching edge.
+        // A perpendicular return near an endpoint cannot take this window.
+        if (distance > tol && Math.abs(dot2(n, segmentDirAt(s, p))) > ALONG_SIN) continue;
         // Check the whole crossing once per sample. The first floor may be
         // a shallow neighbour, or an attached wing beyond a thick wall.
         if (s.thickness > OUTSIDE_PROBE_MM) {
