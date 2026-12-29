@@ -195,6 +195,10 @@ describe("fmt previews the bytes it writes", () => {
       last +
       "  column at (500, 0) size 100x100\n}\n";
     const expected = src.replace("\n# Note", "\n  # Note");
+    const lf = expected.replaceAll("\r\n", "\n");
+    expect(format(src)).toBe(lf);
+    expect(format(src, { checked: true })).toEqual({ parsed: true, diagnostics: [], formatted: lf });
+    expect(formatChecked(src)).toEqual({ parsed: true, diagnostics: [], formatted: lf });
     for (const input of [src, expected]) {
       expect(formatChecked(input, { preserveLineEndings: true })).toEqual({
         parsed: true,
