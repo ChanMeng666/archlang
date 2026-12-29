@@ -55,3 +55,23 @@ it.each([
     expect((file ? body : main).slice(start, end)).toBe(clause);
   }
 });
+
+it("D5 keeps each storey when a foreign token falls inside the root keep offsets", () => {
+  const keep = "keep stacked r on levels 1 2";
+  const levels = [1, 2]
+    .map((n) => `level ${n} { room id=r at (0,0) size 3000x2000\nplace c() as u at (4500,0) }`)
+    .join("\n");
+  const room = "room at (0,0) size bad x 3000";
+  for (const body of [undefined, room, `# padding\n${room}`]) {
+    const file = body ? "a.arch" : undefined;
+    const decl = body ? 'import "a.arch" as c' : `component c() {\n${room}\n}`;
+    const main = plan(`${keep}\n${decl}\n${levels}`);
+    const world = makeVirtualWorld({ "a.arch": plan(body ?? "") });
+    const start = (body ? plan(body) : main).indexOf("bad");
+    const hits = compile(main, { world }).diagnostics.filter((d) => d.code === "E_UNKNOWN_REF");
+    expect(hits.map((d) => [d.level, d.file, d.span])).toEqual([
+      [1, file, { start, end: start + 3 }],
+      [2, file, { start, end: start + 3 }],
+    ]);
+  }
+});
