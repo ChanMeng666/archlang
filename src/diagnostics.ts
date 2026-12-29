@@ -310,6 +310,56 @@ export function clearLineTableCache(): void {
   lineTables.length = 0;
 }
 
+/** The full separator immediately before a line start in the lexer's table. */
+function endingBefore(source: string, start: number): string {
+  if (!start) return "\n";
+  if (source[start - 1] === "\r") return "\r";
+  return source[start - 2] === "\r" ? "\r\n" : "\n";
+}
+
+/** Bounds exclude the terminator. Insert above a line with the break before it,
+ * below with the break after it. At either edge borrow the other break, or LF
+ * for a one-line file. A bare CR inside an LF file is still ordinary text. */
+export function sourceLineAt(source: string, offset: number) {
+  const starts = lineStartsOf(source);
+  const line = lineIndexAt(starts, offset);
+  const start = starts[line]!;
+  const next = starts[line + 1];
+  const before = endingBefore(source, start || next || 0);
+  const after = next === undefined ? before : endingBefore(source, next);
+  return { start, end: next === undefined ? source.length : next - after.length, before, after };
+}
+
+/** A whole-document reprint has no splice offsets. Keep the endings of lines
+ * that survive spacing changes, in occurrence order. New lines inherit the
+ * preceding break. Never turn a literal CR in the printer's output into a
+ * line break by taking away the file's last LF. */
+export function sourceReprint(source: string, printed: string): string | undefined {
+  if (!source.includes("\r")) return printed;
+  if (sourceLineBreak(source) === "\r") return printed.includes("\r") ? undefined : printed.replaceAll("\n", "\r");
+  if (!source.includes("\r\n")) return printed;
+  if (!/(^|[^\r])\n/.test(source)) return printed.replaceAll("\n", "\r\n");
+
+  const starts = lineStartsOf(source);
+  const key = (s: string) => s.replaceAll(/[ \t]/g, "");
+  const endings = new Map<string, string[]>();
+  for (let i = starts.length - 1; i > 0; i--) {
+    const next = starts[i]!;
+    const eol = endingBefore(source, next);
+    const line = key(source.slice(starts[i - 1], next - eol.length));
+    const stack = endings.get(line);
+    if (stack) stack.push(eol);
+    else endings.set(line, [eol]);
+  }
+  let previous = endingBefore(source, starts[1]!);
+  let start = 0;
+  return printed.replaceAll("\n", (_, end: number) => {
+    previous = endings.get(key(printed.slice(start, end)))?.pop() ?? previous;
+    start = end + 1;
+    return previous;
+  });
+}
+
 /**
  * Convert an offset in UTF-16 code units (a {@link Span}'s `start` or `end`) into a 1-based
  * `{line, col}`. Offsets are clamped. `line` is one more than the line breaks before the offset; `col`
@@ -321,6 +371,13 @@ export function offsetToLineCol(source: string, offset: number): { line: number;
   const o = Math.min(Math.ceil(offset), source.length);
   if (!(o > 0)) return { line: 1, col: 1 }; // includes NaN, which counts no units
   const starts = lineStartsOf(source);
+  const index = lineIndexAt(starts, o);
+  // At a positive offset, only the first line can lose a column to a BOM.
+  const start = index === 0 && source.charCodeAt(0) === 0xfeff ? 1 : starts[index]!;
+  return { line: index + 1, col: o - start + 1 };
+}
+
+function lineIndexAt(starts: Readonly<Uint32Array>, o: number): number {
   // The last line start at or before `o`.
   let lo = 0;
   let hi = starts.length - 1;
@@ -329,9 +386,7 @@ export function offsetToLineCol(source: string, offset: number): { line: number;
     if (starts[mid]! <= o) lo = mid;
     else hi = mid - 1;
   }
-  // At a positive offset, only the first line can lose a column to a BOM.
-  const start = lo === 0 && source.charCodeAt(0) === 0xfeff ? 1 : starts[lo]!;
-  return { line: lo + 1, col: o - start + 1 };
+  return lo;
 }
 
 /**

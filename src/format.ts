@@ -34,7 +34,7 @@ import { parse } from "./parser.js";
 import { isNumericThemeKey, type Theme } from "./theme.js";
 import { styleKeyFor } from "./theme-style-key.js";
 import { concat, type Doc, hardline, indent, join, printDoc } from "./doc.js";
-import { type Diagnostic, sourceLineBreak } from "./diagnostics.js";
+import { type Diagnostic, sourceLineBreak, sourceReprint } from "./diagnostics.js";
 // Expression re-emission lives in one place (shared with the fix producers) so
 // the formatter and `arch fix` render an expression byte-identically. A number prints
 // through the one literal printer: `fmtSource` (3 dp) for `formatPlan`'s other caller,
@@ -161,6 +161,8 @@ export interface FormatResult {
   parsed: boolean;
   /** The input failed to parse, or the formatted text failed the read-back check. */
   refusal?: "parse" | "readback";
+  /** The LF reprint was safe, but restoring CR would split a literal. */
+  lineEndingConflict?: true;
   /** The diagnostics explaining refusal, or `[]` on success. */
   diagnostics: Diagnostic[];
 }
@@ -171,7 +173,7 @@ export interface FormatResult {
  * same statements. If moving settings would join two neighbors, try once with settings
  * in place. Never report offsets from a rejected reprint against the original source.
  */
-export function formatChecked(source: string): FormatResult {
+export function formatChecked(source: string, options?: { preserveLineEndings?: boolean }): FormatResult {
   const { plan, diagnostics } = parse(source);
   // Never reformat broken input — a parse error could mean we'd drop or mangle
   // something. Return it verbatim (idempotent: a clean file re-formats to itself).
@@ -179,12 +181,14 @@ export function formatChecked(source: string): FormatResult {
     return { formatted: source, parsed: false, refusal: "parse", diagnostics: [...diagnostics] };
   // Every number `format()` prints is a literal the author wrote, so it prints losslessly:
   // the text reads back as the same double, never rounded to 0.001 mm (M.8).
-  const formatted = checkedPlan(plan, source, "fmt");
+  const printed = checkedPlan(plan, source, "fmt");
+  const formatted = options?.preserveLineEndings && printed !== undefined ? sourceReprint(source, printed) : printed;
   if (formatted !== undefined) return { formatted, parsed: true, diagnostics: [] };
   return {
     formatted: source,
     parsed: false,
     refusal: "readback",
+    ...(printed !== undefined ? { lineEndingConflict: true } : {}),
     diagnostics: [
       {
         severity: "error",

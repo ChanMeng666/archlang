@@ -32,6 +32,7 @@ import { parse } from "../parser.js";
 // `fmt` needs to know when the formatter refused a source (AF6); `format()` on the public
 // surface returns the text alone, so the CLI reaches for the checked form directly.
 import { formatChecked } from "../format.js";
+import { sourceReprint } from "../diagnostics.js";
 import { repairErrors } from "../repair-check.js";
 // The W7 `while`→`for` fix is proved OUTSIDE `compile()` (see `src/while-fix.ts`'s
 // header): only `arch fix` and the MCP `fix` tool call it.
@@ -122,7 +123,14 @@ export function cmdComplete(args: Args, io: CliIo): number {
 export function cmdFmt(args: Args, io: CliIo): number {
   return withGuardedSource(io, args, "fmt", (read, input) => {
     const { source } = read;
-    const { formatted, parsed, diagnostics, refusal: reason } = formatChecked(source);
+    const {
+      formatted,
+      parsed,
+      diagnostics,
+      refusal: reason,
+    } = formatChecked(source, {
+      preserveLineEndings: args.write && input !== "-",
+    });
     const changed = formatted !== source;
     const refusal = parsed ? {} : { refusal: reason, diagnostics: diagnostics.map((d) => diagnosticToJson(source, d)) };
     // Suppressed by `--quiet`, as `emitDiagnosticsHuman` is; the exit code still says it.
@@ -198,6 +206,14 @@ export function cmdRepair(args: Args, io: CliIo): number {
     // Compile in the output file's import context: relocating even an unchanged
     // plan can break a relative import. JSON above is a report and writes no plan.
     const fileOutput = target && target !== "-";
+    if (fileOutput && r.changed) {
+      const text = sourceReprint(source, r.source);
+      if (text === undefined) {
+        if (!args.quiet) io.stderr.write("Repair would turn a literal CR into a line break. Nothing was written.\n");
+        return EXIT.USER;
+      }
+      r.source = text;
+    }
     const inputDir = baseDirOf(io, input);
     const outputDir = fileOutput ? baseDirOf(io, target) : inputDir;
     const world = makeNodeWorld(outputDir);

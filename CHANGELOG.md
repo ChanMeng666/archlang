@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: the docs bridge logs missing asset counts and reports up to ten
   files with HTTP status and content type on timeout. The hosted MCP job skips an upload
   if the authorized commit is a strict ancestor of the last known successful MCP upload.
+- `finish` keeps tabs beside braces and preserves CR line endings so a comment cannot
+  hide the next column. On files with both LF and CRLF, inserted statements follow
+  the local line ending. `fmt --write` and `repair -o` also keep CR and CRLF.
 
 ## [1.83.0] - 2026-12-28
 
