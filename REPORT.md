@@ -2,7 +2,7 @@
 
 Tested the production build of `f405442b7e857c0c6115d27964a78286b5cf5f1a` on Linux with Node 24.22.3. Only this report and its reproducers change.
 
-**Checkpoint · 11 authored plans exercised, 7 affected, 8 distinct findings.** Count each starting plan once across engines, edits and repeat visits. Match by failure and trigger against [cards.md](docs/plans/product-roadmap/cards.md) before ranking. P1 means lost work or wrong deliverable, P2 a broken operation with recovery, P3 a local presentation or interaction defect.
+**14 drawings, 8 affected.** Seven showed at least one of the eight new findings. One further drawing reproduced a known issue. The diagnostic-only input R is additional. Count each starting plan once across engines, edits and repeat visits. Match by failure and trigger against [cards.md](docs/plans/product-roadmap/cards.md) before ranking. P1 means lost work or wrong deliverable, P2 a broken operation with recovery, P3 a local presentation or interaction defect.
 
 ## Replay
 
@@ -18,7 +18,9 @@ node report/completion.mjs
 
 Prefix commands with `BROWSER=firefox` or `BROWSER=webkit` for those engines. Use `CHROMIUM=/path/to/chromium` to select a local executable. Tested system Chromium 156.0.8078.79 (Playwright's Chromium CDN returned 403), Firefox 157.0 and WebKit 27.2. WebKit used Debian 13 runtime libraries unpacked locally, including libGLESv2, with `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=1` because the system library cache omits local libraries.
 
-## Confirmed
+The drawings are A, I, L, D, S, B, W, C, T10, T15, J, P, G and one bundled gallery control. New failures occurred on A, I, L, S, T10, T15 and J. G reproduced D01. Count only observed results for the named checks.
+
+## New findings
 
 ### F01 · P2 · Completing a keyword inside itself breaks valid source
 
@@ -195,7 +197,37 @@ Expected zero actionable inspection buttons while there is no model. [ARIA butto
 
 **Card check** · No match. RM9.353 addresses inspection UX broadly, RM9.522 deals with warnings obscuring controls.
 
+## Already tracked
+
+### D01 · P3 · Clicking a room label's dot selects the demolition wall
+
+**Exact match** · [RM9.725, first bullet](docs/plans/product-roadmap/cards.md#rm9-725). Excluded from new findings.
+
+[Run](report/leader.mjs) `node report/leader.mjs` in all three engines. Click the centre of the leader dot for Equipment. [Selected wall after closing the room card](report/leader.png).
+
+```arch
+plan "G" {
+  room id=a at (0,0) size 300x400 label "Equipment"
+  room id=b at (300,0) size 4000x3000
+  wall partition thickness 200 status demolish { (150,0) (150,1200) }
+}
+```
+
+```text
+dot true 13:62
+selected [ '  wall partition thickness 200 status demolish { (150,0) (150,1200) }' ]
+```
+
+Expected line 2. The dot at (150,200) mm belongs to room a, range [13,62), and lies in the wall's 50–250 mm horizontal band. [The README](playground/README.md#L81) says “Doors, windows, furniture and room labels keep their own clicks.” [The scene definition](src/scene.ts#L239) identifies this circle as the end of the label leader. [mountInteract](playground/src/interact.ts#L252) treats all non-text room marks as floor hits. [wallAt](playground/src/wall-overlay.ts#L11) then wins over the dot's own span.
+
+
 ## Additional observations
 
 - [Files](report/files.mjs) · `node report/files.mjs` requires Poppler's `pdftotext`. Chromium, Firefox and WebKit downloaded two levels each in SVG, PNG, PDF and DXF. L1/L2 raw JSON gave centreline areas 12 and 6 m² (4000 × 3000 and 3000 × 2000 mm). SVGs contained the selected room and no `data-span`. Nonblank PNGs measured 4000 × 3254 and 4000 × 3080. PDF text read “LEVEL 1 — Lower” and “LEVEL 2 — Upper”. With a 150 mm wall on the upper edge, L2 net is 3 × (2 − 0.075) = 5.775 m², printed as 5.8. Both DXFs contained AC1015, A-AREA, the expected room ID/label pair and EOF. This checks content and identity, not every pixel or CAD entity.
 - There is no file picker or JSON download button in this build. The script parses **Facts → Raw describe JSON** and intercepts Copy short link on loopback. All three engines produced exactly one POST with source identical after inflation. No live service was contacted. The first WebKit PNG run blocked its own blob through the test harness. Restricting the route filter to HTTP(S) resolved that artifact.
+- [File drop, gallery and contribution](report/drop.mjs) · `node report/drop.mjs` in all three engines. A synthetic DataTransfer drop into the cleared editor loaded plan P from a CRLF .arch file, normalized newlines and showed 4 × 2 = 8 m². Ctrl+Z after Format and Undo after switching to the bundled Two-bed flat restored P. For R the chord is 3000 mm, longer than the 1000 mm diameter, deliberately triggering a diagnostic. Cancel sent zero requests. Send made one locally intercepted request with `contribute: true` and identical source. Diagnostic Undo and reload both returned P. This covers client payloads only.
+- [Wall hits](report/walls.mjs) · `node report/walls.mjs` in all three engines. On B at 1360 and 390 px the point (3100,900) through timber selected the dashed wall, path `M0 900L4000 900`. Moving to the room marked four SVG nodes. Switching storeys cleared that selection. The exterior wall on L2 selected `M0 0L3000 0` from either side. Deleting the last brace cleared stale highlights and Ctrl+Z restored L2. On W, a 100 mm standing wall covers the middle of a 200 mm demolition wall. At y=700 the standing wall won, at y=780 only the demolition wall remained. On C the room text kept its own click.
+
+## Unconfirmed
+
+- **U01** · One WebKit run of `BROWSER=webkit node report/walls.mjs` logged `ResizeObserver loop completed with undelivered notifications.` The repeated run with the same B, W and C inputs (embedded in the script) completed without this message. No wrong selection or layout failure tied to that event. No isolated input, responsible callback or severity established. Excluded from counts.
