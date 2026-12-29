@@ -6,7 +6,7 @@ Tested on Linux, Node 24.22.3, against `origin/main` at `f405442b7e857c0c6115d27
 
 Run `npm ci`, then `npm run build` from the repository root. The scripts use the built package and CLI. They create their own inputs. Every code block below ends in one LF. CLI examples use `archlang` for the absolute path to `node dist/cli.js` from the build, run in the example directory. Output excerpts retain the relevant fields. Positions are one-based, spans are half-open UTF-16 ranges.
 
-**224 logical drawings checked, 6 affected, 5 distinct findings.**
+**225 logical drawings checked, 7 affected, 6 distinct findings.**
 
 One logical drawing per pair or standalone project, including intentionally invalid inputs. A failure means a wrong result or location. An expected rejection passes. An output-directory change counts as a separate project. Repeated commands, formatting passes and exploratory reductions are excluded. Scripts run from the repository root in any order.
 
@@ -16,6 +16,7 @@ One logical drawing per pair or standalone project, including intentionally inva
 | `node report/locations.mjs` | 4 | 3 | Raw diagnostics, legacy line/column, four CLI commands |
 | `node report/finish.mjs` | 3 | 2 | Output relocation, including an identical-module control |
 | `node report/graphs.mjs` | 13 | 1 | Cycles, missing files, nested parse errors, name and arity errors |
+| `node report/dimensions.mjs` | 1 | 1 | Overlapping dimensions, comment and formatter controls |
 
 ## Confirmed after checking [roadmap cards](docs/plans/product-roadmap/cards.md)
 
@@ -176,6 +177,43 @@ E_IMPORT_CONFLICT
 The API gives main.arch:2:1. There is only one declaration of `cell` in the project. Removing it leaves the misplaced cycle error. The entry first visits `a.arch`. Its back edge to the already active `main.arch` closes the cycle at **a.arch:3:3**, after 11 + 1 + 2 units, span **[14,35)**. Expect that site and no conflict with the entry's own declaration. The [cycle regression test](test/import.test.ts) states “a cycle names the statement that closes it”. This is also what the same walk does for main → a → lib/b → a, where the reported file is lib/b.arch.
 
 [src/import.ts](src/import.ts) `link` starts with an empty stack. `loadModule` only pushes files it reads, so the back edge reloads the entry as a new module and `mergeImport` can bring the entry's own symbols back via `*`. [src/cli/io.ts](src/cli/io.ts) `makeNodeWorld` gets the base directory. The CLI knows the input path, while a source-only caller cannot in general know that two texts name the same file. The finding is about a real CLI file. **Cards** — no exact match. RM9.635 fixed which importer owns a nested failure. Here the traversal picks the wrong edge before the span is attached.
+
+### L1 · P2 · A comment in an imported file changes the count and targets of dimension warnings
+
+Multi-file `main.arch`
+
+```arch
+plan "P" {
+import "a.arch" as mid
+place mid() as u at (0,0)
+dim (0,0)->(2000,0) offset 500
+dim (2500,0)->(4500,0) offset 500
+}
+```
+
+`a.arch` (the comment is significant to the reproducer)
+
+```arch
+plan "P" {
+# 01234567890123456789012345678901234567890123456789012345678901234567890123456789
+dim (1000,0)->(3500,0) offset 500
+}
+```
+
+For the single file, replace the import line with `component mid() {`, both lines inside the module (comment and dimension), then `}` on its own line. Leave the placement and two root dimensions in place.
+
+Run `node report/dimensions.mjs`. It runs `archlang lint main.arch --json` on each version, including the result of `archlang fmt main.arch --json` and `archlang fmt a.arch --json` using both `formatted` strings. All lint calls exit 0. Each row lists the actual `W_DIM_OVERLAP` targets and offsets from the proposed fixes.
+
+| Version | Count | File, span and target offset (mm) |
+| --- | ---: | --- |
+| Single | 2 | main.arch [174,204) → 698 and [205,238) → 698 |
+| Split | 1 | a.arch [94,127) → 698 |
+| Split, remove only the comment | 2 | main.arch [60,90) → 698 and [91,124) → 698 |
+| Split, format both files | 2 | a.arch [110,145) → 698 and main.arch [114,149) → 896 |
+
+All four have identical SVG bytes and serialized descriptions. The middle run [1000,3500] overlaps each outer run by **1000 mm**. The outer runs are **500 mm** apart. The three lines share y and offset. Expect the same two warnings as the single file, on the same two outer runs. [Language reference](docs/language-reference.md#components) says “`lint` names one of two overlapping dimensions by which stands first in the source.” Neither the order within either file nor the order of expansion changed.
+
+[src/lint/rules/dims.ts](src/lint/rules/dims.ts) `band` stores `span.start` as `at`. `dimOverlap.check` compares these offsets across files, then suppresses repeated reports on the chosen later statement. In the split version 94 exceeds both 60 and 91. Removing the comment makes it 11. **Cards** — RM9.566 addresses checking that a proposed move clears other dimensions. Here the set of warnings changes before any fix is applied. No exact match.
 
 ## Checks that passed
 
