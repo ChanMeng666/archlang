@@ -336,10 +336,7 @@ export function curveCrossings(
   if (ci.t === "arc" && cj.t === "arc") {
     const a = ci.arc;
     const b = cj.arc;
-    if (
-      Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y) <= coincidentMm &&
-      Math.abs(a.r - b.r) <= coincidentMm
-    ) {
+    if (sameSupport(ci, cj, coincidentMm)) {
       overlapEnds(ci, cj, ti, tj);
       return;
     }
@@ -424,10 +421,13 @@ function gridLine(c: Curve): boolean {
 const SAME_MM = 1e-8;
 const closePoint = (a: Point, b: Point, tolerance = SAME_MM) => Math.hypot(a.x - b.x, a.y - b.y) <= tolerance;
 
-function sameSupport(a: Curve, b: Curve): boolean {
+function sameSupport(a: Curve, b: Curve, arcMm = SAME_MM): boolean {
   if (a.t === "arc" || b.t === "arc")
     return (
-      a.t === "arc" && b.t === "arc" && closePoint(a.arc.center, b.arc.center) && Math.abs(a.arc.r - b.arc.r) <= SAME_MM
+      a.t === "arc" &&
+      b.t === "arc" &&
+      closePoint(a.arc.center, b.arc.center, arcMm) &&
+      Math.abs(a.arc.r - b.arc.r) <= arcMm
     );
   // Project the shorter segment onto the longer line. Extending a short cap's
   // direction to a distant wall end amplifies a few ulps at a T junction.
@@ -445,12 +445,14 @@ interface Interval {
   mid: Point;
 }
 
-function sameInterval(a: Interval, b: Interval): boolean {
-  // Each independently calculated endpoint can be off by SAME_MM.
-  const matches = (p: Point, q: Point) => closePoint(p, q, 2 * SAME_MM);
+function sameInterval(a: Interval, b: Interval, tolerance: number): boolean {
+  // Each endpoint can be off by the tolerance. For perimeter, midpoints
+  // are also evaluated independently on the two near-coincident circles.
+  const matches = (p: Point, q: Point) => closePoint(p, q, 2 * tolerance);
+  const midMm = tolerance === ON_MM ? 2 * ON_MM : SAME_MM;
   return (
-    (a.curve.t === "line" || closePoint(a.mid, b.mid)) &&
-    sameSupport(a.curve, b.curve) &&
+    (a.curve.t === "line" || closePoint(a.mid, b.mid, midMm)) &&
+    sameSupport(a.curve, b.curve, tolerance) &&
     ((matches(a.p0, b.p0) && matches(a.p1, b.p1)) || (matches(a.p0, b.p1) && matches(a.p1, b.p0)))
   );
 }
@@ -473,16 +475,18 @@ function probeLists(curves: readonly Curve[]): Curve[][] {
   return lists;
 }
 
+const probe = (m: Point, n: Point, offset: number): Point => ({ x: m.x + n.x * offset, y: m.y + n.y * offset });
+
 /** The disk out to the nearest other edge is clear on BOTH normals. A shared support
  * crosses the normal at the midpoint itself (and a circle again at its diameter). */
-function probeDistance(m: Point, c: Curve, curves: readonly Curve[]): number {
+function probeDistance(m: Point, c: Curve, curves: readonly Curve[], arcMm: number): number {
   let step = c.t === "arc" ? Math.min(PROBE_MM, c.arc.r / 2) : PROBE_MM;
   for (const other of curves) {
     const b = other.box;
     if (m.x < b.minX - 2 * step || m.x > b.maxX + 2 * step || m.y < b.minY - 2 * step || m.y > b.maxY + 2 * step)
       continue;
     const d = other.t === "arc" ? distPointToArc(m, other.arc) : distPointToSegment(m, other.a, other.b);
-    if (d < 2 * step && !sameSupport(c, other)) step = d / 2;
+    if (d < 2 * step && !sameSupport(c, other, arcMm)) step = d / 2;
   }
   return step;
 }
@@ -661,6 +665,9 @@ export function regionBoundary(
   // The finer buckets separate even adjacent micron-grid intervals without changing
   // the interner used to build or draw the wall bands.
   const adaptive = net?.neighbours;
+  // Perimeter must recognise the same circles as curveCrossings when
+  // choosing the probe distance and when counting a shared interval.
+  const arcMm = perimeter ? ON_MM : SAME_MM;
   const arcChecks = perimeter?.arcChecks ?? 0;
   let comparisons = net?.pieces ?? arcChecks;
   const seen = new PointInterner(net ? 100 : 1);
@@ -686,18 +693,25 @@ export function regionBoundary(
       const dir = curveTangent(c, tm);
       const n = { x: -dir.y, y: dir.x };
       const neighbours = adaptive?.[i] ?? perimeter?.neighbours;
-      const step = neighbours ? probeDistance(m, c, neighbours) : PROBE_MM;
+      const step = neighbours ? probeDistance(m, c, neighbours, arcMm) : PROBE_MM;
       // Test representability here. A sub-nanometre offset can still separate
       // the sides of a strip close to the origin.
-      const left = { x: m.x + n.x * step, y: m.y + n.y * step };
-      const right = { x: m.x - n.x * step, y: m.y - n.y * step };
-      if (net && adaptive && ((left.x === m.x && left.y === m.y) || (right.x === m.x && right.y === m.y))) {
-        // Outside the room box neither side can contribute. Otherwise allow
-        // either sign of the entire piece, and check the total error below.
-        const b = net.roomBox;
-        if (m.x >= b.minX && m.x <= b.maxX && m.y >= b.minY && m.y <= b.maxY)
-          uncertainty += Math.abs(curveIntegral(c, t0, t1, p0, p1, origin));
-        continue;
+      let left = probe(m, n, step);
+      let right = probe(m, n, -step);
+      if ((left.x === m.x && left.y === m.y) || (right.x === m.x && right.y === m.y)) {
+        if (perimeter) {
+          // A zero or sub-ulp step gives no evidence that the sides agree.
+          // Retry at the fixed distance before either membership test.
+          left = probe(m, n, PROBE_MM);
+          right = probe(m, n, -PROBE_MM);
+        } else if (net && adaptive) {
+          // Outside the room box neither side can contribute. Otherwise allow
+          // either sign of the entire piece, and check the total error below.
+          const b = net.roomBox;
+          if (m.x >= b.minX && m.x <= b.maxX && m.y >= b.minY && m.y <= b.maxY)
+            uncertainty += Math.abs(curveIntegral(c, t0, t1, p0, p1, origin));
+          continue;
+        }
       }
       const plus = inS(left);
       const minus = inS(right);
@@ -716,7 +730,7 @@ export function regionBoundary(
             // spend the unused share of other pieces, never more than the pool.
             if (bucket.length > comparisons) return Number.NaN;
             comparisons -= bucket.length;
-            if (bucket.some((piece) => sameInterval(piece, candidate))) continue;
+            if (bucket.some((piece) => sameInterval(piece, candidate, arcMm))) continue;
             bucket.push(candidate);
           } else counted.set(key, [candidate]);
         } else counted.set(key, null);

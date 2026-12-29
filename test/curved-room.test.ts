@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { applyFixes, compile, describe, resolvePlan } from "../src/index.js";
 import { roomNetPerimeter } from "../src/analyze/quantities.js";
-import { netAreaBands } from "../src/analyze/net-area.js";
+import { arcCurve, netAreaBands, regionBoundary } from "../src/analyze/net-area.js";
+import { fullCircleArc } from "../src/geometry/arc.js";
 import { rng } from "./helpers/order-shuffle.js";
 
 const plan = (body: string) => `plan "Test" {\n units mm\n ${body}\n}`;
@@ -166,6 +167,62 @@ it("agrees with dense polylines for seeded minor, major and mixed rings", () => 
 const drum = (r: number) => `(${r},0) arc (${-r},0) radius ${r} cw arc (${r},0) radius ${r} cw`;
 const wall = `wall exterior thickness 200 { ${drum(2900)} }`;
 const quantities = (src: string) => describe(src, { facts: ["quantities"], netFloorRings: true }).quantities!;
+
+it.each([
+  [wall, "0.0000005,0"],
+  [variants(wall)[1]!, "0,0.0000005"],
+  [variants(wall)[2]!, "-0.0000005,0"],
+])("keeps the inner wall perimeter of %s with the room centre at (%s)", (band, centre) => {
+  const src = plan(`${band}\n room id=r circle at (${centre}) radius 2800`);
+  expect(quantities(src).rooms[0]!.perimeter_net_mm).toBe(17593);
+});
+
+it("measures the lens of two nearly coincident disks within one millimetre in eight directions", () => {
+  const r = 2800;
+  for (const d of [1e-9, 1e-8, 1e-7, 5e-7, 9.99e-7, 1e-6, 1.001e-6, 1e-5, 1e-4]) {
+    // The common chord bisects the line of centres. Each circle contributes
+    // an arc of angle 2 acos(d / (2 r)) to the intersection.
+    const expected = 4 * r * Math.acos(d / (2 * r));
+    for (let i = 0; i < 8; i++) {
+      const angle = (i * Math.PI) / 4;
+      const x = (d * Math.cos(angle)).toFixed(15);
+      const y = (d * Math.sin(angle)).toFixed(15);
+      const src = plan(`${wall}\n room id=r circle at (${x},${y}) radius ${r}`);
+      const length = quantities(src).rooms[0]!.perimeter_net_mm!;
+      expect(Math.abs(length - expected), src).toBeLessThanOrEqual(1);
+    }
+  }
+});
+
+it("still probes both sides when half the distance to a neighbour rounds to zero", () => {
+  // At x = 999000 one ulp is 2^-33 mm. Either a tangent or a one-ulp
+  // gap makes both adaptive probes round back to the west point.
+  const centre = { x: 1e6, y: 1e6 };
+  const circle = arcCurve(fullCircleArc(centre, 1000));
+  for (const gap of [0, 2 ** -33]) {
+    const other = arcCurve(fullCircleArc({ x: 998600 - gap, y: centre.y }, 400));
+    const probes: number[] = [];
+    let length = 0;
+    regionBoundary(
+      [circle],
+      (p) => {
+        probes.push(p.x);
+        return Math.hypot(p.x - centre.x, p.y - centre.y) < 1000;
+      },
+      centre,
+      (piece) => {
+        length += piece.length;
+      },
+      undefined,
+      undefined,
+      { arcChecks: 2, neighbours: [circle, other] },
+    );
+    expect(probes).toHaveLength(2);
+    expect(probes[0]).toBeGreaterThan(999000);
+    expect(probes[1]).toBeLessThan(999000);
+    expect(length).toBeCloseTo(2 * Math.PI * 1000);
+  }
+});
 
 it("counts one exposed arc when the room ordinate is rounded to a micron", () => {
   const body = `wall exterior thickness 200 { (0,0) arc (6000,0) radius 4000 cw }
