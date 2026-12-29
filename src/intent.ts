@@ -2188,7 +2188,7 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
         return p.kind === "room-windows" && p.max === 0
           ? `Remove every window${facing} of the "${concept}" room, a \`glazed_sliding\` door to the outside${facing === "" ? " and a `roof_window` over it" : ""} included, or put a solid door in its place (${fact}).`
           : `Remove windows${facing} from the "${concept}" room, or merge two into a wider one, until the count is within the brief's (${fact}).`;
-      return `Add a window${facing} to the "${concept}" room — e.g. \`window on <wall> at <pos>\` (${fact}).`;
+      return `Add a window${facing} to the "${concept}" room — e.g. \`window on <wall> at <pos> width 900\` (${fact}).`;
     }
     case "E_INTENT_FIXTURE_COUNT": {
       const concept = p.kind === "room-fixtures" ? p.concept : "";
@@ -2245,7 +2245,7 @@ function adjacencyFeedback(a: string, b: string, contact: AdjacencyContact | und
   if (contact.kind === "shared-wall") {
     if (contact.door) return `${who} share a wall${on(contact)} with no door: add \`${contact.door}\` (${fact}).`;
     if (contact.refused)
-      return `${who} share a wall${on(contact)} with no door, but a centred 800 mm \`door between\` them is refused there (${contact.refused}); place one on that wall with \`door on <wall> at …\` or \`at (x,y)\` (${fact}).`;
+      return `${who} share a wall${on(contact)} with no door, but a centred 800 mm \`door between\` them is refused there (${contact.refused}); place one on that wall with \`door on <wall> at <pos> width <mm>\` or \`door at (x,y) width <mm>\` (${fact}).`;
     return `${who} share a wall${on(contact)} with no door: add a \`door between\` them, and compile to check it stands (${fact}).`;
   }
   const touch =
