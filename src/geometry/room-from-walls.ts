@@ -175,6 +175,8 @@ interface Tip {
   reach: number;
   inline?: boolean;
   crossing?: boolean;
+  missed?: boolean;
+  step?: Link;
   link?: Link;
   conflict?: boolean;
 }
@@ -221,12 +223,11 @@ function offer(a: Run, end: Tip, b: Run, from: Point, to: Point, mate?: Tip): vo
     return !!left && !!right && left[0] <= right[1] && right[0] <= left[1];
   };
   if (!meets(-0.25) && !meets(0.25)) return;
-  const old = end.link;
+  // A thickness step and a forward extension compete only if there
+  // isn't already an axis at station zero. Decide after *all* pairs.
+  const slot = l.d === a.d ? "link" : "step";
+  const old = end[slot];
   if (old) {
-    if (old.d !== l.d) {
-      end.conflict = true;
-      return;
-    }
     // On the same ray the first crossing wins, including when two
     // collinear caps meet over a perpendicular run. Prefer that finite
     // crossing at a tie. Two different steps at a station are ambiguous.
@@ -235,7 +236,7 @@ function offer(a: Run, end: Tip, b: Run, from: Point, to: Point, mate?: Tip): vo
     if (difference < 0 || (difference === 0 && (!old.mate || mate))) return;
   }
   chargeSteps(1);
-  end.link = { ...l, partner: b.wall, mate };
+  end[slot] = { ...l, partner: b.wall, mate };
 }
 
 /** Consider only actual open ends. A T already on an axis needs no link. */
@@ -245,7 +246,14 @@ function candidates(a: Run, b: Run): void {
     const { t, dir, reach } = end;
     if (a.d !== b.d) {
       const gap = dir * (b.k - t);
-      if (!spans(b, a.k) || gap < 0 || gap > reach + b.half) continue;
+      if (gap < 0 || gap > reach + b.half) continue;
+      if (!spans(b, a.k)) {
+        // Both axes stop short of the corner but the caps meet. An
+        // isolated free end has no such witness and cannot explain a gap.
+        chargeSteps(b.tips.length);
+        if (b.tips.some((m) => m.dir * (a.k - m.t) > 0 && Math.abs(a.k - m.t) <= m.reach + a.half)) end.missed = true;
+        continue;
+      }
       // A perpendicular contact stops a forward extension, but the
       // facing parallel end may still need a transverse thickness step.
       if (gap === 0) end.crossing = true;
@@ -280,13 +288,20 @@ function supports(runs: Run[], edges: InputEdge[], gaps: Map<number, Witness>): 
       candidates(b, a);
     }
   }
-  chargeSteps(3 * runs.length);
+  chargeSteps(6 * runs.length);
+  for (const run of runs) {
+    for (const end of run.tips) {
+      if (end.crossing) end.link = undefined;
+      if (end.step && end.link) end.conflict = true;
+      end.link ??= end.step;
+    }
+  }
   for (const run of runs) {
     for (const end of run.tips) {
       const l = end.link;
-      if (end.inline || (!end.conflict && end.crossing && l?.d === run.d)) continue;
+      if (end.inline) continue;
       if (end.conflict || !l) {
-        if (end.conflict || !end.crossing) {
+        if (end.conflict || (end.missed && !end.crossing)) {
           chargeSteps(5);
           gaps.set(
             run.wall,
@@ -361,6 +376,7 @@ function prepare(
   edges: InputEdge[],
   intern: CheckedPoints,
   gaps: Map<number, Witness>,
+  capture?: (ends: Ends) => void,
 ): Refusal | undefined {
   if (final && final.length !== walls.length)
     return { ok: false, reason: "ends-length", ...(final.length < walls.length && { wall: final.length }) };
@@ -426,6 +442,7 @@ function prepare(
   if (final === undefined)
     chargeSteps(count * Math.min(count, CELL_FILL_READS) + 2 * Math.min(count, SCAN_SEGMENTS) ** 2);
   const local = final === undefined ? wallEndFaces(standing) : null;
+  capture?.(local);
   const runs: Run[] = [];
   for (const [i, w] of standing.entries()) {
     const wall = indices[i]!;
@@ -900,28 +917,36 @@ function boundaryReader(edges: InputEdge[], seeds: number) {
       return edges.find((e) => p[across(e.d)] === e.k && spans(e, p[e.d]));
     };
   chargeSteps(4 * edges.length);
-  const lines = { x: new Map<number, InputEdge[]>(), y: new Map<number, InputEdge[]>() };
-  for (const e of edges) {
+  const lines = { x: new Map<number, number[]>(), y: new Map<number, number[]>() };
+  for (const [i, e] of edges.entries()) {
     const map = lines[e.d];
     const group = map.get(e.k);
-    if (group) group.push(e);
-    else map.set(e.k, [e]);
+    if (group) group.push(i);
+    else map.set(e.k, [i]);
   }
   return (p: Point) => {
     chargeSteps(2);
     const rows = lines.x.get(p.y);
     const columns = lines.y.get(p.x);
     chargeSteps((rows?.length ?? 0) + (columns?.length ?? 0));
-    return rows?.find((e) => spans(e, p.x)) ?? columns?.find((e) => spans(e, p.y));
+    // Match the scan's insertion order even when one hit is a virtual link.
+    const row = rows?.find((i) => spans(edges[i]!, p.x));
+    const col = columns?.find((i) => spans(edges[i]!, p.y));
+    return edges[Math.min(row ?? edges.length, col ?? edges.length)];
   };
 }
 
-function solve(walls: readonly EndWall[], seeds: readonly Point[], ends?: Ends): RoomsFromWalls {
+function solve(
+  walls: readonly EndWall[],
+  seeds: readonly Point[],
+  ends?: Ends,
+  capture?: (ends: Ends) => void,
+): RoomsFromWalls {
   const edges: InputEdge[] = [];
   const halves: Half[] = [];
   const intern = new CheckedPoints();
   const gaps = new Map<number, Witness>();
-  const refused = prepare(walls, ends, edges, intern, gaps) ?? split(edges, intern, halves);
+  const refused = prepare(walls, ends, edges, intern, gaps, capture) ?? split(edges, intern, halves);
   if (refused) return refused;
   const outside: Region = { boundary: [], area: 0n };
   const { regions, locate } = regionsOf(halves, outside, seeds.length);
@@ -962,16 +987,47 @@ function solve(walls: readonly EndWall[], seeds: readonly Point[], ends?: Ends):
  * The caller owns source spans and the step site. A standalone call gets
  * the same hard limit as a resolution, never a fresh budget inside one.
  *
- * RM9.702 must budget both reads. For n straight walls without extra
+ * Two independent reads are always charged in full. For n straight walls without extra
  * links, run and edge pairs alone cost C(n,2) + C(5n,2) = 13n² - 3n
  * per read (26n + 10 more for the next wall). Cuts, walks and queries
  * depend on the layout. In the disjoint-square test with one seed per
- * square, local + supplied ends cost 4,980,554 steps at 392 walls and
- * 5,165,378 at 400. The 2,000-edge admission limit cannot guarantee two
+ * square, local + supplied ends exceed the meter at 400 walls. The 2,000-edge admission limit cannot guarantee two
  * reads in the shared 5,000,000 steps, even before other resolver work.
  */
 export function roomsFromWalls(walls: readonly EndWall[], seeds: readonly Point[], ends?: Ends): RoomsFromWalls {
   if (currentStepSite()) return solve(walls, seeds, ends);
   const result = withStepMeter(0, () => solve(walls, seeds, ends));
   return "value" in result ? result.value : { ok: false, reason: "steps" };
+}
+
+/** One resolution, standing walls only. The root can discharge its final
+ * check by identity of the immutable runs and equality of all end faces.
+ * A carried point, another wall or a changed cap requires a fresh solve.
+ * This is a proof about this selection, never a cache across resolutions. */
+export function localWallRooms(walls: readonly EndWall[], seeds: readonly Point[]) {
+  let local: Ends = null;
+  const result = solve(walls, seeds, undefined, (ends) => {
+    local = ends;
+  });
+  const unchanged = (set: readonly EndWall[], ends: Ends): boolean => {
+    if (!result.ok || set.length !== walls.length || (ends && ends.length !== set.length)) return false;
+    chargeSteps(16 * set.length);
+    return set.every((w, i) => {
+      if (w !== walls[i] || w.status === "demolish") return false;
+      for (const key of ["start", "end"] as const) {
+        const a = local?.[i]?.[key];
+        const b = ends?.[i]?.[key];
+        if (!a || !b) {
+          if (a !== b) return false;
+          continue;
+        }
+        if (a.free !== b.free || !same(a.plus, b.plus) || !same(a.minus, b.minus)) return false;
+        if (a.via?.length !== b.via?.length) return false;
+        chargeSteps(2 * (a.via?.length ?? 0));
+        if (a.via?.some((p, j) => !same(p, b.via![j]!))) return false;
+      }
+      return true;
+    });
+  };
+  return { result, unchanged };
 }
