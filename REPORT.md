@@ -9,7 +9,7 @@ npm run build
 node report/run.mjs
 ```
 
-**19 distinct plans, 7 affected, 6 findings.** The counts cover the reproducible set, including
+**23 distinct plans, 8 affected, 7 findings.** The counts cover the reproducible set, including
 controls and attempted edits. A rejected edit counts as a trial. Its bad advice counts against
 the original plan once. Replays, CLI cross-checks and exploratory drafts add no cases.
 The runner uses seed 40 and checks the observed baseline. On a changed build a failure can
@@ -21,6 +21,32 @@ link replay the case and controls. Output excerpts omit unrelated fields.
 Checked [the roadmap](docs/plans/product-roadmap/cards.md) before ranking. One finding per
 cause. P1 means a wrong physical or reachability result, P2 a misleading check or unusable
 specific repair, P3 an inaccurate instruction with a simple workaround.
+
+## P1 · An opening below a turn erases the wall through the landing
+
+[turn.arch](report/turn.arch) · `node report/run.mjs turn` ·
+`node dist/cli.js describe report/turn.arch --facts stairs,clearances --json` ·
+`node dist/cli.js lint report/turn.arch --json`
+
+**Observed.** The landing is at `after_riser: 12, level_mm: 2400`. The opening has
+`head: 2100`. The turn reads `{"end":"turn","need_mm":1000,"clear_mm":1000,"by":null}`.
+No warnings. Deleting the opening changes the reading to `clear_mm: 0`, blocked by
+wall w, with `W_STAIR_NO_LANDING`.
+
+**Expected.** The same obstruction with or without the low opening. Each of 18
+risers climbs 3600 / 18 = 200 mm. The landing at 12 × 200 = 2400 is **300 mm above**
+the opening and below the 3600 mm wall top. The wall occupies y = 1450…1550,
+through the centre of the departing flight's edge at x = 2000. It blocks that
+leg immediately. This comparison needs no assumption about a person's height.
+[Language reference](docs/language-reference.md#L3239-L3249) requires each leg,
+and [the rule](docs/error-codes.md#w_stair_no_landing) counts a wall “as far up
+as it stands”. The full-height opening and a wall ending at 2300 are clear controls.
+
+**Trace and overlap.** In [stair-facts.ts](src/lint/stair-facts.ts), `wallBodies` cuts
+each opening in plan without reading its head. `storeyStairs` → `legBlock` checks
+wall height, but `landingBlock` skips the cut part. No duplicate found. RM9.486
+covers platform elevations and RM9.480 doors standing on landings. This is a cased
+opening on the floor below the turn.
 
 ## P1 · A reachable transfer room is labelled unreachable
 

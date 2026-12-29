@@ -12,7 +12,7 @@ const log = (name, data) => console.log(name, JSON.stringify(data));
 // the original plan. Do not silently treat a parse error as a successful lint run.
 function check(group, name, src, test, expectedError) {
   if (selected && selected !== group) return;
-  const d = describe(src, { facts: group === "return" ? ["stairs", "egress"] : ["stairs"] });
+  const d = describe(src, { facts: group === "turn" ? ["stairs", "clearances"] : group === "return" ? ["stairs", "egress"] : ["stairs"] });
   const errors = d.diagnostics.filter((x) => x.severity === "error");
   assert.deepEqual(errors.map((x) => x.code), expectedError ? [expectedError] : [], name);
   const result = test(d, errors.length ? [] : lint(src), src);
@@ -112,6 +112,22 @@ for (const s of [near, swapped, near.replace(farHole, ""), near.replace(farHole,
     assert(w.message.includes(s === near ? "ends 800 mm" : "ends 0 mm"));
     if (s === near) return { message: w.message, hint: w.hints[0] };
     if (selected) log("recheck", w.message);
+  });
+}
+
+const turn = source("turn");
+for (const plan of [turn, turn.replace(/  opening.*/, ""), turn.replace(" head 2100", ""),
+  turn.replace("thickness 100", "thickness 100 height 2300")]) {
+  check("turn", "turn landing", plan, (d, ws) => {
+    const stair = d.stairs[0];
+    const landing = stair.landings[0];
+    const clearance = d.clearances.stairs[0].landings.find((l) => l.end === "turn");
+    const solid = !plan.includes("opening");
+    assert.equal(landing.level_mm, 12 * 3600 / (12 + 6));
+    assert.equal(stair.riser_mm, 200);
+    assert.equal(clearance.clear_mm, solid ? 0 : 1000);
+    assert.equal(ws.some((w) => w.code === "W_STAIR_NO_LANDING"), solid);
+    if (plan === turn) return { landing, clearance, head: d.openings[0].head, codes: ws.map((w) => w.code) };
   });
 }
 
