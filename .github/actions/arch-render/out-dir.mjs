@@ -1,7 +1,7 @@
 // All inputs share one output directory. The Markdown basename also
 // determines the prefix of every image written by the CLI for that file.
 import { readFileSync, realpathSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename } from "node:path";
 
 const claimed = new Map();
 const jobs = [];
@@ -9,7 +9,7 @@ const jobs = [];
 for (const file of readFileSync(0, "utf8").split("\n")) {
   if (!file) continue;
   const source = realpathSync.native(file);
-  const target = join(process.env.INPUT_OUT_DIR, basename(file, ".md") + ".out.md");
+  const target = `${process.env.INPUT_OUT_DIR}/${basename(file, ".md")}.out.md`;
   const key = target.normalize("NFC").toLowerCase();
   const first = claimed.get(key);
   if (first) {

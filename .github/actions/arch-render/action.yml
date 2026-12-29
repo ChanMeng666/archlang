@@ -155,12 +155,19 @@ runs:
           # Capture the whole plan so a planning error stops the step before
           # mkdir or the first render. Read literal pairs without re-globbing.
           plan=$(printf '%s\n' "${files[@]}" | node "$GITHUB_ACTION_PATH/out-dir.mjs")
+          mkdir -p -- "$INPUT_OUT_DIR"
+          # The CLI collapses .. before following links. Use the directory mkdir reached.
+          physical_prefix=
+          if [[ "/$INPUT_OUT_DIR/" == */../* ]]; then
+            physical_prefix=$(CDPATH= cd -P -- "$INPUT_OUT_DIR" && printf '%s/' "$PWD")
+            check_path "$physical_prefix"
+          fi
           files=()
           while IFS= read -r file && IFS= read -r target; do
             files+=("$file")
+            if [[ -n "$physical_prefix" ]]; then target="$physical_prefix${target##*/}"; fi
             targets+=("$target")
           done <<< "$plan"
-          mkdir -p -- "$INPUT_OUT_DIR"
         fi
 
         total_rendered=0

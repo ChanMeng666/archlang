@@ -59,7 +59,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Unicode composition. README snippets now URL-encode image paths.
   The `arch-render` action keeps spaces in glob matches. Both actions reject input paths
   containing line breaks. With a shared `out-dir`, `arch-render` now rejects conflicting
-  Markdown output paths before writing any documents or images.
+  Markdown output paths before writing any documents or images. Two `README.md` files
+  from different directories now fail the step instead of silently overwriting the first
+  output, and names that differ only by case also conflict on Linux.
 
 ### Added
 

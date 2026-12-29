@@ -221,7 +221,9 @@ jobs:
         uses: ./actions/compile
         with:
           files: "selftest-tmp/studio.arch"
-          out-dir: selftest-out
+          # The block scalar ends in LF. The svgs assertion below checks the trimmed path.
+          out-dir: |
+            selftest-out
           artifact-name: selftest-svg
 
       - name: The SVG equals that npm version's CLI output, byte for byte
