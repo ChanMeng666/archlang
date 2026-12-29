@@ -403,6 +403,37 @@ describe("PDF export", () => {
     expect(pdf.length).toBeGreaterThan(100);
   });
 
+  it("collapses spaces before measuring centred room labels and right-aligned title values", async () => {
+    const sheet = (label: string, project: string) =>
+      compile(`plan "A" {
+        paper A4 scale 1:100
+        room id=r at (0,0) size 6000x3000 label "${label}"
+        title { project "${project}" }
+      }`);
+    const spaced = sheet(" A          B ", "  C  D  ");
+    const control = sheet("A B", "C D");
+    expect(spaced.errors).toEqual([]);
+    expect(control.errors).toEqual([]);
+    const pdf = await toPdf(spaced.scene!);
+    expect(pdfStrings(pdf)).toEqual(expect.arrayContaining(["A B", "C D"]));
+    // The same glyphs must also start at the same positions.
+    expect(pdf).toEqual(await toPdf(control.scene!));
+    expect(spaced.svg).toContain("> A          B </text>");
+    expect(spaced.svg).toContain(">  C  D  </text>");
+  });
+
+  it.each([
+    ["3000          mm", "3000 mm"],
+    [" 3000 \t mm ", "3000 mm"],
+    ["   ", ""],
+    ["\u00a0A\u00a0\u00a0B  C\u00a0", "\u00a0A\u00a0\u00a0B C\u00a0"],
+  ])("uses SVG spacing for dimension text %j", async (raw, expected) => {
+    const result = compile(`plan "A" { north hidden scale hidden dim (0,0)->(0,3000) text "${raw}" }`);
+    expect(result.errors).toEqual([]);
+    const strings = pdfStrings(await toPdf(result.scene!));
+    expect(strings).toEqual(expected ? [expected] : []);
+  });
+
   it("emits vector content with selectable text (no rasterized image)", async () => {
     const pdf = await toPdf(scene);
     const bytes = new TextDecoder("latin1").decode(pdf);

@@ -905,12 +905,14 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `rect.ts` | Shared axis-aligned rectangle math for the analysis/repair layer. | none |
 | `rings-adjacent.ts` | Whether two floors share an edge. Apart because the playground takes whole files (`src/compile-path.ts`), and only a drawing with an overlay reads this. | none |
 | `roof-plane.ts` | A roof surface as a height function for roof windows and clear-height measurements. | none |
+| `room-from-walls.ts` | Select bounded floors in the uncut union of standing wall bands and certify their centreline rooms. One rectilinear subdivision serves all points on the storey. | charges the step meter; At most 2000 input edges, including coincident contributions and virtual links. |
 | `room-ring.ts` | The room-ring seam: what a room's FLOOR is, read through one place (card ARC2-seam). | none |
 | `slab-area.ts` | Exact areas and boundary intervals of straight-edged regions, by vertical slabs (the clear-height fact, `src/analyze/headroom.ts`, card RM9.73). | none |
 | `swing-overlap.ts` | Door swings against rectangles, for lint, furnishing and repair. Leaf pairs are also used by compiler fixes, so they live in swing-pair. | none |
 | `swing-pair.ts` | Leaf against leaf. The compiler checks shared latches when suggesting an off-wall fix. Rectangle clearance belongs to the separate swing-overlap module used by lint and repair. | none |
 | `union.ts` | Boolean of axis-aligned rectangles (union, and difference of "holes") → boundary loops. | none |
 | `wall-intrusion.ts` | How far an axis-aligned rectangle (a furniture piece's footprint) intrudes into a wall segment's solid band, straight or curved: {@link wallIntrusionDepth} (openings subtracted, for lint) and {@link wallIntrusion} (openings ignored, for… | none |
+| `wing-ridge.ts` | Where a wing's ridge can run over attic floor outside the rooms (RM9.666). Read a section of the standing exterior walls on the ridge's line, from the main ridge out towards the wing. The two roofs give the line and its end. The walls on… | charges the step meter |
 
 ## `src/grammar/`
 

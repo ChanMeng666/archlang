@@ -318,6 +318,17 @@ describe.skipIf(!HAS_PDFKIT)("PDF: CJK labels", () => {
     expect(ys[0]).toBeCloseTo(scene.height - prim.at.y + (0.6 + 0.5 - 1.16) * prim.size, 5);
   });
 
+  it("uses the collapsed line for mixed-font lookup and the next line's baseline", async () => {
+    const scene = wrapped(900, "室  Č Kitchen");
+    const prim = scene.nodes.find((n) => n.prim.t === "text" && n.prim.block)?.prim;
+    expect(prim?.t === "text" && prim.block?.lines).toEqual(["室  Č", "Kitchen"]);
+    const pdf = await toPdf(scene);
+    const runs = readPdf(pdf).strings.slice(0, 3);
+    expect(runs.map((run) => run.text)).toEqual(["室 ", "Č", "Kitchen"]);
+    const control = await toPdf(wrapped(900, "室 Č Kitchen"));
+    expect(Buffer.from(pdf).equals(control)).toBe(true);
+  });
+
   it("round-trips Chinese, Japanese and Korean through the embedded CJK face", async () => {
     const { strings, baseFonts } = readPdf(await toPdf(sceneOf(CJK_PLAN)));
     const texts = strings.map((s) => s.text);
