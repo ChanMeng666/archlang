@@ -76,12 +76,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
-- In the repository only: `scripts/mutants.mjs --rotate` cycles through the default files,
-  lint rules and analysis by UTC day. The default nightly sample is unchanged.
-  `--planted` checks 12 lint faults against their named test files and marks timeouts
-  as misses. Only kills earn points. Timeouts stay in the score denominator.
-  `ReferenceError` and `TypeError` count as errors. Per-file summaries now list
-  timeouts, errors and skipped sites.
 
 ### Fixed
 
@@ -91,6 +85,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A sloping return covers only as far as its face reaches the room edge.
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
+- In the repository only: `scripts/mutants.mjs --rotate` cycles through the default files,
+  lint rules and analysis by UTC day. The default nightly sample is unchanged.
+  `--planted` checks 12 lint faults against their named test files and marks timeouts
+  as misses. Timeouts count as attempts and only kills earn credit.
+  `ReferenceError` and `TypeError` count as errors. Per-file summaries now list
+  timeouts, errors and skipped sites.
 
 ## [1.83.0] - 2026-12-28
 
