@@ -25,3 +25,8 @@ it("D1 names the file of the duplicate declaration", () => {
   const second = "room id=r at (3000,0) size 1000x2000";
   checkSite("E_DUP_ID", second, `${first}\n${second}`);
 });
+
+it("D2 names the file of the second overlapping room", () => {
+  const second = "room id=t at (0,0) size 1000x2000";
+  checkSite("W_ROOM_OVERLAP", second, `${first}\n${second}`);
+});
