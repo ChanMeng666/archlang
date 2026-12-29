@@ -49,7 +49,8 @@ for (let i = 0; i < 256; i++) {
     r.assertions.map((a) => a.pass),
     [true, true, gap === 0],
   );
-  counts.add(s, hasProof(r) !== gap > 10 && "B");
+  const shouldProve = gap > 10;
+  counts.add(s, hasProof(r) !== shouldProve && "B");
 }
 for (let i = 0; i < 128; i++) {
   const n = 1 + rand(4),

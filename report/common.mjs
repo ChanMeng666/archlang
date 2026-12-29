@@ -21,6 +21,16 @@ export function cli(args, input) {
 }
 
 // One row per distinct generated source. Replays and edited controls do not add rows.
+const allSources = new Map();
+export function totals() {
+  const affected = [...allSources.values()].filter((keys) => keys.size);
+  return {
+    plans: allSources.size,
+    affected: affected.length,
+    newFindings: affected.filter((keys) => [...keys].some((key) => key !== "I")).length,
+    knownOnly: affected.filter((keys) => keys.size === 1 && keys.has("I")).length,
+  };
+}
 export function counter() {
   const seen = new Set(),
     problems = {};
@@ -30,6 +40,8 @@ export function counter() {
       assert(!seen.has(source), source);
       seen.add(source);
       const keys = new Set(issues.filter(Boolean));
+      assert(!allSources.has(source), "Repeated across campaigns: " + source);
+      allSources.set(source, keys);
       if (keys.size) affected++;
       for (const key of keys) problems[key] = (problems[key] ?? 0) + 1;
     },

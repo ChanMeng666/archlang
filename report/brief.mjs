@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, unlinkSync, rmdirSync } from "node:fs";
 import { runCli } from "../src/cli/run.ts";
-import { validateIntent } from "../src/index.ts";
+import { validateIntent } from "../dist/index.js";
 import { counter, random, plan, cli, read } from "./common.mjs";
 
 const rand = random(2305),
@@ -225,5 +225,5 @@ for (const s of [raw, add(""), add(" width 900")]) {
 }
 console.log("K", cli("validate report/broken.arch --intent report/zero.json").intent);
 console.log("K score", cli("score report/broken.arch --brief report/zero.json"));
-console.log("L", cli("score report/window.arch --brief report/only.json").subscores);
-console.log("no site", cli("validate report/window.arch --intent report/site.json").intent.scope);
+console.log("L", cli("score report/only.arch --brief report/only.json").subscores);
+console.log("no site", cli("validate report/only.arch --intent report/site.json").intent.scope);

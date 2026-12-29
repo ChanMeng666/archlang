@@ -1,6 +1,16 @@
 # Intent and plan audit
 
-Base `f405442b7e857c0c6115d27964a78286b5cf5f1a` from origin/main. Node 24.22.3 on Linux. All drawings and briefs here are synthetic. No live evaluator, services or external plans. CLI excerpts below retain relevant fields, with JSON whitespace condensed. From the repository root, run `npm ci`, `npm run build`, then the scripts below. Append `--full` to see the complete JSON from the CLI replays.
+At `f405442b7e857c0c6115d27964a78286b5cf5f1a` on Linux with Node 24.22.3, five issues can produce a false proof or reverse a requirement. The direct proof API double-counts a multi-purpose room (A). A 0.1 mm translation changes two area verdicts (D). Three hard keep checks can pass below the required precision (F, G, H). The other new findings concern feedback and scoring. The expectation and display checks agreed with the independent counts.
+
+All drawings and briefs here are synthetic. No live evaluation, services or external plans were used. CLI excerpts retain relevant fields with whitespace condensed. From the repository root, run the following to reproduce the full audit, including a duplicate-input check across all six scripts.
+
+```sh
+npm ci
+npm run build
+node --import tsx report/run.mjs
+```
+
+Append `--full` to print the complete JSON from the reduced CLI replays. Run any one row below after building to reproduce just that campaign. The random generator is a 32-bit linear congruential generator in [common.mjs](report/common.mjs). Controls are checked with assertions. Observed differences are counted so a future fix can reduce the reported totals.
 
 ## Counts and scope
 
@@ -15,9 +25,9 @@ Base `f405442b7e857c0c6115d27964a78286b5cf5f1a` from origin/main. Node 24.22.3 o
 | `node --import tsx report/brief.mjs` | 2305 | 416 | 139 | J 43, K 64, L 32 |
 | `node report/follow.mjs` | 2306 | 224 | 128 | M 64, N 64 |
 
-A plan is a distinct generated input drawing in a seeded campaign. The counts exclude reductions, controls made by editing an already counted drawing, reruns and exploratory probes. Affected means at least one confirmed discrepancy on the original or its prescribed follow-up. A legitimate brief miss alone is never an issue. The generators deliberately concentrate on boundaries and ambiguous inputs. These proportions do not estimate field prevalence.
+A plan is a distinct generated source across all campaigns. Each campaign checks the requirements it generates. The counts exclude reductions, controls made by editing an already counted drawing, reruns and exploratory probes. Affected means at least one confirmed discrepancy on the original or its prescribed follow-up. A legitimate brief miss alone is never an issue. The generators deliberately concentrate on boundaries and ambiguous inputs. These proportions do not estimate field prevalence.
 
-Findings are grouped by cause across commands and sorted by impact. P1 means a false proof or wrong gate, P2 a wrong corrective action, partial score or diagnostic, P3 a reporting discrepancy. Card comparisons use [cards.md](docs/plans/product-roadmap/cards.md) at the base revision, including completed cards. Related work is distinguished from an existing report of the same defect.
+Findings are grouped by cause across commands and sorted by impact. P1 means a false proof or wrong gate, P2 an incorrect corrective action, assertion score or diagnostic, P3 a reporting discrepancy. Card comparisons use [cards.md](docs/plans/product-roadmap/cards.md) at the base revision, including completed cards. Related work is distinguished from an existing report of the same defect.
 
 ## Confirmed
 
@@ -64,7 +74,7 @@ Each brief applies the same bound to room a and to the total. The script also re
 | min 6.010301 | exit 2, 1/3, score 0.3333, `E_INTENT_ROOM_AREA` and `E_INTENT_TOTAL_AREA` | exit 0, 3/3, score 1 |
 | max 6.0103 | exit 0, 3/3, score 1, `violations: []` | exit 2, 1/3, score 0.3333 |
 
-The exit column refers to validate. Score exits 0. The minimum diagnostic says `total 6.0103 m² outside [6.010301, ∞] (floor)`. Exact arithmetic gives 2000.1 × 3005 = 6,010,300.5 mm². [The intent contract](docs/intent.md#the-shape) says “An exact half mm² rounds up.” The correct value is 6,010,301 mm². The 54 affected draws each failed both ways, counted once. All 512 independent size checks passed.
+Exit codes in the table refer to validate. Score exits 0. The minimum diagnostic says `total 6.0103 m² outside [6.010301, ∞] (floor)`. Exact arithmetic gives 2000.1 × 3005 = 6,010,300.5 mm². [The intent contract](docs/intent.md#the-shape) says “An exact half mm² rounds up.” The correct value is 6,010,301 mm². The 54 affected draws each failed both ways, counted once. All 512 independent size checks passed.
 
 `src/describe/rooms.ts` (`roomSummaries`) builds `floor_polygon` from `src/geometry/room-ring.ts` (`roomCorners`, `roomRing`). The right edge becomes 2000.1999999999998. `src/intent.ts` (`ringAreaMm2`, `exactRoomMm2`, `exactRoomArea`, `exactTotalFloorArea`) preserves that error in the decimal calculation before rounding. **No exact duplicate found.** RM9.671 and RM9.651 are related completed area cards. Neither lists this translation-dependent half-mm² case. RM9.605 is about net aggregation.
 
@@ -124,6 +134,12 @@ Run `node dist/cli.js validate report/fixed.arch --strict --json`.
 
 Exit 2 due to `W_ROOM_DISCONNECTED` and `W_NO_ENTRANCE` only. The row reports `"keep":"fixed a.right at 2000.2","grade":"hard","holds":true,"residual_mm":0`.
 
+With walls and a door to remove the unrelated warnings, the same hard keep passes strict validation with exit 0 and `"summary":"no warnings"`. Expect exit 2.
+
+```sh
+sed '/  keep/i\  walls from rooms exterior 100 partition 100\n  door on a.bottom at center width 800' report/fixed.arch | node dist/cli.js validate - --strict --json
+```
+
 Grid is off. Exact x + width = 2000.2. Subtracting the unsnapped 2000.1995 gives +0.0005 mm, which becomes +0.001 mm. Expect `holds:false` and an additional `W_KEEP_VIOLATED`. [The language reference](docs/language-reference.md) says “the keep's own `<mm>` is never snapped” and specifies sign-symmetric residual rounding.
 
 `src/keep-measure.ts` (`readLine`, `measureFixed`, `diffH`, `decimalDifference`) forms x + width as 2000.1999999999998. Decimal subtraction starts from that value. **No duplicate found.** RM9.683 lists equal-looking printed values on other forms. This fixed verdict itself is wrong. D involves the polygon area calculation, which this path never reads.
@@ -143,7 +159,7 @@ node dist/cli.js score report/edge.arch --brief report/edge.json --json
 
 Both list `E_INTENT_INFEASIBLE` before `E_INTENT_TOTAL_AREA`. Validate exits 2 with `"satisfied":2,"total":3`. Score exits 0 with `"score":0.6667`. The proof says `1 "bedroom" × at least 1.01 m² = 1.01 m² of rooms, above the total floor area of at most 1 m²`.
 
-Keep the total-area failure, fraction and exits. Omit the proof and its relaxation prompt. [An impossible brief](docs/intent.md#an-impossible-brief) requires “more than 0.005 m² per room it counts plus 0.005 m²”. Exactly 1.01 − 1 = 0.010 m² equals the one-room allowance. In JavaScript that subtraction is 0.010000000000000009. This is a proof-policy breach, not evidence that these exact bands have a solution.
+Keep the total-area failure, fraction and exits. Omit the proof and its relaxation prompt. [An impossible brief](docs/intent.md#an-impossible-brief) requires “more than 0.005 m² per room it counts plus 0.005 m²”. Exactly 1.01 − 1 = 0.010 m² equals the one-room allowance. In JavaScript that subtraction is 0.010000000000000009. The exact bands still conflict. This issue is confined to the threshold for reporting a proof.
 
 `src/intent-feasibility.ts` (`slackM2`, `exceeds`, `proveInfeasible`) and `src/intent.ts` (`validateIntent`, `infeasibleViolation`). **No duplicate found.** RM9.3 is the original feature. RM9.651 and RM9.671 cover area display and measurement, separate from this proof threshold.
 
@@ -199,7 +215,7 @@ The witness gives `summary: "no warnings"` and `unresolved: []`. The wall ends a
 
 ### J · P2 · The suggested window statement does not parse
 
-[Plan](report/window.arch) and [brief](report/window.json) requiring one window in a
+[Plan](report/window.arch) and [brief](report/window.json) requiring one window in room `a`
 
 ```arch
 plan "P" {
@@ -219,7 +235,7 @@ The first command exits 2 with `E_INTENT_NO_WINDOW`. The script repeats it over 
 Add a window to the "a" room — e.g. `window on <wall> at <pos>` (only 0 window(s) in room(s) matching "a" (needed 1)).
 ```
 
-Filling both slots gives `window on a.top at center`. Exit 2, `E_PARSE`, `` This window has no `width <mm>`: expected "width" but found "}" ``. With `window on a.top at center width 900`, exit 0, no intent misses. The text should include the mandatory width. The witness leaves 1050 mm at either end of the 3000 mm run.
+Filling both slots gives `window on a.top at center`. Exit 2, `E_PARSE`, `` This window has no `width <mm>`: expected "width" but found "}" ``. With `window on a.top at center width 900`, exit 0, no intent misses. The [window grammar](docs/language-reference.md#window) requires `width <mm>` after the position. The witness leaves 1050 mm at either end of the 3000 mm run.
 
 `src/intent.ts` (`feedbackForViolation`, `E_INTENT_NO_WINDOW`). **No duplicate found.** RM9.569 concerns daylight eligibility. The count is right here, the sample edit is incomplete.
 
@@ -268,13 +284,13 @@ node report/follow.mjs
 
 The script checks three variants over stdin. All exit 0 because reachability is advisory. Initially 0/1, `E_INTENT_UNREACHABLE`. The message says `Add interior doors to connect the unreachable room(s) to the rest of the plan` and identifies `no way into storey(s): 1`. Adding `door between b and c at center width 800` upstairs gives the same 0/1 and advice. Adding `door on c.top at center width 800` there as well gives 1/1.
 
-There is only one possible interior room pair upstairs. Even its complete graph has no path from a. [Reachability](docs/intent.md#the-shape) requires “its own exterior door, or a stair/lift/escalator from a room you can reach”. First advise a valid arrival, then connect rooms on that storey. The exterior door is a graph control, not a recommendation for construction.
+There is only one possible interior room pair upstairs. Even its complete graph has no path from a. [Reachability](docs/intent.md#the-shape) requires “its own exterior door, or a stair/lift/escalator from a room you can reach”. First advise a valid arrival, then connect rooms on that storey. The exterior door tests only how the graph models an arrival.
 
 `src/intent.ts` (`checkOne`, `feedbackForViolation`). The former distinguishes a cut-off storey, the latter always recommends interior doors. **No duplicate found.** RM9.671 concerns building-wide reachability counts. Here the reachability verdict is correct.
 
 ### N · P2 · The CLI describes a conditional area proof as forbidding every edit
 
-[Plan](report/shared.arch) and [brief](report/shared.json) with two 12 m² floors and a 21 m² total cap
+[Plan](report/shared.arch) and [brief](report/shared.json) with two rooms of at least 12 m² each and a 21 m² total cap
 
 ```arch
 plan "P" {
@@ -296,16 +312,13 @@ The disjoint lower bound of 24 is correct for the first drawing. The second draw
 
 ### L · P3 · Unasked score dimensions appear perfect
 
-[Plan](report/window.arch) and [area-only brief](report/only.json)
+[Plan](report/only.arch) and [area-only brief](report/only.json)
 
 ```arch
-plan "P" {
-  room id=a at (0,0) size 3000x4000
-  walls from rooms exterior 200 partition 100
-}
+plan "P" { room id=a at (0,0) size 3000x4000 }
 ```
 
-Run `node dist/cli.js score report/window.arch --brief report/only.json --json`. Exit 0, `"subscores":{"rooms":1,"labels":1,"area":1,"adjacency":null}`.
+Run `node dist/cli.js score report/only.arch --brief report/only.json --json`. Exit 0, `"subscores":{"rooms":1,"labels":1,"area":1,"adjacency":null}`.
 
 Only total area is asserted. 3000 × 4000 mm gives 12 m² against a cap of 20. The overall 1/1 and area subscore are correct. [The CLI contract](docs/intent.md#from-the-cli) says “a dimension the brief never asserts is `null`”. Read literally, rooms and labels should both be null, like adjacency.
 
@@ -332,7 +345,6 @@ The shorter interval is 2500.0004 mm. The raw shortfall of 0.0002 mm rounds to z
 
 `src/keep-clear.ts` (`clearSpan`) and `src/keep-measure.ts` (`measureMinClear`) subtract separately quantized values. **Duplicate of RM9.683, second bullet.** Included once in affected counts and excluded from new issues.
 
-
 ## Additional checks and controls
 
 The keep campaign includes 128 draws each for a six-keep combination (align, equal width and depth, offset, fixed centre and on axis), two-level stacked edges and a walled clear span compared separately with the brief. These ordinary integer cases agreed. Further draws target site ratio, setback and submillimetre boundaries. Each generated row is also cross-checked against the number of hard keep warnings.
@@ -346,4 +358,4 @@ A further 96 drawings vary the grade of an offset from a room edge to a box cent
 ## Unconfirmed and excluded from the totals
 
 - **Mixed-use surplus room (possible P1 under a stricter reading).** [Plan](report/policy.arch) and [brief](report/policy.json). Run `node dist/cli.js validate report/policy.arch --intent report/policy.json --json`. Two rooms, one `uses bedroom`, one `uses kitchen hall`. Requested count 1 with a bedroom. Exit 0, 2/2, `scope.holds:true`, `subscores.rooms:0.5`. “Pure circulation” in docs/intent.md would exclude the kitchen and fail `/rooms`. However, eval/rubric.md lines 56–58 explicitly allow `uses hall`. `src/intent-concepts.ts` (`isCirculationRoom`) and `src/intent.ts` (`checkOne`) follow that broader definition. Related to RM9.684 and the explicit deferral of stricter counting in [room-matching.md, decision D](docs/plans/product-roadmap/design/room-matching.md). No separate defect claimed.
-- **Missing site (possible P3 wording gap).** [Plan](report/window.arch) and [brief](report/site.json). Run `node dist/cli.js validate report/window.arch --intent report/site.json --json`. Exit 2, `scope.unmet` names `/roomsInclude/0/windows` with `E_INTENT_NO_SITE` but `scope.unmeasured:[]`. The street direction has no value. The broad wording in docs/intent.md suggests listing the path there too. `src/intent.ts` (`intentScope`, `IntentScope.unmeasured`) limits that list to `E_INTENT_UNMEASURED`. No duplicate found. The refusal itself is correct.
+- **Missing site (possible P3 wording gap).** [Plan](report/only.arch) and [brief](report/site.json). Run `node dist/cli.js validate report/only.arch --intent report/site.json --json`. Exit 2, `scope.unmet` names `/roomsInclude/0/windows` with `E_INTENT_NO_SITE` but `scope.unmeasured:[]`. The street direction has no value. The broad wording in docs/intent.md suggests listing the path there too. `src/intent.ts` (`intentScope`, `IntentScope.unmeasured`) limits that list to `E_INTENT_UNMEASURED`. No duplicate found. The refusal itself is correct.
