@@ -2,7 +2,7 @@
 import { link } from "../src/import.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { expect, it } from "vitest";
-import { impact, parse, sanitizeConfig } from "../src/index.js";
+import { describe, impact, parse, sanitizeConfig } from "../src/index.js";
 import { BindingChanges, type BindingSide } from "../src/impact-bindings.js";
 import { ScopeTrace } from "../src/scope-trace.js";
 import type { Expr } from "../src/expr.js";
@@ -162,4 +162,18 @@ it("copies deep config in key order and drops only active references", () => {
   for (let i = 0; i < 10000; i++) cursor = (cursor as { nested: unknown[] }).nested[0];
   expect(cursor).toBe("");
   expect(deep.diagnostics.map((d) => d.code)).toEqual(["W_SANITIZED_CONFIG"]);
+});
+
+it("reads static component calls even behind an untaken branch", () => {
+  for (const n of [2, 4000]) {
+    const defs = Array.from({ length: n }, (_, i) => `component C${i}() { C${(i + 1) % n}() }`).join("\n");
+    const src = plan(`${defs}
+if false { C0() }
+let w = 1000
+room id=r at (0,0) size w x 1000
+keep fixed r.right at 1000`);
+    expect(describe(src, { facts: ["depends"] }).depends?.keeps).toMatchObject([
+      { targets: ["r.right"], constrains: ["w"] },
+    ]);
+  }
 });

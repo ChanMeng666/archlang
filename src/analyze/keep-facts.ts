@@ -506,37 +506,47 @@ function sourceReads(plan: PlanNode, live: ReadonlySet<string>): SourceReads {
     here.set(def, body);
     return { body, made: true };
   };
-  const follow = (
-    calls: readonly [Call, ReadonlySet<string>][],
-    from: Body | undefined,
-    map: Components,
-    path: string,
-  ): void => {
-    for (const [s, conds] of calls) {
-      const def = map.get(s.name);
-      if (s.kind === "place") {
-        const to = path ? `${path}.${s.alias}` : s.alias;
-        if (!live.has(to)) continue;
-        const at: Written = places.get(to) ?? new Map();
-        note(at, from, [...conds, ...namesIn([s.at.x, s.at.y, ...s.args])]);
-        places.set(to, at);
-        if (!def) continue;
-        const { body, made } = bodyOf(to, def);
-        placed.set(to, body);
-        if (made) follow(callsOf.get(def) ?? [], body, def.scope ?? map, to);
-      } else if (def) {
-        const { body, made } = bodyOf(path, def);
-        note(body.calls, from, conds);
-        for (const [i, p] of def.params.entries()) {
-          const args: Written = body.args.get(p) ?? new Map();
-          note(args, from, namesIn([s.args[i]]));
-          body.args.set(p, args);
-        }
-        if (made) follow(callsOf.get(def) ?? [], body, def.scope ?? map, path);
+  interface Frame {
+    calls: readonly [Call, ReadonlySet<string>][];
+    next: number;
+    from: Body | undefined;
+    map: Components;
+    path: string;
+  }
+  // Resume the caller at its next call after the new (path, definition)
+  // body. Calls in a branch that did not expand still contribute reads.
+  const stack: Frame[] = [{ calls: rootCalls, next: 0, from: undefined, map: plan.components, path: "" }];
+  while (stack.length) {
+    const frame = stack[stack.length - 1]!;
+    const call = frame.calls[frame.next++];
+    if (!call) {
+      stack.pop();
+      continue;
+    }
+    const { from, map, path } = frame;
+    const [s, conds] = call;
+    const def = map.get(s.name);
+    let to = path;
+    if (s.kind === "place") {
+      to = path ? `${path}.${s.alias}` : s.alias;
+      if (!live.has(to)) continue;
+      const at: Written = places.get(to) ?? new Map();
+      note(at, from, [...conds, ...namesIn([s.at.x, s.at.y, ...s.args])]);
+      places.set(to, at);
+    }
+    if (!def) continue;
+    const { body, made } = bodyOf(to, def);
+    if (s.kind === "place") placed.set(to, body);
+    else {
+      note(body.calls, from, conds);
+      for (const [i, p] of def.params.entries()) {
+        const args: Written = body.args.get(p) ?? new Map();
+        note(args, from, namesIn([s.args[i]]));
+        body.args.set(p, args);
       }
     }
-  };
-  follow(rootCalls, undefined, plan.components, "");
+    if (made) stack.push({ calls: callsOf.get(def) ?? [], next: 0, from: body, map: def.scope ?? map, path: to });
+  }
   const bodyAt: SourceReads["bodyAt"] = (path, key) => {
     const def = key === undefined ? undefined : defOf.get(key);
     return (def && bodies.get(path ?? "")?.get(def)) ?? (path ? placed.get(path) : undefined);
