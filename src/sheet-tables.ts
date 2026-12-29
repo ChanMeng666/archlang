@@ -597,18 +597,27 @@ export function legendEntries(
   zones: readonly ZoneFillRow[] = [],
 ): LegendEntry[] {
   const out: LegendEntry[] = [];
-  // Key by the original printed name, even after expanding the first of three or more matches.
-  chargeSteps(hatches.length);
-  const first = new Map<string, LegendEntry>();
+  // No two distinct numbers can collapse unless at least one lost digits.
+  let rounded = false;
+  const short = (n: number) => {
+    const s = fmt2(n);
+    if (Number(s) !== n) rounded = true;
+    return s;
+  };
   for (const h of hatches) {
-    const name = hatchName(h, text);
-    const row: LegendEntry = { kind: "material", key: hatchId(h), name, hatch: h };
-    const prior = first.get(name);
-    if (prior) {
-      prior.name = hatchName(prior.hatch!, text, plainDigits);
-      row.name = hatchName(h, text, plainDigits);
-    } else first.set(name, row);
-    out.push(row);
+    out.push({ kind: "material", key: hatchId(h), name: hatchName(h, text, short), hatch: h });
+  }
+  if (rounded && out.length > 1) {
+    chargeSteps(out.length);
+    // Keep the original key even after expanding the first of three or more matches.
+    const first = new Map<string, LegendEntry>();
+    for (const row of out) {
+      const prior = first.get(row.name);
+      if (prior) {
+        prior.name = hatchName(prior.hatch!, text, plainDigits);
+        row.name = hatchName(row.hatch!, text, plainDigits);
+      } else first.set(row.name, row);
+    }
   }
   // After the patterns: one row per board size, joint and direction.
   for (const b of boards) {

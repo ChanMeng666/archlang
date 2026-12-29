@@ -327,7 +327,7 @@ describe("legend — derived closed-form from what the drawing paints", () => {
     }
   });
 
-  it("holds every digit of expanded names and charges before reading the hatch list", () => {
+  it("holds every digit of expanded names and charges before indexing shortened labels", () => {
     const scene = sceneOf(`plan "Long scales" {
       legend
       wall exterior thickness 200 material brick scale 1.001234567890123 { (0,0) (5000,0) }
@@ -341,6 +341,16 @@ describe("legend — derived closed-form from what the drawing paints", () => {
     }
     const spent = withStepMeter(MAX_EVAL_STEPS - 1, () => legendEntries(scene.hatches, []));
     expect("signal" in spent).toBe(true);
+  });
+
+  it("keeps exact labels off the extra step budget and expands a match with an exact scale", () => {
+    const spec = (scale: number) => ({ material: "brick", scale, angle: 90 });
+    const exact = withStepMeter(MAX_EVAL_STEPS, () => legendEntries([spec(1), spec(1.5)], []));
+    expect("value" in exact).toBe(true);
+    expect(legendEntries([spec(1.5), spec(1.501)], []).map((e) => e.name)).toEqual([
+      "brick x1.5 @90°",
+      "brick x1.501 @90°",
+    ]);
   });
 
   it("prints both factors in full when rounded scales and angles collide", () => {
