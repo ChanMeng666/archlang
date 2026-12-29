@@ -58,7 +58,7 @@
  * A helper moves here verbatim on its second caller.
  */
 
-import { distanceBetween, midpointOf, pointAt, rectangle } from "../geometry/coordinates.js";
+import { distanceBetween, midpointOf, pointAt, rectangle, translated } from "../geometry/coordinates.js";
 import type { Point } from "../ast.js";
 import { rectRing } from "../geometry/polygon.js";
 import {
@@ -71,7 +71,7 @@ import {
   jambsFit,
   spanArc,
 } from "../geometry/arc.js";
-import { offCurve } from "../geometry.js";
+import { normal, offCurve } from "../geometry.js";
 import { MODEL_RANGE_MM } from "../num-format.js";
 import type { LineWeight, PathEdge, PathLoop, RenderSizes, SceneNode, ScenePrim } from "../scene.js";
 import { weightWidth } from "../scene.js";
@@ -646,6 +646,30 @@ export function openingCover(
   if (!arc || !(arc.r > h) || offCurve(seg, at) || !jambsFit(arc, width, seg.thickness, jambs)) return null;
   const on = (rho: number) => arcOpeningSpan(arc, at, width, jambHalf(arc, width, jambs, rho));
   return { t: "path", loops: [spanSectorLoop(on(arc.r + h), arc.r + h, arc.r - h, on(arc.r - h))] };
+}
+
+/**
+ * Unpainted cover for both doors and cased openings. Joinery cuts through the
+ * full wall, so the tangent rectangle stops at its faces. The ASCII backend
+ * locates a passage from this primitive even though it leaves no visible ink.
+ * An annotation always reads the tangent rectangle, including on a curved host.
+ */
+export function passageCover(
+  seg: { arc?: Arc; thickness: number },
+  { at, width, jambs }: { at: Point; width: number; jambs?: JambForm },
+  d: Point,
+  curved: boolean,
+): ScenePrim {
+  const sector = curved && openingCover(seg, at, width, jambs);
+  if (sector) return sector;
+  const n = normal(d);
+  const h = seg.thickness / 2;
+  const left = translated(at, d, -width / 2);
+  const right = translated(at, d, width / 2);
+  return {
+    t: "polygon",
+    pts: [translated(left, n, h), translated(right, n, h), translated(right, n, -h), translated(left, n, -h)],
+  };
 }
 
 /**
