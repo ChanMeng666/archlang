@@ -8,9 +8,11 @@
 
 I merged .691 then .708 on detached HEAD from the pinned main. Both merges were clean. The resulting Git tree is `f390d7b111953b106261e7bf05b83bc1ced43cdb`. The delivery branch has main's product code. Only the audit lives here.
 
+**Release recommendation.** Hold the two changes for G2, G1 and W1. The merged build can invent an entrance, remove a real one, and delete an authored comment during automatic loop conversion. The two entrance errors also change daylight credit for glazed doors. The checks below distinguish the six findings from one known duplicate and one undecided tie.
+
 ## Reproduction
 
-Use Node 24 (run here on Linux with 24.22.3 and npm 11.19.1). From this branch with the three commits available, use fresh sibling paths. All inputs are synthetic. Seed 32 is fixed, and the targeted cases are exhaustive over the listed choices.
+Use Node 24 (run here on Linux with 24.22.3 and npm 11.19.1). From this branch with the three commits available, use fresh sibling paths. The reproductions use original synthetic plans. The separate corpus check only compares local files. Seed 32 is fixed, and the targeted cases are exhaustive over the listed choices.
 
 ```sh
 git worktree add --detach ../hunt32-merged f405442b7e857c0c6115d27964a78286b5cf5f1a
@@ -25,7 +27,7 @@ npm ci && npm run build
 node --import tsx report/contacts.mjs
 ```
 
-For each key below, substitute it for `G1-1000-door` in these commands. The script prints both versions, selecting fields from `describe`, `lint`, `buildingLight` and the table in the actual SVG. `--source` emits the complete .arch. The CLI commands check the merged result. Omit unrelated warnings when comparing the excerpts.
+For each G1–G3 key below, substitute it for `G1-1000-door` in these commands. The script prints both versions, selecting fields from `describe`, `lint`, `buildingLight` and the table in the actual SVG. `--source` emits the complete .arch. The CLI commands check the merged result. Omit unrelated warnings when comparing the excerpts.
 
 ```sh
 key=G1-1000-door
@@ -38,11 +40,11 @@ done
 
 ## Deduplication
 
-I checked `docs/plans/product-roadmap/cards.md` on the pinned tree. RM9.691 covers missing wall-face contacts. RM9.704 concerns physical obstructions and junction warnings, RM9.705 concerns light through a neighbouring partition and corner orientation, and RM9.707 concerns enclosure. RM9.708 covers lost CR-only statements and tabs in `finish`. I group effects of the same decision across opening types, the graph, lint and the table. An existing discrepancy in main is identified separately. P1 means the reported route or model can be materially wrong. P2 means a narrower inconsistency or a source fidelity failure.
+I checked `docs/plans/product-roadmap/cards.md` on the pinned tree. RM9.691 covers missing wall-face contacts. RM9.704 concerns physical obstructions and junction warnings, RM9.705 concerns light through a neighbouring partition and corner orientation, and RM9.707 concerns enclosure. RM9.708 covers lost CR-only statements and tabs in `finish`. I group effects of the same decision across opening types, the graph, lint and the table. An existing discrepancy in main is identified separately. P1 means a materially wrong route or silent loss of authored content. P2 means a narrower inconsistency or a source fidelity failure.
 
 ## Results
 
-2,378 distinct synthetic .arch inputs, counted once across runs and interfaces. **42 show a confirmed discrepancy**, including 3 already tracked by RM9.705. There are **six distinct findings** after removing that duplicate. The first three batches include deliberately failing cases, so the rate is not a prevalence estimate.
+**2,558 distinct .arch inputs, 44 with confirmed discrepancies.** There are 2,406 synthetic inputs and 152 corpus controls. Three of the 44 reproduce an existing card. The remaining **41 inputs reduce to six findings**. This includes main comparisons where only a subset of the failing layouts regressed. The inputs deliberately include counterexamples, so these counts do not estimate prevalence.
 
 | Replay with `node --import tsx` | Inputs | Affected | Scope |
 | --- | ---: | ---: | --- |
@@ -50,22 +52,30 @@ I checked `docs/plans/product-roadmap/cards.md` on the pinned tree. RM9.691 cove
 | `report/comments.mjs` | 4 | 4 | W1 |
 | `report/sweep.mjs` | 2,217 | 3 | all 1,101 integer thicknesses, only RM9.705 mismatches |
 | `report/edges.mjs` | 20 | 8 | G4, W2 |
-| `report/writers.mjs --all` | 110 | 0 | 220 source-edit paths, subject to the output contracts below |
+| `report/writers.mjs --all` | 132 | 0 | 264 source-edit paths, subject to the output contracts below |
+| `report/variants.mjs` | 6 | 2 | G1 and G2 glazing, four unconfirmed U1 inputs |
+| `report/corpus.mjs` | 152 | 0 | 153 repository files, one byte-identical duplicate |
 
-The 652 thin sweep cases and four thin G4 controls have zero byte changes in SVG, serialized describe and lint against main. The sweep makes independent rectangular range and aperture tests before loading observations. It uses 21 detailed wall sections plus seeded fill, centreline, flush, just inside and outside, end offsets −1 to +451, both corners, a 1050 mm high low wall alongside a full partition, and a three-room junction. Of all sweep plans 843 change at least one output. Expected wall-face recoveries are not failures. At a three-room gap the sweep records the window result without asserting a unique owner.
+The table counts distinct source inputs across replays and interfaces. It excludes generated outputs, intermediate edits and the artifact-only checks below. A stricter audit counting **every** difference on otherwise untouched lines, including a new final break and LF in repair previews, flags **61** inputs, explained at the end.
+
+**Thin walls.** 652 sweep cases, four G4 controls and 142 corpus plans with all walls below 400 mm give **zero changes in 798 comparisons** of SVG, serialized `describe` and `lint` against main. The corpus pass also compared compilation errors. All 152 distinct inputs compiled on both revisions and no corpus output changed. These are differential controls only. No repository plan is used as a reproduction.
+
+The sweep calculates expected rectangular contacts and aperture overlaps before reading observations. It uses 21 detailed sections plus seeded fill, centreline, flush, just inside and outside, end offsets −1 to +451, both corners, a 1050 mm high low wall alongside a full partition and a three-room junction. Of the 2,217 plans, 843 change at least one output. Expected recoveries are excluded from the failure count. At a three-room gap the sweep reads the window result without asserting a unique owner.
 
 ### Write checks and limits
 
-`report/writers.mjs` runs the CLI dispatcher against real files and the local MCP server via the SDK. It checks LF, CRLF, CR and two LF/CRLF patterns, each with and without a final break, Unicode comments and blanks. It compares surviving lines including terminators, checks write hashes where returned, recompiles both passes, checks the semantic edits against LF controls and verifies unchanged SVG for layout-preserving operations. `--all` prints escaped sources, both results and status. Otherwise it prints exceptions and totals.
+`report/writers.mjs` runs the CLI dispatcher against real files and the local MCP server via the SDK. It checks LF, CRLF, CR, two LF/CRLF patterns and a mix with a bare CR inside a comment. With LF present the bare CR is comment data. Every layout includes Unicode comments and a blank, both with and without a final break. It compares surviving lines including terminators, checks write hashes where returned, recompiles both passes, compares SVG, summary, diagnostics and lint to LF controls, and verifies unchanged SVG for layout-preserving operations. `--all` prints escaped sources, both results and status. Otherwise it prints exceptions and totals.
 
-- CLI `fmt --write` plus stdin, `finish` (both, each stage and reissue), `fix` (loop, inline-let, extract-let, relative-room), `repair -o`, `reroll --write`, `transform --scale 2` and `edit`. MCP `fmt`, `finish`, `fix`, `repair`, `reroll` and `edit`. MCP returns text or edits. The script applies reroll spans in reverse order.
+- CLI `fmt --write` plus stdin, `finish` (both, each stage and reissue), `fix` (loop, inline-let, extract-let, relative-room), `repair -o`, `reroll --write`, `transform --scale 2` and `edit`. MCP `fmt`, `finish`, `fix`, `repair`, `reroll` and `edit`. CLI edit and MCP return text or edits. The script applies reroll spans in reverse order.
 - On the ordinary fixtures, repeatable edits settle on pass two with no changes, zero passes or no suggestions. Repeating the three named refactors returns `name-taken`, `unknown-name` or `unsupported-shape`. Reusing the original edit hash returns `changed-draft`. These leave the text alone. Scaling twice intentionally multiplies dimensions twice. The independent width check is 3200 → 6400 → 12800.
+- `node --import tsx report/outputs.mjs` reuses four inputs. Two runs of `compile`, `batch`, `preview` and the initial render of `watch` leave the source intact and produce identical artifacts. `md --in-place` keeps the fenced bytes and settles on its second run for LF, CRLF and mixed Markdown. A CR-only Markdown wrapper yields zero recognised blocks on both runs, so it does not exercise an edit. `new` and `import --from openplan3d` create identical compilable files in fresh destinations. They have no pre-existing .arch lines to preserve.
+- This was a local CLI and MCP audit on Linux. No live service, native Windows or VS Code session was involved.
 
 ## Confirmed findings
 
 ### P1 · G2 · A shallow room turns an internal connection into an entrance
 
-Run `G2-1000-door`, then `G2-1000-window` (replace `door` with `window`). Nine targeted cases include cased openings.
+Run `G2-1000-door`, then `G2-1000-window` (replace `door` with `window`). Nine targeted cases include cased openings. A tenth tests glazing via `node --import tsx report/variants.mjs`.
 
 ```arch
 plan "Test" {
@@ -81,11 +91,13 @@ schedule openings
 
 **Observed.** Main missed both rooms, reported `["exterior"]`, no entrance and W_NO_ENTRANCE. Merged reports `["exterior","b"]`, `ambiguous:false`, `entrances:["d"]`, b reachable, D01 `exterior / b`, W_ROOM_UNREACHABLE for a and no W_NO_ENTRANCE. With the window, main had null room and W01 `-`. Merged has room a, light `[["a","N"],["b","S"]]`, no windowless warning, yet W01 only `b`.
 
+**Glazing check.** Substitute `door id=d glazed_sliding on w at 3000 width 1800`. The entire span still connects two indoor floors. Main's glazed list is empty. Merged credits b with daylight and drops one W_HABITABLE_NO_WINDOW. `src/analyze/daylight.ts:otherLight` reads the false exterior endpoint.
+
 **Cause and cards.** In `src/analyze/connectors.ts`, `openingFloors` finds both, but `faceConnection` substitutes outside for the empty probe at +1000 and `connectorConnection` accepts the pair before consulting the nearer endpoint. `src/opening-schedule.ts:openingRows` reuses that pair. Related to RM9.691, distinct new false entrance. No matching card.
 
 ### P1 · G1 · A gap behind the first room removes the only entrance
 
-Run `G1-1000-door`. Six targeted cases cover doors and cased openings.
+Run `G1-1000-door`. Six targeted cases cover doors and cased openings. A seventh tests glazing via `node --import tsx report/variants.mjs`.
 
 ```arch
 plan "Test" {
@@ -101,6 +113,8 @@ schedule openings
 **Geometry.** The inside face y=500 is covered by a across all 900 mm. No floor at y=−500. Rooms b and c start 400 mm beyond that face. Their 100 mm gap cannot split the front room. Expect `["exterior","a"]`, no ambiguity, entrance d and D01 `exterior / a`. The gap condition in `docs/analysis.md` under `edges[].ambiguous` says “when the opening spans two rooms on one face and its centre falls in the gap between them.” Here the opening spans only a.
 
 **Observed.** Main got the pair and entrance right but already reported `straddles:["b","c"]`. Merged gives `doors[0].between:["a"]`, edge `["a",""]`, `ambiguous:true`, `entrances:[]`, no reachable room and D01 `a`. W_CONNECTOR_AMBIGUOUS and W_NO_ENTRANCE appear.
+
+**Glazing check.** Substitute `door id=d glazed_sliding on w at 3000 width 1800`. The door still faces the outside and lights a. Main credits a, merged gives it no light and a third W_HABITABLE_NO_WINDOW. `src/analyze/daylight.ts:otherLight` skips the ambiguous edge.
 
 **Cause and cards.** In `src/analyze/connectors.ts:connectorFaces` the +1000 probe is already behind a. `connectorConnection` uses that remote split to veto the pair despite the unique nearer floor. The new veto changes reachability. No matching card. Unlike RM9.704, no crossing partition is present.
 
@@ -120,7 +134,7 @@ plan "Test" {
 }
 ```
 
-**Expected.** The increment alone accounts for one deleted statement. The next two lines are outside it. Keep `"    # Leave clearance\r\r"` exactly once or decline. The column centres remain (0,0), (500,0), (1000,0). The comment-preservation invariant is explicit in `src/while-fix.ts` above `buildCandidateEdit` (“on its own line, or following the whole `while` is simply never touched”). A proof about the drawing cannot prove this byte invariant.
+**Expected.** The increment alone accounts for one deleted statement. The next two lines are outside it. Keep `"    # Leave clearance\r\r"` exactly once or decline. The column centres remain (0,0), (500,0), (1000,0). The comment-preservation invariant is explicit in `src/while-fix.ts` above `buildCandidateEdit` (“declines rather than silently drop it”). A proof about the drawing cannot prove this byte invariant.
 
 **Observed.** Main declines the CR rewrite (`passes:0`). Merged CLI reports `passes:1,wrote:true`, applicability `machine-applicable`. CLI and MCP both produce exactly `"plan \"Test\" {\r  for i in 0..3 {\r    column at (i * 500, 0) size 100x100\r  }\r}"`. Second pass has zero passes, CLI `wrote:false`. The SVG and semantic summary match, with W_WHILE_DEPRECATED gone. The comment and blank are gone too. All four layouts fail on merged. LF, CRLF and mixed already failed on main, so CR is the newly exposed loss.
 
@@ -199,7 +213,30 @@ window id=x on w at 330 width 300
 
 The host is horizontal, the room lies south and the window starts 5 mm clear of the inner return. Expect N. Both versions give W in the sweep for `windows[].facing` and daylight. `src/site.ts:windowFacingPage` favours the closer edge, 155 mm versus 175 mm. No change below 400 mm.
 
+## Unconfirmed · U1 · Equal spans can select a route by declaration order
+
+Run `node --import tsx report/variants.mjs` for the four U1 records. The same script emits the two glazed-door controls in G1 and G2.
+
+```arch
+plan "Tie" {
+wall id=w partition thickness 800 { (0,0) (6000,0) }
+room id=a at (0,0) size 3000x3000
+room id=b at (3000,0) size 3000x3000
+room id=c at (0,-3400) size 6000x3000
+door id=d on w at 3000 width 900
+schedule openings
+}
+```
+
+The positive side divides [2550,3450] exactly 450/450, or 400/400 after jamb insets. The negative face at −400 is entirely c. Main reports `["a","b"]` and `ambiguous:false`. Merged gives `["a","c"]`, or `["b","c"]` after swapping only the declarations of a and b. D01 follows that choice. Lint warns W_CONNECTOR_AMBIGUOUS even though the edge is usable. Extend c to the centreline by changing −3400 to −3000. Both versions now report `ambiguous:true`, and merged keeps only c.
+
+Potential P1 if the graph must withhold an equal tie. `src/analyze/connectors.ts:connectorConnection` applies the three-contact rule before extra face reach, while `roomOfFace` breaks equal lengths by source order. `docs/analysis.md` specifies greater coverage but leaves equal coverage open. `test/thick-wall-openings.test.ts` explicitly accepts the first room in the mixed layout. This is a policy question within RM9.691, excluded from confirmed counts. No separate card found.
+
+NEED-DECISION Should a 50/50 split remain ambiguous even when the third room touches only the face? I recommend withholding the route when geometry cannot distinguish the rooms.
+
 ## Observed contract differences, excluded from confirmed defect totals
 
-- Whole-file `fmt` and a changed `repair` add a final line ending to the closing brace on the ten unterminated matrix inputs. Main also terminates whole-file prints. No new loss of a statement. Source splices preserve EOF.
-- MCP `repair` returns an LF preview in all eight non-LF layouts. The CLI file write retains the source style. The language reference explicitly allows an LF repair preview. Four of these eight also lack a final newline. Counting these two behaviours as any byte difference on an otherwise untouched line adds 14 distinct matrix inputs.
+The formatting and preview behaviours below precede the branch. They remain visible under a strict byte check. Use `node --import tsx report/writers.mjs --all` and inspect the escaped `source`, `actual` and `second` fields of the named records.
+
+- Whole-file `fmt` and a changed `repair` add a final line ending after the closing brace in all twelve unterminated inputs for these two commands. For example, `fmt/disk/both/CR/none` ends in `"}"` (hex 7d) and comes back as 7d 0d. The second run leaves those bytes alone. This comes from the whole-file printer in `src/format.ts`. Source splices preserve EOF.
+- MCP `repair` returns an LF preview in all ten non-LF layouts. For example, `repair/mcp/both/CR/final` turns `"  units mm\r"` into `"  units mm\n"`. The CLI file write retains the source style. `packages/mcp/src/tools.ts:registerTools` returns the core repair text directly. The language reference explicitly allows an LF repair preview. Five of these ten also lack a final newline. Counting these two behaviours adds 17 distinct inputs without implying a new regression.

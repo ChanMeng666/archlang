@@ -4,7 +4,14 @@ import { writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { harness, roots, snapshot } from "./io.mjs";
 
-const layouts = { LF: ["\n"], CRLF: ["\r\n"], CR: ["\r"], mix: ["\n", "\r\n"], mix2: ["\r\n", "\r\n", "\n"] };
+const layouts = {
+  LF: ["\n"],
+  CRLF: ["\r\n"],
+  CR: ["\r"],
+  mix: ["\n", "\r\n"],
+  mix2: ["\r\n", "\r\n", "\n"],
+  all3: ["\n", "\r\n", "\r\n"],
+};
 const a = "  room id=a at (0, 0) size 3200x3500";
 const col = "  column at (5000, 3500) size 200x200";
 const cases = {
@@ -57,9 +64,10 @@ const cases = {
   transform: ["transform", ["--scale", "2"], [a, col]],
   edit: ["edit", [], [a, "  column at (100, 200) size 200x200"]],
 };
-const normalize = (s) => s.replace(/\r\n|\r/g, "\n");
+const normalize = (s) => s.replace(/\r\n$|\r$/, "\n");
 const counts = { inputs: 0, paths: 0, mcpPreviewLF: 0, addedEOF: 0, failures: 0 };
 const h = await harness(roots.merged);
+const reference = new Map();
 const survivors = (id, row, i, n) => {
   if (i === n - 1) return true;
   if (i < 4 || i === n - 2 || row === "    # row") return true;
@@ -121,7 +129,10 @@ async function exercise(id, cmd, flags, rows, via, only, reissue) {
   for (const [layout, breaks] of Object.entries(layouts))
     for (const eof of [true, false]) {
       const eol = (i) => breaks[i % breaks.length];
-      const lines = rows.map((r, i) => r + (i < rows.length - 1 || eof ? eol(i) : ""));
+      // With LF present a lone CR belongs to the comment. It must stay within that line.
+      const lines = rows.map(
+        (r, i) => (layout === "all3" ? r.replace("Keep α", "Keep\rα") : r) + (i < rows.length - 1 || eof ? eol(i) : ""),
+      );
       const source = lines.join("");
       const key = label + "/" + layout + "/" + (eof ? "final" : "none");
       if (via === "disk" && !only) counts.inputs++;
@@ -146,9 +157,9 @@ async function exercise(id, cmd, flags, rows, via, only, reissue) {
       if (id !== "transform" && a.text !== b.text) fail.push("second");
       const preview = via === "mcp" && id === "repair";
       const printed = id === "fmt" || id === "repair";
-      if (preview && layout !== "LF" && !a.text.includes("\r")) counts.mcpPreviewLF++;
+      if (preview && layout !== "LF" && !a.text.includes("\r\n") && a.text.includes("\n")) counts.mcpPreviewLF++;
       if (printed && !eof && /[\r\n]$/.test(a.text)) counts.addedEOF++;
-      const allLines = a.text.match(/[^\r\n]*(?:\r\n|\r|\n|$)/g);
+      const allLines = a.text.includes("\n") ? a.text.match(/[^\n]*(?:\n|$)/g) : a.text.match(/[^\r]*(?:\r|$)/g);
       let cursor = -1;
       for (const [i, line] of lines.entries()) {
         if (!survivors(id, rows[i], i, lines.length)) continue;
@@ -170,6 +181,13 @@ async function exercise(id, cmd, flags, rows, via, only, reissue) {
       const two = snapshot(h.core, b.text);
       if (id !== "transform") assert.deepEqual(two, one, key);
       if (!control) control = [one, two];
+      const firstKey = [id, only, layout, eof].join("/");
+      if (via === "disk") reference.set(firstKey, a.text);
+      else if (!preview && reference.get(firstKey) !== a.text) fail.push("CLI vs MCP");
+      const summary = (x) => JSON.stringify(x.desc, (k, v) => (k === "span" ? undefined : v));
+      if (summary(one) !== summary(control[0]) || summary(two) !== summary(control[1])) fail.push("LF describe");
+      if (JSON.stringify([one.codes, two.codes]) !== JSON.stringify(control.map((s) => s.codes)))
+        fail.push("LF diagnostics");
       if (one.svg !== control[0].svg || two.svg !== control[1].svg) fail.push("LF rendering");
       if (JSON.stringify([one.lint, two.lint]) !== JSON.stringify(control.map((s) => s.lint))) fail.push("LF lint");
       if (["fmt", "inline", "extract", "relative", "reroll", "fix"].includes(id) && before.svg !== one.svg)
