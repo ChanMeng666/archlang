@@ -5,6 +5,12 @@ import { dirname } from "node:path";
 import { expect, it, suite } from "vitest";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { type Suggestion, suggestResolved } from "../src/suggest.js";
+import type { ResolvedPlan } from "../src/ir.js";
+import type { Point } from "../src/ast.js";
+import { DEFAULT_TOL } from "../src/analyze/rooms.js";
+import { roomEdges } from "../src/geometry/room-ring.js";
+import { VERTEX_EPS } from "../src/geometry/polygon.js";
+import { segmentsOfWall } from "../src/geometry.js";
 import { nameOrId } from "../src/element-name.js";
 import { runArch } from "./helpers/cli.js";
 import { call, connect } from "../packages/mcp/test/helpers.js";
@@ -111,6 +117,48 @@ it("uses the actual wall line for an unnamed host, including near a parallel leg
   expect(describe(fixed).doors[0]!.between).toContain("a");
 });
 
+// Independent of the search: extend a covered interval from the first jamb
+// until no incident edge can extend it any further. A gap of any size matters.
+function checkDoorSpan(ir: ResolvedPlan, ids: string[], text: string) {
+  const door = ir.elements.at(-1)!;
+  if (door.kind !== "door" || !door.host || door.host.arc) throw new Error(text);
+  const host = door.host;
+  const axis = host.a.x === host.b.x ? "y" : "x";
+  const cross = axis === "x" ? "y" : "x";
+  const left = door.at[axis] - door.width / 2;
+  const right = door.at[axis] + door.width / 2;
+  type Side = { a: Point; b: Point };
+  const check = (edges: Side[], tol: number, who: string) => {
+    const sides = edges.filter(({ a, b }) => a[cross] === b[cross] && Math.abs(a[cross] - door.at[cross]) <= tol);
+    let end = left;
+    for (;;) {
+      let next = end;
+      for (const { a, b } of sides) {
+        if (Math.min(a[axis], b[axis]) <= end + VERTEX_EPS) next = Math.max(next, a[axis], b[axis]);
+      }
+      if (next === end) break;
+      end = next;
+    }
+    expect(end + VERTEX_EPS, `${text} extends beyond ${who}`).toBeGreaterThanOrEqual(right);
+  };
+  const wall = ir.walls.find((w) => w.id === host.wallId)!;
+  check(
+    segmentsOfWall(wall).filter((s) => !s.arc),
+    VERTEX_EPS,
+    wall.id,
+  );
+  for (const id of ids) {
+    if (id === "exterior") continue;
+    const room = ir.elements.find((e) => e.kind === "room" && e.id === id);
+    if (room?.kind !== "room") throw new Error(`${text} has no room ${id}`);
+    check(
+      roomEdges(room).filter((e) => e.t === "line"),
+      DEFAULT_TOL,
+      id,
+    );
+  }
+}
+
 // Pasting is deliberately confined to tests. The statement goes at the end of the
 // indicated storey so the added door/window is its last one, even with repeated ids.
 function checkPaste(src: string, h: Suggestion, text: string, world?: World, before = 0) {
@@ -125,14 +173,24 @@ function checkPaste(src: string, h: Suggestion, text: string, world?: World, bef
     expect(storey.windows.at(-1)?.room, text).toBe(h.roomId);
   } else {
     expect(storey.doors, text).toHaveLength(before + 1);
-    const { between } = storey.doors.at(-1)!;
+    const { between, straddles } = storey.doors.at(-1)!;
+    const c = h.candidates.find((c) => c.insertText === text)!;
+    expect(between, text).toHaveLength(2);
+    expect(straddles, text).toBeUndefined();
     if (h.code === "W_NO_ENTRANCE") {
-      const c = h.candidates.find((c) => c.insertText === text)!;
       const room = storey.rooms.find((r) => between.includes(r.id))!;
       expect(between, text).toEqual(["exterior", room.id]);
       expect(c.rationale, text).toContain(`opens "${nameOrId(room)}" to the outside`);
       if (c === h.candidates[0]) expect(room.id, text).toBe(h.roomId);
-    } else expect(between, text).toContain(h.roomId);
+    } else {
+      expect(between, text).toContain(h.roomId);
+      const other = between.find((id) => id !== h.roomId)!;
+      if (other === "exterior") expect(c.rationale, text).toContain("directly to the");
+      else expect(c.rationale, text).toContain(` to "${other}"`);
+    }
+    const result = resolvePlan(fixed, { world });
+    const ir = h.level === undefined ? result.ir! : result.levels.find((l) => l.level === h.level)!.ir;
+    checkDoorSpan(ir, between, text);
   }
   return fixed;
 }
@@ -142,12 +200,14 @@ suite("every tracked plan, including local imports and level blocks", () => {
   let invalid = 0,
     offered = 0,
     candidates = 0;
+  const interrupted: string[] = [];
   for (const file of files) {
     const src = readFileSync(file, "utf8");
     const world = makeNodeWorld(dirname(file));
     const resolved = resolvePlan(src, { world });
     if (!resolved.ir) invalid++;
     const hints = suggestResolved(src, resolved);
+    if (hints.incomplete) interrupted.push(file);
     if (hints.length) offered++;
     // One test per paste: chain30 alone gives 59 candidates.
     for (const h of hints) {
@@ -167,7 +227,8 @@ suite("every tracked plan, including local imports and level blocks", () => {
     expect(files.length).toBeGreaterThanOrEqual(703);
     expect(files.length - invalid).toBeGreaterThanOrEqual(690);
     expect(offered).toBeGreaterThanOrEqual(85);
-    expect(candidates).toBeGreaterThanOrEqual(350);
+    expect(candidates).toBeGreaterThanOrEqual(361);
+    expect(interrupted).toEqual([]);
   });
 });
 
@@ -365,4 +426,61 @@ it("shows the interrupted search in MCP", { timeout: 30_000 }, async () => {
   } finally {
     await client.close();
   }
+});
+
+it("tries both halls that give a bathroom a private route", () => {
+  const src = bathPlan(2400, 3500).replace(
+    "2400x3000 uses hall",
+    `1200x3000 uses hall
+   room id=other at (1200,0) size 1200x3000 uses hall
+   wall id=div partition thickness 100 { (1200,0) (1200,3000) }
+   door on div at 50% width 900`,
+  );
+  const h = suggestTopology(src).find((h) => h.code === "W_BATH_VIA_BEDROOM")!;
+  const ways = h.candidates.filter((c) => c.insertText.startsWith("door on ph"));
+  expect(ways.map((c) => describe(checkPaste(src, h, c.insertText, undefined, 4)).doors.at(-1)!.between)).toEqual([
+    ["hall", "bath"],
+    ["other", "bath"],
+  ]);
+});
+
+// Two neighbours on one side. The window leaves at most 300 mm on its
+// partition, so the first neighbour needs the second partition to fit.
+it.each(Array.from({ length: 48 }, (_, i) => i))("split unnamed walls between three rooms %i", (i) => {
+  const rand = rng(0x752000 + i);
+  const short = [899, 900, 901][i % 4] ?? Math.floor(700 + rand() * 1800);
+  const first = 3200 + short;
+  const second = Math.floor(1200 + rand() * 4200);
+  const width = first + second;
+  const point = (x: number, y: number) => (i & 4 ? `(${y},${x})` : `(${x},${y})`);
+  const size = (x: number, y: number) => (i & 4 ? `${y}x${x}` : `${x}x${y}`);
+  const wall = (x: number, y: number) => `wall partition thickness 100 { ${point(x, 3000)} ${point(y, 3000)} }`;
+  const src = `plan "Neighbours" {
+   room id=r at (0,0) size ${size(width, 3000)}
+   room id=a at ${point(0, 3000)} size ${size(first, 2700)} uses hall label "过道"
+   room id=b at ${point(first, 3000)} size ${size(second, 2700)} uses hall label "过道"
+   wall exterior thickness 200 { ${point(0, 5700)} ${point(width, 5700)} }
+   ${wall(0, 3200)}
+   ${wall(first, 3200)}
+   ${wall(first, width)}
+   door at ${point(1500, 5700)} width 900
+   door at ${point(first + 600, 5700)} width 900
+   window at ${point(1600, 3000)} width 2400
+ }`;
+  expect(describe(src).ok, src).toBe(true);
+  const hints = suggestTopology(src);
+  expect(
+    hints.map((h) => [h.code, h.roomId]),
+    src,
+  ).toEqual([["W_ROOM_UNREACHABLE", "r"]]);
+  const h = hints[0]!;
+  const actual = h.candidates
+    .map((c) => {
+      const fixed = checkPaste(src, h, c.insertText, undefined, 2);
+      const el = resolvePlan(fixed).ir!.elements.at(-1)!;
+      if (el.kind !== "door") throw new Error(fixed);
+      return i & 4 ? el.at.y : el.at.x;
+    })
+    .sort((a, b) => a - b);
+  expect(actual, src).toEqual([...(short >= 900 ? [3200 + short / 2] : []), first + second / 2]);
 });
