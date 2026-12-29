@@ -10,10 +10,15 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { renderHighlighter, renderPlayground, renderTmLanguage } from "../scripts/gen-grammars.js";
+import { renderFixtureNames, renderHighlighter, renderPlayground, renderTmLanguage } from "../scripts/gen-grammars.js";
 import { KEYWORDS, STATEMENT_STARTS } from "../src/grammar/tokens.js";
 
 describe("T5.4 — editor grammars are in sync with the token source", () => {
+  it("the error catalogue has the canonical fixture names in legend order", () => {
+    const committed = readFileSync("src/grammar/fixture-names.ts", "utf8").replaceAll("\r\n", "\n");
+    expect(renderFixtureNames()).toBe(committed);
+  });
+
   it("editors/archlang.tmLanguage.json has no drift", () => {
     const committed = readFileSync("editors/archlang.tmLanguage.json", "utf8").replace(/\r\n/g, "\n");
     expect(renderTmLanguage()).toBe(committed);
