@@ -1960,7 +1960,8 @@ The jambs stand 1025 in from the outer wall faces, where the roof is 3000 + 1025
   as over a garage drawn under the main roof's deep eaves, the eaves are what is above.
 - Where a room of the storey above stands over the area, a roof or lining written on this storey is read no higher
   than the storey's `clear_height`, or its written `height` without one (`headroom_to: "wall"`). With neither
-  written there is no figure (`no-height`).
+  written there is no figure (`no-height`). The same applies when the slab above leaves no clear height
+  (`heights.clear_height_omitted` is `slab-above-too-thick`).
 - On an upper storey with no pitched roof of its own over the area, the roof of a storey below is read where it is
   [carried up over it](#an-attic-under-a-lower-storeys-roof), to the outer faces of its walls. Here the storey's `clear_height` does not wait
   for the roof to be missing: the lower of the two is read, as the `headroom` fact reads them.

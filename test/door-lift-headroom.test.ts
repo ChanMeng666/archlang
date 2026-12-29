@@ -300,6 +300,24 @@ suite("several storeys", () => {
     expect(headrooms(house(lower + over, aside, "height 3000 clear 2700"))).toEqual([roof(2825)]);
   });
 
+  it("never falls back to the wall when the attic slab takes the full height above the panel", () => {
+    const upper = hall({ n: "2", door: "" });
+    const lower = hall({ n: "1", door: low });
+    const src = (slab: number, roof: string, room = upper) =>
+      house(lower + roof, room).replace("level 2 height 3000", `level 2 height 3000 slab ${slab}`);
+    for (const roof of ["", over, over + " ceiling 3900"]) {
+      expect(headrooms(src(2999, roof))).toEqual([to("clear", -2199)]);
+      for (const slab of [3000, 3001]) {
+        const s = src(slab, roof);
+        expect(describePlan(s).heights?.clear_height_omitted).toBe("slab-above-too-thick");
+        expect(headrooms(s)).toEqual([{ headroom_omitted: "no-height" }]);
+        expect(headrooms(s.replace("height 3000", "height 3000 clear 2700"))).toEqual([to("clear", 500)]);
+      }
+    }
+    // A room elsewhere on the storey above does not stand over the door.
+    expect(headrooms(src(3000, over, "room at (9000,0) size 4000x4000"))).toEqual([roof(2825)]);
+  });
+
   it("the roof of the storey below, where it is carried up over the door", () => {
     const lower = hall({ n: "1", door: "" });
     const upper = hall({ n: "2", door: "lift standard head 1500" });
