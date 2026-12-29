@@ -555,7 +555,7 @@ export function lexImpl(src: string, fragment = false): LexResult {
         imperial &&
         slash?.type === "slash" &&
         slash.end === startIdx &&
-        (numer?.type === "number" || numer?.type === "dimension") &&
+        numer?.num !== undefined &&
         numer.end === slash.start &&
         /(?:^|x)[0-9.]+$/.test(numer.value)
       ) {
