@@ -22,13 +22,13 @@ function frame(i: number) {
 
 for (let i = 0; i < 8; i++) {
   const { xy, point, box, dir } = frame(i);
-  it(`swings toward the rectangle on the local normal of a major arc (frame ${i})`, () => {
-    for (const [x, y, chair] of [
-      [3000, 0, false],
-      [3000, 0, true],
-      [2400, -1800, false],
-      [2400, 1800, false],
-    ] as const) {
+  for (const [x, y, chair] of [
+    [2400, -1800, false],
+    [2400, 1800, false],
+    [3000, 0, false],
+    [3000, 0, true],
+  ] as const) {
+    it(`swings toward the rectangle at (${x},${y}) in frame ${i}${chair ? " with a chair" : ""}`, () => {
       const src = `plan "Test" {
         units mm
         wall id=w exterior thickness 200 { ${point(1800, -2400)} arc ${point(-1800, -2400)} radius 3000 ${dir} major }
@@ -64,8 +64,8 @@ for (let i = 0; i < 8; i++) {
             .sort(),
         ).toEqual(chair ? ["W_DOORWAY_BLOCKED", "W_SWING_OBSTRUCTED"] : []);
       }
-    }
-  });
+    });
+  }
 }
 
 it("keeps the straight-wall centre test when the room is shallower than one probe", () => {
@@ -100,6 +100,8 @@ function solidArea(cx: number, cy: number, x: number, y: number, w: number, h: n
 
 for (let i = 0; i < 8; i++) {
   const { point, box, dir } = frame(i);
+  // Reflect the leaf too. The default "in" changes physical side on reflection.
+  const swing = dir === "cw" ? "" : " swing out";
   it(`checks furniture against parallel jambs throughout the wall (frame ${i})`, () => {
     for (const [cx, cy, x, y, w, h, area] of [
       [0, 1500, 620, 1600, 70, 60, 4200], // in-wall
@@ -110,7 +112,7 @@ for (let i = 0; i < 8; i++) {
       const src = `plan "Test" {
         units mm
         wall id=w exterior thickness 600 { ${point(1500, 0)} arc ${point(-1500, 0)} radius 1500 ${dir} }
-        door id=d at ${point(cx, cy)} width 1200
+        door id=d at ${point(cx, cy)} width 1200${swing}
         furniture box id=f ${box(x, y, w, h)}
       }`;
       expect(compile(src).diagnostics, src).toEqual([]);
