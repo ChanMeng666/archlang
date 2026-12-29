@@ -136,6 +136,30 @@ describe("archMarkdownIt", () => {
 });
 
 describe("diagnostic positions", () => {
+  it("uses the compiler's error positions and matches its line rule for diagnostics alone", () => {
+    for (const source of ['plan "C" {\r?\r}', 'plan "C" {\r\n?\r\n}', 'plan "C" {\r?\n}', '\uFEFFplan "间" { ? }']) {
+      const result = compile(source);
+      expect(result.errors).toHaveLength(1);
+      const { line, col } = result.errors[0]!;
+      const expected = "E_PARSE " + line + ":" + col + ' Unexpected character "?"';
+      const t: MdastNode = { type: "root", children: [{ type: "code", lang: "arch", value: source }] };
+      remarkArch({ compile, as: "image" })(t);
+      expect(t.children?.[0]?.value).toBe(expected);
+      expect(formatDiagnostics(source, result.diagnostics)).toEqual([expected]);
+    }
+    // An imported module's position cannot be inferred from the fence text.
+    const t: MdastNode = { type: "root", children: [{ type: "code", lang: "arch", value: PLAN }] };
+    remarkArch({
+      as: "image",
+      compile: () => ({
+        svg: "",
+        diagnostics: [{ severity: "error", message: "Missing", span: { start: 0, end: 1 } }],
+        errors: [{ message: "Missing", line: 7, col: 12 }],
+      }),
+    })(t);
+    expect(t.children?.[0]?.value).toBe("error 7:12 Missing");
+  });
+
   it("count the core's offsets, so a plan with non-ASCII text points at the right line", () => {
     const src = `plan "${"间".repeat(40)}" {\n  room id=r at (0,0) size\n}\n`;
     const errors = compile(src).diagnostics.filter((d) => d.severity === "error");

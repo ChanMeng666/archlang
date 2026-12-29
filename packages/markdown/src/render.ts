@@ -20,6 +20,8 @@ export interface ArchCompileResult {
   /** The drawing; of a plan with several storeys, its lowest one. */
   svg: string;
   diagnostics: readonly ArchDiagnostic[];
+  /** The core projects errors in diagnostic order, with positions in their own source file. */
+  errors?: readonly { message: string; line?: number; col?: number }[];
   /** Name decoded by the compiler, when the caller passes through the parsed plan. */
   ast?: { name: string };
   /** Each storey's drawing, when the plan declares `level` blocks. */
@@ -100,19 +102,34 @@ export function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-/** 1-based line and column of an offset into `source` (UTF-16 code units, as the core's spans). */
-export function lineCol(source: string, offset: number): { line: number; col: number } {
-  const before = source.slice(0, Math.max(0, Math.min(offset, source.length)));
-  const lines = before.split("\n");
-  return { line: lines.length, col: (lines[lines.length - 1] ?? "").length + 1 };
-}
-
 /** The diagnostics' lines, as `<arch-plan>` shows them: `E_PARSE 3:1 Expected a value…`. */
 export function formatDiagnostics(source: string, diagnostics: readonly ArchDiagnostic[]): string[] {
-  return diagnostics.map((d) => {
-    const at = d.span ? lineCol(source, d.span.start) : null;
+  return diagnosticLines(source, diagnostics);
+}
+
+function diagnosticLines(
+  source: string,
+  diagnostics: readonly ArchDiagnostic[],
+  errors?: ArchCompileResult["errors"],
+): string[] {
+  return diagnostics.map((d, i) => {
+    const error = errors?.[i];
+    const at =
+      error?.message === d.message && error.line !== undefined && error.col !== undefined
+        ? error
+        : d.span && lineCol(source, d.span.start);
     return `${d.code ?? d.severity}${at ? ` ${at.line}:${at.col}` : ""} ${d.message}`;
   });
+}
+
+// Standalone diagnostics and custom compilers may have only UTF-16 spans. As in the core's
+// offsetToLineCol, any LF in the whole file wins over CR, and an initial BOM takes no column.
+export function lineCol(source: string, offset: number): { line: number; col: number } {
+  const end = Math.min(Math.ceil(offset), source.length);
+  if (!(end > 0)) return { line: 1, col: 1 };
+  const lines = source.slice(0, end).split(source.includes("\n") ? "\n" : "\r");
+  const bom = lines.length === 1 && source.charCodeAt(0) === 0xfeff ? 1 : 0;
+  return { line: lines.length, col: lines[lines.length - 1]!.length + 1 - bom };
 }
 
 /**
@@ -192,7 +209,10 @@ export function drawFence(
   const errors = result.diagnostics.filter((d) => d.severity === "error");
   const where = fence.file ? ` in ${fence.file}` : "";
   if (result.svg === "" || errors.length > 0) {
-    const problems = formatDiagnostics(fence.source, errors.length > 0 ? errors : result.diagnostics);
+    const problems =
+      errors.length > 0
+        ? diagnosticLines(fence.source, errors, result.errors)
+        : formatDiagnostics(fence.source, result.diagnostics);
     if (onError !== "throw") return { problems };
     throw new ArchFenceError(`an arch block${where} does not compile:\n${problems.join("\n")}`, result.diagnostics);
   }
