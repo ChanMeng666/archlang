@@ -128,6 +128,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/cli-flush.test.ts` — CLI — stdout is flushed before the process exits.
 - `test/cli-fmt-write-failure.test.ts` — `fmt --write` on a read-only target reports an `ok:false` CLI error with exit 1 and leaves the file untouched. Imports `test/helpers/cli.ts`.
 - `test/cli-help.test.ts` — FLAG_KEYS — no drift vs the manifest; help renderers (pure); CLI — help & version; CLI — unknown command / unknown flag; CLI — `-o -` conflicts with --json. Imports `src/cli/help.ts`, `src/cli/io.ts`, `src/index.ts`, `test/helpers/cli.ts`.
+- `test/cli-hide-expected.test.ts` — CLI-only projection of matched warnings and the pasteable lint footer. Imports `test/helpers/cli.ts`.
 - `test/cli-human-fix.test.ts` — CLI — human-mode diagnostics carry the catalog fix. Imports `src/index.ts`, `test/helpers/cli.ts`.
 - `test/cli-intent.test.ts` — arch validate --intent; arch score; arch validate --intent: brief-bound measures (PS4.4); arch validate --intent: every storey. Imports `test/helpers/cli.ts`.
 - `test/cli-io-seam.test.ts` — the CLI writes through CliIo.

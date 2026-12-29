@@ -12,6 +12,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The intent guide shows how the bounded search can miss a better room assignment and
   report one fewer satisfied check than version 1.82.0 for the same failing brief.
 
+### Added
+
+- `archlang lint` shows one `expect` example for the first listed warning whose element
+  can still take that prefix. You can paste it directly before the element, even on the same line.
+  `archlang explain` and the error catalogue show which elements accept each code.
+- Use `--hide-expected` with `lint`, `validate` or `compile` to replace matched warnings
+  with a count. With `--json` the count is in `hidden_expected`. Totals, strict checks
+  and exit codes stay the same.
+
 ### Fixed
 
 - In the repository only: the docs bridge logs missing asset counts and reports up to ten
