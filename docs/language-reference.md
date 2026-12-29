@@ -3861,16 +3861,21 @@ A non-positive extent is [`E_VOID_SIZE`](error-codes.md#e_void_size). Inside a `
 is allowed and transforms exactly, like a `column`.
 
 **An L-shaped void** is a `polygon`: an implicitly closed ring whose every edge is horizontal or
-vertical (an L, a U, a notch). It is cut into the cells of the grid its own corners make (an L
-has three: the corner square and its two arms), and draws one dashed outline with the two
-diagonals of each cell, so no cross runs outside the hole and the drawing turns with the void
+vertical (an L, a U, a notch). Its corners define a grid. An L covers three cells, one at the
+elbow and one in each arm. The plan draws one dashed outline and both diagonals of each cell,
+so no cross runs outside the hole and the drawing turns with the void
 under `place`. The checks written on rectangles (the walking grid, the stair and furniture
 checks, `finish`) read those cells; `walls from rooms` and the window-sill probe read the ring;
-none reads the ring's bounding box, except the deprecated axonometric view. In the 3D preview a
-polygon void is cut exactly out of a rectangular room's floor, but inside a polygon room only one
-cell is cut and the rest are listed as not cut (`void-not-cut-non-rect`). `describe --json` adds
-the ring as `polygon` and its exact `area_m2`, and gives the room that holds most of the void. A
-slanted edge, a crossing ring or fewer than four corners is
+only the deprecated axonometric view takes the bounding box for the hole.
+
+The 3D preview cuts a polygon void out of a rectangular floor cell by cell. On a non-rectangular
+floor it cuts the whole outline as one hole when the outline lies strictly inside the floor and
+its bounding box stays clear of the bounding boxes of earlier cuts. Otherwise it tries each cell
+separately. For each cell that overlaps the floor but cannot be cut, `archlang3d build --json`
+reports `void-not-cut-non-rect` in `assumptions`.
+
+`describe --json` adds the ring as `polygon` and its exact `area_m2`, and gives the room that
+holds most of the void. A slanted edge, a crossing ring or fewer than four corners is
 [`E_VOID_POLY`](error-codes.md#e_void_poly): split a slanted hole into rectangle voids.
 `keep stacked` refuses a polygon void, as it refuses a polygon room.
 

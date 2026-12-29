@@ -555,7 +555,7 @@ $ archlang ast plan.arch --json
 
 completion items in scope at a source offset (the LSP completion() core)
 
-**Input:** `<file.arch|->` · **Output:** { items: [...] } completion items; exits 0 on a plan that does not parse (items are still offered; run `archlang validate --json` for the diagnostics)
+**Input:** `<file.arch|->` · **Output:** { ok: true, items: [...] } with `--json`. Show each item's `label`. Insert its `insertText` when present, otherwise its `label`. For example, `fill` can insert `fill "#b9d9fa"` after a zone id. Even if the plan does not parse, the command offers completions and exits 0. Run `archlang validate --json` for diagnostics.
 
 | Flag | Does |
 | --- | --- |
