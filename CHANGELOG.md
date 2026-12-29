@@ -88,6 +88,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When `fix` converts a counted `while` to `for`, it keeps comments and blank lines
   after the increment. It declines the edit if deleting the increment line would
   remove another statement or a comment.
+- On files with mixed LF and CRLF, `fmt` keeps the endings of repeated comments
+  when reindenting one makes it identical to a later comment.
 
 ## [1.83.0] - 2026-12-28
 
