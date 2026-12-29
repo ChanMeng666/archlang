@@ -1902,7 +1902,23 @@ high the roof stands above the room.
   and the wing's lining does not rise above this floor. The wing's outer roof may do so, but how high the ceiling under
   it is, nobody has said. `W_ROOM_PAST_ROOF` and `W_FLOOR_UNASSIGNED` read this surface too, and say nothing about a
   stretch that stays a junction. With `--overlay headroom` the wing's ridge is drawn on over the main roof's floor to
-  where the valleys meet, as on its own storey.
+  where the valleys meet, as on its own storey. It can continue beyond a room or appear on a floor with no rooms.
+  The overlay keeps the ridge over the rooms and uses the attic's standing exterior walls to extend it.
+  The shoulders of a T leave the floor between them open. Two closed outlines sharing a wall along the
+  wing's path form one continuous floor. A closed outline strictly inside another can leave a courtyard
+  gap in the extension.
+
+  With only two straight gables, the line can extend as far as both gables run. Wall fragments on opposite
+  sides of a gap can limit the extension to the inner face of the thickest fragment on that line.
+  The overlay keeps the ridge over each room even when the room crosses a front wall or follows
+  an exterior wall along the ridge.
+
+  There is no extension if the attic has its own roof (even an outline), a curved exterior wall or a
+  sloping exterior corner. A slanting exterior wall also prevents the extension except for one straight
+  front between open gables. It must cross the ridge clear of both ends and run at least as far across
+  it as along it. When the wall reading is uncertain or exceeds its work budget, the room reading stands.
+  If an extension would hide a short end between two labels, the overlay keeps the original room strokes.
+
   On a main house 10 m × 8 m with 300 mm walls, both roofs at 45°, `eaves 1500` for the main one and `eaves 2600` for
   a wing 5 m wide, the storey `height 2600`, the attic has 24.01 m² from 2 m, 21.70 m² from 1 to 2 m and 17.70 m²
   under 1 m.
@@ -3045,8 +3061,25 @@ For two colliding door swings, `W_SWING_OBSTRUCTED` belongs to the **first**
 door in declaration order. For `W_LEAF_ACROSS_DOORWAY`, put the prefix on the
 door whose open leaf blocks the other doorway, whichever door was written first.
 
-The first matching warning stays in the report. Its `expectation.span` points back to the
-prefix. Strict checks and `next` skip it. Scores and evaluation still count it.
+The first matching warning stays in the report by default. Its `expectation.span` points back
+to the prefix. Strict checks and `next` skip it. Scores and evaluation still count it.
+
+For the first listed warning on a standalone element that can still take an `expect`
+prefix, `archlang lint` prints one example at the end. If the warning is intentional,
+paste the example just before the element, on the same line or the line above it,
+and replace the sample reason with your own.
+Check `archlang explain W_ROOM_TOO_SMALL` or the [error catalogue](error-codes.md)
+to see which statements can take a particular code.
+
+Add `--hide-expected` to `lint`, `validate` or `compile` to replace matched warnings with a
+count. The command still uses the full report for totals, `--strict` and the exit status.
+A stale prefix still raises `W_EXPECT_UNFULFILLED`. Only `compile --strict` runs lint
+during export.
+
+For an editor reading standard input, run `archlang validate - --json --quiet --hide-expected`.
+The `diagnostics` list omits matches. Only with this flag does `hidden_expected`
+count the omitted warnings, including zero, after any stage, code or severity filter.
+The `summary` and `next` fields stay the same.
 
 `archlang preview --review --json` keeps the warning text in `marks[].message`.
 Only a match adds `expectation` to the mark. Its `span` locates the prefix in the
@@ -3057,7 +3090,8 @@ Reasons longer than 200 UTF-16 units are cut at a character boundary and end in
 describes one mark.
 
 The review legend, the playground's Checks lists and Lint panel, and VS Code label
-the warning **Expected**. They and the terminal strip control characters, including
+the warning **Expected**. VS Code shows it as a hint with the reason and offers no
+quick fix for it. These views and the terminal strip control characters, including
 bidirectional controls, from displayed reasons. If no text remains, the label stays.
 For a custom view, request `lint(source, { includeExpectationReason: true })` and call
 `displayExpectationReason(d.expectation?.reason)` before escaping the text for the view.
@@ -3482,7 +3516,7 @@ writes one Plan JSON file per storey (`plan.L1.json`, `plan.L2.json`, …).
 | `sill` and `head` on doors and windows | the openings in `describe --json`, once any height clause is written |
 | `wall` statements | `compile -f json` (Plan JSON) `walls[]`: `id`, `category`, `points`, `thickness`, `closed`, and `height` once any height clause is written |
 | `walls from rooms` | Plan JSON keeps the statement (`walls_from_rooms`), not the walls it derives; `describe --json` `derived_walls[]` names each derived wall, for example `exterior`, or `a\|b` between two rooms (a later run adds `#2`, a split run `~2`) |
-| `stair` and `landing … winders <n>` | `describe --json` gives `verticals[]` (per storey in `levels[]`), with `winders` on each landing that has them. With `--facts stairs`, `stairs[]` adds each flight's treads and risers, the riser height where available, a winder's going on the walking line and each landing's `after_riser` and `level_mm` or `level_omitted` (§ Stairs). |
+| `stair` and `landing … winders <n>` | `describe --json` gives `verticals[]` (per storey in `levels[]`), with `winders` on each landing that has them. With `--facts stairs`, `stairs[]` adds each flight's treads and risers, the riser height where available, a winder's going on the walking line and each landing's `after_riser` and `level_mm` or `level_omitted`. For a stair arriving under a roof, see § Stairs for `under_roof` and the reasons a measurement may be omitted. |
 
 **Note on winder stairs:** Carpenters commonly follow a rule of thumb of one winder per three risers
 when designing winding stairs. This is a practical guideline, not a code default in ArchLang.

@@ -209,7 +209,7 @@ that no corpus entry uses:
 | Predicate | Gates? | Rule |
 | --- | --- | --- |
 | `room-count` | **yes** | Policy B: exact, or `+1` **only** when the surplus room is pure circulation (see rubric §1). |
-| `room-exists` | **yes** | Concept present, `min`..`max` count, one-room-one-concept assignment (matching first, then spare rooms to the first matching concept). |
+| `room-exists` | **yes** | Concept present, `min`..`max` count. The [bounded search](../docs/intent.md#concept-matching) credits each room to at most one entry. |
 | `room-area` | **yes** | Per-room area band, over the rooms that concept was *credited with*. |
 | `total-area` | **yes** | Total floor area within the brief's stated band. |
 | `adjacent` | no (subscore) | Required-edge subset: every licensed interior-door edge present; extras never penalized. |
