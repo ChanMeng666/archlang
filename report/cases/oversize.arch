@@ -1,0 +1,4 @@
+plan "Test" {
+  paper A0 scale 1:50
+  wall exterior thickness 200 { (0,0) (260000,0) }
+}

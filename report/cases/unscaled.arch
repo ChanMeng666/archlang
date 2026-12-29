@@ -1,0 +1,3 @@
+plan "Test" {
+  wall exterior thickness 200 { (0,0) (260000,0) }
+}

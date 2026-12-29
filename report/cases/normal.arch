@@ -1,0 +1,3 @@
+plan "Test" {
+  wall partition thickness 200 status demolish { (0,0) (4000,0) }
+}
