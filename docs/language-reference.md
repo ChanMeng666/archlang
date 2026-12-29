@@ -4528,9 +4528,9 @@ plan "Net stamp" {
 
 `schedule openings sizes` adds the width in centimetres to each tag, for example `D01 90`
 and `W01 151`. Both use shallow rectangular frames. The table uses the short IDs and lists
-widths in mm. The tag converts the resolved width to cm and rounds the binary value to
-at most two decimal places, dropping trailing zeros. An exact half rounds up (1001.25 mm
-prints `100.13`), while 1001.05 mm falls just below the half and prints `100.1`.
+widths in mm. The tag shows the resolved width in cm to at most two decimal places,
+dropping trailing zeros. It uses the hundredths digit of the width in mm to round
+half up. For example, 1001.05 mm prints `100.11` and 1001.25 mm prints `100.13`.
 Imperial lengths resolve to whole millimetres first, so `3ft` becomes 914 mm and prints
 `91.4`, or `91,4` on a sheet with `decimal ","`. A width under 0.05 mm, which would round
 to `0`, prints `<0.01`. On paper, the fit reserves the frame at its
@@ -6550,8 +6550,11 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   2.00 m line in short dashes, so an unlabelled line still says its height, and both apart from the
   eaves line's longer dashes. The ridge of a `ridge x|y` roof is drawn with them, with or without a
   lining, on `A-ROOF` in the eaves line's own dashes, as the ridge of an `edges` roof always is; on a
-  storey above that the roof covers, over the rooms read under it, with the ridge of a wing whose roof runs into it. The ridge
-  stops at the inner face of the walls it crosses at its ends and leaves a gap for each text and stair; a wall running
+  storey above that the roof covers, over the rooms read under it. A [wing's ridge](./analysis.md#a-wings-roof-against-the-main-roof)
+  can also run over floor outside the rooms where the attic's exterior walls show how far it goes.
+  A shared wall between adjoining roofed parts leaves the ridge continuous. The attic walls limit
+  the extension without shortening the ridge over a room. The usual cuts at the ridge ends still apply
+  where they meet a wall face. The line leaves a gap for each text and stair. An interior wall running
   along it takes nothing from it. An end where a wing's roof runs into another roof stays there.
   A `polygon` roof names no wall ring, so an end in the open stays too, unless an exterior wall crosses the ridge within
   1500 mm of it and a second one before the ridge's far end, and no room or other roof reaches that end. Each
