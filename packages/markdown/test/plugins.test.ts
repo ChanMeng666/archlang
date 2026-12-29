@@ -70,6 +70,21 @@ describe("archMarkdownIt", () => {
     );
   });
 
+  it("scopes local paint references inside style elements without touching captions", () => {
+    const text = "<title>url(#ink)</title><desc>url(#ink)</desc><text>url(#ink)</text>";
+    const svg =
+      '<svg><style type="text/css">\n.a { fill: url(#ink); stroke: url(#missing) }\n</style>' +
+      '<style><![CDATA[.b{mask:url(#mask)}]]></style><g id="ink" style="mask:url(#mask)"/><mask id="mask"/>' +
+      text +
+      "</svg>";
+    expect(scopeSvgIds(svg, "p-")).toBe(
+      '<svg><style type="text/css">\n.a { fill: url(#p-ink); stroke: url(#missing) }\n</style>' +
+        '<style><![CDATA[.b{mask:url(#p-mask)}]]></style><g id="p-ink" style="mask:url(#p-mask)"/><mask id="p-mask"/>' +
+        text +
+        "</svg>",
+    );
+  });
+
   it("gives two plans on one page no shared id, each reference following its own", () => {
     const html = md().render(fence("arch", PLAN) + fence("arch", PLAN));
     const all = ids(html);

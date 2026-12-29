@@ -154,7 +154,8 @@ export function scopeSvgIds(svg: string, prefix: string): string {
   }
   if (ids.size === 0) return svg;
   const p = (id: string) => (ids.has(id) ? prefix + id : id);
-  return svg.replace(tags, (tag) => {
+  const urls = (value: string) => value.replace(/url\(#([^()\s]+)\)/g, (_m, id: string) => `url(#${p(id)})`);
+  const scoped = svg.replace(tags, (tag) => {
     if (!/id=|href=|aria-|url\(/.test(tag)) return tag;
     return tag.replace(attributes, (attr, key: string, quoted: string) => {
       const value = quoted.slice(1, -1);
@@ -164,11 +165,15 @@ export function scopeSvgIds(svg: string, prefix: string): string {
       else if (/^aria-(?:labelledby|describedby|controls|owns|flowto|details|errormessage|activedescendant)$/.test(key))
         next = value.replace(/\S+/g, p);
       else if (/^(?:fill|stroke|mask|clip-path|filter|cursor|marker(?:-start|-mid|-end)?|style)$/.test(key))
-        next = value.replace(/url\(#([^)\s]+)\)/g, (_m, id: string) => `url(#${p(id)})`);
+        next = urls(value);
       else return attr;
       return attr.slice(0, -quoted.length) + quoted[0] + next + quoted[0];
     });
   });
+  // Only a style element's text contains CSS. Keep the start tag separate so
+  // its attributes cannot receive a second prefix.
+  const style = /(<style(?=[\s>])(?:[^<>"']|"[^"<]*"|'[^'<]*')*>(?:\s*<!\[CDATA\[)?)([^<]*)/g;
+  return scoped.replace(style, (_m, open: string, css: string) => open + urls(css));
 }
 
 /** The source as an HTML text node: `<arch-plan>` reads it back as `textContent`, unchanged. */
