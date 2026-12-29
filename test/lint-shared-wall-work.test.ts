@@ -1,0 +1,122 @@
+/** Bounded work on one wall with a door into each room (RM9.688). */
+import { expect, it, vi } from "vitest";
+import { sharedWall } from "./helpers/shared-wall.js";
+
+// Count actual reads independently of the budgets. Keep the real predicates and grid
+// search: the room boxes and graph edges are also read inside their defining modules.
+const reads = { room: 0, edge: 0, leaf: 0, cells: 0 };
+vi.mock("../src/analyze/rooms.js", async (original) => {
+  const real = await original<typeof import("../src/analyze/rooms.js")>();
+  return {
+    ...real,
+    roomBox: (r: Parameters<typeof real.roomBox>[0]) => {
+      const b = real.roomBox(r);
+      return {
+        ...b,
+        get x() {
+          reads.room++;
+          return b.x;
+        },
+      };
+    },
+  };
+});
+vi.mock("../src/analyze/access-graph.js", async (original) => {
+  const real = await original<typeof import("../src/analyze/access-graph.js")>();
+  return {
+    ...real,
+    buildDoorAccessGraph: (...args: Parameters<typeof real.buildDoorAccessGraph>) => {
+      const graph = real.buildDoorAccessGraph(...args);
+      const edges = graph.edges.map((e) => ({
+        ...e,
+        get between() {
+          reads.edge++;
+          return e.between;
+        },
+        get doorId() {
+          reads.edge++;
+          return e.doorId;
+        },
+      }));
+      return { ...graph, edges };
+    },
+  };
+});
+vi.mock("../src/geometry/swing-overlap.js", async (original) => {
+  const real = await original<typeof import("../src/geometry/swing-overlap.js")>();
+  return {
+    ...real,
+    swingsCollide: (...args: Parameters<typeof real.swingsCollide>) => {
+      reads.leaf++;
+      return real.swingsCollide(...args);
+    },
+  };
+});
+vi.mock("../src/analyze/nav-grid.js", async (original) => {
+  const real = await original<typeof import("../src/analyze/nav-grid.js")>();
+  return {
+    ...real,
+    widestBottleneck: (...args: Parameters<typeof real.widestBottleneck>) => {
+      reads.cells += args[0].nx * args[0].ny;
+      return real.widestBottleneck(...args);
+    },
+  };
+});
+
+const { countAnalysisSteps } = await import("../src/analysis-steps.js");
+const { lint } = await import("../src/lint.js");
+
+function measure(n: number) {
+  reads.room = reads.edge = reads.leaf = reads.cells = 0;
+  const { steps, value } = countAnalysisSteps(() => lint(sharedWall(n)));
+  const paths = value.filter((d) => d.code === "W_PATH_TOO_NARROW");
+  expect(paths).toHaveLength(n);
+  expect(paths.every((d) => d.message.includes("the bottleneck is the door from outside"))).toBe(true);
+  expect(value.filter((d) => d.code === "W_BOUNDARY_NO_WALL")).toHaveLength(n - 1);
+  expect(value.filter((d) => d.code === "W_DOOR_CLEARANCE")).toHaveLength(n);
+  expect(value).toHaveLength(3 * n - 1);
+  expect(reads.room).toBeGreaterThanOrEqual(n);
+  expect(reads.edge).toBeGreaterThanOrEqual(n);
+  expect(reads.cells).toBeGreaterThan(n);
+  expect(reads.leaf).toBe(0);
+  return { steps, counts: { ...reads } };
+}
+
+// Costs for each distinct input are collected once, also when a single pair runs alone.
+const readings = new Map<number, ReturnType<typeof measure>>();
+function reading(n: number) {
+  let r = readings.get(n);
+  if (!r) readings.set(n, (r = measure(n)));
+  return r;
+}
+
+// The full-scan precharges for naming both sides of a missing boundary and testing
+// earlier rooms still determine where a budget cuts off. Pin those separately.
+it.each([
+  [50, 8738, 19913],
+  [100, 19913, 48496],
+  [200, 48496, 134573],
+] as const)("doubling %i rooms keeps the old charges and bounds each read count", (n, before, after) => {
+  const a = reading(n);
+  const b = reading(2 * n);
+  expect([a.steps, b.steps]).toEqual([before, after]);
+  for (const k of Object.keys(reads) as (keyof typeof reads)[]) {
+    expect(b.counts[k], k).toBeLessThanOrEqual(2.3 * a.counts[k]);
+  }
+});
+
+// Open-plan neighbours do not incur the missing-wall finding's conservative naming
+// charge. Here we can check the complete analysis tally against the same bound.
+const tallies = new Map<number, number>();
+it.each([50, 100, 200])("doubling %i living rooms also bounds the full analysis tally", (n) => {
+  const steps = (size: number) => {
+    const memo = tallies.get(size);
+    if (memo !== undefined) return memo;
+    const run = countAnalysisSteps(() => lint(sharedWall(size, 900, true)));
+    expect(run.value.map((d) => d.code)).toEqual(Array(size).fill("W_HABITABLE_NO_WINDOW"));
+    expect(run.steps).toBeGreaterThan(0);
+    tallies.set(size, run.steps);
+    return run.steps;
+  };
+  expect(steps(2 * n)).toBeLessThanOrEqual(2.3 * steps(n));
+});

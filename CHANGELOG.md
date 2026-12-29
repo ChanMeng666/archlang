@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- In the repository only: bounded work in `lint()` for a row of rooms with doors on one wall.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

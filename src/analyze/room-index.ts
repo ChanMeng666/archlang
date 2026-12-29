@@ -10,34 +10,48 @@ import { pointOnRoomEdge, type RoomBox } from "./rooms.js";
  * to the model extent. As in overlapIndex, a non-finite query leaves every test to the caller.
  */
 export function nearby(boxes: GridBox[]): (q: GridBox) => number[] {
+  const finite = (b: GridBox) => [b.minX, b.minY, b.maxX, b.maxY].every(Number.isFinite);
+  const loose: number[] = [];
   const grids = new Map<number, GridIndex<number>>();
   boxes.forEach((b, i) => {
+    if (!finite(b)) {
+      loose.push(i);
+      return;
+    }
     const size = 2 ** Math.ceil(Math.log2(Math.max(1, b.maxX - b.minX, b.maxY - b.minY)));
     let grid = grids.get(size);
     if (!grid) grids.set(size, (grid = new GridIndex(size)));
     grid.insert(b, i);
   });
   return (q) => {
-    if (![q.minX, q.minY, q.maxX, q.maxY].every(Number.isFinite)) return boxes.map((_, i) => i);
-    const hits: number[] = [];
-    for (const grid of grids.values())
-      for (const i of grid.queryBox(q)) if (boxesMeet(boxes[i]!, q)) hits.push(i);
+    if (!finite(q)) return boxes.map((_, i) => i);
+    const hits = [...loose];
+    for (const grid of grids.values()) for (const i of grid.queryBox(q)) if (boxesMeet(boxes[i]!, q)) hits.push(i);
     return hits.sort((a, b) => a - b);
   };
 }
 
 export const boundsOfRoom = ({ x, y, w, h }: RoomBox, pad = 0): GridBox => ({
-  minX: x - pad, minY: y - pad, maxX: x + w + pad, maxY: y + h + pad,
+  minX: x - pad,
+  minY: y - pad,
+  maxX: x + w + pad,
+  maxY: y + h + pad,
 });
 
 const around = ({ x, y }: Point, d: number): GridBox => ({
-  minX: x - d, minY: y - d, maxX: x + d, maxY: y + d,
+  minX: x - d,
+  minY: y - d,
+  maxX: x + d,
+  maxY: y + d,
 });
 
 /** A millimetre of slack covers rounding at a closed tolerance boundary. */
 export function onPerimeter<T extends { at: Point }>(links: T[], tol: number): (box: RoomBox) => T[] {
   const near = nearby(links.map((c) => around(c.at, Math.max(0, tol) + 1)));
-  return (box) => near(boundsOfRoom(box)).map((i) => links[i]!).filter((c) => pointOnRoomEdge(c.at, box, tol));
+  return (box) =>
+    near(boundsOfRoom(box))
+      .map((i) => links[i]!)
+      .filter((c) => pointOnRoomEdge(c.at, box, tol));
 }
 
 /**

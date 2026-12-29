@@ -81,11 +81,16 @@ export function hasWayIn(ctx: LintContext, r: RRoom): boolean {
     const perimeter = onPerimeter(plain, ctx.rules.tolMm);
     const runs = new Set(ctx.openRuns.flatMap((c) => c.openRun?.between ?? []));
     let landed: Set<string> | undefined;
-    has = ({ id }) => {
+    const known = new Map<string, boolean>();
+    const check = (id: string) => {
       if (runs.has(id) || shaftRooms(ctx).has(id) || perimeter(ctx.roomRects.get(id)!).length) return true;
       if (plain.length === ctx.connectors.length) return false;
-      landed ??= new Set(ctx.access().edges.flatMap((e) => e.on ? e.between : []));
+      landed ??= new Set(ctx.access().edges.flatMap((e) => (e.on ? e.between : [])));
       return landed.has(id);
+    };
+    has = ({ id }) => {
+      if (!known.has(id)) known.set(id, check(id));
+      return known.get(id)!;
     };
     waysIn.set(ctx, has);
   }

@@ -753,7 +753,10 @@ export const annotationOverlap: LintRule = {
       // Past the count nothing measured here is reported, so nothing more is measured.
       if (fabricWork > MAX_ANNOTATION_WORK) break;
       if (l.room.labelAt && !pointInRoomFloor(l.room.labelAt, l.room)) continue;
-      const doors = nearSwing(l.ink.box).map((i) => swings[i]!).filter((s) => overSwing(l.ink, s)).map((s) => s.door);
+      const doors = nearSwing(l.ink.box)
+        .map((i) => swings[i]!)
+        .filter((s) => overSwing(l.ink, s))
+        .map((s) => s.door);
       const wall = overWall(l.ink);
       const outside = leaves(l.ink, floorOf(l.room));
       if (doors.length > 0 || wall || outside) fabric.push({ l, doors, wall, outside });

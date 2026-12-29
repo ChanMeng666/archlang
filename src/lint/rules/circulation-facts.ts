@@ -1095,7 +1095,8 @@ function attributeBottlenecks(
     // be a leaf no wider than its allowance, for which widening is still worth trying.
     if (sealed.has(roomId)) continue;
     const under = (path ?? []).filter((e) => e.estimatedClearWidth < min);
-    const own = graph.out(roomId)
+    const own = graph
+      .out(roomId)
       .filter(({ w: e }) => doorIds.has(e.doorId) && Math.round(e.estimatedClearWidth) === w)
       .map(({ w: e }) => e);
     const both = [...atW, ...own.filter((e) => !atW.includes(e))];
@@ -1235,8 +1236,12 @@ function doorCapacity(
   from?: string,
 ): ReadonlyMap<string, number> {
   // Arrival rooms are sources at an unbounded width here: this is an upper bound.
-  const starts = from !== undefined ? [from] : ctx.access().hasEntrance && !balconiesOnlyWalkedFromShafts(ctx)
-    ? [EXTERIOR_NODE] : ctx.building.arrivalRooms;
+  const starts =
+    from !== undefined
+      ? [from]
+      : ctx.access().hasEntrance && !balconiesOnlyWalkedFromShafts(ctx)
+        ? [EXTERIOR_NODE]
+        : ctx.building.arrivalRooms;
   return bestPaths(accessDigraph([], edges), {
     s: MAX_MIN,
     weight: (e) => widenedClear(e, wider, ctx),
@@ -1296,8 +1301,12 @@ function throughSet(
   for (const e of set) {
     // A direct entrance attains the bound for this edge: both other legs have
     // unbounded capacity. No search with the entrance removed is needed.
-    if (e.between.includes(EXTERIOR_NODE) && e.between.includes(roomId) &&
-        ctx.access().hasEntrance && !balconiesOnlyWalkedFromShafts(ctx)) {
+    if (
+      e.between.includes(EXTERIOR_NODE) &&
+      e.between.includes(roomId) &&
+      ctx.access().hasEntrance &&
+      !balconiesOnlyWalkedFromShafts(ctx)
+    ) {
       best = Math.max(best, widenedClear(e, wider, ctx));
       continue;
     }
@@ -1335,7 +1344,10 @@ function hopsOf(ctx: LintContext, view: View): ReadonlyMap<string, number> {
   }
   const memo = byView.get(view.access);
   if (memo) return memo;
-  const graph = accessDigraph([], view.access.edges.filter((e) => !e.between.includes("")));
+  const graph = accessDigraph(
+    [],
+    view.access.edges.filter((e) => !e.between.includes("")),
+  );
   const hops = new Map<string, number>();
   let frontier =
     ctx.access().hasEntrance && !balconiesOnlyWalkedFromShafts(ctx) ? [EXTERIOR_NODE] : [...ctx.building.arrivalRooms];

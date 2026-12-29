@@ -1,0 +1,28 @@
+/** Room and doorway indexing leaves the complete describe and lint readings intact (RM9.688). */
+import { expect, it } from "vitest";
+import * as api from "../src/index.js";
+import { semanticDigestWith } from "./helpers/byte-identity-digest.js";
+import { sharedWall, wallCases } from "./helpers/shared-wall.js";
+
+// semanticDigestWith on 0fe8f4526, before introducing the indexes.
+it.each([
+  ["rotated", "c4dcc4d6885356363091a2d6d34efde9fa6196b95903d587574fbb9f5aaf7f8a"],
+  ["arc", "8b161b9280b629fb19ab3ddb2f5a8daefdf9293e3f803b8d1ade583d62f515f2"],
+  ["polygon", "62ba5d8021b36c632d5c10a5e35b51911529252b58b1fa2a77331112d62427ff"],
+] as const)("keeps the %s plan byte-identical", (key, digest) => {
+  const src = wallCases[key];
+  expect(api.describe(src).ok).toBe(true);
+  expect(api.lint(src).length).toBeGreaterThan(0);
+  expect(semanticDigestWith(api, src)).toBe(digest);
+});
+
+it("the width in the hint clears the row, as does a wider opening", () => {
+  const path = api.lint(sharedWall(4)).find((d) => d.code === "W_PATH_TOO_NARROW");
+  const width = Number(/`width (\d+)`/.exec(path?.hints?.[0] ?? "")?.[1]);
+  expect(width).toBeGreaterThan(650);
+  for (const w of [width, 900]) {
+    const src = sharedWall(4, w);
+    expect(api.compile(src).errors).toEqual([]);
+    expect(api.lint(src).map((d) => d.code)).toEqual(Array(3).fill("W_BOUNDARY_NO_WALL"));
+  }
+});
