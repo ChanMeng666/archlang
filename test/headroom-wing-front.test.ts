@@ -5,6 +5,7 @@
  */
 import { expect, it } from "vitest";
 import { compile, resolvePlan } from "../src/index.js";
+import { dashedPattern } from "../src/elements/glyph-lib.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
 import { simpleWingWalls } from "../src/geometry/wing-ridge.js";
 import { symbolExtent, textBox } from "../src/text-layout.js";
@@ -79,12 +80,19 @@ it("keeps the indoor strokes on either side of a pinned label", () => {
   const src = plan(box, room().replace('label ""', 'label "阁楼" at (4500,4600)'));
   const plain = compile(src, { noCache: true });
   expect(plain.errors).toEqual([]);
-  const text = plain.pages![1]!.scene.nodes.find((n) => n.prim.t === "text" && n.prim.value === "阁楼")!.prim;
-  if (text.t !== "text") throw new Error(text.t);
-  const { minY, maxY } = textBox(text, symbolExtent(text).w).box;
+  const scene = plain.pages![1]!.scene;
+  const labels = scene.nodes.flatMap(({ prim }) => {
+    if (prim.t !== "text") return [];
+    const box = textBox(prim, symbolExtent(prim).w).box;
+    return box.minX < 4500 && box.maxX > 4500 ? [{ value: prim.value, ...box }] : [];
+  });
+  expect(labels.map((l) => l.value)).toEqual(["阁楼", expect.stringContaining("m²")]);
+  const [name, area] = labels;
+  // The space between the name and its area is shorter than one dash.
+  expect(area!.minY - name!.maxY).toBeLessThan(dashedPattern(scene.sizes)[0]);
   expect(runs(src)).toEqual([
-    [4150, minY],
-    [maxY, 5500],
+    [4150, name!.minY],
+    [area!.maxY, 5500],
   ]);
 });
 
