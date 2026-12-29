@@ -1,0 +1,5 @@
+plan "Axis" {
+  component run() { escalator id=e at (0,0) size 1000x1000 dir up }
+  level -1 { place run() as a at (0,0) }
+  level 3 { place run() as a at (1000,0) rotate 90 }
+}

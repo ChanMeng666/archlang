@@ -1,0 +1,4 @@
+plan "Kinds" {
+  level -2 { stair id=s at (0,0) size 1200x3000 dir up }
+  level 4 { elevator id=s at (0,0) size 1200x3000 }
+}

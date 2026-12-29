@@ -131,5 +131,23 @@ for (const plan of [turn, turn.replace(/  opening.*/, ""), turn.replace(" head 2
   });
 }
 
+const kinds = source("kinds");
+const square = source("square");
+for (const [base, edit] of [
+  [kinds, kinds.replace("elevator id=s at (0,0) size 1200x3000", "stair id=s at (0,0) size 1200x3000 dir down")],
+  [square, square.replace("at (1000,0) rotate 90", "at (0,0)")],
+]) {
+  for (const s of [base, edit]) {
+    check("mismatch", s === kinds ? "kind" : s === square ? "axis" : "corrected", s, (d, ws) => {
+      const [lo, hi] = d.levels.map((l) => l.verticals[0].bbox);
+      assert.deepEqual(lo, hi);
+      const w = ws.find((x) => x.code === "W_SHAFT_FOOTPRINT_MISMATCH");
+      if (s === edit) return assert(!w);
+      assert(w.hints[0].includes("same footprint"));
+      return { lo, hi, hint: w.hints[0] };
+    });
+  }
+}
+
 assert(plans.size, "Unknown group");
 log("summary", { seed, plans: plans.size, affected: [...plans.values()].filter(Boolean).length });

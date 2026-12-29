@@ -9,7 +9,7 @@ npm run build
 node report/run.mjs
 ```
 
-**23 distinct plans, 8 affected, 7 findings.** The counts cover the reproducible set, including
+**27 distinct plans, 10 affected, 8 findings.** The counts cover the reproducible set, including
 controls and attempted edits. A rejected edit counts as a trial. Its bad advice counts against
 the original plan once. Replays, CLI cross-checks and exploratory drafts add no cases.
 The runner uses seed 40 and checks the observed baseline. On a changed build a failure can
@@ -153,6 +153,30 @@ of the adjacent pair. [vertical-links.ts](src/vertical-links.ts), `roomAwareReac
 `escalatorTravels`, traverse adjacent pairs. **Partial overlap** with completed
 [RM9.567](docs/plans/product-roadmap/cards.md#rm9-567) on wrong-floor advice for stairs.
 This case has one room per floor and a one-way leg. RM1.3e item 3 concerns naming a main entrance.
+
+## P2 · The shaft hint asks for the identical footprints already present
+
+[kinds.arch](report/kinds.arch) and [square.arch](report/square.arch) ·
+`node report/run.mjs mismatch` · `node dist/cli.js lint report/kinds.arch --json` ·
+`node dist/cli.js lint report/square.arch --json`
+
+**Observed.** The mismatch warning is correct. For the mixed pair the hint says
+“Draw `s` with the same footprint on both storeys: on level -2 it is at (0,0) size
+1200x3000, here at (0,0) size 1200x3000.” For the rotated square escalator the same
+instruction quotes (0,0) and 1000x1000 twice. Reapplying those dimensions makes no
+change. The alternative of renaming creates two unmatched runs if one shaft was intended.
+
+**Expected.** For one shaft, say to match **kind** in the first case and **axis** in
+the second. [The rule](docs/error-codes.md#w_shaft_footprint_mismatch) lists both
+conditions separately from overlap. Replacing the elevator with the matching down
+stair clears the first. Replacing the upper placement by `at (0,0)` without rotation
+clears the second. Both fixes leave every resolved rectangle unchanged.
+
+**Trace and overlap.** [vertical.ts](src/lint/rules/vertical.ts),
+`shaftFootprintMismatch.check`, assigns a reason but no dedicated hint for these
+branches. Both fall through to the same geometry hint. Grouped as one cause.
+Related to RM9.568 (reversed ends) and RM9.645 (which points to #2550, including
+numerical overlap limits). Neither lists this identical-box advice.
 
 ## P3 · The unmatched elevator hint asks for invalid syntax
 
