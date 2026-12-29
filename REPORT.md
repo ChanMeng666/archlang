@@ -1,6 +1,6 @@
 # Parser, expressions and names
 
-Audited `origin/main` at `f405442b7` with Node 24.22.3 and npm 11.19.1. This branch contains only original, synthetic plans embedded in the replay and this report.
+Audited `origin/main` at `f405442b7` with Node 24.22.3 and npm 11.19.1. All .arch inputs are original synthetic plans built by the replay.
 
 ## Deduplication
 
@@ -12,7 +12,7 @@ From the repository root run `npm ci`, `npm run build`, then `node report/run.mj
 
 Output excerpts below use `compile().diagnostics` with warning codes only and `describe().rooms` on success. Offsets are half-open UTF-16 indices per [the public contract](docs/language-reference.md#L6506). A null span in the replay represents an omitted field. P1 indicates a silent wrong plan, P2 an incorrect acceptance, rejection or unusable diagnostic.
 
-[The independent oracle](report/decimal.mjs) parses decimal digits into BigInt coefficients and powers of ten. It keeps fractions exact through division, subtracts the truncated quotient times the divisor for a signed remainder and rounds by comparing twice the leftover with the denominator. It never passes through a JS floating-point number. The fixed-seed generator (33) covers 80 mixed feet/inches, 80 metric conversions and 80 signed expressions. Other controls include 81-place inch fractions around 63.5 mm, tiny equal quotients through 10⁻³⁰⁰, overflow, model limits, negative and rounded-zero divisors, short-circuiting, index bounds, empty and descending ranges, and the 100,000-item and 10,000-iteration caps. Each zero divisor has a nonzero counterpart.
+[The independent oracle](report/decimal.mjs) parses decimal digits into BigInt coefficients and powers of ten. It keeps fractions exact through division, subtracts the truncated quotient times the divisor for a signed remainder and rounds by comparing twice the leftover with the denominator. It never passes through a JS floating-point number. The fixed-seed generator (33) covers 80 mixed feet/inches, 80 metric conversions 80 signed expressions and 48 further quotient checks. Other controls include fractions with 81 or more decimal places around 63.5 mm, tiny equal quotients through 10⁻³⁰⁰, overflow, model limits, negative and rounded-zero divisors, short-circuiting, index bounds, empty and descending ranges, and the 100,000-item and 10,000-iteration caps. Each zero divisor has a nonzero counterpart.
 
 For CLI spot checks pipe the source and a newline to `npm run -s cli -- compile - --json` (F4.parse) or `npm run -s cli -- describe - --json` (F5.loop). They returned `"span":[25,29]` and a single room respectively.
 
@@ -22,7 +22,14 @@ For F9 the script extracts each proposed word from the diagnostic and recompiles
 
 ## Confirmed findings
 
-**708 distinct plans, 42 with problems, 12 findings** at this checkpoint. IDs stay stable across checkpoints. Results are grouped by severity.
+**784 distinct plans. 43 showed a confirmed problem.** The 12 causes below comprise two P1s and ten P2s. Of the remaining 741 inputs, 730 passed their checks and 11 are observations only. No compiler exception occurred. Every returned error was checked for an `E_*` code and a nonempty, in-bounds span. The targeted position tests additionally inspected which token that span covered. Five inputs lacked an error span, including F1's suggested replacement. A wrong location is counted even if the error itself is justified.
+
+| Severity | Plans per finding | Total plans |
+| --- | --- | ---: |
+| P1 | F1 4, F5 3 | 7 |
+| P2 | F2 1, F6 4, F7 1, F8 12, F9 4, F10 1, F11 3, F12 2, F3 4, F4 4 | 36 |
+
+Severity is assigned to the cause. For example, F1 includes the bad suggestion as well as the silent branch error. IDs preserve the order in which findings were recorded.
 
 ### F1 · P1 · A declaration named like a boolean literal silently changes the selected branch
 
@@ -84,7 +91,7 @@ Run `node report/run.mjs F7.`. Actual `E_PARSE Expected a statement but found "/
 plan "P" { room id=top-left at (0,0) size 3mx3m column at (top-left.cx,0) size 100x100 }
 ```
 
-Run `node report/run.mjs F8.`. Actual `E_PARSE Unexpected character "."` at `[67,68)`, then `E_PARSE Expected comma but found "cx"`. The same id works in `right-of top-left` and `in top-left centered` (run `node report/run.mjs id.relative.top-left` and `node report/run.mjs id.inside.top-left`). All six combinations of `left-of`, `right-of` and the four corner words fail at a datum and a window edge. Underscore controls pass.
+Run `node report/run.mjs F8.`. Actual `E_PARSE Unexpected character "."` at `[67,68)`, then `E_PARSE Expected comma but found "cx"`. The same id works in `right-of top-left` and `in top-left centered` (run `node report/run.mjs id.relative.top-left` and `node report/run.mjs id.inside.top-left`). Both `left-of` and `right-of` and the four corner words fail at a datum and a window edge. Underscore controls pass.
 
 [Rectangular rooms expose centres](docs/language-reference.md#L1837), so an accepted room id should give a readable centre at 3000 / 2 = 1500. If these names are invalid, reject the declaration itself. In `src/lexer.ts`, `lexImpl` emits compound keywords and continues before the dotted-tail scan. `src/parser.ts` (`#declName`) already accepted the word. No matching card. RM9.712 concerns renaming and change reports.
 
@@ -149,3 +156,43 @@ Run `node report/run.mjs F4.`. Actual `E_PARSE Unexpected "}" in string (use \} 
 [The E_PARSE entry](docs/error-codes.md#L2340) says the offending text is “at this span”. Underline the brace, bad character or missing operand inside the string. Escaping the actual brace as [documented](docs/language-reference.md#L527) works. The arithmetic control `"中{1/0}"` correctly points at `1/0`.
 
 `src/expr.ts` (`parseTemplate`, `tokensOver`) delegates syntax failures without a shifted token. `src/parser.ts` (`#fail`) falls back to the outer lookahead. No matching card. RM9.635 fixed an unfinished string span past EOF, a different path.
+
+## Unconfirmed semantics and documented differences
+
+These observations have no assigned severity. Run `node report/run.mjs U` for the 11 complete inputs and comparisons. The quote case below uses a separate selector because its wrong location is already counted in F4. No card was found for the specific semantics below.
+
+### U1 · Decimal arithmetic versus the first binary reading
+
+```arch
+plan "P" { room at (0,0) size 1mx1m label "{1 % 0.1}" }
+```
+
+`node report/run.mjs U1.` gives `0.1` for the label. Exact arithmetic gives 1 − 10 × 0.1 = 0. Likewise `floor(0.3 / 0.1)` yields 2 versus 3, and printing 0.5005 yields 0.5 versus 0.501 on a decimal half-away rule. [The reference](docs/language-reference.md#L1325) explicitly distinguishes the first double reading from a conditional decimal retry. These discrepancies alone do not establish a violation. See `src/expr.ts` (`evalBin`), `src/decimal-reading.ts` (`decimalOp`) and `src/num-format.ts` (`makeNumFmt`). RM9.616 and RM9.711 target geometry.
+
+### U2 · Fractional endpoints
+
+```arch
+plan "P" { room at (0,0) size 1mx1m label "{0.5..2.5}" }
+```
+
+`node report/run.mjs U2.` gives `[0.5, 1.5]`. [The short spec](spec.llm.md#L110) calls this a “half-open integer range”. It does not prescribe a diagnostic or conversion for fractional bounds. `src/expr.ts` (`evalExpr`) starts at the exact supplied lower bound. RM9.564's documented truncation concerns indices only.
+
+### U3 · String length
+
+```arch
+plan "P" { let s="é" room at (0,0) size 1mx1m label "{len(s)}" }
+```
+
+`node report/run.mjs U3.` gives 2 for U+0065 U+0301 and 5 for a woman mechanic joined with U+200D. Each is one grapheme cluster. `src/builtins.ts` (the `len` handler) uses UTF-16 length. [The helper table](docs/language-reference.md#L1044) says “length of an array or string” without defining its unit. RM9.186 settles source offsets only.
+
+### U4 · Underflow
+
+`node report/run.mjs U4.` prints the literal source of both plans. The smaller case is `plan "P" { let n=N room at (0,0) size 1mx1m label "{n == 0}" }`, with N written as `0.`, 324 zeros and a 1. Actual label `true`. Dividing that literal by itself returns a located `E_DIV_ZERO`. The exact nonzero decimal divided by itself is 1. `src/lexer.ts` (`scanNum` inside `lexImpl`) converts to zero, which is finite. [E_NON_FINITE](docs/error-codes.md#L2042) specifies overflow and leaves underflow open. RM9.633 covers scale and non-finite numbers.
+
+### Inner quotes in interpolation
+
+```arch
+plan "P" { room at (0,0) size 1mx1m label "{len(\"a\")}" }
+```
+
+`node report/run.mjs F4.quote` reports an unexpected backslash on the plan's closing brace. `node report/run.mjs quote.control` binds `"a"` to `s` first and gets label `1` from `{len(s)}`. [Escaped quotes](docs/language-reference.md#L37) and [expression interpolation](docs/language-reference.md#L520) are documented independently. The escaping convention for a string literal inside a hole is unclear. `src/expr.ts` (`parseTemplate`) lexes the raw inner slice. Only the misplaced error is confirmed.

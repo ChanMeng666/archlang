@@ -13,7 +13,7 @@ function next(limit) {
   return state % limit;
 }
 
-function probe(id, body, expected, issue) {
+function probe(id, body, expected, issue, comparison) {
   if (selected && !id.startsWith(selected)) return;
   const src = 'plan "P" { ' + body + " }";
   if (seen.has(src)) throw Error("Duplicate plan " + id);
@@ -34,10 +34,13 @@ function probe(id, body, expected, issue) {
     warnings: result.diagnostics.filter((d) => d.severity === "warning").map((w) => w.code),
     rooms,
   };
-  const problem = !expected(actual, src);
-  const key = problem ? (issue ?? "UNEXPECTED") : "OK";
+  const validSpans = errors.every(
+    (e) => /^E_/.test(e.code) && e.span && 0 <= e.span.start && e.span.start < e.span.end && e.span.end <= src.length,
+  );
+  const problem = !validSpans || !expected(actual, src);
+  const key = problem ? (issue ?? "UNEXPECTED") : id.startsWith("U") ? "OBSERVED" : "OK";
   totals[key] = (totals[key] ?? 0) + 1;
-  if (selected || problem) console.log(JSON.stringify({ id, key, src, ...actual }));
+  if (selected || key !== "OK") console.log(JSON.stringify({ id, key, src, ...actual, comparison }));
   if (key === "UNEXPECTED") process.exitCode = 1;
 }
 const clean = (a) => !a.errors.length;
@@ -423,5 +426,83 @@ probe("nested.holes", show("if true {len([2,3])} else {1/0}"), label("2"));
 probe("nested.call", 'let s="abc" ' + show("len(s)"), label("3"));
 probe("nested.escaped", room + ' label "\\{中\\} {len([1,2])} \\}"', label("{中} 2 }"));
 
+// A documented binary64 first reading is allowed to disagree with an exact decimal.
+// Keep observations outside confirmed failures. The replay also checks their observed shape.
+const exact = (a, op, b) => calc(decimal(a), op, decimal(b));
+for (const [a, b] of [
+  ["1", "0.1"],
+  ["0.3", "0.1"],
+  ["-0.3", "0.1"],
+]) {
+  probe(
+    "U1.remainder." + a,
+    show(a + " % " + b),
+    label(a.startsWith("-") ? "-0.1" : "0.1"),
+    undefined,
+    printed(exact(a, "%", b)),
+  );
+}
+const [num, den] = exact("0.3", "/", "0.1");
+probe("U1.floor", show("floor(0.3 / 0.1)"), label("2"), undefined, String(num / den));
+for (const raw of ["0.5005", "-0.5005"]) {
+  probe("U1.tie." + raw, show(raw), label(raw.startsWith("-") ? "-0.5" : "0.5"), undefined, printed(decimal(raw)));
+}
+probe("U2.range", show("0.5..2.5"), label("[0.5, 1.5]"), undefined, "Fractional bounds unspecified");
+for (const [id, s, n] of [
+  ["combining", "e\u0301", "2"],
+  ["joined", "👩\u200d🔧", "5"],
+]) {
+  probe("U3." + id, 'let s="' + s + '" ' + show("len(s)"), label(n), undefined, "One grapheme cluster");
+}
+const small = "0." + "0".repeat(324) + "1";
+probe(
+  "U4.underflow",
+  "let n=" + small + " " + show("n == 0"),
+  label("true"),
+  undefined,
+  String(decimal(small)[0] === 0n),
+);
+probe("U4.ratio", show(small + " / " + small), located("E_DIV_ZERO"), undefined, printed(exact(small, "/", small)));
+// The syntax of inner quotes is unresolved. The misplaced location still counts once under F4.
+probe(
+  "F4.quote",
+  show('len(\\"a\\")'),
+  (a, s) => label("1")(a) || (located("E_PARSE")(a, s) && a.errors[0].span.start < s.lastIndexOf('"')),
+  "F4",
+);
+probe("quote.control", 'let s="a" ' + show("len(s)"), label("1"));
+
+for (const [id, expr, text] of [
+  ["first", "0.1+0.2==0.3", "false"],
+  ["sum", "(1+2)*4", "12"],
+  ["precedence", "1+2*4", "9"],
+  ["mod", "17%5*3", "6"],
+  ["negative", "-17 % 5", "-2"],
+  ["plus", "+4 / -2", "-2"],
+  ["half", "round(-2.5)", "-2"],
+  ["below", "floor(-2.5)", "-3"],
+  ["above", "ceil(-2.5)", "-2"],
+  ["zero", "-0", "0"],
+  ["tiny", "0.0005m", "0.5"],
+  ["tie", "0.0625", "0.063"],
+  ["negativeTie", "-0.0625", "-0.063"],
+  ["conditional", "if 2<3 {5%2} else {1/0}", "1"],
+  ["deep", "[[1,2]]==[[1,2]]", "true"],
+])
+  probe("op." + id, show(expr), label(text));
+for (let i = 0; i < 48; i++) {
+  const a = (i % 2 ? "-" : "") + String(i + 1) + "." + String(next(10000)).padStart(4, "0");
+  // Odd denominators include recurring decimals. Avoid exact display ties in this control.
+  let b = ["3", "7", "11", "-13"][i % 4];
+  let pair = exact(a, "/", b);
+  const magnitude = pair[0] < 0n ? -pair[0] : pair[0];
+  if (2n * ((magnitude * 1000n) % pair[1]) === pair[1]) {
+    b = "17";
+    pair = exact(a, "/", b);
+  }
+  probe("quotient." + i, show(a + " / " + b), label(printed(pair)));
+}
+
 if (!seen.size) throw Error("No case matched");
-console.log(JSON.stringify({ seed, plans: seen.size, problems: seen.size - (totals.OK ?? 0), totals }));
+const problems = seen.size - (totals.OK ?? 0) - (totals.OBSERVED ?? 0);
+console.log(JSON.stringify({ seed, plans: seen.size, problems, totals }));
