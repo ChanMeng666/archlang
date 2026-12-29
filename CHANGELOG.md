@@ -131,6 +131,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   you how many extra rooms to remove, includes the width in the window example and
   suggests a way onto a cut-off floor before adding interior doors. When furniture
   moves go in circles, `repair` asks you to move the piece manually.
+- `fix` keeps comments and blank lines after a counted loop's increment.
+  It skips the conversion if moving a comment or removing the increment line
+  would hide or discard code or comments. Both `fix` and `reroll` skip loop
+  rewrites that would remove intervening settings, imports or components.
+- On files with mixed LF and CRLF, `fmt` keeps the endings of repeated comments
+  that become identical after indentation changes, even without a final newline.
 - Older plans that use `true` or `false` as a `let` name, component name, parameter,
   loop variable or alias now report a syntax error. Rename the declaration and its
   references, for example to `flag`. Room IDs can still use either spelling.
