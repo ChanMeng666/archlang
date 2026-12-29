@@ -439,13 +439,13 @@
     },
     {
       "functions": ["src/intent-match.ts:matchRooms.ceiling.place"],
-      "bound": "Each frame charges 1 + fit.length to MAX_EVAL_STEPS before exploring any displacement, so the remaining step budget bounds the descent.",
+      "bound": "Each recursive descent marks a new room in seen. With R rooms, d descents displace d distinct entries since only one placement per entry and kind can hold a room. readEntries prepays 9R + 1 steps per entry. Thus d <= R and 9d² <= MAX_EVAL_STEPS. This bound needs both fresh rooms and the per-entry room charge.",
       "test": "test/intent-matching.test.ts",
       "coverage": "upstream limit"
     },
     {
       "functions": ["src/intent-rooms.ts:claimByConcept.tryAugment"],
-      "bound": "Before recursing, each frame charges twice the candidate count to MAX_EVAL_STEPS. A frame can descend only with a nonempty list, spending at least two steps.",
+      "bound": "Each recursive descent marks a new room in seen and displaces a distinct matched slot. With R rooms, d descents require d <= R and at least d earlier slots. The outer loop prepays R steps per slot, so d² <= dR <= MAX_EVAL_STEPS. This bound needs both fresh rooms and the per-slot room charge.",
       "test": "test/intent-matching.test.ts",
       "coverage": "upstream limit"
     },
