@@ -5,7 +5,14 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { compile, type Diagnostic, lint as lintPlan } from "../src/index.js";
+import {
+  compile,
+  describe as describePlan,
+  type Diagnostic,
+  diagnosticToJson,
+  explain,
+  lint as lintPlan,
+} from "../src/index.js";
 import { suggestTopology } from "../src/suggest.js";
 
 /** `lint()`, on a plan that compiles: a plan with an error lints to nothing, which would read as silence. */
@@ -70,6 +77,103 @@ door glazed_sliding between liv and o at center width 1800`;
       suggestTopology(`plan "P" {\n  units mm\n${room("bedroom", door)}\n}`).map((s) => s.code);
     expect(kinds("sliding")).toContain("W_BEDROOM_NO_WINDOW");
     expect(kinds("glazed_sliding")).not.toContain("W_BEDROOM_NO_WINDOW");
+  });
+});
+
+describe("W_HABITABLE_NO_WINDOW: checking the opening in the plan", () => {
+  const code = "W_HABITABLE_NO_WINDOW";
+  const living = (opening: string, neighbour = "", upper = ""): string => `plan "P" {
+units mm
+level 0 "Ground" height 2700 {
+room id=liv at (0,0) size 5000x4000 uses living label "客厅"
+${neighbour ? `room id=side right-of liv size 2500x4000 ${neighbour}` : ""}
+${WALLS}
+${opening}
+}
+${upper}
+}`;
+  const warnings = (src: string) => lint(src).filter((d) => d.code === code);
+  const slider = "door sliding on liv.bottom at center width 2400";
+
+  it("points from the warning to the door kind, the other side and the roof above the room", () => {
+    const src = living(slider);
+    const ds = warnings(src);
+    expect(ds).toHaveLength(1);
+    const json = diagnosticToJson(src, ds[0]!);
+    expect(json.fixes).toBeUndefined();
+    const hint = json.hints?.[1];
+    expect(hint).toBe(
+      "A glass sliding door counts when it is written `door glazed_sliding` and leads outside, to a terrace or to a balcony; plain `sliding` is a solid panel. A `roof_window` counts when it lies on one roof slope above this room and no room on a higher storey lies between. Accept the warning if a light well or a light in a flat roof lights the room.",
+    );
+    expect(json.fix).toBe(
+      [
+        "Add a `window` on an exterior wall of the room; the hint names those walls.",
+        hint,
+        "There is no machine fix: where a window goes on a facade is a design decision.",
+        "Compare the source with `doors[].kind` (door type) and `between` (both sides) in `archlang describe plan.arch --json`.",
+      ].join(" "),
+    );
+    const help = explain(code);
+    expect(help).toContain(json.fix!);
+    expect(help).toContain("onto a terrace or onto a balcony");
+    expect(help).toContain("enclosed winter garden");
+    expect(help).toContain("`roof_windows[].roof` and `at`");
+    expect(help).toContain("one pitched roof face");
+    expect(help).toContain("highest storey with a room directly under its centre");
+    expect(help).toContain("Lint ignores a `roof_window` marked `status demolish`");
+    expect(help).toContain("A window on a curved wall edge");
+    expect(help).toContain("describe reports its `room` as null");
+
+    expect(describePlan(src).doors).toMatchObject([{ kind: "sliding", between: ["exterior", "liv"] }]);
+    const glass = living(slider.replace("door sliding", "door glazed_sliding"));
+    expect(describePlan(glass).doors).toMatchObject([{ kind: "glazed_sliding", between: ["exterior", "liv"] }]);
+    expect(warnings(glass)).toEqual([]);
+  });
+
+  it("still reports a plain exterior door and accepts an exterior window", () => {
+    const src = living("door on liv.bottom at center width 1000 swing into liv");
+    expect(warnings(src)).toHaveLength(1);
+    const doors = describePlan(src).doors;
+    expect(doors).toMatchObject([{ between: ["exterior", "liv"] }]);
+    expect(doors[0]).not.toHaveProperty("kind");
+    expect(warnings(living("window on liv.bottom width 1500"))).toEqual([]);
+  });
+
+  it.each([
+    ["Terrace", 0],
+    ["Balcony", 0],
+    ["Hall", 1],
+    ["Winter garden", 1],
+  ])("follows the other id in between to the %s", (label, count) => {
+    const src = living("door glazed_sliding between liv and side at center width 1800", `label "${label}"`);
+    expect(warnings(src)).toHaveLength(count);
+    expect(describePlan(src).doors).toMatchObject([{ kind: "glazed_sliding", between: ["liv", "side"] }]);
+  });
+
+  const roof = "roof overhang 500 ridge x pitch 35 eaves 2700 ceiling 2500";
+  const skylight = (x: number, y = 1000) => `roof_window at (${x},${y}) width 1140 length 1180`;
+  it("counts a roof window on the highest floor under its centre", () => {
+    const under = (window: string, upper = "") => living(`${roof}\n${window}`, "uses hall", upper);
+    const src = under(skylight(2200));
+    expect(warnings(src)).toEqual([]);
+    expect(describePlan(src).roof_windows).toMatchObject([{ roof: "roof_1", at: { x: 2200, y: 1000 } }]);
+    expect(warnings(under(skylight(5000)))).toEqual([]); // The centre is on the shared edge.
+    expect(warnings(under(skylight(6200)))).toHaveLength(1);
+    expect(warnings(under(`${skylight(2200)} status demolish`))).toHaveLength(1);
+    const loft = `level 1 "Loft" height 2500 {
+room id=loft at (0,0) size 5000x4000 uses bedroom
+${WALLS}
+}`;
+    expect(warnings(under(skylight(2200), loft))).toMatchObject([{ level: 0 }]);
+  });
+
+  it("rejects a roof window without a slope or across the ridge before lint can run", () => {
+    const errors = (src: string) =>
+      compile(src)
+        .diagnostics.filter((d) => d.severity === "error")
+        .map((d) => d.code);
+    expect(errors(living(`roof overhang 500\n${skylight(2200)}`))).toEqual(["E_ROOF_WINDOW_HOST"]);
+    expect(errors(living(`${roof}\n${skylight(2200, 2000)}`))).toEqual(["E_ROOF_WINDOW_FACE"]);
   });
 });
 

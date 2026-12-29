@@ -53,6 +53,8 @@
       .code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
       .error .code { color: var(--err); }
       .warning .code { color: var(--warn); }
+      /* Unbroken hashes, identifiers and file contents must not widen the grid. */
+      pre, #findings, #status { overflow-wrap: anywhere; }
       pre { white-space: pre-wrap; background: var(--panel); padding: 8px; border-radius: 6px; margin: 0; }
       #note { color: var(--muted); }
       .source-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
@@ -75,10 +77,8 @@
       #next p { margin: 4px 0; }
       #next-says { color: var(--muted); }
       #next-change { display: block; box-sizing: border-box; width: 100%; margin: 4px 0; font: inherit; }
-      #next-text { max-height: 320px; overflow: auto; margin-top: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
       #save-log { margin-top: 4px; }
-      #manual-text { max-height: 320px; overflow: auto; margin-top: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
-      #source-text { max-height: 320px; overflow: auto; overflow-wrap: anywhere; margin-top: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+      #next-text, #manual-text, #source-text { max-height: 320px; overflow: auto; margin-top: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
     </style>
   </head>
   <body>

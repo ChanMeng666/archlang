@@ -52,6 +52,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The same overlay can now show a wing's ridge beyond the attic rooms, even on a floor with no rooms.
   It stays continuous through a T-shaped floor and across the shared wall of two adjoining outlines.
   The attic walls limit the extension without shortening the ridge over a room.
+- In the MCP viewer, long error messages and text shown for manual saving wrap in a
+  320 px frame so the copy button stays in reach. Wrapping leaves the copied text unchanged.
+- In the MCP viewer, Fit now shows very large plans in full. Zoom out can shrink
+  the fitted drawing by another 20% even when Fit needs a scale below 0.0005.
+- The compile action checks for conflicting SVG paths before writing any drawings, including
+  per-storey outputs. Workflows with `A.arch` and `a.arch`, or `Plans/a.arch` and `plans/a.arch`,
+  now fail even on Linux. Rename one file or directory so the paths differ by more than case,
+  for example `A.arch` and `annex.arch`. The check also catches paths that differ only by
+  Unicode composition. README snippets now URL-encode image paths.
+  The `arch-render` action keeps spaces in glob matches. Both actions reject input paths
+  containing line breaks. With a shared `out-dir`, `arch-render` now rejects conflicting
+  Markdown output paths before writing any documents or images. Two `README.md` files
+  from different directories now fail the step instead of silently overwriting the first
+  output, and names that differ only by case also conflict on Linux.
+- When a room named `zone` starts a new line after `door between`, completing the second room
+  now offers room ids. Editors also offer `fill` when `zone` follows a statement on the same
+  line and the zone id starts the next line.
+- `fmt --write`, `fix` (including let refactors), `finish`, `repair -o <file>` and
+  `reroll --write` refuse to write files from invalid UTF-8 input. They could
+  replace bytes even in an untouched comment. Like `transform`, `md --in-place`
+  now reports `invalid-text` and exits 2 for this input.
+- `transform --scale` keeps the spelling of unchanged numbers, including `0.00`.
+  Only rewritten numbers count toward `rounded`. If all values stay the same,
+  the file is left untouched and `--json` reports `changed: false`.
 
 ### Added
 
@@ -85,6 +109,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
+- With `schedule outdoor`, `describe().schedule_outdoor_totals` reports the printed zone
+  subtotals and total for listed surfaces. Run `archlang describe plan.arch --json --select schedule_outdoor_totals`
+  so a script can read the sheet's figures without adding up the rows. The new field has a draft
+  JSON Schema. `totals.outdoor_area_m2` still includes surfaces with neither an id nor a label.
 
 ### Changed
 
@@ -99,13 +127,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A sloping return covers only as far as its face reaches the room edge.
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
-- `fmt --write`, `fix` (including let refactors), `finish`, `repair -o <file>` and
-  `reroll --write` refuse to write files from invalid UTF-8 input. They could
-  replace bytes even in an untouched comment. Like `transform`, `md --in-place`
-  now reports `invalid-text` and exits 2 for this input.
-- `transform --scale` keeps the spelling of unchanged numbers, including `0.00`.
-  Only rewritten numbers count toward `rounded`. If all values stay the same,
-  the file is left untouched and `--json` reports `changed: false`.
+- `validate --intent` and `score --brief` no longer flag an area conflict right at the
+  rounding allowance. Sums assume non-overlapping rooms. When adding requirements
+  across entries, the message explains that each room counts for one entry.
+- If a plan fails to resolve, any `rooms: N` request now reports `E_INTENT_UNMEASURED`.
+  This replaces `E_INTENT_ROOM_COUNT` for a nonzero target and a pass for `rooms: 0`.
+  `scope.unmeasured` includes `/rooms` and `subscores.rooms` is 0. Counts by room
+  concept, room areas, windows and fixtures also stay unmeasured and earn no credit.
+- A room count of `{ "max": 0 }` now accepts zero matching rooms. Brief feedback tells
+  you how many extra rooms to remove, includes the width in the window example and
+  suggests a way onto a cut-off floor before adding interior doors. When furniture
+  moves go in circles, `repair` asks you to move the piece manually.
+- `fix` keeps comments and blank lines after a counted loop's increment.
+  It skips the conversion if moving a comment or removing the increment line
+  would hide or discard code or comments. Both `fix` and `reroll` skip loop
+  rewrites that would remove intervening settings, imports or components.
+- On files with mixed LF and CRLF, `fmt` keeps the endings of repeated comments
+  that become identical after indentation changes, even without a final newline.
+- Older plans that use `true` or `false` as a `let` name, component name, parameter,
+  loop variable or alias now report a syntax error. Rename the declaration and its
+  references, for example to `flag`. Room IDs can still use either spelling.
+- A dotted local name now gets a hint you can use inside the component.
+  Assigning to a built-in name without a binding of your own now reports an error.
+- Ranges report an error when a unit step would repeat or skip an integer beyond ±2⁵³.
+  Label interpolation and `str()` preserve large integers such as `150000000000002`.
+- In `size 1mx1/2in`, the imperial fraction error points to `1/2in`. Write `1mx0.5in`.
+- An `if` with a non-boolean condition or an array comparison containing a failed item
+  skips both branches, avoiding errors from a branch that should never run.
+- One exception to the attic ridge rule above applies when a room extends past the outside
+  of a wing. With `--overlay headroom`, the ridge can now stop at the inner wall face where
+  closed exterior outlines show a continuous floor up to that wall and the ridge line
+  meets no further standing wall. A room boundary farther inside leaves this cut in place.
+
+### Changed
+
+- Bounded work in `lint()`.
+- The `W_HABITABLE_NO_WINDOW` hint and explanation show how to check a sliding door’s
+  kind and where it leads, and which room a pitched roof window lights.
+
+### Fixed
+
+- `keep align`, `keep offset`, `keep equal`, `keep stacked` and `keep site setback` show the
+  original values when rounding them separately would hide or misstate the difference.
+- `keep min clear` and a brief's `clearSpanMm` use the wall faces inside the room and
+  round the margin after subtracting the requested bound. Wall ends, faces and
+  room edges are compared to 0.000001 mm so a partition ending at a shared
+  edge still counts as touching it when the rooms or walls are derived.
+  An uncut room dimension is reported to 0.001 mm.
+- When `walls from rooms` replaces a written `wall id=exterior`, `impact` attributes a
+  thickness change to the replacement. For a move or resize it follows the room
+  change first, and reports the replacement as well if the thickness changed.
+  Without a traced cause for the geometry it identifies the replacement.
+- On a curved wall, `swing into` now checks the sides of the wall at the door
+  for rectangular rooms too. This corrects the drawn swing and the check for
+  furniture in its path.
+- On a curved wall, `W_FURNITURE_WALL_COLLISION` now checks the space between
+  parallel door jambs at the furniture's position. A box inside the opening can
+  clear the wall even near the inner face, and a box beyond a jamb can trigger
+  the warning near the outer face.
 
 ## [1.83.0] - 2026-12-28
 

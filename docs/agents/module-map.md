@@ -489,6 +489,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `intent.ts` | The intent channel — author-time checking of a brief's INTENT against a plan. | charges the step meter |
 | `ir.ts` | Intermediate representation + `resolve(ast)`. | charges the step meter |
 | `keep-clear.ts` | Only a keep or a brief needs joined wall bodies. The drawing reads raw faces from the same scan, without loading the join index (RM9.662). The step meter pays for sorting the runs, searching the index and visiting each join. | charges the step meter |
+| `keep-figures.ts` | The operands and rounded difference shared by linear keeps and clear-span bands. Kept off the drawing path, which never compares a keep. | none |
 | `keep-forms.ts` | Which keep forms are the whole plan's. A leaf, read by the parser and the resolver, so parsing one never loads the measures (`src/keep-measure.ts`). | none |
 | `keep-measure.ts` | What measures a plan's `keep` statements once it is resolved (all but `keep site …`, `src/keep-site.ts`): a keep moves nothing, so no drawing reads this. The resolver (`src/ir.ts`) is handed it as {@link KEEP_MEASURES} and never imports… | charges the step meter |
 | `keep-measures-path.ts` | A build entry, not a package export, as `src/site-keeps-path.ts` is: `KEEP_MEASURES`, what measures every keep of a plan but `keep site …` (`src/keep-measure.ts`, card RM9.627). | none |
@@ -693,6 +694,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `roof-valleys.ts` | Where a wing's roof meets the main roof of the same storey (card RM9.314; the design is § 5 of `docs/plans/product-roadmap/design/rm9.78-combined-roofs.md`): two valley lines, each the line in which two DECLARED planes have the same… | none |
 | `room-bottlenecks.ts` | The narrowest place on the way across each room, for `lint()`. Apart because the playground's compiler and describe chunks take whole files (`src/compile-path.ts`, `src/describe-path.ts`), and neither reads this. | none |
 | `room-holding-most.ts` | Which room a void or a shaft is in, for `describe()` and `lint()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no drawing reads this. | none |
+| `room-index.ts` | Source-ordered candidates for the room and doorway checks. The caller still tests the shape. | charges the step meter |
 | `room-kind-checks.ts` | The room kinds only `lint()` asks about. Apart because the playground's compiler and describe chunks take whole files (`src/compile-path.ts`, `src/describe-path.ts`), and neither reads this. | none |
 | `room-kinds.ts` | What a room is used for and which rooms touch, for `lint()` and `describe()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `room-schedule.ts` | The room schedule as a library caller asks for it. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
