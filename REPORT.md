@@ -85,3 +85,9 @@ The first command runs the full seeded sample. The next three print a generated 
 **Observed output.** The seeded run returned `sheets=1152`, `affected=0`, `openings=18432`, `visible=12015`, `hidden=6417`, `flags={}`. Each opening counts once per view. Visible includes an end-on detail or a cut. Hidden includes objects removed by the plane. For example, in `0n Elevation0` the 900 × 2100 front door starts at 6200 on screen. The fence hides it to 1800, leaving [6130, 1800, 1040, 370] including the 70 mm casing. Both back openings are hidden. In the separate S1 elevations, the north view has a 1000 × 500 outer frame projection and a 920 × 460 inner rectangle. The other three views show no window uprights.
 
 **Inspector controls.** The last command alters copies of the first north elevation in memory. All six changes were detected — a missing window jamb, a window head 100 mm too low, a door line through a fence, a raised ridge endpoint, a shortened storey dimension and a reversed direction attribute. These controls use exact SVG tokens from this revision.
+
+## Local verification
+
+The core build and 3D package build passed in the order shown above. The first package build started before core type declarations were ready and failed during declaration generation. Biome passed on all five final scripts. The generator drift check passed for all 92 artifacts.
+
+`docker-init -s -- npm run check:quick` passed 904 of 905 tests. Only `test/taste-digests.test.ts:5138` (“recovers all three courtyard-family digests by removing only the R3, R14 and R38 inference note”) timed out. The isolated rerun `npx vitest run test/taste-digests.test.ts --poolOptions.forks.maxForks=1` passed all 825 tests, including that case. No timeout settings or tests were changed.
