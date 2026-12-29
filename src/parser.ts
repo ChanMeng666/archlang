@@ -2853,7 +2853,7 @@ class Parser {
         read: (start, t, components) => {
           this.#parseLevel(components);
           const msg = `"level" is only allowed at plan level, not inside a block, component, or another level`;
-          return this.#refused(start, t, "E_LEVEL_NEST", msg);
+          return this.#refused(start, t, { message: msg, code: "E_LEVEL_NEST" });
         },
       },
     ],
@@ -2866,7 +2866,7 @@ class Parser {
         read: (start, t) => {
           this.#parseStrip();
           const msg = `"strip" is only allowed at plan level, not inside a block, component, or another strip`;
-          return this.#refused(start, t, "E_STRIP_NEST", msg);
+          return this.#refused(start, t, { message: msg, code: "E_STRIP_NEST" });
         },
       },
     ],
@@ -2905,7 +2905,7 @@ class Parser {
   ]);
 
   /** Report the consumed statement and keep its place in the body for recovery. */
-  #refused(start: number, t: Token, code: string, message: string): Statement {
+  #refused(start: number, t: Token, { message, code }: { message: string; code: string }): Statement {
     this.#report({ severity: "error", message, code, span: this.#spanFrom(start) });
     return { kind: "error", id: "", line: t.line, message };
   }
@@ -2918,7 +2918,7 @@ class Parser {
     this.#next();
     if (this.#isType("string")) this.#next();
     const msg = `"${t.value}" is only allowed at plan level, not inside a block or component`;
-    return this.#refused(start, t, "E_ACC_PLACEMENT", msg);
+    return this.#refused(start, t, { message: msg, code: "E_ACC_PLACEMENT" });
   }
 
   /**
@@ -2946,7 +2946,7 @@ class Parser {
             "it sits in a roof's declared plane, and a component has no roof"
           : `"roof" is only allowed at plan level (or inside a \`level\` block), not inside a component — ` +
             `an overhang is offset from the BUILDING's wall ring, which a component does not have`;
-      return this.#refused(start, t, "E_ROOF_PLACEMENT", msg);
+      return this.#refused(start, t, { message: msg, code: "E_ROOF_PLACEMENT" });
     }
     try {
       def.parse(this.#ctx);
@@ -2957,7 +2957,7 @@ class Parser {
     const msg =
       `"${def.keyword}" is a plan-level statement: write it outside any \`level\`, \`zone\`, ` +
       `\`component\` or block, once for the whole plan`;
-    return this.#refused(start, t, def.planLevelOnly.code, msg);
+    return this.#refused(start, t, { message: msg, code: def.planLevelOnly.code });
   }
 
   #parseExpectation() {
@@ -3021,7 +3021,7 @@ class Parser {
       while (!this.#isType("rcurly") && !this.#isType("eof")) this.#next();
       if (this.#isType("rcurly")) this.#next();
       const msg = "`sheet text` is a plan-level statement: write it once, outside any `level`, `component` or block";
-      return this.#refused(start, t, "E_PARSE", msg);
+      return this.#refused(start, t, { message: msg, code: "E_PARSE" });
     }
     // `show route <kind>` switches the whole sheet's drawing (RM9.79), so it is plan-level only, as
     // `sheet text` is: inside a `level`, a component or a block it is read and refused.
@@ -3040,14 +3040,14 @@ class Parser {
         this.#next();
       }
       const msg = "`show route` is a plan-level statement: write it outside any `level`, `component` or block";
-      return this.#refused(start, t, "E_PARSE", msg);
+      return this.#refused(start, t, { message: msg, code: "E_PARSE" });
     }
     // `datum level <n>` names a storey of the whole building (BW11), so it is plan-level only, as
     // `sheet text` is: inside a `level`, a component or a block it is read and refused.
     if (this.#atDatum()) {
       this.#datumLevelNumber();
       const msg = "`datum level` is a plan-level statement: write it once, beside the `level` blocks, not inside one";
-      return this.#refused(start, t, "E_PARSE", msg);
+      return this.#refused(start, t, { message: msg, code: "E_PARSE" });
     }
     // A fixed word (`for`, `zone`, `keep`, and the plan-level ones a block refuses): its handler
     // reads it, or refuses it where it stands (AF4, {@link bodyForms}).
