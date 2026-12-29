@@ -2,7 +2,7 @@
 
 Tested the production build of `f405442b7e857c0c6115d27964a78286b5cf5f1a` on Linux with Node 24.22.3. Only this report and its reproducers change.
 
-**15 drawings, 9 affected.** Eight showed at least one of the nine new findings. One further drawing reproduced a known issue. The diagnostic-only input R is additional. Count each starting plan once across engines, edits and repeat visits. Match by failure and trigger against [cards.md](docs/plans/product-roadmap/cards.md) before ranking. P1 means lost work or wrong deliverable, P2 a broken operation with recovery, P3 a local presentation or interaction defect.
+**16 drawings, 10 affected.** Eight showed at least one of the nine new findings. Two more showed behavior covered by or related to existing cards. The diagnostic-only input R is additional. Count each starting plan once across engines, edits and repeat visits. Match by failure and trigger against [cards.md](docs/plans/product-roadmap/cards.md) before ranking. P1 means lost work or wrong deliverable, P2 a broken operation with recovery, P3 a local presentation or interaction defect.
 
 ## Replay
 
@@ -18,7 +18,7 @@ node report/completion.mjs
 
 Prefix commands with `BROWSER=firefox` or `BROWSER=webkit` for those engines. Use `CHROMIUM=/path/to/chromium` to select a local executable. Tested system Chromium 156.0.8078.79 (Playwright's Chromium CDN returned 403), Firefox 157.0 and WebKit 27.2. WebKit used Debian 13 runtime libraries unpacked locally, including libGLESv2, with `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=1` because the system library cache omits local libraries.
 
-The drawings are A, I, L, D, S, B, W, C, T10, T15, J, K, P, G and one bundled gallery control. New failures occurred on A, I, L, S, T10, T15, J and K. G reproduced D01. Count only observed results for the named checks.
+The drawings are A, I, L, D, S, B, W, C, T10, T15, J, K, P, G, H and one bundled gallery control. New failures occurred on A, I, L, S, T10, T15, J and K. G and H reproduced D01 and D02. Count only observed results for the named checks.
 
 ## New findings
 
@@ -225,7 +225,7 @@ Expected zero actionable inspection buttons while there is no model. [ARIA butto
 
 **Card check** · No match. RM9.353 addresses inspection UX broadly, RM9.522 deals with warnings obscuring controls.
 
-## Already tracked
+## Existing cards and related cases
 
 ### D01 · P3 · Clicking a room label's dot selects the demolition wall
 
@@ -247,6 +247,28 @@ selected [ '  wall partition thickness 200 status demolish { (150,0) (150,1200) 
 ```
 
 Expected line 2. The dot at (150,200) mm belongs to room a, range [13,62), and lies in the wall's 50–250 mm horizontal band. [The README](playground/README.md#L81) says “Doors, windows, furniture and room labels keep their own clicks.” [The scene definition](src/scene.ts#L239) identifies this circle as the end of the label leader. [mountInteract](playground/src/interact.ts#L252) treats all non-text room marks as floor hits. [wallAt](playground/src/wall-overlay.ts#L11) then wins over the dot's own span.
+
+### D02 · P3 · An empty label leaves the Facts room unnamed twice
+
+**Related card, counted conservatively with existing work** · [RM9.590(4)](docs/plans/product-roadmap/cards.md#rm9-590) records the inconsistent empty-label fallback in core functions. These two playground renderers were outside the listed files. Both expose that same convention, counted once here.
+
+[Run](report/blank.mjs) `node report/blank.mjs` on all three engines. Open Rooms with Enter, Escape, then Facts. Compare the access card and Takeoff row before and after removing just `label ""`. [Screenshot](report/blank.png).
+
+```arch
+plan "H" {
+  room id=a at (0,0) size 3000x2000 label ""
+  wall exterior thickness 150 { (0,0) (3000,0) }
+  door at (1500,0) width 900 wall exterior
+}
+```
+
+```text
+Rooms a
+access [ '' ] takeoff [ '', '10000', '9850', '5.78' ]
+omitted access [ 'a' ] takeoff [ 'a', '10000', '9850', '5.78' ]
+```
+
+Expected the identifier a in both places. The [playground's roomName](playground/src/room-facts.ts#L34) defines “The room's name: its label, else its id.” [Analysis](docs/analysis.md#L274) says “An empty label names no room.” The sole source room has perimeter 2 × (3000 + 2000) = 10000 mm, so this is its row. [renderAccessGraph](playground/src/describe-panel.ts#L30) and [mountTakeoff.update](playground/src/takeoff-panel.ts#L177) each use `r.label ?? r.id`, which keeps the empty string.
 
 
 ## Additional observations
