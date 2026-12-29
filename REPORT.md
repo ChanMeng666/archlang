@@ -4,7 +4,7 @@ Base `f405442b7e857c0c6115d27964a78286b5cf5f1a` on Linux, Node 24.22.3. Only thi
 
 ## Scope and replay
 
-**116 distinct parent plans, 67 affected by five findings.** This is a targeted sample. A reverse comparison, identical-input check, candidate paste, or replay of a case does not add another parent. One cause shared by several commands counts once. The roadmap comparisons below refer to [cards.md](docs/plans/product-roadmap/cards.md) at the base commit.
+**134 distinct parent plans, 85 affected by six findings.** Of these, 67/116 valid UTF-8 plans and 18/18 encoding boundary cases failed. A reverse comparison, identical-input check, candidate paste, or replay of a case does not add another parent. One cause shared by several commands counts once. The roadmap comparisons below refer to [cards.md](docs/plans/product-roadmap/cards.md) at the base commit.
 
 ```sh
 npm ci
@@ -13,12 +13,14 @@ node --import tsx report/compare.mjs
 node --import tsx report/edit.mjs
 node --import tsx report/rewrite.mjs
 node --import tsx report/scale.mjs
+node --import tsx report/bytes.mjs
 ```
 
 Seed `0x28c0de`, no external data. The scripts run the real CLI dispatcher with files in a fresh directory under `report/`. Add `--mini --show --binary` for just the reduced cases with exact bytes, commands, exit codes and full JSON from `node dist/cli.js` (called `arch` below). Outputs below are field selections. The reduced sources below end in LF. The larger cases also exercise CRLF and multibyte text. In every comparison we also check the two tools agree on row contents, verify the files stayed untouched and compile both inputs without cache. The expected changes come from the constructed coordinates and operation.
 
 | Script | Independent check | Parents | Affected |
 | --- | --- | ---: | ---: |
+| bytes.mjs | Compare the raw prefix outside two edits, including a control that refuses lossy decoding. | 18 | 18 |
 | compare.mjs | Prepend a labelled room, then reverse. Project a suggested entrance along a bent wall. | 26 | 26 |
 | edit.mjs | Change W. Compare stationary columns, changing door widths with moving centres, and fixed-centre controls. | 51 | 28 |
 | rewrite.mjs | Shared-wall pairs and repeated rows of rooms. Check successful writes, reversals, repeated operations and refusals. | 26 | 0 |
@@ -27,6 +29,28 @@ Seed `0x28c0de`, no external data. The scripts run the real CLI dispatcher with 
 The first case in each family is included in these counts. Each script uses a different offset from the same seed. The reported totals exclude exploratory probes. In particular, this sample does not estimate prevalence across arbitrary designs.
 
 ## Confirmed findings
+
+### F6 · High · Two writers silently replace bytes outside their edit
+
+**18/18 non-UTF-8 inputs** (9 inline, 9 reroll). The same decoding step accounts for both writers. No matching card found. AF13 covers a separate command that already checks its input. The affected files have a single Latin-1 byte in a comment. This loss was not observed on valid UTF-8.
+
+The following commands construct both minimal files byte for byte and reproduce the problem in a fresh directory. Use Bash with `arch` on PATH. The first line is a comment containing the byte E9, followed by LF. The commands only target the new samples.
+
+```bash
+mkdir sample-28 && cd sample-28 || exit 1
+printf '# \351\nplan "P" {\nlet W = 3000\nroom at (0,0) size W x 2000\n}\n' > inline.arch
+printf '# \351\nplan "P" {\nroom at (0,0) size 3000x2000\nroom at (3000,0) size 3000x2000\nroom at (6000,0) size 3000x2000\n}\n' > loop.arch
+arch fix inline.arch --refactor inline-let:W --expected-hash "$(sha256sum inline.arch | cut -d' ' -f1)" --json
+arch reroll loop.arch --write --expected-hash "$(sha256sum loop.arch | cut -d' ' -f1)" --json
+head -1 inline.arch | od -An -tx1
+head -1 loop.arch | od -An -tx1
+```
+
+Actual, both exit 0 with `ok:true,wrote:true`, respectively `replaced:1` and `applied:1`. Both first lines now read `23 20 ef bf bd 0a`. Recompilation yields the same SVG, default description and lint codes as the decoded input. Those checks miss the byte loss.
+
+Expected either a refusal without writing or the unchanged prefix `23 20 e9 0a`. The let and every room start after that LF. No selected span reaches the first line. The original hash matches, so this is independent of stale input. As a control, `arch transform a.arch --scale 2 --json` on each original reports `invalid-text` and preserves the file.
+
+**Trace.** `src/cli/source-hash.ts` → `readGuarded` hashes the buffer, then decodes it as UTF-8. E9 alone becomes U+FFFD. In `src/cli/commands-author.ts`, `fixRefactor` passes a round-trip check only to `relativeRoom`. Its let path and `cmdReroll` both send the whole decoded and edited string to `writeBack` in `src/cli/io.ts`.
 
 ### F1 · High · Inserting one labelled room adds the surviving room a second time
 
