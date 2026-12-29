@@ -4,7 +4,7 @@ Base `f405442b7e857c0c6115d27964a78286b5cf5f1a` on Linux, Node 24.22.3. Only thi
 
 ## Scope and replay
 
-**134 distinct parent plans, 85 affected by six findings.** Of these, 67/116 valid UTF-8 plans and 18/18 encoding boundary cases failed. A reverse comparison, identical-input check, candidate paste, or replay of a case does not add another parent. One cause shared by several commands counts once. The roadmap comparisons below refer to [cards.md](docs/plans/product-roadmap/cards.md) at the base commit.
+**200 distinct parent plans, 85 affected by six confirmed findings.** The failures span 67/182 valid UTF-8 plans and 18/18 encoding boundary cases. One further valid plan has an unresolved interpretation (U1), excluded from the 85. A reverse comparison, identical-input check, candidate paste, or replay of a case does not add another parent. One cause shared by several commands counts once. The roadmap comparisons below refer to [cards.md](docs/plans/product-roadmap/cards.md) at the base commit. No exact open duplicate was identified for the six findings. F1 overlaps the acceptance goals of the completed RM2.2.
 
 ```sh
 npm ci
@@ -14,9 +14,12 @@ node --import tsx report/edit.mjs
 node --import tsx report/rewrite.mjs
 node --import tsx report/scale.mjs
 node --import tsx report/bytes.mjs
+node --import tsx report/directions.mjs
+node --import tsx report/relative.mjs
+node --import tsx report/placement.mjs
 ```
 
-Seed `0x28c0de`, no external data. The scripts run the real CLI dispatcher with files in a fresh directory under `report/`. Add `--mini --show --binary` for just the reduced cases with exact bytes, commands, exit codes and full JSON from `node dist/cli.js` (called `arch` below). Outputs below are field selections. The reduced sources below end in LF. The larger cases also exercise CRLF and multibyte text. In every comparison we also check the two tools agree on row contents, verify the files stayed untouched and compile both inputs without cache. The expected changes come from the constructed coordinates and operation.
+Seed `0x28c0de`, no external data. Use the root of the checkout. The scripts run the CLI dispatcher with files in a fresh directory under `report/`. Add `--mini --show --binary` for just the reduced cases with exact bytes, commands, exit codes and full JSON from `node dist/cli.js` (called `arch` below). Outputs below are field selections. The reduced sources below end in LF. The first line of each F6 file is given as raw bytes. The larger cases also exercise CRLF and multibyte text. For every diff/impact pair, we check that the two tools agree on the lowest storey's rows, verify the files stayed untouched and compile both inputs without cache. The expected changes come from the constructed coordinates and operation.
 
 | Script | Independent check | Parents | Affected |
 | --- | --- | ---: | ---: |
@@ -25,8 +28,24 @@ Seed `0x28c0de`, no external data. The scripts run the real CLI dispatcher with 
 | edit.mjs | Change W. Compare stationary columns, changing door widths with moving centres, and fixed-centre controls. | 51 | 28 |
 | rewrite.mjs | Shared-wall pairs and repeated rows of rooms. Check successful writes, reversals, repeated operations and refusals. | 26 | 0 |
 | scale.mjs | Rescale a room with a decimal zero at the origin. | 13 | 13 |
+| directions.mjs | One station change on one of up to three levels. Reverse the comparison and check the signed page vector, names, counts and lock. | 48 | 0 |
+| relative.mjs | Literal width edit and relative positioning. Compare bytes, coordinates, locks, area, successful writes and safe refusals. | 17 | 0 |
+| placement.mjs | Same geometry, different reference. U1 is pending interpretation. | 1 | 0 confirmed |
+| **Total** | | **200** | **85** |
 
-The first case in each family is included in these counts. Each script uses a different offset from the same seed. The reported totals exclude exploratory probes. In particular, this sample does not estimate prevalence across arbitrary designs.
+Each of the six reduced failures also reproduced via the built CLI in a separate process. The first case in each family is included in these counts. Each randomized script uses a different offset from the same seed. The reported totals exclude exploratory probes. In particular, this sample does not estimate prevalence across arbitrary designs.
+
+**Severity.** High covers lost source bytes, a false inventory, the wrong room or an erroneous lock that stops an edit. Medium covers an omitted displacement where the lock still protects the door. Low covers a numeric spelling change with no geometric effect. Finding numbers follow discovery order.
+
+## Local verification
+
+`npm ci` and `npm run build` completed. The first quick check flagged script formatting and a generated consumer list because the scripts imported the source entry. I formatted the scripts and used the built package for the independent recompiles. No generated file differs from the base. `docker-init -s -- npm run check:quick` then passed (8 files, 236 tests, 92 generated artifacts in sync). I checked the final selection with `npm run check:quick -- --list`, ran Biome on all nine scripts, and ran the four additional selected files separately (114 tests passed).
+
+```sh
+docker-init -s -- npm run check:quick -- --only test/label-placement.test.ts test/placement-errors.test.ts test/route-label-placement.test.ts test/label-placement-oracle.test.ts
+```
+
+The label placement oracle warned about a 51.1-second synchronous stretch and passed. No test timed out. The full suite was outside this audit.
 
 ## Confirmed findings
 
@@ -196,3 +215,35 @@ Expected under the audit's byte-preservation criterion, the first command should
 - `rename(source, offset, newName)` is the public editor API. The script applies the returned edits in descending offset order for a binding, a room referenced by another room and a wall referenced by a door. It checks the exact resulting bytes, unchanged dimensions, updated door endpoints in the access graph and refusal of a conflicting room id.
 - `arch fix a.arch --refactor inline-let:W --json` and `extract-let:W=4000@all` (width varies) replace three reads each. `arch reroll a.arch --json` followed by `--write` replaces three to six rooms with one loop. A second write applies zero loops. Expected source strings are constructed separately, including comments, indentation and line endings.
 - These equivalence checks compare the recompiled SVG, full default description and diagnostic and lint codes, severities and messages. The script also checks hashes and the actual output files. For scale factors 2 and 0.5 it checks the resulting geometry and an exact inverse. At 1.000001 the integer-only pairs stayed byte-identical.
+- `directions.mjs` generates 2–5 rooms per storey, variable partition directions and furniture. It changes one named door or cased opening station by 100–700 mm. The expected page displacement is the station difference times the wall traversal sign on its axis. All 48 forward and 48 reverse comparisons target the correct element and level. Only lowest-storey edits trip the lock. The script checks `lowest_only` for repeated ids and does a self-comparison on every parent.
+- `relative.mjs` directly widens one room 300 mm. The room's area change is 300 times its depth divided by 10⁶. Locking the neighbour allows the edit and locking the target rejects it. Separately, `fix --refactor relative-room:rightRoom` writes just the placement on nine enclosed pairs. Eight bare pairs refuse with `output-differs` because a lint span would shift. They retain all original bytes, as the [CLI rule for relative-room](docs/cli-reference.md#archlang-fix) requires.
+
+## Unconfirmed as a defect
+
+### U1 · Possible medium · Same wall and jambs, different attachment rule
+
+One parent, excluded from confirmed counts. I found no card settling the difference between the host's identity and the rule selecting it. RM2.2 covers opening changes, including actual motion and a hinge change.
+
+`a.arch`
+
+```arch
+plan "P" {
+room id=a at (0,0) size 4000x3000
+wall id=w exterior thickness 200 { (0,0) (4000,0) }
+door id=d on w at 2000 width 900
+}
+```
+
+In `b.arch` replace only `on w at 2000` with `on a.top at center`.
+
+```sh
+arch diff a.arch b.arch --json
+arch impact b.arch --against a.arch --lock d --json
+node --import tsx report/placement.mjs --binary
+```
+
+Both say `re-hosted: wall "w" → on a.top` and impact exits 2 with `E_LOCKED_ELEMENT_CHANGED`. The public `diffPlans` row gives `hostBefore` and `hostAfter` both as `wall "w"`. The centre stays at (2000,0), the jambs at x = 1550 and 2450, the same pair of spaces is connected and the SVG matches. The new dependency would matter on a later edit. In `src/diff.ts`, `diffOpenings` treats a change in the written relation as a host change. `src/impact.ts` → `openingDetail` and `src/lock.ts` → `changeOf` carry that through.
+
+[Analysis](docs/analysis.md#L2365) says “Writing the same position another way is no change.” The type comment for `OpeningChange` also records relational placement as written. The evidence establishes the behaviour, but leaves the intended scope of this lock unclear.
+
+**NEED-DECISION** Should a door lock protect the positioning rule as well as the resolved door? I recommend preserving the lock failure for the changed dependency and naming it a placement-rule change. Reserve “re-hosted” for a different wall or different connected spaces.
