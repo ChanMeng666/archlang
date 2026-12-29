@@ -4682,7 +4682,8 @@ schedule, fixture schedule, legend, notes — and the sheet fit reserves the tal
 SVG, PNG, PDF and DXF all draw them from one implementation; the ASCII plan (`-f txt`)
 has no sheet chrome and still has none. Every size derives from the drawing's size
 system, so the tables scale with the sheet. `describe()` reports the room schedule as
-`schedule[]`, the outdoor schedule as `schedule_outdoor[]` and the fixture schedule as
+`schedule[]`, the outdoor schedule as `schedule_outdoor[]` with its printed subtotals and
+total in `schedule_outdoor_totals`, and the fixture schedule as
 `schedule_fixtures[]` (see [Analysis](analysis.md)),
 each only when the plan asks for it; `legend`, `schedule openings` and `notes` are
 pure rendering and add no field — every fact they show is already in `describe()`

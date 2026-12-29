@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://archlang.uk/schemas/schedule-outdoor-totals/v0.schema.json",
+  "title": "One storey's schedule_outdoor_totals in archlang describe --json",
+  "description": "Present with schedule outdoor. Only rows with a written id or label contribute. Each row counts in full even where surfaces overlap.",
+  "type": "object",
+  "required": ["groups", "total_m2"],
+  "properties": {
+    "groups": {
+      "type": "array",
+      "description": "One entry per printed SUBTOTAL, in sheet order. Empty on a flat table.",
+      "items": {
+        "type": "object",
+        "required": ["name", "count", "subtotal_m2"],
+        "properties": {
+          "path": { "type": "string", "description": "Innermost declared zone path. Absent for the unzoned group." },
+          "name": { "type": "string", "description": "Full group name before clipping or translation." },
+          "count": { "type": "integer", "minimum": 1, "description": "Consecutive schedule rows in this group." },
+          "subtotal_m2": { "$ref": "#/$defs/area" }
+        }
+      }
+    },
+    "total_m2": { "$ref": "#/$defs/area", "description": "The printed TOTAL. Zero for an empty table." }
+  },
+  "$defs": {
+    "area": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Sum of rounded row areas in square metres, to two decimal places."
+    }
+  }
+}
