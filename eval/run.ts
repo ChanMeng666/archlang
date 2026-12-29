@@ -119,6 +119,13 @@ export function readGolden(entry: CorpusEntry): string {
   return readFileSync(resolve(ROOT, entry.golden), "utf8");
 }
 
+/** Keep the judge and revision loop on the same lint inputs as before
+ * standalone lint also repeated compiler warnings for windows and openings.
+ * A door without a host already counted. */
+export function evaluationLint(source: string) {
+  return lint(source).filter((d) => d.code !== "W_WINDOW_OFF_WALL" && d.code !== "W_OPENING_OFF_WALL");
+}
+
 /** Score a single (entry, source) pair: valid? sound? matches intent? */
 export function scoreSource(entry: CorpusEntry, source: string): Score {
   const failures: string[] = [];
@@ -139,7 +146,7 @@ export function scoreSource(entry: CorpusEntry, source: string): Score {
     };
   }
 
-  const lintDiags = lint(source);
+  const lintDiags = evaluationLint(source);
   const lintWarnings = lintDiags.length;
   const physicalWarnings = lintDiags.filter((d) => d.code && PHYSICAL_CODES.has(d.code)).length;
   // A physically impossible plan never "authors correctly", whatever its room count.

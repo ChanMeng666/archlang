@@ -42,7 +42,7 @@
  */
 
 import { compile, describe as describePlan, diagnosticToJson, lintAfterCompile } from "../src/index.js";
-import { type CorpusEntry, type Score, extractArch, scoreSource } from "./run.js";
+import { type CorpusEntry, type Score, evaluationLint, extractArch, scoreSource } from "./run.js";
 
 /** A single chat message in a multi-turn author exchange. */
 export interface ChatMsg {
@@ -111,12 +111,12 @@ export function buildFeedback(source: string): string {
   return lines.join("\n");
 }
 
-/** Whether a plan still has something worth feeding back: a compile error, or a warning
- *  from a lint rule. A standalone copy of a compiler warning does not start another round. */
+/** Whether a plan still has something worth feeding back: a compile error, or any lint
+ *  warning. A plan with neither is "clean" and stops the loop early. */
 export function hasIssues(source: string): boolean {
   const c = compile(source, { noCache: true });
   if (c.errors.length > 0) return true;
-  return lintAfterCompile(source).length > 0;
+  return evaluationLint(source).length > 0;
 }
 
 /** One round of the loop arm: the source the model authored and the tokens it cost. */
