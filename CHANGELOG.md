@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Doors, windows and cased openings on thick walls now reach rooms drawn to the wall face.
+  A 720 mm exterior wall could leave an entrance out of the access graph and make a room
+  with a window appear windowless (#2608).
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

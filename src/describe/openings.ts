@@ -5,10 +5,11 @@
  * Pure; charges nothing to the step meter.
  */
 
+import { roomsAtOpening } from "../analyze/connectors.js";
 import type { Point } from "../ast.js";
 import type { RDoor, ROpening, RWindow } from "../ir.js";
 import { relationText } from "../opening-relation.js";
-import { connectorConnection, roomsAtPoint, type RoomBox } from "../analyze.js";
+import { connectorConnection, type RoomBox } from "../analyze.js";
 import { reportedSpaces } from "../analyze/access-graph.js";
 import { arcWindowRoom } from "../analyze/connector-facts.js";
 import type { WallSegment } from "../geometry.js";
@@ -83,8 +84,8 @@ export function windowSummaries(
   segs: () => WallSegment[],
 ): WindowSummary[] {
   return windowEls.map((w) => {
-    const touching = roomsAtPoint(w.at, roomRects, tol);
-    const edgeRoom = touching[0] ?? null;
+    const { touching, reached } = roomsAtOpening(w, roomRects, tol);
+    const edgeRoom = touching[0] ?? reached[0] ?? null;
     // A window on an arc edge no room touches is attributed from the shape (`windowRoom`'s rule
     // in analyze.ts, PS0.12). Its facing is asked exactly as before, of the edge room only.
     const room =

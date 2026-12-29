@@ -18,14 +18,14 @@
 
 import type { Point } from "../ast.js";
 import type { RRoom, RDoor, ROpening, RFurniture, RWall } from "../ir.js";
-import { roomBox, pointOnRoomEdge } from "../analyze.js";
+import { roomBox } from "../analyze.js";
 import { rectOf } from "./size-rect.js";
 import { solidFurniture } from "../fixture-layers.js";
 import { polarPoint } from "../geometry/arc.js";
 import { type BBox, pointInRect } from "../geometry/rect.js";
 import { pointInPolygon, RING_READS_PER_STEP } from "../geometry/polygon.js";
 import { piecesOf, type RVertical } from "../vertical.js";
-import { connectorConnection, footRoom } from "./connectors.js";
+import { connectorConnection, footRoom, openingContact } from "./connectors.js";
 import { neighbours4 } from "./grid.js";
 
 export interface RoomClearance {
@@ -201,9 +201,9 @@ export function computeRoomClearances(
   // predicate is `fixtures-catalog.ts`'s, shared with the whole-plan nav grid so the two
   // cannot disagree about what a rug is.
   const furnRects = solidFurniture(furniture).map((f) => rectOf(f));
-  const connectors: Array<{ at: Point; leaves?: readonly LeafSeed[] }> = [
-    ...doors.filter((d) => !d._foot).map((d) => ({ at: d.at, leaves: leafSeeds(d) })),
-    ...openings.map((o) => ({ at: o.at })),
+  const connectors = [
+    ...doors.filter((d) => !d._foot).map((d) => ({ el: d, leaves: leafSeeds(d) })),
+    ...openings.map((o) => ({ el: o, leaves: [] })),
   ];
   const rects = new Map(rooms.map((r) => [r.id, roomBox(r)]));
   // A door on a stair landing lets a person onto the floor at the foot of the stair, along the whole
@@ -224,7 +224,11 @@ export function computeRoomClearances(
 
   return rooms.map((r) => {
     const rb = roomBox(r);
-    const onPerim = connectors.filter((c) => pointOnRoomEdge(c.at, rb, tolMm));
+    const onPerim: Array<{ at: Point; leaves?: readonly LeafSeed[] }> = [];
+    for (const { el, leaves } of connectors) {
+      const at = openingContact(el, rb, tolMm);
+      if (at) onPerim.push({ at, leaves });
+    }
     const climbed = new Map<string | undefined, (typeof landed)[number]["foot"]>(); // one foot a stair, however many doors are on its landings
     for (const l of landed) {
       if (l.room !== r.id) {

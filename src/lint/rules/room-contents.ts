@@ -7,7 +7,8 @@
  * an unclassified room shows, not a guess in these rules). None reads `site` or any other storey.
  */
 
-import { pointInRoomBox, pointOnRoomEdge, roomRing, roomsAtPoint } from "../../analyze.js";
+import { openingReach, roomsAtOpening } from "../../analyze/connectors.js";
+import { pointInRoomBox, pointOnRoomEdge, roomRing } from "../../analyze.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { isBedroom, roomUses } from "../../analyze/room-uses.js";
 import { arcWindowRoom } from "../../analyze/connector-facts.js";
@@ -79,7 +80,7 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
       if ([...ctx.roomRects.values()].some((other) => pointInRoomBox(probe, other))) continue;
       for (const s of ctx.wallSegs) {
         if (s.category !== "exterior" || out.includes(s.wallId)) continue;
-        if (distPointToWallSegment(p, s) <= ctx.rules.tolMm) out.push(s.wallId);
+        if (distPointToWallSegment(p, s) <= openingReach({ at: p, host: s }, ctx.rules.tolMm)) out.push(s.wallId);
       }
     }
   }
@@ -101,7 +102,7 @@ function arcWindowUnattributed(ctx: LintContext, r: RRoom): boolean {
   return ctx.windows.some(
     (w) =>
       w.host?.arc !== undefined &&
-      roomsAtPoint(w.at, ctx.roomRects, tol).length === 0 &&
+      roomsAtOpening(w, ctx.roomRects, tol).reached.length === 0 &&
       arcWindowRoom({ at: w.at, width: w.width, host: w.host }, ctx.roomRects, tol, ctx.wallSegs) === null &&
       ctx.wallSegs.some(
         (s) =>

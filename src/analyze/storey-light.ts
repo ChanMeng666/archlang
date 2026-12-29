@@ -9,13 +9,14 @@
  * Pure and deterministic; charges the step meter: none.
  */
 
+import { openingContact, roomsAtOpening } from "./connectors.js";
 import { type CompassLetter, planCenterOfRooms, toCompass, windowFacingPage } from "../site.js";
 import { northQuarterTurns } from "../algebra/d4.js";
 import { segmentsOfWall, type WallSegment } from "../geometry.js";
 import type { RDoor, ResolvedPlan, RRoofWindow, RRoom, RWindow } from "../ir.js";
 import { arcWindowRoom } from "./connector-facts.js";
 import { otherLight, roofLitRooms } from "./daylight.js";
-import { roomBox, roomsAtPoint } from "./rooms.js";
+import { roomBox } from "./rooms.js";
 
 /** One window or glazed door and a room it lights; `facing` is the true compass way it looks from there. */
 export interface Outlook {
@@ -55,7 +56,7 @@ export function buildingLight(irs: readonly ResolvedPlan[], tol: number): Storey
       .map((el) => {
         // `windowServesRoom` asked of every room at once: the rooms whose edge the window is on, or,
         // on an arc edge no room touches, the one the shape gives it.
-        const touching = roomsAtPoint(el.at, rects, tol);
+        const { reached: touching } = roomsAtOpening(el, rects, tol);
         if (touching.length > 0 || !el.host?.arc)
           return { el, rooms: touching.map((room) => ({ room, facing: facing(el, room, true) })) };
         segs ??= ir.walls.flatMap((w) => segmentsOfWall(w));
@@ -69,9 +70,9 @@ export function buildingLight(irs: readonly ResolvedPlan[], tol: number): Storey
       const doors = light.glazedDoors.get(id) ?? [];
       const over = light.roofLit.get(id) ?? [];
       if (doors.length + over.length === 0) continue;
-      const box = new Map([[id, rects.get(id)!]]);
+      const box = rects.get(id)!;
       other.set(id, {
-        doors: doors.map((el) => ({ el, facing: facing(el, id, roomsAtPoint(el.at, box, tol).length > 0) })),
+        doors: doors.map((el) => ({ el, facing: facing(el, id, !!openingContact(el, box, tol)) })),
         roof: over,
       });
     }
