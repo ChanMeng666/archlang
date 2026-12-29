@@ -2270,6 +2270,12 @@ test.describe("startup chunks", () => {
     ).toContain(LINT_ONLY);
     const holdsLint = (file: string) => readFileSync(join(DIST, file), "utf8").includes(LINT_ONLY);
     expect(lintReach.filter(holdsLint), "the lint chunk reaches lint's rules").not.toEqual([]);
+    const walls = one(/^wall-paths-[\w-]{8}\.js$/, "one on-demand wall worker");
+    const wallReach = reach([walls]);
+    expect(wallReach).not.toContain(lintChunk);
+    expect(wallReach.filter(holdsLint), "a wall click downloads no lint rules").toEqual([]);
+    expect(firstUsePath).not.toContain(walls);
+    for (const file of viewPath) expect(wallReach).not.toContain(file);
     // The built chunk, run: what the worker does after its import by URL, read where it reads it.
     // The chunk's exports carry the bundler's short names (`export { … as c }`), which is why the
     // worker reads `globalThis.__archlangLint` (lint-core.ts `LINT_KEY`), not `.lint`; it must be

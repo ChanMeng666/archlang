@@ -456,6 +456,11 @@ const COMPILE_FLAGS: ManifestFlag[] = [
   QUIET_FLAG,
 ];
 
+const HIDE_EXPECTED_FLAG: ManifestFlag = {
+  flag: "--hide-expected",
+  description:
+    "omit warnings matched by expect and count them (--json: hidden_expected). Totals and exit status stay the same",
+};
 const STRICT_FLAG: ManifestFlag = {
   flag: "--strict",
   alias: "--fail-on-warning",
@@ -473,9 +478,13 @@ const COMPILE_ONLY_FLAGS: ManifestFlag[] = /* @__PURE__ */ pure(() => [
   combineLevelsFlag("one SVG or PNG", "--level, --view or another format"),
   VIEW_FLAG,
   {
+    ...HIDE_EXPECTED_FLAG,
+    description: `${HIDE_EXPECTED_FLAG.description}. Only --strict runs lint during compilation`,
+  },
+  {
     ...STRICT_FLAG,
     description:
-      "check compile and lint warnings across the whole plan and export warnings on the storeys it renders; a warning exits 2 before writing; a plan with compile errors still writes its --error-svg card",
+      "check compile and lint warnings across the whole plan and export warnings on the storeys it renders; an unexpected warning exits 2 before writing; a plan with compile errors still writes its --error-svg card",
   },
 ]);
 
@@ -747,6 +756,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     summary: "parse + resolve + lint, no render (is it valid & sound?)",
     flags: [
       STRICT_FLAG,
+      HIDE_EXPECTED_FLAG,
       GRAPH_FLAG,
       INTENT_FLAG,
       FEEDBACK_FLAG,
@@ -800,6 +810,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         cmd: "archlang validate plan.arch --severity error --json",
         note: "read only the blocking errors; `ok` and the exit code still weigh every diagnostic",
+      },
+      {
+        cmd: "archlang validate - --json --quiet --hide-expected",
+        note: "read stdin and list only outstanding diagnostics for an editor",
       },
     ],
   },
@@ -922,6 +936,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     flags: [
       { flag: "--profile", arg: `<${LINT_PROFILE_NAMES.join("|")}>`, description: "advisory ruleset" },
       { flag: "--strict", alias: "--fail-on-warning", description: "unexpected warnings fail (exit 2)" },
+      HIDE_EXPECTED_FLAG,
       {
         flag: "--rules",
         description: "print the ruleset in force and each number's source; takes no plan",

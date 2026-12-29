@@ -68,12 +68,19 @@ consumes the built core (`../dist/index.js`). Deployed at
 - **IDE-parity actions:** **Format** (idempotent, comment-preserving source rewrite),
   **Repair furniture** (runs the deterministic `arch repair` corrector and shows the
   change log), and clickable diagnostics.
-- **Editor ↔ plan linking:** **click any element** in the preview to mark its statement in the
-  source, centred, and jump the caret there; **put the caret on a statement** to outline what it
-  drew (both via `compile(..., { annotate: true })` → `data-span`; one marked statement, banded
-  in the source and outlined on the drawing; a wall, a comment or a plan that imports marks
-  nothing); and **hover a room** for an area/size tooltip (geometric hit-test against
-  `describe()` bboxes).
+- **Editor ↔ plan linking** — click a shape to reveal its statement in **Source**, or put the
+  caret on a statement to highlight what it drew on the current storey. Hover a room for its area
+  and size. Only statements in this file can be selected, even when the plan imports components.
+  A stale preview has no highlight.
+- **Walls** — any line of a `wall` statement highlights its whole centreline at the wall's
+  thickness, following curves and continuing across openings. One statement can draw several
+  copies. `walls from rooms` highlights all the walls it produces, including courtyard walls and
+  partitions. A fully open boundary has no wall to highlight. Clicking where walls overlap picks
+  the first local wall on the clicked layer in resolved drawing order. On a joined corner beyond
+  the ends of both runs, the first matching square end wins. Click inside a dashed demolition
+  outline to select that wall, even over a patterned room floor. The room card still opens.
+  Doors, windows, furniture and room labels keep their own clicks. The highlight stays out of
+  downloads.
 - **Embed:** an **Embed** button builds an `<iframe>` snippet pointing at the
   chrome-less viewer page (`embed.html`), which reads a plan from the `#z=` hash.
 - **Persistence & sharing:** autosaved draft + named **snapshot history** in
@@ -149,7 +156,8 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | `arch-language.js` | **GENERATED** by `scripts/gen-grammars.ts` — StreamLanguage + linter. **Do not hand-edit** (CI fails on drift); edit `src/grammar/tokens.ts` and run `npm run gen:grammars`. |
 | `arch-completion.ts` | CodeMirror `autocompletion` over the core `completion()` (hand-written) |
 | `preview.ts` / `pan-zoom.ts` | SVG preview + circulation Paths overlay; CSS-transform pan/zoom/fit controller |
-| `interact.ts` | hover-room tooltip + click-to-source (`data-span`) |
+| `interact.ts` | hover-room tooltip + click-to-source (annotated shapes and wall hits) |
+| `wall-paths.ts` / `wall-overlay.ts` | on-demand `resolvePlan` worker for the selected storey, stroke hit testing and the screen-only overlay |
 | `source-mark.ts` / `mark-span.ts` / `mark-live.ts` | the marked statement: the editor's band and caret rule (lazy, with edit mode); the pure caret-to-span pick, import scan and line-ending map; and its one state, outline and width on the drawing (lazy: the first click on a shape, or edit mode) |
 | `actions.ts` | header actions: **Format**, **Finish** (core `finish()`, one undo step, log in the Checks tab's Lint section) and Saved (More); **Repair furniture**; Share's copy-link, **Embed**, Copy SVG / PNG and the downloads (GLB through the 3D chunk and `glb-export.ts`); the sheet's **Open in Claude / ChatGPT** and **Copy for LLM** |
 | `llm-prompt-text.ts` / `llm-prompt.ts` | the **Copy for LLM** payload (source + `describe()` facts with courtyard assumptions + diagnostics), loaded with `describe()`; the short chat prompt and chat-host URL of **Open in Claude / ChatGPT** |
