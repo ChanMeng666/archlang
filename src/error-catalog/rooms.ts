@@ -8,6 +8,20 @@
 import { defineEntries, e, w } from "./entry.js";
 
 export const ROOMS_ENTRIES = defineEntries({
+  E_ROOM_WALL_DEPENDENCY: e(
+    "A room from walls is needed too soon.",
+    "A room or a wall reads the result before the walls exist, or the group derives walls from rooms.",
+    "Give the wall explicit points or give the room an independent shape.",
+    "room id=r from walls at (500,500) walls from rooms exterior 200 partition 100",
+    "room id=r at (0,0) size 3000x3000 walls from rooms exterior 200 partition 100",
+  ),
+  E_ROOM_WALL_SHAPE: e(
+    "The wall layout cannot give a single room outline.",
+    "A standing run is curved or slanted, a joint is ambiguous or the selected outline has a hole or changes after placement.",
+    "Use horizontal and vertical walls on this storey or draw an explicit room.",
+    "wall exterior thickness 200 { (0,0) (4000,10) } room from walls at (500,500)",
+    "wall exterior thickness 200 { (0,0) (4000,10) } room at (0,200) size 3000x2000",
+  ),
   E_ARC_RADIUS: e(
     "Arc radius too small for its chord.",
     "An `arc (x,y) radius R` edge asks for a circle of radius R through the previous vertex and this one, but R is less than half the straight-line distance between them (or is not positive) — no such circle exists.",

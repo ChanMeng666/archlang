@@ -5,6 +5,7 @@
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`): the embed page,
  * which shows a drawing and no keep's verdict, loads this with a source that writes one (card RM9.627).
  */
+import { wallRooms } from "./ir/wall-rooms.js";
 import type { KeepNode, KeepRef, Point } from "./ast.js";
 import type { diag as makeDiagnostic } from "./diag.js";
 import type { Diagnostic, RelatedSpan, Span } from "./diagnostics.js";
@@ -1283,5 +1284,7 @@ export function evaluateStacked(
 }
 
 /** What the resolver is handed to measure keeps with (`resolveAllWith`, `src/ir.ts`). Every entry of the package hands it in. */
-export const KEEP_MEASURES = { evaluateKeeps, evaluateStacked };
+// Also carry the optional enclosure reader through this lazy measurement
+// entry. All full compilers already supply it, including worker builds.
+export const KEEP_MEASURES = { evaluateKeeps, evaluateStacked, wallRooms };
 export type KeepMeasures = typeof KEEP_MEASURES;

@@ -340,7 +340,8 @@ export function chargeDerivedElements(
 /** Assign ids in registry order: explicit ids are checked for duplicates; missing
  *  ones get `<prefix>_<n>` numbered globally per kind, so auto-ids stay unique
  *  across component instances. */
-export function assignIds(entries: Entry[], registry: Registry, diagnostics: Diagnostic[]): void {
+export function assignIds(entries: Entry[], registry: Registry, diagnostics: Diagnostic[]): boolean {
+  let seeds = false;
   const seen = new Set<string>();
   // For "first declared here" (card AF1), only declarations in the compiled source: this diagnostic
   // carries no `file`, so neither may its related span. The earliest one of each id, and for each
@@ -370,6 +371,7 @@ export function assignIds(entries: Entry[], registry: Registry, diagnostics: Dia
     for (const e of entries) {
       if (e.node.kind !== def.kind) continue;
       idx++;
+      if (e.node.kind === "room" && e.node.seed) seeds = true;
       e.idAuthored = Boolean(e.node.id);
       e.id = assignId(e.node.id, def.idPrefix(e.node), idx, e.node.span, e.file);
     }
@@ -390,6 +392,7 @@ export function assignIds(entries: Entry[], registry: Registry, diagnostics: Dia
     const o = e.start !== s ? e : prev;
     if (o && o.start !== s) d.relatedSpans = [{ span: o, message: `${o.start < s ? "first" : "also"} declared here` }];
   }
+  return seeds;
 }
 
 /**

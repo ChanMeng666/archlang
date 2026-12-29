@@ -40,3 +40,40 @@ it("leaves old names and missing sizes alone and rejects mixed shapes and split 
   ])
     expect(parse(plan(body)).diagnostics.filter((d) => d.severity === "error").length, body).toBeGreaterThan(0);
 });
+
+const shell = `wall id=top exterior thickness 200 { (0,0) (6000,0) }
+wall exterior thickness 200 { (6000,0) (6000,4000) }
+wall exterior thickness 200 { (0,4000) (6000,4000) }
+wall exterior thickness 200 { (0,0) (0,4000) }`;
+const one = "room id=a from walls at (1000,1000)";
+const split = "wall id=mid partition thickness 200 { (3000,0) (3000,4000) }";
+const two = "room id=b from walls at (5000,1000)";
+
+it("fills the original slots after resolving point walls and publishes datums to openings", () => {
+  const src = plan(`${one}
+${shell}
+${split}
+${two}
+door on top at a.cx width 800
+window on top at b.cx width 900`);
+  const twin = src
+    .replace("from walls at (1000,1000)", "at (0,0) size 3000x4000")
+    .replace("from walls at (5000,1000)", "at (3000,0) size 3000x4000");
+  const out = compile(src);
+  expect(out.errors).toEqual([]);
+  expect(out.svg).toBe(compile(twin).svg);
+  expect(out.svg.length).toBeGreaterThan(500);
+});
+
+it("rejects a backwards reference and competing derivations", () => {
+  for (const s of [
+    "room right-of a size 2000x2000",
+    "wall partition thickness 100 { (a.cx,0) (3000,1000) }",
+    "walls from rooms exterior 200 partition 100",
+  ]) {
+    expect(
+      compile(plan(`${one}\n${shell}\n${s}`)).diagnostics.map((d) => d.code),
+      s,
+    ).toContain("E_ROOM_WALL_DEPENDENCY");
+  }
+});
