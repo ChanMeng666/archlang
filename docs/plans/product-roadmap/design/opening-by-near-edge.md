@@ -29,10 +29,10 @@ door on w_kuecheflur at 280cm from face start to jamb width 84cm swing out hinge
   The two readings put the door in different places. Keep the original
   line until you know which distance you want.
 
-On a wall you drew, `start` is where you began drawing it. On a room,
-start at the left or the top of the page. Use `end` to measure from the
-other end. For a shared door, you can name the side of the room where
-you started.
+On a single straight wall you drew, `start` is where you began drawing
+it. On a room edge, start at the left or the top of the page. Use `end`
+to measure from the other end. For a shared door, you can name the side
+of the room where you started.
 
 ```arch static
 window id=sky on a.top at 600 from face end to jamb width 1200
@@ -42,8 +42,13 @@ door id=d between a and b at 800 from face a.top to jamb width 800
 Those two examples use millimetres. If the wall ends in the open, hook
 the tape on the end itself and write `from end to jamb`. Leave out
 `to jamb` **and** `face` for the old measurement to the middle.
-Nothing in an existing drawing moves. Start with straight horizontal
-and vertical walls. Keep using the middle on sloping and curved walls.
+Nothing in an existing drawing moves.
+
+Start with horizontal and vertical walls. If you drew a whole outline
+as one wall, name a straight room edge. You cannot name the whole
+outline or a wall with a bend. Keep measuring to the middle on curves
+and slopes, and where a curved or sloping wall meets the end you
+measure from.
 
 ---
 
@@ -187,8 +192,8 @@ direction on a room edge can change which jamb was measured.
 | --- | --- |
 | `start`, `end` | On a named wall use the first or last **resolved centreline** point and walk inwards. On a room edge or a shared run start at smaller x or y, end at larger, and walk inwards. |
 | `a.top` and the other room edges | Use the existing datum line, including for a room sized with `clear` (ADR 0039). On a relation it must meet a run end perpendicularly. Walk into that run. On a named wall require one crossing and walk in the wall's written direction, as `hostedDatumDistance` does. To walk back from its last point write `end`. |
-| `face` before either of those | Find the standing wall across that mark. Hook on the side facing the travel direction. On a room relation this is the clear face towards the run. A short stub drawn to that face can have **zero** distance from its own endpoint to the face. |
-| `sky.start`, `sky.end` | Take the smaller or larger station of the earlier cut **in the target run's coordinates**. Walk outwards from it, towards start or end respectively. The width of the earlier opening is already accounted for. |
+| `face` before either of those | Hook on the face towards the direction of travel. Several walls can give the same reading. On a room relation this is the clear face towards the run. A short stub drawn to that face can have **zero** distance from its own endpoint to the face. |
+| `sky.start`, `sky.end` | Use an opening already placed in the order below. Take its smaller or larger station **in the target run's coordinates**. Walk outwards towards start or end respectively. Its width is already accounted for. |
 
 For example, `at 800 from a.top to jamb` puts the shared door's centre
 at `y = 1200`. Add `face` and it is 1300. Keep `face` and change
@@ -200,7 +205,7 @@ puts it at 800. These are four distinct instructions.
 1. Use the existing room, datum and run selection first. On a pair with
    several shared runs, only a room edge meeting exactly one run at an
    end can disambiguate. Strip `face` for that test. A bare end or a
-   previous opening cannot select a run. Keep `E_OPENING_HOST_AMBIGUOUS`
+   referenced opening cannot select a run. Keep `E_OPENING_HOST_AMBIGUOUS`
    for an unresolved choice and `E_OPENING_DATUM` for an edge that misses.
 2. For `face`, find the segment along the run at the **unshifted** mark,
    looking just into the direction of measurement. Use interval endpoints,
@@ -213,19 +218,21 @@ puts it at 800. These are four distinct instructions.
 3. In `src/opening-junctions.ts` use the meeting intervals in
    `standingJunctionSpans`, projected into `s` as in `hostFit`. Keep
    perpendicular straight wall bodies whose closed interval contains
-   the mark (the existing `JUNCTION_EPS` comparison). Exclude the host,
-   demolition, and a wholly voided `open between` boundary, even where
-   a free-end check retains it for nib purposes. A narrower void still
-   leaves wall at the ends. A drawn cap alone supplies no new datum.
-   Coalesce adjacent collinear pieces of the same continuous wall at a
-   redundant vertex. Separate walls remain separate, even at equal thickness.
-4. Require exactly one such wall. For its interval `[lo,hi]` set `q = hi`
-   when measuring forwards and `q = lo` when measuring backwards.
-   If a named wall's room datum crosses in its interior, take the face
-   ahead along the written direction. This uses the **meeting** wall's
-   thickness. Never add half the host's thickness to a guessed corner. An oblique or curved meeting at the
-   mark makes a face measurement unsupported, even if a square wall
-   also meets there. Distant curves have no bearing on it.
+   the mark (the existing `JUNCTION_EPS` comparison). Exclude only the
+   supporting **segment** of the host. A perpendicular return of that
+   same wall counts at a corner. Exclude demolition and a wholly voided
+   `open between` boundary, even where a free-end check retains it for
+   nib purposes. A narrower void still leaves wall at the ends. A drawn
+   cap alone supplies no new datum.
+4. For each eligible interval `[lo,hi]` take `hi` when measuring forwards
+   and `lo` when measuring backwards. **Require one face coordinate, however
+   many walls supply it.** Use that common value for `q`. No candidate
+   means a missing face. Different values mean an ambiguous face. Never
+   average them or choose a wall by id. At an interior room datum on a
+   named wall, take the face ahead along the written direction. This uses
+   the **meeting** wall's thickness. An oblique or curved meeting at the
+   mark makes a face measurement unsupported, even if a square wall also
+   meets there. Distant curves have no bearing on it.
 5. Find the centre and reapply the existing host rules to the **whole**
    span. `between` needs one body on the shared run. An edge needs
    one exterior body under the span and no competing body. Keep the
@@ -233,16 +240,28 @@ puts it at 800. These are four distinct instructions.
    edge and a span straddling a split. A different body under the span
    never changes the origin. Test every meeting wall for the nib.
 
-Use `grid 0` for exact survey readings. Allow half units, so width 801
-at a gap of 800 from `face a.top` gives `y = 1300.5`. With a grid,
-use the resolved walls. For this form report `E_OPENING_DATUM` if the
-existing snap would change the written width or the calculated centre.
-Compare against the raw width before the element hands its snapped
-width to `resolveOpeningLead`.
-Show the two tape readings and suggest a finer grid or `grid 0`. For
-example `grid 50` puts today's `at 1275 from a.top` at 1300. A requested
-gap of 775 would become 800. Do not silently accept that change. Leave
-all existing snap paths alone, including `at corner`.
+**A corridor junction.** In the [`Mixed` example](../../../language-reference.md#walls-between-and-around-rooms),
+the partition between `living` and `bed` ends at `(4000,3000)`. At the hall,
+walls `q` and `r` each give the interval `[2950,3050]` on y. The same two
+intervals appear with `walls from rooms exterior 200 partition 100` in
+place of the four walls (omit `k`, which names `q`). Both readings start
+at `y = 2950`. For `d`, `at 350 from face end to jamb width 800` reaches
+2600 and puts the centre at 2200, just as today's `at 800 from end` does.
+Add `{ between bed and hall thickness 200 }` to the derived walls and
+one interval becomes `[2900,3100]`. Now the two faces disagree, 2950
+and 2900. Refuse the face reading.
+
+**Grid.** With `grid 0` allow half units, so width 801 at a gap of 800
+from `face a.top` gives `y = 1300.5`. With a grid, use the resolved walls.
+For this form report `E_OPENING_DATUM` if the existing snap would change
+the written width or the calculated centre. Compare against the raw
+width before the element hands its snapped width to `resolveOpeningLead`.
+Show the requested and snapped readings. For example, on `grid 50`,
+today's `at 1275 from a.top` gives 1300. With width 800 a requested gap
+of 775 would become 800. The nearest gaps on this grid are 750 and 800
+(centres 1250 and 1300). Offer those after checking the fit. A finer grid
+or `grid 0` can change other coordinates throughout the plan. Never change
+it as a local fix. Keep all existing snap paths, including `at corner`.
 
 #### Controls for both ends
 
@@ -301,7 +320,7 @@ The existing `at center` and `at 50%` on `top` both gave `x = 3775`,
 the midpoint of 360 and 7190. With `axes { x at 0, 2750 }` the window
 on `a.top` at `axis 2` gave `x = 2750`. Axes still locate centres.
 
-#### Measuring from a previous opening
+#### Measuring from an opening already placed
 
 Add `window id=next on a.top at 400 from sky.start to jamb width 800`
 after `sky`. Project its source window's jambs, 2150 and 3350, onto the
@@ -311,25 +330,55 @@ Measuring the other way from `next.end` would recover `sky` if `next`
 were written first. Never infer which opening comes first from its
 coordinates.
 
-Require a unique explicit id already placed in this expanded group on
-this storey. Check both cuts are on the same straight host segment and
-the referenced cut lies wholly on the target run. Reject a corner pair,
-a refused or generated cut, a self or forward reference, a different
-host, level or instance, and a name that identifies several expansions.
-An earlier ordinary opening in the same component works in each copy.
-Use `E_UNKNOWN_REF` for an invisible id and `E_OPENING_DATUM` for an
-unusable one. A cycle fails at its first forward read. Use one lookup
-per reference, never a walk back through the chain. Retain the existing
-overlap and mullion checks on the finished set. An anchor is a physical
-jamb, never an opening tag or a door leaf.
+**Placement order.** Use the existing passes in `src/elements/defs.ts`
+and `resolveGroup` in `src/ir.ts`. The compiler places doors first, then
+windows, then cased openings. Within a kind, “earlier” means earlier in
+expanded source order. The order of rows in an export does not decide
+which jambs are available.
+
+| Opening being placed | May measure from |
+| --- | --- |
+| `door` | An earlier door |
+| `window` | Any door, or an earlier window |
+| `opening` | Any door or window, or an earlier cased opening |
+
+For example, replace the two openings in `Tape` with these lines.
+The door is written last but placed first. Its jambs are 950 and 1750.
+The window starts at 2150 and its centre is 2750. I checked both source
+orders with today's `at 1250 from end` for the window.
+
+```arch static
+window id=sky on a.top at 400 from entry.end to jamb width 1200
+door id=entry on a.top at 1350 from start width 800
+```
+
+The reverse dependency would give the same points on paper. Refuse it
+at `from sky.start` with `E_OPENING_DATUM`. The window has yet to be
+placed when the door needs it, even though it is written first.
+
+```arch static
+window id=sky on a.top at 1250 from end width 1200
+door id=entry on a.top at 400 from sky.start to jamb width 800
+```
+
+Require a unique explicit id in this expanded group on this storey.
+Both cuts must be on the same straight host segment and the referenced
+cut wholly on the target run. Reject a corner pair, a refused or
+generated cut, a different host, level or instance, and a name that
+identifies several expansions. A reference local to a component works
+in each copy. Use `E_UNKNOWN_REF` for an invisible id and `E_OPENING_DATUM`
+for a visible but unusable one. This includes a self reference or a cut
+still to be placed. A cycle fails at the first unavailable jamb. Never
+defer a read or retry a placement. Keep the existing overlap and mullion
+checks on the finished set. An anchor is a physical jamb.
 
 ### Parsing and scope
 
 - In `src/attach.ts` recognise a new `AttachPos` variant only after a
   length and `from`. Look for the **pair** `to jamb` before the opening's
   trailing clauses. Read `face` as a modifier only with an endpoint or
-  room edge followed by that pair. Require the same suffix for a previous
-  jamb. Diagnose incomplete new forms at the missing word. No changes
+  room edge followed by that pair. Require the same suffix for an opening
+  reference. Diagnose incomplete new forms at the missing word. No changes
   to the lexer, global `KEYWORDS`, reserved names or statement starts.
   Keep expression and reference spans, and print through `attachPosStr`
   in `src/statement-print-placed.ts`. Accept the survey's line breaks.
@@ -346,10 +395,15 @@ jamb, never an opening tag or a door leaf.
   arithmetic. `open between … at` remains a parse error even though
   `src/elements/walls-from-rooms.ts` shares the position parser for advice.
 - Initially support one open, straight horizontal or vertical segment on
-  a named wall. Reject named polylines and rings. A relation may stand
-  on a straight segment of a derived ring. Reject a slanted or curved
-  target or reference with `E_OPENING_DATUM` and suggest the existing
-  centre form. On an arc a window spans arc length, a door can have
+  a named wall. Reject `on <wall>` for any polyline with multiple runs
+  or a closed ring, including a hand-drawn exterior with `close`.
+  A room relation (`on <room>.<edge>` or `between`) needs one straight
+  segment under the opening. It can belong to a hand-drawn, `around`
+  or derived ring if the usual host checks pass. At `a.top` the return of a
+  hand-drawn 200-thick shell at x = 0 gives the same x = 100 hook as
+  the derived shell. Reject a slanted or curved target or reference
+  with `E_OPENING_DATUM` and suggest the existing centre form.
+  On an arc a window spans arc length. A door can have
   parallel jambs (ADR 0018). A single half-width rule would mislead.
 - Resolve before `transformElement` (ADR 0016). Rotate or mirror the
   finished result, including its handedness. Put the two-room control
@@ -376,7 +430,9 @@ existing host ambiguity rules. Point a **reference** error at the
 | Failure | Message and action |
 | --- | --- |
 | No meeting wall at `f`'s end | `E_OPENING_DATUM`. “There is no wall face at this end. If you measured from the end itself, write at 600 from end to jamb.” Verify the free-end placement above. |
-| Two walls at the mark | `E_OPENING_DATUM`. “Two walls meet the start here. Their faces are 100 and 150 mm into the run. Measure from the run start if you know the distance from that line.” Show both wall locations and mark their source spans where available. |
+| Different faces at the mark | `E_OPENING_DATUM`. “The wall faces are 100 and 150 mm from the start. Measure from the run start if you know the distance from that line.” Show one source location for each of two different coordinates where available. |
+| Named polyline or closed outline | `E_OPENING_DATUM`. “This wall has more than one segment. Name a straight room edge or the two rooms it divides, or measure to the centre.” |
+| Slanted or curved wall meets the hook point | `E_OPENING_DATUM`. “The wall at this end does not give a square face. If you measured from the end itself, use from end to jamb.” For a start or room mark, name that mark instead. |
 | New named-wall cut past a free end | `E_ATTACH_POS_RANGE`. “With width 1200, the largest gap from end is 2800. Try at 2800 from end to jamb.” A gap of 2801 on `f` puts the far jamb at 4001. |
 | Relational door too close at the start | `E_OPENING_NIB`. “The gap from face a.top is 99 mm. Keep at least 100 mm. Try at 100 from face a.top to jamb.” |
 | Same door too close at the other end | `E_OPENING_NIB`. “The gap from face a.top is 2501 mm. That leaves 99 mm at the far jamb. Try at 2500 from face a.top to jamb.” From the bottom the equivalent correction is `at 100 from face end to jamb`. |
@@ -434,11 +490,20 @@ A pasted edit must clear its stated fault.
 | --- | --- |
 | Resolver and `describe` | In `resolveOpeningLead` share the distance conversion across the three kinds. Store the ordinary centre and host. Keep the local anchor, direction, source spans and supporting ids beside the resolved element. Never mutate the memoised AST. Named walls keep `placement: "attached"`. Room forms keep `"relational"` and print the full measured `relation`. Preserve `centreline_at` on `between`. Named walls need no new summary key. Access, clear width, circulation (ADR 0008), net areas, joins, exports and 3D use the same geometry as the centre control. |
 | Plan JSON and `fmt` | Preserve the expression in source. Use the existing `relation.at` string for portable relations, substituting the evaluated gap for a binding that will not travel. Keep the suffix in that substitution. Check the real parser probe in `src/plan-json/from-json.ts`. Keep the existing coordinate export for named attachments and flattened instances. If an anchor cannot travel, report the loss and export the resolved point. Round-trip host, width and both jambs. |
-| `edit`, `depends`, `impact` | Keep `edit`'s root room width restriction. Track gap and width expressions, room edges, host, meeting wall thickness and earlier opening through `statement-reads.ts`, `placement-written.ts` and `depends.ts`. Recompile both drafts. Compare actual jambs and hosts for locks (`src/impact-geometry.ts`), including the case where another wall becomes eligible. |
+| `edit`, `depends`, `impact` | Keep `edit`'s root room width restriction. Track gap and width expressions, room edges, host, each contributing wall's thickness (even for equal faces) and referenced opening through `statement-reads.ts`, `placement-written.ts` and `depends.ts`. Recompile both drafts. Compare actual jambs and hosts for locks (`src/impact-geometry.ts`), including the case where another wall becomes eligible. |
+| `transform --scale` | Refuse every `to jamb` position, including those without `face`. Report the line and explain that scaling the gap while width and wall thickness stay fixed would misplace the opening. Suggest writing the equivalent centre first. Follow RM9.700's wall `face` refusal in `src/cli/transform.ts`, including dry runs. Return `unsupported` with `wrote: false` and no rewritten source. |
 | `diff` | Keep opening pairing, resize, rehost and space changes. Compare the host and relation lead independently of the offset. A centre rewritten to its equivalent gap on the same host is no move. Today's `diffOpenings` has no move-only row. Use `impact` to see a shift along an unchanged wall. |
 | `lint`, `fix`, `repair` | Retain `W_OPENING_AT_JUNCTION`, corner, overlap, mullion, pocket and connector checks. Share the inverse above between `leadOf`, `legalText`, `placeClause` and other move hints. Never patch a centre into a gap span. Keep furniture repair working around the resolved opening. No new automatic door move. |
-| LSP and editors | Offer `face` and `to jamb` only where legal, complete visible references, support rename and go-to-definition, and distinguish arrival edge and hinge in hover. Pull hints back into the local frame. Suppress edits across files, in loops or repeated placements without a unique source fix. Test non-ASCII text before the edited span and protocol ranges. |
+| LSP and editors | Offer `face` and `to jamb` only where legal, complete only visible jambs available in placement order, support rename and go-to-definition, and distinguish arrival edge and hinge in hover. Pull hints back into the local frame. Suppress edits across files, in loops or repeated placements without a unique source fix. Test non-ASCII text before the edited span and protocol ranges. |
 | Schedule and dimensions | Keep the cut width and handing. The control prints `D01 80` and `W01 120` with table widths 800 and 1200. `dims auto all` reads outside corners and jambs, so the top chain is `2250 + 1200 + 4750 = 8200`. On the unequal shell measured from the east it is `5060 + 1200 + 1260 = 7520`. The last 1260 includes the 660 wall. Do not substitute the 600 tape reading or change `dims auto walls`. |
+
+**Why refuse scaling?** Take `sky` alone in `Tape` with `at 1250 from end`.
+Today's `transform --scale 2` doubles that distance to 2500. Room `a`
+now ends at 8000. The partition stays 100 thick and the window stays
+1200 wide. The centre is at `8000 − 2500 = 5500`. Doubling just the
+measured gap from 600 to 1200 gives `8000 − 50 − 1200 − 600 = 6150`,
+**650 mm too far right**. I checked the latter point with `at 1850 from end`
+on the scaled plan. Even without a face, half the width stays fixed.
 
 #### Work and output bounds
 
@@ -452,11 +517,12 @@ candidate, list item and string copy.
   each, reusing the host fit where possible. With `F` readings and `S`
   segments this costs `O(F × S)` for straight runs. Include the existing
   extra scans for carried-on ends and curved obstacles. Keep only the
-  first two distinct witnesses for ambiguity. No pairwise face search.
-- For previous openings, build a local id table once in expansion order.
-  Charge each insertion and lookup. A chain grows linearly in its
-  length beyond placement itself. Never copy the chain into a relation,
-  a diagnostic or a dependency row.
+  first two distinct face coordinates for diagnostics. Retain and charge
+  each contributing id for dependencies. No pairwise face search.
+- Populate a local id table as each kind places its openings. No extra
+  pass. Charge each insertion and the single lookup per reference. The
+  extra work is linear in the chain length. Never copy the chain into a
+  relation, a diagnostic or a dependency row.
 - Each possible hint must pay for the full landing and neighbour check
   under `tryChargeAdvice` before constructing it. Keep at most one
   checked move per direction. If advice runs out, give the reason
@@ -486,12 +552,31 @@ including its leading space and no newline.
  H/V: `at 600 from face end to jamb` (clear face to near jamb).
 ```
 
-That string costs 63 units. Inserting it in memory gives 29961, leaving
-38. H/V means horizontal or vertical. No new global token list entries.
-Put the full grammar and limits in the language reference. The margin
-is shared with RM9.700 and other syntax work. Re-render on integrated
-main for each card. If needed, first trim a demonstrable duplicate and
-show where the fact remains. Keep the cap.
+That string costs 63 units. H/V means horizontal or vertical. Count
+[RM9.700 and RM9.702's reservations](rooms-and-walls-by-face.md#language-budget)
+before spending the margin. RM9.700 adds 60 (29958 at `063d32e53`).
+Reserve 40 for RM9.702's room line. That leaves one unit. With this
+insertion the total is **29898 + 60 + 40 + 63 = 30061**. The strict cap
+requires a saving of **at least 62**.
+
+I tried these two cuts in memory in the text from `scripts/gen-llm-spec.ts`.
+Keep the examples, generated lists and all error codes.
+
+- Under “Start here”, replace the sentence beginning “Write rooms” with
+  “Draw rooms (corridors too), derive walls and place openings by room.”
+  Keep the following line. This saves 21 units.
+- Keep `In` and the generated `ORDER_FREE_STATEMENTS` list with its final
+  comma and space. Replace the rest of that line, from “the clauses after
+  the placement” through the sentence about `describe --json`, with this
+  single line. This saves 52 units.
+
+```text
+clauses after placement (door/window kinds too) can come in any order, once each (E_DUP_CLAUSE). Out of order, write `rotate 90` to avoid a call (`rotate (90)`). Keys like `rooms[]` and `totals.floor_area_m2` come from `describe --json`.
+```
+
+The combined render is **29988**, leaving **11**. Keep the full grammar,
+including opening references, in the language reference. Add no global
+keywords. Re-render on integrated main for each card and keep the cap.
 
 The document adds **zero runtime bytes**. For planning, allow roughly
 **3 kB gzip** for the first compiler change. As a scale comparison,
@@ -500,7 +585,7 @@ I joined the existing `parseAttachPos`, `hostedDatumDistance`,
 to the next declaration of `isEdgeName`, `axisLine`, `partyWalls`,
 `nibRefusal` and `atStr` respectively. TypeScript transformed together
 with esbuild (minify, ES2022) gave 6576 bytes, 2914 with Node's default
-`gzipSync`. For the earlier-opening lookup and checks I appended the
+`gzipSync`. For the jamb lookup and checks I appended the
 sections from `readEdge` up to `hostedDatumDistance` and `registerOpenings`
 up to `hostedSegment`. The same measurement gave 3419 compressed bytes
 in all, **about 0.5 kB more**. These are estimates from similar existing
@@ -515,25 +600,45 @@ that path. Each implementing change must measure `npm run size:embed`
 before and after on the same integrated base, including the compiler and
 first-use paths. Recover space first if necessary. No baseline changes.
 
+**First load.** In RM9.700 at `063d32e53`, `siteKeepsUrlFor` in
+`playground/src/site-keeps-page.ts` also loads `site-keeps-core.js` on
+the word `face` alone. A window with `from face start` would fetch the
+wall reader on both the page and the embed. Narrow only the wall trigger
+to `face left` or `face right` before a wall body. Keep the numeric prefix
+case (`200face left`), whitespace and comments before `{`. A room datum
+such as `from face left.top` must not count. Preserve the independent
+`keep site` and terrain triggers. Check a cold start before the reader
+has loaded. No opening alone should add that request.
+
 ### Decision record
 
-**Owner approval required before amending ADR 0028 §5.** It defines the
-position forms, the direction of a hosted offset and the refusal rule.
-I propose the following addition after the corner-window paragraph in
-[ADR 0028](../../../adr/0028-rooms-primary-derived-walls.md). This draft
-changes no ADR.
+**Pending owner approval for ADR 0028 §5.** It defines position forms,
+the direction of a hosted offset and the refusal rule. This draft
+changes no ADR. Insert the proposed text after the corner-window paragraph
+in [ADR 0028](../../../adr/0028-rooms-primary-derived-walls.md) and fill in
+the date upon approval.
 
-> An opening on a single straight horizontal or vertical run may finish
-> a length offset with `to jamb`. The offset then reaches the first jamb
-> encountered from the stated origin. `face` before an end or room edge
-> starts that measurement on the one standing perpendicular wall's face
-> towards the opening. A missing or ambiguous face is refused. When the origin
-> is `.start` or `.end` of an earlier named opening on the same run,
-> measure outwards from that jamb. The centre lies half the nominal width farther along.
-> Resolve in the author's frame, after wall placement. Refuse a grid
-> change to that reading and a span outside its run. Keep the relational
-> nib refusal and the named wall's junction warning. No opening slides
-> to make it fit. All existing positions retain their meanings.
+```md
+*Amended <date>:* On a single straight horizontal or vertical run, an opening
+may finish a length offset with `to jamb`. Measure to the first jamb from
+the stated origin. A named wall must be one open segment. A room relation
+may select one straight segment of a closed wall. With `face` before an
+end or room edge, use the face towards the opening. Exclude the supporting
+segment itself. Require at least one standing perpendicular wall at the
+mark and the same face coordinate from every eligible wall. Refuse an
+oblique or curved meeting there. The centre lies half the nominal width
+farther along. Resolve in the author's frame after wall placement. Refuse
+a grid change to the reading and a span outside its run. Keep the relational
+nib refusal and the named wall's junction warning. No opening slides to
+make it fit. All existing positions retain their meanings.
+
+For `.start` or `.end` of a named opening on the same segment and wholly
+on this run, measure outwards from its first or last jamb in this run's
+direction. A door can use an earlier door. A window can use any door
+or an earlier window. A cased opening can use any door or window or an
+earlier cased opening. All references stay within the group and storey.
+Earlier means earlier in expanded source order within the kind.
+```
 
 No change to ADR 0039's room sizing or ADR 0027's areas. ADRs 0008,
 0011, 0016, 0018, 0022 and 0031 still govern facts, edits, frames,
@@ -543,11 +648,13 @@ cuts, budgets and the resolved-plan interface.
 
 | Card and prerequisite | Scope and proof |
 | --- | --- |
-| A. Measure a straight run | Pure helper, no grammar. Feed it the actual wall intervals above. Check both jambs against independent endpoint arithmetic at both ends, with reversed runs, unequal corners, T contacts at the axis and at the face, a gap, an unclosed wall, coincident walls, a redundant polygon vertex, a courtyard, a split exterior and fully or partly open boundaries. Remove the face conversion and the axis control must fail. |
-| B. Read `to jamb` after A and owner approval | Land the ADR text, parser, resolver, printer, diagnostics, hint inversion, source readers, JSON, LSP, reference and generated language surfaces together for end and room origins. Reserve the previous-opening sentence for C. Replay all centre controls and paste each suggested fix, then change the width and repeat. Test every rotation and reflection, two instances, an imported component, a loop, another storey, empty, repeated and Chinese labels, and the named-wall warning. Compare the old corpus byte for byte for SVG, `describe`, `lint`, compile diagnostics, Scenes and steps. |
-| C. Measure from an earlier opening after B | Add the second grammar line and the approved sentence. Check `sky.start` and the reverse construction, resize the first opening, reverse the host, rename the id, import and export, and reject forward, cyclic, repeated and cross-frame references. Measure the long chain, diagnostic size and incremental embed bytes. Keep B's old-input law. |
+| A. Measure a straight run | Pure helper, no grammar. Feed it the actual wall intervals above. Check both jambs against independent endpoint arithmetic at both ends, with reversed runs, unequal corners, T contacts at the axis and at the face, a gap, an unclosed wall, the two hall walls in `Mixed` (same face passes, unequal faces fail), a return of the same ring, a redundant polygon vertex, a courtyard, a split exterior and fully or partly open boundaries. Remove the face conversion and the axis control must fail. |
+| B. Read `to jamb` after A and owner approval | Land the ADR text, parser, resolver, printer, diagnostics, hint inversion, source readers, JSON, LSP, reference and generated language surfaces together for end and room origins. Reserve the final ADR paragraph for C. Test a named ring and polyline refusal, a room edge on an authored ring, a slanted meeting even beside a square one and both grid neighbours. Replay all centre controls and paste each suggested fix, then change the width and repeat. Test every rotation and reflection, two instances, an imported component, a loop, another storey, empty, repeated and Chinese labels, and the named-wall warning. Compare the old corpus byte for byte for SVG, `describe`, `lint`, compile diagnostics, Scenes and steps. |
+| B (continued). Scaling and loading | In `test/cli-transform.test.ts` refuse `transform --scale` at 2 and 1.001 for `to jamb` positions with and without `face`, on walls, room edges and shared runs, including a component. Assert exit 2, line, reason, unchanged file and dry-run result. Keep a centre placement with `id=jamb` scalable. Keep the 5500 centre control and the 6150 counterexample. Narrow RM9.700's load trigger. In `playground/test/site-keeps.test.ts` check `siteKeepsUrlFor` returns `undefined` for `from face start`, `from face end` and room marks alone. Check `200face left`, `face right`, `keep site` and terrain still load the reader. Check the cold embed's requests. |
+| C. Measure from a placed opening after B | Add the second grammar line and final ADR paragraph. Cover every cell of the placement table in both source orders, including the accepted and refused cross-kind examples, `sky.start` and the reverse construction. Resize the anchor, reverse the host, rename the id, import and export. Reject unavailable, cyclic, repeated and cross-frame references. Extend B's scaling refusal to jamb references. Measure the long chain, diagnostic size and incremental embed bytes. Keep B's old-input law. |
 | D. Pin the surveyed house after B and RM9.700 | Compare both shell spellings and both kitchen readings with explicit centre controls. Check both jambs, hinge, swing, host, access, the entrance warning, table, dimensions, 3D cuts and lock behaviour. Switch back to the centreline origin without compensating the half wall and the comparison must fail. Independent of C and of rooms inferred from walls. |
 
-B can use ordinary centreline walls while RM9.700 is pending. Each card
-must leave unsupported forms visibly refused and the examples for the
-forms it ships runnable.
+B can use ordinary centreline walls while RM9.700 is pending. If B lands
+first, pin the no-load cases in B and narrow the trigger when RM9.700
+integrates. Each card must leave unsupported forms visibly refused and
+the examples for the forms it ships runnable.
