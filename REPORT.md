@@ -16,9 +16,13 @@ Output excerpts below use `compile().diagnostics` with warning codes only and `d
 
 For CLI spot checks pipe the source and a newline to `npm run -s cli -- compile - --json` (F4.parse) or `npm run -s cli -- describe - --json` (F5.loop). They returned `"span":[25,29]` and a single room respectively.
 
+The id matrix uses 67 simple names (including `wall`, `Wall` and `WALL`) and six compound keywords, each in four positions. The simple names all passed. Five case-only pairs stayed distinct and a genuine duplicate produced `E_DUP_ID`. The text matrix checks Chinese, Arabic, Hebrew, mixed directions, composed and decomposed accents, zero-width characters, emoji and names up to 8,192 UTF-16 units. Expanded and escaped braces, retained label contents and evaluator error offsets passed. Eight non-ASCII id probes produced located parse errors. This checks source text and semantic output, with no assumption about font shaping.
+
+For F9 the script extracts each proposed word from the diagnostic and recompiles the changed source. A bad hint counts against the plan that offered it. A retry correctly rejecting a malformed call passes its own diagnostic check. AF116 and AF117 propose measurement tools. They do not already track these individual failures.
+
 ## Confirmed findings
 
-**326 distinct plans, 20 with problems, 7 findings** at this checkpoint. IDs stay stable across checkpoints. Within each severity the most consequential wrong outputs come first.
+**708 distinct plans, 42 with problems, 12 findings** at this checkpoint. IDs stay stable across checkpoints. Results are grouped by severity.
 
 ### F1 · P1 · A declaration named like a boolean literal silently changes the selected branch
 
@@ -73,6 +77,56 @@ plan "P" { room at (0,0) size 1mx1/2in }
 Run `node report/run.mjs F7.`. Actual `E_PARSE Expected a statement but found "/"` at `[34,35)`. Expected `E_IMPERIAL_FORM` on `1/2in` per [“glued fractions ... are refused with E_IMPERIAL_FORM”](docs/language-reference.md#L437). Both `1/2inx1m` and `1m x 1/2in` give that code plus `E_ROOM_SIZE` on recovery. Writing `1mx0.5in` succeeds with height 13 mm (12.7 rounded).
 
 `src/lexer.ts` (`lexImpl`, `scanNum`) tests for a preceding number at the slash, but by then `1mx1` is a dimension token. `src/parser.ts` (`#parseDimensions`) consumes it whole. No matching card. RM9.8a/b concern the imperial unit and display design.
+
+### F8 · P2 · Compound keywords work as room ids until a dotted reference is needed
+
+```arch
+plan "P" { room id=top-left at (0,0) size 3mx3m column at (top-left.cx,0) size 100x100 }
+```
+
+Run `node report/run.mjs F8.`. Actual `E_PARSE Unexpected character "."` at `[67,68)`, then `E_PARSE Expected comma but found "cx"`. The same id works in `right-of top-left` and `in top-left centered` (run `node report/run.mjs id.relative.top-left` and `node report/run.mjs id.inside.top-left`). All six combinations of `left-of`, `right-of` and the four corner words fail at a datum and a window edge. Underscore controls pass.
+
+[Rectangular rooms expose centres](docs/language-reference.md#L1837), so an accepted room id should give a readable centre at 3000 / 2 = 1500. If these names are invalid, reject the declaration itself. In `src/lexer.ts`, `lexImpl` emits compound keywords and continues before the dotted-tail scan. `src/parser.ts` (`#declName`) already accepted the word. No matching card. RM9.712 concerns renaming and change reports.
+
+### F9 · P2 · Call-site spelling hints disregard known arity and argument types
+
+```arch
+plan "P" { let n=sqr(4,9) }
+```
+
+Run `node report/run.mjs F9.`. Actual `E_UNKNOWN_FN` on `sqr(4,9)` with `did you mean "sqrt"?`. Following it yields `E_ARITY "sqrt" expects 1 argument(s) but got 2`. In a second case `nearx(1)` suggests two-argument `near` over one-argument `nears`. `mx()` suggests `max`, which requires at least one argument. With `let x=1 let y=len(xx)`, accepting `x` yields `E_TYPE "len" expects an array or string but got number`.
+
+[Arity is mandatory](docs/language-reference.md#L578) and [the helper table](docs/language-reference.md#L1039) gives these signatures. Offer a callable compatible with the supplied arguments or withhold the unusable suggestion. `sqrt(4)`, `nears(1)`, `max(1)` and a string argument to `len` compile. In `src/expr.ts`, `evalCall` evaluates arguments with no signature context and asks `nameHints` / `nearest` only for a callable. `src/builtins.ts` (`arity`, `len` handler) checks later. No exact duplicate. RM9.635 and RM9.660 covered non-callable targets and operand types, RM9.664 mentions function names proposed as values.
+
+### F10 · P2 · A local binding gets an element-only access hint
+
+```arch
+plan "P" { component C() { let a.x=1 } place C() as p at (0,0) }
+```
+
+Run `node report/run.mjs F10.`. Actual `E_DOTTED_DECL` on `a.x` says `declare it as "x" and address it from outside as "<instance>.x"`. Doing both (rename to `x`, append `let n=p.x`) gives `E_UNKNOWN_REF Unknown name "p.x"`. Reading `x` inside C works.
+
+Keep the located error. Advise using the plain name in local scope. [Component scope](docs/language-reference.md#L598) and [namespaced ids](docs/language-reference.md#L642) distinguish local bindings from addressable elements. `src/parser.ts` (`#parseLet`, `#declName`) uses the element hint for both. No matching card. RM9.635's import and alias fixes are separate.
+
+### F11 · P2 · Array equality treats a failed operand as real zero
+
+```arch
+plan "P" { if [1/0] == [0] { let x=1%0 } }
+```
+
+Run `node report/run.mjs F11.`. Actual `E_DIV_ZERO Division by zero` on `1/0`, then `E_DIV_ZERO Modulo by zero` on `1%0`. With the arrays removed, only the division is reported. With `1/1` the false branch produces no error.
+
+Expected only the first error. [The AF3 contract](CHANGELOG.md#L1777) says “an `if` condition or a `strip` extent that reads it expands nothing” and includes `E_DIV_ZERO`. In `src/expr.ts`, `evalExpr` keeps the failed item, `evalBin` checks only its outer value, and `valueEq` compares the inner error marker's numeric payload to 0. This is a remaining case of **completed AF3**, with no distinct array case in the cards. RM9.4 prioritizes root diagnostics.
+
+### F12 · P2 · An invalid statement condition runs the else branch
+
+```arch
+plan "P" { if "a" {} else {let n=1/0} }
+```
+
+Run `node report/run.mjs F12.`. Actual `E_TYPE Expected a boolean but got string` on `"a"`, then `E_DIV_ZERO Division by zero` on `1/0`. A named number gives the same cascade. The equivalent expression form reports only `E_TYPE`. Replacing the condition with `true` clears both.
+
+Expected only the type error. [The condition must be boolean](docs/language-reference.md#L898) and [AF3](CHANGELOG.md#L1777) includes `E_TYPE`. In `src/ir/expand.ts`, `expandScopeFrame` skips a previously failed condition, then trusts the fallback false from `asBool` in `src/expr.ts`. The expression path in `evalExpr` checks the type again. This is another remaining case of **completed AF3**, independent of F11's comparison path. No separate card found.
 
 ### F3 · P2 · A type error on a literal has no source position
 

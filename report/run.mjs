@@ -210,5 +210,218 @@ for (let i = 0; i < 80; i++) {
   probe("arithmetic." + i, show(a + " " + op + " " + b), label(printed(calc(decimal(a), op, decimal(b)))));
 }
 
+// Exercise the same authored id in references with and without a dotted suffix.
+const ids = [
+  "wall",
+  "Wall",
+  "WALL",
+  "room",
+  "door",
+  "opening",
+  "window",
+  "furniture",
+  "column",
+  "stair",
+  "floor",
+  "height",
+  "width",
+  "for",
+  "while",
+  "if",
+  "else",
+  "let",
+  "min",
+  "max",
+  "true",
+  "false",
+  "axis",
+  "axes",
+  "id",
+  "at",
+  "in",
+  "label",
+  "level",
+  "plan",
+  "route",
+  "above",
+  "below",
+  "edge",
+  "left",
+  "right",
+  "top",
+  "bottom",
+  "center",
+  "end",
+  "start",
+  "align",
+  "gap",
+  "size",
+  "scale",
+  "exterior",
+  "partition",
+  "walls",
+  "from",
+  "rooms",
+  "set",
+  "uses",
+  "facing",
+  "into",
+  "anchor",
+  "entry",
+  "ground",
+  "zone",
+  "fill",
+  "keep",
+  "section",
+  "roof",
+  "look",
+  "slab",
+  "x",
+  "X",
+  "_",
+];
+const hyphen = ["left-of", "right-of", "top-left", "top-right", "bottom-left", "bottom-right"];
+for (const id of [...ids, ...hyphen]) {
+  const prefix = "room id=" + id + " at (0,0) size 3mx3m ";
+  const suffixes = [
+    ["relative", "room id=b right-of " + id + " size 3mx3m"],
+    ["datum", "column at (" + id + ".cx,0) size 100x100"],
+    ["inside", "furniture chair in " + id + " centered size 400x400"],
+    ["edge", "walls from rooms exterior 200 partition 100 window on " + id + ".top at center width 800"],
+  ];
+  for (const [tag, tail] of suffixes) {
+    const suspect = hyphen.includes(id) && (tag === "datum" || tag === "edge");
+    probe(
+      (suspect ? "F8." : "id.") + tag + "." + id,
+      prefix + tail,
+      (a) => clean(a) && a.rooms[0]?.id === id && (tag !== "relative" || a.rooms[1]?.box.x === 3000),
+      suspect ? "F8" : undefined,
+    );
+  }
+}
+for (const id of ["top_left", "right_of"]) {
+  probe("F8.control." + id, "room id=" + id + " at (0,0) size 3mx3m column at (" + id + ".cx,0) size 100x100", clean);
+}
+for (const [a, b] of [
+  ["wall", "Wall"],
+  ["room", "ROOM"],
+  ["X", "x"],
+  ["aB", "Ab"],
+  ["max", "maX"],
+]) {
+  const p =
+    "room id=" +
+    a +
+    " at (0,0) size 1mx1m room id=" +
+    b +
+    " right-of " +
+    a +
+    " size 1mx1m room id=c right-of " +
+    b +
+    " size 1mx1m";
+  probe(
+    "case." + a,
+    p,
+    (r) =>
+      clean(r) &&
+      isDeepStrictEqual(
+        r.rooms.map((v) => [v.id, v.box.x]),
+        [
+          [a, 0],
+          [b, 1000],
+          ["c", 2000],
+        ],
+      ),
+  );
+}
+probe("case.duplicate", "room id=a at (0,0) size 1mx1m room id=a at (1000,0) size 1mx1m", located("E_DUP_ID"));
+probe(
+  "case.miss",
+  "room id=wall at (0,0) size 1mx1m room id=b right-of Wall size 1mx1m",
+  (a, s) => located("E_LAYOUT_REF")(a, s) && a.errors[0].text === "Wall" && a.errors[0].hints?.[0]?.includes("wall"),
+);
+probe("case.repaired", "room id=wall at (0,0) size 1mx1m room id=b right-of wall size 1mx1m", twoRooms);
+
+// Try the actual did-you-mean text, replacing just the mistyped word.
+// The source that offered the bad hint is the finding. A correctly diagnosed retry
+// is a negative control. The last run in each group tests an alternative that works.
+for (const [tag, body, word, good] of [
+  ["arity", "let n=sqr(4,9)", "sqr", "let n=sqrt(4)"],
+  ["variadic", "let n=mx()", "mx", "let n=max(1)"],
+  ["custom", "let near(a,b)=a let nears(x)=x let z=nearx(1)", "nearx", "let near(a,b)=a let nears(x)=x let z=nears(1)"],
+  ["argument", "let x=1 let y=len(xx)", "xx", 'let x="a" let y=len(x)'],
+]) {
+  const key = "F9." + tag;
+  const code = tag === "argument" ? "E_UNKNOWN_REF" : "E_UNKNOWN_FN";
+  if (selected && !key.startsWith(selected) && !selected.startsWith(key)) continue;
+  const src = 'plan "P" { ' + body + " }";
+  const diag = compile(src).diagnostics.find((d) => d.code === code);
+  const replacement = /^did you mean "([^"]+)"\?$/.exec(diag?.hints?.[0] ?? "")?.[1];
+  const retry = replacement && body.replace(word, replacement);
+  const retryCode = tag === "argument" ? "E_TYPE" : "E_ARITY";
+  const usable = !retry || !compile('plan "P" { ' + retry + " }").errors.length;
+  probe(key + ".hint", body, (a, s) => located(code)(a, s) && usable, "F9");
+  if (retry && retry !== good) probe(key + ".retry", retry, usable ? clean : located(retryCode));
+  probe(key + ".control", good, clean);
+}
+const placed = " place C() as p at (0,0)";
+probe(
+  "F10.hint",
+  "component C() { let a.x=1 }" + placed,
+  (a, s) => located("E_DOTTED_DECL")(a, s) && !a.errors[0].hints?.some((h) => h.includes("<instance>.x")),
+  "F10",
+);
+probe("F10.retry", "component C() { let x=1 }" + placed + " let n=p.x", located("E_UNKNOWN_REF"));
+probe("F10.control", "component C() { let x=1 let n=x }" + placed, clean);
+
+probe("F11.array", "if [1/0] == [0] { let x=1%0 }", located("E_DIV_ZERO"), "F11");
+probe("F11.nested", "if [[missing]] == [[0]] { let x=1/0 }", located("E_UNKNOWN_REF"), "F11");
+probe("F11.other", "if [missing] != [0] {} else { let x=1/0 }", located("E_UNKNOWN_REF"), "F11");
+probe("F11.scalar", "if 1/0 == 0 { let x=1%0 }", located("E_DIV_ZERO"));
+probe("F11.control", "if [1/1] == [0] { let x=1%0 }", clean);
+probe("F12.string", 'if "a" {} else {let n=1/0}', located("E_TYPE"), "F12");
+probe("F12.named", "let n=1 if n {} else {let x=1/0}", located("E_TYPE"), "F12");
+probe("F12.expression", "let n=1 let y=if n {1} else {1/0}", located("E_TYPE"));
+probe("F12.control", "if true {} else {let n=1/0}", clean);
+
+const texts = [
+  "中文房间",
+  "غرفة",
+  "חדר",
+  "東 A غرب",
+  "é",
+  "e\u0301",
+  "A\u200bB",
+  "A\u200cB",
+  "A\u200dB",
+  "A\ufeffB",
+  "🧭",
+  "👩\u200d🔧",
+  "室".repeat(2048),
+  "N".repeat(8192),
+  "room ".repeat(256) + "end",
+];
+for (const [i, text] of texts.entries()) {
+  const prefix = room + ' label "' + text;
+  probe("text." + i, prefix + ' {2+3}"', label(text + " 5"));
+  probe("literal." + i, prefix + ' \\{2+3\\}"', label(text + " {2+3}"));
+  probe(
+    "unicodeSpan." + i,
+    prefix + ' {12%0}"',
+    (a, s) =>
+      located("E_DIV_ZERO")(a, s) && a.errors[0].text === "12%0" && a.errors[0].span.start === s.indexOf("12%0"),
+  );
+}
+for (const [i, ch] of ["中", "ش", "א", "\u0301", "\u200b", "\u200c", "\u200d", "\ufeff"].entries()) {
+  probe(
+    "badId." + i,
+    "room id=a" + ch + " at (0,0) size 1mx1m",
+    (a, s) => located("E_PARSE")(a, s) && a.errors[0].text === ch,
+  );
+}
+probe("nested.holes", show("if true {len([2,3])} else {1/0}"), label("2"));
+probe("nested.call", 'let s="abc" ' + show("len(s)"), label("3"));
+probe("nested.escaped", room + ' label "\\{中\\} {len([1,2])} \\}"', label("{中} 2 }"));
+
 if (!seen.size) throw Error("No case matched");
 console.log(JSON.stringify({ seed, plans: seen.size, problems: seen.size - (totals.OK ?? 0), totals }));
