@@ -1,4 +1,10 @@
-/** Source-ordered candidates for the room and doorway checks. The caller still tests the shape. */
+/**
+ * Source-ordered candidates for the room and doorway checks. The caller still tests the shape.
+ *
+ * The step meter pays before the grid fills cells and columns, walks a range
+ * or sparse keys, visits bucket entries and orders the matches. Without a
+ * caller's meter, the build and its queries share one MAX_EVAL_STEPS allowance.
+ */
 import type { Point } from "../ast.js";
 import { noteAnalysisSteps } from "../analysis-steps.js";
 import { chargeSteps, currentStepSite, MAX_EVAL_STEPS, withStepMeter } from "../expr.js";
