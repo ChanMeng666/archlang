@@ -72,7 +72,7 @@
 import type { Point } from "./ast.js";
 import { chargeSteps } from "./expr.js";
 import { RING_READS_PER_STEP } from "./geometry/polygon.js";
-import { fmtMessage, fmt3 as numStr } from "./num-format.js";
+import { decOf, decSub, fmtMessage, fmt3 as numStr } from "./num-format.js";
 import { maxOf, minOf, pushAll } from "./many.js";
 
 /** An axis-aligned rectangle `[x0, x1] × [y0, y1]`. */
@@ -90,6 +90,8 @@ export interface TileRect {
 export interface TileRoom {
   id: string;
   rect?: TileRect;
+  /** The resolved size before adding it to the corner to get the rectangle's far edges. */
+  size?: { w: number; h: number };
   parts?: readonly TileRect[];
   /** Why it has neither: a circle, a polygon with an `arc` edge (card ARC2), or a slanted polygon. */
   shape?: "polygon" | "circle" | "arc";
@@ -242,6 +244,51 @@ const lineOfRun = (r: TileRun): RunLine =>
     ? { vertical: true, c: r.a.x, r0: r.a.y, r1: r.b.y }
     : { vertical: false, c: r.a.y, r0: r.a.x, r1: r.b.x };
 
+/** The available length and its comparison with a width or thickness (RM9.711).
+ * A rectangle's far edge may already have lost digits in the addition to its corner.
+ * Measure from its resolved size less the stagger when it supplies that end. Otherwise
+ * use the run endpoints, as for a polygon. Only the comparison needs exact decimals.
+ * The sweep, junctions and opening centre keep their actual coordinates. */
+function measureRun(
+  a: Point,
+  b: Point,
+  first: TileRoom,
+  second: TileRoom,
+  required: number | undefined,
+  start = 0,
+  end = 0,
+) {
+  const vertical = a.x === b.x;
+  const lo = vertical ? a.y : a.x;
+  const hi = vertical ? b.y : b.x;
+  const endsHere = (r: TileRoom) => r.size && (vertical ? r.rect?.y1 : r.rect?.x1) === hi;
+  const room = endsHere(first) ? first : endsHere(second) ? second : undefined;
+  const origin = room ? (vertical ? room.rect!.y0 : room.rect!.x0) : 0;
+  const length = room ? (vertical ? room.size!.h : room.size!.w) : hi;
+  const raw = length - (lo - origin) - start - end;
+  // Whole mm are already exact within the model range. The range check follows wall
+  // derivation, so also leave overflows to it before converting anything to BigInt.
+  if (
+    !Number.isFinite(raw) ||
+    (required !== undefined && !Number.isFinite(required)) ||
+    (Number.isInteger(length) &&
+      Number.isInteger(lo) &&
+      Number.isInteger(origin) &&
+      Number.isInteger(start) &&
+      Number.isInteger(end))
+  )
+    return {
+      length: raw,
+      fits: required === undefined || required <= raw,
+      whole: required === undefined || required === raw,
+    };
+  const run = decSub(decOf(length), decSub(decOf(lo), decOf(origin)));
+  const span = decSub(decSub(run, decOf(start)), decOf(end));
+  // Compare before converting back to mm, even if the difference is below one ulp of the span.
+  const spare = required === undefined ? 0n : decSub(span, decOf(required)).units;
+  return { length: Number(`${span.units}e-${span.scale}`), fits: spare >= 0n, whole: spare === 0n };
+}
+
 /** A pair's runs in the order they number: the walls' `A|B`, `A|B#2`, …. The sort is stable, so
  *  where two runs start at one point the vertical one, which `sweepRooms` lists first, is first. */
 const numbered = (runs: readonly TileRun[]): TileRun[] => [...runs].sort((u, v) => u.a.y - v.a.y || u.a.x - v.a.x);
@@ -384,13 +431,13 @@ export function deriveWallsFromRooms(
   if (ringed.pinched) {
     return {
       ok: false,
-      refusals: [...refusalsOf(notTiling, tilingRooms, shortRuns(runs, thick, ids), named), ...unpaired],
+      refusals: [...refusalsOf(notTiling, tilingRooms, shortRuns(runs, thick, rooms), named), ...unpaired],
     };
   }
   const { outers, courtyards } = ringed;
 
   // 6. Short runs, and the pair clauses that name no run.
-  const short = shortRuns(runs, thick, ids);
+  const short = shortRuns(runs, thick, rooms);
   if (notTiling.length > 0 || short || unpaired.length > 0)
     return { ok: false, refusals: [...refusalsOf(notTiling, tilingRooms, short, named), ...unpaired] };
 
@@ -479,11 +526,15 @@ export function deriveWallsFromRooms(
       const vertical = a.x === b.x;
       const t0 = vertical ? a.y : a.x;
       const t1 = vertical ? b.y : b.x;
-      const s0 = t0 + faceAt(a, vertical, faces);
-      const s1 = t1 - faceAt(b, vertical, faces);
-      const clear = s1 - s0;
+      const start = faceAt(a, vertical, faces);
+      const end = faceAt(b, vertical, faces);
+      const {
+        length: clear,
+        fits,
+        whole,
+      } = measureRun(a, b, rooms[index0.get(p.a)!]!, rooms[index0.get(p.b)!]!, p.width, start, end);
       const width = p.width ?? clear;
-      if (!(clear > 0) || width > clear) {
+      if (!(clear > 0) || !fits) {
         bad.push({
           code: "E_WALL_BETWEEN_WIDTH",
           rooms: [...s.between!],
@@ -495,12 +546,12 @@ export function deriveWallsFromRooms(
         });
         continue;
       }
-      const mid = (s0 + s1) / 2;
+      const mid = (t0 + start + (t1 - end)) / 2;
       result[k]!.open = {
         clause,
         at: vertical ? { x: a.x, y: mid } : { x: mid, y: a.y },
         width,
-        ...(width === clear ? { whole: true as const } : {}),
+        ...(whole ? { whole: true as const } : {}),
       };
     }
     if (bad.length > 0) return { ok: false, refusals: bad };
@@ -811,8 +862,8 @@ export function deriveBetween(
       },
     };
   }
-  const len = Math.abs(run.b.x - run.a.x) + Math.abs(run.b.y - run.a.y);
-  if (thickness > 0 && len < thickness) {
+  const { length: len, fits } = measureRun(run.a, run.b, a, b, thickness);
+  if (thickness > 0 && !fits) {
     return {
       ok: false,
       refusal: {
@@ -874,21 +925,22 @@ function refusalsOf(
 function shortRuns(
   runs: readonly TileRun[],
   thick: (r: TileRun) => number,
-  ids: readonly string[],
+  rooms: readonly TileRoom[],
 ): TilingRefusal | undefined {
+  const measure = (r: TileRun) => measureRun(r.a, r.b, rooms[r.lo]!, rooms[r.hi]!, thick(r));
   const short = runs
-    .filter((r) => Math.abs(r.b.x - r.a.x) + Math.abs(r.b.y - r.a.y) < thick(r))
+    .filter((r) => !measure(r).fits)
     .map((r) => (r.lo < r.hi ? { ...r, p: r.lo, q: r.hi, t: thick(r) } : { ...r, p: r.hi, q: r.lo, t: thick(r) }))
     .sort((u, v) => u.p - v.p || u.q - v.q);
   if (short.length === 0) return undefined;
-  const rooms = [...new Set(short.flatMap((r) => [r.p, r.q]))].sort((a, b) => a - b).map((i) => ids[i]!);
+  const ids = [...new Set(short.flatMap((r) => [r.p, r.q]))].sort((a, b) => a - b).map((i) => rooms[i]!.id);
   return {
     code: "E_PARTITION_TOO_SHORT",
-    rooms,
+    rooms: ids,
     why: short
       .map(
         (r) =>
-          `"${ids[r.p]}" and "${ids[r.q]}" share a run of ${fmtMessage(Math.abs(r.b.x - r.a.x) + Math.abs(r.b.y - r.a.y))} mm, from (${fmtMessage(r.a.x)}, ${fmtMessage(r.a.y)}) to (${fmtMessage(r.b.x)}, ${fmtMessage(r.b.y)}), shorter than the ${fmtMessage(r.t)} mm partition`,
+          `"${rooms[r.p]!.id}" and "${rooms[r.q]!.id}" share a run of ${fmtMessage(measure(r).length)} mm, from (${fmtMessage(r.a.x)}, ${fmtMessage(r.a.y)}) to (${fmtMessage(r.b.x)}, ${fmtMessage(r.b.y)}), shorter than the ${fmtMessage(r.t)} mm partition`,
       )
       .join("; "),
   };

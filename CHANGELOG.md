@@ -37,6 +37,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   find its statement in **Source**, including inside a dashed demolition outline. At a
   crossing the first local wall on the clicked layer in drawing order wins.
 
+### Fixed
+
+- With decimal dimensions, `open between` now recognizes an opening exactly as wide as the
+  clear span. A window beside that fully open boundary no longer needs a nib there. A shared
+  edge exactly as long as the partition is thick now fits. On a coarse `grid`, a positive
+  room `clear` dimension is snapped after adding the two half walls.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
