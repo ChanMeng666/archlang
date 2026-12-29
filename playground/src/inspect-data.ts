@@ -1,6 +1,6 @@
 /** Join replay parts by resolved identity within a storey, never by label or ID alone. */
 import { outsideConnectors } from "../../site-shared/outside-connectors.js";
-import type { PlanNode, SceneSummary, Statement, StripRoomChild } from "archlang";
+import type { PlanNode, SceneSummary, Statement } from "archlang";
 import { TERRAIN_PART } from "@chanmeng666/archlang-3d";
 import type { Box, Level, Mesh3D, MeshNode, NodeKind, Scene3D, Storey, Vec3 } from "@chanmeng666/archlang-3d";
 
@@ -98,11 +98,12 @@ export function atSource(items: Element3d[], source: string, offset: number) {
   return items.filter((e) => e.span && e.span[0] >= start && e.span[0] < (end < 0 ? source.length : end));
 }
 
-type Declaration = Statement | (StripRoomChild & { kind: "room" });
+type StripRoom = Extract<Statement, { kind: "strip" }>["rooms"][number];
+type Declaration = Statement | (StripRoom & { kind: "room" });
 
 function statements(plan: PlanNode) {
   const map = new Map<number, Declaration>();
-  function add(nodes: Statement[] | StripRoomChild[], budget?: { left: number }) {
+  function add(nodes: Statement[] | StripRoom[], budget?: { left: number }) {
     // Each statement has at least one source character. Charge the whole list
     // before indexing it, including statements that the evaluator never visited.
     if (budget) {

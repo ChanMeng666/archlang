@@ -190,7 +190,7 @@ export function inspectionDock(
   function close(focus = false) {
     teardown(false, focus);
   }
-  function open() {
+  function open(focusSelect = true) {
     if (!binding || stage.hasAttribute("data-walk") || stage.hasAttribute("data-lost")) return;
     settle();
     data ??= binding.read();
@@ -200,7 +200,7 @@ export function inspectionDock(
     launch.setAttribute("aria-expanded", "true");
     switchTo("Select");
     apply();
-    tabs.get("Select")?.focus({ preventScroll: true });
+    if (focusSelect) tabs.get("Select")?.focus({ preventScroll: true });
   }
   function switchTo(next: Tool) {
     cancelAnimationFrame(hoverFrame);
@@ -664,12 +664,14 @@ export function inspectionDock(
     close,
     bind(model?: Binding) {
       const reopen = active && !!model;
+      // Opening a CRLF link in Source rebuilds the model with LF. Keep focus in the editor.
+      const restoreFocus = panel.contains(document.activeElement);
       teardown(true);
       data = undefined;
       findings = undefined;
       failed = loading = false;
       binding = model;
-      if (reopen) open();
+      if (reopen) open(restoreFocus);
     },
     locate(sourceText: string, offset: number) {
       if (!binding || binding.source !== sourceText) return false;
