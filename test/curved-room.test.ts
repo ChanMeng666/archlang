@@ -1,6 +1,8 @@
 /** Curved room validation and measurements against analytic examples and an independent polyline sweep. */
 import { expect, it } from "vitest";
 import { describe, resolvePlan } from "../src/index.js";
+import { roomNetPerimeter } from "../src/analyze/quantities.js";
+import { netAreaBands } from "../src/analyze/net-area.js";
 import { rng } from "./helpers/order-shuffle.js";
 
 const plan = (body: string) => `plan "Test" {\n units mm\n ${body}\n}`;
@@ -132,4 +134,65 @@ it("agrees with dense polylines for seeded minor, major and mixed rings", () => 
   }
   expect(crossed).toBeGreaterThan(20);
   expect(100 - crossed).toBeGreaterThan(20);
+});
+
+const drum = (r: number) => `(${r},0) arc (${-r},0) radius ${r} cw arc (${r},0) radius ${r} cw`;
+const wall = `wall exterior thickness 200 { ${drum(2900)} }`;
+const quantities = (src: string) => describe(src, { facts: ["quantities"], netFloorRings: true }).quantities!;
+
+it("retains both sides of a narrow annulus even when split arcs share snapped point keys", () => {
+  for (const r of [3000.01, 3000.02, 3000.001]) {
+    const expected = Math.round(2 * Math.PI * (2800 + 3000 + r));
+    for (const shape of [`polygon ${drum(r)}`, `circle at (0,0) radius ${r}`]) {
+      for (const body of variants(`${wall}\n room id=r ${shape}`)) {
+        const src = plan(body);
+        expect(errors(src)).toEqual([]);
+        const q = quantities(src).rooms[0]!;
+        expect(q.perimeter_net_mm, body).toBe(expected);
+        expect(q.area_net_m2).toBe(24.63);
+      }
+    }
+  }
+});
+
+it("counts a coincident wall face only once and omits both sides of a zero-width gap", () => {
+  for (const r of [3000, 3000.01]) {
+    const src = plan(
+      `${wall}\n ${Array(7).fill(wall.replaceAll(" cw", " ccw")).join("\n ")}\n room id=r polygon ${drum(r)}`,
+    );
+    expect(errors(src)).toEqual([]);
+    const exposed = r === 3000 ? 2800 : 2800 + 3000 + r;
+    expect(quantities(src).rooms[0]!.perimeter_net_mm).toBe(Math.round(2 * Math.PI * exposed));
+  }
+});
+
+it("distinguishes circles of equal radius by centre", () => {
+  // Equal radii swap equal angles at the two crossings. The two exposed arcs
+  // together span a full turn in addition to the inner wall face.
+  const offset = drum(3000).replaceAll(",0)", ",0.01)");
+  for (const body of variants(`${wall}\n room id=r polygon ${offset}`)) {
+    expect(quantities(plan(body)).rooms[0]!.perimeter_net_mm).toBe(Math.round(2 * Math.PI * (2800 + 3000)));
+  }
+});
+
+it("prepays the comparison pool before visiting any net floor piece", () => {
+  const { ir } = resolvePlan(plan(`${wall}\n room id=r polygon ${drum(3000.01)}`));
+  const bands = netAreaBands(ir!.walls);
+  const r = ir!.elements.find((e) => e.kind === "room")!;
+  const charges: number[] = [];
+  let visited = 0;
+  const len = roomNetPerimeter(
+    r,
+    bands,
+    (cost) => {
+      charges.push(cost);
+      return cost <= 84;
+    },
+    () => visited++,
+  );
+  // Six arcs, 15 pairs. Two probes of (one band + four edges + two
+  // room edges) per piece would fit 84. The interval checks must not.
+  expect(charges).toEqual([15, 84 + 2 * 6]);
+  expect(visited).toBe(0);
+  expect(len).toBeUndefined();
 });

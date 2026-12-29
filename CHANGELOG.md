@@ -69,6 +69,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Rooms with curved edges now check crossings and zero area on the arcs themselves.
   A shallow arc and its chord can enclose a room even when the sampled boundary misses the bulge.
+- The net floor perimeter now counts both sides of a 0.01 mm gap between a circular wall
+  and a room drawn with two semicircles.
 
 ## [1.83.0] - 2026-12-28
 

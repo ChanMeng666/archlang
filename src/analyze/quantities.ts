@@ -228,12 +228,22 @@ export function roomNetPerimeter(
   if (admit && !admit(netAreaPairWork(curves.length))) return undefined;
   const splits = splitCurves(curves);
   const bandEdges = near.reduce((n, b) => n + b.loops.reduce((m, l) => m + l.length, 0), 0);
-  const work = netAreaProbeWork(pieceCount(splits), near.length + bandEdges, region.insideCost);
+  // Snapped points alone cannot distinguish nearby circles. Pay for the
+  // same interval checks as net area, two per arc piece so repeated walls can
+  // match behind a nearby room arc in the same bucket.
+  let pieces = 0;
+  let arcChecks = 0;
+  for (let i = 0; i < curves.length; i++) {
+    const count = splits[i]!.length + 1;
+    pieces += count;
+    if (curves[i]!.t === "arc") arcChecks += 2 * count;
+  }
+  const work = netAreaProbeWork(pieces, near.length + bandEdges, region.insideCost) + arcChecks;
   if (work > MAX_NET_PROBE_WORK) return undefined;
   if (admit && !admit(work)) return undefined;
-  if (visit && admit && !admit(pieceCount(splits))) return undefined;
+  if (visit && admit && !admit(pieces)) return undefined;
   let len = 0;
-  regionBoundary(
+  const area = regionBoundary(
     curves,
     (p) => region.inside(p) && !inBands(near, p),
     { x: region.box.minX, y: region.box.minY },
@@ -242,8 +252,11 @@ export function roomNetPerimeter(
       visit?.(piece, curves[piece.curve]!);
     },
     splits,
+    undefined,
+    arcChecks,
   );
-  return Number.isFinite(len) ? len : undefined;
+  // An exhausted comparison pool stops the walk. Never publish a partial length.
+  return Number.isFinite(area) && Number.isFinite(len) ? len : undefined;
 }
 
 /**

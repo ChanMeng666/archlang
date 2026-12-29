@@ -675,8 +675,9 @@ export function pieceCount(splits: readonly (readonly Split[])[]): number {
  * share it. Curves that do not bound `S` may be included; their pieces have `S` on both sides
  * or neither and contribute nothing. `onPiece`, when given, sees every counted piece.
  *
- * The caller bounds the pairwise split and the walk separately. Net area also charges
- * the adaptive distance and interval scans before requesting them.
+ * The caller bounds the pairwise split and the walk separately. Net area prepays
+ * adaptive distances and interval comparisons. Net perimeter prepays comparisons
+ * only for arcs, keeping the original point keys for lines and fixed probes for both.
  */
 export function regionBoundary(
   curves: readonly Curve[],
@@ -684,14 +685,13 @@ export function regionBoundary(
   origin: Point,
   onPiece?: (piece: BoundaryPiece) => void,
   splits: readonly (readonly Split[])[] = splitCurves(curves),
-  // Only net area prepays the additional scans. Other consumers have their own
-  // budgets and keep the original point keys and probes.
   net?: { pieces: number; neighbours: Curve[][] | undefined; gross: number; roomBox: GridBox },
+  arcChecks = 0,
 ): number {
   // The finer buckets separate even adjacent micron-grid intervals without changing
   // the interner used to build or draw the wall bands.
   const adaptive = net?.neighbours;
-  let comparisons = net?.pieces ?? 0;
+  let comparisons = net?.pieces ?? arcChecks;
   const seen = new PointInterner(net ? 100 : 1);
   const counted = new Map<string, Interval[] | null>();
   let area = 0;
@@ -737,11 +737,11 @@ export function regionBoundary(
         const key = `${c.t}|${ids[0]}|${ids[1]}|${keyOf(seen.get(m))}`;
         const bucket = counted.get(key);
         if (bucket === null) continue;
-        if (net) {
+        if (net || (arcChecks && c.t === "arc")) {
           const candidate = { curve: c, p0, p1, mid: m };
           if (bucket) {
-            // One comparison per piece across the walk. Coincident copies need just
-            // one each. A crowded bucket may spend the unused share of other pieces.
+            // The prepaid pool covers the whole walk. A crowded bucket may
+            // spend the unused share of other pieces, never more than the pool.
             if (bucket.length > comparisons) return Number.NaN;
             comparisons -= bucket.length;
             if (bucket.some((piece) => sameInterval(piece, candidate))) continue;
