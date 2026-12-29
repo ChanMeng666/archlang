@@ -1,0 +1,5 @@
+plan "Test" {
+  wall id=w exterior thickness 40 { (0,0) arc (4000,0) radius 2000 cw }
+  window id=a on w at center width 800
+  section A (2000,-2500)->(2000,500) look east
+}
