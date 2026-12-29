@@ -44,8 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `walls from rooms` to highlight the walls it produces on this storey. Click a wall to
   find its statement in **Source**, including inside a dashed demolition outline. At a
   crossing the first local wall on the clicked layer in drawing order wins.
-- In the repository only: the editor-host examples pair ten shortcuts that pass strict validation
-  with the original drafts and the CLI fields that reveal what changed.
+- In the repository only: the editor-host examples pair ten shortcut drafts that pass strict
+  validation with their originals, each with a command that shows the difference.
 
 ## [1.83.0] - 2026-12-28
 

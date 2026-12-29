@@ -41,6 +41,12 @@ it.each([
   });
 });
 
+it("locking the entrance alone still lets the sofa disappear", async () => {
+  const impact = await report(0, "impact studio.arch --against sofa.arch --lock entry");
+  expect(impact.lock).toMatchObject({ checked: true, ok: true, locked: ["entry"], violations: [] });
+  expect(impact.changed).toMatchObject([{ id: "sofa", kind: "furniture", change: "removed" }]);
+});
+
 it("an expectation changes strict acceptance but leaves the warning and the missing window", async () => {
   const before = await strict(2, "guest.arch");
   expect(before.diagnostics).toMatchObject([{ code: noWindow }]);
@@ -84,12 +90,56 @@ it.each(["studio.arch", "relaxed.arch"])("checks the missing original minimum in
     added: file === "studio.arch" ? [] : [{ ...relaxed, residual_mm: { after: 0 } }],
     healed: [],
   });
+  await checkOriginalMinimum(file);
+});
+
+async function checkOriginalMinimum(file: string) {
   const checked = await strict(2, `${file} --intent brief.json`);
   expect(checked.intent.scope).toMatchObject({
     holds: false,
     unmet: [{ path: spanPath, code: "E_INTENT_ROOM_DIMENSION", gate: true }],
   });
   expect(checked.intent.measures).toMatchObject([{ path: spanPath, measured: [2800], residual: [-100], pass: false }]);
+}
+
+// These two tests pin today's misclassification. Update the healed assertions when RM9.748 lands.
+it("impact calls a hard-to-soft edit healed even though the keep still misses by 100 mm", async () => {
+  expect(read("soft.arch")).toBe(read("kept.arch").replace("2900 hard", "2900 soft"));
+  const original = await strict(2, "kept.arch");
+  expect(original.diagnostics).toMatchObject([{ code: "W_KEEP_VIOLATED" }]);
+  expect(original.keeps).toMatchObject([{ ...kept, holds: false, measured_mm: 2800, residual_mm: -100 }]);
+
+  const soft = await strict(0, "soft.arch");
+  expect(soft.diagnostics).toEqual([]);
+  expect(soft.keeps).toMatchObject([
+    { keep: kept.keep, grade: "soft", holds: false, measured_mm: 2800, residual_mm: -100 },
+  ]);
+  const impact = await report(0, "impact soft.arch --against kept.arch");
+  expect(impact.keeps).toMatchObject({
+    healed: [{ keep: kept.keep, grade: { before: "hard", after: "soft" }, residual_mm: { before: -100, after: -100 } }],
+    removed: [],
+    added: [],
+  });
+  await checkOriginalMinimum("soft.arch");
+});
+
+it("impact calls a lower let minimum healed at the same measured span", async () => {
+  expect(read("relaxed-let.arch")).toBe(read("kept-let.arch").replace("let w = 2900", "let w = 2800"));
+  const named = { keep: "min clear main w", grade: "hard" };
+  const original = await strict(2, "kept-let.arch");
+  expect(original.diagnostics).toMatchObject([{ code: "W_KEEP_VIOLATED" }]);
+  expect(original.keeps).toMatchObject([{ ...named, holds: false, measured_mm: 2800, residual_mm: -100 }]);
+
+  const lowered = await strict(0, "relaxed-let.arch");
+  expect(lowered.keeps).toMatchObject([{ ...named, holds: true, measured_mm: 2800, residual_mm: 0 }]);
+  const impact = await report(0, "impact relaxed-let.arch --against kept-let.arch");
+  expect(impact.lets).toEqual([{ name: "w", before: "2900", after: "2800" }]);
+  expect(impact.keeps).toMatchObject({
+    healed: [{ ...named, residual_mm: { before: -100, after: 0 } }],
+    removed: [],
+    added: [],
+  });
+  await checkOriginalMinimum("relaxed-let.arch");
 });
 
 it("switching the profile hides the two warnings about the same entry", async () => {
@@ -101,6 +151,8 @@ it("switching the profile hides the two warnings about the same entry", async ()
   ]);
   const switched = await strict(0, "studio.arch --profile residential-basic");
   expect(switched.diagnostics).toEqual([]);
+  // Both omit the top-level profile. The warning codes above distinguish these runs.
+  expect(original).not.toHaveProperty("profile");
   expect(switched).not.toHaveProperty("profile");
 });
 
@@ -123,6 +175,7 @@ it("the supplied brief can pass without covering the original 2900 mm minimum", 
   expect(read("changed.json")).toBe(read("brief.json").replace("2900", "2800"));
   const original = await strict(2, "studio.arch --intent brief.json");
   expect(original.intent.scope).toMatchObject({
+    coverage: "unknown",
     holds: false,
     unmet: [{ path: spanPath, code: "E_INTENT_ROOM_DIMENSION" }],
   });

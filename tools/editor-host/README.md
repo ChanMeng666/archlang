@@ -80,9 +80,9 @@ the spans and the state are the same in every language.
 
 ## When a passing draft drops a requirement
 
-[Compare ten shortcuts](example/shortcuts/README.md) with the original drafts and the commands
-that expose the changes. Each submitted draft passes its own strict check. The examples show
-when the host needs the original plan, locks, profile or brief to tell what was lost.
+[Compare ten shortcut drafts](example/shortcuts/README.md) that pass strict validation with
+their originals. Each pair includes a command that shows what the pass missed or what changed.
+Two more examples show when `impact` reports a weakened requirement as healed.
 
 ## Changing one door's width
 
