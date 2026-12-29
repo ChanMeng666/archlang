@@ -18,6 +18,9 @@ export declare function inflateCapped(bytes: Uint8Array, cap: number): Promise<U
 /** bytes → base64url (no padding). */
 export declare function toBase64Url(bytes: Uint8Array): string;
 
+/** Check unpadded base64url before decoding in Node or on the web. */
+export declare function assertBase64Url(hash: string): void;
+
 /** base64url (no padding) → bytes. Throws on a character outside the alphabet. */
 export declare function fromBase64Url(hash: string): Uint8Array;
 

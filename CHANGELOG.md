@@ -45,6 +45,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   find its statement in **Source**, including inside a dashed demolition outline. At a
   crossing the first local wall on the clicked layer in drawing order wins.
 
+### Fixed
+
+- When a plan exceeds 1 MiB of UTF-8 source, the playground's copy-link buttons offer
+  **Download .arch** and leave the clipboard unchanged. Shared plans keep a leading
+  byte order mark. The Node, web and playground readers now reject characters outside
+  the unpadded base64url alphabet, as the short-link decoder does.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

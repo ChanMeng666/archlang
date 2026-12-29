@@ -284,6 +284,27 @@ it("preserves a leading BOM in compressed, legacy and stored sources (RM9.733)",
   }
 });
 
+it("rejects non-base64url spellings of an otherwise valid shared plan (RM9.733)", async () => {
+  expect(await readHash("#src=")).toEqual({ src: "" });
+  expect(() => fromBase64Url("A")).toThrow();
+  // This historical token contains both URL-safe digits and would take two padding characters.
+  const { z, source } = FIXTURES[1]!;
+  expect(decodePlanHash(z)).toBe(source);
+  for (const bad of [z.replaceAll("_", "/"), z.replaceAll("-", "+"), `${z}==`, ` ${z}`, `${z}\n`, `${z}!`]) {
+    // All these mutations survive Node's forgiving base64 decoder with the same deflate stream.
+    expect(bad).not.toBe(z);
+    expect(Buffer.from(bad, "base64url")).toEqual(Buffer.from(z, "base64url"));
+    expect(() => decodePlanHash(bad)).toThrow();
+    expect(() => fromBase64Url(bad)).toThrow();
+    expect(await readHash(`#src=${bad}`)).toBeNull();
+    if (HAS_DEFLATE_RAW) {
+      expect(await decodePayload(bad)).toBe("bad_payload");
+      expect(await decodePlanHashWeb(bad)).toEqual({ ok: false, code: "bad_payload" });
+      expect(await readHash(`#z=${bad}&edit`)).toBeNull();
+    }
+  }
+});
+
 /** Every top-level example, read from disk rather than listed. */
 const EXAMPLES = exampleNames()
   .sort()
