@@ -229,3 +229,20 @@ schedule openings
   expect(s.access.edges[0]).toMatchObject({ ambiguous: true, straddles: ["a", "b"] });
   expect(s.access.entrances).toEqual([]);
 });
+
+it("can explain a floor beyond reach without crediting it as a connection", () => {
+  const src = `plan "Near miss" {
+wall id=w partition thickness 400 { (0,0) (7000,0) }
+room id=a at (0,205) size 7000x3000 uses living
+room id=b at (0,-3000) size 7000x3000 uses living
+door id=d on w at 1150 width 900
+}`;
+  const why = (s: string) => lint(s).find((d) => d.code === "W_ROOM_DISCONNECTED");
+  expect(compile(src).errors).toEqual([]);
+  expect(describe(src).doors[0]!.between).toEqual(["b"]);
+  expect(why(src)?.hints?.[0]).toContain("Draw both rooms to within 200 mm");
+  const fixed = src.replace("(0,205)", "(0,200)");
+  expect(compile(fixed).errors).toEqual([]);
+  expect(describe(fixed).doors[0]!.between).toEqual(["a", "b"]);
+  expect(why(fixed)).toBeUndefined();
+});

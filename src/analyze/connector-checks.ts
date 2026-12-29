@@ -69,9 +69,8 @@ export function opensOntoNoFloor(
   c: Pick<AccessConnector, "at" | "host"> & { width?: number },
   id: string,
   roomRects: Map<string, RoomBox>,
-  tol: number,
 ): boolean {
-  const faces = connectorFaces(c, roomRects, undefined, tol);
+  const faces = connectorFaces(c, roomRects, undefined, "beyond");
   if (faces === null || !isOnHost(c)) return false;
   const [a, b] = faces;
   return (a.holders.length === 0 && b.holders.includes(id)) || (b.holders.length === 0 && a.holders.includes(id));
@@ -91,7 +90,9 @@ export function missedRooms(
 ): [string, string] | null {
   const { host } = c;
   if (!host || host.arc || c._foot || !isOnHost(c)) return null;
-  const faces = connectorFaces(c, roomRects, undefined, tol)!;
+  // Look for the room the author drew beyond reach. Only connectorConnection
+  // below decides whether this opening actually joins it.
+  const faces = connectorFaces(c, roomRects, undefined, "beyond")!;
   // Where two rooms meet on a face, either could be meant.
   if (faces.some((f) => f.holders.length !== 1)) return null;
   const [a, b] = [faces[0].holders[0]!, faces[1].holders[0]!];

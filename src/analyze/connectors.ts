@@ -173,7 +173,8 @@ export function faceProbeDistance(host: NonNullable<AccessConnector["host"]>, at
  * The two sides of a connector's host wall, `[minus, plus]` ({@link wallFaceProbes}),
  * sampled at the centre and just inside both jambs ({@link JAMB_PROBE_INSET_MM}).
  * On a thick wall all three stations stand 1 mm past the face. Elsewhere they stand
- * one wall thickness from the centreline. `null` for a connector with no host.
+ * one wall thickness from the centreline. The `"beyond"` reading keeps that
+ * longer distance for hints about floors too far away to join. `null` without a host.
  *
  * A room whose bounding box, grown by the probe distance, misses the probe path's box is
  * skipped before its shape is asked: a room's box holds its whole floor, so this only
@@ -184,11 +185,11 @@ export function connectorFaces(
   c: Pick<AccessConnector, "at" | "host"> & { width?: number; openRun?: unknown },
   roomRects: Map<string, RoomBox>,
   pay?: (reads: number) => void,
-  tol = DEFAULT_TOL,
+  tol: number | "beyond" = DEFAULT_TOL,
 ): [FaceReading, FaceReading] | null {
   const host = c.host;
   if (!host) return null;
-  const dist = c.openRun ? Math.max(host.thickness, 1) : faceProbeDistance(host, c.at, tol);
+  const dist = c.openRun || tol === "beyond" ? Math.max(host.thickness, 1) : faceProbeDistance(host, c.at, tol);
   const width = c.width ?? 0;
   const half = Math.max(0, width / 2 - Math.min(JAMB_PROBE_INSET_MM, width / 4));
   const centre = wallFaceProbes(host, c.at, dist);
