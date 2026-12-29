@@ -139,6 +139,27 @@ for (const t of TURNS)
         back: "lawn",
       });
     });
+    it("opens only along the closed leaf, within 1 mm on either side, even inside the swing", () => {
+      const yard = (offset: number) =>
+        house(
+          {
+            fence: SEALED,
+            front: false,
+            more: (u) => `furniture garden_gate ${rect(u, 3000, 12000 + offset, 1200, 1200)} rotate ${u.rotate}`,
+          },
+          t,
+        );
+      for (const offset of [-1201, -600, -2, -1, 0, 1, 2]) {
+        const src = yard(offset);
+        const result = describePlan(src);
+        expect(result.ok).toBe(true);
+        const open = Math.abs(offset) <= 1;
+        expect(result.access.entrances, String(offset)).toEqual(open ? ["back"] : []);
+        const warning = lint(src).find((d) => d.code === "W_NO_ENTRANCE");
+        expect(!!warning).toBe(!open);
+        if (offset === -600) expect(warning?.hints?.[0]).toContain("back edge stands 600 mm off the line");
+      }
+    });
     it("a gap closes under 600 mm and opens at it, between two runs and between a run and the wall", () => {
       const runs = (gap: number): P[][] => [
         [

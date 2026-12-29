@@ -4,7 +4,7 @@
  *
  * **What closes ground.** The lines of the kinds whose `barrier` facet is set (a `wall`, a `fence`)
  * and the edge of visible `water`. A fixture whose catalogue entry says `passage` (a `garden_gate`)
- * opens the barriers that are not walls and run along its leaf inside its footprint. A door or cased
+ * opens a fence only along its closed leaf, within 1 mm of the back edge. A door or cased
  * opening with no room on either side (one in a garden wall) opens its wall. A gap narrower than a
  * body ({@link MIN_GAP_MM}) at a barrier's loose end is no way through; an end that stands on another
  * barrier is not loose. Ground nobody drew is not closed: a person may cross it.
@@ -342,26 +342,23 @@ function without(s: Seg, t0: number, t1: number): Seg[] {
   return [...(t0 > stub ? [{ ...s, b: at(t0) }] : []), ...(t1 < 1 - stub ? [{ ...s, a: at(t1) }] : [])];
 }
 
-/** What of `s` a gate leaves standing: a barrier that is no wall and runs along the gate's leaf is
- *  open where it lies in the footprint (closed bounds: the leaf stands on the back edge). */
+/** Clip to the width of the closed leaf and a millimetre either side of it, clear of the swing. */
 function outsideGate(s: Seg, gate: RFurniture): Seg[] {
   if (s.wallId !== undefined) return [s];
   const [dx, dy] = [s.b.x - s.a.x, s.b.y - s.a.y];
-  const back = backEdgeForRotate(gate.rotate);
-  const alongX = back === "top" || back === "bottom";
+  const { p: leaf, into } = leafOf(gate);
+  const alongX = into.x === 0;
   if (alongX ? Math.abs(dx) <= Math.abs(dy) : Math.abs(dy) <= Math.abs(dx)) return [s];
   let [t0, t1] = [0, 1];
   for (const [p, d, lo, hi] of [
-    [s.a.x, dx, gate.at.x, gate.at.x + gate.size.w],
-    [s.a.y, dy, gate.at.y, gate.at.y + gate.size.h],
+    [s.a.x, dx, alongX ? gate.at.x : leaf.x - 1, alongX ? gate.at.x + gate.size.w : leaf.x + 1],
+    [s.a.y, dy, alongX ? leaf.y - 1 : gate.at.y, alongX ? leaf.y + 1 : gate.at.y + gate.size.h],
   ] as const) {
     if (Math.abs(d) < 1e-9) {
-      if (p < lo - 1 || p > hi + 1) return [s];
+      if (p < lo || p > hi) return [s];
       continue;
     }
-    // A millimetre of slack across the leaf, so a fence drawn on the back edge is on it; none along.
-    const slack = (d === dx) === alongX ? 0 : 1;
-    const [u, v] = [(lo - slack - p) / d, (hi + slack - p) / d];
+    const [u, v] = [(lo - p) / d, (hi - p) / d];
     t0 = Math.max(t0, Math.min(u, v));
     t1 = Math.min(t1, Math.max(u, v));
   }
@@ -384,7 +381,7 @@ function leafOf(gate: RFurniture): { p: Point; into: Point } {
 }
 
 /** How far a gate that opens no fence stands off the nearest one its leaf could stand on: a fence that
- *  crosses the line square to the leaf within {@link MIN_GAP_MM}. `undefined` where there is none. */
+ *  crosses the normal within {@link MIN_GAP_MM} or runs through the swing. */
 function offFence(gate: RFurniture, bars: readonly Seg[]): number | undefined {
   const { p, into } = leafOf(gate);
   let best: number | undefined;
@@ -394,8 +391,10 @@ function offFence(gate: RFurniture, bars: readonly Seg[]): number | undefined {
     if (into.x === 0 ? Math.abs(dx) <= Math.abs(dy) : Math.abs(dy) <= Math.abs(dx)) continue;
     const t = into.x === 0 ? (p.x - s.a.x) / dx : (p.y - s.a.y) / dy;
     if (t < 0 || t > 1) continue;
-    const d = into.x === 0 ? Math.abs(s.a.y + dy * t - p.y) : Math.abs(s.a.x + dx * t - p.x);
-    if (d < MIN_GAP_MM && (best === undefined || d < best)) best = d;
+    const offset = into.x === 0 ? (s.a.y + dy * t - p.y) * into.y : (s.a.x + dx * t - p.x) * into.x;
+    const d = Math.abs(offset);
+    const inSwing = offset > 0 && offset <= (into.x === 0 ? gate.size.h : gate.size.w);
+    if ((d < MIN_GAP_MM || inSwing) && (best === undefined || d < best)) best = d;
   }
   return best;
 }
