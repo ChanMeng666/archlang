@@ -1,0 +1,7 @@
+plan "Test" {
+  site { ground -600 }
+  room id=r at (0,0) size 6000x4000
+  wall id=b exterior thickness 150 { (0,6000) (6000,6000) }
+  furniture id=t tv against wall b side left size 1200x100
+  furniture id=m mirror against wall b offset 4500 side left size 600x50
+}

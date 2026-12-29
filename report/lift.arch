@@ -1,0 +1,6 @@
+plan "Test" {
+  wall id=w exterior thickness 200 { (0,0) (6000,0) }
+  room id=a at (0,0) size 3000x4000
+  room id=b at (2999,0) size 3000x4000
+  furniture id=f bed in b centered size 1000x2000
+}

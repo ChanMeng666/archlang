@@ -1,7 +1,8 @@
 # ArchLang 3D geometry audit
 
 Base `10a7d3bc9083014d91edd401111dfebcfe036de6`. Node 24.22.3, Linux.
-186 distinct regression plans, 8 affected by 4 confirmed faults.
+**195 distinct plans, 9 affected by 5 confirmed faults.** One further
+interpretation question is excluded from the affected count.
 Counts cover the reproducible corpus, once per source, excluding exploratory edits.
 All inputs are original. No product changes.
 
@@ -9,6 +10,8 @@ Run from the repository root after `npm ci` and `npm run build`.
 
 ```sh
 node --import tsx report/run.mjs
+node --import tsx report/run.mjs --list
+node --import tsx report/run.mjs --source joint-46
 ```
 
 The runner prints observed values, including known failures. It reads the core build
@@ -19,7 +22,7 @@ uses per geometric edge within each shell and sums signed tetrahedral volumes pe
 edge-connected component with BigInt. Consistent winding plus a positive sum
 indicates outward normals for an embedded closed component. This cannot rule out
 self-intersections or overlaps between separate solids. Those need separate probes.
-So far 2,146 shells, 38,356 triangles, no failures in these three checks.
+So far 8,025 shells, 368,862 triangles, no failures in these three checks.
 
 ## Deduplication
 
@@ -39,6 +42,11 @@ W3 is new. RM9.631 mentions strips up to 2 mm when door cuts overlap.
 This is a valid paired window and the duplicated region is 200 mm across.
 RM9.323 mentions steps at arc openings, a different symptom from W1's
 frame exceeding the wall's mathematical outer radius.
+
+F1 and U1 have no matching card. RM9.644 addresses the trigger for lifting
+overlapping finishes, RM9.427 covers ground placement and RM9.323 covers other
+furniture details. None addresses the offset of a leg in a lifted room or
+the reference for a top-hung piece's recorded underside.
 
 ## Confirmed
 
@@ -145,6 +153,49 @@ In [mesh/build.ts](packages/archlang-3d/src/mesh/build.ts) `levelNodes` uses
 [mesh/extrude.ts](packages/archlang-3d/src/mesh/extrude.ts) `sectorBand`
 without limiting depth to the available band.
 
+### F1 · P3 · A bed leg penetrates the lifted finish of its own room
+
+[Minimal source](report/lift.arch). Run
+`node --import tsx report/run.mjs lift-3000 lift-2999`.
+
+```text
+lift-3000 room b finish [0,5] leg [5,95] []
+lift-2999 room b finish [0.5,5.5] leg [5,95] ["W3D_FLOOR_OVERLAP"]
+```
+
+The 1 mm room overlap is intentional in this probe and triggers the correct
+warning. At (4015,1088), over a metre outside the overlap, the bed belongs
+unambiguously to b in `describe`. Its leg and finish occupy the same 0.5 mm.
+[mesh/t0.ts](packages/archlang-3d/src/mesh/t0.ts) defines the local frame as
+“origin at the footprint's centre on the floor finish”. Expected bottom
+5 + 0.5 = **5.5 mm**. Small visual impact and requires a warned plan.
+[scene3d/overlap.ts](packages/archlang-3d/src/scene3d/overlap.ts) `floorLifts`
+computes the adjustment. [mesh/build.ts](packages/archlang-3d/src/mesh/build.ts)
+`levelNodes` uses a single `floorTop` for `fittedFurniture` and `pieceOn`
+returns zero for a piece in a room. The package deliberately omits furniture
+from sections, so the evidence here is the mesh itself.
+
+## Unconfirmed
+
+### U1 · P3 if unintended · Which datum governs the recorded TV mount outdoors?
+
+[Minimal source](report/mount.arch). Run
+`node --import tsx report/run.mjs mount0 mount-600`.
+
+```text
+mount0 TV [1030,1705] mirror [1105,1905] ledger [["mount_mm",1025],["mount_mm(mirror)",1100]]
+mount-600 TV [430,1105] mirror [505,1305] ledger [["mount_mm",425],["mount_mm(mirror)",1100]]
+```
+
+Both meshes move correctly with the garden wall. From local grade plus 5,
+the TV underside stays at 1700 − 1200 × 9/16 = **1025 mm**, the mirror at
+**1100 mm**. Only the TV's ledger value changes. In `mesh/build.ts` →
+`levelNodes`, `furniture-mount-from-top` subtracts the storey finish from a
+shifted shell, while `furniture-mount-default` records the family offset.
+The [T0 definitions](packages/archlang-3d/src/mesh/t0.ts) describe an underside
+above the finish, but the outdoor datum for this per-piece field is unclear.
+425 is correct relative to the indoor finish. A local offset would be 1025.
+
 ## Additional comparisons
 
 - `cuts-0` through `cuts-23` draw independent 6 m walls. Seed 39 varies thickness,
@@ -186,3 +237,10 @@ without limiting depth to the available band.
   removes 800 × 1200 × cos(pitch) × 150 from the roof including its boards.
   The pane volume is 720 × 1120 × cos(pitch) × 16. On `removed-30` there is
   no window node and the slab is again 150 mm deep at the centre.
+- `turn-0 turn-90 turn-180 turn-270 mirror` run together compare the vertices
+  of 117 furniture families after undoing each plan rotation and six requested
+  reflections. Also checked `describe` rotations, footprint bounds, ledger
+  heights, seven fixed mounts, the size-dependent TV and art mounts and all
+  standing bases against finish Y = 5. The highest bed vertices move from
+  north to east, south and west. Each piece has local dimensions 1200 × 700
+  for this transform check, independent of its usual catalogue size.
