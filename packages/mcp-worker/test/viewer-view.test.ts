@@ -159,6 +159,31 @@ describe("viewer framing", () => {
     expect(r.transform()).toBe(fitted(760, 420));
   });
 
+  it("updates the zoom limit after a pan without moving the view on resize", () => {
+    // A 900 px card shrinks to 320 px, with 12 px padding and a 1 px border on each side.
+    const r = rig([874, 420]);
+    const svg = r.svg(compile('plan "W" { room id=r at (0,0) size 1200000x100000 }', { noCache: true }).svg);
+    r.view.show(svg);
+    const width = () => Number(svg.getAttribute("width")) * r.view.state.scale;
+    expect(width()).toBeCloseTo(830.3, 6);
+    drag(r, 10, 8);
+    const panned = r.transform();
+    r.resize(294, 420);
+    expect(r.view.auto).toBe(false);
+    expect(r.transform()).toBe(panned);
+    for (let i = 0; i < 8; i++) click(r, "zoom-out");
+    expect(width()).toBeCloseTo(223.44, 6); // One step below Fit in the narrower stage.
+
+    // The view is now below the wider card's floor. Zoom out must never zoom in.
+    const zoomed = r.transform();
+    r.resize(874, 420);
+    expect(r.transform()).toBe(zoomed);
+    click(r, "zoom-out");
+    expect(width()).toBeCloseTo(223.44, 6);
+    click(r, "zoom-in");
+    expect(width()).toBeCloseTo(279.3, 6);
+  });
+
   it("keeps the user's zoom (wheel, button, key) until Fit", () => {
     for (const zoom of [
       (r: Rig) =>

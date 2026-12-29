@@ -14,19 +14,20 @@ every other plan stays byte-identical.
 1. **The drawer**: a `draw<Name>(r, g)` in the `src/elements/glyphs-<group>.ts` module of its group
    (a new group is a new module, imported in `fixtures-glyphs.ts`). Outline first, every measure a
    fraction of the footprint, ink inside the footprint at every aspect and quarter-turn.
-2. **The family row**: append `["canonical", "alias", …]` at the end of `FIXTURE_FAMILIES`
-   (`src/elements/fixtures-glyphs.ts`), because inserting in the middle reorders the legend of every
-   plan that draws a fixture. Add the drawer to `DRAW_BY_FAMILY` (a `Record<CanonicalFamily, DrawFn>`: red without
-   it is `tsc`) and its row to `FIXTURE_FAMILY_MATERIALS` (what the `rendered` theme fills). Red without
-   the drawer: `test/glyph-dispatch-table.test.ts` (the drawer table equals the canonical families, both
-   ways).
+2. **The family row**: append `canonical: [drawName, M("wood"), "alias"]` to `DRAW_BY_FAMILY`
+   (`src/elements/fixtures-glyphs.ts`). The drawer and materials are required. List any aliases
+   after them. The row supplies `FIXTURE_FAMILIES` and `FIXTURE_FAMILY_MATERIALS`. Inserting
+   in the middle reorders the legend. `test/glyph-dispatch-table.test.ts` checks the order
+   and the drawing of each word against `test/tables/glyph-dispatch.json`.
 3. **The catalogue**: one `CATALOG` entry per word, aliases included, in `src/fixtures-catalog.ts`
    (default footprint, wall and zone facts, `serves`). Red without it:
    `test/fixture-classifier-drift.test.ts` (glyph words are a subset of the catalogue),
    `test/cli-manifest.test.ts` (the manifest's categories are drawn), `test/glyph-dispatch-table.test.ts`
    ("every catalogued category draws a symbol").
 4. **The dispatch golden**: add each word's SHA-256 row to `test/tables/glyph-dispatch.json`, measured
-   from the drawer you just wrote, with the digest function at the top of that test. Red without it: the same file's
+   from the drawer you just wrote, with the digest function at the top of that test. Keep the rows
+   in `DRAW_BY_FAMILY` order, each canonical word followed by its aliases in row order.
+   Red without it: the same file's
    "primitives match" case. A moved digest of an existing word is a drawing change to explain, never a
    row to re-bless (`docs/testing.md` § 3).
 5. **Handedness**: a symmetric family is exact under every quarter-turn and mirror. Add its row to
