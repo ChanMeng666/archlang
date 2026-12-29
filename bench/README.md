@@ -38,6 +38,15 @@ once per classification and the numeric suffix is read by character code
 (`src/vocabulary.ts`), which took that row to a small fraction of what it was. Profile again
 before naming a hotspot there.
 
+## Time per unit of work
+
+Run `node --import tsx scripts/time-per-step.mjs` on an idle machine. It rotates three sizes
+of each plan family and compares median time per unit within each stage. Resolution uses
+evaluation steps. On the resolved plan, `compile()` uses estimated drawing units, and
+`describe()` and `lint()` each use their own analysis steps. The script lists missing counts
+separately. It prints ratios to stdout and flags large/small ratios above 3× on stderr.
+Flags are leads for investigation and do not change the exit status.
+
 ## Methodology (fixed 2026-07)
 
 The pipeline stages memoize (lex by content hash, parse by source hash, resolve

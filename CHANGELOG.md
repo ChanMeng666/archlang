@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- In the repository only: `scripts/time-per-step.mjs` compares time per unit of work
+  across three sizes of each plan family and reports ratios by stage.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
