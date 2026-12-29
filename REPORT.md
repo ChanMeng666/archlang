@@ -15,7 +15,7 @@ The first command counts distinct single-page inputs, once per source even when 
 Checked [cards.md](docs/plans/product-roadmap/cards.md) first. Excluded HUNT-20 placement and clipping (RM9.713–715), the already tracked short partition at a facade (RM9.693) and window attribution by a corner (RM9.705). The findings below are grouped by cause and sorted by impact. P1 means a misleading building quantity or omitted measurement, P2 a narrower error in content, P3 a precision or presentation defect. Reference line numbers below are in [the language reference](docs/language-reference.md) at the base commit.
 
 
-**Second batch cumulative result** — 10 drawings, 7 affected, 6 distinct findings.
+**Third batch cumulative result** — 13 drawings, 9 affected, 8 distinct findings (including two takeoff errors).
 
 ## Confirmed
 
@@ -62,6 +62,16 @@ Run `node report/check.mjs C1 --cli`. The stamp `28.3 m²` and `φ6000` are corr
 
 The first false span is 3000 × (1 − cos(2π/48)) ≈ 25.67 mm. `src/scene-build.ts` (`synthGbChains`) reads `roomRing` for a circle. In `src/geometry/room-ring.ts`, `ringOfCircle` supplies 48 drawing samples while `roomCorners` correctly has no authored vertices. This is independent of C2, with the overall mode disabled. No matching card. RM9.367 and RM9.446 concern pairing handwritten and automatic curve labels. This input has no handwritten label.
 
+### T2 · P2 · The printed waste rate cannot reproduce the takeoff total
+
+```arch
+plan "Test" { room id=r at (0,0) size 10000x20000 }
+```
+
+Run `node report/check.mjs T2 --cli` or `node report/check.mjs T2 --source | node dist/cli.js takeoff - --waste 10.004`. The Markdown row reads `200 | 10 | 220.01`. CSV has the same three values. It should read **200 | 10.004 | 220.01**. The floor is 10 × 20 m². Multiplying by 1.10004 gives 220.008 m². The printed 10% gives exactly 220.00. [Analysis lines 1551–1553](docs/analysis.md#quantities) define the formula using `waste_pct`.
+
+`src/analyze/quantities.ts` (`quantityFacts`) retains the rate. `src/analyze/takeoff.ts` (`cell`, `takeoffCsv`) and `src/cli/commands-analyze.ts` (`mdTable`, `takeoffMd`) display it via the two-place formatter. No matching card. AF93 is a separate estimate project.
+
 ### D1 · P3 · The same opening changes width on reflection
 
 ```arch
@@ -105,3 +115,14 @@ plan "Test" {
 ```
 
 Run `node report/check.mjs L1 --cli`. SVG defines `hatch-brick-s1_001-a0` and `hatch-brick-s1_002-a0`. Both rows say `brick x1`. The exact factors are 1001/1000 and 1002/1000. Distinguish them, e.g. `brick x1.001` and `brick x1.002`. Lines 4618–4619 require one row per distinct hatch. The explicit naming invariant on `src/sheet-tables.ts`'s `hatchName` is “so two specs of one material never collapse to the same label”. `src/hatches.ts` (`patternId`) keeps both values, while `hatchName` applies `fmt2` to both. No matching card. RM9.714 concerns table layout.
+
+
+### T1 · P3 · A two-place waste rate rounds an exact tie down
+
+```arch
+plan "Test" { room id=r at (0,0) size 10000x8750 }
+```
+
+Run `node report/check.mjs T1 --cli` or `node report/check.mjs T1 --source | node dist/cli.js takeoff - --waste 5.32 --format csv`. CSV prints `floor_area_net_m2,87.5`, `waste_pct,5.32`, `floor_area_with_waste_m2,92.15`. Expected **92.16**. [Analysis lines 1551–1553](docs/analysis.md) specify rounding half up. Exactly 8750 × 10532 / 10000 = 9215.5 hundredths. The input rate fits the printed precision here.
+
+`src/analyze/quantities.ts` (`withWaste`) gets 9215.499999999998 before rounding, so the loss already exists in the quantity consumed by `takeoffCsv`. Independent of T2. No matching card. RM9.651 covers rounding measured areas, not percentage multiplication.

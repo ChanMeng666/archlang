@@ -1,6 +1,6 @@
 import {execFileSync} from "node:child_process";
 import {isDeepStrictEqual} from "node:util";
-import {compile} from "../dist/index.js";
+import {compile,takeoffSummary,takeoffCsv} from "../dist/index.js";
 
 const select = process.argv[2];
 const mode = process.argv[3];
@@ -89,6 +89,30 @@ run("C1","dims auto rooms\nroom circle at (0,0) radius 3000",({a,check})=>{
 run("C2","dims auto overall\nwall exterior thickness 200 { (0,0) arc (5000,0) radius 2500 arc (0,0) radius 2500 }",({a,check})=>{
   check("C2",a,["R2500","N","0","1 m"]);
 });
+
+// Percentages are integer thousandths of a percentage point.
+function csv(src,pct) {
+  const table=takeoffCsv(takeoffSummary(src,{wastePct:pct}));
+  if(mode==="--cli") {
+    const out=execFileSync(process.execPath,["dist/cli.js","takeoff","-","--format","csv","--waste",String(pct)],{input:src,encoding:"utf8"});
+    if(out.trim()!==table.trim()) throw Error("CLI CSV disagrees");
+  }
+  return table.trim().split("\n").slice(1);
+}
+for(const [id,h,rate] of [["T1",8750,5320],["T2",20000,10004],["Takeoff-control",4505,10000]]){
+  run(id,`room id=r at (0,0) size 10000x${h}`,({a,src,check})=>{
+    const rows=csv(src,rate/1000), perimeter=2*(10000+h);
+    check("unexpected",a,[(Math.floor((h+5)/10)/10).toFixed(1)+" m²","N","0",h>15000?"5 m":"2 m"]);
+    check("unexpected",rows.slice(0,4),[
+      ",rooms,r,,perimeter_centreline_mm,"+perimeter,",rooms,r,,perimeter_net_mm,"+perimeter,
+      ",rooms,r,,area_net_m2,"+h/100,",rooms,r,,area_centreline_m2,"+h/100
+    ]);
+    const total=Math.floor((h*(100000+rate)+50000)/100000)/100;
+    check(id==="Takeoff-control"?"unexpected":id,rows.slice(4),[
+       ",floor,storey,,floor_area_net_m2,"+h/100,",floor,storey,,waste_pct,"+rate/1000,",floor,storey,,floor_area_with_waste_m2,"+total
+    ]);
+  });
+}
 
 if(!seen.size) throw Error("No such case");
 if(mode!=="--source") console.log({seed,ran,bad,unexpected,counts:Object.fromEntries(counts)});
