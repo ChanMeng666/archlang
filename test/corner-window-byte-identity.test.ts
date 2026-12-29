@@ -222,10 +222,10 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   ["inline:the-word-corner", "b54619c6dcd5341a8aba201dbc99ceffed70f708726df6cc92009b89254f07b2"],
   // net room stamps and basis note (was 8ce0fb7c); CV-F1 (was a0ad5260): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was df5e514e). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:open-whole-and-narrow", "817c40dbb87e7f2c6ffa2c6a40f11d49aa1db552cac0f1488052f50936f57a16"],
+  ["inline:open-whole-and-narrow", "e95b49de685a4bcdff86bde953969bb6e703ac3b22643515266907d0a84418a1"],
   // net room stamps and basis note (was 68aed91c); CV-F1 (was a039c78e): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was f89f9460). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:opening-between", "0c6c2874ea89165fc7156f15552ad16ade8d6cb1640db9796dcf2a7fa53868ad"],
+  ["inline:opening-between", "a35826f77b160aa18deeafcd617d1f09bf9a89e149f7918421f128336ca1417f"],
   // net room stamps and basis note (was 25438c61)
   ["inline:windows-through-a-frame", "3bc76d6037b09b42dd3e922ec5da6b682620f5b04375720e89f3ecb29330e0dc"],
 ]);

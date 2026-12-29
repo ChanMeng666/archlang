@@ -264,7 +264,7 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   ["inline:void-placed", "7b2938f69a33240da8c1c9db3c55785d8fa4447d77c662377168518cb69a2229"],
   // net room stamps and basis note (was 910eea99)
   // RM9.718 (was e3c27f34). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:void-in-tiling", "58edccd33aa694bf628a296fce7edd442c4204b3c6734d449549d4f6fe195564"], // RM9.510: a free wall end stops on its last point (was 50ae486a).
+  ["inline:void-in-tiling", "5348a4e1a23b91469103a68840ea7a70181c607dfc79920f56e353220c8bf41a"], // RM9.510: a free wall end stops on its last point (was 50ae486a).
   // net room stamps and basis note (was 38eeac22)
   ["inline:balcony-rails", "7247143946cae4015d6b5cf92187b8045a9d6a7256d04588be90cd3d57d6d9e6"],
   // RM1.5b: a printed negative half rounds away from zero (was 9d9a1600). net room stamps and basis note (was 7bf19576)

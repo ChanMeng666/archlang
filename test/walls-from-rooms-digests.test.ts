@@ -33,10 +33,10 @@ const DIGESTS: [string, string][] = WHOLE.rows([
   ["two-bed-twin", "74e094cfafd46c866a1dfe8404ccf5e87b577fc858f503be22a02326c6877ba3"],
   // net room stamps and basis note (was caaf25e6)
   // RM9.718 (was db67bc72). W_HABITABLE_NO_WINDOW hint only.
-  ["widen-4000", "a347709b06f78a0a40abb15a14e46f4c63aaf52cc1ac3f5fafcde9b18e62f76f"],
+  ["widen-4000", "a2c4046bfa305a2ca25a5923bff9f704a82cd0eab82faccb604aadc96c113966"],
   // RM1.5b: a printed negative half rounds away from zero (was 4bcce39a). net room stamps and basis note (was 5756d730)
   // RM9.718 (was da677b03). W_HABITABLE_NO_WINDOW hint only.
-  ["widen-4500", "96cf47ea53e14105436d7aa11aece7595a49f27eec9ef8809036868e03030279"],
+  ["widen-4500", "ecc32eacbfa51a3153f5220c69b68b67f2ab65454825c91c2afb097396cc9eb3"],
   ["courtyard", WHOLE.of("table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[4][1]")],
   ["void-hole", WHOLE.of("table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[5][1]")],
   ["instances", WHOLE.of("table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[6][1]")],

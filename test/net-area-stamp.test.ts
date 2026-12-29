@@ -38,11 +38,11 @@ suite("schedule rooms net: the byte law", () => {
   it("the default net stamps are pinned with and without a schedule", () => {
     // RM9.718 (was 8feeff63). W_HABITABLE_NO_WINDOW hint only.
     expect(allStoreysDigestWithDiagnostics(api, TWIN)).toBe(
-      "5e4207a4156fcdf21eae24e57441de07fde26c67f5c7afbc261998913dfa783e",
+      "e2f20544beebf350ba9875e4bbcf081aa540e9377ff1d3eada338f8c1b859fcd",
     );
     // RM9.718 (was 8600d0f3). W_HABITABLE_NO_WINDOW hint only.
     expect(allStoreysDigestWithDiagnostics(api, NO_SCHEDULE)).toBe(
-      "c6a8a3c760cf2b44f194fe2edbb2f1fed5ddfe4f7081d0ff66ba02f96c51975b",
+      "f6ae97e4ce87cfe275176b99e61ab23ebe4756d08df5abe3e319d2ddac284ede",
     );
     expect(allStoreysDigestWithDiagnostics(api, SHAPES_TWIN)).toBe(
       "1d69c73dbdb9dd61bcdeb20bad1f7619c5af122d14e188972301f712bfafb350",

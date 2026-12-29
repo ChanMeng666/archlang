@@ -286,7 +286,7 @@ export const STAIR = digestTable("STAIR", [
 
   // RM1.5b: a printed negative half rounds away from zero (was 2e5eee6b). net room stamps and basis note (was c08051d0)
   // RM9.718 (was 4581f4ed). W_HABITABLE_NO_WINDOW hint only.
-  ["ffefce58b6705391731b40636b0441108ff3b7da1af5dd2e0f1beb20b29838d4", "test/fixtures/dense-bays.arch"],
+  ["ed71c618df9b15a2fff252ffe2516d5c99ad9bd82611469727ca0f99290df85e", "test/fixtures/dense-bays.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 840499cc). RM9.552: door hints offer only what fits (was d418481d); RM9.496: swing gap wording and width at equality (was fa08b517); RM9.299: fridge redrawn (was ad03c1bd); Net stamp precision (was 0f23e119). single rounding of room stamps (was ad03c1bd); net room stamps and basis note (was f7474de3); SR.15 (was de027848); AL6: a new row; E.18 (was d3a5dfbb), see test/byte-identity-baseline.ts
   // RM9.667: round deducted stamps once (was 0972f653).
@@ -343,27 +343,27 @@ export const STAIR = digestTable("STAIR", [
   // RM1.5b: a printed negative half rounds away from zero (was 87cfb281). net room stamps and basis note (was ef6b4cf5)
   // RM9.718 (was 6a6e6501). W_HABITABLE_NO_WINDOW hint only.
   [
-    "b044fcc4da77627274a2a3caa37f3de683c39b758ad43a9735d7044453ef0799",
+    "5fe4c73cc5336d40154d4ef756f6c32c4f2e976eabb66491fafc0a91fa602c1e",
     "test/walls-from-rooms/widen-after-authored.arch",
   ],
 
   // net room stamps and basis note (was 218c72e6)
   // RM9.718 (was 45bd75bc). W_HABITABLE_NO_WINDOW hint only.
-  ["0f0544af9f634bed0fc8fdc626be8fc7ed385e24cf01b694ef256373189771a4", "test/walls-from-rooms/widen.arch"],
+  ["5d2e690ce1aae1982148e4cc29be1de41c75447d66ad498893e23b6cb4c935b0", "test/walls-from-rooms/widen.arch"],
 
   // net room stamps and basis note (was 726bee42); CV-F1 (was 6e436733): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was 0fb6ebc0). W_HABITABLE_NO_WINDOW hint only.
-  ["775dc50ded4cccf8c0f7e591861aec2e383d4be0f785a1ef98052463b21f4042", "inline:clauses"],
+  ["d9ab6b2ab66789e085843dea5e7f9135efeb981746d834ae5eca6c3a7107a196", "inline:clauses"],
 
   ["4df881b97667921f10ebabdc0ef5a593c8f5fbc8724a8fba1bd396d9554b8d05", "inline:curve-call-outs"],
 
   // net room stamps and basis note (was ffcbcbe4); H10: +15 ring scan, +8 overlap; `centreline_at`, see test/byte-identity-baseline.ts
   // RM9.718 (was 33a2c219). W_HABITABLE_NO_WINDOW hint only.
-  ["78fd05cd6c57c4550e13ac1ad8c5de50a8a8ea16b789d76102e2c3b735569371", "inline:door-beside-excepted-L"],
+  ["c1bd0073171f4bf79a7ed8118cfffbfb1778e3f61f45c7eaf2908493261aac18", "inline:door-beside-excepted-L"],
 
   // RM9.552: door hints offer only what fits (was 661c63e7). net room stamps and basis note (was 9a461091); `centreline_at`, see test/byte-identity-baseline.ts; `W_SWING_OBSTRUCTED`'s hints name no `<wall>` on a derived wall (#401 residue): both lints' text alone, same steps
   // RM9.718 (was adc92e08). W_HABITABLE_NO_WINDOW hint only.
-  ["1b465a2034a79e62fccdb3f63ce1044e01adaf17937e480caa1615825f078c86", "inline:door-positions"],
+  ["1ee601aacd1778388c0e3a2aedc4fc250f62a5d24087e0a998938f1d555f6402", "inline:door-positions"],
 
   // refused as it was, in the same steps: `E_UNKNOWN_REF` and `E_DATUM_UNPLACED` now name the room the line wrote, not `.top` (#401 residue); AF2 (was b699986d): `E_LAYOUT_REF` on room e is spanned on its unknown id `nowhere`, not the statement, and the search for a near room id charges 8 steps (1027 -> 1035); SVG, lint() and every other diagnostic are unchanged, and main's span and steps put back give b699986d; AF9 (was 49ed81b6): `E_OPENING_DATUM` on d4 (no position) and d5 (`at 800`, no datum) gains a has-placeholders fix and `E_OPENING_NIB` on d7 a maybe-incorrect move to `at 600 from start`, in `compile().diagnostics` and `describe().diagnostics`, and the refusal paths' search charges 49 steps (1035 -> 1084); SVG, lint(), every message and hint are unchanged, and with those fixes taken out and main's steps put back the old digest returns
   // RM9.657 (was b5fc44cd): d5's bare offset gets two checked ends in compile and describe.
@@ -377,7 +377,7 @@ export const STAIR = digestTable("STAIR", [
 
   // net room stamps and basis note (was e140a63b)
   // RM9.718 (was d4e08e42). W_HABITABLE_NO_WINDOW hint only.
-  ["a1ea8f9246bd7d7262b36dac5fdde340f737e7df79a88c5a87f799582635968b", "inline:except-slanted"],
+  ["445a002abb44452814b6cf0a61a5465c18616891625603d2d88d48150f5c3c28", "inline:except-slanted"],
 
   // net room stamps and basis note (was 5e9ce6ca)
   ["a1df939c074966d4d7bb734a7176382bc473d23261862f2a0ab16547853686b2", "inline:floor-builtin"],
@@ -440,11 +440,11 @@ export const STAIR = digestTable("STAIR", [
 
   // AF7 (RM-D69): only added related notes (was 5c4c306e, AF7_MAIN); RM9.67: overlapping rooms counted once in totals (was 6dce1e46)
   // RM9.718 (was 4a1fb16c). W_HABITABLE_NO_WINDOW hint only.
-  ["f27762b0f9c08c623e5a9151208dcc1c1d3ea5a8bbc48d4db63c346be8006c89", "inline:overlap-no-grid"],
+  ["f153e7ce1c0bf5bbda43c4e7f83660930c467161aa29c99a8f966b6aed2bb65c", "inline:overlap-no-grid"],
 
   // AF7 (RM-D69): only added related notes (was d351b7c1, AF7_MAIN); RM9.67: overlapping rooms counted once in totals (was 76d15f0a)
   // RM9.718 (was 62c512a9). W_HABITABLE_NO_WINDOW hint only.
-  ["13f04bbe0de488de4bd1d0b970eb2cb0036cb5b15d3ab5a34653317270a207f8", "inline:overlap-past-the-grid"],
+  ["e7bfad4ff6357dc41e574b8679b0e9bf3e7e495105f3612c1f931f902ebf80c7", "inline:overlap-past-the-grid"],
 
   // net room stamps and basis note (was 6b7f2d2d); AF7 (RM-D69): only added related notes (was 77ecc92e, AF7_MAIN); RM9.67: overlapping rooms counted once in totals (was 8f36ee9b)
   ["761b33233d4e50ffa85e65f8626a87b9dfa4b540a7517ab2b53c8bb505a25d42", "inline:sheet-macro"],
@@ -503,33 +503,33 @@ export const STAIR = digestTable("STAIR", [
 
   // net room stamps and basis note (was fe5d6778); H10: +15 ring scan, +8 overlap
   // RM9.718 (was d9f67885). W_HABITABLE_NO_WINDOW hint only.
-  ["3f75b7590139b4ce81e9c3d34b85647275bcb4d1da91fed9b503bd4886c75da4", "inline:typed-walls"],
+  ["6a0ced620199d702fb33c5774a3f59e1e338ab1d04b4f406da8756b2dda43d9e", "inline:typed-walls"],
 
   ["5c13261d26b3e823caca5be0039c06c3b20432086d11afc430f89fc1e2cd2fc4", "plans:clauses-refused"],
 
   // net room stamps and basis note (was 27fd4888)
   // RM9.718 (was 26f560b6). W_HABITABLE_NO_WINDOW hint only.
-  ["5bf26b14f81d378752da9e75f015b9fd364b7e2e24b098dc427eeb7c86f9238e", "plans:coexist"],
+  ["a55a6ec396ef57e8925aed587adde384a2e01da64437e2bb5a0b16f2afbbda41", "plans:coexist"],
 
   // net room stamps and basis note (was 0270eae7); H10: +6 ring scan, +0 overlap; CV-F1 (was ebc0bb54): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns; RM9.613: a door onto a walled-in court is no entrance (was 117d128a)
   // RM9.718 (was 2f996bc3). W_HABITABLE_NO_WINDOW hint only.
-  ["166c0c5887cc697912df5a9f90330445a4ed6c33b75726e752b3b676b234c0f8", "plans:courtyard"],
+  ["18a2d48247878596f9c532672141920abd02a59b826800901c33399a6917e7b0", "plans:courtyard"],
 
   // net room stamps and basis note (was 01402210)
   // RM9.718 (was d9207297). W_HABITABLE_NO_WINDOW hint only.
-  ["87be2ffb50656db859733ef6ccc55a2635389a6c00411e2ff25d23e37ba077b4", "plans:instances"],
+  ["c7b1e4b3ee9f9f219a85e8652f624e1a18d571d0521afdd73f183ad5a14d984b", "plans:instances"],
 
   // net room stamps and basis note (was 04225c59); CV-F1 (was fc878a60): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was 3b2bcbad). W_HABITABLE_NO_WINDOW hint only.
-  ["f9b40528d2dd16b8b6e3ea66d397a500995b88f0ed38cccca06b5e39be81295f", "plans:open-instances"],
+  ["160f1b49d57661e390be74f45ad6e7fc43b72ae6ad06b65fdc9273b8728e1d2d", "plans:open-instances"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 50da7255). net room stamps and basis note (was 51afd9a7); SR7.1c (was 3aaa811b; SVG only: the 100 thickness figure leaves the boundary `open between a and b` voids whole, which the drawing does not show, for the drawn b|c wall; with that fix off the old digest returns); SR7.38 (was af558fd3; thickness figure outside its unchained wall); SR7.37 (was 3eb57e6f; tag fill); CV-F1 (was 3242407c): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was f18152fb). W_HABITABLE_NO_WINDOW hint only.
-  ["f42d4e31d19b2cfc1f4bb88904846f437db33191237c086fd22caa4e80b038d1", "plans:open-plan"],
+  ["5b0b078da75dc714674b1c54c33973b931ff76c783e966850f83e375827e53c4", "plans:open-plan"],
 
   // net room stamps and basis note (was fa33d4d5); CV-F1 (was 51d28947): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was e68e9eb5). W_HABITABLE_NO_WINDOW hint only.
-  ["93f70c504e1bf9cf8dc96a644b6ff6dac7cf234ec79a9324ccb29fb4f59aeebc", "plans:open-width"],
+  ["fb2ad2fb6b7527324da048726a65df0a1dbfe0cba734df3ea7d48ba4fadd65b2", "plans:open-width"],
 
   // AF7 (RM-D69): only added related notes (was f48b445c, AF7_MAIN)
   ["7be9dcaea4b587b54406854ef539cadc05716ccb4433818abac8a9b4ba18815d", "plans:refused"],
@@ -538,11 +538,11 @@ export const STAIR = digestTable("STAIR", [
 
   // RM9.510: a free wall end stops on its last point (was b3bc0290); RM1.5b: a printed negative half rounds away from zero (was b0ac65fd). net room stamps and basis note (was cfff7f7e); CV-F1 (was bc452991): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was b0cf798e). W_HABITABLE_NO_WINDOW hint only.
-  ["caddd199f0f2f1456cd0786901f76782aac70214811de86c39ccd7fc72ba0432", "plans:void-hole"],
+  ["8010c85819895b400260765f2396da90d6b3ebf519e141baee18d159b96bee30", "plans:void-hole"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 0d580023). net room stamps and basis note (was f472897e)
   // RM9.718 (was b4c7ce43). W_HABITABLE_NO_WINDOW hint only.
-  ["989dcf372900b5ecbab685c62a1e7b5b0ce0e32d2e26fb12ea068feb95ce9715", "plans:widen-4500"],
+  ["2ff87854116be19c50b1d4b0c550888864b19578b78ad79d4d832a23c0b91830", "plans:widen-4500"],
 ]);
 
 /**
@@ -551,11 +551,11 @@ export const STAIR = digestTable("STAIR", [
 export const STAIR_WITHOUT_NOTES = digestTable("STAIR_WITHOUT_NOTES", [
   // RM9.67: overlapping rooms counted once in totals (was 5c4c306e)
   // RM9.718 (was b5741fd5). W_HABITABLE_NO_WINDOW hint only.
-  ["fb52928c80840044fc9c3ca25aa6115f10d203f9965c1ae9ce88847664f23fd9", "inline:overlap-no-grid"],
+  ["6b27396555f47891e596c8f25eeb6d7a9ecd166b474471234d596c53772618d3", "inline:overlap-no-grid"],
 
   // RM9.67: overlapping rooms counted once in totals (was d351b7c1)
   // RM9.718 (was 0749f575). W_HABITABLE_NO_WINDOW hint only.
-  ["38f75266749e79230f73a48e642d348724d20f255fdcf2bb0a70978526005cd4", "inline:overlap-past-the-grid"],
+  ["3b39481e901b00c6ae4ec8987a322418b2f1bb39ad71d2de4eea544f0aec3719", "inline:overlap-past-the-grid"],
 
   // net room stamps and basis note (was 77ecc92e); RM9.67: overlapping rooms counted once in totals (was b4b8e8e2)
   ["1a15942f3614ff82df0e278c817596e088733925e4c31104a8301f049ce1bb6e", "inline:sheet-macro"],
@@ -572,11 +572,11 @@ export const STAIR_WITHOUT_NOTES = digestTable("STAIR_WITHOUT_NOTES", [
 export const STAIR_WITH_ROW_SUMS = digestTable("STAIR_WITH_ROW_SUMS", [
   // the value before RM9.67 (overlapping rooms counted once in totals): putting the row-by-row sums back must give it
   // RM9.718 (was 5c4c306e). W_HABITABLE_NO_WINDOW hint only.
-  ["90191501cdef33a9a1bcd937c65e07d9c013721a67601cf9a44aaa9cb0bf420c", "inline:overlap-no-grid"],
+  ["c26674b4f8da83d86ceb1451ca506be555400cae849adb5f8ea70becacd8b337", "inline:overlap-no-grid"],
 
   // the value before RM9.67 (overlapping rooms counted once in totals): putting the row-by-row sums back must give it
   // RM9.718 (was d351b7c1). W_HABITABLE_NO_WINDOW hint only.
-  ["d5af254e0f7a26790a4f3fc65ef484e5ea39396a58090e91c31a718ef5adb882", "inline:overlap-past-the-grid"],
+  ["3acec653de4fee67c02ec3c854ab536236f37c57b8d80e08964169d64c168c19", "inline:overlap-past-the-grid"],
 
   // the value before RM9.67 (overlapping rooms counted once in totals): putting the row-by-row sums back must give it; net room stamps and basis note (was 77ecc92e)
   ["b4b8e8e2644d9288d07f2803f5e3a000b4cd8fbf4d982adfe272ff062aba624a", "inline:sheet-macro"],

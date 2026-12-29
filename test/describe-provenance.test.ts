@@ -878,9 +878,9 @@ suite("describe --facts provenance: bounded", () => {
  */
 const PINS: Readonly<Record<string, string>> = {
   // RM9.718 (was d04b3383). W_HABITABLE_NO_WINDOW hint only.
-  FORMS: "52646b6d8466c9c79f1f7f19d33d4a5fefbec7989db9044d3a6792293e427198",
+  FORMS: "52eebaa36c33d442d63846b1355111248b7f2df953bdb63bb0129f033586e856",
   // RM9.718 (was b975fa94). W_HABITABLE_NO_WINDOW hint only.
-  STOREYS: "e368237d45444e09d8cd4683a7f0b83d3d75dc21ebf8f4532be38d7ea4fb93df",
+  STOREYS: "8bc4ccb5fe1599e9fc9fe70a199dd266d35ebf9da4028f9eca0359235a60f8b3",
   // RM9.648 puts the outer placement first. The old digest is checked below.
   NESTED: "17b6a36d93a5b581373ca9672264b6ae990c9426508081edb71a1e0603dcadd5",
 };

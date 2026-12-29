@@ -165,7 +165,7 @@ const BASELINE: [string, string][] = [
   ["ca33ce7e59d584233983c63a44ccb4b26d0b1254a767c0cf51d08b0859025073", "inline:refused-collar"], // RM9.464 (was ded4bab0): only the refusal's sentence moved, "must lie above `ceiling`" to "must lie no lower than `ceiling`"; swapping it back gives ded4bab0
 
   // RM9.718 (was cac0f4a3). W_HABITABLE_NO_WINDOW hint only.
-  ["1dd90c1eb5b784f3eca4f3c7c84cac88b68975c73358bb8c9e965a0288fea1c0", "inline:slope-as-names"],
+  ["a187b32dddef1a0bd2943071ef2a19e61164d7057ecb99c5a199bb4f8c95b462", "inline:slope-as-names"],
 
   ["eb5e8761d353dadf3350eb1b5a3ef74102b13ada30de299268e6fde6d94a3755", "inline:slope-reassigned-after-roof"],
 
@@ -180,7 +180,7 @@ const BASELINE: [string, string][] = [
   ["4f031d0397c70f2fe5f40cb2ca573932cc67b9833ceb0744fb7f643126dd5e36", "inline:placed-gable-turned"],
 
   // RM9.718 (was fa868998). W_HABITABLE_NO_WINDOW hint only.
-  ["f68357e88ca61e49766e50868f5bab3f664accd1b9e44992e04d06fd470668fe", "inline:collar-edge-snap"],
+  ["628dbef24754aff93460bcf00e3c315eecceb728769d9ffbebd9e28618393ed4", "inline:collar-edge-snap"],
 
   ["1bdb9ebccc1074f7e43d39888c21ca81c886a3801731621cd920b58d35e64f2c", "inline:attic-before"],
 
@@ -209,7 +209,7 @@ const BASELINE: [string, string][] = [
   ["90ccad8b6f8cc595eb3248f875fd0a0bc9c9fbf694fa865317724fa25289a34e", "inline:woflv-attic-after"],
 
   // RM9.718 (was 08a9d5d0). W_HABITABLE_NO_WINDOW hint only.
-  ["b5b02439ebfd80b2f96aa1096e72886e1a66e6a257a87e11b8675e3104b83bfc", "inline:woflv-partition"],
+  ["c5dc729e59c7caa668dc47f2ba02167a2c53ac1182528ce4ac7d8a2db9d6c211", "inline:woflv-partition"],
 
   ["2728dbbf5dce66a3d20cccdffccfaf52deee117023470477b431be969d53c3ac", "inline:woflv-partly-covered"], // RM1.5b: a printed negative half rounds away from zero (was 400dc8d3)
 
@@ -228,16 +228,16 @@ const BASELINE: [string, string][] = [
   ["b362317c4eabe0d79fbfc73bcbaf35779131901d37e5461a1b7634b7c70c110c", "inline:woflv-l-stair"],
 
   // RM9.718 (was aea26a2d). W_HABITABLE_NO_WINDOW hint only.
-  ["92dcbddc07765bbd4a623974fd6c4a22f2257b5747d8527f471bf1e6a8095967", "inline:woflv-column-in-wall"],
+  ["8069f2ac25d72428a8582811b52d674e8d5fb1eb63b9273e0812f488a5b7b118", "inline:woflv-column-in-wall"],
 
   // RM9.718 (was 0496ebac). W_HABITABLE_NO_WINDOW hint only.
-  ["c9cae21375553709aa2435d6ebd893287a83292e5d08b71a2c18caebbb5fec00", "inline:woflv-column-in-partition"],
+  ["dfdfd5379750eba51170aecf45293dde5423fd1b95db30b5444332707b683088", "inline:woflv-column-in-partition"],
 
   // RM9.718 (was 4be1d68c). W_HABITABLE_NO_WINDOW hint only.
-  ["75c3cc62484166eca47db9c3a31fc0ee9cf981ec41e545c893591fe6c6eefb70", "inline:woflv-stair-in-partition"],
+  ["fb53a8d06b96d1d596664120dd7d755fc8d784a2b5d1066bd9089d94db69b4f7", "inline:woflv-stair-in-partition"],
 
   // RM9.718 (was 7b76ee9b). W_HABITABLE_NO_WINDOW hint only.
-  ["50cddb4fe8f77213cd6ec97804729efe9880f4c957504ae19bb60fadd6c97149", "inline:woflv-column-on-floor"],
+  ["b2d457d58c22d13e835d3e2285b0d27efc50ff827b52ebe1894b0d2dda0a3eff", "inline:woflv-column-on-floor"],
 
   // RM9.651: the 9.15 and 9.45 m² outlines print as 9.2 and 9.5 (was 57890688).
   ["81afb61d5069b076ea4228b0c00b4a91470d41411446e6f663f34b92ef6fd473", "inline:woflv-pile-400"],
