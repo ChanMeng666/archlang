@@ -289,6 +289,11 @@ would pass, or one that would also meet the area bands on the net area. On a ver
 stop early and keep the best assignment found by then. Only in those cases can a different order
 still change the result.
 
+When the brief fails, another assignment may meet more checks. For example, two rooms labelled
+"WC" can both go to a `bathroom` entry asking for two rooms, leaving two separate `wc` entries
+unmet. Giving one room to each `wc` entry would meet two checks instead of one, but the
+`bathroom` count would then fall short.
+
 The room-count check applies **policy B**: an exact count passes; a count over the target by
 up to one room per storey passes *only* when the surplus rooms are pure circulation (a hall,
 landing or corridor) beyond what the brief's own circulation named. A surplus *bedroom* in a plan that already has its

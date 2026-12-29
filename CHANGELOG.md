@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The intent guide explains how a different room assignment can meet more checks on a
+  failing brief while losing a check that already passed.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
