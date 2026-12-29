@@ -1910,8 +1910,15 @@ high the roof stands above the room.
 
   With only two straight gables, the line can extend as far as both gables run. Wall fragments on opposite
   sides of a gap can limit the extension to the inner face of the thickest fragment on that line.
-  The overlay keeps the ridge over each room even when the room crosses a front wall or follows
-  an exterior wall along the ridge.
+  An open wall or a wall along the ridge cannot by itself trim the ridge over a room.
+
+  There is one exception to keeping the full room run. If a single room crosses the wing's end
+  wall and continues past its outer face, the ridge can stop at the inner face. Every standing
+  exterior wall on the attic floor must form a simple closed outline with sides parallel to the
+  plan axes. The ridge line must cross each outline twice, clear of walls running alongside it.
+  The stretches inside those outlines must join end to end, with the main ridge inside.
+  A gap, a courtyard, a room edge along the ridge or two rooms meeting at the wall leave
+  the room runs in place.
 
   There is no extension if the attic has its own roof (even an outline), a curved exterior wall or a
   sloping exterior corner. A slanting exterior wall also prevents the extension except for one straight

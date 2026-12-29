@@ -1,0 +1,101 @@
+/**
+ * A room drawn through the outer end of an attic wing (RM9.726). The two 40° roofs
+ * have equal eaves. The 5000 mm wing therefore runs 2500 mm past y=3000 on x=4500.
+ * Measure the drawn strokes in the original frame, including any gaps.
+ */
+import { expect, it } from "vitest";
+import { compile } from "../src/index.js";
+import { symbolExtent, textBox } from "../src/text-layout.js";
+import { isRidge } from "./helpers/roof-storeys-law.js";
+import { TURNS, turnedPlan } from "./helpers/turned-plan.js";
+
+const ring = (points: string, thickness = 300) => `wall exterior thickness ${thickness} { ${points} close }`;
+const box = ring("(0,4000) (10000,4000) (10000,9000) (0,9000)");
+const tee = ring("(0,5000) (3000,5000) (3000,4000) (7000,4000) (7000,5000) (10000,5000) (10000,9000) (0,9000)");
+const back = ring("(0,5000) (10000,5000) (10000,9000) (0,9000)");
+const nose = ring("(3000,4000) (7000,4000) (7000,5000) (3000,5000)", 200);
+const room = (start = 3500, end = 9000) =>
+  `room polygon (0,${start}) (10000,${start}) (10000,${end}) (0,${end}) label "" uses living`;
+const plan = (walls: string, rooms = room()) => `plan "Attic" {
+  units mm
+  level 1 "Upper floor" height 2600 {
+    wall id=main exterior thickness 300 { (0,3000) (10000,3000) (10000,11000) (0,11000) close }
+    wall id=wing exterior thickness 300 { (2000,-2000) (7000,-2000) (7000,3000) (2000,3000) close }
+    roof overhang 400 wall main ridge x pitch 40 eaves 2500
+    roof overhang 400 wall wing ridge y pitch 40 eaves 2500
+  }
+  level 2 "Attic" height 4000 {
+    ${walls}
+    ${rooms}
+  }
+}
+`;
+
+function runs(source: string, turn = TURNS[0]![1]): number[][] {
+  const result = compile(turnedPlan(source, turn), { noCache: true, overlays: ["headroom"] });
+  expect(result.errors).toEqual([]);
+  const page = result.pages!.find((p) => p.level === 2)!;
+  const [dx, dy] = turn(0, 1);
+  const [x, y] = turn(4500, 0);
+  const spans: number[][] = [];
+  for (const { prim } of page.scene.nodes.filter(isRidge)) {
+    if (prim.t !== "line") throw new Error(prim.t);
+    const { a, b } = prim;
+    if (dx === 0 ? a.x === x && b.x === x : a.y === y && b.y === y)
+      spans.push([a.x * dx + a.y * dy, b.x * dx + b.y * dy].sort((p, q) => p - q));
+  }
+  return spans.sort((p, q) => p[0]! - q[0]!);
+}
+
+it.each(TURNS)("stops at the exposed face, past both shoulders and shared walls, %s", (_, turn) => {
+  expect(runs(plan(tee), turn)).toEqual([[4150, 5500]]);
+  for (const walls of [back + "\n" + nose, nose + "\n" + back]) {
+    expect(runs(plan(walls), turn)).toEqual([[4100, 5500]]);
+  }
+  // The notch puts the actual front at 4800 even though both sides reach 3500.
+  const notch = ring("(0,3500) (3000,3500) (3000,4800) (6000,4800) (6000,3500) (10000,3500) (10000,9000) (0,9000)");
+  expect(runs(plan(notch), turn)).toEqual([[4950, 5500]]);
+});
+
+it.each(TURNS)("preserves a separate room, a room edge and a split section, %s", (_, turn) => {
+  expect(runs(plan(box, room(3500, 4000) + "\n" + room(4000)), turn)).toEqual([[3500, 5500]]);
+  expect(runs(plan(box, room().replaceAll("10000", "4500")), turn)).toEqual([[3500, 5500]]);
+  const court = ring("(4000,4500) (5000,4500) (5000,5000) (4000,5000)");
+  expect(runs(plan(box + "\n" + court), turn)).toEqual([[3500, 5500]]);
+  const gap = nose.replaceAll(",5000)", ",4999)");
+  expect(runs(plan(back + "\n" + gap), turn)).toEqual([[3500, 5500]]);
+});
+
+it("respects both faces, a collinear vertex and a window through the front", () => {
+  const split = box.replace("(0,4000)", "(0,4000) (4500,4000)");
+  for (const start of [3849, 3850, 3851, 4150, 4151]) expect(runs(plan(split, room(start)))).toEqual([[4150, 5500]]);
+  const window = box.replace("wall exterior", "wall id=f exterior") + "\n    window on f at 4500 width 1000";
+  expect(runs(plan(window))).toEqual([[4150, 5500]]);
+});
+
+it("keeps the indoor strokes on either side of a pinned label", () => {
+  const src = plan(box, room().replace('label ""', 'label "阁楼" at (4500,4600)'));
+  const plain = compile(src, { noCache: true });
+  expect(plain.errors).toEqual([]);
+  const text = plain.pages![1]!.scene.nodes.find((n) => n.prim.t === "text" && n.prim.value === "阁楼")!.prim;
+  if (text.t !== "text") throw new Error(text.t);
+  const { minY, maxY } = textBox(text, symbolExtent(text).w).box;
+  expect(runs(src)).toEqual([
+    [4150, minY],
+    [maxY, 5500],
+  ]);
+});
+
+it("leaves an outside stroke, an open path, a grazing wall and a self-crossing outline alone", () => {
+  expect(runs(plan(box, room(3400, 3750)))).toEqual([
+    [3400, 3750],
+    [4150, 5500],
+  ]);
+  const loose = "wall exterior thickness 300 { (0,3300) (10000,3300) }";
+  const crossing = ring(
+    "(0,4000) (10000,4000) (10000,9000) (0,9000) (0,7000) (1200,7000) (1200,8000) (700,8000) (700,6000) (0,6000)",
+  );
+  for (const walls of [box + "\n" + loose, box.replaceAll("10000", "4650"), crossing])
+    expect(runs(plan(walls))).toEqual([[3500, 5500]]);
+  expect(runs(plan(box.replaceAll("10000", "4651")))).toEqual([[4150, 5500]]);
+});

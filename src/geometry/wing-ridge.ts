@@ -4,7 +4,8 @@
  * towards the wing. The two roofs give the line and its end. The walls on THIS floor say how
  * much can show. No evidence, no extension. Openings leave a wall's two faces in place.
  *
- * These spans can only extend a ridge. Wall readings never shorten the room runs.
+ * Spans only extend a ridge. A separate pair of faces can bound a protruding room end
+ * after the overlay verifies that every ring is simple (RM9.726).
  *
  * Called under the overlay's step meter. Prepay the per-point lists and sorts, then charge
  * a possible court's boundary comparison before reading either ring again.
@@ -18,6 +19,12 @@ type Span = [number, number];
 
 export interface WingFloor {
   spans: Span[];
+  front?: WingFront;
+}
+
+export interface WingFront {
+  inner: number;
+  outer: number;
 }
 
 interface Section {
@@ -72,6 +79,7 @@ export function wingFloor(
   main: number,
   lo: number,
   hi: number,
+  hasRooms = false,
 ): WingFloor | undefined {
   const across = along === "x" ? "y" : "x";
   const sections: Section[] = [];
@@ -81,6 +89,7 @@ export function wingFloor(
   let crossings = 0;
   let before = 0;
   let sloping = false;
+  let continuous = hasRooms;
   // A loose wall stops the extension on the side away from the main ridge.
   const stop = (u: number, v: number): void => {
     if (u <= main) lo = Math.max(lo, v);
@@ -109,8 +118,10 @@ export function wingFloor(
       const v = b[along];
       if (x === y) {
         const span: Span = [Math.min(u, v), Math.max(u, v)];
-        if (Math.abs(x) <= half) stop(span[0] - half, span[1] + half);
-        else if (!closed) sides[x < 0 ? 0 : 1].push([x, ...span]);
+        if (Math.abs(x) <= half) {
+          continuous = false;
+          stop(span[0] - half, span[1] + half);
+        } else if (!closed) sides[x < 0 ? 0 : 1].push([x, ...span]);
         continue;
       }
       // A lone sloping front has two known offsets only well away from its ends.
@@ -134,6 +145,7 @@ export function wingFloor(
         fronts.set(t, { hands: (side?.hands ?? 0) | (y < 0 ? 1 : 2), half: Math.max(h, side?.half ?? 0) });
       }
     }
+    if (hits.length !== 2) continuous = false; // Includes every open path, even one off the line.
     hits.sort((a, b) => a - b);
     for (let k = 1; k < hits.length; k += 2) sections.push({ start: hits[k - 1]!, end: hits[k]!, wall: w });
   }
@@ -154,6 +166,7 @@ export function wingFloor(
   let previous: Section | undefined;
   let start = 0;
   for (const s of sections) {
+    if (s.end - s.start <= s.wall.thickness || (previous && previous.end !== s.start)) continuous = false;
     if (previous && s.start < previous.end) {
       if (s.end >= previous.end || s.start === previous.start || !inside(s.wall, previous.wall)) return undefined;
       const half = s.wall.thickness / 2;
@@ -187,6 +200,17 @@ export function wingFloor(
   }
   lo = Math.max(lo, shell[0]);
   hi = Math.min(hi, shell[1]);
+  // With exactly two crossings per ring and only shared seams between them,
+  // the ray beyond the last crossing cannot re-enter any floor. The wing must
+  // reach the exposed face on its side of the main ridge.
+  if (continuous && lo < hi) {
+    const first = sections[0]!;
+    const last = sections[sections.length - 1]!;
+    if (hi < main && lo === shell[0])
+      return { spans: [[lo, hi]], front: { inner: lo, outer: first.start - first.wall.thickness / 2 } };
+    if (lo > main && hi === shell[1])
+      return { spans: [[lo, hi]], front: { inner: hi, outer: last.end + last.wall.thickness / 2 } };
+  }
   const out: Span[] = [];
   for (const [u, v] of courts) {
     if (lo < Math.min(u, hi)) out.push([lo, Math.min(u, hi)]);
