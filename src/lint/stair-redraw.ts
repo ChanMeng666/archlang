@@ -20,6 +20,7 @@
  */
 
 import type { Point } from "../ast.js";
+import type { Diagnostic } from "../diagnostics.js";
 import { atMicron, DOOR_HEAD } from "../datum.js";
 import { standingRoof } from "../elements/standing-roof.js";
 import { landingAboveWall } from "../elements/door-landing.js";
@@ -467,6 +468,9 @@ function doorsFit(ctx: LintContext, v: RStair, steps: PlanSteps): boolean | null
   return short ? null : hits.length === 0;
 }
 
+// A move can clear one opening and obstruct another at the same offset in a different file.
+const findingKey = (d: Diagnostic): string => `${d.code} ${d.span?.start ?? ""} ${d.file ?? ""}`;
+
 /** What the stair rules say of a storey redrawn so, counted by code and place, with what they could not judge;
  *  `null` when one of them ran short of its budget. */
 function findings(
@@ -485,7 +489,7 @@ function findings(
   for (const rule of ctx.lintRules) {
     if (!rule.codes.some((c) => REDRAWN.has(c))) continue;
     for (const d of rule.check(ctx)) {
-      const key = `${d.code} ${d.span?.start ?? ""}`;
+      const key = findingKey(d);
       out.set(key, (out.get(key) ?? 0) + 1);
     }
   }
@@ -630,7 +634,7 @@ function onVoids(
     const read = rule.codes.some((c) => ON_VOID.has(c)) ? on : rule.codes.some((c) => AT_LANDING.has(c)) ? at : null;
     if (!read || (read === at && near.length === 0)) continue;
     for (const d of rule.check(read)) {
-      const key = `${d.code} ${d.span?.start ?? ""}`;
+      const key = findingKey(d);
       out.set(key, (out.get(key) ?? 0) + 1);
     }
   }

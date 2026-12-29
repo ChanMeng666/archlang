@@ -206,3 +206,31 @@ it("D4 detects a direct self-import before reading the entry as a module", () =>
   const errors = compile(main, { world }).diagnostics.filter((d) => d.severity === "error");
   expect(errors.map((d) => [d.code, d.file, d.span])).toEqual([["E_IMPORT_CYCLE", undefined, { start: 11, end: 34 }]]);
 });
+
+it("redrawing a stair cannot exchange side-entry warnings between two files at the same offset", () => {
+  const x = "opening id=x at (500,2650) width 600 wall w";
+  const y = "opening id=y at (500,5000) width 600 wall w";
+  const wall = "wall id=w partition thickness 100 { (500,0) (500,7000) }";
+  const run = "at (1000,2000) size 1000x2300";
+  const safe = "at (1000,800) size 1000x3500";
+  for (const pad of [undefined, "", "\n"]) {
+    const body = pad === undefined ? `${x}\n${y}` : 'import "a.arch" as aa\nimport "b.arch" as bb\naa()\nbb()';
+    const world = makeVirtualWorld({ "a.arch": plan(x), "b.arch": plan((pad ?? "") + y) });
+    const src = plan(`height 3000\n${wall}\n${body}\nstair id=s ${run} dir up`);
+    const warnings = (s: string) => {
+      expect(compile(s, { world }).errors).toEqual([]);
+      return lint(s, { world }).filter((d) => d.code === "W_STAIR_SIDE_ENTRY" || d.code === "W_STAIR_TOO_STEEP");
+    };
+    const before = warnings(src);
+    expect(before.map((d) => d.code)).toEqual(["W_STAIR_SIDE_ENTRY", "W_STAIR_TOO_STEEP"]);
+    expect(before[1]!.hints![0]).toContain(`to \`${safe}\``);
+    const after = warnings(src.replace(run, safe));
+    expect(after.map((d) => [d.code, d.file])).toEqual([
+      ["W_STAIR_SIDE_ENTRY", pad === undefined ? undefined : "a.arch"],
+    ]);
+    if (pad !== undefined) {
+      const unsafe = warnings(src.replace("1000x2300", "1000x3500"));
+      expect(unsafe.map((d) => d.file)).toEqual(["b.arch"]);
+    }
+  }
+});
