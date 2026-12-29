@@ -46,7 +46,11 @@ export function closedAlongEdge(
     pay,
   );
   pay?.(spans.length);
-  return spans.map(({ from, to, key }) => ({ from: from > 0 ? 1 + from * run : 0, to: to < 1 ? 1 + to * run : len, key }));
+  return spans.map(({ from, to, key }) => ({
+    from: from > 0 ? 1 + from * run : 0,
+    to: to < 1 ? 1 + to * run : len,
+    key,
+  }));
 }
 
 /** Where one end of a connector leads, walked toward the outside ({@link egressWalk}). */
