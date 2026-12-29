@@ -47,7 +47,7 @@ for(const c of manifest.commands){
    await isolated(async ()=>{
      let src=cmd.includes('--lock shell')?shell:cmd.includes('inline-let')?plan.replace('let W =','let WALL = 200 let W =').replace('exterior 200','exterior WALL'):c.name==='finish'||cmd.includes('--strict')?clean:plan
      if(cmd.includes('extract-let:'))src='plan "P" {\n  wall id=w exterior thickness 200 { (0,0) (4000,0) }\n}'
-     if(cmd.includes('relative-room:'))src='plan "P" {\n  room id=a at (0,0) size 4000x4000\n  room id=kitchen at (4000,0) size 4000x4000\n  walls from rooms exterior 200 partition 100\n  door on a.left at center width 1000 swing outward\n  opening between a and kitchen at center width 1000\n  window on kitchen.top width 1200\n}'
+     if(cmd.includes('relative-room:'))src='plan "P" {\n  room id=a at (0,0) size 4000x4000\n  room id=kitchen at (4000,0) size 4000x4000 uses storage\n  walls from rooms exterior 200 partition 100\n  door on a.left at center width 1000 swing outward\n  opening between a and kitchen at center width 1000\n  window on kitchen.top width 1200\n}'
      if(cmd.includes('--backup')&&c.name==='fix')src=shell.replace('on shell at 3000','at (3000,600)')
      if(c.name==='reroll') src='plan "P" {\n'+Array.from({length:5},(_,i)=>'column at ('+i*1000+',0) size 300x300').join('\n')+'\n}'
      if(!['new','import'].includes(c.name))put('plan.arch',src)

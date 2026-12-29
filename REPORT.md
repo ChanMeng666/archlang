@@ -152,6 +152,34 @@ plan "P" { north -30 room at (0,0) size 3000x3000 }
 
 Actual exit 2, `E_PARSE`, `Expected a north direction (up|down|left|right|<degrees>) but found "-"`. At −33,554,433 the code is still `E_PARSE`. The positive endpoint 33,554,432 passes and the next degree gives `E_OUT_OF_RANGE`. `docs/language-reference.md:509–512` groups north and hatch angle under “±33,554,432 degrees” with `E_OUT_OF_RANGE` outside. The actual lower bound for a written numeric north bearing is 0, as `spec.llm.md:50` says. See `src/parser.ts:#parseNorth`. No duplicate found.
 
+### Low · L9 · The compiler does not suggest a room width in the diagnostic frame
+
+```arch
+plan "P" {
+room id=a at (0,0) size 0x4000
+}
+```
+
+Run `node --import tsx report/findings.mjs` (calls `formatDiagnostic(source, compile(source).diagnostics[0])`). Actual
+
+```text
+error[E_ROOM_SIZE]: Room "a" must have a positive size
+  --> 2:1
+  |
+2 | room id=a at (0,0) size 0x4000
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+```
+
+The frame in `docs/language-reference.md:6547–6555` underlines only the six characters of the size and shows “did you mean 3000x4000?”. With this shorter ID the size starts at column 25. The actual compiler spans the entire statement and supplies no help line. A caller could synthesize a different diagnostic to format. See `src/elements/room.ts:rectSize` and `src/diagnostics-format.ts:formatDiagnostic`, including the example in the latter's comment. No duplicate found.
+
+### Low · L10 · Absolute fixture placement can omit size
+
+```arch
+plan "P" { furniture wc at (0,0) }
+```
+
+Run `node dist/cli.js compile - -f json -o -`. Actual exit 0, `"width":400,"height":700`. Replacing wc with sofa gives exit 2, `E_FURN_SIZE`. The absolute form in the grammar at `docs/language-reference.md:2729` requires `size <w>x<h>` even for wc. The correct condition is absence of a catalogued footprint, as in `docs/furniture.md:29,74–79`. See `src/elements/furniture.ts:furniture.resolve` and `missingSizeDiagnostic`. No duplicate found.
+
 ## Catalog checks
 
 `node --import tsx report/catalog.mjs --all` parses the 342 headings directly from `docs/error-codes.md`. The human and JSON forms of `explain` matched for all 342, comparing shared fields and checking the human category and expectation guidance. All 277 published before/Fixed pairs raised the intended code and cleared it with zero errors afterwards. The script reports all additional warning codes, including 58 pairs with newly visible warnings. Many spatial rules become applicable only after the source resolves. A fragment clearing its named error makes no promise of lint silence. JSON examples use `planFromJson`, modules use a virtual file system, named profiles and overlays follow the example. The remaining 65 entries need separate context.

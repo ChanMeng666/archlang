@@ -63,3 +63,11 @@ for(const [id,body] of [
  const d=JSON.parse(r.out)
  console.log(id,body,r.status,d.diagnostics.map(d=>d.code),d.furniture[0]?.rotate??d.doors[0]?.lift??'')
 }
+import {formatDiagnostic} from '../dist/index.js'
+const badSize='plan "P" {\nroom id=a at (0,0) size 0x4000\n}'
+console.log('L9',formatDiagnostic(badSize,compile(badSize).diagnostics[0]))
+for(const name of ['wc','sofa']){
+ const src='plan "P" { furniture '+name+' at (0,0) }'
+ const r=await cli(['compile','-','-f','json','-o','-'],src)
+ console.log('L10',src,r.status,r.status?r.err.slice(0,130):JSON.parse(r.out).furniture)
+}
