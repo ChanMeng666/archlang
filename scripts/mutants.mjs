@@ -23,7 +23,9 @@
  * --rotate cycles by UTC day through the default pair, lint rules and analysis. Replay a day
  * with --rotate --seed YYYYMMDD --dry-run. --planted takes every edit and its one expected
  * test file from test/planted-faults.json. A passing or timed-out run misses the planted fault.
- * The named file must run a failing test to detect it. A file load failure is an error here.
+ * The named file must run a failing test to detect it. A TypeError or ReferenceError in the
+ * first stack frame of the edited rule is a crash. A test reading a missing result can throw
+ * the same exception and still detect the edit. Hook and test timeouts here count as misses.
  *
  * Operators (sites found syntactically, no type information):
  *   boundary      `<` ↔ `<=`, `>` ↔ `>=`
@@ -39,15 +41,16 @@
  * distance (`scripts/nearest-tests.mjs`, the graph `check:quick` uses; capped at `--max-tests`) run
  * under vitest with two workers and `--bail=1`, and the original bytes are put back in a `finally`
  * and verified. Each target file's tests first run once unmutated: a red or timed-out baseline
- * skips that file's mutants. A test failure counts as `killed` unless classified below as
- * `timeout` or `error`. Sampled mutants can also be killed by a failure to load the test file.
+ * skips that file's mutants. For ordinary samples a failed test or a failure to load its file
+ * counts as `killed` unless the mutant failed to compile. This includes Vitest hook failures.
  * Other verdicts are `survived`, `equivalent (allow-listed)` (a survivor with a row in the
  * allow-list: `{ file, line, operator, before, after, reason }`, `before`/`after` the trimmed source
- * line), `timeout`, `error` (ReferenceError, TypeError, compilation failure, unhandled error,
+ * line), `timeout`, `error` (planted crash or load failure, compilation failure, unhandled error,
  * missing report or runner startup failure), `skipped` (baseline red, or no nearest test),
  * `not run (budget)`, `interrupted` (a signal or a runner fault stopped it).
  * Per-file summaries list kills with the first failing file, survivors, allow-listed sites,
- * timeouts, errors and skips. The score is killed / (killed + survived + timeout).
+ * timeouts, errors and skips. Both scores divide by killed + survived + timeout. Samples
+ * credit kills and runner timeouts as before. Planted faults credit only kills.
  *
  * Output: the JSON report at `--report` and the Markdown table in `$GITHUB_STEP_SUMMARY` (when set),
  * both REWRITTEN after every run and on SIGINT/SIGTERM/SIGHUP, so a cancelled job keeps the
@@ -328,38 +331,64 @@ const NO_COMPILE = /Transform failed|SyntaxError|Unexpected token|ERROR: Expecte
 const CRASH = /^(?:Error: )?(?:ReferenceError|TypeError)(?::| \[|$)/;
 const headline = (message) => message?.slice(0, 240).trim().split(/\r?\n/, 1)[0];
 
+// Inspect only the first V8 frame. A caller lower down can be the rule or the test.
+function thrownInRule(stack, root, file) {
+  const frame = /^[ \t]*at[ \t]+(?:async )?(.+)$/m.exec(stack)?.[1].trim();
+  if (!frame) return false;
+  const paren = frame.indexOf(" (");
+  const location = paren >= 0 && frame.endsWith(")") ? frame.slice(paren + 2, -1) : frame;
+  const path = location.match(/^(.+):\d+:\d+$/)?.[1];
+  if (!path) return false;
+  try {
+    return resolve(root, path.startsWith("file:") ? fileURLToPath(path) : path) === resolve(root, file);
+  } catch {
+    return false;
+  }
+}
+
+// Vitest 3 sometimes reports makeTimeoutError's registration stack instead of its message.
+// Apply this to both assertion failures and failed hooks during file loading.
+function plantedFailure(message, root, file, where) {
+  const reason = headline(message);
+  if (reason === "Error: STACK_TRACE_ERROR" || /^(?:Error: )?(?:Test|Hook) timed out in \d+ms/.test(reason ?? "")) {
+    return { status: "timeout", reason: `Vitest timeout in ${where}` };
+  }
+  if (CRASH.test(reason ?? "") && thrownInRule(message, root, file)) return { status: "error", reason };
+}
+
 /**
  * What one vitest run says about a mutant, from its exit code and JSON report (`undefined` when it
- * wrote none). Separate runtime crashes, timeouts and compilation errors from test failures.
- * The caller also checks that a planted fault failed a test in the expected file.
+ * wrote none). Only a planted run distinguishes a crash in the edited rule or a Vitest timeout
+ * from a failing test. The caller also checks that a named test ran in the expected file.
  * @returns {{ status: "pass"|"fail"|"error"|"timeout", killer?: string, reason?: string }}
  */
-export function classify(code, report, root = process.cwd()) {
+export function classify(code, report, root = process.cwd(), plantedFile) {
   if (code === 0) return { status: "pass" };
   if (!report) return { status: "error", reason: "vitest wrote no report" };
   const rel = (f) => relative(root, f.name ?? "").replace(/\\/g, "/");
   for (const f of report.testResults ?? []) {
     const a = (f.assertionResults ?? []).find((x) => x.status === "failed");
     if (a) {
-      // The temporary Vitest report goes away. Keep enough to diagnose a red baseline.
-      const reason = headline(a.failureMessages?.[0]);
-      if (CRASH.test(reason ?? "")) return { status: "error", reason };
-      // Vitest 3's makeTimeoutError reuses the registration stack. Its JSON reporter
-      // prints that stack instead of the timeout message. Neither proves a kill.
-      if (reason === "Error: STACK_TRACE_ERROR" || /^(?:Error: )?(?:Test|Hook) timed out in \d+ms/.test(reason ?? "")) {
-        return { status: "timeout", reason: `Vitest timeout in ${rel(f)} › ${a.fullName ?? a.title}` };
-      }
-      return { status: "fail", killer: `${rel(f)} › ${a.fullName ?? a.title}`, ...(reason ? { reason } : {}) };
+      const killer = `${rel(f)} › ${a.fullName ?? a.title}`;
+      if (!plantedFile) return { status: "fail", killer };
+      const message = a.failureMessages?.[0];
+      const failure = plantedFailure(message, root, plantedFile, killer);
+      if (failure) return failure;
+      const reason = headline(message);
+      return { status: "fail", killer, ...(reason ? { reason } : {}) };
     }
   }
   for (const f of report.testResults ?? []) {
     if (f.status !== "failed") continue;
     const msg = String(f.message ?? "");
-    const reason = headline(msg);
-    if (CRASH.test(reason)) return { status: "error", reason };
+    if (plantedFile) {
+      const failure = plantedFailure(msg, root, plantedFile, rel(f));
+      if (failure) return failure;
+    }
     if (NO_COMPILE.test(msg)) {
       return { status: "error", reason: `does not compile: ${msg.split("\n").find((l) => l.trim()) ?? ""}`.trim() };
     }
+    const reason = plantedFile && headline(msg);
     return { status: "fail", killer: `${rel(f)} (failed to load)`, ...(reason ? { reason } : {}) };
   }
   return { status: "error", reason: "unhandled error outside any test" };
@@ -369,7 +398,7 @@ export function classify(code, report, root = process.cwd()) {
  * Run vitest on `tests` from `root`; resolves `{ status: "pass"|"fail"|"timeout"|"error", killer?,
  * reason?, seconds, tail? }` and never rejects (a process that cannot start is `error`).
  */
-export function runVitest(tests, timeoutSec, root = process.cwd(), node = process.execPath) {
+export function runVitest(tests, timeoutSec, root = process.cwd(), node = process.execPath, plantedFile) {
   const out = mkdtempSync(join(tmpdir(), "archlang-mutants-"));
   const reportFile = join(out, "report.json");
   const args = [
@@ -418,7 +447,7 @@ export function runVitest(tests, timeoutSec, root = process.cwd(), node = proces
       } catch {
         report = undefined;
       }
-      const r = classify(code, report, root);
+      const r = classify(code, report, root, plantedFile);
       finish(r.status === "error" ? { ...r, tail } : r);
     });
   });
@@ -485,8 +514,8 @@ const firstDiff = (a, b) => {
   return i;
 };
 
-/** Timeouts count as attempts. Only kills earn credit. */
-export function tally(results) {
+/** Preserve the nightly score. Only planted faults require a kill to earn credit. */
+export function tally(results, planted = false) {
   const counts = {
     killed: 0,
     survived: 0,
@@ -505,7 +534,8 @@ export function tally(results) {
     else if (r.verdict in counts) counts[r.verdict]++;
   }
   const scored = counts.killed + counts.timeout + counts.survived;
-  return { counts, score: scored ? Math.round((counts.killed / scored) * 1000) / 10 : null };
+  const detected = counts.killed + (planted ? 0 : counts.timeout);
+  return { counts, score: scored ? Math.round((detected / scored) * 1000) / 10 : null };
 }
 
 // Keep the first failure Vitest reported with --bail=1, including a file that failed to load.
@@ -540,8 +570,11 @@ export function markdown(r) {
     : `${r.results.length} of ${r.sitesTotal} sites: ${c.killed} killed, ${c.survived} survived, ` +
       `${c.equivalent} equivalent (allow-listed), ${c.timeout} timeout, ${c.error} error, ${c.skipped} skipped` +
       `${extra.length ? `, ${extra.join(", ")}` : ""}. ` +
-      `Mutation score ${r.score === null ? "n/a" : `${r.score}%`} (killed over killed + survived + timeout). ` +
-      "Errors, including ReferenceError and TypeError, are excluded from the score.";
+      `Mutation score ${r.score === null ? "n/a" : `${r.score}%`} ` +
+      (r.planted
+        ? "(killed over killed + survived + timeout). "
+        : "(killed + timeout over killed + timeout + survived). ") +
+      "Errors are excluded from the score.";
   const rows = r.results.map((x, i) => {
     const at = firstDiff(x.before, x.after);
     const op = x.rule ? `${cell(x.rule)} / ${x.operator} (expects \`${cell(x.test)}\`)` : x.operator;
@@ -643,7 +676,7 @@ function resolveFiles(root, list) {
 
 /**
  * @param {string[]} argv
- * @param {{ root?: string, log?: (s: string) => void, run?: (tests: string[], timeoutSec: number) => Promise<any>,
+ * @param {{ root?: string, log?: (s: string) => void, run?: (tests: string[], timeoutSec: number, plantedFile?: string) => Promise<any>,
  *   now?: () => number, env?: Record<string, string | undefined>, inputs?: ReturnType<typeof selectionInputs> }} [deps]
  *   `root` is the repository (default the working directory). `run` replaces vitest, `now` the clock,
  *   `env` `process.env`. Dry runs on an unchanged checkout may share its import graph via `inputs`.
@@ -652,7 +685,7 @@ function resolveFiles(root, list) {
 export async function main(argv, deps = {}) {
   const root = resolve(deps.root ?? process.cwd());
   const log = deps.log ?? ((s) => console.log(s));
-  const run = deps.run ?? ((tests, timeoutSec) => runVitest(tests, timeoutSec, root));
+  const run = deps.run ?? ((tests, timeoutSec, file) => runVitest(tests, timeoutSec, root, process.execPath, file));
   const now = deps.now ?? Date.now;
   const env = deps.env ?? process.env;
   const refuse = (msg) => {
@@ -782,7 +815,7 @@ export async function main(argv, deps = {}) {
   // The report and the step summary are rewritten after every run, so a cancelled or timed-out
   // job still leaves every verdict reached so far.
   const write = (final) => {
-    const { counts, score } = tally(results);
+    const { counts, score } = tally(results, opt.planted);
     const report = {
       seed: faults ? undefined : seed,
       planted: opt.planted,
@@ -822,6 +855,7 @@ export async function main(argv, deps = {}) {
     for (const row of results) {
       if (dryRun) continue;
       const t = tests[row.test ?? row.file];
+      const plantedFile = row.test ? row.file : undefined;
       if (t.list.length === 0) {
         row.verdict = "skipped";
         row.reason = "no nearest test";
@@ -832,7 +866,7 @@ export async function main(argv, deps = {}) {
         continue;
       }
       if (!t.baseline) {
-        t.baseline = await run(t.list, timeout * 2);
+        t.baseline = await run(t.list, timeout * 2, plantedFile);
         log(
           `mutants: baseline for ${row.test ?? row.file} (${t.list.length} test files): ${t.baseline.status} in ${t.baseline.seconds}s`,
         );
@@ -856,7 +890,7 @@ export async function main(argv, deps = {}) {
         if (!readFileSync(path).equals(bytes)) throw new Error(`${row.file} changed since sampling`);
         pending = { path, bytes };
         writeFileSync(path, applySite(bytes.toString("utf8"), row));
-        res = await run(t.list, timeout);
+        res = await run(t.list, timeout, plantedFile);
       } catch (e) {
         row.verdict = "interrupted";
         row.reason = `the runner threw: ${e?.message ?? e}`;
@@ -901,7 +935,7 @@ export async function main(argv, deps = {}) {
     const md = write(true);
     log(md);
   }
-  return opt["fail-on-survivor"] && tally(results).counts.survived > 0 ? 1 : 0;
+  return opt["fail-on-survivor"] && tally(results, opt.planted).counts.survived > 0 ? 1 : 0;
 }
 
 const isMain = process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));

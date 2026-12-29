@@ -309,7 +309,7 @@ describe("--dry-run", () => {
 describe("classify (what one vitest run says about a mutant)", () => {
   const root = "/r";
   const file = (status: string, extra: object) => ({ name: "/r/test/x.test.ts", status, ...extra });
-  it("distinguishes failed tests and file loads from compiler and runner errors", () => {
+  it("a failed test is a kill; a file that failed to load is a kill unless the mutant does not compile", () => {
     expect(classify(0, undefined, root)).toEqual({ status: "pass" });
     expect(classify(1, undefined, root).status).toBe("error");
     expect(
@@ -319,10 +319,11 @@ describe("classify (what one vitest run says about a mutant)", () => {
         root,
       ),
     ).toEqual({ status: "fail", killer: "test/x.test.ts › x fails" });
-    expect(classify(1, { testResults: [file("failed", { message: "Error: invariant failed" })] }, root)).toEqual({
+    expect(
+      classify(1, { testResults: [file("failed", { message: "TypeError: lt is not a function" })] }, root),
+    ).toEqual({
       status: "fail",
       killer: "test/x.test.ts (failed to load)",
-      reason: "Error: invariant failed",
     });
     const noCompile = classify(
       1,
@@ -341,22 +342,51 @@ describe("classify (what one vitest run says about a mutant)", () => {
     });
   });
 
-  it("separates crashes and Vitest timeouts from kills and bounds the failure message", () => {
-    const failure = (message: string) => {
-      const assertion = { status: "failed", title: "red", failureMessages: [message] };
-      return classify(1, { testResults: [file("failed", { assertionResults: [assertion] })] }, root);
-    };
-    for (const message of ["Test timed out in 5000ms.\nstack", "Error: STACK_TRACE_ERROR\n at a.test.ts"]) {
-      expect(failure(message)).toEqual({ status: "timeout", reason: "Vitest timeout in test/x.test.ts › red" });
-    }
+  const rule = "src/lint/rules/demo.ts";
+  const ruleFrame = `    at check (${pathToFileURL(join(root, rule)).href}:42:9)`;
+  const testFrame = "    at /r/test/x.test.ts:11:7";
+  const failure = (message: string, plantedFile?: string) => {
+    const assertion = { status: "failed", title: "red", failureMessages: [message] };
+    return classify(1, { testResults: [file("failed", { assertionResults: [assertion] })] }, root, plantedFile);
+  };
+
+  it("treats a first frame in the edited rule as a crash only for planted faults", () => {
     for (const reason of ["TypeError: lt is not a function", "ReferenceError: x is not defined"]) {
-      const message = `${reason}\n    at a.test.ts`;
-      expect(failure(message)).toEqual({ status: "error", reason });
-      expect(classify(1, { testResults: [file("failed", { message })] }, root)).toEqual({ status: "error", reason });
+      const message = [reason, ruleFrame, testFrame].join("\n");
+      expect(failure(message, rule)).toEqual({ status: "error", reason });
+      expect(classify(1, { testResults: [file("failed", { message })] }, root, rule)).toEqual({
+        status: "error",
+        reason,
+      });
+      expect(failure(message)).toEqual({ status: "fail", killer: "test/x.test.ts › red" });
+      expect(failure(message, "src/lint/rules/other.ts").status).toBe("fail");
     }
-    expect(failure("AssertionError: expected TypeError: invalid width").status).toBe("fail");
-    expect(failure("assertion failed\nstack")).toMatchObject({ status: "fail", reason: "assertion failed" });
-    expect(failure("x".repeat(60_000)).reason).toHaveLength(240);
+    expect(failure("TypeError: bad host\n    at /r/src/lint/rules/demo.ts:12:3", rule).status).toBe("error");
+  });
+
+  it("credits a test reading a missing result even when the rule appears lower in the stack", () => {
+    const reason = "TypeError: Cannot read properties of undefined (reading 'message')";
+    const message = [reason, testFrame, ruleFrame].join("\r\n");
+    expect(failure(message, rule)).toEqual({ status: "fail", killer: "test/x.test.ts › red", reason });
+    expect(failure(reason, rule)).toEqual({ status: "fail", killer: "test/x.test.ts › red", reason });
+    expect(failure(`AssertionError: expected TypeError: invalid width\n${ruleFrame}`, rule).status).toBe("fail");
+    expect(failure("assertion failed\nstack", rule)).toMatchObject({ status: "fail", reason: "assertion failed" });
+    expect(failure("x".repeat(60_000), rule).reason).toHaveLength(240);
+  });
+
+  it("recognizes Vitest timeouts in both failure paths only for planted faults", () => {
+    for (const message of [
+      "Test timed out in 5000ms.\nstack",
+      "Error: Hook timed out in 10000ms.\nstack",
+      "Hook timed out in 10000ms.",
+      "Error: STACK_TRACE_ERROR\n at a.test.ts",
+    ]) {
+      const load = { testResults: [file("failed", { message })] };
+      expect(failure(message, rule)).toEqual({ status: "timeout", reason: "Vitest timeout in test/x.test.ts › red" });
+      expect(classify(1, load, root, rule)).toEqual({ status: "timeout", reason: "Vitest timeout in test/x.test.ts" });
+      expect(failure(message)).toEqual({ status: "fail", killer: "test/x.test.ts › red" });
+      expect(classify(1, load, root)).toEqual({ status: "fail", killer: "test/x.test.ts (failed to load)" });
+    }
   });
 });
 
@@ -472,7 +502,8 @@ describe("rotation and planted faults in a throwaway checkout", { timeout: 10_00
 
   it("runs just the named file per fault with its own clean baseline and marks the exact miss", async () => {
     const seen: [string[], string][] = [];
-    const run = async (tests: string[]) => {
+    const run = async (tests: string[], _seconds: number, plantedFile?: string) => {
+      expect(plantedFile).toBe(rule);
       seen.push([tests, read().toString()]);
       return seen.length === 2
         ? { status: "fail", killer: `${named} › limit`, reason: "AssertionError: expected 50" }
@@ -769,10 +800,12 @@ describe("safety paths, in a throwaway git repository", () => {
     const r = report();
     expect(r.final).toBe(true);
     expect(r.counts).toMatchObject({ killed: 1, equivalent: 1, survived: 1, timeout: 1, pending: 0 });
-    expect(r.score).toBe(33.3);
+    expect(r.score).toBe(66.7);
+    expect(tally(r.results, true).score).toBe(33.3);
     expect(r.byFile[SRC].timeout).toEqual([4]);
     expect(r.byFile[SRC]).toMatchObject({ survived: [3], equivalent: [2] });
     const md = readFileSync(summary, "utf8");
+    expect(md).toContain("Mutation score 66.7% (killed + timeout over killed + timeout + survived)");
     expect(md).toContain("all 1 related test files");
     expect(md).toContain("| killed | test/a.test.ts › lt |");
     expect(md).not.toContain("IN PROGRESS");

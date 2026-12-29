@@ -86,11 +86,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
 - In the repository only: `scripts/mutants.mjs --rotate` cycles through the default files,
-  lint rules and analysis by UTC day. The default nightly sample is unchanged.
-  `--planted` checks 12 lint faults against their named test files and marks timeouts
-  as misses. Timeouts count as attempts and only kills earn credit.
-  `ReferenceError` and `TypeError` count as errors. Per-file summaries now list
-  timeouts, errors and skipped sites.
+  lint rules and analysis by UTC day. Nightly sampling and scoring are unchanged.
+  `--planted` checks 12 lint faults against their named test files. In this mode,
+  test and hook timeouts count as misses. A `ReferenceError` or `TypeError` thrown
+  by the edited rule is a crash. A test throwing one while reading a missing result
+  detects the fault. Per-file summaries list timeouts, errors and skipped sites.
 
 ## [1.83.0] - 2026-12-28
 
