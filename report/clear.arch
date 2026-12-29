@@ -1,0 +1,4 @@
+plan "P" {
+  room id=a at (0,0) size 2500.0004x3000
+  keep min clear a 2500.0006
+}

@@ -1,0 +1,6 @@
+plan "P" {
+  site { boundary (0,0) (10000,0) (10000,10000) (0,10000) }
+  wall exterior thickness 200 { (1000,1000) (3750,1000) (3750,2925) (1000,2925) close }
+  keep site coverage max 6.2687% hard
+  keep site far max 0.062687 hard
+}

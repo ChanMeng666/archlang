@@ -1,0 +1,5 @@
+plan "P" {
+  site { street north boundary (0,0) (10000,0) (10000,10000) (0,10000) }
+  wall exterior thickness 200 { (1000,1000) (4000,1000) (4000,4000) (1000,4000) close }
+  keep site setback front 900.0005 hard
+}

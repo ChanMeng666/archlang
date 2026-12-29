@@ -4,12 +4,15 @@ Base `f405442b7e857c0c6115d27964a78286b5cf5f1a` from origin/main. Node 24.22.3 o
 
 ## Counts and scope
 
-**359 of 1,120 generated plans affected. Five distinct findings.**
+**658 of 2,424 generated plans affected. Eight distinct new findings and one existing card.**
+
+The keep campaign includes 128 draws each for a six-keep combination (align, equal width and depth, offset, fixed centre and on axis), two-level stacked edges and a walled clear span compared separately with the brief. These ordinary integer cases agreed. Further draws target site ratio, setback and submillimetre boundaries. Each generated row is also cross-checked against the number of hard keep warnings.
 
 | Reproduction | Seed | Plans | Affected | Findings |
 |---|---:|---:|---:|---|
 | `node --import tsx report/proof.mjs` | 23 | 512 | 248 | A 124, B 57, C 67 |
 | `node report/geometry.mjs` | 2302 | 608 | 111 | D 54, E 57 |
+| `node report/keeps.mjs` | 2303 | 1,304 | 299 | F 11, G 216, H 13, I 64. Five have F and G. |
 
 A plan is a distinct generated input drawing in a seeded campaign. The counts exclude reductions, controls made by editing an already counted drawing, reruns and exploratory probes. Affected means at least one confirmed discrepancy on the original or its prescribed follow-up. A legitimate brief miss alone is never an issue. The generators deliberately concentrate on boundaries and ambiguous inputs. These proportions do not estimate field prevalence.
 
@@ -63,6 +66,66 @@ Each brief applies the same bound to room a and to the total. The script also re
 The exit column refers to validate. Score exits 0. The minimum diagnostic says `total 6.0103 m² outside [6.010301, ∞] (floor)`. Exact arithmetic gives 2000.1 × 3005 = 6,010,300.5 mm². [The intent contract](docs/intent.md#the-shape) says “An exact half mm² rounds up.” The correct value is 6,010,301 mm². The 54 affected draws each failed both ways, counted once. All 512 independent size checks passed.
 
 `src/describe/rooms.ts` builds `floor_polygon` from `roomCorners`. The right edge becomes 2000.1999999999998. `src/intent.ts` (`ringAreaMm2`, `exactRoomMm2`, `exactRoomArea`, `exactTotalFloorArea`) preserves that error in the decimal calculation before rounding. **No exact duplicate found.** RM9.671 and RM9.651 are related completed area cards. Neither lists this translation-dependent half-mm² case. RM9.605 is about net aggregation.
+
+### F · P1 · Coverage and FAR lose a half-millionth
+
+[Plan](report/ratio.arch)
+
+```arch
+plan "P" {
+  site { boundary (0,0) (10000,0) (10000,10000) (0,10000) }
+  wall exterior thickness 200 { (1000,1000) (3750,1000) (3750,2925) (1000,2925) close }
+  keep site coverage max 6.2687% hard
+  keep site far max 0.062687 hard
+}
+```
+
+Run `node dist/cli.js validate report/ratio.arch --strict --json`.
+
+Exit 0, `"ok":true,"diagnostics":[]`. Both hard rows return `"holds":true,"measured":0.062687,"limit":0.062687,"residual":0` (fields selected). Either keep reproduces alone.
+
+The exterior faces enclose (2750 + 200) × (1925 + 200) = 6,268,750 mm². Covered and total floor are identical here. Dividing by the 100,000,000 mm² lot gives 0.0626875, exactly 62,687.5 millionths. The specified millionth lattice and the implementation's Math.round give 62,688 at the exact tie. Both rows should measure 0.062688 with residual −0.000001, `holds:false`, `W_KEEP_VIOLATED` and strict exit 2.
+
+`src/keep-site.ts` (`measureSiteKeeps`, `ratioQ`) divides before scaling. The product is 62687.49999999999 in binary floating point. See ADR 0038, coverage and floor area ratio. **No duplicate found.** RM9.9 concerns the introduction of site constraints. RM9.683 concerns other forms.
+
+### G · P1 · A hard setback passes even when its own row shows a shortfall
+
+[Plan](report/setback.arch)
+
+```arch
+plan "P" {
+  site { street north boundary (0,0) (10000,0) (10000,10000) (0,10000) }
+  wall exterior thickness 200 { (1000,1000) (4000,1000) (4000,4000) (1000,4000) close }
+  keep site setback front 900.0005 hard
+}
+```
+
+Run `node dist/cli.js validate report/setback.arch --strict --json`.
+
+Exit 0, no diagnostics. The row says `"holds":true,"residual_mm":0` and `"required_mm":900.001,"measured_mm":900`.
+
+The north edge is at y = 0. The north wall's outer face is exactly 1000 − 100 = 900 mm away. Against the authored 900.0005 mm the residual is −0.0005. [Keep datums](docs/language-reference.md) specify `sign(v)·round(|v|·1000)`. This is −1 tick, so expect −0.001 mm, a broken hard keep and strict exit 2. ADR 0038 explicitly puts the difference on that lattice once.
+
+`src/keep-site.ts` (`measureSiteKeeps`) passes `d - w.mm` to `src/keep.ts` (`halfOf`, `lattice`). Here the difference is −0.0004999999999881766. **No duplicate found.** Unlike RM9.683's min-clear case, this subtraction precedes rounding. The ratio path in F is independent.
+
+### H · P1 · A derived right edge loses a half-tick before fixed comparison
+
+[Plan](report/fixed.arch)
+
+```arch
+plan "P" {
+  room id=a at (0.1,0) size 2000.1x3000
+  keep fixed a.right at 2000.1995
+}
+```
+
+Run `node dist/cli.js validate report/fixed.arch --strict --json`.
+
+Exit 2 due to `W_ROOM_DISCONNECTED` and `W_NO_ENTRANCE` only. The row reports `"keep":"fixed a.right at 2000.2","grade":"hard","holds":true,"residual_mm":0`.
+
+Grid is off. Exact x + width = 2000.2. Subtracting the unsnapped 2000.1995 gives +0.0005 mm, which becomes +0.001 mm. Expect `holds:false` and an additional `W_KEEP_VIOLATED`. [The language reference](docs/language-reference.md) says “the keep's own `<mm>` is never snapped” and specifies sign-symmetric residual rounding.
+
+`src/keep-measure.ts` (`readLine`, `measureFixed`, `diffH`, `decimalDifference`) forms x + width as 2000.1999999999998. Decimal subtraction starts from that value. **No duplicate found.** RM9.683 lists equal-looking printed values on other forms. This fixed verdict itself is wrong. D involves the polygon area calculation, which this path never reads.
 
 ### B · P2 · A decimal equality crosses the strict proof threshold
 
@@ -132,6 +195,27 @@ can't be placed without conflict — it cycles between 2 positions ((0,800) ↔ 
 The witness gives `summary: "no warnings"` and `unresolved: []`. The wall ends at x = 100 on this side and the first piece spans [600,1600]. The same b fits at [2000,2600]. Only its x changes. The correction should report exhaustion of those two local moves. No automatic search or relocation is required.
 
 `src/repair.ts` (`computeWallPush`, `computeOverlapPush`, `repairStorey` at `cycleNote`) treats a repeated move as evidence about all positions. **No duplicate found.** RM9.54 and RM9.637 address output validity and harmful edits. This is the explanation given when no edit ships.
+
+## Existing card reproduced
+
+### I · P2 · Minimum clear span rounds the operands separately
+
+[Plan](report/clear.arch)
+
+```arch
+plan "P" {
+  room id=a at (0,0) size 2500.0004x3000
+  keep min clear a 2500.0006
+}
+```
+
+Run `node dist/cli.js validate report/clear.arch --strict --json`.
+
+Exit 2, including `W_KEEP_VIOLATED`. The row reports `"holds":false,"residual_mm":-0.001,"measured_mm":2500`. The unbounded rectangle is intentional. A keep can measure to its bare edge. No brief clear span is asserted.
+
+The shorter interval is 2500.0004 mm. The raw shortfall of 0.0002 mm rounds to zero, so the keep should hold under the single-rounding rule in the language reference. The unrelated entrance and disconnected-room warnings remain.
+
+`src/keep-clear.ts` (`clearSpan`) and `src/keep-measure.ts` (`measureMinClear`) subtract separately quantized values. **Duplicate of RM9.683, second bullet.** Included once in affected counts and excluded from new issues.
 
 ## Unconfirmed
 

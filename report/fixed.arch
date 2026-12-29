@@ -1,0 +1,4 @@
+plan "P" {
+  room id=a at (0.1,0) size 2000.1x3000
+  keep fixed a.right at 2000.1995
+}
