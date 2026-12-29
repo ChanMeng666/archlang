@@ -9,7 +9,7 @@
  */
 
 import type { Expr } from "./expr.js";
-import { fmt6, fmtSource } from "./num-format.js";
+import { fmtSource, plainDigits } from "./num-format.js";
 
 /**
  * The printer every numeric literal goes through, here and in `statement-print.ts`.
@@ -26,15 +26,12 @@ export const literalPrinter: { now: (n: number) => string } = { now: fmtSource }
 export const numLiteral = (n: number): string => literalPrinter.now(n);
 
 /**
- * Run `f` with every literal that {@link fmtSource} would round printed to six decimals: a ratio's
- * lattice (`keep site coverage`, `keep site far`). Under the lossless printer nothing changes.
+ * Quote site ratio operands losslessly. Rounding a literal before evaluating
+ * an expression can change which side of a half millionth it falls on.
  */
 export function withRatioLiterals<T>(f: () => T): T {
   if (literalPrinter.now !== fmtSource) return f();
-  literalPrinter.now = (n) => {
-    const t = fmtSource(n);
-    return Number(t) === n ? t : fmt6(n);
-  };
+  literalPrinter.now = plainDigits;
   try {
     return f();
   } finally {

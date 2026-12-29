@@ -77,7 +77,7 @@ import {
   type MeasureSiteKeeps,
   type SiteKeepReader,
 } from "./keep.js";
-import { fmt3, fmt6, fmtHalfLattice } from "./num-format.js";
+import { decimalPair, fmt3, fmt6, fmtHalfLattice } from "./num-format.js";
 import { fmtMillionths, fmtMillionthsPercent } from "./num-format-ratio.js";
 
 /** Most exterior wall segments one storey may have for a site keep to read its outline. */
@@ -93,8 +93,12 @@ const mmText = (h: number): string => fmtHalfLattice(h);
 /** A count of 0.000001 as a percentage, exact. */
 const pctText = (q: number): string => `${fmtMillionthsPercent(q)}%`;
 const ratioText = (q: number): string => fmtMillionths(q);
-/** A ratio on the 0.000001 lattice, once. */
-const ratioQ = (v: number): number => Math.round(v * 1e6);
+/** Put both decimal areas (or a limit and its unit) on the same integer
+ * scale before dividing. An exact half millionth goes up (ADR 0038). */
+function ratioQ(value: number, unit: number): number {
+  const [n, d] = decimalPair(value, unit);
+  return Number((2_000_000n * n + d) / (2n * d));
+}
 
 /**
  * The page direction the street lies in, a unit vector with +y down. `north` is the page bearing
@@ -416,7 +420,7 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
     } else {
       const coverage = node.form === "site-coverage";
       const lotMm2 = lotArea(ring);
-      const limit = ratioQ(rec.site!.max!);
+      const limit = ratioQ(rec.site!.max!, coverage ? 100 : 1);
       res.ratio = { limit };
       let area: number | "too-much-work" | undefined;
       if (known.length > 0) {
@@ -429,7 +433,7 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
       if (area === "too-much-work") note("too-much-work");
       if (typeof area !== "number") res.unmeasured = true;
       else {
-        const measured = ratioQ(area / lotMm2);
+        const measured = ratioQ(area, lotMm2);
         res.ratio = { measured, limit, residual: limit - measured };
         res.h = limit - measured;
         if (measured > limit)

@@ -131,9 +131,7 @@ export function keepRefText(r: KeepRef): string {
   }
 }
 
-/** A site keep's ratio or percentage: every literal in it that the source printer would round
- *  (it prints lengths, to 0.001) is printed to the 0.000001 a ratio is read at, so a row never
- *  shows another limit than the one compared. */
+/** Keep the literals in a ratio or percentage as written so its row quotes the limit it compares. */
 const ratioStr = (e: Expr): string => withRatioLiterals(() => exprStr(e));
 
 /**

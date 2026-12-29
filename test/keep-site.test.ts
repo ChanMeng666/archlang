@@ -233,7 +233,56 @@ suite("keep site setback", () => {
   });
 });
 
+// RM9.762: turn or reflect the site, street and shell together.
+function decimalSite(turn: boolean, mirror: boolean, grid: number, width: number, height: number, ...keeps: string[]) {
+  const p = (x: number, y: number) => {
+    const u = mirror ? -x : x;
+    return turn ? `(${-y},${u})` : `(${u},${y})`;
+  };
+  const box = (x: number, y: number, u: number, v: number) => [p(x, y), p(u, y), p(u, v), p(x, v)].join(" ");
+  return plan(
+    grid ? `grid ${grid}` : "",
+    `site { street ${turn ? "east" : "north"} boundary ${box(0, 0, 10000, 10000)} }`,
+    `wall exterior thickness 200 { ${box(1000, 1000, 800 + width, 800 + height)} close }`,
+    ...keeps,
+  );
+}
+
 suite("keep site coverage and far", () => {
+  it("RM9.762 F: rounds both area ratios and both written limits once at a half millionth", () => {
+    // Every 100 mm² on this lot is one millionth. The middle case is 62687.5.
+    for (const width of [2949, 2950, 2951]) {
+      const ticks = Math.floor((width * 2125 + 50) / 100);
+      for (const grid of [0, 1]) {
+        const limits = [62687, 62687.5, 62689, 1.5];
+        const src = decimalSite(
+          grid === 1,
+          width !== 2949,
+          grid,
+          width,
+          2125,
+          ...limits.flatMap((q) => [`keep site coverage max ${q / 10000}% hard`, `keep site far max ${q / 1e6} hard`]),
+        );
+        const result = describe(src);
+        expect(result.ok, src).toBe(true);
+        const expected = limits.flatMap((q) => {
+          const limit = Math.floor(q + 0.5);
+          const row = {
+            measured: ticks / 1e6,
+            limit: limit / 1e6,
+            residual: (limit - ticks) / 1e6,
+            holds: ticks <= limit,
+          };
+          return [row, row];
+        });
+        expect(result.keeps).toMatchObject(expected);
+        expect(result.keeps![3]!.keep).toBe("site far max 0.0626875");
+        expect(result.keeps![6]!.keep).toBe("site coverage max 0.00015%");
+        expect(codes(result.diagnostics)).toEqual(expected.filter((r) => !r.holds).map(() => "W_KEEP_VIOLATED"));
+      }
+    }
+  });
+
   // The house's outer faces: 10200 × 12200 = 124.44 m² on a 600 m² lot = 0.2074.
   it("reads the ground inside the outer faces over the lot, exactly on the number", () => {
     const k = one(plan(LOT, HOUSE, "  keep site coverage max 20.74%"));
