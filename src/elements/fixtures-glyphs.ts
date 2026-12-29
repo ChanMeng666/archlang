@@ -327,6 +327,18 @@ const DRAW_BY_FAMILY = {
 
 export type CanonicalFamily = keyof typeof DRAW_BY_FAMILY;
 
+// Build the three lookups in legend order without temporary key/value pairs for every word.
+const families: [CanonicalFamily, ...string[]][] = [];
+const familyOf = new Map<string, CanonicalFamily>();
+const familyMaterials: Record<string, FamilyMaterials> = Object.create(null);
+for (const family of Object.keys(DRAW_BY_FAMILY) as CanonicalFamily[]) {
+  const [, materials, ...aliases] = DRAW_BY_FAMILY[family];
+  const words: [CanonicalFamily, ...string[]] = [family, ...aliases];
+  families.push(words);
+  familyMaterials[family] = materials;
+  for (const word of words) familyOf.set(word, family);
+}
+
 /**
  * One fixture family holds a canonical name followed by its aliases. The words share
  * a drawer and materials. Each word has its own row in the fixture catalogue.
@@ -336,12 +348,7 @@ export type CanonicalFamily = keyof typeof DRAW_BY_FAMILY;
  * order). **Append new families at the END** — inserting one in the middle re-orders the
  * legend of every plan that draws one.
  */
-export const FIXTURE_FAMILIES: readonly (readonly [CanonicalFamily, ...string[]])[] = (
-  Object.keys(DRAW_BY_FAMILY) as CanonicalFamily[]
-).map((name) => {
-  const [, , ...aliases] = DRAW_BY_FAMILY[name];
-  return [name, ...aliases] as const;
-});
+export const FIXTURE_FAMILIES: readonly (readonly [CanonicalFamily, ...string[]])[] = families;
 
 /**
  * The fixture categories the language knows (every alias of {@link FIXTURE_FAMILIES}). Exported
@@ -354,7 +361,7 @@ export const FIXTURE_FAMILIES: readonly (readonly [CanonicalFamily, ...string[]]
  * semantics — which is what `furniture bed …` needs to behave like a bed. Use
  * {@link hasFixtureGlyph} to ask the narrower question.
  */
-export const FIXTURE_CATEGORIES: readonly string[] = FIXTURE_FAMILIES.flatMap((f) => [...f]);
+export const FIXTURE_CATEGORIES: readonly string[] = FIXTURE_FAMILIES.flat();
 
 /**
  * Every catalogued word mapped to the canonical name of the family it belongs to (a canonical
@@ -366,11 +373,7 @@ export const FIXTURE_CATEGORIES: readonly string[] = FIXTURE_FAMILIES.flatMap((f
  * a fact only this table holds — the catalog stores a duplicate row per alias and so cannot
  * say which of the three is the canonical one.
  */
-export const FAMILY_OF: ReadonlyMap<string, CanonicalFamily> = new Map<string, CanonicalFamily>(
-  FIXTURE_FAMILIES.flatMap((f): [string, CanonicalFamily][] =>
-    f.map((word): [string, CanonicalFamily] => [word, f[0]]),
-  ),
-);
+export const FAMILY_OF: ReadonlyMap<string, CanonicalFamily> = familyOf;
 
 /**
  * Every canonical family's material (visual-assets V-D2): a property of the FAMILY, never read
@@ -379,12 +382,7 @@ export const FAMILY_OF: ReadonlyMap<string, CanonicalFamily> = new Map<string, C
  * `test/rendered-theme.test.ts` checks the keys against the handedness baseline. Frozen, on a
  * null prototype, so a consumer can neither edit it nor read an inherited key off it.
  */
-export const FIXTURE_FAMILY_MATERIALS: Readonly<Record<string, FamilyMaterials>> = Object.freeze(
-  Object.assign(
-    Object.create(null) as Record<string, FamilyMaterials>,
-    Object.fromEntries(Object.entries(DRAW_BY_FAMILY).map(([family, [, materials]]) => [family, materials])),
-  ),
-);
+export const FIXTURE_FAMILY_MATERIALS: Readonly<Record<string, FamilyMaterials>> = Object.freeze(familyMaterials);
 
 /**
  * Scene primitives drawing a plan symbol for fixture `category` inside footprint `r`, or
