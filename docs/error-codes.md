@@ -3869,7 +3869,7 @@ walls from rooms exterior 200 partition 100 { open between a and b width 2000 } 
 
 *error* — A measured wall needs one side and a single horizontal or vertical run.
 
-**Cause.** The face is the edge you measured, read from the first point to the second. A bend, arc, closed path or room relation has no single straight face here.
+**Cause.** The face is the edge you measured, read from the first point to the second. A bend, arc, closed path or room relation has no single straight face here. A plugin that replaces the built-in wall resolver cannot use this clause.
 
 **Fix.** Write `face left` or `face right` just before two distinct points on one horizontal or vertical line.
 

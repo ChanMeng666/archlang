@@ -1,6 +1,18 @@
 /** Read a measured wall in source coordinates, then use the ordinary wall pipeline on its resolved axis. */
 import { expect, it } from "vitest";
-import { compile, describe, edit, format, hover, lint, makeVirtualWorld, type Span } from "../src/index.js";
+import {
+  BUILTIN_REGISTRY,
+  compile,
+  describe,
+  edit,
+  format,
+  hover,
+  lint,
+  makeVirtualWorld,
+  parse,
+  resolveAll,
+  type Span,
+} from "../src/index.js";
 import { ownerOfSpan } from "../src/diagnostic-owner.js";
 import { resolvePlan } from "../src/resolve-full.js";
 import { haus, oldNames, survey } from "./helpers/wall-survey.js";
@@ -34,6 +46,97 @@ const axes = (body: string) => {
 };
 const diagnostics = (body: string) => compile(haus(body)).diagnostics;
 const text = (src: string, span: Span) => src.slice(span.start, span.end);
+
+it("offsets walls in the public registry and in a render-only wrapper", () => {
+  const src = haus(top);
+  const wall = BUILTIN_REGISTRY.byKind.get("wall")!;
+  const expected = [
+    { x: 0, y: 360 },
+    { x: 7520, y: 360 },
+  ];
+  const result = resolveAll(parse(src).plan!, BUILTIN_REGISTRY);
+  expect(result.diagnostics).toEqual([]);
+  expect(result.ir.walls[0]!.points).toEqual(expected);
+  const wrapped = describe(src, {
+    plugins: [{ ...wall, render: (w, ctx) => wall.render(w, ctx) }],
+    facts: ["walls"],
+  });
+  expect(wrapped.ok).toBe(true);
+  expect(wrapped.walls![0]!.points).toEqual(expected);
+});
+
+it("refuses a measured face only when a plugin replaces the wall resolver", () => {
+  const wall = BUILTIN_REGISTRY.byKind.get("wall")!;
+  const run = (body: string) =>
+    compile(haus(body), { plugins: [{ ...wall, resolve: (node, ctx) => wall.resolve(node, ctx) }] });
+  const result = run(top + "\ndoor on t at 2000 width 900 hinge left");
+  expect(result.diagnostics).toMatchObject([{ code: "E_WALL_FACE", severity: "error" }]);
+  expect(result.diagnostics[0]!.message).toContain("built-in wall resolver");
+  expect(text(haus(top), result.diagnostics[0]!.span!)).toBe("face left");
+  expect(run(top.replace("face left ", "")).errors).toEqual([]);
+});
+
+it("pairs a flush continuation at a transverse partition, leaving a 1 mm gap unpaired", () => {
+  const tee = (thickness: number, start: number) =>
+    diagnostics(`wall exterior thickness 720 face left { (0,0) (3000,0) }
+wall exterior thickness ${thickness} face left { (${start},0) (6000,0) }
+wall partition thickness 100 { (3000,360) (3000,4000) }`);
+  expect(tee(720, 3000)).toEqual([]);
+  expect(tee(600, 3000)).toEqual([]);
+  expect(tee(720, 3001)).toMatchObject([
+    { code: "W_WALL_FACE_OVERRUN", message: expect.stringContaining("309 mm beyond") },
+  ]);
+});
+
+it("does not infer a centreline equality from the written face in a keep", () => {
+  const facts = (keep: string, face = "face left") =>
+    describe(
+      haus(`room id=a at (0,0) size 3000x4000
+wall id=w partition thickness 200 ${face} { (a.right,a.top) (a.right,a.bottom) }
+keep ${keep}`),
+      { facts: ["depends", "walls"] },
+    );
+  const offset = facts("offset w from a.right -100");
+  expect(offset.diagnostics).toEqual([]);
+  expect(offset.walls![0]!.points[0]!.x).toBe(2900);
+  expect(offset.depends!.keeps![0]!.conflicts).toBeUndefined();
+  const align = facts("align a.right w");
+  expect(align.diagnostics.map((d) => d.code)).toEqual(["W_KEEP_VIOLATED"]);
+  expect(align.depends!.keeps![0]!.redundant).toBeUndefined();
+  expect(align.depends!.keeps![0]!.implied).toBeUndefined();
+  expect(facts("align a.right w", "").depends!.keeps![0]!.redundant).toEqual({ by: ["wall w at a.right"] });
+});
+
+it("counts thickness as a placement input only for measured faces", () => {
+  const placement = (wall: string) =>
+    describe(haus("let thick = 720\n" + wall.replace("720", "thick")), { facts: ["provenance"] }).provenance!;
+  expect(placement(top).elements).toEqual([{ id: "t", kind: "wall", how: "computed", params: ["thick"] }]);
+  expect(placement(top.replace("face left ", "")).elements).toEqual([{ id: "t", kind: "wall", how: "literal" }]);
+});
+
+it("shows distinct floating-point stations and pairs them on an explicit grid", () => {
+  const body = top.replace("7520", "1.005*1000") + "\n" + right.replaceAll("7520", "1005");
+  const ds = diagnostics(body);
+  expect(ds.map((d) => d.code)).toEqual(["W_WALL_FACE_OVERRUN"]);
+  expect(ds[0]!.message).toContain("(1004.9999999999999,0)");
+  expect(ds[0]!.message).toContain("Other endpoint (1005,0)");
+  expect(ds[0]!.message).toContain("difference (+1.1368683772161603e-13,0)");
+  expect(axes("grid 1\n" + body)[0]![1]).toEqual({ x: 675, y: 360 });
+  expect(diagnostics("grid 1\n" + body).map((d) => d.code)).not.toContain("W_WALL_FACE_OVERRUN");
+});
+
+it("offers a grid only after checking what that grid does to the written thickness", () => {
+  const body = "grid 10\n" + top.replace("720", "25");
+  const d = diagnostics(body)[0]!;
+  expect(d.code).toBe("E_WALL_FACE_GRID");
+  const hint = d.hints![0]!.match(/`(grid [\d.]+)`/);
+  expect(hint?.[1]).toBe("grid 2.5");
+  expect(axes(body.replace("grid 10", hint![1]!))[0]![0]!.y).toBe(12.5);
+  const computed = "let thick = 25\n" + body.replace("25", "thick");
+  const fallback = diagnostics(computed).find((v) => v.code === "E_WALL_FACE_GRID")!;
+  expect(fallback.hints![0]).not.toMatch(/grid \d/);
+  expect(axes(computed.replace("grid 10", "grid 0"))[0]![0]!.y).toBe(12.5);
+});
 
 it("measures a 1 mm miss and the mixed joint once each, including a projecting ordinary end", () => {
   const axis = "wall id=r exterior thickness 660 { (7190,360) (7190,7640) }";

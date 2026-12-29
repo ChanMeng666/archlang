@@ -15,7 +15,7 @@ import { cross2, dot2, perp, sub2 } from "../geometry/intersect.js";
 import { FACE_RUN_STEPS, type MeasuredRun, wallAxes } from "../geometry/wall-by-face.js";
 import { wordSpanOf } from "../id-spans.js";
 import { maxOf, minOf } from "../many.js";
-import { fmtMessage, MODEL_RANGE_MM } from "../num-format.js";
+import { fmtMessage, MODEL_RANGE_MM, snapToGrid } from "../num-format.js";
 import { sortSteps } from "../room-tiling.js";
 import { type Entry, stampProvenance } from "./expand.js";
 import { wallFaceSupports } from "./side-tables.js";
@@ -25,6 +25,7 @@ interface Source {
   entry?: Entry;
   wall: RWall;
   written: readonly Point[];
+  paired?: [boolean, boolean];
   corners: [Source?, Source?];
 }
 
@@ -64,6 +65,22 @@ function report(out: Diagnostic[], s: Source, d: Diagnostic, other?: Source, spa
 
 const cornerMessage = "These wall faces cannot form the requested corner";
 const cornerHint = "Check sides and joint coordinates or write both walls by centreline.";
+
+/** A new grid can change the thickness itself. Only quote a pitch that preserves the
+ * written literal and puts its half on the grid. An expression may read snapped datums. */
+function gridHint(grid: number, thickness: WallNode["thickness"]): string {
+  if (thickness.t === "num") {
+    const width = thickness.value;
+    const candidate = (pitch: number) =>
+      pitch >= 1e-6 && snapToGrid(width, pitch) === width && snapToGrid(width / 2, pitch) === width / 2
+        ? pitch
+        : undefined;
+    const half = Math.min(grid, width) / 2;
+    const pitch = candidate(half) ?? candidate(half / 2);
+    if (pitch) return `Use a finer grid such as \`grid ${pitch}\` or turn snapping off.`;
+  }
+  return "Use a finer grid that divides half the new snapped thickness or turn snapping off.";
+}
 
 export function wallSurvey(
   grid: number,
@@ -108,11 +125,7 @@ export function wallSurvey(
             "E_WALL_FACE_GRID",
             `The wall axis would be ${half} mm off the measured face, between grid lines`,
             span,
-            {
-              hints: [
-                `Use a finer grid such as \`grid ${fmtMessage(Math.min(grid, s.wall.thickness) / 2)}\` or turn snapping off.`,
-              ],
-            },
+            { hints: [gridHint(grid, node.thickness)] },
           ),
           undefined,
           node.thicknessSpan,
@@ -154,6 +167,7 @@ export function wallSurvey(
       const s = group[i]!;
       const e = s.entry!;
       s.wall.points = axis.points;
+      s.paired = axis.paired;
       if (e.frame) s.written = s.written.map((p) => tp(e.frame!, p));
       for (const k of ends) {
         const joint = axis.corners[k];
@@ -314,7 +328,7 @@ function joint(a: Run, b: Run): Witness | undefined {
     const normal = perp(other.d);
     const rate = dot2(normal, run.d);
     for (const end of ends) {
-      if (!run.terminal[end] || run.s.corners[end]) continue;
+      if (!run.terminal[end] || run.s.paired?.[end]) continue;
       const at = run.axis[end];
       const sign = end ? 1 : -1;
       const reach = sign * dot2(sub2(run.band[end]!, at), run.d);
@@ -350,7 +364,8 @@ function warn(out: Diagnostic[], { run, end, other, excess, reached, far }: Witn
   const distance = (p: Point) => Math.hypot(p.x - from.x, p.y - from.y);
   const target = distance(written[j]!) <= distance(written[k]!) ? j : k;
   const to = written[target]!;
-  const point = (p: Point) => `(${fmtMessage(p.x)},${fmtMessage(p.y)})`;
+  // The exact endpoint values are the pairing keys. Rounding them can hide a missed joint.
+  const point = (p: Point) => `(${p.x},${p.y})`;
   const signed = (v: number) => (v > 0 ? "+" : "") + fmtMessage(v);
   const coordinate = (p: Point) =>
     run.d.y === 0 ? `x = ${fmtMessage(p.x)}` : run.d.x === 0 ? `y = ${fmtMessage(p.y)}` : point(p);

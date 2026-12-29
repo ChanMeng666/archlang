@@ -23,6 +23,8 @@ export interface SurveyEnd {
 
 export interface AxisRun {
   points: [Point, Point];
+  /** A flush continuation also has a partner, but reads no other thickness. */
+  paired: [boolean, boolean];
   /** Only perpendicular joints read the other wall's thickness. */
   corners: [SurveyEnd?, SurveyEnd?];
 }
@@ -65,6 +67,7 @@ export function wallAxes(runs: readonly MeasuredRun[], grid = 0): { axes: AxisRu
         { ...a, [across]: line },
         { ...b, [across]: line },
       ],
+      paired: [false, false],
       corners: [],
     };
     axes.push(axis);
@@ -80,6 +83,8 @@ export function wallAxes(runs: readonly MeasuredRun[], grid = 0): { axes: AxisRu
       }
       if (other.taken) return { error: "third", at: here, other };
       other.taken = true;
+      const partner = axes[other.run]!;
+      axis.paired[end] = partner.paired[other.end] = true;
       if (along === other.along) {
         if (here.into === other.into) return { error: "reversal", at: here, other };
         if (Math.sign(offset) !== Math.sign(other.offset)) return { error: "side", at: here, other };
@@ -88,7 +93,6 @@ export function wallAxes(runs: readonly MeasuredRun[], grid = 0): { axes: AxisRu
       // A shift into one run must also shift into the other (or out of both).
       if (other.offset * here.into > 0 !== offset * other.into > 0) return { error: "side", at: here, other };
       const joint = { ...axis.points[end], [along]: p[along] + other.offset };
-      const partner = axes[other.run]!;
       axis.points[end] = partner.points[other.end] = joint;
       axis.corners[end] = { run: other.run, end: other.end };
       partner.corners[other.end] = { run, end };

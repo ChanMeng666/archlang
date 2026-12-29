@@ -129,7 +129,7 @@ export const WALLS_ENTRIES = defineEntries({
   ),
   E_WALL_FACE: e(
     "A measured wall needs one side and a single horizontal or vertical run.",
-    "The face is the edge you measured, read from the first point to the second. A bend, arc, closed path or room relation has no single straight face here.",
+    "The face is the edge you measured, read from the first point to the second. A bend, arc, closed path or room relation has no single straight face here. A plugin that replaces the built-in wall resolver cannot use this clause.",
     "Write `face left` or `face right` just before two distinct points on one horizontal or vertical line.",
     "wall exterior thickness 200 face { (0,0) (4000,0) }",
     "wall exterior thickness 200 face left { (0,0) (4000,0) }",

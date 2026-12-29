@@ -3,7 +3,7 @@
  * written. Opt-in; a summary that does not ask for it is unchanged by a byte.
  *
  * `depends` says what a statement READS, over all of its expressions. This fact reads only what
- * POSITIONS the element (never its size, thickness, label or height) and names the form:
+ * POSITIONS the element (including thickness when a measured face sets the axis) and names the form:
  *
  * - `literal`: every coordinate is one written number (`at (0,0)`, a wall's points).
  * - `computed`: a coordinate is an expression. `params` are the bound names it reads (a `let`, a
@@ -286,6 +286,7 @@ function partsOf(s: Statement): Parts | undefined {
       if (s.relation?.kind === "between") return { exprs, relation: "between", to: [s.relation.a.id, s.relation.b.id] };
       if (s.relation) return { exprs, relation: "around", to: s.relation.rooms.map((r) => r.id) };
       ptList(exprs, s.points);
+      if (s.face) exprs.push(s.thickness);
       arcList(exprs, s.arcs);
       return { exprs };
     case "door":

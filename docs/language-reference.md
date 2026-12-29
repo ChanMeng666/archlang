@@ -1143,7 +1143,8 @@ the preceding value. Walk from the first point to the second. On a run going rig
 (→), the left face is above the axis, as for `retaining left` and `swing out`.
 Furniture's `against wall … side left` is below that run. Reverse the walk and swap
 the side to keep the same edge. A rotation or mirror under `place` carries the
-resolved wall with it.
+resolved wall with it. `transform --scale` keeps wall thickness fixed, so it
+refuses `face` walls until you write them by their centrelines.
 
 Here the four outside measurements are 7520 by 8000 mm. The last two runs walk
 against a clockwise circuit, so their outside is on the right.
@@ -5060,7 +5061,8 @@ what came before, with the gap in mm; a gap of one lattice unit, 0.001 mm, is cl
 way). The targets and the statements quoted are paid for from the storeys' one budget too: a keep they do
 not fit says `omitted: "budget"`, its `targets` are empty and those three facts are not given. A relation is implied by a room or wall written with `id=` only, and only when it survives
 grid snapping: an edge, never a centre, and every literal it reads a multiple of the plan's
-`grid` on the 0.001 mm lattice.
+`grid` on the 0.001 mm lattice. A wall written with `face` implies no centreline
+equality from its endpoints. The keep itself still checks the resolved centreline.
 
 **Plan JSON carries a storey's own keeps.** Each `align`, `equal`, `offset`, `min clear` and `fixed`
 keep is a row of `keeps`: its `form`, its `targets` as written, `measure` for `equal`, `mm` (the
