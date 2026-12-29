@@ -1,0 +1,5 @@
+plan "Hall" {
+  units mm
+  wall id=a exterior thickness 200 { (0,0) (8000,0) (8000,120) (0,120) close }
+  roof overhang 200 ridge x pitch 45 eaves 1200 ceiling 500
+}

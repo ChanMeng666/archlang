@@ -1,0 +1,7 @@
+plan "Hall" {
+  units mm
+  wall id=a exterior thickness 400 { (0,0) (9000,0) }
+  wall id=b exterior thickness 100 { (9000,0) (9000,2000) }
+  wall id=c exterior thickness 200 { (9000,2000) (1500,2000) (1500,6000) (0,6000) (0,0) }
+  roof overhang 200 wall (a,b,c) edges eave eave verge verge verge verge pitch 45 eaves 1200 ceiling 1150 slope 21/20
+}
