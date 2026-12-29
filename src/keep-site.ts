@@ -406,7 +406,9 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
         const h = diffH({ raw: decision.mm, centre: false }, { raw: w.mm, centre: false });
         if (measuredH - requiredH !== h) {
           chargeSteps(1);
-          displays.set(w.side, figures({ raw: d, h: measuredH }, { raw: w.mm, h: requiredH }, h));
+          // Keep the original face unless its printed distance contradicts the rounded margin.
+          const raw = diffH({ raw: d, centre: false }, { raw: w.mm, centre: false }) === h ? d : decision.mm;
+          displays.set(w.side, figures({ raw, h: measuredH }, { raw: w.mm, h: requiredH }, h));
         }
         return { side: w.side, requiredH, measuredH, h, edges: on.length };
       });

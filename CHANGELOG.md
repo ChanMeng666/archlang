@@ -113,6 +113,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A sloping return covers only as far as its face reaches the room edge.
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
+
+### Fixed
+
 - `keep align`, `keep offset`, `keep equal`, `keep stacked` and `keep site setback` show the
   original values when rounding them separately would hide or misstate the difference.
 - `keep min clear` and a brief's `clearSpanMm` use the wall faces inside the room and
@@ -130,7 +133,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Site coverage and floor area ratio checks round exact half-millionths up for
   straight outlines. Axis-aligned setbacks now report a 0.0005 mm shortfall as
   0.001 mm even when the lot starts at a fractional coordinate.
-- Improved input checks.
+  A lot with no area at this precision is now reported as unmeasured.
 
 ## [1.83.0] - 2026-12-28
 

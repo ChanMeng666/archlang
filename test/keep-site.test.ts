@@ -293,7 +293,9 @@ it("RM9.762 F and G: a decimal origin keeps the same ratio and setback ties", ()
   }
   const site = "site { street north boundary (0,20000.1) (10000,20000.1) (10000,30000.1) (0,30000.1) }";
   const wall = ring(1000, 21000.0995, 3750, 22925.1);
-  expect(one(plan(site, wall, "keep site setback front 900 hard"))).toMatchObject({
+  const short = plan(site, wall, "keep site setback front 900 hard");
+  expect(compile(short).diagnostics[0]?.message).toContain("stand 899.9995 mm from it, 0.001 mm short after rounding");
+  expect(one(short)).toMatchObject({
     holds: false,
     residual_mm: -0.001,
   });
