@@ -692,4 +692,91 @@ describe("source imports after -o moves the entry file (RM9.739)", () => {
     expect(r.stderr).toContain("E_IMPORT_NOT_FOUND");
     expect(existsSync(join(cwd, target))).toBe(false);
   });
+
+  it.each([
+    ["compile", []],
+    ["finish", []],
+    ["fix", []],
+    ["repair", []],
+    ["preview", ["-w", "320"]],
+    ["preview", ["--review", "-w", "320"]],
+    ["transform", ["--scale", "2"]],
+  ] as const)("%s %j refuses its own imported file in the input directory", async (command, flags) => {
+    const cwd = project(command === "fix" ? FIXABLE.replace("units mm", 'units mm\n  import "a.arch" as c') : entry);
+    const r = await runArch([command, "main.arch", ...flags, "-o", "a.arch"], { cwd });
+    expect(r.status, r.stderr).toBe(2);
+    expect(r.stderr).toContain("overwrite an imported file");
+    expect(r.stderr).toContain("a.arch");
+    expect(readFileSync(join(cwd, "a.arch"), "utf8")).toBe(wall);
+  });
+
+  it("names a nested import even through an output hard link, and still allows the input itself", async () => {
+    const cwd = project();
+    writeFileSync(join(cwd, "a.arch"), entry.replace("a.arch", "墙.arch"));
+    writeFileSync(join(cwd, "墙.arch"), wall);
+    linkSync(join(cwd, "墙.arch"), join(cwd, "alias.arch"));
+    for (const flags of [["--dry-run"], []]) {
+      const r = await runArch(["finish", "main.arch", "-o", "alias.arch", "--json", ...flags], { cwd });
+      expect(r.status).toBe(2);
+      const report = JSON.parse(r.stdout);
+      expect(report).toMatchObject({ ok: false, wrote: false, target: "alias.arch" });
+      expect(report.error).toContain("墙.arch");
+      expect(readFileSync(join(cwd, "墙.arch"), "utf8")).toBe(wall);
+    }
+    const same = await runArch(["finish", "main.arch", "-o", "./main.arch", "--json"], { cwd });
+    expect(same.status).toBe(0);
+    expect(JSON.parse(same.stdout).wrote).toBe(true);
+    expect(readFileSync(join(cwd, "main.arch"), "utf8")).toContain("paper ");
+  });
+
+  it("refuses a same-directory backup that aliases an import before touching either file", async () => {
+    const cwd = project();
+    writeFileSync(join(cwd, "saved.arch"), "keep");
+    linkSync(join(cwd, "a.arch"), join(cwd, "saved.arch.bak"));
+    const r = await runArch(["finish", "main.arch", "-o", "saved.arch", "--backup"], { cwd });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("a.arch");
+    expect(readFileSync(join(cwd, "saved.arch"), "utf8")).toBe("keep");
+    expect(readFileSync(join(cwd, "a.arch"), "utf8")).toBe(wall);
+  });
+
+  it("checks actual storey output names before writing even the first sheet", async () => {
+    const cwd = project(
+      entry.replace(
+        "place c() as u at (0,0)",
+        "level 1 { place c() as u at (0,0) }\nlevel 2 { place c() as u at (0,0) }",
+      ),
+    );
+    linkSync(join(cwd, "a.arch"), join(cwd, "sheet-2.svg"));
+    const r = await runArch(["compile", "main.arch", "-o", "sheet-{level}.svg", "--json"], { cwd });
+    expect(r.status).toBe(2);
+    const report = JSON.parse(r.stdout);
+    expect(report).toMatchObject({ ok: false, wrote: false, target: "sheet-2.svg" });
+    expect(report.error).toContain("a.arch");
+    expect(existsSync(join(cwd, "sheet-1.svg"))).toBe(false);
+    expect(readFileSync(join(cwd, "a.arch"), "utf8")).toBe(wall);
+  });
+
+  it("protects imports from a batch artifact using another name", async () => {
+    const cwd = project();
+    linkSync(join(cwd, "a.arch"), join(cwd, "main.svg"));
+    const r = await runArch(["batch", "main.arch", "-o", "."], { cwd });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain("a.arch");
+    expect(readFileSync(join(cwd, "a.arch"), "utf8")).toBe(wall);
+  });
+
+  it("protects a Markdown block's import from its document and image outputs", async () => {
+    const cwd = project();
+    writeFileSync(join(cwd, "doc.md"), "```arch\n" + entry + "```\n");
+    const r = await runArch(["md", "doc.md", "-o", "a.arch"], { cwd });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("a.arch");
+    expect(readFileSync(join(cwd, "a.arch"), "utf8")).toBe(wall);
+    linkSync(join(cwd, "a.arch"), join(cwd, "doc-1.svg"));
+    const image = await runArch(["md", "doc.md", "--in-place"], { cwd });
+    expect(image.status).toBe(2);
+    expect(image.stderr).toContain("a.arch");
+    expect(readFileSync(join(cwd, "a.arch"), "utf8")).toBe(wall);
+  });
 });

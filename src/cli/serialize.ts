@@ -51,6 +51,7 @@ import {
   displayName,
   hasErrors,
   makeNodeWorld,
+  outputWorld,
   nodeIo,
   parseOverlays,
   readInput,
@@ -542,13 +543,13 @@ export async function renderArtifact(
   source: string,
   format: Format,
   args: Args,
-  baseDir: string,
+  context: string | World,
   page: PageSelect = "first",
   view?: ViewName,
   io: CliIo = nodeIo(),
   jsonErrors?: Diagnostic[],
 ): Promise<Rendered> {
-  const world = makeNodeWorld(baseDir);
+  const world = typeof context === "string" ? makeNodeWorld(context) : context;
   const options: CompileOptions = {
     width: args.width,
     noCache: true,
@@ -737,7 +738,8 @@ export async function compileToFile(
   } catch {
     return { input, ok: false, format, error: `cannot read ${input}`, diagnostics: [], source: "" };
   }
-  const r = await renderArtifact(source, format, args, baseDirOf(io, input), "first", undefined, io);
+  const world = outputWorld(baseDirOf(io, input));
+  const r = await renderArtifact(source, format, args, world, "first", undefined, io);
   if (r.error || r.bytes === undefined) {
     return {
       input,
@@ -750,6 +752,8 @@ export async function compileToFile(
       source,
     };
   }
+  const collision = world.overwrite(targetPath);
+  if (collision) return { input, ok: false, format, error: collision, diagnostics: r.diagnostics, source };
   try {
     // Only now, so a plan that does not compile leaves no empty directory behind.
     writeOutput(targetPath, r.bytes);
