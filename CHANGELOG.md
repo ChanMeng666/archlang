@@ -72,10 +72,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `dims auto walls` now includes the corner wall's thickness when the facade ends
   short of that wall's centreline but still reaches its inner face (#2607).
 
+### Fixed
+
+- In the repository only: the hosted MCP workflow warns when it cannot identify the last
+  successful upload. When it skips an older commit, it reports the last recorded upload
+  without claiming that version is still live.
+- In the repository only: the digest preview tests reuse the same test file selection.
+  The test timeout check now reads shorthand properties, quoted keys and assignments
+  such as `options.timeout = ms`.
+
 ### Added
 
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
+
+### Changed
+
+- In the repository only: the embedded drawing loads less JavaScript by sharing the grammar
+  and fixture tables and loading the full element and dependency details with reports.
 
 ### Fixed
 
