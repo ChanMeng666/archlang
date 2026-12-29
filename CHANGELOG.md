@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `keep align`, `keep offset` and `keep equal` now show the original values when rounding
+  them separately would hide or misstate the difference. `keep min clear` rounds the
+  margin after subtracting the requested minimum from the clear span.
+- When `walls from rooms` replaces a written `wall id=exterior` and changes its length or
+  thickness, `impact` now identifies the replacement as the edit.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
