@@ -79,6 +79,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   change first, and reports the replacement as well if the thickness changed.
   Without a traced cause for the geometry it identifies the replacement.
 
+- Moving a rectangular room no longer changes whether its area or the total floor
+  area meets a brief at a half-square-millimetre boundary.
+- Site coverage and floor area ratio checks now round exact half-millionths up.
+  A hard setback short by 0.0005 mm now reports a 0.001 mm shortfall.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
