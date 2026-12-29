@@ -65,6 +65,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+### Fixed
+
+- `W_ROOM_NOT_ENCLOSED` now counts only the parts of a straight bathroom or WC edge
+  inside a curved wall. A shallow arc can cover the whole edge. A thick wall counts
+  at its inside face, including at a joined corner or on a concentric curve.
+  A sloping return covers only as far as its face reaches the room edge.
+  Gaps on either side of an extra vertex on a straight edge now add up, so two
+  250 mm gaps there give a warning of about 500 mm.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
