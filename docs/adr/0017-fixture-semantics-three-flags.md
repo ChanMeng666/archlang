@@ -46,7 +46,7 @@ nothing, two ordinary pieces overlapping still raise `W_FURNITURE_OVERLAP`, and 
 *rugs* overlapping each other still raise it too. An underlay is not "overlap checking
 off".
 
-**4. The category list is a single derived table, never a switch.** `FIXTURE_FAMILIES`
+**4. The category list is a single derived table, never a switch.** `DRAW_BY_FAMILY`
 (in `src/elements/fixtures-glyphs.ts`) is the one place a family and its aliases are
 written; `FIXTURE_CATEGORIES`, `CANONICAL_FIXTURES`, the manifest's `fixtureCategories`,
 the legend's `hasFixtureGlyph` filter and `spec.llm.md`'s footprint list are all

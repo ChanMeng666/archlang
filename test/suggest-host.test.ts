@@ -7,6 +7,7 @@ import { makeNodeWorld } from "../src/cli/io.js";
 import { type Suggestion, suggestResolved } from "../src/suggest.js";
 import type { ResolvedPlan } from "../src/ir.js";
 import type { Point } from "../src/ast.js";
+import { MAX_ALONG_WORK, takeCourtWork } from "../src/analyze/walled-courts.js";
 import { DEFAULT_TOL } from "../src/analyze/rooms.js";
 import { roomEdges } from "../src/geometry/room-ring.js";
 import { VERTEX_EPS } from "../src/geometry/polygon.js";
@@ -487,4 +488,52 @@ it.each(Array.from({ length: 48 }, (_, i) => i))("split unnamed walls between th
     })
     .sort((a, b) => a - b);
   expect(actual, src).toEqual([...(short >= 900 ? [3200 + short / 2] : []), first + second / 2]);
+});
+
+it("keeps courtyard work bounded across wall retries, including a warm cache", { timeout: 30_000 }, () => {
+  const sections = Array.from(
+    { length: 300 },
+    (_, i) => `wall exterior thickness ${100 + i / 10} { (${400 * i},0) (${400 * (i + 1)},0) }`,
+  );
+  const turns = Array.from({ length: 50 }, (_, i) => `(${2400 * i},80) (${2400 * i + 1200},150)`);
+  const src = `plan "Garden" {
+    room id=r at (0,-3000) size 120000x3000
+    ${sections.join("\n    ")}
+    wall exterior thickness 10 { ${turns.join(" ")} (120000,80) (120000,6000) (0,6000) close }
+  }`;
+  const resolved = resolvePlan(src);
+  expect(resolved.ir).toBeDefined();
+  takeCourtWork();
+  const first = suggestResolved(src, resolved);
+  const { along } = takeCourtWork();
+  expect(along).toBeLessThanOrEqual(MAX_ALONG_WORK);
+  expect(along).toBeGreaterThan(0);
+  expect(first).toEqual({ suggestions: [], incomplete: true });
+  expect(suggestResolved(src, resolved)).toEqual(first);
+  // Completed lines are cached. The interrupted one has to be read again.
+  const retry = takeCourtWork().along;
+  expect(retry).toBeGreaterThan(0);
+  expect(retry).toBeLessThan(along);
+});
+
+it("pays for lower footprints before probing each possible roof door", { timeout: 30_000 }, () => {
+  const plan = (n: number) => `plan "Roof" {
+    level 1 "Ground" {
+      room id=low polygon (0,-2000) ${Array.from({ length: n }, (_, i) => `(${i * 100},5000)`).join(" ")} (1800000,5000) (1800000,-2000)
+    }
+    level 2 "Upper" {
+      room id=hall at (-5000,0) size 3000x3000
+      wall id=front exterior thickness 200 { (-5000,0) (-2000,0) }
+      door on front at 50% width 900
+      room id=r at (0,0) size 1800000x3000
+      wall id=w exterior thickness 200 { (0,0) (1800000,0) }
+      ${Array.from({ length: 899 }, (_, i) => `window at (${(i + 1) * 2000},0) width 300 wall w`).join("\n      ")}
+    }
+  }`;
+  for (const n of [2, 4000]) {
+    const src = plan(n);
+    const resolved = resolvePlan(src);
+    expect(resolved.levels).toHaveLength(2);
+    expect(suggestResolved(src, resolved)).toEqual(n === 2 ? { suggestions: [] } : { suggestions: [], incomplete: true });
+  }
 });

@@ -1,4 +1,5 @@
 /** RM9.670. Compare the printed levels and notes with dimensions of the authored plan. */
+import { readFileSync } from "node:fs";
 import { makeVirtualWorld } from "@chanmeng666/archlang";
 import { describe, expect, it } from "vitest";
 import { type DrawOptions, drawView, type ViewAsk } from "../src/index.js";
@@ -195,6 +196,30 @@ describe("which opening loses height", () => {
   it.each(["opening", "door", "window"])("counts an explicit full-height %s", (kind) => {
     const body = below(`${kind} id=p on w at 2000 width 1000 head 3000`);
     expect(losses(body)).toEqual(["坡屋面或上层楼板下截短或未画的门窗洞口：1 个。"]);
+  });
+
+  it("keeps the documented nominal passage height when a gable raises its wall", () => {
+    for (const height of [3000, 2800]) {
+      const body = `${height === 3000 ? "" : `height ${height}`}
+        wall exterior thickness 200 { (0,0) (7000,0) (7000,5000) (0,5000) close }
+        opening at (0,2500) width 1000
+        roof overhang 300 ridge x pitch 45 eaves 2300
+        section A (-500,2500)->(7500,2500) look south`;
+      for (const ask of [section, { kind: "elevation", side: "west" }] as const) {
+        const { page } = draw(body, ask);
+        expect(highest(page)).toBe(4900); // 2300 mm eaves + 2600 mm run at 45 degrees.
+        const ground = page.lines.find((l) => l.layer === "ground")!;
+        const [pen, width] = ask.kind === "section" ? ["cut", 200] : ["edge", 1000];
+        const heads = page.lines.filter(
+          (l) =>
+            l.name === pen && l.y0 === l.y1 && l.y0 < ground.y0 && Math.round((l.x1 - l.x0) * page.denom) === width,
+        );
+        expect(heads.map((l) => Math.round((ground.y0 - l.y0) * page.denom))).toEqual([height]);
+      }
+    }
+    const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+    const passage = readme.split("\n\n").find((p) => p.includes("A passage without a written `head`"));
+    expect(passage).toMatch(/nominal\s+wall\s+height/);
   });
 
   it("exempts a headless passage and exact contact, and counts a 1 mm loss", () => {

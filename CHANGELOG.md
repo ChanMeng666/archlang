@@ -52,6 +52,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The same overlay can now show a wing's ridge beyond the attic rooms, even on a floor with no rooms.
   It stays continuous through a T-shaped floor and across the shared wall of two adjoining outlines.
   The attic walls limit the extension without shortening the ridge over a room.
+- In the MCP viewer, long error messages and text shown for manual saving wrap in a
+  320 px frame so the copy button stays in reach. Wrapping leaves the copied text unchanged.
+- In the MCP viewer, Fit now shows very large plans in full. Zoom out can shrink
+  the fitted drawing by another 20% even when Fit needs a scale below 0.0005.
+- The compile action checks for conflicting SVG paths before writing any drawings, including
+  per-storey outputs. Workflows with `A.arch` and `a.arch`, or `Plans/a.arch` and `plans/a.arch`,
+  now fail even on Linux. Rename one file or directory so the paths differ by more than case,
+  for example `A.arch` and `annex.arch`. The check also catches paths that differ only by
+  Unicode composition. README snippets now URL-encode image paths.
+  The `arch-render` action keeps spaces in glob matches. Both actions reject input paths
+  containing line breaks. With a shared `out-dir`, `arch-render` now rejects conflicting
+  Markdown output paths before writing any documents or images. Two `README.md` files
+  from different directories now fail the step instead of silently overwriting the first
+  output, and names that differ only by case also conflict on Linux.
 
 ### Added
 
@@ -72,10 +86,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `dims auto walls` now includes the corner wall's thickness when the facade ends
   short of that wall's centreline but still reaches its inner face (#2607).
 
+### Fixed
+
+- In the repository only: the hosted MCP workflow warns when it cannot identify the last
+  successful upload. When it skips an older commit, it reports the last recorded upload
+  without claiming that version is still live.
+- In the repository only: the digest preview tests reuse the same test file selection.
+  The test timeout check now reads shorthand properties, quoted keys and assignments
+  such as `options.timeout = ms`.
+
 ### Added
 
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
+
+### Changed
+
+- In the repository only: the embedded drawing loads less JavaScript by sharing the grammar
+  and fixture tables and loading the full element and dependency details with reports.
 
 ### Fixed
 
@@ -85,6 +113,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A sloping return covers only as far as its face reaches the room edge.
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
+
+### Fixed
+
+- `keep align`, `keep offset`, `keep equal`, `keep stacked` and `keep site setback` show the
+  original values when rounding them separately would hide or misstate the difference.
+- `keep min clear` and a brief's `clearSpanMm` use the wall faces inside the room and
+  round the margin after subtracting the requested bound. Wall ends, faces and
+  room edges are compared to 0.000001 mm so a partition ending at a shared
+  edge still counts as touching it when the rooms or walls are derived.
+  An uncut room dimension is reported to 0.001 mm.
+- When `walls from rooms` replaces a written `wall id=exterior`, `impact` attributes a
+  thickness change to the replacement. For a move or resize it follows the room
+  change first, and reports the replacement as well if the thickness changed.
+  Without a traced cause for the geometry it identifies the replacement.
 - On a bent or partly blocked wall, `suggest` keeps both jambs of a proposed
   door beside the room it names. Bathroom doors now fit the shared stretch
   with the hall or other neighbour. If one wall is blocked, suggestions can
@@ -92,7 +134,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Exact decimal fits count. Windows can still use a curved bay, while doors
   need a straight stretch. Each of up to three entrance choices names the
   room it opens into.
-- When the step budget stops the search, `suggest` warns on stderr and keeps
+- `suggest` uses bounded work for courtyard and roof checks. When the step
+  budget stops the search, it warns on stderr and keeps
   completed suggestions. CLI JSON and MCP report `incomplete: true` in that
   case. Library callers can pass an optional third argument to
   `suggestTopology(source, options, onIncomplete)` to receive the same notice.
