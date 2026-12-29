@@ -538,6 +538,8 @@ function nearestRealAncestor(p: string): string | null {
   }
 }
 
+const isArch = (p: string): boolean => /\.arch$/i.test(p);
+
 interface ModuleFile {
   text: string;
   bytes: Buffer;
@@ -581,7 +583,6 @@ export function makeNodeWorld(baseDir: string, root?: string): World & { readMod
   });
   const inRoot = (abs: string): boolean => roots.some((r) => isWithin(r.lexical, abs) || isWithin(r.real, abs));
   const inRealRoot = (real: string): boolean => roots.some((r) => isWithin(r.real, real));
-  const isArch = (p: string): boolean => /\.arch$/i.test(p);
   const attempt = (path: string): ModuleFile | WorldRefusal | null => {
     // A NUL cannot name a file; refusing it here keeps `fs` from throwing on it.
     if (path.includes("\0")) return null;
@@ -1112,6 +1113,23 @@ export function writeOutput(target: string, data: string | Uint8Array, named?: s
 }
 
 /**
+ * A relocated sibling may sit outside the caller's import root. Only test it for
+ * equality with bytes the input World already allowed. No text from this path
+ * can reach the linker, and a mismatch retains the ordinary root refusal.
+ */
+function matchingCopy(file: string, expected: Buffer): Stats | undefined {
+  try {
+    const real = realOrNull(file);
+    if (!real || !isArch(file) || !isArch(real)) return;
+    const stat = statSync(real);
+    if (stat.isFile() && stat.size === expected.length && readFileSync(real).equals(expected)) return stat;
+  } catch {
+    // An unreadable copy cannot establish equality.
+  }
+  return undefined;
+}
+
+/**
  * Pair the linker's actual reads with reads rooted at the proposed output. The linker
  * canonicalises nested and package imports and visits each path once per link. As long
  * as the bytes match, both graphs have exactly the same next edges. Never follow edges
@@ -1143,7 +1161,7 @@ export function writeBackWorld(
   };
   const out = existing(target);
   const backup = out && args.backup ? existing(`${target}.bak`) : undefined;
-  const overwrites = ({ stat }: ModuleFile) =>
+  const overwrites = (stat: Stats) =>
     (out?.dev === stat.dev && out.ino === stat.ino) || (backup?.dev === stat.dev && backup.ino === stat.ino);
 
   // Keep both the distinguishing directory and the filename. Never echo module contents.
@@ -1155,13 +1173,20 @@ export function writeBackWorld(
       if (checked || error) return original.read(path);
       const before = original.readModule(path);
       const after = before && output.readModule(path);
+      const refusal = output.refusal?.(path);
+      const destStat =
+        after?.stat ??
+        (before && refusal?.code === "E_IMPORT_OUTSIDE_ROOT"
+          ? matchingCopy(resolvePath(to, path), before.bytes)
+          : undefined);
       let why: string;
       if (!before) why = `the input does not compile: ${original.refusal?.(path)?.code ?? "E_IMPORT_NOT_FOUND"}`;
-      else if (!after)
-        why = `writing at the destination would produce ${output.refusal?.(path)?.code ?? "E_IMPORT_NOT_FOUND"}`;
-      else if (overwrites(before) || overwrites(after))
+      else if (!destStat) {
+        const detail = refusal ? " — " + refusal.message.replace(`"${path}"`, () => JSON.stringify(show(path))) : "";
+        why = `writing at the destination would produce ${refusal?.code ?? "E_IMPORT_NOT_FOUND"}${detail}`;
+      } else if (overwrites(before.stat) || overwrites(destStat))
         why = "the output or its backup would overwrite an imported file";
-      else if (!before.bytes.equals(after.bytes)) why = "the destination file has different content";
+      else if (after && !before.bytes.equals(after.bytes)) why = "the destination file has different content";
       else return before.text;
       error =
         `For import ${JSON.stringify(show(path))}, ${why}. ` +

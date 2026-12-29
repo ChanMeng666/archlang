@@ -569,4 +569,36 @@ describe("source imports after -o moves the entry file (RM9.739)", () => {
     expect(after.status).toBe(0);
     expect(JSON.parse(after.stdout).bbox.w).toBe(5000);
   });
+
+  it("compares a sibling outside the destination root without granting compiler access", async () => {
+    const root = project();
+    const cwd = join(root, "proj");
+    const site = join(root, "site");
+    for (const dir of [cwd, site]) {
+      mkdirSync(join(dir, "plans"), { recursive: true });
+      mkdirSync(join(dir, "shared"));
+      writeFileSync(join(dir, "shared/x.arch"), wall);
+    }
+    writeFileSync(join(cwd, "plans/main.arch"), entry.replace("a.arch", "../shared/x.arch"));
+    const dest = join(site, "plans/main.arch");
+    const args = ["finish", "plans/main.arch", "-o", dest, "--json"];
+    const written = await runArch(args, { cwd });
+    expect(written.status, written.stdout).toBe(0);
+    expect(JSON.parse(written.stdout).wrote).toBe(true);
+    const blocked = await runArch(["describe", dest, "--json"], { cwd });
+    expect(blocked.status).not.toBe(0);
+    expect(blocked.stdout).toContain("E_IMPORT_OUTSIDE_ROOT");
+    const allowed = await runArch(["describe", dest, "--import-root", site, "--json"], { cwd });
+    expect(allowed.status, allowed.stdout).toBe(0);
+    expect(JSON.parse(allowed.stdout).bbox.w).toBe(5000);
+
+    writeFileSync(join(site, "shared/x.arch"), other);
+    const refused = await runArch([...args, "--dry-run"], { cwd });
+    expect(refused.status).toBe(2);
+    const report = JSON.parse(refused.stdout);
+    expect(report.reason).toBe("import-changed");
+    expect(report.error).toContain("E_IMPORT_OUTSIDE_ROOT");
+    expect(report.error).toContain("--import-root");
+    expect(report.error).toContain("outside the import root");
+  });
 });
