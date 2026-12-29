@@ -580,14 +580,27 @@ export class StoreyBindings {
   }
 
   private through(pair: BindingPair, out: Map<string, BindingPair>): void {
-    if ((pair.b ?? pair.a)!.placed) {
-      const reads = this.all.reads(pair);
-      if (reads.length > 0) {
-        for (const r of reads) this.through(r, out);
-        return;
+    const seen = new Set<BindingPair>();
+    const todo = [pair];
+    let found = false;
+    while (todo.length) {
+      const p = todo.pop()!;
+      if (seen.has(p)) continue;
+      if ((p.b ?? p.a)!.placed) {
+        if (!this.B.trace.spend(1)) return;
+        seen.add(p);
+        const reads = this.all.reads(p);
+        if (reads.length) {
+          if (!this.B.trace.spend(reads.length)) return;
+          for (let i = reads.length - 1; i >= 0; i--) todo.push(reads[i]!);
+          continue;
+        }
       }
+      out.set(p.key, p);
+      found = true;
     }
-    out.set(pair.key, pair);
+    // A closed group of reassigned parameters still explains the element's read.
+    if (!found) out.set(pair.key, pair);
   }
 
   /**
