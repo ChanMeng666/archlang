@@ -65,6 +65,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+### Fixed
+
+- A 900.055 mm window now reads `900.06` on both the dimension chain and the
+  opening schedule, including after reflection. A hand dimension of 1024.215 mm
+  now reads `1024.22`.
+- `arch takeoff` rounds 87.5 m² with 5.32% waste to 92.16 m². Markdown and CSV
+  keep the full waste percentage, so a rate such as 10.004% agrees with JSON.
+- When two hatch labels round to the same name, the legend prints their full
+  scales and angles. Other hatch labels keep their usual precision.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
