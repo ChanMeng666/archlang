@@ -731,6 +731,9 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.724 | `expect` 写法提示的余项（RM9.694） | `todo` | 依赖 RM9.694 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-724) |
 | RM9.725 | 演练场标墙的余项（RM9.692） | `todo` | 依赖 RM9.692 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-725) |
 | RM9.726 | 阁楼屋脊画到外墙以外的一小段（RM9.666） | `todo` | 依赖无（#2626 已含前半） |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-726) |
+| RM9.727 | 用一套自愿公开的完整设计走通投稿、审核与撤下 | `todo` | 依赖 AF40 |  | 社区作品 / 网友创意画廊（2026-12-29） | [↗](cards.md#rm9-727) |
+| RM9.728 | 在网站成批浏览网友作品并分享单件设计 | `parked` | 依赖 RM9.727 |  | 社区作品 / 网友创意画廊（2026-12-29） | [↗](cards.md#rm9-728) |
+| RM9.729 | 作者从演练场或本机文件轻松投稿到画廊 | `parked` | 依赖 RM9.727、RM9.728 |  | 社区作品 / 网友创意画廊（2026-12-29） | [↗](cards.md#rm9-729) |
 
 ## Closed cards (tombstones)
 
