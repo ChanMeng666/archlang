@@ -1524,6 +1524,28 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   }
 }
 
+/* A phone keyboard can leave a short viewport in portrait too. Fit one row without
+   squeezing the gallery or overlapping the brand link's 12 px hit-area extension. */
+@media (min-width: 381px) and (max-width: 447.98px) and (max-height: 499.98px) {
+  header {
+    padding-inline: 12px;
+    column-gap: 4px;
+  }
+  .tb-brand {
+    padding-right: 8px;
+  }
+  .hd-btn {
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+  .gal {
+    min-width: 44px;
+  }
+  .gal > summary {
+    gap: 3px;
+  }
+}
+
 /* Keep both words in the same 44 px target without displacing Source or the gallery. */
 @media (max-width: 480px), (max-width: 560px) and (max-height: 499.98px) {
   #share > summary {
@@ -1535,12 +1557,12 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   }
 }
 
-/* A phone on its side (under 500 px tall): ONE header row, so the stage keeps the height
+/* A short viewport (under 500 px tall): ONE header row, so the workspace keeps the height
    (ruling MP-D1). The row break goes, the gallery's trigger takes what the controls leave (its
    plan name ellipsised), and the brand is the mark alone: the stamp's text, like the wordmark's,
-   stays the h1's, read but not drawn. 4 + 44 + 4 + 1 px = 53 px. Below 448 px keep the two
+   stays the h1's, read but not drawn. 4 + 44 + 4 + 1 px = 53 px. Below 381 px keep the two
    rows above so the gallery still has a full touch target next to Share & export. */
-@media (min-width: 448px) and (max-width: 900px) and (max-height: 499.98px) {
+@media (min-width: 381px) and (max-width: 900px) and (max-height: 499.98px) {
   header {
     flex-wrap: nowrap;
     padding-top: 4px;

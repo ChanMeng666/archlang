@@ -148,6 +148,27 @@ test.describe("phone layout", () => {
   const horizontalOverflow = (page: Page) =>
     page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
+  test("the header stays on one row when the phone keyboard shrinks the editor", async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 844 });
+    await page.goto("/#edit");
+    await waitForPlan(page);
+    await page.locator(".mview[data-mview=code]").tap();
+    const editor = page.locator(".cm-content");
+    await editor.focus();
+    // Model interactive-widget=resizes-content, including both ends of the compact range.
+    for (const width of [412, 381, 447]) {
+      await page.setViewportSize({ width, height: 450 });
+      await expect(editor).toBeFocused();
+      await expect(editor).toBeInViewport();
+      const header = await page.locator("header").boundingBox();
+      expect(header!.height, `one header row at ${width}x450`).toBeLessThanOrEqual(60);
+      const picker = await page.locator("#planPicker").boundingBox();
+      expect(picker!.width).toBeGreaterThanOrEqual(44);
+      await expect(page.locator("#makeOwn")).toBeInViewport({ ratio: 1 });
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    }
+  });
+
   test("view mode: the drawing fills the screen, and Source is the second screen", async ({ page }) => {
     await page.goto(`/${await shareHash(HILLSIDE)}`);
     await waitForPlan(page);
