@@ -85,13 +85,27 @@ describe("fidelity corpus — shape and brief-groundedness", () => {
   }
 });
 
+// Keep the additive controls under the assumption they exercise. Independent filters
+// admit compound labels, even where the written brief assumes separate rooms.
+const assignedConflicts = (reqs: Requirement[]) =>
+  proveInfeasible(reqs, false, "assigned").flatMap((proof) => proof.conflicts).sort();
+
 describe("infeasibility is DERIVED, never asserted in prose", () => {
   for (const entry of entries) {
     if (entry.infeasible !== undefined) {
       it(`${entry.id}: the arithmetic independently derives the declared conflict set`, () => {
+        const declared = [...entry.infeasible!.conflicts].sort();
+        expect(assignedConflicts(entry.requirements)).toEqual(declared);
         const proofs = proveInfeasible(entry.requirements);
-        expect(proofs.length, "no proof — the brief may not actually be impossible").toBeGreaterThan(0);
-        expect(derivedConflicts(entry.requirements)).toEqual([...entry.infeasible!.conflicts].sort());
+        if (entry.id === "over-programmed-flat") {
+          const plan = 'plan "P" { room at (0,0) size 6000x3000 label "Living Room Bedroom Bathroom" }';
+          expect(checkFidelity(plan, entry.requirements).ok).toBe(true);
+          expect(proofs).toEqual([]);
+          expect(derivedConflicts(entry.requirements)).toEqual([]);
+        } else {
+          expect(proofs.length, "no proof — the brief may not actually be impossible").toBeGreaterThan(0);
+          expect(derivedConflicts(entry.requirements)).toEqual(declared);
+        }
       });
     } else {
       it(`${entry.id}: is genuinely satisfiable — the arithmetic finds no conflict`, () => {
@@ -107,7 +121,8 @@ describe("infeasibility is DERIVED, never asserted in prose", () => {
       { id: "B", kind: "room-area", concept: "bedroom", op: "at-least", m2: 12, quote: "B" },
       { id: "C", kind: "room-area", concept: "bathroom", op: "at-least", m2: 10, quote: "C" },
     ];
-    expect(derivedConflicts(reqs)).toEqual(["A", "B", "C"]);
+    expect(derivedConflicts(reqs)).toEqual([]);
+    expect(assignedConflicts(reqs)).toEqual(["A", "B", "C"]);
     // The same minima under a ceiling that fits are NOT a conflict.
     const roomy = reqs.map((r) => (r.id === "A" ? { ...r, m2: 40 } : r)) as Requirement[];
     expect(proveInfeasible(roomy)).toEqual([]);
@@ -130,13 +145,14 @@ describe("infeasibility is DERIVED, never asserted in prose", () => {
     ];
     // One 10 m² bedroom satisfies all three — feasible.
     expect(proveInfeasible(reqs)).toEqual([]);
-    // Control: the binding floor (10) plus a DISTINCT concept (5) still exceeds 12.
+    // The binding floor (10) plus an independently assigned room (5) exceeds 12.
     const control: Requirement[] = [
       reqs[0]!,
       { id: "C", kind: "room-area", concept: "bedroom", op: "at-least", m2: 10, quote: "C" },
       { id: "K", kind: "room-area", concept: "kitchen", op: "at-least", m2: 5, quote: "K" },
     ];
-    expect(derivedConflicts(control)).toEqual(["A", "C", "K"]);
+    expect(derivedConflicts(control)).toEqual([]);
+    expect(assignedConflicts(control)).toEqual(["A", "C", "K"]);
     // The binding floor is named; a tie goes to the first in requirement order.
     const tie: Requirement[] = [
       reqs[0]!,
@@ -163,13 +179,14 @@ describe("infeasibility is DERIVED, never asserted in prose", () => {
     ];
     // One 6 m² "Bathroom" satisfies both — feasible.
     expect(proveInfeasible(reqs)).toEqual([]);
-    // Genuinely disjoint concepts still add.
+    // These add only when each room is assigned once.
     const disjoint: Requirement[] = [
       { id: "A", kind: "total-area", op: "at-most", m2: 12, quote: "A" },
       { id: "B", kind: "room-area", concept: "bedroom", op: "at-least", m2: 10, quote: "B" },
       { id: "K", kind: "room-area", concept: "kitchen", op: "at-least", m2: 5, quote: "K" },
     ];
-    expect(derivedConflicts(disjoint)).toEqual(["A", "B", "K"]);
+    expect(derivedConflicts(disjoint)).toEqual([]);
+    expect(assignedConflicts(disjoint)).toEqual(["A", "B", "K"]);
   });
 
   it("capacity: an overlap chain takes the max, and an unrelated concept still adds", () => {
@@ -185,7 +202,8 @@ describe("infeasibility is DERIVED, never asserted in prose", () => {
       ...chain,
       { id: "K", kind: "room-area", concept: "kitchen", op: "at-least", m2: 3, quote: "K" },
     ];
-    expect(derivedConflicts(plus)).toEqual(["A", "C", "K"]);
+    expect(derivedConflicts(plus)).toEqual([]);
+    expect(assignedConflicts(plus)).toEqual(["A", "C", "K"]);
   });
 
   it("capacity: the TIGHTEST of several total-area ceilings is used and named", () => {
@@ -195,7 +213,8 @@ describe("infeasibility is DERIVED, never asserted in prose", () => {
       { id: "B", kind: "room-area", concept: "bedroom", op: "at-least", m2: 10, quote: "B" },
       { id: "K", kind: "room-area", concept: "kitchen", op: "at-least", m2: 5, quote: "K" },
     ];
-    expect(derivedConflicts(reqs)).toEqual(["B", "K", "T"]);
+    expect(derivedConflicts(reqs)).toEqual([]);
+    expect(assignedConflicts(reqs)).toEqual(["B", "K", "T"]);
   });
 
   it("contradiction: a floor above a ceiling on an overlapping scope is a conflict", () => {

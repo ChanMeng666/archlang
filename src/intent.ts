@@ -2064,7 +2064,8 @@ export function validateIntent(source: string, intent: Intent, opts: DescribeOpt
   const proof = withStepMeter(0, () => {
     chargeSteps(summary.diagnostics.length + 3 * (intent.roomsInclude?.length ?? 0) + 2);
     const shared = summary.diagnostics.some((d) => d.code === "W_ROOM_OVERLAP");
-    return proveInfeasible(intentRequirements(intent), shared)[0];
+    // Unlike independent fidelity filters, each room is credited to just one entry.
+    return proveInfeasible(intentRequirements(intent), shared, "assigned")[0];
   });
   const infeasible = infeasibleViolation("value" in proof ? proof.value : undefined, predicates, paths);
   // A `site` with no `street` (RM-D144) names no direction, which its own wording says; read off the

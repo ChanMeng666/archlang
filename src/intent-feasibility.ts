@@ -97,14 +97,7 @@ const slackM2 = (rooms: number): number => (rooms + 1) * 0.005;
 /** Whether `demand` m² over `rooms` rooms passes the ceiling `cap` m² by more than the slack. */
 const exceeds = (demand: number, rooms: number, cap: number): boolean => demand - cap > slackM2(rooms);
 
-/**
- * Whether ONE room could satisfy both concepts under `roomsMatchingConcept`'s semantics
- * (label, then room_type, then uses), judged CONSERVATIVELY from the table: they overlap if
- * they share a room_type or a use, or if a label of one token-matches a label of the other
- * (either direction — a room labelled with the longer wording matches both). A concept absent
- * from the table overlaps everything. NOT modelled: a room whose label belongs to one concept
- * while its room_type or uses belong to another (a describe()d room's type follows its label).
- */
+/** Keep the intent channel's conservative vocabulary groups even with exclusive assignment. */
 function conceptsMayOverlap(a: string, b: string): boolean {
   const ca = CONCEPTS[a];
   const cb = CONCEPTS[b];
@@ -114,6 +107,24 @@ function conceptsMayOverlap(a: string, b: string): boolean {
   return ca.labels.some((x) => cb.labels.some((y) => synonymMatchesLabel(x, y) || synonymMatchesLabel(y, x)));
 }
 
+// Independent concept filters (the default for fidelity) can all match a single
+// compound label. No vocabulary pair alone proves that two rooms are distinct.
+// Only intent's one-entry-per-room assignment licenses adding separate groups.
+type RoomScope = "filtered" | "assigned";
+
+function conceptGroups(names: string[], scope: RoomScope): (index: number) => number {
+  if (scope === "filtered") return () => 0;
+  const parent = names.map((_, i) => i);
+  const find = (i: number): number => {
+    while (parent[i] !== i) i = parent[i]!;
+    return i;
+  };
+  for (let i = 0; i < names.length; i++)
+    for (let j = i + 1; j < names.length; j++)
+      if (conceptsMayOverlap(names[i]!, names[j]!)) parent[find(j)] = find(i);
+  return find;
+}
+
 const sortUnique = (ids: string[]): string[] => [...new Set(ids)].sort();
 
 /**
@@ -121,11 +132,11 @@ const sortUnique = (ids: string[]): string[] => [...new Set(ids)].sort();
  * for a satisfiable set.
  *
  * **Capacity.** With `sharedFloor` the total can be a union. Only a single room's
- * minimum is then a safe lower bound. For distinct floors (the fidelity model), the
- * minima of concepts that no single room can satisfy together add. Fidelity scopes a concept
- * by a plain filter (a room may match several concepts, e.g. bathroom / wet-room / wc), so
- * concepts that {@link conceptsMayOverlap} are grouped and a group demands only its largest
- * (floor × count). If the total exceeds the TIGHTEST stated total-area ceiling, no plan can
+ * minimum is then a safe lower bound. Otherwise a count can multiply that concept's
+ * floor. By default, different concepts can name the same rooms, so only the largest
+ * demand counts. Pass `"assigned"` only for intent's exclusive room assignment, where
+ * separate vocabulary groups add (see `conceptGroups`).
+ * If the total exceeds the TIGHTEST stated total-area ceiling, no plan can
  * hold both. The demand is computed two ways — over concept-scoped minima (each multiplied by
  * the count the brief states for that concept; several floors on one concept count once, at
  * the largest; ties go to the first in requirement order) and over a plan-wide "every room at
@@ -133,7 +144,7 @@ const sortUnique = (ids: string[]): string[] => [...new Set(ids)].sort();
  * way that exceeds the cap is its own proof. The two are never summed: that would
  * double-count a room. When no plan-wide count binds, the plan-wide floor is multiplied by the
  * rooms the concepts require instead (a third way, tried only when the second proves nothing):
- * each group of concepts that {@link conceptsMayOverlap} needs at least its largest count (a
+ * each group of concepts needs at least its largest count (a
  * floor with no count needs one room), and disjoint groups add. "Every room at least 5 m²,
  * exactly 3 bedrooms, at most 12 m² in all" is 3 × 5 = 15 m² above 12.
  *
@@ -144,14 +155,14 @@ const sortUnique = (ids: string[]): string[] => [...new Set(ids)].sort();
  * **Contradiction.** An `at-least m` and an `at-most M` whose scopes overlap (same concept,
  * or one of them plan-wide) with `m > M` is unsatisfiable directly.
  *
- * Both rules are sound in the "only reports real conflicts" direction, which is the
- * direction that matters: a brief this function calls infeasible IS infeasible, up to the
- * overlap model's one stated gap (see {@link conceptsMayOverlap}). It is
- * deliberately NOT complete — it will not notice every impossible brief, only the classes
- * the corpus uses. A corpus entry whose declared conflicts this function cannot derive
- * fails the offline suite rather than being taken on trust.
+ * This is deliberately incomplete. It can miss an impossible brief, including one
+ * whose author expects separate rooms but whose filters do not require them.
  */
-export function proveInfeasible(requirements: readonly Requirement[], sharedFloor = false): InfeasibilityProof[] {
+export function proveInfeasible(
+  requirements: readonly Requirement[],
+  sharedFloor = false,
+  scope: RoomScope = "filtered",
+): InfeasibilityProof[] {
   const proofs: InfeasibilityProof[] = [];
   const areaFloors = requirements.filter((r) => r.kind === "room-area" && r.op === "at-least");
   const areaCeils = requirements.filter((r) => r.kind === "room-area" && r.op === "at-most");
@@ -193,15 +204,7 @@ export function proveInfeasible(requirements: readonly Requirement[], sharedFloo
       if (cur === undefined || r.m2 > cur.m2) byConcept.set(r.concept, r);
     }
     const names = [...byConcept.keys()];
-    const parent = names.map((_, i) => i);
-    const find = (i: number): number => {
-      let r = i;
-      while (parent[r] !== r) r = parent[r]!;
-      return r;
-    };
-    for (let i = 0; i < names.length; i++)
-      for (let j = i + 1; j < names.length; j++)
-        if (conceptsMayOverlap(names[i]!, names[j]!)) parent[find(j)] = find(i);
+    const find = conceptGroups(names, scope);
     const best = new Map<number, { demand: number; ids: string[]; term: DemandTerm }>();
     names.forEach((concept, i) => {
       const floor = byConcept.get(concept)!;
@@ -268,14 +271,7 @@ export function proveInfeasible(requirements: readonly Requirement[], sharedFloo
           if (rooms > 0 && (cur === undefined || rooms > cur.rooms)) need.set(concept, { rooms, id: r.id });
         }
         const keys = [...need.keys()];
-        const up = keys.map((_, i) => i);
-        const root = (i: number): number => {
-          let r = i;
-          while (up[r] !== r) r = up[r]!;
-          return r;
-        };
-        for (let i = 0; i < keys.length; i++)
-          for (let j = i + 1; j < keys.length; j++) if (conceptsMayOverlap(keys[i]!, keys[j]!)) up[root(j)] = root(i);
+        const root = conceptGroups(keys, scope);
         const group = new Map<number, { rooms: number; id: string }>();
         keys.forEach((k, i) => {
           const x = need.get(k)!;
