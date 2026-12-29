@@ -1,0 +1,1 @@
+plan "P" { room at (0,0) size 1010x1000 label "Bedroom" }

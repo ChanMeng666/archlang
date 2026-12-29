@@ -1,0 +1,1 @@
+plan "P" { room at (0,0) size 2000x2000 label "Bedroom Kitchen" }
