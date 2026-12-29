@@ -2,7 +2,7 @@
 import { expect, it } from "vitest";
 import { compile, describe, lint } from "../src/index.js";
 import { resolvePlan } from "../src/resolve-full.js";
-import { connectorConnection, connectorFaces } from "../src/analyze/connectors.js";
+import { connectorConnection, connectorFaces, outwardProbe } from "../src/analyze/connectors.js";
 import { roomBox } from "../src/analyze/rooms.js";
 import type { RDoor, RRoom } from "../src/ir.js";
 
@@ -59,5 +59,64 @@ it.each(["rotate 90", "mirror x", "rotate 270 mirror x"])("reads both kinds of c
       ambiguous: false,
     });
     expect(d.access.entrances).toEqual(partition ? [] : ["k.d"]);
+  }
+});
+
+const shallow = `wall id=w exterior thickness 1000 { (0,0) (6000,0) }
+room id=a at (0,0) size 6000x900 uses living
+room id=b at (0,900) size 2950x3000 uses living
+room id=c at (3050,900) size 2950x3000 uses living
+door id=d on w at 3000 width 900`;
+
+function exits(body: string) {
+  const src = plan(body);
+  expect(compile(src).errors).toEqual([]);
+  const d = describe(src, { facts: ["egress"] });
+  expect(d.egress!.omitted).toBeUndefined();
+  return d;
+}
+
+it("walks out of the shallow room even though the longer probe lands in a gap", () => {
+  const d = exits(shallow);
+  expect(d.access.entrances).toEqual(["d"]);
+  expect(d.egress!.exits).toMatchObject([{ door: "d", room: "a" }]);
+  expect(d.egress!.rooms[0]!.hops).toBe(1);
+  expect(d.egress!.not_walked).toBeUndefined();
+});
+
+it("keeps the outside probe a full thickness away when looking for water", () => {
+  for (const bottom of [400, 800]) {
+    const d = exits(shallow + `\noutdoor water at (0,-3000) size 6000x${3000 - bottom}`);
+    expect(d.access.entrances).toEqual([]);
+    expect(d.access.edges[0]!.onto).toBe("water");
+    expect(d.egress!.exits).toEqual([]);
+    expect(d.egress!.not_walked).toMatchObject([{ id: "d", reason: "onto-unwalkable-ground" }]);
+  }
+});
+
+const back = `wall id=other exterior thickness 100 { (0,3900) (6000,3900) }
+door id=f on other at 1500 width 900`;
+
+it("reads the street side from the near floor", () => {
+  const d = exits(`site { street north }\n${shallow}\n${back}`);
+  expect(d.access.mainEntrance).toEqual({ door: "d", basis: "street", candidates: ["d"] });
+});
+
+it("keeps a balcony at the old probe position out of the exits and street candidates", () => {
+  const d = exits(`site { street north }\n${shallow}\n${back}
+outdoor balcony id=bal at (0,-3000) size 6000x2200`);
+  expect(d.egress!.exits.map((e) => e.door)).toEqual(["f"]);
+  expect(d.egress!.not_walked).toBeUndefined();
+  expect(d.access.mainEntrance).toMatchObject({ door: "f", candidates: ["f"] });
+});
+
+it("falls back when the near faces agree and keeps the tolerance boundary inclusive", () => {
+  const host = { a: { x: 0, y: 0 }, b: { x: 6000, y: 0 }, wallId: "w", category: "exterior", thickness: 400 };
+  const door = { at: { x: 3000, y: 0 }, host };
+  const near = (p: { y: number }) => p.y === 201;
+  expect(outwardProbe(door, near, 200)?.p).toEqual({ x: 3000, y: -400 });
+  expect(outwardProbe(door, near, 201)).toBeNull();
+  for (const both of [true, false]) {
+    expect(outwardProbe(door, (p) => (Math.abs(p.y) === 201 ? both : p.y < 0))?.p).toEqual({ x: 3000, y: 400 });
   }
 });

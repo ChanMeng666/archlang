@@ -211,8 +211,8 @@ const edgeDistance = (p: Point, e: Edge) =>
   e.t === "line" ? distPointToSegment(p, e.a, e.b) : distPointToArc(p, e.arc);
 
 /** Winding counts the interior. A shared boundary belongs to both floors. */
-function onFace(p: Point, box: RoomBox): boolean {
-  return box.edges
+export function onFace(p: Point, box: RoomBox, exact = true): boolean {
+  return exact && box.edges
     ? loopWinding(box.edges, p) !== 0 || box.edges.some((e) => edgeDistance(p, e) <= VERTEX_EPS)
     : pointInRoomBox(p, box);
 }
@@ -383,6 +383,24 @@ function landingOnPlus(at: Point, host: NonNullable<AccessConnector["host"]>, { 
   return (landing.x - at.x) * n.x + (landing.y - at.y) * n.y > 0;
 }
 
+type Doorway = Pick<AccessConnector, "host" | "at" | "_foot" | "openRun">;
+
+/** Decide the indoor side close to a thick face, falling back to the
+ * original samples if the two sides look alike. Only the floor reading
+ * moves. Test ground, slabs and courtyard regions at the original points.
+ * A reader returns false or undefined for bare ground. */
+export function doorwaySides<T>(c: Doorway, floor: (p: Point, exact: boolean) => T, tol = DEFAULT_TOL) {
+  const host = c.host!;
+  const far = wallFaceProbes(host, c.at, Math.max(host.thickness, 1));
+  if (!c.openRun && thickHost(c, tol)) {
+    const near = wallFaceProbes(host, c.at, host.thickness / 2 + 1);
+    const onPlus = floor(near.plus, !!host.arc);
+    const onMinus = floor(near.minus, !!host.arc);
+    if (!!onPlus !== !!onMinus) return { ...far, onPlus, onMinus, near: true };
+  }
+  return { ...far, onPlus: floor(far.plus, false), onMinus: floor(far.minus, false), near: false };
+}
+
 /**
  * The point just outside connector `c` and the unit direction outward: one host-wall thickness off
  * the wall's centreline at the connector's centre, on the face with no floor (`onFloor`). A door on a
@@ -392,13 +410,16 @@ function landingOnPlus(at: Point, host: NonNullable<AccessConnector["host"]>, { 
  * probes.
  */
 export function outwardProbe(
-  c: Pick<AccessConnector, "host" | "at" | "_foot">,
-  onFloor: (p: Point) => boolean,
+  c: Doorway,
+  onFloor: (p: Point, exact: boolean) => boolean,
+  tol = DEFAULT_TOL,
 ): { p: Point; n: Point } | null {
   if (!c.host) return null;
-  const { n, plus, minus } = wallFaceProbes(c.host, c.at, Math.max(c.host.thickness, 1));
-  const onPlus = onFloor(plus);
-  const onMinus = onFloor(minus);
+  return outsideOf(c, doorwaySides(c, onFloor, tol));
+}
+
+export function outsideOf(c: Doorway, { n, plus, minus, onPlus, onMinus }: ReturnType<typeof doorwaySides<boolean>>) {
+  if (!c.host) return null;
   const inPlus = c._foot ? landingOnPlus(c.at, c.host, c._foot) : onPlus;
   if (c._foot ? (inPlus ? onMinus : onPlus) : onPlus === onMinus) return null;
   return inPlus ? { p: minus, n: { x: -n.x, y: -n.y } } : { p: plus, n };

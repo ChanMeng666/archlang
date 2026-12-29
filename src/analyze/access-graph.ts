@@ -13,7 +13,7 @@ import { bestPaths, type Digraph } from "../algebra/paths.js";
 import { MAX_MIN, MIN_PLUS } from "../algebra/semiring.js";
 import { openRunsRead } from "./demolished-runs.js";
 import { NO_GROUND, type StoreyGround } from "./ground-walk.js";
-import { pointInRoomBox, roomBox, type RoomBox } from "./rooms.js";
+import { roomBox, type RoomBox } from "./rooms.js";
 import {
   type AccessConnector,
   type AmbiguityPolicy,
@@ -21,6 +21,7 @@ import {
   DEFAULT_CLEAR_ALLOWANCE_MM,
   EXTERIOR_NODE,
   JAMB_PROBE_INSET_MM,
+  onFace,
   outwardProbe,
 } from "./connectors.js";
 import { pairLeaves } from "./door-pairs.js";
@@ -186,8 +187,8 @@ export function connectorEdges(
   return connectors.map((c) => {
     const { between, ambiguous, straddles } = connectorConnection(c, roomRects, tol, policy);
     const out = between.includes(EXTERIOR_NODE);
-    const onto = out ? unwalkableGroundAt(c, roomRects, ground.outdoors) : undefined;
-    const closed = out && !ambiguous && !onto ? closedGroundAt(c, roomRects, ground, onUncertain) : undefined;
+    const onto = out ? unwalkableGroundAt(c, roomRects, ground.outdoors, tol) : undefined;
+    const closed = out && !ambiguous && !onto ? closedGroundAt(c, roomRects, ground, tol, onUncertain) : undefined;
     // A door onto a pond leads nowhere a person can go: its outside end is no node at all, so the
     // edge joins nothing (the `""` end every reader already skips), and `onto` says why.
     const ends = onto || closed !== undefined ? between.map((n) => (n === EXTERIOR_NODE ? "" : n)) : between;
@@ -227,10 +228,11 @@ export function unwalkableGroundAt(
   c: Pick<AccessConnector, "host" | "at" | "_foot">,
   roomRects: ReadonlyMap<string, RoomBox>,
   outdoors: readonly ROutdoor[],
+  tol?: number,
 ): OutdoorKind | undefined {
   if (!c.host || !outdoors.some((o) => !groundWalkable(o.surface))) return undefined;
   const boxes = [...roomRects.values()];
-  const p = outwardProbe(c, (q) => boxes.some((b) => pointInRoomBox(q, b)))?.p;
+  const p = outwardProbe(c, (q, exact) => boxes.some((b) => onFace(q, b, exact)), tol)?.p;
   if (!p) return undefined;
   let top: ROutdoor | undefined;
   for (let i = outdoors.length - 1; i >= 0 && !top; i--)
@@ -244,13 +246,18 @@ function closedGroundAt(
   c: Pick<AccessConnector, "host" | "at" | "_foot">,
   roomRects: ReadonlyMap<string, RoomBox>,
   ground: StoreyGround,
+  tol: number,
   onUncertain?: () => void,
 ): string | undefined {
   if (!c.host || !ground.mayClose(!!onUncertain)) return undefined;
-  const p = outwardProbe(c, (q) => {
-    for (const box of roomRects.values()) if (pointInRoomBox(q, box)) return true;
-    return false;
-  })?.p;
+  const p = outwardProbe(
+    c,
+    (q, exact) => {
+      for (const box of roomRects.values()) if (onFace(q, box, exact)) return true;
+      return false;
+    },
+    tol,
+  )?.p;
   return p && ground.closedAt(p, onUncertain);
 }
 
@@ -449,5 +456,5 @@ export const balconyReader = (rooms: readonly RRoom[], outdoors: readonly ROutdo
  * room on both faces, or on neither) or `c` has no host. A door on a stair landing: {@link outwardProbe}.
  */
 export function pointOutside(c: Pick<RDoor, "host" | "at" | "_foot">, rooms: readonly RRoom[]): Point | null {
-  return outwardProbe(c, (p) => rooms.some((r) => pointInRoomBox(p, roomBox(r))))?.p ?? null;
+  return outwardProbe(c, (p, exact) => rooms.some((r) => onFace(p, roomBox(r), exact)))?.p ?? null;
 }
