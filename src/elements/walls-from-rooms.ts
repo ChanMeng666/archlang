@@ -342,6 +342,7 @@ export const wallsFromRooms: ElementDef = {
             host: segmentsOfWall(w)[0]!,
             head: w.height,
             span: clause.span,
+            ...(ctx.file !== undefined ? { _file: ctx.file } : {}),
             _derived: {
               from: "rooms",
               between: spec.between!,

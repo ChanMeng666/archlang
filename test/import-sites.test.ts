@@ -1,6 +1,6 @@
 /** Multi-file diagnostics point to the statement in its own source (RM9.740). */
 import { expect, it } from "vitest";
-import { compile, makeVirtualWorld } from "../src/index.js";
+import { compile, lint, makeVirtualWorld } from "../src/index.js";
 
 const plan = (body: string) => `plan "P" {\n${body}\n}\n`;
 const place = "place c() as u at (0,0)";
@@ -73,5 +73,23 @@ it("D5 keeps each storey when a foreign token falls inside the root keep offsets
       [1, file, { start, end: start + 3 }],
       [2, file, { start, end: start + 3 }],
     ]);
+  }
+});
+
+it("a derived opening keeps its clause's file through placement", () => {
+  const clause = "open between a and b width 2700";
+  const body = [
+    "room id=a at (0,0) size 3000x3000",
+    "room id=b right-of a size 3000x3000",
+    `walls from rooms exterior 200 partition 100 { ${clause} }`,
+  ].join("\n");
+  const world = makeVirtualWorld({ "a.arch": plan(body) });
+  for (const file of [undefined, "a.arch"]) {
+    const decl = file ? 'import "a.arch" as c' : `component c() {\n${body}\n}`;
+    const main = plan(`${decl}\n${place}`);
+    const hits = lint(main, { world }).filter((d) => d.code === "W_OPENING_AT_JUNCTION");
+    expect(hits.map((d) => d.file)).toEqual([file]);
+    const { start, end } = hits[0]!.span!;
+    expect((file ? plan(body) : main).slice(start, end)).toBe(clause);
   }
 });

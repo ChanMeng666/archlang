@@ -1644,6 +1644,9 @@ function resolveBody(
     },
     isOnWall: (at, ref) => hostInfo(at, ref).onWall,
     sameFile: (file) => file === activeEntry?.file,
+    get file() {
+      return activeEntry?.file;
+    },
     sharedStatement: () => {
       const node = activeEntry?.node;
       if (!node) return false;
