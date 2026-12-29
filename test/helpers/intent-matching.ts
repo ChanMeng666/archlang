@@ -57,8 +57,8 @@ interface Drawn {
   net: number;
 }
 
-/** Which rooms the assignment before RM9.684 credits to each entry: a copy, kept to show nothing is lost. */
-function previousOwners(drawn: Drawn[], entries: Entry[]): number[] {
+/** The pre-RM9.684 assignment, kept for comparison with 1.82.0. */
+export function previousOwners(drawn: Pick<Drawn, "concepts">[], entries: Entry[]): number[] {
   const matches = entries.map((e) => drawn.flatMap((r, i) => (r.concepts.includes(e.concept) ? [i] : [])));
   const first = drawn.map((_, r) => matches.findIndex((m) => m.includes(r)));
   const prefs = matches.map((m, k) => [...m.filter((r) => first[r] === k), ...m.filter((r) => first[r] !== k)]);
