@@ -82,7 +82,8 @@ export interface Suggestion {
   problem: string;
   /** The lint code this suggestion would resolve. */
   code: "W_ROOM_UNREACHABLE" | "W_BEDROOM_NO_WINDOW" | "W_NO_ENTRANCE" | "W_BATH_VIA_BEDROOM";
-  /** Id of the room the suggestion is about. */
+  /** Id of the room the suggestion is about. For a missing entrance this is
+   * the first choice. Each alternative names its own room in its rationale. */
   roomId: string;
   candidates: SuggestionCandidate[];
   /** On a plan of `level` blocks only: the storey the room is on (RM9.10). Ids repeat across
@@ -726,8 +727,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, take: TakeSteps): Sug
             : "The building has no entrance — no exterior door or opening lets anyone in.",
         code: "W_NO_ENTRANCE",
         roomId: sorted[0]!.roomId,
-        // The suggestion names one room. Its alternatives have to serve it too.
-        candidates: toCandidates(sorted.filter((c) => c.roomId === sorted[0]!.roomId)),
+        candidates: toCandidates(sorted),
       });
     }
   }

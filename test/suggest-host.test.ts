@@ -5,6 +5,7 @@ import { dirname } from "node:path";
 import { expect, it, suite } from "vitest";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { type Suggestion, suggestResolved } from "../src/suggest.js";
+import { nameOrId } from "../src/element-name.js";
 import { rng } from "./helpers/order-shuffle.js";
 import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { compile, describe, lint, resolvePlan, suggestTopology, type World } from "../src/index.js";
@@ -122,7 +123,14 @@ function checkPaste(src: string, h: Suggestion, text: string, world?: World, bef
     expect(storey.windows.at(-1)?.room, text).toBe(h.roomId);
   } else {
     expect(storey.doors, text).toHaveLength(before + 1);
-    expect(storey.doors.at(-1)?.between, text).toContain(h.roomId);
+    const { between } = storey.doors.at(-1)!;
+    if (h.code === "W_NO_ENTRANCE") {
+      const c = h.candidates.find((c) => c.insertText === text)!;
+      const room = storey.rooms.find((r) => between.includes(r.id))!;
+      expect(between, text).toEqual(["exterior", room.id]);
+      expect(c.rationale, text).toContain(`opens "${nameOrId(room)}" to the outside`);
+      if (c === h.candidates[0]) expect(room.id, text).toBe(h.roomId);
+    } else expect(between, text).toContain(h.roomId);
   }
   return fixed;
 }
@@ -284,4 +292,21 @@ it("offers a window on the bay itself and no door on its chord", () => {
   const closed = paste(bay, "wall partition thickness 100 { (1000,4000) (3000,4000) }");
   expect(describe(closed).ok).toBe(true);
   expect(suggestTopology(closed)).toEqual([]);
+});
+
+const choices = `plan "Entries" {
+  wall id=shell exterior thickness 200 { (0,0) (9000,0) }
+  room id=a at (0,0) size 3000x3000
+  room id=b at (3000,0) size 3000x3000
+  room id=c at (6000,0) size 3000x3000
+}`;
+
+it("keeps all three entrance choices even when each one serves a different room", () => {
+  const h = suggestTopology(choices)[0]!;
+  expect(h.roomId).toBe("a");
+  expect(h.candidates.map((c) => describe(checkPaste(choices, h, c.insertText)).doors[0]!.between)).toEqual([
+    ["exterior", "a"],
+    ["exterior", "b"],
+    ["exterior", "c"],
+  ]);
 });
