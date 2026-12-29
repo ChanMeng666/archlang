@@ -1,0 +1,5 @@
+plan "Box" {
+ room id=center at (0,0) size 3000x3000
+ walls from rooms exterior 200 partition 100
+ window on center.top at center width 800
+}

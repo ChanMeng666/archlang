@@ -1,0 +1,6 @@
+plan "Pair" {
+ grid 500
+ room id=a at (0,0) clear 200x2500
+ room id=b right-of a size 3000x3000
+ walls from rooms exterior 500 partition 100
+}

@@ -1,0 +1,5 @@
+plan "Pair" {
+ room id=a at (0,0) size 3000x3000.1
+ room id=b at (3000,2900) size 3000x3000
+ walls from rooms exterior 200 partition 100 { between a and b thickness 100.1 }
+}

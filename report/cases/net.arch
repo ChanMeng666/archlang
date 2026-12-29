@@ -1,0 +1,5 @@
+plan "Step" {
+ room id=a at (0,0) size 3000x3000
+ room id=b below a size 5000x3000
+ walls from rooms exterior 300 partition 100
+}

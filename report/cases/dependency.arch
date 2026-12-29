@@ -1,0 +1,5 @@
+plan "Pair" {
+ room id=exterior at (0,0) size 3000x3000
+ room id=b right-of exterior size 3000x3000
+ walls from rooms exterior 200 partition 100
+}
