@@ -1,4 +1,6 @@
 /** RM9.759 — traversals over source, linked plans and resolution traces. */
+import { link } from "../src/import.js";
+import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { expect, it } from "vitest";
 import { impact, parse } from "../src/index.js";
 import { BindingChanges, type BindingSide } from "../src/impact-bindings.js";
@@ -92,4 +94,47 @@ it("reports nested strips at their closes and skips a single over-depth block", 
     expect(diagnostics.map((d) => [d.code, d.span?.start, d.span?.end])).toEqual(expected);
     expect(tree?.body.map((s) => s.kind)).toEqual(["strip", "let"]);
   }
+});
+
+it("links dependencies before siblings and caches only finished modules", () => {
+  const root = parse(plan('import "a": *\nimport "./b": C\nimport "missing": *')).plan!;
+  const files = new Map([
+    ["a", plan('import "b": *\nimport "missing": *\ncomponent C() {}')],
+    ["b", plan('import "a": *\ncomponent C() {}')],
+  ]);
+  const reads: string[] = [];
+  const linked = link(
+    root,
+    {
+      read(path) {
+        reads.push(path);
+        return files.get(path) ?? null;
+      },
+    },
+    BUILTIN_REGISTRY,
+  );
+  expect(reads).toEqual(["a", "b", "missing"]);
+  expect(linked.diagnostics.map((d) => [d.code, d.file])).toEqual([
+    ["E_IMPORT_CYCLE", "b"],
+    ["E_IMPORT_CONFLICT", "a"],
+    ["E_IMPORT_NOT_FOUND", "a"],
+    ["E_IMPORT_CONFLICT", undefined],
+  ]);
+  expect(linked.plan.components.get("C")?.file).toBe("a");
+  const start = parse(plan('import "0": *')).plan!;
+  const end = parse(plan("component C() {}"));
+  const template = start.imports[0]!;
+  const n = 5000;
+  // Reuse a parse template to measure linking independently of lexing.
+  const deep = link(start, { read: (path) => path }, BUILTIN_REGISTRY, (path) =>
+    Number(path) === n
+      ? end
+      : {
+          plan: { ...start, imports: [{ ...template, spec: String(Number(path) + 1) }] },
+          diagnostics: [],
+        },
+  );
+  expect(deep.diagnostics).toEqual([]);
+  expect(deep.modules?.size).toBe(n + 1);
+  expect(deep.plan.components.get("C")?.file).toBe(String(n));
 });
