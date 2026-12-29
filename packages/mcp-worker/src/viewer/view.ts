@@ -38,8 +38,8 @@ export interface View {
   readonly state: { scale: number; x: number; y: number };
 }
 
-// Drawings are in millimetres (a 10 m plan is 10,000 units), so the floor is far below 1.
-const clamp = (v: number) => Math.min(40, Math.max(0.0005, v));
+const DEFAULT_MIN_SCALE = 0.0005;
+const ZOOM_OUT = 0.8;
 
 /** CSS pixels per unit of an SVG length. */
 const UNIT_PX: Record<string, number> = { "": 1, px: 1, mm: 96 / 25.4, cm: 96 / 2.54, in: 96, pt: 96 / 72, pc: 16 };
@@ -104,6 +104,8 @@ function planBox(svg: SVGSVGElement): Box | undefined {
 export function createView({ stage, canvas, onText }: ViewParts): View {
   const win = stage.ownerDocument.defaultView as Window & typeof globalThis;
   const state = { scale: 1, x: 0, y: 0 };
+  let minScale = DEFAULT_MIN_SCALE;
+  const clamp = (v: number) => Math.min(40, Math.max(minScale, v));
   let auto = true;
   let drag: { id: number; x: number; y: number } | undefined;
 
@@ -143,7 +145,12 @@ export function createView({ stage, canvas, onText }: ViewParts): View {
       rw = plan.w * kx;
       rh = plan.h * ky;
     }
-    state.scale = clamp(Math.min(sw / rw, sh / rh) * 0.95);
+    // Keep the usual floor unless it would block Fit or the first step out from Fit.
+    // Recompute it for each drawing and auto-resize, using the same region Fit centres.
+    const fitScale = Math.min(sw / rw, sh / rh) * 0.95;
+    const stepOut = fitScale * ZOOM_OUT;
+    minScale = stepOut > 0 ? Math.min(DEFAULT_MIN_SCALE, stepOut) : DEFAULT_MIN_SCALE;
+    state.scale = clamp(fitScale);
     state.x = (sw - rw * state.scale) / 2 - rx * state.scale;
     state.y = (sh - rh * state.scale) / 2 - ry * state.scale;
     apply();
@@ -217,7 +224,7 @@ export function createView({ stage, canvas, onText }: ViewParts): View {
 
   const byId = (id: string) => stage.ownerDocument.getElementById(id);
   byId("zoom-in")?.addEventListener("click", () => zoomAt(...centre(), 1.25));
-  byId("zoom-out")?.addEventListener("click", () => zoomAt(...centre(), 0.8));
+  byId("zoom-out")?.addEventListener("click", () => zoomAt(...centre(), ZOOM_OUT));
   byId("fit")?.addEventListener("click", fit);
   const text = byId("text");
   text?.addEventListener("click", () => {
@@ -230,7 +237,7 @@ export function createView({ stage, canvas, onText }: ViewParts): View {
   stage.tabIndex = 0;
   stage.addEventListener("keydown", (e) => {
     if (e.key === "+" || e.key === "=") zoomAt(...centre(), 1.25);
-    else if (e.key === "-") zoomAt(...centre(), 0.8);
+    else if (e.key === "-") zoomAt(...centre(), ZOOM_OUT);
     else if (e.key === "0") fit();
   });
 
