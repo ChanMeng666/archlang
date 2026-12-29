@@ -9,7 +9,7 @@ npm run vscode:build:only
 node report/probes.mjs
 ```
 
-Each entry links the complete minimal input. Offsets are zero-based, half-open UTF-16 intervals in those files, with the final newline removed. The probes launch the bundled server over stdio. Positions are (line, character), both zero-based. Files under `report/cases` are read with LF before a probe makes its specified line-ending changes. P1 means a silent change to the authored plan, P2 a broken operation or a wrong edit needing repair, P3 misleading information. I grouped symptoms by cause before ranking. Card numbers below refer to [cards.md](docs/plans/product-roadmap/cards.md) at the tested revision.
+Each entry links the complete minimal input. Offsets are zero-based, half-open UTF-16 intervals in those files, with the final newline removed. The probes launch the bundled server over stdio. Feature promises below come from the [extension README](editors/vscode/README.md#features). Positions are (line, character), both zero-based. Files under `report/cases` are read with LF before a probe makes its specified line-ending changes. P1 means a silent change to the authored plan, P2 a broken operation or a wrong edit needing repair, P3 misleading information. I grouped symptoms by cause before ranking. Card numbers below refer to [cards.md](docs/plans/product-roadmap/cards.md) at the tested revision.
 
 ## Counts and method
 
@@ -47,7 +47,7 @@ node report/controls.mjs
 
 Across LF, CRLF, CR-only and mixed endings, incremental updates inserted a typo, a room named Powder and an off-wall door, then applied the corresponding fixes. All 12 preferred edits matched the published ranges, recompiled and cleared their target (`E_PARSE`, `W_ALIAS_MATCH`, `W_DOOR_OFF_WALL`). Echoing the previous diagnostic after each change returned zero stale fixes.
 
-## Confirmed findings
+## P1 · Silent changes
 
 ### F01 · P1 · A component joins an unrelated storey's variable to its only caller
 
@@ -58,6 +58,16 @@ On the `n` in the component, go to definition returns `[75,76)` in level 0. Rena
 Only level 1 calls `c()`. Its 4000 × 3000 room proves it uses the 4000 declaration at `[130,131)`. Level 0 draws its own 2000 × 3000 room and never calls the component. The only edits needed are `[130,131)` and `[48,49)`. Applying just those also yields `errors=[]`, `equalSVG=true`, `equalDescribe=true`.
 
 In `src/lsp-scope.ts`, `resolveNames.read` chooses the first storey binding for a late read and joins every other one by name. `src/lsp.ts` uses that choice in `definition` and the group in `renameBinding`. No matching card found. RM9.560 covers sibling scopes and shadowing. The two-storey test in `test/lsp-rename.test.ts` has **both** storeys call the component.
+
+### K01 · P1 impact · Reusing a built-in function name changes floor area
+
+[capture.arch](report/cases/capture.arch) • `node report/probes.mjs capture`
+
+Rename `f` to `abs`. Actual edits are `[[17,18],[64,65]]`, errors are `[[],[]]`, areas are `[[6],[9]]`, and both comparisons return false. Originally `abs(2000) = 2000` and `f(2000) = 3000`. After the edit the unchanged first call also adds 1000. The [built-in functions section](docs/language-reference.md#built-in-functions) specifies that “a `let` of the same name shadows one”. The requested invariant would require a refusal to preserve 6 m².
+
+`src/lsp.ts` → `renameBinding` checks whether the sites are still names, leaving capture to the author. RM9.560 explicitly retains renaming to a name in use. See also “a name already in use is the author's call” in `test/lsp-rename.test.ts`. This is a concrete cost of that policy.
+
+## P2 · Editing and navigation
 
 ### F02 · P2 · A line break after `against` loses the room and overwrites its edge
 
@@ -89,7 +99,7 @@ The only room starts at x = 0 and is 3000 mm wide. Its right edge is exactly 300
 
 With the last dimension missing (`E_PARSE`), the width at (3,23) jumps to [71,72) and shows `let n(v) = …`. Completion there already says `let n = …`. Adding just ` 2000` after `x` changes definition to [17,18) and hover to the outer value. The area is 6 m².
 
-At the read, only the outer 3000 is defined, and 3000 × 2000 / 1,000,000 = 6. In `src/lsp.ts`, `bindingAt` on recovered text picks the smallest enclosing scope without checking declaration order, unlike `visible`. This is a recovery case of RM9.560's earlier-read rule. RM9.583 addresses completion, which is already correct here.
+The [language reference](docs/language-reference.md#L571) says “a name must be defined before it is used (no forward references).” At the read, only the outer 3000 is defined, and 3000 × 2000 / 1,000,000 = 6. In `src/lsp.ts`, `bindingAt` on recovered text picks the smallest enclosing scope without checking declaration order, unlike `visible`. This is a recovery case of RM9.560's earlier-read rule. RM9.583 addresses completion, which is already correct here.
 
 ### F09 · P2 · A variable named `furniture` turns the next statement into a fixture category
 
@@ -106,6 +116,40 @@ At the start of `room` (3,2), 202 items, no `room`. Accepting `wc` over the word
 The valid call at (0,57) immediately follows `}`. The 55 suggestions include `n` as “parameter n of c”. Applying it over `c` produces `E_UNKNOWN_COMPONENT`. Adding one space between brace and call yields 54 suggestions at (0,58), without `n`. The call is outside the component in both versions. The README promises parameters “declared in this file that are in scope”.
 
 `src/lsp-scope.ts` → `resolveNames` uses the component span as the parameter scope. `src/lsp.ts` → `visible` uses the inclusive end in `inSpan`, counting the first position beyond the closing brace. RM9.642 concerns scope recovery, but this example parses cleanly. No matching card found.
+
+### K02 · P2 · No workspace definition for a named import
+
+[main.arch](report/cases/main.arch) + [lib.arch](report/cases/lib.arch) • `node report/probes.mjs imports` • `node dist/cli.js describe report/cases/main.arch --json`
+
+With both files open, the call returns `definition=null` and the server publishes `E_IMPORT_NOT_FOUND,E_UNKNOWN_COMPONENT,W_EMPTY_PLAN`. Definition in the library itself gives `[21,22)`. A world containing the library gives `errors=[]`. The CLI reports `"ok": true` and a 6 m² room. The only imported `c` is the component at `lib.arch[21,22)`, the target under the requested workspace behavior.
+
+`editors/vscode/src/server.ts` → `withDoc` supplies one document. `createHandlers.definition` in `editors/vscode/src/handlers.ts` always returns the requesting URI and `src/lsp.ts` → `definition` takes no world. Exact duplicate of [LS.2](docs/backlog.md#ls2--the-editor-does-not-resolve-import--todo), explicitly separated by RM9.53. The extension README says “The editor checks the open file without resolving `import`.”
+
+### K03 · P2 · Find All References is unavailable
+
+[capture.arch](report/cases/capture.arch) • `node report/probes.mjs references`
+
+The initialize result omits `referencesProvider`. A direct `textDocument/references` request returns `-32601 Unhandled method textDocument/references`. For `f` with `includeDeclaration=true` the requested result would contain two locations, declaration `[17,18)` and call `[64,65)`. Rename independently returns these two sites.
+
+`SERVER_CAPABILITIES` and `createHandlers` in `editors/vscode/src/handlers.ts` have no references entry. `editors/vscode/src/server.ts` registers no `onReferences`. No matching card found. RM9.53 covers definition and rename. Find All References is absent from the README feature list, so this is a capability gap.
+
+### K04 · P2 impact · The declared room list permits a self-pair
+
+[pair.arch](report/cases/pair.arch) • `node report/slots.mjs pair`
+
+At (4,21) after `between a and`, the list is `["a","b"]`. Replacing `b` with `a` changes a clean compile to `E_WALL_BETWEEN_NOT_ADJACENT`. The only shared boundary lies at x = 3000 between rooms a and b. A room shares no partition with itself. For compile-safe choices the second slot must exclude a. See [E_WALL_BETWEEN_NOT_ADJACENT](docs/error-codes.md#e_wall_between_not_adjacent).
+
+`src/lsp.ts` → `referenceSlot` and `referenceItems` reuse the full list. No exact card found. RM9.53 is related and `test/lsp-ref-completion.test.ts` explicitly expects “the room ids again” after `and`. This conflicts with the requested stronger property.
+
+### K05 · P2 impact · Switching a fixture category can remove its only source of dimensions
+
+[category.arch](report/cases/category.arch) • `node report/slots.mjs category`
+
+At (0,21) replacing `bed` with each offered category gives **72 failures out of 202**. One example is `sofa` → `E_FURN_SIZE`. The original compiles without a written size. [E_FURN_SIZE](docs/error-codes.md#e_furn_size) requires a positive size, “written, or its kind's catalogued footprint.” The requested property would require offering only the 130 passing choices here, or including dimensions with the others.
+
+`src/lsp.ts` → `closesFurniturePrefix` and `fixtureCategoryItems` list the vocabulary, explicitly including words with no default size. No matching card found. This is a limitation of vocabulary completion under the compile-after-insertion criterion.
+
+## P3 · Incorrect or missing information
 
 ### F04 · P3 · The completion line number disagrees with the definition in mixed endings
 
@@ -131,14 +175,6 @@ Immediately after `#x` at (0,63) the list contains `min,max,abs,sqrt,floor,ceil,
 
 `src/lsp.ts` → `completion` checks only outer lexer comments. `textAt` counts braces, while `src/expr.ts` → `parseTemplate` lexes the inner expression separately. **Partial duplicate of completed RM9.561**, isolated here to nested trivia.
 
-### F11 · P3 · An unexpected emoji becomes two diagnostics on half characters
-
-[emoji.arch](report/cases/emoji.arch) • `node report/boundary.mjs emoji` • The script sets the first break to CRLF and the second to LF.
-
-On the raw emoji after the tab, the server publishes two `E_PARSE` messages, `Unexpected character "\ud83d"` on (1,1)–(1,2) and `Unexpected character "\ude00"` on (1,2)–(1,3). The quoted emoji in the title is valid. The bad token is one U+1F600 consuming **two** UTF-16 units. Expect one diagnostic naming 😀 on (1,1)–(1,3), with no boundary in the surrogate pair.
-
-This originates upstream in `src/lexer.ts` → `lexImpl`, which takes a single code unit in its unknown-character branch. `editors/vscode/src/diagnostics.ts` → `lspDiagnostics` and `visibleRange` pass both ranges through. RM9.186 documents offset units and RM9.746 F4 covers syntax errors **inside** strings. No matching card found for this outside-string case.
-
 ### F12 · P3 · Valid statement heads are missing from both completion and hover
 
 [zone.arch](report/cases/zone.arch) • `node report/boundary.mjs zone`
@@ -148,48 +184,16 @@ At (0,11) on the first statement, each request returns `errors=[]`, `count=53`, 
 
 `src/lsp.ts` → `completion` and `hover` share `SETTING_KW`, `CONTROL_KW` and the element registry. The statement heads fall outside all three. No exact card found. RM9.679 adds the `fill` clause after a zone header, leaving the header word itself uncovered.
 
-## Known limits and existing decisions
+## Unconfirmed and client-dependent behavior
 
-### K01 · P1 impact · Reusing a built-in function name changes floor area
+### F11 · P3 · An unexpected emoji becomes two diagnostics on half characters
 
-[capture.arch](report/cases/capture.arch) • `node report/probes.mjs capture`
+[emoji.arch](report/cases/emoji.arch) • `node report/boundary.mjs emoji` • The script sets the first break to CRLF and the second to LF.
 
-Rename `f` to `abs`. Actual edits are `[[17,18],[64,65]]`, errors are `[[],[]]`, areas are `[[6],[9]]`, and both comparisons return false. Originally `abs(2000) = 2000` and `f(2000) = 3000`. After the edit the unchanged first call also adds 1000. The requested invariant would require a refusal to preserve 6 m².
+On the raw emoji after the tab, the server publishes two `E_PARSE` messages, `Unexpected character "\ud83d"` on (1,1)–(1,2) and `Unexpected character "\ude00"` on (1,2)–(1,3). The quoted emoji in the title is valid. The bad token is one U+1F600 consuming **two** UTF-16 units. A character-level diagnostic would name 😀 on (1,1)–(1,3). The two published ranges together cover exactly those units. The [language reference](docs/language-reference.md#L6536) explicitly says “let a span cover half an emoji”. The split is confirmed. Whether the UI should combine the markers remains open.
 
-`src/lsp.ts` → `renameBinding` checks whether the sites are still names, leaving capture to the author. RM9.560 explicitly retains renaming to a name in use. See also “a name already in use is the author's call” in `test/lsp-rename.test.ts`. This is a concrete cost of that policy.
+This originates upstream in `src/lexer.ts` → `lexImpl`, which takes a single code unit in its unknown-character branch. `editors/vscode/src/diagnostics.ts` → `lspDiagnostics` and `visibleRange` pass both ranges through. RM9.186 documents offset units and RM9.746 F4 covers syntax errors **inside** strings. No matching card found for this outside-string case.
 
-### K02 · P2 · No workspace definition for a named import
-
-[main.arch](report/cases/main.arch) + [lib.arch](report/cases/lib.arch) • `node report/probes.mjs imports` • `node dist/cli.js describe report/cases/main.arch --json`
-
-With both files open, the call returns `definition=null` and the server publishes `E_IMPORT_NOT_FOUND,E_UNKNOWN_COMPONENT,W_EMPTY_PLAN`. Definition in the library itself gives `[21,22)`. A world containing the library gives `errors=[]`. The CLI reports `"ok": true` and a 6 m² room. The only imported `c` is the component at `lib.arch[21,22)`, the target under the requested workspace behavior.
-
-`editors/vscode/src/server.ts` → `withDoc` supplies one document. `createHandlers.definition` in `editors/vscode/src/handlers.ts` always returns the requesting URI and `src/lsp.ts` → `definition` takes no world. Exact duplicate of [LS.2](docs/backlog.md#ls2--the-editor-does-not-resolve-import--todo), explicitly separated by RM9.53. The extension README says “The editor checks the open file without resolving `import`.”
-
-### K04 · P2 impact · The declared room list permits a self-pair
-
-[pair.arch](report/cases/pair.arch) • `node report/slots.mjs pair`
-
-At (4,21) after `between a and`, the list is `["a","b"]`. Replacing `b` with `a` changes a clean compile to `E_WALL_BETWEEN_NOT_ADJACENT`. The only shared boundary lies at x = 3000 between rooms a and b. A room shares no partition with itself. For compile-safe choices the second slot must exclude a. See [E_WALL_BETWEEN_NOT_ADJACENT](docs/error-codes.md#e_wall_between_not_adjacent).
-
-`src/lsp.ts` → `referenceSlot` and `referenceItems` reuse the full list. No exact card found. RM9.53 is related and `test/lsp-ref-completion.test.ts` explicitly expects “the room ids again” after `and`. This conflicts with the requested stronger property.
-
-### K05 · P2 impact · Switching a fixture category can remove its only source of dimensions
-
-[category.arch](report/cases/category.arch) • `node report/slots.mjs category`
-
-At (0,21) replacing `bed` with each offered category gives **72 failures out of 202**. One example is `sofa` → `E_FURN_SIZE`. The original compiles without a written size. [E_FURN_SIZE](docs/error-codes.md#e_furn_size) requires a positive size, “written, or its kind's catalogued footprint.” The requested property would require offering only the 130 passing choices here, or including dimensions with the others.
-
-`src/lsp.ts` → `closesFurniturePrefix` and `fixtureCategoryItems` list the vocabulary, explicitly including words with no default size. No matching card found. This is a limitation of vocabulary completion under the compile-after-insertion criterion.
-
-### K03 · P2 · Find All References is unavailable
-
-[capture.arch](report/cases/capture.arch) • `node report/probes.mjs references`
-
-The initialize result omits `referencesProvider`. A direct `textDocument/references` request returns `-32601 Unhandled method textDocument/references`. For `f` with `includeDeclaration=true` the requested result would contain two locations, declaration `[17,18)` and call `[64,65)`. Rename independently returns these two sites.
-
-`SERVER_CAPABILITIES` and `createHandlers` in `editors/vscode/src/handlers.ts` have no references entry. `editors/vscode/src/server.ts` registers no `onReferences`. No matching card found. RM9.53 covers definition and rename. Find All References is absent from the README feature list, so this is a capability gap.
-
-## Unconfirmed in the client
+### Client word ranges and platform coverage
 
 No desktop VS Code or Windows session was available. The wire results verify the server and its edits. For items with no `textEdit`, the actual word boundaries, suffix replacement and suggestion filtering depend on client settings. The insertion counts above use the documented experiment, and do not predict how often a person will see or accept those items. The Windows file system and the editor's line-ending normalization on open were outside this run. No server exceptions remained unexplained.
