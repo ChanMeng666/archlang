@@ -87,7 +87,7 @@ Errors can never be expected.
 | [`E_INSTANCE_NO_TRANSFORM`](#e_instance_no_transform) | error | A plugin element inside a `place`d component has no `transform()`. |
 | [`E_INTENT_FIXTURE_COUNT`](#e_intent_fixture_count) | error | A room the brief counts fixtures in holds too many or too few. |
 | [`E_INTENT_GROSS_AREA`](#e_intent_gross_area) | error | The plan's gross internal area is outside the brief's band. |
-| [`E_INTENT_INFEASIBLE`](#e_intent_infeasible) | error | The brief's numbers cannot all hold, whatever the plan. |
+| [`E_INTENT_INFEASIBLE`](#e_intent_infeasible) | error | The brief's area limits conflict under the plan's floor accounting. |
 | [`E_INTENT_NOT_ADJACENT`](#e_intent_not_adjacent) | error | Two rooms the brief wants adjacent share no interior door. |
 | [`E_INTENT_NO_DOOR`](#e_intent_no_door) | error | The plan has no modeled entrance, so `reachable` cannot hold. |
 | [`E_INTENT_NO_SITE`](#e_intent_no_site) | error | An intent asserts a SYMBOLIC window facing against a plan with no `site`. |
@@ -95,7 +95,7 @@ Errors can never be expected.
 | [`E_INTENT_ROOM_AREA`](#e_intent_room_area) | error | A named room's floor area is outside the brief's band. |
 | [`E_INTENT_ROOM_COUNT`](#e_intent_room_count) | error | The plan's room count does not match the brief. |
 | [`E_INTENT_ROOM_DIMENSION`](#e_intent_room_dimension) | error | A room's width, depth, exact size or clear span misses the brief. |
-| [`E_INTENT_ROOM_MISSING`](#e_intent_room_missing) | error | A room the brief names is absent from the plan. |
+| [`E_INTENT_ROOM_MISSING`](#e_intent_room_missing) | error | Too few or too many rooms match a concept in the brief. |
 | [`E_INTENT_TOTAL_AREA`](#e_intent_total_area) | error | The plan's total floor area is outside the brief's band. |
 | [`E_INTENT_UNMEASURED`](#e_intent_unmeasured) | error | A brief-bound measure has no value on this plan. |
 | [`E_INTENT_UNREACHABLE`](#e_intent_unreachable) | error | A room cannot be reached from the entrance through modeled doors. |
@@ -1508,11 +1508,11 @@ furniture wc against r_bath.top offset 1400 in r_bath
 
 ## E_INTENT_INFEASIBLE
 
-*error* — The brief's numbers cannot all hold, whatever the plan.
+*error* — The brief's area limits conflict under the plan's floor accounting.
 
-**Cause.** Before any plan is judged, `validateIntent` adds up the intent contract's own numbers: the per-room area floors of concepts no single room can serve together (each times its `count.min`) against the `totalAreaM2` ceiling, or a floor above a ceiling on the same rooms. When the sum provably passes the ceiling, no plan can pass every gating assertion, and the message states the sum term by term. It is reported only with that arithmetic: a contract it cannot prove impossible gets no such error. The band misses it causes are still listed after it.
+**Cause.** Adding room areas assumes non-overlapping rooms. Adding minima across entries also assumes counting each room for one entry, even if its label matches several. With a reported overlap, only one room's minimum can prove a conflict with the total cap. A floor above a ceiling on the same scope also conflicts.
 
-**Fix.** Relax one of the numbers the message names (ask whoever wrote the brief which one gives); no edit to the plan clears it. Gating tier: listed first, and the plan already fails `validateIntent`'s `ok`.
+**Fix.** Ask the brief's author which limit can change. Sums assume non-overlapping rooms. Across entries they also assume counting each room for one entry.
 
 ```arch static
 # intent: 3 bedrooms of at least 12 m², a living room of at least 10 m², at most 40 m² in all
@@ -1525,7 +1525,7 @@ furniture wc against r_bath.top offset 1400 in r_bath
 
 **Cause.** An intent `adjacency` edge names two concepts (e.g. hall ↔ bathroom) that are not joined by an interior door or cased opening in the plan's modeled connectivity.
 
-**Fix.** If the two rooms share a wall, add a `door` (or `opening`) on it, e.g. `door between <a> and <b>`. If they share none (a room between them, or only a corner), no door can join them: move or resize one first, or accept the way through the room between; `validate --intent --feedback` says which, from the rooms' own geometry. Advisory tier: this is scored and reported by `validateIntent` but does NOT fail `ok` (gate: false) — one-shot topology is what the loop tools address.
+**Fix.** On a long enough shared wall, try `door between <a> and <b> at center width 800` or `opening between <a> and <b> at center width 800`. If they share none (a room between them, or only a corner), no door can join them: move or resize one first, or accept the way through the room between; `validate --intent --feedback` says which, from the rooms' own geometry. Advisory tier: this is scored and reported by `validateIntent` but does NOT fail `ok` (gate: false) — one-shot topology is what the loop tools address.
 
 ```arch static
 door on wall_hall_bath at 50% width 800   # connect the hall to the bathroom
@@ -1608,11 +1608,11 @@ room id=bed1 at (0,0) size 2900x3600 label "Bedroom 1"   # brief: "bedroom at le
 
 ## E_INTENT_ROOM_MISSING
 
-*error* — A room the brief names is absent from the plan.
+*error* — Too few or too many rooms match a concept in the brief.
 
-**Cause.** An intent `roomsInclude[]` concept (e.g. "bathroom") matched no room by label, `room_type`, or `uses` — the plan is missing a room the brief asked for.
+**Cause.** The number of rooms credited to a `roomsInclude[]` entry falls outside its count limits.
 
-**Fix.** Add a `room` whose label, `uses`, or type matches the concept. Gating tier: this failure fails `validateIntent`'s `ok`.
+**Fix.** Add a matching room for a shortfall. For a surplus, reduce the matching count to the maximum. This is a gating check.
 
 ```arch static
 room at (0,0) size 2000x2000 label "Bathroom" uses bath   # supply the missing room
@@ -1634,9 +1634,9 @@ room at (0,0) size 2000x2000 label "Bathroom" uses bath   # supply the missing r
 
 *error* — A brief-bound measure has no value on this plan.
 
-**Cause.** An intent `grossInternalAreaM2` or `roomDimensions[]` assertion cannot be measured: the room selector names no room or more than one, the room is not an axis-aligned rectangle, a clear span has a polygon room, missing sides or skipped walls, the plan did not resolve, or the plan has no gross internal area (no closed exterior wall ring, an exterior wall dividing the shell, a ring nested in a courtyard, or a counted cap; `describe().totals.gross_internal_area_omitted` names which). The question is unanswerable, not answered no.
+**Cause.** An unresolved plan has no room count, room areas, window or fixture counts, or total floor area. A `grossInternalAreaM2` or `roomDimensions[]` assertion can also lack a value: the room selector names no room or more than one, the room is not an axis-aligned rectangle, a clear span has a polygon room, missing sides or skipped walls, the plan did not resolve, or the plan has no gross internal area (no closed exterior wall ring, an exterior wall dividing the shell, a ring nested in a courtyard, or a counted cap; `describe().totals.gross_internal_area_omitted` names which). The question is unanswerable, not answered no.
 
-**Fix.** Bind the room by its id or a unique label, give it a rectangular `size` with four spanning walls and no skipped segments for a clear span, or close the shell with one `exterior` wall ring (`walls from rooms` derives one). Gating tier: this failure fails `validateIntent`'s `ok` — a refusal, never a silent pass.
+**Fix.** Resolve plan errors first. For a missing dimension or gross area, bind the room by its id or a unique label, give it a rectangular `size` with four spanning walls and no skipped segments for a clear span, or close the shell with one `exterior` wall ring (`walls from rooms` derives one). Gating tier: this failure fails `validateIntent`'s `ok` — a refusal, never a silent pass.
 
 ```arch static
 wall id=n exterior thickness 200 { (0,0) (9000,0) (9000,7000) }   # an open run encloses nothing: gross internal area unmeasured
@@ -1648,7 +1648,7 @@ wall id=n exterior thickness 200 { (0,0) (9000,0) (9000,7000) }   # an open run 
 
 **Cause.** An intent asserts `reachable: true` and the plan HAS an entrance, but one or more rooms are cut off — no chain of modeled doors reaches them from the exterior — or, on a multi-storey plan, a whole storey has no way in: no exterior door of its own and no stair, lift or escalator from a room you can reach.
 
-**Fix.** Add interior doors so every room connects back to the entrance. Advisory tier: reported and scored by `validateIntent` but does NOT fail `ok` (gate: false).
+**Fix.** Give a cut-off storey an exterior door or a stair, lift or escalator from a reachable room first. Then connect rooms with interior doors. Advisory only (gate: false).
 
 ```arch static
 door on wall_hall_store at 50% width 800   # connect the isolated room

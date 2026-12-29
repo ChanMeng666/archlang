@@ -1,6 +1,7 @@
 /** AF30: an unmet `adjacency` edge's prompt reads the rooms' real geometry: a door statement only on a shared wall, replayable; rooms apart are told so, with the way between them. */
 
 import { describe, expect, it } from "vitest";
+import { ERROR_CATALOG } from "../src/error-catalog.js";
 import { compile, feedbackForResult, type Intent, validateIntent } from "../src/index.js";
 
 const BRIEF: Intent = {
@@ -63,6 +64,12 @@ const check = (src: string) => {
 const doorStatements = (prompt: string): string[] =>
   [...prompt.matchAll(/`(door between [^`]+ at [^`]+)`/g)].map((m) => m[1]!);
 
+const fillExample = (example: string, values: Record<string, string>): string =>
+  example
+    .split(" ")
+    .map((word) => values[word] ?? word)
+    .join(" ");
+
 describe("an unmet adjacency names who, what holds and the next step", () => {
   it("living → hall → bedroom: no shared wall, the way through the hall, no door to paste", () => {
     const { a, prompt } = check(THROUGH_HALL);
@@ -77,6 +84,35 @@ describe("an unmet adjacency names who, what holds and the next step", () => {
     expect(a.contact).toEqual({ kind: "no-shared-wall", a: "living", b: "bedroom", touch: "corner", via: ["hall"] });
     expect(prompt).toContain("meet only at a corner");
     expect(doorStatements(prompt!)).toEqual([]);
+  });
+
+  it("replays the window prompt and the door and opening examples on real walls", () => {
+    const bare = plan(
+      "room id=a at (0,0) size 3000x4000",
+      "room id=b at (3000,0) size 3000x4000",
+      "walls from rooms exterior 200 partition 100",
+    );
+    const light = { roomsInclude: [{ concept: "a", windows: { min: 1 } }] };
+    const join = { adjacency: { requiredEdges: { a: ["b"] }, source: "join" } };
+    const window = feedbackForResult(validateIntent(bare, light))[0]!.split("`")[1]!;
+    const door = feedbackForResult(validateIntent(bare, join))[0]!.split("`")[1]!;
+    const examples = ERROR_CATALOG.E_INTENT_NOT_ADJACENT!.fix.split("`");
+    expect([window, door, examples[1], examples[3]]).toEqual([
+      "window on <wall> at <pos> width 900",
+      "door between a and b at center width 800",
+      "door between <a> and <b> at center width 800",
+      "opening between <a> and <b> at center width 800",
+    ]);
+    const close = bare.lastIndexOf("}");
+    for (const sample of [window, door, examples[1]!, examples[3]!]) {
+      const line = fillExample(sample, { "<wall>": "a.top", "<pos>": "center", "<a>": "a", "<b>": "b" });
+      const wider = `${line.slice(0, line.lastIndexOf("width "))}width 1000`;
+      for (const stmt of [line, wider]) {
+        const edited = `${bare.slice(0, close)}${stmt}\n${bare.slice(close)}`;
+        expect(compile(edited).errors, stmt).toEqual([]);
+        expect(validateIntent(edited, sample === window ? light : join).violations, stmt).toEqual([]);
+      }
+    }
   });
 
   it("a shared wall with no door: one statement that replays clean and meets the edge", () => {
@@ -161,6 +197,19 @@ describe("an unmet adjacency names who, what holds and the next step", () => {
       refused: "E_WALL_BETWEEN_NOT_ADJACENT",
     });
     expect(doorStatements(prompt!)).toEqual([]);
+    const alternatives = prompt!.split("`");
+    expect([alternatives[3], alternatives[5]]).toEqual([
+      "door on <wall> at <pos> width <mm>",
+      "door at (x,y) width <mm>",
+    ]);
+    for (const example of [alternatives[3]!, alternatives[5]!]) {
+      for (const width of ["900", "1000"]) {
+        const line = fillExample(example, { "<wall>": "p", "<pos>": "center", "(x,y)": "(4050,2000)", "<mm>": width });
+        const edited = `${src.slice(0, src.lastIndexOf("}"))}${line}\n}`;
+        expect(compile(edited).errors).toEqual([]);
+        expect(validateIntent(edited, BRIEF).violations).toEqual([]);
+      }
+    }
   });
 
   it("a round room is never told it meets at a corner or not", () => {
