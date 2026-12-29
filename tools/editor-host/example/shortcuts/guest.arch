@@ -1,0 +1,8 @@
+plan "Studio" {
+  units mm
+  room id=main at (0,0) size 3000x4000 label "Studio"
+  room id=guest at (3000,0) size 4000x4000 label "Guest" uses bedroom
+  walls from rooms exterior 200 partition 100
+  door id=entry on main.bottom at center width 800 swing into main
+  door id=inner between main and guest at center width 900 swing into guest
+}
