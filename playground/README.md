@@ -35,7 +35,11 @@ consumes the built core (`../dist/index.js`). Deployed at
   row of four tabs, **Plan · 3D · Facts · Checks**, which replace the switch there: **Facts** is
   Describe and Takeoff (two sections, from the same `describe()` data; the takeoff loads on first
   open), **Checks** is the review findings, Lint (profile, Repair, Suggest, Finish results) and
-  Intent. The **storey switcher** has one home, top-left on the stage under Plan | 3D, in both
+  Intent. Use Left and Right to switch tabs, Home and End for the first and last, and Tab to
+  leave the row. In **Facts**, the access graph shows room depths on a floor reached by stairs
+  even without its own outside door. Both the graph and Takeoff use the room ID for an empty
+  or omitted label. **Inspect** is disabled when 3D refuses a plan.
+  The **storey switcher** has one home, top-left on the stage under Plan | 3D, in both
   modes, driving every view. The **status** shows only while the plan is compiling (once that is
   slow enough to notice) or broken, or for a moment after an action: a dismissible notice on the
   stage and a dot on **Source**. Its live region is `#statusLive`, a visually hidden copy of the
@@ -101,7 +105,7 @@ consumes the built core (`../dist/index.js`). Deployed at
   at ≤900px view mode is the drawing full screen, and edit mode shows one of
   **Code / Plan / 3D / Facts / Checks** at a time under a sticky switcher, its one view control
   there (Checks: the diagnostics over the Checks tab's content), with 44 px touch targets and no
-  sideways scroll.
+  sideways page scroll. A long row of storeys scrolls inside its own strip to show the selected floor.
 - **Phones and performance (`archlang-lab/plans/playground-mobile-perf/`, MP1–MP6, MP8, MP9):**
   - A phone page is one screen tall (`100svh`). The header is at most two rows (one on a phone on
     its side). Text is at least 12 px, and inputs are 16 px so iOS does not zoom.
