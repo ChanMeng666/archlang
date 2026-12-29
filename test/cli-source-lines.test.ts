@@ -1,0 +1,337 @@
+/** Source writes keep CR, CRLF, LF and local mixed endings, including beside line comments. */
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { call, connect } from "../packages/mcp/test/helpers.js";
+import { compile, finish, format, formatChecked, parse, resolvePlan } from "../src/index.js";
+import { runArch } from "./helpers/cli.js";
+import { sha256 } from "./helpers/digest.js";
+import { withTmpDir } from "./helpers/tmp.js";
+
+const room = "room id=r at (0,0) size 3000x3000 uses dining";
+const column = "column at (100,100) size 200x200";
+const table = "furniture dining_table in r anchor center size 1800x1500 rotate 0";
+const settings = ["paper A4 landscape", "scale 1:50", "dims auto all", "schedule rooms"];
+const title = 'title { project "P" }';
+
+function elements(source: string) {
+  expect(compile(source, { noCache: true }).errors).toEqual([]);
+  return resolvePlan(source).ir!.elements.map(({ span: _span, ...element }) => element);
+}
+
+async function write(file: string, command: string, ...flags: string[]) {
+  const result = await runArch([command, file, ...flags]);
+  expect(result.status, result.stderr).toBe(0);
+  return readFileSync(file, "utf8");
+}
+
+describe("finish writes only the additions (RM9.708)", () => {
+  for (const [name, header, dining, comment, post] of [
+    ["LF", "\n", "\n", "\n", "\n"],
+    ["CRLF", "\r\n", "\r\n", "\r\n", "\r\n"],
+    ["CR", "\r", "\r", "\r", "\r"],
+    ["mixed", "\n", "\r\n", "\r\n", "\n"],
+  ] as const) {
+    it.each([false, true])(`round trips ${name} on disk, furnish only = %s`, async (only) => {
+      const original = 'plan "P" {' + header + room + dining + "# c" + comment + column + post + "}";
+      const before = elements(original);
+      expect(before.map((e) => e.kind)).toEqual(["room", "column"]);
+      const additions = only ? [table + dining] : [settings.join(header) + header, table + dining, title + post];
+      const args = only ? ["--only", "furnish", "--json"] : ["--json"];
+      await withTmpDir(async (dir) => {
+        const file = join(dir, "p.arch");
+        writeFileSync(file, original);
+        const out = await write(file, "finish", ...args);
+        const expected = original
+          .replace(header + room, header + (only ? "" : settings.join(header) + header) + room)
+          .replace("# c", table + dining + "# c")
+          .replace(post + "}", post + (only ? "" : title + post) + "}");
+        expect(readFileSync(file)).toEqual(Buffer.from(expected));
+        const after = elements(out);
+        expect(after.filter((e) => e.kind !== "furniture")).toEqual(before);
+        expect(after.filter((e) => e.kind === "furniture")).toMatchObject([{ category: "dining_table", room: "r" }]);
+        // Remove independently specified whole lines, including their exact terminators.
+        let restored = out;
+        for (const insert of additions) {
+          expect(restored).toContain(insert);
+          restored = restored.replace(insert, "");
+        }
+        expect(Buffer.from(restored)).toEqual(Buffer.from(original));
+        const again = await runArch(["finish", file, ...args]);
+        expect(again.status).toBe(0);
+        expect(JSON.parse(again.stdout)).toMatchObject({ changed: false, wrote: false, changes: [] });
+        expect(readFileSync(file)).toEqual(Buffer.from(out));
+      });
+    });
+  }
+
+  it.each(["\troom at (0,0) size 1200x1200", " \t  room at (0,0) size 1200x1200 \t", "\t \t"])(
+    "keeps blanks inside both braces of %j",
+    async (body) => {
+      const src = 'plan "P" {' + body + "}";
+      await withTmpDir(async (dir) => {
+        const file = join(dir, "inline.arch");
+        writeFileSync(file, src);
+        const out = await write(file, "finish");
+        expect(elements(out)).toEqual(elements(src));
+        const schedule = body.includes("room") ? "\n  schedule rooms" : "";
+        const head = "\n  paper A4 landscape\n  scale 1:50\n  dims auto overall" + schedule;
+        const tail = "\n  " + title + "\n";
+        expect(out).toContain(head);
+        expect(out).toContain(tail);
+        const restored = out.replace(tail, "").replace(head + (schedule ? "\n" : ""), "");
+        expect(Buffer.from(restored)).toEqual(Buffer.from(src));
+        expect(await write(file, "finish")).toBe(out);
+      });
+    },
+  );
+
+  it("quotes a literal CR in the new project title without splitting the string", async () => {
+    const src = 'plan "A\\\rB" {\r  # keep\r  ' + column + "\r}";
+    await withTmpDir(async (dir) => {
+      const file = join(dir, "title.arch");
+      writeFileSync(file, src);
+      const out = await write(file, "finish");
+      expect(out).toContain('title { project "A\\\rB" }');
+      expect(out).not.toContain("\n");
+      expect(parse(out).plan).toMatchObject({ name: "A\rB", title: { project: "A\rB" } });
+      expect(elements(out)).toEqual(elements(src));
+      expect(await write(file, "finish")).toBe(out);
+    });
+  });
+
+  it("takes each storey's own break even when both rooms have the same id", () => {
+    const same = room + ' label ""';
+    const src =
+      'plan "重复" {\r\n  level 0 "Lo" {\r\n    ' + same + '\n  }\n  level 1 "Hi" {\n\t\t' + same + "\r\n  }\n}";
+    const out = finish(src).source;
+    expect(out).toContain(same + "\n    " + table + "\n  }");
+    expect(out).toContain(same + "\r\n\t\t" + table + "\r\n  }");
+    expect(compile(out).errors).toEqual([]);
+    expect(resolvePlan(out).levels.map((l) => l.ir.elements.map((e) => e.kind))).toEqual([
+      ["room", "furniture"],
+      ["room", "furniture"],
+    ]);
+    expect(finish(out).changed).toBe(false);
+  });
+
+  it("borrows the break above scale and below paper even away from the header", () => {
+    const src = 'plan "P" {\r\n  room at (0,0) size 3000x3000\n';
+    const paper = finish(src + "  scale 1:100\r\n}").source;
+    expect(paper).toContain("3000x3000\n  paper A4 landscape\n  scale 1:100\r\n");
+    const scale = finish(src + "  paper A3 # issued\n}").source;
+    expect(scale).toContain("  paper A3 # issued\n  scale 1:50\n");
+  });
+});
+
+describe("fmt previews the bytes it writes", () => {
+  it.each([
+    ["LF", "\n", "\n"],
+    ["CRLF", "\r\n", "\r\n"],
+    ["CR", "\r", "\r"],
+    ["mixed", "\n", "\r\n"],
+  ] as const)("%s across files, pipes and MCP", async (_, header, statement) => {
+    const source = 'plan "P" {' + header + "column at (1m,100) size 200x200" + statement + "}" + header;
+    const lf = 'plan "P" {\n  units mm\n\n  column at (1000, 100) size 200x200\n}\n';
+    const formatted =
+      'plan "P" {' +
+      header +
+      "  units mm" +
+      header +
+      header +
+      "  column at (1000, 100) size 200x200" +
+      statement +
+      "}" +
+      header;
+    expect(format(source)).toBe(lf);
+    expect(formatChecked(source)).toEqual({ formatted: lf, parsed: true, diagnostics: [] });
+    const report = {
+      ok: true,
+      parsed: true,
+      changed: true,
+      formatted,
+      source_hash: sha256(source),
+      output_hash: sha256(formatted),
+    };
+    const client = await connect();
+    try {
+      await withTmpDir(async (dir) => {
+        const file = join(dir, "fmt.arch");
+        writeFileSync(file, source);
+        expect((await runArch(["fmt", file])).stdout).toBe(formatted);
+        expect(JSON.parse((await runArch(["fmt", file, "--json"])).stdout)).toEqual(report);
+        expect((await runArch(["fmt", "-"], { input: source })).stdout).toBe(formatted);
+        const preview = await runArch(["fmt", "-", "--json"], { input: source });
+        expect(preview.status).toBe(0);
+        expect(JSON.parse(preview.stdout)).toEqual(report);
+        expect(await call(client, "fmt", { source })).toEqual(report);
+        const written = await runArch(["fmt", file, "--write", "--json"]);
+        expect(written.status).toBe(0);
+        expect(JSON.parse(written.stdout)).toMatchObject({ changed: true, written_hash: report.output_hash });
+        expect(readFileSync(file)).toEqual(Buffer.from(formatted));
+        const after = await runArch(["fmt", file, "--json"]);
+        expect(after.status).toBe(0);
+        const clean = { ...report, changed: false, source_hash: report.output_hash };
+        expect(JSON.parse(after.stdout)).toEqual(clean);
+        expect(await call(client, "fmt", { source: formatted })).toEqual(clean);
+        const again = await runArch(["fmt", file, "--write", "--json"]);
+        expect(again.status).toBe(0);
+        expect(JSON.parse(again.stdout)).toMatchObject({ changed: false });
+        expect(readFileSync(file)).toEqual(Buffer.from(formatted));
+      });
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("reserves unchanged column endings before splitting an earlier pair on one line", () => {
+    const header = 'plan "P" {\n  units mm\n\n';
+    const first = "  column at (0, 0) size 200x200";
+    const second = "column at (500, 0) size 200x200";
+    const tail = "  column at (1000, 0) size 200x200\r\n  column at (1500, 0) size 200x200\n}\n";
+    const source = header + first + " " + second + "\n" + tail;
+    const formatted = header + first + "\n  " + second + "\n" + tail;
+    for (const input of [source, formatted]) {
+      expect(formatChecked(input, { preserveLineEndings: true })).toEqual({ formatted, parsed: true, diagnostics: [] });
+    }
+  });
+
+  it("keeps a mixed blank with its room when fmt adds a blank after units", () => {
+    const src = 'plan "P" {\n  units mm\n  room at (0,0) size 3000x3000\n\r\n  column at (100,100) size 200x200\n}';
+    const formatted =
+      'plan "P" {\n  units mm\n\n  room at (0, 0) size 3000x3000\n\r\n  column at (100, 100) size 200x200\n}\n';
+    for (const input of [src, formatted]) {
+      expect(formatChecked(input, { preserveLineEndings: true })).toEqual({ formatted, parsed: true, diagnostics: [] });
+    }
+  });
+});
+
+describe("other source writers", () => {
+  it.each(["\n", "\r\n", "\r"])("fmt and repair write back %j and keep the column after a comment", async (eol) => {
+    const src = [
+      'plan "P" {',
+      "wall id=w exterior thickness 100 { (0,0) (5000,0) (5000,5000) (0,5000) close }",
+      "room id=r at (0,0) size 5000x5000",
+      "furniture id=f bed at (-200,1000) size 1500x2000",
+      "# keep",
+      "column at (4000,4000) size 200x200",
+      "}",
+    ].join(eol);
+    await withTmpDir(async (dir) => {
+      const file = join(dir, "plan.arch");
+      writeFileSync(file, src);
+      const formatted = await write(file, "fmt", "--write");
+      expect(formatted).toContain("  # keep" + eol + "  column");
+      expect(formatted.replaceAll(eol, "")).not.toMatch(/[\r\n]/);
+      expect(compile(formatted).svg).toBe(compile(src).svg);
+      expect(await write(file, "fmt", "--write")).toBe(formatted);
+      const repaired = await write(file, "repair", "-o", file);
+      expect(repaired).toContain("bed at (50, 1000)");
+      expect(repaired.replaceAll(eol, "")).not.toMatch(/[\r\n]/);
+      expect(elements(repaired).some((e) => e.kind === "column")).toBe(true);
+      expect(await write(file, "repair", "-o", file)).toBe(repaired);
+    });
+  });
+
+  it("fmt retains every break in a long run of identical comments in order", async () => {
+    const notes = "  # same\r\n  # same\n".repeat(2048);
+    const src = 'plan "P" {\n' + notes + "  " + column + "\r\n}";
+    const expected = 'plan "P" {\n  units mm\n\n' + notes + "  column at (100, 100) size 200x200\r\n}\r\n";
+    await withTmpDir(async (dir) => {
+      const file = join(dir, "notes.arch");
+      writeFileSync(file, src);
+      expect(await write(file, "fmt", "--write")).toBe(expected);
+      expect(elements(expected)).toEqual(elements(src));
+      expect(await write(file, "fmt", "--write")).toBe(expected);
+    });
+  });
+
+  it("fmt and repair decline to turn an escaped CR in a name into a line break", async () => {
+    const src = [
+      'plan "A\\\rB" {',
+      "wall id=w exterior thickness 100 { (0,0) (5000,0) (5000,5000) (0,5000) close }",
+      "room id=r at (0,0) size 5000x5000",
+      "furniture id=f bed at (-200,1000) size 1500x2000",
+      "}",
+    ].join("\r");
+    await withTmpDir(async (dir) => {
+      const file = join(dir, "literal.arch");
+      writeFileSync(file, src);
+      expect(formatChecked(src, { preserveLineEndings: true })).toMatchObject({
+        parsed: false,
+        refusal: "readback",
+        lineEndingConflict: true,
+        formatted: src,
+      });
+      const result = await runArch(["fmt", file, "--write", "--json"]);
+      expect(result.status).toBe(2);
+      expect(JSON.parse(result.stdout)).toMatchObject({ changed: false, refusal: "readback" });
+      expect(readFileSync(file, "utf8")).toBe(src);
+      const repair = await runArch(["repair", file, "-o", file]);
+      expect(repair.status).toBe(2);
+      expect(repair.stderr).toContain("literal CR");
+      expect(readFileSync(file, "utf8")).toBe(src);
+    });
+  });
+
+  it("fix carries the comment into a counted loop without introducing LF", async () => {
+    const src = [
+      'plan "P" {',
+      "  let i = 0 # keep",
+      "  while i < 3 {",
+      "    column at (i * 300, 0) size 100x100",
+      "    i = i + 1",
+      "  }",
+      "}",
+    ].join("\r");
+    await withTmpDir(async (dir) => {
+      const file = join(dir, "loop.arch");
+      writeFileSync(file, src);
+      const out = await write(file, "fix");
+      expect(out).toContain("for i in 0..3 {\r    # keep\r    column");
+      expect(out).not.toContain("\n");
+      expect(compile(src).diagnostics.map((d) => d.code)).toContain("W_WHILE_DEPRECATED");
+      expect(compile(out).diagnostics).toEqual([]);
+      expect(compile(out).svg).toBe(compile(src).svg);
+      expect(await write(file, "fix")).toBe(out);
+    });
+  });
+
+  it("extract-let follows the break above the comment attached to the first use", async () => {
+    const src = 'plan "P" {\r\n  grid 100\n  # note\r\n  room id=r at (0,0) size 4000x3000\r\n}';
+    await withTmpDir(async (dir) => {
+      const file = join(dir, "binding.arch");
+      writeFileSync(file, src);
+      const out = await write(file, "fix", "--refactor", "extract-let:D=3000@all");
+      expect(out).toBe(src.replace("  # note", "  let D = 3000\n  # note").replace("4000x3000", "4000 x D"));
+      expect(compile(out).svg).toBe(compile(src).svg);
+      expect(compile(out.replace("D = 3000", "D = 3200")).svg).toBe(compile(src.replace("3000", "3200")).svg);
+    });
+  });
+
+  it.each(["\r", "\n"])("reroll takes %j from before the run and leaves the following comment", async (eol) => {
+    const first = eol === "\n" ? "\r\n" : eol;
+    const src =
+      'plan "P" {' +
+      first +
+      [
+        "  units mm",
+        "  column at (0,0) size 300x300",
+        "  column at (4000,0) size 300x300",
+        "  column at (8000,0) size 300x300",
+        "  # after",
+        "}",
+      ].join(eol);
+    await withTmpDir(async (dir) => {
+      const file = join(dir, "row.arch");
+      writeFileSync(file, src);
+      const out = await write(file, "reroll", "--write");
+      expect(out).toContain(
+        ["  for i in 0..3 {", "    column at (i * 4000, 0) size 300x300", "  }", "  # after"].join(eol),
+      );
+      expect(compile(out).errors).toEqual([]);
+      expect(compile(out).svg).toBe(compile(src).svg);
+      expect(await write(file, "reroll", "--write")).toBe(out);
+    });
+  });
+});
