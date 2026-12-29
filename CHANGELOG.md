@@ -110,6 +110,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: the digest preview tests reuse the same test file selection.
   The test timeout check now reads shorthand properties, quoted keys and assignments
   such as `options.timeout = ms`.
+- Above 1 MiB of UTF-8 source, **Copy full link**, **Copy short link**, **Embed** and
+  **Start from this plan** offer **Download .arch** and leave the clipboard unchanged.
+  Shared plans keep a leading byte order mark. Full links accept standard base64 as
+  well as base64url, with optional padding. The playground and embedded viewer warn
+  before showing a fallback plan if an inline link cannot be read.
+  The public `decodePlanHash` function in `@chanmeng666/archlang/link` now rejects
+  characters it previously ignored, including newlines and `!`.
 
 ### Added
 
