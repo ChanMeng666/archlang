@@ -4,7 +4,45 @@
     "Calls through callbacks and dynamic dispatch are invisible. Explicit calls inside anonymous inline callbacks count toward the surrounding function, which can overreport. Computed names and function values passed through variables can also escape the scan.",
     "The audit checks membership and metadata. Removing a depth guard from a registered cycle without changing its members does not fail the audit.",
     "Bounds on parsed syntax refer to built-in statements. Plugin statements returned by parse and expressions supplied by reads are exceptions. The resolved-element check does not cover them.",
+    "knownInvisible lists manually identified paths through indirect calls. The named-call graph does not check their membership.",
     "Tests may cover the upstream limit or only the surrounding behavior. A gap has no proven depth bound."
+  ],
+  "knownInvisible": [
+    {
+      "path": "src/parser.ts:Parser.#parseBlockBody -> #parseBlockBodyInner -> #parseOneBodyStatement -> #readBodyStatement -> #bodyForms.get(...).read -> #parseZone, #parseFor, #parseIf, #parseWhile or #parseLevel (recovery) -> #parseBlockBody",
+      "bound": "At MAX_NEST_DEPTH (256), #parseBlockBody calls #skipTooDeepBlock to skip the next braced body iteratively. The separate #parseStrip recovery cycle is in cycles.",
+      "test": "test/non-finite.test.ts"
+    },
+    {
+      "path": "src/cursor-reads.ts:wellFormed.ok -> every(ok)",
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/plugins.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "path": "src/edit.ts:nestedRoom.inside -> statementBodies(s).some(inside)",
+      "bound": "Each step enters a child statement list. The parser limits block nesting to MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "path": "src/import.ts:canDraw -> some(canDraw) on a child body or branch",
+      "bound": "Only parsed child statement lists, limited by MAX_NEST_DEPTH. It does not follow imported component calls.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "path": "src/ir/expand.ts:expandScope -> expandScopeFrame -> name lookup via enterComponent.fallback -> run -> moduleFallback -> expandScope",
+      "bound": "Lazy module expansion reenters the same EXPAND_UNITS check against MAX_STACK_UNITS minus EXPAND_RESERVE as the direct expansion cycle.",
+      "test": "test/import-module-lets.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "path": "src/opening-relation.ts:standsAlone -> exprChildren(e).every(standsAlone)",
+      "bound": "Each call takes an expression child. The parser limits expression height to MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    }
   ],
   "cycles": [
     {
