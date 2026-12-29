@@ -648,6 +648,16 @@ export const PAGE_PICTURES = [
     },
   },
   {
+    page: "docs-site/guide.md",
+    key: "wall-ends",
+    component: true,
+    alt: [
+      "Two vertical walls with blue ticks at their written endpoints. The left wall stops at its tick. The right wall extends half its thickness past its tick to meet a horizontal wall.",
+    ],
+    caption: "The blue ticks mark the points you wrote. The left end is free. The right end just reaches the cross wall.",
+    show: { example: "docs/lessons/pages/wall-ends.arch", texts: ["Written ends"] },
+  },
+  {
     page: "docs/import.md",
     key: "two-rooms",
     at: "Two ways into ArchLang from outside it",

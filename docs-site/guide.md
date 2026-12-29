@@ -1,4 +1,5 @@
 <script setup>
+import PagePictures from "./.vitepress/theme/components/PagePictures.vue";
 import { EXAMPLES } from "./.vitepress/theme/examples-data.js";
 // The hero is examples/one-room.arch verbatim — the smallest complete plan in the
 // repository, and the same file the playground opens under "One room".
@@ -26,6 +27,21 @@ between wall centrelines goes from 5000 mm to 4500 mm. The overall dimension mea
 between the outside faces of the walls. It goes from 5200 mm to 4700 mm.
 
 <ArchLive :src="hero" :rows="18" />
+
+## Where a wall ends
+
+The points you write in `wall` run down the middle of the wall. Check each end separately.
+
+- A **free end** stops exactly at the point you wrote.
+- A **joined end** normally extends half the wall's thickness past that point.
+
+If that extra half-thickness would even just touch another wall, the end counts as joined.
+The extra length fills gaps at corners and T-junctions.
+
+<PagePictures id="guide/wall-ends" />
+
+For a wall with `thickness 200`, that extra length is 100 mm. For `thickness 10in`, it's 5 inches.
+At a [corner where two straight walls meet](/reference#wall), ArchLang lines up their edges.
 
 ## Core ideas
 

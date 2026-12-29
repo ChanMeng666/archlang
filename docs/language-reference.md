@@ -1151,20 +1151,29 @@ A polyline of ≥2 points, drawn with the given thickness and a poché hatch.
 `close` connects the last point back to the first (use for exterior shells).
 `<kind>` is a free label (e.g. `exterior`, `partition`).
 
-**Every wall — orthogonal, angled or curved — is joined by one pass**, so corners,
-T-junctions and crossings render as a single clean outline with no internal seams and no
-line drawn inside a neighbouring wall's solid. It is closed-form and zero-dependency:
-there is no geometry engine to install, and nothing you install can change the drawing.
-Where two walls of different thickness share a centreline, the thicker one owns the
-overlap — a thin partition drawn along a thick shell disappears into it rather than
-drawing its own faces inside the poché. Where exactly two straight wall ends meet, the
-corner is the one a single bent wall has, whatever the two thicknesses: outer face to outer
-face and inner to inner, bevelled where the corner is very sharp. A wall end that nothing
-meets stops at its last point, square across the wall (on the radius, for a curve), so a wall is
-as long as it is written. Any other end is square, half the wall's thickness past its last point:
-that is what closes a wall on the face or the centreline of the one it meets. An end that stands over an
-exterior wall of the storey right below, such as an attic's gable, meets that wall and stays square too, and
-so does a demolished wall's end that reaches a standing wall.
+The points you write follow the wall's centreline. Check each end separately.
+
+- A **free end** stops at the point you wrote, square across the wall (along the radius for a curve).
+- A **joined end** normally extends half the wall's own thickness past that point, with a square end.
+
+To tell whether an end is joined, picture each end with that extra piece in place.
+If the piece touches another wall, even just at the edge, it stays. This closes gaps at
+corners and T-junctions. [See both ends side by side](../docs-site/guide.md#where-a-wall-ends).
+
+A bend, a curve, another end's extra piece or another part of the same wall all count.
+A column or a second copy of the same wall does not. ArchLang treats a gap of up to
+0.015 mm as contact. At a corner where exactly two straight ends meet, the edges line up
+as they would on one bent wall, even if the thicknesses differ. Very sharp corners are bevelled.
+
+An end also keeps the extra piece if it overlaps an exterior wall on the storey immediately
+below. Just touching that wall is not enough. A demolished wall can meet a standing wall,
+but a standing wall ignores demolished walls. If a demolished wall continues straight from
+a standing wall's free end, its dashes start at that point.
+
+ArchLang joins straight, angled and curved walls in one pass. Corners, T-junctions and
+crossings have one outline with no seams inside. Where walls share a centreline, the thicker
+wall covers the thinner one along the overlap. The same built-in geometry handles every join,
+with no extra packages to install.
 
 **Materials** select the hatch pattern: `poche` (default), `concrete`, `brick`,
 `insulation`, `tile`, `none`. An unknown material warns and uses the default.

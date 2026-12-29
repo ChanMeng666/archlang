@@ -18,6 +18,28 @@ in `--json` output, and `archlang fix plan.arch --dry-run` previews the machine-
 | A bathroom reached only through a bedroom | `W_BATH_VIA_BEDROOM` | Join it to a hall or living space. |
 | A door that swings into furniture | `W_SWING_OBSTRUCTED`, `W_DOORWAY_BLOCKED` | `hinge right`, `swing in`, move the piece (`archlang repair`), or use a sliding or pocket door. |
 
+### My room is smaller than I measured
+
+A tape measures between the insides of the walls. If you use that distance for `size`,
+you lose half a wall on each side. For a rectangular room with `walls from rooms`, write
+the inside measurements with `clear`. The `at` point still marks the corner where the
+wall centrelines cross.
+
+```arch
+plan "Inside measurements" {
+  units mm
+  room id=studio at (0,0) clear 4800x3800 label "Studio"
+  walls from rooms exterior 200 partition 100
+  door on studio.bottom at center width 900
+  dim clear (studio.left,studio.cy)->(studio.right,studio.cy) offset 0
+}
+```
+
+Drawing the walls yourself? Add half of each wall's thickness to the inside width.
+Here the left wall runs down `x = 0` and the right wall runs down `x = 5000`
+(100 + 4800 + 100 mm). With 12 ft between two 6-inch walls, put their centrelines
+`12ft6in` apart. See [where each wall ends](../docs-site/guide.md#where-a-wall-ends).
+
 ### Why two curve dimensions appear
 
 A written `dim radius` or `dim diameter` can share a [curve call-out](language-reference.md#dimensioning-a-curve-v124)

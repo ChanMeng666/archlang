@@ -17,6 +17,8 @@ certainty, run the same server yourself from the npm package.
 You are responsible for what you draw and for how you use a drawing. ArchLang checks geometry; it
 is not a substitute for a licensed professional, and a plan it produces is not construction advice.
 
+For help reading dimensions, see [where a wall ends](/guide#where-a-wall-ends) when it meets another wall.
+
 ## Contact
 
 Questions: [open an issue](https://github.com/ChanMeng666/archlang/issues).
