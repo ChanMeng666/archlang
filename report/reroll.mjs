@@ -25,6 +25,30 @@ try {
     console.log(JSON.stringify({input,status,ok:j.ok,wrote:j.wrote,applied:j.applied,after,
       localSvgEqual:compile(input).svg===compile(after).svg,consumerBefore,consumerAfter}));
   }
+  const loop = [
+    'plan "P" {',
+    'let i = 0',
+    'component B() { column at (0,0) size 300x300 }',
+    'while i < 2 {',
+    '  column at (i*500,0) size 100x100',
+    '  i=i+1',
+    '}',
+    '}',
+  ];
+  const input = loop.join("\n");
+  writeFileSync(moduleFile,input);
+  const consumerBefore = await readCaller();
+  const fix = await cli(["fix",moduleFile,"--json"]);
+  const after = readFileSync(moduleFile,"utf8");
+  console.log(JSON.stringify({input,status:fix.status,after,localSvgEqual:compile(input).svg===compile(after).svg,
+    consumerBefore,consumerAfter:await readCaller()}));
+  for(const eol of ["\n","\r\n","\r","mixed"]) {
+    const lines = [loop[0],"let i = # lo","0","while i < # hi","2 {",loop[4],"  i=i+ # step","1","# tail", "}", "}"];
+    const s = lines.map((l,k)=>l+(k===lines.length-1?"":eol==="mixed"?k%2?"\r\n":"\n":eol)).join("");
+    const args = ["fix","-","-o","-"];
+    const r = await cli(args,s);
+    console.log(JSON.stringify({input:s,status:r.status,after:r.stdout,again:(await cli(args,r.stdout)).stdout===r.stdout}));
+  }
 } finally {
   rmSync(temp,{recursive:true,force:true});
 }

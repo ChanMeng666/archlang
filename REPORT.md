@@ -109,6 +109,59 @@ and last spans. Only comments guard that gap. `src/cli/commands-author.ts`
 concerns errors in the original plan, RM9.744 the while fix and RM9.750
 malformed UTF-8. This input is valid ASCII.
 
+### R2b · P1 · The default while fix can erase the same export
+
+Use the same caller, script and `describe` commands. Replace `parts.arch` with:
+
+```arch
+plan "P" {
+let i = 0
+component B() { column at (0,0) size 300x300 }
+while i < 2 {
+  column at (i*500,0) size 100x100
+  i=i+1
+}
+}
+```
+
+`fix parts.arch --json` exits 0 and leaves only the two-iteration
+`for i in 0..2` loop inside the plan. The caller goes from exit 0
+(`W_WHILE_DEPRECATED`) to exit 2 with the same three codes as R2.
+[The canonical shape](docs/language-reference.md#L995) requires the
+initializer “immediately before” the loop. One component stands between
+them. Keep the component or offer no edit. In `src/while-fix.ts`,
+`canonicalShapeAt` tests adjacency within the filtered body, and
+`buildCandidateEdit` replaces the whole source interval. Same failure
+class as R2, separate command. RM9.744 W1 covers comment loss, not the
+deleted export.
+
+### W1 · P2 · Existing RM9.744 W1 also affects interior comments
+
+The same script runs `fix - -o -` twice for each line ending.
+
+```arch
+plan "P" {
+let i = # lo
+0
+while i < # hi
+2 {
+  column at (i*500,0) size 100x100
+  i=i+ # step
+1
+# tail
+}
+}
+```
+
+On LF, CRLF, CR and mixed input the first pass exits 0, reducing four
+comments to zero. The second makes no further change. Actual LF output
+is `plan "P" {\nfor i in 0..2 {\n  column at (i*500,0) size 100x100\n}\n}`.
+Expect one copy of each marker or a refusal. `buildCandidateEdit` carries
+comments in gaps after the initializer and condition, skipping their
+interiors, the increment's interior and its footer. Only the tail is the
+card's original location, but its comment multiset criterion covers all
+four. Counted once as known.
+
 ## Formatter witnesses
 
 Run `node report/fmt.mjs`. For each input it runs `node dist/cli.js fmt - --json`
