@@ -289,7 +289,8 @@ not from Cloudflare; the unit tests exercise the version-keyed cache with an in-
 
 - After a push to `main` passes CI, `deploy-mcp` skips the build if it can verify that the bundle
   inputs are unchanged since the last comparable upload of a strict ancestor. The site job
-  is unchanged, and the two site Workers still have no script.
+  is unchanged. [ADR 0034](0034-playground-short-links.md) describes when each site Worker runs
+  its script.
 - The stdio server is unchanged in behaviour: `server.ts` reads the resources from disk and passes
   them, with the lazy link loader, to the shared registry. The tool set has one definition.
 - `compile` on the hosted server says png is unavailable in its own description; on npm it says

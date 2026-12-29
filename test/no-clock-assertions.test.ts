@@ -8,8 +8,8 @@
  * 2. Per-test timeouts above 120 s need an owner's exception in `SLOW_ALLOWED`, one row per file.
  *    The scan reads literal milliseconds and products. A scaled timeout option must show its
  *    upper bound at the property itself, as in `timeout: Math.min(120_000, ms)`. An opaque option
- *    counts as unbounded, including a shorthand property. The scan does not follow variables
- *    passed as positional arguments.
+ *    counts as unbounded, including a shorthand property. The scan checks literal keys and
+ *    direct or logical assignments. It does not resolve dynamic keys or positional variables.
  *
  * The scan derives the file set from the same globs as `vitest.config.ts`.
  */
@@ -188,12 +188,25 @@ function optionLimit(value: ts.Expression): number {
   return /^\d[\d_]*(?:\s*\*\s*\d[\d_]*)+$/.test(text) ? product(text) : Infinity;
 }
 
-/** Destructuring reads a timeout. A reporter's task results and initialization context are data too. */
-function readsTimeout(node: ts.ShorthandPropertyAssignment): boolean {
+/** Follow only the target pattern. A default value or a loop's iterable can still create options. */
+function destructuringTarget(obj: ts.ObjectLiteralExpression): boolean {
+  let part: ts.Node = obj;
+  for (;;) {
+    const parent: ts.Node = part.parent;
+    if (ts.isBinaryExpression(parent))
+      return parent.operatorToken.kind === ts.SyntaxKind.EqualsToken && parent.left === part;
+    if (ts.isForOfStatement(parent) || ts.isForInStatement(parent)) return parent.initializer === part;
+    if (ts.isPropertyAssignment(parent) && parent.initializer === part) part = parent.parent;
+    else if (ts.isArrayLiteralExpression(parent) || ts.isSpreadElement(parent)) part = parent;
+    else return false;
+  }
+}
+
+/** In slow-tests-reporter.test.ts the task factory returns a simulated result and onInit receives
+ * a simulated runner config. Both shorthands are reporter data. Neither sets a test limit. */
+function reporterData(node: ts.ShorthandPropertyAssignment): boolean {
   const obj = node.parent;
   const parent = obj.parent;
-  if (ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken && parent.left === obj)
-    return true;
   if (node.name.text === "timeout" && ts.isParenthesizedExpression(parent) && ts.isArrowFunction(parent.parent)) {
     return (
       obj.properties.some(
@@ -215,6 +228,25 @@ function readsTimeout(node: ts.ShorthandPropertyAssignment): boolean {
   );
 }
 
+function literalTimeout(key: ts.Node): boolean {
+  return ts.isStringLiteralLike(key) && isTimeout(key.text);
+}
+
+function writesTimeout(node: ts.BinaryExpression): boolean {
+  const op = node.operatorToken.kind;
+  if (
+    op !== ts.SyntaxKind.EqualsToken &&
+    op !== ts.SyntaxKind.QuestionQuestionEqualsToken &&
+    op !== ts.SyntaxKind.BarBarEqualsToken &&
+    op !== ts.SyntaxKind.AmpersandAmpersandEqualsToken
+  )
+    return false;
+  const target = node.left;
+  return ts.isPropertyAccessExpression(target)
+    ? isTimeout(target.name.text)
+    : ts.isElementAccessExpression(target) && literalTimeout(target.argumentExpression);
+}
+
 /** The timeout bounds (ms) above `limit`, including options whose maximum cannot be read. */
 function slowTimeouts(text: string, limit = 120_000): number[] {
   const out: number[] = [];
@@ -231,19 +263,13 @@ function slowTimeouts(text: string, limit = 120_000): number[] {
       let value: ts.Expression | undefined;
       if (ts.isPropertyAssignment(node)) {
         const key = node.name;
-        if (
+        const timeout =
           (ts.isIdentifier(key) && isTimeout(key.text) && options.has(key.getStart())) ||
-          (ts.isStringLiteral(key) && isTimeout(key.text))
-        )
-          value = node.initializer;
-      } else if (ts.isShorthandPropertyAssignment(node) && isTimeout(node.name.text) && !readsTimeout(node)) {
-        value = node.name;
-      } else if (
-        ts.isBinaryExpression(node) &&
-        node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-        ts.isPropertyAccessExpression(node.left) &&
-        isTimeout(node.left.name.text)
-      ) {
+          literalTimeout(ts.isComputedPropertyName(key) ? key.expression : key);
+        if (timeout && !destructuringTarget(node.parent)) value = node.initializer;
+      } else if (ts.isShorthandPropertyAssignment(node) && isTimeout(node.name.text)) {
+        if (!destructuringTarget(node.parent) && !reporterData(node)) value = node.name;
+      } else if (ts.isBinaryExpression(node) && writesTimeout(node)) {
         value = node.right;
       }
       if (value) {
@@ -299,11 +325,31 @@ describe("counts, not clocks", () => {
     expect(slowTimeouts("reporter.onInit({ config: { root, testTimeout } });")).toEqual([]);
   });
 
+  it("distinguishes destructuring targets from options created by defaults and iterables", () => {
+    expect(slowTimeouts("({ opts: { timeout } } = task);")).toEqual([]);
+    expect(slowTimeouts("for ({ timeout } of tasks) {}")).toEqual([]);
+    expect(slowTimeouts("for ({ timeout } in tasks) {}")).toEqual([]);
+    expect(slowTimeouts("for ({ opts: [{ timeout: ms, testTimeout }] } of tasks) {}")).toEqual([]);
+    expect(slowTimeouts("({ opts = { timeout } } = task);")).toEqual([Infinity]);
+    expect(slowTimeouts("for (const task of [{ timeout }]) {}")).toEqual([Infinity]);
+  });
+
   it("reads quoted timeout keys and checks the whole value, including the boundary", () => {
     expect(slowTimeouts('it("x", { "timeout": 120_001 }, run);')).toEqual([120_001]);
     expect(slowTimeouts("const opts = { 'timeout': 2 * 60_000 };")).toEqual([]);
     expect(slowTimeouts('vi.setConfig({ "testTimeout": ms });')).toEqual([Infinity]);
     expect(slowTimeouts('type Opts = { "timeout": number }; // { "timeout": ms }')).toEqual([]);
+  });
+
+  it("checks logical assignments and literal bracket keys without guessing dynamic keys", () => {
+    expect(slowTimeouts("options.timeout ??= 300_000;")).toEqual([300_000]);
+    expect(slowTimeouts('options["timeout"] = 300_000;')).toEqual([300_000]);
+    expect(slowTimeouts('const opts = { ["timeout"]: 300_000 };')).toEqual([300_000]);
+    expect(slowTimeouts('options["testTimeout"] ||= Math.min(120_001, ms);')).toEqual([120_001]);
+    expect(slowTimeouts('options["testTimeout"] ||= Math.min(120_000, ms);')).toEqual([]);
+    expect(slowTimeouts("options.timeout &&= ms;")).toEqual([Infinity]);
+    expect(slowTimeouts('const ms = options["timeout"] ?? 300_000;')).toEqual([]);
+    expect(slowTimeouts("const opts = { [timeout]: 300_000 }; opts[timeout] = 300_000;")).toEqual([]);
   });
 
   it("checks writes to a timeout property without counting a read or comparison", () => {
