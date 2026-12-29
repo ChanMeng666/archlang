@@ -33,6 +33,8 @@ export interface ExpectedWarning {
 export const expectedWarnings = new WeakMap<ResolvedPlan, readonly ExpectedWarning[]>();
 /** A whole-statement deletion would leave this element's prefix behind, even on a miss. */
 export const prefixedElements = new WeakSet<ResolvedElement>();
+/** Root names in use, and the authored names checked after furniture (including derived children). */
+export const furnitureNames = new WeakMap<ResolvedPlan, { taken: ReadonlySet<string>; later: readonly string[] }>();
 
 /**
  * A plugin's element the plugin froze or sealed, so it carries no `_plugin` mark (RM9.287): the

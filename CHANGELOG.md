@@ -45,10 +45,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   find its statement in **Source**, including inside a dashed demolition outline. At a
   crossing the first local wall on the clicked layer in drawing order wins.
 
+### Fixed
+
 - At a cased opening in a straight, axis-aligned wall, the `clearances` fact and the walk now
   limit the width to the longest span left by columns in the opening or within 1 mm of either face.
 
-- `W_SEAT_DRAWN_TWICE` withholds a deletion that could give a later chair the id of a column.
+- `W_SEAT_DRAWN_TWICE` withholds a deletion that could give a later chair the id of a column
+  or of an `open` clause in `walls from rooms`.
 
 - Standalone `lint()` and `archlang lint` now report a window or cased opening with no host
   when the compiler warns that it is off the wall.

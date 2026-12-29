@@ -340,7 +340,12 @@ export function chargeDerivedElements(
 /** Assign ids in registry order: explicit ids are checked for duplicates; missing
  *  ones get `<prefix>_<n>` numbered globally per kind, so auto-ids stay unique
  *  across component instances. */
-export function assignIds(entries: Entry[], registry: Registry, diagnostics: Diagnostic[]): void {
+export function assignIds(
+  entries: Entry[],
+  registry: Registry,
+  diagnostics: Diagnostic[],
+): { taken: ReadonlySet<string>; later: readonly string[] } | undefined {
+  let later: string[] | undefined;
   const seen = new Set<string>();
   // For "first declared here" (card AF1), only declarations in the compiled source: this diagnostic
   // carries no `file`, so neither may its related span. The earliest one of each id, and for each
@@ -357,6 +362,7 @@ export function assignIds(entries: Entry[], registry: Registry, diagnostics: Dia
         if (here) dups.push([d, provided, e]);
       }
       if (here && !(e && e.start <= here.start)) earliest.set(provided, here);
+      later?.push(provided);
       seen.add(provided);
       return provided;
     }
@@ -373,6 +379,8 @@ export function assignIds(entries: Entry[], registry: Registry, diagnostics: Dia
       e.idAuthored = Boolean(e.node.id);
       e.id = assignId(e.node.id, def.idPrefix(e.node), idx, e.node.span, e.file);
     }
+    // Capture the actual assignment order, including child names checked below.
+    if (def.kind === "furniture" && idx > 0) later = [];
   }
   // The ids a statement gives the elements it derives (`ElementDef.authoredChildIds`): checked
   // against every other id, after them, so a duplicate is reported on the later name.
@@ -390,6 +398,7 @@ export function assignIds(entries: Entry[], registry: Registry, diagnostics: Dia
     const o = e.start !== s ? e : prev;
     if (o && o.start !== s) d.relatedSpans = [{ span: o, message: `${o.start < s ? "first" : "also"} declared here` }];
   }
+  return later && { taken: seen, later };
 }
 
 /**

@@ -25,8 +25,7 @@ import {
   measureClear,
 } from "../../furniture-relation.js";
 import type { RFurniture } from "../../ir.js";
-import { BUILTIN_REGISTRY } from "../../registry.js";
-import { prefixedElements } from "../../ir/side-tables.js";
+import { furnitureNames, prefixedElements } from "../../ir/side-tables.js";
 import { wallRef } from "../../wall-ref.js";
 import type { LintContext, LintRule } from "../context.js";
 import type { Hosted } from "../element-phrases.js";
@@ -286,9 +285,9 @@ const boxesOverlap = (a: BBox, b: BBox): boolean =>
  * The fix deletes the seat's statement, offered only when that statement places this one piece
  * (not a loop, not a `place`d component) and nothing can name the seat: its id is not authored
  * (an authored id is a name `facing`, a `keep` or a hint may use) and no piece faces it or
- * a later auto-numbered piece in the same group. A possible collision with a later written
- * furniture id also withholds the edit. It is `maybe-incorrect`: drawing the place with a piece that draws no seat (a `table`) and keeping
- * the chairs is as good an answer.
+ * a later auto-numbered piece in the same group. A possible collision with an id checked
+ * later also withholds the edit. It is `maybe-incorrect`: drawing the place with a piece that
+ * draws no seat (a `table`) and keeping the chairs is as good an answer.
  */
 export const seatDrawnTwice: LintRule = {
   name: "seat-drawn-twice",
@@ -340,7 +339,7 @@ export const seatDrawnTwice: LintRule = {
     // A caller can accept several deletions together. Bound each automatic number by
     // removing every eligible earlier seat, before testing which actually overlap.
     const ranges = new Map<string, { low: number; high: number; index: number }[]>();
-    let taken: Set<string> | undefined;
+    const names = furnitureNames.get(ctx.ir);
     let lastTarget = -1;
     let lastConflict = -1;
     let ordinal = 0;
@@ -353,11 +352,7 @@ export const seatDrawnTwice: LintRule = {
       if (!prior) return;
       if (id.endsWith("_")) {
         // A trailing underscore is reachable only if the shorter name was taken.
-        if (!taken) {
-          if (!pairs.take(pairReads(ctx.ir.elements.length))) return;
-          taken = new Set(ctx.ir.elements.map((e) => e.id));
-        }
-        if (!taken.has(id.slice(0, -1))) return;
+        if (names && !names.taken.has(id.slice(0, -1))) return;
       }
       const number = Number(suffix[1]);
       // Both ends are nondecreasing. Only the last range starting at or below
@@ -395,21 +390,12 @@ export const seatDrawnTwice: LintRule = {
       )
         removable++;
     }
-    // assignIds visits kinds in registry order. A column can therefore claim the
-    // shifted name even when written first. Earlier kinds merely force a suffix.
-    if (ranges.size && !pairs.stop) {
-      const { order } = ctx.runtime?.registry ?? BUILTIN_REGISTRY;
-      if (pairs.take(pairReads(2 * order.length + ctx.ir.elements.length))) {
-        const later = new Set<string>();
-        let after = false;
-        for (const def of order) {
-          if (after) later.add(def.kind);
-          if (def.kind === "furniture") after = true;
-        }
-        for (const e of ctx.ir.elements) {
-          if (e._instance === undefined && later.has(e.kind)) checkName(e.id);
-          if (pairs.stop) break;
-        }
+    // Earlier claims only force a suffix. Later explicit claims, including
+    // `walls from rooms { open id=... }`, would instead fail compilation.
+    if (ranges.size && names && !pairs.stop && pairs.take(pairReads(names.later.length))) {
+      for (const id of names.later) {
+        checkName(id);
+        if (pairs.stop) break;
       }
     }
     if (pairs.stop) {
