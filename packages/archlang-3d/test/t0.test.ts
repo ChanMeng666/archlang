@@ -1196,7 +1196,7 @@ describe("V5, V6: the catalogue's names", () => {
   const tableEnd = src.indexOf("\n} as const satisfies", tableStart);
   if (tableStart < 0 || tableEnd < 0) throw new Error("cannot find DRAW_BY_FAMILY in the core source");
   const table = src.slice(tableStart, tableEnd);
-  const row = /^  ([a-z0-9_]+): \[\w+, M\("[a-z0-9_]+"(?:, "[a-z0-9_]+")?\)((?:, "[a-z0-9_]+")*)\],\r?$/gm;
+  const row = /^ {2}([a-z0-9_]+): \[\w+, M\("[a-z0-9_]+"(?:, "[a-z0-9_]+")?\)((?:, "[a-z0-9_]+")*)\],\r?$/gm;
   const rows = [...table.matchAll(row)].map((m) => [
     m[1] as string,
     ...[...(m[2] as string).matchAll(/"([a-z0-9_]+)"/g)].map((w) => w[1] as string),
