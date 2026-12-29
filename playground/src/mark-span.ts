@@ -1,5 +1,5 @@
 /**
- * Which statement the caret names (card RM9.64): the span, out of the drawing's `data-span`s
+ * Which statement the caret names (card RM9.64): the span, out of the wall paths and the drawing's `data-span`s
  * (`compile(…, { annotate: true })`), that the editor marks and the drawing outlines. Pure, so it is
  * tested without a browser (`playground/test/mark-span.test.ts`); source-mark.ts runs it in the editor.
  *
@@ -35,27 +35,33 @@ export function commentStart(text: string): number {
  * strings; repeats allowed), or null.
  *
  * Null when `stale` (the drawing is not of the text in the editor, so its spans do not index it), on
- * a blank line, on a comment or in the comment after a statement. A caret in the line's indentation
+ * a blank line or in a comment, except inside a wall (every line between its braces counts).
+ * A caret in the line's indentation
  * or after its last character counts as on its first or last character, so a click in the margin of
  * a line names that line's statement. Otherwise the innermost span that holds the caret (start and
  * end inclusive, so a caret just after a statement is on it): the shortest, and of two equally short
  * the later one, the statement the caret is at the start of.
  */
-export function spanAtCaret(caret: number, line: CaretLine, spans: Iterable<string>, stale: boolean): string | null {
+export function spanAtCaret(
+  caret: number,
+  line: CaretLine,
+  spans: Iterable<string>,
+  stale: boolean,
+  walls?: ReadonlySet<string>,
+): string | null {
   if (stale) return null;
   const { text, from } = line;
   const hash = commentStart(text);
   const code = hash < 0 ? text : text.slice(0, hash);
   const first = code.search(/\S/);
-  if (first < 0) return null; // blank, or a comment line
   const last = code.trimEnd().length;
   const at = caret - from;
-  if (hash >= 0 && at > hash) return null; // in the comment after a statement
-  const pos = from + Math.min(Math.max(at, first), last);
+  const commentOrBlank = first < 0 || (hash >= 0 && at > hash);
+  const pos = commentOrBlank ? caret : from + Math.min(Math.max(at, first), last);
   let best: string | null = null;
   let bestStart = 0;
   let bestLen = Infinity;
-  for (const span of spans) {
+  for (const span of commentOrBlank ? (walls ?? []) : spans) {
     const [start, end] = spanRange(span);
     if (!(start <= pos && pos <= end)) continue;
     const len = end - start;

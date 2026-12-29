@@ -24,6 +24,7 @@ export interface SourceMarkCtx {
   drawing: (text: string) => Element | null;
   /** Only local spans can name a statement under this editor's caret. */
   spanOf: (shape: Element) => string | null;
+  wallSpans: () => Set<string>;
   /** The statement now marked (null: none): the page outlines what it drew. Told on every change. */
   setMark: (span: string | null) => void;
 }
@@ -69,24 +70,25 @@ export function mountSourceMark(view: EditorView, ctx: SourceMarkCtx): SourceMar
   let pinned: string | null = null;
   /** A click revealed a statement while the editor was off screen: centre it once it is on. */
   let centreLater = false;
-  let cached: { svg: Element; spans: string[] } | undefined;
+  let cached: { svg: Element; spans: Set<string>; walls: Set<string> } | undefined;
   /** The distinct spans of the drawing, while it indexes `doc`; else null. */
-  const spansNow = (doc: Text = view.state.doc): string[] | null => {
+  const spansNow = (doc: Text = view.state.doc) => {
     const svg = ctx.drawing(doc.toString());
     if (!svg) return null;
     if (cached?.svg !== svg) {
-      const spans = new Set<string>();
+      const walls = ctx.wallSpans();
+      const spans = new Set(walls);
       for (const el of svg.querySelectorAll("[data-span]")) {
         const span = ctx.spanOf(el);
         if (span) spans.add(span);
       }
-      cached = { svg, spans: [...spans] };
+      cached = { svg, spans, walls };
     }
-    return cached.spans;
+    return cached;
   };
   const atCaret = (doc: Text, head: number): string | null => {
-    const spans = spansNow(doc);
-    return spanAtCaret(head, doc.lineAt(head), spans ?? [], spans === null);
+    const page = spansNow(doc);
+    return spanAtCaret(head, doc.lineAt(head), page?.spans ?? [], page === null, page?.walls);
   };
   const shown = () => view.dom.getClientRects().length > 0;
   const centre = (pos: number) =>
@@ -117,9 +119,9 @@ export function mountSourceMark(view: EditorView, ctx: SourceMarkCtx): SourceMar
   const stage = document.querySelector(".pz-stage");
   if (stage)
     new MutationObserver(() => {
-      const spans = spansNow();
+      const page = spansNow();
       const span =
-        pinned !== null && spans?.includes(pinned) ? pinned : atCaret(view.state.doc, view.state.selection.main.head);
+        pinned !== null && page?.spans.has(pinned) ? pinned : atCaret(view.state.doc, view.state.selection.main.head);
       view.dispatch({ effects: setMark.of(span) });
     }).observe(stage, { childList: true });
 

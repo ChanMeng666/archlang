@@ -20,12 +20,16 @@
  * as `compiler.ts` and `press-core.ts` are. Add a name here and to `src/lint-path.ts` together.
  */
 import { lint } from "archlang";
+import { wallPaths } from "./wall-paths.js";
 
 export { lint } from "archlang";
 
 /** Where this module publishes `lint` for a module that loads it by URL (the compile worker). */
 export const LINT_KEY = "__archlangLint";
 (globalThis as Record<string, unknown>)[LINT_KEY] = lint;
+// The same editor-only job needs the resolved walls. Keep this beside lint so
+// the worker can reuse its resolution without a static import on the view path.
+(globalThis as Record<string, unknown>).__archlangWallPaths = wallPaths;
 
 /** This module's own URL: the compile worker imports `lint` from it. */
 export const LINT_URL = import.meta.url;

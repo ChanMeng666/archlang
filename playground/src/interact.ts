@@ -166,7 +166,7 @@ interface InteractOpts {
   stage: HTMLElement;
   getRooms: () => readonly PreviewRoom[];
   /** A click needs the shape's identity as well as its span (different files can share offsets). */
-  pick: (shape: Element) => void;
+  pick: (shape: Element | DOMPoint) => void;
   /** A click on the drawing: the room under it, or `null` off every room (the facts card). */
   onRoomClick: (room: PreviewRoom | null) => void;
 }
@@ -240,8 +240,11 @@ export function mountInteract({ viewport, stage, getRooms, pick, onRoomClick }: 
     // Playwright spec caught it (`panels.spec.ts`). `elementFromPoint` is
     // capture-independent, and `.room-tip` is `pointer-events: none`, so the
     // tooltip can never shadow the drawing.
-    const shape = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-span]");
+    const hit = document.elementFromPoint(e.clientX, e.clientY);
+    const shape = hit?.closest("[data-span]");
     onRoomClick(u && roomAt(u));
     if (shape) pick(shape);
+    // Only real wall ink, never a door, window, room or a hole in the joined fill.
+    else if (u && hit?.closest("#A-WALL, #A-WALL-LOAD-MARK")) pick(u);
   });
 }

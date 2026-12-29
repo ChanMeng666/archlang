@@ -5,6 +5,8 @@
  * source-mark.ts), never on a visit that only looks: main.ts keeps the calls, not the code.
  */
 import { hasImport } from "./mark-span.js";
+import { wallAt, wallOverlay } from "./wall-overlay.js";
+import type { WallPath } from "./wall-paths.js";
 
 /** A drawing with imports needs the compiler's per-shape check as well as the usual text match. */
 export const marksIndex = (drawn: string | undefined, doc: string, local?: Map<string, string>): boolean =>
@@ -15,6 +17,8 @@ export interface MarkCtx {
   drawnSrc: () => string | undefined;
   /** Local ids and spans on the storey being shown, when the plan imports. */
   localSpans: () => Map<string, string> | undefined;
+  /** The visible storey and, on an editor render, its walls from the worker. */
+  wallPage: () => { level: number | null; walls?: WallPath[] };
   /** The plan's text now: the editor's, or the page's while there is no editor. */
   currentSource: () => string;
 }
@@ -23,7 +27,9 @@ export interface Marks {
   /** Mark a statement of the drawing on screen (null: none): the editor's caret. */
   set(span: string | null): void;
   /** A shape was clicked: mark its statement, and reveal it in the editor once there is one. */
-  pick(shape: Element): void;
+  pick(shape: Element | DOMPoint): void;
+  /** Local wall statements on this page, absent from the sheet's data-span attributes. */
+  wallSpans(): Set<string>;
   /** The shape's span if it belongs to this source file. */
   spanOf(shape: Element): string | null;
   /** How the editor reveals a picked statement (edit-mode.ts). */
@@ -44,10 +50,19 @@ let one: Marks | undefined;
 /** The page's one mark (made on the first call, with the first call's `ctx`). */
 export const marks = (ctx: MarkCtx): Marks => (one ??= create(ctx));
 
-function create({ drawnSrc, currentSource, localSpans }: MarkCtx): Marks {
+function create({ drawnSrc, currentSource, localSpans, wallPage }: MarkCtx): Marks {
   // The pan/zoom stage that holds the drawing, and its viewport (index.html).
   const stage = document.querySelector<HTMLElement>(".pz-stage")!;
   const viewport = document.querySelector<HTMLElement>(".pz-viewport")!;
+  const paintWalls = wallOverlay(stage);
+  // Before Source opens there has been no editor job. Only a click on a wall
+  // needs the resolver then, including on the plan built into the HTML.
+  let clicked: { source: string; level: number | null; paths: WallPath[] } | undefined;
+  const walls = () => {
+    const { level, walls } = wallPage();
+    return walls ?? (clicked && clicked.source === drawnSrc() && clicked.level === level ? clicked.paths : undefined);
+  };
+  let selection = 0;
   let span: string | null = null;
   let src: string | undefined;
   let reveal: ((span: string) => void) | undefined;
@@ -82,7 +97,9 @@ function create({ drawnSrc, currentSource, localSpans }: MarkCtx): Marks {
       src = undefined;
     }
     for (const el of stage.querySelectorAll(".pg-mark")) el.classList.remove("pg-mark");
-    if (span !== null && marksIndex(drawnSrc(), src!, localSpans())) {
+    const live = span !== null && marksIndex(drawnSrc(), src!, localSpans());
+    paintWalls(walls(), live ? span : null);
+    if (live) {
       for (const el of stage.querySelectorAll(`[data-span="${span}"]`)) {
         if (spanOf(el)) el.classList.add("pg-mark");
       }
@@ -92,19 +109,38 @@ function create({ drawnSrc, currentSource, localSpans }: MarkCtx): Marks {
   // A new drawing on the stage (a render, a storey, Paths; viewer.ts swaps the stage's child).
   new MutationObserver(paint).observe(stage, { childList: true });
   const set = (s: string | null) => {
+    selection++;
     span = s;
     src = drawnSrc();
     paint();
   };
+  const choose = (s: string | null) => {
+    if (!s) return;
+    set(s);
+    reveal?.(s);
+  };
   return {
     set,
     spanOf,
+    wallSpans: () => new Set(walls()?.map((w) => w.span)),
     pick(shape) {
-      // Reject a library offset before it can move a live caret or be held for later.
-      const s = spanOf(shape);
-      if (!s) return;
-      set(s);
-      reveal?.(s);
+      if (shape instanceof Element) return choose(spanOf(shape));
+      const source = drawnSrc();
+      if (source === undefined || source !== currentSource()) return;
+      const paths = walls();
+      if (paths) return choose(wallAt(paths, shape));
+      const { level } = wallPage();
+      const ticket = ++selection;
+      void Promise.all([import("./wall-paths.js"), import("./lib-world.js")]).then(
+        ([{ wallPaths }, { worldFor }]) => {
+          if (ticket !== selection || level !== wallPage().level || source !== drawnSrc() || source !== currentSource())
+            return;
+          const paths = wallPaths(source, worldFor(source)).get(level) ?? [];
+          clicked = { source, level, paths };
+          choose(wallAt(paths, shape));
+        },
+        () => undefined, // as for a shape, a failed chunk load leaves the selection alone
+      );
     },
     revealWith(r) {
       reveal = r;

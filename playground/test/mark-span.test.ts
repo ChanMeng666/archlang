@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { compile } from "archlang";
+import { compile, describe as facts } from "archlang";
+import { loadLint, runCompileJob } from "../src/compile-worker.js";
+import { wallPaths } from "../src/wall-paths.js";
 import { marksIndex } from "../src/mark-live.js";
 import {
   type CaretLine,
@@ -81,9 +83,14 @@ describe("spanAtCaret: the statement under the caret", () => {
     expect(markAt(PLAN, spans, blank)).toBeNull();
   });
 
-  it("names nothing for a statement that draws no annotated shape (a wall)", () => {
-    expect(markAt(PLAN, spans, after(PLAN, "wall exterior", 3))).toBeNull();
-    expect(markAt(PLAN, spans, after(PLAN, "units mm", 2))).toBeNull();
+  it("names the wall from its centreline even though the merged SVG has no such span", () => {
+    const wall = wallPaths(PLAN, {}).get(null)!;
+    const statement = "wall exterior thickness 150 { (0,0) (6000,0) (6000,4000) (0,4000) close }";
+    expect(wall).toEqual([{ span: expect.any(String), thickness: 150, d: "M0 0L6000 0L6000 4000L0 4000Z" }]);
+    expect(spans).not.toContain(wall[0].span);
+    const all = [...spans, wall[0].span];
+    expect(textOf(PLAN, markAt(PLAN, all, after(PLAN, "wall exterior", 3)))).toBe(statement);
+    expect(markAt(PLAN, all, after(PLAN, "units mm", 2))).toBeNull();
   });
 
   it("names nothing while the drawing is stale", () => {
@@ -137,6 +144,23 @@ describe("storeys: one statement, one storey", () => {
   const pageSpans = (level: number) => [
     ...new Set([...r.pages!.find((p) => p.level === level)!.svg.matchAll(/data-span="(\d+:\d+)"/g)].map((m) => m[1]!)),
   ];
+
+  it("keeps identical walls on different storeys separate", () => {
+    expect(r.errors).toEqual([]);
+    const pages = wallPaths(LEVELS, {});
+    expect([...pages.keys()]).toEqual([1, 2]);
+    const first = LEVELS.indexOf("wall exterior");
+    const second = LEVELS.lastIndexOf("wall exterior");
+    for (const [level, here, away] of [
+      [1, first, second],
+      [2, second, first],
+    ]) {
+      const spans = pages.get(level)!.map((w) => w.span);
+      expect(spans).toHaveLength(1);
+      expect(markAt(LEVELS, spans, here)).toBe(spans[0]);
+      expect(markAt(LEVELS, spans, away)).toBeNull();
+    }
+  });
 
   it("a room with the same id on two storeys is two statements: the caret names only its own", () => {
     const first = LEVELS.indexOf('room id=a at (0,0) size 4000x3000 label "A"');
@@ -227,5 +251,128 @@ describe("spanInText: a span of the drawn text, in the editor's positions", () =
   it("refuses a text that differs by more than its line endings: never another statement", () => {
     expect(spanInText("10:20", CRLF, `${LF} `)).toBeNull();
     expect(spanInText("10:20", PLAN, PLAN.replace("sofa", "sofas"))).toBeNull();
+  });
+});
+
+describe("wall statements on the drawing (RM9.692)", () => {
+  function paths(body: string) {
+    const source = `plan "壁 🏠" { units mm\n  ${body}\n}`;
+    expect(compile(source, { annotate: true }).errors).toEqual([]);
+    return wallPaths(source, {})
+      .get(null)!
+      .map(({ span, ...wall }) => ({ ...wall, statement: textOf(source, span) }));
+  }
+
+  it("includes every line inside the braces, even a comment or blank line, but no trailing comment", () => {
+    const stmt = `wall exterior thickness 120 {
+    (0,0) (2000,1000)  # diagonal
+    # top
+
+    arc (4000,1000) radius 1000 cw
+    (4000,4000) close
+  }`;
+    const src = `plan "壁 🏠" { units mm\n  ${stmt} # outside\n}`;
+    expect(paths(stmt)).toEqual([
+      { statement: stmt, d: "M0 0L2000 1000A1000 1000 0 0 1 4000 1000L4000 4000Z", thickness: 120 },
+    ]);
+    const walls = new Set(
+      wallPaths(src, {})
+        .get(null)!
+        .map((w) => w.span),
+    );
+    const all = [...spansOf(src), ...walls];
+    const pick = (p: number, stale = false) => spanAtCaret(p, lineAt(src, p), all, stale, walls);
+    const start = after(src, stmt);
+    for (let pos = start - 2; pos <= start + stmt.length; pos++) {
+      expect(textOf(src, pick(pos)), `at ${pos}`).toBe(stmt);
+      expect(pick(pos, true)).toBeNull();
+    }
+    expect(pick(after(src, "outside"))).toBeNull();
+  });
+
+  it("carries both placed copies and reverses a major arc's sweep only for the mirror", () => {
+    const statement = "wall exterior thickness 200 { (0,0) arc (2000,0) radius 2000 cw major }";
+    expect(
+      paths(`component zig() { ${statement} }
+  place zig() as a at (0,0) rotate 90
+  place zig() as b at (9000,0) mirror x`),
+    ).toEqual([
+      { statement, thickness: 200, d: "M0 0A2000 2000 0 1 1 0 2000" },
+      { statement, thickness: 200, d: "M9000 0A2000 2000 0 1 0 7000 0" },
+    ]);
+  });
+
+  it("keeps every loop iteration and the dashed wall in drawing order, without closing open runs", () => {
+    const statement = "wall partition thickness 100 { (i*1000, 0) (i*1000, 2000) }";
+    const gone = "wall partition thickness 150 status demolish { (0,3000) (3000,3000) }";
+    expect(paths(`for i in 0..3 { ${statement} }\n  ${gone}`)).toEqual([
+      { statement, thickness: 100, d: "M0 0L0 2000" },
+      { statement, thickness: 100, d: "M1000 0L1000 2000" },
+      { statement, thickness: 100, d: "M2000 0L2000 2000" },
+      { statement: gone, thickness: 150, d: "M0 3000L3000 3000" },
+    ]);
+  });
+
+  it("maps the outer ring, courtyard ring and each partition back to the generator", () => {
+    const statement = "walls from rooms exterior 200 partition 100";
+    expect(
+      paths(`room id=a at (0,0) size 6000x2000 label ""
+  room id=b at (0,2000) size 2000x2000 label "同"
+  room id=c at (4000,2000) size 2000x2000 label "同"
+  room id=d at (0,4000) size 6000x2000
+  outdoor id=court patio at (2000,2000) size 2000x2000
+  ${statement}`),
+    ).toEqual([
+      { statement, thickness: 200, d: "M0 0L6000 0L6000 6000L0 6000Z" },
+      { statement, thickness: 200, d: "M2000 2000L2000 4000L4000 4000L4000 2000Z" },
+      { statement, thickness: 100, d: "M0 2000L2000 2000" },
+      { statement, thickness: 100, d: "M4000 2000L6000 2000" },
+      { statement, thickness: 100, d: "M0 4000L2000 4000" },
+      { statement, thickness: 100, d: "M4000 4000L6000 4000" },
+    ]);
+  });
+
+  it("does not invent a wall where open between leaves no solid", () => {
+    const statement = "walls from rooms exterior 200 partition 100 { open between a and b }";
+    expect(
+      paths(`room id=a at (0,0) size 4000x3000
+  room id=b at (4000,0) size 3000x3000
+  ${statement}`),
+    ).toEqual([{ statement, thickness: 200, d: "M0 0L7000 0L7000 3000L0 3000Z" }]);
+  });
+
+  it("the worker sends only local paths even at a library span collision, and only with the editor", async () => {
+    await loadLint(new URL("../src/lint-core.ts", import.meta.url).href);
+    const statement = "wall exterior thickness 200 { (0,0) (4000,0) }";
+    const head = 'plan "Local" { units mm import "kit.arch": box ';
+    const kit = 'plan "Kit" { units mm component box() { ';
+    const source = `${head}${statement}
+      place box() as a at (0,2000)
+      place box() as b at (8000,2000) mirror x }`;
+    const files = { "kit.arch": `${kit.padEnd(head.length)}${statement} } }` };
+    expect(files["kit.arch"].indexOf(statement)).toBe(source.indexOf(statement));
+    const req = { seq: 1, theme: "", accessible: false, paths: false, source, files };
+    const viewed = runCompileJob({ ...req, lintProfile: null });
+    const edited = runCompileJob({ ...req, lintProfile: "" });
+    expect(edited.errors).toEqual([]);
+    expect(viewed.walls).toBeUndefined();
+    expect(edited.svg).toBe(viewed.svg);
+    expect(edited.svg).toContain('id="A-WALL"');
+    expect(structuredClone(edited.walls)?.get(null)).toEqual([
+      { span: `${head.length}:${head.length + statement.length}`, thickness: 200, d: "M0 0L4000 0" },
+    ]);
+  });
+
+  it("leaves both compiler SVGs and default facts byte-identical", () => {
+    const read = () => [
+      compile(PLAN, { noCache: true }).svg,
+      compile(PLAN, { noCache: true, annotate: true, accessible: true }).svg,
+      JSON.stringify(facts(PLAN)),
+    ];
+    const before = read();
+    expect(before[0]).toContain('id="A-WALL"');
+    expect(before[1]).toContain('role="button"');
+    expect(wallPaths(PLAN, {}).get(null)).toHaveLength(1);
+    expect(read()).toEqual(before);
   });
 });

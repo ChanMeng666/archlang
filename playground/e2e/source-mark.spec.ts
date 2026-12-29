@@ -547,3 +547,131 @@ test.describe("the marked statement in view mode (RM9.64)", () => {
     await expect(marked(page)).toHaveCount(0);
   });
 });
+
+const CROSSING = `plan "Crossing" {
+  units mm
+  wall exterior thickness 200 { (0,2000) (6000,2000) }
+  wall partition thickness 200 {
+    (3000,0)
+    (3000,4000)
+  }
+  window at (1000,2000) width 800 wall exterior
+}`;
+
+/** Click plan millimetres with a real pointer, including pointer capture during pan/zoom. */
+async function clickPlan(page: Page, x: number, y: number) {
+  const point = await page.locator(".pz-stage svg").evaluate(
+    (el, [x, y]) => {
+      const p = new DOMPoint(x, y).matrixTransform((el as SVGSVGElement).getScreenCTM()!);
+      return { x: p.x, y: p.y };
+    },
+    [x, y],
+  );
+  await page.mouse.click(point.x, point.y);
+}
+
+test.describe("wall selection (RM9.692)", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+  });
+
+  test("a multiline wall stays aligned without changing the accessible sheet or intercepting clicks", async ({
+    page,
+  }) => {
+    await gotoEdit(page, await shareHash(CROSSING));
+    await openMore(page);
+    await page.locator("#accessible").check();
+    await page.keyboard.press("Escape");
+    const sheet = page.locator(".pz-stage svg");
+    await expect(sheet).toHaveAttribute("role", "img");
+    const before = await sheet.innerHTML();
+    const viewport = page.locator(".pz-viewport");
+    const reading = await viewport.ariaSnapshot();
+    await page.locator(".cm-line").filter({ hasText: "(3000,0)" }).click();
+    await expect(band(page)).toHaveCount(4);
+    const layer = page.locator(".pg-wall-mark");
+    await expect(layer).toBeVisible();
+    await expect(layer).toHaveAttribute("aria-hidden", "true");
+    await expect(layer).toHaveCSS("pointer-events", "none");
+    await expect(layer.locator("[role],[tabindex]")).toHaveCount(0);
+    expect(await viewport.ariaSnapshot()).toBe(reading);
+    expect(await sheet.innerHTML()).toBe(before);
+    await expect(layer.locator("path").last()).toHaveAttribute("d", "M3000 0L3000 4000");
+    for (const zoom of ["in", "fit"]) {
+      await page.locator(`[data-pz="${zoom}"]`).click();
+      await expect
+        .poll(() =>
+          viewport.evaluate((el) => {
+            const matrix = (selector: string) => {
+              const { a, d, e, f } = el.querySelector<SVGSVGElement>(selector)!.getScreenCTM()!;
+              return [a, d, e, f];
+            };
+            const expected = matrix(".pz-stage svg");
+            return matrix(".pg-wall-mark").every((v, i) => Math.abs(v - expected[i]) < 0.01);
+          }),
+        )
+        .toBe(true);
+    }
+    // A crossing chooses the first local wall even with the other one selected.
+    await clickPlan(page, 3000, 2000);
+    await expect(page.locator(".cm-activeLine")).toContainText("wall exterior");
+    await expect(layer.locator("path").last()).toHaveAttribute("d", "M0 2000L6000 2000");
+    await clickPlan(page, 1000, 2000);
+    await expect(band(page)).toContainText("window at");
+    await expect(layer).toHaveCount(0);
+    await clickPlan(page, 3000, 3100);
+    await expect(page.locator(".cm-activeLine")).toContainText("wall partition");
+    await expect(layer).toBeVisible();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" (((");
+    await expect(page.locator("html[data-stale]")).toHaveCount(1);
+    await expect(layer).toHaveCount(0);
+    await clickPlan(page, 3000, 2000);
+    await expect(page.locator(".cm-activeLine")).toContainText("wall partition");
+    await expect(band(page)).toHaveCount(0);
+    await expect(layer).toHaveCount(0);
+  });
+
+  test("a wall picked before Source opens is revealed there, including over CRLF", async ({ page }) => {
+    await page.goto(`/${await shareHash(CROSSING.replaceAll("\n", "\r\n"))}`);
+    await waitForPlan(page);
+    await clickPlan(page, 3000, 2000);
+    await expect(page.locator(".pg-wall-mark")).toBeVisible();
+    await expect(page.locator(".cm-content")).toHaveCount(0);
+    await page.locator("#sourceToggle").click();
+    await waitForPlan(page);
+    await expect(band(page)).toContainText("wall exterior");
+    await expect(page.locator(".pg-wall-mark")).toBeVisible();
+  });
+
+  test("a curved wall is picked on its arc and marked only on its own storey", async ({ page }) => {
+    const ring = "wall exterior thickness 200 { (0,0) (6000,0) (6000,5000) (0,5000) close }";
+    const arc = "wall partition thickness 200 { (1000,3000) arc (5000,3000) radius 2000 cw }";
+    await gotoEdit(
+      page,
+      await shareHash(`plan "Arc" {
+  units mm
+  level 1 { ${ring} }
+  level 2 {
+    ${ring}
+    ${arc}
+  }
+}`),
+    );
+    const storeys = page.locator("#storeys button");
+    await storeys.nth(1).click();
+    await waitForPlan(page);
+    await clickPlan(page, 3000, 1000);
+    const body = page.locator(".pg-wall-mark path").last();
+    await expect(body).toHaveAttribute("d", "M1000 3000A2000 2000 0 0 1 5000 3000");
+    await expect(band(page)).toContainText(arc);
+    await storeys.first().click();
+    await waitForPlan(page);
+    await expect(body).toHaveCount(0);
+    await expect(band(page)).toHaveCount(0);
+    await storeys.nth(1).click();
+    await waitForPlan(page);
+    await expect(body).toBeVisible();
+    await expect(band(page)).toContainText(arc);
+  });
+});

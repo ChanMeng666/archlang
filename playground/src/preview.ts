@@ -86,8 +86,8 @@ interface PreviewOpts {
   roomSource: (shape: Element) => RoomSource;
   /** Move the editor caret to a UTF-16 source offset (a room card's Jump to source). */
   jumpToOffset: (offset: number) => void;
-  /** A click on a drawn shape, with its id, kind and span (card RM9.64). */
-  pick: (shape: Element) => void;
+  /** A click on an annotated shape, or a plan point on the merged wall layer. */
+  pick: (shape: Element | DOMPoint) => void;
   /** Re-render the preview when the "Paths" overlay toggle flips. */
   onPathsChange: () => void;
 }
