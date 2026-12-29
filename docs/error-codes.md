@@ -87,7 +87,7 @@ Errors can never be expected.
 | [`E_INSTANCE_NO_TRANSFORM`](#e_instance_no_transform) | error | A plugin element inside a `place`d component has no `transform()`. |
 | [`E_INTENT_FIXTURE_COUNT`](#e_intent_fixture_count) | error | A room the brief counts fixtures in holds too many or too few. |
 | [`E_INTENT_GROSS_AREA`](#e_intent_gross_area) | error | The plan's gross internal area is outside the brief's band. |
-| [`E_INTENT_INFEASIBLE`](#e_intent_infeasible) | error | The brief's numbers cannot all hold, whatever the plan. |
+| [`E_INTENT_INFEASIBLE`](#e_intent_infeasible) | error | The brief's area limits conflict under the plan's floor accounting. |
 | [`E_INTENT_NOT_ADJACENT`](#e_intent_not_adjacent) | error | Two rooms the brief wants adjacent share no interior door. |
 | [`E_INTENT_NO_DOOR`](#e_intent_no_door) | error | The plan has no modeled entrance, so `reachable` cannot hold. |
 | [`E_INTENT_NO_SITE`](#e_intent_no_site) | error | An intent asserts a SYMBOLIC window facing against a plan with no `site`. |
@@ -1508,11 +1508,11 @@ furniture wc against r_bath.top offset 1400 in r_bath
 
 ## E_INTENT_INFEASIBLE
 
-*error* — The brief's numbers cannot all hold, whatever the plan.
+*error* — The brief's area limits conflict under the plan's floor accounting.
 
-**Cause.** Before any plan is judged, `validateIntent` adds up the intent contract's own numbers: the per-room area floors of concepts no single room can serve together (each times its `count.min`) against the `totalAreaM2` ceiling, or a floor above a ceiling on the same rooms. When the sum provably passes the ceiling, no plan can pass every gating assertion, and the message states the sum term by term. It is reported only with that arithmetic: a contract it cannot prove impossible gets no such error. The band misses it causes are still listed after it.
+**Cause.** The message shows which minimum exceeds a ceiling. Adding several rooms assumes non-overlapping floors. With a reported overlap, only a single room's minimum can prove a conflict with the total area cap. A lower bound above an upper bound on the same scope also conflicts.
 
-**Fix.** Relax one of the numbers the message names (ask whoever wrote the brief which one gives); no edit to the plan clears it. Gating tier: listed first, and the plan already fails `validateIntent`'s `ok`.
+**Fix.** Ask the brief's author which limit can change. A sum over several rooms assumes non-overlapping floors. This gating error appears before the individual misses.
 
 ```arch static
 # intent: 3 bedrooms of at least 12 m², a living room of at least 10 m², at most 40 m² in all

@@ -256,7 +256,7 @@ describe("archlang mcp server", () => {
     expect(block.violations[0]).toEqual({
       code: "E_INTENT_INFEASIBLE",
       message:
-        'intent /roomsInclude/0/areaM2 + /roomsInclude/0/count + /totalAreaM2: no plan can meet these numbers together: 3 "bedroom" × at least 12 m² = 36 m² of rooms, above the total floor area of at most 30 m² (/totalAreaM2)',
+        'intent /roomsInclude/0/areaM2 + /roomsInclude/0/count + /totalAreaM2: no plan with non-overlapping rooms can meet these numbers together: 3 "bedroom" × at least 12 m² = 36 m² of rooms, above the total floor area of at most 30 m² (/totalAreaM2)',
       gate: true,
     });
     expect(block.feedback[0]).toMatch(/^Relax one of: /);

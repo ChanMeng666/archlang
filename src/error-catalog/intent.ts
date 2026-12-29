@@ -15,9 +15,9 @@ export const INTENT_ENTRIES = defineEntries({
     '# brief says "about 70 m²" (band 63–77); the shell encloses 9600 × 6400 = 61.44 m² inside its inner faces',
   ),
   E_INTENT_INFEASIBLE: e(
-    "The brief's numbers cannot all hold, whatever the plan.",
-    "Before any plan is judged, `validateIntent` adds up the intent contract's own numbers: the per-room area floors of concepts no single room can serve together (each times its `count.min`) against the `totalAreaM2` ceiling, or a floor above a ceiling on the same rooms. When the sum provably passes the ceiling, no plan can pass every gating assertion, and the message states the sum term by term. It is reported only with that arithmetic: a contract it cannot prove impossible gets no such error. The band misses it causes are still listed after it.",
-    "Relax one of the numbers the message names (ask whoever wrote the brief which one gives); no edit to the plan clears it. Gating tier: listed first, and the plan already fails `validateIntent`'s `ok`.",
+    "The brief's area limits conflict under the plan's floor accounting.",
+    "The message shows which minimum exceeds a ceiling. Adding several rooms assumes non-overlapping floors. With a reported overlap, only a single room's minimum can prove a conflict with the total area cap. A lower bound above an upper bound on the same scope also conflicts.",
+    "Ask the brief's author which limit can change. A sum over several rooms assumes non-overlapping floors. This gating error appears before the individual misses.",
     '# intent: 3 bedrooms of at least 12 m², a living room of at least 10 m², at most 40 m² in all\n# 3 "bedroom" × at least 12 m² = 36 m² + 1 "living-room" × at least 10 m² = 10 m² = 46 m², above 40 m²',
   ),
   E_INTENT_NOT_ADJACENT: e(

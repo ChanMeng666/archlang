@@ -168,7 +168,7 @@ const h4 = (living: number | undefined, bath: number | undefined): Intent => ({
 
 const H4_MESSAGE =
   "intent /roomsInclude/0/areaM2 + /roomsInclude/0/count + /roomsInclude/1/areaM2 + /roomsInclude/2/areaM2 + /totalAreaM2: " +
-  'no plan can meet these numbers together: 3 "bedroom" × at least 12 m² = 36 m² + 1 "living-room" × at least 10 m² = 10 m² ' +
+  'no plan with non-overlapping rooms can meet these numbers together: 3 "bedroom" × at least 12 m² = 36 m² + 1 "living-room" × at least 10 m² = 10 m² ' +
   '+ 1 "bathroom" × at least 3.5 m² = 3.5 m² = 49.5 m² of rooms, above the total floor area of at most 40 m² (/totalAreaM2)';
 
 const codes = (i: Intent, src = H4): string[] => validateIntent(src, i).violations.map((v) => v.code);
@@ -199,6 +199,27 @@ describe("validateIntent — E_INTENT_INFEASIBLE comes first, with the arithmeti
     expect(next?.hint).toMatch(
       /^Relax one of: \/roomsInclude\/0\/areaM2, .*\/totalAreaM2\. These numbers cannot all hold/,
     );
+  });
+
+  it("qualifies additive proofs but still reports a single room above the cap", () => {
+    const plan = (x: number) => `plan "P" {
+      room at (0,0) size 4000x3000 label "Bedroom"
+      room at (${x},0) size 4000x3000 label "Kitchen"
+    }`;
+    const brief = (max: number) => ({
+      roomsInclude: ["bedroom", "kitchen"].map((concept) => ({ concept, areaM2: { min: 12, source: concept } })),
+      totalAreaM2: { max, source: "cap" },
+    });
+    const separate = validateIntent(plan(4000), brief(21));
+    expect(separate.violations[0]?.message).toContain("non-overlapping rooms");
+    expect(feedbackForResult(separate)[0]).toContain("non-overlapping rooms");
+    expect(feedbackForResult(separate)[0]).not.toContain("no edit");
+    const shared = validateIntent(plan(3000), brief(21));
+    expect(shared.diagnostics.map((d) => d.code)).toContain("W_ROOM_OVERLAP");
+    expect(shared).toMatchObject({ ok: true, satisfied: 5, total: 5, violations: [] });
+    const single = validateIntent(plan(3000), brief(11));
+    expect(single.violations[0]?.code).toBe("E_INTENT_INFEASIBLE");
+    expect(feedbackForResult(single)[0]).not.toContain("non-overlapping");
   });
 
   it("is reported from the contract alone, whatever the source (a plan that does not compile too)", () => {

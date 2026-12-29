@@ -359,6 +359,8 @@ export interface IntentViolation {
    *  `predicate` is the one the conflict is judged against (the total-area ceiling's, for a
    *  capacity conflict). Absent on every other code. */
   conflicts?: string[];
+  /** Only an additive capacity proof assumes disjoint floor areas. Non-enumerable. */
+  assumesSeparateRooms?: true;
 }
 
 /** The result of checking a brief's {@link Intent} against a plan. `ok` is true when the
@@ -2034,11 +2036,15 @@ function infeasibleViolation(
   if (at < 0) at = paths.findIndex((p) => proof.conflicts.includes(p));
   const predicate = predicates[at];
   if (predicate === undefined) return undefined;
+  const terms = proof.demand?.terms;
+  const separate = terms && (terms.length > 1 || terms[0]!.rooms > 1);
   const { code, message } = diag(
     "E_INTENT_INFEASIBLE",
-    `intent ${proof.conflicts.join(" + ")}: no plan can meet these numbers together: ${proofArithmetic(proof)}`,
+    `intent ${proof.conflicts.join(" + ")}: no plan${separate ? " with non-overlapping rooms" : ""} can meet these numbers together: ${proofArithmetic(proof)}`,
   );
-  return { code, message, gate: true, predicate, conflicts: proof.conflicts };
+  const violation = { code, message, gate: true, predicate, conflicts: proof.conflicts };
+  if (separate) Object.defineProperty(violation, "assumesSeparateRooms", { value: true });
+  return violation;
 }
 
 /**
@@ -2138,8 +2144,8 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
   switch (v.code) {
     case "E_INTENT_INFEASIBLE":
       return (
-        `Relax one of: ${(v.conflicts ?? []).join(", ")}. These numbers cannot all hold, so no edit to the plan meets them; ` +
-        `ask whoever wrote the brief which one gives, and fix this before the area misses it causes.`
+        `Relax one of: ${(v.conflicts ?? []).join(", ")}. These numbers cannot all hold` +
+        `${v.assumesSeparateRooms ? " for non-overlapping rooms" : ""}. Ask the brief's author which limit can change.`
       );
     case "E_INTENT_ROOM_MISSING": {
       const concept = p.kind === "room-exists" ? p.concept : "";
