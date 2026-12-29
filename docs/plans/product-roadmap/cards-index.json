@@ -723,7 +723,7 @@
     {"id":"RM9.723","title":"单条测试时限的余项（RM9.686）","status":"todo","depends":"依赖 RM9.686","rulings":[],"topic":"独立开放的行业 Benchmark","anchor":"rm9-723"},
     {"id":"RM9.724","title":"`expect` 写法提示的余项（RM9.694）","status":"todo","depends":"依赖 RM9.694","rulings":[],"topic":"独立开放的行业 Benchmark","anchor":"rm9-724"},
     {"id":"RM9.725","title":"演练场标墙的余项（RM9.692）","status":"todo","depends":"依赖 RM9.692","rulings":[],"topic":"独立开放的行业 Benchmark","anchor":"rm9-725"},
-    {"id":"RM9.726","title":"阁楼屋脊画到外墙以外的一小段（RM9.666）","status":"todo","depends":"依赖 RM9.666","rulings":[],"topic":"独立开放的行业 Benchmark","anchor":"rm9-726"},
+    {"id":"RM9.726","title":"阁楼屋脊画到外墙以外的一小段（RM9.666）","status":"todo","depends":"依赖无（#2626 已含前半）","rulings":[],"topic":"独立开放的行业 Benchmark","anchor":"rm9-726"},
     {"id":"RM0.3","title":"发布 1.58.0","status":"done","archived":true,"closed":"done (lab)"},
     {"id":"RM0.1","title":"记录修正（扩大）","status":"done","archived":true,"closed":"done (lab)"},
     {"id":"RM0.4","title":"欠外部的跟进","status":"done","archived":true,"closed":"done (lab)"},

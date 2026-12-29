@@ -730,7 +730,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.723 | 单条测试时限的余项（RM9.686） | `todo` | 依赖 RM9.686 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-723) |
 | RM9.724 | `expect` 写法提示的余项（RM9.694） | `todo` | 依赖 RM9.694 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-724) |
 | RM9.725 | 演练场标墙的余项（RM9.692） | `todo` | 依赖 RM9.692 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-725) |
-| RM9.726 | 阁楼屋脊画到外墙以外的一小段（RM9.666） | `todo` | 依赖 RM9.666 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-726) |
+| RM9.726 | 阁楼屋脊画到外墙以外的一小段（RM9.666） | `todo` | 依赖无（#2626 已含前半） |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-726) |
 
 ## Closed cards (tombstones)
 
