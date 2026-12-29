@@ -216,3 +216,39 @@ export function sweep(test) {
     }
   }
 }
+
+// A half circle between a tangent and a nearly tangent line.
+// The return leans inward by 1 mm over 3000 mm.
+export function mixed(test, src) {
+  test("mixed", src, (source) => {
+    const arch = (r) => path((u) => polar(0, 0, r, Math.PI * (1 + u)));
+    const outline = [[-3000, 3000], ...arch(3000), [2999, 3000]];
+    const right = (y) => 3000 - 100 * Math.hypot(1, 1 / 3000) - y / 3000;
+    // Trim the inner arc at the inward-offset line x+y/3000=constant.
+    const net = arch(2900);
+    const end = net.pop(),
+      prev = net.at(-1);
+    const a = right(prev[1]) - prev[0],
+      b = right(end[1]) - end[0];
+    if (a < 0 || b > 0) throw Error("inset cut outside last interval");
+    net.push(
+      prev.map((x, i) => x + ((end[i] - x) * a) / (a - b)),
+      [right(2900), 2900],
+      [-2900, 2900],
+    );
+    const run = walk([...outline, outline[0]]);
+    const { actual, expected, els, d } = measurements(source, outline, net, run.length);
+    const door = point(els.find((e) => e.kind === "door").at);
+    const win = point(els.find((e) => e.kind === "window").at);
+    const pos = Math.max(dist(door, run.at(5000)), dist(win, run.at(run.length / 2)));
+    const probes = [door, win].map((p) => inside(shift(p, p, -200 / 3000), outline));
+    if (!probes.every(Boolean)) throw Error("mixed reference");
+    actual.station = pos < 0.05;
+    expected.station = true;
+    actual.between = d.doors[0].between;
+    expected.between = ["exterior", "r"];
+    actual.windowRoom = d.windows[0].room;
+    expected.windowRoom = "r";
+    return compare(actual, expected, { station: round(pos), door: door.map(round), window: win.map(round) });
+  });
+}

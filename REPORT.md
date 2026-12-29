@@ -14,7 +14,7 @@ Run from the repository root. Each case name below also works with `node report/
 
 ## Results and deduplication
 
-**149 distinct plans, 14 affected.** This is the reproducible corpus, excluding exploratory edits and repeat runs. The 120 seeded plans passed. Of 29 named plans, 12 show six defects and one documentation conflict, two reproduce an existing card, twelve are passing controls, two illustrate documented limits and one is unconfirmed. These deliberately selected cases do not estimate prevalence.
+**150 distinct plans, 14 affected.** This is the reproducible corpus, excluding exploratory edits and repeat runs. The 120 seeded plans passed. Of the 30 named plans, 11 exhibit six distinct defects, one exposes a documentation conflict and two reproduce an existing card. The other 16 comprise 13 passing controls, two documented limits and one unconfirmed case. These deliberately selected cases do not estimate prevalence.
 
 Checked [the roadmap](docs/plans/product-roadmap/cards.md) first. The thick-wall case repeats RM9.691 and is reported separately. The seven remaining groups are ordered by impact. High means an invalid measured floor, incorrect swing or collision result, or lost access. Medium covers a wrong assignment, a precise measurement boundary or a misleading documented rule.
 
@@ -29,6 +29,14 @@ Checked [the roadmap](docs/plans/product-roadmap/cards.md) first. The thick-wall
 | Medium | C1 · Two-point close | 1 | Reference conflicts with RM9.495 semantics |
 | High, duplicate | K1 · Thick wall | 2 | RM9.691 |
 
+The final line from `node report/run.mjs` was
+
+```json
+{"plans":150,"failed":14,"counts":{"ring":3,"turn":2,"jamb":2,"close":1,"perimeter-gap":1,"bay":1,"tie":2,"RM9.691":2},"sampledMaxMM":{"station":0,"windowEdge":0,"swing":0.002,"leader":0}}
+```
+
+Here `failed` counts plans disagreeing with the reference. The runner exits successfully after collecting the observations. `sampledMaxMM` covers the seeded controls and the mixed run, with the maximum over measured fields only.
+
 ### Seeded coverage
 
 [report/sweep.mjs](report/sweep.mjs) starts a 32-bit linear congruential generator at 27. The following 120 plans passed the listed checks. Append an index from 0 through 23 to any prefix, for example `node report/run.mjs bow-3 --source`.
@@ -40,7 +48,11 @@ Checked [the roadmap](docs/plans/product-roadmap/cards.md) first. The thick-wall
 | `half-` | 24 | Half-disc rooms with just the curved edge walled. The net straight edge is the inner diameter. Check radius leaders |
 | `bow-` | 24 | Shallow walls and matching rooms, R = 120000, 1000000, 12000000 and 33000000, including sweeps below 0.0003 radians. Inset only the curved side, retain both radial end faces |
 
-Each curved case uses 65536 straight intervals per run. Compare gross and net shoelace areas and polygonal lengths to `describe` and its `quantities` at the printed precision. Walk cumulative distances to locate both openings. Test floor membership one thickness either side by even-odd crossings. Compare `between` and window room, resolved centres, radial window edges on both faces, and resolved dimension lengths and text, and radius tips. For the door, intersect the polyline with parallel jambs, rotate each leaf numerically and compare 1025 positions against the compiler Scene. There are 32 each of left-hinged, right-hinged and double doors. Rounded to 0.001, the largest deviations were 0 for centres, window edges and radius tips, and 0.002 for swings (tolerance 0.05).
+Each curved case uses 65536 straight intervals per run. Compare gross and net shoelace areas and polygonal lengths to `describe` and its `quantities` at the printed precision. Walk cumulative distances to locate both openings. Test floor membership one thickness either side by even-odd crossings. Compare the assigned rooms, resolved centres and radial window edges on both faces. Check dimension lengths, text and radius tips. For the door, intersect the polyline with parallel jambs, rotate each leaf numerically and compare 1025 positions against the compiler Scene. There are 32 each of left-hinged, right-hinged and double doors. Rounded to 0.001, the largest deviations were 0 for centres, window edges and radius tips, and 0.002 for swings (tolerance 0.05).
+
+### Mixed run control
+
+[Mixed wall](report/mixed.arch), `node report/run.mjs mixed`, tests cumulative length. The last straight side leans inward by 1 over 3000, a turn of about 0.019° from the semicircle's tangent. The door is 5000 from the start, the window at 50% of the closed run. Both the sampled and resolved centres round to (−2357.662,−1855.109) and (2524.143,−1621.328). Both openings serve r. The independent inward offset clips the 2900 arc against the inclined face. Areas are 32.14 and 30.03, perimeters 21424 and 20710, all matching the output.
 
 ## Findings
 
@@ -56,13 +68,13 @@ Each curved case uses 65536 straight intervals per run. Compare gross and net sh
 
 CLI cross-checks used `npm run -s cli -- describe report/cross.arch --facts quantities --json` and `npm run -s cli -- describe report/shallow.arch --json` (also `simple.arch`). The first publishes an invalid floor as a measurement.
 
-**Basis.** [Language reference, lines 2022–23 and 2065–66](docs/language-reference.md#curved-edges-in-a-ring--arc) says “a ring with an arc needs only two vertices (a segment of a circle)” and “An arc that bulges across another edge is [`E_ROOM_POLY_SELF_INTERSECT`](docs/error-codes.md).” The chordal exceptions on lines 2054–59 cover grids, adjacency, containment and overlap. In the first two cases (1300,−19920) lies inside the 20000 circle, between its edge and the inscribed chord. In `cross` each leg from that point to y = −24000 crosses the arc. In `simple` both legs to the diameter endpoints stay in the disc by convexity. In `shallow` the 6013.32 chord has roughly 45.21 sag, with no internal multiple of 7.5° on the arc. [topology.mjs](report/topology.mjs) counts proper intersections and sums shoelace area and lengths at 32768 and 65536 subdivisions. Crossings agree, areas differ by under 0.00001 and perimeters by under 0.001.
+**Basis.** [Language reference, lines 2022–23 and 2065–66](docs/language-reference.md#L2022) says “a ring with an arc needs only two vertices (a segment of a circle)” and “An arc that bulges across another edge is [`E_ROOM_POLY_SELF_INTERSECT`](docs/error-codes.md).” The chordal exceptions on lines 2054–59 cover grids, adjacency, containment and overlap. In the first two cases (1300,−19920) lies inside the 20000 circle, between its edge and the inscribed chord. In `cross` each leg from that point to y = −24000 crosses the arc. In `simple` both legs to the diameter endpoints stay in the disc by convexity. In `shallow` the 6013.32 chord has roughly 45.21 sag, with no internal multiple of 7.5° on the arc. [topology.mjs](report/topology.mjs) counts proper intersections and sums shoelace area and lengths at 32768 and 65536 subdivisions. Crossings agree, areas differ by under 0.00001 and perimeters by under 0.001.
 
 **Trace.** [src/elements/room.ts](src/elements/room.ts#L1232) `resolvePolygon` passes `resolveRingArcs`'s tessellation to `effectiveVertices` and `polygonSelfIntersects`. [src/geometry/room-ring.ts](src/geometry/room-ring.ts#L149) `ringArcIndices`, `ringArcPoints` and `ringOfEdges` can reduce an entire edge to its chord. The downstream area uses the true arc.
 
 ### High · D1 · A door swings away from its named rectangular room
 
-**Roadmap** — No matching card. RM9.630 covers jamb geometry, RM9.691 covers the reach of room attribution at thick walls. Here the wall is 200 thick and `between` is correct. [Backlog P.2](docs/backlog.md#L991) separately records this exact topic as closed by W5a. Treat this as a surviving case on main, not a new proposal.
+**Roadmap** — No matching card. RM9.630 covers jamb geometry, RM9.691 covers the reach of room attribution at thick walls. Here the wall is 200 thick and `between` is correct. [Backlog P.2](docs/backlog.md#L991) separately records this exact topic as closed by W5a. This case still reproduces on main.
 
 | Minimal input | Command | Actual | Expected |
 |---|---|---|---|
@@ -84,7 +96,7 @@ CLI cross-checks used `npm run -s cli -- describe report/cross.arch --facts quan
 | [in-wall.arch](report/in-wall.arch) | `node report/run.mjs in-wall` | None. `node dist/cli.js lint report/in-wall.arch --json` gives “no warnings” | `W_FURNITURE_WALL_COLLISION` for 4200 mm² of solid |
 | [in-cut.arch](report/in-cut.arch) | `node report/run.mjs in-cut` | “Furniture \"box\" penetrates an exterior wall — 224 mm into its 600 mm thickness.” | No wall collision, zero solid overlap. Doorway and swing warnings are appropriate |
 
-**Basis.** [Language reference, lines 2145–48](docs/language-reference.md#L2145) specifies “parallel jambs square to the wall at its centre, exactly `width` apart on both faces.” Both compiler paths have jambs at x = ±600. [solids.mjs](report/solids.mjs) integrates 16384 vertical slices through each footprint against 1200 ≤ radius ≤ 1800, y ≥ 0, excluding |x| < 600. The 70 × 60 box at (620,1600) lies completely in solid wall and spans over 80 radially, above the 30 slack in [src/lint/measure.ts](src/lint/measure.ts#L45). `node report/run.mjs no-cut` on [the same box without a door](report/no-cut.arch) reports 82 mm. The other footprint ends at x = 580, inside the cut throughout.
+**Basis.** [Language reference, lines 2145–48](docs/language-reference.md#L2145) specifies “parallel jambs square to the wall at its centre, exactly `width` apart on both faces.” Both drawn cut paths have jambs at x = ±600. [solids.mjs](report/solids.mjs) integrates 16384 vertical slices through each footprint against 1200 ≤ radius ≤ 1800, y ≥ 0, excluding |x| < 600. The 70 × 60 box at (620,1600) lies completely in solid wall and spans over 80 radially, above the 30 slack in [src/lint/measure.ts](src/lint/measure.ts#L45). `node report/run.mjs no-cut` on [the same box without a door](report/no-cut.arch) reports 82 mm. The other footprint ends at x = 580, inside the cut throughout.
 
 **Trace.** [src/lint/rules/furniture.ts](src/lint/rules/furniture.ts#L593) `furnitureWallCollision` calls [wallIntrusionDepth → arcIntrusionDepth](src/geometry/wall-intrusion.ts#L155). [arcOpeningVoid](src/geometry/arc-opening.ts#L15) returns one angular interval using [jambHalf](src/geometry/arc.ts#L418) at radius 1500. The angle needed is asin(600/ρ) at **each** radius ρ. [The error catalogue](docs/error-codes.md#L5171) also says curved edges are never checked. The positive control and [existing test](test/furniture-lint.test.ts#L289) demonstrate otherwise.
 
