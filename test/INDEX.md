@@ -615,6 +615,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/lsp-id-rename.test.ts` — RM9.53 step 3: go to definition and rename for room and wall ids, through the resolver's reference index (`src/lsp-ids.ts`). Imports `src/id-spans.ts`, `src/index.ts`, `src/lsp-ids.ts`.
 - `test/lsp-ref-completion.test.ts` — RM9.53 step 2 — completion offers this file's room and wall ids where a reference goes. Imports `src/index.ts`.
 - `test/lsp-rename.test.ts` — A rename follows the compiler's scoping (RM9.560): the renamed plan compiles to the same drawing, whatever block, storey, function, string or component reads the name. Imports `src/cli/io.ts`, `src/index.ts`, `src/lexer.ts`, `src/lsp-scope.ts`.
+- `test/machine-fix-safety.test.ts` — Machine edits must be safe on their own, before the CLI's pass guard runs. Imports `src/index.ts`, `test/helpers/cli.ts`.
 - `test/main-entrance.test.ts` — PS0.10 — the main entrance. Imports `src/analyze.ts`, `src/analyze/access-graph.ts`, `src/analyze/entrance.ts`, `src/analyze/reach-from.ts`, `src/analyze/walk-ways.ts`, `src/index.ts`, `src/ir.ts`, `src/resolve-full.ts`, `test/helpers/corpus.ts`.
 - `test/main-red-alarm.test.ts` — .github/workflows/main-red.yml's script, run over a fake GitHub: which runs open and close the main-red issue (card TR26).
 - `test/main-red.test.ts` — scripts/main-red.mjs and .claude/hooks/red-main-gate.mjs: no agent merge on a red `main` unless declared the fix. Imports `test/helpers/tmp.ts`.
