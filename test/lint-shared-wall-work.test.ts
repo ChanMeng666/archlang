@@ -2,22 +2,36 @@
 import { expect, it, vi } from "vitest";
 import { sharedWall } from "./helpers/shared-wall.js";
 
-// Count actual reads independently of the budgets. Keep the real predicates and grid
-// search: the room boxes and graph edges are also read inside their defining modules.
-const reads = { room: 0, edge: 0, leaf: 0, cells: 0 };
+// Count the rooms supplied to the real connector predicate, the perimeter tests,
+// label box tests, access edge reads, swing pairs and cells supplied to widest-path searches.
+const reads = { room: 0, perimeter: 0, label: 0, edge: 0, leaf: 0, cells: 0 };
+vi.mock("../src/analyze/connectors.js", async (original) => {
+  const real = await original<typeof import("../src/analyze/connectors.js")>();
+  return {
+    ...real,
+    connectorConnection: (...args: Parameters<typeof real.connectorConnection>) => {
+      reads.room += args[1].size;
+      return real.connectorConnection(...args);
+    },
+  };
+});
 vi.mock("../src/analyze/rooms.js", async (original) => {
   const real = await original<typeof import("../src/analyze/rooms.js")>();
   return {
     ...real,
-    roomBox: (r: Parameters<typeof real.roomBox>[0]) => {
-      const b = real.roomBox(r);
-      return {
-        ...b,
-        get x() {
-          reads.room++;
-          return b.x;
-        },
-      };
+    pointOnRoomEdge: (...args: Parameters<typeof real.pointOnRoomEdge>) => {
+      reads.perimeter++;
+      return real.pointOnRoomEdge(...args);
+    },
+  };
+});
+vi.mock("../src/text-layout.js", async (original) => {
+  const real = await original<typeof import("../src/text-layout.js")>();
+  return {
+    ...real,
+    boxesMeet: (...args: Parameters<typeof real.boxesMeet>) => {
+      reads.label++;
+      return real.boxesMeet(...args);
     },
   };
 });
@@ -67,7 +81,7 @@ const { countAnalysisSteps } = await import("../src/analysis-steps.js");
 const { lint } = await import("../src/lint.js");
 
 function measure(n: number) {
-  reads.room = reads.edge = reads.leaf = reads.cells = 0;
+  for (const k of Object.keys(reads) as (keyof typeof reads)[]) reads[k] = 0;
   const { steps, value } = countAnalysisSteps(() => lint(sharedWall(n)));
   const paths = value.filter((d) => d.code === "W_PATH_TOO_NARROW");
   expect(paths).toHaveLength(n);
@@ -76,6 +90,7 @@ function measure(n: number) {
   expect(value.filter((d) => d.code === "W_DOOR_CLEARANCE")).toHaveLength(n);
   expect(value).toHaveLength(3 * n - 1);
   expect(reads.room).toBeGreaterThanOrEqual(n);
+  expect(reads.perimeter).toBeGreaterThanOrEqual(n);
   expect(reads.edge).toBeGreaterThanOrEqual(n);
   expect(reads.cells).toBeGreaterThan(n);
   expect(reads.leaf).toBe(0);
