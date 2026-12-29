@@ -1073,7 +1073,7 @@ export function evalExpr(e: Expr, env: Env, onError: EvalReport, depth = 0, want
         const array: Value = { t: "arr", v: [] };
         for (const it of e.items) {
           const item = evalExpr(it, env, onError, depth);
-          if (containsError(item)) array.poisoned = true;
+          if (item === BUDGET_SUBSTITUTE || containsError(item)) array.poisoned = true;
           array.v.push(item);
         }
         return array;

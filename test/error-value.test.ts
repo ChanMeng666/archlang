@@ -206,6 +206,12 @@ describe("AF3: an unknown name is one diagnostic, never a cascade", () => {
     expect(ids(body("false"))).toEqual(["b", "c"]);
   });
 
+  it("a recursive call stopped by the stack budget is not a zero array item", () => {
+    const src = plan("let f(n)=f(n) if [f(1)]==[0] { let x=1/0 } else { let x=1/0 } room id=r at (0,0) size 1mx1m");
+    expect(compile(src).diagnostics.map((d) => d.code)).toEqual(["E_CALL_DEPTH"]);
+    expect(ids(src)).toEqual(["r"]);
+  });
+
   it("the error value propagates through operators, indexes, conditions and built-ins", () => {
     compile(plan(""), { noCache: true }); // installs the built-in dispatch
     const sink: unknown[] = [];
