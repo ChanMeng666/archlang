@@ -56,3 +56,28 @@ it("leaves a point on the requested face even when a second crossing centreline 
     dim faces (-200,960)->(5100,960)`),
   ).toEqual({ figures: ["5300"], warnings: [] });
 });
+
+const pair = (opening: string) => `room id=a at (0,0) size 3000x3000
+  room id=b right-of a size 3000x3000
+  walls from rooms exterior 200 partition 120 ${opening}`;
+
+it("keeps a whole open boundary at the written point and warns only for the missing face", () => {
+  for (const frame of ["", "rotate 90", "mirror x", "rotate 270 mirror y"]) {
+    const dims = (opening: string, clear = "clear", faces = "faces") =>
+      drawing(`component flat() {
+        ${pair(opening)}
+        dim ${clear} (0,1500)->(3000,1500)
+        dim ${faces} (3000,1500)->(0,1500)
+      }
+      place flat() as u at (200,300) ${frame}`);
+    for (const width of ["", " width 2800"]) {
+      const open = `{ open between a and b${width} }`;
+      expect(dims(open)).toEqual({ figures: ["2900", "3100"], warnings: ["W_DIM_NO_WALL", "W_DIM_NO_WALL"] });
+      // Follow the warning's advice by dropping the projection keywords.
+      expect(dims(open, "", "")).toEqual({ figures: ["3000", "3000"], warnings: [] });
+    }
+    for (const standing of ["", "{ open between a and b width 1200 }"]) {
+      expect(dims(standing)).toEqual({ figures: ["2840", "3160"], warnings: [] });
+    }
+  }
+});

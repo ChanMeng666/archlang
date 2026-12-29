@@ -804,6 +804,10 @@ export function outerFaceBounds(
   return b;
 }
 
+/** A derived boundary voided over its whole clear span has no face to measure. */
+export type BoundaryWall = { id: string; _derived?: { open?: { whole?: true } } };
+export const isOpenBoundary = (w: BoundaryWall): boolean => w._derived?.open?.whole === true;
+
 /**
  * Push `p` along the unit direction `u` onto a wall FACE: `"faces"` lands on the
  * far (outer) face of the nearest wall crossing `p` in that direction, `"clear"`
@@ -819,7 +823,7 @@ export function outerFaceBounds(
  * can keep the raw point and warn (`W_DIM_NO_WALL`).
  */
 export function projectToWallFace(
-  walls: readonly WallLike[],
+  walls: readonly (WallLike & BoundaryWall)[],
   p: Point,
   u: Vec,
   mode: "faces" | "clear",
@@ -832,6 +836,7 @@ export function projectToWallFace(
   const shift = (s: WallSegment) =>
     (s.a.x - p.x) * u.x + (s.a.y - p.y) * u.y + (mode === "faces" ? 0.5 : -0.5) * s.thickness;
   for (const w of walls) {
+    if (isOpenBoundary(w)) continue;
     for (const s of segmentsOfWall(w)) {
       // A curved edge has no single face coordinate along a measurement axis, so it
       // never bounds a `dim faces|clear`; the caller warns (`W_DIM_NO_WALL`) instead of
