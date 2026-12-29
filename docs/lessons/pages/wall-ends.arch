@@ -1,0 +1,18 @@
+# Use the same points for the walls and the ticks. The cross wall's near
+# edge is half a thickness beyond the right tick, so the extension just touches it.
+plan "Wall ends" {
+  units mm
+  paper A4
+  scale 1:75 hidden
+  north hidden
+  title hidden
+
+  let t = 400
+  let leftX = 0
+  let rightX = 2200
+  let endY = 0
+  wall partition thickness t { (leftX,1200) (leftX,endY) }
+  wall partition thickness t { (rightX,1200) (rightX,endY) }
+  wall partition thickness t { (1400,endY - t) (3000,endY - t) }
+  dim (leftX,endY)->(rightX,endY) offset 0 text "Written ends"
+}

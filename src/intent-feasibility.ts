@@ -2,8 +2,9 @@
  * Infeasibility of a brief's stated numbers: the arithmetic that makes "this brief is
  * impossible" checkable, before any plan exists.
  *
- * {@link proveInfeasible} derives, from a list of one-sided requirements, every way the list
- * contradicts itself, and returns `[]` for a list it cannot prove impossible. It was written for
+ * {@link proveInfeasible} checks bounds under the one-room-one-entry rule. A room with a
+ * compound label can pass several independent filters in the eval, so a sum across entries
+ * states the assignment rule it relies on. The arithmetic was written for
  * the eval's fidelity slice (`eval/fidelity.ts`, which re-exports it and these types unchanged)
  * and lives here so the intent channel (`validateIntent`, `E_INTENT_INFEASIBLE`) runs the same
  * derivation on a brief's intent contract.
@@ -16,6 +17,7 @@ import type { Intent } from "./intent.js";
 import { CONCEPTS } from "./intent-concepts.js";
 import { synonymMatchesLabel } from "./vocabulary-words.js";
 import { pushAll } from "./many.js";
+import { decimalPair } from "./num-format.js";
 
 /**
  * A requirement is always a ONE-SIDED HARD BOUND (or an exact count). That restriction is
@@ -92,19 +94,24 @@ export interface InfeasibilityProof {
  * 0.1 m² add to 0.30000000000000004. Only the sound direction is lost: a brief within that
  * slack of its ceiling is never called impossible.
  */
-const slackM2 = (rooms: number): number => (rooms + 1) * 0.005;
+const slackMm2 = (rooms: number): bigint => (BigInt(rooms) + 1n) * 5_000n;
 
-/** Whether `demand` m² over `rooms` rooms passes the ceiling `cap` m² by more than the slack. */
-const exceeds = (demand: number, rooms: number, cap: number): boolean => demand - cap > slackM2(rooms);
+// Multiply the written decimal by its count before dropping any fraction of a
+// square millimetre. Rounding two binary products can put equal half-ticks on
+// opposite sides. Flooring each demand term can only weaken the proof, and
+// flooring the cap is exact for a strict comparison against an integer.
+function floorMm2(m2: number, rooms = 1): bigint {
+  if (!Number.isFinite(m2) || !Number.isInteger(rooms)) return 0n;
+  const [area, unit] = decimalPair(m2, 1);
+  return (area * BigInt(rooms) * 1_000_000n) / unit;
+}
 
-/**
- * Whether ONE room could satisfy both concepts under `roomsMatchingConcept`'s semantics
- * (label, then room_type, then uses), judged CONSERVATIVELY from the table: they overlap if
- * they share a room_type or a use, or if a label of one token-matches a label of the other
- * (either direction — a room labelled with the longer wording matches both). A concept absent
- * from the table overlaps everything. NOT modelled: a room whose label belongs to one concept
- * while its room_type or uses belong to another (a describe()d room's type follows its label).
- */
+const exceeds = (demand: bigint, rooms: number, cap: number): boolean =>
+  Number.isSafeInteger(rooms) && Number.isFinite(cap) && demand > floorMm2(cap) + slackMm2(rooms);
+
+/** Group related vocabulary conservatively. Shared room types, uses or label synonyms
+ *  can make two entries compete for a room. An unknown concept joins every group.
+ *  Different groups do not imply disjoint labels: "Bedroom Kitchen" matches both. */
 function conceptsMayOverlap(a: string, b: string): boolean {
   const ca = CONCEPTS[a];
   const cb = CONCEPTS[b];
@@ -114,42 +121,50 @@ function conceptsMayOverlap(a: string, b: string): boolean {
   return ca.labels.some((x) => cb.labels.some((y) => synonymMatchesLabel(x, y) || synonymMatchesLabel(y, x)));
 }
 
+function conceptGroups(names: string[]): (index: number) => number {
+  const parent = names.map((_, i) => i);
+  const find = (i: number): number => {
+    while (parent[i] !== i) i = parent[i]!;
+    return i;
+  };
+  for (let i = 0; i < names.length; i++)
+    for (let j = i + 1; j < names.length; j++) if (conceptsMayOverlap(names[i]!, names[j]!)) parent[find(j)] = find(i);
+  return find;
+}
+
 const sortUnique = (ids: string[]): string[] => [...new Set(ids)].sort();
 
+/** Only a sum across entries relies on assigning each room once. */
+export const entryQualifier = (entries: number): string => (entries > 1 ? " (counting each room for one entry)" : "");
+
 /**
- * Derive, arithmetically, every way this requirement set contradicts itself. Returns `[]`
- * for a satisfiable set.
+ * Derive conflicts under the room assignment used by `validateIntent`. The eval derives
+ * the same conflicts even though its individual checks can match a room more than once.
  *
  * **Capacity.** With `sharedFloor` the total can be a union. Only a single room's
- * minimum is then a safe lower bound. For distinct floors (the fidelity model), the
- * minima of concepts that no single room can satisfy together add. Fidelity scopes a concept
- * by a plain filter (a room may match several concepts, e.g. bathroom / wet-room / wc), so
- * concepts that {@link conceptsMayOverlap} are grouped and a group demands only its largest
- * (floor × count). If the total exceeds the TIGHTEST stated total-area ceiling, no plan can
- * hold both. The demand is computed two ways — over concept-scoped minima (each multiplied by
+ * minimum is then a safe lower bound. Otherwise a count can multiply that concept's
+ * floor, and separate vocabulary groups add because each room counts for one entry.
+ * Compare the demand to the tightest total-area ceiling. The demand is computed
+ * two ways — over concept-scoped minima (each multiplied by
  * the count the brief states for that concept; several floors on one concept count once, at
  * the largest; ties go to the first in requirement order) and over a plan-wide "every room at
  * least m" minimum (the largest such floor) multiplied by a stated exact room count — and each
  * way that exceeds the cap is its own proof. The two are never summed: that would
  * double-count a room. When no plan-wide count binds, the plan-wide floor is multiplied by the
  * rooms the concepts require instead (a third way, tried only when the second proves nothing):
- * each group of concepts that {@link conceptsMayOverlap} needs at least its largest count (a
+ * each group of concepts needs at least its largest count (a
  * floor with no count needs one room), and disjoint groups add. "Every room at least 5 m²,
  * exactly 3 bedrooms, at most 12 m² in all" is 3 × 5 = 15 m² above 12.
  *
  * A count is read only as a floor ("at least n rooms"), never as a ceiling, so a caller may
  * lower a stated minimum count to `room-count` soundly. A demand is a conflict only when it
- * passes the ceiling by more than {@link slackM2}.
+ * passes the ceiling by more than {@link slackMm2}.
  *
  * **Contradiction.** An `at-least m` and an `at-most M` whose scopes overlap (same concept,
  * or one of them plan-wide) with `m > M` is unsatisfiable directly.
  *
- * Both rules are sound in the "only reports real conflicts" direction, which is the
- * direction that matters: a brief this function calls infeasible IS infeasible, up to the
- * overlap model's one stated gap (see {@link conceptsMayOverlap}). It is
- * deliberately NOT complete — it will not notice every impossible brief, only the classes
- * the corpus uses. A corpus entry whose declared conflicts this function cannot derive
- * fails the offline suite rather than being taken on trust.
+ * The proof is deliberately incomplete. Taking only the largest demand in each
+ * vocabulary group can miss a conflict even when the entries require distinct rooms.
  */
 export function proveInfeasible(requirements: readonly Requirement[], sharedFloor = false): InfeasibilityProof[] {
   const proofs: InfeasibilityProof[] = [];
@@ -171,7 +186,7 @@ export function proveInfeasible(requirements: readonly Requirement[], sharedFloo
 
   if (sharedFloor && cap?.kind === "total-area") {
     // No count multiplier, even for repeated requirements of the same kind.
-    if (floor && exceeds(floor.m2, 1, cap.m2)) {
+    if (floor && exceeds(floorMm2(floor.m2), 1, cap.m2)) {
       const term = { ids: [floor.id], concept: floor.concept, rooms: 1, m2: floor.m2 };
       proofs.push({
         rule: "capacity",
@@ -181,11 +196,8 @@ export function proveInfeasible(requirements: readonly Requirement[], sharedFloo
       });
     }
   } else if (cap !== undefined && cap.kind === "total-area") {
-    // (a) Concept-scoped demand. Several at-least floors on ONE concept are met by the largest
-    // (never summed), and concepts whose room sets can overlap (one room matching both, e.g.
-    // bathroom / wet-room / wc) form a component in which a single room serves every concept,
-    // so a component contributes only its largest (floor × count). Only genuinely disjoint
-    // components add. Ties go to the first in requirement order.
+    // (a) Keep the largest floor on each concept, then the largest floor × count
+    // in each vocabulary group. Ties go to the first in requirement order.
     const byConcept = new Map<string, Requirement & { kind: "room-area" }>();
     for (const r of areaFloors) {
       if (r.kind !== "room-area" || r.concept === undefined) continue;
@@ -193,15 +205,7 @@ export function proveInfeasible(requirements: readonly Requirement[], sharedFloo
       if (cur === undefined || r.m2 > cur.m2) byConcept.set(r.concept, r);
     }
     const names = [...byConcept.keys()];
-    const parent = names.map((_, i) => i);
-    const find = (i: number): number => {
-      let r = i;
-      while (parent[r] !== r) r = parent[r]!;
-      return r;
-    };
-    for (let i = 0; i < names.length; i++)
-      for (let j = i + 1; j < names.length; j++)
-        if (conceptsMayOverlap(names[i]!, names[j]!)) parent[find(j)] = find(i);
+    const find = conceptGroups(names);
     const best = new Map<number, { demand: number; ids: string[]; term: DemandTerm }>();
     names.forEach((concept, i) => {
       const floor = byConcept.get(concept)!;
@@ -216,20 +220,22 @@ export function proveInfeasible(requirements: readonly Requirement[], sharedFloo
       }
     });
     let specific = 0;
+    let specificMm2 = 0n;
     let specificRooms = 0;
     const specificIds: string[] = [];
     const terms: DemandTerm[] = [];
     for (const { demand, ids, term } of best.values()) {
       specific += demand;
+      specificMm2 += floorMm2(term.m2, term.rooms);
       specificRooms += term.rooms;
       pushAll(specificIds, ids);
       terms.push(term);
     }
-    if (specificIds.length > 0 && exceeds(specific, specificRooms, cap.m2)) {
+    if (specificIds.length > 0 && exceeds(specificMm2, specificRooms, cap.m2)) {
       proofs.push({
         rule: "capacity",
         conflicts: sortUnique([...specificIds, cap.id]),
-        reason: `the stated per-room minima demand ${round2(specific)} m² of floor, above the stated ceiling of ${cap.m2} m²`,
+        reason: `the stated per-room minima demand ${round2(specific)} m² of floor${entryQualifier(terms.length)}, above the stated ceiling of ${cap.m2} m²`,
         demand: { terms, m2: specific, ceiling: { id: cap.id, m2: cap.m2 } },
       });
     }
@@ -245,7 +251,7 @@ export function proveInfeasible(requirements: readonly Requirement[], sharedFloo
       const n = planCount !== undefined && planCount.kind === "room-count" ? planCount.exact : 1;
       const wide = widest.m2 * n;
       const ids = [widest.id, ...(planCount !== undefined ? [planCount.id] : [])];
-      if (exceeds(wide, n, cap.m2)) {
+      if (exceeds(floorMm2(widest.m2, n), n, cap.m2)) {
         proofs.push({
           rule: "capacity",
           conflicts: sortUnique([...ids, cap.id]),
@@ -268,14 +274,7 @@ export function proveInfeasible(requirements: readonly Requirement[], sharedFloo
           if (rooms > 0 && (cur === undefined || rooms > cur.rooms)) need.set(concept, { rooms, id: r.id });
         }
         const keys = [...need.keys()];
-        const up = keys.map((_, i) => i);
-        const root = (i: number): number => {
-          let r = i;
-          while (up[r] !== r) r = up[r]!;
-          return r;
-        };
-        for (let i = 0; i < keys.length; i++)
-          for (let j = i + 1; j < keys.length; j++) if (conceptsMayOverlap(keys[i]!, keys[j]!)) up[root(j)] = root(i);
+        const root = conceptGroups(keys);
         const group = new Map<number, { rooms: number; id: string }>();
         keys.forEach((k, i) => {
           const x = need.get(k)!;
@@ -289,12 +288,12 @@ export function proveInfeasible(requirements: readonly Requirement[], sharedFloo
           counted.push(g.id);
         }
         const conceptWide = widest.m2 * rooms;
-        if (rooms > n && exceeds(conceptWide, rooms, cap.m2)) {
+        if (rooms > n && exceeds(floorMm2(widest.m2, rooms), rooms, cap.m2)) {
           const cIds = [widest.id, ...counted];
           proofs.push({
             rule: "capacity",
             conflicts: sortUnique([...cIds, cap.id]),
-            reason: `every room being at least its stated minimum, over the ${rooms} rooms the stated counts require, demands ${round2(conceptWide)} m² of floor, above the stated ceiling of ${cap.m2} m²`,
+            reason: `every room being at least its stated minimum, over the ${rooms} rooms the stated counts require, demands ${round2(conceptWide)} m² of floor${entryQualifier(counted.length)}, above the stated ceiling of ${cap.m2} m²`,
             demand: {
               terms: [{ ids: cIds, rooms, m2: widest.m2 }],
               m2: conceptWide,
@@ -337,14 +336,17 @@ export function proveInfeasible(requirements: readonly Requirement[], sharedFloo
   return proofs;
 }
 
+/** The same implicit minimum governs assignment, circulation and area demand. */
+export const minimumRooms = (count?: { min?: number; max?: number }): number =>
+  count?.min ?? (count?.max === 0 ? 0 : 1);
+
 /**
  * A brief's intent contract as {@link Requirement}s, each id the intent path that states it, for
- * {@link proveInfeasible} (`validateIntent`'s `E_INTENT_INFEASIBLE`). Only what the intent
- * channel itself enforces is lowered, so a proof over these is a proof that no plan passes
- * every gating assertion:
+ * {@link proveInfeasible} (`validateIntent`'s `E_INTENT_INFEASIBLE`). Each room can be
+ * credited to only one entry. Adding their areas also assumes non-overlapping floors.
  *
  * - a `roomsInclude[i].areaM2` band becomes a floor (`min`) and, when its concept is named by no
- *   other entry, a ceiling (`max`) on that concept. The channel requires `count.min` (default 1)
+ *   other entry, a ceiling (`max`) on that concept. The channel requires `count.min` (see {@link minimumRooms})
  *   of the concept's rooms inside the band, so a band whose `count.min` is 0 demands nothing and
  *   is not lowered;
  * - a stated `count.min` above 1 becomes a `room-count` on the concept, read by
@@ -368,7 +370,7 @@ export function intentRequirements(intent: Intent): Requirement[] {
   const named = new Map<string, number>();
   for (const inc of entries) named.set(inc.concept, (named.get(inc.concept) ?? 0) + 1);
   entries.forEach((inc, i) => {
-    const min = inc.count?.min ?? 1;
+    const min = minimumRooms(inc.count);
     if (!stated(min) || min === 0) return;
     const path = `/roomsInclude/${i}`;
     const unique = named.get(inc.concept) === 1;

@@ -29,7 +29,7 @@ import { plural } from "./summary.js";
 import { parseScale, scaleSource, type TransformDraft } from "./transform.js";
 import { type CheckRefusal, type CheckRefusalReason, compareScaled } from "./transform-check.js";
 
-type Refused = "invalid-text" | "compile-error" | "keep-broken" | CheckRefusalReason;
+type Refused = "compile-error" | "keep-broken" | CheckRefusalReason;
 
 /** `transform <file.arch> --scale <k>`: exit 0 with the scaled source, 2 on a refusal, 3 on bad usage, 4 on a changed file. */
 export function cmdTransform(args: Args, io: CliIo): number {
@@ -82,8 +82,6 @@ export function cmdTransform(args: Args, io: CliIo): number {
     return EXIT.USER;
   };
 
-  if (sha256Hex(source) !== hash)
-    return refuse("invalid-text", "the text is not valid UTF-8, so its numbers could not be rewritten");
   const world = writeBackWorld(io, args, input, read);
   const errors = compile(source, { noCache: true, world }).diagnostics.filter((d) => d.severity === "error");
   if (errors.length > 0) {

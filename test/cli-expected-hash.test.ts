@@ -9,7 +9,7 @@ import { cmdFinish, cmdFix, cmdFmt, cmdRepair, cmdReroll } from "../src/cli/comm
 import { nodeIo, parseArgs } from "../src/cli/io.js";
 import { writeGuardSeam } from "../src/cli/source-hash.js";
 import { buildManifest, format } from "../src/index.js";
-import { spawnArch } from "./helpers/cli.js";
+import { runArch, spawnArch } from "./helpers/cli.js";
 
 /**
  * The write-back revision guard, `--expected-hash` (card CR5, `src/cli/source-hash.ts`).
@@ -111,6 +111,115 @@ beforeEach(() => {
 afterEach(() => {
   writeGuardSeam.beforeRecheck = undefined;
   rmSync(dir, { recursive: true, force: true });
+});
+
+describe("guarded source bytes (RM9.750)", () => {
+  const room = 'plan "P" {\nroom id=a at (0,0)   size 3000x2000\n}\n';
+  const inline = 'plan "P" {\nlet W = 3000\nroom at (0,0) size W x 2000\n}\n';
+  const row = `plan "P" {
+room at (0,0) size 3000x2000
+room at (3000,0) size 3000x2000
+room at (6000,0) size 3000x2000
+}
+`;
+  const bad = (source: string) => Buffer.concat([Buffer.from([35, 32, 0xe9, 10]), Buffer.from(source)]);
+
+  it.each([
+    ["fmt", ["--write"], OFF_WALL],
+    ["fix", ["--backup"], OFF_WALL],
+    ["fix", ["--refactor", "inline-let:W"], inline],
+    ["fix", ["--refactor", "extract-let:W=3000@all"], row],
+    ["finish", ["--backup"], room],
+    ["reroll", ["--write"], row],
+    ["transform", ["--scale", "2"], room],
+    ["md", ["--in-place"], "```arch\n" + room + "```\n"],
+  ] as const)("%s %s refuses an invalid byte outside the edit", async (verb, flags, source) => {
+    const bytes = bad(source);
+    seed(bytes);
+    const r = await runArch([verb, file, ...flags, "--expected-hash", sha(bytes), "--json"]);
+    expect(r.status).toBe(2);
+    const out = JSON.parse(r.stdout);
+    expect(out).toMatchObject({
+      ok: false,
+      wrote: false,
+      reason: "invalid-text",
+      error_kind: "source",
+      error: expect.stringContaining("UTF-8"),
+      source_hash: sha(bytes),
+    });
+    expect(out).not.toHaveProperty("written_hash");
+    expect(out).not.toHaveProperty("source");
+    untouched(bytes);
+    expect(existsSync(file + ".bak")).toBe(false);
+    expect(existsSync(join(dir, "plan-1.svg"))).toBe(false);
+  });
+
+  it("repair -o refuses even without a hash, before touching either file", async () => {
+    const bytes = bad(room);
+    seed(bytes);
+    const other = join(dir, "other.arch");
+    writeFileSync(other, "original");
+    for (const target of [file, other]) {
+      const r = await runArch(["repair", file, "-o", target]);
+      expect(r.status).toBe(2);
+      expect(r.stderr).toContain("invalid-text");
+      expect(r.stderr).toContain("UTF-8");
+      expect(readFileSync(other, "utf8")).toBe("original");
+      untouched(bytes);
+    }
+  });
+
+  it("edit still reports unchecked locks and never returns lossy text", async () => {
+    const bytes = bad(room);
+    seed(bytes);
+    const r = await runArch([
+      "edit",
+      file,
+      "--room",
+      "a",
+      "--old",
+      "3000",
+      "--set",
+      "size.w=3200",
+      "--lock",
+      "a",
+      "--expected-hash",
+      sha(bytes),
+      "--json",
+    ]);
+    expect(r.status).toBe(2);
+    expect(JSON.parse(r.stdout)).toMatchObject({
+      reason: "invalid-text",
+      written: false,
+      locks: { checked: false, unchecked: ["a"] },
+      source_hash: sha(bytes),
+    });
+    untouched(bytes);
+  });
+
+  it("accepts a BOM, CRLF and a literal replacement character", async () => {
+    const prefix = "\uFEFF# 室 \uFFFD\r\n";
+    seed(prefix + inline);
+    const r = await runArch(["fix", file, "--refactor", "inline-let:W", "--json"]);
+    expect(r.status).toBe(0);
+    expect(JSON.parse(r.stdout)).toMatchObject({ wrote: true, replaced: 1 });
+    expect(readFileSync(file, "utf8")).toBe(prefix + 'plan "P" {\nroom at (0,0) size 3000 x 2000\n}\n');
+  });
+
+  it("keeps read-only previews and gives a stale revision precedence", async () => {
+    const bytes = bad(row);
+    seed(bytes);
+    for (const args of [["fmt"], ["reroll"], ["repair"], ["fix", "--dry-run"], ["finish", "--dry-run"]]) {
+      const r = await runArch([...args, file, "--json"]);
+      expect(r.status, args.join(" ")).toBe(0);
+      expect(JSON.parse(r.stdout).source_hash).toBe(sha(bytes));
+      untouched(bytes);
+    }
+    const stale = await runArch(["fmt", file, "--write", "--expected-hash", STALE, "--json"]);
+    expect(stale.status).toBe(4);
+    expect(JSON.parse(stale.stdout)).toMatchObject({ code: "E_STALE_SOURCE", source_hash: sha(bytes) });
+    untouched(bytes);
+  });
 });
 
 describe("--expected-hash: a stale read refuses before anything is computed or written", () => {
