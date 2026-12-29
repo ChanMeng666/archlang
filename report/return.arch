@@ -1,0 +1,6 @@
+plan "Return" {
+  wall id=n exterior thickness 400 { (0,0) (5000,0) }
+  wall exterior thickness 300 { (0,3000) (0,0) }
+  room id=a at (150,200) size 4850x2800
+  window at (300,0) width 240 wall n
+}

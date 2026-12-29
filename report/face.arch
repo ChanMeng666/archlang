@@ -1,0 +1,4 @@
+plan "Bath" {
+  wall exterior thickness 600 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+  room at (300,300) size 3400x2400 uses bath
+}

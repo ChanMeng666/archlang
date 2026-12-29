@@ -1,0 +1,5 @@
+plan "Cross" {
+  wall id=h partition thickness 200 { (0,0) (6000,0) }
+  wall partition thickness 120 { (1000,1200) arc (5000,1200) radius 2000 cw }
+  door at (1400,0) width 900 wall h
+}

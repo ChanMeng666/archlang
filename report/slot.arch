@@ -1,0 +1,7 @@
+plan "Window" {
+  wall id=n exterior thickness 300 { (0,0) (6000,0) }
+  wall partition thickness 60 { (3000,0) (3000,3000) }
+  room id=a at (0,0) size 3000x3000 uses bedroom
+  room id=b at (3000,0) size 3000x3000
+  window at (3180,0) width 220 wall n
+}

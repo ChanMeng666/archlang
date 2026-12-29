@@ -1,0 +1,5 @@
+plan "T" {
+  wall id=n exterior thickness 300 { (0,0) (6000,0) }
+  wall partition thickness 120 { (3000,160) (3000,3000) }
+  door at (2700,-600) width 800 wall n
+}

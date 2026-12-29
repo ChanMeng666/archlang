@@ -1,0 +1,5 @@
+plan "Post" {
+  wall id=n exterior thickness 300 { (0,0) (6000,0) }
+  column at (2050,150) size 900x300
+  door at (2500,-600) width 900 wall n
+}

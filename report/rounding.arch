@@ -1,0 +1,6 @@
+plan "Chain" {
+  wall id=n exterior thickness 310 { (0,0) (7900,0) }
+  door on n at 47.468% width 900
+  window on n at 83.544% width 900
+  dims auto all
+}
