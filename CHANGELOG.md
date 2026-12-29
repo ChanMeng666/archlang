@@ -9,8 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The intent guide explains how a different room assignment can meet more checks on a
-  failing brief while losing a check that already passed.
+- The intent guide shows how the bounded search can miss a better room assignment and
+  report one fewer satisfied check than version 1.82.0 for the same failing brief.
 
 ## [1.83.0] - 2026-12-28
 

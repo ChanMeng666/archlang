@@ -293,7 +293,10 @@ When the brief fails, another assignment may meet more checks. For example, two 
 "WC" can both go to a `bathroom` entry asking for two rooms, leaving two separate `wc` entries
 unmet. The `label` detail says `found 0` for each `wc` entry because neither of the two WCs on
 the plan was assigned to it. Giving one room to each `wc` entry would meet two checks instead
-of one, but the `bathroom` count would then fall short.
+of one, but the `bathroom` count would then fall short. Both assignments credit two rooms
+toward the requested counts. The second ranks higher under the rules above because it meets
+more checks, but the bounded search misses it. On a failing brief, the checker can report one
+fewer satisfied check than in 1.82.0, as it does here when the two `wc` entries come first.
 
 The room-count check applies **policy B**: an exact count passes; a count over the target by
 up to one room per storey passes *only* when the surplus rooms are pure circulation (a hall,
