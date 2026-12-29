@@ -2919,7 +2919,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 **不许：** 改 `totals.outdoor_area_m2` 的口径；重复使用 RM9.68 已花掉的空间。
 
-**余下（#2378）。** (1) 与 (3)。
+**余下。** (3)，随 DS6 一起做。
 
 <a id="rm9-105"></a>
 
@@ -8031,7 +8031,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 ## 找错第 21 至 33 轮的修复卡（2026-12-29）
 
-卡里的编号（A1、F4 等）是各轮报告里的条目。第 23 轮还没有结果。RM9.756 至 758 来自外部用户。共同要求：语料的 SVG、`describe()`、`lint()` 不变，真有改变的逐个写明原因；旋转镜像后结论相同；预算上限不改。
+卡里的编号（A1、F4 等）是各轮报告里的条目。RM9.756 至 758 来自外部用户。共同要求：语料的 SVG、`describe()`、`lint()` 不变，真有改变的逐个写明原因；旋转镜像后结论相同；预算上限不改。
 
 <a id="rm9-730"></a>
 
@@ -8361,19 +8361,19 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 ## 找错第 34 至 41 轮与审查留下的卡（2026-12-30）
 
-共同要求同上一节：语料的 SVG、`describe()`、`lint()` 不变，真有改变的逐个写明原因；旋转镜像后结论相同；预算上限不改。
+卡里的编号（S1、F1 等）是各轮报告里的条目。共同要求同上一节：语料的 SVG、`describe()`、`lint()` 不变，真有改变的逐个写明原因；旋转镜像后结论相同；预算上限不改。
 
 <a id="rm9-759"></a>
 
-### RM9.759 · 很深的输入也要按规矩给出诊断 — `todo` · 未估 · 依赖无
+### RM9.759 · 很深的输入也要按规矩给出诊断 — `todo` · 未估 · 依赖 AF119
 
-AF119 列出了十三处没有深度保证的遍历。改成循环或加上写明的上限，深的输入也按规矩给出诊断；浅的输入，诊断的条数、位置和次序不变。
+AF119 核对各处遍历有没有深度上限，清单在它的 PR 里。没有上限的，改成循环或加上写明的上限，深的输入也按规矩给出诊断；浅的输入，诊断的条数、位置和次序不变。
 
 <a id="rm9-760"></a>
 
 ### RM9.760 · 两段厚度不同的直墙相接，不该盖住真的超出 — `todo` · 未估 · 依赖 RM9.700
 
-伙伴墙至少一样厚时，才跳过那一头的检查；薄墙接厚墙时，超出的部分照样报。
+RM9.700 加的 `W_WALL_FACE_OVERRUN` 检查墙端有没有越过另一道墙的远面。两段墙直着相接时它跳过相接的那一头，两段厚度不同就会漏报。改成：对接的那段至少一样厚时才跳过。
 
 <a id="rm9-761"></a>
 
@@ -8394,7 +8394,7 @@ AF119 列出了十三处没有深度保证的遍历。改成循环或加上写�
 - F：`src/keep-site.ts` 的 `measureSiteKeeps`、`ratioQ`：覆盖率与容积率先除后乘，正好一半时舍错。改成先按整数格算再除，一次舍入，规则照 ADR 0038。
 - G：同处 `d - w.mm` 先丢了半格才舍入：用写下的十进制值相减，再舍入一次。
 - H：`src/keep-measure.ts` 的 `readLine`、`measureFixed`：右边、下边由 x + 宽 得出时先带噪声。用原来的两个数一起进十进制相减。
-- 每条的期望值用整数或有理数独立算出，不用被测函数；正负两侧、旋转镜像、关网格与开网格都测。把 `report/geometry.mjs`、`report/keeps.mjs` 的种子跑一遍，写明还剩几张。
+- 每条的期望值用整数或有理数独立算出，不用被测函数；正负两侧、旋转镜像、关网格与开网格都测。报告同一分支的 `report/geometry.mjs`、`report/keeps.mjs` 用原来的种子重跑，写明还剩几张。
 
 <a id="rm9-763"></a>
 
@@ -8434,7 +8434,7 @@ AF119 列出了十三处没有深度保证的遍历。改成循环或加上写�
 
 ### RM9.767 · 多文件的图：几处仍按位置、不按文件比对 — `todo` · 未估 · 依赖 RM9.740
 
-`src/cli/review.ts:441-443、509`、`src/ir/side-tables.ts:96-107`、`src/ir/checks.ts:188-195`、`packages/mcp/src/tools.ts:1643-1649`；`test/workspace-seams.test.ts` 的对照表补 `isEntry` 与文件别名。
+`src/cli/review.ts:441-443、509`、`src/ir/side-tables.ts:96-107`、`src/ir/checks.ts:188-195`、`packages/mcp/src/tools.ts:1643-1649`；`test/workspace-seams.test.ts` 的对照表补 `isEntry`（RM9.740 新加的）与文件别名。
 
 <a id="rm9-768"></a>
 
@@ -8470,7 +8470,7 @@ AF119 列出了十三处没有深度保证的遍历。改成循环或加上写�
 - F1：门接墙的位置写错时，宿主墙没定下来，高度就按计划默认值判，另给一条「太高」的机器修复，把合法的 3500 门高改成 3000。位置有错、但墙是写明的，就用那面墙的高度；墙定不下来就不给高度的结论。涉及 `src/attach.ts`（`resolveAttachment`、`attachPosFix`）与 `src/datum.ts`（`hostWallHeight`、`resolveOpeningHeights`）。反过来的例子（墙高 1800）：改位置会换来一条新错误，这种不标成可自动套用。
 - F2：改弧半径后推拉门变成不能放在弧墙上（`src/elements/wall.ts` 的 `resolveArcs`）。墙上有这种门时，这条修复不标成可自动套用。
 - 命令行的守卫（`src/cli/commands-author.ts` 的 `cmdFix`）现在只比错误条数。同一条修复触到的元素上出现了新的错误代号时，退回这一步并写明；原来就有、被挡住才露出来的错误不算（ADR 0011 第 4 节允许），两种各一条测试。ADR 不改。
-- F3：被换掉的区间里有注释，而换上去的文字里没有时，注释要逐字留住，留不住就不标成可自动套用。`src/elements/dim.ts` 的 `emitSwapped`、`src/lint-fix-producers.ts` 的 `dimSwapFix`、`pocketRunFix`、`src/datum.ts`、`src/attach.ts` 都有。最好在出修复的共同出口查一次，别每处各写一份。`src/while-fix.ts` 与 `src/reroll.ts` 由 RM9.744 在改，不碰。
+- F3：被换掉的区间里有注释，而换上去的文字里没有时，注释要逐字留住，留不住就不标成可自动套用。`src/elements/dim.ts` 的 `emitSwapped`、`src/lint-fix-producers.ts` 的 `dimSwapFix`、`pocketRunFix`、`src/datum.ts`、`src/attach.ts` 都有。最好在出修复的共同出口查一次，别每处各写一份。`src/while-fix.ts` 与 `src/reroll.ts` 归 RM9.744，不在本卡。
 - F4：`src/lint/rules/alias-match.ts` 插入 ` uses entry` 时后面紧跟下一条语句，会粘成一个词。按后一个字符决定要不要补空格；其他往语句末尾插入的修复一并查。
 - C3：文件末尾没有换行时，`src/unified-diff.ts` 的差异套不上去，补 `\ No newline at end of file` 标记，用 `git apply --check` 证明。C4：`fix - --json` 没写任何东西却报 `wrote:true`，改成 `false`。
 
@@ -8621,25 +8621,26 @@ AF119 列出了十三处没有深度保证的遍历。改成循环或加上写�
 
 ### RM9.785 · 面积：扣掉墙体之后的正好一半，八个方向要一致 — `todo` · 未估 · 依赖 RM9.736
 
-例：房间 (0,0) (3300,0) (0,4400)、墙厚 100，应为 6.62。另有 `src/diff-roofs.ts`（3.21 印成 3.2）、`src/cli/transform.ts`、`src/geometry/band.ts`、`src/analyze/room-union.ts`，与 `src/intent.ts` 用同一个算法。斜边的 `void` 也点名。
+例：房间 (0,0) (3300,0) (0,4400)、墙厚 100，`describe()` 的 `net_area_m2` 应为 6.62。另有 `src/diff-roofs.ts`（3.21 印成 3.2）、`src/cli/transform.ts`、`src/geometry/band.ts`、`src/analyze/room-union.ts`，与 `src/intent.ts` 用同一个算法。围不满的提示遇到斜边的 `void` 时，也写出它的名字。
 
 <a id="rm9-786"></a>
 
-### RM9.786 · 文档与提示里照做不成的 18 处 — `todo` · 未估 · 依赖无
+### RM9.786 · 文档与提示里照做不成的地方 — `todo` · 未估 · 依赖无
 
 复现见[找错第 38 轮](https://github.com/ChanMeng666/archlang/blob/8d6066a0a/REPORT.md)。
 
 - M1、M5、M6、M7、L2、L3、L5、L6、L7、L8、L9、L10：照实际行为改文档、`explain` 与命令帮助的文字，每种说法的所有副本一起改（语言参考、`spec.llm.md`、错误目录、命令帮助、站点页面）。
 - M2：`height` 写在 `level` 里时，仍是 `E_PARSE`，提示写明应写在 `level` 那一行上；文档改准。
-- M3：RM9.682 已改，剩下的副本才动。
+- M3：写明墙名之后，三条「没落在墙上」的警告仍在。行为由 RM9.682 改；本卡只核对它没改到的那几处文字。
 - M4：文法写明只有 `window` 能省 `at`；`E_INTENT_NOT_ADJACENT` 的例子改成能照抄的 `door between a and b at center width 900`。
+- L1：索引里「依赖」一列的链接少了 `cards.md`，点开停在索引页（`scripts/gen-roadmap-index.ts` 的 `renderCardsIndex`）。
 - M8：剩下所有把 UTF-16 位置说成「byte」的地方一起改；`src/` 注释里的也改；ADR 与旧计划不动。
 
 <a id="rm9-787"></a>
 
 ### RM9.787 · 厚墙：其余几处仍用旧的取样距离 — `todo` · 未估 · 依赖 RM9.743
 
-`connector-checks.ts` 的两处提示、`door.ts`、`window.ts`、`site.ts`、`opening-schedule.ts`；文档写明拆除的厚墙怎么算。
+`connector-checks.ts` 的两处提示、`door.ts`、`window.ts`、`src/site.ts`、`opening-schedule.ts`；文档写明拆除的厚墙怎么算。
 
 <a id="rm9-788"></a>
 
@@ -8651,7 +8652,7 @@ AF119 列出了十三处没有深度保证的遍历。改成循环或加上写�
 
 ### RM9.789 · 弧墙：门前空位、门头和粘贴的提示仍按弦算 — `todo` · 未估 · 依赖 RM9.742
 
-`src/geometry/door-rects.ts:29`、`src/lint/rules/opening-head.ts:441`、`src/lint/fixture-paste.ts:341`；跨接头的门；`src/geometry/wall-intrusion.ts:313-341` 几段剩余各算各的深度；补镜像与圆心非整数的深度测试。
+`src/geometry/door-rects.ts:29`、`src/lint/rules/opening-head.ts:441`、`src/lint/fixture-paste.ts:341`；跨接头的门；`src/geometry/wall-intrusion.ts`（RM9.742 的新代码）里几段剩余各算各的深度；补镜像与圆心非整数的深度测试。
 
 <a id="rm9-790"></a>
 
@@ -8704,7 +8705,7 @@ plan "P" {
 
 - 现在：`changes` 说 `h.f1` 从 (-3600,500) 挪到 (-3950,500)，成稿里也确实挪了；`unresolved` 又说 `h.f1`「its position is left as written」。前几轮的拒绝在后面一轮改成功后没有收回。
 - 要做：`src/repair.ts` 里跨轮汇总时，后来真的挪了的那件，撤掉它早先的拒绝；仍有别的原因没解决的，理由要照最后的位置写。旋转（`kind: rotated`）同样处理。
-- 验收：上图写成固定测试，先红后绿；`test/fuzz.test.ts` 该条用这个 seed 与 path 跑过，再各跑 20 个新 seed；不放宽断言。`repair` 对语料的成稿逐字节不变，只有自相矛盾的那条报告会少。
+- 验收：上图写成固定测试，先红后绿；`test/fuzz.test.ts` 的 “drawn on two storeys” 一条用 seed 919702891 跑过，再跑 20 个新 seed；不放宽断言。`repair` 对语料的成稿逐字节不变，只有自相矛盾的那条报告会少。
 - 和 RM9.772 改同一个文件：等它合并后再开始。
 
 ## 社区作品
