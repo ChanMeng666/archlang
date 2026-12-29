@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 import fitz
@@ -52,7 +53,7 @@ class Sheet:
         self.x, self.y, self.w, self.h = map(float, self.svg.get("viewBox").split())
         self.png = Image.open(io.BytesIO(raw["png"])).convert("RGB")
         self.txt = raw.get("txt", b"").decode()
-        assert self.png.width == WIDTH and (view or self.txt.strip())
+        assert self.png.width == WIDTH and (view or self.txt.strip() or not self.j["rooms"] and not self.j.get("walls"))
         self.issues = set()
 
     def observe(self, code, failed, *data):
@@ -143,8 +144,6 @@ def inspect(name, s):
         a, b = channel(s.png), channel(pic)
         s.observe("F2", (a[0] == 255) != (b[0] == 255), "SVG", wall.get("stroke-width"),
                   "PDF", stroke.get("width"), stroke.get("dashes"), "red PNG/PDF", a, b)
-
-
     if name == "walk":
         route = j["circulation"]["rooms"][0]
         n = next(e for e in d.find("LINE", "A-ANNO")
@@ -162,6 +161,20 @@ def inspect(name, s):
         assert json.loads(data) == ["a", j["rooms"][0]["label"]]
         s.observe("D2", len(data) > 16384, "tags", len(fields), "max", max(map(len, fields)),
                   "total bytes", len(data), "letters", len(j["rooms"][0]["label"]))
+    if name in ("clip", "cliproom"):
+        matrix.paper(s, 210, 297, 50)
+        total = 86 if name == "clip" else 110
+        text = "区"*total
+        assert text in list(s.svg.itertext())
+        tag, = [e for e, _, _ in d.world() if e.kind == "TEXT" and e.label == text]
+        assert p.get_text(clip=fitz.INFINITE_RECT()).count("区") == total
+        visible = p.get_text().count("区")
+        ink = next(bounds for op, bounds in p.get_bboxlog() if op == "fill-text")
+        assert ink[0] < 0 and ink[2] > p.rect.width
+        silent = all(v["code"] != "W_DRAWING_OVERFLOW" for v in j["diagnostics"])
+        s.observe("K2", silent and j["sheet"].get("drawing_fits", True) and visible < total,
+                  j["sheet"], "PDF x", ink[0], ink[2], "of", p.rect.width,
+                  "visible", visible, "of", total, "DXF", tag.xy(), tag.n(40))
     if name == "passage":
         op, = d.find("INSERT", "A-DOOR")
         assert j["openings"][0]["width"] == 4000 and "·" in s.txt
@@ -170,18 +183,29 @@ def inspect(name, s):
         print("  U1 INSERT", op.xy(), "extents", d.header["$EXTMIN"].xy(),
               d.header["$EXTMAX"].xy(), "view x max", v.n(12)+v.n(40)*v.n(41)/2)
     if name in ("tie", "origin"):
-        gap, = [e for e in d.find("DIMENSION") if abs(e.measure()-900.005) < .001]
+        dims = d.find("DIMENSION")
+        expected = [4000,4200,3000,3200,1649.9975,900.005,1649.9975,4000,4200]
+        assert len(dims) == len(expected) and all(e.get(8)=="A-ANNO-DIMS" for e in dims)
+        assert all(abs(e.measure()-v) < .001 for e,v in zip(dims,expected))
+        printed = [n.label for e in dims for n in d.blocks[e.get(2)] if n.kind == "TEXT"]
+        assert len(printed) == 9
+        print("  dimensions", printed)
+        gap, = [e for e in dims if abs(e.measure()-900.005) < .001]
         labels = [e.label for e in d.blocks[gap.get(2)] if e.kind == "TEXT"]
         table = [e.label for e in d.find("TEXT", "A-ANNO") if e.label.startswith("900")]
         assert j["doors"][0]["width"] == 900.005 and table and labels
-        assert all(x in p.get_text().splitlines() and x in list(s.svg.itertext()) for x in labels+table)
+        assert Counter(printed+table) <= Counter(p.get_text().splitlines())
+        assert Counter(printed+table) <= Counter(s.svg.itertext())
         s.observe("K1", labels != table, gap.xy(13), gap.xy(14), labels, table, "override", gap.get(1))
+
+
+GENERATED = matrix.generated()
 
 
 def main(names):
     failures = {}
     for name in names:
-        source = (CASES / (name + ".arch")).read_bytes()
+        source = GENERATED[name][0] if name in GENERATED else (CASES / (name + ".arch")).read_bytes()
         if name == "levels":
             issues = matrix.exported(source, Sheet, render, WIDTH)
             if issues:
@@ -189,6 +213,8 @@ def main(names):
             continue
         s = Sheet(source, overlay="circulation" if name == "walk" else None)
         inspect(name, s)
+        if name in GENERATED:
+            matrix.check_generated(s, GENERATED[name], pdf_edges, sample)
         if name in ("derived","written"):
             assert len(s.d.lines("A-WALL-EXTR")) == 8
             assert s.j["bbox_outer"] == {"w":4200, "h":3200}
@@ -200,4 +226,7 @@ def main(names):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:] or sorted(p.stem for p in CASES.glob("*.arch")))
+    if sys.argv[1:2] == ["--show"]:
+        print(GENERATED[sys.argv[2]][0].decode(), end="")
+    else:
+        main(sys.argv[1:] or sorted(p.stem for p in CASES.glob("*.arch")) + list(GENERATED))

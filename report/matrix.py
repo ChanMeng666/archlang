@@ -118,6 +118,11 @@ def controls(name, s, pdf_edges, sample):
         paper(s, 841, 1189, 100)
         assert s.j["bbox_outer"] == {"w":3962,"h":3200} and s.j["doors"][0]["width"] == 914
         dim_check(s, [(3962, "3962"), (3658, "3658")])
+        lengths = [math.dist(q[1], q[2])*25.4/72 for path in s.p.get_drawings()
+                   for q in path["items"] if q[0]=="l"]
+        actual = [min(lengths, key=lambda v: abs(v-t)) for t in (39.62,36.58)]
+        assert approx(actual, (39.62,36.58), .002)
+        print("  paper mm", actual)
         for label in ["D01 91,4", "914", "点检室"]:
             assert label in [n.label for n,_,_ in d.world() if n.kind == "TEXT"]
             assert label in s.p.get_text().splitlines() and label in list(s.svg.itertext())
@@ -174,3 +179,108 @@ def controls(name, s, pdf_edges, sample):
         assert "=" in s.txt and s.j["windows"][0]["width"] == 1200
         dim_check(s, [(3000, "R3000")])
         print("  four radial glazing arcs", arcs[0][2], "degrees")
+
+
+def generated():
+    """Each direction gets its own case so a failed run can be repeated by name."""
+    rng = random.Random(SEED)
+    directions = [(5,0),(0,5),(-5,0),(0,-5),(4,3),(-3,4),(-4,-3),(3,-4)]
+    cases = {}
+    for i, (dx,dy) in enumerate(directions):
+        a = rng.randrange(-15,16)*100, rng.randrange(-15,16)*100
+        b = a[0]+1000*dx, a[1]+1000*dy
+        width = rng.choice([760,810,914,1020])
+        thick = rng.choice([140,180,220])
+        station = rng.choice([35,40,55,65])
+        hinge = "left" if i%2 == 0 else "right"
+        swing = "in" if i%4 < 2 else "out"
+        source = f'''plan "Test" {{
+  wall id=w exterior thickness {thick} {{ {a} {b} }}
+  door on w at {station}% width {width} hinge {hinge} swing {swing}
+  dim {a}->{b} offset -500
+}}
+'''
+        c = complex(*a)
+        t = complex(dx,dy)/5
+        mid = c + t * (50*station)
+        n = t*1j
+        jambs = []
+        faces = []
+        for sign in [-1,1]:
+            q = mid + sign*t*width/2
+            jambs.append((q-n*thick/2, q+n*thick/2))
+            off = n*sign*thick/2
+            faces.extend([(c+off, mid-t*width/2+off),
+                          (mid+t*width/2+off, complex(*b)+off)])
+        cases[f"line{i}"] = (source.encode(), mid, t, width, hinge, swing, jambs+faces, [])
+    for i in range(6):
+        radius = rng.choice([1600,2200,3000])
+        width = rng.choice([860,960,1200])
+        thick = 200
+        pos = rng.choice([30,45,60])
+        direction = "cw" if i%2 == 0 else "ccw"
+        hinge = ["left","right","double"][i//2]
+        swing = "out" if i%2 else "in"
+        spec = f"door double on w at {pos}% width {width}" if hinge == "double" else (
+            f"door on w at {pos}% width {width} hinge {hinge}")
+        source = f'''plan "Test" {{
+  wall id=w exterior thickness 200 {{ ({-radius},0) arc ({radius},0) radius {radius} {direction} }}
+  {spec} swing {swing}
+  dim radius w
+}}
+'''
+        # Start at the west point of the circle. Positive angles turn clockwise in plan coordinates.
+        sign = 1 if direction == "cw" else -1
+        theta = math.pi + sign*math.pi*pos/100
+        radial = complex(math.cos(theta), math.sin(theta))
+        t = sign*radial*1j
+        mid = radial*math.sqrt(radius**2 - (width/2)**2)
+        jambs = [tuple(radial*math.sqrt(r*r-(width/2)**2) + side*t*width/2
+                       for r in (radius-100, radius+100)) for side in (-1,1)]
+        cases[f"arc{i}"] = (source.encode(), mid, t, width, hinge, swing, jambs, [radius-100,radius+100])
+    return cases
+
+
+def check_generated(s, case, pdf_edges, sample):
+    import re
+    source, mid, t, width, hinge, swing, segments, radii = case
+    def xy(p):
+        return p.real, p.imag
+    assert s.j["doors"][0]["width"] == width and "·" in s.txt
+    d = s.d
+    assert d.layers["A-WALL-EXTR"].n(370) == 50
+    assert len(d.find("INSERT","A-DOOR")) == 1
+    wall = d.lines("A-WALL-EXTR")
+    pdf = list(pdf_edges(s))
+    lines = [(a,b) for k,a,b in pdf if k == "l"]
+    wall_path = next(n for n in s.svg.findall(".//{*}g[@id='A-WALL']/{*}path") if n.get("stroke"))
+    coords = [tuple(map(float,v)) for v in re.findall(r"(-?[\d.]+),(-?[\d.]+)", wall_path.get("d"))]
+    for a,b in segments:
+        assert has_segment(wall, xy(a), xy(b), .001), (source,wall,a,b)
+        assert has_segment(lines, xy(a), xy(b)), (source,a,b,lines)
+        assert all(any(approx(xy(p),q) for q in coords) for p in (a,b))
+        assert sample(s, xy((a+b)/2), 2) < 220
+    if radii:
+        arcs = list(d.arcs("A-WALL-EXTR"))
+        assert {arc[1] for arc in arcs} == set(radii)
+        for r in radii:
+            covered = sum(math.radians(arc[2]) for arc in arcs if arc[1] == r)
+            assert abs(covered - (math.pi-2*math.asin(width/(2*r)))) < 1e-7
+        radius = sum(radii)//2
+        dim_check(s, [(radius, f"R{radius}")])
+    else:
+        dim_check(s, [(5000, "5000")])
+    arcs = list(d.arcs("A-DOOR"))
+    assert len(arcs) == (2 if hinge == "double" else 1)
+    for sign in ([-1,1] if hinge == "double" else [-1 if hinge == "left" else 1]):
+        pin = mid + sign*t*width/2
+        r = width/len(arcs)
+        tip = pin + (1 if swing == "in" else -1)*t*1j*r
+        closed = pin - sign*t*r
+        arc, = [a for a in arcs if approx(a[0],xy(pin),.001)]
+        assert abs(arc[1]-r) < .001 and abs(arc[2]-90) < .001
+        assert same_segment(arc[3], xy(tip), xy(closed), .001)
+        assert has_segment(d.lines("A-DOOR"), xy(pin), xy(tip), .001)
+        assert has_segment(lines, xy(pin), xy(tip))
+        assert any(k=="c" and same_segment((a,b),xy(tip),xy(closed)) for k,a,b in pdf)
+    print("  checked", width, hinge, swing, "jambs, strokes and", len(arcs), "swing(s)")
