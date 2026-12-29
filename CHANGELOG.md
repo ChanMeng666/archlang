@@ -149,6 +149,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Bounded work in `lint()`.
+- The `W_HABITABLE_NO_WINDOW` hint and explanation show how to check a sliding door’s
+  kind and where it leads, and which room a pitched roof window lights.
 
 ### Fixed
 
