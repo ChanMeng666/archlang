@@ -8,7 +8,8 @@
  * 2. Per-test timeouts above 120 s need an owner's exception in `SLOW_ALLOWED`, one row per file.
  *    The scan reads literal milliseconds and products. A scaled timeout option must show its
  *    upper bound at the property itself, as in `timeout: Math.min(120_000, ms)`. An opaque option
- *    counts as unbounded. The scan does not follow variables passed as positional arguments.
+ *    counts as unbounded, including a shorthand property. The scan does not follow variables
+ *    passed as positional arguments.
  *
  * The scan derives the file set from the same globs as `vitest.config.ts`.
  */
@@ -164,36 +165,89 @@ const SLOW_ALLOWED: Record<string, string> = {
   "playground/test/glb-export.test.ts": "every example built into a GLB by the page and by the CLI, bytes compared",
 };
 
-const NUM = /(?:(?:timeout|testTimeout)\s*:|\},|setTimeout\()\s*([0-9_]+(?:\s*\*\s*[0-9_]+)*)\s*[,)}]/g;
+const NUM = /(?:(?:timeout|testTimeout)\s*:|\},|setTimeout\()\s*(\d[\d_]*(?:\s*\*\s*\d[\d_]*)*)\s*[,)}]/g;
+const isTimeout = (name: string) => name === "timeout" || name === "testTimeout";
+
+/** A product is readable only when every factor is a literal. */
+function product(text: string): number {
+  return text
+    .replaceAll("_", "")
+    .split("*")
+    .map((x) => Number(x.trim()))
+    .reduce((a, b) => a * b, 1);
+}
 
 /** Read the cap on the whole expression. A nested min followed by more arithmetic is no bound. */
-function scaledLimit(value: ts.Expression): number {
+function optionLimit(value: ts.Expression): number {
+  if (ts.isNumericLiteral(value)) return Number(value.text);
   if (ts.isCallExpression(value) && value.expression.getText() === "Math.min") {
     const cap = value.arguments[0];
     if (cap && ts.isNumericLiteral(cap)) return Number(cap.text);
   }
-  return Infinity;
+  const text = value.getText();
+  return /^\d[\d_]*(?:\s*\*\s*\d[\d_]*)+$/.test(text) ? product(text) : Infinity;
+}
+
+/** Destructuring reads a timeout. A reporter's task results and initialization context are data too. */
+function readsTimeout(node: ts.ShorthandPropertyAssignment): boolean {
+  const obj = node.parent;
+  const parent = obj.parent;
+  if (ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken && parent.left === obj)
+    return true;
+  if (node.name.text === "timeout" && ts.isParenthesizedExpression(parent) && ts.isArrowFunction(parent.parent)) {
+    return (
+      obj.properties.some(
+        (p) =>
+          ts.isPropertyAssignment(p) &&
+          p.name.getText() === "type" &&
+          ts.isStringLiteral(p.initializer) &&
+          p.initializer.text === "test",
+      ) && obj.properties.some((p) => p.name?.getText() === "result")
+    );
+  }
+  if (node.name.text !== "testTimeout" || !ts.isPropertyAssignment(parent) || parent.name.getText() !== "config")
+    return false;
+  const call = parent.parent.parent;
+  return (
+    ts.isCallExpression(call) &&
+    ts.isPropertyAccessExpression(call.expression) &&
+    call.expression.name.text === "onInit"
+  );
 }
 
 /** The timeout bounds (ms) above `limit`, including options whose maximum cannot be read. */
 function slowTimeouts(text: string, limit = 120_000): number[] {
   const out: number[] = [];
-  const options = new Set(Array.from(text.matchAll(/\b(?:timeout|testTimeout)\s*:/g), (m) => m.index));
+  const options = new Set(Array.from(text.matchAll(/\b(?:timeout|testTimeout)\b/g), (m) => m.index));
   for (const m of text.matchAll(NUM)) {
     options.delete(m.index);
-    const v = (m[1] ?? "")
-      .replaceAll("_", "")
-      .split("*")
-      .map((x) => Number(x.trim()))
-      .reduce((a, b) => a * b, 1);
+    const v = product(m[1]!);
     if (v > limit) out.push(v);
   }
-  // Parse only files with an option the literal scan did not settle. Ignore comments and types.
+  // Parse only files with a name the literal scan did not settle. Ignore reads, comments and types.
   if (options.size) {
     const file = ts.createSourceFile("test.ts", text, ts.ScriptTarget.Latest, true);
     function visit(node: ts.Node) {
-      if (ts.isPropertyAssignment(node) && options.has(node.getStart())) {
-        const cap = scaledLimit(node.initializer);
+      let value: ts.Expression | undefined;
+      if (ts.isPropertyAssignment(node)) {
+        const key = node.name;
+        if (
+          (ts.isIdentifier(key) && isTimeout(key.text) && options.has(key.getStart())) ||
+          (ts.isStringLiteral(key) && isTimeout(key.text))
+        )
+          value = node.initializer;
+      } else if (ts.isShorthandPropertyAssignment(node) && isTimeout(node.name.text) && !readsTimeout(node)) {
+        value = node.name;
+      } else if (
+        ts.isBinaryExpression(node) &&
+        node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+        ts.isPropertyAccessExpression(node.left) &&
+        isTimeout(node.left.name.text)
+      ) {
+        value = node.right;
+      }
+      if (value) {
+        const cap = optionLimit(value);
         if (cap > limit) out.push(cap);
       }
       ts.forEachChild(node, visit);
@@ -233,6 +287,32 @@ describe("counts, not clocks", () => {
     expect(slowTimeouts(scaled("Math.min(120_001, msPerRun * numRuns)"))).toEqual([120_001]);
     expect(slowTimeouts(scaled("Math.min(120_000, ms) * 2"))).toEqual([Infinity]);
     expect(slowTimeouts(scaled("xml.timeout"))).toEqual([Infinity]);
+  });
+
+  it("treats a shorthand timeout as opaque, but ignores destructuring and reporter measurements", () => {
+    expect(slowTimeouts("const timeout = getLimit(); it('x', { retry: 1, timeout }, run);")).toEqual([Infinity]);
+    expect(slowTimeouts("vi.setConfig({ testTimeout });")).toEqual([Infinity]);
+    expect(slowTimeouts("const opts = () => ({ timeout });")).toEqual([Infinity]);
+    expect(slowTimeouts("const { timeout } = task;")).toEqual([]);
+    expect(slowTimeouts("({ timeout } = task);")).toEqual([]);
+    expect(slowTimeouts("const task = (timeout) => ({ type: 'test', timeout, result: { duration } });")).toEqual([]);
+    expect(slowTimeouts("reporter.onInit({ config: { root, testTimeout } });")).toEqual([]);
+  });
+
+  it("reads quoted timeout keys and checks the whole value, including the boundary", () => {
+    expect(slowTimeouts('it("x", { "timeout": 120_001 }, run);')).toEqual([120_001]);
+    expect(slowTimeouts("const opts = { 'timeout': 2 * 60_000 };")).toEqual([]);
+    expect(slowTimeouts('vi.setConfig({ "testTimeout": ms });')).toEqual([Infinity]);
+    expect(slowTimeouts('type Opts = { "timeout": number }; // { "timeout": ms }')).toEqual([]);
+  });
+
+  it("checks writes to a timeout property without counting a read or comparison", () => {
+    expect(slowTimeouts("options.timeout = 3 * 60_000;")).toEqual([180_000]);
+    expect(slowTimeouts("options.timeout = Math.min(120_000, ms);")).toEqual([]);
+    expect(slowTimeouts("options.timeout = Math.min(120_000, ms) * 2;")).toEqual([Infinity]);
+    expect(slowTimeouts("options.testTimeout = ms;")).toEqual([Infinity]);
+    expect(slowTimeouts("const same = options.timeout === 300_000;")).toEqual([]);
+    expect(slowTimeouts("const opts = { timeout: 120_001 }; opts.timeout = 120_002;")).toEqual([120_001, 120_002]);
   });
 
   it("no test asserts on a wall clock outside the allow-list", () => {
