@@ -389,7 +389,7 @@ entrance. For the studio:
 | `rooms[].detourRatio` | `walkDistance ÷ straight-line` from the room's own entrance (the walk-nearest one, not the straightest) — how far the route wanders from a beeline (`≥ ~1`) |
 | `rooms[].entranceId` | the entrance this room's walk starts at: its nearest, ties to the one written first. **Present only when the walk has more than one entrance** |
 | `routes[]` | key functional routes (kitchen → nearest living/dining, bedroom → nearest bath), same three metrics |
-| `blocked[].widestWayInMm` | When furniture blocks the walk, the grid tries smaller bodies and limits each route to the widths of its entrances and openings. Zero means even a point cannot get through. If only a point fits, `1` marks a gap below the smallest tested diameter (100 mm on the default 100 mm grid), capped by any narrower connector. |
+| `blocked[].widestWayInMm` | The grid tries smaller bodies and caps each route at the widths of its entrances and openings. It reports whole millimetres. `0` means even a point cannot get through. `1` marks a route where only a point gets through. On the default grid, the smallest body tested is 100 mm wide. Its failure does not tell you how far apart the obstacles are. |
 | `columns_omitted` | present only when the storey's columns were too many to read, so a walk may cross one: `budget` for the storey's own step budget, `plan-budget` for the total across storeys |
 | `ways_around_omitted` | present only on a storey with `status demolish` walls, `"budget"`, where no way around the passages they leave was looked for: the passages' boxes hold more than 8,000,000 cells of the walking grid (many, or long slanted ones), or the key routes past them would take more than 16,000,000 cells to search together (64 routes on a grid of 250,000 cells), and then none of the routes is searched. A `bottleneckClearWidthMm` there can be the width of the doors and passages on the way although a gap with no wall drawn in it is wider. `lint` files `way-around-budget` |
 
@@ -891,7 +891,8 @@ Two lint rules read that, per storey:
   question one floor up. A door or cased opening onto a balcony lets a person cross from
   one room to another on the same balcony. It gives no way in from the street.
   Separate balconies do not connect the rooms that open onto them. Balconies that overlap
-  or share a stretch of edge count as one.
+  or share a stretch of edge count as one. If a cased opening exceeds the step budget
+  for checking slabs, it establishes neither a ground entrance nor a shared balcony.
 
 Each storey's own `access.entrances` and `access.hasEntrance` stay **honest** — they report
 that floor's doors, so the upper storey of a house with one front door reads `false`. Its

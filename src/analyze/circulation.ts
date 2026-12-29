@@ -223,15 +223,10 @@ export interface UnmeasuredRoom {
 export interface BlockedRoom {
   roomId: string;
   /**
-   * The widest way in, in mm — the largest body that DOES reach the room, measured by
-   * {@link CirculationModel.bodyRadiusMm}'s own ruler rather than asserted.
-   *
-   * A sealed room has no widest-path reading, because the widest path never arrives; the
-   * temptation is then to print 0, and 0 is a fabrication whenever a real gap exists. So
-   * the number is measured by re-running the grid at smaller radii, half a cell apart,
-   * capped by the connectors on that walk. When only a point gets through, 1 marks
-   * the positive interval below the first diameter tested (see {@link pointGapLimit}).
-   * A smaller connector width still caps that marker.
+   * Largest tested diameter that reaches the room on the grid, capped by the
+   * connectors actually crossed and rounded to whole millimetres. The radii are
+   * half a cell apart. When only a point gets through, 1 marks that result.
+   * A failed trial gives no upper bound on the physical gap between the obstacles.
    *
    * **0 means what it says**: not even a point-sized body finds a gap at this grid's
    * resolution. That is the only case the diagnostic calls a seal.
@@ -241,9 +236,9 @@ export interface BlockedRoom {
 
 const radiusStep = (cell: number): number => Math.max(1, Math.round(cell / 2));
 
-/** The first positive diameter tried above a point. A point proves a gap, not its exact size. */
-export function pointGapLimit(width: number, model: CirculationModel): number | undefined {
-  if (width <= 0 || width > 1) return undefined;
+/** For the point marker, the smallest positive diameter tested on this grid. */
+export function failedBodyWidth(width: number, model: CirculationModel): number | undefined {
+  if (width !== 1) return undefined;
   const step = radiusStep(model.cellSizeMm);
   return 2 * (model.bodyRadiusMm % step || Math.min(step, model.bodyRadiusMm));
 }
@@ -471,7 +466,11 @@ export function computeCirculation(
         if (width >= Math.min(cap, 2 * (r - step))) pending.delete(id);
       }
     }
-    return ids.map((roomId) => ({ roomId, widestWayInMm: found.get(roomId) ?? 0 }));
+    // Keep the exact width for route comparisons. Only the reported value is rounded.
+    return ids.map((roomId) => {
+      const width = found.get(roomId);
+      return { roomId, widestWayInMm: width === undefined ? 0 : Math.max(1, Math.round(width)) };
+    });
   };
 
   /**

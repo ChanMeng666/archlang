@@ -1927,6 +1927,8 @@ export function buildNav(
     const at = atOf(edge);
     if (ri === undefined || at === undefined) continue;
     const foot = footById.get(id);
+    // Even the edges of a wide entrance cannot seed a room with no free floor.
+    if (!foot && roomCells[ri]!.length === 0) continue;
     let ks = foot && feet.get(foot.run);
     let clear = edge?.estimatedClearWidth;
     if (!ks) {

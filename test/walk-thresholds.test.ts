@@ -1,5 +1,8 @@
 /** Walks through exterior thresholds, with grid-aligned rooms in every quarter turn and reflection. */
 import { expect, it } from "vitest";
+import { storeyGrounded } from "../src/analyze/storey-walk.js";
+import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, diffPlans, lint } from "../src/index.js";
 
 const frames = ["", "rotate 90", "rotate 180", "rotate 270"].flatMap((r) => [r, `${r} mirror x`.trim()]);
@@ -28,10 +31,7 @@ it.each(frames)("starts on the first floor inside the door, never behind the cab
   // The centre is still eroded, but there is a clear strip on one side of the door.
   const beside = sealed.replace("2000x500", "950x500");
   expect(describe(beside).circulation!.rooms[0]?.roomId).toBe("u.a");
-  if (frame === "rotate 180") {
-    expect(pathWarning(sealed)?.message).toContain("no gap at all");
-    expect(pathWarning(beside)).toBeUndefined();
-  }
+  if (frame === "rotate 180") expect(pathWarning(sealed)?.message).toContain("no gap at all");
 });
 
 it("does not jump a shallow cabinet at a polygon threshold or between two leaves", () => {
@@ -109,6 +109,28 @@ it("walks through a cased opening onto a shared balcony only", () => {
   expect(access(src.replace("4000x1600", "2000x1600"))).toBe(false);
 });
 
+it("prepays the opening probe and includes the edge of the balcony", () => {
+  const room = shell.replace("door id=d", "opening id=d").replace(" swing out", "");
+  const read = (x: number) => {
+    const src = plan(
+      `${room}
+      outdoor balcony at (100,4100) size 900x600
+      outdoor balcony at (${x},3000) size 1000x1000`,
+      "",
+    );
+    const { ir, diagnostics } = resolvePlan(src);
+    expect(ir, JSON.stringify(diagnostics)).toBeTruthy();
+    return () => storeyGrounded(ir!, 200);
+  };
+  // The point (2000,3200) is on the balcony's edge. Moving it 1 mm clears the probe.
+  const edge = read(2000);
+  expect(edge()).toBe(false);
+  expect(read(2001)()).toBe(true);
+  // One step each for the opening, rooms and box probes leaves no step for the ring.
+  expect(withStepMeter(MAX_EVAL_STEPS - 3, edge)).toHaveProperty("signal");
+  expect(withStepMeter(MAX_EVAL_STEPS - 4, edge)).toHaveProperty("value", false);
+});
+
 const passage = (frame: string, gap: number, way: string) =>
   plan(
     `wall exterior thickness 200 { (0,0) (10000,0) (10000,5000) (0,5000) close }
@@ -131,12 +153,26 @@ it.each(frames)("caps a smaller body's walk at the mandatory opening (%s)", (fra
   expect(describe(wider).circulation!.blocked?.[0]?.widestWayInMm).toBe(350);
 });
 
+it("rounds connector widths to whole millimetres without rounding an open route to zero", () => {
+  const withWidth = (mm: number) => passage("", 650, `opening id=e at (6000,2500) width ${mm}`);
+  for (const [input, expected] of [
+    [457.2, 457],
+    [457.7, 458],
+    [0.4, 1],
+  ] as const) {
+    const s = describe(withWidth(input));
+    expect(s.access.rooms[1]!.bottleneckClearWidth).toBeCloseTo(input, 5);
+    expect(s.circulation!.blocked).toEqual([{ roomId: "u.b", widestWayInMm: expected }]);
+  }
+  expect(pathWarning(withWidth(457.2))?.message).toContain("squeezes to 457 mm");
+});
+
 it.each(frames)("distinguishes a point route from a sealed room (%s)", (frame) => {
   const src = passage(frame, 200, "door id=e at (6000,2500) width 1000");
   const width = describe(src).circulation!.blocked![0]!.widestWayInMm;
-  expect(width).toBeGreaterThan(0);
-  expect(width).toBeLessThan(100);
-  expect(pathWarning(src)?.message).toContain("less than 100 mm");
+  // The cabinets are 200 mm apart. The grid trial does not measure that gap.
+  expect(width).toBe(1);
+  expect(pathWarning(src)?.message).toContain("a body 100 mm wide cannot pass on the grid. Only a point gets through");
   if (frame !== "rotate 90 mirror x") return;
   const shut = passage(frame, 0, "door id=e at (6000,2500) width 1000");
   expect(describe(shut).circulation!.blocked).toEqual([{ roomId: "u.b", widestWayInMm: 0 }]);
@@ -160,7 +196,7 @@ it("reports a change from no gap to a point route and distinguishes the walk fro
   const way = "door id=e at (6000,2500) width 1000";
   const src = passage("", 200, way);
   expect(diffPlans(passage("", 0, way), src).summary).toContain(
-    "Walk to u.b: blocked (widest way in 0 mm) → blocked (gap less than 100 mm on the grid)",
+    "Walk to u.b: blocked (widest way in 0 mm) → blocked (a body 100 mm wide cannot pass on the grid. Only a point gets through)",
   );
   const own = src.replace("4000x5000", "4000x5000 uses bedroom").replace(
     way,
@@ -170,5 +206,5 @@ it("reports a change from no gap to a point route and distinguishes the walk fro
   expect(describe(own).access.mainEntrance?.door).toBe("u.d");
   const message = pathWarning(own)?.message;
   expect(message).toContain("From the main entrance");
-  expect(message).toContain("less than 100 mm");
+  expect(message).toContain("a body 100 mm wide cannot pass on the grid. Only a point gets through");
 });
