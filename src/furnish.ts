@@ -53,7 +53,7 @@ import { resolvePlan } from "./resolve-full.js";
 import type { FurnitureAnchor, LevelNode, PlanNode, Point, Statement, UseKind, VerticalDir } from "./ast.js";
 import { type AnalyzeOptions, ROOM_CONTAINMENT_SLACK_MM, roomAreaMm2 } from "./analyze.js";
 import { roomUses } from "./analyze/room-uses.js";
-import type { Span } from "./diagnostics.js";
+import { sourceLineAt, type Span } from "./diagnostics.js";
 import { Data } from "./fix-apply.js";
 import type { FinishChange, FinishNote, FinishResult } from "./finish.js";
 import {
@@ -757,7 +757,9 @@ export function furnishStage(
        * piece `first` holds (a multiset, by word) and every piece that defines its uses, and raises no
        * code (drafting ones included) more often than the plan with `first` (`accepted`, its codes:
        * only a first proposal the gate took is upgraded). Otherwise `first` stands, as before.
-       * The anchor and room-edge searches share {@link MAX_UPGRADE_CHECKS_PER_ROOM} and then spend remaining piece checks.
+       * In a kitchen with both named and unnamed walls, the original layout and the room-edge
+       * layout share one upgrade allowance ({@link MAX_UPGRADE_CHECKS_PER_ROOM}). Each further
+       * check spends one of the room's remaining piece checks, even on the second search.
        */
       let upgrades = MAX_UPGRADE_CHECKS_PER_ROOM;
       const upgradeOf = (
@@ -2200,13 +2202,6 @@ function blockOf(source: string, plan: PlanNode, level: number | undefined): Ins
  * instead. A wrong guess does not compile, and the never-worse check then refuses the room.
  */
 function insertionPoint(source: string, body: readonly Statement[], bodyStart: number, storey = false): Insertion {
-  const eol = source.includes("\r\n") ? "\r\n" : "\n";
-  const lineStart = (at: number): number => source.lastIndexOf("\n", at - 1) + 1;
-  const lineEnd = (at: number): number => {
-    const i = source.indexOf("\n", at);
-    if (i < 0) return source.length;
-    return i > 0 && source[i - 1] === "\r" ? i - 1 : i;
-  };
   const last = (kinds: (kind: string) => boolean): Span | null => {
     let best: Span | null = null;
     for (const s of body) {
@@ -2216,10 +2211,11 @@ function insertionPoint(source: string, body: readonly Statement[], bodyStart: n
     return best;
   };
   const after = last((k) => k === "furniture") ?? last((k) => SHELL_KINDS.has(k));
-  if (after && BLANK_OR_COMMENT.test(source.slice(after.end, lineEnd(after.end)))) {
-    const lead = source.slice(lineStart(after.start), after.start);
+  const line = after && sourceLineAt(source, after.end);
+  if (after && line && BLANK_OR_COMMENT.test(source.slice(after.end, line.end))) {
+    const lead = source.slice(sourceLineAt(source, after.start).start, after.start);
     const indent = BLANK.test(lead) ? lead : "  ";
-    return { at: lineEnd(after.end), wrap: (lines) => lines.map((l) => `${eol}${indent}${l}`).join("") };
+    return { at: line.end, wrap: (lines) => lines.map((l) => `${line.after}${indent}${l}`).join("") };
   }
   // Before the closing brace of the block: the last `}` the lexer reads at depth 0 of the body.
   const toks = lex(source).tokens;
@@ -2233,16 +2229,16 @@ function insertionPoint(source: string, body: readonly Statement[], bodyStart: n
       break;
     }
   }
-  const outer = /^[ \t]*/.exec(source.slice(lineStart(bodyStart)))![0];
+  const outer = /^[ \t]*/.exec(source.slice(sourceLineAt(source, bodyStart).start, bodyStart))![0];
   const indent = `${outer}  `;
-  if (BLANK.test(source.slice(lineStart(close), close)) && lineStart(close) > 0) {
-    const at = lineStart(close);
+  const { start: at, before: eol } = sourceLineAt(source, close);
+  const lead = source.slice(at, close);
+  if (BLANK.test(lead) && at > 0) {
     return { at, wrap: (lines) => lines.map((l) => `${indent}${l}${eol}`).join("") };
   }
   // The brace shares its line: the statements go in before the blanks in front of it, which
   // then lead the brace's own new line — nothing authored is removed. A `level` block's brace is
   // padded up to its block's indentation; a plan's stays as it always was.
-  const lead = source.slice(lineStart(close), close);
   const blanks = lead.length - lead.trimEnd().length;
   const pad = blanks === 0 || storey ? outer.slice(blanks) : "";
   return {

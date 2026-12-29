@@ -170,6 +170,18 @@ describe("formatting", () => {
     ]);
   });
 
+  it("keeps mixed breaks and gives inserted lines the preceding break", () => {
+    const text = 'plan "中文" {\nroom at (0,0) size 2000x3000 label "" # 甲\r\ncolumn at (100,100) size 200x200\n}';
+    const doc = TextDocument.create("file:///mixed.arch", "arch", 1, text);
+    const formatted = TextDocument.applyEdits(doc, h.formatting(doc));
+    expect(formatted).toBe(
+      'plan "中文" {\n  units mm\n\n  room at (0, 0) size 2000x3000 label ""  # 甲\r\n  column at (100, 100) size 200x200\n}\n',
+    );
+    expect(archlang.compile(formatted).errors).toEqual([]);
+    expect(archlang.compile(formatted).svg).toBe(archlang.compile(text).svg);
+    expect(h.formatting(formatted)).toEqual([]);
+  });
+
   it("converts the retained setting run to CRLF exactly once", () => {
     const text = [
       'plan "P" {',

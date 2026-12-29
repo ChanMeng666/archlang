@@ -46,8 +46,8 @@ import { chargeSteps, closest } from "../expr.js";
 import { fixesFrom, ownStatement, roomAlignAxisFix, roomAlignFix } from "../fix-producers.js";
 import { noteIdUse, numericEdit, numericSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { type ClearEdge, type ClearInput, recordClearInput, refuseClear, SHARED_EDGE } from "../room-clear.js";
-import { ARC_STEP_DEG, type Arc, arcExtremes, arcFromChord } from "../geometry/arc.js";
-import { type EdgeLoop, loopBBox } from "../geometry/band.js";
+import { ARC_STEP_DEG, type Arc, arcExtremes, arcFromChord, minArcRadius } from "../geometry/arc.js";
+import { type EdgeLoop, edgeIsNull, edgeStart, loopAreaFrom, loopBBox } from "../geometry/band.js";
 import { toPathLoop } from "../geometry/joinery.js";
 import {
   ringArcMaxChordAngle,
@@ -56,6 +56,7 @@ import {
   ringOfEdges,
   roomRing,
 } from "../geometry/room-ring.js";
+import { boxesMeet, curveCrossings, curvesOfLoop, netAreaPairWork, ON_MM } from "../analyze/net-area.js";
 import { ROOM_CONTAINMENT_SLACK_MM } from "../analyze/rooms.js";
 import { arcRadiusAdvice, readArcClause } from "./wall.js";
 import {
@@ -1252,20 +1253,31 @@ function resolvePolygon(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
   const effective = effectiveVertices(poly);
   const label = n.label !== undefined ? ctx.evalStr(n.label) : undefined;
   let ringRefused = false;
-  if (effective.length < 3) {
-    ringRefused = true;
-    ctx.diag({
-      severity: "error",
-      message: `Room "${id}" is a degenerate polygon — ${effective.length} effective vertices after removing duplicate and collinear points (3 are needed)`,
-      code: "E_ROOM_POLY_DEGENERATE",
-      span: n.span,
-    });
-  } else if (polygonSelfIntersects(effective)) {
+  // Keep the tessellation for the label test. A shallow arc may contribute no
+  // interior sample at all, yet enclose a nonzero segment with just its chord.
+  const boundary = curved && validationEdges(curved.edges);
+  if (
+    boundary
+      ? boundary.length > 2 && curvedSelfIntersects(boundary)
+      : effective.length >= 3 && polygonSelfIntersects(effective)
+  ) {
     ringRefused = true;
     ctx.diag({
       severity: "error",
       message: `Room "${id}" is a self-intersecting polygon — its edges cross, so it has no well-defined floor`,
       code: "E_ROOM_POLY_SELF_INTERSECT",
+      span: n.span,
+    });
+  } else if (
+    boundary ? boundary.length < 2 || loopAreaFrom(boundary, written[0]!.x, written[0]!.y) === 0 : effective.length < 3
+  ) {
+    ringRefused = true;
+    ctx.diag({
+      severity: "error",
+      message: boundary
+        ? `Room "${id}" is a degenerate polygon — a curved ring needs at least two vertices and nonzero area`
+        : `Room "${id}" is a degenerate polygon — ${effective.length} effective vertices after removing duplicate and collinear points (3 are needed)`,
+      code: "E_ROOM_POLY_DEGENERATE",
       span: n.span,
     });
   }
@@ -1293,6 +1305,55 @@ function resolvePolygon(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
     n,
     ctx,
   );
+}
+
+/** arcFromChord accepts a micron-grid tie even when the raw half-chord is
+ * slightly longer than the radius. Validate that clamped semicircle through
+ * both written joints without changing the reported radius or widening ON_MM. */
+function validationEdges(edges: EdgeLoop): EdgeLoop {
+  chargeSteps(2 * edges.length); // filter and area, before allocating
+  const boundary: EdgeLoop = [];
+  for (const e of edges) {
+    if (edgeIsNull(e)) continue;
+    if (e.t === "arc") {
+      const half = minArcRadius(e.arc.a, e.arc.b);
+      if (half > e.arc.r) {
+        boundary.push({ t: "arc", arc: { ...e.arc, r: half } });
+        continue;
+      }
+    }
+    boundary.push(e);
+  }
+  return boundary;
+}
+
+/** A repeated vertex or any interior contact (including a tangency) makes
+ * the ring non-simple. Adjacent edges may meet again away from their joint.
+ * Two edges already share both ends, so only a retrace could cross, ruled
+ * out by the zero-area check. */
+function curvedSelfIntersects(edges: EdgeLoop): boolean {
+  const n = edges.length;
+  chargeSteps(n + netAreaPairWork(n));
+  const curves = curvesOfLoop(edges);
+  let joint: Point | undefined;
+  let hit = false;
+  const cut = (p: Point) => {
+    chargeSteps(1);
+    if (!joint || Math.hypot(p.x - joint.x, p.y - joint.y) > ON_MM) hit = true;
+  };
+  for (let i = 0; i < n; i++) {
+    const a = edgeStart(edges[i]!);
+    for (let j = i + 1; j < n; j++) {
+      if (!boxesMeet(curves[i]!.box, curves[j]!.box, ON_MM)) continue;
+      const b = edgeStart(edges[j]!);
+      // curveCrossings only records interior cuts, not endpoint-to-endpoint hits.
+      if (a.x === b.x && a.y === b.y) return true;
+      joint = j === i + 1 ? b : i === 0 && j === n - 1 ? a : undefined;
+      curveCrossings(curves[i]!, curves[j]!, cut, cut, ON_MM, true);
+      if (hit) return true;
+    }
+  }
+  return false;
 }
 
 /** The `{x, y, w, h}` box of an exact boundary (`loopBBox`: a bulge's closed-form extremes). */

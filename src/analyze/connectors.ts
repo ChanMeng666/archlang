@@ -10,9 +10,11 @@
 
 import type { Point } from "../ast.js";
 import type { RDoor } from "../ir.js";
-import { distPointToWallSegment, onWallReach, wallFaceProbes, type WallSegment } from "../geometry.js";
-import { polygonEdges } from "../geometry/polygon.js";
-import { arcLength, arcParamAt, arcPointAt } from "../geometry/arc.js";
+import { add, distPointToWallSegment, mul, onWallReach, sub, wallFaceProbes, type WallSegment } from "../geometry.js";
+import { polygonEdges, VERTEX_EPS } from "../geometry/polygon.js";
+import { arcContainsRay, arcLength, arcParamAt, arcPointAt } from "../geometry/arc.js";
+import { lineCircleParams, lineLineParams } from "../geometry/intersect.js";
+import { roomEdges } from "../geometry/room-ring.js";
 import type { RoomBox } from "./rooms.js";
 import { edgeRoomPoints, edgeRoomProbes } from "../vertical.js";
 import { doorConnections, EXTERIOR_NODE, pointInRoomBox, roomRing, roomsAtPoint } from "./rooms.js";
@@ -45,9 +47,8 @@ export const DEFAULT_CLEAR_ALLOWANCE_MM = 60;
  *  - `"drop"` joins nothing: every such connector is `ambiguous`. The reference the
  *    probe degrades to when it cannot decide.
  *
- * A connector touching two rooms or fewer is never `ambiguous` and is answered the same
- * under either policy: by its host wall's two faces when it has a host
- * ({@link connectorConnection}), else by {@link doorConnections}.
+ * With two or fewer contacts both policies read the two faces. On a thick
+ * wall a centre in a gap splitting a face cannot decide the connection.
  */
 export type AmbiguityPolicy = "probe" | "drop";
 
@@ -219,29 +220,7 @@ export function orderedPair(a: string, b: string, roomRects: Map<string, RoomBox
 }
 
 /**
- * The two spaces a connector touching 3+ rooms joins under the `"probe"`
- * {@link AmbiguityPolicy}, or `null` when the probe cannot decide: a centre probe on a
- * room boundary, or on no floor behind a non-exterior host, decides nothing. Off the
- * floor behind an exterior host the result is {@link EXTERIOR_NODE}, distinct from every room.
- */
-function probeConnection(
-  faces: [FaceReading, FaceReading],
-  hostCategory: string,
-  roomRects: Map<string, RoomBox>,
-): [string, string] | null {
-  const face = (f: FaceReading): string | null => {
-    if (f.holders.length === 1) return f.holders[0]!;
-    if (f.holders.length === 0 && hostCategory === "exterior") return EXTERIOR_NODE;
-    return null; // on a room boundary, or in no floor behind an interior wall
-  };
-  const a = face(faces[0]);
-  const b = face(faces[1]);
-  if (a === null || b === null || a === b) return null;
-  return orderedPair(a, b, roomRects);
-}
-
-/**
- * The two spaces a hosted connector touching ≤2 rooms joins, read off its host wall's
+ * The two spaces a hosted connector joins, read off its host wall's
  * faces, or `null` when they do not name two different spaces. A face whose centre probe
  * is on one floor names that room. Off the floor it gives {@link EXTERIOR_NODE} behind an
  * exterior host, otherwise no answer. On a shared boundary it gives the room covering
@@ -374,9 +353,9 @@ function straddledRooms(faces: readonly FaceReading[], roomRects: Map<string, Ro
  *    ({@link faceConnection}) — never the centre point's edge touch alone, which hands an
  *    exterior door on a T-junction or beside a partition's end to the two rooms inside.
  *    A face's room counts only if the point touches it. When the faces do not name two
- *    different spaces, {@link doorConnections}' answer.
- *  - A host, 3+ rooms touching: resolved by `policy` ({@link AmbiguityPolicy}); when that
- *    cannot decide it keeps {@link doorConnections}' pair for display and is `ambiguous`.
+ *    different spaces, use the near floors for a thick host and edge contacts otherwise.
+ *  - A host, 3+ rooms touching at the original tolerance: resolved by `policy` ({@link AmbiguityPolicy}); when that
+ *    cannot decide the edge is `ambiguous`. On a thick host a split face with its centre in a gap is ambiguous too.
  *
  * `straddles` ({@link AccessEdge.straddles}) is present only for a hosted connector whose
  * clear span on a face covers more than one room.
@@ -388,31 +367,40 @@ export function connectorConnection(
   policy: AmbiguityPolicy = "probe",
 ): { between: string[]; ambiguous: boolean; straddles?: string[] } {
   if (c.openRun) return { between: [...c.openRun.between], ambiguous: false };
-  // A landing door is hosted. A room drawn to the far face can be more than
-  // the ordinary adjacency tolerance away from the centreline.
-  if (c._foot) {
-    const reach = Math.max(tol, (c.host?.thickness ?? 0) / 2);
-    return landingConnection(c, c._foot, roomRects, roomsAtPoint(c.at, roomRects, reach));
-  }
+  if (c._foot) return landingConnection(c, c._foot, roomRects, roomsAtPoint(c.at, roomRects, openingReach(c, tol)));
+  // Count contacts at the original tolerance. A third edge within half a thick wall
+  // must not send an otherwise decided pair through the ambiguity policy.
   const touching = roomsAtPoint(c.at, roomRects, tol);
   const faces = connectorFaces(c, roomRects);
-  const hostCategory = c.host?.category ?? "";
   // A connector that is not ON its host — a free `door at` far from every wall is still
   // given the nearest segment — has no faces of its own: it keeps the edge-touch answer and
   // straddles nothing. (The 3+-room policy probes it as it always has.)
   const onHost = isOnHost(c);
-  let between: string[];
-  let ambiguous = false;
-  if (touching.length < 3) {
-    between =
-      (faces && onHost && faceConnection(faces, hostCategory, (id) => touching.includes(id), roomRects)) ||
-      doorConnections(c, roomRects, tol);
-  } else {
-    const probed = faces && policy === "probe" ? probeConnection(faces, hostCategory, roomRects) : null;
-    between = probed ?? doorConnections(c, roomRects, tol);
-    ambiguous = probed === null;
-  }
   const straddles = faces && onHost ? straddledRooms(faces, roomRects) : undefined;
+  const hits = openingFloors(c, roomRects, tol);
+  const onNormal = (id: string) => hits.some((h) => h.box === roomRects.get(id));
+  // Only the thick-wall probes can override edge contacts at a gap.
+  // Keep straddles for reporting on every wall.
+  const thickStraddle = hits.length && straddles;
+  const split = thickStraddle && faces!.some((f) => f.cover.length > 1 && !f.holders.length);
+  const many = touching.length >= 3;
+  // The 3+ policy requires unique centre probes, even on a boundary.
+  // With fewer original contacts the clear span can break a boundary tie.
+  const pair =
+    !split &&
+    faces &&
+    (many ? policy === "probe" && faces.every((f) => f.holders.length <= 1) : onHost) &&
+    faceConnection(faces, c.host!.category, (id) => many || touching.includes(id) || onNormal(id), roomRects);
+  const ambiguous = !pair && !!(many || thickStraddle);
+  let between: string[];
+  if (pair) between = pair;
+  else {
+    // A normal can miss just past a room end. Keep a lone edge contact
+    // then, but never take two rooms that may be on the same side.
+    let ids = hits.length ? [...roomRects.keys()].filter(onNormal) : touching;
+    if (!ids.length && touching.length === 1) ids = touching;
+    between = split ? ids : doorConnections(c, roomRects, tol, ids);
+  }
   return straddles ? { between, ambiguous, straddles } : { between, ambiguous };
 }
 
@@ -420,4 +408,70 @@ export function connectorConnection(
  *  nearest segment. The tolerance is `hostInfoForWalls`' own on-wall test. */
 export function isOnHost(c: Pick<AccessConnector, "at" | "host">): boolean {
   return c.host !== null && distPointToWallSegment(c.at, c.host) <= onWallReach(c.host.thickness);
+}
+
+/** An opening can reach a room drawn to its host's face. A nearest segment assigned
+ *  to a distant free opening gives it no extra reach. Room adjacency keeps its own tolerance. */
+export function openingReach(c: Pick<AccessConnector, "at" | "host">, tol: number): number {
+  const half = (c.host?.thickness ?? 0) / 2;
+  return half > tol && isOnHost(c) ? half : tol;
+}
+
+type HostedPoint = Pick<AccessConnector, "at" | "host">;
+type FloorHit = { distance: number; box?: RoomBox; point?: Point };
+
+/** First floor along a unit normal, starting at `start` mm. A shared
+ *  boundary has a distance but no unique room. Intersect the actual
+ *  edges so a short room between the two ends of the probe still counts. */
+export function firstFloor(
+  at: Point,
+  n: Point,
+  rooms: Map<string, RoomBox>,
+  start: number,
+  end: number,
+  skip?: RoomBox,
+): FloorHit {
+  const p = add(at, mul(n, start));
+  let hit: FloorHit = { distance: Infinity };
+  for (const box of rooms.values()) {
+    if (box === skip) continue;
+    const limit = Math.min(end, hit.distance) + VERTEX_EPS;
+    if (at.x < box.x - limit || at.x > box.x + box.w + limit || at.y < box.y - limit || at.y > box.y + box.h + limit)
+      continue;
+    let d = Infinity;
+    const take = (s: number) => {
+      if (s >= start - VERTEX_EPS && s <= limit && s < d) d = s;
+    };
+    if (pointInRoomBox(p, box)) d = start;
+    else {
+      // Curved rooms already carry the exact edges. A straight ring
+      // and a rectangle use the same closed edge traversal.
+      const edges = box.edges ?? roomEdges({ at: box, size: box, poly: box.poly });
+      for (const e of edges) {
+        if (e.t === "line") {
+          const t = lineLineParams(at, n, e.a, sub(e.b, e.a));
+          if (t && t.u >= 0 && t.u <= 1) take(t.s);
+        } else {
+          const arc = e.arc;
+          for (const s of lineCircleParams(at, n, arc.center, arc.r))
+            if (arcContainsRay(arc, add(at, mul(n, s)))) take(s);
+        }
+      }
+    }
+    if (d < hit.distance - VERTEX_EPS) hit = { distance: d, box, point: add(at, mul(n, d)) };
+    else if (d < Infinity) hit = { distance: Math.min(d, hit.distance) };
+  }
+  return hit;
+}
+
+/** At most one contact on either side. Keep the original edge rule on
+ *  thin walls and off-host openings. At exactly twice the tolerance
+ *  the authored arc can still meet a face between tessellation points. */
+export function openingFloors(c: HostedPoint, rooms: Map<string, RoomBox>, tol: number): FloorHit[] {
+  if (!c.host || c.host.thickness < 2 * tol || !isOnHost(c)) return [];
+  const reach = openingReach(c, tol);
+  const { n } = wallFaceProbes(c.host, c.at, reach);
+  const hits = [n, mul(n, -1)].map((dir) => firstFloor(c.at, dir, rooms, tol, reach));
+  // An opening entirely inside one floor has not found a new perimeter.
+  return hits[0]!.box && hits[0]!.box === hits[1]!.box ? [] : hits;
 }

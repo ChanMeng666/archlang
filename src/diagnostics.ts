@@ -310,6 +310,150 @@ export function clearLineTableCache(): void {
   lineTables.length = 0;
 }
 
+/** The full separator immediately before a line start in the lexer's table. */
+function endingBefore(source: string, start: number): string {
+  if (!start) return "\n";
+  if (source[start - 1] === "\r") return "\r";
+  return source[start - 2] === "\r" ? "\r\n" : "\n";
+}
+
+/** Bounds exclude the terminator. Insert above a line with the break before it,
+ * below with the break after it. At either edge borrow the other break, or LF
+ * for a one-line file. A bare CR inside an LF file is still ordinary text. */
+export function sourceLineAt(source: string, offset: number) {
+  const starts = lineStartsOf(source);
+  const line = lineIndexAt(starts, offset);
+  const start = starts[line]!;
+  const next = starts[line + 1];
+  const before = endingBefore(source, start || next || 0);
+  const after = next === undefined ? before : endingBefore(source, next);
+  return { start, end: next === undefined ? source.length : next - after.length, before, after };
+}
+
+/** Adjacent body statements can have plan declarations between them. Only
+ * skip whitespace and the lexer comments the caller will carry, in order. */
+export function onlyTrivia(source: string, start: number, end: number, carried?: readonly { span: Span }[]): boolean {
+  if (start > end) return false;
+  if (carried) {
+    for (const { span } of carried) {
+      if (span.start >= end) break;
+      if (span.end <= start) continue;
+      if (span.start < start || span.end > end || /[^ \t\r\n]/.test(source.slice(start, span.start))) return false;
+      start = span.end;
+    }
+  }
+  return !/[^ \t\r\n]/.test(source.slice(start, end));
+}
+
+/** A whole-document reprint has no splice offsets. Match unchanged lines
+ * first, then pair rewritten statements by leading word in occurrence order.
+ * New lines inherit the preceding break. Never turn a literal CR in the
+ * printer's output into a line break by taking away the file's last LF. */
+export function sourceReprint(source: string, printed: string): string | undefined {
+  if (!source.includes("\r")) return printed;
+  if (sourceLineBreak(source) === "\r") return printed.includes("\r") ? undefined : printed.replaceAll("\n", "\r");
+  if (!source.includes("\r\n")) return printed;
+  if (!/(^|[^\r])\n/.test(source)) return printed.replaceAll("\n", "\r\n");
+
+  const starts = lineStartsOf(source);
+  const key = (s: string) => /^[ \t]*([a-zA-Z_][\w-]*)/.exec(s)?.[1] ?? s.replaceAll(/[ \t]/g, "");
+  // Keep a blank with the line just above it. A new gap after the settings
+  // must not consume a blank from between two later statements.
+  type Ending = { line: string; eol: string | undefined; blank?: string; reserved?: boolean };
+  const original: Ending[] = [];
+  const exact = new Map<string, Ending[]>();
+  const byWord = new Map<string, Ending[]>();
+  const add = (index: Map<string, Ending[]>, name: string, ending: Ending) => {
+    const stack = index.get(name);
+    if (stack) stack.push(ending);
+    else index.set(name, [ending]);
+  };
+  let blank: string | undefined;
+  // An unterminated last line still anchors the preceding lines. It has
+  // no break to donate, so its printed counterpart inherits the previous one.
+  for (let i = starts.length; i > 0; i--) {
+    const next = starts[i];
+    const eol = next === undefined ? undefined : endingBefore(source, next);
+    const line = source.slice(starts[i - 1], (next ?? source.length) - (eol?.length ?? 0));
+    const word = key(line);
+    if (!word) {
+      blank = eol;
+      continue;
+    }
+    const ending = { line, eol, blank };
+    original.push(ending);
+    add(exact, line, ending);
+    add(byWord, word, ending);
+    blank = undefined;
+  }
+  original.reverse();
+  const lines = printed.split("\n");
+  const target = lines.filter(Boolean);
+  const matches = new Array<Ending | undefined>(target.length);
+
+  // An earlier reindent can create an exact copy of a later untouched line.
+  // Anchor unique lines in increasing order. Match inwards from both ends
+  // of each disjoint gap (including the document edges), ignoring blanks.
+  const unique = new Map<string, number>();
+  for (const [i, line] of target.entries()) unique.set(line, unique.has(line) ? -1 : i);
+  function pair(i: number, j: number) {
+    const entry = original[i]!;
+    if (entry.line !== target[j]) return false;
+    entry.reserved = true;
+    matches[j] = entry;
+    return true;
+  }
+  function align(i: number, j: number, sourceEnd: number, targetEnd: number) {
+    while (i < sourceEnd && j < targetEnd && pair(i, j)) {
+      i++;
+      j++;
+    }
+    while (i < sourceEnd && j < targetEnd && pair(sourceEnd - 1, targetEnd - 1)) {
+      sourceEnd--;
+      targetEnd--;
+    }
+    // With no net insertions, keep unchanged interior lines in their slots too.
+    if (sourceEnd - i === targetEnd - j) {
+      for (; i < sourceEnd; i++, j++) pair(i, j);
+    }
+  }
+  let sourceStart = 0;
+  let targetStart = 0;
+  for (let i = 0; i < original.length; i++) {
+    const line = original[i]!.line;
+    const j = unique.get(line);
+    if (j === undefined || j < targetStart || exact.get(line)!.length !== 1) continue;
+    align(sourceStart, targetStart, i, j);
+    pair(i, j);
+    sourceStart = i + 1;
+    targetStart = j + 1;
+  }
+  align(sourceStart, targetStart, original.length, target.length);
+
+  // Remaining exact matches still take precedence over the leading-word
+  // fallback. Each source entry is popped at most once from each index.
+  function take(stack?: Ending[]) {
+    let match: Ending | undefined;
+    do {
+      match = stack?.pop();
+    } while (match?.reserved);
+    if (match) match.reserved = true;
+    return match;
+  }
+  for (let i = 0; i < target.length; i++) matches[i] ??= take(exact.get(target[i]!));
+  let previous = endingBefore(source, starts[1]!);
+  blank = undefined;
+  let next = 0;
+  for (let i = 0; i < lines.length - 1; i++) {
+    const line = lines[i]!;
+    const match = line ? (matches[next++] ?? take(byWord.get(key(line)))) : undefined;
+    previous = (line ? match?.eol : blank) ?? previous;
+    blank = match?.blank;
+    lines[i] = line + previous;
+  }
+  return lines.join("");
+}
+
 /**
  * Convert an offset in UTF-16 code units (a {@link Span}'s `start` or `end`) into a 1-based
  * `{line, col}`. Offsets are clamped. `line` is one more than the line breaks before the offset; `col`
@@ -321,6 +465,13 @@ export function offsetToLineCol(source: string, offset: number): { line: number;
   const o = Math.min(Math.ceil(offset), source.length);
   if (!(o > 0)) return { line: 1, col: 1 }; // includes NaN, which counts no units
   const starts = lineStartsOf(source);
+  const index = lineIndexAt(starts, o);
+  // At a positive offset, only the first line can lose a column to a BOM.
+  const start = index === 0 && source.charCodeAt(0) === 0xfeff ? 1 : starts[index]!;
+  return { line: index + 1, col: o - start + 1 };
+}
+
+function lineIndexAt(starts: Readonly<Uint32Array>, o: number): number {
   // The last line start at or before `o`.
   let lo = 0;
   let hi = starts.length - 1;
@@ -329,9 +480,7 @@ export function offsetToLineCol(source: string, offset: number): { line: number;
     if (starts[mid]! <= o) lo = mid;
     else hi = mid - 1;
   }
-  // At a positive offset, only the first line can lose a column to a BOM.
-  const start = lo === 0 && source.charCodeAt(0) === 0xfeff ? 1 : starts[lo]!;
-  return { line: lo + 1, col: o - start + 1 };
+  return lo;
 }
 
 /**

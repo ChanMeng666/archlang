@@ -317,13 +317,6 @@ Two follow-up suggestions from davepoon's review of the ArchLang plugin listing,
 (comment: [issuecomment-7236555341](https://github.com/davepoon/buildwithclaude/pull/871#issuecomment-7236555341)).
 He checked `plugins/archlang` at `50b5ac2`. Neither suggestion blocked the merge.
 
-### 3.23 · `check:no-npx-in-plugin` scanner skips dot-directories and reads binary files — `todo`
-
-Found in review of the CI step that now runs `scripts/check-no-npx-in-plugin.mjs`: (1) the
-scanner skips dot-directories, so an `npx` call under one is never seen; (2) it reads binary
-files as text, so a binary asset can match or hide a match. Decide the walk rule (which
-dot-directories a plugin can ship, an extension allow-list) and pin it with a fixture test.
-
 ### SK.1 · Pin the CLI version in the Claude skills — `todo`
 
 **Observed** ([davepoon's review](https://github.com/davepoon/buildwithclaude/pull/871#issuecomment-7236555341)
@@ -723,11 +716,11 @@ sample landed about 2.5 mm inside the sliver's edge (a brittle pin in `test/door
 the sampling with an exact segment-against-polygon test, in its own PR, with the corpus' ledger rows
 listed.
 
-### ARC2b · `W_ROOM_NOT_ENCLOSED` counts an arc wall's chord as cover for a straight room edge — `todo`
+### ARC2b · How much of a straight wet-room edge an arc wall covers — `note`
 
-Pre-existing, reachable since #1023: the line branch of `largestPerimeterGapEdges` (`src/analyze/edge-cover.ts`)
-treats an arc wall as its chord, so a two-vertex room on `wall { (0,0) arc (4000,0) radius 2500 cw }`
-reads enclosed with its 4 m chord open.
+Addressed in RM9.707. `W_ROOM_NOT_ENCLOSED` clips the straight edge to the wall's
+inner and outer radii and angular sweep. A 300 mm wall on a semicircle of radius
+2000 mm covers 150 mm at each end of its diameter, leaving 3700 mm open.
 
 ### ARC3b · Net-area measurement mis-measures some rotated rings — `todo`
 
@@ -986,9 +979,9 @@ make each re-measure cheap enough to raise the budget.
 
 Left open by routing "which side of this wall has floor" through `wallFaceProbes`
 (`src/geometry.ts`) and giving `roomOfVertical` the room's shape. Neither was in that change's scope.
-Both closed their SHAPE half in W5a; P.1's message half closed with #404.
+W5a closed the shape half of P.1 and #404 closed its message half.
 
-- P.2 · `swing into <rectangle room>` on an arc host picks its side off the chord — closed by W5a → archived (lab)
+- P.2 · `swing into <rectangle room>` on an arc host now probes both sides at the door — closed by RM9.742 → archived (lab)
 
 ## Axonometric view findings
 
@@ -1346,10 +1339,10 @@ imported outside their modules (grep re-run).
 - Eval `proveInfeasible` never combines a plan-wide floor with a concept's exact count:
   `{total ≤ 12, every room ≥ 5, exactly 3 bedrooms}` is infeasible but derives no conflict (from
   the card's report).
-- `W_ROOM_NOT_ENCLOSED` on a circle room says "~18850 mm of its perimeter has no wall" of a drum
-  whose wall is visible but whose centreline lies more than the tolerance off the radius (a
-  420 mm wall with its inner face on R). The rectangular path words a wall off an edge the same
-  way; "not backed by a wall centreline within 200 mm" would be truer.
+- RM9.707 addressed the 420 mm drum. `W_ROOM_NOT_ENCLOSED` counts a concentric wall
+  whose inner face lies on the room radius. Its centreline is 210 mm away, beyond
+  the usual 200 mm tolerance. A 418 mm wall on that same centreline leaves 1 mm clear
+  and still draws the warning.
 
 ### M.16 · Deferred capabilities (each needs a consumer) — `deferred`
 

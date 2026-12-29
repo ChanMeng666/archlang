@@ -4,20 +4,30 @@
  * towards the wing. The two roofs give the line and its end. The walls on THIS floor say how
  * much can show. No evidence, no extension. Openings leave a wall's two faces in place.
  *
- * These spans can only extend a ridge. Wall readings never shorten the room runs.
+ * Spans only extend a ridge. A separate pair of faces can bound a protruding room end
+ * after the overlay verifies that every ring is simple (RM9.726).
  *
  * Called under the overlay's step meter. Prepay the per-point lists and sorts, then charge
  * a possible court's boundary comparison before reading either ring again.
+ * A candidate end costs a further visit per wall, vertex and edge pair, once per storey.
  */
 import { chargeSteps } from "../expr.js";
 import { hasClosingSegment } from "../geometry.js";
 import type { RWall } from "../ir.js";
+import { arcContainsRay } from "./arc.js";
+import { PointInterner, wallBand } from "./band.js";
 import { pointInPolygon } from "./polygon.js";
 
 type Span = [number, number];
 
 export interface WingFloor {
   spans: Span[];
+  front?: WingFront;
+}
+
+export interface WingFront {
+  inner: number;
+  outer: number;
 }
 
 interface Section {
@@ -31,11 +41,21 @@ function inside(inner: RWall, outer: RWall): boolean {
   const a = inner.points;
   const b = outer.points;
   chargeSteps(3 * b.length + a.length * b.length);
-  if (!pointInPolygon(a[0]!.x, a[0]!.y, b)) return false;
+  return pointInPolygon(a[0]!.x, a[0]!.y, b) && boundariesClear(a, b);
+}
+
+/**
+ * Test two rectilinear boundaries, or one against itself. Axis intervals intersect
+ * exactly where the segments do. Within one ring skip neighbours. If a corner
+ * doubles back, one end of the overlap touches a non-neighbour as well.
+ */
+function boundariesClear(a: RWall["points"], other?: RWall["points"]): boolean {
+  const b = other ?? a;
   for (let i = 0; i < a.length; i++) {
     const p = a[i]!;
     const q = a[(i + 1) % a.length]!;
-    for (let j = 0; j < b.length; j++) {
+    for (let j = other ? 0 : i + 2; j < b.length; j++) {
+      if (!other && i === 0 && j === b.length - 1) continue;
       const r = b[j]!;
       const s = b[(j + 1) % b.length]!;
       if (
@@ -45,6 +65,61 @@ function inside(inner: RWall, outer: RWall): boolean {
         Math.min(r.y, s.y) <= Math.max(p.y, q.y)
       )
         return false;
+    }
+  }
+  return true;
+}
+
+/** Only after wingFloor found two crossings of each closed rectilinear ring. */
+export function simpleWingWalls(walls: readonly RWall[]): boolean {
+  chargeSteps(walls.length);
+  for (const wall of walls) {
+    if (wall.category !== "exterior") continue;
+    const n = wall.points.length;
+    chargeSteps(n + (n * (n - 1)) / 2);
+    if (n < 4 || !boundariesClear(wall.points)) return false;
+  }
+  return true;
+}
+
+/**
+ * A party wall or partition can enclose more floor beyond the exterior
+ * outline. Read the uncut band, including caps, grazing contacts and walls
+ * running with the ridge. Only the open ray past the outer face matters.
+ */
+export function clearWingFront(
+  walls: readonly RWall[],
+  along: "x" | "y",
+  at: number,
+  { inner, outer }: WingFront,
+): boolean {
+  const across = along === "x" ? "y" : "x";
+  const past = (t: number): boolean => (outer < inner ? t < outer : t > outer);
+  chargeSteps(walls.length);
+  for (const wall of walls) {
+    if (wall.category === "exterior") continue;
+    // Reserve both sides, their bevels and caps before building the loops.
+    chargeSteps(8 * wall.points.length + 2);
+    const loops = wallBand(wall, new PointInterner());
+    if (!loops.length) return false;
+    for (const loop of loops) {
+      chargeSteps(loop.length);
+      for (const edge of loop) {
+        if (edge.t === "arc") {
+          const { center, r } = edge.arc;
+          const off = at - center[across];
+          if (Math.abs(off) > r) continue;
+          chargeSteps(2);
+          const half = Math.sqrt(Math.max(0, r * r - off * off));
+          for (const t of [center[along] - half, center[along] + half])
+            if (past(t) && arcContainsRay(edge.arc, along === "x" ? { x: t, y: at } : { x: at, y: t })) return false;
+          continue;
+        }
+        const { a, b } = edge;
+        if (a[across] === at && past(a[along])) return false;
+        if (a[across] > at === b[across] > at) continue;
+        if (past(a[along] + ((at - a[across]) * (b[along] - a[along])) / (b[across] - a[across]))) return false;
+      }
     }
   }
   return true;
@@ -72,6 +147,7 @@ export function wingFloor(
   main: number,
   lo: number,
   hi: number,
+  hasRooms = false,
 ): WingFloor | undefined {
   const across = along === "x" ? "y" : "x";
   const sections: Section[] = [];
@@ -81,6 +157,7 @@ export function wingFloor(
   let crossings = 0;
   let before = 0;
   let sloping = false;
+  let continuous = hasRooms;
   // A loose wall stops the extension on the side away from the main ridge.
   const stop = (u: number, v: number): void => {
     if (u <= main) lo = Math.max(lo, v);
@@ -108,9 +185,12 @@ export function wingFloor(
       const u = a[along];
       const v = b[along];
       if (x === y) {
+        if (u === v || a[across] !== b[across]) continuous = false;
         const span: Span = [Math.min(u, v), Math.max(u, v)];
-        if (Math.abs(x) <= half) stop(span[0] - half, span[1] + half);
-        else if (!closed) sides[x < 0 ? 0 : 1].push([x, ...span]);
+        if (Math.abs(x) <= half) {
+          continuous = false;
+          stop(span[0] - half, span[1] + half);
+        } else if (!closed) sides[x < 0 ? 0 : 1].push([x, ...span]);
         continue;
       }
       // A lone sloping front has two known offsets only well away from its ends.
@@ -134,6 +214,7 @@ export function wingFloor(
         fronts.set(t, { hands: (side?.hands ?? 0) | (y < 0 ? 1 : 2), half: Math.max(h, side?.half ?? 0) });
       }
     }
+    if (hits.length !== 2) continuous = false; // Includes every open path, even one off the line.
     hits.sort((a, b) => a - b);
     for (let k = 1; k < hits.length; k += 2) sections.push({ start: hits[k - 1]!, end: hits[k]!, wall: w });
   }
@@ -154,6 +235,7 @@ export function wingFloor(
   let previous: Section | undefined;
   let start = 0;
   for (const s of sections) {
+    if (s.end - s.start <= s.wall.thickness || (previous && previous.end !== s.start)) continuous = false;
     if (previous && s.start < previous.end) {
       if (s.end >= previous.end || s.start === previous.start || !inside(s.wall, previous.wall)) return undefined;
       const half = s.wall.thickness / 2;
@@ -187,6 +269,17 @@ export function wingFloor(
   }
   lo = Math.max(lo, shell[0]);
   hi = Math.min(hi, shell[1]);
+  // With exactly two crossings per ring and only shared seams between them,
+  // the ray beyond the last crossing cannot re-enter any floor. The wing must
+  // reach the exposed face on its side of the main ridge.
+  if (continuous && lo < hi) {
+    const first = sections[0]!;
+    const last = sections[sections.length - 1]!;
+    if (hi < main && lo === shell[0])
+      return { spans: [[lo, hi]], front: { inner: lo, outer: first.start - first.wall.thickness / 2 } };
+    if (lo > main && hi === shell[1])
+      return { spans: [[lo, hi]], front: { inner: hi, outer: last.end + last.wall.thickness / 2 } };
+  }
   const out: Span[] = [];
   for (const [u, v] of courts) {
     if (lo < Math.min(u, hi)) out.push([lo, Math.min(u, hi)]);
