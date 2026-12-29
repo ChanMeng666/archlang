@@ -7721,7 +7721,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 - `lint` 的文字输出里，有可以预期的警告时，末尾用一行给出写法；`correctness` 类和不属于单个构件的警告不提示。`--json` 不变。
 - `docs/error-codes.md` 与 `explain` 里，可用的代号写明能否预期；安装与编辑器页各加一句。
-- 查各编辑器里预期的警告怎样显示：文字输出仍打印整条，核对能否只留一行，理由和条数都保留。
+- 预期的警告在命令行和编辑器里怎样显示，归 [RM9.697](#rm9-697)；默认输出不缩短。
 - `skills/` 与 `plugins/archlang/` 解冻前不动。
 
 <a id="rm9-695"></a>
@@ -7749,8 +7749,8 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 报告者写了 `expect` 之后，Emacs 里仍看到整条警告。做法见 [RM-D472](rulings.md#rm-d472)。
 
-- `lint`、`validate`、`compile` 加一个开关：文字输出里预期的警告不逐条印，末尾一行写条数。不带开关时输出不变，照 ADR 0041 列出并带标记。
-- `--json`、MCP、`score`、`review`、退出码与 `--strict` 不变。
+- `lint`、`validate`、`compile` 加一个开关：文字输出里预期的警告不逐条印，末尾一行写条数；与 `--json` 同用时 `diagnostics` 里也不含它们，另有一个字段写条数（报告者的编辑器跑 `validate - --json --quiet`）。不带开关时两种输出都不变，照 ADR 0041 列出并带标记。
+- MCP、`score`、`review`、退出码与 `--strict` 不变。
 - VS Code 扩展与语言服务：预期的警告降为最轻的一级，带标记和理由；`expect` 已不需要的提示照旧显示。
 - 把不列出改成默认会改 ADR 0041，归所有者；本卡不做。
 - 和 [RM9.694](#rm9-694) 改同一批文件，一起做。
