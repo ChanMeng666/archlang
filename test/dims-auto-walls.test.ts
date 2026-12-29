@@ -44,7 +44,7 @@ function chains(s: Scene, outer: { minX: number; minY: number; maxX: number; max
   };
 }
 
-it("meets the 660 mm wall at 7190 and preserves the old 7160 miss on ordinary walls", () => {
+it("reads the same top chain for measured faces and centrelines ending 30 mm short of the 660 mm wall", () => {
   const box = { minX: 0, minY: 0, maxX: 7520, maxY: 8000 };
   const horizontal = ["720", "6140", "660"];
   const vertical = ["720", "6560", "720"];
@@ -66,8 +66,8 @@ it("meets the 660 mm wall at 7190 and preserves the old 7160 miss on ordinary wa
     .replace("(7190,360) (7190,7640)", "(7190,330) (7190,7670)")
     .replace("(7190,360)", "(7160,360)")
     .replace("(7190,7640)", "(7160,7640)");
-  expect(chains(scene(haus(old + inside(false))), box).top).toEqual(["720", "3800", "210", "2790"]);
-  expect(chains(scene(haus(old)), box).top).toEqual(["720", "6800"]);
+  expect(chains(scene(haus(old + inside(false))), box).top).toEqual(["720", "3800", "210", "2130", "660"]);
+  expect(chains(scene(haus(old)), box).top).toEqual(horizontal);
 });
 
 /** A 9 × 6 m shell of 300, a full-depth partition and a half-width one meeting the east wall only. */
