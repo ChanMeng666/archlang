@@ -24,6 +24,7 @@ import type { ResolveCtx } from "./registry.js";
 import type { DoorClauseName, DoorHinge } from "./grammar/tokens.js";
 import type { WallLike } from "./geometry.js";
 import {
+  distPointToSegment,
   distPointToWallSegment,
   length,
   segmentLength,
@@ -41,7 +42,7 @@ import { isCorner } from "./corner-nib.js";
 import { openBoundaryIds } from "./opening-junctions.js";
 import { alongHost, halfOn, keepOuts, clearAt, nearestClear, panelOf, type Standing } from "./host-spot.js";
 import { sortSteps } from "./room-tiling.js";
-import { fmt3 as numStr, plainDigits } from "./num-format.js";
+import { fmt3 as numStr } from "./num-format.js";
 import { openingText } from "./statement-print-placed.js";
 
 /** A wall we can reference by id and re-project a point onto (a resolved wall). */
@@ -175,6 +176,9 @@ export function noteOpeningLines<T extends OpeningLikeNode>(node: T, last: numbe
  * foot even when both of its adjoining segments attain the minimum. */
 export function projectPointOntoWall(wall: AttachableWall, at: Point) {
   let host: WallSegment | undefined;
+  // Traversal keeps the first of equivalent feet for printing. Wall ranking
+  // still needs the true minimum, which may be on a later segment.
+  let closest = Infinity;
   let dist = Infinity;
   let before = 0;
   let along = 0;
@@ -184,6 +188,7 @@ export function projectPointOntoWall(wall: AttachableWall, at: Point) {
   for (const seg of segs) {
     const len = segmentLength(seg);
     const d = distPointToWallSegment(at, seg);
+    if (d < closest) closest = d;
     if (len && d <= dist + 1e-6) {
       const v = sub(seg.b, seg.a);
       const s =
@@ -199,7 +204,7 @@ export function projectPointOntoWall(wall: AttachableWall, at: Point) {
     total += len;
   }
   const pct = total && ((before + along) / total) * 100;
-  return { host, pct, dist, before, along, total, unique, segs };
+  return { host, pct, dist: closest, before, along, total, unique, segs };
 }
 
 type Projection = ReturnType<typeof projectPointOntoWall> & { wall: RWall };
@@ -224,55 +229,70 @@ function wallOrder({ wall: a, segs: left }: Projection, { wall: b, segs: right }
   return a.id === b.id ? 0 : a.id < b.id ? -1 : 1;
 }
 
-// Convert a squared millionth to squared units of 10^-324 mm once (2 * (324 - 6)).
-// A large fan of equally distant sloping walls never needs a decimal string.
-const squaredMillionth = 10n ** 636n;
+// Like the host lookup, remember one repeated point per resolved wall group.
+// Only shared/computed statements use this. Editable openings need fresh
+// candidates and occupancy checks, even when the point happens to match.
+const lastNote = new WeakMap<
+  readonly RWall[],
+  { key: string; nearest: RWall | undefined; best: RWall | undefined; choices?: never }
+>();
 
-/** Compare near ties using exact squared distances to axis-aligned segments, including
- * their ends. A double's shortest decimal has at most 324 fractional places. Oblique
- * and curved projections use distance rounded to a millionth of a mm. The fast path
- * skips the decimal work only outside that rounding interval, never declaring a tie. */
-function distanceOrder(p: Projection, q: Projection | undefined, at: Point): number {
-  if (!q) return -1;
-  const diff = p.dist - q.dist;
-  if (Math.abs(diff) > 1e-6) return diff;
-  const units = (v: number) => {
-    const [i, f = ""] = plainDigits(v).split(".");
-    return BigInt(i + f.padEnd(324, "0"));
+/** For the related span, scan ordinary distances once. Keep the two
+ * minima (any wall, matching wall) so a chain of near ties cannot drift.
+ * Only collect projections and read tie-break keys after prepayment. */
+function offWallTargets(walls: readonly RWall[], at: Point, ref?: string) {
+  const matches = (w: RWall) => w.status !== "demolish" && (!ref || ref === w.id || ref === w.category);
+  const axial = (a: Point, b: Point) => a.x === b.x || a.y === b.y;
+  const minimum = () => ({ dist: Infinity, axis: Infinity, wall: undefined as RWall | undefined, tied: false });
+  const all = minimum();
+  const eligible = minimum();
+  const visit = (m: typeof all, wall: RWall, d: number, axis: number) => {
+    m.axis = Math.min(m.axis, axis);
+    if (d < m.dist) {
+      m.tied = m.dist - d <= 1e-6;
+      m.dist = d;
+      m.wall = wall;
+    } else if (d - m.dist <= 1e-6) m.tied = true;
   };
-  const gap = (v: number, a: number, b: number) =>
-    (units(v) - units(Math.max(Math.min(a, b), Math.min(v, Math.max(a, b))))) ** 2n;
-  const squared = ({ host, dist }: Projection) => {
-    const { a, b, arc } = host!;
-    return arc || (a.x !== b.x && a.y !== b.y)
-      ? BigInt(Math.round(dist * 1e6)) ** 2n * squaredMillionth
-      : gap(at.x, a.x, b.x) + gap(at.y, a.y, b.y);
-  };
-  return Number(squared(p) - squared(q));
-}
+  let cost = 0;
+  for (const wall of walls) {
+    const { points, arcs } = wall;
+    cost += 1 + points.length + wall.id.length + wall.category.length;
+    let dist = Infinity;
+    let axis = Infinity;
+    if (points.length === 2 && !arcs) {
+      dist = distPointToSegment(at, points[0]!, points[1]!);
+      if (axial(points[0]!, points[1]!)) axis = dist;
+    } else {
+      for (const s of segmentsOfWall(wall)) {
+        const d = distPointToWallSegment(at, s);
+        dist = Math.min(dist, d);
+        if (!s.arc && axial(s.a, s.b)) axis = Math.min(axis, d);
+      }
+    }
+    visit(all, wall, dist, axis);
+    if (matches(wall)) visit(eligible, wall, dist, axis);
+  }
+  const choices: Projection[] = [];
+  const tied = all.tied || eligible.tied;
+  if (!tied || !afford(cost)) return { nearest: all.wall, best: eligible.wall, choices: tied ? undefined : choices };
 
-/** The note and shared/computed hint always get one scan, even without advice
- * budget. Keep only the best matching and nonmatching projections in that case.
- * Each tie reads at most the incoming run once. Only a prepaid edit collects
- * ties, at settlement, so no segment arrays survive between openings. */
-function offWallTargets(walls: readonly RWall[], at: Point, ref?: string, choices?: Projection[]) {
-  let other: Projection | undefined;
+  // Oblique and curved feet get a millionth of a mm. Between axial walls
+  // keep distinct decimal offsets above the 1e-8 mm coordinate noise floor.
+  const near = (p: Projection, m: typeof all) =>
+    p.dist - m.dist <= (m.axis === m.dist && !p.host!.arc && axial(p.host!.a, p.host!.b) ? 1e-8 : 1e-6);
+  let nearest: Projection | undefined;
   let best: Projection | undefined;
   for (const wall of walls) {
     const p = { ...projectPointOntoWall(wall, at), wall };
     if (!p.host) continue;
-    if (wall.status === "demolish" || (ref && wall.id !== ref && wall.category !== ref)) {
-      if (!other || (distanceOrder(p, other, at) || wallOrder(p, other)) < 0) other = p;
-      continue;
+    if (matches(wall) && near(p, eligible)) {
+      choices.push(p);
+      if (!best || wallOrder(p, best) < 0) best = p;
     }
-    const d = distanceOrder(p, best, at);
-    if (d > 0) continue;
-    if (d < 0 && choices) choices.length = 0;
-    if (!best || d < 0 || wallOrder(p, best) < 0) best = p;
-    choices?.push(p);
+    if (near(p, all) && (!nearest || wallOrder(p, nearest) < 0)) nearest = p;
   }
-  const nearest = best && distanceOrder(best, other, at) <= 0 ? best.wall : other?.wall;
-  return { nearest, best: best?.wall };
+  return { nearest: best && near(best, all) ? best.wall : nearest?.wall, best: best?.wall, choices };
 }
 
 /** A redundant vertex is no free end. Keep the original segment for walking
@@ -337,7 +357,11 @@ export function offWallFix(
   const door = kind === "door";
   const chord = kind !== "window";
   const { walls, rooms, id } = ctx;
-  const { nearest, best } = offWallTargets(walls, at, node.wall);
+  const editable = canAttach(ctx, node);
+  const previous = editable ? undefined : lastNote.get(walls);
+  const key = `${at.x},${at.y},${node.wall ?? ""}`;
+  const { nearest, best, choices } = previous?.key === key ? previous : offWallTargets(walls, at, node.wall);
+  if (!editable && previous?.key !== key) lastNote.set(walls, { key, nearest, best });
   // A related span is read in the diagnostic's source. Separate instances may share it.
   const note =
     nearest?.span && ctx.sameFile(nearest._file)
@@ -358,7 +382,7 @@ export function offWallFix(
     relatedSpans: note ? [note] : undefined,
     ...offWallHint(kind, ctx, node, !!best?.id && !best._derived),
   });
-  if (!report || !node.span || !best || !canAttach(ctx, node)) return;
+  if (!report || !node.span || !best || !choices || !editable) return;
   const diagnostic = report as Diagnostic;
   const { file } = diagnostic;
   pending.set(at, (o, own) => {
@@ -368,8 +392,7 @@ export function offWallFix(
     let cost = 2 * own.length;
     for (const w of walls) cost += 7 * w.points.length;
     if (!afford(cost)) return;
-    const choices: Projection[] = [];
-    offWallTargets(walls, at, node.wall, choices);
+    if (!choices.length) choices.push({ ...projectPointOntoWall(best, at), wall: best });
     const tied = choices.length > 1;
     if (tied) {
       let keys = 0;
@@ -391,7 +414,7 @@ export function offWallFix(
       // The first candidate was paid for above. Bound every retry independently.
       const retry = near !== choices[0];
       if (retry && !tryChargeAdvice(cost + rooms.length)) return;
-      const { wall, host, before, along, pct, total, segs } = near;
+      const { wall, host, before, along, pct, total, segs }: Projection = near;
       if (!host || !wall.id || wall._derived) continue;
       if (!afford(2 * wall.id.length)) return;
       if (walls.some((w) => w !== wall && (w.id === wall.id || w.category === wall.id))) {
@@ -443,7 +466,7 @@ export function offWallFix(
         // on the wall is irrelevant, a tangent or a gap at this end is not a corner.
         if (!host.arc && end && (host[end] === run.a || host[end] === run.b)) {
           if (!afford(2 * all.length + choices.length)) return;
-          const vertex = host[end];
+          const vertex: Point = host[end];
           const joined = all.some(
             (s) =>
               !s.arc &&

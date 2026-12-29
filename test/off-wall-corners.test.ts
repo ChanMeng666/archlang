@@ -1,6 +1,7 @@
 /** RM9.682: compare against hand-measured runs, and put every proposed statement back. */
 import { describe, expect, it } from "vitest";
 import { applyFixes, compile, describe as describePlan, lint, resolvePlan } from "../src/index.js";
+import { stepsOf } from "../src/ir/side-tables.js";
 
 const corner = "The nearest point is a wall corner. Move along one wall segment.";
 const ring = "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }";
@@ -298,4 +299,111 @@ it("keeps nearest spans and shared and computed hints on a later storey after ex
   }
   expect(ds[60]!.hints).toEqual([expect.stringContaining("position of this window is computed")]);
   for (const d of ds.slice(61, 63)) expect(d.hints).toEqual([expect.stringContaining("more than one window")]);
+});
+
+// No attempt to edit a rejected coordinate may pre-empt the range error.
+it("reports out-of-range coordinates even when two oblique distances would overflow in millionths", () => {
+  const far = "1" + "0".repeat(304);
+  const a = "wall id=a exterior thickness 100 { (0,0) (6000,6000) }";
+  const b = "wall id=b exterior thickness 100 { (0,2000) (6000,8000) }";
+  for (const walls of [
+    [a, b],
+    [b, a],
+  ]) {
+    for (const at of [`(${far},0)`, `(0,${far})`, `(-${far},0)`]) {
+      const src = plan(...walls, `door at ${at} width W`);
+      expect(compile(src, { noCache: true }).diagnostics.map((d) => d.code)).toEqual(["E_OUT_OF_RANGE"]);
+    }
+  }
+});
+
+it("keeps the named leg of a common axial and oblique corner across frames and orders", () => {
+  for (const [x, y, xx, xy, yx, yy] of [
+    [0, 0, 1, 0, 0, 1],
+    [123.1, 456.1, 1, 0, 0, 1],
+    [123.1, 456.1, 0, 1, -1, 0],
+    [123.1, 456.1, -1, 0, 0, 1],
+  ] as const) {
+    const pt = (u: number, v: number) => `(${x + xx * u + yx * v},${y + xy * u + yy * v})`;
+    const wall = (id: string, end: string) => `wall id=${id} exterior thickness 200 { ${pt(0, 0)} ${end} }`;
+    const a = wall("a", pt(6000, 0));
+    const b = wall("b", pt(1000, 4000));
+    for (const walls of [
+      [a, b],
+      [b, a],
+    ]) {
+      for (const id of ["a", "b"]) {
+        const src = plan(...walls, `door at ${pt(-500, -300)} width W wall ${id}`);
+        const d = warning(src, "door");
+        expect(d.relatedSpans![0]!.message).toBe(`nearest wall "${id}" is here`);
+        expect(d.hints).toEqual([corner]);
+        expect(d.fixes).toBeUndefined();
+        clean(src.replace(pt(-500, -300), id === "a" ? pt(3000, 0) : pt(500, 2000)));
+      }
+    }
+  }
+});
+
+it("anchors an oblique chain to its true minimum in every order", () => {
+  // Consecutive distances differ by 1e-6/sqrt(2) mm. Only b and c tie with c.
+  const a = "wall id=a exterior thickness 100 { (0,2000.000002) (6000,8000.000002) }";
+  const b = "wall id=b exterior thickness 100 { (0,2000.000001) (6000,8000.000001) }";
+  const c = "wall id=c exterior thickness 100 { (0,2000) (6000,8000) }";
+  for (const walls of [
+    [a, b, c],
+    [a, c, b],
+    [b, a, c],
+    [b, c, a],
+    [c, a, b],
+    [c, b, a],
+  ]) {
+    const d = warning(plan(...walls, "window at (W+2100,4000) width W"), "window");
+    expect(d.relatedSpans![0]!.message).toBe('nearest wall "b" is here');
+  }
+});
+
+it("ranks a polyline by the closest of two near-equal feet", () => {
+  // The last leg and b are 500 mm away. The first leg is 0.0000002 mm farther.
+  const a = "wall id=a exterior thickness 100 { (0,0) (6000,0) (6000,1000.0000002) (0,1000.0000002) }";
+  const b = "wall id=b exterior thickness 100 { (0,1000.0000002) (6000,1000.0000002) }";
+  for (const walls of [
+    [a, b],
+    [b, a],
+  ]) {
+    const d = warning(plan(...walls, "window at (W+2100,500.0000002) width W"), "window");
+    expect(d.relatedSpans![0]!.message).toBe('nearest wall "a" is here');
+  }
+});
+
+it("prepays one tie scan for 2499 repeated windows facing 2499 axial walls with a common end", () => {
+  const r = resolvePlan(
+    plan(
+      "for i in 0..1250 { wall exterior thickness 100 { (0,0) (3000+i,0) } }",
+      "for i in 0..1249 { wall exterior thickness 100 { (0,0) (0,3000+i) } }",
+      "for i in 0..2499 { window at (-500,-300) width W }",
+    ),
+  );
+  expect(r.ir?.elements).toHaveLength(4998);
+  expect(r.diagnostics[0]?.code).toBe("W_WINDOW_OFF_WALL");
+  // One list entry, two vertices, category, id prefix and digits of 1 through 2499.
+  const digits = 9 + 90 * 2 + 900 * 3 + 1500 * 4;
+  const paid = 2499 * (1 + 2 + "exterior".length + "exterior_".length) + digits;
+  const steps = stepsOf(r.ir!);
+  expect(steps.advice).toBe(paid);
+  expect(steps.exhausted).toBe(false);
+});
+
+it("retains the nearest note and shared hint when distinct ties exhaust advice", () => {
+  // At y=1000 rows 0 and 1 are equally near. Row 1 comes first, row 0 wins a paid comparison.
+  const r = resolvePlan(plan(...rows(100).reverse(), "for i in 0..200 { window at (3000+i,1000) width W }"));
+  expect(r.diagnostics).toHaveLength(200);
+  const cost = 100 * (1 + 2 + "exterior".length + "w".length) + 10 + 90 * 2;
+  const funded = Math.floor(250000 / cost);
+  expect(stepsOf(r.ir!).advice).toBe(funded * cost);
+  for (const [i, d] of r.diagnostics.entries()) {
+    expect(d.code).toBe("W_WINDOW_OFF_WALL");
+    expect(d.relatedSpans![0]!.message).toBe(`nearest wall "w${i < funded ? 0 : 1}" is here`);
+    expect(d.hints).toEqual([expect.stringContaining("more than one window")]);
+    expect(d.fixes).toBeUndefined();
+  }
 });

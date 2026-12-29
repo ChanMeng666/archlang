@@ -76,9 +76,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
-- Off-wall doors, windows and cased openings now prefer the named wall in a distance tie.
-  Corner hints recognise straight turns on walls with an arc elsewhere and walls closed
-  by repeating the first point. Suggested moves check the adjoining walls even in a tie.
 
 ### Changed
 
@@ -93,6 +90,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A sloping return covers only as far as its face reaches the room edge.
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
+- Off-wall doors, windows and cased openings prefer a matching wall in a distance tie
+  when the suggestion budget allows. Otherwise the note still points to a nearest wall.
+  Horizontal and sloping walls now share a corner hint. Corner hints also recognise
+  a repeated first point and a straight turn on a wall with an arc elsewhere.
+  Suggested moves check adjoining walls even in a tie.
 
 ## [1.83.0] - 2026-12-28
 
