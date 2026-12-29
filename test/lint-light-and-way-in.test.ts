@@ -102,13 +102,16 @@ ${upper}
     const json = diagnosticToJson(src, ds[0]!);
     expect(json.fixes).toBeUndefined();
     const hint = json.hints?.[1];
-    expect(hint).toContain("`doors[].kind` and `between`");
-    expect(hint).toContain("`sliding` is solid");
-    expect(hint).toContain("`glazed_sliding` door to the outside");
-    expect(hint).toContain("`roof_window`");
-    expect(json.fix).toContain("archlang describe plan.arch --json");
-    expect(json.fix).toContain("`door glazed_sliding` only for a glass slider");
-    expect(json.fix).toContain("`roof_window`");
+    expect(hint).toBe(
+      "A glass sliding door counts when it is written `door glazed_sliding` and leads outside, to a terrace or to a balcony; plain `sliding` is a solid panel. A `roof_window` counts when it lies on one roof slope above this room. Accept the warning if a light well lights the room.",
+    );
+    expect(json.fix).toBe(
+      [
+        "Add a `window` on an exterior wall of the room; the hint names those walls.",
+        hint,
+        "Compare the source with `doors[].kind` (door type) and `between` (both sides) in `archlang describe plan.arch --json`.",
+      ].join(" "),
+    );
     const help = explain(code);
     expect(help).toContain(json.fix!);
     expect(help).toContain("onto a terrace or onto a balcony");
@@ -116,7 +119,9 @@ ${upper}
     expect(help).toContain("`roof_windows[].roof` and `at`");
     expect(help).toContain("one pitched roof face");
     expect(help).toContain("highest storey with a room directly under its centre");
-    expect(help).toContain("`status demolish`");
+    expect(help).toContain("Lint ignores a `roof_window` marked `status demolish`");
+    expect(help).toContain("A window on a curved wall edge");
+    expect(help).toContain("describe reports its `room` as null");
 
     expect(describePlan(src).doors).toMatchObject([{ kind: "sliding", between: ["exterior", "liv"] }]);
     const glass = living(slider.replace("door sliding", "door glazed_sliding"));
