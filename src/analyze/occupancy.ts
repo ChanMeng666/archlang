@@ -25,7 +25,8 @@ import { polarPoint } from "../geometry/arc.js";
 import { type BBox, pointInRect } from "../geometry/rect.js";
 import { pointInPolygon, RING_READS_PER_STEP } from "../geometry/polygon.js";
 import { piecesOf, type RVertical } from "../vertical.js";
-import { connectorConnection, footRoom, openingContact } from "./connectors.js";
+import { connectorConnection, footRoom } from "./connectors.js";
+import { openingContact } from "./connector-facts.js";
 import { neighbours4 } from "./grid.js";
 
 export interface RoomClearance {
@@ -223,7 +224,7 @@ export function computeRoomClearances(
   );
 
   return rooms.map((r) => {
-    const rb = roomBox(r);
+    const rb = rects.get(r.id)!;
     const onPerim: Array<{ at: Point; leaves?: readonly LeafSeed[] }> = [];
     for (const { el, leaves } of connectors) {
       const at = openingContact(el, rb, rects, tolMm);

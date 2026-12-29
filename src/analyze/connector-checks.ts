@@ -5,17 +5,9 @@
 import type { Point } from "../ast.js";
 import { wallFaceProbes, type WallSegment } from "../geometry.js";
 import type { RoomBox } from "./rooms.js";
-import {
-  pathLengthInRoom,
-  alongHost,
-  connectorFaces,
-  connectorConnection,
-  isOnHost,
-  openingContact,
-  roomsAtOpening,
-} from "./connectors.js";
+import { pathLengthInRoom, alongHost, connectorFaces, connectorConnection, isOnHost } from "./connectors.js";
 import type { AccessConnector } from "./connectors.js";
-import { arcWindowRoom } from "./connector-facts.js";
+import { arcWindowRoom, openingContact, roomsAtOpening } from "./connector-facts.js";
 
 export { activeLeafWidth } from "../opening-junctions.js";
 

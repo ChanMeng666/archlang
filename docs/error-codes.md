@@ -5922,7 +5922,7 @@ roof overhang 300 ridge x pitch 30 eaves 2400   # fixed: the roof's eaves height
 
 **Category.** suspicious
 
-**Cause.** No door or opening leads into the room, so there is no way into it: none stands on its walls, or the only one there is a door on a stair landing above it, which leads to the stair, or one in a thick wall while the room is drawn farther than the tolerance (200 mm) from that wall's centreline: a hint names it and says to draw both rooms nearer. A stair, lift or escalator that stops in the room and on another storey is a way in, so a loft or a cellar needs no door.
+**Cause.** No door or opening leads into the room, so there is no way into it: none stands on its walls, or the only one there is a door on a stair landing above it, which leads to the stair, or the room stops short of the opening. A door or opening on its wall reaches the wall face or the usual edge tolerance (200 mm by default), whichever is farther from the centreline. A hint names a missed connection and says how near to draw the rooms. A stair, lift or escalator that stops in the room and on another storey is a way in, so a loft or a cellar needs no door.
 
 **Fix.** Add a `door` on one of the room's walls.
 
@@ -6167,7 +6167,7 @@ room at (0,0) size 2000x2000 label "Nook"     # fixed: 4 m²
 
 **Category.** suspicious
 
-**Cause.** The building has an entrance, but this room has no door/opening path back to the exterior — it is sealed off from the circulation. A door or opening of the room in a wall that is not `exterior`, with no floor behind it, joins nothing (a wall to the outside written as a partition, such as a store opening onto a balcony): a hint names each such door or opening and its wall. Nor does one in a thick wall while one of the two rooms is drawn farther than the tolerance (200 mm) from that wall's centreline: a hint names it and says to draw both rooms nearer.
+**Cause.** The building has an entrance, but this room has no door/opening path back to the exterior — it is sealed off from the circulation. A door or opening of the room in a wall that is not `exterior`, with no floor behind it, joins nothing (a wall to the outside written as a partition, such as a store opening onto a balcony): a hint names each such door or opening and its wall. A door or opening on its wall reaches the wall face or the usual edge tolerance (200 mm by default), whichever is farther from the centreline. If a room stops short of that reach, a hint names the missed connection and says how near to draw both rooms.
 
 **Fix.** Add a door or cased `opening` linking it (directly or through a hall) to a space that reaches the entrance.
 

@@ -228,9 +228,9 @@ export function openingTypeRows(elements: readonly ResolvedElement[]): OpeningRo
 /**
  * The steps {@link exteriorDoorCells} charges before it probes: an upper bound on the ring reads
  * `connectorConnection` makes for each door on an exterior wall, at {@link RING_READS_PER_STEP}, plus
- * one scan of the storey. Per room of `e` ring points and per door: the edge-touch tests at the
- * centre and at most once more on each side (`openingContact`), `3e`, and two containment tests
- * at the original tolerance (`openSides`), `4e`; on each of the two
+ * one scan of the storey. Per room of `e` ring points and per door: the centre edge test and
+ * at most one crossing scan per side (`firstFloor`), `3e`, and two containment tests
+ * at the original tolerance, `4e`; on each of the two
  * faces a containment test (`2e`), the ring (`e`) and, on each leg of the face path, `e` crossing
  * tests, a sort of at most `2e + 2` cuts (counted as their square) and a containment test (`2e`)
  * per piece between cuts, at most `2e + 1` of them: `2(16e² + 25e + 8)`; and the face bookkeeping, `4`.

@@ -2,10 +2,16 @@
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint, lintWithCoverage } from "../src/index.js";
 import { resolvePlan } from "../src/resolve-full.js";
-import { connectorConnection, DEFAULT_TOL, roomBox } from "../src/analyze.js";
+import { connectorConnection, DEFAULT_TOL, EXTERIOR_NODE, roomBox } from "../src/analyze.js";
 import { buildingLight } from "../src/analyze/storey-light.js";
 import { computeRoomClearances } from "../src/analyze/occupancy.js";
 import type { RDoor, RRoom } from "../src/ir.js";
+import { windowSummaries } from "../src/describe/openings.js";
+import { planCenterOfRooms } from "../src/site.js";
+import { buildLintContext } from "../src/lint/context.js";
+import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
+import { habitableNoWindow } from "../src/lint/rules/room-contents.js";
+import { roomNotEquatorFacing } from "../src/lint/rules/site.js";
 
 const plan = (body: string): string => {
   const src = `plan "Face" {\n  units mm\n${body}\n}`;
@@ -189,5 +195,143 @@ level 1 { place Bay() as b at (12000,0) mirror x }`);
       ["exterior", "b.r"],
     ]);
     expect(codes(src)).toEqual([]);
+  });
+});
+
+// Each placement keeps its own wall and rooms. Reversing the authored
+// rooms changes their map order without changing the physical layout.
+function reviewPlan(turn: number, mirror: boolean, reverse: boolean): string {
+  const rows: string[] = ['plan "Wall faces" {', "units mm", "site { hemisphere north }"];
+  let x = 10000;
+  function place(id: string, walls: string, rooms: string[], holes = "") {
+    const transform = `${turn ? ` rotate ${turn}` : ""}${mirror ? " mirror x" : ""}`;
+    rows.push(
+      `component Bay${id}() {`,
+      walls,
+      ...(reverse ? rooms.reverse() : rooms),
+      holes,
+      "}",
+      `place Bay${id}() as ${id} at (${x},10000)${transform}`,
+    );
+    x += 20000;
+  }
+
+  for (const t of [400, 720]) {
+    place(
+      `tee${t}`,
+      `wall id=w partition thickness ${t} { (0,0) (8000,0) }
+wall id=p partition thickness 100 { (4000,0) (4000,4360) }`,
+      [
+        `room id=b at (0,${t / 2}) size 3950x4000`,
+        `room id=c at (4050,${t / 2}) size 3950x4000`,
+        `room id=a at (0,${-4000 - t / 2}) size 8000x4000`,
+      ],
+      "door id=d on w at 4000 width 900",
+    );
+  }
+  const w = "wall id=w exterior thickness 720 { (0,0) (7000,0) }";
+  const living = "room id=l at (0,360) size 7000x3500 uses living";
+  const spare = "room id=z at (0,5000) size 7000x1500 uses hall";
+  place("near", w, [living, spare], "window id=x on w at 300 width 500");
+  place("wing", w, [living, "room id=other at (0,-3860) size 7000x3500 uses hall"]);
+  for (const at of [3350, 3500]) {
+    place(
+      `side${at}`,
+      w,
+      ["room id=a at (0,360) size 3500x3500 uses living", "room id=b at (3500,360) size 3500x3500 uses living"],
+      `window id=x on w at ${at} width 200`,
+    );
+  }
+  for (const y of [250, 450, 700]) {
+    place(
+      `deep${y}`,
+      w.replace("720", "1400"),
+      y === 450
+        ? ["room id=l at (0,450) size 7000x150 uses hall", "room id=back at (0,600) size 7000x3000 uses hall"]
+        : [`room id=l at (0,${y}) size 7000x3500 uses hall`, spare],
+      "door id=d on w at 1200 width 900\nwindow id=x on w at 3200 width 500\nopening id=o on w at 5500 width 900",
+    );
+  }
+  place("inside", w, ["room id=r at (0,-2000) size 7000x4000 uses hall", spare], "window id=x on w at 3000 width 500");
+  // The 3-4-5 wall's inward unit normal is (-0.6, 0.8). Its inner
+  // face starts at (-216, 288) and its outward normal points mostly north.
+  place(
+    "slope",
+    "wall id=w exterior thickness 720 { (0,0) (5600,4200) }",
+    [
+      "room id=l polygon (-216,288) (5384,4488) (3284,7288) (-2316,3088) uses hall",
+      "room id=z at (0,-3000) size 4000x1500 uses hall",
+    ],
+    "door id=d on w at 1200 width 900\nwindow id=x on w at 4200 width 500",
+  );
+  return [...rows, "}"].join("\n");
+}
+
+suite("wall faces under rotations, reflections and both room orders", () => {
+  it.each([
+    [0, "N"],
+    [90, "E"],
+    [180, "S"],
+    [270, "W"],
+  ] as const)("keeps the same physical contacts after a %i degree turn", (turn, facing) => {
+    for (const mirror of [false, true]) {
+      for (const reverse of [false, true]) {
+        const src = reviewPlan(turn, mirror, reverse);
+        const { ir, diagnostics } = resolvePlan(src);
+        expect(
+          diagnostics.filter((d) => d.severity === "error"),
+          src,
+        ).toEqual([]);
+        const ctx = buildLintContext(ir!, DEFAULT_RULESET, [habitableNoWindow, roomNotEquatorFacing]);
+        const edges = ctx.access().edges;
+        for (const t of [400, 720]) {
+          const id = `tee${t}`;
+          const edge = edges.find((e) => e.doorId === `${id}.d`)!;
+          expect(edge).toMatchObject({ ambiguous: true, between: [`${id}.a`, ""] });
+          expect(edge.straddles?.slice().sort()).toEqual([`${id}.b`, `${id}.c`]);
+        }
+
+        const windows = windowSummaries(
+          ctx.windows,
+          ctx.roomRects,
+          DEFAULT_TOL,
+          undefined,
+          planCenterOfRooms(ctx.roomRects),
+          0,
+          () => ctx.wallSegs,
+        );
+        const light = buildingLight([ir!], DEFAULT_TOL)[0]!.windows;
+        const checkLight = (id: string, room: string) => {
+          expect(windows.find((w) => w.id === `${id}.x`)).toMatchObject({ room, facing });
+          expect(light.find((w) => w.el.id === `${id}.x`)?.rooms).toEqual([{ room, facing }]);
+        };
+        checkLight("near", "near.l");
+        checkLight("side3350", "side3350.a");
+        for (const id of ["side3500.x", "inside.x"]) {
+          expect(windows.find((w) => w.id === id)?.room).toBeNull();
+          expect(light.find((w) => w.el.id === id)?.rooms).toEqual([]);
+        }
+
+        for (const id of ["slope", "deep250", "deep450", "deep700"]) {
+          checkLight(id, `${id}.l`);
+          for (const kind of id === "slope" ? ["d"] : ["d", "o"]) {
+            expect(edges.find((e) => e.doorId === `${id}.${kind}`)).toMatchObject({
+              ambiguous: false,
+              between: [EXTERIOR_NODE, `${id}.l`],
+            });
+          }
+        }
+
+        const aspects = roomNotEquatorFacing.check(ctx);
+        expect(aspects).toHaveLength(facing === "S" ? 0 : 2);
+        for (const d of aspects) expect(d.message).toContain(`they face ${facing}.`);
+        const advice = habitableNoWindow.check(ctx).map((d) => d.hints![0]!);
+        expect(advice).toHaveLength(4);
+        expect(advice.find((h) => h.includes("wing.l"))).toContain("No `exterior` wall");
+        for (const id of ["side3350.b", "side3500.a", "side3500.b"]) {
+          expect(advice.find((h) => h.includes(id))).toContain("Add a `window`");
+        }
+      }
+    }
   });
 });

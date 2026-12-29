@@ -7,11 +7,11 @@
  * an unclassified room shows, not a guess in these rules). None reads `site` or any other storey.
  */
 
-import { openingReach, roomsAtOpening } from "../../analyze/connectors.js";
+import { firstFloor, openingReach } from "../../analyze/connectors.js";
 import { pointInRoomBox, pointOnRoomEdge, roomRing } from "../../analyze.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { isBedroom, roomUses } from "../../analyze/room-uses.js";
-import { arcWindowRoom } from "../../analyze/connector-facts.js";
+import { arcWindowRoom, roomsAtOpening } from "../../analyze/connector-facts.js";
 import type { UseKind } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { CATALOG_CATEGORIES, defaultFootprint, fixtureSpec } from "../../fixtures-catalog.js";
@@ -54,7 +54,7 @@ function withArea(name: string, area: string): string {
   return name.endsWith(")") ? `${name.slice(0, -1)}; ${area})` : `${name} (${area})`;
 }
 
-/** A probe this far off a room edge, outward, is past any wall it could be on. */
+/** The ordinary outside probe. A thick host also needs the distance to its far face. */
 const OUTSIDE_PROBE_MM = 400;
 
 /**
@@ -67,6 +67,7 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
   const box = ctx.roomRects.get(r.id)!;
   const ring = roomRing(box);
   const floors = [...ctx.roomRects.values()];
+  const farthest = ctx.wallSegs.reduce((d, s) => Math.max(d, s.thickness + 1), OUTSIDE_PROBE_MM);
   const out: string[] = [];
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i]!;
@@ -79,16 +80,16 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
       const side = pointInRoomBox({ x: p.x + n.x, y: p.y + n.y }, box) ? -1 : 1;
       const probe = { x: p.x + side * n.x * OUTSIDE_PROBE_MM, y: p.y + side * n.y * OUTSIDE_PROBE_MM };
       if (floors.some((other) => pointInRoomBox(probe, other))) continue;
-      let shared: boolean | undefined;
+      let gap: number | undefined;
       for (const s of ctx.wallSegs) {
         if (s.category !== "exterior" || out.includes(s.wallId)) continue;
         const distance = distPointToWallSegment(p, s);
-        if (distance > ctx.rules.tolMm) {
-          if (distance > openingReach({ at: p, host: s }, ctx.rules.tolMm)) continue;
-          // The outside probe can step over a shallow neighbour. A window on
-          // that neighbour's wall would light it, not the room behind it.
-          shared ??= floors.some((other) => other !== box && pointInRoomBox(p, other));
-          if (shared) continue;
+        if (distance > openingReach({ at: p, host: s }, ctx.rules.tolMm)) continue;
+        // Check the whole crossing once per sample. The first floor may be
+        // a shallow neighbour, or an attached wing beyond a thick wall.
+        if (s.thickness > OUTSIDE_PROBE_MM) {
+          gap ??= firstFloor(p, { x: side * n.x, y: side * n.y }, ctx.roomRects, 0, farthest, box).distance;
+          if (gap <= distance + s.thickness / 2 + 1) continue;
         }
         out.push(s.wallId);
       }
