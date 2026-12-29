@@ -1644,6 +1644,68 @@ function stepsWithin(budget: WhyBudget, steps: Iterable<ImpactStep>): ImpactStep
   return out;
 }
 
+type ImpactEdge = { via: ImpactStep["via"]; key: string };
+
+/** @internal The ordered dependency search, separate from the length limit on reported paths. */
+export function impactPaths(
+  edges: (key: string) => ImpactEdge[],
+  moves: (key: string) => boolean,
+  rootOf: (key: string) => ImpactChange["root"] | undefined,
+  anyOmitted: boolean,
+) {
+  // Which edge each node's chain takes: the first (in `edges` order) whose target reaches a
+  // root, else the first that changed at all (the chain then ends `unexplained`). Memoised, so
+  // every node is searched once whichever element's chain reaches it: O(nodes + edges) in all.
+  // A node already on the search path is skipped, so a cycle terminates (deterministically).
+  const reaches = new Map<string, boolean>();
+  const nextOf = new Map<string, ImpactEdge | undefined>();
+  const onPath = new Set<string>();
+  /** The nodes the step budget left without a list, and what reads each changed node: kept only when
+   *  there is one of the first, to find every row that could have run through it. */
+  const readers = new Map<string, string[]>();
+  function* search(key: string): Generator<string, boolean, boolean> {
+    const memo = reaches.get(key);
+    if (memo !== undefined) return memo;
+    if (rootOf(key) !== undefined) {
+      reaches.set(key, true);
+      return true;
+    }
+    onPath.add(key);
+    let first: ImpactEdge | undefined;
+    let found: typeof first;
+    for (const e of edges(key)) {
+      if (!moves(e.key)) continue;
+      if (anyOmitted) {
+        const by = readers.get(e.key);
+        if (by) by.push(key);
+        else readers.set(e.key, [key]);
+      }
+      if (onPath.has(e.key)) continue;
+      first ??= e;
+      if (yield e.key) {
+        found = e;
+        break;
+      }
+    }
+    onPath.delete(key);
+    nextOf.set(key, found ?? first);
+    reaches.set(key, found !== undefined);
+    return found !== undefined;
+  }
+  const reach = (key: string): void => {
+    const stack = [search(key)];
+    let reached = false;
+    while (stack.length) {
+      const step = stack[stack.length - 1]!.next(reached);
+      if (step.done) {
+        reached = step.value;
+        stack.pop();
+      } else stack.push(search(step.value));
+    }
+  };
+  return { reach, nextOf, readers };
+}
+
 function buildChanges(
   A: Side,
   B: Side,
@@ -1879,46 +1941,8 @@ function buildChanges(
     if (key.startsWith("axis\u0000")) return "axis";
     return undefined;
   };
-  // Which edge each node's chain takes: the first (in `edges` order) whose target reaches a
-  // root, else the first that changed at all (the chain then ends `unexplained`). Memoised, so
-  // every node is searched once whichever element's chain reaches it: O(nodes x edges) in all.
-  // A node already on the search path is skipped, so a cycle terminates (deterministically).
-  const reaches = new Map<string, boolean>();
-  const nextOf = new Map<string, { via: ImpactStep["via"]; key: string } | undefined>();
-  const onPath = new Set<string>();
-  /** The nodes the step budget left without a list, and what reads each changed node: kept only when
-   *  there is one of the first, to find every row that could have run through it. */
   const anyOmitted = omittedOn.before.size + omittedOn.after.size > 0;
-  const readers = new Map<string, string[]>();
-  const reach = (key: string): boolean => {
-    const memo = reaches.get(key);
-    if (memo !== undefined) return memo;
-    if (rootOf(key) !== undefined) {
-      reaches.set(key, true);
-      return true;
-    }
-    onPath.add(key);
-    let first: { via: ImpactStep["via"]; key: string } | undefined;
-    let found: typeof first;
-    for (const e of edges(key)) {
-      if (!moves(e.key)) continue;
-      if (anyOmitted) {
-        const by = readers.get(e.key);
-        if (by) by.push(key);
-        else readers.set(e.key, [key]);
-      }
-      if (onPath.has(e.key)) continue;
-      first ??= e;
-      if (reach(e.key)) {
-        found = e;
-        break;
-      }
-    }
-    onPath.delete(key);
-    nextOf.set(key, found ?? first);
-    reaches.set(key, found !== undefined);
-    return found !== undefined;
-  };
+  const { reach, nextOf, readers } = impactPaths(edges, moves, rootOf, anyOmitted);
 
   // How far each node's chain runs and where it ends, once per node: an edge is taken only to a node
   // whose own is settled, so the chains never circle.

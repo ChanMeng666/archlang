@@ -7,6 +7,7 @@ import { resolvePlan } from "../src/resolve-full.js";
 import { indexProvenance } from "../src/analyze/placement-written.js";
 import { soilBands } from "../src/elements/wall-soil-band.js";
 import { idDeltas, pairFurniture } from "../src/id-deltas.js";
+import { impactPaths } from "../src/impact.js";
 import { link } from "../src/import.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { expect, it } from "vitest";
@@ -289,5 +290,33 @@ it("interns a furniture loop in the linked file once across aliases", () => {
     const loops = pairFurniture({ ...blank(), plan: nested(n, body) }, blank())!.loops;
     if ("signal" in loops) throw new Error("Unexpected budget refusal");
     expect([...loops.value.a]).toEqual([[key, { header: 1, bindings: 2 }]]);
+  }
+});
+
+it("finds the first reachable cause before truncation, stopping at that edge", () => {
+  for (const n of [2, 12000]) {
+    const edges = (k: string) => {
+      const targets =
+        k === "start"
+          ? ["idle", "dead", "0", "last"]
+          : k === "dead"
+            ? ["start"]
+            : Number(k) < n
+              ? [String(Number(k) + 1)]
+              : [];
+      return targets.map((key) => ({ key, via: "param" as const }));
+    };
+    const graph = impactPaths(
+      edges,
+      (k) => k !== "idle",
+      (k) => (k === String(n) || k === "last" ? "let" : undefined),
+      true,
+    );
+    graph.reach("start");
+    expect(graph.nextOf.get("start")?.key).toBe("0");
+    expect(graph.nextOf.get(String(n - 1))?.key).toBe(String(n));
+    expect(graph.nextOf.size).toBe(n + 2);
+    expect(graph.readers.get("start")).toEqual(["dead"]);
+    expect(graph.readers.has("last")).toBe(false);
   }
 });
