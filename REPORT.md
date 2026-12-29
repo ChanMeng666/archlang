@@ -15,7 +15,7 @@ The first command counts distinct single-page inputs, once per source even when 
 Checked [cards.md](docs/plans/product-roadmap/cards.md) first. Excluded HUNT-20 placement and clipping (RM9.713–715), the already tracked short partition at a facade (RM9.693) and window attribution by a corner (RM9.705). The findings below are grouped by cause and sorted by impact. P1 means a misleading building quantity or omitted measurement, P2 a narrower error in content, P3 a precision or presentation defect. Reference line numbers below are in [the language reference](docs/language-reference.md) at the base commit.
 
 
-**Third batch cumulative result** — 13 drawings, 9 affected, 8 distinct findings (including two takeoff errors).
+**Fourth batch cumulative result** — 37 drawings, 21 affected, 10 distinct findings.
 
 ## Confirmed
 
@@ -61,6 +61,41 @@ plan "Test" {
 Run `node report/check.mjs C1 --cli`. The stamp `28.3 m²` and `φ6000` are correct (9π m², 2 × 3000 mm). In between are two chains of **24** spans each. Each reads `25.67 | 76.56 | 126.14 | 173.56 | 218.02 | 258.74 | 295.04 | 326.28 | 351.95 | 371.59 | 384.88 | 391.58` followed by that sequence in reverse. Expected **zero** linear spans. There are no axes, straight edges or partitions. Lines 2210–2212 and 2944 exclude ticks on a curved facade.
 
 The first false span is 3000 × (1 − cos(2π/48)) ≈ 25.67 mm. `src/scene-build.ts` (`synthGbChains`) reads `roomRing` for a circle. In `src/geometry/room-ring.ts`, `ringOfCircle` supplies 48 drawing samples while `roomCorners` correctly has no authored vertices. This is independent of C2, with the overall mode disabled. No matching card. RM9.367 and RM9.446 concern pairing handwritten and automatic curve labels. This input has no handwritten label.
+
+### O1 · P2 · Turning a polygon changes its schedule row and total
+
+```arch
+plan "Test" {
+  schedule outdoor
+  component part() {
+    outdoor paving id=a polygon (0,0) (2000.8,0) (2000.8,6250) (0,6250) label "A"
+  }
+  place part() as wing at (10000,0)
+}
+```
+
+Run `node report/check.mjs O1`. The example (`O1-outdoor-0`) prints `A | paving | 12.50 | TOTAL | 12.50`. Append `rotate 90` or `mirror x` to the placement and both cells read **12.51**. Replacing `outdoor paving` with `room` and `schedule outdoor` with `schedule rooms` gives the same discrepancy in both area columns. The `12.5 m²` stamp is correct throughout.
+
+Lines 4502 and 4581–4588 require independently rounded area cells from the polygon and a sum of the displayed outdoor rows. With integer tenths of mm the exact area is 20008 × 6250 / 10 = 12,505,000 mm². The two-place half-up result is **12.51 m²**, also the total. The total follows the single bad row, so it is counted once.
+
+`src/geometry/polygon.ts` (`polygonSignedArea2`, `shoelace`) subtracts already transformed coordinates. 12000.8 − 10000 becomes 2000.7999999999993 in binary arithmetic. `roomAreaMm2` in `src/geometry/room-ring.ts` also serves as `outdoorAreaMm2`. `src/sheet-tables.ts` (`outdoorSchedule`, `roomScheduleFromAreas`) calls `roundArea` on that result. Related to completed RM9.634 and RM9.651. This remaining decimal-coordinate case changes the measured input to the rounding rule. No matching open card.
+
+### D4 · P2 · The room that absorbs a gap changes on reflection
+
+```arch
+plan "Test" {
+  dims auto rooms
+  component part() {
+    room at (0,0) size 3000x3000
+    room at (3000.4,0) size 4000x3000
+  }
+  place part() as wing at (0,0)
+}
+```
+
+Run `node report/check.mjs D4`. The width chain reads `3000 | 4000.4`. Append `mirror x` and it reads `4000 | 3000.4`. Lines 2943–2945 specify “the sorted unique room-boundary coordinates”. Those are 0, 3000, 3000.4 and 7000.4, so the differences are **3000 | 0.4 | 4000**, reversed under reflection. Even if suppressing the small gap is deliberate, the same room should not gain 0.4 mm on one orientation only.
+
+`src/facade.ts` (`cleanTicks`) always keeps the smaller coordinate within `TICK_TOL` (0.5 mm). `src/scene-build.ts` (`synthGbChains`) then measures from that representative. No matching card. RM9.693 concerns the end of a wall in a walls chain. This example has no walls.
 
 ### T2 · P2 · The printed waste rate cannot reproduce the takeoff total
 

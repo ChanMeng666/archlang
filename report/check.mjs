@@ -114,6 +114,33 @@ for(const [id,h,rate] of [["T1",8750,5320],["T2",20000,10004],["Takeoff-control"
   });
 }
 
+const transforms=["","rotate 90","rotate 180","rotate 270","mirror x","rotate 90 mirror x","rotate 180 mirror x","rotate 270 mirror x"];
+const fixedArea=(mm2,dp=2)=> (Math.floor((mm2+5*10**(5-dp))/10**(6-dp))/10**dp).toFixed(dp);
+const rh=["ROOM SCHEDULE","NO.","NAME","AREA (CENTRELINE, m²)","NET AREA (m²)"];
+const oh=["OUTDOOR SCHEDULE","NAME","KIND","AREA (m²)"];
+for(const [i,turn] of transforms.entries()){
+  const swap=i%2===1;
+  const piece=(source,at="0,0")=>`component part() {
+  ${source}
+}
+place part() as wing at (${at})${turn?" "+turn:""}`;
+  for(const room of [false,true]){
+    const name=room?"room":"outdoor paving";
+    const body=piece(name+' id=a polygon (0,0) (2000.8,0) (2000.8,6250) (0,6250) label "A"',"10000,0");
+    run("O1-"+(room?"room":"outdoor")+"-"+i,"schedule "+(room?"rooms":"outdoor")+"\n"+body,({a,check})=>{
+      const area=20008*6250/10, n=fixedArea(area);
+      const table=room?[...rh,"01","A",n,n,"TOTAL",n,n]:[...oh,"A","paving",n,"TOTAL",n];
+      check("O1",a,["A",fixedArea(area,1)+" m²",...table,"N","0","1 m"]);
+    });
+  }
+  run("D4-"+i,"dims auto rooms\n"+piece("room at (0,0) size 3000x3000\n  room at (3000.4,0) size 4000x3000"),({a,check})=>{
+    const horizontal=[3000,0.4,4000];
+    if([2,3,4,5].includes(i))horizontal.reverse();
+    const dims=swap?[3000,...horizontal]:[...horizontal,3000];
+    check("D4",a,nums(["9.0 m²","12.0 m²",...dims,"N",0,"2 m"]));
+  });
+}
+
 if(!seen.size) throw Error("No such case");
 if(mode!=="--source") console.log({seed,ran,bad,unexpected,counts:Object.fromEntries(counts)});
 if(unexpected) process.exitCode=1;
