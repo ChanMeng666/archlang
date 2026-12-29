@@ -36,11 +36,13 @@ const unstamped = (svg: string): string => svg.replace(/[\d.]+ m²(?: net)?</g, 
 
 suite("schedule rooms net: the byte law", () => {
   it("the default net stamps are pinned with and without a schedule", () => {
+    // RM9.718 (was 8feeff63). W_HABITABLE_NO_WINDOW hint only.
     expect(allStoreysDigestWithDiagnostics(api, TWIN)).toBe(
-      "8feeff6315baa82d39eb4d93b5e54addc4237a9cfff0029ea81296f4efe0ca18",
+      "e2f20544beebf350ba9875e4bbcf081aa540e9377ff1d3eada338f8c1b859fcd",
     );
+    // RM9.718 (was 8600d0f3). W_HABITABLE_NO_WINDOW hint only.
     expect(allStoreysDigestWithDiagnostics(api, NO_SCHEDULE)).toBe(
-      "8600d0f36973c31deff003d3748aacc523a947932486c70de366a49c2430e5d1",
+      "f6ae97e4ce87cfe275176b99e61ab23ebe4756d08df5abe3e319d2ddac284ede",
     );
     expect(allStoreysDigestWithDiagnostics(api, SHAPES_TWIN)).toBe(
       "1d69c73dbdb9dd61bcdeb20bad1f7619c5af122d14e188972301f712bfafb350",
