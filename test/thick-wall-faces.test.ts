@@ -11,6 +11,10 @@ const front = (t: number) => `${wall(t)}
 room id=a at (0,0) size 6000x${t - 100} uses living
 room id=b at (0,${t - 100}) size 2950x3000 uses living
 room id=c at (3050,${t - 100}) size 2950x3000 uses living`;
+const shallow = (t: number) => `${wall(t)}
+room id=a at (0,${t / 2}) size 6000x${t / 2 - 100} uses living
+room id=b at (0,${-3000 - t / 2}) size 6000x3000 uses living`;
+
 function check(body: string, kind: string, between: string[], at: number | string = 3000) {
   const glass = kind === "door glazed_sliding";
   const src = `plan "Test" {
@@ -55,8 +59,28 @@ it.each([800, 1000, 1200])("ignores the gap behind the entrance room at %i mm", 
   for (const kind of ["door", "opening"]) check(front(t), kind, ["exterior", "a"]);
 });
 
+it.each([800, 1000, 1200])("keeps the shallow room opposite the deep one at %i mm", (t) => {
+  for (const kind of ["door", "opening", "window"]) check(shallow(t), kind, ["a", "b"]);
+});
+
 it("credits daylight through the exterior glazed door", () => {
   check(front(1000), "door glazed_sliding", ["exterior", "a"]);
+});
+
+it("withholds daylight through the internal glazed door", () => {
+  check(shallow(1000), "door glazed_sliding", ["a", "b"]);
+});
+
+it("reads both sides along the radius at the crown of an arc", () => {
+  // Opening centre (3000,0), faces at y=±500. The inner floor ends at y=900.
+  check(
+    `wall id=w exterior thickness 1000 { (6000,3000) arc (0,3000) radius 3000 }
+room id=a at (0,500) size 6000x400
+room id=b at (0,-3500) size 6000x3000`,
+    "door",
+    ["a", "b"],
+    "50%",
+  );
 });
 
 it("uses the active tolerance and samples exactly 1 mm past the face only on the host", () => {
