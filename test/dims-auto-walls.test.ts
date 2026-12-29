@@ -236,12 +236,21 @@ describe("wall ends that meet short of the centreline (RM9.693, #2607)", () => {
   });
 
   it("includes contact at the inner face but never bridges a gap with an end cap", () => {
-    for (const gap of [1, 330, 331]) {
+    for (const gap of [1, 330, 330.01, 331]) {
       const c = chains(scene(plan(walls(gap))), outer);
       const spans = gap <= 330 ? across : ["720", "6800"];
       expect(c.top, `gap ${gap}`).toEqual(spans);
       expect(c.bottom, `gap ${gap}`).toEqual(spans);
     }
+  });
+
+  it("splits the 2790 run after a partition into 2130 clear and 660 of wall", () => {
+    const src = plan(`${walls()}
+  wall partition thickness 100 { (4680,360) (4680,4000) }
+  opening at (2500,360) width 900 wall n`);
+    const c = chains(scene(src), outer);
+    expect(c.top).toEqual(["720", "3910", "100", "2130", "660"]);
+    expect(c.bottom).toEqual(across);
   });
 
   it("turns and reflects both short corners with the component", () => {
@@ -305,7 +314,9 @@ describe("wall ends that meet short of the centreline (RM9.693, #2607)", () => {
     const { json } = planToJson(src);
     expect(json?.dims_auto).toBe("all");
     for (const input of [src, planJsonToArch(json!).source!]) {
-      const values = scene(input).nodes.flatMap((n) => (n.layer === "dims" && n.prim.t === "text" ? [n.prim.value] : []));
+      const values = scene(input).nodes.flatMap((n) =>
+        n.layer === "dims" && n.prim.t === "text" ? [n.prim.value] : [],
+      );
       expect(values.sort()).toEqual(["660", "720", "7520", "8000"]);
     }
   });
