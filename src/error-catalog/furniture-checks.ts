@@ -139,7 +139,7 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
   ),
   W_FURNITURE_WALL_COLLISION: w(
     "Furniture penetrates a wall.",
-    "A furniture/fixture rectangle intrudes into a wall's solid (it crosses the wall's thickness band rather than sitting flush against its face), so it would physically pass through the wall — a coordinate or size mistake. A piece merely touching the wall face is fine. Measured in the wall's own frame, so a wall at any angle is checked; a CURVED wall edge (`arc`) is not checked at all.",
+    "A piece of furniture or a fixture extends into a wall. Touching the wall face is fine. The check covers straight walls at any angle and curved edges (`arc`). On a curve it measures depth radially and excludes the space between parallel door jambs throughout the wall thickness.",
     "The message names the wall the piece crosses by its kind and the line it runs on, and how far into its thickness; the hint names it by id. For a piece placed `against wall <id>`, `offset` is the distance along that wall to the piece's CENTRE, not its edge (omitted, it is the segment's midpoint): a 600 mm fridge at `offset 4100` spans 3800–4400 along the wall, so it crosses a 100 mm partition standing at 4000; the hint gives the `offset` that clears it. Otherwise move or resize the piece so it sits fully inside the room, against the wall face rather than through it, or place it with `against wall <id>` or `in <room> anchor <edge> flush`.",
     "furniture sofa at (350,2300) size 2000x900   # lint: crosses the partition at y3000",
   ),
