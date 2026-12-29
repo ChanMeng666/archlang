@@ -4,6 +4,7 @@
  * until the page has loaded it, and must then never say such a keep holds.
  */
 import { readdirSync, readFileSync } from "node:fs";
+import { BUNDLED_LIBS } from "../src/bundled-libs.js";
 import * as core from "archlang";
 import { siteKeepReader } from "archlang/site-keeps-path";
 import { describe as suite, expect, it } from "vitest";
@@ -100,6 +101,19 @@ suite("a compile job without the reader of the site keeps", () => {
     // one Scene. (Keyed by the reader, lint resolves again and draws its own: no hit, two Scenes.)
     expect(after.hits - before.hits).toBe(1);
     expect(after.size - before.size).toBe(1);
+  });
+
+  it("has no bundled room request hidden behind an import", () => {
+    const libs = Object.entries(BUNDLED_LIBS);
+    expect(libs.length).toBeGreaterThan(0);
+    for (const [path, source] of libs) {
+      const plan = core.parse(source).plan;
+      expect(plan, path).toBeTruthy();
+      expect(
+        JSON.stringify(plan, (_, v: unknown) => (v instanceof Map ? [...v] : v)),
+        path,
+      ).not.toContain('"seed":');
+    }
   });
 
   it("does not cache an unavailable enclosure as a room", async () => {

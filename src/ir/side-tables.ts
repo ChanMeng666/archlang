@@ -22,6 +22,9 @@ import type { WallGround } from "../terrain.js";
 import type { PaperOpeningTags } from "../opening-schedule.js";
 import type { ResolvedElement, ResolvedPlan, ROutdoor, RWall } from "./types.js";
 
+/** Final storey coordinates and contributing wall ids, shared with dependency analysis. */
+export const wallRoomSource = new WeakMap<ResolvedElement, { point: Point; walls: string[] }>();
+
 /** Zone headers to explain when drawing, by written site and source file. */
 export const zoneFillHints = new WeakMap<ResolvedPlan, ReadonlyMap<ZoneNode, string | undefined>>();
 

@@ -472,7 +472,8 @@ function locate(source: string, id: string, side: Side, via?: string): Location 
   if (!span || !idSpanOf(node) || room.span?.start !== span.start || room.span.end !== span.end) {
     return fail("room-id");
   }
-  if (!node.at || !size || !sizeSpan) return fail("unsupported-shape");
+  // A point selecting an enclosure owns neither a corner nor a writable width.
+  if (node.seed || !node.at || !size || !sizeSpan) return fail("unsupported-shape");
 
   // sizeSpan starts AFTER the keyword. Parentheses disappear from the AST, so
   // a numeric expression alone cannot establish that the width was one token.

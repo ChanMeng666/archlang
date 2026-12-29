@@ -26,10 +26,10 @@ import { roomRing } from "../geometry/room-ring.js";
 import { wordSpanOf } from "../id-spans.js";
 import { fmt4, MODEL_RANGE_MM } from "../num-format.js";
 import type { ResolveCtx } from "../registry.js";
-import { splitDatum } from "../room-datums.js";
+import { prematureDatum, splitDatum } from "../room-datums.js";
 import { type Entry, stampProvenance } from "./expand.js";
 import type { ResolveGroup } from "./groups.js";
-import { wallEndsOf } from "./side-tables.js";
+import { wallEndsOf, wallRoomSource } from "./side-tables.js";
 import type { RRoom, RWall, ResolvedElement } from "./types.js";
 
 type Request = Entry & { node: RoomNode & { seed: NonNullable<RoomNode["seed"]> } };
@@ -220,7 +220,7 @@ function matches(room: RRoom, shape: WallRoom) {
   return a.every((p, i) => same(p, b[(start + b.length + dir * i) % b.length]!));
 }
 
-export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>) {
+export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>, expansion: Diagnostic[]) {
   chargeSteps(3 * entries.length);
   const requests = entries.filter((e): e is Request => e.node.kind === "room" && !!e.node.seed);
   const selected = new Map<Entry, Claim>();
@@ -250,6 +250,33 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
     };
     chargeSteps(3 * grp.entries.length + 3 * rooms.length);
 
+    const inherited = rooms.length;
+    // The second pass appends our rooms. Restore the group's source order
+    // before any opening can choose between two touching rooms.
+    const restoreOrder = () => {
+      if (!own.length) return;
+      chargeSteps(4 * rooms.length + 2 * grp.entries.length);
+      const byId = new Map<string, RRoom>();
+      for (let i = inherited; i < rooms.length; i++) byId.set(rooms[i]!.id, rooms[i]!);
+      let i = inherited;
+      for (const e of grp.entries) {
+        if (e.node.kind !== "room") continue;
+        const r = byId.get(e.id);
+        if (r) rooms[i++] = r;
+      }
+    };
+    chargeSteps(expansion.length);
+    for (const d of expansion) {
+      if (d.code !== "E_DATUM_BEFORE_ROOMS" || !d.span || d.instance !== grp.frame?.prefix) continue;
+      const name = prematureDatum.get(d.span);
+      if (!name) continue;
+      chargeSteps(name.length + 1);
+      const target = pending.get(splitDatum(name)!.room);
+      if (target) {
+        Object.assign(d, dependency(target, d.span));
+        failed = true;
+      }
+    }
     const early = (rs: RRoom[]) => {
       chargeSteps(2 * rs.length);
       return rs.filter((r) => !pending.has(r.id));
@@ -264,12 +291,13 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
         if (target) fail(e, dependency(target, wordSpanOf(n.rel) ?? n.span));
       }
     }
+    let reading: Request | undefined;
     const reader =
       (read: DatumReader): DatumReader =>
       (name, span, report) => {
         chargeSteps(1 + name.length);
         const datum = splitDatum(name);
-        const target = datum && pending.get(datum.room);
+        const target = datum && (pending.get(datum.room) ?? reading);
         if (!target) return read(name, span, report);
         if (!failed) report(dependency(target, span));
         failed = true;
@@ -280,7 +308,9 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
       const entry = e as Request;
       site(entry);
       chargeSteps(6);
+      reading = entry;
       const point = ctx.snapPt(ctx.evalPt(entry.node.seed.point));
+      reading = undefined;
       points.push({ entry, point });
       if (!(Math.abs(point.x) <= MODEL_RANGE_MM && Math.abs(point.y) <= MODEL_RANGE_MM))
         fail(entry, diag("E_OUT_OF_RANGE", "The room point is outside the model range.", entry.node.seed.span));
@@ -309,6 +339,7 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
     };
     return {
       early,
+      restoreOrder,
       reader,
       read,
       measure,
@@ -361,10 +392,17 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
       }
       if (!matches(room, shape)) {
         reports.push(
-          problem(e, diag("E_ROOM_WALL_SHAPE", "The final walls change this room's outline.", e.node.seed.span)),
+          problem(
+            e,
+            diag("E_ROOM_WALL_SHAPE", "The final walls change this room's outline.", e.node.seed.span, {
+              hints: ["Check the placed walls or draw an explicit room polygon."],
+            }),
+          ),
         );
         return;
       }
+      chargeSteps(3 * shape.walls.length + 2);
+      wallRoomSource.set(room, { point: c.point, walls: shape.walls.map((i) => standing[i]!.id) });
     }
   }
   return { group, verify };

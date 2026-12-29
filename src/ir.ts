@@ -1467,7 +1467,7 @@ function resolveBody(
   const ownerOf = new Map<Diagnostic, Entry>();
   /** The entry a resolved element (local, or carried into plan coordinates) came from. */
   const entryOf = new Map<ResolvedElement, Entry>();
-  const survey = seeded ? terrainReader(extras.siteReader)?.wallRooms(entries, entryOf) : undefined;
+  const survey = seeded ? terrainReader(extras.siteReader)?.wallRooms(entries, entryOf, diagnostics) : undefined;
   const pushDiag = (d: Diagnostic, bodyFile?: string | null): Diagnostic => {
     chargeSteps(DIAGNOSTIC_STEPS);
     const e = activeEntry;
@@ -2241,6 +2241,7 @@ function resolveBody(
         pending.measure(grpWalls);
         ctx.rooms = grpRooms;
         withDatumReader(before, () => resolveKind(roomKind, pending.own));
+        pending.restoreOrder();
       }
       withDatumReader(freeze(grpRooms), () => {
         for (const i of passes) {

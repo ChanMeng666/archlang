@@ -1,7 +1,7 @@
 /** Point-selected rooms, from source to the final storey (RM9.702). */
 import { expect, it } from "vitest";
-import { compile, format } from "../src/index.js";
-import { completion } from "../src/lsp.js";
+import { compile, describe, diffPlans, edit, format, impact } from "../src/index.js";
+import { completion, rename } from "../src/lsp.js";
 import { parse } from "../src/parser.js";
 
 const plan = (body: string) => `plan "House" {\n${body}\n}\n`;
@@ -141,4 +141,100 @@ it("checks a placed selection again without borrowing a neighbouring wall to clo
   expect(issue(wrapped(shell) + split, "E_ROOM_WALL_SHAPE").d.instance).toBe("west");
   const [top, ...other] = shell.split("\n");
   expect(issue(wrapped(other.join("\n")) + top, "E_ROOM_NOT_ENCLOSED").d.instance).toBe("west");
+});
+
+it("catches a dependency even during expansion, and never feeds an inferred datum into the wall pass", () => {
+  const d = issue(`let w = a.cx\n${shell}\n${one}`, "E_ROOM_WALL_DEPENDENCY");
+  expect(d.at).toBe("a.cx");
+  expect(d.related).toEqual(["from walls"]);
+  const prior = "room id=p at (7000,0) size 2000x2000";
+  expect(issue(`${prior}\n${shell}\n${one.replace("1000", "p.left")}`, "E_ROOM_WALL_DEPENDENCY").at).toBe("p.left");
+  const wall = shell.replaceAll("6000", "p.left - 1000");
+  expect(compile(plan(`${prior}\n${one}\n${wall}\ndoor on top at a.cx width 800`)).errors).toEqual([]);
+});
+
+it("tracks walls and the actual seed expression through rename, diff, locks and edit refusal", () => {
+  const src = plan(`let px = 1000\n${shell}\n${split}\n${one.replace("1000", "px")}\n${two}`);
+  const d = describe(src, { facts: ["depends"] });
+  expect(d.depends?.elements.find((e) => e.id === "a")).toMatchObject({
+    on: ["exterior_3", "exterior_4", "mid", "top"],
+    params: ["px"],
+  });
+  expect(d.freedom?.rooms.absolute).toBe(2);
+  const changes = rename(src, src.indexOf("px ="), "sample");
+  expect(changes?.map((c) => [src.slice(c.span.start, c.span.end), c.newText])).toEqual([
+    ["px", "sample"],
+    ["px", "sample"],
+  ]);
+  expect(compile(src.replaceAll("px", "sample")).errors).toEqual([]);
+  expect(edit(src, src, { room: "a", old: "3000", set: "size.w=3200" })).toMatchObject({
+    written: false,
+    reason: "unsupported-shape",
+  });
+  const moved = src.replaceAll("3000", "3100");
+  expect(diffPlans(src, moved).rooms).toMatchObject([
+    { id: "a", change: "resized", areaAfterM2: 12.4 },
+    { id: "b", change: "resized", areaAfterM2: 11.6 },
+  ]);
+  expect(impact(src, moved, { lock: ["a", "b"] }).lock).toMatchObject({
+    ok: false,
+    violations: [{ id: "a" }, { id: "b" }],
+  });
+  expect(impact(src, src.replace("= 1000", "= 1500"), { lock: ["a", "b"] }).lock).toMatchObject({
+    ok: true,
+    violations: [],
+  });
+});
+
+it("keeps full and partial openings as boundaries, and ignores demolished dividers", () => {
+  for (const cut of [
+    "opening on mid at 2000 width 4000",
+    "opening on mid at 1200 width 800\nopening on mid at 2800 width 800",
+  ]) {
+    const src = `${shell}\n${split}\n${one}\n${two}\n${cut}`;
+    const d = describe(plan(src));
+    expect(d.ok).toBe(true);
+    expect(d.rooms.map((r) => r.net_area_m2)).toEqual([10.64, 10.64]);
+    expect(issue(src.replace("5000", "3000"), "E_ROOM_SEED_WALL").at).toBe("(3000,1000)");
+  }
+  for (const status of ["existing", "new", "demolish"]) {
+    const body = `${shell}\n${split.replace("{", `status ${status} {`)}\n${one}\n${two}`;
+    if (status === "demolish") expect(issue(body, "E_ROOM_SEED_DUPLICATE").related).toEqual(["(1000,1000)"]);
+    else expect(compile(plan(body)).errors).toEqual([]);
+  }
+});
+
+it("selects per iteration and per transformed instance with qualified support ids", () => {
+  const runs = shell.replace("(0,0) (6000,0)", "(0,0) (2000,0) (6000,0)");
+  const loop = plan(`${runs}\n${split}\nfor i in 0..2 { room from walls at (1000 + i*4000,1000) }`);
+  expect(describe(loop).rooms.map((r) => r.bbox.x)).toEqual([0, 3000]);
+  for (const turn of [0, 90, 180, 270])
+    for (const mirror of ["", " mirror x"]) {
+      const src = plan(`component wing() { ${shell.split("\n").reverse().join("\n")}\n${one} }
+place wing() as w at (10000,10000) rotate ${turn}${mirror}
+place wing() as e at (22000,10000)`);
+      const d = describe(src, { facts: ["depends"] });
+      expect(d.ok).toBe(true);
+      expect(d.rooms.map((r) => [r.id, r.net_area_m2, r.bbox.w])).toEqual([
+        ["w.a", 22.04, turn % 180 ? 4000 : 6000],
+        ["e.a", 22.04, 6000],
+      ]);
+      expect(d.depends?.elements.find((e) => e.id === "w.a")?.on).toContain("w.top");
+    }
+});
+
+it("keeps the upstairs outline while the wall below adds exactly 0.02 square metres of cap", () => {
+  const up = (below: string) =>
+    describe(
+      plan(`level 1 { ${below} }
+level 2 {
+${shell}
+wall partition thickness 200 { (0,2000) (2000,2000) }
+${one}
+}`),
+    ).levels?.[1]?.rooms[0];
+  const before = up(""),
+    after = up("wall exterior thickness 200 { (2050,1000) (2050,3000) }");
+  expect(before).toMatchObject({ area_m2: 24, net_area_m2: 21.66 });
+  expect(after).toMatchObject({ area_m2: 24, net_area_m2: 21.64, floor_polygon: before!.floor_polygon });
 });

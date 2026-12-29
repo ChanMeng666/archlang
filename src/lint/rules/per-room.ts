@@ -32,6 +32,7 @@ import { deficitMm, mm, shortfall } from "../measure.js";
 import { missedDoorHints } from "../missed-doors.js";
 import type { UseKind } from "../../ast.js";
 import type { RDoor, RRoom } from "../../ir.js";
+import { wallRoomSource } from "../../ir/side-tables.js";
 import type { LintContext, LintRule } from "../context.js";
 import { capFirst } from "../../naming.js";
 import { DEFAULT_RULESET, DOUBLE_BED_MIN_WIDTH_MM, type LintRuleset } from "../ruleset.js";
@@ -680,7 +681,9 @@ export const perRoomRules: LintRule = {
       }
 
       // A wet room not fully walled in (a partition that stops short leaves it open).
-      if (isWetRoom(r)) {
+      // A verified wall enclosure can close through a cap even where the
+      // finite axis falls short of the next centreline (#2613).
+      if (isWetRoom(r) && !wallRoomSource.has(r)) {
         // A circle room is measured by angle against concentric arc walls (its `poly` is
         // only the tessellation, which an arc's chord never backs); a polygon room around
         // its own ring (any edge angle); a rectangle keeps the four-sided test,

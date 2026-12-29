@@ -275,6 +275,7 @@ export function beforeRoomsReader(phase: DatumPhase, axisScope?: AxisScope): Dat
     if (label === undefined && splitDatum(name) === undefined) {
       return axisScope ? nearAxis(axisScope, name, span, onError) : undefined;
     }
+    if (span && phase === "expand" && label === undefined) prematureDatum.set(span, name);
     onError({
       severity: "error",
       message:
@@ -423,3 +424,7 @@ export function tableReader(table: DatumTable, opts: TableReaderOpts): DatumRead
     );
   };
 }
+
+/** An expansion can read a deferred id before the group has assigned ids.
+ * Match the actual reference later without interpreting diagnostic prose. */
+export const prematureDatum = new WeakMap<Span, string>();
