@@ -34,12 +34,6 @@ function floorArcs(edges: EdgeLoop): FloorArcSummary[] {
   );
 }
 
-// A four-vertex polygon can have the same coordinates as a size room's
-// computed corners. Keep its provenance without changing the public summary.
-const authoredRings = new WeakSet<RoomSummary["floor_polygon"]>();
-
-export const hasAuthoredRing = (room: RoomSummary): boolean => authoredRings.has(room.floor_polygon);
-
 /** One summary per room, in element order. A room past either budget reports why it has no list. */
 export function roomSummaries(
   roomEls: readonly RRoom[],
@@ -51,8 +45,6 @@ export function roomSummaries(
     const rect = roomRects.get(r.id)!;
     const adjacent = adjacency.rows[i];
     const uses = roomUses(r);
-    const floor = roomCorners(r).map((p) => ({ x: p.x, y: p.y }));
-    if (r.poly) authoredRings.add(floor);
     return {
       id: r.id,
       ...(r.label !== undefined ? { label: r.label } : {}),
@@ -71,7 +63,7 @@ export function roomSummaries(
             floor_circle: { cx: r.circle.c.x, cy: r.circle.c.y, r: r.circle.r },
           }
         : {}),
-      floor_polygon: floor,
+      floor_polygon: roomCorners(r).map((p) => ({ x: p.x, y: p.y })),
       // An arc-edged ring's curves (card ARC2), beside its authored vertices: only when present.
       ...(r.edges ? { floor_arcs: floorArcs(r.edges) } : {}),
       adjacent: adjacent ? [...adjacent] : [],

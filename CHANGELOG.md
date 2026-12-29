@@ -96,11 +96,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   thickness change to the replacement. For a move or resize it follows the room
   change first, and reports the replacement as well if the thickness changed.
   Without a traced cause for the geometry it identifies the replacement.
-
-- Moving a rectangular room no longer changes whether its area or the total floor
-  area meets a brief at a half-square-millimetre boundary.
-- Site coverage and floor area ratio checks now round exact half-millionths up.
-  A hard setback short by 0.0005 mm now reports a 0.001 mm shortfall.
+- Briefs now check straight-sided room areas on a 0.000001 mm coordinate grid.
+  Moving a component by a tenth of a millimetre no longer changes the result at
+  a half-square-millimetre tie. Totals also keep fractional areas when other rooms overlap.
+- Site coverage and floor area ratio checks round exact half-millionths up for
+  straight outlines. Axis-aligned setbacks now report a 0.0005 mm shortfall as
+  0.001 mm even when the lot starts at a fractional coordinate.
+- Improved input checks.
 
 ## [1.83.0] - 2026-12-28
 

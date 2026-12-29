@@ -271,6 +271,111 @@ function decimalSite(turn: boolean, mirror: boolean, grid: number, width: number
   );
 }
 
+it("RM9.762 F and G: a decimal origin keeps the same ratio and setback ties", () => {
+  const ratios = ["keep site coverage max 6.2687% hard", "keep site far max 0.062687 hard"];
+  for (const x of [0, 20000.9]) {
+    const site = `site { street north boundary (${x},0) (${x + 10000},0) (${x + 10000},10000) (${x},10000) }`;
+    const wall = ring(x + 1000, 1000, x + 3750, 2925);
+    const over = { holds: false, measured: 0.062688, residual: -0.000001 };
+    expect(keepsOf(plan(site, wall, ...ratios))).toMatchObject([over, over]);
+    // Two 1950 mm outlines with 950 mm in common cover 2950 mm together.
+    const levels = plan(
+      site,
+      "level 0 {",
+      ring(x + 1000, 1000, x + 2750, 2925),
+      "}",
+      "level 1 {",
+      ring(x + 2000, 1000, x + 3750, 2925),
+      "}",
+      ...ratios,
+    );
+    expect(keepsOf(levels)).toMatchObject([over, { holds: false, measured: 0.082875 }]);
+  }
+  const site = "site { street north boundary (0,20000.1) (10000,20000.1) (10000,30000.1) (0,30000.1) }";
+  const wall = ring(1000, 21000.0995, 3750, 22925.1);
+  expect(one(plan(site, wall, "keep site setback front 900 hard"))).toMatchObject({
+    holds: false,
+    residual_mm: -0.001,
+  });
+  expect(one(plan(site, wall, "keep site setback front 899.9995 hard"))).toMatchObject({ holds: true, residual_mm: 0 });
+});
+
+it.each([0, 1, 2, 3])("RM9.762 F and G: translate 50 lots with their walls, quarter turn %i", (turn) => {
+  let seed = 97625 + turn;
+  const pick = (n: number) => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return Math.floor((seed / 2 ** 32) * n);
+  };
+  for (let i = 0; i < 50; i++) {
+    // A 100 m² lot gives one ratio tick per 100 mm². Width ends in
+    // 50 and height is odd, so each product is exactly halfway.
+    const w = 1050 + 100 * pick(60),
+      h = 1001 + 2 * pick(3000);
+    const q = (w * h + 50) / 100,
+      max = q - (i % 2);
+    const d = [-6, -5, -4, 0, 4, 5, 6][i % 7]!;
+    const y = (10000000 + d) / 10000;
+    const read = (dx: number, dy: number) => {
+      const point = (x: number, y: number) => {
+        let u = i % 3 ? -x : x,
+          v = y;
+        for (let r = 0; r < turn; r++) [u, v] = [-v, u];
+        return `(${dx + u},${dy + v})`;
+      };
+      const box = (x: number, y: number, u: number, v: number) =>
+        [point(x, y), point(u, y), point(u, v), point(x, v)].join(" ");
+      const src = plan(
+        i % 4 < 2 ? "grid 0.0001" : "",
+        `site { street ${["north", "east", "south", "west"][turn]} boundary ${box(0, 0, 10000, 10000)} }`,
+        `wall exterior thickness 200 { ${box(1000, y, w + 800, y + h - 200)} close }`,
+        `keep site coverage max ${max / 1e4}% hard`,
+        `keep site far max ${max / 1e6} hard`,
+        "keep site setback front 900 hard",
+      );
+      const result = describe(src);
+      expect(result.ok, src).toBe(true);
+      const ratio = { holds: max === q, measured: q / 1e6, residual: (max - q) / 1e6 };
+      const residual_mm = d < -4 ? -0.001 : d > 4 ? 0.001 : 0;
+      expect(result.keeps, src).toMatchObject([ratio, ratio, { holds: residual_mm >= 0, residual_mm }]);
+      expect(codes(result.diagnostics), src).toEqual(Array(2 * (q - max) + Number(d < -4)).fill("W_KEEP_VIOLATED"));
+    };
+    read(0, 0);
+    read(pick(60000000) - 30000000 + 0.9, pick(60000000) - 30000000 + 0.1);
+  }
+});
+
+it("RM9.762: input checks for both ratio rows and their messages", () => {
+  const src = plan(
+    "site { boundary (0,0) (1,0) (1,1) (0,1) }",
+    ring(0, 0, 100000, 100000),
+    "keep site far max 1 hard",
+    "keep site coverage max 50% hard",
+  );
+  const result = compile(src);
+  expect(result.svg).toBeTruthy();
+  const warnings = result.diagnostics.filter((d) => d.code === "W_KEEP_VIOLATED");
+  const measured = 100200 * 100200;
+  expect(warnings).toHaveLength(2);
+  expect(warnings[0]!.message).toContain(`it is ${measured}, ${measured - 1} over`);
+  expect(warnings[1]!.message).toContain(`they cover ${100 * measured}%, ${100 * measured - 50}%`);
+  expect(keepsOf(src)).toMatchObject([
+    { holds: false, measured, residual: 1 - measured },
+    { holds: false, measured, residual: 0.5 - measured },
+  ]);
+});
+
+it("RM9.762: report an unmeasured ratio when the lot collapses on the comparison grid", () => {
+  const src = plan(
+    "site { boundary (0,0) (20000,0) (10000,0.0000004) }",
+    ring(0, 0, 1000, 1000),
+    "keep site far max 1 hard",
+  );
+  const row = one(src);
+  expect(row).toMatchObject({ holds: false, unknown: ["zero-lot-area"] });
+  expect(row.measured).toBeUndefined();
+  expect(row.residual).toBeUndefined();
+});
+
 suite("keep site coverage and far", () => {
   it("RM9.762 F: rounds both area ratios and both written limits once at a half millionth", () => {
     // Every 100 mm² on this lot is one millionth. The middle case is 62687.5.
@@ -1115,7 +1220,8 @@ suite("keep site: budget", () => {
     // 8 × 8: 18 walls, 65 loops. Counted, never timed.
     const bare = stepsOf(plan(BIG, grid(8)));
     const one1 = stepsOf(plan(BIG, grid(8), "  keep site coverage max 90%"));
-    expect(one1 - bare).toBe(23125);
+    // The lot and the single outer outline each pay four steps for the grid reading.
+    expect(one1 - bare).toBe(23125 + 4 + 4);
     expect(one(plan(BIG, grid(8), "  keep site coverage max 90%"))).toMatchObject({ holds: true, measured: 0.041006 });
     // Every further site keep reads the same outlines, outside-lot reading and union.
     const four = stepsOf(
@@ -1128,7 +1234,8 @@ suite("keep site: budget", () => {
         "  keep site setback front 1m",
       ),
     );
-    expect(four - one1).toBe(66);
+    // FAR pays four outline edges again. The lot and coverage are shared.
+    expect(four - one1).toBe(66 + 4);
   });
 
   it("a 32 × 32 grid is past the nesting cap: refused by count, with nothing nested", () => {
@@ -1167,9 +1274,10 @@ suite("keep site: budget", () => {
       "  keep site far max 12",
       ...levels,
     );
-    expect(cover - bare).toBe(659578);
+    // The lot pays four edges. Clipped union pieces use the existing prepaid pass.
+    expect(cover - bare).toBe(659578 + 4);
     // The setback's own pass, the far's edges and three more statements: no second union.
-    expect(stepsOf(all) - bare).toBe(661810);
+    expect(stepsOf(all) - bare).toBe(661810 + 4 + 3 * 36 * 4);
     expect(keepsOf(all).map((k) => [k.holds, k.measured])).toEqual([
       [true, undefined],
       [true, 0.1512],
