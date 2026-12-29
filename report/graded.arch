@@ -1,0 +1,10 @@
+plan "P" {
+  room id=a at (0,0) size 5000x5000 label "Living"
+  walls from rooms exterior 200 partition 100
+  door on a.bottom at center width 900
+  window on a.top at center width 1200
+  furniture id=u box at (400,800) size 600x600
+  expect W_FURNITURE_OVERLAP reason "Planned"
+  furniture id=v box at (900,800) size 600x600
+  keep offset v from a.left 1200 hard
+}

@@ -1,0 +1,7 @@
+{
+  "roomsInclude": [
+    { "concept": "bedroom", "areaM2": { "min": 12, "source": "bedroom" } },
+    { "concept": "kitchen", "areaM2": { "min": 12, "source": "kitchen" } }
+  ],
+  "totalAreaM2": { "max": 21, "source": "total" }
+}

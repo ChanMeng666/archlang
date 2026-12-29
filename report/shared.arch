@@ -1,0 +1,4 @@
+plan "P" {
+  room at (0,0) size 4000x3000 label "Bedroom"
+  room at (4000,0) size 4000x3000 label "Kitchen"
+}

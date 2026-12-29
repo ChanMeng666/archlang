@@ -1,0 +1,12 @@
+plan "P" {
+  level 0 {
+    room id=a at (0,0) size 3000x4000
+    walls from rooms exterior 200 partition 100
+    door on a.bottom at center width 800
+  }
+  level 1 {
+    room id=b at (0,0) size 3000x4000
+    room id=c at (3000,0) size 3000x4000
+    walls from rooms exterior 200 partition 100
+  }
+}
