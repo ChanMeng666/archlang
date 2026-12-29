@@ -105,9 +105,13 @@ const newerCore = coreNamespace as Partial<
 type ParseFn = typeof coreNamespace extends { parse: infer F }
   ? F
   : (source: string) => { plan?: unknown; diagnostics: Diagnostic[] };
-type FormatCheckedFn = typeof coreNamespace extends { formatChecked: infer F }
-  ? F
-  : (source: string) => { formatted: string; parsed: boolean; diagnostics: Diagnostic[] };
+// Older one-argument formatters ignore the options and keep their original output.
+type FormatCheckedFn = (
+  source: string,
+  options: { preserveLineEndings: boolean },
+) => typeof coreNamespace extends { formatChecked: (source: string) => infer R }
+  ? R
+  : { formatted: string; parsed: boolean; diagnostics: Diagnostic[] };
 /**
  * The core's `rerollChecked` (card AF25), `undefined` on a core older than it: `reroll` then says so
  * as data. Its `diagnostics` carry a broken plan's errors from the one compile it makes.
@@ -2138,7 +2142,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     hashingGuarded(async ({ source }) => {
       const formatChecked = formatCheckedSource;
       if (!formatChecked) return failed("environment", { error: PARSE_NEEDS_NEWER_CORE, diagnostics: [] });
-      const result = formatChecked(source);
+      const result = formatChecked(source, { preserveLineEndings: true });
       const { formatted, parsed, diagnostics } = result;
       const body = {
         parsed,
