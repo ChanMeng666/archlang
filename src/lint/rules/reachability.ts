@@ -72,7 +72,7 @@ export const reachability: LintRule = {
           )
             return false;
           const c = connectors.find((x) => x.id === e.doorId && x.kind === e.kind);
-          return c !== undefined && opensOntoNoFloor(c, id, roomRects);
+          return c !== undefined && opensOntoNoFloor(c, id, roomRects, ctx.rules.tolMm);
         })
         .map((e) => {
           const what = e.kind === "opening" ? "opening" : "door";

@@ -22,7 +22,7 @@ function segmentsCross(p1: Point, p2: Point, q1: Point, q2: Point): boolean {
  * PS0.12). Asked only for a window whose point no room's edge touches: one that a room edge
  * touches keeps the first such room, as every window always has.
  *
- * 1. **The faces.** One wall thickness off the arc's concave and convex faces at the window
+ * 1. **The faces.** Probe the arc's concave and convex faces at the window
  *    centre and just inside its jambs ({@link connectorFaces}, PS0.1's probes, which walk the
  *    arc's own normal): a face whose centre probe is on a floor names that room, a boundary
  *    two floors share going to the room covering more of the face's span (ties to
@@ -52,7 +52,7 @@ export function arcWindowRoom(
   const host = w.host;
   const arc = host.arc;
   if (!arc) return null;
-  const faces = connectorFaces(w, roomRects);
+  const faces = connectorFaces(w, roomRects, undefined, tol);
   if (faces) {
     const a = roomOfFace(faces[0]) ?? null;
     const b = roomOfFace(faces[1]) ?? null;

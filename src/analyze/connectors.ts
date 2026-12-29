@@ -17,7 +17,7 @@ import { lineCircleParams, lineLineParams } from "../geometry/intersect.js";
 import { roomEdges } from "../geometry/room-ring.js";
 import type { RoomBox } from "./rooms.js";
 import { edgeRoomPoints, edgeRoomProbes } from "../vertical.js";
-import { doorConnections, EXTERIOR_NODE, pointInRoomBox, roomRing, roomsAtPoint } from "./rooms.js";
+import { DEFAULT_TOL, doorConnections, EXTERIOR_NODE, pointInRoomBox, roomRing, roomsAtPoint } from "./rooms.js";
 
 export { EXTERIOR_NODE };
 
@@ -34,10 +34,10 @@ export const DEFAULT_CLEAR_ALLOWANCE_MM = 60;
  * several room edges, so the edge-touch test alone does not say which two rooms it
  * connects.
  *
- *  - `"probe"` asks the connector's HOST WALL: one wall thickness either side of its
- *    centreline ({@link wallFaceProbes}), which room's floor holds the probe point
- *    ({@link pointInRoomBox}, shape-aware)? A probe on no floor gives {@link EXTERIOR_NODE}
- *    when the host is an exterior wall. When both faces resolve, to two different
+ *  - `"probe"` asks the connector's HOST WALL: which room lies on each side
+ *    of its centreline at the probe point ({@link wallFaceProbes}, {@link pointInRoomBox})?
+ *    A probe on no floor gives {@link EXTERIOR_NODE} when the host is an exterior wall.
+ *    When both faces resolve, to two different
  *    spaces, the connector joins exactly those. When either face cannot be decided —
  *    the probe lies on a room boundary (in two floors at once), or in no floor behind a
  *    non-exterior host — the edge is `ambiguous` and joins nothing. Every surface uses
@@ -85,8 +85,7 @@ export const JAMB_PROBE_INSET_MM = 50;
 /** The angle (radians) between two probes along a curved open run: half a room ring's 7.5° chord. */
 const OPEN_RUN_PROBE_RAD = Math.PI / 48;
 
-/** What one side of a connector's host wall holds, probed one wall thickness from the
- *  host's CENTRELINE ({@link wallFaceProbes}) — half a thickness past that face. Exported
+/** What one side of a connector's host wall holds at {@link faceProbeDistance}. Exported
  *  for `W_CONNECTOR_AMBIGUOUS`, which names the rooms on each side from this reading. */
 export interface FaceReading {
   /** Rooms whose floor holds the CENTRE probe (closed bounds), in `roomRects` order. */
@@ -159,13 +158,24 @@ export function alongHost(host: NonNullable<AccessConnector["host"]>, at: Point,
   return { x: at.x + (ux / l) * along, y: at.y + (uy / l) * along };
 }
 
+/** Only an opening on its wall can reach the two faces at the given tolerance. */
+function thickHost(c: HostedPoint, tol: number) {
+  return c.host && c.host.thickness >= 2 * tol && isOnHost(c) ? c.host : null;
+}
+
+/** Use the same threshold as openingFloors. A full thickness can skip a shallow room
+ *  and pick up a gap between rooms behind it. A demolished run keeps its own probes. */
+export function faceProbeDistance(host: NonNullable<AccessConnector["host"]>, at: Point, tol: number): number {
+  return thickHost({ host, at }, tol) ? host.thickness / 2 + 1 : Math.max(host.thickness, 1);
+}
+
 /**
  * The two sides of a connector's host wall, `[minus, plus]` ({@link wallFaceProbes}),
- * each probed one wall thickness from the host's centreline (half a thickness past the
- * face) at the centre and a little inside both jambs ({@link JAMB_PROBE_INSET_MM}). `null`
- * for a connector with no host.
+ * sampled at the centre and just inside both jambs ({@link JAMB_PROBE_INSET_MM}).
+ * On a thick wall all three stations stand 1 mm past the face. Elsewhere they stand
+ * one wall thickness from the centreline. `null` for a connector with no host.
  *
- * A room whose bounding box, grown by the host's thickness, misses the probe path's box is
+ * A room whose bounding box, grown by the probe distance, misses the probe path's box is
  * skipped before its shape is asked: a room's box holds its whole floor, so this only
  * FILTERS candidates — every answer still comes from the shape. `pay` is told of the reads of each
  * room, and of each ring, before they are made.
@@ -174,10 +184,11 @@ export function connectorFaces(
   c: Pick<AccessConnector, "at" | "host"> & { width?: number; openRun?: unknown },
   roomRects: Map<string, RoomBox>,
   pay?: (reads: number) => void,
+  tol = DEFAULT_TOL,
 ): [FaceReading, FaceReading] | null {
   const host = c.host;
   if (!host) return null;
-  const dist = Math.max(host.thickness, 1);
+  const dist = c.openRun ? Math.max(host.thickness, 1) : faceProbeDistance(host, c.at, tol);
   const width = c.width ?? 0;
   const half = Math.max(0, width / 2 - Math.min(JAMB_PROBE_INSET_MM, width / 4));
   const centre = wallFaceProbes(host, c.at, dist);
@@ -227,9 +238,8 @@ export function orderedPair(a: string, b: string, roomRects: Map<string, RoomBox
  * more of that face's clear span — a measured length, ties to `roomRects` order.
  *
  * A face's room counts only when the connector's point `touches` it
- * ({@link EXTERIOR_NODE} always counts). The probe stands half a thickness past the face, so behind a
- * thick wall and a room shallower than that it lands in the room beyond, which the
- * connector does not open into; such a face decides nothing. A run a demolished wall leaves open is read here too
+ * ({@link EXTERIOR_NODE} always counts). Even a probe just past the face can land beyond a
+ * shallow floor. Such a face decides nothing. A run a demolished wall leaves open is read here too
  * (`src/analyze/demolished-runs.ts`), which asks more of it first: one room alone on each face.
  */
 export function faceConnection(
@@ -255,11 +265,12 @@ export function faceConnection(
 function landingConnection(
   c: Pick<AccessConnector, "at" | "host"> & { width?: number },
   foot: StairFoot,
+  tol: number,
   roomRects: Map<string, RoomBox>,
   touching: readonly string[],
 ): { between: string[]; ambiguous: boolean; straddles?: string[] } {
   const room = footRoom(foot, roomRects);
-  const faces = connectorFaces(c, roomRects);
+  const faces = connectorFaces(c, roomRects, undefined, tol);
   let far: string | undefined;
   let straddles: string[] | undefined;
   if (c.host && faces) {
@@ -367,11 +378,12 @@ export function connectorConnection(
   policy: AmbiguityPolicy = "probe",
 ): { between: string[]; ambiguous: boolean; straddles?: string[] } {
   if (c.openRun) return { between: [...c.openRun.between], ambiguous: false };
-  if (c._foot) return landingConnection(c, c._foot, roomRects, roomsAtPoint(c.at, roomRects, openingReach(c, tol)));
+  if (c._foot)
+    return landingConnection(c, c._foot, tol, roomRects, roomsAtPoint(c.at, roomRects, openingReach(c, tol)));
   // Count contacts at the original tolerance. A third edge within half a thick wall
   // must not send an otherwise decided pair through the ambiguity policy.
   const touching = roomsAtPoint(c.at, roomRects, tol);
-  const faces = connectorFaces(c, roomRects);
+  const faces = connectorFaces(c, roomRects, undefined, tol);
   // A connector that is not ON its host — a free `door at` far from every wall is still
   // given the nearest segment — has no faces of its own: it keeps the edge-touch answer and
   // straddles nothing. (The 3+-room policy probes it as it always has.)
@@ -468,9 +480,10 @@ export function firstFloor(
  *  thin walls and off-host openings. At exactly twice the tolerance
  *  the authored arc can still meet a face between tessellation points. */
 export function openingFloors(c: HostedPoint, rooms: Map<string, RoomBox>, tol: number): FloorHit[] {
-  if (!c.host || c.host.thickness < 2 * tol || !isOnHost(c)) return [];
+  const host = thickHost(c, tol);
+  if (!host) return [];
   const reach = openingReach(c, tol);
-  const { n } = wallFaceProbes(c.host, c.at, reach);
+  const { n } = wallFaceProbes(host, c.at, reach);
   const hits = [n, mul(n, -1)].map((dir) => firstFloor(c.at, dir, rooms, tol, reach));
   // An opening entirely inside one floor has not found a new perimeter.
   return hits[0]!.box && hits[0]!.box === hits[1]!.box ? [] : hits;

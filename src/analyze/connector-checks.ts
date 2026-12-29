@@ -5,7 +5,14 @@
 import type { Point } from "../ast.js";
 import { wallFaceProbes, type WallSegment } from "../geometry.js";
 import type { RoomBox } from "./rooms.js";
-import { pathLengthInRoom, alongHost, connectorFaces, connectorConnection, isOnHost } from "./connectors.js";
+import {
+  pathLengthInRoom,
+  alongHost,
+  faceProbeDistance,
+  connectorFaces,
+  connectorConnection,
+  isOnHost,
+} from "./connectors.js";
 import type { AccessConnector } from "./connectors.js";
 import { arcWindowRoom, openingContact, roomsAtOpening } from "./connector-facts.js";
 
@@ -24,8 +31,9 @@ export function faceLengthInRoom(
   to: number,
   side: "minus" | "plus",
   box: RoomBox,
+  tol: number,
 ): number {
-  const dist = Math.max(host.thickness, 1);
+  const dist = faceProbeDistance(host, at, tol);
   const path = [from, (from + to) / 2, to].map((s) => wallFaceProbes(host, alongHost(host, at, s), dist)[side]);
   return pathLengthInRoom(path, box);
 }
@@ -61,8 +69,9 @@ export function opensOntoNoFloor(
   c: Pick<AccessConnector, "at" | "host"> & { width?: number },
   id: string,
   roomRects: Map<string, RoomBox>,
+  tol: number,
 ): boolean {
-  const faces = connectorFaces(c, roomRects);
+  const faces = connectorFaces(c, roomRects, undefined, tol);
   if (faces === null || !isOnHost(c)) return false;
   const [a, b] = faces;
   return (a.holders.length === 0 && b.holders.includes(id)) || (b.holders.length === 0 && a.holders.includes(id));
@@ -82,7 +91,7 @@ export function missedRooms(
 ): [string, string] | null {
   const { host } = c;
   if (!host || host.arc || c._foot || !isOnHost(c)) return null;
-  const faces = connectorFaces(c, roomRects)!;
+  const faces = connectorFaces(c, roomRects, undefined, tol)!;
   // Where two rooms meet on a face, either could be meant.
   if (faces.some((f) => f.holders.length !== 1)) return null;
   const [a, b] = [faces[0].holders[0]!, faces[1].holders[0]!];

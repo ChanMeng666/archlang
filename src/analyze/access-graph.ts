@@ -55,8 +55,7 @@ export interface AccessEdge {
   ambiguous: boolean;
   /** Every room the opening's clear span covers on a face of its host wall, when a face
    *  covers more than one (a partition runs into the opening), in room order — even when
-   *  those are the `between` pair. Measured one wall thickness from the host's centreline
-   *  (half a thickness past each face) between probes just inside the jambs
+   *  those are the `between` pair. Measured along each face between probes just inside the jambs
    *  ({@link JAMB_PROBE_INSET_MM}). Absent when no face straddles. */
   straddles?: string[];
   /** The ground a connector to the outside opens onto when no one can walk on it (`water`,

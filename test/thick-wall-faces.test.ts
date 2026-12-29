@@ -1,0 +1,71 @@
+/** The floor immediately outside an opening, across the graph, light and printed schedule. */
+import { expect, it } from "vitest";
+import { compile, describe, lint } from "../src/index.js";
+import { resolvePlan } from "../src/resolve-full.js";
+import { buildingLight } from "../src/analyze/storey-light.js";
+import { connectorFaces } from "../src/analyze/connectors.js";
+import { DEFAULT_TOL } from "../src/analyze/rooms.js";
+
+const wall = (t: number) => `wall id=w exterior thickness ${t} { (0,0) (6000,0) }`;
+const front = (t: number) => `${wall(t)}
+room id=a at (0,0) size 6000x${t - 100} uses living
+room id=b at (0,${t - 100}) size 2950x3000 uses living
+room id=c at (3050,${t - 100}) size 2950x3000 uses living`;
+function check(body: string, kind: string, between: string[], at: number | string = 3000) {
+  const glass = kind === "door glazed_sliding";
+  const src = `plan "Test" {
+${body}
+${kind} id=d on w at ${at} width ${glass ? 1800 : 900}
+schedule openings
+}`;
+  const { errors, svg } = compile(src, { noCache: true });
+  expect(errors, src).toEqual([]);
+  const s = describe(src);
+  const codes = lint(src).map((d) => d.code);
+  const entrance = between[0] === "exterior";
+  const light = () => buildingLight([resolvePlan(src).ir!], DEFAULT_TOL)[0]!;
+  if (kind === "window") {
+    expect(s.windows[0]!.room).toBe("a");
+    expect(light().windows[0]!.rooms.map((r) => r.room)).toEqual(between);
+    expect(codes).not.toContain("W_HABITABLE_NO_WINDOW");
+  } else {
+    const connector = kind === "opening" ? s.openings[0]! : s.doors[0]!;
+    expect(connector.between, src).toEqual(between);
+    expect(connector.straddles).toBeUndefined();
+    expect(s.access.edges[0]).toMatchObject({ between, ambiguous: false });
+    expect(s.access.edges[0]!.straddles).toBeUndefined();
+    expect(s.access.entrances).toEqual(entrance ? ["d"] : []);
+    expect(s.access.rooms.filter((r) => r.reachable).map((r) => r.id)).toEqual(entrance ? ["a"] : []);
+    expect(codes.includes("W_NO_ENTRANCE")).toBe(!entrance);
+    expect(codes).not.toContain("W_CONNECTOR_AMBIGUOUS");
+    if (glass) {
+      expect([...light().other].filter(([, r]) => r.doors.length).map(([id]) => id)).toEqual(entrance ? ["a"] : []);
+      expect(codes.filter((c) => c === "W_HABITABLE_NO_WINDOW")).toHaveLength(2);
+    }
+  }
+  if (kind !== "opening") {
+    const cells = Array.from(svg.matchAll(/>([^<>]*)<\/text>/g), (m) => m[1]);
+    const row = cells.indexOf("HAND") + 1;
+    expect(row).toBeGreaterThan(0);
+    expect(cells.slice(row, row + 2)).toEqual([kind === "window" ? "W01" : "D01", between.join(" / ")]);
+  }
+}
+
+it.each([800, 1000, 1200])("ignores the gap behind the entrance room at %i mm", (t) => {
+  for (const kind of ["door", "opening"]) check(front(t), kind, ["exterior", "a"]);
+});
+
+it("credits daylight through the exterior glazed door", () => {
+  check(front(1000), "door glazed_sliding", ["exterior", "a"]);
+});
+
+it("uses the active tolerance and samples exactly 1 mm past the face only on the host", () => {
+  const host = { a: { x: 0, y: 0 }, b: { x: 6000, y: 0 }, wallId: "w", category: "exterior", thickness: 400 };
+  const read = (tol: number, y = 0) => {
+    const rooms = new Map([["strip", { x: 0, y: y + 201, w: 6000, h: 0.5 }]]);
+    return connectorFaces({ at: { x: 3000, y }, host, width: 900 }, rooms, undefined, tol)![1];
+  };
+  expect(read(200)).toEqual({ holders: ["strip"], cover: [{ id: "strip", mm: 800 }] });
+  expect(read(201)).toEqual({ holders: [], cover: [] });
+  expect(read(200, 601)).toEqual({ holders: [], cover: [] });
+});
