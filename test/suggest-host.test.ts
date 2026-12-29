@@ -6,6 +6,8 @@ import { expect, it, suite } from "vitest";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { type Suggestion, suggestResolved } from "../src/suggest.js";
 import { nameOrId } from "../src/element-name.js";
+import { runArch } from "./helpers/cli.js";
+import { call, connect } from "../packages/mcp/test/helpers.js";
 import { rng } from "./helpers/order-shuffle.js";
 import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { compile, describe, lint, resolvePlan, suggestTopology, type World } from "../src/index.js";
@@ -324,4 +326,43 @@ it("admits an exact decimal fit but not a room 0.001 mm too short", () => {
   const narrow = decimal.replace("900x2000", "899.999x2000");
   expect(describe(narrow).ok).toBe(true);
   expect(suggestTopology(narrow)).toEqual([]);
+});
+
+// The left half of the door probe crosses 2,299 sloping edges.
+// Counting corners only once misses the ring read at every cut.
+const saw = (points: number) => `plan "Cuts" {
+  room id=a at (0,0) size 3000x3000
+  wall id=w exterior thickness 300 { (0,0) (3000,0) }
+  room id=b polygon (1120,-500) ${Array.from({ length: points }, (_, i) => `(${1120 + i / 10},${i % 2 ? -350 : -250})`).join(" ")} (${1120 + (points - 1) / 10},-500)
+}`;
+const cutPlan = saw(2300);
+it("reports an incomplete room probe instead of an empty all-clear", { timeout: 30_000 }, () => {
+  expect(suggestTopology(saw(200)).incomplete).toBeUndefined();
+  const hints = suggestTopology(cutPlan);
+  expect(hints.incomplete).toBe(true);
+  expect(hints.length).toBe(0);
+});
+
+it("shows the interrupted search in human output", { timeout: 30_000 }, async () => {
+  const res = await runArch(["suggest", "-"], { input: cutPlan });
+  expect(res.status).toBe(0);
+  expect(res.stdout).not.toContain("no topology suggestions");
+  expect(res.stderr).toContain("search incomplete");
+});
+it("shows the interrupted search in CLI JSON", { timeout: 30_000 }, async () => {
+  const res = await runArch(["suggest", "-", "--json"], { input: cutPlan });
+  expect(res.status).toBe(0);
+  expect(JSON.parse(res.stdout)).toEqual({ ok: true, suggestions: [], incomplete: true });
+});
+it("shows the interrupted search in MCP", { timeout: 30_000 }, async () => {
+  const client = await connect();
+  try {
+    expect(await call(client, "suggest", { source: cutPlan })).toMatchObject({
+      ok: true,
+      suggestions: [],
+      incomplete: true,
+    });
+  } finally {
+    await client.close();
+  }
 });
