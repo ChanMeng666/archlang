@@ -65,6 +65,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+### Fixed
+
+- In the separately released Markdown plugins, SVG id prefixes leave room names alone.
+  Remark keeps escaped quotes in image names and reports CR-only error positions correctly.
+  Quoted storey flags keep their spaces. Wide drawings and inline source scroll inside
+  their blocks on plain pages, and error messages wrap.
+- The optional `<arch-plan>` credit follows the page text colour. The embed guide now
+  shows inline source that stays readable without JavaScript.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
