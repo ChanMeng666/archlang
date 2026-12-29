@@ -364,6 +364,7 @@ let shownOnStage:
   | {
       source: string;
       level: number | null;
+      hasImports: boolean;
       localSpans?: Map<string, string>;
       wallRanges?: Uint32Array;
     }
@@ -581,6 +582,7 @@ let marks: Marks | undefined;
 const markCtx: MarkCtx = {
   // The built-in plan's text, until a render lands.
   drawnSrc: () => shownOnStage?.source ?? (adoptedBuiltIn ? planData?.source : undefined),
+  hasImports: () => shownOnStage?.hasImports ?? planData?.hasImports ?? true,
   localSpans: () => shownOnStage?.localSpans,
   wallPage: () => shownOnStage ?? { level: activeLevel },
   currentSource,
@@ -759,6 +761,7 @@ const previewCtl = createPreview({
 /** What `#planData` holds (scripts/gen-static.mjs, card MP5), beside the built-in drawing. */
 interface BuiltInPlan {
   source: string;
+  hasImports: boolean;
   summary: SceneSummary;
   /** The warnings its compile reports: the status the live render would rest on. */
   warnings: number;
@@ -1415,6 +1418,7 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   shownOnStage = {
     source,
     level: activeLevel,
+    hasImports: result.hasImports,
     localSpans: result.localSpans?.get(activeLevel),
     wallRanges: result.wallRanges,
   };

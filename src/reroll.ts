@@ -63,7 +63,7 @@
 
 import { resolveAll } from "./resolve-full.js";
 import type { PlanNode, Statement } from "./ast.js";
-import { type Diagnostic, sourceLineAt, type Span } from "./diagnostics.js";
+import { type Diagnostic, onlyTrivia, sourceLineAt, type Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
 import { compileUncached } from "./compile-uncached.js";
 import type { CompileOptions, CompileResult } from "./types.js";
@@ -240,10 +240,10 @@ function slotExpr(a: number, d: number, loopVar: string): Expr {
 }
 
 /**
- * Rebuild the template statement (`group[0]`) with each VARYING slot (a
+ * Rebuild the first statement of the run with each VARYING slot (a
  * non-constant entry of `slots`, in the same order {@link collectSlots} found
  * them) replaced by its `a + loopVar * d` formula; a constant slot keeps its
- * original literal untouched. Walks `group[0]` alone, in the identical
+ * original literal untouched. Walks the template alone, in the identical
  * deterministic key order `collectSlots` used, so the Nth `num` leaf it meets
  * is always the Nth slot.
  */
@@ -574,12 +574,13 @@ export function findRun(stmts: Statement[], start: number, meter?: RerollMeter):
 type Candidate = RerollSuggestion;
 
 /** Build the candidate for a matched run, or `undefined` if it fails the
- *  comment-loss guard, has no free loop variable, or fails the token-shortening
+ *  source preservation checks, has no free loop variable, or fails the token-shortening
  *  gate. Does NOT prove — see {@link proves} — so this is cheap enough to run
  *  over every run in the plan regardless of what the caller ends up proving.
  *  Charged to `meter` before it reads anything: the comments it scans and twice the run's
- *  source (lexed for the loop variable and the token count, then printed and counted again);
- *  `undefined` with the meter exhausted when that does not fit. */
+ *  source (lexed for the loop variable and the token count, then printed and counted again).
+ *  Charge each gap and its text separately before checking for other declarations.
+ *  Return `undefined` with the meter exhausted when that does not fit. */
 function buildCandidate(
   source: string,
   comments: readonly { span: Span }[],
@@ -593,8 +594,12 @@ function buildCandidate(
   const spanStart = stmts[start]!.span!.start;
   const spanEnd = stmts[start + run.length - 1]!.span!.end;
   if (!charge(meter, comments.length + 2 * (spanEnd - spanStart))) return undefined;
-  const group = stmts.slice(start, start + run.length);
   if (commentInOrTrailingRun(comments, spanStart, sourceLineAt(source, spanEnd).end)) return undefined;
+  for (let i = start + 1; i < start + run.length; i++) {
+    const from = stmts[i - 1]!.span!.end;
+    const to = stmts[i]!.span!.start;
+    if (!charge(meter, 1 + to - from) || !onlyTrivia(source, from, to)) return undefined;
+  }
   const runSource = source.slice(spanStart, spanEnd);
 
   const loopVar = pickLoopVar(bound, runSource);
@@ -604,7 +609,7 @@ function buildCandidate(
     if (vals.every((v) => v === vals[0])) return undefined;
     return slotExpr(vals[0]!, vals[1]! - vals[0]!, loopVar);
   });
-  const bodyStmt = buildReplacement(group[0], replacements) as LeafStatement;
+  const bodyStmt = buildReplacement(stmts[start]!, replacements) as LeafStatement;
   const replacement = printForLoop(loopVar, run.length, bodyStmt, depth, sourceLineAt(source, spanStart).before);
 
   const tokensBefore = tokenCount(runSource);
@@ -854,9 +859,9 @@ export interface RerollResult {
  * {@link REROLL_STEPS_PER_ANALYSIS_STEP} a step, plus {@link REROLL_STEPS_PER_UNIT} steps for each
  * code unit of the twin's source and of the baseline's drawing (the summed length of its SVG
  * pages), which is what the twin's compile, `describe()` and `lint()` read and draw. Detection is
- * charged one step a code unit of each statement it compares and twice each run it prints. Past
- * the budget the rest is not tried and {@link RerollResult.complete} is `false`. A count, never a
- * time.
+ * charged one step per code unit of each statement it compares, twice each run it prints,
+ * and one step per gap plus its length for the source checks. Once the budget runs out,
+ * {@link RerollResult.complete} is `false` and detection stops.
  *
  * The baseline (the plan's own compile, `describe()` and `lint()`, which every proof compares its
  * twin against) is not charged: it is made before the first proof, and only as far as a proof
