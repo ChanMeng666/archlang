@@ -91,7 +91,7 @@ for (const reverse of [false, true]) {
   for (const y of [-250, 200, 250, 300]) {
     it(`opens into a rectangle when the bow is ${y} mm from its edge, reversed=${reverse}`, () => {
       const radius = (1500 ** 2 + y ** 2) / (2 * Math.abs(y));
-      const dir = (y > 0) !== reverse ? "cw" : "ccw";
+      const dir = y > 0 !== reverse ? "cw" : "ccw";
       const src = `plan "Bow" {
         units mm
         wall id=w exterior thickness 200 { (${reverse ? 1500 : 4500},0) arc (${reverse ? 4500 : 1500},0) radius ${radius} ${dir} }
@@ -207,9 +207,14 @@ it("unions overlapping cuts, leaves radial jambs alone and charges the extra int
   const radial = { ...door, jambs: "radial" as const };
   const work = (count: number) => {
     let steps = 0;
-    wallIntrusionDepth(fr, wall, Array.from({ length: count }, () => door), (n) => {
-      steps += n;
-    });
+    wallIntrusionDepth(
+      fr,
+      wall,
+      Array.from({ length: count }, () => door),
+      (n) => {
+        steps += n;
+      },
+    );
     return steps;
   };
   expect(work(16) - work(1)).toBeGreaterThanOrEqual(15 * 8);
