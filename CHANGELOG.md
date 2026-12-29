@@ -85,9 +85,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A sloping return covers only as far as its face reaches the room edge.
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
-- `suggest` keeps a proposed door or window on the stretch of wall beside the named
-  room. On a bent wall, a suggested entrance could open into a different room.
-  The suggestion is omitted when the opening cannot fit on the covered stretch.
+- On a bent or partly blocked wall, `suggest` keeps both jambs of a proposed
+  door beside the room it names. Bathroom doors now fit the shared stretch
+  with the hall or other neighbour. If one wall is blocked, suggestions can
+  use another wall along the same edge, including an unnamed shared wall.
+  Exact decimal fits count. Windows can still use a curved bay, while doors
+  need a straight stretch. Each of up to three entrance choices names the
+  room it opens into.
+- When the step budget stops the search, `suggest` warns on stderr and keeps
+  completed suggestions. CLI JSON and MCP report `incomplete: true` in that
+  case, as does the array returned by `suggestTopology()`.
 
 ## [1.83.0] - 2026-12-28
 
