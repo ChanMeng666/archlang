@@ -529,6 +529,119 @@ suite("decimal room edges in clear spans (RM9.683)", () => {
   });
 });
 
+suite("derived partitions at decimal T-junctions (RM9.683)", () => {
+  const below = `room id=r at (0,0.1) size 4000x3000.7
+    room id=a below r size 2000x3000
+    room id=b right-of a size 2000x3000`;
+  const beside = `room id=r at (0.1,0) size 3000.7x4000
+    room id=a right-of r size 3000x2000
+    room id=b below a size 3000x2000`;
+  const body = (rooms: string, wall = "") => `${rooms}
+    walls from rooms exterior 200 partition 100
+    ${wall}
+    keep min clear r 1900`;
+  const check = (src: string, room = "r") => {
+    expect(describe(src), src).toMatchObject({
+      ok: true,
+      keeps: [{ holds: true, measured_mm: 2850.7, residual_mm: 950.7, skipped_walls: 0 }],
+    });
+    const brief = validateIntent(src, {
+      roomDimensions: [{ room, clearSpanMm: { min: 1900, source: "clear width" } }],
+    });
+    expect(brief).toMatchObject({ ok: true, measures: [{ measured: [2850.7], residual: [0], pass: true }] });
+  };
+
+  it.each(["grid 0", "let t = 1000/3"])(
+    "keeps a derived stem outside the shared edge on either axis with %s",
+    (setup) => {
+      for (const rooms of [below, beside]) check(plan(`units mm\n${setup}\n${body(rooms)}`));
+    },
+  );
+
+  it.each([
+    "",
+    "rotate 90",
+    "rotate 180",
+    "rotate 270",
+    "mirror x",
+    "rotate 90 mirror x",
+    "rotate 180 mirror x",
+    "rotate 270 mirror x",
+  ])("measures both placed junctions after %s", (transform) => {
+    for (const rooms of [below, beside]) {
+      check(
+        plan(`units mm
+          grid 0
+          component unit() { ${body(rooms)} }
+          place unit() as u at (6000.7,9000.4) ${transform}`),
+        "u.r",
+      );
+    }
+  });
+
+  it("compares a written wall end with a derived edge on either side of half a clear tick", () => {
+    const source = (at: string) =>
+      plan(`grid 0\n${body(below, `wall partition thickness 100 { (1500,${at}) (1500,6000.8) }`)}`);
+    for (const at of ["3000.8", "3000.7999996"]) check(source(at));
+    for (const at of ["3000.7999994", "3000.7999"]) {
+      expect(describe(source(at))).toMatchObject({
+        ok: true,
+        keeps: [{ measured_mm: 2850.7, skipped_walls: 1, skipped: { not_spanning: 1 } }],
+      });
+    }
+  });
+
+  it("uses the same wall face for a literal and a calculated coordinate in either order", () => {
+    for (const line of ["(3050.0004,500) (x,2500)", "(x,2500) (3050.0004,500)"]) {
+      const src = plan(`grid 0
+        let x = 0.3 + 3049.7004
+        room id=r at (0,0) size 3000.0004x4000
+        wall partition thickness 100 { ${line} }
+        keep min clear r 1900`);
+      expect(describe(src)).toMatchObject({ ok: true, keeps: [{ measured_mm: 3000, skipped_walls: 0 }] });
+    }
+  });
+
+  it.each([1, 2, 3, 4])("matches 50 integer layouts with %i decimal places", (digits) => {
+    const random = rng(96830 + digits);
+    const unit = 10000;
+    const quantum = 10 ** (4 - digits);
+    const sample = (base: number, range: number) =>
+      base * unit + Math.floor((random() * range * unit) / quantum) * quantum;
+    for (let i = 0; i < 50; i++) {
+      // Work in 1/10000 mm, with r above a and b. Transpose only when writing
+      // the source. The outside ring and the shared a+b partition span r.
+      const x = sample(-10000, 20000);
+      const y = sample(-10000, 20000);
+      const a = sample(1500, 1800);
+      const b = sample(1500, 1800);
+      const h = sample(2200, 5000);
+      const d = sample(2000, 2500);
+      const right = x + a + b;
+      const bottom = y + h;
+      // Only the short partition between a and b can be skipped. Intersect
+      // its 100 mm band with the open rectangle in integer coordinates.
+      const stem = { left: x + a - 50 * unit, right: x + a + 50 * unit, top: y + h, bottom: y + h + d };
+      const skipped = Number(
+        Math.min(right, stem.right) > Math.max(x, stem.left) && Math.min(bottom, stem.bottom) > Math.max(y, stem.top),
+      );
+      const clear = Math.min(right - 100 * unit - (x + 100 * unit), bottom - 50 * unit - (y + 100 * unit));
+      const measured = Math.round(clear / 5) / 2000;
+      const swap = i % 2 === 1;
+      const pair = (u: number, v: number, sep: string) =>
+        swap ? `${v / unit}${sep}${u / unit}` : `${u / unit}${sep}${v / unit}`;
+      const rooms = `room id=r at (${pair(x, y, ",")}) size ${pair(a + b, h, "x")}
+        room id=a ${swap ? "right-of" : "below"} r size ${pair(a, d, "x")}
+        room id=b ${swap ? "below" : "right-of"} a size ${pair(b, d, "x")}`;
+      const src = plan(`units mm\ngrid 0\n${body(rooms)}`);
+      expect(describe(src), src).toMatchObject({
+        ok: true,
+        keeps: [{ skipped_walls: skipped, measured_mm: measured }],
+      });
+    }
+  });
+});
+
 suite("a written wall replaced by walls from rooms (RM9.683)", () => {
   const room = 'room id=r at (0,0) size 3000x4000 label "甲"';
   const written = (w: number, t = 200) =>

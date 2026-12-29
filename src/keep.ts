@@ -534,13 +534,18 @@ export interface Body {
   lo0: number;
   hi0: number;
   /** Each original segment retains its own faces and reach even when joined. */
-  faces: FaceRun[];
+  faces: WallFace[];
+}
+
+interface WallFace extends FaceRun {
+  /** Across coordinate at the second endpoint, before any rounding. */
+  endC: number;
+  /** Along and across limits in clear ticks, prepared only for a joined scan. */
+  band?: [from: number, to: number, left: number, right: number];
 }
 
 /** One straight segment in mm, before any collinear merge. */
 export interface FaceRun {
-  /** Decimal limits across the centreline, prepared only for a joined scan. */
-  band?: [number, number];
   vertical: boolean;
   c: number;
   half: number;
@@ -566,8 +571,6 @@ interface ObliqueBody {
 
 /** The storey's wall bodies for `min clear`, built once (R13). */
 export interface WallScan {
-  /** Opposing corners of placed rooms, calculated from the local operands. */
-  corners?: Map<string, [Point, Point]>;
   straight: Body[];
   curved: CurvedBody[];
   oblique: ObliqueBody[];
@@ -588,11 +591,7 @@ export function runAxis(s: WallSegment) {
 }
 
 /** Raw bodies for a room stamp or the joined scan in keep-clear.ts. */
-export function wallBodies(
-  ir: Pick<ResolvedPlan, "walls">,
-  mode: "joined" | "faces",
-  placed?: ReadonlyMap<string, Point[]>,
-): WallScan {
+export function wallBodies(ir: Pick<ResolvedPlan, "walls">, mode: "joined" | "faces"): WallScan {
   let n = 0;
   for (const w of ir.walls) n += Math.max(0, w.points.length - 1) + (w.closed && w.points.length > 2 ? 1 : 0);
   // A drawing keeps one raw face per segment and does its own coverage sorts.
@@ -601,8 +600,7 @@ export function wallBodies(
   const curved: CurvedBody[] = [];
   const oblique: ObliqueBody[] = [];
   for (const w of ir.walls) {
-    const points = placed?.get(w.id);
-    for (const s of segmentsOfWall(points ? { ...w, points } : w)) {
+    for (const s of segmentsOfWall(w)) {
       const half = lattice(s.thickness);
       if (s.arc) {
         const ex = arcExtremes(s.arc);
@@ -622,13 +620,10 @@ export function wallBodies(
         const [lo, hi] = [Math.min(p, q), Math.max(p, q)];
         const across = vertical ? "x" : "y";
         const c = a[across];
-        // A run square only on the lattice has no single raw centreline.
-        // Keep its common tick whichever end the author wrote first.
-        const centre = mode === "faces" || s.a[across] === s.b[across] ? s.a[across] : c / 2000;
         const axis = vertical ? "y" : "x";
         const start = Math.min(s.a[axis], s.b[axis]);
         const end = Math.max(s.a[axis], s.b[axis]);
-        const faces = [{ vertical, c: centre, half: s.thickness / 2, start, end }];
+        const faces = [{ vertical, c: s.a[across], endC: s.b[across], half: s.thickness / 2, start, end }];
         raw.push({ vertical, c, half, lo, hi, lo0: lo, hi0: hi, faces });
       } else if (a.x !== b.x || a.y !== b.y) {
         oblique.push({
@@ -687,14 +682,12 @@ export function roomWallCuts(
   r: RRoom,
   sc: WallScan,
   read: FaceRun[] | ((run: Body, spans: boolean, why: Required<KeepSkipped>) => void),
-  at = r.at,
-  far = { x: at.x + r.size.w, y: at.y + r.size.h },
 ) {
   chargeSteps(1 + sc.straight.length + sc.curved.length + sc.oblique.length);
-  const X0 = halfOf(at.x);
-  const X1 = halfOf(far.x);
-  const Y0 = halfOf(at.y);
-  const Y1 = halfOf(far.y);
+  const X0 = halfOf(r.at.x);
+  const X1 = halfOf(r.at.x + r.size.w);
+  const Y0 = halfOf(r.at.y);
+  const Y1 = halfOf(r.at.y + r.size.h);
   const why: Required<KeepSkipped> = { not_spanning: 0, ends_in_curved_or_oblique: 0, curved: 0, oblique: 0 };
   const meets = (x0: number, x1: number, y0: number, y1: number): boolean => x0 < X1 && x1 > X0 && y0 < Y1 && y1 > Y0;
   for (const b of sc.straight) {

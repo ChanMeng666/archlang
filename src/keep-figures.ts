@@ -21,18 +21,15 @@ export function diffH(a: { raw: number; centre: boolean }, b: { raw: number; cen
 
 /** Subtract the three resolved values in common decimal units before rounding.
  * Only the round-tripping digits of three doubles enter this calculation. */
-export function decimalDifference(a: number, b: number, c = 0, scale?: number): number {
+function decimalDifference(a: number, b: number, c: number, scale: number): number {
   // Whole millimetres and the scaled results fit exactly within the model range.
-  if (Number.isInteger(a) && Number.isInteger(b) && Number.isInteger(c)) return (a - b - c) * (scale ?? 1) + 0;
+  if (Number.isInteger(a) && Number.isInteger(b) && Number.isInteger(c)) return (a - b - c) * scale + 0;
   const [ai, af = ""] = plainDigits(a).split(".");
   const [bi, bf = ""] = plainDigits(b).split(".");
   const [ci, cf = ""] = plainDigits(c).split(".");
   const places = Math.max(af.length, bf.length, cf.length);
   const units = (i: string, f: string) => BigInt(i + f.padEnd(places, "0"));
   const difference = units(ai!, af) - units(bi!, bf) - units(ci!, cf);
-  // A clear span still has its minimum to subtract. Convert the decimal
-  // difference once, without first rounding the two face coordinates.
-  if (scale === undefined) return Number(`${difference}e-${places}`);
   const n = difference * BigInt(scale);
   const base = 10n ** BigInt(places);
   // BigInt division truncates towards zero.
