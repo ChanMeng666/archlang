@@ -2195,7 +2195,7 @@ class Parser {
    * the undotted suggestion) and recover with a legal identifier. A numeric axis label
    * such as the 3 of `axis.3` cannot stand as an identifier by itself.
    */
-  #declName(t: Token, role?: "local" | "alias"): string {
+  #declName(t: Token, role?: "local" | "alias" | "component"): string {
     if (role && isBooleanLiteral(t.value)) {
       this.#report({
         severity: "error",
@@ -3363,7 +3363,7 @@ class Parser {
   /** `component NAME(p1, p2, …) { <statements> }`. */
   #parseComponent(components: Map<string, ComponentDef>): ComponentDef {
     const kw = this.#eatKeyword("component");
-    const name = this.#declName(this.#eatIdent());
+    const name = this.#declName(this.#eatIdent(), "component");
     const params = this.#parseParams();
     const body = this.#parseBlockBody(components, name);
     return { name, params, body, line: kw.line };

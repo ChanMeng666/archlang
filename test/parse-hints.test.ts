@@ -304,6 +304,7 @@ describe("declaration names and parameter scopes (RM9.632)", () => {
         `let ${word}(n) = n`,
         `let f(${word}) = ${word}`,
         `component C(${word}) {}`,
+        `component ${word}() {}`,
         `for ${word} in 0..2 {}`,
         `component C() {} place C() as ${word} at (0,0)`,
         `import "unit.arch" as ${word}`,
