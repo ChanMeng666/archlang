@@ -2,7 +2,7 @@
 
 Tested the production build of `f405442b7e857c0c6115d27964a78286b5cf5f1a` on Linux with Node 24.22.3. Only this report and its reproducers change.
 
-**Checkpoint · 8 authored plans exercised, 4 affected, 3 distinct findings.** Count each starting plan once across engines, edits and repeat visits. Match by failure and trigger against [cards.md](docs/plans/product-roadmap/cards.md) before ranking. P1 means lost work or wrong deliverable, P2 a broken operation with recovery, P3 a local presentation or interaction defect.
+**Checkpoint · 10 authored plans exercised, 6 affected, 6 distinct findings.** Count each starting plan once across engines, edits and repeat visits. Match by failure and trigger against [cards.md](docs/plans/product-roadmap/cards.md) before ranking. P1 means lost work or wrong deliverable, P2 a broken operation with recovery, P3 a local presentation or interaction defect.
 
 ## Replay
 
@@ -93,3 +93,70 @@ cards 0 No way in from outside — add a door on an exterior wall the street rea
 Expected one reachable room **b**, depth 1, clear width 1000 mm. The only way in is through the ground floor door and the matching stair stops. [Analysis](docs/analysis.md#L896) says “the upper storey of a house with one front door reads `false`” for `hasEntrance`, and “each arrival room that a shaft a person arrives by there (below) stops in, at either end, is `reachable` at `depthFromEntrance: 1`”. [renderAccessGraph](playground/src/describe-panel.ts#L27) returns early on that first boolean, hiding the modeled route and prescribing a door that is unnecessary. The JSON is correct.
 
 **Card check** · Related to RM9.528(3), which fixed `hasWayIn` in lint. The remaining failure is specific to the Facts renderer. No card found for that renderer.
+
+### F04 · P2 · Plan and Facts push upper storeys off the page
+
+[Run at 390 × 844](report/narrow.mjs) `node report/narrow.mjs` on all three engines. [Run at 200%](report/zoom.mjs) `node report/zoom.mjs` in full headless Chromium. The latter uses a fresh profile with browser zoom level log(2) / log(1.2), a 1280 × 900 window and no viewport override. It measured 640 × 406 CSS pixels, device pixel ratio 2, visual viewport scale 1. [390 px screenshot](report/level-10.png).
+
+```arch
+plan "T" {
+  level 1 { room id=a at (0,0) size 3000x2000 }
+  level 2 { room id=a at (0,0) size 3000x2000 }
+  level 3 { room id=a at (0,0) size 3000x2000 }
+  level 4 { room id=a at (0,0) size 3000x2000 }
+  level 5 { room id=a at (0,0) size 3000x2000 }
+  level 6 { room id=a at (0,0) size 3000x2000 }
+  level 7 { room id=a at (0,0) size 3000x2000 }
+  level 8 { room id=a at (0,0) size 3000x2000 }
+  level 9 { room id=a at (0,0) size 3000x2000 }
+  level 10 { room id=a at (0,0) size 3000x2000 }
+}
+```
+
+Ten levels put a **whole** button out of view. The wider zoom case repeats the same room up to L15. Output columns give CSS viewport width, DPR, last button and its horizontal edges, centre hit tests, group overflow and body scroll width.
+
+```text
+plan 390 1 L10 428 472 visible centers 8/10 visible 476
+facts 390 1 L10 428 472 visible centers 8/10 visible 476
+3d 390 1 L10 474 518 visible centers 3/11 auto 390
+plan 640 2 L15 658 702 visible centers 14/15 visible 706
+facts 640 2 L15 658 702 visible centers 14/15 visible 706
+```
+
+Expected page width ≤390 and ≤640 respectively. [Layout](playground/README.md#L101) promises “44 px touch targets and no sideways scroll.” The first left edge is 14, so L10 starts at 14 + 9 × (44 + 2) = 428. Tab and Enter reached L10, shifting the view. [mountLevelSwitcher.set](playground/src/level-switcher.ts) builds one row. [chrome.css](playground/src/styles/chrome.css#L539) leaves `.lv-group` unconstrained. The bounded scroller in [walk3d.css](playground/src/styles/walk3d.css#L507) and [panels.css](playground/src/styles/panels.css#L2442) only applies with 3D active.
+
+**Card check** · No switcher overflow match. RM9.445 is about the room card, RM9.720 about finding PNG. RM9.240(11) asks for device coverage.
+
+### F05 · P3 · Output tabs do not move focus with the arrow keys
+
+[Run](report/keys.mjs) `node report/keys.mjs` on all three engines. Use this same minimal file for F05 and F06.
+
+```arch
+plan "A" {
+  room id=a at (0,0) size 3000x2000
+}
+```
+
+Focus Plan in the desktop Output view tablist and press Right. Refocus Plan and press Tab.
+
+```text
+Right tab-preview tab indices [ 0, 0, 0, 0 ]
+Tab tab-preview3d
+```
+
+Expected Right to focus 3D and Tab to leave the tablist. The [WAI-ARIA tabs pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/#keyboardinteraction) specifies “Moves focus to the next tab” for Right Arrow. This is a keyboard convention, not a claim that the controls are entirely inaccessible. [index.html](playground/index.html#L403) declares a tablist with four tabs. The [tab loop in main.ts](playground/src/main.ts#L216) handles clicks and selection, with no arrow navigation or roving tab index. Compare the tab handling in [make-own.ts](playground/src/make-own.ts#L302).
+
+**Card check** · No match. RM9.522 covers diagnostic rows. Gallery Escape and room-list Escape returned focus to `planPicker` and `ri-toggle` respectively.
+
+### F06 · P3 · The shared-plan Dismiss button has half the promised target height
+
+[Run](report/keys.mjs) `node report/keys.mjs` on F05's three-line plan via a shared hash. With Plan active at 390 × 844 all three engines report `Dismiss [ 69, 22 ]`. [The same measurement with touch enabled](report/narrow.mjs) is `Dismiss 69 22`. The button is visible in the [F04 screenshot](report/level-10.png).
+
+Expected width and height ≥44 CSS px per [Layout](playground/README.md#L101), so 22 px of height are missing. [createSharedNotice](playground/src/shared-notice.ts#L81) uses `.shared-notice-dismiss`. [panels.css](playground/src/styles/panels.css#L281) pads it by 3 px vertically and raises the narrow text size without a target minimum. The [existing size check](playground/e2e/layout.spec.ts#L225) includes the separate status dismiss button.
+
+**Card check** · No match for the shared notice. RM9.522's narrow-screen issue concerns 3D warnings.
+
+## Additional observations
+
+- [Files](report/files.mjs) · `node report/files.mjs` requires Poppler's `pdftotext`. Chromium, Firefox and WebKit downloaded two levels each in SVG, PNG, PDF and DXF. L1/L2 raw JSON gave centreline areas 12 and 6 m² (4000 × 3000 and 3000 × 2000 mm). SVGs contained the selected room and no `data-span`. Nonblank PNGs measured 4000 × 3254 and 4000 × 3080. PDF text read “LEVEL 1 — Lower” and “LEVEL 2 — Upper”. With a 150 mm wall on the upper edge, L2 net is 3 × (2 − 0.075) = 5.775 m², printed as 5.8. Both DXFs contained AC1015, A-AREA, the expected room ID/label pair and EOF. This checks content and identity, not every pixel or CAD entity.
+- There is no file picker or JSON download button in this build. The script parses **Facts → Raw describe JSON** and intercepts Copy short link on loopback. All three engines produced exactly one POST with source identical after inflation. No live service was contacted. The first WebKit PNG run blocked its own blob through the test harness. Restricting the route filter to HTTP(S) resolved that artifact.

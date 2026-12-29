@@ -57,7 +57,7 @@ export async function run(check) {
         ...opts,
       });
       page.setDefaultTimeout(12000);
-      await page.route("**/*", (route) =>
+      await page.route(/^https?:/, (route) =>
         route
           .request()
           .url()
