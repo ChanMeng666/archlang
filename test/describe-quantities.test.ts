@@ -194,6 +194,28 @@ suite("quantities: the documented T-joint (docs/analysis.md § Quantities)", () 
 });
 
 suite("quantities: the opt-in path and its parameters", () => {
+  it("rounds the waste total up at half a hundredth, including after a turn and reflection", () => {
+    // 8750 * 10532 / 10000 = 9215.5 hundredths. The two lower rates miss
+    // the tie by 1.75 and 0.875 millionths of a square metre respectively.
+    for (const turn of ["", "rotate 90 mirror x"]) {
+      const source = `plan "Test" {
+        component bay() { room id=r at (0,0) size 10000x8750 }
+        place bay() as a at (0,0) ${turn}
+      }`;
+      for (const [wastePct, total] of [
+        [5.32, 92.16],
+        [5.319998, 92.15],
+        [5.319999, 92.16],
+        [5.320002, 92.16],
+      ] as const) {
+        const summary = describe(source, { facts: ["quantities"], wastePct });
+        expect(summary.ok).toBe(true);
+        expect(summary.quantities).toMatchObject({ floor_area_net_m2: 87.5, floor_area_with_waste_m2: total });
+        expect(takeoffCsv(summary)).toContain(`,floor_area_with_waste_m2,${total}\n`);
+      }
+    }
+  });
+
   it("no waste figure unless a waste percentage is passed", () => {
     const q = quantities("laneway-house.arch").quantities!;
     expect("waste_pct" in q).toBe(false);
