@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- In the repository only: the docs bridge logs missing asset counts and reports up to ten
+  files with HTTP status and content type on timeout. The hosted MCP job skips an upload
+  if the authorized commit is a strict ancestor of the last known successful MCP upload.
 - Doors, windows and cased openings on thick walls now reach rooms drawn to the wall face.
   A 720 mm exterior wall could leave an entrance out of the access graph and make a room
   with a window appear windowless (#2608).
