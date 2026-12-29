@@ -8102,7 +8102,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 <a id="rm9-736"></a>
 
-### RM9.736 · 多边形面积的末位舍入，斜边地面铺天井的说明 — `todo` · 未估 · 依赖无
+### RM9.736 · 多边形面积的末位舍入，斜边地面铺天井的说明 — `done`（#2675） · 未估 · 依赖无
 
 复现见[找错第 26 轮](https://github.com/ChanMeng666/archlang/blob/9741d9605/REPORT.md)、[找错第 31 轮](https://github.com/ChanMeng666/archlang/blob/709c35507/REPORT.md)。
 
@@ -8157,7 +8157,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 <a id="rm9-741"></a>
 
-### RM9.741 · 弧边房间：自交判断与净周长 — `todo` · 未估 · 依赖无
+### RM9.741 · 弧边房间：自交判断与净周长 — `done`（#2676） · 未估 · 依赖无
 
 复现见[找错第 27 轮](https://github.com/ChanMeng666/archlang/blob/d0f47e38e/REPORT.md)。
 
@@ -8263,7 +8263,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 <a id="rm9-750"></a>
 
-### RM9.750 · 命令写回文件：看不懂的字节不许悄悄换掉 — `todo` · 未估 · 依赖无
+### RM9.750 · 命令写回文件：看不懂的字节不许悄悄换掉 — `done`（#2677） · 未估 · 依赖无
 
 复现见[找错第 28 轮](https://github.com/ChanMeng666/archlang/blob/d094a34cb/REPORT.md)。
 
