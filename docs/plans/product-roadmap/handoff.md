@@ -21,14 +21,14 @@
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
-| 核心 | [RM9.743](cards.md#rm9-743)、RM9.744（发版等这两张）、[RM9.700](cards.md#rm9-700)、RM9.702、RM9.703、RM9.757、RM9.758（外部用户）、RM9.688、RM9.664、RM9.682、RM9.683、[RM9.704](cards.md#rm9-704) 至 715、RM9.726、[RM9.734](cards.md#rm9-734) 至 752（747 归 3D）、RM9.755；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/` |
+| 核心 | [RM9.743](cards.md#rm9-743)、[RM9.761](cards.md#rm9-761)（发版等这两张）、[RM9.700](cards.md#rm9-700)、RM9.702、RM9.703（外部用户）、RM9.664、RM9.682、[RM9.704](cards.md#rm9-704) 至 715、[RM9.734](cards.md#rm9-734) 至 755、[RM9.759](cards.md#rm9-759) 至 795；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/` |
 | 3D | [RM9.666](cards.md#rm9-666) 余下；[RM4.1](cards.md#rm4-1) 最后 | `packages/archlang-3d/`、`src/geometry/` |
-| 演练场、MCP 与导出 | [RM9.756](cards.md#rm9-756)（外部用户）、[RM9.725](cards.md#rm9-725)、[RM9.730](cards.md#rm9-730) 至 733、753、754；[RM9.180](cards.md#rm9-180)（部署后一天量）；[RM4.2](cards.md#rm4-2) 余下 | `playground/`、`packages/mcp-worker/` |
-| 测试 | [RM9.723](cards.md#rm9-723)；[RM9.698](cards.md#rm9-698)、RM9.717；[RM9.599](cards.md#rm9-599)（与 2.0 一起，[RM-D453](rulings.md#rm-d453)）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
+| 演练场、MCP 与导出 | [RM9.756](cards.md#rm9-756)（外部用户）、[RM9.725](cards.md#rm9-725)、[RM9.754](cards.md#rm9-754)；[RM9.180](cards.md#rm9-180)（部署后一天量）；[RM4.2](cards.md#rm4-2) 余下 | `playground/`、`packages/mcp-worker/` |
+| 测试 | [RM9.698](cards.md#rm9-698)；[RM9.599](cards.md#rm9-599)（与 2.0 一起，[RM-D453](rulings.md#rm-d453)）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
 
 **接手改图。** 上表与复核优先项之后，按[原车道续排](v3.md#agent-continuation)取 [AF104](cards.md#af104) 与 [AF109](cards.md#af109)。见[跨项目验收](design/agent-continuation.md)。
 
-**量具与声明。** 之后按[向 Rattle 学](v3.md#borrow-rattle)取 [AF115](cards.md#af115)、[AF126](cards.md#af126)、[AF124](cards.md#af124)，三张互不依赖，都不改产品行为。见[差距与不借的部分](design/borrow-rattle.md)。
+**量具与声明。** 之后按[向 Rattle 学](v3.md#borrow-rattle)取 [AF115](cards.md#af115)、[AF126](cards.md#af126)，两张互不依赖，都不改产品行为。见[差距与不借的部分](design/borrow-rattle.md)。
 
 [外联续排 RM9.718–721](v3.md#social)，722 停放。
 

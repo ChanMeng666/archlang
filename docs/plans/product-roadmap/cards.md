@@ -2094,7 +2094,7 @@ AF64 比两端解释，本卡查一个长期运行的宿主内前次调用的影
 
 <a id="af118"></a>
 
-### AF118 · 变异样本可以轮到检查规则，种下的错写明该由哪个测试发现 — `todo` · P2 · 1.5 日 · opus · 依赖无
+### AF118 · 变异样本可以轮到检查规则，种下的错写明该由哪个测试发现 — `done`（#2684） · P2 · 1.5 日 · opus · 依赖无
 
 **内容**　`scripts/mutants.mjs` 默认只取 `src/num-format.ts` 与 `src/expr.ts`，夜间任务不带 `--files`，所以改默认值会在合并当晚生效。本卡不改默认值，加一个开关 `--rotate`：按日期种子在三组之间轮换（现有两文件、`src/lint/rules/`、`src/analyze/`），仍是 40 处、同一时间预算。报告按文件汇总：哪些变异被杀、先红的是哪个测试文件、哪些存活。脚本用 `--bail=1` 且只跑最近的 20 个测试，所以规则模块上的“存活”可能只是守住它的测试不在这 20 个里，报告对这类逐条标明。再加一张手写的预期表 `test/planted-faults.json`，先收 12 条：每条写明在哪条规则里种什么错（阈值放宽一倍、漏掉一类宿主、提前返回空）和应由哪个测试文件发现；`--planted` 只跑表里点名的那个文件。
 
@@ -2146,7 +2146,7 @@ AF64 比两端解释，本卡查一个长期运行的宿主内前次调用的影
 
 <a id="af123"></a>
 
-### AF123 · 代理为了变绿走的捷径，各由哪道检查拦住 — `todo` · P1 · 1 日 · opus · 依赖无
+### AF123 · 代理为了变绿走的捷径，各由哪道检查拦住 — `done`（#2685） · P1 · 1 日 · opus · 依赖无
 
 **内容**　把作者代理当作会偷懒的一方，列出让 `validate --strict` 变绿而不满足要求的做法：删掉报警的房间或家具，给警告加 `expect … reason`，删掉或放宽 `keep`，换 `--profile` 或改 `uses` 躲开规则，把 brief 定的数改成能过的数，整稿重写绕开锁，只交通过的那一层。在 `tools/editor-host/` 的示例旁给每条一份可运行的对照：原稿，走捷径的稿，现有哪条命令把它认出来（`impact --against --lock`、`validate --intent` 的 `scope`、`diff`、`validate --json` 的 `keeps`、`score` 对 `expect` 的计数）。认不出来的单列。结果是 [AF120](#af120) “谁会让结论失真”一节的依据表，所以先于它交付。
 
@@ -2156,7 +2156,7 @@ AF64 比两端解释，本卡查一个长期运行的宿主内前次调用的影
 
 <a id="af124"></a>
 
-### AF124 · 报告：诊断里哪些数字和对象只能从英文句子里读 — `todo` · P1 · 1 日 · opus · 依赖无
+### AF124 · 报告：诊断里哪些数字和对象只能从英文句子里读 — `done`（#2673） · P1 · 1 日 · opus · 依赖无
 
 **内容**　只出报告，不改 `src/`。脚本对 `test/defect-corpus/` 与错误目录的例子跑 `lint`、`validate`、`compile` 的 `--json`，从每条诊断的 `message` 与 `hints` 里取出数字和带引号的 id，逐个查它是否也出现在结构化字段里（`rule`、`related`、`fixes`、`keeps` 的行、`overprint`），或同一平面的 `describe --facts` 里有对应行。按代码汇总：句子里独有的实测值、限值、差值、主体对象、对方对象各几处。报告写进 `docs/plans/ai-first-language/`，排出独有项最多的前十个代码。[依据](design/borrow-rattle.md#data)。
 
@@ -7936,7 +7936,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 <a id="rm9-711"></a>
 
-### RM9.711 · 小数尺寸刚好相等时误判 — `todo` · 未估 · 依赖无
+### RM9.711 · 小数尺寸刚好相等时误判 — `done`（#2683） · 未估 · 依赖无
 
 复现见 [找错第 19 轮](https://github.com/ChanMeng666/archlang/blob/67f8185825b6d67da2f384df86628c6fce2b4cd1/REPORT.md)F1、F2、F3。
 
@@ -7992,7 +7992,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 <a id="rm9-717"></a>
 
-### RM9.717 · 托管 MCP 不退回旧版（#2616）的评审余项 — `todo` · 未估 · 依赖 RM9.698
+### RM9.717 · 托管 MCP 不退回旧版（#2616）的评审余项 — `done`（#2645） · 未估 · 依赖 RM9.698
 
 #2616 随 RM9.698 一起改了 `deploy.yml`：比线上旧的提交不再上传 MCP。
 
@@ -8002,7 +8002,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 <a id="rm9-723"></a>
 
-### RM9.723 · 单条测试时限的余项（RM9.686） — `todo` · 未估 · 依赖 RM9.686
+### RM9.723 · 单条测试时限的余项（RM9.686） — `done`（#2645） · 未估 · 依赖 RM9.686
 
 - 先核对 #2619 之后的夜间检查：覆盖率第一片与合并报告都不再超时。仍红就从那次日志查起。
 - `test/digest-preview.test.ts` 里核对本仓库的那一条，单独跑就用掉时限的一半以上，和别的检查一起跑时超时过一次。先看它为什么要读那么多，再减少；不抬时限。
@@ -8045,7 +8045,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 <a id="rm9-731"></a>
 
-### RM9.731 · MCP 图纸查看器：长文字撑宽页面，大图缩不到全貌 — `todo` · 未估 · 依赖无
+### RM9.731 · MCP 图纸查看器：长文字撑宽页面，大图缩不到全貌 — `done`（#2647） · 未估 · 依赖无
 
 复现见[找错第 29 轮](https://github.com/ChanMeng666/archlang/blob/b282f95ce/REPORT.md)。
 
@@ -8054,7 +8054,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 <a id="rm9-732"></a>
 
-### RM9.732 · Markdown 插件与网页组件：改了图上的字、丢了名字、撑宽页面 — `todo` · 未估 · 依赖无
+### RM9.732 · Markdown 插件与网页组件：改了图上的字、丢了名字、撑宽页面 — `done`（#2679） · 未估 · 依赖无
 
 复现见[找错第 29 轮](https://github.com/ChanMeng666/archlang/blob/b282f95ce/REPORT.md)。
 
@@ -8066,7 +8066,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 <a id="rm9-733"></a>
 
-### RM9.733 · 演练场的完整链接：太长时别说已复制，开头的 BOM 别丢 — `todo` · 未估 · 依赖无
+### RM9.733 · 演练场的完整链接：太长时别说已复制，开头的 BOM 别丢 — `done`（#2680） · 未估 · 依赖无
 
 复现见[找错第 29 轮](https://github.com/ChanMeng666/archlang/blob/b282f95ce/REPORT.md)。
 
@@ -8102,7 +8102,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 <a id="rm9-736"></a>
 
-### RM9.736 · 多边形面积的末位舍入，斜边地面铺天井的说明 — `todo` · 未估 · 依赖无
+### RM9.736 · 多边形面积的末位舍入，斜边地面铺天井的说明 — `done`（#2675） · 未估 · 依赖无
 
 复现见[找错第 26 轮](https://github.com/ChanMeng666/archlang/blob/9741d9605/REPORT.md)、[找错第 31 轮](https://github.com/ChanMeng666/archlang/blob/709c35507/REPORT.md)。
 
@@ -8146,7 +8146,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 <a id="rm9-740"></a>
 
-### RM9.740 · 多文件图纸：提示指错文件 — `todo` · 未估 · 依赖无
+### RM9.740 · 多文件图纸：提示指错文件 — `done`（#2681） · 未估 · 依赖无
 
 复现见[找错第 24 轮](https://github.com/ChanMeng666/archlang/blob/6c0c73e5f/REPORT.md)。
 
@@ -8157,7 +8157,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 <a id="rm9-741"></a>
 
-### RM9.741 · 弧边房间：自交判断与净周长 — `todo` · 未估 · 依赖无
+### RM9.741 · 弧边房间：自交判断与净周长 — `done`（#2676） · 未估 · 依赖无
 
 复现见[找错第 27 轮](https://github.com/ChanMeng666/archlang/blob/d0f47e38e/REPORT.md)。
 
@@ -8263,7 +8263,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 <a id="rm9-750"></a>
 
-### RM9.750 · 命令写回文件：看不懂的字节不许悄悄换掉 — `todo` · 未估 · 依赖无
+### RM9.750 · 命令写回文件：看不懂的字节不许悄悄换掉 — `done`（#2677） · 未估 · 依赖无
 
 复现见[找错第 28 轮](https://github.com/ChanMeng666/archlang/blob/d094a34cb/REPORT.md)。
 
@@ -8338,7 +8338,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 <a id="rm9-757"></a>
 
-### RM9.757 · 设计稿：门窗的位置按「从墙面到洞口近边」写（外部用户，issue 2613 的留言） — `todo` · 未估 · 依赖无
+### RM9.757 · 设计稿：门窗的位置按「从墙面到洞口近边」写（外部用户，issue 2613 的留言） — `done`（#2672） · 未估 · 依赖无
 
 - 缘由：报告者量的是「从墙到窗的起点」再量「窗宽」。现在每个位置都指洞口中点，他只好写 `at (244cm +36cm +84cm/2) width 84cm`：量到的 244，加半个墙厚，再加半个门宽。
 - 至少比较三种写法（例如给现有的 `at … from …` 加一个说明近边的词；另起一个子句；只在编辑器里换算），各写出他的那扇门、一扇窗、一扇 `between` 两个房间的门。选一种并说明理由。
@@ -8623,6 +8623,11 @@ RM9.700 加的 `W_WALL_FACE_OVERRUN` 检查墙端有没有越过另一道墙的�
 
 例：房间 (0,0) (3300,0) (0,4400)、墙厚 100，`describe()` 的 `net_area_m2` 应为 6.62。另有 `src/diff-roofs.ts`（3.21 印成 3.2）、`src/cli/transform.ts`、`src/geometry/band.ts`、`src/analyze/room-union.ts`，与 `src/intent.ts` 用同一个算法。围不满的提示遇到斜边的 `void` 时，也写出它的名字。
 
+另外两处来自 #2678 的审查：
+
+- 两间房重叠时，各行与合计差 0.01：`grid 0`、`schedule rooms`，两间都是 `polygon (100.4,0) (2101.2,0) (2101.2,6250) (100.4,6250)`，每行 12.51，`totals.floor_area_m2` 却是 12.5。写成矩形 `at (100.4,0) size 2000.8x6250` 也要一起测。
+- `docs/adr/0027-net-internal-area.md` 说直边房间的面积按「相对第一个顶点的乘积」算，现在只有不在网格上的和带弧边的房间才这样。改准这句说明；裁定本身不动。
+
 <a id="rm9-786"></a>
 
 ### RM9.786 · 文档与提示里照做不成的地方 — `todo` · 未估 · 依赖无
@@ -8707,6 +8712,17 @@ plan "P" {
 - 要做：`src/repair.ts` 里跨轮汇总时，后来真的挪了的那件，撤掉它早先的拒绝；仍有别的原因没解决的，理由要照最后的位置写。旋转（`kind: rotated`）同样处理。
 - 验收：上图写成固定测试，先红后绿；`test/fuzz.test.ts` 的 “drawn on two storeys” 一条用 seed 919702891 跑过，再跑 20 个新 seed；不放宽断言。`repair` 对语料的成稿逐字节不变，只有自相矛盾的那条报告会少。
 - 和 RM9.772 改同一个文件：等它合并后再开始。
+
+<a id="rm9-795"></a>
+
+### RM9.795 · 只有两个角的弧边房间：说明和叫法要跟上 — `todo` · 未估 · 依赖 RM9.741
+
+RM9.741 之后，两个角加弧边也能围成房间，两处还照三个角说：
+
+- `E_ROOM_POLY_DEGENERATE` 的标题与修法（`src/error-catalog/rooms.ts`、`src/error-catalog-fixes.ts`）仍要求至少三个有效的角。对 `polygon (-1000,0) arc (1000,0) radius 1000 cw arc (-1000,0) radius 1000 ccw`，`explain` 叫人补第三个角，真正的毛病是面积为零。按直边、弧边分开写；`docs/error-codes.md` 由脚本生成。
+- `src/naming.ts` 的 `nameableOf` 只看角的个数，把 `polygon (0,0) arc (6000,400) radius 100000 cw` 当成矩形，说成 6 × 0.4 m，而 `area_m2` 是 0.18。改按有没有弧边判断；同类判断（`poly.length >= 3`）在全仓查一遍。
+- 语料的输出逐字节不变。
+
 
 ## 社区作品
 
