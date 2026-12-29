@@ -8,7 +8,7 @@ import { ARC_DIRS } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
 import { ownStatement } from "../fix-producers.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
-import { failExpected, failNear, idAfterKind, parseIdWithSpan, readClauses } from "../clause-order.js";
+import { failExpected, failNear, idAfterKind, parseIdWithSpan } from "../clause-order.js";
 import type { SceneNode } from "../scene.js";
 import type { RWall } from "../ir.js";
 import { segmentFaceExtremes, segmentsOfWall } from "../geometry.js";
@@ -83,30 +83,33 @@ export const wall: ElementDef = {
       heightSpan = { start: hk.start, end: ctx.peek(-1).end };
     }
     mark.read();
-    // The last two clauses can trade places. A load-bearing mark between them
-    // still shares its duplicate check with marks earlier in the head.
+    // Only these two annotations can trade places. The earlier material and
+    // height clauses keep their order, and the body cannot begin with either word.
     let status: WallStatus | undefined;
     let retaining: ReturnType<typeof parseRetaining>;
-    if (ctx.isKeyword("status") || ctx.isKeyword("retaining"))
-      readClauses(ctx, "wall", [
-        {
-          word: "status",
-          rank: 1,
-          read(keep) {
-            const value = parseWallStatus(ctx);
-            if (keep) status = value;
-          },
-        },
-        {
-          word: "retaining",
-          rank: 2,
-          read(keep) {
-            const value = parseRetaining(ctx);
-            if (keep) retaining = value;
-          },
-        },
-        { word: LOAD_BEARING, rank: 2, repeats: true, read: mark.read },
-      ]);
+    let statusSpan: Span | undefined;
+    let retainingSpan: Span | undefined;
+    while (ctx.isKeyword("status") || ctx.isKeyword("retaining")) {
+      const { start } = ctx.peek();
+      if (ctx.isKeyword("status")) {
+        const value = parseWallStatus(ctx);
+        const span = ctx.spanFrom(start);
+        if (statusSpan) duplicateWallClause(ctx, "status", span, statusSpan);
+        else {
+          status = value;
+          statusSpan = span;
+        }
+      } else {
+        const value = parseRetaining(ctx);
+        const span = ctx.spanFrom(start);
+        if (retainingSpan) duplicateWallClause(ctx, "retaining", span, retainingSpan);
+        else {
+          retaining = value;
+          retainingSpan = span;
+        }
+      }
+      mark.read();
+    }
     const loadBearing = mark.written();
     // The pairwise forms (ADR 0028 §4) stand where the point list would: the wall's points
     // are derived from the rooms at resolve.
@@ -578,6 +581,17 @@ function parseRetaining(ctx: ParseCtx): { side: RetainingSide; span: Span } | un
   return undefined;
 }
 
+function duplicateWallClause(ctx: ParseCtx, word: string, span: Span, first: Span): void {
+  ctx.diag({
+    severity: "error",
+    code: "E_DUP_CLAUSE",
+    message: `\`${word}\` is written twice on this wall`,
+    span,
+    relatedSpans: [{ span: first, message: "first written here" }],
+    hints: ["delete one of the two"],
+  });
+}
+
 /**
  * `load_bearing` (RM9.63) between a wall's head clauses: `read` takes the word wherever it
  * stands, and a second one is `E_DUP_CLAUSE`, reported and read past. The word was a parse error at
@@ -592,15 +606,7 @@ function loadBearingReader(ctx: ParseCtx): { read(): void; written(): true | und
         const t = ctx.next();
         const span = { start: t.start, end: t.end };
         if (!first) first = span;
-        else
-          ctx.diag({
-            severity: "error",
-            code: "E_DUP_CLAUSE",
-            message: `\`${LOAD_BEARING}\` is written twice on this wall`,
-            span,
-            relatedSpans: [{ span: first, message: "first written here" }],
-            hints: ["delete one of the two"],
-          });
+        else duplicateWallClause(ctx, LOAD_BEARING, span, first);
       }
     },
     written: () => (first ? true : undefined),

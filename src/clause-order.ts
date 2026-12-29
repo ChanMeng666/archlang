@@ -87,7 +87,7 @@ export function startsStatement(ctx: ParseCtx, word: string): boolean {
 export type OrderFreeStatement = (typeof ORDER_FREE_STATEMENTS)[number];
 
 /** Read the clauses at the cursor, in any order, each once (see the module header). */
-export function readClauses(ctx: ParseCtx, what: OrderFreeStatement | "wall", clauses: readonly TailClause[]): void {
+export function readClauses(ctx: ParseCtx, what: OrderFreeStatement, clauses: readonly TailClause[]): void {
   const first = new Map<TailClause, Span>();
   for (const c of clauses) if (c.given) first.set(c, c.given);
   let rank = Number.NEGATIVE_INFINITY;
