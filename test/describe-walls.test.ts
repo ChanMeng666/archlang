@@ -47,14 +47,17 @@ function storeys(src: string): Array<{ facts: Storey; ir: ResolvedPlan }> {
 
 const xy = (pts: readonly { x: number; y: number }[]): string => pts.map((p) => `${p.x},${p.y}`).join(" ");
 
-it("keeps four authored hosts, measures from the resolved start and imports ordinary axes", () => {
-  const src = haus(
-    survey(true) + "\nwindow on w_aussenflur at 50% width 700\ndoor on w_aussenterasse at 2000 width 800",
-  );
+it("matches the seven-wall survey and its explicit rooms against independent axes", () => {
   const tape = haus(survey(true) + inside(true));
   const axis = haus(survey(false) + inside(false));
   expect(wallsOf(tape)).toEqual(wallsOf(axis));
   expect(describe(tape).rooms).toEqual(describe(axis).rooms);
+});
+
+it("keeps four authored hosts, measures from the resolved start and imports ordinary axes", () => {
+  const src = haus(
+    survey(true) + "\nwindow on w_aussenflur at 50% width 700\ndoor on w_aussenterasse at 2000 width 800",
+  );
   const walls = wallsOf(src);
   expect(walls).toHaveLength(4);
   expect(walls.every((w) => w.source === "authored")).toBe(true);
