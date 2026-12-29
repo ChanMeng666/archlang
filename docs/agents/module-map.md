@@ -311,7 +311,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `main.ts` | The playground's startup module: the view path. It shows the drawing (the one built into the page first, then the compiled one), pans and zooms it, reports its facts, switches storeys and plans (the plan gallery in the header) and runs… | none |
 | `make-own.ts` | The Make-your-own sheet: every way to get a plan of your own, at equal weight, in the order `site-shared/doors.json` gives the playground (`order.playground`: "edit this plan here" first, the one way in that needs nothing else, card… | none |
 | `mark-live.ts` | The marked statement on the drawing (card RM9.64): the one piece of state both directions share, the shapes it outlines (`.pg-mark`, editor.css) and their width on screen. Loaded with the first click on a shape (main.ts `pickSpan`) or… | none |
-| `mark-span.ts` | Which statement the caret names (card RM9.64): the span, out of the drawing's `data-span`s (`compile(…, { annotate: true })`), that the editor marks and the drawing outlines. Pure, so it is tested without a browser… | none |
+| `mark-span.ts` | Which statement the caret names (card RM9.64): the span, out of the wall paths and the drawing's `data-span`s (`compile(…, { annotate: true })`), that the editor marks and the drawing outlines. Pure, so it is tested without a browser… | none |
 | `menu-motion.ts` | The header's <details> menus (Share, More, the plan gallery) close the way they open: their panel fades and slides back at --dur-fast-out on --ease-in (`.is-closing`, chrome.css) and the menu is shut (`open` removed, its panel `display… | none |
 | `mobile-views.ts` | The phone-width view switcher of edit mode (Code · Plan · 3D · Facts · Checks). Below the 900px breakpoint the workspace shows one view at a time, and this switcher is its ONE control: the output tab row is hidden there, so each function… | none |
 | `notice-core.ts` | The stage notice's two pure rules (main.ts `flash`): how long a message stays, and the "undo" suffix an action that rewrites the source says, and the sentence-and-button a view that did not load shows. Part of the startup chunk. | none |
@@ -345,7 +345,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `site-keeps.ts` | The reader of a plan's `keep site …` once it has loaded, for every compile and describe the playground runs: `compile(source, opts, siteKeepsNow())`. The compiler and describe chunks carry no reader (`src/site-keeps-path.ts`); a call… | none |
 | `snapshots.ts` | Saved snapshots — a lightweight, vanilla "history" for the playground. | none |
 | `social-png.ts` | "Image to share" (Share → Export, card EMB.4): a PNG of the drawing on screen, made for posting, with one small credit line under the drawing that the user sees before saving and can turn off. | none |
-| `source-mark.ts` | The marked statement in the editor (card RM9.64), one state with the drawing's outline: the caret (its head) names a statement (mark-span.ts `spanAtCaret`, over the drawing's `data-span`s), and a click on the drawing names the statement… | none |
+| `source-mark.ts` | The marked statement in the editor (card RM9.64), one state with the drawing's outline: the caret (its head) names a statement (mark-span.ts `spanAtCaret`, over wall paths and `data-span`s), and a click on the drawing names the statement… | none |
 | `stage3d.ts` | Presentation controls and frame scheduling, shared by orbit and walking. | none |
 | `storage.ts` | Thin, defensive localStorage helpers. Every access is wrapped: private-mode, disabled storage, or quota errors degrade to a no-op / fallback rather than breaking the editor. Keys are namespaced under `archlang.pg.*`. | none |
 | `storey-view.ts` | Another storey of the plan on screen, drawn under the same view (card RM9.214): a stair and the walls round it stay under the same pixels. Each storey is its own page, whose viewBox starts at its own plan point (`riverside-house`: (-7650… | none |
@@ -363,6 +363,8 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `walk-pick.ts` | Picking for the settled preview. Only unoccluded, supported floor can be a target. | none |
 | `walk-plan.ts` | Place or locate a visitor in the drawing's own millimetre coordinates, including pan and zoom. | none |
 | `walk3d.ts` | Playground controls for the 3D preview's eye-level camera. Loaded with the 3D tab only. | none |
+| `wall-overlay.ts` | The sheet and the screen-only overlay have separate, synchronously transformed hosts. Replacing a highlight mid-glide leaves both hosts and their animations running. | none |
+| `wall-paths.ts` | On-demand wall geometry. The joined SVG and Scene have no individual wall spans. Resolve only after a wall click or a caret on an authored wall. With imports each link creates a new plan, so even a warm parser may need a full resolution. | none |
 
 ## `playground/worker/`
 
@@ -905,12 +907,14 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `rect.ts` | Shared axis-aligned rectangle math for the analysis/repair layer. | none |
 | `rings-adjacent.ts` | Whether two floors share an edge. Apart because the playground takes whole files (`src/compile-path.ts`), and only a drawing with an overlay reads this. | none |
 | `roof-plane.ts` | A roof surface as a height function for roof windows and clear-height measurements. | none |
+| `room-from-walls.ts` | Select bounded floors in the uncut union of standing wall bands and certify their centreline rooms. One rectilinear subdivision serves all points on the storey. | charges the step meter; At most 2000 input edges, including coincident contributions and virtual links. |
 | `room-ring.ts` | The room-ring seam: what a room's FLOOR is, read through one place (card ARC2-seam). | none |
 | `slab-area.ts` | Exact areas and boundary intervals of straight-edged regions, by vertical slabs (the clear-height fact, `src/analyze/headroom.ts`, card RM9.73). | none |
 | `swing-overlap.ts` | Door swings against rectangles, for lint, furnishing and repair. Leaf pairs are also used by compiler fixes, so they live in swing-pair. | none |
 | `swing-pair.ts` | Leaf against leaf. The compiler checks shared latches when suggesting an off-wall fix. Rectangle clearance belongs to the separate swing-overlap module used by lint and repair. | none |
 | `union.ts` | Boolean of axis-aligned rectangles (union, and difference of "holes") → boundary loops. | none |
 | `wall-intrusion.ts` | How far an axis-aligned rectangle (a furniture piece's footprint) intrudes into a wall segment's solid band, straight or curved: {@link wallIntrusionDepth} (openings subtracted, for lint) and {@link wallIntrusion} (openings ignored, for… | none |
+| `wing-ridge.ts` | Where a wing's ridge can run over attic floor outside the rooms (RM9.666). Read a section of the standing exterior walls on the ridge's line, from the main ridge out towards the wing. The two roofs give the line and its end. The walls on… | charges the step meter |
 
 ## `src/grammar/`
 

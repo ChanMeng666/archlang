@@ -13,6 +13,7 @@ import {
   keepMeasuresFiles,
   LINT_ENTRY,
   lintFiles,
+  resolverFiles,
 } from "../scripts/core-files.mjs";
 
 /** An in-memory dist/: relative path → text. */
@@ -188,6 +189,23 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
         compiler,
       ),
     ).toThrow(/dist\/chunk-L\.js re-exports/);
+  });
+
+  it("keeps the resolver shared with the wall worker out of the lint chunk", () => {
+    const files: Record<string, string> = {
+      "index.js": 'import { lint } from "./chunk-L.js";',
+      "resolve-full.js": 'import { resolvePlan } from "./chunk-R.js";',
+      "chunk-R.js": 'import { parse } from "./chunk-C.js";',
+      "chunk-C.js": "var parse = 1;",
+      "lint-path.js": 'import { lint } from "./chunk-L.js";',
+      "chunk-L.js": 'import { resolvePlan } from "./chunk-R.js";',
+    };
+    const read = (rel: string) => files[rel]!;
+    const exists = (rel: string) => rel in files;
+    const loaded = new Set(["chunk-C.js"]);
+    const shared = resolverFiles(read, exists, loaded);
+    expect([...shared]).toEqual(["chunk-R.js"]);
+    expect([...lintFiles(read, exists, new Set([...loaded, ...shared]))]).toEqual(["chunk-L.js"]);
   });
 
   it("lintFiles is lint-path.js's imports, transitively, stopping at the compiler and fix-text chunks' files", () => {
