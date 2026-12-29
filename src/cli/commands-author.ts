@@ -830,11 +830,12 @@ export function cmdSuggest(args: Args, io: CliIo): number {
     }
     const suggestions = suggestResolved(source, resolved);
     if (args.json) {
-      emitJson(io, { ok: true, suggestions });
+      emitJson(io, { ok: true, suggestions, incomplete: suggestions.incomplete });
       return EXIT.OK;
     }
+    if (suggestions.incomplete) io.stderr.write("suggest: search incomplete because the step budget was exhausted.\n");
     if (suggestions.length === 0) {
-      if (!args.quiet) io.stdout.write("no topology suggestions\n");
+      if (!args.quiet && !suggestions.incomplete) io.stdout.write("no topology suggestions\n");
       return EXIT.OK;
     }
     const lines: string[] = [];
