@@ -147,6 +147,7 @@ suite("DESCRIBE_KEYS — no drift vs the real describe() result", () => {
       "schedule",
       // The `schedule outdoor` line above (RM9.80).
       "schedule_outdoor",
+      "schedule_outdoor_totals",
       "schedule_fixtures",
       "zones",
       "instances",
@@ -237,6 +238,42 @@ suite("describe --facts", () => {
 });
 
 suite("describe --select", () => {
+  it("selects only the requested storey's outdoor totals, including a zero on an empty table", async () => {
+    const src = `plan "Courts" {
+      schedule outdoor
+      component yard() {
+        outdoor patio polygon (0,0) (2500,0) (2500,3630) (1000,3630) (0,3630) label "庭院"
+      }
+      level 1 {
+        zone court {
+          place yard() as west at (0,0) rotate 90
+          place yard() as east at (9000,0) mirror x
+        }
+      }
+      level 2 { for i in 0..3 { outdoor deck at (0,0) size 1000x1000 label "Deck" } }
+      level 3 { outdoor lawn at (0,0) size 1000x1000 }
+    }`;
+    const expected = [
+      { groups: [{ path: "court", name: "court", count: 2, subtotal_m2: 18.16 }], total_m2: 18.16 },
+      { groups: [], total_m2: 3 },
+      { groups: [], total_m2: 0 },
+    ];
+    const all = describe(src);
+    expect(all.ok).toBe(true);
+    expect(all.schedule_outdoor_totals).toEqual(expected[0]);
+    expect(all.levels?.map((l) => l.schedule_outdoor_totals)).toEqual(expected);
+    for (const [i, totals] of expected.entries()) {
+      const r = await run(
+        ["describe", "-", "--level", String(i + 1), "--select", "schedule_outdoor_totals", "--json"],
+        src,
+      );
+      expect(r.status, r.stderr).toBe(0);
+      const result = JSON.parse(r.stdout);
+      expect(result.schedule_outdoor_totals).toEqual(totals);
+      expect(result).not.toHaveProperty("schedule_outdoor");
+    }
+  });
+
   it("emits only the envelope + the chosen keys", async () => {
     const r = await run(["describe", "-", "--select", "totals", "--json"], TWO_ROOM);
     expect(r.status).toBe(0);

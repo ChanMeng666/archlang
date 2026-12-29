@@ -44,6 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `walls from rooms` to highlight the walls it produces on this storey. Click a wall to
   find its statement in **Source**, including inside a dashed demolition outline. At a
   crossing the first local wall on the clicked layer in drawing order wins.
+- With `schedule outdoor`, `describe().schedule_outdoor_totals` reports the printed zone
+  subtotals and total for listed surfaces. Use `archlang describe --json --select schedule_outdoor_totals`
+  to read them. The new field has a draft JSON Schema. `totals.outdoor_area_m2` still includes
+  surfaces with neither an id nor a label.
 
 ## [1.83.0] - 2026-12-28
 
