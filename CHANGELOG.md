@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- In the repository only: `scripts/slip-sweep.ts` measures where the first diagnostic points
+  after one edit to a clean example and whether the default dry run restores the original bytes.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
