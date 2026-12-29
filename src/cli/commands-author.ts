@@ -185,33 +185,32 @@ export function cmdRepair(args: Args, io: CliIo): number {
     const inputDir = baseDirOf(io, input);
     const inputWorld = makeNodeWorld(inputDir);
     const r = repair(source, inputWorld);
+    const target = args.o;
+    const fileOutput = target && target !== "-";
+    // JSON previews the bytes of a file write, including its original line endings.
+    const text = r.changed && (fileOutput || args.json) ? sourceReprint(source, r.source) : r.source;
+    const refusal = "Repair would turn a literal CR into a line break. Nothing was written.";
     if (args.json) {
       emitJson(io, {
-        ok: true,
-        changed: r.changed,
-        changes: r.changes,
-        unresolved: r.unresolved,
-        source: r.source,
+        ok: text !== undefined,
+        changed: text !== undefined && r.changed,
+        changes: text === undefined ? [] : r.changes,
+        unresolved: text === undefined ? [{ id: "plan", reason: refusal }] : r.unresolved,
+        source: text ?? source,
         source_hash: read.hash,
-        output_hash: sha256Hex(r.source),
+        output_hash: sha256Hex(text ?? source),
       });
-      return EXIT.OK;
+      return text === undefined ? EXIT.USER : EXIT.OK;
     }
-    const target = args.o;
+    if (text === undefined) {
+      if (!args.quiet) io.stderr.write(refusal + "\n");
+      return EXIT.USER;
+    }
     // Compile in the output file's import context: relocating even an unchanged
     // plan can break a relative import. JSON above is a report and writes no plan.
-    const fileOutput = target && target !== "-";
-    if (fileOutput && r.changed) {
-      const text = sourceReprint(source, r.source);
-      if (text === undefined) {
-        if (!args.quiet) io.stderr.write("Repair would turn a literal CR into a line break. Nothing was written.\n");
-        return EXIT.USER;
-      }
-      r.source = text;
-    }
     const outputDir = fileOutput ? baseDirOf(io, target) : inputDir;
     const world = outputDir === inputDir ? inputWorld : makeNodeWorld(outputDir);
-    const errors = compile(r.source, { world, noCache: true }).diagnostics.filter((d) => d.severity === "error");
+    const errors = compile(text, { world, noCache: true }).diagnostics.filter((d) => d.severity === "error");
     if (errors.length) {
       if (!fileOutput) io.stdout.write(source);
       if (!args.quiet) {
@@ -224,18 +223,18 @@ export function cmdRepair(args: Args, io: CliIo): number {
             inputDir !== outputDir ? "writing at the destination" : `moving ${r.changes.map((c) => c.id).join(", ")}`;
           io.stderr.write(`  ${step} would produce ${errors[0]!.code} — ${errors[0]!.message}\n`);
         }
-        emitDiagnosticsHuman(io, r.source, errors, args.quiet);
+        emitDiagnosticsHuman(io, text, errors, args.quiet);
         for (const u of r.unresolved) io.stderr.write(`  ⚠ ${u.id}: ${u.reason}\n`);
       }
       return EXIT.USER;
     }
     if (fileOutput) {
-      const w = writeBack({ io, args, read, target, bytes: r.source });
+      const w = writeBack({ io, args, read, target, bytes: text });
       if ("code" in w) return w.code;
       if (!args.quiet)
         io.stderr.write(`✓ ${input} → ${target} (${r.changes.length} change${r.changes.length === 1 ? "" : "s"})\n`);
     } else {
-      io.stdout.write(r.source);
+      io.stdout.write(text);
     }
     if (!args.quiet) {
       for (const c of r.changes) {

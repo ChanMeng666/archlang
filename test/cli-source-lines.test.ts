@@ -233,6 +233,37 @@ describe("other source writers", () => {
     });
   });
 
+  it("previews the exact bytes and revision repair writes, including mixed endings (RM9.772)", async () => {
+    await withTmpDir(async (dir) => {
+      const file = join(dir, "p.arch");
+      const out = join(dir, "out.arch");
+      for (const eol of ["\r\n", "\r", "\n", "mixed"]) {
+        const source = [
+          'plan "客厅" {',
+          "wall exterior thickness 200 { (0,0) (3000,0) }",
+          "furniture sofa at (800,50) size 1200x700",
+          "}",
+          "",
+        ].join(eol === "mixed" ? "\r\n" : eol);
+        const input = eol === "mixed" ? source.replace("700\r\n", "700\n") : source;
+        writeFileSync(file, input);
+        const preview = await runArch(["repair", file, "--json"]);
+        expect(preview.status).toBe(0);
+        expect(readFileSync(file, "utf8")).toBe(input);
+        expect((await runArch(["repair", file, "-o", out])).status).toBe(0);
+        const bytes = readFileSync(out);
+        const written = bytes.toString("utf8");
+        expect(written).toContain("sofa at (800, 100) size 1200x700" + (eol === "mixed" ? "\n" : eol));
+        expect(JSON.parse(preview.stdout)).toMatchObject({
+          changed: true,
+          source_hash: sha256(input),
+          source: written,
+          output_hash: sha256(bytes),
+        });
+      }
+    });
+  });
+
   it("fmt retains every break in a long run of identical comments in order", async () => {
     const notes = "  # same\r\n  # same\n".repeat(2048);
     const src = 'plan "P" {\n' + notes + "  " + column + "\r\n}";
@@ -270,6 +301,16 @@ describe("other source writers", () => {
       const repair = await runArch(["repair", file, "-o", file]);
       expect(repair.status).toBe(2);
       expect(repair.stderr).toContain("literal CR");
+      const preview = await runArch(["repair", file, "--json"]);
+      expect(preview.status).toBe(2);
+      expect(JSON.parse(preview.stdout)).toMatchObject({
+        ok: false,
+        changed: false,
+        changes: [],
+        unresolved: [{ reason: expect.stringContaining("literal CR") }],
+        source: src,
+        output_hash: sha256(src),
+      });
       expect(readFileSync(file, "utf8")).toBe(src);
     });
   });
