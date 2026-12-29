@@ -28,8 +28,6 @@ const stepsOf = (src: string, world: World | undefined): number => {
   return evaluationSteps(resolveAll(link(ast, w, BUILTIN_REGISTRY).plan, BUILTIN_REGISTRY, w));
 };
 
-const API: LawApi = { compile, describe: describePlan, lint, stepsOf };
-
 const subdirectories: [string, string][] = [
   ["examples/lib/doors.arch", "2928de3e901a805e594f4e34f83086fdbc055368af8b00649f4c165e1c5140d1"],
   ["examples/lib/fixtures.arch", "80a8255096c22f8c00b13eefce68f55a6e24b13213b93859d77a3050699d9987"],
@@ -93,5 +91,11 @@ it.each(subdirectories)("%s keeps its pre-inference drawing, analyses and steps"
   const file = join(ROOT, name);
   const src = readFileSync(file, "utf8");
   expect(src).not.toMatch(/from\s+walls\s+at\b/);
-  expect(lawDigest(API, src, makeNodeWorld(dirname(file)))).toBe(digest);
+  // lawDigest asks for the same uncached drawing twice (Scene and SVG).
+  // Use one fresh compile per file for both, keeping the pinned payload.
+  const world = makeNodeWorld(dirname(file));
+  const drawing = compile(src, { noCache: true, world });
+  expect(drawing.errors).toEqual([]);
+  const api: LawApi = { compile: () => drawing, describe: describePlan, lint, stepsOf };
+  expect(lawDigest(api, src, world)).toBe(digest);
 });
