@@ -11,6 +11,34 @@ node report/probes.mjs
 
 Each entry links the complete minimal input. Offsets are zero-based, half-open UTF-16 intervals in those files, with the final newline removed. The probes launch the packaged server over stdio. P1 means a silent change to the authored plan, P2 a broken operation or a wrong edit needing repair, P3 misleading information. I grouped symptoms by cause before ranking. Card numbers below refer to [cards.md](docs/plans/product-roadmap/cards.md) at the tested revision.
 
+## Counts and method
+
+**320 distinct valid plans, 116 with a specific reproduced mismatch.** This includes 20 plans showing the deliberately broad second-room list (K04). Excluding K04 leaves **96/320**. Every plan also encountered the unavailable references method and at least one insertion that failed under the literal all-items check. Those two universal results are reported separately. This is a targeted corpus, so these fractions do not estimate prevalence in real projects.
+
+```sh
+node report/sweep.mjs
+node report/partial.mjs
+node report/slots.mjs
+```
+
+[corpus.mjs](report/corpus.mjs) uses seed **350035**, 16 families × 20 widths, Chinese, emoji, tabs, LF, CRLF, CR-only and mixed separators. Each source has independently marked symbol sites. A repeated width in two families is immaterial. The runner checks source uniqueness and initial compilation. The small linked cases below are separate reductions and controls, excluded from the 320.
+
+| Distinct affected plans | Condition |
+| ---: | --- |
+| 20 | Wrong definition and extra rename sites on the same plans (F01) |
+| 20 | Inactive room (F03) |
+| 16 | Wrong line detail (F04). Four CR-only controls agree |
+| 20 | Room id described as a function (F05) |
+| 20 | Completion in an interpolation comment (F06) |
+| 20 | Same room on both sides of a door (K04) |
+
+[sweep.mjs](report/sweep.mjs) sent all seven requests at **28,620** caret positions over stdio, including the ends of lines and files. The independent UTF-16 counter treats a tab as one unit, an emoji as two, and each CRLF as a single break. It skips the interiors of surrogate pairs and CRLF. Formatting is document-wide and was requested at each stop. Each distinct result was formatted again.
+
+- **Completion.** 1,466,300 items applied, 512,980 distinct edits to compile after deduplication within each document. **1,390,920** item applications had compiler errors. All 120 explicit text edits in the generated corpus passed. F02 is a separate focused probe. For items without an edit, the runner replaces the entire ASCII word at the caret or inserts at an empty span. This deliberately tests even suggestions in whitespace, numbers, unrelated statements and unfinished clauses, without client filtering. For example, a bare keyword may still need arguments. The raw failure count is sensitive to that policy. Only specific reproducible slot or range failures are ranked.
+- **Symbols.** 980 marked caret positions, 1,920 returned rename edits at the workspace level, 460 distinct renamed documents and 40 explicit refusals. The runner compares complete sets of ranges, including unmarked extra sites. It recompiles each result and compares SVG, all SVG pages and serialized `describe` after mapping the fresh standalone token `q` back to the original name. No fresh-name output differences or missing marked sites surfaced. F01 fails the independent range check. All 28,620 references requests returned method-not-found.
+- **Formatting and quick fixes.** All 28,620 formatter responses yielded the original drawing and description after recompilation. No second pass changed the result. 980 quick-fix offers on 20 plans, all for `W_ALIAS_MATCH`. After applying each distinct edit the plan compiled and the target warning disappeared.
+- **Incomplete input.** [partial.mjs](report/partial.mjs) separately exercised the same seven operations at EOF for every distinct proper prefix on those caret boundaries, including empty input. 15,991 texts, 111,937 requests, 15,991 unsupported references, zero unexpected errors. Prefixes are excluded from the plan count.
+
 ## Confirmed findings
 
 ### F01 · P1 · A component joins an unrelated storey's variable to its only caller
