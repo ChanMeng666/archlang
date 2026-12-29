@@ -10,7 +10,7 @@ import type { Point } from "../ast.js";
 import type { WallSegment } from "../geometry.js";
 import { arcAngleOffset } from "../geometry/arc.js";
 import type { EdgeLoop } from "../geometry/band.js";
-import { collinearOverlapLength, VERTEX_EPS } from "../geometry/polygon.js";
+import { collinearOverlapLength, cross3, VERTEX_EPS } from "../geometry/polygon.js";
 import { mergedLength } from "../geometry/rect.js";
 
 /**
@@ -79,8 +79,8 @@ export function edgeWallCover(
  * `largestPerimeterGapRing` (`analyze/perimeter-gap.ts`) for an arc-edged room ring (card ARC2), on its EXACT `edges`:
  * a straight edge is measured as the ring path measures it (byte for byte, `edgeWallCover`), and
  * an arc edge as `largestPerimeterGapCircle` measures a circle, by angle against the arc
- * walls concentric with it (centre within `tol`, radius within {@link perimeterReach}), never by its tessellation's facets,
- * which no wall centreline is parallel to. An admitted wall arc covers the angles between its two
+ * walls concentric with it (centre within `tol`, radius within {@link perimeterReach}).
+ * An admitted wall arc covers the angles between its two
  * endpoints along the room's arc (from the room arc's start, in its direction; either way round,
  * since a wall may run against the ring), clipped to the room arc's sweep; the edge's gap is
  * `r × (|sweep| − covered)`. The worst edge is the answer, as on any ring.
@@ -92,12 +92,24 @@ export function largestPerimeterGapEdges(
   basis: CoverBasis = "wall",
 ): number {
   let worst = 0;
-  for (const e of edges) {
+  // Start on a curve so a straight run across the ring's closing vertex stays together.
+  // The caption passes a single edge at a time.
+  const first = edges.length > 1 ? Math.max(0, edges.findIndex((e) => e.t === "arc")) : 0;
+  for (let i = 0; i < edges.length; i++) {
+    const e = edges[(first + i) % edges.length]!;
     let gap: number;
     if (e.t === "line") {
-      const len = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y);
+      // As in effectiveVertices for straight polygons, skip straight-through vertices.
+      let end = e.b;
+      while (i + 1 < edges.length) {
+        const next = edges[(first + i + 1) % edges.length]!;
+        if (next.t !== "line" || Math.abs(cross3(e.a, end, next.b)) >= VERTEX_EPS) break;
+        end = next.b;
+        i++;
+      }
+      const len = Math.hypot(end.x - e.a.x, end.y - e.a.y);
       if (len === 0) continue;
-      gap = len - mergedLength(edgeWallCover(e.a, e.b, segs, tol, basis));
+      gap = len - mergedLength(edgeWallCover(e.a, end, segs, tol, basis));
     } else {
       const arc = e.arc;
       const mag = Math.abs(arc.sweep);

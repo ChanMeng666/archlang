@@ -73,6 +73,17 @@ suite("wet-room enclosure at a chord or a wall face", () => {
     expect(gaps(src.replace("600 {", "598 {"))).toEqual(["~5000 mm"]);
   });
 
+  it("keeps a real gap across a redundant first vertex, but measures different sides separately", () => {
+    const side = "room polygon (2000,300) (3700,300) (3700,2700) (300,2700) (300,300) uses bath";
+    const gap = "wall partition thickness 600 { (1750,0) (0,0) (0,3000) (4000,3000) (4000,0) (2250,0) }";
+    expect(gaps(plan(`${gap}\n  ${side}`))).toEqual(["~500 mm"]);
+    const curved = side.replace("(300,2700)", "arc (300,2700) radius 1700 cw");
+    const arc = "wall partition thickness 100 { (3700,2700) arc (300,2700) radius 1700 cw }";
+    expect(gaps(plan(`${gap}\n  ${arc}\n  ${curved}`))).toEqual(["~500 mm"]);
+    const corner = "wall partition thickness 600 { (550,0) (4000,0) (4000,3000) (0,3000) (0,550) }";
+    expect(gaps(plan(`${corner}\n  ${side}`))).toEqual([]);
+  });
+
   it("checks both the curved face and the straight return of a half disc", () => {
     const src = plan(`wall exterior thickness 600 { (4300,0) arc (-300,0) radius 2300 ccw }
   wall partition thickness 600 { (0,300) (4000,300) }

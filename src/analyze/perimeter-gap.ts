@@ -6,7 +6,7 @@
 import type { Point } from "../ast.js";
 import { segmentsOfWall, type WallLike, type WallSegment } from "../geometry.js";
 import { mergedLength, overlap1d, type BBox } from "../geometry/rect.js";
-import { polygonEdges } from "../geometry/polygon.js";
+import { effectiveVertices } from "../geometry/polygon.js";
 import { arcAngleOffset, fullCircleArc } from "../geometry/arc.js";
 import { edgeWallCover, perimeterReach } from "./edge-cover.js";
 
@@ -79,7 +79,11 @@ export function largestPerimeterGapRing(
   segs: readonly WallSegment[] = walls.flatMap((w) => segmentsOfWall(w)),
 ): number {
   let worst = 0;
-  for (const [a, b] of polygonEdges(ring)) {
+  // A vertex halfway across a missing wall must not turn a 500 mm gap into two 250 mm gaps.
+  const corners = effectiveVertices(ring);
+  for (let i = 0; i < corners.length; i++) {
+    const a = corners[i]!;
+    const b = corners[(i + 1) % corners.length]!;
     const len = Math.hypot(b.x - a.x, b.y - a.y);
     if (len === 0) continue;
     const gap = len - mergedLength(edgeWallCover(a, b, segs, tol));
