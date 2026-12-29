@@ -2,7 +2,7 @@
 import { link } from "../src/import.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { expect, it } from "vitest";
-import { impact, parse } from "../src/index.js";
+import { impact, parse, sanitizeConfig } from "../src/index.js";
 import { BindingChanges, type BindingSide } from "../src/impact-bindings.js";
 import { ScopeTrace } from "../src/scope-trace.js";
 import type { Expr } from "../src/expr.js";
@@ -137,4 +137,29 @@ it("links dependencies before siblings and caches only finished modules", () => 
   expect(deep.diagnostics).toEqual([]);
   expect(deep.modules?.size).toBe(n + 1);
   expect(deep.plan.components.get("C")?.file).toBe(String(n));
+});
+
+it("copies deep config in key order and drops only active references", () => {
+  const shared = { color: "<script>" };
+  const array: unknown[] = [shared];
+  const root = { array, constructor: "no", other: shared };
+  array.push(root, array, "tail");
+  const { value, diagnostics } = sanitizeConfig<typeof root>(root);
+  expect(value).toEqual({ array: [{ color: "" }, "tail"], other: { color: "" } });
+  expect(value.array[0]).not.toBe(value.other);
+  expect(diagnostics.map((d) => d.message)).toEqual([
+    "Stripped a disallowed config value",
+    "Ignored cyclic config reference",
+    "Ignored cyclic config reference",
+    'Ignored disallowed config key "constructor"',
+    "Stripped a disallowed config value",
+  ]);
+  expect(diagnostics.every((d) => d.code === "W_SANITIZED_CONFIG")).toBe(true);
+  let raw: unknown = "url(bad)";
+  for (let i = 0; i < 10000; i++) raw = { nested: [raw] };
+  const deep = sanitizeConfig(raw);
+  let cursor = deep.value;
+  for (let i = 0; i < 10000; i++) cursor = (cursor as { nested: unknown[] }).nested[0];
+  expect(cursor).toBe("");
+  expect(deep.diagnostics.map((d) => d.code)).toEqual(["W_SANITIZED_CONFIG"]);
 });
