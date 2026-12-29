@@ -648,12 +648,27 @@ function planesOf(
           "has a `slope` that reaches the `flat` collar less than 1 mm from the wall's inner face",
           sl.slopeSpan,
         );
-      if (top > eaves + s * (t + d))
+      if (!inside && top > eaves + s * (t + d))
         return diag("E_ROOF_CEILING", "has a `slope` that lifts the lining above the roof plane", sl.slopeSpan);
     }
     if (inside) {
       const lining = liningPatches(inside, h0, k, flat);
       if (!lining) return diag("E_ROOF_EDGES", "has a degenerate lining face", n.edges!.span);
+      // Each exterior plane and each lining patch (including the collar) is affine.
+      // The roof is their lower envelope, so compare every patch vertex to every
+      // support line. The longest run need not belong to the thinnest wall.
+      if (lin !== undefined && k > s) {
+        for (const patch of lining) {
+          chargeSteps(patch.ring.length * faces!.length);
+          for (const {
+            line: [a, b],
+          } of faces!) {
+            const length = Math.hypot(b.x - a.x, b.y - a.y);
+            if (patch.ring.some((p, i) => patch.z[i]! > eaves + s * (Math.abs(cross3(a, b, p)) / length)))
+              return diag("E_ROOF_CEILING", "has a \`slope\` that lifts the lining above the roof plane", sl.slopeSpan);
+          }
+        }
+      }
       pushAll(out, lining);
     } else sheet("ceiling", I, I, [h0, h0], [k, k], IN, flat);
   }
