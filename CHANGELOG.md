@@ -44,8 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `walls from rooms` to highlight the walls it produces on this storey. Click a wall to
   find its statement in **Source**, including inside a dashed demolition outline. At a
   crossing the first local wall on the clicked layer in drawing order wins.
-- [Related work and open questions](https://archlang.uk/related-work) traces the ideas behind
-  ArchLang’s diagnostics, edits and checks to their sources and links to unresolved problems.
+- [Related work and open questions](https://archlang.uk/related-work) lists related work for
+  ArchLang's diagnostics, edits and checks, what was read of each, and links to unresolved problems.
 
 ## [1.83.0] - 2026-12-28
 

@@ -17,6 +17,13 @@ it("gives a source, a reading method and a limit for every row", () => {
     expect(cells, row).toHaveLength(4);
     expect(cells, row).not.toContain("");
     expect(cells[0], row).toMatch(/\[[^[\]]+\]\(https:\/\/[^)\s]+\)/);
+    for (const [, href] of row.matchAll(/\]\(([^()]*)\)/g)) {
+      const url = new URL(href!);
+      if (url.hostname === "github.com") {
+        expect(url.pathname, row).toMatch(/^\/[^/]+\/[^/]+\/blob\/[a-f0-9]{40}\/.+/);
+        expect(url.hash, row).toMatch(/^#L\d+-L\d+$/);
+      }
+    }
     expect(["source", "paper", "documentation", "retelling"], row).toContain(cells[2]);
   }
 });

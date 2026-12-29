@@ -246,7 +246,7 @@ const PAGE_META = [
   [
     "/related-work",
     "Related work and open questions",
-    "See which ideas shaped ArchLang’s diagnostics, edits and geometry checks, and explore open questions about measuring, checking and drawing floor plans.",
+    "Explore related work on ArchLang's diagnostics, edits and checks, see which sources were read and follow links to unresolved problems.",
   ],
   [
     "/errors",
