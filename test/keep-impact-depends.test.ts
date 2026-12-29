@@ -21,6 +21,7 @@ import { cmdCompile } from "../src/cli/commands-render.js";
 import { type CliIo, nodeIo, parseArgs } from "../src/cli/io.js";
 import { applyLetOverride, describe, impact, planToJson } from "../src/index.js";
 import type { ImpactReport, KeepFact, KeepImpact } from "../src/index.js";
+import { runArch } from "./helpers/cli.js";
 import { KEEP_CORPUS_DIR, keepCorpus } from "./helpers/keep-harness.js";
 
 const read = (p: string): string => readFileSync(p, "utf8");
@@ -326,6 +327,132 @@ suite("keep · impact matches by (storey, text, occurrence index)", () => {
         changed: ["c"],
       },
     ]);
+  });
+});
+
+suite("keep · impact distinguishes the requirement from the measurement", () => {
+  const clear = (w: string, grade = "hard", width = 2800) =>
+    plan(
+      `  let w = ${w}
+  room id=main at (0,0) size ${width}x4000 label ""
+  keep min clear main w ${grade}`,
+      0,
+    );
+
+  it("keeps a failed check under broke even when the warning goes away", () => {
+    const hard = clear("2900");
+    const soft = clear("2900", "soft");
+    const warning = (src: string) => compile(src).diagnostics.filter((d) => d.code === "W_KEEP_VIOLATED");
+    expect(warning(hard)).toHaveLength(1);
+    expect(warning(soft)).toEqual([]);
+    const r = impact(hard, soft);
+    expect(r.ok).toBe(true);
+    expect(noSpan(r.keeps!.broke)).toEqual([
+      {
+        keep: "min clear main w",
+        grade: { before: "hard", after: "soft" },
+        occurrence: 1,
+        residual_mm: { before: -100, after: -100 },
+        changed: [],
+      },
+    ]);
+    expect(r.keeps!.healed).toEqual([]);
+    expect(r.summary).toContain("  keep min clear main w (hard → soft): residual -100 → -100 mm");
+    expect([...r.diagnostics.broke, ...r.diagnostics.healed].map((d) => d.code)).not.toContain("W_KEEP_VIOLATED");
+    const fixed = impact(hard, clear("2900", "soft", 2900));
+    expect(fixed.keeps!.healed).toMatchObject([{ grade: { before: "hard", after: "soft" }, changed: ["main"] }]);
+  });
+
+  it("shows a relaxed or tightened minimum, but no limit when the room alone gains 100 mm", () => {
+    const src = clear("2900");
+    const relaxed = setImpact(src, "w", "2800");
+    expect(relaxed.keeps!.healed).toMatchObject([
+      { residual_mm: { before: -100, after: 0 }, limit_mm: { before: 2900, after: 2800 }, changed: [] },
+    ]);
+    expect(relaxed.summary).toContain("  keep min clear main w (hard): residual -100 → 0 mm; limit 2900 → 2800 mm");
+    const tighter = impact(clear("2800"), src);
+    expect(tighter.keeps!.broke).toMatchObject([
+      { residual_mm: { before: 0, after: -100 }, limit_mm: { before: 2800, after: 2900 }, changed: [] },
+    ]);
+    expect(tighter.summary).toContain("  keep min clear main w (hard): residual 0 → -100 mm; limit 2800 → 2900 mm");
+    const wider = impact(src, clear("2.9m", "hard", 2900));
+    expect(wider.keeps!.healed[0]).not.toHaveProperty("limit_mm");
+    expect(wider.summary).toContain("  keep min clear main w (hard): residual -100 → 0 mm");
+  });
+
+  it("--against prints the evaluated requirement of each for pass, in order", async () => {
+    const file = `${KEEP_CORPUS_DIR}/loops.arch`;
+    const input = read(file).replace("let W = 3000", "let W = 2900");
+    const args = ["impact", "-", "--against", file];
+    const text = await runArch(args, { input });
+    expect(text.status).toBe(0);
+    expect(text.stdout.split("\n").filter((l) => l.includes("keep fixed b1.left"))).toEqual([
+      "  keep fixed b1.left at W * (i + 1) (soft): residual 0 → 100 mm; limit 3000 → 2900 mm",
+      "  keep fixed b1.left at W * (i + 1) (soft, occurrence 2): residual -3000 → -2800 mm; limit 6000 → 5800 mm",
+      "  keep fixed b1.left at W * (i + 1) (soft, occurrence 3): residual -6000 → -5700 mm; limit 9000 → 8700 mm",
+    ]);
+    const json = await runArch([...args, "--json"], { input });
+    expect(json.status).toBe(0);
+    expect(JSON.parse(json.stdout).keeps.broke).toMatchObject([
+      { occurrence: 1, limit_mm: { before: 3000, after: 2900 } },
+      { occurrence: 2, limit_mm: { before: 6000, after: 5800 } },
+      { occurrence: 3, limit_mm: { before: 9000, after: 8700 } },
+    ]);
+  });
+
+  it("uses the local binding on each level and never treats stacked levels as a limit", () => {
+    const levels = (w: number, x: number) =>
+      plan(`  level 1 {
+    let w = 2800
+    room id=main at (0,0) size 2800x4000
+    keep min clear main w
+  }
+  level 2 {
+    let w = ${w}
+    room id=main at (${x},0) size 2800x4000
+    keep min clear main w
+  }
+  keep stacked main on levels 1 2`);
+    const r = impact(levels(2900, 100), levels(2800, 0));
+    expect(r.keeps!.unchanged_count).toBe(1);
+    expect(r.keeps!.healed).toMatchObject([
+      { level: 2, limit_mm: { before: 2900, after: 2800 } },
+      { keep: "stacked main on levels 1 2", residual_mm: { before: 100, after: 0 } },
+    ]);
+    expect(r.keeps!.healed[1]).not.toHaveProperty("limit_mm");
+    expect(r.summary).toContain("  keep stacked main on levels 1 2 (hard): residual 100 → 0 mm");
+  });
+
+  it.each(["", " rotate 90", " mirror x", " rotate 270 mirror y"])(
+    "reads each placed instance in its own frame%s",
+    (frame) => {
+      const placed = (w: number) =>
+        plan(`  component bay(w) {
+    room id=main at (0,0) size 2800x4000 label "卧室"
+    keep min clear main w
+  }
+  place bay(${w}) as west at (0,0)${frame}
+  place bay(${w} + 100) as east at (12000,0)${frame}`);
+      const r = impact(placed(2900), placed(2800));
+      expect(r.keeps!.healed).toMatchObject([{ instance: "west", limit_mm: { before: 2900, after: 2800 } }]);
+      expect(r.keeps!.broke).toMatchObject([{ instance: "east", limit_mm: { before: 3000, after: 2900 } }]);
+    },
+  );
+
+  it("preserves zero and the evaluated length before residual rounding", () => {
+    const src = plan(
+      `  let w = 0
+  room id=main at (0,0) size 2800x4000
+  keep fixed main.left at w
+  keep offset main.right from main.left w + 2800`,
+      0,
+    );
+    const r = setImpact(src, "w", "-0.0006");
+    expect(r.keeps!.broke.map((k) => k.limit_mm)).toEqual([
+      { before: 0, after: -0.0006 },
+      { before: 2800, after: 2799.9994 },
+    ]);
+    expect(r.summary).toContain("  keep fixed main.left at w (hard): residual 0 → 0.001 mm; limit 0 → -0.0006 mm");
   });
 });
 
@@ -756,7 +883,8 @@ suite("keep · red-team round 1: the static facts and impact's keeps", () => {
       0,
     );
     const toAdvisory = setImpact(src, "F", "1");
-    expect(noSpan(toAdvisory.keeps!.healed)).toEqual([
+    expect(toAdvisory.keeps!.healed).toEqual([]);
+    expect(noSpan(toAdvisory.keeps!.broke)).toEqual([
       {
         keep: "fixed p at 3900",
         grade: { before: "hard", after: "advisory" },

@@ -934,6 +934,37 @@ suite("keep site setback: where the clause ends", () => {
 suite("keep site: impact says what it could not read", () => {
   const lines = (r: ReturnType<typeof impact>): string[] => r.summary.filter((l) => l.startsWith("  keep "));
 
+  it("shows changed ratio limits in ratio units and each changed setback on its own side", () => {
+    const src = (v: number) =>
+      plan(
+        `  let v = ${v}`,
+        LOT,
+        HOUSE,
+        "  keep site coverage max v%",
+        "  keep site far max v / 100",
+        "  keep site setback front v * 400",
+        "  keep site setback front 9m side 1m rear v * 100",
+      );
+    const r = impact(src(20), src(25));
+    // The building covers 20.74% of the lot. The front setback measures 9900 mm.
+    expect(r.keeps!.healed).toMatchObject([
+      { unit: "ratio", limit_mm: { before: 0.2, after: 0.25 } },
+      { unit: "ratio", limit_mm: { before: 0.2, after: 0.25 } },
+    ]);
+    expect(r.keeps!.broke).toMatchObject([{ limit_mm: { before: 8000, after: 10000 } }]);
+    expect(r.keeps!.held[0]!.sides!.map((s) => s.limit_mm)).toEqual([
+      undefined,
+      undefined,
+      { before: 2000, after: 2500 },
+    ]);
+    expect(lines(r)).toEqual([
+      "  keep site setback front v * 400 (advisory): residual 1900 → -100 mm at front; limit 8000 → 10000 mm",
+      "  keep site setback front 9000 side 1000 rear v * 100 (advisory): residual 900 → 900 mm at front; rear 5900 → 5400 mm; rear limit 2000 → 2500 mm",
+      "  keep site coverage max v% (advisory): residual -0.0074 → 0.0426; limit 0.2 → 0.25",
+      "  keep site far max v / 100 (advisory): residual -0.0074 → 0.0426; limit 0.2 → 0.25",
+    ]);
+  });
+
   it("a side that measured nothing has no residual, and the line says why", () => {
     const a = plan(LOT, HOUSE, "  keep site far max 1.2", "  keep site setback front 5m side 1m");
     const r = impact(a, a.replace(" close }", " }"));
