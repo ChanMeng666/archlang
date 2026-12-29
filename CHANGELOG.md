@@ -65,6 +65,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+### Fixed
+
+- In multi-file plans, duplicate IDs, room overlaps, missing furniture rooms,
+  clear-size errors and warnings on derived openings now point to the file
+  containing the statement. Imported errors keep their storey beside a root
+  `keep`. The CLI reports a cycle at the import back to the entry file.
+- Overlapping dimensions in different files use expansion order. Matching
+  offsets across modules no longer hide a furniture clearance suggestion or
+  let a stair redraw trade one opening's side-entry warning for another's.
+  `fix` counts a rewritten `while` loop once when another file has a loop
+  at the same position.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
