@@ -21,8 +21,15 @@ any other ground is the viewer's, not part of the building and not in the file; 
 npm install @chanmeng666/archlang-3d @chanmeng666/archlang
 ```
 
-Needs Node 20 or newer. The core, `@chanmeng666/archlang`, is a peer dependency at `^1.76.0`. To
-follow along, take a plan from the examples the core ships:
+Needs Node 20 or newer. The core,
+[`@chanmeng666/archlang`](https://www.npmjs.com/package/@chanmeng666/archlang), is a peer dependency at `^1.76.0`.
+
+Even a 3D preview that matches the plan doesn't check your minimum window width.
+Try **Check a window** in `node_modules/@chanmeng666/archlang/README.md`.
+In the example's `window.mjs`, change `width 1200` to `width 1400` and rerun `node window.mjs`.
+Both minimums now pass.
+
+For the replay below, take a plan from the examples the core ships:
 
 ```sh
 cp node_modules/@chanmeng666/archlang/examples/laneway-house.arch plan.arch
