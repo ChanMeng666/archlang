@@ -1,16 +1,7 @@
 import { run, ready, caret } from "./lab.mjs";
 import { point } from "./point.mjs";
 
-const multi = `plan "B" {
-  level 1 "Lower" {
-    room id=a at (0,0) size 4000x3000 label "A" floor timber
-    wall partition thickness 200 status demolish { (0,900) (4000,900) }
-  }
-  level 2 "Upper" {
-    room id=b at (0,0) size 3000x2000 label "B"
-    wall exterior thickness 150 { (0,0) (3000,0) }
-  }
-}`;
+import { multi } from "./building.mjs";
 const over = `plan "W" {
   room id=a at (0,0) size 4000x3000
   wall partition thickness 200 status demolish { (0,700) (4000,700) }
@@ -56,6 +47,8 @@ await run(async (open) => {
     };
     console.log(src.slice(0, 8), width);
     await mobile("plan");
+    if (width === 390)
+      console.log("Dismiss", await l(".shared-notice-dismiss").evaluate((b) => [b.offsetWidth, b.offsetHeight]));
     if (src === multi) {
       await pick(3100, 900);
       await mobile("code");

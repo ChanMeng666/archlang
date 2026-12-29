@@ -5,16 +5,37 @@ import { execFileSync } from "node:child_process";
 import { inflateRawSync } from "node:zlib";
 import assert from "node:assert/strict";
 
-export const multi = `plan "B" {
-  level 1 "Lower" {
-    room id=a at (0,0) size 4000x3000 label "A" floor timber
-    wall partition thickness 200 status demolish { (0,900) (4000,900) }
+import { multi } from "./building.mjs";
+
+// This fixture has one rectangular centreline on each storey, in millimetres.
+function roomArea(dxf) {
+  const lines = dxf.trimEnd().split(/\r?\n/);
+  const entities = [];
+  for (let i = 0; i + 1 < lines.length; i += 2) {
+    const code = Number(lines[i]),
+      value = lines[i + 1].trim();
+    if (code === 0) entities.push(new Map());
+    const entity = entities.at(-1);
+    if (!entity) continue;
+    if (!entity.has(code)) entity.set(code, []);
+    entity.get(code).push(value);
   }
-  level 2 "Upper" {
-    room id=b at (0,0) size 3000x2000 label "B"
-    wall exterior thickness 150 { (0,0) (3000,0) }
+  const rooms = entities.filter((e) => e.get(0)?.[0] === "LWPOLYLINE" && e.get(8)?.[0] === "A-AREA");
+  assert.equal(rooms.length, 1);
+  const r = rooms[0];
+  assert.equal(Number(r.get(70)[0]) & 1, 1);
+  assert.equal(r.has(42), false);
+  const xs = r.get(10).map(Number),
+    ys = r.get(20).map(Number);
+  assert.equal(xs.length, 4);
+  assert.equal(ys.length, 4);
+  let twiceArea = 0;
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    twiceArea += xs[i] * ys[j] - xs[j] * ys[i];
   }
-}`;
+  return { room: JSON.parse(r.get(1000).join("")), m2: Math.abs(twiceArea) / 2000000 };
+}
 async function download(p, fmt) {
   await p.click("#share summary.hd-btn");
   const [d] = await Promise.all([
@@ -47,7 +68,13 @@ await run(async (open) => {
     console.log("JSON", facts.rooms[0].id, facts.rooms[0].area_m2);
     assert.equal(facts.rooms[0].area_m2, area);
     await l("#tab-preview").click();
+    await l(".cm-line")
+      .filter({ hasText: level === 1 ? "status demolish" : "wall exterior" })
+      .click();
+    await l(".pg-wall-mark g path").first().waitFor({ state: "attached" });
     const svg = (await download(p, "svg")).toString();
+    console.log("SVG wall overlay", svg.includes("pg-wall-mark"));
+    assert.equal(svg.includes("pg-wall-mark"), false);
     console.log(
       "svg",
       svg.includes("data-span="),
@@ -65,6 +92,9 @@ await run(async (open) => {
       execFileSync("pdftotext", ["-", "-"], { input: pdf, encoding: "utf8" }).trim().replace(/\s+/g, " ").slice(0, 115),
     );
     const dxf = (await download(p, "dxf")).toString();
+    const outline = roomArea(dxf);
+    console.log("closed outline", outline);
+    assert.deepEqual(outline, { room: [id, label], m2: area });
     console.log(
       "DXF",
       dxf.includes("AC1015"),
@@ -79,7 +109,6 @@ await run(async (open) => {
     return r.fulfill({ json: { id: "Local030" } });
   });
   await p.click("#share summary.hd-btn");
-  await p.click("#copyShortLink");
-  await p.waitForTimeout(650);
+  await Promise.all([p.waitForResponse("**/api/share"), p.click("#copyShortLink")]);
   console.log("local short-link POSTs", posted.length, "same source", posted[0] === multi);
 });

@@ -1,12 +1,14 @@
 # Playground audit · hunt 30
 
-Tested the production build of `f405442b7e857c0c6115d27964a78286b5cf5f1a` on Linux with Node 24.22.3. Only this report and its reproducers change.
+Tested the production build of `f405442b7e857c0c6115d27964a78286b5cf5f1a` on Linux with Node 24.22.3. Changes are limited to this report, browser scripts and screenshots.
 
-**16 drawings, 10 affected.** Eight showed at least one of the nine new findings. Two more showed behavior covered by or related to existing cards. The diagnostic-only input R is additional. Count each starting plan once across engines, edits and repeat visits. Match by failure and trigger against [cards.md](docs/plans/product-roadmap/cards.md) before ranking. P1 means lost work or wrong deliverable, P2 a broken operation with recovery, P3 a local presentation or interaction defect.
+**16 drawings, 11 affected.** Nine drawings exposed **9 distinct new issues** (6 P2, 3 P3). Two other drawings each exposed one issue grouped with existing roadmap work. One intermittent console message remains unconfirmed. No P1 observed.
+
+I compared triggers and outcomes against [cards.md](docs/plans/product-roadmap/cards.md) before ranking the remaining failures. Multiple manifestations of one cause share an entry. P1 means lost work or a wrong deliverable, P2 a broken operation with recovery, P3 a local presentation or interaction defect. Finding IDs are stable across pushes.
 
 ## Replay
 
-Run from the repository root. The scripts serve only the local static build on an ephemeral loopback port, use fresh browser contexts and print observations. All cases are fixed (seed 30). A zero exit means the interaction completed. Compare stdout to the expected result below to check a fix.
+Run from the repository root. The scripts serve only the local static build on an ephemeral loopback port, use fresh browser contexts and print observations. The harness prints seed 30. Inputs, coordinates and keystrokes are fixed, with no random sampling. A zero exit means the interaction completed. Compare stdout to the expected result below to check a fix.
 
 ```sh
 npm ci
@@ -18,7 +20,40 @@ node report/completion.mjs
 
 Prefix commands with `BROWSER=firefox` or `BROWSER=webkit` for those engines. Use `CHROMIUM=/path/to/chromium` to select a local executable. Tested system Chromium 156.0.8078.79 (Playwright's Chromium CDN returned 403), Firefox 157.0 and WebKit 27.2. WebKit used Debian 13 runtime libraries unpacked locally, including libGLESv2, with `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=1` because the system library cache omits local libraries.
 
-The drawings are A, I, L, D, S, B, W, C, T10, T15, J, K, P, G, H and one bundled gallery control. New failures occurred on A, I, L, S, T10, T15, J and K. G and H reproduced D01 and D02. Count only observed results for the named checks.
+## What ran
+
+Each row counts only observed failures on the named checks. Repeated loads, edit and undo sequences, changing line endings, multiple levels and extra browsers do not increase the count. T10 and T15 are different documents with 10 and 15 storeys. The bundled gallery selection counts as one drawing and is referenced only by its picker name. The additional diagnostic-only input R exercises contribution and recovery (17 source cases including R).
+
+| Drawing | Checked in `report/` | Findings |
+| --- | --- | --- |
+| A | completion, keys, links, inspect, drop | F01, F05, F06, F08 |
+| I, L | links | F02 on both |
+| D | links, including an imported fixture | None observed |
+| S | arrivals | F03 |
+| B | walls, files | F06 at 390 px |
+| W, C | walls | None observed |
+| T10, T15 | narrow, zoom | F04, F06 on both |
+| J | inspect, strip | F07 with CRLF |
+| K | strip | F09 |
+| P, Two-bed flat | drop | None observed |
+| G | leader | D01 |
+| H | blank | D02 |
+
+Run the whole audit from a shell after the build above. `files.mjs` uses Poppler's `pdftotext`. Set `SHOTS=1` only when refreshing the selected Chromium screenshots. A stock Playwright browser installation with its host dependencies needs no local WebKit override.
+
+```sh
+set -e
+for engine in chromium firefox webkit
+do
+  for case_name in completion links arrivals narrow keys inspect strip leader blank files drop walls
+  do
+    BROWSER="$engine" node "report/$case_name.mjs"
+  done
+done
+node report/zoom.mjs
+```
+
+All three engines ran the 390 px cases. Only Chromium ran the real 200% browser zoom check. In headless Firefox, 3D reported `THREE.WebGLRenderer: Error creating WebGL context.` It exercised the no-model state. F07 and F09 were verified in Chromium and WebKit only.
 
 ## New findings
 
@@ -175,7 +210,7 @@ Expected **Find in 3D** to select a and one **Show source** button targeting [10
 
 [statements and detail](playground/src/inspect-data.ts#L101) index nested bodies and conditional branches but skip `strip.rooms`. Without a matching statement, the local range is lost. Both [locate and the Show source action](playground/src/inspect3d.ts#L297) depend on that range. Compare [sourceRanges](playground/src/compile-worker.ts#L407), which visits each strip room for 2D imports.
 
-**Card check** · No match for strip navigation. RM9.353 covers 3D interaction generally. F07 has a working button and fails later, after newline normalization.
+**Card check** · No exact match. [RM9.494](docs/plans/product-roadmap/cards.md#rm9-494) covered the same index for conditional branches. Here the skipped AST field is the strip's room list. F07 has a working button and fails later, after newline normalization.
 
 ### F05 · P3 · Output tabs do not move focus with the arrow keys
 
@@ -194,13 +229,13 @@ Right tab-preview tab indices [ 0, 0, 0, 0 ]
 Tab tab-preview3d
 ```
 
-Expected Right to focus 3D and Tab to leave the tablist. The [WAI-ARIA tabs pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/#keyboardinteraction) specifies “Moves focus to the next tab” for Right Arrow. This is a keyboard convention, not a claim that the controls are entirely inaccessible. [index.html](playground/index.html#L403) declares a tablist with four tabs. The [tab loop in main.ts](playground/src/main.ts#L216) handles clicks and selection, with no arrow navigation or roving tab index. Compare the tab handling in [make-own.ts](playground/src/make-own.ts#L302).
+Expected Right to focus 3D and Tab to leave the tablist. The [WAI-ARIA tabs pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/#keyboardinteraction) specifies “Moves focus to the next tab” for Right Arrow. The controls remain reachable through repeated Tab presses. [index.html](playground/index.html#L403) declares a tablist with four tabs. The [tab loop in main.ts](playground/src/main.ts#L216) handles clicks and selection, with no arrow navigation or roving tab index. Compare the tab handling in [make-own.ts](playground/src/make-own.ts#L302).
 
 **Card check** · No match. RM9.522 covers diagnostic rows. Gallery Escape and room-list Escape returned focus to `planPicker` and `ri-toggle` respectively.
 
 ### F06 · P3 · The shared-plan Dismiss button has half the promised target height
 
-[Run](report/keys.mjs) `node report/keys.mjs` on F05's three-line plan via a shared hash. With Plan active at 390 × 844 all three engines report `Dismiss [ 69, 22 ]`. [The same measurement with touch enabled](report/narrow.mjs) is `Dismiss 69 22`. The button is visible in the [F04 screenshot](report/level-10.png).
+[Run](report/keys.mjs) `node report/keys.mjs` on F05's three-line plan via a shared hash. With Plan active at 390 × 844 all three engines report `Dismiss [ 69, 22 ]`. [The same measurement with touch enabled](report/narrow.mjs) is `Dismiss 69 22`. On B the [wall script](report/walls.mjs) records the same 69 × 22 px. The T15 zoom case gives 69 × 21 CSS px. The button is visible in the [F04 screenshot](report/level-10.png).
 
 Expected width and height ≥44 CSS px per [Layout](playground/README.md#L101), so 22 px of height are missing. [createSharedNotice](playground/src/shared-notice.ts#L81) uses `.shared-notice-dismiss`. [panels.css](playground/src/styles/panels.css#L281) pads it by 3 px vertically and raises the narrow text size without a target minimum. The [existing size check](playground/e2e/layout.spec.ts#L225) includes the separate status dismiss button.
 
@@ -273,11 +308,11 @@ Expected the identifier a in both places. The [playground's roomName](playground
 
 ## Additional observations
 
-- [Files](report/files.mjs) · `node report/files.mjs` requires Poppler's `pdftotext`. Chromium, Firefox and WebKit downloaded two levels each in SVG, PNG, PDF and DXF. L1/L2 raw JSON gave centreline areas 12 and 6 m² (4000 × 3000 and 3000 × 2000 mm). SVGs contained the selected room and no `data-span`. Nonblank PNGs measured 4000 × 3254 and 4000 × 3080. PDF text read “LEVEL 1 — Lower” and “LEVEL 2 — Upper”. With a 150 mm wall on the upper edge, L2 net is 3 × (2 − 0.075) = 5.775 m², printed as 5.8. Both DXFs contained AC1015, A-AREA, the expected room ID/label pair and EOF. This checks content and identity, not every pixel or CAD entity.
+- [Files](report/files.mjs) · `node report/files.mjs` requires Poppler's `pdftotext`. Chromium, Firefox and WebKit downloaded two levels each in SVG, PNG, PDF and DXF. L1/L2 raw JSON gave centreline areas 12 and 6 m² (4000 × 3000 and 3000 × 2000 mm). With the appropriate wall marked in each storey, SVGs contained the selected room and neither `data-span` nor `pg-wall-mark`. Nonblank PNGs measured 4000 × 3254 and 4000 × 3080. PDF text read “LEVEL 1 — Lower” and “LEVEL 2 — Upper”. With a 150 mm wall on the upper edge, L2 net is 3 × (2 − 0.075) = 5.775 m², printed as 5.8. Both DXFs contained AC1015 and EOF. Each had exactly one closed `A-AREA` polyline. The independent shoelace calculation on its four vertices returned `12` and `6` m² respectively, with XDATA `["a","A"]` and `["b","B"]` ([DXF contract](docs/language-reference.md#L6279)). These spot checks cover identity, geometry and content. They leave individual pixel and CAD rendering differences open.
 - There is no file picker or JSON download button in this build. The script parses **Facts → Raw describe JSON** and intercepts Copy short link on loopback. All three engines produced exactly one POST with source identical after inflation. No live service was contacted. The first WebKit PNG run blocked its own blob through the test harness. Restricting the route filter to HTTP(S) resolved that artifact.
 - [File drop, gallery and contribution](report/drop.mjs) · `node report/drop.mjs` in all three engines. A synthetic DataTransfer drop into the cleared editor loaded plan P from a CRLF .arch file, normalized newlines and showed 4 × 2 = 8 m². Ctrl+Z after Format and Undo after switching to the bundled Two-bed flat restored P. For R the chord is 3000 mm, longer than the 1000 mm diameter, deliberately triggering a diagnostic. Cancel sent zero requests. Send made one locally intercepted request with `contribute: true` and identical source. Diagnostic Undo and reload both returned P. This covers client payloads only.
 - [Wall hits](report/walls.mjs) · `node report/walls.mjs` in all three engines. On B at 1360 and 390 px the point (3100,900) through timber selected the dashed wall, path `M0 900L4000 900`. Moving to the room marked four SVG nodes. Switching storeys cleared that selection. The exterior wall on L2 selected `M0 0L3000 0` from either side. Deleting the last brace cleared stale highlights and Ctrl+Z restored L2. On W, a 100 mm standing wall covers the middle of a 200 mm demolition wall. At y=700 the standing wall won, at y=780 only the demolition wall remained. On C the room text kept its own click.
 
 ## Unconfirmed
 
-- **U01** · One WebKit run of `BROWSER=webkit node report/walls.mjs` logged `ResizeObserver loop completed with undelivered notifications.` The repeated run with the same B, W and C inputs (embedded in the script) completed without this message. No wrong selection or layout failure tied to that event. No isolated input, responsible callback or severity established. Excluded from counts.
+- **U01** · One WebKit run of `BROWSER=webkit node report/walls.mjs` logged `ResizeObserver loop completed with undelivered notifications.` A repeated run with the same B, W and C inputs (in [building.mjs](report/building.mjs) and [walls.mjs](report/walls.mjs)) completed without this message. No wrong selection or layout failure tied to that event. No isolated input, responsible callback or severity established. Excluded from counts.

@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { chromium } from "playwright";
 import { mkdtemp, writeFile, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -15,7 +16,8 @@ await run(async (_, origin) => {
     }),
   );
   const ctx = await chromium.launchPersistentContext(profile, {
-    executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
+    executablePath:
+      process.env.CHROMIUM || (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : chromium.executablePath()),
     headless: true,
     channel: "chromium",
     args: ["--window-size=1280,900", "--enable-unsafe-swiftshader"],
@@ -24,6 +26,14 @@ await run(async (_, origin) => {
   });
   try {
     const page = ctx.pages()[0];
+    await page.route(/^https?:/, (route) =>
+      route
+        .request()
+        .url()
+        .startsWith(origin + "/")
+        ? route.continue()
+        : route.abort(),
+    );
     await page.goto(origin + "/#src=" + Buffer.from(floors(15)).toString("base64url") + "&edit");
     await ready(page);
     const info = () =>
