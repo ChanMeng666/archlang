@@ -74,3 +74,22 @@ it("settles indirect function reads in postorder, including the unchanged case",
     expect(floor.readBy(["f0"], "x", "x", "", false, false).map((p) => p.name)).toEqual(expected);
   }
 });
+
+it("reports nested strips at their closes and skips a single over-depth block", () => {
+  const header = "strip right at (0,0) gap 0 height 100 {";
+  for (const n of [3, 256, 257, 5000]) {
+    const src = plan(header.repeat(n) + "}".repeat(n) + "\nlet tail = 1");
+    const { diagnostics, plan: tree } = parse(src);
+    const start = src.indexOf("strip");
+    const expected = Array.from({ length: Math.min(n, 256) - 1 }, (_, i) => {
+      const level = Math.min(n, 256) - 1 - i;
+      return ["E_STRIP_NEST", start + level * header.length, start + n * header.length + n - level];
+    });
+    if (n > 256) {
+      const open = start + 257 * header.length - 1;
+      expected.unshift(["E_PARSE", open, open + 1]);
+    }
+    expect(diagnostics.map((d) => [d.code, d.span?.start, d.span?.end])).toEqual(expected);
+    expect(tree?.body.map((s) => s.kind)).toEqual(["strip", "let"]);
+  }
+});
