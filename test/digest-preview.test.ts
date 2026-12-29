@@ -41,11 +41,12 @@ const HEX_A = "a".repeat(64);
 const HEX_B = "b".repeat(64);
 const HEX_C = "c".repeat(64);
 
-describe("digest:preview selection", () => {
-  const tree = readTree(ROOT);
-  const selection = digestFiles(tree);
-  const selected = selection.map((f) => f.file);
+// All checks of this checkout share one scan. The end-to-end cases write only to their own trees.
+const tree = readTree(ROOT);
+const selection = digestFiles(tree);
+const selected = selection.map((f) => f.file);
 
+describe("digest:preview selection", () => {
   it("holds the laws CI flagged on AL1, AL4 and AL3a, a pin reached through a helper, and a JSON pin table", () => {
     for (const f of [
       "test/outdoor-byte-identity.test.ts",
@@ -157,7 +158,7 @@ describe("digest:preview selection", () => {
     const exported = new Set(Object.keys(shim));
     const missing: string[] = [];
     for (const f of selected) {
-      const text = readFileSync(join(ROOT, f), "utf8");
+      const text = tree.text.get(f)!;
       for (const m of text.matchAll(/import\s*\{([^}]*)\}\s*from\s*["']vitest["']/g)) {
         for (const part of (m[1] as string).split(",")) {
           const name = part
@@ -665,8 +666,7 @@ describe("digest:preview leaves out only what a change cannot move (RM9.573)", (
   });
 
   it("on this tree: the tests known to read source text are readers, and most digest tests are not", () => {
-    const all = digestFiles(readTree(ROOT)).map((f) => f.file);
-    const readers = textReaders(ROOT, all);
+    const readers = textReaders(ROOT, selected);
     for (const f of [
       "test/clause-order-byte-identity.test.ts",
       "test/new-families-byte-identity.test.ts",
@@ -676,7 +676,7 @@ describe("digest:preview leaves out only what a change cannot move (RM9.573)", (
       "packages/archlang-3d/test/browser-safety.test.ts",
     ])
       expect(readers.has(f), f).toBe(true);
-    expect(readers.size).toBeLessThan(all.length / 2);
+    expect(readers.size).toBeLessThan(selected.length / 2);
   }, 60_000);
 
   /** A repository of its own, with one commit of `files` on `main`. */

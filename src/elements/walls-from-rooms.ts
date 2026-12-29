@@ -26,13 +26,13 @@
 import { noteIdUse } from "../id-spans.js";
 import { type Point, ROOM_EDGES, type WallsFromRoomsNode, type WallsPairClause, type WallsPairRoom } from "../ast.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
-import type { Expr } from "../expr.js";
+import type { EvalReport, Expr } from "../expr.js";
 import { evaluateIn } from "../evaluator.js";
 import { chargeSteps } from "../expr.js";
 import { farEdges } from "../decimal-reading.js";
 import { BY_SIZE, clearInputOf, refuseClear, type WallsToCome } from "../room-clear.js";
 import type { ElementDef, ParseCtx, ResolveCtx, TransformCtx } from "../registry.js";
-import type { DerivedWallRow, ROpening, ROutdoor, RRoom, RVoid, RWall, RWallsFromRooms } from "../ir.js";
+import type { DerivedWallRow, ROpening, RRoom, RWall, RWallsFromRooms } from "../ir.js";
 import { parseAttachPos } from "../attach.js";
 import { exprToSource } from "../expr-source.js";
 import { DEFAULT_MATERIAL } from "../hatches.js";
@@ -247,9 +247,9 @@ export const wallsFromRooms: ElementDef = {
       return out;
     }
     const covers: TileCover[] = own.flatMap((e): TileCover[] => {
-      if (e.kind === "void") return [coverOfVoid(e)];
-      if (e.kind === "outdoor") return [coverOfOutdoor(e)];
-      return [];
+      if (e.kind !== "void" && e.kind !== "outdoor") return [];
+      // Keep the polygon's id so a coverage refusal can name an excluded surface.
+      return [e.poly ? e : { kind: e.kind, rect: rectLines(e) }];
     });
     // An `open` run ends at the faces of the walls that stay: a `status demolish` wall meeting it has
     // none (RM9.571), unless this statement's own walls come out too, and the gap is the one of today.
@@ -342,6 +342,7 @@ export const wallsFromRooms: ElementDef = {
             host: segmentsOfWall(w)[0]!,
             head: w.height,
             span: clause.span,
+            ...(ctx.file !== undefined ? { _file: ctx.file } : {}),
             _derived: {
               from: "rooms",
               between: spec.between!,
@@ -537,13 +538,22 @@ function parsePair(ctx: ParseCtx): WallsPairClause {
   return { kind: "thickness", a, b, thickness, span: span() };
 }
 
+/** The resolver's own reporter accepts the defining file (null for the entry).
+ * A room can be written elsewhere than the statement deriving its walls. */
+type ClearContext = { diag: EvalReport };
+
 /** A room written by its clear size that `except` leaves out: no wall will stand on its edges. */
-function refuseExceptedClear(rooms: readonly RRoom[], excluded: ReadonlySet<string>, ctx: ResolveCtx): void {
+function refuseExceptedClear(rooms: readonly RRoom[], excluded: ReadonlySet<string>, ctx: ClearContext): void {
   if (excluded.size === 0) return;
   for (const r of rooms) {
     const c = excluded.has(r.id) ? clearInputOf(r) : undefined;
     if (c === undefined) continue;
-    refuseClear(ctx, r.id, "`except` leaves it out of `walls from rooms`", c.span);
+    refuseClear(
+      { diag: (d) => ctx.diag(d, r._file ?? null) },
+      r.id,
+      "`except` leaves it out of `walls from rooms`",
+      c.span,
+    );
   }
 }
 
@@ -568,7 +578,7 @@ function checkClearRooms(
   authored: readonly TileWallSeg[],
   tExt: number,
   tInt: number,
-  ctx: ResolveCtx,
+  ctx: ClearContext,
 ): void {
   if (!rooms.some((r) => clearInputOf(r) !== undefined)) return;
   chargeSteps(rooms.length + authored.length);
@@ -620,7 +630,7 @@ function checkClearRooms(
         as !== undefined &&
         as !== took.as &&
         found[0] === (as === "exterior" ? tExt : tInt);
-      ctx.diag({
+      const d: Diagnostic = {
         severity: "error",
         code: "E_ROOM_CLEAR_EDGE",
         message: `Room "${r.id}" has its clear size measured to ${took.as === "exterior" ? "the exterior wall" : "a partition"} of ${numStr(took.thickness)} mm on its ${edge} edge, but ${
@@ -634,7 +644,8 @@ function checkClearRooms(
             ? `Write \`faces ${edge} ${as}\`: the room's centreline size then changes by ${numStr(Math.abs(found[0]! - took.thickness) / 2)} mm, so a room placed beside it with \`at\` moves by as much.`
             : BY_SIZE,
         ],
-      });
+      };
+      ctx.diag(d, r._file ?? null);
     }
   }
 }
@@ -748,17 +759,6 @@ function tileRoom(r: RRoom): TileRoom {
   if (!r.poly) return { id: r.id, rect: rectLines(r) };
   const parts = ringParts(r.poly);
   return parts ? { id: r.id, parts, ring: r.poly } : { id: r.id, shape: r.edges ? "arc" : "polygon" };
-}
-
-function coverOfVoid(v: RVoid): TileCover {
-  // A `polygon` void covers by its ring, as a polygon `outdoor` does.
-  if (v.poly) return { kind: "void", poly: v.poly };
-  return { kind: "void", rect: rectLines(v) };
-}
-
-function coverOfOutdoor(o: ROutdoor): TileCover {
-  if (o.poly) return { kind: "outdoor", poly: o.poly };
-  return { kind: "outdoor", rect: rectLines(o) };
 }
 
 /**

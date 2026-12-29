@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as core from "@chanmeng666/archlang";
 import { writeArtifact } from "../artifact.js";
@@ -21,7 +21,7 @@ import { writeGlb } from "../glb/write.js";
 import { TERRAIN_PART } from "../materials.js";
 import { buildMesh, DOOR_POSES, type DoorPose } from "../mesh/build.js";
 import type { Mesh3D } from "../mesh/types.js";
-import { makeNodeWorld } from "../node.js";
+import { worldForInput } from "../world.js";
 import { loadChromium, PLAYWRIGHT_MISSING } from "../replay/chromium.js";
 import { type ReplayView, storeysOf, viewLabel } from "../replay/timeline.js";
 import { SWIFTSHADER_ARGS } from "../replay/video.js";
@@ -150,7 +150,7 @@ type Built =
   | { ok: false; code: 2; refusal: unknown; message: string };
 
 function buildFrom(input: string, source: string, tol: number | undefined, doors: DoorPose): Built {
-  const world = makeNodeWorld(input === "-" ? process.cwd() : dirname(resolve(input)));
+  const world = worldForInput(input);
   const r = adaptPlan(source, {
     world,
     coreVersion: coreVersion(),
@@ -383,7 +383,7 @@ function drawn(cmd: "section" | "elevation" | "roof-plan", p: Parsed, ask: ViewA
     return 1;
   }
   const r = drawView(source, ask, {
-    world: makeNodeWorld(input === "-" ? process.cwd() : dirname(resolve(input))),
+    world: worldForInput(input),
     coreVersion: coreVersion(),
     ...(tol !== undefined ? { curveTolMm: tol } : {}),
   });
