@@ -95,6 +95,31 @@ jobs:
       - name: Check output paths and README snippets
         run: node --import tsx actions/compile/selftest.mjs
 
+      - name: Give one storey and a separate plan the same destination
+        shell: bash
+        run: |
+          mkdir selftest-tmp/collision
+          room='room id=r at (0,0) size 3000x2000'
+          printf 'plan "House" { level 1 { %s } level 2 { %s } }\n' "$room" "$room" > selftest-tmp/collision/house.arch
+          printf 'plan "Other" { %s }\n' "$room" > selftest-tmp/collision/house.L1.arch
+
+      - name: Refuse a collision with the first storey
+        id: collision
+        continue-on-error: true
+        uses: ./actions/compile
+        with:
+          files: "selftest-tmp/collision/*.arch"
+          use-local: "true"
+          upload: "false"
+
+      - name: No SVG was written for either input
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.collision.outcome }}
+        run: |
+          test "$OUTCOME" = failure
+          test -z "$(find selftest-tmp/collision -name '*.svg' -print -quit)"
+
       - name: Commit to a throwaway local remote
         shell: bash
         run: |
