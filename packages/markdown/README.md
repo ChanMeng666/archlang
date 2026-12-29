@@ -47,11 +47,21 @@ plan "Studio" {
 A fence with `static` after the language (` ```arch static `) stays a highlighted code block, for
 showing source.
 
-The default HTML keeps a wide drawing scrollable inside its block. It leaves the SVG's
-physical dimensions alone, so a theme can still scale the drawing down. Error messages wrap.
-With `output: "element"`, the source can scroll until the element loads. These defaults use
-inline styles. If your site blocks them, set `overflow-x: auto` on the drawing wrapper and
-the source `pre`, and `white-space: pre-wrap` and `overflow-wrap: anywhere` on the error `pre`.
+## Fit drawings on narrow pages
+
+The plugins leave layout to the page by default. If your theme does not already
+size drawings and wrap long lines, import the optional stylesheet in the site's
+browser entry (in VitePress, `.vitepress/theme/index.ts`).
+
+```js
+import "@chanmeng666/archlang-markdown/responsive.css";
+```
+
+It scales wide inline drawings down without enlarging smaller ones or changing the
+SVG's physical dimensions. Diagnostics and the source of an unregistered
+`<arch-plan>` wrap inside the page. The rules use `:where()` so an ordinary theme
+selector takes precedence. They target the default `arch-plan` class. If you set
+`className`, adapt the two selectors to your class in your own CSS.
 
 ## A plan with several storeys
 

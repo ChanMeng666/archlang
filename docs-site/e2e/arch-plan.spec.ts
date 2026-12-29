@@ -19,6 +19,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { expectReadableAtBothWidths } from "../../e2e/control-contrast.js";
+import { renderArchFence } from "../../packages/markdown/src/render.js";
 import { ROOT } from "./fixtures.js";
 
 const VERSION: string = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version;
@@ -43,6 +44,56 @@ async function expectDemo(page: Page): Promise<void> {
   );
   expect(credits, "no credit without the attribute").toEqual([null, null, null]);
 }
+
+test("optional Markdown CSS fits plain pages and preserves the theme's margins and overflow", async ({ page }) => {
+  const css = readFileSync(join(ROOT, "packages/markdown/responsive.css"), "utf8");
+  const theme = `
+    p { margin-bottom: 16px }
+    .arch-plan { overflow: visible }
+    .arch-plan svg { display: block; max-width: 100%; height: auto; margin: 24px auto; box-shadow: 0 0 0 6px tomato }
+    .arch-plan pre { white-space: pre; overflow-wrap: normal; overflow: auto }
+  `;
+  const fence = { source: "x".repeat(200), flags: [] };
+  const svg = '<svg width="297mm" height="210mm" viewBox="0 0 297 210"></svg>';
+  const compile = () => ({ svg, diagnostics: [] });
+  const html =
+    renderArchFence(fence, { compile }) +
+    renderArchFence({ ...fence, flags: ["level=9"] }, { compile }) +
+    renderArchFence(fence, { output: "element" });
+
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 1100 });
+    for (const host of ["", theme]) {
+      // Load the optional rules last to exercise their zero specificity.
+      await page.setContent(`<!doctype html><style>body{margin:0}${host}${css}</style><p>Before</p>${html}`);
+      const sheet = await page.locator("svg").evaluate((drawing) => {
+        const rect = drawing.getBoundingClientRect();
+        return {
+          pageWidth: document.documentElement.scrollWidth,
+          width: rect.width,
+          height: rect.height,
+          overflow: getComputedStyle(drawing.parentElement!).overflowX,
+          gap: rect.top - document.querySelector("p")!.getBoundingClientRect().bottom,
+          lines: Array.from(document.querySelectorAll("pre"), (pre) => ({
+            wrap: getComputedStyle(pre).whiteSpace,
+            fits: pre.clientWidth === pre.scrollWidth,
+          })),
+        };
+      });
+      expect(sheet.pageWidth).toBe(width);
+      expect(sheet.width).toBeCloseTo(Math.min(width, (297 * 96) / 25.4), 1);
+      expect(sheet.height).toBeCloseTo((sheet.width * 210) / 297, 1);
+      expect(sheet.overflow).toBe("visible");
+      expect(sheet.lines).toHaveLength(2);
+      if (host) {
+        expect(sheet.gap).toBe(24);
+        expect(sheet.lines.map((line) => line.wrap)).toEqual(["pre", "pre"]);
+      } else {
+        for (const line of sheet.lines) expect(line).toEqual({ wrap: "pre-wrap", fits: true });
+      }
+    }
+  }
+});
 
 test.describe("the <arch-plan> element", () => {
   test.beforeEach(async ({ page }) => {

@@ -140,6 +140,15 @@ export default defineConfig({
 });
 ```
 
+On a page without layout rules for drawings, also import the optional stylesheet
+in your theme entry. It fits wide drawings to the page and wraps error messages
+and fallback source. The default HTML leaves layout to your theme.
+
+```ts
+// .vitepress/theme/index.ts
+import "@chanmeng666/archlang-markdown/responsive.css";
+```
+
 Then write a plan in a code block whose language is `arch`. A plan with errors shows them in its
 place. A plan with several storeys draws its lowest one; in any release of the plugin after 0.1.1,
 ` ```arch level=2 ` draws level 2. The [package README](https://github.com/ChanMeng666/archlang/tree/main/packages/markdown#readme)

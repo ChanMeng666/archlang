@@ -35,6 +35,7 @@
       "types": "./dist/markdown-it.d.ts",
       "import": "./dist/markdown-it.js"
     },
+    "./responsive.css": "./responsive.css",
     "./remark": {
       "types": "./dist/remark.d.ts",
       "import": "./dist/remark.js"
@@ -42,13 +43,16 @@
   },
   "files": [
     "dist",
+    "responsive.css",
     "README.md",
     "LICENSE"
   ],
   "publishConfig": {
     "access": "public"
   },
-  "sideEffects": false,
+  "sideEffects": [
+    "./responsive.css"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",

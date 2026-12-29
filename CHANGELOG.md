@@ -69,8 +69,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - In the separately released Markdown plugins, SVG id prefixes leave room names alone.
   Remark keeps escaped quotes in image names and reports CR-only error positions correctly.
-  Quoted storey flags keep their spaces. Wide drawings and inline source scroll inside
-  their blocks on plain pages, and error messages wrap.
+  Quoted storey flags keep their spaces. The optional `responsive.css` stylesheet
+  scales wide drawings down and wraps error messages and fallback source.
+  Without it the plugins leave layout to the page.
 - The optional `<arch-plan>` credit follows the page text colour. The embed guide now
   shows inline source that stays readable without JavaScript.
 

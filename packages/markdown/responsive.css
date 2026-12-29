@@ -1,0 +1,10 @@
+/* Optional defaults. A normal theme selector wins regardless of import order. */
+:where(.arch-plan > svg) {
+  max-width: 100%;
+  height: auto;
+}
+
+:where(.arch-plan > pre) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

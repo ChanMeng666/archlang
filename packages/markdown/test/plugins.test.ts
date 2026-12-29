@@ -35,11 +35,9 @@ describe("archMarkdownIt", () => {
   it("inlines the drawing compile() makes, byte for byte apart from its scoped ids", () => {
     const svg = compile(PLAN).svg;
     expect(svg.startsWith("<svg")).toBe(true);
-    expect(md().render(fence("arch", PLAN))).toBe(
-      `<div class="arch-plan" style="overflow-x:auto">${scopeSvgIds(svg, "arch-1-")}</div>\n`,
-    );
+    expect(md().render(fence("arch", PLAN))).toBe(`<div class="arch-plan">${scopeSvgIds(svg, "arch-1-")}</div>\n`);
     const raw = new MarkdownIt().use(archMarkdownIt, { compile, idPrefix: false });
-    expect(raw.render(fence("arch", PLAN))).toBe(`<div class="arch-plan" style="overflow-x:auto">${svg}</div>\n`);
+    expect(raw.render(fence("arch", PLAN))).toBe(`<div class="arch-plan">${svg}</div>\n`);
   });
 
   it("scopes SVG references without changing text or accessible labels in either HTML renderer", () => {
@@ -83,18 +81,16 @@ describe("archMarkdownIt", () => {
     expect(md().render(fence("arch", PLAN))).not.toContain("arch-2-");
   });
 
-  it("contains a physical sheet, diagnostics and unupgraded source without sizing the SVG", () => {
+  it("leaves sheet dimensions, diagnostics and unupgraded source to the host stylesheet", () => {
     const paper = 'plan "P" { paper A4 room id=r at (0,0) size 3000x2000 }\n';
     const svg = compile(paper).svg;
     expect(svg).toContain('width="297mm" height="210mm"');
     const sheet = new MarkdownIt().use(archMarkdownIt, { compile, idPrefix: false, className: "sheet" });
-    expect(sheet.render(fence("arch", paper))).toBe('<div class="sheet" style="overflow-x:auto">' + svg + "</div>\n");
+    expect(sheet.render(fence("arch", paper))).toBe('<div class="sheet">' + svg + "</div>\n");
     const error = md().render(fence("arch level=9", TWO));
-    expect(error).toContain(
-      '<pre style="white-space:pre-wrap;overflow-wrap:anywhere">' + NO_9.replaceAll('"', "&quot;"),
-    );
+    expect(error).toContain("<pre>" + NO_9.replaceAll('"', "&quot;"));
     const live = new MarkdownIt().use(archMarkdownIt, { output: "element" });
-    expect(live.render(fence("arch", paper))).toContain('<pre style="overflow-x:auto">\n' + paper + "</pre>");
+    expect(live.render(fence("arch", paper))).toContain("<pre>\n" + paper + "</pre>");
   });
 
   it("leaves `arch static` and other languages to markdown-it", () => {
@@ -107,7 +103,7 @@ describe("archMarkdownIt", () => {
   it("shows a broken plan's errors, escaped, with line:col and code", () => {
     const html = md().render(fence("arch", BROKEN));
     expect(html).toBe(
-      '<div class="arch-plan arch-plan--error"><pre style="white-space:pre-wrap;overflow-wrap:anywhere">E_PARSE 3:1 Expected a value but found &quot;}&quot;</pre></div>\n',
+      '<div class="arch-plan arch-plan--error"><pre>E_PARSE 3:1 Expected a value but found &quot;}&quot;</pre></div>\n',
     );
     expect(html).not.toContain("<svg");
   });
@@ -121,15 +117,13 @@ describe("archMarkdownIt", () => {
   it("writes an <arch-plan> element without compiling, its text read back unchanged, through Vue too", () => {
     const tricky = `${PLAN}# </script> <!--<script> & {{ vue }}  stay   text\nplan "x" # a comment\n`;
     const html = new MarkdownIt().use(archMarkdownIt, { output: "element" }).render(fence("arch", tricky));
-    const m = /^<arch-plan class="arch-plan" v-pre><pre style="overflow-x:auto">\n([^<]*)<\/pre><\/arch-plan>\n$/.exec(
-      html,
-    );
+    const m = /^<arch-plan class="arch-plan" v-pre><pre>\n([^<]*)<\/pre><\/arch-plan>\n$/.exec(html);
     expect(m).not.toBeNull();
     expect(unescapeText(m?.[1] ?? "")).toBe(tricky);
     // VitePress compiles each page as a Vue template: whitespace and the text must survive it.
     const code = compileSsr(html, { isCustomElement: (tag) => tag === "arch-plan" }).code;
-    expect(code).toContain('_ssrRenderStyle({"overflow-x":"auto"})');
-    const pre = /<pre style="[^>]*">([^<]*)<\/pre>/.exec(code)?.[1] ?? "";
+    expect(code).not.toContain("_ssrRenderStyle");
+    const pre = /<pre>([^<]*)<\/pre>/.exec(code)?.[1] ?? "";
     expect(unescapeText(pre.replace(/&quot;/g, '"'))).toBe(tricky);
   });
 
@@ -237,8 +231,7 @@ describe("remarkArch", () => {
   it("turns an arch code node into raw HTML, nested ones too", () => {
     const t = tree(code("arch", PLAN), { type: "blockquote", children: [code("arch", PLAN)] }, code("ts", "x"));
     remarkArch({ compile })(t);
-    const html = (n: number) =>
-      `<div class="arch-plan" style="overflow-x:auto">${scopeSvgIds(compile(PLAN).svg, `arch-${n}-`)}</div>\n`;
+    const html = (n: number) => `<div class="arch-plan">${scopeSvgIds(compile(PLAN).svg, `arch-${n}-`)}</div>\n`;
     expect(t.children?.[0]).toEqual({ type: "html", value: html(1) });
     expect(t.children?.[1]?.children?.[0]).toEqual({ type: "html", value: html(2) });
     expect(t.children?.[2]).toEqual(code("ts", "x"));
@@ -305,13 +298,13 @@ describe("a fence's level", () => {
       const node = remark(meta, src, { ...options, as: "image" });
       const svg = decodeURIComponent((node?.url ?? "").replace("data:image/svg+xml;charset=utf-8,", ""));
       return node?.type === "image"
-        ? `<div class="arch-plan" style="overflow-x:auto">${svg}</div>\n`
-        : `<div class="arch-plan arch-plan--error"><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${(node?.value ?? "").replaceAll('"', "&quot;")}</pre></div>\n`;
+        ? `<div class="arch-plan">${svg}</div>\n`
+        : `<div class="arch-plan arch-plan--error"><pre>${(node?.value ?? "").replaceAll('"', "&quot;")}</pre></div>\n`;
     },
   };
-  const drawn = (svg: string) => `<div class="arch-plan" style="overflow-x:auto">${svg}</div>\n`;
+  const drawn = (svg: string) => `<div class="arch-plan">${svg}</div>\n`;
   const problem = (line: string) =>
-    `<div class="arch-plan arch-plan--error"><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${line.replaceAll('"', "&quot;")}</pre></div>\n`;
+    `<div class="arch-plan arch-plan--error"><pre>${line.replaceAll('"', "&quot;")}</pre></div>\n`;
 
   it("has two storeys that draw differently to choose from", () => {
     expect(pages.map((p) => p.level)).toEqual([1, 2]);
@@ -460,6 +453,16 @@ describe("a fence's level", () => {
 });
 
 describe("the package", () => {
+  it("ships the optional stylesheet as a CSS import that bundlers must keep", () => {
+    const pkg = JSON.parse(readFileSync(join(PKG, "package.json"), "utf8"));
+    expect(pkg.files).toContain("responsive.css");
+    expect(pkg.exports["./responsive.css"]).toBe("./responsive.css");
+    expect(pkg.sideEffects).toContain("./responsive.css");
+    const css = readFileSync(join(PKG, "responsive.css"), "utf8");
+    expect(css).toContain(":where(.arch-plan > svg)");
+    expect(css).toContain(":where(.arch-plan > pre)");
+  });
+
   // Nothing to fetch or install at build time: the bundle is only the package's own files.
   it("imports nothing but its own files, and stays under 8 KB minified", async () => {
     const out = await build({
