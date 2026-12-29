@@ -8,10 +8,11 @@
  * real runner against a fake vitest (timeout, kill, a process that cannot start). The sampler's
  * nightly verdicts themselves are read from the job summary.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import * as sampler from "../scripts/mutants.mjs";
@@ -30,6 +31,7 @@ const {
   mulberry32,
   OPERATORS,
   parseAllow,
+  rotation,
   runVitest,
   sampleSites,
   tally,
@@ -152,6 +154,24 @@ describe("sampling", () => {
   it("the default seed is the UTC date as YYYYMMDD", () => {
     expect(dateSeed(new Date(Date.UTC(2026, 10, 9, 23, 59)))).toBe(20261109);
   });
+
+  it("advances the rotation one UTC day at a time across leap day and New Year", () => {
+    const pair = ["src/num-format.ts", "src/expr.ts"];
+    const rules = ["src/lint/rules/**/*.ts"];
+    const analysis = ["src/analyze/**/*.ts"];
+    expect([20240228, 20240229, 20240301].map(rotation)).toEqual([analysis, pair, rules]);
+    expect([20261230, 20261231, 20270101, 20270102].map(rotation)).toEqual([pair, rules, analysis, pair]);
+    expect(() => rotation(20260229)).toThrow(/YYYYMMDD/);
+  });
+});
+
+it("each shipped planted fault names an existing rule and test file", () => {
+  const faults = JSON.parse(readFileSync("test/planted-faults.json", "utf8"));
+  expect(faults).toHaveLength(12);
+  for (const { file, rule, test } of faults) {
+    expect(readFileSync(file, "utf8"), file).toContain(`name: "${rule}"`);
+    expect(existsSync(test), test).toBe(true);
+  }
 });
 
 describe("allow-list", () => {
@@ -305,6 +325,242 @@ describe("classify (what one vitest run says about a mutant)", () => {
       status: "error",
       reason: "unhandled error outside any test",
     });
+  });
+
+  it("separates Vitest timeouts from kills and bounds the baseline failure message", () => {
+    const failure = (message: string) => {
+      const assertion = { status: "failed", title: "red", failureMessages: [message] };
+      return classify(1, { testResults: [file("failed", { assertionResults: [assertion] })] }, root);
+    };
+    for (const message of ["Test timed out in 5000ms.\nstack", "Error: STACK_TRACE_ERROR\n at a.test.ts"]) {
+      expect(failure(message)).toEqual({ status: "timeout", reason: "Vitest timeout in test/x.test.ts › red" });
+    }
+    expect(failure("assertion failed\nstack")).toMatchObject({ status: "fail", reason: "assertion failed" });
+    expect(failure("x".repeat(60_000)).reason).toHaveLength(240);
+  });
+});
+
+describe("rotation and planted faults in a throwaway checkout", { timeout: 10_000 }, () => {
+  const rule = "src/lint/rules/demo.ts";
+  const analysis = "src/analyze/demo.ts";
+  const pair = ["src/num-format.ts", "src/expr.ts"];
+  const table = "test/planted-faults.json";
+  const named = "test/z.test.ts";
+  const other = "test/y.test.ts";
+  const original = [
+    "// 中庭",
+    'const entry = { name: "demo", check() {',
+    "  const limit = 50;",
+    "  if (limit < 80) return [];",
+    '  return ["warning"];',
+    "} };",
+    "",
+  ].join("\r\n");
+  const first = {
+    rule: "demo",
+    file: rule,
+    operator: "double-threshold",
+    before: "const limit = 50;",
+    after: "const limit = 100;",
+    test: named,
+  };
+  const second = {
+    ...first,
+    operator: "return-empty",
+    before: "if (limit < 80) return [];",
+    after: "return [];",
+    test: other,
+  };
+  const faultArgs = ["--planted", "--report", "report.json"];
+  let root = "";
+  const read = () => readFileSync(join(root, rule));
+  const report = () => JSON.parse(readFileSync(join(root, "report.json"), "utf8"));
+  const write = (path: string, text: string) => writeFileSync(join(root, path), text);
+  const quiet = () => ({ root, env: {}, log: () => {} });
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), "archlang-rotation-"));
+    for (const dir of ["src/lint/rules", "src/analyze", "test"]) mkdirSync(join(root, dir), { recursive: true });
+    write(".gitattributes", "*.ts -text\n");
+    write(rule, original);
+    write(table, JSON.stringify([first, second]));
+    write(named, "");
+    write(other, "");
+    // 21 direct importers. Files y and z aren't even in the graph.
+    for (let i = 0; i < 21; i++) write(`test/d${i}.test.ts`, 'import "../src/lint/rules/demo.js";\n');
+    const lines = Array.from({ length: 42 }, (_, i) => `const x${i + 1} = 1 + 1;`);
+    write(pair[0]!, lines.slice(0, 21).join("\n"));
+    write(pair[1]!, lines.slice(21).join("\n"));
+    write(analysis, lines.join("\n"));
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: root });
+    git("init", "-q");
+    git("add", ".");
+    git("-c", "user.email=test@example.invalid", "-c", "user.name=test", "commit", "--no-gpg-sign", "-qm", "init");
+  });
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  it("keeps the original 40-site sample without rotation and replays each group without running tests", async () => {
+    const dry = async (...args: string[]) => {
+      const run = vi.fn();
+      expect(await main(["--dry-run", "--report", "report.json", "--seed", ...args], { ...quiet(), run })).toBe(0);
+      expect(run).not.toHaveBeenCalled();
+      return report();
+    };
+    const sample = await dry("20261229");
+    expect(sample).toMatchObject({ files: pair, sitesTotal: 42, timeoutSec: 180, budgetMinutes: 85 });
+    // The pre-rotation shuffle omits positions 13 and 29 of this ordered 42-site population.
+    const ids = Array.from({ length: 42 }, (_, i) => i + 1).filter((i) => i !== 13 && i !== 29);
+    expect(sample.results.map((s: Site) => s.before)).toEqual(ids.map((i) => `const x${i} = 1 + 1;`));
+    expect((await dry("20261230", "--rotate")).files).toEqual(pair);
+    expect((await dry("20261231", "--rotate")).files).toEqual([rule]);
+    const next = await dry("20270101", "--rotate");
+    expect(next).toMatchObject({ files: [analysis], timeoutSec: 180, budgetMinutes: 85 });
+    expect(next.results).toHaveLength(40);
+  });
+
+  it("attributes the first kill and flags each capped rule survivor only when related tests were omitted", async () => {
+    for (const cap of [20, 21]) {
+      const run = vi
+        .fn()
+        .mockResolvedValueOnce({ status: "pass" })
+        .mockResolvedValueOnce({ status: "fail", killer: "test/d0.test.ts › threshold" })
+        .mockResolvedValue({ status: "pass" });
+      const args = ["--rotate", "--seed", "20261231", "--report", "report.json"];
+      if (cap === 21) args.push("--max-tests", "21");
+      expect(await main(args, { ...quiet(), run })).toBe(0);
+      const r = report();
+      expect(r.tests[rule].list).toHaveLength(cap);
+      expect(r.byFile[rule]).toEqual({
+        killed: [{ site: 1, test: "test/d0.test.ts" }],
+        survived: [2, 3],
+        equivalent: [],
+      });
+      expect(r.results[0].coverageNote).toBeUndefined();
+      const md = markdown(r);
+      expect(md).toContain("killed: #1 by `test/d0.test.ts`. Survived: #2, #3.");
+      if (cap === 20) {
+        expect(r.results[1].coverageNote).toContain("nearest 20 of 21");
+        expect(md).toMatch(/\| 2 .*survived .*detecting test may be outside/);
+        expect(md).toMatch(/\| 3 .*survived .*detecting test may be outside/);
+      } else expect(md).not.toContain("detecting test may be outside");
+      expect(read()).toEqual(Buffer.from(original));
+    }
+  });
+
+  it("runs just the named file per fault with its own clean baseline and marks the exact miss", async () => {
+    const seen: [string[], string][] = [];
+    const run = async (tests: string[]) => {
+      seen.push([tests, read().toString()]);
+      return seen.length === 2 ? { status: "fail", killer: `${named} › limit` } : { status: "pass" };
+    };
+    expect(await main(faultArgs, { ...quiet(), run })).toBe(0);
+    expect(seen).toEqual([
+      [[named], original],
+      [[named], original.replace("50", "100")],
+      [[other], original],
+      [[other], original.replace("if (limit < 80) ", "")],
+    ]);
+    const r = report();
+    expect(r.results).toMatchObject([
+      { test: named, verdict: "killed", killer: `${named} › limit` },
+      { test: other, verdict: "survived", reason: `MISSED by ${other}` },
+    ]);
+    expect(markdown(r)).toContain(`survived (MISSED by ${other})`);
+    expect(read()).toEqual(Buffer.from(original));
+  });
+
+  it("never credits a failing baseline or a different test with a planted kill", async () => {
+    const run = vi
+      .fn()
+      .mockResolvedValueOnce({ status: "fail" })
+      .mockResolvedValueOnce({ status: "pass" })
+      .mockResolvedValueOnce({ status: "fail", killer: `${named} › unrelated` });
+    expect(await main(faultArgs, { ...quiet(), run })).toBe(0);
+    expect(report().results).toMatchObject([{ verdict: "skipped" }, { verdict: "error" }]);
+    expect(read()).toEqual(Buffer.from(original));
+  });
+
+  it("refuses ambiguous options and a stale edit before starting even the first baseline", async () => {
+    const run = vi.fn();
+    const options = [
+      ["--rotate", "--files", rule],
+      ["--rotate", "--planted"],
+      ["--planted", "--seed", "7"],
+      ["--planted", "--max-tests", "1"],
+      ["--rotate", "--seed", "20260229"],
+      ["--rotate", "--seed"],
+    ];
+    for (const args of options) expect(await main(args, { ...quiet(), run }), args.join(" ")).toBe(2);
+    try {
+      write(table, JSON.stringify([first, { ...second, before: "const gone = true;" }]));
+      expect(await main(faultArgs, { ...quiet(), run })).toBe(2);
+      write(table, JSON.stringify([first, { ...second, before: "limit < 80" }]));
+      expect(await main(faultArgs, { ...quiet(), run })).toBe(2);
+      expect(run).not.toHaveBeenCalled();
+      expect(read()).toEqual(Buffer.from(original));
+    } finally {
+      write(table, JSON.stringify([first, second]));
+    }
+  });
+
+  it("refuses a Vitest substring filter matching a second test in a workspace", async () => {
+    const shadow = "playground/test/z.test.ts";
+    mkdirSync(join(root, "playground/test"), { recursive: true });
+    write(shadow, "");
+    try {
+      const log = vi.fn();
+      const run = vi.fn();
+      expect(await main(faultArgs, { ...quiet(), log, run })).toBe(2);
+      expect(log).toHaveBeenCalledWith(expect.stringContaining(`also selects ${shadow}`));
+      expect(run).not.toHaveBeenCalled();
+    } finally {
+      rmSync(join(root, shadow));
+    }
+  });
+
+  it("does not overwrite a target with the report or an edit made while the baseline ran", async () => {
+    expect(await main(["--planted", "--dry-run", "--report", rule], quiet())).toBe(2);
+    expect(read()).toEqual(Buffer.from(original));
+    const updated = `${original}// newer change\r\n`;
+    const run = vi.fn(async () => {
+      write(rule, updated);
+      return { status: "pass" };
+    });
+    try {
+      await expect(main(faultArgs, { ...quiet(), run })).rejects.toThrow("changed since sampling");
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(read()).toEqual(Buffer.from(updated));
+    } finally {
+      write(rule, original);
+    }
+  });
+
+  it("restores the exact bytes on SIGTERM during a planted edit and keeps the interrupted report", () => {
+    const url = pathToFileURL(join(process.cwd(), "scripts/mutants.mjs")).href;
+    const body = `
+      import { main } from ${JSON.stringify(url)};
+      import { copyFileSync } from "node:fs";
+      let baseline = true;
+      await main(${JSON.stringify(faultArgs)}, {
+        env: {},
+        run: async () => {
+          if (baseline) { baseline = false; return { status: "pass" }; }
+          copyFileSync("${rule}", "observed");
+          // Windows terminates the process outright on kill. Exercise the same JS handler there.
+          if (process.platform === "win32") process.emit("SIGTERM");
+          else process.kill(process.pid, "SIGTERM");
+          return new Promise(() => setTimeout(() => process.exit(3), 2000));
+        },
+      });
+    `;
+    const child = spawnSync(process.execPath, ["--input-type=module", "-e", body], {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 8000,
+    });
+    expect(child.status, child.stderr).toBe(130);
+    expect(readFileSync(join(root, "observed"))).toEqual(Buffer.from(original.replace("50", "100")));
+    expect(read()).toEqual(Buffer.from(original));
+    expect(report()).toMatchObject({ final: false, results: [{ verdict: "interrupted" }, { verdict: "not run" }] });
   });
 });
 

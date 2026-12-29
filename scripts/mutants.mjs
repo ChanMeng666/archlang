@@ -53,13 +53,22 @@
  * to start on a dirty one rather than risk mixing its bytes into real work).
  */
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
 import { parseArgs } from "node:util";
-import { nearestTests, selectionInputs } from "./nearest-tests.mjs";
+import ts from "typescript";
+import { gitPaths, isTest, nearestTests, selectionInputs } from "./nearest-tests.mjs";
 
 export const DEFAULT_FILES = ["src/num-format.ts", "src/expr.ts"];
 export const OPERATORS = ["boundary", "sign", "negation", "equality", "early-return", "constant"];
@@ -220,6 +229,18 @@ const FAULTS = ["double-threshold", "omit-host", "return-empty"];
 function readPlanted(root) {
   const rows = JSON.parse(readFileSync(join(root, PLANTED), "utf8"));
   if (!Array.isArray(rows) || !rows.length) throw new Error(`${PLANTED} needs a non-empty array`);
+  // Vitest's positional filters are case-insensitive substrings. A workspace with a test
+  // of the same name would otherwise run too and could take credit for the kill.
+  const tests = gitPaths(
+    root,
+    "ls-files",
+    "-z",
+    "--cached",
+    "--others",
+    "--exclude-standard",
+    "--",
+    "*.test.ts",
+  ).filter(isTest);
   for (const [i, row] of rows.entries()) {
     const { file, rule, test, operator, before, after } = row ?? {};
     if (
@@ -232,6 +253,9 @@ function readPlanted(root) {
       !lstatSync(join(root, test)).isFile()
     )
       throw new Error(`invalid ${PLANTED} row ${i + 1}`);
+    const filter = test.toLowerCase();
+    const other = tests.find((f) => f !== test && f.toLowerCase().includes(filter));
+    if (other) throw new Error(`${PLANTED}: the filter ${test} also selects ${other}`);
   }
   return rows;
 }
@@ -303,7 +327,7 @@ const NO_COMPILE = /Transform failed|SyntaxError|Unexpected token|ERROR: Expecte
  * wrote none). A failed test is a kill. A test file that failed to load is a kill too, unless it
  * failed because the mutant does not compile: that, and a red exit with no failed test or file (an
  * unhandled error), is `error`, never a kill: no test detected anything.
- * @returns {{ status: "pass"|"fail"|"error", killer?: string, reason?: string }}
+ * @returns {{ status: "pass"|"fail"|"error"|"timeout", killer?: string, reason?: string }}
  */
 export function classify(code, report, root = process.cwd()) {
   if (code === 0) return { status: "pass" };
@@ -311,7 +335,16 @@ export function classify(code, report, root = process.cwd()) {
   const rel = (f) => relative(root, f.name ?? "").replace(/\\/g, "/");
   for (const f of report.testResults ?? []) {
     const a = (f.assertionResults ?? []).find((x) => x.status === "failed");
-    if (a) return { status: "fail", killer: `${rel(f)} › ${a.fullName ?? a.title}` };
+    if (a) {
+      // The temporary Vitest report goes away. Keep enough to diagnose a red baseline.
+      const reason = a.failureMessages?.[0]?.slice(0, 240).split("\n", 1)[0];
+      // Vitest 3's makeTimeoutError reuses the registration stack. Its JSON reporter
+      // prints that stack instead of the timeout message. Neither proves a kill.
+      if (reason === "Error: STACK_TRACE_ERROR" || /^(?:Error: )?(?:Test|Hook) timed out in \d+ms/.test(reason ?? "")) {
+        return { status: "timeout", reason: `Vitest timeout in ${rel(f)} › ${a.fullName ?? a.title}` };
+      }
+      return { status: "fail", killer: `${rel(f)} › ${a.fullName ?? a.title}`, ...(reason ? { reason } : {}) };
+    }
   }
   for (const f of report.testResults ?? []) {
     if (f.status !== "failed") continue;
@@ -485,9 +518,9 @@ function groupResults(results) {
 export function markdown(r) {
   const c = r.counts;
   const title = r.planted ? "Planted faults" : "Sampled mutants";
-  const mode = r.dryRun ? " — dry run" : " (report-only, never gates)";
-  const seed = r.planted ? "" : ` — seed ${r.seed}`;
-  const head = `## ${title}${mode}${seed}${r.final ? "" : " — IN PROGRESS"}`;
+  const head = r.dryRun
+    ? `## ${title} — dry run${r.planted ? "" : ` (seed ${r.seed})`}`
+    : `## ${title} (report-only, never gates)${r.planted ? "" : ` — seed ${r.seed}`}${r.final ? "" : " — IN PROGRESS"}`;
   const extra = [
     c.budget ? `${c.budget} not run (the ${r.budgetMinutes}-minute budget ran out)` : "",
     c.interrupted ? `${c.interrupted} interrupted` : "",
@@ -509,7 +542,7 @@ export function markdown(r) {
       `${x.verdict}${x.reason ? ` (${cell(x.reason)})` : ""}${note} | ${x.killer ? cell(x.killer) : ""} | ${x.seconds ?? ""} |`
     );
   });
-  const groups = Object.entries(r.byFile ?? groupResults(r.results)).map(([file, g]) => {
+  const groups = Object.entries(r.byFile ?? {}).map(([file, g]) => {
     const kills = g.killed.map(({ site, test }) => `#${site} by \`${cell(test ?? "unknown")}\``);
     const numbers = (ids) => ids.map((i) => `#${i}`).join(", ");
     return (
@@ -678,6 +711,18 @@ export async function main(argv, deps = {}) {
   if (files.length === 0) return refuse("--files matched nothing");
   for (const f of files) if (!existsSync(join(root, f))) return refuse(`no such file: ${f}`);
 
+  // A final report written over a restored target would undo the restore, even through a link.
+  const summaryPath = dryRun ? undefined : env.GITHUB_STEP_SUMMARY;
+  if (reportPath === "") return refuse("--report needs a path");
+  for (const dest of [reportPath && resolve(root, reportPath), summaryPath]) {
+    if (!dest || !existsSync(dest)) continue;
+    const out = statSync(dest);
+    for (const file of files) {
+      const src = statSync(join(root, file));
+      if (out.dev === src.dev && out.ino === src.ino) return refuse(`report would overwrite ${file}`);
+    }
+  }
+
   let allow = [];
   const allowFile = resolve(root, allowPath);
   if (!faults && existsSync(allowFile)) {
@@ -738,12 +783,12 @@ export async function main(argv, deps = {}) {
       counts,
       score,
       tests,
-      byFile: groupResults(results),
+      byFile: dryRun ? undefined : groupResults(results),
       results: results.map(({ start, end, ...r }) => r),
       staleAllow,
     };
     const md = markdown(report);
-    if (env.GITHUB_STEP_SUMMARY && !dryRun) writeFileSync(env.GITHUB_STEP_SUMMARY, `${md}\n`);
+    if (summaryPath) writeFileSync(summaryPath, `${md}\n`);
     if (reportPath) writeFileSync(resolve(root, reportPath), `${JSON.stringify(report, null, 2)}\n`);
     return md;
   };
@@ -784,7 +829,7 @@ export async function main(argv, deps = {}) {
       }
       if (t.baseline.status !== "pass") {
         row.verdict = "skipped";
-        row.reason = `baseline ${t.baseline.status}`;
+        row.reason = `baseline ${t.baseline.status}${t.baseline.reason ? `: ${t.baseline.reason}` : ""}`;
         continue;
       }
       const path = join(root, row.file);
@@ -793,6 +838,7 @@ export async function main(argv, deps = {}) {
       guardExit();
       row.verdict = "running";
       try {
+        if (!readFileSync(path).equals(bytes)) throw new Error(`${row.file} changed since sampling`);
         pending = { path, bytes };
         writeFileSync(path, applySite(bytes.toString("utf8"), row));
         res = await run(t.list, timeout);

@@ -24,12 +24,12 @@
     "test": "test/lint-stair-riser-too-high.test.ts"
   },
   {
-    "rule": "accessible-wc-side-wall",
-    "file": "src/lint/rules/clearances.ts",
+    "rule": "roof-conflict",
+    "file": "src/lint/rules/roof-conflict.ts",
     "operator": "double-threshold",
-    "before": "if (far !== null && m.half + far.measured <= max + VERTEX_EPS) continue;",
-    "after": "if (far !== null && m.half + far.measured <= 2 * max + VERTEX_EPS) continue;",
-    "test": "test/lint-accessible-wc-side-wall.test.ts"
+    "before": "return Math.abs(u - v) > VERTEX_EPS + roundoff;",
+    "after": "return Math.abs(u - v) > 2 * VERTEX_EPS + roundoff;",
+    "test": "test/lint-roof-conflict.test.ts"
   },
   {
     "rule": "door-clearance",
@@ -44,8 +44,8 @@
     "file": "src/lint/rules/opening-head.ts",
     "operator": "omit-host",
     "before": "if (head === undefined || !host || !(w > 0)) return undefined;",
-    "after": "if (head === undefined || !host || host.category === \"partition\" || !(w > 0)) return undefined;",
-    "test": "test/lint-opening-head-slope.test.ts"
+    "after": "if (head === undefined || !host || host.category === \"exterior\" || !(w > 0)) return undefined;",
+    "test": "test/door-landing-checks.test.ts"
   },
   {
     "rule": "opening-longer-than-wall",
