@@ -29,6 +29,7 @@ import { resolve as resolvePlan, resolveAll } from "../src/resolve-full.js";
 import { codes } from "./helpers/diag.js";
 import { describe as suite, expect, it } from "vitest";
 import {
+  applyFixes,
   buildManifest,
   CASED_OPENING_HEAD,
   compile,
@@ -319,6 +320,19 @@ suite("datum — the three refusals, each beside the plan that does not raise it
     const d = compile(at, { noCache: true }).diagnostics.find((x) => x.code === "E_SILL_ABOVE_HEAD");
     expect(at.slice(d!.fixes![0]!.edits[0]!.span.start, d!.fixes![0]!.edits[0]!.span.end)).toBe("sill 2100");
   });
+
+  it.each(["0.0000001", "0.0000000123456789", "0.000001", "0.0004", "0." + "0".repeat(323) + "5"])(
+    "writes a legal, exact head for height %s (RM9.770)",
+    (height) => {
+      const src = plan(`height ${height}\ndoor at (0,0) width 800 head 1`);
+      const d = compile(src).diagnostics.find((d) => d.code === "E_OPENING_ABOVE_WALL")!;
+      const { output, applied } = applyFixes(src, d.fixes!);
+      expect(applied).toHaveLength(1);
+      expect(output).toBe(src.replace("head 1", `head ${height}`));
+      expect(compile(output).diagnostics.map((d) => d.code)).toEqual(["W_EMPTY_PLAN"]);
+      expect(ir(output).elements.find((e) => e.kind === "door")).toMatchObject({ head: Number(height) });
+    },
+  );
 
   it("E_OPENING_ABOVE_WALL is measured against the HOST wall, not the storey", () => {
     // A 2400 head is fine in a 3000 storey and refused in a 2200 parapet — which is the
