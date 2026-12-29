@@ -20,7 +20,10 @@ export function nearby(boxes: GridBox[]): (q: GridBox) => number[] {
     }
     const size = 2 ** Math.ceil(Math.log2(Math.max(1, b.maxX - b.minX, b.maxY - b.minY)));
     let grid = grids.get(size);
-    if (!grid) grids.set(size, (grid = new GridIndex(size)));
+    if (!grid) {
+      grid = new GridIndex(size);
+      grids.set(size, grid);
+    }
     grid.insert(b, i);
   });
   return (q) => {

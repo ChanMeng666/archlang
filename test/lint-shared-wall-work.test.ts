@@ -101,7 +101,10 @@ function measure(n: number) {
 const readings = new Map<number, ReturnType<typeof measure>>();
 function reading(n: number) {
   let r = readings.get(n);
-  if (!r) readings.set(n, (r = measure(n)));
+  if (!r) {
+    r = measure(n);
+    readings.set(n, r);
+  }
   return r;
 }
 
