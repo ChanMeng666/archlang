@@ -104,6 +104,49 @@ it.each(["lint", "validate", "compile"])("%s never hides a miss, a correctness w
   }
 });
 
+it("never suggests a prefix inside a strip and keeps looking for a standalone target", async () => {
+  const strip = "strip right at (0,0) gap 0 height 2000 { room id=a size 1500 }";
+  const r = await runArch(["lint", "-"], { input: bare.replace(room, strip) });
+  expect(r.status).toBe(0);
+  expect(r.stderr).toMatch(/^1 warning in 1 code: W_ROOM_TOO_SMALL ×1/);
+  expect(r.stderr).toContain("warning[W_ROOM_TOO_SMALL]");
+  expect(tips(r.stderr)).toEqual([]);
+
+  const input = mixed.replace(prefix, "").replace(room, strip);
+  const both = await runArch(["lint", "-"], { input });
+  expect(both.status).toBe(0);
+  expect(both.stderr).toContain(total);
+  expect(tips(both.stderr)).toEqual([`expect ${code} reason "Explain why"`]);
+});
+
+it("keeps the second overlap visible without suggesting a second prefix on the same sofa", async () => {
+  const input = `plan "Sofas" {
+  furniture id=a sofa at (0,0) size 2000x800
+  furniture id=b sofa at (2400,0) size 2000x800
+  expect W_FURNITURE_OVERLAP reason "Shared seat"
+  furniture id=c sofa at (1200,0) size 2000x800
+}`;
+  for (const flags of [[], ["--hide-expected"]]) {
+    const r = await runArch(["lint", "-", "--strict", ...flags], { input });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toMatch(/^2 warnings in 1 code: W_FURNITURE_OVERLAP ×2/);
+    expect(r.stderr.match(/^warning\[W_FURNITURE_OVERLAP\]:/gm)).toHaveLength(1);
+    expect(r.stderr).toContain("furniture id=c");
+    expect(r.stderr).toContain(flags.length ? footer : "warning[W_FURNITURE_OVERLAP] (expected)");
+    expect(tips(r.stderr)).toEqual([]);
+  }
+});
+
+it("respects an existing prefix even when its own warning is outside the display filter", async () => {
+  const input = single.replace(code, "W_ALIAS_MATCH");
+  const r = await runArch(["lint", "-", "--code", code], { input });
+  expect(r.status).toBe(0);
+  expect(r.stderr).toContain("W_EXPECT_UNFULFILLED");
+  expect(r.stderr).not.toContain("warning[W_EXPECT_UNFULFILLED]");
+  expect(r.stderr).toContain("warning[W_ROOM_TOO_SMALL]");
+  expect(tips(r.stderr)).toEqual([]);
+});
+
 it("offers one complete line for the first eligible warning and accepts it verbatim", async () => {
   const input = mixed.replace(prefix, "");
   const r = await runArch(["lint", "-"], { input });
@@ -111,10 +154,10 @@ it("offers one complete line for the first eligible warning and accepts it verba
   const lines = tips(r.stderr);
   expect(lines).toHaveLength(1);
   const tip = lines[0]!;
-  expect(tip).toMatch(/^expect W_ROOM_TOO_SMALL reason "[^"]+"/);
+  expect(tip).toMatch(/^expect W_ROOM_TOO_SMALL reason "[^"]+"$/);
   expect(r.stderr.endsWith(`${tip}\n`)).toBe(true);
-  for (const size of ["1500", "1600"]) {
-    const pasted = bare.replace(room, `${tip}\n  ${room}`).replace("1500", size);
+  const marked = bare.replace(room, `${tip}\n  ${room}`);
+  for (const pasted of [marked, marked.replace("1500", "1600"), marked.replaceAll("\n", " ")]) {
     const compiled = await runArch(["compile", "-", "--strict", "--json"], { input: pasted });
     expect(compiled.status).toBe(0);
     expect(JSON.parse(compiled.stdout).diagnostics).toMatchObject([{ code, expectation: { span: expect.any(Array) } }]);

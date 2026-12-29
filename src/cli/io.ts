@@ -665,7 +665,7 @@ export function emitDiagnosticsHuman(
   for (const d of diags) {
     io.stderr.write(`${format(d)}${catalogFixLine(d)}\n\n`);
     if (suggestExpectation && d.severity === "warning" && !d.expectation && d.code)
-      example ??= expectationExample(d.code);
+      example ??= expectationExample(d.code, d);
   }
   return example;
 }

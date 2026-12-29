@@ -1310,6 +1310,12 @@ describe("RM9.53 — Problems lists what `archlang validate` lists", () => {
     expect(got.every((d) => d.severity === DiagnosticSeverity.Warning && String(d.code).startsWith("W_"))).toBe(true);
   });
 
+  it("keeps an unfulfilled expect prefix at Warning severity", () => {
+    const text = 'plan "P" { expect W_ROOM_TOO_SMALL reason "Meter cupboard" room at (0,0) size 5000x3000 }';
+    const miss = h.diagnostics(text).find((d) => d.code === "W_EXPECT_UNFULFILLED");
+    expect(miss?.severity).toBe(DiagnosticSeverity.Warning);
+  });
+
   it("`lint: false` (the setting off) leaves only the compile's diagnostics", () => {
     expect(h.diagnostics(UNREACHED, undefined, { lint: false })).toEqual([]);
     const lint = (() => {

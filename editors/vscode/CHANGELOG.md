@@ -16,8 +16,9 @@ are documented here. The format is based on
 
 ### Changed
 
-- A warning matched by `expect` now appears as an **Expected** hint with its reason.
-  The language server offers no quick fix for that hint.
+- A warning matched by `expect` now appears as an **Expected** hint. Hover over the dots
+  in the editor to read the reason. The Problems panel omits hints, and the language
+  server offers no quick fix for them. An unfulfilled prefix still appears as a warning.
 
 ## [0.69.0] - 2026-12-28
 

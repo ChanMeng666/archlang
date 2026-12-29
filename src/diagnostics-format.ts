@@ -6,13 +6,18 @@ import { lineStartsOf, offsetToLineCol } from "./diagnostics.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { ECHO_NAME_MAX, echoName } from "./element-name.js";
 import { lex, type Token } from "./lexer.js";
-import { expectationTargets } from "./expectation-targets.js";
+import { canAddExpectation, expectationTargets } from "./expectation-targets.js";
+import { ownerOfSpan } from "./diagnostic-owner.js";
 
-/** A whole pasteable line. Only the parser's closed vocabulary reaches the example. */
-export function expectationExample(code: string): string | undefined {
+/** Lint offers only the prefix, safe to paste on the same line as the element.
+ * Explain has no plan and describes the allowed kinds for the code in general. */
+export function expectationExample(code: string, finding?: Diagnostic): string | undefined {
   const targets = expectationTargets(code);
-  if (!targets) return undefined;
-  return `expect ${code} reason "Explain why"  # If intentional, use as the only prefix on the flagged standalone ${targets.join(" or ")}.`;
+  if (!targets || (finding && !canAddExpectation(targets, ownerOfSpan(finding.span)))) return;
+  const prefix = `expect ${code} reason "Explain why"`;
+  return finding
+    ? prefix
+    : `${prefix}  # If intentional, use as the only prefix on the flagged standalone ${targets.join(" or ")}.`;
 }
 
 /** Display only. Count matches in the requested slice, never in a different stage or filter. */

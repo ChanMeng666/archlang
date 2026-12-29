@@ -3048,8 +3048,10 @@ door whose open leaf blocks the other doorway, whichever door was written first.
 The first matching warning stays in the report by default. Its `expectation.span` points back
 to the prefix. Strict checks and `next` skip it. Scores and evaluation still count it.
 
-When `archlang lint` lists a warning you can expect, it prints one example at the end.
-Copy the line above the flagged element and replace the sample reason with your own.
+For the first listed warning on a standalone element that can still take an `expect`
+prefix, `archlang lint` prints one example at the end. If the warning is intentional,
+paste the example just before the element, on the same line or the line above it,
+and replace the sample reason with your own.
 Check `archlang explain W_ROOM_TOO_SMALL` or the [error catalogue](error-codes.md)
 to see which statements can take a particular code.
 
