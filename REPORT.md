@@ -2,9 +2,9 @@
 
 Base `10a7d3bc9083014d91edd401111dfebcfe036de6`, Linux, Node 24.22.3. Tests use the built npm stdio server and the checkout's CLI dispatcher. No Worker, network requests from the tools, or URL visits. All paths below are relative to the repository root. Commands use `archlang` to mean `node dist/cli.js`. JSON excerpts show only the relevant fields.
 
-Run `npm ci --no-audit --no-fund`, `npm run build` and `npm run build --workspace packages/mcp`. Then run the scripts below. The shared matrix contains **58 distinct source strings, 3 with confirmed findings** in the targeted calls below (`entrance`, `single`, `empty`). That is a count of tested witnesses, not an incidence estimate. The topic lookup takes no drawing. There are 34 fixed cases including zero bytes, whitespace, a valid empty plan, parse and resolution errors, overlap, expectations, imports, loops, CRLF with a BOM, and storeys. Another 24 rectangles or pairs use an LCG seeded with 36. Repeated calls, controls and edits produced from the inputs do not add drawings.
+Run `npm ci --no-audit --no-fund`, `npm run build` and `npm run build --workspace packages/mcp`. Then run the scripts below. **64 distinct source strings, 7 with confirmed findings** in the targeted calls below. The shared matrix covers 60 (`entrance`, `single`, `empty`, `unassigned` and `assigned` are witnesses). Four comment-padded variants exercise byte boundaries, of which two expose the documentation gap C3. These counts include malformed and zero-byte input, exclude source-free calls, and measure tested witnesses rather than incidence. There are 36 fixed cases including zero bytes, whitespace, a valid empty plan, parse and resolution errors, overlap, expectations, imports, loops, CRLF with a BOM, and storeys. Another 24 rectangles or pairs use an LCG seeded with 36. Repeated calls, controls and edits produced from the inputs do not add drawings.
 
-- `node --import tsx report/matrix.mjs --details` makes 1,433 calls and 1,476 CLI runs. It runs all 16 source tools on every input and checks the two source-free tools separately against all 342 catalogue codes and 37 topics. It also reads the topic resources and the six context resources locally. All code entries and topic responses matched. Nine proposed openings and one loop compiled after insertion. All successful default SVG pages matched CLI bytes. The 24 generated first-room areas matched width × depth ÷ 1,000,000.
+- `node --import tsx report/matrix.mjs --details` makes 1,469 calls and 1,514 CLI runs. It runs all 16 source tools on every input and checks the two source-free tools separately against all 342 catalogue codes and 37 topics. It also reads the topic resources and the six context resources locally. All code entries and topic responses matched. Nine proposed openings and one loop compiled after insertion. All successful default SVG pages matched CLI bytes. The 24 generated first-room areas matched width × depth ÷ 1,000,000.
 - `node --import tsx report/guards.mjs` checks graph results, misspellings and scoring. `node --import tsx report/contracts.mjs` checks optional fields and format behavior. The scripts compare decoded results, verify input and rewrite hashes, collect CLI exit codes and search replies for path markers without printing any paths. No local path surfaced in this normal installation.
 - `report/local.mjs` starts `node packages/mcp/dist/server.js` via the SDK. It calls `runCli` with captured streams, stdin or a private temporary file under `report/` removed on exit. The matrix prints one-sided fields and deltas. It compares common diagnostic fields including code, location, hint and fix after removing CLI stage labels. It skips CLI delivery metadata, diff and summary, checks output pages separately and uses `--dry-run` for `finish` and `fix`.
 
@@ -47,6 +47,24 @@ Expected an argument refusal or a visible unknown-key warning. [The repository's
 
 Location — `packages/mcp/src/tools.ts` → `registerTools` uses raw shapes. The SDK's `objectFromShape` and `McpServer.validateToolInput` strip the key before the handler runs. CLI `src/cli/run.ts` → `dispatch` checks unknown flags. No matching card found. RM9.548 addresses unknown keys **inside** Plan JSON and two simultaneous source arguments.
 
+### P2 · G3 · A partial fixture schedule claims to cover the whole storey
+
+Run `node --import tsx report/schedules.mjs`. Minimal `plan.arch`
+
+```arch
+plan "P" { room id=a at (0,0) size 3000x3000 furniture wc at (500,500) schedule fixtures }
+```
+
+Compare `describe({source,select:"schedule_fixtures"})` with the same call plus `room:"a"`. Run `archlang describe plan.arch --select schedule_fixtures --json` with and without `--room a`. The whole list is `[{"family":"wc","count":1}]` on both. Both filtered lists are empty. CLI exits 0. Only MCP adds this scope information
+
+```json
+{"schedule_fixtures":[],"scope":{"omitted":{"diagnostics":0},"not_narrowed":["schedule_fixtures"]}}
+```
+
+The one WC has no declared owner, so the filtered list is correct per the [fixture schedule rules](docs/language-reference.md#L4594). The [MCP room contract](packages/mcp/README.md#one-room-of-a-plan) says “`scope.omitted` counts the rows `room` left out of each list” and “`scope.not_narrowed` names what still covers the whole storey or plan.” Expect `omitted.schedule_fixtures:1` (one row minus zero), with this list absent from `not_narrowed`. The second witness adds room `b` and places the WC explicitly in it. Filtering to `a` still presents a partial schedule as complete.
+
+Location — `src/describe/select-rooms.ts` → `describeRooms` filters the rows. `packages/mcp/src/tools.ts` → `narrowed` uses `ROOM_LISTS`, which omits this list. No matching card found. AF33 shipped room scope and RM4.2 later added fixture schedules.
+
 ### P3 · C1 · Accessibility silently has no effect on two formats
 
 Run `node --import tsx report/contracts.mjs`. The minimal `plan.arch` used for both formats is
@@ -66,6 +84,29 @@ Location — `packages/mcp/src/tools.ts`, `registerTools` → `compile`, checks 
 Run `node --import tsx report/contracts.mjs`. There is no `.arch` argument. Call `reference({"topics":["zzzzz"]})` and `archlang context --for zzzzz --json`. Both give `{"ok":false,"reason":"unknown","unknown":[{"topic":"zzzzz"}]}`, 37 available topics and a hint listing them. CLI exits 3. The control `dooor` gets `{"topic":"dooor","did_you_mean":"door"}`.
 
 The tool promises “the nearest spelling in `unknown[].did_you_mean`” and the [README](packages/mcp/README.md#tools) says “every topic and the nearest spelling.” Expect the description to mark that key optional, as the CLI help says “suggest close matches.” A caller cannot index it unconditionally. `packages/mcp/src/tools.ts` → `registerTools` → `reference` forwards `src/spec-reference.ts` → `lookupReference`, which omits the key when `closest` returns null. No matching card found. RM9.194 already covers the related wording about counting **distinct** topics. Nine copies of `room` correctly count as one.
+
+### P3 · C3 · The tool descriptions omit the preflight refusal shape
+
+Run `node --import tsx report/limits.mjs`. For each boundary start with C1's one-room source and append ` #庭` and ASCII spaces to reach the stated UTF-8 length. The script's `padded(n)` constructs the exact `.arch` without changing the drawing. No large file is checked in.
+
+- At 4,194,305 bytes, `fmt({source})` returns `{"ok":false,"error_kind":"arguments","argument":"source"}` with `E_INPUT_TOO_LARGE`, `error` and `source_hash`. No `parsed`, `refusal`, `formatted`, `changed` or `output_hash`. The `fmt` tool says “On refusal, `ok` and `parsed` are false, `error_kind` is \"source\", `formatted` holds the unchanged input”. That describes formatter refusals only. `archlang fmt large.arch --json` exits 0 and formats the same input.
+- At 1,048,577 bytes, `link({source})` and `archlang link large.arch --json` return `ok:false`, `error_kind:"arguments"`, `E_INPUT_TOO_LARGE` and no URLs. CLI exits 2. At 1,048,576 bytes both succeed and report `bytes:1091`. The tool's “A plan that does not compile still gets links” and its environment-failure caveat omit this lower limit. The [README](packages/mcp/README.md#tools) explicitly documents both caps. Its general statement “Every tool's description says which of these it returns” does not hold here.
+
+Expect the tool descriptions to distinguish input refusals from normal source failures and to name the lower share limit. Keep the actual caps and short errors. Location — `packages/mcp/src/tools.ts` → `registerTools`, `hashingGuarded`, `oversizePlan` and `link`. CLI counterparts — `cmdFmt` and `cmdLink`. RM9.159 and RM9.643 cover enforcement, which works. No matching card found for the descriptions.
+
+All 16 source tools returned `E_INPUT_TOO_LARGE` for the 4 MiB + 1 input. At this size 14 CLI counterparts exited 0, `edit` exited 2 with its independent `step-limit` and `link` exited 2. `compile` accepted exactly 4 MiB both as text and compact Plan JSON, and refused the next byte. Oversized `impact.against` was named correctly. A succeeding call on the same connection worked.
+
+### P3 · C4 · A missing local link module puts installation paths in the reply
+
+Run `node report/missing-link.mjs` with Node 22.15+ on Linux. It tests the built server in memory. A process-local resolution hook makes just the optional `./link` import resolve to a missing sibling. No installed files move. Minimal input is `plan "P" {}`. A normal `archlang link plan.arch --json` and the unmodified server succeed for this source. The simulated broken installation gives `{"ok":false,"error_kind":"environment"}` with this error excerpt (root redacted)
+
+```text
+link could not load @chanmeng666/archlang/link; the core install looks incomplete, reinstall it (Cannot find module '<root>/packages/mcp/dist/absent-link.js' imported from <root>/packages/mcp/dist/server.js)
+```
+
+The script prints only `localPath: true, importer: true`. There are zero paths in the input. For the requested local path check, the expected number in the result is zero. The package name and reinstall advice suffice. The README promises the failure category, without a path-redaction guarantee. This is limited to an installation failure on the local shim. No ordinary call reproduced it.
+
+Location — `packages/mcp/src/server.ts` → `loadPlanLinks` includes the first line of Node's `ERR_MODULE_NOT_FOUND` verbatim. The `link` handler in `packages/mcp/src/tools.ts` forwards it. The missing-module test in `packages/mcp/test/tools.test.ts` even expects a path. No matching card found. RM9.18 covers failure categories. The simulated fault reuses `empty` and adds no drawing to the count.
 
 ## Observed differences without a confirmed MCP defect
 

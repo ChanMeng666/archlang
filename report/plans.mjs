@@ -40,6 +40,8 @@ export const variants = {
   import: plan('import "absent.arch" as unit'),
   cycle: plan("for i in 0..3 { room at (i * 3000,0) size 3000x3000 }"),
   site: plan("site { street north } " + a),
+  unassigned: plan(a + " furniture wc at (500,500) schedule fixtures"),
+  assigned: plan(two + " furniture wc in b centered schedule fixtures"),
   circle: plan("room id=a circle at (0,0) radius 2000"),
 };
 const seed = 36;
