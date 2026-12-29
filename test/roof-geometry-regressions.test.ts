@@ -44,7 +44,10 @@ it.each([
   [1000, 56, 5],
 ] as const)("agrees with dense sampling on both arms, left offset %i mm, starting at %i", (left, start, unsafe) => {
   let seed = 749;
-  const pick = (n: number) => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % n;
+  const pick = (n: number) => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed % n;
+  };
   for (let i = 0; i < 5 * start; i++) pick(1);
   let refused = 0;
   for (let i = 0; i < 8; i++) {
