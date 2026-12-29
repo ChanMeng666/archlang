@@ -1,6 +1,6 @@
 /** Machine edits must be safe on their own, before the CLI's pass guard runs. */
 import { describe, expect, it } from "vitest";
-import { applyFixes, compile, lint } from "../src/index.js";
+import { applyFixes, compile, lint, makeVirtualWorld } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
 
 const plan = (body: string) => `plan "P" {\n${body}\n}`;
@@ -98,5 +98,41 @@ room id=a at (4000,0) size 4000x3000${suffix ? "" : typo}`);
       expect(report.unresolved).toEqual(["E_DUP_ID"]);
       expect(report.diff).toContain("uses bedroom");
     }
+  });
+});
+
+describe("comments in machine edits", () => {
+  const room = "room at (0,0) size 4000x3000";
+  const mark = "# 保留 #  ";
+  it.each([
+    ["W_DIM_INSIDE", `${room}\ndim (0,0)->(4000,0) |offset 500`],
+    ["E_HEIGHT_RANGE", "height |0"],
+    ["E_OPENING_ABOVE_WALL", `${wall(3000)}\nwindow on w at 2000 width 900 head |4500`],
+    ["E_ATTACH_POS_RANGE", `${wall(3000)}\ndoor on w at |5100 width 900`],
+    ["W_POCKET_RUN", `${wall(3000)}\ndoor pocket on w at 3150 width 800 slide |right`],
+  ])("protects a comment inside %s, keeping edits without it", (code, body) => {
+    const bare = plan(body.replaceAll("|", ""));
+    const fixes = machine(bare);
+    expect(fixes).toHaveLength(1);
+    const fixed = applyFixes(bare, fixes).output;
+    expect(errors(fixed)).toEqual([]);
+    expect(lint(fixed).map((d) => d.code)).not.toContain(code);
+    for (const eol of ["\n", "\r\n", "\r"]) {
+      const src = plan(body.replaceAll("|", mark + "\n" + mark + "\n")).replaceAll("\n", eol);
+      expect([...compile(src).diagnostics, ...lint(src)].map((d) => d.code)).toContain(code);
+      expect(applyFixes(src, machine(src)).output).toBe(src);
+    }
+  });
+
+  it("keeps comments outside an edit and protects a module using its own offsets", () => {
+    const src = plan(`${wall(4000)}\ndoor on w at 4200 width 800 # keep\nhead 3500`);
+    expect(applyFixes(src, machine(src)).output).toBe(src.replace("4200", "3600"));
+    const input = plan('import "lib.arch": part\npart()');
+    const world = makeVirtualWorld({
+      "lib.arch": plan(`component part() {\n${room}\ndim (0,0)->(4000,0) # keep\noffset 500\n}`),
+    });
+    const d = lint(input, { world }).find((d) => d.code === "W_DIM_INSIDE");
+    expect(d?.file).toBe("lib.arch");
+    expect(d?.fixes).toBeUndefined();
   });
 });

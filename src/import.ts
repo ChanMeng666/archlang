@@ -212,10 +212,54 @@ function reportMarksLeftOut(
   }
 }
 
+/** Source trivia belongs to the file that provided the statement. Keep the
+ * linker's existing index beside the linked plan, off the memoised parse tree. */
+const modulesOf = new WeakMap<PlanNode, ReadonlyMap<string, Module | null>>();
+
+/** A machine replacement must not erase a comment. Search the lexer's ordered
+ * spans (a quoted # is ordinary text). A diagnostic can be shared with a stage
+ * memo, so replace it only in the outgoing list and keep lint provenance. */
+export function protectComments(
+  plan: PlanNode | undefined,
+  diagnostics: Diagnostic[],
+  carry?: (from: Diagnostic, to: Diagnostic) => Diagnostic,
+): void {
+  if (!plan) return;
+  const modules = modulesOf.get(plan);
+  if (!plan.comments?.length && !modules) return;
+  for (let i = 0; i < diagnostics.length; i++) {
+    const d = diagnostics[i]!;
+    if (!d.fixes) continue;
+    const comments = d.file === undefined ? plan.comments : modules?.get(d.file)?.comments;
+    if (!comments?.length) continue;
+    if (
+      !d.fixes.some(
+        (f) =>
+          f.applicability === "machine-applicable" &&
+          f.edits.some(({ span: { start, end } }) => {
+            if (start === end) return false;
+            let lo = 0;
+            let hi = comments.length;
+            while (lo < hi) {
+              const mid = (lo + hi) >>> 1;
+              if (comments[mid]!.span.end <= start) lo = mid + 1;
+              else hi = mid;
+            }
+            return lo < comments.length && comments[lo]!.span.start < end;
+          }),
+      )
+    )
+      continue;
+    const { fixes: _removed, ...rest } = d;
+    diagnostics[i] = carry ? carry(d, rest) : rest;
+  }
+}
+
 /** One loaded module: the components it exports, plus the whole-file body it *is*. */
 interface Module {
   /** The source actually parsed, for legacy diagnostic positions without another World read. */
   src: string;
+  comments?: PlanNode["comments"];
   comps: CompMap;
   /** The module's own top-level statements — the body of its implicit whole-file component. */
   body: Statement[];
@@ -339,6 +383,7 @@ function loadModule(
   stack.delete(path);
   const mod: Module = {
     src,
+    comments: plan?.comments,
     comps,
     body: plan?.body ?? [],
     imperial: plan?.imperial,
@@ -433,5 +478,7 @@ export function link(
   // The imperial literals of every module loaded count with the plan's own (UF.13).
   let imperial = plan.imperial ?? 0;
   for (const m of cache.values()) imperial += m?.imperial ?? 0;
-  return { plan: { ...plan, components: merged, ...(imperial ? { imperial } : {}) }, diagnostics, modules: cache };
+  const linked = { ...plan, components: merged, ...(imperial ? { imperial } : {}) };
+  modulesOf.set(linked, cache);
+  return { plan: linked, diagnostics, modules: cache };
 }

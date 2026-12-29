@@ -3,7 +3,7 @@
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and `compile()` runs these steps itself (`src/pipeline.ts`).
  */
 import { parse, type ParseResult } from "./parser.js";
-import { link } from "./import.js";
+import { link, protectComments } from "./import.js";
 import { resolveAllWith, type PlanResolution, type ResolvedLevel, type ResolvedPlan } from "./ir.js";
 import type { SiteKeepReader } from "./keep.js";
 import { KEEP_MEASURES } from "./keep-measure.js";
@@ -63,6 +63,7 @@ export function resolveParsed(
     source.length,
   );
 
+  protectComments(linked?.plan, diagnostics);
   const hasError = diagnostics.some((d) => d.severity === "error");
   const ok = resolved !== null && !hasError;
   // The linked plan rides along only for a read that walks the source (`describe --facts
