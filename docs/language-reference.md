@@ -1738,7 +1738,9 @@ An enclosed space without a point creates no room.
   `wall … between` and `wall … around`. A wall cannot read the room it
   helps define (`E_ROOM_WALL_DEPENDENCY`). Once the walls are known, a
   door or window can use the room's measurements. The point can use a
-  `let` or a loop variable. Give the room no second shape, size or placement.
+  `let` or a loop variable. Keep it independent of all room measurements,
+  even those of rooms drawn with a size. Give the room no second shape,
+  size or placement.
 - The outline runs along the middle of the walls. Here each room measures
   3 × 4 m and has 2.8 × 3.8 m of clear floor. `describe` reports 12 m²
   for the outline and 10.64 m² net. Change a wall to resize a room.

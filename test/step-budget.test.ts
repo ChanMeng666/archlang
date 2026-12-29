@@ -779,11 +779,26 @@ suite("the prose quotes the bound it describes", () => {
   });
 });
 
+it("meters thousands of requests and a long binding used by a point", () => {
+  const box = "wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\n";
+  const n = 4996;
+  const many = stepsOf(plan(box + `for i in 0..${n} { room from walls at (1000,1000) }`));
+  expect(many).toBeGreaterThan(20 * n);
+  expect(many).toBeLessThan(MAX_EVAL_STEPS);
+  const id = "a".repeat(60000);
+  const bound = stepsOf(plan(box + `let ${id} = 1000\nroom from walls at (${id},1000)`));
+  expect(bound).toBeGreaterThan(1000);
+  expect(bound).toBeLessThan(MAX_EVAL_STEPS);
+});
+
 it("charges the enclosure subdivision before materialising dense crossings", () => {
   const body = `for i in 1..190 {
     wall partition thickness 100 { (i*300,0) (i*300,60000) }
     wall partition thickness 100 { (0,i*300) (60000,i*300) }
   }
   room from walls at (500,500)`;
-  expect(codes(plan(body))).toEqual(["E_STEP_LIMIT"]);
+  const src = plan(body);
+  expect(codes(src)).toEqual(["E_STEP_LIMIT"]);
+  const at = compile(src).diagnostics.find((d) => d.code === "E_STEP_LIMIT")!.span!;
+  expect(src.slice(at.start, at.end)).toBe("(500,500)");
 }, 30000);

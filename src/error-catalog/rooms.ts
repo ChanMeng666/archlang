@@ -45,7 +45,7 @@ export const ROOMS_ENTRIES = defineEntries({
   ),
   E_ROOM_WALL_DEPENDENCY: e(
     "A room from walls is needed too soon.",
-    "A room or a wall reads the result before the walls exist, or the group derives walls from rooms.",
+    "A point reads room measurements, a wall or placement needs the room too early, or the group derives walls from rooms.",
     "Give the wall explicit points or give the room an independent shape.",
     "room id=r from walls at (500,500) walls from rooms exterior 200 partition 100",
     "room id=r at (0,0) size 3000x3000 walls from rooms exterior 200 partition 100",

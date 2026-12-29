@@ -1915,22 +1915,25 @@ function resolveBody(
         const refusals0 = refusalHits;
         /** What this statement read of the error value came only from a refused plugin result. */
         const byRefusal = (): boolean => poisonHits - hits === refusalHits - refusals0;
+        if (pending?.blocked.has(e)) {
+          refusedWalls.add(e.id);
+          dropped.add(e);
+          continue;
+        }
+        let r: ResolvedElement | undefined;
         if (!late && e.node.kind === "room" && e.node.seed) {
           if (pending) {
             pending.read(e, ctx);
             if (poisonHits !== hits) e.poisoned = true;
-          } else {
-            pushDiag({
-              code: "E_ROOM_WALL_SHAPE",
-              severity: "error",
-              span: e.node.seed.span,
-              message: "Room measurement unavailable. Reload the plan.",
-            });
-            dropped.add(e);
+            continue;
           }
-          continue;
-        }
-        let r = late ? pending!.room(e, ctx) : def.resolve(e.node, ctx);
+          pushDiag({
+            code: "E_ROOM_WALL_SHAPE",
+            severity: "error",
+            span: e.node.seed.span,
+            message: "Room measurement unavailable. Reload the plan.",
+          });
+        } else r = late ? pending!.room(e, ctx) : def.resolve(e.node, ctx);
         if (!r) {
           dropped.add(e);
           refusedIds.set(planId(e), "room");
@@ -2518,6 +2521,10 @@ function resolveBody(
     const r = e.resolved;
     if (e.poisoned || (refusedIds.size > 0 && r.kind === "room" && r._errorValue && !outside.has(r))) poisoned.add(r);
   }
+  // Local selections read the final standing wall list too. Lose them before
+  // propagating the error value to their followers, even across instances.
+  if (survey && (wallsShort || rootRefusedWalls.size || dropped.size || outside.size || poisoned.size))
+    survey.withdraw(poisoned, outside, dropped);
   if (outside.size > 0 || poisoned.size > 0 || refusedIds.size > 0) {
     // A dropped wall-deriving statement takes its derived walls with it (its bounds and
     // measures are theirs), and so the openings hosted on them below.
@@ -2625,7 +2632,10 @@ function resolveBody(
             grew = true;
           }
         }
-        if (grew) widen(poisoned);
+        if (grew) {
+          widen(poisoned);
+          survey?.withdraw(poisoned, outside, dropped);
+        }
       }
     }
     const droppedEntries = new Set<Entry>();

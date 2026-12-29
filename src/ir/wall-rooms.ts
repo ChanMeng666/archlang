@@ -38,11 +38,18 @@ type Local = ReturnType<typeof localWallRooms>;
 
 const site = (e: Request) => stepSite(e.node.seed.span, e.file, e.frame);
 const problem = (e: Entry, d: Diagnostic) => stampProvenance(d, e.frame, e.file);
-function dependency(e: Request, span?: Span): Diagnostic {
+function dependency(e: Request, span?: Span, point = false): Diagnostic {
   chargeSteps(256);
-  return diag("E_ROOM_WALL_DEPENDENCY", "This room is known only after the walls have been resolved.", span, {
+  const message = point
+    ? "The point must be independent of room measurements."
+    : "This room is known only after the walls have been resolved.";
+  return diag("E_ROOM_WALL_DEPENDENCY", message, span, {
     relatedSpans: [{ span: e.node.seed.clauseSpan, message: "Room requested here", file: e.file }],
-    hints: ["Give the wall explicit points or give the room an independent shape."],
+    hints: [
+      point
+        ? "Use coordinates or a binding independent of rooms."
+        : "Give the wall explicit points or give the room an independent shape.",
+    ],
   });
 }
 
@@ -224,6 +231,12 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
   chargeSteps(3 * entries.length);
   const requests = entries.filter((e): e is Request => e.node.kind === "room" && !!e.node.seed);
   const selected = new Map<Entry, Claim>();
+  // The final domain and AF3 sweeps may lose a wall after local selection.
+  // Keep enclosure reports provisional until the storey has all its inputs.
+  const provisional: Diagnostic[] = [];
+  const standingWall = (e: Entry) => e.node.kind === "wall" && e.node.status !== "demolish";
+  const unavailable = (e: Entry) =>
+    standingWall(e) && (e.poisoned || !e.resolved || (e.resolved.kind === "wall" && !e.resolved.points.length));
   let root: Local | undefined;
   const group = (grp: ResolveGroup, rooms: RRoom[], reports: Diagnostic[]) => {
     if (grp.frame) chargeSteps(grp.frame.prefix.length + 1);
@@ -283,10 +296,21 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
       chargeSteps(2 * rs.length);
       return rs.filter((r) => !pending.has(r.id));
     };
+    const blocked = new Set<Entry>();
     for (const e of grp.entries) {
       const n = e.node;
-      if (own.length && (n.kind === "walls" || (n.kind === "wall" && n.relation))) {
-        fail(e, dependency(first, n.kind === "walls" ? n.span : n.relation?.span));
+      if (own.length && n.kind === "walls") fail(e, dependency(first, n.span));
+      if (n.kind === "wall" && n.relation) {
+        const rel = n.relation;
+        chargeSteps(rel.kind === "between" ? 2 : rel.rooms.length);
+        const names = rel.kind === "between" ? [rel.a, rel.b] : rel.rooms;
+        const ref = names.find((r) => pending.has(r.id));
+        if (ref || own.length) {
+          // The early table deliberately omits these rooms. Do not ask the
+          // ordinary wall resolver to look them up and report unknown ids.
+          blocked.add(e);
+          fail(e, dependency(ref ? pending.get(ref.id)! : first, ref?.span ?? rel.span));
+        }
       }
       if (n.kind === "room" && n.rel) {
         const target = pending.get(n.rel.ref);
@@ -299,9 +323,9 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
       (name, span, report) => {
         chargeSteps(1 + name.length);
         const datum = splitDatum(name);
-        const target = datum && (pending.get(datum.room) ?? reading);
+        const target = datum && (reading ?? pending.get(datum.room));
         if (!target) return read(name, span, report);
-        if (!failed) report(dependency(target, span));
+        if (!failed) report(dependency(target, span, !!reading));
         failed = true;
         return POISON; // error value: E_ROOM_WALL_DEPENDENCY
       };
@@ -321,9 +345,21 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
       chargeSteps(points.length);
       if (!own.length || failed || points.some((c) => c.entry.poisoned)) return;
       site(own[0]!);
+      // The general short-wall flag includes demolished walls. Only the
+      // standing walls of this group are inputs to its local measurement.
+      chargeSteps(grp.entries.length);
+      if (grp.entries.some(unavailable)) return;
       chargeSteps(3 * walls.length + 6 * points.length);
       // A group must enclose its own rooms without help from another instance.
       const standing = walls.filter((w) => w.status !== "demolish" && !w._instance);
+      // The root is already in plan coordinates. Leave a bad wall to the
+      // number-domain check, without constructing an arrangement from it.
+      if (!grp.frame) {
+        for (const w of standing) {
+          chargeSteps(w.points.length);
+          if (w.points.some((p) => Math.abs(p.x) > MODEL_RANGE_MM || Math.abs(p.y) > MODEL_RANGE_MM)) return;
+        }
+      }
       const local = localWallRooms(
         standing,
         points.map((c) => c.point),
@@ -331,7 +367,7 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
       if (!grp.frame) root = local;
       const r = local.result;
       if (!r.ok) {
-        reports.push(refused(r, points, standing, origins));
+        provisional.push(refused(r, points, standing, origins));
         return;
       }
       for (const [i, c] of points.entries()) {
@@ -341,6 +377,7 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
     };
     return {
       early,
+      blocked,
       restoreOrder,
       reader,
       read,
@@ -353,7 +390,25 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
     };
   };
 
+  function withdraw(poisoned: Set<ResolvedElement>, outside: Set<ResolvedElement>, dropped: Set<Entry>) {
+    if (!selected.size && !provisional.length) return;
+    chargeSteps(entries.length);
+    const missing = entries.some(
+      (e) =>
+        unavailable(e) ||
+        ((e.node.kind === "walls" || standingWall(e)) &&
+          (dropped.has(e) || (e.resolved && (outside.has(e.resolved) || poisoned.has(e.resolved))))),
+    );
+    if (!missing) return;
+    chargeSteps(selected.size);
+    for (const e of selected.keys()) if (e.resolved) poisoned.add(e.resolved);
+    selected.clear();
+    provisional.length = 0;
+  }
+
   function verify(walls: RWall[], elements: ResolvedElement[], reports: Diagnostic[]) {
+    chargeSteps(provisional.length);
+    for (const d of provisional) reports.push(d);
     if (!selected.size) return;
     chargeSteps(12 * requests.length + 4 * walls.length + elements.length);
     const claims: Claim[] = [];
@@ -407,5 +462,5 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
       wallRoomSource.set(room, { point: c.point, walls: shape.walls.map((i) => standing[i]!.id) });
     }
   }
-  return { group, verify };
+  return { group, withdraw, verify };
 }

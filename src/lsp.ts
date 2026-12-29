@@ -16,7 +16,7 @@
  */
 
 import { resolvePlan } from "./resolve-full.js";
-import { AUTO_DIMS_MODES, SCHEDULE_SUBJECTS, type PlanNode, type Statement } from "./ast.js";
+import { AUTO_DIMS_MODES, SCHEDULE_SUBJECTS, STRIP_DIRS, type PlanNode, type Statement } from "./ast.js";
 import { type Diagnostic, type FixEdit, sourceLineBreak, type Span } from "./diagnostics.js";
 import { type Expr, exprContinuations, exprSpan } from "./expr.js";
 import type { ParamDoc, Registry } from "./registry.js";
@@ -485,6 +485,22 @@ const STAIR_PIECE_ITEMS: readonly CompletionItem[] = [
   },
 ];
 
+/** A strip child has a size along the strip, with no shape slot. The
+ * header survives tokenisation even when the child is still incomplete. */
+function opensStripBlock(tokens: Token[], open: Token): boolean {
+  for (let j = tokens.indexOf(open) - 1; j >= 0; j--) {
+    const t = tokens[j]!;
+    if (t.type === "lcurly" || t.type === "rcurly") break;
+    if (
+      isIdentTok(t, "strip") &&
+      STRIP_DIRS.some((dir) => isIdentTok(tokens[j + 1], dir)) &&
+      isIdentTok(tokens[j + 2], "at")
+    )
+      return true;
+  }
+  return false;
+}
+
 /** Does the `{` at `i` open a block `stair`, `stair [id=<name>] dir …`? A straight stair has no
  *  block, and the walk stops at the previous brace, so a whole source costs one pass. */
 function opensStairBlock(tokens: Token[], i: number): boolean {
@@ -912,6 +928,7 @@ export function completion(
     !text &&
     isIdentTok(tokens[head], "room") &&
     tokens[head - 1]?.type !== "equals" &&
+    !(place && typeof place === "object" && opensStripBlock(tokens, place)) &&
     !source.slice(tokens[anchor]!.end, offset).includes(sourceLineBreak(source))
   ) {
     items.push({

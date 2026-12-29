@@ -123,6 +123,15 @@ suite("a compile job without the reader of the site keeps", () => {
     expect(core.compile(src).errors).toEqual([]);
   });
 
+  it("keeps the unavailable room's name for a dependent door", () => {
+    const src = PLAN(`room id=a from walls at (8000,9000)
+room id=b at (15000,8000) size 4000x12000
+door between a and b at 2000 from start width 800`);
+    expect(siteKeepsNow()).toBeUndefined();
+    expect(runCompileJob(req(src)).diagnostics.map((d) => d.code)).toEqual(["E_ROOM_WALL_SHAPE"]);
+    expect(core.compile(src).errors).toEqual([]);
+  });
+
   it("draws a provisional survey on a failed load, then checks it on the next request", async () => {
     const src =
       'plan "地形" { site { terrain # survey\n { tri (0,0,0) (1000,0,0) (2000,0,0) } }\n' +

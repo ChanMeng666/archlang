@@ -1,7 +1,8 @@
 /** Point-selected rooms, from source to the final storey (RM9.702). */
 import { expect, it } from "vitest";
-import { compile, describe, diffPlans, edit, format, impact } from "../src/index.js";
+import { compile, describe, diffPlans, edit, format, impact, makeVirtualWorld } from "../src/index.js";
 import { completion, rename } from "../src/lsp.js";
+import { resolve } from "../src/resolve-full.js";
 import { parse } from "../src/parser.js";
 
 const plan = (body: string) => `plan "House" {\n${body}\n}\n`;
@@ -63,6 +64,108 @@ wall exterior thickness 200 { (0,0) (0,4000) }`;
 const one = "room id=a from walls at (1000,1000)";
 const split = "wall id=mid partition thickness 200 { (3000,0) (3000,4000) }";
 const two = "room id=b from walls at (5000,1000)";
+
+it.each([
+  ["thickness 200 { (0,0) (nosuch,0) }", "E_UNKNOWN_REF"],
+  ["thickness nosuch { (0,0) (6000,0) }", "E_UNKNOWN_REF"],
+  ["thickness 200 height nosuch { (0,0) (6000,0) }", "E_UNKNOWN_REF"],
+  ["thickness 200 { (0,0) (40000000,0) }", "E_OUT_OF_RANGE"],
+])("drops a selection silently with its failed wall: %s", (top, cause) => {
+  const src = plan(shell.replace(shell.split("\n")[0]!, "wall exterior " + top) + "\n" + one);
+  expect(compile(src).diagnostics.map((d) => d.code)).toEqual([cause]);
+  expect(resolve(parse(src).plan!).ir.elements.some((e) => e.kind === "room")).toBe(false);
+});
+
+it("keeps a selection when only a demolished wall fails", () => {
+  const src = plan(`${shell}\n${one}
+wall partition thickness nosuch status demolish { (3000,0) (3000,4000) }`);
+  const { ir, diagnostics } = resolve(parse(src).plan!);
+  expect(diagnostics.map((d) => d.code)).toEqual(["E_UNKNOWN_REF"]);
+  expect(ir.elements.find((e) => e.kind === "room")).toMatchObject({ id: "a", size: { w: 6000, h: 4000 } });
+});
+
+it("keeps parent relations between independent rooms when a child selects a room", () => {
+  const src = plan(`component wing() { ${shell}\n${one} }
+place wing() as west at (0,0)
+room id=b at (7000,0) size 3000x4000
+room id=c at (10000,0) size 3000x4000
+wall partition thickness 100 between b and c
+wall exterior thickness 200 around [b c]`);
+  expect(compile(src).errors).toEqual([]);
+  expect(describe(src).rooms.map((r) => r.id)).toEqual(["west.a", "b", "c"]);
+});
+
+it("suppresses a provisional enclosure error if a placed wall is outside the model", () => {
+  const src = plan(`component wing() { ${shell.split("\n").slice(1).join("\n")}\n${one} }
+place wing() as west at (33550000,0)`);
+  const diagnostics = compile(src).diagnostics;
+  expect(diagnostics.length).toBeGreaterThan(0);
+  expect(diagnostics.every((d) => d.code === "E_OUT_OF_RANGE")).toBe(true);
+});
+
+it("withdraws an instance room if the storey loses a wall after local selection", () => {
+  const src = plan(`component wing() { ${shell}\n${one} }
+place wing() as west at (0,0)
+wall partition thickness 200 height nosuch { (3000,0) (3000,4000) }`);
+  const { ir, diagnostics } = resolve(parse(src).plan!);
+  expect(diagnostics.map((d) => d.code)).toEqual(["E_UNKNOWN_REF"]);
+  expect(ir.elements.some((e) => e.kind === "room")).toBe(false);
+});
+
+it.each(["partition thickness 100 between west.a and b", "exterior thickness 200 around [b west.a]"])(
+  "refuses a parent wall reading a deferred instance room: %s",
+  (relation) => {
+    const src = plan(`component wing() { ${shell}\n${one} }
+place wing() as west at (0,0)
+room id=b at (6000,0) size 3000x4000
+wall ${relation}`);
+    const ds = compile(src).diagnostics;
+    expect(ds.map((d) => d.code)).toEqual(["E_ROOM_WALL_DEPENDENCY"]);
+    const at = ds[0]!.span!;
+    const related = ds[0]!.relatedSpans![0]!.span;
+    expect(src.slice(at.start, at.end)).toBe("west.a");
+    expect(src.slice(related.start, related.end)).toBe("from walls");
+  },
+);
+
+it("offers the point shape only outside strips", () => {
+  const header = 'plan "P" { strip right at (0,0) gap 0 height 3000 { ';
+  const offers = (s: string) => completion(s, s.length).some((c) => c.label === "from walls at");
+  for (const start of ["room fr", "room id=r fr"]) {
+    expect(offers(header + start)).toBe(false);
+    expect(offers(header + "room size 3000 } " + start)).toBe(true);
+    expect(offers('plan "P" { component wing() { ' + start)).toBe(true);
+  }
+});
+
+it("locates the point and its wall in the imported component", () => {
+  const lib = plan(`component wing() { ${shell}\nroom id=a from walls at (100,1000) }`);
+  const world = makeVirtualWorld({ "wing.arch": lib });
+  const src = plan('import "wing.arch": wing\nplace wing() as west at (8000,0)');
+  const ds = compile(src, { world }).diagnostics;
+  expect(ds.map((d) => d.code)).toEqual(["E_ROOM_SEED_WALL"]);
+  const d = ds[0]!;
+  expect(d).toMatchObject({ file: "wing.arch", instance: "west" });
+  expect(lib.slice(d.span!.start, d.span!.end)).toBe("(100,1000)");
+  const wall = d.relatedSpans![0]!;
+  expect(wall.file).toBe("wing.arch");
+  expect(lib.slice(wall.span.start, wall.span.end)).toContain("(0,0) (0,4000)");
+});
+
+it("keeps nested selections separate when two instances touch", () => {
+  const src = plan(`component wing() { ${shell}\n${one} }
+component block() { place wing() as inner at (500,0) }
+place block() as west at (0,0)
+place block() as east at (6000,0)`);
+  const d = describe(src, { facts: ["depends"] });
+  expect(d.ok).toBe(true);
+  expect(d.rooms.map((r) => [r.id, r.bbox.x, r.net_area_m2])).toEqual([
+    ["west.inner.a", 500, 22.04],
+    ["east.inner.a", 6500, 22.04],
+  ]);
+  for (const side of ["west", "east"])
+    expect(d.depends?.elements.find((e) => e.id === side + ".inner.a")?.on).toContain(side + ".inner.top");
+});
 
 it("fills the original slots after resolving point walls and publishes datums to openings", () => {
   const src = plan(`${one}
@@ -163,7 +266,15 @@ it("catches a dependency even during expansion, and never feeds an inferred datu
   expect(d.at).toBe("a.cx");
   expect(d.related).toEqual(["from walls"]);
   const prior = "room id=p at (7000,0) size 2000x2000";
-  expect(issue(`${prior}\n${shell}\n${one.replace("1000", "p.left")}`, "E_ROOM_WALL_DEPENDENCY").at).toBe("p.left");
+  const read = issue(`${prior}\n${shell}\n${one.replace("1000", "p.left")}`, "E_ROOM_WALL_DEPENDENCY");
+  expect(read.at).toBe("p.left");
+  expect(read.d.message).toBe("The point must be independent of room measurements.");
+  expect(read.related).toEqual(["from walls"]);
+  expect(read.d.hints).toEqual(["Use coordinates or a binding independent of rooms."]);
+  for (const x of [1000, 1100]) {
+    const body = `${prior}\n${shell}\nlet px = ${x}\n${one.replace("1000", "px")}`;
+    expect(compile(plan(body)).errors).toEqual([]);
+  }
   const wall = shell.replaceAll("6000", "p.left - 1000");
   expect(compile(plan(`${prior}\n${one}\n${wall}\ndoor on top at a.cx width 800`)).errors).toEqual([]);
 });

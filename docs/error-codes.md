@@ -3144,7 +3144,7 @@ room at (0,0) size 3000x4000   # fixed: a positive width
 
 *error* — A room from walls is needed too soon.
 
-**Cause.** A room or a wall reads the result before the walls exist, or the group derives walls from rooms.
+**Cause.** A point reads room measurements, a wall or placement needs the room too early, or the group derives walls from rooms.
 
 **Fix.** Give the wall explicit points or give the room an independent shape.
 
