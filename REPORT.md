@@ -6,7 +6,7 @@ Baseline `f405442b7e857c0c6115d27964a78286b5cf5f1a`. Linux, Node 24.22.3, npm 11
 
 I compared symptoms with [the roadmap cards](docs/plans/product-roadmap/cards.md) before ranking them. An implementation card alone does not cover a new failure. The entries below group the same failure across hosts. P1 means silent loss or substitution of an output, P2 a broken workflow or wrong content, P3 a narrower presentation or diagnostic error.
 
-**10 distinct inputs, 8 affected** (A, H, U, Q, C, L, B, P). Count each key in the source table once, including deliberately invalid sources. A repeated placement, alternate host or second level does not add a plan. Only confirmed issues count.
+**49 distinct inputs, 10 affected** (A, H, U, Q, C, L, B, P, N, T1048577). Count each key in the source table once, including deliberately invalid sources. A repeated placement, alternate host or second level does not add a plan. Only confirmed issues count.
 
 ## Replay
 
@@ -21,6 +21,7 @@ npm run build -w packages/mcp-worker
 node report/markdown.mjs
 node report/actions.mjs
 node report/element.mjs
+node report/links.mjs
 ```
 
 Fixed seed 29. The Markdown probe runs markdown-it and calls the remark transformer on mdast code nodes, as in the package tests. It does not infer behavior of a particular MDX deployment.
@@ -28,6 +29,8 @@ Fixed seed 29. The Markdown probe runs markdown-it and calls the remark transfor
 The Action probe extracts the compile and render steps from the two checked-out YAML files. It uses Bash, `use-local`, a temporary directory and the real CLI. No upload, commit or push step runs. The full links are parsed as strings. There is no browser navigation to them.
 
 Browser probes use Playwright with local Chromium 156.0.8078.79 (`CHROMIUM` overrides `/usr/bin/chromium`). Documents and responses come from memory, with all unmatched requests blocked. Dimensions are CSS pixels, with the browser's default fonts. The dark test page has a 320 × 568 viewport, zero body margin and a `#121212` background.
+
+[links.mjs](report/links.mjs) bundles the browser codec and the actual Copy full link listener with esbuild. Unused editor and export imports are stubbed. Chromium writes to an in-memory clipboard substitute. It also runs the pure storage decoder. No storage request or short-link creation occurs.
 
 ## Minimal sources
 
@@ -45,6 +48,9 @@ Read each row as a separate `.arch` file. Only C uses escape notation for line e
 | B | `plan "B & <أ> שלום" { room id=r at (0,0) size 3000x2000 label "ABC & <אב> مرحبا 7" }` |
 | D | `plan "D" { ? }` |
 | P | `plan "P" { paper A4 room id=r at (0,0) size 3000x2000 }` |
+| N | D preceded by one U+FEFF byte order mark (BOM). |
+| G0…G31 | A with a unique generated title, including mixed scripts, punctuation and directional isolates. See [corpus.mjs](report/corpus.mjs) for the exact generator. |
+| Tn | A followed by LF, `#é` and enough ASCII `x` characters to reach n UTF-8 bytes. n is 65,536 or 1,048,576, each with offsets −1, 0 and +1. |
 
 ## Confirmed findings
 
@@ -58,6 +64,19 @@ collision {"paths":["a b.svg","c#d.svg","floor.L1.svg","floor.L1.svg","floor.L2.
 ```
 
 [The recipe](actions/compile/README.md#usage) says “A plan with `level` blocks writes one SVG per storey” and “The SVG is exactly what `archlang compile` writes on your own machine”. The two inputs require 1 + 2 = 3 distinct drawings. Only two remain for the pair. Both README snippets use the same first image, now showing Low even for A. A conflicting destination should fail visibly or yield distinct files. [run.mjs](actions/compile/run.mjs) `outputFor` and the top-level file loop collect CLI results without checking for a previously used storey path. No duplicate found. EMB.1 checked display of separate images. The basename caveat in `arch-render` is about a different action.
+
+### P2 · S1 · Copy full link reports success for a link the same page refuses
+
+Run `node report/links.mjs`. T1048577 is one byte beyond the boundary. T1048576 is the control.
+
+```text
+T1048576 copy {"message":"Link copied","flags":["3d"],"read":"same"}
+T1048577 copy {"message":"Link copied","flags":["3d"],"read":{"refused":"too_large"}}
+```
+
+The larger source compiles successfully. The reader's limit is 1024 × 1024 = 1,048,576 bytes. The extra character is inside a comment. The writer should detect that refusal before announcing success. The [actions code](playground/src/actions.ts) describes the full link as the fallback “which always works”. `mountActions` calls [updateHash and encodeSrc](playground/src/share-write.ts) and writes the URL without checking the limit enforced by [readHash](playground/src/share.ts).
+
+No duplicate found. RM9.643 is close. Its [changelog entry](CHANGELOG.md) says “CLI and MCP `link` refuse sources over 1 MiB of UTF-8 before issuing URLs.” This reproduces in the browser writer.
 
 ### P2 · A2 · The compile summary loses images with a space or hash in the path
 
@@ -103,6 +122,29 @@ Run `node report/element.mjs` with A inside `<arch-plan><script type="text/plain
 
 The guide says “The animation shows the text again after three seconds” immediately after recommending a plain-text script to preserve special characters. Making the parent visible leaves the child script undisplayed. The recipe needs readable fallback text or an explicit limitation. This is a documentation issue in `arch-plan-reveal` and the inline example. [ArchPlanElement.connectedCallback](packages/web-component/src/arch-plan.ts) cannot supply fallback content before registration. No duplicate found. EMB.4 covers credit and the docs reference-page fallback concerns a different host.
 
+### P3 · S2 · The playground drops a leading BOM during a round trip
+
+Run `node report/links.mjs` with N.
+
+```text
+N {"fromNode":"lost first","own":"lost first","legacy":"lost first","core":true,"storageReader":"lost first"}
+N before and after [{"span":{"start":12,"end":13},"col":12},{"span":{"start":11,"end":12},"col":12}]
+```
+
+[The playground test](playground/test/share.test.ts) requires “encode -> decode round-trips the source”. [The core decoder test](test/share-codec-web.test.ts) says it “keeps a leading BOM in the string the compiler indexes”. U+FEFF is three UTF-8 bytes and one UTF-16 code unit. The first error span should start at 12. The displayed column stays 12. Node and the core web reader preserve all 17 bytes.
+
+[readHash](playground/src/share.ts) uses the default BOM handling on both compressed and legacy input. [decodePayload](playground/worker/share-core.ts) does too. [decodePlanHashWeb](src/cli/share-codec.web.mjs) explicitly keeps the mark. No duplicate found. RM9.168 concerned lexer acceptance.
+
+### P3 · S3 · Base64url validation differs between readers
+
+Run `node report/links.mjs` with A, replacing the sole `_` in its Node token with `/`. The source bytes are unchanged.
+
+```text
+A alphabet {"standardChars":true,"core":true,"playground":true,"storageReader":"bad_payload","invalid":"bad_payload"}
+```
+
+[share-codec.web.mjs](src/cli/share-codec.web.mjs) documents `bad_payload` “for text that is not base64url”. The URL-safe alphabet uses `_` at index 63. `fromBase64Url` maps the URL-safe spelling to standard Base64 and passes the other spelling straight to `atob`. `decodePlanHashWeb` therefore returns success and [readHash](playground/src/share.ts) also accepts it. [b64urlToBytes](playground/worker/share-core.ts) correctly refuses it. No duplicate found. RM9.643 covered size and import semantics.
+
 ### P3 · E2 · The optional credit is hard to read on a dark host
 
 Run `node report/element.mjs` with H and `credit`. The link computes to `rgb(107, 107, 107)` at `11px` on the page background. The contrast is **3.515 to 1**. For grayscale channels 107 and 18, set `Y(v) = ((v/255 + 0.055)/1.055)^2.4`. The ratio is `(Y(107)+0.05)/(Y(18)+0.05)`, below the 4.5 required for normal text by WCAG 2.2 SC 1.4.3. This is an accessibility assessment of that combination. Host overrides can change the result.
@@ -128,6 +170,8 @@ C {"core":[2,1],"remark":"E_PARSE 1:12 Unexpected character \"?\""}
 The first line has ten characters and one CR. The question mark starts line 2, column 1 under the [core line rule](src/diagnostics.ts) “In a CR-only file, CR ends a line.” The [plugin options](packages/markdown/README.md#options) promise diagnostics “as `<arch-plan>` lists them”. [render.ts](packages/markdown/src/render.ts) `lineCol` splits only at LF in `formatDiagnostics`. This applies when the host preserves CR. No duplicate found. RM9.664a concerns editor formatting and preview selection.
 
 ## Controls and open questions
+
+- The codec sweep returned `{"seed":29,"distinct":49,"valid":45,"mismatches":["N","T1048577"]}` on canonical round trips. Mismatches include deliberate size refusals. C, C2, D and N exercise diagnostics. Node read Chromium's compressed output for every source within the 1 MiB cap. T65536 passed the storage decoder and T65537 gave `source_too_large`. The raw legacy form is uncompressed and explicitly has no inflation check. L retained `level=2` and `3d` and dropped `edit`.
 
 - Two H elements, default and blueprint, each resolved `poche` and both name references in their own shadow root. B preserved the exact UTF-8 label and name in the DOM and Chromium accessibility snapshot. This does not establish visual bidirectional ordering on every font stack. D, L at level 9 and an intercepted HTTP 404 all gave `role="alert"`. D said `E_PARSE 1:12 Unexpected character "?"` and the 404 said `arch-plan: could not fetch /absent.arch (HTTP 404)`.
 - A rendered as static Markdown had no title. Its snapshot was `- img: 6.0 m² N 0 0.5 m`. The [core reference](docs/language-reference.md#compilation-result) explicitly makes accessible metadata opt-in. No plugin guarantee found for default HTML.
