@@ -101,10 +101,10 @@ export function writtenAside(e: ResolvedElement): Record<string, unknown> {
   }
 }
 
-/** {@link keyOf} with {@link writtenAside}: whether an element says the same on both sides. A plugin's
+/** {@link keyOf} with {@link writtenAside}: the pairing already accounts for the id. A plugin's
  *  element is its author's shape, and has every field in its key already. */
 export const elementKey = (e: ResolvedElement, plugin = false): string =>
-  keyOf(plugin || isPluginElement(e) ? e : { ...e, ...writtenAside(e) }, plugin);
+  keyOf(plugin || isPluginElement(e) ? e : { ...e, id: undefined, ...writtenAside(e) }, plugin);
 
 /** Whether the author wrote `e`'s id: the resolver's flag where it records one (rooms and
  *  walls always; doors, windows and furniture only when written), a derived opening's clause,
