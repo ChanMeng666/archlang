@@ -39,3 +39,9 @@ for(const [prefix,changes] of [
  const r=await cli(['describe','-','--json'],src)
  console.log('M4',change,r.status,JSON.parse(r.out).diagnostics.map(d=>d.code),prefix===two&&!r.status?validateIntent(src,facts).violations.map(d=>d.code):'')
 }
+
+for(const use of ['living','dining','bedroom']){
+ const source='plan "P" { site { street north } room id=a at (0,0) size 4000x4000 uses '+use+' walls from rooms exterior 200 partition 100 door on a.left at center width 900 swing outward }'
+ const result=await cli(['lint','-','--json'],source)
+ console.log('L5',use,result.status,JSON.parse(result.out).diagnostics.map(d=>d.code))
+}

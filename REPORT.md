@@ -42,6 +42,16 @@ plan "P" { room id=a at (0,0) size 3000x3000 uses hall room id=b right-of a size
 
 Actual `validateIntent` result includes `E_INTENT_NOT_ADJACENT`. Appending the example `door between a and b` gives `E_PARSE` for missing width. Supplying `width 900` alone gives `E_OPENING_DATUM`. `door between a and b at center width 900` gives exit 0 and zero violations. See `src/attach.ts:parseAttachTarget`, `src/opening-relation.ts:positionOnRun`, `src/error-catalog/intent.ts` and `src/intent.ts:validateIntent`. No duplicate found.
 
+### Medium · M5 · The CLI help omits the second import directory
+
+```arch
+plan "P" { import "lib.arch": p p() }
+```
+
+In the working directory put `plan "Lib" { component p() { room at (0,0) size 3000x3000 } }` in `lib.arch` and create an empty subdirectory `local`. With the plan above on stdin run `node dist/cli.js describe - --import-root local --json`. The isolated version is `node --import tsx report/hosts.mjs`. Actual exit 0, `ok: true`, `totals.rooms: 1`, `diagnostics: []`.
+
+`node dist/cli.js describe --help` and `docs/cli-reference.md:117` and the other copies of the shared flag say “a module outside it … is refused with a diagnostic, never read”. That predicts `E_IMPORT_OUTSIDE_ROOT`. The language reference at 833–837 correctly says the entry directory is also included. This is documented local file behavior. See `src/manifest.ts:IMPORT_ROOT_FLAG`, `src/cli/help.ts:renderCommandHelp`, `scripts/gen-cli-reference.ts:flagTable` and `src/cli/io.ts:makeNodeWorld`. No duplicate found.
+
 ### Medium · M1 · A ground level alone produces a heights block
 
 ```arch
@@ -94,6 +104,16 @@ Following the dependency in RM9.315, RM9.463 or RM9.475 cannot reach the named c
 
 No plan dependency, same control as L1. Run `curl -q -sSL -w '%{http_code}\\n' https://github.com/LB-Mike/archlang/tree/feat/oblique-keeps`. Actual response twice, `<title>File not found · GitHub</title>`, HTTP 404. The “branch” link in `docs/plans/plan-soundness/cards.md:311` is supposed to reach a revision for review. This is a direct link, no product function or generator. No duplicate found. This says nothing about whether a private copy exists.
 
+### Low · L5 · The orientation explanation points living and dining rooms to the bedroom code
+
+```arch
+plan "P" { site { street north } room id=a at (0,0) size 4000x4000 uses living walls from rooms exterior 200 partition 100 door on a.left at center width 900 swing outward }
+```
+
+Run `node dist/cli.js lint - --json`, then substitute `dining`, then `bedroom`. Actual exit 0 each time. Only diagnostic for living and dining is `W_HABITABLE_NO_WINDOW`. Only the bedroom gets `W_BEDROOM_NO_WINDOW`. In the context of all three room uses, `docs/error-codes.md:6194` and `node dist/cli.js explain W_ROOM_NOT_EQUATOR_FACING` say “a room with NO window is `W_BEDROOM_NO_WINDOW`'s report”. The correct split is at lines 4172 and 5345. See `src/error-catalog/rooms.ts`, `src/lint/rules/site.ts:roomNotEquatorFacing.check`, `src/lint/rules/room-contents.ts:habitableNoWindow.check` and `src/lint/rules/per-room.ts:perRoomRules.check`. No duplicate found. RM9.718 concerns a living room with a sliding door and the explanation of a different code.
+
 ## Catalog checks
 
 `node --import tsx report/catalog.mjs --all` parses the 342 headings directly from `docs/error-codes.md`. The human and JSON forms of `explain` matched for all 342, comparing shared fields and checking the human category and expectation guidance. All 277 published before/Fixed pairs raised the intended code and cleared it with zero errors afterwards. The script reports all additional warning codes, including 58 pairs with newly visible warnings. Many spatial rules become applicable only after the source resolves. A fragment clearing its named error makes no promise of lint silence. JSON examples use `planFromJson`, modules use a virtual file system, named profiles and overlays follow the example. The remaining 65 entries need separate context.
+
+`node --import tsx report/contexts.mjs` supplies 55 before/after checks for the remaining entries including all 14 intent codes. `node --import tsx report/hosts.mjs` supplies nine more. All 64 triggered and cleared the target with no new errors on the selected remedy. The optional dependency checks simulate an absent module in a subprocess and use the installed renderer or the SVG alternative. The rate limiter is a local Worker stub followed by the local compile alternative. No hosted quota was consumed. M3 and M4 above test additional remedies that fail. The final entry, `W_LABEL_LIMIT`, was checked separately using the existing drawing-meter fixture and reducing the room count. It cleared without errors. No large input added here.
