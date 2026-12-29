@@ -40,8 +40,8 @@ the element reads the plan.
 }</pre></arch-plan>
 ```
 
-A `<script type="text/plain">` child also works as input and keeps `<` and `&` literal,
-but the browser hides its contents. It provides no visible fallback. An empty element
+A child script with `type="text/plain"` also works as input and keeps `<` and `&` literal.
+The browser hides its contents, so it provides no visible fallback. An empty element
 with only a `src` attribute also stays blank without the module.
 
 ## Builds
