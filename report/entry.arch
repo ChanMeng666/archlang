@@ -1,0 +1,16 @@
+plan "Test" {
+  level -1 {
+    room id=r at (0,0) size 4000x7000
+    wall id=w exterior thickness 200 { (0,0) (4000,0) }
+    door on w at 2000 width 1000
+    escalator id=e at (1500,1500) size 1000x4000 dir up
+  }
+  level 2 {
+    room id=r at (0,0) size 4000x7000
+    escalator id=e at (1500,1500) size 1000x4000 dir down
+  }
+  level 7 {
+    room id=r at (0,0) size 4000x7000
+    escalator id=e at (1500,1500) size 1000x4000 dir down
+  }
+}

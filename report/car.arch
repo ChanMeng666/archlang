@@ -1,0 +1,4 @@
+plan "Car" {
+  level -1 { elevator id=e at (0,0) size 1500x1800 }
+  level 2 { }
+}
