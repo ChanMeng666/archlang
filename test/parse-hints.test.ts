@@ -327,6 +327,25 @@ describe("declaration names and parameter scopes (RM9.632)", () => {
     }
   });
 
+  it("suggests a plain local name inside a component and the edit works in both instances", () => {
+    const src = plan(
+      "component C(w) { let a.x=w room at (0,0) size x x 1000 }\nplace C(1500) as p at (0,0)\nplace C(2000) as q at (3000,0)",
+    );
+    const { diagnostics } = parse(src);
+    const start = src.indexOf("a.x");
+    expect(diagnostics).toMatchObject([
+      {
+        code: "E_DOTTED_DECL",
+        span: { start, end: start + 3 },
+        hints: ['Local names cannot contain dots. Use "x" directly.'],
+      },
+    ]);
+    const { hints, span } = diagnostics[0]!;
+    const fixed = src.slice(0, span!.start) + hints![0]!.split('"')[1]! + src.slice(span!.end);
+    expect(compile(fixed).errors).toEqual([]);
+    expect(describePlan(fixed).rooms.map((r) => r.bbox.w)).toEqual([1500, 2000]);
+  });
+
   it("allows a short import alias and a placed room reference", () => {
     const src = plan(
       'import "unit.arch": C as main\nplace main() as w at (0,0)\nroom id=b right-of w.r size 2000x3000',

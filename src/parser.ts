@@ -2213,7 +2213,11 @@ class Parser {
       code: "E_DOTTED_DECL",
       message: `"${t.value}" cannot be DECLARED — a dotted name addresses an element inside a \`place\`d instance, so it is a reference only`,
       span: { start: t.start, end: t.end },
-      hints: [`declare it as "${name}" and address it from outside as "<instance>.${name}"`],
+      hints: [
+        role === "local"
+          ? `Local names cannot contain dots. Use "${name}" directly.`
+          : `declare it as "${name}" and address it from outside as "<instance>.${name}"`,
+      ],
     });
     return name;
   }
