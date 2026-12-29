@@ -50,7 +50,7 @@ import { buildingContexts } from "./lint/storeys.js";
 import type { LevelNode } from "./ast.js";
 import type { BBox } from "./geometry/rect.js";
 import { hostInfoForWalls, segmentLength, segmentPointAlong, segmentsOfWall, type WallSegment } from "./geometry.js";
-import { collinearOverlapLength, polygonEdges } from "./geometry/polygon.js";
+import { collinearOverlapLength, polygonEdges, VERTEX_EPS } from "./geometry/polygon.js";
 import { percentOf } from "./attach.js";
 import { ownAllowance, type TakeSteps } from "./analyze/column-parts.js";
 import { roomsAtOpening } from "./analyze/connector-facts.js";
@@ -142,7 +142,6 @@ function segOnEdge(s: WallSegment, e: Edge, tol: number): { lo: number; hi: numb
  * A vertex in the middle of a straight run is not an end an opening has to clear. */
 interface Run extends WallSegment {
   before: number;
-  last: number;
 }
 
 /** Consecutive, axis-aligned and still travelling in the same direction. */
@@ -163,8 +162,7 @@ function wallRuns(wall: RWall) {
     const prev = runs.at(-1);
     if (prev && continues(prev, s)) {
       prev.b = s.b;
-      prev.last = s.index;
-    } else runs.push({ ...s, before: total, last: s.index });
+    } else runs.push({ ...s, before: total });
     total += segmentLength(s);
   }
   // A closed wall may start partway along a straight side. Measure the part
@@ -173,7 +171,6 @@ function wallRuns(wall: RWall) {
     last = runs.at(-1);
   if (wall.closed && first && last && first !== last && continues(last, first)) {
     first.a = last.a;
-    first.index = last.index;
     first.before = last.before - total;
     runs.pop();
   }
@@ -391,7 +388,7 @@ function composeOpening(
     }
     const at = snap(point(mm));
     if (!onRun(mm) || !fits(at)) return;
-    return { at, width, pct, insertText: `${kind} on ${ref} at ${position} width ${nominal}` };
+    return { at, width, pct, host: run, insertText: `${kind} on ${ref} at ${position} width ${nominal}` };
   }
   // The coordinate form binds the nearest wall. Check the actual winner, including ties.
   const p = point(distance);
@@ -399,11 +396,17 @@ function composeOpening(
     y = numStr(p.y);
   const at = snap({ x: Number(x), y: Number(y) });
   const { host: hit, onWall } = hostInfoForWalls(ir.walls, at);
-  if (!hit || !onWall || hit.wallId !== host.wall.id || !fits(at)) return;
-  const before = hit.index < run.index,
-    after = hit.index > run.last;
-  if (run.index <= run.last ? before || after : before && after) return;
-  return { at, width, pct, insertText: `${kind} at (${x}, ${y}) width ${nominal}` };
+  if (!hit || !onWall || !fits(at)) return;
+  // Two unnamed room outlines may share a side. A tie in source order can
+  // select the other outline. Verify the line and probe the actual host.
+  const cross = axis === "x" ? "y" : "x";
+  if (
+    hit.arc ||
+    Math.abs(hit.a[cross] - run.a[cross]) > VERTEX_EPS ||
+    Math.abs(hit.b[cross] - run.a[cross]) > VERTEX_EPS
+  )
+    return;
+  return { at, width, pct, host: hit, insertText: `${kind} at (${x}, ${y}) width ${nominal}` };
 }
 
 /** A rationale's name for a wall: its id, or the relation of a derived one (ADR 0028 §3). */
@@ -585,7 +588,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, take: TakeSteps): Sug
         if (!c) continue;
         // As in describe: at overlapping floors even a point on the edge can belong
         // to another room. Read the resolved geometry, never compile the proposed text.
-        const opening = { host: run, at: c.at, width: c.width };
+        const opening = c;
         if (kind === "door") {
           const { between } = connectorConnection(opening, roomRects, tol);
           if (!between.includes(room.id) || !between.includes(to ?? EXTERIOR_NODE)) continue;

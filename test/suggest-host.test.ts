@@ -230,3 +230,22 @@ it.each([
   expect(el.at.x).toBe(width / 2);
   expect(lint(fixed).map((d) => d.code)).not.toContain(h.code);
 });
+
+const row = `plan "Row" {
+  ${Array.from({ length: 10 }, (_, i) => {
+    const x = i * 3000;
+    return `room id=r${i} at (${x},0) size 3000x3000
+    wall partition thickness 100 { (${x},0) (${x + 3000},0) (${x + 3000},3000) (${x},3000) close }
+    ${i > 0 && i < 9 ? `door at (${x},1500) width 900` : ""}`;
+  }).join("\n")}
+  wall id=entry exterior thickness 200 { (0,0) (3000,0) }
+  door on entry at 50% width 900
+}`;
+
+it("accepts the coincident ninth wall when the tenth sorts first by id", () => {
+  const h = suggestTopology(row).find((h) => h.roomId === "r9")!;
+  const text = h.candidates[0]!.insertText;
+  expect(text).toBe("door at (27000, 1500) width 900");
+  const fixed = checkPaste(row, h, text, undefined, 9);
+  expect(describe(fixed).doors.at(-1)!.between).toEqual(["r8", "r9"]);
+});
