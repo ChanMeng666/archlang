@@ -11,7 +11,12 @@ import { describe as suite, expect, it } from "vitest";
 import { applyFixes, compile, type Diagnostic, ERROR_CATALOG, lint } from "../src/index.js";
 import { CATALOG_CATEGORIES } from "../src/fixtures-catalog.js";
 import { fixtureGlyph } from "../src/elements/fixtures-glyphs.js";
-import { canonicalFixture, familySeats, seatDrawingFamilies } from "../src/elements/fixture-families.js";
+import {
+  CANONICAL_FIXTURES,
+  canonicalFixture,
+  familySeats,
+  seatDrawingFamilies,
+} from "../src/elements/fixture-families.js";
 import { type ChairSpot, drawChairs, glyphCtx } from "../src/elements/glyph-lib.js";
 import { chairSeat } from "../src/elements/chair-seat.js";
 import { barStools, drawBarCounter } from "../src/elements/glyphs-kitchen.js";
@@ -92,9 +97,10 @@ suite("W_SEAT_DRAWN_TWICE", () => {
     // alone. So a new drawer that draws its own seats cannot slip past `familySeats`.
     const drawerOf = new Map<string, string>();
     for (const m of readFileSync(resolve("src/elements/fixtures-glyphs.ts"), "utf8").matchAll(
-      /^ {2}(\w+): (draw\w+),$/gm,
+      /^ {2}(\w+): \[(draw\w+), M\(/gm,
     ))
       drawerOf.set(m[2]!, m[1]!);
+    expect([...drawerOf.values()]).toEqual(CANONICAL_FIXTURES);
     const direct: string[] = [];
     const viaLayout: string[] = [];
     for (const file of readdirSync(resolve("src/elements")).filter((f) => /^glyphs-.*\.ts$/.test(f))) {
