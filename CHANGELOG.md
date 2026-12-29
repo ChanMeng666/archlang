@@ -139,6 +139,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   subtotals and total for listed surfaces. Run `archlang describe plan.arch --json --select schedule_outdoor_totals`
   so a script can read the sheet's figures without adding up the rows. The new field has a draft
   JSON Schema. `totals.outdoor_area_m2` still includes surfaces with neither an id nor a label.
+- In the repository only: `scripts/mutants.mjs --rotate` cycles through the default files,
+  lint rules and analysis by UTC day. Nightly sampling and scoring are unchanged.
+  `--planted` checks 12 lint faults against their named test files. In this mode,
+  test and hook timeouts count as misses. A `ReferenceError` or `TypeError` thrown
+  by the edited rule is a crash. A test throwing one while reading a missing result
+  detects the fault. Per-file summaries list timeouts, errors and skipped sites.
 
 ### Changed
 
