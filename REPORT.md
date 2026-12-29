@@ -6,7 +6,7 @@ Tested on Linux, Node 24.22.3, against `origin/main` at `f405442b7e857c0c6115d27
 
 Run `npm ci`, then `npm run build` from the repository root. The scripts use the built package and CLI. They create their own inputs. Every code block below ends in one LF. CLI examples use `archlang` for the absolute path to `node dist/cli.js` from the build, run in the example directory. Output excerpts retain the relevant fields. Positions are one-based, spans are half-open UTF-16 ranges.
 
-**225 logical drawings checked, 7 affected, 6 distinct findings.**
+**227 logical drawings checked, 9 affected, 8 distinct findings.**
 
 One logical drawing per pair or standalone project, including intentionally invalid inputs. A failure means a wrong result or location. An expected rejection passes. An output-directory change counts as a separate project. Repeated commands, formatting passes and exploratory reductions are excluded. Scripts run from the repository root in any order.
 
@@ -17,6 +17,7 @@ One logical drawing per pair or standalone project, including intentionally inva
 | `node report/finish.mjs` | 3 | 2 | Output relocation, including an identical-module control |
 | `node report/graphs.mjs` | 13 | 1 | Cycles, missing files, nested parse errors, name and arity errors |
 | `node report/dimensions.mjs` | 1 | 1 | Overlapping dimensions, comment and formatter controls |
+| `node report/offsets.mjs` | 2 | 2 | Storey tags and clearance advice with matching offsets in distinct files |
 
 ## Confirmed after checking [roadmap cards](docs/plans/product-roadmap/cards.md)
 
@@ -178,6 +179,39 @@ The API gives main.arch:2:1. There is only one declaration of `cell` in the proj
 
 [src/import.ts](src/import.ts) `link` starts with an empty stack. `loadModule` only pushes files it reads, so the back edge reloads the entry as a new module and `mergeImport` can bring the entry's own symbols back via `*`. [src/cli/io.ts](src/cli/io.ts) `makeNodeWorld` gets the base directory. The CLI knows the input path, while a source-only caller cannot in general know that two texts name the same file. The finding is about a real CLI file. **Cards** — no exact match. RM9.635 fixed which importer owns a nested failure. Here the traversal picks the wrong edge before the span is attached.
 
+### D5 · P2 · A root keep hides the storey of two imported errors
+
+`main.arch`
+
+```arch
+plan "P" {
+keep stacked r on levels 1 2
+import "a.arch" as c
+level 1 { room id=r at (0,0) size 3000x2000
+place c() as u at (4500,0) }
+level 2 { room id=r at (0,0) size 3000x2000
+place c() as u at (4500,0) }
+}
+```
+
+`a.arch`
+
+```arch
+plan "P" {
+room at (0,0) size bad x 3000
+}
+```
+
+Run `node report/offsets.mjs` or `archlang describe main.arch --json`. Exit 2. The two `E_UNKNOWN_REF` diagnostics both identify the correct token, a.arch:2:20. Neither has a `level`. Add only `# padding` on a new line before the module's room and both levels appear.
+
+```text
+single file    [75,78) level=1         [75,78) level=2
+as above       a.arch [30,33)          a.arch [30,33)
+with comment   a.arch [40,43) level=1  a.arch [40,43) level=2
+```
+
+The control replaces the import with `component c() {`, the room and `}` on three lines. Each of levels **1 and 2** runs one placement, so the errors should carry those level numbers. [Diagnostic.level](src/diagnostics.ts) says “Every level resolves separately, so the same source span can be reported once per storey”. [src/ir.ts](src/ir.ts) `resolveLevelsImpl` → `inRootKeep` compares the diagnostic's offsets with the root keep's [11,39) without checking its file. The 10-unit comment moves the token outside that unrelated interval. **Cards** — RM2.3 covers preview and impact attribution. This is loss of the level in the resolver itself. No exact match.
+
 ### L1 · P2 · A comment in an imported file changes the count and targets of dimension warnings
 
 Multi-file `main.arch`
@@ -214,6 +248,43 @@ Run `node report/dimensions.mjs`. It runs `archlang lint main.arch --json` on ea
 All four have identical SVG bytes and serialized descriptions. The middle run [1000,3500] overlaps each outer run by **1000 mm**. The outer runs are **500 mm** apart. The three lines share y and offset. Expect the same two warnings as the single file, on the same two outer runs. [Language reference](docs/language-reference.md#components) says “`lint` names one of two overlapping dimensions by which stands first in the source.” Neither the order within either file nor the order of expansion changed.
 
 [src/lint/rules/dims.ts](src/lint/rules/dims.ts) `band` stores `span.start` as `at`. `dimOverlap.check` compares these offsets across files, then suppresses repeated reports on the chosen later statement. In the split version 94 exceeds both 60 and 91. Removing the comment makes it 11. **Cards** — RM9.566 addresses checking that a proposed move clears other dimensions. Here the set of warnings changes before any fix is applied. No exact match.
+
+### L2 · P3 · Equal offsets in separate files suppress a usable clearance hint
+
+`main.arch`
+
+```arch
+plan "P" {
+import "a.arch" as aa
+import "b.arch" as bb
+aa()
+bb()
+}
+```
+
+`a.arch`
+
+```arch
+plan "P" {
+furniture id=x fridge at (0,0) size 500x500
+}
+```
+
+`b.arch`
+
+```arch
+plan "P" {
+furniture id=y box at (0,1000) size 500x800
+}
+```
+
+Run `node report/offsets.mjs` or `archlang lint main.arch --json`. Exit 0. The single-file version puts the two furniture statements directly in the plan in that order. It and the version with one extra blank line before the box in b.arch give four `W_FURN_CLEARANCE` hints. The split version above gives three, omitting exactly this suggestion.
+
+```text
+Or shrink "box" by 50 mm (`at (0,1050) size 500x750`) on the axis facing "fridge".
+```
+
+SVG and serialized descriptions match in all three cases. The gap is 1000 − 500 = 500 mm. The suggested change gives **550 mm** and leaves the far edge at 1050 + 750 = **1800 mm**, as before. There is one box, so the same suggestion applies in each version. [src/lint/shrink-hint.ts](src/lint/shrink-hint.ts) `placedSmaller`, called via `shrinkWords` from [furniture.ts](src/lint/rules/furniture.ts), assumes two elements with the same start (11 here) came from one loop statement. It ignores the file. **Cards** — RM9.553 rules out infeasible shrink suggestions. This case loses a feasible one solely because of unrelated source offsets.
 
 ## Checks that passed
 
