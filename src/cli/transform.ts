@@ -26,7 +26,7 @@
  * it was on it, else a whole millimetre, else its decimals. The `size` of a statement that makes one
  * room is rounded by where the compiler put the room: each edge is rounded where it lands, so rooms
  * that met at one coordinate still meet, however the room was placed (by coordinates, by `right-of`, in
- * a `strip`).
+ * a `strip`). A number that lands back on its original value keeps its spelling.
  *
  * **A clear size.** A room written `clear <W>x<D>` is measured between its walls, which stay, so the clear
  * numbers are not `k` times the old ones. The room's centreline size is scaled and rounded as a written
@@ -1575,10 +1575,6 @@ export function scaleSource(source: string, scale: string): TransformDraft | Tra
     let fixed = 0;
     let rounded = 0;
     const change = (lit: Literal, to: string): void => {
-      if (to === lit.text) {
-        fixed++;
-        return;
-      }
       const { line, col, start } = lit.token;
       changes.push({ line, col: col + lit.start - start, from: lit.text, to, start: lit.start, end: lit.end });
     };
@@ -1589,7 +1585,12 @@ export function scaleSource(source: string, scale: string): TransformDraft | Tra
         const fine = finer(fineness(own.value, grid), fineness(ref.value, grid));
         const e = Math.max(own.value.e, ref.value.e, fine.e);
         const signed = (c: Signed): bigint => (c.negative ? -1n : 1n) * widen(c.value, e);
-        const to = signed(own) + widen({ n: moved(ref, k, fine), e: fine.e }, e) - signed(ref);
+        const delta = widen({ n: moved(ref, k, fine), e: fine.e }, e) - signed(ref);
+        if (delta === 0n) {
+          fixed++;
+          continue;
+        }
+        const to = signed(own) + delta;
         // The written sign is a token of its own: a point may go below zero, never back above it.
         if (to > 0n && own.negative)
           throw new Refuse(
@@ -1627,6 +1628,12 @@ export function scaleSource(source: string, scale: string): TransformDraft | Tra
         snapped = far - near;
         if (snapped <= 0n)
           throw new Refuse("out-of-range", `line ${lit.token.line}: \`${lit.text}\` scales to nothing`, lit.token.line);
+      }
+      // Compare exact values before formatting strips zeros. A clear side has the same
+      // wall allowance before and after, so its centreline delta is its written delta.
+      if (snapped === widen(side, fine.e)) {
+        fixed++;
+        continue;
       }
       const top = Math.max(exact.e, fine.e);
       if (widen({ n: snapped, e: fine.e }, top) !== widen(exact, top)) rounded++;

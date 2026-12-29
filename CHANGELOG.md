@@ -69,6 +69,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When a room named `zone` starts a new line after `door between`, completing the second room
   now offers room ids. Editors also offer `fill` when `zone` follows a statement on the same
   line and the zone id starts the next line.
+- `fmt --write`, `fix` (including let refactors), `finish`, `repair -o <file>` and
+  `reroll --write` refuse to write files from invalid UTF-8 input. They could
+  replace bytes even in an untouched comment. Like `transform`, `md --in-place`
+  now reports `invalid-text` and exits 2 for this input.
+- `transform --scale` keeps the spelling of unchanged numbers, including `0.00`.
+  Only rewritten numbers count toward `rounded`. If all values stay the same,
+  the file is left untouched and `--json` reports `changed: false`.
 
 ### Added
 
@@ -88,6 +95,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   spend the steps needed to report the roof error.
 - `dims auto walls` now includes the corner wall's thickness when the facade ends
   short of that wall's centreline but still reaches its inner face (#2607).
+- Rooms with curved edges now check crossings and zero area on the arcs themselves.
+  A shallow arc and its chord can enclose a room even when the sampled boundary misses the bulge.
+- The net floor perimeter now counts both sides of a 0.01 mm gap between a circular wall
+  and a room drawn with two semicircles.
+- The wall reference and quantity definitions now explain that `close` adds a return
+  only on walls with at least three points.
 
 ### Fixed
 
@@ -178,6 +191,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   parallel door jambs at the furniture's position. A box inside the opening can
   clear the wall even near the inner face, and a box beyond a jamb can trigger
   the warning near the outer face.
+- Polygon rooms, outdoor surfaces, lots and voids now keep decimal area ties on the
+  0.0001 mm grid. Turning or reflecting a 2000.8 × 6250 mm polygon now gives the
+  same 12.51 m² schedule row and total.
+- When a courtyard lacks full coverage, `walls from rooms` now identifies an overlapping
+  outdoor surface excluded for a slanted edge and explains how to cover the hole.
 
 ## [1.83.0] - 2026-12-28
 
