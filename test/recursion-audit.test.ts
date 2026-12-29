@@ -92,6 +92,15 @@ it("separates scopes, callbacks passed by name and dynamically selected methods"
   ]);
 });
 
+it("follows direct calls through type wrappers and recursive constructors", () => {
+  const groups = sample(`
+    function loop<T>() { ((loop<string>)!)() }
+    const step = ((x: number) => (step as any)(x)) satisfies Function
+    class Cell { constructor() { new Cell() } }
+  `);
+  expect(groups).toEqual([["src/a.ts:Cell"], ["src/a.ts:loop"], ["src/a.ts:step"]]);
+});
+
 it("keeps names stable across unrelated lines and distinguishes duplicate local names", () => {
   const scopes = `
     function walk() {

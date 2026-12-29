@@ -12,30 +12,33 @@ import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
+// Read the syntax kind once per node instead of calling each TypeScript predicate on every visit.
+const { SyntaxKind: Kind, forEachChild, isTypeNode, isFunctionLike } = ts;
 const extensions = [".ts", ".tsx", ".js", ".jsx", ".mts", ".mjs", ".cts", ".cjs"];
 const implementation = (path) => path.startsWith("src/") && !/\.d\.[cm]?ts$/.test(path);
 
+const wrappers = new Set([
+  Kind.ParenthesizedExpression,
+  Kind.AsExpression,
+  Kind.NonNullExpression,
+  Kind.SatisfiesExpression,
+  Kind.TypeAssertionExpression,
+  Kind.ExpressionWithTypeArguments,
+]);
+
 function unwrap(node) {
-  while (
-    ts.isParenthesizedExpression(node) ||
-    ts.isAsExpression(node) ||
-    ts.isNonNullExpression(node) ||
-    ts.isSatisfiesExpression(node) ||
-    ts.isTypeAssertionExpression(node) ||
-    ts.isExpressionWithTypeArguments(node)
-  )
-    node = node.expression;
+  while (wrappers.has(node.kind)) node = node.expression;
   return node;
 }
 
 // Static property paths only. For example, this.#read is looked up on the enclosing class.
 function reference(node) {
   node = unwrap(node);
-  if (ts.isIdentifier(node)) return node.text;
-  if (node.kind === ts.SyntaxKind.ThisKeyword) return "this";
+  if (node.kind === Kind.Identifier) return node.text;
+  if (node.kind === Kind.ThisKeyword) return "this";
   if (
-    ts.isPropertyAccessExpression(node) ||
-    (ts.isElementAccessExpression(node) && ts.isStringLiteral(node.argumentExpression))
+    node.kind === Kind.PropertyAccessExpression ||
+    (node.kind === Kind.ElementAccessExpression && node.argumentExpression.kind === Kind.StringLiteral)
   ) {
     const base = reference(node.expression);
     if (base) return base + "." + (node.name ?? node.argumentExpression).text;
@@ -57,11 +60,12 @@ function scan(path, text) {
   const counts = new Map();
 
   function visit(node, scope, owner, receiver, binding) {
-    if (node.kind <= ts.SyntaxKind.LastToken || ts.isTypeNode(node) || ts.isInterfaceDeclaration(node)) return;
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+    const kind = node.kind;
+    if (kind <= Kind.LastToken || isTypeNode(node) || kind === Kind.InterfaceDeclaration) return;
+    if (kind === Kind.ImportDeclaration || kind === Kind.ExportDeclaration) {
       const spec = node.moduleSpecifier?.text;
       const target = spec?.startsWith(".") ? posix.join(posix.dirname(path), spec) : undefined;
-      if (ts.isImportDeclaration(node)) {
+      if (kind === Kind.ImportDeclaration) {
         const clause = node.importClause;
         if (clause?.name) module.names.set(clause.name.text, { target, name: "default" });
         const imports = clause?.namedBindings;
@@ -77,31 +81,31 @@ function scan(path, text) {
         }
       return;
     }
-    if (ts.isExportAssignment(node)) {
+    if (kind === Kind.ExportAssignment) {
       module.exports.set("default", { name: reference(node.expression) });
       return visit(unwrap(node.expression), scope, owner, receiver, "default");
     }
-    if (ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node) || ts.isPropertyDeclaration(node)) {
+    if (kind === Kind.VariableDeclaration || kind === Kind.PropertyAssignment || kind === Kind.PropertyDeclaration) {
       const key = node.name.text;
-      if (ts.isVariableDeclaration(node) && key) scope.names.set(key, null);
-      const name = ts.isVariableDeclaration(node) ? key : receiver && key && receiver + "." + key;
+      if (kind === Kind.VariableDeclaration && key) scope.names.set(key, null);
+      const name = kind === Kind.VariableDeclaration ? key : receiver && key && receiver + "." + key;
       if (node.initializer) visit(unwrap(node.initializer), scope, owner, receiver, name);
       return;
     }
-    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+    if (kind === Kind.BinaryExpression && node.operatorToken.kind === Kind.EqualsToken) {
       visit(node.left, scope, owner, receiver);
       return visit(unwrap(node.right), scope, owner, receiver, reference(node.left));
     }
-    if (ts.isClassLike(node) || ts.isObjectLiteralExpression(node)) {
+    if (kind === Kind.ClassDeclaration || kind === Kind.ClassExpression || kind === Kind.ObjectLiteralExpression) {
       receiver = node.name?.text ?? binding ?? receiver;
       for (const member of node.members ?? node.properties) visit(member, scope, owner, receiver);
       return;
     }
-    if (node.body && ts.isFunctionLike(node)) {
+    if (isFunctionLike(node) && node.body) {
       let name = binding ?? node.name?.text;
-      if (ts.isConstructorDeclaration(node)) name = receiver;
-      if (ts.isMethodDeclaration(node)) name = receiver && name && receiver + "." + name;
-      const isDefault = node.modifiers?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword);
+      if (kind === Kind.Constructor) name = receiver;
+      if (kind === Kind.MethodDeclaration) name = receiver && name && receiver + "." + name;
+      const isDefault = node.modifiers?.some((m) => m.kind === Kind.DefaultKeyword);
       if (isDefault) module.exports.set("default", { name: name ?? "default" });
       if (isDefault && !name) name = "default";
       if (name) {
@@ -110,24 +114,29 @@ function scan(path, text) {
         counts.set(base, count);
         owner = count === 1 ? base : base + "@" + count;
         graph.set(owner, new Set());
-        if (!ts.isFunctionExpression(node) || binding) scope.names.set(name, owner);
+        if (kind !== Kind.FunctionExpression || binding) scope.names.set(name, owner);
       }
       scope = { parent: scope, names: new Map() };
-      if (ts.isFunctionExpression(node) && node.name) scope.names.set(node.name.text, owner);
+      if (kind === Kind.FunctionExpression && node.name) scope.names.set(node.name.text, owner);
       for (const p of node.parameters) {
         if (p.name.text) scope.names.set(p.name.text, null);
         if (p.initializer) visit(p.initializer, scope, owner, receiver);
       }
       return visit(node.body, scope, owner, receiver);
     }
-    if (ts.isBlock(node) || ts.isForStatement(node) || ts.isForOfStatement(node) || ts.isForInStatement(node))
+    if (
+      kind === Kind.Block ||
+      kind === Kind.ForStatement ||
+      kind === Kind.ForOfStatement ||
+      kind === Kind.ForInStatement
+    )
       scope = { parent: scope, names: new Map() };
-    if (owner && (ts.isCallExpression(node) || ts.isNewExpression(node))) {
+    if (owner && (kind === Kind.CallExpression || kind === Kind.NewExpression)) {
       let name = reference(node.expression);
       if (name?.startsWith("this.") && receiver) name = receiver + name.slice(4);
       if (name) calls.push({ owner, scope, name });
     }
-    ts.forEachChild(node, (child) => visit(child, scope, owner, receiver));
+    forEachChild(node, (child) => visit(child, scope, owner, receiver));
   }
   visit(file, module);
   for (const { owner, scope, name } of calls) {
