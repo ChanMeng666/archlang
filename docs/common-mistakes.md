@@ -5,6 +5,9 @@ fix. Every code here was reproduced with the CLI; `archlang explain <CODE>` prin
 and the [error catalog](error-codes.md) lists all of them. Most diagnostics carry a `fix` field
 in `--json` output, and `archlang fix plan.arch --dry-run` previews the machine-applicable ones.
 
+Never drop or change a requirement to pass a check — if you fall short, report which requirement
+you missed, by how much, and the closest fix that respects the brief.
+
 ## Writing the plan
 
 | Mistake | What you see | Fix |

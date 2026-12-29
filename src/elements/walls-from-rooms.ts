@@ -756,7 +756,7 @@ function rectLines(r: Parameters<typeof farEdges>[0]): TileRect {
 /** A room as the derivation reads it. A circle's `poly` is its 48-gon: never read as a ring here. */
 function tileRoom(r: RRoom): TileRoom {
   if (r.circle) return { id: r.id, shape: "circle" };
-  if (!r.poly) return { id: r.id, rect: rectLines(r) };
+  if (!r.poly) return { id: r.id, rect: rectLines(r), size: r.size };
   const parts = ringParts(r.poly);
   return parts ? { id: r.id, parts, ring: r.poly } : { id: r.id, shape: r.edges ? "arc" : "polygon" };
 }

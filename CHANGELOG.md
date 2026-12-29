@@ -85,6 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   crossing the first local wall on the clicked layer in drawing order wins.
 - The install guide links to the source for the playground and both MCP servers. It explains
   when sharing a plan sends it to a server.
+- In the repository only: the editor-host examples pair ten shortcut drafts that pass strict
+  validation with their originals, each with a command that shows the difference.
 
 ### Fixed
 
@@ -139,6 +141,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   subtotals and total for listed surfaces. Run `archlang describe plan.arch --json --select schedule_outdoor_totals`
   so a script can read the sheet's figures without adding up the rows. The new field has a draft
   JSON Schema. `totals.outdoor_area_m2` still includes surfaces with neither an id nor a label.
+- In the repository only: `scripts/mutants.mjs --rotate` cycles through the default files,
+  lint rules and analysis by UTC day. Nightly sampling and scoring are unchanged.
+  `--planted` checks 12 lint faults against their named test files. In this mode,
+  test and hook timeouts count as misses. A `ReferenceError` or `TypeError` thrown
+  by the edited rule is a crash. A test throwing one while reading a missing result
+  detects the fault. Per-file summaries list timeouts, errors and skipped sites.
 
 ### Changed
 
@@ -216,6 +224,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same 12.51 m² schedule row and total.
 - When a courtyard lacks full coverage, `walls from rooms` now identifies an overlapping
   outdoor surface excluded for a slanted edge and explains how to cover the hole.
+- Fixed decimal rounding errors that could make `open between` reject a full-width opening
+  or leave a wall beside it. Reversing the two room names keeps the same opening, including
+  for automatic dimensions and windows beside it. Both `wall … between` and `walls from rooms`
+  now use the room dimensions to check whether a partition fits its shared edge. On a coarse
+  `grid`, a positive room `clear` dimension is snapped after adding the two half walls.
 
 ### Fixed
 
