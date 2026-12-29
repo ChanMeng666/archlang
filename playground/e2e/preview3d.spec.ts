@@ -2434,6 +2434,47 @@ test.describe("startup chunks", () => {
 
 test.describe("3D inspection", () => {
   test.use({ reducedMotion: "reduce" });
+  test("Show source selects the room in an unopened CRLF link", async ({ page }) => {
+    const room = "room id=a at (0,0) size 3000x2000";
+    const src = `plan "J" {\r\n  wall exterior thickness 150 { (0,0) (3000,0) }\r\n  ${room}\r\n}`;
+    await page.goto(`/${await shareHash(src)}&3d`);
+    await waitFor3d(page);
+    await expect(page.locator(".cm-content")).toHaveCount(0);
+    await page.locator(".inspect-launch").click();
+    const dock = page.locator(".inspect-dock");
+    await dock.getByLabel("Inspect an element").selectOption({ label: "L1 · Room · a" });
+    await dock.getByRole("button", { name: "Show source" }).click();
+    // The LF render rebinds the inspection dock after the first editor focus.
+    await expect(page.locator(".cm-content")).toBeVisible();
+    await expect(page.locator("html[data-rendering]")).toHaveCount(0);
+    await expect(page.locator(".cm-content")).toBeFocused();
+    await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe(room);
+    await expect(page.locator(".cm-activeLine")).toHaveText(room);
+  });
+
+  test("Find in 3D and Show source agree on the child room of a strip", async ({ page }) => {
+    const src = `plan "K" {
+  wall exterior thickness 150 { (0,0) (3000,0) }
+  strip right at (0,0) gap 0 height 2000 {
+    room id=a size 3000
+  }
+}`;
+    await page.goto(`/${await shareHash(src)}&edit`);
+    await waitForPlan(page);
+    await page.locator(".cm-content").focus();
+    await page.keyboard.press("ControlOrMeta+Home");
+    for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
+    for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
+    await expect(page.locator(".cm-activeLine")).toHaveText("room id=a size 3000");
+    await page.getByRole("button", { name: "Find in 3D" }).click();
+    await waitFor3d(page);
+    const dock = page.locator(".inspect-dock");
+    await expect(dock.locator("option:checked")).toHaveText("L1 · Room · a");
+    await dock.getByRole("button", { name: "Show source" }).click();
+    await expect(page.locator(".cm-content")).toBeFocused();
+    await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe("room id=a size 3000");
+  });
+
   test("selects a room in the viewport, locates the source both ways and resets a cut", async ({ page }) => {
     await page.goto(`/${await shareHash(SIMPLE_PLAN)}&3d`);
     await waitFor3d(page);
