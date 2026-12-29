@@ -62,7 +62,7 @@ export type Value =
   | { t: "num"; v: number; sq?: string; sqOf?: Value; d?: Dim }
   | { t: "bool"; v: boolean }
   | { t: "str"; v: string }
-  | { t: "arr"; v: Value[] }
+  | { t: "arr"; v: Value[]; poisoned?: true }
   /** A user value-function captures its defining scope and source. Null names the entry file. */
   | { t: "fn"; params: string[]; body: Expr; closure: Env; file: string | null }
   /** A built-in function, dispatched by name through the frozen builtins map. */
@@ -197,6 +197,10 @@ export const BUDGET_SUBSTITUTE: Value = { t: "num", v: 0 };
  */
 export const POISON: Value = { t: "num", v: 0 };
 
+// Equality can stop at a length or first-item mismatch. Remember failed descendants
+// as each literal is evaluated, without walking shared arrays or losing usable siblings.
+const containsError = (v: Value) => v === POISON || (v.t === "arr" && v.poisoned);
+
 /** A value `asBool` refuses (the error value included): the truth it stood for is unknown. */
 const notBool = (v: Value): boolean => v.t !== "bool" && v !== BUDGET_SUBSTITUTE;
 
@@ -237,7 +241,8 @@ export function asStr(v: Value): string {
 
 /** Only scalars reach this point, including references inside an interpolated array. */
 function printScalar(v: Exclude<Value, { t: "arr" }>): string {
-  if (v.t === "num") return fmtNum(v.v);
+  // Scaling by 1000 can turn even a safe integer into a fraction on the way back.
+  if (v.t === "num") return Number.isInteger(v.v) ? plainDigits(v.v) : fmt3(v.v);
   if (v.t === "str") return v.v;
   return v.t === "bool" ? String(v.v) : "<function>";
 }
@@ -291,7 +296,7 @@ function printedLength(values: Value[]): number {
 }
 
 /** Deterministic number → string (trim to 3 dp, non-finite → "0"). */
-import { fmt3 as fmtNum } from "./num-format.js";
+import { fmt3, outOfRangeDiagnostic, plainDigits } from "./num-format.js";
 
 /** Minimal token-stream the expression parser needs (satisfied by ParseCtx). */
 export interface ExprTokens {
@@ -518,7 +523,7 @@ function parseAtom(ts: ExprTokens): Expr {
     return sealed(ts, { t: "arr", items, span: { start: t.start, end: close.end } } as Expr, items);
   }
   if (t.type === "ident") {
-    if (t.value === "true" || t.value === "false") {
+    if (isBooleanLiteral(t.value)) {
       ts.next();
       return { t: "bool", value: t.value === "true" };
     }
@@ -1075,9 +1080,13 @@ export function evalExpr(e: Expr, env: Env, onError: EvalReport, depth = 0, want
         return bad ? POISON : { t: "str", v: s }; // error value: passed on
       }
       case "arr": {
-        const items: Value[] = [];
-        for (const it of e.items) items.push(evalExpr(it, env, onError, depth));
-        return { t: "arr", v: items };
+        const array: Value = { t: "arr", v: [] };
+        for (const it of e.items) {
+          const item = evalExpr(it, env, onError, depth);
+          if (item === BUDGET_SUBSTITUTE || containsError(item)) array.poisoned = true;
+          array.v.push(item);
+        }
+        return array;
       }
       case "fnlit":
         return { t: "fn", params: e.params, body: e.body, closure: env, file: null };
@@ -1126,6 +1135,7 @@ export function evalExpr(e: Expr, env: Env, onError: EvalReport, depth = 0, want
         if (lv === POISON || hv === POISON || lv.t !== "num" || hv.t !== "num") return POISON;
         const items: Value[] = [];
         let n = 0;
+        // Fractional bounds depend on rounding after each step, including the last one.
         for (let v = lo; v < hi; v += 1) {
           chargeSteps(1);
           if (n++ >= MAX_RANGE) {
@@ -1136,6 +1146,12 @@ export function evalExpr(e: Expr, env: Env, onError: EvalReport, depth = 0, want
               span: e.span,
             });
             break;
+          }
+          // Outside this interval the next integer cannot be represented. Adding one
+          // can round back to v OR jump straight to hi, skipping the last item.
+          if (v < -(2 ** 53) || v >= 2 ** 53) {
+            onError(outOfRangeDiagnostic("Range cannot advance by one beyond ±2^53", e.span));
+            return POISON; // error value: E_OUT_OF_RANGE
           }
           items.push({ t: "num", v, d: DIM_COUNT });
         }
@@ -1334,7 +1350,7 @@ function evalBin(e: Extract<Expr, { t: "bin" }>, env: Env, onError: (d: Diagnost
   if (op === "==" || op === "!=") {
     const lv = evalExpr(e.l, env, onError, depth);
     const rv = evalExpr(e.r, env, onError, depth);
-    if (lv === POISON || rv === POISON) return POISON; // error value: passed on
+    if (containsError(lv) || containsError(rv)) return POISON; // error value: passed on
     const eq = valueEq(lv, rv);
     return { t: "bool", v: op === "==" ? eq : !eq };
   }
@@ -1387,8 +1403,16 @@ function evalBin(e: Extract<Expr, { t: "bin" }>, env: Env, onError: (d: Diagnost
   }
 }
 
+/** Literal lookup precedes name lookup, including in a recovered declaration. */
+export const isBooleanLiteral = (name: string): boolean => name === "true" || name === "false";
+
 /** Format a name suggestion only when a candidate fits the site. */
 export function nameHints(name: string, candidates: string[] | Env, want?: HintTarget): string[] | undefined {
+  // Arrays here hold component names. Other callers of closest can suggest room IDs like "true".
+  if (Array.isArray(candidates)) {
+    chargeSteps(candidates.length);
+    candidates = candidates.filter((c) => !isBooleanLiteral(c));
+  }
   const hint = closest(name, candidates, want);
   return hint ? [`did you mean "${hint}"?`] : undefined;
 }
@@ -1455,7 +1479,7 @@ function nearest(
   for (const c of names()) {
     if (!Array.isArray(candidates)) {
       const v = candidates.get(c)!;
-      if (c === name || v === POISON || v === BUDGET_SUBSTITUTE) continue;
+      if (c === name || isBooleanLiteral(c) || v === POISON || v === BUDGET_SUBSTITUTE) continue;
       const kind = v.t === "builtin" ? "fn" : v.t;
       if (want === "assign" ? kind === "fn" : want !== "value" && kind !== want) continue;
     }
