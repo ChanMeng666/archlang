@@ -723,11 +723,11 @@ sample landed about 2.5 mm inside the sliver's edge (a brittle pin in `test/door
 the sampling with an exact segment-against-polygon test, in its own PR, with the corpus' ledger rows
 listed.
 
-### ARC2b · `W_ROOM_NOT_ENCLOSED` counts an arc wall's chord as cover for a straight room edge — `todo`
+### ARC2b · How much of a straight wet-room edge an arc wall covers — `note`
 
-Pre-existing, reachable since #1023: the line branch of `largestPerimeterGapEdges` (`src/analyze/edge-cover.ts`)
-treats an arc wall as its chord, so a two-vertex room on `wall { (0,0) arc (4000,0) radius 2500 cw }`
-reads enclosed with its 4 m chord open.
+Addressed in RM9.707. `W_ROOM_NOT_ENCLOSED` clips the straight edge to the wall's
+inner and outer radii and angular sweep. A 300 mm wall on a semicircle of radius
+2000 mm covers 150 mm at each end of its diameter, leaving 3700 mm open.
 
 ### ARC3b · Net-area measurement mis-measures some rotated rings — `todo`
 
@@ -1346,10 +1346,10 @@ imported outside their modules (grep re-run).
 - Eval `proveInfeasible` never combines a plan-wide floor with a concept's exact count:
   `{total ≤ 12, every room ≥ 5, exactly 3 bedrooms}` is infeasible but derives no conflict (from
   the card's report).
-- `W_ROOM_NOT_ENCLOSED` on a circle room says "~18850 mm of its perimeter has no wall" of a drum
-  whose wall is visible but whose centreline lies more than the tolerance off the radius (a
-  420 mm wall with its inner face on R). The rectangular path words a wall off an edge the same
-  way; "not backed by a wall centreline within 200 mm" would be truer.
+- RM9.707 addressed the 420 mm drum. `W_ROOM_NOT_ENCLOSED` counts a concentric wall
+  whose inner face lies on the room radius. Its centreline is 210 mm away, beyond
+  the usual 200 mm tolerance. A 418 mm wall on that same centreline leaves 1 mm clear
+  and still draws the warning.
 
 ### M.16 · Deferred capabilities (each needs a consumer) — `deferred`
 

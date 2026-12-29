@@ -277,7 +277,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   roof thickness it assumes in its ledger, and `withRoofs` and `withDetails`, the plan with its pitched roofs and with
   what is round them. The sheet and the visibility checks for stairs, plinths and pitched roofs
   share the excavated intervals below ground. The top level reads the cropped building lines.
-  `adaptForDrawing` records passage spans during the wall-height walk. The existing storey
+  `adaptForDrawing` records passage spans during the wall-height walk. An omitted passage
+  head defaults to the nominal wall height before any gable extension. The existing storey
   index matches these to resolved openings without spending any of the visibility allowance.
   Sections also keep the joined outlines of standing walls. The span of the building includes
   the extrema on those arcs between chord vertices. Only the reported overruns round to whole mm.
