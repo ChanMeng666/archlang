@@ -77,9 +77,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 - With `schedule outdoor`, `describe().schedule_outdoor_totals` reports the printed zone
-  subtotals and total for listed surfaces. Use `archlang describe --json --select schedule_outdoor_totals`
-  to read them. The new field has a draft JSON Schema. `totals.outdoor_area_m2` still includes
-  surfaces with neither an id nor a label.
+  subtotals and total for listed surfaces. Run `archlang describe plan.arch --json --select schedule_outdoor_totals`
+  so a script can read the sheet's figures without adding up the rows. The new field has a draft
+  JSON Schema. `totals.outdoor_area_m2` still includes surfaces with neither an id nor a label.
 
 ### Fixed
 
