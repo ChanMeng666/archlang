@@ -8186,7 +8186,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 - G1、G2（`src/analyze/connectors.ts`）：`connectorFaces` 的探点在离中线一个墙厚处，也就是墙面外再走半个墙厚，浅房间会被越过，后排房间的缝会被当真。厚墙改成紧贴墙面读：离中线「半个墙厚加 1 mm」。中心与两侧门框处的探点、`holders`、`cover`、`straddles` 都用这个距离，于是房间对、是否含糊、采光、门窗表一起跟着对。画到中线的房间在这个距离处仍在地面上。弧墙的径向同理。
 - G3：某一面的中心探点落空、但门洞净宽在这一面只盖到一间房，而且这间房在原容差内挨着开口：这一面就算这间房。盖到两间以上的仍按现有规则。窗与门、`describe`、通路图、门窗表要给出同一个答案。
 - G4（`src/lint/rules/room-contents.ts` 的 `outsideWallsAlong`）：墙要真的沿着这条边：取样点投影到墙段上，超出墙端不得多于原容差；按它的建议加窗之后，再跑 `describe`，窗必须归这间房（写成测试）。
-- U1（两间房各占一半）：维持「按声明先后」，在文档里写明；不改。
+- 第 U1 条（两间房各占一半）：维持「按声明先后」，在文档里写明；不改。
 - 测试：报告里的 27 张图、随附的 2,217 张扫描（抽样进测试，全量在提交里写结果）、旋转镜像；RM9.691 原来的测试一条不许放宽。
 
 <a id="rm9-744"></a>
@@ -8232,7 +8232,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 - S1（`packages/archlang-3d/src/section/lining.ts` 的 `cutLining`）：剖切面正好在天窗近边上时，内衬按「朝观看者挪动无穷小」的规则判断在不在井道里，与 `crossed`、`envelope.ts` 的 `prepare` 用同一个判断。
 - J1（同目录 `sloped.ts`、`lines.ts`）：剖切面在外墙远面、屋面坡度 30° 时，墙顶与屋面之间多出一条贯穿的粗线。先查清数值上的原因再改（报告没有查到根），写进提交；四坡屋顶那一例一起过。不许只对 30° 打补丁：10° 到 50° 每 1° 各测，远面前后各 1 mm 也测。
-- U1：没写 `head` 的通道遇到升高的山墙，行为不变，在该包的 README 写清洞口高按墙的名义高度算。
+- 第 U1 条：没写 `head` 的通道遇到升高的山墙，行为不变，在该包的 README 写清洞口高按墙的名义高度算。
 
 <a id="rm9-748"></a>
 
@@ -8278,7 +8278,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 - F1（`src/impact.ts` 的 `buildChanges`、`src/diff-report.ts` 的 `groupsOf`）：已经认出是同一间的房间（`matchRooms`），自动编号变了不能再各算一次新增或删除；`diff` 与 `impact` 的行、合计、`unchanged` 三处要对得上，正反两个方向都测。其他种类的元素查一遍有没有同样的错。
 - F3（`src/id-deltas.ts` 的 `keyOf`、`src/impact.ts`、`src/lock.ts`）：坐标差不到 1e-6 mm 的算没动，指纹与比较用同一个判断；锁不再被算术误差触发。真的挪 0.001 mm 仍要报。
 - F4（`src/impact.ts` 的 `openingDetail`）：门宽变了、中心也挪了，两件事都写出来，锁与 `edit` 的报告跟着有。只变宽的字节不变。
-- U1：写法从 `on w at 2000` 换成 `on a.top at center`、实际位置没变：锁仍然拦住，文字改成「定位写法变了」，不再说 `re-hosted`；换了墙或换了相连的空间才说 re-hosted。JSON 的枚举若要加值，写进文档与 CHANGELOG。
+- 第 U1 条：写法从 `on w at 2000` 换成 `on a.top at center`、实际位置没变：锁仍然拦住，文字改成「定位写法变了」，不再说 `re-hosted`；换了墙或换了相连的空间才说 re-hosted。JSON 的枚举若要加值，写进文档与 CHANGELOG。
 
 <a id="rm9-752"></a>
 
