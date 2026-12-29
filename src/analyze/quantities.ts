@@ -233,14 +233,30 @@ export function roomNetPerimeter(
   // match behind a nearby room arc in the same bucket.
   let pieces = 0;
   let arcChecks = 0;
+  let centre: Point | undefined;
+  let adaptive = false;
   for (let i = 0; i < curves.length; i++) {
     const count = splits[i]!.length + 1;
     pieces += count;
-    if (curves[i]!.t === "arc") arcChecks += 2 * count;
+    const curve = curves[i]!;
+    if (curve.t !== "arc") continue;
+    arcChecks += 2 * count;
+    // Concentric arcs with micron-grid radii either coincide or are at
+    // least 0.001 mm apart. The fixed 0.0001 mm probe cannot span that gap.
+    const { center, r: radius } = curve.arc;
+    centre ??= center;
+    if (center.x !== centre.x || center.y !== centre.y || !Number.isInteger(radius * 1000)) adaptive = true;
   }
   const work = netAreaProbeWork(pieces, near.length + bandEdges, region.insideCost) + arcChecks;
-  if (work > MAX_NET_PROBE_WORK) return undefined;
+  // A fixed probe can cross a second arc and count the same face twice.
+  // Also adapt the lines it cuts, or a tiny covered end can survive the
+  // walk and open the floor ring. Without walls there is no clipping, so
+  // keep the original probes even when the ring visitor requests a walk.
+  const neighbours = adaptive && near.length ? curves : undefined;
+  const visits = neighbours ? pieces * neighbours.length : 0;
+  if (work + visits > MAX_NET_PROBE_WORK) return undefined;
   if (admit && !admit(work)) return undefined;
+  if (visits && admit && !admit(visits)) return undefined;
   if (visit && admit && !admit(pieces)) return undefined;
   let len = 0;
   const area = regionBoundary(
@@ -253,7 +269,7 @@ export function roomNetPerimeter(
     },
     splits,
     undefined,
-    arcChecks,
+    { arcChecks, neighbours },
   );
   // An exhausted comparison pool stops the walk. Never publish a partial length.
   return Number.isFinite(area) && Number.isFinite(len) ? len : undefined;

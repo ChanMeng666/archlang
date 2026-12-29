@@ -1,7 +1,7 @@
 /** Curved room validation and measurements against analytic examples and an independent polyline sweep. */
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { describe, resolvePlan } from "../src/index.js";
+import { applyFixes, compile, describe, resolvePlan } from "../src/index.js";
 import { roomNetPerimeter } from "../src/analyze/quantities.js";
 import { netAreaBands } from "../src/analyze/net-area.js";
 import { rng } from "./helpers/order-shuffle.js";
@@ -66,6 +66,32 @@ it("allows shared endpoints, repeated straight vertices and tangent joins but re
   ])
     expect(errors(room(`${half} ${tail}`)), tail).toEqual([]);
   expect(errors(room(`${half} arc (-1000,0) radius 1000 ccw`))).toEqual(["E_ROOM_POLY_DEGENERATE"]);
+});
+
+it("accepts the compiler's minimum radius even when the raw chord is a fraction of a micron longer", () => {
+  for (const path of variants("(0,0) arc (1000.0004,0) radius 400 cw (500,-200)")) {
+    const src = room(path);
+    const issue = compile(src).diagnostics.find((d) => d.code === "E_ROOM_ARC_RADIUS")!;
+    const fixed = applyFixes(src, issue.fixes!).output;
+    expect(fixed).toBe(src.replace("radius 400", "radius 500"));
+    expect(compile(fixed).errors).toEqual([]);
+    expect(quantities(fixed).rooms[0]!.net_floor_rings).toHaveLength(1);
+    expect(compile(fixed.replace("radius 500", "radius 501")).errors).toEqual([]);
+  }
+});
+
+it("reports a crossing before zero signed area, and describes a retraced arc without counting samples", () => {
+  const eight = "(-1000,0) arc (0,0) radius 500 cw arc (1000,0) radius 500 ccw";
+  expect(errors(room(eight))).toEqual([crossing]);
+  const ds = resolvePlan(room(`${half} arc (-1000,0) radius 1000 ccw`)).diagnostics;
+  const message = ds.find((d) => d.code === "E_ROOM_POLY_DEGENERATE")!.message;
+  expect(message).toContain("nonzero area");
+  expect(message).not.toContain("effective vertices");
+});
+
+it("fits 3000 edges in the step budget when the pairs need no interior cuts", () => {
+  const tail = Array.from({ length: 2998 }, (_, i) => `(${1500 - i},500)`).join(" ");
+  expect(errors(room(`${half} ${tail}`))).toEqual([]);
 });
 
 it("prepays the pair scan even for a long straight return split into collinear pieces", () => {
@@ -141,8 +167,30 @@ const drum = (r: number) => `(${r},0) arc (${-r},0) radius ${r} cw arc (${r},0) 
 const wall = `wall exterior thickness 200 { ${drum(2900)} }`;
 const quantities = (src: string) => describe(src, { facts: ["quantities"], netFloorRings: true }).quantities!;
 
+it("counts one exposed arc when the room ordinate is rounded to a micron", () => {
+  const body = `wall exterior thickness 200 { (0,0) arc (6000,0) radius 4000 cw }
+ room id=r polygon (600,-428.334) arc (5400,-428.334) radius 3900 cw (5400,3000) (600,3000)`;
+  const perimeter = 4800 + 2 * (3000 + 428.334) + 2 * 3900 * Math.asin(2400 / 3900);
+  for (const shape of variants(body)) {
+    const q = quantities(plan(shape)).rooms[0]!;
+    expect(q.perimeter_net_mm).toBe(Math.round(perimeter));
+    expect(q.net_floor_rings).toHaveLength(1);
+  }
+});
+
+it("probes inside a sub-micron gap at the inner wall face without duplicating the floor ring", () => {
+  for (const r of [2799.99995, 2799.99999998, 2800.00005]) {
+    for (const body of variants(`${wall}\n room id=r polygon ${drum(r)}`)) {
+      const q = quantities(plan(body)).rooms[0]!;
+      expect(q.perimeter_net_mm).toBe(Math.round(2 * Math.PI * Math.min(r, 2800)));
+      expect(q.net_floor_rings).toHaveLength(1);
+      expect(q.net_floor_rings_omitted).toBeUndefined();
+    }
+  }
+});
+
 it("retains both sides of a narrow annulus even when split arcs share snapped point keys", () => {
-  for (const r of [3000.01, 3000.02, 3000.001]) {
+  for (const r of [3000.01, 3000.02, 3000.001, 3000.00005]) {
     const expected = Math.round(2 * Math.PI * (2800 + 3000 + r));
     for (const shape of [`polygon ${drum(r)}`, `circle at (0,0) radius ${r}`]) {
       for (const body of variants(`${wall}\n room id=r ${shape}`)) {
@@ -151,6 +199,10 @@ it("retains both sides of a narrow annulus even when split arcs share snapped po
         const q = quantities(src).rooms[0]!;
         expect(q.perimeter_net_mm, body).toBe(expected);
         expect(q.area_net_m2).toBe(24.63);
+        const rings = q.net_floor_rings!;
+        if (shape.startsWith("polygon")) expect(rings).toHaveLength(3);
+        const radii = rings.flat().map((e) => (e.t === "arc" ? e.arc.r : null));
+        expect(new Set(radii)).toEqual(new Set([2800, 3000, r]));
       }
     }
   }
@@ -196,6 +248,34 @@ it("prepays the comparison pool before visiting any net floor piece", () => {
   expect(charges).toEqual([15, 84 + 2 * 6]);
   expect(visited).toBe(0);
   expect(len).toBeUndefined();
+
+  // Micron-spaced concentric arcs need only the six visitor slots.
+  const grid: number[] = [];
+  const length = roomNetPerimeter(
+    r,
+    bands,
+    (cost) => grid.push(cost) <= 3,
+    () => visited++,
+  );
+  expect(grid).toEqual([15, 96, 6]);
+  expect(visited).toBe(6);
+  expect(length).toBeCloseTo(2 * Math.PI * (2800 + 3000 + 3000.01));
+});
+
+it("prepays the distance scan before visiting sub-micron arc gaps", () => {
+  const { ir } = resolvePlan(plan(`${wall}\n room id=r polygon ${drum(3000.00005)}`));
+  const r = ir!.elements.find((e) => e.kind === "room")!;
+  const prepaid: number[] = [];
+  let visited = 0;
+  const limited = roomNetPerimeter(
+    r,
+    netAreaBands(ir!.walls),
+    (cost) => prepaid.push(cost) < 3,
+    () => visited++,
+  );
+  expect(prepaid).toEqual([15, 96, 36]);
+  expect(visited).toBe(0);
+  expect(limited).toBeUndefined();
 });
 
 it("documents when close adds a return and measures the two-point arc without one", () => {
