@@ -1,3 +1,4 @@
+import { matrix } from "./matrix.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, lint } from "../dist/index.js";
@@ -148,6 +149,33 @@ for (const [base, edit] of [
     });
   }
 }
+
+for (const height of [2700, 3300]) {
+  const original = source("counts").replace("2700", String(height));
+  const code = height === 2700 ? "W_STAIR_RISER_TOO_HIGH" : "W_STAIR_TOO_STEEP";
+  const first = height === 2700 ? 7 : 8;
+  let edited = original;
+  check("counts", code, original, (d, ws) => {
+    assert.deepEqual(d.levels.map((l) => l.stairs[0].risers), [12, 12]);
+    assert.deepEqual(ws.map((w) => w.code), [code]);
+    const hint = ws[0].hints[0];
+    for (const [, from, to] of hint.matchAll(/from `(flight [^`]+)` to `(flight [^`]+)`/g)) {
+      assert.equal(edited.split(from).length, 3);
+      edited = edited.replaceAll(from, to);
+    }
+    assert.notEqual(edited, original);
+    return { height, hint };
+  });
+  check("counts", "paste", edited, (d, ws) => {
+    assert.deepEqual(ws.map((w) => w.code), ["W_SHAFT_FOOTPRINT_MISMATCH"]);
+    assert.deepEqual(d.levels.map((l) => l.stairs[0].flights[0].risers), [first, 6]);
+    log("after paste", ws[0].message);
+  });
+  check("counts", "match upper count", edited.replace("risers 6", `risers ${first}`), (_, ws) => {
+    assert.deepEqual(ws, []);
+  });
+}
+matrix(check, seed);
 
 assert(plans.size, "Unknown group");
 log("summary", { seed, plans: plans.size, affected: [...plans.values()].filter(Boolean).length });

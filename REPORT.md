@@ -9,7 +9,7 @@ npm run build
 node report/run.mjs
 ```
 
-**27 distinct plans, 10 affected, 8 findings.** The counts cover the reproducible set, including
+**285 distinct plans, 12 affected, 9 findings.** The counts cover the reproducible set, including
 controls and attempted edits. A rejected edit counts as a trial. Its bad advice counts against
 the original plan once. Replays, CLI cross-checks and exploratory drafts add no cases.
 The runner uses seed 40 and checks the observed baseline. On a changed build a failure can
@@ -177,6 +177,31 @@ clears the second. Both fixes leave every resolved rectangle unchanged.
 branches. Both fall through to the same geometry hint. Grouped as one cause.
 Related to RM9.568 (reversed ends) and RM9.645 (which points to #2550, including
 numerical overlap limits). Neither lists this identical-box advice.
+
+## P2 · Pasting the stair redraw changes the count on only one floor
+
+[counts.arch](report/counts.arch) · `node report/run.mjs counts` · `node dist/cli.js lint report/counts.arch --json`
+
+**Observed.** At 2700 mm, only `W_STAIR_RISER_TOO_HIGH`. The hint changes
+`flight at (0,0) size 1000x1400` to `flight at (0,0) size 1000x1540` “on every
+storey it is drawn on”. The script replaces **every** quoted fragment on both floors.
+The warning disappears but `W_SHAFT_FOOTPRINT_MISMATCH` appears on L3 (“flight 1
+has 7 risers there and 6 here”). At 3300 mm the same test starts with
+`W_STAIR_TOO_STEEP`, changes both flights to 1820 and 1540 mm and yields 8 versus 6.
+
+**Expected.** Include the upper count in the edit. [Language reference](docs/language-reference.md#L3197-L3228)
+requires “the same number on each flight”. Initially 1400 / 280 = 5 treads and
+6 risers, matching the explicit upper 6. At 1540, 5.5 rounds up to 6 treads,
+7 risers. The two flights now need 7 + 6 = 13 risers at 2700 / 13 ≈ 207.692 mm.
+Changing L3 flight 1 to `risers 7` as well gives no warnings. For 3300 the
+corresponding `risers 8` gives 8 + 7 = 15, 220 mm each and no warnings.
+
+**Trace and overlap.** [stairs.ts](src/lint/rules/stairs.ts), `redrawFor` and
+`redrawText`, use the rising flight's syntax. [stair-redraw.ts](src/lint/stair-redraw.ts)
+`moved` leaves a peer's explicit count intact if the move has no riser edit.
+[block-stair-match.ts](src/lint/block-stair-match.ts) `blockDiffers` then detects it.
+No duplicate found. RM9.501 added explicit counts, RM9.623 concerns passed floors
+and RM9.645 covers other redraw failures. Both warning codes share this cause.
 
 ## P3 · The unmatched elevator hint asks for invalid syntax
 
