@@ -44,6 +44,7 @@
  * 0.01 m² the figure is printed to).
  */
 
+import { difference, distanceBetween, innerProduct, pointAt, translated } from "../geometry/coordinates.js";
 import type { Point } from "../ast.js";
 import type { Arc } from "../geometry/arc.js";
 import {
@@ -214,13 +215,13 @@ function curvePoint(c: Curve, t: number): Point {
   if (c.t === "line") {
     if (t === 0) return c.a;
     if (t === 1) return c.b;
-    return { x: c.a.x + (c.b.x - c.a.x) * t, y: c.a.y + (c.b.y - c.a.y) * t };
+    return pointAt(c.a.x + (c.b.x - c.a.x) * t, c.a.y + (c.b.y - c.a.y) * t);
   }
   const arc = c.arc;
   if (t === 0) return arc.a;
   if (t === 1) return arc.b;
   const th = arc.start + arc.sweep * t;
-  return { x: arc.center.x + arc.r * Math.cos(th), y: arc.center.y + arc.r * Math.sin(th) };
+  return pointAt(arc.center.x + arc.r * Math.cos(th), arc.center.y + arc.r * Math.sin(th));
 }
 
 /** Unit direction of travel at parameter `t`. */
@@ -229,11 +230,11 @@ function curveTangent(c: Curve, t: number): Point {
     const dx = c.b.x - c.a.x;
     const dy = c.b.y - c.a.y;
     const l = Math.hypot(dx, dy);
-    return { x: dx / l, y: dy / l };
+    return pointAt(dx / l, dy / l);
   }
   const th = c.arc.start + c.arc.sweep * t;
   const s = Math.sign(c.arc.sweep);
-  return { x: -Math.sin(th) * s, y: Math.cos(th) * s };
+  return pointAt(-Math.sin(th) * s, Math.cos(th) * s);
 }
 
 /**
@@ -305,7 +306,7 @@ function paramOn(c: Curve, p: Point): number | null {
     return perpDist <= ON_MM ? Math.min(1, Math.max(0, s)) : null;
   }
   const arc = c.arc;
-  if (Math.abs(Math.hypot(p.x - arc.center.x, p.y - arc.center.y) - arc.r) > ON_MM) return null;
+  if (Math.abs(distanceBetween(p, arc.center) - arc.r) > ON_MM) return null;
   const t = arcT(arc, p);
   const slack = ON_MM / (arc.r * Math.abs(arc.sweep));
   if (t <= 1 + slack) return Math.min(1, t);
@@ -329,8 +330,8 @@ export function curveCrossings(
       overlapEnds(ci, cj, ti, tj, true);
       return;
     }
-    const d = { x: ci.b.x - ci.a.x, y: ci.b.y - ci.a.y };
-    const e = { x: cj.b.x - cj.a.x, y: cj.b.y - cj.a.y };
+    const d = difference(ci.b, ci.a);
+    const e = difference(cj.b, cj.a);
     const m = lineLineParams(ci.a, d, cj.a, e);
     if (m) {
       // A joined support can move the incident cap's intersection just
@@ -355,10 +356,7 @@ export function curveCrossings(
   if (ci.t === "arc" && cj.t === "arc") {
     const a = ci.arc;
     const b = cj.arc;
-    if (
-      Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y) <= coincidentMm &&
-      Math.abs(a.r - b.r) <= coincidentMm
-    ) {
+    if (distanceBetween(a.center, b.center) <= coincidentMm && Math.abs(a.r - b.r) <= coincidentMm) {
       overlapEnds(ci, cj, ti, tj);
       return;
     }
@@ -372,7 +370,7 @@ export function curveCrossings(
     const scale = distance ? (internal && a.r < b.r ? -a.r : a.r) / distance : 0;
     const roots =
       net && distance > 0 && (external || internal)
-        ? [{ x: a.center.x + scale * dx, y: a.center.y + scale * dy }]
+        ? [pointAt(a.center.x + scale * dx, a.center.y + scale * dy)]
         : circleCircle(a.center, a.r, b.center, b.r);
     for (const p of roots) {
       const s = paramOn(ci, p);
@@ -386,17 +384,17 @@ export function curveCrossings(
   }
   const [ln, ar, tl, ta] = ci.t === "line" ? [ci, cj, ti, tj] : [cj, ci, tj, ti];
   if (ln.t !== "line" || ar.t !== "arc") return;
-  const d = { x: ln.b.x - ln.a.x, y: ln.b.y - ln.a.y };
+  const d = difference(ln.b, ln.a);
   // Cancellation in the discriminant can turn a tangency into two roots.
   // Split at the perpendicular foot for a separation within arithmetic noise.
   const { center, r } = ar.arc;
   const tangent = net && Math.abs(Math.abs(cross3(ln.a, ln.b, center)) / Math.hypot(d.x, d.y) - r) <= SAME_MM;
   const roots = tangent
-    ? [((center.x - ln.a.x) * d.x + (center.y - ln.a.y) * d.y) / (d.x * d.x + d.y * d.y)]
+    ? [((center.x - ln.a.x) * d.x + (center.y - ln.a.y) * d.y) / innerProduct(d, d)]
     : lineCircleParams(ln.a, d, center, r);
   for (const s of roots) {
     if (s < -T_EPS || s > 1 + T_EPS) continue;
-    const p = { x: ln.a.x + d.x * s, y: ln.a.y + d.y * s };
+    const p = translated(ln.a, d, s);
     const u = paramOn(ar, p);
     if (u === null) continue;
     addT(tl, s, p);
@@ -441,7 +439,7 @@ function gridLine(c: Curve): boolean {
 
 /** Allow arithmetic noise on a shared support, well below the split and drawing tolerances. */
 const SAME_MM = 1e-8;
-const closePoint = (a: Point, b: Point, tolerance = SAME_MM) => Math.hypot(a.x - b.x, a.y - b.y) <= tolerance;
+const closePoint = (a: Point, b: Point, tolerance = SAME_MM) => distanceBetween(a, b) <= tolerance;
 
 function sameSupport(a: Curve, b: Curve): boolean {
   if (a.t === "arc" || b.t === "arc")
@@ -450,8 +448,8 @@ function sameSupport(a: Curve, b: Curve): boolean {
     );
   // Project the shorter segment onto the longer line. Extending a short cap's
   // direction to a distant wall end amplifies a few ulps at a T junction.
-  const la = Math.hypot(a.b.x - a.a.x, a.b.y - a.a.y);
-  const lb = Math.hypot(b.b.x - b.a.x, b.b.y - b.a.y);
+  const la = distanceBetween(a.b, a.a);
+  const lb = distanceBetween(b.b, b.a);
   const on = (x: typeof a, y: typeof b, length: number) =>
     Math.abs(cross3(x.a, x.b, y.a)) <= SAME_MM * length && Math.abs(cross3(x.a, x.b, y.b)) <= SAME_MM * length;
   return (la < lb || on(a, b, la)) && (lb < la || on(b, a, lb));
@@ -479,8 +477,8 @@ function edgeDistance(p: Point, c: Curve): number {
   if (c.t === "line") return distPointToSegment(p, c.a, c.b);
   const { a, b, center, r } = c.arc;
   return arcT(c.arc, p) <= 1
-    ? Math.abs(Math.hypot(p.x - center.x, p.y - center.y) - r)
-    : Math.min(Math.hypot(p.x - a.x, p.y - a.y), Math.hypot(p.x - b.x, p.y - b.y));
+    ? Math.abs(distanceBetween(p, center) - r)
+    : Math.min(distanceBetween(p, a), distanceBetween(p, b));
 }
 
 // A probe moves at most PROBE_MM from a point in the first box. The extra
@@ -542,7 +540,7 @@ export function roomRegion(r: NetAreaRoom): RoomRegion {
     const { c, r: rad } = r.circle;
     return {
       curves,
-      inside: (p) => Math.hypot(p.x - c.x, p.y - c.y) < rad,
+      inside: (p) => distanceBetween(p, c) < rad,
       insideCost: 1,
       box: { minX: c.x - rad, minY: c.y - rad, maxX: c.x + rad, maxY: c.y + rad },
       gross,
@@ -713,12 +711,12 @@ export function regionBoundary(
       const tm = (t0 + t1) / 2;
       const m = curvePoint(c, tm);
       const dir = curveTangent(c, tm);
-      const n = { x: -dir.y, y: dir.x };
+      const n = pointAt(-dir.y, dir.x);
       const step = adaptive ? probeDistance(m, c, adaptive[i]!) : PROBE_MM;
       // Test representability here. A sub-nanometre offset can still separate
       // the sides of a strip close to the origin.
-      const left = { x: m.x + n.x * step, y: m.y + n.y * step };
-      const right = { x: m.x - n.x * step, y: m.y - n.y * step };
+      const left = translated(m, n, step);
+      const right = pointAt(m.x - n.x * step, m.y - n.y * step);
       if (net && adaptive && ((left.x === m.x && left.y === m.y) || (right.x === m.x && right.y === m.y))) {
         // Outside the room box neither side can contribute. Otherwise allow
         // either sign of the entire piece, and check the total error below.
@@ -756,8 +754,7 @@ export function regionBoundary(
         dy += plus ? p1.y - p0.y : p0.y - p1.y;
       }
       if (onPiece) {
-        const length =
-          c.t === "line" ? Math.hypot(p1.x - p0.x, p1.y - p0.y) : Math.abs(c.arc.r * c.arc.sweep * (t1 - t0));
+        const length = c.t === "line" ? distanceBetween(p1, p0) : Math.abs(c.arc.r * c.arc.sweep * (t1 - t0));
         onPiece({ curve: i, mid: m, side: plus ? 1 : -1, length, t0, t1, p0, p1, signed: plus ? v : -v });
       }
     }
@@ -844,7 +841,7 @@ export function netAreaDetail(r: NetAreaRoom, bands: readonly NetAreaBand[], adm
   if (admit && !admit(work + walkExtras, walkExtras))
     return { ok: false, gross, reason: "plan-budget", curves: original, work, edgeWork };
 
-  const covered = regionBoundary(curves, inS, { x: roomBox.minX, y: roomBox.minY }, undefined, splits, {
+  const covered = regionBoundary(curves, inS, pointAt(roomBox.minX, roomBox.minY), undefined, splits, {
     pieces,
     gross,
     roomBox,

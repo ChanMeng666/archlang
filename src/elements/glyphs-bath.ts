@@ -36,6 +36,7 @@
  * and so is the `mirror`, whose reflection ticks all lean the same way.
  */
 
+import { pointAt, rectangle } from "../geometry/coordinates.js";
 import type { SceneNode } from "../scene.js";
 import type { GlyphCtx, Rect } from "./glyph-lib.js";
 import { rectRing } from "../geometry/polygon.js";
@@ -66,7 +67,7 @@ export function drawWc(r: Rect, g: GlyphCtx): SceneNode[] {
   const unit = Math.min(r.w, r.h);
   const cisW = r.w * 0.85;
   const cisH = r.h * 0.24;
-  g.rounded({ x: cx - cisW / 2, y: r.y, w: cisW, h: cisH }, Math.min(cisW, cisH) * 0.14);
+  g.rounded(rectangle(cx - cisW / 2, r.y, cisW, cisH), Math.min(cisW, cisH) * 0.14);
 
   const bowlTop = r.y + r.h * 0.215;
   const bowlBot = r.y + r.h * 0.945;
@@ -85,7 +86,7 @@ export function drawWc(r: Rect, g: GlyphCtx): SceneNode[] {
     const x = cx + r.w * f;
     g.vertical(x, hy0, hy1);
   }
-  g.dot({ x: cx, y: r.y + cisH * 0.5 }, unit * 0.04);
+  g.dot(pointAt(cx, r.y + cisH * 0.5), unit * 0.04);
   return g.nodes;
 }
 
@@ -129,9 +130,9 @@ export function drawBasin(r: Rect, g: GlyphCtx): SceneNode[] {
     const cx = r.x + cell * (k + 0.5);
     g.path(ovalPath(cx, bowlCy, rx, ry), g.basin);
     g.path(ovalPath(cx, bowlCy, rx - rim, ry - rim), g.basin, "extraThin");
-    g.dot({ x: cx, y: tapY }, s * 0.035);
+    g.dot(pointAt(cx, tapY), s * 0.035);
     g.vertical(cx, tapY, r.y + r.h * 0.31);
-    g.dot({ x: cx, y: bowlCy + ry * 0.1 }, s * 0.03);
+    g.dot(pointAt(cx, bowlCy + ry * 0.1), s * 0.03);
   }
   return g.nodes;
 }
@@ -171,10 +172,10 @@ export function drawShower(r: Rect, g: GlyphCtx): SceneNode[] {
     const len = Math.hypot(dx, dy);
     const ux = len > 0 ? dx / len : 0;
     const uy = len > 0 ? dy / len : 0;
-    g.seg({ x: fx + ux * lead, y: fy + uy * lead }, { x: cx - ux * ringR, y: cy - uy * ringR }, "extraThin");
+    g.seg(pointAt(fx + ux * lead, fy + uy * lead), pointAt(cx - ux * ringR, cy - uy * ringR), "extraThin");
   }
-  g.ring({ x: cx, y: cy }, ringR, "extraThin");
-  g.dot({ x: cx, y: cy }, s * 0.02);
+  g.ring(pointAt(cx, cy), ringR, "extraThin");
+  g.dot(pointAt(cx, cy), s * 0.02);
   return g.nodes;
 }
 
@@ -201,13 +202,13 @@ export function drawBathtub(r: Rect, g: GlyphCtx): SceneNode[] {
   const cy = r.y + r.h / 2;
   g.rounded(r, s * 0.08);
 
-  const well: Rect = { x: r.x + s * 0.2, y: r.y + s * 0.09, w: r.w - s * 0.29, h: r.h - s * 0.18 };
+  const well: Rect = rectangle(r.x + s * 0.2, r.y + s * 0.09, r.w - s * 0.29, r.h - s * 0.18);
   const head = well.h * 0.14;
   const foot = well.h * 0.42;
   g.rounded(well, [head, foot, foot, head], g.basin);
 
-  for (const dy of [-1, 1]) g.dot({ x: r.x + s * 0.1, y: cy + dy * s * 0.12 }, s * 0.035);
-  const drain = { x: well.x + s * 0.15, y: cy };
+  for (const dy of [-1, 1]) g.dot(pointAt(r.x + s * 0.1, cy + dy * s * 0.12), s * 0.035);
+  const drain = pointAt(well.x + s * 0.15, cy);
   g.ring(drain, s * 0.045, "extraThin");
   g.dot(drain, s * 0.015);
   return g.nodes;
@@ -249,10 +250,10 @@ export function drawBidet(r: Rect, g: GlyphCtx): SceneNode[] {
 
   const tapY = y + h * 0.14;
   const radius = s * 0.035;
-  for (const side of [-1, 1]) g.dot({ x: cx + side * s * 0.15, y: tapY }, radius, g.body, "extraThin");
-  g.ring({ x: cx, y: tapY }, s * 0.047, "extraThin");
+  for (const side of [-1, 1]) g.dot(pointAt(cx + side * s * 0.15, tapY), radius, g.body, "extraThin");
+  g.ring(pointAt(cx, tapY), s * 0.047, "extraThin");
   g.vertical(cx, tapY + s * 0.047, y + h * 0.395);
-  g.dot({ x: cx, y: y + h * 0.57 }, s * 0.041);
+  g.dot(pointAt(cx, y + h * 0.57), s * 0.041);
   return g.nodes;
 }
 
@@ -279,16 +280,16 @@ export function drawBidet(r: Rect, g: GlyphCtx): SceneNode[] {
 export function drawUrinal(r: Rect, g: GlyphCtx): SceneNode[] {
   const cx = r.x + r.w / 2;
   const s = shortSide(r);
-  const bowl: Rect = { x: r.x + r.w * 0.06, y: r.y, w: r.w * 0.88, h: r.h * 0.97 };
+  const bowl: Rect = rectangle(r.x + r.w * 0.06, r.y, r.w * 0.88, r.h * 0.97);
   const front = Math.min(bowl.w / 2, bowl.h * 0.7);
   g.rounded(bowl, [0, 0, front, front], g.basin);
   const wall = shortSide(bowl) * 0.12;
   const plateH = r.h * 0.13;
-  const inner: Rect = { x: bowl.x + wall, y: r.y + plateH, w: bowl.w - 2 * wall, h: bowl.h - plateH - wall };
+  const inner: Rect = rectangle(bowl.x + wall, r.y + plateH, bowl.w - 2 * wall, bowl.h - plateH - wall);
   const innerFront = Math.max(0, front - wall);
   g.roundedDetail(inner, [0, 0, innerFront, innerFront], g.basin);
-  g.poly(rectPoly({ x: inner.x, y: r.y, w: inner.w, h: plateH }), g.body);
-  g.dot({ x: cx, y: r.y + r.h * 0.6 }, s * 0.045);
+  g.poly(rectPoly(rectangle(inner.x, r.y, inner.w, plateH)), g.body);
+  g.dot(pointAt(cx, r.y + r.h * 0.6), s * 0.045);
   return g.nodes;
 }
 
@@ -325,7 +326,7 @@ export function drawMirror(r: Rect, g: GlyphCtx): SceneNode[] {
   const cy = r.y + r.h / 2;
   for (let k = 0; k < n; k++) {
     const x = r.x + pitch * (k + 0.5);
-    g.seg({ x: x - d, y: cy + d }, { x: x + d, y: cy - d }, "extraThin");
+    g.seg(pointAt(x - d, cy + d), pointAt(x + d, cy - d), "extraThin");
   }
   return g.nodes;
 }
@@ -354,11 +355,11 @@ export function drawTowelRail(r: Rect, g: GlyphCtx): SceneNode[] {
   const bar = Math.max(0, r.h * 0.09);
   const x0 = r.x + stile;
   const x1 = r.x + r.w - stile;
-  g.rounded({ x: x0, y: barY - bar, w: x1 - x0, h: 2 * bar }, bar);
+  g.rounded(rectangle(x0, barY - bar, x1 - x0, 2 * bar), bar);
   for (const x of [x0, x1]) {
     g.vertical(x, r.y, barY - stile);
-    g.dot({ x, y: barY }, stile, g.body, "thin");
+    g.dot(pointAt(x, barY), stile, g.body, "thin");
   }
-  g.roundedDetail({ x: r.x + r.w * 0.3, y: r.y + r.h * 0.28, w: r.w * 0.4, h: r.h * 0.64 }, r.h * 0.08, g.blank);
+  g.roundedDetail(rectangle(r.x + r.w * 0.3, r.y + r.h * 0.28, r.w * 0.4, r.h * 0.64), r.h * 0.08, g.blank);
   return g.nodes;
 }

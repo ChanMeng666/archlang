@@ -6,6 +6,7 @@
  * steps per element of its group, plus one, before its first pass over the group.
  */
 
+import { distanceBetween, innerProduct, pointAt, translated } from "../geometry/coordinates.js";
 import { noteIdUse, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import type { Point, WindowNode } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
@@ -137,9 +138,9 @@ function kindMarks(
     const spread = Math.min(HINGE_MARK_SPREAD * t, hw / 2);
     const sides = wn.hinge ? [wn.hinge === "left" ? -1 : 1] : free !== undefined ? [free] : [-1, 1];
     for (const s of sides) {
-      const jamb = add(at, mul(d, s * hw));
-      const foot = add(at, mul(d, s * (hw - reach)));
-      nodes.push(stroke(jamb, add(foot, mul(n, spread))), stroke(jamb, add(foot, mul(n, -spread))));
+      const jamb = translated(at, d, s * hw);
+      const foot = translated(at, d, s * (hw - reach));
+      nodes.push(stroke(jamb, translated(foot, n, spread)), stroke(jamb, translated(foot, n, -spread)));
     }
   }
   if (kind === "tilt" || kind === "tilt_turn") {
@@ -152,8 +153,8 @@ function kindMarks(
   if (kind === "sliding") {
     const reach = Math.min(SLIDE_MARK_REACH * t, SLIDE_MARK_SHARE * hw);
     const head = Math.min(SLIDE_HEAD_LENGTH * t, reach / 2);
-    const a = add(at, mul(d, -reach));
-    const b = add(at, mul(d, reach));
+    const a = translated(at, d, -reach);
+    const b = translated(at, d, reach);
     nodes.push(stroke(a, b));
     for (const [tip, along] of [
       [a, mul(d, -1)],
@@ -179,14 +180,14 @@ export function windowSwatch(
 ): SceneNode[] {
   const y = box.y + box.h / 2;
   const host: WallSegment = {
-    a: { x: box.x, y },
-    b: { x: box.x + box.w, y },
+    a: pointAt(box.x, y),
+    b: pointAt(box.x + box.w, y),
     thickness: box.h,
     category: "",
     wallId: "",
     index: 0,
   };
-  const at = { x: box.x + box.w / 2, y };
+  const at = pointAt(box.x + box.w / 2, y);
   const el: RWindow = { kind: "window", id: "", at, width: box.w, host, windowKind: kind, sill: 0, head: 0 };
   return windowEl.render(el, { theme, sizes, bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 }, fmt: String }).slice(1);
 }
@@ -250,22 +251,22 @@ function cornerMitre(
   if (!corner) return null;
   const { at: c, other } = corner;
   const far = other.a.x === c.x && other.a.y === c.y ? other.b : other.a;
-  const length = Math.hypot(far.x - c.x, far.y - c.y);
-  const away = { x: (far.x - c.x) / length, y: (far.y - c.y) / length };
+  const length = distanceBetween(far, c);
+  const away = pointAt((far.x - c.x) / length, (far.y - c.y) / length);
   const atEnd = (c.x - wn.at.x) * d.x + (c.y - wn.at.y) * d.y > 0;
   // `off` along `n` is that far along `away`, up to a sign, and the same share of the other wall.
-  const side = away.x * n.x + away.y * n.y;
+  const side = innerProduct(away, n);
   const share = other.thickness / seg.thickness;
   const toCorner = atEnd ? d : mul(d, -1);
   const jamb = (wn.width - other.thickness / 2) / share;
   const pinched = (off: number): boolean => off * side >= jamb;
   return {
-    at: (off) => add(add(c, mul(toCorner, -off * side * share)), mul(away, off * side)),
+    at: (off) => translated(add(c, mul(toCorner, -off * side * share)), away, off * side),
     atEnd,
     pinched,
     cap: (off) => (pinched(off) ? side * jamb : off),
     clear: {
-      at: add(wn.at, mul(toCorner, -other.thickness / 2)),
+      at: translated(wn.at, toCorner, -other.thickness / 2),
       hw: (wn.width - other.thickness) / 2,
       free: atEnd ? -1 : 1,
     },
@@ -402,7 +403,7 @@ function renderOnArc(wn: RWindow, arc: Arc, out: Point | null, n: Point, ctx: Re
   for (const off of wn.windowKind === "fixed" ? [0] : [g, -g])
     pushAll(nodes, strokes(spanArc(span, rOf(off)), theme.windowPane));
   if (out) {
-    const side = out.x * n.x + out.y * n.y > 0 ? 1 : -1;
+    const side = innerProduct(out, n) > 0 ? 1 : -1;
     const sill = withHalf(span, Math.min(Math.PI, span.half + (SILL_HORN * t) / arc.r));
     // One `path`: true arcs along the face and the nose (each piece at most 120°), radial ends.
     nodes.push({
@@ -467,7 +468,7 @@ function kindMarksOnArc(
       [run.th0, -1],
       [run.th1, 1],
     ] as const) {
-      const along = { x: -s * dir * Math.sin(th), y: s * dir * Math.cos(th) };
+      const along = pointAt(-s * dir * Math.sin(th), s * dir * Math.cos(th));
       nodes.push({
         layer: "windows",
         prim: {
@@ -502,8 +503,8 @@ function drawWindow(wn: RWindow, ctx: RenderCtx, curved: boolean): SceneNode[] {
   const h = seg.thickness / 2;
   const he = h + sizes.wallStroke;
   const hw = wn.width / 2;
-  const jA = add(wn.at, mul(d, -hw));
-  const jB = add(wn.at, mul(d, hw));
+  const jA = translated(wn.at, d, -hw);
+  const jB = translated(wn.at, d, hw);
   const mitre = cornerMitre(wn, seg, d, n);
   // On a curve every line along the wall is a concentric arc and every jamb radial; the tangent
   // drawing below is what the annotation passes read there (`annotationFootprint`).
@@ -511,8 +512,8 @@ function drawWindow(wn: RWindow, ctx: RenderCtx, curved: boolean): SceneNode[] {
   if (arc) return renderOnArc(wn, arc, exteriorNormal(seg, wn.at, n, ctx.floorAt), n, ctx);
   // A line `off` across the wall, from jamb to jamb, or to the mitre at a corner.
   const across = (off: number): [Point, Point] => [
-    mitre && !mitre.atEnd ? mitre.at(off) : add(jA, mul(n, off)),
-    mitre?.atEnd ? mitre.at(off) : add(jB, mul(n, off)),
+    mitre && !mitre.atEnd ? mitre.at(off) : translated(jA, n, off),
+    mitre?.atEnd ? mitre.at(off) : translated(jB, n, off),
   ];
   // The cover overhangs by a pen. Past the point where the mitre meets the free jamb it would turn
   // itself inside out, so there it stops, and its jamb and its mitre share that one vertex.
@@ -544,12 +545,13 @@ function drawWindow(wn: RWindow, ctx: RenderCtx, curved: boolean): SceneNode[] {
   const out = exteriorNormal(seg, wn.at, n, ctx.floorAt);
   if (out) {
     const t = seg.thickness;
-    const a = add(jA, mul(d, -SILL_HORN * t));
-    const b = add(jB, mul(d, SILL_HORN * t));
+    const a = translated(jA, d, -SILL_HORN * t);
+    const b = translated(jB, d, SILL_HORN * t);
     // `depth` off the centreline on the outside: past the jamb by the horn, or on the mitre.
-    const toward = out.x * n.x + out.y * n.y;
-    const atA = (depth: number): Point => (mitre && !mitre.atEnd ? mitre.at(toward * depth) : add(a, mul(out, depth)));
-    const atB = (depth: number): Point => (mitre?.atEnd ? mitre.at(toward * depth) : add(b, mul(out, depth)));
+    const toward = innerProduct(out, n);
+    const atA = (depth: number): Point =>
+      mitre && !mitre.atEnd ? mitre.at(toward * depth) : translated(a, out, depth);
+    const atB = (depth: number): Point => (mitre?.atEnd ? mitre.at(toward * depth) : translated(b, out, depth));
     nodes.push({
       layer: "windows",
       prim: {
