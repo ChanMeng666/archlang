@@ -986,9 +986,9 @@ make each re-measure cheap enough to raise the budget.
 
 Left open by routing "which side of this wall has floor" through `wallFaceProbes`
 (`src/geometry.ts`) and giving `roomOfVertical` the room's shape. Neither was in that change's scope.
-Both closed their SHAPE half in W5a; P.1's message half closed with #404.
+W5a closed the shape half of P.1 and #404 closed its message half.
 
-- P.2 · `swing into <rectangle room>` on an arc host picks its side off the chord — closed by W5a → archived (lab)
+- P.2 · `swing into <rectangle room>` on an arc host now probes both sides at the door — closed by RM9.742 → archived (lab)
 
 ## Axonometric view findings
 

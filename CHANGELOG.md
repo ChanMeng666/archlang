@@ -65,6 +65,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+### Fixed
+
+- On a curved wall, `swing into` now checks the sides of the wall at the door
+  for rectangular rooms too. This corrects the drawn swing and the check for
+  furniture in its path.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
