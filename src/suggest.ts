@@ -609,6 +609,36 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, take: TakeSteps): Sug
   // Every connector (door/opening) that can block a new opening's site.
   const connectors = [...doors, ...openings, ...windows].map((c) => ({ at: c.at, width: c.width }));
 
+  // Both reconnection rules need a door whose two jambs face the same neighbour.
+  const doorsOnEdge = (room: RRoom, rect: BBox, e: Edge, eligible: (id: string) => boolean) => {
+    const host = hostFor(e);
+    if (!host) return [] as const;
+    const outward = e.fixed === (e.axis === "h" ? rect.y : rect.x) ? -1 : 1;
+    const across = neighbourRunsOnEdge(e, rooms, room.id, tol, outward);
+    const isExteriorEdge = across.length === 0 && host.wall.category === "exterior" && view.exteriorOk;
+    const blocked = [
+      ...blockedRuns(e, connectors, tol),
+      ...furnitureBlockedRuns(e, rect, furniture),
+      ...(isExteriorEdge ? closedRuns(room, e, host.wall) : []),
+    ];
+    const runs: Array<{ to: string | null; lo: number; hi: number }> = isExteriorEdge
+      ? [{ to: null, lo: e.lo, hi: e.hi }]
+      : across.filter((n) => eligible(n.id)).map((n) => ({ to: n.id, lo: n.lo, hi: n.hi }));
+    // One candidate per neighbour on this edge: the longest free run across any of its runs,
+    // on the wall that stands on THAT stretch (two walls can share one room edge).
+    const best = new Map<string | null, { wall: RWall; candidate: Omit<RawCandidate, "rationale"> }>();
+    for (const run of runs) {
+      const edge = { ...e, lo: run.lo, hi: run.hi };
+      const at = run.to === null ? host : hostFor(edge);
+      if (!at) continue;
+      const candidate = site(room, edge, at, blocked, "door", run.to);
+      if (!candidate) continue;
+      const had = best.get(run.to);
+      if (!had || candidate.len > had.candidate.len) best.set(run.to, { wall: at.wall, candidate });
+    }
+    return best;
+  };
+
   const suggestions: Suggestion[] = [];
 
   // ---- W_NO_ENTRANCE: the building has an outer shell but no way in ----
@@ -694,32 +724,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, take: TakeSteps): Sug
       const interior: Array<RawCandidate & { tier: number }> = [];
       const exterior: RawCandidate[] = [];
       for (const e of edgesOf(rect)) {
-        const host = hostFor(e);
-        if (!host) continue;
-        const outward = e.fixed === (e.axis === "h" ? rect.y : rect.x) ? -1 : 1;
-        const across = neighbourRunsOnEdge(e, rooms, room.id, tol, outward);
-        const isExteriorEdge = across.length === 0 && host.wall.category === "exterior" && view.exteriorOk;
-        const blocked = [
-          ...blockedRuns(e, connectors, tol),
-          ...furnitureBlockedRuns(e, rect, furniture),
-          ...(isExteriorEdge ? closedRuns(room, e, host.wall) : []),
-        ];
-        const runs: Array<{ to: string | null; lo: number; hi: number }> = isExteriorEdge
-          ? [{ to: null, lo: e.lo, hi: e.hi }]
-          : across.filter((n) => reachable.has(n.id)).map((n) => ({ to: n.id, lo: n.lo, hi: n.hi }));
-        // One candidate per neighbour on this edge: the longest free run across any of its runs,
-        // on the wall that stands on THAT stretch (two walls can share one room edge).
-        const best = new Map<string | null, { wall: RWall; candidate: Omit<RawCandidate, "rationale"> }>();
-        for (const run of runs) {
-          const edge = { ...e, lo: run.lo, hi: run.hi };
-          const at = run.to === null ? host : hostFor(edge);
-          if (!at) continue;
-          const candidate = site(room, edge, at, blocked, "door", run.to);
-          if (!candidate) continue;
-          const had = best.get(run.to);
-          if (!had || candidate.len > had.candidate.len) best.set(run.to, { wall: at.wall, candidate });
-        }
-        for (const [to, { wall, candidate }] of best) {
+        for (const [to, { wall, candidate }] of doorsOnEdge(room, rect, e, (id) => reachable.has(id))) {
           const via = to
             ? `connects "${label}" to "${to}" (which reaches the entrance)`
             : `opens "${label}" directly to the exterior (a new entrance)`;
@@ -808,26 +813,17 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, take: TakeSteps): Sug
       const preferred: RawCandidate[] = [];
       const fallback: RawCandidate[] = [];
       for (const e of edgesOf(rect)) {
-        const host = hostFor(e);
-        if (!host) continue;
-        const neighbours = neighboursOnEdge(e, rooms, room.id, tol);
-        const goodNeighbour = neighbours.find((id) => reachNoBed.has(id) && !isBedroomId(id));
-        const isExteriorEdge = neighbours.length === 0 && host.wall.category === "exterior" && view.exteriorOk;
-        if (!goodNeighbour && !isExteriorEdge) continue;
-        const blocked = [
-          ...blockedRuns(e, connectors, tol),
-          ...furnitureBlockedRuns(e, rect, furniture),
-          ...(goodNeighbour ? [] : closedRuns(room, e, host.wall)),
-        ];
-        const c = site(room, e, host, blocked, "door", goodNeighbour);
-        if (!c) continue;
-        const rationale = goodNeighbour
-          ? `A door on ${named(host.wall, false)} links "${label}" to "${goodNeighbour}", giving it a route that avoids the bedroom.`
-          : `A door on ${named(host.wall, true)} opens "${label}" directly to the outside, off the bedroom.`;
-        (goodNeighbour ? preferred : fallback).push({
-          ...c,
-          rationale,
-        });
+        for (const [to, { wall, candidate }] of doorsOnEdge(
+          room,
+          rect,
+          e,
+          (id) => reachNoBed.has(id) && !isBedroomId(id),
+        )) {
+          const rationale = to
+            ? `A door on ${named(wall, false)} links "${label}" to "${to}", giving it a route that avoids the bedroom.`
+            : `A door on ${named(wall, true)} opens "${label}" directly to the outside, off the bedroom.`;
+          (to ? preferred : fallback).push({ ...candidate, rationale });
+        }
       }
       // Preferred (connect-to-circulation) candidates always outrank exterior fallbacks,
       // regardless of run length — reconnecting to the hall is the real fix.

@@ -200,3 +200,33 @@ it.each(Array.from({ length: 200 }, (_, i) => i))("bent wall %i keeps the openin
     expect(x + el.width / 2, fixed).toBeLessThanOrEqual(leg);
   }
 });
+
+const bathPlan = (width: number, door: number) => `plan "Bath" {
+  wall id=ext exterior thickness 200 { (0,0) (4000,0) (4000,5000) (0,5000) close }
+  wall id=pv partition thickness 100 { (${width},0) (${width},3000) }
+  wall id=ph partition thickness 100 { (0,3000) (4000,3000) }
+  room id=hall at (0,0) size ${width}x3000 uses hall
+  room id=bed at (${width},0) size ${4000 - width}x3000 uses bedroom
+  room id=bath at (0,3000) size 4000x2000 uses bath
+  door at (750,0) width 900 wall ext
+  door at (${width},1500) width 900 wall pv
+  door at (${door},3000) width 800 wall ph
+}`;
+
+it.each([
+  [1500, 3400],
+  [1200, 3500],
+])("fits the whole bathroom door within the %i mm hall", (width, door) => {
+  const src = bathPlan(width, door);
+  const h = suggestTopology(src).find((h) => h.code === "W_BATH_VIA_BEDROOM")!;
+  const c = h.candidates[0]!;
+  expect(c.rationale).toContain('to "hall"');
+  const fixed = checkPaste(src, h, c.insertText, undefined, 3);
+  const added = describe(fixed).doors.at(-1)!;
+  expect(added.between).toEqual(["hall", "bath"]);
+  expect(added.straddles).toBeUndefined();
+  const el = resolvePlan(fixed).ir!.elements.at(-1)!;
+  if (el.kind !== "door") throw new Error(fixed);
+  expect(el.at.x).toBe(width / 2);
+  expect(lint(fixed).map((d) => d.code)).not.toContain(h.code);
+});
