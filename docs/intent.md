@@ -318,7 +318,7 @@ resolve on their own.
 |------|-----------|
 | `E_INTENT_INFEASIBLE` | the area requirements contradict one another under the applicable floor accounting (see [An impossible brief](#an-impossible-brief)). Listed **first** |
 | `E_INTENT_ROOM_COUNT` | the room count is off (subject to policy B) |
-| `E_INTENT_ROOM_MISSING` | no room matches a required concept |
+| `E_INTENT_ROOM_MISSING` | too few or too many rooms match a required concept |
 | `E_INTENT_ROOM_AREA` | a concept's rooms fall outside their area band |
 | `E_INTENT_TOTAL_AREA` | total floor area is outside its band |
 | `E_INTENT_GROSS_AREA` | the gross internal area is outside its band |

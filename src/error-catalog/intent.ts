@@ -69,9 +69,9 @@ export const INTENT_ENTRIES = defineEntries({
     'room id=bed1 at (0,0) size 2900x3600 label "Bedroom 1"   # brief: "bedroom at least 3 m wide" → width 2900, residual −100 mm',
   ),
   E_INTENT_ROOM_MISSING: e(
-    "A room the brief names is absent from the plan.",
-    'An intent `roomsInclude[]` concept (e.g. "bathroom") matched no room by label, `room_type`, or `uses` — the plan is missing a room the brief asked for.',
-    "Add a `room` whose label, `uses`, or type matches the concept. Gating tier: this failure fails `validateIntent`'s `ok`.",
+    "Too few or too many rooms match a concept in the brief.",
+    "The number of rooms credited to a `roomsInclude[]` entry falls outside its count limits.",
+    "Add a matching room for a shortfall. For a surplus, reduce the matching count to the maximum. This is a gating check.",
     'room at (0,0) size 2000x2000 label "Bathroom" uses bath   # supply the missing room',
   ),
   E_INTENT_TOTAL_AREA: e(

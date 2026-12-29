@@ -295,6 +295,8 @@ export interface AssertionResult {
   /** On a `room-windows` assertion that fails for too many windows only, so its correction prompt asks to
    *  remove one, not to add one. NON-ENUMERABLE, as {@link contact}. */
   tooMany?: true;
+  /** Excess over a failed room limit, before formatting the message. Non-enumerable. */
+  excessRooms?: number;
 }
 
 /**
@@ -899,6 +901,11 @@ function trialDoor(
   return {};
 }
 
+function withRoomExcess(result: AssertionResult, excess: number): AssertionResult {
+  if (!result.pass && excess > 0) Object.defineProperty(result, "excessRooms", { value: excess });
+  return result;
+}
+
 /** Check one predicate that does NOT participate in the room assignment pool.
  *  (`room-exists`/`room-area`/`room-windows`/`room-fixtures` are handled by their own checkers.) */
 function checkOne(
@@ -937,7 +944,8 @@ function checkOne(
       // Subscore grading is stricter than the gate: only an exact match is a perfect
       // rooms score; a policy-B pass still records its delta as 0.5.
       const score = exactMatch ? 1 : pass || Math.abs(surplus) <= 1 ? 0.5 : 0;
-      return { predicate: p, pass, detail: `rooms: expected ${p.exact}, got ${got}${note}`, score };
+      const detail = `rooms: expected ${p.exact}, got ${got}${note}`;
+      return withRoomExcess({ predicate: p, pass, detail, score }, surplus);
     }
     case "total-area": {
       if (!summary.ok)
@@ -1157,10 +1165,12 @@ function checkRoomExists(
   const n = assigned.length;
   const pass = missRooms(p, n) === 0;
   const want = p.max !== undefined ? `${p.min}–${p.max}` : `${p.min}`;
+  const excess = n - (p.max ?? n);
+  const issue = excess > 0 ? `${excess} too many rooms` : "no room";
   const detail = pass
     ? `label: concept "${p.concept}" ok (found ${n})`
-    : `label: no room matching concept "${p.concept}" (needed ${want}, found ${n})`;
-  return { predicate: p, pass, detail };
+    : `label: ${issue} matching concept "${p.concept}" (needed ${want}, found ${n})`;
+  return withRoomExcess({ predicate: p, pass, detail }, excess);
 }
 
 // Keep the exact assignment beside the assertion, like contact. Two entries with
@@ -2148,10 +2158,13 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
         `${v.assumesSeparateRooms ? " for non-overlapping rooms" : ""}. Ask the brief's author which limit can change.`
       );
     case "E_INTENT_ROOM_MISSING": {
+      if (a?.excessRooms && p.kind === "room-exists") return `${fact}. Reduce the matching count to ${p.max}.`;
       const concept = p.kind === "room-exists" ? p.concept : "";
       return `Add a room for "${concept}" — a \`room\` whose label, \`uses\`, or type matches the concept (${fact}).`;
     }
     case "E_INTENT_ROOM_COUNT":
+      if (a?.excessRooms && p.kind === "room-count")
+        return `${a.excessRooms} too many rooms (${fact}). Reduce the count to ${p.exact}.`;
       return `Room count is off (${fact}). Add or remove rooms to hit the target; one extra circulation room (a hall/corridor) is allowed (policy B).`;
     case "E_INTENT_ROOM_AREA": {
       const concept = p.kind === "room-area" ? p.concept : "";

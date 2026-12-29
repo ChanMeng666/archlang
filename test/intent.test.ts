@@ -399,6 +399,21 @@ describe("intentFromJson", () => {
 });
 
 describe("feedbackForResult", () => {
+  it("counts the excess against the maximum and stops asking once the surplus is removed", () => {
+    const plan = (count: number) => {
+      const room = (_: unknown, i: number) => `room at (${3000 * i},0) size 2000x2000 label "Bedroom"`;
+      return `plan "P" {\n${Array.from({ length: count }, room).join("\n")}\n}`;
+    };
+    const brief = { roomsInclude: [{ concept: "bedroom", count: { max: 1 } }] };
+    const over = validateIntent(plan(3), brief);
+    expect(over.violations).toMatchObject([{ code: "E_INTENT_ROOM_MISSING", message: expect.stringContaining("2 too many") }]);
+    expect(feedbackForResult(over)[0]).toMatch(/2 too many.*reduce.*to 1/i);
+    expect(feedbackForResult(validateIntent(plan(2), brief))[0]).toMatch(/1 too many.*reduce.*to 1/i);
+    expect(feedbackForResult(validateIntent(plan(1), brief))).toEqual([]);
+    expect(feedbackForResult(validateIntent(plan(1), { rooms: 0 }))[0]).toMatch(/1 too many.*reduce.*to 0/i);
+    expect(feedbackForResult(validateIntent(plan(1), { roomsInclude: [{ concept: "kitchen" }] }))[0]).toMatch(/^Add a room/);
+  });
+
   it("emits one deterministic, actionable prompt per violation, in order", () => {
     const r = validateIntent(TWO_ROOM, {
       rooms: 5,

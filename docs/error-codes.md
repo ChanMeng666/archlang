@@ -95,7 +95,7 @@ Errors can never be expected.
 | [`E_INTENT_ROOM_AREA`](#e_intent_room_area) | error | A named room's floor area is outside the brief's band. |
 | [`E_INTENT_ROOM_COUNT`](#e_intent_room_count) | error | The plan's room count does not match the brief. |
 | [`E_INTENT_ROOM_DIMENSION`](#e_intent_room_dimension) | error | A room's width, depth, exact size or clear span misses the brief. |
-| [`E_INTENT_ROOM_MISSING`](#e_intent_room_missing) | error | A room the brief names is absent from the plan. |
+| [`E_INTENT_ROOM_MISSING`](#e_intent_room_missing) | error | Too few or too many rooms match a concept in the brief. |
 | [`E_INTENT_TOTAL_AREA`](#e_intent_total_area) | error | The plan's total floor area is outside the brief's band. |
 | [`E_INTENT_UNMEASURED`](#e_intent_unmeasured) | error | A brief-bound measure has no value on this plan. |
 | [`E_INTENT_UNREACHABLE`](#e_intent_unreachable) | error | A room cannot be reached from the entrance through modeled doors. |
@@ -1608,11 +1608,11 @@ room id=bed1 at (0,0) size 2900x3600 label "Bedroom 1"   # brief: "bedroom at le
 
 ## E_INTENT_ROOM_MISSING
 
-*error* — A room the brief names is absent from the plan.
+*error* — Too few or too many rooms match a concept in the brief.
 
-**Cause.** An intent `roomsInclude[]` concept (e.g. "bathroom") matched no room by label, `room_type`, or `uses` — the plan is missing a room the brief asked for.
+**Cause.** The number of rooms credited to a `roomsInclude[]` entry falls outside its count limits.
 
-**Fix.** Add a `room` whose label, `uses`, or type matches the concept. Gating tier: this failure fails `validateIntent`'s `ok`.
+**Fix.** Add a matching room for a shortfall. For a surplus, reduce the matching count to the maximum. This is a gating check.
 
 ```arch static
 room at (0,0) size 2000x2000 label "Bathroom" uses bath   # supply the missing room
