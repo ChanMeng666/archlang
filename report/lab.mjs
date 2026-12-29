@@ -72,7 +72,7 @@ export async function run(check) {
       await page.evaluate(() => document.fonts.ready.then(() => true));
       return page;
     }
-    await check(open);
+    await check(open, origin);
   } finally {
     await browser?.close();
     server.close();
