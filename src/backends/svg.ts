@@ -547,6 +547,9 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}, room?: DrawRo
   // the latest group unless that would put a ground fill or fence under a later fill.
   const groups: LayerGroup[] = [];
   const latest = new Map<string, LayerGroup>();
+  // All fills precede the furniture pass. Only fence strokes that cross one
+  // need its extra group. Keep distant strokes and labels in their old layer.
+  let fences: LayerGroup | undefined;
   // An axonometric's node order IS a painter's algorithm, far to near, so it goes into
   // ONE flat bucket instead — see the guard below.
   const flat: string[] = [];
@@ -569,8 +572,8 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}, room?: DrawRo
               if (room.units < 0) return "";
             }
             if (fills.some((b) => boxesMeet(b, box))) {
-              if (room && --room.units < 0) return ""; // one extra group
-              group = undefined;
+              group = pass === "furniture" ? fences : undefined;
+              if (!group && room && --room.units < 0) return ""; // one extra group
               break;
             }
           }
@@ -578,7 +581,8 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}, room?: DrawRo
         if (!group) {
           group = { layer: lyr, index: groups.length, fills: [], elements: [] };
           groups.push(group);
-          latest.set(lyr, group);
+          if (box && pass === "furniture" && latest.has(lyr)) fences = group;
+          else latest.set(lyr, group);
         }
         if (box && pass === "floor") group.fills.push(box);
         bucket = group.elements;

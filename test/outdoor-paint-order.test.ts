@@ -3,6 +3,8 @@
 import { expect, it } from "vitest";
 import { compile, describe } from "../src/index.js";
 import { renderSvg } from "../src/backends/svg.js";
+import { MAX_DRAW_UNITS } from "../src/draw-budget.js";
+import { compileUncachedWithoutErrorCard } from "../src/pipeline.js";
 import { sha256 } from "./helpers/digest.js";
 
 const plan = (body: string) => `plan "P" {\n  units mm\n${body}\n}\n`;
@@ -43,22 +45,25 @@ function placements(body: string): string[] {
   return sources;
 }
 
-it("wet: the pond covers the lawn at the door, even with a distant deck", () => {
-  for (const source of placements(wet)) {
+it.each(placements(wet))(
+  "wet: the pond covers the lawn at the door, even with a distant deck (placement %#)",
+  (source) => {
     expect(describe(source).access.edges[0]!.onto).toBe("water");
     expect(hatches(draw(source))).toEqual(["deck", "grass", "water"]);
-  }
-});
+  },
+);
 
-it("dry: the soil covers the water at the door, even with a distant lawn", () => {
-  for (const source of placements(dry)) {
+it.each(placements(dry))(
+  "dry: the soil covers the water at the door, even with a distant lawn (placement %#)",
+  (source) => {
     expect(describe(source).access.edges[0]!.onto).toBeUndefined();
     expect(hatches(draw(source))).toEqual(["grass", "water", "soil"]);
-  }
-});
+  },
+);
 
-it("hidden-fence: all five lines paint after the lawn, including on a turned site", () => {
-  for (const source of placements(hidden)) {
+it.each(placements(hidden))(
+  "hidden-fence: all five lines paint after the lawn, including on a turned site (placement %#)",
+  (source) => {
     const svg = draw(source);
     expect(describe(source).fences![0]!.length_mm).toBe(2000);
     expect(groups(svg)).toEqual([
@@ -68,8 +73,8 @@ it("hidden-fence: all five lines paint after the lawn, including on a turned sit
     ]);
     const start = svg.indexOf('<g id="L-SITE-2"');
     expect(svg.slice(start, svg.indexOf("</g>", start)).match(/<line /g)).toHaveLength(5);
-  }
-});
+  },
+);
 
 const raster = await import("@resvg/resvg-js").catch((error) => {
   if (process.env.CI) throw error;
@@ -132,13 +137,24 @@ outdoor water at (0,3000) size 100x100`),
   expect(order.at(-1)).toBe("water");
 });
 
+it("leaves a later, distant fence on the original group", () => {
+  const svg = draw(
+    plan(`${hidden}
+fence id=far { (5000,500) (6000,500) }`),
+    true,
+  );
+  const first = svg.slice(svg.indexOf('<g id="L-SITE"'), svg.indexOf('<g id="L-PLNT"'));
+  expect(first.match(/data-arch-id="far"/g)).toHaveLength(4);
+  expect(first.match(/<line /g)).toHaveLength(4);
+});
+
 it("reserves the complete list and the extra group before splitting", () => {
   const scene = compile(
     plan(`${yard}
 outdoor soil at (8000,0) size 1000x1000
-${fence}`),
+outdoor water at (0,0) size 3000x2000`),
   ).scene!;
-  // First line hits the first fill. Pay for the group and BOTH boxes, then one new group.
+  // Water hits the first fill. Pay for the group and BOTH boxes, then one new group.
   const room = { units: 1 + 3 / 64 };
   expect(groups(renderSvg(scene, {}, room)).map(([id]) => id)).toEqual(["L-SITE", "L-PLNT", "L-SITE-2"]);
   expect(room.units).toBe(0);
@@ -174,4 +190,22 @@ ${body}
   for (const page of result.pages!) {
     expect(groups(page.svg).map(([id]) => id)).toEqual(["L-SITE", "A-FLOR-BALC", "L-SITE-2"]);
   }
+});
+
+it("shares the remaining drawing budget across pages and refuses the whole drawing on overflow", () => {
+  const body = `${yard}\noutdoor water at (0,0) size 3000x2000`;
+  const source = plan(`level 0 {\n${body}\n}\nlevel 1 {\n${body}\n}`);
+  // Six rectangles at nine units each. Reserve the rest for a layer, leaving
+  // just enough for one split per page, then one unit too little.
+  const drawWith = (left: number) =>
+    compileUncachedWithoutErrorCard(source, {}, undefined, () => ({
+      units: MAX_DRAW_UNITS - 6 * 9 - left,
+      diagnostics: [],
+    }));
+  expect(drawWith(3).pages).toHaveLength(2);
+  const refused = drawWith(2);
+  expect(refused.diagnostics).toContainEqual(expect.objectContaining({ code: "E_DRAWING_LIMIT", level: 1 }));
+  expect(refused.svg).toBe("");
+  expect(refused.pages).toBeUndefined();
+  expect(refused.scene).toBeUndefined();
 });
