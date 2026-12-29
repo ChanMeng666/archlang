@@ -132,7 +132,7 @@ var STYLE = `:host{display:block;color-scheme:only light}
 .plan svg{display:block;max-width:100%;height:auto}
 pre{margin:0;padding:12px 14px;background:#fff5f5;color:#7a1414;border:1px solid #e6b8b8;border-radius:4px;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}`;
 var CREDIT_STYLE = `
-.credit{display:block;margin-top:4px;text-align:right;font:11px/1.4 system-ui,sans-serif;color:#6b6b6b;text-decoration:none}
+.credit{display:block;margin-top:4px;text-align:right;font:11px/1.4 system-ui,sans-serif;color:currentColor;text-decoration:none}
 .credit:hover{text-decoration:underline}`;
 async function renderPlan(source, opts = {}) {
   const core = await loadCoreOrProblem();

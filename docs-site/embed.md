@@ -70,7 +70,7 @@ build when that matters: it needs nothing but `archlang.uk`.
 | `src` | The URL of a `.arch` file, fetched with `fetch`. A file on another origin needs CORS; this site sends `Access-Control-Allow-Origin: *`. |
 | `level` | The storey to draw, by its `level` number. Without it, a multi-storey plan draws its lowest storey. |
 | `theme` | A built-in theme by name, such as `blueprint`. It overrides the plan's own `theme`. |
-| `credit` | Off unless present. Adds one small "Drawn with ArchLang" link under the drawing, styleable as `arch-plan::part(credit)`. Without it the element draws nothing but the plan. |
+| `credit` | Off unless present. Adds one small "Drawn with ArchLang" link under the drawing, in the inherited text colour. Style it with `arch-plan::part(credit)`. Without it the element draws nothing but the plan. |
 
 Without `src`, the element reads its text as the plan. For a readable fallback when
 JavaScript is off or the element module fails to load, put the source in a `<pre>`.

@@ -24,6 +24,9 @@ the pinned jsDelivr `+esm` URL. When that import fails (jsDelivr unreachable, a 
 `arch-plan: could not load the ArchLang compiler (…)`. The standalone build has no such
 dependency.
 
+The optional `credit` link uses the surrounding text colour on a transparent background.
+Choose a text colour with enough contrast against the page, or style `arch-plan::part(credit)`.
+
 ## Inline source
 
 Without `src`, the element reads its text as the plan. For a readable fallback when
