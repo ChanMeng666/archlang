@@ -1902,7 +1902,10 @@ high the roof stands above the room.
   and the wing's lining does not rise above this floor. The wing's outer roof may do so, but how high the ceiling under
   it is, nobody has said. `W_ROOM_PAST_ROOF` and `W_FLOOR_UNASSIGNED` read this surface too, and say nothing about a
   stretch that stays a junction. With `--overlay headroom` the wing's ridge is drawn on over the main roof's floor to
-  where the valleys meet, as on its own storey.
+  where the valleys meet, as on its own storey. It can continue beyond a room or appear on a floor with no rooms.
+  The attic's exterior walls must show where that floor runs. A front wall stops the line at its inner face.
+  With only two straight gables, the line can extend as far as both gables run. A closed courtyard leaves a gap.
+  Where the walls are ambiguous, for example at a sloping corner, the overlay leaves the extension out.
   On a main house 10 m × 8 m with 300 mm walls, both roofs at 45°, `eaves 1500` for the main one and `eaves 2600` for
   a wing 5 m wide, the storey `height 2600`, the attic has 24.01 m² from 2 m, 21.70 m² from 1 to 2 m and 17.70 m²
   under 1 m.
