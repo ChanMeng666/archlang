@@ -65,6 +65,7 @@ import { mountShell } from "./shell.js";
 import { fillGlbNote } from "./glb-note.js";
 import { sparesData } from "./save-data.js";
 import { builtInNameFor, sourceDigest } from "./source-digest.js";
+import type { PlanHit } from "./interact.js";
 import type { MarkCtx, Marks } from "./mark-live.js";
 import { KEYS, readStr, writeStr } from "./storage.js";
 // Self-hosted brand fonts (no CDN) — shared with the docs site.
@@ -358,7 +359,14 @@ let pendingLinkLevel: number | null = null;
  */
 let lastPicked: number | null = null;
 /** The plan and storey the stage last drew (none yet: the drawing is the one built into the page). */
-let shownOnStage: { source: string; level: number | null; localSpans?: Map<string, string> } | undefined;
+let shownOnStage:
+  | {
+      source: string;
+      level: number | null;
+      localSpans?: Map<string, string>;
+      wallRanges?: Uint32Array;
+    }
+  | undefined;
 /** The level whose facts the panels are currently reporting (`null` = whole plan). */
 let activeLevel: number | null = null;
 /** The storey pages of the last good compile (the switcher's buttons). */
@@ -573,19 +581,22 @@ const markCtx: MarkCtx = {
   // The built-in plan's text, until a render lands.
   drawnSrc: () => shownOnStage?.source ?? (adoptedBuiltIn ? planData?.source : undefined),
   localSpans: () => shownOnStage?.localSpans,
+  wallPage: () => shownOnStage ?? { level: activeLevel },
   currentSource,
 };
 /**
  * A shape clicked: its statement is marked, in the editor too once there is one; not when another
  * text was drawn before the chunk came (its spans are none of that text's).
  */
-const pickSpan = (shape: Element) => {
+const pickSpan = (shape: PlanHit) => {
   const drawn = markCtx.drawnSrc();
   const level = activeLevel;
   void import("./mark-live.js").then(
     (m) => {
       marks = m.marks(markCtx);
-      if (markCtx.drawnSrc() === drawn && activeLevel === level) marks.pick(shape);
+      const now = markCtx.drawnSrc();
+      if (drawn === undefined || now === undefined || activeLevel !== level) return;
+      if (drawn === now || (!(shape instanceof Element) && m.sameSource(drawn, now))) marks.pick(shape);
     },
     () => undefined, // a failed chunk load marks nothing; the next click loads it again
   );
@@ -1400,7 +1411,12 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   // Only over a drawing this visit has shown: the built-in one a link or a draft hid was never on screen.
   const storey = !refit && levelWas !== activeLevel && (shownOnStage !== undefined || adoptedBuiltIn);
   // An open room card checks this drawing's source as show() refreshes it.
-  shownOnStage = { source, level: activeLevel, localSpans: result.localSpans?.get(activeLevel) };
+  shownOnStage = {
+    source,
+    level: activeLevel,
+    localSpans: result.localSpans?.get(activeLevel),
+    wallRanges: result.wallRanges,
+  };
   previewCtl.show(displaySvg, refit, fade, storey);
   // The 3D inspector's "Plan" asked for this storey fitted (`plan`): the sheet now on the stage.
   if (fitOnLanding === activeLevel) {
