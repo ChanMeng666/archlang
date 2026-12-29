@@ -46,6 +46,39 @@ interface Walk {
   count: number;
 }
 
+// A minimal compiler can omit the AST. Read only the plan header in that case,
+// following the core lexer's comments, line breaks and string escapes.
+function sourcePlanName(source: string): string | undefined {
+  const newline = source.includes("\n") ? "\n" : "\r";
+  let i = source.charCodeAt(0) === 0xfeff ? 1 : 0;
+  function skipTrivia(): void {
+    while (i < source.length) {
+      if (source[i] === "#") {
+        const end = source.indexOf(newline, i);
+        i = end < 0 ? source.length : end + 1;
+      } else if (" \t\r\n".includes(source[i]!)) i++;
+      else break;
+    }
+  }
+  skipTrivia();
+  if (!source.startsWith("plan", i)) return undefined;
+  i += 4;
+  skipTrivia();
+  if (source[i++] !== '"') return undefined;
+  let value = "";
+  while (i < source.length) {
+    const ch = source[i++];
+    if (ch === '"') return value;
+    if (ch === newline) break;
+    if (ch === "\\") {
+      if (i === source.length) break;
+      const escaped = source[i++]!;
+      value += escaped === "n" ? "\n" : escaped;
+    } else value += ch;
+  }
+  return undefined;
+}
+
 function convert(node: MdastNode, walk: Walk): MdastNode | undefined {
   const { options, file } = walk;
   if (node.type !== "code") return undefined;
@@ -71,7 +104,7 @@ function convert(node: MdastNode, walk: Walk): MdastNode | undefined {
     // An image is its own document, so its ids need no scoping.
     url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawn.svg)}`,
     // Two storeys of one plan on a page are two pictures, so the alt text names the one asked for.
-    alt: (drawn.name ?? "Floor plan") + (level === undefined ? "" : `, level ${level}`),
+    alt: (drawn.name ?? sourcePlanName(fence.source) ?? "Floor plan") + (level === undefined ? "" : `, level ${level}`),
     title: null,
   };
 }

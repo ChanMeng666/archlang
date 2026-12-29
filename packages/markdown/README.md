@@ -188,7 +188,7 @@ broken one showed its error line.
 | `languages` | `["arch"]` | The fence languages to take. |
 | `className` | `"arch-plan"` | The class of the wrapping `<div>`; an error adds `<className>--error`. |
 | `idPrefix` | `"arch-"` | Every drawing uses the same ids, so each plan's ids (and the references to them) get `<idPrefix><n>-`, where n starts at 1 for each markdown-it `env` or remark tree. See [Joining fragments](#joining-fragments). `false` leaves them as compiled. |
-| `as` (remark) | `"html"` | `"html"` inserts a raw HTML node; `"image"` an image node (MDX), whose alt text is the plan's name and the level when the fence gives one. A custom compiler that omits `ast.name` gets the fallback name “Floor plan”. |
+| `as` (remark) | `"html"` | `"html"` inserts a raw HTML node; `"image"` an image node (MDX), whose alt text is the plan's name and the level when the fence gives one. If a custom compiler omits `ast.name`, remark reads the name from the plan header. If neither supplies a name, it uses “Floor plan”. |
 | `render` | none | Render a fence yourself. markdown-it gets `(fence, { highlighted, rendered, level })`. The first `level=` flag wins, whether its value is quoted or bare. For example, `arch level="2" level=1` gives the string `"2"`. With no flag, `level` is `undefined`. The hook receives the text inside matching quotes verbatim, including spaces and tabs, without validation. Escape it before inserting it into HTML. The remark hook gets `(fence)` and returns an mdast node. Return `undefined` for the default. |
 
 ## Joining fragments

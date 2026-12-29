@@ -261,9 +261,28 @@ describe("remarkArch", () => {
     remarkArch({ compile, as: "image" })(t);
     expect(t.children?.map((n) => n.alt)).toEqual(['A" B', '二层 "小屋", level 2']);
 
-    const minimal = tree(code("arch", quoted));
+    const minimal = tree(code("arch", "custom syntax"));
     remarkArch({ compile: () => ({ svg: "<svg/>", diagnostics: [] }), as: "image" })(minimal);
     expect(minimal.children?.[0]?.alt).toBe("Floor plan");
+  });
+
+  it("recovers image names from source only when the compiler omits the name", () => {
+    const stripped: ArchCompile = (source) => {
+      const { svg, diagnostics, pages } = compile(source);
+      return { svg, diagnostics, pages };
+    };
+    const escaped = '\uFEFF# plan "Ignore"\rplan # header\r "A\\" B\\\\C\\n小屋" { room at (0,0) size 3000x2000 }';
+    const t = tree(code("arch", PLAN), code("arch", escaped), code("arch", TWO, "level=2"));
+    remarkArch({ compile: stripped, as: "image" })(t);
+    const name = 'A" B\\C\n小屋';
+    expect(compile(escaped).ast?.name).toBe(name);
+    expect(t.children?.map((n) => n.alt)).toEqual(["Studio", name, "Two floors, level 2"]);
+
+    const override = tree(code("arch", PLAN));
+    remarkArch({ compile: () => ({ svg: "<svg/>", diagnostics: [], ast: { name: "From AST" } }), as: "image" })(
+      override,
+    );
+    expect(override.children?.[0]?.alt).toBe("From AST");
   });
 
   it("as image: a broken plan becomes a text code block of its errors, or throws", () => {
