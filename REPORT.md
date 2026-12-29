@@ -12,6 +12,57 @@ the backlog. Similar symptoms are grouped by cause. P1 means silent drawing chan
 or an unusable conversion, P2 means lost information or an unstable rewrite, P3
 means a layout or attachment difference with no observed drawing change.
 
+## P1 · R1 · Rounding an existing operand changes unrelated geometry
+
+Run `node --import tsx report/precision.mjs`. The dispatcher gets the exact
+arguments below. Both original sources and both returned sources compile.
+Both commands exit 0. This is one numeric printing defect with two write
+paths. Neither needs `--unsafe`. The operands already exist in the input.
+
+### R1a · Repairing one bed deletes a room from the drawing
+
+```arch
+plan "P" { wall w thickness 200 { (0,0) (3000,0) } furniture bed at (500,0) if 0.0004 > 0 { room at (4000,0) size 3000x3000 } }
+```
+
+`repair - -o -` prints `furniture bed at (500, 100)` and `if 0 > 0 {`.
+Its sole log line is `moved bed#1 (500,0) → (500,100) — pushed clear of wall "w_1"`.
+`repair - --json` gives `ok:true` and `unresolved:[]`.
+`describe().rooms.length` falls from 1 to 0.
+
+The wall extends 200/2 = 100 mm either side of its centre. Moving the bed
+to y = 100 clears it. Independently, 0.0004 > 0 is true, so the 3 m × 3 m
+room must remain. The [repair table](docs/language-reference.md#L5959)
+specifies “the `at` point” for a literal furniture placement.
+
+`src/repair.ts` (`repairPass`) prints the whole edited plan.
+`src/format.ts` (`checkedPlan`, `sameTree`) permits a three-decimal reparse
+in repair mode. The change of branch causes no compile error to reject.
+
+### R1b · Applying an attachment fix widens a door by 200 mm
+
+```arch
+plan "P" { wall id=w exterior thickness 200 { (0,0) (4000,0) } door at (1500,500) width 1/0.00125 }
+```
+
+`fix - -o -` logs `applied [W_DOOR_OFF_WALL] attach the door to wall "w" at 37.5%`.
+The replacement is `door on w at 37.5% width 1 / 0.001`.
+`describe().doors[0].width` changes from 800 to 1000.
+`fix - --json --dry-run` also accepts the edit.
+
+[W_DOOR_OFF_WALL](docs/error-codes.md#L4666) says “Move the door onto a wall,
+or name its host”. Its foot should be at 1500 / 4000 = 37.5% and its
+width should stay 1 / 0.00125 = 800 mm. `src/fix-producers.ts`
+(`offWallFix` → `rewrite` → `emitOpening`) reprints the width too.
+Both paths use `src/expr-source.ts` (`exprToSource`, `numLiteral`,
+`literalPrinter`) with `fmtSource` in `src/num-format.ts`.
+
+**Card check for R1.** No matching card. RM9.54 concerns output compiling,
+RM9.554 instance coordinates, RM9.637 attachment feasibility and RM9.563
+position parentheses. The formatter's lossless path already exists.
+[Changelog](CHANGELOG.md#L1878) documents rounding numbers these commands
+**compute**. Here rounding a pre-existing operand changes what gets computed.
+
 ## Formatter witnesses
 
 Run `node report/fmt.mjs`. For each input it runs `node dist/cli.js fmt - --json`
