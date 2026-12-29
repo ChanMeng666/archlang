@@ -5,10 +5,9 @@
 import type { Point } from "../ast.js";
 import { wallFaceProbes, type WallSegment } from "../geometry.js";
 import type { RoomBox } from "./rooms.js";
-import { pointOnRoomEdge, roomsAtPoint } from "./rooms.js";
 import { pathLengthInRoom, alongHost, connectorFaces, connectorConnection, isOnHost } from "./connectors.js";
 import type { AccessConnector } from "./connectors.js";
-import { arcWindowRoom } from "./connector-facts.js";
+import { arcWindowRoom, openingContact, roomsAtOpening } from "./connector-facts.js";
 
 export { activeLeafWidth } from "../opening-junctions.js";
 
@@ -55,7 +54,7 @@ export function connectorFacePath(
  * Does connector `c` open from room `id` onto no floor at all: on its host, the face probe on
  * one side of the host lands on room `id`'s floor and the other on no room's floor
  * ({@link connectorFaces})? Only then is "there is no floor behind it" a fact; a connector
- * whose far face holds a room it does not touch (behind a thick wall drawn to its faces)
+ * whose far face holds a room it does not touch (beyond a thick wall's face)
  * joins nothing for another reason. `W_ROOM_UNREACHABLE` reads it.
  */
 export function opensOntoNoFloor(
@@ -71,9 +70,9 @@ export function opensOntoNoFloor(
 
 /**
  * The two rooms connector `c` stands between, on its straight host, while they are drawn too far from it to be
- * joined: farther than `tol` from its point, which is on the wall's line (`settleOnLine`), as in a wall more than
- * twice that thick drawn between its faces. `null` for any other connector: one whose wall has no floor behind it
- * ({@link opensOntoNoFloor}), one off its wall, one within `tol` of both rooms, and one where three rooms meet, there
+ * joined: beyond both the wall face and the edge tolerance from its point on the wall's line (`settleOnLine`).
+ * `null` for any other connector: one whose wall has no floor behind it
+ * ({@link opensOntoNoFloor}), one off its wall, one within reach of both rooms, and one where three rooms meet, there
  * or across from it (`W_CONNECTOR_AMBIGUOUS`). `W_ROOM_UNREACHABLE` and `W_ROOM_DISCONNECTED` read it (RM9.141).
  */
 export function missedRooms(
@@ -88,7 +87,7 @@ export function missedRooms(
   if (faces.some((f) => f.holders.length !== 1)) return null;
   const [a, b] = [faces[0].holders[0]!, faces[1].holders[0]!];
   if (a === b) return null;
-  const touching = roomsAtPoint(c.at, roomRects, tol);
+  const { reached: touching } = roomsAtOpening(c, roomRects, tol);
   if (touching.includes(a) && touching.includes(b)) return null;
   const { between, ambiguous } = connectorConnection(c, roomRects, tol);
   return ambiguous || (between.includes(a) && between.includes(b)) ? null : [a, b];
@@ -99,7 +98,7 @@ export function missedRooms(
  * window on a shared straight wall serves both, as the daylight rules always read it), or,
  * on an arc edge no room touches, attributed to it by {@link arcWindowRoom}? The lint side of
  * `describe().windows[].room`, which is the first room the window's point touches
- * ({@link roomsAtPoint}) or else that same {@link arcWindowRoom} answer.
+ * ({@link roomsAtOpening}) or else that same {@link arcWindowRoom} answer.
  */
 export function windowServesRoom(
   w: { at: Point; width: number; host: WallSegment | null },
@@ -110,7 +109,7 @@ export function windowServesRoom(
 ): boolean {
   const box = roomRects.get(id);
   if (!box) return false;
-  if (pointOnRoomEdge(w.at, box, tol)) return true;
-  if (!w.host?.arc || roomsAtPoint(w.at, roomRects, tol).length > 0) return false;
+  if (openingContact(w, box, roomRects, tol)) return true;
+  if (!w.host?.arc || roomsAtOpening(w, roomRects, tol).reached.length > 0) return false;
   return arcWindowRoom({ at: w.at, width: w.width, host: w.host }, roomRects, tol, segs) === id;
 }
