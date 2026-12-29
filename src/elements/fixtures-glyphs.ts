@@ -302,6 +302,7 @@ const DRAW_BY_FAMILY = {
   raised_bed: [drawRaisedBed, M("wood", "foliage"), "vegetable_bed"],
   whiteboard: [drawWhiteboard, M("paint", "metal")],
   printer: [drawPrinter, M("appliance", "screen"), "copier"],
+  // No bare aliases: `rack` is ambiguous, `freezer` may be upright, `gate` belongs to fences and `screen` names a material.
   server_rack: [drawServerRack, M("metal")],
   hospital_bed: [drawHospitalBed, M("metal", "linen")],
   workstation: [drawWorkstation, M("wood", "fabric"), "desk_pod"],
