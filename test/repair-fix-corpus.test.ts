@@ -1,6 +1,7 @@
 /** Repair and fix CLI output over the example corpus. */
 import { expect, it } from "vitest";
 import { runArch } from "./helpers/cli.js";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { authoringDigest, repairWriteDigest } from "./helpers/repair-fix-corpus.js";
 import { withTmpDir } from "./helpers/tmp.js";
 
@@ -17,10 +18,14 @@ it.each([
 ] as const)(
   "%s preserves its example outputs",
   async (cmd, baseline) => {
-    expect(await authoringDigest(cmd, runArch)).toBe(baseline);
+    const run = async (args: string[]) => {
+      await yieldToEventLoop();
+      return runArch(args);
+    };
+    expect(await authoringDigest(cmd, run)).toBe(baseline);
     if (cmd === "repair") {
       // Same helper, run against dist/cli.js built from git archive 0b9737b6b.
-      expect(await withTmpDir((dir) => repairWriteDigest(dir, runArch))).toBe(
+      expect(await withTmpDir((dir) => repairWriteDigest(dir, run))).toBe(
         // Updated window-width note changes sheet-notes repaired file bytes (was 234805f1).
         // RM9.347: both bedroom windows moved (was 00a7d297).
         // RM9.658: repair writes the new courtyard-house and library zone comments (was 533626d5).

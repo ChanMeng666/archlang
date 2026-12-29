@@ -7,14 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The intent guide shows how the bounded search can miss a better room assignment and
+  report fewer satisfied checks than version 1.82.0 for the same failing brief.
+
+### Added
+
+- `archlang lint` shows one `expect` example for the first listed warning whose element
+  can still take that prefix. You can paste it directly before the element, even on the same line.
+  `archlang explain` and the error catalogue show which elements accept each code.
+- Use `--hide-expected` with `lint`, `validate` or `compile` to replace matched warnings
+  with a count. With `--json` the count is in `hidden_expected`. Totals, strict checks
+  and exit codes stay the same.
+
 ### Fixed
 
 - In the repository only: the docs bridge logs missing asset counts and reports up to ten
   files with HTTP status and content type on timeout. The hosted MCP job skips an upload
   if the authorized commit is a strict ancestor of the last known successful MCP upload.
+- In the repository only: the escaping tests scale their timeouts with the number of random inputs.
+  Long coverage tests run in batches or yield between inputs. The gate's real Vitest test now
+  reports a missing local runner and the install command before it creates a temporary repository.
+- PDF labels, dimensions and title blocks now collapse repeated spaces and omit leading
+  and trailing spaces on each line, matching SVG and PNG.
+- The language reference now shows that a 1001.05 mm opening prints as `100.11` cm on a size tag.
+- With `--overlay headroom`, the attic ridge now shows along a room edge on either side of the ridge.
+  Two rooms sharing that edge still draw it once.
+- The same overlay can now show a wing's ridge beyond the attic rooms, even on a floor with no rooms.
+  It stays continuous through a T-shaped floor and across the shared wall of two adjoining outlines.
+  The attic walls limit the extension without shortening the ridge over a room.
+
+### Added
+
+- In the playground, put the caret on a `wall` statement to highlight its full run or on
+  `walls from rooms` to highlight the walls it produces on this storey. Click a wall to
+  find its statement in **Source**, including inside a dashed demolition outline. At a
+  crossing the first local wall on the clicked layer in drawing order wins.
+
+### Fixed
+
 - `W_ROOM_NOT_ENCLOSED` now counts only the parts of a straight bathroom or WC edge
   inside a curved wall. A shallow arc can cover the whole edge. A thick wall counts
   at its inside face, including at a joined corner or on a concentric curve.
+  A sloping return covers only as far as its face reaches the room edge.
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
 

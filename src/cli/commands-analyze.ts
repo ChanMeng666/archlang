@@ -5,6 +5,7 @@
  * (mechanical; behavior unchanged).
  */
 
+import { diagnosticsForDisplay } from "../diagnostics-format.js";
 import { resolvePlan } from "../resolve-full.js";
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
@@ -106,6 +107,7 @@ import {
   displayName,
   echoList,
   emitDiagnosticsHuman,
+  emitHiddenExpected,
   emitJson,
   ioError,
   isRecord,
@@ -616,12 +618,9 @@ interface DiagFilter {
 }
 const filterActive = (f: DiagFilter): boolean => f.codes !== undefined || f.severity !== undefined;
 
-const applyDiagFilter = (diags: Diagnostic[], f: DiagFilter): Diagnostic[] =>
-  diags.filter(
-    (d) =>
-      (f.codes === undefined || (d.code !== undefined && f.codes.has(d.code))) &&
-      (f.severity === undefined || d.severity === f.severity),
-  );
+const matchesFilter = (f: DiagFilter) => (d: Diagnostic) =>
+  (f.codes === undefined || (d.code !== undefined && f.codes.has(d.code))) &&
+  (f.severity === undefined || d.severity === f.severity);
 
 /** Parse + validate `--code`/`--severity`, or return the emitted usage exit code. */
 function parseDiagFilter(io: CliIo, args: Args): DiagFilter | CheckError {
@@ -677,7 +676,7 @@ function report(
   const ok = e === 0 && (!args.strict || diags.every((d) => d.expectation));
 
   const active = filterActive(filter);
-  const shown = active ? applyDiagFilter(diags, filter) : diags;
+  const { shown, hidden } = diagnosticsForDisplay(diags, args.hideExpected, active ? matchesFilter(filter) : undefined);
   // PS7.6: the count and the codes, of the whole set like `ok`. A function of the diagnostics
   // alone, so `validate`'s `next` stays purely additive (test/cli-validate-next.test.ts).
   const summary = stagedSummary(diagnosticsSummary(diags), staged);
@@ -692,6 +691,7 @@ function report(
         strict: args.strict ?? false,
         ...(active ? { filtered: true, total_diagnostics: diags.length } : {}),
         diagnostics: shown.map((d) => withStage(diagnosticToJson(source, d, WITH_RULE), staged?.stageOf(d))),
+        hidden_expected: hidden,
         ...(coverage ? { coverage } : {}),
         // PS7.1: only under `--stage`, before `keeps` and `next`.
         ...(staged?.at ? { at_stage: atStageJson(staged.at) } : {}),
@@ -710,7 +710,8 @@ function report(
       const shownNote = active ? `  (display filter: showing ${shown.length} of ${diags.length} diagnostics)\n` : "";
       io.stderr.write(`${summary}\n${shownNote}\n`);
     }
-    emitDiagnosticsHuman(io, source, shown, args.quiet);
+    // Validate always passes stage metadata. The other caller, score, only reports errors here.
+    const example = emitDiagnosticsHuman(io, source, shown, args.quiet, !staged);
     if (!args.quiet) {
       if (active) io.stderr.write(`  (display filter: showing ${shown.length} of ${diags.length} diagnostics)\n`);
       const skipped = coverage ? coverageLine({ unclassifiedRooms: [], ...coverage }) : null;
@@ -720,6 +721,8 @@ function report(
       if (ok) io.stdout.write(`✓ ok${w ? ` (${w} warning${w === 1 ? "" : "s"})` : ""}\n`);
       else if (e === 0) io.stdout.write(`✗ ${w} warning${w === 1 ? "" : "s"} (--strict)\n`);
       else io.stdout.write(`✗ ${e} error${e === 1 ? "" : "s"}, ${w} warning${w === 1 ? "" : "s"}\n`);
+      if (example) io.stderr.write(`${example}\n`);
+      emitHiddenExpected(io, hidden);
     }
   }
   return ok ? EXIT.OK : EXIT.USER;
@@ -1104,7 +1107,7 @@ function reportWithChecks(
   const ok = diagsOk && graphOk && intentOk;
 
   const active = filterActive(filter);
-  const shown = active ? applyDiagFilter(diags, filter) : diags;
+  const { shown, hidden } = diagnosticsForDisplay(diags, args.hideExpected, active ? matchesFilter(filter) : undefined);
   // Weighs everything, like `ok`: a display filter never changes what comes next.
   const next = draftingNext(
     { ...nextInput, ...(intentResult ? { intent: intentResult } : {}), ...(graph ? { graph } : {}) },
@@ -1120,6 +1123,7 @@ function reportWithChecks(
       strict: args.strict ?? false,
       ...(active ? { filtered: true, total_diagnostics: diags.length } : {}),
       diagnostics: shown.map((d) => withStage(diagnosticToJson(source, d, WITH_RULE), stages.stageOf(d))),
+      hidden_expected: hidden,
       ...(stages.coverage ? { coverage: stages.coverage } : {}),
     };
     if (graph) {
@@ -1192,6 +1196,7 @@ function reportWithChecks(
         if (intentResult && !intentResult.ok) parts.push("intent violated");
         io.stdout.write(`✗ ${parts.join(", ")}\n`);
       }
+      emitHiddenExpected(io, hidden);
     }
   }
   return ok ? EXIT.OK : EXIT.USER;
@@ -1312,7 +1317,7 @@ export function cmdLint(args: Args, io: CliIo): number {
     const { diagnostics: diags, coverage } = lintFindings(source, {
       world,
       profile: args.profile,
-      includeExpectationReason: !args.json && !args.quiet,
+      includeExpectationReason: !args.json && !args.quiet && !args.hideExpected,
     });
     return report(io, source, diags, args, filter, coverage);
   });
@@ -1331,6 +1336,7 @@ function cmdLintRules(args: Args, io: CliIo): number {
     args.code !== undefined ? "--code" : undefined,
     args.severity !== undefined ? "--severity" : undefined,
     args.strict ? "--strict" : undefined,
+    args.hideExpected ? "--hide-expected" : undefined,
     args.importRoot !== undefined ? "--import-root" : undefined,
   ].filter((x): x is string => x !== undefined);
   if (extra.length > 0)

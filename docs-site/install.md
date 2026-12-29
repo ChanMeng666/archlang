@@ -103,6 +103,8 @@ code --install-extension ChanMeng.archlang
 ```
 
 Any other text editor works too: a plan is a plain text file.
+For a deliberate exception, copy the [`expect` line](/analysis#expected-warnings) from `archlang lint`
+above the flagged element and replace the sample reason.
 
 ## Other file formats
 
