@@ -115,6 +115,16 @@ it("locking the whole inside door would refuse the legal 500 mm move", () => {
   });
 }, 10000);
 
+it("catches a moved entrance and a resized window under the two exterior locks", () => {
+  for (const draft of [moved.replace("2900 from end", "2899 from end"), moved.replace("width 1800", "width 1799")]) {
+    expect(local({ ...good, draft })).toMatchObject({
+      answer: "refused",
+      checks: { locks: { checked: true, locked: ["entry", "east"], ok: false } },
+      next: parent,
+    });
+  }
+}, 10000);
+
 it("checks the host's decision against the parent and the actual destination against the grant", () => {
   const order = structuredClone(host.order);
   order.confirmed.widthMm = 1050;
@@ -168,6 +178,11 @@ it("does not borrow missing terms, a confirmation or permission from the sender"
       next: parent,
     });
   }
+  expect(local({ ...good, parent: `${parent}\n` })).toMatchObject({
+    answer: "refused",
+    reason: { code: "wrong-parent", field: "parent" },
+    next: parent,
+  });
   expect(local({ ...good, order: { ...host.order, confirmed: stale.order.confirmed } })).toMatchObject({
     answer: "refused",
     reason: { code: "wrong-order", field: "order" },
@@ -203,6 +218,7 @@ it("keeps the accepted source on extra text, a second storey or an unreadable pl
     [`${moved}\n`, "outside-move"],
     [level, "unverified"],
     ["", "unverified"],
+    [moved.padEnd(65537), "unverified"],
   ] as const) {
     expect(local({ ...good, draft })).toMatchObject({ answer: "refused", reason: { code }, next: parent });
   }

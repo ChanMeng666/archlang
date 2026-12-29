@@ -66,7 +66,8 @@ function problem(order, now) {
     !same(move, { parameter: "split", door: "inside", fromMm: move.fromMm, toMm: move.toMm })
   )
     return refuse("missing-or-unsupported", "move");
-  if (Object.keys(order).length !== 5) return refuse("unexpected-field", "order");
+  if (Object.keys(order).some((key) => !["parent", "request", "confirmed", "move", "expires"].includes(key)))
+    return refuse("unexpected-field", "order");
   if (!Number.isFinite(now) || !Number.isFinite(expires) || now >= expires) return refuse("expired", "expires");
 }
 
@@ -101,7 +102,9 @@ function measure(source, side, x, order, checks) {
   const split = wall.a.x;
   const rooms = same(polygon(west), floor(100, split)) && same(polygon(east), floor(split, 11900));
   const swing = doorSwing(door);
-  const fallback = drawing.diagnostics.some((d) => d.code === "W_SWING_ROOM_NOT_ADJACENT");
+  const fallback = drawing.diagnostics.some(
+    (d) => d.code === "W_SWING_ROOM_NOT_ADJACENT" || d.code === "W_DIAGNOSTIC_LIMIT",
+  );
   const dx = swing && swing.leafEnd.x - swing.hinge.x;
   const into = rooms && !fallback && dx ? (dx < 0 ? west : east) : null;
   const rows = {};
@@ -132,7 +135,8 @@ function receive(delivery, issued, now) {
   const bad = problem(issued, now);
   if (bad) return bad;
   const { parent, order, draft } = delivery ?? {};
-  if (typeof parent !== "string" || digest(parent) !== issued.parent) return refuse("wrong-parent", "parent");
+  if (typeof parent !== "string" || parent.length > 65536 || digest(parent) !== issued.parent)
+    return refuse("wrong-parent", "parent");
   if (!same(order, issued)) return refuse("wrong-order", "order");
   if (Object.keys(delivery).some((key) => !["parent", "order", "draft"].includes(key)))
     return refuse("unexpected-field", "delivery");
@@ -173,7 +177,7 @@ function handTo(delivery, order, now) {
       input: JSON.stringify(delivery),
       env: process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {},
       encoding: "utf8",
-      timeout: 10000,
+      timeout: 15_000,
     },
   );
   if (run.status !== 0 || !run.stdout) return refuse("no-answer", "receiver");
@@ -185,8 +189,9 @@ export function review(readHost, delivery, { separate = true } = {}) {
   const { source, order, now } = structuredClone(readHost());
   const bad = problem(order, now);
   if (bad) return { ...bad, next: source };
-  if (typeof source !== "string" || digest(source) !== order.parent)
-    return { ...refuse("wrong-parent", "parent"), next: source };
+  if (typeof source !== "string" || source.length > 65536)
+    return { ...refuse("unverified", "parent.source"), next: source };
+  if (digest(source) !== order.parent) return { ...refuse("wrong-parent", "parent"), next: source };
   const check = separate ? handTo : receive;
   const { draft, ...report } = check(delivery, order, now);
   const { source: next, order: latest, now: atCommit } = readHost();
