@@ -166,18 +166,15 @@ function furnitureLoops(plan: PlanNode | undefined, keys: Map<string, number>) {
     }
   };
   const seen = new Set<ComponentDef>();
-  const components = (scope: PlanNode["components"] | undefined) => {
-    for (const c of scope?.values() ?? []) {
-      chargeSteps(1);
-      if (seen.has(c)) continue;
-      seen.add(c);
-      walk(c.body, c.file);
-      components(c.scope);
-    }
-  };
   if (plan) {
     walk(plan.body, undefined);
-    components(plan.components);
+    walkComponents(plan.components, (c) => {
+      chargeSteps(1);
+      if (seen.has(c)) return false;
+      seen.add(c);
+      walk(c.body, c.file);
+      return true;
+    });
   }
   return sites;
 }

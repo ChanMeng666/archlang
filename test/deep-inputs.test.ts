@@ -279,3 +279,15 @@ it("uses nested declaration targets when deciding whether ids can be paired", ()
     );
   }
 });
+
+it("interns a furniture loop in the linked file once across aliases", () => {
+  const body = parse(plan("for i in 0..2 { furniture chair at (0,0) size 100x100 }")).plan!.body;
+  const stmt = body[0]!;
+  if (stmt.kind !== "for") throw new Error("Expected a loop");
+  const key = JSON.stringify(["lib", stmt.body[0]!.span!.start]);
+  for (const n of [2, 7000]) {
+    const loops = pairFurniture({ ...blank(), plan: nested(n, body) }, blank())!.loops;
+    if ("signal" in loops) throw new Error("Unexpected budget refusal");
+    expect([...loops.value.a]).toEqual([[key, { header: 1, bindings: 2 }]]);
+  }
+});
