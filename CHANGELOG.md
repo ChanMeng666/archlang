@@ -131,6 +131,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   you how many extra rooms to remove, includes the width in the window example and
   suggests a way onto a cut-off floor before adding interior doors. When furniture
   moves go in circles, `repair` asks you to move the piece manually.
+- `fix` keeps comments and blank lines after a counted loop's increment.
+  It skips the conversion if moving a comment or removing the increment line
+  would hide or discard code or comments. Both `fix` and `reroll` skip loop
+  rewrites that would remove intervening settings, imports or components.
+- On files with mixed LF and CRLF, `fmt` keeps the endings of repeated comments
+  that become identical after indentation changes, even without a final newline.
 - Older plans that use `true` or `false` as a `let` name, component name, parameter,
   loop variable or alias now report a syntax error. Rename the declaration and its
   references, for example to `flag`. Room IDs can still use either spelling.
@@ -165,6 +171,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   thickness change to the replacement. For a move or resize it follows the room
   change first, and reports the replacement as well if the thickness changed.
   Without a traced cause for the geometry it identifies the replacement.
+- On a curved wall, `swing into` now checks the sides of the wall at the door
+  for rectangular rooms too. This corrects the drawn swing and the check for
+  furniture in its path.
+- On a curved wall, `W_FURNITURE_WALL_COLLISION` now checks the space between
+  parallel door jambs at the furniture's position. A box inside the opening can
+  clear the wall even near the inner face, and a box beyond a jamb can trigger
+  the warning near the outer face.
 
 ## [1.83.0] - 2026-12-28
 
