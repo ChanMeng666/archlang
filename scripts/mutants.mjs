@@ -7,9 +7,11 @@
  * file executes most of `src/`), so this samples N sites a night instead. Zero dependencies beyond
  * the dev dep `typescript` (its compiler API finds the sites) and vitest (it runs the tests).
  *
- *   node scripts/mutants.mjs [--files <path|glob,...>] [--mutants N] [--seed <int>] [--timeout <s>]
+ *   node scripts/mutants.mjs [--rotate | --files <path|glob,...>] [--mutants N] [--seed <int>] [--timeout <s>]
  *                            [--max-tests N] [--budget-minutes N] [--allow <path>] [--report <out.json>]
  *                            [--dry-run] [--fail-on-survivor]
+ *   node scripts/mutants.mjs --planted [--dry-run] [--timeout <s>] [--budget-minutes N] [--report <out.json>]
+ *                            [--fail-on-survivor]
  *
  * Run from the repository root (paths are relative to the working directory). Defaults:
  * `--files src/num-format.ts,src/expr.ts`, `--mutants 40`, `--seed` the UTC date as `YYYYMMDD`
@@ -17,6 +19,10 @@
  * seconds per mutant (a baseline gets twice that), `--max-tests 20`, `--budget-minutes 85` (no new
  * run STARTS once the budget is spent; the rest are `not run (budget)`, so the whole night fits
  * inside the job's timeout), `--allow test/mutants.allow.json`.
+ *
+ * --rotate cycles by UTC day through the default pair, lint rules and analysis. Replay a day
+ * with --rotate --seed YYYYMMDD --dry-run. --planted takes every edit and its one expected
+ * test file from test/planted-faults.json. A passing test on a planted fault is a missed fault.
  *
  * Operators (sites found syntactically, no type information):
  *   boundary      `<` ↔ `<=`, `>` ↔ `>=`
@@ -47,12 +53,13 @@
  * to start on a dirty one rather than risk mixing its bytes into real work).
  */
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { nearestTests } from "./nearest-tests.mjs";
+import { parseArgs } from "node:util";
+import { nearestTests, selectionInputs } from "./nearest-tests.mjs";
 
 export const DEFAULT_FILES = ["src/num-format.ts", "src/expr.ts"];
 export const OPERATORS = ["boundary", "sign", "negation", "equality", "early-return", "constant"];
@@ -194,6 +201,69 @@ export function sampleSites(sites, n, seed) {
 /** The UTC date of `now` as the integer `YYYYMMDD`: the default seed. */
 export const dateSeed = (now = new Date()) =>
   now.getUTCFullYear() * 10000 + (now.getUTCMonth() + 1) * 100 + now.getUTCDate();
+
+// Count days, not YYYYMMDD % 3: the cycle must also advance one day at month and year boundaries.
+const GROUPS = [DEFAULT_FILES, ["src/lint/rules/**/*.ts"], ["src/analyze/**/*.ts"]];
+export function rotation(seed) {
+  const date = String(seed);
+  const day = new Date(`${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6)}T00:00:00Z`);
+  if (date.length !== 8 || dateSeed(day) !== seed) throw new Error("--rotate needs a UTC --seed YYYYMMDD");
+  const days = day.getTime() / 86_400_000;
+  return GROUPS[((days % GROUPS.length) + GROUPS.length) % GROUPS.length];
+}
+
+// ---- planted faults --------------------------------------------------------------------------
+
+const PLANTED = "test/planted-faults.json";
+const FAULTS = ["double-threshold", "omit-host", "return-empty"];
+
+function readPlanted(root) {
+  const rows = JSON.parse(readFileSync(join(root, PLANTED), "utf8"));
+  if (!Array.isArray(rows) || !rows.length) throw new Error(`${PLANTED} needs a non-empty array`);
+  for (const [i, row] of rows.entries()) {
+    const { file, rule, test, operator, before, after } = row ?? {};
+    if (
+      ![file, rule, test, before, after].every((s) => typeof s === "string" && s.trim() && !/[\r\n]/.test(s)) ||
+      !/^src\/lint\/rules\/[\w-]+\.ts$/.test(file) ||
+      !/^test\/[\w.-]+\.test\.ts$/.test(test) ||
+      !FAULTS.includes(operator) ||
+      before.trim() === after.trim() ||
+      !lstatSync(join(root, file)).isFile() ||
+      !lstatSync(join(root, test)).isFile()
+    )
+      throw new Error(`invalid ${PLANTED} row ${i + 1}`);
+  }
+  return rows;
+}
+
+/** Match one complete, trimmed line. Never guess a new location after the rule has changed. */
+function plantedSite({ file, rule, test, operator, before, after }, text) {
+  const start = text.indexOf(before);
+  const end = start + before.length;
+  const lineStart = text.lastIndexOf("\n", start - 1) + 1;
+  const nl = text.indexOf("\n", end);
+  if (
+    !text.includes(`name: "${rule}"`) ||
+    start < 0 ||
+    start !== text.lastIndexOf(before) ||
+    text.slice(lineStart, nl < 0 ? text.length : nl).trim() !== before
+  )
+    throw new Error(`${PLANTED}: ${file} needs rule ${rule} and exactly one matching line for ${operator}`);
+  const line = text.slice(0, start).split("\n").length;
+  return {
+    file,
+    rule,
+    test,
+    operator,
+    before,
+    after,
+    start,
+    end,
+    replacement: after,
+    line,
+    column: start - lineStart + 1,
+  };
+}
 
 // ---- allow-list ------------------------------------------------------------------------------
 
@@ -397,11 +467,27 @@ export function tally(results) {
   return { counts, score: scored ? Math.round(((counts.killed + counts.timeout) / scored) * 1000) / 10 : null };
 }
 
+// Keep the first failure Vitest reported with --bail=1, including a file that failed to load.
+const killerFile = (killer) => killer?.split(" › ", 1)[0].replace(/ \(failed to load\)$/, "");
+
+/** Site numbers index both the table and the original sample order (one-based). */
+function groupResults(results) {
+  const groups = Object.create(null);
+  for (const [i, row] of results.entries()) {
+    const group = (groups[row.file] ??= { killed: [], survived: [], equivalent: [] });
+    if (row.verdict === "killed") group.killed.push({ site: i + 1, test: killerFile(row.killer) });
+    if (row.verdict === "survived") group.survived.push(i + 1);
+    if (row.verdict === "equivalent (allow-listed)") group.equivalent.push(i + 1);
+  }
+  return groups;
+}
+
 export function markdown(r) {
   const c = r.counts;
-  const head = r.dryRun
-    ? `## Sampled mutants — dry run (seed ${r.seed})`
-    : `## Sampled mutants (report-only, never gates) — seed ${r.seed}${r.final ? "" : " — IN PROGRESS"}`;
+  const title = r.planted ? "Planted faults" : "Sampled mutants";
+  const mode = r.dryRun ? " — dry run" : " (report-only, never gates)";
+  const seed = r.planted ? "" : ` — seed ${r.seed}`;
+  const head = `## ${title}${mode}${seed}${r.final ? "" : " — IN PROGRESS"}`;
   const extra = [
     c.budget ? `${c.budget} not run (the ${r.budgetMinutes}-minute budget ran out)` : "",
     c.interrupted ? `${c.interrupted} interrupted` : "",
@@ -416,14 +502,26 @@ export function markdown(r) {
       "`error` is a mutant that did not compile, or a run that failed outside any test: never counted as killed.";
   const rows = r.results.map((x, i) => {
     const at = firstDiff(x.before, x.after);
+    const op = x.rule ? `${cell(x.rule)} / ${x.operator} (expects \`${cell(x.test)}\`)` : x.operator;
+    const note = x.coverageNote ? ` (${cell(x.coverageNote)})` : "";
     return (
-      `| ${i + 1} | \`${x.file}:${x.line}\` | ${x.operator} | \`${cell(clip(x.before, at))}\` → \`${cell(clip(x.after, at))}\` | ` +
-      `${x.verdict}${x.reason ? ` (${cell(x.reason)})` : ""} | ${x.killer ? cell(x.killer) : ""} | ${x.seconds ?? ""} |`
+      `| ${i + 1} | \`${cell(x.file)}:${x.line}\` | ${op} | \`${cell(clip(x.before, at))}\` → \`${cell(clip(x.after, at))}\` | ` +
+      `${x.verdict}${x.reason ? ` (${cell(x.reason)})` : ""}${note} | ${x.killer ? cell(x.killer) : ""} | ${x.seconds ?? ""} |`
+    );
+  });
+  const groups = Object.entries(r.byFile ?? groupResults(r.results)).map(([file, g]) => {
+    const kills = g.killed.map(({ site, test }) => `#${site} by \`${cell(test ?? "unknown")}\``);
+    const numbers = (ids) => ids.map((i) => `#${i}`).join(", ");
+    return (
+      `- \`${cell(file)}\` — killed: ${kills.join(", ") || "none"}. Survived: ${numbers(g.survived) || "none"}.` +
+      (g.equivalent.length ? ` Allow-listed: ${numbers(g.equivalent)}.` : "")
     );
   });
   const tests = Object.entries(r.tests).map(
     ([f, t]) =>
-      `- \`${f}\`: ${t.list.length < t.related ? `the ${t.list.length} nearest of ${t.related}` : `all ${t.related}`} related test files` +
+      (r.planted
+        ? `- Expected test \`${cell(f)}\``
+        : `- \`${cell(f)}\`: ${t.list.length < t.related ? `the ${t.list.length} nearest of ${t.related}` : `all ${t.related}`} related test files`) +
       (t.baseline ? `; unmutated baseline ${t.baseline.status} in ${t.baseline.seconds}s` : ""),
   );
   const stale = r.staleAllow.map(
@@ -434,6 +532,7 @@ export function markdown(r) {
     "",
     summary,
     "",
+    ...(r.dryRun ? [] : ["### By source file (first failure reported with \`--bail=1\`)", "", ...groups, ""]),
     ...tests,
     "",
     "| # | Site | Operator | Before → after | Verdict | Killed by | s |",
@@ -514,42 +613,80 @@ export async function main(argv, deps = {}) {
     log(`mutants: ${msg}`);
     return 2;
   };
-  const opt = (name, dflt) => {
-    const i = argv.indexOf(name);
-    return i >= 0 ? argv[i + 1] : dflt;
-  };
+  let opt;
+  try {
+    const flag = { type: "boolean" };
+    const value = { type: "string" };
+    opt = parseArgs({
+      args: argv,
+      options: {
+        rotate: flag,
+        planted: flag,
+        "dry-run": flag,
+        "fail-on-survivor": flag,
+        files: value,
+        mutants: value,
+        seed: value,
+        timeout: value,
+        "max-tests": value,
+        "budget-minutes": value,
+        allow: value,
+        report: value,
+      },
+    }).values;
+  } catch (e) {
+    return refuse(e.message);
+  }
+  if (opt.rotate && opt.files !== undefined) return refuse("--rotate cannot be combined with --files");
+  if (opt.planted) {
+    for (const key of ["rotate", "files", "mutants", "seed", "max-tests", "allow"]) {
+      if (opt[key] !== undefined) return refuse(`--planted cannot be combined with --${key}`);
+    }
+  }
   const int = (name, dflt) => {
-    const v = opt(name, undefined);
+    const v = opt[name];
     if (v === undefined) return dflt;
     return /^\d+$/.test(v) ? Number(v) : Number.NaN;
   };
-  const files = resolveFiles(root, (opt("--files", undefined) ?? DEFAULT_FILES.join(",")).split(",").filter(Boolean));
-  const n = int("--mutants", 40);
-  const seed = int("--seed", dateSeed());
-  const timeout = int("--timeout", 180);
-  const maxTests = int("--max-tests", 20);
-  const budgetMinutes = int("--budget-minutes", 85);
-  const allowPath = opt("--allow", "test/mutants.allow.json");
-  const reportPath = opt("--report", undefined);
-  const dryRun = argv.includes("--dry-run");
+  const n = int("mutants", 40);
+  const seed = int("seed", dateSeed());
+  const timeout = int("timeout", 180);
+  const maxTests = int("max-tests", 20);
+  const budgetMinutes = int("budget-minutes", 85);
+  const allowPath = opt.allow ?? "test/mutants.allow.json";
+  const reportPath = opt.report;
+  const dryRun = opt["dry-run"] ?? false;
   for (const [k, v] of Object.entries({ "--mutants": n, "--timeout": timeout, "--max-tests": maxTests })) {
     if (!Number.isInteger(v) || v < 1) return refuse(`${k} needs a positive integer`);
   }
   for (const [k, v] of Object.entries({ "--seed": seed, "--budget-minutes": budgetMinutes })) {
     if (!Number.isInteger(v)) return refuse(`${k} needs a non-negative integer`);
   }
+  let faults;
+  let files;
+  try {
+    if (opt.planted) {
+      faults = readPlanted(root);
+      files = [...new Set(faults.map((r) => r.file))];
+    } else {
+      const patterns = opt.rotate ? rotation(seed) : (opt.files?.split(",").filter(Boolean) ?? DEFAULT_FILES);
+      files = resolveFiles(root, patterns);
+    }
+  } catch (e) {
+    return refuse(e.message);
+  }
   if (files.length === 0) return refuse("--files matched nothing");
   for (const f of files) if (!existsSync(join(root, f))) return refuse(`no such file: ${f}`);
 
   let allow = [];
   const allowFile = resolve(root, allowPath);
-  if (existsSync(allowFile)) {
+  if (!faults && existsSync(allowFile)) {
     try {
       allow = parseAllow(readFileSync(allowFile, "utf8"));
     } catch (e) {
       return refuse(`cannot read the allow-list ${allowPath}: ${e.message}`);
     }
-  } else if (opt("--allow", undefined) !== undefined) return refuse(`no such allow-list: ${allowPath}`);
+  } else if (opt.allow !== undefined) return refuse(`no such allow-list: ${allowPath}`);
 
   if (!dryRun) {
     const dirty = gitOut(root, "status", "--porcelain", "--", ...files).trim();
@@ -557,14 +694,28 @@ export async function main(argv, deps = {}) {
   }
 
   const originals = new Map(files.map((f) => [f, readFileSync(join(root, f))]));
-  const all = files.flatMap((f) => enumerateSites(f, originals.get(f).toString("utf8")));
-  const sampled = sampleSites(all, n, seed);
-  const tests = {};
-  for (const f of new Set(sampled.map((s) => s.file))) {
-    const related = nearestTests(root, [f]);
-    tests[f] = { list: related.slice(0, maxTests), related: related.length };
+  const source = (f) => originals.get(f).toString("utf8");
+  let all;
+  try {
+    all = faults
+      ? faults.map((r) => plantedSite(r, source(r.file)))
+      : files.flatMap((f) => enumerateSites(f, source(f)));
+  } catch (e) {
+    return refuse(e.message);
   }
-  const staleAllow = allow.filter((a) => !all.some((s) => allowRow(s, [a])));
+  const sampled = faults ? all : sampleSites(all, n, seed);
+  const tests = {};
+  // Planted baselines belong to the named test, even when two faults target the same source.
+  if (faults) {
+    for (const { test } of faults) tests[test] = { list: [test], related: 1 };
+  } else {
+    const inputs = selectionInputs(root);
+    for (const f of new Set(sampled.map((s) => s.file))) {
+      const related = nearestTests(root, [f], [], inputs);
+      tests[f] = { list: related.slice(0, maxTests), related: related.length };
+    }
+  }
+  const staleAllow = allow.filter((a) => originals.has(a.file) && !all.some((s) => allowRow(s, [a])));
   const results = sampled.map((site) => ({ ...site, verdict: "not run" }));
   const t0 = now();
 
@@ -573,9 +724,11 @@ export async function main(argv, deps = {}) {
   const write = (final) => {
     const { counts, score } = tally(results);
     const report = {
-      seed,
+      seed: faults ? undefined : seed,
+      planted: opt.planted,
+      rotate: opt.rotate,
       files,
-      operators: OPERATORS,
+      operators: faults ? FAULTS : OPERATORS,
       sitesTotal: all.length,
       timeoutSec: timeout,
       budgetMinutes,
@@ -585,6 +738,7 @@ export async function main(argv, deps = {}) {
       counts,
       score,
       tests,
+      byFile: groupResults(results),
       results: results.map(({ start, end, ...r }) => r),
       staleAllow,
     };
@@ -607,7 +761,7 @@ export async function main(argv, deps = {}) {
   try {
     for (const row of results) {
       if (dryRun) continue;
-      const t = tests[row.file];
+      const t = tests[row.test ?? row.file];
       if (t.list.length === 0) {
         row.verdict = "skipped";
         row.reason = "no nearest test";
@@ -620,7 +774,7 @@ export async function main(argv, deps = {}) {
       if (!t.baseline) {
         t.baseline = await run(t.list, timeout * 2);
         log(
-          `mutants: baseline for ${row.file} (${t.list.length} test files): ${t.baseline.status} in ${t.baseline.seconds}s`,
+          `mutants: baseline for ${row.test ?? row.file} (${t.list.length} test files): ${t.baseline.status} in ${t.baseline.seconds}s`,
         );
         write(false);
         if (t.baseline.status === "pass" && spent()) {
@@ -650,13 +804,20 @@ export async function main(argv, deps = {}) {
         restore();
       }
       row.seconds = res.seconds;
-      if (res.status === "fail") {
+      if (res.status === "fail" && row.test && killerFile(res.killer) !== row.test) {
+        row.verdict = "error";
+        row.reason = `unexpected failure outside ${row.test}`;
+      } else if (res.status === "fail") {
         row.verdict = "killed";
         row.killer = res.killer;
       } else if (res.status === "pass") {
         const a = allowRow(row, allow);
         row.verdict = a ? "equivalent (allow-listed)" : "survived";
         if (a) row.reason = a.reason;
+        if (row.test) row.reason = `MISSED by ${row.test}`;
+        if (row.file.startsWith("src/lint/rules/") && t.list.length < t.related) {
+          row.coverageNote = `only the nearest ${t.list.length} of ${t.related} tests ran; the detecting test may be outside this set`;
+        }
       } else {
         row.verdict = res.status;
         if (res.reason) row.reason = res.reason;
@@ -671,7 +832,7 @@ export async function main(argv, deps = {}) {
     const md = write(true);
     log(md);
   }
-  return argv.includes("--fail-on-survivor") && tally(results).counts.survived > 0 ? 1 : 0;
+  return opt["fail-on-survivor"] && tally(results).counts.survived > 0 ? 1 : 0;
 }
 
 const isMain = process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
