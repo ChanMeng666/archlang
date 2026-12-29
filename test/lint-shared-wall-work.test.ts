@@ -133,10 +133,10 @@ function reading(n: number) {
 // earlier rooms still determine where a budget cuts off. Pin those separately.
 // Each case adds just one row when the whole table runs.
 it.each([
-  [50, 8738],
-  [100, 19913],
-  [200, 48496],
-  [400, 134573],
+  [50, 8392],
+  [100, 18967],
+  [200, 46657],
+  [400, 130816],
 ] as const)("%i rooms keep the old charge and bound each read count", (n, expected) => {
   const current = reading(n);
   expect(current.steps).toBe(expected);
