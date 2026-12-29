@@ -19,6 +19,9 @@
 
 import fc from "fast-check";
 import { describe as suite, expect, it } from "vitest";
+import { walkExprs } from "../src/analyze/statement-names.js";
+import { statementIds } from "../src/analyze/statement-reads.js";
+import type { Expr } from "../src/expr.js";
 import { fromSpelling } from "../src/algebra/d4.js";
 import { actOnSide } from "../src/algebra/d4-letters.js";
 import { type DependsEntry, type DependsFacts, describe, type SceneSummary } from "../src/index.js";
@@ -345,6 +348,37 @@ suite("derived walls (ADR 0028 §3)", () => {
 });
 
 suite("`params`: the bound names an element's expressions read", () => {
+  it("distinguishes room ids from axes and local names through nested bindings", () => {
+    const ref = (name: string): Expr => ({ t: "ref", name });
+    const exprs: Expr[] = [
+      {
+        t: "fnlit",
+        params: ["x", "local"],
+        body: {
+          t: "arr",
+          items: [
+            { t: "fnlit", params: ["local"], body: ref("local") },
+            ref("local"),
+            { t: "call", callee: "max", args: [ref("hall.left"), ref("axis.A"), ref("x")] },
+            { t: "call", callee: "scaleBy", args: [ref("k")] },
+          ],
+        },
+      },
+      ref("x"),
+      ref("hall.right"),
+      ref("bath.top"),
+    ];
+    const ids = new Set<string>();
+    const axes = new Set<string>();
+    const names = new Set<string>();
+    walkExprs(exprs, names, ids, axes);
+    expect([...names]).toEqual(["scaleBy", "k", "x"]);
+    expect([...axes]).toEqual(["A"]);
+    expect([...ids]).toEqual(["hall", "bath"]);
+    const stmt = { kind: "let" as const, id: "", name: "test", value: exprs[0]!, line: 1 };
+    expect([...(statementIds(stmt, { exprs, ids: [] }) ?? [])]).toEqual(["hall", "bath"]);
+  });
+
   it("a `let`, a user function, never a built-in, never a datum", () => {
     const f = depends(
       plan(`  let W = 4000

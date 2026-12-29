@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The intent guide shows how the bounded search can miss a better room assignment and
   report fewer satisfied checks than version 1.82.0 for the same failing brief.
+- In the repository only: the embedded drawing loads less JavaScript by sharing the grammar
+  and fixture tables and loading the full element and dependency details with reports.
 
 ### Added
 
@@ -20,6 +22,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use `--hide-expected` with `lint`, `validate` or `compile` to replace matched warnings
   with a count. With `--json` the count is in `hidden_expected`. Totals, strict checks
   and exit codes stay the same.
+- In the playground, put the caret on a `wall` statement to highlight its full run or on
+  `walls from rooms` to highlight the walls it produces on this storey. Click a wall to
+  find its statement in **Source**, including inside a dashed demolition outline. At a
+  crossing the first local wall on the clicked layer in drawing order wins.
+- The install guide links to the source for the playground and both MCP servers. It explains
+  when sharing a plan sends it to a server.
+- In the repository only: a geometry helper finds a room from a point between
+  straight, axis-aligned walls and checks its outline against the enclosed floor.
 
 ### Fixed
 
@@ -52,21 +62,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The same overlay can now show a wing's ridge beyond the attic rooms, even on a floor with no rooms.
   It stays continuous through a T-shaped floor and across the shared wall of two adjoining outlines.
   The attic walls limit the extension without shortening the ridge over a room.
-
-### Added
-
-- In the playground, put the caret on a `wall` statement to highlight its full run or on
-  `walls from rooms` to highlight the walls it produces on this storey. Click a wall to
-  find its statement in **Source**, including inside a dashed demolition outline. At a
-  crossing the first local wall on the clicked layer in drawing order wins.
-
-### Added
-
-- In the repository only: a geometry helper finds a room from a point between
-  straight, axis-aligned walls and checks its outline against the enclosed floor.
-
-### Fixed
-
+- When a door, window or opening moves from a demolished wall to a standing wall,
+  `archlang lint` no longer suggests a second `expect` on it or on the wall that takes it.
+- For a loop of open exterior walls, `E_ROOF_AMBIGUOUS` now tells you to add missing
+  wall ids before listing them on the roof. The compiler skips suggestions that would
+  spend the steps needed to report the roof error.
+- `dims auto walls` now includes the corner wall's thickness when the facade ends
+  short of that wall's centreline but still reaches its inner face (#2607).
+- In the repository only: the hosted MCP workflow warns when it cannot identify the last
+  successful upload. When it skips an older commit, it reports the last recorded upload
+  without claiming that version is still live.
+- In the repository only: the digest preview tests reuse the same test file selection.
+  The test timeout check now reads shorthand properties, quoted keys and assignments
+  such as `options.timeout = ms`.
+- `W_ROOM_NOT_ENCLOSED` now counts only the parts of a straight bathroom or WC edge
+  inside a curved wall. A shallow arc can cover the whole edge. A thick wall counts
+  at its inside face, including at a joined corner or on a concentric curve.
+  A sloping return covers only as far as its face reaches the room edge.
+  Gaps on either side of an extra vertex on a straight edge now add up, so two
+  250 mm gaps there give a warning of about 500 mm.
 - `finish`, `fix` and `repair` refuse to write a plan to another directory with `-o`
   if an imported file would be missing or have different contents there.
 
