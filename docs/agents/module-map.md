@@ -912,6 +912,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `union.ts` | Boolean of axis-aligned rectangles (union, and difference of "holes") → boundary loops. | none |
 | `wall-by-face.ts` | Turn snapped survey runs into centrelines, in one resolution group's own frame. No host, cap, source or evaluator state. A caller prepays FACE_RUN_STEPS per run: two point reads, offsets, records, map keys/lookups/inserts and at most one… | none |
 | `wall-intrusion.ts` | How far an axis-aligned rectangle (a furniture piece's footprint) intrudes into a wall segment's solid band, straight or curved: {@link wallIntrusionDepth} (openings subtracted, for lint) and {@link wallIntrusion} (openings ignored, for… | none |
+| `wing-ridge.ts` | Where a wing's ridge can run over attic floor outside the rooms (RM9.666). Read a section of the standing exterior walls on the ridge's line, from the main ridge out towards the wing. The two roofs give the line and its end. The walls on… | charges the step meter |
 
 ## `src/grammar/`
 
