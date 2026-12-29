@@ -179,24 +179,24 @@ function wallRuns(wall: RWall) {
 
 type Host = ReturnType<typeof wallRuns>;
 
-/** Most coverage, ties broken by wall id. Keep the runs for siting on this very edge. */
-function hostWallForEdge(e: Edge, hosts: Host[], tol: number): Host | undefined {
-  let best: Host | undefined;
-  let most = 0;
+/** Try the wall covering most of this edge first, then the others in the same order.
+ * A longer wall can be completely occupied by an existing opening. */
+function hostsForEdge(e: Edge, hosts: Host[], tol: number, exterior: boolean, take: TakeSteps) {
+  const choices: Array<{ host: Host; covered: number }> = [];
   for (const host of hosts) {
+    if (host.wall._derived?.open || (exterior && host.wall.category !== "exterior")) continue;
     let covered = 0;
     for (const s of host.runs) {
       const on = segOnEdge(s, e, tol);
       if (on) covered += on.hi - on.lo;
     }
-    if (covered <= 0) continue;
-    if (!best || covered > most + 1e-6 || (Math.abs(covered - most) <= 1e-6 && host.wall.id < best.wall.id)) {
-      best = host;
-      most = covered;
-    }
+    if (covered > 0) choices.push({ host, covered });
   }
-  return best;
+  if (!take(sortCost(choices.length))) return [];
+  return choices.sort((a, b) => b.covered - a.covered || (a.host.wall.id < b.host.wall.id ? -1 : 1));
 }
+
+const sortCost = (n: number) => n * Math.ceil(Math.log2(n + 1));
 
 /** Ids of rooms (other than `selfId`) that share edge `e` — a wall neighbour across it. */
 function neighboursOnEdge(e: Edge, rooms: RRoom[], selfId: string, tol: number): string[] {
@@ -561,8 +561,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, take: TakeSteps): Sug
   if (!take(wallSegs.length + walls.length + rooms.length)) return [];
   const hosts = walls.map(wallRuns);
   const corners = rooms.reduce((n, r) => n + (r.poly?.length ?? 4), 0);
-  const hostFor = (e: Edge) => (take(wallSegs.length) ? hostWallForEdge(e, hosts, tol) : undefined);
-  const site = (
+  const onHost = (
     room: RRoom,
     e: Edge,
     host: Host,
@@ -571,8 +570,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, take: TakeSteps): Sug
     to: string | null = null,
   ) => {
     const { wall, runs } = host;
-    if (wall._derived?.open) return;
-    if (!take(runs.length + blocked.length * Math.ceil(Math.log2(blocked.length + 1)))) return;
+    if (!take(runs.length + sortCost(blocked.length))) return;
     blocked.sort((a, b) => a[0] - b[0]);
     const ref = wall._idAuthored ? wall.id : categoryCount.get(wall.category) === 1 ? wall.category : undefined;
     let best: Omit<RawCandidate, "rationale"> | undefined;
@@ -612,18 +610,29 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, take: TakeSteps): Sug
   // Every connector (door/opening) that can block a new opening's site.
   const connectors = [...doors, ...openings, ...windows].map((c) => ({ at: c.at, width: c.width }));
 
+  const site = (room: RRoom, e: Edge, kind: "door" | "window", to: string | null = null) => {
+    if (!take(wallSegs.length + hosts.length)) return;
+    const choices = hostsForEdge(e, hosts, tol, to === null, take);
+    if (!choices.length || !take(connectors.length + (kind === "door" ? furniture.length : 0))) return;
+    const occupied = blockedRuns(e, connectors, tol);
+    if (kind === "door") {
+      for (const b of furnitureBlockedRuns(e, rectOf(room), furniture)) occupied.push(b);
+    }
+    for (const { host } of choices) {
+      if (!take(1 + occupied.length)) return;
+      const blocked = !to && kind === "door" ? [...occupied, ...closedRuns(room, e, host.wall)] : occupied;
+      const candidate = onHost(room, e, host, blocked, kind, to);
+      if (candidate) return { wall: host.wall, candidate, blocked };
+    }
+    return;
+  };
+
   // Both reconnection rules need a door whose two jambs face the same neighbour.
   const doorsOnEdge = (room: RRoom, rect: BBox, e: Edge, eligible: (id: string) => boolean) => {
-    const host = hostFor(e);
-    if (!host) return [] as const;
+    if (!take(corners)) return [] as const;
     const outward = e.fixed === (e.axis === "h" ? rect.y : rect.x) ? -1 : 1;
     const across = neighbourRunsOnEdge(e, rooms, room.id, tol, outward);
-    const isExteriorEdge = across.length === 0 && host.wall.category === "exterior" && view.exteriorOk;
-    const blocked = [
-      ...blockedRuns(e, connectors, tol),
-      ...furnitureBlockedRuns(e, rect, furniture),
-      ...(isExteriorEdge ? closedRuns(room, e, host.wall) : []),
-    ];
+    const isExteriorEdge = across.length === 0 && view.exteriorOk;
     const runs: Array<{ to: string | null; lo: number; hi: number }> = isExteriorEdge
       ? [{ to: null, lo: e.lo, hi: e.hi }]
       : across.filter((n) => eligible(n.id)).map((n) => ({ to: n.id, lo: n.lo, hi: n.hi }));
@@ -632,12 +641,9 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, take: TakeSteps): Sug
     const best = new Map<string | null, { wall: RWall; candidate: Omit<RawCandidate, "rationale"> }>();
     for (const run of runs) {
       const edge = { ...e, lo: run.lo, hi: run.hi };
-      const at = run.to === null ? host : hostFor(edge);
-      if (!at) continue;
-      const candidate = site(room, edge, at, blocked, "door", run.to);
-      if (!candidate) continue;
+      const hit = site(room, edge, "door", run.to);
       const had = best.get(run.to);
-      if (!had || candidate.len > had.candidate.len) best.set(run.to, { wall: at.wall, candidate });
+      if (hit && (!had || hit.candidate.len > had.candidate.len)) best.set(run.to, hit);
     }
     return best;
   };
@@ -662,16 +668,10 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, take: TakeSteps): Sug
       const label = nameOrId(room);
       const bucket = !isBedroom(room) && !isWetRoom(room) ? suitable : rest;
       for (const e of edgesOf(rect)) {
-        const host = hostFor(e);
-        if (host?.wall.category !== "exterior") continue;
-        if (neighboursOnEdge(e, rooms, room.id, tol).length > 0) continue; // interior wall
-        const blocked = [
-          ...blockedRuns(e, connectors, tol),
-          ...furnitureBlockedRuns(e, rect, furniture),
-          ...closedRuns(room, e, host.wall),
-        ];
-        const c = site(room, e, host, blocked, "door");
-        if (!c || !take(2 + blocked.length)) continue;
+        if (neighboursOnEdge(e, rooms, room.id, tol).length > 0) continue;
+        const hit = site(room, e, "door");
+        if (!hit || !take(2 + hit.blocked.length)) continue;
+        const { wall, candidate: c, blocked } = hit;
         // Preserve the entrance room preference by free edge length. Only the
         // part the wall actually covers can receive the door.
         let len = 0;
@@ -679,7 +679,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, take: TakeSteps): Sug
         bucket.push({
           ...c,
           len,
-          rationale: `A door on ${named(host.wall, true)} opens "${label}" to the outside as the building's entrance.`,
+          rationale: `A door on ${named(wall, true)} opens "${label}" to the outside as the building's entrance.`,
           roomId: room.id,
         });
       }
@@ -771,14 +771,12 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, take: TakeSteps): Sug
     ) {
       const raw: RawCandidate[] = [];
       for (const e of edgesOf(rect)) {
-        const host = hostFor(e);
-        if (host?.wall.category !== "exterior") continue;
-        if (neighboursOnEdge(e, rooms, room.id, tol).length > 0) continue; // interior wall
-        const c = site(room, e, host, blockedRuns(e, connectors, tol), "window");
-        if (!c) continue;
+        if (neighboursOnEdge(e, rooms, room.id, tol).length > 0) continue;
+        const hit = site(room, e, "window");
+        if (!hit) continue;
         raw.push({
-          ...c,
-          rationale: `A window on ${named(host.wall, true)} gives "${label}" natural light and egress.`,
+          ...hit.candidate,
+          rationale: `A window on ${named(hit.wall, true)} gives "${label}" natural light and egress.`,
         });
       }
       if (raw.length > 0) {

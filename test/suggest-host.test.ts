@@ -249,3 +249,22 @@ it("accepts the coincident ninth wall when the tenth sorts first by id", () => {
   const fixed = checkPaste(row, h, text, undefined, 9);
   expect(describe(fixed).doors.at(-1)!.between).toEqual(["r8", "r9"]);
 });
+
+const split = `plan "Split" {
+  room id=a at (0,0) size 6000x3000
+  wall exterior thickness 200 { (0,0) (3200,0) }
+  wall exterior thickness 200 { (3200,0) (6000,0) }
+  window at (1600,0) width 2400
+}`;
+
+it("uses the shorter wall when a window blocks the longer one", () => {
+  const h = suggestTopology(split)[0]!;
+  expect(h.code).toBe("W_NO_ENTRANCE");
+  const text = h.candidates[0]!.insertText;
+  expect(text).toBe("door at (4600, 0) width 900");
+  checkPaste(split, h, text);
+  const bedroom = split.replace("6000x3000", "6000x3000 uses bedroom").replace("window", "door");
+  const win = suggestTopology(bedroom).find((s) => s.code === "W_BEDROOM_NO_WINDOW")!;
+  expect(win.candidates[0]!.insertText).toBe("window at (4600, 0) width 1200");
+  checkPaste(bedroom, win, win.candidates[0]!.insertText);
+});
