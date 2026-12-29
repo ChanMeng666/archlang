@@ -49,6 +49,7 @@ import { glyphCtx, parseHexColor, symbolInk } from "../src/elements/glyph-lib.js
 import type { SceneNode } from "../src/scene.js";
 import { DEFAULT_THEME, mergeTheme, sanitizeTheme, THEMES, type Theme } from "../src/theme.js";
 import type { World } from "../src/world.js";
+import { GRID_ON_MAIN } from "./handedness-grid-baseline.js";
 import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { ROOT } from "./helpers/rectilinear-rooms-law.js";
 import {
@@ -238,7 +239,8 @@ suite("rendered theme — a theme draws only", () => {
 
 suite("rendered theme — the family→material table", () => {
   it("names a material for every canonical family, and nothing else", () => {
-    expect(Object.keys(FIXTURE_FAMILY_MATERIALS).sort()).toEqual([...CANONICAL_FIXTURES].sort());
+    // GRID_ON_MAIN lists the families independently of the rows that now supply both names and materials.
+    expect(Object.keys(FIXTURE_FAMILY_MATERIALS)).toEqual(Object.keys(GRID_ON_MAIN));
   });
 
   it("every alias resolves through its family; an uncatalogued word has none", () => {

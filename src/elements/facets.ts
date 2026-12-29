@@ -10,10 +10,12 @@
  * order, which is `BUILTIN_DEFS` order. The checklist of every place a new kind registers is
  * `.claude/commands/new-element.md`.
  *
- * A leaf module: it imports only types, so any module may read it without an import cycle.
+ * The drawing imports just the label column and kind check from `drawing-facets.ts`.
  */
 
-import type { ElementKind, Statement } from "../ast.js";
+import { LABEL_FIELDS, type LabelColumn } from "./drawing-facets.js";
+export { nonElementKind, labelField } from "./drawing-facets.js";
+import type { ElementKind } from "../ast.js";
 import type { ResolvedElement } from "../ir/types.js";
 
 /** One kind's answers. Each `true` is membership of the set the field names. */
@@ -56,7 +58,7 @@ export const KIND_FACETS = {
   door:      { cropped: true,  shell: true,  stacked: false, tracksId: true,  unprojected: false, opening: true,  vertical: false, styled: true,  barrier: false, label: null },
   window:    { cropped: true,  shell: true,  stacked: false, tracksId: true,  unprojected: false, opening: true,  vertical: false, styled: true,  barrier: false, label: null },
   opening:   { cropped: true,  shell: true,  stacked: false, tracksId: true,  unprojected: false, opening: true,  vertical: false, styled: false, barrier: false, label: null },
-  furniture: { cropped: true,  shell: false, stacked: false, tracksId: true,  unprojected: false, opening: false, vertical: false, styled: true,  barrier: false, label: "category" },
+  furniture: { cropped: true,  shell: false, stacked: false, tracksId: true,  unprojected: false, opening: false, vertical: false, styled: true,  barrier: false, label: LABEL_FIELDS.furniture },
   dim:       { cropped: false, shell: false, stacked: false, tracksId: false, unprojected: false, opening: false, vertical: false, styled: true,  barrier: false, label: null },
   column:    { cropped: false, shell: false, stacked: false, tracksId: false, unprojected: false, opening: false, vertical: false, styled: true,  barrier: false, label: null },
   stair:     { cropped: false, shell: false, stacked: true,  tracksId: false, unprojected: true,  opening: false, vertical: true,  styled: true,  barrier: false, label: null },
@@ -64,13 +66,13 @@ export const KIND_FACETS = {
   escalator: { cropped: false, shell: false, stacked: true,  tracksId: false, unprojected: true,  opening: false, vertical: true,  styled: true,  barrier: false, label: null },
   roof:      { cropped: false, shell: false, stacked: false, tracksId: false, unprojected: true,  opening: false, vertical: false, styled: true,  barrier: false, label: null },
   void:      { cropped: false, shell: false, stacked: true,  tracksId: false, unprojected: true,  opening: false, vertical: false, styled: true,  barrier: false, label: null },
-  outdoor:   { cropped: false, shell: false, stacked: false, tracksId: true,  unprojected: false, opening: false, vertical: false, styled: true,  barrier: false, label: "surface" },
+  outdoor:   { cropped: false, shell: false, stacked: false, tracksId: true,  unprojected: false, opening: false, vertical: false, styled: true,  barrier: false, label: LABEL_FIELDS.outdoor },
   fence:     { cropped: false, shell: false, stacked: false, tracksId: false, unprojected: false, opening: false, vertical: false, styled: true,  barrier: true,  label: null },
   walls:     { cropped: false, shell: false, stacked: false, tracksId: false, unprojected: false, opening: false, vertical: false, styled: false, barrier: false, label: null },
   section:   { cropped: false, shell: false, stacked: false, tracksId: false, unprojected: true,  opening: false, vertical: false, styled: true,  barrier: false, label: null },
   route:     { cropped: false, shell: false, stacked: false, tracksId: false, unprojected: true,  opening: false, vertical: false, styled: false, barrier: false, label: null },
   roof_window: { cropped: false, shell: false, stacked: false, tracksId: false, unprojected: true, opening: false, vertical: false, styled: true,  barrier: false, label: null },
-} as const satisfies Record<ElementKind, KindFacets> & IdTracking;
+} as const satisfies Record<ElementKind, KindFacets> & IdTracking & LabelColumn;
 
 /** A yes/no facet of {@link KindFacets}. */
 export type KindFlag = { [F in keyof KindFacets]: KindFacets[F] extends boolean ? F : never }[keyof KindFacets];
@@ -89,14 +91,4 @@ export function kindsWith<F extends KindFlag>(flag: F): readonly KindsWith<F>[] 
 /** A kind's facets, or `undefined` for a kind the table does not know (a plugin's own kind). */
 export function facetsOf(kind: string): KindFacets | undefined {
   return Object.hasOwn(KIND_FACETS, kind) ? KIND_FACETS[kind as ElementKind] : undefined;
-}
-
-/**
- * The `default` of a `switch` over a {@link Statement}'s kind that must name every element kind
- * (the per-kind dispatch outside the registry, `.claude/commands/new-element.md`): it type-checks only
- * while `kind` can no longer be an {@link ElementKind}, so a new kind with no `case` fails `tsc`
- * here. It does nothing at run time; the `default` keeps its own result.
- */
-export function nonElementKind(_kind: Exclude<Statement["kind"], ElementKind>): void {
-  // Type-level only.
 }
