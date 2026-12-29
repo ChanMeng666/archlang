@@ -277,7 +277,7 @@ function loadModule(
 ): Module | null {
   const cached = cache.get(path);
   if (cached !== undefined) return cached;
-  if (stack.has(path)) {
+  if (stack.has(path) || world.isEntry?.(path)) {
     diag("E_IMPORT_CYCLE", `Cyclic import of module "${path}"`);
     return null;
   }

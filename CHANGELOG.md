@@ -86,28 +86,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+### Changed
+
+- In the repository only: the embedded drawing loads less JavaScript by sharing the grammar
+  and fixture tables and loading the full element and dependency details with reports.
+
 ### Fixed
 
-- In multi-file plans, duplicate IDs, room overlaps, missing furniture rooms,
-  clear-size errors and warnings on derived openings now point to the file
-  containing the statement. Imported errors keep their storey beside a root
-  `keep`. The CLI reports a cycle at the import back to the entry file.
-- Overlapping dimensions in different files use expansion order. Matching
-  offsets across modules no longer hide a furniture clearance suggestion or
-  let a stair redraw trade one opening's side-entry warning for another's.
-  `fix` counts a rewritten `while` loop once when another file has a loop
-  at the same position.
 - `W_ROOM_NOT_ENCLOSED` now counts only the parts of a straight bathroom or WC edge
   inside a curved wall. A shallow arc can cover the whole edge. A thick wall counts
   at its inside face, including at a joined corner or on a concentric curve.
   A sloping return covers only as far as its face reaches the room edge.
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
-
-### Changed
-
-- In the repository only: the embedded drawing loads less JavaScript by sharing the grammar
-  and fixture tables and loading the full element and dependency details with reports.
+- In multi-file plans, duplicate IDs, room overlaps, missing furniture rooms,
+  clear-size errors and warnings on derived openings now point to the file
+  containing the statement. Imported errors keep their storey beside a root
+  `keep`. The CLI and `archlang3d` report a cycle at the import back to the
+  entry file, even through another directory. A custom `World` can supply
+  `entry` and `isEntry(path)` to identify that file and its aliases. The
+  optional `ResolveCtx.file` names the module of the statement being resolved.
+- Overlapping dimensions use the order in which each file's first drawn
+  dimension appears, then written order within that file. Matching offsets
+  across modules no longer hide a furniture clearance suggestion or let a
+  stair redraw trade one opening's side-entry warning for another's.
+  `fix` counts a rewritten `while` loop once when another file has a loop
+  at the same position.
 
 ## [1.83.0] - 2026-12-28
 

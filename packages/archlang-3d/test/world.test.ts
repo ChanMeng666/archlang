@@ -117,4 +117,17 @@ describe("archlang3d refuses an import outside its roots with the code", () => {
     expect(r.err).toContain("E_IMPORT_OUTSIDE_ROOT");
     expect(`${r.out}${r.err}`).not.toContain(SECRET);
   });
+
+  it.each(["build", "view", "roof-plan"])("%s reports only the import back to the entry", async (command) => {
+    const input = join(PLANS, "cycle.arch");
+    const statement = 'import "../plans/cycle.arch": *';
+    writeFileSync(input, 'plan "P" { ' + statement + "\ncomponent cell() {} }");
+    const args = command === "view" ? ["--replay", "-o", join(TMP, "cycle.html")] : [];
+    const r = await cli([command, input, "--json", ...args]);
+    expect(r.code, r.err).toBe(2);
+    const { refusal } = JSON.parse(r.out);
+    expect(refusal.diagnostics.map((d: { code: string }) => d.code)).toEqual(["E_IMPORT_CYCLE"]);
+    expect(refusal.diagnostics[0].file).toBeUndefined();
+    expect(refusal.diagnostics[0].span).toEqual({ start: 11, end: 11 + statement.length });
+  });
 });

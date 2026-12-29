@@ -206,7 +206,14 @@ export const dimOverlap: LintRule = {
     const fore = dimFont * 1.2;
     const step = CHAIN_STEP * dimFont;
 
-    const bands = dims.filter(hasDrawnBand).map((dm) => band(dm, dimFont));
+    // Rank each file at its first drawn dimension in expansion order. Comparing
+    // individual placements across files can cycle when a component is placed late.
+    const files = new Map<string | undefined, number>();
+    const bands = dims.filter(hasDrawnBand).map((dm) => {
+      const rank = files.get(dm._file) ?? files.size;
+      files.set(dm._file, rank);
+      return band(dm, dimFont, rank);
+    });
     // The boxes first, as most pairs are far apart: along the line a band ends at `half`, and across it
     // within `back + fore`.
     const slack = 2 * (back + fore) + 1;
@@ -257,9 +264,8 @@ export const dimOverlap: LintRule = {
         const a = bands[i]!;
         const b = bands[j]!;
         if (a.key === b.key || !meet(a, b)) continue;
-        // Bands follow expansion order, so b is later across files. Within one
-        // source, keep written order even when a component is placed later.
-        const later = a.dm._file === b.dm._file && a.span.start > b.span.start ? a : b;
+        // Within each file keep written order, including single-file plans.
+        const later = a.rank > b.rank || (a.rank === b.rank && a.span.start > b.span.start) ? a : b;
         const other = later === b ? a : b;
         if (!over.has(later.dm)) over.set(later.dm, other);
         if (seen.has(later.report)) continue;
@@ -589,6 +595,7 @@ interface Moved {
  *  line, and how far the band runs along that line either side of the midpoint. */
 interface Band {
   dm: RDim;
+  rank: number;
   /** The dim's own span (non-null by {@link hasDrawnBand}). */
   span: Span;
   /** Identity of the SOURCE STATEMENT — file plus span, since a `for` resolves one
@@ -616,7 +623,7 @@ function dimKey(dm: RDim): string {
   return `${dm._file ?? ""}:${dm.span!.start}:${dm.span!.end}`;
 }
 
-function band(dm: RDim, dimFont: number): Band {
+function band(dm: RDim, dimFont: number, rank: number): Band {
   const span = dm.span!;
   const u = unit(sub(dm.to, dm.from));
   const n = normal(u);
@@ -633,6 +640,7 @@ function band(dm: RDim, dimFont: number): Band {
   const half = Math.max(len, textWidth(label, dimFont)) / 2;
   return {
     dm,
+    rank,
     span,
     key: dimKey(dm),
     report: reportKey(dm),

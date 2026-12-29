@@ -209,7 +209,8 @@ export function cmdRepair(args: Args, io: CliIo): number {
     }
     const inputDir = baseDirOf(io, input);
     const outputDir = fileOutput ? baseDirOf(io, target) : inputDir;
-    const moved = inputDir.dir !== outputDir.dir || inputDir.entry !== outputDir.entry;
+    const relocated = inputDir.dir !== outputDir.dir;
+    const moved = relocated || inputDir.entry !== outputDir.entry;
     const world = makeNodeWorld(outputDir);
     const errors = compile(r.source, { world, noCache: true }).diagnostics.filter((d) => d.severity === "error");
     if (errors.length) {
@@ -220,7 +221,9 @@ export function cmdRepair(args: Args, io: CliIo): number {
         if (inputError) {
           io.stderr.write(`  the input does not compile: ${inputError.code} — ${inputError.message}\n`);
         } else {
-          const step = moved ? "writing at the destination" : `moving ${r.changes.map((c) => c.id).join(", ")}`;
+          // Even without a furniture move the new name can turn an import into a cycle.
+          const step =
+            relocated || !r.changed ? "writing at the destination" : `moving ${r.changes.map((c) => c.id).join(", ")}`;
           io.stderr.write(`  ${step} would produce ${errors[0]!.code} — ${errors[0]!.message}\n`);
         }
         emitDiagnosticsHuman(io, r.source, errors, args.quiet);

@@ -577,7 +577,7 @@ export function makeNodeWorld(base: string | ImportBase, root?: string): World {
   const inRoot = (abs: string): boolean => roots.some((r) => isWithin(r.lexical, abs) || isWithin(r.real, abs));
   const inRealRoot = (real: string): boolean => roots.some((r) => isWithin(r.real, real));
   const isArch = (p: string): boolean => /\.arch$/i.test(p);
-  const attempt = (path: string): string | WorldRefusal | null => {
+  const checkedPath = (path: string): string | WorldRefusal | null => {
     // A NUL cannot name a file; refusing it here keeps `fs` from throwing on it.
     if (path.includes("\0")) return null;
     const abs = resolvePath(baseDir, path);
@@ -590,6 +590,28 @@ export function makeNodeWorld(base: string | ImportBase, root?: string): World {
     }
     if (!inRealRoot(real)) return outside(path);
     if (!isArch(real)) return notArch(path);
+    return real;
+  };
+  const entryPath = entry === undefined ? undefined : resolvePath(baseDir, entry);
+  let identity: import("node:fs").BigIntStats | undefined;
+  const isEntry = (path: string): boolean => {
+    if (entryPath === undefined) return false;
+    // A prospective output may not exist yet. Other aliases must pass the same
+    // root and extension checks as a read before we compare file identities.
+    if (resolvePath(baseDir, path) === entryPath) return true;
+    try {
+      const real = checkedPath(path);
+      if (typeof real !== "string") return false;
+      identity ??= statSync(entryPath, { bigint: true });
+      const candidate = statSync(real, { bigint: true });
+      return identity.ino !== 0n && identity.dev === candidate.dev && identity.ino === candidate.ino;
+    } catch {
+      return false;
+    }
+  };
+  const attempt = (path: string): string | WorldRefusal | null => {
+    const real = checkedPath(path);
+    if (typeof real !== "string") return real;
     const st = statSync(real);
     if (!st.isFile()) return null;
     const tooLarge = (): WorldRefusal => ({
@@ -602,7 +624,7 @@ export function makeNodeWorld(base: string | ImportBase, root?: string): World {
     return utf8ByteLength(text) > MODULE_CAP_BYTES ? tooLarge() : text;
   };
   return {
-    ...(entry === undefined ? {} : { entry }),
+    ...(entry === undefined ? {} : { entry, isEntry }),
     read(path: string): string | null {
       let r: string | WorldRefusal | null;
       try {

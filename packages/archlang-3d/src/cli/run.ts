@@ -18,13 +18,12 @@
  * the result goes to stdout and messages to stderr.
  */
 import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
 import { compile } from "@chanmeng666/archlang";
 import { writeArtifact } from "../artifact.js";
 import { adaptPlan } from "../adapter/adapt.js";
 import { buildMesh, type DoorPose, ROOF_VIEW_SHOWN_RULE } from "../mesh/build.js";
 import type { Mesh3D } from "../mesh/types.js";
-import { makeNodeWorld } from "../node.js";
+import { worldForInput } from "../world.js";
 import { replayFacts } from "../replay/facts.js";
 import { replayHtml } from "../replay/html.js";
 import type { ReplayFacts } from "../replay/strip.js";
@@ -143,7 +142,7 @@ async function view(args: Args): Promise<number> {
     say(`archlang3d: cannot read ${args.input}: ${(e as Error).message}`);
     return 1;
   }
-  const world = makeNodeWorld(args.input === "-" ? process.cwd() : dirname(resolve(args.input)));
+  const world = worldForInput(args.input);
   const r = adaptPlan(source, { world, ...(args.curveTol !== undefined ? { curveTolMm: args.curveTol } : {}) });
   if (!r.ok) {
     if (args.json) process.stdout.write(`${JSON.stringify({ ok: false, refusal: r.refusal }, null, 2)}\n`);
