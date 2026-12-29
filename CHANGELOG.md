@@ -171,6 +171,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   thickness change to the replacement. For a move or resize it follows the room
   change first, and reports the replacement as well if the thickness changed.
   Without a traced cause for the geometry it identifies the replacement.
+- On a curved wall, `swing into` now checks the sides of the wall at the door
+  for rectangular rooms too. This corrects the drawn swing and the check for
+  furniture in its path.
+- On a curved wall, `W_FURNITURE_WALL_COLLISION` now checks the space between
+  parallel door jambs at the furniture's position. A box inside the opening can
+  clear the wall even near the inner face, and a box beyond a jamb can trigger
+  the warning near the outer face.
 
 ## [1.83.0] - 2026-12-28
 
