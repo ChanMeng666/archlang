@@ -4527,9 +4527,9 @@ plan "Net stamp" {
 
 `schedule openings sizes` adds the width in centimetres to each tag, for example `D01 90`
 and `W01 151`. Both use shallow rectangular frames. The table uses the short IDs and lists
-widths in mm. The tag converts the resolved width to cm and rounds the binary value to
-at most two decimal places, dropping trailing zeros. An exact half rounds up (1001.25 mm
-prints `100.13`), while 1001.05 mm falls just below the half and prints `100.1`.
+widths in mm. The tag shows the resolved width in cm to at most two decimal places,
+dropping trailing zeros. It uses the hundredths digit of the width in mm to round
+half up. For example, 1001.05 mm prints `100.11` and 1001.25 mm prints `100.13`.
 Imperial lengths resolve to whole millimetres first, so `3ft` becomes 914 mm and prints
 `91.4`, or `91,4` on a sheet with `decimal ","`. A width under 0.05 mm, which would round
 to `0`, prints `<0.01`. On paper, the fit reserves the frame at its
