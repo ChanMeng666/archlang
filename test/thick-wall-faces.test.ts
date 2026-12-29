@@ -165,3 +165,67 @@ room id=a at (${x},3000) size 4000x1800 uses living
     }
   }
 });
+
+it.each([0, 90, 180, 270])("keeps the same contacts after a %i degree turn and reflection upstairs", (turn) => {
+  const place = (floor: number) =>
+    ["Front", "Shallow", "End"]
+      .map(
+        (name, i) =>
+          `place ${name}() as p${floor}x${i} at (${i * 15000},0)${turn ? ` rotate ${turn}` : ""}${floor ? " mirror x" : ""}`,
+      )
+      .join("\n");
+  const src = `plan "Levels" {
+component Front() {
+${front(1000)}
+door id=d on w at 3000 width 900
+}
+component Shallow() {
+${shallow(1000)}
+door id=d on w at 3000 width 900
+}
+component End() {
+${end(400)}
+door id=d on w at 3100 width 900
+}
+level 0 {
+${place(0)}
+}
+level 1 {
+${place(1)}
+}
+}`;
+  const plan = describe(src);
+  expect(
+    plan.diagnostics.filter((d) => d.severity === "error"),
+    src,
+  ).toEqual([]);
+  expect(plan.levels).toHaveLength(2);
+  for (const [i, level] of plan.levels!.entries()) {
+    expect(level.doors.map((d) => d.between)).toEqual([
+      ["exterior", `p${i}x0.a`],
+      [`p${i}x1.a`, `p${i}x1.b`],
+      [`p${i}x2.a`, `p${i}x2.b`],
+    ]);
+  }
+});
+
+// Sample the audit sweep on either side of the threshold. At a real gap
+// neither of the two front rooms alone accounts for the clear span.
+it.each([399, 400, 401, 1200])("leaves a real split face unresolved at %i mm", (t) => {
+  const y = t / 2;
+  const src = `plan "Grid" {
+wall id=w partition thickness ${t} { (0,0) (7000,0) }
+wall id=p partition thickness 100 { (3500,0) (3500,3750) }
+wall id=q partition thickness 100 height 1050 { (500,1500) (2200,1500) }
+room id=a at (0,${y}) size 3450x3000 uses living
+room id=b at (3550,${y}) size 3450x3000 uses living
+room id=c at (0,${-3000 - y}) size 7000x3000 uses living
+door id=d on w at 3500 width 900
+schedule openings
+}`;
+  expect(compile(src).errors).toEqual([]);
+  const s = describe(src);
+  expect(s.doors[0]!.between).toEqual(t < 400 ? ["a", "b"] : ["c"]);
+  expect(s.access.edges[0]).toMatchObject({ ambiguous: true, straddles: ["a", "b"] });
+  expect(s.access.entrances).toEqual([]);
+});
