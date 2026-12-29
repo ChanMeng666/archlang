@@ -1,7 +1,7 @@
 # ArchLang 3D geometry audit
 
 Base `10a7d3bc9083014d91edd401111dfebcfe036de6`. Node 24.22.3, Linux.
-116 distinct regression plans, 8 affected by 4 confirmed faults.
+186 distinct regression plans, 8 affected by 4 confirmed faults.
 Counts cover the reproducible corpus, once per source, excluding exploratory edits.
 All inputs are original. No product changes.
 
@@ -19,7 +19,7 @@ uses per geometric edge within each shell and sums signed tetrahedral volumes pe
 edge-connected component with BigInt. Consistent winding plus a positive sum
 indicates outward normals for an embedded closed component. This cannot rule out
 self-intersections or overlaps between separate solids. Those need separate probes.
-So far 1,145 shells, 21,804 triangles, no failures in these three checks.
+So far 2,146 shells, 38,356 triangles, no failures in these three checks.
 
 ## Deduplication
 
@@ -167,3 +167,22 @@ without limiting depth to the available band.
   standing face. At 300 it owns the join and the ledger states “ghost overlaps
   a thinner standing wall by 60000 mm²” (300 × 200), explicitly allowed by
   `scene3d/build.ts` → `demolishedOf`. Section fill dimensions match after sheet translation.
+- [Three storeys](report/stack.arch) and variants `skip`, `polygon` check
+  `describe` elevations and section labels −2.570, ±0.000 and +3.120 m.
+  Mesh Y starts at the bottom storey, so subtract 2570 for this datum.
+  Walls stop at 2430 and 5510 before the upper slabs. The upper slab volume is
+  (6200 × 4200 − 900 × 3000) × 180 = 4,201,200,000. Rays check the well and
+  both edges ±1 mm in slab and finish. Compare all 11 tread tops with
+  `describe({facts:["stairs"]})` risers and 5 + base + k × rise / 12.
+  A normal climb rises 3120. Skipping the middle storey rises 5690 once.
+  These are geometric checks only, with no judgement on stair design.
+- 67 roof plans sample seven wall points apiece. Gable, hip, mono and
+  skylight runs each use 15 pitches from 10° to 60°. Six dormers use main
+  pitches from 25° to 50° and a 5° dormer. No measured separation over 0.1 mm.
+  At plan (3011,13) in `gable-30`, 2800 + 113 tan(30°) − 150 =
+  2715.241 for both wall and roof underside. In `dormer-30` both are
+  3259.886. At y = 300 both cheek boards span the two undersides.
+  Sections at 30° check ridge positions where present. The 800 × 1200 skylight
+  removes 800 × 1200 × cos(pitch) × 150 from the roof including its boards.
+  The pane volume is 720 × 1120 × cos(pitch) × 16. On `removed-30` there is
+  no window node and the slab is again 150 mm deep at the centre.

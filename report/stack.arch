@@ -1,0 +1,19 @@
+plan "Test" {
+  datum level 0
+  section A (1500,-500)->(1500,4500) look east
+  level -1 height 2570 {
+    wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    room id=r at (0,0) size 6000x4000
+  }
+  level 0 height 3120 slab 140 {
+    wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    room id=r at (0,0) size 6000x4000
+    stair id=s at (1200,600) size 900x3000 dir up
+  }
+  level 2 height 2900 slab 180 {
+    wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    room id=r at (0,0) size 6000x4000
+    void id=v at (1200,600) size 900x3000
+    stair id=s at (1200,600) size 900x3000 dir down
+  }
+}

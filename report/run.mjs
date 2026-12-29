@@ -213,6 +213,112 @@ for(const t of [0,100,200,300]){
 }
 let ghostCut;
 
+for(const mode of ["stack","skip","polygon"]){
+  const up="    stair id=s at (1200,600) size 900x3000 dir up";
+  const hole="    void id=v at (1200,600) size 900x3000";
+  const src=mode==="skip"?read("stack").replace(up,hole).replace("  }\n  level 0",up+"\n  }\n  level 0"):
+    mode==="polygon"?read("stack").replace(hole,"    void id=v polygon (1200,600) (2100,600) (2100,3600) (1200,3600)"):read("stack");
+  test(mode,src,({d,node,nodes,say,section})=>{
+    const levels=[-1,0,2], floors=[0,2570,5690], thickness=[200,140,180];
+    const svg=section(), figures=svg.match(/[-+±]\d+\.\d{3} 层 Level -?\d+/g);
+    assert.deepEqual(figures,["-2.570 层 Level -1","±0.000 层 Level 0","+3.120 层 Level 2"]);
+    for(const [i,level] of levels.entries()){
+      const e=floors[i],slab=node("slab",undefined,undefined,level),floor=node("floor","r",undefined,level);
+      const voidHere=i===2||(mode==="skip"&&i===1);
+      const cut=voidHere?900*3000:0;
+      assert.equal(d.levels[i].heights.elevation,e-2570);
+      assert.deepEqual(bounds(slab)[1],[e-thickness[i],e]);
+      assert.deepEqual(bounds(node("wall","w",undefined,level))[1],[e,e+[2430,2940,2900][i]]);
+      near(volume(slab),(6200*4200-cut)*thickness[i]);
+      near(volume(floor),(6000*4000-cut)*5);
+      for(const x of [1199,1201,1555,2099,2101]){
+        const open=voidHere&&x>1200&&x<2100;
+        for(const n of [floor,slab]) assert.equal(vertical(n,x,1477).length,open?0:1);
+      }
+    }
+    const first=mode==="skip"?0:1, rise=5690-floors[first];
+    const fact=describe(src,{facts:["stairs"]}).levels[first].stairs[0];
+    const stair=node("stair","s",undefined,levels[first]);
+    assert.equal(nodes.filter(n=>n.kind==="stair"&&!n.part).length,1);
+    assert.equal(fact.risers,12);
+    near(fact.riser_mm,rise/12);
+    assert.equal(stair.extras.rise_mm,rise);
+    const treads=stair.shells.map(s=>bounds({shells:[s]})[1][1]).sort((a,b)=>a-b);
+    assert.equal(treads.length,fact.treads);
+    treads.forEach((z,j)=>near(z,5+floors[first]+(j+1)*rise/12));
+    say("levels",figures,"rise",rise,"tread tops",span(treads),"upper slab",volume(node("slab",undefined,undefined,2)));
+  });
+}
+
+const light="roof_window id=z at (1000,1000) width 800 length 1200";
+const forms={gable:"ridge x",hip:"edges eave eave eave eave",mono:"rise up",dormer:"ridge x",light:"ridge x",removed:"ridge x"};
+const tan=a=>Math.tan(Math.PI*a/180);
+for(const [kind,form] of Object.entries(forms)){
+  for(const a of (kind==="dormer"?[25,30,35,40,45,50]:kind==="removed"?[30]:[10,15,20,25,27.5,30,33,35,38,40,42.5,45,50,55,60])){
+    const lights=kind==="light"||kind==="removed";
+    const extra=kind==="dormer"?"dormer up 2000 4000 eaves 3400 pitch 5":lights?light+(kind==="removed"?" status demolish":""):"";
+    const src=plan(["height 3120",ring,room,"roof overhang 300 "+form+" pitch "+a+" eaves 2800 "+extra,sectionAt(lights?1000:3000)].join("\n  "));
+    test(kind+"-"+a,src,({node,nodes,d,say,section,mesh})=>{
+      const roofs=nodes.filter(n=>n.kind==="roof"&&n.id==="roof_1");
+      const wall=node("wall");
+      const samples=[[3011,13],[17,1670],[5989,1666],[3312,4020],[2110,10],[2140,21],[2090,32]];
+      const at=(x,y)=>roofs.flatMap(n=>vertical(n,x,y)).flat().sort((a,b)=>a-b);
+      for(const [x,y] of samples){
+        const top=Math.max(...vertical(wall,x,y).flat());
+        const [under]=at(x,y);
+        near(top,under,.1);
+        if(x===3011){
+          const rise=kind==="mono"?4100-y:y+100;
+          const wanted=kind==="dormer"?3400+rise*tan(5):2800+rise*tan(a);
+          near(top,wanted-150,.01);
+          if(a===30) say("wall top",top,"roof bottom",under,"ideal",round(wanted-150));
+        }
+      }
+      if(kind==="dormer"){
+        const y=300; // 400 mm from the eave, before the valley even at 50°
+        near(at(3000,y)[1],3400+(y+100)*tan(5),.01);
+        near(at(1850,y)[1],2800+(y+100)*tan(a),.01);
+        const cheek=node("roof","roof_1","cheek");
+        for(const x of [2010,3990]){
+          const band=vertical(cheek,x,y).flat();
+          near(band[0],2800+(y+100)*tan(a)-150,.01);
+          near(band[1],3400+(y+100)*tan(5)-150,.01);
+        }
+      }
+      if(kind==="light"){
+        assert.deepEqual(d.roof_windows[0].at,{x:1000,y:1000});
+        const cos=Math.cos(Math.PI*a/180);
+        const glass=node("roof","z","glass"),frame=node("roof","z","frame");
+        assert.deepEqual(at(1000,1000),[]);
+        assert.deepEqual(vertical(frame,1000,1000),[]);
+        const [lo,hi]=vertical( glass,1000,1000 ).flat();
+        near(hi-lo,16);
+        near(hi,2800+1100*tan(a),.01);
+        near(volume(glass),720*1120*cos*16,35);
+        near(volume(frame),(800*1200-720*1120)*cos*150,340);
+        const full=6800*4800*150;
+        near(roofs.reduce((s,n)=>s+volume(n),0),full-800*1200*cos*150,200);
+      }
+      if(kind==="removed"){
+        assert(!nodes.some(n=>n.id==="z"));
+        assert(mesh.assumptions.some(a=>a.rule==="roof-window-demolish-omitted"));
+        near(at(1000,1000)[1]-at(1000,1000)[0],150);
+      }
+      if(a===30){
+        const svg=section(),scale=Number(svg.match(/data-scale="1:(\d+)"/)[1]);
+        const floorY=Number(poche(svg)[0].split(" ")[1].split("H")[0]);
+        // The highest drawn cut point is the ridge (mono-pitch peaks at its far overhang).
+        const screenY=poche(svg).flatMap(path=>[...path.matchAll(/(?:V| )([\d.]+)(?=[MLHV ]|$)/g)].map(m=>Number(m[1])));
+        if(kind!=="mono") {
+          const ridge=2800+2100*tan(a);
+          const y=floorY-ridge/scale;
+          assert(screenY.some(z=>Math.abs(z-y)<.003));
+        }
+      }
+    });
+  }
+}
+
 // Run all cases or a list of exact names.
 const filter=process.argv.slice(2);
 const selected=cases.filter(c=>!filter.length||filter.includes(c.name));
