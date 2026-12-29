@@ -134,8 +134,13 @@ it("follows abutting walls in the room fallback but stops at a 1 mm gap", () => 
   expect(runs(plan(walls.replaceAll("4250", "4251"), room(3849)))).toEqual([[4150, 5500]]);
 });
 
-it("keeps the indoor strokes on either side of a pinned label", () => {
-  const src = plan(box, room().replace('label ""', 'label "阁楼" at (4500,4600)'));
+it.each([
+  [4371.3, 5],
+  [4376.2, 9.9],
+  [4376.3, 10],
+  [4600, 233.7],
+])("checks the trimmed end beside a label at y=%s against the 10 mm mark", (y, length) => {
+  const src = plan(box, room().replace('label ""', `label "阁楼" at (4500,${y})`));
   const plain = compile(src, { noCache: true });
   expect(plain.errors).toEqual([]);
   const scene = plain.pages![1]!.scene;
@@ -146,12 +151,11 @@ it("keeps the indoor strokes on either side of a pinned label", () => {
   });
   expect(labels.map((l) => l.value)).toEqual(["阁楼", expect.stringContaining("m²")]);
   const [name, area] = labels;
+  expect(name!.minY - 4150).toBeCloseTo(length);
   // The space between the name and its area is shorter than one dash.
   expect(area!.minY - name!.maxY).toBeLessThan(dashedPattern(scene.sizes)[0]);
-  expect(runs(src)).toEqual([
-    [4150, name!.minY],
-    [area!.maxY, 5500],
-  ]);
+  const far = [area!.maxY, 5500];
+  expect(runs(src)).toEqual(length < 10 ? [far] : [[4150, name!.minY], far]);
 });
 
 it("leaves an outside stroke, an open path, a grazing wall and a self-crossing outline alone", () => {
