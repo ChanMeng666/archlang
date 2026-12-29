@@ -78,7 +78,7 @@ import { PROPERTY_LAYER, siteBoundaryNodes } from "./site-boundary.js";
 import { drawnLotLine } from "./lot-line.js";
 import { groundMaterialsUsed, outdoorLabelAnchor, outdoorRing } from "./elements/outdoor.js";
 import { roomLabelAnchor } from "./elements/room.js";
-import { isUnderlay } from "./fixtures-catalog.js";
+import { isUnderlay } from "./elements/fixtures-glyphs.js";
 import { isVertical } from "./vertical.js";
 import { clippedArea, rectRing } from "./geometry/polygon.js";
 import { roomAreaMm2, roomCorners, roomRing } from "./geometry/room-ring.js";

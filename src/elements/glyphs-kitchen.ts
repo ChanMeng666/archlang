@@ -50,7 +50,7 @@
 
 import { pointAt, rectangle } from "../geometry/coordinates.js";
 import type { Point } from "../ast.js";
-import { HOB_LANDING_MM } from "../fixtures-catalog.js";
+import { HOB_LANDING_MM } from "../fixture-dimensions.js";
 import { weightWidth } from "../scene.js";
 import type { SceneNode } from "../scene.js";
 import type { GlyphCtx, GlyphWeight, Rect } from "./glyph-lib.js";

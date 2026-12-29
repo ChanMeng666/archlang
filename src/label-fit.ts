@@ -144,7 +144,7 @@ import {
 import type { BBox } from "./geometry/rect.js";
 import type { CompileWork } from "./compile-work.js";
 import type { RDim, RDoor, ResolvedElement, ResolvedPlan, RFurniture, RRoom } from "./ir.js";
-import { isUnderlay } from "./fixtures-catalog.js";
+import { isUnderlay } from "./elements/fixtures-glyphs.js";
 import { chainStrokes, type DimStroke } from "./elements/dim.js";
 import {
   type ChainLines,

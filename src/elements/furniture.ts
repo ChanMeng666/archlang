@@ -39,13 +39,18 @@ import {
 } from "../geometry.js";
 import type { BBox } from "../geometry/rect.js";
 import { clipHalfPlane, pointInPolygon } from "../geometry/polygon.js";
-import { FIXTURE_CATEGORIES, fixtureGlyph } from "./fixtures-glyphs.js";
+import {
+  defaultFootprint,
+  drawingSpec,
+  FIXTURE_CATEGORIES,
+  fixtureGlyph,
+  orientationMatters,
+} from "./fixtures-glyphs.js";
 import { noteDimension, noteSnap } from "../ir/silent-accepts.js";
 import { fixesFrom, furnitureCategoryFix } from "../fix-producers.js";
 import { noteIdUse, notingIds, numericSpan, pendRefSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { mirrorGlyph } from "./glyph-chirality.js";
 import { mapSceneNode } from "./glyph-lib.js";
-import { CATALOG_CATEGORIES, defaultFootprint, fixtureSpec, orientationMatters } from "../fixtures-catalog.js";
 import { chargeSteps, indelDistance, tryChargeAdvice } from "../expr.js";
 import { alongHost, OUTSIDE_UNREAD, type Standing, type Stretch } from "../host-spot.js";
 import { JUNCTION_EPS, openBoundaryIds, sameSeg } from "../opening-junctions.js";
@@ -470,7 +475,7 @@ export const furniture: ElementDef = {
           code: "E_FACING_CONFLICT",
           span: n.facing.span,
         });
-      } else if (fixtureSpec(n.category)?.symmetric === true) {
+      } else if (drawingSpec(n.category)?.symmetric === true) {
         ctx.diag({
           severity: "error",
           message: `A ${n.category} has no front, so it cannot face anything; drop \`facing\``,
@@ -687,7 +692,7 @@ export const furniture: ElementDef = {
    */
   cadPart(resolved): CadPart | undefined {
     const f = resolved as RFurniture;
-    if (fixtureSpec(f.category) === null) return undefined;
+    if (drawingSpec(f.category) === null) return undefined;
     const deg = f.rotate ?? 0;
     const swap = deg === 90 || deg === 270;
     const name = `FURN-${f.category}-${swap ? f.size.h : f.size.w}x${swap ? f.size.w : f.size.h}`;
@@ -1190,7 +1195,7 @@ function footprintOntoBackedEdge(
  */
 function missingSizeDiagnostic(id: string, category: string, span: Span | undefined): Diagnostic {
   const why =
-    fixtureSpec(category) === null
+    drawingSpec(category) === null
       ? `"${category}" is not a catalogued fixture, so it has no footprint to default to`
       : `${/^[aeiou]/.test(category) ? "an" : "a"} ${category} has no catalogued footprint to default to`;
   return {
@@ -1746,7 +1751,7 @@ export function furnitureKinds(): ReadonlySet<string> {
 
 function known(): KnownFurniture {
   if (!knownFurniture) {
-    const set = new Set([...FIXTURE_CATEGORIES, ...CATALOG_CATEGORIES]);
+    const set = new Set(FIXTURE_CATEGORIES);
     const byDeletion = new Map<string, string[]>();
     let maxLen = 0;
     for (const w of set) {
