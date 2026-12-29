@@ -134,6 +134,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   straight outlines. Axis-aligned setbacks now report a 0.0005 mm shortfall as
   0.001 mm even when the lot starts at a fractional coordinate.
   A lot with no area at this precision is now reported as unmeasured.
+- `keep fixed` now reports a 0.0005 mm difference at a rectangular room's right
+  or bottom edge as 0.001 mm even when the room starts at a fractional coordinate.
 
 ## [1.83.0] - 2026-12-28
 
