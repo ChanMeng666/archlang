@@ -11,6 +11,7 @@ import {
   POISON,
   parseExpr,
   typeName,
+  withStepMeter,
   type Env,
   type ExprTokens,
   type Value,
@@ -192,6 +193,31 @@ describe("expression grammar (T2.2)", () => {
       ],
     });
     expect(ev("3..0").value).toEqual({ t: "arr", v: [] });
+  });
+
+  it("refuses a unit step that repeats or jumps, at the whole range, without running a partial loop", () => {
+    for (const range of [
+      "9007199254740994..9007199254740996",
+      "-9007199254740994..-9007199254740992",
+      "9007199254740991..9007199254740994",
+      "-9007199254740996..-9007199254740994",
+    ]) {
+      const src = `plan "P" { for i in ${range} { let x=1/0 } }`;
+      const start = src.indexOf(range);
+      expect(
+        compile(src).diagnostics.filter((d) => d.severity === "error"),
+        range,
+      ).toMatchObject([{ code: "E_OUT_OF_RANGE", span: { start, end: start + range.length } }]);
+    }
+    const counts = (v: number) => ({ t: "num", v, d: DIM_COUNT });
+    for (const lo of [0, 0.5, -(2 ** 53), 2 ** 53 - 2]) {
+      const run = withStepMeter(0, () => ev(`${lo}..${lo + 2}`));
+      expect(run).toMatchObject({
+        used: 3 + Number(lo < 0) * 2 + 2, // range, endpoints, unary signs, two items
+        value: { diags: [], value: { t: "arr", v: [counts(lo), counts(lo + 1)] } },
+      });
+    }
+    expect(ev("9007199254740996..9007199254740994")).toEqual({ value: { t: "arr", v: [] }, diags: [] });
   });
 
   it("indexing, with bounds checking", () => {

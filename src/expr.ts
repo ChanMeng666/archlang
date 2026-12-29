@@ -291,7 +291,7 @@ function printedLength(values: Value[]): number {
 }
 
 /** Deterministic number → string (trim to 3 dp, non-finite → "0"). */
-import { fmt3 as fmtNum } from "./num-format.js";
+import { fmt3 as fmtNum, outOfRangeDiagnostic } from "./num-format.js";
 
 /** Minimal token-stream the expression parser needs (satisfied by ParseCtx). */
 export interface ExprTokens {
@@ -1116,7 +1116,7 @@ export function evalExpr(e: Expr, env: Env, onError: EvalReport, depth = 0, want
         if (lv === POISON || hv === POISON || lv.t !== "num" || hv.t !== "num") return POISON;
         const items: Value[] = [];
         let n = 0;
-        for (let v = lo; v < hi; v += 1) {
+        for (let v = lo; v < hi; v = lo + n) {
           chargeSteps(1);
           if (n++ >= MAX_RANGE) {
             onError({
@@ -1126,6 +1126,12 @@ export function evalExpr(e: Expr, env: Env, onError: EvalReport, depth = 0, want
               span: e.span,
             });
             break;
+          }
+          // Outside this interval the next integer cannot be represented. Adding one
+          // can round back to v OR jump straight to hi, skipping the last item.
+          if (v < -(2 ** 53) || v >= 2 ** 53) {
+            onError(outOfRangeDiagnostic("Range cannot advance by one beyond ±2^53", e.span));
+            return POISON; // error value: E_OUT_OF_RANGE
           }
           items.push({ t: "num", v, d: DIM_COUNT });
         }
