@@ -406,7 +406,10 @@ export function reconcileArcFixes(ds: Diagnostic[]): void {
   const key = (d: Diagnostic) => `${d.file ?? ""}:${d.span?.start}`;
   let refused: Set<string> | undefined;
   for (const d of ds)
-    if (d.level !== undefined && d.code === "E_ARC_RADIUS" && !d.fixes) (refused ??= new Set()).add(key(d));
+    if (d.level !== undefined && d.code === "E_ARC_RADIUS" && !d.fixes) {
+      refused ??= new Set();
+      refused.add(key(d));
+    }
   const capped = ds.some((d) => d.code === "E_DIAGNOSTIC_LIMIT");
   if (!refused && !capped) return;
   for (let i = 0; i < ds.length; i++) {
