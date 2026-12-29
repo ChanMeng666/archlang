@@ -65,6 +65,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+### Fixed
+
+- Rooms with curved edges now check crossings and zero area on the arcs themselves.
+  A shallow arc and its chord can enclose a room even when the sampled boundary misses the bulge.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

@@ -47,7 +47,7 @@ import { fixesFrom, ownStatement, roomAlignAxisFix, roomAlignFix } from "../fix-
 import { noteIdUse, numericEdit, numericSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { type ClearEdge, type ClearInput, recordClearInput, refuseClear, SHARED_EDGE } from "../room-clear.js";
 import { ARC_STEP_DEG, type Arc, arcExtremes, arcFromChord } from "../geometry/arc.js";
-import { type EdgeLoop, loopBBox } from "../geometry/band.js";
+import { type EdgeLoop, edgeIsNull, edgeStart, loopAreaFrom, loopBBox } from "../geometry/band.js";
 import { toPathLoop } from "../geometry/joinery.js";
 import {
   ringArcMaxChordAngle,
@@ -56,6 +56,7 @@ import {
   ringOfEdges,
   roomRing,
 } from "../geometry/room-ring.js";
+import { boxesMeet, curveCrossings, curvesOfLoop, netAreaPairWork, ON_MM, type Split } from "../analyze/net-area.js";
 import { ROOM_CONTAINMENT_SLACK_MM } from "../analyze/rooms.js";
 import { arcRadiusAdvice, readArcClause } from "./wall.js";
 import {
@@ -1252,7 +1253,13 @@ function resolvePolygon(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
   const effective = effectiveVertices(poly);
   const label = n.label !== undefined ? ctx.evalStr(n.label) : undefined;
   let ringRefused = false;
-  if (effective.length < 3) {
+  // Keep the tessellation for the label test. A shallow arc may contribute no
+  // interior sample at all, yet enclose a nonzero segment with just its chord.
+  if (curved) chargeSteps(2 * curved.edges.length); // filter and area, before allocating
+  const boundary = curved?.edges.filter((e) => !edgeIsNull(e));
+  if (
+    boundary ? boundary.length < 2 || loopAreaFrom(boundary, written[0]!.x, written[0]!.y) === 0 : effective.length < 3
+  ) {
     ringRefused = true;
     ctx.diag({
       severity: "error",
@@ -1260,7 +1267,7 @@ function resolvePolygon(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
       code: "E_ROOM_POLY_DEGENERATE",
       span: n.span,
     });
-  } else if (polygonSelfIntersects(effective)) {
+  } else if (boundary ? curvedSelfIntersects(boundary) : polygonSelfIntersects(effective)) {
     ringRefused = true;
     ctx.diag({
       severity: "error",
@@ -1293,6 +1300,32 @@ function resolvePolygon(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
     n,
     ctx,
   );
+}
+
+/** A repeated vertex or any interior contact (including a tangency) makes
+ * the ring non-simple. Adjacent edges may meet again away from their joint.
+ * Two edges already share both ends, so only a retrace could cross, ruled
+ * out by the zero-area check. */
+function curvedSelfIntersects(edges: EdgeLoop): boolean {
+  const n = edges.length;
+  if (n === 2) return false;
+  // One curve per edge, then one pair test and up to two splits per side.
+  chargeSteps(n + 5 * netAreaPairWork(n));
+  const curves = curvesOfLoop(edges);
+  for (let i = 0; i < n; i++) {
+    const a = edgeStart(edges[i]!);
+    for (let j = i + 1; j < n; j++) {
+      if (!boxesMeet(curves[i]!.box, curves[j]!.box, ON_MM)) continue;
+      const b = edgeStart(edges[j]!);
+      // curveCrossings only records interior cuts, not endpoint-to-endpoint hits.
+      if (a.x === b.x && a.y === b.y) return true;
+      const joint = j === i + 1 ? b : i === 0 && j === n - 1 ? a : undefined;
+      const hits: Split[] = [];
+      curveCrossings(curves[i]!, curves[j]!, hits, hits, ON_MM, true);
+      if (hits.some(({ p }) => !joint || Math.hypot(p.x - joint.x, p.y - joint.y) > ON_MM)) return true;
+    }
+  }
+  return false;
 }
 
 /** The `{x, y, w, h}` box of an exact boundary (`loopBBox`: a bulge's closed-form extremes). */
