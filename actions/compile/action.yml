@@ -12,7 +12,7 @@ inputs:
   files:
     description: >-
       The .arch files to compile: a glob ("**/*.arch", the default) or space-separated paths and
-      globs ("plans/a.arch docs/*.arch"). node_modules is skipped.
+      globs ("plans/a.arch docs/*.arch"). Matched paths with line breaks are refused. node_modules is skipped.
     required: false
     default: "**/*.arch"
   out-dir:
@@ -82,6 +82,11 @@ runs:
         set -euo pipefail
         shopt -s globstar nullglob
         declare -a files=()
+        # Do not split a literal path containing a line break into two patterns.
+        if [[ -f "$ARCH_FILES" && ( "$ARCH_FILES" == *$'\n'* || "$ARCH_FILES" == *$'\r'* ) ]]; then
+          echo "::error title=archlang compile::A source path contains a newline. Rename the file."
+          exit 3
+        fi
         # Split on spaces and newlines (a YAML block list works too), without globbing yet.
         set -f
         patterns=( ${ARCH_FILES} )
