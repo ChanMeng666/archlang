@@ -50,6 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: the hosted MCP workflow warns when it cannot identify the last
   successful upload. When it skips an older commit, it reports the last recorded upload
   without claiming that version is still live.
+- In the repository only: the digest preview tests reuse the same test file selection.
+  The test timeout check now reads shorthand properties, quoted keys and assignments
+  such as `options.timeout = ms`.
 
 ## [1.83.0] - 2026-12-28
 
