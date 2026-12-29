@@ -218,7 +218,8 @@ export function walkSolids(
   }, 0);
   // Reserve each grid's two ordered lists of column parts and each doorway's read of one list,
   // just as for the cells above. Refusal leaves the walk's existing columns_omitted signal intact.
-  const widths = parts && storey.doors.length ? columnWidthReads(parts.length, storey.doors.length) : 0;
+  const thresholds = storey.doors.length + storey.openings.length;
+  const widths = parts && thresholds ? columnWidthReads(parts.length, thresholds) : 0;
   if (parts === null || !take(Math.ceil((cells + widths) / RING_READS_PER_STEP)))
     return { solids: furniture, columns: false, short: true };
   if (parts.length === 0) return { solids: furniture, columns: false, short: false };

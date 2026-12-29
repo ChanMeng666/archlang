@@ -6,7 +6,7 @@
  */
 import { VERTEX_EPS } from "../geometry/polygon.js";
 import type { BBox } from "../geometry/rect.js";
-import type { RDoor } from "../ir.js";
+import type { RDoor, ROpening } from "../ir.js";
 
 /** How far past its face a wall still holds a column (mm), for both wall cuts and thresholds. */
 export const FLUSH_MM = 1;
@@ -26,7 +26,7 @@ export function doorColumnWidths(parts: readonly BBox[]) {
   const byY = (a: BBox, b: BBox) => a.y - b.y;
   const xs = [...parts].sort(byX);
   const ys = [...parts].sort(byY);
-  return ({ host, at, width }: RDoor, inside?: readonly BBox[]): number => {
+  return ({ host, at, width }: RDoor | ROpening, inside?: readonly BBox[]): number => {
     if (!host || host.arc) return width;
     const horiz = host.a.y === host.b.y;
     if (horiz === (host.a.x === host.b.x)) return width;
