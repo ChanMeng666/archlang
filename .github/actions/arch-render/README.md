@@ -103,6 +103,10 @@ jobs:
 Each source `foo.md` produces `foo.out.md` (fences rewritten to `![Floor plan N](foo.out-N.svg)`)
 plus the image files alongside it. The originals are left untouched.
 
+Spaces separate patterns in `files`. Use a glob such as `docs/*.md` to match `docs/Plan A.md`.
+Each match keeps its spaces. If a selected path contains a line break (LF or CR), the action
+fails before rendering any files. Rename that file or narrow the glob.
+
 ### Commit the output
 
 Without `in-place`, the action never commits. Pair it with
