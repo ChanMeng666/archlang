@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   files with HTTP status and content type on timeout. The hosted MCP job skips an upload
   if the authorized commit is a strict ancestor of the last known successful MCP upload.
 
+### Added
+
+- In the repository only: a geometry helper finds a room from a point between
+  straight, axis-aligned walls and checks its outline against the enclosed floor.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
