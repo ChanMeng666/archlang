@@ -283,7 +283,9 @@ suite("retaining: the printer and Plan JSON", () => {
     for (const status of ["existing", "new", "demolish"]) {
       const src = wall(`retaining left load_bearing status ${status}`);
       expect(diagnosticsOf(src)).toEqual([]);
-      expect(wallsOf(src)[0]).toMatchObject({ status, retaining: "left", loadBearing: true });
+      const ir = resolvePlan(src).ir!;
+      expect((ir.drawn ?? ir).walls[0]).toMatchObject({ status, retaining: "left", loadBearing: true });
+      expect(ir.walls).toHaveLength(status === "demolish" ? 0 : 1);
       expect(format(src)).toContain(`status ${status} retaining left`);
       expect(format(format(src))).toBe(format(src));
       expect(pagesOf(src)).toEqual(pagesOf(wall(`status ${status} retaining left load_bearing`)));
