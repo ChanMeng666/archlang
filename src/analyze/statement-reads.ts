@@ -1,51 +1,35 @@
 /**
- * What one statement's resolution reads: names, ids and axis labels. The resolver's AF3 sweep
- * (src/ir.ts) and `describe --facts depends` (`depends.ts`, whose header says what
- * each id is) read it here. Apart from the fact itself (card RM9.500), which no compile computes.
+ * The resolver's AF3 sweep and the dependency report read the same references.
+ * The drawing needs only ids. The report supplies the name and axis collectors
+ * from statement-names.ts.
  */
 
 import type { Statement } from "../ast.js";
-import { nonElementKind } from "../elements/facets.js";
-import { BUILTIN_NAMES } from "../builtins.js";
+import { nonElementKind } from "../elements/drawing-facets.js";
 import { exprChildren, type StatementReads } from "../cursor.js";
 import type { Expr } from "../expr.js";
-import type { ElementDef } from "../registry.js";
 import { axisRead, splitDatum } from "../room-datums.js";
 
-/** What one statement reads, in its own frame. */
-export interface Reads {
-  names: ReadonlySet<string>;
-  ids: ReadonlySet<string>;
-  axes: ReadonlySet<string>;
-  /** The ids a plugin declared (`ElementReads.ids`), checked against the storey's elements. */
-  declared?: readonly string[];
+/** Only a dependency report needs the binding stack of nested function literals. */
+interface Names {
+  read(name: string, call: boolean): void;
+  enter(params: readonly string[]): void;
+  leave(params: readonly string[]): void;
 }
 
-const BUILTINS: ReadonlySet<string> = new Set(BUILTIN_NAMES);
-
-/** The names an expression reads (minus those its own function literals bind), and the rooms
- *  of the datums it reads. */
-export function walkExprs(exprs: readonly Expr[], names: Set<string>, ids: Set<string>, axes?: Set<string>): void {
-  /** The names a function literal around the node binds, each with how many literals bind it. */
-  const bound = new Map<string, number>();
+/** Visit references once, in source order, with optional name and axis collection. */
+export function walkReferences(exprs: readonly Expr[], ids: Set<string>, axes?: Set<string>, names?: Names): void {
   const go = (e: Expr): void => {
     if (e.t === "ref") {
       const axis = axisRead(e.name);
       const d = e.name.includes(".") ? splitDatum(e.name) : undefined;
       if (axis !== undefined) axes?.add(axis);
       else if (d) ids.add(d.room);
-      else if (!bound.has(e.name)) names.add(e.name);
-    } else if (e.t === "call" && !BUILTINS.has(e.callee) && !bound.has(e.callee)) names.add(e.callee);
-    // A function literal's parameters are bound inside it: counted in and out, never copied, so
-    // nested literals cost their own parameters only (RM9.287).
-    const params = e.t === "fnlit" ? e.params : [];
-    for (const p of params) bound.set(p, (bound.get(p) ?? 0) + 1);
+      else names?.read(e.name, false);
+    } else if (e.t === "call") names?.read(e.callee, true);
+    if (e.t === "fnlit") names?.enter(e.params);
     for (const c of exprChildren(e)) go(c);
-    for (const p of params) {
-      const n = bound.get(p)! - 1;
-      if (n === 0) bound.delete(p);
-      else bound.set(p, n);
-    }
+    if (e.t === "fnlit") names?.leave(e.params);
   };
   for (const e of exprs) go(e);
 }
@@ -56,20 +40,17 @@ const datumRoom = (name: string | undefined, ids: Set<string>): void => {
   if (d) ids.add(d.room);
 };
 
-/** What `s` reads: `plugin`'s declared `reads` when its kind has a plugin def, else the core's
- *  own reading; `undefined` when nothing proves it, `null` when it is malformed
- *  (`statementReads` in cursor-reads.ts, `readRow` in cursor.ts). */
-export function readsFrom(
-  s: Statement,
-  r: StatementReads | null | undefined,
-  plugin?: ElementDef,
-): Reads | null | undefined {
-  if (!r) return r;
-  const names = new Set<string>();
-  const ids = new Set<string>(r.ids);
-  const axes = new Set<string>();
-  walkExprs(r.exprs, names, ids, axes);
-  if (plugin) return { names, ids, axes, declared: r.ids };
+/** Built-in references used to propagate an error value during resolution. */
+export function statementIds(s: Statement, row: StatementReads | undefined): ReadonlySet<string> | undefined {
+  if (!row) return undefined;
+  const ids = new Set<string>(row.ids);
+  walkReferences(row.exprs, ids);
+  addStatementIds(s, ids);
+  return ids;
+}
+
+/** Add the ids and axis labels named outside expressions. */
+export function addStatementIds(s: Statement, ids: Set<string>, axes?: Set<string>): void {
   switch (s.kind) {
     case "room":
       if (s.rel) ids.add(s.rel.ref);
@@ -84,7 +65,7 @@ export function readsFrom(
       datumRoom(s.attach?.wall, ids);
       for (const pos of [s.attach?.pos, "between" in s ? s.between?.pos : undefined]) {
         if (pos?.kind === "from" && "datum" in pos.from) datumRoom(pos.from.datum, ids);
-        if (pos?.kind === "axis") axes.add(pos.label);
+        if (pos?.kind === "axis") axes?.add(pos.label);
       }
       if ("between" in s && s.between) ids.add(s.between.a.id).add(s.between.b.id);
       if (s.kind === "door" && s.swingInto !== undefined) ids.add(s.swingInto);
@@ -105,25 +86,24 @@ export function readsFrom(
         if (s.curve.segmentSelect?.kind === "containing") datumRoom(s.curve.segmentSelect.edge, ids);
       }
       break;
-    // These read nothing beyond their expressions.
-    case "column":
-    case "stair":
-    case "elevator":
-    case "escalator":
-    case "roof":
-    case "void":
-    case "outdoor":
-    case "fence":
-    case "walls":
-    case "section":
-    case "route":
-      break;
     // A roof window reads the roof it names (`roof <id>`); one found by its centre names none.
     case "roof_window":
       if (s.roof !== undefined) ids.add(s.roof);
       break;
     default:
-      nonElementKind(s.kind);
+      // These read nothing beyond their expressions.
+      nonElementKind<
+        | "column"
+        | "stair"
+        | "elevator"
+        | "escalator"
+        | "roof"
+        | "void"
+        | "outdoor"
+        | "fence"
+        | "walls"
+        | "section"
+        | "route"
+      >(s.kind);
   }
-  return { names, ids, axes };
 }
