@@ -76,6 +76,14 @@ it.each([
   expect(resolve(parse(src).plan!).ir.elements.some((e) => e.kind === "room")).toBe(false);
 });
 
+it("reports only the standing wall's non-positive thickness", () => {
+  const codes = [0, -100].map((t) => {
+    const src = plan(shell.replace("thickness 200", "thickness " + t) + "\n" + one);
+    return compile(src).diagnostics.map((d) => d.code);
+  });
+  expect(codes).toEqual([["E_WALL_THICKNESS"], ["E_WALL_THICKNESS"]]);
+});
+
 it("keeps a selection when only a demolished wall fails", () => {
   const src = plan(`${shell}\n${one}
 wall partition thickness nosuch status demolish { (3000,0) (3000,4000) }`);

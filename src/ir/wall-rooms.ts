@@ -236,7 +236,10 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
   const provisional: Diagnostic[] = [];
   const standingWall = (e: Entry) => e.node.kind === "wall" && e.node.status !== "demolish";
   const unavailable = (e: Entry) =>
-    standingWall(e) && (e.poisoned || !e.resolved || (e.resolved.kind === "wall" && !e.resolved.points.length));
+    standingWall(e) &&
+    (e.poisoned ||
+      !e.resolved ||
+      (e.resolved.kind === "wall" && (!e.resolved.points.length || e.resolved.thickness <= 0)));
   let root: Local | undefined;
   const group = (grp: ResolveGroup, rooms: RRoom[], reports: Diagnostic[]) => {
     if (grp.frame) chargeSteps(grp.frame.prefix.length + 1);
