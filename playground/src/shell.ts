@@ -28,6 +28,8 @@ export interface ShellCtx {
   leaveEdit(): void;
   /** Settles once the app is up: the plan compiled and the menus' actions mounted. */
   whenReady(): Promise<unknown>;
+  /** Discard a Download PNG press still waiting for the first drawing. */
+  cancelPendingPng(): void;
   /** The plan on screen (the sheet's "Start from this plan" links to it). */
   getSource(): string;
   /** Wire the sheet's chat links (`a[data-chat-host]`) and its Copy for LLM, drawn on its first open. */
@@ -63,6 +65,7 @@ export function mountShell(ctx: ShellCtx): Shell {
   // ---- Share and More ----
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
+    ctx.cancelPendingPng();
     for (const menu of menus) {
       if (!menu.open) continue;
       const inside = menu.contains(document.activeElement);
@@ -76,6 +79,9 @@ export function mountShell(ctx: ShellCtx): Shell {
     // fixed when it was dispatched: the popover re-renders its own rows on a click (Save, Delete),
     // which has detached the clicked button by the time the click gets here.
     const path = e.composedPath();
+    // Dismissing the menus cancels immediately, even during their exit animation.
+    // Switching from Share & export to More keeps the requested download.
+    if (!path.includes(share) && !path.includes(more)) ctx.cancelPendingPng();
     for (const menu of menus) {
       if (!menu.open) continue;
       const inside = path.some(

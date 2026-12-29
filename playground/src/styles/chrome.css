@@ -1538,9 +1538,6 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
     padding-inline: 4px;
     font-size: 13px;
   }
-  .gal {
-    min-width: 44px;
-  }
   .gal > summary {
     gap: 3px;
   }
@@ -1573,6 +1570,7 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   }
   .gal {
     flex: 1 1 0;
+    min-width: 44px;
   }
   .tools,
   .hd-btn:not(.gal-trigger) {

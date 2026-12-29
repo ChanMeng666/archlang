@@ -862,7 +862,7 @@ function glbNodes(bytes: Buffer): string[] {
 }
 
 test.describe("Share: one menu for the links, Embed and every export (ruling PG-D5)", () => {
-  test("the first Tab on / reaches Download PNG and Enter waits for the compiler", async ({ page }) => {
+  async function withCompilerPaused<T>(page: Page, exercise: () => Promise<T>): Promise<T> {
     const compiler = /\/assets\/compiler-[^/]+\.js(?:\?.*)?$/;
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
@@ -872,33 +872,78 @@ test.describe("Share: one menu for the links, Embed and every export (ruling PG-
       await gate;
       await route.continue();
     });
+    const requested = page.waitForRequest(compiler);
+    try {
+      await page.goto("/");
+      await expect(page.locator(".pz-stage svg")).toBeVisible();
+      await page.locator("#share > summary").press("Enter");
+      await requested;
+      await expect(page.locator("#copyShortLink")).toBeDisabled();
+      return await exercise();
+    } finally {
+      release();
+    }
+  }
+
+  test("the first Tab on / reaches Download PNG and Enter waits for the compiler", async ({ page }) => {
     const posts: string[] = [];
     page.on("request", (request) => {
       if (request.method() === "POST") posts.push(request.url());
     });
-    let download: Promise<Download>;
-    const requested = page.waitForRequest(compiler);
-    await page.goto("/");
     const trigger = page.locator("#share > summary");
-    try {
-      await expect(page.locator(".pz-stage svg")).toBeVisible();
-      await trigger.press("Enter");
-      await requested;
-      await page.keyboard.press("Tab");
-      await expect(page.getByRole("button", { name: "Download PNG", exact: true })).toBeFocused();
-      await expect(page.locator("#copyShortLink")).toBeDisabled();
-      download = page.waitForEvent("download");
-      await page.keyboard.press("Enter");
-    } finally {
-      release();
-    }
-    const file = await download;
+    const [file] = await Promise.all([
+      page.waitForEvent("download"),
+      withCompilerPaused(page, async () => {
+        await page.keyboard.press("Tab");
+        await expect(page.getByRole("button", { name: "Download PNG", exact: true })).toBeFocused();
+        await page.keyboard.press("Enter");
+      }),
+    ]);
     await expect(page.locator("#share .tools-panel")).toBeHidden();
     await expect(trigger).toBeFocused();
     expect(file.suggestedFilename()).toBe("floorplan.png");
     expect((await payload(file)).subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
     expect(posts).toEqual([]);
   });
+
+  test("a pending PNG downloads without closing More opened in the meantime", async ({ page }) => {
+    const [file] = await Promise.all([
+      page.waitForEvent("download"),
+      withCompilerPaused(page, async () => {
+        await page.getByRole("button", { name: "Download PNG", exact: true }).click();
+        await openMore(page);
+      }),
+    ]);
+    expect(file.suggestedFilename()).toBe("floorplan.png");
+    await expect(page.locator("#more")).not.toHaveClass(/is-closing/);
+    await expect(page.locator("#more .tools-panel")).toBeVisible();
+  });
+
+  for (const dismissal of ["Escape", "an outside click"]) {
+    test(`${dismissal} cancels a pending PNG before the first render`, async ({ page }) => {
+      const downloads: string[] = [];
+      page.on("download", (file) => downloads.push(file.suggestedFilename()));
+      const presses = await withCompilerPaused(page, async () => {
+        const png = page.getByRole("button", { name: "Download PNG", exact: true });
+        // Count activations at the target, including a non-bubbling replay. A download
+        // event alone could arrive after the assertion while the PNG is still encoding.
+        const seen = await png.evaluateHandle((button) => {
+          const clicks = { count: 0 };
+          button.addEventListener("click", () => clicks.count++, true);
+          return clicks;
+        });
+        await png.click();
+        if (dismissal === "Escape") await page.keyboard.press("Escape");
+        else await page.locator("header").click({ position: { x: 2, y: 2 } });
+        await expect(page.locator("#share .tools-panel")).toBeHidden();
+        return seen;
+      });
+      await waitForPlan(page);
+      await expect(page.locator("#copyShortLink")).toBeEnabled();
+      expect(await presses.jsonValue()).toEqual({ count: 1 });
+      expect(downloads).toEqual([]);
+    });
+  }
 
   test("the first action downloads the selected storey as a plain PNG on a narrow screen", async ({ page }) => {
     // Opposite aspect ratios catch a ground-floor export with the upper floor's filename.

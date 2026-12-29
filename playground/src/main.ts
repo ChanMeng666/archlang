@@ -697,12 +697,16 @@ async function showInSource() {
   if (e && firstErrorAt !== undefined) e.jumpToOffset(firstErrorAt);
 }
 
+let pngRequested = false;
 const shell = mountShell({
   isEditing: () => editing,
   editorMounted: () => edit !== undefined,
   enterEdit,
   leaveEdit,
   whenReady: () => up(),
+  cancelPendingPng: () => {
+    pngRequested = false;
+  },
   getSource: () => currentSource(),
   wireChatLinks: (links, copy) =>
     void up().then(() => {
@@ -1810,7 +1814,6 @@ let readyP: Promise<void> | undefined;
 // import. Hold one activation (keyboard, mouse or touch) until the first render lands. The
 // temporary listener runs before actions.ts even if its handler is already mounted.
 const pngButton = document.querySelector<HTMLButtonElement>('#share [data-download="png"]')!;
-let pngRequested = false;
 function holdPng(event: Event) {
   event.stopImmediatePropagation();
   pngRequested = true;
@@ -2066,7 +2069,8 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
   pngButton.removeEventListener("click", holdPng);
   if (pngRequested) {
     pngRequested = false;
-    pngButton.click();
+    // Run the button's handler without sending an outside click to a newly opened More menu.
+    pngButton.dispatchEvent(new MouseEvent("click"));
   }
   // The e2e specs' "the app is up" signal (fixtures.ts `waitForPlan`).
   delete root.dataset.booting;
