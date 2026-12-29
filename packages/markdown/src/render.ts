@@ -20,6 +20,10 @@ export interface ArchCompileResult {
   /** The drawing; of a plan with several storeys, its lowest one. */
   svg: string;
   diagnostics: readonly ArchDiagnostic[];
+  /** The core projects errors in diagnostic order, with positions in their own source file. */
+  errors?: readonly { message: string; line?: number; col?: number }[];
+  /** Name decoded by the compiler, when the caller passes through the parsed plan. */
+  ast?: { name: string };
   /** Each storey's drawing, when the plan declares `level` blocks. */
   pages?: readonly { level: number; svg: string }[];
 }
@@ -33,7 +37,8 @@ export interface ArchFence {
   source: string;
   /**
    * The words after the language in the info string (```arch static → ["static"]). `level=2` picks
-   * the storey to draw; without it a plan with several storeys draws its lowest.
+   * the storey to draw. Without it a plan with several storeys draws its lowest.
+   * A flag such as `title="a static view"` stays one entry, quotes and spaces included.
    */
   flags: string[];
   /** The page being built, when the host says (for error messages). */
@@ -64,7 +69,7 @@ export interface ArchRenderOptions {
   className?: string;
   /**
    * Every SVG uses the same ids (`poche`, the layer groups), so two plans on one page would share
-   * them. By default each plan's ids get the prefix `<idPrefix><n>-`, n its place on the page;
+   * them. By default each plan's ids get the prefix `<idPrefix><n>-`, n its index in the env or tree;
    * `false` keeps them as `compile()` wrote them. Default `"arch-"`.
    */
   idPrefix?: string | false;
@@ -85,12 +90,16 @@ export function takesFence(lang: string, flags: readonly string[], languages: re
   return languages.includes(lang) && !flags.includes("static");
 }
 
+/** Keep spaces and tabs inside complete quotes or bracketed titles. Only open a quote at a
+ * word boundary or after = (an apostrophe in Bob's is ordinary text). A stray opener falls
+ * through to a single non-space character, so it cannot hide a later flag. */
+export function infoWords(info: string): string[] {
+  return info.match(/(?:(?<![^\s=])(?:"[^"]*"|'[^']*')|\[[^[\]]*\]|\S)+/g) ?? [];
+}
+
 /** Split an info string into its language and the words after it. */
 export function splitInfo(info: string): { lang: string; flags: string[] } {
-  const words = info
-    .trim()
-    .split(/\s+/)
-    .filter((w) => w !== "");
+  const words = infoWords(info);
   return { lang: words[0] ?? "", flags: words.slice(1) };
 }
 
@@ -98,19 +107,34 @@ export function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-/** 1-based line and column of an offset into `source` (UTF-16 code units, as the core's spans). */
-export function lineCol(source: string, offset: number): { line: number; col: number } {
-  const before = source.slice(0, Math.max(0, Math.min(offset, source.length)));
-  const lines = before.split("\n");
-  return { line: lines.length, col: (lines[lines.length - 1] ?? "").length + 1 };
-}
-
 /** The diagnostics' lines, as `<arch-plan>` shows them: `E_PARSE 3:1 Expected a value…`. */
 export function formatDiagnostics(source: string, diagnostics: readonly ArchDiagnostic[]): string[] {
-  return diagnostics.map((d) => {
-    const at = d.span ? lineCol(source, d.span.start) : null;
+  return diagnosticLines(source, diagnostics);
+}
+
+function diagnosticLines(
+  source: string,
+  diagnostics: readonly ArchDiagnostic[],
+  errors?: ArchCompileResult["errors"],
+): string[] {
+  return diagnostics.map((d, i) => {
+    const error = errors?.[i];
+    const at =
+      error?.message === d.message && error.line !== undefined && error.col !== undefined
+        ? error
+        : d.span && lineCol(source, d.span.start);
     return `${d.code ?? d.severity}${at ? ` ${at.line}:${at.col}` : ""} ${d.message}`;
   });
+}
+
+// Standalone diagnostics and custom compilers may have only UTF-16 spans. As in the core's
+// offsetToLineCol, any LF in the whole file wins over CR, and an initial BOM takes no column.
+export function lineCol(source: string, offset: number): { line: number; col: number } {
+  const end = Math.min(Math.ceil(offset), source.length);
+  if (!(end > 0)) return { line: 1, col: 1 };
+  const lines = source.slice(0, end).split(source.includes("\n") ? "\n" : "\r");
+  const bom = lines.length === 1 && source.charCodeAt(0) === 0xfeff ? 1 : 0;
+  return { line: lines.length, col: lines[lines.length - 1]!.length + 1 - bom };
 }
 
 /**
@@ -118,18 +142,39 @@ export function formatDiagnostics(source: string, diagnostics: readonly ArchDiag
  * prefixed, so plans on one page do not share ids.
  */
 export function scopeSvgIds(svg: string, prefix: string): string {
+  // The compiler emits XML with escaped text and quoted attributes. Read complete start tags
+  // and whole attribute values so even an id-shaped string in a label cannot introduce an id.
+  const tags = /<[A-Za-z](?:[^<>"']|"[^"<]*"|'[^'<]*')*>/g;
+  const attributes = /\s([\w:.-]+)=("[^"]*"|'[^']*')/g;
   const ids = new Set<string>();
-  for (const m of svg.matchAll(/\sid="([^"]+)"/g)) ids.add(m[1] as string);
+  for (const [tag] of svg.matchAll(tags)) {
+    if (!tag.includes("id=")) continue;
+    for (const [, key, quoted] of tag.matchAll(attributes)) {
+      if (key === "id" && quoted && quoted.length > 2) ids.add(quoted.slice(1, -1));
+    }
+  }
   if (ids.size === 0) return svg;
   const p = (id: string) => (ids.has(id) ? prefix + id : id);
-  return svg
-    .replace(/(\sid=")([^"]+)"/g, (_m, a: string, id: string) => `${a}${p(id)}"`)
-    .replace(/url\(#([^)\s]+)\)/g, (_m, id: string) => `url(#${p(id)})`)
-    .replace(/(href=")#([^"]+)"/g, (_m, a: string, id: string) => `${a}#${p(id)}"`)
-    .replace(
-      /(aria-(?:labelledby|describedby)=")([^"]+)"/g,
-      (_m, a: string, list: string) => `${a}${list.split(/\s+/).map(p).join(" ")}"`,
-    );
+  const urls = (value: string) => value.replace(/url\(#([^()\s]+)\)/g, (_m, id: string) => `url(#${p(id)})`);
+  const scoped = svg.replace(tags, (tag) => {
+    if (!/id=|href=|aria-|url\(/.test(tag)) return tag;
+    return tag.replace(attributes, (attr, key: string, quoted: string) => {
+      const value = quoted.slice(1, -1);
+      let next: string;
+      if (key === "id") next = p(value);
+      else if ((key === "href" || key === "xlink:href") && value.startsWith("#")) next = `#${p(value.slice(1))}`;
+      else if (/^aria-(?:labelledby|describedby|controls|owns|flowto|details|errormessage|activedescendant)$/.test(key))
+        next = value.replace(/\S+/g, p);
+      else if (/^(?:fill|stroke|mask|clip-path|filter|cursor|marker(?:-start|-mid|-end)?|style)$/.test(key))
+        next = urls(value);
+      else return attr;
+      return attr.slice(0, -quoted.length) + quoted[0] + next + quoted[0];
+    });
+  });
+  // Only a style element's text contains CSS. Keep the start tag separate so
+  // its attributes cannot receive a second prefix.
+  const style = /(<style(?=[\s>])(?:[^<>"']|"[^"<]*"|'[^'<]*')*>(?:\s*<!\[CDATA\[)?)([^<]*)/g;
+  return scoped.replace(style, (_m, open: string, css: string) => open + urls(css));
 }
 
 /** The source as an HTML text node: `<arch-plan>` reads it back as `textContent`, unchanged. */
@@ -150,15 +195,16 @@ export function scoped(svg: string, fence: ArchFence, options: ArchRenderOptions
  * tool's text, not options, so a `level=` inside one is not read.
  */
 export function levelOf(flags: readonly string[]): string | undefined {
-  const flag = flags
-    .join(" ")
-    // No nested quantifier, and a `[` ends the search from the one before it, so this stays linear.
-    .replace(/(^|[\s=])("[^"]*"|'[^']*')|\[[^[\]]*\]/g, (text, before?: string, quoted?: string) =>
-      /\s/.test(quoted ?? text) ? (before ?? "") : text,
-    )
-    .split(/\s+/)
-    .find((f) => f.startsWith("level="));
-  return flag?.slice("level=".length).replace(/^(["'])(.*)\1$/, "$2");
+  // The CLI passes the entire opening line. Other callers can split a title across words.
+  // Rejoin only between words so whitespace inside a quoted plugin flag stays intact.
+  // A title can touch level=2. Strip a quote at a word boundary, but keep
+  // the entire value after "=" so spaces and brackets inside it stay literal.
+  const info = flags.join(" ").replace(/(^|[\s=])(?:"[^"]*"|'[^']*')|\[[^[\]]*\]/g, (part, before?: string) => {
+    if (before === undefined) return /\s/.test(part) ? "" : part;
+    return before === "=" ? part : before;
+  });
+  const flag = infoWords(info).find((f) => f.startsWith("level="));
+  return flag?.slice("level=".length).replace(/^(["'])(.*)\1$/s, "$2");
 }
 
 /**
@@ -169,20 +215,24 @@ export function drawFence(
   fence: ArchFence,
   compile: ArchCompile,
   onError: ArchRenderOptions["onError"],
-): { svg: string } | { problems: string[] } {
+): { svg: string; name?: string } | { problems: string[] } {
   const result = compile(fence.source);
   const errors = result.diagnostics.filter((d) => d.severity === "error");
   const where = fence.file ? ` in ${fence.file}` : "";
   if (result.svg === "" || errors.length > 0) {
-    const problems = formatDiagnostics(fence.source, errors.length > 0 ? errors : result.diagnostics);
+    const problems =
+      errors.length > 0
+        ? diagnosticLines(fence.source, errors, result.errors)
+        : formatDiagnostics(fence.source, result.diagnostics);
     if (onError !== "throw") return { problems };
     throw new ArchFenceError(`an arch block${where} does not compile:\n${problems.join("\n")}`, result.diagnostics);
   }
   const level = levelOf(fence.flags);
-  if (level === undefined) return { svg: result.svg };
+  const name = result.ast?.name;
+  if (level === undefined) return { svg: result.svg, name };
   const pages = result.pages ?? [];
   const page = pages.find((p) => String(p.level) === level);
-  if (page) return { svg: page.svg };
+  if (page) return { svg: page.svg, name };
   // Without `pages`, a plan with no levels and a `compile` that does not pass them on look the same.
   const message =
     pages.length > 0

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { type Intent, intentScope, validateIntent } from "../src/index.js";
+import { type Intent, feedbackForResult, intentScope, validateIntent } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
 
 /** One bedroom, 3600 × 3520 on centrelines (12.67 m²) inside 100 mm walls: 3500 × 3420 clear, 11.97 m² net. */
@@ -150,6 +150,56 @@ describe("scope, apart from the score (AF31)", () => {
     expect([result.ok, scope.unmet]).toEqual([true, []]);
     expect(scope.bases[0]!.net_total).toEqual({ net_m2: 11.97, verdict: "outside" });
     expect(scope.holds).toBe(false);
+  });
+
+  it("does not award a zero or near-match room count on a rejected plan", () => {
+    for (const source of ['plan "P" { room id=a at (0,0) size 0x3000 }', 'plan "P" { room']) {
+      for (const rooms of [0, 1, 4]) {
+        const { result, scope } = scopeOf(source, { rooms });
+        expect(result.diagnostics.some((d) => d.severity === "error")).toBe(true);
+        expect(result).toMatchObject({ ok: false, satisfied: 0, total: 1, subscores: { rooms: 0 } });
+        expect(scope).toMatchObject({
+          holds: false,
+          unmet: [{ path: "/rooms", code: "E_INTENT_UNMEASURED", gate: true }],
+          unmeasured: ["/rooms"],
+        });
+        expect(feedbackForResult(result)[0]).toContain("Resolve the plan errors");
+      }
+    }
+    const empty = scopeOf('plan "P" { wall partition thickness 100 { (0,0) (2000,0) } }', { rooms: 0 });
+    expect(empty.result).toMatchObject({ ok: true, satisfied: 1, total: 1, subscores: { rooms: 1 } });
+    expect(empty.scope.unmeasured).toEqual([]);
+  });
+
+  it("unresolved rooms cannot earn credit for zero matching rooms, windows or fixtures", () => {
+    const brief = {
+      roomsInclude: [
+        {
+          concept: "bathroom",
+          count: { min: 0, max: 0 },
+          areaM2: { min: 4, source: "4 m²" },
+          windows: { min: 0, max: 0 },
+          fixtures: [{ category: "wc", max: 0 }],
+        },
+      ],
+    };
+    const paths = [
+      "/roomsInclude/0",
+      "/roomsInclude/0/areaM2",
+      "/roomsInclude/0/windows",
+      "/roomsInclude/0/fixtures/0",
+    ];
+    for (const source of ['plan "P" { room', 'plan "P" { room at (0,0) size 0x3000 }']) {
+      const { result, scope } = scopeOf(source, brief);
+      expect(result.diagnostics.some((d) => d.severity === "error")).toBe(true);
+      expect(result).toMatchObject({ ok: false, satisfied: 0, total: 4, subscores: { labels: 0, area: 0 } });
+      expect(scope.unmeasured).toEqual(paths);
+      expect(scope.unmet).toEqual(paths.map((path) => ({ path, code: "E_INTENT_UNMEASURED", gate: true })));
+      for (const hint of feedbackForResult(result)) expect(hint).toContain("Resolve the plan errors");
+    }
+    const resolved = scopeOf(BED, brief);
+    expect(resolved.result).toMatchObject({ ok: true, satisfied: 4, total: 4 });
+    expect(resolved.scope.unmeasured).toEqual([]);
   });
 
   it("a plan that does not compile never holds, even where a max-only band passes on nothing", () => {

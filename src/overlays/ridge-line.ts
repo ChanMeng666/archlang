@@ -23,6 +23,7 @@ import { type Arc, arcContainsRay } from "../geometry/arc.js";
 import { type BandFaces, PointInterner, wallBand } from "../geometry/band.js";
 import { pointInPolygon } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
+import type { WingFront } from "../geometry/wing-ridge.js";
 import { standingRoof } from "../elements/standing-roof.js";
 import { STAIR_LAYER } from "../elements/vertical-glyphs.js";
 import { symbolExtent, textBox } from "../text-layout.js";
@@ -64,7 +65,7 @@ export function ridgeCutter(
   nodes: readonly SceneNode[],
   dash: number,
   spend: Spend,
-): (ridge: Ridge) => [Point, Point][] | undefined {
+): (ridge: Ridge, front?: WingFront) => [Point, Point][] | undefined {
   const faces = new Map<RWall, BandFaces>();
   type Obstacle = { ring: Point[]; text: boolean };
   let obstacles: Obstacle[] | undefined;
@@ -108,7 +109,7 @@ export function ridgeCutter(
       }),
     );
   };
-  return (ridge) => {
+  return (ridge, front) => {
     const { a, b, own } = ridge;
     // Planes stand on an axis-aligned rectangle, so a ridge runs along x or y.
     const along: Axis = a.y === b.y ? "x" : "y";
@@ -117,6 +118,8 @@ export function ridgeCutter(
     if (at !== b[across]) return undefined;
     const reverse = a[along] > b[along];
     const [lo, hi] = reverse ? [b[along], a[along]] : [a[along], b[along]];
+    const trimLo = front && front.outer < front.inner && lo < front.inner;
+    const trimHi = front && front.outer > front.inner && hi > front.inner;
 
     const follows = own && followsWalls(own);
     let walls: readonly RWall[] = ir.walls;
@@ -141,6 +144,8 @@ export function ridgeCutter(
     const shown = (end: Point, far: Point, sign: 1 | -1): number | undefined => {
       const spans = sign > 0 ? solid : solid.map(({ span: [u, v], eaves }) => ({ span: [-v, -u] as Span, eaves }));
       const [t, stop] = [sign * end[along], sign * far[along]];
+      // Start at the known wing face, then walk across any adjoining walls.
+      if (front && (sign > 0 ? trimLo : trimHi)) return sign * endAt(sign * front.inner, stop, spans, true);
       const cut = endAt(t, stop, spans, !follows);
       if (cut === t) return end[along];
       const back = (v: number): number => (sign > 0 ? v : 0 - v);
@@ -156,7 +161,12 @@ export function ridgeCutter(
     if (atA === undefined || atB === undefined) return undefined;
     let [start, end] = reverse ? [atB, atA] : [atA, atB];
     // A ridge that lies in a wall from end to end has no inner face to stop at.
-    if (!(end - start >= MIN_PIECE_MM)) [start, end] = [lo, hi];
+    if (!(end - start >= MIN_PIECE_MM)) {
+      // With a proven front, even an untrimmed room run can lie entirely
+      // in the adjoining wall. Restoring it would displace the whole wing.
+      if (front) return [];
+      [start, end] = [lo, hi];
+    }
 
     if (!obstacles) {
       if (!spend(nodes.length)) return undefined;
@@ -195,7 +205,8 @@ export function ridgeCutter(
       const between = from > start && u < end;
       const byText = u === firstText || from === lastText;
       if (length >= (between ? dash : byText ? END_MARK_MM : MIN_PIECE_MM)) pieces.push(segment(from, u));
-      else if (!between && byText && length >= MIN_PIECE_MM) {
+      else if (!front && !between && byText && length >= MIN_PIECE_MM) {
+        // A room's far end can also be a stray mark inside a longer wing.
         if (!longest || length > longest[1] - longest[0]) longest = [from, u];
       }
       from = Math.max(from, v);

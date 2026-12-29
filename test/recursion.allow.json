@@ -118,7 +118,7 @@
       "coverage": "nearby only"
     },
     {
-      "functions": ["src/analyze/statement-reads.ts:walkExprs.go"],
+      "functions": ["src/analyze/statement-reads.ts:walkReferences.go"],
       "gap": "No depth guarantee. See RM9.759.",
       "test": "test/plugins.test.ts",
       "coverage": "nearby only"
@@ -339,6 +339,12 @@
       ],
       "bound": "The pair check reenters with zero clearance, which disables the pair check.",
       "test": "test/door-leaf-pairs.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/geometry/wall-intrusion.ts:arcIntrusionDepth.profile"],
+      "bound": "Halves the list of openings until one remains, at most 1 + ceil(log2(n)) frames for n openings. The caller passes at least one.",
+      "test": "test/arc-door-room-and-furniture.test.ts",
       "coverage": "nearby only"
     },
     {

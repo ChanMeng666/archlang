@@ -131,6 +131,9 @@ for i in 0..2 { furniture chair at (500+i*1000,500) size 400x400 in bay }
 describe("zone fill completion", () => {
   it.each([
     ["zone west |", "#b9d9fa"],
+    ["units mm zone\nwest f|", "#b9d9fa"],
+    ['zone\nwest "西区" fi| "#A01b23"', "#A01b23"],
+    ["let between = 1\n  let span = between\nzone west |", "#b9d9fa"],
     ['zone west "" f|', "#b9d9fa"],
     ['zone west "西区" fi|ll', "#b9d9fa"],
     ['zone fill fi| "#A01b23"', "#A01b23"],
@@ -163,22 +166,49 @@ describe("zone fill completion", () => {
     expect(completion(header, header.length).map((i) => i.label)).toEqual(["fill"]);
   });
 
+  it.each([
+    ["\n    ", true],
+    [" ", false],
+  ])("uses the line boundary inside a malformed level with gap %j", (gap, expected) => {
+    const prefix = `plan "P" {
+  level one {
+    room id=a at (0,0) size 3000x3000${gap}zone west `;
+    const items = completion(prefix + "\n  }\n}", prefix.length);
+    expect(items.some((i) => i.label === "fill")).toBe(expected);
+  });
+
   const rooms = `plan "P" {
   wall partition thickness 100 { (3000,0) (3000,3000) }
   room id=zone at (0,0) size 3000x3000
   room id=west at (3000,0) size 3000x3000
   `;
 
-  it("keeps both room ids after door between zone and | and accepts west", () => {
-    const prefix = rooms + "door between zone and ";
-    const rest = " at center width 900\n}";
+  it.each([
+    ["same line", " ", "\n"],
+    ["line break", "\n", "\n"],
+    ["comment", " # west wing\r\n", "\r\n"],
+    ["CR", "\r", "\r"],
+  ])("keeps both room ids after door between zone and | (%s)", (_, gap, eol) => {
+    const prefix = rooms.replaceAll("\n", eol) + `door between${gap}zone and `;
+    const rest = ` at center width 900${eol}}`;
     const labels = completion(prefix + rest, prefix.length).map((i) => i.label);
     expect(labels).toEqual(["zone", "west"]);
     expect(compile(prefix + labels[1] + rest).diagnostics).toEqual([]);
   });
 
+  it("keeps both room ids at the selector before a wrapped zone width clause", () => {
+    const prefix = rooms + "door between west and ";
+    const labels = completion(prefix + "\nzone width \n}", prefix.length).map((i) => i.label);
+    expect(labels).toEqual(["zone", "west"]);
+    expect(compile(prefix + "\n" + labels[0] + " at center width 900\n}").diagnostics).toEqual([]);
+  });
+
   it.each([
     "door between west and zone width |",
+    "door between west and\nzone width |",
+    "level one {\n    door between west and\n    zone width |",
+    "room id=next below\nzone gap |",
+    "door between west and zone width 900 swing into\nzone hinge |",
     "room id=next below zone gap |",
     "door between west and zone width 900 swing into zone hinge |",
     "let zone = 900\n  wall id=w1 exterior thickness 200 { (0,0) (4000,0) }\n  door on w1 at 50% width zone hinge |",

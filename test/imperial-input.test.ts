@@ -170,6 +170,23 @@ suite("imperial literals — refused shapes", () => {
     expect(r.errors.map((e) => e.code)).toEqual(["E_IMPERIAL_FORM"]);
   });
 
+  it("locates a glued inch fraction in the height and keeps the width", () => {
+    for (const [width, mm] of [
+      ["1m", 1000],
+      ["12ft6in", 3810],
+    ] as const) {
+      const dim = `${width}x1/2in`;
+      const src = `plan "房" { room at (0,0) size ${dim} }`;
+      const start = src.indexOf("1/2in");
+      expect(lex(dim).tokens[0]).toMatchObject({ type: "dimension", value: dim, num: mm, num2: 0, end: dim.length });
+      expect(parse(src).diagnostics).toMatchObject([{ code: "E_IMPERIAL_FORM", span: { start, end: start + 5 } }]);
+      const fixed = src.replaceAll("1/2in", "0.5in");
+      expect(compile(fixed).errors).toEqual([]);
+      expect(describe(fixed).rooms[0]?.bbox).toMatchObject({ w: mm, h: 13 });
+    }
+    for (const dim of ["1mx1 / 2in", "1mx1/2mm", "1mx1m/2in"]) expect(lex(dim).errors).toEqual([]);
+  });
+
   it("inside a string interpolation it is reported at its span in the source", () => {
     const src = `plan "s" {\n  room id=r at (0,0) size 3000x3000 label "{1/2in}"\n}\n`;
     const start = src.indexOf("1/2in");

@@ -79,7 +79,8 @@ function placedSmaller(ctx: LintContext, f: RFurniture, axis: "x" | "y", cut: nu
   }
   if (!low) return "";
   // A loop draws several pieces from one statement: one quoted `at` there would put them all in one place.
-  if (f.span && ctx.furniture.some((g) => g !== f && g.span?.start === f.span?.start)) return null;
+  if (f.span && ctx.furniture.some((g) => g !== f && g._file === f._file && g.span?.start === f.span?.start))
+    return null;
   const to = axis === "x" ? { x: at.x + cut, y: at.y } : { x: at.x, y: at.y + cut };
   const less = axis === "x" ? { w: size.w - cut, h: size.h } : { w: size.w, h: size.h - cut };
   return ` (\`at (${pasted(to.x)},${pasted(to.y)}) size ${pasted(less.w)}x${pasted(less.h)}\`)`;
