@@ -625,7 +625,7 @@ describe("the list cannot fall behind the language", () => {
 describe("losing a wall pin or an explicit zone (RM9.648)", () => {
   const wall = "wall id=w partition thickness 100 { (0,0) (4000,0) }";
   const door = "door id=d at (2000,0) width 900 wall exterior";
-  const run = (body: string, gainsDoorHost = false) => {
+  const run = (body: string, gainsHost?: string) => {
     const src = `plan "p" {\n${body}\n}`;
     const out = planToJson(src);
     expect(out.json, JSON.stringify(out.diagnostics)).toBeDefined();
@@ -641,20 +641,21 @@ describe("losing a wall pin or an explicit zone (RM9.648)", () => {
     const before = view(src);
     const after = view(read.source!);
     const messages = (s: string) => lint(s).map(({ span: _span, ...rest }) => rest);
-    if (gainsDoorHost) {
-      // Dropping the unmatched pin gives the door a host even outside the placement tolerance.
+    if (gainsHost) {
+      // Dropping the unmatched pin gives the element a host even outside the placement tolerance.
+      const name = gainsHost === "opening" ? "cased opening" : gainsHost;
       expect(messages(src)).toEqual([
         {
           severity: "warning",
-          code: "W_DOOR_OFF_WALL",
-          message: "A door has no host wall.",
+          code: `W_${gainsHost.toUpperCase()}_OFF_WALL`,
+          message: `A ${name} has no host wall.`,
           relatedSpans: [
             {
               span: { start: src.indexOf(wall), end: src.indexOf(wall) + wall.length },
               message: 'nearest wall "w" is here',
             },
           ],
-          hints: ["Name the wall the door stands on with `wall <id>`."],
+          hints: [`Name the wall the ${name} stands on with \`wall <id>\`.`],
         },
       ]);
       expect(messages(read.source!)).toEqual([]);
@@ -667,10 +668,7 @@ describe("losing a wall pin or an explicit zone (RM9.648)", () => {
   it.each(["door", "window", "opening"])("reports an unhosted %s that gains the partition", (kind) => {
     const warning = `W_${kind.toUpperCase()}_OFF_WALL`;
     for (const y of [0, 150, 151, 10000]) {
-      const { dropped, before, after } = run(
-        `${wall}\n${kind} id=d at (2000,${y}) width 900 wall exterior`,
-        kind === "door",
-      );
+      const { dropped, before, after } = run(`${wall}\n${kind} id=d at (2000,${y}) width 900 wall exterior`, kind);
       expect(dropped).toEqual([{ clause: "opening host", count: 1, ids: ["d"] }]);
       expect(before.warnings).toEqual([warning]);
       // The nearest segment hosts even outside its 150 mm on-wall tolerance.
