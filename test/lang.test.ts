@@ -160,6 +160,21 @@ describe("control flow (T2.3)", () => {
     expect(diags(`plan "P" { x = 5 column at (x,0) size 1x1 }`).map((d) => d.code)).toContain("E_ASSIGN_UNDEF");
   });
 
+  it("only assigns to an authored binding, even if its value is a built-in", () => {
+    for (const name of ["max", "str", "true", "false"]) {
+      const assign = `${name} = 1`;
+      const src = `plan "P" { if true { ${assign} } let n=max(2,3) }`;
+      const start = src.indexOf(assign);
+      expect(
+        compile(src).diagnostics.filter((d) => d.severity === "error"),
+        name,
+      ).toMatchObject([{ code: "E_ASSIGN_UNDEF", span: { start, end: start + assign.length } }]);
+    }
+    const src = `plan "P" { let max = min if true { max = 2500 } room at (0,0) size max x 1000 }`;
+    expect(compile(src).errors).toEqual([]);
+    expect(elements(src)[0].size.w).toBe(2500);
+  });
+
   it("for over a non-iterable is a type error", () => {
     expect(diags(`plan "P" { for i in 5 { column at (i,0) size 1x1 } }`).map((d) => d.code)).toContain("E_TYPE");
   });
