@@ -172,6 +172,8 @@ export interface FormatResult {
  * diagnostics instead of a silent verbatim copy. A reprint must parse back into the
  * same statements. If moving settings would join two neighbors, try once with settings
  * in place. Never report offsets from a rejected reprint against the original source.
+ * The default reprint uses LF. Set `preserveLineEndings` to retain CR or CRLF
+ * and to match mixed LF and CRLF lines on a best-effort basis.
  */
 export function formatChecked(source: string, options?: { preserveLineEndings?: boolean }): FormatResult {
   const { plan, diagnostics } = parse(source);

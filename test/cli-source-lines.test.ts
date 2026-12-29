@@ -2,8 +2,10 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { compile, finish, resolvePlan } from "../src/index.js";
+import { call, connect } from "../packages/mcp/test/helpers.js";
+import { compile, finish, format, formatChecked, parse, resolvePlan } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
+import { sha256 } from "./helpers/digest.js";
 import { withTmpDir } from "./helpers/tmp.js";
 
 const room = "room id=r at (0,0) size 3000x3000 uses dining";
@@ -84,6 +86,20 @@ describe("finish writes only the additions (RM9.708)", () => {
     },
   );
 
+  it("quotes a literal CR in the new project title without splitting the string", async () => {
+    const src = 'plan "A\\\rB" {\r  # keep\r  ' + column + "\r}";
+    await withTmpDir(async (dir) => {
+      const file = join(dir, "title.arch");
+      writeFileSync(file, src);
+      const out = await write(file, "finish");
+      expect(out).toContain('title { project "A\\\rB" }');
+      expect(out).not.toContain("\n");
+      expect(parse(out).plan).toMatchObject({ name: "A\rB", title: { project: "A\rB" } });
+      expect(elements(out)).toEqual(elements(src));
+      expect(await write(file, "finish")).toBe(out);
+    });
+  });
+
   it("takes each storey's own break even when both rooms have the same id", () => {
     const same = room + ' label ""';
     const src =
@@ -105,6 +121,76 @@ describe("finish writes only the additions (RM9.708)", () => {
     expect(paper).toContain("3000x3000\n  paper A4 landscape\n  scale 1:100\r\n");
     const scale = finish(src + "  paper A3 # issued\n}").source;
     expect(scale).toContain("  paper A3 # issued\n  scale 1:50\n");
+  });
+});
+
+describe("fmt previews the bytes it writes", () => {
+  it.each([
+    ["LF", "\n", "\n"],
+    ["CRLF", "\r\n", "\r\n"],
+    ["CR", "\r", "\r"],
+    ["mixed", "\n", "\r\n"],
+  ] as const)("%s across files, pipes and MCP", async (_, header, statement) => {
+    const source = 'plan "P" {' + header + "column at (1m,100) size 200x200" + statement + "}" + header;
+    const lf = 'plan "P" {\n  units mm\n\n  column at (1000, 100) size 200x200\n}\n';
+    const formatted =
+      'plan "P" {' +
+      header +
+      "  units mm" +
+      header +
+      header +
+      "  column at (1000, 100) size 200x200" +
+      statement +
+      "}" +
+      header;
+    expect(format(source)).toBe(lf);
+    expect(formatChecked(source)).toEqual({ formatted: lf, parsed: true, diagnostics: [] });
+    const report = {
+      ok: true,
+      parsed: true,
+      changed: true,
+      formatted,
+      source_hash: sha256(source),
+      output_hash: sha256(formatted),
+    };
+    const client = await connect();
+    try {
+      await withTmpDir(async (dir) => {
+        const file = join(dir, "fmt.arch");
+        writeFileSync(file, source);
+        expect((await runArch(["fmt", file])).stdout).toBe(formatted);
+        expect(JSON.parse((await runArch(["fmt", file, "--json"])).stdout)).toEqual(report);
+        expect((await runArch(["fmt", "-"], { input: source })).stdout).toBe(formatted);
+        const preview = await runArch(["fmt", "-", "--json"], { input: source });
+        expect(preview.status).toBe(0);
+        expect(JSON.parse(preview.stdout)).toEqual(report);
+        expect(await call(client, "fmt", { source })).toEqual(report);
+        const written = await runArch(["fmt", file, "--write", "--json"]);
+        expect(written.status).toBe(0);
+        expect(JSON.parse(written.stdout)).toMatchObject({ changed: true, written_hash: report.output_hash });
+        expect(readFileSync(file)).toEqual(Buffer.from(formatted));
+        const after = await runArch(["fmt", file, "--json"]);
+        expect(after.status).toBe(0);
+        const clean = { ...report, changed: false, source_hash: report.output_hash };
+        expect(JSON.parse(after.stdout)).toEqual(clean);
+        expect(await call(client, "fmt", { source: formatted })).toEqual(clean);
+        const again = await runArch(["fmt", file, "--write", "--json"]);
+        expect(again.status).toBe(0);
+        expect(JSON.parse(again.stdout)).toMatchObject({ changed: false });
+        expect(readFileSync(file)).toEqual(Buffer.from(formatted));
+      });
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("keeps a mixed blank with its room when fmt adds a blank after units", () => {
+    const src = 'plan "P" {\n  units mm\n  room at (0,0) size 3000x3000\n\r\n  column at (100,100) size 200x200\n}';
+    const formatted =
+      'plan "P" {\n  units mm\n\n  room at (0, 0) size 3000x3000\n\r\n  column at (100, 100) size 200x200\n}\n';
+    for (const input of [src, formatted]) {
+      expect(formatChecked(input, { preserveLineEndings: true })).toEqual({ formatted, parsed: true, diagnostics: [] });
+    }
   });
 });
 
@@ -159,6 +245,12 @@ describe("other source writers", () => {
     await withTmpDir(async (dir) => {
       const file = join(dir, "literal.arch");
       writeFileSync(file, src);
+      expect(formatChecked(src, { preserveLineEndings: true })).toMatchObject({
+        parsed: false,
+        refusal: "readback",
+        lineEndingConflict: true,
+        formatted: src,
+      });
       const result = await runArch(["fmt", file, "--write", "--json"]);
       expect(result.status).toBe(2);
       expect(JSON.parse(result.stdout)).toMatchObject({ changed: false, refusal: "readback" });

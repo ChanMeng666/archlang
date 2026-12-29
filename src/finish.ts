@@ -526,7 +526,8 @@ interface Extras {
  * other escaped character literally, so JSON's tab and unicode escapes do not round-trip.
  */
 function stringLiteral(s: string): string | null {
-  const text = `"${escapeStr(s)}"`;
+  // In a CR-only file a literal CR needs a backslash to stay inside the string.
+  const text = `"${escapeStr(s).replaceAll("\r", "\\\r")}"`;
   const { tokens, errors } = lex(text);
   const [tok, end] = tokens;
   return errors.length === 0 && tok?.type === "string" && tok.value === s && end?.type === "eof" ? text : null;

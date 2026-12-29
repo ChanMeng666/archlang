@@ -12,9 +12,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: the docs bridge logs missing asset counts and reports up to ten
   files with HTTP status and content type on timeout. The hosted MCP job skips an upload
   if the authorized commit is a strict ancestor of the last known successful MCP upload.
-- `finish` keeps tabs beside braces and preserves CR line endings so a comment cannot
-  hide the next column. On files with both LF and CRLF, inserted statements follow
-  the local line ending. `fmt --write` and `repair -o` also keep CR and CRLF.
+- `finish` keeps tabs after `{` and spaces before `}` even on a one-line plan.
+  On CR-only files, a `#` comment no longer hides the next column when finishing
+  a plan or hides a shared wall when checking a proposed door. A title can
+  copy a name containing an escaped CR. The `while` rewrite in `fix`,
+  `fix --refactor extract-let` and `reroll` also use local line endings.
+- `fmt` and `repair -o <file>` used to convert CRLF to LF. They now keep CRLF
+  and CR, with best-effort preservation for mixed LF and CRLF. The CLI and
+  MCP `fmt` previews and hashes use the same endings as `fmt --write`.
+  The library adds `formatChecked(source, { preserveLineEndings: true })`
+  and `FormatResult.lineEndingConflict`. The default reprint still uses LF.
 
 ## [1.83.0] - 2026-12-28
 

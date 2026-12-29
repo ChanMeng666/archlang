@@ -123,14 +123,7 @@ export function cmdComplete(args: Args, io: CliIo): number {
 export function cmdFmt(args: Args, io: CliIo): number {
   return withGuardedSource(io, args, "fmt", (read, input) => {
     const { source } = read;
-    const {
-      formatted,
-      parsed,
-      diagnostics,
-      refusal: reason,
-    } = formatChecked(source, {
-      preserveLineEndings: args.write && input !== "-",
-    });
+    const { formatted, parsed, diagnostics, refusal: reason } = formatChecked(source, { preserveLineEndings: true });
     const changed = formatted !== source;
     const refusal = parsed ? {} : { refusal: reason, diagnostics: diagnostics.map((d) => diagnosticToJson(source, d)) };
     // Suppressed by `--quiet`, as `emitDiagnosticsHuman` is; the exit code still says it.

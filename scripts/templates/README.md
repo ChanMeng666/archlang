@@ -92,6 +92,12 @@ Checked against the build that ships this README. Find its version in
 
 </details>
 
+**Formatting a file.** `archlang fmt plan.arch --json` previews the same line endings
+as `archlang fmt plan.arch --write`. To keep LF, CRLF or CR in JavaScript, use
+`formatChecked(source, { preserveLineEndings: true })`. Mixed LF and CRLF are
+preserved on a best-effort basis. Check `FormatResult.lineEndingConflict` if a
+CR-only edit is refused. `format()` and `formatChecked()` default to LF.
+
 ## For your agent
 
 This page is all a person needs. Everything else is written for agents: clone the repo and point yours at [`AGENTS.md`](AGENTS.md), or give it the whole language in one call:

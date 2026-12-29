@@ -330,10 +330,10 @@ export function sourceLineAt(source: string, offset: number) {
   return { start, end: next === undefined ? source.length : next - after.length, before, after };
 }
 
-/** A whole-document reprint has no splice offsets. Keep the endings of lines
- * that survive spacing changes, in occurrence order. New lines inherit the
- * preceding break. Never turn a literal CR in the printer's output into a
- * line break by taking away the file's last LF. */
+/** A whole-document reprint has no splice offsets. Match statements in
+ * occurrence order by leading word, even when a value changes spelling.
+ * New lines inherit the preceding break. Never turn a literal CR in the
+ * printer's output into a line break by taking away the file's last LF. */
 export function sourceReprint(source: string, printed: string): string | undefined {
   if (!source.includes("\r")) return printed;
   if (sourceLineBreak(source) === "\r") return printed.includes("\r") ? undefined : printed.replaceAll("\n", "\r");
@@ -341,20 +341,32 @@ export function sourceReprint(source: string, printed: string): string | undefin
   if (!/(^|[^\r])\n/.test(source)) return printed.replaceAll("\n", "\r\n");
 
   const starts = lineStartsOf(source);
-  const key = (s: string) => s.replaceAll(/[ \t]/g, "");
-  const endings = new Map<string, string[]>();
+  const key = (s: string) => /^[ \t]*([a-zA-Z_][\w-]*)/.exec(s)?.[1] ?? s.replaceAll(/[ \t]/g, "");
+  // Keep a blank with the line just above it. A new gap after the settings
+  // must not consume a blank from between two later statements.
+  const endings = new Map<string, { eol: string; blank?: string }[]>();
+  let blank: string | undefined;
   for (let i = starts.length - 1; i > 0; i--) {
     const next = starts[i]!;
     const eol = endingBefore(source, next);
     const line = key(source.slice(starts[i - 1], next - eol.length));
+    if (!line) {
+      blank = eol;
+      continue;
+    }
     const stack = endings.get(line);
-    if (stack) stack.push(eol);
-    else endings.set(line, [eol]);
+    if (stack) stack.push({ eol, blank });
+    else endings.set(line, [{ eol, blank }]);
+    blank = undefined;
   }
   let previous = endingBefore(source, starts[1]!);
+  blank = undefined;
   let start = 0;
   return printed.replaceAll("\n", (_, end: number) => {
-    previous = endings.get(key(printed.slice(start, end)))?.pop() ?? previous;
+    const line = key(printed.slice(start, end));
+    const match = endings.get(line)?.pop();
+    previous = (line ? match?.eol : blank) ?? previous;
+    blank = match?.blank;
     start = end + 1;
     return previous;
   });
