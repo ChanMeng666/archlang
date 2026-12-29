@@ -85,6 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   crossing the first local wall on the clicked layer in drawing order wins.
 - The install guide links to the source for the playground and both MCP servers. It explains
   when sharing a plan sends it to a server.
+- In the repository only: the editor-host examples pair ten shortcut drafts that pass strict
+  validation with their originals, each with a command that shows the difference.
 
 ### Fixed
 
