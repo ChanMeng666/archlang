@@ -6,7 +6,7 @@
  */
 
 import { readFileSync, existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
-import { resolve as resolvePath, dirname, isAbsolute, relative, sep } from "node:path";
+import { resolve as resolvePath, basename, dirname, isAbsolute, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { diagnosticFormatter, expectationExample } from "../diagnostics-format.js";
 import { EXPORT_FORMATS, planFromJson, buildManifest, ERROR_CATALOG } from "../index.js";
@@ -556,7 +556,8 @@ function nearestRealAncestor(p: string): string | null {
  * and an existing file beyond a link both read `E_IMPORT_OUTSIDE_ROOT`; only a file missing
  * INSIDE the roots is `E_IMPORT_NOT_FOUND`.
  */
-export function makeNodeWorld(baseDir: string, root?: string): World {
+export function makeNodeWorld(base: string | ImportBase, root?: string): World {
+  const { dir: baseDir, entry } = typeof base === "string" ? { dir: base } : base;
   const rootLexical = resolvePath(root ?? importRootFlag ?? process.cwd());
   // The entry file's own directory is always a root too: a plan may import what sits beside or
   // below it wherever it was started from. Each root is held as written and as its real path.
@@ -601,6 +602,7 @@ export function makeNodeWorld(baseDir: string, root?: string): World {
     return utf8ByteLength(text) > MODULE_CAP_BYTES ? tooLarge() : text;
   };
   return {
+    ...(entry === undefined ? {} : { entry }),
     read(path: string): string | null {
       let r: string | WorldRefusal | null;
       try {
@@ -621,8 +623,17 @@ export function makeNodeWorld(baseDir: string, root?: string): World {
   };
 }
 
-/** Base dir for import resolution given the input path (cwd for stdin). */
-export const baseDirOf = (io: CliIo, input: string): string => (input === "-" ? io.cwd() : dirname(resolvePath(input)));
+/** Imports are keyed relative to the entry directory. Stdin has no file identity. */
+export interface ImportBase {
+  dir: string;
+  entry?: string;
+}
+
+export function baseDirOf(io: CliIo, input: string): ImportBase {
+  if (input === "-") return { dir: io.cwd() };
+  const path = resolvePath(input);
+  return { dir: dirname(path), entry: basename(path) };
+}
 
 /** Bound the name a human note or a usage error echoes, before quoting or joining it. */
 export const displayName = (name: string): string => (name.length > 80 ? name.slice(0, 80) + "…" : name);

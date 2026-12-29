@@ -424,6 +424,7 @@ export function link(
   // Clone the components map so the (possibly stage-cached) parsed AST is never mutated.
   const merged: CompMap = new Map(plan.components);
   const stack = new Set<string>();
+  if (world.entry !== undefined) stack.add(world.entry);
   const cache = new Map<string, Module | null>();
   const whole = plan.imports.filter((imp) =>
     mergeImport(merged, imp, undefined, world, registry, diagnostics, stack, cache, parseModule),

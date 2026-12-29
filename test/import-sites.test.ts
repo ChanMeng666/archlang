@@ -1,6 +1,10 @@
 /** Multi-file diagnostics point to the statement in its own source (RM9.740). */
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, it } from "vitest";
-import { applyFixes, compile, format, lint, makeVirtualWorld } from "../src/index.js";
+import { applyFixes, compile, type Diagnostic, format, lint, makeVirtualWorld } from "../src/index.js";
+import { runArch } from "./helpers/cli.js";
 
 const plan = (body: string) => `plan "P" {\n${body}\n}\n`;
 const place = "place c() as u at (0,0)";
@@ -159,4 +163,46 @@ it("L2 distinguishes equal offsets across files and rechecks the pasted clearanc
   const shared = clearance(both, loop);
   expect(shared).toHaveLength(1);
   expect(shared[0]!.hints?.join(" ")).not.toContain("at (0,1050)");
+});
+
+it("D4 stops on the import back to the CLI entry, without importing its own component", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "arch-entry-"));
+  const cell = "component cell() {}";
+  const main = plan(`import "a.arch": *\n${cell}`);
+  const back = plan('\n  import "main.arch": *');
+  writeFileSync(join(dir, "main.arch"), main);
+  writeFileSync(join(dir, "a.arch"), back);
+  for (const verb of ["compile", "describe", "lint", "finish"]) {
+    const args = [verb, "./main.arch", "--json", ...(verb === "finish" ? ["--dry-run"] : [])];
+    const { status, stdout } = await runArch(args, { cwd: dir });
+    expect(status, verb).toBe(2);
+    const { diagnostics } = JSON.parse(stdout);
+    expect(
+      diagnostics.filter((d: Diagnostic) => d.severity === "error"),
+      verb,
+    ).toEqual([
+      expect.objectContaining({
+        code: "E_IMPORT_CYCLE",
+        message: 'Cyclic import of module "main.arch"',
+        file: "a.arch",
+        span: [14, 35],
+      }),
+    ]);
+  }
+
+  // No path means no assumed identity, even when a readable file has the same bytes.
+  const world = makeVirtualWorld({ "main.arch": main, "a.arch": back });
+  const errors = compile(main, { world }).diagnostics.filter((d) => d.severity === "error");
+  expect(errors.map((d) => [d.code, d.file])).toEqual([
+    ["E_IMPORT_CYCLE", "main.arch"],
+    ["E_IMPORT_CONFLICT", undefined],
+  ]);
+  expect(compile(plan(cell)).errors).toEqual([]);
+});
+
+it("D4 detects a direct self-import before reading the entry as a module", () => {
+  const main = plan('import "./main.arch": *\ncomponent cell() {}');
+  const world = { entry: "main.arch", read: () => null };
+  const errors = compile(main, { world }).diagnostics.filter((d) => d.severity === "error");
+  expect(errors.map((d) => [d.code, d.file, d.span])).toEqual([["E_IMPORT_CYCLE", undefined, { start: 11, end: 34 }]]);
 });

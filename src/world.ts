@@ -17,6 +17,8 @@
  */
 
 export interface World {
+  /** Canonical path of the entry in the same namespace as read(), absent for source text alone. */
+  readonly entry?: string;
   /** Resolve a (already canonicalized) module path to its source, or `null` if absent. */
   read(path: string): string | null;
   /**

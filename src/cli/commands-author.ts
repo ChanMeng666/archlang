@@ -209,19 +209,18 @@ export function cmdRepair(args: Args, io: CliIo): number {
     }
     const inputDir = baseDirOf(io, input);
     const outputDir = fileOutput ? baseDirOf(io, target) : inputDir;
+    const moved = inputDir.dir !== outputDir.dir || inputDir.entry !== outputDir.entry;
     const world = makeNodeWorld(outputDir);
     const errors = compile(r.source, { world, noCache: true }).diagnostics.filter((d) => d.severity === "error");
     if (errors.length) {
       if (!fileOutput) io.stdout.write(source);
       if (!args.quiet) {
-        const inputErrors =
-          !r.changed && inputDir === outputDir ? errors : repairErrors(source, makeNodeWorld(inputDir)).errors;
+        const inputErrors = !r.changed && !moved ? errors : repairErrors(source, makeNodeWorld(inputDir)).errors;
         const inputError = inputErrors[0];
         if (inputError) {
           io.stderr.write(`  the input does not compile: ${inputError.code} — ${inputError.message}\n`);
         } else {
-          const step =
-            inputDir !== outputDir ? "writing at the destination" : `moving ${r.changes.map((c) => c.id).join(", ")}`;
+          const step = moved ? "writing at the destination" : `moving ${r.changes.map((c) => c.id).join(", ")}`;
           io.stderr.write(`  ${step} would produce ${errors[0]!.code} — ${errors[0]!.message}\n`);
         }
         emitDiagnosticsHuman(io, r.source, errors, args.quiet);
