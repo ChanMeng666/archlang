@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `archlang lint` shows one `expect` example when it lists a warning you can mark as
+  intentional. `archlang explain` and the error catalogue show which elements accept each code.
+- Use `--hide-expected` with `lint`, `validate` or `compile` to replace matched warnings
+  with a count. With `--json` the count is in `hidden_expected`. Totals, strict checks
+  and exit codes stay the same.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

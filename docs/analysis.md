@@ -3045,8 +3045,23 @@ For two colliding door swings, `W_SWING_OBSTRUCTED` belongs to the **first**
 door in declaration order. For `W_LEAF_ACROSS_DOORWAY`, put the prefix on the
 door whose open leaf blocks the other doorway, whichever door was written first.
 
-The first matching warning stays in the report. Its `expectation.span` points back to the
-prefix. Strict checks and `next` skip it. Scores and evaluation still count it.
+The first matching warning stays in the report by default. Its `expectation.span` points back
+to the prefix. Strict checks and `next` skip it. Scores and evaluation still count it.
+
+When `archlang lint` lists a warning you can expect, it prints one example at the end.
+Copy the line above the flagged element and replace the sample reason with your own.
+Check `archlang explain W_ROOM_TOO_SMALL` or the [error catalogue](error-codes.md)
+to see which statements can take a particular code.
+
+Add `--hide-expected` to `lint`, `validate` or `compile` to replace matched warnings with a
+count. The command still uses the full report for totals, `--strict` and the exit status.
+A stale prefix still raises `W_EXPECT_UNFULFILLED`. Only `compile --strict` runs lint
+during export.
+
+For an editor reading standard input, run `archlang validate - --json --quiet --hide-expected`.
+The `diagnostics` list omits matches. Only with this flag does `hidden_expected`
+count the omitted warnings, including zero, after any stage, code or severity filter.
+The `summary` and `next` fields stay the same.
 
 `archlang preview --review --json` keeps the warning text in `marks[].message`.
 Only a match adds `expectation` to the mark. Its `span` locates the prefix in the
@@ -3057,7 +3072,8 @@ Reasons longer than 200 UTF-16 units are cut at a character boundary and end in
 describes one mark.
 
 The review legend, the playground's Checks lists and Lint panel, and VS Code label
-the warning **Expected**. They and the terminal strip control characters, including
+the warning **Expected**. VS Code shows it as a hint with the reason and offers no
+quick fix for it. These views and the terminal strip control characters, including
 bidirectional controls, from displayed reasons. If no text remains, the label stays.
 For a custom view, request `lint(source, { includeExpectationReason: true })` and call
 `displayExpectationReason(d.expectation?.reason)` before escaping the text for the view.

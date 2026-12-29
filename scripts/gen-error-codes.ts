@@ -11,6 +11,7 @@ import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import type { ElementKind } from "../src/ast.js";
+import { expectationTargets } from "../src/expectation-targets.js";
 import { ERROR_CATALOG, ERROR_CODES } from "../src/error-catalog.js";
 import { LINT_CATEGORIES, LINT_CATEGORY_MEANINGS, LINT_CODE_CATEGORIES } from "../src/lint.js";
 import { isDirectRun } from "./direct-run.js";
@@ -42,6 +43,10 @@ export function renderErrorCodes(): string {
       return `- **${k}** (${n}): ${LINT_CATEGORY_MEANINGS[k]}.`;
     }),
     "",
+    "For an intentional warning, check its entry below. Where allowed, put one",
+    "`expect` prefix with a [reason](analysis.md#expected-warnings) before the flagged element.",
+    "Errors can never be expected.",
+    "",
     "| Code | Severity | Summary |",
     "| --- | --- | --- |",
     // GitHub's anchor (`#e_acc_placement`), live where github.com renders this file; the site copy
@@ -54,12 +59,21 @@ export function renderErrorCodes(): string {
 
   for (const c of ERROR_CODES) {
     const e = ERROR_CATALOG[c]!;
+    const targets = expectationTargets(c);
     out.push(
       `## ${c}`,
       "",
       `*${e.severity}* — ${e.message}`,
       "",
       ...(LINT_CODE_CATEGORIES[c] === undefined ? [] : [`**Category.** ${LINT_CODE_CATEGORIES[c]}`, ""]),
+      ...(e.severity === "warning"
+        ? [
+            targets
+              ? `**Expect.** Write \`expect ${c} reason "Explain why"\` before the flagged standalone ${targets.join(" or ")}.`
+              : "**Expect.** This warning cannot be expected.",
+            "",
+          ]
+        : []),
       `**Cause.** ${e.cause}`,
       "",
       `**Fix.** ${e.fix}`,

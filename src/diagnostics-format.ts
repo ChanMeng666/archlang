@@ -6,6 +6,34 @@ import { lineStartsOf, offsetToLineCol } from "./diagnostics.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { ECHO_NAME_MAX, echoName } from "./element-name.js";
 import { lex, type Token } from "./lexer.js";
+import { expectationTargets } from "./expectation-targets.js";
+
+/** A whole pasteable line. Only the parser's closed vocabulary reaches the example. */
+export function expectationExample(code: string): string | undefined {
+  const targets = expectationTargets(code);
+  if (!targets) return undefined;
+  return `expect ${code} reason "Explain why"  # If intentional, put this before the flagged standalone ${targets.join(" or ")}.`;
+}
+
+/** Display only. Count matches in the requested slice, never in a different stage or filter. */
+export function diagnosticsForDisplay(
+  diags: Diagnostic[],
+  hideExpected?: boolean,
+  select?: (d: Diagnostic) => boolean,
+) {
+  let hidden = 0;
+  const shown =
+    !hideExpected && !select
+      ? diags
+      : diags.filter((d) => {
+          if (select && !select(d)) return false;
+          if (!hideExpected || !d.expectation || d.severity !== "warning" || !d.code || !expectationTargets(d.code))
+            return true;
+          hidden++;
+          return false;
+        });
+  return { shown, hidden: hideExpected ? hidden : undefined };
+}
 
 /** Keep word boundaries, script joiners and emoji tags. Drop non-whitespace
  * controls and invisible direction/spacing controls before folding whitespace.
