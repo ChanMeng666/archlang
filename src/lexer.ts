@@ -581,37 +581,24 @@ export function lexImpl(src: string, fragment = false): LexResult {
 
     // Identifier / keyword
     if (isIdentStart(c)) {
-      // Compound relational keywords `right-of` / `left-of` lex as a single
-      // ident so the hyphen is not mistaken for subtraction (these are the only
-      // hyphenated words in the grammar; everything else keeps `a-b` as `a - b`).
-      // Matched only as whole words: `right-of` followed by a non-ident char.
+      // A whole relational or corner keyword can also be a room id. Read its
+      // hyphenated part before the common dotted tail. Other hyphens subtract.
       let j = i;
       while (j < src.length && isIdentPart(src[j]!)) j++;
-      const word = src.slice(i, j);
-      if ((word === "right" || word === "left") && src[j] === "-") {
-        let k = j + 1;
-        while (k < src.length && isIdentPart(src[k]!)) k++;
-        if (src.slice(j + 1, k) === "of" && !isIdentPart(src[k] ?? "")) {
-          while (i < k) advance();
-          push("ident", `${word}-of`, startLine, startCol, startIdx);
-          continue;
+      if (src[j] === "-") {
+        const word = src.slice(i, j);
+        const relation = word === "left" || word === "right";
+        if (relation || word === "top" || word === "bottom") {
+          let k = j + 1;
+          while (k < src.length && isIdentPart(src[k]!)) k++;
+          const tail = src.slice(j + 1, k);
+          if (relation ? tail === "of" : tail === "left" || tail === "right") j = k;
         }
       }
-      // Corner-anchor keywords `top-left` / `top-right` / `bottom-left` /
-      // `bottom-right` lex as a single ident (same rule as `right-of`), so the
-      // hyphen is not mistaken for subtraction in `furniture … anchor top-left`.
-      if ((word === "top" || word === "bottom") && src[j] === "-") {
-        let k = j + 1;
-        while (k < src.length && isIdentPart(src[k]!)) k++;
-        const tail = src.slice(j + 1, k);
-        if ((tail === "left" || tail === "right") && !isIdentPart(src[k] ?? "")) {
-          while (i < k) advance();
-          push("ident", `${word}-${tail}`, startLine, startCol, startIdx);
-          continue;
-        }
-      }
-      let value = "";
-      while (i < src.length && isIdentPart(peek())) value += advance();
+      // The word contains no line breaks.
+      let value = src.slice(i, j);
+      col += j - i;
+      i = j;
       // A DOTTED tail (`west.perimeter`) lexes as one ident — the namespaced name of
       // an element inside a `place`d component instance. Only a dot followed by an
       // identifier START continues the word, so `1..5` (the range operator) and a
