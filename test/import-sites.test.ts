@@ -35,3 +35,23 @@ it("D3 names the file of furniture referencing an unknown room", () => {
   const bed = "furniture bed at (0,0) in r";
   checkSite("E_FURN_ROOM", bed, `\n${bed}`, true);
 });
+
+it.each([
+  ["E_ROOM_CLEAR_EDGE", "", "faces top partition"],
+  ["E_ROOM_CLEAR", " { except a }", "3000x3000"],
+])("%s points into the room even when another file derives its walls", (code, except, clause) => {
+  const room = "room id=a at (0,0) clear 3000x3000 faces top partition";
+  const walls = `walls from rooms exterior 200 partition 100${except}`;
+  const call = 'import "a.arch" as c\nc()';
+  for (const [main, body, file] of [
+    [plan(`${room}\n${walls}`), "", undefined],
+    [plan(`${call}\n${walls}`), plan(room), "a.arch"],
+    [plan(`${room}\n${call}`), plan(walls), undefined],
+  ] as const) {
+    const world = makeVirtualWorld({ "a.arch": body });
+    const hits = compile(main, { world }).diagnostics.filter((d) => d.code === code);
+    expect(hits.map((d) => d.file)).toEqual([file]);
+    const { start, end } = hits[0]!.span!;
+    expect((file ? body : main).slice(start, end)).toBe(clause);
+  }
+});

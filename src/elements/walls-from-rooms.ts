@@ -543,7 +543,12 @@ function refuseExceptedClear(rooms: readonly RRoom[], excluded: ReadonlySet<stri
   for (const r of rooms) {
     const c = excluded.has(r.id) ? clearInputOf(r) : undefined;
     if (c === undefined) continue;
-    refuseClear(ctx, r.id, "`except` leaves it out of `walls from rooms`", c.span);
+    refuseClear(
+      { diag: (d) => ctx.diag(d, r._file ?? null) },
+      r.id,
+      "`except` leaves it out of `walls from rooms`",
+      c.span,
+    );
   }
 }
 
@@ -620,7 +625,7 @@ function checkClearRooms(
         as !== undefined &&
         as !== took.as &&
         found[0] === (as === "exterior" ? tExt : tInt);
-      ctx.diag({
+      const d: Diagnostic = {
         severity: "error",
         code: "E_ROOM_CLEAR_EDGE",
         message: `Room "${r.id}" has its clear size measured to ${took.as === "exterior" ? "the exterior wall" : "a partition"} of ${numStr(took.thickness)} mm on its ${edge} edge, but ${
@@ -634,7 +639,8 @@ function checkClearRooms(
             ? `Write \`faces ${edge} ${as}\`: the room's centreline size then changes by ${numStr(Math.abs(found[0]! - took.thickness) / 2)} mm, so a room placed beside it with \`at\` moves by as much.`
             : BY_SIZE,
         ],
-      });
+      };
+      ctx.diag(d, r._file ?? null);
     }
   }
 }
