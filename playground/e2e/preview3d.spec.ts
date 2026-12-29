@@ -2434,6 +2434,28 @@ test.describe("startup chunks", () => {
 
 test.describe("3D inspection", () => {
   test.use({ reducedMotion: "reduce" });
+  test("Inspect is disabled without a model and follows model changes", async ({ page }) => {
+    const noWalls = 'plan "Yard" { room id=a at (0,0) size 3000x2000 }';
+    await page.goto(`/${await shareHash(noWalls)}&3d&edit`);
+    await waitFor3d(page);
+    const launch = page.locator(".inspect-launch");
+    const dock = page.locator(".inspect-dock");
+    const message = page.locator("#preview3d .p3d-message");
+    await expect(message).toContainText("The plan has no walls");
+    await expect(launch).toBeDisabled();
+
+    await setEditorSource(page, SIMPLE_PLAN);
+    await expect(launch).toBeEnabled();
+    await launch.click();
+    await expect(dock).toBeVisible();
+
+    await setEditorSource(page, noWalls);
+    await expect(message).toContainText("The plan has no walls");
+    await expect(launch).toBeDisabled();
+    await expect(launch).toHaveAttribute("aria-expanded", "false");
+    await expect(dock).toBeHidden();
+  });
+
   test("selects a room in the viewport, locates the source both ways and resets a cut", async ({ page }) => {
     await page.goto(`/${await shareHash(SIMPLE_PLAN)}&3d`);
     await waitFor3d(page);
