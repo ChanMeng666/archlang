@@ -704,6 +704,24 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.697 | 作者可以选择不看已写明 `expect` 的警告（#2608） | `todo` | 依赖 AF12 | RM-D472 | 独立开放的行业 Benchmark | [↗](cards.md#rm9-697) |
 | RM9.698 | 文档站过渡版本没铺开时，日志里要写明缺哪几个文件 | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-698) |
 | RM9.699 | 没装依赖时，`gate-select` 的测试直接说明 | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-699) |
+| RM9.700 | 按墙面写墙：`wall … face left/right`（讨论 #2060） | `todo` | 依赖 RM9.696；`[语法]` |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-700) |
+| RM9.701 | 由墙找出一间房的纯函数（#2613） | `todo` | 依赖 RM9.695 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-701) |
+| RM9.702 | 给一个点得出房间：`room … from walls at (x,y)`（#2613） | `todo` | 依赖 RM9.701；`[语法]` | RM-D473 | 独立开放的行业 Benchmark | [↗](cards.md#rm9-702) |
+| RM9.703 | 外部用户的整层平面作固定用例（#2060、#2613） | `todo` | 依赖 RM9.700、RM9.702 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-703) |
+| RM9.704 | 门洞里的墙没有报出来 | `todo` | 依赖 RM9.691 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-704) |
+| RM9.705 | 窗算给了隔墙另一边的房间 | `todo` | 依赖 RM9.691 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-705) |
+| RM9.706 | 外墙有浅台阶时，总尺寸少一截 | `todo` | 依赖 RM9.693 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-706) |
+| RM9.707 | 湿区有没有围合：弧墙的弦和厚墙的内侧面 | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-707) |
+| RM9.708 | `finish` 写回文件时保住每个字节 | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-708) |
+| RM9.709 | 自动布置的家具挡路、穿墙 | `todo` | 依赖 RM9.664 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-709) |
+| RM9.710 | 自动布置没放下时，理由要说对 | `todo` | 依赖 RM9.709 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-710) |
+| RM9.711 | 小数尺寸刚好相等时误判 | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-711) |
+| RM9.712 | 房间叫 `exterior`、`center`、`end` 时说不清改动 | `todo` | 依赖 RM9.683 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-712) |
+| RM9.713 | 门窗编号、尺寸数字和墙厚数字互相盖住 | `todo` | 依赖 RM4.1 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-713) |
+| RM9.714 | 图纸表格里的字跑出格子 | `todo` | 依赖 RM4.1 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-714) |
+| RM9.715 | 图纸边缘：比例尺、标题栏和长文字 | `todo` | 依赖 RM4.1 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-715) |
+| RM9.716 | PDF 里连续的空格，和一处文档 | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-716) |
+| RM9.717 | 托管 MCP 部署的说明余项（RM9.698） | `todo` | 依赖 RM9.698 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-717) |
 
 ## Closed cards (tombstones)
 
