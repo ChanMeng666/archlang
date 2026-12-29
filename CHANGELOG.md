@@ -45,6 +45,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   find its statement in **Source**, including inside a dashed demolition outline. At a
   crossing the first local wall on the clicked layer in drawing order wins.
 
+### Fixed
+
+- In the MCP viewer, long error messages and text shown for manual saving wrap in a
+  320 px frame so the copy button stays in reach. Wrapping leaves the copied text unchanged.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

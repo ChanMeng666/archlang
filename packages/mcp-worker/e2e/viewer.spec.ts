@@ -5,6 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import { expect, type Locator, test } from "@playwright/test";
+import { SOURCE_CAP_BYTES } from "../src/limits.js";
 import { callTool, type Host, openHost, payloadOf } from "./host.js";
 
 const sha = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
@@ -156,6 +157,39 @@ test("in text mode the same drag selects a label and leaves the view alone", asy
   await page.mouse.up();
   expect(await selected(h)).toContain("ivin");
   expect(await transform(h)).toBe(still);
+});
+
+test("errors and manual saves wrap in a 320 px card without changing copied text", async ({ page }) => {
+  const h = await openHost(page, { width: 320 });
+  const copy = h.viewer.getByRole("button", { name: "Copy as code" });
+  const expectWrapped = async (block: Locator, text: string) => {
+    await expect(block).toBeVisible();
+    expect(await block.textContent()).toBe(text);
+    expect(await block.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    await expect(copy).toBeVisible();
+    const { width, viewport, right } = await copy.evaluate((button) => {
+      const root = document.documentElement;
+      return { width: root.scrollWidth, viewport: root.clientWidth, right: button.getBoundingClientRect().right };
+    });
+    expect(width).toBe(viewport);
+    expect(right).toBeLessThanOrEqual(viewport - 12);
+  };
+
+  const prefix = PLAN + "#é  ";
+  const source = prefix + "x".repeat(SOURCE_CAP_BYTES - Buffer.byteLength(prefix));
+  expect((await h.show({ source })).ok).toBe(true);
+  await h.viewer.getByRole("button", { name: "Show .arch original to save by hand" }).click();
+  await expectWrapped(h.viewer.locator("#manual-text"), source);
+  expect(await selected(h)).toBe(source);
+
+  // Both the JSON hash and the unknown statement in the diagnostic are unbroken tokens.
+  const bad = `plan "D" { ${"x".repeat(80)} }`;
+  const result = await h.show({ source: bad });
+  expect(result.ok).toBe(false);
+  await expectWrapped(h.viewer.locator("#fallback"), JSON.stringify(result, null, 2));
+  await copy.click();
+  await expect(h.viewer.locator("#note")).toContainText("the source is selected below");
+  expect(await selected(h)).toBe(bad);
 });
 
 test("Copy Plan JSON gives the text whose SHA-256 the result carries, though the host reordered the keys", async ({
