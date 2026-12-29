@@ -50,6 +50,9 @@ it("recovers the hall, six-corner kitchen and optional bath, leaving the endpoin
   const two = describe(survey.replace("room id=bad", "# room id=bad"));
   expect(two.rooms.map((r) => r.id)).toEqual(["flur", "kueche"]);
   expect(two.totals).toMatchObject({ floor_area_m2: 45.39, net_floor_area_m2: 36.01 });
+});
+
+it("distinguishes the original report from the corrected 10 mm strip", () => {
   const original = twin
     .replace("at (360,360) size 4265x2300", "at (710,710) size 3820x1860")
     .replace(

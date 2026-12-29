@@ -153,8 +153,10 @@ it("catches a dependency even during expansion, and never feeds an inferred datu
   expect(compile(plan(`${prior}\n${one}\n${wall}\ndoor on top at a.cx width 800`)).errors).toEqual([]);
 });
 
-it("tracks walls and the actual seed expression through rename, diff, locks and edit refusal", () => {
-  const src = plan(`let px = 1000\n${shell}\n${split}\n${one.replace("1000", "px")}\n${two}`);
+const pair = plan(`let px = 1000\n${shell}\n${split}\n${one.replace("1000", "px")}\n${two}`);
+
+it("tracks walls and the actual seed expression through rename and edit refusal", () => {
+  const src = pair;
   const d = describe(src, { facts: ["depends"] });
   expect(d.depends?.elements.find((e) => e.id === "a")).toMatchObject({
     on: ["exterior_3", "exterior_4", "mid", "top"],
@@ -171,6 +173,10 @@ it("tracks walls and the actual seed expression through rename, diff, locks and 
     written: false,
     reason: "unsupported-shape",
   });
+});
+
+it("changes both locks on a wall move and neither when the point stays inside", () => {
+  const src = pair;
   const moved = src.replaceAll("3000", "3100");
   expect(diffPlans(src, moved).rooms).toMatchObject([
     { id: "a", change: "resized", areaAfterM2: 12.4 },

@@ -556,9 +556,8 @@ function rules(): [string, string][] {
     ["wall-vertex", `point | wall-arc`],
     ["wall-arc", `"arc" ws point ws "radius" ws expr ( rws arc-dir )? ( rws "major" )?`],
     ["arc-dir", `"cw" | "ccw"`],
-    // Two shapes: the rectangle (`at`/relational + `size`) and the explicit RING
-    // (`polygon` + >=3 points, no `size`). Both take the same trailing clauses, in any order;
-    // the rectangle's `size` is one of them, once.
+    // Only a rectangle takes a size. A point, polygon and circle share
+    // the remaining tail. Keep the room request on one line through at.
     [
       "room-stmt",
       `"room" ( rws id-opt ( room-rect | room-poly room-tail | room-circle room-tail ) | blank ( "id" ws "=" ws ident blank )? room-seed room-tail )`,

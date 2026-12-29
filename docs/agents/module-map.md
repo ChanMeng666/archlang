@@ -946,6 +946,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `side-tables.ts` | What one resolution keeps beside its {@link ResolvedPlan}, never on it: the frozen datum tables, the `place`d instances' bodies, the evaluation steps spent and the keep state. Each is a `WeakMap` keyed by the IR object (or, for a wall's… | none |
 | `silent-accepts.ts` | Warnings for what the resolver used to accept without a word (product-roadmap RM1.4): a length that reads as metres (`W_LENGTH_IN_METRES`) and a written size, vertex or door or window position that `grid` moved (`W_GRID_SNAPPED`); and a… | charges the step meter |
 | `types.ts` | The resolved IR's types: every `R*` element interface, {@link ResolvedElement}, {@link ResolvedPlan}, and what a resolution returns ({@link ResolvedLevel}, {@link PlanResolution}). | none |
+| `wall-rooms.ts` | Resolve the room requests of one storey. Each group claims its local floors in one subdivision, after its walls but before its openings. Recheck placed rooms against the final standing bands. Only the optional measurement path imports the… | charges the step meter; Prepay the entry, wall and claim lists, each copied point and |
 
 ## `src/lint/`
 

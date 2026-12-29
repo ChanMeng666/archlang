@@ -65,6 +65,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+- Give each room a point with `room id=hall from walls at (1000,1000)`.
+  ArchLang finds its outline between horizontal and vertical walls. If two
+  points share one floor, it marks both so you can check for a missing divider.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
