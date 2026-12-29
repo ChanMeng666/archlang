@@ -547,4 +547,26 @@ describe("source imports after -o moves the entry file (RM9.739)", () => {
       }
     }
   });
+
+  it("checks the import that fix discovers only after correcting impor", async () => {
+    const source = entry.replace("import ", "impor ");
+    const cwd = project(source);
+    writeFileSync(join(cwd, "out/a.arch"), other);
+    const args = ["fix", "main.arch", "-o", target, "--json"];
+    for (const flags of [["--dry-run"], []]) {
+      const r = await runArch([...args, ...flags], { cwd });
+      expect(r.status).toBe(2);
+      const report = JSON.parse(r.stdout);
+      expect(report).toMatchObject({ ok: false, wrote: false, reason: "import-changed" });
+      expect(report.error).toContain(join(cwd, "out/a.arch"));
+      expect(existsSync(join(cwd, target))).toBe(false);
+    }
+    writeFileSync(join(cwd, "out/a.arch"), wall);
+    const accepted = await runArch(args, { cwd });
+    expect(accepted.status).toBe(0);
+    expect(readFileSync(join(cwd, target), "utf8")).toBe(entry);
+    const after = await runArch(["describe", target, "--json"], { cwd });
+    expect(after.status).toBe(0);
+    expect(JSON.parse(after.stdout).bbox.w).toBe(5000);
+  });
 });

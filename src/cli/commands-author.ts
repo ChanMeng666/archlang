@@ -288,8 +288,8 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   if ("code" in read) return read.code;
   const { source } = read;
 
-  const world = writeBackWorld(io, args, input, read);
-  if (Object.hasOwn(args, "refactor")) return fixRefactor(args, io, input, read, world);
+  if (Object.hasOwn(args, "refactor")) return fixRefactor(args, io, input, read, writeBackWorld(io, args, input, read));
+  const world = makeNodeWorld(baseDirOf(io, input));
   const maxApplicability = args.unsafe ? ("maybe-incorrect" as const) : ("machine-applicable" as const);
   const MAX_PASSES = 4;
 
@@ -334,10 +334,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   const declined = new Map<FixSuggestion, string>();
 
   for (let pass = 0; pass < MAX_PASSES; pass++) {
-    const compiled = compilePass(current);
-    const stop = world.checkImports();
-    if (stop !== undefined) return stop;
-    const diagnostics = diagsOf(current, compiled);
+    const diagnostics = diagsOf(current);
     lastDiags = diagnostics;
     const fixes: FixSuggestion[] = [];
     const codeOf = new Map<FixSuggestion, string | undefined>();
@@ -395,7 +392,16 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
 
   // Residue: distinct codes of remaining problems the loop could not clear (errors,
   // or diagnostics that still carry a fix it declined to auto-apply).
-  const finalDiags = applied.length ? diagsOf(current) : lastDiags;
+  // A fix can introduce a new import (e.g. correcting `impor`). Pair the reads
+  // of the accepted text only, including for a preview, before any backup.
+  let finalDiags = lastDiags;
+  if (current !== source) {
+    const output = writeBackWorld(io, args, input, read);
+    const compiled = compile(current, { noCache: true, world: output });
+    const stop = output.checkImports();
+    if (stop !== undefined) return stop;
+    finalDiags = diagsOf(current, compiled);
+  }
   const unfixedWarnings = applied.length
     ? []
     : explainUnfixed(finalDiags, { declined, unsafe: !!args.unsafe, stopReason });
