@@ -256,8 +256,8 @@ function axisCells(v: number, cell: number, n: number): [number, number] {
  * away from it and a thick host puts every free cell out of a tolerance-sized reach.
  * A rectangle starts its inward walk at the face when the centreline is too far
  * from the edge to tell which way to walk. The polygon branch is a bounded ring
- * scan, and at `tol` alone it gave up 200 mm
- * short of a 1200 mm drum's floor. Widening a bound that is only consulted when the
+ * scan, and at `tol` alone it gave up 200 mm short of a 1200 mm drum's floor.
+ * Widening a bound that is only consulted when the
  * narrower one found NOTHING is strictly additive: every seed that already resolved
  * resolves to the same cells, because the scan is by increasing ring.
  */

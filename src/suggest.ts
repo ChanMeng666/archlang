@@ -53,7 +53,7 @@ import { openRunsStop } from "./analyze/storey-walk.js";
 import { perimeterReach } from "./analyze/edge-cover.js";
 import { openingOnEdge, windowServesRoom } from "./analyze/connector-checks.js";
 import { isLivingOrDining } from "./analyze/nav-grid.js";
-import { nameOrId } from "./element-name.js";
+import { echoName, nameOrId } from "./element-name.js";
 
 /** One concrete statement that would resolve a suggested fault, with a reason. */
 export interface SuggestionCandidate {
@@ -130,19 +130,33 @@ function segOnEdge(s: WallSegment, e: Edge, tol: number): { lo: number; hi: numb
   return hi - lo > 0 ? { lo, hi } : null;
 }
 
+interface EdgeHost {
+  wall: RWall;
+  covered: number;
+  segment: WallSegment;
+}
+
 /** The wall covering the most of edge `e` (its id, category, and covered length),
  *  deterministic: max coverage, ties broken by wall id. Null when no wall lies on it. */
-function hostWallForEdge(e: Edge, walls: RWall[], tol: number): { wall: RWall; covered: number } | null {
-  let best: { wall: RWall; covered: number } | null = null;
+function hostWallForEdge(e: Edge, walls: RWall[], tol: number): EdgeHost | null {
+  let best: EdgeHost | null = null;
   for (const w of walls) {
     let covered = 0;
+    let longest = 0;
+    let segment: WallSegment | undefined;
     for (const s of segmentsOfWall(w)) {
       const on = segOnEdge(s, e, tol);
-      if (on) covered += on.hi - on.lo;
+      if (!on) continue;
+      const span = on.hi - on.lo;
+      covered += span;
+      if (span > longest) {
+        longest = span;
+        segment = s;
+      }
     }
-    if (covered <= 0) continue;
+    if (!segment) continue;
     if (!best || covered > best.covered + 1e-6 || (Math.abs(covered - best.covered) <= 1e-6 && w.id < best.wall.id)) {
-      best = { wall: w, covered };
+      best = { wall: w, covered, segment };
     }
   }
   return best;
@@ -508,8 +522,8 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
   };
   // The runs of a room's outside edge where a door would open onto ground closed off from the street
   // (RM1.3e), as blocked as a run furniture stands on. A door reaches half its width either way.
-  const closedRuns = (room: RRoom, e: Edge, wall: RWall): Array<[number, number]> =>
-    closedAlongEdge(ground, roomBox(room), edgePoint(e, e.lo), edgePoint(e, e.hi), wall.thickness).map((r) => [
+  const closedRuns = (room: RRoom, e: Edge, segment: WallSegment): Array<[number, number]> =>
+    closedAlongEdge(ground, roomBox(room), edgePoint(e, e.lo), edgePoint(e, e.hi), segment, tol).map((r) => [
       e.lo + r.from,
       e.lo + r.to,
     ]);
@@ -533,7 +547,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
     const rest: Array<RawCandidate & { roomId: string }> = [];
     for (const room of rectRooms) {
       const rect = rectOf(room);
-      const label = nameOrId(room);
+      const label = echoName(nameOrId(room));
       const bucket = !isBedroom(room) && !isWetRoom(room) ? suitable : rest;
       for (const e of edgesOf(rect)) {
         const host = hostWallForEdge(e, walls, tol);
@@ -542,7 +556,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
         const blocked = [
           ...blockedRuns(e, connectors, tol),
           ...furnitureBlockedRuns(e, rect, furniture),
-          ...closedRuns(room, e, host.wall),
+          ...closedRuns(room, e, host.segment),
         ];
         const free = longestFreeRun(e.lo, e.hi, blocked);
         if (!free || free.len < DOOR_WIDTH) continue;
@@ -579,7 +593,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
 
   for (const room of rectRooms) {
     const rect = rectOf(room);
-    const label = nameOrId(room);
+    const label = echoName(nameOrId(room));
     const node = access.rooms.find((r) => r.id === room.id);
 
     // ---- W_ROOM_UNREACHABLE: a room with no path back to the entrance ----
@@ -610,7 +624,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
         const blocked = [
           ...blockedRuns(e, connectors, tol),
           ...furnitureBlockedRuns(e, rect, furniture),
-          ...(isExteriorEdge ? closedRuns(room, e, host.wall) : []),
+          ...(isExteriorEdge ? closedRuns(room, e, host.segment) : []),
         ];
         const runs: Array<{ to: string | null; lo: number; hi: number }> = isExteriorEdge
           ? [{ to: null, lo: e.lo, hi: e.hi }]
@@ -724,7 +738,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
     for (const room of rectRooms) {
       if (!viaBedroom.has(room.id)) continue;
       const rect = rectOf(room);
-      const label = nameOrId(room);
+      const label = echoName(nameOrId(room));
       const preferred: RawCandidate[] = [];
       const fallback: RawCandidate[] = [];
       for (const e of edgesOf(rect)) {
@@ -737,7 +751,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
         const blocked = [
           ...blockedRuns(e, connectors, tol),
           ...furnitureBlockedRuns(e, rect, furniture),
-          ...(goodNeighbour ? [] : closedRuns(room, e, host.wall)),
+          ...(goodNeighbour ? [] : closedRuns(room, e, host.segment)),
         ];
         const free = longestFreeRun(e.lo, e.hi, blocked);
         if (!free || free.len < DOOR_WIDTH) continue;

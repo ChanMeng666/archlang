@@ -209,7 +209,7 @@ function exteriorRun(ctx: LintContext, id: string, tol: number): { mm: number; c
       const d = distPointToSegment(m, s.a, s.b);
       if (d < near) [host, near] = [s, d];
     }
-    const out = closedAlongEdge(ground, box, a, b, host.thickness);
+    const out = closedAlongEdge(ground, box, a, b, host, tol);
     for (const r of out) closed.add(r.key);
     return out;
   };

@@ -148,7 +148,7 @@ suite("openings in a thick wall", () => {
   it.each([
     [BED, "W_BEDROOM_NO_WINDOW", "window on s at 20% width 1200"],
     [BED.replace("door on", "window on"), "W_NO_ENTRANCE", "door on s at 20% width 900"],
-  ])("keeps the existing opening clear when fixing a plan with an opening (%#)", (src, code, statement) => {
+  ])("keeps a new opening clear of its neighbour (%#)", (src, code, statement) => {
     expect(diagnostics(src).some((d) => d.code === code)).toBe(true);
     const candidates = suggestTopology(src).find((s) => s.code === code)?.candidates;
     // The middle metre plus 100 mm on each side leaves [0,2400] and [3600,6000].
@@ -169,6 +169,34 @@ suite("openings in a thick wall", () => {
     expect(diagnostics(src.replace("  room", `  ${door}\n  room`)).map((d) => d.code)).not.toContain("W_NO_ENTRANCE");
     expect(suggestTopology(src.replace("(0,300)", "(0,501)"))).toEqual([]);
     expect(suggestTopology(src.replace("(6000,0)", "(3000,0)"))).toEqual([]);
+  });
+
+  it("never sends an entrance into the courtyard on the far side of the wall", () => {
+    const shell = "wall id=s exterior thickness 600 { (0,0) (8000,0) (8000,4000) (0,4000) close }";
+    const court =
+      "wall exterior thickness 200 { (4000,0) (4000,-3000) (11000,-3000) (11000,7000) (4000,7000) (4000,4000) }";
+    const src = STREET.replace("wall id=s exterior thickness 600 { (0,0) (8000,0) }", `${shell}\n  ${court}`)
+      .replace("(0,300) size 4000x3700", "(300,300) size 3700x3400")
+      .replace("(4000,300) size 4000x3700", "(4000,300) size 3700x3400");
+    const advice = diagnostics(src).find((d) => d.code === "W_ENTRANCE_INTO_PRIVATE");
+    expect(advice?.hints?.[0]).toContain("Put an entrance hall");
+    expect(diagnostics(src.replace("(2000,0)", "(6000,0)")).map((d) => d.code)).toContain("W_NO_ENTRANCE");
+
+    const closed = `plan "Island" {
+  ${shell}
+  wall exterior thickness 200 { (-4000,-3000) (11000,-3000) (11000,8000) (-4000,8000) close }
+  room id=b at (300,300) size 7400x3400 label "卫生间" uses wc
+}`;
+    expect(diagnostics(closed).map((d) => d.code)).toContain("W_NO_ENTRANCE");
+    expect(suggestTopology(closed)).toEqual([]);
+  });
+
+  it("bounds the room name quoted in advice without shortening a pasteable statement", () => {
+    const src = BED.replace("uses bedroom", `label "${"字".repeat(60_000)}" uses bedroom`);
+    expect(compile(src).errors).toEqual([]);
+    const suggestions = suggestTopology(src);
+    expect(suggestions[0]?.candidates[0]?.insertText).toBe("window on s at 20% width 1200");
+    expect(JSON.stringify(suggestions).length).toBeLessThan(1000);
   });
 
   it("keeps the bed's head away from a window on the face of the longest wall", () => {

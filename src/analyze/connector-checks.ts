@@ -8,7 +8,6 @@ import type { RoomBox } from "./rooms.js";
 import { pathLengthInRoom, alongHost, connectorFaces, connectorConnection, isOnHost } from "./connectors.js";
 import type { AccessConnector } from "./connectors.js";
 import { arcWindowRoom, openingContact, roomsAtOpening } from "./connector-facts.js";
-
 import { perimeterReach } from "./edge-cover.js";
 
 export { activeLeafWidth } from "../opening-junctions.js";
