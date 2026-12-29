@@ -122,3 +122,46 @@ opening id=d on w at ${x} width ${width}
 it("checks the sole end contact before treating a missed probe as outside", () => {
   check(end(800).replace("partition", "exterior"), "door", ["a", "b"], 3100);
 });
+
+const advice = (src: string) => lint(src).find((d) => d.code === "W_HABITABLE_NO_WINDOW")?.hints?.[0];
+
+it.each([100, 399, 400, 800, 1000, 1081, 1082, 1100, 1200])("rejects a wall ending 300 mm short at %i mm", (t) => {
+  for (const window of ["", "window id=x on w at 5850 width 300"]) {
+    const src = `plan "End" {
+${wall(t)}
+room id=a at (6300,0) size 4000x1800 uses living
+${window}
+}`;
+    expect(compile(src).errors).toEqual([]);
+    expect(advice(src)).toContain("No `exterior` wall");
+    if (window) expect(describe(src).windows[0]!.room).toBeNull();
+  }
+});
+
+it("suggests only the wall the room can take a window on", () => {
+  const body = `${wall(1200)}
+wall id=along exterior thickness 1200 { (6300,2400) (10300,2400) }
+room id=a at (6300,0) size 4000x1800 uses living`;
+  const hint = advice(`plan "Hint" {\n${body}\n}`);
+  expect(hint).toContain("Add a `window` on wall `along`");
+  const id = hint!.split("`")[3];
+  for (const at of [1500, 2500]) {
+    const fixed = `plan "Hint" {\n${body}\nwindow on ${id} at ${at} width 900\n}`;
+    expect(compile(fixed).errors).toEqual([]);
+    expect(describe(fixed).windows[0]!.room).toBe("a");
+    expect(advice(fixed)).toBeUndefined();
+  }
+});
+
+it("checks either end of a straight or curved run, including the arc angle wrap", () => {
+  for (const run of ["(0,3000) (6000,3000)", "(6000,3000) (0,3000)", "(6000,3000) arc (0,3000) radius 3000"]) {
+    for (const x of [-4201, 6201]) {
+      const src = `plan "End" {
+wall id=w exterior thickness 1200 { ${run} }
+room id=a at (${x},3000) size 4000x1800 uses living
+}`;
+      expect(compile(src).errors).toEqual([]);
+      expect(advice(src), src).toContain("No `exterior` wall");
+    }
+  }
+});
