@@ -216,8 +216,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same 12.51 m² schedule row and total.
 - When a courtyard lacks full coverage, `walls from rooms` now identifies an overlapping
   outdoor surface excluded for a slanted edge and explains how to cover the hole.
-### Fixed
-
 - Fixed decimal rounding errors that could make `open between` reject a full-width opening
   or leave a wall beside it. Reversing the two room names keeps the same opening, including
   for automatic dimensions and windows beside it. Both `wall … between` and `walls from rooms`
