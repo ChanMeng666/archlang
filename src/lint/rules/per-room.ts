@@ -10,8 +10,7 @@
  * are off, ask for no access graph and file no skip, so default `lint()` is byte-identical.
  */
 
-import { onPerimeter } from "../../analyze/room-index.js";
-import { openingContact } from "../../analyze/connector-facts.js";
+import { onPerimeter, openingContact } from "../../analyze/connector-facts.js";
 import { EXTERIOR_NODE, pointInRoomBox, roomAreaMm2 } from "../../analyze.js";
 import { largestPerimeterGapEdges } from "../../analyze/edge-cover.js";
 import { rectOf } from "../../analyze/size-rect.js";

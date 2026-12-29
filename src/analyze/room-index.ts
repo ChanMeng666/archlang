@@ -1,8 +1,7 @@
 /** Source-ordered candidates for the room and doorway checks. The caller still tests the shape. */
 import type { Point } from "../ast.js";
 import { boxesMeet, type GridBox, GridIndex } from "../geometry/grid-index.js";
-import { alongHost, type AccessConnector, JAMB_PROBE_INSET_MM, openingReach } from "./connectors.js";
-import { openingContact } from "./connector-facts.js";
+import { alongHost, type AccessConnector, JAMB_PROBE_INSET_MM } from "./connectors.js";
 import type { RoomBox } from "./rooms.js";
 
 /**
@@ -42,7 +41,7 @@ export const boundsOfRoom = ({ x, y, w, h }: RoomBox, pad = 0): GridBox => ({
   maxY: y + h + pad,
 });
 
-const around = ({ x, y }: Point, d: number): GridBox => ({
+export const around = ({ x, y }: Point, d: number): GridBox => ({
   minX: x - d,
   minY: y - d,
   maxX: x + d,
@@ -50,36 +49,12 @@ const around = ({ x, y }: Point, d: number): GridBox => ({
 });
 
 /** Preserve both source order and the box identities used by openingFacePoint. */
-function roomCandidates(rooms: Map<string, RoomBox>) {
+export function roomCandidates(rooms: Map<string, RoomBox>) {
   const entries = [...rooms];
   const near = nearby(entries.map(([, b]) => boundsOfRoom(b)));
   return (q: GridBox) => {
     const ids = near(q);
     return ids.length === rooms.size ? rooms : new Map(ids.map((i) => entries[i]!));
-  };
-}
-
-/**
- * A centre can reach a wall face beyond the ordinary edge tolerance. Use the
- * same envelope for the opening search and for both first-floor probes, with
- * one millimetre of slack at closed boundaries. Only openingContact decides.
- */
-export function onPerimeter<T extends { el: Pick<AccessConnector, "at" | "host"> }>(
-  links: T[],
-  rooms: Map<string, RoomBox>,
-  tol: number,
-) {
-  const ranges = links.map(({ el }) => around(el.at, Math.max(0, openingReach(el, tol)) + 1));
-  const near = nearby(ranges);
-  let floors: ReturnType<typeof roomCandidates> | undefined;
-  return (box: RoomBox) => {
-    const hits: { link: T; at: Point }[] = [];
-    for (const i of near(boundsOfRoom(box))) {
-      const link = links[i]!;
-      const at = openingContact(link.el, box, rooms, tol, () => (floors ??= roomCandidates(rooms))(ranges[i]!));
-      if (at) hits.push({ link, at });
-    }
-    return hits;
   };
 }
 

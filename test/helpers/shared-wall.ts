@@ -1,13 +1,14 @@
 /** RM9.688. Paper and scale keep the lettering at one size as the wall grows.
  *  Two metres square keeps the grid small and sits exactly on the area floor. */
-export function sharedWall(n: number, width = 650, living = false): string {
+export function sharedWall(n: number, width = 650, living = false, thickness = 200): string {
+  const y = thickness === 200 ? 0 : thickness / 2;
   return `plan "Row" {
   units mm
   paper A0 landscape
   scale 1:20
-  wall id=w exterior thickness 200 { (0,0) (${2000 * n},0) }
+  wall id=w exterior thickness ${thickness} { (0,0) (${2000 * n},0) }
   for i in 0..${n} {
-    room at (2000*i,0) size 2000x2000${living ? " uses living" : ""}
+    room at (2000*i,${y}) size 2000x2000${living ? " uses living" : ""}
     door at (2000*i+1000,0) width ${width} wall w
   }
 }`;

@@ -1,14 +1,58 @@
 /** Bounded work on one wall with a door into each room (RM9.688). */
 import { expect, it, vi } from "vitest";
+import type { GridBox } from "../src/geometry/grid-index.js";
 import { sharedWall } from "./helpers/shared-wall.js";
 
 // Count the rooms supplied to the real connector predicate, the perimeter tests,
 // label box tests, access edge reads, swing pairs and cells supplied to widest-path searches.
-const reads = { room: 0, perimeter: 0, label: 0, edge: 0, leaf: 0, cells: 0 };
+const reads = { room: 0, perimeter: 0, floor: 0, label: 0, edge: 0, leaf: 0, cells: 0, grid: 0, hits: 0, boxes: 0 };
+
+// Follow queryBox into the real grid. Charge the cell range (or the sparse walk's
+// own read count) and every bucket entry, including repeats before de-duplication.
+vi.mock("../src/geometry/grid-index.js", async (original) => {
+  const real = await original<typeof import("../src/geometry/grid-index.js")>();
+  return {
+    ...real,
+    boxesMeet: (a: GridBox, b: GridBox) => {
+      reads.boxes++;
+      return real.boxesMeet(a, b);
+    },
+    GridIndex: class<T> extends real.GridIndex<T> {
+      private counting = false;
+      override queryBox(box: GridBox): T[] {
+        this.counting = true;
+        try {
+          return super.queryBox(box);
+        } finally {
+          this.counting = false;
+        }
+      }
+      override forEach(box: GridBox, visit: (item: T) => void, pay?: (n: number) => void) {
+        if (!this.counting) return super.forEach(box, visit, pay);
+        if (!this.takesFallback(box)) reads.grid += this.rangeCells(box);
+        super.forEach(
+          box,
+          (item) => {
+            reads.hits++;
+            visit(item);
+          },
+          (n) => {
+            reads.grid += n;
+            pay?.(n);
+          },
+        );
+      }
+    },
+  };
+});
 vi.mock("../src/analyze/connectors.js", async (original) => {
   const real = await original<typeof import("../src/analyze/connectors.js")>();
   return {
     ...real,
+    openingFloors: (...args: Parameters<typeof real.openingFloors>) => {
+      reads.floor += args[1].size;
+      return real.openingFloors(...args);
+    },
     connectorConnection: (...args: Parameters<typeof real.connectorConnection>) => {
       reads.room += args[1].size;
       return real.connectorConnection(...args);
@@ -100,9 +144,9 @@ it("counts both kinds of contact when leaves and a label actually overlap", () =
   expect(reads.label).toBeGreaterThan(0);
 });
 
-function measure(n: number) {
+function measure(n: number, thickness: number) {
   resetReads();
-  const { steps, value } = countAnalysisSteps(() => lint(sharedWall(n)));
+  const { steps, value } = countAnalysisSteps(() => lint(sharedWall(n, 650, false, thickness)));
   const paths = value.filter((d) => d.code === "W_PATH_TOO_NARROW");
   expect(paths).toHaveLength(n);
   expect(paths.every((d) => d.message.includes("the bottleneck is the door from outside"))).toBe(true);
@@ -111,6 +155,10 @@ function measure(n: number) {
   expect(value).toHaveLength(3 * n - 1);
   expect(reads.room).toBeGreaterThanOrEqual(n);
   expect(reads.perimeter).toBeGreaterThanOrEqual(n);
+  expect(reads.grid).toBeGreaterThanOrEqual(n);
+  expect(reads.hits).toBeGreaterThanOrEqual(n);
+  expect(reads.boxes).toBeGreaterThanOrEqual(n);
+  if (thickness === 720) expect(reads.floor).toBeGreaterThanOrEqual(n);
   expect(reads.edge).toBeGreaterThanOrEqual(n);
   expect(reads.cells).toBeGreaterThan(n);
   expect(reads.leaf).toBe(0);
@@ -119,12 +167,13 @@ function measure(n: number) {
 }
 
 // Costs for each distinct input are collected once, also when a single pair runs alone.
-const readings = new Map<number, ReturnType<typeof measure>>();
-function reading(n: number) {
-  let r = readings.get(n);
+const readings = new Map<string, ReturnType<typeof measure>>();
+function reading(n: number, thickness: number) {
+  const key = `${thickness}/${n}`;
+  let r = readings.get(key);
   if (!r) {
-    r = measure(n);
-    readings.set(n, r);
+    r = measure(n, thickness);
+    readings.set(key, r);
   }
   return r;
 }
@@ -133,15 +182,19 @@ function reading(n: number) {
 // earlier rooms still determine where a budget cuts off. Pin those separately.
 // Each case adds just one row when the whole table runs.
 it.each([
-  [50, 8392],
-  [100, 18967],
-  [200, 46657],
-  [400, 130816],
-] as const)("%i rooms keep the old charge and bound each read count", (n, expected) => {
-  const current = reading(n);
+  [50, 200, 8392],
+  [100, 200, 18967],
+  [200, 200, 46657],
+  [400, 200, 130816],
+  [50, 720, 8113],
+  [100, 720, 18401],
+  [200, 720, 45514],
+  [400, 720, 128558],
+] as const)("%i rooms on a %i mm wall keep the charge and bound each read count", (n, thickness, expected) => {
+  const current = reading(n, thickness);
   expect(current.steps).toBe(expected);
   if (n === 50) return;
-  const previous = reading(n / 2);
+  const previous = reading(n / 2, thickness);
   for (const k of Object.keys(reads) as (keyof typeof reads)[]) {
     expect(current.counts[k], k).toBeLessThanOrEqual(2.3 * previous.counts[k]);
   }

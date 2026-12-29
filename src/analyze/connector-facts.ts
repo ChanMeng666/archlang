@@ -6,7 +6,8 @@ import type { Point } from "../ast.js";
 import { distPointToWallSegment, type WallSegment } from "../geometry.js";
 import type { RoomBox } from "./rooms.js";
 import { pointInRoomBox, pointOnRoomEdge } from "./rooms.js";
-import { connectorFaces, openingFloors, roomOfFace, type AccessConnector } from "./connectors.js";
+import { connectorFaces, openingFloors, openingReach, roomOfFace, type AccessConnector } from "./connectors.js";
+import { around, boundsOfRoom, nearby, roomCandidates } from "./room-index.js";
 
 /** Do the open segments p1–p2 and q1–q2 cross (a proper crossing, not a touch)? */
 function segmentsCross(p1: Point, p2: Point, q1: Point, q2: Point): boolean {
@@ -126,6 +127,29 @@ export function openingFacePoint(
     floors.set(c, cached);
   }
   return cached.hits.find((h) => h.box === box)?.point;
+}
+
+/**
+ * A centre can reach a wall face beyond the ordinary edge tolerance. Use the
+ * same envelope for the opening search and for both first-floor probes, with
+ * one millimetre of slack at closed boundaries. Only openingContact decides.
+ */
+export function onPerimeter<T extends { el: HostedPoint }>(links: T[], rooms: Map<string, RoomBox>, tol: number) {
+  const ranges = links.map(({ el }) => around(el.at, Math.max(0, openingReach(el, tol)) + 1));
+  const near = nearby(ranges);
+  let floors: ReturnType<typeof roomCandidates> | undefined;
+  return (box: RoomBox) => {
+    const hits: { link: T; at: Point }[] = [];
+    for (const i of near(boundsOfRoom(box))) {
+      const link = links[i]!;
+      const at = openingContact(link.el, box, rooms, tol, () => {
+        floors ??= roomCandidates(rooms);
+        return floors(ranges[i]!);
+      });
+      if (at) hits.push({ link, at });
+    }
+    return hits;
+  };
 }
 
 /** The original edge contacts and the rooms reached at a wall face, both in source order. */
