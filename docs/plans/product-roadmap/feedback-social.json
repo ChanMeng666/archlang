@@ -1,38 +1,36 @@
 {
   "schema": "archlang-social-feedback-watermark/1",
-  "reviewed_on": "2026-12-22",
+  "reviewed_on": "2026-12-29",
   "ledger": {
     "repo": "ChanMeng666/chanmeng-social-ledger (private)",
-    "commit": "5631dacf0f535fd8ecdbfb7a59cf151cf3dc84d3",
-    "scope": "public inbound messages whose thread has topic archlang, plus ledger feedback records linked to them; private channels as counts"
+    "commit": "6aff41fa998feefae565a6374d71a958eda987f2",
+    "scope": "Inbound messages in threads with topic archlang. Public messages by id, linked feedback records separately, private messages and records as counts only. A DM is always private."
   },
-  "released_version_checked": "1.74.1",
+  "released_version_checked": "1.83.0",
   "github_ledger": {
     "file": "docs/plans/product-roadmap/feedback.md",
-    "watermark": "2026-12-22T09:57:03Z",
+    "watermark": "2026-12-29T09:25:00Z",
     "note": "Items with decision github_ledger are threads on ChanMeng666/archlang and are tracked there, not here."
   },
   "how_to_find_unprocessed": [
-    "In the private ledger, list inbound messages (direction inbound) whose thread has topic archlang, outside ledger/messages-private/.",
-    "A public inbound message is unprocessed if its id is not in items[].id.",
-    "Also treat as unprocessed a reviewed id whose ledger text changed after ledger.commit (git diff in the ledger), and any ledger feedback record (ledger/feedback.jsonl) about ArchLang whose id is not in feedback_records[].id or excluded_feedback_records[].id. Skip records that cite a message in ledger/messages-private/: the next rule covers them.",
-    "Private channels: in the ledger, git diff from ledger.commit over ledger/messages-private/, ledger/threads.jsonl and ledger/feedback.jsonl. Unprocessed is every added or changed inbound message in a thread with topic archlang, every inbound message of a private thread that gained that topic, and every added or changed ArchLang feedback record that cites a private message. Here only raise the counts and ledger.commit, once public items are also done to that commit.",
-    "Dates without a time, or dates that are only approximate, can sort before the boundary although they were added later, so compare by id, not by date. The boundary is a summary only.",
-    "Do not rely on the ledger sync cursor; it can lag behind recorded messages.",
-    "GitHub threads on ChanMeng666/archlang: use the scan and watermark in feedback.md.",
-    "Give every new item a decision: new card (next free RM9 id in cards.md), existing card, or not actionable with a reason. Append it here and move the boundary in the same change.",
-    "This repository is public. Keep this file free of message text, and never write the id, date or name of a private message or of a feedback record that cites one: ids often contain a person's name."
+    "Select inbound messages in threads with topic archlang. Classify privacy before comparing ids. Always exclude kind=dm from public items, regardless of visibility, platform or storage location. Also exclude email, private channels, private threads and privately stored messages. Apply the same rule to any feedback record citing even one private message.",
+    "Compare the full public id set with items[].id, including late entries and newly tagged threads. Recheck edits to message bodies or notes since ledger.commit and investigate removals and changes in privacy. Dates can be approximate. Neither a platform boundary nor a sync cursor proves completeness.",
+    "Compare public ArchLang feedback records by id with feedback_records and excluded_feedback_records. Check changed records too. Split different requests from one message by record. These records are not extra messages.",
+    "In the private ledger, git diff from ledger.commit over ledger/messages-private/, ledger/threads.jsonl and ledger/feedback.jsonl. Privately compare added, edited and removed inbound messages, thread topic and privacy changes, and added or changed records since ledger.commit. Recount by channel and reconcile with private_channels.reviewed_messages and reviewed_feedback_records even if the net change is zero. Recheck every inbound message of a newly relevant thread.",
+    "Use github_ledger for ChanMeng666/archlang. Follow the independent scan and watermark in feedback.md. Other GitHub repositories are part of this review.",
+    "For each other public item, link an existing card, create a card after checking main and open PRs, or give a reason for no action. Count each inbound id once. Recompute counts and platform boundaries and update ledger.commit only after both public and private checks cover that commit.",
+    "Publish only public ids, posting dates, classifications, card references and short reasons. Never copy message text or identify private messages, people or records citing them. This holds for cards, pull requests and commit messages as well: no id, date or name of a private message. If only a summary survives, do not claim to reproduce the original."
   ],
   "boundary_by_platform": {
     "github_other_repos": {
-      "reviewed_count": 45,
-      "latest_posted_at": "2026-12-07T02:56:45Z",
-      "ids_at_latest_posted_at": ["github:QuantumNovice/awesome-civil-engineering#issuecomment-7470304056"]
+      "reviewed_count": 50,
+      "latest_posted_at": "2026-12-28T12:07:15Z",
+      "ids_at_latest_posted_at": ["github:MobinX/awesome-mcp-list#issuecomment-8149687821"]
     },
     "reddit": {
-      "reviewed_count": 64,
-      "latest_posted_at": "2026-12-19",
-      "ids_at_latest_posted_at": ["reddit:t1_19uauw0zumqhx"]
+      "reviewed_count": 75,
+      "latest_posted_at": "2026-12-28T06:01:00Z",
+      "ids_at_latest_posted_at": ["reddit:t1_19ush3xklwq81"]
     },
     "v2ex": {
       "reviewed_count": 2,
@@ -40,14 +38,14 @@
       "ids_at_latest_posted_at": ["v2ex:1237180"]
     },
     "x": {
-      "reviewed_count": 267,
-      "latest_posted_at": "2026-12-22T07:39:09Z",
-      "ids_at_latest_posted_at": ["x:2135278955712409738"]
+      "reviewed_count": 279,
+      "latest_posted_at": "2026-12-28T18:40:12Z",
+      "ids_at_latest_posted_at": ["x:2137619642374045785"]
     },
     "github_archlang": {
-      "reviewed_count": 99,
-      "latest_posted_at": "2026-12-20T21:33:29Z",
-      "ids_at_latest_posted_at": ["github:ChanMeng666/archlang#issuecomment-7894974826"]
+      "reviewed_count": 191,
+      "latest_posted_at": "2026-12-28T18:36:31Z",
+      "ids_at_latest_posted_at": ["github:ChanMeng666/archlang#2608"]
     },
     "hn": {
       "reviewed_count": 88,
@@ -55,14 +53,14 @@
       "ids_at_latest_posted_at": ["hn:50779093"]
     },
     "linkedin": {
-      "reviewed_count": 47,
-      "latest_posted_at": "2026-12-14T12:01:53Z",
-      "ids_at_latest_posted_at": ["linkedin:activity:7538211661418250240"]
+      "reviewed_count": 63,
+      "latest_posted_at": "2026-12-28T14:30:00Z",
+      "ids_at_latest_posted_at": ["linkedin:syn:2026-12-29-activity7540023179168100354:01"]
     },
     "forum": {
-      "reviewed_count": 4,
-      "latest_posted_at": "2026-12-09",
-      "ids_at_latest_posted_at": ["forum:syn:2026-12-10-producthunt-archlang-josip-lukacevic:01"]
+      "reviewed_count": 6,
+      "latest_posted_at": "2026-12-11",
+      "ids_at_latest_posted_at": ["forum:syn:2026-12-23-producthunt-rana-zain:02"]
     },
     "devto": {
       "reviewed_count": 1,
@@ -71,31 +69,34 @@
     }
   },
   "private_channels": {
-    "note": "Direct messages and email: counts only. Their ids, dates and people stay in the private ledger. Every inbound private message in a thread with topic archlang at ledger.commit is reviewed.",
+    "note": "Counts only. Includes every DM even where visibility or storage suggests public. Changed private messages were rechecked. No specific additional development task identified.",
     "reviewed_messages": {
-      "linkedin-dm": 31,
+      "linkedin-dm": 77,
+      "email": 17,
       "x-dm": 7,
-      "email": 13
+      "reddit": 1
     },
     "reviewed_feedback_records": 3,
     "decision": "not_actionable"
   },
   "counts": {
-    "inbound_items": 617,
+    "inbound_items": 755,
+    "private_inbound_items": 102,
+    "total_inbound_items": 857,
     "feedback_records": 80,
     "excluded_feedback_records": 1,
     "by_decision": {
-      "not_actionable": 485,
-      "github_ledger": 99,
-      "existing_card": 29,
-      "new_card": 4
+      "not_actionable": 519,
+      "github_ledger": 191,
+      "existing_card": 35,
+      "new_card": 10
     }
   },
   "cards_created": [
     {
       "card": "RM9.414",
       "title": "Design check: facts downstream Blender readers asked for in Plan JSON and describe()",
-      "status": "todo",
+      "status": "done",
       "sources": [
         "x:2135017631933689856",
         "x:2135048478778859660",
@@ -103,6 +104,47 @@
         "x:2135024808781832305",
         "fb-2026-12-21-3drwny-blender-gn-ir",
         "fb-2026-12-21-zeffii-sverchok-wall-buildup"
+      ],
+      "related_cards": ["RM9.540"],
+      "note": "Design check complete. Reading guide merged in #2415. No new export fields. Layered assemblies, leaf counts, frame depth and separate slabs await a demonstrable failure."
+    },
+    {
+      "card": "RM9.718",
+      "title": "客厅有推拉门，为什么仍报无窗",
+      "status": "todo",
+      "sources": ["x:2135722100853748153"],
+      "related_cards": ["RM9.528", "RM9.569"],
+      "related_evidence": ["x:2137386454074482823"]
+    },
+    {
+      "card": "RM9.719",
+      "title": "从安装页找到本机、自托管与托管 MCP 的实现",
+      "status": "todo",
+      "sources": [
+        "forum:syn:2026-12-23-producthunt-rana-zain:02",
+        "github:AlexMili/Awesome-MCP#issuecomment-7992233717"
+      ]
+    },
+    {
+      "card": "RM9.720",
+      "title": "第一次用演练场就能找到纯 PNG 下载",
+      "status": "todo",
+      "sources": ["x:2120806127726149762", "fb-2026-11-12-grandpacodes-png-export-hard-to-find"]
+    },
+    {
+      "card": "RM9.721",
+      "title": "需求里的地方说法会改变露台楼层或外廊覆盖吗",
+      "status": "todo",
+      "sources": ["x:2129976449570320617"],
+      "related_evidence": ["x:2129983443320901957"]
+    },
+    {
+      "card": "RM9.722",
+      "title": "斜列停车位与车道还缺哪些证据",
+      "status": "parked",
+      "sources": [
+        "linkedin:syn:2026-11-11-linkedin-dominic-seah:01",
+        "fb-2026-11-11-dominic-seah-car-park-angled-stalls"
       ]
     }
   ],
@@ -150,6 +192,13 @@
       "label": "N3",
       "decision": "context_only",
       "reason": "our_reply_to_blender_assets_post_no_request"
+    },
+    {
+      "id": "x:2137386454074482823",
+      "label": "O5",
+      "decision": "context_only",
+      "reason": "public_reply_on_glazed_door_original_kind_and_plan_unverified",
+      "cards": ["RM9.718"]
     }
   ],
   "feedback_records": [
@@ -334,14 +383,15 @@
     {
       "id": "fb-2026-11-11-dominic-seah-car-park-angled-stalls",
       "message_ids": ["linkedin:syn:2026-11-11-linkedin-dominic-seah:01"],
-      "decision": "not_actionable",
-      "reason": "angled_parking_stalls_single_request_answered_not_yet; no card without a second independent request"
+      "decision": "new_card",
+      "reason": "angled_stalls_and_aisles_parked_single_request_need_independent_second_and_checkable_plan",
+      "cards": ["RM9.722"]
     },
     {
       "id": "fb-2026-11-11-dominic-seah-jev-car-park",
       "message_ids": ["linkedin:syn:2026-11-11-linkedin-dominic-seah:01"],
       "decision": "not_actionable",
-      "reason": "angled_parking_stalls_single_request_answered_not_yet; no card without a second independent request"
+      "reason": "jev_integration_inquiry_only_no_development_request"
     },
     {
       "id": "fb-2026-11-12-dimensioned-plans-are-the-hard-part",
@@ -364,38 +414,44 @@
     {
       "id": "fb-2026-11-12-grandpacodes-edit-errors-no-auto-adjust",
       "message_ids": ["x:2120812502493573163"],
-      "decision": "not_actionable",
-      "reason": "expected_auto_adjust_after_edit; answered: edits are source edits, repair moves furniture only; layout solver parked UF.6"
+      "decision": "existing_card",
+      "reason": "source_edits_and_error_recovery_only_automatic_layout_reflow_parked",
+      "cards": ["UF.6", "AF13", "RM9.212"]
     },
     {
       "id": "fb-2026-11-12-grandpacodes-internal-walls",
       "message_ids": ["x:2120806127726149762"],
-      "decision": "not_actionable",
-      "reason": "model_output_quality_and_png_export_found_a_minute_later; answered"
+      "decision": "existing_card",
+      "reason": "W_BOUNDARY_NO_WALL_for_missing_partitions_original_plan_unverified",
+      "cards": ["PS2.4"]
     },
     {
       "id": "fb-2026-11-12-grandpacodes-playground-edit-errors",
       "message_ids": ["x:2120812502493573163"],
-      "decision": "not_actionable",
-      "reason": "expected_auto_adjust_after_edit; answered: edits are source edits, repair moves furniture only; layout solver parked UF.6"
+      "decision": "existing_card",
+      "reason": "playground_edit_error_recovery_only_no_automatic_layout_repair",
+      "cards": ["RM9.212", "AF13"]
     },
     {
       "id": "fb-2026-11-12-grandpacodes-png-export-hard-to-find",
       "message_ids": ["x:2120806127726149762"],
-      "decision": "not_actionable",
-      "reason": "model_output_quality_and_png_export_found_a_minute_later; answered"
+      "decision": "new_card",
+      "reason": "plain_png_download_discoverability_even_if_later_found",
+      "cards": ["RM9.720"]
     },
     {
       "id": "fb-2026-11-12-grandpacodes-walls-open",
       "message_ids": ["x:2120806127726149762"],
-      "decision": "not_actionable",
-      "reason": "model_output_quality_and_png_export_found_a_minute_later; answered"
+      "decision": "existing_card",
+      "reason": "W_BOUNDARY_NO_WALL_and_W_WET_ROOM_DOOR_cover_specific_cases_only_original_plan_unverified",
+      "cards": ["PS2.4", "PS2.6"]
     },
     {
       "id": "fb-2026-11-12-grandpacodes-wants-ai-to-adjust",
       "message_ids": ["x:2120812502493573163"],
-      "decision": "not_actionable",
-      "reason": "expected_auto_adjust_after_edit; answered: edits are source edits, repair moves furniture only; layout solver parked UF.6"
+      "decision": "existing_card",
+      "reason": "automatic_reflow_parked_source_editing_only",
+      "cards": ["UF.6", "AF13"]
     },
     {
       "id": "fb-2026-11-12-grandpacodes-works-with-cursor",
@@ -411,8 +467,9 @@
         "x:2121162601417810064",
         "x:2121886381660119122"
       ],
-      "decision": "not_actionable",
-      "reason": "discussion_about_logging_rejected_options_no_concrete_product_change"
+      "decision": "existing_card",
+      "reason": "rejected_options_partial_offline_review_and_comparison_no_persistent_product_log",
+      "cards": ["AF36", "AF37"]
     },
     {
       "id": "fb-2026-11-12-multi-storey-shared-cores",
@@ -429,8 +486,9 @@
     {
       "id": "fb-2026-11-12-stairs-landings-break-in-cursor",
       "message_ids": ["x:2120941083819380782"],
-      "decision": "not_actionable",
-      "reason": "stairs_with_landings_and_lofts_in_3d; answered; winders shipped 1.58, later stair cards ST.4 RM9.355"
+      "decision": "existing_card",
+      "reason": "winders_loft_headroom_and_next_flight_checks_original_case_unverified",
+      "cards": ["ST.4", "RM9.355", "RM9.226"]
     },
     {
       "id": "fb-2026-11-12-w2scott-just-an-image",
@@ -1670,8 +1728,9 @@
       "id": "linkedin:syn:2026-11-11-linkedin-dominic-seah:01",
       "platform": "linkedin",
       "posted_at": "2026-11-11T09:25:00Z",
-      "decision": "not_actionable",
-      "reason": "angled_parking_stalls_single_request_answered_not_yet; no card without a second independent request"
+      "decision": "new_card",
+      "reason": "angled_stalls_and_aisles_parked_single_request_need_independent_second_and_checkable_plan",
+      "cards": ["RM9.722"]
     },
     {
       "id": "x:2120472264445452561",
@@ -1796,15 +1855,17 @@
       "id": "x:2120800382813372558",
       "platform": "x",
       "posted_at": "2026-11-12T08:46:28Z",
-      "decision": "not_actionable",
-      "reason": "discussion_about_logging_rejected_options_no_concrete_product_change"
+      "decision": "existing_card",
+      "reason": "rejected_options_partial_offline_review_and_comparison_no_persistent_product_log",
+      "cards": ["AF36", "AF37"]
     },
     {
       "id": "x:2120806127726149762",
       "platform": "x",
       "posted_at": "2026-11-12T09:09:18Z",
-      "decision": "not_actionable",
-      "reason": "model_output_quality_and_png_export_found_a_minute_later; answered"
+      "decision": "new_card",
+      "reason": "png_download_hard_to_find_even_if_later_found_wall_reports_tracked_separately",
+      "cards": ["RM9.720"]
     },
     {
       "id": "x:2120806499337302394",
@@ -1817,8 +1878,9 @@
       "id": "x:2120812502493573163",
       "platform": "x",
       "posted_at": "2026-11-12T09:34:38Z",
-      "decision": "not_actionable",
-      "reason": "expected_auto_adjust_after_edit; answered: edits are source edits, repair moves furniture only; layout solver parked UF.6"
+      "decision": "existing_card",
+      "reason": "source_edits_and_error_recovery_only_automatic_layout_reflow_parked",
+      "cards": ["UF.6", "AF13", "RM9.212"]
     },
     {
       "id": "x:2120814905213247841",
@@ -1894,8 +1956,9 @@
       "id": "x:2120941083819380782",
       "platform": "x",
       "posted_at": "2026-11-12T18:05:34Z",
-      "decision": "not_actionable",
-      "reason": "stairs_with_landings_and_lofts_in_3d; answered; winders shipped 1.58, later stair cards ST.4 RM9.355"
+      "decision": "existing_card",
+      "reason": "winders_loft_headroom_and_next_flight_checks_original_case_unverified",
+      "cards": ["ST.4", "RM9.355", "RM9.226"]
     },
     {
       "id": "x:2120979411935580606",
@@ -1971,8 +2034,9 @@
       "id": "x:2121162601417810064",
       "platform": "x",
       "posted_at": "2026-11-13T08:45:48Z",
-      "decision": "not_actionable",
-      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+      "decision": "existing_card",
+      "reason": "rejected_options_partial_offline_review_and_comparison_no_persistent_product_log",
+      "cards": ["AF36", "AF37"]
     },
     {
       "id": "x:2121178927381221528",
@@ -2412,8 +2476,9 @@
       "id": "x:2123105884138061924",
       "platform": "x",
       "posted_at": "2026-11-18T17:27:42Z",
-      "decision": "not_actionable",
-      "reason": "stairs_to_loft_repeat_of_earlier_report_answered; winders_and_later_stair_cards"
+      "decision": "existing_card",
+      "reason": "winders_loft_headroom_and_next_flight_checks_original_case_unverified",
+      "cards": ["ST.4", "RM9.355", "RM9.226"]
     },
     {
       "id": "x:2123108380864590123",
@@ -3214,8 +3279,9 @@
       "id": "x:2128537895212577070",
       "platform": "x",
       "posted_at": "2026-12-03T17:12:35Z",
-      "decision": "not_actionable",
-      "reason": "asks_whether_widening_reflows_rooms; constraint_solver_parked_UF.6"
+      "decision": "existing_card",
+      "reason": "source_edits_and_error_recovery_only_automatic_layout_reflow_parked",
+      "cards": ["UF.6", "AF13", "RM9.212"]
     },
     {
       "id": "hn:50749302",
@@ -3881,15 +3947,16 @@
       "id": "x:2129976449570320617",
       "platform": "x",
       "posted_at": "2026-12-07T16:28:53Z",
-      "decision": "not_actionable",
-      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+      "decision": "new_card",
+      "reason": "brief_regression_local_terms_roof_terrace_and_partly_covered_veranda",
+      "cards": ["RM9.721"]
     },
     {
       "id": "x:2129983443320901957",
       "platform": "x",
       "posted_at": "2026-12-07T16:56:40Z",
       "decision": "not_actionable",
-      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+      "reason": "clarification_helped_same_case_related_evidence_only_for_RM9.721"
     },
     {
       "id": "x:2129984426729685164",
@@ -5009,11 +5076,980 @@
       "posted_at": "2026-12-22T07:39:09Z",
       "decision": "not_actionable",
       "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:activity:7528071561300516864",
+      "platform": "linkedin",
+      "posted_at": "2026-11-16T12:28:45Z",
+      "decision": "not_actionable",
+      "reason": "other_tool_or_general_workflow_no_archlang_request"
+    },
+    {
+      "id": "github:minchinweb/ha-house-structure#6",
+      "platform": "github_other_repos",
+      "posted_at": "2026-12-04T15:56:31Z",
+      "decision": "not_actionable",
+      "reason": "other_tool_or_general_workflow_no_archlang_request"
+    },
+    {
+      "id": "linkedin:share:7535743703718617088",
+      "platform": "linkedin",
+      "posted_at": "2026-12-08",
+      "decision": "not_actionable",
+      "reason": "other_tool_or_general_workflow_no_archlang_request"
+    },
+    {
+      "id": "forum:syn:2026-12-23-producthunt-rana-zain:01",
+      "platform": "forum",
+      "posted_at": "2026-12-10",
+      "decision": "not_actionable",
+      "reason": "free_mit_and_no_account_visible_in_home_hero"
+    },
+    {
+      "id": "forum:syn:2026-12-23-producthunt-rana-zain:02",
+      "platform": "forum",
+      "posted_at": "2026-12-11",
+      "decision": "new_card",
+      "reason": "local_vs_self_hosted_entry_points",
+      "cards": ["RM9.719"]
+    },
+    {
+      "id": "github:ChanMeng666/archlang#discussion-1575",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-14T13:24:39Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#discussion-1587",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-15T00:52:58Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#discussion-1632",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-15T23:45:27Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:Aviseka00/architect-nexus-pro#3",
+      "platform": "github_other_repos",
+      "posted_at": "2026-12-16T09:03:25Z",
+      "decision": "not_actionable",
+      "reason": "other_tool_or_general_workflow_no_archlang_request"
+    },
+    {
+      "id": "reddit:t1_19u8c464tppcy",
+      "platform": "reddit",
+      "posted_at": "2026-12-16T23:06:34Z",
+      "decision": "not_actionable",
+      "reason": "thanks_reaction_or_showcase_no_specific_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#discussioncomment-20495164",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-17T19:27:04Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "linkedin:activity:7540023179168100354",
+      "platform": "linkedin",
+      "posted_at": "2026-12-19T12:00:12.769Z",
+      "decision": "not_actionable",
+      "reason": "thanks_reaction_or_showcase_no_specific_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#discussion-1924",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-19T22:48:32Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "reddit:t3_1yq3k46",
+      "platform": "reddit",
+      "posted_at": "2026-12-21",
+      "decision": "not_actionable",
+      "reason": "other_tool_or_general_workflow_no_archlang_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7902695047",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-21T05:33:18Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7902695387",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-21T05:33:19Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7902695709",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-21T05:33:20Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7914353787",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-21T13:56:12Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "linkedin:activity:7540872201885917184",
+      "platform": "linkedin",
+      "posted_at": "2026-12-22",
+      "decision": "not_actionable",
+      "reason": "other_tool_or_general_workflow_no_archlang_request"
+    },
+    {
+      "id": "linkedin:activity:7540920719711309825",
+      "platform": "linkedin",
+      "posted_at": "2026-12-22",
+      "decision": "not_actionable",
+      "reason": "other_tool_or_general_workflow_no_archlang_request"
+    },
+    {
+      "id": "linkedin:activity:7541019714068582400",
+      "platform": "linkedin",
+      "posted_at": "2026-12-22",
+      "decision": "not_actionable",
+      "reason": "other_tool_or_general_workflow_no_archlang_request"
+    },
+    {
+      "id": "reddit:t1_19ufu6w84vdeq",
+      "platform": "reddit",
+      "posted_at": "2026-12-22",
+      "decision": "not_actionable",
+      "reason": "other_tool_or_general_workflow_no_archlang_request"
+    },
+    {
+      "id": "linkedin:activity:7541042861539143680",
+      "platform": "linkedin",
+      "posted_at": "2026-12-22T07:32:03.990Z",
+      "decision": "not_actionable",
+      "reason": "other_tool_or_general_workflow_no_archlang_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2057",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-22T16:00:34Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2058",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-22T16:45:07Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2059",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-22T17:47:40Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#discussion-2060",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-22T19:58:16Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2061",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-22T20:01:24Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#discussioncomment-20637458",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-22T20:42:26Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "x:2135482816116695094",
+      "platform": "x",
+      "posted_at": "2026-12-22T21:09:13Z",
+      "decision": "not_actionable",
+      "reason": "other_tool_or_general_workflow_no_archlang_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#discussioncomment-20638416",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-22T21:27:16Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2062",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-22T21:46:26Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2063",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-22T21:47:02Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2064",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-22T21:47:07Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2065",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-22T21:47:11Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2066",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-22T21:47:15Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2067",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-22T21:47:19Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2068",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-22T21:51:38Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2071",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-22T22:49:01Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "reddit:t1_19uj1myuwdcpu",
+      "platform": "reddit",
+      "posted_at": "2026-12-22T23:10:02Z",
+      "decision": "not_actionable",
+      "reason": "other_tool_or_general_workflow_no_archlang_request"
+    },
+    {
+      "id": "reddit:t3_1yq4dnn",
+      "platform": "reddit",
+      "posted_at": "2026-12-23",
+      "decision": "not_actionable",
+      "reason": "other_tool_or_general_workflow_no_archlang_request"
+    },
+    {
+      "id": "reddit:t1_19uj8z4rxqsw0",
+      "platform": "reddit",
+      "posted_at": "2026-12-23T01:54:33Z",
+      "decision": "not_actionable",
+      "reason": "other_tool_or_general_workflow_no_archlang_request"
+    },
+    {
+      "id": "x:2135583370327265561",
+      "platform": "x",
+      "posted_at": "2026-12-23T03:48:47Z",
+      "decision": "not_actionable",
+      "reason": "thanks_reaction_or_showcase_no_specific_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7980759860",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-23T05:27:37Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#discussioncomment-20649649",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-23T05:36:19Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7982204028",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-23T06:26:17Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7982276524",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-23T06:29:04Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7982308834",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-23T06:30:16Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#discussioncomment-20653314",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-23T08:00:43Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:AlexMili/Awesome-MCP#issuecomment-7992233717",
+      "platform": "github_other_repos",
+      "posted_at": "2026-12-23T12:17:35Z",
+      "decision": "new_card",
+      "reason": "find_local_and_hosted_mcp_sources",
+      "cards": ["RM9.719"]
+    },
+    {
+      "id": "x:2135722100853748153",
+      "platform": "x",
+      "posted_at": "2026-12-23T13:00:03Z",
+      "decision": "new_card",
+      "reason": "exterior_glazed_door_already_counts_original_kind_unknown_explain_solid_sliding_and_roof_lights",
+      "cards": ["RM9.718", "RM9.528", "RM9.569"]
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2207",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-23T17:37:17Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8005051253",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-23T19:00:09Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2225",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-23T19:06:22Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8007592526",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-23T20:24:54Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8007595380",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-23T20:24:59Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8007598529",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-23T20:25:06Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8007601540",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-23T20:25:12Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8007604371",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-23T20:25:18Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8007607362",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-23T20:25:24Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8007610435",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-23T20:25:30Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8007613539",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-23T20:25:36Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8007616843",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-23T20:25:43Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8007620020",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-23T20:25:49Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8007623436",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-23T20:25:56Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8009138240",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-23T21:16:13Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8011261740",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-23T22:27:15Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2253",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-23T22:38:52Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "linkedin:syn:2026-12-24-act7540872201885917184:01",
+      "platform": "linkedin",
+      "posted_at": "2026-12-24",
+      "decision": "not_actionable",
+      "reason": "other_tool_or_general_workflow_no_archlang_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8013916969",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T00:04:47Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "x:2135939346125803848",
+      "platform": "x",
+      "posted_at": "2026-12-24T03:23:18Z",
+      "decision": "not_actionable",
+      "reason": "thanks_reaction_or_showcase_no_specific_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8026518336",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T08:26:23Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8026518982",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T08:26:25Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2261",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T08:27:27Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8026554385",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T08:27:45Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8026557870",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T08:27:54Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2262",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T09:05:32Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8028581568",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T09:43:52Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2264",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T09:55:42Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2265",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T09:59:37Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2266",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T10:03:21Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8030508899",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T10:57:18Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8030791891",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T11:07:15Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#discussioncomment-20695191",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T12:36:19Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2314",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T16:08:15Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2330",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T17:52:00Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2332",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T18:04:17Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8042524665",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T18:25:47Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8042858533",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T18:39:30Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8045220610",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T20:19:12Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8045237294",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T20:19:55Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8045247438",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T20:20:21Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8045255697",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T20:20:42Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8046909146",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-24T21:30:50Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "reddit:t1_19uo4uklm4ksj",
+      "platform": "reddit",
+      "posted_at": "2026-12-25",
+      "decision": "not_actionable",
+      "reason": "thanks_reaction_or_showcase_no_specific_request"
+    },
+    {
+      "id": "reddit:t3_1ytahws",
+      "platform": "reddit",
+      "posted_at": "2026-12-25",
+      "decision": "not_actionable",
+      "reason": "placeholder_or_image_no_actionable_text"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8059610723",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-25T07:23:29Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#discussioncomment-20727464",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-25T08:52:11Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8062568739",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-25T09:42:11Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2435",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-25T21:10:20Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "linkedin:activity:7542429092793569280",
+      "platform": "linkedin",
+      "posted_at": "2026-12-26T03:20:27Z",
+      "decision": "not_actionable",
+      "reason": "other_tool_or_general_workflow_no_archlang_request"
+    },
+    {
+      "id": "linkedin:syn:2026-12-26-act7542429092793569280:01",
+      "platform": "linkedin",
+      "posted_at": "2026-12-26T05:14:04Z",
+      "decision": "not_actionable",
+      "reason": "other_tool_or_general_workflow_no_archlang_request"
+    },
+    {
+      "id": "x:2136737053534482483",
+      "platform": "x",
+      "posted_at": "2026-12-26T08:13:06Z",
+      "decision": "not_actionable",
+      "reason": "other_tool_or_general_workflow_no_archlang_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8090415431",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-26T10:07:19Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8090494040",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-26T10:11:44Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2458",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-26T10:18:19Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2460",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-26T10:36:24Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8093560034",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-26T12:57:07Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2500",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-26T19:07:04Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8103733041",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-26T21:30:19Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "linkedin:syn:2026-12-27-act7542425456524853248:01",
+      "platform": "linkedin",
+      "posted_at": "2026-12-27",
+      "decision": "not_actionable",
+      "reason": "thanks_reaction_or_showcase_no_specific_request"
+    },
+    {
+      "id": "linkedin:syn:2026-12-27-act7542425456524853248:02",
+      "platform": "linkedin",
+      "posted_at": "2026-12-27",
+      "decision": "not_actionable",
+      "reason": "thanks_reaction_or_showcase_no_specific_request"
+    },
+    {
+      "id": "linkedin:syn:2026-12-27-act7542425456524853248:03",
+      "platform": "linkedin",
+      "posted_at": "2026-12-27",
+      "decision": "not_actionable",
+      "reason": "thanks_reaction_or_showcase_no_specific_request"
+    },
+    {
+      "id": "x:2137038306919727263",
+      "platform": "x",
+      "posted_at": "2026-12-27T04:10:11Z",
+      "decision": "not_actionable",
+      "reason": "fundraising_offer_no_product_change"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8117045923",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-27T09:34:18Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2544",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-27T10:15:20Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2545",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-27T11:02:13Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8131249944",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-27T21:46:39Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "reddit:t3_1yveswr",
+      "platform": "reddit",
+      "posted_at": "2026-12-28",
+      "decision": "not_actionable",
+      "reason": "other_tool_or_general_workflow_no_archlang_request"
+    },
+    {
+      "id": "linkedin:ugcPost:7543114115368775680",
+      "platform": "linkedin",
+      "posted_at": "2026-12-28T00:42:39.429Z",
+      "decision": "not_actionable",
+      "reason": "thanks_reaction_or_showcase_no_specific_request"
+    },
+    {
+      "id": "x:2137368744183693342",
+      "platform": "x",
+      "posted_at": "2026-12-28T02:03:13Z",
+      "decision": "not_actionable",
+      "reason": "placeholder_or_image_no_actionable_text"
+    },
+    {
+      "id": "x:2137368983045099772",
+      "platform": "x",
+      "posted_at": "2026-12-28T02:04:10Z",
+      "decision": "not_actionable",
+      "reason": "thanks_reaction_or_showcase_no_specific_request"
+    },
+    {
+      "id": "x:2137388051001454982",
+      "platform": "x",
+      "posted_at": "2026-12-28T03:19:56Z",
+      "decision": "not_actionable",
+      "reason": "thanks_reaction_or_showcase_no_specific_request"
+    },
+    {
+      "id": "linkedin:syn:2026-12-29-act7542429092793569280:01",
+      "platform": "linkedin",
+      "posted_at": "2026-12-28T03:26:00Z",
+      "decision": "not_actionable",
+      "reason": "thanks_reaction_or_showcase_no_specific_request"
+    },
+    {
+      "id": "reddit:t1_19usbvt5tix7l",
+      "platform": "reddit",
+      "posted_at": "2026-12-28T04:03:00Z",
+      "decision": "not_actionable",
+      "reason": "other_tool_or_general_workflow_no_archlang_request"
+    },
+    {
+      "id": "x:2137416301555724368",
+      "platform": "x",
+      "posted_at": "2026-12-28T05:12:12Z",
+      "decision": "not_actionable",
+      "reason": "thanks_reaction_or_showcase_no_specific_request"
+    },
+    {
+      "id": "reddit:t1_19ush3xklwq81",
+      "platform": "reddit",
+      "posted_at": "2026-12-28T06:01:00Z",
+      "decision": "not_actionable",
+      "reason": "other_tool_or_general_workflow_no_archlang_request"
+    },
+    {
+      "id": "github:AlexMili/Awesome-MCP#issuecomment-8143427740",
+      "platform": "github_other_repos",
+      "posted_at": "2026-12-28T07:52:45Z",
+      "decision": "not_actionable",
+      "reason": "third_party_listing_editorial_followup_only"
+    },
+    {
+      "id": "x:2137499534330839374",
+      "platform": "x",
+      "posted_at": "2026-12-28T10:42:56Z",
+      "decision": "not_actionable",
+      "reason": "mcp_registry_method_question_annotation_tests_exist_no_specific_archlang_failure"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8148284698",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-28T11:10:24Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2599",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-28T12:02:02Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:MobinX/awesome-mcp-list#issuecomment-8149687821",
+      "platform": "github_other_repos",
+      "posted_at": "2026-12-28T12:07:15Z",
+      "decision": "not_actionable",
+      "reason": "third_party_listing_editorial_followup_only"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8151173816",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-28T13:05:21Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-8151966089",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-28T13:33:50Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "linkedin:syn:2026-12-29-activity7540023179168100354:01",
+      "platform": "linkedin",
+      "posted_at": "2026-12-28T14:30:00Z",
+      "decision": "not_actionable",
+      "reason": "thanks_reaction_or_showcase_no_specific_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2607",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-28T17:37:02Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#2608",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-28T18:36:31Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "x:2137619642374045785",
+      "platform": "x",
+      "posted_at": "2026-12-28T18:40:12Z",
+      "decision": "not_actionable",
+      "reason": "thanks_reaction_or_showcase_no_specific_request"
     }
   ],
   "coverage_gaps": [
     "Only what the ledger holds at the commit above. Interactions never recorded in the ledger are not reviewed.",
-    "Some Reddit and LinkedIn bodies were not captured verbatim; those were judged from ledger notes.",
+    "Changed public message bodies were rechecked with no change in findings. Where the original text was not captured (including some Reddit, LinkedIn and X entries), summaries support triage only, not reproduction.",
     "Reactions (likes, reposts) are listed only where the ledger recorded them as messages."
   ]
 }

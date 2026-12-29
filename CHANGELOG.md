@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The intent guide shows how the bounded search can miss a better room assignment and
-  report one fewer satisfied check than version 1.82.0 for the same failing brief.
+  report fewer satisfied checks than version 1.82.0 for the same failing brief.
 
 ### Added
 
@@ -41,6 +41,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `fmt --json` and MCP `fmt` now refuse to format instead of printing with LF.
   The library adds `formatChecked(source, { preserveLineEndings: true })`
   and `FormatResult.lineEndingConflict`. The default reprint still uses LF.
+- PDF labels, dimensions and title blocks now collapse repeated spaces and omit leading
+  and trailing spaces on each line, matching SVG and PNG.
+- The language reference now shows that a 1001.05 mm opening prints as `100.11` cm on a size tag.
+- With `--overlay headroom`, the attic ridge now shows along a room edge on either side of the ridge.
+  Two rooms sharing that edge still draw it once.
+- The same overlay can now show a wing's ridge beyond the attic rooms, even on a floor with no rooms.
+  It stays continuous through a T-shaped floor and across the shared wall of two adjoining outlines.
+  The attic walls limit the extension without shortening the ridge over a room.
 
 ### Added
 
