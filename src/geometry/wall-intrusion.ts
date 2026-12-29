@@ -293,7 +293,7 @@ function arcIntrusionDepth(
   let high = inner;
   const sample = (s: number, limit: Limit, record: boolean) => {
     const angle = arc.start + (sign * s) / r;
-    let near = radius(s, limit);
+    let near = Math.max(inner, radius(s, limit));
     let far = outer;
     const clip = (lo: number, hi: number, dir: number) => {
       if (Math.abs(dir) < 1e-15) return lo <= 0 && hi >= 0;

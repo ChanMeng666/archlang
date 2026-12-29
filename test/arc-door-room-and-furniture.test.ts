@@ -185,10 +185,11 @@ it("applies both thresholds to the remainder immediately beside a parallel jamb"
   const run = (w: number) => wallIntrusionDepth({ x: 0, y: 1600, w, h: 100 }, wall, [{ ...door, width: 2 }]);
   const limit = 1600 * Math.tan(Math.atan(1 / 1700) + 1 / 1500);
   expect(run(limit - 0.0001)).toBe(0);
+  expect(run(limit)).toBe(0);
   expect(run(limit + 0.0001)).toBeGreaterThan(30);
   const crown = (d: number) =>
     wallIntrusionDepth({ x: 550, y: Math.sqrt((1800 - d) ** 2 - 600 ** 2), w: 200, h: 100 }, wall, [door]);
-  expect(crown(30)).toBeCloseTo(30, 8);
+  expect(crown(30)).toBe(30);
   expect(crown(31)).toBeCloseTo(31, 8);
 });
 
@@ -206,13 +207,13 @@ it("unions overlapping cuts, leaves radial jambs alone and charges the extra int
   const radial = { ...door, jambs: "radial" as const };
   const work = (count: number) => {
     let steps = 0;
-    const d = wallIntrusionDepth(fr, wall, Array.from({ length: count }, () => door), (n) => {
+    wallIntrusionDepth(fr, wall, Array.from({ length: count }, () => door), (n) => {
       steps += n;
     });
-    expect(d).toBeGreaterThan(30);
     return steps;
   };
   expect(work(16) - work(1)).toBeGreaterThanOrEqual(15 * 8);
+  expect(wallIntrusionDepth(fr, wall, [door])).toBeGreaterThan(30);
   expect(wallIntrusionDepth(fr, wall, [radial])).toBe(0);
   expect(wallIntrusionDepth(fr, wall, [door, radial])).toBe(0);
   expect(wallIntrusionDepth(fr, wall, [door, { ...door, at: { x: 900, y: 1200 } }])).toBe(0);
