@@ -251,6 +251,28 @@ test("an imported shape neither queues a jump nor moves an open editor's caret",
   await expect(card.getByRole("button", { name: "Jump to source" })).toBeVisible();
 });
 
+for (const [name, declaration, room] of [
+  ["id", "", "room id=import at (0,0) size 3000x2000"],
+  ["variable", "  let import = 3000\n", "room id=a at (0,0) size import x 2000"],
+] as const) {
+  test(`a local ${name} named import keeps both directions of room navigation`, async ({ page }) => {
+    const src = `plan "I" {\n${declaration}  ${room}\n}`;
+    await gotoEdit(page, await shareHash(src));
+    const floor = page.locator('.pz-stage svg [data-arch-kind="room"][data-arch-primary]');
+    await page.locator(".cm-content").focus();
+    await page.keyboard.press("ControlOrMeta+Home");
+    if (declaration) await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(floor).toHaveClass(/pg-mark/);
+    await page.keyboard.press("ControlOrMeta+Home");
+    await expect(marked(page)).toHaveCount(0);
+    await floor.click({ force: true });
+    await expect(band(page)).toHaveText(room);
+    await expect(page.locator(".cm-activeLine")).toHaveText(room);
+    await expect(page.getByRole("button", { name: "Jump to source" })).toBeVisible();
+  });
+}
+
 test("a plan with imports still reveals its own room and auto-numbered furniture", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const sofa = 'furniture sofa at (2000,2800) size 2000x800 in main label "沙发"';
