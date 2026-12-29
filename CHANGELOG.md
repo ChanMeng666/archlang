@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `fmt` and `repair -o <file>` used to convert CRLF to LF. They now keep CRLF
   and CR, with best-effort preservation for mixed LF and CRLF. The CLI and
   MCP `fmt` previews and hashes use the same endings as `fmt --write`.
+  For CR-only input with a literal CR inside quoted text, `fmt` on stdout,
+  `fmt --json` and MCP `fmt` now refuse to format instead of printing with LF.
   The library adds `formatChecked(source, { preserveLineEndings: true })`
   and `FormatResult.lineEndingConflict`. The default reprint still uses LF.
 

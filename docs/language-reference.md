@@ -64,9 +64,10 @@ the same rule. `archlang repair plan.arch -o fixed.arch` also keeps the input li
 when it writes a repair to a file. A repair preview can still use LF.
 
 When a file mixes LF and CRLF, a whole-file reprint preserves endings on a
-best-effort basis. It matches statements by leading word in order of appearance
-and keeps a blank line with the line above it. New lines inherit the preceding
-ending. Splitting or joining statements can change which endings survive.
+best-effort basis. It matches identical lines first, then pairs the remaining
+statements by leading word in order of appearance. A blank line stays with
+the line above it. New lines inherit the preceding ending. Splitting or joining
+statements can change which endings survive.
 
 In JavaScript, `format(source)` and `formatChecked(source)` print with LF by
 default. Use `formatChecked(source, { preserveLineEndings: true })` for the CLI
