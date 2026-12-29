@@ -1,5 +1,5 @@
 // Minimal witnesses. Run from the checkout after npm run build.
-import { applyFixes, compile, lint, suggestTopology } from "../dist/index.js";
+import { applyFixes, compile, describe, lint, suggestTopology } from "../dist/index.js";
 import { spawnSync } from "node:child_process";
 const check = (s) => [...compile(s).diagnostics, ...lint(s)];
 const errors = (s) =>
@@ -100,3 +100,35 @@ for (const order of [picks, picks.slice().reverse()]) {
     lint(out).map((d) => d.code),
   );
 }
+
+const suite = plan(`room id=a at (0,0) size 1500x3000
+room id=b at (1500,0) size 4500x3000 uses bedroom
+room id=c at (0,3000) size 6000x3000 uses bath
+wall id=e exterior thickness 200 { (0,0) (1500,0) }
+wall id=v partition thickness 100 { (1500,0) (1500,3000) }
+wall id=h partition thickness 100 { (0,3000) (6000,3000) }
+door on e at 750 width 800
+door on v at 1500 width 800
+door on h at 5200 width 800`);
+const bath = suggestTopology(suite).find((q) => q.code === "W_BATH_VIA_BEDROOM");
+console.log("S3", suite, bath);
+for (const door of [bath.candidates[0].insertText, "door on h at 750 width 900"]) {
+  const out = suite.slice(0, -1) + door + "\n}";
+  console.log(
+    door,
+    errors(out),
+    describe(out).doors.at(-1),
+    lint(out).map((d) => d.code),
+  );
+}
+const two = plan(
+  "room id=a at (0,0) size 4000x3000\nroom id=b at (4000,0) size 3000x3000\nwalls from rooms exterior 200 partition 100\ndoor on exterior at 2000 width 900",
+);
+const hint = suggestTopology(two)[0];
+console.log(
+  "U3",
+  two,
+  lint(two).map((d) => d.code),
+  hint,
+  lint(two.slice(0, -1) + hint.candidates[0].insertText + "\n}").map((d) => d.code),
+);

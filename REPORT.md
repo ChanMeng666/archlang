@@ -4,11 +4,11 @@ Read-only investigation on `10a7d3bc9083014d91edd401111dfebcfe036de6` with Node 
 
 ## Deduplication
 
-I checked [cards.md](docs/plans/product-roadmap/cards.md) at the base revision. I group symptoms by cause and use P1 for unsafe unattended edits or incorrect geometry, P2 for blocked workflows or inconsistent results and P3 for reporting only. AF116/AF117 describe measurement and paste-back audits. RM9.739 (output-directory relocation), RM9.744 (while comments and mixed line endings), RM9.750 (invalid UTF-8) and RM9.752 (partial wall coverage) are excluded as existing work.
+The audit confirmed **13 findings** (4 P1, 8 P2 and 1 P3). Three contract questions are listed separately. I checked [cards.md](docs/plans/product-roadmap/cards.md) at the base revision. I group symptoms by cause and use P1 for unsafe unattended edits or incorrect geometry, P2 for blocked workflows or inconsistent results and P3 for reporting only. AF116/AF117 describe measurement and paste-back audits. RM9.739 (output-directory relocation), RM9.744 (while comments and mixed line endings), RM9.750 (invalid UTF-8) and RM9.752 (partial wall coverage) are excluded as existing work.
 
 ## Results
 
-**5,600 generated plans, 1,680 affected** by at least one confirmed discrepancy. These are deliberately selected fault families with randomized geometry, placements and source forms. This fraction does not estimate incidence on user drawings. Reduced examples and repeat runs are outside the denominator. A plan and its imports count once. Every input had a diagnostic.
+**6,000 generated plans, 1,780 affected** by at least one confirmed discrepancy. These are deliberately selected fault families with randomized geometry, placements and source forms. This fraction does not estimate incidence on user drawings. Reduced examples and repeat runs are outside the denominator. A plan and its imports count once. The 5,600-row main run and the 400-row route extension (`--routes`) use disjoint ids. The first command below runs both. Every input had a diagnostic.
 
 | Check | Affected plans | First replay id |
 | --- | ---: | ---: |
@@ -19,10 +19,11 @@ I checked [cards.md](docs/plans/product-roadmap/cards.md) at the base revision. 
 | R1, unreported swing obstruction | 114 | 24 |
 | S1, suggested head too high | 140 | 30 |
 | S2, ambiguous suggested wall | 140 | 31 |
+| S3, bathroom bypass still goes through bedroom | 100 | 5600 |
 | C1, valid import reported as unresolved | 467 | 20 |
 | C2, repair preview differs from file | 378 | 33 |
 
-The first four rows cover **502** plans with unsafe machine edits. Of these, **222** acquired another error code. The 87 order discrepancies below are a subset of F1. C1 overlaps other rows. The core union is 1,302. C2 adds 378 separate plans. F4, F5, C3 and C4 are additional focused checks outside this count.
+The first four rows cover **502** plans with unsafe machine edits. Of these, **222** acquired another error code. The 87 order discrepancies below are a subset of F1. C1 overlaps other rows. The core union is 1,402. C2 adds 378 separate plans. F4, F5, C3 and C4 are additional focused checks outside this count.
 
 ### Reproduction and scope
 
@@ -34,13 +35,13 @@ node report/cases.mjs
 node report/cli.mjs
 ```
 
-- [Generator](report/generate.mjs) uses seed `0x41a7d35b` and independent integer streams by id, 40 families × 140 rows. There were 2,730 direct plans, 859 local calls, 983 single placements, 140 double placements and 888 imported components. Inputs include loops, numbered storeys, rotations, mirrors, negative offsets, non-ASCII headers and three line endings.
-- [Core](report/sweep.mjs) checked **5,213** individual machine offers on **4,333** plans from all **25** machine-fixable codes in `src/fixable-codes.ts`, including the CLI's proven while rewrite. Each gets a fresh compile and lint of its result. **737** imported offers were first refused on the caller, then applied to their named in-memory source and rechecked through the caller. All outputs matched independent right-to-left splices. The script compares comment multisets and, for 2,386 resolvable pairs, selected physical fields of other element kinds. It cannot prove preservation of every semantic property within a rewritten statement.
-- Diagnosis matching uses multiplicity by code, file and level, splitting the two door-kind clauses by message. No target survived by that measure. A different error with the same key can escape a count check. The sweep used default applicability throughout.
+- [Generator](report/generate.mjs) uses seed `0x41a7d35b` and independent integer streams by id, 40 families × 140 rows plus 400 three-room route cases. There were 3,130 direct plans, 859 local calls, 983 single placements, 140 double placements and 888 imported components. Inputs include loops, numbered storeys, rotations, mirrors, negative offsets, non-ASCII headers and three line endings.
+- [Core](report/sweep.mjs) checked **5,213** individual machine offers on **4,333** plans from all **25** machine-fixable codes in `src/fixable-codes.ts`, including the CLI's proven while rewrite. The script compiles and lints each distinct result. **737** imported offers were first refused on the caller, then applied to their named in-memory source and rechecked through the caller. All outputs matched independent right-to-left splices. The script compares comment multisets and, for 2,386 resolvable pairs, selected physical fields of other element kinds. It cannot prove preservation of every semantic property within a rewritten statement.
+- Diagnosis matching uses multiplicity by code, file and level, splitting the two door-kind clauses by message. No original machine-fix target survived by that measure. A different error with the same key can escape a count check. The sweep used default applicability throughout.
 - **643** multi-offer sets ran in original, reverse and cyclic order. The **140** order-dependent batches all reported overlaps. **407** unskipped sets with distinct diagnostic keys also ran forward and backward with freshly obtained edits after each step. **87** diverged silently, all F1. For the other 53 tall-wall cases without a position offer, the script independently puts the door at length minus half-width and checks that the head fits.
-- **4,340** candidates on **1,260** plans were pasted individually at the supplied level offset or the final plan brace, using the file's line endings. The script rechecks the advertised code and errors. An error that disables lint is a failed paste.
-- **6,350** calls to `repair` on the 5,600 inputs. All **750** changed plans stabilized on the very next call. **60** calls gave explicit cycle or non-settling notices. No external oscillation, new compile error, or single-storey move-log mismatch was seen. The residue check covers wall/fixture, furniture overlap, swing and doorway warnings when `unresolved` is empty. The CLI import limitation is counted only on inputs independently resolved with their dependencies.
-- [Disk](report/disk.mjs) invokes `runCli` with real files in a fresh scratch directory. **3,650** default fix writes, including 113 multi-pass results and **245** writes still containing errors. Those errors were reported. All preview hashes, reported diffs and statuses agreed with the write run. No dependency changed. Repair wrote **3,220** outputs and declined **2,380**, leaving a sentinel destination intact every time. Of 750 changed files, 378 differed from the JSON text only in line endings. [Focused CLI checks](report/cli.mjs) also exercise the built executable and independent patch application.
+- **4,940** candidates on **1,660** plans were pasted individually at the supplied level offset or the final plan brace, using the file's line endings. The script rechecks the advertised code and errors. An error that disables lint is a failed paste.
+- **6,750** calls to `repair` on the 6,000 inputs. All **750** changed plans stabilized on the very next call. **60** calls gave explicit cycle or non-settling notices. No external oscillation, new compile error, or single-storey move-log mismatch was seen. The residue check covers wall/fixture, furniture overlap, swing and doorway warnings when `unresolved` is empty. The CLI import limitation is counted only on inputs independently resolved with their dependencies.
+- [Disk](report/disk.mjs) invokes `runCli` with real files in a fresh scratch directory. **3,650** default fix writes, including 113 multi-pass results and **245** writes still containing errors. Those errors were reported. All preview hashes, reported diffs and statuses agreed with the write run. No dependency changed. Repair wrote **3,620** outputs and declined **2,380**, leaving a sentinel destination intact every time. Of 750 changed files, 378 differed from the JSON text only in line endings. [Focused CLI checks](report/cli.mjs) also exercise the built executable and independent patch application.
 
 ## Confirmed findings
 
@@ -48,7 +49,7 @@ The standard for unattended edits is [ADR 0011 §2](docs/adr/0011-machine-applic
 
 ### F1 · P1 · Fix shortens a valid door by 500 mm, or commits a new error
 
-Run `node report/cases.mjs` (F1 tall and low, including `arch fix - --dry-run --json`). Initial input.
+Run `node report/cases.mjs` (F1 tall and low, including `arch fix - --dry-run --json`). The input names the host wall explicitly.
 
 ```arch
 plan "P" {
@@ -108,7 +109,7 @@ furniture table at (1100,600) size 500x500
 
 Both inputs have exactly `W_SWING_OBSTRUCTED`. Without a grid, repair returns `changed:false, changes:[], unresolved:[]`, prints `(no changes — nothing to repair)`, and the warning remains. With the grid, `moved table#1 (1100,600) → (950,600) — moved out of a door's swing`. Lint is then clean.
 
-The hinge is at (1500,0). The table covers x = 1100…1600 at y = 600, so the open leaf meets it 600 mm along its 1000 mm radius. Every original number is already a multiple of 50. Expect a move or an explicit unresolved note. [The catalog](docs/error-codes.md#w_swing_obstructed) directs the author to “move the obstruction (`archlang repair`)”. `src/repair.ts::computeSwingPush` returns null for an absent grid even on a hit. `nextFix` treats that as clear, and `src/cli/commands-author.ts::cmdRepair` prints the all-clear. No matching card found. RM9.496 dealt with near misses, RM9.552 with door changes. This is actual contact.
+The hinge is at (1500,0). The table covers x = 1100…1600 at y = 600, so the open leaf meets it 600 mm along its 1000 mm radius. Every original number is already a multiple of 50. Expect a move or an explicit unresolved note. [The catalog](docs/error-codes.md#w_swing_obstructed) directs the author to “move the obstruction (`archlang repair`)”. The lint hint even says “`archlang repair` computes the smallest clearing shift.” `src/repair.ts::computeSwingPush` returns null for an absent grid even on a hit. `nextFix` treats that as clear, and `src/cli/commands-author.ts::cmdRepair` prints the all-clear. No matching card found. RM9.496 dealt with near misses, RM9.552 with door changes. This is actual contact.
 
 ### F4 · P2 · A room-use insertion joins the next statement
 
@@ -162,6 +163,28 @@ room at (0,0) size 4000x3000 uses bedroom
 
 No input errors. `door on partition at 50% width 900` and `window on partition at 50% width 1200` each introduce `E_ATTACH_WALL_REF`. The reference matches **two** walls, one by id and one by category. Expect a unique reference (here `on exterior`) or coordinates. `src/suggest.ts::composeOpening` prefers an authored id unconditionally, while `src/attach.ts::wallsNamed/resolveAttachment` accepts id **or** category. Same ready-to-paste requirement as S1. No matching card found. RM9.752 concerns the projected point, which here is on a full wall.
 
+### S3 · P2 · The proposed bathroom bypass still goes through the bedroom
+
+Run `node report/cases.mjs` (S3), or `node report/sweep.mjs 5600` for a generated variant. The reduced case uses one continuous wall h.
+
+```arch
+plan "P" {
+room id=a at (0,0) size 1500x3000
+room id=b at (1500,0) size 4500x3000 uses bedroom
+room id=c at (0,3000) size 6000x3000 uses bath
+wall id=e exterior thickness 200 { (0,0) (1500,0) }
+wall id=v partition thickness 100 { (1500,0) (1500,3000) }
+wall id=h partition thickness 100 { (0,3000) (6000,3000) }
+door on e at 750 width 800
+door on v at 1500 width 800
+door on h at 5200 width 800
+}
+```
+
+`W_BATH_VIA_BEDROOM` has a single candidate, `door on h at 39.167% width 900`. Its rationale says it “links "c" to "a", giving it a route that avoids the bedroom.” Paste it. Compilation succeeds, `describe().doors.at(-1).between` is `["b","c"]`, and `W_BATH_VIA_BEDROOM` remains.
+
+The new centre is 6000 × 0.39167 = 2350.02 mm. The entire opening spans x = 1900.02…2800.02, opposite bedroom b. Room a ends at 1500. A control at 750 mm spans 300…1200, connects `["a","c"]` and clears the warning. `src/suggest.ts::suggestStorey` chooses a neighbour with `neighboursOnEdge`, then searches the **whole** edge with `longestFreeRun`. The unreachable-room branch instead clips to `neighbourRunsOnEdge`. No exact duplicate found. RM9.752 concerns partial wall coverage. Here one wall covers the entire edge and both candidate positions lie on it. RM9.528 concerns mixed uses, absent here.
+
 ### C1 · P2 · A valid import stops repair of local furniture
 
 `node report/cli.mjs` runs `arch compile p.arch --json`, `arch lint p.arch --json`, `arch repair p.arch --json` and `arch repair p.arch -o out.arch` in one directory. Use `a.arch` containing `plan "A" { component box() {} }` and this `p.arch`.
@@ -192,7 +215,7 @@ The printed plan has six lines. Six extra CR bytes explain 127 − 121. Expect t
 
 ### C3 · P2 · The diff for an unterminated file cannot be applied
 
-`node report/cli.mjs` runs `arch fix p.arch --dry-run --json`, pipes its `diff` into `git apply --check -`, then runs `arch fix p.arch --json`. Use one line, no trailing newline.
+`node report/cli.mjs` runs `arch fix p.arch --dry-run --json`, pipes its `diff` into `git apply --check -`, then runs `arch fix p.arch --json`. Use this single line without a trailing newline.
 
 ```arch
 plan "P" { height 0 }
@@ -234,3 +257,18 @@ room id=a at (4000,0) size 4000x3000
 ### U2 · P3 if joint use is intended · Two independent suggestions share a centre
 
 Run `node report/cases.mjs` (U2). Use S1 with the wall's `height 1900` removed. Both first choices compile and clear their individual targets. Together, in either order, they give `W_OPENING_OVERLAP`. The 900 mm door spans 1550…2450 and the 1200 mm window spans 1400…2600. A jointly safe set would need distinct positions. `src/suggest.ts::suggestStorey/blockedRuns` considers existing openings. The CLI promises advisory candidates and never promises joint use. No matching card found.
+
+### U3 · P3 if literal code matching is required · Missing door grouped with unreachable rooms
+
+Run `node report/cases.mjs` (U3).
+
+```arch
+plan "P" {
+room id=a at (0,0) size 4000x3000
+room id=b at (4000,0) size 3000x3000
+walls from rooms exterior 200 partition 100
+door on exterior at 2000 width 900
+}
+```
+
+Lint emits only `W_ROOM_DISCONNECTED`. Suggest returns `code:"W_ROOM_UNREACHABLE", roomId:"b"`. Its first candidate, `door on partition at 50% width 900`, clears lint. A client joining by exact code would find no suggestion. Room b has zero ways in. `src/lint/rules/per-room.ts::perRoomRules.check` distinguishes this from a room with an opening but no path in `src/lint/rules/reachability.ts::reachability.check`. `src/suggest.ts::suggestStorey` groups them, as does the corpus assertion in `test/suggest.test.ts`. This could be intentional. No matching card found. RM9.141 covers missed wall faces.

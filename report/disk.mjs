@@ -6,14 +6,14 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { runCli } from "../src/cli/run.ts";
 import { compile, lint, makeVirtualWorld } from "../src/index.ts";
-import { count, generate } from "./generate.mjs";
+import { count, generate, routesStart } from "./generate.mjs";
 
 const scratch = mkdtempSync("report/.disk-");
 const path = (f) => join(scratch, f);
 const read = (f) => readFileSync(path(f), "utf8");
 const hash = (s) => createHash("sha256").update(s).digest("hex");
 const main = "p.arch";
-const only = process.argv[2];
+const only = process.argv[2]?.match(/^\d+$/)?.[0];
 const stats = {},
   examples = {},
   flags = {};
@@ -99,7 +99,7 @@ async function check({ files, i, name }) {
 }
 try {
   if (only) await check(generate(Number(only)));
-  else for (let i = 0; i < count; i++) await check(generate(i));
+  else for (let i = process.argv.includes("--routes") ? routesStart : 0; i < count; i++) await check(generate(i));
   console.log({ stats, flags, examples, flagged: flagged.size });
   if (process.argv.includes("--rows")) console.log("diskRows", JSON.stringify([...flagged]));
 } finally {

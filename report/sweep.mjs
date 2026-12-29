@@ -9,7 +9,7 @@ import {
   resolvePlan,
   suggestTopology,
 } from "../dist/index.js";
-import { count, generate } from "./generate.mjs";
+import { count, generate, routesStart } from "./generate.mjs";
 import assert from "node:assert/strict";
 
 const main = "p.arch",
@@ -302,6 +302,12 @@ function check(row) {
   }
 }
 if (single) check(generate(Number(single)));
-else for (let i = 0; i < (process.argv.includes("--sample") ? 200 : count); i++) check(generate(i));
+else
+  for (
+    let i = process.argv.includes("--routes") ? routesStart : 0;
+    i < (process.argv.includes("--sample") ? 200 : count);
+    i++
+  )
+    check(generate(i));
 console.log({ stats, producers, flags, examples });
 if (process.argv.includes("--rows")) console.log(JSON.stringify([...affected]));

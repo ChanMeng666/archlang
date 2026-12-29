@@ -42,13 +42,15 @@ const families = [
   "comment",
   "level",
 ];
-export const count = 140 * families.length;
+export const routesStart = 140 * families.length;
+export const count = routesStart + 400;
 export function generate(i) {
   let state = (0x41a7d35b ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0;
   const roll = (n) => {
     state = (Math.imul(1664525, state) + 1013904223) >>> 0;
     return Math.floor((n * state) / 4294967296);
   };
+  if (i >= routesStart) return route(i, roll);
   const pick = (xs) => xs[roll(xs.length)];
   const name = families[i % families.length];
   const length = 4000 + 2 * roll(1101);
@@ -239,4 +241,26 @@ export function generate(i) {
     module: 'import "a.arch": box\n' + place,
   }[wrap];
   return { i, name, wrap, files: { "p.arch": plan(text), ...files } };
+}
+
+// Two neighbours share the same complete dividing wall. In the bath case
+// the accessible neighbour either covers the proposed door or misses it.
+function route(i, roll) {
+  const bath = i % 2 === 0;
+  const a = (i % 4 < 2 ? 1400 : 3200) + roll(250);
+  const b = 6000 - a;
+  const exit = 700 + roll(101);
+  const gap = 5100 + roll(201);
+  const s = `plan "R${i}" {
+room id=a at (0,0) size ${a}x3000
+room id=b at (${a},0) size ${b}x3000${bath ? " uses bedroom" : ""}
+room id=c at (0,3000) size 6000x3000${bath ? " uses bath" : ""}
+wall id=e exterior thickness 200 { (0,0) (${a},0) }
+wall id=v partition thickness 100 { (${a},0) (${a},3000) }
+wall id=h partition thickness 100 { (0,3000) (6000,3000) }
+door on e at ${exit} width 800
+${bath ? "door on v at 1500 width 800\n" : ""}door on h at ${gap} width 800
+}
+`;
+  return { i, name: bath ? "bath" : "pocketRooms", wrap: "direct", files: { "p.arch": s } };
 }
