@@ -1,6 +1,7 @@
 /** Doors on curved walls use the local normal for swing and parallel jambs for furniture collisions. */
 import { arcFromChord } from "../src/geometry/arc.js";
 import { wallIntrusionDepth } from "../src/geometry/wall-intrusion.js";
+import { resolvePlan } from "../src/resolve-full.js";
 import { expect, it } from "vitest";
 import { compile, describe, lint } from "../src/index.js";
 
@@ -68,7 +69,13 @@ for (let i = 0; i < 8; i++) {
   }
 }
 
-it("keeps the straight-wall centre test when the room is shallower than one probe", () => {
+function swing(src: string) {
+  const { ir, diagnostics } = resolvePlan(src);
+  expect(diagnostics, src).toEqual([]);
+  return ir!.elements.find((e) => e.kind === "door")!.swing;
+}
+
+it("uses the local normal when a rectangle is shallower than one probe", () => {
   const source = (wall: string) => `plan "Shallow" {
     units mm
     wall exterior thickness 200 { ${wall} }
@@ -77,8 +84,29 @@ it("keeps the straight-wall centre test when the room is shallower than one prob
   }`;
   expect(compile(source("(3000,-2400) (3000,2400)")).diagnostics).toEqual([]);
   const arc = source("(1800,-2400) arc (-1800,-2400) radius 3000 cw major");
-  expect(compile(arc).diagnostics.map((d) => d.code)).toEqual(["W_SWING_ROOM_NOT_ADJACENT"]);
+  expect(swing(arc)).toBe("out");
 });
+
+for (const reverse of [false, true]) {
+  for (const y of [-250, 200, 250, 300]) {
+    it(`opens into a rectangle when the bow is ${y} mm from its edge, reversed=${reverse}`, () => {
+      const radius = (1500 ** 2 + y ** 2) / (2 * Math.abs(y));
+      const dir = (y > 0) !== reverse ? "cw" : "ccw";
+      const src = `plan "Bow" {
+        units mm
+        wall id=w exterior thickness 200 { (${reverse ? 1500 : 4500},0) arc (${reverse ? 4500 : 1500},0) radius ${radius} ${dir} }
+        room id=r at (0,0) size 6000x4000
+        door id=d at (3000,${y}) width 900 swing into r
+      }`;
+      expect(swing(src)).toBe(reverse ? "in" : "out");
+      const c = compile(src);
+      expect(c.diagnostics).toEqual([]);
+      const leaf = c.scene!.nodes.find((n) => n.layer === "doors" && n.prim.t === "arc")?.prim;
+      if (leaf?.t !== "arc") throw Error(src);
+      expect(leaf.start.y).toBeGreaterThan(y + 800);
+    });
+  }
+}
 
 // Independent area oracle for the lower semicircle. Sample the furniture, keeping
 // points in the annulus and outside the two straight jambs on the door's side.
@@ -129,31 +157,92 @@ const arc = arcFromChord({ x: 1500, y: 0 }, { x: -1500, y: 0 }, 1500, "cw", fals
 const wall = { a: arc.a, b: arc.b, arc, thickness: 600, wallId: "w", category: "exterior", index: 0 };
 const door = { at: { x: 0, y: 1500 }, width: 1200, jambs: "parallel" as const };
 
-it("clips to the annulus before subtracting jambs and retains the depth and run thresholds", () => {
+it("measures only the solid remaining between the jambs and the outside face", () => {
   const depth = (x: number, y: number, w: number, h: number) => wallIntrusionDepth({ x, y, w, h }, wall, [door]);
   expect(depth(350, 1100, 250, 200)).toBe(0); // touches the jamb
   expect(depth(350, 1100, 270, 200)).toBeGreaterThan(30); // clips one jamb
   expect(depth(-650, 1500, 1300, 150)).toBeGreaterThan(30); // solid on both sides
   expect(depth(-700, 1700, 1400, 200)).toBe(0); // outside the jambs only beyond the outer face
-  expect(depth(-700, 1680, 1400, 200)).toBeGreaterThan(30);
-  const side = { ...door, at: { x: 900, y: 1200 }, width: 100 };
-  const clear = (w: number, y: number) => wallIntrusionDepth({ x: -w / 2, y, w, h: 100 }, wall, [side]);
-  expect(clear(1, 1600)).toBe(0);
-  expect(clear(1.1, 1600)).toBeGreaterThan(30);
-  expect(clear(100, 1770)).toBe(30);
-  expect(clear(100, 1769)).toBe(31);
+  for (const y of [1680, 1650]) {
+    const d = depth(-700, y, 1400, 200);
+    expect(d).toBeCloseTo(1800 - Math.hypot(600, y), 8);
+    expect(d > 30).toBe(y === 1650);
+    const src = `plan "Crown" {
+      units mm
+      wall id=w exterior thickness 600 { (1500,0) arc (-1500,0) radius 1500 cw }
+      door id=d at (0,1500) width 1200
+      furniture box id=f at (-700,${y}) size 1400x200
+    }`;
+    expect(compile(src).diagnostics).toEqual([]);
+    const hits = lint(src).filter((d) => d.code === "W_FURNITURE_WALL_COLLISION");
+    expect(hits).toHaveLength(y === 1650 ? 1 : 0);
+    if (y === 1650) expect(hits[0]!.message).toContain("44 mm");
+  }
+});
+
+it("applies both thresholds to the remainder immediately beside a parallel jamb", () => {
+  // The two extreme rays meet (1,1700) on the jamb and (w,1600) on the box.
+  const run = (w: number) => wallIntrusionDepth({ x: 0, y: 1600, w, h: 100 }, wall, [{ ...door, width: 2 }]);
+  const limit = 1600 * Math.tan(Math.atan(1 / 1700) + 1 / 1500);
+  expect(run(limit - 0.0001)).toBe(0);
+  expect(run(limit + 0.0001)).toBeGreaterThan(30);
+  const crown = (d: number) =>
+    wallIntrusionDepth({ x: 550, y: Math.sqrt((1800 - d) ** 2 - 600 ** 2), w: 200, h: 100 }, wall, [door]);
+  expect(crown(30)).toBeCloseTo(30, 8);
+  expect(crown(31)).toBeCloseTo(31, 8);
+});
+
+it("finds the nearest solid where two jambs cross inside the box", () => {
+  const cuts = [-420, 420].map((x) => ({ ...door, at: { x, y: 1440 }, width: 896 }));
+  // At y=1600 both lines meet. At y=1700 the gap extends to x=±100*420/1440.
+  const fr = { x: -100, y: 1300, w: 200, h: 400 };
+  const expected = Math.hypot(1700, (100 * 420) / 1440) - 1600;
+  expect(wallIntrusionDepth(fr, wall, cuts)).toBeCloseTo(expected, 8);
+  expect(wallIntrusionDepth(fr, wall, cuts.reverse())).toBeCloseTo(expected, 8);
 });
 
 it("unions overlapping cuts, leaves radial jambs alone and charges the extra intersections", () => {
   const fr = { x: 620, y: 1630, w: 50, h: 30 };
   const radial = { ...door, jambs: "radial" as const };
-  let steps = 0;
-  const d = wallIntrusionDepth(fr, wall, [door], (n) => {
-    steps += n;
-  });
-  expect(d).toBeGreaterThan(30);
-  expect(steps).toBeGreaterThan(10);
+  const work = (count: number) => {
+    let steps = 0;
+    const d = wallIntrusionDepth(fr, wall, Array.from({ length: count }, () => door), (n) => {
+      steps += n;
+    });
+    expect(d).toBeGreaterThan(30);
+    return steps;
+  };
+  expect(work(16) - work(1)).toBeGreaterThanOrEqual(15 * 8);
   expect(wallIntrusionDepth(fr, wall, [radial])).toBe(0);
   expect(wallIntrusionDepth(fr, wall, [door, radial])).toBe(0);
   expect(wallIntrusionDepth(fr, wall, [door, { ...door, at: { x: 900, y: 1200 } }])).toBe(0);
+});
+
+it("matches sampled radial extrema after cutting a strip from seeded boxes", () => {
+  let seed = 742;
+  const random = () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return seed / 2 ** 32;
+  };
+  for (let i = 0; i < 64; i++) {
+    const half = 20 + 950 * random();
+    const x = half - 100 * random();
+    const w = half + 50 + random() * 100 - x;
+    const y = 1000 + random() * 750;
+    const h = 100 + random() * 300;
+    // Vertical sections of the half-annulus to the right of the jamb.
+    let near = Infinity;
+    let far = 0;
+    for (let k = 0; k <= 2048; k++) {
+      const u = half + ((x + w - half) * k) / 2048;
+      const low = Math.max(y, Math.sqrt(1200 ** 2 - u * u));
+      const high = Math.min(y + h, Math.sqrt(1800 ** 2 - u * u));
+      if (low < high) {
+        near = Math.min(near, Math.hypot(u, low));
+        far = Math.max(far, Math.hypot(u, high));
+      }
+    }
+    const d = wallIntrusionDepth({ x, y, w, h }, wall, [{ ...door, width: 2 * half }]);
+    expect(d, `box ${i}`).toBeCloseTo(Math.max(0, far - near), 2);
+  }
 });

@@ -112,8 +112,8 @@ function enumDefault<T extends string>(
  *   perimeter. A rectangle's perimeter is its four sides; a `polygon`/`circle` room's
  *   is its ring ({@link RRoom.poly}, which a circle also carries).
  * - **Which side is the room on?** On an arc or for a room with a ring, probe one
- *   wall thickness each way along the normal at the door. Exactly one probe must
- *   land on the floor. A rectangle on a straight wall keeps the centre test below.
+ *   wall thickness each way along the normal at the door. A rectangle can also
+ *   use its centre when both probes agree. Straight rectangles keep the centre test.
  */
 function swingInto(
   roomId: string,
@@ -144,11 +144,16 @@ function swingInto(
     // floor is genuinely inside the room rather than inside the wall. The normal is the
     // TANGENT's (the one `doorSwing` sweeps the leaf toward), not the chord's: on a major
     // arc the two point to opposite faces, and `in` must mean the side the leaf is drawn on.
-    const { plus, minus } = wallFaceProbes(host, at, Math.max(host.thickness, 1));
+    const { n, plus, minus } = wallFaceProbes(host, at, Math.max(host.thickness, 1));
     const inPos = pointInPolygon(plus.x, plus.y, ring);
     const inNeg = pointInPolygon(minus.x, minus.y, ring);
-    if (inPos === inNeg) return notAdjacent();
-    return inPos ? "in" : "out";
+    if (inPos !== inNeg) return inPos ? "in" : "out";
+    if (room.poly) return notAdjacent();
+    // The adjacency tolerance reaches farther than either probe. On a
+    // rectangle the centre breaks the tie along the same local normal.
+    const side = (room.at.x + room.size.w / 2 - at.x) * n.x + (room.at.y + room.size.h / 2 - at.y) * n.y;
+    if (side === 0) return notAdjacent();
+    return side > 0 ? "in" : "out";
   }
   // A rectangle on a straight host keeps the original perimeter and centre tests.
   const n = normal(unit(sub(host.b, host.a)));
