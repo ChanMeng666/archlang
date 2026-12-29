@@ -6,6 +6,7 @@ import { GENERATORS } from "../scripts/generators.js";
 import { LINT_RULES_SCHEMA_DRAFT } from "../src/lint/provenance.js";
 
 /** Hand-written schema drafts. The rest come from the generator table. */
+const OUTDOOR_TOTALS_SCHEMA = "schemas/schedule-outdoor-totals.schema.json";
 const REVIEW_MARK_SCHEMA = "schemas/review-mark.schema.json";
 const SCENE3D_SCHEMA = "packages/archlang-3d/src/scene3d/scene3d.schema.json";
 
@@ -26,6 +27,7 @@ describe("published schema $id", () => {
     ...GENERATORS.flatMap((g) => g.artifacts).filter((a) => a.endsWith(".schema.json")),
     SCENE3D_SCHEMA,
     REVIEW_MARK_SCHEMA,
+    OUTDOOR_TOTALS_SCHEMA,
   ];
 
   it("finds the schema files", () => {
