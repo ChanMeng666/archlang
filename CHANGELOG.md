@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- When a room named `zone` starts a new line after `door between`, completing the second room
+  now offers room ids. A zone header can also follow another statement on the same line.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

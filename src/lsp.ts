@@ -390,17 +390,19 @@ function completionAnchor(tokens: Token[], offset: number): number {
 
 /** The optional colour follows the id or label on its line. A string already after the
  * word under the caret supplies the colour. Never insert a second clause or overwrite a label. */
-function zoneFillItem(source: string, tokens: Token[], anchor: number, offset: number): CompletionItem | undefined {
+function zoneFillItem(
+  source: string,
+  tokens: Token[],
+  anchor: number,
+  offset: number,
+  registry: Registry,
+): CompletionItem | undefined {
   // At a closing quote the label is complete, unlike an identifier touching the caret.
   const touching = tokens[anchor + 1];
   if (touching?.type === "string" && touching.end === offset) anchor++;
   const last = tokens[anchor];
   const id = last?.type === "string" ? anchor - 1 : anchor;
   if (!last || !isIdentTok(tokens[id - 1], "zone") || !isIdentTok(tokens[id])) return;
-  const before = tokens[id - 2];
-  // A room or variable named zone can precede another word. Only a statement can open a zone.
-  // Comments are trivia, so the token lines also cover a comment before the header.
-  if (before && before.line === tokens[id - 1]!.line && before.type !== "lcurly" && before.type !== "rcurly") return;
   if (tokens[id]!.value.includes(".") || source.slice(last.end, offset).includes(sourceLineBreak(source))) return;
   const next = tokens[anchor + 1];
   const typing = next?.type === "ident" && inTok(next, offset);
@@ -408,6 +410,14 @@ function zoneFillItem(source: string, tokens: Token[], anchor: number, offset: n
   const after = typing ? tokens[anchor + 2] : next;
   if (isIdentTok(after, "fill") || after?.type === "equals" || after?.type === "lparen") return;
   if (after?.type === "string" && !/^#[0-9a-f]{6}$/i.test(after.value)) return;
+  // A line break can precede a room id in `door between … zone and`, and two statements
+  // can share a line. Even an unfinished header has its own statement start after recovery.
+  const before = tokens[id - 2];
+  if (before && before.type !== "lcurly" && before.type !== "rcurly") {
+    const { plan } = parse(source, registry);
+    const start = tokens[id - 1]!.start;
+    if (!plan || nodeAt(plan, start).stmt?.span?.start !== start) return;
+  }
   const clause = 'fill "#b9d9fa"';
   return {
     label: "fill",
@@ -894,7 +904,7 @@ export function completion(
   const place = text ? "clause" : completionPlace(tokens, offset);
   const isSchedule = (i: number) => isIdentTok(tokens[i], "schedule") && tokens[i - 1]?.type !== "equals";
   if (!text) {
-    const fill = zoneFillItem(source, tokens, anchor, offset);
+    const fill = zoneFillItem(source, tokens, anchor, offset, registry);
     if (fill) return [fill];
     if (isSchedule(anchor)) return SCHEDULE_SUBJECTS.map((label) => ({ label, kind: "keyword" }));
     if (closesFurniturePrefix(tokens, anchor)) return fixtureCategoryItems();
