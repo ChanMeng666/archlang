@@ -97,6 +97,18 @@ describe("an unmet adjacency names who, what holds and the next step", () => {
     expect(check(replayed).r.violations).toEqual([]);
   });
 
+  it("keeps the walls after a CR-only comment when trying the suggested door", () => {
+    const src = plan("# shared wall", ...SHARED_LINES).replaceAll("\n", "\r");
+    const { a, prompt } = check(src);
+    const door = "door between living and bedroom at center width 800";
+    expect(a.contact).toEqual({ kind: "shared-wall", a: "living", b: "bedroom", door });
+    const suggested = doorStatements(prompt!);
+    expect(suggested).toEqual([door]);
+    const replayed = src.replaceAll("}", "  " + suggested[0] + "\r}");
+    expect(compile(replayed, { noCache: true }).errors).toEqual([]);
+    expect(check(replayed).r.violations).toEqual([]);
+  });
+
   it("a brace in a comment after the plan is not the plan's close: the door is still offered", () => {
     const { a } = check(`${SHARED}# rev {B}\n`);
     expect(a.contact).toEqual({
