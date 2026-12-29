@@ -118,6 +118,33 @@ describe("literal type errors (RM9.746 F3)", () => {
   });
 });
 
+describe("syntax inside string templates (RM9.746 F4)", () => {
+  it.each([
+    ["", "}", "", "\\}"],
+    ["中🏠", "{", "", "\\{"],
+    ["中{1 ", "@", "}", ""],
+    ["\\{字\\}\\n{1+", "}", "", "2}"],
+    ['中🏠\\"{', "}", "", "3}"],
+    ["{2}\\n{1 ", "22", "}", "+22"],
+    ["\\{\\}中{1+", ")", "}", "2"],
+    ["{len(", "\\", ")}", "[1]"],
+  ])("points inside the raw source after %s at %s", (left, bad, right, fix) => {
+    const prefix = 'plan "🏠" { let a="' + left;
+    const suffix = right + '" room at (0,0) size 1mx1m }';
+    const d = only(compile(prefix + bad + suffix).diagnostics, "E_PARSE");
+    expect(d.span).toEqual({ start: prefix.length, end: prefix.length + bad.length });
+    expect(compile(prefix + fix + suffix).errors).toEqual([]);
+  });
+
+  it("keeps the coded lexer error alongside the first bad character", () => {
+    const huge = "9".repeat(400);
+    const src = 'plan "p" { let a="\\n中{1 @ ' + huge + ' $}" }';
+    const ds = compile(src).diagnostics;
+    expect(text(src, only(ds, "E_PARSE").span!)).toBe("@");
+    expect(text(src, only(ds, "E_NON_FINITE").span!)).toBe(huge);
+  });
+});
+
 describe("unterminated strings stop at the token end (RM9.635)", () => {
   it.each(['"', '"文字🏠', '"\\', '"escaped\\"'])("at EOF or before an empty last line: %s", (token) => {
     const prefix = 'plan "🏠" { room at (0,0) size 1 x ';

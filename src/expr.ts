@@ -625,6 +625,7 @@ function parseIfExpr(ts: ExprTokens): Expr {
 function parseTemplate(token: Token, outer: ExprTokens): Expr {
   const raw = token.raw ?? "";
   const baseOffset = token.start + 1;
+  const failAt = (message: string, start: number, end = start + 1) => outer.fail(message, { ...token, start, end });
   const parts: (string | Expr)[] = [];
   let lit = "";
   let i = 0;
@@ -648,7 +649,7 @@ function parseTemplate(token: Token, outer: ExprTokens): Expr {
         }
         j++;
       }
-      if (depth !== 0) outer.fail('Unterminated "{" interpolation in string');
+      if (depth !== 0) failAt('Unterminated "{" interpolation in string', baseOffset + i);
       if (lit) {
         parts.push(lit);
         lit = "";
@@ -658,22 +659,23 @@ function parseTemplate(token: Token, outer: ExprTokens): Expr {
       // A lexical error with its own code (`E_NON_FINITE`, the literal already replaced by 0)
       // is reported like it is outside a string, at its span in the original source; any other
       // lexical error is fatal for the string.
-      let hard: string | undefined;
-      for (const { code, message, span } of lr.errors) {
-        if (code === undefined) hard ??= message;
-        else if (outer.report) outer.report(code, message, { start: span.start + shift, end: span.end + shift });
-        else outer.fail(message);
+      let hard: (typeof lr.errors)[number] | undefined;
+      for (const err of lr.errors) {
+        const { code, message, span } = err;
+        if (code === undefined || !outer.report) hard ??= err;
+        else outer.report(code, message, { start: span.start + shift, end: span.end + shift });
       }
       // A string holding both a coded and an uncoded error reports both.
-      if (hard !== undefined) outer.fail(hard);
+      if (hard) failAt(hard.message, shift + hard.span.start, shift + hard.span.end);
       const its = tokensOver(lr.tokens, shift, outer);
       const ex = parseExpr(its);
-      if (its.peek().type !== "eof") outer.fail(`Unexpected ${describe(its.peek())} in interpolation`);
+      const next = its.peek();
+      if (next.type !== "eof") outer.fail(`Unexpected ${describe(next)} in interpolation`, next);
       parts.push(ex);
       i = j + 1;
       continue;
     }
-    if (c === "}") outer.fail('Unexpected "}" in string (use \\} for a literal brace)');
+    if (c === "}") failAt('Unexpected "}" in string (use \\} for a literal brace)', baseOffset + i);
     lit += c;
     i++;
   }
@@ -692,13 +694,14 @@ function tokensOver(toks: Token[], shift: number, outer: ExprTokens): ExprTokens
   // A lexed token list always ends with EOF, so the clamped index is present.
   const shifted = (i: number): Token => {
     const t = toks[Math.min(i, toks.length - 1)]!;
-    return { ...t, start: t.start + shift, end: t.end + shift };
+    // The fragment ends just before the closing brace. Point a missing operand at that brace.
+    return { ...t, start: t.start + shift, end: t.end + shift + (t.type === "eof" ? 1 : 0) };
   };
   return {
     peek: (o = 0) => shifted(pos + o),
     next: () => shifted(pos++),
-    fail: (msg) => outer.fail(msg),
-    ...(outer.failExpected ? { failExpected: (msg: string, e: readonly string[]) => outer.failExpected!(msg, e) } : {}),
+    fail: (msg, t = shifted(pos)) => outer.fail(msg, t),
+    failExpected: outer.failExpected,
     report: outer.report,
   };
 }
