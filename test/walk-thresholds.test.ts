@@ -1,8 +1,8 @@
 /** Walks through exterior thresholds, with grid-aligned rooms in every quarter turn and reflection. */
 import { expect, it } from "vitest";
-import { describe, lint } from "../src/index.js";
+import { describe, diffPlans, lint } from "../src/index.js";
 
-const frames = ["", "rotate 90", "rotate 180", "rotate 270"].flatMap((r) => [r, `${r} mirror x`]);
+const frames = ["", "rotate 90", "rotate 180", "rotate 270"].flatMap((r) => [r, `${r} mirror x`.trim()]);
 const shell = `wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
   room id=a at (0,0) size 4000x3000
   door id=d at (2000,3000) width 1000 swing out`;
@@ -15,8 +15,11 @@ const plan = (body: string, frame: string) => `plan "Walk" {
 const pathWarning = (src: string) => lint(src).find((d) => d.code === "W_PATH_TOO_NARROW");
 
 it.each(frames)("starts on the first floor inside the door, never behind the cabinet (%s)", (frame) => {
-  const sealed = plan(`${shell}
-    furniture id=f cabinet at (1000,2400) size 2000x500`, frame);
+  const sealed = plan(
+    `${shell}
+    furniture id=f cabinet at (1000,2400) size 2000x500`,
+    frame,
+  );
   const s = describe(sealed);
   expect(s.access!.rooms[0]).toMatchObject({ reachable: true, depthFromEntrance: 1, bottleneckClearWidth: 940 });
   expect(s.circulation!.rooms).toEqual([]);
@@ -25,7 +28,7 @@ it.each(frames)("starts on the first floor inside the door, never behind the cab
   // The centre is still eroded, but there is a clear strip on one side of the door.
   const beside = sealed.replace("2000x500", "950x500");
   expect(describe(beside).circulation!.rooms[0]?.roomId).toBe("u.a");
-  if (frame === "") {
+  if (frame === "rotate 180") {
     expect(pathWarning(sealed)?.message).toContain("no gap at all");
     expect(pathWarning(beside)).toBeUndefined();
   }
@@ -34,8 +37,11 @@ it.each(frames)("starts on the first floor inside the door, never behind the cab
 it("does not jump a shallow cabinet at a polygon threshold or between two leaves", () => {
   const polygon = shell.replace("at (0,0) size 4000x3000", "polygon (0,0) (4000,0) (4000,3000) (2000,3000) (0,3000)");
   for (const body of [polygon, shell.replace("id=d at", "id=d double at").replace("width 1000", "width 1800")]) {
-    const src = plan(`${body}
-      furniture cabinet at (500,2700) size 3000x200`, "");
+    const src = plan(
+      `${body}
+      furniture cabinet at (500,2700) size 3000x200`,
+      "",
+    );
     expect(describe(src).circulation!.blocked).toEqual([{ roomId: "u.a", widestWayInMm: 0 }]);
   }
 });
@@ -93,9 +99,76 @@ it.each(frames)("keeps the balcony opening listed and arrives by stair (%s)", (f
 });
 
 it("walks through a cased opening onto a shared balcony only", () => {
-  const src = upper("", `door id=p at (2000,0) width 1000 swing out
-    outdoor id=t balcony at (1000,-1600) size 4000x1600`);
+  const src = upper(
+    "",
+    `door id=p at (2000,0) width 1000 swing out
+    outdoor id=t balcony at (1000,-1600) size 4000x1600`,
+  );
   const access = (s: string) => describe(s).levels![1]!.access!.rooms[1]!.reachable;
   expect(access(src)).toBe(true);
   expect(access(src.replace("4000x1600", "2000x1600"))).toBe(false);
+});
+
+const passage = (frame: string, gap: number, way: string) =>
+  plan(
+    `wall exterior thickness 200 { (0,0) (10000,0) (10000,5000) (0,5000) close }
+    wall partition thickness 200 { (6000,0) (6000,5000) }
+    room id=a at (0,0) size 6000x5000
+    room id=b at (6000,0) size 4000x5000
+    door id=d at (0,2500) width 1200
+    ${way}
+    furniture cabinet at (2400,100) size 1200x${2400 - gap / 2}
+    furniture cabinet at (2400,${2500 + gap / 2}) size 1200x${2400 - gap / 2}`,
+    frame,
+  );
+
+it.each(frames)("caps a smaller body's walk at the mandatory opening (%s)", (frame) => {
+  const src = passage(frame, 600, "opening id=e at (6000,2500) width 200");
+  expect(describe(src).circulation!.blocked).toEqual([{ roomId: "u.b", widestWayInMm: 200 }]);
+  expect(pathWarning(src)?.message).toContain("500 mm below the 700 mm minimum");
+  if (frame !== "mirror x" && frame !== "rotate 90") return;
+  const wider = src.replace("width 200", "width 350");
+  expect(describe(wider).circulation!.blocked?.[0]?.widestWayInMm).toBe(350);
+});
+
+it.each(frames)("distinguishes a point route from a sealed room (%s)", (frame) => {
+  const src = passage(frame, 200, "door id=e at (6000,2500) width 1000");
+  const width = describe(src).circulation!.blocked![0]!.widestWayInMm;
+  expect(width).toBeGreaterThan(0);
+  expect(width).toBeLessThan(100);
+  expect(pathWarning(src)?.message).toContain("less than 100 mm");
+  if (frame !== "rotate 90 mirror x") return;
+  const shut = passage(frame, 0, "door id=e at (6000,2500) width 1000");
+  expect(describe(shut).circulation!.blocked).toEqual([{ roomId: "u.b", widestWayInMm: 0 }]);
+  expect(pathWarning(shut)?.message).toContain("no gap at all");
+});
+
+it("limits the walk by the doorway still open when a wider alternative is sealed", () => {
+  const src = passage(
+    "",
+    600,
+    `opening id=e at (6000,2500) width 200
+    opening id=other at (6000,1000) width 800
+    furniture cabinet at (6100,300) size 600x1400`,
+  );
+  const s = describe(src);
+  expect(s.access.rooms[1]!.bottleneckClearWidth).toBe(800);
+  expect(s.circulation!.blocked).toEqual([{ roomId: "u.b", widestWayInMm: 200 }]);
+});
+
+it("reports a change from no gap to a point route and distinguishes the walk from the main entrance", () => {
+  const way = "door id=e at (6000,2500) width 1000";
+  const src = passage("", 200, way);
+  expect(diffPlans(passage("", 0, way), src).summary).toContain(
+    "Walk to u.b: blocked (widest way in 0 mm) → blocked (gap less than 100 mm on the grid)",
+  );
+  const own = src.replace("4000x5000", "4000x5000 uses bedroom").replace(
+    way,
+    `${way}
+    door id=side at (10000,2500) width 1000`,
+  );
+  expect(describe(own).access.mainEntrance?.door).toBe("u.d");
+  const message = pathWarning(own)?.message;
+  expect(message).toContain("From the main entrance");
+  expect(message).toContain("less than 100 mm");
 });
