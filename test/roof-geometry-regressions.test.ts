@@ -61,3 +61,27 @@ it("agrees with dense sampling over unequal L and T supports, including both arm
     expect(refused).toBeLessThan(27);
   }
 });
+
+it("retains both ridge fields after a fractional translation without turning a real hip into a ridge", () => {
+  for (const [, turn] of TURNS) {
+    for (const tilt of [0, 0.01]) {
+      const point = (x: number, y: number) => `(${turn(x + 0.3, y)})`;
+      const plan = `plan "Rotated" {
+        units mm
+        roof polygon ${point(0, 0)} ${point(7680, -2240)} ${point(9360, 3520)} ${point(1680, 5760 + tilt)} edges eave verge eave verge pitch 45
+      }`;
+      const r = resolvePlan(plan);
+      expect(r.diagnostics).toEqual([]);
+      const faces = r.ir!.elements.find((e) => e.kind === "roof")!.surfaces!;
+      expect(faces).toHaveLength(2);
+      for (const f of faces) {
+        if (tilt) expect(f.ridge).toBeUndefined();
+        else {
+          expect(f.ridge).toHaveLength(2);
+          for (const [x, y] of [turn(840.3, 2880), turn(8520.3, 640)])
+            expect(f.ridge).toContainEqual({ x: expect.closeTo(x, 6), y: expect.closeTo(y, 6) });
+        }
+      }
+    }
+  }
+});

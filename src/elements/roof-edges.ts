@@ -442,7 +442,11 @@ export function deriveEdgeFaces(
   for (const { k, j, seg } of shared) {
     hips.push(sorted(seg[0], seg[1]));
     const [pk, pj] = [planes[k]!, planes[j]!];
-    if (wall ? wall.parallel(pk.edges[0]!, pj.edges[0]!) : pk.dx * pj.dy - pk.dy * pj.dx === 0) {
+    if (
+      wall
+        ? wall.parallel(pk.edges[0]!, pj.edges[0]!)
+        : Math.abs(pk.dx * pj.dy - pk.dy * pj.dx) <= COLLINEAR_SIN * pk.len * pj.len
+    ) {
       faces[k]!.ridge = sorted(seg[0], seg[1]);
       faces[j]!.ridge = sorted(seg[0], seg[1]);
     }
