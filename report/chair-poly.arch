@@ -1,0 +1,7 @@
+plan "Test" {
+  units mm
+  wall id=w exterior thickness 200 { (1800,-2400) arc (-1800,-2400) radius 3000 cw major }
+  room id=r polygon (3000,-2000) (5000,-2000) (5000,1000) (3000,1000)
+  door id=d at (3000,0) width 800 swing into r
+  furniture chair id=f at (3200,-300) size 300x300
+}

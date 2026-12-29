@@ -31,3 +31,26 @@ export function crossings(curve,tail) {
   }
   return hits
 }
+// Even-odd membership for a point away from the boundary.
+export function inside([x,y],poly) {
+  let hit=false
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+    const [a,b]=poly[i], [c,d]=poly[j]
+    if((b>y)!==(d>y) && x<a+(y-b)*(c-a)/(d-b))hit=!hit
+  }
+  return hit
+}
+export const point=p=>[p.x,p.y]
+export const round=x=>Number(x.toFixed(3))
+export function swingError(arc,hinge,closed,tip) {
+  // Compare corresponding points through an entire quarter turn, including both ends.
+  const sign=arc.sweep?1:-1
+  let max=dist(point(arc.center),hinge)
+  for(let i=0;i<=1024;i++){
+    const a=i*Math.PI/2048,c=Math.cos(a),s=Math.sin(a)
+    const drawn=polar(arc.center.x,arc.center.y,arc.r,Math.atan2(arc.start.y-arc.center.y,arc.start.x-arc.center.x)+sign*a)
+    const wanted=hinge.map((h,k)=>h+c*(tip[k]-h)+s*(closed[k]-h))
+    max=Math.max(max,dist(drawn,wanted))
+  }
+  return Math.max(max,dist(point(arc.end),closed))
+}

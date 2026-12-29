@@ -1,3 +1,4 @@
+import {turns} from './turns.mjs'
 import {topology} from './topology.mjs'
 const pick=process.argv[2]
 const seen=new Set(), counts={}
@@ -13,5 +14,6 @@ function test(name,src,check){
   if(pick||issues.length) console.log(name,JSON.stringify(details))
 }
 topology(test)
+turns(test)
 if(!seen.size) throw Error('Unknown case '+pick)
 if(!process.argv.includes('--source')) console.log(JSON.stringify({plans:seen.size,failed,counts}))
