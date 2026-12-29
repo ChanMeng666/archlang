@@ -10,6 +10,7 @@
 import {
   closeSync,
   existsSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -389,5 +390,161 @@ describe("source output and a JSON report", () => {
     const write = await runArch(["repair", "p.arch", "--out", "other.arch"], { cwd });
     expect(write.status).toBe(0);
     expect(readFileSync(target)).toEqual(Buffer.from(PLAN));
+  });
+});
+
+describe("source imports after -o moves the entry file (RM9.739)", () => {
+  const wall = 'plan "P" {\nwall exterior thickness 200 { (0,0) (5000,0) }\n}\n';
+  const other = wall.replace("5000", "50000");
+  const entry = 'plan "P" {\nimport "a.arch" as c\nplace c() as u at (0,0)\n}\n';
+  const target = "out/main.arch";
+  const finish = ["finish", "main.arch", "-o", target];
+  function project(source = entry) {
+    const cwd = mkdtempSync(join(tmpdir(), "arch-move-"));
+    writeFileSync(join(cwd, "main.arch"), source);
+    writeFileSync(join(cwd, "a.arch"), wall);
+    mkdirSync(join(cwd, "out"));
+    return cwd;
+  }
+
+  it("refuses a missing module without creating even the output directory", async () => {
+    const cwd = project();
+    const r = await runArch(["finish", "main.arch", "-o", "new/main.arch"], { cwd });
+    expect(r.status).toBe(2);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toContain("E_IMPORT_NOT_FOUND");
+    expect(r.stderr).toContain('import "a.arch"');
+    expect(r.stderr).toContain(join(cwd, "a.arch"));
+    expect(r.stderr).toContain(join(cwd, "new", "a.arch"));
+    expect(r.stderr).toContain("beside the input");
+    expect(r.stderr).toContain("copy the imported files");
+    expect(existsSync(join(cwd, "new"))).toBe(false);
+    expect(readFileSync(join(cwd, "main.arch"), "utf8")).toBe(entry);
+  });
+
+  it("refuses the 50 m substitute in a preview and a real write, before --backup", async () => {
+    const cwd = project();
+    writeFileSync(join(cwd, "out/a.arch"), other);
+    writeFileSync(join(cwd, target), "keep");
+    for (const flags of [["--dry-run"], []]) {
+      const r = await runArch([...finish, "--json", "--backup", ...flags], { cwd });
+      expect(r.status).toBe(2);
+      expect(r.stderr).toBe("");
+      const out = JSON.parse(r.stdout);
+      expect(out).toMatchObject({ ok: false, wrote: false, reason: "import-changed", target });
+      expect(out.error).toContain('import "a.arch"');
+      expect(out.error).toContain(join(cwd, "a.arch"));
+      expect(out.error).toContain(join(cwd, "out/a.arch"));
+      expect(out.error).toContain("different content");
+      expect(out.error).toContain("beside the input");
+      expect(out.error).toContain("copy the imported files");
+      expect(out).not.toHaveProperty("written_hash");
+      expect(readFileSync(join(cwd, target), "utf8")).toBe("keep");
+      expect(existsSync(join(cwd, target + ".bak"))).toBe(false);
+    }
+  });
+
+  it("both remedies keep the original import and the 5 m wall", async () => {
+    const cwd = project();
+    writeFileSync(join(cwd, "out/a.arch"), wall);
+    for (const file of ["beside.arch", target]) {
+      const r = await runArch(["finish", "main.arch", "-o", file, "--json"], { cwd });
+      expect(r.status).toBe(0);
+      expect(JSON.parse(r.stdout)).toMatchObject({ ok: true, wrote: true });
+      expect(readFileSync(join(cwd, file), "utf8")).toContain('import "a.arch" as c');
+      const after = await runArch(["describe", file, "--json"], { cwd });
+      expect(after.status).toBe(0);
+      expect(JSON.parse(after.stdout).bbox).toEqual({ w: 5000, h: 0 });
+    }
+  });
+
+  it("follows matching parents to a changed nested module, including from stdin", async () => {
+    const cwd = project();
+    for (const base of [cwd, join(cwd, "out")]) {
+      writeFileSync(join(base, "a.arch"), entry.replace("a.arch", "lib/墙.arch"));
+      mkdirSync(join(base, "lib"));
+      writeFileSync(join(base, "lib/墙.arch"), base === cwd ? wall : wall + "# different bytes\n");
+    }
+    const r = await runArch(["finish", "-", "-o", target, "--dry-run"], { cwd, input: entry });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain(join(cwd, "lib/墙.arch"));
+    expect(r.stderr).toContain(join(cwd, "out/lib/墙.arch"));
+    expect(existsSync(join(cwd, target))).toBe(false);
+    writeFileSync(join(cwd, "out/lib/墙.arch"), wall);
+    expect((await runArch(finish, { cwd })).status).toBe(0);
+  });
+
+  it("ignores import-like comments, and stdout needs no copy of an imported module", async () => {
+    const cwd = project('# import "lost.arch": *\n' + PLAN);
+    expect((await runArch(finish, { cwd })).status).toBe(0);
+    expect(readFileSync(join(cwd, target), "utf8")).toContain("paper ");
+    const stdout = await runArch(["finish", "-", "-o", "-"], { cwd, input: entry });
+    expect(stdout.status).toBe(0);
+    expect(stdout.stdout).toContain('import "a.arch" as c');
+  });
+
+  it("compares bytes even when UTF-8 decoding maps two different comments to the same text", async () => {
+    const cwd = project();
+    const comment = Buffer.from(wall + "# ");
+    writeFileSync(join(cwd, "a.arch"), Buffer.concat([comment, Buffer.from([0xff])]));
+    writeFileSync(join(cwd, "out/a.arch"), Buffer.concat([comment, Buffer.from([0xfe])]));
+    const r = await runArch(finish, { cwd });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("different content");
+    expect(existsSync(join(cwd, target))).toBe(false);
+  });
+
+  it("refuses to overwrite a matching module directly or through a backup hard link", async () => {
+    const cwd = project();
+    const copy = join(cwd, "out/a.arch");
+    writeFileSync(copy, wall);
+    const direct = await runArch(["finish", "main.arch", "-o", "out/a.arch"], { cwd });
+    expect(direct.status).toBe(2);
+    expect(direct.stderr).toContain("overwrite an imported file");
+    expect(readFileSync(copy, "utf8")).toBe(wall);
+    writeFileSync(join(cwd, target), "keep");
+    linkSync(copy, join(cwd, target + ".bak"));
+    const backup = await runArch([...finish, "--backup"], { cwd });
+    expect(backup.status).toBe(2);
+    expect(backup.stderr).toContain("overwrite an imported file");
+    expect(readFileSync(copy, "utf8")).toBe(wall);
+    expect(readFileSync(join(cwd, target), "utf8")).toBe("keep");
+  });
+
+  it("bounds the first refusal even for a long destination argument", async () => {
+    const cwd = project();
+    const r = await runArch(["finish", "main.arch", "-o", "x".repeat(60_000) + "/main.arch", "--json"], { cwd });
+    expect(r.status).toBe(2);
+    expect(JSON.parse(r.stdout).error).toContain("a.arch");
+    expect(Buffer.byteLength(r.stdout)).toBeLessThan(1500);
+  });
+
+  it("protects repair, a real fix, a refactoring and transform's preview", async () => {
+    const refactor = 'plan "P" {\n  let W = 3000\n  room id=r at (0,0) size W x 4000\n}';
+    for (const [source, cmd] of [
+      [entry, ["repair", "main.arch"]],
+      [FIXABLE, ["fix", "main.arch"]],
+      [refactor, ["fix", "main.arch", "--refactor", "inline-let:W"]],
+      [entry, ["transform", "main.arch", "--scale", "2", "--dry-run"]],
+    ] as const) {
+      const cwd = project(
+        source === entry ? entry : source.replace('plan "P" {', 'plan "P" {\n  import "a.arch" as c'),
+      );
+      writeFileSync(join(cwd, "out/a.arch"), other);
+      const args = [...cmd, "-o", target];
+      const r = await runArch(args, { cwd });
+      expect(r.status, args.join(" ")).toBe(2);
+      expect(r.stderr).toContain(join(cwd, "out/a.arch"));
+      expect(existsSync(join(cwd, target))).toBe(false);
+      writeFileSync(join(cwd, "out/a.arch"), wall);
+      const control = await runArch(args, { cwd });
+      if (cmd[0] === "transform") {
+        expect(control.status).toBe(2);
+        expect(control.stderr).toContain("cannot be scaled");
+      } else {
+        expect(control.status, control.stderr).toBe(0);
+        expect(existsSync(join(cwd, target))).toBe(true);
+      }
+    }
   });
 });

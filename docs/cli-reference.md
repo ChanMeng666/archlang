@@ -63,6 +63,11 @@ failed file or block. A `validate` verdict, a completed score, a working link or
 on two resolved plans can return `ok: false` without `error_kind`. Usage errors that print only to
 stderr have no JSON envelope.
 
+When `-o` moves a plan to another directory, `finish`, `fix` and `repair` exit 2 without writing if any
+import (including a nested one) is missing or has different bytes there. Keep the output beside the
+input or copy the imported files with the same relative paths. `finish` and `fix` also check `--dry-run`
+and `--json`. `repair` takes either `-o` or `--json`. `transform` cannot scale plans with imports.
+
 ## Output formats
 
 | Command | Output format flag |

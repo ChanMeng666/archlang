@@ -65,6 +65,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+### Fixed
+
+- `finish`, `fix` and `repair` refuse to write a plan to another directory with `-o`
+  if an imported file would be missing or have different contents there.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

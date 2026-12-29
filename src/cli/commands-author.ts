@@ -47,6 +47,7 @@ import {
   hasErrors,
   makeNodeWorld,
   writeBack,
+  writeBackWorld,
   usageError,
   usageErrorFor,
   withSource,
@@ -196,8 +197,7 @@ export function cmdRepair(args: Args, io: CliIo): number {
       return EXIT.OK;
     }
     const target = args.o;
-    // Compile in the output file's import context: relocating even an unchanged
-    // plan can break a relative import. JSON above is a report and writes no plan.
+    // Even an unchanged repair is copied to -o. JSON above only reports the result.
     const fileOutput = target && target !== "-";
     if (fileOutput && r.changed) {
       const text = sourceReprint(source, r.source);
@@ -209,8 +209,10 @@ export function cmdRepair(args: Args, io: CliIo): number {
     }
     const inputDir = baseDirOf(io, input);
     const outputDir = fileOutput ? baseDirOf(io, target) : inputDir;
-    const world = makeNodeWorld(outputDir);
+    const world = writeBackWorld(io, args, input, read);
     const errors = compile(r.source, { world, noCache: true }).diagnostics.filter((d) => d.severity === "error");
+    const stop = world.checkImports();
+    if (stop !== undefined) return stop;
     if (errors.length) {
       if (!fileOutput) io.stdout.write(source);
       if (!args.quiet) {
@@ -286,7 +288,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   if ("code" in read) return read.code;
   const { source } = read;
 
-  const world = makeNodeWorld(baseDirOf(io, input));
+  const world = writeBackWorld(io, args, input, read);
   if (Object.hasOwn(args, "refactor")) return fixRefactor(args, io, input, read, world);
   const maxApplicability = args.unsafe ? ("maybe-incorrect" as const) : ("machine-applicable" as const);
   const MAX_PASSES = 4;
@@ -298,8 +300,8 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   // The errors `compile()` alone raised for the source the last pass read: what a pass's re-check,
   // which compiles alone, is compared with (card RM9.537).
   let compiledErrors = 0;
-  const diagsOf = (src: string): Diagnostic[] => {
-    const compiled = compile(src, { noCache: true, world });
+  const compilePass = (src: string) => compile(src, { noCache: true, world });
+  const diagsOf = (src: string, compiled = compilePass(src)): Diagnostic[] => {
     compiledErrors = compiled.diagnostics.filter((d) => d.severity === "error").length;
     const linted = lint(src, { world });
     const ds = [...compiled.diagnostics, ...linted.filter((d) => d.code !== "W_DOOR_OFF_WALL")];
@@ -318,7 +320,6 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     });
   };
 
-  const compiledDiagsOf = (src: string): Diagnostic[] => compile(src, { noCache: true, world }).diagnostics;
   /** Broken hard keeps (ADR 0033): the never-worse law counts them, as every source-rewriting
    *  transform's does (PS4.3 R7). */
   const brokenKeeps = (ds: readonly Diagnostic[]): number => ds.filter((d) => d.code === "W_KEEP_VIOLATED").length;
@@ -333,7 +334,10 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   const declined = new Map<FixSuggestion, string>();
 
   for (let pass = 0; pass < MAX_PASSES; pass++) {
-    const diagnostics = diagsOf(current);
+    const compiled = compilePass(current);
+    const stop = world.checkImports();
+    if (stop !== undefined) return stop;
+    const diagnostics = diagsOf(current, compiled);
     lastDiags = diagnostics;
     const fixes: FixSuggestion[] = [];
     const codeOf = new Map<FixSuggestion, string | undefined>();
@@ -362,7 +366,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     // Compile's errors on both sides: with lint's in the count before, an error only lint raises
     // (a fixture check past its meter) hid one the pass added.
     const errBefore = compiledErrors;
-    const after = compiledDiagsOf(report.output);
+    const after = compilePass(report.output).diagnostics;
     const errAfter = after.filter((d) => d.severity === "error").length;
     if (errAfter > errBefore && !args.force) {
       stopReason = `pass ${pass + 1} would raise the error count ${errBefore} → ${errAfter}; rolled back (use --force to keep it)`;
@@ -469,7 +473,7 @@ function fixRefactor(
   io: CliIo,
   input: string,
   read: Exclude<ReturnType<typeof readGuarded>, { code: number }>,
-  world: ReturnType<typeof makeNodeWorld>,
+  world: ReturnType<typeof writeBackWorld>,
 ): number {
   for (const flag of ["unsafe", "force"] as const)
     if (args[flag]) return usageErrorFor(io, "fix", `--${flag} chooses among fixes; --refactor applies none`);
@@ -486,6 +490,8 @@ function fixRefactor(
     request.kind === "relative-room"
       ? relativeRoom(source, request.name, { world }, sha256Hex(source) === read.hash)
       : refactor(source, request, { world });
+  const stop = world.checkImports();
+  if (stop !== undefined) return stop;
   const label = args.refactor ?? "";
 
   if (!r.ok) {
@@ -619,8 +625,10 @@ export function cmdFinish(args: Args, io: CliIo): number {
   if ("code" in read) return read.code;
   const { source } = read;
 
-  const world = makeNodeWorld(baseDirOf(io, input));
+  const world = writeBackWorld(io, args, input, read);
   const errors = compile(source, { noCache: true, world }).diagnostics.filter((d) => d.severity === "error");
+  const stop = world.checkImports();
+  if (stop !== undefined) return stop;
   const ok = errors.length === 0;
   const r = finish(source, { world, ...(only ? { only } : {}), ...(args.reissue ? { reissue: true } : {}) });
 

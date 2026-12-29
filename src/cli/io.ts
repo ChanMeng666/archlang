@@ -5,7 +5,7 @@
  * and real time are allowed here — and across `src/cli/` — the one place they are.
  */
 
-import { readFileSync, existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
+import { readFileSync, existsSync, lstatSync, mkdirSync, realpathSync, statSync, type Stats } from "node:fs";
 import { resolve as resolvePath, dirname, isAbsolute, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { diagnosticFormatter, expectationExample } from "../diagnostics-format.js";
@@ -538,6 +538,12 @@ function nearestRealAncestor(p: string): string | null {
   }
 }
 
+interface ModuleFile {
+  text: string;
+  bytes: Buffer;
+  stat: Stats;
+}
+
 /**
  * A real-filesystem {@link World}: imports resolve against `baseDir`; `now` is the wall clock.
  * The one spot Node APIs + real time are allowed. Tests and scripts build one with no `CliIo`, so
@@ -556,7 +562,7 @@ function nearestRealAncestor(p: string): string | null {
  * and an existing file beyond a link both read `E_IMPORT_OUTSIDE_ROOT`; only a file missing
  * INSIDE the roots is `E_IMPORT_NOT_FOUND`.
  */
-export function makeNodeWorld(baseDir: string, root?: string): World {
+export function makeNodeWorld(baseDir: string, root?: string): World & { readModule(path: string): ModuleFile | null } {
   const rootLexical = resolvePath(root ?? importRootFlag ?? process.cwd());
   // The entry file's own directory is always a root too: a plan may import what sits beside or
   // below it wherever it was started from. Each root is held as written and as its real path.
@@ -576,7 +582,7 @@ export function makeNodeWorld(baseDir: string, root?: string): World {
   const inRoot = (abs: string): boolean => roots.some((r) => isWithin(r.lexical, abs) || isWithin(r.real, abs));
   const inRealRoot = (real: string): boolean => roots.some((r) => isWithin(r.real, real));
   const isArch = (p: string): boolean => /\.arch$/i.test(p);
-  const attempt = (path: string): string | WorldRefusal | null => {
+  const attempt = (path: string): ModuleFile | WorldRefusal | null => {
     // A NUL cannot name a file; refusing it here keeps `fs` from throwing on it.
     if (path.includes("\0")) return null;
     const abs = resolvePath(baseDir, path);
@@ -596,26 +602,28 @@ export function makeNodeWorld(baseDir: string, root?: string): World {
       message: `Imported module "${path}" is larger than ${String(MODULE_CAP_BYTES)} bytes`,
     });
     if (st.size > MODULE_CAP_BYTES) return tooLarge();
-    const text = readFileSync(real, "utf8");
+    const bytes = readFileSync(real);
+    const text = bytes.toString("utf8");
     // The file may have grown since the stat.
-    return utf8ByteLength(text) > MODULE_CAP_BYTES ? tooLarge() : text;
+    return utf8ByteLength(text) > MODULE_CAP_BYTES ? tooLarge() : { bytes, text, stat: st };
+  };
+  const readModule = (path: string): ModuleFile | null => {
+    let r: ModuleFile | WorldRefusal | null;
+    try {
+      r = attempt(path);
+    } catch {
+      r = null;
+    }
+    if (r && "code" in r) {
+      refusals.set(path, r);
+      return null;
+    }
+    refusals.delete(path);
+    return r;
   };
   return {
-    read(path: string): string | null {
-      let r: string | WorldRefusal | null;
-      try {
-        r = attempt(path);
-      } catch {
-        r = null;
-      }
-      if (typeof r === "string") {
-        refusals.delete(path);
-        return r;
-      }
-      if (r) refusals.set(path, r);
-      else refusals.delete(path);
-      return null;
-    },
+    readModule,
+    read: (path) => readModule(path)?.text ?? null,
     refusal: (path: string) => refusals.get(path),
     now: () => new Date(),
   };
@@ -1101,6 +1109,80 @@ export function writeOutput(target: string, data: string | Uint8Array, named?: s
   // On Windows the resolved path never equals it, so the exception does not arise there.
   const stream = named !== undefined && isNamedStream(named) && path === named;
   writeArtifact(path, data, stream);
+}
+
+/**
+ * Pair the linker's actual reads with reads rooted at the proposed output. The linker
+ * canonicalises nested and package imports and visits each path once per link. As long
+ * as the bytes match, both graphs have exactly the same next edges. Never follow edges
+ * from a substitute module. Check the result even for a preview, before any backup.
+ */
+export function writeBackWorld(
+  io: CliIo,
+  args: Args,
+  input: string,
+  read: GuardedSource,
+): World & { checkImports(): number | undefined } {
+  const from = baseDirOf(io, input);
+  const original = makeNodeWorld(from);
+  const target = args.o;
+  if (!target || target === "-" || baseDirOf(io, target) === from)
+    return { ...original, checkImports: () => undefined };
+
+  const to = baseDirOf(io, target);
+  const output = makeNodeWorld(to);
+  let error: string | undefined;
+  let checked = false;
+  // Overwriting a module (even via another name) invalidates a matching copy.
+  const existing = (file: string) => {
+    try {
+      return lstatSync(resolvePath(file));
+    } catch {
+      return undefined; // A new file is normal. writeBack handles output path errors.
+    }
+  };
+  const out = existing(target);
+  const backup = out && args.backup ? existing(`${target}.bak`) : undefined;
+  const overwrites = ({ stat }: ModuleFile) =>
+    (out?.dev === stat.dev && out.ino === stat.ino) || (backup?.dev === stat.dev && backup.ino === stat.ino);
+
+  // Keep both the distinguishing directory and the filename. Never echo module contents.
+  const show = (path: string) =>
+    (path.length > 160 ? displayName(path) + path.slice(-80) : path).replaceAll(/\p{Cc}/gu, "?");
+  return {
+    ...original,
+    read(path: string): string | null {
+      if (checked || error) return original.read(path);
+      const before = original.readModule(path);
+      const after = before && output.readModule(path);
+      let why: string;
+      if (!before) why = `the input does not compile: ${original.refusal?.(path)?.code ?? "E_IMPORT_NOT_FOUND"}`;
+      else if (!after)
+        why = `writing at the destination would produce ${output.refusal?.(path)?.code ?? "E_IMPORT_NOT_FOUND"}`;
+      else if (overwrites(before) || overwrites(after))
+        why = "the output or its backup would overwrite an imported file";
+      else if (!before.bytes.equals(after.bytes)) why = "the destination file has different content";
+      else return before.text;
+      error =
+        `For import ${JSON.stringify(show(path))}, ${why}. ` +
+        `The path resolves to ${show(resolvePath(from, path))} from the input and ${show(resolvePath(to, path))} from the destination. ` +
+        "Write beside the input or copy the imported files to the destination with the same relative paths. Nothing was written.";
+      return before?.text ?? null;
+    },
+    checkImports() {
+      // Later passes (lint, fix proofs and finishing) need only the original World.
+      checked = true;
+      if (!error) return;
+      if (args.json)
+        emitJson(
+          io,
+          { ok: false, wrote: false, reason: "import-changed", error, target: show(target), source_hash: read.hash },
+          "environment",
+        );
+      else if (!args.quiet) io.stderr.write(`error: ${error}\n`);
+      return EXIT.USER;
+    },
+  };
 }
 
 /**
