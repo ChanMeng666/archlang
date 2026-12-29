@@ -17,8 +17,8 @@
  * that the roof is carried up to, it is drawn too, over the rooms read under that roof, and so is the ridge of a wing
  * whose roof runs into it. Where the attic's exterior walls establish the floor between them, a wing's ridge can
  * continue outside the rooms up to where its own storey ends it. A single room run through the exposed end
- * of a continuous section of closed exterior rings stops at its inner face. The ridge is
- * broken at every text and stair on the page (`src/overlays/ridge-line.ts`).
+ * of a continuous section of closed exterior rings can stop at its inner face. The ridge runs
+ * between inner wall faces and breaks at every text and stair on the page (`src/overlays/ridge-line.ts`).
  *
  * Only the headroom lines, their labels and the ridges are drawn; nothing else moves. They are appended after every node
  * of a storey's Scene, once its page is laid out, so the page, the chrome and every other label stand
@@ -71,8 +71,7 @@ import { isOpenAirForHeadroom } from "../analyze/room-kind-checks.js";
 import { ceilingOf } from "../ir/side-table-reads.js";
 import { pushAll } from "../many.js";
 import { fmtMessage } from "../num-format.js";
-import { wingFloor, type WingFront } from "../geometry/wing-ridge.js";
-import { polygonSelfIntersects } from "../geometry/polygon.js";
+import { simpleWingWalls, wingFloor, type WingFront } from "../geometry/wing-ridge.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { arcExtremes, arcSteps } from "../geometry/arc.js";
 import { arcFromPrimitive } from "../geometry/arc-primitive.js";
@@ -784,14 +783,7 @@ function ridgeExtensions(irs: readonly ResolvedPlan[], surfacesOn: SurfacesOn) {
   // edges left, once per storey, so a long ring cannot displace either.
   const simple = (ir: ResolvedPlan): boolean => {
     if (used >= MAX_EVAL_STEPS) return false;
-    const result = withStepMeter(used, () => {
-      chargeSteps(ir.walls.length);
-      return ir.walls.every((w) => {
-        if (w.category !== "exterior") return true;
-        chargeSteps(w.points.length); // Edge list. The intersection test prepays its pairs.
-        return !polygonSelfIntersects(w.points);
-      });
-    });
+    const result = withStepMeter(used, () => simpleWingWalls(ir.walls));
     used = result.used;
     return "value" in result && result.value;
   };

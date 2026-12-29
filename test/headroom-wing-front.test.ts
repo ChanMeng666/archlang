@@ -4,7 +4,9 @@
  * Measure the drawn strokes in the original frame, including any gaps.
  */
 import { expect, it } from "vitest";
-import { compile } from "../src/index.js";
+import { compile, resolvePlan } from "../src/index.js";
+import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
+import { simpleWingWalls } from "../src/geometry/wing-ridge.js";
 import { symbolExtent, textBox } from "../src/text-layout.js";
 import { isRidge } from "./helpers/roof-storeys-law.js";
 import { TURNS, turnedPlan } from "./helpers/turned-plan.js";
@@ -95,7 +97,25 @@ it("leaves an outside stroke, an open path, a grazing wall and a self-crossing o
   const crossing = ring(
     "(0,4000) (10000,4000) (10000,9000) (0,9000) (0,7000) (1200,7000) (1200,8000) (700,8000) (700,6000) (0,6000)",
   );
-  for (const walls of [box + "\n" + loose, box.replaceAll("10000", "4650"), crossing])
+  const spike = box.replace("(0,4000)", "(0,4000) (1500,4000) (1000,4000)");
+  for (const walls of [box + "\n" + loose, box.replaceAll("10000", "4650"), crossing, spike])
     expect(runs(plan(walls))).toEqual([[3500, 5500]]);
   expect(runs(plan(box.replaceAll("10000", "4651")))).toEqual([[4150, 5500]]);
+});
+
+it("reserves a visit per wall, point and edge pair before the simplicity check", () => {
+  const wall = resolvePlan(plan(box)).levels[1]!.ir.walls[0]!;
+  const cost = 1 + 4 + 6;
+  expect(withStepMeter(MAX_EVAL_STEPS - cost, () => simpleWingWalls([wall]))).toEqual({
+    value: true,
+    used: MAX_EVAL_STEPS,
+  });
+  const points = new Proxy(wall.points, {
+    get(target, key, receiver) {
+      if (key === "0") throw new Error("read a point before reserving its edge pairs");
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  const short = withStepMeter(MAX_EVAL_STEPS - cost + 1, () => simpleWingWalls([{ ...wall, points }]));
+  expect("signal" in short).toBe(true);
 });

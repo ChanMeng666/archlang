@@ -9,6 +9,7 @@
  *
  * Called under the overlay's step meter. Prepay the per-point lists and sorts, then charge
  * a possible court's boundary comparison before reading either ring again.
+ * A candidate end costs a further visit per wall, vertex and edge pair, once per storey.
  */
 import { chargeSteps } from "../expr.js";
 import { hasClosingSegment } from "../geometry.js";
@@ -38,11 +39,21 @@ function inside(inner: RWall, outer: RWall): boolean {
   const a = inner.points;
   const b = outer.points;
   chargeSteps(3 * b.length + a.length * b.length);
-  if (!pointInPolygon(a[0]!.x, a[0]!.y, b)) return false;
+  return pointInPolygon(a[0]!.x, a[0]!.y, b) && boundariesClear(a, b);
+}
+
+/**
+ * Test two rectilinear boundaries, or one against itself. Axis intervals intersect
+ * exactly where the segments do. Within one ring skip neighbours. If a corner
+ * doubles back, one end of the overlap touches a non-neighbour as well.
+ */
+function boundariesClear(a: RWall["points"], other?: RWall["points"]): boolean {
+  const b = other ?? a;
   for (let i = 0; i < a.length; i++) {
     const p = a[i]!;
     const q = a[(i + 1) % a.length]!;
-    for (let j = 0; j < b.length; j++) {
+    for (let j = other ? 0 : i + 2; j < b.length; j++) {
+      if (!other && i === 0 && j === b.length - 1) continue;
       const r = b[j]!;
       const s = b[(j + 1) % b.length]!;
       if (
@@ -53,6 +64,18 @@ function inside(inner: RWall, outer: RWall): boolean {
       )
         return false;
     }
+  }
+  return true;
+}
+
+/** Only after wingFloor found two crossings of each closed rectilinear ring. */
+export function simpleWingWalls(walls: readonly RWall[]): boolean {
+  chargeSteps(walls.length);
+  for (const wall of walls) {
+    if (wall.category !== "exterior") continue;
+    const n = wall.points.length;
+    chargeSteps(n + (n * (n - 1)) / 2);
+    if (n < 4 || !boundariesClear(wall.points)) return false;
   }
   return true;
 }
@@ -117,6 +140,7 @@ export function wingFloor(
       const u = a[along];
       const v = b[along];
       if (x === y) {
+        if (u === v || a[across] !== b[across]) continuous = false;
         const span: Span = [Math.min(u, v), Math.max(u, v)];
         if (Math.abs(x) <= half) {
           continuous = false;
