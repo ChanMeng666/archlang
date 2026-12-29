@@ -13,11 +13,13 @@
  */
 
 import type { Point } from "../ast.js";
-import type { Arc } from "./arc.js";
+import { type Arc, arcAngleOffset, arcLength, jambHalf } from "./arc.js";
+import { lineCircleParams, lineLineParams } from "./intersect.js";
+import { polygonEdges, rectRing, VERTEX_EPS } from "./polygon.js";
 import { arcBandIntrusion } from "./arc-band.js";
 import { arcOpeningVoid } from "./arc-opening.js";
 import type { Vec, WallSegment } from "../geometry.js";
-import { normal, sub, unit } from "../geometry.js";
+import { add, mul, normal, sub, unit } from "../geometry.js";
 import { type BBox, overlap1d } from "./rect.js";
 import { maxOf, minOf } from "../many.js";
 
@@ -147,10 +149,8 @@ export function wallIntrusionDepth(
  * band, kept only where the arc length the piece covers still has solid left after the
  * openings hosted on that curve are subtracted.
  *
- * The two axes swap kind but not role — `solidRemains` is the SAME void arithmetic the
- * straight branch runs, applied to arc length instead of distance along a chord, so a
- * piece standing in a curved doorway is no more a collision than one standing in a
- * straight doorway.
+ * Radial jambs have a constant angular span. Parallel jambs are a strip of
+ * constant width, so subtract it only over the actual rectangle/band overlap.
  */
 function arcIntrusionDepth(
   fr: BBox,
@@ -163,15 +163,103 @@ function arcIntrusionDepth(
   if (!hit) return 0;
   pay?.(openings.length);
   const voids: Array<[number, number]> = [];
+  const parallel: Array<{ at: Point; width: number; lo: number; hi: number }> = [];
   for (const o of openings) {
-    const v = arcOpeningVoid(arc, o.at, o.width, thickness, o.jambs);
-    if (v) voids.push(v);
+    const v = arcOpeningVoid(arc, o.at, o.width, thickness, o.jambs, true);
+    if (!v) continue;
+    if (o.jambs !== "parallel") voids.push(v);
+    else if (hit.runs.some(([lo, hi]) => v[0] < hi && v[1] > lo))
+      parallel.push({ at: o.at, width: o.width, lo: v[0], hi: v[1] });
   }
-  for (const [lo, hi] of hit.runs) {
-    if (hi - lo <= 1) continue;
-    if (solidRemains(lo, hi, voids, pay)) return hit.depth;
+  if (parallel.length === 0) {
+    for (const [lo, hi] of hit.runs) {
+      if (hi - lo > 1 && solidRemains(lo, hi, voids, pay)) return hit.depth;
+    }
+    return 0;
   }
-  return 0;
+
+  // On each ray a parallel cut covers a prefix of the band: its half-angle
+  // shrinks as the radius grows. Only the farthest point of the rectangle
+  // inside the band can therefore decide whether any solid remains there.
+  const { center, r } = arc;
+  const inner = r - thickness / 2;
+  const outer = r + thickness / 2;
+  const x = fr.x - center.x;
+  const y = fr.y - center.y;
+  const farRadius = (s: number): number => {
+    const angle = arc.start + (Math.sign(arc.sweep) * s) / r;
+    let near = inner;
+    let far = outer;
+    const clip = (lo: number, hi: number, dir: number) => {
+      if (dir === 0) return lo <= 0 && hi >= 0;
+      near = Math.max(near, (dir > 0 ? lo : hi) / dir);
+      far = Math.min(far, (dir > 0 ? hi : lo) / dir);
+      return far > near;
+    };
+    return clip(x, x + fr.w, Math.cos(angle)) && clip(y, y + fr.h, Math.sin(angle)) ? far : 0;
+  };
+
+  // The radial overlap starts or ends only at a corner or a crossing of
+  // a rectangle edge with a wall face. Between these stations its far end
+  // follows one rectangle edge or the outer circle.
+  pay?.(4 + 2 + 4 + 2 * 2 * 4); // four edges, two ends, four corners and at most 16 circle crossings
+  const edges = polygonEdges(rectRing(fr));
+  const station = (p: Point) => arcAngleOffset(arc, p) * r;
+  const length = arcLength(arc);
+  const stops = [0, length];
+  for (const [a, b] of edges) {
+    stops.push(station(a));
+    const d = sub(b, a);
+    for (const radius of [inner, outer]) {
+      for (const t of lineCircleParams(a, d, center, radius)) {
+        if (t > 0 && t < 1) stops.push(station(add(a, mul(d, t))));
+      }
+    }
+  }
+
+  // Split only at exact boundary crossings. Project each opening separately
+  // so even overlapping cuts take only a bounded number of events apiece.
+  for (const opening of parallel) {
+    const { at, width, lo, hi } = opening;
+    pay?.(stops.length + 12);
+    const u = (lo + hi) / 2;
+    const half = jambHalf(arc, width, "parallel", outer) * r;
+    const cuts = [...stops, lo, hi, u - half, u + half];
+    const radial = unit(sub(at, center));
+    const tangent = normal(radial);
+    for (const offset of [-width / 2, width / 2]) {
+      const jamb = add(center, mul(tangent, offset));
+      for (const [a, b] of edges) {
+        const d = sub(b, a);
+        const t = lineLineParams(a, d, jamb, radial)?.s;
+        if (t !== undefined && t > 0 && t < 1) cuts.push(station(add(a, mul(d, t))));
+      }
+    }
+    pay?.(cuts.length * (2 + Math.ceil(Math.log2(cuts.length))));
+    cuts.sort((a, b) => a - b);
+    for (let i = 1; i < cuts.length; i++) {
+      const a = cuts[i - 1]!;
+      const b = cuts[i]!;
+      if (a === b || a >= length || b <= 0) continue;
+      const mid = (a + b) / 2;
+      // The first pass also removes rays that miss the band. Subsequent
+      // openings need only their widest possible span, at the inner face.
+      if (opening !== parallel[0] && (mid < lo || mid > hi)) continue;
+      const far = farRadius(mid);
+      if (!far || (mid >= lo && mid <= hi && far * Math.sin(Math.abs(mid - u) / r) <= width / 2 + VERTEX_EPS))
+        voids.push([a, b]);
+    }
+  }
+  // Merge all masked spans before testing the 1 mm threshold. A corner
+  // or a change of boundary must not split a continuous run of solid.
+  pay?.(voids.length * (1 + Math.ceil(Math.log2(voids.length + 1))));
+  voids.sort((a, b) => a[0] - b[0]);
+  let from = 0;
+  for (const [a, b] of voids) {
+    if (Math.min(a, length) - from > 1) return hit.depth;
+    from = Math.max(from, b);
+  }
+  return length - from > 1 ? hit.depth : 0;
 }
 
 /**
