@@ -430,7 +430,7 @@ describe("wall statements on the drawing (RM9.692)", () => {
     }
   });
 
-  it("keeps a pending demolition pick through a redraw but drops it on a later caret move", async () => {
+  it("shares one wall worker across edits, cancels stale picks and recovers from lost replies", async () => {
     const stmt = "wall partition thickness 200 status demolish { (0,0) (4000,0) }";
     const source = `plan "Change" { units mm\n${stmt}\n}`;
     const result = compile(source, { annotate: true });
@@ -440,13 +440,19 @@ describe("wall statements on the drawing (RM9.692)", () => {
     );
     const requests: WallRequest[] = [];
     let reply: () => void;
+    const workers: HeldWorker[] = [];
     class HeldWorker {
+      constructor() {
+        workers.push(this);
+      }
       onmessage!: (e: { data: ReturnType<typeof resolvePage> }) => void;
+      onmessageerror!: () => void;
       postMessage(job: WallRequest) {
         requests.push(job);
-        reply = () => this.onmessage({ data: resolvePage(job) });
+        const answer = this.onmessage;
+        reply = () => answer({ data: resolvePage(job) });
       }
-      terminate() {}
+      terminate = vi.fn();
     }
     vi.stubGlobal("document", window.document);
     vi.stubGlobal("Element", window.Element);
@@ -491,7 +497,7 @@ describe("wall statements on the drawing (RM9.692)", () => {
       mark.set(null);
       await vi.waitFor(() => expect(requests).toHaveLength(1));
       reply!();
-      expect(reveal).toHaveBeenCalledWith(span);
+      await vi.waitFor(() => expect(reveal).toHaveBeenCalledWith(span));
       expect(refresh).toHaveBeenCalledOnce();
       expect(document.querySelector(".pg-wall-mark path")?.getAttribute("d")).toBe("M0 0L4000 0");
       mark.pick({ ...hit, point: point(106) });
@@ -501,14 +507,54 @@ describe("wall statements on the drawing (RM9.692)", () => {
       expect(wallAt(paths, { ...hit, point: point(107) })).toBeNull();
       expect(wallAt(paths, { point: point(0) })).toBeNull();
       doc = source.replace("Change", "Update");
+      mark.paint();
+      expect(document.querySelector(".pg-wall-mark")).toBeNull();
       mark.pick(hit);
       await vi.waitFor(() => expect(requests).toHaveLength(2));
       mark.cancelPick();
       mark.set(null);
       reply!();
+      await vi.waitFor(() => expect(mark.wallSpans()).toEqual(new Set([span])));
       expect(reveal).toHaveBeenCalledTimes(2);
       expect(mark.held()).toBeUndefined();
+
+      // Same source range, moving endpoint. Skip the intermediate edit
+      // while the worker is busy and never paint the superseded reply.
+      const edit = (end: string) => {
+        doc = source.replace("4000", end);
+        mark.paint();
+        mark.pick(hit);
+      };
+      edit("4100");
+      await vi.waitFor(() => expect(requests).toHaveLength(3));
+      edit("4200");
+      edit("4300");
+      reply!();
+      await vi.waitFor(() => expect(requests).toHaveLength(4));
+      expect(requests[3].source).toBe(doc);
+      expect(workers).toHaveLength(1);
+      expect(workers[0].terminate).not.toHaveBeenCalled();
+      expect(reveal).toHaveBeenCalledTimes(2);
+      expect(document.querySelector(".pg-wall-mark")).toBeNull();
+
+      workers[0].onmessageerror();
+      await vi.waitFor(() => expect(reveal).toHaveBeenCalledTimes(3));
+      expect(workers[0].terminate).toHaveBeenCalledOnce();
+      expect(document.querySelector(".pg-wall-mark path")?.getAttribute("d")).toBe("M0 0L4300 0");
+
+      vi.useFakeTimers();
+      edit("4400");
+      await vi.waitFor(() => expect(requests).toHaveLength(5));
+      expect(workers).toHaveLength(2);
+      expect(document.querySelector(".pg-wall-mark")).toBeNull();
+      await vi.advanceTimersByTimeAsync(8_000);
+      expect(workers[1].terminate).toHaveBeenCalledOnce();
+      expect(document.querySelector(".pg-wall-mark path")?.getAttribute("d")).toBe("M0 0L4400 0");
+      reply!();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reveal).toHaveBeenCalledTimes(4);
     } finally {
+      vi.useRealTimers();
       vi.unstubAllGlobals();
       window.close();
     }

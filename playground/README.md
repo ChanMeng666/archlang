@@ -75,10 +75,11 @@ consumes the built core (`../dist/index.js`). Deployed at
   thickness, following curves and continuing across openings. One statement can draw several
   copies. `walls from rooms` highlights all the walls it produces, including courtyard walls and
   partitions. A fully open boundary has no wall to highlight. Clicking where walls overlap picks
-  the first local wall in resolved drawing order. On a joined corner beyond the ends of both runs,
-  the first matching square end wins. Click inside a dashed demolition outline to select that
-  wall, even over a room floor. The room card still opens. Doors, windows and room labels keep
-  their own clicks. The highlight stays out of downloads.
+  the first local wall on the clicked layer in resolved drawing order. On a joined corner beyond
+  the ends of both runs, the first matching square end wins. Click inside a dashed demolition
+  outline to select that wall, even over a patterned room floor. The room card still opens.
+  Doors, windows, furniture and room labels keep their own clicks. The highlight stays out of
+  downloads.
 - **Embed:** an **Embed** button builds an `<iframe>` snippet pointing at the
   chrome-less viewer page (`embed.html`), which reads a plan from the `#z=` hash.
 - **Persistence & sharing:** autosaved draft + named **snapshot history** in

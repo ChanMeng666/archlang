@@ -684,13 +684,13 @@ test.describe("wall selection (RM9.692)", () => {
     await expect(page.locator(".pg-wall-mark path").last()).toHaveAttribute("d", "M3000 0L3000 4000");
   });
 
-  test("a transparent demolition body over a room picks the wall and keeps the room card", async ({ page }) => {
+  test("a transparent demolition body over timber picks the wall and keeps the room card", async ({ page }) => {
     const wall = "wall partition thickness 200 status demolish { (500,2000) (5400,2000) }";
     await gotoEdit(
       page,
       await shareHash(`plan "Change" {
   units mm
-  room id=a at (0,0) size 6000x5000 label "Hall"
+  room id=a at (0,0) size 6000x5000 label "Hall" floor timber
   ${wall}
 }`),
     );
@@ -702,6 +702,18 @@ test.describe("wall selection (RM9.692)", () => {
     await clickPlan(page, 4300, 2900);
     await expect(band(page)).toContainText("room id=a");
     await expect(page.locator(".pg-wall-mark")).toHaveCount(0);
+  });
+
+  test("both demolition walls in the renovation example are selectable through the timber floor", async ({ page }) => {
+    const plan = await readFile(new URL("../../examples/showcase/renovation.arch", import.meta.url), "utf8");
+    await gotoEdit(page, await shareHash(plan));
+    await clickPlan(page, 1700, 3400);
+    await expect(band(page)).toContainText("wall id=x_kitchen");
+    await expect(page.locator(".pg-wall-mark path").last()).toHaveAttribute("d", "M0 3400L3400 3400");
+    await page.locator(".room-card .rc-close").click();
+    await clickPlan(page, 3400, 6000);
+    await expect(band(page)).toContainText("wall id=x_dining");
+    await expect(page.locator(".pg-wall-mark path").last()).toHaveAttribute("d", "M3400 3900L3400 7500");
   });
 
   test("a curved wall is picked on its arc and marked only on its own storey", async ({ page }) => {

@@ -63,57 +63,62 @@ function create({ drawnSrc, currentSource, localSpans, wallPage }: MarkCtx): Mar
   const stage = document.querySelector<HTMLElement>(".pz-stage")!;
   const viewport = document.querySelector<HTMLElement>(".pz-viewport")!;
   const paintWalls = wallOverlay(stage);
-  // One page of geometry. A view click and a caret on the same page share
-  // an in-flight request. Superseded pages never queue behind a slow resolve.
+  // One active job and only the latest requested page. Reuse the worker
+  // across edits, but never draw an old centreline on changed text or a
+  // different storey: even an identical source range can now be elsewhere.
   type Page = {
     source: string;
     level: number | null;
     paths?: WallPath[];
     spans?: Set<string>;
-    worker?: Worker;
     refresh?: () => void;
     pick?: () => void;
   };
   let page: Page | undefined;
   const current = () => (page && page.source === drawnSrc() && page.level === wallPage().level ? page : undefined);
-  const request = (source: string): Page => {
-    const existing = current();
-    if (existing) return existing;
-    page?.worker?.terminate();
-    const next: Page = { source, level: wallPage().level };
-    page = next;
-    const job: WallRequest = { source, level: next.level, files: libFilesNow(source) };
-    const finish = (paths: WallPath[]) => {
-      next.worker?.terminate();
+  let worker: Worker | undefined;
+  let busy = false;
+  const resolve = async (next: Page) => {
+    busy = true;
+    try {
+      const { WALL_WORKER_URL, resolvePage } = await import("./wall-paths.js");
       if (next !== page) return;
-      next.paths = paths;
-      next.spans = new Set(paths.map((w) => w.span));
+      const { source, level } = next;
+      const job: WallRequest = { source, level, files: libFilesNow(source) };
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        next.paths = await new Promise<WallPath[]>((accept, reject) => {
+          worker ??= new Worker(WALL_WORKER_URL, { type: "module", name: "archlang-walls" });
+          worker.onmessage = (e: MessageEvent<WallPath[]>) => accept(e.data);
+          worker.onerror = worker.onmessageerror = reject;
+          timer = setTimeout(reject, 8_000); // Same deadline as the compile worker.
+          worker.postMessage(job);
+        });
+      } catch {
+        worker?.terminate();
+        worker = undefined;
+        if (next === page) next.paths = resolvePage(job);
+      } finally {
+        clearTimeout(timer);
+      }
+      if (next !== page || !next.paths) return;
+      next.spans = new Set(next.paths.map((w) => w.span));
       next.refresh?.();
       next.pick?.();
       next.pick = next.refresh = undefined;
-    };
-    void import("./wall-paths.js")
-      .then(({ WALL_WORKER_URL, resolvePage }) => {
-        if (next !== page) return;
-        // Match the compiler's page fallback when workers are unavailable.
-        const fallback = () => {
-          next.worker?.terminate();
-          if (next === page) finish(resolvePage(job));
-        };
-        try {
-          const worker = new Worker(WALL_WORKER_URL, { type: "module", name: "archlang-walls" });
-          next.worker = worker;
-          worker.onmessage = (e: MessageEvent<WallPath[]>) => finish(e.data);
-          worker.onerror = fallback;
-          worker.postMessage(job);
-        } catch {
-          fallback();
-        }
-      })
-      .catch(() => {
-        if (next === page) page = undefined;
-      });
-    return next;
+    } catch {
+      if (next === page) page = undefined;
+    } finally {
+      busy = false;
+      if (page && page !== next) void resolve(page);
+    }
+  };
+  const request = (source: string): Page => {
+    const existing = current();
+    if (existing) return existing;
+    page = { source, level: wallPage().level };
+    if (!busy) void resolve(page);
+    return page;
   };
   let selection = 0;
   let span: string | null = null;
