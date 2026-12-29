@@ -1153,7 +1153,9 @@ wall id=<id> <kind> thickness <mm> [material <name> …] { … }
 ```
 
 A polyline of ≥2 points, drawn with the given thickness and a poché hatch.
-`close` connects the last point back to the first (use for exterior shells).
+With at least three points, `close` connects the last point back to the first.
+On a two-point wall it adds no segment, even when the wall is an arc.
+To draw the straight return across the arc, write the first point again after the arc.
 `<kind>` is a free label (e.g. `exterior`, `partition`).
 
 The points you write follow the wall's centreline. Check each end separately.
@@ -2031,8 +2033,8 @@ yourself with `label "…" at (x,y)`, which always wins; a point outside the roo
 [`W_ROOM_LABEL_OUTSIDE`](error-codes.md), never an error.
 
 **The ring must be simple.** Edges that cross (a bow-tie, usually two swapped vertices)
-report [`E_ROOM_POLY_SELF_INTERSECT`](error-codes.md); a ring with fewer than three
-*effective* vertices once duplicate and straight-through points are removed reports
+report [`E_ROOM_POLY_SELF_INTERSECT`](error-codes.md). A straight-edged ring with fewer
+than three *effective* vertices once duplicate and straight-through points are removed reports
 [`E_ROOM_POLY_DEGENERATE`](error-codes.md). A redundant point sitting on an edge is fine.
 
 **What reads the ring, and what refuses.** Two clauses are arithmetic on a room's edges, and a
@@ -2121,8 +2123,11 @@ allows: R ≤ 46,705 mm (100 / (1 − cos 3.75°)) for an arc of 7.5° or more. 
 
 **Refusals.** A radius under half the chord is [`E_ROOM_ARC_RADIUS`](error-codes.md), with the
 wall's machine-applicable fix to the minimum (none when the statement draws several arcs from
-computed values); the edge stays straight. An arc that bulges across
-another edge is [`E_ROOM_POLY_SELF_INTERSECT`](error-codes.md). An arc-edged room is a polygon
+computed values). The edge stays straight. The compiler checks crossings and area on the true arcs.
+A ring with an arc needs at least two vertices and nonzero area. Otherwise it reports
+[`E_ROOM_POLY_DEGENERATE`](error-codes.md). Adjacent edges can share their endpoints.
+Any other contact, including a tangency, reports [`E_ROOM_POLY_SELF_INTERSECT`](error-codes.md).
+An arc-edged room is a polygon
 with a curved edge, so it refuses what a slanted polygon refuses (the table above): datums,
 relational placement against it, anchors, `walls from rooms` and `between`.
 
@@ -6510,8 +6515,9 @@ With `level` blocks there is one `plan.L<n>.json` per storey, and `facts.json` h
 Seen from above, a clockwise outline is still clockwise in metres: only the sign of the area formula
 changes. A `floor_polygon` can run either way, so check each one before you make a face from it.
 
-**Which way a wall runs.** One in `walls[]` runs through its `points`, and a `closed` one then goes
-back to the first. A derived `exterior` wall runs with its rooms on the right, as the page shows it.
+**Which way a wall runs.** A wall in `walls[]` runs through its `points`. It then goes back
+to the first only if `closed` is true and it has at least three points.
+A derived `exterior` wall runs with its rooms on the right, as the page shows it.
 A partition runs from its end with the smaller `y`, then the smaller `x`.
 
 **Derived walls** (`walls_from_rooms`). Do this once for the plan, without the rooms whose id has a

@@ -88,6 +88,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   spend the steps needed to report the roof error.
 - `dims auto walls` now includes the corner wall's thickness when the facade ends
   short of that wall's centreline but still reaches its inner face (#2607).
+- Rooms with curved edges now check crossings and zero area on the arcs themselves.
+  A shallow arc and its chord can enclose a room even when the sampled boundary misses the bulge.
+- The net floor perimeter now counts both sides of a 0.01 mm gap between a circular wall
+  and a room drawn with two semicircles.
+- The wall reference and quantity definitions now explain that `close` adds a return
+  only on walls with at least three points.
 
 ### Fixed
 
