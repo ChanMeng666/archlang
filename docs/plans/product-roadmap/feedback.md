@@ -43,7 +43,7 @@
 | 线程 | 对方最后留言（UTC） | 我们最后答复 | 欠什么 | 卡 | 何时再去回复 |
 |---|---|---|---|---|---|
 | [#2613](https://github.com/ChanMeng666/archlang/issues/2613) 给一个点，由墙围出房间，cweiske | 12-29 08:46（开帖） | 12-29 | 已答会做、先定写法。欠：设计稿与实现 | [RM9.695](cards.md#rm9-695) | 设计稿合并时，请他看写法 |
-| [#2608](https://github.com/ChanMeng666/archlang/issues/2608) 在代码里压下一条警告，cweiske | 12-29 08:34 | 12-29 | `expect` 已随 1.83.0 发布，他用上了，但编辑器里仍整条显示。欠：预期的警告不再逐条列出；厚墙误报没有入口；让人更容易找到 `expect` | [RM9.697](cards.md#rm9-697)、[RM9.691](cards.md#rm9-691)、[RM9.694](cards.md#rm9-694) | 随版本发布时 |
+| [#2608](https://github.com/ChanMeng666/archlang/issues/2608) 在代码里压下一条警告，cweiske | 12-29 08:34 | 12-29 | `expect` 已随 1.83.0 发布，他用上了，但编辑器里仍整条显示。欠：一个不列出预期警告的开关；厚墙误报没有入口；让人更容易找到 `expect` | [RM9.697](cards.md#rm9-697)、[RM9.691](cards.md#rm9-691)、[RM9.694](cards.md#rm9-694) | 随版本发布时 |
 | [#2607](https://github.com/ChanMeng666/archlang/issues/2607) 演练场里标出墙，cweiske | 12-29 08:37 | 12-28 | 已答他图上少一段尺寸的原因和改法。欠：标出墙；尺寸线自己分对 | [RM9.692](cards.md#rm9-692)、[RM9.693](cards.md#rm9-693) | 上线时 |
 | [#2545](https://github.com/ChanMeng666/archlang/issues/2545) 小房子的立面超限，SunboX | 12-28 13:05 | 12-28 | 超限已修；五张图丢坡屋顶的问题随 1.83.0（3D 0.20.1）修好并[告诉他](https://github.com/ChanMeng666/archlang/issues/2545#issuecomment-8157484543) | [RM9.668](cards.md#rm9-668)、[RM9.687](cards.md#rm9-687) | 他确认五张图都有屋顶后关闭 |
 | [讨论 #1587](https://github.com/ChanMeng666/archlang/discussions/1587) 室外台阶，gerontec | 12-15（开帖） | 12-24 | 设计稿已合（#2094），问题已定（RM-D397）。三步都已合到 `main`（#2174、#2190、#2200），已随 1.76.0 发布：`steps` 子句、平面图、高差读数与 3D | [RM9.410](cards.md#rm9-410)、[RM9.432](cards.md#rm9-432) | 12-24 [已告诉对方](https://github.com/ChanMeng666/archlang/discussions/1587#discussioncomment-20687594)写法与读数，请他按测量核对。已随 1.76.0 发布并告知 |
