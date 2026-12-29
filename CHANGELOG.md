@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- In the repository only: the embedded drawing loads less JavaScript by sharing the grammar
+  and fixture tables and loading the full element and dependency details with reports.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

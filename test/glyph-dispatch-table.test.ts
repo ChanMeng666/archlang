@@ -49,6 +49,7 @@ describe("fixture glyph dispatch is by family", () => {
   // at two real rects (so an empty drawer there moves the hash); the test above is the 1x1-probe
   // predicate the legend and the LSP read, which this does not imply.
   it("each alias's primitives match test/tables/glyph-dispatch.json", () => {
+    expect(FIXTURE_CATEGORIES).toEqual(Object.keys(GOLDEN));
     expect(Object.keys(GOLDEN).sort()).toEqual([...FIXTURE_CATEGORIES].sort());
     for (const category of FIXTURE_CATEGORIES) expect(digest(category), category).toBe(GOLDEN[category]);
   });
