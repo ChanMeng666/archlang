@@ -47,6 +47,8 @@ it("recovers the hall, six-corner kitchen and optional bath, leaving the endpoin
     ["flur", "kueche"],
     ["exterior", "flur"],
   ]);
+  const moved = survey.replace("(1000,3000)", "(3300,4100)");
+  expect(describe(moved).rooms).toEqual(d.rooms);
   const two = describe(survey.replace("room id=bad", "# room id=bad"));
   expect(two.rooms.map((r) => r.id)).toEqual(["flur", "kueche"]);
   expect(two.totals).toMatchObject({ floor_area_m2: 45.39, net_floor_area_m2: 36.01 });

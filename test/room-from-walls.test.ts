@@ -19,9 +19,14 @@ it("keeps a distinct seed span and prints the shape before the ordinary room tai
   expect(printed).toContain('from walls at (x + 100, 1000) label "房" at (900, 900) uses hall floor tile');
   expect(format(printed)).toBe(printed);
   const prefix = 'plan "P" { room id=r fr';
-  expect(completion(prefix, prefix.length)).toContainEqual(
-    expect.objectContaining({ insertText: "from walls at (1000, 1000)" }),
-  );
+  const insertion = completion(prefix, prefix.length).find((c) => c.label === "from walls at")?.insertText;
+  expect(insertion).toBe("from walls at (1000, 1000)");
+  for (const thickness of [200, 210]) {
+    const result = compile(
+      prefix.slice(0, -2) + insertion + "\n" + shell.replaceAll("thickness 200", "thickness " + thickness) + "\n}",
+    );
+    expect(result.errors).toEqual([]);
+  }
 });
 
 it("leaves old names and missing sizes alone and rejects mixed shapes and split phrases", () => {

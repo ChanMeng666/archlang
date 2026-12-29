@@ -226,17 +226,19 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
   const selected = new Map<Entry, Claim>();
   let root: Local | undefined;
   const group = (grp: ResolveGroup, rooms: RRoom[], reports: Diagnostic[]) => {
+    if (grp.frame) chargeSteps(grp.frame.prefix.length + 1);
     const prefix = grp.frame ? grp.frame.prefix + "." : "";
     const pending = new Map<string, Request>();
     const own: Request[] = [];
-    chargeSteps(4 * requests.length);
+    // Include the prefix comparison even for siblings with a long common name.
+    chargeSteps((4 + prefix.length) * requests.length);
     for (const e of requests) {
       const frame = e.frame?.prefix;
       if (e.frame === grp.frame) {
         own.push(e);
         pending.set(e.id, e);
       } else if (frame?.startsWith(prefix)) {
-        chargeSteps(frame.length + e.id.length + 2);
+        chargeSteps(2 * frame.length + e.id.length + 2);
         pending.set(frame.slice(prefix.length) + "." + e.id, e);
       }
     }
