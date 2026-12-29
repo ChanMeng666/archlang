@@ -19,8 +19,7 @@
  * one line that meet are merged, so a vertex on a ring cannot split a gap. What stands on the
  * run is measured along the line midway between the two edges: every straight wall whose BODY
  * (centreline ± half its thickness, plus {@link WALL_BODY_SLACK_MM}) meets the gap between the
- * edges (`edgeWallCover` with a body test; `W_ROOM_NOT_ENCLOSED` reads the same function by
- * centreline, unchanged), the span of every door and cased opening on it, and the extent of
+ * edges (`edgeWallCover` with a body test), the span of every door and cased opening on it, and the extent of
  * every fixed counter that straddles the line, which closes a stretch only when what it leaves
  * open there is no wider than a doorway. A curved wall backs no straight run (its chord is not
  * a wall). Walled faces and

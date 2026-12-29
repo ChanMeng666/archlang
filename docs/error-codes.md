@@ -2527,9 +2527,9 @@ wall exterior thickness 300 retaining right { (0,0) (6000,0) }   # fixed: earth 
 
 *error* — `roof overhang` cannot tell which wall ring to follow.
 
-**Cause.** Without a `wall` selector the roof follows one closed `exterior` wall on its storey. There are several or none. Walls marked `status demolish` and courtyard rings derived by `walls from rooms` do not count. Even when separate walls meet in a loop, the roof needs their ids in order. Give each wall an `id=` if it has none.
+**Cause.** Without a `wall` selector the roof follows one closed `exterior` wall on its storey. There are several or none. Walls marked `status demolish` and courtyard rings derived by `walls from rooms` do not count. A loop of separate walls needs explicit wall ids.
 
-**Fix.** After `overhang <mm>` and any `verge <mm>`, insert `wall <id>` for one closed wall. If two or more open exterior walls form a loop, list them in order with `wall (wn,we,ws,ww)` instead. You can also draw a `roof polygon (x,y) (x,y) (x,y) …`.
+**Fix.** After `overhang <mm>` and any `verge <mm>`, insert `wall <id>` for one closed wall. For a loop of open exterior walls, first give each unnamed wall a unique `id=` and recompile. List the ids in order with `wall (wn,we,ws,ww)` instead. You can also draw a `roof polygon (x,y) (x,y) (x,y) …`.
 
 ```arch static
 plan "H" {
