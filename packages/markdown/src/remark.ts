@@ -38,11 +38,6 @@ interface Walk {
   count: number;
 }
 
-/** The plan's own name (`plan "Studio" {`), for the image's alt text. */
-function planName(source: string): string | undefined {
-  return /^\s*plan\s+"([^"]*)"/m.exec(source)?.[1];
-}
-
 function convert(node: MdastNode, walk: Walk): MdastNode | undefined {
   const { options, file } = walk;
   if (node.type !== "code") return undefined;
@@ -68,7 +63,7 @@ function convert(node: MdastNode, walk: Walk): MdastNode | undefined {
     // An image is its own document, so its ids need no scoping.
     url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawn.svg)}`,
     // Two storeys of one plan on a page are two pictures, so the alt text names the one asked for.
-    alt: (planName(fence.source) ?? "Floor plan") + (level === undefined ? "" : `, level ${level}`),
+    alt: (drawn.name ?? "Floor plan") + (level === undefined ? "" : `, level ${level}`),
     title: null,
   };
 }

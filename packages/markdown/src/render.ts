@@ -20,6 +20,8 @@ export interface ArchCompileResult {
   /** The drawing; of a plan with several storeys, its lowest one. */
   svg: string;
   diagnostics: readonly ArchDiagnostic[];
+  /** Name decoded by the compiler, when the caller passes through the parsed plan. */
+  ast?: { name: string };
   /** Each storey's drawing, when the plan declares `level` blocks. */
   pages?: readonly { level: number; svg: string }[];
 }
@@ -185,7 +187,7 @@ export function drawFence(
   fence: ArchFence,
   compile: ArchCompile,
   onError: ArchRenderOptions["onError"],
-): { svg: string } | { problems: string[] } {
+): { svg: string; name?: string } | { problems: string[] } {
   const result = compile(fence.source);
   const errors = result.diagnostics.filter((d) => d.severity === "error");
   const where = fence.file ? ` in ${fence.file}` : "";
@@ -195,10 +197,11 @@ export function drawFence(
     throw new ArchFenceError(`an arch block${where} does not compile:\n${problems.join("\n")}`, result.diagnostics);
   }
   const level = levelOf(fence.flags);
-  if (level === undefined) return { svg: result.svg };
+  const name = result.ast?.name;
+  if (level === undefined) return { svg: result.svg, name };
   const pages = result.pages ?? [];
   const page = pages.find((p) => String(p.level) === level);
-  if (page) return { svg: page.svg };
+  if (page) return { svg: page.svg, name };
   // Without `pages`, a plan with no levels and a `compile` that does not pass them on look the same.
   const message =
     pages.length > 0

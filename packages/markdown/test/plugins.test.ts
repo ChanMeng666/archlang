@@ -183,6 +183,18 @@ describe("remarkArch", () => {
     );
   });
 
+  it("uses the parsed plan name for image alt text, including escapes and the requested storey", () => {
+    const quoted = 'plan "A\\" B" { room id=r at (0,0) size 3000x2000 }';
+    const chinese = TWO.replace("Two floors", '二层 \\"小屋\\"');
+    const t = tree(code("arch", quoted), code("arch", chinese, "level=2"));
+    remarkArch({ compile, as: "image" })(t);
+    expect(t.children?.map((n) => n.alt)).toEqual(['A" B', '二层 "小屋", level 2']);
+
+    const minimal = tree(code("arch", quoted));
+    remarkArch({ compile: () => ({ svg: "<svg/>", diagnostics: [] }), as: "image" })(minimal);
+    expect(minimal.children?.[0]?.alt).toBe("Floor plan");
+  });
+
   it("as image: a broken plan becomes a text code block of its errors, or throws", () => {
     const t = tree(code("arch", BROKEN));
     remarkArch({ compile, as: "image" })(t);
