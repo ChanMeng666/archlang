@@ -65,6 +65,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+### Fixed
+
+- `true` and `false` are reserved in `let` declarations, parameter lists, loop variables
+  and aliases. A dotted local name now gets a hint you can use inside the component.
+  Assigning to a built-in function requires a `let` binding first.
+- Ranges report an error when a unit step would repeat or skip an integer beyond ±2⁵³.
+  Label interpolation and `str()` preserve large integers such as `150000000000002`.
+- In `size 1mx1/2in`, the imperial fraction error points to `1/2in`. Write `1mx0.5in`.
+- An `if` with a non-boolean condition or an array comparison containing a failed item
+  skips both branches, avoiding errors from a branch that should never run.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
