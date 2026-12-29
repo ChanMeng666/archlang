@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { compile, describe as describePlan, makeVirtualWorld } from "../src/index.js";
+import { compile, describe as describePlan, makeVirtualWorld, resolve } from "../src/index.js";
 import { SITE_FIELDS } from "../src/ast.js";
 import { parse } from "../src/parser.js";
 
@@ -341,6 +341,38 @@ describe("declaration names and parameter scopes (RM9.632)", () => {
       expect(compile(fixed).errors).toEqual([]);
       expect(describePlan(fixed).rooms).toHaveLength(1);
     }
+  });
+
+  it("suggests the room id true for right-of tru and places the room after applying the fix", () => {
+    const src = plan("room id=true at (0,0) size 2mx3m\nroom id=b right-of tru size 1mx1m");
+    const start = src.lastIndexOf("tru");
+    const span = { start, end: start + 3 };
+    const { diagnostics } = compile(src);
+    expect(diagnostics).toMatchObject([
+      {
+        code: "E_LAYOUT_REF",
+        span,
+        hints: ["did you mean `true`?"],
+        fixes: [{ edits: [{ span, newText: "true" }] }],
+      },
+    ]);
+    const edit = diagnostics[0]!.fixes![0]!.edits[0]!;
+    const fixed = src.slice(0, edit.span.start) + edit.newText + src.slice(edit.span.end);
+    expect(compile(fixed).errors).toEqual([]);
+    expect(describePlan(fixed).rooms[1]?.bbox.x).toBe(2000);
+  });
+
+  it("suggests true.right ahead of tree.right for a misspelt room datum", () => {
+    const src = plan(
+      "room id=true at (0,0) size 2mx3m\nroom id=tree at (5m,0) size 3mx3m\ncolumn at (tru.right,0) size 100x100",
+    );
+    const { diagnostics } = compile(src);
+    expect(diagnostics).toMatchObject([{ code: "E_UNKNOWN_REF", hints: ['did you mean "true.right"?'] }]);
+    const suggested = diagnostics[0]!.hints![0]!.split('"')[1]!;
+    const fixed = src.replaceAll("tru.right", suggested);
+    expect(compile(fixed).errors).toEqual([]);
+    const column = resolve(parse(fixed).plan!).ir.elements.find((e) => e.kind === "column");
+    expect(column?.at.x).toBe(2000);
   });
 
   it("suggests a plain local name inside a component and the edit works in both instances", () => {
