@@ -14,7 +14,14 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { type DiagnosticJson, compile, describe, diagnosticToJson, lintAfterCompile, validateIntent } from "../src/index.js";
+import {
+  type DiagnosticJson,
+  compile,
+  describe,
+  diagnosticToJson,
+  lintAfterCompile,
+  validateIntent,
+} from "../src/index.js";
 import { authoringFor } from "./briefs.js";
 import { CANARY } from "./canary.js";
 import { unifiedDiff } from "./diff.js";

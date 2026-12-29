@@ -281,7 +281,16 @@ function sketch(svg, ink) {
  * @param {typeof DEMOS} [table] the script (the tests plant broken ones)
  */
 export async function demosPage(repo, core, run, table = DEMOS) {
-  const { compile, lint, lintAfterCompile, resolvePlan, diagnosticToJson, codeActions, extractArchBlocks, buildManifest } = core;
+  const {
+    compile,
+    lint,
+    lintAfterCompile,
+    resolvePlan,
+    diagnosticToJson,
+    codeActions,
+    extractArchBlocks,
+    buildManifest,
+  } = core;
   const failures = [];
   const fail = (why) => failures.push(why);
   const read = (p) => readFileSync(join(repo, p), "utf8").replace(/\r\n/g, "\n");

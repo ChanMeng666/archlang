@@ -332,12 +332,10 @@ suite("pictures on the content pages (docs-site/page-pictures.mjs)", () => {
       ),
     ).toThrow(/has nothing from `furniture bed at/);
     // A finding that stops being raised, and an overlay that draws nothing.
-    expect(run({ ...core, lintAfterCompile: () => [] }, FEATURES, one("says-no/no-window"))).toThrow(
-      /raises nothing/,
+    expect(run({ ...core, lintAfterCompile: () => [] }, FEATURES, one("says-no/no-window"))).toThrow(/raises nothing/);
+    expect(run({ ...core, lintAfterCompile: () => [] }, FEATURES, one("common-mistakes/empty-bath"))).toThrow(
+      /raises no W_ROOM_NO_FIXTURE/,
     );
-    expect(
-      run({ ...core, lintAfterCompile: () => [] }, FEATURES, one("common-mistakes/empty-bath")),
-    ).toThrow(/raises no W_ROOM_NO_FIXTURE/);
     expect(
       run(
         withSvg((svg) => svg.replace('<g id="A-ANNO"', '<g id="A-ANNOX"')),
