@@ -3,6 +3,7 @@
  * describe, lint and evaluation steps) on every top-level example. Complete
  * that same law for all the example subdirectories without running the top
  * level twice. Measured on b92e0bc14 with the same world per example.
+ * The row-houses case was remeasured on 7a0441a00 after RM9.683.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -75,7 +76,9 @@ const subdirectories: [string, string][] = [
   ["examples/showcase/library-pavilion.arch", "58e1a9893d11a9bebe63887416e736b354b09ff3f6fe37a4c4b345f9cfd014c4"],
   ["examples/showcase/renovation.arch", "bd0627e9b408c03868560ba4a2508c56db91fa9528c15e92d37955aa013d4b54"],
   ["examples/showcase/riverside-house.arch", "5530f616ccc513d94e65069e678df987850905dccd781ac98425fa33b4b35b5d"],
-  ["examples/showcase/row-houses.arch", "82589097a1ea6620b0595f394bf4e7afdbe2fb93f350d9ee781dc349025a1580"],
+  // RM9.683 charges each extra collinear face on merge and read: 2 × (14 + 26) = 80 more steps.
+  // Only steps changed. Previous digest: 82589097a1ea6620b0595f394bf4e7afdbe2fb93f350d9ee781dc349025a1580
+  ["examples/showcase/row-houses.arch", "2c49e61a6390ed3f1f93eb4a9db025d2c4f4f93165f85d54f6b32fa99cef2ac2"],
   ["examples/showcase/studio-office.arch", "8150b7f388a1e1b03126ca900fe763a122f04357a425cfff2a1aab2a8e3288f4"],
 ];
 
