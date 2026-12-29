@@ -17,7 +17,7 @@
 
 核主线和 PR。[取卡与分工](v3.md#scope-work) · [AI 本位](design/ai-native.md) · [AF52–63、AF97–103](v3.md#agent-design) · [空间复查分工 RM-D444](design/spatial-review.md) · [GR5 验收](design/gr5-replay.md) · [AF64–79](design/extension-scope.md) · [第三方模组开发 AF80–88](design/extension-author.md)。已完成只另开卡。
 
-**混合阶段（2026-12-28，Claude 与 Codex 云端一起派）的卡都已合入并发布。** 下一阶段从下表取，余项在 [RM9.664](cards.md#rm9-664)、[RM9.666](cards.md#rm9-666)、[RM9.690](cards.md#rm9-690)。协调者当所有者不在来推进（[RM-D437](rulings.md#rm-d437)）；派工前先查开着的 PR 与 `codex/` 分支排重。同一行排队，各行同时做（RM-D194）。合并见 `cloud.md` § Merging。
+下一阶段从下表取。协调者当所有者不在来推进（[RM-D437](rulings.md#rm-d437)）；派工前先查开着的 PR 与 `codex/` 分支排重。同一行排队，各行同时做（RM-D194）。合并见 `cloud.md` § Merging。
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
