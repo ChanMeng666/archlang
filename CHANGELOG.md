@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- In the playground, put the caret on a `wall` statement to highlight its full run or on
+  `walls from rooms` to highlight the walls it produces on this storey. Click a wall to
+  find its statement in **Source**. At a crossing the first local wall in drawing order wins.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

@@ -54,6 +54,7 @@ import {
 // preload helper, which needs a document and is a view-path chunk (lint-core.ts says more). That
 // chunk imports the compiler chunk and nothing of the page's (e2e/preview3d.spec.ts, "startup
 // chunks").
+type WallPaths = typeof import("./wall-paths.js").wallPaths;
 type Lint = typeof import("./lint-core.js").lint;
 /**
  * Where lint-core.ts publishes `lint` when it runs (its `LINT_KEY`): a module loaded by URL is read
@@ -274,6 +275,8 @@ export interface CompileResult extends Omit<PlanFacts, "whole"> {
   lint: Diagnostic[] | null;
   /** Local source targets per storey, only for a drawing that may also carry library spans. */
   localSpans?: ReturnType<typeof localSpans>;
+  /** The editor's local wall centrelines and source spans per storey. */
+  walls?: ReturnType<WallPaths>;
   /** The parse's `grid` and its top-level `let`/`assign` statements: all the knobs read. */
   knobPlan?: PlanNode;
   /**
@@ -486,6 +489,10 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   const drawn = drawnPages(pages);
   if (drawn) result.pages = drawn;
   if (scene?.sheet) result.onPaper = true;
+  if (ok && req.lintProfile !== null) {
+    const walls = (globalThis as Record<string, unknown>).__archlangWallPaths as WallPaths;
+    result.walls = walls(req.source, world);
+  }
   if (ok && scene && ast?.imports.length) result.localSpans = localSpans(req.source, ast, scene, pages);
   if (!whole && !site) result.siteKeepsUnread = true;
   if (ok && !site && ast) {

@@ -358,7 +358,14 @@ let pendingLinkLevel: number | null = null;
  */
 let lastPicked: number | null = null;
 /** The plan and storey the stage last drew (none yet: the drawing is the one built into the page). */
-let shownOnStage: { source: string; level: number | null; localSpans?: Map<string, string> } | undefined;
+let shownOnStage:
+  | {
+      source: string;
+      level: number | null;
+      localSpans?: Map<string, string>;
+      walls?: import("./wall-paths.js").WallPath[];
+    }
+  | undefined;
 /** The level whose facts the panels are currently reporting (`null` = whole plan). */
 let activeLevel: number | null = null;
 /** The storey pages of the last good compile (the switcher's buttons). */
@@ -573,13 +580,14 @@ const markCtx: MarkCtx = {
   // The built-in plan's text, until a render lands.
   drawnSrc: () => shownOnStage?.source ?? (adoptedBuiltIn ? planData?.source : undefined),
   localSpans: () => shownOnStage?.localSpans,
+  wallPage: () => shownOnStage ?? { level: activeLevel },
   currentSource,
 };
 /**
  * A shape clicked: its statement is marked, in the editor too once there is one; not when another
  * text was drawn before the chunk came (its spans are none of that text's).
  */
-const pickSpan = (shape: Element) => {
+const pickSpan = (shape: Element | DOMPoint) => {
   const drawn = markCtx.drawnSrc();
   const level = activeLevel;
   void import("./mark-live.js").then(
@@ -1400,7 +1408,12 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   // Only over a drawing this visit has shown: the built-in one a link or a draft hid was never on screen.
   const storey = !refit && levelWas !== activeLevel && (shownOnStage !== undefined || adoptedBuiltIn);
   // An open room card checks this drawing's source as show() refreshes it.
-  shownOnStage = { source, level: activeLevel, localSpans: result.localSpans?.get(activeLevel) };
+  shownOnStage = {
+    source,
+    level: activeLevel,
+    localSpans: result.localSpans?.get(activeLevel),
+    walls: result.walls?.get(activeLevel),
+  };
   previewCtl.show(displaySvg, refit, fade, storey);
   // The 3D inspector's "Plan" asked for this storey fitted (`plan`): the sheet now on the stage.
   if (fitOnLanding === activeLevel) {

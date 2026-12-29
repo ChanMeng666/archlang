@@ -4,8 +4,7 @@
  *     hit-tested against describe()'s room shapes (`floor_circle`, `floor_polygon`);
  *   - click a room → its facts card (room-card.ts), or close it on a click off every room;
  *   - click any drawn element → mark the statement that produced it and jump the editor caret
- *     there (C3, card RM9.64), using the `data-span` attributes emitted by
- *     `compile(..., { annotate:true })`.
+ *     there (C3, card RM9.64), using the shape's `data-span` or the point on the joined wall layer.
  *
  * Coordinate mapping uses the SVG's own `getScreenCTM().inverse()`, which folds in
  * the pan/zoom CSS transform and the viewBox — so screen px map straight to plan mm
@@ -166,7 +165,7 @@ interface InteractOpts {
   stage: HTMLElement;
   getRooms: () => readonly PreviewRoom[];
   /** A click needs the shape's identity as well as its span (different files can share offsets). */
-  pick: (shape: Element) => void;
+  pick: (shape: Element | DOMPoint) => void;
   /** A click on the drawing: the room under it, or `null` off every room (the facts card). */
   onRoomClick: (room: PreviewRoom | null) => void;
 }
@@ -240,8 +239,11 @@ export function mountInteract({ viewport, stage, getRooms, pick, onRoomClick }: 
     // Playwright spec caught it (`panels.spec.ts`). `elementFromPoint` is
     // capture-independent, and `.room-tip` is `pointer-events: none`, so the
     // tooltip can never shadow the drawing.
-    const shape = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-span]");
+    const hit = document.elementFromPoint(e.clientX, e.clientY);
+    const shape = hit?.closest("[data-span]");
     onRoomClick(u && roomAt(u));
     if (shape) pick(shape);
+    // Only real wall ink, never a door, window, room or a hole in the joined fill.
+    else if (u && hit?.closest("#A-WALL, #A-WALL-LOAD-MARK")) pick(u);
   });
 }
