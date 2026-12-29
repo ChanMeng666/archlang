@@ -673,9 +673,11 @@ and the sheet still says **55 m²**, while `totals.outdoor_area_m2` rises to **6
 Both figures sum the rounded surface areas to two decimals and count overlapping surfaces
 in full. Neither contributes to `totals.floor_area_m2`.
 
-- `id` matches `outdoor[].id`. A written `label ""` still lists the surface. Its name falls
-  back to the id, including an automatic id. JSON keeps full names before clipping.
-- `groups` has one entry per printed `SUBTOTAL`, in declaration order. `path` identifies the
+- Rows follow sheet order. Each `id` and `area_m2` matches the corresponding surface in
+  `outdoor[]`. The name is the full label before clipping or the id if the label is absent
+  or empty. A written `label ""` still lists the surface, even with an automatic id.
+- A row's optional `zone` is its innermost dotted path, including any placed instance.
+  `groups` has one entry per printed `SUBTOTAL`, in declaration order. `path` identifies the
   innermost written zone. A placed instance alone creates no heading. The trailing
   `(no zone)` group has no `path`. Each `count` takes that many consecutive rows from
   `schedule_outdoor`, starting after the previous group.
