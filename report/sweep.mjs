@@ -85,15 +85,29 @@ function run(group, inputs) {
       }
     }
     const j = planToJson(s);
-    if (!j.json || j.pages || j.dropped?.length || j.droppedKeeps) {
-      hit("declaredOrUnavailable");
+    if (!j.json) {
+      hit("noDocument");
+      if (!j.diagnostics.length) { hit("silent"); issue = true; }
     } else {
-      hit("roundTrips");
-      const out = planJsonToArch(JSON.parse(plain(j.json)));
-      const back = out.source && compile(out.source);
-      if (!back || back.errors.length || a.svg !== back.svg) {
-        hit(!back || back.errors.length ? "jsonError" : "jsonSvg");
-        issue = true;
+      const losses = (j.dropped ?? []).map(d => d.clause);
+      const declared = !!(losses.length || j.droppedKeeps);
+      hit(declared ? "declared" : "roundTrips");
+      let problem = "", pageCount = 0;
+      for (const page of j.pages ?? [{json:j.json}]) {
+        pageCount++;
+        const svg = j.pages ? a.pages?.find(p=>p.level===page.level)?.svg : a.svg;
+        const out = planJsonToArch(JSON.parse(plain(page.json)));
+        const back = out.source && compile(out.source);
+        if (!back || back.errors.length) problem = "Error";
+        else if (!problem && svg !== back.svg) problem = "Svg";
+      }
+      counts.pages = (counts.pages ?? 0) + pageCount;
+      if (problem) {
+        hit((declared ? "declared" : "json") + problem);
+        if (!declared) issue = true;
+        if (verbose && declared && losses.every(c=>["auto id","snap warnings","unknown materials","component arguments"].includes(c))) {
+          console.log("review",name,problem,losses);
+        }
       }
     }
     if (raw || issue) hit("anyByteOrOwnership");

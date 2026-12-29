@@ -63,6 +63,52 @@ position parentheses. The formatter's lossless path already exists.
 [Changelog](CHANGELOG.md#L1878) documents rounding numbers these commands
 **compute**. Here rounding a pre-existing operand changes what gets computed.
 
+## P1 · R2 · Reroll deletes an exported component between repeated statements
+
+Run `node --import tsx report/reroll.mjs`. It writes only temporary copies.
+Use this complete `parts.arch` (no final newline):
+
+```arch
+plan "P" {
+  column at (0,0) size 200x200
+component B() { column at (0,0) size 300x300 }
+  column at (500,0) size 200x200
+  column at (1000,0) size 200x200
+}
+```
+
+The entire `main.arch` is `plan "Q" { import "parts.arch": B place B() as u at (0,0) }`.
+The dispatcher runs `describe main.arch --import-root <temp> --json` before
+and after `reroll parts.arch --write --json`. The first describe exits 0
+with no diagnostics. Reroll exits 0 with `ok:true,wrote:true,applied:1`.
+The new file is:
+
+```arch
+plan "P" {
+  for i in 0..3 {
+    column at (i * 500, 0) size 200x200
+  }
+}
+```
+
+The module's SVG is unchanged. The second describe exits 2 with
+`E_IMPORT_NOT_EXPORTED`, `E_UNKNOWN_COMPONENT` and `W_EMPTY_PLAN`.
+The 300 × 300 column was the caller's only element.
+
+[Language reference](docs/language-reference.md#L1040) requires “≥3
+CONSECUTIVE statements”. The physical runs have length one and two.
+Expect zero applicable loops and the export still present. The same script
+replaces the intervening definition with `north up`, `grid 100` or a
+blank line. Each disappears in the same replacement. The blank-line variant
+is a stricter ownership check from the brief.
+
+`src/reroll.ts` (`detectCandidates`, `buildCandidate`) scans `plan.body`
+apart from `plan.components`, then replaces everything between the first
+and last spans. Only comments guard that gap. `src/cli/commands-author.ts`
+(`cmdReroll`) verifies the current drawing. No matching card. RM9.179
+concerns errors in the original plan, RM9.744 the while fix and RM9.750
+malformed UTF-8. This input is valid ASCII.
+
 ## Formatter witnesses
 
 Run `node report/fmt.mjs`. For each input it runs `node dist/cli.js fmt - --json`
@@ -360,5 +406,10 @@ after excluding `span` and keys ending in `Span`. No changed SVG or second-pass
 drift here. All generated comment markers and their following gap survive.
 For the 452 single-document exports without a loss declaration, actual JSON
 serialization, re-emission and compilation all preserve SVG. The other 701
-had declared losses, multiple pages or no document and get no pass credit.
+sources declare losses. These were actually re-imported as well, comparing
+1,231 pages across the two groups in total. All imports compiled. Of those
+701 sources, 207 tracked and 120 generated had at least one different SVG.
+The 120 generated differences correspond to reordered outdoor/room and
+column/furniture pairs. No assertion that every declared loss accounts for
+every changed byte in the tracked drawings.
 The reduced cases above are separate targeted probes.
