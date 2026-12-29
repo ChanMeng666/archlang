@@ -699,6 +699,11 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.692 | 演练场里点到墙，图上标出那面墙（#2607） | `todo` | 依赖 RM9.64 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-692) |
 | RM9.693 | 墙的中线端点差几厘米时，`dims auto walls` 漏掉一段（#2607） | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-693) |
 | RM9.694 | 让人在看到警告时就知道可以写 `expect`（#2608） | `todo` | 依赖 AF12 | RM-D60 | 独立开放的行业 Benchmark | [↗](cards.md#rm9-694) |
+| RM9.695 | 给一个点，由四周的墙定出房间（#2613） | `todo` | 依赖无；`[语法]` |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-695) |
+| RM9.696 | 按墙面而不是中线写墙的位置（讨论 #2060） | `todo` | 依赖无；`[语法]` |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-696) |
+| RM9.697 | 已写明 `expect` 的警告，文字输出和编辑器里不再整条列出（#2608） | `todo` | 依赖 AF12 | RM-D472 | 独立开放的行业 Benchmark | [↗](cards.md#rm9-697) |
+| RM9.698 | 文档站过渡版本没铺开时，日志里要写明缺哪几个文件 | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-698) |
+| RM9.699 | 没装依赖时，`gate-select` 的测试直接说明 | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-699) |
 
 ## Closed cards (tombstones)
 

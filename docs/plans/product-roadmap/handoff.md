@@ -21,10 +21,10 @@
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
-| 核心 | [RM9.691](cards.md#rm9-691)（外部用户，先做）、[RM9.693](cards.md#rm9-693)、[RM9.688](cards.md#rm9-688)、[RM9.664](cards.md#rm9-664)、[RM9.685](cards.md#rm9-685)、[RM9.689](cards.md#rm9-689)、[RM9.682](cards.md#rm9-682)、[RM9.683](cards.md#rm9-683)；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/` |
+| 核心 | [RM9.691](cards.md#rm9-691)（外部用户，先做）、[RM9.693](cards.md#rm9-693)、[RM9.695](cards.md#rm9-695) 与 [RM9.696](cards.md#rm9-696)（外部用户，先出设计稿）、[RM9.688](cards.md#rm9-688)、[RM9.664](cards.md#rm9-664)、[RM9.685](cards.md#rm9-685)、[RM9.689](cards.md#rm9-689)、[RM9.682](cards.md#rm9-682)、[RM9.683](cards.md#rm9-683)；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/` |
 | 3D | [RM9.305](cards.md#rm9-305)（第 1、2、3、5 点）与 [RM9.666](cards.md#rm9-666) 的翼屋屋脊；[RM4.1](cards.md#rm4-1) 最后 | `packages/archlang-3d/`、`src/geometry/` |
-| 演练场、MCP 与导出 | [RM9.692](cards.md#rm9-692)；[RM9.694](cards.md#rm9-694)；[RM9.180](cards.md#rm9-180)（部署后一天量）；[RM4.2](cards.md#rm4-2) 余下；[RM9.690](cards.md#rm9-690) | `playground/`、`packages/mcp-worker/` |
-| 测试 | [RM9.686](cards.md#rm9-686)（夜间检查变红）；[RM9.599](cards.md#rm9-599)（与 2.0 一起，[RM-D453](rulings.md#rm-d453)）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
+| 演练场、MCP 与导出 | [RM9.692](cards.md#rm9-692)；[RM9.694](cards.md#rm9-694) 与 [RM9.697](cards.md#rm9-697)；[RM9.180](cards.md#rm9-180)（部署后一天量）；[RM4.2](cards.md#rm4-2) 余下；[RM9.690](cards.md#rm9-690) | `playground/`、`packages/mcp-worker/` |
+| 测试 | [RM9.686](cards.md#rm9-686)（夜间检查变红）；[RM9.698](cards.md#rm9-698)、[RM9.699](cards.md#rm9-699)；[RM9.599](cards.md#rm9-599)（与 2.0 一起，[RM-D453](rulings.md#rm-d453)）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
 
 **接手改图。** 上表与复核优先项之后，按[原车道续排](v3.md#agent-continuation)取 [AF104](cards.md#af104) 与 [AF109](cards.md#af109)。见[跨项目验收](design/agent-continuation.md)。
 
