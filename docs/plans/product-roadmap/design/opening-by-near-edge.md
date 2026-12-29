@@ -47,8 +47,8 @@ Nothing in an existing drawing moves.
 Start with horizontal and vertical walls. If you drew a whole outline
 as one wall, name a straight room edge. You cannot name the whole
 outline or a wall with a bend. Keep measuring to the middle on curves
-and slopes, and where a curved or sloping wall meets the end you
-measure from.
+and slopes. If a curved or sloping wall meets the end of your straight
+wall, leave out `face` and measure from the end itself.
 
 ---
 
@@ -226,10 +226,12 @@ puts it at 800. These are four distinct instructions.
    cap alone supplies no new datum.
 4. For each eligible interval `[lo,hi]` take `hi` when measuring forwards
    and `lo` when measuring backwards. **Require one face coordinate, however
-   many walls supply it.** Use that common value for `q`. No candidate
-   means a missing face. Different values mean an ambiguous face. Never
-   average them or choose a wall by id. At an interior room datum on a
-   named wall, take the face ahead along the written direction. This uses
+   many walls supply it.** No candidate means a missing face. Treat the
+   coordinates as equal if `max − min ≤ JUNCTION_EPS`. A larger spread
+   means an ambiguous face. Within tolerance use the maximum for `q`
+   going forwards and the minimum going backwards. This gives the same
+   result in either wall order. At an interior room datum on a named
+   wall, take the face ahead along the written direction. This uses
    the **meeting** wall's thickness. An oblique or curved meeting at the
    mark makes a face measurement unsupported, even if a square wall also
    meets there. Distant curves have no bearing on it.
@@ -366,9 +368,14 @@ Both cuts must be on the same straight host segment and the referenced
 cut wholly on the target run. Reject a corner pair, a refused or
 generated cut, a different host, level or instance, and a name that
 identifies several expansions. A reference local to a component works
-in each copy. Use `E_UNKNOWN_REF` for an invisible id and `E_OPENING_DATUM`
-for a visible but unusable one. This includes a self reference or a cut
-still to be placed. A cycle fails at the first unavailable jamb. Never
+in each copy.
+
+If the placed openings have no match, check the ids declared in the
+same group. `assignIds` runs on `grp.entries` before placement, so it
+already sees `sky` when the door asks for it. A declared but unavailable
+or unusable id gives `E_OPENING_DATUM`, including a self reference or a
+cut still to be placed. Only an unknown id such as `skyy` gives
+`E_UNKNOWN_REF`. A cycle fails at the first unavailable jamb. Never
 defer a read or retry a placement. Keep the existing overlap and mullion
 checks on the finished set. An anchor is a physical jamb.
 
@@ -433,6 +440,7 @@ existing host ambiguity rules. Point a **reference** error at the
 | Different faces at the mark | `E_OPENING_DATUM`. “The wall faces are 100 and 150 mm from the start. Measure from the run start if you know the distance from that line.” Show one source location for each of two different coordinates where available. |
 | Named polyline or closed outline | `E_OPENING_DATUM`. “This wall has more than one segment. Name a straight room edge or the two rooms it divides, or measure to the centre.” |
 | Slanted or curved wall meets the hook point | `E_OPENING_DATUM`. “The wall at this end does not give a square face. If you measured from the end itself, use from end to jamb.” For a start or room mark, name that mark instead. |
+| Door measured from `sky.start` | `E_OPENING_DATUM`. “Doors are placed before windows, so a door cannot measure from window `sky`. Measure the window from the door, or write the door's distance from start or end.” |
 | New named-wall cut past a free end | `E_ATTACH_POS_RANGE`. “With width 1200, the largest gap from end is 2800. Try at 2800 from end to jamb.” A gap of 2801 on `f` puts the far jamb at 4001. |
 | Relational door too close at the start | `E_OPENING_NIB`. “The gap from face a.top is 99 mm. Keep at least 100 mm. Try at 100 from face a.top to jamb.” |
 | Same door too close at the other end | `E_OPENING_NIB`. “The gap from face a.top is 2501 mm. That leaves 99 mm at the far jamb. Try at 2500 from face a.top to jamb.” From the bottom the equivalent correction is `at 100 from face end to jamb`. |
@@ -517,12 +525,15 @@ candidate, list item and string copy.
   each, reusing the host fit where possible. With `F` readings and `S`
   segments this costs `O(F × S)` for straight runs. Include the existing
   extra scans for carried-on ends and curved obstacles. Keep only the
-  first two distinct face coordinates for diagnostics. Retain and charge
-  each contributing id for dependencies. No pairwise face search.
-- Populate a local id table as each kind places its openings. No extra
-  pass. Charge each insertion and the single lookup per reference. The
-  extra work is linear in the chain length. Never copy the chain into a
-  relation, a diagnostic or a dependency row.
+  minimum and maximum face coordinates and their sources for diagnostics.
+  Retain and charge each contributing id for dependencies. No pairwise
+  face search.
+- Index declarations as `assignIds` visits `grp.entries`. Record placed
+  openings as each kind resolves. Charge each insertion and each lookup
+  of a placed opening. On a miss, also charge the declaration lookup.
+  No extra pass or per-miss scan. The extra work is linear in group
+  entries and references. Never copy the chain into a relation, a
+  diagnostic or a dependency row.
 - Each possible hint must pay for the full landing and neighbour check
   under `tryChargeAdvice` before constructing it. Keep at most one
   checked move per direction. If advice runs out, give the reason
@@ -568,13 +579,13 @@ Keep the examples, generated lists and all error codes.
 - Keep `In` and the generated `ORDER_FREE_STATEMENTS` list with its final
   comma and space. Replace the rest of that line, from “the clauses after
   the placement” through the sentence about `describe --json`, with this
-  single line. This saves 52 units.
+  single line. This saves 54 units.
 
 ```text
-clauses after placement (door/window kinds too) can come in any order, once each (E_DUP_CLAUSE). Out of order, write `rotate 90` to avoid a call (`rotate (90)`). Keys like `rooms[]` and `totals.floor_area_m2` come from `describe --json`.
+clauses after placement (door/window kinds too) can come in any order, once each (E_DUP_CLAUSE). Out of order, drop parentheses: `rotate (90)` reads as a call. Keys like `rooms[]` and `totals.floor_area_m2` come from `describe --json`.
 ```
 
-The combined render is **29988**, leaving **11**. Keep the full grammar,
+The combined render is **29986**, leaving **13**. Keep the full grammar,
 including opening references, in the language reference. Add no global
 keywords. Re-render on integrated main for each card and keep the cap.
 
@@ -625,19 +636,20 @@ the stated origin. A named wall must be one open segment. A room relation
 may select one straight segment of a closed wall. With `face` before an
 end or room edge, use the face towards the opening. Exclude the supporting
 segment itself. Require at least one standing perpendicular wall at the
-mark and the same face coordinate from every eligible wall. Refuse an
-oblique or curved meeting there. The centre lies half the nominal width
-farther along. Resolve in the author's frame after wall placement. Refuse
-a grid change to the reading and a span outside its run. Keep the relational
-nib refusal and the named wall's junction warning. No opening slides to
-make it fit. All existing positions retain their meanings.
+mark. All eligible face coordinates must agree within `JUNCTION_EPS`.
+Refuse an oblique or curved meeting there. The centre lies half the
+nominal width farther along. Resolve in the author's frame after wall
+placement. Refuse a grid change to the reading and a span outside its run.
+Keep the relational nib refusal and the named wall's junction warning.
+No opening slides to make it fit. All existing positions retain their meanings.
 
-For `.start` or `.end` of a named opening on the same segment and wholly
-on this run, measure outwards from its first or last jamb in this run's
-direction. A door can use an earlier door. A window can use any door
-or an earlier window. A cased opening can use any door or window or an
-earlier cased opening. All references stay within the group and storey.
-Earlier means earlier in expanded source order within the kind.
+With `to jamb`, measure outwards from a named opening's `.start` or `.end`
+(the first or last jamb in this run's direction). The opening must lie on
+the same segment and wholly on this run. A door can use an earlier door.
+A window can use any door or an earlier window. A cased opening can use
+any door or window or an earlier cased opening. All references stay
+within the group and storey. Earlier means earlier in expanded source
+order within the kind.
 ```
 
 No change to ADR 0039's room sizing or ADR 0027's areas. ADRs 0008,
@@ -648,10 +660,10 @@ cuts, budgets and the resolved-plan interface.
 
 | Card and prerequisite | Scope and proof |
 | --- | --- |
-| A. Measure a straight run | Pure helper, no grammar. Feed it the actual wall intervals above. Check both jambs against independent endpoint arithmetic at both ends, with reversed runs, unequal corners, T contacts at the axis and at the face, a gap, an unclosed wall, the two hall walls in `Mixed` (same face passes, unequal faces fail), a return of the same ring, a redundant polygon vertex, a courtyard, a split exterior and fully or partly open boundaries. Remove the face conversion and the axis control must fail. |
+| A. Measure a straight run | Pure helper, no grammar. Feed it the actual wall intervals above. Check both jambs against independent endpoint arithmetic at both ends, with reversed runs, unequal corners, T contacts at the axis and at the face, a gap, an unclosed wall, the two hall walls in `Mixed` (same face passes, unequal faces fail), a return of the same ring, a redundant polygon vertex, a courtyard, a split exterior and fully or partly open boundaries. Treat `0.1 + 0.2` and `0.3` as one face in either order. Accept a spread exactly at `JUNCTION_EPS` and refuse one just above it. Remove the face conversion and the axis control must fail. |
 | B. Read `to jamb` after A and owner approval | Land the ADR text, parser, resolver, printer, diagnostics, hint inversion, source readers, JSON, LSP, reference and generated language surfaces together for end and room origins. Reserve the final ADR paragraph for C. Test a named ring and polyline refusal, a room edge on an authored ring, a slanted meeting even beside a square one and both grid neighbours. Replay all centre controls and paste each suggested fix, then change the width and repeat. Test every rotation and reflection, two instances, an imported component, a loop, another storey, empty, repeated and Chinese labels, and the named-wall warning. Compare the old corpus byte for byte for SVG, `describe`, `lint`, compile diagnostics, Scenes and steps. |
 | B (continued). Scaling and loading | In `test/cli-transform.test.ts` refuse `transform --scale` at 2 and 1.001 for `to jamb` positions with and without `face`, on walls, room edges and shared runs, including a component. Assert exit 2, line, reason, unchanged file and dry-run result. Keep a centre placement with `id=jamb` scalable. Keep the 5500 centre control and the 6150 counterexample. Narrow RM9.700's load trigger. In `playground/test/site-keeps.test.ts` check `siteKeepsUrlFor` returns `undefined` for `from face start`, `from face end` and room marks alone. Check `200face left`, `face right`, `keep site` and terrain still load the reader. Check the cold embed's requests. |
-| C. Measure from a placed opening after B | Add the second grammar line and final ADR paragraph. Cover every cell of the placement table in both source orders, including the accepted and refused cross-kind examples, `sky.start` and the reverse construction. Resize the anchor, reverse the host, rename the id, import and export. Reject unavailable, cyclic, repeated and cross-frame references. Extend B's scaling refusal to jamb references. Measure the long chain, diagnostic size and incremental embed bytes. Keep B's old-input law. |
+| C. Measure from a placed opening after B | Add the second grammar line and final ADR paragraph. Cover every cell of the placement table in both source orders, including the accepted and refused cross-kind examples, `sky.start` and the reverse construction. Check `sky` gives `E_OPENING_DATUM` for the door and `skyy` gives `E_UNKNOWN_REF`, charging both lookups in each case. Resize the anchor, reverse the host, rename the id, import and export. Reject unavailable, cyclic, repeated and cross-frame references. Extend B's scaling refusal to jamb references. Measure the long chain, diagnostic size and incremental embed bytes. Keep B's old-input law. |
 | D. Pin the surveyed house after B and RM9.700 | Compare both shell spellings and both kitchen readings with explicit centre controls. Check both jambs, hinge, swing, host, access, the entrance warning, table, dimensions, 3D cuts and lock behaviour. Switch back to the centreline origin without compensating the half wall and the comparison must fail. Independent of C and of rooms inferred from walls. |
 
 B can use ordinary centreline walls while RM9.700 is pending. If B lands
