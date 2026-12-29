@@ -113,9 +113,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A sloping return covers only as far as its face reaches the room edge.
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
-- Rooms drawn to a thick wall's face now keep their doorways in walking routes,
-  and entrance suggestions, window suggestions and furniture placement take account
-  of openings in that wall (#2642).
 
 ### Fixed
 
@@ -130,6 +127,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   thickness change to the replacement. For a move or resize it follows the room
   change first, and reports the replacement as well if the thickness changed.
   Without a traced cause for the geometry it identifies the replacement.
+- Rooms drawn to a thick wall's face now keep their doorways in walking routes,
+  and entrance suggestions, window suggestions and furniture placement take account
+  of openings in that wall (#2642).
 
 ## [1.83.0] - 2026-12-28
 
