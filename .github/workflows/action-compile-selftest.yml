@@ -120,6 +120,32 @@ jobs:
           test "$OUTCOME" = failure
           test -z "$(find selftest-tmp/collision -name '*.svg' -print -quit)"
 
+      - name: Add a newline to the last matching source name
+        shell: bash
+        run: |
+          mkdir selftest-tmp/line-break
+          cp selftest-tmp/plans/studio.arch selftest-tmp/line-break/first.arch
+          cp selftest-tmp/plans/studio.arch $'selftest-tmp/line-break/last\nname.arch'
+
+      - name: Reject a newline before writing any SVG paths
+        id: badpath
+        continue-on-error: true
+        uses: ./actions/compile
+        with:
+          files: "selftest-tmp/line-break/*.arch"
+          use-local: "true"
+          upload: "false"
+
+      - name: No partial files or multi-line path output escaped
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.badpath.outcome }}
+          SVGS: ${{ steps.badpath.outputs.svgs }}
+        run: |
+          test "$OUTCOME" = failure
+          test -z "$SVGS"
+          test -z "$(find selftest-tmp/line-break -name '*.svg' -print -quit)"
+
       - name: Commit to a throwaway local remote
         shell: bash
         run: |

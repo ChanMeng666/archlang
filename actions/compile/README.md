@@ -52,6 +52,10 @@ Overlapping patterns compile a source once per output path. For example,
 source also share one job beside the source. With `out-dir`, distinct mirrored paths each
 get their own copy.
 
+You can separate patterns with spaces or newlines. The `svgs` output carries one path per
+line, so a line break (LF or CR) in a matched path or `out-dir` fails the step before any SVG
+is written.
+
 ### Commit the SVGs back
 
 ```yaml

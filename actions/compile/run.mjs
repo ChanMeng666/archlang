@@ -91,6 +91,16 @@ function raw(text) {
   console.log(`::${token}::`);
 }
 
+// Both upload and commit consume svgs one path per line. Check the entire
+// selection before launching the CLI, including the untrimmed output root.
+const hasLineBreak = (path) => /[\r\n]/.test(path);
+if (hasLineBreak(env.ARCH_OUT_DIR ?? "") || files.some(hasLineBreak)) {
+  console.log(
+    "::error title=archlang compile::A source path or out-dir contains a newline. Rename it or narrow files.",
+  );
+  process.exit(3);
+}
+
 const cli = resolveCli();
 const run = (args) => spawnSync(cli.cmd, [...cli.pre, ...args], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
 
