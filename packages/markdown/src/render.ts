@@ -118,18 +118,34 @@ export function formatDiagnostics(source: string, diagnostics: readonly ArchDiag
  * prefixed, so plans on one page do not share ids.
  */
 export function scopeSvgIds(svg: string, prefix: string): string {
+  // The compiler emits XML with escaped text and quoted attributes. Read complete start tags
+  // and whole attribute values so even an id-shaped string in a label cannot introduce an id.
+  const tags = /<[A-Za-z](?:[^<>"']|"[^"<]*"|'[^'<]*')*>/g;
+  const attributes = /\s([\w:.-]+)=("[^"]*"|'[^']*')/g;
   const ids = new Set<string>();
-  for (const m of svg.matchAll(/\sid="([^"]+)"/g)) ids.add(m[1] as string);
+  for (const [tag] of svg.matchAll(tags)) {
+    if (!tag.includes("id=")) continue;
+    for (const [, key, quoted] of tag.matchAll(attributes)) {
+      if (key === "id" && quoted && quoted.length > 2) ids.add(quoted.slice(1, -1));
+    }
+  }
   if (ids.size === 0) return svg;
   const p = (id: string) => (ids.has(id) ? prefix + id : id);
-  return svg
-    .replace(/(\sid=")([^"]+)"/g, (_m, a: string, id: string) => `${a}${p(id)}"`)
-    .replace(/url\(#([^)\s]+)\)/g, (_m, id: string) => `url(#${p(id)})`)
-    .replace(/(href=")#([^"]+)"/g, (_m, a: string, id: string) => `${a}#${p(id)}"`)
-    .replace(
-      /(aria-(?:labelledby|describedby)=")([^"]+)"/g,
-      (_m, a: string, list: string) => `${a}${list.split(/\s+/).map(p).join(" ")}"`,
-    );
+  return svg.replace(tags, (tag) => {
+    if (!/id=|href=|aria-|url\(/.test(tag)) return tag;
+    return tag.replace(attributes, (attr, key: string, quoted: string) => {
+      const value = quoted.slice(1, -1);
+      let next: string;
+      if (key === "id") next = p(value);
+      else if ((key === "href" || key === "xlink:href") && value.startsWith("#")) next = `#${p(value.slice(1))}`;
+      else if (/^aria-(?:labelledby|describedby|controls|owns|flowto|details|errormessage|activedescendant)$/.test(key))
+        next = value.replace(/\S+/g, p);
+      else if (/^(?:fill|stroke|mask|clip-path|filter|cursor|marker(?:-start|-mid|-end)?|style)$/.test(key))
+        next = value.replace(/url\(#([^)\s]+)\)/g, (_m, id: string) => `url(#${p(id)})`);
+      else return attr;
+      return attr.slice(0, -quoted.length) + quoted[0] + next + quoted[0];
+    });
+  });
 }
 
 /** The source as an HTML text node: `<arch-plan>` reads it back as `textContent`, unchanged. */

@@ -40,6 +40,36 @@ describe("archMarkdownIt", () => {
     expect(raw.render(fence("arch", PLAN))).toBe(`<div class="arch-plan">${svg}</div>\n`);
   });
 
+  it("scopes SVG references without changing text or accessible labels in either HTML renderer", () => {
+    const source = 'plan "url(#arch-title)" { room id=r at (0,0) size 3000x2000 label "url(#A-FLOR)" }\n';
+    const options = { compile: (s: string) => compile(s, { accessible: true }) };
+    const tree: MdastNode = { type: "root", children: [{ type: "code", lang: "arch", value: source }] };
+    remarkArch(options)(tree);
+    for (const html of [
+      new MarkdownIt().use(archMarkdownIt, options).render(fence("arch", source)),
+      tree.children?.[0]?.value,
+    ]) {
+      expect(html).toContain('<title id="arch-1-arch-title">url(#arch-title)</title>');
+      expect(html).toContain('aria-labelledby="arch-1-arch-title arch-1-arch-desc"');
+      expect(html).toContain('id="arch-1-A-FLOR"');
+      expect(html).toContain(">url(#A-FLOR)</text>");
+      expect(html).toMatch(/<desc [^>]*>[^<]*url\(#A-FLOR\)/);
+    }
+
+    const literal = ' id="fake" href="#x" aria-labelledby="x" url(#x)';
+    const svg =
+      '<svg aria-describedby="x  other"><g id="x" aria-label="url(#x)" fill="url(#x)" mask="url(#fake)"/>' +
+      '<use href="#x" xlink:href="#x" data-href="#x"/><text>' +
+      literal +
+      "</text></svg>";
+    expect(scopeSvgIds(svg, "p-")).toBe(
+      '<svg aria-describedby="p-x  other"><g id="p-x" aria-label="url(#x)" fill="url(#p-x)" mask="url(#fake)"/>' +
+        '<use href="#p-x" xlink:href="#p-x" data-href="#x"/><text>' +
+        literal +
+        "</text></svg>",
+    );
+  });
+
   it("gives two plans on one page no shared id, each reference following its own", () => {
     const html = md().render(fence("arch", PLAN) + fence("arch", PLAN));
     const all = ids(html);
