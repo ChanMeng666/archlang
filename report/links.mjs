@@ -48,3 +48,41 @@ for(const file of pages) {
 }
 console.log({pages:pages.length,local,anchors,missing,external:external.size})
 if(process.argv.includes('--list')) for(const [url,where] of external) console.log(where,url)
+
+// Optional online pass. Only check public links from this exact audit snapshot.
+if(process.argv.includes('--online')){
+  const {execFile,execFileSync}=await import('node:child_process')
+  const {promisify}=await import('node:util')
+  const {parse}=await import('parse5')
+  execFileSync('git',['diff','--exit-code','10a7d3bc9','--','docs','README.md','spec.llm.md'],{stdio:'ignore'})
+  const targets=new Map()
+  for(const [url,where] of external){
+    const [path,hash]=url.split('#')
+    if(!targets.has(path)) targets.set(path,[])
+    targets.get(path).push({where,hash})
+  }
+  async function check([path,refs]) {
+    if(!/^https:\/\/[a-z0-9.-]+(?:\/|$)/i.test(path)) return 'skip '+path
+    try{
+      const {stdout}=await promisify(execFile)('curl',['-q','-sSL','--proto','=https','--max-time','18','--max-redirs','5','--max-filesize','6000000','-w','\n%{http_code}',path],{maxBuffer:6300000})
+      const status=stdout.slice(-3)
+      if(status!=='200') return status+' '+path
+      if(!refs.some(r=>r.hash)) return status
+      const ids=new Set()
+      function walk(n) {
+        for(const a of n.attrs??[]) if(['id','name'].includes(a.name)) ids.add(a.value)
+        n.childNodes?.forEach(walk)
+      }
+      walk(parse(stdout))
+      const missing=refs.filter(r=>r.hash&&!ids.has(decodeURIComponent(r.hash))&&!ids.has('user-content-'+decodeURIComponent(r.hash)))
+      return missing.length?'fragment-review '+path+' '+missing.map(r=>r.where).join(','):status
+    }catch(e){return 'unverified-'+e.code+' '+path}
+  }
+  const queue=Array.from(targets), results=[]
+  let i=0
+  await Promise.all(Array.from({length:4},async()=>{
+    while(i<queue.length){const j=i++;results[j]=await check(queue[j]);await new Promise(resolve=>setTimeout(resolve,280))}
+  }))
+  for(const r of results) if(r!=='200') console.log(r)
+  console.log('unique HTTP targets',results.length,'200 including any static anchors',results.filter(r=>r==='200').length)
+}
