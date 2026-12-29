@@ -5,13 +5,16 @@
  *    `expect(` argument, or captured into a name that a later `expect(` uses, is a flake waiting
  *    for a loaded runner. Assert on the work count (steps, probes, drawing units) instead. A
  *    smoke bound that cannot be a count, or a wait helper, goes in `CLOCK_ALLOWED` with the reason.
- * 2. Every per-test timeout above 120 s is listed in `SLOW_ALLOWED`, one row per file, so a test
- *    that drifts to minutes surfaces as a finding instead of hiding behind its own timeout.
+ * 2. Per-test timeouts above 120 s need an owner's exception in `SLOW_ALLOWED`, one row per file.
+ *    The scan reads literal milliseconds and products. A scaled timeout option must show its
+ *    upper bound at the property itself, as in `timeout: Math.min(120_000, ms)`. An opaque option
+ *    counts as unbounded. The scan does not follow variables passed as positional arguments.
  *
  * The scan derives the file set from the same globs as `vitest.config.ts`.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix, resolve } from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const ROOT = resolve(__dirname, "..");
@@ -161,18 +164,41 @@ const SLOW_ALLOWED: Record<string, string> = {
   "playground/test/glb-export.test.ts": "every example built into a GLB by the page and by the CLI, bytes compared",
 };
 
-const NUM = /(?:timeout:|testTimeout:|\},|setTimeout\()\s*([0-9_]+(?:\s*\*\s*[0-9_]+)*)\s*[,)}]/g;
+const NUM = /(?:(?:timeout|testTimeout)\s*:|\},|setTimeout\()\s*([0-9_]+(?:\s*\*\s*[0-9_]+)*)\s*[,)}]/g;
 
-/** The timeouts (ms) above `limit` that `text` pins on a test. */
+/** Read the cap on the whole expression. A nested min followed by more arithmetic is no bound. */
+function scaledLimit(value: ts.Expression): number {
+  if (ts.isCallExpression(value) && value.expression.getText() === "Math.min") {
+    const cap = value.arguments[0];
+    if (cap && ts.isNumericLiteral(cap)) return Number(cap.text);
+  }
+  return Infinity;
+}
+
+/** The timeout bounds (ms) above `limit`, including options whose maximum cannot be read. */
 function slowTimeouts(text: string, limit = 120_000): number[] {
   const out: number[] = [];
+  const options = new Set(Array.from(text.matchAll(/\b(?:timeout|testTimeout)\s*:/g), (m) => m.index));
   for (const m of text.matchAll(NUM)) {
+    options.delete(m.index);
     const v = (m[1] ?? "")
-      .replace(/_/g, "")
+      .replaceAll("_", "")
       .split("*")
       .map((x) => Number(x.trim()))
       .reduce((a, b) => a * b, 1);
     if (v > limit) out.push(v);
+  }
+  // Parse only files with an option the literal scan did not settle. Ignore comments and types.
+  if (options.size) {
+    const file = ts.createSourceFile("test.ts", text, ts.ScriptTarget.Latest, true);
+    function visit(node: ts.Node) {
+      if (ts.isPropertyAssignment(node) && options.has(node.getStart())) {
+        const cap = scaledLimit(node.initializer);
+        if (cap > limit) out.push(cap);
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(file);
   }
   return out;
 }
@@ -196,6 +222,17 @@ describe("counts, not clocks", () => {
   it("the timeout scan sees a long timeout", () => {
     expect(slowTimeouts("it('x', () => {}, 300_000);")).toEqual([300_000]);
     expect(slowTimeouts("it('x', { timeout: 60_000 }, () => {});")).toEqual([]);
+    expect(slowTimeouts("it('x', { timeout: 3 * 60_000 }, () => {});")).toEqual([180_000]);
+  });
+
+  it("reads a scaled option's cap and flags a missing or excessive cap even at a small scale", () => {
+    const scaled = (value: string) => `const options = { timeout: ${value} }; it('x', options, () => {});`;
+    const safe = scaled("Math.min(120_000, Math.round(msPerRun * numRuns))");
+    expect(slowTimeouts(safe)).toEqual([]);
+    expect(slowTimeouts(safe, 119_999)).toEqual([120_000]);
+    expect(slowTimeouts(scaled("Math.min(120_001, msPerRun * numRuns)"))).toEqual([120_001]);
+    expect(slowTimeouts(scaled("Math.min(120_000, ms) * 2"))).toEqual([Infinity]);
+    expect(slowTimeouts(scaled("xml.timeout"))).toEqual([Infinity]);
   });
 
   it("no test asserts on a wall clock outside the allow-list", () => {

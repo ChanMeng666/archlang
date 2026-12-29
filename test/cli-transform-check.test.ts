@@ -10,6 +10,7 @@ import { BUILTIN_REGISTRY, buildManifest, resolvePlan } from "../src/index.js";
 import { scaleSource } from "../src/cli/transform.js";
 import { COMPARED_KINDS, compareScaled, NOT_COMPARED } from "../src/cli/transform-check.js";
 import { runArch } from "./helpers/cli.js";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { mkTmp } from "./helpers/tmp.js";
 
 let dir: string;
@@ -546,6 +547,7 @@ describe("arch transform --scale over the examples, through the whole command", 
       const refused: Record<string, string> = {};
       let accepted = 0;
       for (const f of files) {
+        await yieldToEventLoop();
         const path = join(dirOf, f);
         const source = readFileSync(path, "utf8");
         const r = await runArch(["transform", path, "--dry-run", "--json", "--scale", k]);

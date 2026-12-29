@@ -501,7 +501,10 @@ describe("suggestTopology — the wall a door is put on, and what it opens throu
         for (const s of suggestTopology(src)) {
           const fault = (c: string | undefined) =>
             c === s.code || (s.code === "W_ROOM_UNREACHABLE" && c === "W_ROOM_DISCONNECTED");
+          // star30 and chain30 have 30 and 29 suggestions. Let the worker read replies between lint inputs.
+          await yieldToEventLoop();
           const before = lint(src).filter((d) => fault(d.code)).length;
+          await yieldToEventLoop();
           const i = src.lastIndexOf("}");
           const after = lint(`${src.slice(0, i)}  ${s.candidates[0]!.insertText}\n${src.slice(i)}`).filter((d) =>
             fault(d.code),

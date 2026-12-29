@@ -1,6 +1,10 @@
+import { JSDOM } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
-import { compile } from "archlang";
-import { marksIndex } from "../src/mark-live.js";
+import { compile, describe as facts } from "archlang";
+import { loadLint, runCompileJob } from "../src/compile-worker.js";
+import { wallAt, wallOverlay } from "../src/wall-overlay.js";
+import { resolvePage, wallPaths, type WallRequest } from "../src/wall-paths.js";
+import { marks, marksIndex } from "../src/mark-live.js";
 import {
   type CaretLine,
   codeOf,
@@ -81,9 +85,20 @@ describe("spanAtCaret: the statement under the caret", () => {
     expect(markAt(PLAN, spans, blank)).toBeNull();
   });
 
-  it("names nothing for a statement that draws no annotated shape (a wall)", () => {
-    expect(markAt(PLAN, spans, after(PLAN, "wall exterior", 3))).toBeNull();
-    expect(markAt(PLAN, spans, after(PLAN, "units mm", 2))).toBeNull();
+  it("names the wall from its centreline even though the merged SVG has no such span", () => {
+    const wall = wallPaths(PLAN, {}).get(null)!;
+    const statement = "wall exterior thickness 150 { (0,0) (6000,0) (6000,4000) (0,4000) close }";
+    // grid 100 rounds a thickness of 150 up. Just below halfway it rounds down.
+    const start = after(PLAN, statement);
+    const span = `${start}:${start + statement.length}`;
+    expect(wall).toEqual([{ span, thickness: 200, d: "M0 0L6000 0L6000 4000L0 4000Z" }]);
+    expect(wallPaths(PLAN.replace("thickness 150", "thickness 149"), {}).get(null)).toEqual([
+      { span, thickness: 100, d: "M0 0L6000 0L6000 4000L0 4000Z" },
+    ]);
+    expect(spans).not.toContain(wall[0].span);
+    const all = [...spans, wall[0].span];
+    expect(textOf(PLAN, markAt(PLAN, all, after(PLAN, "wall exterior", 3)))).toBe(statement);
+    expect(markAt(PLAN, all, after(PLAN, "units mm", 2))).toBeNull();
   });
 
   it("names nothing while the drawing is stale", () => {
@@ -137,6 +152,23 @@ describe("storeys: one statement, one storey", () => {
   const pageSpans = (level: number) => [
     ...new Set([...r.pages!.find((p) => p.level === level)!.svg.matchAll(/data-span="(\d+:\d+)"/g)].map((m) => m[1]!)),
   ];
+
+  it("keeps identical walls on different storeys separate", () => {
+    expect(r.errors).toEqual([]);
+    const pages = wallPaths(LEVELS, {});
+    expect([...pages.keys()]).toEqual([1, 2]);
+    const first = LEVELS.indexOf("wall exterior");
+    const second = LEVELS.lastIndexOf("wall exterior");
+    for (const [level, here, away] of [
+      [1, first, second],
+      [2, second, first],
+    ]) {
+      const spans = pages.get(level)!.map((w) => w.span);
+      expect(spans).toHaveLength(1);
+      expect(markAt(LEVELS, spans, here)).toBe(spans[0]);
+      expect(markAt(LEVELS, spans, away)).toBeNull();
+    }
+  });
 
   it("a room with the same id on two storeys is two statements: the caret names only its own", () => {
     const first = LEVELS.indexOf('room id=a at (0,0) size 4000x3000 label "A"');
@@ -227,5 +259,317 @@ describe("spanInText: a span of the drawn text, in the editor's positions", () =
   it("refuses a text that differs by more than its line endings: never another statement", () => {
     expect(spanInText("10:20", CRLF, `${LF} `)).toBeNull();
     expect(spanInText("10:20", PLAN, PLAN.replace("sofa", "sofas"))).toBeNull();
+  });
+});
+
+describe("wall statements on the drawing (RM9.692)", () => {
+  function paths(body: string) {
+    const source = `plan "壁 🏠" { units mm\n  ${body}\n}`;
+    expect(compile(source, { annotate: true }).errors).toEqual([]);
+    return wallPaths(source, {})
+      .get(null)!
+      .map(({ span, ...wall }) => ({ ...wall, statement: textOf(source, span) }));
+  }
+
+  it("includes every line inside the braces, even a comment or blank line, but no trailing comment", () => {
+    const stmt = `wall exterior thickness 120 {
+    (0,0) (2000,1000)  # diagonal
+    # top
+
+    arc (4000,1000) radius 1000 cw
+    (4000,4000) close
+  }`;
+    const src = `plan "壁 🏠" { units mm\n  ${stmt} # outside\n}`;
+    expect(paths(stmt)).toEqual([
+      { statement: stmt, d: "M0 0L2000 1000A1000 1000 0 0 1 4000 1000L4000 4000Z", thickness: 120 },
+    ]);
+    const walls = new Set(
+      wallPaths(src, {})
+        .get(null)!
+        .map((w) => w.span),
+    );
+    const all = [...spansOf(src), ...walls];
+    const pick = (p: number, stale = false) => spanAtCaret(p, lineAt(src, p), all, stale, walls);
+    const start = after(src, stmt);
+    for (let pos = start - 2; pos <= start + stmt.length; pos++) {
+      expect(textOf(src, pick(pos)), `at ${pos}`).toBe(stmt);
+      expect(pick(pos, true)).toBeNull();
+    }
+    expect(pick(after(src, "outside"))).toBeNull();
+  });
+
+  it("joins a ring written as two semicircles without an explicit close", () => {
+    const statement = "wall exterior thickness 100 { (0,0) arc (2000,0) radius 1000 cw arc (0,0) radius 1000 cw }";
+    expect(paths(statement)).toEqual([
+      { statement, thickness: 100, d: "M0 0A1000 1000 0 0 1 2000 0A1000 1000 0 0 1 0 0Z" },
+    ]);
+  });
+
+  it("carries both placed copies and reverses a major arc's sweep only for the mirror", () => {
+    const statement = "wall exterior thickness 200 { (0,0) arc (2000,0) radius 2000 cw major }";
+    expect(
+      paths(`component zig() { ${statement} }
+  place zig() as a at (0,0) rotate 90
+  place zig() as b at (9000,0) mirror x`),
+    ).toEqual([
+      { statement, thickness: 200, d: "M0 0A2000 2000 0 1 1 0 2000" },
+      { statement, thickness: 200, d: "M9000 0A2000 2000 0 1 0 7000 0" },
+    ]);
+  });
+
+  it("keeps every loop iteration and the dashed wall in drawing order, without closing open runs", () => {
+    const statement = "wall partition thickness 100 { (i*1000, 0) (i*1000, 2000) }";
+    const gone = "wall partition thickness 150 status demolish { (0,3000) (3000,3000) }";
+    expect(paths(`for i in 0..3 { ${statement} }\n  ${gone}`)).toEqual([
+      { statement, thickness: 100, d: "M0 0L0 2000" },
+      { statement, thickness: 100, d: "M1000 0L1000 2000" },
+      { statement, thickness: 100, d: "M2000 0L2000 2000" },
+      { statement: gone, thickness: 150, d: "M0 3000L3000 3000", demolish: true },
+    ]);
+  });
+
+  it("maps the outer ring, courtyard ring and each partition back to the generator", () => {
+    const statement = "walls from rooms exterior 200 partition 100";
+    expect(
+      paths(`room id=a at (0,0) size 6000x2000 label ""
+  room id=b at (0,2000) size 2000x2000 label "同"
+  room id=c at (4000,2000) size 2000x2000 label "同"
+  room id=d at (0,4000) size 6000x2000
+  outdoor id=court patio at (2000,2000) size 2000x2000
+  ${statement}`),
+    ).toEqual([
+      { statement, thickness: 200, d: "M0 0L6000 0L6000 6000L0 6000Z" },
+      { statement, thickness: 200, d: "M2000 2000L2000 4000L4000 4000L4000 2000Z" },
+      { statement, thickness: 100, d: "M0 2000L2000 2000" },
+      { statement, thickness: 100, d: "M4000 2000L6000 2000" },
+      { statement, thickness: 100, d: "M0 4000L2000 4000" },
+      { statement, thickness: 100, d: "M4000 4000L6000 4000" },
+    ]);
+  });
+
+  it("does not invent a wall where open between leaves no solid", () => {
+    const statement = "walls from rooms exterior 200 partition 100 { open between a and b }";
+    expect(
+      paths(`room id=a at (0,0) size 4000x3000
+  room id=b at (4000,0) size 3000x3000
+  ${statement}`),
+    ).toEqual([{ statement, thickness: 200, d: "M0 0L7000 0L7000 3000L0 3000Z" }]);
+  });
+
+  it("sends only local ranges to the editor and resolves only local paths at a library span collision", async () => {
+    await loadLint(new URL("../src/lint-core.ts", import.meta.url).href);
+    const statement = "wall exterior thickness 200 { (0,0) (4000,0) }";
+    const head = 'plan "Local" { units mm import "kit.arch": box ';
+    const kit = 'plan "Kit" { units mm component box() { ';
+    const source = `${head}${statement}
+      place box() as a at (0,2000)
+      place box() as b at (8000,2000) mirror x }`;
+    const files = { "kit.arch": `${kit.padEnd(head.length)}${statement} } }` };
+    expect(files["kit.arch"].indexOf(statement)).toBe(source.indexOf(statement));
+    const req = { seq: 1, theme: "", accessible: false, paths: false, source, files };
+    const viewed = runCompileJob({ ...req, lintProfile: null });
+    const edited = runCompileJob({ ...req, lintProfile: "" });
+    expect(edited.errors).toEqual([]);
+    expect(viewed.wallRanges).toBeUndefined();
+    expect(edited).not.toHaveProperty("walls");
+    expect(structuredClone(edited.wallRanges)).toEqual(new Uint32Array([head.length, head.length + statement.length]));
+    expect(edited.svg).toBe(viewed.svg);
+    expect(edited.svg).toContain('id="A-WALL"');
+    expect(structuredClone(resolvePage({ source, level: null, files }))).toEqual([
+      { span: `${head.length}:${head.length + statement.length}`, thickness: 200, d: "M0 0L4000 0" },
+    ]);
+  });
+
+  it("sends one range per written wall and returns only the requested storey on demand", async () => {
+    await loadLint(new URL("../src/lint-core.ts", import.meta.url).href);
+    const loop = "wall partition thickness 100 { (400*i,0) (400*i,500) }";
+    const ring = "walls from rooms exterior 200 partition 100";
+    const source = `plan "Loop" { units mm
+      level 1 { for i in 0..50 { ${loop} } }
+      level 2 { room id=main at (0,0) size 3000x2000 ${ring} }
+    }`;
+    const job = runCompileJob({ seq: 1, theme: "", accessible: false, paths: false, source, lintProfile: "" });
+    expect(job.errors).toEqual([]);
+    expect(job).not.toHaveProperty("walls");
+    const i = source.indexOf(loop);
+    const j = source.indexOf(ring);
+    expect(job.wallRanges).toEqual(new Uint32Array([i, i + loop.length, j, j + ring.length]));
+    expect(resolvePage({ source, level: 1 })).toHaveLength(50);
+    expect(resolvePage({ source, level: 2 })).toEqual([
+      { span: `${j}:${j + ring.length}`, thickness: 200, d: "M0 0L3000 0L3000 2000L0 2000Z" },
+    ]);
+  });
+
+  it("paints all pieces of one statement in two strokes per thickness, outside the sheet", () => {
+    const src = `plan "Copies" { units mm
+      for i in 0..3 { wall partition thickness 100 { (i*1000,0) (i*1000,2000) } }
+      wall exterior thickness 150 { (0,3000) (3000,3000) }
+    }`;
+    const result = compile(src, { annotate: true, accessible: true });
+    expect(result.errors).toEqual([]);
+    const { window } = new JSDOM(`<div id="stage">${result.svg}</div><div class="pz-overlay"></div>`);
+    vi.stubGlobal("document", window.document);
+    vi.stubGlobal("MutationObserver", window.MutationObserver);
+    try {
+      const stage = document.getElementById("stage")!;
+      const before = stage.innerHTML;
+      const paint = wallOverlay(stage);
+      const walls = wallPaths(src, {}).get(null)!;
+      paint(walls, walls[0].span);
+      const layer = document.querySelector(".pz-overlay > .pg-wall-mark")!;
+      expect(layer.getAttribute("aria-hidden")).toBe("true");
+      expect(layer.getAttribute("stroke-linecap")).toBe("butt");
+      expect(layer.querySelectorAll("path")).toHaveLength(2);
+      expect(layer.querySelector("g path")!.getAttribute("d")).toBe("M0 0L0 2000M1000 0L1000 2000M2000 0L2000 2000");
+      expect(stage.innerHTML).toBe(before);
+      paint(walls, null);
+      expect(document.querySelector(".pg-wall-mark")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+      window.close();
+    }
+  });
+
+  it("shares one wall worker across edits, cancels stale picks and recovers from lost replies", async () => {
+    const stmt = "wall partition thickness 200 status demolish { (0,0) (4000,0) }";
+    const source = `plan "Change" { units mm\n${stmt}\n}`;
+    const result = compile(source, { annotate: true });
+    expect(result.errors).toEqual([]);
+    const { window } = new JSDOM(
+      `<div class="pz-viewport"><div class="pz-stage">${result.svg}</div><div class="pz-overlay"></div></div>`,
+    );
+    const requests: WallRequest[] = [];
+    let reply: () => void;
+    const workers: HeldWorker[] = [];
+    class HeldWorker {
+      constructor() {
+        workers.push(this);
+      }
+      onmessage!: (e: { data: ReturnType<typeof resolvePage> }) => void;
+      onmessageerror!: () => void;
+      postMessage(job: WallRequest) {
+        requests.push(job);
+        const answer = this.onmessage;
+        reply = () => answer({ data: resolvePage(job) });
+      }
+      terminate = vi.fn();
+    }
+    vi.stubGlobal("document", window.document);
+    vi.stubGlobal("Element", window.Element);
+    vi.stubGlobal("Worker", HeldWorker);
+    vi.stubGlobal("MutationObserver", window.MutationObserver);
+    class QuietObserver {
+      observe() {}
+    }
+    vi.stubGlobal("ResizeObserver", QuietObserver);
+    vi.stubGlobal("Path2D", class {});
+    // The fixture is a single horizontal run. Test the exact edge independently
+    // of the browser's Path2D hit testing, covered in source-mark.spec.ts.
+    const g = {
+      lineWidth: 0,
+      isPointInStroke(_path: unknown, x: number, y: number) {
+        return x >= 0 && x <= 4000 && Math.abs(y) <= this.lineWidth / 2;
+      },
+    };
+    Object.assign(window.HTMLCanvasElement.prototype, { getContext: () => g });
+    Object.assign(document.querySelector("svg")!, { getScreenCTM: () => ({ a: 1 }) });
+    try {
+      const start = source.indexOf(stmt);
+      const span = `${start}:${start + stmt.length}`;
+      const reveal = vi.fn();
+      let doc = source;
+      const mark = marks({
+        drawnSrc: () => doc,
+        currentSource: () => doc,
+        localSpans: () => undefined,
+        wallPage: () => ({ level: null, wallRanges: new Uint32Array([start, start + stmt.length]) }),
+      });
+      mark.revealWith(reveal);
+      mark.loadWalls(0, vi.fn());
+      mark.loadWalls(start - 1, vi.fn());
+      await vi.dynamicImportSettled();
+      expect(requests).toHaveLength(0);
+      const point = (y: number) => ({ x: 2000, y }) as DOMPoint;
+      const hit = { point: point(0), demolitionPen: 12 };
+      mark.pick(hit);
+      const refresh = vi.fn();
+      mark.loadWalls(start, refresh);
+      mark.set(null);
+      await vi.waitFor(() => expect(requests).toHaveLength(1));
+      reply!();
+      await vi.waitFor(() => expect(reveal).toHaveBeenCalledWith(span));
+      expect(refresh).toHaveBeenCalledOnce();
+      expect(document.querySelector(".pg-wall-mark path")?.getAttribute("d")).toBe("M0 0L4000 0");
+      mark.pick({ ...hit, point: point(106) });
+      expect(reveal).toHaveBeenCalledTimes(2);
+      expect(requests).toHaveLength(1);
+      const paths = resolvePage(requests[0]);
+      expect(wallAt(paths, { ...hit, point: point(107) })).toBeNull();
+      expect(wallAt(paths, { point: point(0) })).toBeNull();
+      doc = source.replace("Change", "Update");
+      mark.paint();
+      expect(document.querySelector(".pg-wall-mark")).toBeNull();
+      mark.pick(hit);
+      await vi.waitFor(() => expect(requests).toHaveLength(2));
+      mark.cancelPick();
+      mark.set(null);
+      reply!();
+      await vi.waitFor(() => expect(mark.wallSpans()).toEqual(new Set([span])));
+      expect(reveal).toHaveBeenCalledTimes(2);
+      expect(mark.held()).toBeUndefined();
+
+      // Same source range, moving endpoint. Skip the intermediate edit
+      // while the worker is busy and never paint the superseded reply.
+      const edit = (end: string) => {
+        doc = source.replace("4000", end);
+        mark.paint();
+        mark.pick(hit);
+      };
+      edit("4100");
+      await vi.waitFor(() => expect(requests).toHaveLength(3));
+      edit("4200");
+      edit("4300");
+      reply!();
+      await vi.waitFor(() => expect(requests).toHaveLength(4));
+      expect(requests[3].source).toBe(doc);
+      expect(workers).toHaveLength(1);
+      expect(workers[0].terminate).not.toHaveBeenCalled();
+      expect(reveal).toHaveBeenCalledTimes(2);
+      expect(document.querySelector(".pg-wall-mark")).toBeNull();
+
+      workers[0].onmessageerror();
+      await vi.waitFor(() => expect(reveal).toHaveBeenCalledTimes(3));
+      expect(workers[0].terminate).toHaveBeenCalledOnce();
+      expect(document.querySelector(".pg-wall-mark path")?.getAttribute("d")).toBe("M0 0L4300 0");
+
+      vi.useFakeTimers();
+      edit("4400");
+      await vi.waitFor(() => expect(requests).toHaveLength(5));
+      expect(workers).toHaveLength(2);
+      expect(document.querySelector(".pg-wall-mark")).toBeNull();
+      await vi.advanceTimersByTimeAsync(8_000);
+      expect(workers[1].terminate).toHaveBeenCalledOnce();
+      expect(document.querySelector(".pg-wall-mark path")?.getAttribute("d")).toBe("M0 0L4400 0");
+      reply!();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reveal).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      window.close();
+    }
+  });
+
+  it("leaves both compiler SVGs and default facts byte-identical", () => {
+    const read = () => [
+      compile(PLAN, { noCache: true }).svg,
+      compile(PLAN, { noCache: true, annotate: true, accessible: true }).svg,
+      JSON.stringify(facts(PLAN)),
+    ];
+    const before = read();
+    expect(before[0]).toContain('id="A-WALL"');
+    expect(before[1]).toContain('role="button"');
+    expect(wallPaths(PLAN, {}).get(null)).toHaveLength(1);
+    expect(read()).toEqual(before);
   });
 });
