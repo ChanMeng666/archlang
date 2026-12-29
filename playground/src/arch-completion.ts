@@ -31,29 +31,26 @@ export const KIND_TO_CM: Record<CompletionKind, string> = {
  * `pos` off the context, which is a stubbable surface.
  *
  * Let the core distinguish an operator (`width-wall`) from a compound keyword
- * (`right-of`). Dotted names and a completed zone clause replace the whole word.
+ * (`right-of`). Use both token boundaries so accepting at ro|om consumes the suffix too.
  */
 export function archCompletionSource(ctx: CompletionContext): CompletionResult | null {
   if (!ctx.explicit && !ctx.matchBefore(/[\w.-]/)) return null;
   let items: ReturnType<typeof archComplete>;
   let from = ctx.pos;
-  let to: number | undefined;
-  let wordEnd: number | undefined;
+  let to = ctx.pos;
   try {
     const doc = ctx.state.doc.toString();
     items = archComplete(doc, ctx.pos, undefined, (start, end) => {
       from = start;
-      wordEnd = end;
-      if (doc.slice(start, end).includes(".")) to = end;
+      to = end;
     });
   } catch {
     return null; // completion is advisory — never break typing on a parse hiccup
   }
   if (!items || items.length === 0 || (from === ctx.pos && !ctx.explicit)) return null;
-  if (items.length === 1 && items[0]?.insertText) to = wordEnd;
   return {
     from,
-    ...(to !== undefined ? { to } : {}),
+    to,
     options: items.map((i) => ({
       label: i.label,
       ...(i.insertText ? { apply: i.insertText } : {}),

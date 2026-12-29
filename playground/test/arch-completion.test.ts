@@ -168,11 +168,20 @@ describe("archCompletionSource", () => {
     },
   );
 
-  it("a plain name ends at the caret, as it did", () => {
-    const text = `plan "X" {\n  let width = 3\n  room at (0,0) size wi|dth x 3000\n}`;
-    const result = archCompletionSource(stubContext({ doc: text.replaceAll("|", ""), pos: text.indexOf("|") }))!;
-    expect(result.from).toBe(text.indexOf("wi|"));
-    expect(result.to).toBeUndefined();
+  it.each([
+    ['plan "A" {\n  ro|om id=a at (0,0) size 3000x2000\n}', "room"],
+    ['plan "X" {\n  let width = 3000\n  room at (0,0) size wi|dth x 3000\n}', "width"],
+    ['plan "家" { let gap = 50 room at (0,0) size 3000-ga|p x 2000 label "" }', "gap"],
+  ])("replaces the whole word at the caret in %s", (text, word) => {
+    const doc = text.replaceAll("|", "");
+    const pos = text.indexOf("|");
+    const result = archCompletionSource(stubContext({ doc, pos, explicit: true }))!;
+    const item = result.options.find((o) => o.label === word)!;
+    expect(result.from).toBe(doc.lastIndexOf(word, pos));
+    expect(result.to).toBe(result.from + word.length);
+    const accepted = doc.slice(0, result.from) + (item.apply ?? item.label) + doc.slice(result.to ?? pos);
+    expect(accepted).toBe(doc);
+    expect(compile(accepted).diagnostics).toEqual([]);
   });
 
   it("a range's end is a word of its own (`0..wi`)", () => {
