@@ -8,6 +8,7 @@ for (const { source } of plans()) {
     if (!/[\uDC00-\uDFFF]/.test(source[i]) && !(source[i - 1] === "\r" && source[i] === "\n"))
       snippets.add(source.slice(0, i));
 }
+const reasons = new Map();
 const counts = { prefixes: 0, requests: 0, referencesUnsupported: 0, refusals: 0, unexpected: 0 };
 await withServer(async ({ open, close, ask }) => {
   for (const s of snippets) {
@@ -20,8 +21,11 @@ await withServer(async ({ open, close, ask }) => {
         await ask(d, method, params);
       } catch (e) {
         if (method === "references" && e.code === -32601) counts.referencesUnsupported++;
-        else if ((method === "rename" || method === "formatting") && e.code === -32803) counts.refusals++;
-        else {
+        else if ((method === "rename" || method === "formatting") && e.code === -32803) {
+          counts.refusals++;
+          const reason = method + " " + e.message;
+          reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+        } else {
           counts.unexpected++;
           console.error("Unexpected response", counts.prefixes, method, e.code);
         }
@@ -44,4 +48,5 @@ await withServer(async ({ open, close, ask }) => {
   }
 });
 console.log(counts);
+for (const [reason, count] of reasons) console.log(count, reason);
 if (counts.unexpected) process.exitCode = 1;

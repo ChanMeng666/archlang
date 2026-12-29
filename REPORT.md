@@ -1,5 +1,7 @@
 # ArchLang editor investigation, round 35
 
+**The highest-impact new finding is F01.** Rename silently rewrites two unrelated sites on a different storey even though both SVG and describe stay equal. K01 shows a documented policy choice that does change the drawing, from 6 to 9 m².
+
 I tested core 1.83.0 and the 0.69.0 language server from `10a7d3bc9083014d91edd401111dfebcfe036de6` on Linux with Node 24.22.3. All examples here are original. From the repository root run
 
 ```sh
@@ -9,11 +11,15 @@ npm run vscode:build:only
 node report/probes.mjs
 ```
 
-Each entry links the complete minimal input. Offsets are zero-based, half-open UTF-16 intervals in those files, with the final newline removed. The probes launch the bundled server over stdio. Feature promises below come from the [extension README](editors/vscode/README.md#features). Positions are (line, character), both zero-based. Files under `report/cases` are read with LF before a probe makes its specified line-ending changes. P1 means a silent change to the authored plan, P2 a broken operation or a wrong edit needing repair, P3 misleading information. I grouped symptoms by cause before ranking. Card numbers below refer to [cards.md](docs/plans/product-roadmap/cards.md) at the tested revision.
+There are **11 confirmed findings** (F01–F10 and F12), **five known limits or policy conflicts** (K01–K05) and one observation with unresolved client impact (F11). The counts combine symptoms with the same cause and retain the identifiers from the incremental reports. None of the K entries is counted as a new defect.
+
+Each entry links the complete minimal input. Offsets are zero-based, half-open UTF-16 intervals in those files, with the final newline removed. The probes launch the bundled server over stdio. Feature promises below come from the [extension README](editors/vscode/README.md#features). Positions are (line, character), both zero-based. Files under `report/cases` are read with LF before a probe makes its specified line-ending changes. P1 means a silent change to the authored plan, P2 a broken operation or a wrong edit needing repair, P3 misleading information. I grouped symptoms by cause before ranking.
+
+Card numbers below refer to [cards.md](docs/plans/product-roadmap/cards.md) at the tested revision. I checked RM9.53, RM9.560–561, RM9.583, RM9.642, RM9.649, RM9.664a, RM9.679, RM9.712, RM9.746 and RM9.753, including the [changelog](CHANGELOG.md) where the cards delegate their detail. RM9.712 is about position-word ids, and RM9.753 F01 concerns the playground client.
 
 ## Counts and method
 
-**320 distinct valid plans, 116 with a specific reproduced mismatch.** This includes 20 plans showing the deliberately broad second-room list (K04). Excluding K04 leaves **96/320**. Every plan also encountered the unavailable references method and at least one insertion that failed under the literal all-items check. Those two universal results are reported separately. This is a targeted corpus, so these fractions do not estimate prevalence in real projects.
+**400 distinct valid plans, 216 with a specific reproduced mismatch.** This includes 20 plans showing the deliberately broad second-room list (K04). Excluding K04 leaves **196/400**. Every plan also encountered the unavailable references method and at least one insertion that failed under the literal all-items check. Those two universal results are reported separately. This is a targeted corpus, so these fractions do not estimate prevalence in real projects.
 
 ```sh
 node report/sweep.mjs
@@ -23,29 +29,38 @@ node report/boundary.mjs
 node report/controls.mjs
 ```
 
-[corpus.mjs](report/corpus.mjs) uses seed **350035**, 16 families × 20 widths, Chinese, emoji, tabs, LF, CRLF, CR-only and mixed separators. Each source has independently marked symbol sites. The runner checks source uniqueness and initial compilation. The small linked cases below are separate reductions and controls, excluded from the 320.
+[corpus.mjs](report/corpus.mjs) uses seed **350035**, 20 families × 20 variants, Chinese, emoji, tabs, LF, CRLF, CR-only and mixed separators. Each source has independently marked symbol sites. The runner checks source uniqueness and initial compilation. The 18 linked files below are separate reductions and controls, excluded from the 400. The table counts each affected plan once. F08 and F09 were found in focused probes outside the table.
 
 | Distinct affected plans | Condition |
 | ---: | --- |
 | 20 | Wrong definition and extra rename sites on the same plans (F01) |
+| 20 | Wrapped room edge (F02) |
 | 20 | Inactive room (F03) |
+| 20 | No definition or rename from inside a resolved interpolation (F07) |
+| 20 | Component parameter still offered just beyond the brace (F10) |
+| 20 | Same room on both sides of a door (K04) |
 | 16 | Wrong line detail (F04). Four CR-only controls agree |
 | 20 | Room id described as a function (F05) |
 | 20 | Completion in an interpolation comment (F06) |
-| 20 | Same room on both sides of a door (K04) |
+| 40 | Missing help for strip and zone statements (F12) |
+| **216** | **Total** |
 
-[sweep.mjs](report/sweep.mjs) sent all seven requests at **28,620** caret positions over stdio, including the ends of lines and files. The independent UTF-16 counter treats a tab as one unit, an emoji as two, and each CRLF as a single break. It skips the interiors of surrogate pairs and CRLF. Formatting is document-wide and was requested at each stop. Each distinct result was formatted again.
+[sweep.mjs](report/sweep.mjs) sent all seven requests at **36,380** caret positions over stdio, including the ends of lines and files. The independent UTF-16 counter treats a tab as one unit, an emoji as two, and each CRLF as a single break. It skips the interiors of surrogate pairs and CRLF. Formatting is document-wide and was requested at each stop. Each distinct result was formatted again.
 
-- **Completion.** 1,466,300 items applied, 512,980 distinct edits to compile after deduplication within each document. **1,390,920** item applications had compiler errors. All 120 explicit text edits in the generated corpus passed. F02 is a separate focused probe. For items without an edit, the runner replaces the entire ASCII word at the caret or inserts at an empty span. This deliberately tests even suggestions in whitespace, numbers, unrelated statements and unfinished clauses, without client filtering. For example, a bare keyword may still need arguments. The raw failure count is sensitive to that policy. Only specific reproducible slot or range failures are ranked.
-- **Symbols.** 980 marked caret positions, 1,920 returned rename edits at the workspace level, 460 distinct renamed documents and 40 explicit refusals. The runner compares complete sets of ranges, including unmarked extra sites. It recompiles each result and compares SVG, all SVG pages and serialized `describe` after mapping the fresh standalone token `q` back to the original name. No fresh-name output differences or missing marked sites surfaced. F01 fails the independent range check. All 28,620 references requests returned method-not-found.
-- **Formatting and quick fixes.** All 28,620 formatter responses yielded the original drawing and description after recompilation. No second pass changed the result. 980 quick-fix offers on 20 plans, all for `W_ALIAS_MATCH`. After applying each distinct edit the plan compiled and the target warning disappeared.
-- **Incomplete input.** [partial.mjs](report/partial.mjs) separately exercised the same seven operations at EOF for every distinct proper prefix on those caret boundaries, including empty input. 15,991 texts, 111,937 requests, 15,991 unsupported references, zero unexpected errors. Prefixes are excluded from the plan count.
+- **Completion.** 1,883,780 items applied, 653,620 distinct resulting sources compiled after deduplication within each document. **1,764,080** item applications had compiler errors. Of 7,920 explicit server edits, 6,360 failed. A separate run of `node report/slots.mjs wrap` accounts for all 6,360 in F02, across 20 plans × 6 caret positions × 53 items. For items without an edit, the runner replaces the entire ASCII word at the caret or inserts at an empty span. This deliberately tests even suggestions in whitespace, numbers, unrelated statements and unfinished clauses, without client filtering. For example, a bare keyword may still need arguments. The raw failure count is sensitive to that policy. Only specific reproducible slot or range failures are ranked.
+- **Symbols.** 1,180 marked caret positions, 2,280 rename responses containing edits, 560 distinct renamed documents and 200 explicit refusals. The runner compares complete sets of ranges, including unmarked extra sites. It recompiles each result and compares SVG, all SVG pages and serialized `describe` after mapping the fresh standalone token `q` back to the original name. All returned edits preserved these normalized outputs. F01 fails the independent range check. The 20 missing responses on marked sites were refusals at the use in F07. No returned set omitted a marked use. All 36,380 references requests returned method-not-found.
+- **Formatting and quick fixes.** All 36,380 formatter responses yielded the original drawing and description after recompilation. No second pass changed the result. 980 quick-fix offers on 20 plans, all for `W_ALIAS_MATCH`. After applying each distinct edit the plan compiled and the target warning disappeared.
+- **Incomplete input.** [partial.mjs](report/partial.mjs) separately exercised the same seven operations at EOF for every distinct proper prefix on those caret boundaries, including empty input. 19,617 texts, 137,319 requests, 19,617 unsupported references, 140 explicit rename refusals inside interpolations (the same message as F07), zero unexpected errors. A refusal on incomplete text alone is excluded from the findings. Prefixes are excluded from the plan count.
 
 ### Incremental editing and workspace controls
 
 [controls.mjs](report/controls.mjs) returned `{ local: 2, imports: 3, versions: 24, quickfix: 12, oldFixes: 0 }`. Two open documents defining different components named `c` navigated and renamed locally with equal SVG and describe. With the library also open, named call, named placement and whole-file alias placement all compiled against a virtual world and returned null from the server (K02).
 
 Across LF, CRLF, CR-only and mixed endings, incremental updates inserted a typo, a room named Powder and an off-wall door, then applied the corresponding fixes. All 12 preferred edits matched the published ranges, recompiled and cleared their target (`E_PARSE`, `W_ALIAS_MATCH`, `W_DOOR_OFF_WALL`). Echoing the previous diagnostic after each change returned zero stale fixes.
+
+### Repository checks
+
+`docker-init -s -- npm run check:quick` passed during the investigation (33 selected files, 35 + 2,243 tests, exit 0). No timeout reruns were necessary. I checked the expanded scripts with `node_modules/.bin/biome check report` and ran their individual commands above. The full suite, desktop extension host and CI are outside these checks.
 
 ## P1 · Silent changes
 
@@ -186,7 +201,7 @@ At (0,11) on the first statement, each request returns `errors=[]`, `count=53`, 
 
 ## Unconfirmed and client-dependent behavior
 
-### F11 · P3 · An unexpected emoji becomes two diagnostics on half characters
+### F11 · Possible P3 · An unexpected emoji becomes two diagnostics on half characters
 
 [emoji.arch](report/cases/emoji.arch) • `node report/boundary.mjs emoji` • The script sets the first break to CRLF and the second to LF.
 

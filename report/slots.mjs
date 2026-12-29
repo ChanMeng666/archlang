@@ -1,6 +1,8 @@
 import * as core from "../dist/index.js";
 import { withServer, fixture, document, describeRange, apply } from "./wire.mjs";
 
+import { plans } from "./corpus.mjs";
+
 const log = (id, x) => console.log(id, JSON.stringify(x));
 const errors = (s) =>
   core
@@ -10,6 +12,26 @@ const errors = (s) =>
 const run = process.argv[2];
 
 await withServer(async ({ ask, open, close }) => {
+  if (!run || run === "wrap") {
+    const stats = { plans: 0, positions: 0, explicit: 0, failed: 0 };
+    for (const { family, source } of plans()) {
+      if (family !== "wrap") continue;
+      stats.plans++;
+      const d = document(source);
+      await open(d);
+      const start = source.indexOf("a.top");
+      for (let i = start; i <= start + "a.top".length; i++) {
+        stats.positions++;
+        for (const item of await ask(d, "completion", { position: d.positionAt(i) })) {
+          if (!item.textEdit) continue;
+          stats.explicit++;
+          if (errors(apply(d, [item.textEdit])).length) stats.failed++;
+        }
+      }
+      await close(d);
+    }
+    log("wrap", stats);
+  }
   for (const [id, needle, target, length] of [
     ["pair", "b at center", "a", 1],
     ["inactive", "a centered", "b", 1],
