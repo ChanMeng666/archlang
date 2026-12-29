@@ -116,11 +116,14 @@ const SLIDE_HEAD_SPREAD = 0.2;
  */
 function kindMarks(
   wn: RWindow,
-  at: Point,
+  run:
+    | { at: Point; d: Point; n: Point; free: number | undefined }
+    | {
+        span: ArcOpeningSpan;
+        rOf: (off: number) => number;
+        strokes: (a: Arc, stroke: string, lineWeight?: "extraThin") => SceneNode[];
+      },
   hw: number,
-  free: number | undefined,
-  d: Point,
-  n: Point,
   t: number,
   theme: Theme,
   sizes: RenderSizes,
@@ -136,35 +139,57 @@ function kindMarks(
   if (kind === "casement" || kind === "tilt_turn") {
     const reach = Math.min(HINGE_MARK_REACH * t, hw / 2);
     const spread = Math.min(HINGE_MARK_SPREAD * t, hw / 2);
+    const free = "span" in run ? undefined : run.free;
     const sides = wn.hinge ? [wn.hinge === "left" ? -1 : 1] : free !== undefined ? [free] : [-1, 1];
     for (const s of sides) {
-      const jamb = translated(at, d, s * hw);
-      const foot = translated(at, d, s * (hw - reach));
-      nodes.push(stroke(jamb, translated(foot, n, spread)), stroke(jamb, translated(foot, n, -spread)));
+      if ("span" in run) {
+        const { span, rOf } = run;
+        const { center: c, r, thc, dir } = span;
+        const jamb = polarPoint(c, s < 0 ? span.th0 : span.th1, r);
+        const th = thc + s * dir * Math.min(span.half, (hw - reach) / r);
+        nodes.push(stroke(jamb, polarPoint(c, th, rOf(spread))), stroke(jamb, polarPoint(c, th, rOf(-spread))));
+      } else {
+        const { at, d, n } = run;
+        const jamb = translated(at, d, s * hw);
+        const foot = translated(at, d, s * (hw - reach));
+        nodes.push(stroke(jamb, translated(foot, n, spread)), stroke(jamb, translated(foot, n, -spread)));
+      }
     }
   }
   if (kind === "tilt" || kind === "tilt_turn") {
+    const center = "span" in run ? polarPoint(run.span.center, run.span.thc, run.span.r) : run.at;
     nodes.push({
       layer: "windows",
-      prim: { t: "circle", center: at, r: Math.min(TILT_MARK_RADIUS * t, hw / 4) },
+      prim: { t: "circle", center, r: Math.min(TILT_MARK_RADIUS * t, hw / 4) },
       paint: { fill: theme.opening, stroke: theme.windowPane, width: sizes.thin },
     });
   }
   if (kind === "sliding") {
     const reach = Math.min(SLIDE_MARK_REACH * t, SLIDE_MARK_SHARE * hw);
     const head = Math.min(SLIDE_HEAD_LENGTH * t, reach / 2);
-    const a = translated(at, d, -reach);
-    const b = translated(at, d, reach);
-    nodes.push(stroke(a, b));
-    for (const [tip, along] of [
-      [a, mul(d, -1)],
-      [b, d],
-    ] as const) {
+    const arrow = (tip: Point, along: Point) => {
       nodes.push({
         layer: "windows",
         prim: { t: "polygon", pts: arrowHead(tip, along, head, Math.min(SLIDE_HEAD_SPREAD * t, head)) },
         paint: { fill: theme.windowPane, stroke: theme.windowPane, width: sizes.thin },
       });
+    };
+    if ("span" in run) {
+      const { span, strokes } = run;
+      const { center: c, r, dir } = span;
+      const slide = withHalf(span, Math.min(span.half, reach / r));
+      const { th0, th1 } = slide;
+      pushAll(nodes, strokes(spanArc(slide, r), theme.windowPane, "extraThin"));
+      // Each head points outward along the tangent at its tip.
+      arrow(polarPoint(c, th0, r), pointAt(dir * Math.sin(th0), -dir * Math.cos(th0)));
+      arrow(polarPoint(c, th1, r), pointAt(-dir * Math.sin(th1), dir * Math.cos(th1)));
+    } else {
+      const { at, d } = run;
+      const a = translated(at, d, -reach);
+      const b = translated(at, d, reach);
+      nodes.push(stroke(a, b));
+      arrow(a, mul(d, -1));
+      arrow(b, d);
     }
   }
   return nodes;
@@ -412,74 +437,13 @@ function renderOnArc(wn: RWindow, arc: Arc, out: Point | null, n: Point, ctx: Re
       paint: { fill: "none", stroke: theme.wallStroke, width: sizes.thin },
     });
   }
-  if (wn.windowKind) pushAll(nodes, kindMarksOnArc(wn, span, rOf, t, strokes, theme, sizes));
+  if (wn.windowKind) pushAll(nodes, kindMarks(wn, { span, rOf, strokes }, wn.width / 2, t, theme, sizes));
   return nodes;
 }
 
 /** `span` about the same centre angle with half-angle `half`. */
 function withHalf(span: ArcOpeningSpan, half: number): ArcOpeningSpan {
   return { ...span, half, th0: span.thc - span.dir * half, th1: span.thc + span.dir * half };
-}
-
-/** {@link kindMarks} on a curve: the same marks and sizes, stood on the centreline arc. */
-function kindMarksOnArc(
-  wn: RWindow,
-  span: ArcOpeningSpan,
-  rOf: (off: number) => number,
-  t: number,
-  strokes: (a: Arc, stroke: string, lineWeight?: "extraThin") => SceneNode[],
-  theme: Theme,
-  sizes: RenderSizes,
-): SceneNode[] {
-  const kind = wn.windowKind;
-  const { center: c, r, dir, thc } = span;
-  const hw = wn.width / 2;
-  const nodes: SceneNode[] = [];
-  const stroke = (a: Point, b: Point): SceneNode => ({
-    layer: "windows",
-    prim: { t: "line", a, b },
-    paint: { stroke: theme.windowPane, width: weightWidth("extraThin", sizes) },
-    lineWeight: "extraThin",
-  });
-  if (kind === "casement" || kind === "tilt_turn") {
-    const reach = Math.min(HINGE_MARK_REACH * t, hw / 2);
-    const spread = Math.min(HINGE_MARK_SPREAD * t, hw / 2);
-    const foot = Math.min(span.half, (hw - reach) / r);
-    for (const s of wn.hinge ? [wn.hinge === "left" ? -1 : 1] : [-1, 1]) {
-      const jamb = polarPoint(c, s < 0 ? span.th0 : span.th1, r);
-      const th = thc + s * dir * foot;
-      nodes.push(stroke(jamb, polarPoint(c, th, rOf(spread))), stroke(jamb, polarPoint(c, th, rOf(-spread))));
-    }
-  }
-  if (kind === "tilt" || kind === "tilt_turn") {
-    nodes.push({
-      layer: "windows",
-      prim: { t: "circle", center: polarPoint(c, thc, r), r: Math.min(TILT_MARK_RADIUS * t, hw / 4) },
-      paint: { fill: theme.opening, stroke: theme.windowPane, width: sizes.thin },
-    });
-  }
-  if (kind === "sliding") {
-    const reach = Math.min(SLIDE_MARK_REACH * t, SLIDE_MARK_SHARE * hw);
-    const head = Math.min(SLIDE_HEAD_LENGTH * t, reach / 2);
-    const run = withHalf(span, Math.min(span.half, reach / r));
-    pushAll(nodes, strokes(spanArc(run, r), theme.windowPane, "extraThin"));
-    // Each head points along the run at its tip, outward: the tangent there, signed.
-    for (const [th, s] of [
-      [run.th0, -1],
-      [run.th1, 1],
-    ] as const) {
-      const along = pointAt(-s * dir * Math.sin(th), s * dir * Math.cos(th));
-      nodes.push({
-        layer: "windows",
-        prim: {
-          t: "polygon",
-          pts: arrowHead(polarPoint(c, th, r), along, head, Math.min(SLIDE_HEAD_SPREAD * t, head)),
-        },
-        paint: { fill: theme.windowPane, stroke: theme.windowPane, width: sizes.thin },
-      });
-    }
-  }
-  return nodes;
 }
 
 /** How many pieces past one each line along a curved window's span is cut into (`arcPieces`). */
@@ -563,7 +527,7 @@ function drawWindow(wn: RWindow, ctx: RenderCtx, curved: boolean): SceneNode[] {
   }
   if (wn.windowKind) {
     const { at, hw: half, free } = mitre?.clear ?? { at: wn.at, hw, free: undefined };
-    pushAll(nodes, kindMarks(wn, at, half, free, d, n, seg.thickness, theme, sizes));
+    pushAll(nodes, kindMarks(wn, { at, d, n, free }, half, seg.thickness, theme, sizes));
   }
   return nodes;
 }
@@ -686,39 +650,26 @@ export const windowEl: ElementDef = {
     });
     const lead = resolveOpeningLead(n, "window", width, ctx, `Window "${id}"`);
     const written = n.attach?.pos.kind === "corner" ? { on: n.attach.wall, to: n.attach.pos.edge } : undefined;
-    if (lead) {
-      const { at, host, relation, corner } = lead;
-      if (corner && host && kindFacts.hinge !== undefined && hingesOnCorner(kindFacts.hinge, at, host, corner.at)) {
-        ctx.diag({
-          severity: "error",
-          message: `Window "${id}" cannot hang on the corner: \`hinge ${kindFacts.hinge}\` names the jamb at the corner, where no wall is left`,
-          code: "E_WINDOW_CORNER",
-          span: n.span,
-          hints: [
-            `Write \`hinge ${kindFacts.hinge === "left" ? "right" : "left"}\`, the free jamb, or leave \`hinge\` out: the mark then stands on the free jamb.`,
-          ],
-        });
-      }
-      return {
-        kind: "window",
-        id,
-        at,
-        width,
-        host,
-        ...kindFacts,
-        ...(host?.arc ? { jambs: "radial" as const } : {}),
-        ...heights(host),
-        span: n.span,
-        ...(relation ? { _placement: "relational" as const, _relation: relation } : {}),
-        ...(corner ? { _corner: corner } : {}),
-        ...(written && !corner ? { _cornerRefused: written } : {}),
-      };
+    const at0 = lead ? lead.at : ctx.evalPt(n.at!);
+    const at = lead ? lead.at : ctx.snapPt(at0);
+    if (!lead) {
+      notePointSnap(ctx, "Window", "at", at0, at, wordSpanOf(n.at!) ?? n.span);
+      offWallFix(ctx, n, at, percentOf, reprint, canAttach, offWallHint, WINDOW_HEAD);
     }
-    const at0 = ctx.evalPt(n.at!);
-    const at = ctx.snapPt(at0);
-    notePointSnap(ctx, "Window", "at", at0, at, wordSpanOf(n.at!) ?? n.span);
-    offWallFix(ctx, n, at, percentOf, reprint, canAttach, offWallHint, WINDOW_HEAD);
-    const host = ctx.hostSegment(at, n.wall);
+    const host = lead ? lead.host : ctx.hostSegment(at, n.wall);
+    const corner = lead?.corner;
+    const relation = lead?.relation;
+    if (corner && host && kindFacts.hinge !== undefined && hingesOnCorner(kindFacts.hinge, at, host, corner.at)) {
+      ctx.diag({
+        severity: "error",
+        message: `Window "${id}" cannot hang on the corner: \`hinge ${kindFacts.hinge}\` names the jamb at the corner, where no wall is left`,
+        code: "E_WINDOW_CORNER",
+        span: n.span,
+        hints: [
+          `Write \`hinge ${kindFacts.hinge === "left" ? "right" : "left"}\`, the free jamb, or leave \`hinge\` out: the mark then stands on the free jamb.`,
+        ],
+      });
+    }
     return {
       kind: "window",
       id,
@@ -729,6 +680,9 @@ export const windowEl: ElementDef = {
       ...(host?.arc ? { jambs: "radial" as const } : {}),
       ...heights(host),
       span: n.span,
+      ...(relation ? { _placement: "relational" as const, _relation: relation } : {}),
+      ...(corner ? { _corner: corner } : {}),
+      ...(written && !corner ? { _cornerRefused: written } : {}),
     };
   },
 

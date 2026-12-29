@@ -31,7 +31,8 @@ const SPLIT: ReadonlyArray<readonly [off: string, on: string | null]> = [
   ["src/diagnostics-format.ts", "src/diagnostics.ts"],
   ["src/elements/furniture-frame.ts", "src/elements/furniture.ts"],
   ["src/fixture-backing.ts", "src/fixture-orientation.ts"],
-  ["src/fixtures-catalog-facts.ts", "src/fixtures-catalog.ts"],
+  ["src/fixtures-catalog-facts.ts", "src/fixture-dimensions.ts"],
+  ["src/fixtures-catalog-facts.ts", "src/grammar/fixture-drawing.ts"],
   ["src/geometry/swing-overlap.ts", "src/geometry/swing-pair.ts"],
   ["src/geometry/dim-side.ts", "src/geometry.ts"],
   ["src/geometry/door-rects.ts", "src/geometry/rect.ts"],
@@ -72,6 +73,7 @@ const CIRCULATION_ONLY = [
   "src/overlays/circulation.ts",
 ];
 const FULL_COMPILE_ONLY = [
+  "src/fixtures-catalog.ts",
   ...CIRCULATION_ONLY,
   // The checks of a plugin's results: the playground hands no plugins (RM9.598).
   "src/plugin-shape-check.ts",

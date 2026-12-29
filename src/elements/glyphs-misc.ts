@@ -34,9 +34,9 @@
  * office chair's five spokes are exact `sqrt` constants rather than `cos`/`sin` calls.
  */
 
-import { distanceBetween, pointAt, rectangle, translated } from "../geometry/coordinates.js";
+import { pointAt, rectangle } from "../geometry/coordinates.js";
 import type { Point } from "../ast.js";
-import type { PathEdge, PathLoop, SceneNode } from "../scene.js";
+import type { SceneNode } from "../scene.js";
 import type { ChairSpot, GlyphCtx, Rect, SeatBack } from "./glyph-lib.js";
 import { rectRing } from "../geometry/polygon.js";
 import {
@@ -50,6 +50,7 @@ import {
   insetRect,
   polar,
   rectPoly,
+  roundedL,
   scallopPath,
   shortSide,
   tableChairs,
@@ -405,61 +406,12 @@ export function meetingChairs(r: Rect): ChairSpot[] {
 }
 
 /**
- * A closed ring through the rectilinear polygon `pts` (drawn CLOCKWISE on the page) as a `path`:
- * a TRUE quarter-circle fillet of radius `rad[i]` at each vertex whose radius is positive, a sharp
- * corner at each whose radius is 0. Every radius is held to half of the shorter incident edge, so
- * a fillet never overruns its edges, and every corner must be a right angle — the fillet centre is
- * `v + (u_prev + u_next) x rad`, which is only `rad` from both edges when they meet square.
- *
- * The curved counterpart of `glyph-poly.ts`'s `easedRing`, which tessellates the same corner. The
- * reception counter is its only caller, so it stays here; the one sharp corner it needs is the
- * reflex vertex of the L, which is a seam in the real joinery rather than a radius.
- */
-function orthoRing(pts: readonly Point[], rad: readonly number[]): PathLoop {
-  const n = pts.length;
-  const at = (i: number): Point => pts[((i % n) + n) % n]!;
-  const info = (i: number): { entry: Point; exit: Point; center: Point; rr: number } => {
-    const v = at(i);
-    const p = at(i - 1);
-    const q = at(i + 1);
-    const lp = distanceBetween(p, v);
-    const lq = distanceBetween(q, v);
-    const rr = clamp(rad[((i % n) + n) % n] ?? 0, 0, Math.min(lp, lq) / 2);
-    const up = lp > 0 ? pointAt((p.x - v.x) / lp, (p.y - v.y) / lp) : pointAt(0, 0);
-    const uq = lq > 0 ? pointAt((q.x - v.x) / lq, (q.y - v.y) / lq) : pointAt(0, 0);
-    return {
-      entry: translated(v, up, rr),
-      exit: translated(v, uq, rr),
-      center: pointAt(v.x + (up.x + uq.x) * rr, v.y + (up.y + uq.y) * rr),
-      rr,
-    };
-  };
-  const first = info(0);
-  const start = first.exit;
-  const edges: PathEdge[] = [];
-  let cur = start;
-  const line = (to: Point): void => {
-    if (to.x !== cur.x || to.y !== cur.y) edges.push({ t: "line", to });
-    cur = to;
-  };
-  for (let i = 1; i <= n; i++) {
-    const k = info(i);
-    line(k.entry);
-    if (k.rr > 0) {
-      edges.push({ t: "arc", to: k.exit, center: k.center, r: k.rr, sweep: 1 });
-      cur = k.exit;
-    }
-  }
-  return { start, edges };
-}
-
-/**
  * The reception desk: an L-shaped counter — a run along the back with a return down the left —
  * with the raised transaction ledge along its two outer faces, the nosing line on each of its two
  * working faces, and the staff chair inside the L.
  *
  * The L is what makes it a reception desk rather than a `desk`: you are met ACROSS a counter,
- * and the return is what turns a table into one. It is built with {@link orthoRing}, a `path`
+ * and the return is what turns a table into one. It is built with {@link roundedL}, a `path`
  * whose five outer corners are true fillets and whose reflex corner is left sharp — that corner
  * is a seam in the real joinery, not a radius. The ledge runs along the visitor side (the top and
  * the left), the nosings along the staff side.
@@ -482,20 +434,7 @@ export function drawReceptionDesk(r: Rect, g: GlyphCtx): SceneNode[] {
   const runY = y0 + r.h * 0.42; // the front face of the back run
   const retX = x0 + r.w * 0.3; // the inner face of the left-hand return
   const e = s * 0.05;
-  g.path(
-    orthoRing(
-      [
-        pointAt(x0, y0),
-        pointAt(x1, y0),
-        pointAt(x1, runY),
-        pointAt(retX, runY), // the reflex corner: a seam, not a radius
-        pointAt(retX, y1),
-        pointAt(x0, y1),
-      ],
-      [e, e, e, 0, e, e],
-    ),
-    g.body,
-  );
+  g.path(roundedL(r, pointAt(retX, runY), e, "exit"), g.body);
   // The transaction ledge, a step in from the two outer (visitor) faces, held clear of the fillets.
   const led = s * 0.12;
   g.horizontal(y0 + led, x0 + led, x1 - led);

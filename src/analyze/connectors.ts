@@ -11,7 +11,7 @@
 import { pointAt, translated } from "../geometry/coordinates.js";
 import type { Point } from "../ast.js";
 import type { RDoor } from "../ir.js";
-import { add, distPointToWallSegment, mul, onWallReach, sub, wallFaceProbes, type WallSegment } from "../geometry.js";
+import { distPointToWallSegment, mul, onWallReach, sub, wallFaceProbes, type WallSegment } from "../geometry.js";
 import { polygonEdges, VERTEX_EPS } from "../geometry/polygon.js";
 import { arcContainsRay, arcLength, arcParamAt, arcPointAt } from "../geometry/arc.js";
 import { lineCircleParams, lineLineParams } from "../geometry/intersect.js";

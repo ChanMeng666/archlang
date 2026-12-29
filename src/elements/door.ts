@@ -67,7 +67,7 @@ import {
   ownStatement,
 } from "../fix-producers.js";
 import { overheadPanel, panelReach, renderDoorPanels } from "./door-panels.js";
-import { openingCover } from "./glyph-lib.js";
+import { openingCover, passageCover } from "./glyph-lib.js";
 import {
   DOOR_HEAD,
   heightsInOrder,
@@ -393,30 +393,11 @@ function drawDoor(dr: RDoor, ctx: RenderCtx, curved: boolean): SceneNode[] {
   // hangs on one of its jambs (`doorLeaves`). The direction is the tangent at the doorway,
   // which a non-hinged kind's panels read.
   const d = segmentDirAt(seg, dr.at);
-  const n = normal(d);
-  // The wall solid is ALWAYS severed at a doorway: the joinery pass
-  // (`wall-lowering.ts`) cuts every opening on every host — straight, angled or curved
-  // — so the floor runs continuously through the reveal and only the capped jambs are
-  // drawn. The cover is therefore never painted: `theme.opening` is the page
-  // background, so painting it over a real hole laid a white band across the floor
-  // either side of the door.
-  //
-  // The polygon is still EMITTED, at the wall's own half-extent, because the ASCII
-  // backend locates the doorway by it on this pass. The SVG writes it unpainted; the PDF
-  // and the DXF, whose jambs already end the walls, write nothing for it.
-  const h = seg.thickness / 2;
-  const hw = dr.width / 2;
-  const cover: Point[] = [
-    translated(add(dr.at, mul(d, -hw)), n, h),
-    translated(add(dr.at, mul(d, hw)), n, h),
-    translated(add(dr.at, mul(d, hw)), n, -h),
-    translated(add(dr.at, mul(d, -hw)), n, -h),
-  ];
   const nodes: SceneNode[] = [];
   nodes.push({
     layer: "doors",
     // On a curve, the cut's own annular sector (`openingCover`): its jambs are the leaves' hinges.
-    prim: (curved ? openingCover(seg, dr.at, dr.width, dr.jambs) : null) ?? { t: "polygon", pts: cover },
+    prim: passageCover(seg, dr, d, curved),
     paint: { fill: "none" },
   });
   // A NON-HINGED kind draws panels/tracks/cavity in the reveal instead of a leaf and

@@ -71,7 +71,7 @@
  * Pure and deterministic: every function is a total function of (rect, ctx).
  */
 
-import { determinant, distanceBetween, pointAt, rectangle, translated } from "../geometry/coordinates.js";
+import { pointAt, rectangle } from "../geometry/coordinates.js";
 import type { Point } from "../ast.js";
 import type { PathEdge, PathLoop, SceneNode } from "../scene.js";
 import type { ChairSpot, GlyphCtx, Rect } from "./glyph-lib.js";
@@ -88,6 +88,7 @@ import {
   insetRectXY,
   ovalPath,
   rectPoly,
+  roundedL,
   shortSide,
   tableChairs,
 } from "./glyph-lib.js";
@@ -455,53 +456,6 @@ export function drawRug(r: Rect, g: GlyphCtx): SceneNode[] {
 }
 
 /**
- * A closed loop through the axis-aligned ring `pts` (clockwise on the page), each vertex
- * filleted with a TRUE quarter arc of its own radius — `0` leaves the vertex sharp. Each radius
- * is held to half of both incident edges, so neighbouring fillets can meet but never cross, and
- * a degenerate ring (coincident vertices) collapses to finite points rather than `NaN`.
- *
- * {@link roundedRectPath} is the four-corner special case; the L-sofa's outline has six corners,
- * one of them the reflex seam where the two runs meet, which is why this one exists. Right-angle
- * corners only: the fillet centre `v − u_in·r + u_out·r` is `r` off both edges exactly when they
- * meet square. A convex corner of a clockwise ring turns clockwise (sweep 1), a reflex one the
- * other way (sweep 0); the sign is read off the cross product of the two edge directions.
- */
-function orthoLoop(pts: readonly Point[], radii: readonly number[]): PathLoop {
-  const n = pts.length;
-  const edges: PathEdge[] = [];
-  let start: Point | undefined;
-  let cur: Point | undefined;
-  const lineTo = (to: Point): void => {
-    if (cur && (to.x !== cur.x || to.y !== cur.y)) edges.push({ t: "line", to });
-    cur = to;
-  };
-  for (let i = 0; i < n; i++) {
-    const p = pts[(i + n - 1) % n]!;
-    const v = pts[i]!;
-    const q = pts[(i + 1) % n]!;
-    const lp = distanceBetween(v, p);
-    const lq = distanceBetween(q, v);
-    const ui = lp > 0 ? pointAt((v.x - p.x) / lp, (v.y - p.y) / lp) : pointAt(0, 0);
-    const uo = lq > 0 ? pointAt((q.x - v.x) / lq, (q.y - v.y) / lq) : pointAt(0, 0);
-    const rr = clamp(radii[i] ?? 0, 0, Math.min(lp, lq) / 2);
-    const a = pointAt(v.x - ui.x * rr, v.y - ui.y * rr);
-    if (start === undefined) {
-      start = a;
-      cur = a;
-    } else lineTo(a);
-    if (rr > 0) {
-      const b = translated(v, uo, rr);
-      const center = translated(a, uo, rr);
-      edges.push({ t: "arc", to: b, center, r: rr, sweep: determinant(ui, uo) > 0 ? 1 : 0 });
-      cur = b;
-    }
-  }
-  if (start && cur && (cur.x !== start.x || cur.y !== start.y || edges.length === 0))
-    edges.push({ t: "line", to: start });
-  return { start: start ?? pointAt(0, 0), edges };
-}
-
-/**
  * How deep each run of the L-sofa ({@link drawSofaL}) is drawn, in its back-on-top frame of
  * width `w` and depth `h`: `min(0.56 h, 0.35 w)`, never negative. Its seat fronts are this far
  * in from the back edge and from the return's back.
@@ -556,20 +510,7 @@ export function drawSofaL(r: Rect, g: GlyphCtx): SceneNode[] {
   const armW = D * 0.18;
   const armEase = Math.min(rad, armW * 0.45);
 
-  g.path(
-    orthoLoop(
-      [
-        pointAt(x0, y0),
-        pointAt(x1, y0),
-        pointAt(x1, y0 + D),
-        pointAt(x0 + D, y0 + D), // the reflex corner: a seam, not a radius
-        pointAt(x0 + D, y1),
-        pointAt(x0, y1),
-      ],
-      [rad, rad, rad, 0, rad, rad],
-    ),
-    g.body,
-  );
+  g.path(roundedL(r, pointAt(x0 + D, y0 + D), rad, "entry"), g.body);
   // The arms at the two free ends, on the sofa's construction: outer corners on the body radius,
   // the inner FRONT corner eased, the inner BACK corner square where it meets the back band.
   g.rounded(rectangle(x1 - armW, y0, armW, D), [0, rad, rad, armEase]);
