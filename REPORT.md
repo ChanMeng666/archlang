@@ -9,7 +9,7 @@ npm run vscode:build:only
 node report/probes.mjs
 ```
 
-Each entry links the complete minimal input. Offsets are zero-based, half-open UTF-16 intervals in those files, with the final newline removed. The probes launch the packaged server over stdio. P1 means a silent change to the authored plan, P2 a broken operation or a wrong edit needing repair, P3 misleading information. I grouped symptoms by cause before ranking. Card numbers below refer to [cards.md](docs/plans/product-roadmap/cards.md) at the tested revision.
+Each entry links the complete minimal input. Offsets are zero-based, half-open UTF-16 intervals in those files, with the final newline removed. The probes launch the bundled server over stdio. Positions are (line, character), both zero-based. Files under `report/cases` are read with LF before a probe makes its specified line-ending changes. P1 means a silent change to the authored plan, P2 a broken operation or a wrong edit needing repair, P3 misleading information. I grouped symptoms by cause before ranking. Card numbers below refer to [cards.md](docs/plans/product-roadmap/cards.md) at the tested revision.
 
 ## Counts and method
 
@@ -19,9 +19,11 @@ Each entry links the complete minimal input. Offsets are zero-based, half-open U
 node report/sweep.mjs
 node report/partial.mjs
 node report/slots.mjs
+node report/boundary.mjs
+node report/controls.mjs
 ```
 
-[corpus.mjs](report/corpus.mjs) uses seed **350035**, 16 families × 20 widths, Chinese, emoji, tabs, LF, CRLF, CR-only and mixed separators. Each source has independently marked symbol sites. A repeated width in two families is immaterial. The runner checks source uniqueness and initial compilation. The small linked cases below are separate reductions and controls, excluded from the 320.
+[corpus.mjs](report/corpus.mjs) uses seed **350035**, 16 families × 20 widths, Chinese, emoji, tabs, LF, CRLF, CR-only and mixed separators. Each source has independently marked symbol sites. The runner checks source uniqueness and initial compilation. The small linked cases below are separate reductions and controls, excluded from the 320.
 
 | Distinct affected plans | Condition |
 | ---: | --- |
@@ -38,6 +40,12 @@ node report/slots.mjs
 - **Symbols.** 980 marked caret positions, 1,920 returned rename edits at the workspace level, 460 distinct renamed documents and 40 explicit refusals. The runner compares complete sets of ranges, including unmarked extra sites. It recompiles each result and compares SVG, all SVG pages and serialized `describe` after mapping the fresh standalone token `q` back to the original name. No fresh-name output differences or missing marked sites surfaced. F01 fails the independent range check. All 28,620 references requests returned method-not-found.
 - **Formatting and quick fixes.** All 28,620 formatter responses yielded the original drawing and description after recompilation. No second pass changed the result. 980 quick-fix offers on 20 plans, all for `W_ALIAS_MATCH`. After applying each distinct edit the plan compiled and the target warning disappeared.
 - **Incomplete input.** [partial.mjs](report/partial.mjs) separately exercised the same seven operations at EOF for every distinct proper prefix on those caret boundaries, including empty input. 15,991 texts, 111,937 requests, 15,991 unsupported references, zero unexpected errors. Prefixes are excluded from the plan count.
+
+### Incremental editing and workspace controls
+
+[controls.mjs](report/controls.mjs) returned `{ local: 2, imports: 3, versions: 24, quickfix: 12, oldFixes: 0 }`. Two open documents defining different components named `c` navigated and renamed locally with equal SVG and describe. With the library also open, named call, named placement and whole-file alias placement all compiled against a virtual world and returned null from the server (K02).
+
+Across LF, CRLF, CR-only and mixed endings, incremental updates inserted a typo, a room named Powder and an off-wall door, then applied the corresponding fixes. All 12 preferred edits matched the published ranges, recompiled and cleared their target (`E_PARSE`, `W_ALIAS_MATCH`, `W_DOOR_OFF_WALL`). Echoing the previous diagnostic after each change returned zero stale fixes.
 
 ## Confirmed findings
 
@@ -57,7 +65,7 @@ In `src/lsp-scope.ts`, `resolveNames.read` chooses the first storey binding for 
 
 This valid placement has exactly one room, `a`. At (3,4), the start of `a.top`, the server sends **53** items beginning `units, grid, height`. All 53 explicit edits fail compilation. Selecting `room` replaces (3,4)–(3,9) with `room` and returns `E_FURN_AGAINST`. The README promises “Completing the room in `against bay.top` or `door on bay.top` keeps `.top`.” The original `a.top` compiles, so `a` should be available and its edge preserved.
 
-`src/lsp.ts` → `referenceItems` drops a selector separated by a line break. `editors/vscode/src/handlers.ts` → `createHandlers.completion` preserves the suffix only for items marked as rooms. Related to RM9.649 and RM9.664a, which cover suffix handling. The missing list after a legal wrap is distinct from replacing the wrong suffix on a returned room.
+`src/lsp.ts` → `referenceItems` drops a selector separated by a line break. `editors/vscode/src/handlers.ts` → `createHandlers.completion` preserves the suffix only for items marked as rooms. Related to RM9.649 and RM9.664a, which cover suffix handling. The test “ends the reference slot” in `editors/vscode/test/handlers.test.ts` deliberately stops at a **blank** new line. Here the line already has a valid room edge.
 
 ### F03 · P2 · A disabled branch supplies a room for a live fixture
 
@@ -87,7 +95,7 @@ At the read, only the outer 3000 is defined, and 3000 × 2000 / 1,000,000 = 6. I
 
 [context.arch](report/cases/context.arch) • `node report/boundary.mjs context`
 
-At the start of `room` (3,2), 202 items, no `room`. Accepting `wc` over the word gives `E_PARSE`. Renaming only the binding and read to `widthValue` gives 55 items including `room`, with no `wc`. Both unedited plans compile. The previous line is a complete assignment of 3000. The next statement is a room in both cases. The README places “fixture categories after `furniture`” in the element's category slot.
+At the start of `room` (3,2), 202 items, no `room`. Accepting `wc` over the word gives `E_PARSE`. Renaming only the binding and read to `widthValue` gives 55 items including `room`, with no `wc`. Both unedited plans compile. The previous line binds n to 3000. The next statement is a room in both cases. The README places “fixture categories after `furniture`” in the element's category slot.
 
 `src/lsp.ts` → `closesFurniturePrefix` only checks the preceding spelling and excludes `set`, so even a value read triggers the special list in `completion`. No matching card found. RM9.583 concerns a declaration that occurs too late.
 
@@ -131,6 +139,15 @@ On the raw emoji after the tab, the server publishes two `E_PARSE` messages, `Un
 
 This originates upstream in `src/lexer.ts` → `lexImpl`, which takes a single code unit in its unknown-character branch. `editors/vscode/src/diagnostics.ts` → `lspDiagnostics` and `visibleRange` pass both ranges through. RM9.186 documents offset units and RM9.746 F4 covers syntax errors **inside** strings. No matching card found for this outside-string case.
 
+### F12 · P3 · Valid statement heads are missing from both completion and hover
+
+[zone.arch](report/cases/zone.arch) • `node report/boundary.mjs zone`
+[strip.arch](report/cases/strip.arch) • `node report/boundary.mjs strip`
+
+At (0,11) on the first statement, each request returns `errors=[]`, `count=53`, `offered=false`, `hover=null`, `area=9`. Both statements create a 3000 × 3000 room. [spec.llm.md](spec.llm.md#structure) documents `zone <id> ["Label"] [fill "#rrggbb"] { … }` and `strip <right|left|down|up> at (x,y) gap <mm> …`. The extension README offers keyword completion and “documentation for the element or keyword under the cursor”. Both words belong in a plan body and should have help there.
+
+`src/lsp.ts` → `completion` and `hover` share `SETTING_KW`, `CONTROL_KW` and the element registry. The statement heads fall outside all three. No exact card found. RM9.679 adds the `fill` clause after a zone header, leaving the header word itself uncovered.
+
 ## Known limits and existing decisions
 
 ### K01 · P1 impact · Reusing a built-in function name changes floor area
@@ -172,3 +189,7 @@ At (0,21) replacing `bed` with each offered category gives **72 failures out of 
 The initialize result omits `referencesProvider`. A direct `textDocument/references` request returns `-32601 Unhandled method textDocument/references`. For `f` with `includeDeclaration=true` the requested result would contain two locations, declaration `[17,18)` and call `[64,65)`. Rename independently returns these two sites.
 
 `SERVER_CAPABILITIES` and `createHandlers` in `editors/vscode/src/handlers.ts` have no references entry. `editors/vscode/src/server.ts` registers no `onReferences`. No matching card found. RM9.53 covers definition and rename. Find All References is absent from the README feature list, so this is a capability gap.
+
+## Unconfirmed in the client
+
+No desktop VS Code or Windows session was available. The wire results verify the server and its edits. For items with no `textEdit`, the actual word boundaries, suffix replacement and suggestion filtering depend on client settings. The insertion counts above use the documented experiment, and do not predict how often a person will see or accept those items. The Windows file system and the editor's line-ending normalization on open were outside this run. No server exceptions remained unexplained.

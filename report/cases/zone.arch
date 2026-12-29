@@ -1,0 +1,1 @@
+plan "P" { zone z { room at (0,0) size 3000x3000 } }
