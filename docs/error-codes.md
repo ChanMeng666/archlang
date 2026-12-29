@@ -1648,7 +1648,7 @@ wall id=n exterior thickness 200 { (0,0) (9000,0) (9000,7000) }   # an open run 
 
 **Cause.** An intent asserts `reachable: true` and the plan HAS an entrance, but one or more rooms are cut off — no chain of modeled doors reaches them from the exterior — or, on a multi-storey plan, a whole storey has no way in: no exterior door of its own and no stair, lift or escalator from a room you can reach.
 
-**Fix.** Add interior doors so every room connects back to the entrance. Advisory tier: reported and scored by `validateIntent` but does NOT fail `ok` (gate: false).
+**Fix.** Give a cut-off storey an exterior door or a stair, lift or escalator from a reachable room first. Then connect rooms with interior doors. Advisory only (gate: false).
 
 ```arch static
 door on wall_hall_store at 50% width 800   # connect the isolated room

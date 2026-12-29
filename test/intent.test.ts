@@ -399,6 +399,38 @@ describe("intentFromJson", () => {
 });
 
 describe("feedbackForResult", () => {
+  it("asks for a way onto an isolated storey before connecting its rooms", () => {
+    const check = (...links: string[]) =>
+      validateIntent(
+        `plan "P" {
+      level 0 {
+        room id=a at (0,0) size 3000x4000
+        walls from rooms exterior 200 partition 100
+        door on a.bottom at center width 800
+      }
+      level 1 {
+        room id=b at (0,0) size 3000x4000
+        room id=c at (3000,0) size 3000x4000
+        walls from rooms exterior 200 partition 100
+        ${links.join("\n")}
+      }
+    }`,
+        { reachable: true },
+      );
+    const hall = "door between b and c at center width 800";
+    const entry = "door on c.top at center width 800";
+    for (const result of [check(), check(hall)]) {
+      expect(result).toMatchObject({
+        ok: true,
+        satisfied: 0,
+        violations: [{ code: "E_INTENT_UNREACHABLE", gate: false }],
+      });
+      expect(feedbackForResult(result)[0]).toMatch(/exterior door.*stair.*lift.*interior door.*storey\(s\): 1/);
+    }
+    expect(feedbackForResult(check(entry))[0]).toMatch(/^Add interior doors/);
+    expect(check(entry, hall)).toMatchObject({ ok: true, satisfied: 1, violations: [] });
+  });
+
   it("counts the excess against the maximum and stops asking once the surplus is removed", () => {
     const plan = (count: number) => {
       const room = (_: unknown, i: number) => `room at (${3000 * i},0) size 2000x2000 label "Bedroom"`;
@@ -406,12 +438,16 @@ describe("feedbackForResult", () => {
     };
     const brief = { roomsInclude: [{ concept: "bedroom", count: { max: 1 } }] };
     const over = validateIntent(plan(3), brief);
-    expect(over.violations).toMatchObject([{ code: "E_INTENT_ROOM_MISSING", message: expect.stringContaining("2 too many") }]);
+    expect(over.violations).toMatchObject([
+      { code: "E_INTENT_ROOM_MISSING", message: expect.stringContaining("2 too many") },
+    ]);
     expect(feedbackForResult(over)[0]).toMatch(/2 too many.*reduce.*to 1/i);
     expect(feedbackForResult(validateIntent(plan(2), brief))[0]).toMatch(/1 too many.*reduce.*to 1/i);
     expect(feedbackForResult(validateIntent(plan(1), brief))).toEqual([]);
     expect(feedbackForResult(validateIntent(plan(1), { rooms: 0 }))[0]).toMatch(/1 too many.*reduce.*to 0/i);
-    expect(feedbackForResult(validateIntent(plan(1), { roomsInclude: [{ concept: "kitchen" }] }))[0]).toMatch(/^Add a room/);
+    expect(feedbackForResult(validateIntent(plan(1), { roomsInclude: [{ concept: "kitchen" }] }))[0]).toMatch(
+      /^Add a room/,
+    );
   });
 
   it("emits one deterministic, actionable prompt per violation, in order", () => {

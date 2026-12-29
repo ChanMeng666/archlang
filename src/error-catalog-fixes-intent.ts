@@ -23,5 +23,5 @@ export const INTENT_CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_INTENT_ROOM_MISSING: "Add a matching room for a shortfall. For a surplus, reduce the matching count to the maximum. This is a gating check.",
   E_INTENT_TOTAL_AREA: "Grow or shrink rooms so the total lands in the band. Gating tier: this failure fails `validateIntent`'s `ok`. Assert a band only where the brief states a number.",
   E_INTENT_UNMEASURED: "Bind the room by its id or a unique label, give it a rectangular `size` with four spanning walls and no skipped segments for a clear span, or close the shell with one `exterior` wall ring (`walls from rooms` derives one). Gating tier: this failure fails `validateIntent`'s `ok` — a refusal, never a silent pass.",
-  E_INTENT_UNREACHABLE: "Add interior doors so every room connects back to the entrance. Advisory tier: reported and scored by `validateIntent` but does NOT fail `ok` (gate: false).",
+  E_INTENT_UNREACHABLE: "Give a cut-off storey an exterior door or a stair, lift or escalator from a reachable room first. Then connect rooms with interior doors. Advisory only (gate: false).",
 };

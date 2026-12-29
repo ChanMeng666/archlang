@@ -89,7 +89,7 @@ export const INTENT_ENTRIES = defineEntries({
   E_INTENT_UNREACHABLE: e(
     "A room cannot be reached from the entrance through modeled doors.",
     "An intent asserts `reachable: true` and the plan HAS an entrance, but one or more rooms are cut off — no chain of modeled doors reaches them from the exterior — or, on a multi-storey plan, a whole storey has no way in: no exterior door of its own and no stair, lift or escalator from a room you can reach.",
-    "Add interior doors so every room connects back to the entrance. Advisory tier: reported and scored by `validateIntent` but does NOT fail `ok` (gate: false).",
+    "Give a cut-off storey an exterior door or a stair, lift or escalator from a reachable room first. Then connect rooms with interior doors. Advisory only (gate: false).",
     "door on wall_hall_store at 50% width 800   # connect the isolated room",
   ),
   E_KEEP_LIMIT: e(

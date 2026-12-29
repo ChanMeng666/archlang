@@ -297,6 +297,8 @@ export interface AssertionResult {
   tooMany?: true;
   /** Excess over a failed room limit, before formatting the message. Non-enumerable. */
   excessRooms?: number;
+  /** Reachability found a whole storey without an arrival. Non-enumerable. */
+  cutOffStorey?: true;
 }
 
 /**
@@ -1026,7 +1028,9 @@ function checkOne(
         );
       }
       const detail = pass ? `reachable: all ${count} room(s) reachable` : `reachable: ${causes.join("; ")}`;
-      return { predicate: p, pass, detail: detail + suffix };
+      const result = { predicate: p, pass, detail: detail + suffix };
+      if (cutOff.length) Object.defineProperty(result, "cutOffStorey", { value: true });
+      return result;
     }
   }
 }
@@ -2180,6 +2184,8 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
     case "E_INTENT_NO_DOOR":
       return `Add an exterior entrance — a \`door\` on a perimeter wall — so the plan is enterable (${fact}).`;
     case "E_INTENT_UNREACHABLE":
+      if (a?.cutOffStorey)
+        return `Give each cut-off storey an exterior door or a stair, lift or escalator from a reachable room, then add interior doors as needed (${fact}).`;
       return `Add interior doors to connect the unreachable room(s) to the rest of the plan (${fact}).`;
     case "E_INTENT_NO_WINDOW": {
       const concept = p.kind === "room-windows" ? p.concept : "";
