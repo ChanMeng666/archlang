@@ -260,7 +260,10 @@ describe("the summary table", () => {
   it("a glob in --files matches tracked paths, its regex metacharacters taken literally", async () => {
     const out: string[] = [];
     expect(
-      await main(["--files", "src/num-form?t.ts", "--mutants", "1", "--dry-run"], { log: (s: string) => out.push(s) }),
+      await main(["--files", "src/num-form?t.ts", "--mutants", "1", "--dry-run"], {
+        inputs: checkout,
+        log: (s: string) => out.push(s),
+      }),
     ).toBe(0);
     expect(out.join("\n")).toContain("`src/num-format.ts:");
     const none: string[] = [];
@@ -269,10 +272,17 @@ describe("the summary table", () => {
   });
 });
 
+// Both read-only dry runs on the real checkout walk the same imports. Index them just once.
+const checkout = graph.selectionInputs(process.cwd());
+beforeAll(() => {
+  graph.nearestTests(process.cwd(), [], [], checkout);
+});
+
 describe("--dry-run", () => {
   it("lists a sampled site of the default files and never runs vitest", async () => {
     const out: string[] = [];
     const code = await main(["--mutants", "1", "--dry-run", "--seed", "1"], {
+      inputs: checkout,
       log: (s: string) => out.push(s),
       run: () => {
         throw new Error("--dry-run ran vitest");

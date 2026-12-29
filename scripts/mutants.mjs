@@ -507,7 +507,8 @@ const killerFile = (killer) => killer?.split(" › ", 1)[0].replace(/ \(failed t
 function groupResults(results) {
   const groups = Object.create(null);
   for (const [i, row] of results.entries()) {
-    const group = (groups[row.file] ??= { killed: [], survived: [], equivalent: [] });
+    groups[row.file] ??= { killed: [], survived: [], equivalent: [] };
+    const group = groups[row.file];
     if (row.verdict === "killed") group.killed.push({ site: i + 1, test: killerFile(row.killer) });
     if (row.verdict === "survived") group.survived.push(i + 1);
     if (row.verdict === "equivalent (allow-listed)") group.equivalent.push(i + 1);
@@ -565,7 +566,7 @@ export function markdown(r) {
     "",
     summary,
     "",
-    ...(r.dryRun ? [] : ["### By source file (first failure reported with \`--bail=1\`)", "", ...groups, ""]),
+    ...(r.dryRun ? [] : ["### By source file (first failure reported with `--bail=1`)", "", ...groups, ""]),
     ...tests,
     "",
     "| # | Site | Operator | Before → after | Verdict | Killed by | s |",
@@ -632,8 +633,9 @@ function resolveFiles(root, list) {
 /**
  * @param {string[]} argv
  * @param {{ root?: string, log?: (s: string) => void, run?: (tests: string[], timeoutSec: number) => Promise<any>,
- *   now?: () => number, env?: Record<string, string | undefined> }} [deps] `root` is the repository
- *   (default the working directory); `run` replaces vitest, `now` the clock, `env` `process.env`
+ *   now?: () => number, env?: Record<string, string | undefined>, inputs?: ReturnType<typeof selectionInputs> }} [deps]
+ *   `root` is the repository (default the working directory). `run` replaces vitest, `now` the clock,
+ *   `env` `process.env`. Dry runs on an unchanged checkout may share its import graph via `inputs`.
  * @returns {Promise<number>} the exit code
  */
 export async function main(argv, deps = {}) {
@@ -754,7 +756,7 @@ export async function main(argv, deps = {}) {
   if (faults) {
     for (const { test } of faults) tests[test] = { list: [test], related: 1 };
   } else {
-    const inputs = selectionInputs(root);
+    const inputs = dryRun && deps.inputs ? deps.inputs : selectionInputs(root);
     for (const f of new Set(sampled.map((s) => s.file))) {
       const related = nearestTests(root, [f], [], inputs);
       tests[f] = { list: related.slice(0, maxTests), related: related.length };

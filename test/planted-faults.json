@@ -88,11 +88,11 @@
     "test": "test/lint-table-no-seat.test.ts"
   },
   {
-    "rule": "room-past-roof",
-    "file": "src/lint/rules/room-past-roof.ts",
+    "rule": "door-near-corner",
+    "file": "src/lint/rules/doors.ts",
     "operator": "return-empty",
-    "before": "check: (ctx: LintContext): Diagnostic[] => roomPastRoofMetered(ctx, 0),",
-    "after": "check: (ctx: LintContext): Diagnostic[] => [],",
-    "test": "test/lint-room-past-roof.test.ts"
+    "before": "if (!worst) continue;",
+    "after": "return [];",
+    "test": "test/door-corner.test.ts"
   }
 ]
