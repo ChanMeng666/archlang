@@ -187,7 +187,11 @@ async function restores(source: string, original: string, cwd: string): Promise<
     { _: ["-"], json: true, dryRun: true },
     {
       readStdin: () => Buffer.from(source),
-      stdout: { write: (chunk) => void (json += chunk) },
+      stdout: {
+        write: (chunk) => {
+          json += chunk;
+        },
+      },
       stderr: {
         write: (chunk) => {
           throw new Error(String(chunk));
@@ -297,7 +301,7 @@ export function report({ rows, sites, excluded, clean }: Awaited<ReturnType<type
 export function examples(sample: boolean): Input[] {
   const files = sample
     ? SAMPLE
-    : readdirSync(ROOT, { recursive: true })
+    : readdirSync(ROOT, { recursive: true, encoding: "utf8" })
         .filter((f) => f.endsWith(".arch"))
         .map((f) => f.replaceAll(sep, "/"))
         .sort();
