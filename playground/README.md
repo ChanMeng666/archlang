@@ -85,7 +85,9 @@ consumes the built core (`../dist/index.js`). Deployed at
 - **Persistence & sharing:** autosaved draft + named **snapshot history** in
   `localStorage`; a **compressed permalink** (`#z=` deflate-raw, still reads legacy `#src=`), and
   on request a **short link** (`/s/<id>`, the plan stored on the server; ADR 0034) that opens the
-  same plan. `embed.html` reads `#s=<id>` too. A picked storey survives a reload and a full link
+  same plan. `embed.html` reads `#s=<id>` too. If the source exceeds 1 MiB in UTF-8, both copy-link
+  buttons offer **Download .arch** and leave the clipboard alone.
+  A picked storey survives a reload and a full link
   (`&level=N`). A short link opens the drawing and adds `#level=N` only above the lowest storey.
   The fragment stays in the browser, so every storey shares the same server id. From **All**,
   a full link reopens all storeys in 3D and a short link opens the lowest drawing. A draft

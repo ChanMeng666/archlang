@@ -13,7 +13,7 @@ import { worldFor } from "./lib-world.js";
 import { siteKeepsNow, terrainUnchecked } from "./site-keeps.js";
 import { exampleNameFor } from "./examples.js";
 import { buildChatPrompt, CHAT_HOSTS, type ChatHost, chatHostUrl, isChatHost } from "./llm-prompt.js";
-import { createShortLink, encodeSrc, set3dFlag, shareableHref, updateHash } from "./share-write.js";
+import { createShortLink, encodeSrc, fitsFullLink, set3dFlag, shareableHref, updateHash } from "./share-write.js";
 import { closeMenu as closeMenuAnimated } from "./menu-motion.js";
 import { COPY_FAILED, type FlashOpts, undoable } from "./notice-core.js";
 import { mountSnapshots } from "./snapshots.js";
@@ -269,16 +269,31 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
   // Embed — build an <iframe> snippet pointing at the chrome-less embed page.
   els.embedBtn?.addEventListener("click", () => void showEmbed());
 
-  const fullLink = () => shareableHref(withLinkLevel(location.href, ctx.getLinkLevel()));
+  // Both buttons can copy the full link. Refuse before changing the URL, posting or copying a stale link.
+  async function fullLink(): Promise<string | null> {
+    const source = getSource();
+    if (!fitsFullLink(source)) {
+      flash("Source too large for a link. No link copied.", {
+        action: {
+          label: "Download .arch",
+          run: () => saveBlob(new Blob([source], { type: "text/plain;charset=utf-8" }), "arch"),
+        },
+      });
+      return null;
+    }
+    await updateHash(source, isEditing, is3d, ctx.getLinkLevel);
+    return shareableHref(withLinkLevel(location.href, ctx.getLinkLevel()));
+  }
 
   // Copy permalink (B5) — the hash carries the source; copy the full URL. A shared link carries
   // the plan and never the edit-mode flag, so whoever opens it sees the drawing first; copied from
   // the 3D preview it keeps `&3d` (card X5), so it opens on the 3D preview.
   els.copyLinkBtn.addEventListener("click", async () => {
     closeMenu(els.shareMenu);
-    await updateHash(getSource(), isEditing, is3d, ctx.getLinkLevel); // ensure the URL reflects the latest edit
+    const full = await fullLink();
+    if (full === null) return;
     try {
-      await navigator.clipboard.writeText(fullLink());
+      await navigator.clipboard.writeText(full);
       flash("Link copied");
       countEvent({ e: "share", fmt: "full" });
     } catch {
@@ -288,13 +303,13 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
 
   // Copy short link (ADR 0034) — the one action that sends the plan to a server, and only
   // because it was chosen next to the note that says so. Any failure (offline, refused, a host
-  // with no server) copies the full link instead, which always works. A short link's id names the
+  // with no server) falls back to the full link. A short link's id names the
   // plan alone (`/s/<id>` lands on its `#z=` link) and the storey rides behind it (RM9.352), so it
   // opens on the drawing even from the 3D preview; the full link it falls back to keeps `&3d`.
   els.copyShortLinkBtn?.addEventListener("click", async () => {
     closeMenu(els.shareMenu);
-    await updateHash(getSource(), isEditing, is3d, ctx.getLinkLevel);
-    const full = fullLink();
+    const full = await fullLink();
+    if (full === null) return;
     const storey = ctx.getShortLinkLevel();
     // The server call can take a few seconds (share-write.ts's timeout): say so while it runs.
     working("Making a short link…");
