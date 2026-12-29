@@ -221,6 +221,17 @@ test("errors and manual saves wrap in a 320 px card without changing copied text
   expect(await selected(h)).toBe(bad);
 });
 
+test("manual save and Copy as code select every CRLF, including the last one", async ({ page }) => {
+  const h = await openHost(page, { width: 320 });
+  const source = 'plan "C" {\r\n  room id=r at (0,0) size 2000x2000\r\n}\r\n';
+  expect((await h.show({ source })).ok).toBe(true);
+  await h.viewer.getByRole("button", { name: "Show .arch original to save by hand" }).click();
+  expect(await selected(h)).toBe(source);
+  await h.viewer.getByRole("button", { name: "Copy as code" }).click();
+  await expect(h.viewer.locator("#note")).toContainText("the source is selected below");
+  expect(await selected(h)).toBe(source);
+});
+
 test("Copy Plan JSON gives the text whose SHA-256 the result carries, though the host reordered the keys", async ({
   page,
 }) => {

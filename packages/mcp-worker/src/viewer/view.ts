@@ -104,8 +104,9 @@ function planBox(svg: SVGSVGElement): Box | undefined {
 export function createView({ stage, canvas, onText }: ViewParts): View {
   const win = stage.ownerDocument.defaultView as Window & typeof globalThis;
   const state = { scale: 1, x: 0, y: 0 };
+  let region: Box | undefined;
   let minScale = DEFAULT_MIN_SCALE;
-  const clamp = (v: number) => Math.min(40, Math.max(minScale, v));
+  const clamp = (v: number, floor = minScale) => Math.min(40, Math.max(floor, v));
   let auto = true;
   let drag: { id: number; x: number; y: number } | undefined;
 
@@ -116,21 +117,12 @@ export function createView({ stage, canvas, onText }: ViewParts): View {
     auto = false;
   };
 
-  /** Frames the drawing in the stage; false when there is nothing to frame yet (no drawing, no size). */
-  function frame(): boolean {
-    const svg = canvas.querySelector("svg");
-    const sw = stage.clientWidth;
-    const sh = stage.clientHeight;
-    if (!svg || !(sw > 0) || !(sh > 0)) return false;
+  /** The region to fit in the element's own pixels: all of it, or the plan on a paper sheet. */
+  function measureRegion(svg: SVGSVGElement): Box {
     const dim = (a: "width" | "height") =>
       svg[a]?.baseVal?.value || lengthPx(svg.getAttribute(a)) || svg.getBoundingClientRect()[a] / state.scale || 1;
     const w = dim("width");
     const h = dim("height");
-    // The region to fit, in the element's own pixels: all of it, or the plan on a paper sheet.
-    let rx = 0;
-    let ry = 0;
-    let rw = w;
-    let rh = h;
     const plan = planBox(svg);
     const vb = svg
       .getAttribute("viewBox")
@@ -140,25 +132,37 @@ export function createView({ stage, canvas, onText }: ViewParts): View {
     if (plan && vb && vb.length === 4 && vb[2]! > 0 && vb[3]! > 0 && vb.every(Number.isFinite)) {
       const kx = w / vb[2]!;
       const ky = h / vb[3]!;
-      rx = (plan.x - vb[0]!) * kx;
-      ry = (plan.y - vb[1]!) * ky;
-      rw = plan.w * kx;
-      rh = plan.h * ky;
+      return { x: (plan.x - vb[0]!) * kx, y: (plan.y - vb[1]!) * ky, w: plan.w * kx, h: plan.h * ky };
     }
+    return { x: 0, y: 0, w, h };
+  }
+
+  function frame(): void {
+    const sw = stage.clientWidth;
+    const sh = stage.clientHeight;
+    if (!(sw > 0) || !(sh > 0)) return;
+    if (auto) {
+      const svg = canvas.querySelector("svg");
+      if (!svg) return;
+      region = measureRegion(svg);
+    }
+    // Manual resize needs only the new limit. Reuse the region measured at the last Fit.
+    if (!region) return;
+    const { x: rx, y: ry, w: rw, h: rh } = region;
     // Keep the usual floor unless it would block Fit or the first step out from Fit.
-    // Recompute it for each drawing and auto-resize, using the same region Fit centres.
     const fitScale = Math.min(sw / rw, sh / rh) * 0.95;
     const stepOut = fitScale * ZOOM_OUT;
     minScale = stepOut > 0 ? Math.min(DEFAULT_MIN_SCALE, stepOut) : DEFAULT_MIN_SCALE;
+    if (!auto) return;
     state.scale = clamp(fitScale);
     state.x = (sw - rw * state.scale) / 2 - rx * state.scale;
     state.y = (sh - rh * state.scale) / 2 - ry * state.scale;
     apply();
-    return true;
   }
 
   function zoomAt(px: number, py: number, factor: number): void {
-    const next = clamp(state.scale * factor);
+    // A wider stage can raise the floor above the user's scale. Never zoom in on Zoom out.
+    const next = clamp(state.scale * factor, Math.min(minScale, state.scale));
     state.x = px - (px - state.x) * (next / state.scale);
     state.y = py - (py - state.y) * (next / state.scale);
     state.scale = next;
@@ -176,9 +180,7 @@ export function createView({ stage, canvas, onText }: ViewParts): View {
   // A result before the card has a size frames nothing (a zero stage would clamp the scale to its
   // floor); the observer's first non-empty size does it. A size change reframes only in auto.
   if (typeof win.ResizeObserver === "function") {
-    new win.ResizeObserver(() => {
-      if (auto) frame();
-    }).observe(stage);
+    new win.ResizeObserver(frame).observe(stage);
   }
 
   stage.addEventListener(
@@ -249,6 +251,7 @@ export function createView({ stage, canvas, onText }: ViewParts): View {
     },
     clear() {
       win.getSelection()?.removeAllRanges();
+      region = undefined;
       canvas.replaceChildren();
       stage.hidden = true;
     },
