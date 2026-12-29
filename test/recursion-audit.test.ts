@@ -7,8 +7,12 @@ import { expect, it } from "vitest";
 import * as script from "../scripts/recursion-audit.mjs";
 
 type Row = { functions: string[]; bound: string; test: string };
-const { audit, compare, findCycles } = script as {
-  audit(): { count: number; problems: string[] };
+const { repositoryAudit, compare, findCycles } = script as {
+  repositoryAudit(): {
+    paths: string[];
+    unregisteredSelfCalls(path: string): string[];
+    audit(): { count: number; problems: string[] };
+  };
   compare(groups: string[][], rows: Row[]): string[];
   findCycles(files: [string, string][]): string[][];
 };
@@ -24,9 +28,19 @@ const original = `
   function right(n: number) { if (n > 0) left(n - 1) }
 `;
 
-// One parse of each implementation file. Leave headroom for cold TypeScript startup on Windows.
+// Direct calls can fail locally. Bound each batch and let Vitest yield between batches
+// on slower hosts. The global pass also covers self-calls and can run on its own.
+const repo = repositoryAudit();
+const batchSize = 20;
+for (let i = 0; i < repo.paths.length; i += batchSize) {
+  const paths = repo.paths.slice(i, i + batchSize);
+  it(`registers direct self-calls in ${paths[0]} through ${paths.at(-1)}`, { timeout: 10_000 }, () => {
+    for (const path of paths) expect(repo.unregisteredSelfCalls(path)).toEqual([]);
+  });
+}
+
 it("checks src/ once against the recursion register in both directions", { timeout: 20_000 }, () => {
-  const { count, problems } = audit();
+  const { count, problems } = repo.audit();
   expect(problems).toEqual([]);
   expect(count).toBeGreaterThan(0);
 });

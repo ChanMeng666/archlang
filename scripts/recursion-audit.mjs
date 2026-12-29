@@ -13,11 +13,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 const extensions = [".ts", ".tsx", ".js", ".jsx", ".mts", ".mjs", ".cts", ".cjs"];
-function* sources() {
-  for (const path of ts.sys.readDirectory("src", extensions)) {
-    yield [path, readFileSync(path, "utf8")];
-  }
-}
+const implementation = (path) => path.startsWith("src/") && !/\.d\.[cm]?ts$/.test(path);
 
 function unwrap(node) {
   while (
@@ -46,20 +42,22 @@ function reference(node) {
   }
 }
 
-// Keep only strings and lexical scopes between files. Resolve after visiting all bodies:
-// a helper may be declared after its caller, even in another module.
-function scan(path, text, graph) {
+// Resolve local calls after all declarations are known. Release the AST, lexical scopes
+// and unresolved external calls before reading the next file. Only imports need linking.
+function scan(path, text) {
+  const graph = new Map();
+  const calls = [];
   const file = ts.createSourceFile(path, text, {
     languageVersion: ts.ScriptTarget.Latest,
     jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
   });
   const error = file.parseDiagnostics[0];
   if (error) throw new Error(path + ": " + ts.flattenDiagnosticMessageText(error.messageText, "\n"));
-  const module = { names: new Map(), exports: new Map(), stars: [], calls: [] };
+  const module = { names: new Map(), exports: new Map(), stars: [], graph, imports: [] };
   const counts = new Map();
 
   function visit(node, scope, owner, receiver, binding) {
-    if (ts.isIdentifier(node) || ts.isTypeNode(node) || ts.isInterfaceDeclaration(node)) return;
+    if (node.kind <= ts.SyntaxKind.LastToken || ts.isTypeNode(node) || ts.isInterfaceDeclaration(node)) return;
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
       const spec = node.moduleSpecifier?.text;
       const target = spec?.startsWith(".") ? posix.join(posix.dirname(path), spec) : undefined;
@@ -127,15 +125,20 @@ function scan(path, text, graph) {
     if (owner && (ts.isCallExpression(node) || ts.isNewExpression(node))) {
       let name = reference(node.expression);
       if (name?.startsWith("this.") && receiver) name = receiver + name.slice(4);
-      if (name) module.calls.push({ owner, scope, name });
+      if (name) calls.push({ owner, scope, name });
     }
     ts.forEachChild(node, (child) => visit(child, scope, owner, receiver));
   }
   visit(file, module);
+  for (const { owner, scope, name } of calls) {
+    const ref = resolveCall(scope, name);
+    if (typeof ref === "string") graph.get(owner).add(ref);
+    else if (ref) module.imports.push({ owner, ...ref });
+  }
   return module;
 }
 
-function resolveCall(scope, name, modules, seen) {
+function resolveCall(scope, name) {
   const dot = name.indexOf(".");
   const head = dot < 0 ? name : name.slice(0, dot);
   for (let s = scope; s; s = s.parent) {
@@ -145,7 +148,7 @@ function resolveCall(scope, name, modules, seen) {
     const imported = s.names.get(head);
     if (!imported?.target) return;
     const suffix = name.slice(head.length + 1);
-    return exported(imported.target, [imported.name, suffix].filter(Boolean).join("."), modules, seen);
+    return { target: imported.target, name: [imported.name, suffix].filter(Boolean).join(".") };
   }
 }
 
@@ -164,8 +167,9 @@ function exported(path, name, modules, seen = new Set()) {
   seen.add(key);
   const alias = mod.exports.get(name);
   if (alias?.target) return exported(alias.target, alias.name, modules, seen);
-  const local = resolveCall(mod, alias?.name ?? name, modules, seen);
-  if (local) return local;
+  const local = resolveCall(mod, alias?.name ?? name);
+  if (typeof local === "string") return local;
+  if (local) return exported(local.target, local.name, modules, seen);
   for (const star of mod.stars) {
     const hit = exported(star, name, modules, seen);
     if (hit) return hit;
@@ -210,19 +214,25 @@ function cycles(graph) {
   return groups.sort((a, b) => (a[0] < b[0] ? -1 : 1));
 }
 
-export function findCycles(files = sources()) {
+function linkedCycles(modules) {
   const graph = new Map();
-  const modules = new Map();
-  for (const [path, text] of files) {
-    if (path.startsWith("src/") && !/\.d\.[cm]?ts$/.test(path)) modules.set(path, scan(path, text, graph));
-  }
   for (const mod of modules.values()) {
-    for (const { owner, scope, name } of mod.calls) {
-      const target = resolveCall(scope, name, modules);
-      if (target) graph.get(owner).add(target);
+    for (const [id, edges] of mod.graph) graph.set(id, new Set(edges));
+    const cache = new Map();
+    for (const { owner, target, name } of mod.imports) {
+      const key = target + ":" + name;
+      if (!cache.has(key)) cache.set(key, exported(target, name, modules));
+      const destination = cache.get(key);
+      if (destination) graph.get(owner).add(destination);
     }
   }
   return cycles(graph);
+}
+
+export function findCycles(files) {
+  const modules = new Map();
+  for (const [path, text] of files) if (implementation(path)) modules.set(path, scan(path, text));
+  return linkedCycles(modules);
 }
 
 /** Compare exact memberships in both directions. Keep failure reports short even for a large component. */
@@ -248,15 +258,38 @@ export function compare(groups, rows) {
   return problems;
 }
 
-export function audit() {
-  const allow = JSON.parse(readFileSync("test/recursion.allow.json", "utf8"));
-  const groups = findCycles();
-  return { count: groups.length, problems: compare(groups, allow.cycles) };
+// One snapshot per run. A file's direct self-calls can be checked independently
+// of the project-wide SCC pass, even if the test runner selects just one check.
+export function repositoryAudit() {
+  const paths = ts.sys.readDirectory("src", extensions).filter(implementation);
+  const rows = JSON.parse(readFileSync("test/recursion.allow.json", "utf8")).cycles;
+  const registered = new Set(rows.flatMap((row) => row.functions));
+  const modules = new Map();
+  function read(path) {
+    if (!modules.has(path)) modules.set(path, scan(path, readFileSync(path, "utf8")));
+    return modules.get(path);
+  }
+  return {
+    paths,
+    unregisteredSelfCalls(path) {
+      const missing = [];
+      for (const [id, edges] of read(path).graph) {
+        if (edges.has(id) && !registered.has(id)) missing.push(id.slice(0, 120));
+        if (missing.length === 10) break;
+      }
+      return missing;
+    },
+    audit() {
+      for (const path of paths) read(path);
+      const groups = linkedCycles(modules);
+      return { count: groups.length, problems: compare(groups, rows) };
+    },
+  };
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (process.argv.length !== 2) throw new Error("Usage: node scripts/recursion-audit.mjs");
-  const { count, problems } = audit();
+  const { count, problems } = repositoryAudit().audit();
   console.log(count + " recursive components in src/");
   if (problems.length) {
     console.error(problems.join("\n"));
