@@ -688,13 +688,20 @@ export function regionBoundary(
   origin: Point,
   onPiece?: (piece: BoundaryPiece) => void,
   splits: readonly (readonly Split[])[] = splitCurves(curves),
-  // Net area prepays sparse neighbour lists. The other measurements reserve
+  // Net area prepays sparse neighbour lists. Other area readers reserve
   // a scan of all curves per piece off the exact grid, without building lists.
-  payment?: NetAreaAdmit | { pieces: number; neighbours: Curve[][] | undefined; gross: number; roomBox: GridBox },
+  payment?:
+    | "drawing"
+    | NetAreaAdmit
+    | { pieces: number; neighbours: Curve[][] | undefined; gross: number; roomBox: GridBox },
 ): number {
-  const net = typeof payment === "function" ? undefined : payment;
-  const pieces = net?.pieces ?? pieceCount(splits);
-  const scan = !net && !curves.every(gridLine);
+  const net = typeof payment === "object" ? payment : undefined;
+  // Only the two takeoff lengths consume boundary pieces. They follow the
+  // drawing's point fuse and fixed offset. A gap the drawing joins must not
+  // add a second run of skirting, or require another pass over every wall.
+  const drawing = payment === "drawing";
+  const pieces = net?.pieces ?? (drawing ? 0 : pieceCount(splits));
+  const scan = !drawing && !net && !curves.every(gridLine);
   if (scan) {
     const visits = curves.length * pieces;
     // Unmetered face readers already reserve two probes per possible piece
@@ -705,8 +712,8 @@ export function regionBoundary(
   let comparisons = pieces;
   // Keys select candidates only. Close parallel supports can occupy one bucket
   // even at this finer resolution and must still bound different intervals.
-  const seen = new PointInterner(100);
-  const counted = new Map<string, Interval[]>();
+  const seen = new PointInterner(drawing ? 1 : 100);
+  const counted = new Map<string, Interval[] | null>();
   let area = 0;
   let uncertainty = 0;
   let dx = 0;
@@ -752,15 +759,19 @@ export function regionBoundary(
         const ids = [seen.get(p0), seen.get(p1)].map(keyOf).sort();
         const key = `${c.t}|${ids[0]}|${ids[1]}|${keyOf(seen.get(m))}`;
         const bucket = counted.get(key);
-        const candidate = { curve: c, p0, p1, mid: m };
-        if (bucket) {
-          // One comparison per piece across the walk. Coincident copies need just
-          // one each. A crowded bucket may spend the unused share of other pieces.
-          if (bucket.length > comparisons) return Number.NaN;
-          comparisons -= bucket.length;
-          if (bucket.some((piece) => sameInterval(piece, candidate))) continue;
-          bucket.push(candidate);
-        } else counted.set(key, [candidate]);
+        if (bucket === null) continue;
+        if (drawing) counted.set(key, null);
+        else {
+          const candidate = { curve: c, p0, p1, mid: m };
+          if (bucket) {
+            // One comparison per piece across the walk. Coincident copies need just
+            // one each. A crowded bucket may spend the unused share of other pieces.
+            if (bucket.length > comparisons) return Number.NaN;
+            comparisons -= bucket.length;
+            if (bucket.some((piece) => sameInterval(piece, candidate))) continue;
+            bucket.push(candidate);
+          } else counted.set(key, [candidate]);
+        }
       }
       const v = curveIntegral(c, t0, t1, p0, p1, origin);
       area += plus ? v : -v;

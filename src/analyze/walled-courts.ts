@@ -207,17 +207,11 @@ function charged(asks: Iterable<Overlap>, budget: Budget): boolean[] | null {
   }
   budget.left -= looked + work;
   uses.floor += looked + work;
-  const results: boolean[] = [];
-  for (const o of out) {
-    const yes = hasArea(o, budget);
-    if (yes === null) return null;
-    results.push(yes);
-  }
-  return results;
+  return out.map((o) => hasArea(o, budget));
 }
 
 /** Does the region have area? Its curves are built here and let go. */
-function hasArea(o: Overlap, budget: Budget): boolean | null {
+function hasArea(o: Overlap, budget: Budget): boolean {
   const { curves, inside, least } = o.build();
   uses.curves += curves.length;
   const c = curves[0];
@@ -228,7 +222,8 @@ function hasArea(o: Overlap, budget: Budget): boolean | null {
     uses.floor += visits;
     return true;
   });
-  return Number.isFinite(area) ? area > least : null;
+  // An unmeasurable intersection is no proof the regions lie apart.
+  return !(area <= least);
 }
 
 /** How far (mm) outside a box a curve is still kept: past the sides a piece is probed on, so that leaving a curve out

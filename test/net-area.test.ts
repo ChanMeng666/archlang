@@ -84,18 +84,36 @@ room id=r at (${100 + gap},100) size 5800x3800`);
     const wf = wallFaces(ir.walls, rooms, rooms);
     if (!wf || "refused" in wf) throw new Error("expected a closed face");
     expect(faceCover(wf, 0, rooms)?.unassigned).toBeCloseTo(gap * 3800, 6);
-    // A partition on the edge leaves one rectangle. Move it inward and a
-    // second rectangle adds two 4000 mm sides, even when its width rounds away.
-    const thin = plan(`room id=r at (0,0) size 6000x4000
-wall partition thickness 100 { (${50 + gap},-100) (${50 + gap},4100) }`);
-    const result = describePlan(thin, { facts: ["quantities"] });
-    expect(result.ok).toBe(true);
-    expect(result.quantities!.rooms[0]).toMatchObject({ area_net_m2: 23.6, perimeter_net_mm: gap ? 27800 : 19800 });
   }
   // The third reservation is for the off-grid distance scan, before any probe runs.
   let charges = 0;
   expect(sharedFloor(square(0), square(3999.99999), () => ++charges < 3)).toBeUndefined();
   expect(charges).toBe(3);
+});
+
+it("keeps the drawing's net perimeter when a partition leaves a sub-millimetre strip", () => {
+  // One rectangle contributes 2 * (6000 - thickness + 4000). Once the
+  // probe sees floor in the gap, fused runs add one 4 m side, not two.
+  for (const [thickness, x, perimeter] of [
+    [100, 50, 19800],
+    [100, 50.00001, 19800],
+    [100, 50.001, 23800],
+    [100, 50.0035, 23800],
+    [100, 50.01, 23800],
+    [100, 50.015, 27800],
+    [100, 50.016, 27800],
+    [33.333, 16.6665, 19933],
+    [33.333, 16.67, 23933],
+  ]) {
+    const thin = plan(`room id=r at (0,0) size 6000x4000
+wall partition thickness ${thickness} { (${x},-100) (${x},4100) }`);
+    const result = describePlan(thin, { facts: ["quantities"] });
+    expect(result.ok).toBe(true);
+    expect(result.quantities!.rooms[0]).toMatchObject({
+      area_net_m2: thickness === 100 ? 23.6 : 23.87,
+      perimeter_net_mm: perimeter,
+    });
+  }
 });
 
 suite("net area — the agent-UX audit plan (the card's numbers, by hand)", () => {
