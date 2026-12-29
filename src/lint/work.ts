@@ -86,6 +86,10 @@ export interface LintWork {
    * probe (one per wall segment). Absent until first charged (read it as 0), as `hobLandingTests`.
    */
   inLineRunTests?: number;
+  /** Wet-room wall-end indexes built, including the runs left by demolished walls. */
+  wetRoomIndexes?: number;
+  /** Wet-room segment, indexed endpoint and incident end reads, charged before the work. */
+  wetRoomReads?: number;
 }
 
 /**

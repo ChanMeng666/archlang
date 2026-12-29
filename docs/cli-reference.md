@@ -63,10 +63,11 @@ failed file or block. A `validate` verdict, a completed score, a working link or
 on two resolved plans can return `ok: false` without `error_kind`. Usage errors that print only to
 stderr have no JSON envelope.
 
-When `-o` moves a plan to another directory, `finish`, `fix` and `repair` exit 2 without writing if any
-import (including a nested one) is missing or has different bytes there. Keep the output beside the
-input or copy the imported files with the same relative paths. `finish` and `fix` also check `--dry-run`
-and `--json`. `repair` takes either `-o` or `--json`. `transform` cannot scale plans with imports.
+When `-o` moves a plan to another directory, `finish` and `fix` check imports when they have a change to write,
+including with `--dry-run` or `--json`. With no changes, they leave the destination alone. `repair` checks
+even an unchanged copy. If an import (including a nested one) is missing or has different bytes there,
+the check exits 2 without writing. Keep the output beside the input or copy the imported files with the
+same relative paths. `repair` takes either `-o` or `--json`. `transform` cannot scale plans with imports.
 
 ## Output formats
 
@@ -605,7 +606,7 @@ $ archlang fmt plan.arch --write
 
 explicit source-to-source corrector (furniture out of walls) + change log
 
-**Input:** `<file.arch|->` · **Output:** corrected source + change log on stderr. If compilation fails at the destination, exits 2 and leaves the output file untouched, or echoes the original source on stdout. While isolating a failed batch, repair can leave moves that only work together in place. A stationary piece facing a moved target is reported even when its direction still works. --json reports the original source and unresolved reasons on an unparseable input (exit 0)
+**Input:** `<file.arch|->` · **Output:** corrected source + change log on stderr. If the result fails to compile beside the input, exits 2 and leaves the output file untouched, or echoes the original source on stdout. A move that changes imports also exits 2 without writing. While isolating a failed batch, repair can leave moves that only work together in place. A stationary piece facing a moved target is reported even when its direction still works. --json reports the original source and unresolved reasons on an unparseable input (exit 0)
 
 | Flag | Does |
 | --- | --- |

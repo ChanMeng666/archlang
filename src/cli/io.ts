@@ -5,7 +5,7 @@
  * and real time are allowed here — and across `src/cli/` — the one place they are.
  */
 
-import { readFileSync, existsSync, lstatSync, mkdirSync, realpathSync, statSync, type Stats } from "node:fs";
+import { readFileSync, existsSync, lstatSync, mkdirSync, realpathSync, statSync, type BigIntStats } from "node:fs";
 import { resolve as resolvePath, dirname, isAbsolute, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { diagnosticFormatter, expectationExample } from "../diagnostics-format.js";
@@ -538,10 +538,12 @@ function nearestRealAncestor(p: string): string | null {
   }
 }
 
+const isArch = (p: string): boolean => /\.arch$/i.test(p);
+
 interface ModuleFile {
   text: string;
   bytes: Buffer;
-  stat: Stats;
+  stat: BigIntStats;
 }
 
 /**
@@ -581,7 +583,6 @@ export function makeNodeWorld(baseDir: string, root?: string): World & { readMod
   });
   const inRoot = (abs: string): boolean => roots.some((r) => isWithin(r.lexical, abs) || isWithin(r.real, abs));
   const inRealRoot = (real: string): boolean => roots.some((r) => isWithin(r.real, real));
-  const isArch = (p: string): boolean => /\.arch$/i.test(p);
   const attempt = (path: string): ModuleFile | WorldRefusal | null => {
     // A NUL cannot name a file; refusing it here keeps `fs` from throwing on it.
     if (path.includes("\0")) return null;
@@ -595,7 +596,7 @@ export function makeNodeWorld(baseDir: string, root?: string): World & { readMod
     }
     if (!inRealRoot(real)) return outside(path);
     if (!isArch(real)) return notArch(path);
-    const st = statSync(real);
+    const st = statSync(real, { bigint: true });
     if (!st.isFile()) return null;
     const tooLarge = (): WorldRefusal => ({
       code: "E_IMPORT_TOO_LARGE",
@@ -1112,75 +1113,143 @@ export function writeOutput(target: string, data: string | Uint8Array, named?: s
 }
 
 /**
- * Pair the linker's actual reads with reads rooted at the proposed output. The linker
- * canonicalises nested and package imports and visits each path once per link. As long
- * as the bytes match, both graphs have exactly the same next edges. Never follow edges
- * from a substitute module. Check the result even for a preview, before any backup.
+ * A relocated sibling may sit outside the caller's import root. Only test it for
+ * equality with bytes the input World already allowed. No text from this path
+ * can reach the linker, and a mismatch retains the ordinary root refusal.
+ */
+function matchingCopy(file: string, expected: Buffer): BigIntStats | undefined {
+  try {
+    const real = realOrNull(file);
+    if (!real || !isArch(file) || !isArch(real)) return;
+    const stat = statSync(real, { bigint: true });
+    if (stat.isFile() && stat.size === BigInt(expected.length) && readFileSync(real).equals(expected)) return stat;
+  } catch {
+    // An unreadable copy cannot establish equality.
+  }
+  return undefined;
+}
+
+// Keep both the distinguishing directory and the filename. Never echo module contents.
+const showImportPath = (path: string) =>
+  (path.length > 160 ? displayName(path) + path.slice(-80) : path).replaceAll(/\p{Cc}/gu, "?");
+
+function existingOutput(file: string): BigIntStats | undefined {
+  try {
+    return lstatSync(resolvePath(file), { bigint: true });
+  } catch {
+    return undefined; // A new file is normal. The writer handles output path errors.
+  }
+}
+
+function refuseImportWrite(io: CliIo, args: Args, target: string, error: string, hash?: string): number {
+  if (args.json)
+    emitJson(
+      io,
+      { ok: false, wrote: false, reason: "import-changed", error, target: showImportPath(target), source_hash: hash },
+      "environment",
+    );
+  else if (!args.quiet) io.stderr.write(`error: ${error}\n`);
+  return EXIT.USER;
+}
+
+/**
+ * Index the modules the linker actually reads, including nested ones. Store only
+ * their names by exact file identity. A drawing may have several output paths
+ * known only after compilation, and any one can be a hard link to a module.
+ * The entry itself is not an import, so an in-place edit is still allowed.
+ */
+export function outputWorld(baseDir: string) {
+  const original = makeNodeWorld(baseDir);
+  const imports = new Map<string, string>();
+  const key = (stat: BigIntStats) => `${stat.dev}:${stat.ino}`;
+  const remember = (path: string, stat: BigIntStats) => imports.set(key(stat), path);
+  const readModule = (path: string) => {
+    const file = original.readModule(path);
+    if (file) remember(path, file.stat);
+    return file;
+  };
+  const overwrite = (target: string): string | undefined => {
+    if (imports.size === 0 || target === "-") return;
+    const stat = existingOutput(target);
+    const path = stat && imports.get(key(stat));
+    if (path !== undefined)
+      return `Writing ${showImportPath(target)} would overwrite an imported file: ${JSON.stringify(showImportPath(path))}. Choose another output path.`;
+    return undefined;
+  };
+  return {
+    ...original,
+    readModule,
+    read: (path: string) => readModule(path)?.text ?? null,
+    remember,
+    overwrite,
+    checkOutput(io: CliIo, args: Args, target: string) {
+      const error = overwrite(target);
+      return error ? refuseImportWrite(io, args, target, error) : undefined;
+    },
+  };
+}
+
+/**
+ * Also compare relocated modules using the linker's canonical paths. Matching
+ * bytes imply the same next edges. Never follow edges from a substitute module.
+ * Check the result even for a preview, before any backup.
  */
 export function writeBackWorld(
   io: CliIo,
   args: Args,
   input: string,
   read: GuardedSource,
-): World & { checkImports(): number | undefined } {
+): World & { relocating: boolean; checkImports(): number | undefined } {
   const from = baseDirOf(io, input);
-  const original = makeNodeWorld(from);
-  const target = args.o;
-  if (!target || target === "-" || baseDirOf(io, target) === from)
-    return { ...original, checkImports: () => undefined };
+  const original = outputWorld(from);
+  const target = args.o ?? input;
+  const unchanged = () => ({ ...original, relocating: false, checkImports: () => undefined });
+  if (target === "-") return unchanged();
+  const out = existingOutput(target);
+  // Devices and explicit streams have no plan directory to resolve imports from.
+  if (out?.isCharacterDevice() || out?.isBlockDevice() || (isNamedStream(target) && resolvePath(target) === target))
+    return unchanged();
 
   const to = baseDirOf(io, target);
-  const output = makeNodeWorld(to);
+  const output = to === from ? undefined : makeNodeWorld(to);
   let error: string | undefined;
   let checked = false;
-  // Overwriting a module (even via another name) invalidates a matching copy.
-  const existing = (file: string) => {
-    try {
-      return lstatSync(resolvePath(file));
-    } catch {
-      return undefined; // A new file is normal. writeBack handles output path errors.
-    }
-  };
-  const out = existing(target);
-  const backup = out && args.backup ? existing(`${target}.bak`) : undefined;
-  const overwrites = ({ stat }: ModuleFile) =>
-    (out?.dev === stat.dev && out.ino === stat.ino) || (backup?.dev === stat.dev && backup.ino === stat.ino);
-
-  // Keep both the distinguishing directory and the filename. Never echo module contents.
-  const show = (path: string) =>
-    (path.length > 160 ? displayName(path) + path.slice(-80) : path).replaceAll(/\p{Cc}/gu, "?");
   return {
     ...original,
+    relocating: !!output,
     read(path: string): string | null {
-      if (checked || error) return original.read(path);
+      if (!output || checked || error) return original.read(path);
       const before = original.readModule(path);
-      const after = before && output.readModule(path);
+      if (!before) return null; // Let the command report the original import diagnostic.
+      const after = output.readModule(path);
+      const refusal = output.refusal?.(path);
+      const destStat =
+        after?.stat ??
+        (refusal?.code === "E_IMPORT_OUTSIDE_ROOT" ? matchingCopy(resolvePath(to, path), before.bytes) : undefined);
       let why: string;
-      if (!before) why = `the input does not compile: ${original.refusal?.(path)?.code ?? "E_IMPORT_NOT_FOUND"}`;
-      else if (!after)
-        why = `writing at the destination would produce ${output.refusal?.(path)?.code ?? "E_IMPORT_NOT_FOUND"}`;
-      else if (overwrites(before) || overwrites(after))
-        why = "the output or its backup would overwrite an imported file";
-      else if (!before.bytes.equals(after.bytes)) why = "the destination file has different content";
-      else return before.text;
+      if (!destStat) {
+        const detail = refusal
+          ? " — " + refusal.message.replace(`"${path}"`, () => JSON.stringify(showImportPath(path)))
+          : "";
+        why = `writing at the destination would produce ${refusal?.code ?? "E_IMPORT_NOT_FOUND"}${detail}`;
+      } else {
+        original.remember(path, destStat);
+        if (!after || before.bytes.equals(after.bytes)) return before.text;
+        why = "the destination file has different content";
+      }
       error =
-        `For import ${JSON.stringify(show(path))}, ${why}. ` +
-        `The path resolves to ${show(resolvePath(from, path))} from the input and ${show(resolvePath(to, path))} from the destination. ` +
+        `For import ${JSON.stringify(showImportPath(path))}, ${why}. ` +
+        `The path resolves to ${showImportPath(resolvePath(from, path))} from the input and ${showImportPath(resolvePath(to, path))} from the destination. ` +
         "Write beside the input or copy the imported files to the destination with the same relative paths. Nothing was written.";
-      return before?.text ?? null;
+      return before.text;
     },
     checkImports() {
-      // Later passes (lint, fix proofs and finishing) need only the original World.
       checked = true;
-      if (!error) return;
-      if (args.json)
-        emitJson(
-          io,
-          { ok: false, wrote: false, reason: "import-changed", error, target: show(target), source_hash: read.hash },
-          "environment",
-        );
-      else if (!args.quiet) io.stderr.write(`error: ${error}\n`);
-      return EXIT.USER;
+      const collision =
+        original.overwrite(target) ?? (out && args.backup ? original.overwrite(`${target}.bak`) : undefined);
+      const reason = collision ?? error;
+      if (reason) return refuseImportWrite(io, args, target, reason, read.hash);
+      return undefined;
     },
   };
 }

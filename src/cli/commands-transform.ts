@@ -86,8 +86,6 @@ export function cmdTransform(args: Args, io: CliIo): number {
     return refuse("invalid-text", "the text is not valid UTF-8, so its numbers could not be rewritten");
   const world = writeBackWorld(io, args, input, read);
   const errors = compile(source, { noCache: true, world }).diagnostics.filter((d) => d.severity === "error");
-  const stop = world.checkImports();
-  if (stop !== undefined) return stop;
   if (errors.length > 0) {
     if (args.json)
       emitJson(io, {
@@ -103,6 +101,8 @@ export function cmdTransform(args: Args, io: CliIo): number {
     return EXIT.USER;
   }
 
+  const stop = world.checkImports();
+  if (stop !== undefined) return stop;
   const draft = scaleSource(source, factor);
   if (!draft.ok) return refuse(draft.reason, draft.error, draft.line !== undefined ? { line: draft.line } : {});
 

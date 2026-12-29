@@ -208,22 +208,17 @@ export function cmdRepair(args: Args, io: CliIo): number {
       r.source = text;
     }
     const inputDir = baseDirOf(io, input);
-    const outputDir = fileOutput ? baseDirOf(io, target) : inputDir;
     const world = writeBackWorld(io, args, input, read);
     const errors = compile(r.source, { world, noCache: true }).diagnostics.filter((d) => d.severity === "error");
-    const stop = world.checkImports();
-    if (stop !== undefined) return stop;
     if (errors.length) {
       if (!fileOutput) io.stdout.write(source);
       if (!args.quiet) {
-        const inputErrors =
-          !r.changed && inputDir === outputDir ? errors : repairErrors(source, makeNodeWorld(inputDir)).errors;
+        const inputErrors = r.changed ? repairErrors(source, makeNodeWorld(inputDir)).errors : errors;
         const inputError = inputErrors[0];
         if (inputError) {
           io.stderr.write(`  the input does not compile: ${inputError.code} — ${inputError.message}\n`);
         } else {
-          const step =
-            inputDir !== outputDir ? "writing at the destination" : `moving ${r.changes.map((c) => c.id).join(", ")}`;
+          const step = `moving ${r.changes.map((c) => c.id).join(", ")}`;
           io.stderr.write(`  ${step} would produce ${errors[0]!.code} — ${errors[0]!.message}\n`);
         }
         emitDiagnosticsHuman(io, r.source, errors, args.quiet);
@@ -231,6 +226,8 @@ export function cmdRepair(args: Args, io: CliIo): number {
       }
       return EXIT.USER;
     }
+    const stop = world.checkImports();
+    if (stop !== undefined) return stop;
     if (fileOutput) {
       const w = writeBack({ io, args, read, target, bytes: r.source });
       if ("code" in w) return w.code;
@@ -288,8 +285,8 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   if ("code" in read) return read.code;
   const { source } = read;
 
-  const world = writeBackWorld(io, args, input, read);
-  if (Object.hasOwn(args, "refactor")) return fixRefactor(args, io, input, read, world);
+  if (Object.hasOwn(args, "refactor")) return fixRefactor(args, io, input, read, writeBackWorld(io, args, input, read));
+  const world = makeNodeWorld(baseDirOf(io, input));
   const maxApplicability = args.unsafe ? ("maybe-incorrect" as const) : ("machine-applicable" as const);
   const MAX_PASSES = 4;
 
@@ -334,10 +331,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   const declined = new Map<FixSuggestion, string>();
 
   for (let pass = 0; pass < MAX_PASSES; pass++) {
-    const compiled = compilePass(current);
-    const stop = world.checkImports();
-    if (stop !== undefined) return stop;
-    const diagnostics = diagsOf(current, compiled);
+    const diagnostics = diagsOf(current);
     lastDiags = diagnostics;
     const fixes: FixSuggestion[] = [];
     const codeOf = new Map<FixSuggestion, string | undefined>();
@@ -395,7 +389,23 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
 
   // Residue: distinct codes of remaining problems the loop could not clear (errors,
   // or diagnostics that still carry a fix it declined to auto-apply).
-  const finalDiags = applied.length ? diagsOf(current) : lastDiags;
+  // A fix can introduce a new import (e.g. correcting `impor`). Pair the reads
+  // of the accepted text only, including for a preview, before any backup.
+  let finalDiags = lastDiags;
+  let brokenImport = false;
+  if (current !== source) {
+    const output = writeBackWorld(io, args, input, read);
+    const compiled = compile(current, { noCache: true, world: output });
+    // fix can normally write partial progress. A broken import prevents
+    // verifying a move, but still belongs in fix's own unresolved list.
+    brokenImport =
+      output.relocating && compiled.diagnostics.some((d) => d.severity === "error" && d.code?.startsWith("E_IMPORT_"));
+    if (!brokenImport) {
+      const stop = output.checkImports();
+      if (stop !== undefined) return stop;
+    }
+    finalDiags = diagsOf(current, compiled);
+  }
   const unfixedWarnings = applied.length
     ? []
     : explainUnfixed(finalDiags, { declined, unsafe: !!args.unsafe, stopReason });
@@ -410,7 +420,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   // writes). Stdin input with no `-o` streams to stdout.
   const target = args.o ?? (input === "-" ? "-" : input);
   const changed = current !== source;
-  const wrote = changed && !args.dryRun;
+  const wrote = changed && !brokenImport && !args.dryRun;
   // The exact bytes the write would produce, as a patch — the preview an agent needs to
   // decide whether to accept an in-place rewrite. Empty when nothing changed.
   const diff = changed
@@ -456,6 +466,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
         io.stderr.write(
           `✓ ${input} → ${target} (${applied.length} fix${applied.length === 1 ? "" : "es"}, ${passes} pass${passes === 1 ? "" : "es"})\n`,
         );
+      if (brokenImport) io.stderr.write("  nothing written: an import does not resolve\n");
       if (unresolved.length) io.stderr.write(`  unresolved: ${unresolved.join(", ")}\n`);
     }
   }
@@ -490,8 +501,6 @@ function fixRefactor(
     request.kind === "relative-room"
       ? relativeRoom(source, request.name, { world }, sha256Hex(source) === read.hash)
       : refactor(source, request, { world });
-  const stop = world.checkImports();
-  if (stop !== undefined) return stop;
   const label = args.refactor ?? "";
 
   if (!r.ok) {
@@ -526,6 +535,8 @@ function fixRefactor(
     return EXIT.USER;
   }
 
+  const stop = world.checkImports();
+  if (stop !== undefined) return stop;
   // With JSON on stdout and no file target the caller receives only the diff.
   const wrote = !args.dryRun && !(r.kind === "relative-room" && target === "-" && args.json);
   const from = `a/${input === "-" ? "stdin" : input}`;
@@ -625,12 +636,19 @@ export function cmdFinish(args: Args, io: CliIo): number {
   if ("code" in read) return read.code;
   const { source } = read;
 
-  const world = writeBackWorld(io, args, input, read);
-  const errors = compile(source, { noCache: true, world }).diagnostics.filter((d) => d.severity === "error");
-  const stop = world.checkImports();
-  if (stop !== undefined) return stop;
-  const ok = errors.length === 0;
+  const world = makeNodeWorld(baseDirOf(io, input));
   const r = finish(source, { world, ...(only ? { only } : {}), ...(args.reissue ? { reissue: true } : {}) });
+  // A clean finish leaves -o untouched. Only compare imports for an actual change,
+  // including previews, using the compile that supplies the input diagnostics.
+  const output = r.changed ? writeBackWorld(io, args, input, read) : undefined;
+  const errors = compile(source, { noCache: true, world: output ?? world }).diagnostics.filter(
+    (d) => d.severity === "error",
+  );
+  const ok = errors.length === 0;
+  if (ok) {
+    const stop = output?.checkImports();
+    if (stop !== undefined) return stop;
+  }
 
   const target = args.o ?? (input === "-" ? "-" : input);
   const wrote = r.changed && !args.dryRun;
