@@ -27,13 +27,13 @@ node dist/cli.js compile "$f" --overlay headroom -o -
 node report/inspect.mjs "$f"
 ```
 
-I also ran the three JSON commands on the valley example through `npm run -s cli --`. `inspect.mjs` shows the resolved roof data, joins and drawing primitives in model coordinates. Lengths and coordinates are in mm, areas in m².
+I also ran the three JSON commands on the valley example through `npm run -s cli --`. `inspect.mjs` shows the resolved roof data, joins and drawing primitives in model coordinates. Its `lint` array contains the library's lint findings. For invalid input the CLI also reports resolution errors, which the script shows under `diagnostics`. Lengths and coordinates are in mm, areas in m².
 
 **Area coverage.** Even with `--facts headroom,quantities`, `describe` has no pitched roof area. The quantity keys on the example are `walls, rooms, floor_area_net_m2, doors, windows`. The horizontal headroom bands are specified in [analysis.md](docs/analysis.md#headroom--floor-by-clear-height-under-a-sloped-ceiling). The [roof reference](docs/language-reference.md#roof--the-eaves-projection-line-v129) says “There is no `describe()` key” for the projection. No promised pitched-area field was found. The following geometric comparison uses the public resolved surfaces.
 
 ## Seeded comparison
 
-Run `node report/sweep.mjs` for the matrix or `node report/sweep.mjs R-0-gable-base` for one source and its result. The seed is 210021. The six basic frames are the original, 90° and 270° rotations, two reflections and a translation. The authoring code moves vertices, the order of edge words with the segments, rise and ridge directions, side overrides, dormers and openings together. Each result is compared in the original frame. Right-angle rotations respect the language's axis restriction. Each `edges` family also runs through two oblique rotations (3–4–5 and 7–24–25 right triangles) and a translated oblique reflection.
+Run `node report/sweep.mjs` for the matrix or `node report/sweep.mjs R-0-gable-base` for one source and its result. The seed is 210021. Read the final `overall` object for the number of plans (`count`) and affected plans (`failed`). A completed sweep exits successfully even when it finds discrepancies. The six basic frames are the original, 90° and 270° rotations, two reflections and a translation. The authoring code moves vertices, the order of edge words with the segments, rise and ridge directions, side overrides, dormers and openings together. Each result is compared in the original frame. Right-angle rotations respect the language's axis restriction. Each `edges` family also runs through two oblique rotations (3–4–5 and 7–24–25 right triangles) and a translated oblique reflection.
 
 [planes.mjs](report/planes.mjs) is independent of ArchLang. For a wall half-width `a`, the north plane is `e + tan(p) (y + a)`, the south plane `f + tan(q) (h + a − y)`. Their intersection is `−a + (f − e + tan(q) (h + 2a)) / (tan(p) + tan(q))`. Each edge adds an inward plane and the lowest wins. A collar caps the lining, whose origin is the inner face. A lined dormer takes the greater lining under its span. An unlined dormer removes the strip to its intersection with the main roof. The program cuts the floor at every possible 1 m and 2 m crossing, wall return and dormer edge. Each open rectangle is in exactly one band. Its area and the seams between unequal covered bands give exact totals and contours without raster sampling.
 
@@ -128,3 +128,21 @@ Same file, commands, trace and card search as D1. Potential severity is medium. 
 The [attic rule](docs/analysis.md#an-attic-under-a-lower-storeys-roof) says “The declared lining, where it rises above the upper floor.” Applying this locally, the clear height is `900 + tan(10°) (y − 100)` over y = 200–1600. It reaches 1000 at y = 667.13. The predicted bands are 0.93 below 1 m and 1.87 from 1 to 2 m, with a 1 m line from (3000,667.13) to (5000,667.13). The `lined-base` control gives exactly these values by adding `ceiling 1400` to the main roof, which changes no lining height over this room.
 
 The actual 2.80 in the middle band is consistent with the exterior upper bound `1100 + tan(10°) (y + 100)`. The existing [attic test helper heightAt](test/roof-dormer-storeys.test.ts) also selects the surface type for the whole roof using the main ceiling. Whether to change that convention for a known local lining requires a product decision. I recommend using the dormer lining where it is known, keeping the exterior upper bound for unlined areas.
+
+## Local verification
+
+`npm ci` and `npm run build` succeeded. I ran `docker-init -s -- npm run check:quick` at the second findings checkpoint (`d00aed9ad`). It reported four test timeouts in three files and a timeout calling `onTaskUpdate`. The original run remained red. I reran only those files, once each, with the original timeouts.
+
+```sh
+npx vitest run test/roof-planes.test.ts --poolOptions.forks.maxForks=1
+npx vitest run test/roof-planes-byte-identity.test.ts --poolOptions.forks.maxForks=1
+npx vitest run playground/test/inspect-data.test.ts --poolOptions.forks.maxForks=1
+```
+
+| File | Originally timed out | Isolated rerun |
+| --- | --- | --- |
+| `test/roof-planes.test.ts` | Lines 58 and 65, legacy payloads of the two acceptance fixtures and equivalence of all shipped examples | 41/41 passed |
+| `test/roof-planes-byte-identity.test.ts` | Line 157, `examples/aquarium.arch` payload | 48/48 passed |
+| `playground/test/inspect-data.test.ts` | Line 21, expected warning in 3D Checks without control characters | 9/9 passed |
+
+I checked the reproduction files with `node_modules/.bin/biome check report` and repeated `node report/sweep.mjs` on the complete matrix. It reproduced `{"count":1118,"failed":53}`. I did not run the full project suite.
