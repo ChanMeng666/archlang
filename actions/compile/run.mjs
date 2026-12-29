@@ -11,7 +11,8 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname, isAbsolute, join, normalize, relative, sep } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
+import { planOutputs } from "./paths.mjs";
 
 const env = process.env;
 const files = process.argv.slice(2);
@@ -72,14 +73,6 @@ function resolveCli() {
   return { cmd: process.execPath, pre: [join(pkgDir, bin)], version };
 }
 
-/** Where `-o` points: beside the source by default (`--json` writes nothing without `-o`). */
-function outputFor(file) {
-  if (outDir === "") return file.replace(/\.arch$/i, "") + ".svg";
-  const rel = isAbsolute(file) ? relative(workspace, file) : normalize(file);
-  const safe = rel.startsWith("..") || isAbsolute(rel) ? rel.split(sep).pop() : rel;
-  return join(outDir, safe.replace(/\.arch$/i, "") + ".svg");
-}
-
 /** One diagnostic as an annotation. One measured in an imported module (`d.file`) has no line
  *  in `file`, so it names that module in the message rather than pointing at line 1. */
 function annotate(kind, file, d) {
@@ -106,35 +99,16 @@ let failed = 0;
 const svgs = [];
 const summary = [];
 
-for (const file of files) {
-  const out = outputFor(file);
-  const args = ["compile", file, "--format", "svg", "--json"];
-  mkdirSync(dirname(out), { recursive: true });
-  args.push("-o", out);
+function readResult(args) {
   const res = run(args);
-  let json = null;
   try {
-    json = JSON.parse(res.stdout);
+    return { res, json: JSON.parse(res.stdout) };
   } catch {
-    json = null;
+    return { res, json: null };
   }
-  if (res.status === 0 && json?.ok) {
-    const paths = json.outputs ?? (json.output ? [json.output] : [out]);
-    const written = paths.map((p) => relative(workspace, p).split(sep).join("/"));
-    svgs.push(...written);
-    compiled++;
-    for (const d of json.diagnostics ?? []) annotate("warning", file, d);
-    raw(`ok  ${file} -> ${written.join(", ")}`);
-    const link = run(["link", file, "--json"]);
-    let playground = "";
-    try {
-      playground = JSON.parse(link.stdout).playground ?? "";
-    } catch {
-      playground = "";
-    }
-    summary.push({ file, written, playground });
-    continue;
-  }
+}
+
+function reportFailure(file, res, json) {
   failed++;
   console.log(`::group::${escapeData(file)} failed (exit ${res.status})`);
   const log = [];
@@ -154,6 +128,36 @@ for (const file of files) {
     console.log(`::error file=${escapeProperty(file)},title=archlang compile::${escapeData(why)}`);
   }
   console.log("::endgroup::");
+}
+
+// describe never writes, even with CLI pins before 1.33 where compile --json did.
+function describe(file) {
+  const { res, json } = readResult(["describe", file, "--json"]);
+  if (res.status === 0 && json?.ok) return json;
+  reportFailure(file, res, json);
+}
+
+const plan = planOutputs(files, { describe, workspace, outDir, version: cli.version });
+if (plan.error) {
+  console.log(`::error title=archlang compile::${escapeData(plan.error)}`);
+  process.exit(3);
+}
+
+for (const { file, out } of plan.jobs) {
+  mkdirSync(dirname(out), { recursive: true });
+  const { res, json } = readResult(["compile", file, "--format", "svg", "--json", "-o", out]);
+  if (res.status === 0 && json?.ok) {
+    const paths = json.outputs ?? (json.output ? [json.output] : [out]);
+    const written = paths.map((p) => relative(workspace, p).split(sep).join("/"));
+    svgs.push(...written);
+    compiled++;
+    for (const d of json.diagnostics ?? []) annotate("warning", file, d);
+    raw(`ok  ${file} -> ${written.join(", ")}`);
+    const playground = readResult(["link", file, "--json"]).json?.playground ?? "";
+    summary.push({ file, written, playground });
+    continue;
+  }
+  reportFailure(file, res, json);
 }
 
 console.log(`archlang ${cli.version}: ${compiled} compiled, ${failed} failed, ${svgs.length} SVG file(s) written.`);

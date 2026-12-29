@@ -12,7 +12,7 @@ on:
     paths:
       - "actions/compile/**"
       - ".github/workflows/action-compile-selftest.yml"
-      # run.mjs reads `compile --json` and `link --json`: a CLI change re-proves the action.
+      # run.mjs reads `describe`, `compile` and `link` JSON: a CLI change re-proves the action.
       - "src/cli.ts"
       - "src/cli/**"
       - "src/diagnostic-json.ts"
@@ -20,7 +20,7 @@ on:
     paths:
       - "actions/compile/**"
       - ".github/workflows/action-compile-selftest.yml"
-      # run.mjs reads `compile --json` and `link --json`: a CLI change re-proves the action.
+      # run.mjs reads `describe`, `compile` and `link` JSON: a CLI change re-proves the action.
       - "src/cli.ts"
       - "src/cli/**"
       - "src/diagnostic-json.ts"
@@ -88,6 +88,9 @@ jobs:
           cmp selftest-tmp/plans/garden-house.L2.svg selftest-ref/garden-house.L2.svg
           grep -q '>Sleeping<' selftest-tmp/plans/studio.svg
           echo "byte-identical to the CLI."
+
+      - name: Check output paths before rendering
+        run: node actions/compile/selftest.mjs
 
       - name: Commit to a throwaway local remote
         shell: bash
