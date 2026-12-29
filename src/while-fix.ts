@@ -46,7 +46,7 @@
 import { resolvePlan } from "./resolve-full.js";
 import type { AssignNode, LetNode, PlanNode, Statement, WhileNode } from "./ast.js";
 import type { Comment } from "./lexer.js";
-import type { Diagnostic, FixEdit, FixSuggestion } from "./diagnostics.js";
+import { type Diagnostic, type FixEdit, type FixSuggestion, sourceLineAt } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
 import { exprToSource } from "./expr-source.js";
 import type { AnalyzeOptions } from "./analyze.js";
@@ -208,13 +208,6 @@ function commentsIn(comments: readonly Comment[], from: number, to: number): Com
   return comments.filter((c) => c.span.start >= from && c.span.start < to).sort((x, y) => x.span.start - y.span.start);
 }
 
-/** Byte offset just past the end of the line containing `offset` (the newline, if any,
- *  is NOT included — matches `diagnostics.ts`'s own `lineEnd`). */
-function lineEndOf(source: string, offset: number): number {
-  const nl = source.indexOf("\n", offset);
-  return nl === -1 ? source.length : nl;
-}
-
 /**
  * The candidate edit for a matched {@link CanonicalShape}: one span from `let I = A`
  * through the end of the `while`, replaced by `for I in A..B { … }`.
@@ -260,21 +253,22 @@ export function buildCandidateEdit(
 
   const bodyStmts = whileStmt.body;
   const increment = bodyStmts[bodyStmts.length - 1]!;
-  if (commentsIn(comments, increment.span!.end, lineEndOf(source, increment.span!.end)).length > 0) return null;
+  const incrementLine = sourceLineAt(source, increment.span!.end);
+  if (commentsIn(comments, increment.span!.end, incrementLine.end).length > 0) return null;
 
   // M2: the closing `}` must NOT share the increment's own line — otherwise the body
   // slice (which ends at the increment's START) cuts off before it, and there is no
   // faithful place left for whatever sits between the increment and `}` on that one line.
   const closeIdx = whileStmt.span!.end - 1; // the "}" itself
-  if (!source.slice(increment.span!.end, closeIdx).includes("\n")) return null;
+  if (closeIdx <= incrementLine.end) return null;
 
   // M1: a comment trailing `{` is CARRIED (below) — the verbatim slice must start AFTER
   // that comment's own line, never at `braceIdx + 1`, or the same text appears twice.
   // Only skip past it when such a comment actually exists: `{` with body content on the
   // SAME line (no comment) must keep that content, which starting past the whole line
   // would silently drop.
-  const braceLineEnd = lineEndOf(source, braceIdx + 1);
-  const trailingBrace = commentsIn(comments, braceIdx + 1, braceLineEnd);
+  const braceLine = sourceLineAt(source, braceIdx + 1);
+  const trailingBrace = commentsIn(comments, braceIdx + 1, braceLine.end);
   const innerStart = trailingBrace.length > 0 ? trailingBrace[trailingBrace.length - 1]!.span.end : braceIdx + 1;
 
   // Every comment the merge would otherwise swallow: trailing `let`, trailing the `while`
@@ -286,9 +280,9 @@ export function buildCandidateEdit(
     ...trailingBrace,
   ].sort((x, y) => x.span.start - y.span.start);
 
-  const eol = source.includes("\r\n") ? "\r\n" : "\n";
-  const indent = baseIndentOf(source, letStmt.span!.start);
-  const carriedLines = carried.map((c) => `${eol}${indent}  ${c.text}`).join("");
+  const start = letStmt.span!.start;
+  const indent = /^[ \t]*/.exec(source.slice(sourceLineAt(source, start).start, start))![0];
+  const carriedLines = carried.map((c) => `${braceLine.after}${indent}  ${c.text}`).join("");
 
   // Verbatim: everything from just past `{` (and its own trailing comment, if carried
   // above) up to the START of the increment, with only its own trailing indentation
@@ -299,21 +293,11 @@ export function buildCandidateEdit(
   // The closing `}`'s OWN original indentation, read from the source rather than assumed
   // — faithful even when the block's indent style is unusual. Safe now that M2 above
   // guarantees `}` is on a line of its own, below the increment's.
-  let closeLineStart = closeIdx;
-  while (closeLineStart > 0 && source[closeLineStart - 1] !== "\n") closeLineStart--;
-  const closeIndent = source.slice(closeLineStart, closeIdx);
+  const closeIndent = source.slice(sourceLineAt(source, closeIdx).start, closeIdx);
 
   const header = `for ${name} in ${exprToSource(a)}..${exprToSource(b)} {`;
   const newText = `${header}${carriedLines}${inner}${closeIndent}}`;
   return { span: { start: letStmt.span!.start, end: whileStmt.span!.end }, newText };
-}
-
-/** Leading whitespace of the line containing `offset` — used only to indent a carried
- *  between-statements comment one level into the body. */
-function baseIndentOf(source: string, offset: number): string {
-  let start = offset;
-  while (start > 0 && source[start - 1] !== "\n") start--;
-  return /^[ \t]*/.exec(source.slice(start, offset))?.[0] ?? "";
 }
 
 /** A `{code, message}` multiset, order-independent, spans never included (a rewrite always

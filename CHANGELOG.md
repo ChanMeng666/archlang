@@ -32,6 +32,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: the escaping tests scale their timeouts with the number of random inputs.
   Long coverage tests run in batches or yield between inputs. The gate's real Vitest test now
   reports a missing local runner and the install command before it creates a temporary repository.
+- `finish` keeps tabs after `{` and spaces before `}` even on a one-line plan.
+  On CR-only files, a `#` comment no longer hides the next column when finishing
+  a plan or hides a shared wall when checking a proposed door. A title can
+  copy a name containing an escaped CR. The `while` rewrite in `fix`,
+  `fix --refactor extract-let` and `reroll` also use local line endings.
+- `fmt` and `repair -o <file>` used to convert CRLF to LF. They now keep CRLF
+  and CR, with best-effort preservation for mixed LF and CRLF. The CLI and
+  MCP `fmt` previews and hashes use the same endings as `fmt --write`.
+  For CR-only input with a literal CR inside quoted text, `fmt` on stdout,
+  `fmt --json` and MCP `fmt` now refuse to format instead of printing with LF.
+  The library adds `formatChecked(source, { preserveLineEndings: true })`
+  and `FormatResult.lineEndingConflict`. The default reprint still uses LF.
 - PDF labels, dimensions and title blocks now collapse repeated spaces and omit leading
   and trailing spaces on each line, matching SVG and PNG.
 - The language reference now shows that a 1001.05 mm opening prints as `100.11` cm on a size tag.
