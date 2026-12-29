@@ -622,12 +622,13 @@ export function checkFurnitureRooms(
   for (const [id, kind] of refused) if (kind === "room") roomIds.add(id);
   for (const el of elements) {
     if (el.kind === "furniture" && el.room !== undefined && !roomIds.has(el.room)) {
-      diagnostics.push({
+      const d: Diagnostic = {
         severity: "error",
         message: `Furniture "${el.id}" is placed \`in ${el.room}\` but no room has that id`,
         code: "E_FURN_ROOM",
         span: el.span,
-      });
+      };
+      diagnostics.push(stampProvenance(d, undefined, el._file));
     }
   }
 }
