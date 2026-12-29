@@ -189,7 +189,9 @@ export function scoped(svg: string, fence: ArchFence, options: ArchRenderOptions
  * tool's text, not options, so a `level=` inside one is not read.
  */
 export function levelOf(flags: readonly string[]): string | undefined {
-  const flag = flags.find((f) => f.startsWith("level="));
+  // The CLI passes the entire opening line. Other callers can split a title across words.
+  // Rejoin only between words so whitespace inside a quoted plugin flag stays intact.
+  const flag = infoWords(flags.join(" ")).find((f) => f.startsWith("level="));
   return flag?.slice("level=".length).replace(/^(["'])(.*)\1$/s, "$2");
 }
 
