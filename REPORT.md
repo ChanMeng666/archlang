@@ -252,6 +252,81 @@ include a single carriage return. `src/cli/commands-render.ts` (`mdInPlace`)
 normalizes CRLF only and `src/markdown.ts` (`extractArchBlocks`) splits on
 LF. No matching card. RM9.708 covers `finish` and RM9.750 undecodable bytes.
 
+## Scaling and frame composition
+
+Run `node --import tsx report/scale.mjs`. The CLI arguments for each case
+are `transform - --scale <factor> --json --dry-run`. No refusal writes a file.
+The [CLI reference](docs/cli-reference.md#L756) specifies “a thing written off
+the grid is allowed the factor times half the `grid` more” and “A scaled number
+is rounded to the fineness it was written with”.
+
+### T1 · P2 · Signs and metric suffixes remove the off-grid allowance
+
+```arch
+plan "P" { grid 100 column id=c at (140mm,0) size 200x200 }
+```
+
+With factor 2 this exits 2, `not-uniform`, “column "c" would have its corner
+at x = 300 mm, 100 mm from 200 mm (the old 100 mm × 2); at most 50 mm is
+allowed”. Change only `140mm` to `140` and it exits 0, writing `(280,0)`
+in the preview with `off_grid_tolerance_mm:150` and `max_error_mm:100`.
+`0.14m`, `-140` and even `(140,-100)` are refused. Of 48 sign, offset,
+base and spelling combinations, 36 are refused.
+
+140 snaps to 100. Twice 140 snaps to 300. The error against twice 100
+is 100 mm, within 50 + 2 × 50 = 150 mm in every spelling and reflection.
+`src/cli/transform-check.ts` (`compareScaled` → `writtenAt` → `plain`,
+`wroteOffGrid`) accepts only unsigned bare numbers and abandons both
+axes if either fails.
+
+A second way to lose the same allowance is
+`plan "P" { grid 100 wall id=w exterior thickness 200 { (0,0) (4000,0) } door id=d at (1140,0) width 800 }`.
+The same command refuses the 100 mm error (2300 vs 2200). Replacing
+`at (1140,0)` with `on w at 1140` succeeds and writes `on w at 2280`.
+The opening branch passes scalar positions to `placed` and discards point
+positions. No matching card. RM9.7 introduced scaling, RM9.750 F5 is about
+unchanged numbers.
+
+### T2 · P2 · The writer rounds an exact grid result to a whole millimetre
+
+```arch
+plan "P" { grid 0.5 column id=c at (101,0) size 200x200 }
+```
+
+Factor 0.5 exits 2, `not-uniform`, “column "c" would have its corner at
+x = 51 mm, 0.5 mm from 50.5 mm (the old 101 mm × 0.5); at most 0.25 mm
+is allowed”. The old coordinate spans 202 grid intervals. Halving gives
+101 intervals, exactly 50.5 mm, with zero error. For `grid 2.5` and x = 105
+the same command succeeds but prints 53 instead of 52.5 (`rounded:1`).
+The compiler snaps that one back to the right position.
+
+`src/cli/transform.ts` (`scaleSource`) substitutes 1 for every non-integer
+grid before `fineness` and `snap`. `compareScaled` checks the real grid.
+No matching card found, including RM9.7 and RM9.750.
+
+### T3 · P3 · Known duplicate of RM9.750 F5
+
+```arch
+plan "P" { column id=c at (0.00,0) size 200x200 }
+```
+
+Factor 2 exits 0, reports `changed:true`, `scaled:1` and prints `(0,0)`.
+Both coordinates are zero and the 200 mm sizes are fixed. Expect no change.
+`src/cli/transform.ts` (`writtenMm`, `decText`, `scaleSource` → `change`)
+compares the rewritten spelling. Excluded from new findings.
+
+### Mirror and rotation checks
+
+Run `node report/frames.mjs` (seed `0x37a7`). The CLI scales. The language
+composes rotations and mirrors through `place`. Compare equal-depth
+instances with identical ids against identity frames, so namespace differences
+cannot hide a failure. In 24 generated bodies, all **240** SVG cycle comparisons
+passed for four quarter turns in either direction and two or four reflections
+on either axis, including rotated reflections. All 144 independent first-point
+checks and 144 single-placement Plan JSON SVG comparisons passed.
+[Frame semantics](docs/language-reference.md#L698) give the sign changes.
+Clockwise maps (x,y) to (−y,x) in page coordinates.
+
 ## Rewrite matrix
 
 `node --import tsx report/writes.mjs` runs 12 paths × 4 line-ending styles
