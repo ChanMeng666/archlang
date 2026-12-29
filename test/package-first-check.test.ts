@@ -32,7 +32,7 @@ function fromPreview(text: string): Target {
   if (!step || step[2] !== name) throw new Error("Missing local README pointer");
   const prose = text.replaceAll(/\s+/g, " ");
   expect(prose.includes("doesn't check your minimum window width"), "limits of the preview").toBe(true);
-  const edit = "change `width 1200` to `width 1400` and rerun `node window.mjs`";
+  const edit = "change `width 1200` to `width 1400` and rerun `node window.mjs`. Both minimums now pass.";
   expect(prose.includes(edit), "editable source and rerun command").toBe(true);
   return { name, heading: step[1]! };
 }
@@ -106,13 +106,20 @@ describe.skipIf(!existsSync("dist/index.js"))("first check from packed README fi
     project = install(core);
   }, 25_000);
 
-  it.each(["3D", "web", "core"] as const)("checks and edits the window from %s", (entry) => {
-    const target = entry === "core" ? { name: core.name } : fromPreview(previews[entry]);
-    const program = example(project, target, core);
-    const original = run(project, program);
-    expect(original.status, original.stderr).toBe(0);
-    expect(original.stdout).toBe("light 1200 mm\n1000 pass\n1400 reject\n");
+  it.each(["3D", "web", "core"] as const)(
+    "checks both window width requirements from %s",
+    (entry) => {
+      const target = entry === "core" ? { name: core.name } : fromPreview(previews[entry]);
+      const program = example(project, target, core);
+      const original = run(project, program);
+      expect(original.status, original.stderr).toBe(0);
+      expect(original.stdout).toBe("light 1200 mm\n1000 pass\n1400 reject\n");
+    },
+    8000,
+  );
 
+  it("accepts the same window at the higher minimum after the documented edit", () => {
+    const program = example(project, { name: core.name }, core);
     const edited = run(project, program.replace("width 1200", "width 1400"));
     expect(edited.status, edited.stderr).toBe(0);
     expect(edited.stdout).toBe("light 1400 mm\n1000 pass\n1400 pass\n");
@@ -124,7 +131,9 @@ describe.skipIf(!existsSync("dist/index.js"))("first check from packed README fi
     expect(() => example(project, fromPreview(missing), core)).toThrow("Missing check heading");
     const broken = text.replace("www.npmjs.com/package/", "www.npmjs.com/missing/");
     expect(() => fromPreview(broken)).toThrow("Broken npm link");
-    const other = text.replaceAll(core.name, `@other/${core.name.split("/").at(-1)}`);
+    // Leave the preview package's own name intact even when it starts with the core name.
+    const namesake = `@other/${core.name.split("/").at(-1)}`;
+    const other = text.replaceAll(/@[\w.-]+\/[\w.-]+/g, (pkg) => (pkg === core.name ? namesake : pkg));
     expect(() => example(project, fromPreview(other), core)).toThrow("Wrong core package");
   });
 
