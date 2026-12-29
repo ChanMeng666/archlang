@@ -484,7 +484,7 @@ function fixRefactor(
   const { source } = read;
   const r =
     request.kind === "relative-room"
-      ? relativeRoom(source, request.name, { world }, sha256Hex(source) === read.hash)
+      ? relativeRoom(source, request.name, { world }, read.lossless)
       : refactor(source, request, { world });
   const label = args.refactor ?? "";
 

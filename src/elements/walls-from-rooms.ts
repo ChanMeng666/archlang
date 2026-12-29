@@ -32,7 +32,7 @@ import { chargeSteps } from "../expr.js";
 import { farEdges } from "../decimal-reading.js";
 import { BY_SIZE, clearInputOf, refuseClear, type WallsToCome } from "../room-clear.js";
 import type { ElementDef, ParseCtx, ResolveCtx, TransformCtx } from "../registry.js";
-import type { DerivedWallRow, ROpening, ROutdoor, RRoom, RVoid, RWall, RWallsFromRooms } from "../ir.js";
+import type { DerivedWallRow, ROpening, RRoom, RWall, RWallsFromRooms } from "../ir.js";
 import { parseAttachPos } from "../attach.js";
 import { exprToSource } from "../expr-source.js";
 import { DEFAULT_MATERIAL } from "../hatches.js";
@@ -247,9 +247,9 @@ export const wallsFromRooms: ElementDef = {
       return out;
     }
     const covers: TileCover[] = own.flatMap((e): TileCover[] => {
-      if (e.kind === "void") return [coverOfVoid(e)];
-      if (e.kind === "outdoor") return [coverOfOutdoor(e)];
-      return [];
+      if (e.kind !== "void" && e.kind !== "outdoor") return [];
+      // Keep the polygon's id so a coverage refusal can name an excluded surface.
+      return [e.poly ? e : { kind: e.kind, rect: rectLines(e) }];
     });
     // An `open` run ends at the faces of the walls that stay: a `status demolish` wall meeting it has
     // none (RM9.571), unless this statement's own walls come out too, and the gap is the one of today.
@@ -748,17 +748,6 @@ function tileRoom(r: RRoom): TileRoom {
   if (!r.poly) return { id: r.id, rect: rectLines(r), size: r.size };
   const parts = ringParts(r.poly);
   return parts ? { id: r.id, parts, ring: r.poly } : { id: r.id, shape: r.edges ? "arc" : "polygon" };
-}
-
-function coverOfVoid(v: RVoid): TileCover {
-  // A `polygon` void covers by its ring, as a polygon `outdoor` does.
-  if (v.poly) return { kind: "void", poly: v.poly };
-  return { kind: "void", rect: rectLines(v) };
-}
-
-function coverOfOutdoor(o: ROutdoor): TileCover {
-  if (o.poly) return { kind: "outdoor", poly: o.poly };
-  return { kind: "outdoor", rect: rectLines(o) };
 }
 
 /**

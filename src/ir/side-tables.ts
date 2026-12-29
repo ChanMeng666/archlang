@@ -6,7 +6,8 @@
  * entries with it.
  *
  * Invariant: only `src/ir.ts` writes these tables, while it resolves; everything else reads them
- * through the accessors here. The exceptions are the copies of a wall, which carry its ends: {@link carryWallEnds},
+ * through the accessors here. The exceptions are copies that carry an element's prefix ({@link carryPrefix})
+ * or a wall's ends ({@link carryWallEnds}),
  * and `toExtentFrame` (`src/analyze/nav-grid.ts`), whose copy is also moved. Step meter: charges nothing.
  * `stepsSpent` records what a resolution's meter counted, and `evaluationSteps` (`./side-table-reads.ts`) reads it back.
  */
@@ -33,6 +34,12 @@ export interface ExpectedWarning {
 export const expectedWarnings = new WeakMap<ResolvedPlan, readonly ExpectedWarning[]>();
 /** A whole-statement deletion would leave this element's prefix behind, even on a miss. */
 export const prefixedElements = new WeakSet<ResolvedElement>();
+
+/** Lint checks for an existing `expect` by object identity, even when the prefix did not match. */
+export function carryPrefix<T extends ResolvedElement>(from: T, copy: T): T {
+  if (from !== copy && prefixedElements.has(from)) prefixedElements.add(copy);
+  return copy;
+}
 
 /**
  * A plugin's element the plugin froze or sealed, so it carries no `_plugin` mark (RM9.287): the

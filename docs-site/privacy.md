@@ -10,8 +10,9 @@ these sites, the hosted endpoint at `mcp.archlang.uk` and the ArchLang plugins.
 ## This site and the playground
 
 The documentation site and the playground are static pages served by Cloudflare. We set no
-cookies and run no accounts or sign-in. The playground compiles your plan in your browser; a full
-share link keeps the plan after the `#`, which a browser never sends to a server.
+cookies and run no accounts or sign-in. The playground compiles your plan in your browser.
+A full playground link carries the plan after `#`. When you open it, your browser leaves that
+part out of the request.
 
 Both sites count visits with Cloudflare Web Analytics, a cookie-free counter that Cloudflare adds
 to each page. For each page view it reports the page address and the page you came from, each with
@@ -71,17 +72,15 @@ page all the same. The counts are for us only and are never shown on a public pa
 
 ## Short links
 
-The playground's **Copy short link** is the one thing on these sites that stores a plan (a
-contributed plan, below, is stored the same way). Only when
-you choose it, your browser sends the plan to `playground.archlang.uk`, which keeps it under a
+When you choose **Copy short link** in the playground, your browser sends the plan to
+`playground.archlang.uk`, which keeps it under a
 short id made from the plan's own contents, so anyone with the link can open it. We store the plan
 text and its title, with no IP address, account, cookie or expiry date. The sender's IP address is
 used transiently as a rate-limit key and not stored by us. For each short link created or opened we
 count the event, the id and the day in Cloudflare Analytics Engine, which keeps them for three
 months; a created link is counted so even when your browser sends Global Privacy Control or Do Not
-Track, because that count is part of making the link you asked for. The full link,
-**Copy full link**, keeps the plan in the page: the plan itself is never sent. The playground counts
-that a full link was copied (a `share` count, `full`, as listed above), and nothing more.
+Track, because that count is part of making the link you asked for. For **Copy full link**, the
+playground counts only that a full link was copied (a `share` count, `full`, as listed above).
 
 ## Contributing a plan
 
@@ -140,13 +139,24 @@ edge like any URL. So does a `/dxf/` link, the DXF download that the hosted `lin
 
 ## Sharing and your choices
 
-We do not sell data, share it with advertisers, or send it to anyone except Cloudflare, which hosts
-the service and processes IP addresses under its own privacy policy. We keep no account or request log; Cloudflare keeps the visit counts described above; the
-one plan text we keep is a plan you made a short link for or contributed. To have one removed, open an issue with
-the link, or email chanmeng.dev@gmail.com if the plan should not be named in public; once it is
-deleted the short link stops working. To avoid the edge cache, use the playground, which keeps the
-plan in your browser unless you make a short link or contribute it (it counts only the events
-listed above), or the local tools, which send nothing.
+In the playground, you choose who receives your plan.
+
+- **Copy full link** puts the plan after `#`. Opening that link sends no plan text to the playground server.
+- [**Copy short link**](#short-links) sends your plan to `playground.archlang.uk` for storage.
+- [**Send this plan to improve ArchLang**](#contributing-a-plan) sends it to the same server after
+  you confirm. We store it as a short link and mark it as a contribution.
+- **Open in Claude** sends the full share link to `claude.ai`. **Open in ChatGPT** sends it to
+  `chatgpt.com`. The link, including its `#`, is encoded in the chat URL's `?q=` parameter, so
+  the chat service receives the whole plan when the page opens. If the link is too long or
+  not ready, the playground tries to copy the prompt for you to paste instead.
+
+We do not sell data or share it with advertisers. Our servers share data only with Cloudflare,
+which hosts the service and processes IP addresses under its own privacy policy. We keep no account
+or request log. Cloudflare keeps the visit counts described above.
+
+We keep plan text only for short links and contributions. To have one removed, open an issue with
+the link, or email chanmeng.dev@gmail.com if the plan should not be named in public. Once deleted,
+the short link stops working. To avoid the edge cache, compile in the playground or use the local tools.
 
 ## The ArchLang plugins
 
