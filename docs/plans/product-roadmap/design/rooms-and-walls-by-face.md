@@ -4,10 +4,13 @@
 
 ## For the surveyor
 
-This is a proposal. **One slanted or curved standing wall anywhere on a
-storey rules out all rooms from points on that storey**, even across the
-house. You can still draw rooms explicitly and use measured faces on
-individual horizontal or vertical walls.
+No released version of ArchLang supports `face` or `from walls` yet.
+Using either proposed form today will give an error.
+
+**One slanted or curved standing wall anywhere on a storey rules out
+all rooms from points on that storey**, even across the house. Under
+this proposal you could still draw rooms explicitly and use measured
+faces on individual horizontal or vertical walls.
 
 Write the line you measured and tell us which face it is. Walk from the
 first point to the second on the page. Walking right, `face left` is
@@ -45,8 +48,10 @@ the middle of the opening.
 
 ### Three questions for the surveyor
 
-1. Should the kitchen extend to the inside face at 7280 mm, or does the
-   strip between 7270 and 7280 mm represent a real exclusion?
+1. In [#2608](https://github.com/ChanMeng666/archlang/issues/2608) the
+   kitchen polygon's bottom edge is at `720 + 6560 − 10 = 7270` mm,
+   10 mm short of the wall's inside face at 7280 mm. Should the kitchen
+   extend to that face, or did you mean to exclude the strip?
 2. Does the bath partition end at 6790 mm as written or at the shell's
    inside face at 6860 mm?
 3. For openings, would a distance from the inside corner to the nearer
@@ -301,40 +306,35 @@ win per direction, otherwise the room chain uses vertex coordinates.
 straight opposing faces and open lengths on rectangles. These distinctions
 explain why one door or one printed area is too weak a test.
 
-#### Owner approval for A2
+#### Owner decision for A2 (2026-12-29)
 
 [ADR 0028](../../../adr/0028-rooms-primary-derived-walls.md) §1 says
 “`resolve()` places every room first” and “It then freezes a **datum
 table**”. Its alternatives reject “Walls primary, rooms derived” because
 “a missing wall simply merges two rooms”.
 
-On 2026-12-29 the owner approved both the optional
-`room … from walls at (x,y)` form and the corresponding amendment to ADR 0028.
-**The A2 implementation PR will include the ADR 0028 amendment.**
-Only the new form needs a second datum table. The default room graph,
-wall derivation and resolution order stay unchanged. A1 is a pure
-function. B1 and B2 resolve authored walls in the existing wall phase.
-All three can land independently of the amendment.
+The owner agreed that rooms may be found from walls as an optional
+form, the default unchanged, with ADR 0028 amended in the implementing
+PR. The spelling and the ADR wording are proposals.
 
-Proposed replacement for the opening of §1, headed **Resolve ordinary
-rooms, freeze datums, resolve walls, then any surveyed rooms and openings**.
+A1 is a pure function. B1 and B2 resolve authored walls in the existing
+wall phase. All three can land independently of the amendment.
 
-> Resolve ordinary rooms and their placements first. Freeze their room
-> datums and the group's grid axes for wall resolution. In groups without
-> `room … from walls`, retain the existing order and single frozen table.
-> In a group with that form, reserve the room's slot but exclude it from
-> placement, wall inputs and wall derivation. Resolve explicit point walls,
-> then resolve the requested rooms from those walls. Freeze a second table
-> including their datums for openings and later readers. Never revise the
-> first table or feed the second back into walls.
+Append the following paragraph to §1, keeping its opening and
+*Alternatives considered* intact. The draft shows the decision date.
+Use the amendment date in the A2 implementation PR.
 
-Proposed qualification to **Walls primary, rooms derived** in
-*Alternatives considered*.
-
-> Keep rooms primary for a room graph. Only a survey with explicit interior
-> points may derive rooms from walls. Each point claims one bounded floor
-> component. Two claims on one component are an error at the second point,
-> with a reference to the first. A component without a point creates no room.
+> *Amended 2026-12-29:* rooms remain primary by default. Only an explicit
+> `room … from walls at (x,y)` defers a room until after wall resolution.
+> Reserve its slot but exclude it from placement, wall inputs and wall
+> derivation. Freeze the ordinary room datums and grid axes as before.
+> Resolve explicit point walls against that table, then find the rooms
+> requested by interior points. Freeze a second table including their
+> datums for openings and later readers. Never feed that table back into
+> walls. Each point claims one bounded floor component. If a missing
+> divider leaves two points in one component, report an error at the
+> second point and refer to the first. A component without a point
+> creates no room.
 
 For example, remove `w_kuecheflur` and its hosted door. Flur at
 `(1000,1000)` and Küche at `(1000,3000)` now share a floor. Report
@@ -561,10 +561,11 @@ the **signed** points in `describe --facts walls` against the tape
    In particular, both signed changes of length at the corner must have
    the same sense, both shortening or both lengthening. Reject crossed
    choices, a reversal, collapse or an ambiguous third end. Two
-   collinear runs can continue flush along one face even if thickness
-   changes, as below. A T onto another run's interior gets no corner
-   pairing. An ordinary centreline endpoint never volunteers as a
-   face point.
+   collinear face runs sharing an endpoint must continue flush along
+   one face with both bodies on the same side, even when thickness
+   changes. Otherwise report `E_WALL_FACE_CORNER`. A T onto another
+   run's interior gets no corner pairing. An ordinary centreline
+   endpoint never volunteers as a face point.
 3. At `(7520,0)` the translated lines are `y = 360` and `x = 7190`.
    The top shortens by **330** and the right by **360** at that corner.
    At `(6860,720)` the two inside faces would instead lengthen to the
@@ -583,7 +584,7 @@ the **signed** points in `describe --facts walls` against the tape
 
 There is no automatic outside on a single wall. For a clockwise circuit on
 the page, the outside is on the left. For a counter-clockwise circuit it is
-on the right. In the example the bottom and left walks run against a
+on the right. In the full example the bottom and left walks run against a
 clockwise traversal. Reversing one run requires exchanging left and right to
 hold the face fixed. Under `place` solve in the component frame. A rotation
 preserves the side. A reflection exchanges world left and right and carries
@@ -605,8 +606,12 @@ wall id=thick exterior thickness 720 face left { (0,0) (3000,0) }
 wall id=thin exterior thickness 600 face left { (3000,0) (6000,0) }
 ```
 
-Accept the joint when the runs continue along the same line and the
-material stays on the same side. Keep both stations at `x = 3000`.
+Accept this collinear joint only when the runs extend in opposite
+directions from the shared endpoint and the material stays on the
+same side of the line. Otherwise report `E_WALL_FACE_CORNER` at the
+second endpoint and relate the first.
+
+Here both bodies lie below `y = 0`. Keep both stations at `x = 3000`.
 The measured face is flush at `y = 0`. One axis ends at `(3000,360)`
 and the other starts at `(3000,300)`. The 60 mm difference is intentional.
 There is no mitre or attempt to move one axis onto the other.
@@ -615,6 +620,12 @@ square caps. The thicker body reaches `x = 3360` and the thinner starts
 at `x = 2700`. The inside face therefore steps from 720 to 600 at 3360.
 The shared station locates the host ends. It does not trim the bodies.
 A uses the short link at the station and deducts the actual union.
+
+Change only the second wall to `face right`. The 720 mm wall from
+`(0,0)` to `(3000,0)` occupies `0 ≤ y ≤ 720`. The 600 mm wall from
+`(3000,0)` to `(6000,0)` now occupies `−600 ≤ y ≤ 0`. Their bodies
+fall on opposite sides of the measured line. Report `E_WALL_FACE_CORNER`
+at the second `(3000,0)` and suggest restoring `face left`.
 
 #### An unpaired end that sticks out
 
@@ -690,9 +701,10 @@ then source order for a tie.
 
 #### Keep existing names legal
 
-Read the new clause words only on the statement's own line. Use the
-`isTrailingWord` guard in `src/parser.ts` for `face` and the contextual
-words of `from walls`. A word followed by `=` or `(` starts no such
+In both element parsers follow the same-line check for `clear` in
+`src/elements/room.ts` (lines 378–386). For `face` and each word of
+`from walls`, require `ctx.peek(-1).line` and `ctx.peek(1).line` to
+equal `ctx.peek().line`. A word followed by `=` or `(` starts no such
 clause. Once the phrase matches, `at (x,y)` uses the usual point parser.
 If `face` joins `KEYWORDS`, put it in `UNRESERVED_KEYWORDS` in
 `src/grammar/tokens.ts` too. Test a binding reassignment `face = 1`
@@ -804,8 +816,11 @@ arc offsets, rooms with holes, any automatic partition repair, a circuit
 statement, direct wall or seed editing and a tape-to-jamb origin. Leave
 warning suppression, the old thick-wall association bug and facade tolerance
 changes out of these cards. Keep the geometry dependencies, schemas and
-baselines unchanged. Include the approved change to ADR 0028 in the
-same PR as A2.
+baselines unchanged.
+
+The owner agreed that rooms may be found from walls as an optional
+form, the default unchanged, with ADR 0028 amended in the implementing
+PR. The spelling and the ADR wording are proposals.
 
 #### Independently mergeable cards
 
@@ -831,6 +846,9 @@ bytes and the serialised `describe()` and `lint()` results byte for
 byte, with no filtering or normalisation. This test needs no A syntax.
 Separately exercise the 1 mm miss, the mixed face and centreline joint,
 both repairs, the flush thickness change and the reversed-side checks.
+For the collinear 720/600 pair above, assert `E_WALL_FACE_CORNER` and
+both endpoint spans for `face left` followed by `face right`. Restoring
+the second `face left` must clear the error and leave the 60 mm axis step.
 
 **A1 and A2 acceptance.** In A1 count the same bounded faces under
 all eight rotations and reflections and transform each expected ring
