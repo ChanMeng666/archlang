@@ -33,7 +33,7 @@ import {
   tableReader,
   type TableReaderOpts,
 } from "./room-datums.js";
-import { readsFrom } from "./analyze/statement-reads.js";
+import { statementIds } from "./analyze/statement-reads.js";
 import { ELEMENT_EXPRS, readRow } from "./cursor.js";
 import { numberAxes } from "./axes.js";
 import type { Frame } from "./frame.js";
@@ -2522,7 +2522,7 @@ function resolveBody(
             readsOf.set(e, declared);
             return declared;
           }
-          const own = [...(readsFrom(e.node, readRow(ELEMENT_EXPRS, e.node))?.ids ?? [])];
+          const own = [...(statementIds(e.node, readRow(ELEMENT_EXPRS, e.node)) ?? [])];
           const n = e.node as {
             attach?: { wall?: string };
             wall?: string;

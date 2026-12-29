@@ -422,25 +422,25 @@ export function markPlacement(r: ResolvedElement, node: AstElement, fromStrip: b
               : "absolute";
       return;
     }
-    // Kinds `describe().freedom` does not place: no `_placement`.
-    case "wall":
-    case "dim":
-    case "column":
-    case "stair":
-    case "elevator":
-    case "escalator":
-    case "roof":
-    case "void":
-    case "outdoor":
-    case "fence":
-    case "walls":
-    case "section":
-    case "route":
-    case "roof_window":
-      return;
     default: {
-      // A new element kind with no case fails the typecheck here.
-      const unhandled: never = r;
+      // Kinds `describe().freedom` does not place. A new kind still fails the type check.
+      const unhandled: {
+        kind:
+          | "wall"
+          | "dim"
+          | "column"
+          | "stair"
+          | "elevator"
+          | "escalator"
+          | "roof"
+          | "void"
+          | "outdoor"
+          | "fence"
+          | "walls"
+          | "section"
+          | "route"
+          | "roof_window";
+      } = r;
       void unhandled;
     }
   }
