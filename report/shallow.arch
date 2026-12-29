@@ -1,0 +1,4 @@
+plan "Test" {
+  units mm
+  room id=r polygon (0,0) arc (6000,400) radius 100000 cw
+}
