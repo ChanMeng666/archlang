@@ -145,7 +145,10 @@ describe("diagnostic positions", () => {
       const t: MdastNode = { type: "root", children: [{ type: "code", lang: "arch", value: source }] };
       remarkArch({ compile, as: "image" })(t);
       expect(t.children?.[0]?.value).toBe(expected);
-      expect(formatDiagnostics(source, result.diagnostics)).toEqual([expected]);
+      expect(formatDiagnostics(source, result.diagnostics)).toEqual([
+        expected,
+        "W_EMPTY_PLAN Plan has no walls, rooms, or furniture — nothing to draw",
+      ]);
     }
     // An imported module's position cannot be inferred from the fence text.
     const t: MdastNode = { type: "root", children: [{ type: "code", lang: "arch", value: PLAN }] };
@@ -338,6 +341,31 @@ describe("a fence's level", () => {
       });
     });
   }
+
+  it("keeps the first quoted level verbatim for hooks, elements and errors", () => {
+    const seen: (string | undefined)[] = [];
+    const md = new MarkdownIt().use(archMarkdownIt, {
+      compile,
+      render(_f, context) {
+        seen.push(context.level);
+        return undefined;
+      },
+    });
+    for (const [meta, value] of [
+      ['level="2 " level=1', "2 "],
+      ["level='  二 \t 层  ' level=2", "  二 \t 层  "],
+      ['title="A static level=1 view" [a level=1 b] level="2"', "2"],
+      ['level="" level=2', ""],
+      ['level="2 static level=1" level=2', "2 static level=1"],
+    ] as const) {
+      const html = md.render(fence(info(meta), TWO));
+      expect(seen.pop(), meta).toBe(value);
+      const el = remark(meta, TWO, { output: "element" });
+      expect(el?.value).toContain(' level="' + value + '"');
+      if (value === "2") expect(html).toContain("Bedroom");
+      else expect(html).toContain("level=&quot;" + value + "&quot; is not a storey");
+    }
+  });
 
   it("scopes the ids of two storeys of one plan on one page", () => {
     const html = new MarkdownIt()

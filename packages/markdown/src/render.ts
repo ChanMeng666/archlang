@@ -89,12 +89,16 @@ export function takesFence(lang: string, flags: readonly string[], languages: re
   return languages.includes(lang) && !flags.includes("static");
 }
 
+/** Keep spaces and tabs inside complete quotes or bracketed titles. Only open a quote at a
+ * word boundary or after = (an apostrophe in Bob's is ordinary text). A stray opener falls
+ * through to a single non-space character, so it cannot hide a later flag. */
+export function infoWords(info: string): string[] {
+  return info.match(/(?:(?<![^\s=])(?:"[^"]*"|'[^']*')|\[[^[\]]*\]|\S)+/g) ?? [];
+}
+
 /** Split an info string into its language and the words after it. */
 export function splitInfo(info: string): { lang: string; flags: string[] } {
-  const words = info
-    .trim()
-    .split(/\s+/)
-    .filter((w) => w !== "");
+  const words = infoWords(info);
   return { lang: words[0] ?? "", flags: words.slice(1) };
 }
 
@@ -185,15 +189,8 @@ export function scoped(svg: string, fence: ArchFence, options: ArchRenderOptions
  * tool's text, not options, so a `level=` inside one is not read.
  */
 export function levelOf(flags: readonly string[]): string | undefined {
-  const flag = flags
-    .join(" ")
-    // No nested quantifier, and a `[` ends the search from the one before it, so this stays linear.
-    .replace(/(^|[\s=])("[^"]*"|'[^']*')|\[[^[\]]*\]/g, (text, before?: string, quoted?: string) =>
-      /\s/.test(quoted ?? text) ? (before ?? "") : text,
-    )
-    .split(/\s+/)
-    .find((f) => f.startsWith("level="));
-  return flag?.slice("level=".length).replace(/^(["'])(.*)\1$/, "$2");
+  const flag = flags.find((f) => f.startsWith("level="));
+  return flag?.slice("level=".length).replace(/^(["'])(.*)\1$/s, "$2");
 }
 
 /**

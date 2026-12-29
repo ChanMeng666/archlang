@@ -10,7 +10,15 @@
  * (Docusaurus), which drops raw HTML. A fence with `static` after the language stays code, and one
  * with `level=2` draws that storey instead of the lowest.
  */
-import { type ArchFence, type ArchRenderOptions, drawFence, levelOf, renderArchFence, takesFence } from "./render.js";
+import {
+  type ArchFence,
+  type ArchRenderOptions,
+  drawFence,
+  infoWords,
+  levelOf,
+  renderArchFence,
+  takesFence,
+} from "./render.js";
 
 /** The part of an mdast node this plugin reads or writes. */
 export interface MdastNode {
@@ -41,7 +49,7 @@ interface Walk {
 function convert(node: MdastNode, walk: Walk): MdastNode | undefined {
   const { options, file } = walk;
   if (node.type !== "code") return undefined;
-  const flags = (node.meta ?? "").split(/\s+/).filter((w) => w !== "");
+  const flags = infoWords(node.meta ?? "");
   if (!takesFence(node.lang ?? "", flags, options.languages)) return undefined;
   walk.count++;
   const fence: ArchFence = { source: node.value ?? "", flags, file, index: walk.count };
