@@ -2,9 +2,9 @@
 
 Base `10a7d3bc9083014d91edd401111dfebcfe036de6`, Linux, Node 24.22.3. Tests use the built npm stdio server and the checkout's CLI dispatcher. No Worker, network requests from the tools, or URL visits. All paths below are relative to the repository root. Commands use `archlang` to mean `node dist/cli.js`. JSON excerpts show only the relevant fields.
 
-Run `npm ci --no-audit --no-fund`, `npm run build` and `npm run build --workspace packages/mcp`. Then run the scripts below. **64 distinct source strings, 7 with confirmed findings** in the targeted calls below. The shared matrix covers 60 (`entrance`, `single`, `empty`, `unassigned` and `assigned` are witnesses). Four comment-padded variants exercise byte boundaries, of which two expose the documentation gap C3. These counts include malformed and zero-byte input, exclude source-free calls, and measure tested witnesses rather than incidence. There are 36 fixed cases including zero bytes, whitespace, a valid empty plan, parse and resolution errors, overlap, expectations, imports, loops, CRLF with a BOM, and storeys. Another 24 rectangles or pairs use an LCG seeded with 36. Repeated calls, controls and edits produced from the inputs do not add drawings.
+Run `npm ci --no-audit --no-fund`, `npm run build` and `npm run build --workspace packages/mcp`. Then run the scripts below. **67 distinct source strings, 11 with confirmed findings** in the targeted calls below. The shared matrix covers 63 (`entrance`, `single`, `empty`, `unassigned`, `assigned`, `shortComment`, `comment`, `partial` and `upper` are witnesses). Four comment-padded variants exercise byte boundaries, of which two expose the documentation gap C3. These counts include malformed and zero-byte input, exclude source-free calls, and measure tested witnesses rather than incidence. There are 39 fixed cases including zero bytes, whitespace, a valid empty plan, parse and resolution errors, overlap, expectations, imports, loops, CRLF with a BOM, and storeys. Another 24 rectangles or pairs use an LCG seeded with 36. Repeated calls, controls and edits produced from the inputs do not add drawings.
 
-- `node --import tsx report/matrix.mjs --details` makes 1,469 calls and 1,514 CLI runs. It runs all 16 source tools on every input and checks the two source-free tools separately against all 342 catalogue codes and 37 topics. It also reads the topic resources and the six context resources locally. All code entries and topic responses matched. Nine proposed openings and one loop compiled after insertion. All successful default SVG pages matched CLI bytes. The 24 generated first-room areas matched width × depth ÷ 1,000,000.
+- `node --import tsx report/matrix.mjs --details` makes 1,523 calls and 1,569 CLI runs. It runs all 16 source tools on every input and checks the two source-free tools separately against all 342 catalogue codes and 37 topics. It also reads the topic resources and the six context resources locally. All code entries and topic responses matched. Nine proposed openings and one loop compiled after insertion. All successful default SVG pages matched CLI bytes. The 24 generated first-room areas matched width × depth ÷ 1,000,000.
 - `node --import tsx report/guards.mjs` checks graph results, misspellings and scoring. `node --import tsx report/contracts.mjs` checks optional fields and format behavior. The scripts compare decoded results, verify input and rewrite hashes, collect CLI exit codes and search replies for path markers without printing any paths. No local path surfaced in this normal installation.
 - `report/local.mjs` starts `node packages/mcp/dist/server.js` via the SDK. It calls `runCli` with captured streams, stdin or a private temporary file under `report/` removed on exit. The matrix prints one-sided fields and deltas. It compares common diagnostic fields including code, location, hint and fix after removing CLI stage labels. It skips CLI delivery metadata, diff and summary, checks output pages separately and uses `--dry-run` for `finish` and `fix`.
 
@@ -65,6 +65,19 @@ The one WC has no declared owner, so the filtered list is correct per the [fixtu
 
 Location — `src/describe/select-rooms.ts` → `describeRooms` filters the rows. `packages/mcp/src/tools.ts` → `narrowed` uses `ROOM_LISTS`, which omits this list. No matching card found. AF33 shipped room scope and RM4.2 later added fixture schedules.
 
+### P2 · G4 · Completion one unit past EOF loses the cursor context
+
+Run `node --import tsx report/formats.mjs`. Minimal input is exactly two ASCII bytes, `#x` without a final newline. Call `complete({"source":"#x","at":2})` and repeat with `at:3`.
+
+```sh
+printf '#x' | node dist/cli.js complete - --at 2 --json
+printf '#x' | node dist/cli.js complete - --at 3 --json
+```
+
+Both clients give `{"ok":true,"items":[]}` at 2. At 3 both give 53 items starting with `units`. Both CLI calls exit 0. The complete C1 plan with ` # text` appended gives the same 0 → 53 change at 53 → 54. For the partial statement `plan "P" { furniture b`, 22 → 23 gives 202 fixture items starting with `wc` → 53 general items starting with `units`.
+
+The tool says “An offset past the end answers for the end.” Expect equal item arrays at each pair of offsets. `packages/mcp/src/tools.ts` → `complete` and `src/cli/commands-author.ts` → `cmdComplete` pass the original offset to `src/lsp.ts` → `completion`, which tests it directly against the comment span and passes it to `completionAnchor`. RM9.561 fixed suggestions **inside** comments. This separate out-of-range case also affects a fixture slot. The existing past-end test in `packages/mcp/test/tools.test.ts` checks only the response shape. No exact duplicate found.
+
 ### P3 · C1 · Accessibility silently has no effect on two formats
 
 Run `node --import tsx report/contracts.mjs`. The minimal `plan.arch` used for both formats is
@@ -108,8 +121,30 @@ The script prints only `localPath: true, importer: true`. There are zero paths i
 
 Location — `packages/mcp/src/server.ts` → `loadPlanLinks` includes the first line of Node's `ERR_MODULE_NOT_FOUND` verbatim. The `link` handler in `packages/mcp/src/tools.ts` forwards it. The missing-module test in `packages/mcp/test/tools.test.ts` even expects a path. No matching card found. RM9.18 covers failure categories. The simulated fault reuses `empty` and adds no drawing to the count.
 
+### P3 · C5 · The general multi-storey contract overstates what PNG returns
+
+Run `node --import tsx report/formats.mjs`. C5 and C6 share one witness. The upper label makes it possible to distinguish the images and the diagnostics.
+
+```arch
+plan "P" { level 0 { room id=a at (0,0) size 3000x3000 } level 1 { room id=b at (0,0) size 3000x3000 label "B🌲" } }
+```
+
+Call `compile({source,format:"png",width:512})` and run `archlang compile plan.arch -f png --width 512 --json`. MCP gives `{"ok":true,"levels":[0,1],"width":512,"height":512,"diagnostics":[]}` plus one image and no `output` or `pages`. CLI exits 0 with `"pages":[{"level":0,"bytes":5552},{"level":1,"bytes":5893}]` and a warning from level 1.
+
+The [README](packages/mcp/README.md#tools) says “A multi-storey plan returns every storey in `pages[]`” and the tool also promises `output` and `pages[]` before its more specific PNG sentence. Expect the general statement to cover SVG, TXT and JSON, and the PNG exception to spell out `levels`, a single image and one render-time check. The image matches CLI `--level 0` byte for byte. Requesting each level separately works.
+
+Location — `packages/mcp/src/tools.ts` → `registerTools` → `compile` returns early through `pngResult`. `packages/mcp/test/tools.test.ts` explicitly expects one image. No matching card found. RM9.643 addresses JSON flags and share links.
+
+### P3 · C6 · A PNG warning loses the storey on the selected page
+
+Use C5's source, script and command, adding `level:1` to the call and `--level 1` to the CLI. Both succeed. CLI exit 0. Both report `W_GLYPH_UNSUPPORTED` for the one U+1F332 on the upper floor. The MCP diagnostic starts `"message":"PNG text has 1 character ..."` and has no `level`. The CLI diagnostic starts `"message":"Level 1: PNG text has 1 character ..."` and has `"level":1`.
+
+The [language reference](docs/language-reference.md#L5259) says “Diagnostics aggregate across storeys and each carries a `level`”. Expect the warning itself to carry `level:1`. The top-level MCP result identifies the requested page, so callers can recover it if they retain the envelope. `packages/mcp/src/tools.ts` → `pngResult` collects raw warnings. `src/cli/serialize.ts` → `collectInto` adds the page. No matching card found. RM9.161 concerned hosted diagnostic wording.
+
 ## Observed differences without a confirmed MCP defect
 
-- Seven inputs failed resolution. For the zero-byte file and `brief.json` containing `{}`, `archlang score plan.arch --brief brief.json --json` exits 0 with `{"ok":false,"score":1}`. MCP gives `error_kind:"source"`, two `E_PARSE` diagnostics and no score, as its description requires. With a valid C1 plan and `{"roomDimensions":[{"room":"a","widthMm":{"min":3100,"source":"at least 3100 mm"}}]}`, both score 0. Only CLI score and both validation reports expose `measures` showing 3,000 − 3,100 = −100 mm. See `src/cli/commands-analyze.ts` → `cmdScore` and `packages/mcp/src/tools.ts` → `score`. RM9.504 explicitly asked for measures on MCP **validate**. The score tool makes no such promise.
+- For `plan "P" { room id=a at (0,0) size 3000x40000 }`, `compile` with `strict:true` and `archlang compile plan.arch --strict --json` both fail (CLI 2). Only MCP adds `overprint.subject.text:"120.0 m²"` to `W_ANNOTATION_OVERLAP`. The room is 3 × 40 = 120 m². The rest of this diagnostic matches exactly. `toJsonWithRule` includes `diagnosticOverprint` while CLI `cmdCompile` requests `rule` alone. I found no promise of this extra field on strict CLI compile.
+
+- Nine inputs failed resolution. For the zero-byte file and `brief.json` containing `{}`, `archlang score plan.arch --brief brief.json --json` exits 0 with `{"ok":false,"score":1}`. MCP gives `error_kind:"source"`, two `E_PARSE` diagnostics and no score, as its description requires. With a valid C1 plan and `{"roomDimensions":[{"room":"a","widthMm":{"min":3100,"source":"at least 3100 mm"}}]}`, both score 0. Only CLI score and both validation reports expose `measures` showing 3,000 − 3,100 = −100 mm. See `src/cli/commands-analyze.ts` → `cmdScore` and `packages/mcp/src/tools.ts` → `score`. RM9.504 explicitly asked for measures on MCP **validate**. The score tool makes no such promise.
 - For the same empty file, `archlang repair plan.arch --json` returns `ok:true`, an unresolved plan and exit 0. MCP returns the unchanged text, `ok:false`, `error_kind:"source"` and both parse errors. This CLI exception is documented in [What's new](docs/whats-new.md#L700) and RM9.197. `cmdRepair` in `src/cli/commands-author.ts` returns before compilation in JSON mode. `fix` carries remaining errors as diagnostics on MCP and unresolved codes on CLI. The import refusal in CLI `cmdEdit` deliberately suppresses diagnostics from the file-free resolver.
 - `lint` omits the CLI coverage block, and `validate` omits CLI stage labels, summary and keep rows. The MCP descriptions do not promise those fields. On C1, `validate` with `taste:"generic"` and `archlang validate plan.arch --taste generic --json` both give `next.code:"W_ROOM_DISCONNECTED"` without a separate taste score. The README wording “add ... a taste score” could suggest that one is returned. The tool's parameter explicitly describes ranking `next`, so this remains a wording question.

@@ -7,6 +7,9 @@ export const gate = "door on a.top at center width 900";
 export const two = a + " room id=b at (3000,0) size 3000x3000";
 export const bound = { roomDimensions: [{ room: "a", widthMm: { min: 3100, source: "at least 3100 mm" } }] };
 export const variants = {
+  shortComment: "#x",
+  partial: 'plan "P" { furniture b',
+  tall: plan(a.replace("3000x3000", "3000x40000")),
   zero: "",
   space: " \n",
   empty: 'plan "P" {}',
@@ -26,7 +29,7 @@ export const variants = {
   hard: plan(a + " keep min clear a 3200 hard"),
   bath: plan(a + " uses bath"),
   row: plan([0, 3000, 6000].map((x) => "room at (" + x + ",0) size 3000x3000").join("\n")),
-  upper: plan("level 0 { " + a + " } level 1 { " + a.replace("id=a", "id=b") + " }"),
+  upper: plan("level 0 { " + a + " } level 1 { " + a.replace("id=a", "id=b") + ' label "B🌲" }'),
   repeat: plan("level -1 { " + a + " } level 1 { " + a + " }"),
   let: plan("let W = 3000\n" + a.replace("3000x3000", "W x 3000")),
   alias: plan(a + ' label "Lounge"'),
