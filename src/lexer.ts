@@ -167,6 +167,10 @@ export function lexImpl(src: string, fragment = false): LexResult {
   // An interpolation may have no LF even in an LF file. Only whole sources
   // establish CR-only line endings. Fragments retain the original LF rules.
   const newline = fragment ? "\n" : sourceLineBreak(src);
+  // Sticky so the match starts at the current cursor without slicing the rest
+  // of the file. The six whole compound words share the ordinary dotted tail.
+  // Only an axis label may begin with a digit. A range or a stray dot stops the name.
+  const ident = /axis\.\d+|(?:(?:left|right)-of\b|(?:top|bottom)-(?:left|right)\b|\w+)(?:\.[a-zA-Z_]\w*)*/y;
   const tokens: Token[] = [];
   const errors: LexError[] = [];
   const comments: Comment[] = [];
@@ -581,39 +585,11 @@ export function lexImpl(src: string, fragment = false): LexResult {
 
     // Identifier / keyword
     if (isIdentStart(c)) {
-      // A whole relational or corner keyword can also be a room id. Read its
-      // hyphenated part before the common dotted tail. Other hyphens subtract.
-      let j = i;
-      while (j < src.length && isIdentPart(src[j]!)) j++;
-      if (src[j] === "-") {
-        const word = src.slice(i, j);
-        const relation = word === "left" || word === "right";
-        if (relation || word === "top" || word === "bottom") {
-          let k = j + 1;
-          while (k < src.length && isIdentPart(src[k]!)) k++;
-          const tail = src.slice(j + 1, k);
-          if (relation ? tail === "of" : tail === "left" || tail === "right") j = k;
-        }
-      }
-      // The word contains no line breaks.
-      let value = src.slice(i, j);
-      col += j - i;
-      i = j;
-      // A DOTTED tail (`west.perimeter`) lexes as one ident — the namespaced name of
-      // an element inside a `place`d component instance. Only a dot followed by an
-      // identifier START continues the word, so `1..5` (the range operator) and a
-      // stray trailing `.` are untouched. Reference positions accept it; declaration
-      // positions reject it (`E_DOTTED_DECL`) — see `parser.ts`.
-      while (peek() === "." && isIdentStart(peek(1))) {
-        value += advance(); // "."
-        while (i < src.length && isIdentPart(peek())) value += advance();
-      }
-      // `axis.3` is one word too, though `.3` would lex as a number: an `x` axis's label is
-      // digits. `axis` beside a number with no space between them was never a legal expression.
-      if (value === "axis" && peek() === "." && isDigit(peek(1))) {
-        value += advance(); // "."
-        while (isDigit(peek())) value += advance();
-      }
+      // The first character is a word character, so the match always advances.
+      ident.lastIndex = i;
+      const value = ident.exec(src)![0];
+      col += value.length;
+      i = ident.lastIndex;
       push("ident", value, startLine, startCol, startIdx);
       continue;
     }

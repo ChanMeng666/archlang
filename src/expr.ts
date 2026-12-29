@@ -1031,7 +1031,7 @@ export function withDatumReader<T>(
  *  calls it from `ir.ts` before the builtin scope is built, which avoids a static import cycle.
  *  Until set, built-in calls are unknown. */
 let builtinDispatch:
-  | ((name: string, args: Value[], onError: (d: Diagnostic, index?: number) => void, span?: Span) => Value)
+  | ((name: string, args: Value[], onError: (d: Diagnostic) => void, call: Extract<Expr, { t: "call" }>) => Value)
   | null = null;
 export function setBuiltinDispatch(fn: typeof builtinDispatch): void {
   builtinDispatch = fn;
@@ -1043,8 +1043,12 @@ export type EvalReport = ((d: Diagnostic, bodyFile?: string | null) => void) & {
 
 /** An unconstrained value can itself be a function, e.g. a function argument or alias. */
 type ValueHint = "value" | "num" | "arr" | "bool" | ((v: Value) => boolean);
-const hasLength = (v: Value) => v.t === "arr" || v.t === "str";
 type HintTarget = ValueHint | "fn" | "assign";
+
+/** The same argument checks serve dispatch and spelling suggestions. */
+export const hasLength = (v: Value) => v.t === "arr" || v.t === "str";
+export const variadic = (name: string) => name === "min" || name === "max";
+export const acceptsArity = (name: string, count: number) => (variadic(name) ? count > 0 : count === 1);
 
 /** Evaluate an expression to a {@link Value}. Errors (unknown ref, type
  *  mismatch, division by zero, bad index, arity, recursion) emit a diagnostic
@@ -1276,12 +1280,11 @@ function evalCall(
     const r = builtinDispatch(
       callee.name,
       args,
-      (d, index = 0) => {
+      (d) => {
         if (d.severity === "error") raised = true;
-        if (d.code === "E_TYPE") d.span = typeSpan(e.args[index], d.span);
         onError(d);
       },
-      e.span,
+      e,
     );
     return raised ? POISON : r; // error value: E_ARITY, E_DOMAIN, E_TYPE, E_UNKNOWN_FN (src/builtins.ts)
   }
@@ -1296,11 +1299,9 @@ function evalCall(
     // must not each walk the argument list again.
     hints: nameHints(e.callee, env, (v) => {
       if (v.t === "fn") return v.params.length === args.length;
-      if (v.t !== "builtin") return false;
-      if (v.name === "str") return args.length === 1 && (want === "value" || want === hasLength);
-      if (want !== "value" && want !== "num") return false;
-      if (v.name === "min" || v.name === "max") return numeric && args.length > 0;
-      return args.length === 1 && (v.name === "len" ? hasLength(args[0]!) : numeric);
+      if (v.t !== "builtin" || !acceptsArity(v.name, args.length)) return false;
+      if (want !== "value" && want !== (v.name === "str" ? hasLength : "num")) return false;
+      return v.name === "len" ? hasLength(args[0]!) : v.name === "str" || numeric;
     }),
   });
   return POISON; // error value: E_UNKNOWN_FN

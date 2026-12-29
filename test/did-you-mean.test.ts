@@ -129,6 +129,34 @@ suite("call-site spelling (RM9.746 F9)", () => {
       expect(compile(src.slice(0, at) + replacement + src.slice(at + typo.length)).errors).toEqual([]);
     }
   });
+
+  it.each([
+    ["min", "7,2", "2"],
+    ["max", "2,7", "7"],
+    ["abs", "-4", "4"],
+    ["sqrt", "25", "5"],
+    ["floor", "3.8", "3"],
+    ["ceil", "3.2", "4"],
+    ["round", "2.5", "3"],
+    ["len", '"中🏠"', "3"],
+    ["str", "12", '"12"'],
+  ])("a misspelt alias of %s accepts exactly the tested arities of the real call", (name, args, expected) => {
+    const binding = `let helper=${name}`;
+    const bad = name === "min" || name === "max" ? "" : "1,2";
+    const miss = compile(plan(binding, `let z=helperr(${bad})`)).diagnostics.filter((d) => d.code === "E_UNKNOWN_FN");
+    expect(miss.map((d) => d.hints)).toEqual([undefined]);
+    const call = plan(binding, `let z=helper(${bad})`);
+    const message = bad ? `"${name}" expects 1 argument(s) but got 2` : `"${name}" needs at least 1 argument`;
+    expect(
+      compile(call)
+        .diagnostics.filter((d) => d.code === "E_ARITY")
+        .map((d) => d.message),
+    ).toEqual([message]);
+    const src = plan(binding, `if helperr(${args}) != ${expected} { let fail=1/0 }`);
+    const hint = compile(src).diagnostics.find((d) => d.code === "E_UNKNOWN_FN")?.hints?.[0];
+    expect(hint).toBe('did you mean "helper"?');
+    expect(compile(src.replace("helperr", hint!.split('"')[1]!)).errors).toEqual([]);
+  });
 });
 
 /** Each diagnostic carrying a spelling fix, as the text its span and its one edit cover. */
