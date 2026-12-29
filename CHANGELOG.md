@@ -94,7 +94,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   room it opens into.
 - When the step budget stops the search, `suggest` warns on stderr and keeps
   completed suggestions. CLI JSON and MCP report `incomplete: true` in that
-  case, as does the array returned by `suggestTopology()`.
+  case. Library callers can pass an optional third argument to
+  `suggestTopology(source, options, onIncomplete)` to receive the same notice.
 
 ## [1.83.0] - 2026-12-28
 

@@ -420,21 +420,27 @@ const named = (w: RWall, exterior: boolean): string =>
 
 export type SuggestOptions = AnalyzeOptions;
 
-/** Present only when the search stopped early. Keep the array API and
- * completed suggestions. JSON transports copy the flag to their envelope. */
-type Suggestions = Suggestion[] & { incomplete?: true };
+interface SearchResult {
+  suggestions: Suggestion[];
+  /** Only set if the meter stopped a search before it finished. */
+  incomplete?: true;
+}
 
 /**
  * Suggest topology fixes for a plan's connectivity faults. Returns an empty array
  * when the plan has errors (nothing to reason about) or no faults. Deterministic.
+ * If the search runs out of steps, call onIncomplete once and return any suggestions
+ * already proved. The callback runs outside the search meter.
  */
-export function suggestTopology(source: string, opts: SuggestOptions = {}): Suggestions {
-  return suggestResolved(source, resolvePlan(source, opts));
+export function suggestTopology(source: string, opts: SuggestOptions = {}, onIncomplete?: () => void): Suggestion[] {
+  const result = suggestResolved(source, resolvePlan(source, opts));
+  if (result.incomplete) onIncomplete?.();
+  return result.suggestions;
 }
 
 /** Report the same resolution's errors in the CLI without resolving successful inputs twice. */
-export function suggestResolved(source: string, { ir, levels, plan }: ReturnType<typeof resolvePlan>): Suggestions {
-  const out: Suggestions = [];
+export function suggestResolved(source: string, { ir, levels, plan }: ReturnType<typeof resolvePlan>): SearchResult {
+  const out: SearchResult = { suggestions: [] };
   if (!ir) return out;
   // Preserve every completed suggestion if even a single face probe runs
   // out of steps. The meter stops the search before evaluating any later site.
@@ -505,11 +511,11 @@ const OUTSIDE: StoreyView = { from: "outside", arrivals: [], exteriorOk: true };
 
 /** {@link suggestTopology} for one resolved storey, walked as `view` says. A single-storey plan is
  *  {@link OUTSIDE}, exactly the walk it always had. */
-function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: Suggestions, level?: number, insertAt?: number): void {
+function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, level?: number, insertAt?: number): void {
   const add = (s: Suggestion) => {
     if (level !== undefined) s.level = level;
     if (insertAt !== undefined) s.insertAt = insertAt;
-    out.push(s);
+    out.suggestions.push(s);
   };
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
   // Every candidate this module composes is derived from a room's four RECTANGLE edges

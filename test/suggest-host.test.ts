@@ -206,8 +206,8 @@ suite("every tracked plan, including local imports and level blocks", () => {
     const world = makeNodeWorld(dirname(file));
     const resolved = resolvePlan(src, { world });
     if (!resolved.ir) invalid++;
-    const hints = suggestResolved(src, resolved);
-    if (hints.incomplete) interrupted.push(file);
+    const { suggestions: hints, incomplete } = suggestResolved(src, resolved);
+    if (incomplete) interrupted.push(file);
     if (hints.length) offered++;
     // One test per paste: chain30 alone gives 59 candidates.
     for (const h of hints) {
@@ -398,10 +398,14 @@ const saw = (points: number) => `plan "Cuts" {
 }`;
 const cutPlan = saw(2300);
 it("reports an incomplete room probe instead of an empty all-clear", { timeout: 30_000 }, () => {
-  expect(suggestTopology(saw(200)).incomplete).toBeUndefined();
-  const hints = suggestTopology(cutPlan);
-  expect(hints.incomplete).toBe(true);
-  expect(hints.length).toBe(0);
+  let stops = 0;
+  const stopped = () => {
+    stops++;
+  };
+  expect(suggestTopology(saw(200), {}, stopped)).toHaveLength(1);
+  expect(stops).toBe(0);
+  expect(suggestTopology(cutPlan, {}, stopped)).toEqual([]);
+  expect(stops).toBe(1);
 });
 
 it("shows the interrupted search in human output", { timeout: 30_000 }, async () => {
