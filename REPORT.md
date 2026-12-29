@@ -2,7 +2,7 @@
 
 Tested the production build of `f405442b7e857c0c6115d27964a78286b5cf5f1a` on Linux with Node 24.22.3. Only this report and its reproducers change.
 
-**14 drawings, 8 affected.** Seven showed at least one of the eight new findings. One further drawing reproduced a known issue. The diagnostic-only input R is additional. Count each starting plan once across engines, edits and repeat visits. Match by failure and trigger against [cards.md](docs/plans/product-roadmap/cards.md) before ranking. P1 means lost work or wrong deliverable, P2 a broken operation with recovery, P3 a local presentation or interaction defect.
+**15 drawings, 9 affected.** Eight showed at least one of the nine new findings. One further drawing reproduced a known issue. The diagnostic-only input R is additional. Count each starting plan once across engines, edits and repeat visits. Match by failure and trigger against [cards.md](docs/plans/product-roadmap/cards.md) before ranking. P1 means lost work or wrong deliverable, P2 a broken operation with recovery, P3 a local presentation or interaction defect.
 
 ## Replay
 
@@ -18,7 +18,7 @@ node report/completion.mjs
 
 Prefix commands with `BROWSER=firefox` or `BROWSER=webkit` for those engines. Use `CHROMIUM=/path/to/chromium` to select a local executable. Tested system Chromium 156.0.8078.79 (Playwright's Chromium CDN returned 403), Firefox 157.0 and WebKit 27.2. WebKit used Debian 13 runtime libraries unpacked locally, including libGLESv2, with `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=1` because the system library cache omits local libraries.
 
-The drawings are A, I, L, D, S, B, W, C, T10, T15, J, P, G and one bundled gallery control. New failures occurred on A, I, L, S, T10, T15 and J. G reproduced D01. Count only observed results for the named checks.
+The drawings are A, I, L, D, S, B, W, C, T10, T15, J, K, P, G and one bundled gallery control. New failures occurred on A, I, L, S, T10, T15, J and K. G reproduced D01. Count only observed results for the named checks.
 
 ## New findings
 
@@ -148,6 +148,34 @@ CRLF [ false, '', 'plan "J" {' ]
 The three fields are editor focus, selection and active line. Expected the same line 3 selection in both. Counting characters gives [64,97) in CRLF and [62,95) in the editor after two CRs are removed. [The position mapping contract](playground/src/mark-span.ts#L126) says “Source opens on LF text even when a shared drawing was made from CRLF.” [inspectionDock.source](playground/src/inspect3d.ts#L228) hands the original text and range to the [3D source callback](playground/src/main.ts#L1543), which requires literal equality with the new editor document before calling `selectRange`. The [2D handler](playground/src/edit-mode.ts#L274) maps line endings with `spanInText`.
 
 **Card check** · No match. RM9.664a and RM9.708 concern rewriting source. This failure occurs without editing. Firefox could not create a WebGL context for this comparison.
+
+### F09 · P2 · A room in a strip loses both directions of 3D navigation
+
+[Run](report/strip.mjs) `node report/strip.mjs` in Chromium or WebKit. Put the caret inside the line 4 room, use **Find in 3D**, then pick room a in Inspect. The control J (F07, LF) places the same room directly. [Screenshot](report/strip.png).
+
+```arch
+plan "K" {
+  wall exterior thickness 150 { (0,0) (3000,0) }
+  strip right at (0,0) gap 0 height 2000 {
+    room id=a size 3000
+  }
+}
+```
+
+```text
+plan "J" 2D 62:95 room id=a at (0,0) size 3000x2000
+Find L1 · Room · a ready
+Show source 1
+plan "K" 2D 107:126 room id=a size 3000
+Find Choose an element… Place the cursor on an element drawn in 3D.
+Show source 0 No local declaration for this part.
+```
+
+Expected **Find in 3D** to select a and one **Show source** button targeting [107,126). [Language reference](docs/language-reference.md#L2236) says “`strip` is pure sugar: it expands to ordinary absolute-placed rooms during resolve”. The [inspection test](playground/e2e/preview3d.spec.ts#L2437) requires both directions for room floors. The only floor is 3 × 2 = 6 m² in either case. Saving K as `strip.arch` and running `npm run cli -- describe strip.arch --json` also returned `"ok": true`, room a and `"area_m2": 6`.
+
+[statements and detail](playground/src/inspect-data.ts#L101) index nested bodies and conditional branches but skip `strip.rooms`. Without a matching statement, the local range is lost. Both [locate and the Show source action](playground/src/inspect3d.ts#L297) depend on that range. Compare [sourceRanges](playground/src/compile-worker.ts#L407), which visits each strip room for 2D imports.
+
+**Card check** · No match for strip navigation. RM9.353 covers 3D interaction generally. F07 has a working button and fails later, after newline normalization.
 
 ### F05 · P3 · Output tabs do not move focus with the arrow keys
 
