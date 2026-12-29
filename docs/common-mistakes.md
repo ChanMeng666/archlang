@@ -36,11 +36,24 @@ plan "Inside measurements" {
 }
 ```
 
-Drawing the walls yourself? Put each centreline half a wall thickness outside the room.
-Here the left wall's inside edge is at `x = 100`, so write
-`wall exterior thickness 200 { (0,0) (0,4000) }`. The right wall runs down `x = 5000`
-(100 + 4800 + 100 mm). With 12 ft between two 6-inch walls, put their centrelines
-`12ft6in` apart.
+Drawing the walls yourself? Replace `walls from rooms` with your own `wall` and write
+the room as `size 5000x4000`. Keeping `clear` on the room would give `E_ROOM_CLEAR`.
+
+Add half a wall thickness on each side. The left wall's inside edge is at `x = 100`,
+so its centreline is at `x = 0`. The right centreline is at `x = 5000` (100 + 4800 + 100 mm).
+
+```arch
+plan "Hand-drawn walls" {
+  units mm
+  room id=studio at (0,0) size 5000x4000 label "Studio"
+  wall exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }
+  door on studio.bottom at center width 900
+  dim clear (studio.left,studio.cy)->(studio.right,studio.cy) offset 0
+}
+```
+
+In both drawings, `dim clear` shows the same 4800 mm inside width.
+With 12 ft between two 6-inch walls, put their centrelines `12ft6in` apart.
 
 See [when a wall extends past the point you wrote](../docs-site/guide.md#where-a-wall-ends).
 

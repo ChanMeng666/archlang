@@ -34,8 +34,8 @@ Each point in `wall` sits on the centreline, halfway between the two sides.
 The example above uses `close` to make a loop. For an open wall, check each end separately.
 
 - A **free end** stops exactly at the point you wrote.
-- A **joined end** extends half the wall's thickness past that point, except at
-  [corners where two straight ends meet](/reference#wall).
+- A **joined end** extends half the wall's thickness past that point, with the edges
+  shaped to fit at a corner.
 
 An end counts as joined if that extra piece would touch another wall, even just at the edge.
 The extra length fills gaps at corners and T-junctions.
@@ -44,6 +44,12 @@ The extra length fills gaps at corners and T-junctions.
 
 The walls in the picture are 400 mm thick, so the right one extends 200 mm past the mark.
 For a wall with `thickness 10in`, the extra length would be 5 inches.
+
+When two straight ends [form a corner](/reference#wall), the outside edges meet and
+the inside edges meet, just like a bend in one wall. If the walls are equally thick
+and meet at a right angle, each extends exactly half its thickness past the point.
+Two walls that meet end to end in a straight line make no corner. Each extends half
+its own thickness past the meeting point.
 
 ## Core ideas
 

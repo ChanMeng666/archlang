@@ -1154,8 +1154,8 @@ A polyline of ≥2 points, drawn with the given thickness and a poché hatch.
 The points you write follow the wall's centreline. Check each end separately.
 
 - A **free end** stops at the point you wrote, square across the wall (along the radius for a curve).
-- A **joined end** extends half the wall's own thickness past that point, square across the wall,
-  except where two straight ends form a corner.
+- A **joined end** extends half the wall's own thickness past that point, with the edges
+  shaped to fit at a corner.
 
 Imagine all the ends with that extra piece in place. If it touches another wall on the same
 storey, it stays. This closes gaps at corners and T-junctions.
@@ -1165,9 +1165,14 @@ The extra piece can touch a wall's side, a bend, a curve, another end's extra pi
 another part of the same wall. On the same storey, a gap of up to 0.015 mm between the
 extra piece and the wall counts as contact. Columns and duplicate walls don't count.
 
-Where exactly two straight ends form a corner, ArchLang joins the two inside edges and
-the two outside edges, even if the walls differ in thickness. The corner looks like a bend
-in a single wall. Very sharp corners are bevelled. If either wall is
+Two walls that meet end to end on a straight line make no corner. Both ends stay square
+and each extends half its own thickness past the meeting point.
+
+Where exactly two straight ends form a corner, ArchLang joins the outside edges to each
+other and the inside edges to each other, just like a bend in one wall. At a right angle
+between equally thick walls, each extends exactly half its thickness past the point.
+If the thicknesses differ at a right angle, the thicker wall stops at the thinner wall's
+outside edge. Very sharp corners are bevelled. If either wall is
 [too short for this join](adr/0027-net-internal-area.md#corners-of-two-walls-owner-ruling-2026-12-23),
 both ends stay square.
 

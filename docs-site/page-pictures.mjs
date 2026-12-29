@@ -652,9 +652,10 @@ export const PAGE_PICTURES = [
     key: "wall-ends",
     component: true,
     alt: [
-      "Two vertical walls with blue ticks at their written endpoints. The left wall stops at its tick. The right wall extends half its thickness past its tick to meet a horizontal wall.",
+      'A horizontal line labelled "Written ends" links blue ticks at the written top ends of two vertical walls. The left wall stops at its tick. The right wall extends half its thickness above its tick to meet a horizontal wall.',
     ],
-    caption: "The blue ticks mark the points you wrote. The left end is free. The right end forms a T.",
+    caption:
+      'The blue ticks on the horizontal line labelled "Written ends" mark the top point you wrote for each vertical wall.',
     show: { example: "docs/lessons/pages/wall-ends.arch", texts: ["Written ends"] },
   },
   {
