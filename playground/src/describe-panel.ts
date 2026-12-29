@@ -6,6 +6,7 @@
 import { closedGroundNote } from "./describe-core.js";
 import { adjacencyOmittedNote } from "../../site-shared/adjacency-note.js";
 import { escapeHtml } from "./escape.js";
+import { roomName } from "./room-facts.js";
 import type { SceneSummary } from "archlang";
 
 /** A room node in describe()'s access graph (the type is not exported directly). */
@@ -41,7 +42,7 @@ function renderAccessGraph(facts: Facts): string {
   if (!access.hasEntrance && byDepth.size === 0) {
     return `<p class="ag-note">No way in from outside — add a <code>door</code> on an exterior wall the street reaches to model reachability.</p>`;
   }
-  const labelOf = new Map((facts.rooms ?? []).map((r) => [r.id, r.label ?? r.id]));
+  const labelOf = new Map((facts.rooms ?? []).map((r) => [r.id, roomName(r)]));
   const card = (r: AccessRoomNode) => {
     const label = String(labelOf.get(r.id) ?? r.id);
     const un = r.reachable === false;

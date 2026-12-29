@@ -30,6 +30,23 @@ const open = async (page: Page, src: string): Promise<void> => {
 const body = (page: Page) => page.locator("#takeoffOutput");
 
 test.describe("Takeoff (the Facts tab)", () => {
+  test("the access graph and takeoff use room IDs for empty or omitted labels @engines", async ({ page }) => {
+    await open(
+      page,
+      `plan "Rooms" {
+  room id=a at (0,0) size 3000x2000 label ""
+  room id=b at (4000,0) size 3000x2000
+  room id=c at (8000,0) size 3000x2000 label "客厅 & <东>"
+  room id=d at (12000,0) size 3000x2000 label "客厅 & <东>"
+  wall exterior thickness 150 { (0,0) (3000,0) }
+  door at (1500,0) width 900 wall exterior
+}`,
+    );
+    const names = ["a", "b", "客厅 & <东>", "客厅 & <东>"];
+    await expect(page.locator(".ag-card-label")).toHaveText(names);
+    await expect(body(page).getByRole("table", { name: "Rooms" }).locator("tbody td:first-child")).toHaveText(names);
+  });
+
   test("its code loads on the first open, and only once", async ({ page }) => {
     const chunks: string[] = [];
     page.on("response", (r) => {
