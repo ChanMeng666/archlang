@@ -300,48 +300,56 @@ it("RM9.762 F and G: a decimal origin keeps the same ratio and setback ties", ()
   expect(one(plan(site, wall, "keep site setback front 899.9995 hard"))).toMatchObject({ holds: true, residual_mm: 0 });
 });
 
-it.each([0, 1, 2, 3])("RM9.762 F and G: translate 50 lots with their walls, quarter turn %i", (turn) => {
+suite.each([0, 1, 2, 3])("RM9.762 F and G: translate 50 lots with their walls, quarter turn %i", (turn) => {
   let seed = 97625 + turn;
   const pick = (n: number) => {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
     return Math.floor((seed / 2 ** 32) * n);
   };
-  for (let i = 0; i < 50; i++) {
-    // A 100 m² lot gives one ratio tick per 100 mm². Width ends in
-    // 50 and height is odd, so each product is exactly halfway.
-    const w = 1050 + 100 * pick(60),
-      h = 1001 + 2 * pick(3000);
-    const q = (w * h + 50) / 100,
-      max = q - (i % 2);
-    const d = [-6, -5, -4, 0, 4, 5, 6][i % 7]!;
-    const y = (10000000 + d) / 10000;
-    const read = (dx: number, dy: number) => {
-      const point = (x: number, y: number) => {
-        let u = i % 3 ? -x : x,
-          v = y;
-        for (let r = 0; r < turn; r++) [u, v] = [-v, u];
-        return `(${dx + u},${dy + v})`;
+  // Generate each turn's sequence once. Each batch can then run independently.
+  const cases = Array.from({ length: 50 }, (_, i) => ({
+    i,
+    w: 1050 + 100 * pick(60),
+    h: 1001 + 2 * pick(3000),
+    shiftX: pick(60000000) - 30000000 + 0.9,
+    shiftY: pick(60000000) - 30000000 + 0.1,
+  }));
+  it.each([0, 10, 20, 30, 40])("ten translated lots starting at case %i", (start) => {
+    for (const { i, w, h, shiftX, shiftY } of cases.slice(start, start + 10)) {
+      // A 100 m² lot gives one ratio tick per 100 mm². Width ends in
+      // 50 and height is odd, so each product is exactly halfway.
+      const q = (w * h + 50) / 100,
+        max = q - (i % 2);
+      const d = [-6, -5, -4, 0, 4, 5, 6][i % 7]!;
+      const y = (10000000 + d) / 10000;
+      const read = (dx: number, dy: number) => {
+        const point = (x: number, y: number) => {
+          let u = i % 3 ? -x : x,
+            v = y;
+          for (let r = 0; r < turn; r++) [u, v] = [-v, u];
+          return `(${dx + u},${dy + v})`;
+        };
+        const box = (x: number, y: number, u: number, v: number) =>
+          [point(x, y), point(u, y), point(u, v), point(x, v)].join(" ");
+        const src = plan(
+          i % 4 < 2 ? "grid 0.0001" : "",
+          `site { street ${["north", "east", "south", "west"][turn]} boundary ${box(0, 0, 10000, 10000)} }`,
+          `wall exterior thickness 200 { ${box(1000, y, w + 800, y + h - 200)} close }`,
+          `keep site coverage max ${max / 1e4}% hard`,
+          `keep site far max ${max / 1e6} hard`,
+          "keep site setback front 900 hard",
+        );
+        const result = describe(src);
+        expect(result.ok, src).toBe(true);
+        const ratio = { holds: max === q, measured: q / 1e6, residual: (max - q) / 1e6 };
+        const residual_mm = d < -4 ? -0.001 : d > 4 ? 0.001 : 0;
+        expect(result.keeps, src).toMatchObject([ratio, ratio, { holds: residual_mm >= 0, residual_mm }]);
+        expect(codes(result.diagnostics), src).toEqual(Array(2 * (q - max) + Number(d < -4)).fill("W_KEEP_VIOLATED"));
       };
-      const box = (x: number, y: number, u: number, v: number) =>
-        [point(x, y), point(u, y), point(u, v), point(x, v)].join(" ");
-      const src = plan(
-        i % 4 < 2 ? "grid 0.0001" : "",
-        `site { street ${["north", "east", "south", "west"][turn]} boundary ${box(0, 0, 10000, 10000)} }`,
-        `wall exterior thickness 200 { ${box(1000, y, w + 800, y + h - 200)} close }`,
-        `keep site coverage max ${max / 1e4}% hard`,
-        `keep site far max ${max / 1e6} hard`,
-        "keep site setback front 900 hard",
-      );
-      const result = describe(src);
-      expect(result.ok, src).toBe(true);
-      const ratio = { holds: max === q, measured: q / 1e6, residual: (max - q) / 1e6 };
-      const residual_mm = d < -4 ? -0.001 : d > 4 ? 0.001 : 0;
-      expect(result.keeps, src).toMatchObject([ratio, ratio, { holds: residual_mm >= 0, residual_mm }]);
-      expect(codes(result.diagnostics), src).toEqual(Array(2 * (q - max) + Number(d < -4)).fill("W_KEEP_VIOLATED"));
-    };
-    read(0, 0);
-    read(pick(60000000) - 30000000 + 0.9, pick(60000000) - 30000000 + 0.1);
-  }
+      read(0, 0);
+      read(shiftX, shiftY);
+    }
+  });
 });
 
 it("RM9.762: input checks for both ratio rows and their messages", () => {
