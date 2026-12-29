@@ -466,6 +466,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
         io.stderr.write(
           `✓ ${input} → ${target} (${applied.length} fix${applied.length === 1 ? "" : "es"}, ${passes} pass${passes === 1 ? "" : "es"})\n`,
         );
+      if (brokenImport) io.stderr.write("  nothing written: an import does not resolve\n");
       if (unresolved.length) io.stderr.write(`  unresolved: ${unresolved.join(", ")}\n`);
     }
   }

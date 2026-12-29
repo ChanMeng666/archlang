@@ -682,4 +682,14 @@ describe("source imports after -o moves the entry file (RM9.739)", () => {
       expect(stream.stderr).toContain("dry run");
     },
   );
+
+  it("explains in human output why a partial fix with a missing import wrote nothing", async () => {
+    const cwd = project(FIXABLE.replace("units mm", 'units mm\n  import "missing.arch" as c'));
+    const r = await runArch(["fix", "main.arch", "-o", target], { cwd });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("applied [W_DOOR_OFF_WALL]");
+    expect(r.stderr).toContain("nothing written: an import does not resolve");
+    expect(r.stderr).toContain("E_IMPORT_NOT_FOUND");
+    expect(existsSync(join(cwd, target))).toBe(false);
+  });
 });
