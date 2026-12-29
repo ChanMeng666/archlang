@@ -45,6 +45,12 @@ import {
   type RelationCtx,
 } from "./opening-relation.js";
 
+/** Fresh resolved point lists only. An invalid arc recovers to its chord.
+ * Do not move a straight-track door onto it or curve it under such a door,
+ * even if that door could not yet be placed. */
+export const refusedArcs = new WeakSet<Point[]>();
+export const straightTrack = new WeakSet<Point[]>();
+
 /** What the fix for `E_ATTACH_POS_RANGE` needs to know of the opening and its wall. */
 interface OutOfRange {
   attach: OpeningAttach;
@@ -85,7 +91,13 @@ function attachPosFix(
   const half = host && halfOn(host, f.width, f.parallel);
   if (!host || half === undefined) return undefined;
   // A curve takes a hinged leaf or a pair of them, no straight panel (`E_DOOR_KIND_CURVED`).
-  if (host.arc && rel.leaf && rel.leaf.doorKind !== "double") return undefined;
+  if (
+    (host.arc || refusedArcs.has(wall.points)) &&
+    rel.leaf &&
+    rel.leaf.doorKind !== "double" &&
+    rel.leaf.doorKind !== "hinged"
+  )
+    return undefined;
   const points = 1 + wallPoints(rel.walls);
   if (!tryChargeAdvice(rel.walls.length + 7 * points + others.length)) return undefined;
   const { segs: all, voided } = meetingWalls(rel);
@@ -535,6 +547,8 @@ export function resolveAttachment(
   }
   const wall = matches[0]!;
   unplaced.wall = wall;
+  if (refusedArcs.has(wall.points) && rel?.leaf && rel.leaf.doorKind !== "double" && rel.leaf.doorKind !== "hinged")
+    straightTrack.add(wall.points);
   const segs = segmentsOfWall(wall);
   /** Only a literal position off the run has a unit for a clamp fix. */
   const outOfRange = (message: string, past = false, unit?: "percent" | "mm"): null => {

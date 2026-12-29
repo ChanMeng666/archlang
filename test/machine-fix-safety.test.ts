@@ -199,3 +199,20 @@ it("distinguishes a JSON-only pipe from a corrected source stream", async () => 
     expect(stream.stdout).toBe('plan "P" {  }');
   }
 });
+
+it("does not fix a shared wall from the level without the sliding door", () => {
+  const input = plan(`component U() { wall id=w exterior thickness 200 { (0,0) arc (4000,0) radius 500 } }
+level 1 { U() }
+level 2 { U() door sliding on w at 50% width 800 }`);
+  expect(errors(input).map((d) => d.level)).toEqual([1, 2]);
+  expect(errors(input.replace("500", "2000")).map((d) => d.code)).toEqual(["E_DOOR_KIND_CURVED"]);
+  expect(machine(input)).toEqual([]);
+});
+
+it("does not extend a recovered straight run under a sliding door beyond its end", () => {
+  const input = plan(`wall id=w exterior thickness 200 { (0,0) arc (4000,0) radius 500 }
+door sliding on w at 4200 width 800`);
+  expect(errors(input).map((d) => d.code)).toEqual(["E_ARC_RADIUS", "E_ATTACH_POS_RANGE"]);
+  expect(errors(input.replace("500", "2000")).map((d) => d.code)).toEqual(["E_DOOR_KIND_CURVED"]);
+  expect(machine(input)).toEqual([]);
+});

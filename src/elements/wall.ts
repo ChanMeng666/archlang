@@ -1,6 +1,7 @@
 /** `wall <category> thickness N { (x,y)… [close] }` — poché fill + crisp faces. */
 
 import type { ArcDirWord, ExprPoint, Point, WallArcNode, WallNode, WallRelationNode, WallsPairRoom } from "../ast.js";
+import { refusedArcs, straightTrack } from "../attach.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import { numericEdit, numericSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
@@ -399,6 +400,24 @@ export const wall: ElementDef = {
   },
 };
 
+/** A shared radius edit may only be offered if every storey that reports it
+ * agrees. The capped report may be missing a refusal. Never modify a memoised diagnostic. */
+export function reconcileArcFixes(ds: Diagnostic[]): void {
+  const key = (d: Diagnostic) => `${d.file ?? ""}:${d.span?.start}`;
+  let refused: Set<string> | undefined;
+  for (const d of ds)
+    if (d.level !== undefined && d.code === "E_ARC_RADIUS" && !d.fixes) (refused ??= new Set()).add(key(d));
+  const capped = ds.some((d) => d.code === "E_DIAGNOSTIC_LIMIT");
+  if (!refused && !capped) return;
+  for (let i = 0; i < ds.length; i++) {
+    const d = ds[i]!;
+    if (d.level !== undefined && d.code === "E_ARC_RADIUS" && d.fixes && (capped || refused?.has(key(d)))) {
+      const { fixes: _removed, ...rest } = d;
+      ds[i] = rest;
+    }
+  }
+}
+
 /**
  * Solve every `arc` clause into a concrete {@link Arc} (centre, radius, signed sweep),
  * at RESOLVE time so nothing downstream re-solves it and every consumer reads the same
@@ -423,6 +442,7 @@ function resolveArcs(n: WallNode, id: string, points: Point[], ctx: ResolveCtx):
     const r = ctx.snap(rv) || rv;
     const arc = arcFromChord(a, b, r, spec.dir ?? "ccw", spec.major === true);
     if (!arc) {
+      refusedArcs.add(points);
       const { problem, hint, min, span } = arcRadiusAdvice(a, b, r, spec, ctx);
       const from = n.points[k]!;
       const to = n.points[k + 1]!;
@@ -440,7 +460,7 @@ function resolveArcs(n: WallNode, id: string, points: Point[], ctx: ResolveCtx):
         ctx.diagWithOpenings(d, (openings, inInstance) => {
           // A parent may attach a door to an instance wall. A shared edit changes
           // every copy, even one with a different wall id.
-          if (inInstance || !tryChargeAdvice(openings.length)) return undefined;
+          if (inInstance || straightTrack.has(points) || !tryChargeAdvice(openings.length)) return undefined;
           if (openings.some((o) => (shared || o.host?.wallId === id) && o.doorKind && o.doorKind !== "double"))
             return undefined;
           return {
