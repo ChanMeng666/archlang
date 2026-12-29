@@ -479,12 +479,9 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<
         declared.length > 0
           ? declared
           : rooms.flatMap((r) =>
-              // A room contributes every vertex coordinate on this axis — the
-              // room boundaries it actually has. `cleanTicks` dedupes and clips, so the
-              // interior ones simply fall out; only those on the facade survive.
-              // An arc-edged ring (card ARC2) contributes its authored vertices only: a point of
-              // its tessellation is no room boundary.
-              (r.edges ? roomCorners(r) : roomRing(r)).map((p) => (g.axis === "h" ? p.x : p.y)),
+              // Only authored corners are partition ticks. A circle has none, and
+              // samples along a curved edge only describe the shape for drawing.
+              roomCorners(r).map((p) => (g.axis === "h" ? p.x : p.y)),
             );
       emitChain(g, cleanTicks(ticks, g.lo, g.hi), slotAt(1), sizes.dimFont, dims);
     }

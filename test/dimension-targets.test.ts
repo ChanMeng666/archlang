@@ -81,3 +81,17 @@ it("keeps a whole open boundary at the written point and warns only for the miss
     }
   }
 });
+
+it("takes partition ticks from authored corners only, retaining circle diameters and declared axes", () => {
+  for (const frame of ["", "rotate 90", "mirror x", "rotate 270 mirror y"]) {
+    const round = `component drum() { room circle at (0,0) radius 3000 }
+      place drum() as u at (0,0) ${frame}`;
+    expect(drawing(`dims auto rooms\n${round}`)).toEqual({ figures: ["φ6000"], warnings: [] });
+    expect(drawing(`dims auto rooms\naxes { x at -1500, 1500 }\n${round}`).figures).toEqual(["3000", "φ6000"]);
+    expect(drawing(`dims auto rooms\n${round}\nroom at (4000,0) size 2100x1200`).figures).toEqual([
+      "2100",
+      "1200",
+      "φ6000",
+    ]);
+  }
+});
