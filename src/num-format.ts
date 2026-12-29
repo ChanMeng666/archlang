@@ -64,6 +64,20 @@ export function outOfRangeDiagnostic(message: string, span: Span | undefined, fi
 export const roundAway = (v: number): number => (v < 0 ? -Math.round(-v) : Math.round(v));
 
 /**
+ * Printed lengths and waste totals treat a miss of less than 0.000001 as a half.
+ * Compare magnitudes to round ties away from zero. Form the open lower boundary
+ * in millionths before dividing so e.g. 900.054999 itself stays below the tie.
+ */
+export function roundHundredths(n: number): number {
+  const whole = Math.floor(Math.abs(n) * 100);
+  const up = Math.abs(n) > (whole * 10_000 + 4_999) / 1_000_000;
+  return (Math.sign(n) * (whole + Number(up))) / 100;
+}
+
+/** A dimension or schedule width in millimetres. Coordinates still use fmt2. */
+export const fmtMm = (mm: number): string => String(roundHundredths(mm));
+
+/**
  * A measured area in m² at the requested scale (10 for a stamp, 100 for a row,
  * 1,000,000 for a whole-mm² limit). Divide raw mm² directly by the display unit:
  * 9,075,000 / 10,000 is exactly 907.5, while 9.075 * 100 falls just below it.

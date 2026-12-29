@@ -13,6 +13,7 @@ import type { RRoom } from "../src/ir.js";
 import type { Scene, SceneNode } from "../src/scene.js";
 import { weightWidth } from "../src/scene.js";
 import { DESCRIBE_KEYS } from "../src/cli/commands-analyze.js";
+import { fmt2, fmtMm } from "../src/num-format.js";
 import { planTableRows } from "../src/sheet-tables.js";
 
 /**
@@ -248,6 +249,56 @@ describe("schedule — derived rows (numbering, names, areas)", () => {
 });
 
 // ---------------------------------------------------------------------------
+
+describe("printed millimetres", () => {
+  it("keeps the automatic chain and W01 at 900.06 through turns and reflections", () => {
+    // Both jambs move by 450.0275 mm. Their difference is exactly 900055 micrometres.
+    for (const x of [1000, 3000]) {
+      for (const turn of ["", "rotate 90", "mirror x", "rotate 90 mirror x"]) {
+        const scene = sceneOf(`plan "Test" {
+          dims auto
+          component bay() {
+            wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+            window on w at ${x} width 900.055
+          }
+          place bay() as a at (0,0) ${turn}
+          schedule openings
+        }`);
+        const layers = scene.nodes.flatMap(({ prim, layer }) =>
+          prim.t === "text" && prim.value === "900.06" ? [layer] : [],
+        );
+        expect(layers, `${x} ${turn}`).toEqual(["dims", "annotations"]);
+      }
+    }
+  });
+
+  it("rounds a written dimension and both opening widths up at 1024215 micrometres", () => {
+    for (const mark of [".", ","]) {
+      const scene = sceneOf(`plan "Test" {
+        sheet text { decimal "${mark}" }
+        wall id=w exterior thickness 200 { (0,0) (6000,0) }
+        window on w at 1500 width 1024.215
+        door on w at 4500 width 1024.215
+        schedule openings
+        dim (0,0)->(1024.215,0)
+      }`);
+      const layers = scene.nodes.flatMap(({ prim, layer }) =>
+        prim.t === "text" && prim.value === `1024${mark}22` ? [layer] : [],
+      );
+      expect(layers).toEqual(["dims", "annotations", "annotations"]);
+    }
+  });
+
+  it("only absorbs errors strictly below a millionth of a millimetre at a tie", () => {
+    for (const sign of [1, -1]) {
+      expect(fmtMm(sign * 900.054999)).toBe(String(sign * 900.05));
+      expect(fmtMm(sign * 900.0549991)).toBe(String(sign * 900.06));
+      expect(fmtMm(sign * 900.055001)).toBe(String(sign * 900.06));
+    }
+    expect(fmtMm(-0.001)).toBe("0");
+    expect(fmt2(1024.215)).toBe("1024.21"); // Coordinates keep their historical formatter.
+  });
+});
 
 describe("legend — derived closed-form from what the drawing paints", () => {
   it("lists exactly the hatch materials in use, in the Scene's stable order", () => {

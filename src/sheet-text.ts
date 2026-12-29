@@ -21,7 +21,7 @@ import { DOOR_KINDS, WINDOW_KINDS } from "./grammar/tokens.js";
 import { OUTDOOR_KINDS } from "./ast.js";
 import { FIXTURE_CATEGORIES } from "./elements/fixtures-glyphs.js";
 import { FLOOR_PATTERNS, GROUND_MATERIALS, KNOWN_MATERIALS } from "./hatches.js";
-import { type DecimalMark, drawnDecimal, fmt2, plainDecimal } from "./num-format.js";
+import { type DecimalMark, drawnDecimal, fmtMm, plainDecimal } from "./num-format.js";
 import { plainText } from "./text-safe.js";
 
 /**
@@ -164,7 +164,7 @@ export interface SheetText {
   has(key: string): boolean;
   /** A number already printed, with the plan's decimal mark. For drawn text only. */
   num(printed: string): string;
-  /** A length in mm, as a drawn dimension prints it: `fmt2`, with the plan's decimal mark. */
+  /** A length in mm, as a drawn dimension prints it: `fmtMm`, with the plan's decimal mark. */
   mm(n: number): string;
   /** A number this sheet drew, with the decimal point again: lint messages stay English. */
   plain(drawn: string): string;
@@ -177,7 +177,7 @@ export const PLAIN_SHEET_TEXT: SheetText = {
   word: (key) => ENGLISH.get(key) ?? key,
   has: () => false,
   num: (printed) => printed,
-  mm: fmt2,
+  mm: fmtMm,
   plain: (drawn) => drawn,
 };
 
@@ -191,7 +191,7 @@ export function sheetText(entries: readonly SheetTextEntry[] | undefined): Sheet
     word: (key) => written.get(key) ?? PLAIN_SHEET_TEXT.word(key),
     has: (key) => written.has(key),
     num,
-    mm: (n) => num(fmt2(n)),
+    mm: (n) => num(fmtMm(n)),
     plain: (drawn) => plainDecimal(drawn, mark),
   };
 }

@@ -514,8 +514,9 @@ export interface LegendEntry {
 /** A board row's printed name: `boards 240x7000, joint 1, along y`, the joint left out at 0. */
 function boardsName(b: BoardsLegendField, text: SheetText): string {
   const { width, joint, angle } = b.field;
-  let s = `${text.word(BOARDS_MATERIAL)} ${text.mm(width)}x${text.mm(b.length)}`;
-  if (joint !== 0) s += `, joint ${text.mm(joint)}`;
+  const mm = (n: number) => text.num(fmt2(n));
+  let s = `${text.word(BOARDS_MATERIAL)} ${mm(width)}x${mm(b.length)}`;
+  if (joint !== 0) s += `, joint ${mm(joint)}`;
   s += `, along ${angle === 0 ? "x" : angle === 90 ? "y" : `${text.num(fmt2(angle))}°`}`;
   return s;
 }
