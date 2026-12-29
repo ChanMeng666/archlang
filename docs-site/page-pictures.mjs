@@ -655,7 +655,7 @@ export const PAGE_PICTURES = [
       'A horizontal line labelled "Written ends" links blue ticks at the written top ends of two vertical walls. The left wall stops at its tick. The right wall extends half its thickness above its tick to meet a horizontal wall.',
     ],
     caption:
-      'The blue ticks on the horizontal line labelled "Written ends" mark the top point you wrote for each vertical wall.',
+      'The blue ticks on the horizontal line labelled "Written ends" mark the top point you wrote for each vertical wall. The left end is free. The right end is joined.',
     show: { example: "docs/lessons/pages/wall-ends.arch", texts: ["Written ends"] },
   },
   {
