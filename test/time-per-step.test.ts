@@ -7,7 +7,8 @@ import { compare, families } from "../scripts/time-per-step.mjs";
 function flagged(chargePairs: boolean) {
   const { now, measure } = pairScan(chargePairs);
   // n² ticks / n outer steps gives exactly n ticks per step when the inner loop is free.
-  return compare({ growth: [2, 4, 8], exact: [2, 4, 6], spike: [2, 16, 4], flat: [40, 40, 40] }, now, measure).flagged;
+  const cases = { growth: [2, 4, 8], exact: [2, 4, 6], spike: [2, 16, 4], flat: [40, 40, 40] };
+  return compare(cases, now, { measure }).flagged;
 }
 
 describe("time per step", () => {
@@ -24,7 +25,8 @@ describe("time per step", () => {
     // in reverse size order: the work per call falls fourfold, so its inverse rises.
     const [two, eight] = families().MULTI_STOREY;
     let ticks = 0;
-    const result = compare({ floors: [eight, two, two] }, () => ++ticks);
+    // A deterministic tick has no startup noise. One visit per size is sufficient.
+    const result = compare({ floors: [eight, two, two] }, () => ++ticks, { warmups: 0, rounds: 1 });
     expect(result.flagged).toEqual(["floors/resolve", "floors/compile", "floors/describe", "floors/lint"]);
   });
 });

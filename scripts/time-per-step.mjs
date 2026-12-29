@@ -111,15 +111,15 @@ function measureCase(measure, input, now, record) {
 }
 
 /** Visit every case once per round. Rotate sizes so each gets each position equally often. */
-export function compare(groups, now, measure = measurePlan) {
+export function compare(groups, now, { measure = measurePlan, warmups = WARMUPS, rounds = SAMPLES } = {}) {
   const rows = new Map();
-  for (let round = 0; round < WARMUPS + SAMPLES; round++) {
+  for (let round = 0; round < warmups + rounds; round++) {
     for (let offset = 0; offset < 3; offset++) {
       const size = (round + offset) % 3;
       for (const [family, inputs] of Object.entries(groups)) {
         try {
           measureCase(measure, inputs[size], now, (stage, elapsed, units) => {
-            if (round < WARMUPS) return;
+            if (round < warmups) return;
             const key = `${family}/${stage}`;
             if (!rows.has(key)) rows.set(key, { family, stage, samples: [[], [], []] });
             rows.get(key).samples[size].push(units === 0 ? null : elapsed / units);
@@ -135,7 +135,7 @@ export function compare(groups, now, measure = measurePlan) {
   const uncounted = [];
   const flagged = [];
   for (const [key, { family, stage, samples }] of rows) {
-    if (samples.some((s) => s.length !== SAMPLES)) throw new Error(`Incomplete samples for ${key}`);
+    if (samples.some((s) => s.length !== rounds)) throw new Error(`Incomplete samples for ${key}`);
     const [small, medium, large] = samples.map((s) => (s.includes(null) ? null : median(s)));
     if (!small || !medium || !large) uncounted.push({ family, stage });
     if (small && (medium || large)) {

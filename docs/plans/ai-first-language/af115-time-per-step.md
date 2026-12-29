@@ -1,0 +1,31 @@
+# AF115 time per unit on main `0fe8f4526`
+
+| Family | Stage | Medium / small (runs 1 · 2 · 3) | Large / small (runs 1 · 2 · 3) |
+| --- | --- | ---: | ---: |
+| BALANCED | resolve | 0.68 · 0.78 · 1.03 | 0.41 · 0.59 · 0.53 |
+| BALANCED | compile | 0.97 · 0.99 · 1.08 | 0.80 · 1.07 · 1.05 |
+| BALANCED | describe | 0.69 · 0.61 · 0.75 | 0.42 · 0.35 · 0.40 |
+| BALANCED | lint | 0.88 · 0.67 · 0.85 | 0.62 · 0.55 · 0.64 |
+| ROOM_HEAVY | resolve | 0.67 · 0.92 · 0.71 | 0.62 · 0.69 · 0.59 |
+| ROOM_HEAVY | compile | 0.87 · 0.95 · 0.94 | 0.70 · 1.00 · 0.92 |
+| ROOM_HEAVY | describe | 0.62 · 0.68 · 0.61 | 0.32 · 0.37 · 0.37 |
+| ROOM_HEAVY | lint | 0.65 · 0.80 · 0.61 | 0.34 · 0.40 · 0.31 |
+| OPENING_HEAVY | resolve | 0.72 · 0.64 · 0.61 | 0.66 · 0.70 · 0.62 |
+| OPENING_HEAVY | compile | 1.26 · 1.18 · 1.15 | 0.99 · 1.09 · 1.07 |
+| OPENING_HEAVY | describe | 2.59 · 2.65 · 1.77 | 5.86 · 7.09 · 5.78 |
+| OPENING_HEAVY | lint | 1.22 · 1.12 · 0.86 | 0.90 · 1.17 · 1.01 |
+| STACKED_WALLS | resolve | 0.78 · 0.96 · 0.78 | 0.32 · 0.41 · 0.30 |
+| STACKED_WALLS | compile | 1.56 · 1.83 · 1.65 | 3.30 · 4.02 · 4.34 |
+| LONG_LABELS | resolve | 0.13 · 0.15 · 0.29 | 0.03 · 0.02 · 0.03 |
+| LONG_LABELS | compile | 1.22 · 1.41 · 0.89 | 1.51 · 2.01 · 1.73 |
+| LONG_LABELS | describe | 1.75 · 1.44 · 2.40 | 1.62 · 1.49 · 1.14 |
+| LONG_LABELS | lint | 0.80 · 0.69 · 0.74 | 0.20 · 0.24 · 0.26 |
+| MULTI_STOREY | resolve | 0.98 · 0.82 · 0.53 | 0.44 · 0.64 · 0.57 |
+| MULTI_STOREY | compile | 0.91 · 1.15 · 0.83 | 0.79 · 0.79 · 0.74 |
+| MULTI_STOREY | describe | 0.29 · 0.78 · 0.53 | 0.26 · 0.65 · 0.33 |
+| MULTI_STOREY | lint | 0.86 · 1.15 · 0.92 | 0.70 · 0.89 · 0.77 |
+
+## No count at one or more sizes
+
+- STACKED_WALLS / describe
+- STACKED_WALLS / lint
