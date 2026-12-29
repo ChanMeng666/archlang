@@ -52,6 +52,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The same overlay can now show a wing's ridge beyond the attic rooms, even on a floor with no rooms.
   It stays continuous through a T-shaped floor and across the shared wall of two adjoining outlines.
   The attic walls limit the extension without shortening the ridge over a room.
+- In the MCP viewer, long error messages and text shown for manual saving wrap in a
+  320 px frame so the copy button stays in reach. Wrapping leaves the copied text unchanged.
+- In the MCP viewer, Fit now shows very large plans in full. Zoom out can shrink
+  the fitted drawing by another 20% even when Fit needs a scale below 0.0005.
+- The compile action checks for conflicting SVG paths before writing any drawings, including
+  per-storey outputs. Workflows with `A.arch` and `a.arch`, or `Plans/a.arch` and `plans/a.arch`,
+  now fail even on Linux. Rename one file or directory so the paths differ by more than case,
+  for example `A.arch` and `annex.arch`. The check also catches paths that differ only by
+  Unicode composition. README snippets now URL-encode image paths.
+  The `arch-render` action keeps spaces in glob matches. Both actions reject input paths
+  containing line breaks. With a shared `out-dir`, `arch-render` now rejects conflicting
+  Markdown output paths before writing any documents or images. Two `README.md` files
+  from different directories now fail the step instead of silently overwriting the first
+  output, and names that differ only by case also conflict on Linux.
 
 ### Added
 
