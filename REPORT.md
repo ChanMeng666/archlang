@@ -10,6 +10,38 @@ Base `origin/main` at `10a7d3bc9`. Run from the root after `npm ci` and `npm run
 
 Each case below gives the stdin for `node dist/cli.js describe - --json` unless it names a different command. Output excerpts omit unrelated fields. Run `node --import tsx report/findings.mjs` for the command dispatcher and the same inputs. Severity is medium where a consumer would branch on a wrong result or hit a blocked documented step, low for a local reference or navigation error. Duplicate searches use `docs/plans/product-roadmap/cards.md`, including closed cards.
 
+### Medium · M3 · Naming the wall leaves all three off-wall warnings in place
+
+```arch
+plan "P" { wall id=w exterior thickness 200 { (0,0) (4000,0) } door at (2000,500) width 900 }
+```
+
+Run the describe command above, then append `wall w` after `900` and rerun. Repeat with `wall exterior`, and with `window` and `opening` in place of `door`. Also run `node dist/cli.js explain W_DOOR_OFF_WALL` and the corresponding two codes. All nine describe runs exit 0. The diagnostic code is unchanged in each row.
+
+| Element | Original, by id, by category | Using `on w at center width 900` |
+|---|---|---|
+| door | W_DOOR_OFF_WALL | [] |
+| window | W_WINDOW_OFF_WALL | [] |
+| opening | W_OPENING_OFF_WALL | [] |
+
+`docs/error-codes.md:4674,5909,7406` offers “or name its host with `wall <id|category>`” as an independent fix. Expect no off-wall warning. The name selects a wall for the test. The point remains 500 mm off its centreline and 400 mm beyond its face. Moving to (2000,0) or using the attachment syntax clears it. See `src/error-catalog/openings.ts` (the three entries), `src/fix-producers.ts:offWallFix`, `src/cli/commands-meta.ts:cmdExplain` and `scripts/gen-error-codes.ts:renderErrorCodes`. No duplicate. RM9.675 and RM9.682 concern hints at corners and ties. This case has one straight segment and a unique nearest point.
+
+### Medium · M4 · Omitting the position works only for windows on a room edge
+
+```arch
+plan "P" { room id=a at (0,0) size 3000x3000 walls from rooms exterior 200 partition 100 door on a.top width 900 }
+```
+
+The grammar at `docs/language-reference.md:1544` says `door|window|opening … on <room>.<edge> [at <pos>] width <mm>`. Expect success for all three. Actual exit 2, `E_OPENING_DATUM`, “Door \"door_1\" has no position”, likewise for `opening`. Only `window` exits 0. Adding `at center` before width clears both errors, in agreement with the prose at 1566–1568.
+
+The same omission prevents copying the proposed adjacency fix from `docs/error-codes.md:1528` or `node dist/cli.js explain E_INTENT_NOT_ADJACENT`. Run `node --import tsx report/findings.mjs` with its required hall-to-bathroom edge. The second minimal case is
+
+```arch
+plan "P" { room id=a at (0,0) size 3000x3000 uses hall room id=b right-of a size 3000x3000 uses bath walls from rooms exterior 200 partition 100 }
+```
+
+Actual `validateIntent` result includes `E_INTENT_NOT_ADJACENT`. Appending the example `door between a and b` gives `E_PARSE` for missing width. Supplying `width 900` alone gives `E_OPENING_DATUM`. `door between a and b at center width 900` gives exit 0 and zero violations. See `src/attach.ts:parseAttachTarget`, `src/opening-relation.ts:positionOnRun`, `src/error-catalog/intent.ts` and `src/intent.ts:validateIntent`. No duplicate found.
+
 ### Medium · M1 · A ground level alone produces a heights block
 
 ```arch
