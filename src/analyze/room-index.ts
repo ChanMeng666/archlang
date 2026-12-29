@@ -1,16 +1,52 @@
 /** Source-ordered candidates for the room and doorway checks. The caller still tests the shape. */
 import type { Point } from "../ast.js";
-import { boxesMeet, type GridBox, GridIndex } from "../geometry/grid-index.js";
+import { noteAnalysisSteps } from "../analysis-steps.js";
+import { chargeSteps, currentStepSite, MAX_EVAL_STEPS, withStepMeter } from "../expr.js";
+import { boxesMeet, CELL_WALK_READS, fillReads, type GridBox, GridIndex } from "../geometry/grid-index.js";
+import { RING_READS_PER_STEP } from "../geometry/polygon.js";
 import { alongHost, type AccessConnector, JAMB_PROBE_INSET_MM } from "./connectors.js";
 import type { RoomBox } from "./rooms.js";
+
+const finite = (b: GridBox) => [b.minX, b.minY, b.maxX, b.maxY].every(Number.isFinite);
+const pay = (reads: number) => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP));
+
+/**
+ * Use the caller's meter if it has one. Outside a metered rule the optional
+ * index has one evaluator allowance shared by its build and all its queries.
+ * On exhaustion pay for a plain scan instead. A refused build or partial
+ * query never supplies candidates.
+ */
+export function nearby(boxes: GridBox[]): (q: GridBox) => number[] {
+  let used = 0;
+  function run<T>(fn: () => T): T | undefined {
+    if (currentStepSite()) return fn();
+    if (used > MAX_EVAL_STEPS) return;
+    const result = withStepMeter(used, fn);
+    used = result.used;
+    if ("value" in result) return result.value;
+  }
+  const query = run(() => build(boxes));
+  return (q) => {
+    const hits = query && run(() => query(q));
+    if (hits) return hits;
+    if (currentStepSite()) pay(boxes.length);
+    else noteAnalysisSteps(Math.ceil(boxes.length / RING_READS_PER_STEP));
+    const all: number[] = [];
+    const every = !finite(q);
+    boxes.forEach((box, i) => {
+      if (every || !finite(box) || boxesMeet(box, q)) all.push(i);
+    });
+    return all;
+  };
+}
 
 /**
  * One grid per size, so a long room beside the row neither fills the small rooms' grid nor
  * determines its cell size. At most four cells per box, one grid per power of two from 1 mm
- * to the model extent. As in overlapIndex, a non-finite query leaves every test to the caller.
+ * to the model extent. Use the same cell and column prices as costedOverlapIndex.
  */
-export function nearby(boxes: GridBox[]): (q: GridBox) => number[] {
-  const finite = (b: GridBox) => [b.minX, b.minY, b.maxX, b.maxY].every(Number.isFinite);
+function build(boxes: GridBox[]) {
+  pay(boxes.length);
   const loose: number[] = [];
   const grids = new Map<number, GridIndex<number>>();
   boxes.forEach((b, i) => {
@@ -19,26 +55,39 @@ export function nearby(boxes: GridBox[]): (q: GridBox) => number[] {
       return;
     }
     const size = 2 ** Math.ceil(Math.log2(Math.max(1, b.maxX - b.minX, b.maxY - b.minY)));
+    pay(fillReads(b, size));
     let grid = grids.get(size);
     if (!grid) {
-      grid = new GridIndex(size);
+      grid = new GridIndex(size, true);
       grids.set(size, grid);
     }
     grid.insert(b, i);
   });
-  return (q) => {
-    if (!finite(q)) return boxes.map((_, i) => i);
-    const hits = [...loose];
-    for (const grid of grids.values()) for (const i of grid.queryBox(q)) if (boxesMeet(boxes[i]!, q)) hits.push(i);
-    return hits.sort((a, b) => a - b);
+  return (q: GridBox) => {
+    if (!finite(q)) {
+      pay(boxes.length);
+      return boxes.map((_, i) => i);
+    }
+    pay(loose.length + grids.size);
+    const seen = new Set(loose);
+    const visit = (bucket: readonly number[]) => {
+      pay(bucket.length);
+      for (const i of bucket) if (!seen.has(i) && boxesMeet(boxes[i]!, q)) seen.add(i);
+    };
+    for (const grid of grids.values()) {
+      if (!grid.takesFallback(q)) pay(grid.rangeCells(q) * CELL_WALK_READS);
+      grid.forEachBucket(q, visit, pay);
+    }
+    pay(seen.size * (1 + Math.ceil(Math.log2(seen.size || 1))));
+    return [...seen].sort((a, b) => a - b);
   };
 }
 
-export const boundsOfRoom = ({ x, y, w, h }: RoomBox, pad = 0): GridBox => ({
-  minX: x - pad,
-  minY: y - pad,
-  maxX: x + w + pad,
-  maxY: y + h + pad,
+export const boundsOfRoom = ({ x, y, w, h }: RoomBox): GridBox => ({
+  minX: x,
+  minY: y,
+  maxX: x + w,
+  maxY: y + h,
 });
 
 export const around = ({ x, y }: Point, d: number): GridBox => ({

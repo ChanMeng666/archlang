@@ -55,7 +55,6 @@ import { buildingOutlines } from "../../analyze/building-outlines.js";
 import { arcCurve, curvesOfLoop, lineBox } from "../../analyze/net-area.js";
 import { shellCrossings } from "../../analyze/shell-crossings.js";
 import { type AccessConnector, type RoomBox, pointInRoomBox, roomRing } from "../../analyze.js";
-import { boundsOfRoom, nearby } from "../../analyze/room-index.js";
 import { edgeWallCover } from "../../analyze/edge-cover.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { roomUses } from "../../analyze/room-uses.js";
@@ -702,24 +701,53 @@ export function boundaryNoWallPairs(
   );
   // Per room, once: its box, and whether its uses make it one half of an open-plan pair.
   const rects = rooms.map((r) => ctx.roomRects.get(r.id)!);
-  const neighbours = nearby(rects.map((b) => boundsOfRoom(b)));
+  // Keep the bounds of a rejected prefix, in the same coordinates and addition
+  // order as boxesNear. A row can pass that prefix once. If the rooms turn back
+  // towards it, restart the paid scan in source order.
+  let first = 0;
+  let left = Infinity;
+  let right = -Infinity;
+  let top = Infinity;
+  let bottom = -Infinity;
   const openPlan: Array<boolean | undefined> = [];
   const isOpenPlan = (i: number): boolean => (openPlan[i] ??= [...roomUses(rooms[i]!)].some((x) => OPEN_PLAN.has(x)));
   let near: RunCandidates | null = null;
   // The rooms this rule has named in a warning (the namer memoises each room's words).
   const named = new Set<number>();
-  for (let j = 0; j < rooms.length; j++) {
+  for (let j = 1; j < rooms.length; j++) {
     const b = rooms[j]!;
     if (b.circle) continue;
-    // Retain the full scan's charge and cutoff. The extra millimetre covers rounding of
-    // the lower endpoints. A negative tolerance can shrink the test in boxesNear,
-    // but must never turn the candidate query inside out.
+    // At most j earlier boxes, including any read again after a reversal.
+    // No room grid is built or walked out of this allowance.
     chargeBoundaryReads(j);
-    for (const i of neighbours(boundsOfRoom(rects[j]!, Math.max(0, tol + 1)))) {
-      if (i >= j) break;
+    const box = rects[j]!;
+    if (
+      first &&
+      !(left > box.x + box.w + tol || box.x > right + tol || top > box.y + box.h + tol || box.y > bottom + tol)
+    ) {
+      first = 0;
+      left = Infinity;
+      top = Infinity;
+      right = -Infinity;
+      bottom = -Infinity;
+    }
+    for (let i = first; i < j; i++) {
       const a = rooms[i]!;
-      if (a.circle) continue;
-      if (!boxesNear(rects[i]!, rects[j]!, tol)) continue;
+      if (a.circle) {
+        if (i === first) first++;
+        continue;
+      }
+      const other = rects[i]!;
+      if (!boxesNear(other, box, tol)) {
+        if (i === first) {
+          left = Math.min(left, other.x);
+          right = Math.max(right, other.x + other.w);
+          top = Math.min(top, other.y);
+          bottom = Math.max(bottom, other.y + other.h);
+          first++;
+        }
+        continue;
+      }
       if (isOpenPlan(i) && isOpenPlan(j)) continue;
       // `sharedRuns` compares every edge of one ring with every edge of the other.
       chargeBoundaryReads(

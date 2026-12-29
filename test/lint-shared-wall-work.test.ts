@@ -7,7 +7,7 @@ import { sharedWall } from "./helpers/shared-wall.js";
 // label box tests, access edge reads, swing pairs and cells supplied to widest-path searches.
 const reads = { room: 0, perimeter: 0, floor: 0, label: 0, edge: 0, leaf: 0, cells: 0, grid: 0, hits: 0, boxes: 0 };
 
-// Follow queryBox into the real grid. Charge the cell range (or the sparse walk's
+// Follow queryBox and bucket visits. Count the cell range (or the sparse walk's
 // own read count) and every bucket entry, including repeats before de-duplication.
 vi.mock("../src/geometry/grid-index.js", async (original) => {
   const real = await original<typeof import("../src/geometry/grid-index.js")>();
@@ -26,6 +26,20 @@ vi.mock("../src/geometry/grid-index.js", async (original) => {
         } finally {
           this.counting = false;
         }
+      }
+      override forEachBucket(box: GridBox, visit: (bucket: readonly T[]) => void, pay?: (n: number) => void) {
+        if (!this.takesFallback(box)) reads.grid += this.rangeCells(box);
+        super.forEachBucket(
+          box,
+          (bucket) => {
+            reads.hits += bucket.length;
+            visit(bucket);
+          },
+          (n) => {
+            reads.grid += n;
+            pay?.(n);
+          },
+        );
       }
       override forEach(box: GridBox, visit: (item: T) => void, pay?: (n: number) => void) {
         if (!this.counting) return super.forEach(box, visit, pay);

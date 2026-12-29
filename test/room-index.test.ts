@@ -1,15 +1,30 @@
 /** Indexed room and opening queries against full scans in source order (RM9.688). */
-import { expect, it } from "vitest";
-import { countAnalysisSteps } from "../src/analysis-steps.js";
+import { expect, it, vi } from "vitest";
+import { countAnalysisSteps, countAnalysisWithin } from "../src/analysis-steps.js";
 import { onPerimeter, openingContact } from "../src/analyze/connector-facts.js";
 import { type AccessConnector, connectorConnection } from "../src/analyze/connectors.js";
 import { computeRoomClearances } from "../src/analyze/occupancy.js";
 import { nearby, roomsByConnector } from "../src/analyze/room-index.js";
 import { type RoomBox, roomBox } from "../src/analyze/rooms.js";
-import type { GridBox } from "../src/geometry/grid-index.js";
+import { currentSteps, MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
+import { type GridBox, GridIndex } from "../src/geometry/grid-index.js";
+import { RING_READS_PER_STEP } from "../src/geometry/polygon.js";
 import { lint } from "../src/lint.js";
+import { buildLintContext } from "../src/lint/context.js";
+import { boundaryNoWall } from "../src/lint/rules/enclosure.js";
+import { LINT_RULES } from "../src/lint/rules/index.js";
+import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
+import { lintStoreys } from "../src/lint/storeys.js";
 import { MODEL_RANGE_MM as limit } from "../src/num-format.js";
 import { resolvePlan } from "../src/resolve-full.js";
+import {
+  boundaryEntries,
+  firstSitesRed,
+  firstUnpaid,
+  Ledger,
+  observeGridIndex,
+  OVERLAP_BOXES,
+} from "./helpers/charge-order.js";
 import { rng } from "./helpers/order-shuffle.js";
 import { sharedWall } from "./helpers/shared-wall.js";
 
@@ -151,4 +166,112 @@ it("moves both leaf seeds onto the face when a counter blocks the centre", () =>
   expect(computeRoomClearances(rooms, furniture, doors, [], ir!.walls, 200)).toEqual([
     { roomId: "r", hasConnector: true, reachableClearAreaM2: 12.8, totalClearAreaM2: 12.8 },
   ]);
+});
+
+it("pays before insertion, dense walks and sparse key reads, with or without a caller's meter", () => {
+  const dense = { minX: 0, minY: 0, maxX: 1150, maxY: 150 };
+  const sparse = { ...dense, maxX: 100000 };
+  for (const caller of [true, false]) {
+    const ledger = new Ledger(currentSteps);
+    const restore = observeGridIndex(ledger.work, 1 / RING_READS_PER_STEP);
+    const visit = () => {
+      const near = nearby([...OVERLAP_BOXES]);
+      const narrow = near(dense);
+      return [narrow, near(sparse)];
+    };
+    try {
+      const result = caller ? withStepMeter(0, visit) : { value: visit() };
+      expect(result).toMatchObject({
+        value: [
+          [0, 1, 2],
+          [0, 1, 2],
+        ],
+      });
+    } finally {
+      restore();
+    }
+    expect(firstUnpaid(ledger.entries)).toBeUndefined();
+    expect(firstSitesRed(ledger.entries, ["insert", "walk"])).toEqual({ insert: "red", walk: "red" });
+    const seen = ledger.entries.flatMap((e) => ("work" in e ? [e.work] : []));
+    expect(seen).toContain("column keys");
+    expect(seen).toContain("column sort");
+    expect(seen).toContain("column");
+    expect(seen).toContain("rows");
+  }
+});
+
+it("a refused fill or walk never starts and does not borrow a fresh meter", () => {
+  const boxes = [...OVERLAP_BOXES];
+  const near = nearby(boxes);
+  const seen: string[] = [];
+  const restore = observeGridIndex((kind) => seen.push(kind));
+  try {
+    // One step buys the extent pass or the grid count, not the insert or walk.
+    expect(withStepMeter(MAX_EVAL_STEPS - 1, () => nearby(boxes))).toHaveProperty("signal");
+    expect(withStepMeter(MAX_EVAL_STEPS - 1, () => near(boxes[0]!))).toHaveProperty("signal");
+  } finally {
+    restore();
+  }
+  expect(seen).toEqual([]);
+});
+
+it("revisits a rejected prefix on a return to the start of the row", () => {
+  const { warnings, entries } = boundaryEntries(`plan "Return" {
+  units mm
+  for i in 0..4 { room at (2000*i,0) size 2000x2000 }
+  room at (0,2000) size 4000x2000
+}`);
+  // Three contacts across the row, then two with the rooms at its start.
+  expect(warnings).toBe(5);
+  expect(firstUnpaid(entries)).toBeUndefined();
+});
+
+it("charges the fill, walk, bucket and ordered result of a single-cell query", () => {
+  const point = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  // Extent, column + cell (36 + 16 reads), grid, walk (18), entry, result.
+  const whole = withStepMeter(0, () => nearby([point])(point));
+  expect(whole).toMatchObject({ value: [0], used: 1 + 4 + 1 + 2 + 1 + 1 });
+  const oneShort = withStepMeter(MAX_EVAL_STEPS - whole.used + 1, () => nearby([point])(point));
+  expect(oneShort).toHaveProperty("signal");
+});
+
+it("a refused standalone query discards partial hits and pays before scanning again", () => {
+  const boxes = [...OVERLAP_BOXES];
+  const near = nearby(boxes);
+  // Plant a refusal at the walk without filling an enormous grid.
+  const range = vi.spyOn(GridIndex.prototype, "rangeCells").mockReturnValueOnce(MAX_EVAL_STEPS * RING_READS_PER_STEP);
+  try {
+    expect(countAnalysisSteps(() => near(boxes[0]!))).toEqual({ steps: 1, value: [0, 1] });
+    expect(countAnalysisWithin(0, () => near(boxes[2]!))).toEqual({ steps: 1, stopped: true });
+    expect(near(boxes[2]!)).toEqual([2]);
+    expect(range).toHaveBeenCalledTimes(1);
+  } finally {
+    range.mockRestore();
+  }
+});
+
+it("the paid boundary scan skips a receding prefix", () => {
+  let previous = 0;
+  for (const n of [50, 100, 200, 400]) {
+    const { ir, levels } = resolvePlan(sharedWall(n, 900, true));
+    expect(ir).not.toBeNull();
+    const storey = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm)[0]!;
+    const ctx = buildLintContext(storey.ir, DEFAULT_RULESET, LINT_RULES, storey.building);
+    expect(ctx.rooms).toHaveLength(n);
+    let reads = 0;
+    for (const box of ctx.roomRects.values()) {
+      const x = box.x;
+      Object.defineProperty(box, "x", {
+        get() {
+          reads++;
+          return x;
+        },
+      });
+    }
+    // Open-plan neighbours have no warning, so only the broad phase reads the boxes.
+    expect(boundaryNoWall.check(ctx)).toEqual([]);
+    expect(reads).toBeGreaterThan(n);
+    if (previous) expect(reads).toBeLessThanOrEqual(2.3 * previous);
+    previous = reads;
+  }
 });
