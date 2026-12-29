@@ -4,8 +4,8 @@
  * `test/viewer-*.test.ts`; these cases drive the page the Worker serves, through its own handshake.
  */
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { expect, type Locator, test } from "@playwright/test";
-import { SOURCE_CAP_BYTES } from "../src/limits.js";
 import { callTool, type Host, openHost, payloadOf } from "./host.js";
 
 const sha = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
@@ -204,8 +204,11 @@ test("errors and manual saves wrap in a 320 px card without changing copied text
     expect(right).toBeLessThanOrEqual(viewport - 12);
   };
 
+  const contract = JSON.parse(readFileSync(new URL("../http-contract.openapi.json", import.meta.url), "utf8"));
+  const cap = contract["x-archlang-limits"].SOURCE_CAP_BYTES.value as number;
   const prefix = PLAN + "#é  ";
-  const source = prefix + "x".repeat(SOURCE_CAP_BYTES - Buffer.byteLength(prefix) - 1) + "\n";
+  const source = prefix + "x".repeat(cap - Buffer.byteLength(prefix) - 1) + "\n";
+  expect(Buffer.byteLength(source)).toBe(cap);
   expect((await h.show({ source })).ok).toBe(true);
   await h.viewer.getByRole("button", { name: "Show .arch original to save by hand" }).click();
   await expectWrapped(h.viewer.locator("#manual-text"), source);
