@@ -203,6 +203,69 @@ See `src/format.ts` (`formatPlan`), `src/describe-full.ts` (`describe`),
 [test/plan-json-roundtrip-law.test.ts](test/plan-json-roundtrip-law.test.ts#L21).
 These differences are reported separately to retain the strict byte result.
 
+### J2 · P2 · The JSON reader silently discards typed fields it cannot use
+
+Run `node --import tsx report/json-fields.mjs`. These are **edited JSON**
+tests. Export each input with `planToJson`, add the indicated fields to
+row 0, then run `planJsonToArch` and `compile - --from-json -o -`. Each
+edit produces `diagnostics:[]`, exit 0, empty stderr, and byte-identical
+source to the unedited import.
+
+| Complete .arch input | Add to the row | Actual line after import |
+| --- | --- | --- |
+| `plan "P" { wall id=w exterior thickness 100 { (0,0) (3000,0) } opening id=o at (1000,0) width 800 }` | `openings[0]` gets `{"hinge":"left","swing":"out"}` | `opening id=o at (1000,0) width 800 wall exterior` |
+| `plan "P" { wall id=w exterior thickness 100 { (0,0) (3000,0) } window id=v at (1000,0) width 800 }` | `openings[0]` gets `{"swing":"in"}` | `window id=v at (1000,0) width 800 wall exterior` |
+| `plan "P" { furniture id=f bed at (0,0) }` | `furniture[0]` gets `{"anchor":"top-left","flush":true}` | `furniture id=f bed at (0,0) size 1500x2000` |
+| `plan "P" { wall id=w exterior thickness 100 { (0,0) (3000,0) } }` | `walls[0]` gets `{"material":"poche","material_angle":30,"material_scale":2}` | `wall id=w exterior thickness 100 { (0,0) (3000,0) }` |
+
+[W_JSON_IGNORED_FIELD](docs/error-codes.md#L5534) says “The field has
+the right type, but the drawing does not use it” and “A window or cased
+opening does not use door fields.” Name the unused keys by path or reject
+the combination. A bed has no room to anchor to here, and the default
+material suppresses both hatch arguments. The reverse export already
+reports `poche hatch`.
+
+`src/plan-json/from-json.ts` (`validateOpening`, `validateFurniture`,
+`validateWall`) accepts these values without recording their suppression
+in `src/plan-json/emit.ts` (`emitOpening`, `emitFurniture`, `emitRows`).
+Grouped as one reader gap. Related to **completed RM9.636**. Its current
+checks cover other ignored fields, including `door_kind`, `open` and
+`slide`. RM9.548 covers unknown keys. No separate open card found.
+
+### M1 · P2 · In-place Markdown reports success with zero blocks on CR input
+
+Run `node --import tsx report/writes.mjs`, which invokes
+`md <temp>.md --in-place --json` twice on isolated files. First failing
+Markdown file, written as a JSON string to specify exact line endings, with
+the complete `.arch` between the fences:
+
+```json
+"~~~arch\rplan \"P\" {\r# start\rcolumn id=c at (100,200) size 300x300\r\r# end\r}\r~~~"
+```
+
+Output includes `"blocks":0,"changed":false`, exit 0. No image or fold.
+With LF the same single pair of fences produces the image and the fold.
+[CLI reference](docs/cli-reference.md#L218) says “each block stays, folded,
+under its image”. There is one opening fence and one matching close.
+[CommonMark line endings](https://spec.commonmark.org/0.31.2/#line-ending)
+include a single carriage return. `src/cli/commands-render.ts` (`mdInPlace`)
+normalizes CRLF only and `src/markdown.ts` (`extractArchBlocks`) splits on
+LF. No matching card. RM9.708 covers `finish` and RM9.750 undecodable bytes.
+
+## Rewrite matrix
+
+`node --import tsx report/writes.mjs` runs 12 paths × 4 line-ending styles
+× 3 indents (none, two spaces, tab) × 2 file endings, always on fresh temporary
+copies. The 288 rows are command/input pairs. Six fail, all M1. Every command
+exits 0. Both `fmt --write` and `repair -o` add the missing final break on
+12/24 inputs each, consistent with a whole-file reprint. No foreign line
+ending in the homogeneous files. No duplicate marker, lost marker or missing
+gap before `# end`. Both `finish` stages, ordinary `fix`, inline, extract,
+relative-room, `reroll --write`, `transform --scale 2` and `edit` all produce
+changes. The latter two match the independently substituted strings exactly.
+The script checks SVG equality for formatting, refactoring and rerolling,
+and a second pass for formatting and Markdown.
+
 ## Corpus and generated sweep
 
 Run `node report/sweep.mjs --list`. Seed `0x3700abcd`, fixed path order from
