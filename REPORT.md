@@ -2,7 +2,7 @@
 
 Tested the production build of `f405442b7e857c0c6115d27964a78286b5cf5f1a` on Linux with Node 24.22.3. Only this report and its reproducers change.
 
-**Checkpoint · 10 authored plans exercised, 6 affected, 6 distinct findings.** Count each starting plan once across engines, edits and repeat visits. Match by failure and trigger against [cards.md](docs/plans/product-roadmap/cards.md) before ranking. P1 means lost work or wrong deliverable, P2 a broken operation with recovery, P3 a local presentation or interaction defect.
+**Checkpoint · 11 authored plans exercised, 7 affected, 8 distinct findings.** Count each starting plan once across engines, edits and repeat visits. Match by failure and trigger against [cards.md](docs/plans/product-roadmap/cards.md) before ranking. P1 means lost work or wrong deliverable, P2 a broken operation with recovery, P3 a local presentation or interaction defect.
 
 ## Replay
 
@@ -127,6 +127,26 @@ Expected page width ≤390 and ≤640 respectively. [Layout](playground/README.m
 
 **Card check** · No switcher overflow match. RM9.445 is about the room card, RM9.720 about finding PNG. RM9.240(11) asks for device coverage.
 
+### F07 · P2 · Show source from 3D loses the selection on CRLF links
+
+[Run](report/inspect.mjs) `node report/inspect.mjs` on Chromium or WebKit. Open directly in 3D without the editor, Inspect → choose room a → Show source. The script runs this same text with LF and CRLF, each in a fresh context. [CRLF result](report/crlf.png).
+
+```arch
+plan "J" {
+  wall exterior thickness 150 { (0,0) (3000,0) }
+  room id=a at (0,0) size 3000x2000
+}
+```
+
+```text
+LF   [ true, 'room id=a at (0,0) size 3000x2000', '  room id=a at (0,0) size 3000x2000' ]
+CRLF [ false, '', 'plan "J" {' ]
+```
+
+The three fields are editor focus, selection and active line. Expected the same line 3 selection in both. Counting characters gives [64,97) in CRLF and [62,95) in the editor after two CRs are removed. [The position mapping contract](playground/src/mark-span.ts#L126) says “Source opens on LF text even when a shared drawing was made from CRLF.” [inspectionDock.source](playground/src/inspect3d.ts#L228) hands the original text and range to the [3D source callback](playground/src/main.ts#L1543), which requires literal equality with the new editor document before calling `selectRange`. The [2D handler](playground/src/edit-mode.ts#L274) maps line endings with `spanInText`.
+
+**Card check** · No match. RM9.664a and RM9.708 concern rewriting source. This failure occurs without editing. Firefox could not create a WebGL context for this comparison.
+
 ### F05 · P3 · Output tabs do not move focus with the arrow keys
 
 [Run](report/keys.mjs) `node report/keys.mjs` on all three engines. Use this same minimal file for F05 and F06.
@@ -155,6 +175,25 @@ Expected Right to focus 3D and Tab to leave the tablist. The [WAI-ARIA tabs patt
 Expected width and height ≥44 CSS px per [Layout](playground/README.md#L101), so 22 px of height are missing. [createSharedNotice](playground/src/shared-notice.ts#L81) uses `.shared-notice-dismiss`. [panels.css](playground/src/styles/panels.css#L281) pads it by 3 px vertically and raises the narrow text size without a target minimum. The [existing size check](playground/e2e/layout.spec.ts#L225) includes the separate status dismiss button.
 
 **Card check** · No match for the shared notice. RM9.522's narrow-screen issue concerns 3D warnings.
+
+### F08 · P3 · Inspect is enabled when 3D has refused the plan
+
+[Run](report/inspect.mjs) `node report/inspect.mjs` on any of the three engines. The first case is the wall-free file below, opened in 3D. Click Inspect. [Screenshot](report/refused.png).
+
+```arch
+plan "A" {
+  room id=a at (0,0) size 3000x2000
+}
+```
+
+```text
+refused No 3D preview: The plan has no walls, so there is nothing to raise. Inspect visible true enabled true
+Inspect expanded false panel visible false
+```
+
+Expected zero actionable inspection buttons while there is no model. [ARIA button guidance](https://www.w3.org/WAI/ARIA/apg/patterns/button/) says “When the action associated with a button is unavailable, the button has aria-disabled set to true.” [refuse](playground/src/preview3d.ts#L686) unbinds the dock and hides the other model tools. [inspectionDock.bind and open](playground/src/inspect3d.ts#L192) leave the launcher enabled but return immediately without a binding. Refusing the wall-free model is expected.
+
+**Card check** · No match. RM9.353 addresses inspection UX broadly, RM9.522 deals with warnings obscuring controls.
 
 ## Additional observations
 
