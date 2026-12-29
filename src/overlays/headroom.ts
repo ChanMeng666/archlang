@@ -71,7 +71,7 @@ import { isOpenAirForHeadroom } from "../analyze/room-kind-checks.js";
 import { ceilingOf } from "../ir/side-table-reads.js";
 import { pushAll } from "../many.js";
 import { fmtMessage } from "../num-format.js";
-import { clearWingFront, simpleWingWalls, wingFloor, type WingFront } from "../geometry/wing-ridge.js";
+import { clearWingFront, simpleWingWalls, wingFloor, type WingFloor, type WingFront } from "../geometry/wing-ridge.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { arcExtremes, arcSteps } from "../geometry/arc.js";
 import { arcFromPrimitive } from "../geometry/arc-primitive.js";
@@ -339,11 +339,12 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
         // after the room fallback, so a gap cannot swallow a short indoor end.
         const candidate = pieces && ridge.front;
         let front: WingFront | undefined;
-        if (candidate) {
+        if (candidate && extensions.prove(() => crossesFront(candidate.spans, candidate.faces))) {
           simple ??= extensions.prove(() => simpleWingWalls(ir.walls));
           const axis = ridge.a.x === ridge.b.x ? "y" : "x";
           const at = axis === "x" ? ridge.a.y : ridge.a.x;
-          if (simple && extensions.prove(() => clearWingFront(ir.walls, axis, at, candidate))) front = candidate;
+          if (simple && extensions.prove(() => clearWingFront(ir.walls, axis, at, candidate.faces)))
+            front = candidate.faces;
         }
         const drawn: SceneNode[] = [];
         for (let [a, b] of pieces ?? [[{ ...ridge.a }, { ...ridge.b }] as [Point, Point]]) {
@@ -707,22 +708,24 @@ function ridgesOf(ir: ResolvedPlan, joined: ReturnType<typeof roofValleys>["surf
 
 type SurfacesOn = (storey: number) => ReturnType<typeof roofValleys>["surfaces"];
 interface PageRidge extends Ridge {
-  front?: WingFront;
+  front?: { faces: WingFront; spans: RoomRun[] };
   /** Room runs before a wing extension changed the endpoints of this stroke. */
   rooms?: Ridge[];
 }
 
 type Run = [number, number];
+type RoomRun = [lo: number, hi: number, room: number, edge: boolean];
 interface AtticRidge {
   along: "x" | "y";
   at: number;
-  spans: Run[];
+  spans: RoomRun[];
   additions?: Run[];
   front?: WingFront;
-  onEdge?: boolean;
 }
-interface Extension extends AtticRidge {
+interface Extension extends WingFloor {
   roof: RRoof;
+  along: "x" | "y";
+  at: number;
 }
 
 /**
@@ -840,9 +843,9 @@ function carriedRidges(
       const ax = along === "x" ? 0 : 1;
       const lo = Math.max(Math.min(a[along], b[along]), box[ax]!);
       const hi = Math.min(Math.max(a[along], b[along]), box[ax + 2]!);
-      const keep = (a: number, b: number): void => {
+      const keep = (a: number, b: number, edge = false): void => {
         const [u, v] = [Math.max(a, lo), Math.min(b, hi)];
-        if (v > u) held.spans.push([u, v]);
+        if (v > u) held.spans.push([u, v, k, edge]);
       };
       const cuts: number[] = [];
       ring.forEach((p, i) => {
@@ -851,8 +854,7 @@ function carriedRidges(
         if (p[across] === at && q[across] === at && takeEdge()) {
           // Either side of a room edge must keep the same stroke, even when
           // the half-open crossing below would also have contributed it.
-          held.onEdge = true;
-          keep(Math.min(p[along], q[along]), Math.max(p[along], q[along]));
+          keep(Math.min(p[along], q[along]), Math.max(p[along], q[along]), true);
         } else if (p[across] > at !== q[across] > at)
           cuts.push(p[along] + ((at - p[across]) * (q[along] - p[along])) / (q[across] - p[across]));
       });
@@ -863,12 +865,8 @@ function carriedRidges(
   for (const { roof, along, at, spans, front } of extensions) {
     if (!spans.length) continue;
     const held: AtticRidge = by.get(roof) ?? { along, at, spans: [] };
-    // A single room crossing must straddle both faces. Separate rooms on
-    // opposite sides and links between two main roofs prove no overrun.
-    if (front && !held.onEdge && !held.additions && held.spans.length === 1) {
-      const [a, b] = held.spans[0]!;
-      if (a < Math.min(front.inner, front.outer) && b > Math.max(front.inner, front.outer)) held.front = front;
-    } else held.front = undefined;
+    // A link between two main roofs has no exposed end.
+    held.front = held.additions ? undefined : front;
     held.additions ??= [];
     pushAll(held.additions, spans);
     by.set(roof, held);
@@ -887,7 +885,7 @@ function carriedRidges(
     let i = 0;
     for (const run of unionRuns([...rooms, ...additions])) {
       const ridge = line(run);
-      if (front) ridge.front = front;
+      if (front && run[0] < front.inner && run[1] > front.inner) ridge.front = { faces: front, spans };
       const first = i;
       while (i < rooms.length && rooms[i]![0] <= run[1]) i++;
       if (first < i && (rooms[first]![0] !== run[0] || rooms[first]![1] !== run[1]))
@@ -898,13 +896,43 @@ function carriedRidges(
   return out;
 }
 
-function unionRuns(spans: Run[]): Run[] {
+/** Only one room may run outward past the inner face. Its pieces, already
+ * sorted by unionRuns, can meet at a carrier seam, even on the face itself.
+ * Count disconnected parts separately and never bridge a gap or room edge.
+ */
+function crossesFront(spans: RoomRun[], { inner, outer }: WingFront): boolean {
+  chargeSteps(2 * spans.length);
+  const reaches = (a: number, b: number): boolean => (outer < inner ? a < inner : b > inner);
+  let room: number | undefined;
+  for (const [a, b, k, edge] of spans) {
+    if (!reaches(a, b)) continue;
+    if (edge || (room !== undefined && room !== k)) return false;
+    room = k;
+  }
+  if (room === undefined) return false;
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const [a, b, k] of spans) {
+    if (k !== room) continue;
+    if (a > hi) {
+      if (reaches(lo, hi)) {
+        if (reaches(a, b)) return false;
+        break; // All later runs lie on the indoor side.
+      }
+      lo = a;
+    }
+    hi = Math.max(hi, b);
+  }
+  return lo < Math.min(inner, outer) && hi > Math.max(inner, outer);
+}
+
+function unionRuns(spans: (Run | RoomRun)[]): Run[] {
   spans.sort((p, q) => p[0] - q[0]);
   const joined: Run[] = [];
   for (const s of spans) {
     const last = joined[joined.length - 1];
     if (last && s[0] <= last[1]) last[1] = Math.max(last[1], s[1]);
-    else joined.push([...s]);
+    else joined.push([s[0], s[1]]);
   }
   return joined.filter(([u, v]) => v - u >= 0.01);
 }

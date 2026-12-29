@@ -83,6 +83,28 @@ it("checks the whole outward ray for contact with standing wall bands", () => {
   expect(withWall("wall partition thickness 200 { (1000,2000) arc (3000,2000) radius 1800 }")).toEqual([[4150, 5500]]);
 });
 
+it.each(TURNS)("ignores an indoor room boundary and joins one room across two roof patches, %s", (_, turn) => {
+  expect(runs(plan(box, room(3500, 4800) + "\n" + room(4800)), turn)).toEqual([[4150, 5500]]);
+  const overBoth = ring("(0,4000) (3000,4000) (3000,-1000) (6000,-1000) (6000,4000) (10000,4000) (10000,9000) (0,9000)");
+  // The area label can break the stroke, depending on the orientation.
+  const pieces = runs(plan(overBoth, room(-1500)), turn);
+  expect(pieces[0]![0]).toBe(-850);
+  expect(pieces.at(-1)![1]).toBe(5500);
+});
+
+it("distinguishes a roof seam at the face from two rooms or a second outward run", () => {
+  const seam = ring("(0,2850) (10000,2850) (10000,9000) (0,9000)");
+  expect(runs(plan(seam, room(2600)))).toEqual([[3000, 5500]]);
+  expect(runs(plan(box, room(3500, 4150) + "\n" + room(4150)))).toEqual([[3500, 5500]]);
+  expect(runs(plan(box, room(4800) + "\n" + room(3500, 4800)))).toEqual([[4150, 5500]]);
+  const split =
+    'room polygon (0,3100) (10000,3100) (10000,3300) (2000,3300) (2000,3500) (10000,3500) (10000,9000) (0,9000) label "" uses living';
+  expect(runs(plan(box, split))).toEqual([
+    [3100, 3300],
+    [3500, 5500],
+  ]);
+});
+
 it.each(TURNS)("preserves a separate room, a room edge and a split section, %s", (_, turn) => {
   expect(runs(plan(box, room(3500, 4000) + "\n" + room(4000)), turn)).toEqual([[3500, 5500]]);
   expect(runs(plan(box, room().replaceAll("10000", "4500")), turn)).toEqual([[3500, 5500]]);
