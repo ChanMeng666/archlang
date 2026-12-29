@@ -141,12 +141,14 @@ export async function openHost(
         page.evaluate(([m, p]) => (window as unknown as HostWindow).notify(m, p), [method, params] as const);
       await notify("ui/notifications/tool-input", { arguments: sent });
       await notify("ui/notifications/tool-result", result);
-      if (typeof args.source === "string") {
+      // A failed compile shows its diagnostics directly and never asks the host for lint.
+      const payload = payloadOf(result);
+      if (typeof args.source === "string" && payload.ok) {
         const lint = await asked("tools/call");
         const p = lint.params as { name: string; arguments: Record<string, unknown> };
         await answer(lint.id, await callTool(p.name, p.arguments));
       }
-      return payloadOf(result);
+      return payload;
     },
   };
 }

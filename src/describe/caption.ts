@@ -48,7 +48,9 @@ export function captionBasis(ir: ResolvedPlan): CaptionAreaBasis {
     if (!segments.length || remaining < 0) break;
     if (
       roomEdges(r).every(
-        (edge) => largestPerimeterGapEdges([edge], edge.t === "arc" ? segments : straight, VERTEX_EPS) <= VERTEX_EPS,
+        (edge) =>
+          largestPerimeterGapEdges([edge], edge.t === "arc" ? segments : straight, VERTEX_EPS, "centreline") <=
+          VERTEX_EPS,
       )
     ) {
       walled.add(r.id);

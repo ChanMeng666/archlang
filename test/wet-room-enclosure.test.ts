@@ -1,0 +1,225 @@
+/** Wet-room enclosure at straight and curved faces, joined corners and free ends. */
+
+import { describe as suite, expect, it } from "vitest";
+import { compile, describe, lint } from "../src/index.js";
+import { edgeWallCover } from "../src/analyze/edge-cover.js";
+import { arcFromChord } from "../src/geometry/arc.js";
+import { mergedLength } from "../src/geometry/rect.js";
+
+const plan = (body: string) => `plan "Bath" {
+  ${body}
+}`;
+
+function gaps(src: string, tolMm?: number) {
+  expect(compile(src).errors).toEqual([]);
+  const diagnostics = lint(src, tolMm === undefined ? {} : { ruleset: { tolMm } });
+  expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  return diagnostics.filter((d) => d.code === "W_ROOM_NOT_ENCLOSED").map((d) => d.message.match(/~\d+ mm/)?.[0]);
+}
+
+const BAY = "wall exterior thickness 300 { (0,0) arc (4000,0) radius 2000 cw (4000,3000) (0,3000) close }";
+const RECT = "room id=a at (0,0) size 4000x3000 uses bath";
+const FACE = "room at (300,300) size 3400x2400 uses bath";
+const SHELL = "wall exterior thickness 600 { (0,0) (4000,0) (4000,3000) (0,3000) close }";
+
+suite("wet-room enclosure at a chord or a wall face", () => {
+  it.each([
+    ["rectangle with an adjacent bay", `${RECT}\n  room id=b polygon (0,0) arc (4000,0) radius 2000 cw`],
+    ["straight polygon", "room polygon (0,0) (4000,0) (4000,3000) (0,3000) uses bath"],
+    ["arc with a straight return", "room polygon (0,0) arc (4000,0) radius 2000 cw uses bath"],
+  ])("%s needs a straight partition across the chord", (_name, room) => {
+    const body = `${BAY}\n  ${room}`;
+    // The inner diameter is 4000 - 2 × 150. Only the ends are inside the wall.
+    expect(gaps(plan(body))).toEqual(["~3700 mm"]);
+    const partition = "wall partition thickness 100 { (0,0) (4000,0) }";
+    expect(gaps(plan(`${body}\n  ${partition}`))).toEqual([]);
+  });
+
+  it("keeps the straight legs of a mixed wall and counts just the missing chord length", () => {
+    const src = plan(`${BAY}
+  wall partition thickness 100 { (0,0) (3500,0) }
+  ${RECT}`);
+    expect(gaps(src)).toEqual(["~350 mm"]);
+  });
+
+  it("counts a 600 mm wall at its face without changing the caption's area basis", () => {
+    const src = plan(`${SHELL}\n  ${FACE}`);
+    expect(gaps(src)).toEqual([]);
+    expect(gaps(src, 0)).toEqual([]);
+    expect(describe(src, { captionAreaBasis: true }).caption).toContain("8.16 m² on room outlines total");
+    expect(gaps(src.replace("thickness 600", "thickness 598"))).toEqual(["~3400 mm"]);
+  });
+
+  it("keeps the centreline tolerance for thin walls and applies thickness per segment", () => {
+    const src = plan(`wall exterior thickness 600 { (4000,0) (4000,3000) (0,3000) (0,0) }
+  wall partition thickness 100 { (0,100) (4000,100) }
+  ${FACE}`);
+    expect(gaps(src)).toEqual([]);
+    expect(gaps(src, 199)).toEqual(["~3400 mm"]);
+  });
+
+  it("sums two gaps on the face without extending either wall end or closing a 301 mm gap", () => {
+    const src = plan(`wall exterior thickness 600 { (1000,0) (0,0) (0,3000) (4000,3000) (4000,0) (3000,0) }
+  wall partition thickness 600 { (1150,0) (2850,0) }
+  ${FACE}`);
+    expect(gaps(src)).toEqual([]);
+    expect(gaps(src.replace("2850", "2851"))).toEqual([]); // 299 mm
+    expect(gaps(src.replace("2850", "2849"))).toEqual(["~301 mm"]);
+  });
+
+  it("measures a sloping wall perpendicular to its line, including the face", () => {
+    // (180,-240) is a 300 mm normal to (4000,3000).
+    const src = plan(`wall partition thickness 600 { (180,-240) (4180,2760) }
+  wall partition thickness 100 { (4000,3000) (4000,6000) (0,3000) (0,0) }
+  room polygon (0,0) (4000,3000) (4000,6000) (0,3000) uses wc`);
+    expect(gaps(src)).toEqual([]);
+    expect(gaps(src.replace("600 {", "598 {"))).toEqual(["~5000 mm"]);
+  });
+
+  it("keeps a real gap across a redundant first vertex, but measures different sides separately", () => {
+    const side = "room polygon (2000,300) (3700,300) (3700,2700) (300,2700) (300,300) uses bath";
+    const gap = "wall partition thickness 600 { (1750,0) (0,0) (0,3000) (4000,3000) (4000,0) (2250,0) }";
+    expect(gaps(plan(`${gap}\n  ${side}`))).toEqual(["~500 mm"]);
+    const curved = side.replace("(300,2700)", "arc (300,2700) radius 1700 cw");
+    const arc = "wall partition thickness 100 { (3700,2700) arc (300,2700) radius 1700 cw }";
+    expect(gaps(plan(`${gap}\n  ${arc}\n  ${curved}`))).toEqual(["~500 mm"]);
+    const corner = "wall partition thickness 600 { (550,0) (4000,0) (4000,3000) (0,3000) (0,550) }";
+    expect(gaps(plan(`${corner}\n  ${side}`))).toEqual([]);
+  });
+
+  it("checks both the curved face and the straight return of a half disc", () => {
+    const src = plan(`wall exterior thickness 600 { (4300,0) arc (-300,0) radius 2300 ccw }
+  wall partition thickness 600 { (0,300) (4000,300) }
+  room polygon (0,0) arc (4000,0) radius 2000 cw uses bath`);
+    expect(gaps(src)).toEqual([]);
+    expect(gaps(src.replace("exterior thickness 600", "exterior thickness 598"))).toEqual(["~6283 mm"]);
+    expect(gaps(src.replace("partition thickness 600", "partition thickness 598"))).toEqual(["~4000 mm"]);
+    // Offset the arc's centre by 100 mm. At the crown the inner face is now 100 mm clear.
+    expect(gaps(src.replace("(4300,0) arc (-300,0)", "(4300,-100) arc (-300,-100)"))).toEqual(["~6283 mm"]);
+  });
+
+  it("keeps the rotated and mirrored open edges on their own storey", () => {
+    const src = plan(`component Bay() {
+    ${BAY}
+    ${RECT}
+  }
+  level 0 {
+    place Bay() as a at (0,0) mirror x
+    wall partition thickness 100 { (0,0) (-4000,0) }
+  }
+  level 1 { place Bay() as b at (0,0) rotate 90 }`);
+    expect(gaps(src)).toEqual(["~3700 mm"]);
+    expect(lint(src).find((d) => d.code === "W_ROOM_NOT_ENCLOSED")?.level).toBe(1);
+  });
+});
+
+const rotations = [0, 90, 180, 270];
+const transforms = rotations.flatMap((r) => [`rotate ${r}`, `rotate ${r} mirror x`]);
+
+function placed(body: string, transform: string) {
+  return plan(`component Bath() {
+    ${body}
+  }
+  place Bath() as a at (10000,10000) ${transform}`);
+}
+
+suite("wet-room corners in both wall directions", () => {
+  const l = "(0,0) (6000,0) (6000,3000) (3000,3000) (3000,6000) (0,6000)";
+  const u = "(0,0) (8000,0) (8000,6000) (5000,6000) (5000,2500) (3000,2500) (3000,6000) (0,6000)";
+  const bath = "room polygon (360,360) (5640,360) (5640,2640) (2640,2640) (2640,5640) (360,5640) uses bath";
+  const notch =
+    "room polygon (180,180) (7820,180) (7820,5820) (5180,5820) (5180,2320) (2820,2320) (2820,5820) (180,5820) uses bath";
+  const reverse = (points: string) => points.split(" ").reverse().join(" ");
+  it.each(transforms)("slices the mitre at the room edge and reads every end under %s", (transform) => {
+    const straight = "(3000,0) (0,0) (0,3000) (4000,3000) (4000,0) (3600,0)";
+    const slant = `(2000,-1000) ${straight}`;
+    const withPartition = "room polygon (360,360) (5640,360) (5640,2640) (2640,2640) (2640,2950) (360,2950) uses bath";
+    for (const backwards of [false, true]) {
+      const run = (points: string) => (backwards ? reverse(points) : points);
+      const skew = `wall exterior thickness 300 { ${run(slant)} }`;
+      // The room crosses the centreline. The return covers 150 sqrt(2) of 600 mm.
+      expect(gaps(placed(`${skew}\n${RECT}`, transform))).toEqual(["~388 mm"]);
+      const shell = `wall exterior thickness 720 { ${run(l)} close }`;
+      const partition = `wall partition thickness 100 { ${run("(0,3000) (3000,3000)")} }`;
+      for (const first of [false, true]) {
+        const pair = (a: string, b: string) => (first ? `${a}\n${b}` : `${b}\n${a}`);
+        expect(gaps(placed(`${pair(shell, partition)}\n${withPartition}`, transform))).toEqual([]);
+        const turn = `wall exterior thickness 300 { ${run("(2000,-1000) (3000,0)")} }`;
+        const rest = `wall exterior thickness 300 { ${run(straight)} }`;
+        expect(gaps(placed(`${pair(turn, rest)}\n${RECT}`, transform))).toEqual(["~388 mm"]);
+      }
+    }
+  });
+
+  it.each(transforms)("counts only the joined ends under %s", (transform) => {
+    for (const backwards of [false, true]) {
+      const run = (points: string) => (backwards ? reverse(points) : points);
+      const check = (body: string) => gaps(placed(body, transform));
+      expect(check(`wall exterior thickness 720 { ${run(l)} close }\n${bath}`)).toEqual([]);
+      // Each end of the notch contributes 180 mm.
+      expect(check(`wall exterior thickness 360 { ${run(u)} close }\n${notch}`)).toEqual([]);
+      // The 200 mm horizontal wall meets the face of the 1200 mm return 600 mm past its end.
+      const side = "(3000,3000) (3000,6000)";
+      const mixed = `wall partition thickness 200 { ${run("(0,6000) (0,0) (6000,0) (6000,3000) (3000,3000)")} }
+        wall partition thickness 1200 { ${backwards ? side : reverse(side)} }
+        wall partition thickness 200 { (0,6000) (3000,6000) }
+        room polygon (100,100) (5900,100) (5900,2900) (2400,2900) (2400,5900) (100,5900) uses bath`;
+      expect(check(mixed)).toEqual([]);
+      const open = run("(1250,0) (0,0) (0,6000) (3000,6000) (3000,3000) (6000,3000) (6000,0) (2750,0)");
+      expect(check(`wall exterior thickness 720 { ${open} }\n${bath}`)).toEqual(["~1500 mm"]);
+    }
+  });
+});
+
+suite("a straight room edge crossing an arc wall", () => {
+  it.each(transforms)("clips both faces of a shallow or deep wall under %s", (transform) => {
+    for (const backwards of [false, true]) {
+      const wall = backwards
+        ? "wall exterior thickness 300 { (4000,0) arc (0,0) radius 20000 ccw (0,3000) (4000,3000) close }"
+        : BAY.replace("2000 cw", "20000 cw");
+      const src = placed(`${wall}\n${RECT}`, transform);
+      expect(gaps(src)).toEqual([]);
+      // The chord meets the inner circle at ±sqrt(2000² - 2 × 10000 × 150 + 150²).
+      expect(gaps(src.replace("radius 20000", "radius 10000"))).toEqual(["~2022 mm"]);
+      expect(gaps(src.replace("radius 20000", "radius 2000"))).toEqual(["~3700 mm"]);
+    }
+  });
+
+  it("counts a shallow arc on a straight polygon side and on the return of a curved room", () => {
+    const wall = BAY.replace("2000 cw", "20000 cw");
+    expect(gaps(plan(`${wall}\nroom polygon (0,0) (4000,0) (4000,3000) (0,3000) uses bath`))).toEqual([]);
+    expect(gaps(plan(`${wall}\nroom polygon (0,0) arc (4000,0) radius 20000 cw uses bath`))).toEqual([]);
+  });
+
+  it("keeps an exact 300 mm opening quiet on an arc chord", () => {
+    // Half-gap squared = 1500² - 150 × (2R - 150). R = 7500 gives 150² exactly.
+    const src = plan(`wall exterior thickness 300 { (0,0) arc (3000,0) radius 7500 cw (3000,3000) (0,3000) close }
+      room at (0,0) size 3000x3000 uses bath`);
+    expect(gaps(src)).toEqual([]);
+    expect(gaps(src.replace("7500", "7499"))).toEqual(["~302 mm"]);
+  });
+
+  it("keeps both radial ends of a sloping diameter", () => {
+    const a = { x: 0, y: 0 };
+    const b = { x: 1400, y: 4800 };
+    for (const dir of ["cw", "ccw"] as const) {
+      const arc = arcFromChord(a, b, 2500, dir, false)!;
+      expect(mergedLength(edgeWallCover(a, b, [{ a, b, arc, thickness: 300 }], 200))).toBeCloseTo(300, 8);
+    }
+  });
+
+  it("clips to the sweep, including its radial ends, without borrowing centreline tolerance", () => {
+    const a = { x: 2000, y: 0 };
+    const b = { x: 0, y: 2000 };
+    const covered = (y: number, major: boolean) => {
+      const arc = arcFromChord(a, b, 2000, major ? "ccw" : "cw", major)!;
+      return mergedLength(edgeWallCover({ x: -3000, y }, { x: 3000, y }, [{ a, b, thickness: 300, arc }], 200));
+    };
+    expect(covered(0, false)).toBeCloseTo(300, 8);
+    expect(covered(-1, false)).toBe(0);
+    expect(covered(2150, false)).toBeCloseTo(0, 8);
+    expect(covered(2000, false)).toBeCloseTo(Math.sqrt(2150 ** 2 - 2000 ** 2), 8);
+    expect(covered(2000, true)).toBeCloseTo(Math.sqrt(2150 ** 2 - 2000 ** 2), 8);
+    expect(covered(-1, true)).toBeCloseTo(2 * (Math.sqrt(2150 ** 2 - 1) - Math.sqrt(1850 ** 2 - 1)), 8);
+  });
+});

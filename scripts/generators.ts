@@ -35,6 +35,7 @@ export const GENERATORS: readonly {
       "editors/archlang.tmLanguage.json",
       "playground/src/arch-language.js",
       "docs-site/.vitepress/theme/arch-highlight.js",
+      "src/grammar/fixture-names.ts",
     ],
   },
   {

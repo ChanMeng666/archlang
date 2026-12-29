@@ -197,13 +197,13 @@ interface BodyScope {
 }
 
 /**
- * A fixed statement word the body-statement parser dispatches on (AF4): how it is read, and in which
- * scopes it begins a statement of its own. In any other scope `read` refuses it where it stands (a
- * `level` in a block, a `keep` in a component), so a parse error's `expected` leaves it out there.
+ * A fixed statement word the body-statement parser dispatches on (AF4): how it is read, and whether
+ * it can begin a statement inside a block. Otherwise `read` refuses it where it stands,
+ * as for `level`, so a parse error's `expected` leaves it out there.
  */
 interface BodyForm {
   read(start: number, t: Token, components: Map<string, ComponentDef>, selfName?: string): Statement;
-  opens(scope: BodyScope): boolean;
+  opens: boolean;
 }
 
 /**
@@ -259,6 +259,9 @@ function expectedFields(e: Expected | undefined): Pick<Diagnostic, "expected" | 
 
 /** What a `theme` or `style` key takes when its key is unknown (AF4). */
 const KEY_VALUE = [TOKEN_TEXT.string, TOKEN_TEXT.number];
+
+/** Copy just the offsets. Neither the AST nor a diagnostic should retain the token. */
+const tokenSpan = ({ start, end }: Token): Span => ({ start, end });
 
 /** Thrown internally by `eat*` helpers; always caught within the parser. */
 class ParseError extends Error {
@@ -455,7 +458,7 @@ class Parser {
    * have read there. A site that names no list gets none.
    */
   #fail(msg: string, t = this.#peek(), at: FailAt = {}): never {
-    const span = at.span ?? { start: t.start, end: t.end };
+    const span = at.span ?? tokenSpan(t);
     const near = at.near;
     const hints = at.hint ? [at.hint] : this.#parseHints(t);
     const live = this.#reportable();
@@ -468,7 +471,7 @@ class Parser {
       span,
       [...(hints ?? []), `did you mean \`${s.word}\`?`],
       {
-        word: { start: t.start, end: t.end },
+        word: tokenSpan(t),
         s,
         closed: near!.length > 1 && !this.#isLanguageWord(t.value) && !this.#elsewhere(t.value),
       },
@@ -591,7 +594,7 @@ class Parser {
     return [...this.#statementStarts].filter((w) => {
       if (w === "expect") return true;
       const form = this.#bodyForms.get(w);
-      if (form) return form.opens(scope);
+      if (form) return form.opens;
       const def = this.registry.byKeyword.get(w);
       return def !== undefined && this.#elementOpens(def, scope);
     });
@@ -849,7 +852,7 @@ class Parser {
       severity: "error",
       message,
       code: "E_PARSE",
-      span: { start: t.start, end: t.end },
+      span: tokenSpan(t),
       expected: [TOKEN_TEXT.rcurly],
     });
   }
@@ -950,7 +953,7 @@ class Parser {
               this.#report(
                 outOfRangeDiagnostic(
                   `The \`grid\` of ${fmt3(grid)} mm is outside the modelling range of ±${fmt3(MODEL_RANGE_MM)} mm (2^25 mm, about 33.5 km)`,
-                  { start: gt.start, end: gt.end },
+                  tokenSpan(gt),
                 ),
               );
               plan.grid = 0;
@@ -1184,11 +1187,17 @@ class Parser {
   #datumLevelNumber(): number {
     this.#next();
     this.#next();
-    let sign = 1;
-    if (this.#isType("minus")) {
-      this.#next();
-      sign = -1;
-    }
+    return this.#levelNumber();
+  }
+
+  #numberSign(): 1 | -1 {
+    if (!this.#isType("minus")) return 1;
+    this.#next();
+    return -1;
+  }
+
+  #levelNumber(): number {
+    const sign = this.#numberSign();
     const numTok = this.#peek();
     const n = sign * this.#eatNumber();
     if (!Number.isInteger(n)) this.#fail(`Level number must be a whole number (got ${n})`, numTok);
@@ -1251,8 +1260,8 @@ class Parser {
       severity: "error",
       message,
       code: "E_PARSE",
-      span: { start: t.start, end: t.end },
-      relatedSpans: [{ span: { start: close.start, end: close.end }, message: "the plan was closed here" }],
+      span: tokenSpan(t),
+      relatedSpans: [{ span: tokenSpan(close), message: "the plan was closed here" }],
       expected: [TOKEN_TEXT.eof],
     });
   }
@@ -1326,27 +1335,12 @@ class Parser {
    */
   #parseLevel(components: Map<string, ComponentDef>): LevelNode {
     const kw = this.#eatKeyword("level");
-    let sign = 1;
-    if (this.#isType("minus")) {
-      this.#next();
-      sign = -1;
-    }
-    const numTok = this.#peek();
-    const n = sign * this.#eatNumber();
-    if (!Number.isInteger(n)) {
-      this.#fail(`Level number must be a whole number (got ${n})`, numTok);
-    }
+    const n = this.#levelNumber();
     const name = this.#isType("string") ? this.#eatString() : undefined;
     // `level 2 ["Name"] height <expr> { … }` — the storey's floor-to-floor height, in the
     // HEADER and after the optional name. It cannot go in the body: the body is an
     // ordinary statement list and a plan-level setting sitting there is `E_LEVEL_MIX`.
-    let height: Expr | undefined;
-    let heightSpan: Span | undefined;
-    if (this.#isKeyword("height")) {
-      const hk = this.#next();
-      height = parseExprPratt(this.#ctx);
-      heightSpan = { start: hk.start, end: this.#peek(-1).end };
-    }
+    const height = this.#headerClause("height");
     // `slab <expr>` then `clear <expr>` (MF-D1, RM-D17), in that order after `height`. Both are
     // read only here, in the header before its `{`, so `slab` is no reserved word.
     const slab = this.#headerClause("slab");
@@ -1357,8 +1351,7 @@ class Parser {
       id: "",
       level: n,
       ...(name !== undefined ? { name } : {}),
-      ...(height !== undefined ? { height } : {}),
-      ...(heightSpan !== undefined ? { heightSpan } : {}),
+      ...(height ? { height: height.expr, heightSpan: height.span } : {}),
       ...(slab ? { slab: slab.expr, slabSpan: slab.span } : {}),
       ...(clear ? { clear: clear.expr, clearSpan: clear.span } : {}),
       body,
@@ -1406,14 +1399,14 @@ class Parser {
         // An unquoted `#…` is a comment to the end of the line, so the token here may stand lines below.
         const at = t.line === kw.line ? t : kw;
         this.#fail("`fill` takes a colour in quotes", t, {
-          span: { start: at.start, end: at.end },
+          span: tokenSpan(at),
           expected: [TOKEN_TEXT.string],
           hint: ZONE_FILL_HINT,
         });
       }
       this.#next();
       const span = { start: kw.start, end: t.end };
-      const value = { start: t.start, end: t.end };
+      const value = tokenSpan(t);
       const good = ZONE_COLOUR.test(t.value);
       if (!good) {
         this.#report({
@@ -1499,7 +1492,7 @@ class Parser {
       severity: "warning",
       message: `Duplicate "${kw}" — the last one wins`,
       code: "W_DUP_ACC_METADATA",
-      span: { start: t.start, end: t.end },
+      span: tokenSpan(t),
     });
   }
 
@@ -1554,7 +1547,7 @@ class Parser {
     if (!this.#isKeyword(word)) return undefined;
     const k = this.#next();
     const expr = parseExprPratt(this.#ctx);
-    return { expr, span: { start: k.start, end: this.#peek(-1).end } };
+    return { expr, span: this.#spanFrom(k.start) };
   }
 
   /**
@@ -1839,7 +1832,7 @@ class Parser {
     // A field written twice in one block: the later one wins (RM-D145).
     const fields = new Map<RepeatedSettingSlot, SettingWrite>();
     const written = (field: SiteField, from: Token): void =>
-      this.#settingWritten(`site … ${field}`, { start: from.start, end: this.#peek(-1).end }, fields);
+      this.#settingWritten(`site … ${field}`, this.#spanFrom(from.start), fields);
     while (!this.#isType("rcurly") && !this.#isType("eof")) {
       const f = this.#peek();
       if (f.type !== "ident") {
@@ -1864,21 +1857,17 @@ class Parser {
           this.#fail("A `boundary` needs at least 3 points — `boundary (x,y) (x,y) (x,y) …`", this.#peek());
         }
         boundary = ring;
-        boundarySpan = { start: kw.start, end: this.#peek(-1).end };
+        boundarySpan = this.#spanFrom(kw.start);
         written("boundary", f);
       } else if (f.value === "ground") {
         const kw = this.#next();
-        let sign = 1;
-        if (this.#isType("minus")) {
-          this.#next();
-          sign = -1;
-        }
+        const sign = this.#numberSign();
         const g = sign * this.#eatNumber();
-        const span = { start: kw.start, end: this.#peek(-1).end };
+        const span = this.#spanFrom(kw.start);
         groundWritten = true;
         // A refused value (`E_GROUND_RANGE`, below) sets nothing, so it overrides nothing.
-        if (Math.abs(g) <= MAX_HEIGHT) written("ground", f);
         if (Math.abs(g) <= MAX_HEIGHT) {
+          written("ground", f);
           ground = g;
           groundSpan = span;
         } else {
@@ -1975,11 +1964,7 @@ class Parser {
    * charged.
    */
   #parseSiteDatum(kw: Token): SiteDatum | undefined {
-    let sign = 1;
-    if (this.#isType("minus")) {
-      this.#next();
-      sign = -1;
-    }
+    const sign = this.#numberSign();
     const n = this.#peek();
     const after = this.#peek(1);
     const isField = (x: Token): boolean => x.type === "ident" && (SITE_FIELDS as readonly string[]).includes(x.value);
@@ -1998,7 +1983,7 @@ class Parser {
         severity: "error",
         code: "E_SITE_DATUM",
         message,
-        span: { start: kw.start, end: this.#peek(-1).end },
+        span: this.#spanFrom(kw.start),
         hints: [
           "write ±0's absolute elevation in millimetres, then its vertical datum's name: `datum 680960 \"DHHN2016\"`",
         ],
@@ -2045,7 +2030,7 @@ class Parser {
         `The site's \`datum\` names a vertical datum of ${chars} code points: at most ${SITE_DATUM_NAME_MAX}`,
       );
     }
-    return { mm, system, span: { start: kw.start, end: this.#peek(-1).end } };
+    return { mm, system, span: this.#spanFrom(kw.start) };
   }
 
   /**
@@ -2072,12 +2057,11 @@ class Parser {
       const a = this.#parseTerrainPoint();
       const b = this.#parseTerrainPoint();
       const c = this.#parseTerrainPoint();
-      if (a && b && c)
-        tris.push({ pts: [a, b, c], line: t.line, col: t.col, span: { start: t.start, end: this.#peek(-1).end } });
+      if (a && b && c) tris.push({ pts: [a, b, c], line: t.line, col: t.col, span: this.#spanFrom(t.start) });
       else refused = true;
     }
     this.#eat("rcurly");
-    return { tris, span: { start: kw.start, end: this.#peek(-1).end }, ...(refused ? { refused: true as const } : {}) };
+    return { tris, span: this.#spanFrom(kw.start), ...(refused ? { refused: true as const } : {}) };
   }
 
   /** One `(x,y,z)` of a `tri` (BW15.2): three signed whole-mm literals, never an expression, a unit
@@ -2108,7 +2092,7 @@ class Parser {
     )
       this.#next();
     this.#eat("rparen");
-    const span = { start: open.start, end: this.#peek(-1).end };
+    const span = this.#spanFrom(open.start);
     const [x = 0, y = 0, z = 0] = v;
     const message = !literal
       ? "A terrain point is `(x,y,z)`: three whole-mm number literals, no expression, unit or decimal"
@@ -2127,13 +2111,13 @@ class Parser {
     if (this.#isKeyword("id")) {
       if (this.#missingIdEquals()) {
         const t = this.#next();
-        this.#lastIdSpan = { start: t.start, end: t.end };
+        this.#lastIdSpan = tokenSpan(t);
         return this.#declName(t);
       }
       this.#next();
       this.#eat("equals");
       const t = this.#eatIdent();
-      this.#lastIdSpan = { start: t.start, end: t.end };
+      this.#lastIdSpan = tokenSpan(t);
       return this.#declName(t);
     }
     return "";
@@ -2203,7 +2187,7 @@ class Parser {
       severity: "error",
       code: "E_DOTTED_DECL",
       message: `"${t.value}" cannot be DECLARED — a dotted name addresses an element inside a \`place\`d instance, so it is a reference only`,
-      span: { start: t.start, end: t.end },
+      span: tokenSpan(t),
       hints: [`declare it as "${name}" and address it from outside as "<instance>.${name}"`],
     });
     return name;
@@ -2218,7 +2202,7 @@ class Parser {
         this.#report(
           outOfRangeDiagnostic(
             `\`north ${fmt3(t.num!)}\` is a bearing of ${fmt3(t.num!)} degrees, outside ±${fmt3(MAX_ANGLE_DEG)} (2^25, so its sine and cosine stay finite)`,
-            { start: t.start, end: t.end },
+            tokenSpan(t),
           ),
         );
         return "up";
@@ -2277,7 +2261,7 @@ class Parser {
         this.#fail(`Unknown title field "${t.value}"`, t, { near: TITLE_FIELDS });
       this.#next();
       node[TITLE_FIELD_KEY[t.value as TitleField]] = this.#eatString();
-      this.#settingWritten(`title … ${t.value as TitleField}`, { start: t.start, end: this.#peek(-1).end }, fields);
+      this.#settingWritten(`title … ${t.value as TitleField}`, this.#spanFrom(t.start), fields);
     }
     this.#eat("rcurly");
     return node;
@@ -2335,7 +2319,7 @@ class Parser {
     // A leading ident is a named base (`theme blueprint { … }` or just `theme blueprint`).
     const baseTok = this.#isType("ident") ? this.#eatIdent() : undefined;
     const base = baseTok?.value;
-    const baseSpan = baseTok ? { start: baseTok.start, end: baseTok.end } : undefined;
+    const baseSpan = baseTok ? tokenSpan(baseTok) : undefined;
     const theme: Partial<Theme> = {};
     const keyWords = new Map<string, string>();
     if (this.#isType("lcurly")) {
@@ -2350,7 +2334,7 @@ class Parser {
             severity: "warning",
             message: `Unknown theme key "${keyTok.value}"`,
             code: "W_UNKNOWN_THEME_KEY",
-            span: { start: keyTok.start, end: keyTok.end },
+            span: tokenSpan(keyTok),
           });
           if (this.#isType("string") || this.#isType("number")) this.#next();
           else this.#fail(`Expected a value for theme key "${keyTok.value}"`, undefined, { expected: KEY_VALUE });
@@ -2361,7 +2345,7 @@ class Parser {
           (theme as Record<string, unknown>)[resolved] = this.#eatNumber();
           // Where the value was written: the drawn pen it scales is held to the modelling
           // range after resolve (`checkDrawnSizes`, `src/ir/checks.ts`), which blames this literal.
-          this.#lineWeightSpan = { start: vt.start, end: vt.end };
+          this.#lineWeightSpan = tokenSpan(vt);
         } else {
           (theme as Record<string, unknown>)[resolved] = this.#sanitizedStringValue(keyTok, "theme");
         }
@@ -2380,7 +2364,7 @@ class Parser {
         severity: "warning",
         message: `Disallowed value for ${what} key "${keyTok.value}" stripped`,
         code: "W_SANITIZED_CONFIG",
-        span: { start: keyTok.start, end: keyTok.end },
+        span: tokenSpan(keyTok),
       });
       return "";
     }
@@ -2406,7 +2390,7 @@ class Parser {
           severity: "warning",
           message: `Unknown style key "${keyTok.value}" for "${kind}"`,
           code: "W_UNKNOWN_STYLE_KEY",
-          span: { start: keyTok.start, end: keyTok.end },
+          span: tokenSpan(keyTok),
         });
         if (this.#isType("string") || this.#isType("number")) this.#next();
         else this.#fail(`Expected a value for style key "${keyTok.value}"`, undefined, { expected: KEY_VALUE });
@@ -2557,10 +2541,7 @@ class Parser {
           this.#fail(`\`keep site coverage max\` takes a percentage such as \`40%\` (found ${describe(t)})`, t);
         }
         this.#next();
-        max =
-          t.type === "number"
-            ? { t: "num", value: t.num! }
-            : { t: "ref", name: t.value, span: { start: t.start, end: t.end } };
+        max = t.type === "number" ? { t: "num", value: t.num! } : { t: "ref", name: t.value, span: tokenSpan(t) };
       }
       const p = this.#peek();
       if (p.type !== "percent") {
@@ -2686,7 +2667,7 @@ class Parser {
     }
     this.#next();
     const d = splitDatum(t.value);
-    if (d) return { t: "room", room: d.room, word: d.word, span: { start: t.start, end: t.end } };
+    if (d) return { t: "room", room: d.room, word: d.word, span: tokenSpan(t) };
     if (this.#isKeyword("segment") && this.#peek(1).type === "number") {
       this.#next();
       const n = this.#next();
@@ -2695,7 +2676,7 @@ class Parser {
       }
       return { t: "el", id: t.value, segment: n.num!, span: { start: t.start, end: n.end } };
     }
-    return { t: "el", id: t.value, span: { start: t.start, end: t.end } };
+    return { t: "el", id: t.value, span: tokenSpan(t) };
   }
 
   /** Component and function parameters share one local scope, independent of outer bindings. */
@@ -2712,7 +2693,7 @@ class Parser {
           severity: "error",
           code: "E_REDEF",
           message: `Parameter "${name}" is already defined in the same list`,
-          span: { start: t.start, end: t.end },
+          span: tokenSpan(t),
         });
       }
       seen.add(t.value);
@@ -2784,7 +2765,7 @@ class Parser {
       name: nameTok.value,
       args,
       alias,
-      aliasSpan: { start: aliasTok.start, end: aliasTok.end },
+      aliasSpan: tokenSpan(aliasTok),
       at,
       line: kw.line,
     };
@@ -2860,20 +2841,19 @@ class Parser {
    * registry element of the same name.
    */
   readonly #bodyForms: ReadonlyMap<string, BodyForm> = new Map<string, BodyForm>([
-    ["accTitle", { opens: () => false, read: (start, t) => this.#refuseAcc(start, t) }],
-    ["accDescr", { opens: () => false, read: (start, t) => this.#refuseAcc(start, t) }],
+    ["accTitle", { opens: false, read: (start, t) => this.#refuseAcc(start, t) }],
+    ["accDescr", { opens: false, read: (start, t) => this.#refuseAcc(start, t) }],
     // `level` partitions the WHOLE plan into storeys, so it is a plan-level block only.
     // Reaching here means one appeared inside another level, a control-flow body, a strip,
     // or a component: consume it for clean recovery and report E_LEVEL_NEST.
     [
       "level",
       {
-        opens: () => false,
+        opens: false,
         read: (start, t, components) => {
           this.#parseLevel(components);
           const msg = `"level" is only allowed at plan level, not inside a block, component, or another level`;
-          this.#report({ severity: "error", message: msg, code: "E_LEVEL_NEST", span: this.#spanFrom(start) });
-          return { kind: "error", id: "", line: t.line, message: msg };
+          return this.#refused(start, t, { message: msg, code: "E_LEVEL_NEST" });
         },
       },
     ],
@@ -2882,12 +2862,11 @@ class Parser {
     [
       "strip",
       {
-        opens: () => false,
+        opens: false,
         read: (start, t) => {
           this.#parseStrip();
           const msg = `"strip" is only allowed at plan level, not inside a block, component, or another strip`;
-          this.#report({ severity: "error", message: msg, code: "E_STRIP_NEST", span: this.#spanFrom(start) });
-          return { kind: "error", id: "", line: t.line, message: msg };
+          return this.#refused(start, t, { message: msg, code: "E_STRIP_NEST" });
         },
       },
     ],
@@ -2895,16 +2874,16 @@ class Parser {
     // a control-flow body or a component — because it is a pure metadata wrapper with no
     // geometric semantics. Handled here (not in `parsePlan`'s switch) so all of those
     // positions get it from one place. `place` rides the same seam.
-    ["zone", { opens: () => true, read: (_s, _t, c, self) => this.#parseZone(c, self) }],
-    ["place", { opens: () => true, read: () => this.#parsePlace() }],
-    ["for", { opens: () => true, read: (_s, _t, c, self) => this.#parseFor(c, self) }],
-    ["if", { opens: () => true, read: (_s, _t, c, self) => this.#parseIf(c, self) }],
-    ["while", { opens: () => true, read: (_s, _t, c, self) => this.#parseWhile(c, self) }],
-    ["set", { opens: () => true, read: () => this.#parseSet() }],
+    ["zone", { opens: true, read: (_s, _t, c, self) => this.#parseZone(c, self) }],
+    ["place", { opens: true, read: () => this.#parsePlace() }],
+    ["for", { opens: true, read: (_s, _t, c, self) => this.#parseFor(c, self) }],
+    ["if", { opens: true, read: (_s, _t, c, self) => this.#parseIf(c, self) }],
+    ["while", { opens: true, read: (_s, _t, c, self) => this.#parseWhile(c, self) }],
+    ["set", { opens: true, read: () => this.#parseSet() }],
     [
       "keep",
       {
-        opens: () => true,
+        opens: true,
         read: (start, t, _c, self) => {
           const keep = this.#parseKeep();
           if (self === undefined || keep.kind !== "keep") return keep;
@@ -2922,8 +2901,14 @@ class Parser {
         },
       },
     ],
-    ["let", { opens: () => true, read: () => this.#parseLet() }],
+    ["let", { opens: true, read: () => this.#parseLet() }],
   ]);
+
+  /** Report the consumed statement and keep its place in the body for recovery. */
+  #refused(start: number, t: Token, { message, code }: { message: string; code: string }): Statement {
+    this.#report({ severity: "error", message, code, span: this.#spanFrom(start) });
+    return { kind: "error", id: "", line: t.line, message };
+  }
 
   /** `accTitle`/`accDescr` are plan-level only. Reaching a body means one appeared inside a
    *  component or control-flow block: consume it (with its string arg, if present) and report a
@@ -2933,8 +2918,7 @@ class Parser {
     this.#next();
     if (this.#isType("string")) this.#next();
     const msg = `"${t.value}" is only allowed at plan level, not inside a block or component`;
-    this.#report({ severity: "error", message: msg, code: "E_ACC_PLACEMENT", span: this.#spanFrom(start) });
-    return { kind: "error", id: "", line: t.line, message: msg };
+    return this.#refused(start, t, { message: msg, code: "E_ACC_PLACEMENT" });
   }
 
   /**
@@ -2962,8 +2946,7 @@ class Parser {
             "it sits in a roof's declared plane, and a component has no roof"
           : `"roof" is only allowed at plan level (or inside a \`level\` block), not inside a component — ` +
             `an overhang is offset from the BUILDING's wall ring, which a component does not have`;
-      this.#report({ severity: "error", message: msg, code: "E_ROOF_PLACEMENT", span: this.#spanFrom(start) });
-      return { kind: "error", id: "", line: t.line, message: msg };
+      return this.#refused(start, t, { message: msg, code: "E_ROOF_PLACEMENT" });
     }
     try {
       def.parse(this.#ctx);
@@ -2974,8 +2957,7 @@ class Parser {
     const msg =
       `"${def.keyword}" is a plan-level statement: write it outside any \`level\`, \`zone\`, ` +
       `\`component\` or block, once for the whole plan`;
-    this.#report({ severity: "error", message: msg, code: def.planLevelOnly.code, span: this.#spanFrom(start) });
-    return { kind: "error", id: "", line: t.line, message: msg };
+    return this.#refused(start, t, { message: msg, code: def.planLevelOnly.code });
   }
 
   #parseExpectation() {
@@ -3039,8 +3021,7 @@ class Parser {
       while (!this.#isType("rcurly") && !this.#isType("eof")) this.#next();
       if (this.#isType("rcurly")) this.#next();
       const msg = "`sheet text` is a plan-level statement: write it once, outside any `level`, `component` or block";
-      this.#report({ severity: "error", message: msg, code: "E_PARSE", span: this.#spanFrom(start) });
-      return { kind: "error", id: "", line: t.line, message: msg };
+      return this.#refused(start, t, { message: msg, code: "E_PARSE" });
     }
     // `show route <kind>` switches the whole sheet's drawing (RM9.79), so it is plan-level only, as
     // `sheet text` is: inside a `level`, a component or a block it is read and refused.
@@ -3059,16 +3040,14 @@ class Parser {
         this.#next();
       }
       const msg = "`show route` is a plan-level statement: write it outside any `level`, `component` or block";
-      this.#report({ severity: "error", message: msg, code: "E_PARSE", span: this.#spanFrom(start) });
-      return { kind: "error", id: "", line: t.line, message: msg };
+      return this.#refused(start, t, { message: msg, code: "E_PARSE" });
     }
     // `datum level <n>` names a storey of the whole building (BW11), so it is plan-level only, as
     // `sheet text` is: inside a `level`, a component or a block it is read and refused.
     if (this.#atDatum()) {
       this.#datumLevelNumber();
       const msg = "`datum level` is a plan-level statement: write it once, beside the `level` blocks, not inside one";
-      this.#report({ severity: "error", message: msg, code: "E_PARSE", span: this.#spanFrom(start) });
-      return { kind: "error", id: "", line: t.line, message: msg };
+      return this.#refused(start, t, { message: msg, code: "E_PARSE" });
     }
     // A fixed word (`for`, `zone`, `keep`, and the plan-level ones a block refuses): its handler
     // reads it, or refuses it where it stands (AF4, {@link bodyForms}).
@@ -3102,10 +3081,10 @@ class Parser {
           this.#fail(`Unknown statement "${t.value}"`, t, { near: this.#wordsAt(t, scope), expected });
         throw new ParseError(
           `Unknown statement "${t.value}"`,
-          { start: t.start, end: t.end },
+          tokenSpan(t),
           [stray],
           undefined,
-          this.#reportable() ? this.#expectedAt(t, { start: t.start, end: t.end }, expected) : undefined,
+          this.#reportable() ? this.#expectedAt(t, tokenSpan(t), expected) : undefined,
         );
       }
     }
@@ -3132,7 +3111,7 @@ class Parser {
       severity: "error",
       message: `Blocks are nested too deeply (limit ${MAX_NEST_DEPTH}); this block was not read`,
       code: "E_PARSE",
-      span: { start: open.start, end: open.end },
+      span: tokenSpan(open),
     });
     let depth = 1;
     while (depth > 0 && !this.#isType("eof")) {
@@ -3328,7 +3307,7 @@ class Parser {
       severity: "warning",
       code: "W_SET_VALUE_WORD",
       message: `\`set ${kind}\` does not read \`${at === tok ? `${key}: ${word}` : key}\`, so it does nothing`,
-      span: { start: at.start, end: at.end },
+      span: tokenSpan(at),
       hints: [
         ...(folded ? [`Write \`set ${kind}(${key}: ${folded})\`: words match exactly.`] : []),
         `Built-in elements read only ${read.join(" and ")}; write any other value on each element.`,
