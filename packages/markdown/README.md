@@ -44,8 +44,11 @@ plan "Studio" {
 ```
 ````
 
-A fence with `static` after the language (` ```arch static `) stays a highlighted code block, for
-showing source.
+Use `arch static` to show the source as a highlighted code block. Only a standalone
+`static` flag has this effect. A fence with `arch title="a static view"` now draws
+the plan. Both plugins pass each quoted value to a custom `render` hook as part
+of a single `fence.flags` entry, including its quotes and spaces. For this example
+the array is `['title="a static view"']`.
 
 ## Fit drawings on narrow pages
 

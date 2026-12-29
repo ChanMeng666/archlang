@@ -8,6 +8,7 @@ import MarkdownIt from "markdown-it";
 import { describe, expect, it } from "vitest";
 import {
   type ArchCompile,
+  type ArchFence,
   ArchFenceError,
   archMarkdownIt,
   formatDiagnostics,
@@ -481,6 +482,26 @@ describe("a fence's level", () => {
       expect(open('level="><i>')).toBe('<arch-plan class="arch-plan" level="&quot;&gt;&lt;i&gt;" v-pre>');
       expect(open(null)).toBe('<arch-plan class="arch-plan" v-pre>');
     }
+  });
+
+  it("draws a quoted title containing static and passes it as one flag to both hooks", () => {
+    const seen: string[][] = [];
+    const options = {
+      compile,
+      idPrefix: false as const,
+      render(f: ArchFence) {
+        seen.push(f.flags);
+        return undefined;
+      },
+    };
+    const meta = 'title="a static view"';
+    const md = new MarkdownIt().use(archMarkdownIt, options);
+    const t: MdastNode = { type: "root", children: [{ type: "code", lang: "arch", meta, value: PLAN }] };
+    const expected = drawn(compile(PLAN).svg);
+    expect(md.render(fence(info(meta), PLAN))).toBe(expected);
+    remarkArch(options)(t);
+    expect(t.children?.[0]).toEqual({ type: "html", value: expected });
+    expect(seen).toEqual([[meta], [meta]]);
   });
 
   it("leaves `static level=2` as code", () => {

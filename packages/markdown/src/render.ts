@@ -37,7 +37,8 @@ export interface ArchFence {
   source: string;
   /**
    * The words after the language in the info string (```arch static → ["static"]). `level=2` picks
-   * the storey to draw; without it a plan with several storeys draws its lowest.
+   * the storey to draw. Without it a plan with several storeys draws its lowest.
+   * A flag such as `title="a static view"` stays one entry, quotes and spaces included.
    */
   flags: string[];
   /** The page being built, when the host says (for error messages). */

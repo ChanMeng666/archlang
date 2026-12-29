@@ -69,6 +69,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - In the separately released Markdown plugins, SVG id prefixes leave room names alone.
   Remark keeps escaped quotes in image names and reports CR-only error positions correctly.
+  A fence with `arch title="a static view"` now draws the plan. Only a standalone
+  `static` flag keeps the code. In both plugins' render hooks, `fence.flags` keeps
+  a quoted value with its flag in one entry, including the quotes and spaces.
   Quoted storey flags keep their spaces. The optional `responsive.css` stylesheet
   scales wide drawings down and wraps error messages and fallback source.
   Without it the plugins leave layout to the page.
