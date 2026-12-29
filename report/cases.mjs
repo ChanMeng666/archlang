@@ -1,0 +1,48 @@
+// Minimal witnesses. Run from the checkout after npm run build.
+import { applyFixes, compile, lint, suggestTopology } from '../dist/index.js'
+import { spawnSync } from 'node:child_process'
+const check = s => [...compile(s).diagnostics, ...lint(s)]
+const errors = s => check(s).filter(d => d.severity === 'error').map(d => d.code)
+const plan = body => 'plan "P" {\n' + body + '\n}'
+const wall = 'wall id=w exterior thickness 200 { (0,0) (4000,0) }'
+const height = h => wall.replace('200 {', '200 height ' + h + ' {')
+const door = 'door on w at 4200 width 800'
+const room = 'room at (0,0) size 4000x3000'
+const fixes = s => check(s).flatMap(d => d.fixes ?? []).filter(f => f.applicability === 'machine-applicable')
+const cli = (s, args) => {
+  const r = spawnSync(process.execPath, ['dist/cli.js', ...args.split(' ')], {input:s, encoding:'utf8'})
+  return {status:r.status, ...JSON.parse(r.stdout)}
+}
+function compare(name, body) {
+  const s = plan(body)
+  console.log(name, s, errors(s))
+  const fs = fixes(s)
+  for (const f of fs) {
+    const out = applyFixes(s,[f]).output
+    console.log(f.title, '=>', out, errors(out))
+  }
+  for (const order of [fs, fs.slice().reverse()]) {
+    const {output, skipped} = applyFixes(s,order)
+    console.log('batch', output, errors(output), skipped.map(x=>x.reason))
+  }
+  const {status, ok, passes, unresolved, diff} = cli(s,'fix - --dry-run --json')
+  console.log({status, ok, passes, unresolved, diff})
+}
+compare('F1 tall', height(4000)+'\n'+door+' head 3500')
+compare('F1 low', height(1800)+'\n'+door)
+compare('F2', wall.replace('(4000,0)', 'arc (4000,0) radius 500')+'\ndoor sliding on w at 50% width 800')
+compare('F3', room+'\ndim (0,0)->(4000,0) # keep\noffset 500')
+for (const line of ['height # keep\n0', wall+'\nwindow on w at 2000 width 900 head # keep\n4500',
+  wall+'\ndoor on w at # keep\n5100 width 900', wall+'\ndoor pocket on w at 3150 width 800 slide # keep\nright']) {
+  const s = plan(line)
+  console.log('F3', s, fixes(s).map(f=>f.title), applyFixes(s,fixes(s)).output)
+}
+for (const [name,host] of [['S1',height(1900)],['S2',wall.replace('id=w','id=partition')+'\nwall partition thickness 100 { (0,3000) (4000,3000) }']]) {
+  const s = plan(host+'\n'+room+' uses bedroom')
+  console.log(name, s, errors(s))
+  for (const item of suggestTopology(s)) for (const c of item.candidates) {
+    const out = s.slice(0,-1)+c.insertText+'\n}'
+    console.log(item.code, c.insertText, errors(out))
+  }
+}
+compare('Tie',wall+'\ndoor sliding on w at 50% width 900 hinge left swing in')
