@@ -65,6 +65,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+### Fixed
+
+- A garden gate opens a fence only within 1 mm of its closed leaf. A fence through
+  the swing alone can no longer turn a courtyard door into an entrance.
+- A deck covering water no longer makes a narrow gap in a fence passable. The gap
+  check measures only the exposed parts of a water edge.
+- `W_BALCONY_NO_DOOR` uses each door or window's own wall thickness. A thicker wall
+  elsewhere can no longer put that opening within reach of the balcony.
+- The SVG north arrow keeps bearings such as 44.999° instead of rounding them to 45°.
+- The reference explains where polygon labels start, how a two-point fence with
+  `close` is measured and why a curved room can miss a thin outdoor overlap.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

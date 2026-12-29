@@ -3990,7 +3990,8 @@ it. What closes nothing:
   narrower gap there is closed. Only loose ends are measured: a narrow passage between two lines that
   run past each other stays open, and so does one beside an end that stands on another wall or fence.
 - **A `garden_gate`** standing in the fence: it opens the fence that runs along its back edge, within
-  1 mm of it. Farther off it opens nothing, and the hint of `W_NO_ENTRANCE` names it.
+  1 mm of it. Farther off it opens nothing. The `W_NO_ENTRANCE` hint can point out a
+  misplaced gate when the fence is less than 600 mm from its back edge or crosses its swing.
 - **A door or `opening` in a garden wall**, one with no room on either side, whatever its width.
 - **A `stair`, `elevator` or `escalator`** standing on the ground, in no room: it leads out, as the
   stair of a basement's sunken yard does.
@@ -4140,8 +4141,8 @@ declares a surface:
 
 Two advisory rules check the ground.
 
-[`W_OUTDOOR_OVERLAPS_ROOM`](error-codes.md#w_outdoor_overlaps_room) (ground laid over a
-room's floor, including the footprint of any `steps`). A shared edge is fine. The check
+[`W_OUTDOOR_OVERLAPS_ROOM`](error-codes.md#w_outdoor_overlaps_room) flags a surface or
+its `steps` overlapping a room's floor. A shared edge is fine. The check
 follows chords along curved room edges, so it can miss a thin overlap between an arc
 and its chord. Adding the floor and ground totals counts any overlap twice.
 
