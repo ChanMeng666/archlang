@@ -478,7 +478,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   // writes). Stdin input with no `-o` streams to stdout.
   const target = args.o ?? (input === "-" ? "-" : input);
   const changed = current !== source;
-  const wrote = changed && !args.dryRun;
+  const wrote = changed && !args.dryRun && !(target === "-" && args.json);
   // The exact bytes the write would produce, as a patch — the preview an agent needs to
   // decide whether to accept an in-place rewrite. Empty when nothing changed.
   const diff = changed

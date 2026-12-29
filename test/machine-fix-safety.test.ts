@@ -182,3 +182,20 @@ describe("patches without a final LF", () => {
     expect(unifiedDiff(src, out, "a/p.arch", "b/p.arch")).toBe(header + `@@ -1,${n} +1,${n} @@\n` + body);
   });
 });
+
+it("distinguishes a JSON-only pipe from a corrected source stream", async () => {
+  const input = 'plan "P" { height 0 }';
+  const json = await runArch(["fix", "-", "--json"], { input });
+  expect(json.status).toBe(0);
+  const report = JSON.parse(json.stdout);
+  expect(report).toMatchObject({ wrote: false, target: "-", passes: 1 });
+  expect(report).not.toHaveProperty("written_hash");
+  expect(report.output_hash).not.toBe(report.source_hash);
+  const conflict = await runArch(["fix", "-", "-o", "-", "--json"], { input });
+  expect(conflict.status).toBe(3);
+  expect(conflict.stderr).toContain("conflicts with --json");
+  for (const args of [[], ["-o", "-"]]) {
+    const stream = await runArch(["fix", "-", ...args], { input });
+    expect(stream.stdout).toBe('plan "P" {  }');
+  }
+});
