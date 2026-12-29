@@ -21,6 +21,9 @@ for (const [single, svg] of [
   assert.ok(result.error.includes(svg));
 }
 assert.ok(planOutputs(["floor.arch", "./floor.L1.arch"], options).error);
+assert.ok(planOutputs(["A.arch", "a.arch"], options).error);
+assert.ok(planOutputs(["Plans/a.arch", "plans/a.arch"], options).error);
+assert.equal(planOutputs(["A.arch", "annex.arch"], options).jobs.length, 2);
 assert.deepEqual(planOutputs(["a.arch", "./a.arch"], options).jobs, [{ file: "a.arch", out: "drawings/a.svg" }]);
 
 const root = mkdtempSync(join(tmpdir(), "archlang-globs-"));

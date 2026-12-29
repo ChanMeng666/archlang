@@ -53,7 +53,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   It stays continuous through a T-shaped floor and across the shared wall of two adjoining outlines.
   The attic walls limit the extension without shortening the ridge over a room.
 - The compile action checks for conflicting SVG paths before writing any drawings, including
-  storey names and paths that differ only in case. Its README snippets now URL-encode image paths.
+  per-storey outputs. Workflows with `A.arch` and `a.arch`, or `Plans/a.arch` and `plans/a.arch`,
+  now fail even on Linux. Rename one file or directory so the paths differ by more than case,
+  for example `A.arch` and `annex.arch`. README snippets now URL-encode image paths.
   The `arch-render` action keeps spaces in glob matches and refuses Markdown paths with line breaks.
 
 ### Added
