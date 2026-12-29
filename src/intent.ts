@@ -26,7 +26,7 @@
 import { closedGroundNote } from "../site-shared/closed-ground-note.js";
 import { resolvePlan, resolveAllUnmemoised } from "./resolve-full.js";
 import { diag as catalogDiag } from "./diag.js";
-import type { Diagnostic } from "./diagnostics.js";
+import { type Diagnostic, sourceLineAt } from "./diagnostics.js";
 import { describe } from "./describe-full.js";
 import type { DescribeOptions, RoomSummary, SceneSummary } from "./describe.js";
 import { buildingLight, type StoreyLight } from "./analyze/storey-light.js";
@@ -877,7 +877,8 @@ function trialDoor(
   const { registry } = tp;
   const at = level === undefined ? tp.planClose : (tp.levelClose.get(level) ?? -1);
   if (at < 0) return { refused: "E_PARSE" };
-  const trial = `${source.slice(0, at)}\n  ${statement}\n${source.slice(at)}`;
+  const { before } = sourceLineAt(source, at);
+  const trial = `${source.slice(0, at)}${before}  ${statement}${before}${source.slice(at)}`;
   const { diagnostics } = resolveParsed(
     trial,
     parseUnmemoised(trial, registry),
