@@ -67,6 +67,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - For a loop of open exterior walls, `E_ROOF_AMBIGUOUS` now tells you to add missing
   wall ids before listing them on the roof. The compiler skips suggestions that would
   spend the steps needed to report the roof error.
+- `dims auto walls` now includes the corner wall's thickness when the facade ends
+  short of that wall's centreline but still reaches its inner face (#2607).
 
 ### Added
 
