@@ -10,8 +10,9 @@
  * are off, ask for no access graph and file no skip, so default `lint()` is byte-identical.
  */
 
-import { EXTERIOR_NODE, pointInRoomBox, pointOnRoomEdge, roomAreaMm2 } from "../../analyze.js";
 import { onPerimeter } from "../../analyze/room-index.js";
+import { openingContact } from "../../analyze/connector-facts.js";
+import { EXTERIOR_NODE, pointInRoomBox, roomAreaMm2 } from "../../analyze.js";
 import { largestPerimeterGapEdges } from "../../analyze/edge-cover.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { isBedroom, isKitchen, isWetRoom, roomUses } from "../../analyze/room-uses.js";
@@ -78,7 +79,11 @@ export function hasWayIn(ctx: LintContext, r: RRoom): boolean {
   let has = waysIn.get(ctx);
   if (!has) {
     const plain = ctx.connectors.filter((c) => !onLanding(c));
-    const perimeter = onPerimeter(plain, ctx.rules.tolMm);
+    const perimeter = onPerimeter(
+      plain.map((el) => ({ el })),
+      ctx.roomRects,
+      ctx.rules.tolMm,
+    );
     const runs = new Set(ctx.openRuns.flatMap((c) => c.openRun?.between ?? []));
     let landed: Set<string> | undefined;
     const known = new Map<string, boolean>();
@@ -360,14 +365,16 @@ export function roomClearShortSideMm(ctx: LintContext, r: RRoom): number | null 
 export function garageClearDepth(ctx: LintContext, r: RRoom): { mm: number; door: RDoor } | "no-door" | null {
   if (r.poly || r.circle) return null;
   const rect = ctx.roomRects.get(r.id)!;
-  const tol = ctx.rules.tolMm;
   const face = (e: "top" | "bottom" | "left" | "right"): number | null =>
     innerFaceOfRoomEdge(rect, e, ctx.ir.walls, ctx.rules.fixtureWallTolMm, ctx.wallSegs);
   let best: { mm: number; door: RDoor } | null = null;
   for (const d of ctx.doors) {
-    if (d.doorKind !== "garage" || !pointOnRoomEdge(d.at, rect, tol)) continue;
-    const onSide = Math.abs(d.at.x - rect.x) <= tol || Math.abs(d.at.x - (rect.x + rect.w)) <= tol;
-    const onEnd = Math.abs(d.at.y - rect.y) <= tol || Math.abs(d.at.y - (rect.y + rect.h)) <= tol;
+    if (d.doorKind !== "garage") continue;
+    const tol = ctx.rules.tolMm;
+    const at = openingContact(d, rect, ctx.roomRects, tol);
+    if (!at) continue;
+    const onSide = Math.abs(at.x - rect.x) <= tol || Math.abs(at.x - (rect.x + rect.w)) <= tol;
+    const onEnd = Math.abs(at.y - rect.y) <= tol || Math.abs(at.y - (rect.y + rect.h)) <= tol;
     // At a corner the door stands on both edges; its host wall's run says which one it is in.
     const across =
       onSide && onEnd && d.host
@@ -591,7 +598,8 @@ export const perRoomRules: LintRule = {
 
     for (const r of rooms) {
       const rect = roomRects.get(r.id)!;
-      const onEdge = (p: { x: number; y: number }): boolean => pointOnRoomEdge(p, rect, rules.tolMm);
+      const onEdge = (c: LintContext["connectors"][number]): boolean =>
+        !!openingContact(c, rect, roomRects, rules.tolMm);
       // The bedroom, wet-room, kitchen and garage checks below ask a room's use; a room with
       // none is not asked (coverage, PS2.13).
       if (roomUses(r).size === 0) ctx.skip("no-uses", r);
@@ -667,7 +675,7 @@ export const perRoomRules: LintRule = {
       // No door or opening on its perimeter, so it can't be entered (a run a demolished wall
       // leaves open is a way in, B3a).
       if (!hasWayIn(ctx, r)) {
-        const above = connectors.filter((c) => onLanding(c) && onEdge(c.at));
+        const above = connectors.filter((c) => onLanding(c) && onEdge(c));
         const missed = missedDoorHints(ctx, r.id);
         out.push({
           severity: "warning",
@@ -832,7 +840,7 @@ export const perRoomRules: LintRule = {
       // or more want one GARAGE_DOOR_DOUBLE_MM door or two single ones (a double garage with a
       // door per bay is sound). The OPENING only: door swing per bay stays `W_GARAGE_TOO_NARROW`'s.
       if (isGarage(r) && !r.poly && !r.circle) {
-        const vehicle = ctx.doors.filter((d) => d.doorKind === "garage" && onEdge(d.at));
+        const vehicle = ctx.doors.filter((d) => d.doorKind === "garage" && onEdge(d));
         if (vehicle.length > 0) {
           const widest = vehicle.reduce((a, b) => (b.width > a.width ? b : a));
           const cars = parkedCars(ctx, rect);

@@ -1,8 +1,9 @@
 /** Source-ordered candidates for the room and doorway checks. The caller still tests the shape. */
 import type { Point } from "../ast.js";
 import { boxesMeet, type GridBox, GridIndex } from "../geometry/grid-index.js";
-import { alongHost, type AccessConnector, JAMB_PROBE_INSET_MM } from "./connectors.js";
-import { pointOnRoomEdge, type RoomBox } from "./rooms.js";
+import { alongHost, type AccessConnector, JAMB_PROBE_INSET_MM, openingReach } from "./connectors.js";
+import { openingContact } from "./connector-facts.js";
+import type { RoomBox } from "./rooms.js";
 
 /**
  * One grid per size, so a long room beside the row neither fills the small rooms' grid nor
@@ -48,13 +49,38 @@ const around = ({ x, y }: Point, d: number): GridBox => ({
   maxY: y + d,
 });
 
-/** A millimetre of slack covers rounding at a closed tolerance boundary. */
-export function onPerimeter<T extends { at: Point }>(links: T[], tol: number): (box: RoomBox) => T[] {
-  const near = nearby(links.map((c) => around(c.at, Math.max(0, tol) + 1)));
-  return (box) =>
-    near(boundsOfRoom(box))
-      .map((i) => links[i]!)
-      .filter((c) => pointOnRoomEdge(c.at, box, tol));
+/** Preserve both source order and the box identities used by openingFacePoint. */
+function roomCandidates(rooms: Map<string, RoomBox>) {
+  const entries = [...rooms];
+  const near = nearby(entries.map(([, b]) => boundsOfRoom(b)));
+  return (q: GridBox) => {
+    const ids = near(q);
+    return ids.length === rooms.size ? rooms : new Map(ids.map((i) => entries[i]!));
+  };
+}
+
+/**
+ * A centre can reach a wall face beyond the ordinary edge tolerance. Use the
+ * same envelope for the opening search and for both first-floor probes, with
+ * one millimetre of slack at closed boundaries. Only openingContact decides.
+ */
+export function onPerimeter<T extends { el: Pick<AccessConnector, "at" | "host"> }>(
+  links: T[],
+  rooms: Map<string, RoomBox>,
+  tol: number,
+) {
+  const ranges = links.map(({ el }) => around(el.at, Math.max(0, openingReach(el, tol)) + 1));
+  const near = nearby(ranges);
+  let floors: ReturnType<typeof roomCandidates> | undefined;
+  return (box: RoomBox) => {
+    const hits: { link: T; at: Point }[] = [];
+    for (const i of near(boundsOfRoom(box))) {
+      const link = links[i]!;
+      const at = openingContact(link.el, box, rooms, tol, () => (floors ??= roomCandidates(rooms))(ranges[i]!));
+      if (at) hits.push({ link, at });
+    }
+    return hits;
+  };
 }
 
 /**
@@ -64,8 +90,7 @@ export function onPerimeter<T extends { at: Point }>(links: T[], tol: number): (
  * A landing also reads the stair foot elsewhere. Keep the whole map for it.
  */
 export function roomsByConnector(rooms: Map<string, RoomBox>, tol: number) {
-  const entries = [...rooms];
-  const near = nearby(entries.map(([, b]) => boundsOfRoom(b)));
+  const near = roomCandidates(rooms);
   return (c: AccessConnector) => {
     if (c._foot || c.openRun) return rooms;
     const h = c.host;
@@ -78,7 +103,6 @@ export function roomsByConnector(rooms: Map<string, RoomBox>, tol: number) {
       }
     }
     const reach = Math.max(tol, span + 2 * Math.max(h?.thickness ?? 0, 1)) + 1;
-    const ids = near(around(c.at, reach));
-    return ids.length === rooms.size ? rooms : new Map(ids.map((i) => entries[i]!));
+    return near(around(c.at, reach));
   };
 }

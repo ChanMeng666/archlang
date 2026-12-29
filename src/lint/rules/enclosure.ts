@@ -712,9 +712,10 @@ export function boundaryNoWallPairs(
     const b = rooms[j]!;
     if (b.circle) continue;
     // Retain the full scan's charge and cutoff. The extra millimetre covers rounding of
-    // the lower endpoints. boxesNear still tests the original closed bounds.
+    // the lower endpoints. A negative tolerance can shrink the test in boxesNear,
+    // but must never turn the candidate query inside out.
     chargeBoundaryReads(j);
-    for (const i of neighbours(boundsOfRoom(rects[j]!, tol + 1))) {
+    for (const i of neighbours(boundsOfRoom(rects[j]!, Math.max(0, tol + 1)))) {
       if (i >= j) break;
       const a = rooms[i]!;
       if (a.circle) continue;

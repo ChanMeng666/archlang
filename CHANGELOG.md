@@ -9,7 +9,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- In the repository only: bounded work in `lint()` for a row of rooms with doors on one wall.
+- The intent guide shows how the bounded search can miss a better room assignment and
+  report one fewer satisfied check than version 1.82.0 for the same failing brief.
+
+### Added
+
+- `archlang lint` shows one `expect` example for the first listed warning whose element
+  can still take that prefix. You can paste it directly before the element, even on the same line.
+  `archlang explain` and the error catalogue show which elements accept each code.
+- Use `--hide-expected` with `lint`, `validate` or `compile` to replace matched warnings
+  with a count. With `--json` the count is in `hidden_expected`. Totals, strict checks
+  and exit codes stay the same.
+
+### Fixed
+
+- In the repository only: the docs bridge logs missing asset counts and reports up to ten
+  files with HTTP status and content type on timeout. The hosted MCP job skips an upload
+  if the authorized commit is a strict ancestor of the last known successful MCP upload.
+- Doors, windows and cased openings on thick walls now reach rooms drawn to the wall face.
+  A 720 mm exterior wall could leave an entrance out of the access graph and make a room
+  with a window appear windowless (#2608).
+- In the repository only: the escaping tests scale their timeouts with the number of random inputs.
+  Long coverage tests run in batches or yield between inputs. The gate's real Vitest test now
+  reports a missing local runner and the install command before it creates a temporary repository.
+
+### Added
+
+- In the playground, put the caret on a `wall` statement to highlight its full run or on
+  `walls from rooms` to highlight the walls it produces on this storey. Click a wall to
+  find its statement in **Source**, including inside a dashed demolition outline. At a
+  crossing the first local wall on the clicked layer in drawing order wins.
+
+### Changed
+
+- Bounded work in `lint()`.
 
 ## [1.83.0] - 2026-12-28
 
