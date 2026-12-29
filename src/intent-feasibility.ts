@@ -92,10 +92,12 @@ export interface InfeasibilityProof {
  * 0.1 m² add to 0.30000000000000004. Only the sound direction is lost: a brief within that
  * slack of its ceiling is never called impossible.
  */
-const slackM2 = (rooms: number): number => (rooms + 1) * 0.005;
+const slackMm2 = (rooms: number): number => (rooms + 1) * 5_000;
 
-/** Whether `demand` m² over `rooms` rooms passes the ceiling `cap` m² by more than the slack. */
-const exceeds = (demand: number, rooms: number, cap: number): boolean => demand - cap > slackM2(rooms);
+// Compare on the whole-mm² grid after summing. Subtracting metres first can
+// turn equality (1.01 − 1) into a gap just above the allowance.
+const exceeds = (demand: number, rooms: number, cap: number): boolean =>
+  Math.round(demand * 1e6) - Math.round(cap * 1e6) > slackMm2(rooms);
 
 /** Keep the intent channel's conservative vocabulary groups even with exclusive assignment. */
 function conceptsMayOverlap(a: string, b: string): boolean {
@@ -150,7 +152,7 @@ const sortUnique = (ids: string[]): string[] => [...new Set(ids)].sort();
  *
  * A count is read only as a floor ("at least n rooms"), never as a ceiling, so a caller may
  * lower a stated minimum count to `room-count` soundly. A demand is a conflict only when it
- * passes the ceiling by more than {@link slackM2}.
+ * passes the ceiling by more than {@link slackMm2}.
  *
  * **Contradiction.** An `at-least m` and an `at-most M` whose scopes overlap (same concept,
  * or one of them plan-wide) with `m > M` is unsatisfiable directly.

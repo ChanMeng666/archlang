@@ -107,6 +107,19 @@ describe("proveInfeasible — the rules RM9.3 adds", () => {
     expect(at(0.279)).toHaveLength(1);
   });
 
+  it("requires strictly more than the display allowance, down to one square millimetre", () => {
+    const src = 'plan "P" { room at (0,0) size 1010x1000 label "Bedroom" }';
+    const at = (cap: number) => validateIntent(src, bedrooms(1, 1.01, cap));
+    expect(at(1)).toMatchObject({ ok: false, satisfied: 2, total: 3, violations: [{ code: "E_INTENT_TOTAL_AREA" }] });
+    expect(at(1.000001).violations.map((v) => v.code)).toEqual(["E_INTENT_TOTAL_AREA"]);
+    expect(at(0.999999).violations.map((v) => v.code)).toEqual(["E_INTENT_INFEASIBLE", "E_INTENT_TOTAL_AREA"]);
+    // Independent scopes, a count multiplier and a union each use the same strict comparison.
+    expect(proveInfeasible(intentRequirements(bedrooms(3, 0.1, 0.28)))).toEqual([]);
+    expect(proveInfeasible(intentRequirements(bedrooms(3, 0.1, 0.279999)))).toHaveLength(1);
+    expect(proveInfeasible(intentRequirements(bedrooms(3, 1.01, 1)), true)).toEqual([]);
+    expect(proveInfeasible(intentRequirements(bedrooms(3, 1.01, 0.999999)), true)).toHaveLength(1);
+  });
+
   it("a capacity proof carries its arithmetic term by term", () => {
     const reqs = [
       R({ id: "T", kind: "total-area", op: "at-most", m2: 40 }),
