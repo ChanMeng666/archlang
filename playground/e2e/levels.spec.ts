@@ -115,7 +115,9 @@ test.describe("storey switcher", () => {
       await expect(active).toHaveText(name);
       await expect(active).toBeInViewport({ ratio: 1 });
       expect(
-        await page.evaluate(() => Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - innerWidth),
+        await page.evaluate(
+          () => Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - innerWidth,
+        ),
       ).toBeLessThanOrEqual(0);
     };
     await check("L12");
