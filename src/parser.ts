@@ -3062,7 +3062,7 @@ class Parser {
         this.#lastIdSpan = undefined;
         const outerRefs = takeRefSpans();
         node = def.parse(this.#ctx);
-        commitRefSpans(node, outerRefs);
+        commitRefSpans(node, outerRefs, this.src);
         if (this.#lastIdSpan && (node as { id?: string }).id) recordIdSpan(node, this.#lastIdSpan);
       }
       // An ident immediately followed by "=" is an assignment.
