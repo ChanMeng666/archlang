@@ -49,7 +49,7 @@ import { dashedPattern } from "./glyph-lib.js";
 import { KEYWORDS, STATEMENT_STARTS } from "../grammar/tokens.js";
 import { planeOf, zAt } from "../geometry/roof-plane.js";
 import { isClause } from "../clause-order.js";
-import { ROOF_LAYER } from "./roof.js";
+import { faceOrder, ROOF_LAYER } from "./roof.js";
 import { parseWallStatus } from "./wall.js";
 
 /** How often a window reads a ring at most: its host and face found, the plane's two passes, the fit. */
@@ -105,16 +105,7 @@ export function insideFace(ring: readonly Point[], c: Point, u: Point, v: Point,
 
 /** A footprint's corners in one order: clockwise on the page (y down), its least-y, then least-x, corner first. */
 function footprintOrder(pts: readonly Point[]): Point[] {
-  let ring = [...pts];
-  let a2 = 0;
-  for (let i = 0; i < ring.length; i++) {
-    const p = ring[i]!;
-    const q = ring[(i + 1) % ring.length]!;
-    a2 += p.x * q.y - q.x * p.y;
-  }
-  if (a2 < 0) ring = ring.reverse();
-  const first = ring.reduce((b, p, i) => (p.y < ring[b]!.y || (p.y === ring[b]!.y && p.x < ring[b]!.x) ? i : b), 0);
-  return [...ring.slice(first), ...ring.slice(0, first)];
+  return faceOrder(pts).map((i) => pts[i]!);
 }
 
 /** The window's host, footprint, sill and head; `resolve` adds the `status`. */
@@ -251,7 +242,7 @@ function resolveRoofWindow(n: RoofWindowNode, ctx: ResolveCtx): RRoofWindow {
       ctx.diag({ ...heightRangeDiagnostic(`Roof window "${id}"`, w, h), ...(n.span ? { span: n.span } : {}) });
       return refused;
     }
-  return { kind: "roof_window", id, at, width, length, roof: host.id, footprint, sill, head, span: n.span };
+  return { ...refused, roof: host.id, footprint, sill, head };
 }
 
 export const roofWindow: ElementDef = {

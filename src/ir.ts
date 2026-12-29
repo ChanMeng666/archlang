@@ -2646,24 +2646,13 @@ function resolveBody(
   if (windowInRoof && roofs > 1 && !extras.probe) {
     elementSite(windowInRoof);
     const reader = terrainReader(extras.siteReader);
-    const refuse = (w: RRoofWindow, why: string) => {
-      chargeSteps(DIAGNOSTIC_STEPS);
-      const e = entryOf.get(w);
-      diagnostics.push(
-        stampProvenance(
-          {
-            severity: "error",
-            code: "E_ROOF_WINDOW_FACE",
-            message: why,
-            span: w.span,
-          },
-          e?.frame,
-          e?.file,
-        ),
-      );
+    const refuse = (w: RRoofWindow, message: string) => {
+      activeEntry = entryOf.get(w);
+      pushDiag({ severity: "error", code: "E_ROOF_WINDOW_FACE", message, span: w.span });
+      activeEntry = undefined;
     };
     if (reader) reader.checkRoofWindows(elements, walls, refuse);
-    else refuse(windowInRoof, "Roof window checks did not load. Reload the page to try again.");
+    else refuse(windowInRoof, "Reload to check roof windows.");
   }
   for (const demolished of [false, true]) {
     const set = walls.filter((w) => (w.status === "demolish") === demolished);
