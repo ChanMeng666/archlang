@@ -4,7 +4,7 @@ Read-only audit of `origin/main` at `f405442b7e857c0c6115d27964a78286b5cf5f1a`. 
 
 ## Deduplication
 
-I checked [cards.md](docs/plans/product-roadmap/cards.md) before ranking. The findings below group downstream errors under the earliest wrong result. P1 means the model reverses reachability or invents a usable route. P2 means a wrong width, attribution or diagnostic with the route still intact. Each linked file is an original reduced input.
+I checked [cards.md](docs/plans/product-roadmap/cards.md) before ranking. The findings below group downstream errors under the earliest wrong result. P1 means the model reverses reachability or invents a usable route. P2 means a wrong width, attribution or diagnostic with the route still intact. P3 is a documentation inconsistency. Six runtime issues have no exact match, one duplicates [RM9.691](docs/plans/product-roadmap/cards.md#rm9-691), and one documentation contradiction is listed separately from the runtime issues. Each linked file is an original reduced input.
 
 ## Reproduction
 
@@ -18,7 +18,7 @@ node dist/cli.js lint report/"$name".arch --json
 
 ## Run totals
 
-508 distinct generated plans. **120 had a confirmed problem**, including 40 covered by RM9.691. Another five had an unconfirmed stair-width difference. The other 383 agreed on the tested fields. Count one plan once, even if multiple fields fail. Reduced CLI cases, exploratory edits and reruns are outside these totals. This is a targeted sample with deliberately injected boundary cases.
+876 distinct generated plans. **202 had a confirmed problem**, including 40 covered by RM9.691. Another five had an unconfirmed stair-width difference. The other 669 agreed on the tested fields. Count one plan once, even if multiple fields fail. Reduced CLI cases, exploratory edits and reruns are outside these totals. This is a targeted sample with deliberately injected boundary cases.
 
 | Family | Plans | Confirmed | Unconfirmed only |
 | --- | ---: | ---: | ---: |
@@ -27,6 +27,10 @@ node dist/cli.js lint report/"$name".arch --json
 | Exterior thresholds | 72 | 48 | 0 |
 | Wall thickness | 84 | 40 | 0 |
 | Cabinet gaps | 96 | 32 (16 cap, 16 zero) | 0 |
+| Divided and shared yards | 128 | 0 | 0 |
+| Fence gaps | 96 | 10 | 0 |
+| Courtyard exits | 80 | 40 | 0 |
+| Balcony pairs | 64 | 32 | 0 |
 
 ## How the comparison works
 
@@ -35,6 +39,7 @@ Run `node report/hunt.mjs` after building. The seed is `0x25c0de`. Each family/i
 - The generator records each connection before compilation. BFS from outside gives depth. Repeating it at decreasing width cutoffs finds the widest path and its limiting connectors. For egress, deleting each link or place on one shortest path and retesting reach gives the mandatory chain. Two edge-disjoint routes exist exactly when a path exists and no individual edge deletion breaks reachability in these undirected graphs. The script also walks the returned witnesses, checking their endpoints, lengths and shared edges.
 - The independent four-neighbour raster uses 100 mm cells indoors. Wall bands are painted solid, openings cut at their actual positions, and cabinet footprints restrict diameter by twice the Euclidean distance to them. Each candidate width gets a fresh flood. In the network family corners contain only small cabinets, so reaching each room centre and reaching its floor give the same width. The pinch family also computes the unavoidable cross section directly. The confirmed comparisons avoid inferring millimetre accuracy from a coarse grid.
 - The stair tests use a new source on the upper landing, with a separate flight edge in the whole-building egress graph. Only the upstairs raster starts on the landing. No outside door upstairs is fabricated. The thickness family compares face and centreline placement to a hand-derived single edge.
+- For yards, a second raster spans the space between the house and the outer fence or wall. The tests paint the last surface on top and apply the 600 loose-end rule. They flood independently from a rear door, query the other door and the far side, then construct separate access and egress graphs. A fence keeps arrivals out but still allows an egress destination. A courtyard gate must be crossed to exit. Outdoor walking distances are out of scope per [RM1.3e](docs/plans/product-roadmap/cards.md#rm1-3e). The balcony set pairs each opening with a door at the same position.
 
 ## Confirmed findings
 
@@ -80,6 +85,20 @@ The street is north. The only break in the south enclosure is 2200 − 1800 = 40
 
 **Card check.** No exact match. RM1.3e implemented fences and street access. Its remaining outdoor walking graph is unnecessary to decide this gap. RM9.613 applies when no street is drawn.
 
+### P1 · A cased opening onto an isolated balcony replaces the stair as the arrival
+
+[slab.arch](report/slab.arch) · `node report/repro.mjs slab.arch` · matched pair `node report/hunt.mjs balcony/0` and `node report/hunt.mjs balcony/1`
+
+```text
+slab.arch {"rooms":[{"id":"b","depthFromEntrance":1,"reachable":true,"bottleneckClearWidth":null},{"id":"c","depthFromEntrance":1,"reachable":true,"bottleneckClearWidth":1000}],"entranceId":"q","hops":null,"codes":["W_BALCONY_NO_DOOR"]}
+```
+
+On level 2 the stair ends in `b`. A solid wall at x = 4000 runs across the full floor. The only other edge is `c — q — v`, an isolated balcony. The outward probe (6000,−200) is on `v`. The two connected components are disjoint. Expect arrival `s`, width 1000 for `b`, unreachable `c` with null depth and width, and `W_ROOM_UNREACHABLE`. Egress already gives `c` no path. Keep the exterior connector listed on the storey. Changing only `opening` to `door` restores these readings. [Analysis, lines 859–860](docs/analysis.md#L859) defines grounding by a way in from the ground and [lines 955–964](docs/analysis.md#L955) say “Its doors onto a balcony start no walk”. The project's independent treatment in [criteria.ts, line 2082](src/taste/criteria.ts#L2082) is explicit about a cased opening as well.
+
+`src/analyze/storey-walk.ts` → `storeyGrounded` builds a graph with openings but passes only doors to `levelIsGrounded`. A missing lookup passes the `!d` branch. `slabNodes` also limits openings to decks. This changes the arrival inputs to `summarizeStorey` in `src/describe.ts` and `reachability.check` in `src/lint/rules/reachability.ts`.
+
+**Card check.** No exact match. RM1.3f addresses sharing the walking graph. RM9.532 concerns roof decks. This is a cased opening on a standalone balcony.
+
 ### P1 · Door on a thick wall loses the only room (existing RM9.691)
 
 [thick.arch](report/thick.arch) · `node report/repro.mjs thick.arch`
@@ -121,6 +140,20 @@ The cabinets end at y = 2400 and start at 2600 over x = 2400–3600. Both y = 24
 `src/analyze/circulation.ts` → `measureWaysIn` stops at radius 50. In `src/analyze/nav-grid.ts` → `buildGrid`, distance equal to the radius fails. Both rows therefore fail the last trial, and no point trial runs. `pathTooNarrow.check` in `src/lint/rules/circulation-facts.ts` interprets that as a seal.
 
 **Card check.** No exact match. RM9.553 deals with the proposed remedy. This is a lower-bound classification error independent of connector caps.
+
+### P3 · The reachability guide gives two answers for separate balconies
+
+[balconies.arch](report/balconies.arch) · `node report/repro.mjs balconies.arch`
+
+```text
+balconies.arch {"room":{"id":"c","depthFromEntrance":null,"reachable":false,"bottleneckClearWidth":null},"hops":null,"codes":["W_ROOM_UNREACHABLE"]}
+```
+
+[Analysis, lines 891–894](docs/analysis.md#L891) says “The storey's balconies are read as one outside” and says the second room counts as reached. [Lines 959–963](docs/analysis.md#L959) say “a room whose only door opens onto one balcony is not reached by stepping out onto another.” The latter matches both the CLI and the drawing. The first slab ends at x = 3000 and the second starts at 5000. No step spans the 2000 gap. Expect the earlier passage to describe separate components. Here both connectors are doors and the runtime result is correct.
+
+`src/analyze/storey-walk.ts` → `outdoorSlabs`, `separateBalconies`, `storeyWalkDigraph` and `src/lint/rules/reachability.ts` → `reachability.check` distinguish the slabs.
+
+**Card check.** No separate documentation card found. RM1.3f concerns implementation drift. The separate-slab behaviour is already covered by [shaft-circulation.test.ts](test/shaft-circulation.test.ts#L701).
 
 ## Unconfirmed · Stair landing width (provisional P2)
 

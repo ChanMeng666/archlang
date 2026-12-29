@@ -1,0 +1,18 @@
+plan "A" {
+ level 1 "L" {
+ wall exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+ room id=a at (0,0) size 8000x6000
+ door id=d at (0,4000) width 1000
+ stair id=s at (1500,1500) size 1000x3000 dir up
+ }
+ level 2 "U" {
+ wall exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+ wall partition thickness 200 { (4000,0) (4000,6000) }
+ room id=b at (0,0) size 4000x6000
+ room id=c at (4000,0) size 4000x6000
+ stair id=s at (1500,1500) size 1000x3000 dir down
+ void at (1500,1500) size 1000x3000
+ opening id=q at (6000,0) width 1000
+ outdoor id=v balcony at (5000,-1600) size 2000x1600
+ }
+}

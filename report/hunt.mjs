@@ -372,11 +372,236 @@ function pinch(i) {
     },
   };
 }
+
+// Two rooms with no interior connection and one shared yard. The yard flood only
+// tests exterior connectivity. It never seeds the indoor grid in a closed yard.
+function yard(i) {
+  const w = size(),
+    W = 2 * w,
+    h = size(),
+    u = size(),
+    end = h + u;
+  const style = i % 8;
+  const walled = style >= 5,
+    front = flip(),
+    left = doorWidth(),
+    right = doorWidth(),
+    entry = doorWidth();
+  const reverse = flip(),
+    rear = [door("p", w / 2, h, left), door("q", w + w / 2, h, right)];
+  const lines = [
+    ext(W, h),
+    `wall partition thickness 200 { (${w},0) (${w},${h}) }`,
+    room("a", 0, 0, w, h),
+    room("b", w, 0, w, h),
+    ...(front ? [door("d", w / 2, 0, entry)] : []),
+    ...(reverse ? rear.reverse() : rear),
+  ];
+  if (!walled) lines.push(box("outdoor id=r " + choose("driveway", "paving", "gravel"), 0, -1500, W, 1400));
+  lines.push(box("outdoor id=y lawn", 0, h + 100, W, u - 200));
+  const barrier = walled ? "wall exterior thickness 200" : "fence";
+  lines.push(`${barrier} { (0,${h}) (0,${end}) (${W},${end}) (${W},${h}) }`);
+  const g = raster(W, u + 1000);
+  g.rect(0, u - 100, W, 200, 0);
+  const split = style === 1 || style === 6;
+  if (split) {
+    lines.push(`${barrier} { (${w},${h}) (${w},${end}) }`);
+    g.rect(w - 100, 0, 200, u, 0);
+  }
+  if (style >= 2 && style <= 4) {
+    const water = box("outdoor id=pond water", w - 600, h, 1200, u);
+    const deck = box("outdoor id=bridge deck", w - 1000, h + 1000, 2000, 1000);
+    if (style === 4) lines.push(deck);
+    lines.push(water);
+    g.rect(w - 600, 0, 1200, u, 0);
+    if (style === 3) {
+      lines.push(deck);
+      g.rect(w - 1000, 1000, 2000, 1000, Infinity);
+    }
+  }
+  if (style === 7) {
+    lines.push(door("gate", w / 2, end, 1000, "opening"));
+    g.rect(w / 2 - 500, u - 100, 1000, 200, Infinity);
+  }
+  const fromLeft = g.flood([[w / 2, 200]]);
+  const together = fromLeft(w + w / 2, 200);
+  const open = fromLeft(w / 2, u + 500);
+  const name = (id) => (walled ? "@" + id : "y#" + (reverse === (id === "q") ? 1 : 2));
+  const p = open ? O : together ? "y" : name("p");
+  const q = open ? O : together ? "y" : name("q");
+  const links = front ? [["a", O, "d", entry - 60]] : [];
+  const access = [...links, ["a", p, "p", left - 60], ["b", q, "q", right - 60]];
+  const egress = [
+    ...links,
+    ["a", walled ? (together ? "y" : "@p") : O, "p", left - 60],
+    ["b", walled ? (together ? "y" : "@q") : O, "q", right - 60],
+  ];
+  if (style === 7) egress.push(["y", O, "gate", 1000]);
+  return {
+    src: plan(lines),
+    test(d, ds, check) {
+      const ids = ["a", "b"];
+      checkExit(d.egress, egress, ids, check);
+      const expected = graph(access, ids);
+      for (const [id, n] of [
+        ["p", p],
+        ["q", q],
+      ]) {
+        const e = d.access.edges.find((x) => x.doorId === id);
+        check("yard " + id, [e.closedGround, e.exterior], [open ? undefined : n, open]);
+      }
+      for (const r of d.access.rooms) {
+        const { width, hops } = expected.get(r.id);
+        check(
+          "depth across yard " + r.id,
+          [r.depthFromEntrance, r.reachable, r.bottleneckClearWidth],
+          [hops, hops !== null, width],
+        );
+      }
+      check(
+        "yard entries",
+        d.access.entrances.slice().sort(),
+        access
+          .filter((e) => e[1] === O)
+          .map((e) => e[2])
+          .sort(),
+      );
+      check("yard no entrance", !!code(ds, "W_NO_ENTRANCE").length, !front && !open);
+      check("yard disconnected", code(ds, "W_ROOM_DISCONNECTED").length, 0);
+      check("yard unreachable", code(ds, "W_ROOM_UNREACHABLE").length, front && !open && !together ? 1 : 0);
+      return { style, open, together, expected: Object.fromEntries(expected) };
+    },
+  };
+}
+
+// The blocking edge is a fence when fencing is drawn, a wall otherwise.
+// Water and deck in the independent raster obey last paint wins.
+function exitSite(i, fence) {
+  const w = size() + 1000,
+    h = size(),
+    u = size(),
+    x = w / 2,
+    y = u + h;
+  const width = doorWidth(),
+    gate = choose(800, 1000, 1200),
+    gap = choose(200, 400, 600, 800, 1000);
+  const lines = [ext(w, h), room("a", 0, 0, w, h), door("d", x, h, width)];
+  if (fence)
+    lines.push(
+      box("outdoor id=r " + choose("gravel", "paving", "driveway"), 0, -1200, w, 1000),
+      box("outdoor id=y lawn", 0, h + 100, w, u - 200),
+      `fence { (0,${h}) (0,${y}) (${x - gap / 2},${y}) }`,
+      `fence { (${x + gap / 2},${y}) (${w},${y}) (${w},${h}) }`,
+    );
+  else
+    lines.push(
+      `wall exterior thickness 200 { (0,${h}) (0,${y}) (${w},${y}) (${w},${h}) }`,
+      door("g", x, y, gate, choose("opening", "door")),
+    );
+  const g = raster(w, u + 2000);
+  const water = box("outdoor id=p water", x - 1000, y + (fence ? 0 : 100), 2000, 1000);
+  const bridge = box("outdoor id=b deck", x - 1200, y - 200, 2400, 1500);
+  for (const layer of [[], ["water"], ["water", "deck"], ["deck", "water"]][i % 4]) {
+    if (layer === "water") {
+      lines.push(water);
+      g.rect(x - 1000, u + (fence ? 0 : 100), 2000, 1000, 0);
+    } else {
+      lines.push(bridge);
+      g.rect(x - 1200, u - 200, 2400, 1500, Infinity);
+    }
+  }
+  const pass = fence ? (gap < 600 ? 0 : gap) : gate;
+  g.rect(0, u - 100, x - pass / 2, 200, 0);
+  g.rect(x + pass / 2, u - 100, x - pass / 2, 200, 0);
+  const open = g.flood([[x, 200]])(x, u + 1600);
+  return {
+    src: plan(lines),
+    test(d, ds, check) {
+      const e = d.access.edges.find((x) => x.doorId === "d");
+      if (fence) {
+        check(
+          "visible gap",
+          [
+            e.closedGround,
+            e.exterior,
+            d.access.hasEntrance,
+            d.access.rooms[0].depthFromEntrance,
+            !!d.circulation,
+            !!code(ds, "W_NO_ENTRANCE").length,
+          ],
+          [open ? undefined : "y", open, open, open ? 1 : null, open, !open],
+          "gap",
+        );
+        checkExit(d.egress, [[O, "a", "d", width - 60]], ["a"], check);
+      } else {
+        const edges = [["a", "@d", "d", width - 60]];
+        if (open) edges.push(["@d", O, "g", gate]);
+        checkExit(d.egress, edges, ["a"], (key, a, b) => check(key, a, b, "gate"));
+      }
+      return { open, pass, order: i % 4 };
+    },
+  };
+}
+
+function balcony(i) {
+  // Adjacent indices within a pair share all geometry.
+  state = (seed + 900 + Math.imul(0x9e3779b9, i >> 1)) >>> 0;
+  const w = size() + 400,
+    h = size() + 3000,
+    flight = choose(800, 1000, 1200);
+  const step = box("stair id=s", 1200, 2000, flight, 3000);
+  const passage = doorWidth(),
+    front = doorWidth(),
+    kind = i % 2 === 0 ? "door" : "opening";
+  const lines = [
+    'level 1 "L" {',
+    ext(2 * w, h),
+    room("a", 0, 0, 2 * w, h),
+    door("d", 0, h - 1200, front),
+    step + " dir up",
+    "}",
+    'level 2 "U" {',
+    ext(2 * w, h),
+    `wall partition thickness 200 { (${w},0) (${w},${h}) }`,
+    room("b", 0, 0, w, h),
+    room("c", w, 0, w, h),
+    step + " dir down",
+    box("void", 1200, 2000, flight, 3000),
+    door("q", w + w / 2, 0, passage, kind),
+    box("outdoor id=v balcony", w + w / 2 - 1000, -1600, 2000, 1600),
+    "}",
+  ];
+  const edge = ["c", "v", "q", passage - (kind === "door" ? 60 : 0)];
+  const expected = graph([["b", O, "s", flight], edge], ["b", "c"]);
+  return {
+    src: plan(lines),
+    test(d, ds, check) {
+      checkExit(d.egress, [["a", O, "d", front - 60], ["a", "b", "s", flight], edge], ["a", "b", "c"], check);
+      const upper = d.levels[1];
+      for (const r of upper.access.rooms) {
+        const { width, hops } = expected.get(r.id);
+        check(
+          "upper " + r.id,
+          [r.reachable, r.depthFromEntrance, r.bottleneckClearWidth],
+          [hops !== null, hops, width],
+          "balcony",
+        );
+      }
+      check("arrival", upper.circulation?.entranceId, "s", "balcony");
+      check("cut off", code(ds, "W_ROOM_UNREACHABLE").length, 1, "balcony");
+      return Object.fromEntries(expected);
+    },
+  };
+}
 batch("network", 160, 100, network);
 batch("stairs", 96, 200, stairs);
 batch("threshold", 72, 300, threshold);
 batch("thick", 84, 400, thick);
 batch("pinch", 96, 500, pinch);
+batch("yard", 128, 600, yard);
+batch("fence", 96, 700, (i) => exitSite(i, true));
+batch("gate", 80, 800, (i) => exitSite(i, false));
+batch("balcony", 64, 900, balcony);
 if (one && !seen.size) throw Error("unknown plan " + one);
 if (!one)
   console.log(

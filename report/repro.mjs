@@ -47,6 +47,16 @@ for (const file of names.length
     case "landing.arch":
       view = { room: d.levels[1].access.rooms[1], walk: d.levels[1].circulation.rooms[1] };
       break;
+    case "balconies.arch":
+      view = { room: d.levels[1].access.rooms[1], hops: egress.rooms.find((x) => x.id === "c").hops };
+      break;
+    case "slab.arch":
+      view = {
+        rooms: d.levels[1].access.rooms,
+        entranceId: d.levels[1].circulation.entranceId,
+        hops: egress.rooms.find((x) => x.id === "c").hops,
+      };
+      break;
     default:
       throw new Error(file);
   }
