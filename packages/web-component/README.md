@@ -24,6 +24,23 @@ the pinned jsDelivr `+esm` URL. When that import fails (jsDelivr unreachable, a 
 `arch-plan: could not load the ArchLang compiler (…)`. The standalone build has no such
 dependency.
 
+## Inline source
+
+Without `src`, the element reads its text as the plan. For a readable fallback when
+JavaScript is off or the element module fails to load, put the source in a `<pre>`.
+Write `&` as `&amp;` and `<` as `&lt;` in the HTML. The browser decodes them before
+the element reads the plan.
+
+```html
+<arch-plan><pre>plan "A &amp; &lt;B>" {
+  room id=r at (0,0) size 3000x2000
+}</pre></arch-plan>
+```
+
+A `<script type="text/plain">` child also works as input and keeps `<` and `&` literal,
+but the browser hides its contents. It provides no visible fallback. An empty element
+with only a `src` attribute also stays blank without the module.
+
 ## Builds
 
 `npm run build` (after `npm run build` at the repo root) writes:

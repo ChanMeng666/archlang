@@ -72,22 +72,23 @@ build when that matters: it needs nothing but `archlang.uk`.
 | `theme` | A built-in theme by name, such as `blueprint`. It overrides the plan's own `theme`. |
 | `credit` | Off unless present. Adds one small "Drawn with ArchLang" link under the drawing, styleable as `arch-plan::part(credit)`. Without it the element draws nothing but the plan. |
 
-Without `src`, the element's text is the plan. Put the text inside a `text/plain` script element,
-as below, to keep `<` and `&` literal:
+Without `src`, the element reads its text as the plan. For a readable fallback when
+JavaScript is off or the element module fails to load, put the source in a `<pre>`.
+Write `&` as `&amp;` and `<` as `&lt;` in the HTML. The browser decodes them before
+the element reads the plan.
 
 ```html
-<arch-plan level="2">
-  <script type="text/plain">
-plan "Two storeys" {
-  # …
-}
-  </script>
-</arch-plan>
+<arch-plan><pre>plan "A &amp; &lt;B>" {
+  room id=r at (0,0) size 3000x2000
+}</pre></arch-plan>
 ```
 
-Until the module has loaded, the browser shows inline source as plain text. To hide it until
-then, add this to the page's CSS. The animation shows the text again after three seconds, so a
-script that never loads (a 404, a blocked origin) leaves the source readable rather than a blank:
+A `<script type="text/plain">` child also works as input and keeps `<` and `&` literal,
+but the browser hides its contents. It provides no visible fallback. An empty element
+with only a `src` attribute also stays blank without the module.
+
+To hide the `<pre>` while the module loads, add this CSS. If the element is still
+undefined after three seconds, the animation reveals the source again.
 
 ```css
 arch-plan:not(:defined) { visibility: hidden; animation: arch-plan-reveal 0s 3s forwards; }

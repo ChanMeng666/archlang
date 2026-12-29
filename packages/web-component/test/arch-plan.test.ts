@@ -164,6 +164,26 @@ describe("<arch-plan>", () => {
     }
   });
 
+  it("shows readable source before upgrade and draws the same inline example in both guides", async () => {
+    const examples = ["../../../docs-site/embed.md", "../README.md"].map((path) => {
+      const doc = readFileSync(new URL(path, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+      const block = doc
+        .split("```html\n")
+        .slice(1)
+        .map((s) => s.split("```")[0]!)
+        .find((s) => s.startsWith("<arch-plan><pre>"));
+      expect(block, path).toBeDefined();
+      return block!;
+    });
+    expect(examples[1]).toBe(examples[0]);
+    const plan = JSDOM.fragment(examples[0]!).querySelector("arch-plan")!;
+    expect(plan.querySelector("pre")?.textContent).toBe('plan "A & <B>" {\n  room id=r at (0,0) size 3000x2000\n}');
+    const { root } = await mount((el) => {
+      el.innerHTML = plan.innerHTML;
+    });
+    expect(root.querySelector("svg title")?.textContent).toBe("A & <B>");
+  });
+
   it("reports a failed fetch in the <pre>", async () => {
     fetchMock.mockResolvedValueOnce(new Response("not found", { status: 404 }));
     const { root } = await mount((el) => el.setAttribute("src", "https://example.test/missing.arch"));
