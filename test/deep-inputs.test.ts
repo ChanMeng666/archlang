@@ -4,6 +4,7 @@ import type { PlanNode, Statement, ComponentDef } from "../src/ast.js";
 import { keepResultsOf } from "../src/ir/side-table-reads.js";
 import { keepFacts } from "../src/analyze/keep-facts.js";
 import { resolvePlan } from "../src/resolve-full.js";
+import { indexProvenance } from "../src/analyze/placement-written.js";
 import { link } from "../src/import.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { expect, it } from "vitest";
@@ -215,5 +216,15 @@ it("finds the names read in a nested definition when closing a keep", () => {
     p.components.delete("alias");
     const facts = keepFacts(p, ir!, levels, keepResultsOf(ir!, levels)!, () => undefined);
     expect(facts.map((f) => f.constrains)).toEqual([["h", "w"]]);
+  }
+});
+
+it("keeps first-seen alias order and charges a nested body once", () => {
+  const body = parse(plan("let w = 1")).plan!.body;
+  for (const n of [2, 7000]) {
+    const p = nested(n, body);
+    const ix = indexProvenance(p, indexStatements(p));
+    expect(ix.cost).toBe(1);
+    expect([...ix.site(body[0]!.span, "lib")!.names]).toEqual(["inner", "alias"]);
   }
 });
