@@ -2,8 +2,8 @@
  * The header's own behaviour: the Source toggle, the two menus, Share and More (⋯), and the
  * Make-your-own dialog. Part of the startup chunk, so it holds no compiler, no editor and no doors
  * (the sheet's body is make-own.ts, loaded on its first open): it only opens, closes and forwards.
- * The actions inside the menus are wired by actions.ts once the compiler has loaded (their buttons
- * are `disabled` until then). Neither menu opens an output tab (ruling PG-D3): the output tabs are
+ * The actions inside the menus are wired by actions.ts once the compiler has loaded (main.ts holds
+ * an early PNG press). Neither menu opens an output tab (ruling PG-D3): the output tabs are
  * reached only through themselves, wired by main.ts and edit-mode.ts.
  *
  * Ruling PG-D5: Share holds every way the plan leaves the page (the links, Embed, Export); More holds

@@ -862,6 +862,42 @@ function glbNodes(bytes: Buffer): string[] {
 }
 
 test.describe("Share: one menu for the links, Embed and every export (ruling PG-D5)", () => {
+  test("the first Tab on / reaches Download PNG and Enter waits for the compiler", async ({ page }) => {
+    const compiler = /\/assets\/compiler-[^/]+\.js(?:\?.*)?$/;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(compiler, async (route) => {
+      await gate;
+      await route.continue();
+    });
+    const posts: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "POST") posts.push(request.url());
+    });
+    let download: Promise<Download>;
+    const requested = page.waitForRequest(compiler);
+    await page.goto("/");
+    const trigger = page.locator("#share > summary");
+    try {
+      await expect(page.locator(".pz-stage svg")).toBeVisible();
+      await trigger.press("Enter");
+      await requested;
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("button", { name: "Download PNG", exact: true })).toBeFocused();
+      await expect(page.locator("#copyShortLink")).toBeDisabled();
+      download = page.waitForEvent("download");
+      await page.keyboard.press("Enter");
+    } finally {
+      release();
+    }
+    const file = await download;
+    expect(file.suggestedFilename()).toBe("floorplan.png");
+    expect((await payload(file)).subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+    expect(posts).toEqual([]);
+  });
+
   test("the first action downloads the selected storey as a plain PNG on a narrow screen", async ({ page }) => {
     // Opposite aspect ratios catch a ground-floor export with the upper floor's filename.
     const source = `plan "PNG" {
