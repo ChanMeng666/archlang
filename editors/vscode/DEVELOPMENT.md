@@ -16,10 +16,11 @@ server over IPC when an `arch` document opens.
   request that allows `refactor.rewrite` can also turn repeated statements into a `for` loop.
   Zone completions use the core's `insertText` for both a partial word and an empty slot.
   For room completions after `against` and `on`, the handler reads the core's identifier
-  span and keeps only suffixes in `ROOM_EDGES` or `COMPASS_DIRECTIONS`. The core prints
-  canonical LF text. The server restores the client's line endings before comparing
-  the edit with the original document. For CR-only input it skips the edit if the
-  printed text contains a literal CR that would become a line break. A source with
+  span and keeps only suffixes in `ROOM_EDGES` or `COMPASS_DIRECTIONS`. For Format
+  Document the server calls `formatChecked(text, { preserveLineEndings: true })`.
+  The core preserves LF, CRLF or CR and matches mixed endings on a best-effort basis.
+  The server compares the result with the document and skips the edit when
+  `lineEndingConflict` signals that restoring CR would split a literal. A source with
   CR and no LF uses CR for line comments and diagnostic positions. These cases run
   in `test/handlers.test.ts`.
 - `src/problems.ts` publishes diagnostics with the version of the text checked and
