@@ -17,6 +17,8 @@ certainty, run the same server yourself from the npm package.
 You are responsible for what you draw and for how you use a drawing. ArchLang checks geometry; it
 is not a substitute for a licensed professional, and a plan it produces is not construction advice.
 
+The guide shows [when a wall extends past its written endpoint](/guide#where-a-wall-ends).
+
 ## Contact
 
 Questions: [open an issue](https://github.com/ChanMeng666/archlang/issues).
