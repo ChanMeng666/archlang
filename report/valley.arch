@@ -1,0 +1,8 @@
+plan "Wing" {
+  units mm
+  wall id=a exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+  wall id=b exterior thickness 200 { (2000,6000) (6000,6000) (6000,9000) (2000,9000) close }
+  roof overhang 200 wall a ridge x pitch 45 eaves 1000
+  roof overhang 200 wall b ridge y pitch 45 eaves 1000
+  roof_window at (3000,5000) width 800 length 1000
+}
