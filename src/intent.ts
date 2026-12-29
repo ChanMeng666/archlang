@@ -44,7 +44,17 @@ import {
 } from "./intent-feasibility.js";
 import { makeNaming, type NameableRoom, sizeWords } from "./naming.js";
 import { areaNeedsPrecision } from "./area-reading.js";
-import { fmt2, MODEL_RANGE_MM, plainDigits, roundAway, roundArea } from "./num-format.js";
+import {
+  type Dec,
+  decAdd,
+  decOf,
+  decSub,
+  fmt2,
+  MODEL_RANGE_MM,
+  plainDigits,
+  roundAway,
+  roundArea,
+} from "./num-format.js";
 import { chargeSteps, currentSteps, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./expr.js";
 import { type ClearReading, storeyClearSpans } from "./clear-spans.js";
 import {
@@ -1991,28 +2001,7 @@ function blame(a: AssertionResult, message: string, summary: SceneSummary): Retu
  * states is the sum of the operands it shows. No epsilon extends a tolerance or band.
  */
 
-/** A finite number as an exact decimal: `units / 10^scale`. */
-interface Dec {
-  units: bigint;
-  scale: number;
-}
-
-const decOf = (n: number): Dec => {
-  const s = plainDigits(n);
-  const dot = s.indexOf(".");
-  return dot < 0
-    ? { units: BigInt(s), scale: 0 }
-    : { units: BigInt(s.slice(0, dot) + s.slice(dot + 1)), scale: s.length - dot - 1 };
-};
-
 const decMul = (a: Dec, b: Dec): Dec => ({ units: a.units * b.units, scale: a.scale + b.scale });
-
-const decAdd = (a: Dec, b: Dec): Dec => {
-  const k = Math.max(a.scale, b.scale);
-  return { units: a.units * 10n ** BigInt(k - a.scale) + b.units * 10n ** BigInt(k - b.scale), scale: k };
-};
-
-const decSub = (a: Dec, b: Dec): Dec => decAdd(a, { ...b, units: -b.units });
 const decAbs = (a: Dec): Dec => (a.units < 0n ? { ...a, units: -a.units } : a);
 
 /** Round a non-negative sum once, with a half mm² going up. */
