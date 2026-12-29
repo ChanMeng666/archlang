@@ -1,4 +1,5 @@
 /** Curved room validation and measurements against analytic examples and an independent polyline sweep. */
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { describe, resolvePlan } from "../src/index.js";
 import { roomNetPerimeter } from "../src/analyze/quantities.js";
@@ -195,4 +196,32 @@ it("prepays the comparison pool before visiting any net floor piece", () => {
   expect(charges).toEqual([15, 84 + 2 * 6]);
   expect(visited).toBe(0);
   expect(len).toBeUndefined();
+});
+
+it("documents when close adds a return and measures the two-point arc without one", () => {
+  const arc = "(3000,0) arc (-3000,0) radius 3000 cw";
+  for (const [tail, run, area, perimeter] of [
+    ["close", 9425, 13.21, 14911],
+    ["(3000,0)", 15425, 12.63, 14707],
+    ["(0,0) close", 15425, 12.63, 14707],
+  ] as const) {
+    for (const body of variants(`wall exterior thickness 200 { ${arc} ${tail} }\n room id=r polygon ${arc}`)) {
+      const facts = describe(plan(body), { facts: ["walls", "quantities"] });
+      expect(facts.walls![0]!.closed).toBe(tail.includes("close"));
+      const q = facts.quantities!;
+      expect([q.walls[0]!.length_centreline_mm, q.rooms[0]!.area_net_m2, q.rooms[0]!.perimeter_net_mm]).toEqual([
+        run,
+        area,
+        perimeter,
+      ]);
+    }
+  }
+  const reference = readFileSync("docs/language-reference.md", "utf8")
+    .split("### Wall\n")[1]!
+    .split("**Every wall")[0]!;
+  const analysis = readFileSync("docs/analysis.md", "utf8").split("**`length_centreline_mm`**")[1]!.split("- **")[0]!;
+  for (const rule of [reference, analysis]) {
+    expect(rule).toContain("`close`");
+    expect(rule).toMatch(/at least three points/);
+  }
 });
