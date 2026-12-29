@@ -227,6 +227,21 @@ it("shows the later point and relates the first, even with equal, empty or trans
   }
 });
 
+it("reports a component's arc only once when another component also selects a room", () => {
+  const arc = "arc (9000,0) radius 900 cw";
+  const src = plan(`component curved() { ${shell}
+wall exterior thickness 100 { (8000,0) ${arc} }
+${one} }
+component plain() { ${shell}\n${one} }
+place curved() as west at (0,0)
+place plain() as east at (12000,0)`);
+  const ds = compile(src).diagnostics;
+  expect(ds.map((d) => d.code)).toEqual(["E_ROOM_WALL_SHAPE"]);
+  expect(ds[0]!.instance).toBe("west");
+  const at = ds[0]!.span!;
+  expect(src.slice(at.start, at.end)).toBe(arc);
+});
+
 it("diagnoses strict wall boundaries, open floors, annuli, slants and arcs on the right storey", () => {
   for (const x of [99, 100]) {
     const { at, related } = issue(`${shell}\nroom from walls at (${x},1000)`, "E_ROOM_SEED_WALL");

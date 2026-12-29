@@ -412,7 +412,7 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
   function verify(walls: RWall[], elements: ResolvedElement[], reports: Diagnostic[]) {
     chargeSteps(provisional.length);
     for (const d of provisional) reports.push(d);
-    if (!selected.size) return;
+    if (provisional.length || !selected.size) return;
     chargeSteps(12 * requests.length + 4 * walls.length + elements.length);
     const claims: Claim[] = [];
     const present = new Set(elements);
