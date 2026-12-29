@@ -545,6 +545,18 @@ suite("figures quoted beside the headline ones (card RM9.542)", () => {
     expect(reference.slice(1).map(countOf)).toEqual(actual);
   });
 
+  it("places the reference triangle's label at the centroid", () => {
+    const [, surface, x] = only(
+      flat("docs/language-reference.md"),
+      /`(outdoor paving polygon [^`]+ label "A")` starts its label at x = ([\d.]+) mm/g,
+    );
+    const drawing = compile(`plan "Triangle" {\n  units mm\n  ${surface}\n}`);
+    expect(drawing.errors).toEqual([]);
+    const label = only(drawing.svg, /<text x="([^"]+)" [^>]*>A<\/text>/g);
+    expect(Number(label[1])).toBe(Number(x));
+    expect(Number(x)).toBeCloseTo(4000 / 3, 2);
+  });
+
   it("the studio excerpts in docs/analysis.md are describe()'s own rows", () => {
     const md = readFileSync("docs/analysis.md", "utf8");
     const d = facts("studio");

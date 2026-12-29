@@ -4019,9 +4019,11 @@ round a house rescales the line weights — exactly as a far-flung `column` or a
 most garden edges are, taken verbatim and implicitly closed. Never both — the parser takes
 whichever word follows the kind, exactly as `room` does.
 
-Everything measured comes from the **shape**, never the bounding box: the area is the exact
-shoelace, and the drawn label sits at the ring's pole of inaccessibility, so a concave
-terrace's name lands on the terrace.
+The shoelace formula gives the polygon's area. The label starts at the polygon's
+centroid. If the centroid falls outside, as it can on a concave terrace, the label
+starts at an interior point that maximises clearance from the edges (the approximate
+pole of inaccessibility). For example,
+`outdoor paving polygon (0,0) (4000,0) (0,3000) label "A"` starts its label at x = 1333.33 mm.
 
 #### The label
 
