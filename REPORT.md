@@ -12,9 +12,9 @@ node report/run.mjs
 
 Run from the repository root. Each case name below also works with `node report/run.mjs NAME`. Add `--source` to print its complete input. The harness prints mismatches and a summary. It counts each distinct source once, even when several observations fail. It throws on duplicate sources. Minimal cases are fixed. All distances are in mm, areas in m². The reference in [report/reference.mjs](report/reference.mjs) uses no ArchLang geometry.
 
-## Findings after two batches
+## Findings after three batches
 
-Eight distinct plans, five affected. Two root causes. Controls include two equivalent polygons and one documented limit.
+13 distinct plans, 8 affected, including one public documentation conflict. Grouped by common cause, then severity.
 
 ### High · R1 · A curved room can pass validation with two crossings, or fail with none
 
@@ -46,6 +46,29 @@ CLI cross-checks used `npm run -s cli -- describe report/cross.arch --facts quan
 **Basis.** [Language reference, line 2323](docs/language-reference.md#L2323) says “`swing into <room>` picks `in`/`out` so the leaf opens toward that room's side of the host wall.” The major arc has centre (0,0). At (3000,0) travel is down. Of (2800,0) and (3200,0) only the latter is in the room. The parallel jambs are at y = ±400, so hinge x = √(3000² − 400²) = 2973.214. The tip must advance 800 towards +x. [turns.mjs](report/turns.mjs) compares 1025 points on the drawn quarter-circle to that construction. Maximum error is 1600. A dense sector contains the chair centre (3350,−150).
 
 **Trace.** [src/elements/door.ts](src/elements/door.ts#L123) `swingInto` uses the normal to the entire chord and the box centre for rectangles. The polygon branch calls `wallFaceProbes` along the local normal. [src/geometry.ts](src/geometry.ts#L154) `doorSwing` and `doorLeaves` carry the chosen side into rendering and [src/lint/rules/doors.ts](src/lint/rules/doors.ts#L90).
+
+### High · F1 · Furniture collisions use a radial cut at a parallel door
+
+**Roadmap** — Related to [RM9.630](docs/plans/product-roadmap/cards.md#rm9-630) (parallel jambs, done). Its acceptance criteria cover the cut, leaf and schedule. These two lint misclassifications on one uninterrupted arc are additional evidence outside that list. No joint or adjacent segment is involved.
+
+| Minimal input | Command | Actual wall collision | Expected |
+|---|---|---|---|
+| [in-wall.arch](report/in-wall.arch) | `node report/run.mjs in-wall` | None. `node dist/cli.js lint report/in-wall.arch --json` gives “no warnings” | `W_FURNITURE_WALL_COLLISION` for 4200 mm² of solid |
+| [in-cut.arch](report/in-cut.arch) | `node report/run.mjs in-cut` | “Furniture \"box\" penetrates an exterior wall — 224 mm into its 600 mm thickness.” | No wall collision, zero solid overlap. Doorway and swing warnings are appropriate |
+
+**Basis.** [Language reference, lines 2145–48](docs/language-reference.md#L2145) specifies “parallel jambs square to the wall at its centre, exactly `width` apart on both faces.” Both compiler paths have jambs at x = ±600. [solids.mjs](report/solids.mjs) integrates 16384 vertical slices through each footprint against 1200 ≤ radius ≤ 1800, y ≥ 0, excluding |x| < 600. The 70 × 60 box at (620,1600) lies completely in solid wall and spans over 80 radially, above the 30 slack in [src/lint/measure.ts](src/lint/measure.ts#L45). `node report/run.mjs no-cut` on [the same box without a door](report/no-cut.arch) reports 82 mm. The other footprint ends at x = 580, inside the cut throughout.
+
+**Trace.** [src/lint/rules/furniture.ts](src/lint/rules/furniture.ts#L593) `furnitureWallCollision` calls [wallIntrusionDepth → arcIntrusionDepth](src/geometry/wall-intrusion.ts#L155). [arcOpeningVoid](src/geometry/arc-opening.ts#L15) returns one angular interval using [jambHalf](src/geometry/arc.ts#L418) at radius 1500. The angle needed is asin(600/ρ) at **each** radius ρ. [The error catalogue](docs/error-codes.md#L5171) also says curved edges are never checked. The positive control and [existing test](test/furniture-lint.test.ts#L289) demonstrate otherwise.
+
+### Medium · C1 · Two-point arc with `close` loses the diameter promised by the reference
+
+**Roadmap** — [RM9.486](docs/plans/product-roadmap/cards.md#rm9-486) and [RM9.495](docs/plans/product-roadmap/cards.md#rm9-495) deliberately treat two-point walls as open for other consumers. Counted as one confirmed **documentation conflict**. Whether to change the geometry remains undecided.
+
+[close.arch](report/close.arch) with `node report/run.mjs close` gives `[9425,13.21,14911]` for wall run, room net area and net perimeter. Verified by `node dist/cli.js describe report/close.arch --facts quantities --json`. The public rule predicts `[15425,12.63,14707]`, which `node report/run.mjs return` gives for [an explicit return](report/return.arch).
+
+**Basis.** [Language reference, lines 1120–21](docs/language-reference.md#L1120) allows two points and says “`close` connects the last point back to the first”. [Analysis, line 1508](docs/analysis.md#L1508) counts the closing segment. Here a 6000 return along the diameter covers different floor than the arc. The net floor inside a 200 wall is the radius-2900 disc clipped at y = 100. [solids.mjs](report/solids.mjs) integrates the retained arc and closing chord. With no return the disc instead stops at y = 0.
+
+**Trace.** [src/geometry.ts](src/geometry.ts#L358) `hasClosingSegment` requires more than two points. `segmentsOfWall` therefore drops the return for [wallCentrelineLength](src/analyze/quantities.ts#L140) and [wallBand](src/geometry/band.ts#L775). This explains the three readings together.
 
 ### Documented limit · Declared furniture clearance
 

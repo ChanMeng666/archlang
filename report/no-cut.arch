@@ -1,0 +1,5 @@
+plan "Test" {
+  units mm
+  wall id=w exterior thickness 600 { (1500,0) arc (-1500,0) radius 1500 cw }
+  furniture box id=f at (620,1600) size 70x60
+}

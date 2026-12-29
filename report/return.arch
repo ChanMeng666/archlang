@@ -1,0 +1,5 @@
+plan "Test" {
+  units mm
+  wall exterior thickness 200 { (3000,0) arc (-3000,0) radius 3000 cw (3000,0) }
+  room id=r polygon (3000,0) arc (-3000,0) radius 3000 cw
+}
