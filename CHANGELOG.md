@@ -65,6 +65,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+### Fixed
+
+- `suggest` keeps a proposed door or window on the stretch of wall beside the named
+  room. On a bent wall, a suggested entrance could open into a different room.
+  The suggestion is omitted when the opening cannot fit on the covered stretch.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

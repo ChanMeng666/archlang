@@ -1,0 +1,202 @@
+/** RM9.752: an opening suggestion belongs to the room it names, across the full width. */
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { expect, it, suite } from "vitest";
+import { makeNodeWorld } from "../src/cli/io.js";
+import { type Suggestion, suggestResolved } from "../src/suggest.js";
+import { rng } from "./helpers/order-shuffle.js";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
+import { compile, describe, lint, resolvePlan, suggestTopology, type World } from "../src/index.js";
+
+const bent = (leg: number, gap = 1000) => `plan "P" {
+  room id=a at (0,0) size 6000x3000
+  room id=b at (${leg},-${gap + 2000}) size ${6000 - leg}x2000
+  wall id=w exterior thickness 200 { (0,0) (${leg},0) (${leg},-${gap}) (6000,-${gap}) }
+}`;
+
+function paste(src: string, text: string, at = src.lastIndexOf("}")): string {
+  return `${src.slice(0, at)}\n${text}\n${src.slice(at)}`;
+}
+
+it("keeps the entrance to a on its short leg instead of projecting onto b (hunt 28 F2)", () => {
+  const src = bent(1000);
+  const entry = suggestTopology(src).find((s) => s.code === "W_NO_ENTRANCE")!;
+  expect(entry.roomId).toBe("a");
+  const fixed = paste(src, entry.candidates[0]!.insertText);
+  expect(compile(fixed).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  expect(describe(fixed).doors[0]!.between).toEqual(["exterior", "a"]);
+  expect(lint(fixed).map((d) => d.code)).not.toContain("W_NO_ENTRANCE");
+});
+
+it("checks both jambs, even at a redundant vertex and after printing the station", () => {
+  for (const leg of [899, 900, 901, 1199, 1200, 1201]) {
+    const src = `plan "Fit" {
+      room id=r at (0,0) size 6000x3000 uses bedroom
+      wall id=w exterior thickness 200 { (0,0) (500,0) (${leg},0) (${leg},-1000) (6000,-1000) }
+    }`;
+    const hints = suggestTopology(src);
+    expect(
+      hints.map((s) => s.code),
+      src,
+    ).toEqual([...(leg >= 900 ? ["W_NO_ENTRANCE"] : []), ...(leg >= 1200 ? ["W_BEDROOM_NO_WINDOW"] : [])]);
+    for (const h of hints) {
+      const fixed = paste(src, h.candidates[0]!.insertText);
+      const el = resolvePlan(fixed).ir!.elements.at(-1)!;
+      if (el.kind !== "door" && el.kind !== "window") throw new Error(fixed);
+      expect(el.at.y, fixed).toBe(0);
+      expect(el.at.x - el.width / 2, fixed).toBeGreaterThanOrEqual(0);
+      expect(el.at.x + el.width / 2, fixed).toBeLessThanOrEqual(leg);
+      expect(
+        lint(fixed).map((d) => d.code),
+        fixed,
+      ).not.toContain(h.code);
+    }
+  }
+});
+
+it("treats a vertex at the seam of a closed wall like any other straight vertex", () => {
+  const src = `plan "Seam" {
+    room id=r at (0,0) size 1000x2000
+    wall id=w exterior thickness 200 { (500,0) (1000,0) (1000,2000) (0,2000) (0,0) close }
+  }`;
+  const entry = suggestTopology(src)[0]!;
+  const text = "door on w at 0% width 900";
+  expect(entry.candidates.map((c) => c.insertText)).toContain(text);
+  checkPaste(src, entry, text);
+});
+
+it("uses a second covered stretch after subtracting existing openings, never the gap", () => {
+  const src = `plan "Interrupted" {
+    room id=a at (0,0) size 9000x3000
+    wall id=w exterior thickness 200 { (0,0) (2200,0) (2200,-1000) (7600,-1000) (7600,0) (9000,0) }
+    window on w at 1100 width 1200
+  }`;
+  const door = suggestTopology(src)[0]!.candidates[0]!;
+  const fixed = paste(src, door.insertText);
+  const el = resolvePlan(fixed).ir!.elements.at(-1)!;
+  if (el.kind !== "door") throw new Error(fixed);
+  expect(el.at.y).toBe(0);
+  expect(el.at.x).toBeCloseTo(8300, 0);
+  expect(describe(fixed).doors[0]!.between).toContain("a");
+});
+
+it("checks the snapped centre and width, even when the unsnapped door fits", () => {
+  const src = `plan "Grid" {
+    grid 200
+    room id=a at (0,0) size 6000x3000
+    wall id=w exterior thickness 200 { (0,0) (1000,0) (1000,-1000) (6000,-1000) }
+  }`;
+  // Width snaps to 1000, but the centre must be at 400 or 600. Neither fits.
+  expect(describe(src).ok).toBe(true);
+  expect(suggestTopology(src)).toEqual([]);
+  const wider = src.replaceAll("(1000,", "(1200,");
+  expect(suggestTopology(wider)).toHaveLength(1);
+  const fixed = paste(wider, suggestTopology(wider)[0]!.candidates[0]!.insertText);
+  expect(describe(fixed).doors[0]).toMatchObject({ between: ["exterior", "a"], width: 1000 });
+});
+
+it("uses the actual wall line for an unnamed host, including near a parallel leg", () => {
+  const src = `plan "Point" {
+    room id=a at (0,0) size 6000x3000
+    wall exterior thickness 200 { (0,-100) (1400,-100) (1400,-1500) (6000,-1500) }
+    wall exterior thickness 200 { (2500,0) (3600,0) }
+  }`;
+  const h = suggestTopology(src)[0]!;
+  expect(h.candidates[0]!.insertText).toBe("door at (700, -100) width 900");
+  const fixed = paste(src, h.candidates[0]!.insertText);
+  expect(describe(fixed).doors[0]!.between).toContain("a");
+});
+
+// Pasting is deliberately confined to tests. The statement goes at the end of the
+// indicated storey so the added door/window is its last one, even with repeated ids.
+function checkPaste(src: string, h: Suggestion, text: string, world?: World, before = 0) {
+  const fixed = paste(src, text, h.insertAt);
+  const errors = compile(fixed, { world }).diagnostics.filter((d) => d.severity === "error");
+  expect(errors, text).toEqual([]);
+  const summary = describe(fixed, { world });
+  expect(summary.ok, text).toBe(true);
+  const storey = h.level === undefined ? summary : summary.levels!.find((l) => l.level === h.level)!;
+  if (h.code === "W_BEDROOM_NO_WINDOW") {
+    expect(storey.windows, text).toHaveLength(before + 1);
+    expect(storey.windows.at(-1)?.room, text).toBe(h.roomId);
+  } else {
+    expect(storey.doors, text).toHaveLength(before + 1);
+    expect(storey.doors.at(-1)?.between, text).toContain(h.roomId);
+  }
+  return fixed;
+}
+
+suite("every tracked plan, including local imports and level blocks", () => {
+  const files = execFileSync("git", ["ls-files", "-z", "*.arch"], { encoding: "utf8" }).split("\0").filter(Boolean);
+  let invalid = 0,
+    offered = 0,
+    candidates = 0;
+  for (const file of files) {
+    const src = readFileSync(file, "utf8");
+    const world = makeNodeWorld(dirname(file));
+    const resolved = resolvePlan(src, { world });
+    if (!resolved.ir) invalid++;
+    const hints = suggestResolved(src, resolved);
+    if (hints.length) offered++;
+    // One test per paste: chain30 alone gives 59 candidates.
+    for (const h of hints) {
+      const ir = h.level === undefined ? resolved.ir! : resolved.levels.find((l) => l.level === h.level)!.ir;
+      const kind = h.code === "W_BEDROOM_NO_WINDOW" ? "window" : "door";
+      const before = ir.elements.filter((el) => el.kind === kind).length;
+      for (const c of h.candidates) {
+        candidates++;
+        it(`${file} · level ${h.level ?? "-"} · ${h.roomId} · ${c.insertText}`, async () => {
+          await yieldToEventLoop();
+          checkPaste(src, h, c.insertText, world, before);
+        });
+      }
+    }
+  }
+  it("exercises the whole corpus and hundreds of non-empty candidates", () => {
+    expect(files.length).toBeGreaterThanOrEqual(703);
+    expect(files.length - invalid).toBeGreaterThanOrEqual(690);
+    expect(offered).toBeGreaterThanOrEqual(85);
+    expect(candidates).toBeGreaterThanOrEqual(350);
+  });
+});
+
+it.each(Array.from({ length: 200 }, (_, i) => i))("bent wall %i keeps the opening inside the known leg", (i) => {
+  const rand = rng(0x28c0de + i);
+  const leg = Math.floor(800 + rand() * 1400);
+  const length = Math.floor(5400 + rand() * 12000);
+  const depth = Math.floor(500 + rand() * 3500);
+  const shift = Math.floor(rand() * 201) - 100;
+  const swap = !!(i & 1);
+  const mirror = !!(i & 2);
+  const point = (x: number, y: number) => {
+    const u = mirror ? length - x : x;
+    return swap ? `(${y},${u})` : `(${u},${y})`;
+  };
+  const pts = [point(0, shift), point(leg, shift), point(leg, -depth), point(length, -depth)];
+  if (i & 4) pts.reverse();
+  const src = `plan "Bend" {
+    room id=r at (0,0) size ${swap ? `3000x${length}` : `${length}x3000`} uses bedroom label "${i % 2 ? "卧室" : ""}"
+    wall id=w exterior thickness 200 { ${pts.join(" ")} }
+  }`;
+  expect(describe(src).ok, src).toBe(true);
+  const hints = suggestTopology(src);
+  // One uninterrupted leg at most 100 mm off the room, every other leg is
+  // perpendicular or too far away. The oracle knows its extent before projection.
+  expect(
+    hints.map((h) => h.code),
+    src,
+  ).toEqual([...(leg >= 900 ? ["W_NO_ENTRANCE"] : []), ...(leg >= 1200 ? ["W_BEDROOM_NO_WINDOW"] : [])]);
+  for (const h of hints) {
+    expect(h.roomId).toBe("r");
+    expect(h.candidates).toHaveLength(1);
+    const fixed = checkPaste(src, h, h.candidates[0]!.insertText);
+    const el = resolvePlan(fixed).ir!.elements.at(-1)!;
+    if (el.kind !== "door" && el.kind !== "window") throw new Error(fixed);
+    const t = swap ? el.at.y : el.at.x;
+    const x = mirror ? length - t : t;
+    expect(swap ? el.at.x : el.at.y, fixed).toBe(shift);
+    expect(x - el.width / 2, fixed).toBeGreaterThanOrEqual(0);
+    expect(x + el.width / 2, fixed).toBeLessThanOrEqual(leg);
+  }
+});
