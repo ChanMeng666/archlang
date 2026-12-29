@@ -9,6 +9,8 @@
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint, resolvePlan } from "../src/index.js";
 import { drawBudgetDiagnostic, MAX_DRAW_UNITS } from "../src/draw-budget.js";
+import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
+import { wingFloor } from "../src/geometry/wing-ridge.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { headroomLayer, MAX_HEADROOM_LABEL_WORK } from "../src/overlays/headroom.js";
 import { MAX_EAVES_MM, ridgeCutter } from "../src/overlays/ridge-line.js";
@@ -19,6 +21,7 @@ import { symbolExtent, textBox } from "../src/text-layout.js";
 import { makeVirtualWorld } from "../src/world.js";
 import { isRidge } from "./helpers/roof-storeys-law.js";
 import { edited } from "./tables/room-past-roof-plans.js";
+import { TURNS, turnedPlan } from "./helpers/turned-plan.js";
 import { GABLE_ATTIC, STAIRS_ATTIC, WING_ATTIC } from "./tables/roof-storeys-plans.js";
 
 type World = ReturnType<typeof makeVirtualWorld>;
@@ -425,5 +428,251 @@ suite("what it costs", () => {
         expect(own).toEqual(plain.pages![i]!.scene.nodes);
       });
     }
+  });
+});
+
+suite("a wing's ridge over the floor in no room (RM9.305, RM9.666)", () => {
+  // The reported attic: its room starts at y 7500, past the valley's end at y 7369, under none of the wing's ridge.
+  const cut = WING_ATTIC.replace(
+    "room id=attic at (0,6200) size 11500x3940",
+    "room id=attic at (0,7500) size 11500x2640",
+  );
+
+  it("is drawn whether or not a room of the attic reaches under it", () => {
+    const [wing, ...more] = ridges(cut, 3).filter(([a, , b]) => a === b);
+    expect(more).toEqual([]);
+    // At the wing's ridge the 20° plane starts 1300 higher and climbs for 3010 mm.
+    const slope = (degrees: number) => Math.tan((degrees * Math.PI) / 180);
+    const end = 4190 + (1300 + 3010 * slope(20)) / slope(37);
+    expect(wing).toEqual([8700, 6200, 8700, expect.closeTo(end, 6)]);
+    const closed = edited(
+      cut,
+      ["(0,6200) (0,10140)", "(0,6200) (0,10140) (11500,10140) (11500,6200) close"],
+      ["    wall id=ge exterior thickness 420 { (11500,6200) (11500,10140) }\n", ""],
+    );
+    expect(ridges(closed, 3).filter(([x, , u]) => x === u)).toEqual([[8700, 6410, 8700, expect.closeTo(end, 6)]]);
+    for (const src of [
+      edited(cut, ["(0,7500) size 11500x2640", "(0,6800) size 11500x3340"]),
+      edited(cut, ['    room id=attic at (0,7500) size 11500x2640 label "Attic" uses storage\n', ""]),
+    ]) {
+      expect(ridges(src, 3).filter(([x, , u]) => x === u)).toEqual([[8700, 6200, 8700, expect.closeTo(end, 6)]]);
+    }
+  });
+
+  /**
+   * A house 10000 × 8000 and a wing on x 2000 to 7000 against its wall on y 3000, one pitch, the eaves of both at one
+   * height, so the wing's ridge, 2500 + 400 in from its eaves, meets the main slope 2900 in from the main roof's: on
+   * y 5500. The attic's room starts at y 6000, past that end.
+   */
+  const plan = (walls: string, room = 6000): string => `plan "Attic" {
+  units mm
+  level 1 "Upper floor" height 2600 {
+    wall id=main exterior thickness 300 { (0,3000) (10000,3000) (10000,11000) (0,11000) close }
+    wall id=wing exterior thickness 300 { (2000,-2000) (7000,-2000) (7000,3000) (2000,3000) close }
+    roof overhang 400 wall main ridge x pitch 40 eaves 2500
+    roof overhang 400 wall wing ridge y pitch 40 eaves 2500
+  }
+  level 2 "Attic" height 4000 {
+    ${walls}
+    room id=attic polygon (0,${room}) (10000,${room}) (10000,9000) (0,9000) uses living
+  }
+}
+`;
+  const ring = (...pts: string[]): string => `wall exterior thickness 300 { ${pts.join(" ")} close }`;
+  const BOX = ring("(0,4000)", "(10000,4000)", "(10000,9000)", "(0,9000)");
+  /** Each attic's walls, and where its wing's ridge, on x 4500, runs. */
+  const SIDES = ["(0,4000) (10000,4000)", "(10000,4000) (10000,9000)", "(10000,9000) (0,9000)", "(0,9000) (0,4000)"];
+  /** The ring as four walls, those in `gone` demolished. */
+  const without = (...gone: number[]): string =>
+    SIDES.map((s, i) => `wall exterior thickness 300${gone.includes(i) ? " status demolish" : ""} { ${s} }`).join(
+      "\n    ",
+    );
+  const BEARING = (pts: string): string => `wall partition thickness 200 load_bearing { ${pts} }`;
+  const OPEN = (pts: string): string => `wall exterior thickness 300 { ${pts} }\n`;
+  const LONG = OPEN("(0,3500) (0,9000)") + OPEN("(10000,3500) (10000,9000)");
+  const FRONT = "(0,4500) (10000,4500)";
+  const STUBS = OPEN("(0,3000) (0,4000)") + OPEN("(10000,3000) (10000,4000)");
+  const loggia = ["(4000,4000) (4000,5000)", "(4000,5000) (5000,5000)", "(5000,5000) (5000,4000)"];
+  const court = ["(4000,4500) (4000,5000)", loggia[1]!, "(5000,5000) (5000,4500)", "(5000,4500) (4000,4500)"];
+  const CASES: [string, string, [number, number][], number?][] = [
+    [
+      "a loggia cut into the ring",
+      BOX + "\n" + OPEN("(4000,4000) (4000,5000) (5000,5000) (5000,4000)"),
+      [[5150, 5500]],
+    ],
+    ["a loggia in separate walls", BOX + "\n" + loggia.map(OPEN).join(""), [[5150, 5500]]],
+    ["a court in four loose walls: stop at its near face", BOX + "\n" + court.map(OPEN).join(""), [[5150, 5500]]],
+    ["an open wall along the ridge inside a ring", BOX + "\n" + OPEN("(4500,4000) (4500,9000)"), []],
+    ["an open wall in the ridge's path", BOX + "\n" + OPEN("(4500,4100) (4500,5000)"), [[5150, 5500]]],
+    // 3:4:5 across (4500,4000), 150 normal to the wall is 187.5 on the ridge.
+    ["a sloping front", LONG + OPEN("(500,1000) (8500,7000)"), [[4187.5, 5500]]],
+    ["a glancing wall", LONG + OPEN("(4480,3000) (4520,9000)"), []],
+    ["a ring: from its inner face", BOX, [[4150, 5500]]],
+    ["gables alone: as far as both run", GABLES([0, 4000], [10000, 4600]), [[4600, 5500]]],
+    ["no exterior wall", "", []],
+    ["a ring that stops short of the wing", ring("(0,6000)", "(10000,6000)", "(10000,9000)", "(0,9000)"), []],
+    [
+      "a ring with a corner cut off beside the ridge",
+      ring("(0,4000)", "(4000,4000)", "(4000,6000)", "(10000,6000)", "(10000,9000)", "(0,9000)"),
+      [],
+    ],
+    [
+      "a court under the ridge: a hole",
+      `${BOX}\n    ${ring("(4000,4500)", "(5000,4500)", "(5000,5000)", "(4000,5000)")}`,
+      [
+        [4150, 4350],
+        [5150, 5500],
+      ],
+    ],
+    [
+      "a corner of the ring on the ridge's line",
+      ring("(0,4000)", "(4500,4000)", "(10000,4000)", "(10000,9000)", "(0,9000)"),
+      [[4150, 5500]],
+    ],
+    ["the wall across it demolished: as far as the side walls run", without(0), [[4000, 5500]]],
+    ["the wall past its far end demolished", without(2), [[4150, 5500]]],
+    ["a side wall demolished: open on that hand", without(3), []],
+    ["every wall demolished", without(0, 1, 2, 3), []],
+    [
+      "a load-bearing wall inside, across it: no end",
+      `${BOX}\n    ${BEARING("(0,4800) (10000,4800)")}`,
+      [[4150, 5500]],
+    ],
+    [
+      "one beside it, between two gables",
+      `${GABLES([0, 4000], [10000, 4600])}\n    ${BEARING("(3000,4000) (3000,9000)")}`,
+      [[4600, 5500]],
+    ],
+    // A front set back between the gables: what lies past it is outside, however far the gables go on.
+    ["a front set back", `${LONG}\n    ${OPEN(FRONT)}`, [[4650, 5500]]],
+    ["the same, the room up to it", `${LONG}\n    ${OPEN(FRONT)}`, [[4650, 5500]], 4500],
+    ["the same, the room a millimetre past it", `${LONG}\n    ${OPEN(FRONT)}`, [[4650, 5500]], 4499],
+    ["two fronts", `${LONG}\n    ${OPEN(FRONT)}\n    ${OPEN("(0,4000) (10000,4000)")}`, [[4650, 5500]]],
+    ["a front that ends on the ridge", `${LONG}\n    ${OPEN("(0,4500) (4500,4500)")}`, [[4650, 5500]]],
+    ["the same from the other side", `${LONG}\n    ${OPEN("(4500,4500) (10000,4500)")}`, [[4650, 5500]]],
+    [
+      "a gap in it",
+      `${LONG}\n    ${OPEN("(0,4500) (3500,4500)")}\n    ${OPEN("(5500,4500) (10000,4500)")}`,
+      [[4650, 5500]],
+    ],
+    ["a front behind the ridge's end", `${LONG}\n    ${OPEN("(0,5800) (10000,5800)")}`, []],
+    ["a front its body reaches past", `${LONG}\n    ${OPEN("(0,5400) (10000,5400)")}`, []],
+    ["a front within a ring", BOX + "\n" + OPEN(FRONT), [[4650, 5500]]],
+    [
+      "the same front cut by an opening",
+      LONG + "wall id=f exterior thickness 300 { " + FRONT + " }\n    window on f at 4500 width 1000",
+      [[4650, 5500]],
+    ],
+    ["a loose pier to one side", BOX + "\n" + OPEN("(6000,5100) (6200,5100)"), [[4150, 5500]]],
+    ["a front exactly at the end", LONG + OPEN("(0,5350) (10000,5350)"), []],
+    ["a front a millimetre clear", LONG + OPEN("(0,5349) (10000,5349)"), [[5499, 5500]]],
+    ["the room drawn through the front", LONG + OPEN(FRONT), [[4650, 5500]], 4000],
+    ["a ring with two stubs in front", `${BOX}\n    ${STUBS}`, [[4150, 5500]]],
+    ["four walls with two stubs in front", `${without()}\n    ${STUBS}`, [[4150, 5500]]],
+    [
+      "the court, in four walls: as far as its wall",
+      `${without()}\n    ${ring("(4000,4500)", "(5000,4500)", "(5000,5000)", "(4000,5000)")}`,
+      [[5150, 5500]],
+    ],
+    ["a wall to one side in the ring", `${BOX}\n    ${OPEN("(7000,4000) (7000,9000)")}`, [[4150, 5500]]],
+    [
+      "gables with one more vertex",
+      OPEN("(0,4000) (0,5000) (0,9000)") + OPEN("(10000,4000) (10000,9000)"),
+      [[4000, 5500]],
+    ],
+    // Along the ridge: on the wall's line, and in its body, it is in no room and outside no less.
+    ["a side wall on the ridge's line", ring("(0,4000)", "(4500,4000)", "(4500,9000)", "(0,9000)"), []],
+    ["its mirror", ring("(4500,4000)", "(10000,4000)", "(10000,9000)", "(4500,9000)"), []],
+    ["a millimetre beside it", ring("(0,4000)", "(4501,4000)", "(4501,9000)", "(0,9000)"), []],
+    ["on the wall face", ring("(0,4000)", "(4650,4000)", "(4650,9000)", "(0,9000)"), []],
+    ["just clear of its body", ring("(0,4000)", "(4651,4000)", "(4651,9000)", "(0,9000)"), [[4150, 5500]]],
+    [
+      "a notch in the ring round the ridge",
+      ring(
+        "(0,3500)",
+        "(3000,3500)",
+        "(3000,5800)",
+        "(6000,5800)",
+        "(6000,3500)",
+        "(10000,3500)",
+        "(10000,9000)",
+        "(0,9000)",
+      ),
+      [],
+    ],
+  ];
+  function GABLES(...ends: [number, number][]): string {
+    return ends.map(([x, y]) => `wall exterior thickness 300 { (${x},${y}) (${x},9000) }`).join("\n    ");
+  }
+
+  it.each(TURNS)("runs between the inner faces of the storey's exterior walls, %s", (_name, turn) => {
+    for (const [name, walls, want, room] of CASES) {
+      const strokesOf = ridges(turnedPlan(plan(walls, room), turn), 2);
+      const sorted = (l: number[][]): number[][] =>
+        l
+          .map(([a, b, c, d]) => (a! < c! || (a === c && b! < d!) ? [a!, b!, c!, d!] : [c!, d!, a!, b!]))
+          .sort((p, q) => p[0]! - q[0]! || p[1]! - q[1]!);
+      const [ux] = turn(1, 0);
+      const wing = strokesOf.filter(([a, b, c, d]) => (ux === 0 ? b === d : a === c));
+      const expected = want.map(([u, v]) => [...turn(4500, u), ...turn(4500, v)].map((n) => n + 0));
+      const [got, exp] = [sorted(wing), sorted(expected)];
+      expect(got.length, name).toBe(exp.length);
+      got.forEach((l, i) => {
+        l.forEach((n, j) => {
+          expect(n, name).toBeCloseTo(exp[i]![j]!, 2);
+        });
+      });
+    }
+  });
+
+  it.each(TURNS)("does not put the ridge back through a wall when the room follows it, %s", (_, turn) => {
+    const src = plan(BOX, 4000).replaceAll("(10000,4000) (10000,9000)", "(4500,4000) (4500,9000)");
+    const [ux] = turn(1, 0);
+    expect(ridges(turnedPlan(src, turn), 2).filter(([a, b, c, d]) => (ux === 0 ? b === d : a === c))).toEqual([]);
+  });
+
+  it("pays for the wall reading before reading the first point", () => {
+    const wall = resolvePlan(plan(BOX)).levels[1]!.ir.walls[0]!;
+    const read = () => wingFloor([wall], "y", 4500, 7000, 3000, 5500);
+    // Two wall reads, then four points at 12 + 4 * ceil(log2(4 + 1)).
+    expect(withStepMeter(MAX_EVAL_STEPS - 98, read)).toEqual({
+      used: MAX_EVAL_STEPS,
+      value: { spans: [[4150, 5500]], bounded: true },
+    });
+    let touched = false;
+    const points = new Proxy(wall.points, {
+      get(target, key, receiver) {
+        if (key === "0") touched = true;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    const short = withStepMeter(MAX_EVAL_STEPS - 97, () =>
+      wingFloor([{ ...wall, points }], "y", 4500, 7000, 3000, 5500),
+    );
+    expect("signal" in short).toBe(true);
+    expect(touched).toBe(false);
+  });
+
+  it("carries a wing over a roomless storey only when its own walls and the roof justify it", () => {
+    const bare = edited(plan(BOX), [
+      "    room id=attic polygon (0,6000) (10000,6000) (10000,9000) (0,9000) uses living\n",
+      "",
+    ]);
+    expect(ridges(bare, 2)).toEqual([[4500, 4150, 4500, 5500]]);
+    const overBoth = ring(
+      "(0,4000)",
+      "(3000,4000)",
+      "(3000,-1000)",
+      "(6000,-1000)",
+      "(6000,4000)",
+      "(10000,4000)",
+      "(10000,9000)",
+      "(0,9000)",
+    );
+    expect(ridges(edited(bare, [BOX, overBoth]), 2)).toEqual([[4500, -850, 4500, 5500]]);
+    expect(ridges(edited(bare, ["height 2600", "height 6000"]), 2)).toEqual([]);
+    expect(ridges(edited(bare, ["height 2600", ""]), 2)).toEqual([]);
+    expect(ridges(edited(bare, [BOX, BOX + "\n    roof overhang 200"]), 2)).toEqual([]);
+    expect(ridges(edited(bare, ["ridge y pitch 40", "rise right pitch 40"]), 2)).toEqual([]);
   });
 });

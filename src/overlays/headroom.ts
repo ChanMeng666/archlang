@@ -15,7 +15,8 @@
  * pen on `A-ROOF`, as an `edges` roof draws its hips without the option. It is a fact of the declared heights, so it
  * waits for the same opt-in (RM-D188), lining or no lining; no headroom label stands across it. On a storey above
  * that the roof is carried up to, it is drawn too, over the rooms read under that roof, and so is the ridge of a wing
- * whose roof runs into it, up to where its own storey ends it. It is drawn from inner wall face to inner wall face, and
+ * whose roof runs into it. Where the attic's exterior walls establish the floor between them, a wing's ridge can
+ * continue outside the rooms up to where its own storey ends it. It is drawn from inner wall face to inner wall face, and
  * broken at every text and stair on the page (`src/overlays/ridge-line.ts`).
  *
  * Only the headroom lines, their labels and the ridges are drawn; nothing else moves. They are appended after every node
@@ -51,22 +52,24 @@
  * ridges' cuts, then the lines', then the obstacles (each wall band piece, an arc's tessellation piece by piece, and
  * each node on the page) and the label places. Past it the ridges and lines are drawn whole and the storey is named as
  * one whose labels are missing. Every drawn point lies inside a room, at most
- * 1 mm outside one (a 0.00 m line, drawn at its true place where the room stops that near it) or on a ridge
- * inside its roof's outline on its own storey, so inside the drawing's bounds and their margin.
+ * 1 mm outside one (a 0.00 m line, drawn at its true place where the room stops that near it) or on a ridge inside
+ * its roof's outline on its own storey or between the attic's exterior walls. A separate step meter shared by all
+ * storeys bounds extra spans on room edges and wings. Exhaustion leaves the original room crossings alone.
  */
 
 import { followsWalls } from "../roof-support.js";
 import type { Point } from "../ast.js";
 import { type Diagnostic, MAX_DIAGNOSTICS } from "../diagnostics.js";
-import { chargeSteps, withStepMeter } from "../expr.js";
+import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../expr.js";
 import { headroomCaps, measureHeadroom, type HeadroomMeasure, type HeadroomOmitted } from "../analyze/headroom.js";
 import type { ResolvedPlan, RRoof, RRoom } from "../ir.js";
-import { type CarriedRoof, joinedOf } from "../analyze/carried-roof.js";
+import { type CarriedRoof, carrier, joinedOf } from "../analyze/carried-roof.js";
 import { roofValleys } from "../analyze/roof-valleys.js";
 import { isOpenAirForHeadroom } from "../analyze/room-kind-checks.js";
 import { ceilingOf } from "../ir/side-table-reads.js";
 import { pushAll } from "../many.js";
 import { fmtMessage } from "../num-format.js";
+import { wingFloor, type WingFloor } from "../geometry/wing-ridge.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { arcExtremes, arcSteps } from "../geometry/arc.js";
 import { arcFromPrimitive } from "../geometry/arc-primitive.js";
@@ -290,12 +293,15 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
     read.set(i, held);
     return held;
   };
+  const extensions = ridgeExtensions(irs, surfacesOn);
   const ridges = irs.map((ir, i) => [
     ...ridgesOf(ir, surfacesOn(i)),
     ...carriedRidges(
       measured[i]!,
       ir.elements.filter((e): e is RRoom => e.kind === "room"),
       surfacesOn,
+      extensions.wings(ir, i),
+      extensions.takeEdge,
     ),
   ]);
   // A storey with no line and no ridge has nothing to read for.
@@ -677,10 +683,84 @@ function ridgesOf(ir: ResolvedPlan, joined: ReturnType<typeof roofValleys>["surf
   });
 }
 
+type SurfacesOn = (storey: number) => ReturnType<typeof roofValleys>["surfaces"];
+interface AtticRidge {
+  along: "x" | "y";
+  at: number;
+  spans: [number, number][];
+}
+interface Extension extends AtticRidge, WingFloor {
+  roof: RRoof;
+  main: RRoof;
+}
+
+/**
+ * A roomless attic has no measurements. Ask the same carrier about the nearest roof layer.
+ * A nearer roof, even an outline, can keep a lower one off this floor. Use only wings whose
+ * joined faces actually rise above the floor. One step meter for the plan, room spans on exhaustion.
+ */
+function ridgeExtensions(irs: readonly ResolvedPlan[], surfacesOn: SurfacesOn) {
+  const onto = carrier(irs);
+  let used = 0;
+  let joined = false;
+  // Prepay the extra interval and its share of the final sort and union, even for a long
+  // chain of collinear edges. The old half-open crossings remain available on exhaustion.
+  const edgeCost = 2 + Math.ceil(Math.log2(MAX_EVAL_STEPS + 1));
+  const takeEdge = (): boolean => {
+    used += edgeCost;
+    return used <= MAX_EVAL_STEPS;
+  };
+  const wings = (ir: ResolvedPlan, i: number): Extension[] => {
+    if (i === 0) return [];
+    joined ||= surfacesOn(i - 1).size > 0;
+    if (!joined || !ir.walls.length || used >= MAX_EVAL_STEPS) return [];
+    const result = withStepMeter(used, () => {
+      const layer = onto(i)?.find((l) => l.length > 0);
+      if (!layer || layer.length < 2) return [];
+      chargeSteps(3 * layer.length);
+      const carriedByRoof = new Map(layer.map((s) => [s.roof, s.carried]));
+      const out: Extension[] = [];
+      for (const { carried } of layer) {
+        if (!carried) continue;
+        const main = ridgeOf(carried.roof.surfaces);
+        if (!main) continue;
+        const faces = joinedOf(carried)?.faces;
+        if (!faces) continue;
+        chargeSteps(4 * faces.length);
+        for (const roof of wingsIn(carried)) {
+          const ridge = ridgeOf(surfacesOn(carried.from).get(roof));
+          if (!ridge) continue;
+          const [a, b] = ridge;
+          const along = a.y === b.y ? "x" : "y";
+          const across = along === "x" ? "y" : "x";
+          const at = a[across];
+          if (at !== b[across] || main[0][along] !== main[1][along]) continue;
+          const j = along === "x" ? 0 : 1;
+          // Include the wing's own floor only across a shared edge of the two carried patches.
+          const wing = carriedByRoof.get(roof);
+          let lo = carried.box[j]!;
+          let hi = carried.box[j + 2]!;
+          if (wing?.box[j + 2] === lo) lo = wing.box[j]!;
+          if (wing?.box[j] === hi) hi = wing.box[j + 2]!;
+          lo = Math.max(lo, Math.min(a[along], b[along]));
+          hi = Math.min(hi, Math.max(a[along], b[along]));
+          if (hi <= lo) continue;
+          const floor = wingFloor(ir.walls, along, at, main[0][along], lo, hi);
+          if (floor) out.push({ roof, main: carried.roof, along, at, ...floor });
+        }
+      }
+      return out;
+    });
+    used = result.used;
+    return "value" in result ? result.value : [];
+  };
+  return { wings, takeEdge };
+}
+
 /**
  * The ridge of each roof of a storey below carried up to this one, over the floor of every room the measurement
- * read under it (`under`), joined where two rooms meet: so it is drawn on each storey the roof covers, and only
- * inside rooms, which the page holds. A carried plane is a rectangle, so its ridge runs along x or y; each room
+ * read under it (`under`), joined where two rooms meet and where a wing continues between exterior walls.
+ * A carried plane is a rectangle, so its ridge runs along x or y; each room
  * covers its line by the even-odd rule plus edges on the line. Joining the spans counts a shared edge once.
  * It stops where the carried surface does, at the ring's
  * centreline box, not at the eaves outline its own storey draws it to: past that box the measurement has no surface.
@@ -692,17 +772,33 @@ function ridgesOf(ir: ResolvedPlan, joined: ReturnType<typeof roofValleys>["surf
 function carriedRidges(
   measured: readonly HeadroomMeasure[],
   rooms: readonly RRoom[],
-  surfacesOn: (storey: number) => ReturnType<typeof roofValleys>["surfaces"],
+  surfacesOn: SurfacesOn,
+  extensions: readonly Extension[],
+  takeEdge: () => boolean,
 ): { a: Point; b: Point }[] {
-  const by = new Map<RRoof, { along: "x" | "y"; at: number; spans: [number, number][] }>();
+  const by = new Map<RRoof, AtticRidge>();
+  // A wall across the wing wins over a room drawn across that wall. A link may
+  // meet two houses, so settle each end separately, leaving the wing's own floor alone.
+  const bounded = new Map<RRoof, Set<RRoof>>();
+  for (const e of extensions) {
+    if (!e.bounded) continue;
+    const set = bounded.get(e.main) ?? new Set<RRoof>();
+    set.add(e.roof);
+    bounded.set(e.main, set);
+  }
   measured.forEach((m, k) => {
     const ring = roomRing(rooms[k]!);
     const extent = boxOf(ring);
     const over = (m.under ?? []).flatMap((c) => [
-      { roof: c.roof, box: c.box, ridge: ridgeOf(c.roof.surfaces) },
-      ...wingsIn(c).map((roof) => ({ roof, box: c.box, ridge: ridgeOf(surfacesOn(c.from).get(roof)) })),
+      { roof: c.roof, box: c.box, ridge: ridgeOf(c.roof.surfaces), bounded: false },
+      ...wingsIn(c).map((roof) => ({
+        roof,
+        box: c.box,
+        ridge: ridgeOf(surfacesOn(c.from).get(roof)),
+        bounded: bounded.get(c.roof)?.has(roof),
+      })),
     ]);
-    for (const { roof, box, ridge } of over) {
+    for (const { roof, box, ridge, bounded: settled } of over) {
       if (!ridge) continue;
       const [a, b] = ridge;
       const along = a.y === b.y ? "x" : a.x === b.x ? "y" : undefined;
@@ -712,6 +808,7 @@ function carriedRidges(
       // Kept before a room its ridge misses is passed over: the ridges are drawn in the order their roofs are first read.
       const held = by.get(roof) ?? { along, at, spans: [] };
       by.set(roof, held);
+      if (settled) continue;
       // On the room's edge it may still be the room's.
       if (at < (along === "x" ? extent.minY : extent.minX) || at > (along === "x" ? extent.maxY : extent.maxX))
         continue;
@@ -726,7 +823,8 @@ function carriedRidges(
       ring.forEach((p, i) => {
         const q = ring[(i + 1) % ring.length]!;
         // A half-open crossing misses an edge whose room is entirely on the lesser side.
-        if (p[across] === at && q[across] === at) keep(Math.min(p[along], q[along]), Math.max(p[along], q[along]));
+        if (p[across] === at && q[across] === at && takeEdge())
+          keep(Math.min(p[along], q[along]), Math.max(p[along], q[along]));
         else if (p[across] > at !== q[across] > at)
           cuts.push(p[along] + ((at - p[across]) * (q[along] - p[along])) / (q[across] - p[across]));
       });
@@ -734,6 +832,11 @@ function carriedRidges(
       for (let j = 0; j + 1 < cuts.length; j += 2) keep(cuts[j]!, cuts[j + 1]!);
     }
   });
+  for (const extension of extensions) {
+    const held = by.get(extension.roof);
+    if (held) pushAll(held.spans, extension.spans);
+    else by.set(extension.roof, extension);
+  }
   const out: { a: Point; b: Point }[] = [];
   for (const { along, at, spans } of by.values()) {
     spans.sort((p, q) => p[0] - q[0]);
