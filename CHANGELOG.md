@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - At a cased opening in a straight, axis-aligned wall, the `clearances` fact and the walk now
   limit the width to the longest span left by columns in the opening or within 1 mm of either face.
 
+- `W_SEAT_DRAWN_TWICE` withholds a deletion that could give a later chair the id of a column.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

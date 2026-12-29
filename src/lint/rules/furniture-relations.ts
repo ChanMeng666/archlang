@@ -25,6 +25,7 @@ import {
   measureClear,
 } from "../../furniture-relation.js";
 import type { RFurniture } from "../../ir.js";
+import { BUILTIN_REGISTRY } from "../../registry.js";
 import { prefixedElements } from "../../ir/side-tables.js";
 import { wallRef } from "../../wall-ref.js";
 import type { LintContext, LintRule } from "../context.js";
@@ -343,38 +344,42 @@ export const seatDrawnTwice: LintRule = {
     let lastTarget = -1;
     let lastConflict = -1;
     let ordinal = 0;
+    const checkName = (id: string): void => {
+      // assignIds appends underscores to get past names already taken. A name
+      // written *after* the shifted piece would instead raise E_DUP_ID.
+      const suffix = /_([1-9]\d*)_*$/.exec(id);
+      if (!suffix) return;
+      const prior = ranges.get(id.slice(0, suffix.index));
+      if (!prior) return;
+      if (id.endsWith("_")) {
+        // A trailing underscore is reachable only if the shorter name was taken.
+        if (!taken) {
+          if (!pairs.take(pairReads(ctx.ir.elements.length))) return;
+          taken = new Set(ctx.ir.elements.map((e) => e.id));
+        }
+        if (!taken.has(id.slice(0, -1))) return;
+      }
+      const number = Number(suffix[1]);
+      // Both ends are nondecreasing. Only the last range starting at or below
+      // this number can extend the prefix of seats whose fixes we must withhold.
+      if (!pairs.take(pairReads(Math.ceil(Math.log2(prior.length + 1))))) return;
+      let lo = 0;
+      let hi = prior.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (prior[mid]!.low <= number) lo = mid + 1;
+        else hi = mid;
+      }
+      const hit = prior[lo - 1];
+      if (hit && number <= hit.high) lastConflict = Math.max(lastConflict, hit.index);
+    };
     let removable = 0;
     for (const [i, f] of furniture.entries()) {
       if (f._instance !== undefined) continue;
       ordinal++;
       if (f._idAuthored) {
-        // assignIds appends underscores to get past names already taken. A name
-        // written *after* the shifted piece would instead raise E_DUP_ID.
-        const suffix = /_([1-9]\d*)_*$/.exec(f.id);
-        if (!suffix) continue;
-        const prior = ranges.get(f.id.slice(0, suffix.index));
-        if (!prior) continue;
-        if (f.id.endsWith("_")) {
-          // A trailing underscore is reachable only if the shorter name was taken.
-          if (!taken) {
-            if (!pairs.take(pairReads(ctx.ir.elements.length))) break;
-            taken = new Set(ctx.ir.elements.map((e) => e.id));
-          }
-          if (!taken.has(f.id.slice(0, -1))) continue;
-        }
-        const number = Number(suffix[1]);
-        // Both ends are nondecreasing. Only the last range starting at or below
-        // this number can extend the prefix of seats whose fixes we must withhold.
-        if (!pairs.take(pairReads(Math.ceil(Math.log2(prior.length + 1))))) break;
-        let lo = 0;
-        let hi = prior.length;
-        while (lo < hi) {
-          const mid = (lo + hi) >>> 1;
-          if (prior[mid]!.low <= number) lo = mid + 1;
-          else hi = mid;
-        }
-        const hit = prior[lo - 1];
-        if (hit && number <= hit.high) lastConflict = Math.max(lastConflict, hit.index);
+        checkName(f.id);
+        if (pairs.stop) break;
         continue;
       }
       if (removable) {
@@ -389,6 +394,23 @@ export const seatDrawnTwice: LintRule = {
         SEPARATE_SEATS.has(canonicalFixture(f.category) ?? "")
       )
         removable++;
+    }
+    // assignIds visits kinds in registry order. A column can therefore claim the
+    // shifted name even when written first. Earlier kinds merely force a suffix.
+    if (ranges.size && !pairs.stop) {
+      const { order } = ctx.runtime?.registry ?? BUILTIN_REGISTRY;
+      if (pairs.take(pairReads(2 * order.length + ctx.ir.elements.length))) {
+        const later = new Set<string>();
+        let after = false;
+        for (const def of order) {
+          if (after) later.add(def.kind);
+          if (def.kind === "furniture") after = true;
+        }
+        for (const e of ctx.ir.elements) {
+          if (e._instance === undefined && later.has(e.kind)) checkName(e.id);
+          if (pairs.stop) break;
+        }
+      }
     }
     if (pairs.stop) {
       filePairSkips(ctx.skip, pairs);
