@@ -2,12 +2,14 @@
   "limitations": [
     "A row covers one recursive strongly connected component of named calls in src/. Function names include the file and lexical owners.",
     "Calls through callbacks and dynamic dispatch are invisible. Explicit calls inside anonymous inline callbacks count toward the surrounding function, which can overreport. Computed names and function values passed through variables can also escape the scan.",
-    "Bounds describe the compiler's normal inputs. For syntax walkers, test/non-finite.test.ts guards the upstream parser limits. Other tests cover the stated mechanism or the relevant path. A gap records a known missing depth guarantee and its nearest regression test."
+    "The audit checks membership and metadata. Removing a depth guard from a registered cycle without changing its members does not fail the audit.",
+    "Bounds on parsed syntax refer to built-in statements. Statements returned by plugin parse hooks are an exception. The resolved-element check does not cover them.",
+    "Tests may cover the upstream limit or only the surrounding behavior. A gap has no proven depth bound."
   ],
   "cycles": [
     {
       "functions": ["src/analyze/depends.ts:indexStatements.comps"],
-      "gap": "The seen set limits descent to distinct component definitions. Imported scopes have no depth cap.",
+      "gap": "No depth guarantee. See RM9.759.",
       "test": "test/describe-depends.test.ts"
     },
     {
@@ -32,12 +34,12 @@
     },
     {
       "functions": ["src/analyze/keep-facts.ts:sourceReads.comps"],
-      "gap": "callsOf visits each definition once but the chain of imported component scopes has no depth cap.",
+      "gap": "No depth guarantee. See RM9.759.",
       "test": "test/keep-component.test.ts"
     },
     {
       "functions": ["src/analyze/keep-facts.ts:sourceReads.follow"],
-      "gap": "A fresh (live path, definition) pair per descent. Even unexecuted instance calls can lead to more definitions, outside the expansion stack meter.",
+      "gap": "No depth guarantee. See RM9.759.",
       "test": "test/keep-impact-depends.test.ts"
     },
     {
@@ -52,7 +54,7 @@
     },
     {
       "functions": ["src/analyze/placement-written.ts:indexProvenance.comps"],
-      "gap": "The visited definitions and MAX_EVAL_STEPS limit total work, with no small bound on nested imported scopes.",
+      "gap": "No depth guarantee. See RM9.759.",
       "test": "test/describe-provenance.test.ts"
     },
     {
@@ -173,7 +175,7 @@
     },
     {
       "functions": ["src/elements/wall-soil-band.ts:bandsOf.byRays.span"],
-      "gap": "Interval width normally halves down to h/2. The 4096 station check counts completed spans and does not ensure the midpoint strictly splits the interval.",
+      "gap": "No depth guarantee. See RM9.759.",
       "test": "test/retaining-band.test.ts"
     },
     {
@@ -260,7 +262,7 @@
     },
     {
       "functions": ["src/id-deltas.ts:declarations.components"],
-      "gap": "Seen definitions prevent revisits but do not bound the depth of linked component scopes.",
+      "gap": "No depth guarantee. See RM9.759.",
       "test": "test/id-deltas.test.ts"
     },
     {
@@ -275,7 +277,7 @@
     },
     {
       "functions": ["src/id-deltas.ts:furnitureLoops.components"],
-      "gap": "Visits each component once. Imported component scopes can form a long chain with no depth cap.",
+      "gap": "No depth guarantee. See RM9.759.",
       "test": "test/id-deltas.test.ts"
     },
     {
@@ -295,12 +297,12 @@
     },
     {
       "functions": ["src/impact-bindings.ts:BindingChanges.changed", "src/impact-bindings.ts:BindingChanges.reads"],
-      "gap": "Provisional settled entries break recursive reads. Distinct binding pairs along a dependency chain have no stack limit.",
+      "gap": "No depth guarantee. See RM9.759.",
       "test": "test/impact.test.ts"
     },
     {
       "functions": ["src/impact-bindings.ts:StoreyBindings.through"],
-      "gap": "Placement arguments normally lead outwards through MAX_DEPTH placements. Reassignments can add other reads to a placed binding, and through has no path guard.",
+      "gap": "No depth guarantee. See RM9.759.",
       "test": "test/impact.test.ts"
     },
     {
@@ -320,7 +322,7 @@
     },
     {
       "functions": ["src/impact.ts:buildChanges.reach"],
-      "gap": "onPath breaks cycles. MAX_WHY_DEPTH truncates the printed explanation, without limiting search through distinct changed nodes.",
+      "gap": "No depth guarantee. See RM9.759.",
       "test": "test/impact-chain-work.test.ts"
     },
     {
@@ -335,7 +337,7 @@
     },
     {
       "functions": ["src/import.ts:loadModule", "src/import.ts:mergeImport"],
-      "gap": "The active path detects repeated modules, but a chain of distinct imports has no configured depth limit.",
+      "gap": "No depth guarantee. See RM9.759.",
       "test": "test/import.test.ts"
     },
     {
@@ -431,7 +433,7 @@
     },
     {
       "functions": ["src/parser.ts:Parser.#parseStrip"],
-      "gap": "Recovery recursively consumes a nested strip outside the block depth check.",
+      "gap": "No depth guarantee. See RM9.759.",
       "test": "test/strip.test.ts"
     },
     {
@@ -491,7 +493,7 @@
     },
     {
       "functions": ["src/sanitize-config.ts:sanitizeConfig.walk"],
-      "gap": "Accepts unknown configuration values without an active-path or depth check.",
+      "gap": "No depth guarantee. See RM9.759.",
       "test": "test/sanitize.test.ts"
     },
     {
