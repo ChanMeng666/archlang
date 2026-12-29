@@ -27,27 +27,30 @@ export const KIND_TO_CM: Record<CompletionKind, string> = {
 
 /**
  * The completion source itself, exported so it can be exercised without standing
- * up a CodeMirror editor: it reads only `matchBefore`, `explicit`, `state.doc` and
- * `pos` off the context, which is a stubbable surface.
+ * up a CodeMirror view. CodeMirror requests completion at the selection's start.
  *
  * Let the core distinguish an operator (`width-wall`) from a compound keyword
- * (`right-of`). Use both token boundaries so accepting at ro|om consumes the suffix too.
+ * (`right-of`). At ro|om consume the suffix. At |room insert before it, and
+ * leave a selection's end to CodeMirror. Dotted names and zone fill use the full token.
  */
 export function archCompletionSource(ctx: CompletionContext): CompletionResult | null {
   if (!ctx.explicit && !ctx.matchBefore(/[\w.-]/)) return null;
   let items: ReturnType<typeof archComplete>;
   let from = ctx.pos;
   let to = ctx.pos;
+  let wordEnd = ctx.pos;
   try {
     const doc = ctx.state.doc.toString();
     items = archComplete(doc, ctx.pos, undefined, (start, end) => {
       from = start;
-      to = end;
+      wordEnd = end;
+      if ((start < ctx.pos && ctx.state.selection.main.empty) || doc.slice(start, end).includes(".")) to = end;
     });
   } catch {
     return null; // completion is advisory — never break typing on a parse hiccup
   }
   if (!items || items.length === 0 || (from === ctx.pos && !ctx.explicit)) return null;
+  if (items.length === 1 && items[0]?.insertText) to = wordEnd;
   return {
     from,
     to,

@@ -7,8 +7,6 @@
  * proves it with Chinese text and an emoji before the statement).
  */
 
-import { parse } from "archlang";
-
 /** The caret's line: where it starts in the document, and its text without the line break. */
 export interface CaretLine {
   from: number;
@@ -85,44 +83,6 @@ export function spanAtCaret(
 /** The `[start, end]` of a span string. */
 export function spanRange(span: string): [number, number] {
   return span.split(":").map(Number) as [number, number];
-}
-
-/**
- * What the lexer reads as code on `text` (one line): its comment cut, and each string literal's
- * contents blanked (with `\` escapes, as `commentStart`; a string never spans lines).
- */
-export function codeOf(text: string): string {
-  let out = "";
-  let inString = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (inString) {
-      if (c === "\\") {
-        i++;
-        out += "  ";
-      } else if (c === '"') {
-        inString = false;
-        out += c;
-      } else out += " ";
-    } else if (c === '"') {
-      inString = true;
-      out += c;
-    } else if (c === "#") return out;
-    else out += c;
-  }
-  return out;
-}
-
-let scanned: { text: string; has: boolean } | undefined;
-/**
- * Match the compile worker's sourceRanges decision. Even a bare `import` followed by
- * a string can be a name and label (zone import "West"), so ask the parser.
- * An imported component's shapes carry spans into its library file, not into `text`. The last
- * text's answer is kept: every caret move asks again of the same text.
- */
-export function hasImport(text: string): boolean {
-  if (scanned?.text !== text) scanned = { text, has: !!parse(text).plan?.imports.length };
-  return scanned.has;
 }
 
 /** Source opens on LF text even when a shared drawing was made from CRLF. */

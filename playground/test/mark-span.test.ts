@@ -1,21 +1,11 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
-import * as archlang from "archlang";
 import { compile, describe as facts } from "archlang";
 import { loadLint, runCompileJob } from "../src/compile-worker.js";
 import { wallAt, wallOverlay } from "../src/wall-overlay.js";
 import { resolvePage, wallPaths, type WallRequest } from "../src/wall-paths.js";
 import { marks, marksIndex } from "../src/mark-live.js";
-import {
-  type CaretLine,
-  codeOf,
-  commentStart,
-  editorSelection,
-  hasImport,
-  spanAtCaret,
-  spanInText,
-  spanRange,
-} from "../src/mark-span.js";
+import { type CaretLine, commentStart, editorSelection, spanAtCaret, spanInText, spanRange } from "../src/mark-span.js";
 
 /**
  * Card RM9.64: the statement a caret names, out of the drawing's `data-span`s. The plans compile
@@ -187,66 +177,50 @@ describe("storeys: one statement, one storey", () => {
 });
 
 describe("marksIndex: when the drawing's spans index the editor's text", () => {
+  function drawing(source: string) {
+    const files = { "lib/a.arch": 'plan "Kit" { component sofa() { column id=p at (0,0) size 100x100 } }' };
+    const result = runCompileJob({
+      source,
+      files,
+      seq: 1,
+      theme: "",
+      accessible: false,
+      paths: false,
+      lintProfile: null,
+    });
+    expect(result.errors).toEqual([]);
+    return structuredClone(result);
+  }
+
   it("only for the very text the drawing was drawn from", () => {
-    expect(marksIndex(PLAN, PLAN)).toBe(true);
-    expect(marksIndex(PLAN, `${PLAN} `)).toBe(false); // an edit not drawn yet, or one that did not compile
-    expect(marksIndex(undefined, PLAN)).toBe(false); // nothing drawn yet
+    const { hasImports } = drawing(PLAN);
+    expect(marksIndex(PLAN, PLAN, hasImports)).toBe(true);
+    expect(marksIndex(PLAN, `${PLAN} `, hasImports)).toBe(false); // an edit not drawn yet
+    expect(marksIndex(undefined, PLAN, hasImports)).toBe(false); // nothing drawn yet
   });
 
-  it("never for a plan that imports: its components' spans index their library file", () => {
-    const imports = PLAN.replace("grid 100", 'grid 100\n  import "lib/furniture.arch": bed');
-    expect(marksIndex(imports, imports)).toBe(false);
+  it.each([
+    'plan "P" {\n  import "lib/a.arch": sofa\n}',
+    'plan "P" {\r\n  import "lib/a.arch": *\r\n}',
+    'plan "I" { room id=import at (0,0) size 3000x2000 import # kit\r\n "lib/a.arch" as house }',
+  ])("requires a storey's own span map for an import in %s", (source) => {
+    const { hasImports, localSpans } = drawing(source);
+    expect(hasImports).toBe(true);
+    expect(marksIndex(source, source, hasImports)).toBe(false);
+    expect(marksIndex(source, source, hasImports, localSpans?.get(null))).toBe(true);
   });
 
-  it("does for a plan whose comment or label only says import: the keyword as code, as the lexer reads it", () => {
-    const says = PLAN.replace(
-      "grid 100",
-      'grid 100 # import the sofa later\n  room id=imp at (0,0) size 1x1 label "import"',
-    );
-    expect(says).toContain("import");
-    expect(marksIndex(says, says)).toBe(true);
-  });
-});
-
-describe("hasImport and codeOf: code as the lexer reads it", () => {
   it.each([
     "room id=import at (0,0) size 3000x2000",
     "let import = 3000\n  room id=a at (0,0) size import x 2000",
     'zone import "西" { room id=a at (0,0) size 3000x2000 }',
-  ])("keeps local shapes navigable when import is a name in %s", (body) => {
+    'room id=my_import at (0,0) size 3000x2000 label "import \\"x\\" # import" # import "lib/a.arch": sofa',
+  ])("keeps local shapes navigable when import is a name or text in %s", (body) => {
     const source = `plan "I" {\n  ${body}\n}`;
-    expect(compile(source).errors).toEqual([]);
-    expect(hasImport(source)).toBe(false);
-    expect(marksIndex(source, source)).toBe(true);
-  });
-
-  it("still requires a local map for a real import split across lines after a namesake", () => {
-    const source = 'plan "I" { room id=import at (0,0) size 3000x2000 import # kit\r\n "lib/a.arch" as house }';
-    expect(hasImport(source)).toBe(true);
-    expect(marksIndex(source, source)).toBe(false);
-  });
-
-  it("finds the keyword as code, never in a comment, a string or a longer name", () => {
-    expect(hasImport('plan "P" {\n  import "lib/a.arch": sofa\n}')).toBe(true);
-    expect(hasImport('plan "P" {\r\n  import "lib/a.arch": *\r\n}')).toBe(true);
-    expect(hasImport('  # import "lib/a.arch": sofa')).toBe(false);
-    expect(hasImport('  room id=a label "import \\"x\\" # import"')).toBe(false);
-    expect(hasImport("  room id=my_import at (0,0) size 1x1")).toBe(false);
-  });
-  it("scans a text once: every caret move asks again of the same text", () => {
-    const text = `${PLAN}\n  # scanned once`;
-    const parse = vi.spyOn(archlang, "parse");
-    try {
-      expect(hasImport(text)).toBe(false);
-      expect(hasImport(text)).toBe(false);
-      expect(parse).toHaveBeenCalledExactlyOnceWith(text);
-    } finally {
-      parse.mockRestore();
-    }
-  });
-  it("blanks a string's contents, escapes too, and cuts the comment", () => {
-    // The string holds 15 units (`a # b `, the escape `\"`, ` import`): all blanked.
-    expect(codeOf('  label "a # b \\" import" # c')).toBe(`  label "${" ".repeat(15)}" `);
+    const { hasImports, localSpans } = drawing(source);
+    expect(hasImports).toBe(false);
+    expect(localSpans).toBeUndefined();
+    expect(marksIndex(source, source, hasImports)).toBe(true);
   });
 });
 
@@ -510,6 +484,7 @@ describe("wall statements on the drawing (RM9.692)", () => {
       const mark = marks({
         drawnSrc: () => doc,
         currentSource: () => doc,
+        hasImports: () => false,
         localSpans: () => undefined,
         wallPage: () => ({ level: null, wallRanges: new Uint32Array([start, start + stmt.length]) }),
       });
