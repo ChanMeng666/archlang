@@ -15,7 +15,20 @@ The first command counts distinct single-page inputs, once per source even when 
 Checked [cards.md](docs/plans/product-roadmap/cards.md) first. Excluded HUNT-20 placement and clipping (RM9.713–715), the already tracked short partition at a facade (RM9.693) and window attribution by a corner (RM9.705). The findings below are grouped by cause and sorted by impact. P1 means a misleading building quantity or omitted measurement, P2 a narrower error in content, P3 a precision or presentation defect. Reference line numbers below are in [the language reference](docs/language-reference.md) at the base commit.
 
 
-**Fourth batch cumulative result** — 37 drawings, 21 affected, 10 distinct findings.
+**894 drawings, 21 affected, 10 distinct findings** including two takeoff errors. Of these drawings 720 are variations of six two-room plans. The five missing partition thicknesses in that set are documented omissions, excluded from the 21. All five have a matching lint warning.
+
+## Coverage and arithmetic
+
+| Set | Drawings | Independent checks |
+| --- | ---: | --- |
+| Pair | 720 | Six seeded rectangles split unequally × four quarter turns × both reflection states × 1:50, 1:100 and 1:200 × overall, rooms, rooms clear, walls and all. Every case also has handwritten clear and faces dimensions, a door and window, tags, schedules and a legend. |
+| Paper, Fit, Hidden, Loose | 73 | A0 through A4 in both orientations at six scales, including 2:25. Checked physical SVG width and height, viewBox spans, scale bar endpoints and both painted halves, title fields, all eight independent hide combinations and NOT TO SCALE without paper. A4 widths 9500, 18000, 30000 and 60000 fit first at 50, 100, 200 and 500 with 267 mm available horizontally. |
+| Units | 64 | Convert thousandths of feet and inches together with 127/5 mm per inch. Contrast a sum of separately rounded literals, negative endpoints and the 2.5 in tie. Grid 100 must leave every hand dimension intact. |
+| Targeted cases and controls | 37 | Includes eight orientations for room and outdoor polygon ties, eight for the small gap and a 45.05 m² + 10% control. |
+
+For Pair, clear widths subtract half the exterior and half the partition thickness. Clear depth subtracts the full exterior thickness. A quarter turn swaps page width and depth. The schedule totals sum independently rounded hundredths for these disjoint rooms ([analysis.md line 106](docs/analysis.md)). The stamp rounds raw square millimetres directly to tenths. Row order, cm tags, mm widths, handedness and chain order are checked. Reflection changes hand. Top and right get extra chains only when openings are there. The scale bar can legitimately change length. Wrapped thickness lists and a retained outside call-out are permitted by lines 3024–3042. An omission is accepted only when `lint` identifies the missing thickness with [W_DIM_THICKNESS_UNPLACED](docs/error-codes.md#w_dim_thickness_unplaced). For example, `node report/check.mjs Pair-0-7-200-all --source | node dist/cli.js lint - --json` explains 112 mm.
+
+Chains of independently rounded spans can differ from an overall by a hundredth. The script computes each span from jamb positions. A residual alone is insufficient evidence of a defect. For example a 1001.25 mm window can leave two piers with exact half-hundredths. Both are rounded up. D1 instead changes under reflection.
 
 ## Confirmed
 
