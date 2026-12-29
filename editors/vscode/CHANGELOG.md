@@ -14,6 +14,11 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- A warning matched by `expect` now appears as an **Expected** hint with its reason.
+  The language server offers no quick fix for that hint.
+
 ## [0.69.0] - 2026-12-28
 
 ### Added

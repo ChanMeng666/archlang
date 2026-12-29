@@ -800,18 +800,34 @@ describe("published diagnostic metadata (AF19)", () => {
 describe("codeAction", () => {
   const uri = "file:///p.arch";
   it.each(["Guest use", "Gue\u202est\u2069 \u0000\u001buse"])(
-    "marks the problem and quick fix with the safe reason (case %#)",
+    "keeps the safe reason on a hint without any quick fix (case %#)",
     (reason) => {
       const text = `plan "P" { expect W_ALIAS_MATCH reason "${reason}" room at (0,0) size 3000x3000 label "Powder" }`;
       const doc = TextDocument.create(uri, "arch", 1, text);
-      const warnings = h.diagnostics(doc, uri);
+      const client = createHandlers(archlang, { publishDiagnostics: { dataSupport: true } });
+      const warnings = client.diagnostics(doc, uri);
       const marker = warnings.find((d) => d.code === "W_ALIAS_MATCH")!;
+      expect(marker.severity).toBe(DiagnosticSeverity.Hint);
+      expect(marker).not.toHaveProperty("data");
       expect(marker.message).toContain("Expected (Guest use)");
       expect(h.hover(doc, atText(text, "room at"))?.contents).toMatchObject({ value: expect.stringContaining("room") });
       expect(h.hover(doc, atText(text, reason))).toBeNull();
       expect(warnings.filter((d) => d.message.includes("Expected ("))).toHaveLength(1);
-      const actions = h.codeAction(doc, uri, marker.range, ["quickfix"], CodeActionTriggerKind.Automatic);
-      expect(actions).toMatchObject([{ diagnostics: [{ code: marker.code, message: marker.message }] }]);
+      expect(client.codeAction(doc, uri, marker.range, ["quickfix"], CodeActionTriggerKind.Automatic)).toEqual([]);
+      // A fresh document has no cached results. Invoking the command runs lint again.
+      expect(client.codeAction(text, uri, marker.range, ["quickfix"], CodeActionTriggerKind.Invoked)).toEqual([]);
+
+      const ordinary = TextDocument.create(
+        uri,
+        "arch",
+        2,
+        text.slice(0, text.indexOf("expect")) + text.slice(text.indexOf("room at")),
+      );
+      const warning = client.diagnostics(ordinary, uri).find((d) => d.code === marker.code)!;
+      expect(warning.severity).toBe(DiagnosticSeverity.Warning);
+      expect(warning.data?.fixes).toHaveLength(1);
+      const actions = client.codeAction(ordinary, uri, warning.range, ["quickfix"], CodeActionTriggerKind.Automatic);
+      expect(actions).toMatchObject([{ diagnostics: [{ code: warning.code, message: warning.message }] }]);
     },
   );
   const doorAt = QUICKFIX_SRC.indexOf("door id=d");
