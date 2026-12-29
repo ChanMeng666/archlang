@@ -1,0 +1,4 @@
+plan "Test" {
+  units mm
+  room id=r polygon (0,10000) (12500,10000) (0,12400.8)
+}

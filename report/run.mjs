@@ -1,3 +1,4 @@
+import {extra} from './extra.mjs'
 import {gaps} from './gaps.mjs'
 import {sweep} from './sweep.mjs'
 import {solids} from './solids.mjs'
@@ -24,6 +25,7 @@ topology(test)
 turns(test)
 solids(test)
 gaps(test)
+extra(test)
 sweep(test)
 if(!seen.size) throw Error('Unknown case '+pick)
 if(!process.argv.includes('--source')) console.log(JSON.stringify({plans:seen.size,failed,counts,sampledMaxMM}))

@@ -1,0 +1,5 @@
+plan "Test" {
+  units mm
+  wall exterior thickness 200 { (100,100) (2100,100) (100,4900) close }
+  room id=r polygon (100,100) (2100,100) (100,4900)
+}

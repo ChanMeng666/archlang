@@ -14,7 +14,7 @@ Run from the repository root. Each case name below also works with `node report/
 
 ## Results
 
-136 distinct plans, 9 affected, including one public documentation conflict. Five groups after deduplication. Three high, two medium.
+143 distinct plans, 12 affected, including one public documentation conflict. Seven groups after deduplication. Three high, four medium.
 
 ### Seeded coverage
 
@@ -74,6 +74,31 @@ CLI cross-checks used `npm run -s cli -- describe report/cross.arch --facts quan
 **Basis.** [Language reference, lines 2145–48](docs/language-reference.md#L2145) specifies “parallel jambs square to the wall at its centre, exactly `width` apart on both faces.” Both compiler paths have jambs at x = ±600. [solids.mjs](report/solids.mjs) integrates 16384 vertical slices through each footprint against 1200 ≤ radius ≤ 1800, y ≥ 0, excluding |x| < 600. The 70 × 60 box at (620,1600) lies completely in solid wall and spans over 80 radially, above the 30 slack in [src/lint/measure.ts](src/lint/measure.ts#L45). `node report/run.mjs no-cut` on [the same box without a door](report/no-cut.arch) reports 82 mm. The other footprint ends at x = 580, inside the cut throughout.
 
 **Trace.** [src/lint/rules/furniture.ts](src/lint/rules/furniture.ts#L593) `furnitureWallCollision` calls [wallIntrusionDepth → arcIntrusionDepth](src/geometry/wall-intrusion.ts#L155). [arcOpeningVoid](src/geometry/arc-opening.ts#L15) returns one angular interval using [jambHalf](src/geometry/arc.ts#L418) at radius 1500. The angle needed is asin(600/ρ) at **each** radius ρ. [The error catalogue](docs/error-codes.md#L5171) also says curved edges are never checked. The positive control and [existing test](test/furniture-lint.test.ts#L289) demonstrate otherwise.
+
+### Medium · W1 · A second curved wall fails to block a bay window
+
+**Roadmap** — Related symptom in [RM9.705](docs/plans/product-roadmap/cards.md#rm9-705). Its declaration-order and near-corner cases need other conditions. Here a single room is 3000 away from the window and the fallback path ignores a curved barrier. No thick wall (RM9.691) or competing room. Group with RM9.705 for triage.
+
+[bay.arch](report/bay.arch), `node report/run.mjs bay`, returns `{"actual":"r","expected":null,"blocked":true}`. `node dist/cli.js describe report/bay.arch --json` assigns window v to r. `node report/run.mjs bay-line` returns null with a [straight barrier](report/bay-line.arch) through the same crossing. `node report/run.mjs bay-open` returns r with [no barrier](report/bay-open.arch).
+
+**Basis.** [Analysis, line 97](docs/analysis.md#L97) attributes a bay window from the inward probe “unless a wall stands on or across the chord there.” [arcWindowRoom's contract](src/analyze/connector-facts.ts#L33) also excludes a wall “crossing the way in”. The window centre is (3000,−3000), its inward normal points down to the room's top edge at y = 0. The inner arc has centre (3000,4000) and radius 5000. Its solid spans y = −1100 to −900 on that normal, 2000 from the opening centre to the blocking centreline. [extra.mjs](report/extra.mjs) samples that path up to y = 200.
+
+**Trace.** [src/describe/openings.ts](src/describe/openings.ts#L76) `windowSummaries` falls back to [src/analyze/connector-facts.ts](src/analyze/connector-facts.ts#L46) `arcWindowRoom`. Its endpoint distance test covers both wall types, but `segmentsCross` is gated on `!g.arc`. This finding concerns attribution. No assertion about a daylight warning is needed.
+
+### Medium · A1 · Exact area rounding ties change when the room moves
+
+**Roadmap** — Related to [RM9.634](docs/plans/product-roadmap/cards.md#rm9-634), [RM9.651](docs/plans/product-roadmap/cards.md#rm9-651) and [RM9.667](docs/plans/product-roadmap/cards.md#rm9-667), all done. These are residual errors **before** the single rounding step, without multiple rooms, overlap or a second rounding. Grouped as one translation defect with two numerical paths.
+
+| Minimal input | Command | Actual gross / net | Expected gross / net |
+|---|---|---|---|
+| [triangle.arch](report/triangle.arch) | `node report/run.mjs triangle` | 4.80 / 3.67 | 4.80 / 3.68 |
+| [decimal.arch](report/decimal.arch) | `node report/run.mjs decimal` | 15.00 / 15.00 | 15.01 / 15.01 |
+
+In both cases `quantities.rooms[0].area_net_m2` and `totals.net_floor_area_m2` repeat the lower value. `node report/run.mjs triangle-moved` and `node report/run.mjs decimal-origin` give the expected figures after [moving the first by (100,100)](report/triangle-moved.arch) or [the second by (0,−10000)](report/decimal-origin.arch).
+
+**Basis.** [Analysis, lines 85–86](docs/analysis.md#L85), [RM-D463](docs/plans/product-roadmap/rulings.md#rm-d463) and [roundArea](src/num-format.ts#L71) require rounding square mm directly to hundredths of m², positive ties up. In the first room 12x + 5y = 24000 moves inward 100 to 12x + 5y = 22700. Intersect with x = 100 and y = 100. The resulting legs give 1750 × 4200 / 2 = 3675000 mm². The second triangle gives 12500 × 24008 / 20 = 15005000 mm² with no wall. [extra.mjs](report/extra.mjs) checks both with integer arithmetic.
+
+**Trace.** `node dist/cli.js describe report/triangle.arch --facts quantities --json` gives x = 1849.9999999999998 for the corner at 1850. [src/analyze/net-area.ts](src/analyze/net-area.ts#L781) `netAreaDetail` and `regionBoundary` integrate the offset geometry. The bare polygon goes through [polygonSignedArea2 → shoelace](src/geometry/polygon.ts#L49), where subtracting 10000 from 12400.8 already falls below 2400.8. Both reach [src/num-format.ts](src/num-format.ts#L71) `roundArea` below a tie.
 
 ### Medium · P1 · Two distinct circular boundaries contribute only one circumference
 
