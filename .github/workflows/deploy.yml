@@ -315,8 +315,8 @@ jobs:
   # it was — no conditional steps, no IndexNow for an API.
   #
   # It deploys only when something it bundles changed: its own package, the MCP tool
-  # set, the core it compiles with, or the resources it serves. A requested redeploy always
-  # deploys. workers.dev is disabled; the owner-attached mcp.archlang.uk custom
+  # set, the core it compiles with, or the resources it serves. A requested redeploy bypasses
+  # the diff, but still has to be current. workers.dev is disabled; the owner-attached mcp.archlang.uk custom
   # domain is its only public route, and the smoke check runs against that stable URL.
   # ---------------------------------------------------------------------------
   deploy-mcp:
@@ -431,9 +431,30 @@ jobs:
         # pinned for reproducibility in a token-bearing job; the same pin as the sites
         run: npm i -g wrangler@4.151.3
 
+      # An older push can finish CI after a newer deploy. Re-read main after the build
+      # and keep the actual upload step skipped in the history used by the next run.
+      - name: Check main again before uploading MCP
+        id: current
+        if: steps.changed.outputs.run == 'true'
+        env:
+          CANDIDATE: ${{ needs.authorize.outputs.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin refs/heads/main
+          tip=$(git rev-parse --verify 'FETCH_HEAD^{commit}')
+          if git merge-base --is-ancestor "$tip" "$CANDIDATE"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif [ "$?" -eq 1 ]; then
+            echo "Skipping MCP upload: $CANDIDATE does not contain current main $tip."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Could not compare $CANDIDATE with main $tip."
+            exit 1
+          fi
+
       - name: Deploy MCP at ${{ needs.authorize.outputs.sha }}
         id: deploy
-        if: steps.changed.outputs.run == 'true'
+        if: steps.changed.outputs.run == 'true' && steps.current.outputs.run == 'true'
         working-directory: packages/mcp-worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -445,7 +466,7 @@ jobs:
           wrangler deploy 2>&1 | tee deploy.log
 
       - name: Smoke check (initialize, tools/list, one /svg/ URL = compile(), one /dxf/ URL = toDxf())
-        if: steps.changed.outputs.run == 'true'
+        if: steps.changed.outputs.run == 'true' && steps.current.outputs.run == 'true'
         run: node scripts/smoke.mjs --site mcp --base https://mcp.archlang.uk
 
       - name: Explain a deploy refused for its CPU limit (owner step)

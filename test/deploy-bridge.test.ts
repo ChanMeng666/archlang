@@ -3,7 +3,7 @@
  * deploy. The law: whichever version answers a page, and whichever other version live beside it
  * answers the files that page reaches, no request is a 404. The control shows a one-step deploy breaks it.
  */
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -219,6 +219,25 @@ describe("settle", () => {
     expect(await settle(args(), { ...times, ...c, fetchImpl })).toMatchObject({ settled: false });
     expect(c.now()).toBe(60_000);
   });
+
+  it("keeps the playground's status-only verdict and single summary on success or timeout", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      for (const status of [200, 404]) {
+        const fetchImpl = async () => new Response("", { status, headers: { "content-type": "text/html" } });
+        const result = await main(["settle", "--base", BASE, "--dist", args().dist], { ...clock(), fetchImpl });
+        expect(result).toBe(0);
+      }
+      expect(log.mock.calls).toEqual([
+        ["settled: 2 scripts of the new build, 0 polls with a miss"],
+        [
+          "::warning::the bridge did not settle (at most 120 s; 2 scripts of the new build, 40 polls with a miss); deploying anyway.",
+        ],
+      ]);
+    } finally {
+      log.mockRestore();
+    }
+  });
 });
 
 describe("settle without a script to ask for", () => {
@@ -375,6 +394,129 @@ describe("docs bridge (RM9.444)", () => {
   const args = () => ({ base: "https://docs.example", dist: scratch(next), out: join(scratch({}), "bridge") });
   beforeEach(() => void vi.spyOn(console, "log").mockImplementation(() => {}));
   afterEach(() => void vi.restoreAllMocks());
+  const lines = () => vi.mocked(console.log).mock.calls.map(([line]) => String(line));
+
+  it.each([
+    { pattern: "persistent", distinct: 1, failures: 17 },
+    { pattern: "rotating", distinct: 17, failures: 1 },
+  ])(
+    "identifies a $pattern HTML fallback despite a partial last poll (RM9.698)",
+    async ({ pattern, distinct, failures }) => {
+      // 239 files in 30 batches at 130 ms each, then 3 s between polls. Both
+      // scenarios end with the same file and identical counts for every poll.
+      const files = { ...next };
+      for (let i = 0; i < 228; i++) {
+        const name = `extra-${i}.abcdefgh.js`;
+        files[`assets/${name}`] = "0";
+        files["assets/lazy.CppkvRv5.js"] += `;import("./${name}")`;
+      }
+      const c = clock();
+      let reads = 0;
+      let fallbacks = 0;
+      const serve = docsServer(files);
+      const fetchImpl = async (url: string) => {
+        const poll = Math.floor(reads / 239);
+        if ((reads++ % 239) % 8 === 0) await c.wait(130);
+        const index = pattern === "persistent" ? 227 : 211 + (poll % 17);
+        if (!url.endsWith(`/extra-${index}.abcdefgh.js`)) return serve(url);
+        fallbacks++;
+        return new Response("<html>fallback</html>", { headers: { "content-type": "text/html" } });
+      };
+      await expect(docsBridge.main(["settle", BASE, scratch(files)], { ...c, fetchImpl })).rejects.toThrow(
+        "keeping the bridge live",
+      );
+      expect(reads).toBe(17 * 239 + 168);
+      expect(fallbacks).toBe(17);
+      expect(lines()).toEqual([
+        ...Array.from({ length: 17 }, (_, i) => `docs bridge: poll ${i + 1}: 1 missing, checked 239/239 in 3900 ms`),
+        "docs bridge: poll 18: 0 missing, checked 168/239 in 2730 ms",
+        "docs bridge: 239 new build assets, 17 polls with a miss",
+        `docs bridge: timeout, 1 missing at last check, 0 never checked, distinct files with misses: ${distinct}`,
+        `docs bridge: /assets/extra-227.abcdefgh.js: HTTP 200, content-type text/html (wrong content type), failed reads: ${failures}`,
+      ]);
+    },
+  );
+
+  it("bounds poll lines, file samples and header text without truncating the counts", async () => {
+    const a = args();
+    const type = "text/plain; ##[warning]" + "x".repeat(60_000);
+    const fetchImpl = async () => new Response("missing", { status: 404, headers: { "content-type": type } });
+    await expect(
+      docsBridge.main(["settle", a.base, a.dist], { ...clock(), fetchImpl, pollMs: 1, capMs: 42 }),
+    ).rejects.toThrow("did not settle");
+    const log = lines();
+    expect(log).toHaveLength(40 + 2 + 10);
+    expect(log[39]).toBe("docs bridge: poll 40: 11 missing, checked 11/11 in 0 ms");
+    expect(log[40]).toBe("docs bridge: 11 new build assets, 42 polls with a miss");
+    expect(log[41]).toBe(
+      "docs bridge: timeout, 11 missing at last check, 0 never checked, distinct files with misses: 11",
+    );
+    expect(new Set(log.slice(42)).size).toBe(10);
+    for (const line of log.slice(42)) expect(line).toContain("HTTP 404, content-type text/plain; ??[warning]");
+    expect(log.join("\n")).not.toContain("##[");
+    expect(Buffer.byteLength(log.join("\n"))).toBeLessThan(6_000);
+  });
+
+  it("reports only the latest failures, including redirects, empty bodies and interrupted reads", async () => {
+    const a = args();
+    const c = clock();
+    const fetchImpl = async (url: string, { redirect }: RequestInit) => {
+      if (!c.now()) return new Response(null, { status: 503 });
+      if (url.endsWith(".css")) return new Response(" ", { headers: { "content-type": "text/css" } });
+      if (url.includes("/%40") && redirect === "manual") return new Response(null, { status: 307 });
+      if (url.endsWith(".woff")) throw new Error("private details");
+      if (url.endsWith("/lazy.CppkvRv5.js")) {
+        const res = new Response("0", { headers: { "content-type": "application/javascript" } });
+        await res.text(); // A second read rejects even though the headers arrived.
+        return res;
+      }
+      return docsServer(next)(url);
+    };
+    await expect(docsBridge.main(["settle", a.base, a.dist], { ...c, fetchImpl, capMs: 6_000 })).rejects.toThrow(
+      "did not settle",
+    );
+    expect(lines()).toEqual([
+      "docs bridge: poll 1: 11 missing, checked 11/11 in 0 ms",
+      "docs bridge: poll 2: 4 missing, checked 11/11 in 0 ms",
+      "docs bridge: 11 new build assets, 2 polls with a miss",
+      "docs bridge: timeout, 4 missing at last check, 0 never checked, distinct files with misses: 11",
+      "docs bridge: /assets/style.CppkvRv5.css: HTTP 200, content-type text/css (empty body), failed reads: 2",
+      "docs bridge: /assets/@localSearchIndexroot.CppkvRv5.js: HTTP 307, content-type (none) (expected 200), failed reads: 2",
+      "docs bridge: /assets/fallback.CppkvRv5.woff: HTTP n/a, content-type (none) (fetch failed), failed reads: 2",
+      "docs bridge: /assets/lazy.CppkvRv5.js: HTTP 200, content-type application/javascript (body read failed), failed reads: 2",
+    ]);
+  });
+
+  it("separates misses in a partial first poll from assets never checked", async () => {
+    const a = args();
+    const c = clock();
+    const fetchImpl = async (url: string) => {
+      if (!url.endsWith("/app.CppkvRv5.js")) return docsServer(next)(url);
+      await c.wait(120_000);
+      return new Response(null, { status: 404 });
+    };
+    await expect(docsBridge.main(["settle", a.base, a.dist], { ...c, fetchImpl })).rejects.toThrow("did not settle");
+    expect(lines()).toContain("docs bridge: poll 1: 1 missing, checked 8/11 in 120000 ms");
+    expect(lines()).toContain(
+      "docs bridge: timeout, 1 missing at last check, 3 never checked, distinct files with misses: 1",
+    );
+    expect(lines()).toContain(
+      "docs bridge: /assets/app.CppkvRv5.js: HTTP 404, content-type (none) (expected 200), failed reads: 1",
+    );
+  });
+
+  it("clears a recovered miss and still waits for a full quiet period", async () => {
+    const a = args();
+    const c = clock();
+    const fetchImpl = (url: string) =>
+      !c.now() && url.endsWith(".css") ? new Response(null, { status: 404 }) : docsServer(next)(url);
+    await docsBridge.main(["settle", a.base, a.dist], { ...c, fetchImpl });
+    expect(c.now()).toBe(48_000);
+    expect(lines()).toHaveLength(18);
+    expect(lines()[0]).toBe("docs bridge: poll 1: 1 missing, checked 11/11 in 0 ms");
+    expect(lines()[16]).toBe("docs bridge: poll 17: 0 missing, checked 11/11 in 0 ms");
+    expect(lines()[17]).toBe("docs bridge: 11 new build assets, 1 polls with a miss");
+  });
 
   it("replays the old page then the new page across both uploads on a local HTTP server", async () => {
     let serving: Files = live;
@@ -535,6 +677,10 @@ describe("docs bridge (RM9.444)", () => {
       await expect(docsBridge.main(["settle", a.base, a.dist], { ...c, fetchImpl })).rejects.toThrow("did not settle");
       expect(c.now()).toBe(120_000);
       expect(fetchImpl).toHaveBeenCalledTimes(11 + reads);
+      expect(lines()).toContain(`docs bridge: poll 2: 0 missing, checked ${reads}/11 in 117000 ms`);
+      expect(lines()).toContain(
+        "docs bridge: timeout, 0 missing at last check, 0 never checked, distinct files with misses: 0",
+      );
     },
     30_000,
   );
@@ -652,6 +798,62 @@ describe("docs bridge (RM9.444)", () => {
 
 describe("the deploy workflow", () => {
   const docsSmoke = `smoke.mjs --site ${matrix("name")}`;
+  const hasBash = spawnSync("bash", ["--version"]).status === 0;
+  it.skipIf(!hasBash && !process.env.CI)(
+    "rechecks main before MCP upload and skips stale commits",
+    () => {
+      const steps = yml.slice(yml.indexOf("\n  deploy-mcp:")).split(/\n(?= {6}- )/);
+      const upload = steps.findIndex((step) => step.includes("id: deploy\n"));
+      const guard = steps[upload - 1]!;
+      expect(guard).toContain("id: current\n        if: steps.changed.outputs.run == 'true'");
+      expect(guard).toContain(`CANDIDATE: \${{ needs.authorize.outputs.sha }}`);
+      expect(guard).not.toContain("continue-on-error");
+      const condition = "if: steps.changed.outputs.run == 'true' && steps.current.outputs.run == 'true'";
+      expect(steps[upload]).toContain("wrangler deploy");
+      expect(steps[upload]).toContain(condition);
+      expect(steps[upload + 1]).toContain("smoke.mjs --site mcp");
+      expect(steps[upload + 1]).toContain(condition);
+
+      // Run the actual step against a local origin that advances after checkout.
+      const dir = scratch({});
+      const git = (...args: string[]) =>
+        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
+          cwd: dir,
+          encoding: "utf8",
+        }).trim();
+      const check = (candidate: string, expected: string) => {
+        writeFileSync(join(dir, "out"), "");
+        const result = spawnSync("bash", ["-s"], {
+          cwd: dir,
+          encoding: "utf8",
+          env: { ...process.env, CANDIDATE: candidate, GITHUB_OUTPUT: "out" },
+          input: guard.split("run: |")[1]!,
+        });
+        if (expected) expect(result.status, result.stderr).toBe(0);
+        else expect(result.status).toBeGreaterThan(0);
+        expect(readFileSync(join(dir, "out"), "utf8").trim()).toBe(expected);
+        return result.stdout;
+      };
+      git("init", "-q", "-b", "main");
+      git("remote", "add", "origin", ".");
+      git("commit", "-qm", "first", "--allow-empty");
+      const first = git("rev-parse", "HEAD");
+      check(first, "run=true");
+      git("switch", "-q", "--detach");
+      git("commit", "-qm", "next", "--allow-empty");
+      const next = git("rev-parse", "HEAD");
+      check(next, "run=true"); // Descendant of the current tip.
+      git("update-ref", "refs/heads/main", next);
+      expect(check(first, "run=false")).toContain(
+        `Skipping MCP upload: ${first} does not contain current main ${next}`,
+      );
+      check("a".repeat(40), ""); // A comparison error must not be reported as a successful skip.
+      git("remote", "set-url", "origin", "./missing");
+      check(next, ""); // A failed fetch must not reuse the previous FETCH_HEAD.
+    },
+    10_000,
+  ); // Allow for repeated Git and Bash process startup on Windows.
+
   it("gates both docs uploads and runs the original smoke before verifying final arrival", () => {
     const steps = [
       "docs-bridge.mjs prepare",
