@@ -1926,8 +1926,8 @@ high the roof stands above the room.
   A room edge along the ridge on that outward stretch, or two rooms meeting in the wall,
   prevents the trim. Room boundaries farther indoors do not. The new end starts at the inner
   face and follows any crossing walls built against it to their far face. The usual gaps for
-  text and stairs then apply. Beside text, an end shorter than 10 mm drops out when another
-  piece remains visible.
+  text and stairs then apply. If less than 10 mm remains between the trimmed end and a
+  text, that piece drops out even when it is the only part left in the room.
 
   There is no extension if the attic has its own roof (even an outline), a curved exterior wall or a
   sloping exterior corner. A slanting exterior wall also prevents the extension except for one straight

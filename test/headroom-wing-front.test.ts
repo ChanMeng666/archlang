@@ -126,6 +126,9 @@ it("respects both faces, a collinear vertex and a window through the front", () 
 it.each(TURNS)("follows the inner face through an abutting partition, %s", (_, turn) => {
   const walls = box + "\n    wall partition thickness 200 { (0,4250) (10000,4250) }";
   expect(runs(plan(walls, room(3849)), turn)).toEqual([[4350, 5500]]);
+  // The room alone stops inside the partition. It must not replace the visible extension.
+  const short = room(3849, 4300).replace('label ""', 'label "A" at (1000,4000)');
+  expect(runs(plan(walls, short), turn)).toEqual([[4350, 5500]]);
 });
 
 it("follows abutting walls in the room fallback but stops at a 1 mm gap", () => {
@@ -137,12 +140,15 @@ it("follows abutting walls in the room fallback but stops at a 1 mm gap", () => 
 });
 
 it.each([
-  [4371.3, 5],
-  [4376.2, 9.9],
-  [4376.3, 10],
-  [4600, 233.7],
-])("checks the trimmed end beside a label at y=%s against the 10 mm mark", (y, length) => {
-  const src = plan(box, room().replace('label ""', `label "阁楼" at (4500,${y})`));
+  [4371.3, 5, 9000],
+  [4376.2, 9.9, 9000],
+  [4376.3, 10, 9000],
+  [4600, 233.7, 9000],
+  // Only the tip fits in the room itself. The rest of the stroke is an extension.
+  [4371.3, 5, 4450],
+  [4376.3, 10, 4450],
+])("checks the trimmed end by a label at y=%s (%s mm left, room to %s)", (y, length, end) => {
+  const src = plan(box, room(3500, end).replace('label ""', `label "阁楼" at (4500,${y})`));
   const plain = compile(src, { noCache: true });
   expect(plain.errors).toEqual([]);
   const scene = plain.pages![1]!.scene;

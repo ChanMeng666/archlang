@@ -937,19 +937,10 @@ function cutKeepingRooms(
   spend: (n: number) => boolean,
   front?: WingFront,
 ) {
-  const axis = ridge.a.x === ridge.b.x ? "y" : "x";
-  // Start both the extension and its room fallback at the proven face.
-  // The ordinary cutter can then follow any abutting walls and leave the
-  // usual gaps by labels. Keep the full ridge for label placement.
-  const visible = (run: Ridge) => {
-    if (!front) return cut(run);
-    const { a, b } = run;
-    if (front.outer < front.inner && a[axis] < front.inner) return cut({ a: { ...a, [axis]: front.inner }, b });
-    if (front.outer > front.inner && b[axis] > front.inner) return cut({ a, b: { ...b, [axis]: front.inner } });
-    return cut(run);
-  };
-  const pieces = visible(ridge);
+  // Use the same proven end for the extension and the room fallback.
+  const pieces = cut(ridge, front);
   if (!pieces || !ridge.rooms) return pieces;
+  const axis = ridge.a.x === ridge.b.x ? "y" : "x";
   if (pieces.length === 1 && pieces[0]![0][axis] === ridge.a[axis] && pieces[0]![1][axis] === ridge.b[axis])
     return pieces;
   if (!spend(pieces.length + ridge.rooms.length)) return undefined;
@@ -957,7 +948,7 @@ function cutKeepingRooms(
   let lost = false;
   let i = 0;
   for (const room of ridge.rooms) {
-    const old = visible(room);
+    const old = cut(room, front);
     if (!old || !spend(old.length)) return undefined;
     for (const part of old) {
       original.push(part);
