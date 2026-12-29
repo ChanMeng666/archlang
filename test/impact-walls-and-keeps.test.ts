@@ -330,6 +330,16 @@ suite("keep figures before rounding (RM9.683)", () => {
     expect(r.keeps?.healed).toMatchObject([{ residual_mm: { before: -0.001, after: 0 } }]);
   });
 
+  it("reads a run square only on the lattice the same from either end", () => {
+    for (const line of ["(1000,0) (1000.00049,4000)", "(1000.00049,4000) (1000,0)"]) {
+      const src = plan(`room id=r at (0,0) size 3000x4000
+        wall partition thickness 100 { ${line} }
+        keep min clear r 1950`);
+      expect(describe(src).keeps).toMatchObject([{ holds: true, measured_mm: 1950, residual_mm: 0, skipped_walls: 0 }]);
+      expect(warnings(src)).toEqual([]);
+    }
+  });
+
   it.each([
     ["200.000249", 0],
     ["200.00025", -0.0005],

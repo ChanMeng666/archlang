@@ -614,15 +614,19 @@ export function wallBodies(ir: Pick<ResolvedPlan, "walls">, mode: "joined" | "fa
       if (vertical || horizontal) {
         const [p, q] = vertical ? [a.y, b.y] : [a.x, b.x];
         const [lo, hi] = [Math.min(p, q), Math.max(p, q)];
-        const c = vertical ? s.a.x : s.a.y;
-        const lowMm = c - s.thickness / 2;
-        const highMm = c + s.thickness / 2;
-        const body: Body = { vertical, c: vertical ? a.x : a.y, half, lo, hi, lo0: lo, hi0: hi, lowMm, highMm };
+        const across = vertical ? "x" : "y";
+        const c = a[across];
+        // A run square only on the lattice has no single raw centreline.
+        // Keep its common tick whichever end the author wrote first.
+        const centre = s.a[across] === s.b[across] ? s.a[across] : c / 2000;
+        const lowMm = centre - s.thickness / 2;
+        const highMm = centre + s.thickness / 2;
+        const body: Body = { vertical, c, half, lo, hi, lo0: lo, hi0: hi, lowMm, highMm };
         if (mode === "faces") {
           const axis = vertical ? "y" : "x";
           const start = Math.min(s.a[axis], s.b[axis]);
           const end = Math.max(s.a[axis], s.b[axis]);
-          body.face = { vertical, c, half: s.thickness / 2, start, end };
+          body.face = { vertical, c: s.a[across], half: s.thickness / 2, start, end };
         }
         raw.push(body);
       } else if (a.x !== b.x || a.y !== b.y) {
