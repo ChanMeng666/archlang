@@ -81,6 +81,20 @@ suite("a column at a door jamb (RM9.503)", () => {
     expect(found(inner.replace("350x300", "300x300"), "W_PATH_TOO_NARROW")).toEqual([]);
   });
 
+  it("explains the clear span at a cased opening and clears the warning after the move", () => {
+    const opening = "opening id=d on n at 3000 width 1000";
+    const src = one(SHELL, FLOOR, opening, post(2500));
+    const [warning] = found(src, "W_DOORWAY_BLOCKED");
+    expect(warning!.hints!.join(" ")).toContain("longest span clear of columns is 650 mm of the 1000 mm");
+    expect(warning!.fixes).toHaveLength(1);
+    const fixed = applyFixes(src, warning!.fixes!, { maxApplicability: "maybe-incorrect" }).output;
+    expect(found(fixed, "W_DOORWAY_BLOCKED")).toEqual([]);
+    expect(widths(fixed)).toEqual([1000, 1000]);
+    const away = one(SHELL, FLOOR, opening, post(2500, 102));
+    expect(found(away, "W_DOORWAY_BLOCKED")).toHaveLength(1);
+    expect(hints(away, "W_DOORWAY_BLOCKED")).not.toContain("longest span");
+  });
+
   it("keeps a column upstairs out of the identical doorway below", () => {
     const level = (n: number, body: string) => `level ${n} { ${SHELL}\n ${FLOOR}\n ${door}\n ${body} }`;
     const src = one(level(1, ""), level(2, post(3150)));

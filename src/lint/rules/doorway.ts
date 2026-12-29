@@ -229,7 +229,7 @@ function columnBlocks(
   const what = c.kind === "door" ? "door" : "opening";
   const name = c.kind === "door" ? "Doorway" : capitalise(openingName(ctx, c));
   const derived = c.kind === "opening" && c._derived;
-  const span = c.kind === "door" && !c.host?.arc ? approachColumns(ctx).gap(c) : null;
+  const span = c.host?.arc ? null : approachColumns(ctx).gap(c);
   return cite(ctx.rules, "doorwayLandingMm", {
     severity: "warning",
     code: "W_DOORWAY_BLOCKED",
