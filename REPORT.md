@@ -9,7 +9,7 @@ npm run build
 node report/run.mjs
 ```
 
-**285 distinct plans, 12 affected, 9 findings.** The counts cover the reproducible set, including
+**365 distinct plans, 14 affected, 10 findings.** The counts cover the reproducible set, including
 controls and attempted edits. A rejected edit counts as a trial. Its bad advice counts against
 the original plan once. Replays, CLI cross-checks and exploratory drafts add no cases.
 The runner uses seed 40 and checks the observed baseline. On a changed build a failure can
@@ -116,6 +116,31 @@ coincident heads by rectangle and side alone. It keeps the arriving width only
 for an upward continuation. [stairs.ts](src/lint/rules/stairs.ts), `stairHeadVoid.check`,
 then uses 900. No duplicate found. RM9.568 handles reversed ends, RM9.503 a U-turn
 landing, and RM9.491 width changes in circulation.
+
+## P1 · A lift opens towards a gap in a concave floor
+
+[edge.arch](report/edge.arch) · `node report/run.mjs edge` ·
+`node dist/cli.js describe report/edge.arch --json`
+
+**Observed.** On L4, `circulation.rooms` for q gives
+`walkDistanceMm: 5100, bottleneckClearWidthMm: 700`. Replacing the notch
+with an equal `void` yields `3500, 900`. No lint warnings in either case.
+Moving the far edge of the notch from y = 3599 to 3601 also flips the result
+from 5100 to 3500.
+
+**Expected.** Use the north side in all four plans. [analysis.md:949–953](docs/analysis.md#L949-L953)
+requires floor “at least 600 mm deep and wide” on the south side, “else the
+opposite side”. Across the full x = 1500…3000 car face, floor extends from
+y = 3000 to 3100, just 100 mm. At y = 3300 it is missing everywhere in front
+of the car. North has the entire strip y = 900…1500. The explicit void control
+removes precisely [1000,5000] × [3100,3500] from the same floor.
+
+**Trace and overlap.** [lift-sides.ts](src/lift-sides.ts), `liftSides` → `hasFloor`
+→ `clear`, tests room membership only at 1 and 600 mm from the face. It checks
+explicit voids along the full segment. [vertical-links.ts](src/vertical-links.ts)
+`liftSidesOn` supplies the edges to `arrivalRuns` and ultimately
+[nav-grid.ts](src/analyze/nav-grid.ts) `landingCells`. Related to completed RM9.532
+(lift against a wall). No card found for a missing strip between the two probes.
 
 ## P2 · Source order changes the reported drop at the top step
 

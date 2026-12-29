@@ -90,4 +90,61 @@ export function matrix(check, seed) {
       }
     }
   }
+  // Storey numbers are labels. Only intermediate declarations add height.
+  const mm = (n) => Math.round(n * 1000) / 1000;
+  for (let i = 0; i < 48; i++) {
+    const low = -1 - pick(8);
+    const high = 3 + pick(9);
+    const h = 2300 + pick(1101);
+    const skipped = i % 3;
+    const middle = Array.from({length: skipped}, (_, j) => [j + 1, 2400 + pick(901)]);
+    const rise = h + middle.reduce((total, [,height]) => total + height, 0);
+    const length = 1300 + pick(4101);
+    const run = `stair id=s at (0,1200) size 1000x${length} dir`;
+    const first = `level ${low} height ${h} { ${run} up }`;
+    const last = `level ${high} { ${run} down }`;
+    const floors = [first, ...middle.map(([n,m]) => `level ${n} height ${m} { }`), last];
+    const s = `plan "Rise" { datum level ${high} ${(i % 2 ? floors.reverse() : floors).join("\n")} }`;
+    check("rise", `rise ${i}`, s, (d, ws) => {
+      assert.deepEqual(d.levels.map((l) => l.level), [low, ...middle.map(([n])=>n), high]);
+      assert.deepEqual(d.vertical.connections[0].levels, [low, high]);
+      assert.equal(d.levels[0].heights.elevation, -rise);
+      const treads = Math.max(2, Math.floor((length + 140) / 280));
+      const t = d.stairs[0];
+      assert.deepEqual([t.treads, t.risers, t.riser_mm], [treads, treads + 1, mm(rise / (treads + 1))]);
+      const short = length < (Math.ceil(rise / 220) - 1) * 220;
+      assert.equal(ws.some((w) => w.code === "W_STAIR_TOO_STEEP"), short);
+      assert.equal(ws.some((w) => w.code === "W_STAIR_RISER_TOO_HIGH"), !short && rise > 220 * (treads + 1));
+    });
+  }
+
+  for (const y of [800, 899, 900, 1000, 1099, 1100, 1101, 1500]) {
+    for (const lined of [false, true]) {
+      const s = `plan "Roof" {
+  height 3500
+  wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,7000) (0,7000) close }
+  stair id=s at (1500,${y}) size 1000x4200 dir down
+  roof overhang 200 ridge x pitch 45 eaves 1000${lined ? " ceiling 1000" : ""}
+}`;
+      check("roof", `roof y=${y} lined=${lined}`, s, (d, ws) => {
+        // 45° rise from y=100 at the lining, y=-100 on the outside.
+        const head = 1000 + y + (lined ? -100 : 100);
+        const r = d.stairs[0].under_roof;
+        assert.equal(lined ? r.head_mm : r.head_at_most_mm, head);
+        assert.equal(ws.some((w) => w.code === "W_STAIR_HEADROOM_LOW"), head < 2000);
+      });
+    }
+  }
+
+  for (const kind of ["stair", "escalator", "elevator"]) {
+    for (const x of [0, 1, 500, 501]) {
+      const draw = (at, dir) => `${kind} id=s at (${at},0) size 1000x4000${kind === "elevator" ? "" : " dir "+dir}`;
+      const s = `plan "Offset" { level -3 { ${draw(0,"up")} } level 8 { ${draw(x,"down")} } }`;
+      check("offset", `${kind} x=${x}`, s, (d, ws) => {
+        const mismatch = kind === "elevator" ? x > 0 : x > 500;
+        assert.equal(ws.some((w) => w.code === "W_SHAFT_FOOTPRINT_MISMATCH"), mismatch);
+        assert.deepEqual(d.vertical.connections[0].levels, [-3,8]);
+      });
+    }
+  }
 }

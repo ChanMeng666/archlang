@@ -177,5 +177,22 @@ for (const height of [2700, 3300]) {
 }
 matrix(check, seed);
 
+const edge = source("edge");
+const cut = edge.replace(/polygon.*/, "at (0,0) size 5000x5000 void id=v at (1000,3100) size 4000x400");
+for (const [label, s, issue] of [
+  ["notch to 3500", edge, true],
+  ["notch to 3599", edge.replaceAll("3500", "3599"), true],
+  ["notch to 3601", edge.replaceAll("3500", "3601"), false],
+  ["same cut as void", cut, false],
+]) {
+  check("edge", label, s, (d, ws) => {
+    assert.deepEqual(ws, []);
+    const q = d.levels[1].circulation.rooms.find((r) => r.roomId === "q");
+    assert.deepEqual([q.walkDistanceMm, q.bottleneckClearWidthMm], issue ? [5100, 700] : [3500, 900]);
+    if (issue) return q;
+    if (selected) log(label, q);
+  });
+}
+
 assert(plans.size, "Unknown group");
 log("summary", { seed, plans: plans.size, affected: [...plans.values()].filter(Boolean).length });
