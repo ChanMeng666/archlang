@@ -8,7 +8,6 @@
 
 import type { Point } from "../ast.js";
 import { chargeSteps, currentStepSite, withStepMeter } from "../expr.js";
-import { hasClosingSegment } from "../geometry.js";
 import { MODEL_RANGE_MM, roundAway } from "../num-format.js";
 import { sortSteps } from "../room-tiling.js";
 import { PointInterner, wallBand, type WallEnds } from "./band.js";
@@ -253,7 +252,11 @@ function supports(runs: Run[], edges: InputEdge[]): Refusal | undefined {
   return undefined;
 }
 
-type Ends = readonly (WallEnds | null | undefined)[];
+type Ends = readonly (WallEnds | null | undefined)[] | null;
+
+// The same closing rule as segmentsOfWall, on a read-only point list.
+// A two-point wall stays open even with a close token.
+const runCount = (w: EndWall): number => (w.closed && w.points.length > 2 ? w.points.length : w.points.length - 1);
 
 function prepare(
   walls: readonly EndWall[],
@@ -261,6 +264,7 @@ function prepare(
   edges: InputEdge[],
   intern: CheckedPoints,
 ): Refusal | undefined {
+  if (final && final.length !== walls.length) return { ok: false, reason: "shape" };
   let count = 0;
   const standing: EndWall[] = [];
   const indices: number[] = [];
@@ -268,7 +272,7 @@ function prepare(
   for (const [wall, w] of walls.entries()) {
     if (w.status === "demolish") continue;
     if (w.points.length < 2) return { ok: false, reason: "shape", wall };
-    count += w.points.length - 1 + Number(hasClosingSegment(w));
+    count += runCount(w);
     if (count > MAX_ROOM_WALL_EDGES) return { ok: false, reason: "limit", edges: count, wall };
     chargeSteps(2);
     standing.push(w);
@@ -292,7 +296,7 @@ function prepare(
       points.get(p);
       if (points.problem) return { ok: false, reason: points.problem, wall };
     }
-    for (let j = 0; j < w.points.length - 1 + Number(hasClosingSegment(w)); j++) {
+    for (let j = 0; j < runCount(w); j++) {
       const a = w.points[j]!;
       const b = w.points[(j + 1) % w.points.length]!;
       if ((a.x === b.x) === (a.y === b.y)) return { ok: false, reason: "shape", wall };
@@ -304,8 +308,9 @@ function prepare(
   // small linear-scan paths and their repeated tests here too.
   // Duplicate runs can leave the cap reader on its small-set path even
   // when the full input is larger than SCAN_SEGMENTS.
-  if (!final) chargeSteps(count * Math.min(count, CELL_FILL_READS) + 2 * Math.min(count, SCAN_SEGMENTS) ** 2);
-  const local = final ? null : wallEndFaces(standing);
+  if (final === undefined)
+    chargeSteps(count * Math.min(count, CELL_FILL_READS) + 2 * Math.min(count, SCAN_SEGMENTS) ** 2);
+  const local = final === undefined ? wallEndFaces(standing) : null;
   const runs: Run[] = [];
   for (const [i, w] of standing.entries()) {
     const wall = indices[i]!;
@@ -324,7 +329,7 @@ function prepare(
     const loops = wallBand(w, intern, undefined, ends ?? null);
     if (intern.problem) return { ok: false, reason: intern.problem, wall };
     if (!loops.length) return { ok: false, reason: "shape", wall };
-    const n = w.points.length - 1 + Number(hasClosingSegment(w));
+    const n = runCount(w);
     const total = edges.length + n + loops.reduce((sum, loop) => sum + loop.length, 0);
     if (total > MAX_ROOM_WALL_EDGES) return { ok: false, reason: "limit", edges: total, wall };
     const band: InputEdge[] = [];
@@ -345,7 +350,7 @@ function prepare(
       }
       if (!area) return { ok: false, reason: "shape", wall };
     }
-    const open = !hasClosingSegment(w) && !same(w.points[0]!, w.points.at(-1)!);
+    const open = n < w.points.length && !same(w.points[0]!, w.points.at(-1)!);
     for (let j = 0; j < n; j++) {
       chargeSteps(12);
       const a = scaled(w.points[j]!);
@@ -636,8 +641,8 @@ function label(regions: Region[], halves: Half[]): number {
     if (
       floor &&
       twin(e).region!.winding!.size &&
-      out[(e.dir + 2) % 4]?.region!.floor &&
-      out[(e.dir + 1) % 4]?.region!.winding!.size
+      out[(e.dir + 2) % 4]?.region?.floor &&
+      out[(e.dir + 1) % 4]?.region?.winding?.size
     )
       floor.pinch = true;
   }
@@ -740,8 +745,8 @@ function solve(walls: readonly EndWall[], seeds: readonly Point[], ends?: Ends):
 
 /**
  * Resolve one set of standing walls, ignoring cuts. Supply the final end
- * faces by original wall index for a storey recheck, otherwise derive local
- * ends. An empty seed list counts bounded floors without claiming any.
+ * faces by original wall index for a storey recheck (null keeps every square
+ * cap). Omit them for local ends. An empty seed list counts bounded floors without claiming any.
  * The caller owns source spans and the step site. A standalone call gets
  * the same hard limit as a resolution, never a fresh budget inside one.
  */

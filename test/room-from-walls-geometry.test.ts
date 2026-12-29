@@ -225,7 +225,8 @@ describe("Which floor and which axes", () => {
     const local = compare(walls).rooms[0]!;
     const ends = wallEndFaces(walls, { below: [wall(2050, 1000, 2050, 3000)] });
     expect(ends?.[4]?.kept?.end).toBe(true);
-    const final = roomsFromWalls(walls, [seed], ends!);
+    expect(roomsFromWalls(walls, [seed], [])).toMatchObject({ reason: "shape" });
+    const final = roomsFromWalls(walls, [seed], ends);
     expect(final).toMatchObject({ ok: true, rooms: [{ ...local, floorAreaMm2: local.floorAreaMm2 - 20000 }] });
     expect(accepted(walls).rooms).toEqual([local]);
   });
@@ -248,6 +249,7 @@ describe("Which floor and which axes", () => {
       expect(rooms[0]!.poly).toBeUndefined();
     }
     expect(accepted([closed]).edges).toBe(15);
+    expect(accepted(shell.map((w) => ({ ...w, closed: true }))).edges).toBe(20);
   });
 
   it("stops at the first supported crossing, including at a finite endpoint", () => {
@@ -372,12 +374,12 @@ describe("Exact coordinates and work admission", () => {
       [wall(0, -m - 1, 100, -m - 1)],
       [wall(0, 0, 100, 0, m + 1)],
       [
-        wall(-m + 100, 0, 0, 0),
-        wall(0, 0, m - 100, 0),
-        wall(m - 100, 0, m - 100, 4000),
-        wall(m - 100, 4000, 0, 4000),
-        wall(0, 4000, -m + 100, 4000),
-        wall(-m + 100, 0, -m + 100, 4000),
+        wall(-m + 300, 0, 0, 0),
+        wall(0, 0, m - 300, 0),
+        wall(m - 300, 0, m - 300, 4000),
+        wall(m - 300, 4000, 0, 4000),
+        wall(0, 4000, -m + 300, 4000),
+        wall(-m + 300, 0, -m + 300, 4000),
       ],
     ])
       expect(roomsFromWalls(walls, [seed])).toMatchObject({ reason: "range" });

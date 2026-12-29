@@ -903,6 +903,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `rect.ts` | Shared axis-aligned rectangle math for the analysis/repair layer. | none |
 | `rings-adjacent.ts` | Whether two floors share an edge. Apart because the playground takes whole files (`src/compile-path.ts`), and only a drawing with an overlay reads this. | none |
 | `roof-plane.ts` | A roof surface as a height function for roof windows and clear-height measurements. | none |
+| `room-from-walls.ts` | Select bounded floors in the uncut union of standing wall bands and certify their centreline rooms. One rectilinear subdivision serves all points on the storey. | charges the step meter; At most 2000 input edges, including coincident contributions and virtual links. |
 | `room-ring.ts` | The room-ring seam: what a room's FLOOR is, read through one place (card ARC2-seam). | none |
 | `slab-area.ts` | Exact areas and boundary intervals of straight-edged regions, by vertical slabs (the clear-height fact, `src/analyze/headroom.ts`, card RM9.73). | none |
 | `swing-overlap.ts` | Door swings against rectangles, for lint, furnishing and repair. Leaf pairs are also used by compiler fixes, so they live in swing-pair. | none |
