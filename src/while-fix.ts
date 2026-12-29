@@ -46,7 +46,7 @@
 import { resolvePlan } from "./resolve-full.js";
 import type { AssignNode, LetNode, PlanNode, Statement, WhileNode } from "./ast.js";
 import type { Comment } from "./lexer.js";
-import { type Diagnostic, type FixEdit, type FixSuggestion, sourceLineAt } from "./diagnostics.js";
+import { type Diagnostic, type FixEdit, type FixSuggestion, onlyTrivia, sourceLineAt } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
 import { exprToSource } from "./expr-source.js";
 import type { AnalyzeOptions } from "./analyze.js";
@@ -212,10 +212,8 @@ export function collectWhileSites(plan: PlanNode): WhileSite[] {
  * The rebuilt header carries its comments in source order as the first lines of the
  * new body (where `arch fmt` puts a comment trailing the opening brace).
  *
- * Result is `fmt`-stable exactly when the input already was: this only ever narrows one
- * span's worth of text (the loop's own two-statement header) and copies the rest verbatim,
- * so it introduces no indentation or wrapping decision `arch fmt` would ever revisit — see
- * `test/while-fix.test.ts`'s `format(fixed) === fixed` cases for the nesting depths pinned.
+ * Retain blank lines even when a subsequent `arch fmt` would remove them.
+ * For example, a blank before the increment may now precede the closing brace.
  */
 export function buildCandidateEdit(
   shape: CanonicalShape,
@@ -240,9 +238,17 @@ export function buildCandidateEdit(
   const braceLine = sourceLineAt(source, braceIdx + 1);
   const headerEnd = Math.min(braceLine.end, bodyStmts[0]!.span!.start);
   const carried = comments.filter((c) => c.span.start >= start && c.span.start < headerEnd);
+  // Plan settings, imports and components live outside plan.body.
+  if (!onlyTrivia(source, letStmt.span!.end, whileStmt.span!.start, carried)) return null;
+  // Moving a comment here could swallow an inline statement, or skip an
+  // `expect` prefix that begins before the span of the first body statement.
+  if (carried.length && !onlyTrivia(source, braceIdx + 1, braceLine.end, carried)) return null;
   const trailing = carried.at(-1)?.span;
   if (trailing && trailing.start < braceIdx && trailing.end > braceIdx) return null; // "{" inside a comment
-  const innerStart = Math.max(braceIdx + 1, trailing?.end ?? 0);
+  // Keep any remaining blanks on the opening line. Appending them to
+  // the last carried comment would change its exact text.
+  const innerStart = trailing ? braceLine.end : braceIdx + 1;
+  const padding = source.slice(Math.max(braceIdx + 1, trailing?.end ?? 0), innerStart);
   const indent = /^[ \t]*/.exec(source.slice(sourceLineAt(source, start).start, start))![0];
   const carriedLines = carried.map((c) => `${braceLine.after}${indent}  ${c.text}`).join("");
 
@@ -251,7 +257,7 @@ export function buildCandidateEdit(
   const inner = source.slice(innerStart, first.start);
   const tail = source.slice(last.end + last.after.length, whileStmt.span!.end);
   const header = `for ${name} in ${exprToSource(a)}..${exprToSource(b)} {`;
-  return { span: { start, end: whileStmt.span!.end }, newText: header + carriedLines + inner + tail };
+  return { span: { start, end: whileStmt.span!.end }, newText: header + padding + carriedLines + inner + tail };
 }
 
 /** A `{code, message}` multiset, order-independent, spans never included (a rewrite always

@@ -99,11 +99,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A sloping return covers only as far as its face reaches the room edge.
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
-- When `fix` converts a counted `while` to `for`, it keeps comments and blank lines
-  after the increment. It declines the edit if deleting the increment line would
-  remove another statement or a comment.
+- `fix` keeps comments and blank lines after a counted loop's increment.
+  It skips the conversion if moving a comment or removing the increment line
+  would hide or discard code or comments. Both `fix` and `reroll` skip loop
+  rewrites that would remove intervening settings, imports or components.
 - On files with mixed LF and CRLF, `fmt` keeps the endings of repeated comments
-  when reindenting one makes it identical to a later comment.
+  that become identical after indentation changes, even without a final newline.
 
 ## [1.83.0] - 2026-12-28
 

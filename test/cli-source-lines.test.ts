@@ -1,9 +1,22 @@
 /** Source writes keep CR, CRLF, LF and local mixed endings, including beside line comments. */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { call, connect } from "../packages/mcp/test/helpers.js";
-import { compile, finish, format, formatChecked, parse, resolvePlan } from "../src/index.js";
+import {
+  applyFixes,
+  compile,
+  finish,
+  format,
+  formatChecked,
+  makeVirtualWorld,
+  parse,
+  proveWhileFixes,
+  reroll,
+  resolvePlan,
+} from "../src/index.js";
+import { lex } from "../src/lexer.js";
 import { runArch } from "./helpers/cli.js";
 import { sha256 } from "./helpers/digest.js";
 import { withTmpDir } from "./helpers/tmp.js";
@@ -209,6 +222,18 @@ describe("fmt previews the bytes it writes", () => {
     expect(elements(expected)).toEqual(elements(src));
   });
 
+  it("aligns repeated comments against a final brace without a terminator (RM9.744)", () => {
+    const head = 'plan "T" {\n  units mm\n\n  column at (0, 0) size 100x100\n';
+    const src = head + "# same\r\n  # same\n}";
+    const expected = head + "  # same\r\n  # same\n}\n";
+    for (const input of [src, expected]) {
+      const result = formatChecked(input, { preserveLineEndings: true });
+      expect(result.parsed).toBe(true);
+      expect(JSON.stringify(result.formatted.slice(head.length))).toBe(JSON.stringify(expected.slice(head.length)));
+      expect(result.formatted).toBe(expected);
+    }
+  });
+
   it("anchors interior runs even with changes at both ends and a new blank after units", () => {
     const src =
       'plan "Test" {\n  units mm\n# same\n  column at (0, 0) size 100x100\r\n' +
@@ -258,6 +283,91 @@ describe("fmt previews the bytes it writes", () => {
       'plan "P" {\n  units mm\n\n  room at (0, 0) size 3000x3000\n\r\n  column at (100, 100) size 200x200\n}\n';
     for (const input of [src, formatted]) {
       expect(formatChecked(input, { preserveLineEndings: true })).toEqual({ formatted, parsed: true, diagnostics: [] });
+    }
+  });
+});
+
+describe("source between loop rewrite spans (RM9.744)", () => {
+  const world = makeVirtualWorld({ "x.arch": 'plan "Lib" { component a() { column at (0, 0) size 100x100 } }' });
+  const spare = "component spare(x) { column at (x, 0) size 300x300 }";
+  const declarations = [spare, 'import "x.arch": a', "units mm"];
+  const body = "column at (i * 500, 0) size 100x100";
+  const prefix = 'expect W_ROOM_TOO_SMALL reason "ok"';
+  const small = "room at (i * 4000, 0) size 1500x2000";
+  const hidden = "if show { column at (0, 2000) size 100x100 }";
+
+  function checkLoop(src: string) {
+    const result = compile(src, { world });
+    expect(result.errors).toEqual([]);
+    expect(result.diagnostics.map((d) => d.code)).toEqual(["W_WHILE_DEPRECATED"]);
+  }
+
+  it("declines a while fix across plan declarations, including a component used only in a dead branch", () => {
+    for (const gap of declarations) {
+      for (const after of gap === spare ? ["", "if false { spare(0) }"] : [""]) {
+        const src = `plan "T" {\nlet i = 0\n${gap}\nwhile i < 3 {\n${body}\ni = i + 1\n}\n${after}\n}`;
+        checkLoop(src);
+        expect(proveWhileFixes(src, { world }), `fix across ${gap}`).toHaveLength(0);
+      }
+    }
+  });
+
+  it("declines a reroll across a plan declaration in either gap", () => {
+    const columns = [0, 4000, 8000].map((x) => `column at (${x}, 0) size 300x300`);
+    for (const gap of declarations) {
+      for (const i of [1, 2]) {
+        const rows = [...columns];
+        rows.splice(i, 0, gap);
+        const src = ['plan "T" {', ...rows, "}"].join("\n");
+        expect(compile(src, { world }).errors).toEqual([]);
+        expect(reroll(src, { world }), `reroll across ${gap}`).toHaveLength(0);
+      }
+    }
+  });
+
+  it("declines to append an inline statement to a carried comment", () => {
+    const src = `plan "T" {\nlet show = false\nlet i = 0 # bay\nwhile i < 3 { ${hidden}\n${body}\ni = i + 1\n}\n}`;
+    checkLoop(src);
+    expect(proveWhileFixes(src), "carried comment would hide if").toHaveLength(0);
+  });
+
+  it("declines to skip an expect prefix before a comment on the opening line", () => {
+    const src = `plan "T" {\nlet i = 0\nwhile i < 3 { ${prefix} # note\n${small}\ni = i + 1\n}\n}`;
+    checkLoop(src);
+    expect(proveWhileFixes(src), "carried comment would drop expect").toHaveLength(0);
+  });
+
+  it("preserves every non-header, non-increment token in generated plans", () => {
+    function tokens(text: string) {
+      const result = lex(text);
+      expect(result.errors).toEqual([]);
+      return result.tokens.map((t) => text.slice(t.start, t.end));
+    }
+    const cases = fc.record({
+      count: fc.integer({ min: 2, max: 5 }),
+      order: fc.shuffledSubarray(declarations, { minLength: declarations.length }),
+      eol: fc.constantFrom("\n", "\r", "\r\n"),
+    });
+    for (const { count, order, eol } of fc.sample(cases, { seed: 744, numRuns: 3 })) {
+      // Construct the expected stream from the generated fragments, independently
+      // of parser spans. Exercise both accepted and refused edits for every draw.
+      for (const mode of ["gap", "inline", "prefix", "safe", "comment"]) {
+        const top = ['plan "T" {', "let show = false", ...(mode === "gap" ? [] : order)];
+        const init = mode === "inline" ? "let i = 0 # bay" : "let i = 0";
+        const gap = mode === "gap" ? order : mode === "comment" ? ["# units mm", ""] : [];
+        const opening = mode === "prefix" ? prefix + " # note" : mode === "comment" ? "" : hidden;
+        const rest = [...(mode === "prefix" ? [] : [prefix]), small, body];
+        const tail = ["# tail", "}", "if show { spare(0) a() }", "}"];
+        const src = [...top, init, ...gap, `while i < ${count} { ${opening}`, ...rest, "i = i + 1", ...tail].join(eol);
+        checkLoop(src);
+        const fixes = proveWhileFixes(src, { world }).map((p) => p.fix);
+        const { output } = applyFixes(src, fixes);
+        const safe = mode === "safe" || mode === "comment";
+        const expected = safe ? [...top, `for i in 0..${count} { ${opening}`, ...rest, ...tail].join(eol) : src;
+        expect(tokens(output), `retained tokens in ${mode}`).toEqual(tokens(expected));
+        expect(fixes).toHaveLength(safe ? 1 : 0);
+        expect(compile(output, { world }).errors).toEqual([]);
+      }
     }
   });
 });
@@ -329,6 +439,7 @@ describe("comment preservation across automatic rewrites (RM9.744)", () => {
 
   it.each([
     ["while", loop, ["fix"]],
+    ["while with a padded brace", ["  let i = 0 # bay", "  while i < 3 { \t", ...loop.slice(2)], ["fix"]],
     [
       "while with comments in the initial value and condition",
       ["  let i = # initial", "    0", "  while i < # stop", "    3 { # repeated", ...loop.slice(2)],

@@ -330,6 +330,21 @@ export function sourceLineAt(source: string, offset: number) {
   return { start, end: next === undefined ? source.length : next - after.length, before, after };
 }
 
+/** Adjacent body statements can have plan declarations between them. Only
+ * skip whitespace and the lexer comments the caller will carry, in order. */
+export function onlyTrivia(source: string, start: number, end: number, carried?: readonly { span: Span }[]): boolean {
+  if (start > end) return false;
+  if (carried) {
+    for (const { span } of carried) {
+      if (span.start >= end) break;
+      if (span.end <= start) continue;
+      if (span.start < start || span.end > end || /[^ \t\r\n]/.test(source.slice(start, span.start))) return false;
+      start = span.end;
+    }
+  }
+  return !/[^ \t\r\n]/.test(source.slice(start, end));
+}
+
 /** A whole-document reprint has no splice offsets. Match unchanged lines
  * first, then pair rewritten statements by leading word in occurrence order.
  * New lines inherit the preceding break. Never turn a literal CR in the
@@ -344,7 +359,7 @@ export function sourceReprint(source: string, printed: string): string | undefin
   const key = (s: string) => /^[ \t]*([a-zA-Z_][\w-]*)/.exec(s)?.[1] ?? s.replaceAll(/[ \t]/g, "");
   // Keep a blank with the line just above it. A new gap after the settings
   // must not consume a blank from between two later statements.
-  type Ending = { line: string; eol: string; blank?: string; reserved?: boolean };
+  type Ending = { line: string; eol: string | undefined; blank?: string; reserved?: boolean };
   const original: Ending[] = [];
   const exact = new Map<string, Ending[]>();
   const byWord = new Map<string, Ending[]>();
@@ -354,10 +369,12 @@ export function sourceReprint(source: string, printed: string): string | undefin
     else index.set(name, [ending]);
   };
   let blank: string | undefined;
-  for (let i = starts.length - 1; i > 0; i--) {
-    const next = starts[i]!;
-    const eol = endingBefore(source, next);
-    const line = source.slice(starts[i - 1], next - eol.length);
+  // An unterminated last line still anchors the preceding lines. It has
+  // no break to donate, so its printed counterpart inherits the previous one.
+  for (let i = starts.length; i > 0; i--) {
+    const next = starts[i];
+    const eol = next === undefined ? undefined : endingBefore(source, next);
+    const line = source.slice(starts[i - 1], (next ?? source.length) - (eol?.length ?? 0));
     const word = key(line);
     if (!word) {
       blank = eol;
