@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `W_SEAT_DRAWN_TWICE` withholds a deletion that could give a later chair the id of a column.
 
+- Standalone `lint()` and `archlang lint` now report a window or cased opening with no host
+  when the compiler warns that it is off the wall.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

@@ -94,7 +94,7 @@ const DEFAULT_CHECK = Object.freeze({ rules: IMPACT_RULES, run: (source) => lint
 
 /** Compare the same reports as impact(), without changing the raw check kept for the editor. */
 function combinedDiagnostics(compiled, checked) {
-  return [...compiled, ...(checked ?? []).filter((d) => d.code !== "W_DOOR_OFF_WALL")];
+  return [...compiled, ...(checked ?? []).filter((d) => !/^W_(DOOR|WINDOW|OPENING)_OFF_WALL$/.test(d.code ?? ""))];
 }
 
 /** What a check result holds when a part of it is absent. */

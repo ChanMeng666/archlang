@@ -168,17 +168,17 @@ export function lintWithCoverage(
   return lintRun(source, opts, newLintWork(), undefined, true);
 }
 
-/** Reports paired with compile already have its door warnings, including the original fixes. */
+/** Reports paired with compile already have its off-wall warnings, including the original fixes. */
 export function lintAfterCompile(source: string, opts: LintOptions = {}): Diagnostic[] {
   return lintRun(source, opts, newLintWork()).diagnostics;
 }
 
 /** Index the resolver's capped reports by storey and plan id. A loop or component may
- * share one span between hosted and unhosted doors. */
+ * share one span between hosted and unhosted elements. */
 function offWallReports(diagnostics: Diagnostic[]) {
   const reports = new Map<number | undefined, Map<string, Diagnostic>>();
   for (const d of diagnostics) {
-    if (d.code !== "W_DOOR_OFF_WALL") continue;
+    if (!/^W_(DOOR|WINDOW|OPENING)_OFF_WALL$/.test(d.code ?? "")) continue;
     const id = ownerOfSpan(d.span)?.id;
     if (!id) continue;
     const storey = reports.get(d.level) ?? new Map<string, Diagnostic>();
@@ -589,15 +589,16 @@ function lintOne(
   // host. A sketch without walls has no resolver warning. Keep each storey's order.
   const reports = pass?.offWall?.get(level);
   if (reports) {
-    for (const door of ctx.doors) {
-      if (door.host) continue;
-      const d = reports.get(door.id);
-      if (d)
-        out.push({
-          ...d,
-          message: "A door has no host wall.",
-          hints: d.hints ?? ["Name the wall the door stands on with `wall <id>`."],
-        });
+    for (const e of ir.elements) {
+      if ((e.kind !== "door" && e.kind !== "window" && e.kind !== "opening") || e.host) continue;
+      const d = reports.get(e.id);
+      if (!d) continue;
+      const name = e.kind === "opening" ? "cased opening" : e.kind;
+      out.push({
+        ...d,
+        message: `A ${name} has no host wall.`,
+        hints: d.hints ?? [`Name the wall the ${name} stands on with \`wall <id>\`.`],
+      });
     }
   }
   const unread = ctx.openRunsStop;
