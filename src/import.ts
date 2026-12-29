@@ -216,6 +216,11 @@ function reportMarksLeftOut(
  * linker's existing index beside the linked plan, off the memoised parse tree. */
 const modulesOf = new WeakMap<PlanNode, ReadonlyMap<string, Module | null>>();
 
+/** Read the same bytes the linker parsed, without asking the World twice. */
+export function moduleSource(plan: PlanNode | undefined, file: string): string | undefined {
+  return plan && modulesOf.get(plan)?.get(file)?.src;
+}
+
 /** A machine replacement must not erase a comment. Search the lexer's ordered
  * spans (a quoted # is ordinary text). A diagnostic can be shared with a stage
  * memo, so replace it only in the outgoing list and keep lint provenance. */

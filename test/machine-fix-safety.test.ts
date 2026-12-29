@@ -136,3 +136,26 @@ describe("comments in machine edits", () => {
     expect(d?.fixes).toBeUndefined();
   });
 });
+
+describe("adjacent tokens after an insertion", () => {
+  const column = "column at (5000,0) size 200x200";
+  const foyer = 'room at (0,0) size 4000x3000 label "Foyer"';
+  it.each(["", " ", "\n", "# 中文\n"])("keeps a separate next statement after %j", (gap) => {
+    const input = plan(foyer + gap + column);
+    expect(errors(input)).toEqual([]);
+    const out = applyFixes(input, machine(input)).output;
+    expect(out).toBe(plan(foyer + " uses entry" + (gap || " ") + column));
+    expect(errors(out)).toEqual([]);
+    expect(lint(out).map((d) => d.code)).not.toContain("W_ALIAS_MATCH");
+  });
+
+  it("separates an inserted fixture turn after a quoted label", () => {
+    const input = plan(`wall exterior thickness 200 { (0,0) (4000,0) (4000,4000) (0,4000) close }
+room id=r at (0,0) size 4000x4000 label "WC" uses wc
+furniture wc at (1800,3200) size 400x700 label "盆#一"${column}`);
+    const out = applyFixes(input, machine(input)).output;
+    expect(out).toBe(input.replace(column, " rotate 180 " + column));
+    expect(errors(out)).toEqual([]);
+    expect(lint(out).map((d) => d.code)).not.toContain("W_FIXTURE_BACK_TO_ROOM");
+  });
+});
