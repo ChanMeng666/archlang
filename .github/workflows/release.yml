@@ -666,8 +666,9 @@ jobs:
   # has, and requests a default-branch deploy; otherwise the tip's own deploy follows when its CI
   # goes green. The repository dispatch carries no ref or SHA; deploy.yml resolves and revalidates
   # GitHub's default-branch event SHA before checkout. A dispatch by GITHUB_TOKEN still starts a run
-  # (repository_dispatch is exempt from the no-recursion rule). It also re-deploys the playground
-  # and the MCP Worker (idempotent).
+  # (repository_dispatch is exempt from the no-recursion rule). It also redeploys the playground
+  # and requests an MCP redeploy. MCP skips upload and smoke if the last known successful
+  # upload is a strict descendant of the requested commit.
   # ---------------------------------------------------------------------------
   redeploy:
     name: Deploy the sites at the published version

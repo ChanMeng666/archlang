@@ -471,6 +471,9 @@
     {"id":"RM-D468","question":"要不要发 1.81.0","ruling":"所有者同意（2026-12-28）：","section":"§6.169","anchor":"rm-d468","supersedes":[],"supersededBy":[]},
     {"id":"RM-D469","question":"扣掉墙体的房间标注取整几次（ADR 0027、RM-D463 留下的一问）","ruling":"所有者同意（2026-12-28）：","section":"§6.169","anchor":"rm-d469","supersedes":[],"supersededBy":[]},
     {"id":"RM-D470","question":"以后每次发版还要不要单独问所有者","ruling":"所有者同意（2026-12-28）：","section":"§6.169","anchor":"rm-d470","supersedes":["RM-D41","RM-D391","RM-D400","RM-D437"],"supersededBy":[]},
-    {"id":"RM-D471","question":"AF127 的“还没解决的问题”清单合并前要不要所有者先看","ruling":"受托（2026-12-29，所有者原话：“如果需要我做什么决策，请你帮我做出最佳决策”，只对这一件）：","section":"§6.169","anchor":"rm-d471","supersedes":[],"supersededBy":[]}
+    {"id":"RM-D471","question":"AF127 的“还没解决的问题”清单合并前要不要所有者先看","ruling":"受托（2026-12-29，所有者原话：“如果需要我做什么决策，请你帮我做出最佳决策”，只对这一件）：","section":"§6.169","anchor":"rm-d471","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D472","question":"已写明 `expect` 的警告，能不能让作者选择不看（RM9.697，#2608）","ruling":"受托（2026-12-29，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d472","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D473","question":"要不要让房间由四周的墙得出（#2613，RM9.702），以及预期的警告要不要默认不列出（#2608）","ruling":"所有者同意（2026-12-29）：","section":"§6.169","anchor":"rm-d473","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D474","question":"找错第 17 至 20 轮留下的四个小问题怎样定","ruling":"受托（2026-12-29，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d474","supersedes":[],"supersededBy":[]}
   ]
 }
