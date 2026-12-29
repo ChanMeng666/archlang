@@ -916,6 +916,13 @@ function checkOne(
 ): AssertionResult {
   switch (p.kind) {
     case "room-count": {
+      if (!summary.ok)
+        return {
+          predicate: p,
+          pass: false,
+          unread: true,
+          detail: "rooms: cannot count rooms: the plan did not resolve",
+        };
       // Policy B (approved rubric): exact, OR a surplus of up to one room per storey
       // attributable to circulation — the plan has at least that many more circulation
       // rooms than the brief's named circulation, because each storey needs its own hall or
@@ -2064,8 +2071,8 @@ function infeasibleViolation(
 /**
  * Check a brief's {@link Intent} against ArchLang `source`. Compiles the intent to
  * predicates, evaluates them over `describe(source)`'s facts, and returns the passes,
- * subscores, and catalogued violations. A non-compiling plan yields an empty summary, so
- * every gating assertion fails naturally and `diagnostics` carries the compile errors.
+ * subscores, and catalogued violations. If the plan does not resolve, its room count
+ * and total area are unmeasured and `diagnostics` carries the compile errors.
  *
  * `ok` is true when the plan compiled AND no GATING assertion failed (advisory
  * adjacency/reachability misses are listed and scored but never clear `ok`).
@@ -2221,6 +2228,7 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
       return `Resize that room's \`size\` (on centrelines) to the dimension the brief states; every other number may flex around it (${fact}).`;
     case "E_INTENT_UNMEASURED":
       if (a?.detail === INTENT_BUDGET) return fact;
+      if (p.kind === "room-count") return `Resolve the plan errors before counting rooms (${fact}).`;
       if (p.kind === "total-area") return `Resolve the plan errors before checking the total floor area (${fact}).`;
       if (p.kind === "reachable" || p.kind === "adjacent")
         return `Draw the walls that come out as fewer, longer segments, or delete those already gone, and check again (${fact}).`;
