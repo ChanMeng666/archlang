@@ -104,6 +104,35 @@ test("the wheel zooms about the pointer; a resized card refits only while the pe
   expect(await transform(h)).toBe(kept);
 });
 
+test("Fit and Zoom out show a wide plan in a narrow card and keep the usual limit on the next plan", async ({
+  page,
+}) => {
+  const h = await openHost(page, { width: 320 });
+  const stage = h.viewer.locator("#stage");
+  const svg = h.viewer.locator("#canvas svg");
+  const zoomOut = h.viewer.getByRole("button", { name: "Zoom out" });
+  const toLimit = () => stage.dispatchEvent("wheel", { deltaY: 1e6 });
+
+  expect((await h.show({ source: 'plan "W" { room id=r at (0,0) size 800000x400000 }' })).ok).toBe(true);
+  await h.viewer.getByRole("button", { name: "Zoom in" }).click();
+  await h.viewer.getByRole("button", { name: "Fit to view" }).click();
+  await expectFitted(h, svg);
+  const fit = await box(svg);
+  await zoomOut.click();
+  const out = await box(svg);
+  expect(out.width).toBeCloseTo(fit.width * 0.8, 1);
+  expect(out.x + out.width / 2).toBeCloseTo(fit.x + fit.width / 2, 1);
+  expect(out.y + out.height / 2).toBeCloseTo(fit.y + fit.height / 2, 1);
+  await toLimit();
+  expect((await box(svg)).width).toBeCloseTo(out.width, 1);
+
+  expect((await h.show({ source: PLAN })).ok).toBe(true);
+  await expectFitted(h, svg);
+  await toLimit();
+  const width = await svg.evaluate((e) => (e as SVGSVGElement).viewBox.baseVal.width);
+  expect((await box(svg)).width).toBeCloseTo(width * 0.0005, 2);
+});
+
 test("Fit frames the plan on a paper sheet, not the sheet", async ({ page }) => {
   const h = await openHost(page);
   await h.show({ source: SHEET });

@@ -49,6 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - In the MCP viewer, long error messages and text shown for manual saving wrap in a
   320 px frame so the copy button stays in reach. Wrapping leaves the copied text unchanged.
+- In the MCP viewer, Fit now centres large plans in narrow frames. Zoom out can shrink
+  the fitted drawing by another 20% even when Fit needs a scale below 0.0005.
 
 ## [1.83.0] - 2026-12-28
 
