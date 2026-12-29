@@ -893,6 +893,8 @@ test.describe("Share: one menu for the links, Embed and every export (ruling PG-
       release();
     }
     const file = await download;
+    await expect(page.locator("#share .tools-panel")).toBeHidden();
+    await expect(trigger).toBeFocused();
     expect(file.suggestedFilename()).toBe("floorplan.png");
     expect((await payload(file)).subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
     expect(posts).toEqual([]);
@@ -949,6 +951,8 @@ test.describe("Share: one menu for the links, Embed and every export (ruling PG-
     await page.keyboard.press("Tab");
     await expect(png).toBeFocused();
     const [file] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Enter")]);
+    await expect(png).toBeHidden();
+    await expect(trigger).toBeFocused();
     expect(file.suggestedFilename()).toBe("floorplan.L2.png");
     const bytes = await payload(file);
     expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
