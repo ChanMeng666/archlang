@@ -191,7 +191,14 @@ export function scoped(svg: string, fence: ArchFence, options: ArchRenderOptions
 export function levelOf(flags: readonly string[]): string | undefined {
   // The CLI passes the entire opening line. Other callers can split a title across words.
   // Rejoin only between words so whitespace inside a quoted plugin flag stays intact.
-  const flag = infoWords(flags.join(" ")).find((f) => f.startsWith("level="));
+  // As in the editor, a multi-word [title] can touch either end of level=2.
+  // Skip over quoted values intact so level="[Upper floor]" remains literal.
+  const info = flags
+    .join(" ")
+    .replace(/(?<![^\s=])(?:"[^"]*"|'[^']*')|\[[^[\]]*\]/g, (part) =>
+      part.startsWith("[") && /\s/.test(part) ? "" : part,
+    );
+  const flag = infoWords(info).find((f) => f.startsWith("level="));
   return flag?.slice("level=".length).replace(/^(["'])(.*)\1$/s, "$2");
 }
 

@@ -315,7 +315,17 @@ describe("a fence's level", () => {
   for (const [name, draw] of Object.entries(entries)) {
     describe(name, () => {
       it("draws the storey asked for, quoted or not, beside other words", () => {
-        for (const meta of ["level=2", 'level="2"', "level='2'", "wide level=2", "level=2 level=1"]) {
+        for (const meta of [
+          "level=2",
+          'level="2"',
+          "level='2'",
+          "wide level=2",
+          "level=2 level=1",
+          "[Upper floor]level=2",
+          "level=2[Upper floor]",
+          "[Upper level=1]level=2",
+          'level="2"[Upper floor]',
+        ]) {
           expect(draw(meta, TWO), meta).toBe(drawn(svgOf(2)));
         }
         expect(draw("level=1", TWO)).toBe(drawn(svgOf(1)));
@@ -400,6 +410,7 @@ describe("a fence's level", () => {
       ["level='  二 \t 层  ' level=2", "  二 \t 层  "],
       ['title="A static level=1 view" [a level=1 b] level="2"', "2"],
       ['level="" level=2', ""],
+      ['level="[Upper floor]" level=2', "[Upper floor]"],
       ['level="2 static level=1" level=2', "2 static level=1"],
     ] as const) {
       const html = md.render(fence(info(meta), TWO));
