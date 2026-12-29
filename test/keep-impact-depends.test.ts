@@ -1,7 +1,6 @@
 /**
- * PS4.3b (ADR 0033; design `archlang-lab/plans/plan-soundness/research/2026-10-26-ps43-keep-design.md`
- * §5, §6, §9, R15, R16; card PS4.11): `arch impact`'s `keeps` section, `describe --facts
- * depends`' `depends.keeps[]`, and Plan JSON's note on the keeps it drops.
+ * Keep grades and evaluated limits in `archlang impact`, dependencies in `describe --facts depends`
+ * and Plan JSON's note on the keeps it drops (ADR 0033, PS4.3b, PS4.11, RM9.748).
  *
  * - The widening drill's `impact --set AW=4500` reproduces design §9 exactly, human and JSON, and
  *   reports the broken hard keep once (under `keeps`, never also under `diagnostics`).
@@ -19,7 +18,7 @@ import { MAX_KEEP_PATHS } from "../src/analyze/keep-facts.js";
 import { cmdImpact } from "../src/cli/commands-analyze.js";
 import { cmdCompile } from "../src/cli/commands-render.js";
 import { type CliIo, nodeIo, parseArgs } from "../src/cli/io.js";
-import { applyLetOverride, describe, impact, planToJson } from "../src/index.js";
+import { applyLetOverride, compile, describe, impact, planToJson } from "../src/index.js";
 import type { ImpactReport, KeepFact, KeepImpact } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
 import { KEEP_CORPUS_DIR, keepCorpus } from "./helpers/keep-harness.js";
