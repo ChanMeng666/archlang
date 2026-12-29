@@ -1125,7 +1125,8 @@ export function evalExpr(e: Expr, env: Env, onError: EvalReport, depth = 0, want
         if (lv === POISON || hv === POISON || lv.t !== "num" || hv.t !== "num") return POISON;
         const items: Value[] = [];
         let n = 0;
-        for (let v = lo; v < hi; v = lo + n) {
+        // Fractional bounds depend on rounding after each step, including the last one.
+        for (let v = lo; v < hi; v += 1) {
           chargeSteps(1);
           if (n++ >= MAX_RANGE) {
             onError({

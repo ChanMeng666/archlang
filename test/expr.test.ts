@@ -232,6 +232,26 @@ describe("expression grammar (T2.2)", () => {
     expect(describePlan(fixed).rooms.map((r) => r.bbox.x)).toEqual([0, 1000]);
   });
 
+  it("keeps five iterations for 0.61..4.61 as on main", () => {
+    const src = 'plan "P" { for i in 0.61..4.61 { column at (round(i*1000),0) size 100x100 } }';
+    expect(compile(src).errors).toEqual([]);
+    const columns = resolve(parse(src).plan!).ir.elements.filter((e) => e.kind === "column");
+    expect(columns.map((c) => c.at.x)).toEqual([610, 1610, 2610, 3610, 4610]);
+  });
+
+  it("keeps every successive value in a fractional range across 2^52", () => {
+    const result = ev("4503599627370495.5..4503599627370500");
+    expect(result.diags).toEqual([]);
+    expect(result.value).toEqual({
+      t: "arr",
+      v: [4503599627370495.5, 4503599627370496, 4503599627370497, 4503599627370498, 4503599627370499].map((v) => ({
+        t: "num",
+        v,
+        d: DIM_COUNT,
+      })),
+    });
+  });
+
   it("indexing, with bounds checking", () => {
     expect(ev("[10,20,30][1]").value).toEqual({ t: "num", v: 20 });
     const oob = ev("[1,2][5]");
