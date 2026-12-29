@@ -123,15 +123,20 @@ suite("a finding on a loop that was split", () => {
     );
   });
 
-  it("reads the largest loop split into single statements", () => {
-    // 5,000 pieces, the most a plan can hold, in 2,500 overlapping pairs; then the same pieces drawn apart.
-    const pairs = "for i in 0..2500 { for k in 0..2 { furniture chair at (i*1000 + k*100,0) size 500x500 } }";
-    const singles = (step: number) =>
-      plan(...Array.from({ length: 5000 }, (_, i) => chair(Math.floor(i / 2) * 1000 + (i % 2) * step)));
-    const overlaps = (r: ReturnType<typeof findings>) => ({ ...r, broke: r.broke.length, healed: r.healed.length });
-    expect(overlaps(findings(plan(pairs), singles(100)))).toEqual({ broke: 0, healed: 0, unchanged: 2500 });
-    expect(overlaps(findings(plan(pairs), singles(500)))).toEqual({ broke: 0, healed: 2500, unchanged: 0 });
-  }, 30_000);
+  it.each([
+    [100, { broke: 0, healed: 0, unchanged: 2500 }],
+    [500, { broke: 0, healed: 2500, unchanged: 0 }],
+  ] as const)(
+    "reads the largest loop split into single statements (step %i)",
+    (step, expected) => {
+      // 5,000 pieces, the most a plan can hold, in 2,500 overlapping pairs; then the same pieces drawn apart.
+      const pairs = "for i in 0..2500 { for k in 0..2 { furniture chair at (i*1000 + k*100,0) size 500x500 } }";
+      const singles = plan(...Array.from({ length: 5000 }, (_, i) => chair(Math.floor(i / 2) * 1000 + (i % 2) * step)));
+      const r = findings(plan(pairs), singles);
+      expect({ ...r, broke: r.broke.length, healed: r.healed.length }).toEqual(expected);
+    },
+    30_000,
+  );
 });
 
 suite("a loop split into a statement for each of its pieces, no two findings saying the same", () => {

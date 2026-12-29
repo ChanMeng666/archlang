@@ -138,6 +138,16 @@ export function firstUseFiles(read, exists, loaded) {
   return entryFiles(FIRST_USE_ENTRY, "the fix-text chunk", read, exists, loaded);
 }
 
+/** What resolving selected walls needs beyond the compiler, facts and keeps.
+ * Lint uses the same resolver. Keep the shared files out of the lint group.
+ * @param {(rel: string) => string} read
+ * @param {(rel: string) => boolean} exists
+ * @param {ReadonlySet<string>} loaded
+ */
+export function resolverFiles(read, exists, loaded) {
+  return entryFiles("resolve-full.js", "the wall resolver", read, exists, loaded);
+}
+
 /** The build entry whose imports beyond the compiler, describe and fix-text chunks are the `lint` chunk (src/lint-path.ts). */
 export const LINT_ENTRY = "lint-path.js";
 
