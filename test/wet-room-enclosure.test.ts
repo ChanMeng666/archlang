@@ -11,9 +11,7 @@ function gaps(src: string, tolMm?: number) {
   expect(compile(src).errors).toEqual([]);
   const diagnostics = lint(src, tolMm === undefined ? {} : { ruleset: { tolMm } });
   expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-  return diagnostics
-    .filter((d) => d.code === "W_ROOM_NOT_ENCLOSED")
-    .map((d) => d.message.match(/~\d+ mm/)?.[0]);
+  return diagnostics.filter((d) => d.code === "W_ROOM_NOT_ENCLOSED").map((d) => d.message.match(/~\d+ mm/)?.[0]);
 }
 
 const BAY = "wall exterior thickness 300 { (0,0) arc (4000,0) radius 2000 cw (4000,3000) (0,3000) close }";

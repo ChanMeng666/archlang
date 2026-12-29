@@ -94,7 +94,13 @@ export function largestPerimeterGapEdges(
   let worst = 0;
   // Start on a curve so a straight run across the ring's closing vertex stays together.
   // The caption passes a single edge at a time.
-  const first = edges.length > 1 ? Math.max(0, edges.findIndex((e) => e.t === "arc")) : 0;
+  const first =
+    edges.length > 1
+      ? Math.max(
+          0,
+          edges.findIndex((e) => e.t === "arc"),
+        )
+      : 0;
   for (let i = 0; i < edges.length; i++) {
     const e = edges[(first + i) % edges.length]!;
     let gap: number;
