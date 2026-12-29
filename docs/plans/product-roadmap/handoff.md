@@ -17,7 +17,7 @@
 
 核主线和 PR。[取卡与分工](v3.md#scope-work) · [AI 本位](design/ai-native.md) · [AF52–63、AF97–103](v3.md#agent-design) · [空间复查分工 RM-D444](design/spatial-review.md) · [GR5 验收](design/gr5-replay.md) · [AF64–79](design/extension-scope.md) · [第三方模组开发 AF80–88](design/extension-author.md)。已完成只另开卡。
 
-协调者按 [RM-D437](rulings.md#rm-d437) 自主推进。派工前查开放 PR 与 `codex/` 分支排重。行内按序，行间并行（RM-D194）。合并见 `cloud.md` § Merging。
+按下表取卡。所有者不在按 [RM-D437](rulings.md#rm-d437) 推进。先查开放 PR 与 `codex/` 分支排重。行内按序，行间并行（RM-D194）。合并见 `cloud.md` § Merging。
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
@@ -32,7 +32,7 @@
 
 [外联续排 RM9.718–721](v3.md#social)，722 停放。
 
-[网友创意画廊 RM9.727–729](v3.md#community-gallery)。
+[画廊 RM9.727–729](v3.md#community-gallery)。
 
 **协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。
 
