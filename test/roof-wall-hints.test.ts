@@ -67,6 +67,31 @@ it("asks for missing ids before suggesting a list, including when only the last 
   }
 });
 
+it("pastes a spellable derived run without asking for an id on walls from rooms", () => {
+  const body = `room id=a at (0,0) size 6000x4000
+walls from rooms exterior 200 partition 100
+${north}`;
+  const src = over(body);
+  expect(ambiguous(src)).not.toContain("`id=`");
+  paste(src, "n,exterior");
+  paste(over(`component part() {\n${body}\n}\nplace part() as m at (0,0) rotate 90 mirror x`), "m.n,m.exterior");
+  const unnamed = src.replace("id=n ", "");
+  expect(ambiguous(unnamed)).toContain("`id=`");
+  paste(unnamed.replace("wall exterior", "wall id=top exterior"), "top,exterior");
+
+  // Two cuts leave a second run whose internal suffix (~2) is not an identifier.
+  const split = over(`${body}\n${south.replaceAll("5000", "4000")}`);
+  expect(ambiguous(split)).not.toContain("`id=`");
+  expect(hint(split)).toBe("wall (<id>,<id>,…)");
+});
+
+it("does not ask for an id on a disconnected exterior wall", () => {
+  const src = over(`${walls}\nwall exterior thickness 200 { (9000,0) (9000,1000) }`);
+  expect(ambiguous(src)).not.toContain("`id=`");
+  expect(hint(src)).toBe("wall (<id>,<id>,…)");
+  expect(hint(src.replace("wall exterior", "wall id=extra exterior"))).toBe("wall (<id>,<id>,…)");
+});
+
 it("does not ask for ids on unrelated walls or blame a gap on missing ids", () => {
   const extra = `wall partition thickness 100 { (3000,0) (3000,5000) }
 wall exterior thickness 200 status demolish { (0,0) (6000,0) }`;
@@ -297,7 +322,8 @@ function atLimit(src: string) {
   expect(parsed.diagnostics).toEqual([]);
   const read = (stepsBefore: number) => {
     const { diagnostics, ir } = resolveImpl(parsed.plan!, undefined, undefined, { stepsBefore });
-    return { ...stepsOf(ir), codes: diagnostics.map((d) => d.code), message: diagnostics[0]!.message };
+    const voids = ir.elements.filter((e) => e.kind === "void").length;
+    return { ...stepsOf(ir), codes: diagnostics.map((d) => d.code), message: diagnostics[0]!.message, voids };
   };
   const start = MAX_EVAL_STEPS - read(0).used;
   return (extra: number) => read(start + extra);
@@ -322,6 +348,23 @@ it("yields the wall trial, then the scan, before spending the roof diagnostic's 
   expect(bare.message).not.toContain("wall (");
   expect(read(trial + scan)).toMatchObject({ codes, used: MAX_EVAL_STEPS });
   expect(read(trial + scan + 1).codes).toEqual(["E_STEP_LIMIT"]);
+});
+
+it("pays for the elements resolved after the roof before offering the list", () => {
+  const read = atLimit(plan(`${walls}\n${line}\nfor i in 0..256 { void at (i * 100,0) size 50x50 }`));
+  const kept = { codes: ["E_ROOF_AMBIGUOUS"], voids: 256 };
+  const full = read(0);
+  expect(full).toMatchObject({ ...kept, used: MAX_EVAL_STEPS, advice: 8196 });
+  expect(full.message).toContain("wall (n,e,s,w)");
+  const short = read(1);
+  expect(short).toMatchObject({ ...kept, used: MAX_EVAL_STEPS - 8191, advice: 4 });
+  expect(short.message).toContain("wall (<id>,<id>,…)");
+  const bare = read(8193);
+  expect(bare).toMatchObject(kept);
+  expect(bare.advice).toBeUndefined();
+  expect(bare.message).not.toContain("wall (");
+  expect(read(8196)).toMatchObject({ ...kept, used: MAX_EVAL_STEPS });
+  expect(read(8197).codes).toContain("E_STEP_LIMIT");
 });
 
 it("protects the refusal from the closed-wall preview and the named-wall scan too", () => {

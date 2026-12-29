@@ -99,15 +99,7 @@ import { weightWidth } from "../scene.js";
 import type { Theme } from "../theme.js";
 import type { RRoof, RRoofSurface, RWall } from "../ir.js";
 import { MAX_HEIGHT, heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
-import {
-  chargeSteps,
-  currentSteps,
-  DIAGNOSTIC_STEPS,
-  MAX_EVAL_STEPS,
-  tryChargeAdvice,
-  withStepMeter,
-  type Expr,
-} from "../expr.js";
+import { chargeSteps, MAX_EVAL_STEPS, tryChargeAdvice, withStepMeter, type Expr } from "../expr.js";
 import { axisRectangle } from "../geometry/roof-plane.js";
 import { hasClosingSegment, wallHasArc } from "../geometry.js";
 import {
@@ -251,47 +243,73 @@ export function offsetSupport(w: RoofSupport, projection = 0, inside = false, ke
   return offsetRingOutward(w.points, (i) => by(w.segments[i]!.thickness), keep);
 }
 
-/** The resolver still has to charge for the refusal after we compose its message. */
-const tryRoofAdvice = (steps: number) =>
-  currentSteps() + steps + DIAGNOSTIC_STEPS <= MAX_EVAL_STEPS && tryChargeAdvice(steps);
-
 function listHint(n: RoofNode, walls: readonly RWall[], overhang: number, verge: number): string {
-  if (walls.length < 2 || !tryRoofAdvice(walls.length)) return "";
-  // Even the last path can lack an id. A named wall has its own repair.
+  if (walls.length < 2 || !tryChargeAdvice(walls.length)) return "";
   let paths = 0;
-  let unnamed = false;
+  let missing = false;
   for (const w of walls) {
     if (!openExterior(w) || w.arcs) continue;
-    if (n.wall === undefined && !w._idAuthored) unnamed = true;
-    if (++paths >= 2 && (unnamed || n.wall !== undefined)) break;
+    if (!w._idAuthored) missing = true;
+    if (++paths >= 2 && (missing || n.wall !== undefined)) break;
   }
   if (paths < 2) return "";
 
   // The nested meter pays for the walk, both polygon checks and the projection
   // out of the reservation. At most 30 trials per plan.
   let ids = "<id>,<id>,…";
-  if (!unnamed && n.wall === undefined && tryRoofAdvice(8192))
+  let first = "";
+  if (n.wall === undefined && tryChargeAdvice(8192))
     withStepMeter(MAX_EVAL_STEPS - 8192, () => {
-      const w = suggestedRing(walls);
+      // Trial only: a derived exterior is spellable (also under a place), unlike
+      // exterior~2 or exterior#2. Stand-ins for unnamed statements must never be
+      // printed. Ask for ids only if these paths really form a usable circuit.
+      let unnamed = false;
+      let trial = walls;
+      if (missing) {
+        chargeSteps(walls.length);
+        trial = walls.map((w) => {
+          if (w._idAuthored || !openExterior(w)) return w;
+          if (!w._derived) unnamed = true;
+          else if (w.id !== "exterior" && !w.id.endsWith(".exterior")) return w;
+          return { ...w, _idAuthored: true };
+        });
+      }
+      const w = suggestedRing(trial);
       if (!w) return;
       // A distinct verge also visits the vertices to move the two gable ends.
       chargeSteps((verge === overhang ? 1 : 7) * w.points.length + w.ids.length);
       const ring = project(w, n, overhang, verge);
-      if (ring?.every((p) => Math.max(Math.abs(p.x), Math.abs(p.y)) <= MODEL_RANGE_MM)) ids = w.ids.join(",");
+      if (ring?.every((p) => Math.max(Math.abs(p.x), Math.abs(p.y)) <= MODEL_RANGE_MM)) {
+        if (unnamed) first = "First add a unique `id=` after `wall` on each unnamed exterior wall and recompile. ";
+        else ids = w.ids.join(",");
+      }
     });
-  const first = unnamed ? "First add a unique `id=` after `wall` on each unnamed exterior wall and recompile. " : "";
   return `. ${first}List open exterior walls in order with \`wall (${ids})\` instead`;
 }
+
+// A refused roof's empty ring survives the shallow copies for eaves and status.
+// Keep the error in source order and pay for it immediately. Only its optional
+// detail waits for later elements (e.g. voids) to resolve in the same group.
+const roofAdvice = new WeakMap<Point[], () => void>();
 
 const wallName = (w: RWall) => (w._derived ? wallPhraseOf(w) : `"${shortWallId(w.id)}"`);
 
 /** Pick the wall ring the `overhang` sugar follows, or report why it cannot. */
-function selectRing(n: RoofNode, ctx: ResolveCtx, overhang: number, verge: number): RWall | null {
-  const diag = (code: string, why: string) => {
-    ctx.diag({ severity: "error", message: `Roof "${ctx.id}" ${why}`, code, span: n.span });
-    return null;
+function selectRing(n: RoofNode, ctx: ResolveCtx, overhang: number, verge: number): RWall | RRoof {
+  const { id, walls } = ctx;
+  const diag = (code: string, why: string, detail?: () => string, tail = ""): RRoof => {
+    const ring: Point[] = [];
+    const start = `Roof "${id}" ${why}`;
+    // The built-in resolver returns the stamped report. A custom context
+    // returning void still receives the complete refusal without the hint.
+    const out: unknown = ctx.diag({ severity: "error", message: start + tail, code, span: n.span });
+    if (detail && out && typeof out === "object" && "message" in out)
+      roofAdvice.set(ring, () => {
+        const extra = detail();
+        if (extra) out.message = start + extra + tail;
+      });
+    return { kind: "roof", id, ring, span: n.span };
   };
-  const { walls } = ctx;
   const list = () => listHint(n, walls, overhang, verge);
   if (n.wall !== undefined) {
     noteIdUse("wall", n.wall, n, "wall");
@@ -299,14 +317,13 @@ function selectRing(n: RoofNode, ctx: ResolveCtx, overhang: number, verge: numbe
     if (named && named.status !== "demolish" && hasClosingSegment(named)) return named;
     const ref = `wall "${shortWallId(n.wall)}"`;
     if (!named) return diag("E_ROOF_WALL", `names ${ref}, which this plan does not declare`);
-    const why =
-      named.status === "demolish"
-        ? "marked `status demolish`. Name a wall that stays."
-        : "not a closed ring — an overhang is offset from a loop, so " +
-          (named.closed
-            ? "use at least three points"
-            : "the wall needs `close` (or use `roof polygon …` to state the outline)" + list());
-    return diag("E_ROOF_WALL", `follows ${ref}, which is ${why}`);
+    const follows = `follows ${ref}, which is `;
+    if (named.status === "demolish")
+      return diag("E_ROOF_WALL", follows + "marked `status demolish`. Name a wall that stays.");
+    const why = follows + "not a closed ring — an overhang is offset from a loop, so ";
+    return named.closed
+      ? diag("E_ROOF_WALL", why + "use at least three points")
+      : diag("E_ROOF_WALL", why + "the wall needs `close` (or use `roof polygon …` to state the outline)", list);
   }
   // A courtyard ring `walls from rooms` derived is not a candidate: only the outer ring is
   // the building's eaves line (ADR 0028 §3).
@@ -315,16 +332,20 @@ function selectRing(n: RoofNode, ctx: ResolveCtx, overhang: number, verge: numbe
   const candidates = rings.filter((w) => w.status !== "demolish");
   const count = candidates.length;
   if (count === 1) return candidates[0]!;
-  // Prepay the copy, names and join for at most three examples, even on a large plan.
-  const why = count
-    ? `has ${count} closed \`exterior\` walls` +
-      (tryRoofAdvice(9) ? ` (e.g. ${candidates.slice(0, 3).map(wallName).join(", ")})` : "")
-    : `has no ring to follow — the plan declares no closed \`exterior\` wall${rings.length ? " that stays" : ""}`;
   const how =
     walls.length > 1 || n.verge
-      ? "Use `wall <id>` after `overhang` and any `verge` for a closed wall" + (count ? "" : list())
+      ? "Use `wall <id>` after `overhang` and any `verge` for a closed wall"
       : "Name the wall to offset (`roof overhang <mm> wall <id>`)";
-  return diag("E_ROOF_AMBIGUOUS", `${why}. ${how}, or state the outline with \`roof polygon …\`.`);
+  const tail = ", or state the outline with `roof polygon …`.";
+  if (count) {
+    // Retain only three references per refusal. Prepay the preview before building it.
+    const [a, b, c] = candidates;
+    const preview = () =>
+      tryChargeAdvice(9) ? ` (e.g. ${wallName(a!)}, ${wallName(b!)}${c ? ", " + wallName(c) : ""})` : "";
+    return diag("E_ROOF_AMBIGUOUS", `has ${count} closed \`exterior\` walls`, preview, `. ${how}${tail}`);
+  }
+  const why = `has no ring to follow — the plan declares no closed \`exterior\` wall${rings.length ? " that stays" : ""}`;
+  return diag("E_ROOF_AMBIGUOUS", `${why}. ${how}`, list, tail);
 }
 
 /**
@@ -1229,6 +1250,7 @@ function resolveRoof(n: RoofNode, ctx: ResolveCtx): RRoof {
 
   const wall = n.walls ? listedRing(n.walls, ctx) : selectRing(n, ctx, overhang, verge);
   if (!wall) return diag();
+  if ("ring" in wall) return wall;
   const multi = "segments" in wall;
   if (!multi && wallHasArc(wall))
     return diag("E_ROOF_CURVED", `follows ${wallName(wall)} with an arc. Use \`roof polygon …\`.`);
@@ -1320,6 +1342,15 @@ export const roof: ElementDef = {
     if ((n.edges || n.slope) && !r.surfaces) r = { _refused: r.ring.length > 0 ? "planes" : "outline", ...r };
     // `status` rides on every outcome, a refused outline's too: data, it draws nothing.
     return n.status !== undefined ? { ...r, status: n.status } : r;
+  },
+
+  settle(resolved) {
+    const { ring } = resolved as RRoof;
+    const advise = roofAdvice.get(ring);
+    if (advise) {
+      roofAdvice.delete(ring);
+      advise();
+    }
   },
 
   bounds(resolved): Point[] {
