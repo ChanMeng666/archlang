@@ -4,6 +4,8 @@ export const room = "room id=r at (0,0) size 3000x2000";
 export const simple = (title) => 'plan "' + title + '" { ' + room + " }";
 export const cases = {
   A: simple("A"),
+  M: simple("A") + "\n#" + "x".repeat(48),
+  W: 'plan "W" { room id=r at (0,0) size 800000x400000 }',
   P: 'plan "P" { paper A4 ' + room + " }",
   B: 'plan "B & <أ> שלום" { ' + room + ' label "ABC & <אב> مرحبا 7" }',
   D: 'plan "D" { ? }',

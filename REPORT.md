@@ -6,7 +6,7 @@ Baseline `f405442b7e857c0c6115d27964a78286b5cf5f1a`. Linux, Node 24.22.3, npm 11
 
 I compared symptoms with [the roadmap cards](docs/plans/product-roadmap/cards.md) before ranking them. An implementation card alone does not cover a new failure. The entries below group the same failure across hosts. P1 means silent loss or substitution of an output, P2 a broken workflow or wrong content, P3 a narrower presentation or diagnostic error.
 
-**49 distinct inputs, 10 affected** (A, H, U, Q, C, L, B, P, N, T1048577). Count each key in the source table once, including deliberately invalid sources. A repeated placement, alternate host or second level does not add a plan. Only confirmed issues count.
+**51 distinct inputs, 14 affected** (A, H, U, Q, C, L, B, P, N, T1048577, D, M, T65536, W). **14 findings** (1 P1, 8 P2, 5 P3). Count each key in the source table once, including deliberately invalid sources. A repeated placement, alternate host or second level does not add a plan. Only confirmed issues count.
 
 ## Replay
 
@@ -22,6 +22,7 @@ node report/markdown.mjs
 node report/actions.mjs
 node report/element.mjs
 node report/links.mjs
+node report/local-viewer.mjs
 ```
 
 Fixed seed 29. The Markdown probe runs markdown-it and calls the remark transformer on mdast code nodes, as in the package tests. It does not infer behavior of a particular MDX deployment.
@@ -31,6 +32,8 @@ The Action probe extracts the compile and render steps from the two checked-out 
 Browser probes use Playwright with local Chromium 156.0.8078.79 (`CHROMIUM` overrides `/usr/bin/chromium`). Documents and responses come from memory, with all unmatched requests blocked. Dimensions are CSS pixels, with the browser's default fonts. The dark test page has a 320 × 568 viewport, zero body margin and a `#121212` background.
 
 [links.mjs](report/links.mjs) bundles the browser codec and the actual Copy full link listener with esbuild. Unused editor and export imports are stubbed. Chromium writes to an in-memory clipboard substitute. It also runs the pure storage decoder. No storage request or short-link creation occurs.
+
+[local-viewer.mjs](report/local-viewer.mjs) uses the built Worker module's `fetch` locally in Node and the [repository's MCP host helper](packages/mcp-worker/e2e/host.ts) in Chromium. The helper intercepts its synthetic host and sandboxed frame URLs in memory. The Worker provides `ui://archlang/viewer` through MCP and separately serves `/svg/` images. The HTML redirect for playground short links belongs to a different Worker. This run covers local behavior without a live client, edge cache or rate-limit bindings.
 
 ## Minimal sources
 
@@ -48,6 +51,8 @@ Read each row as a separate `.arch` file. Only C uses escape notation for line e
 | B | `plan "B & <أ> שלום" { room id=r at (0,0) size 3000x2000 label "ABC & <אב> مرحبا 7" }` |
 | D | `plan "D" { ? }` |
 | P | `plan "P" { paper A4 room id=r at (0,0) size 3000x2000 }` |
+| W | `plan "W" { room id=r at (0,0) size 800000x400000 }` |
+| M | A followed by LF, `#` and 48 ASCII `x` characters. |
 | N | D preceded by one U+FEFF byte order mark (BOM). |
 | G0…G31 | A with a unique generated title, including mixed scripts, punctuation and directional isolates. See [corpus.mjs](report/corpus.mjs) for the exact generator. |
 | Tn | A followed by LF, `#é` and enough ASCII `x` characters to reach n UTF-8 bytes. n is 65,536 or 1,048,576, each with offsets −1, 0 and +1. |
@@ -64,6 +69,32 @@ collision {"paths":["a b.svg","c#d.svg","floor.L1.svg","floor.L1.svg","floor.L2.
 ```
 
 [The recipe](actions/compile/README.md#usage) says “A plan with `level` blocks writes one SVG per storey” and “The SVG is exactly what `archlang compile` writes on your own machine”. The two inputs require 1 + 2 = 3 distinct drawings. Only two remain for the pair. Both README snippets use the same first image, now showing Low even for A. A conflicting destination should fail visibly or yield distinct files. [run.mjs](actions/compile/run.mjs) `outputFor` and the top-level file loop collect CLI results without checking for a previously used storey path. No duplicate found. EMB.1 checked display of separate images. The basename caveat in `arch-render` is about a different action.
+
+### P2 · W1 · Error and save text push controls outside the MCP frame
+
+Run `node report/local-viewer.mjs` with D, or with M and “Show .arch original to save by hand”. The host offers no file save. Measurements in the 320 px frame follow.
+
+| State | Document width | Copy button right edge | Width after allowing breaks on that pre |
+| --- | ---: | ---: | ---: |
+| M under Show the text | 320 | 308 | — |
+| M under manual save | 382 | 382 | 320 |
+| T65536 under manual save | 473153 | 473153 | 320 |
+| D after a compile error | 584 | 584 | 320 |
+
+D says `The plan did not compile.` and `E_PARSE Unexpected character "?" (line 1, col 12)`. Its raw JSON includes a 66-character unbroken token. For ordinary controls and text WCAG 2.2 SC 1.4.10 gives a 320 px reflow benchmark. With 12 px padding the right edge should stay within 320 − 12 = 308. The last column is a temporary style measurement in the browser. The width returns to 320 without changing any text.
+
+[page.ts](packages/mcp-worker/src/viewer/page.ts) `mountViewer` → `showText` and `showManual` populate [viewer.html](packages/mcp-worker/src/viewer/viewer.html) `#fallback` and `#manual-text`. The grid column grows with an unbreakable token. Only `#source-text` has `overflow-wrap: anywhere`. No duplicate found. EMB.6 introduced saves, RM9.166 covered download behavior, and EMB.8 requests real client testing. M4 concerns an independent Markdown wrapper.
+
+### P2 · W2 · Fit and Zoom out both leave the sides of a large plan hidden
+
+Run `node report/local-viewer.mjs` with W in the same frame. It compiles without errors. Both controls returned the same measurements.
+
+```text
+W fit {"stage":294,"svg":536,"room":400,"transform":"translate(-121px, 42px) scale(0.0005)"}
+W out {"stage":294,"svg":536,"room":400,"transform":"translate(-121px, 42px) scale(0.0005)"}
+```
+
+For a drawing without paper the [viewer check](packages/mcp-worker/e2e/viewer.spec.ts) expects Fit to fill 95% of the stage on the limiting axis. Its viewBox is 1,072,000 × 672,000. Here the scale should be 0.95 × 294 / 1,072,000 ≈ 0.00026054, for a 279.3 px drawing. Instead the room alone loses (400 − 294) / 2 = **53 px on each side**. In [view.ts](packages/mcp-worker/src/viewer/view.ts), `createView` → `frame` and `zoomAt` both use `clamp` with a 0.0005 floor. No duplicate found. RM9.50, RM9.165 and EMB.7 cover framing, browser tests and zoom generally. None names the lower bound blocking Fit.
 
 ### P2 · S1 · Copy full link reports success for a link the same page refuses
 
@@ -171,7 +202,10 @@ The first line has ten characters and one CR. The question mark starts line 2, c
 
 ## Controls and open questions
 
-- The codec sweep returned `{"seed":29,"distinct":49,"valid":45,"mismatches":["N","T1048577"]}` on canonical round trips. Mismatches include deliberate size refusals. C, C2, D and N exercise diagnostics. Node read Chromium's compressed output for every source within the 1 MiB cap. T65536 passed the storage decoder and T65537 gave `source_too_large`. The raw legacy form is uncompressed and explicitly has no inflation check. L retained `level=2` and `3d` and dropped `edit`.
+- The Worker image pass used the 48 cases up to 65,537 bytes. `GET totals {"200":43,"413":1,"422":4}`. All 43 successes matched the local compiler's SVG byte for byte. T65537 gave `E_INPUT_TOO_LARGE`, and C, C2, D and N gave `E_PARSE`. A pinned B returned 200, HEAD returned zero body bytes, a matching validator gave 304, a malformed token and the non-URL alphabet from S3 both gave 400, and a missing DXF storey gave 404.
+- Inside the MCP viewer, the source panel preserved all 65,536 bytes of T65536. L displayed High when given level 2. With a dark system preference the viewer stayed white. B with `accessible: true` retained its mixed-script title and label in the accessible name. With scripts off the viewer displayed both “Waiting for a compile result.” and “This viewer needs JavaScript. The compile result's text carries the same drawing and diagnostics.” The second sentence explains the limitation. Whether to hide the waiting line is a presentation question.
+
+- The codec sweep returned `{"seed":29,"distinct":51,"valid":47,"mismatches":["N","T1048577"]}` on canonical round trips. Mismatches include deliberate size refusals. C, C2, D and N exercise diagnostics. Node read Chromium's compressed output for every source within the 1 MiB cap. T65536 passed the storage decoder and T65537 gave `source_too_large`. The raw legacy form is uncompressed and explicitly has no inflation check. L retained `level=2` and `3d` and dropped `edit`.
 
 - Two H elements, default and blueprint, each resolved `poche` and both name references in their own shadow root. B preserved the exact UTF-8 label and name in the DOM and Chromium accessibility snapshot. This does not establish visual bidirectional ordering on every font stack. D, L at level 9 and an intercepted HTTP 404 all gave `role="alert"`. D said `E_PARSE 1:12 Unexpected character "?"` and the 404 said `arch-plan: could not fetch /absent.arch (HTTP 404)`.
 - A rendered as static Markdown had no title. Its snapshot was `- img: 6.0 m² N 0 0.5 m`. The [core reference](docs/language-reference.md#compilation-result) explicitly makes accessible metadata opt-in. No plugin guarantee found for default HTML.
