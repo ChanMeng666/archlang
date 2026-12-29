@@ -161,7 +161,8 @@ const BASELINE: [string, string][] = [
 
   ["ca33ce7e59d584233983c63a44ccb4b26d0b1254a767c0cf51d08b0859025073", "inline:refused-collar"], // RM9.464 (was ded4bab0): only the refusal's sentence moved, "must lie above `ceiling`" to "must lie no lower than `ceiling`"; swapping it back gives ded4bab0
 
-  ["394f29eaa0da069799c5d794e06791023cc9a5303fc7f7dc219be7b373512bd2", "inline:slope-as-names"],
+  // RM9.718 (was 394f29ea). W_HABITABLE_NO_WINDOW hint only.
+  ["dd99f02af27e34858183b2ce0f138d2154782e7ae81215b20a92e6ff971b94c3", "inline:slope-as-names"],
 
   ["60317dad26be4a8ba124ca4be0259574625f2bffc61b173ebd2b71b5d4b54194", "inline:slope-reassigned-after-roof"],
 
@@ -175,7 +176,8 @@ const BASELINE: [string, string][] = [
 
   ["1401e3c0535298b1f9de9dc73ac616b3cb44bb9e6ced488bcd19a450cc97484f", "inline:placed-gable-turned"],
 
-  ["5132b815de854d02e960ea2fb43dc7a72b2b0bfec6a3cc0c40dfd3f95b983007", "inline:collar-edge-snap"],
+  // RM9.718 (was 5132b815). W_HABITABLE_NO_WINDOW hint only.
+  ["aa97adb67fbc7a3d0c73d156f9c19faef6fb65c58c77a32988d006f93d427fc0", "inline:collar-edge-snap"],
 
   ["a59352f5d0e9f71960c0cc0ca42b906d55c94fdced588d04343961f1efb5a6ef", "inline:attic-before"],
 

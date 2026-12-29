@@ -89,11 +89,13 @@ const DIRECTIONS = {
 
 /** Measured at `2649b9dd` (see the header). */
 const FOUR_OPEN_SVG = "bea741f02facc55c5a946faa9727c6d4faae2d10c94ed4cd17989f04c653cc5e"; // RM1.5b: a printed negative half rounds away from zero (was b0e7b5ff). net room stamps and basis note (was 194956c0)
-const FOUR_OPEN_SEMANTIC = "43f40eeebe799810d044349d13f124db9bb886c24dacc07e1cc55558cbd45019"; // CV-F1 (was 49c3ae1b): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+// RM9.718 (was 43f40eee). W_HABITABLE_NO_WINDOW hint only.
+const FOUR_OPEN_SEMANTIC = "fb06a3386cc0983b09b464a284723cb7b2ea15a007623c720c863780280ff08f"; // CV-F1 (was 49c3ae1b): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
 // was 6680e7767ccf03d14e31beeafec0c9eb502f2234f71ca9b524acfbbfb6d109fa. RM1.4: snapping is now reported: the plan writes
 // `partition 120` under `grid 50` (drawn 100), so describe() carries two W_GRID_SNAPPED; with them removed the old digest returns.
 // Then bb3dce0d; RM1.4: the W_GRID_SNAPPED span points at the written value (`120`, not the whole statement).
-const PLACED_SEMANTIC = "2e20a67cb26bfbf8c749ef05cb6f0e46b97233a7303c0b945c658c757edab7d4"; // CV-F1 (was 90a48e9e): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+// RM9.718 (was 2e20a67c). W_HABITABLE_NO_WINDOW hint only.
+const PLACED_SEMANTIC = "8ce3b9a6dcd0b10f61b1a96bf7158b7ff1df3b5778beff5dd1b39f5ab5bd397d"; // CV-F1 (was 90a48e9e): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
 
 /** Measured at `2649b9dd` (see the header), the first three at `dff02717`. */
 const UNMOVED_DIGESTS: [string, string][] = WHOLE.rows([
@@ -121,40 +123,46 @@ const FLUSH_DIGESTS: [string, string, string][] = [
   [
     "three-open",
     // CV-F1 (was c9072388): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-    "fe1ec48f27f41ec9a8428645233661c4a154dc989f8ba1fd4f9f038148745162",
+    // RM9.718 (was fe1ec48f). W_HABITABLE_NO_WINDOW hint only.
+    "401e76a71ff287e7d46e55e077b2203717219b115b9c00b38828ce1bf2e79ff7",
     WHOLE.of("table:open-crossing-plans#FLUSH[0][1]"),
   ],
   // New rows, the same reading in the other three directions, at dff02717 the same 60 mm past.
   [
     "three-open-north",
     // CV-F1 (was 97b92846): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-    "fab43a6041f3d84d4514d8e13fdb4d05e1a274593d5c9a2c408422d89c652d6a",
+    // RM9.718 (was fab43a60). W_HABITABLE_NO_WINDOW hint only.
+    "fd274b031df6dc58121cc00bf0d89b161e1bde00eb228c56fd4642eac9984058",
     WHOLE.of("table:open-crossing-plans#FLUSH[1][1]"),
   ],
   [
     "three-open-west",
     // CV-F1 (was 721bd2e8): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-    "a70e4cf0fd1432414f2c9cb7a1c88a78e8d15086a4cfafc31f8c0b4eda3e2e07",
+    // RM9.718 (was a70e4cf0). W_HABITABLE_NO_WINDOW hint only.
+    "0c3500f80f3560f6ac3ef0703fd4facf4709271e201d1028e8c974aa0784d8d5",
     WHOLE.of("table:open-crossing-plans#FLUSH[2][1]"),
   ],
   [
     "three-open-east",
     // CV-F1 (was 76675bfb): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-    "3e6a0f3a45fa56a80c8c054217020a8a3d1382f38d6a6873321ccc26daa734a2",
+    // RM9.718 (was 3e6a0f3a). W_HABITABLE_NO_WINDOW hint only.
+    "a6e4240c75656c284dfdd86b8b59df07da8cd64dc72c17caee0c075939fa371b",
     WHOLE.of("table:open-crossing-plans#FLUSH[3][1]"),
   ],
   // New row: the wall left is 200 mm, and it ran 100 mm past on its own cap.
   [
     "three-open-thick",
     // CV-F1 (was aa604050): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-    "1102dbe04f7517918e9f45f838fc6bcbeade24121631da32625965d8ee54a0b5",
+    // RM9.718 (was 1102dbe0). W_HABITABLE_NO_WINDOW hint only.
+    "e953065f1780f8c80941ea05da46299034c6332f6e60594e97c9b21a254c64fa",
     WHOLE.of("table:open-crossing-plans#FLUSH[4][1]"),
   ],
   // New row: the wall left is 60 mm, and the 120 mm block stood wider than it on both sides.
   [
     "three-open-thin",
     // CV-F1 (was 894aeef5): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-    "d4b83b205e001c66dfffc4d75caa9684afaafa0f61ab1c40cafe6f90e16a335f",
+    // RM9.718 (was d4b83b20). W_HABITABLE_NO_WINDOW hint only.
+    "e5ad5c9c8d5b3a2f7683aa04ca9bef22e766cd076c4af26ba0e8867a0e6f83a2",
     WHOLE.of("table:open-crossing-plans#FLUSH[5][1]"),
   ],
   // was d3a57ef3 (at 2649b9dd, when it sat in the unmoved table). A `width` that stops short leaves the run standing at the
@@ -162,7 +170,8 @@ const FLUSH_DIGESTS: [string, string, string][] = [
   [
     "narrowed",
     // CV-F1 (was efa0f967): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-    "3a3350c10259a2f4238002eec5017158cea265c7217477f7e55f56fc3b3489e0",
+    // RM9.718 (was 3a3350c1). W_HABITABLE_NO_WINDOW hint only.
+    "c3dfe56d1473a9eeda1276021bf5ce59200fdaa5a166b641bab8695e44b30a4f",
     WHOLE.of("table:open-crossing-plans#FLUSH[6][1]"),
   ],
   // was 63d4b612 (at 2649b9dd, when it sat in the unmoved table). The same 60 mm; the door's jamb at y 3060 keeps the 60 mm
@@ -174,7 +183,8 @@ const FLUSH_DIGESTS: [string, string, string][] = [
   [
     "door-on-narrowed",
     // CV-F1 (was 6e080fe8): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-    "efa200d0833b48e92dae450772442328e290a944f388210138369bbd3ac312dc",
+    // RM9.718 (was efa200d0). W_HABITABLE_NO_WINDOW hint only.
+    "4745510546af7ab2598c7af927c22ff8910fd919dc4a223d3518d276b1c25f15",
     WHOLE.of("table:open-crossing-plans#FLUSH[7][1]"),
   ],
   // was a122b452 (at 2649b9dd, when it sat in the unmoved table), pinned then as outside #368's four. Three open runs meet
@@ -184,20 +194,23 @@ const FLUSH_DIGESTS: [string, string, string][] = [
   [
     "open-tee",
     // RM9.528: what lights a room, stair arrivals and slides that fit (was 931fb92a).
-    "11280be2c7a4055b41f1f18c640b14062028321870295ca4b5f2c7eb4c974281",
+    // RM9.718 (was 11280be2). W_HABITABLE_NO_WINDOW hint only.
+    "efc5572ec4dd56e4e34a1044d384d7c62950becfee34ffaba787595c466d6a9c",
     WHOLE.of("table:open-crossing-plans#FLUSH[8][1]"),
   ],
   // New rows: one run stands at a T, and it ran 60 mm past the point as `three-open` did.
   [
     "tee-stem-stands",
     // CV-F1 (was 5e211ac0): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-    "af5ad0c29d525aa53ad68ceba9abc05a5b6c61fc55b5b5568ac7c5a708eb94ec",
+    // RM9.718 (was af5ad0c2). W_HABITABLE_NO_WINDOW hint only.
+    "6ad6a2461db52d6ccdd37d5300f4052b3ecbdfdc7e4f5b08f16d0ef986aff35a",
     WHOLE.of("table:open-crossing-plans#FLUSH[9][1]"),
   ],
   [
     "tee-line-stands",
     // CV-F1 (was cdc23ca3): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-    "a672a39bea7e3770110734869681c47ff1eb8c371e30b9780949e4578b9d5716",
+    // RM9.718 (was a672a39b). W_HABITABLE_NO_WINDOW hint only.
+    "fa721c8af167dd67641bcf738c5519603b3bb699f8a77a1095daef52790efcc0",
     WHOLE.of("table:open-crossing-plans#FLUSH[10][1]"),
   ],
 ];
@@ -206,7 +219,8 @@ const FLUSH_DIGESTS: [string, string, string][] = [
 // was c8fb85b921a2bd06e974356a3e1b065b052d33ca53978a4035b1c4fee609001a. RM1.4: snapping is now reported, as for
 // PLACED_SEMANTIC above (two W_GRID_SNAPPED for `partition 120` under `grid 50`); with them removed the old digest returns.
 // Then 565dff9d; RM1.4: the W_GRID_SNAPPED span points at the written value.
-const THREE_PLACED_SEMANTIC = "ab6bdc207a742381851558f45fc32a1ff47131a5291cb5c892a255dc7e596261"; // CV-F1 (was cf41d127): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+// RM9.718 (was ab6bdc20). W_HABITABLE_NO_WINDOW hint only.
+const THREE_PLACED_SEMANTIC = "1be92bc558008b9638f40d089f8ce9dbf5ae3a31c3141bcdcfec3f3b21d51c4e"; // CV-F1 (was cf41d127): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
 
 /** Measured at `2649b9dd` (see the header): every plan of `examples/` and `test/fixtures/`. */
 const CORPUS: [string, string][] = WHOLE.rows([

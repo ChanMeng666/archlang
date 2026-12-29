@@ -14,7 +14,8 @@ import { segmentsOfWall, type WallSegment } from "./geometry.js";
 import type { RColumn, RRoom, RVoid, ResolvedElement, ResolvedPlan, RWall } from "./ir.js";
 import { capFirst, makeNaming, type Naming, type NameableRoom, nameableOf } from "./naming.js";
 import { indexedRooms, storeyRooms, type StoreyRooms, type WallRun, wallRunPhrase } from "./keep-naming.js";
-import { fmt3, fmtHalfLattice, plainDigits } from "./num-format.js";
+import { fmt3, fmtHalfLattice as mmText } from "./num-format.js";
+import { diffH, figures, halfOfCentre } from "./keep-figures.js";
 import { axisRead, COMPASS_DATUM_ALIASES, type DatumWord } from "./room-datums.js";
 import { keepFormText, keepRefText } from "./statement-print-placed.js";
 import { boardedFlight, isVertical } from "./vertical.js";
@@ -40,46 +41,6 @@ import {
   type KeepAt,
 } from "./keep.js";
 import { clearSpan, wallScan } from "./keep-clear.js";
-
-/** A centre line in half-lattice units: twice its value, on the lattice, so it is never rounded. */
-const halfOfCentre = (v: number): number => lattice(2 * v);
-/**
- * A residual `a − b − c` in half-lattice units, the DIFFERENCE rounded once (R6 as amended by
- * PS4.3b): each value is read as an expression reads it (a datum snapped), the difference is taken
- * exactly as the numbers stand, and only then is it put on the lattice, sign-symmetric. Rounding
- * each value first and subtracting could put a residual of 0.001 mm on two values 0.0005 mm apart
- * on either side of a lattice tie, or hide one. A centre line on either side is compared at twice
- * the difference, so a half-lattice centre is never rounded.
- */
-function diffH(a: { raw: number; centre: boolean }, b: { raw: number; centre: boolean }, c = 0): number {
-  const centre = a.centre || b.centre;
-  const d = a.raw - b.raw - c;
-  const scale = centre ? 2000 : 1000;
-  // Conversion, two subtractions and scaling can put a decimal half on either
-  // side of the tie. Use the error bound only to select the exact comparison.
-  const error = 4 * Number.EPSILON * scale * (Math.abs(a.raw) + Math.abs(b.raw) + Math.abs(c));
-  if (Math.abs((Math.abs(d * scale) % 1) - 0.5) <= error) {
-    const ticks = decimalDifference(a.raw, b.raw, c, scale);
-    return centre ? ticks : 2 * ticks;
-  }
-  return centre ? lattice(2 * d) : 2 * lattice(d);
-}
-
-/** Subtract the three resolved values in common decimal units before rounding.
- * Only the round-tripping digits of three doubles enter this calculation. */
-function decimalDifference(a: number, b: number, c: number, scale: number): number {
-  const [ai, af = ""] = plainDigits(a).split(".");
-  const [bi, bf = ""] = plainDigits(b).split(".");
-  const [ci, cf = ""] = plainDigits(c).split(".");
-  const places = Math.max(af.length, bf.length, cf.length);
-  const units = (i: string, f: string) => BigInt(i + f.padEnd(places, "0"));
-  const n = (units(ai!, af) - units(bi!, bf) - units(ci!, cf)) * BigInt(scale);
-  const base = 10n ** BigInt(places);
-  // BigInt division truncates towards zero.
-  return Number((2n * n + (n < 0n ? -base : base)) / (2n * base));
-}
-/** A half-lattice count in mm, exact. */
-const mmText = (h: number): string => fmtHalfLattice(h);
 
 /**
  * Where each element a broken keep names was placed (AF7), as related spans of its
@@ -873,13 +834,14 @@ function measureAlign(
   };
   if (!holds) {
     const wl = lines.find((l) => l.text === worst.target)!;
+    const { actual, reference, residual } = figures(wl, first, worst.h);
     const abs = mmText(Math.abs(worst.h));
     out.message =
       node.form === "on-axis"
         ? `This keep holds ${wl.phrase} on ${first.phrase}; ${wl.that} is ${abs} mm ${sideWord(first.vertical, worst.h)} the axis.${KEEP_LAYOUT_NOTE}`
         : `This keep holds ${listWords(lines.map((l) => l.phrase))} on one line; ${wl.that} is ${abs} mm ${sideWord(first.vertical, worst.h)} ${first.phrase}.${KEEP_LAYOUT_NOTE}`;
     out.hints = [
-      `The keep names ${codeList(lines.map((l) => l.text))}; residual ${mmText(worst.h)} mm on ${onWord(first)} (${signWord(first.vertical)}): \`${wl.text}\` at ${mmText(wl.h)}, \`${first.text}\` at ${mmText(first.h)}.`,
+      `The keep names ${codeList(lines.map((l) => l.text))}; ${residual} ${mmText(worst.h)} mm on ${onWord(first)} (${signWord(first.vertical)}): \`${wl.text}\` at ${actual}, \`${first.text}\` at ${reference}.`,
       NOTHING_MOVED(wl.text),
     ];
   }
@@ -900,13 +862,10 @@ function measureFixed(
   const a = wayOf(l);
   const out: Measured = { holds: h === 0, h, axis: a };
   if (h !== 0) {
-    // A nonzero residual can put the two separately printed positions on
-    // the same tick (999.9995 against 1000). Show the actual values then.
-    const target = l.h === want ? plainDigits(mm) : mmText(want);
-    const actual = l.h === want ? plainDigits(l.raw) : mmText(l.h);
-    out.message = `This keep holds ${l.phrase} at ${a} ${target}; it is at ${a} ${actual}, ${mmText(Math.abs(h))} mm ${sideWord(l.vertical, h)} that.${KEEP_LAYOUT_NOTE}`;
+    const { actual, reference: target, residual, rounded } = figures(l, { h: want, raw: mm }, h);
+    out.message = `This keep holds ${l.phrase} at ${a} ${target}; it is at ${a} ${actual}, ${mmText(Math.abs(h))} mm ${sideWord(l.vertical, h)} that${rounded}.${KEEP_LAYOUT_NOTE}`;
     out.hints = [
-      `The keep names \`${l.text}\`; residual ${mmText(h)} mm on ${a} (${signWord(l.vertical)}): \`${l.text}\` at ${actual}, the keep says ${target}.`,
+      `The keep names \`${l.text}\`; ${residual} ${mmText(h)} mm on ${a} (${signWord(l.vertical)}): \`${l.text}\` at ${actual}, the keep says ${target}.`,
       NOTHING_MOVED(l.text),
     ];
   }
@@ -940,10 +899,11 @@ function measureEqual(
   };
   if (!holds) {
     const we = ext.find((e) => e.text === worst.target)!;
+    const { actual, reference, residual } = figures(we, first, worst.h);
     const more = node.measure === "width" ? (worst.h > 0 ? "wider" : "narrower") : worst.h > 0 ? "deeper" : "shallower";
     out.message = `This keep holds the ${node.measure}s of ${listWords(ext.map((e) => e.phrase))} equal; ${we.phrase} is ${mmText(Math.abs(worst.h))} mm ${more} than ${first.phrase}.${KEEP_LAYOUT_NOTE}`;
     out.hints = [
-      `The keep names ${codeList(ext.map((e) => e.text))}; residual ${mmText(worst.h)} mm (+ is ${node.measure === "width" ? "wider" : "deeper"}): \`${we.text}\` ${mmText(we.h)}, \`${first.text}\` ${mmText(first.h)}.`,
+      `The keep names ${codeList(ext.map((e) => e.text))}; ${residual} ${mmText(worst.h)} mm (+ is ${node.measure === "width" ? "wider" : "deeper"}): \`${we.text}\` ${actual}, \`${first.text}\` ${reference}.`,
       NOTHING_MOVED(we.text),
     ];
   }
@@ -991,7 +951,6 @@ function measureOffset(
     }
     x = l;
   }
-  const want = halfOf(mm);
   const h = diffH(x, d, mm);
   const out: Measured = {
     holds: h === 0,
@@ -999,12 +958,12 @@ function measureOffset(
     axis: wayOf(d),
   };
   if (h !== 0) {
-    const stated =
-      want === 0 ? `on ${d.phrase}` : `${mmText(Math.abs(want))} mm ${sideWord(d.vertical, want)} ${d.phrase}`;
+    const { actual, reference, apart, distance, residual } = figures(x, d, h, mm);
+    const stated = apart === "0" ? `on ${d.phrase}` : `${distance} mm ${sideWord(d.vertical, mm)} ${d.phrase}`;
     const dir = d.vertical ? (h > 0 ? "further right" : "further left") : h > 0 ? "lower" : "higher";
     out.message = `This keep holds ${x.phrase} ${stated}; it stands ${mmText(Math.abs(h))} mm ${dir} than that.${KEEP_LAYOUT_NOTE}`;
     out.hints = [
-      `The keep names \`${x.text}\` and \`${d.text}\`; residual ${mmText(h)} mm on ${onWord(d)} (${signWord(d.vertical)}): \`${x.text}\` at ${mmText(x.h)}, \`${d.text}\` at ${mmText(d.h)}, the keep says ${mmText(want)} apart.`,
+      `The keep names \`${x.text}\` and \`${d.text}\`; ${residual} ${mmText(h)} mm on ${onWord(d)} (${signWord(d.vertical)}): \`${x.text}\` at ${actual}, \`${d.text}\` at ${reference}, the keep says ${apart} apart.`,
       NOTHING_MOVED(x.text),
     ];
   }
@@ -1048,18 +1007,15 @@ function measureMinClear(
       hint: `\`${ref.id}\` in \`${text}\`; only a rectangular room's span is measured`,
     };
   }
-  const { across, down, clear, skipped, reasons, why } = clearSpan(
+  const { across, down, clear, measuredH, marginH, skipped, reasons, why, xCuts, yCuts } = clearSpan(
     ctx.instance ? (roomInPlan(ctx.instance, ref.id) ?? r) : r,
     ctx.scan(wallScan),
   );
-  // The room was read on the page; a copy turned a quarter has its own x running down it.
-  const [alongX, alongY] = ctx.instance && ctx.instance.frame.a === 0 ? [down, across] : [across, down];
-  const want = halfOf(mm);
-  const h = clear - want;
+  const h = marginH(mm);
   const out: Measured = {
     holds: h >= 0,
     h,
-    measuredH: clear,
+    measuredH,
     skippedWalls: skipped,
     ...(skipped > 0 ? { skipped: reasons } : {}),
   };
@@ -1070,9 +1026,19 @@ function measureMinClear(
       said.push(`${fmt3(why.ends_in_curved_or_oblique)} ending in a curved or oblique wall, which carries no run`);
     if (why.curved) said.push(`${fmt3(why.curved)} curved`);
     if (why.oblique) said.push(`${fmt3(why.oblique)} oblique`);
-    out.message = `This keep holds a clear span of at least ${mmText(want)} mm in ${roomPhrase(ix, r)}; its clear span is ${mmText(clear)} mm, ${mmText(-h)} mm short.${KEEP_LAYOUT_NOTE}`;
+    const { actual, reference, residual, rounded } = figures(
+      { h: measuredH, raw: clear },
+      { h: halfOf(mm), raw: mm },
+      h,
+    );
+    const span = (v: number, cut: boolean) => (v === clear ? actual : mmText(cut ? halfOfCentre(v) : halfOf(v)));
+    const x = span(across, xCuts.length > 0);
+    const y = span(down, yCuts.length > 0);
+    // A copy turned a quarter has its own x running down the page.
+    const [alongX, alongY] = ctx.instance && ctx.instance.frame.a === 0 ? [y, x] : [x, y];
+    out.message = `This keep holds a clear span of at least ${reference} mm in ${roomPhrase(ix, r)}; its clear span is ${actual} mm, ${mmText(-h)} mm short${rounded}.${KEEP_LAYOUT_NOTE}`;
     out.hints = [
-      `The keep names \`${ref.id}\`; residual ${mmText(h)} mm (+ is margin): clear ${mmText(alongX)} mm across x and ${mmText(alongY)} mm down y between the wall faces${skipped > 0 ? `; wall segments meeting the room and not read: ${listWords(said)}` : ""}.`,
+      `The keep names \`${ref.id}\`; ${residual} ${mmText(h)} mm (+ is margin): clear ${alongX} mm across x and ${alongY} mm down y between the wall faces${skipped > 0 ? `; wall segments meeting the room and not read: ${listWords(said)}` : ""}.`,
       `Nothing was moved: the walls and \`${ref.id}\` stand where their own statements put them.`,
     ];
   }
@@ -1164,7 +1130,6 @@ export function evaluateStacked(
       level: number;
       el: ResolvedElement;
       raw: Record<KeepAt["edge"] & string, number>;
-      e: Record<KeepAt["edge"] & string, number>;
     }[] = [];
     let failed = false;
     for (const lv of levels) {
@@ -1234,12 +1199,7 @@ export function evaluateStacked(
       }
       const f = el as unknown as { at: Point; size: { w: number; h: number } };
       const raw = { left: f.at.x, top: f.at.y, right: f.at.x + f.size.w, bottom: f.at.y + f.size.h };
-      rects.push({
-        level: lv,
-        el,
-        raw,
-        e: { left: halfOf(raw.left), top: halfOf(raw.top), right: halfOf(raw.right), bottom: halfOf(raw.bottom) },
-      });
+      rects.push({ level: lv, el, raw });
     }
     if (failed) continue;
     const first = rects[0]!;
@@ -1271,9 +1231,18 @@ export function evaluateStacked(
       const vertical = worst.edge === "left" || worst.edge === "right";
       const phrase = nameOn(storeys.find((x) => x.level === first.level)!, first.el);
       const lvText = (l: number): string => fmt3(l);
+      const edge = (r: (typeof rects)[number]) => {
+        const raw = r.raw[worst.edge!];
+        return { raw, h: halfOf(raw) };
+      };
+      const { actual, reference, residual } = figures(
+        edge(rects.find((r) => r.level === worst.level)!),
+        edge(first),
+        worst.h,
+      );
       res.message = `This keep holds ${phrase} on levels ${listWords(levels.map(lvText))} with one footprint; on level ${lvText(worst.level!)} its ${worst.edge} edge is ${mmText(Math.abs(worst.h))} mm ${sideWord(vertical, worst.h)} where it is on level ${lvText(first.level)}.${KEEP_LAYOUT_NOTE}`;
       res.hints = [
-        `The keep names \`${target.id}\` on levels ${levels.map(lvText).join(", ")}; residual ${mmText(worst.h)} mm on ${axisWord(vertical)} (${signWord(vertical)}): its ${worst.edge} edge at ${mmText(rects.find((r) => r.level === worst.level)!.e[worst.edge!])} on level ${lvText(worst.level!)}, ${mmText(first.e[worst.edge!])} on level ${lvText(first.level)}.`,
+        `The keep names \`${target.id}\` on levels ${levels.map(lvText).join(", ")}; ${residual} ${mmText(worst.h)} mm on ${axisWord(vertical)} (${signWord(vertical)}): its ${worst.edge} edge at ${actual} on level ${lvText(worst.level!)}, ${reference} on level ${lvText(first.level)}.`,
         `Nothing was moved: each storey's \`${target.id}\` stands where its own statement puts it.`,
       ];
     }

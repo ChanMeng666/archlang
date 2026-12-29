@@ -31,17 +31,17 @@
         "properties": {
           "concept": {
             "type": "string",
-            "description": "A brief-level room concept the plan must contain (e.g. \"bathroom\", \"living-room\"). Matched against produced rooms by label → room_type → uses."
+            "description": "A room concept to check in the plan (e.g. \"bathroom\", \"living-room\"). Matched against produced rooms by label → room_type → uses."
           },
           "count": {
             "type": "object",
             "additionalProperties": false,
-            "description": "How many rooms of this concept the brief calls for (default: at least 1).",
+            "description": "How many rooms of this concept the brief calls for.",
             "properties": {
               "min": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "Minimum rooms of this concept (default 1)."
+                "description": "Minimum rooms of this concept. Defaults to 1, or to 0 when max is 0."
               },
               "max": {
                 "type": "integer",
