@@ -235,6 +235,12 @@ export function findCycles(files) {
   return linkedCycles(modules);
 }
 
+export const registrationHelp =
+  "Update cycles in test/recursion.allow.json. Remove stale rows and give each recursive group one row. " +
+  "List every member in functions. In bound, name the guard or the quantity that decreases and explain " +
+  "why it limits every descent. If no bound is known, use gap instead and cite the tracking card. " +
+  "Set test to the test/...test.ts path that exercises the limit, or mark coverage as 'nearby only'.";
+
 /** Compare exact memberships in both directions. Keep failure reports short even for a large component. */
 export function compare(groups, rows) {
   const actual = new Map(groups.map((g) => [JSON.stringify(g), g]));
@@ -247,7 +253,7 @@ export function compare(groups, rows) {
   }
   for (const { functions, bound, gap, test } of rows) {
     if (!Array.isArray(functions) || !functions.length || functions.some((s) => typeof s !== "string" || !s.trim()))
-      throw new Error("Expected a nonempty functions list in test/recursion.allow.json");
+      throw new Error("Expected a nonempty functions list. " + registrationHelp);
     if (!!bound?.trim() === !!gap?.trim()) report("Expected one bound or known gap", functions);
     if (!test?.startsWith("test/") || !test.endsWith(".test.ts") || !existsSync(test))
       report("Missing test", functions);
@@ -278,7 +284,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const { count, problems } = repositoryAudit(files, (path) => readFileSync(path, "utf8"));
   console.log(count + " recursive components in src/");
   if (problems.length) {
-    console.error(problems.join("\n"));
+    console.error(problems.join("\n") + "\n" + registrationHelp);
     process.exitCode = 1;
   }
 }

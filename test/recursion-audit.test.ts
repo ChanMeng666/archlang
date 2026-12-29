@@ -8,7 +8,8 @@ import { expect, it } from "vitest";
 import * as script from "../scripts/recursion-audit.mjs";
 
 type Row = { functions: string[]; bound: string; test: string };
-const { repositoryAudit, compare, findCycles } = script as {
+const { repositoryAudit, compare, findCycles, registrationHelp } = script as {
+  registrationHelp: string;
   repositoryAudit(files: string[], read: (path: string) => string): { count: number; problems: string[] };
   compare(groups: string[][], rows: Row[]): string[];
   findCycles(files: [string, string][]): string[][];
@@ -28,7 +29,7 @@ const original = `
 it("checks src/ once against the recursion register in both directions", { timeout: 30_000 }, () => {
   const files = readdirSync("src", { recursive: true, encoding: "utf8" });
   const { count, problems } = repositoryAudit(files, (path) => readFileSync(path, "utf8"));
-  expect(problems).toEqual([]);
+  expect(problems, registrationHelp).toEqual([]);
   expect(count).toBeGreaterThan(0);
 });
 
@@ -111,6 +112,17 @@ it("refuses broken syntax, missing bounds, missing tests and duplicate registrat
     "Missing test: src/a.ts:left, src/a.ts:right",
   ]);
   expect(compare(groups, [pair, pair])).toEqual(["Stale or duplicate: src/a.ts:left, src/a.ts:right"]);
+});
+
+it("shows how to register the group and accepts the corrected entry", () => {
+  const groups = sample("function visit(n: number) { if (n > 0) visit(n - 1) }");
+  expect(() => compare(groups, [{ ...pair, functions: [] }])).toThrow(registrationHelp);
+  for (const word of ["test/recursion.allow.json", "functions", "bound", "gap", "test/"])
+    expect(registrationHelp).toContain(word);
+  const fixed = { ...pair, functions: ["src/a.ts:visit"], bound: "n decreases by one until it reaches zero." };
+  expect(compare(groups, [fixed])).toEqual([]);
+  // Membership cannot prove that a guard in the implementation is still present.
+  expect(compare(sample("function visit(n: number) { visit(n) }"), [fixed])).toEqual([]);
 });
 
 it("caps the mismatch report for a large cycle and many new cycles", () => {
