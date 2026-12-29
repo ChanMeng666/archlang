@@ -8,6 +8,7 @@
  *  build of each fix free; the hinge-flipped text is never charged.
  */
 
+import { translated } from "../geometry/coordinates.js";
 import { doorwayJambs, readDoorwayWidth } from "./curved-jambs.js";
 import { noteIdUse, pendRefSpan } from "../id-spans.js";
 import type { DoorNode, Point } from "../ast.js";
@@ -318,7 +319,7 @@ function leafSlab(s: DoorSwing, t: number): Point[] {
   const out = mul(sub(s.leafEnd, s.hinge), k);
   const across = mul(sub(s.farJamb, s.hinge), k);
   const reach = Math.sqrt(Math.max(r * r - t * t, 0));
-  return [s.hinge, s.leafEnd, add(add(s.hinge, mul(out, reach)), mul(across, t)), add(s.hinge, mul(across, t))];
+  return [s.hinge, s.leafEnd, translated(add(s.hinge, mul(out, reach)), across, t), translated(s.hinge, across, t)];
 }
 
 /** The slab lies inside its quarter-disc. An axis extreme is strictly inside the swing
@@ -406,10 +407,10 @@ function drawDoor(dr: RDoor, ctx: RenderCtx, curved: boolean): SceneNode[] {
   const h = seg.thickness / 2;
   const hw = dr.width / 2;
   const cover: Point[] = [
-    add(add(dr.at, mul(d, -hw)), mul(n, h)),
-    add(add(dr.at, mul(d, hw)), mul(n, h)),
-    add(add(dr.at, mul(d, hw)), mul(n, -h)),
-    add(add(dr.at, mul(d, -hw)), mul(n, -h)),
+    translated(add(dr.at, mul(d, -hw)), n, h),
+    translated(add(dr.at, mul(d, hw)), n, h),
+    translated(add(dr.at, mul(d, hw)), n, -h),
+    translated(add(dr.at, mul(d, -hw)), n, -h),
   ];
   const nodes: SceneNode[] = [];
   nodes.push({

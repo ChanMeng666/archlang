@@ -71,6 +71,7 @@
  * Pure and deterministic: every function is a total function of (rect, ctx).
  */
 
+import { determinant, distanceBetween, pointAt, rectangle, translated } from "../geometry/coordinates.js";
 import type { Point } from "../ast.js";
 import type { PathEdge, PathLoop, SceneNode } from "../scene.js";
 import type { ChairSpot, GlyphCtx, Rect } from "./glyph-lib.js";
@@ -135,8 +136,8 @@ function seatBody(r: Rect, g: GlyphCtx, cushions: number, armWidth: number): Sce
   // The arms: the outer corners ride the body's radius, the inner FRONT corner is eased to
   // read as the rounded arm end, and the inner back corner is square where it meets the back.
   const armEase = Math.min(rad, armW * 0.45);
-  g.rounded({ x: r.x, y: r.y, w: armW, h: r.h }, [rad, 0, armEase, rad]);
-  g.rounded({ x: innerR, y: r.y, w: armW, h: r.h }, [0, rad, rad, armEase]);
+  g.rounded(rectangle(r.x, r.y, armW, r.h), [rad, 0, armEase, rad]);
+  g.rounded(rectangle(innerR, r.y, armW, r.h), [0, rad, rad, armEase]);
 
   // The cushion row spans the gap-inset space between the arms; `n` equal cushions, `gap` apart.
   const rowX = innerL + gap;
@@ -148,11 +149,11 @@ function seatBody(r: Rect, g: GlyphCtx, cushions: number, armWidth: number): Sce
   const seatBot = y1 - r.h * 0.045;
   for (let i = 0; i < cushions; i++) {
     const x = rowX + i * (cw + gap);
-    g.roundedDetail({ x, y: backTop, w: cw, h: backBot - backTop }, s * 0.035, g.basin);
+    g.roundedDetail(rectangle(x, backTop, cw, backBot - backTop), s * 0.035, g.basin);
   }
   for (let i = 0; i < cushions; i++) {
     const x = rowX + i * (cw + gap);
-    g.roundedDetail({ x, y: seatTop, w: cw, h: seatBot - seatTop }, s * 0.045, g.basin);
+    g.roundedDetail(rectangle(x, seatTop, cw, seatBot - seatTop), s * 0.045, g.basin);
   }
   return g.nodes;
 }
@@ -272,7 +273,7 @@ export function diningChairs(r: Rect): ChairSpot[] {
  * Prim count: 2.
  */
 export function drawChair(r: Rect, g: GlyphCtx): SceneNode[] {
-  chairAt(g, centerOf(r), { x: 0, y: 0 }, "top", r.w, r.h, 0);
+  chairAt(g, centerOf(r), pointAt(0, 0), "top", r.w, r.h, 0);
   return g.nodes;
 }
 
@@ -378,9 +379,9 @@ export function drawTvUnit(r: Rect, g: GlyphCtx): SceneNode[] {
   g.poly(rectPoly(r), g.body);
   cabinetFront(r, g, clampCount(r.w / r.h, 2, 5), 0.26, 0.86);
   const cx = r.x + r.w / 2;
-  const foot: Rect = { x: cx - r.w * 0.08, y: r.y + r.h * 0.12, w: r.w * 0.16, h: r.h * 0.28 };
+  const foot: Rect = rectangle(cx - r.w * 0.08, r.y + r.h * 0.12, r.w * 0.16, r.h * 0.28);
   g.roundedDetail(foot, short(foot) * 0.2, g.basin);
-  const panel: Rect = { x: cx - r.w * 0.34, y: r.y + r.h * 0.2, w: r.w * 0.68, h: r.h * 0.09 };
+  const panel: Rect = rectangle(cx - r.w * 0.34, r.y + r.h * 0.2, r.w * 0.68, r.h * 0.09);
   g.rounded(panel, short(panel) * 0.3);
   return g.nodes;
 }
@@ -432,7 +433,7 @@ export function drawRug(r: Rect, g: GlyphCtx): SceneNode[] {
   const fringe = long * 0.035;
   const fx = sides ? fringe : 0;
   const fy = ends ? fringe : 0;
-  const body: Rect = { x: r.x + fx, y: r.y + fy, w: r.w - 2 * fx, h: r.h - 2 * fy };
+  const body: Rect = rectangle(r.x + fx, r.y + fy, r.w - 2 * fx, r.h - 2 * fy);
   g.poly(rectPoly(body), "none", "extraThin");
   g.poly(rectPoly(insetRect(body, 0.08)), "none", "extraThin");
 
@@ -478,26 +479,26 @@ function orthoLoop(pts: readonly Point[], radii: readonly number[]): PathLoop {
     const p = pts[(i + n - 1) % n]!;
     const v = pts[i]!;
     const q = pts[(i + 1) % n]!;
-    const lp = Math.hypot(v.x - p.x, v.y - p.y);
-    const lq = Math.hypot(q.x - v.x, q.y - v.y);
-    const ui = lp > 0 ? { x: (v.x - p.x) / lp, y: (v.y - p.y) / lp } : { x: 0, y: 0 };
-    const uo = lq > 0 ? { x: (q.x - v.x) / lq, y: (q.y - v.y) / lq } : { x: 0, y: 0 };
+    const lp = distanceBetween(v, p);
+    const lq = distanceBetween(q, v);
+    const ui = lp > 0 ? pointAt((v.x - p.x) / lp, (v.y - p.y) / lp) : pointAt(0, 0);
+    const uo = lq > 0 ? pointAt((q.x - v.x) / lq, (q.y - v.y) / lq) : pointAt(0, 0);
     const rr = clamp(radii[i] ?? 0, 0, Math.min(lp, lq) / 2);
-    const a = { x: v.x - ui.x * rr, y: v.y - ui.y * rr };
+    const a = pointAt(v.x - ui.x * rr, v.y - ui.y * rr);
     if (start === undefined) {
       start = a;
       cur = a;
     } else lineTo(a);
     if (rr > 0) {
-      const b = { x: v.x + uo.x * rr, y: v.y + uo.y * rr };
-      const center = { x: a.x + uo.x * rr, y: a.y + uo.y * rr };
-      edges.push({ t: "arc", to: b, center, r: rr, sweep: ui.x * uo.y - ui.y * uo.x > 0 ? 1 : 0 });
+      const b = translated(v, uo, rr);
+      const center = translated(a, uo, rr);
+      edges.push({ t: "arc", to: b, center, r: rr, sweep: determinant(ui, uo) > 0 ? 1 : 0 });
       cur = b;
     }
   }
   if (start && cur && (cur.x !== start.x || cur.y !== start.y || edges.length === 0))
     edges.push({ t: "line", to: start });
-  return { start: start ?? { x: 0, y: 0 }, edges };
+  return { start: start ?? pointAt(0, 0), edges };
 }
 
 /**
@@ -558,12 +559,12 @@ export function drawSofaL(r: Rect, g: GlyphCtx): SceneNode[] {
   g.path(
     orthoLoop(
       [
-        { x: x0, y: y0 },
-        { x: x1, y: y0 },
-        { x: x1, y: y0 + D },
-        { x: x0 + D, y: y0 + D }, // the reflex corner: a seam, not a radius
-        { x: x0 + D, y: y1 },
-        { x: x0, y: y1 },
+        pointAt(x0, y0),
+        pointAt(x1, y0),
+        pointAt(x1, y0 + D),
+        pointAt(x0 + D, y0 + D), // the reflex corner: a seam, not a radius
+        pointAt(x0 + D, y1),
+        pointAt(x0, y1),
       ],
       [rad, rad, rad, 0, rad, rad],
     ),
@@ -571,8 +572,8 @@ export function drawSofaL(r: Rect, g: GlyphCtx): SceneNode[] {
   );
   // The arms at the two free ends, on the sofa's construction: outer corners on the body radius,
   // the inner FRONT corner eased, the inner BACK corner square where it meets the back band.
-  g.rounded({ x: x1 - armW, y: y0, w: armW, h: D }, [0, rad, rad, armEase]);
-  g.rounded({ x: x0, y: y1 - armW, w: D, h: armW }, [0, armEase, rad, rad]);
+  g.rounded(rectangle(x1 - armW, y0, armW, D), [0, rad, rad, armEase]);
+  g.rounded(rectangle(x0, y1 - armW, D, armW), [0, armEase, rad, rad]);
 
   // Seat extents across a run's depth: from just inside the back band to just behind the front.
   const backOut = D * 0.05; // the frame behind the back cushions
@@ -590,14 +591,14 @@ export function drawSofaL(r: Rect, g: GlyphCtx): SceneNode[] {
   const cushion = (box: Rect, k: number): void => g.roundedDetail(box, D * k, g.basin);
 
   // Back cushions: the corner pinwheel, then one behind every run seat.
-  cushion({ x: x0 + backOut, y: y0 + backOut, w: seatOut - backOut, h: backIn - backOut }, 0.035);
-  cushion({ x: x0 + backOut, y: y0 + seatIn, w: backIn - backOut, h: seatOut - seatIn }, 0.035);
-  for (const [x, len] of top) cushion({ x, y: y0 + backOut, w: len, h: backIn - backOut }, 0.035);
-  for (const [y, len] of ret) cushion({ x: x0 + backOut, y, w: backIn - backOut, h: len }, 0.035);
+  cushion(rectangle(x0 + backOut, y0 + backOut, seatOut - backOut, backIn - backOut), 0.035);
+  cushion(rectangle(x0 + backOut, y0 + seatIn, backIn - backOut, seatOut - seatIn), 0.035);
+  for (const [x, len] of top) cushion(rectangle(x, y0 + backOut, len, backIn - backOut), 0.035);
+  for (const [y, len] of ret) cushion(rectangle(x0 + backOut, y, backIn - backOut, len), 0.035);
   // Seat cushions: the square corner seat, then the runs.
-  cushion({ x: x0 + seatIn, y: y0 + seatIn, w: seatOut - seatIn, h: seatOut - seatIn }, 0.045);
-  for (const [x, len] of top) cushion({ x, y: y0 + seatIn, w: len, h: seatOut - seatIn }, 0.045);
-  for (const [y, len] of ret) cushion({ x: x0 + seatIn, y, w: seatOut - seatIn, h: len }, 0.045);
+  cushion(rectangle(x0 + seatIn, y0 + seatIn, seatOut - seatIn, seatOut - seatIn), 0.045);
+  for (const [x, len] of top) cushion(rectangle(x, y0 + seatIn, len, seatOut - seatIn), 0.045);
+  for (const [y, len] of ret) cushion(rectangle(x0 + seatIn, y, seatOut - seatIn, len), 0.045);
   return g.nodes;
 }
 
@@ -635,7 +636,7 @@ function arcEdges(center: Point, rad: number, from: Point, to: Point, sweep: 0 |
     mx = sweep === 1 ? -ay / la : ay / la;
     my = sweep === 1 ? ax / la : -ax / la;
   }
-  const mid = { x: center.x + mx * rad, y: center.y + my * rad };
+  const mid = pointAt(center.x + mx * rad, center.y + my * rad);
   return [...arcEdges(center, rad, from, mid, sweep, depth + 1), ...arcEdges(center, rad, mid, to, sweep, depth + 1)];
 }
 
@@ -666,8 +667,8 @@ function grandCase(x0: number, yc: number, x1: number, y1: number): GrandCase | 
   if (!(w > 0 && L > 0)) return null;
   const rt = Math.min(w * 0.25, L * 0.42);
   const rs = Math.min(w, L) * 0.16;
-  const ct = { x: x1 - rt, y: y1 - rt };
-  const cs = { x: x0 + rs, y: yc + L * 0.3 };
+  const ct = pointAt(x1 - rt, y1 - rt);
+  const cs = pointAt(x0 + rs, yc + L * 0.3);
   const ex = cs.x - ct.x;
   const ey = cs.y - ct.y;
   const d = Math.hypot(ex, ey);
@@ -689,8 +690,8 @@ function grandCase(x0: number, yc: number, x1: number, y1: number): GrandCase | 
   const py = ct.y + a * uy;
   // Of the two mirror solutions, the concave centre is the one OUTSIDE the case: on the far side
   // of the shoulder→tail line from the keyboard (a positive cross product, y pointing down).
-  const c1 = { x: px - h * uy, y: py + h * ux };
-  const c2 = { x: px + h * uy, y: py - h * ux };
+  const c1 = pointAt(px - h * uy, py + h * ux);
+  const c2 = pointAt(px + h * uy, py - h * ux);
   const outside = (c: Point): number => -ex * (c.y - cs.y) + ey * (c.x - cs.x);
   return { ct, rt, cc: outside(c1) > 0 ? c1 : c2, rc, cs, rs };
 }
@@ -706,19 +707,19 @@ function grandLoop(gc: GrandCase, x0: number, x1: number, yTop: number, t: numbe
   const { ct, rt, cc, rc, cs, rs } = gc;
   const ra = rc + rt;
   const rb = rc + rs;
-  const j1 = { x: ct.x + ((cc.x - ct.x) * (rt - t)) / ra, y: ct.y + ((cc.y - ct.y) * (rt - t)) / ra };
-  const j2 = { x: cs.x + ((cc.x - cs.x) * (rs - t)) / rb, y: cs.y + ((cc.y - cs.y) * (rs - t)) / rb };
+  const j1 = pointAt(ct.x + ((cc.x - ct.x) * (rt - t)) / ra, ct.y + ((cc.y - ct.y) * (rt - t)) / ra);
+  const j2 = pointAt(cs.x + ((cc.x - cs.x) * (rs - t)) / rb, cs.y + ((cc.y - cs.y) * (rs - t)) / rb);
   const xl = x0 + t;
   const xr = x1 - t;
-  const start = { x: xl, y: yTop };
+  const start = pointAt(xl, yTop);
   return {
     start,
     edges: [
-      { t: "line", to: { x: xr, y: yTop } },
-      { t: "line", to: { x: xr, y: ct.y } },
-      ...arcEdges(ct, rt - t, { x: xr, y: ct.y }, j1, 1),
+      { t: "line", to: pointAt(xr, yTop) },
+      { t: "line", to: pointAt(xr, ct.y) },
+      ...arcEdges(ct, rt - t, pointAt(xr, ct.y), j1, 1),
       ...arcEdges(cc, rc + t, j1, j2, 0),
-      ...arcEdges(cs, rs - t, j2, { x: xl, y: cs.y }, 1),
+      ...arcEdges(cs, rs - t, j2, pointAt(xl, cs.y), 1),
       { t: "line", to: start },
     ],
   };
@@ -769,12 +770,12 @@ export function drawPiano(r: Rect, g: GlyphCtx): SceneNode[] {
     g.path(grandLoop(gc, x0, x1, yFold, lidT), "none", "extraThin");
   } else {
     // No area to solve a case in (the fuzz's zero-extent rects): the same two nodes, square.
-    g.rounded({ x: x0, y: yc, w, h: L }, 0);
-    g.roundedDetail(insetRectXY({ x: x0, y: yFold, w, h: y1 - yFold }, lidT, 0), 0);
+    g.rounded(rectangle(x0, yc, w, L), 0);
+    g.roundedDetail(insetRectXY(rectangle(x0, yFold, w, y1 - yFold), lidT, 0), 0);
   }
 
   // The keyboard between the cheek blocks, just behind the key slip, keys ticked off.
-  const kb: Rect = { x: x0 + w * 0.075, y: yc + L * 0.03, w: w * 0.85, h: L * 0.1 };
+  const kb: Rect = rectangle(x0 + w * 0.075, yc + L * 0.03, w * 0.85, L * 0.1);
   g.roundedDetail(kb, 0, g.basin);
   const keys = clampCount(kb.w / (kb.h * 0.4), 8, 24);
   for (let i = 1; i <= keys; i++) {
@@ -783,7 +784,7 @@ export function drawPiano(r: Rect, g: GlyphCtx): SceneNode[] {
   }
 
   if (bench) {
-    const frame: Rect = { x: x0 + w * 0.25, y: r.y + w * 0.03, w: w * 0.5, h: w * 0.2 };
+    const frame: Rect = rectangle(x0 + w * 0.25, r.y + w * 0.03, w * 0.5, w * 0.2);
     g.rounded(frame, frame.h * 0.12);
     const pad = insetRect(frame, 0.14);
     g.roundedDetail(pad, pad.h * 0.12, g.basin);
@@ -827,14 +828,14 @@ export function drawFireplace(r: Rect, g: GlyphCtx): SceneNode[] {
   const hx = r.w * 0.08; // the hearth's set-back at each side
   g.poly(
     [
-      { x: x0, y: r.y },
-      { x: x1, y: r.y },
-      { x: x1, y: yb },
-      { x: x1 - hx, y: yb },
-      { x: x1 - hx, y: y1 },
-      { x: x0 + hx, y: y1 },
-      { x: x0 + hx, y: yb },
-      { x: x0, y: yb },
+      pointAt(x0, r.y),
+      pointAt(x1, r.y),
+      pointAt(x1, yb),
+      pointAt(x1 - hx, yb),
+      pointAt(x1 - hx, y1),
+      pointAt(x0 + hx, y1),
+      pointAt(x0 + hx, yb),
+      pointAt(x0, yb),
     ],
     g.body,
   );
@@ -844,12 +845,7 @@ export function drawFireplace(r: Rect, g: GlyphCtx): SceneNode[] {
   const mouth = r.w * 0.24;
   const rear = r.w * 0.15;
   g.poly(
-    [
-      { x: cx - mouth, y: yb },
-      { x: cx - rear, y: back },
-      { x: cx + rear, y: back },
-      { x: cx + mouth, y: yb },
-    ],
+    [pointAt(cx - mouth, yb), pointAt(cx - rear, back), pointAt(cx + rear, back), pointAt(cx + mouth, yb)],
     g.basin,
   );
   // The grate: a bar across the firebox, two thirds of the way to its mouth.
@@ -955,7 +951,7 @@ export function drawChaise(r: Rect, g: GlyphCtx): SceneNode[] {
   const armW = Math.min(clamp(r.w * 0.08, r.h * 0.12, r.h * 0.22), r.w * 0.25);
   const armEase = Math.min(rad, armW * 0.45);
   g.rounded(r, rad);
-  g.rounded({ x: r.x, y: r.y, w: armW, h: r.h }, [rad, 0, armEase, rad]);
+  g.rounded(rectangle(r.x, r.y, armW, r.h), [rad, 0, armEase, rad]);
 
   const rowX = r.x + armW + gap;
   // The open end keeps the frame a seat keeps at its front, keyed to the SHORT side so a tall,
@@ -967,9 +963,9 @@ export function drawChaise(r: Rect, g: GlyphCtx): SceneNode[] {
   const cw = (rowEnd - rowX - (n - 1) * gap) / n;
   for (let i = 0; i < n; i++) {
     const x = rowX + i * (cw + gap);
-    g.roundedDetail({ x, y: backTop, w: cw, h: backBot - backTop }, s * 0.035, g.basin);
+    g.roundedDetail(rectangle(x, backTop, cw, backBot - backTop), s * 0.035, g.basin);
   }
-  const seat: Rect = { x: rowX, y: backBot + gap, w: rowEnd - rowX, h: y1 - r.h * 0.045 - (backBot + gap) };
+  const seat: Rect = rectangle(rowX, backBot + gap, rowEnd - rowX, y1 - r.h * 0.045 - (backBot + gap));
   g.roundedDetail(seat, s * 0.045, g.basin);
   return g.nodes;
 }
@@ -993,9 +989,9 @@ export function drawChaise(r: Rect, g: GlyphCtx): SceneNode[] {
  */
 export function drawTv(r: Rect, g: GlyphCtx): SceneNode[] {
   const slab = Math.min(r.h * 0.55, r.w * 0.06);
-  const panel: Rect = { x: r.x, y: r.y + r.h - slab, w: r.w, h: slab };
+  const panel: Rect = rectangle(r.x, r.y + r.h - slab, r.w, slab);
   g.rounded(panel, short(panel) * 0.3);
-  g.poly(rectPoly({ x: r.x + r.w * 0.35, y: r.y, w: r.w * 0.3, h: r.h - slab }), g.body);
+  g.poly(rectPoly(rectangle(r.x + r.w * 0.35, r.y, r.w * 0.3, r.h - slab)), g.body);
   return g.nodes;
 }
 
@@ -1030,13 +1026,13 @@ export function drawCoatRack(r: Rect, g: GlyphCtx): SceneNode[] {
   ];
   for (const [sx, sy] of DIAGONALS) {
     g.seg(
-      { x: c.x + sx * k * rad * 0.14, y: c.y + sy * k * rad * 0.14 },
-      { x: c.x + sx * k * rad * 0.8, y: c.y + sy * k * rad * 0.8 },
+      pointAt(c.x + sx * k * rad * 0.14, c.y + sy * k * rad * 0.14),
+      pointAt(c.x + sx * k * rad * 0.8, c.y + sy * k * rad * 0.8),
       "extraThin",
     );
   }
   for (const [sx, sy] of DIAGONALS) {
-    g.dot({ x: c.x + sx * k * rad * 0.86, y: c.y + sy * k * rad * 0.86 }, rad * 0.1, g.body, "extraThin");
+    g.dot(pointAt(c.x + sx * k * rad * 0.86, c.y + sy * k * rad * 0.86), rad * 0.1, g.body, "extraThin");
   }
   g.dot(c, rad * 0.16, undefined, "thin");
   return g.nodes;
@@ -1100,7 +1096,7 @@ export function drawFloorLamp(r: Rect, g: GlyphCtx): SceneNode[] {
     [-1, -1],
     [1, -1],
   ] as const) {
-    g.seg({ x: c.x + sx * d0, y: c.y + sy * d0 }, { x: c.x + sx * d1, y: c.y + sy * d1 }, "extraThin");
+    g.seg(pointAt(c.x + sx * d0, c.y + sy * d0), pointAt(c.x + sx * d1, c.y + sy * d1), "extraThin");
   }
   g.dot(c, hub, g.basin, "extraThin");
   return g.nodes;
@@ -1143,12 +1139,7 @@ export function drawConsoleTable(r: Rect, g: GlyphCtx): SceneNode[] {
   g.roundedDetail(top, s * 0.03);
   const railY = r.y + r.h * 0.22;
   g.horizontal(railY, top.x, top.x + top.w);
-  dashedPoly(
-    g,
-    rectPoly({ x: r.x + r.w * 0.12, y: r.y + r.h * 0.36, w: r.w * 0.76, h: r.h * 0.42 }),
-    "none",
-    "extraThin",
-  );
+  dashedPoly(g, rectPoly(rectangle(r.x + r.w * 0.12, r.y + r.h * 0.36, r.w * 0.76, r.h * 0.42)), "none", "extraThin");
   return g.nodes;
 }
 
@@ -1180,7 +1171,7 @@ export function drawOttoman(r: Rect, g: GlyphCtx): SceneNode[] {
     for (let j = 0; j < ny; j++) {
       const ox = (pitchX * (2 * i + 1 - nx)) / (2 * nx);
       const oy = (pitchY * (2 * j + 1 - ny)) / (2 * ny);
-      g.dot({ x: c.x + ox, y: c.y + oy }, button);
+      g.dot(pointAt(c.x + ox, c.y + oy), button);
     }
   }
   return g.nodes;
@@ -1202,8 +1193,8 @@ export function drawBeanBag(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
   g.rounded(r, s * 0.46);
   const tipY = r.y + r.h * 0.42;
-  const a: Point = { x: r.x + r.w * 0.12, y: tipY };
-  const b: Point = { x: r.x + r.w * 0.88, y: tipY };
+  const a: Point = pointAt(r.x + r.w * 0.12, tipY);
+  const b: Point = pointAt(r.x + r.w * 0.88, tipY);
   g.path({ start: a, edges: [...bulgeArc(a, b, r.h * 0.3), ...bulgeArc(b, a, -r.h * 0.13)] }, g.body, "extraThin");
   g.path(ovalPath(r.x + r.w / 2, r.y + r.h * 0.64, r.w * 0.27, r.h * 0.2), g.basin, "extraThin");
   return g.nodes;
@@ -1224,13 +1215,13 @@ export function drawDisplayCabinet(r: Rect, g: GlyphCtx): SceneNode[] {
   g.poly(rectPoly(r), g.body);
   const f = short(r) * 0.1;
   const frontY = r.y + r.h * 0.88;
-  g.poly(rectPoly({ x: r.x + f, y: r.y + f, w: r.w - 2 * f, h: r.h * 0.8 - f }), g.basin, "extraThin");
+  g.poly(rectPoly(rectangle(r.x + f, r.y + f, r.w - 2 * f, r.h * 0.8 - f)), g.basin, "extraThin");
   g.horizontal(frontY, r.x, r.x + r.w);
   const c = centerOf(r);
   g.vertical(c.x, frontY, r.y + r.h);
   const k = Math.min(r.h * 0.025, r.w * 0.015);
   const d = r.w * 0.04;
-  for (const x of [c.x - d, c.x + d]) g.dot({ x, y: r.y + r.h * 0.94 }, k);
+  for (const x of [c.x - d, c.x + d]) g.dot(pointAt(x, r.y + r.h * 0.94), k);
   return g.nodes;
 }
 
@@ -1247,11 +1238,11 @@ export function drawFoldingScreen(r: Rect, g: GlyphCtx): SceneNode[] {
   const n = 2 * clampCount(r.w / (2.2 * r.h), 1, 4);
   const th = r.h * (9 / 64);
   const top: Point[] = [];
-  for (let k = 0; k <= n; k++) top.push({ x: r.x + (r.w * k) / n, y: k % 2 === 0 ? r.y : r.y + r.h - th });
-  const under = top.map((p) => ({ x: p.x, y: p.y + th })).reverse();
+  for (let k = 0; k <= n; k++) top.push(pointAt(r.x + (r.w * k) / n, k % 2 === 0 ? r.y : r.y + r.h - th));
+  const under = top.map((p) => pointAt(p.x, p.y + th)).reverse();
   g.poly([...top, ...under], g.body);
   const hinge = Math.min(th * 0.45, (r.w / n) * 0.5);
-  for (let k = 1; k < n; k++) g.dot({ x: top[k]!.x, y: top[k]!.y + th / 2 }, hinge, g.basin);
+  for (let k = 1; k < n; k++) g.dot(pointAt(top[k]!.x, top[k]!.y + th / 2), hinge, g.basin);
   return g.nodes;
 }
 
@@ -1267,11 +1258,11 @@ export function drawDaybed(r: Rect, g: GlyphCtx): SceneNode[] {
   g.rounded(r, s * 0.05);
   const back = r.h * 0.2;
   const arm = Math.min(r.w * 0.07, r.h * 0.2);
-  g.roundedDetail({ x: r.x, y: r.y, w: r.w, h: back }, back * 0.4, g.body);
-  g.roundedDetail({ x: r.x, y: r.y, w: arm, h: r.h }, arm * 0.4, g.body);
-  g.roundedDetail({ x: r.x + r.w - arm, y: r.y, w: arm, h: r.h }, arm * 0.4, g.body);
+  g.roundedDetail(rectangle(r.x, r.y, r.w, back), back * 0.4, g.body);
+  g.roundedDetail(rectangle(r.x, r.y, arm, r.h), arm * 0.4, g.body);
+  g.roundedDetail(rectangle(r.x + r.w - arm, r.y, arm, r.h), arm * 0.4, g.body);
   const gap = s * 0.02;
-  const mat = { x: r.x + arm + gap, y: r.y + back + gap, w: r.w - 2 * (arm + gap), h: r.h - back - 2 * gap };
+  const mat = rectangle(r.x + arm + gap, r.y + back + gap, r.w - 2 * (arm + gap), r.h - back - 2 * gap);
   g.roundedDetail(mat, s * 0.04, g.basin);
   return g.nodes;
 }

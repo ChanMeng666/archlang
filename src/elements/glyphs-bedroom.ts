@@ -38,6 +38,7 @@
  * form.
  */
 
+import { pointAt, rectangle } from "../geometry/coordinates.js";
 import type { PathLoop, SceneNode } from "../scene.js";
 import { weightWidth } from "../scene.js";
 import type { GlyphCtx, GlyphWeight, Rect } from "./glyph-lib.js";
@@ -80,12 +81,12 @@ function drawBedFrame(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = Math.min(r.w, r.h);
   const rad = s * 0.015;
   g.rounded(r, rad);
-  g.rounded({ x: r.x, y: r.y, w: r.w, h: r.h * 0.045 }, [rad, rad, 0, 0]);
+  g.rounded(rectangle(r.x, r.y, r.w, r.h * 0.045), [rad, rad, 0, 0]);
 
   const pillowH = r.h * 0.18;
   const pillowY = r.y + r.h * 0.075;
   const pillow = (x: number, w: number): void =>
-    g.roundedDetail({ x, y: pillowY, w, h: pillowH }, pillowH * 0.3, g.basin);
+    g.roundedDetail(rectangle(x, pillowY, w, pillowH), pillowH * 0.3, g.basin);
   if (r.h > 0 && r.w / r.h >= PILLOW_TWO_ASPECT) {
     // Two, symmetric: three equal margins round two pillows of 0.42 of the width.
     const pw = r.w * 0.42;
@@ -105,26 +106,12 @@ function drawBedFrame(r: Rect, g: GlyphCtx): SceneNode[] {
   // The fold is 16% of the short side, held to what the duvet has room for.
   const t = Math.max(0, Math.min(s * 0.16, (xr - xl) * 0.5, (yb - yt) * 0.5));
   g.poly(
-    [
-      { x: xl, y: yt },
-      { x: xr, y: yt },
-      { x: xr, y: yb - t },
-      { x: xr - t, y: yb },
-      { x: xl, y: yb },
-    ],
+    [pointAt(xl, yt), pointAt(xr, yt), pointAt(xr, yb - t), pointAt(xr - t, yb), pointAt(xl, yb)],
     g.body,
     "extraThin",
   );
-  g.poly(rectPoly({ x: xl, y: yt, w: xr - xl, h: r.h * 0.1 }), g.basin, "extraThin");
-  g.poly(
-    [
-      { x: xr, y: yb - t },
-      { x: xr - t, y: yb },
-      { x: xr - t, y: yb - t },
-    ],
-    g.basin,
-    "extraThin",
-  );
+  g.poly(rectPoly(rectangle(xl, yt, xr - xl, r.h * 0.1)), g.basin, "extraThin");
+  g.poly([pointAt(xr, yb - t), pointAt(xr - t, yb), pointAt(xr - t, yb - t)], g.basin, "extraThin");
   return g.nodes;
 }
 
@@ -156,7 +143,7 @@ export function drawNightstand(r: Rect, g: GlyphCtx): SceneNode[] {
   const top = insetRect(r, 0.07);
   g.roundedDetail(top, s * 0.015);
   // The lamp: a white shade with the bulb ring in it, standing in the back third.
-  const lamp = { x: r.x + r.w / 2, y: r.y + r.h * 0.34 };
+  const lamp = pointAt(r.x + r.w / 2, r.y + r.h * 0.34);
   g.dot(lamp, s * 0.2, g.basin, "extraThin");
   g.ring(lamp, s * 0.09, "extraThin");
   // The drawer front on the room side, and its pull.
@@ -283,12 +270,12 @@ export function drawBunkBed(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = Math.max(0, shortSide(r));
   const rad = s * 0.03;
   g.rounded(r, rad);
-  g.rounded({ x: r.x, y: r.y, w: r.w, h: r.h * 0.045 }, [rad, rad, 0, 0]);
-  const mat = { x: r.x + s * 0.12, y: r.y + r.h * 0.0925, w: r.w - s * 0.24, h: r.h * 0.7 };
+  g.rounded(rectangle(r.x, r.y, r.w, r.h * 0.045), [rad, rad, 0, 0]);
+  const mat = rectangle(r.x + s * 0.12, r.y + r.h * 0.0925, r.w - s * 0.24, r.h * 0.7);
   g.roundedDetail(mat, s * 0.055, g.fillFor(g.material?.secondary));
-  const pillow = { x: r.x + r.w * 0.25, y: r.y + r.h * 0.13, w: r.w * 0.5, h: r.h * 0.11 };
+  const pillow = rectangle(r.x + r.w * 0.25, r.y + r.h * 0.13, r.w * 0.5, r.h * 0.11);
   g.roundedDetail(pillow, s * 0.065, g.blank);
-  const upper = { x: r.x + s * 0.06, y: r.y + r.h * 0.075, w: r.w - s * 0.12, h: r.h * 0.735 };
+  const upper = rectangle(r.x + s * 0.06, r.y + r.h * 0.075, r.w - s * 0.12, r.h * 0.735);
   dashedPath(g, roundedRectPath(upper, s * 0.03), "none");
   // Open ends leave both the dashed guard rail and the heavier bed frame visible.
   const head = upper.y + upper.h;
@@ -337,7 +324,7 @@ export function drawCrib(r: Rect, g: GlyphCtx): SceneNode[] {
     // The two top corners always fit. After the top, right corner and right side,
     // bow the lower edge towards the foot, keeping the seam on both rails.
     const seam = band.y + band.h;
-    spliceAll(fold.edges, 3, 1, bulgeArc({ x: band.x + band.w, y: seam }, { x: band.x, y: seam }, rise));
+    spliceAll(fold.edges, 3, 1, bulgeArc(pointAt(band.x + band.w, seam), pointAt(band.x, seam), rise));
   }
   g.path(fold, g.blank, "extraThin");
   const horizontal = r.w >= r.h;
@@ -384,7 +371,7 @@ export function drawDresser(r: Rect, g: GlyphCtx): SceneNode[] {
   const bottom = r.y + r.h - margin;
   for (let i = 0; i < n; i++) {
     const x = r.x + margin + i * (fw + gap);
-    g.roundedDetail({ x, y: top, w: fw, h: bottom - top }, s * 0.012);
+    g.roundedDetail(rectangle(x, top, fw, bottom - top), s * 0.012);
     const cx = x + fw / 2;
     const y = top + (bottom - top) * 0.3;
     g.horizontal(y, cx - fw * 0.17, cx + fw * 0.17);
@@ -416,10 +403,10 @@ export function drawVanity(r: Rect, g: GlyphCtx): SceneNode[] {
   const rise = bandSagitta(r, r.w * (1 - 2 * inset), s * 0.085);
   const top = r.y + r.h * 0.165;
   const bottom = r.y + r.h * 0.255;
-  const a = { x: left, y: top };
-  const b = { x: right, y: top };
-  const c = { x: right, y: bottom };
-  const d = { x: left, y: bottom };
+  const a = pointAt(left, top);
+  const b = pointAt(right, top);
+  const c = pointAt(right, bottom);
+  const d = pointAt(left, bottom);
   dashedPath(
     g,
     {
@@ -437,7 +424,7 @@ export function drawVanity(r: Rect, g: GlyphCtx): SceneNode[] {
   }
   // Leave knee room on narrow tables, too.
   const rad = Math.min(s * 0.29, Math.max(0, r.w * 0.245));
-  const stool = { x: r.x + r.w / 2, y: r.y + r.h * 0.63 };
+  const stool = pointAt(r.x + r.w / 2, r.y + r.h * 0.63);
   g.dot(stool, rad, g.basin, "extraThin");
   g.ring(stool, rad * 0.75, "extraThin");
   return g.nodes;
@@ -466,8 +453,8 @@ export function drawHospitalBed(r: Rect, g: GlyphCtx): SceneNode[] {
   const rad = s * 0.04;
   g.rounded(r, rad);
   const panel = r.h * 0.045;
-  g.roundedDetail({ x: r.x, y: r.y, w: r.w, h: panel }, [rad, rad, 0, 0], g.body);
-  g.roundedDetail({ x: r.x, y: r.y + r.h - panel, w: r.w, h: panel }, [0, 0, rad, rad], g.body);
+  g.roundedDetail(rectangle(r.x, r.y, r.w, panel), [rad, rad, 0, 0], g.body);
+  g.roundedDetail(rectangle(r.x, r.y + r.h - panel, r.w, panel), [0, 0, rad, rad], g.body);
   // The split side rails, in the band between the mattress and the frame's long edges.
   const railW = r.w * 0.05;
   for (const x of [r.x + r.w * 0.015, r.x + r.w * 0.935]) {
@@ -475,16 +462,16 @@ export function drawHospitalBed(r: Rect, g: GlyphCtx): SceneNode[] {
       [0.1, 0.46],
       [0.54, 0.86],
     ] as const) {
-      g.roundedDetail({ x, y: r.y + r.h * y0, w: railW, h: r.h * (y1 - y0) }, railW / 2, g.body);
+      g.roundedDetail(rectangle(x, r.y + r.h * y0, railW, r.h * (y1 - y0)), railW / 2, g.body);
     }
   }
-  const mat: Rect = { x: r.x + r.w * 0.09, y: r.y + r.h * 0.06, w: r.w * 0.82, h: r.h * 0.88 };
+  const mat: Rect = rectangle(r.x + r.w * 0.09, r.y + r.h * 0.06, r.w * 0.82, r.h * 0.88);
   g.roundedDetail(mat, s * 0.05, g.basin);
   for (const f of [0.38, 0.55, 0.72]) {
     const y = r.y + r.h * f;
     g.horizontal(y, mat.x, mat.x + mat.w);
   }
   const ph = r.h * 0.12;
-  g.roundedDetail({ x: r.x + r.w * 0.22, y: r.y + r.h * 0.09, w: r.w * 0.56, h: ph }, ph * 0.3, g.blank);
+  g.roundedDetail(rectangle(r.x + r.w * 0.22, r.y + r.h * 0.09, r.w * 0.56, ph), ph * 0.3, g.blank);
   return g.nodes;
 }
