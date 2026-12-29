@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The intent guide shows how the bounded search can miss a better room assignment and
+  report one fewer satisfied check than version 1.82.0 for the same failing brief.
+
 ### Fixed
 
 - In the repository only: the docs bridge logs missing asset counts and reports up to ten
