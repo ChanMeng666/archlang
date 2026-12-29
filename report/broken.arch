@@ -1,0 +1,1 @@
+plan "P" { room id=a at (0,0) size 0x3000 }

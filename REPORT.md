@@ -4,15 +4,15 @@ Base `f405442b7e857c0c6115d27964a78286b5cf5f1a` from origin/main. Node 24.22.3 o
 
 ## Counts and scope
 
-**658 of 2,424 generated plans affected. Eight distinct new findings and one existing card.**
-
-The keep campaign includes 128 draws each for a six-keep combination (align, equal width and depth, offset, fixed centre and on axis), two-level stacked edges and a walled clear span compared separately with the brief. These ordinary integer cases agreed. Further draws target site ratio, setback and submillimetre boundaries. Each generated row is also cross-checked against the number of hard keep warnings.
+**797 of 2,984 generated plans affected. Eleven new findings and one existing card.** Of these, 733 plans exhibit a new finding and 64 reproduce only RM9.683. The two questions at the end are excluded.
 
 | Reproduction | Seed | Plans | Affected | Findings |
 |---|---:|---:|---:|---|
 | `node --import tsx report/proof.mjs` | 23 | 512 | 248 | A 124, B 57, C 67 |
 | `node report/geometry.mjs` | 2302 | 608 | 111 | D 54, E 57 |
 | `node report/keeps.mjs` | 2303 | 1,304 | 299 | F 11, G 216, H 13, I 64. Five have F and G. |
+| `node --import tsx report/expect.mjs` | 2304 | 144 | 0 | 1,152 CLI calls |
+| `node --import tsx report/brief.mjs` | 2305 | 416 | 139 | J 43, K 64, L 32 |
 
 A plan is a distinct generated input drawing in a seeded campaign. The counts exclude reductions, controls made by editing an already counted drawing, reruns and exploratory probes. Affected means at least one confirmed discrepancy on the original or its prescribed follow-up. A legitimate brief miss alone is never an issue. The generators deliberately concentrate on boundaries and ambiguous inputs. These proportions do not estimate field prevalence.
 
@@ -196,6 +196,68 @@ The witness gives `summary: "no warnings"` and `unresolved: []`. The wall ends a
 
 `src/repair.ts` (`computeWallPush`, `computeOverlapPush`, `repairStorey` at `cycleNote`) treats a repeated move as evidence about all positions. **No duplicate found.** RM9.54 and RM9.637 address output validity and harmful edits. This is the explanation given when no edit ships.
 
+### J · P2 · The suggested window statement does not parse
+
+[Plan](report/window.arch) and [brief](report/window.json) requiring one window in a
+
+```arch
+plan "P" {
+  room id=a at (0,0) size 3000x4000
+  walls from rooms exterior 200 partition 100
+}
+```
+
+```sh
+node dist/cli.js validate report/window.arch --intent report/window.json --feedback --json
+node --import tsx report/brief.mjs
+```
+
+The first command exits 2 with `E_INTENT_NO_WINDOW`. The script repeats it over stdin and inserts each trial before the closing brace. The first prompt reads
+
+```text
+Add a window to the "a" room — e.g. `window on <wall> at <pos>` (only 0 window(s) in room(s) matching "a" (needed 1)).
+```
+
+Filling both slots gives `window on a.top at center`. Exit 2, `E_PARSE`, `` This window has no `width <mm>`: expected "width" but found "}" ``. With `window on a.top at center width 900`, exit 0, no intent misses. The text should include the mandatory width. The witness leaves 1050 mm at either end of the 3000 mm run.
+
+`src/intent.ts` (`feedbackForViolation`, `E_INTENT_NO_WINDOW`). **No duplicate found.** RM9.569 concerns daylight eligibility. The count is right here, the sample edit is incomplete.
+
+### K · P2 · A rejected room earns full credit for a zero-room brief
+
+[Plan](report/broken.arch) and [brief](report/zero.json) containing `{"rooms":0}`
+
+```arch
+plan "P" { room id=a at (0,0) size 0x3000 }
+```
+
+```sh
+node dist/cli.js validate report/broken.arch --intent report/zero.json --json
+node dist/cli.js score report/broken.arch --brief report/zero.json --json
+```
+
+Validate exits 2 with `E_ROOM_SIZE`. Its intent block and score both have `"ok":false,"satisfied":1,"total":1,"violations":[]`. Score exits 0 with `"score":1`, `"holds":false`, `"unmeasured":[]`.
+
+Keep the compile error and exit codes. No count is available on a failed resolution. Expect 0/1, score 0, and an unmeasured `/rooms`. [Gating vs. advisory](docs/intent.md#gating-vs-advisory) lists “the plan did not resolve” under `E_INTENT_UNMEASURED`. The comment on `validateIntent` also says “every gating assertion fails naturally”. The numeric meter currently rewards failure even though the overall gate stays red.
+
+`src/intent.ts` (`checkOne`, room-count branch, `validateIntent`, `intentScope`) reads an empty fallback as a measured zero. `src/cli/commands-analyze.ts` (`cmdScore`) reports the resulting fraction. **No exact duplicate found.** RM9.671's completed total-area work guards against the same failure mode for area.
+
+### L · P3 · Unasked score dimensions appear perfect
+
+[Plan](report/window.arch) and [area-only brief](report/only.json)
+
+```arch
+plan "P" {
+  room id=a at (0,0) size 3000x4000
+  walls from rooms exterior 200 partition 100
+}
+```
+
+Run `node dist/cli.js score report/window.arch --brief report/only.json --json`. Exit 0, `"subscores":{"rooms":1,"labels":1,"area":1,"adjacency":null}`.
+
+Only total area is asserted. 3000 × 4000 mm gives 12 m² against a cap of 20. The overall 1/1 and area subscore are correct. [The CLI contract](docs/intent.md#from-the-cli) says “a dimension the brief never asserts is `null`”. Read literally, rooms and labels should both be null, like adjacency.
+
+`src/intent.ts` (`projectSubscores`) explicitly defaults these two fields to 1. This confirms a documentation/API disagreement. The code comment indicates a deliberate scoring convention. **No duplicate found** in cards.md.
+
 ## Existing card reproduced
 
 ### I · P2 · Minimum clear span rounds the operands separately
@@ -217,6 +279,16 @@ The shorter interval is 2500.0004 mm. The raw shortfall of 0.0002 mm rounds to z
 
 `src/keep-clear.ts` (`clearSpan`) and `src/keep-measure.ts` (`measureMinClear`) subtract separately quantized values. **Duplicate of RM9.683, second bullet.** Included once in affected counts and excluded from new issues.
 
-## Unconfirmed
 
-No other candidate included at this checkpoint.
+## Additional checks and controls
+
+The keep campaign includes 128 draws each for a six-keep combination (align, equal width and depth, offset, fixed centre and on axis), two-level stacked edges and a walled clear span compared separately with the brief. These ordinary integer cases agreed. Further draws target site ratio, setback and submillimetre boundaries. Each generated row is also cross-checked against the number of hard keep warnings.
+
+The two-room campaign calls the CLI dispatcher with in-memory plan input and a temporary brief under `report/`, removed on completion. A 100 mm integer grid defines the dimensions. Two outer wall halves subtract 200 mm from the combined width and depth for gross internal area. One outer face and half a partition subtract 150 mm from the first room's width for clear span. A door in the common wall gives adjacency. Both an exterior entry into a and the interior door are necessary and sufficient for reachability here. The top window faces N, W, S or E for north up, right, down or left. One toilet counts as one WC. The script checks all **4,480** individual outcomes on 320 plans, their gates, violation codes, four subscores, the score fraction and exits. All agreed with the independent calculations. All 164 concrete adjacency door suggestions tried satisfied that assertion. J is about the separate window prompt. K and L use additional draws.
+
+For expectations, 96 sets of standalone boxes, 24 loop plans and 24 component plans give 227 matched warnings, 150 stale prefixes and 396 unexpected overlaps before filters. Each later piece owns every earlier intersection and a reason excuses at most the first. Both axes must overlap. Gaps and intersections stay well away from the tolerance. The script compares `lint`, `validate`, `compile` under strict JSON and a rotating stage, profile or display filter with and without `--hide-expected`. Counts, diagnostics, summaries, exits and `next` agreed. [One control](report/expected.arch) has one match and one stale prefix. Run `node dist/cli.js validate report/expected.arch --strict --json --hide-expected`. Exit 2, `hidden_expected:1`, only `W_EXPECT_UNFULFILLED` visible, also named by `next`. Removing the flag restores the matched warning. Both summaries count two.
+
+## Unconfirmed and excluded from the totals
+
+- **Mixed-use surplus room (possible P1 under a stricter reading).** [Plan](report/policy.arch) and [brief](report/policy.json). Run `node dist/cli.js validate report/policy.arch --intent report/policy.json --json`. Two rooms, one `uses bedroom`, one `uses kitchen hall`. Requested count 1 with a bedroom. Exit 0, 2/2, `scope.holds:true`, `subscores.rooms:0.5`. “Pure circulation” in docs/intent.md would exclude the kitchen and fail `/rooms`. However, eval/rubric.md lines 56–58 explicitly allow `uses hall`. `src/intent-concepts.ts` (`isCirculationRoom`) and `src/intent.ts` (`checkOne`) follow that broader definition. Related to RM9.684 and the explicit deferral of stricter counting in [room-matching.md, decision D](docs/plans/product-roadmap/design/room-matching.md). No separate defect claimed.
+- **Missing site (possible P3 wording gap).** [Plan](report/window.arch) and [brief](report/site.json). Run `node dist/cli.js validate report/window.arch --intent report/site.json --json`. Exit 2, `scope.unmet` names `/roomsInclude/0/windows` with `E_INTENT_NO_SITE` but `scope.unmeasured:[]`. The street direction has no value. The broad wording in docs/intent.md suggests listing the path there too. `src/intent.ts` (`intentScope`, `IntentScope.unmeasured`) limits that list to `E_INTENT_UNMEASURED`. No duplicate found. The refusal itself is correct.

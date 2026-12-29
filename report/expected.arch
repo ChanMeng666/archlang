@@ -1,0 +1,7 @@
+plan "P" {
+  furniture box at (0,0) size 500x500
+  expect W_FURNITURE_OVERLAP reason "Deliberate overlap"
+  furniture box at (200,0) size 500x500
+  expect W_FURNITURE_OVERLAP reason "Former overlap"
+  furniture box at (900,0) size 500x500
+}

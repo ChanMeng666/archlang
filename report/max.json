@@ -1,1 +1,4 @@
-{"roomsInclude":[{"concept":"a","areaM2":{"max":6.0103,"source":"cap"}}],"totalAreaM2":{"max":6.0103,"source":"cap"}}
+{
+  "roomsInclude": [{ "concept": "a", "areaM2": { "max": 6.0103, "source": "cap" } }],
+  "totalAreaM2": { "max": 6.0103, "source": "cap" }
+}

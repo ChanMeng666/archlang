@@ -1,0 +1,4 @@
+plan "P" {
+  room at (0,0) size 3000x4000 uses bedroom
+  room at (3000,0) size 3000x4000 uses kitchen hall
+}
