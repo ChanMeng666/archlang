@@ -789,6 +789,7 @@
     {"id":"RM9.792","title":"墙围好、家具摆好，却一个房间都没写","status":"todo","depends":"依赖 AF116","rulings":[],"topic":"找错第 34 至 41 轮与审查留下的卡（2026-12-30）","anchor":"rm9-792"},
     {"id":"RM9.793","title":"写错的墙名、房间名，给出最接近的那个","status":"todo","depends":"依赖无","rulings":[],"topic":"找错第 34 至 41 轮与审查留下的卡（2026-12-30）","anchor":"rm9-793"},
     {"id":"RM9.794","title":"repair：两层楼里的同一件家具，挪了又说没动","status":"todo","depends":"依赖 RM9.772","rulings":[],"topic":"找错第 34 至 41 轮与审查留下的卡（2026-12-30）","anchor":"rm9-794"},
+    {"id":"RM9.795","title":"只有两个角的弧边房间：说明和叫法要跟上","status":"todo","depends":"依赖 RM9.741","rulings":[],"topic":"找错第 34 至 41 轮与审查留下的卡（2026-12-30）","anchor":"rm9-795"},
     {"id":"RM9.727","title":"用一套自愿公开的完整设计走通投稿、审核与撤下","status":"todo","depends":"依赖 AF40","rulings":["RM-D87"],"topic":"社区作品 / 网友创意画廊（2026-12-29）","anchor":"rm9-727"},
     {"id":"RM9.728","title":"在网站成批浏览网友作品并分享单件设计","status":"parked","depends":"依赖 RM9.727","rulings":[],"topic":"社区作品 / 网友创意画廊（2026-12-29）","anchor":"rm9-728"},
     {"id":"RM9.729","title":"作者从演练场或本机文件轻松投稿到画廊","status":"parked","depends":"依赖 RM9.727、RM9.728","rulings":[],"topic":"社区作品 / 网友创意画廊（2026-12-29）","anchor":"rm9-729"},

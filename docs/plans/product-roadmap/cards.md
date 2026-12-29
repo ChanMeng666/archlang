@@ -8623,6 +8623,11 @@ RM9.700 加的 `W_WALL_FACE_OVERRUN` 检查墙端有没有越过另一道墙的�
 
 例：房间 (0,0) (3300,0) (0,4400)、墙厚 100，`describe()` 的 `net_area_m2` 应为 6.62。另有 `src/diff-roofs.ts`（3.21 印成 3.2）、`src/cli/transform.ts`、`src/geometry/band.ts`、`src/analyze/room-union.ts`，与 `src/intent.ts` 用同一个算法。围不满的提示遇到斜边的 `void` 时，也写出它的名字。
 
+另外两处来自 #2678 的审查：
+
+- 两间房重叠时，各行与合计差 0.01：`grid 0`、`schedule rooms`，两间都是 `polygon (100.4,0) (2101.2,0) (2101.2,6250) (100.4,6250)`，每行 12.51，`totals.floor_area_m2` 却是 12.5。写成矩形 `at (100.4,0) size 2000.8x6250` 也要一起测。
+- `docs/adr/0027-net-internal-area.md` 说直边房间的面积按「相对第一个顶点的乘积」算，现在只有不在网格上的和带弧边的房间才这样。改准这句说明；裁定本身不动。
+
 <a id="rm9-786"></a>
 
 ### RM9.786 · 文档与提示里照做不成的地方 — `todo` · 未估 · 依赖无
@@ -8707,6 +8712,17 @@ plan "P" {
 - 要做：`src/repair.ts` 里跨轮汇总时，后来真的挪了的那件，撤掉它早先的拒绝；仍有别的原因没解决的，理由要照最后的位置写。旋转（`kind: rotated`）同样处理。
 - 验收：上图写成固定测试，先红后绿；`test/fuzz.test.ts` 的 “drawn on two storeys” 一条用 seed 919702891 跑过，再跑 20 个新 seed；不放宽断言。`repair` 对语料的成稿逐字节不变，只有自相矛盾的那条报告会少。
 - 和 RM9.772 改同一个文件：等它合并后再开始。
+
+<a id="rm9-795"></a>
+
+### RM9.795 · 只有两个角的弧边房间：说明和叫法要跟上 — `todo` · 未估 · 依赖 RM9.741
+
+RM9.741 之后，两个角加弧边也能围成房间，两处还照三个角说：
+
+- `E_ROOM_POLY_DEGENERATE` 的标题与修法（`src/error-catalog/rooms.ts`、`src/error-catalog-fixes.ts`）仍要求至少三个有效的角。对 `polygon (-1000,0) arc (1000,0) radius 1000 cw arc (-1000,0) radius 1000 ccw`，`explain` 叫人补第三个角，真正的毛病是面积为零。按直边、弧边分开写；`docs/error-codes.md` 由脚本生成。
+- `src/naming.ts` 的 `nameableOf` 只看角的个数，把 `polygon (0,0) arc (6000,400) radius 100000 cw` 当成矩形，说成 6 × 0.4 m，而 `area_m2` 是 0.18。改按有没有弧边判断；同类判断（`poly.length >= 3`）在全仓查一遍。
+- 语料的输出逐字节不变。
+
 
 ## 社区作品
 
