@@ -65,6 +65,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+### Fixed
+
+- SVG and PNG now draw overlapping outdoor surfaces in source order and keep fences
+  above them. A distant deck could previously hide a fence or put grass over a pond.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

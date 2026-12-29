@@ -260,7 +260,19 @@ export function compileUncachedWithoutErrorCard(
       room,
       (warning) => all.push(warning),
     );
-    return layerError ? "" : renderSvg(page, opts);
+    if (layerError) return "";
+    const result = renderSvg(page, opts, room);
+    if (!result) {
+      layerError = {
+        severity: "error",
+        code: "E_DRAWING_LIMIT",
+        message:
+          "Ordering outdoor surfaces and fences exceeds the drawing budget. Draw fewer patches or shorter fences.",
+        span: plan?.headerSpan,
+        level: resolved?.levels[i]?.level,
+      };
+    }
+    return result;
   }
   // The drawing's meter counts each storey against its own caps (`src/draw-meter.ts`).
   const metered = meterDraw(() => {
