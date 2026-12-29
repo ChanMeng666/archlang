@@ -695,20 +695,20 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.683 | 约束的差值提示和换成派生墙后的变化原因（RM9.672 余项） | `todo` | 依赖 RM9.672 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-683) |
 | RM9.684 | 需求单里的房间怎样分配给画出的房间 | `done` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-684) |
 | RM9.685 | 屋顶提示里的外墙编号和步数（RM9.676 余项） | `todo` | 依赖 RM9.676 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-685) |
-| RM9.686 | 夜间覆盖率第一片的工作线程超时（2026-12-27） | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-686) |
+| RM9.686 | 夜间覆盖率第一片的工作线程超时（2026-12-27） | `done` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-686) |
 | RM9.687 | 3D 视图画得下时保留坡屋顶（#2545） | `done` | 依赖 RM9.668 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-687) |
 | RM9.688 | 一面墙挨着很多房间和门时，`lint` 的工作量要有上限 | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-688) |
-| RM9.689 | 按需求核对房间的余项（RM9.684） | `todo` | 依赖 RM9.684 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-689) |
+| RM9.689 | 按需求核对房间的余项（RM9.684） | `done` | 依赖 RM9.684 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-689) |
 | RM9.690 | 1.83.0 评审余项 | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-690) |
 | RM9.691 | 外墙厚过 400 mm 时，门窗找不到自己的房间（#2608） | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-691) |
-| RM9.692 | 演练场里点到墙，图上标出那面墙（#2607） | `todo` | 依赖 RM9.64 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-692) |
+| RM9.692 | 演练场里点到墙，图上标出那面墙（#2607） | `done` | 依赖 RM9.64 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-692) |
 | RM9.693 | 墙的中线端点差几厘米时，`dims auto walls` 漏掉一段（#2607） | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-693) |
-| RM9.694 | 让人在看到警告时就知道可以写 `expect`（#2608） | `todo` | 依赖 AF12 | RM-D60 | 独立开放的行业 Benchmark | [↗](cards.md#rm9-694) |
+| RM9.694 | 让人在看到警告时就知道可以写 `expect`（#2608） | `done` | 依赖 AF12 | RM-D60 | 独立开放的行业 Benchmark | [↗](cards.md#rm9-694) |
 | RM9.695 | 给一个点，由四周的墙定出房间（#2613） | `todo` | 依赖无；`[语法]` |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-695) |
 | RM9.696 | 按墙面而不是中线写墙的位置（讨论 #2060） | `todo` | 依赖无；`[语法]` |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-696) |
-| RM9.697 | 作者可以选择不看已写明 `expect` 的警告（#2608） | `todo` | 依赖 AF12 | RM-D472 | 独立开放的行业 Benchmark | [↗](cards.md#rm9-697) |
+| RM9.697 | 作者可以选择不看已写明 `expect` 的警告（#2608） | `done` | 依赖 AF12 | RM-D472 | 独立开放的行业 Benchmark | [↗](cards.md#rm9-697) |
 | RM9.698 | 文档站过渡版本没铺开时，日志里要写明缺哪几个文件 | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-698) |
-| RM9.699 | 没装依赖时，`gate-select` 的测试直接说明 | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-699) |
+| RM9.699 | 没装依赖时，`gate-select` 的测试直接说明 | `done` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-699) |
 | RM9.700 | 按墙面写墙：`wall … face left/right`（讨论 #2060） | `todo` | 依赖无（设计稿 #2615）；`[语法]` |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-700) |
 | RM9.701 | 由墙找出一间房的纯函数（#2613） | `todo` | 依赖无（设计稿 #2615） |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-701) |
 | RM9.702 | 给一个点得出房间：`room … from walls at (x,y)`（#2613） | `todo` | 依赖 RM9.701；`[语法]` | RM-D473 | 独立开放的行业 Benchmark | [↗](cards.md#rm9-702) |
@@ -725,8 +725,12 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.713 | 门窗编号、尺寸数字和墙厚数字互相盖住 | `todo` | 依赖 RM4.1 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-713) |
 | RM9.714 | 图纸表格里的字跑出格子 | `todo` | 依赖 RM4.1 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-714) |
 | RM9.715 | 图纸边缘：比例尺、标题栏和长文字 | `todo` | 依赖 RM4.1 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-715) |
-| RM9.716 | PDF 里连续的空格，和一处文档 | `todo` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-716) |
+| RM9.716 | PDF 里连续的空格，和一处文档 | `done` | 依赖无 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-716) |
 | RM9.717 | 托管 MCP 不退回旧版（#2616）的评审余项 | `todo` | 依赖 RM9.698 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-717) |
+| RM9.723 | 单条测试时限的余项（RM9.686） | `todo` | 依赖 RM9.686 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-723) |
+| RM9.724 | `expect` 写法提示的余项（RM9.694） | `todo` | 依赖 RM9.694 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-724) |
+| RM9.725 | 演练场标墙的余项（RM9.692） | `todo` | 依赖 RM9.692 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-725) |
+| RM9.726 | 阁楼屋脊画到外墙以外的一小段（RM9.666） | `todo` | 依赖无（#2626 已含前半） |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-726) |
 
 ## Closed cards (tombstones)
 

@@ -42,13 +42,13 @@
 
 | 线程 | 对方最后留言（UTC） | 我们最后答复 | 欠什么 | 卡 | 何时再去回复 |
 |---|---|---|---|---|---|
-| [#2613](https://github.com/ChanMeng666/archlang/issues/2613) 给一个点，由墙围出房间，cweiske | 12-29 08:46（开帖） | 12-29 | 已答会做、先定写法。欠：设计稿与实现 | [RM9.695](cards.md#rm9-695) | 设计稿合并时，请他看写法 |
-| [#2608](https://github.com/ChanMeng666/archlang/issues/2608) 在代码里压下一条警告，cweiske | 12-29 09:24 | 12-29 | `expect` 已随 1.83.0 发布，他用上了，但编辑器里仍整条显示。欠：一个不列出预期警告的开关；厚墙误报没有入口；让人更容易找到 `expect` | [RM9.697](cards.md#rm9-697)、[RM9.691](cards.md#rm9-691)、[RM9.694](cards.md#rm9-694) | 随版本发布时 |
-| [#2607](https://github.com/ChanMeng666/archlang/issues/2607) 演练场里标出墙，cweiske | 12-29 08:37 | 12-28 | 已答他图上少一段尺寸的原因和改法。欠：标出墙；尺寸线自己分对 | [RM9.692](cards.md#rm9-692)、[RM9.693](cards.md#rm9-693) | 上线时 |
+| [#2613](https://github.com/ChanMeng666/archlang/issues/2613) 给一个点，由墙围出房间，cweiske | 12-29 08:46（开帖） | 12-29 | 设计稿已合并，12-29 已请对方看，附三个问题。欠：实现 | [RM9.695](cards.md#rm9-695) | 对方答复时；随版本发布时 |
+| [#2608](https://github.com/ChanMeng666/archlang/issues/2608) 在代码里压下一条警告，cweiske | 12-29 09:24 | 12-29 | `expect` 已随 1.83.0 发布，他用上了，但编辑器里仍整条显示。不列出预期警告的开关和 `expect` 的写法提示已合并（#2622），等发布。欠：厚墙误报没有入口 | [RM9.697](cards.md#rm9-697)、[RM9.691](cards.md#rm9-691)、[RM9.694](cards.md#rm9-694) | 随版本发布时 |
+| [#2607](https://github.com/ChanMeng666/archlang/issues/2607) 演练场里标出墙，cweiske | 12-29 08:37 | 12-28 | 已答他图上少一段尺寸的原因和改法。标出墙已合并（#2620）。欠：尺寸线自己分对 | [RM9.692](cards.md#rm9-692)、[RM9.693](cards.md#rm9-693) | 上线时 |
 | [#2545](https://github.com/ChanMeng666/archlang/issues/2545) 小房子的立面超限，SunboX | 12-28 13:05 | 12-28 | 超限已修；五张图丢坡屋顶的问题随 1.83.0（3D 0.20.1）修好并[告诉他](https://github.com/ChanMeng666/archlang/issues/2545#issuecomment-8157484543) | [RM9.668](cards.md#rm9-668)、[RM9.687](cards.md#rm9-687) | 他确认五张图都有屋顶后关闭 |
 | [讨论 #1587](https://github.com/ChanMeng666/archlang/discussions/1587) 室外台阶，gerontec | 12-15（开帖） | 12-24 | 设计稿已合（#2094），问题已定（RM-D397）。三步都已合到 `main`（#2174、#2190、#2200），已随 1.76.0 发布：`steps` 子句、平面图、高差读数与 3D | [RM9.410](cards.md#rm9-410)、[RM9.432](cards.md#rm9-432) | 12-24 [已告诉对方](https://github.com/ChanMeng666/archlang/discussions/1587#discussioncomment-20687594)写法与读数，请他按测量核对。已随 1.76.0 发布并告知 |
 | [#1146](https://github.com/ChanMeng666/archlang/pull/1146) 外部编辑器用的尺寸刻度（已合），LB-Mike | 12-04（PR） | 12-27 | Plan JSON 带上 `keep`，他的编辑器要用（`dims` 已有）；已随 1.80.0 发布并[告诉他](https://github.com/ChanMeng666/archlang/pull/1146#issuecomment-8110775556)，不欠 | [PS4.10](../plan-soundness/cards.md#fork-editor-evidence) | — |
-| [讨论 #2060](https://github.com/ChanMeng666/archlang/discussions/2060) 按内净尺寸写房间，cweiske | 12-29 08:54 | 12-29 | `clear` 已随 1.79.0 发布。新问题：各墙厚薄不一时只能自己画墙，坐标在中线上，处处要手算。欠：按墙面写墙 | [RM9.696](cards.md#rm9-696) | 设计稿合并时，请他看写法 |
+| [讨论 #2060](https://github.com/ChanMeng666/archlang/discussions/2060) 按内净尺寸写房间，cweiske | 12-29 08:54 | 12-29 | `clear` 已随 1.79.0 发布。新问题：各墙厚薄不一时只能自己画墙，坐标在中线上，处处要手算。设计稿已合并，12-29 已请对方看。欠：按墙面写墙 | [RM9.696](cards.md#rm9-696) | 对方答复时；随版本发布时 |
 | [讨论 #1924](https://github.com/ChanMeng666/archlang/discussions/1924) 真实住宅展示，gerontec | 12-23 08:00 | 12-23 | 他已把两栋房子换到不含街名的网址：[archlang-houses](https://gerontec.github.io/archlang-houses/)。链接已合到 `main`（#2157） | [RM9.423](cards.md#rm9-423) | 12-23 已[告诉对方](https://github.com/ChanMeng666/archlang/discussions/1924#discussioncomment-20660335)两栋都已上线，并问 #1383 那张停车测试图里的街名要不要也换掉。对方答复前不改那两个文件 |
 
 ## 等对方
@@ -113,5 +113,5 @@ GitHub 以外的网友反馈和互动（X、Reddit、Hacker News、LinkedIn、�
 1. 取话题含 archlang 的线程中的入站消息，先分公开与私密。**`kind=dm` 一律排除在公开集合外**，即使存放位置或 `visibility` 看起来公开也一样。邮件、私密渠道、私密线程或私密存放的消息也排除。反馈记录只要引用一条私密消息，就整条按私密处理。
 2. 全量比对公开编号与 `items[].id`，包括补录和后来加上话题的线程。复查 `ledger.commit` 以来改过的正文、摘要、公开性及移除项。日期可能不精确，各平台边界只作摘要，同步游标不能代替编号比对。
 3. 公开反馈记录与 `feedback_records`、`excluded_feedback_records` 两组编号对照，复查新增和改动。逐个子项找去处。同一条入站消息只计一次，补充说明与回复不算独立需求。本仓库 GitHub 仍按页首流程核对。
-4. 私密部分从同一提交起复查新增和改动、话题与公开性变化，以及引用私密消息的记录。新纳入话题的线程查全部入站。逐渠道重计，对照 `private_channels.reviewed_messages` 和 `reviewed_feedback_records`，净数不变也要查改动。这里只写数量，不记私密编号、日期、人员、路径或正文。
+4. 私密部分从同一提交起，在台账仓库里用 `git diff` 看 `ledger/messages-private/`、`ledger/threads.jsonl` 和 `ledger/feedback.jsonl`：复查新增、改动和移除，话题与公开性变化，以及引用私密消息的记录。新纳入话题的线程查全部入站。逐渠道重计，对照 `private_channels.reviewed_messages` 和 `reviewed_feedback_records`，净数不变也要查改动。这里只写数量，不记私密编号、日期、人员、路径或正文；**卡、PR 和提交说明里也不写**。
 5. 对照发布版本、main 和活跃 PR，按未用编号开卡、关联已有卡或写明不做的理由。公开项只记编号、日期、平台、结论、卡号和简短理由码，不抄原文。公开与私密都核到同一提交后，再一起更新分类计数、各平台最新时间与同刻全部编号、提交号和复核日期。未入账的互动不在覆盖范围内。
