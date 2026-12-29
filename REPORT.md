@@ -1,7 +1,7 @@
 # ArchLang 3D geometry audit
 
 Base `10a7d3bc9083014d91edd401111dfebcfe036de6`. Node 24.22.3, Linux.
-16 distinct regression plans, 8 affected by 4 confirmed faults.
+116 distinct regression plans, 8 affected by 4 confirmed faults.
 Counts cover the reproducible corpus, once per source, excluding exploratory edits.
 All inputs are original. No product changes.
 
@@ -19,7 +19,7 @@ uses per geometric edge within each shell and sums signed tetrahedral volumes pe
 edge-connected component with BigInt. Consistent winding plus a positive sum
 indicates outward normals for an embedded closed component. This cannot rule out
 self-intersections or overlaps between separate solids. Those need separate probes.
-So far 146 shells, 3,520 triangles, no failures in these three checks.
+So far 1,145 shells, 21,804 triangles, no failures in these three checks.
 
 ## Deduplication
 
@@ -144,3 +144,26 @@ In [mesh/build.ts](packages/archlang-3d/src/mesh/build.ts) `levelNodes` uses
 `insideCut` for straight frames. Its curved branch sends the full ±30 mm to
 [mesh/extrude.ts](packages/archlang-3d/src/mesh/extrude.ts) `sectorBand`
 without limiting depth to the available band.
+
+## Additional comparisons
+
+- `cuts-0` through `cuts-23` draw independent 6 m walls. Seed 39 varies thickness,
+  height and both openings. Compare widths and heights with `describe`, use a
+  horizontal ray at 1300 mm for both pairs of jambs and vertical rays for masonry.
+  Volume is t × (6000h − door area − window area). Section A alternates between
+  door and window. Measure the SVG cut fill at sheet scale (0.2 mm model tolerance
+  for rounded coordinates and lintels split by casing). For example `cuts-0`
+  reads 263 mm thick, 2618 high, 3,310,565,889 mm³, with lintel pieces of 90 + 369 mm.
+- 68 oblique T joints use a 120 mm branch. Its effective length is centreline
+  length minus 100 / |sin(angle)|. Check volumes within 100,000 mm³ and occupancy
+  0.05 mm either side of the expected seam. No sampled gap or penetration.
+- `curve-bare`, `curve-door`, `curve-opening`, `curve-window` use a semicircle of
+  radius 2000 and thickness 200 at height 3100. The bare volume is π × 2000 × 200 × 3100.
+  Subtract the radial sector for a window, the difference of two circular strips
+  between parallel jambs for doors and passages. Maximum discrepancy under 0.1%
+  at default 2 mm chord tolerance, threshold 0.5%. Centre sections and rays agree.
+- `ghost-0`, `ghost-100`, `ghost-200`, `ghost-300` keep the standing wall and door
+  unchanged. The 2500 mm demolition ghost at thickness 100 or 200 stops at the
+  standing face. At 300 it owns the join and the ledger states “ghost overlaps
+  a thinner standing wall by 60000 mm²” (300 × 200), explicitly allowed by
+  `scene3d/build.ts` → `demolishedOf`. Section fill dimensions match after sheet translation.

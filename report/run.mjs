@@ -108,6 +108,111 @@ for(const [name,x,y,start,end,area] of [
     });
 }
 
+const ring="wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }";
+const room="room id=r at (0,0) size 6000x4000";
+const sectionAt=x=>"section A ("+x+",-500)->("+x+",4500) look east";
+function near(got,expected,tol=0.003){
+  assert(Math.abs(got-expected)<=tol,JSON.stringify({got,expected,tol}));
+}
+
+// Orthogonal probes measure the actual cut in masonry, independent of the leaf or glazing.
+for(let i=0;i<24;i++){
+  const t=90+pick(191),h=2500+pick(1001),dx=700+pick(501),wx=3600+pick(1001);
+  const dw=700+pick(401),ww=800+pick(901),dh=1900+pick(401),s=500+pick(601),wh=1700+pick(601);
+  const src=plan(["height "+h, base.replace("200",String(t)),
+    "door id=d on w at "+dx+" width "+dw+" head "+dh,
+    "window id=a on w at "+wx+" width "+ww+" sill "+s+" head "+wh,
+    sectionAt(i%2?wx:dx)].join("\n  "));
+  test("cuts-"+i,src,({node,d,section,say})=>{
+    const wall=node("wall");
+    assert.deepEqual([d.heights.walls[0].height,d.doors[0].width,d.doors[0].head,d.windows[0].width,d.windows[0].sill,d.windows[0].head],[h,dw,dh,ww,s,wh]);
+    assert.deepEqual(bounds(wall),[[0,6000],[0,h],[-t/2,t/2]]);
+    assert.deepEqual(hits(wall,0,1300,1).sort((a,b)=>a[0]-b[0]),[[0,dx-dw/2],[dx+dw/2,wx-ww/2],[wx+ww/2,6000]].sort((a,b)=>a[0]-b[0]));
+    assert.deepEqual(vertical(wall,dx,1),[[dh,h]]);
+    assert.deepEqual(vertical(wall,wx,1).sort((a,b)=>a[0]-b[0]),[[0,s],[wh,h]]);
+    near(volume(wall),t*(6000*h-dw*dh-ww*(wh-s)));
+    assert.deepEqual(bounds(node("door")),[ [dx-dw/2,dx+dw/2],[0,dh],[-20,20] ]);
+    assert.deepEqual(bounds(node("window","a","glass")),[ [wx-ww/2,wx+ww/2],[s,wh],[-8,8] ]);
+    const svg=section(),scale=Number(svg.match(/data-scale="1:(\d+)"/)[1]);
+    const rects=poche(svg).map(c=>c.match(/^M([-\d.]+) ([-\d.]+)H([-\d.]+)V([-\d.]+)/)).filter(Boolean)
+      .map(([,x,y,X,Y])=>[Math.abs(X-x)*scale,Math.abs(Y-y)*scale]);
+    // A door casing can split the lintel into multiple adjacent rectangles.
+    const body=rects.slice(1,-1);
+    assert(body.every(([width])=>Math.abs(width-t)<.2));
+    near(body.reduce((sum,[,z])=>sum+z,0),i%2?s+h-wh:h-dh,.2);
+    if(i%2) near(body[0][1],s,.2);
+    if(!i) say("wall",bounds(wall),"volume",volume(wall),"section rectangles",rects.map(a=>a.map(round)));
+  });
+}
+for(let q=0;q<72;q++){
+  const degrees=q*5+1,theta=degrees*Math.PI/180;
+  const x=3000+Math.round(2800*Math.cos(theta)), y=Math.round(2800*Math.sin(theta));
+  if(Math.abs(y)<=200) continue; // shallow intersections can truncate a free end
+  const src=plan(base+"\n  wall id=v partition thickness 120 { (3000,0) ("+x+","+y+") }");
+  test("joint-"+degrees,src,({node})=>{
+    const len=Math.hypot(x-3000,y);
+    const a=node("wall","w"), b=node("wall","v");
+    near(volume(a),3600000000);
+    near(volume(b),120*3000*(len-100*len/Math.abs(y)),100000);
+    // The branch centre at a line 0.05 mm beyond the main wall must be solid.
+    const at=z=>[3000+z*(x-3000)/y,z];
+    for(const off of [-.05,.05]){
+      const p=at(Math.sign(y)*(100+off));
+      assert.equal(vertical(a,...p).length,off<0?1:0);
+      assert.equal(vertical(b,...p).length,off>0?1:0);
+    }
+  });
+}
+
+const arcWall="height 3100 wall id=w exterior thickness 200 { (0,0) arc (4000,0) radius 2000 cw }";
+for(const [kind,clause,lo,hi] of [
+  ["bare","",0,0],["door","head 2200",0,2200],["opening","head 2400",0,2400],["window","sill 750 head 2100",750,2100]
+]){
+  const op=clause?kind+" id=a on w at center width 900 "+clause:"";
+  test("curve-"+kind,plan([arcWall,op,"section A (2000,-2500)->(2000,500) look east"].join("\n  ")),
+    ({node,section,say,d})=>{
+      // Exact integral of sqrt(r²-x²) from -450 to +450, for parallel jambs.
+      const strip=r=>450*Math.sqrt(r*r-450*450)+r*r*Math.asin(450/r);
+      const cut=kind==="window"?900*200:strip(2100)-strip(1900);
+      const expected=Math.PI*2000*200*3100-cut*(hi-lo);
+      const w=node("wall"),actual=volume(w);
+      near(actual,expected,.005*expected);
+      const z=vertical(w,2000,-2000).flat().sort((a,b)=>a-b);
+      assert.deepEqual(z,lo?[0,lo,hi,3100]:[hi,3100]);
+      if(op) assert.equal(d[kind+"s"][0].width,900);
+      const depth=hits(w,2,2000,2875).flat();
+      near(depth[0],-2100,2.01);
+      near(depth[1],-1900,2.01);
+      say("Y",z,"volume",round(actual),"ideal",round(expected),"section",poche(section()).slice(1,3));
+    });
+}
+
+for(const t of [0,100,200,300]){
+  const ghost=t?"wall id=g partition thickness "+t+" height 2500 status demolish { (3000,0) (3000,3000) }":"";
+  test("ghost-"+t,plan(["height 3000",base,"door id=a on w at 3000 width 1000 head 2100",ghost,sectionAt(3011)].join("\n  ")),
+    ({d,node,mesh,say,section})=>{
+      const w=node("wall","w");
+      near(volume(w),200*(6000*3000-1000*2100));
+      assert.deepEqual(vertical(w,3011,0),[[2100,3000]]);
+      const ledger=mesh.assumptions.filter(a=>a.rule==="wall-demolish-overlap");
+      assert.equal(ledger.length,t>200?1:0);
+      const cut=poche(section()).map(path=>{
+        const [,x,y,X,Y]=path.match(/^M([\d.]+) ([\d.]+)H([\d.]+)V([\d.]+)/);
+        return [round(X-x),round(Y-y)];
+      });
+      if(!t) ghostCut=cut;
+      else {
+        const g=node("wall","g","demolish");
+        assert.equal(g.extras.status,"demolish");
+        assert.deepEqual(bounds(g)[1],[0,d.heights.walls.find(w=>w.id==="g").height]);
+        assert.deepEqual(bounds(g)[2],[t>200?-t/2:100,3000]);
+        if(ghostCut) assert.deepEqual(cut,ghostCut);
+        say("depth",bounds(g)[2],"overlap",ledger.map(a=>a.value));
+      }
+    });
+}
+let ghostCut;
+
 // Run all cases or a list of exact names.
 const filter=process.argv.slice(2);
 const selected=cases.filter(c=>!filter.length||filter.includes(c.name));
