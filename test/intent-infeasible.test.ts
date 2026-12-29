@@ -113,6 +113,11 @@ describe("proveInfeasible — the rules RM9.3 adds", () => {
     expect(at(1)).toMatchObject({ ok: false, satisfied: 2, total: 3, violations: [{ code: "E_INTENT_TOTAL_AREA" }] });
     expect(at(1.000001).violations.map((v) => v.code)).toEqual(["E_INTENT_TOTAL_AREA"]);
     expect(at(0.999999).violations.map((v) => v.code)).toEqual(["E_INTENT_INFEASIBLE", "E_INTENT_TOTAL_AREA"]);
+    // Binary multiplication places 1.0000075 just below a half-tick. Both gaps
+    // are exact ties on the written decimals, the second after multiplication.
+    expect(proveInfeasible(intentRequirements(bedrooms(1, 1.0100075, 1.0000075)))).toEqual([]);
+    expect(proveInfeasible(intentRequirements(bedrooms(2, 1.0010025, 1.987005)))).toEqual([]);
+    expect(proveInfeasible(intentRequirements(bedrooms(2, 1.0010025, 1.987004)))).toHaveLength(1);
     // Independent scopes, a count multiplier and a union each use the same strict comparison.
     expect(proveInfeasible(intentRequirements(bedrooms(3, 0.1, 0.28)))).toEqual([]);
     expect(proveInfeasible(intentRequirements(bedrooms(3, 0.1, 0.279999)))).toHaveLength(1);

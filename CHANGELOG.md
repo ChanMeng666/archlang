@@ -65,6 +65,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+### Fixed
+
+- `validate --intent` and `score --brief` no longer flag an area conflict right at the
+  rounding allowance. When a calculation adds room areas, it explains that the rooms
+  must be separate. A plan that fails to resolve earns no credit for a zero-room request.
+- Brief feedback tells you how many extra rooms to remove, includes the width in the
+  window example and suggests a way onto a cut-off floor before adding interior doors.
+  When furniture moves go in circles, `repair` asks you to move the piece manually.
+- In the repository only: the independent room filters used for brief checks can share
+  a room labelled “Bedroom Kitchen” without counting its minimum area twice.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

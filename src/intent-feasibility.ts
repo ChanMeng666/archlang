@@ -16,6 +16,7 @@ import type { Intent } from "./intent.js";
 import { CONCEPTS } from "./intent-concepts.js";
 import { synonymMatchesLabel } from "./vocabulary-words.js";
 import { pushAll } from "./many.js";
+import { decimalPair } from "./num-format.js";
 
 /**
  * A requirement is always a ONE-SIDED HARD BOUND (or an exact count). That restriction is
@@ -92,12 +93,20 @@ export interface InfeasibilityProof {
  * 0.1 m² add to 0.30000000000000004. Only the sound direction is lost: a brief within that
  * slack of its ceiling is never called impossible.
  */
-const slackMm2 = (rooms: number): number => (rooms + 1) * 5_000;
+const slackMm2 = (rooms: number): bigint => (BigInt(rooms) + 1n) * 5_000n;
 
-// Compare on the whole-mm² grid after summing. Subtracting metres first can
-// turn equality (1.01 − 1) into a gap just above the allowance.
-const exceeds = (demand: number, rooms: number, cap: number): boolean =>
-  Math.round(demand * 1e6) - Math.round(cap * 1e6) > slackMm2(rooms);
+// Multiply the written decimal by its count before dropping any fraction of a
+// square millimetre. Rounding two binary products can put equal half-ticks on
+// opposite sides. Flooring each demand term can only weaken the proof, and
+// flooring the cap is exact for a strict comparison against an integer.
+function floorMm2(m2: number, rooms = 1): bigint {
+  if (!Number.isFinite(m2) || !Number.isInteger(rooms)) return 0n;
+  const [area, unit] = decimalPair(m2, 1);
+  return (area * BigInt(rooms) * 1_000_000n) / unit;
+}
+
+const exceeds = (demand: bigint, rooms: number, cap: number): boolean =>
+  Number.isSafeInteger(rooms) && Number.isFinite(cap) && demand > floorMm2(cap) + slackMm2(rooms);
 
 /** Keep the intent channel's conservative vocabulary groups even with exclusive assignment. */
 function conceptsMayOverlap(a: string, b: string): boolean {
@@ -122,8 +131,7 @@ function conceptGroups(names: string[], scope: RoomScope): (index: number) => nu
     return i;
   };
   for (let i = 0; i < names.length; i++)
-    for (let j = i + 1; j < names.length; j++)
-      if (conceptsMayOverlap(names[i]!, names[j]!)) parent[find(j)] = find(i);
+    for (let j = i + 1; j < names.length; j++) if (conceptsMayOverlap(names[i]!, names[j]!)) parent[find(j)] = find(i);
   return find;
 }
 
@@ -184,7 +192,7 @@ export function proveInfeasible(
 
   if (sharedFloor && cap?.kind === "total-area") {
     // No count multiplier, even for repeated requirements of the same kind.
-    if (floor && exceeds(floor.m2, 1, cap.m2)) {
+    if (floor && exceeds(floorMm2(floor.m2), 1, cap.m2)) {
       const term = { ids: [floor.id], concept: floor.concept, rooms: 1, m2: floor.m2 };
       proofs.push({
         rule: "capacity",
@@ -221,16 +229,18 @@ export function proveInfeasible(
       }
     });
     let specific = 0;
+    let specificMm2 = 0n;
     let specificRooms = 0;
     const specificIds: string[] = [];
     const terms: DemandTerm[] = [];
     for (const { demand, ids, term } of best.values()) {
       specific += demand;
+      specificMm2 += floorMm2(term.m2, term.rooms);
       specificRooms += term.rooms;
       pushAll(specificIds, ids);
       terms.push(term);
     }
-    if (specificIds.length > 0 && exceeds(specific, specificRooms, cap.m2)) {
+    if (specificIds.length > 0 && exceeds(specificMm2, specificRooms, cap.m2)) {
       proofs.push({
         rule: "capacity",
         conflicts: sortUnique([...specificIds, cap.id]),
@@ -250,7 +260,7 @@ export function proveInfeasible(
       const n = planCount !== undefined && planCount.kind === "room-count" ? planCount.exact : 1;
       const wide = widest.m2 * n;
       const ids = [widest.id, ...(planCount !== undefined ? [planCount.id] : [])];
-      if (exceeds(wide, n, cap.m2)) {
+      if (exceeds(floorMm2(widest.m2, n), n, cap.m2)) {
         proofs.push({
           rule: "capacity",
           conflicts: sortUnique([...ids, cap.id]),
@@ -287,7 +297,7 @@ export function proveInfeasible(
           counted.push(g.id);
         }
         const conceptWide = widest.m2 * rooms;
-        if (rooms > n && exceeds(conceptWide, rooms, cap.m2)) {
+        if (rooms > n && exceeds(floorMm2(widest.m2, rooms), rooms, cap.m2)) {
           const cIds = [widest.id, ...counted];
           proofs.push({
             rule: "capacity",

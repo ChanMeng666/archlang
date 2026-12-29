@@ -88,7 +88,9 @@ describe("fidelity corpus — shape and brief-groundedness", () => {
 // Keep the additive controls under the assumption they exercise. Independent filters
 // admit compound labels, even where the written brief assumes separate rooms.
 const assignedConflicts = (reqs: Requirement[]) =>
-  proveInfeasible(reqs, false, "assigned").flatMap((proof) => proof.conflicts).sort();
+  proveInfeasible(reqs, false, "assigned")
+    .flatMap((proof) => proof.conflicts)
+    .sort();
 
 describe("infeasibility is DERIVED, never asserted in prose", () => {
   for (const entry of entries) {
