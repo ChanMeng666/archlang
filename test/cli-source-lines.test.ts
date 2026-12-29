@@ -184,6 +184,58 @@ describe("fmt previews the bytes it writes", () => {
     }
   });
 
+  it.each([
+    ["first", "\r\n", "\n"],
+    ["last", "\n", "\r\n"],
+  ])("keeps CRLF on the %s of two comments that become identical (RM9.744)", (_, first, last) => {
+    const src =
+      'plan "Test" {\n  units mm\n\n# Note' +
+      first +
+      "  column at (0, 0) size 100x100\n  # Note" +
+      last +
+      "  column at (500, 0) size 100x100\n}\n";
+    const expected = src.replace("\n# Note", "\n  # Note");
+    for (const input of [src, expected]) {
+      expect(formatChecked(input, { preserveLineEndings: true })).toEqual({
+        parsed: true,
+        diagnostics: [],
+        formatted: expected,
+      });
+    }
+    expect(elements(expected)).toEqual(elements(src));
+  });
+
+  it("anchors interior runs even with changes at both ends and a new blank after units", () => {
+    const src =
+      'plan "Test" {\n  units mm\n# same\n  column at (0, 0) size 100x100\r\n' +
+      "  # same\r\n  # same\n  column at (500, 0) size 100x100\n# same\r\n}\n";
+    const expected =
+      'plan "Test" {\n  units mm\n\n  # same\n  column at (0, 0) size 100x100\r\n' +
+      "  # same\r\n  # same\n  column at (500, 0) size 100x100\n  # same\r\n}\n";
+    for (const input of [src, expected]) {
+      expect(formatChecked(input, { preserveLineEndings: true })).toEqual({
+        parsed: true,
+        diagnostics: [],
+        formatted: expected,
+      });
+    }
+  });
+
+  it("matches back from a unique line when an earlier statement splits", () => {
+    const header = 'plan "Test" {\n  units mm\n\n';
+    const a = "  column at (0, 0) size 100x100";
+    const b = "column at (500, 0) size 100x100";
+    const anchor = "  # same\r\n  column at (1000, 0) size 100x100\n";
+    const src = header + "# same\n" + a + " " + b + "\n" + anchor + "# last\n}\n";
+    const expected = header + "  # same\n" + a + "\n  " + b + "\n" + anchor + "  # last\n}\n";
+    expect(formatChecked(src, { preserveLineEndings: true })).toEqual({
+      parsed: true,
+      diagnostics: [],
+      formatted: expected,
+    });
+    expect(elements(expected)).toEqual(elements(src));
+  });
+
   it("reserves unchanged column endings before splitting an earlier pair on one line", () => {
     const header = 'plan "P" {\n  units mm\n\n';
     const first = "  column at (0, 0) size 200x200";
