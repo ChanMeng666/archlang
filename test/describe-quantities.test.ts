@@ -460,6 +460,29 @@ suite("arch takeoff", () => {
     );
   });
 
+  it("shows the rate that produced the floor total in Markdown, CSV and JSON", async () => {
+    const input = 'plan "Test" { room id=r at (0,0) size 10000x20000 }';
+    // 200 * 1.10004 = 220.008. Rounding the rate to 10 would imply 220 instead.
+    for (const [rate, total] of [
+      ["10.004", 220.01],
+      ["0.0000001", 200],
+    ] as const) {
+      const args = ["takeoff", "-", "--waste", rate];
+      const md = await runArch(args, { input });
+      const csv = await runArch([...args, "--format", "csv"], { input });
+      const json = await runArch([...args, "--json"], { input });
+      expect([md.status, csv.status, json.status]).toEqual([0, 0, 0]);
+      expect(md.stdout).toContain(`| 200 | ${rate} | ${total} |`);
+      expect(csv.stdout).toContain(`,floor,storey,,waste_pct,${rate}\n`);
+      expect(csv.stdout).toContain(`,floor,storey,,floor_area_with_waste_m2,${total}\n`);
+      expect(JSON.parse(json.stdout).quantities).toMatchObject({
+        floor_area_net_m2: 200,
+        waste_pct: Number(rate),
+        floor_area_with_waste_m2: total,
+      });
+    }
+  });
+
   it("Markdown by default, one table per section and storey", async () => {
     const r = await cli(["takeoff", "examples/two-storey.arch"]);
     expect(r.status).toBe(0);

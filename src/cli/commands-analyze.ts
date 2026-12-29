@@ -498,7 +498,7 @@ function mdTable(cols: readonly string[], rows: ReadonlyArray<Record<string, num
   return [
     `| ${cols.join(" | ")} |`,
     `| ${cols.map(() => "---").join(" | ")} |`,
-    ...rows.map((r) => `| ${cols.map((c) => esc(cell(r[c]))).join(" | ")} |`),
+    ...rows.map((r) => `| ${cols.map((c) => esc(cell(r[c], c))).join(" | ")} |`),
   ];
 }
 
