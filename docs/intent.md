@@ -232,8 +232,7 @@ everywhere:
 
 **Count discipline.** Assert the top-level `rooms` count **only when the brief enumerates
 the rooms**. Do not derive a count from under-determined wording ("a few rooms", "some
-bedrooms"). A surplus of one room per storey is tolerated only when it is pure circulation — see
-policy B below.
+bedrooms"). The circulation allowance under policy B below is at most one extra room per storey.
 
 These are the two requirements Gate G1 cleared for the intent channel before it shipped:
 an NL→intent generator that follows them produces per-assertion judgments faithful to the
@@ -298,10 +297,10 @@ toward the requested counts. The second ranks higher under the rules above becau
 more checks, but the bounded search misses it. On a failing brief, the checker can report
 fewer satisfied checks than 1.82.0, as it does here when the two `wc` entries come first.
 
-The room-count check applies **policy B**: an exact count passes; a count over the target by
-up to one room per storey passes *only* when the surplus rooms are pure circulation (a hall,
-landing or corridor) beyond what the brief's own circulation named. A surplus *bedroom* in a plan that already has its
-hall still fails — the extra room is not circulation.
+Under **policy B**, an exact room count passes. The plan may have up to one extra room per
+storey if it has that many circulation rooms beyond those named in the brief. A hall, landing
+or corridor counts as circulation. So does a room with `uses kitchen hall`, since the
+`hall` tag alone qualifies. An extra bedroom in a plan with only the requested hall still fails.
 
 The checker reads independent measures and the room count before matching.
 If matching runs out of steps, the checks that need an assignment are
@@ -413,8 +412,8 @@ Author the intent JSON, then check a plan against it.
 
 Each violation names the path into the intent (`/roomsInclude/0/areaM2`), the measured
 fact, and — for a band — the `source` phrase that set the target. `subscores` grades the
-four dimensions (`rooms`, `labels`, `area`, `adjacency`); a dimension the brief never
-asserts is `null`, not a zero.
+four dimensions. For a dimension with no assertions, `rooms` and `labels` default to `1`,
+while `area` and `adjacency` default to `null`. These defaults add nothing to the assertion count.
 
 **`--feedback` — deterministic correction prompts.** Add `--feedback` to append one
 actionable prompt per violation (advisory data in the sense of
@@ -432,9 +431,10 @@ actionable prompt per violation (advisory data in the sense of
 **`scope` — what was checked, apart from the score.** The intent block ends with `scope`
 (and so does `score --brief --json`): `checked` is the denominator (`total`), `holds` is true
 only when something was checked, the plan compiles, every checked assertion holds (advisory
-ones included) and every room-area and total-area band also holds read net (as many assigned rooms as it needs, and the net total, read `within`),
-`unmet` lists each miss by path with its `gate`, and `unmeasured` the paths the plan has no
-value for. `coverage` is always `"unknown"`: the check sees only the assertions written from a
+ones included) and every room-area and total-area band also holds read net (as many assigned rooms as it needs, and the net total, read `within`).
+`unmet` lists each miss by path with its `gate`. Only paths with `E_INTENT_UNMEASURED`
+appear in `unmeasured`. A symbolic facing without a street direction gives
+`E_INTENT_NO_SITE` and appears only in `unmet`. `coverage` is always `"unknown"`: the check sees only the assertions written from a
 brief, never the brief, so a requirement no assertion states is not checked. An empty intent
 still scores `1` and exits `0`, but its `holds` is `false`. `bases` says what each area or size
 band reads: a room's `areaM2` reads the floor to the wall centrelines (the exact figure
