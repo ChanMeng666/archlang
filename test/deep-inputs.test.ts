@@ -1,6 +1,9 @@
 /** RM9.759 — traversals over source, linked plans and resolution traces. */
 import { indexStatements } from "../src/analyze/depends.js";
 import type { PlanNode, Statement, ComponentDef } from "../src/ast.js";
+import { keepResultsOf } from "../src/ir/side-table-reads.js";
+import { keepFacts } from "../src/analyze/keep-facts.js";
+import { resolvePlan } from "../src/resolve-full.js";
 import { link } from "../src/import.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { expect, it } from "vitest";
@@ -200,5 +203,17 @@ it("indexes nested definitions before siblings with overlapping source positions
     p.components.delete("alias");
     p.components.set("later", { name: "later", file: "lib", params: [], line: 1, body: other });
     expect(indexStatements(p).statement(first[0]!.span, "lib")).toBe(first[0]);
+  }
+});
+
+it("finds the names read in a nested definition when closing a keep", () => {
+  const src = plan("let w = 0\nroom id=r at (0,0) size 1000x1000\nkeep fixed r.left at w");
+  const { ir, levels } = resolvePlan(src);
+  const body = parse(plan("let w = h")).plan!.body;
+  for (const n of [2, 7000]) {
+    const p = nested(n, body, src);
+    p.components.delete("alias");
+    const facts = keepFacts(p, ir!, levels, keepResultsOf(ir!, levels)!, () => undefined);
+    expect(facts.map((f) => f.constrains)).toEqual([["h", "w"]]);
   }
 });

@@ -77,7 +77,7 @@ import { keepHalfOf } from "../keep-summary.js";
 import { keepRefsOf } from "../keep-refs.js";
 import { COMPASS_DATUM_ALIASES } from "../room-datums.js";
 import { keepRefText } from "../statement-print-placed.js";
-import { type DependsFacts, exprNames, listSteps } from "./depends.js";
+import { type DependsFacts, exprNames, listSteps, walkComponents } from "./depends.js";
 import { statementBodies, statementExprs } from "../cursor-walk.js";
 import { pushAll } from "../many.js";
 
@@ -486,14 +486,11 @@ function sourceReads(plan: PlanNode, live: ReadonlySet<string>): SourceReads {
   };
   const rootCalls = scan(plan.body, undefined, undefined, [bindings, own]);
   const callsOf = new Map<ComponentDef, [Call, ReadonlySet<string>][]>();
-  const comps = (m: Components | undefined): void => {
-    for (const c of m?.values() ?? []) {
-      if (callsOf.has(c)) continue;
-      callsOf.set(c, scan(c.body, c.file, c, [bindings]));
-      comps(c.scope);
-    }
-  };
-  comps(plan.components);
+  walkComponents(plan.components, (c) => {
+    if (callsOf.has(c)) return false;
+    callsOf.set(c, scan(c.body, c.file, c, [bindings]));
+    return true;
+  });
 
   const bodyOf = (path: string, def: ComponentDef): { body: Body; made: boolean } => {
     const here = bodies.get(path) ?? new Map<ComponentDef, Body>();
