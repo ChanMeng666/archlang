@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: the docs bridge logs missing asset counts and reports up to ten
   files with HTTP status and content type on timeout. The hosted MCP job skips an upload
   if the authorized commit is a strict ancestor of the last known successful MCP upload.
+- For a loop of open exterior walls, `E_ROOF_AMBIGUOUS` now tells you to add missing
+  wall ids before listing them on the roof. The compiler skips suggestions that would
+  spend the steps needed to report the roof error.
 
 ## [1.83.0] - 2026-12-28
 

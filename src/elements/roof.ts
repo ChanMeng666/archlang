@@ -99,7 +99,15 @@ import { weightWidth } from "../scene.js";
 import type { Theme } from "../theme.js";
 import type { RRoof, RRoofSurface, RWall } from "../ir.js";
 import { MAX_HEIGHT, heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
-import { chargeSteps, MAX_EVAL_STEPS, tryChargeAdvice, withStepMeter, type Expr } from "../expr.js";
+import {
+  chargeSteps,
+  currentSteps,
+  DIAGNOSTIC_STEPS,
+  MAX_EVAL_STEPS,
+  tryChargeAdvice,
+  withStepMeter,
+  type Expr,
+} from "../expr.js";
 import { axisRectangle } from "../geometry/roof-plane.js";
 import { hasClosingSegment, wallHasArc } from "../geometry.js";
 import {
@@ -243,13 +251,26 @@ export function offsetSupport(w: RoofSupport, projection = 0, inside = false, ke
   return offsetRingOutward(w.points, (i) => by(w.segments[i]!.thickness), keep);
 }
 
-/** Reserve a bounded part of the advice budget before trying a list. The nested meter
- * pays for the walk, both polygon checks and the projection out of that reservation.
- * At most 30 trials per plan. A refusal here only omits the ids, never the diagnostic. */
+/** The resolver still has to charge for the refusal after we compose its message. */
+const tryRoofAdvice = (steps: number) =>
+  currentSteps() + steps + DIAGNOSTIC_STEPS <= MAX_EVAL_STEPS && tryChargeAdvice(steps);
+
 function listHint(n: RoofNode, walls: readonly RWall[], overhang: number, verge: number): string {
+  if (walls.length < 2 || !tryRoofAdvice(walls.length)) return "";
+  // Even the last path can lack an id. A named wall has its own repair.
+  let paths = 0;
+  let unnamed = false;
+  for (const w of walls) {
+    if (!openExterior(w) || w.arcs) continue;
+    if (n.wall === undefined && !w._idAuthored) unnamed = true;
+    if (++paths >= 2 && (unnamed || n.wall !== undefined)) break;
+  }
+  if (paths < 2) return "";
+
+  // The nested meter pays for the walk, both polygon checks and the projection
+  // out of the reservation. At most 30 trials per plan.
   let ids = "<id>,<id>,…";
-  // A named wall has its own repair. Only infer ids for an unqualified roof.
-  if (n.wall === undefined && tryChargeAdvice(8192))
+  if (!unnamed && n.wall === undefined && tryRoofAdvice(8192))
     withStepMeter(MAX_EVAL_STEPS - 8192, () => {
       const w = suggestedRing(walls);
       if (!w) return;
@@ -258,7 +279,8 @@ function listHint(n: RoofNode, walls: readonly RWall[], overhang: number, verge:
       const ring = project(w, n, overhang, verge);
       if (ring?.every((p) => Math.max(Math.abs(p.x), Math.abs(p.y)) <= MODEL_RANGE_MM)) ids = w.ids.join(",");
     });
-  return ids;
+  const first = unnamed ? "First add a unique `id=` after `wall` on each unnamed exterior wall and recompile. " : "";
+  return `. ${first}List open exterior walls in order with \`wall (${ids})\` instead`;
 }
 
 const wallName = (w: RWall) => (w._derived ? wallPhraseOf(w) : `"${shortWallId(w.id)}"`);
@@ -270,17 +292,7 @@ function selectRing(n: RoofNode, ctx: ResolveCtx, overhang: number, verge: numbe
     return null;
   };
   const { walls } = ctx;
-  // Only look for a second path on refusal. Do not allocate a candidate list.
-  const list = () => {
-    let paths = 0;
-    if (
-      walls.length < 2 ||
-      !tryChargeAdvice(walls.length) ||
-      !walls.some((w) => openExterior(w) && !w.arcs && ++paths === 2)
-    )
-      return "";
-    return `. List open exterior walls in order with \`wall (${listHint(n, walls, overhang, verge)})\` instead`;
-  };
+  const list = () => listHint(n, walls, overhang, verge);
   if (n.wall !== undefined) {
     noteIdUse("wall", n.wall, n, "wall");
     const named = walls.find((w) => w.id === n.wall);
@@ -306,7 +318,7 @@ function selectRing(n: RoofNode, ctx: ResolveCtx, overhang: number, verge: numbe
   // Prepay the copy, names and join for at most three examples, even on a large plan.
   const why = count
     ? `has ${count} closed \`exterior\` walls` +
-      (tryChargeAdvice(9) ? ` (e.g. ${candidates.slice(0, 3).map(wallName).join(", ")})` : "")
+      (tryRoofAdvice(9) ? ` (e.g. ${candidates.slice(0, 3).map(wallName).join(", ")})` : "")
     : `has no ring to follow — the plan declares no closed \`exterior\` wall${rings.length ? " that stays" : ""}`;
   const how =
     walls.length > 1 || n.verge
