@@ -69,7 +69,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - One exception to the attic ridge rule above applies when a room extends past the outside
   of a wing. With `--overlay headroom`, the ridge can now stop at the inner wall face where
-  closed exterior outlines show a continuous floor up to that wall.
+  closed exterior outlines show a continuous floor up to that wall and the ridge line
+  meets no further standing wall. A room boundary farther inside leaves this cut in place.
 
 ## [1.83.0] - 2026-12-28
 
