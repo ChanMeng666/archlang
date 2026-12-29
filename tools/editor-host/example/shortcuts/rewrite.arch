@@ -1,0 +1,10 @@
+plan "Guest suite" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (6800,0) (6800,4000) (0,4000) close }
+  wall id=divide partition thickness 100 { (3500,0) (3500,4000) }
+  room id=studio at (0,0) size 3500x4000 label "Studio"
+  room id=suite at (3500,0) size 3300x4000 label "Guest" uses bedroom
+  door id=front at (1750,4000) width 900 wall shell swing into studio
+  door id=link at (3500,2000) width 900 wall divide swing into suite
+  window id=light at (5200,0) width 1400 wall shell
+}

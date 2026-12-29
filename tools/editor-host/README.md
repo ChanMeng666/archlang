@@ -78,6 +78,12 @@ agree.
 Switching the host's own language (`--locale`) changes only its state words: the source, the codes,
 the spans and the state are the same in every language.
 
+## When a passing draft drops a requirement
+
+[Compare ten shortcuts](example/shortcuts/README.md) with the original drafts and the commands
+that expose the changes. Each submitted draft passes its own strict check. The examples show
+when the host needs the original plan, locks, profile or brief to tell what was lost.
+
 ## Changing one door's width
 
 `edit.mjs` adds one narrow edit to the same host: set one number, see what it reaches, then cancel,
