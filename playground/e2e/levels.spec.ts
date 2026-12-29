@@ -74,6 +74,35 @@ const stageSvg = (page: Page): Promise<string> => page.locator(".pz-stage svg").
 const downloadAs = (page: Page, format: string): Promise<Download> => downloadFromShare(page, format);
 
 test.describe("storey switcher", () => {
+  test("Facts shows a stair arrival, and asks for a door only on the isolated storey @engines", async ({ page }) => {
+    const src = `plan "Arrivals" {
+  level 1 {
+    room id=a at (0,0) size 5000x5000
+    wall exterior thickness 150 { (0,0) (5000,0) }
+    door id=inlet at (1200,0) width 900 wall exterior
+    stair id=s at (2000,1000) size 1000x3000 dir up
+  }
+  level 2 {
+    room id=b at (0,0) size 5000x5000
+    stair id=s at (2000,1000) size 1000x3000 dir down
+    room id=c at (6000,0) size 2000x2000
+  }
+  level 3 { room id=d at (0,0) size 5000x5000 }
+}`;
+    await gotoEdit(page, await shareHash(src));
+    await page.locator("#tab-facts").click();
+    const graph = page.locator(".ag-wrap");
+    await expect(graph.locator(".ag-door")).toContainText("inlet");
+    await levelButtons(page).nth(1).click();
+    await expect(graph.locator(".ag-card-label")).toHaveText(["b", "c"]);
+    await expect(graph.locator(".ag-card-meta")).toHaveText(["depth 1 · ↔ 1000 mm", "unreachable"]);
+    await expect(graph.locator(".ag-col-h")).toHaveText(["Depth 1", "Unreachable"]);
+    await expect(graph).not.toContainText("No way in");
+    await levelButtons(page).nth(2).click();
+    await expect(graph).toContainText("No way in from outside");
+    await expect(graph.locator(".ag-card")).toHaveCount(0);
+  });
+
   test("switching to level 3 moves the drawing AND the facts under it", async ({ page }) => {
     const problems = watchForProblems(page);
     await page.goto("/");

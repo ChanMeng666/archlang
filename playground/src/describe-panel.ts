@@ -24,7 +24,21 @@ function renderAccessGraph(facts: Facts): string {
   if (access.open_runs_omitted) {
     return `<p class="ag-note">Which rooms are reached is not shown: this storey has too many demolished walls to read.</p>`;
   }
-  if (!access.hasEntrance) {
+  // hasEntrance counts this storey's doors. A stair or lift can still seed depth 1.
+  // Group once so a long chain of doors never rescans every room for each depth.
+  const byDepth = new Map<number, AccessRoomNode[]>();
+  const unreachable: AccessRoomNode[] = [];
+  for (const room of access.rooms) {
+    const depth = room.depthFromEntrance;
+    if (!room.reachable || depth === null) {
+      unreachable.push(room);
+    } else {
+      const group = byDepth.get(depth);
+      if (group) group.push(room);
+      else byDepth.set(depth, [room]);
+    }
+  }
+  if (!access.hasEntrance && byDepth.size === 0) {
     return `<p class="ag-note">No way in from outside — add a <code>door</code> on an exterior wall the street reaches to model reachability.</p>`;
   }
   const labelOf = new Map((facts.rooms ?? []).map((r) => [r.id, r.label ?? r.id]));
@@ -36,23 +50,17 @@ function renderAccessGraph(facts: Facts): string {
     return `<div class="ag-card${un ? " ag-unreachable" : ""}"><div class="ag-card-label">${escapeHtml(label)}</div><div class="ag-card-meta">${escapeHtml(meta)}</div></div>`;
   };
 
-  // Entrance column lists the modeled entrance doors.
-  const doors = access.entrances.length
-    ? access.entrances.map((id) => `<div class="ag-door">⮕ ${escapeHtml(id)}</div>`).join("")
-    : `<div class="ag-door">entrance</div>`;
-  const cols = [`<div class="ag-col"><div class="ag-col-h">Exterior / entrance</div>${doors}</div>`];
+  const cols: string[] = [];
+  if (access.hasEntrance) {
+    const doors = access.entrances.map((id) => `<div class="ag-door">⮕ ${escapeHtml(id)}</div>`).join("");
+    cols.push(`<div class="ag-col"><div class="ag-col-h">Exterior / entrance</div>${doors}</div>`);
+  }
 
-  // One column per reachable depth, in order.
-  const depths = [
-    ...new Set(access.rooms.filter((r) => r.reachable && r.depthFromEntrance != null).map((r) => r.depthFromEntrance!)),
-  ].sort((a, b) => a - b);
-  for (const d of depths) {
-    const rooms = access.rooms.filter((r) => r.reachable && r.depthFromEntrance === d);
+  for (const [d, rooms] of [...byDepth].sort(([a], [b]) => a - b)) {
     cols.push(`<div class="ag-col"><div class="ag-col-h">Depth ${d}</div>${rooms.map(card).join("")}</div>`);
   }
 
   // Trailing column for anything the entrance can't reach.
-  const unreachable = access.rooms.filter((r) => r.reachable === false);
   if (unreachable.length) {
     cols.push(
       `<div class="ag-col"><div class="ag-col-h ag-col-h-bad">Unreachable</div>${unreachable.map(card).join("")}</div>`,
