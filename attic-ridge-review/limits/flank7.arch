@@ -1,0 +1,26 @@
+plan "Row" {
+  units mm
+  level 1 height 2600 {
+    wall id=m exterior thickness 300 { (0,3000) (21000,3000) (21000,11000) (0,11000) close }
+    wall id=w0 exterior thickness 300 { (500,0) (2500,0) (2500,3000) (500,3000) close }
+    roof overhang 100 wall w0 ridge y pitch 30 eaves 2500
+    wall id=w1 exterior thickness 300 { (3500,0) (5500,0) (5500,3000) (3500,3000) close }
+    roof overhang 100 wall w1 ridge y pitch 30 eaves 2500
+    wall id=w2 exterior thickness 300 { (6500,0) (8500,0) (8500,3000) (6500,3000) close }
+    roof overhang 100 wall w2 ridge y pitch 30 eaves 2500
+    wall id=w3 exterior thickness 300 { (9500,0) (11500,0) (11500,3000) (9500,3000) close }
+    roof overhang 100 wall w3 ridge y pitch 30 eaves 2500
+    wall id=w4 exterior thickness 300 { (12500,0) (14500,0) (14500,3000) (12500,3000) close }
+    roof overhang 100 wall w4 ridge y pitch 30 eaves 2500
+    wall id=w5 exterior thickness 300 { (15500,0) (17500,0) (17500,3000) (15500,3000) close }
+    roof overhang 100 wall w5 ridge y pitch 30 eaves 2500
+    wall id=w6 exterior thickness 300 { (18500,0) (20500,0) (20500,3000) (18500,3000) close }
+    roof overhang 100 wall w6 ridge y pitch 30 eaves 2500
+    roof overhang 100 wall m ridge x pitch 40 eaves 2500
+  }
+  level 2 height 4000 {
+    wall exterior thickness 300 { (0,3400) (0,9000) }
+    wall exterior thickness 300 { (21000,3400) (21000,9000) }
+    for i in 0..4998 { wall exterior thickness 20 { (i*25,8000) (i*25,8500) } }
+  }
+}

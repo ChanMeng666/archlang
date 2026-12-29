@@ -24,3 +24,5 @@ RM9.305 and RM9.666. Main at `216242447` and the patch on this branch. Coordinat
 | [cross](cross.arch) | [x=4500, y=4150…5500](cross-before.png) | [x=4500, y=5150…5500](cross-after.png) | An oversized room crosses a loggia. The inside face at 5150 takes precedence. |
 
 All 18 pairs retain identical SVG without the overlay, all other scene nodes, default and selected describe facts, and lint output. The tracked corpus produced no changed drawings.
+
+[Five full-size inputs and measured work](limits/README.md)
