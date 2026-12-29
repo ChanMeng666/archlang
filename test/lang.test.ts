@@ -394,6 +394,14 @@ describe("string-interpolated labels (T2.8)", () => {
     expect(r.label).toBe("Area 9 (3)");
   });
 
+  it("keeps exact integers in labels and str while rounding fractions to three places", () => {
+    for (const n of ["150000000000002", "-150000000000002", "9007199254740991"]) {
+      const src = `plan "P" { let n=${n} room at (0,0) size 1mx1m label "{n} {str(n)} {[n,-0,1.2345]}" }`;
+      expect(compile(src).errors).toEqual([]);
+      expect(elements(src)[0].label).toBe(`${n} ${n} [${n}, 0, 1.235]`);
+    }
+  });
+
   it("a plain label is unchanged (back-compat)", () => {
     expect(rooms(`room at (0,0) size 1000x1000 label "Kitchen"`)[0].label).toBe("Kitchen");
   });
