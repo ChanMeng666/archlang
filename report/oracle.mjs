@@ -47,6 +47,14 @@ export function graph(edges, ids) {
 export function checkExit(e, edges, ids, check) {
   const expected = graph(edges, ids);
   check("exit rooms", e.rooms.length, ids.length);
+  check(
+    "exit doors",
+    e.exits.map((x) => x.door).sort(),
+    edges
+      .filter((e) => e[0] === outside || e[1] === outside)
+      .map((e) => e[2])
+      .sort(),
+  );
   for (const id of ids) {
     const row = e.rooms.find((x) => x.id === id);
     const { hops, must, second } = expected.get(id);

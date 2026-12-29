@@ -21,7 +21,8 @@ const door = (id, x, y, w, k = "door") => `${k} id=${id} at (${x},${y}) width ${
 const box = (type, x, y, w, h) => `${type} at (${x},${y}) size ${w}x${h}`;
 const counts = {},
   examples = {},
-  seen = new Set();
+  seen = new Set(),
+  candidates = [];
 const one = process.argv[2];
 
 function batch(name, n, base, make) {
@@ -45,7 +46,10 @@ function batch(name, n, base, make) {
     const evidence = test(d, ds, check);
     if (one) console.log(src, JSON.stringify({ evidence, problems, diagnostics: ds.map((x) => x.code) }, null, 2));
     stats.plans++;
-    if (problems.length) stats.discrepant++;
+    if (problems.length) {
+      stats.discrepant++;
+      candidates.push([key, ...new Set(problems.map((p) => p.cause))]);
+    }
     for (const cause of new Set(problems.map((p) => p.cause))) {
       stats.byCause[cause] = (stats.byCause[cause] ?? 0) + 1;
       examples[name + " " + cause] ??= { key, first: problems.find((p) => p.cause === cause) };
@@ -593,6 +597,129 @@ function balcony(i) {
     },
   };
 }
+
+// A return via the other flight can reach a room the ground doors don't reach.
+// Removing the upper storey determines which landings actually start a walk.
+function transfer(i) {
+  const w = size() + 1000,
+    h = size() + 3400;
+  const a = choose(800, 900, 1000),
+    b = choose(800, 900, 1000);
+  const f = doorWidth(),
+    z = doorWidth(),
+    r = doorWidth(),
+    t = doorWidth();
+  const lower = [[O, "a", "d", f - 60]];
+  const upper = [];
+  const runs = [box("stair id=s", 1500, 2000, a, 3000), box("stair id=t", w + 1500, 2000, b, 3000)];
+  const lines = [];
+  for (let k = 0; k < 2; k++) {
+    const [left, right] = k ? ["c", "f"] : ["a", "b"];
+    lines.push(
+      `level ${k + 1} "Floor ${k + 1}" {`,
+      ext(2 * w, h),
+      `wall partition thickness 200 { (${w},0) (${w},${h}) }`,
+      room(left, 0, 0, w, h),
+      room(right, w, 0, w, h),
+      ...runs.map((s) => s + (k ? " dir down" : " dir up")),
+    );
+    if (!k) {
+      lines.push(door("d", 0, h - 1000, f));
+      if (i & 1) {
+        lines.push(door("z", 2 * w, h - 1000, z));
+        lower.push([O, "b", "z", z - 60]);
+      }
+      if (i & 2) {
+        lines.push(door("r", w, h - 1000, r));
+        lower.push(["a", "b", "r", r - 60]);
+      }
+    } else {
+      lines.push(box("void", 1500, 2000, a, 3000), box("void", w + 1500, 2000, b, 3000));
+      if (i & 4) {
+        lines.push(door("e", w, 1000, t));
+        upper.push(["c", "f", "e", t - 60]);
+      }
+    }
+    lines.push("}");
+  }
+  const full = [...lower, ["a", "c", "s", a], ["b", "f", "t", b], ...upper];
+  const ground = graph(lower, ["a", "b"]);
+  const starts = [[O, "c", "s", a]];
+  if (ground.get("b").hops !== null) starts.push([O, "f", "t", b]);
+  const upstairs = graph([...upper, ...starts], ["c", "f"]);
+  const all = graph(full, ["a", "b", "c", "f"]);
+  return {
+    src: plan(lines),
+    test(d, ds, check) {
+      checkExit(d.egress, full, [...all.keys()], check);
+      check("no entrance", code(ds, "W_NO_ENTRANCE").length, 0);
+      check("disconnected", code(ds, "W_ROOM_DISCONNECTED").length, 0);
+      check(
+        "unreachable",
+        code(ds, "W_ROOM_UNREACHABLE").length,
+        [...all.values()].filter((x) => x.hops === null).length,
+      );
+      for (const [k, level] of d.levels.entries())
+        for (const node of level.access.rooms) {
+          const { hops, width } = (k ? upstairs : ground).get(node.id);
+          const reachable = all.get(node.id).hops !== null;
+          const depth = reachable ? (hops ?? 1) : null;
+          check(
+            "transfer " + node.id,
+            [node.reachable, node.depthFromEntrance, node.bottleneckClearWidth],
+            [reachable, depth, width],
+          );
+          if (!k && reachable && !hops)
+            check(
+              "return via shaft",
+              level.circulation.unmeasured?.find((x) => x.roomId === node.id)?.reason,
+              "by_shaft_only",
+            );
+        }
+      return { full: Object.fromEntries(all), starts };
+    },
+  };
+}
+
+function doorstep(i) {
+  const w = size(),
+    h = size(),
+    width = doorWidth(),
+    kind = choose("door", "opening");
+  const water = box("outdoor id=p water", 0, h, w, 2000);
+  const deck = box("outdoor id=b deck", w / 2 - 800, h, 1600, 2000);
+  const paints = [[water], [water, deck], [deck, water]][i % 3];
+  const lines = [ext(w, h), room("a", 0, 0, w, h), door("d", w / 2, h, width, kind), ...paints];
+  const g = raster(w, 2400);
+  for (const paint of paints) {
+    if (paint === water) g.rect(0, 0, w, 2000, 0);
+    else g.rect(w / 2 - 800, 0, 1600, 2000, Infinity);
+  }
+  const open = g.flood([[w / 2, 200]])(w / 2, 2200);
+  const clear = width - (kind === "door" ? 60 : 0);
+  const link = open ? [[O, "a", "d", clear]] : [];
+  return {
+    src: plan(lines),
+    test(d, ds, check) {
+      checkExit(d.egress, link, ["a"], check);
+      const e = d.access.edges[0];
+      check(
+        "at water",
+        [
+          e.onto,
+          e.exterior,
+          e.closedGround,
+          d.access.rooms[0].depthFromEntrance,
+          d.circulation?.rooms[0]?.bottleneckClearWidthMm,
+        ],
+        [open ? undefined : "water", open, undefined, open ? 1 : null, open ? clear : undefined],
+      );
+      check("no entrance", code(ds, "W_NO_ENTRANCE").length, open ? 0 : 1);
+      check("disconnected", code(ds, "W_ROOM_DISCONNECTED").length, 0);
+      return { open, clear: open ? clear : 0 };
+    },
+  };
+}
 batch("network", 160, 100, network);
 batch("stairs", 96, 200, stairs);
 batch("threshold", 72, 300, threshold);
@@ -602,18 +729,26 @@ batch("yard", 128, 600, yard);
 batch("fence", 96, 700, (i) => exitSite(i, true));
 batch("gate", 80, 800, (i) => exitSite(i, false));
 batch("balcony", 64, 900, balcony);
+batch("transfer", 64, 1000, transfer);
+batch("doorstep", 60, 1100, doorstep);
 if (one && !seen.size) throw Error("unknown plan " + one);
-if (!one)
+if (!one) {
+  const reviewOnly = candidates.filter(([, ...issues]) => issues.every((x) => x === "review")).map(([id]) => id);
+  const known = candidates.filter(([, ...issues]) => issues.includes("RM9.691")).length;
   console.log(
     JSON.stringify(
       {
         seed,
         counts,
         total: seen.size,
-        discrepant: Object.values(counts).reduce((s, x) => s + x.discrepant, 0),
+        discrepant: candidates.length,
+        confirmed: candidates.length - reviewOnly.length,
+        known,
+        reviewOnly,
         examples,
       },
       null,
       2,
     ),
   );
+}
