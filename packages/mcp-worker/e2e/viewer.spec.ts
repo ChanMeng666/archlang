@@ -205,14 +205,14 @@ test("errors and manual saves wrap in a 320 px card without changing copied text
   };
 
   const prefix = PLAN + "#é  ";
-  const source = prefix + "x".repeat(SOURCE_CAP_BYTES - Buffer.byteLength(prefix));
+  const source = prefix + "x".repeat(SOURCE_CAP_BYTES - Buffer.byteLength(prefix) - 1) + "\n";
   expect((await h.show({ source })).ok).toBe(true);
   await h.viewer.getByRole("button", { name: "Show .arch original to save by hand" }).click();
   await expectWrapped(h.viewer.locator("#manual-text"), source);
   expect(await selected(h)).toBe(source);
 
   // Both the JSON hash and the unknown statement in the diagnostic are unbroken tokens.
-  const bad = `plan "D" { ${"x".repeat(80)} }`;
+  const bad = `plan "D" { ${"x".repeat(80)} }\n`;
   const result = await h.show({ source: bad });
   expect(result.ok).toBe(false);
   await expectWrapped(h.viewer.locator("#fallback"), JSON.stringify(result, null, 2));
