@@ -126,8 +126,15 @@ export function hasImport(text: string): boolean {
 }
 
 /** Source opens on LF text even when a shared drawing was made from CRLF. */
-export const sameSource = (drawn: string, text: string): boolean =>
-  drawn === text || drawn.replace(/\r\n?/g, "\n") === text;
+const editorText = (src: string) => src.replace(/\r\n?/g, "\n");
+
+export const sameSource = (drawn: string, text: string): boolean => drawn === text || editorText(drawn) === text;
+
+/** Pass the editor both the expected document and its range. It still rejects intervening edits. */
+export function editorSelection(src: string, span: [number, number]) {
+  const text = editorText(src);
+  return { text, span: src === text ? span : editorRange(src, span) };
+}
 
 /**
  * `span`, an index into `src`, as an index into `text`, the editor's own document: the same span
@@ -138,11 +145,14 @@ export const sameSource = (drawn: string, text: string): boolean =>
 export function spanInText(span: string, src: string, text: string): string | null {
   if (src === text) return span;
   if (!sameSource(src, text)) return null;
+  return editorRange(src, spanRange(span)).join(":");
+}
+
+function editorRange(src: string, [start, end]: [number, number]): [number, number] {
   const at = (n: number) => {
     let crlf = 0;
     for (let i = src.indexOf("\r\n"); i !== -1 && i < n; i = src.indexOf("\r\n", i + 2)) crlf++;
     return n - crlf;
   };
-  const [start, end] = spanRange(span);
-  return `${at(start)}:${at(end)}`;
+  return [at(start), at(end)];
 }

@@ -2434,6 +2434,21 @@ test.describe("startup chunks", () => {
 
 test.describe("3D inspection", () => {
   test.use({ reducedMotion: "reduce" });
+  test("Show source selects the room in an unopened CRLF link", async ({ page }) => {
+    const room = "room id=a at (0,0) size 3000x2000";
+    const src = `plan "J" {\r\n  wall exterior thickness 150 { (0,0) (3000,0) }\r\n  ${room}\r\n}`;
+    await page.goto(`/${await shareHash(src)}&3d`);
+    await waitFor3d(page);
+    await expect(page.locator(".cm-content")).toHaveCount(0);
+    await page.locator(".inspect-launch").click();
+    const dock = page.locator(".inspect-dock");
+    await dock.getByLabel("Inspect an element").selectOption({ label: "L1 · Room · a" });
+    await dock.getByRole("button", { name: "Show source" }).click();
+    await expect(page.locator(".cm-content")).toBeFocused();
+    await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe(room);
+    await expect(page.locator(".cm-activeLine")).toHaveText(room);
+  });
+
   test("selects a room in the viewport, locates the source both ways and resets a cut", async ({ page }) => {
     await page.goto(`/${await shareHash(SIMPLE_PLAN)}&3d`);
     await waitFor3d(page);

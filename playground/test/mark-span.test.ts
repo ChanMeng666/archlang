@@ -10,6 +10,7 @@ import {
   type CaretLine,
   codeOf,
   commentStart,
+  editorSelection,
   hasImport,
   spanAtCaret,
   spanInText,
@@ -250,6 +251,16 @@ describe("hasImport and codeOf: code as the lexer reads it", () => {
 });
 
 describe("spanInText: a span of the drawn text, in the editor's positions", () => {
+  it("opens 3D selections in the LF document, counting CRLF before and inside a span", () => {
+    const room = "room id=a at (0,0) size 3000x2000";
+    const lf = `plan "J" {\n  wall exterior thickness 150 { (0,0) (3000,0) }\n  ${room}\n}`;
+    const crlf = lf.replaceAll("\n", "\r\n");
+    expect(editorSelection(crlf, [64, 97])).toEqual({ text: lf, span: [62, 95] });
+    expect(editorSelection(lf, [62, 95])).toEqual({ text: lf, span: [62, 95] });
+    const mixed = "家🏠\r\nwall\r\n{}\r";
+    expect(editorSelection(mixed, [5, 13])).toEqual({ text: "家🏠\nwall\n{}\n", span: [4, 11] });
+  });
+
   // A `#z=` link keeps `\r\n`; CodeMirror holds every line break as `\n`.
   const CRLF = PLAN.replace(/\n/g, "\r\n");
   const LF = CRLF.replace(/\r\n?/g, "\n");

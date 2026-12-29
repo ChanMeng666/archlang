@@ -4,6 +4,7 @@ import type { Inspection, Sample, Section, ViewControl } from "@chanmeng666/arch
 import { atSource, bounds, type Catalogue, distance, type Element3d, mm, type Span } from "./inspect-data.js";
 import type { Finding } from "./inspect-checks.js";
 import { inspectOverlay } from "./inspect-overlay.js";
+import { editorSelection } from "./mark-span.js";
 import { closePanel, openPanel, shutPanel, swapPanelBody } from "./panel-motion.js";
 import { proseHtml } from "./prose.js";
 import { icon, iconButton } from "./stage3d.js";
@@ -226,7 +227,9 @@ export function inspectionDock(
     });
   }
   function source(span: Span) {
-    if (binding) links.source(binding.source, span);
+    if (!binding) return;
+    const selection = editorSelection(binding.source, span);
+    links.source(selection.text, selection.span);
   }
   function fill() {
     if (!data || !active) return;
