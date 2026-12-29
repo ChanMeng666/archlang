@@ -213,13 +213,32 @@ for (const el of fadeViews) {
       if (e.target === el) el.classList.remove("pg-fade-in");
     });
 }
-for (const tab of tabs) {
+for (const [i, tab] of tabs.entries()) {
+  tab.tabIndex = tab.classList.contains("active") ? 0 : -1;
+  tab.addEventListener("keydown", (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const next =
+      e.key === "ArrowRight"
+        ? tabs[(i + 1) % tabs.length]
+        : e.key === "ArrowLeft"
+          ? tabs.at(i - 1)
+          : e.key === "Home"
+            ? tabs[0]
+            : e.key === "End"
+              ? tabs.at(-1)
+              : undefined;
+    if (!next) return;
+    e.preventDefault();
+    next.click();
+    next.focus();
+  });
   tab.addEventListener("click", () => {
     const from = activeTab();
     for (const t of tabs) {
       const on = t === tab;
       t.classList.toggle("active", on);
       t.setAttribute("aria-selected", String(on));
+      t.tabIndex = on ? 0 : -1;
     }
     for (const [name, el] of Object.entries(views)) el.classList.toggle("active", name === tab.dataset.tab);
     fadeIn(from !== tab.dataset.tab ? views[tab.dataset.tab ?? ""] : undefined, from);

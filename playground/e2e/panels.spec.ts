@@ -93,6 +93,40 @@ test.describe("one view switch (PG-D3)", () => {
     await expect(page.locator("#status")).not.toHaveClass(/\bshow\b/);
   });
 
+  test("output tabs have one tab stop and follow Left, Right, Home and End @engines", async ({ page }) => {
+    await gotoEdit(page, await shareHash(SIMPLE_PLAN));
+    const group = page.getByRole("tablist", { name: "Output view" });
+    const tabs = group.getByRole("tab");
+    const selected = async (index: number) => {
+      await expect(tabs.nth(index)).toBeFocused();
+      await expect(tabs.nth(index)).toHaveAttribute("aria-selected", "true");
+      await expect(group.locator('[aria-selected="true"]')).toHaveCount(1);
+      expect(await tabs.evaluateAll((els) => els.map((el) => (el as HTMLElement).tabIndex))).toEqual(
+        [0, 1, 2, 3].map((i) => (i === index ? 0 : -1)),
+      );
+    };
+    await tabs.first().focus();
+    await selected(0);
+    await page.keyboard.press("ArrowRight");
+    await selected(1);
+    await expect(page.locator("#preview3d")).toHaveClass(/\bactive\b/);
+    await page.keyboard.press("End");
+    await selected(3);
+    await page.keyboard.press("ArrowRight");
+    await selected(0);
+    await page.keyboard.press("ArrowLeft");
+    await selected(3);
+    await page.keyboard.press("ArrowLeft");
+    await selected(2);
+    await page.keyboard.press("Home");
+    await selected(0);
+    await page.keyboard.press("Tab");
+    await expect(group.locator(":focus")).toHaveCount(0);
+    await tabs.nth(2).click();
+    await expect(tabs.nth(2)).toHaveJSProperty("tabIndex", 0);
+    await expect(tabs.first()).toHaveJSProperty("tabIndex", -1);
+  });
+
   test("neither Share nor More opens an output tab: the Panels group is gone", async ({ page }) => {
     await page.goto("/");
     await waitForPlan(page);
