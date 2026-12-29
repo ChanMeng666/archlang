@@ -50,7 +50,7 @@ import type { PlanNode, TitleNode } from "./ast.js";
 import type { AnalyzeOptions } from "./analyze.js";
 import { titleRows } from "./chrome-layout.js";
 import { titleRowFits, titleValueFits } from "./title-fit.js";
-import type { Span } from "./diagnostics.js";
+import { sourceLineAt, type Span } from "./diagnostics.js";
 import { escapeStr } from "./expr-source.js";
 import { withStepMeter } from "./expr.js";
 import { Data } from "./fix-apply.js";
@@ -526,7 +526,8 @@ interface Extras {
  * other escaped character literally, so JSON's tab and unicode escapes do not round-trip.
  */
 function stringLiteral(s: string): string | null {
-  const text = `"${escapeStr(s)}"`;
+  // In a CR-only file a literal CR needs a backslash to stay inside the string.
+  const text = `"${escapeStr(s).replaceAll("\r", "\\\r")}"`;
   const { tokens, errors } = lex(text);
   const [tok, end] = tokens;
   return errors.length === 0 && tok?.type === "string" && tok.value === s && end?.type === "eof" ? text : null;
@@ -1155,6 +1156,11 @@ const BLANK = /^[ \t]*$/;
 /** Nothing but indentation and, perhaps, a line comment. */
 const BLANK_OR_COMMENT = /^[ \t]*(#.*)?$/;
 
+/** An inline statement or brace keeps all its blanks. Supply only missing indentation. */
+function padBefore(indent: string, blanks: string): string {
+  return indent.endsWith(blanks) ? indent.slice(0, indent.length - blanks.length) : "";
+}
+
 /**
  * The inserts and replacements of one stage, recorded against the ORIGINAL source.
  *
@@ -1173,16 +1179,15 @@ class Edits {
   private readonly spliced: Array<[start: number, end: number, bytes: string]> = [];
   private readonly settings: string[] = [];
   private title: string | null = null;
-  private readonly eol: string;
   /** The indentation of the plan's own line, which its closing brace shares. */
   private readonly outer: string;
   private readonly indent: string;
   /**
    * Where the settings go: after a line (the leading settings, or the brace line when
-   * nothing but a comment follows the brace), or `beside` the brace — then they replace the
-   * blanks between it and whatever shares its line, and push that down a line.
+   * nothing but a comment follows the brace), or beside the brace, pushing the rest of
+   * that line down with its original blanks.
    */
-  private readonly header: { at: number; end: number; beside: boolean };
+  private readonly header: { at: number; eol: string; beside?: string };
   /** The closing brace: its offset, and where the blanks before it on its line begin. */
   private readonly closing: { at: number; blanks: number; alone: boolean } | null;
 
@@ -1190,12 +1195,12 @@ class Edits {
     private readonly source: string,
     private readonly plan: PlanNode,
   ) {
-    this.eol = source.includes("\r\n") ? "\r\n" : "\n";
     const toks = lex(source).tokens;
     const open = toks.findIndex((t) => t.type === "lcurly" && t.end === plan.bodyStart);
     const body = toks.slice(open + 1);
     const brace = plan.bodyStart!;
-    this.outer = /^[ \t]*/.exec(source.slice(this.lineStart(brace)))![0];
+    const opening = sourceLineAt(source, brace);
+    this.outer = /^[ \t]*/.exec(source.slice(opening.start, brace))![0];
 
     // The leading run of settings (it may begin on the brace's own line), the first
     // statement that starts a line (the body's indentation), and the closing brace.
@@ -1227,14 +1232,14 @@ class Edits {
     this.indent = indent ?? `${this.outer}  `;
     // A run that ends on the closing brace's own line has no line end of its own.
     if (last && close && close.line === last.line) last = null;
-    const rest = source.slice(brace, this.lineEnd(brace));
-    if (last) this.header = { at: this.lineEnd(last.end), end: this.lineEnd(last.end), beside: false };
-    else if (BLANK_OR_COMMENT.test(rest))
-      this.header = { at: this.lineEnd(brace), end: this.lineEnd(brace), beside: false };
-    else this.header = { at: brace, end: brace + (rest.length - rest.trimStart().length), beside: true };
+    const rest = source.slice(brace, opening.end);
+    if (last || BLANK_OR_COMMENT.test(rest)) {
+      const line = last ? sourceLineAt(source, last.end) : opening;
+      this.header = { at: line.end, eol: line.after };
+    } else this.header = { at: brace, eol: opening.before, beside: /^[ \t]*/.exec(rest)![0] };
     if (!close) this.closing = null;
     else {
-      const before = source.slice(this.lineStart(close.start), close.start);
+      const before = source.slice(sourceLineAt(source, close.start).start, close.start);
       this.closing = {
         at: close.start,
         blanks: close.start - (before.length - before.trimEnd().length),
@@ -1245,25 +1250,27 @@ class Edits {
 
   /** Apply the recorded edits and return the new source. */
   render(): string {
-    const { eol, indent, outer, header, closing } = this;
+    const { indent, outer, header, closing } = this;
+    const { at, eol, beside } = header;
     const ops = [...this.spliced];
     const settings = this.settings.map((t) => `${eol}${indent}${t}`).join("");
     const title = this.title;
     if (closing && this.emptyBody()) {
       // `{}` / `{ }`: one edit lays the body out — settings, title, then the brace.
-      if (settings !== "" || title !== null)
-        ops.push([
-          header.at,
-          closing.at,
-          `${settings}${title !== null ? `${eol}${indent}${title}` : ""}${eol}${outer}`,
-        ]);
+      if (settings !== "" || title !== null) {
+        const pad = padBefore(outer, this.source.slice(at, closing.at));
+        ops.push([at, at, `${settings}${title !== null ? `${eol}${indent}${title}` : ""}${eol}${pad}`]);
+      }
     } else {
-      // Beside the brace the settings replace the blanks and push the rest down a line.
-      if (settings !== "") ops.push([header.at, header.end, header.beside ? `${settings}${eol}${indent}` : settings]);
+      if (settings !== "")
+        ops.push([at, at, beside === undefined ? settings : `${settings}${eol}${padBefore(indent, beside)}`]);
       if (title !== null && closing) {
-        const start = this.lineStart(closing.at);
-        if (closing.alone) ops.push([start, start, `${indent}${title}${eol}`]);
-        else ops.push([closing.blanks, closing.at, `${eol}${indent}${title}${eol}${outer}`]);
+        const { start, before } = sourceLineAt(this.source, closing.at);
+        if (closing.alone) ops.push([start, start, `${indent}${title}${before}`]);
+        else {
+          const pad = padBefore(outer, this.source.slice(closing.blanks, closing.at));
+          ops.push([closing.blanks, closing.blanks, `${before}${indent}${title}${before}${pad}`]);
+        }
       }
     }
     this.ops = ops;
@@ -1315,9 +1322,10 @@ class Edits {
   /** `paper` reads as the line above the `scale` it makes operative. */
   addPaper(text: string, reason: string): void {
     const s = this.plan.scaleSpan;
-    if (s && BLANK.test(this.source.slice(this.lineStart(s.start), s.start))) {
-      const at = this.lineStart(s.start);
-      this.spliced.push([at, at, `${this.source.slice(at, s.start)}${text}${this.eol}`]);
+    const line = s && sourceLineAt(this.source, s.start);
+    if (s && line && BLANK.test(this.source.slice(line.start, s.start))) {
+      const at = line.start;
+      this.spliced.push([at, at, `${this.source.slice(at, s.start)}${text}${line.before}`]);
       this.added("paper", at, text, reason);
       return;
     }
@@ -1327,13 +1335,14 @@ class Edits {
   /** `scale` reads as the line below its `paper`. */
   addScale(text: string, reason: string): void {
     const p = this.plan.paperSpan;
-    if (p && BLANK_OR_COMMENT.test(this.source.slice(p.end, this.lineEnd(p.end)))) {
-      const lead = this.source.slice(this.lineStart(p.start), p.start);
-      const at = this.lineEnd(p.end);
+    const line = p && sourceLineAt(this.source, p.end);
+    if (p && line && BLANK_OR_COMMENT.test(this.source.slice(p.end, line.end))) {
+      const lead = this.source.slice(sourceLineAt(this.source, p.start).start, p.start);
+      const at = line.end;
       // `paper` is the last leading setting: the settings block starts at this same
       // offset, so `scale` goes in at its head rather than racing it for the position.
-      if (!this.header.beside && at === this.header.at) this.settings.unshift(text);
-      else this.spliced.push([at, at, `${this.eol}${BLANK.test(lead) ? lead : this.indent}${text}`]);
+      if (this.header.beside === undefined && at === this.header.at) this.settings.unshift(text);
+      else this.spliced.push([at, at, `${line.after}${BLANK.test(lead) ? lead : this.indent}${text}`]);
       this.added("scale", at, text, reason);
       return;
     }
@@ -1357,18 +1366,9 @@ class Edits {
     this.changes.push({ stage: "sheet", kind: "added", statement, text, span: { start: at, end: at }, reason });
   }
 
-  private lineStart(at: number): number {
-    return this.source.lastIndexOf("\n", at - 1) + 1;
-  }
-  /** The offset of the line's end, before its `\n` or `\r\n`. */
-  private lineEnd(at: number): number {
-    const i = this.source.indexOf("\n", at);
-    if (i < 0) return this.source.length;
-    return i > 0 && this.source[i - 1] === "\r" ? i - 1 : i;
-  }
   /** The indentation of the line `at` is on, when `at` is its first non-blank. */
   private indentAt(at: number): string {
-    const lead = this.source.slice(this.lineStart(at), at);
+    const lead = this.source.slice(sourceLineAt(this.source, at).start, at);
     return BLANK.test(lead) ? lead : "  ";
   }
 }
