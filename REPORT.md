@@ -4,7 +4,43 @@ Read-only investigation on `10a7d3bc9083014d91edd401111dfebcfe036de6` with Node 
 
 ## Deduplication
 
-I checked [cards.md](docs/plans/product-roadmap/cards.md) at the base revision. I group symptoms by cause and use P1 for unsafe unattended edits or incorrect geometry, P2 for blocked workflows or inconsistent results and P3 for reporting only. AF116/AF117 describe measurement and paste-back audits, not individual defects. RM9.739 (output-directory relocation), RM9.744 (while comments and mixed line endings), RM9.750 (invalid UTF-8) and RM9.752 (partial wall coverage) are excluded as existing work.
+I checked [cards.md](docs/plans/product-roadmap/cards.md) at the base revision. I group symptoms by cause and use P1 for unsafe unattended edits or incorrect geometry, P2 for blocked workflows or inconsistent results and P3 for reporting only. AF116/AF117 describe measurement and paste-back audits. RM9.739 (output-directory relocation), RM9.744 (while comments and mixed line endings), RM9.750 (invalid UTF-8) and RM9.752 (partial wall coverage) are excluded as existing work.
+
+## Results
+
+**5,600 generated plans, 1,680 affected** by at least one confirmed discrepancy. These are deliberately selected fault families with randomized geometry, placements and source forms. This fraction does not estimate incidence on user drawings. Reduced examples and repeat runs are outside the denominator. A plan and its imports count once. Every input had a diagnostic.
+
+| Check | Affected plans | First replay id |
+| --- | ---: | ---: |
+| F1, invalid attachment hides low wall | 82 | 0 |
+| F1, spurious reduction of a valid head | 140 | 1 |
+| F2, arc activates invalid sliding door | 140 | 15 |
+| F3, dimension loses a comment | 140 | 38 |
+| R1, unreported swing obstruction | 114 | 24 |
+| S1, suggested head too high | 140 | 30 |
+| S2, ambiguous suggested wall | 140 | 31 |
+| C1, valid import reported as unresolved | 467 | 20 |
+| C2, repair preview differs from file | 378 | 33 |
+
+The first four rows cover **502** plans with unsafe machine edits. Of these, **222** acquired another error code. The 87 order discrepancies below are a subset of F1. C1 overlaps other rows. The core union is 1,302. C2 adds 378 separate plans. F4, F5, C3 and C4 are additional focused checks outside this count.
+
+### Reproduction and scope
+
+```sh
+node --import tsx report/all.mjs
+node report/sweep.mjs 41
+node --import tsx report/disk.mjs 33
+node report/cases.mjs
+node report/cli.mjs
+```
+
+- [Generator](report/generate.mjs) uses seed `0x41a7d35b` and independent integer streams by id, 40 families × 140 rows. There were 2,730 direct plans, 859 local calls, 983 single placements, 140 double placements and 888 imported components. Inputs include loops, numbered storeys, rotations, mirrors, negative offsets, non-ASCII headers and three line endings.
+- [Core](report/sweep.mjs) checked **5,213** individual machine offers on **4,333** plans from all **25** machine-fixable codes in `src/fixable-codes.ts`, including the CLI's proven while rewrite. Each gets a fresh compile and lint of its result. **737** imported offers were first refused on the caller, then applied to their named in-memory source and rechecked through the caller. All outputs matched independent right-to-left splices. The script compares comment multisets and, for 2,386 resolvable pairs, selected physical fields of other element kinds. It cannot prove preservation of every semantic property within a rewritten statement.
+- Diagnosis matching uses multiplicity by code, file and level, splitting the two door-kind clauses by message. No target survived by that measure. A different error with the same key can escape a count check. The sweep used default applicability throughout.
+- **643** multi-offer sets ran in original, reverse and cyclic order. The **140** order-dependent batches all reported overlaps. **407** unskipped sets with distinct diagnostic keys also ran forward and backward with freshly obtained edits after each step. **87** diverged silently, all F1. For the other 53 tall-wall cases without a position offer, the script independently puts the door at length minus half-width and checks that the head fits.
+- **4,340** candidates on **1,260** plans were pasted individually at the supplied level offset or the final plan brace, using the file's line endings. The script rechecks the advertised code and errors. An error that disables lint is a failed paste.
+- **6,350** calls to `repair` on the 5,600 inputs. All **750** changed plans stabilized on the very next call. **60** calls gave explicit cycle or non-settling notices. No external oscillation, new compile error, or single-storey move-log mismatch was seen. The residue check covers wall/fixture, furniture overlap, swing and doorway warnings when `unresolved` is empty. The CLI import limitation is counted only on inputs independently resolved with their dependencies.
+- [Disk](report/disk.mjs) invokes `runCli` with real files in a fresh scratch directory. **3,650** default fix writes, including 113 multi-pass results and **245** writes still containing errors. Those errors were reported. All preview hashes, reported diffs and statuses agreed with the write run. No dependency changed. Repair wrote **3,220** outputs and declined **2,380**, leaving a sentinel destination intact every time. Of 750 changed files, 378 differed from the JSON text only in line endings. [Focused CLI checks](report/cli.mjs) also exercise the built executable and independent patch application.
 
 ## Confirmed findings
 
@@ -57,6 +93,47 @@ offset 500
 `W_DIM_INSIDE` → `dim (4000, 0)->(0, 0) offset 500`, `ok:true, passes:1, unresolved:[]`. The only comment is gone. [The specified edit](docs/error-codes.md#w_dim_inside) is “Swap the two endpoints”. It should preserve that one comment or decline automatic application. `src/elements/dim.ts::emitSwapped` and `src/lint-fix-producers.ts::dimSwapFix` reprint a whole statement.
 
 The script also exercises the same loss with `height # keep` followed by `0` on the next line (entire clause deleted), and on the straight wall from F1 without its height. A comment immediately before the value disappears from `head 4500` → `head 3000`, `on w at 5100` → `on w at 3550` and `slide right` → `slide left`. See `src/datum.ts::heightRangeDiagnostic/resolveOpeningHeights`, `src/attach.ts::attachPosFix`, `src/lint-fix-producers.ts::pocketRunFix`. Counted once. Related to RM9.744's general comment-preservation check, outside its named while/refactor/reroll examples. RM9.525 covered fmt/repair.
+
+### R1 · P1 · Repair says there is nothing to repair when the table blocks the door
+
+Run `node report/cases.mjs` (R1), or `arch lint p.arch --json`, `arch repair p.arch --json` and `arch repair p.arch`. Add `grid 50` immediately after the opening brace for the control.
+
+```arch
+plan "P" {
+wall exterior thickness 200 { (0,0) (4000,0) }
+door at (2000,0) width 1000 hinge left swing in
+furniture table at (1100,600) size 500x500
+}
+```
+
+Both inputs have exactly `W_SWING_OBSTRUCTED`. Without a grid, repair returns `changed:false, changes:[], unresolved:[]`, prints `(no changes — nothing to repair)`, and the warning remains. With the grid, `moved table#1 (1100,600) → (950,600) — moved out of a door's swing`. Lint is then clean.
+
+The hinge is at (1500,0). The table covers x = 1100…1600 at y = 600, so the open leaf meets it 600 mm along its 1000 mm radius. Every original number is already a multiple of 50. Expect a move or an explicit unresolved note. [The catalog](docs/error-codes.md#w_swing_obstructed) directs the author to “move the obstruction (`archlang repair`)”. `src/repair.ts::computeSwingPush` returns null for an absent grid even on a hit. `nextFix` treats that as clear, and `src/cli/commands-author.ts::cmdRepair` prints the all-clear. No matching card found. RM9.496 dealt with near misses, RM9.552 with door changes. This is actual contact.
+
+### F4 · P2 · A room-use insertion joins the next statement
+
+Run `node report/cases.mjs` (F4). There is deliberately no space between the closing quote and `column`.
+
+```arch
+plan "P" {
+room at (0,0) size 4000x3000 label "Foyer"column at (5000,0) size 200x200
+}
+```
+
+Compile has zero errors. `W_ALIAS_MATCH` offers `" uses entry"`. Applied alone it produces `uses entrycolumn` and `E_PARSE`. CLI fix rolls back (`passes:0, unresolved:["W_ALIAS_MATCH"]`). Expect two tokens, `entry column`, preserving the separate column. [The catalog](docs/error-codes.md#w_alias_match) says “This pins the classification without changing the room's `describe()` type.” `src/lint/rules/alias-match.ts::aliasMatch.check` inserts at the end of the room with only a leading separator. No matching card found. RM9.538 concerns shared statements.
+
+### F5 · P2 · A machine head edit emits a forbidden numeric literal
+
+Run `node report/cases.mjs` (F5).
+
+```arch
+plan "P" {
+height 0.0000001
+door at (0,0) width 800 head 1
+}
+```
+
+`E_OPENING_ABOVE_WALL` offers `head 1e-7`. Applying it introduces `E_NUMBER_EXPONENT` and `E_HEIGHT_RANGE`. CLI fix rolls back with `passes:0`. Expect `head 0.0000001` or no machine fix. This is a numerical boundary case. [The accepted height range](docs/error-codes.md#e_height_range) is (0, 100 m] and [the lexical rule](docs/error-codes.md#e_number_exponent) says “the language reads no exponent form”. `src/datum.ts::resolveOpeningHeights` interpolates a JavaScript number directly. `src/lexer.ts::lex` rejects its exponent notation. No matching card found.
 
 ### S1 · P2 · Suggested openings exceed the wall height
 
@@ -138,3 +215,22 @@ Use C3's input with `arch fix - --json < p.arch` (`node report/cli.mjs`). The on
 ## Reported conflict, excluded from failures
 
 `node report/cases.mjs` (Tie) uses F2 with a straight wall and `door sliding on w at 50% width 900 hinge left swing in`. Both `E_DOOR_KIND_CLAUSE` edits replace the same span. One batch leaves `swing in`, reversing it leaves `hinge left`. Each explicitly skips one with `overlaps an earlier fix`. CLI fix clears both in two passes. This satisfies the requested explicit-conflict exception. [ADR 0011 §3](docs/adr/0011-machine-applicable-fixes.md) says “deterministic regardless of suggestion order”, broader than the tie rule documented in `src/fix-apply.ts::applyFixes`.
+
+## Unconfirmed as product defects, excluded from totals
+
+### U1 · P3 if forbidden · A spelling edit exposes a pre-existing duplicate
+
+`node report/cases.mjs` (U1, `arch fix - --dry-run --json`).
+
+```arch
+plan "P" {
+room id=a at (0,0) size 4000x3000 uses bedrom
+room id=a at (4000,0) size 4000x3000
+}
+```
+
+`E_PARSE` → `bedroom` → `E_DUP_ID`, exit 2, one accepted pass. There were already two declarations of `a`. The strict new-code rule would reject this, but [ADR 0011 §4](docs/adr/0011-machine-applicable-fixes.md) allows one fix to expose another issue. `src/fix-producers.ts::spellingFix`, `src/cli/commands-author.ts::cmdFix`. No matching card found.
+
+### U2 · P3 if joint use is intended · Two independent suggestions share a centre
+
+Run `node report/cases.mjs` (U2). Use S1 with the wall's `height 1900` removed. Both first choices compile and clear their individual targets. Together, in either order, they give `W_OPENING_OVERLAP`. The 900 mm door spans 1550…2450 and the 1200 mm window spans 1400…2600. A jointly safe set would need distinct positions. `src/suggest.ts::suggestStorey/blockedRuns` considers existing openings. The CLI promises advisory candidates and never promises joint use. No matching card found.
