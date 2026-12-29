@@ -211,8 +211,6 @@ export function cmdRepair(args: Args, io: CliIo): number {
     const outputDir = fileOutput ? baseDirOf(io, target) : inputDir;
     const world = writeBackWorld(io, args, input, read);
     const errors = compile(r.source, { world, noCache: true }).diagnostics.filter((d) => d.severity === "error");
-    const stop = world.checkImports();
-    if (stop !== undefined) return stop;
     if (errors.length) {
       if (!fileOutput) io.stdout.write(source);
       if (!args.quiet) {
@@ -231,6 +229,8 @@ export function cmdRepair(args: Args, io: CliIo): number {
       }
       return EXIT.USER;
     }
+    const stop = world.checkImports();
+    if (stop !== undefined) return stop;
     if (fileOutput) {
       const w = writeBack({ io, args, read, target, bytes: r.source });
       if ("code" in w) return w.code;
@@ -395,11 +395,18 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   // A fix can introduce a new import (e.g. correcting `impor`). Pair the reads
   // of the accepted text only, including for a preview, before any backup.
   let finalDiags = lastDiags;
+  let brokenImport = false;
   if (current !== source) {
     const output = writeBackWorld(io, args, input, read);
     const compiled = compile(current, { noCache: true, world: output });
-    const stop = output.checkImports();
-    if (stop !== undefined) return stop;
+    // fix can normally write partial progress. A broken import prevents
+    // verifying a move, but still belongs in fix's own unresolved list.
+    brokenImport =
+      output.relocating && compiled.diagnostics.some((d) => d.severity === "error" && d.code?.startsWith("E_IMPORT_"));
+    if (!brokenImport) {
+      const stop = output.checkImports();
+      if (stop !== undefined) return stop;
+    }
     finalDiags = diagsOf(current, compiled);
   }
   const unfixedWarnings = applied.length
@@ -416,7 +423,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   // writes). Stdin input with no `-o` streams to stdout.
   const target = args.o ?? (input === "-" ? "-" : input);
   const changed = current !== source;
-  const wrote = changed && !args.dryRun;
+  const wrote = changed && !brokenImport && !args.dryRun;
   // The exact bytes the write would produce, as a patch — the preview an agent needs to
   // decide whether to accept an in-place rewrite. Empty when nothing changed.
   const diff = changed
@@ -496,8 +503,6 @@ function fixRefactor(
     request.kind === "relative-room"
       ? relativeRoom(source, request.name, { world }, sha256Hex(source) === read.hash)
       : refactor(source, request, { world });
-  const stop = world.checkImports();
-  if (stop !== undefined) return stop;
   const label = args.refactor ?? "";
 
   if (!r.ok) {
@@ -532,6 +537,8 @@ function fixRefactor(
     return EXIT.USER;
   }
 
+  const stop = world.checkImports();
+  if (stop !== undefined) return stop;
   // With JSON on stdout and no file target the caller receives only the diff.
   const wrote = !args.dryRun && !(r.kind === "relative-room" && target === "-" && args.json);
   const from = `a/${input === "-" ? "stdin" : input}`;
@@ -633,9 +640,11 @@ export function cmdFinish(args: Args, io: CliIo): number {
 
   const world = writeBackWorld(io, args, input, read);
   const errors = compile(source, { noCache: true, world }).diagnostics.filter((d) => d.severity === "error");
-  const stop = world.checkImports();
-  if (stop !== undefined) return stop;
   const ok = errors.length === 0;
+  if (ok) {
+    const stop = world.checkImports();
+    if (stop !== undefined) return stop;
+  }
   const r = finish(source, { world, ...(only ? { only } : {}), ...(args.reissue ? { reissue: true } : {}) });
 
   const target = args.o ?? (input === "-" ? "-" : input);

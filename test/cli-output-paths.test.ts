@@ -609,4 +609,45 @@ describe("source imports after -o moves the entry file (RM9.739)", () => {
     expect(module?.stat.dev).toBe(dev);
     expect(module?.stat.ino).toBe(ino);
   });
+
+  it.each([
+    ["finish", [], undefined],
+    ["transform", ["--scale", "2"], "parent"],
+    ["fix", ["--refactor", "inline-let:W"], "before"],
+  ] as const)("keeps %s source diagnostics when a later input import is missing", async (name, flags, side) => {
+    const cwd = project(entry.replace("place c", 'import "missing.arch" as d\nplace c'));
+    const r = await runArch([name, "main.arch", ...flags, "-o", target, "--json"], { cwd });
+    expect(r.status).toBe(2);
+    const report = JSON.parse(r.stdout);
+    expect(report).toMatchObject({ ok: false, wrote: false, error_kind: "source" });
+    expect(report.reason).not.toBe("import-changed");
+    expect(report.side).toBe(side);
+    expect(report.diagnostics).toContainEqual(expect.objectContaining({ code: "E_IMPORT_NOT_FOUND" }));
+    expect(existsSync(join(cwd, target))).toBe(false);
+  });
+
+  it("leaves a missing input module to repair and fix", async () => {
+    const cwd = project(entry.replace("a.arch", "missing.arch"));
+    const repair = await runArch(["repair", "main.arch", "-o", target], { cwd });
+    expect(repair.status).toBe(2);
+    expect(repair.stderr).toContain("the input does not compile: E_IMPORT_NOT_FOUND");
+    expect(repair.stderr).not.toContain("copy the imported files");
+    const fix = await runArch(["fix", "main.arch", "-o", target, "--json"], { cwd });
+    expect(fix.status).toBe(2);
+    expect(JSON.parse(fix.stdout)).toMatchObject({
+      error_kind: "source",
+      wrote: false,
+      unresolved: expect.arrayContaining(["E_IMPORT_NOT_FOUND"]),
+    });
+    writeFileSync(join(cwd, "main.arch"), entry.replace("a.arch", "missing.arch").replace("import ", "impor "));
+    const partial = await runArch(["fix", "main.arch", "--force", "-o", target, "--json"], { cwd });
+    expect(partial.status).toBe(2);
+    expect(JSON.parse(partial.stdout)).toMatchObject({
+      error_kind: "source",
+      passes: 1,
+      wrote: false,
+      unresolved: expect.arrayContaining(["E_IMPORT_NOT_FOUND"]),
+    });
+    expect(existsSync(join(cwd, target))).toBe(false);
+  });
 });

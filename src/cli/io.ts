@@ -1140,12 +1140,12 @@ export function writeBackWorld(
   args: Args,
   input: string,
   read: GuardedSource,
-): World & { checkImports(): number | undefined } {
+): World & { relocating: boolean; checkImports(): number | undefined } {
   const from = baseDirOf(io, input);
   const original = makeNodeWorld(from);
   const target = args.o;
   if (!target || target === "-" || baseDirOf(io, target) === from)
-    return { ...original, checkImports: () => undefined };
+    return { ...original, relocating: false, checkImports: () => undefined };
 
   const to = baseDirOf(io, target);
   const output = makeNodeWorld(to);
@@ -1169,19 +1169,18 @@ export function writeBackWorld(
     (path.length > 160 ? displayName(path) + path.slice(-80) : path).replaceAll(/\p{Cc}/gu, "?");
   return {
     ...original,
+    relocating: true,
     read(path: string): string | null {
       if (checked || error) return original.read(path);
       const before = original.readModule(path);
-      const after = before && output.readModule(path);
+      if (!before) return null; // Let the command report the original import diagnostic.
+      const after = output.readModule(path);
       const refusal = output.refusal?.(path);
       const destStat =
         after?.stat ??
-        (before && refusal?.code === "E_IMPORT_OUTSIDE_ROOT"
-          ? matchingCopy(resolvePath(to, path), before.bytes)
-          : undefined);
+        (refusal?.code === "E_IMPORT_OUTSIDE_ROOT" ? matchingCopy(resolvePath(to, path), before.bytes) : undefined);
       let why: string;
-      if (!before) why = `the input does not compile: ${original.refusal?.(path)?.code ?? "E_IMPORT_NOT_FOUND"}`;
-      else if (!destStat) {
+      if (!destStat) {
         const detail = refusal ? " — " + refusal.message.replace(`"${path}"`, () => JSON.stringify(show(path))) : "";
         why = `writing at the destination would produce ${refusal?.code ?? "E_IMPORT_NOT_FOUND"}${detail}`;
       } else if (overwrites(before.stat) || overwrites(destStat))
@@ -1192,7 +1191,7 @@ export function writeBackWorld(
         `For import ${JSON.stringify(show(path))}, ${why}. ` +
         `The path resolves to ${show(resolvePath(from, path))} from the input and ${show(resolvePath(to, path))} from the destination. ` +
         "Write beside the input or copy the imported files to the destination with the same relative paths. Nothing was written.";
-      return before?.text ?? null;
+      return before.text;
     },
     checkImports() {
       // Later passes (lint, fix proofs and finishing) need only the original World.
