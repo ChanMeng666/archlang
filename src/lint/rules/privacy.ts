@@ -48,6 +48,7 @@ import { closedAlongEdge } from "../../analyze/egress-walk.js";
 import { connectorFacePath } from "../../analyze/connector-checks.js";
 import { roomsAdjacent } from "../../analyze/room-kinds.js";
 import { wetRoomsOnlyViaBedroom } from "../../analyze/fixture-clearance.js";
+import { perimeterReach } from "../../analyze/edge-cover.js";
 import { edgeConnector } from "../../analyze/door-pair-spans.js";
 import { edgeNames } from "../edge-names.js";
 import { connectorsById } from "./circulation-facts.js";
@@ -122,12 +123,13 @@ const joins = (e: AccessEdge): boolean => !e.ambiguous && e.between[0] !== "" &&
 
 /**
  * The longest single straight run (mm) along which an edge of `ring` lies on one of `segs`
- * (within `tol` of it, on centrelines). Overlaps on one line are merged where they touch, and
+ * (within `tol` for room pairs, or the segment's own reach for exterior walls).
+ * Overlaps on one line are merged where they touch, and
  * separate runs are never added together: a door has to fit in ONE run.
  */
 function longestRunMm(
   ring: readonly Point[],
-  segs: ReadonlyArray<readonly [Point, Point]>,
+  segs: ReadonlyArray<readonly [Point, Point, number?]>,
   tol: number,
   /** Asked once per run's whole line: the stretches of it, as distances from \`a\`, a door is no use on. */
   useless?: (a: Point, b: Point) => ReadonlyArray<{ from: number; to: number }>,
@@ -145,8 +147,8 @@ function longestRunMm(
     }
     const t = (q: Point): number => q.x * ux + q.y * uy;
     const key = `${fmt2(ux)},${fmt2(uy)},${Math.round(a1.y * ux - a1.x * uy)}`;
-    for (const [b1, b2] of segs) {
-      if (collinearOverlapLength(a1, a2, b1, b2, tol) <= 0) continue;
+    for (const [b1, b2, reach = tol] of segs) {
+      if (collinearOverlapLength(a1, a2, b1, b2, reach) <= 0) continue;
       const lo = Math.max(Math.min(t(a1), t(a2)), Math.min(t(b1), t(b2)));
       const hi = Math.min(Math.max(t(a1), t(a2)), Math.max(t(b1), t(b2)));
       if (hi <= lo) continue;
@@ -213,7 +215,7 @@ function exteriorRun(ctx: LintContext, id: string, tol: number): { mm: number; c
   };
   const mm = longestRunMm(
     roomRing(box),
-    ext.map((s) => [s.a, s.b] as const),
+    ext.map((s) => [s.a, s.b, perimeterReach(s.thickness, tol)] as const),
     tol,
     ground.mayClose() ? useless : undefined,
   );

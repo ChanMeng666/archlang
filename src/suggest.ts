@@ -50,7 +50,8 @@ import type { Point } from "./ast.js";
 import type { RDoor, RFurniture, ROpening, RRoom, RWall, RWindow, ResolvedPlan } from "./ir.js";
 import { openRunsOf } from "./analyze/access-graph.js";
 import { openRunsStop } from "./analyze/storey-walk.js";
-import { windowServesRoom } from "./analyze/connector-checks.js";
+import { perimeterReach } from "./analyze/edge-cover.js";
+import { openingOnEdge, windowServesRoom } from "./analyze/connector-checks.js";
 import { isLivingOrDining } from "./analyze/nav-grid.js";
 import { nameOrId } from "./element-name.js";
 
@@ -111,18 +112,19 @@ function edgesOf(r: BBox): Edge[] {
   ];
 }
 
-/** The along-edge span a wall segment shares with edge `e` (collinear, within tol),
+/** The along-edge span a wall segment shares with edge `e` (centreline tolerance or straight wall face),
  *  or null when the segment does not lie on the edge line. */
 function segOnEdge(s: WallSegment, e: Edge, tol: number): { lo: number; hi: number } | null {
+  const reach = s.arc ? tol : perimeterReach(s.thickness, tol);
   const isH = Math.abs(s.a.y - s.b.y) < 1e-6;
   const isV = Math.abs(s.a.x - s.b.x) < 1e-6;
   if (e.axis === "h") {
-    if (!isH || Math.abs((s.a.y + s.b.y) / 2 - e.fixed) > tol) return null;
+    if (!isH || Math.abs((s.a.y + s.b.y) / 2 - e.fixed) > reach) return null;
     const lo = Math.max(Math.min(s.a.x, s.b.x), e.lo);
     const hi = Math.min(Math.max(s.a.x, s.b.x), e.hi);
     return hi - lo > 0 ? { lo, hi } : null;
   }
-  if (!isV || Math.abs((s.a.x + s.b.x) / 2 - e.fixed) > tol) return null;
+  if (!isV || Math.abs((s.a.x + s.b.x) / 2 - e.fixed) > reach) return null;
   const lo = Math.max(Math.min(s.a.y, s.b.y), e.lo);
   const hi = Math.min(Math.max(s.a.y, s.b.y), e.hi);
   return hi - lo > 0 ? { lo, hi } : null;
@@ -248,11 +250,10 @@ function longestFreeRun(lo: number, hi: number, blocked: Array<[number, number]>
 
 /** Existing openings (door/window/opening) lying on edge `e`, as blocked intervals
  *  (opening span + a clearance margin each side). */
-function blockedRuns(e: Edge, connectors: Array<{ at: Point; width: number }>, tol: number): Array<[number, number]> {
+function blockedRuns(e: Edge, connectors: Array<RDoor | ROpening | RWindow>, tol: number): Array<[number, number]> {
   const out: Array<[number, number]> = [];
   for (const c of connectors) {
-    const onLine = e.axis === "h" ? Math.abs(c.at.y - e.fixed) <= tol : Math.abs(c.at.x - e.fixed) <= tol;
-    if (!onLine) continue;
+    if (!openingOnEdge(c, e.axis === "h", e.fixed, tol)) continue;
     const pos = e.axis === "h" ? c.at.x : c.at.y;
     const half = c.width / 2 + OPENING_CLEARANCE;
     out.push([pos - half, pos + half]);
@@ -310,6 +311,19 @@ function orderCandidates(raw: RawCandidate[]): SuggestionCandidate[] {
 /** Point at along-edge coordinate `along` on edge `e`. */
 const edgePoint = (e: Edge, along: number): Point =>
   e.axis === "h" ? { x: along, y: e.fixed } : { x: e.fixed, y: along };
+
+/** A face can be hundreds of millimetres from the line a new opening belongs on.
+ * Keep the original placement for ordinary contacts. For extra reach, require a real
+ * straight run under the whole opening and put even an anonymous host's point on its line. */
+function openingSite(wall: RWall, e: Edge, mid: number, width: number) {
+  const point = edgePoint(e, mid);
+  const { host, pct, dist } = projectPointOntoWall(wall as AttachableWall, point);
+  if (wall.thickness <= 2 * DEFAULT_TOL || dist <= DEFAULT_TOL) return { pct, point };
+  if (!host || host.arc) return null;
+  const run = segOnEdge(host, e, DEFAULT_TOL);
+  if (!run || mid - width / 2 < run.lo || mid + width / 2 > run.hi) return null;
+  return { pct, point: e.axis === "h" ? { x: mid, y: host.a.y } : { x: host.a.x, y: mid } };
+}
 
 /**
  * Compose a paste-ready opening statement that references its host wall ONLY by a
@@ -500,7 +514,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
       e.lo + r.to,
     ]);
   // Every connector (door/opening) that can block a new opening's site.
-  const connectors = [...doors, ...openings, ...windows].map((c) => ({ at: c.at, width: c.width }));
+  const connectors = [...doors, ...openings, ...windows];
 
   const suggestions: Suggestion[] = [];
 
@@ -532,9 +546,10 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
         ];
         const free = longestFreeRun(e.lo, e.hi, blocked);
         if (!free || free.len < DOOR_WIDTH) continue;
-        const point = edgePoint(e, free.mid);
+        const site = openingSite(host.wall, e, free.mid, DOOR_WIDTH);
+        if (!site) continue;
+        const { pct, point } = site;
         if (onRoof(host.wall, e, point)) continue;
-        const { pct } = projectPointOntoWall(host.wall as AttachableWall, point);
         bucket.push({
           insertText: composeOpening("door", host.wall, pct, point, DOOR_WIDTH, categoryCount),
           rationale: `A door on ${named(host.wall, true)} opens "${label}" to the outside as the building's entrance.`,
@@ -612,9 +627,10 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
           if (!had || free.len > had.len) best.set(run.to, { ...free, host: at });
         }
         for (const [to, { host, ...free }] of best) {
-          const point = edgePoint(e, free.mid);
+          const site = openingSite(host.wall, e, free.mid, DOOR_WIDTH);
+          if (!site) continue;
+          const { pct, point } = site;
           if (to === null && onRoof(host.wall, e, point)) continue;
-          const { pct } = projectPointOntoWall(host.wall as AttachableWall, point);
           const via = to
             ? `connects "${label}" to "${to}" (which reaches the entrance)`
             : `opens "${label}" directly to the exterior (a new entrance)`;
@@ -666,8 +682,9 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
         if (neighboursOnEdge(e, rooms, room.id, tol).length > 0) continue; // interior wall
         const free = longestFreeRun(e.lo, e.hi, blockedRuns(e, connectors, tol));
         if (!free || free.len < WINDOW_WIDTH) continue;
-        const point = edgePoint(e, free.mid);
-        const { pct } = projectPointOntoWall(host.wall as AttachableWall, point);
+        const site = openingSite(host.wall, e, free.mid, WINDOW_WIDTH);
+        if (!site) continue;
+        const { pct, point } = site;
         raw.push({
           insertText: composeOpening("window", host.wall, pct, point, WINDOW_WIDTH, categoryCount),
           rationale: `A window on ${named(host.wall, true)} gives "${label}" natural light and egress.`,
@@ -724,9 +741,10 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
         ];
         const free = longestFreeRun(e.lo, e.hi, blocked);
         if (!free || free.len < DOOR_WIDTH) continue;
-        const point = edgePoint(e, free.mid);
+        const site = openingSite(host.wall, e, free.mid, DOOR_WIDTH);
+        if (!site) continue;
+        const { pct, point } = site;
         if (!goodNeighbour && onRoof(host.wall, e, point)) continue;
-        const { pct } = projectPointOntoWall(host.wall as AttachableWall, point);
         const rationale = goodNeighbour
           ? `A door on ${named(host.wall, false)} links "${label}" to "${goodNeighbour}", giving it a route that avoids the bedroom.`
           : `A door on ${named(host.wall, true)} opens "${label}" directly to the outside, off the bedroom.`;
