@@ -12,18 +12,20 @@ on:
     paths:
       - "actions/compile/**"
       - ".github/workflows/action-compile-selftest.yml"
-      # run.mjs reads `compile --json` and `link --json`: a CLI change re-proves the action.
+      # run.mjs reads `describe`, `compile` and `link` JSON: a CLI change re-proves the action.
       - "src/cli.ts"
       - "src/cli/**"
       - "src/diagnostic-json.ts"
+      - "src/markdown.ts"
   pull_request:
     paths:
       - "actions/compile/**"
       - ".github/workflows/action-compile-selftest.yml"
-      # run.mjs reads `compile --json` and `link --json`: a CLI change re-proves the action.
+      # run.mjs reads `describe`, `compile` and `link` JSON: a CLI change re-proves the action.
       - "src/cli.ts"
       - "src/cli/**"
       - "src/diagnostic-json.ts"
+      - "src/markdown.ts"
 
 permissions:
   contents: read
@@ -67,7 +69,8 @@ jobs:
         id: compile
         uses: ./actions/compile
         with:
-          files: "selftest-tmp/**/*.arch"
+          # Both patterns select studio.arch. Keep a single job for it.
+          files: "selftest-tmp/plans/studio.arch selftest-tmp/**/*.arch"
           use-local: "true"
           upload: "false"
 
@@ -88,6 +91,60 @@ jobs:
           cmp selftest-tmp/plans/garden-house.L2.svg selftest-ref/garden-house.L2.svg
           grep -q '>Sleeping<' selftest-tmp/plans/studio.svg
           echo "byte-identical to the CLI."
+
+      - name: Check output paths and README snippets
+        run: node --import tsx actions/compile/selftest.mjs
+
+      - name: Give one storey and a separate plan the same destination
+        shell: bash
+        run: |
+          mkdir selftest-tmp/collision
+          room='room id=r at (0,0) size 3000x2000'
+          printf 'plan "House" { level 1 { %s } level 2 { %s } }\n' "$room" "$room" > selftest-tmp/collision/house.arch
+          printf 'plan "Other" { %s }\n' "$room" > selftest-tmp/collision/house.L1.arch
+
+      - name: Refuse a collision with the first storey
+        id: collision
+        continue-on-error: true
+        uses: ./actions/compile
+        with:
+          files: "selftest-tmp/collision/*.arch"
+          use-local: "true"
+          upload: "false"
+
+      - name: No SVG was written for either input
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.collision.outcome }}
+        run: |
+          test "$OUTCOME" = failure
+          test -z "$(find selftest-tmp/collision -name '*.svg' -print -quit)"
+
+      - name: Add a newline to the last matching source name
+        shell: bash
+        run: |
+          mkdir selftest-tmp/line-break
+          cp selftest-tmp/plans/studio.arch selftest-tmp/line-break/first.arch
+          cp selftest-tmp/plans/studio.arch $'selftest-tmp/line-break/last\nname.arch'
+
+      - name: Reject a newline before writing any SVG paths
+        id: badpath
+        continue-on-error: true
+        uses: ./actions/compile
+        with:
+          files: "selftest-tmp/line-break/*.arch"
+          use-local: "true"
+          upload: "false"
+
+      - name: No partial files or multi-line path output escaped
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.badpath.outcome }}
+          SVGS: ${{ steps.badpath.outputs.svgs }}
+        run: |
+          test "$OUTCOME" = failure
+          test -z "$SVGS"
+          test -z "$(find selftest-tmp/line-break -name '*.svg' -print -quit)"
 
       - name: Commit to a throwaway local remote
         shell: bash
@@ -164,7 +221,9 @@ jobs:
         uses: ./actions/compile
         with:
           files: "selftest-tmp/studio.arch"
-          out-dir: selftest-out
+          # The block scalar ends in LF. The svgs assertion below checks the trimmed path.
+          out-dir: |
+            selftest-out
           artifact-name: selftest-svg
 
       - name: The SVG equals that npm version's CLI output, byte for byte
