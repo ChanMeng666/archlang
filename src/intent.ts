@@ -28,6 +28,7 @@ import { resolvePlan, resolveAllUnmemoised } from "./resolve-full.js";
 import { diag as catalogDiag } from "./diag.js";
 import { type Diagnostic, sourceLineAt } from "./diagnostics.js";
 import { describe } from "./describe-full.js";
+import { hasAuthoredRing } from "./describe/rooms.js";
 import type { DescribeOptions, RoomSummary, SceneSummary } from "./describe.js";
 import { buildingLight, type StoreyLight } from "./analyze/storey-light.js";
 import type { GrossAreaReason } from "./analyze/gross-area.js";
@@ -595,17 +596,35 @@ function totalFloorArea(summary: SceneSummary): number {
  * A floor-area band is a limit, so it is judged on the EXACT area, never on the printed one
  * (card RM9.1): `describe()` rounds each room to 0.01 m² and sums the rounded figures, so five
  * rooms of exactly 40.000 m² print 40.01. The exact area is read back from the geometry the
- * summary already carries unrounded: a `floor_circle` is πR², any other room the shoelace area of
- * its `floor_polygon`. Straight edges use exact decimal products. A total is rounded ONCE,
+ * summary already carries unrounded: a `floor_circle` is πR², a size room gives both side lengths,
+ * and a polygon gives its vertices and any arcs. Straight edges use exact decimal products. A total is rounded ONCE,
  * after summing, to a whole mm². A figure the geometry
  * does not reproduce, a room whose exact area does not round to its `area_m2` or a storey total
  * that differs from its printed components and rows, is judged as printed.
  */
 
-/** Shoelace on the summary's decimal coordinates. Keep the signed products
- * and the final half exact, even far from the origin or on a reflected ring. */
-function ringAreaMm2(ring: readonly { x: number; y: number }[]): Dec {
+/** A size room's corners include two floating-point additions. Its side
+ * lengths do not. JSON has no shape tag, so require the exact corner order
+ * and coordinates emitted for that size before trusting the two lengths. */
+function straightAreaMm2(r: RoomSummary): Dec {
+  const { floor_polygon: ring, bbox } = r;
   chargeSteps(ring.length);
+  if (ring.length === 4 && !hasAuthoredRing(r)) {
+    const [a, b, c, d] = ring;
+    const { x, y, w, h } = bbox;
+    if (
+      a!.x === x &&
+      a!.y === y &&
+      b!.x === x + w &&
+      b!.y === y &&
+      c!.x === b!.x &&
+      c!.y === y + h &&
+      d!.x === x &&
+      d!.y === c!.y
+    )
+      return decMul(decOf(w), decOf(h));
+  }
+  // Shoelace on the polygon's decimal vertices, including the final half.
   let twice = decOf(0);
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i]!;
@@ -635,7 +654,7 @@ function arcRingAreaMm2(r: RoomSummary): number {
  *  room's printed `area_m2`. */
 function exactRoomMm2(r: RoomSummary): Dec | undefined {
   const c = r.floor_circle;
-  const mm2 = c ? decOf(Math.PI * c.r * c.r) : r.floor_arcs ? decOf(arcRingAreaMm2(r)) : ringAreaMm2(r.floor_polygon);
+  const mm2 = c ? decOf(Math.PI * c.r * c.r) : r.floor_arcs ? decOf(arcRingAreaMm2(r)) : straightAreaMm2(r);
   // Preserve the evidence rule: whole mm² must reproduce the published row.
   return roundArea(wholeMm2(mm2)) === r.area_m2 ? mm2 : undefined;
 }
