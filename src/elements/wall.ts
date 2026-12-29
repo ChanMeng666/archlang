@@ -1,7 +1,7 @@
 /** `wall <category> thickness N { (x,y)… [close] }` — poché fill + crisp faces. */
 
 import type { ArcDirWord, ExprPoint, Point, WallArcNode, WallNode, WallRelationNode, WallsPairRoom } from "../ast.js";
-import type { Span } from "../diagnostics.js";
+import type { Diagnostic, Span } from "../diagnostics.js";
 import { numericEdit, numericSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
 import { ARC_DIRS } from "../ast.js";
@@ -20,7 +20,7 @@ import { lowerWallSet } from "../wall-lowering.js";
 import { fmt3, MAX_ANGLE_DEG, outOfRangeDiagnostic } from "../num-format.js";
 import { noteSquare, noteThickness } from "../ir/silent-accepts.js";
 import { describeToken } from "../lexer.js";
-import { exprSpan } from "../expr.js";
+import { exprSpan, tryChargeAdvice } from "../expr.js";
 import { resolveWallRelation } from "../wall-relation.js";
 import { holdsSoil, soilBandNodes, soilBands } from "./wall-soil-band.js";
 import {
@@ -405,8 +405,8 @@ export const wall: ElementDef = {
  * curve. Segment-indexed, matching `WallSegment.index`.
  *
  * A radius smaller than half the chord describes no circle through the two endpoints:
- * that is `E_ARC_RADIUS`, returned (never thrown) with a machine-applicable fix that
- * substitutes the minimum workable radius. The offending edge then stays STRAIGHT, so
+ * that is `E_ARC_RADIUS`. Offer the minimum workable radius only after the openings
+ * are known: a longer run can also move a percentage position onto the curve. The offending edge then stays STRAIGHT, so
  * the rest of the plan still draws and the author sees exactly one crisp error rather
  * than a cascade.
  */
@@ -426,25 +426,36 @@ function resolveArcs(n: WallNode, id: string, points: Point[], ctx: ResolveCtx):
       const { problem, hint, min, span } = arcRadiusAdvice(a, b, r, spec, ctx);
       const from = n.points[k]!;
       const to = n.points[k + 1]!;
-      ctx.diag({
+      const d: Diagnostic = {
         severity: "error",
         message: `Wall "${id}" has an arc edge ${problem}`,
         code: "E_ARC_RADIUS",
         span: spec.span ?? n.span,
         hints: [hint],
-        ...(span && min && ownStatement(ctx, [spec.radius, from.x, from.y, to.x, to.y])
-          ? {
-              fixes: [
-                {
-                  title: `use the minimum radius ${min}`,
-                  applicability: "machine-applicable" as const,
-                  fixId: "arc-radius-min",
-                  edits: [numericEdit(span, min)],
-                },
-              ],
-            }
-          : {}),
-      });
+      };
+      if (!ctx.diagWithOpenings || !span || !min || !ownStatement(ctx, [spec.radius, from.x, from.y, to.x, to.y]))
+        ctx.diag(d);
+      else {
+        const shared = ctx.sharedStatement?.();
+        ctx.diagWithOpenings(d, (openings, inInstance) => {
+          // A parent may attach a door to an instance wall. A shared edit changes
+          // every copy, even one with a different wall id.
+          if (inInstance || !tryChargeAdvice(openings.length)) return undefined;
+          if (openings.some((o) => (shared || o.host?.wallId === id) && o.doorKind && o.doorKind !== "double"))
+            return undefined;
+          return {
+            code: "E_ARC_RADIUS",
+            fixes: [
+              {
+                title: `use the minimum radius ${min}`,
+                applicability: "machine-applicable",
+                fixId: "arc-radius-min",
+                edits: [numericEdit(span, min)],
+              },
+            ],
+          };
+        });
+      }
       continue;
     }
     out[k] = arc;
