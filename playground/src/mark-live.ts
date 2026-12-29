@@ -79,6 +79,9 @@ export function createMarks(
     pick?: () => void;
   };
   let page: Page | undefined;
+  // Undo can return to a timed-out request after a newer page has replaced it.
+  // Remember just the latest job, without callbacks, paths or DOM nodes.
+  let lastTimeout: WallRequest | undefined;
   const current = () =>
     page && page.source === drawnSrc() && (page.failure || page.level === wallPage().level) ? page : undefined;
   let worker: Worker | undefined;
@@ -86,6 +89,13 @@ export function createMarks(
 
   const timedOut = Symbol("wall deadline");
   const readPaths = async (next: Page): Promise<WallPath[] | Page["failure"]> => {
+    // Knob values are written into source. The library map is immutable.
+    const { source, level } = next;
+    const job: WallRequest = { source, level, files: libFilesNow(source) };
+    if (lastTimeout?.source === source && lastTimeout.level === level && lastTimeout.files === job.files) {
+      return "timeout";
+    }
+
     // One deadline for loading the module and waiting for the worker. Racing
     // the import itself prevents a late load from ever starting a stale job.
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -96,8 +106,6 @@ export function createMarks(
     try {
       const { WALL_WORKER_URL, resolvePage } = await Promise.race([loadWallPaths(), deadline]);
       if (next !== page) return;
-      const { source, level } = next;
-      const job: WallRequest = { source, level, files: libFilesNow(source) };
       onPage = () => resolvePage(job);
       const reply = new Promise<WallPath[]>((accept, reject) => {
         worker ??= new Worker(WALL_WORKER_URL, { type: "module", name: "archlang-walls" });
@@ -109,7 +117,10 @@ export function createMarks(
     } catch (error) {
       worker?.terminate();
       worker = undefined;
-      if (error === timedOut) return "timeout";
+      if (error === timedOut) {
+        lastTimeout = job;
+        return "timeout";
+      }
       // A failed import leaves no resolver. Only an explicit pick retries it.
       if (!onPage) return "retry-on-click";
       // A worker that cannot start or reply still has a usable page module.
