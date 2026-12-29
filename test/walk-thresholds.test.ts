@@ -57,3 +57,45 @@ it.each(frames)("skips a gate onto bare water but allows a bridge drawn over it 
     expect(dry.rooms[0]?.hops).toBe(2);
   }
 });
+
+const upper = (frame: string, landing = "") => `plan "Balcony" {
+  component lower() {
+    wall exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    room id=a at (0,0) size 8000x6000
+    door id=d at (0,4000) width 1000
+    stair id=s at (1500,1500) size 1000x3000 dir up
+  }
+  component upper() {
+    wall exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    wall partition thickness 200 { (4000,0) (4000,6000) }
+    room id=b at (0,0) size 4000x6000
+    room id=c at (4000,0) size 4000x6000
+    stair id=s at (1500,1500) size 1000x3000 dir down
+    void at (1500,1500) size 1000x3000
+    opening id=q at (6000,0) width 1000
+    outdoor id=v balcony at (5000,-1600) size 2000x1600
+    ${landing}
+  }
+  level 1 { place lower() as u at (0,0) ${frame} }
+  level 2 { place upper() as u at (0,0) ${frame} }
+}`;
+
+it.each(frames)("keeps the balcony opening listed and arrives by stair (%s)", (frame) => {
+  const src = upper(frame);
+  const level = describe(src).levels![1]!;
+  expect(level.circulation!.entranceId).toBe("u.s");
+  expect(level.access!.entrances).toEqual(["u.q"]);
+  expect(level.access!.rooms).toEqual([
+    { id: "u.b", depthFromEntrance: 1, reachable: true, bottleneckClearWidth: 1000 },
+    { id: "u.c", depthFromEntrance: null, reachable: false, bottleneckClearWidth: null },
+  ]);
+  expect(lint(src).filter((d) => d.code === "W_ROOM_UNREACHABLE")).toHaveLength(1);
+});
+
+it("walks through a cased opening onto a shared balcony only", () => {
+  const src = upper("", `door id=p at (2000,0) width 1000 swing out
+    outdoor id=t balcony at (1000,-1600) size 4000x1600`);
+  const access = (s: string) => describe(s).levels![1]!.access!.rooms[1]!.reachable;
+  expect(access(src)).toBe(true);
+  expect(access(src.replace("4000x1600", "2000x1600"))).toBe(false);
+});

@@ -4,6 +4,7 @@
  * drawing does, so it stays out of `analyze.ts`, which every compile loads whole (`test/compile-path-off.test.ts`).
  */
 import type { ResolvedPlan, RDoor, RRoom, ROutdoor, ROpening } from "../ir.js";
+import { chargeSteps } from "../expr.js";
 import type { StepStop } from "../lint/plan-steps.js";
 import { openRunsRead } from "./demolished-runs.js";
 import { EXTERIOR_NODE, DEFAULT_CLEAR_ALLOWANCE_MM } from "./connectors.js";
@@ -196,18 +197,17 @@ function separateBalconies(edges: readonly AccessEdge[], ir: ResolvedPlan): read
   return out ?? edges;
 }
 
-/** The node each door to the outside of a storey leads to where it leads to no ground: the balcony or the
- *  roof deck it opens onto ({@link outdoorSlabs}; a cased opening, the roof deck), else one of its own. */
+/** A door or cased opening off the ground joins its balcony or roof deck ({@link outdoorSlabs}),
+ *  or a node of its own when there is no slab. */
 function slabNodes(ir: ResolvedPlan): (e: AccessEdge) => string {
-  const { slabs, groupOf, decks } = outdoorSlabs(ir);
-  const deckList = slabs.filter((o) => decks.has(o.id));
+  const { slabs, groupOf } = outdoorSlabs(ir);
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const ways = new Map<string, RDoor | ROpening>(
     ir.elements.filter((e): e is RDoor | ROpening => e.kind === "door" || e.kind === "opening").map((c) => [c.id, c]),
   );
   return (e) => {
     const c = edgeConnector(e, ways);
-    const on = c && balconyOfDoor(c, rooms, c.kind === "door" ? slabs : deckList);
+    const on = c && balconyOfDoor(c, rooms, slabs);
     return on ? balconyNode(groupOf.get(on.id)!) : doorNode(e.doorId);
   };
 }
@@ -269,7 +269,7 @@ const BALCONY_TOUCH_MM = 1;
  * the upper storey through the main bedroom instead of the landing, and
  * `W_BATH_VIA_BEDROOM` fires on a bathroom that in fact opens straight off the landing.
  *
- * The fix is narrow, on purpose: an entrance door whose {@link doorFacesBalcony} probe
+ * An entrance door or cased opening whose {@link doorFacesBalcony} probe
  * lands inside an `outdoor balcony` is discounted from grounding; every other exterior
  * door — including one onto an upper-storey deck that is NOT a `balcony` surface, and a
  * hillside entrance with no balcony in sight — keeps today's behaviour exactly, but for a deck on
@@ -300,13 +300,16 @@ export function levelIsGrounded(
   outdoors: readonly ROutdoor[],
   /** Connectors that are no entrance: doors onto the roof of a storey below (RM9.10). */
   onRoof: IdSet = NO_IDS,
+  openings: readonly ROpening[] = [],
 ): boolean {
   if (!graph.hasEntrance) return false;
   const entrances = onRoof.size === 0 ? graph.entrances : graph.entrances.filter((id) => !onRoof.has(id));
   if (entrances.length === 0) return false;
   const balconies = outdoors.filter((o) => o.surface === "balcony");
   if (balconies.length === 0) return true;
-  const byId = new Map(doors.map((d) => [d.id, d]));
+  chargeSteps(openings.length);
+  const byId = new Map<string, RDoor | ROpening>(doors.map((d) => [d.id, d]));
+  for (const opening of openings) byId.set(opening.id, opening);
   const edgeOf = new Map(graph.edges.map((e) => [e.doorId, e]));
   return entrances.some((id) => {
     const d = edgeConnector(edgeOf.get(id) ?? { doorId: id }, byId);
@@ -331,7 +334,7 @@ export function storeyGrounded(ir: ResolvedPlan, tol: number, onRoof: IdSet = NO
   const openings = ir.elements.filter((e): e is ROpening => e.kind === "opening");
   const outdoors = ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor");
   const graph = buildDoorAccessGraph(rooms, doors, tol, undefined, openings, openRunsOf(ir, tol), storeyGroundOf(ir));
-  return levelIsGrounded(graph, rooms, doors, outdoors, onRoof);
+  return levelIsGrounded(graph, rooms, doors, outdoors, onRoof, openings);
 }
 
 /**
