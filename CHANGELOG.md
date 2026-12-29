@@ -149,6 +149,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   test and hook timeouts count as misses. A `ReferenceError` or `TypeError` thrown
   by the edited rule is a crash. A test throwing one while reading a missing result
   detects the fault. Per-file summaries list timeouts, errors and skipped sites.
+- In the repository only: a test checks the functions in each recursive group found by name
+  in `src/` against `test/recursion.allow.json`. It cannot see indirect calls through callbacks or dynamic dispatch.
 
 ### Changed
 
