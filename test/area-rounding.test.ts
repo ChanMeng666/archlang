@@ -442,10 +442,12 @@ it("keeps the open grid tolerance and falls back for the whole ring outside it",
   expect(area(0.9e-6)).toBe(3_205_000);
   expect(area(1e-6)).toBe((3125 * 2051.2) / 2);
   expect(area(1.1e-6)).toBe((3125 * 2051.2) / 2);
-  const poly = [
-    { x: 0, y: 0 },
-    { x: 1, y: 0 },
-    { x: 0, y: 1.000012 },
-  ];
-  expect(roomAreaMm2({ poly, size: { w: 1, h: 1.000012 } })).toBe(0.500006);
+  for (const h of [1.000001, -1.000001, 1.000012, 0.999999]) {
+    const poly = [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 0, y: h },
+    ];
+    expect(roomAreaMm2({ poly, size: { w: 1, h: Math.abs(h) } })).toBe(Math.abs(h) / 2);
+  }
 });

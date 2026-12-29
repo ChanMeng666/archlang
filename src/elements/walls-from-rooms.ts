@@ -757,7 +757,7 @@ function coverOfVoid(v: RVoid): TileCover {
 }
 
 function coverOfOutdoor(o: ROutdoor): TileCover {
-  if (o.poly) return { kind: "outdoor", poly: o.poly };
+  if (o.poly) return { kind: "outdoor", id: o.id, poly: o.poly };
   return { kind: "outdoor", rect: rectLines(o) };
 }
 

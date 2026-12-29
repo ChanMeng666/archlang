@@ -49,11 +49,9 @@ export interface AccessEdge {
   hostWallId?: string;
   /** Connects the exterior to a room (an entrance edge). */
   exterior: boolean;
-  /** The point touched 3+ rooms and the wall-face probe could not decide which two the
-   *  connector joins — a probe landed on a room boundary, or in no floor behind an
-   *  interior wall ({@link AmbiguityPolicy}). The edge is reported, its `between` the
-   *  first two touching spaces, but it joins nothing: it is excluded from reachability,
-   *  bottleneck and circulation. */
+  /** The wall faces could not resolve a junction, including a gap between
+   *  two rooms on one side. A thick wall may have just one known endpoint.
+   *  The edge is reported but excluded from reachability, bottleneck and circulation. */
   ambiguous: boolean;
   /** Every room the opening's clear span covers on a face of its host wall, when a face
    *  covers more than one (a partition runs into the opening), in room order — even when

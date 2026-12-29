@@ -20,7 +20,7 @@ import type { Point } from "../ast.js";
 import { type Arc, fullCircleArc } from "./arc.js";
 import { type EdgeLoop, edgeStart, loopAreaFrom, loopBBox } from "./band.js";
 import type { GridBox } from "./grid-index.js";
-import { polygonArea, rectRing, VERTEX_EPS } from "./polygon.js";
+import { polygonArea, rectRing } from "./polygon.js";
 import { maxOf, minOf, pushAll } from "../many.js";
 
 /** The shape fields of a room's floor (the ones `RRoom` carries). */
@@ -65,6 +65,11 @@ export function roomCurveCount(r: RoomShape): number {
   return r.circle ? 1 : r.edges ? r.edges.length : r.poly ? r.poly.length : 4;
 }
 
+// Compare against the open endpoints in millionths of a millimetre. They fit
+// safe integers across the model range. Subtracting first makes 1.000001 - 1
+// look strictly less than 1e-6 and would pull a point on the boundary in.
+const onAreaGrid = (mm: number, q: number): boolean => mm > (q * 100 - 1) / 1e6 && mm < (q * 100 + 1) / 1e6;
+
 /** Straight room, outdoor, lot and void areas. Geometry predicates keep their own floating-point sum. */
 export function measuredRingAreaMm2(ring: readonly Point[]): number {
   if (ring.length < 3) return 0;
@@ -77,7 +82,7 @@ export function measuredRingAreaMm2(ring: readonly Point[]): number {
     const p = ring[i % ring.length]!;
     const x = Math.round(p.x * 1e4);
     const y = Math.round(p.y * 1e4);
-    if (!(Math.abs(x / 1e4 - p.x) < VERTEX_EPS && Math.abs(y / 1e4 - p.y) < VERTEX_EPS)) return polygonArea(ring);
+    if (!onAreaGrid(p.x, x) || !onAreaGrid(p.y, y)) return polygonArea(ring);
     const bx = BigInt(x);
     const by = BigInt(y);
     twice += ax * by - ay * bx;

@@ -71,7 +71,7 @@
 
 import type { Point } from "./ast.js";
 import { chargeSteps } from "./expr.js";
-import { RING_READS_PER_STEP } from "./geometry/polygon.js";
+import { polygonsOverlap, RING_READS_PER_STEP } from "./geometry/polygon.js";
 import { fmtMessage, fmt3 as numStr } from "./num-format.js";
 import { maxOf, minOf, pushAll } from "./many.js";
 
@@ -100,6 +100,8 @@ export interface TileRoom {
 /** An `outdoor` surface or a `void` of the group: a rectangle or a ring. */
 export interface TileCover {
   kind: "outdoor" | "void";
+  /** An outdoor polygon to identify in a coverage refusal. */
+  id?: string;
   rect?: TileRect;
   poly?: Point[];
 }
@@ -760,6 +762,13 @@ export function linkRings(
       const by = named(h.owners)
         .map((x) => `"${x}"`)
         .join(", ");
+      if (typeof verdict !== "string") {
+        const id = verdict.id.length > 64 ? `${verdict.id.slice(0, 64)}…` : verdict.id;
+        notTiling.push(
+          `the rooms enclose a hole ${box} that is ${verdict.state} (bounded by ${by}). Outdoor surface "${id}" has a slanted edge and does not count toward coverage. Cover the entire courtyard with \`outdoor\` surfaces whose edges are horizontal or vertical`,
+        );
+        continue;
+      }
       notTiling.push(
         covers === null
           ? `the rooms enclose a hole ${box} (bounded by ${by}); an \`around\` wall is one ring, so it cannot also go round a hole`
@@ -1131,19 +1140,34 @@ function lowerIndex(xs: readonly number[], v: number): number {
  * hole must be covered, by one kind only, and every cover must lie wholly inside the hole or
  * wholly outside it. A non-rectilinear cover covers no cell exactly and is left out.
  */
-function holeCover(ring: readonly Point[], covers: readonly TileCover[]): "outdoor" | "void" | string {
+function holeCover(ring: readonly Point[], covers: readonly TileCover[]): string | { state: string; id: string } {
   const hx = ring.map((p) => p.x);
   const hy = ring.map((p) => p.y);
   const hb = { x0: minOf(hx), x1: maxOf(hx), y0: minOf(hy), y1: maxOf(hy) };
   // `rectilinear()`, `boxOf()` and the grid below read every vertex of a polygon cover up to
   // four times, for every hole: charged first.
   chargeSteps(covers.reduce((t, c) => t + 1 + 4 * (c.poly?.length ?? 0), 1));
+  // Each cover takes at most one slot in the two lists, paid for above.
+  const slanted: TileCover[] = [];
   const near = covers.filter((c) => {
-    if (c.poly && !rectilinear(c.poly)) return false;
+    if (c.poly && !rectilinear(c.poly)) {
+      if (c.kind === "outdoor") slanted.push(c);
+      return false;
+    }
     const b = boxOf(c);
     return Math.min(b.x1, hb.x1) > Math.max(b.x0, hb.x0) && Math.min(b.y1, hb.y1) > Math.max(b.y0, hb.y0);
   });
-  if (near.length === 0) return "uncovered";
+  // Only explain a failed cover. Name one actual overlap, never a surface
+  // just touching the hole or a diagonal across an unrelated corner of its box.
+  const gap = (state: string) => {
+    for (const c of slanted) {
+      // Pay for the box test. polygonsOverlap charges the remaining edge reads.
+      chargeSteps(1 + Math.ceil((ring.length + c.poly!.length) / RING_READS_PER_STEP));
+      if (c.id && polygonsOverlap(ring, c.poly!, 0)) return { state, id: c.id };
+    }
+    return state;
+  };
+  if (near.length === 0) return gap("uncovered");
   const xsSet = new Set(hx);
   const ysSet = new Set(hy);
   for (const c of near) {
@@ -1195,7 +1219,7 @@ function holeCover(ring: readonly Point[], covers: readonly TileCover[]): "outdo
   let kinds = 0;
   for (let cell = 0; cell < N; cell++) {
     if (!inHole[cell]) continue;
-    if (mask[cell] === 0) return kinds === 0 ? "uncovered" : "partly covered";
+    if (mask[cell] === 0) return gap(kinds === 0 ? "uncovered" : "partly covered");
     kinds |= mask[cell]!;
   }
   if (kinds === 3) return "covered by both outdoor and void";
