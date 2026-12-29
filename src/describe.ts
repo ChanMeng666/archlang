@@ -50,7 +50,8 @@ import type {
 } from "./ir.js";
 import type { PlanNode, Point } from "./ast.js";
 import type { CeilingFacts } from "./datum.js";
-import { polygonArea, polygonBounds } from "./geometry/polygon.js";
+import { polygonBounds } from "./geometry/polygon.js";
+import { measuredRingAreaMm2 } from "./geometry/room-ring.js";
 import {
   buildCaption,
   buildingFloorArea,
@@ -481,7 +482,7 @@ function lotFacts(ring: readonly Point[] | undefined): Pick<SiteFacts, "lot_area
   if (!ring || ring.length < 3) return {};
   const b = polygonBounds(ring);
   return {
-    lot_area_m2: roundArea(polygonArea(ring)),
+    lot_area_m2: roundArea(measuredRingAreaMm2(ring)),
     lot_bbox: { x: b.x, y: b.y, w: b.w, h: b.h },
   };
 }
@@ -770,7 +771,7 @@ function summarizeStorey(
       at: { ...v.at },
       size: { ...v.size },
       room: owner ? owner.id : null,
-      ...(v.poly ? { polygon: v.poly.map((p) => ({ ...p })), area_m2: roundArea(polygonArea(v.poly)) } : {}),
+      ...(v.poly ? { polygon: v.poly.map((p) => ({ ...p })), area_m2: roundArea(measuredRingAreaMm2(v.poly)) } : {}),
       ...(v.rail ? { rail: [...v.rail] } : v.railEdges ? { rail: [...v.railEdges] } : {}),
     };
   });

@@ -45,6 +45,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   find its statement in **Source**, including inside a dashed demolition outline. At a
   crossing the first local wall on the clicked layer in drawing order wins.
 
+### Fixed
+
+- Polygon rooms, outdoor surfaces, lots and voids now keep decimal area ties on the
+  0.0001 mm grid. Turning or reflecting a 2000.8 × 6250 mm polygon now gives the
+  same 12.51 m² schedule row and total.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
