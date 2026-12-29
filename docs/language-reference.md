@@ -6587,8 +6587,9 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   lining, on `A-ROOF` in the eaves line's own dashes, as the ridge of an `edges` roof always is; on a
   storey above that the roof covers, over the rooms read under it. A [wing's ridge](./analysis.md#a-wings-roof-against-the-main-roof)
   can also run over floor outside the rooms where the attic's exterior walls show how far it goes.
-  A shared wall between adjoining roofed parts leaves the ridge continuous. The attic walls limit
-  the extension without shortening the ridge over a room. The usual cuts at the ridge ends still apply
+  A shared wall between adjoining roofed parts leaves the ridge continuous. Where closed exterior
+  outlines establish the end of the wing and the line meets no further standing wall, a single
+  room run crossing both faces can be trimmed to the inner face. The usual cuts at the ridge ends still apply
   where they meet a wall face. The line leaves a gap for each text and stair. An interior wall running
   along it takes nothing from it. An end where a wing's roof runs into another roof stays there.
   A `polygon` roof names no wall ring, so an end in the open stays too, unless an exterior wall crosses the ridge within

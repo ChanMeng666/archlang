@@ -123,6 +123,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In `size 1mx1/2in`, the imperial fraction error points to `1/2in`. Write `1mx0.5in`.
 - An `if` with a non-boolean condition or an array comparison containing a failed item
   skips both branches, avoiding errors from a branch that should never run.
+- One exception to the attic ridge rule above applies when a room extends past the outside
+  of a wing. With `--overlay headroom`, the ridge can now stop at the inner wall face where
+  closed exterior outlines show a continuous floor up to that wall and the ridge line
+  meets no further standing wall. A room boundary farther inside leaves this cut in place.
 
 ### Changed
 
