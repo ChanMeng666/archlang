@@ -2,7 +2,7 @@
 
 Base `origin/main` at `f405442b7e857c0c6115d27964a78286b5cf5f1a`. Node 24.22.3, npm 11.19.1. Only this report and its reproducer are changed.
 
-**37 distinct plans run, 12 affected, 6 confirmed defects.** Counts cover the reproducible corpus, including controls. Each unique source counts once across compile, describe, lint and CLI replays. Affected means a confirmed mismatch. These are targeted cases, so the fraction does not estimate prevalence.
+**318 distinct plans run, 26 affected, 8 confirmed defects.** Counts cover the reproducible corpus, including controls. Each unique source counts once across compile, describe, lint and CLI replays. Affected means a confirmed mismatch. These are targeted cases, so the fraction does not estimate prevalence.
 
 ## Deduplication
 
@@ -174,3 +174,43 @@ plan "P" {
 Actual filtered lint codes `[]`. Expected `["W_BALCONY_NO_DOOR"]`, the result of `reach-0` without the partition. The door centre is 500 mm from the slab. Its wall is 100 mm thick, with 450 mm of clear space between its face and the balcony. The second wall starts 5000 mm to the right of the slab and has no door. Changing just that partition from 499 to 500 mm suppresses the warning.
 
 [Diagnostic reference, line 4140](docs/error-codes.md#w_balcony_no_door) specifies “within one wall thickness of any of its edges” and recommends the wall the balcony hangs off. `src/lint/rules/outdoor.ts` → `balconyNoDoor.check` (245–254) uses the storey's maximum wall thickness for every door and window. **Cards** · No duplicate. RM9.138 concerns derived rails, RM9.691 concerns opening ownership by rooms.
+
+## P3 · F7 · The SVG arrow can cross a compass rounding boundary
+
+`node report/run.mjs north-44.999`
+
+```arch
+plan "P" {
+  units mm
+  north 44.999
+  site { hemisphere south }
+  room at (0,0) size 4000x3000 uses bedroom
+  wall id=w exterior thickness 200 { (0,0) (4000,0) }
+  window on w at 2000 width 900
+}
+```
+
+Actual `[45,"N",false]`, expected `[44.999,"N",false]` for the arrow's SVG rotation, the window facing and presence of `W_ROOM_NOT_EQUATOR_FACING`. At `north-45` the actual tuple is `[45,"W",true]`. The two arrows encode the same angle despite different daylight verdicts. This is a precision problem in the SVG transform. The semantic direction and heuristic are correct.
+
+[Language reference, line 56](docs/language-reference.md) says “an exact 45° tie rounds clockwise — while the arrow is drawn at the exact bearing”. In `src/backends/svg.ts` → `northArrow` line 652, `fmt(deg)` rounds the rotation to hundredths. `src/algebra/d4.ts` → `northQuarterTurns` uses the full bearing. **Cards** · No duplicate. RM9.33 covers the syntax summary, RM9.715 covers label collisions.
+
+## P3 · F8 · The outdoor label rule promises a pole but prefers a centroid
+
+`node report/run.mjs pole`
+
+```arch
+plan "P" {
+  units mm
+  outdoor paving polygon (0,0) (4000,0) (0,3000) label "A"
+}
+```
+
+Actual `[6,1333.33,986.4,1000]` for m², text x, text y and recovered anchor y. Expected `[6,1000,986.4,1000]` under the [language reference, lines 3992–3994](docs/language-reference.md) promise “the drawn label sits at the ring's pole of inaccessibility”. For the 3–4–5 triangle that point is the incenter. The radius is (3000 + 4000 − 5000) / 2 = 1000 mm. The centroid's clearance from the hypotenuse 3x + 4y = 12000 is only 800 mm. There are no obstacles. The name's vertical offset is −0.2 × 68 mm.
+
+`src/elements/outdoor.ts` → `outdoorLabelAnchor` and `outdoor.render` call `src/geometry/polygon.ts` → `polygonLabelPoint`, which returns immediately when the centroid is inside. The label is on the correct surface. The mismatch is the documented placement rule. **Cards** · No duplicate. RM9.184 concerns cost and RM9.715 covers page clipping.
+
+## Checks and controls
+
+- 216 window plans cross four quarter-turns, reflection in either local axis or neither, two hemispheres and nine bearings including the four ties and 405°. Each compares SVG rotation, window facing, street/back, equator, sunrise/sunset and orientation lint with the transformed top normal. Twelve glazed doors onto water block access while still supplying light. These are orientation heuristics, with no solar simulation.
+- Twelve placements verify two named balcony rails against both the reported sides and full-length scene lines. The deck steps must point outwards on the transformed side, cover 600 × 1500 mm outside the deck, and leave the slab and deck areas at 9 m² together. A closed 3–4–5 m panel fence must measure 12 m. All passed.
+- 36 placed `yard_gate` plans reproduce F1 at all 12 placements with the gate 600 mm inside. All on-line and 2 mm outside controls behaved as expected. Rotationally equivalent spellings are distinct input programs. The 15 F1 hits are one defect.

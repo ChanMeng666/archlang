@@ -170,6 +170,136 @@ for (const extra of [true, false]) {
   );
 }
 
+// Bearings come from the page normal after mirroring locally, then turning clockwise.
+const arrow = (svg) => Number(svg.match(/<polygon [^>]*transform="rotate\(([\d.]+) /)?.[1]);
+const outlook = (d, svg, warnings) => [
+  arrow(svg),
+  d.windows[0]?.facing,
+  warnings.includes("W_ROOM_NOT_EQUATOR_FACING"),
+];
+const topWindow =
+  "room at (0,0) size 4000x3000 uses bedroom\nwall id=w exterior thickness 200 { (0,0) (4000,0) }\nwindow on w at 2000 width 900";
+for (const deg of [44.99, 44.999, 45, 45.01]) {
+  add(
+    "north-" + deg,
+    plan("north " + deg + "\nsite { hemisphere south }\n" + topWindow),
+    outlook,
+    [deg, deg < 45 ? "N" : "W", deg >= 45],
+    "F7",
+  );
+}
+
+function textAt(svg, value) {
+  const m = [...svg.matchAll(/<text x="([^"]+)" y="([^"]+)" font-size="([^"]+)"[^>]*>([^<]+)<\/text>/g)].find(
+    (m) => m[4] === value,
+  );
+  assert(m, value);
+  return m.slice(1, 4).map(Number);
+}
+add(
+  "pole",
+  plan('outdoor paving polygon (0,0) (4000,0) (0,3000) label "A"'),
+  (d, svg) => {
+    const [x, y, f] = textAt(svg, "A");
+    return [d.outdoor[0].area_m2, x, y, Number((y + 0.2 * f).toFixed(2))];
+  },
+  [6, 1000, 986.4, 1000],
+  "F8",
+);
+
+const directions = ["top", "right", "bottom", "left"];
+const letters = "NESW";
+const modulo = (k) => (k + 40) % 4;
+for (let turn = 0; turn < 4; turn++)
+  for (const flip of ["", "x", "y"]) {
+    const place = "place A() as a at (0,0) rotate " + turn * 90 + (flip ? " mirror " + flip : "");
+    const key = turn * 90 + (flip || "r");
+    const side = (i) => directions[modulo(turn + (flip === "x" ? -i : flip === "y" ? 2 - i : i))];
+    const page = directions.indexOf(side(0));
+    for (const hemi of ["north", "south"])
+      for (const deg of [0, 45, 90, 135, 180, 225, 270, 315, 405]) {
+        const q = Math.floor((deg + 45) / 90);
+        const facing = letters[modulo(page - q)];
+        const eq = hemi === "north" ? "S" : "N";
+        const settings = "north " + deg + "\nsite { street west hemisphere " + hemi + " }\n";
+        const field = (d, svg, codes) => [
+          ...outlook(d, svg, codes),
+          d.site.street,
+          d.site.back,
+          d.site.equator_side,
+          d.site.sunrise_side,
+          d.site.sunset_side,
+        ];
+        add(
+          "sky-" + key + "-" + hemi + "-" + deg,
+          plan(settings + "component A() {\n" + topWindow + "\n}\n" + place),
+          field,
+          [deg, facing, eq !== facing, "W", "E", eq, "E", "W"],
+        );
+      }
+    const pane = topWindow.replace("window on w at 2000 width 900", "door glazed_sliding on w at 2000 width 1800");
+    add(
+      "glass-" + key,
+      plan(
+        "site { hemisphere north }\ncomponent A() {\n" +
+          pane +
+          "\noutdoor water at (0,-2000) size 4000x2000\n}\n" +
+          place,
+      ),
+      (d, _svg, codes) => [
+        d.access.edges[0].onto,
+        codes.includes("W_BEDROOM_NO_WINDOW"),
+        codes.includes("W_ROOM_NOT_EQUATOR_FACING"),
+      ],
+      ["water", false, page !== 2],
+    );
+    add(
+      "rails-" + key,
+      plan(
+        "component A() {\noutdoor balcony at (0,0) size 3000x1500 rail top right\noutdoor deck at (5000,0) size 3000x1500 steps down right risers 3 going 300 drop 450\nfence panel { (0,4000) (3000,4000) (3000,8000) close }\n}\n" +
+          place,
+      ),
+      (d, _svg, _codes, c) => {
+        const [slab, deck] = d.outdoor;
+        const { x, y, w, h } = slab.bbox;
+        const lines = c.scene.nodes
+          .filter((n) => n.layerName === "A-FLOR-BALC" && n.prim.t === "line")
+          .map((n) => n.prim);
+        const rails = directions.filter((_, i) =>
+          lines.some(({ a, b }) =>
+            i % 2
+              ? a.x === b.x && a.x === x + (i === 1 ? w : 0) && Math.abs(a.y - b.y) === h
+              : a.y === b.y && a.y === y + (i === 2 ? h : 0) && Math.abs(a.x - b.x) === w,
+          ),
+        );
+        return [
+          slab.rail.slice().sort(),
+          rails.sort(),
+          deck.steps.side,
+          deck.steps.treads,
+          deck.steps.riser,
+          deck.steps.bbox.w * deck.steps.bbox.h,
+          d.totals.outdoor_area_m2,
+          d.fences[0].length_mm,
+          d.fences[0].closed,
+        ];
+      },
+      [[side(0), side(1)].sort(), [side(0), side(1)].sort(), side(1), 2, 150, 900000, 9, 12000, true],
+    );
+    for (const y of [2400, 3000, 3002]) {
+      const body = yard(fence + "\nfurniture yard_gate at (1400," + y + ") size 1200x1200")
+        .split("  units mm\n")[1]
+        .slice(0, -2);
+      add(
+        "yard-" + key + "-" + y,
+        plan("component A() {\n" + body + "}\n" + place),
+        access,
+        y === 3000 ? [true, null, ["a.d"], false] : [false, "a.a", [], true],
+        "F1",
+      );
+    }
+  }
+
 const [arg, id] = process.argv.slice(2);
 if (arg === "--arch") {
   assert(cases.has(id), "No such plan " + id);
