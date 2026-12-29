@@ -166,6 +166,17 @@ describe("zone fill completion", () => {
     expect(completion(header, header.length).map((i) => i.label)).toEqual(["fill"]);
   });
 
+  it.each([
+    ["\n    ", true],
+    [" ", false],
+  ])("uses the line boundary inside a malformed level with gap %j", (gap, expected) => {
+    const prefix = `plan "P" {
+  level one {
+    room id=a at (0,0) size 3000x3000${gap}zone west `;
+    const items = completion(prefix + "\n  }\n}", prefix.length);
+    expect(items.some((i) => i.label === "fill")).toBe(expected);
+  });
+
   const rooms = `plan "P" {
   wall partition thickness 100 { (3000,0) (3000,3000) }
   room id=zone at (0,0) size 3000x3000
@@ -185,9 +196,17 @@ describe("zone fill completion", () => {
     expect(compile(prefix + labels[1] + rest).diagnostics).toEqual([]);
   });
 
+  it("keeps both room ids at the selector before a wrapped zone width clause", () => {
+    const prefix = rooms + "door between west and ";
+    const labels = completion(prefix + "\nzone width \n}", prefix.length).map((i) => i.label);
+    expect(labels).toEqual(["zone", "west"]);
+    expect(compile(prefix + "\n" + labels[0] + " at center width 900\n}").diagnostics).toEqual([]);
+  });
+
   it.each([
     "door between west and zone width |",
     "door between west and\nzone width |",
+    "level one {\n    door between west and\n    zone width |",
     "room id=next below\nzone gap |",
     "door between west and zone width 900 swing into\nzone hinge |",
     "room id=next below zone gap |",
