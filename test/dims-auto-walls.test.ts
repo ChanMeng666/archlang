@@ -226,6 +226,10 @@ describe("wall ends that meet short of the centreline (RM9.693, #2607)", () => {
   const across = ["720", "6140", "660"];
   const down = ["720", "6560", "720"];
   const expected = { top: across, bottom: across, left: down, right: down };
+  const placed = (at: string, body = walls()) =>
+    scene(plan(`component bay() { ${body}\n  }\n  place bay() as a at ${at}`));
+  const turned = { ...outer, maxX: 8000, maxY: 7520 };
+  const back = ["660", "6140", "720"];
 
   it("reads the same four chains as the aligned corners, without a separate 660 figure", () => {
     const aligned = walls(0).replace("(7190,330) (7190,7670)", "(7190,360) (7190,7640)");
@@ -235,12 +239,57 @@ describe("wall ends that meet short of the centreline (RM9.693, #2607)", () => {
     expect(s.nodes.filter((n) => n.layer === "dims" && n.prim.t === "text" && n.prim.value === "660")).toHaveLength(2);
   });
 
-  it("includes contact at the inner face but never bridges a gap with an end cap", () => {
-    for (const gap of [1, 330, 330.01, 331]) {
+  it("requires the written endpoint to reach the inner face even when the drawn cap projects farther", () => {
+    for (const gap of [1, 330, 330.01, 331, 690]) {
       const c = chains(scene(plan(walls(gap))), outer);
       const spans = gap <= 330 ? across : ["720", "6800"];
       expect(c.top, `gap ${gap}`).toEqual(spans);
       expect(c.bottom, `gap ${gap}`).toEqual(spans);
+    }
+  });
+
+  for (const [name, body, east] of [
+    [
+      "a partition",
+      `${walls()}\n  wall partition thickness 100 { (4680,4000) (7190,4000) }`,
+      ["720", "3230", "100", "3230", "720"],
+    ],
+    ["the opposite wall", walls().replace("(7160,7640)", "(7190,7640)"), down],
+  ] as const) {
+    it(`finds the short run on all four sides when ${name} spans the corner centreline`, () => {
+      expect(chains(scene(plan(body)), outer)).toEqual({ ...expected, right: east });
+      expect(chains(placed("(8000,0) rotate 90", body), turned)).toEqual({
+        top: down,
+        bottom: east,
+        left: across,
+        right: across,
+      });
+      expect(chains(placed("(7520,8000) rotate 180", body), outer)).toEqual({
+        top: back,
+        bottom: back,
+        left: east,
+        right: down,
+      });
+      expect(chains(placed("(0,7520) rotate 270", body), turned)).toEqual({
+        top: east,
+        bottom: down,
+        left: back,
+        right: back,
+      });
+    });
+  }
+
+  it("keeps contact at the inner face after a 0.1 mm translation", () => {
+    // 4100.1 - 4000.1 rounds just above the 100 mm half-width.
+    for (const d of [0, 0.1]) {
+      const src = plan(`
+  wall exterior thickness 200 { (${d},${d}) (${4000 + d},${d}) }
+  wall exterior thickness 200 { (${4100 + d},${d}) (${4100 + d},${4000 + d}) }
+  wall exterior thickness 200 { (${d},${4000 + d}) (${4000 + d},${4000 + d}) }
+  wall exterior thickness 200 { (${d},${d}) (${d},${4000 + d}) }`);
+      const c = chains(scene(src), { minX: d - 100, minY: d - 100, maxX: 4200 + d, maxY: 4100 + d });
+      expect(c.top).toEqual(["200", "3900", "200"]);
+      expect(c.bottom).toEqual(["200", "3900", "200"]);
     }
   });
 
@@ -254,9 +303,6 @@ describe("wall ends that meet short of the centreline (RM9.693, #2607)", () => {
   });
 
   it("turns and reflects both short corners with the component", () => {
-    const placed = (at: string) => scene(plan(`component bay() { ${walls()}\n  }\n  place bay() as a at ${at}`));
-    const turned = { ...outer, maxX: 8000, maxY: 7520 };
-    const back = ["660", "6140", "720"];
     expect(chains(placed("(7520,0) mirror x"), outer)).toEqual({ ...expected, top: back, bottom: back });
     for (const [at, run] of [
       ["(8000,0) rotate 90", across],
@@ -271,7 +317,24 @@ describe("wall ends that meet short of the centreline (RM9.693, #2607)", () => {
   wall exterior thickness 200 { (7970,0) (0,0) (0,6000) (4000,6000) (4000,3000) (7960,3000) }
   wall exterior thickness 200 { (8000,0) (8000,3000) }`);
     const c = chains(scene(ell), { minX: -100, minY: -100, maxX: 8100, maxY: 6100 });
+    expect(c.top).toEqual(["200", "7800", "200"]);
     expect(c.bottom).toEqual(["200", "3800", "200", "3800", "200"]);
+  });
+
+  it("keeps the short corners of an enclosed courtyard off all four outer chains", () => {
+    const src = plan(`
+  wall exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
+  wall exterior thickness 200 { (2030,2000) (5970,2000) }
+  wall exterior thickness 200 { (6000,2030) (6000,5970) }
+  wall exterior thickness 200 { (5970,6000) (2030,6000) }
+  wall exterior thickness 200 { (2000,5970) (2000,2030) }`);
+    const run = ["200", "7800", "200"];
+    expect(chains(scene(src), { minX: -100, minY: -100, maxX: 8100, maxY: 8100 })).toEqual({
+      top: run,
+      bottom: run,
+      left: run,
+      right: run,
+    });
   });
 
   it("requires contact across the partition end and preserves straight and curved outlines at its centre", () => {
@@ -284,9 +347,12 @@ describe("wall ends that meet short of the centreline (RM9.693, #2607)", () => {
     };
     const short = "(0,0) (3970,0)";
     expect(meets(short)).toBe(true);
+    expect(meets(short, 4100.1 - 4000.1)).toBe(true);
+    expect(meets(short, 100.01)).toBe(false);
     expect(meets(short, 101)).toBe(false);
     expect(meets("(0,0) (3949,0)")).toBe(false);
-    // A run spanning x=4000 wins even if the partition touches the short one.
+    // Keep an existing contact at x=4000. An inner short run cannot override the outline either.
+    expect(meets("(0,-1000) (3970,-1000) (3970,0) (8000,0)")).toBe(true);
     expect(meets(`${short} (3970,-1000) (8000,-1000)`)).toBe(false);
     expect(meets(`${short} arc (7970,0) radius 2000`)).toBe(false);
     // Extending this almost vertical run to x=4000 puts its line at y=100, far past its end.
