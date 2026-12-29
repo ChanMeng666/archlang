@@ -257,9 +257,9 @@ export const dimOverlap: LintRule = {
         const a = bands[i]!;
         const b = bands[j]!;
         if (a.key === b.key || !meet(a, b)) continue;
-        // Report on the LATER source statement and bump THAT one: the first-written
-        // dimension keeps the inner tier, which is the order an author reads them in.
-        const later = b.at >= a.at ? b : a;
+        // Bands follow expansion order, so b is later across files. Within one
+        // source, keep written order even when a component is placed later.
+        const later = a.dm._file === b.dm._file && a.span.start > b.span.start ? a : b;
         const other = later === b ? a : b;
         if (!over.has(later.dm)) over.set(later.dm, other);
         if (seen.has(later.report)) continue;
@@ -591,8 +591,6 @@ interface Band {
   dm: RDim;
   /** The dim's own span (non-null by {@link hasDrawnBand}). */
   span: Span;
-  /** Start offset of that span — the source ORDER key. */
-  at: number;
   /** Identity of the SOURCE STATEMENT — file plus span, since a `for` resolves one
    *  statement many times and two modules' offsets are not comparable. */
   key: string;
@@ -636,7 +634,6 @@ function band(dm: RDim, dimFont: number): Band {
   return {
     dm,
     span,
-    at: span.start,
     key: dimKey(dm),
     report: reportKey(dm),
     u,

@@ -1,6 +1,6 @@
 /** Multi-file diagnostics point to the statement in its own source (RM9.740). */
 import { expect, it } from "vitest";
-import { compile, lint, makeVirtualWorld } from "../src/index.js";
+import { applyFixes, compile, format, lint, makeVirtualWorld } from "../src/index.js";
 
 const plan = (body: string) => `plan "P" {\n${body}\n}\n`;
 const place = "place c() as u at (0,0)";
@@ -92,4 +92,44 @@ it("a derived opening keeps its clause's file through placement", () => {
     const { start, end } = hits[0]!.span!;
     expect((file ? plan(body) : main).slice(start, end)).toBe(clause);
   }
+});
+
+it("L1 bumps the two outer dimensions across modules, independent of padding and formatting", () => {
+  const middle = "dim (1000,0)->(3500,0) offset 500";
+  const comment = `# ${"0123456789".repeat(8)}\n`;
+  const left = "dim (0,0)->(2000,0) offset 500";
+  const right = "dim (2500,0)->(4500,0) offset 500";
+  const tail = `\nplace mid() as u at (0,0)\n${left}\n${right}`;
+  const main = plan('import "a.arch" as mid' + tail);
+  const mod = plan(comment + middle);
+  for (const [src, body] of [
+    [plan(`component mid() {\n${comment}${middle}\n}${tail}`), ""],
+    [main, mod],
+    [main, plan(middle)],
+    [format(main), format(mod)],
+  ] as const) {
+    const world = makeVirtualWorld({ "a.arch": body });
+    const overlaps = (s: string) => lint(s, { world }).filter((d) => d.code === "W_DIM_OVERLAP");
+    const hits = overlaps(src);
+    expect(hits.map((d) => d.file)).toEqual([undefined, undefined]);
+    const compact = (s: string) => s.replaceAll(" ", "");
+    expect(hits.map((d) => compact(src.slice(d.span!.start, d.span!.end)))).toEqual([compact(left), compact(right)]);
+    const fixes = hits.flatMap((d) => d.fixes ?? []);
+    expect(fixes.map((f) => f.edits[0]!.newText)).toEqual(["offset 698", "offset 698"]);
+    const patched = applyFixes(src, fixes);
+    expect(patched.applied).toHaveLength(2);
+    expect(compile(patched.output, { world }).errors).toEqual([]);
+    expect(overlaps(patched.output)).toEqual([]);
+  }
+});
+
+it("L1 uses expansion across files and written order within a single file", () => {
+  const line = "dim (0,0)->(2000,0) offset 500";
+  const call = "place mid() as u at (0,0)";
+  const world = makeVirtualWorld({ "a.arch": plan(line) });
+  const split = plan(`import "a.arch" as mid\n${line}\n${call}`);
+  const inline = plan(`component mid() { ${line} }\n${line}\n${call}`);
+  const targets = (s: string) => lint(s, { world }).filter((d) => d.code === "W_DIM_OVERLAP");
+  expect(targets(split).map((d) => [d.file, d.fixes?.[0]?.file])).toEqual([["a.arch", "a.arch"]]);
+  expect(targets(inline).map((d) => [d.file, d.span?.start])).toEqual([[undefined, inline.lastIndexOf(line)]]);
 });
