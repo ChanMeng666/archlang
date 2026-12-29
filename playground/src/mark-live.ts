@@ -8,7 +8,7 @@ import type { PlanHit } from "./interact.js";
 import { libFilesNow } from "./libs.js";
 import { hasImport, sameSource } from "./mark-span.js";
 import { wallAt, wallOverlay } from "./wall-overlay.js";
-import type { WallPath, WallRequest } from "./wall-paths.js";
+import type { WallPath, WallReply, WallRequest } from "./wall-paths.js";
 
 /** A drawing with imports needs the compiler's per-shape check as well as the usual text match. */
 export const marksIndex = (drawn: string | undefined, doc: string, local?: Map<string, string>): boolean =>
@@ -80,8 +80,9 @@ export function createMarks(
   };
   let page: Page | undefined;
   // Undo can return to a timed-out request after a newer page has replaced it.
-  // Remember just the latest job, without callbacks, paths or DOM nodes.
-  let lastTimeout: WallRequest | undefined;
+  // Keep just that job and any lines it delivered before the join. Never
+  // retain joined fills, callbacks or DOM nodes in the timeout cache.
+  let lastTimeout: (WallRequest & { lines?: WallPath[] }) | undefined;
   const current = () =>
     page && page.source === drawnSrc() && (page.failure || page.level === wallPage().level) ? page : undefined;
   let worker: Worker | undefined;
@@ -93,7 +94,7 @@ export function createMarks(
     const { source, level } = next;
     const job: WallRequest = { source, level, files: libFilesNow(source) };
     if (lastTimeout?.source === source && lastTimeout.level === level && lastTimeout.files === job.files) {
-      return "timeout";
+      return lastTimeout.lines ?? "timeout";
     }
 
     // One deadline for loading the module and waiting for the worker. Racing
@@ -103,28 +104,44 @@ export function createMarks(
       timer = setTimeout(() => reject(timedOut), 8_000);
     });
     let onPage: (() => WallPath[]) | undefined;
+    let lines: WallPath[] | undefined;
+    let started = worker !== undefined;
     try {
-      const { WALL_WORKER_URL, resolvePage } = await Promise.race([loadWallPaths(), deadline]);
+      const { WALL_WORKER_URL, resolveLines } = await Promise.race([loadWallPaths(), deadline]);
       if (next !== page) return;
-      onPage = () => resolvePage(job);
-      const reply = new Promise<WallPath[]>((accept, reject) => {
+      onPage = () => resolveLines(job);
+      const reply = new Promise<string[]>((accept, reject) => {
         worker ??= new Worker(WALL_WORKER_URL, { type: "module", name: "archlang-walls" });
-        worker.onmessage = (e: MessageEvent<WallPath[]>) => accept(e.data);
-        worker.onerror = worker.onmessageerror = reject;
+        worker.onmessage = ({ data }: MessageEvent<WallReply>) => {
+          started = true;
+          if (data === "ready") return;
+          if ("lines" in data) lines = data.lines;
+          else accept(data.bodies);
+        };
+        worker.onerror = reject;
+        worker.onmessageerror = () => {
+          started = true;
+          reject();
+        };
         worker.postMessage(job);
       });
-      return await Promise.race([reply, deadline]);
+      const bodies = await Promise.race([reply, deadline]);
+      if (next !== page) return;
+      if (!lines || bodies.length !== lines.length) return lines ?? [];
+      for (const [i, body] of bodies.entries()) lines[i].body = body;
+      return lines;
     } catch (error) {
       worker?.terminate();
       worker = undefined;
       if (error === timedOut) {
-        lastTimeout = job;
-        return "timeout";
+        lastTimeout = { ...job, lines };
+        return lines ?? "timeout";
       }
       // A failed import leaves no resolver. Only an explicit pick retries it.
       if (!onPage) return "retry-on-click";
-      // A worker that cannot start or reply still has a usable page module.
-      if (next === page) return onPage();
+      // A running worker never hands work back to the UI. A worker that
+      // could not load at all permits only the centreline pass on the page.
+      if (next === page) return started ? (lines ?? []) : onPage();
     } finally {
       clearTimeout(timer);
     }

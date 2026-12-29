@@ -13,12 +13,14 @@ import {
   type RWall,
   type World,
 } from "archlang";
+import { remodelJoints } from "./compiler.js";
 import type { LibFiles } from "./libs.js";
 
 export interface WallPath {
   span: string;
-  /** The wall's share of the drawn solid, with its holes. SVG and Path2D both use nonzero winding. */
-  body: string;
+  /** Nonzero winding. Empty when another wall owns the entire fill.
+   * Absent only for the centreline fallback, before any join. */
+  body?: string;
   /** Centreline and vertices in plan mm, independent of the joined faces. */
   d: string;
   dots: string;
@@ -63,10 +65,9 @@ class WallFaces extends Array<string> {
 /** Join the two drawing layers separately. Keep the resolved points (the core's
  * end faces are keyed by them), openings and imported neighbours. Use a single
  * hatch so the split never allocates walls × materials. */
-function bodies(walls: RWall[]): Map<RWall, string> {
+function bodies(layers: RWall[][]): Map<RWall, string> {
   const paths = new Map<RWall, string>();
-  for (const demolished of [false, true]) {
-    const layer = walls.filter((w) => (w.status === "demolish") === demolished);
+  for (const layer of layers) {
     if (!layer.length) continue;
     const { material, hatchAngle, hatchScale } = layer[0];
     const faces = new WallFaces();
@@ -75,7 +76,9 @@ function bodies(walls: RWall[]): Map<RWall, string> {
       faces.push(face);
       return { ...w, material, hatchAngle, hatchScale, face };
     });
-    const joined = joinWallSet(set, [hatchKey(hatchOf(set[0]))], {
+    // As in lowerWallSet, a square T between new and existing work belongs
+    // to the through wall. The source coordinates below stay unchanged.
+    const joined = joinWallSet(remodelJoints(set), [hatchKey(hatchOf(set[0]))], {
       faceOf: (w) => w.face,
       faces,
     });
@@ -102,10 +105,15 @@ function centreline({ points, arcs, closed }: RWall): Pick<WallPath, "d" | "dots
   return { d, dots };
 }
 
+/** The worker sends the lines before starting the expensive join. The page
+ * may request just those lines if it cannot start a worker at all. */
+type Detail = "lines" | "full" | ((lines: WallPath[]) => void);
+
 export function wallPaths(
   source: string,
   opts: { world?: World },
   level?: number | null,
+  detail: Detail = "full",
 ): Map<number | null, WallPath[]> {
   const { ir, levels } = resolvePlan(source, opts);
   const pages = new Map<number | null, WallPath[]>();
@@ -114,21 +122,28 @@ export function wallPaths(
     if (level !== undefined && (page.ir.level ?? null) !== level) continue;
     const paths: WallPath[] = [];
     pages.set(page.ir.level ?? null, paths);
-    // The drawing includes demolition. A derived piece carries its generator's
-    // span. A library can have exactly the same offsets as a local wall.
-    const walls = (page.ir.drawn ?? page.ir).walls;
-    const fills = bodies(walls);
-    for (const wall of walls) {
-      const { span, thickness } = wall;
-      if (!span || wall._file !== undefined || wall.points.length < 2 || wall._derived?.open?.whole) continue;
-      paths.push({
-        span: `${span.start}:${span.end}`,
-        body: fills.get(wall) ?? "",
-        ...centreline(wall),
-        thickness,
-        ...(wall.status === "demolish" ? { demolish: true } : {}),
-      });
+    // Match the two passes in scene-build. An opening can have a new host
+    // after demolition. Only the dashed layer uses the original hosts.
+    const layers = [page.ir.walls];
+    if (page.ir.drawn) layers.push(page.ir.drawn.walls.filter((w) => w.status === "demolish"));
+    const local: RWall[] = [];
+    for (const layer of layers) {
+      for (const wall of layer) {
+        const { span, thickness } = wall;
+        if (!span || wall._file !== undefined || wall.points.length < 2 || wall._derived?.open?.whole) continue;
+        local.push(wall);
+        paths.push({
+          span: `${span.start}:${span.end}`,
+          ...centreline(wall),
+          thickness,
+          ...(wall.status === "demolish" ? { demolish: true } : {}),
+        });
+      }
     }
+    if (detail === "lines") continue;
+    if (typeof detail === "function") detail(paths);
+    const fills = bodies(layers);
+    for (const [i, wall] of local.entries()) paths[i].body = fills.get(wall) ?? "";
   }
   return pages;
 }
@@ -139,14 +154,26 @@ export interface WallRequest {
   files?: LibFiles;
 }
 
-export function resolvePage({ source, level, files }: WallRequest): WallPath[] {
+export function resolvePage({ source, level, files }: WallRequest, detail: Detail = "full"): WallPath[] {
   const opts = files ? { world: makeVirtualWorld({ ...files }) } : {};
-  return wallPaths(source, opts, level).get(level) ?? [];
+  return wallPaths(source, opts, level, detail).get(level) ?? [];
 }
+
+// Keep the main-thread fallback separate from the full worker entry.
+export const resolveLines = (job: WallRequest) => resolvePage(job, "lines");
+
+export type WallReply = "ready" | { lines: WallPath[] } | { bodies: string[] };
 
 // Load the worker by the lazy module's own URL, as the compile worker does.
 // Both share the built compiler chunks. Neither path here needs the lint rules.
 export const WALL_WORKER_URL = import.meta.url;
 if (typeof document === "undefined" && typeof self !== "undefined") {
-  self.onmessage = (event: MessageEvent<WallRequest>) => self.postMessage(resolvePage(event.data));
+  const send = (reply: WallReply) => self.postMessage(reply);
+  self.onmessage = (event: MessageEvent<WallRequest>) => {
+    // postMessage snapshots the lines synchronously. Send only the missing
+    // bodies after the join, in the same local wall order.
+    const paths = resolvePage(event.data, (lines) => send({ lines }));
+    send({ bodies: paths.map((w) => w.body!) });
+  };
+  send("ready");
 }

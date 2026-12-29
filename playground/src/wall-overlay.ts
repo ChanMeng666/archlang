@@ -14,7 +14,15 @@ export function wallAt(paths: WallPath[], { point, demolitionPen }: WallHit): st
   let penHit: string | null = null;
   if (demolitionPen) ctx.lineWidth = demolitionPen;
   for (const wall of paths) {
-    if (!wall.body || !!wall.demolish !== (demolitionPen !== undefined)) continue;
+    if (!!wall.demolish !== (demolitionPen !== undefined)) continue;
+    if (wall.body === undefined) {
+      // Only the line-only fallback lacks an ownership polygon. The click
+      // already hit wall ink. Keep its source reachable along the written run.
+      ctx.lineWidth = wall.thickness + (demolitionPen ?? 0);
+      if (ctx.isPointInStroke(new Path2D(wall.d), point.x, point.y)) return wall.span;
+      continue;
+    }
+    if (!wall.body) continue;
     const path = new Path2D(wall.body);
     if (ctx.isPointInPath(path, point.x, point.y)) return wall.span;
     // Accept the outer half of the dashed pen only after trying all the
@@ -42,11 +50,13 @@ export function wallOverlay(stage: HTMLElement) {
     // Aggregate by statement for paint only. Even a loop with thousands of
     // placements needs just one compound path per stroke.
     let body = "";
+    let narrowest = Infinity;
     let line = "";
     let dots = "";
     for (const wall of paths) {
       if (wall.span !== span) continue;
-      body += wall.body;
+      body += wall.body ?? "";
+      narrowest = Math.min(narrowest, wall.thickness);
       line += wall.d;
       dots += wall.dots;
     }
@@ -74,18 +84,25 @@ export function wallOverlay(stage: HTMLElement) {
     };
     const paper = "var(--paper-panel)";
     const plum = "var(--plum-deep)";
-    // This backing shows through openings and where another wall owns the fill.
+    if (body) {
+      const fill = stroke(body, paper, 4);
+      fill.classList.add("pg-wall-body");
+      fill.setAttribute("fill", plum);
+      fill.setAttribute("paint-order", "stroke");
+      fill.setAttribute("opacity", "0.85");
+    }
+    // Draw the minimum-width plum band ABOVE the paper casing. A hairline
+    // wall must remain visible at fit, even between its source dots.
     stroke(line, plum, 3);
-    const fill = stroke(body, paper, 4);
-    fill.classList.add("pg-wall-body");
-    fill.setAttribute("fill", plum);
-    fill.setAttribute("paint-order", "stroke");
-    fill.setAttribute("opacity", "0.85");
     stroke(dots, plum, 8).setAttribute("stroke-linecap", "round");
     const vertices = stroke(dots, paper, 5);
     vertices.setAttribute("stroke-linecap", "round");
     vertices.classList.add("pg-wall-dots");
-    stroke(line, paper, 1.5).classList.add("pg-wall-line");
+    const centre = stroke(line, paper, 1.5);
+    centre.classList.add("pg-wall-line");
+    // Limit the light core to a third of the narrowest run in this mark.
+    // Keep the 1.5 screen px ceiling as the drawing is enlarged.
+    centre.style.strokeWidth = `min(${narrowest / 3}px, 1.5px * var(--pg-k, 1))`;
     host.append(layer);
   };
 }

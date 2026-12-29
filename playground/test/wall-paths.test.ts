@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { compile } from "archlang";
-import { describe, expect, it } from "vitest";
-import { resolvePage } from "../src/wall-paths.js";
+import { describe, expect, it, vi } from "vitest";
+import { resolveLines, resolvePage } from "../src/wall-paths.js";
 
 function paths(body: string, level: number | null = null) {
   const source = `plan "Walls" { units mm\n${body}\n}`;
@@ -124,5 +124,120 @@ describe("drawn wall bodies and authored coordinates (RM9.756)", () => {
     expect(wall.body).toBe("M0 -100L1600 -100L1600 100L0 100L0 -100ZM2400 -100L4000 -100L4000 100L2400 100L2400 -100Z");
     expect(wall.d).toBe("M0 0L4000 0");
     expect(wall.dots).toBe("M0 0h0M4000 0h0");
+  });
+});
+
+// The two remodels from wall-status.test.ts and wall-status-drawing.test.ts.
+// Keep source coordinates in the assertions even when the joint cuts the fill.
+describe("ownership in the remodel drawing", () => {
+  const shell = "wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }";
+  const part = "wall id=part partition thickness 100 { (4000,0) (4000,5000) }";
+  const fresh = "wall id=fresh partition thickness 100 status new { (0,2500) (4000,2500) }";
+  const door = (width: number) => `${shell}
+    wall id=part partition thickness 100 status demolish { (4000,0) (4000,5000) }
+    wall id=fresh partition thickness 100 status new { (4000,0) (4000,5000) }
+    room id=a at (0,0) size 4000x5000 label "Bedroom" uses bedroom
+    room id=b at (4000,0) size 4000x5000 label "Study" uses office
+    door id=d1 at (2000,5000) width 900 wall exterior
+    door id=d2 at (4000,2500) width ${width}`;
+
+  function byWall(body: string) {
+    const source = `plan "p" { units mm grid 1\n${body}\n}`;
+    const result = compile(source);
+    expect(result.errors).toEqual([]);
+    const marks = resolvePage({ source, level: null });
+    expect(marks).toHaveLength(3);
+    const walls = new Map(
+      marks.map((wall) => {
+        const [start, end] = wall.span.split(":").map(Number);
+        const id = source.slice(start, end).match(/id=(\w+)/)?.[1];
+        expect(id).toBeTruthy();
+        return [id, wall] as const;
+      }),
+    );
+    expect([...walls.keys()].sort()).toEqual(["fresh", "part", "shell"]);
+    return { walls, scene: result.scene! };
+  }
+
+  it("returns lines before joining and never calls joinWallSet in the page fallback", async () => {
+    const job = { source: `plan "p" { units mm grid 1\n${door(800)}\n}`, level: null };
+    const join = vi.spyOn(await import("archlang"), "joinWallSet");
+    try {
+      const lines = resolveLines(job);
+      expect(lines).toHaveLength(3);
+      expect(lines.every((w) => w.body === undefined)).toBe(true);
+      expect(join).not.toHaveBeenCalled();
+      const progress = vi.fn((partial) => {
+        expect(partial).toEqual(lines);
+        expect(join).not.toHaveBeenCalled();
+      });
+      const full = resolvePage(job, progress);
+      expect(progress).toHaveBeenCalledOnce();
+      expect(join).toHaveBeenCalledTimes(2);
+      expect(full.every((w) => w.body)).toBe(true);
+    } finally {
+      join.mockRestore();
+    }
+  });
+
+  it("cuts a re-hosted door out of the standing and dashed walls separately", () => {
+    const { walls } = byWall(door(800));
+    expect(walls.get("fresh")).toMatchObject({
+      body: "M3950 100L4050 100L4050 2100L3950 2100L3950 100ZM3950 2900L4050 2900L4050 4900L3950 4900L3950 2900Z",
+      d: "M4000 0L4000 5000",
+    });
+    expect(walls.get("part")).toMatchObject({
+      body: "M3950 -50L4050 -50L4050 2100L3950 2100L3950 -50ZM3950 2900L4050 2900L4050 5050L3950 5050L3950 2900Z",
+      demolish: true,
+    });
+  });
+
+  it("gives the square T to part in both orders while the source line still ends at x=4000", () => {
+    for (const body of [
+      [fresh, shell, part],
+      [part, shell, fresh],
+    ]) {
+      const { walls } = byWall(body.join("\n"));
+      expect(walls.get("fresh")).toMatchObject({
+        body: "M100 2450L3950 2450L3950 2550L100 2550L100 2450Z",
+        dots: "M0 2500h0M4000 2500h0",
+      });
+      expect(walls.get("part")?.body).toBe("M3950 100L4050 100L4050 4900L3950 4900L3950 100Z");
+    }
+  });
+
+  it("matches each wall's own scene loops, including a changed door width and an in-line joint", () => {
+    // Distinct materials let the compiled scene identify each individual wall.
+    // These straight fixtures should match vertex for vertex, including holes.
+    const horizontal = part.replace("(4000,0) (4000,5000)", "(4000,2500) (8000,2500)");
+    for (const body of [
+      door(800),
+      door(600),
+      ...[part, horizontal].flatMap((run) => [[fresh, shell, run].join("\n"), [run, shell, fresh].join("\n")]),
+    ]) {
+      const { walls, scene } = byWall(body.replace("thickness 200", "thickness 200 material brick"));
+      const checked: string[] = [];
+      for (const { layer, prim, lineType } of scene.nodes) {
+        if (layer !== "wallFill") continue;
+        const id =
+          prim.t === "hatch" && prim.material === "brick"
+            ? "shell"
+            : prim.t === "hatch" && prim.material === "none"
+              ? "fresh"
+              : "part";
+        const loops = prim.t === "hatch" ? prim.region : prim.t === "region" ? prim.loops : [];
+        expect(loops.length).toBeGreaterThan(0);
+        const expected = loops
+          .map((loop) => {
+            const points = [...loop, loop[0]].map(({ x, y }) => `${x} ${y}`);
+            return `M${points.join("L")}Z`;
+          })
+          .join("");
+        expect(walls.get(id)?.body, id).toBe(expected);
+        expect(!!walls.get(id)?.demolish).toBe(lineType === "dashed");
+        checked.push(id);
+      }
+      expect(checked.sort()).toEqual(["fresh", "part", "shell"]);
+    }
   });
 });

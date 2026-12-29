@@ -710,6 +710,51 @@ test.describe("wall selection (RM9.692)", () => {
     }
   });
 
+  test("a 100 mm wall on a 60 m plan retains plum pixels at fit", async ({ page }) => {
+    await gotoEdit(
+      page,
+      await shareHash(`plan "Long" {
+      units mm
+      wall id=thin partition thickness 100 { (0,0) (60000,0) }
+    }`),
+    );
+    await expect.poll(() => atRest(page)).toBe(true);
+    await page.locator(".cm-line").filter({ hasText: "id=thin" }).click();
+    const line = page.locator(".pg-wall-line");
+    await expect(line).toHaveAttribute("d", "M0 0L60000 0");
+    const { x, y, thickness, core } = await line.evaluate((el) => {
+      const m = (el as SVGPathElement).getScreenCTM()!;
+      const p = new DOMPoint(30000, 0).matrixTransform(m);
+      const stroke = Number(/[\d.]+/.exec(getComputedStyle(el).strokeWidth)?.[0]);
+      return { x: Math.floor(p.x), y: Math.floor(p.y), thickness: 100 * m.a, core: stroke * m.a };
+    });
+    expect(thickness).toBeLessThan(1.5);
+    expect(core).toBeLessThan(0.55);
+    const image = PNG.sync.read(await page.screenshot({ scale: "css" }));
+    let plum = 0;
+    for (let dy = -3; dy <= 3; dy++) {
+      const i = 4 * ((y + dy) * image.width + x);
+      if (image.data[i + 2] - image.data[i] > 60) plum++;
+    }
+    expect(plum).toBeGreaterThanOrEqual(2);
+  });
+
+  test("a click inside the through wall at a remodel T selects part", async ({ page }) => {
+    await gotoEdit(
+      page,
+      await shareHash(`plan "T" {
+      units mm
+      wall id=fresh partition thickness 100 status new { (0,2500) (4000,2500) }
+      wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+      wall id=part partition thickness 100 { (4000,0) (4000,5000) }
+    }`),
+    );
+    await clickPlan(page, 4020, 2500);
+    await expect(band(page)).toContainText("id=part");
+    await clickPlan(page, 3900, 2500);
+    await expect(band(page)).toContainText("id=fresh");
+  });
+
   test("a mitre beyond both square caps belongs to the wall on that side of the joint", async ({ page }) => {
     await gotoEdit(
       page,
