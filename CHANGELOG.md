@@ -52,6 +52,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The same overlay can now show a wing's ridge beyond the attic rooms, even on a floor with no rooms.
   It stays continuous through a T-shaped floor and across the shared wall of two adjoining outlines.
   The attic walls limit the extension without shortening the ridge over a room.
+- In the MCP viewer, long error messages and text shown for manual saving wrap in a
+  320 px frame so the copy button stays in reach. Wrapping leaves the copied text unchanged.
+- In the MCP viewer, Fit now shows very large plans in full. Zoom out can shrink
+  the fitted drawing by another 20% even when Fit needs a scale below 0.0005.
+- The compile action checks for conflicting SVG paths before writing any drawings, including
+  per-storey outputs. Workflows with `A.arch` and `a.arch`, or `Plans/a.arch` and `plans/a.arch`,
+  now fail even on Linux. Rename one file or directory so the paths differ by more than case,
+  for example `A.arch` and `annex.arch`. The check also catches paths that differ only by
+  Unicode composition. README snippets now URL-encode image paths.
+  The `arch-render` action keeps spaces in glob matches. Both actions reject input paths
+  containing line breaks. With a shared `out-dir`, `arch-render` now rejects conflicting
+  Markdown output paths before writing any documents or images. Two `README.md` files
+  from different directories now fail the step instead of silently overwriting the first
+  output, and names that differ only by case also conflict on Linux.
 
 ### Added
 
@@ -59,17 +73,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `walls from rooms` to highlight the walls it produces on this storey. Click a wall to
   find its statement in **Source**, including inside a dashed demolition outline. At a
   crossing the first local wall on the clicked layer in drawing order wins.
+- The install guide links to the source for the playground and both MCP servers. It explains
+  when sharing a plan sends it to a server.
+
+### Fixed
+
+- When a door, window or opening moves from a demolished wall to a standing wall,
+  `archlang lint` no longer suggests a second `expect` on it or on the wall that takes it.
+- For a loop of open exterior walls, `E_ROOF_AMBIGUOUS` now tells you to add missing
+  wall ids before listing them on the roof. The compiler skips suggestions that would
+  spend the steps needed to report the roof error.
+- `dims auto walls` now includes the corner wall's thickness when the facade ends
+  short of that wall's centreline but still reaches its inner face (#2607).
+
+### Fixed
+
+- In the repository only: the hosted MCP workflow warns when it cannot identify the last
+  successful upload. When it skips an older commit, it reports the last recorded upload
+  without claiming that version is still live.
+- In the repository only: the digest preview tests reuse the same test file selection.
+  The test timeout check now reads shorthand properties, quoted keys and assignments
+  such as `options.timeout = ms`.
 
 ### Added
 
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+### Changed
+
+- In the repository only: the embedded drawing loads less JavaScript by sharing the grammar
+  and fixture tables and loading the full element and dependency details with reports.
+
 ### Fixed
 
+- `W_ROOM_NOT_ENCLOSED` now counts only the parts of a straight bathroom or WC edge
+  inside a curved wall. A shallow arc can cover the whole edge. A thick wall counts
+  at its inside face, including at a joined corner or on a concentric curve.
+  A sloping return covers only as far as its face reaches the room edge.
+  Gaps on either side of an extra vertex on a straight edge now add up, so two
+  250 mm gaps there give a warning of about 500 mm.
+
+### Fixed
+
+- `keep align`, `keep offset`, `keep equal`, `keep stacked` and `keep site setback` show the
+  original values when rounding them separately would hide or misstate the difference.
+- `keep min clear` and a brief's `clearSpanMm` use the wall faces inside the room and
+  round the margin after subtracting the requested bound. Wall ends, faces and
+  room edges are compared to 0.000001 mm so a partition ending at a shared
+  edge still counts as touching it when the rooms or walls are derived.
+  An uncut room dimension is reported to 0.001 mm.
+- When `walls from rooms` replaces a written `wall id=exterior`, `impact` attributes a
+  thickness change to the replacement. For a move or resize it follows the room
+  change first, and reports the replacement as well if the thickness changed.
+  Without a traced cause for the geometry it identifies the replacement.
 - A cabinet across an entrance can now stop the walk. A clear path beside it still
   lets the walk start. For blocked rooms, the reported width accounts for the doors
-  on the route. A gap that only a point can cross on the grid no longer reads as sealed.
+  on the route. When only a point gets through on the grid, `widestWayInMm: 1`
+  marks that result. It does not mean the gap measures 1 mm.
 - A courtyard gate onto exposed water no longer counts as an exit. Upstairs, an opening
   onto an isolated balcony no longer takes the place of a stair as the way in.
 
