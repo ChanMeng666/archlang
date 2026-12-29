@@ -1,0 +1,20 @@
+plan "Return" {
+  level -1 {
+    room id=r at (0,0) size 4000x4000
+    wall id=w exterior thickness 200 { (0,0) (4000,0) }
+    door on w at 2000 width 1000
+    elevator id=a at (1000,1000) size 1500x1500
+  }
+  level 2 {
+    wall interior thickness 100 { (4000,0) (4000,4000) }
+    room id=r at (0,0) size 4000x4000
+    room id=q at (4000,0) size 4000x4000
+    elevator id=a at (1000,1000) size 1500x1500
+    elevator id=b at (5000,1000) size 1500x1500
+  }
+  level 7 {
+    room id=r at (0,0) size 8000x4000
+    elevator id=a at (1000,1000) size 1500x1500
+    elevator id=b at (5000,1000) size 1500x1500
+  }
+}
