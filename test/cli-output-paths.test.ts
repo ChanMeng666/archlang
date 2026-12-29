@@ -650,4 +650,23 @@ describe("source imports after -o moves the entry file (RM9.739)", () => {
     });
     expect(existsSync(join(cwd, target))).toBe(false);
   });
+
+  it("skips absent destination imports for clean fix and finish but checks a repair copy", async () => {
+    const cwd = project();
+    const prepared = await runArch(["finish", "main.arch", "--json"], { cwd });
+    expect(prepared.status).toBe(0);
+    expect(JSON.parse(prepared.stdout).wrote).toBe(true);
+    for (const command of ["fix", "finish"]) {
+      for (const flags of [[], ["--dry-run"]]) {
+        const r = await runArch([command, "main.arch", "-o", target, "--json", ...flags], { cwd });
+        expect(r.status, r.stdout).toBe(0);
+        expect(JSON.parse(r.stdout)).toMatchObject({ ok: true, wrote: false });
+        expect(existsSync(join(cwd, target))).toBe(false);
+      }
+    }
+    const copied = await runArch(["repair", "main.arch", "-o", target], { cwd });
+    expect(copied.status).toBe(2);
+    expect(copied.stderr).toContain("E_IMPORT_NOT_FOUND");
+    expect(existsSync(join(cwd, target))).toBe(false);
+  });
 });

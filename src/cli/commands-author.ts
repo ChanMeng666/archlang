@@ -638,14 +638,19 @@ export function cmdFinish(args: Args, io: CliIo): number {
   if ("code" in read) return read.code;
   const { source } = read;
 
-  const world = writeBackWorld(io, args, input, read);
-  const errors = compile(source, { noCache: true, world }).diagnostics.filter((d) => d.severity === "error");
+  const world = makeNodeWorld(baseDirOf(io, input));
+  const r = finish(source, { world, ...(only ? { only } : {}), ...(args.reissue ? { reissue: true } : {}) });
+  // A clean finish leaves -o untouched. Only compare imports for an actual change,
+  // including previews, using the compile that supplies the input diagnostics.
+  const output = r.changed ? writeBackWorld(io, args, input, read) : undefined;
+  const errors = compile(source, { noCache: true, world: output ?? world }).diagnostics.filter(
+    (d) => d.severity === "error",
+  );
   const ok = errors.length === 0;
   if (ok) {
-    const stop = world.checkImports();
+    const stop = output?.checkImports();
     if (stop !== undefined) return stop;
   }
-  const r = finish(source, { world, ...(only ? { only } : {}), ...(args.reissue ? { reissue: true } : {}) });
 
   const target = args.o ?? (input === "-" ? "-" : input);
   const wrote = r.changed && !args.dryRun;
