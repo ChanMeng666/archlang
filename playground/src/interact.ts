@@ -251,10 +251,9 @@ export function mountInteract({ viewport, stage, getRooms, pick, onRoomClick }: 
     const hit = document.elementFromPoint(e.clientX, e.clientY);
     const shape = hit?.closest("[data-span]");
     onRoomClick(u && roomAt(u));
-    // A transparent demolition body can expose the floor tint or a pattern
-    // above it. Only the tint is primary. Use the joined outline (which omits
-    // openings) for either floor hit, leaving text and other elements alone.
-    if (u && (!shape || shape.matches('[data-arch-kind="room"]:not(text)'))) {
+    // Only a room's floor tint or pattern can expose the demolition outline.
+    // The label layer owns its leader and dot, even over a dashed wall.
+    if (u && (!shape || shape.matches('#A-FLOR [data-arch-kind="room"]'))) {
       const ink = hit?.closest("#A-WALL, #A-WALL-LOAD-MARK");
       if (ink && !hit?.hasAttribute("stroke-dasharray")) return pick({ point: u });
       for (const path of stage.querySelectorAll<SVGPathElement>("#A-WALL path[stroke-dasharray]")) {

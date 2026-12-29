@@ -45,6 +45,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   find its statement in **Source**, including inside a dashed demolition outline. At a
   crossing the first local wall on the clicked layer in drawing order wins.
 
+### Fixed
+
+- In the playground, clicking a room label's line or dot inside a dashed demolition
+  outline now selects the room. Wall highlighting stops if loading and calculation
+  together take eight seconds. It retries on changed source and leaves other shapes
+  selectable.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

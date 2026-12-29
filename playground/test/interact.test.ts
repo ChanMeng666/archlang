@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { compile, describe as describeArch } from "../../src/index.js";
 import { DRAG_SLOP, type HitBox, isDragNotClick, mountInteract, pickSmallestContaining } from "../src/interact.js";
 
@@ -12,52 +12,83 @@ const room = (id: string, x: number, y: number, w: number, h: number): { id: str
   bbox: { x, y, w, h },
 });
 
-it("checks demolition behind both room fills while labels, doors, windows and furniture keep their clicks", () => {
-  const result = compile(example("showcase/renovation"), { annotate: true, accessible: true });
+function demolitionClicks(source: string) {
+  const result = compile(source, { annotate: true, accessible: true });
   expect(result.errors).toEqual([]);
   const { window } = new JSDOM(`<div id="viewport"><div id="stage">${result.svg}</div></div>`);
   vi.stubGlobal("document", window.document);
-  try {
-    const viewport = document.getElementById("viewport")!;
-    const stage = document.getElementById("stage")!;
-    const pick = vi.fn();
-    mountInteract({ viewport, stage, getRooms: () => [], pick, onRoomClick: vi.fn() });
-    // Supply the browser's geometry answers for a point inside x_kitchen.
-    // Exercise the actual annotated nodes and the viewport's click routing.
-    const point = { x: 1700, y: 3400 };
-    Object.assign(stage.querySelector("svg")!, {
-      getScreenCTM: () => ({ inverse: () => ({}) }),
-      createSVGPoint: () => ({ matrixTransform: () => point }),
-    });
-    const outline = stage.querySelector("#A-WALL path[stroke-dasharray]")!;
-    Object.assign(outline, { isPointInFill: () => true });
-    const click = (selector: string) => {
-      const hit = stage.querySelector(selector)!;
-      expect(hit).not.toBeNull();
-      document.elementFromPoint = () => hit;
-      pick.mockClear();
-      viewport.dispatchEvent(new window.MouseEvent("click", { clientX: point.x, clientY: point.y }));
-      expect(pick).toHaveBeenCalledOnce();
-      return hit;
-    };
-    for (const tag of ["polygon", "path"]) {
-      const floor = click(`${tag}[data-arch-id="r_kdl"]`);
-      expect(floor.hasAttribute("data-arch-primary")).toBe(tag === "polygon");
-      const demolitionPen = Number(outline.getAttribute("stroke-width"));
-      expect(pick).toHaveBeenCalledWith({ point, demolitionPen, room: floor });
-    }
-    for (const selector of [
-      'text[data-arch-id="r_kdl"]',
-      '[data-arch-kind="door"]',
-      '[data-arch-kind="window"]',
-      '[data-arch-kind="furniture"]',
-    ]) {
-      const shape = click(selector);
-      expect(pick.mock.calls[0][0]).toBe(shape);
-    }
-  } finally {
+  onTestFinished(() => {
     vi.unstubAllGlobals();
     window.close();
+  });
+  const viewport = document.getElementById("viewport")!;
+  const stage = document.getElementById("stage")!;
+  const pick = vi.fn();
+  mountInteract({ viewport, stage, getRooms: () => [], pick, onRoomClick: vi.fn() });
+  // jsdom has no SVG hit testing. Route clicks on the compiler's actual nodes.
+  const point = { x: 0, y: 0 };
+  Object.assign(stage.querySelector("svg")!, {
+    getScreenCTM: () => ({ inverse: () => ({}) }),
+    createSVGPoint: () => ({ matrixTransform: () => point }),
+  });
+  const outline = stage.querySelector("#A-WALL path[stroke-dasharray]")!;
+  Object.assign(outline, { isPointInFill: () => true });
+  const click = (selector: string, x: number, y: number) => {
+    point.x = x;
+    point.y = y;
+    const hit = stage.querySelector(selector)!;
+    expect(hit).not.toBeNull();
+    document.elementFromPoint = () => hit;
+    pick.mockClear();
+    viewport.dispatchEvent(new window.MouseEvent("click", { clientX: point.x, clientY: point.y }));
+    expect(pick).toHaveBeenCalledOnce();
+    return hit;
+  };
+  return { click, pick, point, outline };
+}
+
+it("selects the room on its leader and dot and the demolition wall on its dashes or a round floor", () => {
+  const { click, pick, point, outline } = demolitionClicks(`plan "Label" {
+  units mm
+  paper A4 landscape
+  scale 1:100
+  room id=small at (0,0) size 1000x2000 label "Hauswirtschaftsraum" uses storage
+  room id=hall at (0,2000) size 6000x4000 label "Hall" uses circulation
+  room id=round circle at (2000,1000) radius 800 label ""
+  wall partition thickness 200 status demolish { (0,1000) (3000,1000) }
+}`);
+  // The line ends at the dot (500, 1000). Sample it beyond the dot, still inside y = 900..1100.
+  const line = click('line[data-arch-id="small"]', 530, 1060);
+  expect(line.getAttribute("x2")).toBe("500");
+  expect(line.getAttribute("y2")).toBe("1000");
+  expect(pick.mock.calls[0][0]).toBe(line);
+  const dot = click('circle[data-arch-id="small"]', 500, 1000);
+  expect(pick.mock.calls[0][0]).toBe(dot);
+  const demolitionPen = Number(outline.getAttribute("stroke-width"));
+  const floor = click('circle[data-arch-id="round"]', 2200, 1000);
+  expect(pick).toHaveBeenCalledWith({ point, demolitionPen, room: floor });
+  click("#A-WALL path[stroke-dasharray]", 0, 1050);
+  expect(pick).toHaveBeenCalledWith({ point, demolitionPen, room: undefined });
+});
+
+it("checks demolition behind both room fills while labels, doors, windows and furniture keep their clicks", () => {
+  const { click, pick, point, outline } = demolitionClicks(example("showcase/renovation"));
+  for (const tag of ["polygon", "path"]) {
+    const floor = click(`${tag}[data-arch-id="r_kdl"]`, 1700, 3400);
+    expect(floor.hasAttribute("data-arch-primary")).toBe(tag === "polygon");
+    const demolitionPen = Number(outline.getAttribute("stroke-width"));
+    expect(pick).toHaveBeenCalledWith({ point, demolitionPen, room: floor });
+  }
+  click("#A-WALL path:not([stroke-dasharray])", 0, 0);
+  expect(pick).toHaveBeenCalledWith({ point });
+  for (const selector of [
+    'text[data-arch-id="r_kdl"]',
+    '[data-arch-kind="door"]',
+    '[data-arch-kind="window"]',
+    '[data-arch-kind="furniture"]',
+  ]) {
+    const shape = click(selector, 1700, 3400);
+    expect(pick.mock.calls[0][0]).toBe(shape);
   }
 });
 
