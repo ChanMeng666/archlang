@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The 3D and web component READMEs now point to the core package's window width check
+  and show how to edit the example so both minimums pass.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
