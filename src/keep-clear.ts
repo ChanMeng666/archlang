@@ -5,7 +5,15 @@
  */
 import { chargeSteps } from "./expr.js";
 import type { RRoom, ResolvedPlan } from "./ir.js";
-import { type Body, type WallScan, bitsOf, roomWallCuts, wallBodies } from "./keep.js";
+import { type Body, type WallScan, bitsOf, halfOf, roomWallCuts, wallBodies } from "./keep.js";
+import { diffH, halfOfCentre } from "./keep-figures.js";
+import { roundAway } from "./num-format.js";
+
+// A 0.000001 mm tick absorbs the ~0.00000001 mm addition noise within
+// MODEL_RANGE_MM, while a real 0.0001 mm intrusion still spans 100 ticks.
+// Use this same grid for resolved room edges, wall ends and faces.
+const CLEAR_UNITS_PER_MM = 1_000_000;
+const clearTick = (mm: number) => roundAway(mm * CLEAR_UNITS_PER_MM);
 
 /** Merge the runs that share a line (orientation, centreline and half-thickness) and touch or
  *  overlap into one run each, in a deterministic order (by line, then by start). */
@@ -15,12 +23,24 @@ function mergeCollinear(bodies: readonly Body[]): Body[] {
   );
   const out: Body[] = [];
   for (const b of sorted) {
+    // Compute the band once per original face, before joining or visiting rooms.
+    const f = b.faces[0]!;
+    // A literal and a sum can name the same centreline. Only fall back
+    // to the coarser common tick for a run square on that lattice alone.
+    let centre = f.c;
+    if (centre !== f.endC) {
+      const tick = clearTick(centre);
+      centre = tick === clearTick(f.endC) ? tick / CLEAR_UNITS_PER_MM : b.c / 2000;
+    }
+    f.band = [clearTick(f.start), clearTick(f.end), clearTick(centre - f.half), clearTick(centre + f.half)];
     const last = out[out.length - 1];
     if (last && last.vertical === b.vertical && last.c === b.c && last.half === b.half && b.lo <= last.hi) {
       last.hi = Math.max(last.hi, b.hi);
       last.lo0 = Math.min(last.lo0, b.lo0);
       last.hi0 = Math.max(last.hi0, b.hi0);
-    } else out.push({ ...b });
+      chargeSteps(1);
+      last.faces.push(f);
+    } else out.push(b);
   }
   return out;
 }
@@ -40,18 +60,14 @@ class RunIndex {
   private readonly size: number;
 
   constructor(runs: readonly Body[]) {
-    const byLine = new Map<string, { c: number; half: number; runs: Body[] }>();
+    // mergeCollinear already orders each orientation by c, half, then lo.
+    this.lines = [];
     for (const r of runs) {
-      const k = `${r.c}|${r.half}`;
-      let l = byLine.get(k);
-      if (!l) {
-        l = { c: r.c, half: r.half, runs: [] };
-        byLine.set(k, l);
-      }
-      l.runs.push(r);
+      const last = this.lines[this.lines.length - 1];
+      if (last && last.c === r.c && last.half === r.half) last.runs.push(r);
+      else this.lines.push({ c: r.c, half: r.half, runs: [r] });
     }
-    this.lines = [...byLine.values()].sort((p, q) => p.c - p.half - (q.c - q.half) || p.c - q.c || p.half - q.half);
-    for (const l of this.lines) l.runs.sort((p, q) => p.lo0 - q.lo0);
+    this.lines.sort((p, q) => p.c - p.half - (q.c - q.half) || p.c - q.c || p.half - q.half);
     let size = 1;
     while (size < this.lines.length) size *= 2;
     this.size = size;
@@ -64,21 +80,17 @@ class RunIndex {
 
   /** Every line whose band `[c − half, c + half]` meets `[lo, hi]` (closed), charged per node. */
   linesMeeting(lo: number, hi: number, visit: (l: { c: number; half: number; runs: Body[] }) => void): void {
-    // The lines whose band starts at or before `hi`: a prefix of the sort.
-    let n = 0;
-    let top = this.lines.length;
-    while (n < top) {
-      const mid = (n + top) >> 1;
-      if (this.lines[mid]!.c - this.lines[mid]!.half <= hi) n = mid + 1;
-      else top = mid;
-    }
+    // The first band starts earliest in a subtree. Check it while walking
+    // the index instead of searching for the same right boundary twice.
+    // Prepay the boundary path and charge the other visits as before.
     chargeSteps(bitsOf(this.lines.length));
     const walk = (node: number, from: number, to: number): void => {
-      if (from >= n) return;
+      const first = this.lines[from];
+      if (!first || first.c - first.half > hi) return;
       chargeSteps(1);
       if (this.maxEnd[node]! < lo) return;
       if (to - from === 1) {
-        visit(this.lines[from]!);
+        visit(first);
         return;
       }
       const mid = (from + to) >> 1;
@@ -151,16 +163,23 @@ export function wallScan(ir: Pick<ResolvedPlan, "walls">): WallScan {
       }),
     );
   }
-  // Each body's band across its line: the union of its runs' bands.
-  const band = new Map<number, { lo: number; hi: number }>();
-  runs.forEach((r, i) => {
-    const root = find(i);
-    const e = band.get(root);
-    if (e) {
-      e.lo = Math.min(e.lo, r.c - r.half);
-      e.hi = Math.max(e.hi, r.c + r.half);
-    } else band.set(root, { lo: r.c - r.half, hi: r.c + r.half });
-  });
+  // Union the intervals in each parallel body, first across the line
+  // (the band), then along it after the perpendicular joins (the extent).
+  const bounds = (axis: "across" | "along") => {
+    const byRoot = new Map<number, { lo: number; hi: number }>();
+    runs.forEach((r, i) => {
+      const root = find(i);
+      const lo = axis === "across" ? r.c - r.half : r.lo;
+      const hi = axis === "across" ? r.c + r.half : r.hi;
+      const e = byRoot.get(root);
+      if (e) {
+        e.lo = Math.min(e.lo, lo);
+        e.hi = Math.max(e.hi, hi);
+      } else byRoot.set(root, { lo, hi });
+    });
+    return byRoot;
+  };
+  const band = bounds("across");
   // Across: each end inside a perpendicular wall's body reaches the far face of the body that
   // wall belongs to.
   for (const r of runs) {
@@ -179,15 +198,7 @@ export function wallScan(ir: Pick<ResolvedPlan, "walls">): WallScan {
     }
   }
   // Every run of a body takes the extent of all of them.
-  const extent = new Map<number, { lo: number; hi: number }>();
-  runs.forEach((r, i) => {
-    const root = find(i);
-    const e = extent.get(root);
-    if (e) {
-      e.lo = Math.min(e.lo, r.lo);
-      e.hi = Math.max(e.hi, r.hi);
-    } else extent.set(root, { lo: r.lo, hi: r.hi });
-  });
+  const extent = bounds("along");
   runs.forEach((r, i) => {
     const e = extent.get(find(i))!;
     r.lo = e.lo;
@@ -196,26 +207,75 @@ export function wallScan(ir: Pick<ResolvedPlan, "walls">): WallScan {
   return { straight: runs, curved, oblique };
 }
 
-/** The widest interval of `[lo, hi]` left free by the `cuts` (each clipped to it). */
-function widestFree(lo: number, hi: number, cuts: readonly [number, number][]): number {
-  const cs = cuts
-    .map(([a, b]) => [Math.max(a, lo), Math.min(b, hi)] as [number, number])
-    .filter(([a, b]) => b > a)
-    .sort((p, q) => p[0] - q[0] || p[1] - q[1]);
-  let best = 0;
+/** Each cut already intersects the open room. A cut starting before lo
+ * leaves no gap there, and one running past hi leaves no final gap. */
+function widestFree(lo: number, hi: number, cuts: [number, number][]): number {
+  cuts.sort((a, b) => a[0] - b[0]);
+  let widest = 0;
   let at = lo;
-  for (const [a, b] of cs) {
-    if (a > at) best = Math.max(best, a - at);
+  for (const [a, b] of cuts) {
+    widest = Math.max(widest, a - at);
     at = Math.max(at, b);
   }
-  return Math.max(best, hi - at);
+  // Keep both subtractions in integer ticks. Only the result is in mm.
+  return Math.max(widest, hi - at) / CLEAR_UNITS_PER_MM;
 }
 
-/** A keep's widest spans, in half-lattice units. */
+/** Whether an oblique body holds the point `p` (half-lattice), closed, decided exactly. */
+function obliqueHolds(o: WallScan["oblique"][number], p: { x: number; y: number }): boolean {
+  const px = BigInt(p.x) - o.a.x;
+  const py = BigInt(p.y) - o.a.y;
+  const dx = o.b.x - o.a.x;
+  const dy = o.b.y - o.a.y;
+  const L2 = dx * dx + dy * dy;
+  const n = -dy * px + dx * py;
+  const t = dx * px + dy * py;
+  return n * n <= o.half * o.half * L2 && t >= 0n && t <= L2;
+}
+
+/** Room limits and cuts share clear ticks. The span and its bound are in mm. */
 export function clearSpan(r: RRoom, sc: WallScan) {
-  const { skipped, reasons, why, xCuts, yCuts, X0, X1, Y0, Y1 } = roomWallCuts(r, sc);
-  const across = widestFree(X0, X1, xCuts);
-  const down = widestFree(Y0, Y1, yCuts);
+  const X0 = clearTick(r.at.x);
+  const X1 = clearTick(r.at.x + r.size.w);
+  const Y0 = clearTick(r.at.y);
+  const Y1 = clearTick(r.at.y + r.size.h);
+  const xCuts: [number, number][] = [];
+  const yCuts: [number, number][] = [];
+  /** A straight run's end that lies in a curved or oblique wall, which carries no run. */
+  const endsInUnread = (b: Body): boolean => {
+    chargeSteps(2 * (sc.curved.length + sc.oblique.length));
+    for (const e of [b.lo0, b.hi0]) {
+      const p = b.vertical ? { x: b.c, y: e } : { x: e, y: b.c };
+      if (sc.curved.some((o) => p.x >= o.x0 && p.x <= o.x1 && p.y >= o.y0 && p.y <= o.y1)) return true;
+      if (sc.oblique.some((o) => obliqueHolds(o, p))) return true;
+    }
+    return false;
+  };
+  const { skipped, reasons, why } = roomWallCuts(r, sc, (run, spans, counts) => {
+    // A joined run can span the room. Only its segments inside the open
+    // rectangle contribute a face. The scan already paid for one per run.
+    const [start, end, low, high] = run.vertical ? [Y0, Y1, X0, X1] : [X0, X1, Y0, Y1];
+    let lo = Infinity;
+    let hi = -Infinity;
+    if (run.faces.length > 1) chargeSteps(run.faces.length - 1);
+    for (const f of run.faces) {
+      const [from, to, left, right] = f.band!;
+      if (to <= start || from >= end || right <= low || left >= high) continue;
+      lo = Math.min(lo, left);
+      hi = Math.max(hi, right);
+    }
+    if (hi <= lo) return;
+    if (spans) (run.vertical ? xCuts : yCuts).push([lo, hi]);
+    else if (endsInUnread(run)) counts.ends_in_curved_or_oblique++;
+    else counts.not_spanning++;
+  });
+  // A bare edge is an ordinary length, even far from zero. A wall face
+  // includes half a thickness and needs the centre line's half-tick.
+  const across = xCuts.length ? widestFree(X0, X1, xCuts) : r.size.w;
+  const down = yCuts.length ? widestFree(Y0, Y1, yCuts) : r.size.h;
   const clear = Math.min(across, down);
-  return { across, down, clear, skipped, reasons, why, xCuts, yCuts, X0, X1, Y0, Y1 };
+  const face = (clear === across && xCuts.length > 0) || (clear === down && yCuts.length > 0);
+  const measuredH = face ? halfOfCentre(clear) : halfOf(clear);
+  const marginH = (mm: number) => diffH({ raw: clear, centre: face }, { raw: mm, centre: false });
+  return { across, down, clear, measuredH, marginH, skipped, reasons, why, xCuts, yCuts, X0, X1, Y0, Y1 };
 }

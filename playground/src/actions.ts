@@ -13,7 +13,7 @@ import { worldFor } from "./lib-world.js";
 import { siteKeepsNow, terrainUnchecked } from "./site-keeps.js";
 import { exampleNameFor } from "./examples.js";
 import { buildChatPrompt, CHAT_HOSTS, type ChatHost, chatHostUrl, isChatHost } from "./llm-prompt.js";
-import { createShortLink, encodeSrc, set3dFlag, shareableHref, updateHash } from "./share-write.js";
+import { createShortLink, encodeSrc, fitsFullLink, set3dFlag, shareableHref, updateHash } from "./share-write.js";
 import { closeMenu as closeMenuAnimated } from "./menu-motion.js";
 import { COPY_FAILED, type FlashOpts, undoable } from "./notice-core.js";
 import { mountSnapshots } from "./snapshots.js";
@@ -21,7 +21,7 @@ import { KEYS, readStr, writeStr } from "./storage.js";
 import { lazyOnce } from "./lazy-once.js";
 import { sparesData } from "./save-data.js";
 import { withLinkLevel } from "./levels.js";
-import { saveBlob, svgToPng } from "./raster-export.js";
+import { saveBlob, sourceDownload, svgToPng } from "./raster-export.js";
 // The page's events (ruling RM-D86): a download, a copy and a link made are counted by kind only.
 import { countEvent } from "./telemetry.js";
 import { EXPORT_FORMATS, type ExportFormat } from "../worker/event-core.js";
@@ -269,16 +269,30 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
   // Embed — build an <iframe> snippet pointing at the chrome-less embed page.
   els.embedBtn?.addEventListener("click", () => void showEmbed());
 
-  const fullLink = () => shareableHref(withLinkLevel(location.href, ctx.getLinkLevel()));
+  // Both copy buttons and Embed can produce a full link. Check before posting or changing the URL.
+  function sourceForLink(): string | null {
+    const source = getSource();
+    if (fitsFullLink(source)) return source;
+    flash("Source too large for a link. No link copied.", { action: sourceDownload(source) });
+    return null;
+  }
+
+  async function fullLink(): Promise<string | null> {
+    const source = sourceForLink();
+    if (source === null) return null;
+    await updateHash(source, isEditing, is3d, ctx.getLinkLevel);
+    return shareableHref(withLinkLevel(location.href, ctx.getLinkLevel()));
+  }
 
   // Copy permalink (B5) — the hash carries the source; copy the full URL. A shared link carries
   // the plan and never the edit-mode flag, so whoever opens it sees the drawing first; copied from
   // the 3D preview it keeps `&3d` (card X5), so it opens on the 3D preview.
   els.copyLinkBtn.addEventListener("click", async () => {
     closeMenu(els.shareMenu);
-    await updateHash(getSource(), isEditing, is3d, ctx.getLinkLevel); // ensure the URL reflects the latest edit
+    const full = await fullLink();
+    if (full === null) return;
     try {
-      await navigator.clipboard.writeText(fullLink());
+      await navigator.clipboard.writeText(full);
       flash("Link copied");
       countEvent({ e: "share", fmt: "full" });
     } catch {
@@ -286,15 +300,15 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     }
   });
 
-  // Copy short link (ADR 0034) — the one action that sends the plan to a server, and only
-  // because it was chosen next to the note that says so. Any failure (offline, refused, a host
-  // with no server) copies the full link instead, which always works. A short link's id names the
-  // plan alone (`/s/<id>` lands on its `#z=` link) and the storey rides behind it (RM9.352), so it
+  // Copy short link (ADR 0034) sends the plan only when it fits in a full link. If the
+  // request fails (offline, refused, a host with no server), copy that link instead.
+  // A short link's id names the plan alone (`/s/<id>` lands on its `#z=` link).
+  // The storey rides behind it (RM9.352), so it
   // opens on the drawing even from the 3D preview; the full link it falls back to keeps `&3d`.
   els.copyShortLinkBtn?.addEventListener("click", async () => {
     closeMenu(els.shareMenu);
-    await updateHash(getSource(), isEditing, is3d, ctx.getLinkLevel);
-    const full = fullLink();
+    const full = await fullLink();
+    if (full === null) return;
     const storey = ctx.getShortLinkLevel();
     // The server call can take a few seconds (share-write.ts's timeout): say so while it runs.
     working("Making a short link…");
@@ -560,7 +574,8 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
   /** The Embed dialog (embed-dialog.ts), its own chunk, loaded on the press, for the plan and the storey as
    *  they are now. A failed load says so, and the next press tries again. */
   async function showEmbed() {
-    const src = getSource();
+    const src = sourceForLink();
+    if (src === null) return;
     const example = exampleNameFor(src);
     // The gallery drawing is the source's own theme; under a View override it would
     // not be the picture on screen, so that case gets the plain link.

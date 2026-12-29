@@ -1186,20 +1186,21 @@ function familyTable(): Readonly<Record<string, { primary: string; secondary?: s
 }
 
 describe("V5, V6: the catalogue's names", () => {
-  // The core's family rows, read from its source (the table is not exported): `["sofa_l",
-  // "corner_sofa"]`, one per family, every alias of the family on its row.
+  // Read the canonical name and all aliases from each typed drawer row. Material
+  // strings belong to M(...) and must never enter the list of category names.
   const src = readFileSync(
     join(dirname(fileURLToPath(import.meta.url)), "../../../src/elements/fixtures-glyphs.ts"),
     "utf8",
   );
-  const tableStart = src.indexOf("const FIXTURE_FAMILIES");
-  // The table ends at `] as const satisfies …` (or a bare `];`); a missing end must fail, not slice to EOF.
-  const tableLen = src.slice(tableStart).search(/\n\](?: as const|;)/);
-  if (tableStart < 0 || tableLen < 0) throw new Error("cannot find the end of FIXTURE_FAMILIES in the core source");
-  const table = src.slice(tableStart, tableStart + tableLen);
-  const rows = [...table.matchAll(/^\s*\[("[a-z0-9_]+"(?:,\s*"[a-z0-9_]+")*)\],/gm)].map((m) =>
-    [...(m[1] as string).matchAll(/"([a-z0-9_]+)"/g)].map((w) => w[1] as string),
-  );
+  const tableStart = src.indexOf("const DRAW_BY_FAMILY = {");
+  const tableEnd = src.indexOf("\n} as const satisfies", tableStart);
+  if (tableStart < 0 || tableEnd < 0) throw new Error("cannot find DRAW_BY_FAMILY in the core source");
+  const table = src.slice(tableStart, tableEnd);
+  const row = /^ {2}([a-z0-9_]+): \[\w+, M\("[a-z0-9_]+"(?:, "[a-z0-9_]+")?\)((?:, "[a-z0-9_]+")*)\],\r?$/gm;
+  const rows = [...table.matchAll(row)].map((m) => [
+    m[1] as string,
+    ...[...(m[2] as string).matchAll(/"([a-z0-9_]+)"/g)].map((w) => w[1] as string),
+  ]);
   const builtBy = (word: string): string | undefined => {
     const a = assetFor(word);
     return a === "greybox" ? undefined : a;
@@ -1209,6 +1210,7 @@ describe("V5, V6: the catalogue's names", () => {
     // The family grouping is not exported, so the rows are read from source; their count and their
     // canonical names are held to the public `FIXTURE_FAMILY_MATERIALS` (one entry per family), so
     // a row the regex misses cannot pass unseen.
+    expect(rows.map((r) => r[0])).toEqual(Object.keys(familyTable()));
     expect(rows.map((r) => r[0]).sort()).toEqual(Object.keys(familyTable()).sort());
     expect(rows).toHaveLength(Object.keys(familyTable()).length);
     expect(rows).toContainEqual(["sofa_l", "corner_sofa"]);

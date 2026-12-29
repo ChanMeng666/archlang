@@ -26,17 +26,17 @@
  *    invisible architect). A hint naming the equator-facing letter is the whole
  *    affordance.
  *
- * The facing itself comes from `windowFacingPage` + `toCompass` in `src/site.ts` — the
+ * The facing itself comes from `openingFacing` + `toCompass` in `src/site.ts` — the
  * SAME pair `describe()` uses, so this rule and `describe().windows[].facing` can never
  * disagree about which way a window looks.
  */
 
-import { pointOnRoomEdge } from "../../analyze.js";
+import { openingContact } from "../../analyze/connector-facts.js";
 import { roomUses } from "../../analyze/room-uses.js";
 import { windowServesRoom } from "../../analyze/connector-checks.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { RRoom } from "../../ir.js";
-import { planCenterOfRooms, toCompass, windowFacingPage } from "../../site.js";
+import { planCenterOfRooms, toCompass, openingFacing } from "../../site.js";
 import { siteOrientation } from "../../site-orientation.js";
 import { otherLightOf } from "./per-room.js";
 import { siteBlock } from "../../site-block.js";
@@ -76,7 +76,7 @@ export const roomNotEquatorFacing: LintRule = {
         return (
           isHabitable(r) &&
           rect &&
-          (ctx.windows.some((w) => pointOnRoomEdge(w.at, rect, ctx.rules.tolMm)) ||
+          (ctx.windows.some((w) => openingContact(w, rect, ctx.roomRects, ctx.rules.tolMm)) ||
             otherLightOf(ctx).glazedDoors.has(r.id))
         );
       });
@@ -98,22 +98,8 @@ export const roomNotEquatorFacing: LintRule = {
       const wins = ctx.windows.filter((w) => windowServesRoom(w, r.id, ctx.roomRects, ctx.rules.tolMm, ctx.wallSegs));
       const doors = otherLightOf(ctx).glazedDoors.get(r.id) ?? [];
       if (wins.length + doors.length === 0) continue;
-      // `ctx.roomRects` is passed so a window on a polygon/circle room — or on a courtyard
-      // wall — is answered by the outward-face probe, exactly as `describe()` answers it.
-      // The two must never disagree about which way a window looks. A window on an arc edge
-      // the room's edge does not touch (a bay, PS0.12) is asked with no room box, as
-      // `describe()` asks it.
       const facings = [...wins, ...doors].map((w) =>
-        toCompass(
-          windowFacingPage(
-            w.at,
-            pointOnRoomEdge(w.at, rect, ctx.rules.tolMm) ? rect : null,
-            w.host,
-            planCenter,
-            ctx.roomRects,
-          ),
-          turns,
-        ),
+        toCompass(openingFacing(w, rect, planCenter, ctx.roomRects, ctx.rules.tolMm), turns),
       );
       if (facings.includes(equator)) continue;
       out.push({

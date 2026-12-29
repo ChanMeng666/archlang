@@ -59,7 +59,7 @@ pre{margin:0;padding:12px 14px;background:#fff5f5;color:#7a1414;border:1px solid
 
 /** Added to the style only with `credit`, so an element without it renders exactly as before. */
 const CREDIT_STYLE = `
-.credit{display:block;margin-top:4px;text-align:right;font:11px/1.4 system-ui,sans-serif;color:#6b6b6b;text-decoration:none}
+.credit{display:block;margin-top:4px;text-align:right;font:11px/1.4 system-ui,sans-serif;color:currentColor;text-decoration:none}
 .credit:hover{text-decoration:underline}`;
 
 type RenderOptions = { level?: string | null; theme?: string | null };

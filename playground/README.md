@@ -56,6 +56,7 @@ consumes the built core (`../dist/index.js`). Deployed at
 - **Editor:** syntax highlighting, inline lint (from the compiler's `diagnostics`),
   and **autocomplete** (reuses the core `completion()` language service).
   After a zone id or label, completing `fill` inserts a quoted colour or keeps the one you wrote.
+  A room named `zone` can start a new line after `door between` and still get room choices after `and`.
 - **Preview:** live SVG with **pan / zoom / fit** and a floating toolbar; a **facts
   strip** showing `describe()` totals (rooms/doors/windows/area/entrance); and a
   **Paths** toggle that overlays the human-**circulation** routes
@@ -86,7 +87,15 @@ consumes the built core (`../dist/index.js`). Deployed at
 - **Persistence & sharing:** autosaved draft + named **snapshot history** in
   `localStorage`; a **compressed permalink** (`#z=` deflate-raw, still reads legacy `#src=`), and
   on request a **short link** (`/s/<id>`, the plan stored on the server; ADR 0034) that opens the
-  same plan. `embed.html` reads `#s=<id>` too. A picked storey survives a reload and a full link
+  same plan. `embed.html` reads `#s=<id>` too. Writers emit unpadded base64url. Both inline
+  forms also accept standard base64 (`+` and `/`) and optional trailing padding (`=` or `==`)
+  from other encoders. Whitespace and other stray characters are invalid. Short-link storage
+  still requires unpadded base64url. A leading byte order mark is part of the source.
+  An unreadable inline link shows a warning above the saved draft or default plan, or above
+  the embedded viewer's demo plan. Oversized links keep their separate size warning.
+  Above 1 MiB of UTF-8 source, **Copy full link**, **Copy short link**, **Embed** and
+  **Start from this plan** offer **Download .arch** without copying or posting the plan.
+  A picked storey survives a reload and a full link
   (`&level=N`). A short link opens the drawing and adds `#level=N` only above the lowest storey.
   The fragment stays in the browser, so every storey shares the same server id. From **All**,
   a full link reopens all storeys in 3D and a short link opens the lowest drawing. A draft
@@ -159,7 +168,7 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | `preview.ts` / `pan-zoom.ts` | SVG preview + circulation Paths overlay; CSS-transform pan/zoom/fit controller |
 | `interact.ts` | hover-room tooltip + click-to-source (annotated shapes and wall hits) |
 | `wall-paths.ts` / `wall-overlay.ts` | on-demand `resolvePlan` worker for the selected storey, stroke hit testing and the screen-only overlay |
-| `source-mark.ts` / `mark-span.ts` / `mark-live.ts` | the marked statement: the editor's band and caret rule (lazy, with edit mode); the pure caret-to-span pick, import scan and line-ending map; and its one state, outline and width on the drawing (lazy: the first click on a shape, or edit mode) |
+| `source-mark.ts` / `mark-span.ts` / `mark-live.ts` | Map the caret and line endings to source ranges and mark the statement in the editor and drawing. The built-in drawing and live renders report whether they import other files. With imports, links require a matching local declaration on the visible storey. |
 | `actions.ts` | header actions: **Format**, **Finish** (core `finish()`, one undo step, log in the Checks tab's Lint section) and Saved (More); **Repair furniture**; the Share & export menu's copy-link, **Embed**, Copy SVG / PNG and the downloads (GLB through the 3D chunk and `glb-export.ts`); the sheet's **Open in Claude / ChatGPT** and **Copy for LLM** |
 | `llm-prompt-text.ts` / `llm-prompt.ts` | the **Copy for LLM** payload (source + `describe()` facts with courtyard assumptions + diagnostics), loaded with `describe()`; the short chat prompt and chat-host URL of **Open in Claude / ChatGPT** |
 | `make-own.ts` | the Make-your-own sheet (lazy): the doors from `site-shared/doors.json`, "Continue this plan with your AI" (the chat links, their note, **Copy for LLM**), the two top asks |
@@ -168,7 +177,9 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | `embed.ts` / `viewer.ts` | the chrome-less `embed.html` page and its viewer runtime |
 | `facts-strip.ts` / `describe-panel.ts` / `takeoff-panel.ts` / `lint-panel.ts` / `intent-panel.ts` / `diagnostics-panel.ts` | the `describe()`/`lint()` fact & diagnostic panels (the facts line; the Facts and Checks tabs' sections; the diagnostics drawer) |
 | `mobile-views.ts` | the ≤900px Code / Plan / 3D / Facts / Checks view switcher of edit mode, which replaces the tab row there (`main[data-mview]`; each view but Code opens its tab) |
-| `share.ts` | reads a link: `#z=` deflate-raw permalinks, legacy `#src=` and `#s=<id>` short links; the embed page loads it |
+| `share.ts` | reads inline `#z=` deflate-raw permalinks and legacy `#src=` on both pages |
+| `embed-share.ts` | fetches stored plans for `#s=<id>` short links and supplies the embedded viewer's short attribution |
+| `share-attribution.ts` / `shared-notice.ts` | the playground's gallery check and the dismissible strip for attribution or a failed link |
 | `share-write.ts` | writes a link: the `#z=` encoder, the `&edit` mode flag and the `&3d` view flag; asks the Worker for a short link |
 | `preview3d.ts` / `plan3d.ts` / `glb-export.ts` | the 3D preview (lazy: three.js and archlang-3d), the plan → Mesh3D path it shares with Share & export → Download GLB, and the GLB writer (its own lazy chunk) |
 | `social-png.ts` | Share & export → Image to share: the PNG with an optional credit band, previewed in a dialog (its own chunk) |
