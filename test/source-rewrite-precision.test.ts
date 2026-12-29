@@ -75,6 +75,25 @@ it.each(samples)(
   },
 );
 
+it("splices a new placement and its derived rotation without normalizing the other numbers", () => {
+  const src = plan(
+    "grid 50",
+    "wall exterior thickness 200 { (0,0) (5000,0) (5000,5000) (0,5000) close }",
+    'room id=r at (0,0) size 5000x5000 label "WC" uses wc',
+    "door id=entry at (1000,0) width 1/0.0011111111111111111 wall exterior hinge left swing in",
+    "furniture chest at (2500,4200) size 1000x700",
+    "furniture wc in r anchor bottom flush size 400.0000x700.000",
+  );
+  const result = repair(src);
+  const expected = src
+    .replace("in r anchor bottom flush", "at (2100, 4200) in r")
+    .replace("x700.000", "x700.000 rotate 180");
+  expect(result.unresolved).toEqual([]);
+  expect(result.source).toBe(expected);
+  expect(compile(result.source).errors).toEqual([]);
+  expect(repair(result.source).changed).toBe(false);
+});
+
 it("retains the divisor while clamping a sliding door's open fraction", () => {
   const src = plan(wall, "door sliding on w at 1500 width 1/0.001250 open 2");
   const d = compile(src).diagnostics.find((d) => d.code === "E_DOOR_OPEN_RANGE")!;

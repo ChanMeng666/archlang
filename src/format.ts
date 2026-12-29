@@ -9,6 +9,10 @@
  * corrupt broken input ({@link formatChecked} says so). Every number literal is
  * printed losslessly, so the text compiles to the same values. Re-running it is a
  * fixpoint (`format(format(x)) === format(x)`).
+ *
+ * Repair can splice a placement to preserve the original spelling of other
+ * numbers. Its step meter charges the source length, each indexed fixture
+ * and each edit before allocating it, plus the cost of ordering the edits.
  */
 
 import type {

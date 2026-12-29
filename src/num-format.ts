@@ -14,7 +14,7 @@
  * NOT a way to represent an overflow, and must not be removed.
  *
  * Also owns `MODEL_RANGE_MM`, `fmtSource` (a computed number as lexable source, on the 0.001 mm
- * lattice) and `fmtLiteral` (a written literal, losslessly, for `arch fmt`); `ir/checks.ts`
+ * lattice) and `plainDigits` (a literal without an exponent, for `arch fmt`); `ir/checks.ts`
  * `checkNumberDomain` (elements' `bounds()` and `measures()`) and `checkDrawnSizes` hold the resolved plan to the range once, after frames are carried, and an
  * element past it is reported once and dropped.
  */
@@ -164,8 +164,8 @@ export function fmtOutOfRange(n: number, limit = MODEL_RANGE_MM): string {
 export const fmt4 = makeNumFmt(1e4);
 
 /**
- * {@link fmt3} for SOURCE text that a tool computes — the shared statement and expression
- * printers as a fix producer, `repair`, `finish` or an importer uses them. What it prints is
+ * {@link fmt3} for SOURCE text that a tool computes — for example, dimensions and offsets
+ * inserted by `finish` or an importer. What it prints is
  * lexable, and a value on the 0.001 mm lattice reads back as the same double; a value off the
  * lattice reads back rounded to it (that rounding is deliberate for a computed value, whose
  * last digits are float noise):
@@ -176,7 +176,7 @@ export const fmt4 = makeNumFmt(1e4);
  *   decimal that reads back as `n` — with an exponent (1e21 and above) expanded into zeros,
  *   because the lexer has no exponent form and `1e+24` would not re-parse.
  *
- * A literal the author WROTE is printed by `fmtLiteral` (`./num-format-literal.ts`) instead (`arch fmt`).
+ * For an existing literal, retain its spelling or print its value losslessly with `plainDigits`.
  */
 export function fmtSource(n: number): string {
   if (!Number.isFinite(n) || Math.abs(n) * 1000 <= 2 ** 53) return fmt3(n);
