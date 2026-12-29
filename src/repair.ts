@@ -240,11 +240,9 @@ function litNum(e: Expr | undefined): number | null {
 const numExpr = (value: number): Expr => ({ t: "num", value });
 
 /**
- * A number as the SOURCE will carry it. `formatPlan` prints every number through
- * `fmt3`, so a coordinate repair computed but never rounded is not the coordinate the
- * caller gets back: `1117.9999999999982` is written as `1118` and resolves as `1118`.
- * Reading the printer's own output back is what keeps the two one number — there is
- * deliberately no second rounding rule here to drift from `fmt3`.
+ * Round only coordinates and insets repair computes. Store that value both in
+ * the change log and in the tree the lossless formatter will print, so
+ * `1117.9999999999982` is reported, written and resolved as `1118`.
  *
  * Pinned by `test/fuzz.test.ts`'s round-trip property and `test/repair.test.ts` →
  * "records a moved position as the printer will write it".

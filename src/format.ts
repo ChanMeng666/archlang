@@ -35,13 +35,10 @@ import { isNumericThemeKey, type Theme } from "./theme.js";
 import { styleKeyFor } from "./theme-style-key.js";
 import { concat, type Doc, hardline, indent, join, printDoc } from "./doc.js";
 import { type Diagnostic, sourceLineBreak, sourceReprint } from "./diagnostics.js";
-// Expression re-emission lives in one place (shared with the fix producers) so
-// the formatter and `arch fix` render an expression byte-identically. A number prints
-// through the one literal printer: `fmtSource` (3 dp) for `formatPlan`'s other caller,
-// `repair`, and lossless (`fmtLiteral`) inside `format()` (M.8).
+// Both whole-plan writers must preserve literal operands. Repair rounds its own
+// computed coordinates before applying them to the cloned tree.
 import { escapeStr, exprToSource as exprStr, numLiteral as numStr, literalPrinter } from "./expr-source.js";
 import { fmtLiteral } from "./num-format-literal.js";
-import { fmtSource } from "./num-format.js";
 // The leaf (non-block) statement kinds print through the one shared printer an
 // element's own fix producers also lower onto — see `statement-print.ts`'s header.
 import { ptStr } from "./statement-print-placed.js";
@@ -59,7 +56,7 @@ import { pushAll } from "./many.js";
 
 const PRINT_WIDTH = 80;
 
-/** Run `f` with every numeric literal printed losslessly (`fmtLiteral`); `arch fmt`'s one entry. */
+/** Run `f` with every numeric literal printed losslessly (`fmtLiteral`). */
 function withLosslessLiterals<T>(f: () => T): T {
   const prev = literalPrinter.now;
   literalPrinter.now = fmtLiteral;
@@ -88,10 +85,9 @@ const quoteValue = (v: unknown): string => (typeof v === "string" ? quote(v) : J
 const PRESENCE = new Set(["arcSpan", "dupSpan", "northSpan", "scaleSpan", "themeBaseSpan"]);
 
 /** Compare nested statements and settings by field, independent of clause
- * order. Only repair uses the historical source printer's numeric precision. */
+ * order. A changed operand can flip a condition even below the drawing lattice. */
 function sameTree(a: unknown, b: unknown, repairing: boolean): boolean {
   if (a === b) return true;
-  if (repairing && typeof a === "number" && typeof b === "number") return Number(fmtSource(a)) === b;
   if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
   if (Array.isArray(a))
     return Array.isArray(b) && a.length === b.length && a.every((v, i) => sameTree(v, b[i], repairing));
@@ -146,8 +142,7 @@ export function checkedPlan(plan: PlanNode, source: string, mode: "fmt" | "repai
   // the same offsets throughout. Values and comment text still come from the AST.
   const printSource = sourceLineBreak(source) === "\r" ? source.replaceAll("\r", "\n") : source;
   for (const inPlace of [false, true]) {
-    const print = () => formatPlan(plan, printSource, inPlace);
-    const formatted = mode === "fmt" ? withLosslessLiterals(print) : print();
+    const formatted = withLosslessLiterals(() => formatPlan(plan, printSource, inPlace));
     if (readsBack(plan, formatted, mode === "repair")) return formatted;
   }
   return undefined;
