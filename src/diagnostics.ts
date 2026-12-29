@@ -330,8 +330,8 @@ export function sourceLineAt(source: string, offset: number) {
   return { start, end: next === undefined ? source.length : next - after.length, before, after };
 }
 
-/** A whole-document reprint has no splice offsets. Match statements in
- * occurrence order by leading word, even when a value changes spelling.
+/** A whole-document reprint has no splice offsets. Match unchanged lines
+ * first, then pair rewritten statements by leading word in occurrence order.
  * New lines inherit the preceding break. Never turn a literal CR in the
  * printer's output into a line break by taking away the file's last LF. */
 export function sourceReprint(source: string, printed: string): string | undefined {
@@ -344,32 +344,53 @@ export function sourceReprint(source: string, printed: string): string | undefin
   const key = (s: string) => /^[ \t]*([a-zA-Z_][\w-]*)/.exec(s)?.[1] ?? s.replaceAll(/[ \t]/g, "");
   // Keep a blank with the line just above it. A new gap after the settings
   // must not consume a blank from between two later statements.
-  const endings = new Map<string, { eol: string; blank?: string }[]>();
+  type Ending = { eol: string; blank?: string; reserved?: boolean };
+  const exact = new Map<string, Ending[]>();
+  const byWord = new Map<string, Ending[]>();
+  const add = (index: Map<string, Ending[]>, name: string, ending: Ending) => {
+    const stack = index.get(name);
+    if (stack) stack.push(ending);
+    else index.set(name, [ending]);
+  };
   let blank: string | undefined;
   for (let i = starts.length - 1; i > 0; i--) {
     const next = starts[i]!;
     const eol = endingBefore(source, next);
-    const line = key(source.slice(starts[i - 1], next - eol.length));
-    if (!line) {
+    const line = source.slice(starts[i - 1], next - eol.length);
+    const word = key(line);
+    if (!word) {
       blank = eol;
       continue;
     }
-    const stack = endings.get(line);
-    if (stack) stack.push({ eol, blank });
-    else endings.set(line, [{ eol, blank }]);
+    const ending = { eol, blank };
+    add(exact, line, ending);
+    add(byWord, word, ending);
     blank = undefined;
   }
+  // Reserve all exact matches before a split line can borrow a later line's
+  // ending. Each source entry is popped at most once from each index.
+  const lines = printed.split("\n");
+  const matches = lines.map((line) => {
+    const match = exact.get(line)?.pop();
+    if (match) match.reserved = true;
+    return match;
+  });
   let previous = endingBefore(source, starts[1]!);
   blank = undefined;
-  let start = 0;
-  return printed.replaceAll("\n", (_, end: number) => {
-    const line = key(printed.slice(start, end));
-    const match = endings.get(line)?.pop();
+  for (let i = 0; i < lines.length - 1; i++) {
+    const line = lines[i]!;
+    let match = matches[i];
+    if (!match && line) {
+      const stack = byWord.get(key(line));
+      do {
+        match = stack?.pop();
+      } while (match?.reserved);
+    }
     previous = (line ? match?.eol : blank) ?? previous;
     blank = match?.blank;
-    start = end + 1;
-    return previous;
-  });
+    lines[i] = line + previous;
+  }
+  return lines.join("");
 }
 
 /**

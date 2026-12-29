@@ -184,6 +184,18 @@ describe("fmt previews the bytes it writes", () => {
     }
   });
 
+  it("reserves unchanged column endings before splitting an earlier pair on one line", () => {
+    const header = 'plan "P" {\n  units mm\n\n';
+    const first = "  column at (0, 0) size 200x200";
+    const second = "column at (500, 0) size 200x200";
+    const tail = "  column at (1000, 0) size 200x200\r\n  column at (1500, 0) size 200x200\n}\n";
+    const source = header + first + " " + second + "\n" + tail;
+    const formatted = header + first + "\n  " + second + "\n" + tail;
+    for (const input of [source, formatted]) {
+      expect(formatChecked(input, { preserveLineEndings: true })).toEqual({ formatted, parsed: true, diagnostics: [] });
+    }
+  });
+
   it("keeps a mixed blank with its room when fmt adds a blank after units", () => {
     const src = 'plan "P" {\n  units mm\n  room at (0,0) size 3000x3000\n\r\n  column at (100,100) size 200x200\n}';
     const formatted =
