@@ -246,7 +246,22 @@ describe("PS0.10 — the main entrance", () => {
   it("s2: the studio's front door is named again, and the rooms its bedroom's garden door masked are reported", () => {
     const src = read(`${FIX}/s2-studio-bed-garden-blocked.arch`);
     expect(describePlan(src).access.mainEntrance).toEqual({ door: "d_main", basis: "sole", candidates: ["d_main"] });
+    // The bed starts at y=300. The first floor row at y=150 cannot take a radius
+    // of 150 at the middle, but the garden door extends past the bed's right edge.
+    expect(describePlan(src).circulation!.blocked).toEqual([
+      { roomId: "r_bed", widestWayInMm: 300 },
+      { roomId: "r_hall", widestWayInMm: 300 },
+      { roomId: "r_bath", widestWayInMm: 300 },
+    ]);
     expect(narrow(src).map((x) => x.message)).toEqual([
+      'The walk from the entrance to "Bedroom" squeezes to 300 mm and stops there — no way in is wider, so no route reaches the room (400 mm below the 700 mm minimum).',
+      'The walk from the entrance to "Hall" is blocked: furniture and its clearances leave no gap at all (0 mm against the 700 mm minimum).',
+      'The walk from the entrance to "Bath" is blocked: furniture and its clearances leave no gap at all (0 mm against the 700 mm minimum).',
+    ]);
+    // Keep the masking control with an actual full-body approach to the garden door.
+    const clear = src.replace("(4300,300)", "(4300,500)");
+    expect(describePlan(clear).circulation!.blocked).toBeUndefined();
+    expect(narrow(clear).map((x) => x.message)).toEqual([
       BLOCKED_BEDROOM,
       'The walk from the entrance to "Hall" is blocked: furniture and its clearances leave no gap at all (0 mm against the 700 mm minimum).',
       'The walk from the entrance to "Bath" is blocked: furniture and its clearances leave no gap at all (0 mm against the 700 mm minimum).',
