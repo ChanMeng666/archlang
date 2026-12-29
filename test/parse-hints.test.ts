@@ -297,6 +297,36 @@ describe("declaration names and parameter scopes (RM9.632)", () => {
     expect(describePlan(plain, { world }).rooms[0]?.bbox.w).toBe(2000);
   });
 
+  it("reserves boolean literals in bindings and aliases, but keeps element ids and case variants", () => {
+    for (const word of ["true", "false"]) {
+      for (const body of [
+        `let ${word} = false if true {}`,
+        `let ${word}(n) = n`,
+        `let f(${word}) = ${word}`,
+        `component C(${word}) {}`,
+        `for ${word} in 0..2 {}`,
+        `component C() {} place C() as ${word} at (0,0)`,
+        `import "unit.arch" as ${word}`,
+        `import "unit.arch": C as ${word}`,
+      ]) {
+        const src = plan(body);
+        const start = src.indexOf(word);
+        expect(parse(src).diagnostics, body).toMatchObject([
+          { code: "E_PARSE", span: { start, end: start + word.length } },
+        ]);
+        expect(parse(plan(body.replaceAll(word, "flag"))).diagnostics).toEqual([]);
+      }
+      const typo = word.slice(0, -1);
+      const { diagnostics } = compile(plan(`let ${word}=1000 room at (0,0) size ${typo} x 2000`));
+      expect(diagnostics.flatMap((d) => d.hints ?? [])).not.toContain(`did you mean "${word}"?`);
+      const imported = compile(plan(`import "unit.arch": C as ${word}\n${typo}()`), { world });
+      expect(imported.diagnostics.flatMap((d) => d.hints ?? [])).not.toContain(`did you mean "${word}"?`);
+      const src = plan(`let True = true if True { room id=${word} at (0,0) size 1mx1m }`);
+      expect(compile(src).errors).toEqual([]);
+      expect(describePlan(src).rooms[0]?.id).toBe(word);
+    }
+  });
+
   it("allows a short import alias and a placed room reference", () => {
     const src = plan(
       'import "unit.arch": C as main\nplace main() as w at (0,0)\nroom id=b right-of w.r size 2000x3000',

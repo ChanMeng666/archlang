@@ -72,6 +72,7 @@ import type { ExprTokens } from "./expr.js";
 import {
   closest,
   exprContinuations,
+  isBooleanLiteral,
   literalOf,
   MAX_NEST_DEPTH,
   parseExpr as parseExprPratt,
@@ -497,7 +498,7 @@ class Parser {
     if (this.#exprStop === i) {
       for (const op of exprContinuations(this.#exprStopModulo)) list.add(op);
       const before = this.toks[i - 1];
-      if (before?.type === "ident" && before.value !== "true" && before.value !== "false") list.add(TOKEN_TEXT.lparen);
+      if (before?.type === "ident" && !isBooleanLiteral(before.value)) list.add(TOKEN_TEXT.lparen);
     }
     const e: Expected = { list: [...list], more };
     if (span.start !== t.start || span.end !== t.end) e.at = t.start;
@@ -2194,11 +2195,19 @@ class Parser {
    * the undotted suggestion) and recover with a legal identifier. A numeric axis label
    * such as the 3 of `axis.3` cannot stand as an identifier by itself.
    */
-  #declName(t: Token): string {
+  #declName(t: Token, role?: "local" | "alias"): string {
+    if (role && isBooleanLiteral(t.value)) {
+      this.#report({
+        severity: "error",
+        code: "E_PARSE",
+        message: `"${t.value}" is a boolean literal. Choose another name.`,
+        span: { start: t.start, end: t.end },
+      });
+    }
     const dot = t.value.lastIndexOf(".");
     if (dot < 0) return t.value;
     const tail = t.value.slice(dot + 1);
-    const name = /^\d/.test(tail) ? t.value.replaceAll(".", "_") : tail;
+    const name = /^\d/.test(tail) || (role && isBooleanLiteral(tail)) ? t.value.replaceAll(".", "_") : tail;
     this.#report({
       severity: "error",
       code: "E_DOTTED_DECL",
@@ -2705,7 +2714,7 @@ class Parser {
     const seen = new Set<string>();
     while (!this.#isType("rparen") && !this.#isType("eof")) {
       const t = this.#eatIdent();
-      params.push(this.#declName(t));
+      params.push(this.#declName(t, "local"));
       if (t.value !== "_" && seen.has(t.value)) {
         const name = t.value.length > 48 ? `${t.value.slice(0, 48)}…` : t.value;
         this.#report({
@@ -2725,7 +2734,7 @@ class Parser {
 
   #parseLet(): LetNode {
     const kw = this.#eatKeyword("let");
-    const name = this.#declName(this.#eatIdent());
+    const name = this.#declName(this.#eatIdent(), "local");
     // `let NAME(params) = body` defines a value-function (closure).
     if (this.#isType("lparen")) {
       const params = this.#parseParams();
@@ -2768,7 +2777,7 @@ class Parser {
     }
     this.#next();
     const aliasTok = this.#eatIdent();
-    const alias = this.#declName(aliasTok);
+    const alias = this.#declName(aliasTok, "alias");
     if (!this.#isKeyword("at")) {
       this.#fail(
         `\`place ${nameTok.value}(…) as ${alias}\` needs \`at (x, y)\` — a component is authored from (0,0)`,
@@ -3185,7 +3194,7 @@ class Parser {
   /** `for NAME in <expr> { body }`. */
   #parseFor(components: Map<string, ComponentDef>, selfName?: string): ForNode {
     const kw = this.#eatKeyword("for");
-    const varName = this.#declName(this.#eatIdent());
+    const varName = this.#declName(this.#eatIdent(), "local");
     this.#eatKeyword("in");
     const iter = parseExprPratt(this.#ctx);
     const body = this.#parseBlockBody(components, selfName);
@@ -3225,7 +3234,7 @@ class Parser {
         spec,
         items: [],
         star: false,
-        wholeAs: this.#declName(aliasTok),
+        wholeAs: this.#declName(aliasTok, "alias"),
         line: kw.line,
       };
     }
@@ -3241,7 +3250,7 @@ class Parser {
         let alias: string | undefined;
         if (this.#isKeyword("as")) {
           this.#next();
-          alias = this.#declName(this.#eatIdent());
+          alias = this.#declName(this.#eatIdent(), "alias");
         }
         items.push({ name, alias });
         if (this.#isType("comma")) {

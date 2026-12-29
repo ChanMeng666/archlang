@@ -508,7 +508,7 @@ function parseAtom(ts: ExprTokens): Expr {
     return sealed(ts, { t: "arr", items, span: { start: t.start, end: close.end } } as Expr, items);
   }
   if (t.type === "ident") {
-    if (t.value === "true" || t.value === "false") {
+    if (isBooleanLiteral(t.value)) {
       ts.next();
       return { t: "bool", value: t.value === "true" };
     }
@@ -1377,10 +1377,13 @@ function evalBin(e: Extract<Expr, { t: "bin" }>, env: Env, onError: (d: Diagnost
   }
 }
 
+/** Literal lookup precedes name lookup, including in a recovered declaration. */
+export const isBooleanLiteral = (name: string): boolean => name === "true" || name === "false";
+
 /** Format a name suggestion only when a candidate fits the site. */
 export function nameHints(name: string, candidates: string[] | Env, want?: HintTarget): string[] | undefined {
   const hint = closest(name, candidates, want);
-  return hint ? [`did you mean "${hint}"?`] : undefined;
+  return hint && !isBooleanLiteral(hint) ? [`did you mean "${hint}"?`] : undefined;
 }
 
 /** Nearest candidate within a small edit distance, for "did you mean" hints. */
@@ -1445,7 +1448,7 @@ function nearest(
   for (const c of names()) {
     if (!Array.isArray(candidates)) {
       const v = candidates.get(c)!;
-      if (c === name || v === POISON || v === BUDGET_SUBSTITUTE) continue;
+      if (c === name || isBooleanLiteral(c) || v === POISON || v === BUDGET_SUBSTITUTE) continue;
       const kind = v.t === "builtin" ? "fn" : v.t;
       if (want === "assign" ? kind === "fn" : want !== "value" && kind !== want) continue;
     }
