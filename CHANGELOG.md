@@ -65,6 +65,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+### Fixed
+
+- Type errors in conditions, coordinates and sizes now point to the offending number or
+  boolean. Syntax errors in string templates point inside the string, including after escapes.
+- Rooms named `top-left`, `right-of` or another compound keyword now support references
+  such as `top-left.cx` and `right-of.top`.
+- Function name suggestions check the argument count. Built-ins such as `len` now
+  skip variable suggestions of the wrong type.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

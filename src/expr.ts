@@ -1042,7 +1042,8 @@ export function setBuiltinDispatch(fn: typeof builtinDispatch): void {
 export type EvalReport = ((d: Diagnostic, bodyFile?: string | null) => void) & { sink?: EvalReport };
 
 /** An unconstrained value can itself be a function, e.g. a function argument or alias. */
-type ValueHint = "value" | "num" | "arr" | "bool";
+type ValueHint = "value" | "num" | "arr" | "bool" | ((v: Value) => boolean);
+const hasLength = (v: Value) => v.t === "arr" || v.t === "str";
 type HintTarget = ValueHint | "fn" | "assign";
 
 /** Evaluate an expression to a {@link Value}. Errors (unknown ref, type
@@ -1212,9 +1213,18 @@ function evalCall(
 ): Value {
   // A loop, not `.map`: each nested call would otherwise cost two extra stack frames, and
   // the stack is what bounds nested evaluation (see `MAX_EVAL_NEST`).
+  // Read a direct binding for its argument types (including aliases and shadows).
+  // A module fallback can run code, so leave that lookup until after the arguments.
+  const bound = env.get(e.callee);
+  const argHint = bound?.t !== "builtin" || bound.name === "str" ? "value" : bound.name === "len" ? hasLength : "num";
   const args: Value[] = [];
-  for (const a of e.args) args.push(evalExpr(a, env, onError, depth));
-  const callee = lookup(env, e.callee);
+  let numeric = true;
+  for (const a of e.args) {
+    const v = evalExpr(a, env, onError, depth, argHint);
+    if (v.t !== "num") numeric = false;
+    args.push(v);
+  }
+  const callee = bound ?? lookup(env, e.callee);
   if (callee?.t === "fn") {
     if (args.length !== callee.params.length) {
       onError({
@@ -1282,7 +1292,16 @@ function evalCall(
     message: known ? `"${e.callee}" is not a function (got ${typeName(callee)})` : `Unknown function "${e.callee}"`,
     code: "E_UNKNOWN_FN",
     span: e.span,
-    hints: nameHints(e.callee, env, "fn"),
+    // Check each candidate in constant time. In particular, aliases of min/max
+    // must not each walk the argument list again.
+    hints: nameHints(e.callee, env, (v) => {
+      if (v.t === "fn") return v.params.length === args.length;
+      if (v.t !== "builtin") return false;
+      if (v.name === "str") return args.length === 1 && (want === "value" || want === hasLength);
+      if (want !== "value" && want !== "num") return false;
+      if (v.name === "min" || v.name === "max") return numeric && args.length > 0;
+      return args.length === 1 && (v.name === "len" ? hasLength(args[0]!) : numeric);
+    }),
   });
   return POISON; // error value: E_UNKNOWN_FN
 }
@@ -1476,7 +1495,9 @@ function nearest(
       const v = candidates.get(c)!;
       if (c === name || v === POISON || v === BUDGET_SUBSTITUTE) continue;
       const kind = v.t === "builtin" ? "fn" : v.t;
-      if (want === "assign" ? kind === "fn" : want !== "value" && kind !== want) continue;
+      if (typeof want === "function") {
+        if (!want(v)) continue;
+      } else if (want === "assign" ? kind === "fn" : want !== "value" && kind !== want) continue;
     }
     const d = want ? editDistance(name, c, 1) : indelDistance(name.toLowerCase(), c.toLowerCase());
     if (d <= limit) within++;
