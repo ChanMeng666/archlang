@@ -1,0 +1,7 @@
+plan "Floor" {
+  level -1 { stair id=s at (0,2000) size 1500x4000 dir up }
+  level 3 {
+    room id=r polygon (0,0) (3000,0) (3000,2000) (700,2000) (700,3000) (100,3000) (100,2000) (0,2000)
+    stair id=s at (0,2000) size 1500x4000 dir down
+  }
+}

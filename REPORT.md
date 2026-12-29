@@ -9,7 +9,7 @@ npm run build
 node report/run.mjs
 ```
 
-**8 distinct plans, 4 affected, 3 findings.** The counts cover the reproducible set, including
+**19 distinct plans, 7 affected, 6 findings.** The counts cover the reproducible set, including
 controls and attempted edits. A rejected edit counts as a trial. Its bad advice counts against
 the original plan once. Replays, CLI cross-checks and exploratory drafts add no cases.
 The runner uses seed 40 and checks the observed baseline. On a changed build a failure can
@@ -50,6 +50,63 @@ at L2. This hides the approach from L7 to B. `roomsArrivedIn` drops q as a retur
 and [verticals.ts](src/describe/verticals.ts) `arrivalSeedRoomsOf` excludes it.
 No duplicate found. RM9.567 concerns the room at a stair edge, RM9.754 the playground,
 and RM9.755 balcony or obstructed routes. All car centres here are inside rooms.
+
+## P1 · A 600 mm projection of solid floor over the stair head passes lint
+
+[probe.arch](report/probe.arch) · `node report/run.mjs probe` · `node dist/cli.js lint report/probe.arch --json`
+
+**Observed.** Only `W_NO_ENTRANCE`. Enlarging the floor projection from 600 to
+700 mm adds `W_STAIR_NO_VOID`. Cutting a matching void removes it.
+
+**Expected.** Both solid projections should trigger the warning. The [catalogue](docs/error-codes.md#w_stair_no_void)
+requires coverage “across the flight's whole width” wherever the upper floor stands.
+At y = 2001 the flight spans x = 0…1500 and solid room floor covers x = 100…700,
+a 600 mm obstruction. No opening exists. The control extends the right edge to 800.
+The runner cuts exactly the projecting rectangle in both versions.
+
+**Trace and overlap.** [stairs.ts](src/lint/rules/stairs.ts), `arrivesUnderFloor` →
+`floorIn`, probes only x = 1, 750, 1499 on this span. All miss the polygon.
+No duplicate found. RM9.6 introduced the rule. RM9.608 and RM9.612 concern intermediate
+floors and RM9.645 includes seams *inside* a polygonal void. This is the arrival floor
+and has no void.
+
+## P1 · A narrower upper symbol hides a hole at the edge of the arriving flight
+
+[wide.arch](report/wide.arch) · `node report/run.mjs wide` · `node dist/cli.js lint report/wide.arch --json`
+
+**Observed.** `diagnostics: []`. Shortening **only the far end** of the upper
+rectangle by 10 mm, keeping the head, flight widths and hole fixed, produces
+`W_STAIR_HEAD_VOID` with “the floor ends 0 mm past the top step” and “1500 mm short”.
+Writing 1500 on both stops also reveals the warning.
+
+**Expected.** The [head landing](docs/error-codes.md#w_stair_head_void) is “the square
+beyond the head as wide as the flight and as deep”. The lower 1500 mm flight
+ends at y = 1500. Its landing [0,1500] × [0,1500] overlaps the hole by 200 × 500 mm.
+The upper 900 mm flight occupies x = 300…1200. Its narrower band cannot clear
+the lower flight's arrival. At minimum, report the conflict consistently.
+
+**Trace and overlap.** [stair-facts.ts](src/lint/stair-facts.ts), `landingsOf`, merges
+coincident heads by rectangle and side alone. It keeps the arriving width only
+for an upward continuation. [stairs.ts](src/lint/rules/stairs.ts), `stairHeadVoid.check`,
+then uses 900. No duplicate found. RM9.568 handles reversed ends, RM9.503 a U-turn
+landing, and RM9.491 width changes in circulation.
+
+## P2 · Source order changes the reported drop at the top step
+
+[near.arch](report/near.arch) · `node report/run.mjs near` · `node dist/cli.js lint report/near.arch --json`
+
+**Observed.** `W_STAIR_HEAD_VOID` says “the floor ends 800 mm past the top step”
+and “200 mm short”. The hint names `far`. Removing it leaves the same warning, now
+at 0 mm and 1000 mm short. Simply reversing the statements also gives 0 mm.
+Clearing both holes removes the warning.
+
+**Expected.** The head is at y = 1500. The nearer void ends at 1500, the other at
+700. The first gap is min(1500 − 1500, 1500 − 700) = 0 mm. Name the nearest
+obstruction and flag the second one too if giving a complete repair.
+
+**Trace and overlap.** [stairs.ts](src/lint/rules/stairs.ts), `stairHeadVoid.check`,
+uses `find` and minimizes the distance only over pieces with the first hit's id.
+No duplicate found. RM9.623 addresses the text for missing openings on passed floors.
 
 ## P2 · A three-stop escalator sends the author to the wrong floor
 

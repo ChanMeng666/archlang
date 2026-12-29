@@ -1,0 +1,5 @@
+plan "Landing" {
+  stair id=s at (0,1500) size 1000x4200 dir down
+  void id=far at (0,500) size 1000x200
+  void id=near at (0,1200) size 1000x300
+}

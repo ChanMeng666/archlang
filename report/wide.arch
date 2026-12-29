@@ -1,0 +1,7 @@
+plan "Width" {
+  level -1 { stair id=s at (0,1500) size 1500x4200 dir up width 1500 }
+  level 3 {
+    stair id=s at (0,1500) size 1500x4200 dir down width 900
+    void id=v at (0,1000) size 200x500
+  }
+}

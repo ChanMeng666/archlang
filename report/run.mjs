@@ -74,5 +74,46 @@ for (const plan of [trip, onward, express]) {
   });
 }
 
+const headWarning = (ws) => ws.find((w) => w.code === "W_STAIR_HEAD_VOID");
+const wide = source("wide");
+for (const length of [4200, 4190]) {
+  const s = wide.replace("1500x4200 dir down", `1500x${length} dir down`);
+  check("wide", `upper length ${length}`, s, (_, ws) => {
+    assert.equal(Boolean(headWarning(ws)), length === 4190);
+    if (length === 4200) return { codes: ws.map((w) => w.code) };
+    log("shorten far end", headWarning(ws).message);
+  });
+}
+check("wide", "equal widths", wide.replace("width 900", "width 1500"), (_, ws) => {
+  assert(headWarning(ws).message.includes("1500 mm short"));
+});
+
+const probe = source("probe");
+for (const x of [700, 800]) {
+  for (const open of [false, true]) {
+    let s = probe.replaceAll("700,", `${x},`);
+    if (open) s = s.replace("level 3 {", `level 3 { void id=h at (100,2000) size ${x - 100}x1000`);
+    check("probe", `x=${x} hole=${open}`, s, (_, ws) => {
+      const codes = ws.map((w) => w.code);
+      assert.equal(codes.includes("W_STAIR_NO_VOID"), !open && x === 800);
+      if (!open && x === 700) return { codes };
+    });
+  }
+}
+
+const near = source("near");
+const farHole = "void id=far at (0,500) size 1000x200";
+const nearHole = "void id=near at (0,1200) size 1000x300";
+const swapped = near.replace(farHole, "@").replace(nearHole, farHole).replace("@", nearHole);
+for (const s of [near, swapped, near.replace(farHole, ""), near.replace(farHole, "").replace(nearHole, "")]) {
+  check("near", s === near ? "far first" : s === swapped ? "near first" : "remove hole", s, (_, ws) => {
+    const w = headWarning(ws);
+    if (!s.includes(nearHole)) return assert(!w);
+    assert(w.message.includes(s === near ? "ends 800 mm" : "ends 0 mm"));
+    if (s === near) return { message: w.message, hint: w.hints[0] };
+    if (selected) log("recheck", w.message);
+  });
+}
+
 assert(plans.size, "Unknown group");
 log("summary", { seed, plans: plans.size, affected: [...plans.values()].filter(Boolean).length });
