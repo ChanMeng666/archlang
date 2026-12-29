@@ -10,6 +10,7 @@ import {
   diagnosticToJson,
   lint,
   offsetToLineCol,
+  parse,
   reroll,
   type Span,
 } from "../src/index.js";
@@ -80,6 +81,40 @@ describe("spans count UTF-16 code units", () => {
     const labels = (o: number): string[] => completion(src, o).map((i) => i.label);
     expect(labels(at)).toContain("exterior");
     expect(labels(Buffer.byteLength(src.slice(0, at), "utf8"))).not.toEqual(labels(at));
+  });
+});
+
+describe("literal type errors (RM9.746 F3)", () => {
+  it.each([
+    ["if (1) {}", "1", "false"],
+    ["while 0 {}", "0", "false"],
+    ["if 5ft6in {}", "5ft6in", "false"],
+    ["room at (true,0) size 1mx1m", "true", "100"],
+    ["room at (0,false) size 1mx1m", "false", "100"],
+    ["room at (0,0) size true x 1m", "true", "1m"],
+    ["room at (0,0) size 1m x false", "false", "1m"],
+    ["let x = 1 + true", "true", "2"],
+    ["let x = !12", "12", "false"],
+    ["let x = if 4 { 0 } else { 2 }", "4", "false"],
+    ["let x = [3][false]", "false", "0"],
+    ["let x = false..3", "false", "0"],
+    ["for i in 9 {}", "9", "[1]"],
+    ["let x = max(2, true)", "true", "3"],
+    ["let x = len(42)", "42", '"ab"'],
+  ])("locates the literal in %s", (body, word, correction) => {
+    const src = 'plan "中文🏠" { ' + body + " }";
+    const start = src.indexOf(word);
+    const d = only(compile(src).diagnostics, "E_TYPE");
+    expect(d.span).toEqual({ start, end: start + word.length });
+    expect(compile(src.slice(0, start) + correction + src.slice(start + word.length)).errors).toEqual([]);
+  });
+
+  it("keeps the public parse tree free of literal metadata", () => {
+    const stmt = parse('plan "P" { room at (true,0) size 1mx1m }').plan!.body[0]!;
+    expect(stmt.kind).toBe("room");
+    if (stmt.kind !== "room") throw new Error("Expected room");
+    expect(stmt.at).toStrictEqual({ x: { t: "bool", value: true }, y: { t: "num", value: 0 } });
+    expect(stmt.size?.w).toStrictEqual({ t: "num", value: 1000, unit: true });
   });
 });
 

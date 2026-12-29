@@ -14,7 +14,7 @@ import type { Value } from "./expr.js";
 import { asStr, nonFinite, setBuiltinDispatch, typeName } from "./expr.js";
 import { type Dim, DIM_COUNT, dimSqrt, dimSum } from "./dimension.js";
 
-type OnError = (d: Diagnostic) => void;
+type OnError = (d: Diagnostic, index?: number) => void;
 type BuiltinFn = (args: Value[], onError: OnError, span?: Span) => Value;
 
 /** A number result, carrying its proven dimension when it has one (`src/dimension.ts`). */
@@ -38,18 +38,21 @@ function dimOfAll(a: Value[]): Dim | undefined {
 }
 
 /** Coerce one argument to a number, diagnosing a mismatch and yielding 0. */
-function n(v: Value | undefined, onError: OnError, span?: Span): number {
+function n(v: Value | undefined, onError: OnError, span?: Span, index?: number): number {
   if (v && v.t === "num") {
     if (Number.isFinite(v.v)) return v.v;
     nonFinite(onError, span);
     return 0;
   }
-  onError({
-    severity: "error",
-    message: `Expected a number but got ${v ? typeName(v) : "nothing"}`,
-    code: "E_TYPE",
-    span,
-  });
+  onError(
+    {
+      severity: "error",
+      message: `Expected a number but got ${v ? typeName(v) : "nothing"}`,
+      code: "E_TYPE",
+      span,
+    },
+    index,
+  );
   return 0;
 }
 
@@ -77,7 +80,7 @@ const BUILTINS: ReadonlyMap<string, BuiltinFn> = new Map<string, BuiltinFn>([
       // A loop, not `Math.min(...args)`: spreading up to MAX_RANGE (100,000) arguments
       // overflows the argument limit of some engines (JavaScriptCore caps at 65,536).
       let m = Infinity;
-      for (const v of a) m = Math.min(m, n(v, e, s));
+      for (let i = 0; i < a.length; i++) m = Math.min(m, n(a[i], e, s, i));
       return num(m, dimOfAll(a));
     },
   ],
@@ -89,7 +92,7 @@ const BUILTINS: ReadonlyMap<string, BuiltinFn> = new Map<string, BuiltinFn>([
         return num(0);
       }
       let m = -Infinity;
-      for (const v of a) m = Math.max(m, n(v, e, s));
+      for (let i = 0; i < a.length; i++) m = Math.max(m, n(a[i], e, s, i));
       return num(m, dimOfAll(a));
     },
   ],
