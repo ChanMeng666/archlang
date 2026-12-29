@@ -9,11 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `keep align`, `keep offset` and `keep equal` now show the original values when rounding
-  them separately would hide or misstate the difference. `keep min clear` rounds the
-  margin after subtracting the requested minimum from the clear span.
-- When `walls from rooms` replaces a written `wall id=exterior` and changes its length or
-  thickness, `impact` now identifies the replacement as the edit.
+- `keep align`, `keep offset`, `keep equal`, `keep stacked` and `keep site setback` show the
+  original values when rounding them separately would hide or misstate the difference.
+- `keep min clear` and a brief's `clearSpanMm` use the wall faces inside the room and
+  round the margin after subtracting the requested bound. An uncut room dimension
+  is reported to 0.001 mm.
+- When `walls from rooms` replaces a written `wall id=exterior`, `impact` follows changes
+  to the rooms first. If no changed dependency explains the wall's change, it identifies
+  the replacement, including in the reason for a change to a hosted window.
 
 ## [1.83.0] - 2026-12-28
 

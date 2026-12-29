@@ -1031,7 +1031,7 @@ export function impactOf(
   const match = compared ? alignFurniture(A, B) : undefined;
   // Asked before the pairing below moves a private key.
   const sentTo = match && sameElements(A, B) ? furnitureSentTo(match.pairs) : undefined;
-  const why: WhyBudget = { left: MAX_WHY_STEPS, chars: MAX_EVAL_STEPS, unlisted: new Set() };
+  const why: WhyBudget = { left: MAX_WHY_STEPS, chars: MAX_EVAL_STEPS, unlisted: new Set(), replacements: new Set() };
   if (ok && "value" in elements && !lets) why.untraced = true;
   const keeps = ok && (A.keeps || B.keeps) ? withStepMeter(0, () => keepDelta(A, B, why)) : undefined;
   const keepsOmitted = !!keeps && "signal" in keeps;
@@ -1611,6 +1611,8 @@ interface WhyBudget {
   chars: number;
   /** The rows whose chain stops at an element with no list of its own, for the summary. */
   unlisted: Set<ImpactChange>;
+  /** Chains ending at a written wall replaced by a derived one, including the wall's own row. */
+  replacements: Set<ImpactChange>;
   /** The bindings of a side could not be read whole, so no element was compared, for the summary. */
   untraced?: true;
 }
@@ -1867,7 +1869,7 @@ function buildChanges(
     if (isLetNode(key) || key.startsWith("axis\u0000")) return false;
     const a = A.stmt.get(key);
     const b = B.stmt.get(key);
-    if (a === undefined && b === undefined) return nodes.get(key)?.replacedWall === true;
+    if (a === undefined && b === undefined) return false;
     // Once per element: every step of every chain asks, and a strip's text can be long.
     let known = editedMemo.get(key);
     if (known === undefined) {
@@ -1923,9 +1925,12 @@ function buildChanges(
       }
     }
     onPath.delete(key);
-    nextOf.set(key, found ?? first);
-    reaches.set(key, found !== undefined);
-    return found !== undefined;
+    // A replacement explains the ring only if none of its changed dependencies
+    // has a cause. Do not cut off a room edit, or follow a dead end in its place.
+    const reached = found !== undefined || nodes.get(key)?.replacedWall === true;
+    nextOf.set(key, reached ? found : first);
+    reaches.set(key, reached);
+    return reached;
   };
 
   // How far each node's chain runs and where it ends, once per node: an edge is taken only to a node
@@ -1948,7 +1953,7 @@ function buildChanges(
         cur = next.key;
         end = ends.get(cur);
       } else {
-        end = { steps: 0, root: root ?? "unexplained" };
+        end = { steps: 0, root: root ?? (nodes.get(cur)?.replacedWall ? "edited" : "unexplained") };
         ends.set(cur, end);
       }
     }
@@ -2019,7 +2024,9 @@ function buildChanges(
       ...(kind === "room" ? roomAreas(id, n.change, pairOf(id), areas) : {}),
     };
     report.changed.push(row);
-    if (row.unread && unread(end.last?.key ?? id)) budget.unlisted.add(row);
+    const terminal = end.last?.key ?? id;
+    if (row.unread && unread(terminal)) budget.unlisted.add(row);
+    if (root === "edited" && nodes.get(terminal)?.replacedWall) budget.replacements.add(row);
   }
 
   // 3. Held: on both sides, unchanged, with a direct dependency that changed, or a room edge
@@ -3036,7 +3043,7 @@ function summaryOf(
     ].join(" ← ");
     const end =
       c.root === "edited"
-        ? c.derived && c.kind === "wall" && c.why.length === 0
+        ? budget.replacements.has(c)
           ? "the written wall was replaced by walls from rooms"
           : `${c.why.length === 0 ? "its own statement" : "that statement"} was edited`
         : c.root === "unexplained"

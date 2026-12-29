@@ -14,7 +14,8 @@ import { segmentsOfWall, type WallSegment } from "./geometry.js";
 import type { RColumn, RRoom, RVoid, ResolvedElement, ResolvedPlan, RWall } from "./ir.js";
 import { capFirst, makeNaming, type Naming, type NameableRoom, nameableOf } from "./naming.js";
 import { indexedRooms, storeyRooms, type StoreyRooms, type WallRun, wallRunPhrase } from "./keep-naming.js";
-import { fmt3, fmtHalfLattice, plainDigits } from "./num-format.js";
+import { fmt3, fmtHalfLattice as mmText } from "./num-format.js";
+import { diffH, figures, halfOfCentre } from "./keep-figures.js";
 import { axisRead, COMPASS_DATUM_ALIASES, type DatumWord } from "./room-datums.js";
 import { keepFormText, keepRefText } from "./statement-print-placed.js";
 import { boardedFlight, isVertical } from "./vertical.js";
@@ -40,67 +41,6 @@ import {
   type KeepAt,
 } from "./keep.js";
 import { clearSpan, wallScan } from "./keep-clear.js";
-
-/** A centre line in half-lattice units: twice its value, on the lattice, so it is never rounded. */
-const halfOfCentre = (v: number): number => lattice(2 * v);
-/**
- * A residual `a − b − c` in half-lattice units, the DIFFERENCE rounded once (R6 as amended by
- * PS4.3b): each value is read as an expression reads it (a datum snapped), the difference is taken
- * exactly as the numbers stand, and only then is it put on the lattice, sign-symmetric. Rounding
- * each value first and subtracting could put a residual of 0.001 mm on two values 0.0005 mm apart
- * on either side of a lattice tie, or hide one. A centre line on either side is compared at twice
- * the difference, so a half-lattice centre is never rounded.
- */
-function diffH(a: { raw: number; centre: boolean }, b: { raw: number; centre: boolean }, c = 0): number {
-  const centre = a.centre || b.centre;
-  const d = a.raw - b.raw - c;
-  const scale = centre ? 2000 : 1000;
-  // Conversion, two subtractions and scaling can put a decimal half on either
-  // side of the tie. Use the error bound only to select the exact comparison.
-  const error = 4 * Number.EPSILON * scale * (Math.abs(a.raw) + Math.abs(b.raw) + Math.abs(c));
-  if (Math.abs((Math.abs(d * scale) % 1) - 0.5) <= error) {
-    const ticks = decimalDifference(a.raw, b.raw, c, scale);
-    return centre ? ticks : 2 * ticks;
-  }
-  return centre ? lattice(2 * d) : 2 * lattice(d);
-}
-
-/** Subtract the three resolved values in common decimal units before rounding.
- * Only the round-tripping digits of three doubles enter this calculation. */
-function decimalDifference(a: number, b: number, c = 0, scale?: number): number {
-  const [ai, af = ""] = plainDigits(a).split(".");
-  const [bi, bf = ""] = plainDigits(b).split(".");
-  const [ci, cf = ""] = plainDigits(c).split(".");
-  const places = Math.max(af.length, bf.length, cf.length);
-  const units = (i: string, f: string) => BigInt(i + f.padEnd(places, "0"));
-  const difference = units(ai!, af) - units(bi!, bf) - units(ci!, cf);
-  // A clear span still has its minimum to subtract. Convert the decimal
-  // difference once, without first rounding the two face coordinates.
-  if (scale === undefined) return Number(`${difference}e-${places}`);
-  const n = difference * BigInt(scale);
-  const base = 10n ** BigInt(places);
-  // BigInt division truncates towards zero.
-  return Number((2n * n + (n < 0n ? -base : base)) / (2n * base));
-}
-/** A half-lattice count in mm, exact. */
-const mmText = (h: number): string => fmtHalfLattice(h);
-
-/** Quote the operands on their usual ticks only if they explain the signed
- * residual. Otherwise show the resolved decimals that diffH subtracted, including
- * the requested offset. Two different ticks can give the wrong difference too. */
-function figures(a: { h: number; raw: number }, b: { h: number; raw: number }, h: number, offset = 0) {
-  const want = halfOf(offset);
-  const precise = a.h - b.h - want !== h || (a.h === b.h && a.raw !== b.raw);
-  const show = (ticks: number, raw: number) => (precise ? plainDigits(raw) : mmText(ticks));
-  return {
-    actual: show(a.h, a.raw),
-    reference: show(b.h, b.raw),
-    apart: show(want, offset),
-    distance: show(Math.abs(want), Math.abs(offset)),
-    residual: precise ? "rounded residual" : "residual",
-    rounded: precise ? " after rounding" : "",
-  };
-}
 
 /**
  * Where each element a broken keep names was placed (AF7), as related spans of its
@@ -1067,18 +1007,11 @@ function measureMinClear(
       hint: `\`${ref.id}\` in \`${text}\`; only a rectangular room's span is measured`,
     };
   }
-  const { across, down, clear, skipped, reasons, why, xCuts, yCuts } = clearSpan(
+  const { across, down, clear, measuredH, marginH, skipped, reasons, why, xCuts, yCuts } = clearSpan(
     ctx.instance ? (roomInPlan(ctx.instance, ref.id) ?? r) : r,
     ctx.scan(wallScan),
-    decimalDifference,
   );
-  // The room was read on the page; a copy turned a quarter has its own x running down it.
-  const [alongX, alongY] = ctx.instance && ctx.instance.frame.a === 0 ? [down, across] : [across, down];
-  // A wall face includes half a thickness. Keep that half tick just as
-  // for a centre line. A bare room extent has the ordinary edge precision.
-  const face = (clear === across && xCuts.length > 0) || (clear === down && yCuts.length > 0);
-  const h = diffH({ raw: clear, centre: face }, { raw: mm, centre: false });
-  const measuredH = halfOfCentre(clear);
+  const h = marginH(mm);
   const out: Measured = {
     holds: h >= 0,
     h,
@@ -1098,10 +1031,14 @@ function measureMinClear(
       { h: halfOf(mm), raw: mm },
       h,
     );
-    const span = (v: number) => (v === clear ? actual : mmText(halfOfCentre(v)));
+    const span = (v: number, cut: boolean) => (v === clear ? actual : mmText(cut ? halfOfCentre(v) : halfOf(v)));
+    const x = span(across, xCuts.length > 0);
+    const y = span(down, yCuts.length > 0);
+    // A copy turned a quarter has its own x running down the page.
+    const [alongX, alongY] = ctx.instance && ctx.instance.frame.a === 0 ? [y, x] : [x, y];
     out.message = `This keep holds a clear span of at least ${reference} mm in ${roomPhrase(ix, r)}; its clear span is ${actual} mm, ${mmText(-h)} mm short${rounded}.${KEEP_LAYOUT_NOTE}`;
     out.hints = [
-      `The keep names \`${ref.id}\`; ${residual} ${mmText(h)} mm (+ is margin): clear ${span(alongX)} mm across x and ${span(alongY)} mm down y between the wall faces${skipped > 0 ? `; wall segments meeting the room and not read: ${listWords(said)}` : ""}.`,
+      `The keep names \`${ref.id}\`; ${residual} ${mmText(h)} mm (+ is margin): clear ${alongX} mm across x and ${alongY} mm down y between the wall faces${skipped > 0 ? `; wall segments meeting the room and not read: ${listWords(said)}` : ""}.`,
       `Nothing was moved: the walls and \`${ref.id}\` stand where their own statements put them.`,
     ];
   }
@@ -1193,7 +1130,6 @@ export function evaluateStacked(
       level: number;
       el: ResolvedElement;
       raw: Record<KeepAt["edge"] & string, number>;
-      e: Record<KeepAt["edge"] & string, number>;
     }[] = [];
     let failed = false;
     for (const lv of levels) {
@@ -1263,12 +1199,7 @@ export function evaluateStacked(
       }
       const f = el as unknown as { at: Point; size: { w: number; h: number } };
       const raw = { left: f.at.x, top: f.at.y, right: f.at.x + f.size.w, bottom: f.at.y + f.size.h };
-      rects.push({
-        level: lv,
-        el,
-        raw,
-        e: { left: halfOf(raw.left), top: halfOf(raw.top), right: halfOf(raw.right), bottom: halfOf(raw.bottom) },
-      });
+      rects.push({ level: lv, el, raw });
     }
     if (failed) continue;
     const first = rects[0]!;
@@ -1300,9 +1231,18 @@ export function evaluateStacked(
       const vertical = worst.edge === "left" || worst.edge === "right";
       const phrase = nameOn(storeys.find((x) => x.level === first.level)!, first.el);
       const lvText = (l: number): string => fmt3(l);
+      const edge = (r: (typeof rects)[number]) => {
+        const raw = r.raw[worst.edge!];
+        return { raw, h: halfOf(raw) };
+      };
+      const { actual, reference, residual } = figures(
+        edge(rects.find((r) => r.level === worst.level)!),
+        edge(first),
+        worst.h,
+      );
       res.message = `This keep holds ${phrase} on levels ${listWords(levels.map(lvText))} with one footprint; on level ${lvText(worst.level!)} its ${worst.edge} edge is ${mmText(Math.abs(worst.h))} mm ${sideWord(vertical, worst.h)} where it is on level ${lvText(first.level)}.${KEEP_LAYOUT_NOTE}`;
       res.hints = [
-        `The keep names \`${target.id}\` on levels ${levels.map(lvText).join(", ")}; residual ${mmText(worst.h)} mm on ${axisWord(vertical)} (${signWord(vertical)}): its ${worst.edge} edge at ${mmText(rects.find((r) => r.level === worst.level)!.e[worst.edge!])} on level ${lvText(worst.level!)}, ${mmText(first.e[worst.edge!])} on level ${lvText(first.level)}.`,
+        `The keep names \`${target.id}\` on levels ${levels.map(lvText).join(", ")}; ${residual} ${mmText(worst.h)} mm on ${axisWord(vertical)} (${signWord(vertical)}): its ${worst.edge} edge at ${actual} on level ${lvText(worst.level!)}, ${reference} on level ${lvText(first.level)}.`,
         `Nothing was moved: each storey's \`${target.id}\` stands where its own statement puts it.`,
       ];
     }

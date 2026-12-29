@@ -1,6 +1,6 @@
 /** Impact of turning a host, naming a room exterior and editing a keep (RM9.672). */
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe, diffPlans, impact } from "../src/index.js";
+import { compile, describe, diffPlans, impact, validateIntent } from "../src/index.js";
 
 const plan = (body: string) => `plan "P" {\n${body}\n}`;
 
@@ -355,6 +355,90 @@ suite("keep figures before rounding (RM9.683)", () => {
       expect(warnings(src)).toHaveLength(residual_mm === 0 ? 0 : 1);
     }
   });
+
+  it("quotes the two actual edges in a stacked warning", () => {
+    const src = plan(`level 0 { room id=r at (0,0) size 1000x4000 }
+      level 1 { room id=r at (0,0) size 999.9995x4000 }
+      keep stacked r on levels 0 1`);
+    const hint = warnings(src)[0]?.hints?.[0];
+    expect(hint).toContain("rounded residual -0.001 mm");
+    expect(hint).toContain("right edge at 999.9995 on level 1, 1000 on level 0");
+    expect(warnings(src.replace("999.9995", "1000"))).toEqual([]);
+  });
+
+  it("quotes the outer face and requested setback even when both round to 1000", () => {
+    // Exact binary fractions on either side of 1000, less than half a tick away.
+    const src = plan(`site { street south boundary (0,0) (20000,0) (20000,30000) (0,30000) }
+      wall exterior thickness 200 { (5000,1099.99951171875) (15000,1099.99951171875) (15000,20000) (5000,20000) close }
+      keep site setback rear 1000.00048828125 hard`);
+    const [d] = warnings(src);
+    expect(d?.message).toContain("at least 1000.00048828125 mm");
+    expect(d?.message).toContain("stand 999.99951171875 mm from it, 0.001 mm short after rounding");
+    expect(d?.hints?.[0]).toContain("rear 999.99951171875 mm against 1000.00048828125 mm (rounded residual -0.001 mm");
+    expect(warnings(src.replace("1000.00048828125", "999.99951171875"))).toEqual([]);
+  });
+
+  it("reports an uncut width on the same ordinary ticks as its margin", () => {
+    expect(describe(minimum("3333.3333", "3000")).keeps).toMatchObject([
+      { holds: true, measured_mm: 3333.333, residual_mm: 333.333 },
+    ]);
+  });
+
+  it.each([false, true])("limits a joined wall's band to the part inside the room (turned: %s)", (turned) => {
+    const point = (x: number, y: number) => (turned ? `(${y},${x})` : `(${x},${y})`);
+    const src = (start: number) =>
+      plan(`room id=r at (0,0) size ${turned ? "4000x3000" : "3000x4000"}
+        wall partition thickness 100 { ${point(1000, 0)} ${point(1000, 4000)} }
+        wall partition thickness 100 { ${point(1000.0004, start)} ${point(1000.0004, 8000)} }
+        keep min clear r 1950`);
+    expect(describe(src(4000)).keeps).toMatchObject([
+      { holds: true, measured_mm: 1950, residual_mm: 0, skipped_walls: 0 },
+    ]);
+    expect(warnings(src(4000))).toEqual([]);
+    // Even a fraction of a tick inside the room now contributes its own face.
+    expect(describe(src(3999.9999)).keeps).toMatchObject([
+      { holds: false, measured_mm: 1949.9995, residual_mm: -0.0005, skipped_walls: 0 },
+    ]);
+  });
+
+  it("sees two 0.0006 mm intrusions before rounding the clear span", () => {
+    const src = plan(`room id=r at (0,0) size 1000x4000
+      wall partition thickness 200.0004 { (-99.9996,-100) (-99.9996,4100) }
+      wall partition thickness 200.0004 { (1099.9996,-100) (1099.9996,4100) }
+      keep min clear r 1000`);
+    expect(describe(src).keeps).toMatchObject([
+      { holds: false, measured_mm: 999.999, residual_mm: -0.001, skipped_walls: 0 },
+    ]);
+    // The raw 999.9988 misses 999.9991, even though its printed 999.999 would pass.
+    const at = (mm: string) => src.replace("clear r 1000", `clear r ${mm}`);
+    expect(describe(at("999.9991")).keeps).toMatchObject([{ holds: false, residual_mm: -0.0005 }]);
+    expect(warnings(at("999.9988"))).toEqual([]);
+  });
+
+  it.each([
+    ["200.000251", 1000, 999.9995, -0.0005],
+    ["200.00025", 1000, 1000, -0.0005],
+    ["200.000249", 1000, 1000, 0],
+    ["200.0002", 1000.0001, 1000, -0.0005],
+  ] as const)("uses the same raw span for a brief and a keep with a %s mm shell", (thickness, min, measured, delta) => {
+    const building = `room id=r at (0,0) size 1200x4000
+      walls from rooms exterior ${thickness} partition 100`;
+    const src = plan(`${building}\nkeep min clear r ${min}`);
+    const intent = { roomDimensions: [{ room: "r", clearSpanMm: { min, source: "shorter clear span" } }] };
+    expect(describe(src).keeps).toMatchObject([{ holds: delta === 0, measured_mm: measured, residual_mm: delta }]);
+    for (const input of [src, plan(building)]) {
+      const result = validateIntent(input, intent);
+      expect(result.measures).toMatchObject([{ pass: delta === 0, measured: [measured], residual: [delta] }]);
+      if (delta !== 0) expect(result.violations[0]?.code).toBe("E_INTENT_ROOM_DIMENSION");
+    }
+  });
+
+  it("also subtracts a brief's upper bound before rounding", () => {
+    const src = plan(`room id=r at (0,0) size 1200x4000
+      walls from rooms exterior 199.9998 partition 100`);
+    const intent = { roomDimensions: [{ room: "r", clearSpanMm: { max: 999.9999, source: "at most" } }] };
+    expect(validateIntent(src, intent).measures).toMatchObject([{ pass: false, measured: [1000], residual: [0.0005] }]);
+  });
 });
 
 suite("a written wall replaced by walls from rooms (RM9.683)", () => {
@@ -414,5 +498,33 @@ suite("a written wall replaced by walls from rooms (RM9.683)", () => {
       root: "unexplained",
       why: [{ via: "on", name: "wing.r", change: "moved 1000 mm right" }],
     });
+  });
+
+  it("prefers a resized room over the simultaneous replacement of its matching wall", () => {
+    const before = source(written(3000));
+    const after = plan(`${room.replace("3000", "3500")}\n${derived}`);
+    const r = impact(before, after);
+    expect(r.ok).toBe(true);
+    expect(r.changed.find((c) => c.derived)).toMatchObject({
+      change: "resized",
+      root: "edited",
+      why: [{ via: "on", name: "r", change: "resized" }],
+    });
+    expect(r.summary).toContain("    why: on r (resized); that statement was edited");
+    expect(r.summary.join("\n")).not.toContain("was replaced");
+  });
+
+  it("names the replacement at the end of a window's host chain", () => {
+    const hosted = (wall: string) => source(`${wall}\nwindow id=d on exterior at center width 800`);
+    const r = impact(hosted(written(3500)), hosted(derived));
+    expect(r.ok).toBe(true);
+    expect(r.changed.find((c) => c.id === "d")).toMatchObject({
+      root: "edited",
+      why: [{ via: "host", name: "the exterior wall derived from the rooms", change: "resized" }],
+    });
+    expect(r.summary).toContain(
+      "    why: host the exterior wall derived from the rooms (resized); the written wall was replaced by walls from rooms",
+    );
+    expect(r.summary.join("\n")).not.toContain("that statement was edited");
   });
 });
