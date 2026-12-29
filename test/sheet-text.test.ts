@@ -22,7 +22,7 @@ import {
 import { FIXTURE_CATEGORIES } from "../src/elements/fixtures-glyphs.js";
 import { DOOR_KINDS, WINDOW_KINDS } from "../src/grammar/tokens.js";
 import { FLOOR_PATTERNS, GROUND_MATERIALS, KNOWN_MATERIALS } from "../src/hatches.js";
-import { fmt2, drawnDecimal, plainDecimal } from "../src/num-format.js";
+import { fmt2, fmtMm, drawnDecimal, plainDecimal } from "../src/num-format.js";
 import { MAX_SHEET_WORD, PLAIN_SHEET_TEXT, SHEET_WORDS, sheetText, sheetTextKeys } from "../src/sheet-text.js";
 import { inkWidth } from "../src/text-metrics.js";
 import { dxfPairs, dxfRecords, groupOf } from "./helpers/dxf.js";
@@ -454,7 +454,9 @@ ${block('decimal ","')}
     expect(drawnDecimal("12.50", ",")).toBe("12,50");
     expect(drawnDecimal("1200", ",")).toBe("1200");
     expect(drawnDecimal("12.50", ".")).toBe("12.50");
-    expect(PLAIN_SHEET_TEXT.mm).toBe(fmt2);
+    expect(PLAIN_SHEET_TEXT.mm).toBe(fmtMm);
+    expect(PLAIN_SHEET_TEXT.mm(1024.215)).toBe("1024.22");
+    expect(fmt2(1024.215)).toBe("1024.21"); // The SVG coordinate keeps its original precision rule.
     expect(sheetText(undefined)).toBe(PLAIN_SHEET_TEXT);
   });
 });
