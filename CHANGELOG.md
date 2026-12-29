@@ -114,6 +114,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
 
+### Fixed
+
+- `keep align`, `keep offset`, `keep equal`, `keep stacked` and `keep site setback` show the
+  original values when rounding them separately would hide or misstate the difference.
+- `keep min clear` and a brief's `clearSpanMm` use the wall faces inside the room and
+  round the margin after subtracting the requested bound. Wall ends, faces and
+  room edges are compared to 0.000001 mm so a partition ending at a shared
+  edge still counts as touching it when the rooms or walls are derived.
+  An uncut room dimension is reported to 0.001 mm.
+- When `walls from rooms` replaces a written `wall id=exterior`, `impact` attributes a
+  thickness change to the replacement. For a move or resize it follows the room
+  change first, and reports the replacement as well if the thickness changed.
+  Without a traced cause for the geometry it identifies the replacement.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
