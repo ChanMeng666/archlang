@@ -86,25 +86,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+### Changed
+
+- In the repository only: the embedded drawing loads less JavaScript by sharing the grammar
+  and fixture tables and loading the full element and dependency details with reports.
+
 ### Fixed
 
-- A shallow room beside a thick wall could turn an internal door into an entrance, or a gap
-  behind the room could hide a real entrance. The access graph, glazed door daylight and
-  opening schedule now use the floor just past the wall face. The graph and schedule also
-  keep a single room touched near its end when the other side has a room at the centre.
-- Daylight advice no longer suggests a thick exterior wall when the room lies beyond its
-  end by more than the contact tolerance.
 - `W_ROOM_NOT_ENCLOSED` now counts only the parts of a straight bathroom or WC edge
   inside a curved wall. A shallow arc can cover the whole edge. A thick wall counts
   at its inside face, including at a joined corner or on a concentric curve.
   A sloping return covers only as far as its face reaches the room edge.
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
-
-### Changed
-
-- In the repository only: the embedded drawing loads less JavaScript by sharing the grammar
-  and fixture tables and loading the full element and dependency details with reports.
+- A shallow room beside a thick wall could turn an internal door into an entrance, or a gap
+  behind the room could hide a real entrance. The access graph, glazed door daylight and
+  opening schedule now use the floor just past the wall face. The graph and schedule also
+  keep a single room touched near its end when the other side has a room at the centre.
+- Daylight advice no longer suggests a thick exterior wall when the room lies beyond its
+  end by more than the contact tolerance.
 
 ## [1.83.0] - 2026-12-28
 
