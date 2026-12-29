@@ -5,7 +5,7 @@ import { collectMesh } from "../src/mesh/build.js";
 import { sectionView, withRoofs } from "../src/section/view.js";
 
 const hip = "edges eave eave eave eave";
-const pitches = Array.from({ length: 41 }, (_, i) => i + 10);
+const pitches = [...Array.from({ length: 41 }, (_, i) => i + 10), 60, 75];
 
 for (const roof of ["ridge x", hip, "rise up", "rise down"]) {
   it.each(pitches)(`${roof} at %i degrees joins the wall up to its far face`, (pitch) => {
@@ -41,4 +41,45 @@ for (const roof of ["ridge x", hip, "rise up", "rise down"]) {
       expect(spans(top - 150), `underside at ${offset}`).toEqual(exposed);
     }
   });
+}
+
+// The main-and-wing roof with its west wall at x=1500. Where the wing trims the main slope,
+// a third corner height makes the rounded fall direction drift 1 µm sideways in 10 m.
+for (const pitch of [33, 37]) {
+  it.each(["up", "down"] as const)(
+    `keeps both wall faces under the ${pitch} degree wing junction looking %s`,
+    (look) => {
+      const plan = adaptPlan(`plan "Wing" {
+        level 2 height 2570 slab 250 clear 2240 {
+          wall id=main exterior thickness 420 { (1500,4400) (11500,4400) (11500,11940) (1500,11940) close }
+          wall id=wing exterior thickness 420 { (5900,0) (11500,0) (11500,4400) (5900,4400) close }
+          roof overhang 400 wall main ridge x pitch ${pitch} eaves 1250 ceiling 1340 flat 2240
+          roof overhang 400 wall wing ridge y pitch 20 eaves 2550 ceiling 2100 flat 2240
+        }
+      }`);
+      if (!plan.ok) throw new Error(plan.refusal.message);
+      const of = withRoofs(collectMesh(plan.scene));
+      if (!of) throw new Error("Missing wing roof");
+      for (const y of [4189, 4190, 4191, 4609, 4610, 4611]) {
+        const { lines } = sectionView(of, { kind: "section", look, at: y * 1000 });
+        const z = 1250 - 150 + (y - 4190) * Math.tan((pitch * Math.PI) / 180);
+        const x = (u: number) => Math.round((look === "up" ? u : -u) / 1000);
+        // Read the underside west of the wing (5900 - 210 - 400), including the free overhang.
+        const spans = lines
+          .filter((l) => l.kind === "cut" && Math.abs(l.z0 / 1000 - z) < 0.02 && Math.abs(l.z1 / 1000 - z) < 0.02)
+          .map(({ u0, u1 }): [number, number] => [Math.min(x(u0), x(u1)), Math.max(x(u0), x(u1))])
+          .filter(([left]) => left < 5290)
+          .sort(([a], [b]) => a - b);
+        const cut = look === "up" ? y >= 4190 && y < 4610 : y > 4190 && y <= 4610;
+        const want =
+          y < 4400
+            ? [[890, 5290]]
+            : [
+                [890, 1290],
+                [1710, 5290],
+              ];
+        expect(spans, String(y)).toEqual(cut ? [[890, 1290]] : want);
+      }
+    },
+  );
 }

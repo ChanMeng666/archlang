@@ -4,8 +4,9 @@
 
 ### Fixed
 
-- A section along the near jamb of a roof window now leaves the ceiling lining
-  continuous where the cut misses the frame.
+- A section along a roof window's side now cuts the lining on the same side
+  as the frame, including on a gable with a wing. At the head and sill, a
+  lining within the roof thickness opens only where the frame is cut.
 - Sections through an exterior wall no longer draw a heavy line across the joint
   where rounding separated the wall top from a pitched roof by a micrometre.
 

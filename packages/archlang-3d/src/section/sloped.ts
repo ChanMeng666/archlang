@@ -33,6 +33,7 @@
  * and `readings`, run by `setupWork` before its charge), the sorts of `walk` and of the movers, and the reading of
  * each ring in `leftOutOf` before it charges those reads.
  */
+import { isLevelSlope } from "../mesh/sloped-pieces.js";
 import type { Foot, Solid } from "../mesh/solids.js";
 import type { Pt, Um } from "../scene3d/types.js";
 import {
@@ -950,10 +951,12 @@ function seenIn(plan: Plan, band: BandAt, polys: readonly Poly[], charge: (n: nu
 
 /** A plane that falls along the view has the same depth at every u at height z. */
 function levelDepth(f: Foot | undefined, z: number, view: (p: Pt) => Pt): number | undefined {
-  if (!f || f.kind !== "plane" || f.z0 === f.z1) return undefined;
+  if (f?.kind !== "plane" || f.z0 === f.z1) return undefined;
   const [a, b] = [view(f.from), view(f.to)];
-  if (a[0] !== b[0]) return undefined;
-  return a[1] + ((b[1] - a[1]) * (z - f.z0)) / (f.z1 - f.z0);
+  const [du, dd, dz] = [b[0] - a[0], b[1] - a[1], f.z1 - f.z0];
+  // Project the plane's gradient onto u. Its rounded direction can be a micrometre off axis.
+  if (dd === 0 || !isLevelSlope((du * dz) / (du * du + dd * dd))) return undefined;
+  return a[1] + (dd * (z - f.z0)) / dz;
 }
 
 /** One piece of a band that moves: its section polygons at mid-height and both ends, as faces and cuts. */
