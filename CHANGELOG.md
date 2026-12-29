@@ -66,6 +66,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Markdown output paths before writing any documents or images. Two `README.md` files
   from different directories now fail the step instead of silently overwriting the first
   output, and names that differ only by case also conflict on Linux.
+- When a room named `zone` starts a new line after `door between`, completing the second room
+  now offers room ids. Editors also offer `fill` when `zone` follows a statement on the same
+  line and the zone id starts the next line.
 
 ### Added
 
@@ -117,6 +120,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A sloping return covers only as far as its face reaches the room edge.
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
+- `validate --intent` and `score --brief` no longer flag an area conflict right at the
+  rounding allowance. Sums assume non-overlapping rooms. When adding requirements
+  across entries, the message explains that each room counts for one entry.
+- If a plan fails to resolve, any `rooms: N` request now reports `E_INTENT_UNMEASURED`.
+  This replaces `E_INTENT_ROOM_COUNT` for a nonzero target and a pass for `rooms: 0`.
+  `scope.unmeasured` includes `/rooms` and `subscores.rooms` is 0. Counts by room
+  concept, room areas, windows and fixtures also stay unmeasured and earn no credit.
+- A room count of `{ "max": 0 }` now accepts zero matching rooms. Brief feedback tells
+  you how many extra rooms to remove, includes the width in the window example and
+  suggests a way onto a cut-off floor before adding interior doors. When furniture
+  moves go in circles, `repair` asks you to move the piece manually.
 - Older plans that use `true` or `false` as a `let` name, component name, parameter,
   loop variable or alias now report a syntax error. Rename the declaration and its
   references, for example to `flag`. Room IDs can still use either spelling.
@@ -135,6 +149,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Bounded work in `lint()`.
+- The `W_HABITABLE_NO_WINDOW` hint and explanation show how to check a sliding door’s
+  kind and where it leads, and which room a pitched roof window lights.
 
 ### Fixed
 

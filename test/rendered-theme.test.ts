@@ -162,11 +162,14 @@ const BASELINE: [string, string][] = [
 
   ["deb1f65aa9afbbc1833f6cb4a62202cf4d2af024af8a31973e169cd58a70fb3c", "inline:every-family-unscaled"], // RM9.551: lint hints name a change that was tried (was dafc18b6). RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 28b203cf). RM9.299: bunk_bed, crib and vanity redrawn (was 91ec76f9); RM9.299: the bicycle redrawn (was aae5f9ae); RM9.299: the bidet redrawn (was 02fb9b26); net room stamps and basis note (was 9967d56e); AL3b: one label placed again on its own floor, its report gone; SR7.8 (was bf7b18dd): lint() alone gains one W_SEAT_DRAWN_TWICE, the grid's chair 400 mm right of its dining_table, behind the end chair that table draws; with the rule out of LINT_RULES this row is bf7b18dd again; CV11 (was aa6aca61): W_HOB_NO_LANDING registered
 
-  ["cc5079ce067932f6ccdf9d3514266319713c1405f0f010622a8f89540031b445", "inline:style-furniture"], // net room stamps and basis note (was f710bc79)
+  // RM9.718 (was cc5079ce). W_HABITABLE_NO_WINDOW hint only.
+  ["a2b863d048cd869a7a838ae0ea679a55cd09d0aad426b0cc5848f0c507f893f2", "inline:style-furniture"], // net room stamps and basis note (was f710bc79)
 
-  ["69e440f1fe7870ac93f442abae80fda2b3c2d8ab19cb06ec357460b8fb3cae28", "inline:theme-override"], // net room stamps and basis note (was 6b8da741); CV-F1 (was e9c2a013): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+  // RM9.718 (was 69e440f1). W_HABITABLE_NO_WINDOW hint only.
+  ["f661aec4033a3a578b69a725422a694819e25719301ac20590dd9d3f07c6d8c3", "inline:theme-override"], // net room stamps and basis note (was 6b8da741); CV-F1 (was e9c2a013): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
 
-  ["c159aadab030d6926db820d6fb94a7f01e7db04577a55fee8d99c747ebcfd18c", "inline:uncatalogued"], // net room stamps and basis note (was 92ea18e1)
+  // RM9.718 (was c159aada). W_HABITABLE_NO_WINDOW hint only.
+  ["6b1b4883f8fef191b600406fb7c165b885488afb32ab000ff415354d08adb92c", "inline:uncatalogued"], // net room stamps and basis note (was 92ea18e1)
 ];
 
 suite("rendered theme — byte-identity law over the earlier themes", () => {
