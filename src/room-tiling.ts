@@ -1158,12 +1158,13 @@ function holeCover(ring: readonly Point[], hb: TileRect, covers: readonly TileCo
   function axis(key: "x" | "y") {
     const positions = new Map<number, number>();
     for (const [, box, poly] of near) {
-      if (poly) poly.forEach((p) => positions.set(p[key], 0));
-      else positions.set(box[`${key}0`], 0).set(box[`${key}1`], 0);
+      if (poly) {
+        for (const p of poly) positions.set(p[key], 0);
+      } else positions.set(box[`${key}0`], 0).set(box[`${key}1`], 0);
     }
     chargeSteps(sortSteps(positions.size));
     const cuts = [...positions.keys()].sort((a, b) => a - b);
-    cuts.forEach((v, i) => positions.set(v, i));
+    for (let i = 0; i < cuts.length; i++) positions.set(cuts[i]!, i);
     return [cuts, positions] as const;
   }
   const [xs, xi] = axis("x");
