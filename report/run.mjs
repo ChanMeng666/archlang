@@ -22,7 +22,7 @@ ${more}`);
 const fence = "fence { (0,0) (0,3000) (4000,3000) (4000,0) }";
 const split = (n) => "fence { (0,0) (0,3000) (1800,3000) }\nfence { (" + (1800 + n) + ",3000) (4000,3000) (4000,0) }";
 const patch = "at (1800,2600) size 500x800";
-function access(d, svg, warnings) {
+function access(d, _svg, warnings) {
   const e = d.access.edges[0];
   return [e.exterior, e.closedGround ?? null, d.access.entrances, warnings.includes("W_NO_ENTRANCE")];
 }
@@ -45,6 +45,78 @@ for (const layers of ["water", "deck", "water deck", "deck water"]) {
     .map((k) => "\noutdoor " + k + " " + patch)
     .join("");
   add(layers.replace(" ", "-"), yard(split(500) + more), access, closed, "F2");
+}
+
+const court = (cover) =>
+  plan(`schedule outdoor
+room polygon (0,0) (5000,0) (5000,1000) (1000,1000) (1000,4000) (5000,4000) (5000,5000) (0,5000)
+room at (4000,1000) size 1000x3000
+${cover}
+walls from rooms exterior 200 partition 100`);
+const halfA = "outdoor id=a deck polygon (1000,1000) (4000,1000) (1000,4000)";
+const halfB = "outdoor id=b water polygon (1000,4000) (4000,1000) (4000,4000)";
+const cover = "outdoor id=a deck at (1000,1000) size 3000x3000";
+function tiling(d, svg) {
+  if (!d.ok) return d.diagnostics.map((x) => x.code);
+  return [
+    d.totals.floor_area_m2,
+    d.totals.outdoor_area_m2,
+    d.schedule_outdoor.map((o) => o.area_m2),
+    /TOTAL<\/text>/.test(svg),
+  ];
+}
+add("court", court(cover), tiling, [16, 9, [9], true]);
+add("triangles", plan("schedule outdoor\n" + halfA + "\n" + halfB), tiling, [0, 9, [4.5, 4.5], true]);
+add("court-split", court(halfA + "\n" + halfB), tiling, [16, 9, [4.5, 4.5], true], "F3", true);
+add("court-short", court(cover.replace("3000x", "2999x")), tiling, ["E_ROOMS_NOT_TILING"], null, true);
+add("court-overlap", court(cover + "\noutdoor id=b water at (2000,2000) size 1000x1000"), tiling, [
+  16,
+  10,
+  [9, 1],
+  true,
+]);
+
+const labels = (svg) => [...svg.matchAll(/<text\b[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
+const areaRead = (d, svg) => {
+  const ts = labels(svg);
+  return [
+    d.outdoor[0].area_m2,
+    d.totals.outdoor_area_m2,
+    d.schedule_outdoor[0].area_m2,
+    ts[ts.indexOf("TOTAL") - 1],
+    ts[ts.indexOf("TOTAL") + 1],
+    ts.find((t) => t.endsWith(" m²")),
+  ];
+};
+for (const [id, w, h, y] of [
+  ["row", 3125, 10256, 0],
+  ["stamp", 1000, 19500, 1002],
+]) {
+  // Quantities in tenths of a mm. No binary fractional product is used for expectations.
+  const tenths = w * h;
+  const a = Math.floor((tenths + 50000) / 100000) / 100;
+  const stamp = Math.floor((tenths + 500000) / 1000000) / 10;
+  const want = [a, a, a, a.toFixed(2), a.toFixed(2), stamp.toFixed(1) + " m²"];
+  for (const [type, shape] of [
+    ["rect", `at (0,${y / 10}) size ${w}x${h / 10}`],
+    ["ring", `polygon (0,${y / 10}) (${w},${y / 10}) (${w},${(y + h) / 10}) (0,${(y + h) / 10})`],
+  ]) {
+    add(id + "-" + type, plan(`schedule outdoor\noutdoor paving ${shape} label "A"`), areaRead, want, "F4");
+  }
+}
+
+for (const t of [0, 100, 499, 500, 600]) {
+  const far = t ? "\nwall partition thickness " + t + " { (9000,0) (10000,0) }" : "";
+  add(
+    "reach-" + t,
+    plan(
+      "wall id=w exterior thickness 100 { (0,0) (4000,0) }\ndoor on w at 2000 width 900\noutdoor balcony at (0,500) size 4000x1500" +
+        far,
+    ),
+    (_d, _svg, codes) => codes.filter((x) => x === "W_BALCONY_NO_DOOR"),
+    ["W_BALCONY_NO_DOOR"],
+    "F5",
+  );
 }
 
 const [arg, id] = process.argv.slice(2);
