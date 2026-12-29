@@ -16,8 +16,8 @@
  * `<mm>`), put on the 0.001 mm lattice ONCE by `sign(v)·round(|v|·1000)` (R6 as amended by PS4.3b,
  * `diffH`), never the difference of values rounded one by one. Every quantity is held in
  * HALF-lattice units (0.0005 mm) so a centre line (`cx`, `cy`) is compared at twice its value and
- * never rounded, and a wall face (centreline ± t/2) is exact; `min clear`'s scan works on the
- * values put on the lattice one by one, as before. A keep's own `<mm>` is never snapped.
+ * never rounded, and a wall face (centreline ± t/2) is exact. `min clear` joins runs on the
+ * lattice but measures between their original faces. A keep's own `<mm>` is never snapped.
  *
  * Budget (design §4, R11, R13). Expansion charges one step per target before the record is
  * allocated (its expressions are charged as every expression is); the measure charges once,
@@ -533,6 +533,9 @@ export interface Body {
   /** The run's own extent, before it is carried on: whether it meets a room is read on this. */
   lo0: number;
   hi0: number;
+  /** The unrounded band across the run, in mm, for the free span after joining. */
+  lowMm: number;
+  highMm: number;
   face?: FaceRun;
 }
 
@@ -611,12 +614,15 @@ export function wallBodies(ir: Pick<ResolvedPlan, "walls">, mode: "joined" | "fa
       if (vertical || horizontal) {
         const [p, q] = vertical ? [a.y, b.y] : [a.x, b.x];
         const [lo, hi] = [Math.min(p, q), Math.max(p, q)];
-        const body: Body = { vertical, c: vertical ? a.x : a.y, half, lo, hi, lo0: lo, hi0: hi };
+        const c = vertical ? s.a.x : s.a.y;
+        const lowMm = c - s.thickness / 2;
+        const highMm = c + s.thickness / 2;
+        const body: Body = { vertical, c: vertical ? a.x : a.y, half, lo, hi, lo0: lo, hi0: hi, lowMm, highMm };
         if (mode === "faces") {
           const axis = vertical ? "y" : "x";
           const start = Math.min(s.a[axis], s.b[axis]);
           const end = Math.max(s.a[axis], s.b[axis]);
-          body.face = { vertical, c: vertical ? s.a.x : s.a.y, half: s.thickness / 2, start, end };
+          body.face = { vertical, c, half: s.thickness / 2, start, end };
         }
         raw.push(body);
       } else if (a.x !== b.x || a.y !== b.y) {
@@ -684,7 +690,7 @@ function obliqueHolds(o: ObliqueBody, p: { x: number; y: number }): boolean {
 
 /** A keep, an independent brief and the clear room stamp read the same wall bands.
  * The drawing needs opposing faces, whereas a keep measures the widest free interval. */
-export function roomWallCuts(r: RRoom, sc: WallScan, runs?: FaceRun[]) {
+export function roomWallCuts(r: RRoom, sc: WallScan, runs?: FaceRun[], raw = false) {
   chargeSteps(1 + sc.straight.length + sc.curved.length + sc.oblique.length);
   const X0 = halfOf(r.at.x);
   const X1 = halfOf(r.at.x + r.size.w);
@@ -723,8 +729,8 @@ export function roomWallCuts(r: RRoom, sc: WallScan, runs?: FaceRun[]) {
       else why.not_spanning++;
       continue;
     }
-    if (b.vertical) xCuts.push([x0, x1]);
-    else yCuts.push([y0, y1]);
+    const cuts = b.vertical ? xCuts : yCuts;
+    cuts.push(raw ? [b.lowMm, b.highMm] : [b.c - b.half, b.c + b.half]);
   }
   for (const o of sc.curved) if (meets(o.x0, o.x1, o.y0, o.y1)) why.curved++;
   for (const o of sc.oblique) if (obliqueMeets(o, X0, X1, Y0, Y1)) why.oblique++;

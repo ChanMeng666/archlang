@@ -979,6 +979,8 @@ interface Node {
   change: ImpactChange["change"];
   /** The short form a chain step shows. */
   brief: string;
+  /** The diff paired a written wall with a ring from `walls from rooms`. */
+  replacedWall?: true;
 }
 
 /**
@@ -1717,7 +1719,13 @@ function buildChanges(
       const side = inB ? B : A;
       const wall = side.traced.get(id)!;
       const w = side.derived.has(id) ? areas.wallRows.get(inB ? wall : removedWallKey(wall)) : wallByKey.get(id);
-      if (w) set(w.change, wallDetail(w), w.change === "moved" ? wallDetail(w) : w.change);
+      if (w) {
+        set(w.change, wallDetail(w), w.change === "moved" ? wallDetail(w) : w.change);
+        // Only the derived side has a private key. Require the diff's pairing
+        // and the old wall statement: a same-named room or a new ring proves no edit.
+        if (inB && !inA && w.derived && w.change !== "added" && A.kind.get(wall) === "wall" && A.stmt.has(wall))
+          nodes.get(id)!.replacedWall = true;
+      }
       continue;
     }
     // A roof or roof window changes as `diffPlans` sees it; what that does not compare (a `status`,
@@ -1859,7 +1867,7 @@ function buildChanges(
     if (isLetNode(key) || key.startsWith("axis\u0000")) return false;
     const a = A.stmt.get(key);
     const b = B.stmt.get(key);
-    if (a === undefined && b === undefined) return false;
+    if (a === undefined && b === undefined) return nodes.get(key)?.replacedWall === true;
     // Once per element: every step of every chain asks, and a strip's text can be long.
     let known = editedMemo.get(key);
     if (known === undefined) {
@@ -3028,7 +3036,9 @@ function summaryOf(
     ].join(" ← ");
     const end =
       c.root === "edited"
-        ? `${c.why.length === 0 ? "its own statement" : "that statement"} was edited`
+        ? c.derived && c.kind === "wall" && c.why.length === 0
+          ? "the written wall was replaced by walls from rooms"
+          : `${c.why.length === 0 ? "its own statement" : "that statement"} was edited`
         : c.root === "unexplained"
           ? c.unread && !budget.unlisted.has(c)
             ? "no recorded dependency reaches a change, but some of what it could follow was not listed (step budget exhausted)"

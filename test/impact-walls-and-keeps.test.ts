@@ -261,3 +261,144 @@ suite("keep comparisons", () => {
     expect(describe(src).keeps?.map((k) => k.residual_mm)).toEqual([0.0005, 0.001, -0.001, 0]);
   });
 });
+
+suite("keep figures before rounding (RM9.683)", () => {
+  const compare = (a: string, b: string) =>
+    plan(`room id=a at (0,0) size ${a}x4000 label "室"
+      room id=b at (0,5000) size ${b}x4000 label "室"
+      keep align a.right b.right
+      keep offset b.right from a.left ${a}
+      keep equal width a b`);
+  const warnings = (source: string) => {
+    const result = compile(source);
+    expect(result.errors).toEqual([]);
+    return result.diagnostics.filter((d) => d.code === "W_KEEP_VIOLATED");
+  };
+
+  it.each([
+    ["1000", "999.9995", "-0.001"], // same tick
+    ["999.9995", "1000", "0.001"],
+    ["1000.0004", "1000.0016", "0.001"], // two ticks, but only 0.0012 apart
+  ])("quotes the values behind the difference between %s and %s", (a, b, delta) => {
+    const src = compare(a, b);
+    const hints = warnings(src).map((d) => d.hints?.[0]);
+    expect(hints).toHaveLength(3);
+    for (const hint of hints) expect(hint).toContain(`rounded residual ${delta} mm`);
+    expect(hints[0]).toContain(`\`b.right\` at ${b}, \`a.right\` at ${a}.`);
+    expect(hints[1]).toContain(`\`b.right\` at ${b}, \`a.left\` at 0, the keep says ${a} apart.`);
+    expect(hints[2]).toContain(`\`b\` ${b}, \`a\` ${a}.`);
+    expect(warnings(compare(a, a))).toEqual([]);
+  });
+
+  it("quotes all three operands of a negative offset, including the requested distance", () => {
+    const src = plan(`room id=a at (0,0) size 1000.0004x3000
+      room id=b at (2000,4000) size 1000x3000
+      keep offset a.right from b.left -1000.0001`);
+    const [d] = warnings(src);
+    expect(d?.message).toContain("1000.0001 mm left of");
+    expect(d?.hints?.[0]).toContain("rounded residual 0.001 mm");
+    expect(d?.hints?.[0]).toContain("`a.right` at 1000.0004, `b.left` at 2000, the keep says -1000.0001 apart.");
+    expect(warnings(src.replace("-1000.0001", "-999.9996"))).toEqual([]);
+  });
+
+  const minimum = (width: string, mm: string) =>
+    plan(`room id=r at (30000,0) size ${width}x4000 label ""
+      keep min clear r ${mm}`);
+
+  it.each([
+    ["1000", "1000", 0],
+    ["999.9995000000001", "1000", 0],
+    ["999.9995", "1000", -0.001],
+    ["999.9994999999999", "1000", -0.001],
+    ["1000.0004", "1000.0006", 0],
+    ["1000.0005", "1000.001", -0.001],
+    ["1000.001", "1000.0005", 0.001],
+  ] as const)("subtracts the minimum from the bare span once (%s minus %s)", (width, mm, residual_mm) => {
+    const src = minimum(width, mm);
+    expect(describe(src).keeps).toMatchObject([{ holds: residual_mm >= 0, residual_mm }]);
+    expect(warnings(src)).toHaveLength(residual_mm < 0 ? 1 : 0);
+  });
+
+  it("carries the shortfall through the warning and impact, and heals at the limit", () => {
+    const broken = minimum("999.9995", "1000");
+    const held = minimum("1000", "1000");
+    const [d] = warnings(broken);
+    expect(d?.message).toContain("999.9995 mm, 0.001 mm short after rounding");
+    expect(d?.hints?.[0]).toContain("clear 999.9995 mm across x");
+    const r = impact(broken, held);
+    expect(r.ok).toBe(true);
+    expect(r.keeps?.healed).toMatchObject([{ residual_mm: { before: -0.001, after: 0 } }]);
+  });
+
+  it.each([
+    ["200.000249", 0],
+    ["200.00025", -0.0005],
+    ["200.000251", -0.0005],
+  ] as const)("subtracts both unrounded half-thicknesses of a %s mm shell", (thickness, residual_mm) => {
+    const src = plan(`room id=r at (0,0) size 1200x4000
+      walls from rooms exterior ${thickness} partition 100
+      keep min clear r 1000`);
+    expect(describe(src).keeps).toMatchObject([{ holds: residual_mm === 0, residual_mm, skipped_walls: 0 }]);
+    expect(warnings(src)).toHaveLength(residual_mm === 0 ? 0 : 1);
+  });
+});
+
+suite("a written wall replaced by walls from rooms (RM9.683)", () => {
+  const room = 'room id=r at (0,0) size 3000x4000 label "甲"';
+  const written = (w: number, t = 200) =>
+    `wall id=exterior exterior thickness ${t} { (0,0) (${w},0) (${w},4000) (0,4000) close }`;
+  const derived = "walls from rooms exterior 200 partition 100";
+  const source = (wall: string) => plan(`${room}\n${wall}`);
+
+  it("attributes a paired ring to the changed statement only when the wall changed", () => {
+    const after = source(derived);
+    const r = impact(source(written(3500)), after);
+    expect(r.ok).toBe(true);
+    expect(r.changed).toMatchObject([
+      {
+        kind: "wall",
+        derived: true,
+        change: "resized",
+        detail: "resized (15000 mm → 14000 mm long)",
+        root: "edited",
+        why: [],
+      },
+    ]);
+    expect(r.summary).toContain("    why: the written wall was replaced by walls from rooms");
+    expect(r.changed[0]).not.toHaveProperty("id");
+    expect(impact(source(written(3000)), after)).toMatchObject({ ok: true, changed: [] });
+    expect(impact(source(written(3000, 150)), after).changed).toMatchObject([
+      { change: "rethickened", root: "edited", why: [] },
+    ]);
+  });
+
+  it("does not infer replacement from an unrelated deletion or a room named exterior", () => {
+    const before = source(written(3500).replace("id=exterior", "id=old"));
+    const added = impact(before, source(derived));
+    expect(added.ok).toBe(true);
+    expect(added.changed.find((c) => c.derived)).toMatchObject({ change: "added", root: "unexplained", why: [] });
+    const sameName = room.replace("id=r", "id=exterior");
+    const r = impact(plan(sameName), plan(`${sameName}\n${derived}`));
+    expect(r.ok).toBe(true);
+    expect(r.changed).toMatchObject([{ kind: "wall", change: "added", root: "unexplained", why: [] }]);
+  });
+
+  it("uses the upper instance's own wall and leaves an untraced placement unexplained", () => {
+    const upper = (wall: string, x = 4000) =>
+      plan(`component unit() { ${room}\n${wall} }
+        level 0 { ${room} }
+        level 1 { place unit() as wing at (${x},0) mirror x }`);
+    const r = impact(upper(written(3500)), upper(derived));
+    expect(r).toMatchObject({
+      ok: true,
+      changed: [],
+      other_storeys: [{ level: 1, changed: [{ derived: true, change: "resized", root: "edited", why: [] }] }],
+    });
+    const moved = impact(upper(derived), upper(derived, 5000));
+    expect(moved.ok).toBe(true);
+    expect(moved.other_storeys?.[0]?.changed.find((c) => c.derived)).toMatchObject({
+      root: "unexplained",
+      why: [{ via: "on", name: "wing.r", change: "moved 1000 mm right" }],
+    });
+  });
+});

@@ -20,6 +20,8 @@ function mergeCollinear(bodies: readonly Body[]): Body[] {
       last.hi = Math.max(last.hi, b.hi);
       last.lo0 = Math.min(last.lo0, b.lo0);
       last.hi0 = Math.max(last.hi0, b.hi0);
+      last.lowMm = Math.min(last.lowMm, b.lowMm);
+      last.highMm = Math.max(last.highMm, b.highMm);
     } else out.push({ ...b });
   }
   return out;
@@ -211,11 +213,18 @@ function widestFree(lo: number, hi: number, cuts: readonly [number, number][]): 
   return Math.max(best, hi - at);
 }
 
-/** A keep's widest spans, in half-lattice units. */
-export function clearSpan(r: RRoom, sc: WallScan) {
-  const { skipped, reasons, why, xCuts, yCuts, X0, X1, Y0, Y1 } = roomWallCuts(r, sc);
-  const across = widestFree(X0, X1, xCuts);
-  const down = widestFree(Y0, Y1, yCuts);
+/** The brief reads the lattice scan. A keep needs the actual mm on both sides
+ * of the comparison. With no cut, use the room's size directly, even far from zero. */
+export function clearSpan(r: RRoom, sc: WallScan, units: "half-lattice" | "mm" = "half-lattice") {
+  const raw = units === "mm";
+  const scan = roomWallCuts(r, sc, undefined, raw);
+  const { skipped, reasons, why, xCuts, yCuts } = scan;
+  const X0 = raw ? r.at.x : scan.X0;
+  const X1 = raw ? r.at.x + r.size.w : scan.X1;
+  const Y0 = raw ? r.at.y : scan.Y0;
+  const Y1 = raw ? r.at.y + r.size.h : scan.Y1;
+  const across = raw && !xCuts.length ? r.size.w : widestFree(X0, X1, xCuts);
+  const down = raw && !yCuts.length ? r.size.h : widestFree(Y0, Y1, yCuts);
   const clear = Math.min(across, down);
   return { across, down, clear, skipped, reasons, why, xCuts, yCuts, X0, X1, Y0, Y1 };
 }

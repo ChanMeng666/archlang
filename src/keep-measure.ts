@@ -81,6 +81,23 @@ function decimalDifference(a: number, b: number, c: number, scale: number): numb
 /** A half-lattice count in mm, exact. */
 const mmText = (h: number): string => fmtHalfLattice(h);
 
+/** Quote the operands on their usual ticks only if they explain the signed
+ * residual. Otherwise show the resolved decimals that diffH subtracted, including
+ * the requested offset. Two different ticks can give the wrong difference too. */
+function figures(a: { h: number; raw: number }, b: { h: number; raw: number }, h: number, offset = 0) {
+  const want = halfOf(offset);
+  const precise = a.h - b.h - want !== h || (a.h === b.h && a.raw !== b.raw);
+  const show = (ticks: number, raw: number) => (precise ? plainDigits(raw) : mmText(ticks));
+  return {
+    actual: show(a.h, a.raw),
+    reference: show(b.h, b.raw),
+    apart: show(want, offset),
+    distance: show(Math.abs(want), Math.abs(offset)),
+    residual: precise ? "rounded residual" : "residual",
+    rounded: precise ? " after rounding" : "",
+  };
+}
+
 /**
  * Where each element a broken keep names was placed (AF7), as related spans of its
  * `W_KEEP_VIOLATED`: a root element at its own statement ("`w1` placed here"), an element of a
@@ -873,13 +890,14 @@ function measureAlign(
   };
   if (!holds) {
     const wl = lines.find((l) => l.text === worst.target)!;
+    const { actual, reference, residual } = figures(wl, first, worst.h);
     const abs = mmText(Math.abs(worst.h));
     out.message =
       node.form === "on-axis"
         ? `This keep holds ${wl.phrase} on ${first.phrase}; ${wl.that} is ${abs} mm ${sideWord(first.vertical, worst.h)} the axis.${KEEP_LAYOUT_NOTE}`
         : `This keep holds ${listWords(lines.map((l) => l.phrase))} on one line; ${wl.that} is ${abs} mm ${sideWord(first.vertical, worst.h)} ${first.phrase}.${KEEP_LAYOUT_NOTE}`;
     out.hints = [
-      `The keep names ${codeList(lines.map((l) => l.text))}; residual ${mmText(worst.h)} mm on ${onWord(first)} (${signWord(first.vertical)}): \`${wl.text}\` at ${mmText(wl.h)}, \`${first.text}\` at ${mmText(first.h)}.`,
+      `The keep names ${codeList(lines.map((l) => l.text))}; ${residual} ${mmText(worst.h)} mm on ${onWord(first)} (${signWord(first.vertical)}): \`${wl.text}\` at ${actual}, \`${first.text}\` at ${reference}.`,
       NOTHING_MOVED(wl.text),
     ];
   }
@@ -900,13 +918,10 @@ function measureFixed(
   const a = wayOf(l);
   const out: Measured = { holds: h === 0, h, axis: a };
   if (h !== 0) {
-    // A nonzero residual can put the two separately printed positions on
-    // the same tick (999.9995 against 1000). Show the actual values then.
-    const target = l.h === want ? plainDigits(mm) : mmText(want);
-    const actual = l.h === want ? plainDigits(l.raw) : mmText(l.h);
-    out.message = `This keep holds ${l.phrase} at ${a} ${target}; it is at ${a} ${actual}, ${mmText(Math.abs(h))} mm ${sideWord(l.vertical, h)} that.${KEEP_LAYOUT_NOTE}`;
+    const { actual, reference: target, residual, rounded } = figures(l, { h: want, raw: mm }, h);
+    out.message = `This keep holds ${l.phrase} at ${a} ${target}; it is at ${a} ${actual}, ${mmText(Math.abs(h))} mm ${sideWord(l.vertical, h)} that${rounded}.${KEEP_LAYOUT_NOTE}`;
     out.hints = [
-      `The keep names \`${l.text}\`; residual ${mmText(h)} mm on ${a} (${signWord(l.vertical)}): \`${l.text}\` at ${actual}, the keep says ${target}.`,
+      `The keep names \`${l.text}\`; ${residual} ${mmText(h)} mm on ${a} (${signWord(l.vertical)}): \`${l.text}\` at ${actual}, the keep says ${target}.`,
       NOTHING_MOVED(l.text),
     ];
   }
@@ -940,10 +955,11 @@ function measureEqual(
   };
   if (!holds) {
     const we = ext.find((e) => e.text === worst.target)!;
+    const { actual, reference, residual } = figures(we, first, worst.h);
     const more = node.measure === "width" ? (worst.h > 0 ? "wider" : "narrower") : worst.h > 0 ? "deeper" : "shallower";
     out.message = `This keep holds the ${node.measure}s of ${listWords(ext.map((e) => e.phrase))} equal; ${we.phrase} is ${mmText(Math.abs(worst.h))} mm ${more} than ${first.phrase}.${KEEP_LAYOUT_NOTE}`;
     out.hints = [
-      `The keep names ${codeList(ext.map((e) => e.text))}; residual ${mmText(worst.h)} mm (+ is ${node.measure === "width" ? "wider" : "deeper"}): \`${we.text}\` ${mmText(we.h)}, \`${first.text}\` ${mmText(first.h)}.`,
+      `The keep names ${codeList(ext.map((e) => e.text))}; ${residual} ${mmText(worst.h)} mm (+ is ${node.measure === "width" ? "wider" : "deeper"}): \`${we.text}\` ${actual}, \`${first.text}\` ${reference}.`,
       NOTHING_MOVED(we.text),
     ];
   }
@@ -991,7 +1007,6 @@ function measureOffset(
     }
     x = l;
   }
-  const want = halfOf(mm);
   const h = diffH(x, d, mm);
   const out: Measured = {
     holds: h === 0,
@@ -999,12 +1014,12 @@ function measureOffset(
     axis: wayOf(d),
   };
   if (h !== 0) {
-    const stated =
-      want === 0 ? `on ${d.phrase}` : `${mmText(Math.abs(want))} mm ${sideWord(d.vertical, want)} ${d.phrase}`;
+    const { actual, reference, apart, distance, residual } = figures(x, d, h, mm);
+    const stated = apart === "0" ? `on ${d.phrase}` : `${distance} mm ${sideWord(d.vertical, mm)} ${d.phrase}`;
     const dir = d.vertical ? (h > 0 ? "further right" : "further left") : h > 0 ? "lower" : "higher";
     out.message = `This keep holds ${x.phrase} ${stated}; it stands ${mmText(Math.abs(h))} mm ${dir} than that.${KEEP_LAYOUT_NOTE}`;
     out.hints = [
-      `The keep names \`${x.text}\` and \`${d.text}\`; residual ${mmText(h)} mm on ${onWord(d)} (${signWord(d.vertical)}): \`${x.text}\` at ${mmText(x.h)}, \`${d.text}\` at ${mmText(d.h)}, the keep says ${mmText(want)} apart.`,
+      `The keep names \`${x.text}\` and \`${d.text}\`; ${residual} ${mmText(h)} mm on ${onWord(d)} (${signWord(d.vertical)}): \`${x.text}\` at ${actual}, \`${d.text}\` at ${reference}, the keep says ${apart} apart.`,
       NOTHING_MOVED(x.text),
     ];
   }
@@ -1048,18 +1063,22 @@ function measureMinClear(
       hint: `\`${ref.id}\` in \`${text}\`; only a rectangular room's span is measured`,
     };
   }
-  const { across, down, clear, skipped, reasons, why } = clearSpan(
+  const { across, down, clear, skipped, reasons, why, xCuts, yCuts } = clearSpan(
     ctx.instance ? (roomInPlan(ctx.instance, ref.id) ?? r) : r,
     ctx.scan(wallScan),
+    "mm",
   );
   // The room was read on the page; a copy turned a quarter has its own x running down it.
   const [alongX, alongY] = ctx.instance && ctx.instance.frame.a === 0 ? [down, across] : [across, down];
-  const want = halfOf(mm);
-  const h = clear - want;
+  // A wall face includes half a thickness. Keep that half tick just as
+  // for a centre line. A bare room extent has the ordinary edge precision.
+  const face = (clear === across && xCuts.length > 0) || (clear === down && yCuts.length > 0);
+  const h = diffH({ raw: clear, centre: face }, { raw: mm, centre: false });
+  const measuredH = halfOfCentre(clear);
   const out: Measured = {
     holds: h >= 0,
     h,
-    measuredH: clear,
+    measuredH,
     skippedWalls: skipped,
     ...(skipped > 0 ? { skipped: reasons } : {}),
   };
@@ -1070,9 +1089,15 @@ function measureMinClear(
       said.push(`${fmt3(why.ends_in_curved_or_oblique)} ending in a curved or oblique wall, which carries no run`);
     if (why.curved) said.push(`${fmt3(why.curved)} curved`);
     if (why.oblique) said.push(`${fmt3(why.oblique)} oblique`);
-    out.message = `This keep holds a clear span of at least ${mmText(want)} mm in ${roomPhrase(ix, r)}; its clear span is ${mmText(clear)} mm, ${mmText(-h)} mm short.${KEEP_LAYOUT_NOTE}`;
+    const { actual, reference, residual, rounded } = figures(
+      { h: measuredH, raw: clear },
+      { h: halfOf(mm), raw: mm },
+      h,
+    );
+    const span = (v: number) => (v === clear ? actual : mmText(halfOfCentre(v)));
+    out.message = `This keep holds a clear span of at least ${reference} mm in ${roomPhrase(ix, r)}; its clear span is ${actual} mm, ${mmText(-h)} mm short${rounded}.${KEEP_LAYOUT_NOTE}`;
     out.hints = [
-      `The keep names \`${ref.id}\`; residual ${mmText(h)} mm (+ is margin): clear ${mmText(alongX)} mm across x and ${mmText(alongY)} mm down y between the wall faces${skipped > 0 ? `; wall segments meeting the room and not read: ${listWords(said)}` : ""}.`,
+      `The keep names \`${ref.id}\`; ${residual} ${mmText(h)} mm (+ is margin): clear ${span(alongX)} mm across x and ${span(alongY)} mm down y between the wall faces${skipped > 0 ? `; wall segments meeting the room and not read: ${listWords(said)}` : ""}.`,
       `Nothing was moved: the walls and \`${ref.id}\` stand where their own statements put them.`,
     ];
   }
