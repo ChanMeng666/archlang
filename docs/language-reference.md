@@ -4225,9 +4225,10 @@ declares one:
 "fences": [ { "id": "f", "style": "picket", "length_mm": 42000, "closed": true } ]
 ```
 
-`length_mm` is summed along the segments, plus the closing one when the run is `close`d —
-a diagonal run is measured exactly, not by its bounding box. It joins the page bounds, so
-a fence at the edge of the lot is not clipped away.
+`length_mm` sums the lengths of the straight segments, including diagonals.
+With three or more points, `close` adds the segment back to the first point.
+Two points have no closing segment, so `fence { (0,0) (3000,4000) close }` measures 5000 mm
+and reports `closed: true`. The page bounds include the fence, even at the edge of the lot.
 
 An `arc` edge inside a fence body is
 [`E_FENCE_CURVED`](error-codes.md#e_fence_curved): the post pitch, the panel offset and the

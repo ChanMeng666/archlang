@@ -557,6 +557,14 @@ suite("figures quoted beside the headline ones (card RM9.542)", () => {
     expect(Number(x)).toBeCloseTo(4000 / 3, 2);
   });
 
+  it("reports the reference two-point fence as closed with one measured segment", () => {
+    const [, run, length] = only(flat("docs/language-reference.md"), /`(fence \{ [^`]+ close \})` measures (\d+) mm/g);
+    const result = describePlan(`plan "Fence" {\n  units mm\n  ${run}\n}`);
+    expect(result.ok).toBe(true);
+    expect(result.fences).toMatchObject([{ closed: true, length_mm: Number(length) }]);
+    expect(Number(length)).toBe(Math.hypot(3000, 4000));
+  });
+
   it("the studio excerpts in docs/analysis.md are describe()'s own rows", () => {
     const md = readFileSync("docs/analysis.md", "utf8");
     const d = facts("studio");
