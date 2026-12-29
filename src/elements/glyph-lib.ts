@@ -160,6 +160,10 @@ export interface GlyphCtx {
    * shape; several loops draw as ONE node (holes by opposite winding, fill-rule nonzero).
    */
   path(loops: PathLoop | readonly PathLoop[], fill: string, weight?: GlyphWeight): void;
+  /** Rounded outline, filled with the body material unless another fill is given. */
+  rounded(rect: Rect, radius: number | CornerRadii, fill?: string): void;
+  /** A rounded detail in the finer pen, unfilled by default. */
+  roundedDetail(rect: Rect, radius: number | CornerRadii, fill?: string): void;
   /** Axis-aligned detail strokes, in the same point order as seg. */
   horizontal(y: number, x0: number, x1: number, dashed?: boolean): void;
   vertical(x: number, y0: number, y1: number, dashed?: boolean): void;
@@ -321,6 +325,15 @@ export function glyphCtx(theme: Theme, sizes: RenderSizes, material?: FamilyMate
   };
   const body = tint(material?.primary, theme.furnitureFill);
 
+  const mark = (prim: ScenePrim, fill: string, weight: GlyphWeight): void => {
+    nodes.push({
+      layer: "furniture",
+      prim,
+      paint: { fill, stroke: tone(weight), width: width(weight) },
+      lineWeight: weight,
+    });
+  };
+
   return {
     theme,
     sizes,
@@ -335,21 +348,19 @@ export function glyphCtx(theme: Theme, sizes: RenderSizes, material?: FamilyMate
     tone,
 
     poly(pts, fill, weight = "thin") {
-      nodes.push({
-        layer: "furniture",
-        prim: { t: "polygon", pts },
-        paint: { fill, stroke: tone(weight), width: width(weight) },
-        lineWeight: weight,
-      });
+      mark({ t: "polygon", pts }, fill, weight);
     },
 
     path(loops, fill, weight = "thin") {
-      nodes.push({
-        layer: "furniture",
-        prim: { t: "path", loops: isLoopList(loops) ? [...loops] : [loops] },
-        paint: { fill, stroke: tone(weight), width: width(weight) },
-        lineWeight: weight,
-      });
+      mark({ t: "path", loops: isLoopList(loops) ? [...loops] : [loops] }, fill, weight);
+    },
+
+    rounded(rect, radius, fill = body) {
+      this.path(roundedRectPath(rect, radius), fill);
+    },
+
+    roundedDetail(rect, radius, fill = "none") {
+      this.path(roundedRectPath(rect, radius), fill, "extraThin");
     },
 
     horizontal(y, x0, x1, dashed) {
@@ -371,30 +382,15 @@ export function glyphCtx(theme: Theme, sizes: RenderSizes, material?: FamilyMate
     },
 
     dot(center, r, fill, weight = "extraThin") {
-      nodes.push({
-        layer: "furniture",
-        prim: { t: "circle", center, r },
-        paint: { fill: fill ?? tone(weight), stroke: tone(weight), width: width(weight) },
-        lineWeight: weight,
-      });
+      mark({ t: "circle", center, r }, fill ?? tone(weight), weight);
     },
 
     ring(center, r, weight = "thin") {
-      nodes.push({
-        layer: "furniture",
-        prim: { t: "circle", center, r },
-        paint: { fill: "none", stroke: tone(weight), width: width(weight) },
-        lineWeight: weight,
-      });
+      mark({ t: "circle", center, r }, "none", weight);
     },
 
     arcSeg(center, r, start, end, sweep, weight = "thin") {
-      nodes.push({
-        layer: "furniture",
-        prim: { t: "arc", center, r, start, end, sweep },
-        paint: { fill: "none", stroke: tone(weight), width: width(weight) },
-        lineWeight: weight,
-      });
+      mark({ t: "arc", center, r, start, end, sweep }, "none", weight);
     },
   };
 }
@@ -806,10 +802,10 @@ export function chairAt(
   const sw = w * 0.44;
   const seatTop = y0 + full * 0.08;
   const seat: Rect = { x: -sw, y: seatTop, w: 2 * sw, h: vis / 2 - seatTop };
-  g.path(roundedRectPath(seat, tuck > 0 ? [sr, sr, 0, 0] : sr), g.basin);
+  g.rounded(seat, tuck > 0 ? [sr, sr, 0, 0] : sr, g.basin);
   // The backrest: a bar 12% of the full depth along the back edge, full width, pill-ended.
   const bar: Rect = { x: -w / 2, y: y0, w, h: full * 0.12 };
-  g.path(roundedRectPath(bar, bar.h / 2), g.body);
+  g.rounded(bar, bar.h / 2);
   const place = (p: Point): Point => {
     const q =
       back === "top"

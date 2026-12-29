@@ -39,7 +39,7 @@
 import type { SceneNode } from "../scene.js";
 import type { GlyphCtx, Rect } from "./glyph-lib.js";
 import { rectRing } from "../geometry/polygon.js";
-import { clamp, insetRect, ovalPath, rectPoly, roundedRectPath, shortSide } from "./glyph-lib.js";
+import { clamp, insetRect, ovalPath, rectPoly, shortSide } from "./glyph-lib.js";
 
 /**
  * The WC: the cistern along the back with its flush button, the bowl in front of it, the seat
@@ -66,7 +66,7 @@ export function drawWc(r: Rect, g: GlyphCtx): SceneNode[] {
   const unit = Math.min(r.w, r.h);
   const cisW = r.w * 0.85;
   const cisH = r.h * 0.24;
-  g.path(roundedRectPath({ x: cx - cisW / 2, y: r.y, w: cisW, h: cisH }, Math.min(cisW, cisH) * 0.14), g.body);
+  g.rounded({ x: cx - cisW / 2, y: r.y, w: cisW, h: cisH }, Math.min(cisW, cisH) * 0.14);
 
   const bowlTop = r.y + r.h * 0.215;
   const bowlBot = r.y + r.h * 0.945;
@@ -115,7 +115,7 @@ export function drawWc(r: Rect, g: GlyphCtx): SceneNode[] {
  */
 export function drawBasin(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
-  g.path(roundedRectPath(r, s * 0.06), g.body);
+  g.rounded(r, s * 0.06);
 
   const double = r.w * 10 >= r.h * 22;
   const cell = r.w / (double ? 2 : 1);
@@ -156,11 +156,11 @@ export function drawShower(r: Rect, g: GlyphCtx): SceneNode[] {
   const cx = r.x + r.w / 2;
   const cy = r.y + r.h / 2;
   const s = shortSide(r);
-  g.path(roundedRectPath(r, s * 0.04), g.body);
+  g.rounded(r, s * 0.04);
   const floor = insetRect(r, 0.06);
   // The tray floor is the tray's own ceramic; the family's glass is its screen, which a plan at the
   // cut does not fill.
-  g.path(roundedRectPath(floor, s * 0.02), g.fillFor(g.material?.primary, g.basin), "extraThin");
+  g.roundedDetail(floor, s * 0.02, g.fillFor(g.material?.primary, g.basin));
 
   const ringR = s * 0.055;
   // Each fall runs from just inside a floor corner to the waste's ring, along the diagonal.
@@ -199,12 +199,12 @@ export function drawShower(r: Rect, g: GlyphCtx): SceneNode[] {
 export function drawBathtub(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
   const cy = r.y + r.h / 2;
-  g.path(roundedRectPath(r, s * 0.08), g.body);
+  g.rounded(r, s * 0.08);
 
   const well: Rect = { x: r.x + s * 0.2, y: r.y + s * 0.09, w: r.w - s * 0.29, h: r.h - s * 0.18 };
   const head = well.h * 0.14;
   const foot = well.h * 0.42;
-  g.path(roundedRectPath(well, [head, foot, foot, head]), g.basin);
+  g.rounded(well, [head, foot, foot, head], g.basin);
 
   for (const dy of [-1, 1]) g.dot({ x: r.x + s * 0.1, y: cy + dy * s * 0.12 }, s * 0.035);
   const drain = { x: well.x + s * 0.15, y: cy };
@@ -244,7 +244,7 @@ export function drawBidet(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(bowl);
   const back = s * 0.16;
   const front = s / 2;
-  g.path(roundedRectPath(bowl, [back, back, front, front]), g.basin);
+  g.rounded(bowl, [back, back, front, front], g.basin);
   g.path(ovalPath(cx, y + h * 0.61, w * 0.38, h * 0.305), g.basin, "extraThin");
 
   const tapY = y + h * 0.14;
@@ -281,12 +281,12 @@ export function drawUrinal(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
   const bowl: Rect = { x: r.x + r.w * 0.06, y: r.y, w: r.w * 0.88, h: r.h * 0.97 };
   const front = Math.min(bowl.w / 2, bowl.h * 0.7);
-  g.path(roundedRectPath(bowl, [0, 0, front, front]), g.basin);
+  g.rounded(bowl, [0, 0, front, front], g.basin);
   const wall = shortSide(bowl) * 0.12;
   const plateH = r.h * 0.13;
   const inner: Rect = { x: bowl.x + wall, y: r.y + plateH, w: bowl.w - 2 * wall, h: bowl.h - plateH - wall };
   const innerFront = Math.max(0, front - wall);
-  g.path(roundedRectPath(inner, [0, 0, innerFront, innerFront]), g.basin, "extraThin");
+  g.roundedDetail(inner, [0, 0, innerFront, innerFront], g.basin);
   g.poly(rectPoly({ x: inner.x, y: r.y, w: inner.w, h: plateH }), g.body);
   g.dot({ x: cx, y: r.y + r.h * 0.6 }, s * 0.045);
   return g.nodes;
@@ -354,15 +354,11 @@ export function drawTowelRail(r: Rect, g: GlyphCtx): SceneNode[] {
   const bar = Math.max(0, r.h * 0.09);
   const x0 = r.x + stile;
   const x1 = r.x + r.w - stile;
-  g.path(roundedRectPath({ x: x0, y: barY - bar, w: x1 - x0, h: 2 * bar }, bar), g.body);
+  g.rounded({ x: x0, y: barY - bar, w: x1 - x0, h: 2 * bar }, bar);
   for (const x of [x0, x1]) {
     g.vertical(x, r.y, barY - stile);
     g.dot({ x, y: barY }, stile, g.body, "thin");
   }
-  g.path(
-    roundedRectPath({ x: r.x + r.w * 0.3, y: r.y + r.h * 0.28, w: r.w * 0.4, h: r.h * 0.64 }, r.h * 0.08),
-    g.blank,
-    "extraThin",
-  );
+  g.roundedDetail({ x: r.x + r.w * 0.3, y: r.y + r.h * 0.28, w: r.w * 0.4, h: r.h * 0.64 }, r.h * 0.08, g.blank);
   return g.nodes;
 }

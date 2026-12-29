@@ -314,12 +314,12 @@ const GRILL_BARS = 6;
  */
 export function drawBbq(r: Rect, g: GlyphCtx): SceneNode[] {
   const box = insetRectSides(r, 0.2, 0.2, 0, 0);
-  g.path(roundedRectPath(box, shortSide(box) * 0.1), g.body);
+  g.rounded(box, shortSide(box) * 0.1);
   const sr = shortSide(r) * 0.04;
-  g.path(roundedRectPath(insetRectSides(r, 0, 0.8, 0.12, 0.12), [sr, 0, 0, sr]), g.body);
-  g.path(roundedRectPath(insetRectSides(r, 0.8, 0, 0.12, 0.12), [0, sr, sr, 0]), g.body);
+  g.rounded(insetRectSides(r, 0, 0.8, 0.12, 0.12), [sr, 0, 0, sr]);
+  g.rounded(insetRectSides(r, 0.8, 0, 0.12, 0.12), [0, sr, sr, 0]);
   const grate = insetRectSides(box, 0.08, 0.08, 0.16, 0.3);
-  g.path(roundedRectPath(grate, shortSide(grate) * 0.04), g.basin, "extraThin");
+  g.roundedDetail(grate, shortSide(grate) * 0.04, g.basin);
   for (let i = 1; i <= GRILL_BARS; i++) {
     const x = grate.x + (grate.w * i) / (GRILL_BARS + 1);
     g.vertical(x, grate.y, grate.y + grate.h);
@@ -336,44 +336,21 @@ const PATIO_PITCH = 2.2;
 const PATIO_TUCK = 0.3;
 
 /**
- * Draw a dining-style chair whose VISIBLE footprint is `box`, its backrest along the `back`
- * edge, `tuck` of its full depth hidden under a table: a rounded white seat and a pill-ended
- * backrest bar 12% of the depth.
- *
- * The pilot dining chair's proportions, number for number (`glyph-lib.ts`'s `chairAt`, which the
- * dining and meeting tables share), because the design programme asked the patio table to draw
- * in exactly the dining table's chair language. It is a separate construction rather than a call
- * to `chairAt`: it is placed by its visible BOX and laid out from the box's corner, where
- * `chairAt` is laid out about the chair's own centre, so the two take different rounding paths
- * and swapping one for the other would move the patio table's bytes. Built back-on-top and
- * quarter-turned into place through `mapSceneNode`, the rotation `furniture.render()` itself uses.
+ * The one top-facing chair that drawOutdoorTable turns into all the others.
+ * Keep the visible box's centre and then its corner as separate steps: using
+ * chairAt's centre-relative offsets would change the rounding of the seat.
  */
-function chairInto(g: GlyphCtx, box: Rect, back: "top" | "right" | "bottom" | "left", tuck: number): void {
-  const deg = back === "top" ? 0 : back === "right" ? 90 : back === "bottom" ? 180 : 270;
-  const sideways = deg === 90 || deg === 270;
+function patioChair(g: GlyphCtx, box: Rect): void {
   const c = centerOf(box);
-  const w = sideways ? box.h : box.w;
-  const vis = sideways ? box.w : box.h;
-  const full = vis / (1 - tuck);
-  const r: Rect = { x: c.x - w / 2, y: c.y - vis / 2, w, h: vis };
-  const from = g.nodes.length;
-  const s = Math.min(w, full);
-  const sr = s * 0.12;
-  const seat: Rect = { x: r.x + w * 0.06, y: r.y + full * 0.08, w: w * 0.88, h: vis - full * 0.08 };
-  g.path(roundedRectPath(seat, tuck > 0 ? [sr, sr, 0, 0] : sr), g.basin);
-  const bar: Rect = { x: r.x, y: r.y, w, h: full * 0.12 };
-  g.path(roundedRectPath(bar, bar.h / 2), g.body);
-  if (deg === 0) return;
-  const turn = (p: Point): Point => {
-    const dx = p.x - c.x;
-    const dy = p.y - c.y;
-    return deg === 90
-      ? { x: c.x - dy, y: c.y + dx }
-      : deg === 180
-        ? { x: c.x - dx, y: c.y - dy }
-        : { x: c.x + dy, y: c.y - dx };
-  };
-  for (let i = from; i < g.nodes.length; i++) g.nodes[i] = mapSceneNode(g.nodes[i]!, turn, false);
+  const { w, h: vis } = box;
+  const full = vis / (1 - PATIO_TUCK);
+  const x = c.x - w / 2;
+  const y = c.y - vis / 2;
+  const sr = Math.min(w, full) * 0.12;
+  const seat = { x: x + w * 0.06, y: y + full * 0.08, w: w * 0.88, h: vis - full * 0.08 };
+  g.rounded(seat, [sr, sr, 0, 0], g.basin);
+  const bar = { x, y, w, h: full * 0.12 };
+  g.rounded(bar, bar.h / 2);
 }
 
 /**
@@ -401,8 +378,8 @@ export function drawOutdoorTable(r: Rect, g: GlyphCtx): SceneNode[] {
     else g.path(ovalPath(c.x, c.y, top.w / 2, top.h / 2), g.body);
   } else {
     const st = shortSide(top);
-    g.path(roundedRectPath(top, st * 0.03), g.body);
-    g.path(roundedRectPath(insetRect(top, 0.04), st * 0.02), "none", "extraThin");
+    g.rounded(top, st * 0.03);
+    g.roundedDetail(insetRect(top, 0.04), st * 0.02);
   }
   g.ring(c, s * 0.025, "extraThin");
 
@@ -415,7 +392,7 @@ export function drawOutdoorTable(r: Rect, g: GlyphCtx): SceneNode[] {
   // sub-ulp straight run that depends on where it sits, so the symbol would stop mapping onto
   // itself under its own quarter-turn at some positions.
   const from = g.nodes.length;
-  chairInto(g, { x: c.x - cw / 2, y: top.y - vis, w: cw, h: vis }, "top", PATIO_TUCK);
+  patioChair(g, { x: c.x - cw / 2, y: top.y - vis, w: cw, h: vis });
   const proto = g.nodes.splice(from);
   // On a non-square top the side chairs stand off the top's own half-width, not its half-depth.
   const reach = (top.w - top.h) / 2;
@@ -480,7 +457,7 @@ export function drawOutdoorTable(r: Rect, g: GlyphCtx): SceneNode[] {
 export function drawOutdoorChair(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
   const seat = insetRectSides(r, 0.13, 0.13, 0.08, 0.04);
-  g.path(roundedRectPath(seat, s * 0.1), g.basin);
+  g.rounded(seat, s * 0.1, g.basin);
   g.path(pill({ x: r.x, y: r.y, w: r.w, h: r.h * 0.13 }), g.body);
   // The right arm is the left one REFLECTED, not a second stadium built at its own x: two
   // stadiums built apart can differ by a sub-ulp straight run, and that difference alone would
@@ -582,7 +559,7 @@ export function drawBicycle(r: Rect, g: GlyphCtx): SceneNode[] {
   for (const side of [-1, 1]) {
     const centre = side * S * 0.25;
     const pedal = axisRect(r, L * 0.454, L * 0.496, centre - S * 0.05, centre + S * 0.05);
-    g.path(roundedRectPath(pedal, S * 0.018), g.body, "extraThin");
+    g.roundedDetail(pedal, S * 0.018, g.body);
   }
   return g.nodes;
 }
@@ -622,7 +599,7 @@ export function drawMotorcycle(r: Rect, g: GlyphCtx): SceneNode[] {
     pushAll(edges, bulgeArc(ring[i]!, ring[(i + 1) % ring.length]!, out * sags[i]!));
   g.path({ start: ring[0]!, edges }, g.body);
   const seat = axisRect(r, L * 0.22, L * 0.48, -S * 0.13, S * 0.13);
-  g.path(roundedRectPath(seat, shortSide(seat) * 0.4), g.blank, "extraThin");
+  g.roundedDetail(seat, shortSide(seat) * 0.4, g.blank);
   g.path(axisOval(r, L * 0.63, 0, L * 0.06, S * 0.1), "none", "extraThin");
   g.path(pill(axisRect(r, L * 0.745, L * 0.77, -S * 0.42, S * 0.42)), g.body);
   for (const b of [-1, 1]) g.dot(axisPt(r, L * 0.73, b * S * 0.4), Math.min(S * 0.06, L * 0.025));
@@ -648,11 +625,11 @@ export function drawMotorcycle(r: Rect, g: GlyphCtx): SceneNode[] {
 export function drawHotTub(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
   const c = centerOf(r);
-  g.path(roundedRectPath(r, s * 0.16), g.body);
+  g.rounded(r, s * 0.16);
   const water = insetRect(r, 0.09);
-  g.path(roundedRectPath(water, s * 0.1), g.basin);
+  g.rounded(water, s * 0.1, g.basin);
   const well = insetRect(r, 0.3);
-  g.path(roundedRectPath(well, s * 0.05), "none", "extraThin");
+  g.roundedDetail(well, s * 0.05);
   // Each division runs OUTWARD, from the footwell to the water's edge, so a quarter-turn maps
   // one onto the next end for end.
   g.vertical(c.x, well.y, water.y);
@@ -686,7 +663,7 @@ export function drawSwing(r: Rect, g: GlyphCtx): SceneNode[] {
   const seatV = Math.min(S * 0.08, L * 0.05);
   for (const a of [0.34, 0.66]) {
     const seat = axisRect(r, L * (a - 0.08), L * (a + 0.08), -seatV, seatV);
-    g.path(roundedRectPath(seat, shortSide(seat) * 0.3), g.body);
+    g.rounded(seat, shortSide(seat) * 0.3);
   }
   const hanger = Math.min(S * 0.02, L * 0.012);
   for (const a of [0.34, 0.66]) for (const d of [-0.065, 0.065]) g.dot(axisPt(r, L * (a + d), 0), hanger);
@@ -734,8 +711,8 @@ export function drawTrampoline(r: Rect, g: GlyphCtx): SceneNode[] {
  */
 export function drawBin(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
-  g.path(roundedRectPath(r, s * 0.08), g.body);
-  g.path(roundedRectPath(insetRectSides(r, 0.08, 0.08, 0.2, 0.07), s * 0.05), "none", "extraThin");
+  g.rounded(r, s * 0.08);
+  g.roundedDetail(insetRectSides(r, 0.08, 0.08, 0.2, 0.07), s * 0.05);
   g.path(pill(insetRectSides(r, 0.12, 0.12, 0.03, 0.86)), g.body);
   const y = r.y + r.h * 0.86;
   g.horizontal(y, r.x + r.w * 0.35, r.x + r.w * 0.65);
@@ -754,7 +731,7 @@ export function drawBin(r: Rect, g: GlyphCtx): SceneNode[] {
  */
 export function drawMailbox(r: Rect, g: GlyphCtx): SceneNode[] {
   const box = insetRectSides(r, 0.12, 0.2, 0.14, 0.12);
-  g.path(roundedRectPath(box, shortSide(box) * 0.18), g.body);
+  g.rounded(box, shortSide(box) * 0.18);
   const y = box.y + box.h * 0.78;
   g.horizontal(y, box.x, box.x + box.w);
   g.path(pill(insetRectSides(r, 0.86, 0.06, 0.24, 0.36)), g.body);
@@ -774,9 +751,9 @@ export function drawMailbox(r: Rect, g: GlyphCtx): SceneNode[] {
  */
 export function drawEvCharger(r: Rect, g: GlyphCtx): SceneNode[] {
   const pedestal = insetRectSides(r, 0.25, 0.25, 0.06, 0.44);
-  g.path(roundedRectPath(pedestal, shortSide(pedestal) * 0.15), g.body);
+  g.rounded(pedestal, shortSide(pedestal) * 0.15);
   const screen = insetRectSides(pedestal, 0.2, 0.2, 0.22, 0.3);
-  g.path(roundedRectPath(screen, shortSide(screen) * 0.2), g.basin, "extraThin");
+  g.roundedDetail(screen, shortSide(screen) * 0.2, g.basin);
   const hub: Point = { x: r.x + r.w * 0.5, y: r.y + r.h * 0.62 };
   const rad = Math.min(r.w * 0.3, r.h * 0.28);
   g.arcSeg(hub, rad, polar(hub, rad, 20), polar(hub, rad, 160), 1, "extraThin");
@@ -835,9 +812,9 @@ export function drawPergola(r: Rect, g: GlyphCtx): SceneNode[] {
  */
 export function drawSandpit(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
-  g.path(roundedRectPath(r, s * 0.03), g.body);
+  g.rounded(r, s * 0.03);
   const sand = insetRect(r, 0.08);
-  g.path(roundedRectPath(sand, s * 0.015), g.basin, "extraThin");
+  g.roundedDetail(sand, s * 0.015, g.basin);
   const k = s * 0.2;
   const x0 = sand.x;
   const y0 = sand.y;
@@ -1072,8 +1049,8 @@ export function drawPalm(r: Rect, g: GlyphCtx): SceneNode[] {
  */
 export function drawFlowerBed(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
-  g.path(roundedRectPath(r, s * 0.14), g.body);
-  g.path(roundedRectPath(insetRect(r, 0.05), s * 0.1), "none", "extraThin");
+  g.rounded(r, s * 0.14);
+  g.roundedDetail(insetRect(r, 0.05), s * 0.1);
   const { long: L, short: S } = axes(r);
   const n = clampCount((2 * L) / S, 2, 8);
   const rho = Math.max(0, Math.min(S * 0.19, (L / n) * 0.42));
@@ -1145,7 +1122,7 @@ export function drawBoulder(r: Rect, g: GlyphCtx): SceneNode[] {
 export function drawPicnicTable(r: Rect, g: GlyphCtx): SceneNode[] {
   const { long: L, short: S } = axes(r);
   const rad = S * 0.03;
-  g.path(roundedRectPath(axisRect(r, L * 0.03, L * 0.97, -S * 0.22, S * 0.22), rad), g.body);
+  g.rounded(axisRect(r, L * 0.03, L * 0.97, -S * 0.22, S * 0.22), rad);
   for (const b of [-S / 15, S / 15]) {
     g.seg(axisPt(r, L * 0.03, b), axisPt(r, L * 0.97, b), "extraThin");
   }
@@ -1153,7 +1130,7 @@ export function drawPicnicTable(r: Rect, g: GlyphCtx): SceneNode[] {
     [-S * 0.48, -S * 0.31],
     [S * 0.31, S * 0.48],
   ] as const) {
-    g.path(roundedRectPath(axisRect(r, L * 0.07, L * 0.93, b0, b1), rad), g.body);
+    g.rounded(axisRect(r, L * 0.07, L * 0.93, b0, b1), rad);
   }
   for (const a of [L * 0.13, L * 0.87]) {
     g.seg(axisPt(r, a, -S * 0.31), axisPt(r, a, -S * 0.22), "extraThin");
@@ -1180,13 +1157,9 @@ export function drawSlide(r: Rect, g: GlyphCtx): SceneNode[] {
   const y = (f: number): number => r.y + r.h * f;
   const cw = r.w * 0.56;
   const lip = Math.max(0, Math.min(cw, r.h * 0.7) * 0.5);
-  g.path(roundedRectPath({ x: x(0.22), y: y(0.24), w: cw, h: r.h * 0.74 }, [0, 0, lip, lip]), g.body);
-  g.path(
-    roundedRectPath({ x: x(0.3), y: y(0.3), w: r.w * 0.4, h: r.h * 0.64 }, [0, 0, lip * 0.7, lip * 0.7]),
-    g.basin,
-    "extraThin",
-  );
-  g.path(roundedRectPath({ x: x(0.1), y: y(0.13), w: r.w * 0.8, h: r.h * 0.14 }, r.w * 0.03), g.body);
+  g.rounded({ x: x(0.22), y: y(0.24), w: cw, h: r.h * 0.74 }, [0, 0, lip, lip]);
+  g.roundedDetail({ x: x(0.3), y: y(0.3), w: r.w * 0.4, h: r.h * 0.64 }, [0, 0, lip * 0.7, lip * 0.7], g.basin);
+  g.rounded({ x: x(0.1), y: y(0.13), w: r.w * 0.8, h: r.h * 0.14 }, r.w * 0.03);
   for (const f of [0.16, 0.84]) g.vertical(x(f), y(0.16), y(0.24));
   for (const f of [0.24, 0.76]) g.vertical(x(f), y(0), y(0.13));
   for (const f of [0.03, 0.065, 0.1]) g.horizontal(y(f), x(0.24), x(0.76));
@@ -1231,11 +1204,7 @@ export function drawBikeRack(r: Rect, g: GlyphCtx): SceneNode[] {
     g.path(pill(axisRect(r, a - half, a + half, -reach, reach)), g.body);
     for (const b of [-reach, reach]) {
       const p = axisPt(r, a, b);
-      g.path(
-        roundedRectPath({ x: p.x - plate, y: p.y - plate, w: 2 * plate, h: 2 * plate }, plate * 0.3),
-        g.body,
-        "extraThin",
-      );
+      g.roundedDetail({ x: p.x - plate, y: p.y - plate, w: 2 * plate, h: 2 * plate }, plate * 0.3, g.body);
     }
   }
   return g.nodes;
@@ -1257,9 +1226,9 @@ export function drawBikeRack(r: Rect, g: GlyphCtx): SceneNode[] {
  */
 export function drawRaisedBed(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = Math.max(0, shortSide(r));
-  g.path(roundedRectPath(r, s * 0.02), g.body);
+  g.rounded(r, s * 0.02);
   const soil = insetRect(r, 0.1);
-  g.path(roundedRectPath(soil, s * 0.01), g.blank, "extraThin");
+  g.roundedDetail(soil, s * 0.01, g.blank);
   const k = s * 0.1;
   for (const [px, py] of [
     [r.x, r.y],
@@ -1299,9 +1268,9 @@ export function drawRaisedBed(r: Rect, g: GlyphCtx): SceneNode[] {
  */
 export function drawPool(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = Math.max(0, shortSide(r));
-  g.path(roundedRectPath(r, s * 0.06), g.body);
-  g.path(roundedRectPath(insetRect(r, 0.08), s * 0.03), g.basin, "extraThin");
-  g.path(roundedRectPath(insetRect(r, 0.13), s * 0.02), "none", "extraThin");
+  g.rounded(r, s * 0.06);
+  g.roundedDetail(insetRect(r, 0.08), s * 0.03, g.basin);
+  g.roundedDetail(insetRect(r, 0.13), s * 0.02);
   return g.nodes;
 }
 
@@ -1351,7 +1320,7 @@ export function drawGardenGate(r: Rect, g: GlyphCtx): SceneNode[] {
 export function drawGazebo(r: Rect, g: GlyphCtx): SceneNode[] {
   dashedPoly(g, rectPoly(r), "none");
   const s = Math.max(0, shortSide(r));
-  g.path(roundedRectPath(insetRect(r, 0.1), s * 0.02), "none", "extraThin");
+  g.roundedDetail(insetRect(r, 0.1), s * 0.02);
   const c = centerOf(r);
   for (const p of rectRing(r)) g.seg(c, p, "extraThin", true);
   const half = s * 0.025;
@@ -1431,7 +1400,7 @@ export function drawClimber(r: Rect, g: GlyphCtx): SceneNode[] {
  * Prim count: `1 + 2 × culms`.
  */
 export function drawBamboo(r: Rect, g: GlyphCtx): SceneNode[] {
-  g.path(roundedRectPath(r, shortSide(r) / 2), g.fillFor(g.material?.primary, g.theme.lawn));
+  g.rounded(r, shortSide(r) / 2, g.fillFor(g.material?.primary, g.theme.lawn));
   const { long: L, short: S } = axes(r);
   const n = clampCount(L / (S * 0.35), 1, 10);
   const rho = Math.max(0, Math.min(S * 0.08, (L / n) * 0.3));
@@ -1476,7 +1445,7 @@ export function drawSteppingStones(r: Rect, g: GlyphCtx): SceneNode[] {
   const { long: L, short: S } = axes(r);
   for (const [a0, a1] of steppingStones(Math.max(0, L), Math.max(0, S))) {
     const stone = axisRect(r, a0, a1, -S / 2, S / 2);
-    g.path(roundedRectPath(stone, shortSide(stone) * 0.35), g.body);
+    g.rounded(stone, shortSide(stone) * 0.35);
   }
   return g.nodes;
 }
