@@ -453,6 +453,7 @@ describe("wall statements on the drawing (RM9.692)", () => {
         workers.push(this);
       }
       onmessage!: (e: { data: ReturnType<typeof resolvePage> }) => void;
+      onerror!: () => void;
       onmessageerror!: () => void;
       postMessage(job: WallRequest) {
         requests.push(job);
@@ -526,7 +527,7 @@ describe("wall statements on the drawing (RM9.692)", () => {
   }
 
   it("shares one wall worker across edits, cancels stale picks and skips intermediate edits", async () => {
-    const { mark, reveal, source, start, span, point, hit, change, requests, workers, reply } = wallSession();
+    const { mark, reveal, source, start, span, point, hit, change, requests, workers, reply, onPage } = wallSession();
     mark.loadWalls(0, vi.fn());
     mark.loadWalls(start - 1, vi.fn());
     await vi.advanceTimersByTimeAsync(0);
@@ -583,13 +584,16 @@ describe("wall statements on the drawing (RM9.692)", () => {
     expect(reveal).toHaveBeenCalledTimes(2);
     expect(document.querySelector(".pg-wall-mark")).toBeNull();
 
-    reply();
+    workers[0].onmessageerror();
     await vi.advanceTimersByTimeAsync(0);
+    expect(workers[0].terminate).toHaveBeenCalledOnce();
+    expect(onPage).toHaveBeenCalledExactlyOnceWith(requests[3]);
     expect(reveal).toHaveBeenCalledTimes(3);
     expect(document.querySelector(".pg-wall-mark path")?.getAttribute("d")).toBe("M0 0L4300 0");
-    workers[0].onmessageerror(); // an event after settlement cannot change the result
+    reply();
     await vi.advanceTimersByTimeAsync(8_000);
-    expect(workers[0].terminate).not.toHaveBeenCalled();
+    expect(reveal).toHaveBeenCalledTimes(3);
+    expect(workers[0].terminate).toHaveBeenCalledOnce();
   });
 
   it("stops wall work at the deadline, keeps room selection and retries only for changed text", async () => {
@@ -674,7 +678,7 @@ describe("wall statements on the drawing (RM9.692)", () => {
   });
 
   it("charges a slow import against the worker's deadline and drains only the latest edit", async () => {
-    const { mark, hit, load, module, change, workers, requests, onPage } = wallSession();
+    const { mark, hit, load, module, change, workers, requests, onPage, span } = wallSession();
     load.mockImplementationOnce(() => new Promise((done) => setTimeout(() => done(module), 6_000)));
     mark.pick(hit);
     await vi.advanceTimersByTimeAsync(7_999);
@@ -687,11 +691,13 @@ describe("wall statements on the drawing (RM9.692)", () => {
     expect(workers[0].terminate).toHaveBeenCalledOnce();
     expect(requests).toHaveLength(2);
     expect(requests[1].source).toContain("(4700,0)");
-    workers[1].onmessageerror();
+    expect(onPage).not.toHaveBeenCalled();
+    workers[1].onerror();
     await vi.advanceTimersByTimeAsync(0);
     expect(workers[1].terminate).toHaveBeenCalledOnce();
-    expect(mark.wallSpans()).toEqual(new Set());
-    expect(onPage).not.toHaveBeenCalled();
+    expect(onPage).toHaveBeenCalledExactlyOnceWith(requests[1]);
+    expect(mark.wallSpans()).toEqual(new Set([span]));
+    expect(document.querySelector(".pg-wall-mark path")?.getAttribute("d")).toBe("M0 0L4700 0");
   });
 
   it("shares a failure with a queued storey of the same plan", async () => {
@@ -706,17 +712,40 @@ describe("wall statements on the drawing (RM9.692)", () => {
     expect(requests).toHaveLength(1);
   });
 
-  it("remembers a rejected module load across wall clicks and caret moves", async () => {
-    const { mark, hit, start, load, workers } = wallSession();
+  it("uses the page resolver when the worker cannot start", async () => {
+    const { mark, hit, span, reveal, onPage } = wallSession();
+    vi.stubGlobal("Worker", undefined);
+    mark.pick(hit);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onPage).toHaveBeenCalledOnce();
+    expect(reveal).toHaveBeenCalledExactlyOnceWith(span);
+    expect(document.querySelector(".pg-wall-mark path")?.getAttribute("d")).toBe("M0 0L4000 0");
+  });
+
+  it("retries a rejected module load on the next click, never on caret movement", async () => {
+    const { mark, hit, start, load, workers, span, reply, reveal, onPage } = wallSession();
     load.mockRejectedValueOnce(new Error("offline"));
     mark.pick(hit);
     await vi.advanceTimersByTimeAsync(0);
     mark.loadWalls(start, vi.fn());
-    mark.pick(hit);
+    mark.loadWalls(start + 1, vi.fn());
     await vi.advanceTimersByTimeAsync(0);
     expect(load).toHaveBeenCalledOnce();
     expect(workers).toHaveLength(0);
     expect(mark.wallSpans()).toEqual(new Set());
+    expect(reveal).not.toHaveBeenCalled();
+    mark.pick(hit);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(workers).toHaveLength(1);
+    reply();
+    await vi.advanceTimersByTimeAsync(0);
+    workers[0].onmessageerror(); // An error after a successful reply cannot change the result.
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(workers[0].terminate).not.toHaveBeenCalled();
+    expect(onPage).not.toHaveBeenCalled();
+    expect(reveal).toHaveBeenCalledExactlyOnceWith(span);
+    expect(document.querySelector(".pg-wall-mark path")?.getAttribute("d")).toBe("M0 0L4000 0");
   });
 
   it("leaves both compiler SVGs and default facts byte-identical", () => {

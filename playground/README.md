@@ -80,9 +80,10 @@ consumes the built core (`../dist/index.js`). Deployed at
   outline to select that wall, even over a patterned room floor. The room card still opens.
   Doors, windows, furniture and room labels keep their own clicks. A label's line and dot
   select its room even inside the outline. The highlight stays out of downloads.
-  Loading the wall worker and finding the walls share an eight-second limit. If either fails
-  or the time runs out, wall highlighting pauses across storeys until the source changes.
-  You can still select other shapes and edit the plan.
+  Loading the wall module and waiting for its worker share an eight-second limit. A timeout
+  skips the highlight and leaves other shapes selectable. If the module fails to load,
+  click a wall again to retry. Moving the caret alone does not retry the download.
+  If the worker cannot start or returns an error, the page finds the walls itself.
 - **Embed:** an **Embed** button builds an `<iframe>` snippet pointing at the
   chrome-less viewer page (`embed.html`), which reads a plan from the `#z=` hash.
 - **Persistence & sharing:** autosaved draft + named **snapshot history** in
