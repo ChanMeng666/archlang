@@ -95,6 +95,14 @@ function compare(walls: RWall[], points = [seed]) {
   return result;
 }
 
+// Normalise only the starting vertex and traversal. Every corner must
+// still be present, including concave corners and small axis changes.
+function canonical(ring: readonly Point[]) {
+  const first = ring.indexOf(ring.reduce((a, b) => (a.y < b.y || (a.y === b.y && a.x < b.x) ? a : b)));
+  const vs = [...ring.slice(first), ...ring.slice(0, first)];
+  return vs[1]!.x > vs[0]!.x ? vs : [vs[0]!, ...vs.slice(1).reverse()];
+}
+
 describe("The seven walls and the 60 mm change of axis", () => {
   it("finds all three hand rings, including the kitchen step, without editing a host", () => {
     const walls = structuredClone(survey);
@@ -171,9 +179,18 @@ describe("The seven walls and the 60 mm change of axis", () => {
       for (const row of [
         { walls: survey, points: seeds, rings: [flur, bad, kitchen], net: [6992000, 2619900, 29022700] },
         { walls: flush, points: [seed], rings: [step], net: [3260 * 3180 + 2540 * 3300] },
+        ...[300, 360, 660].map((y) => ({
+          walls: [...flush, wall(3000, y, 3000, 4000)],
+          points: [seed, p(5000, 1000)],
+          rings: [rect(0, 360, 3000, 4000), rect(3000, 300, 6000, 4000)],
+          // Same axes. Only a start exactly at the thick axis mitres
+          // that end at x=3100. Otherwise its cap occupies another strip.
+          net: [2800 * 3180, 2800 * 3300 - (y === 360 ? 0 : 260 * 120)],
+        })),
       ]) {
         const walls = row.walls.map((_, i) => {
-          const w = row.walls[(2 * i + k) % row.walls.length]!;
+          const n = row.walls.length;
+          const w = row.walls[((n === 6 ? 5 : 2) * i + k) % n]!;
           const points = w.points.map(transform);
           if ((i + k) % 3) points.reverse();
           return { ...w, points };
@@ -200,8 +217,31 @@ describe("The seven walls and the 60 mm change of axis", () => {
         else if (change === "axis") {
           for (const q of changed.points) q[across] += 1;
         } else changed.points[change === "start" ? 0 : 1]![along] += 1;
-        const { faces } = compare(walls, seeds);
+        // The seven independently surveyed axes determine all vertices.
+        // Moving a cap or changing a width leaves these rings alone.
+        const top = walls[0]!.points[0]!.y;
+        const right = walls[1]!.points[0]!.x;
+        const bottom = walls[2]!.points[0]!.y;
+        const left = walls[3]!.points[0]!.x;
+        const hall = walls[4]!.points[0]!.y;
+        const split = walls[5]!.points[0]!.x;
+        const bath = walls[6]!.points[0]!.y;
+        const expected = [
+          rect(left, top, split, hall),
+          rect(split, top, right, bath),
+          [p(left, bottom), p(left, hall), p(split, hall), p(split, bath), p(right, bath), p(right, bottom)],
+        ];
+        const original = compare(walls, seeds);
+        expect(original.faces).toBe(3);
+        expect(original.rooms.map(roomRing).map(canonical)).toEqual(expected.map(canonical));
+        const shuffled = walls.map((_, j) => {
+          const w = walls[(j * 3 + checked) % walls.length]!;
+          if ((j + checked) % 2) w.points.reverse();
+          return w;
+        });
+        const { faces, rooms } = compare(shuffled, seeds);
         expect(faces).toBe(3);
+        expect(rooms.map(roomRing).map(canonical)).toEqual(expected.map(canonical));
         checked++;
       }
     }
@@ -225,7 +265,7 @@ describe("Which floor and which axes", () => {
     const local = compare(walls).rooms[0]!;
     const ends = wallEndFaces(walls, { below: [wall(2050, 1000, 2050, 3000)] });
     expect(ends?.[4]?.kept?.end).toBe(true);
-    expect(roomsFromWalls(walls, [seed], [])).toMatchObject({ reason: "shape" });
+    expect(roomsFromWalls(walls, [seed], [])).toEqual({ ok: false, reason: "ends-length", wall: 0 });
     const final = roomsFromWalls(walls, [seed], ends);
     expect(final).toMatchObject({ ok: true, rooms: [{ ...local, floorAreaMm2: local.floorAreaMm2 - 20000 }] });
     expect(accepted(walls).rooms).toEqual([local]);
@@ -238,6 +278,8 @@ describe("Which floor and which axes", () => {
       [...parts, ...shell.slice(1)],
       [...parts, ...shell, wall(5500, 0, 500, 0)],
       [closed],
+      [{ ...closed, points: [...closed.points, p(0, 0)] }],
+      [{ ...closed, points: [p(0, 0), ...closed.points, p(0, 0), p(0, 0)] }],
       [{ ...closed, closed: false, points: [...closed.points, p(0, 0)].reverse() }],
       [...shell, wall(6000, 0, 0, 0)],
       [wall(0, 0, 2900, 0), wall(3100, 0, 6000, 0), ...shell.slice(1)],
@@ -249,6 +291,11 @@ describe("Which floor and which axes", () => {
       expect(rooms[0]!.poly).toBeUndefined();
     }
     expect(accepted([closed]).edges).toBe(15);
+    const repeated = { ...shell[0]!, points: [p(0, 0), p(0, 0), p(6000, 0), p(6000, 0)] };
+    expect(accepted([repeated, ...shell.slice(1)])).toEqual(accepted(shell));
+    expect(roomsFromWalls([{ ...closed, points: [] }], [seed])).toEqual({ ok: false, reason: "degenerate", wall: 0 });
+    const empty = { ...closed, points: [seed, seed, seed] };
+    expect(roomsFromWalls([empty], [seed])).toEqual({ ok: false, reason: "degenerate", at: seed, wall: 0 });
     expect(accepted(shell.map((w) => ({ ...w, closed: true }))).edges).toBe(20);
   });
 
@@ -271,34 +318,64 @@ describe("Which floor and which axes", () => {
   it("opens real slits, refuses a snap fusion, point contact and a closed floor lacking a supported axis", () => {
     const split = (gap: number) => [wall(0, 0, 2900, 0), wall(3100 + gap, 0, 6000, 0), ...shell.slice(1)];
     for (const walls of [[], shell.slice(1), split(1), [wall(201, 0, 6000, 0), ...shell.slice(1)]]) {
-      expect(roomsFromWalls(walls, [seed])).toEqual({ ok: false, reason: "outside", seed: 0 });
+      expect(roomsFromWalls(walls, [seed])).toEqual({ ok: false, reason: "outside", seed: 0, at: seed });
     }
-    expect(roomsFromWalls(split(0.001), [seed])).toMatchObject({ ok: false, reason: "shape" });
+    expect(roomsFromWalls(split(0.001), [seed])).toEqual({ ok: false, reason: "fusion", wall: 1, at: p(3000, -100) });
     for (const offset of [200, 150]) {
       const walls = [wall(offset, 0, 6000, 0), wall(0, offset, 0, 4000), shell[1]!, shell[2]!];
-      expect(roomsFromWalls(walls, [seed])).toMatchObject({ ok: false, reason: "shape" });
+      expect(roomsFromWalls(walls, [seed])).toEqual({
+        ok: false,
+        reason: offset === 200 ? "pinch" : "missing-axis",
+        seed: 0,
+        wall: 0,
+        at: offset === 200 ? p(100, 100) : p(150, 0),
+      });
     }
     // A pinch inside a room whose outer axes would otherwise pass.
     const touching = [...shell, wall(2500, 1000, 2500, 2000), wall(2700, 2200, 3500, 2200)];
-    expect(roomsFromWalls(touching, [seed])).toMatchObject({ ok: false, reason: "shape" });
+    expect(roomsFromWalls(touching, [seed])).toEqual({
+      ok: false,
+      reason: "pinch",
+      wall: 4,
+      seed: 0,
+      at: p(2600, 2100),
+    });
   });
 
   it("refuses competing thickness changes and opposite material sides", () => {
+    const conflict = [...flush, wall(3000, 240, 3500, 240, 480)];
+    for (const walls of [conflict, [...conflict].reverse()]) {
+      expect(roomsFromWalls(walls, [seed])).toEqual({
+        ok: false,
+        reason: "ambiguous-link",
+        wall: walls.indexOf(flush[0]!),
+        seed: 0,
+        at: p(3000, 360),
+      });
+      const separate = [...walls, ...box(8000, 0, 10000, 2000)];
+      expect(accepted(separate, [p(9000, 1000)]).rooms[0]!.floorAreaMm2).toBe(1800 * 1800);
+    }
     for (const walls of [
-      [...flush, wall(3000, 240, 3500, 240, 480)],
       [flush[0]!, wall(3000, -300, 6000, -300, 600), wall(6000, -300, 6000, 4000), ...flush.slice(3)],
       [flush[0]!, wall(3000, 301, 6000, 301, 600), ...flush.slice(2)],
     ])
-      expect(roomsFromWalls(walls, [seed])).toMatchObject({ ok: false, reason: "shape" });
+      expect(roomsFromWalls(walls, [seed])).toMatchObject({ ok: false, reason: "missing-axis", seed: 0 });
   });
 
   it("refuses either of two equal floor pockets sharing one axis face, and accepts the open partition", () => {
     const walls = [...shell, wall(0, 1950, 3000, 1950), wall(3000, 2050, 6000, 2050)];
     expect(reference(walls).faces.map((f) => f.area)).toEqual([10430000, 10430000]);
-    for (const q of [seed, p(1000, 3000)]) expect(roomsFromWalls(walls, [q])).toMatchObject({ reason: "shape" });
+    for (const q of [seed, p(1000, 3000)])
+      expect(roomsFromWalls(walls, [q])).toMatchObject({ reason: "face-mismatch", seed: 0, at: q });
     const open = [...shell, wall(0, 2000, 2899, 2000), wall(3100, 2000, 6000, 2000)];
     expect(compare(open).faces).toBe(1);
-    expect(roomsFromWalls(open, [seed, p(1000, 3000)])).toEqual({ ok: false, reason: "duplicate", first: 0, seed: 1 });
+    expect(roomsFromWalls(open, [seed, p(1000, 3000)])).toEqual({
+      ok: false,
+      reason: "duplicate",
+      first: 0,
+      seed: 1,
+      at: p(1000, 3000),
+    });
   });
 
   it("rejects an annulus while letting its inner room stand alone", () => {
@@ -307,7 +384,15 @@ describe("Which floor and which axes", () => {
     expect(faces).toBe(2);
     expect(roomRing(rooms[0]!)).toEqual(rect(2000, 1000, 4000, 3000));
     expect(rooms[0]!.floorAreaMm2).toBe(1800 * 1800);
-    expect(roomsFromWalls(nested, [seed])).toMatchObject({ reason: "shape" });
+    expect(roomsFromWalls(nested, [seed])).toEqual({ ok: false, reason: "hole", seed: 0, wall: 7, at: p(2000, 1000) });
+  });
+
+  it("rejects the axis hole even when the inner wall ring is a solid column", () => {
+    const column = { ...shell[0]!, closed: true, points: rect(2500, 1500, 2700, 1700) };
+    const walls = [...shell, column];
+    expect(reference(walls).faces.map((f) => f.area)).toEqual([5800 * 3800 - 400 * 400]);
+    expect(roomsFromWalls(walls, [seed])).toEqual({ ok: false, reason: "hole", seed: 0, wall: 4, at: p(2500, 1500) });
+    expect(roomsFromWalls(walls, [p(2600, 1600)])).toMatchObject({ reason: "wall", wall: 4 });
   });
 
   it("ignores cuts and demolished walls, including a demolished arc far away", () => {
@@ -331,7 +416,27 @@ describe("Which floor and which axes", () => {
     });
     const far = wall(9000, 9000, 10000, 9000);
     far.arcs = [arcFromChord(far.points[0]!, far.points[1]!, 1000, "cw", false)!];
-    expect(roomsFromWalls([...shell, far], [seed])).toMatchObject({ reason: "shape", wall: 4 });
+    expect(roomsFromWalls([...shell, far], [seed])).toEqual({ ok: false, reason: "arc", wall: 4, at: p(9000, 9000) });
+    const slant = wall(7000, 0, 8000, 1);
+    const off = wall(8000, 0.0003, 9000, 0.0003);
+    for (const extra of [
+      [far, slant, off],
+      [off, slant, far],
+      [slant, off, far],
+    ]) {
+      expect(roomsFromWalls([...extra, ...shell], [seed])).toEqual({
+        ok: false,
+        reason: "arc",
+        wall: extra.indexOf(far),
+        at: p(9000, 9000),
+      });
+      expect(
+        roomsFromWalls(
+          extra.filter((w) => w !== far),
+          [seed],
+        ),
+      ).toMatchObject({ reason: "off-lattice", at: p(8000, 0.0003) });
+    }
     expect(compare([{ ...far, status: "demolish" }, ...shell]).rooms[0]!.walls).toEqual([1, 2, 3, 4]);
   });
 
@@ -348,20 +453,121 @@ describe("Which floor and which axes", () => {
   });
 });
 
+// Independent unit-cell oracle for straight integer rectangles. Each
+// connected end has a square cap, including any part of a thick T that
+// projects through a thin host. Only the stub's right end is free.
+// Count the four-connected cells reachable from a strict interior seed.
+function flooded(walls: RWall[], width: number, height: number, stubY: number, q: Point): number {
+  const blocked = new Uint8Array(width * height);
+  for (const w of walls) {
+    const a = w.points[0]!;
+    const b = w.points[1]!;
+    const half = w.thickness / 2;
+    const free = a.y === stubY && b.y === stubY;
+    const left = Math.max(0, Math.min(a.x, b.x) - half);
+    const right = Math.min(width, Math.max(a.x, b.x) + (free ? 0 : half));
+    const top = Math.max(0, Math.min(a.y, b.y) - half);
+    const bottom = Math.min(height, Math.max(a.y, b.y) + half);
+    for (let y = top; y < bottom; y++) blocked.fill(1, y * width + left, y * width + right);
+  }
+  const queue = [q.y * width + q.x];
+  expect(blocked[queue[0]!]).toBe(0);
+  blocked[queue[0]!] = 1;
+  for (const cell of queue) {
+    if (cell < width || cell >= width * (height - 1) || !(cell % width) || cell % width === width - 1)
+      throw new Error("Unenclosed cell");
+    for (const adjacent of [cell - width, cell + 1, cell + width, cell - 1]) {
+      if (blocked[adjacent]) continue;
+      blocked[adjacent] = 1;
+      queue.push(adjacent);
+    }
+  }
+  return queue.length;
+}
+
+describe("Independent floor areas", () => {
+  it("matches a unit-cell flood on 48 seeded orthogonal layouts without skipping refusals", () => {
+    let state = 2613;
+    const pick = (n: number) => {
+      state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+      return Math.floor(n * (state / 2 ** 32));
+    };
+    let checked = 0;
+    for (let i = 0; i < 48; i++) {
+      const width = 52 + pick(29);
+      const height = 42 + pick(20);
+      const x = 22 + pick(width - 41);
+      const y = 19 + pick(height - 34);
+      const divided = i % 2 === 0;
+      const stubY = 9 + pick(3);
+      const walls = [
+        ...box(0, 0, width, height, 2 + 2 * pick(3)),
+        wall(x, 0, x, height, 2 + 2 * pick(2)),
+        wall(0, y, divided ? width : x, y, 2 + 2 * pick(2)),
+        wall(0, stubY, 8 + pick(5), stubY, 2 + 2 * pick(2)),
+      ];
+      if (i % 3 === 0) walls.push(structuredClone(walls[6]!));
+      for (const w of walls) if (pick(2)) w.points.reverse();
+      const qs = [p(6, 5), p(width - 6, 5), p(6, height - 6)];
+      if (divided) qs.push(p(width - 6, height - 6));
+      const result = accepted(walls, qs);
+      expect(result.faces).toBe(qs.length);
+      expect(result.rooms.map((r) => r.floorAreaMm2)).toEqual(qs.map((q) => flooded(walls, width, height, stubY, q)));
+      checked += qs.length;
+    }
+    expect(checked).toBe(168);
+  });
+});
+
 describe("Exact coordinates and work admission", () => {
   it("keeps a half-micrometre offset and refuses off-lattice inputs, slants and collapsed runs", () => {
     const { rooms } = compare([...shell, wall(100, 1000.001, 3500, 1000.001, 200.001)], [p(1000, 1500)]);
     expect(rooms[0]!.floorAreaMm2).toBe(21359996.6);
-    for (const w of [
-      wall(7000, 0, 8000, 0.0005),
-      wall(7000, 0, 7000, 0),
-      wall(7000, 0, 8000, 0, 0),
-      wall(7000.0001, 0, 8000, 0),
-      wall(7000, 0, 8000, 0, 200.0005),
-    ]) {
-      expect(roomsFromWalls([...shell, w], [seed])).toMatchObject({ reason: "shape", wall: 4 });
+    for (const [w, reason] of [
+      [wall(7000, 0, 8000, 0.0005), "slanted"],
+      [wall(7000, 0, 7000, 0), "degenerate"],
+      [wall(7000, 0, 8000, 0, 0), "degenerate"],
+      [wall(7000.0001, 0, 8000, 0), "off-lattice"],
+      [wall(7000, 0, 8000, 0, 200.0005), "off-lattice"],
+      [wall(7000, 0, 8000, 0, 200.0003), "off-lattice"],
+      [wall(7000, 0.0003, 8000, 0.0003), "off-lattice"],
+    ] as const) {
+      expect(roomsFromWalls([...shell, w], [seed])).toEqual({ ok: false, reason, wall: 4, at: w.points[0] });
     }
-    expect(roomsFromWalls(shell, [p(1000.0001, 1000)])).toMatchObject({ reason: "shape", seed: 0 });
+    for (const q of [p(1000.0001, 1000), p(0.0003, 1000)]) {
+      expect(roomsFromWalls(shell, [q])).toEqual({ ok: false, reason: "off-lattice", seed: 0, at: q });
+    }
+  });
+
+  it("normalises decimal sums for coordinates, widths, supplied faces and seeds before comparisons", () => {
+    const x = 1000.4 + 2100.8;
+    const h = 0.1 + 0.2;
+    const thin = [wall(x, 0, 3101.2, 4000, h), ...shell];
+    const exact = [wall(3101.2, 0, 3101.2, 4000, 0.3), ...shell];
+    const expected = compare(exact, [p(0.3 + 100, 1000), p(5000, 1000)]);
+    expect(expected.rooms.map(roomRing)).toEqual([rect(0, 0, 3101.2, 4000), rect(3101.2, 0, 6000, 4000)]);
+    expect(accepted(thin, [p(100 + h, 1000), p(5000, 1000)])).toEqual(expected);
+    expect(roomsFromWalls(shell, [p(x, h)])).toMatchObject({ reason: "wall", at: p(3101.2, 0.3) });
+    expect(accepted(shell, [p(x, 1000)])).toEqual(accepted(shell, [p(3101.2, 1000)]));
+    expect(roomsFromWalls(shell, [p(1000 + 2 ** -26, 1000)])).toMatchObject({ reason: "off-lattice", seed: 0 });
+    const point = p(3101.05, -0.15);
+    const ends = [{ start: { plus: point, minus: p(3101.35, -0.15) } }, null, null, null, null];
+    const before = roomsFromWalls(exact, [seed], ends);
+    expect(before.ok).toBe(true);
+    point.x += Number.EPSILON * point.x;
+    expect(roomsFromWalls(thin, [seed], ends)).toEqual(before);
+    point.x += 0.0003;
+    expect(roomsFromWalls(thin, [seed], ends)).toMatchObject({ reason: "off-lattice", at: point, wall: 0 });
+  });
+
+  it("translates the whole survey by a fractional distance without changing areas or axes", () => {
+    const translate = ({ x, y }: Point) => p(x + 1000.4 + 2100.8, y - 0.1 - 0.2);
+    const walls = survey.map((w) => ({ ...w, points: w.points.map(translate) }));
+    const result = accepted(walls, seeds.map(translate));
+    const moved = ({ x, y }: Point) => p((10 * x + 31012) / 10, (10 * y - 3) / 10);
+    expect(result.faces).toBe(3);
+    expect(result.rooms.map(roomRing)).toEqual([flur, bad, kitchen].map((r) => r.map(moved)));
+    expect(result.rooms.map((r) => r.floorAreaMm2)).toEqual([6992000, 2619900, 29022700]);
   });
 
   it("checks the model boundary on inputs, derived corners, lengths and the entire room", () => {
@@ -398,6 +604,40 @@ describe("Exact coordinates and work admission", () => {
     expect(roomsFromWalls([chain], [])).toMatchObject({ reason: "limit", edges: 2001 });
   });
 
+  it("charges both placement passes, including indexed containment and boundary reads", () => {
+    const walls = Array.from({ length: 100 }, (_, i) => box(i * 5000, 0, i * 5000 + 4000, 4000)).flat();
+    const points = Array.from({ length: 100 }, (_, i) => p(i * 5000 + 1000, 1000));
+    const ends = wallEndFaces(walls);
+    const first = withStepMeter(0, () => roomsFromWalls(walls, points));
+    expect(first).toMatchObject({ value: { ok: true, faces: 100, edges: 2000 } });
+    expect(first.used).toBeGreaterThanOrEqual(1999000 + 79800);
+    expect(first.used).toBeLessThan(2600000);
+    const second = withStepMeter(first.used, () => roomsFromWalls(walls, points, ends));
+    expect(second).toHaveProperty("signal");
+
+    const smaller = walls.slice(0, 392);
+    const qs = points.slice(0, 98);
+    const both = withStepMeter(0, () => [
+      roomsFromWalls(smaller, qs),
+      roomsFromWalls(smaller, qs, ends?.slice(0, 392) ?? null),
+    ]);
+    if (!("value" in both)) throw new Error("Two reads exhausted the shared budget");
+    for (const read of both.value) {
+      if (!read.ok) throw new Error(JSON.stringify(read));
+      expect(read.faces).toBe(98);
+      expect(read.rooms.map((r) => r.floorAreaMm2)).toEqual(qs.map(() => 3800 * 3800));
+    }
+    expect(both.used).toBeLessThan(MAX_EVAL_STEPS);
+    const onEdge = p(100, 1000);
+    expect(roomsFromWalls(walls.slice(0, 20), [...points.slice(1, 5), onEdge])).toEqual({
+      ok: false,
+      reason: "wall",
+      wall: 3,
+      seed: 4,
+      at: onEdge,
+    });
+  });
+
   it("charges dense cuts and face selection to the caller's remaining steps", () => {
     const dense = Array.from({ length: 80 }, (_, i) =>
       i % 2 ? wall(i * 300, 0, i * 300, 30000) : wall(0, i * 300, 30000, i * 300),
@@ -415,7 +655,7 @@ describe("Exact coordinates and work admission", () => {
       walls,
       Array.from({ length: 3000 }, () => seed),
     );
-    expect(result).toEqual({ ok: false, reason: "duplicate", first: 0, seed: 1 });
+    expect(result).toEqual({ ok: false, reason: "duplicate", first: 0, seed: 1, at: seed });
     expect(JSON.stringify(result).length).toBeLessThan(80);
   });
 });
