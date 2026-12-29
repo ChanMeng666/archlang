@@ -459,12 +459,26 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
   // The gaps no body fits through: from each loose end of a barrier to every line within reach.
   const degree = new Map<string, number>();
   for (const s of bars) for (const p of [s.a, s.b]) degree.set(cornerKey(p), (degree.get(cornerKey(p)) ?? 0) + 1);
-  const stops = [...bars, ...water];
+  const isWater = (t: number | undefined): boolean => t !== undefined && !groundWalkable(surfaces[t]!.o.surface);
+  const sides = (a: Point, b: Point) => {
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const [nx, ny] = [(-(b.y - a.y) / len) * SIDE_MM, ((b.x - a.x) / len) * SIDE_MM];
+    const [mx, my] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+    return [topmost(surfaces, { x: mx + nx, y: my + ny }), topmost(surfaces, { x: mx - nx, y: my - ny })];
+  };
+  // A loose end can stand on a bank only where the faces on its two sides disagree about water.
+  // Keep the original edges for the face walk. Split banks for the gap test alone, on first use.
+  let stops = water.length ? undefined : bars;
   let bridges: Seg[] = [];
   for (const s of bars)
     for (const p of [s.a, s.b]) {
       // A door's jamb is no loose end: the way between two jambs is the door, however narrow.
       if (degree.get(cornerKey(p)) !== 1 || built.jambs.has(cornerKey(p))) continue;
+      if (!stops) {
+        const banks = visibleBanks(water, soft, sides, isWater, spend);
+        if (!banks || !spend(bars.length + banks.length)) return none;
+        stops = [...bars, ...banks];
+      }
       if (!spend(stops.length)) return none;
       // An end that stands on another barrier (on its line, or inside a wall's thickness) is joined to
       // that one and is loose to nothing else: past a wall it stands on, a fence outside is no gap of it.
@@ -490,7 +504,7 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
     if (!spend(bridges.length)) return none;
     bridges = bridges.flatMap((s) => outsideGate(s, g));
   }
-  const segs = [...stops, ...soft, ...bridges];
+  const segs = [...bars, ...water, ...soft, ...bridges];
   if (!spend((segs.length * (segs.length - 1)) / 2)) return none;
 
   // Cut every line at every other, and merge the pieces that lie on one another.
@@ -630,15 +644,11 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
   const seen: Array<{ cycle: number; top: number | undefined }> = [];
   list.forEach((e, k) => {
     const [a, b] = [nodes[e.u]!, nodes[e.v]!];
-    const len = Math.hypot(b.x - a.x, b.y - a.y);
-    const [nx, ny] = [(-(b.y - a.y) / len) * SIDE_MM, ((b.x - a.x) / len) * SIDE_MM];
-    const [mx, my] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
-    const side = [topmost(surfaces, { x: mx + nx, y: my + ny }), topmost(surfaces, { x: mx - nx, y: my - ny })];
+    const side = sides(a, b);
     side.forEach((top, i) => {
       seen.push({ cycle: cycle[2 * k + i]!, top });
     });
-    const wet = side.map((t) => t !== undefined && !groundWalkable(surfaces[t]!.o.surface));
-    if (!e.bar && wet[0] === wet[1]) join(cycle[2 * k]!, cycle[2 * k + 1]!);
+    if (!e.bar && isWater(side[0]) === isWater(side[1])) join(cycle[2 * k]!, cycle[2 * k + 1]!);
   });
   const open = new Set<number>([find(OUTER)]);
   const name = new Map<number, number>();
@@ -780,8 +790,48 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
   };
 }
 
+/** Only consecutive exposed intervals make up a bank. A cut that leaves both intervals exposed
+ *  must not introduce a new nearest point for a fence end. */
+function visibleBanks(
+  water: Seg[],
+  soft: Seg[],
+  sides: (a: Point, b: Point) => (number | undefined)[],
+  wet: (t: number | undefined) => boolean,
+  spend: (n: number) => boolean,
+): Seg[] | null {
+  const banks: Seg[] = [];
+  const edges = water.length + soft.length;
+  if (!spend(edges)) return null;
+  const boundaries = [...water, ...soft];
+  for (const s of water) {
+    // The endpoints, then each pair and at most three cuts (two ends and a crossing).
+    if (!spend(2 + 4 * edges)) return null;
+    const cuts = [0, 1];
+    for (const t of boundaries) if (s !== t) crossings(s, t, cuts);
+    // Sorting, both surface probes and at most one bank per interval, before building any.
+    if (!spend(cuts.length * Math.ceil(Math.log2(cuts.length)) + (cuts.length - 1) * (2 * edges + 1))) return null;
+    cuts.sort((a, b) => a - b);
+    let a = s.a;
+    let start: Point | undefined;
+    for (let i = 1; i < cuts.length; i++) {
+      const t = cuts[i]!;
+      if (t === cuts[i - 1]) continue;
+      const b = t === 1 ? s.b : { x: s.a.x + (s.b.x - s.a.x) * t, y: s.a.y + (s.b.y - s.a.y) * t };
+      const [left, right] = sides(a, b);
+      if (wet(left) !== wet(right)) start ??= a;
+      else if (start) {
+        banks.push({ ...s, a: start, b: a });
+        start = undefined;
+      }
+      a = b;
+    }
+    if (start) banks.push({ ...s, a: start });
+  }
+  return banks;
+}
+
 /** Where `s` and `t` meet, as parameters on each: their crossing, or the ends of one on the other. */
-function crossings(s: Seg, t: Seg, cs: number[], ct: number[]): void {
+function crossings(s: Seg, t: Seg, cs: number[], ct?: number[]): void {
   const [dx, dy, ex, ey] = [s.b.x - s.a.x, s.b.y - s.a.y, t.b.x - t.a.x, t.b.y - t.a.y];
   const [ls, lt] = [Math.hypot(dx, dy), Math.hypot(ex, ey)];
   if (!(ls > 0) || !(lt > 0)) return;
@@ -793,8 +843,10 @@ function crossings(s: Seg, t: Seg, cs: number[], ct: number[]): void {
   };
   onto(t.a, s.a, dx, dy, ls, cs);
   onto(t.b, s.a, dx, dy, ls, cs);
-  onto(s.a, t.a, ex, ey, lt, ct);
-  onto(s.b, t.a, ex, ey, lt, ct);
+  if (ct) {
+    onto(s.a, t.a, ex, ey, lt, ct);
+    onto(s.b, t.a, ex, ey, lt, ct);
+  }
   const det = dx * ey - dy * ex;
   if (Math.abs(det) <= 1e-9 * ls * lt) return;
   const [fx, fy] = [t.a.x - s.a.x, t.a.y - s.a.y];
@@ -802,6 +854,6 @@ function crossings(s: Seg, t: Seg, cs: number[], ct: number[]): void {
   const v = (fx * dy - fy * dx) / det;
   if (u > 0 && u < 1 && v > 0 && v < 1) {
     cs.push(u);
-    ct.push(v);
+    ct?.push(v);
   }
 }

@@ -207,6 +207,45 @@ for (const t of TURNS)
       const hidden = (u: Turn) => `${path(u)}\n  outdoor id=bed planting ${rect(u, 4500, 7500, 2000, 3000)}`;
       expect(closedOf(house({ fence: SEALED, more: hidden }, t))).toEqual({ back: "lawn" });
     });
+    it("only exposed water stops a narrow gap at a fence end", () => {
+      const entrance = (gap: number, layers: string) => {
+        const result = describePlan(
+          house(
+            {
+              front: false,
+              fence: [
+                [
+                  [0, 5000],
+                  [-2000, 5000],
+                  [-2000, 12000],
+                  [4000, 12000],
+                ],
+                [
+                  [4000 + gap, 12000],
+                  [10000, 12000],
+                  [10000, 5000],
+                  [8000, 5000],
+                ],
+              ],
+              more: () => layers,
+            },
+            t,
+          ),
+        );
+        expect(result.ok).toBe(true);
+        expect(result.access.closed_ground_omitted).toBeUndefined();
+        return result.access.entrances;
+      };
+      const patch = rect(t, 4000, 11600, 500, 800);
+      expect(entrance(500, `outdoor water ${patch}\n  outdoor deck ${patch}`)).toEqual([]);
+      expect(entrance(500, `outdoor deck ${patch}\n  outdoor water ${patch}`)).toEqual([]);
+      // The deck hides the middle of each long bank. Each tip is 360 mm from the bank's
+      // line, so the two exposed ends are exactly 600 mm away at a half-width of 480.
+      const bridge = (half: number) =>
+        `outdoor water ${rect(t, 4360, 11000, 600, 2000)}\n  outdoor deck ${rect(t, 4300, 12000 - half, 720, 2 * half)}`;
+      expect(entrance(1320, bridge(479))).toEqual([]);
+      expect(entrance(1320, bridge(480))).toEqual(["back"]);
+    });
     it("water closes ground as a fence does, and a deck laid over it is a bridge", () => {
       const moat = (u: Turn) =>
         [
