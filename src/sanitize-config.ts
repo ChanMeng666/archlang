@@ -63,7 +63,7 @@ export function sanitizeConfig<T>(raw: unknown): { value: T; diagnostics: Diagno
       (f.out as unknown[]).length++;
       continue;
     }
-    const child = key === undefined ? f.source[i] : (f.source as Fields)[key];
+    const child = key === undefined ? (f.source as unknown[])[i] : (f.source as Fields)[key];
     if (child && typeof child === "object" && active.has(child)) {
       warn("Ignored cyclic config reference");
       continue;
