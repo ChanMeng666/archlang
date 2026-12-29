@@ -23,6 +23,46 @@ Only level 1 calls `c()`. Its 4000 × 3000 room proves it uses the 4000 declarat
 
 In `src/lsp-scope.ts`, `resolveNames.read` chooses the first storey binding for a late read and joins every other one by name. `src/lsp.ts` uses that choice in `definition` and the group in `renameBinding`. No matching card found. RM9.560 covers sibling scopes and shadowing. The two-storey test in `test/lsp-rename.test.ts` has **both** storeys call the component.
 
+### F02 · P2 · A line break after `against` loses the room and overwrites its edge
+
+[edge.arch](report/cases/edge.arch) • `node report/slots.mjs edge`
+
+This valid placement has exactly one room, `a`. At (3,4), the start of `a.top`, the server sends **53** items beginning `units, grid, height`. All 53 explicit edits fail compilation. Selecting `room` replaces (3,4)–(3,9) with `room` and returns `E_FURN_AGAINST`. The README promises “Completing the room in `against bay.top` or `door on bay.top` keeps `.top`.” The original `a.top` compiles, so `a` should be available and its edge preserved.
+
+`src/lsp.ts` → `referenceItems` drops a selector separated by a line break. `editors/vscode/src/handlers.ts` → `createHandlers.completion` preserves the suffix only for items marked as rooms. Related to RM9.649 and RM9.664a, which cover suffix handling. The missing list after a legal wrap is distinct from replacing the wrong suffix on a returned room.
+
+### F03 · P2 · A disabled branch supplies a room for a live fixture
+
+[inactive.arch](report/cases/inactive.arch) • `node report/slots.mjs inactive`
+
+At (3,19) in `in a centered`, the list is `["a","b"]`. Accepting `b` in place of `a` changes no other text and produces `E_PLACE_REF`. The original has zero errors. Zero executions of `if false` make zero rooms named `b`. Only `a` can own the bed. [E_PLACE_REF](docs/error-codes.md#e_place_ref) describes “Furniture placed in an unknown or unplaced room.”
+
+`src/lsp.ts` → `declaredNames` and `referenceItems` use token declarations and level/component scopes. The code includes even a statically false arm. No exact card found. RM9.642 covers scope recovery and conditional expression syntax, a different case.
+
+### F04 · P3 · The completion line number disagrees with the definition in mixed endings
+
+[lines.arch](report/cases/lines.arch) • `node report/slots.mjs lines` • The script makes the prefix exactly `plan "中😀" {\r\n\t\r\troom id=a`, then LF before the furniture.
+
+At (3,18) the detail is `room · line 2`. Definition returns (2,8)–(2,9), offsets [24,25). CRLF ends line 1, the first tab and bare CR occupy line 2, and the second tab plus `room id=` puts the name at column 8 on **line 3**. The emoji occupies two UTF-16 units. The jump is correct.
+
+`src/lsp.ts` → `declaredNames` takes the lexer line, and `referenceItems` prints it. `src/diagnostics.ts` → `sourceLineBreak` intentionally counts only LF if present. The VS Code handler uses the document line index for locations. No exact card found. RM9.649 and RM9.664a addressed CR-only files. This result concerns the raw document sent by an LSP client.
+
+### F05 · P3 · Hover describes a room id as a built-in function
+
+[hover.arch](report/cases/hover.arch) • `node report/slots.mjs hover`
+
+At (0,19) definition returns [19,22), the declared room `abs`. Hover returns `abs(x) → number` and “Built-in function.” There is one room and zero function calls. Suppress the function help here or describe the room. The extension README defines hover as “documentation for the element or keyword under the cursor.”
+
+`src/lsp.ts` → `hover` falls through to `isBuiltin` without the id check in `definition`. Related to the `constructor` case in RM9.560, but this is a real built-in in the wrong context. No matching open card found.
+
+### F06 · P3 · A comment within an interpolation still gets completion
+
+[comment.arch](report/cases/comment.arch) • `node report/slots.mjs comment`
+
+Immediately after `#x` at (0,63) the list contains `min,max,abs,sqrt,floor,ceil,round,len,str,n`. Replacing `#x` with `#ignored` leaves SVG and describe identical. The README says “Nothing is offered in a comment or a label's own words”. Expect zero items.
+
+`src/lsp.ts` → `completion` checks only outer lexer comments. `textAt` counts braces, while `src/expr.ts` → `parseTemplate` lexes the inner expression separately. **Partial duplicate of completed RM9.561**, isolated here to nested trivia.
+
 ## Known limits and existing decisions
 
 ### K01 · P1 impact · Reusing a built-in function name changes floor area
@@ -40,6 +80,22 @@ Rename `f` to `abs`. Actual edits are `[[17,18],[64,65]]`, errors are `[[],[]]`,
 With both files open, the call returns `definition=null` and the server publishes `E_IMPORT_NOT_FOUND,E_UNKNOWN_COMPONENT,W_EMPTY_PLAN`. Definition in the library itself gives `[21,22)`. A world containing the library gives `errors=[]`. The CLI reports `"ok": true` and a 6 m² room. The only imported `c` is the component at `lib.arch[21,22)`, the target under the requested workspace behavior.
 
 `editors/vscode/src/server.ts` → `withDoc` supplies one document. `createHandlers.definition` in `editors/vscode/src/handlers.ts` always returns the requesting URI and `src/lsp.ts` → `definition` takes no world. Exact duplicate of [LS.2](docs/backlog.md#ls2--the-editor-does-not-resolve-import--todo), explicitly separated by RM9.53. The extension README says “The editor checks the open file without resolving `import`.”
+
+### K04 · P2 impact · The declared room list permits a self-pair
+
+[pair.arch](report/cases/pair.arch) • `node report/slots.mjs pair`
+
+At (4,21) after `between a and`, the list is `["a","b"]`. Replacing `b` with `a` changes a clean compile to `E_WALL_BETWEEN_NOT_ADJACENT`. The only shared boundary lies at x = 3000 between rooms a and b. A room shares no partition with itself. For compile-safe choices the second slot must exclude a. See [E_WALL_BETWEEN_NOT_ADJACENT](docs/error-codes.md#e_wall_between_not_adjacent).
+
+`src/lsp.ts` → `referenceSlot` and `referenceItems` reuse the full list. No exact card found. RM9.53 is related and `test/lsp-ref-completion.test.ts` explicitly expects “the room ids again” after `and`. This conflicts with the requested stronger property.
+
+### K05 · P2 impact · Switching a fixture category can remove its only source of dimensions
+
+[category.arch](report/cases/category.arch) • `node report/slots.mjs category`
+
+At (0,21) replacing `bed` with each offered category gives **72 failures out of 202**. One example is `sofa` → `E_FURN_SIZE`. The original compiles without a written size. [E_FURN_SIZE](docs/error-codes.md#e_furn_size) requires a positive size, “written, or its kind's catalogued footprint.” The requested property would require offering only the 130 passing choices here, or including dimensions with the others.
+
+`src/lsp.ts` → `closesFurniturePrefix` and `fixtureCategoryItems` list the vocabulary, explicitly including words with no default size. No matching card found. This is a limitation of vocabulary completion under the compile-after-insertion criterion.
 
 ### K03 · P2 · Find All References is unavailable
 

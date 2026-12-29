@@ -1,0 +1,1 @@
+plan "P" { let n=3000 room at (0,0) size 3000x3000 label "{n #x}" }

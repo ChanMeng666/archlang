@@ -1,0 +1,4 @@
+plan "中😀" {
+	room id=a at (0,0) size 3000x3000
+	furniture bed in a centered
+}
