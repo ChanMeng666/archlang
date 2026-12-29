@@ -4,15 +4,16 @@ Base `f405442b7e857c0c6115d27964a78286b5cf5f1a` on Linux, Node 24.22.3. Only thi
 
 ## Scope and replay
 
-First batch — **26 distinct parent plans, 26 affected**, 13 per family including one reduced example and 12 seeded variations. This is a targeted sample. A reverse comparison, identical-input check, candidate paste, or replay of a case does not add another parent. One cause shared by several commands counts once. The roadmap comparisons below refer to [cards.md](docs/plans/product-roadmap/cards.md) at the base commit.
+**77 distinct parent plans, 54 affected**. The first two families use 13 each. The parameter checks add three families of 17, including fixed-centre controls. Each family includes one reduced example. This is a targeted sample. A reverse comparison, identical-input check, candidate paste, or replay of a case does not add another parent. One cause shared by several commands counts once. The roadmap comparisons below refer to [cards.md](docs/plans/product-roadmap/cards.md) at the base commit.
 
 ```sh
 npm ci
 npm run build
 node --import tsx report/compare.mjs
+node --import tsx report/edit.mjs
 ```
 
-Seed `0x28c0de`, no external data. The scripts run the real CLI dispatcher with files in a fresh directory under `report/`. Add `--mini --show --binary` for just the reduced cases with exact bytes, commands, exit codes and full JSON from `node dist/cli.js` (called `arch` below). Outputs below are field selections. Each source ends in LF. In every comparison we also check the two tools agree on row contents, verify the files stayed untouched and compile both inputs without cache. The expected changes come from the constructed coordinates and operation.
+Seed `0x28c0de`, no external data. The scripts run the real CLI dispatcher with files in a fresh directory under `report/`. Add `--mini --show --binary` for just the reduced cases with exact bytes, commands, exit codes and full JSON from `node dist/cli.js` (called `arch` below). Outputs below are field selections. The reduced sources below end in LF. The larger cases also exercise CRLF and multibyte text. In every comparison we also check the two tools agree on row contents, verify the files stayed untouched and compile both inputs without cache. The expected changes come from the constructed coordinates and operation.
 
 ## Confirmed findings
 
@@ -73,3 +74,58 @@ Actual, `W_NO_ENTRANCE`, `roomId: "a"`. The first candidate is `door on w at 57.
 Expected a candidate for A to land along y = 0 or be withheld. The wall runs 1000 + 1000 + 5000 = 7000 mm. The proposed station is 4000.01 mm, on the third segment at (3000.01, −1000), on B's bottom edge. The entire 900 mm opening lies on B's edge, 1000 mm from A.
 
 **Trace.** `src/suggest.ts` → `hostWallForEdge` accepts partial coverage. `suggestStorey` uses `longestFreeRun` on the whole room edge, then `composeOpening` takes the percentage from `src/fix-producers.ts` → `projectPointOntoWall`. The projection can switch segments. The rationale keeps the original room.
+
+### F3 · High · A stationary column trips a lock and blocks a valid edit
+
+**11/17** algebraically stationary columns. RM9.470 covers a missed material change and RM9.458 a small real translation plus rethickening. Neither covers an invented displacement from arithmetic.
+
+`a.arch` (in `b.arch` change the binding from 3000 to 3202)
+
+```arch
+plan "P" {
+let W = 3000
+room id=a at (0,0) size W x 3000
+column id=c at (W*0.1-W/10,500) size 200x200
+}
+```
+
+```sh
+H=$(sha256sum a.arch | cut -d' ' -f1)
+arch edit a.arch --room a --via W --set size.w=3202 --old 3000 --expected-hash "$H" --lock c --json
+arch diff a.arch b.arch --json
+arch impact b.arch --against a.arch --lock c --json
+```
+
+Actual, edit exits 2 with `reason:"lock-changed"`, `locks.changed:["c"]` and no source. Diff and impact both report the room resize **and** `column c moved less than 1 mm`. Impact exits 2 with `E_LOCKED_ELEMENT_CHANGED`. The reverse trips the lock too.
+
+Expected only the room to widen by 202 mm (+0.606 m²), with a passing lock and the edited text returned. For every W, x = W/10 − W/10 = 0, y = 500. In binary64 the new x is about 5.68 × 10⁻¹⁴ mm. Substituting literal zero on each side produced that side's byte-identical SVG. [Analysis, changed rows](docs/analysis.md#impact--change-one-number-see-what-follows) says “Writing the same position another way is no change.”
+
+**Trace.** `src/id-deltas.ts` → `keyOf` serializes the raw values. `src/impact.ts` → `indexElements` and `buildChanges` compare these fingerprints and the raw coordinates. `src/lock.ts` → `changeOf` accepts the movement row as sufficient. `src/edit.ts` → `edit` refuses the result.
+
+### F4 · Medium · A simultaneous door slide disappears behind its width change
+
+**17/17** with a sliding centre versus **0/17** with the centre fixed. This loses the displacement, although the door lock still fails correctly. RM2.2 covers a slide alone. RM9.458 covers concurrent changes of walls and room labels. Neither lists this door case.
+
+`a.arch` (in `b.arch` set W to 4500)
+
+```arch
+plan "P" {
+let W = 4000
+room id=a at (0,0) size W x 3000
+wall id=w exterior thickness 200 { (0,0) (6000,0) }
+door id=d on w at W/2 width W/5
+}
+```
+
+```sh
+H=$(sha256sum a.arch | cut -d' ' -f1)
+arch edit a.arch --room a --via W --set size.w=4500 --old 4000 --expected-hash "$H" --lock w --json
+arch diff a.arch b.arch --json
+arch impact b.arch --against a.arch --lock w,d --json
+```
+
+Actual, edit succeeds with both door reads marked `reported:true`. All three reports call d `resized` with detail `width 800 mm → 900 mm`. The door lock also gives only that detail (exit 2). Replace `W/2` by `2000` in both files and the door row is identical.
+
+Expected the 500 mm room widening, unchanged wall and the width change as reported, **plus 250 mm right** (left in reverse). The centre goes from 2000 to 2250. Jambs change from [1600,2400] to [1800,2700], versus [1550,2450] with the fixed centre. [Edit one room](docs/edit-one-room.md#L44) says “The report lists what moved with the chain that moved it”. The single `let` edit moves the centre on the very same wall.
+
+**Trace.** `src/diff.ts` → `diffOpenings` records width. `src/impact.ts` → `buildChanges` calls `openingDetail` for a resize and continues before the positional comparison. The row reaches `src/lock.ts` → `changeOf` and `src/edit.ts` → `edit` unchanged.
