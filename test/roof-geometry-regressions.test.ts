@@ -2,7 +2,7 @@
 import { expect, it } from "vitest";
 import { checkRoofWindows } from "../src/analyze/roof-valleys.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
-import { makeVirtualWorld, resolvePlan } from "../src/index.js";
+import { compile, describe, makeVirtualWorld, resolvePlan } from "../src/index.js";
 import { TURNS, turnedPlan } from "./helpers/turned-plan.js";
 
 const errors = (src: string) =>
@@ -176,4 +176,54 @@ it("charges the roof join to the active meter before testing a footprint", () =>
   expect(enough).not.toHaveProperty("signal");
   expect(enough.used).toBeGreaterThan(2 * ir.elements.length + ir.walls.length);
   expect(withStepMeter(MAX_EVAL_STEPS - enough.used + 1, check)).toHaveProperty("signal");
+});
+
+const attic = (left: number) => `plan "Attic" {
+  units mm
+  level 1 height 2500 {
+    wall exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    roof overhang 200 ridge x pitch 45 eaves 1500 dormer up 2500 5500 eaves 3600 pitch 10 ceiling 3400
+  }
+  level 2 {
+    room id=r polygon (${left},200) (${left + 2000},200) (${left + 2000},1600) (${left},1600) label "阁楼"
+  }
+}`;
+const roomOf = (src: string) => describe(src, { facts: ["headroom"] }).levels![1]!.headroom!.rooms[0]!;
+const warnings = (src: string) => compile(src, { overlays: ["headroom"] }).diagnostics;
+
+it("uses the dormer lining up to the main roof in every frame, including its 1 m line", () => {
+  // 900 + tan(10°) (y - 100) = 1000 at y = 667.13. The room is 2 m wide.
+  for (const [, turn] of TURNS) {
+    const along = (v: number) => turn(v, 0)[turn(1, 0)[0] === 0 ? 1 : 0];
+    const [a, b] = [along(2500), along(5500)].sort((x, y) => x - y);
+    const src = turnedPlan(attic(3000), turn).replace("2500 5500", `${a} (${b})`);
+    const room = roomOf(src);
+    expect(room.unlined).toBeUndefined();
+    expect(room.bands).toEqual({ from_2_m2: 0, from_1_to_2_m2: 1.87, under_1_m2: 0.93 });
+    expect(room.lines).toHaveLength(1);
+    const line = room.lines![0]!;
+    expect(line.threshold_mm).toBe(1000);
+    for (const [x, y] of [turn(3000, 667.13), turn(5000, 667.13)])
+      expect([line.from, line.to]).toContainEqual({ x: x + 0, y: y + 0 });
+    expect(warnings(src)).toEqual([]);
+  }
+});
+
+it("keeps upper bounds beside a lined dormer, explains mixed coverage and accepts the suggested main lining", () => {
+  // Outside, the main roof meets this floor at y=900. The mixed room takes one metre of each strip.
+  expect(roomOf(attic(400))).toMatchObject({ unlined: true, no_headroom_m2: 1.4, bands: { under_1_m2: 1.4 } });
+  const mixed = attic(1500);
+  expect(roomOf(mixed)).toMatchObject({
+    unlined: true,
+    no_headroom_m2: 0.7,
+    bands: { under_1_m2: 1.17, from_1_to_2_m2: 0.93 },
+  });
+  const said = warnings(mixed);
+  expect(said.map((d) => d.code)).toEqual(["W_HEADROOM_NOT_DRAWN"]);
+  expect(said[0]!.hints?.join(" ")).toContain("dormer's own lining");
+  for (const h of [1300, 1400]) expect(warnings(mixed.replace("1500 dormer", `1500 ceiling ${h} dormer`))).toEqual([]);
+  const noLining = attic(3000).replace(" ceiling 3400", "");
+  expect(roomOf(noLining)).toMatchObject({ unlined: true, bands: { from_1_to_2_m2: 2.8 } });
+  // The lining's highest point is below 3800 mm. The exterior still reaches that storey.
+  expect(roomOf(attic(3000).replace("height 2500", "height 3800")).unlined).toBe(true);
 });

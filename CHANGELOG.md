@@ -65,6 +65,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+### Fixed
+
+- A roof with unequal wall thicknesses checks a sloping ceiling against each roof plane.
+  A closed wall ring now rejects a ceiling where the inner faces meet or cross.
+- Roof windows crossing a joined valley or ridge now report `E_ROOF_WINDOW_FACE`.
+  Touching the valley is allowed.
+- A fractional translation can no longer lose a polygonal gable's ridge through round-off
+  in the parallel-edge test.
+- Attic headroom uses a dormer's finished lining where it rises above the floor, even if
+  the main roof has no ceiling. The rest of the roof still gives an upper limit.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

@@ -14,7 +14,8 @@
  * Which surface: the declared lining when some of it is above the upper floor, prolonged from the inner
  * wall faces to the centrelines; else the exterior planes, cut back to them, and the record is `unlined`:
  * nobody declared how thick the roof is, so that surface is an upper limit. A roof with neither above the
- * floor is not carried.
+ * floor is not carried. A dormer with its own lining on a bare roof uses that lining up to the main
+ * roof where the lining rises above the floor. Only the remaining exterior is an upper limit.
  *
  * Where the surface meets the floor ({@link FloorLine}) it is split: the part above is `surfaces`, the part
  * below `strips`, floor with no headroom at all. Where another roof of the same storey stands against the
@@ -314,6 +315,39 @@ const risesThrough = (d: RRoofDormer, kind: "roof" | "ceiling", drop: number): b
     d.surfaces.every((s) => s.kind === "roof") &&
     dormerTop(d, "roof") > drop + LEVEL);
 
+/** Only the main roof is bare. Remember the rectangles where a dormer supplies
+ * a lining, without changing the public roof record or its exterior geometry. */
+const linedBays = new WeakMap<CarriedRoof, PlanBox[]>();
+
+export function underDormerLining(c: CarriedRoof, room: readonly Point[]): boolean {
+  const bays = linedBays.get(c);
+  if (!bays) return false;
+  charge(bays.length * (1 + room.length));
+  return bays.some(([x0, y0, x1, y1]) => room.every(({ x, y }) => x >= x0 && x <= x1 && y >= y0 && y <= y1));
+}
+
+/** On a bare main roof the dormer's one lining patch ends at that roof, sooner than
+ * its skin does. Extend its front to the same edge as the skin so both carry and
+ * joinWings cut it back to the wall centreline. Keep the declared roof untouched. */
+function atticDormers(roof: RRoof, kind: "ceiling" | "roof", drop: number): RRoofDormer[] {
+  const through = (roof.dormers ?? []).filter((d) => risesThrough(d, kind, drop));
+  if (kind === "ceiling" || !through.length || roof.surfaces!.some((s) => s.kind === "ceiling")) return through;
+  chargeSteps(through.length);
+  return through.map((d) => {
+    const lining = d.surfaces[1];
+    if (!lining || !lining.z.some((z) => z > drop + LEVEL)) return d;
+    charge(24);
+    const plane = planeOf(lining)!;
+    const b = boxOf(d.surfaces[0]!.ring);
+    const { x, y } = wayIn(d);
+    const far = x > 0 ? 2 : x < 0 ? 0 : y > 0 ? 3 : 1;
+    b[far] = boxOf(lining.ring)[far];
+    const ring = corners(b);
+    const z = ring.map((p) => atDblDig(zAt(plane, p)));
+    return { ...d, surfaces: [{ ...lining, kind, ring, z }] };
+  });
+}
+
 function openingOf(d: RRoofDormer, kind: "roof" | "ceiling"): Opening {
   const hole = boxOf(kind === "roof" ? d.surfaces[0]!.ring : d.lining!.ring);
   const way = wayIn(d);
@@ -372,7 +406,7 @@ function carry(
   const of = unlined ? roof.surfaces.filter((s) => s.kind === "roof") : lining;
   const kind = unlined ? "roof" : "ceiling";
   if (roof.dormers) charge(16 * roof.dormers.length);
-  const through = (roof.dormers ?? []).filter((d) => risesThrough(d, kind, drop)).map((d) => openingOf(d, kind));
+  const through = atticDormers(roof, kind, drop).map((d) => openingOf(d, kind));
   // The deepest first: what lies past it is then whole for every other one, and the pieces stay few.
   if (through.length > 1) through.sort((p, q) => q.deep - p.deep);
   const all = boxOf(of.flatMap((s) => s.ring));
@@ -490,6 +524,7 @@ function carry(
       return k ? [u, a, v, c] : [a, u, c, v];
     };
     const own = d.surfaces.filter((s) => s.kind === kind);
+    if (unlined && own[0]?.source === "inner-face") linedBays.set(out, appended(linedBays.get(out), n));
     // Past the main roof's line another roof may stand against these eaves, as against the main ones.
     const joined =
       main === undefined
@@ -922,7 +957,7 @@ function joinWings(
   const own = roof.surfaces!.filter((s) => s.kind === kind);
   const all = boxOf(own.flatMap((s) => s.ring));
   // As the record reads them: a dormer that stays under the floor is none.
-  const dormers = (roof.dormers ?? []).filter((d) => risesThrough(d, kind, drop));
+  const dormers = atticDormers(roof, kind, drop);
   const pieces =
     dormers.length === 0
       ? own
