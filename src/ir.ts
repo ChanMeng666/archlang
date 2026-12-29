@@ -1466,6 +1466,7 @@ function resolveBody(
   const ownerOf = new Map<Diagnostic, Entry>();
   /** The entry a resolved element (local, or carried into plan coordinates) came from. */
   const entryOf = new Map<ResolvedElement, Entry>();
+  let survey: ReturnType<SiteKeepReader["wallSurvey"]> | undefined;
   const pushDiag = (d: Diagnostic, bodyFile?: string | null): Diagnostic => {
     chargeSteps(DIAGNOSTIC_STEPS);
     const e = activeEntry;
@@ -1892,6 +1893,7 @@ function resolveBody(
      *  registry order leaves it (the statement a later crossing is reported at). */
     const lastOf: (Entry | undefined)[] = order.map(() => undefined);
     const sink = diagSink;
+    let hasFace = false;
     const resolveKind = (i: number): void => {
       const def = order[i]!;
       const validate = plugins?.forKind(
@@ -1973,6 +1975,8 @@ function resolveBody(
           if (byRefusal()) roomsOfRefusal.add(r);
         }
         if (r.kind === "wall") {
+          if (e.node.kind === "wall" && e.node.face && !e.poisoned && def === BUILTIN_REGISTRY.byKind.get("wall"))
+            hasFace = true;
           r._idAuthored = e.idAuthored === true;
           // A pairwise wall the rooms refused (ADR 0028 §4) has no points: no body to draw or
           // host. Its id is recorded, so a reference to it names the refusal.
@@ -2205,6 +2209,19 @@ function resolveBody(
       withDatumReader(reader, () => {
         for (const i of passes) {
           resolveKind(i);
+          if (i === wallKind && hasFace) {
+            // Resolve the group's own axes before a deriver or host indexes a wall.
+            survey ??= terrainReader(extras.siteReader)?.wallSurvey(g, entryOf, diagnostics, ownerOf);
+            if (survey) survey.convert(grp.entries);
+            else
+              pushDiag({
+                severity: "error",
+                code: "E_WALL_FACE",
+                message: "Wall face geometry did not load. Reload the page.",
+                span: activeEntry?.node.span,
+              });
+            wallGrid = null;
+          }
           if (i === wallKind && derivers.length > 0) refuseReservedIds();
           if (i === derivers[derivers.length - 1]) rewall();
         }
@@ -2646,6 +2663,7 @@ function resolveBody(
     const beside = demolished ? walls.filter((w) => w.status !== "demolish") : [];
     const faces = wallEndFaces(set, { below, beside });
     for (const [i, w] of set.entries()) wallEndsOfPoints.set(w.points, faces?.[i] ?? null);
+    survey?.check(set);
   }
   stepSite(siteBeforeCorners?.span, siteBeforeCorners?.file, siteBeforeCorners?.frame);
 

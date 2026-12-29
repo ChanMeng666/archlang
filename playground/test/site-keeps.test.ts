@@ -20,6 +20,7 @@ import {
 } from "../src/compile-worker.js";
 import { sceneMemoStats } from "../../src/scene-memo.js";
 import { SITE_KEEPS_KEY, siteKeepsNow, soon } from "../src/site-keeps.js";
+import { BUNDLED_LIBS } from "../src/bundled-libs.js";
 import { siteKeepsUrlFor, writesSiteKeep } from "../src/site-keeps-page.js";
 
 /** lint-core.ts's own URL, spelled here as compile-worker.test.ts spells it. */
@@ -42,6 +43,15 @@ const req = (source: string, over: Partial<CompileRequest> = {}): CompileRequest
 
 // First in the file: nothing has loaded the reader yet.
 suite("a compile job without the reader of the site keeps", () => {
+  const measured = PLAN("wall partition thickness 200face left { (0,0) (4000,0) }");
+  it("never previews face points as centrelines when geometry has not loaded", () => {
+    const pending = runCompileJob(req(measured));
+    expect(pending.diagnostics.map((d) => d.code)).toContain("E_WALL_FACE");
+    expect(pending.svg).toBe("");
+    expect(siteKeepsUrlFor(PLAN("wall partition thickness 200 { (0,0) (4000,0) }"))).toBeUndefined();
+    for (const lib of Object.values(BUNDLED_LIBS)) expect(lib).not.toMatch(/(?:\b|\d)face\s+(?:left|right)\b/);
+  });
+
   it("blocks a written site keep until the facts can rule out an inactive branch", async () => {
     const conditional = req(PLAN("if 1 == 0 { keep site far max 1 }"));
     const active = req(PLAN("for i in 0..2 { if i == 1 { keep # split\n site far max 1 } }"));
@@ -134,6 +144,13 @@ suite("a compile job without the reader of the site keeps", () => {
     } finally {
       (globalThis as { Worker?: unknown }).Worker = original;
     }
+  });
+
+  it("loads the reader on a face keyword, then retries the same drawing with resolved axes", async () => {
+    expect(await siteKeepsUrlFor(measured)).toBe(SITE_KEEPS_URL);
+    const result = runCompileJob(req(measured));
+    expect(result.errors).toEqual([]);
+    expect(result.svg).toBe(core.compile(measured, { annotate: true }).svg);
   });
 
   it("with the reader loaded, the job's facts are describe()'s", async () => {

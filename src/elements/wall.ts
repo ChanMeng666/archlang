@@ -70,10 +70,7 @@ export const wall: ElementDef = {
         } else break;
       }
     }
-    // `height <expr>` — how tall the wall stands (the vertical datum layer). It is
-    // the LAST head clause, immediately before the body, so the wall line reads
-    // thickness → material → height → points, and it draws nothing at all: a floor plan is
-    // a horizontal cut. Absent, the wall inherits its storey's height.
+    // A wall without a height clause inherits its storey's height.
     mark.read();
     let height: ReturnType<ParseCtx["parseExpr"]> | undefined;
     let heightSpan: Span | undefined;
@@ -91,6 +88,26 @@ export const wall: ElementDef = {
     const retaining = parseRetaining(ctx);
     mark.read();
     const loadBearing = mark.written();
+    let face: WallNode["face"];
+    const invalidFace = (): never => {
+      const message =
+        "Write `face left` or `face right` once, just before two points on one horizontal or vertical run";
+      return ctx.failCode ? ctx.failCode("E_WALL_FACE", message) : ctx.fail(message);
+    };
+    const word = ctx.peek();
+    if (
+      word.type === "ident" &&
+      word.value === "face" &&
+      ctx.peek(-1).line === word.line &&
+      ctx.peek(1).line === word.line &&
+      ctx.peek(1).type !== "equals" &&
+      ctx.peek(1).type !== "lparen"
+    ) {
+      ctx.next();
+      if (!ctx.isKeyword("left") && !ctx.isKeyword("right")) invalidFace();
+      face = { side: ctx.next().value as RetainingSide, span: ctx.spanFrom(word.start) };
+      if (!ctx.isType("lcurly")) invalidFace();
+    }
     // The pairwise forms (ADR 0028 §4) stand where the point list would: the wall's points
     // are derived from the rooms at resolve.
     if (ctx.isKeyword("between") || ctx.isKeyword("around")) {
@@ -132,6 +149,7 @@ export const wall: ElementDef = {
     const arcs: Array<WallArcNode | undefined> = [];
     let closed = false;
     while (!ctx.isType("rcurly") && !ctx.isType("eof")) {
+      if (face && (points.length === 2 || !ctx.isType("lparen"))) invalidFace();
       if (ctx.isKeyword("close")) {
         ctx.next();
         closed = true;
@@ -147,7 +165,10 @@ export const wall: ElementDef = {
         continue;
       }
       if (ctx.isType("lparen")) {
-        points.push(ctx.parsePoint());
+        const start = ctx.peek().start;
+        const point = ctx.parsePoint();
+        recordWordSpan(point, ctx.spanFrom(start));
+        points.push(point);
         continue;
       }
       failExpected(
@@ -156,6 +177,7 @@ export const wall: ElementDef = {
         POLYLINE_BODY,
       );
     }
+    if (face && points.length !== 2) invalidFace();
     ctx.eat("rcurly");
     if (points.length < 2) ctx.fail("A wall needs at least two points", kw);
     return {
@@ -172,6 +194,7 @@ export const wall: ElementDef = {
       ...(status !== undefined ? { status } : {}),
       ...(loadBearing ? { loadBearing } : {}),
       ...(retaining !== undefined ? { retaining } : {}),
+      ...(face ? { face } : {}),
       points,
       ...(arcs.some((a) => a !== undefined) ? { arcs } : {}),
       closed,

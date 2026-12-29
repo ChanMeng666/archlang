@@ -58,6 +58,8 @@ export interface ParseCtx {
   spanFrom(start: number): Span;
   /** Report a fatal parse error at `t` (defaults to the current token); never returns. */
   fail(msg: string, t?: Token): never;
+  /** A catalogued fatal error at the current token. Older contexts fall back to fail. */
+  failCode?(code: string, msg: string): never;
   /** {@link fail} reported at `span` (a whole statement), with the current token's hints. */
   failAt(msg: string, span: Span): never;
   /** {@link fail} where `t` (the current token by default) should have been one of `near`,

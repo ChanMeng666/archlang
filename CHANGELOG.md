@@ -36,6 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `walls from rooms` to highlight the walls it produces on this storey. Click a wall to
   find its statement in **Source**, including inside a dashed demolition outline. At a
   crossing the first local wall on the clicked layer in drawing order wins.
+- Write a straight horizontal or vertical wall by its measured edge with `face left` or
+  `face right`. Two matching face endpoints can form a corner even when the walls
+  differ in thickness. A warning points out an unpaired end that sticks out.
 
 ## [1.83.0] - 2026-12-28
 

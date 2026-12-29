@@ -1,3 +1,4 @@
+/** Pure wall-face conversion under the eight plane isometries, including inside turns and stepped thicknesses. */
 import { expect, it } from "vitest";
 import type { Point } from "../src/ast.js";
 import { type MeasuredRun, wallAxes } from "../src/geometry/wall-by-face.js";
