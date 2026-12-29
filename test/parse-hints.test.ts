@@ -328,6 +328,21 @@ describe("declaration names and parameter scopes (RM9.632)", () => {
     }
   });
 
+  it("skips boolean spellings before ranking component names and keeps the next usable hint", () => {
+    for (const [word, typo, good] of [
+      ["true", "tre", "trace"],
+      ["false", "fals", "faults"],
+    ] as const) {
+      const src = plan(`component ${word}() {} component ${good}() { room at (0,0) size 1mx1m } ${typo}()`);
+      const call = compile(src).diagnostics.find((d) => d.code === "E_UNKNOWN_COMPONENT")!;
+      expect(call.hints).toEqual([`did you mean "${good}"?`]);
+      const suggested = call.hints![0]!.split('"')[1]!;
+      const fixed = src.replaceAll(`${word}()`, "flag()").replaceAll(`${typo}()`, `${suggested}()`);
+      expect(compile(fixed).errors).toEqual([]);
+      expect(describePlan(fixed).rooms).toHaveLength(1);
+    }
+  });
+
   it("suggests a plain local name inside a component and the edit works in both instances", () => {
     const src = plan(
       "component C(w) { let a.x=w room at (0,0) size x x 1000 }\nplace C(1500) as p at (0,0)\nplace C(2000) as q at (3000,0)",
