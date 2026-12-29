@@ -85,3 +85,30 @@ it("retains both ridge fields after a fractional translation without turning a r
     }
   }
 });
+
+it("requires positive clear spans between inner faces for both closed and listed walls", () => {
+  for (const [, turn] of TURNS) {
+    for (const depth of [120, 200, 201]) {
+      const top = `(0,0) (8000,0) (8000,${depth})`;
+      const bottom = `(0,${depth})`;
+      for (const split of [false, true]) {
+        const wall = split
+          ? `${top} }\n wall id=b exterior thickness 200 { (8000,${depth}) ${bottom} (0,0)`
+          : `${top} ${bottom} close`;
+        for (const direction of ["ridge x", "ridge y", "rise down"]) {
+          const plan = (lining: string) =>
+            turnedPlan(
+              `plan "Thin" {
+            units mm
+            wall id=a exterior thickness 200 { ${wall} }
+            roof overhang 200 ${split ? "wall (a,b)" : ""} ${direction} pitch 45 eaves 1200 ${lining}
+          }`,
+              turn,
+            );
+          expect(errors(plan(""))).toEqual([]);
+          expect(errors(plan("ceiling 500"))).toEqual(depth > 200 ? [] : ["E_ROOF_CEILING"]);
+        }
+      }
+    }
+  }
+});

@@ -584,7 +584,7 @@ function planesOf(
               ? low
               : high;
     const I = "thickness" in support ? inset(t) : face.map((x, i) => x + (i < 2 ? 2 : -2) * halves[i]!);
-    if (!faces && "segments" in support && (I[0]! >= I[2]! || I[1]! >= I[3]!))
+    if (!faces && (I[0]! >= I[2]! || I[1]! >= I[3]!))
       return diag("E_ROOF_CEILING", "has no room between the inner wall faces", sl.ceilingSpan);
     let inside: EdgeFace[] | undefined;
     if (faces) {
