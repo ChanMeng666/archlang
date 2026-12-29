@@ -403,7 +403,16 @@ it("keeps 2000.8 × 6250 at 12.51 in each row and total after translation, turns
 it("agrees exactly with integer trapezoids for decimal polygons near both model limits", () => {
   const rand = rng(736);
   // Positive radii in eight successive octants give simple, often concave rings.
-  const directions = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]] as const;
+  const directions = [
+    [1, 0],
+    [1, 1],
+    [0, 1],
+    [-1, 1],
+    [-1, 0],
+    [-1, -1],
+    [0, -1],
+    [1, -1],
+  ] as const;
   for (let k = 0; k < 256; k++) {
     const pts = directions.map(([dx, dy]) => {
       const radius = 1 + Math.floor(rand() * 15_000_000);
@@ -423,12 +432,20 @@ it("agrees exactly with integer trapezoids for decimal polygons near both model 
 
 it("keeps the open grid tolerance and falls back for the whole ring outside it", () => {
   const area = (dy: number) => {
-    const poly = [{ x: 0, y: 0 }, { x: 0, y: 2051.2 }, { x: 3125, y: dy }];
+    const poly = [
+      { x: 0, y: 0 },
+      { x: 0, y: 2051.2 },
+      { x: 3125, y: dy },
+    ];
     return roomAreaMm2({ poly, size: { w: 3125, h: 2051.2 } });
   };
   expect(area(0.9e-6)).toBe(3_205_000);
   expect(area(1e-6)).toBe((3125 * 2051.2) / 2);
   expect(area(1.1e-6)).toBe((3125 * 2051.2) / 2);
-  const poly = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1.000012 }];
+  const poly = [
+    { x: 0, y: 0 },
+    { x: 1, y: 0 },
+    { x: 0, y: 1.000012 },
+  ];
   expect(roomAreaMm2({ poly, size: { w: 1, h: 1.000012 } })).toBe(0.500006);
 });
