@@ -565,6 +565,21 @@ suite("figures quoted beside the headline ones (card RM9.542)", () => {
     expect(Number(length)).toBe(Math.hypot(3000, 4000));
   });
 
+  it("lists outdoor overlap among chordal checks and distinguishes the chord from the circle", () => {
+    const row = only(flat("docs/analysis.md"), /\| (Room-vs-room overlap[^|]+)\| \*\*Chordal\*\*/g);
+    expect(row[1]).toContain("`W_OUTDOOR_OVERLAPS_ROOM`");
+    // At y = 500 the chord ends at x ≈ 8967.2. Even at y = 700 the circle reaches x ≈ 8972.7.
+    for (const x of [8950, 8970, 9000]) {
+      const src = `plan "Arc" {
+  units mm
+  room circle at (0,0) radius 9000
+  outdoor deck at (${x},500) size 1000x200
+}`;
+      expect(describePlan(src).ok).toBe(true);
+      expect(lint(src).some((d) => d.code === "W_OUTDOOR_OVERLAPS_ROOM")).toBe(x < 9000 - 500 * Math.tan(Math.PI / 48));
+    }
+  });
+
   it("the studio excerpts in docs/analysis.md are describe()'s own rows", () => {
     const md = readFileSync("docs/analysis.md", "utf8");
     const d = facts("studio");

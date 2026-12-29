@@ -4138,13 +4138,17 @@ declares a surface:
             "floor_area_m2": 84, "outdoor_area_m2": 402.3 }
 ```
 
-Two advisory rules:
+Two advisory rules check the ground.
+
 [`W_OUTDOOR_OVERLAPS_ROOM`](error-codes.md#w_outdoor_overlaps_room) (ground laid over a
-room's floor — double-counted by anything adding the two totals; a surface merely *abutting*
-the house does not trip it; the footprint of a surface's `steps` is read too) and
-[`W_BALCONY_NO_DOOR`](error-codes.md#w_balcony_no_door) (a balcony with no door **or
-window** within a wall thickness of any edge; a window whose authored `sill` is above 0 does not
-count, one with no `sill` clause does).
+room's floor, including the footprint of any `steps`). A shared edge is fine. The check
+follows chords along curved room edges, so it can miss a thin overlap between an arc
+and its chord. Adding the floor and ground totals counts any overlap twice.
+
+[`W_BALCONY_NO_DOOR`](error-codes.md#w_balcony_no_door) checks whether a door or usable
+window reaches the balcony. Each opening can be up to one thickness of its own wall
+from a balcony edge. A window with an authored `sill` above 0 cannot serve the balcony.
+An omitted `sill` permits access unless the window is `fixed` or `tilt`.
 
 Refusals: [`E_OUTDOOR_SIZE`](error-codes.md#e_outdoor_size),
 [`E_OUTDOOR_POLY_DEGENERATE`](error-codes.md#e_outdoor_poly_degenerate) (which also covers
