@@ -190,8 +190,8 @@ suite("decimal limits on a shared edge (RM9.711)", () => {
 
   // Reflect each axis and transpose independently, before resolution. All dimensions,
   // including the translated corners and both limits, are integer tenths of a mm.
-  it.each([0, 1, 2, 3, 4, 5, 6, 7])("frame %i keeps the exact fit and both neighbours", (frame) => {
-    for (const shift of [0, 60000, 320000001]) {
+  for (const shift of [0, 60000, 320000001]) {
+    it.each([0, 1, 2, 3, 4, 5, 6, 7])(`frame %i at ${shift / 10} mm keeps the fit and both neighbours`, (frame) => {
       const room = (id: string, x: number, y: number, h: number) => {
         const u = (shift + (frame & 1 ? -x - 30000 : x)) / 10;
         const v = (shift + (frame & 2 ? -y - h : y)) / 10;
@@ -209,8 +209,8 @@ suite("decimal limits on a shared edge (RM9.711)", () => {
         const partition = plan(staggered + stmt(`between a and b thickness ${thickness}`), 0);
         expect(codes(partition), partition).toEqual(delta > 0 ? ["E_PARTITION_TOO_SHORT"] : []);
       }
-    }
-  });
+    });
+  }
 
   it("a window can meet the voided boundary only when the opening spans it all", () => {
     const pair = "room id=a at (0,6000) size 3000x3000.1\nroom id=b right-of a size 3000x3000.1\n";

@@ -655,7 +655,7 @@ function rectSize(n: RoomNode, id: string, ctx: ResolveCtx): { size: { w: number
     c.w + (edges.left.thickness + edges.right.thickness) / 2,
     c.h + (edges.top.thickness + edges.bottom.thickness) / 2,
   ] as const;
-  const centre = snapped(...written);
+  const centre = snapped(written[0], written[1]);
   if (invalid(centre)) return { size: centre };
   noteSnap(ctx, `Room "${id}"`, "centreline size", written, [centre.w, centre.h], span);
   return { size: centre, clear: { edges, span } };

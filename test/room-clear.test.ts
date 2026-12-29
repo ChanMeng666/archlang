@@ -432,23 +432,25 @@ suite("clear <W>x<D>: where the form does not apply", () => {
     expect(m.hints).toEqual(["If you meant metres, write `clear 4000x3000`."]);
   });
 
-  it("snaps only after adding the two half walls, in all eight frames (RM9.711)", () => {
-    // 200 + 500/2 + 100/2 = 500 and 2500 + 500/2 + 500/2 = 3000.
-    const body =
-      "  room id=a at (0,0) clear 200x2500\n  room id=b right-of a size 3000x3000\n" +
-      "  walls from rooms exterior 500 partition 100";
-    const src = plan(`  grid 500\n${body}`);
+  // 200 + 500/2 + 100/2 = 500 and 2500 + 500/2 + 500/2 = 3000.
+  const coarse =
+    "  room id=a at (0,0) clear 200x2500\n  room id=b right-of a size 3000x3000\n" +
+    "  walls from rooms exterior 500 partition 100";
+
+  it("snaps only after adding the two half walls (RM9.711)", () => {
+    const src = plan(`  grid 500\n${coarse}`);
     expect(codes(src)).toEqual([]);
     expect(room(src, "a")).toMatchObject({ bbox: { w: 500, h: 3000 }, area_m2: 1.5, net_area_m2: 0.5 });
-    for (const angle of [0, 90, 180, 270]) {
-      for (const mirror of ["", " mirror x"]) {
-        const frame = `place unit() as u at (32000000,-32000000) rotate ${angle}${mirror}`;
-        const [clear, sized] = pair(`  grid 500\n  component unit() {\n${body}\n  }\n  ${frame}`, [
-          ["clear 200x2500", "size 500x3000"],
-        ]);
-        expect(errors(clear), frame).toEqual([]);
-        expect(surface(clear), frame).toBe(surface(sized));
-      }
+  });
+
+  it.each([0, 90, 180, 270])("keeps the coarse-grid centreline at %i degrees and its reflection", (angle) => {
+    for (const mirror of ["", " mirror x"]) {
+      const frame = `place unit() as u at (32000000,-32000000) rotate ${angle}${mirror}`;
+      const [clear, sized] = pair(`  grid 500\n  component unit() {\n${coarse}\n  }\n  ${frame}`, [
+        ["clear 200x2500", "size 500x3000"],
+      ]);
+      expect(errors(clear), frame).toEqual([]);
+      expect(surface(clear), frame).toBe(surface(sized));
     }
   });
 
