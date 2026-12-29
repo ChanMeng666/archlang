@@ -182,7 +182,9 @@ export function cmdFmt(args: Args, io: CliIo): number {
 export function cmdRepair(args: Args, io: CliIo): number {
   return withGuardedSource(io, args, "repair", (read, input) => {
     const { source } = read;
-    const r = repair(source);
+    const inputDir = baseDirOf(io, input);
+    const inputWorld = makeNodeWorld(inputDir);
+    const r = repair(source, inputWorld);
     if (args.json) {
       emitJson(io, {
         ok: true,
@@ -207,15 +209,13 @@ export function cmdRepair(args: Args, io: CliIo): number {
       }
       r.source = text;
     }
-    const inputDir = baseDirOf(io, input);
     const outputDir = fileOutput ? baseDirOf(io, target) : inputDir;
-    const world = makeNodeWorld(outputDir);
+    const world = outputDir === inputDir ? inputWorld : makeNodeWorld(outputDir);
     const errors = compile(r.source, { world, noCache: true }).diagnostics.filter((d) => d.severity === "error");
     if (errors.length) {
       if (!fileOutput) io.stdout.write(source);
       if (!args.quiet) {
-        const inputErrors =
-          !r.changed && inputDir === outputDir ? errors : repairErrors(source, makeNodeWorld(inputDir)).errors;
+        const inputErrors = !r.changed && inputDir === outputDir ? errors : repairErrors(source, inputWorld).errors;
         const inputError = inputErrors[0];
         if (inputError) {
           io.stderr.write(`  the input does not compile: ${inputError.code} — ${inputError.message}\n`);

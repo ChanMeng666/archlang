@@ -76,6 +76,7 @@
  */
 
 import { resolvePlan } from "./resolve-full.js";
+import { NULL_WORLD, type World } from "./world.js";
 import { isServiceCounter } from "./lint/clearance-measure.js";
 import { inReachIn, landingFor, reachInRooms, storedBehind } from "./lint/reach-in-closet.js";
 import { wallPhraseOf, wallRef } from "./wall-ref.js";
@@ -1661,8 +1662,8 @@ interface Homes {
 }
 
 /** Exported for its test. */
-export function homesOf(source: string): Homes {
-  const { ir, levels } = resolvePlan(source);
+export function homesOf(source: string, world = NULL_WORLD): Homes {
+  const { ir, levels } = resolvePlan(source, { world });
   const out: Homes = { pieces: new Map(), storeys: new Map() };
   const storeys: Array<{ level?: number; ir: ResolvedPlan }> =
     levels.length > 0 ? levels.map((l) => ({ level: l.level, ir: l.ir })) : ir ? [{ ir }] : [];
@@ -1897,6 +1898,12 @@ const MAX_REPAIR_CHECKS_PER_PASS = 16;
  */
 type SpanBook = Map<string, Span>;
 
+/** Every trial and cycle check reads the same modules and reports entry-file spans. */
+interface RepairContext {
+  world: World;
+  book: SpanBook;
+}
+
 /**
  * Correct a plan and return new source + a change log.
  *
@@ -1931,14 +1938,14 @@ type SpanBook = Map<string, Span>;
  *
  * The pieces that keep moving inside the cycle are named in `unresolved` — repair never
  * pretends a plan it could not settle is clean. Anything else left unfixable goes there
- * too, including a piece repair may not rewrite at all.
+ * too, including a piece repair may not rewrite at all. Pass the same `world`
+ * used to compile a plan with imports. Only the entry source can be edited.
  */
-export function repair(source: string): RepairResult {
-  return inDoubles(() => repaired(source));
+export function repair(source: string, world: World = NULL_WORLD): RepairResult {
+  return inDoubles(() => repaired(source, { world, book: new Map() }));
 }
 
-function repaired(source: string): RepairResult {
-  const book: SpanBook = new Map();
+function repaired(source: string, ctx: RepairContext): RepairResult {
   // Each step is a CHECKED run (see {@link checkedRun}), and the steps are iterated to
   // their own cycle for the same reason the passes are: pinning a piece where the author
   // put it while its neighbours move on leaves an arrangement in which a second call can
@@ -1947,11 +1954,11 @@ function repaired(source: string): RepairResult {
   // so only a plan the no-worse check actually touched takes a second step.
   const result = settleOrbit(
     source,
-    book,
-    (src, first) => checkedRun(src, book, first),
+    ctx,
+    (src, first) => checkedRun(src, ctx, first),
     "repair's no-worse runs did not settle",
   );
-  noteDependentPlacements(result, book);
+  noteDependentPlacements(result, ctx);
   return result;
 }
 
@@ -1960,8 +1967,8 @@ const COLUMN_NOTE = 'overlaps column "';
 
 /** Report a fixed wall/edge placement when lint still flags that statement (including
  * clearance rules outside the mover), and a facing piece left behind by a moved target. */
-function noteDependentPlacements(result: RepairResult, book: SpanBook): void {
-  const { ir, levels } = resolvePlan(result.source);
+function noteDependentPlacements(result: RepairResult, { book, world }: RepairContext): void {
+  const { ir, levels } = resolvePlan(result.source, { world });
   if (!ir) return;
   const key = (level?: number, span?: Span) => `${level ?? ""}|${span?.start}|${span?.end}`;
   const moved = new Set(result.changes.filter((c) => c.kind === "moved").map((c) => key(c.level, c.span)));
@@ -1987,7 +1994,7 @@ function noteDependentPlacements(result: RepairResult, book: SpanBook): void {
       if (!anchor || noted.has(key(st.level, span))) continue;
       if (!warnings) {
         warnings = new Map();
-        for (const d of lint(result.source)) {
+        for (const d of lint(result.source, { world })) {
           if (d.file || !d.span) continue;
           const at = key(d.level, d.span);
           const list = warnings.get(at);
@@ -2028,9 +2035,10 @@ function noteDependentPlacements(result: RepairResult, book: SpanBook): void {
  * would decline repairs that end clean. Pins only grow, and a run with every moved piece
  * pinned returns the input's positions, so this terminates.
  */
-function checkedRun(source: string, book: SpanBook, record: boolean): { r: RepairResult; settled: boolean } {
-  const before = sourceConflicts(source, {}, true);
-  const homes = homesOf(source);
+function checkedRun(source: string, ctx: RepairContext, record: boolean): { r: RepairResult; settled: boolean } {
+  const { world } = ctx;
+  const before = sourceConflicts(source, { world }, true);
+  const homes = homesOf(source, world);
   const pins: Pins = new Map();
   for (;;) {
     // A piece a pass moved off a stair that ended on it again (a later push put it back) is
@@ -2039,15 +2047,15 @@ function checkedRun(source: string, book: SpanBook, record: boolean): { r: Repai
     const stairFails: Pins = new Map();
     const r = settleOrbit(
       source,
-      book,
-      (src, first) => ({ r: repairPass(src, book, record && first, pins, stairFails), settled: false }),
+      ctx,
+      (src, first) => ({ r: repairPass(src, ctx, record && first, pins, stairFails), settled: false }),
       "repair's passes did not settle",
     );
     let grew = false;
     for (const [k, why] of [
       ...stairFails,
-      ...culpritsOf(before, sourceConflicts(r.source, {}, true)),
-      ...leftHomeOf(homes, homesOf(r.source)),
+      ...culpritsOf(before, sourceConflicts(r.source, { world }, true)),
+      ...leftHomeOf(homes, homesOf(r.source, world)),
     ])
       if (!pins.has(k)) {
         pins.set(k, why);
@@ -2065,7 +2073,7 @@ function checkedRun(source: string, book: SpanBook, record: boolean): { r: Repai
  */
 function settleOrbit(
   source: string,
-  book: SpanBook,
+  ctx: RepairContext,
   step: (src: string, first: boolean) => { r: RepairResult; settled: boolean },
   unsettled: string,
 ): RepairResult {
@@ -2113,7 +2121,7 @@ function settleOrbit(
   if (end > start)
     for (const n of cycleNotes(
       rounds.slice(start, end + 1).map((r) => r.source),
-      book,
+      ctx,
     ))
       push(n);
   if (bounded)
@@ -2173,7 +2181,7 @@ function composeChanges(rounds: RepairResult[]): RepairChange[] {
  * absolute `at`), and a piece that is standing still is standing still however its
  * position is spelled.
  */
-function cycleNotes(members: string[], book: SpanBook): RepairNote[] {
+function cycleNotes(members: string[], { book, world }: RepairContext): RepairNote[] {
   interface Seen {
     level?: number;
     id: string;
@@ -2181,7 +2189,7 @@ function cycleNotes(members: string[], book: SpanBook): RepairNote[] {
   }
   const byPiece = new Map<string, Seen>();
   for (const src of members) {
-    const { ir, levels } = resolvePlan(src);
+    const { ir, levels } = resolvePlan(src, { world });
     const add = (lvl: number | undefined, p: ResolvedPlan | null): void => {
       for (const e of p?.elements ?? []) {
         if (e.kind !== "furniture") continue;
@@ -2228,7 +2236,7 @@ function cycleNotes(members: string[], book: SpanBook): RepairNote[] {
  */
 function repairPass(
   source: string,
-  book: SpanBook,
+  { book, world }: RepairContext,
   record: boolean,
   pins: Pins,
   /** Filled with the pieces whose move did not stand: off a stair, or one that not every storey
@@ -2262,7 +2270,7 @@ function repairPass(
   // second repair() of the same source read the already-moved cached AST and reported
   // zero changes (same input, history-dependent output: an ADR 0006 violation).
   const plan = structuredClone(parsed.plan);
-  const input = resolvePlan(source);
+  const input = resolvePlan(source, { world });
   const { ir, levels } = input;
   if (!ir) {
     // No resolved geometry ⇒ no positions to reason about. Say so: a plan that does not
@@ -2318,7 +2326,7 @@ function repairPass(
   let checks = 0;
   function check(candidate: string) {
     checks++;
-    return repairErrors(candidate);
+    return repairErrors(candidate, world);
   }
   // A successful compile alone cannot detect that a call became a clause.
   // Compare against the edited clone, including on the baseline and replays.
@@ -2462,6 +2470,7 @@ function drawnByStatement(storeys: readonly { level?: number; ir: ResolvedPlan }
     for (const e of ir.elements) {
       if (e.kind !== "furniture") continue;
       const f = e as RFurniture;
+      if (f._file) continue;
       const k = instKey(f.span, f.category);
       const drawn = out.get(k);
       if (!drawn) out.set(k, { pieces: 1, levels: [level], repeated: false });
@@ -2696,6 +2705,7 @@ function repairStorey(
   const irFurniture = standing;
   const byStatement = new Map<string, RFurniture[]>();
   for (const rf of irFurniture) {
+    if (rf._file) continue;
     const k = instKey(rf.span, rf.category);
     const list = byStatement.get(k);
     if (list) list.push(rf);
@@ -2722,8 +2732,10 @@ function repairStorey(
   const pieces: Piece[] = [];
   const occupants: Occupant[] = [];
   irFurniture.forEach((rf, ord) => {
+    // Imported pieces remain obstacles. Their source offsets belong to a
+    // different file, even when they coincide with an editable statement.
     const k = instKey(rf.span, rf.category);
-    const site = siteOfKey.get(k);
+    const site = rf._file ? undefined : siteOfKey.get(k);
     const own = rf._instance !== undefined ? frames.get(rf._instance) : undefined;
     // Two components may each name a piece `b`: only the resolved id tells them apart.
     const pieceId = own ? rf.id : site?.id;
@@ -2735,18 +2747,19 @@ function repairStorey(
       id: rf.id,
       ref: rf.id,
       category: rf.category,
-      ...(rf.span ? { span: rf.span } : {}),
+      ...(rf.span && !rf._file ? { span: rf.span } : {}),
       rect: { x: rf.at.x, y: rf.at.y, w: rf.size.w, h: rf.size.h },
       rotate: rf.rotate ?? 0,
       ...(room ? { room } : {}),
     };
     // Every statement's ORIGINAL span, under both names a report can use for it: the
     // resolved id (a piece repair may not rewrite) and the statement id (one it can).
-    if (record && rf.span) {
+    if (record && rf.span && !rf._file) {
       book.set(spanKeyFor(rf.id), rf.span);
       if (pieceId !== undefined) book.set(spanKeyFor(pieceId), rf.span);
     }
     const blocked = ((): Blocked => {
+      if (rf._file) return "it is imported — adjust the placement in its own file";
       if (rf.room !== undefined && polyRoomIds.has(rf.room))
         return `its declared room "${rf.room}" is a polygon (\`room polygon …\`), whose floor is not a rectangle — repair has no containing push for that shape; move the piece by hand`;
       if (!site || ambiguousKeys.has(k))
