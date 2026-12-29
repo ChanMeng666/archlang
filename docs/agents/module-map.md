@@ -460,7 +460,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `fixture-schedule.ts` | The per-storey FIXTURE SCHEDULE. Read the three furniture facts that describe() reports, before drawing or measuring the sheet. No spatial search or clearance measurements. The step meter charges both scans, the expanded key lengths and… | charges the step meter |
 | `fixtures-catalog-facts.ts` | What the checks and the furnisher ask of the fixture catalogue. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `fixtures-catalog.ts` | Frozen fixture catalog — tacit architectural knowledge about furniture/fixtures as pure, deterministic data. Today it records which fixtures conventionally sit **against a wall** (plumbing fixtures and kitchen runs need a wall behind them… | none |
-| `format.ts` | `arch fmt` — a deterministic, comment-preserving source formatter. | none |
+| `format.ts` | `arch fmt` — a deterministic, comment-preserving source formatter. | charges the step meter |
 | `frame-inverse.ts` | The inverse of an instance's frame, for `repair()`. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `frame.ts` | Instance frames — the rigid transform behind `place` (component v2). | none |
 | `furnish-table.ts` | The furnish table and the family reading of a held piece, shared by `src/furnish.ts` (the `finish` stage that writes the pieces) and the `W_ROOM_MISSING_DEFINING` lint rule (`src/lint/rules/room-contents.ts`, which reads the piece that… | none |
