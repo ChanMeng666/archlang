@@ -30,6 +30,8 @@
 
 **量具与声明。** 之后按[向 Rattle 学](v3.md#borrow-rattle)取 [AF115](cards.md#af115)、[AF126](cards.md#af126)、[AF124](cards.md#af124)，三张互不依赖，都不改产品行为。见[差距与不借的部分](design/borrow-rattle.md)。
 
+[外联续排 RM9.718–721](v3.md#social)，722 停放。
+
 **协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。
 
 **核心车道（云端）**　先看开着的 PR。依次：上表各卡 → 问所有者 [RM-D335](rulings.md#rm-d335) 第三项（带翼的图能否公开）。已到期：growth 需求读数、测量、插件申诉。评审余项见 v3 的分组表。`spec.llm.md` 余量很小，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。AF43 第 4 步等审核。原归所有者的小事已定，见各卡“已定”行。RM9.94 (1)、RM9.109 (3) 另余。
