@@ -38,7 +38,8 @@ const BASELINE: [digest: string, row: string][] = WHOLE.digestFirst([
   "examples/two-storey.arch",
   ["component on after a door", "55527fbbf22a6cb16145ee00c347c02202c098c4d60b91f3ca3609b76e7d1506"],
   ["bindings on and landing after a door", "a63ec8c5626fb385461943c575d2408bfabe924bf11a17424919b75de2435fcb"],
-  ["door beside a turning stair", "6a21f476963b16b9b9dd161ff40ebbac45297c66f1d7ae31296a129c3e612821"],
+  // RM9.755. The walk cannot jump the landing. (was 6a21f476963b16b9b9dd161ff40ebbac45297c66f1d7ae31296a129c3e612821)
+  ["door beside a turning stair", "c7db2b2bc3fd274c183574a34b7dc0f2c03c1d070ac3517da547f22f72d5d685"],
 ]);
 
 suite("`door … on <stair>.landing`: the byte-identity law", () => {

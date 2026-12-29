@@ -10,7 +10,12 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.667 on 7a343bc31, original 357 plans: 38 rows round deducted stamps once. Two overlap messages quote a changed stamp. Substituting the prior text restores every digest. Steps unchanged.
+ * Taken: RM9.755 on b5e5622b86ff68c70b48c04ebcbeac2b046515c3. Original 357 inputs. The walk starts on the first free floor.
+ * 2026-10-26-rerun-armA/6-clinic.arch. The waiting room walk starts beside the sofa.
+ * Previous digest f283676bfb16dfba72a553d58ea3dd99cad5a4eff2d5a65a28a60f157e47afd0.
+ * 2026-10-27-rerun-arm2/6-clinic.arch. The desk and sofa block the front, so the walk uses the rear.
+ * Previous digest 5175998740fbf9d9e9f7a34610288818b42de00660a4768e3cc3a419c713f3eb.
+ * Before that: RM9.667 on 7a343bc31, original 357 plans: 38 rows round deducted stamps once. Two overlap messages quote a changed stamp. Substituting the prior text restores every digest. Steps unchanged.
  * Before that: RM9.651 on 1474ba151, original 357 plans: half-up rounding from measured mm² changes net room figures in five inputs and their printed sums. No evaluation steps change.
  * Before that: INT-4 on 56546c60a with 65fe2c6c1. The bed-head warning and the stair void fix (six townhouses) or window warning span (one house) combine with unchanged step counts.
  * Before that: RM9.347 on 602a73bee with the second review changes. Only test/plans/plan-soundness/repro/family-apartment.arch moves (was a75b03d2de52e5bd2cef2780a76b9fa15992595e19ad721fc1dc4054ad3d2893).
@@ -2003,7 +2008,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armA/6-clinic.arch",
-    "f283676bfb16dfba72a553d58ea3dd99cad5a4eff2d5a65a28a60f157e47afd0",
+    "b1a1264d6c36cfdd923769d7ac9fa7cd7e33a67210d4160a1ee426f9b91ee8a4",
     1936,
   ],
   [
@@ -2160,7 +2165,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm2/6-clinic.arch",
-    "5175998740fbf9d9e9f7a34610288818b42de00660a4768e3cc3a419c713f3eb",
+    "455765d5f07137a01d2ecd75abaf27037ec550a2c859fa94a25bdf4beb0c34ba",
     2033,
   ],
   [
