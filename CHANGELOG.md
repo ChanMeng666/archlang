@@ -101,6 +101,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a room drawn with two semicircles.
 - The wall reference and quantity definitions now explain that `close` adds a return
   only on walls with at least three points.
+- In multi-file plans, duplicate IDs, room overlaps, missing furniture rooms,
+  clear-size errors and warnings on derived openings now point to the file
+  containing the statement. Imported errors keep their storey beside a root
+  `keep`. The CLI and `archlang3d` report a cycle at the import back to the
+  entry file, even through another directory. A custom `World` can supply
+  `entry` and `isEntry(path)` to identify that file and its aliases. The
+  optional `ResolveCtx.file` names the module of the statement being resolved.
+- Overlapping dimensions use the order in which each file's first drawn
+  dimension appears, then written order within that file. Matching offsets
+  across modules no longer hide a furniture clearance suggestion or let a
+  stair redraw trade one opening's side-entry warning for another's.
+  `fix` counts a rewritten `while` loop once when another file has a loop
+  at the same position.
 
 ### Fixed
 
