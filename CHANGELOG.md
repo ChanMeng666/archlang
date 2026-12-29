@@ -48,6 +48,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   spend the steps needed to report the roof error.
 - `dims auto walls` now includes the corner wall's thickness when the facade ends
   short of that wall's centreline but still reaches its inner face (#2607).
+- In the repository only: the hosted MCP workflow warns when it cannot identify the last
+  successful upload. When it skips an older commit, it reports the last recorded upload
+  without claiming that version is still live.
+- In the repository only: the digest preview tests reuse the same test file selection.
+  The test timeout check now reads shorthand properties, quoted keys and assignments
+  such as `options.timeout = ms`.
 - `W_ROOM_NOT_ENCLOSED` now counts only the parts of a straight bathroom or WC edge
   inside a curved wall. A shallow arc can cover the whole edge. A thick wall counts
   at its inside face, including at a joined corner or on a concentric curve.
@@ -59,6 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The intent guide shows how the bounded search can miss a better room assignment and
   report fewer satisfied checks than version 1.82.0 for the same failing brief.
+- In the repository only: the embedded drawing loads less JavaScript by sharing the grammar
+  and fixture tables and loading the full element and dependency details with reports.
 
 ### Added
 
