@@ -65,6 +65,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+### Fixed
+
+- A cabinet across an entrance can now stop the walk. A clear path beside it still
+  lets the walk start. For blocked rooms, the reported width accounts for the doors
+  on the route. A gap that only a point can cross on the grid no longer reads as sealed.
+- A courtyard gate onto exposed water no longer counts as an exit. Upstairs, an opening
+  onto an isolated balcony no longer takes the place of a stair as the way in.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
