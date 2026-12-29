@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import MarkdownIt from "markdown-it";
 import { compile } from "../dist/index.js";
-import { renderArchFence } from "../packages/markdown/dist/index.js";
+import { archMarkdownIt, remarkArch, renderArchFence } from "../packages/markdown/dist/index.js";
 import { documentAt, offline } from "./browser.mjs";
-import { cases, log } from "./cases.mjs";
+import { cases, fence, log } from "./cases.mjs";
 
 const { A, B, H, D, L, P } = cases;
 const css = readFileSync("docs-site/embed.md", "utf8").split("```css\n")[1].split("```")[0];
@@ -50,6 +51,35 @@ await offline(async (open) => {
     );
     if (key === "A static") log("A static AX", await off.locator("body").ariaSnapshot());
   }
+  // A single page may consist of one Markdown document or separately compiled sections.
+  const options = { compile: (source) => compile(source, { accessible: true }) };
+  const md = new MarkdownIt().use(archMarkdownIt, options);
+  const env = {};
+  function remark(...sources) {
+    const tree = { type: "root", children: sources.map((value) => ({ type: "code", lang: "arch", value })) };
+    remarkArch(options)(tree);
+    return tree.children.map((c) => c.value).join("");
+  }
+  for (const [key, fragment] of [
+    ["md one", md.render(fence(H) + fence(B))],
+    ["md split", md.render(fence(H)) + md.render(fence(B))],
+    ["md shared env", md.render(fence(H), env) + md.render(fence(B), env)],
+    ["remark one", remark(H, B)],
+    ["remark split", remark(H) + remark(B)],
+  ]) {
+    await documentAt(off, style + fragment);
+    const second = off.locator("svg").nth(1);
+    const result = await second.evaluate((svg) => {
+      const id = svg.getAttribute("aria-labelledby").split(" ")[0];
+      return {
+        id,
+        own: svg.querySelector("title").textContent,
+        resolves: document.getElementById(id)?.textContent,
+        count: document.querySelectorAll("#" + id).length,
+      };
+    });
+    log(key, { ...result, ax: (await second.ariaSnapshot()).slice(0, 55) });
+  }
   const page = await open();
   await page.route("http://127.0.0.1/absent.arch", (r) => r.fulfill({ status: 404, body: "" }));
   const pair = inline(H, "credit") + inline(H, 'theme="blueprint"');
@@ -92,8 +122,14 @@ await offline(async (open) => {
   log("elements", results);
   assert.equal(results[2].title, "B & <أ> שלום");
   log("B AX", await items.nth(2).ariaSnapshot());
-  const component = (v) => ((v / 255 + 0.055) / 1.055) ** 2.4;
-  log("H contrast on #121212", ((component(107) + 0.05) / (component(18) + 0.05)).toFixed(3));
+  const grey = (rgb) => {
+    const channels = rgb.match(/\d+/g).map(Number);
+    assert.equal(new Set(channels).size, 1);
+    const linear = channels[0] / 255;
+    return linear <= 0.04045 ? linear / 12.92 : ((linear + 0.055) / 1.055) ** 2.4;
+  };
+  const bg = await page.locator("body").evaluate((body) => getComputedStyle(body).backgroundColor);
+  log("H contrast on #121212", ((grey(results[0].color) + 0.05) / (grey(bg) + 0.05)).toFixed(3));
   log(
     "A to D",
     await items.first().evaluate(

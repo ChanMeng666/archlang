@@ -46,4 +46,17 @@ for (const meta of ["level=2", 'title="A static view" level=2', 'level="2 " leve
     remark: node.alt ?? node.type,
   });
 }
+const hooked = new MarkdownIt().use(archMarkdownIt, {
+  compile,
+  render(_fence, context) {
+    log("L hook", { level: context.level });
+    return context.rendered();
+  },
+});
+for (const info of ['level="2" level=1', 'level="2 " level=1']) hooked.render(fence(L, info));
+try {
+  new MarkdownIt().use(archMarkdownIt, { compile, onError: "throw" }).render(fence(L, "level=9"), { path: "local.md" });
+} catch (error) {
+  log("L strict", { name: error.name, message: error.message });
+}
 log("A", { inlineTitle: doc(md.render(fence(A))).querySelector("title")?.textContent ?? null });

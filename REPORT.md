@@ -6,7 +6,15 @@ Baseline `f405442b7e857c0c6115d27964a78286b5cf5f1a`. Linux, Node 24.22.3, npm 11
 
 I compared symptoms with [the roadmap cards](docs/plans/product-roadmap/cards.md) before ranking them. An implementation card alone does not cover a new failure. The entries below group the same failure across hosts. P1 means silent loss or substitution of an output, P2 a broken workflow or wrong content, P3 a narrower presentation or diagnostic error.
 
-**51 distinct inputs, 14 affected** (A, H, U, Q, C, L, B, P, N, T1048577, D, M, T65536, W). **14 findings** (1 P1, 8 P2, 5 P3). Count each key in the source table once, including deliberately invalid sources. A repeated placement, alternate host or second level does not add a plan. Only confirmed issues count.
+**51 distinct inputs, 14 affected** (A, H, U, Q, C, L, B, P, N, T1048577, D, M, T65536, W). **16 findings** (1 P1, 9 P2, 6 P3). Count each key in the source table once, including deliberately invalid sources. A repeated placement, alternate host or second level does not add a plan. Only confirmed issues count.
+
+The highest-impact case is A1. A successful job can publish one floor in place of a different plan. The ID collision in M5 requires separately rendered fragments. A single Markdown document and separate web component shadow roots passed the isolation checks.
+
+| Severity | Findings and affected input keys |
+| --- | --- |
+| P1 | A1 (A, L) |
+| P2 | W1 (D, M, T65536), W2 (W), S1 (T1048577), A2 (A, H), A3 (A), M1 (U), M2 (Q), M5 (H, B), E1 (A) |
+| P3 | S2 (N), S3 (A), E2 (H), M4 (P, L, B), M3 (C), M6 (L) |
 
 ## Replay
 
@@ -147,11 +155,25 @@ Q {"core":"A\" B","alt":"A\\"}
 
 The [Docusaurus recipe](packages/markdown/README.md#docusaurus-remark-mdx) promises “the plan's name its alt text.” Decoding the escaped quote gives four characters `A" B`, also the core SVG title. Only two characters survive in the alt text. [remark.ts](packages/markdown/src/remark.ts) `planName` stops at the first quote after the opening delimiter. `convert` uses that capture directly. No duplicate found in EMB.2, RM9.416 or RM9.550.
 
+### P2 · M5 · Joining Markdown fragments gives the second drawing the first drawing's name
+
+Run `node report/element.mjs` with H followed by B and the compiler's `accessible: true` option. Join two calls to `md.render` without a shared environment, or concatenate two transformed remark trees. This is a host integration problem. The same inputs in a single document work.
+
+| Output for the second drawing | Title ID | Matches on page | Accessible name begins with |
+| --- | --- | ---: | --- |
+| One document, either plugin | `arch-2-arch-title` | 1 | `B & <أ> שלום` |
+| Separate fragments, either plugin | `arch-1-arch-title` | 2 | `H "H" — a 1-room floor plan` |
+| Separate markdown-it calls with one shared env | `arch-2-arch-title` | 1 | `B & <أ> שלום` |
+
+The second SVG still contains `<title>` text `B & <أ> שלום`. In Chromium both its resolved ID and its accessibility snapshot point to H. [The plugin options](packages/markdown/README.md#options) say the index is “its place on the page”. Two separately built drawings on one final page still need two distinct title IDs, as the [core reference](docs/language-reference.md#compilation-result) explains.
+
+[markdown-it.ts](packages/markdown/src/markdown-it.ts) `nextIndex` counts by env identity. [remark.ts](packages/markdown/src/remark.ts) `remarkArch` initializes `count: 0` per tree. [render.ts](packages/markdown/src/render.ts) `scoped` reuses the default prefix. The host needs a distinct `idPrefix` per fragment or a shared counter. This boundary is missing from the recipes. No duplicate found in EMB.2, RM9.397 or RM9.416.
+
 ### P2 · E1 · The documented no-script fallback stays blank for the recommended markup
 
 Run `node report/element.mjs` with A inside `<arch-plan><script type="text/plain">…</script></arch-plan>` and the CSS from [the embed guide](docs-site/embed.md#the-arch-plan-element). Chromium with JavaScript disabled returned `{"visibility":"visible","width":0,"height":17,"text":""}` after 3.25 seconds. Bare text and the plugin's `pre` both displayed all of A.
 
-The guide says “The animation shows the text again after three seconds” immediately after recommending a plain-text script to preserve special characters. Making the parent visible leaves the child script undisplayed. The recipe needs readable fallback text or an explicit limitation. This is a documentation issue in `arch-plan-reveal` and the inline example. [ArchPlanElement.connectedCallback](packages/web-component/src/arch-plan.ts) cannot supply fallback content before registration. No duplicate found. EMB.4 covers credit and the docs reference-page fallback concerns a different host.
+The guide says “The animation shows the text again after three seconds” immediately after recommending a plain-text script to preserve special characters. Making the parent visible leaves the child script undisplayed. The recipe needs readable fallback text or an explicit limitation. This is a documentation issue in `arch-plan-reveal` and the inline example. [ArchPlanElement.connectedCallback](packages/web-component/src/arch-plan.ts) cannot supply fallback content before registration. No duplicate found. EMB.4 covers credit. The dropped RM9.267 concerns static drawings on the reference page.
 
 ### P3 · S2 · The playground drops a leading BOM during a round trip
 
@@ -200,19 +222,29 @@ C {"core":[2,1],"remark":"E_PARSE 1:12 Unexpected character \"?\""}
 
 The first line has ten characters and one CR. The question mark starts line 2, column 1 under the [core line rule](src/diagnostics.ts) “In a CR-only file, CR ends a line.” The [plugin options](packages/markdown/README.md#options) promise diagnostics “as `<arch-plan>` lists them”. [render.ts](packages/markdown/src/render.ts) `lineCol` splits only at LF in `formatDiagnostics`. This applies when the host preserves CR. No duplicate found. RM9.664a concerns editor formatting and preview selection.
 
-## Controls and open questions
+### P3 · M6 · A quoted level loses its entire value at the markdown-it hook
+
+Run `node report/markdown.mjs` with L. The hook returned `{"level":"2"}` for `level="2" level=1` and `{"level":""}` for `level="2 " level=1`. The latter also displayed `error level="" is not a storey of this plan (its levels are 1, 2)`.
+
+[The render option](packages/markdown/README.md#options) says “Apart from removing surrounding quotes, the hook receives the author's text without validation.” The first quoted value consists of a 2 and a space. Its expected length is two, even if the renderer rejects it as a storey. [render.ts](packages/markdown/src/render.ts) `splitInfo` tokenizes by whitespace and `levelOf` drops quoted text containing whitespace. [markdown-it.ts](packages/markdown/src/markdown-it.ts) `archMarkdownIt` exposes that result through `context.level`. No duplicate found. RM9.550 and RM9.566 concern storey selection.
+
+## Controls
 
 - The Worker image pass used the 48 cases up to 65,537 bytes. `GET totals {"200":43,"413":1,"422":4}`. All 43 successes matched the local compiler's SVG byte for byte. T65537 gave `E_INPUT_TOO_LARGE`, and C, C2, D and N gave `E_PARSE`. A pinned B returned 200, HEAD returned zero body bytes, a matching validator gave 304, a malformed token and the non-URL alphabet from S3 both gave 400, and a missing DXF storey gave 404.
-- Inside the MCP viewer, the source panel preserved all 65,536 bytes of T65536. L displayed High when given level 2. With a dark system preference the viewer stayed white. B with `accessible: true` retained its mixed-script title and label in the accessible name. With scripts off the viewer displayed both “Waiting for a compile result.” and “This viewer needs JavaScript. The compile result's text carries the same drawing and diagnostics.” The second sentence explains the limitation. Whether to hide the waiting line is a presentation question.
-
+- Inside the MCP viewer, the source panel preserved all 65,536 bytes of T65536. L displayed High when given level 2. With a dark system preference the viewer stayed white. B with `accessible: true` retained its mixed-script title and label in the accessible name. With scripts off the viewer displayed both “Waiting for a compile result.” and “This viewer needs JavaScript. The compile result's text carries the same drawing and diagnostics.” The second sentence explains the limitation.
 - The codec sweep returned `{"seed":29,"distinct":51,"valid":47,"mismatches":["N","T1048577"]}` on canonical round trips. Mismatches include deliberate size refusals. C, C2, D and N exercise diagnostics. Node read Chromium's compressed output for every source within the 1 MiB cap. T65536 passed the storage decoder and T65537 gave `source_too_large`. The raw legacy form is uncompressed and explicitly has no inflation check. L retained `level=2` and `3d` and dropped `edit`.
-
 - Two H elements, default and blueprint, each resolved `poche` and both name references in their own shadow root. B preserved the exact UTF-8 label and name in the DOM and Chromium accessibility snapshot. This does not establish visual bidirectional ordering on every font stack. D, L at level 9 and an intercepted HTTP 404 all gave `role="alert"`. D said `E_PARSE 1:12 Unexpected character "?"` and the 404 said `arch-plan: could not fetch /absent.arch (HTTP 404)`.
-- A rendered as static Markdown had no title. Its snapshot was `- img: 6.0 m² N 0 0.5 m`. The [core reference](docs/language-reference.md#compilation-result) explicitly makes accessible metadata opt-in. No plugin guarantee found for default HTML.
-- Timing question, excluded. After assigning D to the text of an element showing A, immediately awaiting `updateComplete` still returned title A. The next `render` event correctly reported D's parse error. The getter in [arch-plan.ts](packages/web-component/src/arch-plan.ts) covers the latest scheduled update, and the mutation observer may still be waiting to schedule one.
-
 - For C the compile step exited 2 with `::error file=bad.arch,line=2,col=1,title=E_PARSE::Unexpected character "?"`. For C2 the render step with `error-svg` enabled exited 0 with `0 block(s) rendered, 1 failed across 1 file(s).`
-- Both storey snippets lack a level parameter. The [playground selector](playground/src/levels.ts) defaults to the lowest storey. The recipe promises the same plan, leaving the initial storey unspecified. Excluded from findings.
-
 - H twice in one Markdown render with accessible output gave `arch-1-arch-title`, `arch-1-arch-desc`, `arch-1-poche` and the corresponding three `arch-2-` IDs. Each resolves inside its own SVG. L with `level=2` drew High and gave alt `L, level 2`. Missing `level=3` listed 1 and 2.
-- Unconfirmed as a contract violation. With L and `title="A static view" level=2` both plugins leave code. With `level="2 " level=1` the error quotes an empty level. The documented examples do not establish which quoted metadata with whitespace is supported. These are excluded from the count.
+- With L at level 9 and `onError: "throw"`, the strict mode control gave `ArchFenceError` and named `local.md`.
+
+## Unconfirmed issues, excluded from the totals
+
+These are reproducible observations with an unresolved expectation. No matching failure was found on the roadmap.
+
+| Probe | Observation and reason for exclusion |
+| --- | --- |
+| `node report/element.mjs` and `node report/local-viewer.mjs`, A | Static Markdown and the default MCP viewer gave `- img: 6.0 m² N 0 0.5 m` with no plan name. The [core reference](docs/language-reference.md#compilation-result) makes accessible metadata opt-in. Neither host clearly promises a default name. Related to EMB.2 and EMB.8. |
+| `node report/element.mjs`, A then D | Immediately after assigning D to `textContent`, `await el.updateComplete` still gave title A. The next `render` event reported D's error. The getter in [arch-plan.ts](packages/web-component/src/arch-plan.ts) covers the latest scheduled update. The mutation observer can still be waiting to schedule one. The guide gives no timing contract for this sequence. |
+| `node report/actions.mjs`, L | Both floor snippets have `"level":null`. [selectPage](playground/src/levels.ts) defaults to the lowest storey. [The recipe](actions/compile/README.md#put-the-plan-in-your-readme) promises the same plan, leaving the initial storey unspecified. RM9.352 concerns the playground's own links. |
+| `node report/markdown.mjs`, L | `title="A static view" level=2` left code in both plugins. [takesFence](packages/markdown/src/render.ts) treats the isolated word `static` as a flag. The [README](packages/markdown/README.md) does not define a title grammar for that flag. Related to EMB.2 and RM9.550. |
