@@ -300,29 +300,359 @@ for (let turn = 0; turn < 4; turn++)
     }
   }
 
+// Fixed LCG for dimensions. All generated polygons have an independent rectangle decomposition.
+let state = 26;
+function next(n) {
+  state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+  return Math.floor((state * n) / 4294967296);
+}
+const materials = {
+  lawn: "grass",
+  planting: "planting",
+  paving: "paving",
+  deck: "deck",
+  gravel: "gravel",
+  water: "water",
+  driveway: "tarmac",
+  patio: "paving",
+  balcony: null,
+  sand: "sand",
+  soil: "soil",
+};
+const layerNames = { lawn: "L-PLNT", planting: "L-PLNT", soil: "L-PLNT", balcony: "A-FLOR-BALC" };
+const atLabel = (svg, value, contains) => {
+  const [x, y] = textAt(svg, value);
+  return contains(x, y);
+};
+const ringArea = (svg) => {
+  const pts = svg
+    .split("</defs>")[1]
+    .match(/<polygon points="([^"]+)"/)[1]
+    .split(" ")
+    .map((p) => p.split(",").map(Number));
+  return (
+    Math.abs(
+      pts.reduce((s, [x, y], i) => {
+        const [u, v] = pts[(i + 1) % pts.length];
+        return s + x * v - y * u;
+      }, 0),
+    ) / 2
+  );
+};
+for (const [kind, material] of Object.entries(materials))
+  for (let i = 0; i < 12; i++) {
+    const w = 3000 + next(4001),
+      h = 3000 + next(4001);
+    const a = 1200 + next(900),
+      b = 1200 + next(900);
+    const notch = kind !== "balcony" && i % 3;
+    const verts = [
+      [0, 0],
+      [w, 0],
+      [w, b],
+      [a, b],
+      [a, h],
+      [0, h],
+    ];
+    const shape = notch
+      ? "polygon " + (i % 3 === 1 ? verts : verts.reverse()).map((p) => "(" + p + ")").join(" ")
+      : "at (0,0) size " + w + "x" + h;
+    const inside = (x, y) => x > 0 && y > 0 && x < w && y < h && (!notch || x < a || y < b);
+    const mm = w * h - (notch ? (w - a) * (h - b) : 0);
+    const sq = Math.floor((mm + 5000) / 10000) / 100;
+    const stamp = (Math.floor((mm + 50000) / 100000) / 10).toFixed(1) + " m²";
+    const refs = material ? [material, material] : [];
+    add(
+      "area-" + kind + "-" + i,
+      plan("schedule outdoor\nlegend\noutdoor " + kind + " " + shape + ' label "A"'),
+      (d, svg) => {
+        const txt = labels(svg);
+        const pat = [...svg.matchAll(/fill="url\(#hatch-([a-z]+)\)"/g)].map((m) => m[1]);
+        const defs = [...svg.matchAll(/<pattern id="hatch-([a-z]+)"/g)].map((m) => m[1]);
+        return [
+          ...areaRead(d, svg),
+          d.totals.floor_area_m2,
+          ringArea(svg),
+          atLabel(svg, "A", inside),
+          atLabel(svg, stamp, inside),
+          txt.includes("LEGEND") ? txt[txt.indexOf("LEGEND") + 1] : null,
+          pat,
+          defs,
+          svg.match(/<g id="([^"]+)"/)[1],
+        ];
+      },
+      [
+        sq,
+        sq,
+        sq,
+        sq.toFixed(2),
+        sq.toFixed(2),
+        stamp,
+        0,
+        mm,
+        true,
+        true,
+        material,
+        refs,
+        material ? [material] : [],
+        layerNames[kind] ?? "L-SITE",
+      ],
+    );
+  }
+
+add(
+  "parking",
+  plan(`schedule outdoor
+legend
+zone z "Bay" fill "#335577" { outdoor id=p paving at (0,0) size 2500x5000 }
+zone k "Lane" { outdoor driveway at (2500,0) size 3000x5000 label "B" }
+outdoor patio at (0,5000) size 2500x2500 label "C"
+outdoor lawn at (0,7500) size 2500x1000`),
+  (d, svg) => {
+    const a = labels(svg);
+    return [
+      d.outdoor.map((o) => o.area_m2),
+      d.totals.outdoor_area_m2,
+      d.totals.floor_area_m2,
+      d.schedule_outdoor.map((o) => [o.name, o.area_m2, o.zone ?? null]),
+      a.slice(a.indexOf("AREA (m²)") + 1, a.indexOf("N")),
+      (svg.match(/fill="#335577"/g) ?? []).length,
+    ];
+  },
+  [
+    [12.5, 15, 6.25, 2.5],
+    36.25,
+    0,
+    [
+      ["p", 12.5, "z"],
+      ["B", 15, "k"],
+      ["C", 6.25, null],
+    ],
+    [
+      "Bay",
+      "p",
+      "paving",
+      "12.50",
+      "SUBTOTAL",
+      "12.50",
+      "Lane",
+      "B",
+      "driveway",
+      "15.00",
+      "SUBTOTAL",
+      "15.00",
+      "(no zone)",
+      "C",
+      "patio",
+      "6.25",
+      "SUBTOTAL",
+      "6.25",
+      "TOTAL",
+      "33.75",
+      "LEGEND",
+      "grass",
+      "paving",
+      "tarmac",
+      "Bay",
+    ],
+    2,
+  ],
+);
+
+const square = "outdoor deck polygon (0,0) (3000,0) (3000,2000) (0,2000)";
+const bow = "polygon (0,0) (3000,0) arc (3000,2000) radius 1000 cw (0,2000)";
+for (const [k, body, code] of [
+  ["arc", "outdoor paving " + bow, "E_PARSE"],
+  ["hole", square + " hole (100,100) (1000,100) (1000,1000) (100,1000)", "E_PARSE"],
+  [
+    "retraced",
+    square + " (0,0) (100,100) (100,1000) (1000,1000) (1000,100) (100,100)",
+    "E_OUTDOOR_POLY_SELF_INTERSECT",
+  ],
+  ["fence-arc", "fence { (0,0) arc (2000,0) radius 1000 cw }", "E_FENCE_CURVED"],
+  ["parking", "outdoor parking at (0,0) size 2500x5000", "E_PARSE"],
+  ["gate", "fence { (0,0) (4000,0) }\ngate at (1000,0) width 1200", "E_PARSE"],
+  ["balcony-ring", square.replace("deck", "balcony"), "E_OUTDOOR_POLY_DEGENERATE"],
+])
+  add("reject-" + k, plan(body), (d) => d.diagnostics[0].code, code, null, true);
+
+add(
+  "bow",
+  plan("schedule outdoor\nroom " + bow + "\noutdoor id=a deck at (3000,0) size 1000x2000"),
+  (d, svg, codes) => [
+    d.totals.floor_area_m2,
+    d.totals.outdoor_area_m2,
+    d.schedule_outdoor[0].area_m2,
+    labels(svg).includes("2.00"),
+    svg.includes("A 1000 1000"),
+    codes.includes("W_OUTDOOR_OVERLAPS_ROOM"),
+  ],
+  [Math.round((6 + Math.PI / 2) * 100) / 100, 2, 2, true, true, true],
+);
+
+// Observations only. The documented curve approximation and visible-area label policy are discussed separately.
+for (const x of [8950, 8970, 9000])
+  add(
+    "chord-" + x,
+    plan("schedule outdoor\nroom circle at (0,0) radius 9000\noutdoor id=a deck at (" + x + ",500) size 1000x200"),
+    (d, _svg, codes) => [
+      d.totals.floor_area_m2,
+      d.schedule_outdoor[0].area_m2,
+      codes.includes("W_OUTDOOR_OVERLAPS_ROOM"),
+    ],
+    [Math.round(81 * Math.PI * 100) / 100, 0.2, x * x + 500 * 500 < 9000 * 9000],
+    "U1",
+  );
+add(
+  "island",
+  plan('outdoor lawn at (0,0) size 5000x5000 label "A"\noutdoor water at (500,500) size 4000x4000 label "B"'),
+  (d, svg) => [
+    d.totals.outdoor_area_m2,
+    ...["A", "B"].map((t) => atLabel(svg, t, (x, y) => x > 500 && x < 4500 && y > 500 && y < 4500)),
+  ],
+  [41, false, true],
+  "U2",
+);
+
+// Isolate the actual serialized glyph, undo the declared placement in SVG space, and
+// compare with its unturned reference. No product transform or fixture helper is used.
+const families = {
+  tree: [2400, 2400],
+  pine: [1700, 1700],
+  shrub: [800, 800],
+  plant: [700, 700],
+  hedge: [3000, 600],
+  bamboo: [2200, 600],
+  flower_bed: [1800, 800],
+  raised_bed: [2000, 900],
+  pool: [3400, 6000],
+  car: [1800, 4200],
+  bicycle: [600, 1800],
+  motorcycle: [850, 2200],
+  garden_gate: [1600, 900],
+};
+const glyphPlan = (cat, w, h, r, mirror) =>
+  plan(`legend all
+component A() { furniture ${cat} at (0,0) size ${w}x${h} label "Ignore" }
+place A() as a at (0,0) rotate ${r}${mirror ? " mirror " + mirror : ""}`);
+function canon(svg, w, h, r, flip) {
+  const group = svg.match(/<g id="A-FURN"[^>]*>([\s\S]*?)<\/g>/)[1];
+  const sx = flip === "x" ? -1 : 1,
+    sy = flip === "y" ? -1 : 1;
+  const n = Math.max(w, h);
+  const input = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 ${n + 100} ${n + 100}"><g transform="scale(${sx} ${sy}) rotate(${-r})">${group}</g></svg>`;
+  return new Resvg(input, { fitTo: { mode: "width", value: 320 } }).render().pixels;
+}
+function delta(a, b) {
+  let ink = 0,
+    diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    ink += a[i];
+    diff += Math.abs(a[i] - b[i]);
+  }
+  assert(ink > 0);
+  return diff / ink;
+}
+for (const [cat, [w, h]] of Object.entries(families)) {
+  const base = glyphPlan(cat, w, h, 0, "");
+  let reference;
+  for (const flip of ["", "x", "y"])
+    for (const r of [0, 90, 180, 270]) {
+      add(
+        "glyph-" + cat + "-" + r + (flip || "r"),
+        glyphPlan(cat, w, h, r, flip),
+        (d, svg) => {
+          reference ??= canon(compile(base).svg, w, h, 0, "");
+          const error = delta(reference, canon(svg, w, h, r, flip));
+          const text = labels(svg);
+          return [d.furniture[0].category, text.slice(0, 2), text.includes("Ignore"), error < 0.01 ? true : error];
+        },
+        [cat, ["LEGEND", cat], false, true],
+      );
+    }
+}
+
+for (const [name, points, expected] of [
+  ["two", "(0,0) (3000,4000) close", [true, 10000]],
+  ["split", "(0,0) (1500,2000) (3000,4000) close", [true, 10000]],
+  ["open", "(0,0) (3000,4000)", [false, 5000]],
+])
+  add(
+    "length-" + name,
+    plan("fence { " + points + " }"),
+    (d) => [d.fences[0].closed, d.fences[0].length_mm],
+    expected,
+    "F9",
+  );
+
+for (const style of ["picket", "panel", "post"]) {
+  add(
+    "corner-" + style,
+    plan("fence " + style + " { (0,0) (2000,0) (2000,3000) }"),
+    (d, _svg, _warnings, c) => {
+      const lines = c.scene.nodes.map((n) => n.prim).filter((p) => p.t === "line");
+      const joints = lines.filter(({ a, b }) => a.x + b.x === 4000 && a.y + b.y === 0);
+      const bisects = joints.every(({ a, b }) => Math.abs(a.x - b.x + a.y - b.y) < 1e-6);
+      return [d.fences[0].length_mm, joints.length, bisects];
+    },
+    [5000, 1, true],
+  );
+}
+for (const r of [0, 90, 180, 270])
+  for (const flip of ["", "x", "y"]) {
+    const body = `component A() {
+  fence { (0,0) (1200,0) }
+  fence { (2800,0) (4000,0) }
+  furniture garden_gate at (1200,0) size 1600x900
+}
+place A() as a at (0,0) rotate ${r}${flip ? " mirror " + flip : ""}`;
+    add(
+      "join-" + r + (flip || "r"),
+      plan(body),
+      (d, svg, _codes, c) => {
+        const lines = c.scene.nodes.filter((n) => n.layerName === "L-SITE").map((n) => n.prim);
+        const runs = lines.filter(({ a, b }) => Math.hypot(a.x - b.x, a.y - b.y) === 1200);
+        const pts = svg
+          .match(/<g id="A-FURN"[^>]*>\s*<polygon points="([^"]+)"/)[1]
+          .split(" ")
+          .map((p) => p.split(",").map(Number));
+        return [
+          d.fences.map((f) => f.length_mm),
+          runs.length,
+          pts.slice(0, 2).every(([x, y]) => runs.some(({ a, b }) => [a, b].some((q) => q.x === x && q.y === y))),
+        ];
+      },
+      [[1200, 1200], 2, true],
+    );
+  }
 const [arg, id] = process.argv.slice(2);
 if (arg === "--arch") {
   assert(cases.has(id), "No such plan " + id);
   process.stdout.write(cases.get(id).source);
 } else {
   const selected = arg ? [[arg, cases.get(arg)]] : [...cases];
-  const failures = {};
+  const failures = {},
+    observations = {};
+  let rendered = 0;
   for (const [name, entry] of selected) {
     assert(entry, "No such plan " + name);
     const { source, read, want, issue, rejected } = entry;
     const d = describe(source);
     const c = compile(source);
-    assert.equal(d.ok, !rejected, name + " " + JSON.stringify(d.diagnostics));
-    assert.equal(Boolean(c.svg), !rejected, name + " " + JSON.stringify(c.diagnostics));
+    if (c.svg) rendered++;
+    if (issue !== "F3") assert.equal(d.ok, !rejected, name + " " + JSON.stringify(d.diagnostics));
+    assert.equal(Boolean(c.svg), d.ok, name + " " + JSON.stringify(c.diagnostics));
     const warnings = lint(source).map((x) => x.code);
     const got = read(d, c.svg, warnings, c);
     const mismatch = !isDeepStrictEqual(got, want);
-    if (arg || mismatch) console.log(name, JSON.stringify(got), "expected", JSON.stringify(want));
+    if (arg || mismatch)
+      console.log(name, JSON.stringify(got), issue?.startsWith("U") ? "hypothesis" : "expected", JSON.stringify(want));
     if (mismatch) {
       assert(issue, "Unexpected control failure " + name);
-      failures[issue] = (failures[issue] ?? 0) + 1;
+      const log = issue.startsWith("U") ? observations : failures;
+      log[issue] = (log[issue] ?? 0) + 1;
     }
   }
   const count = Object.values(failures).reduce((a, b) => a + b, 0);
-  console.log(JSON.stringify({ plans: selected.length, affected: count, failures }));
+  console.log(JSON.stringify({ plans: selected.length, rendered, affected: count, failures, observations }));
 }

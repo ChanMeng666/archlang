@@ -2,15 +2,29 @@
 
 Base `origin/main` at `f405442b7e857c0c6115d27964a78286b5cf5f1a`. Node 24.22.3, npm 11.19.1. Only this report and its reproducer are changed.
 
-**318 distinct plans run, 26 affected, 8 confirmed defects.** Counts cover the reproducible corpus, including controls. Each unique source counts once across compile, describe, lint and CLI replays. Affected means a confirmed mismatch. These are targeted cases, so the fraction does not estimate prevalence.
+**637 distinct plans run, 27 affected, 9 confirmed findings.** Counts cover the reproducible corpus, including controls. Each unique source counts once across compile, describe, lint and CLI replays. Affected means a confirmed mismatch. These are targeted cases, so the fraction does not estimate prevalence.
+
+628 rendered and 9 were rejected. Eight refusals are negative controls. F3 accounts for the ninth. Two open questions below are excluded from the affected count.
 
 ## Deduplication
 
 Checked [product cards](docs/plans/product-roadmap/cards.md) at the base above before ranking. RM1.3e (lines 370–380) already delivered the barrier rule. Its remaining outdoor walk graph is separate from today's false entrance results. RM9.104 covers missing subtotal fields and deferred curved outdoor edges. RM9.138 covers grid tolerance on balcony rails. RM9.705, RM9.714 and RM9.715 already cover corner-window facing, table overflow and clipping at the sheet edge. RM9.722 concerns angled bays. None of these scope items is counted as a new defect.
 
+| Severity | Finding | Affected plans |
+| --- | --- | ---: |
+| P1 | F1 · Gate opens a fence across its swing | 15 |
+| P1 | F2 · Hidden water bypasses the minimum gap | 1 |
+| P1 | F6 · SVG paint order reverses water and hides a fence | 3 |
+| P2 | F3 · Triangular covers rejected | 1 |
+| P2 | F4 · Polygon loses an area rounding tie | 2 |
+| P2 | F5 · Remote wall suppresses balcony warning | 2 |
+| P3 | F7 · SVG bearing precision | 1 |
+| P3 | F8 · Label documentation differs from placement | 1 |
+| P3 | F9 · Two-point fence closure | 1 |
+
 ## Reproduction
 
-Run from the root. All geometry is synthetic, in mm. The script compares the built public APIs with independent expectations, prints mismatches and reports counts. An assertion failure means a broken setup or unexpected control. The single-case commands below print actual and expected data. To obtain any complete standalone `.arch`, use `node report/run.mjs --arch NAME`.
+Run from the root. All geometry is synthetic, in mm. The dimension generator starts at seed 26. All other cases are enumerated. The script compares the built public APIs with independent expectations, prints mismatches and reports counts. An assertion failure means a broken setup or unexpected control. The single-case commands below print actual and expected data. To obtain any complete standalone `.arch`, use `node report/run.mjs --arch NAME`.
 
 ```sh
 npm ci
@@ -21,7 +35,7 @@ node report/run.mjs --arch water-deck | npm run -s cli -- lint - --json
 node report/run.mjs --arch water-deck | npm run -s cli -- compile - --json
 ```
 
-P1 indicates a wrong access or measurement decision. P2 indicates a misleading drawing or diagnostic. P3 indicates a minor discrepancy. For F1–F2 the output tuple is `[access.edges[0].exterior, closedGround or null, access.entrances, has W_NO_ENTRANCE]`.
+P1 changes an entrance verdict or hides a physical barrier. P2 changes a normal measurement, acceptance or diagnostic. P3 covers precision, documentation or degenerate input. For F1–F2 the output tuple is `[access.edges[0].exterior, closedGround or null, access.entrances, has W_NO_ENTRANCE]`.
 
 ## P1 · F1 · A gate opens a fence anywhere in its swing
 
@@ -209,8 +223,62 @@ Actual `[6,1333.33,986.4,1000]` for m², text x, text y and recovered anchor y. 
 
 `src/elements/outdoor.ts` → `outdoorLabelAnchor` and `outdoor.render` call `src/geometry/polygon.ts` → `polygonLabelPoint`, which returns immediately when the centroid is inside. The label is on the correct surface. The mismatch is the documented placement rule. **Cards** · No duplicate. RM9.184 concerns cost and RM9.715 covers page clipping.
 
+## P3 · F9 · A two-point fence accepts close but skips its return length
+
+`node report/run.mjs length-two`
+
+```arch
+plan "P" {
+  units mm
+  fence { (0,0) (3000,4000) close }
+}
+```
+
+Actual `[true,5000]` for `closed` and `length_mm`. Expected `[true,10000]` under the documented sum if accepted. [Language reference, lines 4196–4197](docs/language-reference.md) says “`length_mm` is summed along the segments, plus the closing one when the run is `close`d”. The outbound leg is √(3000² + 4000²) = 5000 mm. The return to (0,0) is another 5000. Removing `close` gives `[false,5000]`. Inserting the collinear midpoint (1500,2000) leaves the path unchanged and gives `[true,10000]` (`length-split`).
+
+The grammar accepts two points and `fence.resolve` retains the flag. Both `fenceSegments` in `src/elements/fence.ts` and `summarizeStorey` in `src/describe.ts` (799) require more than two points to add the closing segment. This is a degenerate run, so the discrepancy is low priority. **Cards** · No match for closed fence length.
+
 ## Checks and controls
 
 - 216 window plans cross four quarter-turns, reflection in either local axis or neither, two hemispheres and nine bearings including the four ties and 405°. Each compares SVG rotation, window facing, street/back, equator, sunrise/sunset and orientation lint with the transformed top normal. Twelve glazed doors onto water block access while still supplying light. These are orientation heuristics, with no solar simulation.
 - Twelve placements verify two named balcony rails against both the reported sides and full-length scene lines. The deck steps must point outwards on the transformed side, cover 600 × 1500 mm outside the deck, and leave the slab and deck areas at 9 m² together. A closed 3–4–5 m panel fence must measure 12 m. All passed.
 - 36 placed `yard_gate` plans reproduce F1 at all 12 placements with the gate 600 mm inside. All on-line and 2 mm outside controls behaved as expected. Rotationally equivalent spellings are distinct input programs. The 15 F1 hits are one defect.
+- For each of the 11 materials or slab kinds, 12 cases compare a rectangle or L-shaped decomposition (both windings for the rings) with `outdoor[]`, both totals, `schedule_outdoor`, the SVG row, total and one-decimal stamp. A separate shoelace calculation reads back the SVG fill. Both label centers must be on the footprint. The script checks the CAD layer, pattern definition and references on the drawing and in the legend, including the plain balcony. All 132 passed.
+- `node report/run.mjs parking` checks two named zones plus loose ground. Bay 2.5 × 5 = 12.50 m², lane 3 × 5 = 15.00, patio 2.5² = 6.25. SVG subtotals match. The table totals 33.75. Unnamed lawn 2.5 × 1 brings the all-surface total to 36.25 and floor area stays zero. The legend has grass, paving once for both paving and patio, tarmac, and Bay with the same colour as its fill.
+- `node report/run.mjs bow` checks a 3 × 2 m room with a semicircle of radius 1 m and an outdoor deck covering the semicircle's 1 × 2 m bounding rectangle. Room = 6 + π/2 → 7.57 m², deck = 2.00 m², overlap = π/2, union = 8.00. The SVG draws true arcs, the deck keeps its full row and lint warns. [The schedule rule](docs/language-reference.md#sheet-tables--room-schedule--legend) counts overlapping surfaces whole. A four-sided courtyard and diagonal covers are tested in F3.
+- Syntax controls `reject-arc`, `reject-hole`, `reject-retraced`, `reject-fence-arc`, `reject-balcony-ring`, `reject-parking` and `reject-gate` all reject. A single outdoor polygon has one straight ring. It cannot express an arc or a separate hole. A retraced edge is refused. Parking is represented with ground, labels and vehicle fixtures. The gate fixture takes a footprint. The bare words do not add dedicated elements.
+- For 13 fixture categories × 12 placements, the script reads the actual SVG furniture group, undoes the declared transform with an independent SVG transform, and compares a 320 px RGBA rendering to the unturned glyph. All normalized absolute differences were below 1% of reference channel sum. This tolerance allows rasterization differences. It also checks `legend all` names and that the fixture label is suppressed. Cases include tree, pine, shrub, plant, hedge, bamboo, two bed types, pool, car, bicycle, motorcycle and garden gate.
+- Three right-angle fence tests found one bisector tick each for picket, panel and post. Twelve gate placements compare both SVG leaf ends with the two scene run ends across a 1600 mm break. All met.
+
+## Unconfirmed observations · excluded from defect counts
+
+### U1 · Overlap near the curved edge of a room
+
+`node report/run.mjs chord-8970`
+
+```arch
+plan "P" {
+  units mm
+  schedule outdoor
+  room circle at (0,0) radius 9000
+  outdoor id=a deck at (8970,500) size 1000x200
+}
+```
+
+Actual `[254.47,0.2,false]` for floor, schedule row and overlap warning. Exact geometry would give `true`. The circle reaches x = √(9000² − 700²) = 8972.74 even at the far end of the strip. Integrating √(9000² − y²) − 8970 from 500 to 700 gives 1958.26 mm² of overlap. The first 7.5° chord at y = 500 reaches only x = 9000 − 500 tan(3.75°) = 8967.23. x = 8950 warns and x = 9000 does not.
+
+[Analysis, lines 179–206](docs/analysis.md) explicitly allows chordal room-to-room overlap. [The outdoor warning](docs/error-codes.md#w_outdoor_overlaps_room) does not say if that tolerance carries over. `src/lint/rules/outdoor.ts` → `outdoorOverlapsRoom.check` consumes the polygon from `src/geometry/room-ring.ts` → `ringOfCircle`. No matching card found. Potential P3 if the approximation needs documenting.
+
+### U2 · A lawn's label sits on the pond above it
+
+`node report/run.mjs island`
+
+```arch
+plan "P" {
+  units mm
+  outdoor lawn at (0,0) size 5000x5000 label "A"
+  outdoor water at (500,500) size 4000x4000 label "B"
+}
+```
+
+Actual `[41,true,true]` for the sum and whether the A and B name anchors lie inside the pond. A is at (2500,2483), B at (1900,2483). The total correctly adds 25 + 16. The visible lawn is 25 − 16 = 9 m². A visible-surface rule would give `[41,false,true]`, with A on the 500 mm border, for example at (2500,250). The [outdoor label rule](docs/language-reference.md#the-label) specifies the surface ring but leaves occlusion open. `outdoorLabelAnchor` in `src/elements/outdoor.ts` uses the entire footprint. `src/label-placement.ts` skips the outdoor fill layers as obstacles. No duplicate found. Potential P2 if visible ownership is required. This occurs with the correct SVG ground order and is separate from F6.
