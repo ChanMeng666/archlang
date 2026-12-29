@@ -461,10 +461,27 @@ export function suggestResolved(source: string, { ir, levels, plan }: ReturnType
       const at = source.lastIndexOf("}", st.span.end - 1);
       if (at >= st.span.start) closes.set((st as LevelNode).level, at);
     }
+    // roofUnder reads both faces on this storey, then potentially every
+    // lower room and closed exterior ring. Count the lower floors once.
+    let below = 0;
     for (const l of levels) {
+      const ir = l.ir;
+      chargeSteps(ir.elements.length + ir.walls.length);
+      let rooms = 0;
+      let outdoors = 0;
+      for (const e of ir.elements) {
+        if (e.kind === "room") rooms += e.poly?.length ?? 4;
+        if (e.kind === "outdoor") outdoors += e.poly?.length ?? 4;
+      }
+      const roofReads = below ? below + 2 * (ir.elements.length + rooms) + outdoors : 0;
+      below += 1 + ir.elements.length + rooms + ir.walls.length;
+      for (const w of ir.walls) if (w.category === "exterior" && w.closed) below += 2 * w.points.length;
       const b = contexts?.get(l.level);
       const arrivals = b?.arrivalRooms ?? [];
-      const ontoRoof = (c: Pick<RDoor, "host" | "at">): boolean => ground?.roofUnder(l.level, c) != null;
+      const ontoRoof = (c: Pick<RDoor, "host" | "at">): boolean => {
+        chargeSteps(roofReads);
+        return ground?.roofUnder(l.level, c) != null;
+      };
       const view: StoreyView =
         b === undefined
           ? OUTSIDE
@@ -655,10 +672,9 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, le
   // The runs of a room's outside edge where a door would open onto ground closed off from the street
   // (RM1.3e), as blocked as a run furniture stands on. A door reaches half its width either way.
   const closedRuns = (room: RRoom, e: Edge, wall: RWall): Array<[number, number]> =>
-    closedAlongEdge(ground, roomBox(room), edgePoint(e, e.lo), edgePoint(e, e.hi), wall.thickness).map((r) => [
-      e.lo + r.from,
-      e.lo + r.to,
-    ]);
+    closedAlongEdge(ground, roomBox(room), edgePoint(e, e.lo), edgePoint(e, e.hi), wall.thickness, chargeSteps).map(
+      (r) => [e.lo + r.from, e.lo + r.to],
+    );
 
   const site = (room: RRoom, e: Edge, kind: "door" | "window", to: string | null = null) => {
     chargeSteps(wallSegs.length + hosts.length);
