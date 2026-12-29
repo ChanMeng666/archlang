@@ -5,6 +5,7 @@ import { keepResultsOf } from "../src/ir/side-table-reads.js";
 import { keepFacts } from "../src/analyze/keep-facts.js";
 import { resolvePlan } from "../src/resolve-full.js";
 import { indexProvenance } from "../src/analyze/placement-written.js";
+import { soilBands } from "../src/elements/wall-soil-band.js";
 import { link } from "../src/import.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { expect, it } from "vitest";
@@ -227,4 +228,27 @@ it("keeps first-seen alias order and charges a nested body once", () => {
     expect(ix.cost).toBe(1);
     expect([...ix.site(body[0]!.span, "lib")!.names]).toEqual(["inner", "alias"]);
   }
+});
+
+it("finishes soil rays at the last representable station", () => {
+  const base = resolvePlan(plan("wall exterior thickness 100 retaining right { (0,0) (1024,0) }")).ir!.walls[0]!;
+  const bands = (r: number) => {
+    const a = { x: r, y: r },
+      b = { x: 0, y: 0 };
+    return soilBands({
+      ...base,
+      thickness: r,
+      points: [a, b, { x: 1024, y: 0 }, { x: 512, y: 1.5 * r }],
+      arcs: [{ a, b, center: { x: r, y: 0 }, r, start: Math.PI / 2, sweep: Math.PI / 2 }],
+    });
+  };
+  const normal = bands(1);
+  expect(normal.map((b) => b.ring.length)).toEqual([8, 3]);
+  expect(normal[0]!.ring[1]!.y).toBe(0.5);
+  const thin = bands(1e-16);
+  expect(thin[1]!.ring.slice(0, 2)).toEqual([
+    { x: 0, y: 5e-17 },
+    { x: 1024, y: 5e-17 },
+  ]);
+  expect(thin.flatMap((b) => b.ring).every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))).toBe(true);
 });
