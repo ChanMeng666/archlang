@@ -64,6 +64,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - When a door, window or opening moves from a demolished wall to a standing wall,
   `archlang lint` no longer suggests a second `expect` on it or on the wall that takes it.
+- For a loop of open exterior walls, `E_ROOF_AMBIGUOUS` now tells you to add missing
+  wall ids before listing them on the roof. The compiler skips suggestions that would
+  spend the steps needed to report the roof error.
 
 ### Added
 
