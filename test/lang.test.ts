@@ -402,6 +402,14 @@ describe("string-interpolated labels (T2.8)", () => {
     }
   });
 
+  it("prints integer labels and str in plain digits from 10^21 up, with unsigned zero", () => {
+    for (const n of ["1000000000000000000000", "-12500000000000000000000", "1" + "0".repeat(308)]) {
+      const src = `plan "P" { let n=${n} room at (0,0) size 1mx1m label "{n} {str(n)} {-0} {str(-0)}" }`;
+      expect(compile(src).errors).toEqual([]);
+      expect(elements(src)[0].label).toBe(`${n} ${n} 0 0`);
+    }
+  });
+
   it("a plain label is unchanged (back-compat)", () => {
     expect(rooms(`room at (0,0) size 1000x1000 label "Kitchen"`)[0].label).toBe("Kitchen");
   });

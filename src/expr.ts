@@ -242,7 +242,7 @@ export function asStr(v: Value): string {
 /** Only scalars reach this point, including references inside an interpolated array. */
 function printScalar(v: Exclude<Value, { t: "arr" }>): string {
   // Scaling by 1000 can turn even a safe integer into a fraction on the way back.
-  if (v.t === "num") return Number.isInteger(v.v) ? fmt0(v.v) : fmt3(v.v);
+  if (v.t === "num") return Number.isInteger(v.v) ? plainDigits(v.v) : fmt3(v.v);
   if (v.t === "str") return v.v;
   return v.t === "bool" ? String(v.v) : "<function>";
 }
@@ -296,7 +296,7 @@ function printedLength(values: Value[]): number {
 }
 
 /** Deterministic number → string (trim to 3 dp, non-finite → "0"). */
-import { fmt0, fmt3, outOfRangeDiagnostic } from "./num-format.js";
+import { fmt3, outOfRangeDiagnostic, plainDigits } from "./num-format.js";
 
 /** Minimal token-stream the expression parser needs (satisfied by ParseCtx). */
 export interface ExprTokens {
