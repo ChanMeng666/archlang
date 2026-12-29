@@ -629,7 +629,8 @@ function expandScopeFrame(
       }
       case "assign": {
         const owner = scope.owner(stmt.name);
-        if (!owner || owner === ectx.modules.builtins) {
+        // Only the built-in scope has no parent.
+        if (!owner?.parent) {
           diag({
             severity: "error",
             message: `Cannot assign to undefined name "${stmt.name}" (declare it with "let" first)`,
