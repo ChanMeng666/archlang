@@ -5,7 +5,7 @@
  * the subdivision, so an ordinary embed does not load it.
  *
  * @budget Prepay the entry, wall and claim lists, each copied point and
- * comparison. The geometry helper meters its own walks on this same meter.
+ * comparison. The geometry helper charges its walks to the same step meter.
  */
 import type { Point, RoomNode } from "../ast.js";
 import type { Diagnostic, Span } from "../diagnostics.js";

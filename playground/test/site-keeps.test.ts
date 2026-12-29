@@ -162,7 +162,8 @@ suite("a compile job without the reader of the site keeps", () => {
     expect(await siteKeepsUrlFor(src)).toBe(SITE_KEEPS_URL);
     const out = runCompileJob(req(src));
     expect(out.errors).toEqual([]);
-    expect(out.svg).toBe(core.compile(src).svg);
+    expect(out.whole?.rooms).toMatchObject([{ id: "r", area_m2: 120, net_area_m2: 115.64 }]);
+    expect(out.svg).toBe(core.compile(src, { annotate: true }).svg);
   });
 
   it("with the reader loaded, the job's facts are describe()'s", async () => {

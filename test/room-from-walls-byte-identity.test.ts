@@ -4,9 +4,9 @@
  * that same law for all the example subdirectories without running the top
  * level twice. Measured on b92e0bc14 with the same world per example.
  */
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { corpusFiles, REPO_ROOT as ROOT } from "./helpers/corpus.js";
 import { expect, it } from "vitest";
 import { compile, describe as describePlan, lint } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
@@ -19,8 +19,6 @@ import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { NULL_WORLD, type World } from "../src/world.js";
 import { type LawApi, lawDigest } from "./helpers/law-digest.js";
 import { roomClearLawRows } from "./helpers/room-clear-law.js";
-
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const stepsOf = (src: string, world: World | undefined): number => {
   clearResolveCache();
@@ -87,9 +85,7 @@ it("covers the entire examples tree together with the clear-room law", () => {
   const rootRows = roomClearLawRows(ROOT)
     .map((r) => r.name)
     .filter((n) => n.startsWith("examples/"));
-  const paths = readdirSync(join(ROOT, "examples"), { recursive: true, encoding: "utf8" })
-    .filter((n) => n.endsWith(".arch"))
-    .map((n) => "examples/" + n.replaceAll("\\", "/"));
+  const paths = corpusFiles({ dirs: ["examples"] });
   expect([...rootRows, ...subdirectories.map(([name]) => name)].sort()).toEqual(paths.sort());
 });
 

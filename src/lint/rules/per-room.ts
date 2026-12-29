@@ -682,7 +682,7 @@ export const perRoomRules: LintRule = {
 
       // A wet room not fully walled in (a partition that stops short leaves it open).
       // A verified wall enclosure can close through a cap even where the
-      // finite axis falls short of the next centreline (#2613).
+      // finite axis falls short of the next centreline.
       if (isWetRoom(r) && !wallRoomSource.has(r)) {
         // A circle room is measured by angle against concentric arc walls (its `poly` is
         // only the tessellation, which an arc's chord never backs); a polygon room around
