@@ -110,31 +110,36 @@ function reading(n: number) {
 
 // The full-scan precharges for naming both sides of a missing boundary and testing
 // earlier rooms still determine where a budget cuts off. Pin those separately.
+// Each case adds just one row when the whole table runs.
 it.each([
-  [50, 8738, 19913],
-  [100, 19913, 48496],
-  [200, 48496, 134573],
-] as const)("doubling %i rooms keeps the old charges and bounds each read count", (n, before, after) => {
-  const a = reading(n);
-  const b = reading(2 * n);
-  expect([a.steps, b.steps]).toEqual([before, after]);
+  [50, 8738],
+  [100, 19913],
+  [200, 48496],
+  [400, 134573],
+] as const)("%i rooms keep the old charge and bound each read count", (n, expected) => {
+  const current = reading(n);
+  expect(current.steps).toBe(expected);
+  if (n === 50) return;
+  const previous = reading(n / 2);
   for (const k of Object.keys(reads) as (keyof typeof reads)[]) {
-    expect(b.counts[k], k).toBeLessThanOrEqual(2.3 * a.counts[k]);
+    expect(current.counts[k], k).toBeLessThanOrEqual(2.3 * previous.counts[k]);
   }
 });
 
 // Open-plan neighbours do not incur the missing-wall finding's conservative naming
 // charge. Here we can check the complete analysis tally against the same bound.
 const tallies = new Map<number, number>();
-it.each([50, 100, 200])("doubling %i living rooms also bounds the full analysis tally", (n) => {
-  const steps = (size: number) => {
-    const memo = tallies.get(size);
-    if (memo !== undefined) return memo;
-    const run = countAnalysisSteps(() => lint(sharedWall(size, 900, true)));
-    expect(run.value.map((d) => d.code)).toEqual(Array(size).fill("W_HABITABLE_NO_WINDOW"));
-    expect(run.steps).toBeGreaterThan(0);
-    tallies.set(size, run.steps);
-    return run.steps;
-  };
-  expect(steps(2 * n)).toBeLessThanOrEqual(2.3 * steps(n));
+function steps(n: number): number {
+  const memo = tallies.get(n);
+  if (memo !== undefined) return memo;
+  const run = countAnalysisSteps(() => lint(sharedWall(n, 900, true)));
+  expect(run.value.map((d) => d.code)).toEqual(Array(n).fill("W_HABITABLE_NO_WINDOW"));
+  expect(run.steps).toBeGreaterThan(0);
+  tallies.set(n, run.steps);
+  return run.steps;
+}
+
+it.each([50, 100, 200, 400])("%i living rooms also bound the full analysis tally", (n) => {
+  const current = steps(n);
+  if (n > 50) expect(current).toBeLessThanOrEqual(2.3 * steps(n / 2));
 });
