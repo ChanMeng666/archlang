@@ -136,6 +136,20 @@ suite("a compile job without the reader of the site keeps", () => {
     }
   });
 
+  it("loads the same reader for roof windows and checks joined faces", async () => {
+    const src = `plan "Wing" {
+      units mm
+      wall id=a exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+      wall id=b exterior thickness 200 { (2000,6000) (6000,6000) (6000,9000) (2000,9000) close }
+      roof overhang 200 wall a ridge x pitch 45 eaves 1000
+      roof overhang 200 wall b ridge y pitch 45 eaves 1000
+      roof_window at (3000,5000) width 800 length 1000
+    }`;
+    expect(await siteKeepsUrlFor(src)).toBe(SITE_KEEPS_URL);
+    expect(runCompileJob(req(src)).diagnostics.map((d) => d.code)).toContain("E_ROOF_WINDOW_FACE");
+    expect(runCompileJob(req(src.replace("(3000,5000)", "(1200,4500)"))).diagnostics).toEqual([]);
+  });
+
   it("with the reader loaded, the job's facts are describe()'s", async () => {
     // The page's own load: the chunk publishes the reader when it runs.
     await siteKeepsUrlFor(PLAN("keep site coverage max 40% hard"));

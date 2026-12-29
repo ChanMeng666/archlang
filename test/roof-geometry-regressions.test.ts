@@ -1,6 +1,8 @@
 /** RM9.749. All dimensions in mm. The expected heights come from the written wall and pitch data. */
 import { expect, it } from "vitest";
-import { resolvePlan } from "../src/index.js";
+import { checkRoofWindows } from "../src/analyze/roof-valleys.js";
+import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
+import { makeVirtualWorld, resolvePlan } from "../src/index.js";
 import { TURNS, turnedPlan } from "./helpers/turned-plan.js";
 
 const errors = (src: string) =>
@@ -111,4 +113,67 @@ it("requires positive clear spans between inner faces for both closed and listed
       }
     }
   }
+});
+
+const wing = `plan "Wing" {
+  units mm
+  wall id=a exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+  wall id=b exterior thickness 200 { (2000,6000) (6000,6000) (6000,9000) (2000,9000) close }
+  roof overhang 200 wall a ridge x pitch 45 eaves 1000
+  roof overhang 200 wall b ridge y pitch 45 eaves 1000
+  roof_window at (3000,5000) width 800 length 1000
+}`;
+
+it("refuses crossing either joined valley and the ridge extension, but accepts exact contact", () => {
+  for (const [, turn] of TURNS) {
+    const at = (x: number, y: number) => turnedPlan(wing.replace("(3000,5000)", `(${x},${y})`), turn);
+    for (const x of [3000, 4000, 5000]) expect(errors(at(x, 5000))).toEqual(["E_ROOF_WINDOW_FACE"]);
+    expect(errors(at(1200, 4500))).toEqual([]);
+    // The left valley is x+y=8000. Projected half-length 300; half-width 400.
+    const near = (x: number) => at(x, 5000).replace("length 1000", "length 848.528137424");
+    expect(errors(near(2300))).toEqual([]);
+    expect(errors(near(2301))).toEqual(["E_ROOF_WINDOW_FACE"]);
+    // The infinite valley line runs past the apex; the finite seam does not.
+    expect(errors(at(4700, 3400))).toEqual([]);
+  }
+});
+
+it("checks the final storey across placements and leaves a separate storey alone", () => {
+  const [, a, b, main, other, window] = wing.split("\n").slice(1);
+  const placed = `plan "Wing" {
+    units mm
+    import "bay.arch" as bay
+    ${a}
+    ${main}
+    ${window}
+    place bay() as side at (0,0)
+    place bay() as second at (20000,0)
+  }`;
+  const world = makeVirtualWorld({ "bay.arch": `plan "Bay" {\n units mm\n ${b}\n ${other}\n}` });
+  expect(resolvePlan(placed, { world }).diagnostics.map((d) => d.code)).toEqual(["E_ROOF_WINDOW_FACE"]);
+  const levels = `plan "Wing" {
+    units mm
+    level 1 {
+      ${b}
+      ${other}
+    }
+    level 2 {
+      ${a}
+      ${main}
+      ${window}
+    }
+  }`;
+  expect(errors(levels)).toEqual([]);
+});
+
+it("charges the roof join to the active meter before testing a footprint", () => {
+  const ir = resolvePlan(wing.replace("(3000,5000)", "(1200,4500)")).ir!;
+  const check = () =>
+    checkRoofWindows(ir.elements, ir.walls, () => {
+      throw new Error("unexpected crossing");
+    });
+  const enough = withStepMeter(0, check);
+  expect(enough).not.toHaveProperty("signal");
+  expect(enough.used).toBeGreaterThan(2 * ir.elements.length + ir.walls.length);
+  expect(withStepMeter(MAX_EVAL_STEPS - enough.used + 1, check)).toHaveProperty("signal");
 });

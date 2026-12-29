@@ -128,6 +128,7 @@ import type { KeepNode } from "./ast.js";
 import { keepFormText } from "./statement-print-placed.js";
 import type {
   RInstance,
+  RRoofWindow,
   RWall,
   RRoom,
   ROutdoor,
@@ -2438,6 +2439,8 @@ function resolveBody(
   //    elements a statement derives (`ElementDef.yieldsElements`) follow it.
   const poisoned = new Set<ResolvedElement>();
   let expected: ExpectedWarning[] | undefined;
+  let windowInRoof: RRoofWindow | undefined;
+  let roofs = 0;
   const resolvedElements = entries
     .filter((e) => !dropped.has(e))
     .flatMap((e) => {
@@ -2448,6 +2451,8 @@ function resolveBody(
         expected.push({ element: el, prefix: e.node.expectation });
         prefixedElements.add(el);
       }
+      if (el.kind === "roof_window" && el.roof) windowInRoof ??= el;
+      if (el.kind === "roof" && el.surfaces && el.status !== "demolish") roofs++;
       const kids = def?.yieldsElements?.(el) ?? [];
       if (plugins && !plugins.children(def, el, e, kids, poisoned)) return [];
       return kids.length === 0 ? [el] : [el, ...kids];
@@ -2636,6 +2641,30 @@ function resolveBody(
   //     two sets: neither is part of the other's solid. The standing ones come first, since a demolished end
   //     may meet one as it is drawn. A crossing of the step budget names a wall.
   const siteBeforeCorners = currentStepSite();
+  // Only now do we know which roofs meet, including across placed groups. The paper probe
+  // measures extents only. Mark even an unavailable geometry reader in both memo keys.
+  if (windowInRoof && roofs > 1 && !extras.probe) {
+    elementSite(windowInRoof);
+    const reader = terrainReader(extras.siteReader);
+    const refuse = (w: RRoofWindow, why: string) => {
+      chargeSteps(DIAGNOSTIC_STEPS);
+      const e = entryOf.get(w);
+      diagnostics.push(
+        stampProvenance(
+          {
+            severity: "error",
+            code: "E_ROOF_WINDOW_FACE",
+            message: why,
+            span: w.span,
+          },
+          e?.frame,
+          e?.file,
+        ),
+      );
+    };
+    if (reader) reader.checkRoofWindows(elements, walls, refuse);
+    else refuse(windowInRoof, "Roof window checks did not load. Reload the page to try again.");
+  }
   for (const demolished of [false, true]) {
     const set = walls.filter((w) => (w.status === "demolish") === demolished);
     if (set.length > 0) elementSite(set[0]!);

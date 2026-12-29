@@ -7,7 +7,8 @@
  * (`src/lint/rules/opening-head.ts`), the drawn ridge (`src/overlays/headroom.ts`), the storeys above (`./carried-roof.ts`,
  * through {@link wingEnds} and {@link joinCarried}) and, through
  * {@link roofValleys}, a reader outside the core. `RRoof.surfaces` stays as it was declared: the record of a roof carried
- * onto the storey above, a roof window and `W_ROOF_CONFLICT` read the declared planes.
+ * onto the storey above and `W_ROOF_CONFLICT` read the declared planes. A roof window finds its host
+ * on those planes, then checks the joined valleys and ridges after placement.
  *
  * Which pairs (all of it, or the pair is read as declared):
  *  - two standing `roof overhang`s with planes, whose wall rings share more than 1 mm of centreline and no area;
@@ -47,7 +48,8 @@ import type { Point } from "../ast.js";
 import { faceOrder } from "../elements/roof.js";
 import { standingRoof } from "../elements/standing-roof.js";
 import { dormered, wayIn } from "../elements/roof-dormer-exterior.js";
-import { withStepMeter } from "../expr.js";
+import { insideFace } from "../elements/roof-window.js";
+import { chargeSteps, elementSite, withStepMeter } from "../expr.js";
 import {
   clipHalfPlane,
   clipToConvex,
@@ -59,7 +61,7 @@ import {
 } from "../geometry/polygon.js";
 import { planeOf, zAt } from "../geometry/roof-plane.js";
 import { atDblDig } from "../num-format.js";
-import type { ResolvedPlan, RRoof, RRoofDormer, RRoofSurface, RWall } from "../ir.js";
+import type { ResolvedElement, ResolvedPlan, RRoof, RRoofDormer, RRoofSurface, RRoofWindow, RWall } from "../ir.js";
 import { charge } from "./ring-charge.js";
 import { type CutEnd, dormersAtWings } from "./dormer-at-wing.js";
 import { maxOf, minOf, pushAll } from "../many.js";
@@ -1195,6 +1197,48 @@ export function joinRoofs(roofs: readonly RRoof[], walls: readonly RWall[]): Joi
   const out = meetRoofs(roofs, walls);
   for (const r of roofs) if (r.dormers) out.surfaces.set(r, withDormers(r, out.surfaces.get(r)));
   return out;
+}
+
+/** Check the finished storey once, on the resolver's meter. The public roofValleys
+ * starts a fresh meter and can return an empty result on exhaustion. Neither is right here. */
+export function checkRoofWindows(
+  elements: readonly ResolvedElement[],
+  walls: readonly RWall[],
+  refuse: (w: RRoofWindow, why: string) => void,
+): void {
+  chargeSteps(2 * elements.length + walls.length);
+  const roofs = elements.filter(standingRoof);
+  // wingEnds charges each row of candidate pairs before it starts. Canopies never enter that loop.
+  const { meetings, surfaces } = meetRoofs(roofs, walls);
+  if (!meetings.length) return;
+  for (const w of elements) {
+    if (w.kind !== "roof_window" || !w.roof || w.footprint.length !== 4) continue;
+    elementSite(w);
+    chargeSteps(1 + meetings.length);
+    // A segment is a two-point ring. Use the declared-face test's open rectangle
+    // and tolerance; the first footprint edge can run in either direction.
+    const [a, b, c] = w.footprint;
+    const dx = b!.x - a!.x,
+      dy = b!.y - a!.y;
+    const width = Math.hypot(dx, dy);
+    const depth = Math.hypot(c!.x - b!.x, c!.y - b!.y);
+    if (!width || !depth) continue;
+    const u = { x: dx / width, y: dy / width };
+    const v = { x: -u.y, y: u.x };
+    const crosses = (line: Point[]) => !insideFace(line, w.at, u, v, width / 2, depth / 2);
+    for (const { main, wing, valleys } of meetings) {
+      if (w.roof !== main.id && w.roof !== wing.id) continue;
+      const joined = surfaces.get(wing)!;
+      chargeSteps(valleys.length + joined.length);
+      if (
+        valleys.some((s) => crosses(s.line)) ||
+        joined.some((s) => s.kind === "roof" && s.ridge && crosses(s.ridge))
+      ) {
+        refuse(w, "The roof window crosses a valley or ridge where two roofs meet. Move it onto one face.");
+        break;
+      }
+    }
+  }
 }
 
 /** The roofs that stay, in source order. */
