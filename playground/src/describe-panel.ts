@@ -42,18 +42,36 @@ function renderAccessGraph(facts: Facts): string {
   if (!access.hasEntrance && byDepth.size === 0) {
     return `<p class="ag-note">No way in from outside — add a <code>door</code> on an exterior wall the street reaches to model reachability.</p>`;
   }
+  // A storey reached by stair can list balcony doors as exterior edges. The walk
+  // starts at the stair, so show those doors with the rooms they actually serve.
+  const stair =
+    access.hasEntrance && facts.verticals?.find((v) => v.kind === "stair" && v.id === facts.circulation?.entranceId);
+  const door = (id: string) => `<div class="ag-door">⮕ ${escapeHtml(id)}</div>`;
+  const outside = new Map<string, string[]>();
+  if (stair) {
+    const entrances = new Set(access.entrances);
+    for (const { exterior, between, doorId } of access.edges) {
+      if (!exterior || !entrances.has(doorId)) continue;
+      const room = between[1]; // The outside is always first on an exterior edge.
+      const doors = outside.get(room);
+      if (doors) doors.push(door(doorId));
+      else outside.set(room, [door(doorId)]);
+    }
+  }
   const labelOf = new Map((facts.rooms ?? []).map((r) => [r.id, roomName(r)]));
   const card = (r: AccessRoomNode) => {
     const label = String(labelOf.get(r.id) ?? r.id);
     const un = r.reachable === false;
     const bn = r.bottleneckClearWidth != null ? `↔ ${r.bottleneckClearWidth} mm` : "↔ —";
     const meta = un ? "unreachable" : `depth ${r.depthFromEntrance} · ${bn}`;
-    return `<div class="ag-card${un ? " ag-unreachable" : ""}"><div class="ag-card-label">${escapeHtml(label)}</div><div class="ag-card-meta">${escapeHtml(meta)}</div></div>`;
+    return `<div class="ag-card${un ? " ag-unreachable" : ""}"><div class="ag-card-label">${escapeHtml(label)}</div><div class="ag-card-meta">${escapeHtml(meta)}</div>${outside.get(r.id)?.join("") ?? ""}</div>`;
   };
 
   const cols: string[] = [];
-  if (access.hasEntrance) {
-    const doors = access.entrances.map((id) => `<div class="ag-door">⮕ ${escapeHtml(id)}</div>`).join("");
+  if (stair) {
+    cols.push(`<div class="ag-col"><div class="ag-col-h">Stair</div>${escapeHtml(stair.id)}</div>`);
+  } else if (access.hasEntrance) {
+    const doors = access.entrances.map(door).join("");
     cols.push(`<div class="ag-col"><div class="ag-col-h">Exterior / entrance</div>${doors}</div>`);
   }
 

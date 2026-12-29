@@ -104,9 +104,50 @@ test.describe("storey switcher", () => {
     await expect(graph.locator(".ag-card")).toHaveCount(0);
   });
 
+  test("a balcony door stays with its room when the stair is the way in @engines", async ({ page }) => {
+    const garden = readFileSync(new URL("../../examples/garden-house.arch", import.meta.url), "utf8");
+    await page.goto(`/${await shareHash(garden)}&edit`);
+    await levelButtons(page).nth(1).waitFor();
+    await waitForPlan(page);
+    await page.locator("#tab-facts").click();
+    const graph = page.locator(".ag-wrap");
+    await expect(graph.locator(".ag-col-h").first()).toHaveText("Exterior / entrance");
+    await levelButtons(page).nth(1).click();
+    await expect(graph.locator(".ag-card-label").first()).toHaveText("Landing");
+    await expect(graph.locator(".ag-col-h")).toHaveText(["Stair", "Depth 1", "Depth 2"]);
+    const bedroom = graph.locator(".ag-card").filter({ hasText: "Bedroom 1" });
+    await expect(bedroom.locator(".ag-card-meta")).toContainText("depth 2");
+    await expect(bedroom.locator(".ag-door")).toContainText("d_balcony");
+    await expect(graph.locator(".ag-door")).toHaveCount(1);
+  });
+
+  const tall = (count: number) => {
+    const levels = Array.from(
+      { length: count },
+      (_, i) => `level ${i + 1} {
+      room id=a at (0,0) size 3000x2000
+      wall exterior thickness 150 { (0,0) (3000,0) }
+    }`,
+    );
+    return shareHash(`plan "Tall" {\n${levels.join("\n")}\n}`);
+  };
+
+  test("an overflowing storey strip keeps its height with classic scrollbars", async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 844 });
+    await page.goto(`/${await tall(12)}&edit`);
+    await levelButtons(page).nth(11).waitFor();
+    await waitForPlan(page);
+    const strip = page.locator("#storeys");
+    const height = await strip.evaluate((el) => (el as HTMLElement).offsetHeight);
+    expect(height).toBe(52);
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await strip.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    await expect(strip).toHaveJSProperty("offsetHeight", height);
+    await expect(strip).toHaveCSS("scrollbar-width", "none");
+  });
+
   test("a narrow stage keeps the linked floor inside the storey strip across views @engines", async ({ page }) => {
-    const levels = Array.from({ length: 12 }, (_, i) => `level ${i + 1} { room id=a at (0,0) size 3000x2000 }`);
-    const hash = await shareHash(`plan "Tall" {\n${levels.join("\n")}\n}`);
+    const hash = await tall(12);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/${hash}&level=12&edit`);
     await waitForPlan(page);
@@ -131,6 +172,38 @@ test.describe("storey switcher", () => {
     await check("L12");
     await levelButtons(page).first().click();
     await check("L1");
+  });
+
+  // Exercise a rendered WebGL model in Chromium as well as the cross-engine strip checks.
+  test("the storey strip, Reset and View are clickable together over a tall 3D model", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/${await tall(12)}&level=12&3d&edit`);
+    await waitFor3d(page);
+    const preview = page.locator("#preview3d");
+    await expect(preview.locator("canvas.p3d-canvas")).toBeVisible();
+    const reset = preview.getByRole("button", { name: /^Reset the view/ });
+    const presets = preview.getByRole("button", { name: /^View presets/ });
+    const active = page.locator('#storeys [aria-pressed="true"]');
+    const clickTools = async () => {
+      await expect(active).toHaveText("L12");
+      await expect(active).toBeInViewport({ ratio: 1 });
+      await active.click();
+      await reset.click();
+      await presets.click();
+      await expect(presets).toHaveAttribute("aria-expanded", "true");
+      await presets.click();
+    };
+    await clickTools();
+    // Landscape puts the strip and both tools on the same row.
+    await page.setViewportSize({ width: 844, height: 390 });
+    await clickTools();
+    const strip = (await page.locator("#storeys").boundingBox())!;
+    for (const tool of [reset, presets]) {
+      const box = (await tool.boundingBox())!;
+      expect(strip.x + strip.width).toBeLessThanOrEqual(box.x);
+      expect(box.y + box.height / 2).toBeGreaterThan(strip.y);
+      expect(box.y + box.height / 2).toBeLessThan(strip.y + strip.height);
+    }
   });
 
   test("switching to level 3 moves the drawing AND the facts under it", async ({ page }) => {

@@ -944,6 +944,7 @@ export function mountPreview3d(
       lostBtn.textContent = touchScreen() ? LOST_TEXT : LOST_TEXT_MOUSE;
       lostBtn.hidden = false;
       stage.dataset.lost = "";
+      dock.bind(); // The new replay will bind Inspect again when it can draw.
       // We always remount on recovery. Detach Three's listeners and release the
       // old buffers now, before a restored context can receive their deletes.
       h.dispose();

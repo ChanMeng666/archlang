@@ -217,6 +217,11 @@ for (const [i, tab] of tabs.entries()) {
   tab.tabIndex = tab.classList.contains("active") ? 0 : -1;
   tab.addEventListener("keydown", (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
+    // Leave from the one tab stop, even after arrowing past it in either direction.
+    if (e.key === "Tab" && tab.tabIndex < 0) {
+      tabs.find((t) => t.tabIndex === 0)?.focus({ preventScroll: true });
+      return;
+    }
     const next =
       e.key === "ArrowRight"
         ? tabs[(i + 1) % tabs.length]
@@ -229,7 +234,7 @@ for (const [i, tab] of tabs.entries()) {
               : undefined;
     if (!next) return;
     e.preventDefault();
-    next.click();
+    // Let the native buttons activate on Enter or Space. Passing 3D must not load it.
     next.focus();
   });
   tab.addEventListener("click", () => {

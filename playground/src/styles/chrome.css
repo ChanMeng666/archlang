@@ -544,6 +544,7 @@ html:not([data-mode="edit"]) .out-tabs {
   align-items: center;
   max-width: calc(100% - 20px);
   overflow-x: auto;
+  scrollbar-width: none;
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--hairline);

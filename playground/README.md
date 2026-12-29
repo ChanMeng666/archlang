@@ -35,10 +35,12 @@ consumes the built core (`../dist/index.js`). Deployed at
   row of four tabs, **Plan · 3D · Facts · Checks**, which replace the switch there: **Facts** is
   Describe and Takeoff (two sections, from the same `describe()` data; the takeoff loads on first
   open), **Checks** is the review findings, Lint (profile, Repair, Suggest, Finish results) and
-  Intent. Use Left and Right to switch tabs, Home and End for the first and last, and Tab to
-  leave the row. In **Facts**, the access graph shows room depths on a floor reached by stairs
-  even without its own outside door. Both the graph and Takeoff use the room ID for an empty
-  or omitted label. **Inspect** is disabled when 3D refuses a plan.
+  Intent. Left and Right move focus, Home and End go to the first and last tabs, and Tab
+  leaves the row. Press Enter or Space to open the focused tab. In **Facts**, the access graph
+  shows room depths on a floor reached by stairs even without its own outside door. When the
+  stair is the entrance, a balcony door appears with its room. Both the graph and Takeoff use
+  the room ID for an empty or omitted label. **Inspect** is disabled when 3D refuses a plan
+  or loses its WebGL context.
   The **storey switcher** has one home, top-left on the stage under Plan | 3D, in both
   modes, driving every view. The **status** shows only while the plan is compiling (once that is
   slow enough to notice) or broken, or for a moment after an action: a dismissible notice on the

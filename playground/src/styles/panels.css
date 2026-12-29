@@ -1981,6 +1981,9 @@
   opacity: 0.6;
   cursor: progress;
 }
+.inspect-launch:disabled {
+  cursor: default;
+}
 /* Visually hidden, still read: the keyboard hint (the canvas's description). */
 .p3d-sr,
 .p3d-views .archlang-views-hint {
