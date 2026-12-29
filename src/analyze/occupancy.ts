@@ -18,7 +18,8 @@
 
 import type { Point } from "../ast.js";
 import type { RRoom, RDoor, ROpening, RFurniture, RWall } from "../ir.js";
-import { roomBox, pointOnRoomEdge } from "../analyze.js";
+import { roomBox } from "../analyze.js";
+import { onPerimeter } from "./room-index.js";
 import { rectOf } from "./size-rect.js";
 import { solidFurniture } from "../fixture-layers.js";
 import { polarPoint } from "../geometry/arc.js";
@@ -205,6 +206,7 @@ export function computeRoomClearances(
     ...doors.filter((d) => !d._foot).map((d) => ({ at: d.at, leaves: leafSeeds(d) })),
     ...openings.map((o) => ({ at: o.at })),
   ];
+  const perimeter = onPerimeter(connectors, tolMm);
   const rects = new Map(rooms.map((r) => [r.id, roomBox(r)]));
   // A door on a stair landing lets a person onto the floor at the foot of the stair, along the whole
   // edge stepped off, and into the room beyond its wall at the door; never into the one under the landing.
@@ -224,7 +226,7 @@ export function computeRoomClearances(
 
   return rooms.map((r) => {
     const rb = roomBox(r);
-    const onPerim = connectors.filter((c) => pointOnRoomEdge(c.at, rb, tolMm));
+    const onPerim = perimeter(rb);
     const climbed = new Map<string | undefined, (typeof landed)[number]["foot"]>(); // one foot a stair, however many doors are on its landings
     for (const l of landed) {
       if (l.room !== r.id) {

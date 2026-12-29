@@ -54,7 +54,13 @@ export function roomBottlenecks(
   verticals: RVertical[] = [],
   voids: RVoid[] = [],
   arrivals: readonly ArrivingRun[] = [],
-  avoiding?: { request: ReadonlyMap<string, ReadonlySet<string>>; result: Map<string, number> },
+  // Each room avoids every widened connector except its own. Keep the shared set
+  // once, rather than allocating its complement for every room.
+  avoiding?: {
+    own: ReadonlyMap<string, ReadonlySet<string>>;
+    wider: ReadonlyMap<string, number>;
+    result: Map<string, number>;
+  },
   /** Counts the cells of the grid this builds ({@link NavStats}). Out only; append-only. */
   stats?: NavStats,
   /** The storey's open runs, in the order `access` was built from. Append-only. */
@@ -134,9 +140,12 @@ export function roomBottlenecks(
     }
   if (!avoiding || !pred) return out;
   const g = nav.g;
-  const touches = (k: number, ex: ReadonlySet<string>): boolean =>
-    (g.openedBy?.get(k) ?? []).some((id) => ex.has(id)) ||
-    nav.sources.some((src, i) => src === k && ex.has(nav.sourceIds[i]!));
+  const seeds = new Map<number, number[]>();
+  nav.sources.forEach((k, i) => {
+    const list = seeds.get(k);
+    if (list) list.push(i);
+    else seeds.set(k, [i]);
+  });
   /** The grid and its ways in with those connectors' doorways and entrances left out, made on first need. */
   const without = (ex: ReadonlySet<string>) => {
     const free = g.free.slice();
@@ -159,29 +168,44 @@ export function roomBottlenecks(
     };
   };
   const searched = new Map<string, ReturnType<typeof without>>();
-  for (const [roomId, ex] of avoiding.request) {
+  for (const [roomId, own] of avoiding.own) {
     const ri = indexOf.get(roomId);
     if (ri === undefined) continue;
-    const key = [...ex].sort().join("\u0000");
-    let w = searched.get(key);
-    if (!w) {
-      w = without(ex);
-      searched.set(key, w);
-    }
+    const excluded = (id: string) => avoiding.wider.has(id) && !own.has(id);
+    const touches = (k: number) =>
+      g.openedBy?.get(k)?.some(excluded) || seeds.get(k)?.some((i) => excluded(nav.sourceIds[i]!));
     const cells = nav.roomCells[ri]!;
-    // 1. The walk the reading took, back from the room's best cell: if it avoids them, it stands.
+    // An entrance seed on the room's own floor can itself witness the maximum,
+    // even when the first equally wide cell got its path from another entrance.
+    // Removing other cells cannot improve it. A shared seed must survive whole.
     let at = -1;
-    for (const k of cells) if (at < 0 || widest[k]! > widest[at]!) at = k;
+    let direct = false;
+    for (const k of cells) {
+      if (at < 0 || widest[k]! > widest[at]!) at = k;
+      if (seeds.get(k)?.some((i) => nav.sourceClear[i] === roomWidest[ri]) && !touches(k)) {
+        direct = true;
+        break;
+      }
+    }
     let clean = at >= 0;
-    for (let k = at; clean && k >= 0; k = pred[k]!) if (touches(k, ex)) clean = false;
+    if (!direct) for (let k = at; clean && k >= 0; k = pred[k]!) if (touches(k)) clean = false;
     let best = clean ? roomWidest[ri]! : Number.NEGATIVE_INFINITY;
-    // 2. Otherwise a search on this grid with those doorways and entrances left out.
-    if (!clean) for (const k of cells) best = Math.max(best, w.widest()[k]!);
+    // Materialise exclusions and copy the grid only for a search that needs them.
+    const ex = !clean || caps ? new Set([...avoiding.wider.keys()].filter(excluded)) : undefined;
+    if (!clean) {
+      const key = [...ex!].sort().join("\u0000");
+      let w = searched.get(key);
+      if (!w) {
+        w = without(ex!);
+        searched.set(key, w);
+      }
+      for (const k of cells) best = Math.max(best, w.widest()[k]!);
+    }
     // 3. Where demolished walls leave runs, the widths this grid was held to above, never a search of its
     // own: they stand while the ways they were read off avoid those connectors. Where one does not, the
     // reading is not known: 0, the bound that proves nothing.
-    if (caps?.passes(roomId, ex)) best = 0;
-    else best = held.room(ri, roomId, best, (k) => !touches(k, ex)).clearMm;
+    if (caps?.passes(roomId, ex!)) best = 0;
+    else best = held.room(ri, roomId, best, (k) => !touches(k)).clearMm;
     avoiding.result.set(roomId, Math.round(Math.max(0, best)));
   }
   return out;

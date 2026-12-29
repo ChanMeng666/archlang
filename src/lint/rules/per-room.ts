@@ -11,6 +11,7 @@
  */
 
 import { EXTERIOR_NODE, pointInRoomBox, pointOnRoomEdge, roomAreaMm2 } from "../../analyze.js";
+import { onPerimeter } from "../../analyze/room-index.js";
 import { largestPerimeterGapEdges } from "../../analyze/edge-cover.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { isBedroom, isKitchen, isWetRoom, roomUses } from "../../analyze/room-uses.js";
@@ -62,6 +63,8 @@ function shaftRooms(ctx: LintContext): ReadonlySet<string | null | undefined> {
   return rooms;
 }
 
+const waysIn = new WeakMap<LintContext, (room: RRoom) => boolean>();
+
 /** A door on a stair landing. */
 const onLanding = (c: LintContext["connectors"][number]): boolean => c.kind === "door" && c._foot !== undefined;
 
@@ -72,12 +75,21 @@ const onLanding = (c: LintContext["connectors"][number]): boolean => c.kind === 
  * lift that stops in the room is one too ({@link shaftRooms}): a loft has no other.
  */
 export function hasWayIn(ctx: LintContext, r: RRoom): boolean {
-  const rect = ctx.roomRects.get(r.id)!;
-  const onEdge = (c: { at: { x: number; y: number } }): boolean => pointOnRoomEdge(c.at, rect, ctx.rules.tolMm);
-  if (ctx.connectors.some((c) => !onLanding(c) && onEdge(c))) return true;
-  if (ctx.openRuns.some((c) => c.openRun?.between.includes(r.id))) return true;
-  if (shaftRooms(ctx).has(r.id)) return true;
-  return ctx.connectors.some(onLanding) && ctx.access().edges.some((e) => e.on && e.between.includes(r.id));
+  let has = waysIn.get(ctx);
+  if (!has) {
+    const plain = ctx.connectors.filter((c) => !onLanding(c));
+    const perimeter = onPerimeter(plain, ctx.rules.tolMm);
+    const runs = new Set(ctx.openRuns.flatMap((c) => c.openRun?.between ?? []));
+    let landed: Set<string> | undefined;
+    has = ({ id }) => {
+      if (runs.has(id) || shaftRooms(ctx).has(id) || perimeter(ctx.roomRects.get(id)!).length) return true;
+      if (plain.length === ctx.connectors.length) return false;
+      landed ??= new Set(ctx.access().edges.flatMap((e) => e.on ? e.between : []));
+      return landed.has(id);
+    };
+    waysIn.set(ctx, has);
+  }
+  return has(r);
 }
 
 /** Furniture categories that count as a plumbing fixture for a wet room — derived

@@ -1,0 +1,67 @@
+/** Source-ordered candidates for the room and doorway checks. The caller still tests the shape. */
+import type { Point } from "../ast.js";
+import { boxesMeet, type GridBox, GridIndex } from "../geometry/grid-index.js";
+import { alongHost, type AccessConnector, JAMB_PROBE_INSET_MM } from "./connectors.js";
+import { pointOnRoomEdge, type RoomBox } from "./rooms.js";
+
+/**
+ * One grid per size, so a long room beside the row neither fills the small rooms' grid nor
+ * determines its cell size. At most four cells per box, one grid per power of two from 1 mm
+ * to the model extent. As in overlapIndex, a non-finite query leaves every test to the caller.
+ */
+export function nearby(boxes: GridBox[]): (q: GridBox) => number[] {
+  const grids = new Map<number, GridIndex<number>>();
+  boxes.forEach((b, i) => {
+    const size = 2 ** Math.ceil(Math.log2(Math.max(1, b.maxX - b.minX, b.maxY - b.minY)));
+    let grid = grids.get(size);
+    if (!grid) grids.set(size, (grid = new GridIndex(size)));
+    grid.insert(b, i);
+  });
+  return (q) => {
+    if (![q.minX, q.minY, q.maxX, q.maxY].every(Number.isFinite)) return boxes.map((_, i) => i);
+    const hits: number[] = [];
+    for (const grid of grids.values())
+      for (const i of grid.queryBox(q)) if (boxesMeet(boxes[i]!, q)) hits.push(i);
+    return hits.sort((a, b) => a - b);
+  };
+}
+
+export const boundsOfRoom = ({ x, y, w, h }: RoomBox, pad = 0): GridBox => ({
+  minX: x - pad, minY: y - pad, maxX: x + w + pad, maxY: y + h + pad,
+});
+
+const around = ({ x, y }: Point, d: number): GridBox => ({
+  minX: x - d, minY: y - d, maxX: x + d, maxY: y + d,
+});
+
+/** A millimetre of slack covers rounding at a closed tolerance boundary. */
+export function onPerimeter<T extends { at: Point }>(links: T[], tol: number): (box: RoomBox) => T[] {
+  const near = nearby(links.map((c) => around(c.at, Math.max(0, tol) + 1)));
+  return (box) => near(boundsOfRoom(box)).map((i) => links[i]!).filter((c) => pointOnRoomEdge(c.at, box, tol));
+}
+
+/**
+ * A door needs the rooms at its centre and on both face paths. Each jamb probe is at
+ * most half a width along the wall, then one thickness out, with one more of padding
+ * in connectorFaces. On an arc use the actual stations (even for an off-wall centre).
+ * A landing also reads the stair foot elsewhere. Keep the whole map for it.
+ */
+export function roomsByConnector(rooms: Map<string, RoomBox>, tol: number) {
+  const entries = [...rooms];
+  const near = nearby(entries.map(([, b]) => boundsOfRoom(b)));
+  return (c: AccessConnector) => {
+    if (c._foot || c.openRun) return rooms;
+    const h = c.host;
+    let span = Math.abs(c.width) / 2;
+    if (h?.arc) {
+      const half = Math.max(0, span - Math.min(JAMB_PROBE_INSET_MM, c.width / 4));
+      for (const s of [-half, half]) {
+        const p = alongHost(h, c.at, s);
+        span = Math.max(span, Math.abs(p.x - c.at.x), Math.abs(p.y - c.at.y));
+      }
+    }
+    const reach = Math.max(tol, span + 2 * Math.max(h?.thickness ?? 0, 1)) + 1;
+    const ids = near(around(c.at, reach));
+    return ids.length === rooms.size ? rooms : new Map(ids.map((i) => entries[i]!));
+  };
+}

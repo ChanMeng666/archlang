@@ -55,6 +55,7 @@ import { buildingOutlines } from "../../analyze/building-outlines.js";
 import { arcCurve, curvesOfLoop, lineBox } from "../../analyze/net-area.js";
 import { shellCrossings } from "../../analyze/shell-crossings.js";
 import { type AccessConnector, type RoomBox, pointInRoomBox, roomRing } from "../../analyze.js";
+import { boundsOfRoom, nearby } from "../../analyze/room-index.js";
 import { edgeWallCover } from "../../analyze/edge-cover.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { roomUses } from "../../analyze/room-uses.js";
@@ -701,6 +702,7 @@ export function boundaryNoWallPairs(
   );
   // Per room, once: its box, and whether its uses make it one half of an open-plan pair.
   const rects = rooms.map((r) => ctx.roomRects.get(r.id)!);
+  const neighbours = nearby(rects.map((b) => boundsOfRoom(b)));
   const openPlan: Array<boolean | undefined> = [];
   const isOpenPlan = (i: number): boolean => (openPlan[i] ??= [...roomUses(rooms[i]!)].some((x) => OPEN_PLAN.has(x)));
   let near: RunCandidates | null = null;
@@ -709,9 +711,11 @@ export function boundaryNoWallPairs(
   for (let j = 0; j < rooms.length; j++) {
     const b = rooms[j]!;
     if (b.circle) continue;
-    // The box test of every earlier room.
+    // Retain the full scan's charge and cutoff. The extra millimetre covers rounding of
+    // the lower endpoints. boxesNear still tests the original closed bounds.
     chargeBoundaryReads(j);
-    for (let i = 0; i < j; i++) {
+    for (const i of neighbours(boundsOfRoom(rects[j]!, tol + 1))) {
+      if (i >= j) break;
       const a = rooms[i]!;
       if (a.circle) continue;
       if (!boxesNear(rects[i]!, rects[j]!, tol)) continue;
