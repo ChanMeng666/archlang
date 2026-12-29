@@ -46,6 +46,11 @@ as `archlang batch` does. For example, `house.arch` with a level 1 and `house.L1
 both write `house.L1.svg`. The step fails and names both inputs and the conflicting path.
 Rename one source or narrow `files` so each SVG has one source.
 
+Overlapping patterns compile a source once per output path. For example,
+`plans/house.arch plans/*.arch` writes each drawing once. Two directory links to the same
+source also share one job beside the source. With `out-dir`, distinct mirrored paths each
+get their own copy.
+
 ### Commit the SVGs back
 
 ```yaml

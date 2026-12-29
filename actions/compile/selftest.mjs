@@ -1,6 +1,9 @@
 // Run by action-compile-selftest.yml. Supply the CLI's describe --json shapes so
 // the negative cases need neither a compiler process per input nor any SVG writes.
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import MarkdownIt from "markdown-it";
 import { inPlaceImageTarget } from "../../src/markdown.ts";
 import { planOutputs, summaryImage } from "./paths.mjs";
@@ -18,7 +21,30 @@ for (const [single, svg] of [
   assert.ok(result.error.includes(svg));
 }
 assert.ok(planOutputs(["floor.arch", "./floor.L1.arch"], options).error);
-assert.ok(planOutputs(["a.arch", "./a.arch"], options).error);
+assert.deepEqual(planOutputs(["a.arch", "./a.arch"], options).jobs, [{ file: "a.arch", out: "drawings/a.svg" }]);
+
+const root = mkdtempSync(join(tmpdir(), "archlang-globs-"));
+const source = join(root, "plans", "house.arch");
+const alias = join(root, "alias", "house.arch");
+mkdirSync(join(root, "plans"));
+writeFileSync(source, "");
+symlinkSync(join(root, "plans"), join(root, "alias"), "dir");
+const matches = [source, source, alias];
+const beside = { ...options, workspace: root, outDir: "" };
+let inspections = 0;
+const repeated = planOutputs(matches, {
+  ...beside,
+  describe: () => {
+    inspections++;
+    return { levels: [{ level: 1 }, { level: 2 }] };
+  },
+});
+assert.deepEqual(repeated.jobs, [{ file: source, out: join(root, "plans", "house.svg") }]);
+assert.equal(inspections, 1);
+assert.deepEqual(planOutputs(matches, { ...beside, outDir: "out" }).jobs, [
+  { file: source, out: "out/plans/house.svg" },
+  { file: alias, out: "out/alias/house.svg" },
+]);
 assert.deepEqual(planOutputs(["floor.arch", "floor.L3.arch", "sub/floor.L1.arch"], options).jobs, [
   { file: "floor.arch", out: "drawings/floor.svg" },
   { file: "floor.L3.arch", out: "drawings/floor.L3.svg" },

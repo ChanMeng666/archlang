@@ -69,7 +69,8 @@ jobs:
         id: compile
         uses: ./actions/compile
         with:
-          files: "selftest-tmp/**/*.arch"
+          # Both patterns select studio.arch. Keep a single job for it.
+          files: "selftest-tmp/plans/studio.arch selftest-tmp/**/*.arch"
           use-local: "true"
           upload: "false"
 
