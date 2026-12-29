@@ -1941,7 +1941,9 @@ export function buildNav(
         return pts.map((p) => seedCells(g, p, rects[ri]!, ri, tol, bandOf(edge!.hostWallId)).filter(within));
       };
       if (!foot && ks.length === 0 && edge) {
-        const open = across(pairSpan(edge, connectorById) ?? doubleSpan(edge, connectorById) ?? edge.estimatedClearWidth);
+        const open = across(
+          pairSpan(edge, connectorById) ?? doubleSpan(edge, connectorById) ?? edge.estimatedClearWidth,
+        );
         for (let i = 1; i < open.length && ks.length === 0; i += 2)
           ks = [...new Set(open.slice(i, i + 2).flat())].sort((a, b) => a - b);
       }
