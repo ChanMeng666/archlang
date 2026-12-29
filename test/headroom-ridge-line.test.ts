@@ -605,8 +605,8 @@ suite("a wing's ridge over the floor in no room (RM9.305, RM9.666)", () => {
     return ends.map(([x, y]) => `wall exterior thickness 300 { (${x},${y}) (${x},9000) }`).join("\n    ");
   }
 
-  it.each(TURNS)("runs between the inner faces of the storey's exterior walls, %s", (_name, turn) => {
-    for (const [name, walls, want, room] of CASES) {
+  it.each(CASES)("%s in all eight orientations", (_shape, walls, want, room) => {
+    for (const [name, turn] of TURNS) {
       const strokesOf = ridges(turnedPlan(plan(walls, room), turn), 2);
       const sorted = (l: number[][]): number[][] =>
         l
@@ -631,13 +631,174 @@ suite("a wing's ridge over the floor in no room (RM9.305, RM9.666)", () => {
     expect(ridges(turnedPlan(src, turn), 2).filter(([a, b, c, d]) => (ux === 0 ? b === d : a === c))).toEqual([]);
   });
 
+  const house = "(0,3000) (10000,3000) (10000,11000) (0,11000)";
+  const wing = "(2000,-2000) (7000,-2000) (7000,3000) (2000,3000)";
+  const joined = "(0,3000) (2000,3000) (2000,-2000) (7000,-2000) (7000,3000) (10000,3000) (10000,11000) (0,11000)";
+  const tee = "(0,5000) (3000,5000) (3000,4000) (7000,4000) (7000,5000) (10000,5000) (10000,9000) (0,9000)";
+  const ends = (shape: string): string[] =>
+    shape.split(" ").map((p, i, pts) => OPEN(p + " " + pts[(i + 1) % pts.length]));
+  const upperRoom = (shape: string, label = "(2800,7500)") =>
+    `room polygon ${shape} label "A" at ${label} uses living\n`;
+  const attic = (walls: string, rooms: string): string =>
+    edited(plan(walls), ["room id=attic polygon (0,6000) (10000,6000) (10000,9000) (0,9000) uses living", rooms]);
+  const runs = (src: string, turn: (typeof TURNS)[number][1]): number[][] => {
+    const [dx, dy] = turn(0, 1);
+    const [x, y] = turn(4500, 0);
+    return ridges(turnedPlan(src, turn), 2)
+      .flatMap(([a, b, c, d]) =>
+        (dx === 0 ? a === x && c === x : b === y && d === y)
+          ? [[a! * dx + b! * dy, c! * dx + d! * dy].sort((u, v) => u - v)]
+          : [],
+      )
+      .sort((a, b) => a[0]! - b[0]!);
+  };
+
+  it.each(TURNS)("keeps the T's neck with separate walls or one ring, %s", (_, turn) => {
+    const back = upperRoom("(0,5000) (10000,5000) (10000,9000) (0,9000)");
+    const nose = upperRoom("(3000,4000) (7000,4000) (7000,5000) (3000,5000)", "(3600,4500)");
+    const pieces = ends(tee);
+    const walls = [7, 5, 6, 0, 4, 1, 3, 2].map((i) => pieces[i]).join("");
+    for (const rooms of [upperRoom(tee), back + nose, back, ""]) {
+      for (const outline of [walls, ring(tee)]) {
+        expect(runs(attic(outline, rooms), turn)).toEqual([[4150, 5500]]);
+      }
+    }
+  });
+
+  it.each(TURNS)("joins adjacent closed rings through the shared wall, %s", (_, turn) => {
+    const rooms = upperRoom(house) + upperRoom(wing, "(3000,1000)");
+    for (const occupancy of [rooms, upperRoom(joined), upperRoom(house), ""]) {
+      for (const walls of [ring(house) + ring(wing), ring(wing) + ring(house)]) {
+        expect(runs(attic(walls, occupancy), turn)).toEqual([[-1850, 5500]]);
+      }
+    }
+  });
+
+  it("uses the thickest fragment on either side of a gap in every declaration order", () => {
+    const left = OPEN("(0,4500) (3500,4500)").replace("300", "200");
+    const wide = OPEN("(100,4500) (3400,4500)").replace("300", "500");
+    const right = OPEN("(5500,4500) (10000,4500)").replace("300", "200");
+    for (const order of [
+      [left, wide, right],
+      [wide, left, right],
+      [right, left, wide],
+      [right, wide, left],
+      [left, right, wide],
+      [wide, right, left],
+    ]) {
+      const walls = LONG + order.join("");
+      expect(runs(attic(walls, ""), TURNS[0]![1])).toEqual([[4750, 5500]]);
+      // The same gap is no evidence against floor already present in a room.
+      expect(runs(plan(walls, 4000), TURNS[0]![1])).toEqual([[4000, 5500]]);
+    }
+  });
+
+  it("only cuts back a room at a proven loggia, not at a loose pier", () => {
+    for (const walls of [loggia.map(OPEN).join(""), OPEN("(4000,4000) (4000,5000) (5000,5000) (5000,4000)")]) {
+      expect(runs(plan(BOX + "\n" + walls, 4000), TURNS[0]![1])).toEqual([[5150, 5500]]);
+    }
+    expect(runs(plan(BOX + "\n" + OPEN(loggia[1]!), 4000), TURNS[0]![1])).toEqual([[4150, 5500]]);
+  });
+
+  it("keeps a room end which would become a short dash between two labels", () => {
+    const src = attic(
+      BOX,
+      'room polygon (0,4750) (10000,4750) (10000,9000) (0,9000) label "M" at (4500,5000) uses living\n' +
+        'room polygon (0,7200) (1000,7200) (1000,8900) (0,8900) label "S" at (4500,4650) uses living',
+    );
+    // The upper edge of M's box is measured on the page with no overlay.
+    const end = box(src, 2, "M").minY;
+    expect(end).toBeGreaterThan(4750);
+    expect(runs(src, TURNS[0]![1])).toContainEqual([4750, end]);
+  });
+
+  it("leaves the room reading alone under another roof, a curve or a sloping corner", () => {
+    for (const addition of [
+      "roof overhang 200",
+      OPEN("(100,6500) arc (1100,6500) radius 800"),
+      OPEN("(100,6500) (600,6900) (1100,6500)"),
+      OPEN("(100,6500) (600,6900)"),
+    ]) {
+      const walls = BOX + "\n" + addition;
+      expect(runs(attic(walls, ""), TURNS[0]![1])).toEqual([]);
+      if (!addition.startsWith("roof")) expect(runs(plan(walls, 4800), TURNS[0]![1])).toEqual([[4800, 5500]]);
+    }
+  });
+
+  it("does not read overlapping rings as a shell and court on section evidence alone", () => {
+    // Its left edge continues beyond the house. The two crossings on the ridge alone look nested.
+    const overlap = ring("(-100,4500)", "(5000,4500)", "(5000,5000)", "(-100,5000)");
+    const walls = BOX + "\n" + overlap;
+    expect(runs(attic(walls, ""), TURNS[0]![1])).toEqual([]);
+    expect(runs(plan(walls, 4000), TURNS[0]![1])).toEqual([[4150, 5500]]);
+  });
+
+  // Generate room intervals independently of the overlay. On main each room below spans the
+  // wing from its written end (plus half a wall there, if any) to the valley at 5500.
+  // Labels stand off the section. A full front across both gables is the only outside cut.
+  function sampleWings(seed: number, count: number) {
+    const pick = (n: number): number => {
+      seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+      return Math.floor((seed / 2 ** 32) * n);
+    };
+    return Array.from({ length: count }, (_, i) => {
+      const front = 3700 + pick(500);
+      const shoulder = 4500 + pick(600);
+      const l = 1500 + pick(1800);
+      const r = 5800 + pick(2300);
+      const half = 50 + pick(160);
+      const gap = OPEN(`(0,${shoulder}) (${l},${shoulder})`) + OPEN(`(${r},${shoulder}) (10000,${shoulder})`);
+      const shape = `(0,${shoulder}) (${l},${shoulder}) (${l},${front}) (${r},${front}) (${r},${shoulder}) (10000,${shoulder}) (10000,9000) (0,9000)`;
+      const turn = TURNS[pick(TURNS.length)]![1];
+      switch (i % 6) {
+        case 0: {
+          // Omit the back. There is no closed-loop shortcut to preserving this room.
+          const sides = ends(shape);
+          sides.splice(6, 1);
+          return { src: attic(sides.join(""), upperRoom(shape)), turn, start: front + 150 };
+        }
+        case 1: {
+          const walls = ring(house) + ring(wing).replace("thickness 300", `thickness ${2 * half}`);
+          return { src: attic(walls, upperRoom(house) + upperRoom(wing, "(3000,1000)")), turn, start: -2000 + half };
+        }
+        case 2:
+          return { src: plan(LONG + gap, front), turn, start: front };
+        case 3:
+          return { src: plan(BOX + "\n" + OPEN(`(${l},${shoulder}) (${r},${shoulder})`), 4000), turn, start: 4150 };
+        case 4:
+          return { src: plan(BOX, shoulder), turn, start: shoulder, extended: 4150 };
+        default:
+          return {
+            src: plan(LONG + OPEN(`(0,${shoulder}) (10000,${shoulder})`), front),
+            turn,
+            start: front,
+            inside: shoulder + 150,
+          };
+      }
+    });
+  }
+
+  it("contains every generated in-room ridge interval from main", () => {
+    const samples = sampleWings(9666, 60);
+    for (const { src, turn, start, inside, extended } of samples) {
+      const got = runs(src, turn);
+      expect(
+        got.some(([a, b]) => a! <= (inside ?? start) && b! >= 5500),
+        src,
+      ).toBe(true);
+      if (inside !== undefined) expect(got, src).toEqual([[inside, 5500]]);
+      if (extended !== undefined) expect(got, src).toEqual([[extended, 5500]]);
+    }
+    expect(samples).toHaveLength(60);
+  });
+
   it("pays for the wall reading before reading the first point", () => {
     const wall = resolvePlan(plan(BOX)).levels[1]!.ir.walls[0]!;
     const read = () => wingFloor([wall], "y", 4500, 7000, 3000, 5500);
     // Two wall reads, then four points at 12 + 4 * ceil(log2(4 + 1)).
     expect(withStepMeter(MAX_EVAL_STEPS - 98, read)).toEqual({
       used: MAX_EVAL_STEPS,
-      value: { spans: [[4150, 5500]], bounded: true },
+      value: { spans: [[4150, 5500]], outside: undefined },
     });
     let touched = false;
     const points = new Proxy(wall.points, {

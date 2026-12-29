@@ -294,7 +294,7 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
     return held;
   };
   const extensions = ridgeExtensions(irs, surfacesOn);
-  const ridges = irs.map((ir, i) => [
+  const ridges: PageRidge[][] = irs.map((ir, i) => [
     ...ridgesOf(ir, surfacesOn(i)),
     ...carriedRidges(
       measured[i]!,
@@ -330,7 +330,7 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
       const dash = dashedPattern(sizes)[0];
       const cutRidge = ridgeCutter(ir, scene.nodes, dash, spend);
       const ridgeNodes = ridges[i]!.flatMap((ridge) => {
-        let pieces = cutRidge(ridge);
+        let pieces = cutKeepingRooms(ridge, cutRidge, spend);
         if (pieces && pieces.length > 1 && !extra(pieces.length - 1)) pieces = undefined;
         return (pieces ?? [[{ ...ridge.a }, { ...ridge.b }] as [Point, Point]]).map(
           ([a, b]): SceneNode => ({ ...roofLine({ t: "line", a, b }, theme, sizes), overlay: true }),
@@ -684,10 +684,17 @@ function ridgesOf(ir: ResolvedPlan, joined: ReturnType<typeof roofValleys>["surf
 }
 
 type SurfacesOn = (storey: number) => ReturnType<typeof roofValleys>["surfaces"];
+interface PageRidge extends Ridge {
+  /** Room runs before a wing extension changed the endpoints of this stroke. */
+  rooms?: Ridge[];
+}
+
+type Run = [number, number];
 interface AtticRidge {
   along: "x" | "y";
   at: number;
-  spans: [number, number][];
+  spans: Run[];
+  additions?: Run[];
 }
 interface Extension extends AtticRidge, WingFloor {
   roof: RRoof;
@@ -706,8 +713,8 @@ function ridgeExtensions(irs: readonly ResolvedPlan[], surfacesOn: SurfacesOn) {
   // Prepay the extra interval and its share of the final sort and union, even for a long
   // chain of collinear edges. The old half-open crossings remain available on exhaustion.
   const edgeCost = 2 + Math.ceil(Math.log2(MAX_EVAL_STEPS + 1));
-  const takeEdge = (): boolean => {
-    used += edgeCost;
+  const takeEdge = (count = 1): boolean => {
+    used += count * edgeCost;
     return used <= MAX_EVAL_STEPS;
   };
   const wings = (ir: ResolvedPlan, i: number): Extension[] => {
@@ -774,31 +781,32 @@ function carriedRidges(
   rooms: readonly RRoom[],
   surfacesOn: SurfacesOn,
   extensions: readonly Extension[],
-  takeEdge: () => boolean,
-): { a: Point; b: Point }[] {
+  takeEdge: (count?: number) => boolean,
+): PageRidge[] {
   const by = new Map<RRoof, AtticRidge>();
-  // A wall across the wing wins over a room drawn across that wall. A link may
-  // meet two houses, so settle each end separately, leaving the wing's own floor alone.
-  const bounded = new Map<RRoof, Set<RRoof>>();
+  // Start with exactly the room runs. A guessed limit, even one between two
+  // apparent fronts, applies only to extra ink. Keep proven exclusions local
+  // to the joined end, since one wing can link two different houses.
+  const outside = new Map<RRoof, Map<RRoof, [number, number]>>();
   for (const e of extensions) {
-    if (!e.bounded) continue;
-    const set = bounded.get(e.main) ?? new Set<RRoof>();
-    set.add(e.roof);
-    bounded.set(e.main, set);
+    if (!e.outside) continue;
+    const cuts = outside.get(e.main) ?? new Map<RRoof, [number, number]>();
+    cuts.set(e.roof, e.outside);
+    outside.set(e.main, cuts);
   }
   measured.forEach((m, k) => {
     const ring = roomRing(rooms[k]!);
     const extent = boxOf(ring);
     const over = (m.under ?? []).flatMap((c) => [
-      { roof: c.roof, box: c.box, ridge: ridgeOf(c.roof.surfaces), bounded: false },
+      { roof: c.roof, box: c.box, ridge: ridgeOf(c.roof.surfaces), excluded: undefined },
       ...wingsIn(c).map((roof) => ({
         roof,
         box: c.box,
         ridge: ridgeOf(surfacesOn(c.from).get(roof)),
-        bounded: bounded.get(c.roof)?.has(roof),
+        excluded: outside.get(c.roof)?.get(roof),
       })),
     ]);
-    for (const { roof, box, ridge, bounded: settled } of over) {
+    for (const { roof, box, ridge, excluded } of over) {
       if (!ridge) continue;
       const [a, b] = ridge;
       const along = a.y === b.y ? "x" : a.x === b.x ? "y" : undefined;
@@ -808,7 +816,6 @@ function carriedRidges(
       // Kept before a room its ridge misses is passed over: the ridges are drawn in the order their roofs are first read.
       const held = by.get(roof) ?? { along, at, spans: [] };
       by.set(roof, held);
-      if (settled) continue;
       // On the room's edge it may still be the room's.
       if (at < (along === "x" ? extent.minY : extent.minX) || at > (along === "x" ? extent.maxY : extent.maxX))
         continue;
@@ -817,7 +824,17 @@ function carriedRidges(
       const hi = Math.min(Math.max(a[along], b[along]), box[ax + 2]!);
       const keep = (a: number, b: number): void => {
         const [u, v] = [Math.max(a, lo), Math.min(b, hi)];
-        if (v > u) held.spans.push([u, v]);
+        if (v <= u) return;
+        if (!excluded || v <= excluded[0] || u >= excluded[1]) held.spans.push([u, v]);
+        else {
+          // A split needs one extra interval. With no budget, keep the room.
+          if (u < excluded[0] && v > excluded[1] && !takeEdge()) {
+            held.spans.push([u, v]);
+            return;
+          }
+          if (u < excluded[0]) held.spans.push([u, excluded[0]]);
+          if (v > excluded[1]) held.spans.push([excluded[1], v]);
+        }
       };
       const cuts: number[] = [];
       ring.forEach((p, i) => {
@@ -832,27 +849,74 @@ function carriedRidges(
       for (let j = 0; j + 1 < cuts.length; j += 2) keep(cuts[j]!, cuts[j + 1]!);
     }
   });
-  for (const extension of extensions) {
-    const held = by.get(extension.roof);
-    if (held) pushAll(held.spans, extension.spans);
-    else by.set(extension.roof, extension);
+  for (const { roof, along, at, spans } of extensions) {
+    if (!spans.length) continue;
+    const held: AtticRidge = by.get(roof) ?? { along, at, spans: [] };
+    held.additions ??= [];
+    pushAll(held.additions, spans);
+    by.set(roof, held);
   }
-  const out: { a: Point; b: Point }[] = [];
-  for (const { along, at, spans } of by.values()) {
-    spans.sort((p, q) => p[0] - q[0]);
-    const joined = spans.reduce<[number, number][]>((acc, s) => {
-      const last = acc[acc.length - 1];
-      if (last && s[0] <= last[1]) last[1] = Math.max(last[1], s[1]);
-      else acc.push([...s]);
-      return acc;
-    }, []);
-    for (const [u, v] of joined)
-      if (v - u >= 0.01)
-        out.push(
-          along === "x" ? { a: { x: u, y: at }, b: { x: v, y: at } } : { a: { x: at, y: u }, b: { x: at, y: v } },
-        );
+  const out: PageRidge[] = [];
+  for (const { along, at, spans, additions } of by.values()) {
+    const line = ([u, v]: Run): PageRidge =>
+      along === "x" ? { a: { x: u, y: at }, b: { x: v, y: at } } : { a: { x: at, y: u }, b: { x: at, y: v } };
+    const rooms = unionRuns(spans);
+    // The wall scan prepaid its own additions. Reserve the room entries in a second union
+    // before copying them. Exhaustion leaves the original room strokes unchanged.
+    if (!additions || !rooms.length || !takeEdge(rooms.length)) {
+      for (const run of rooms.length ? rooms : unionRuns(additions ?? [])) out.push(line(run));
+      continue;
+    }
+    let i = 0;
+    for (const run of unionRuns([...rooms, ...additions])) {
+      const ridge = line(run);
+      const first = i;
+      while (i < rooms.length && rooms[i]![0] <= run[1]) i++;
+      if (first < i && (rooms[first]![0] !== run[0] || rooms[first]![1] !== run[1]))
+        ridge.rooms = rooms.slice(first, i).map(line);
+      out.push(ridge);
+    }
   }
   return out;
+}
+
+function unionRuns(spans: Run[]): Run[] {
+  spans.sort((p, q) => p[0] - q[0]);
+  const joined: Run[] = [];
+  for (const s of spans) {
+    const last = joined[joined.length - 1];
+    if (last && s[0] <= last[1]) last[1] = Math.max(last[1], s[1]);
+    else joined.push([...s]);
+  }
+  return joined.filter(([u, v]) => v - u >= 0.01);
+}
+
+/**
+ * Extending past a second label can turn a visible end into a sub-dash between
+ * two texts. Compare the ordered pieces after cutting. Keep the room drawing
+ * if the longer candidate would erase even one of those pieces.
+ */
+function cutKeepingRooms(ridge: PageRidge, cut: ReturnType<typeof ridgeCutter>, spend: (n: number) => boolean) {
+  const pieces = cut(ridge);
+  if (!pieces || !ridge.rooms) return pieces;
+  const axis = ridge.a.x === ridge.b.x ? "y" : "x";
+  if (pieces.length === 1 && pieces[0]![0][axis] === ridge.a[axis] && pieces[0]![1][axis] === ridge.b[axis])
+    return pieces;
+  if (!spend(pieces.length + ridge.rooms.length)) return undefined;
+  const original: [Point, Point][] = [];
+  let lost = false;
+  let i = 0;
+  for (const room of ridge.rooms) {
+    const old = cut(room);
+    if (!old || !spend(old.length)) return undefined;
+    for (const part of old) {
+      original.push(part);
+      while (i < pieces.length && pieces[i]![1][axis] < part[0][axis]) i++;
+      const candidate = pieces[i];
+      if (!candidate || candidate[0][axis] > part[0][axis] || candidate[1][axis] < part[1][axis]) lost = true;
+    }
+  }
+  return lost ? original : pieces;
 }
 
 /** The wings run into a carried roof, as the measurement read them. */

@@ -12,7 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With `--overlay headroom`, the attic ridge now shows along a room edge on either side of the ridge.
   Two rooms sharing that edge still draw it once.
 - The same overlay can now show a wing's ridge beyond the attic rooms, even on a floor with no rooms.
-  A set-back front wall stops the line at its inner face. A closed courtyard leaves a gap.
+  It stays continuous through a T-shaped floor and across the shared wall of two adjoining outlines.
+  A gap between wall fragments can limit the extension without shortening a room's ridge.
+  A room drawn past a front joining both gables or into a walled loggia stops at the inner face.
+  The ridge no longer runs down the centre of a closed exterior wall.
 
 ## [1.83.0] - 2026-12-28
 

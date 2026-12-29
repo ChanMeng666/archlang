@@ -1903,9 +1903,23 @@ high the roof stands above the room.
   it is, nobody has said. `W_ROOM_PAST_ROOF` and `W_FLOOR_UNASSIGNED` read this surface too, and say nothing about a
   stretch that stays a junction. With `--overlay headroom` the wing's ridge is drawn on over the main roof's floor to
   where the valleys meet, as on its own storey. It can continue beyond a room or appear on a floor with no rooms.
-  The attic's exterior walls must show where that floor runs. A front wall stops the line at its inner face.
-  With only two straight gables, the line can extend as far as both gables run. A closed courtyard leaves a gap.
-  Where the walls are ambiguous, for example at a sloping corner, the overlay leaves the extension out.
+  The overlay keeps the ridge over the rooms and uses the attic's standing exterior walls to extend it.
+  The shoulders of a T leave the floor between them open. Two closed outlines sharing a wall along the
+  wing's path form one continuous floor. A closed outline strictly inside another can leave a courtyard
+  gap in the extension.
+
+  With only two straight gables, the line can extend as far as both gables run. Wall fragments on opposite
+  sides of a gap can limit the extension to the inner face of the thickest fragment on that line. They
+  cannot shorten a room's ridge. A room drawn through a front joining both gables or into a loggia with
+  both returns on the outer wall stops at the inner face. A stretch down the centre of a closed exterior
+  wall is left out.
+
+  There is no extension if the attic has its own roof (even an outline), a curved exterior wall or a
+  sloping exterior corner. A slanting exterior wall also prevents the extension except for one straight
+  front between open gables. It must cross the ridge clear of both ends and run at least as far across
+  it as along it. When the wall reading is uncertain or exceeds its work budget, the room reading stands.
+  If an extension would hide a short end between two labels, the overlay keeps the original room strokes.
+
   On a main house 10 m × 8 m with 300 mm walls, both roofs at 45°, `eaves 1500` for the main one and `eaves 2600` for
   a wing 5 m wide, the storey `height 2600`, the attic has 24.01 m² from 2 m, 21.70 m² from 1 to 2 m and 17.70 m²
   under 1 m.

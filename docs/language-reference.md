@@ -6550,8 +6550,10 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   eaves line's longer dashes. The ridge of a `ridge x|y` roof is drawn with them, with or without a
   lining, on `A-ROOF` in the eaves line's own dashes, as the ridge of an `edges` roof always is; on a
   storey above that the roof covers, over the rooms read under it. A [wing's ridge](./analysis.md#a-wings-roof-against-the-main-roof)
-  can also run over floor outside the rooms where the attic's exterior walls show how far it goes. The ridge
-  stops at the inner face of the walls it crosses at its ends and leaves a gap for each text and stair. An interior
+  can also run over floor outside the rooms where the attic's exterior walls show how far it goes.
+  A shared wall between adjoining roofed parts leaves the ridge continuous. A gap between two wall fragments
+  cannot cut back a room's ridge. The ridge stops at the inner face of the walls it crosses at its ends
+  and leaves a gap for each text and stair. An interior
   wall running along it takes nothing from it. An end where a wing's roof runs into another roof stays there.
   A `polygon` roof names no wall ring, so an end in the open stays too, unless an exterior wall crosses the ridge within
   1500 mm of it and a second one before the ridge's far end, and no room or other roof reaches that end. Each
