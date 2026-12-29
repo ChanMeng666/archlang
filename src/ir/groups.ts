@@ -342,9 +342,8 @@ export function chargeDerivedElements(
  *  across component instances. */
 export function assignIds(entries: Entry[], registry: Registry, diagnostics: Diagnostic[]): void {
   const seen = new Set<string>();
-  // For "first declared here" (card AF1), only declarations in the compiled source: this diagnostic
-  // carries no `file`, so neither may its related span. The earliest one of each id, and for each
-  // duplicate the earliest one seen before it (another declaration, the one it duplicates).
+  // AF1 notes compare only declarations in the compiled source. Keep the earliest one
+  // of each id, and for each duplicate the earliest one seen before it.
   const earliest = new Map<string, Span>();
   const dups: [Diagnostic, string, Span?][] = [];
   const assignId = (provided: string, prefix: string, idx: number, span?: Span, file?: string): string => {
@@ -353,7 +352,7 @@ export function assignIds(entries: Entry[], registry: Registry, diagnostics: Dia
       const e = earliest.get(provided);
       if (seen.has(provided)) {
         const d: Diagnostic = { severity: "error", message: `Duplicate id "${provided}"`, code: "E_DUP_ID", span };
-        diagnostics.push(d);
+        diagnostics.push(stampProvenance(d, undefined, file));
         if (here) dups.push([d, provided, e]);
       }
       if (here && !(e && e.start <= here.start)) earliest.set(provided, here);
