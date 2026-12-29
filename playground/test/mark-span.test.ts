@@ -91,9 +91,20 @@ describe("spanAtCaret: the statement under the caret", () => {
     // grid 100 rounds a thickness of 150 up. Just below halfway it rounds down.
     const start = after(PLAN, statement);
     const span = `${start}:${start + statement.length}`;
-    expect(wall).toEqual([{ span, thickness: 200, d: "M0 0L6000 0L6000 4000L0 4000Z" }]);
+    const line = { span, d: "M0 0L6000 0L6000 4000L0 4000Z", dots: "M0 0h0M6000 0h0M6000 4000h0M0 4000h0" };
+    expect(wall).toEqual([
+      {
+        ...line,
+        thickness: 200,
+        body: "M-100 -100L6100 -100L6100 4100L-100 4100L-100 -100ZM100 100L100 3900L5900 3900L5900 100L100 100Z",
+      },
+    ]);
     expect(wallPaths(PLAN.replace("thickness 150", "thickness 149"), {}).get(null)).toEqual([
-      { span, thickness: 100, d: "M0 0L6000 0L6000 4000L0 4000Z" },
+      {
+        ...line,
+        thickness: 100,
+        body: "M-50 -50L6050 -50L6050 4050L-50 4050L-50 -50ZM50 3950L5950 3950L5950 50L50 50L50 3950Z",
+      },
     ]);
     expect(spans).not.toContain(wall[0].span);
     const all = [...spans, wall[0].span];
@@ -268,7 +279,11 @@ describe("wall statements on the drawing (RM9.692)", () => {
     expect(compile(source, { annotate: true }).errors).toEqual([]);
     return wallPaths(source, {})
       .get(null)!
-      .map(({ span, ...wall }) => ({ ...wall, statement: textOf(source, span) }));
+      .map(({ span, body, dots, ...wall }) => {
+        expect(body).toMatch(/^M.+Z$/);
+        expect(dots).toMatch(/^M.+h0$/);
+        return { ...wall, statement: textOf(source, span) };
+      });
   }
 
   it("includes every line inside the braces, even a comment or blank line, but no trailing comment", () => {
@@ -376,7 +391,13 @@ describe("wall statements on the drawing (RM9.692)", () => {
     expect(edited.svg).toBe(viewed.svg);
     expect(edited.svg).toContain('id="A-WALL"');
     expect(structuredClone(resolvePage({ source, level: null, files }))).toEqual([
-      { span: `${head.length}:${head.length + statement.length}`, thickness: 200, d: "M0 0L4000 0" },
+      {
+        span: `${head.length}:${head.length + statement.length}`,
+        thickness: 200,
+        d: "M0 0L4000 0",
+        body: "M0 -100L4000 -100L4000 100L0 100L0 -100Z",
+        dots: "M0 0h0M4000 0h0",
+      },
     ]);
   });
 
@@ -394,13 +415,22 @@ describe("wall statements on the drawing (RM9.692)", () => {
     const i = source.indexOf(loop);
     const j = source.indexOf(ring);
     expect(job.wallRanges).toEqual(new Uint32Array([i, i + loop.length, j, j + ring.length]));
-    expect(resolvePage({ source, level: 1 })).toHaveLength(50);
+    const copies = resolvePage({ source, level: 1 });
+    expect(copies).toHaveLength(50);
+    expect(copies.filter((w) => w.body)).toHaveLength(50);
+    expect(copies[10].dots).toBe("M4000 0h0M4000 500h0");
     expect(resolvePage({ source, level: 2 })).toEqual([
-      { span: `${j}:${j + ring.length}`, thickness: 200, d: "M0 0L3000 0L3000 2000L0 2000Z" },
+      {
+        span: `${j}:${j + ring.length}`,
+        thickness: 200,
+        d: "M0 0L3000 0L3000 2000L0 2000Z",
+        body: "M-100 -100L3100 -100L3100 2100L-100 2100L-100 -100ZM100 100L100 1900L2900 1900L2900 100L100 100Z",
+        dots: "M0 0h0M3000 0h0M3000 2000h0M0 2000h0",
+      },
     ]);
   });
 
-  it("paints all pieces of one statement in two strokes per thickness, outside the sheet", () => {
+  it("paints one compound body, line and set of dots for all copies outside the sheet", () => {
     const src = `plan "Copies" { units mm
       for i in 0..3 { wall partition thickness 100 { (i*1000,0) (i*1000,2000) } }
       wall exterior thickness 150 { (0,3000) (3000,3000) }
@@ -419,8 +449,16 @@ describe("wall statements on the drawing (RM9.692)", () => {
       const layer = document.querySelector(".pz-overlay > .pg-wall-mark")!;
       expect(layer.getAttribute("aria-hidden")).toBe("true");
       expect(layer.getAttribute("stroke-linecap")).toBe("butt");
-      expect(layer.querySelectorAll("path")).toHaveLength(2);
-      expect(layer.querySelector("g path")!.getAttribute("d")).toBe("M0 0L0 2000M1000 0L1000 2000M2000 0L2000 2000");
+      expect(layer.querySelectorAll("path")).toHaveLength(5);
+      expect(layer.querySelector(".pg-wall-body")!.getAttribute("d")).toBe(
+        "M-50 0L50 0L50 2000L-50 2000L-50 0ZM1050 0L1050 2000L950 2000L950 0L1050 0ZM1950 0L2050 0L2050 2000L1950 2000L1950 0Z",
+      );
+      expect(layer.querySelector(".pg-wall-line")!.getAttribute("d")).toBe(
+        "M0 0L0 2000M1000 0L1000 2000M2000 0L2000 2000",
+      );
+      const dots = layer.querySelector(".pg-wall-dots")!;
+      expect(dots.getAttribute("stroke-linecap")).toBe("round");
+      expect(dots.getAttribute("d")).toBe("M0 0h0M0 2000h0M1000 0h0M1000 2000h0M2000 0h0M2000 2000h0");
       expect(stage.innerHTML).toBe(before);
       paint(walls, null);
       expect(document.querySelector(".pg-wall-mark")).toBeNull();
@@ -467,8 +505,11 @@ describe("wall statements on the drawing (RM9.692)", () => {
     // of the browser's Path2D hit testing, covered in source-mark.spec.ts.
     const g = {
       lineWidth: 0,
+      isPointInPath(_path: unknown, x: number, y: number) {
+        return x >= 0 && x <= 4000 && Math.abs(y) <= 100;
+      },
       isPointInStroke(_path: unknown, x: number, y: number) {
-        return x >= 0 && x <= 4000 && Math.abs(y) <= this.lineWidth / 2;
+        return x >= 0 && x <= 4000 && Math.abs(Math.abs(y) - 100) <= this.lineWidth / 2;
       },
     };
     Object.assign(window.HTMLCanvasElement.prototype, { getContext: () => g });
