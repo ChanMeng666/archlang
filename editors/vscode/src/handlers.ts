@@ -235,7 +235,11 @@ export function createHandlers(core: CoreLsp, client?: TextDocumentClientCapabil
       const doc = documentOf(source);
       const lint = (text: string) => {
         const diagnostics = core.lint(text, { includeExpectationReason: true });
-        published.set(doc, { version: doc.version, text, fixes: diagnostics.filter((d) => d.fixes?.length) });
+        published.set(doc, {
+          version: doc.version,
+          text,
+          fixes: diagnostics.filter((d) => !d.expectation && d.fixes?.length),
+        });
         return diagnostics;
       };
       if (opts?.lint === false) published.delete(doc);
@@ -390,6 +394,8 @@ export function createHandlers(core: CoreLsp, client?: TextDocumentClientCapabil
         const fits = publishableFixes(text.length, support.displayReason);
         let omitted = false;
         const lint = findings?.filter((d) => {
+          // An explicit request can run lint before we have a cached publication.
+          if (d.expectation) return false;
           if (d.file !== undefined || !d.fixes?.length || !d.span || d.span.start > span.end || d.span.end < span.start)
             return false;
           if (fits(d.fixes, d)) return true;
