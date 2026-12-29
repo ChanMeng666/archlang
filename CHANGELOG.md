@@ -65,6 +65,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+### Fixed
+
+- Polygon rooms, outdoor surfaces, lots and voids now keep decimal area ties on the
+  0.0001 mm grid. Turning or reflecting a 2000.8 × 6250 mm polygon now gives the
+  same 12.51 m² schedule row and total.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

@@ -10,8 +10,8 @@
  * extent, a vertex chain a reader sees) reads the exact function here instead, so a curved edge
  * is added in this module and not at every consumer.
  *
- * Straight and arc-edged rooms take their shoelace products relative to the first vertex
- * to avoid cancellation far from the model origin.
+ * Straight rings on the 0.0001 mm grid use integer shoelace products. Off-grid and arc-edged
+ * rings use the first vertex as origin to avoid cancellation far from the model origin.
  * Pure and deterministic; charges the step meter: none. Structural over {@link RoomShape}, so a
  * resolved room, a wall-face cover and a net-area room all pass.
  */
@@ -65,6 +65,35 @@ export function roomCurveCount(r: RoomShape): number {
   return r.circle ? 1 : r.edges ? r.edges.length : r.poly ? r.poly.length : 4;
 }
 
+// Compare against the open endpoints in millionths of a millimetre. They fit
+// safe integers across the model range. Subtracting first makes 1.000001 - 1
+// look strictly less than 1e-6 and would pull a point on the boundary in.
+const onAreaGrid = (mm: number, q: number): boolean => mm > (q * 100 - 1) / 1e6 && mm < (q * 100 + 1) / 1e6;
+
+/** Straight room, outdoor, lot and void areas. Geometry predicates keep their own floating-point sum. */
+export function measuredRingAreaMm2(ring: readonly Point[]): number {
+  if (ring.length < 3) return 0;
+  // Read the closing vertex again so no second ring needs allocating. A single
+  // off-grid coordinate sends the entire ring back to the translated shoelace.
+  let ax = 0n;
+  let ay = 0n;
+  let twice = 0n;
+  for (let i = 0; i <= ring.length; i++) {
+    const p = ring[i % ring.length]!;
+    const x = Math.round(p.x * 1e4);
+    const y = Math.round(p.y * 1e4);
+    if (!onAreaGrid(p.x, x) || !onAreaGrid(p.y, y)) return polygonArea(ring);
+    const bx = BigInt(x);
+    const by = BigInt(y);
+    twice += ax * by - ay * bx;
+    ax = bx;
+    ay = by;
+  }
+  // Divide by 2 × 10⁸ just once. Scaling before conversion avoids rounding a
+  // large integer to a double first, which can lose even a whole-mm² tie.
+  return Math.abs(Number(`${twice * 5n}e-9`));
+}
+
 /**
  * A room's floor area in mm² — the ONE expression every area reader shares
  * (`describe().rooms[].area_m2`, the room schedule, Plan JSON, the too-small lint, the
@@ -84,7 +113,7 @@ export function roomAreaMm2(r: Omit<RoomShape, "at">): number {
     const origin = edgeStart(r.edges[0]!);
     return Math.abs(loopAreaFrom(r.edges, origin.x, origin.y));
   }
-  if (r.poly) return polygonArea(r.poly);
+  if (r.poly) return measuredRingAreaMm2(r.poly);
   // Recover whole mm² from integer tenths of a millimetre: 6250 * 4458.4
   // falls just below 27,865,000 in binary. Keep the original product for
   // finer lengths, unsafe products and fractional mm² (including lint ties).
