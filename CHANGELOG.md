@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Off-wall doors, windows and cased openings now prefer the named wall in a distance tie.
+  Corner hints recognise straight turns on walls with an arc elsewhere and walls closed
+  by repeating the first point. Suggested moves check the adjoining walls even in a tie.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

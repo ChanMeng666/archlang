@@ -8,7 +8,10 @@
 import { defineEntries, e, w } from "./entry.js";
 
 const cornerHint =
-  "A hint can explain why there is no suggested move. The nearest point may be a wall corner, or a room corner may fall between the jambs.";
+  "The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.";
+
+const onWall =
+  "Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is.";
 
 export const OPENINGS_ENTRIES = defineEntries({
   E_ARC_DOORWAY_WIDTH: e(
@@ -188,20 +191,20 @@ export const OPENINGS_ENTRIES = defineEntries({
   ),
   W_DOOR_OFF_WALL: w(
     "Door does not lie on any wall.",
-    `A door's position is not within tolerance of any wall segment, so it has no host. ${cornerHint}`,
-    "Move the door onto a wall, or name its host with `wall <id|category>`. The diagnostic points at the nearest wall.",
+    `A door's position is outside the reach of the nearest matching wall, or no wall matches its reference. ${cornerHint}`,
+    `Move the door onto a wall. ${onWall}`,
     "door at (9999,9999) width 900   # warning: not on a wall",
   ),
   W_WINDOW_OFF_WALL: w(
     "Window does not lie on any wall.",
-    `A window's position is not within tolerance of any wall segment, so it has no host. ${cornerHint}`,
-    "Move the window onto a wall, or name its host with `wall <id|category>`. The diagnostic points at the nearest wall.",
+    `A window's position is outside the reach of the nearest matching wall, or no wall matches its reference. ${cornerHint}`,
+    `Move the window onto a wall. ${onWall}`,
     "window at (9999,9999) width 1200   # warning: not on a wall",
   ),
   W_OPENING_OFF_WALL: w(
     "Opening does not lie on any wall.",
-    `A cased opening's position is not within tolerance of any wall segment, so it has no host. ${cornerHint}`,
-    "Move the opening onto a wall, or name its host with `wall <id|category>`. The diagnostic points at the nearest wall.",
+    `A cased opening's position is outside the reach of the nearest matching wall, or no wall matches its reference. ${cornerHint}`,
+    `Move the opening onto a wall. ${onWall}`,
     "opening at (9999,9999) width 1000   # warning: not on a wall",
   ),
   W_OPENING_AT_JUNCTION: w(

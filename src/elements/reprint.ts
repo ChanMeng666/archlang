@@ -32,11 +32,11 @@
  * allowance. `W_UNKNOWN_FURNITURE`'s fix keeps its own memo (`categoryFix`,
  * `src/elements/furniture.ts`), which charges every build, the first included.
  */
-import type { DoorNode, OpeningNode, Point, WindowNode } from "../ast.js";
+import type { DoorNode, OpeningNode, WindowNode } from "../ast.js";
 import type { Span } from "../diagnostics.js";
 import type { ResolveCtx } from "../registry.js";
 import { chargeSteps } from "../expr.js";
-import { attachableWall, isLiteralPoint, ownStatement } from "../fix-producers.js";
+import { isLiteralPoint, ownStatement } from "../fix-producers.js";
 
 /** A parse node whose fix re-prints it: keyed by identity, charged by its source span. */
 export interface ReprintNode {
@@ -66,9 +66,9 @@ export function offWallHint(
   kind: "door" | "window" | "opening",
   ctx: ResolveCtx,
   n: DoorNode | WindowNode | OpeningNode,
-  at: Point,
+  attachable: boolean,
 ): { hints?: string[] } {
-  if (canAttach(ctx, n) || !attachableWall(ctx.walls, at)) return {};
+  if (canAttach(ctx, n) || !attachable) return {};
   const why = ownStatement(ctx)
     ? `The position of this ${kind} is computed, so no fix is offered: one would write a constant over it.`
     : `This statement can draw more than one ${kind}, so no fix is offered: one position cannot be right for all of them.`;
