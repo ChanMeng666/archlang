@@ -6,7 +6,7 @@ Baseline `f405442b7e857c0c6115d27964a78286b5cf5f1a`. Linux, Node 24.22.3, npm 11
 
 I compared symptoms with [the roadmap cards](docs/plans/product-roadmap/cards.md) before ranking them. An implementation card alone does not cover a new failure. The entries below group the same failure across hosts. P1 means silent loss or substitution of an output, P2 a broken workflow or wrong content, P3 a narrower presentation or diagnostic error.
 
-**7 distinct inputs, 6 affected** (A, H, U, Q, C, L). Count each key in the source table once, including deliberately invalid sources. A repeated placement, alternate host or second level does not add a plan. Only confirmed issues count.
+**10 distinct inputs, 8 affected** (A, H, U, Q, C, L, B, P). Count each key in the source table once, including deliberately invalid sources. A repeated placement, alternate host or second level does not add a plan. Only confirmed issues count.
 
 ## Replay
 
@@ -20,11 +20,14 @@ npm run build -w packages/web-component
 npm run build -w packages/mcp-worker
 node report/markdown.mjs
 node report/actions.mjs
+node report/element.mjs
 ```
 
 Fixed seed 29. The Markdown probe runs markdown-it and calls the remark transformer on mdast code nodes, as in the package tests. It does not infer behavior of a particular MDX deployment.
 
 The Action probe extracts the compile and render steps from the two checked-out YAML files. It uses Bash, `use-local`, a temporary directory and the real CLI. No upload, commit or push step runs. The full links are parsed as strings. There is no browser navigation to them.
+
+Browser probes use Playwright with local Chromium 156.0.8078.79 (`CHROMIUM` overrides `/usr/bin/chromium`). Documents and responses come from memory, with all unmatched requests blocked. Dimensions are CSS pixels, with the browser's default fonts. The dark test page has a 320 × 568 viewport, zero body margin and a `#121212` background.
 
 ## Minimal sources
 
@@ -39,6 +42,9 @@ Read each row as a separate `.arch` file. Only C uses escape notation for line e
 | C | `plan "C" {\r?\r}` |
 | L | `plan "L" { level 1 { room id=r at (0,0) size 3000x2000 label "Low" } level 2 { room id=r at (0,0) size 3000x2000 label "High" } }` |
 | C2 | Same as C with LF in place of each CR, used for the error-card control. |
+| B | `plan "B & <أ> שלום" { room id=r at (0,0) size 3000x2000 label "ABC & <אב> مرحبا 7" }` |
+| D | `plan "D" { ? }` |
+| P | `plan "P" { paper A4 room id=r at (0,0) size 3000x2000 }` |
 
 ## Confirmed findings
 
@@ -91,6 +97,26 @@ Q {"core":"A\" B","alt":"A\\"}
 
 The [Docusaurus recipe](packages/markdown/README.md#docusaurus-remark-mdx) promises “the plan's name its alt text.” Decoding the escaped quote gives four characters `A" B`, also the core SVG title. Only two characters survive in the alt text. [remark.ts](packages/markdown/src/remark.ts) `planName` stops at the first quote after the opening delimiter. `convert` uses that capture directly. No duplicate found in EMB.2, RM9.416 or RM9.550.
 
+### P2 · E1 · The documented no-script fallback stays blank for the recommended markup
+
+Run `node report/element.mjs` with A inside `<arch-plan><script type="text/plain">…</script></arch-plan>` and the CSS from [the embed guide](docs-site/embed.md#the-arch-plan-element). Chromium with JavaScript disabled returned `{"visibility":"visible","width":0,"height":17,"text":""}` after 3.25 seconds. Bare text and the plugin's `pre` both displayed all of A.
+
+The guide says “The animation shows the text again after three seconds” immediately after recommending a plain-text script to preserve special characters. Making the parent visible leaves the child script undisplayed. The recipe needs readable fallback text or an explicit limitation. This is a documentation issue in `arch-plan-reveal` and the inline example. [ArchPlanElement.connectedCallback](packages/web-component/src/arch-plan.ts) cannot supply fallback content before registration. No duplicate found. EMB.4 covers credit and the docs reference-page fallback concerns a different host.
+
+### P3 · E2 · The optional credit is hard to read on a dark host
+
+Run `node report/element.mjs` with H and `credit`. The link computes to `rgb(107, 107, 107)` at `11px` on the page background. The contrast is **3.515 to 1**. For grayscale channels 107 and 18, set `Y(v) = ((v/255 + 0.055)/1.055)^2.4`. The ratio is `(Y(107)+0.05)/(Y(18)+0.05)`, below the 4.5 required for normal text by WCAG 2.2 SC 1.4.3. This is an accessibility assessment of that combination. Host overrides can change the result.
+
+[arch-plan.ts](packages/web-component/src/arch-plan.ts) `CREDIT_STYLE` sets a foreground without a background in `ArchPlanElement.#render`. No duplicate found. EMB.4 introduced the opt-in credit.
+
+### P3 · M4 · Markdown output expands a narrow document
+
+Run `node report/element.mjs` with P as default inline SVG, L with `level=9` or B with `output: "element"` and scripting off. The respective document widths were **1123, 517 and 651** on a 320 px viewport. P as a live element measured 320. The L diagnostic read `error level="9" is not a storey of this plan (its levels are 1, 2)`.
+
+In a host with no layout rules, 297 mm × 96 / 25.4 = 1122.52 px for P. Expected page width is at most 320, with wrapping or scrolling inside the block where necessary. Overflow was 803, 197 and 331 px. WCAG 2.2 SC 1.4.10 provides the 320 px reflow benchmark for prose including the diagnostic. A drawing can require two dimensions. The P observation concerns page layout, with no claim that the drawing itself must reflow.
+
+[render.ts](packages/markdown/src/render.ts) `renderArchFence` returns physical-size SVG or unwrapped `pre` with no containment. This affects the stock output on an unstyled host. No duplicate found. EMB.1 checked images on GitHub, EMB.2 introduced the plugins. Neither covers this host.
+
 ### P3 · M3 · CR-only source points to the wrong line in remark
 
 Run `node report/markdown.mjs` with C in a remark code node.
@@ -102,6 +128,10 @@ C {"core":[2,1],"remark":"E_PARSE 1:12 Unexpected character \"?\""}
 The first line has ten characters and one CR. The question mark starts line 2, column 1 under the [core line rule](src/diagnostics.ts) “In a CR-only file, CR ends a line.” The [plugin options](packages/markdown/README.md#options) promise diagnostics “as `<arch-plan>` lists them”. [render.ts](packages/markdown/src/render.ts) `lineCol` splits only at LF in `formatDiagnostics`. This applies when the host preserves CR. No duplicate found. RM9.664a concerns editor formatting and preview selection.
 
 ## Controls and open questions
+
+- Two H elements, default and blueprint, each resolved `poche` and both name references in their own shadow root. B preserved the exact UTF-8 label and name in the DOM and Chromium accessibility snapshot. This does not establish visual bidirectional ordering on every font stack. D, L at level 9 and an intercepted HTTP 404 all gave `role="alert"`. D said `E_PARSE 1:12 Unexpected character "?"` and the 404 said `arch-plan: could not fetch /absent.arch (HTTP 404)`.
+- A rendered as static Markdown had no title. Its snapshot was `- img: 6.0 m² N 0 0.5 m`. The [core reference](docs/language-reference.md#compilation-result) explicitly makes accessible metadata opt-in. No plugin guarantee found for default HTML.
+- Timing question, excluded. After assigning D to the text of an element showing A, immediately awaiting `updateComplete` still returned title A. The next `render` event correctly reported D's parse error. The getter in [arch-plan.ts](packages/web-component/src/arch-plan.ts) covers the latest scheduled update, and the mutation observer may still be waiting to schedule one.
 
 - For C the compile step exited 2 with `::error file=bad.arch,line=2,col=1,title=E_PARSE::Unexpected character "?"`. For C2 the render step with `error-svg` enabled exited 0 with `0 block(s) rendered, 1 failed across 1 file(s).`
 - Both storey snippets lack a level parameter. The [playground selector](playground/src/levels.ts) defaults to the lowest storey. The recipe promises the same plan, leaving the initial storey unspecified. Excluded from findings.
