@@ -146,9 +146,9 @@ describe("the Make-your-own sheet", () => {
     // Accurate where it sits (PG-D5): the sheet has no link buttons, so it names Share's two, and says
     // which one keeps the plan off every server and which one stores it on archlang.uk's.
     expect(CHAT_NOTE).toBe(
-      "These links put this plan in the chat host's URL, so the host's servers receive it, and the host may send it as your first message. A plan too long for a URL is copied instead, for you to paste. To keep the plan off every server, use Copy full link in Share; Copy short link stores it on archlang.uk's server.",
+      "These links put this plan in the chat host's URL, so the host's servers receive it, and the host may send it as your first message. A plan too long for a URL is copied instead, for you to paste. To keep the plan off every server, use Copy full link in Share & export. Copy short link stores it on archlang.uk's server.",
     );
-    expect(html).toContain(`id="chatNote">${CHAT_NOTE}<`);
+    expect(html).toContain(`id="chatNote">${esc(CHAT_NOTE)}<`);
     expect([...html.matchAll(/data-chat-host="[a-z]+" aria-describedby="chatNote"/g)]).toHaveLength(2);
   });
 

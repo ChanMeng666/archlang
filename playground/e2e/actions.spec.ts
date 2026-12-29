@@ -49,7 +49,7 @@ async function chatLinkReady(page: Page, name: string): Promise<void> {
   await expect(page.getByRole("link", { name })).toHaveAttribute("data-ready", "true");
 }
 
-/** Download `format` from Share → Export and return the resulting browser download. */
+/** Download `format` from Share & export and return the resulting browser download. */
 const downloadAs = (page: Page, format: string): Promise<Download> => downloadFromShare(page, format);
 
 /** The downloaded bytes. */
@@ -318,7 +318,7 @@ test.describe("header actions", () => {
       await openMakeOwn(page);
       // The sheet says, next to the links, that they put the plan in the host's URL.
       await expect(note).toContainText("in the chat host's URL");
-      await expect(note).toContainText("To keep the plan off every server, use Copy full link in Share");
+      await expect(note).toContainText("To keep the plan off every server, use Copy full link in Share & export.");
       await expect(note).toContainText("Copy short link stores it on archlang.uk's server");
       const link = page.locator("#makeOwnDialog").getByRole("link", { name });
       await expect(link).toHaveAccessibleDescription(/in the chat host's URL/);
@@ -1095,7 +1095,7 @@ test.describe("Share: one menu for the links, Embed and every export (ruling PG-
   });
 });
 
-test.describe("Share → Export copies, and the stage toolbar", () => {
+test.describe("Share & export copies, and the stage toolbar", () => {
   test("Copy SVG puts the export-clean markup on the clipboard", async ({ page }) => {
     await page.goto("/");
     await waitForPlan(page);
