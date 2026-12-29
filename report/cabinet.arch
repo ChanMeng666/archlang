@@ -1,0 +1,6 @@
+plan "A" {
+ wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+ room id=a at (0,0) size 4000x3000
+ door id=d at (2000,3000) width 1000 swing out
+ furniture id=f cabinet at (1000,2400) size 2000x500
+}
