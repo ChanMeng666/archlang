@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { compile, describe as describePlan, makeVirtualWorld } from "../src/index.js";
+import { compile, describe as describePlan, makeVirtualWorld, resolve } from "../src/index.js";
 import { SITE_FIELDS } from "../src/ast.js";
 import { parse } from "../src/parser.js";
 
@@ -295,6 +295,114 @@ describe("declaration names and parameter scopes (RM9.632)", () => {
     const plain = src.replaceAll("west.main", "main");
     expect(compile(plain, { world }).diagnostics).toEqual([]);
     expect(describePlan(plain, { world }).rooms[0]?.bbox.w).toBe(2000);
+  });
+
+  it("reserves boolean literals in bindings and aliases, but keeps element ids and case variants", () => {
+    for (const word of ["true", "false"]) {
+      for (const body of [
+        `let ${word} = false if true {}`,
+        `let ${word}(n) = n`,
+        `let f(${word}) = ${word}`,
+        `component C(${word}) {}`,
+        `component ${word}() {}`,
+        `for ${word} in 0..2 {}`,
+        `component C() {} place C() as ${word} at (0,0)`,
+        `import "unit.arch" as ${word}`,
+        `import "unit.arch": C as ${word}`,
+      ]) {
+        const src = plan(body);
+        const start = src.indexOf(word);
+        expect(parse(src).diagnostics, body).toMatchObject([
+          { code: "E_PARSE", span: { start, end: start + word.length } },
+        ]);
+        expect(parse(plan(body.replaceAll(word, "flag"))).diagnostics).toEqual([]);
+      }
+      const typo = word.slice(0, -1);
+      const { diagnostics } = compile(plan(`let ${word}=1000 room at (0,0) size ${typo} x 2000`));
+      expect(diagnostics.flatMap((d) => d.hints ?? [])).not.toContain(`did you mean "${word}"?`);
+      const imported = compile(plan(`import "unit.arch": C as ${word}\n${typo}()`), { world });
+      expect(imported.diagnostics.flatMap((d) => d.hints ?? [])).not.toContain(`did you mean "${word}"?`);
+      const src = plan(`let True = true if True { room id=${word} at (0,0) size 1mx1m }`);
+      expect(compile(src).errors).toEqual([]);
+      expect(describePlan(src).rooms[0]?.id).toBe(word);
+    }
+  });
+
+  it("skips boolean spellings before ranking component names and keeps the next usable hint", () => {
+    for (const [word, typo, good] of [
+      ["true", "tre", "trace"],
+      ["false", "fals", "faults"],
+    ] as const) {
+      const src = plan(`component ${word}() {} component ${good}() { room at (0,0) size 1mx1m } ${typo}()`);
+      const call = compile(src).diagnostics.find((d) => d.code === "E_UNKNOWN_COMPONENT")!;
+      expect(call.hints).toEqual([`did you mean "${good}"?`]);
+      const suggested = call.hints![0]!.split('"')[1]!;
+      const fixed = src.replaceAll(`${word}()`, "flag()").replaceAll(`${typo}()`, `${suggested}()`);
+      expect(compile(fixed).errors).toEqual([]);
+      expect(describePlan(fixed).rooms).toHaveLength(1);
+    }
+  });
+
+  it("suggests the room id true for right-of tru and places the room after applying the fix", () => {
+    const src = plan("room id=true at (0,0) size 2mx3m\nroom id=b right-of tru size 1mx1m");
+    const start = src.lastIndexOf("tru");
+    const span = { start, end: start + 3 };
+    const { diagnostics } = compile(src);
+    expect(diagnostics).toMatchObject([
+      {
+        code: "E_LAYOUT_REF",
+        span,
+        hints: ["did you mean `true`?"],
+        fixes: [{ edits: [{ span, newText: "true" }] }],
+      },
+    ]);
+    const edit = diagnostics[0]!.fixes![0]!.edits[0]!;
+    const fixed = src.slice(0, edit.span.start) + edit.newText + src.slice(edit.span.end);
+    expect(compile(fixed).errors).toEqual([]);
+    expect(describePlan(fixed).rooms[1]?.bbox.x).toBe(2000);
+  });
+
+  it("suggests true.right ahead of tree.right for a misspelt room datum", () => {
+    const src = plan(
+      "room id=true at (0,0) size 2mx3m\nroom id=tree at (5m,0) size 3mx3m\ncolumn at (tru.right,0) size 100x100",
+    );
+    const { diagnostics } = compile(src);
+    expect(diagnostics).toMatchObject([{ code: "E_UNKNOWN_REF", hints: ['did you mean "true.right"?'] }]);
+    const suggested = diagnostics[0]!.hints![0]!.split('"')[1]!;
+    const fixed = src.replaceAll("tru.right", suggested);
+    expect(compile(fixed).errors).toEqual([]);
+    const column = resolve(parse(fixed).plan!).ir.elements.find((e) => e.kind === "column");
+    expect(column?.at.x).toBe(2000);
+  });
+
+  it("suggests a plain local name inside a component and the edit works in both instances", () => {
+    const src = plan(
+      "component C(w) { let a.x=w room at (0,0) size x x 1000 }\nplace C(1500) as p at (0,0)\nplace C(2000) as q at (3000,0)",
+    );
+    const { diagnostics } = parse(src);
+    const start = src.indexOf("a.x");
+    expect(diagnostics).toMatchObject([
+      {
+        code: "E_DOTTED_DECL",
+        span: { start, end: start + 3 },
+        hints: ['Use "x" directly as a local name without dots.'],
+      },
+    ]);
+    const { hints, span } = diagnostics[0]!;
+    const fixed = src.slice(0, span!.start) + hints![0]!.split('"')[1]! + src.slice(span!.end);
+    expect(compile(fixed).errors).toEqual([]);
+    expect(describePlan(fixed).rooms.map((r) => r.bbox.w)).toEqual([1500, 2000]);
+  });
+
+  it("keeps a long dotted parameter's span without quoting an unusable partial name", () => {
+    const bad = `a.${"w".repeat(60_000)}`;
+    const src = plan(`component C(${bad}) {}`);
+    const start = src.indexOf(bad);
+    const { diagnostics } = parse(src);
+    expect(diagnostics).toMatchObject([{ code: "E_DOTTED_DECL", span: { start, end: start + bad.length } }]);
+    expect(JSON.stringify(diagnostics).length).toBeLessThan(1000);
+    expect(diagnostics[0]?.hints).toEqual(["Use a short local name without dots."]);
+    expect(parse(src.replaceAll(bad, "w")).diagnostics).toEqual([]);
   });
 
   it("allows a short import alias and a placed room reference", () => {

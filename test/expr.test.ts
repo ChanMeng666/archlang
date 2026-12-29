@@ -2,7 +2,7 @@
 
 import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { compile } from "../src/index.js";
+import { compile, describe as describePlan, diagnosticToJson, ERROR_CATALOG } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import {
   asNum,
@@ -11,6 +11,7 @@ import {
   POISON,
   parseExpr,
   typeName,
+  withStepMeter,
   type Env,
   type ExprTokens,
   type Value,
@@ -192,6 +193,65 @@ describe("expression grammar (T2.2)", () => {
       ],
     });
     expect(ev("3..0").value).toEqual({ t: "arr", v: [] });
+  });
+
+  it("refuses a unit step that repeats or jumps, at the whole range, without running a partial loop", () => {
+    for (const range of [
+      "9007199254740994..9007199254740996",
+      "-9007199254740994..-9007199254740992",
+      "9007199254740991..9007199254740994",
+      "-9007199254740996..-9007199254740994",
+    ]) {
+      const src = `plan "P" { for i in ${range} { let x=1/0 } }`;
+      const start = src.indexOf(range);
+      expect(
+        compile(src).diagnostics.filter((d) => d.severity === "error"),
+        range,
+      ).toMatchObject([{ code: "E_OUT_OF_RANGE", span: { start, end: start + range.length } }]);
+    }
+    const counts = (v: number) => ({ t: "num", v, d: DIM_COUNT });
+    for (const lo of [0, 0.5, -(2 ** 53), 2 ** 53 - 2]) {
+      const run = withStepMeter(0, () => ev(`${lo}..${lo + 2}`));
+      expect(run).toMatchObject({
+        used: 3 + Number(lo < 0) * 2 + 2, // range, endpoints, unary signs, two items
+        value: { diags: [], value: { t: "arr", v: [counts(lo), counts(lo + 1)] } },
+      });
+    }
+    expect(ev("9007199254740996..9007199254740994")).toEqual({ value: { t: "arr", v: [] }, diags: [] });
+  });
+
+  it("the range advice gives usable offsets for both missing rooms", () => {
+    const range = "9007199254740994..9007199254740996";
+    const src = `plan "P" { for i in ${range} { room at (i*1000,0) size 1mx1m } }`;
+    const error = compile(src).diagnostics.find((d) => d.code === "E_OUT_OF_RANGE")!;
+    const { fix } = diagnosticToJson(src, error);
+    expect(ERROR_CATALOG.E_OUT_OF_RANGE!.message).toContain("coordinate");
+    expect(fix).toMatch(/^For dimensions and coordinates,/);
+    const offsets = fix?.match(/`(\d+\.\.\d+)`/)?.[1];
+    expect(offsets).toBe("0..2");
+    const fixed = src.replaceAll(range, offsets!);
+    expect(compile(fixed).errors).toEqual([]);
+    expect(describePlan(fixed).rooms.map((r) => r.bbox.x)).toEqual([0, 1000]);
+  });
+
+  it("keeps five iterations for 0.61..4.61 as on main", () => {
+    const src = 'plan "P" { for i in 0.61..4.61 { column at (round(i*1000),0) size 100x100 } }';
+    expect(compile(src).errors).toEqual([]);
+    const columns = resolve(parse(src).plan!).ir.elements.filter((e) => e.kind === "column");
+    expect(columns.map((c) => c.at.x)).toEqual([610, 1610, 2610, 3610, 4610]);
+  });
+
+  it("keeps every successive value in a fractional range across 2^52", () => {
+    const result = ev("4503599627370495.5..4503599627370500");
+    expect(result.diags).toEqual([]);
+    expect(result.value).toEqual({
+      t: "arr",
+      v: [4503599627370495.5, 4503599627370496, 4503599627370497, 4503599627370498, 4503599627370499].map((v) => ({
+        t: "num",
+        v,
+        d: DIM_COUNT,
+      })),
+    });
   });
 
   it("indexing, with bounds checking", () => {

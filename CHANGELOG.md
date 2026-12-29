@@ -113,6 +113,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A sloping return covers only as far as its face reaches the room edge.
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
+- Older plans that use `true` or `false` as a `let` name, component name, parameter,
+  loop variable or alias now report a syntax error. Rename the declaration and its
+  references, for example to `flag`. Room IDs can still use either spelling.
+- A dotted local name now gets a hint you can use inside the component.
+  Assigning to a built-in name without a binding of your own now reports an error.
+- Ranges report an error when a unit step would repeat or skip an integer beyond ±2⁵³.
+  Label interpolation and `str()` preserve large integers such as `150000000000002`.
+- In `size 1mx1/2in`, the imperial fraction error points to `1/2in`. Write `1mx0.5in`.
+- An `if` with a non-boolean condition or an array comparison containing a failed item
+  skips both branches, avoiding errors from a branch that should never run.
 
 ### Changed
 

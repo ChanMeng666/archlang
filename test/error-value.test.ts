@@ -175,6 +175,43 @@ describe("AF3: an unknown name is one diagnostic, never a cascade", () => {
     expect(ids(src)).toEqual([]);
   });
 
+  it("array equality propagates a failed item even behind an earlier mismatch", () => {
+    for (const cond of ["[1/0] == [0]", "[[0]] != [[1/0]]", "[0, [1/0]] == [1, [2]]", "[] != [1/0]"]) {
+      const src = plan(`if ${cond} { let a=1%0 } else { let b=1%0 } room id=r at (0,0) size 1mx1m`);
+      expect(diagnostics(src), cond).toEqual(["E_DIV_ZERO Division by zero"]);
+      expect(ids(src)).toEqual(["r"]);
+    }
+    const nested = plan("let a=[1,[missing]] if a == a { let n=1/0 } else { let m=1/0 } room at (0,0) size 1mx1m");
+    expect(diagnostics(nested)).toEqual(['E_UNKNOWN_REF Unknown name "missing"']);
+    const ok = plan("let a=[1,[0]] if a == [1,[0]] && a != [] { room id=r at (0,0) size 1mx1m }");
+    expect(diagnostics(ok)).toEqual([]);
+    expect(ids(ok)).toEqual(["r"]);
+  });
+
+  it("an ill-typed if expands neither branch and leaves later statements alone", () => {
+    const body = (condition: string) =>
+      plan(`let n=1
+      if ${condition} { room id=a at (0,0) size 1mx1m } else { let x=1/0 room id=b at (0,0) size 1mx1m }
+      room id=c at (2000,0) size 1mx1m`);
+    for (const [condition, type] of [
+      ['"a"', "string"],
+      ["n", "number"],
+    ] as const) {
+      const src = body(condition);
+      expect(diagnostics(src)).toEqual([`E_TYPE Expected a boolean but got ${type}`]);
+      expect(ids(src)).toEqual(["c"]);
+    }
+    expect(ids(body("true"))).toEqual(["a", "c"]);
+    expect(diagnostics(body("false"))).toEqual(["E_DIV_ZERO Division by zero"]);
+    expect(ids(body("false"))).toEqual(["b", "c"]);
+  });
+
+  it("a recursive call stopped by the stack budget is not a zero array item", () => {
+    const src = plan("let f(n)=f(n) if [f(1)]==[0] { let x=1/0 } else { let x=1/0 } room id=r at (0,0) size 1mx1m");
+    expect(compile(src).diagnostics.map((d) => d.code)).toEqual(["E_CALL_DEPTH"]);
+    expect(ids(src)).toEqual(["r"]);
+  });
+
   it("the error value propagates through operators, indexes, conditions and built-ins", () => {
     compile(plan(""), { noCache: true }); // installs the built-in dispatch
     const sink: unknown[] = [];

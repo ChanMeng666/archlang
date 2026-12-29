@@ -103,6 +103,12 @@ const ROOM_A = "room id=a at (0,0) size 4000 x 3000";
 
 const CONTEXTS: readonly Context[] = [
   {
+    name: "an unrepresentable unit step",
+    code: "E_OUT_OF_RANGE",
+    roots: ["E_OUT_OF_RANGE"],
+    src: plan(ROOM_A, "column at (len(9007199254740994..9007199254740996), 0) size 600x600"),
+  },
+  {
     name: "a near miss of an axis label",
     code: "E_UNKNOWN_REF",
     roots: ["E_UNKNOWN_REF"],

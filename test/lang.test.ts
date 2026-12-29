@@ -160,6 +160,21 @@ describe("control flow (T2.3)", () => {
     expect(diags(`plan "P" { x = 5 column at (x,0) size 1x1 }`).map((d) => d.code)).toContain("E_ASSIGN_UNDEF");
   });
 
+  it("only assigns to an authored binding, even if its value is a built-in", () => {
+    for (const name of ["max", "str", "true", "false"]) {
+      const assign = `${name} = 1`;
+      const src = `plan "P" { if true { ${assign} } let n=max(2,3) }`;
+      const start = src.indexOf(assign);
+      expect(
+        compile(src).diagnostics.filter((d) => d.severity === "error"),
+        name,
+      ).toMatchObject([{ code: "E_ASSIGN_UNDEF", span: { start, end: start + assign.length } }]);
+    }
+    const src = `plan "P" { let max = min if true { max = 2500 } room at (0,0) size max x 1000 }`;
+    expect(compile(src).errors).toEqual([]);
+    expect(elements(src)[0].size.w).toBe(2500);
+  });
+
   it("for over a non-iterable is a type error", () => {
     expect(diags(`plan "P" { for i in 5 { column at (i,0) size 1x1 } }`).map((d) => d.code)).toContain("E_TYPE");
   });
@@ -377,6 +392,22 @@ describe("string-interpolated labels (T2.8)", () => {
   it("interpolates expressions and built-ins", () => {
     const r = rooms(`let n = 3 room at (0,0) size 1000x1000 label "Area {n * n} ({str(n)})"`)[0];
     expect(r.label).toBe("Area 9 (3)");
+  });
+
+  it("keeps exact integers in labels and str while rounding fractions to three places", () => {
+    for (const n of ["150000000000002", "-150000000000002", "9007199254740991"]) {
+      const src = `plan "P" { let n=${n} room at (0,0) size 1mx1m label "{n} {str(n)} {[n,-0,1.2345]}" }`;
+      expect(compile(src).errors).toEqual([]);
+      expect(elements(src)[0].label).toBe(`${n} ${n} [${n}, 0, 1.235]`);
+    }
+  });
+
+  it("prints integer labels and str in plain digits from 10^21 up, with unsigned zero", () => {
+    for (const n of ["1000000000000000000000", "-12500000000000000000000", "1" + "0".repeat(308)]) {
+      const src = `plan "P" { let n=${n} room at (0,0) size 1mx1m label "{n} {str(n)} {-0} {str(-0)}" }`;
+      expect(compile(src).errors).toEqual([]);
+      expect(elements(src)[0].label).toBe(`${n} ${n} 0 0`);
+    }
   });
 
   it("a plain label is unchanged (back-compat)", () => {
