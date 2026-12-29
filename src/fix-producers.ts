@@ -26,17 +26,18 @@ import type { WallLike } from "./geometry.js";
 import {
   distPointToWallSegment,
   length,
-  nearestWallNote,
   segmentLength,
   segmentPointAlong,
   segmentsOfWall,
   sub,
   type WallSegment,
 } from "./geometry.js";
+import { wallPhraseOf } from "./wall-phrase.js";
 import { dot2, parallel } from "./geometry/intersect.js";
 import { arcParamAt } from "./geometry/arc.js";
 import { roomCorners } from "./geometry/room-ring.js";
 import { openingOnLine, standingPoint } from "./geometry/band.js";
+import { isCorner } from "./corner-nib.js";
 import { openBoundaryIds } from "./opening-junctions.js";
 import { alongHost, halfOn, keepOuts, clearAt, nearestClear, panelOf, type Standing } from "./host-spot.js";
 import { sortSteps } from "./room-tiling.js";
@@ -201,25 +202,55 @@ export function projectPointOntoWall(wall: AttachableWall, at: Point) {
   return { host, pct, dist, before, along, total, unique, segs };
 }
 
-/** Match the point form's id-or-category constraint before comparing distances. */
-function nearestWalls(walls: readonly RWall[], at: Point, ref?: string, ties = false) {
-  const nearest: (ReturnType<typeof projectPointOntoWall> & { wall: RWall })[] = [];
-  let dist = Infinity;
-  for (const wall of walls) {
-    if (wall.status === "demolish" || (ref && wall.id !== ref && wall.category !== ref)) continue;
-    const p = projectPointOntoWall(wall, at);
-    if (p.dist < dist - 1e-6) {
-      nearest.length = 0;
-      dist = p.dist;
+type Projection = ReturnType<typeof projectPointOntoWall> & { wall: RWall };
+
+/** Break distance ties without source order. Prefer stable names, then category and id in
+ * code-unit order. Positional ids can change on reorder, so compare the actual runs first. */
+function wallOrder({ wall: a, segs: left }: Projection, { wall: b, segs: right }: Projection): number {
+  if (!!a._idAuthored !== !!b._idAuthored) return a._idAuthored ? -1 : 1;
+  if (a.category !== b.category) return a.category < b.category ? -1 : 1;
+  if (!a._idAuthored) {
+    const diff = a.thickness - b.thickness || a.height - b.height || left.length - right.length;
+    if (diff) return diff;
+    for (let i = 0; i < left.length; i++) {
+      const p = left[i]!;
+      const q = right[i]!;
+      const d =
+        p.a.y - q.a.y || p.a.x - q.a.x || p.b.y - q.b.y || p.b.x - q.b.x || (p.arc?.sweep ?? 0) - (q.arc?.sweep ?? 0);
+      if (d) return d;
     }
-    if ((ties || !nearest.length) && Math.abs(p.dist - dist) <= 1e-6) nearest.push({ ...p, wall });
   }
-  return nearest;
+  return a.id === b.id ? 0 : a.id < b.id ? -1 : 1;
 }
 
-export function attachableWall(walls: readonly RWall[], at: Point, ref?: string) {
-  const best = nearestWalls(walls, at, ref)[0];
-  return best?.wall.id && !best.wall._derived ? best : null;
+/** Project once for both the related span and the edit. A named wall wins an equal
+ * distance, never a shorter one. A different, nearer wall remains the note. */
+function offWallTargets(walls: readonly RWall[], at: Point, ref?: string) {
+  const choices: Projection[] = [];
+  let closest: Projection | undefined;
+  let dist = Infinity;
+  if (!afford(walls.length)) return;
+  // Prepay the projections, including each potential list entry and the keys a tie reads.
+  let cost = 0;
+  for (const w of walls) cost += 1 + w.points.length + w.id.length + w.category.length;
+  if (!afford(cost)) return;
+  for (const wall of walls) {
+    const p = { ...projectPointOntoWall(wall, at), wall };
+    if (!p.host) continue;
+    if (!closest || p.dist < closest.dist || (p.dist === closest.dist && wallOrder(p, closest) < 0)) closest = p;
+    if (wall.status === "demolish" || (ref && wall.id !== ref && wall.category !== ref)) continue;
+    if (p.dist < dist - 1e-6) choices.length = 0;
+    dist = Math.min(dist, p.dist);
+    if (p.dist <= dist + 1e-6) choices.push(p);
+  }
+  // Keep the tolerance relative to the true minimum even for a chain of near ties.
+  if (choices.length > 1) {
+    if (!afford(sortSteps(choices.length) + choices.length + cost * Math.ceil(Math.log2(choices.length)))) return;
+    choices.sort((a, b) => a.dist - b.dist || wallOrder(a, b));
+    while (choices.at(-1)!.dist > dist + 1e-6) choices.pop();
+  }
+  const nearest = dist === closest?.dist ? choices[0]?.wall : closest?.wall;
+  return { nearest, choices };
 }
 
 /** A redundant vertex is no free end. Keep the original segment for walking
@@ -284,7 +315,12 @@ export function offWallFix(
   const door = kind === "door";
   const chord = kind !== "window";
   const { walls, rooms, id } = ctx;
-  const { wall: nearest, note } = nearestWallNote(at, walls, ctx.sameFile);
+  const { nearest, choices = [] } = offWallTargets(walls, at, node.wall) ?? {};
+  // A related span is read in the diagnostic's source. Separate instances may share it.
+  const note =
+    nearest?.span && ctx.sameFile(nearest._file)
+      ? { span: nearest.span, message: `nearest ${wallPhraseOf(nearest)} is here` }
+      : null;
 
   const detail = (fixes: FixSuggestion[] | null = null) =>
     door
@@ -298,22 +334,20 @@ export function offWallFix(
     ...detail(),
     span: node.span,
     relatedSpans: note ? [note] : undefined,
-    ...offWallHint(kind, ctx, node, at),
+    ...offWallHint(kind, ctx, node, !!choices[0]?.wall.id && !choices[0].wall._derived),
   });
-  if (!report || !node.span || !canAttach(ctx, node)) return;
+  if (!report || !node.span || !canAttach(ctx, node) || !choices.length) return;
   const diagnostic = report as Diagnostic;
   const { file } = diagnostic;
   pending.set(at, (o, own) => {
     // A small bounded read is covered by the diagnostic's fixed charge.
     // Pay for larger groups and long walls before expanding any lists.
-    if (!afford(walls.length)) return;
     let cost = 2 * own.length;
     for (const w of walls) cost += 7 * w.points.length;
     if (!afford(cost)) return;
-    const choices = nearestWalls(walls, at, node.wall, true);
     const tied = choices.length > 1;
     const { width } = o;
-    if (!(width > 0) || !choices.length) return;
+    if (!(width > 0)) return;
     // Occupancy is read before settleOnLine moves point openings onto their hosts.
     const others: Standing[] = [];
     for (const e of own) {
@@ -321,6 +355,7 @@ export function offWallFix(
         others.push(proposed.get(e) ?? { ...e, at: standingPoint(e) });
     }
     let why: string | undefined;
+    let corner = false;
     candidate: for (const near of choices) {
       // The first candidate was paid for above. Bound every retry independently.
       const retry = near !== choices[0];
@@ -346,7 +381,9 @@ export function offWallFix(
       }
       why = host.arc
         ? "Too little clear arc. Reduce the width or move it."
-        : "Too little clear wall. Reduce the width or move it.";
+        : tied || !near.unique
+          ? "Too little clear wall at the projected position. Try another position along the wall."
+          : "Too little clear wall. Reduce the width or move it.";
       const half = halfOn(host, width, chord);
       if (half === undefined) continue;
       let standing = others;
@@ -355,42 +392,47 @@ export function offWallFix(
         if (!children || !afford(2 * (children.length + others.length))) return;
         standing = others.concat(children);
       }
-      const run = continuousHost(host, segs, wall.closed);
-      // Keep an existing review-only choice at a junction. A fallback
-      // is a new position, so check all meeting walls there too.
-      const all = tied && !node.wall && !retry ? [] : walls.flatMap((w) => (w === wall ? segs : segmentsOfWall(w)));
+      const closed = wall.closed || length(sub(segs[0]!.a, segs.at(-1)!.b)) === 0;
+      const run = continuousHost(host, segs, closed);
+      // Even the first of two tied exterior walls can have a junction at the proposed jamb.
+      const all = walls.flatMap((w) => (w === wall ? segs : segmentsOfWall(w)));
       const outs = keepOuts(run, all, openBoundaryIds(walls), door, standing, panelOf(o), chord, o);
       const fits = (p: Point) => clearAt(alongHost(run, p) ?? -1, half, outs);
       const foot = segmentPointAlong(host, along);
       // Only explain the nearest wall. Different instances can share the same source span.
       const singleWall = !tied && nearest === wall;
       if (!fits(foot)) {
-        // At a turn no width can put a jamb on either side of the foot on one run.
-        const station = before + along;
-        if (
-          !host.arc &&
-          (wall.closed || (station > 0 && station < total)) &&
-          (length(sub(foot, run.a)) <= 1e-6 || length(sub(foot, run.b)) <= 1e-6)
-        ) {
-          why =
-            singleWall &&
-            near.unique &&
-            !host.arcWall &&
-            (along === 0 || along === segmentLength(host)) &&
-            turnsAt(wall.points, host.index + (along === 0 ? 0 : 1)) &&
-            // Both ends are blocked in outs. One sweep from zero covers the run from either corner.
-            // Pay for the mapped stretches, sort and scan before nearestClear allocates.
-            afford(2 * outs.length + sortSteps(outs.length)) &&
-            nearestClear(0, half, outs, 1, 1, 0) !== undefined
-              ? "The nearest point is a wall corner. Move along one wall segment."
-              : undefined;
+        // A turn needs two straight legs meeting at the actual endpoint. An arc elsewhere
+        // on the wall is irrelevant, a tangent or a gap at this end is not a corner.
+        const end = along === 0 ? "a" : along === segmentLength(host) ? "b" : undefined;
+        if (!host.arc && end && (host[end] === run.a || host[end] === run.b)) {
+          if (!afford(2 * all.length + choices.length)) return;
+          const vertex = host[end];
+          const joined = all.some(
+            (s) =>
+              !s.arc &&
+              (length(sub(s.a, vertex)) === 0 || length(sub(s.b, vertex)) === 0) &&
+              !parallel(sub(host.b, host.a), sub(s.b, s.a)),
+          );
+          const station = before + along;
+          if (joined || closed || (station > 0 && station < total)) {
+            why = undefined;
+            // Separate walls can form the same corner. Never describe distinct feet as one,
+            // and keep a clear leg even if the other has no room. Charge before the sweep.
+            corner ||=
+              joined &&
+              isCorner(host, end, all) &&
+              choices[0]!.wall === nearest &&
+              choices.every((p) => p.unique && length(sub(segmentPointAlong(p.host!, p.along), vertex)) <= 1e-6) &&
+              afford(2 * outs.length + sortSteps(outs.length)) &&
+              nearestClear(0, half, outs, 1, 1, 0) !== undefined;
+          }
         }
         continue;
       }
       // Check the text after rounding, grid snap and settlement on the host.
       // Falling back to a distance cannot rescue an impossible original foot.
       for (const mm of [false, true]) {
-        if (mm && tied && !node.wall && !retry) break;
         const text = numStr(mm ? before + along : pct);
         const pos = (mm ? +text : percentOf(total, +text)) - before;
         if (pos < 0 || (!pos && before) || pos > segmentLength(host)) continue;
@@ -399,7 +441,8 @@ export function offWallFix(
         if (!fits(landed)) continue;
         // New or relocated proposals, and ties between distinct feet on
         // one wall, need review. Decline a room corner between the jambs.
-        if (retry || !near.unique || mm || (node.wall && note?.span !== wall.span)) {
+        if (tied || !near.unique || mm || (node.wall && (!note || nearest !== wall))) {
+          if (!afford(rooms.length)) return;
           for (const r of rooms) {
             if (!afford(r.edges?.length ?? r.poly?.length ?? 4)) return;
             const corners = roomCorners(r);
@@ -443,6 +486,7 @@ export function offWallFix(
         return;
       }
     }
+    if (corner) why = "The nearest point is a wall corner. Move along one wall segment.";
     if (why) diagnostic.hints = [why];
   });
 }

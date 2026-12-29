@@ -4607,9 +4607,9 @@ door on w1 at 3000 width 900   # fixed: clear of the corner
 
 *warning* — Door does not lie on any wall.
 
-**Cause.** A door's position is not within tolerance of any wall segment, so it has no host. A hint can explain why there is no suggested move. The nearest point may be a wall corner, or a room corner may fall between the jambs.
+**Cause.** A door's position is outside the reach of the nearest matching wall, or no wall matches its reference. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.
 
-**Fix.** Move the door onto a wall, or name its host with `wall <id|category>`. The diagnostic points at the nearest wall.
+**Fix.** Move the door onto a wall. Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is.
 
 ```arch static
 door at (9999,9999) width 900   # warning: not on a wall
@@ -5738,9 +5738,9 @@ dim (4360,4230)->(3640,5190) offset 0   # fixed: a hand dim, jamb to jamb, on th
 
 *warning* — Opening does not lie on any wall.
 
-**Cause.** A cased opening's position is not within tolerance of any wall segment, so it has no host. A hint can explain why there is no suggested move. The nearest point may be a wall corner, or a room corner may fall between the jambs.
+**Cause.** A cased opening's position is outside the reach of the nearest matching wall, or no wall matches its reference. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.
 
-**Fix.** Move the opening onto a wall, or name its host with `wall <id|category>`. The diagnostic points at the nearest wall.
+**Fix.** Move the opening onto a wall. Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is.
 
 ```arch static
 opening at (9999,9999) width 1000   # warning: not on a wall
@@ -7113,9 +7113,9 @@ for i in 0..5 {
 
 *warning* — Window does not lie on any wall.
 
-**Cause.** A window's position is not within tolerance of any wall segment, so it has no host. A hint can explain why there is no suggested move. The nearest point may be a wall corner, or a room corner may fall between the jambs.
+**Cause.** A window's position is outside the reach of the nearest matching wall, or no wall matches its reference. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.
 
-**Fix.** Move the window onto a wall, or name its host with `wall <id|category>`. The diagnostic points at the nearest wall.
+**Fix.** Move the window onto a wall. Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is.
 
 ```arch static
 window at (9999,9999) width 1200   # warning: not on a wall

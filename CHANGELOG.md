@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: the docs bridge logs missing asset counts and reports up to ten
   files with HTTP status and content type on timeout. The hosted MCP job skips an upload
   if the authorized commit is a strict ancestor of the last known successful MCP upload.
+- Off-wall doors, windows and cased openings now prefer the named wall in a distance tie.
+  Corner hints recognise straight turns on walls with an arc elsewhere and walls closed
+  by repeating the first point. Suggested moves check the adjoining walls even in a tie.
 
 ## [1.83.0] - 2026-12-28
 
