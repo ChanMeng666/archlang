@@ -53,6 +53,17 @@ export function mountLevelSwitcher(opts: LevelSwitcherOpts): LevelSwitcher {
     if (Number.isFinite(n)) onChange(n);
   });
 
+  // The link can open on any storey. Reveal it when the pane shrinks or 3D
+  // makes room for its tools, scrolling only the strip, never the page.
+  let pressed: HTMLButtonElement | undefined;
+  const reveal = () => {
+    if (!el || !pressed) return;
+    const left = pressed.offsetLeft;
+    if (left < el.scrollLeft || left + pressed.offsetWidth > el.scrollLeft + el.clientWidth)
+      el.scrollLeft = left - (el.clientWidth - pressed.offsetWidth) / 2;
+  };
+  if (el && typeof ResizeObserver !== "undefined") new ResizeObserver(reveal).observe(el);
+
   /** A toggle button; pressed in ink, `aria-pressed` (the state the preview's "Paths" announces). */
   const toggle = (level: string, text: string, label: string, on: boolean) => {
     const b = document.createElement("button");
@@ -64,6 +75,7 @@ export function mountLevelSwitcher(opts: LevelSwitcherOpts): LevelSwitcher {
     b.setAttribute("aria-label", label);
     b.classList.toggle("active", on);
     b.setAttribute("aria-pressed", String(on));
+    if (on) pressed = b;
     return b;
   };
 
@@ -71,6 +83,7 @@ export function mountLevelSwitcher(opts: LevelSwitcherOpts): LevelSwitcher {
     set(pages, active, all = false) {
       if (!el) return;
       const show = pages !== undefined && pages.length > 0;
+      pressed = undefined;
       el.hidden = !show;
       if (!show) {
         el.replaceChildren();
@@ -82,24 +95,10 @@ export function mountLevelSwitcher(opts: LevelSwitcherOpts): LevelSwitcher {
         : undefined;
       el.replaceChildren(
         ...(all && pages.length > 1 ? [toggle("all", "All", "All storeys", active === null)] : []),
-        ...pages.map((p) => {
-          const b = document.createElement("button");
-          b.type = "button";
-          b.className = "lv-btn";
-          b.dataset.level = String(p.level);
-          b.textContent = levelButtonLabel(p);
-          const full = levelButtonTitle(p);
-          b.title = full;
-          b.setAttribute("aria-label", full);
-          const on = p.level === active;
-          b.classList.toggle("active", on);
-          // A pressed toggle, not a selected tab: `aria-pressed`, the same state the
-          // preview's "Paths" toggle announces.
-          b.setAttribute("aria-pressed", String(on));
-          return b;
-        }),
+        ...pages.map((p) => toggle(String(p.level), levelButtonLabel(p), levelButtonTitle(p), p.level === active)),
       );
       if (focused !== undefined) el.querySelector<HTMLElement>(`button[data-level="${focused}"]`)?.focus();
+      reveal();
     },
   };
 }

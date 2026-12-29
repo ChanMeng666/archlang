@@ -542,6 +542,8 @@ html:not([data-mode="edit"]) .out-tabs {
   left: 10px;
   display: inline-flex;
   align-items: center;
+  max-width: calc(100% - 20px);
+  overflow-x: auto;
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--hairline);
@@ -557,6 +559,7 @@ html[data-mode="edit"] .lv-group {
   display: none;
 }
 .lv-btn {
+  flex: none;
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;

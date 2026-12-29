@@ -10,6 +10,7 @@ import {
   pickPlan,
   setEditorSource,
   shareHash,
+  waitFor3d,
   waitForPlan,
   watchForProblems,
 } from "./fixtures.js";
@@ -101,6 +102,33 @@ test.describe("storey switcher", () => {
     await levelButtons(page).nth(2).click();
     await expect(graph).toContainText("No way in from outside");
     await expect(graph.locator(".ag-card")).toHaveCount(0);
+  });
+
+  test("a narrow stage keeps the linked floor inside the storey strip across views @engines", async ({ page }) => {
+    const levels = Array.from({ length: 12 }, (_, i) => `level ${i + 1} { room id=a at (0,0) size 3000x2000 }`);
+    const hash = await shareHash(`plan "Tall" {\n${levels.join("\n")}\n}`);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/${hash}&level=12&edit`);
+    await waitForPlan(page);
+    const active = page.locator('#storeys [aria-pressed="true"]');
+    const check = async (name: string) => {
+      await expect(active).toHaveText(name);
+      await expect(active).toBeInViewport({ ratio: 1 });
+      expect(
+        await page.evaluate(() => Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - innerWidth),
+      ).toBeLessThanOrEqual(0);
+    };
+    await check("L12");
+    for (const view of ["facts", "3d", "plan"]) {
+      await page.locator(`button[data-mview="${view}"]`).click();
+      if (view === "3d") await waitFor3d(page);
+      await check("L12");
+    }
+    // An ordinary resize does not rebuild the buttons.
+    await page.setViewportSize({ width: 320, height: 720 });
+    await check("L12");
+    await levelButtons(page).first().click();
+    await check("L1");
   });
 
   test("switching to level 3 moves the drawing AND the facts under it", async ({ page }) => {
