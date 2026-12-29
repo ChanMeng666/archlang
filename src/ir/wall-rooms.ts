@@ -303,7 +303,7 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
         if (!target) return read(name, span, report);
         if (!failed) report(dependency(target, span));
         failed = true;
-        return POISON;
+        return POISON; // error value: E_ROOM_WALL_DEPENDENCY
       };
     const points: Claim[] = [];
     const read = (e: Entry, ctx: ResolveCtx) => {

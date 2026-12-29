@@ -103,6 +103,12 @@ const ROOM_A = "room id=a at (0,0) size 4000 x 3000";
 
 const CONTEXTS: readonly Context[] = [
   {
+    name: "a wall reading a room that needs the wall",
+    code: "E_ROOM_WALL_DEPENDENCY",
+    roots: ["E_ROOM_WALL_DEPENDENCY"],
+    src: plan("room id=a from walls at (1000,1000)", "wall partition thickness 100 { (a.left,0) (3000,0) }"),
+  },
+  {
     name: "a near miss of an axis label",
     code: "E_UNKNOWN_REF",
     roots: ["E_UNKNOWN_REF"],
