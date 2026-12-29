@@ -60,6 +60,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   find its statement in **Source**, including inside a dashed demolition outline. At a
   crossing the first local wall on the clicked layer in drawing order wins.
 
+### Fixed
+
+- When a door, window or opening moves from a demolished wall to a standing wall,
+  `archlang lint` no longer suggests a second `expect` on it or on the wall that takes it.
+
 ### Added
 
 - In the repository only: a geometry helper finds a room from a point between
