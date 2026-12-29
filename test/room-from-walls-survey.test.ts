@@ -99,11 +99,9 @@ it("keeps the junction and access warnings but recognises the closed bath and da
   const lit = survey.replace("    column", "    window on w_aussenkueche at 2000 width 900\n    column");
   expect(describe(lit).windows[0]?.room).toBe("kueche");
   expect(lint(lit).map((d) => d.code)).not.toContain("W_HABITABLE_NO_WINDOW");
-  expect(openingRows(resolvePlan(lit).ir.elements).map((o) => o.rooms)).toEqual([
-    "Flur / Küche",
-    "exterior / Flur",
-    "Küche",
-  ]);
+  const { ir, diagnostics } = resolvePlan(lit);
+  if (!ir) throw new Error(JSON.stringify(diagnostics));
+  expect(openingRows(ir.elements).map((o) => o.rooms)).toEqual(["Flur / Küche", "exterior / Flur", "Küche"]);
 });
 
 it("round trips the outlines in Plan JSON without claiming a reversible recipe", () => {
