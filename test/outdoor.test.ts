@@ -798,6 +798,11 @@ describe("outdoor — W_BALCONY_NO_DOOR", () => {
     expect(lint(src).find((d) => d.code === "W_BALCONY_NO_DOOR")?.message).toContain(
       "no door or window within one wall thickness",
     );
+    const farther = src.replace("(0,500)", "(0,700)");
+    expect(describePlan(farther).ok).toBe(true);
+    expect(lint(farther).find((d) => d.code === "W_BALCONY_NO_DOOR")?.message).toContain(
+      "no door or window within 600 mm",
+    );
   });
 
   it("fires on a balcony with no opening within reach", () => {

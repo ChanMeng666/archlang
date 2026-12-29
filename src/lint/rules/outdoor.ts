@@ -247,19 +247,21 @@ export const balconyNoDoor: LintRule = {
     for (const b of balconies) {
       const ring = ringOf(b);
       if (!ring) continue;
-      // Quote a distance only when all candidates use the same one.
-      let thickness: number | undefined;
-      let mixed = false;
+      // Keep the numeric bound unless an opening inside it missed its own thinner wall's limit.
+      let widest = 0;
+      let nearestMiss = Infinity;
       const near = ({ at, host }: RDoor | RWindow): boolean => {
         const limit = host?.thickness ?? reach;
-        mixed ||= thickness !== undefined && thickness !== limit;
-        thickness = limit;
-        return pointInPolygon(at.x, at.y, ring) || distToPolygonEdge(at, ring) <= limit;
+        widest = Math.max(widest, limit);
+        const gap = pointInPolygon(at.x, at.y, ring) ? 0 : distToPolygonEdge(at, ring);
+        if (gap <= limit) return true;
+        nearestMiss = Math.min(nearestMiss, gap);
+        return false;
       };
       if (ctx.doors.some(near)) continue;
       const windows = ctx.windows.filter(near);
       if (windows.some((w) => !stopsAboveFloor(w) && !shutToWalking(w))) continue;
-      const distance = mixed ? "one wall thickness" : `${fmtMessage(thickness ?? reach)} mm`;
+      const distance = nearestMiss <= widest ? "one wall thickness" : `${fmtMessage(widest || reach)} mm`;
       unserved.push({ b, sealed: windows, distance });
     }
     const names = surfaceNames(
