@@ -28,7 +28,8 @@ let loading: Promise<string> | undefined;
  * core then reports each site keep as not checked.
  */
 export function siteKeepsUrlFor(source: string): Promise<string> | string | undefined {
-  if (!writesSiteKeep(source) && !writesTerrain(source)) return undefined;
+  // Face walls need the same survey reader before hosting. A number can touch the keyword.
+  if (!writesSiteKeep(source) && !writesTerrain(source) && !/(?:\b|\d)face\b/.test(source)) return undefined;
   if (url !== undefined) return url;
   loading ??= import("./site-keeps-core.js").then(
     (m) => {

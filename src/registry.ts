@@ -57,7 +57,7 @@ export interface ParseCtx {
   /** The span from byte `start` to the end of the last token read. */
   spanFrom(start: number): Span;
   /** Report a fatal parse error at `t` (defaults to the current token); never returns. */
-  fail(msg: string, t?: Token): never;
+  fail(msg: string, t?: Token, code?: string): never;
   /** {@link fail} reported at `span` (a whole statement), with the current token's hints. */
   failAt(msg: string, span: Span): never;
   /** {@link fail} where `t` (the current token by default) should have been one of `near`,

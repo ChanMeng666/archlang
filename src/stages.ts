@@ -130,6 +130,7 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   W_DUP_ACC_METADATA: "drafting",
   W_HATCH_SCALE: "drafting",
   W_SANITIZED_CONFIG: "drafting",
+  W_WALL_FACE_OVERRUN: "walls",
   W_UNKNOWN_MATERIAL: "drafting",
   W_UNKNOWN_STYLE_KEY: "drafting",
   W_UNKNOWN_THEME_KEY: "drafting",

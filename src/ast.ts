@@ -142,6 +142,8 @@ export interface WallNode extends NodeBase {
    * side (`E_RETAINING_SIDE` otherwise, and on a `between`/`around` wall).
    */
   retaining?: { side: RetainingSide; span: Span };
+  /** The surveyed support line, in written order. Only the resolved wall holds the axis. */
+  face?: { side: RetainingSide; span: Span };
   /**
    * `load_bearing` (RM9.63): the author's annotation that this wall is load-bearing, written once
    * between the head clauses. An annotation only, not a structural check: the compiler

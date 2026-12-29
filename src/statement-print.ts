@@ -149,6 +149,7 @@ export function wallHeadStr(s: WallNode): string {
   if (s.retaining !== undefined) head += ` retaining ${s.retaining.side}`;
   // `load_bearing` (RM9.63) may stand anywhere among the head clauses; printed last.
   if (s.loadBearing) head += " load_bearing";
+  if (s.face) head += ` face ${s.face.side}`;
   return head;
 }
 

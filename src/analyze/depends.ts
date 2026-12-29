@@ -70,6 +70,7 @@
  */
 
 import { noteAnalysisSteps } from "../analysis-steps.js";
+import { wallFaceSupports } from "../ir/side-tables.js";
 import type { PlanNode, Statement, StripNode, StripRoomChild, WallsFromRoomsNode, WallsPairClause } from "../ast.js";
 import { hasStatementRow, statementReads } from "../cursor-reads.js";
 import { statementBodies } from "../cursor-walk.js";
@@ -501,6 +502,25 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
           continue;
         }
         params = r.names;
+        // A corner reads the other support's thickness, never its finished axis.
+        const supports = e.kind === "wall" && wallFaceSupports.get(e as RWall);
+        if (supports) {
+          let listed = true;
+          for (const support of supports) {
+            const node = index.statement(support.span, support._file);
+            const width = namesOfWidth(node?.kind === "wall" ? node.thickness : undefined);
+            if (!fits(support.id.length + 3 + width.steps)) {
+              listed = false;
+              break;
+            }
+            on.add(support.id);
+            params = [...params, ...width.names];
+          }
+          if (!listed) {
+            unlisted();
+            continue;
+          }
+        }
         const walled = e.kind === "room" ? clearReads(e as RRoom) : undefined;
         if (walled) {
           if (!fits(walled.steps)) {
