@@ -10,7 +10,8 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.667 on 7a343bc31, original 357 plans: 38 rows round deducted stamps once. Two overlap messages quote a changed stamp. Substituting the prior text restores every digest. Steps unchanged.
+ * Taken: RM9.718 on c2f169832, original 357 plans. Only W_HABITABLE_NO_WINDOW guidance changed in 23 rows. Restoring its hint and JSON fix recovers each prior digest. All step counts match.
+ * Before that: RM9.667 on 7a343bc31, original 357 plans: 38 rows round deducted stamps once. Two overlap messages quote a changed stamp. Substituting the prior text restores every digest. Steps unchanged.
  * Before that: RM9.651 on 1474ba151, original 357 plans: half-up rounding from measured mm² changes net room figures in five inputs and their printed sums. No evaluation steps change.
  * Before that: INT-4 on 56546c60a with 65fe2c6c1. The bed-head warning and the stair void fix (six townhouses) or window warning span (one house) combine with unchanged step counts.
  * Before that: RM9.347 on 602a73bee with the second review changes. Only test/plans/plan-soundness/repro/family-apartment.arch moves (was a75b03d2de52e5bd2cef2780a76b9fa15992595e19ad721fc1dc4054ad3d2893).
@@ -652,7 +653,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/l-shaped-flat.arch",
-    "c7a8a19ae28da50ac13c51c4a93256bdc192ddb5b3e787167ab9baae9c542959",
+    "0036fe009c2804cc1eea68427c95644e3b02671fb6930fa07b8faa7c45329261",
     335,
   ],
   [
@@ -672,7 +673,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/relational-studio.arch",
-    "7051dbdbbd2701c4d3e867db9f27e9346249dbfe9bc460e76c604710777745fe",
+    "3762ac412154c9121a49500ef0d8b560f593c12b78924c8a2caa288b4556063b",
     320,
   ],
   [
@@ -682,12 +683,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/sized-bedrooms.arch",
-    "519ed4f38c84798bf4f040bdee74b98af927e64ef8dd6cde6ac9181d47436853",
+    "643351c97a7bb40aae9dcfda222b9b167a2eb435053adaf7605fa74d049ee0e0",
     332,
   ],
   [
     "eval/goldens/sized-kitchen-flat.arch",
-    "af8ad68dc808f9c077a026505e6e699128ff683848ad86af30a7d704b50fcead",
+    "a5bfe62d0935b47053ce1399d1cde13520c6c671d2ba64f9b012eab5da994833",
     324,
   ],
   [
@@ -896,12 +897,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/circulation-privacy/living-via-bedrooms.arch",
-    "dd21778706afb5708034c47e0cee4c935a14bf85e04c2b3dc9c9b5790abc2d23",
+    "2da30b1b4b98b67684f990836e9856132fce6f2cbfdb94ebc9733b2be223dba4",
     255,
   ],
   [
     "test/defect-corpus/circulation-privacy/living-via-bedrooms.clean.arch",
-    "e91a367049d1693b8dafd31d8e3030658fc693e10967b4d7ecc25ac6b2ba7245",
+    "105513ec3647eacb27b6f2d2107e8a86208663331bed9a9331b2c6a8624cf053",
     268,
   ],
   [
@@ -1246,7 +1247,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/daylight/accessible-living-no-window.arch",
-    "eb70a8486fa24575b45ece51e7fe61c8c84d8615d0e77f742e4058bb9ee7aa2a",
+    "0a18954ee70ec7050d869de725f876c72bb3211cfca2ff050309aee5d6646493",
     118,
   ],
   [
@@ -1266,7 +1267,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/daylight/living-bay-no-window.arch",
-    "93fb19ee9a7afaeed6a7b990f7efe0e13d060b644f44ad1671c6caddc859f883",
+    "62cec156998799874114060baaea241ab121f91eb914128ea0aea3c02a5e3987",
     59,
   ],
   [
@@ -1276,7 +1277,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/daylight/living-label-no-window.arch",
-    "8435edde0c9f4b504dbf7f296c3a0d3986f80bd648e01539c0b37dbe8e8a4a7e",
+    "1ae54955c494d0c4652483d2205cc7d453dbacb284be88e783d281df44b8d1e7",
     114,
   ],
   [
@@ -1406,12 +1407,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/openings-ignore-walls/door-notches-tee-wall.arch",
-    "198f4d5a39261df2b13a08793bbd9dcd34d4b5ab3ee9136bb4ea24d196e9d945",
+    "47d05cf65d9b78c6d1260b9c59581c751884ebdfef2883d4a1f9c9bdcd962861",
     104,
   ],
   [
     "test/defect-corpus/openings-ignore-walls/door-notches-tee-wall.clean.arch",
-    "c7fd6fff2d399416f8363b779ab0561e96537b53332d57db77368ba022adc34f",
+    "4996d87e69fe8dbb1f00a597916f88cc37ad4872fd04c7a40080adba323a793f",
     104,
   ],
   [
@@ -1466,22 +1467,22 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/openings-ignore-walls/opening-between-two-tees.arch",
-    "4988ef28db24855c3a3d800eb203765b6649b46b7d7e87b73f2f3abc4af8fc63",
+    "9b0777affd338cf50294c3a26ef3e62f54a06274a0bd4bf7a73a3a07628f685a",
     202,
   ],
   [
     "test/defect-corpus/openings-ignore-walls/opening-between-two-tees.clean.arch",
-    "3930e412a85028e69d0ac01a5aa4ee65a8d50d122e2d57b0f59d63cea9a55c45",
+    "3c7ef57aa502feaa02498c96aa338a9888ea718b9c2666a6c93c68b2b30caa27",
     202,
   ],
   [
     "test/defect-corpus/openings-ignore-walls/opening-crossed-by-partition.arch",
-    "9c87caae6cb7a3cd8541d3001eb46b7aa9ab42400ac1cc1e150f365b6c39f3a8",
+    "fce3fe4153f70a4ce4190c4b9c10c882703ecde29cc0997582c4bed931245d3b",
     150,
   ],
   [
     "test/defect-corpus/openings-ignore-walls/opening-crossed-by-partition.clean.arch",
-    "00c44813724bd36946be0d5ead64586a475bc2b2eca6cd553f81ae50fc9751c2",
+    "e46a5a36be0862871c3ab73fd20cfa9e4da9eb28720735ee319b60945f9130a9",
     150,
   ],
   [
@@ -1536,12 +1537,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/bow-strip-unassigned.arch",
-    "6200dc5b6952d69165f833cb19b3707fe35370b0a77658153d4e6ffbaacf8eb4",
+    "7658cd42c26fbf374ad3bea9a1dc722cb3fa3d0370967f67866a56a3592f024f",
     99,
   ],
   [
     "test/defect-corpus/space-not-enclosed/bow-strip-unassigned.clean.arch",
-    "f4e537ba4fb2a53f243e58402511a6824190e75c1e98b9541cf49746786f7599",
+    "90b8f9ee1afefd32631f2ceb6ec2848bb43f96446868f1cea33f314bfd3a46c2",
     98,
   ],
   [
@@ -1576,12 +1577,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/round-snug-unassigned.arch",
-    "0e80ef48cb0abda3eacac9226b6c1b4932f2252cd45daf6930d93a3f4625a4d1",
+    "bab20fa51e49977eb3b3a879ab882cd82e2b03c8815d65d3f20b4652f9ce59c6",
     50,
   ],
   [
     "test/defect-corpus/space-not-enclosed/round-snug-unassigned.clean.arch",
-    "074f25d7f0a2bfadd2682f0c3402fb9f7b1359a4538793d9f877447f56bfb1ad",
+    "ed14a30bd24edf18db86435eafa62f86fc2aa514662e9ee9de7d2fa4edc8d189",
     51,
   ],
   [
@@ -1606,12 +1607,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/widen-after-outside-shell.arch",
-    "36fb6c17ec94ef61e3a9b9a8ffad3ee21e91ca8009e7fdc9ab43c78114aa9fa0",
+    "378c652118cfde4827a9d4605690da256d1ff4e87531e7ff3262687697731ccf",
     143,
   ],
   [
     "test/defect-corpus/space-not-enclosed/widen-after-outside-shell.clean.arch",
-    "dd7ef1d78ab698385cf9b0531a5a2aa7151036a07d6090bf2fc3940d68a7d104",
+    "4c5df31a2d0e49fb911b36f79f7ea1a6c5ac448d6f3a861ace24c8ed9929a869",
     143,
   ],
   [
@@ -2205,12 +2206,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/repro/widen-after.arch",
-    "7b7025e07149a1d7f969a06864a2343cc2f0e88164ead5c7e26b8d995354580e",
+    "894b5f1cc54d4e6b6ea62b073520930e3d6be3c4e8781047cad894891bf0501c",
     143,
   ],
   [
     "test/plans/plan-soundness/repro/widen-before.arch",
-    "535abc254cc3db305285c92fc9478b76c8ae4c8b9a876e9607a4e85c8457d123",
+    "108ffae01963d52b7af657453fd4612b49456813972f87a61b1e08ed95ca45bd",
     143,
   ],
 ];

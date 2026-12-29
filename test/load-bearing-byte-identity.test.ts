@@ -493,7 +493,8 @@ const BASELINE: [string, string][] = [
     "c2cd4b32ceaa44ed93b13d9c42c6335ab7412e80f09a591c20f2d9ae1255f044", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5ac896e0). RM9.516: a default sill is marked `sill_default` (was bc8fa037)
   ],
 
-  ["test/fixtures/dense-bays.arch", "f8b2c12aea6a7160100ddc41df7292bff1f0e5da85d4bd664485c1b080faf6cd"], // RM1.5b: a printed negative half rounds away from zero (was 1d13d546)
+  // RM9.718 (was f8b2c12a). W_HABITABLE_NO_WINDOW hint only.
+  ["test/fixtures/dense-bays.arch", "b701358219982c39e4b8f737335bc3afd32dbe9b8e456134139fa6dd9460b715"], // RM1.5b: a printed negative half rounds away from zero (was 1d13d546)
 
   // RM9.667: round deducted stamps once (was 073427f2).
   ["test/fixtures/dense-office.arch", "d40f3c89bd271e0f8deacdf87ea879d10fbf4e9348d215493b5daec04e97fa71"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was d605e065)
@@ -527,15 +528,18 @@ const BASELINE: [string, string][] = [
 
   ["test/fixtures/schedule-sheet.arch", "879976e7f7efbe5404d2456aca934172674fef4df1f92d7c74347865792b05ed"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 51e7435c)
 
-  ["test/fixtures/section/marks.arch", "a053b9b561a56cf929853d2821bb6f3f769c7813599dcef376f50bdbb75b53f2"], // RM9.516: a default sill is marked `sill_default` (was 1c2b3448)
+  // RM9.718 (was a053b9b5). W_HABITABLE_NO_WINDOW hint only.
+  ["test/fixtures/section/marks.arch", "7cf7d707bf582a70fa212e2fa7504422e6b5bfbe8191f82014129d950ed6ff62"], // RM9.516: a default sill is marked `sill_default` (was 1c2b3448)
 
   ["test/fixtures/shared-grid/shared-grid.arch", "ecb2d730cff9a9b670ee26884be93e637fbba3eba582d19d12f929117e9a71d5"],
 
   ["test/fixtures/sheet-text/sheet-text.arch", "d774060058075095a39230d99d46cee47fec2b035f5b53d1dd0a943fc81a0ecc"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8ec603be). RM1.5b: a printed negative half rounds away from zero (was 8e7d6c92)
 
-  ["test/fixtures/slab-clear/levels.arch", "6c6e6da325e125215ac919db0f0b8f0a276391b13937fbf8cf73e0d2c3fd4cfd"], // RM1.5b: a printed negative half rounds away from zero (was 9a322ece)
+  // RM9.718 (was 6c6e6da3). W_HABITABLE_NO_WINDOW hint only.
+  ["test/fixtures/slab-clear/levels.arch", "2070135f3d3f435f39617603663e95ec03bda015499cc12d612fe0e5f644eb84"], // RM1.5b: a printed negative half rounds away from zero (was 9a322ece)
 
-  ["test/fixtures/slab-clear/single.arch", "f70d244f69c11db789e70fc06547430f173f8a5dbe64f04fc74d9fb17789dfd8"],
+  // RM9.718 (was f70d244f). W_HABITABLE_NO_WINDOW hint only.
+  ["test/fixtures/slab-clear/single.arch", "a2862e335289530bd1ac1217756f2e6f6df15f26f888dfc2008278bd5f3a51f2"],
 
   ["test/fixtures/star30.arch", "88fecbd9b21a3a62713bcf91a15cb736be1f28f259d2cd69efb81aa9167ab33d"],
 
@@ -584,7 +588,8 @@ const BASELINE: [string, string][] = [
 
   ["inline:load-bearing-other-head-clauses", "a3b1216ab4f272a034927d0b007c0314a2b7f356b24df4ee2e20769a42c2c0ca"], // RM9.510: a free wall end stops on its last point (was 5d701974). RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was c067d0b8)
 
-  ["inline:load-bearing-remodel-legend-all", "97f11e08201a38f051b4d542ff9037a3ab1ad1e62b05a446a284354d1124de1b"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was a5c432a4). RM9.551: lint hints name a change that was tried (was b613c966)
+  // RM9.718 (was 97f11e08). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:load-bearing-remodel-legend-all", "42858acc69ba83ba7cea129f16b83e82d23acfcbbe24cf360958ae598ccf111f"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was a5c432a4). RM9.551: lint hints name a change that was tried (was b613c966)
 
   ["inline:load-bearing-pairwise-and-derived", "b9457f489cf975ab8472c28fe337c1e2587e8012afe92985597f8c55910b51fa"],
 

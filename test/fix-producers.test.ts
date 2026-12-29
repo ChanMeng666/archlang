@@ -653,9 +653,11 @@ describe("off-wall edit boundaries (RM9.637b)", () => {
     // RM9.675 (was 3f977fb6). Hint only for the window at the (8000,5000) turn.
     "inline:window-refusals": "6b797ab684910f8c3aae550abeefbd9b31094cd07d12d877d1a8b5204b012ded",
     // RM9.675 (was ca43ced4). Hint only for the Verge/Edges split between the jambs.
-    "inline:edge-words-as-names": "7140870e2a558f0c299ab2abe2256b4cd7338aad857ae9fea388fbea6adb472c",
+    // RM9.718 (was 7140870e). W_HABITABLE_NO_WINDOW hint only.
+    "inline:edge-words-as-names": "9707c95a4a53e13ce5ba19b346916c70c811d3868fa6d1cb4f14b0656b95e035",
     // RM9.675 (was b34f089a). Hint only for the Flat/Rise split between the jambs.
-    "inline:clause-words-as-names": "82c325856f6adbbd184edfb2b69e35201fd56acbea52f6761520ec9984e29cd2",
+    // RM9.718 (was 82c32585). W_HABITABLE_NO_WINDOW hint only.
+    "inline:clause-words-as-names": "4a783ec495b70c851d56c1e9517b10763e6245db52232dfdd7113e6d74125c5b",
     "test/fixtures/zones-wings.arch": "05e5754b1ef4d845d012e7127061099b84d362ef123ce8fbdada14a137ddd27b",
     // RM9.675 (was 1d122d51). Hint only for the door at the w3 turn.
     "test/resolve-order/rooms-and-walls-diagnose.arch":

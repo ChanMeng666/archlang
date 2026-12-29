@@ -265,9 +265,11 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 93c9b846). RM9.516: a default sill is marked `sill_default` (was 633c2185). net room stamps and basis note (was 0903ddde); SR7.38 (was ec36dffb; thickness figure outside its unchained wall); RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was d4fb3835)
   ["examples/turning-stair.arch", "2dc50899da6d1b858901014eef06b5e16b377252f2599f7796a35fc7790f5eff"],
   // RM1.5b: a printed negative half rounds away from zero (was e323ae9c). net room stamps and basis note (was 92f0ab42); SR7.37 (was 4143ec5a; label mask)
-  ["inline:floor-words-as-names", "fa10df84f24fd8e2051ab73cd89af2df8d471eb800cc2a7e9152183ef21e36d1"],
+  // RM9.718 (was fa10df84). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:floor-words-as-names", "bfd1b7ed6827a442027c3b8059d52484f6e4a990411324dbac34c6efd54c4f75"],
   // net room stamps and basis note (was 9b944d37); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was a3401d81); SR7.37 (was 8d3b15bc; label mask)
-  ["inline:floor-old-words-rendered", "a54a11c0bd540d17bd9dea0671606df1c3ed6c0dbe70de41f0f1df50ada4df3a"],
+  // RM9.718 (was a54a11c0). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:floor-old-words-rendered", "2a27fe331e14002787b03816df21e95039984c7d69896af3c8727816b1f6826b"],
   // net room stamps and basis note (was 89bfb73c); SR7.37 (was ef4ef5eb; label mask)
   ["inline:outdoor-old-kinds-rendered", "437ba0d2a414e7b66b78d08df7893d5a2a8f4d8ae356590f57722ff42767a77a"],
 ]);
