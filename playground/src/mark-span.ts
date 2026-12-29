@@ -30,6 +30,19 @@ export function commentStart(text: string): number {
   return -1;
 }
 
+/** The same indentation and comment rules narrow an on-demand wall lookup. */
+export function markPosition(caret: number, line: CaretLine) {
+  const { text, from } = line;
+  const hash = commentStart(text);
+  const code = hash < 0 ? text : text.slice(0, hash);
+  const first = code.search(/\S/);
+  const last = code.trimEnd().length;
+  const at = caret - from;
+  const commentOrBlank = first < 0 || (hash >= 0 && at > hash);
+  const pos = commentOrBlank ? caret : from + Math.min(Math.max(at, first), last);
+  return { pos, commentOrBlank };
+}
+
 /**
  * The span to mark for a caret at document position `caret` on `line`, out of `spans` (`start:end`
  * strings; repeats allowed), or null.
@@ -50,14 +63,7 @@ export function spanAtCaret(
   walls?: ReadonlySet<string>,
 ): string | null {
   if (stale) return null;
-  const { text, from } = line;
-  const hash = commentStart(text);
-  const code = hash < 0 ? text : text.slice(0, hash);
-  const first = code.search(/\S/);
-  const last = code.trimEnd().length;
-  const at = caret - from;
-  const commentOrBlank = first < 0 || (hash >= 0 && at > hash);
-  const pos = commentOrBlank ? caret : from + Math.min(Math.max(at, first), last);
+  const { pos, commentOrBlank } = markPosition(caret, line);
   let best: string | null = null;
   let bestStart = 0;
   let bestLen = Infinity;
@@ -117,6 +123,10 @@ export function hasImport(text: string): boolean {
   return scanned.has;
 }
 
+/** Source opens on LF text even when a shared drawing was made from CRLF. */
+export const sameSource = (drawn: string, text: string): boolean =>
+  drawn === text || drawn.replace(/\r\n?/g, "\n") === text;
+
 /**
  * `span`, an index into `src`, as an index into `text`, the editor's own document: the same span
  * when the texts are the same; mapped when they differ only by line endings (CodeMirror reads
@@ -125,7 +135,7 @@ export function hasImport(text: string): boolean {
  */
 export function spanInText(span: string, src: string, text: string): string | null {
   if (src === text) return span;
-  if (src.replace(/\r\n?/g, "\n") !== text) return null;
+  if (!sameSource(src, text)) return null;
   const at = (n: number) => {
     let crlf = 0;
     for (let i = src.indexOf("\r\n"); i !== -1 && i < n; i = src.indexOf("\r\n", i + 2)) crlf++;

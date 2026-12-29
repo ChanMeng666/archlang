@@ -265,6 +265,8 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     drawing: marks.drawing,
     spanOf: marks.spanOf,
     wallSpans: marks.wallSpans,
+    loadWalls: marks.loadWalls,
+    cancelPick: marks.cancelPick,
     setMark: marks.set,
   });
   // A shape clicked from now on: its statement, centred, in the editor's positions (a CRLF link's

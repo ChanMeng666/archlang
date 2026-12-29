@@ -76,8 +76,9 @@ consumes the built core (`../dist/index.js`). Deployed at
   copies. `walls from rooms` highlights all the walls it produces, including courtyard walls and
   partitions. A fully open boundary has no wall to highlight. Clicking where walls overlap picks
   the first local wall in resolved drawing order. On a joined corner beyond the ends of both runs,
-  the first matching square end wins. Doors, windows and other annotated shapes keep their own
-  clicks. The highlight stays out of downloads.
+  the first matching square end wins. Click inside a dashed demolition outline to select that
+  wall, even over a room floor. The room card still opens. Doors, windows and room labels keep
+  their own clicks. The highlight stays out of downloads.
 - **Embed:** an **Embed** button builds an `<iframe>` snippet pointing at the
   chrome-less viewer page (`embed.html`), which reads a plan from the `#z=` hash.
 - **Persistence & sharing:** autosaved draft + named **snapshot history** in
@@ -154,7 +155,7 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | `arch-completion.ts` | CodeMirror `autocompletion` over the core `completion()` (hand-written) |
 | `preview.ts` / `pan-zoom.ts` | SVG preview + circulation Paths overlay; CSS-transform pan/zoom/fit controller |
 | `interact.ts` | hover-room tooltip + click-to-source (annotated shapes and wall hits) |
-| `wall-paths.ts` / `wall-overlay.ts` | `resolvePlan` wall paths per storey (with the editor job, or on a wall click in view mode), stroke hit testing and the screen-only overlay |
+| `wall-paths.ts` / `wall-overlay.ts` | on-demand `resolvePlan` worker for the selected storey, stroke hit testing and the screen-only overlay |
 | `source-mark.ts` / `mark-span.ts` / `mark-live.ts` | the marked statement: the editor's band and caret rule (lazy, with edit mode); the pure caret-to-span pick, import scan and line-ending map; and its one state, outline and width on the drawing (lazy: the first click on a shape, or edit mode) |
 | `actions.ts` | header actions: **Format**, **Finish** (core `finish()`, one undo step, log in the Checks tab's Lint section) and Saved (More); **Repair furniture**; Share's copy-link, **Embed**, Copy SVG / PNG and the downloads (GLB through the 3D chunk and `glb-export.ts`); the sheet's **Open in Claude / ChatGPT** and **Copy for LLM** |
 | `llm-prompt-text.ts` / `llm-prompt.ts` | the **Copy for LLM** payload (source + `describe()` facts with courtyard assumptions + diagnostics), loaded with `describe()`; the short chat prompt and chat-host URL of **Open in Claude / ChatGPT** |

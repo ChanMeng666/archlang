@@ -160,12 +160,21 @@ export function isDragNotClick(down: { x: number; y: number } | null, x: number,
   return down != null && Math.hypot(x - down.x, y - down.y) > DRAG_SLOP;
 }
 
+export interface WallHit {
+  point: DOMPoint;
+  /** Only a dashed outline has a pen and a transparent interior. */
+  demolitionPen?: number;
+  room?: Element;
+}
+
+export type PlanHit = Element | WallHit;
+
 interface InteractOpts {
   viewport: HTMLElement;
   stage: HTMLElement;
   getRooms: () => readonly PreviewRoom[];
   /** A click needs the shape's identity as well as its span (different files can share offsets). */
-  pick: (shape: Element | DOMPoint) => void;
+  pick: (shape: PlanHit) => void;
   /** A click on the drawing: the room under it, or `null` off every room (the facts card). */
   onRoomClick: (room: PreviewRoom | null) => void;
 }
@@ -242,8 +251,18 @@ export function mountInteract({ viewport, stage, getRooms, pick, onRoomClick }: 
     const hit = document.elementFromPoint(e.clientX, e.clientY);
     const shape = hit?.closest("[data-span]");
     onRoomClick(u && roomAt(u));
+    // An unfilled demolition outline exposes the page or the room floor.
+    // Its actual joined path excludes openings. Labels and other shapes keep
+    // their own clicks, and the room card above still opens over the floor.
+    if (u && (!shape || shape.matches('[data-arch-kind="room"][data-arch-primary]'))) {
+      const ink = hit?.closest("#A-WALL, #A-WALL-LOAD-MARK");
+      if (ink && !hit?.hasAttribute("stroke-dasharray")) return pick({ point: u });
+      for (const path of stage.querySelectorAll<SVGPathElement>("#A-WALL path[stroke-dasharray]")) {
+        if (hit === path || path.isPointInFill(u)) {
+          return pick({ point: u, demolitionPen: Number(path.getAttribute("stroke-width")), room: shape ?? undefined });
+        }
+      }
+    }
     if (shape) pick(shape);
-    // Only real wall ink, never a door, window, room or a hole in the joined fill.
-    else if (u && hit?.closest("#A-WALL, #A-WALL-LOAD-MARK")) pick(u);
   });
 }

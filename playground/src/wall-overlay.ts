@@ -1,20 +1,23 @@
-/** Live wall selection only. Leave the drawing and its stage alone. The
- * sibling overlay has the same border box, transform and plan coordinates. */
+/** The sheet and the screen-only overlay have separate, synchronously transformed hosts.
+ * Replacing a highlight mid-glide leaves both hosts and their animations running. */
+import type { WallHit } from "./interact.js";
 import type { WallPath } from "./wall-paths.js";
 
 const NS = "http://www.w3.org/2000/svg";
 
-/** Only called over real wall ink. The first local stroke in resolved order
+/** The first local stroke on the clicked layer in resolved order
  * wins a crossing. Only fall back to a square cap on a joined corner that
  * projects past both runs. A free end has no wall ink beyond the endpoint. */
-export function wallAt(paths: WallPath[], point: DOMPoint): string | null {
+export function wallAt(paths: WallPath[], { point, demolitionPen }: WallHit): string | null {
   const ctx = document.createElement("canvas").getContext("2d");
   if (!ctx) return null;
   ctx.miterLimit = 4;
   let corner: string | null = null;
   for (const wall of paths) {
+    if (!!wall.demolish !== (demolitionPen !== undefined)) continue;
     const path = new Path2D(wall.d);
-    ctx.lineWidth = wall.thickness;
+    // A dashed face is centred on the edge of the body. Accept its outer half too.
+    ctx.lineWidth = wall.thickness + (demolitionPen ?? 0);
     if (ctx.isPointInStroke(path, point.x, point.y)) return wall.span;
     if (!corner && !wall.d.endsWith("Z")) {
       ctx.lineCap = "square";
@@ -31,20 +34,14 @@ export function wallOverlay(stage: HTMLElement) {
   let layer: SVGSVGElement | undefined;
   let shown: string | null = null;
   let drawing: SVGSVGElement | null = null;
-  // Follow direct moves and CSS glides alike. Pan/zoom changes the stage's
-  // transform and its transition class together, before the next paint.
-  new MutationObserver(() => {
-    if (!layer) return;
-    layer.style.transition = getComputedStyle(stage).transition;
-    layer.style.transform = stage.style.transform;
-  }).observe(stage, { attributeFilter: ["style", "class"] });
+  const host = stage.parentElement!.querySelector<HTMLElement>(".pz-overlay")!;
   return (paths: WallPath[] | undefined, span: string | null) => {
     const sheet = stage.querySelector("svg");
     if (sheet === drawing && shown === span) return;
     drawing = sheet;
     layer?.remove();
     layer = undefined;
-    shown = span;
+    shown = paths ? span : null;
     if (!sheet || !paths || !span) return;
     // One path per thickness, even for thousands of instances of one statement.
     // Merge only for paint: picking still reads walls in the original order.
@@ -58,9 +55,7 @@ export function wallOverlay(stage: HTMLElement) {
     layer.classList.add("pg-wall-mark");
     layer.setAttribute("aria-hidden", "true");
     layer.setAttribute("focusable", "false");
-    layer.style.cssText =
-      "position:absolute;top:0;left:0;transform-origin:0 0;pointer-events:none;border:1px solid transparent";
-    layer.style.transform = stage.style.transform;
+    layer.style.cssText = "display:block;pointer-events:none;border:1px solid transparent";
     for (const key of ["width", "height", "viewBox"]) {
       const value = sheet.getAttribute(key);
       if (value !== null) layer.setAttribute(key, value);
@@ -82,6 +77,6 @@ export function wallOverlay(stage: HTMLElement) {
     }
     // All casings below all bodies, so a partition never cuts a ring in two.
     layer.append(bodies);
-    stage.after(layer);
+    host.append(layer);
   };
 }

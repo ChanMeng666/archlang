@@ -2,9 +2,9 @@ import { JSDOM } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
 import { compile, describe as facts } from "archlang";
 import { loadLint, runCompileJob } from "../src/compile-worker.js";
-import { wallOverlay } from "../src/wall-overlay.js";
-import { wallPaths } from "../src/wall-paths.js";
-import { marksIndex } from "../src/mark-live.js";
+import { wallAt, wallOverlay } from "../src/wall-overlay.js";
+import { resolvePage, wallPaths, type WallRequest } from "../src/wall-paths.js";
+import { marks, marksIndex } from "../src/mark-live.js";
 import {
   type CaretLine,
   codeOf,
@@ -324,7 +324,7 @@ describe("wall statements on the drawing (RM9.692)", () => {
       { statement, thickness: 100, d: "M0 0L0 2000" },
       { statement, thickness: 100, d: "M1000 0L1000 2000" },
       { statement, thickness: 100, d: "M2000 0L2000 2000" },
-      { statement: gone, thickness: 150, d: "M0 3000L3000 3000" },
+      { statement: gone, thickness: 150, d: "M0 3000L3000 3000", demolish: true },
     ]);
   });
 
@@ -356,7 +356,7 @@ describe("wall statements on the drawing (RM9.692)", () => {
     ).toEqual([{ statement, thickness: 200, d: "M0 0L7000 0L7000 3000L0 3000Z" }]);
   });
 
-  it("the worker sends only local paths even at a library span collision, and only with the editor", async () => {
+  it("sends only local ranges to the editor and resolves only local paths at a library span collision", async () => {
     await loadLint(new URL("../src/lint-core.ts", import.meta.url).href);
     const statement = "wall exterior thickness 200 { (0,0) (4000,0) }";
     const head = 'plan "Local" { units mm import "kit.arch": box ';
@@ -370,11 +370,33 @@ describe("wall statements on the drawing (RM9.692)", () => {
     const viewed = runCompileJob({ ...req, lintProfile: null });
     const edited = runCompileJob({ ...req, lintProfile: "" });
     expect(edited.errors).toEqual([]);
-    expect(viewed.walls).toBeUndefined();
+    expect(viewed.wallRanges).toBeUndefined();
+    expect(edited).not.toHaveProperty("walls");
+    expect(structuredClone(edited.wallRanges)).toEqual(new Uint32Array([head.length, head.length + statement.length]));
     expect(edited.svg).toBe(viewed.svg);
     expect(edited.svg).toContain('id="A-WALL"');
-    expect(structuredClone(edited.walls)?.get(null)).toEqual([
+    expect(structuredClone(resolvePage({ source, level: null, files }))).toEqual([
       { span: `${head.length}:${head.length + statement.length}`, thickness: 200, d: "M0 0L4000 0" },
+    ]);
+  });
+
+  it("sends one range per written wall and returns only the requested storey on demand", async () => {
+    await loadLint(new URL("../src/lint-core.ts", import.meta.url).href);
+    const loop = "wall partition thickness 100 { (400*i,0) (400*i,500) }";
+    const ring = "walls from rooms exterior 200 partition 100";
+    const source = `plan "Loop" { units mm
+      level 1 { for i in 0..50 { ${loop} } }
+      level 2 { room id=main at (0,0) size 3000x2000 ${ring} }
+    }`;
+    const job = runCompileJob({ seq: 1, theme: "", accessible: false, paths: false, source, lintProfile: "" });
+    expect(job.errors).toEqual([]);
+    expect(job).not.toHaveProperty("walls");
+    const i = source.indexOf(loop);
+    const j = source.indexOf(ring);
+    expect(job.wallRanges).toEqual(new Uint32Array([i, i + loop.length, j, j + ring.length]));
+    expect(resolvePage({ source, level: 1 })).toHaveLength(50);
+    expect(resolvePage({ source, level: 2 })).toEqual([
+      { span: `${j}:${j + ring.length}`, thickness: 200, d: "M0 0L3000 0L3000 2000L0 2000Z" },
     ]);
   });
 
@@ -385,7 +407,7 @@ describe("wall statements on the drawing (RM9.692)", () => {
     }`;
     const result = compile(src, { annotate: true, accessible: true });
     expect(result.errors).toEqual([]);
-    const { window } = new JSDOM(`<div id="stage">${result.svg}</div>`);
+    const { window } = new JSDOM(`<div id="stage">${result.svg}</div><div class="pz-overlay"></div>`);
     vi.stubGlobal("document", window.document);
     vi.stubGlobal("MutationObserver", window.MutationObserver);
     try {
@@ -394,7 +416,7 @@ describe("wall statements on the drawing (RM9.692)", () => {
       const paint = wallOverlay(stage);
       const walls = wallPaths(src, {}).get(null)!;
       paint(walls, walls[0].span);
-      const layer = document.querySelector(".pg-wall-mark")!;
+      const layer = document.querySelector(".pz-overlay > .pg-wall-mark")!;
       expect(layer.getAttribute("aria-hidden")).toBe("true");
       expect(layer.getAttribute("stroke-linecap")).toBe("butt");
       expect(layer.querySelectorAll("path")).toHaveLength(2);
@@ -402,6 +424,90 @@ describe("wall statements on the drawing (RM9.692)", () => {
       expect(stage.innerHTML).toBe(before);
       paint(walls, null);
       expect(document.querySelector(".pg-wall-mark")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+      window.close();
+    }
+  });
+
+  it("keeps a pending demolition pick through a redraw but drops it on a later caret move", async () => {
+    const stmt = "wall partition thickness 200 status demolish { (0,0) (4000,0) }";
+    const source = `plan "Change" { units mm\n${stmt}\n}`;
+    const result = compile(source, { annotate: true });
+    expect(result.errors).toEqual([]);
+    const { window } = new JSDOM(
+      `<div class="pz-viewport"><div class="pz-stage">${result.svg}</div><div class="pz-overlay"></div></div>`,
+    );
+    const requests: WallRequest[] = [];
+    let reply: () => void;
+    class HeldWorker {
+      onmessage!: (e: { data: ReturnType<typeof resolvePage> }) => void;
+      postMessage(job: WallRequest) {
+        requests.push(job);
+        reply = () => this.onmessage({ data: resolvePage(job) });
+      }
+      terminate() {}
+    }
+    vi.stubGlobal("document", window.document);
+    vi.stubGlobal("Element", window.Element);
+    vi.stubGlobal("Worker", HeldWorker);
+    vi.stubGlobal("MutationObserver", window.MutationObserver);
+    class QuietObserver {
+      observe() {}
+    }
+    vi.stubGlobal("ResizeObserver", QuietObserver);
+    vi.stubGlobal("Path2D", class {});
+    // The fixture is a single horizontal run. Test the exact edge independently
+    // of the browser's Path2D hit testing, covered in source-mark.spec.ts.
+    const g = {
+      lineWidth: 0,
+      isPointInStroke(_path: unknown, x: number, y: number) {
+        return x >= 0 && x <= 4000 && Math.abs(y) <= this.lineWidth / 2;
+      },
+    };
+    Object.assign(window.HTMLCanvasElement.prototype, { getContext: () => g });
+    Object.assign(document.querySelector("svg")!, { getScreenCTM: () => ({ a: 1 }) });
+    try {
+      const start = source.indexOf(stmt);
+      const span = `${start}:${start + stmt.length}`;
+      const reveal = vi.fn();
+      let doc = source;
+      const mark = marks({
+        drawnSrc: () => doc,
+        currentSource: () => doc,
+        localSpans: () => undefined,
+        wallPage: () => ({ level: null, wallRanges: new Uint32Array([start, start + stmt.length]) }),
+      });
+      mark.revealWith(reveal);
+      mark.loadWalls(0, vi.fn());
+      mark.loadWalls(start - 1, vi.fn());
+      await vi.dynamicImportSettled();
+      expect(requests).toHaveLength(0);
+      const point = (y: number) => ({ x: 2000, y }) as DOMPoint;
+      const hit = { point: point(0), demolitionPen: 12 };
+      mark.pick(hit);
+      const refresh = vi.fn();
+      mark.loadWalls(start, refresh);
+      mark.set(null);
+      await vi.waitFor(() => expect(requests).toHaveLength(1));
+      reply!();
+      expect(reveal).toHaveBeenCalledWith(span);
+      expect(refresh).toHaveBeenCalledOnce();
+      expect(document.querySelector(".pg-wall-mark path")?.getAttribute("d")).toBe("M0 0L4000 0");
+      mark.pick({ ...hit, point: point(106) });
+      expect(reveal).toHaveBeenCalledTimes(2);
+      expect(requests).toHaveLength(1);
+      const paths = resolvePage(requests[0]);
+      expect(wallAt(paths, { ...hit, point: point(107) })).toBeNull();
+      expect(wallAt(paths, { point: point(0) })).toBeNull();
+      doc = source.replace("Change", "Update");
+      mark.pick(hit);
+      await vi.waitFor(() => expect(requests).toHaveLength(2));
+      mark.cancelPick();
+      mark.set(null);
+      reply!();
+      expect(reveal).toHaveBeenCalledTimes(2);
+      expect(mark.held()).toBeUndefined();
     } finally {
       vi.unstubAllGlobals();
       window.close();

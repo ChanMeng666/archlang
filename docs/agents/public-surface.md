@@ -1562,4 +1562,4 @@ Totals: 816 exports (267 values, 549 types), 485 flagged (64 values).
 | `NULL_WORLD` | value | `test` |
 | `World` | type | `dataset`, `packages/archlang-3d`, `playground`, `src/cli`, `test` |
 | `WorldRefusal` | type | none |
-| `makeVirtualWorld` | value | `packages/archlang-3d`, `packages/mcp`, `scripts`, `src/cli`, `test`, `tools` |
+| `makeVirtualWorld` | value | `packages/archlang-3d`, `packages/mcp`, `playground`, `scripts`, `src/cli`, `test`, `tools` |

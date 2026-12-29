@@ -363,8 +363,8 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `walk-pick.ts` | Picking for the settled preview. Only unoccluded, supported floor can be a target. | none |
 | `walk-plan.ts` | Place or locate a visitor in the drawing's own millimetre coordinates, including pan and zoom. | none |
 | `walk3d.ts` | Playground controls for the 3D preview's eye-level camera. Loaded with the 3D tab only. | none |
-| `wall-overlay.ts` | Live wall selection only. Leave the drawing and its stage alone. The sibling overlay has the same border box, transform and plan coordinates. | none |
-| `wall-paths.ts` | The editor's wall geometry (RM9.692). Wall fills are unions, so no single span belongs on them. resolvePlan also has the source ranges that the walls facts omit. Read its memo just after lint, before the worker sends the drawing to the… | none |
+| `wall-overlay.ts` | The sheet and the screen-only overlay have separate, synchronously transformed hosts. Replacing a highlight mid-glide leaves both hosts and their animations running. | none |
+| `wall-paths.ts` | On-demand wall geometry. The joined SVG and Scene have no individual wall spans. Resolve only after a wall click or a caret on an authored wall. With imports each link creates a new plan, so even a warm parser may need a full resolution. | none |
 
 ## `playground/worker/`
 

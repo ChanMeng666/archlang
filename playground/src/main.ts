@@ -65,6 +65,7 @@ import { mountShell } from "./shell.js";
 import { fillGlbNote } from "./glb-note.js";
 import { sparesData } from "./save-data.js";
 import { builtInNameFor, sourceDigest } from "./source-digest.js";
+import type { PlanHit } from "./interact.js";
 import type { MarkCtx, Marks } from "./mark-live.js";
 import { KEYS, readStr, writeStr } from "./storage.js";
 // Self-hosted brand fonts (no CDN) — shared with the docs site.
@@ -363,7 +364,7 @@ let shownOnStage:
       source: string;
       level: number | null;
       localSpans?: Map<string, string>;
-      walls?: import("./wall-paths.js").WallPath[];
+      wallRanges?: Uint32Array;
     }
   | undefined;
 /** The level whose facts the panels are currently reporting (`null` = whole plan). */
@@ -587,13 +588,15 @@ const markCtx: MarkCtx = {
  * A shape clicked: its statement is marked, in the editor too once there is one; not when another
  * text was drawn before the chunk came (its spans are none of that text's).
  */
-const pickSpan = (shape: Element | DOMPoint) => {
+const pickSpan = (shape: PlanHit) => {
   const drawn = markCtx.drawnSrc();
   const level = activeLevel;
   void import("./mark-live.js").then(
     (m) => {
       marks = m.marks(markCtx);
-      if (markCtx.drawnSrc() === drawn && activeLevel === level) marks.pick(shape);
+      const now = markCtx.drawnSrc();
+      if (drawn === undefined || now === undefined || activeLevel !== level) return;
+      if (drawn === now || (!(shape instanceof Element) && m.sameSource(drawn, now))) marks.pick(shape);
     },
     () => undefined, // a failed chunk load marks nothing; the next click loads it again
   );
@@ -1412,7 +1415,7 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
     source,
     level: activeLevel,
     localSpans: result.localSpans?.get(activeLevel),
-    walls: result.walls?.get(activeLevel),
+    wallRanges: result.wallRanges,
   };
   previewCtl.show(displaySvg, refit, fade, storey);
   // The 3D inspector's "Plan" asked for this storey fitted (`plan`): the sheet now on the stage.

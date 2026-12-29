@@ -641,15 +641,67 @@ test.describe("wall selection (RM9.692)", () => {
   });
 
   test("a wall picked before Source opens is revealed there, including over CRLF", async ({ page }) => {
+    const lint: string[] = [];
+    page.on("request", (req) => {
+      if (/\/lint-[^/]+\.js$/.test(req.url())) lint.push(req.url());
+    });
     await page.goto(`/${await shareHash(CROSSING.replaceAll("\n", "\r\n"))}`);
     await waitForPlan(page);
     await clickPlan(page, 3000, 2000);
     await expect(page.locator(".pg-wall-mark")).toBeVisible();
+    expect(lint).toEqual([]);
     await expect(page.locator(".cm-content")).toHaveCount(0);
     await page.locator("#sourceToggle").click();
     await waitForPlan(page);
-    await expect(band(page)).toContainText("wall exterior");
+    await expect(band(page)).toContainText("wall exterior thickness 200 { (0,2000) (6000,2000) }");
     await expect(page.locator(".pg-wall-mark")).toBeVisible();
+  });
+
+  test("opening Source while the view pick is waiting keeps the pending wall click", async ({ page }) => {
+    await page.goto(`/${await shareHash(CROSSING)}`);
+    await waitForPlan(page);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/wall-paths-*.js", async (route) => {
+      await held;
+      await route.continue();
+    });
+    const asked = page.waitForRequest(/wall-paths-/);
+    try {
+      await clickPlan(page, 3000, 3100);
+      await asked;
+      await page.locator("#sourceToggle").click();
+      await expect(page.locator(".cm-content")).toBeVisible();
+      await waitForPlan(page);
+      await expect(band(page)).toHaveCount(0);
+    } finally {
+      release();
+    }
+    await expect(page.locator(".cm-activeLine")).toContainText("wall partition");
+    await expect(band(page)).toHaveCount(4);
+    await expect(page.locator(".pg-wall-mark path").last()).toHaveAttribute("d", "M3000 0L3000 4000");
+  });
+
+  test("a transparent demolition body over a room picks the wall and keeps the room card", async ({ page }) => {
+    const wall = "wall partition thickness 200 status demolish { (500,2000) (5400,2000) }";
+    await gotoEdit(
+      page,
+      await shareHash(`plan "Change" {
+  units mm
+  room id=a at (0,0) size 6000x5000 label "Hall"
+  ${wall}
+}`),
+    );
+    await expect(page.locator("#A-WALL path[stroke-dasharray]")).toHaveAttribute("fill", "none");
+    await clickPlan(page, 4300, 2000);
+    await expect(band(page)).toContainText(wall);
+    await expect(page.locator(".pg-wall-mark path").last()).toHaveAttribute("d", "M500 2000L5400 2000");
+    await expect(page.locator(".room-card")).toContainText("Hall");
+    await clickPlan(page, 4300, 2900);
+    await expect(band(page)).toContainText("room id=a");
+    await expect(page.locator(".pg-wall-mark")).toHaveCount(0);
   });
 
   test("a curved wall is picked on its arc and marked only on its own storey", async ({ page }) => {
@@ -682,4 +734,44 @@ test.describe("wall selection (RM9.692)", () => {
     await expect(body).toBeVisible();
     await expect(band(page)).toContainText(arc);
   });
+});
+
+test("the wall stays on the sheet throughout both animated Source refits", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await gotoEdit(page, await shareHash(CROSSING));
+  await page.locator(".cm-line").filter({ hasText: "(3000,0)" }).click();
+  await expect(page.locator(".pg-wall-mark")).toBeVisible();
+  await expect.poll(() => atRest(page)).toBe(true);
+  for (const mode of ["view", "edit"]) {
+    const sample = await page.evaluate(async () => {
+      const sheet = document.querySelector<SVGSVGElement>(".pz-stage svg")!;
+      const stage = sheet.parentElement!;
+      const overlay = document.querySelector<HTMLElement>(".pz-overlay")!;
+      stage.style.setProperty("--dur-base", "600ms");
+      overlay.style.setProperty("--dur-base", "600ms");
+      document.querySelector<HTMLButtonElement>("#sourceToggle")!.click();
+      let frames = 0;
+      let error = 0;
+      const deadline = performance.now() + 2000;
+      while (performance.now() < deadline) {
+        await new Promise(requestAnimationFrame);
+        const sliding = stage.getAnimations().some((a) => (a as CSSTransition).transitionProperty === "transform");
+        if (!sliding && frames) break;
+        if (!sliding) continue;
+        const matrix = (selector: string) => {
+          const { a, d, e, f } = document.querySelector<SVGSVGElement>(selector)!.getScreenCTM()!;
+          return [a, d, e, f];
+        };
+        const plan = matrix(".pz-stage svg");
+        matrix(".pg-wall-mark").forEach((v, i) => {
+          error = Math.max(error, Math.abs(v - plan[i]));
+        });
+        frames++;
+      }
+      return { frames, error };
+    });
+    await expect(page.locator("html")).toHaveAttribute("data-mode", mode);
+    expect(sample.frames).toBeGreaterThan(1);
+    expect(sample.error).toBeLessThan(0.1);
+  }
 });
