@@ -54,11 +54,14 @@ export interface Marks {
 
 let one: Marks | undefined;
 /** The page's one mark (made on the first call, with the first call's `ctx`). */
-export const marks = (ctx: MarkCtx): Marks => (one ??= create(ctx));
+export const marks = (ctx: MarkCtx): Marks => (one ??= createMarks(ctx));
 
 export { sameSource };
 
-function create({ drawnSrc, currentSource, localSpans, wallPage }: MarkCtx): Marks {
+export function createMarks(
+  { drawnSrc, currentSource, localSpans, wallPage }: MarkCtx,
+  loadWallPaths = () => import("./wall-paths.js"),
+): Marks {
   // The pan/zoom stage that holds the drawing, and its viewport (index.html).
   const stage = document.querySelector<HTMLElement>(".pz-stage")!;
   const viewport = document.querySelector<HTMLElement>(".pz-viewport")!;
@@ -81,7 +84,7 @@ function create({ drawnSrc, currentSource, localSpans, wallPage }: MarkCtx): Mar
   const resolve = async (next: Page) => {
     busy = true;
     try {
-      const { WALL_WORKER_URL, resolvePage } = await import("./wall-paths.js");
+      const { WALL_WORKER_URL, resolvePage } = await loadWallPaths();
       if (next !== page) return;
       const { source, level } = next;
       const job: WallRequest = { source, level, files: libFilesNow(source) };
