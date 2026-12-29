@@ -37,10 +37,9 @@ it("names an excluded triangle and accepts the rectilinear replacement in every 
           return `(${v.x + 2500},${v.y + 2500})`;
         });
     const message = refusal(turn(triangle));
-    expect(message).toContain('Outdoor surface "a" has a slanted edge');
-    expect(message).toContain("does not count");
-    expect(message).toContain("Cover the entire courtyard");
-    expect(message).toContain("horizontal or vertical");
+    expect(message).toContain(
+      'outdoor surface "a" has a slanted edge, so it does not count; cover the whole hole with surfaces whose edges are all horizontal or vertical',
+    );
     const repaired = turn(fixed);
     expect(compile(repaired).errors).toEqual([]);
     expect(describe(repaired).totals).toMatchObject({ floor_area_m2: 16, outdoor_area_m2: 9 });
@@ -50,7 +49,7 @@ it("names an excluded triangle and accepts the rectilinear replacement in every 
 it("keeps the split, partial and overlapping cover verdicts", () => {
   const split = `${a}\n  ${b}`;
   const message = refusal(courtyard(split));
-  expect(message).toContain('Outdoor surface "a"');
+  expect(message).toContain('outdoor surface "a"');
   expect(message).not.toContain('"b"');
   const alone = describe(`plan "P" { schedule outdoor\n${split}\n}`);
   expect(alone.schedule_outdoor?.map((s) => s.area_m2)).toEqual([4.5, 4.5]);
@@ -58,7 +57,7 @@ it("keeps the split, partial and overlapping cover verdicts", () => {
   expect(compile(courtyard(`${deck}\n  ${b}`)).errors).toEqual([]);
   const short = deck.replaceAll("3000x3000", "2999x3000");
   expect(refusal(courtyard(short))).not.toContain("slanted");
-  expect(refusal(courtyard(`${short}\n  ${b}`))).toContain('Outdoor surface "b"');
+  expect(refusal(courtyard(`${short}\n  ${b}`))).toContain('outdoor surface "b"');
   const overlap = courtyard(`${deck}\n  outdoor id=b water at (2000,2000) size 1000x1000`);
   expect(describe(overlap).totals.outdoor_area_m2).toBe(10);
 });
@@ -68,7 +67,7 @@ it("ignores unrelated slopes, including contact and overlapping boxes without in
   const misses = "outdoor id=d deck polygon (0,0) (1500,0) (0,1500)";
   const other = `${touching}\n  ${misses}`;
   expect(refusal(courtyard(other))).toBe(refusal(courtyard("")));
-  expect(refusal(courtyard(`${other}\n  ${a}`))).toContain('Outdoor surface "a"');
+  expect(refusal(courtyard(`${other}\n  ${a}`))).toContain('outdoor surface "a"');
 });
 
 it("bounds the name and the number of surfaces in the explanation", () => {
