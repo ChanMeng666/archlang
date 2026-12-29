@@ -103,6 +103,17 @@ jobs:
 Each source `foo.md` produces `foo.out.md` (fences rewritten to `![Floor plan N](foo.out-N.svg)`)
 plus the image files alongside it. The originals are left untouched.
 
+Spaces separate patterns in `files`. Use a glob such as `docs/*.md` to match `docs/Plan A.md`.
+Each match keeps its spaces. If a selected path contains a line break (LF or CR), the action
+fails before rendering any files. Rename that file or narrow the glob.
+
+A shared `out-dir` puts every output in one directory. For example, `a/plan.md` and
+`b/plan.md` would both write `plan.out.md` and use the same image names. The step reports
+both sources and the conflicting path before writing anything. It ignores case and Unicode
+composition when comparing output paths. Rename one file or leave `out-dir` empty to keep
+the outputs in separate directories. Overlapping globs for one source and destination
+render it once.
+
 ### Commit the output
 
 Without `in-place`, the action never commits. Pair it with
@@ -129,7 +140,7 @@ Without `in-place`, the action never commits. Pair it with
 |-------|---------|-------------|
 | `files` | `**/*.md` | Glob or space-separated Markdown paths. Generated `*.out.md` files and `node_modules` are skipped automatically. |
 | `format` | `svg` | `svg` (zero dependency) or `png`. See the [PNG note](#png-output) below. |
-| `out-dir` | `""` (alongside each source) | Directory for the rewritten `*.out.md` and images. Files sharing a basename collide here — leave empty for per-directory output. |
+| `out-dir` | `""` (alongside each source) | Directory for the rewritten `*.out.md` and images. In a shared directory, conflicting names fail the step before rendering. |
 | `error-svg` | `true` | On a block that fails to compile, still render a self-describing error-card image and rewrite the block to it (the job stays green). Set `false` to leave failing fences in place and **fail the job**. |
 | `version` | `latest` | npm version or dist-tag of `@chanmeng666/archlang` to run via `npx`. Ignored when `use-local` is `true`. |
 | `in-place` | `false` | Update each file itself (`archlang md --in-place`): every block stays, folded under its image `<name>-<n>.svg`. `out-dir` must be empty. Never on unless you set it. |

@@ -31,7 +31,8 @@ export async function paperHouse(page: Page) {
   const whole = describe(source);
   const summary = describeLevel(whole, 1);
   const warnings = result.diagnostics.filter((d) => d.severity === "warning").length;
-  const data = JSON.stringify({ source, summary, warnings, pages }).replaceAll("<", "\\u003c");
+  const hasImports = !!result.ast?.imports.length;
+  const data = JSON.stringify({ source, summary, warnings, pages, hasImports }).replaceAll("<", "\\u003c");
   const facts = prerenderFacts(source, summary, 1, escapeHtml);
 
   const first = result.pages![0]!.svg;

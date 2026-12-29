@@ -98,16 +98,21 @@ export function atSource(items: Element3d[], source: string, offset: number) {
   return items.filter((e) => e.span && e.span[0] >= start && e.span[0] < (end < 0 ? source.length : end));
 }
 
+type StripRoom = Extract<Statement, { kind: "strip" }>["rooms"][number];
+type Declaration = Statement | (StripRoom & { kind: "room" });
+
 function statements(plan: PlanNode) {
-  const map = new Map<number, Statement>();
-  function add(nodes: Statement[], budget?: { left: number }) {
+  const map = new Map<number, Declaration>();
+  function add(nodes: Statement[] | StripRoom[], budget?: { left: number }) {
     // Each statement has at least one source character. Charge the whole list
     // before indexing it, including statements that the evaluator never visited.
     if (budget) {
       budget.left -= nodes.length;
       if (budget.left < 0) return;
     }
-    for (const node of nodes) {
+    for (const entry of nodes) {
+      // Strip children have their own spans and authored fields but gain a kind only on expansion.
+      const node: Declaration = "kind" in entry ? entry : { ...entry, kind: "room" };
       if (node.span) map.set(node.span.start, node);
       // Index the parsed branches once, even in a loop or component. The resolved
       // element's exact span below selects the branch that ran for each instance.
@@ -115,6 +120,8 @@ function statements(plan: PlanNode) {
         const branch = budget ?? { left: node.span.end - node.span.start };
         add(node.then, branch);
         if (node.else) add(node.else, branch);
+      } else if (node.kind === "strip" && node.span) {
+        add(node.rooms, budget ?? { left: node.span.end - node.span.start });
       } else if ("body" in node && Array.isArray(node.body)) add(node.body, budget);
     }
   }
@@ -130,7 +137,7 @@ function detail(
   summary: SceneSummary,
   outside: ReadonlySet<string> | undefined,
   plan: PlanNode,
-  syntax: Map<number, Statement>,
+  syntax: Map<number, Declaration>,
   stair?: Level["stairs"][number],
   roofBuildUp?: number,
 ): Element3d {
