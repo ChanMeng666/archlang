@@ -15,7 +15,7 @@ type NoQuote<T> = T extends unknown ? Omit<T, "quote"> : never;
 const R = (r: NoQuote<Requirement>): Requirement => ({ ...r, quote: r.id }) as Requirement;
 
 describe("proveInfeasible — the rules RM9.3 adds", () => {
-  it("independent filters may select the same room, while intent assigns it only once", () => {
+  it("states the one-entry assumption when a compound label passes both independent checks", () => {
     const source = 'plan "P" { room at (0,0) size 2000x2000 label "Bedroom Kitchen" }';
     const brief = {
       roomsInclude: ["bedroom", "kitchen"].map((concept) => ({ concept, areaM2: { min: 4, source: concept } })),
@@ -23,11 +23,15 @@ describe("proveInfeasible — the rules RM9.3 adds", () => {
     };
     const reqs = intentRequirements(brief);
     expect(checkFidelity(source, reqs)).toMatchObject({ ok: true, checks: Array(3).fill({ measured: 4 }) });
-    expect(proveInfeasible(reqs)).toEqual([]);
-    expect(validateIntent(source, brief).violations[0]).toMatchObject({
+    const condition = "counting each room for one entry";
+    expect(proveInfeasible(reqs)[0]?.reason).toContain(condition);
+    const result = validateIntent(source, brief);
+    expect(result.violations[0]).toMatchObject({
+      message: expect.stringContaining(condition),
       code: "E_INTENT_INFEASIBLE",
       conflicts: ["/roomsInclude/0/areaM2", "/roomsInclude/1/areaM2", "/totalAreaM2"],
     });
+    expect(feedbackForResult(result)[0]).toContain(condition);
     const wide = [
       R({ id: "T", kind: "total-area", op: "at-most", m2: 4 }),
       R({ id: "F", kind: "room-area", op: "at-least", m2: 4 }),
@@ -35,7 +39,7 @@ describe("proveInfeasible — the rules RM9.3 adds", () => {
       R({ id: "K", kind: "room-count", concept: "kitchen", exact: 1 }),
     ];
     expect(checkFidelity(source, wide).ok).toBe(true);
-    expect(proveInfeasible(wide)).toEqual([]);
+    expect(proveInfeasible(wide)[0]?.reason).toContain(condition);
   });
 
   it("a plan-wide floor times the rooms the concepts require is a conflict (the backlog's case)", () => {
@@ -68,12 +72,9 @@ describe("proveInfeasible — the rules RM9.3 adds", () => {
       R({ id: "C", kind: "room-count", concept: "wc", exact: 1 }),
       R({ id: "B", kind: "room-count", concept: "bedroom", exact: 2 }),
     ];
-    expect(proveInfeasible(reqs)).toEqual([]);
-    expect(proveInfeasible(reqs, false, "assigned").map((p) => p.conflicts)).toEqual([["B", "F", "T", "W"]]);
+    expect(proveInfeasible(reqs).map((p) => p.conflicts)).toEqual([["B", "F", "T", "W"]]);
     // At 16 the four rooms fit exactly: no conflict (the WC is not counted on its own).
-    const fits = reqs.map((r) => (r.id === "T" ? { ...r, m2: 16 } : r)) as Requirement[];
-    expect(proveInfeasible(fits)).toEqual([]);
-    expect(proveInfeasible(fits, false, "assigned")).toEqual([]);
+    expect(proveInfeasible(reqs.map((r) => (r.id === "T" ? { ...r, m2: 16 } : r)) as Requirement[])).toEqual([]);
   });
 
   it("a plan-wide count that already binds keeps its old proof, and the concept rule adds none", () => {
@@ -118,7 +119,7 @@ describe("proveInfeasible — the rules RM9.3 adds", () => {
     expect(proveInfeasible(intentRequirements(bedrooms(1, 1.0100075, 1.0000075)))).toEqual([]);
     expect(proveInfeasible(intentRequirements(bedrooms(2, 1.0010025, 1.987005)))).toEqual([]);
     expect(proveInfeasible(intentRequirements(bedrooms(2, 1.0010025, 1.987004)))).toHaveLength(1);
-    // Independent scopes, a count multiplier and a union each use the same strict comparison.
+    // A count multiplier and a union each use the same strict comparison.
     expect(proveInfeasible(intentRequirements(bedrooms(3, 0.1, 0.28)))).toEqual([]);
     expect(proveInfeasible(intentRequirements(bedrooms(3, 0.1, 0.279999)))).toHaveLength(1);
     expect(proveInfeasible(intentRequirements(bedrooms(3, 1.01, 1)), true)).toEqual([]);
@@ -126,14 +127,12 @@ describe("proveInfeasible — the rules RM9.3 adds", () => {
   });
 
   it("a capacity proof carries its arithmetic term by term", () => {
-    const reqs = [
+    const [proof] = proveInfeasible([
       R({ id: "T", kind: "total-area", op: "at-most", m2: 40 }),
       R({ id: "B", kind: "room-area", concept: "bedroom", op: "at-least", m2: 12 }),
       R({ id: "N", kind: "room-count", concept: "bedroom", exact: 3 }),
       R({ id: "L", kind: "room-area", concept: "living-room", op: "at-least", m2: 10 }),
-    ];
-    expect(proveInfeasible(reqs)).toEqual([]);
-    const [proof] = proveInfeasible(reqs, false, "assigned");
+    ]);
     expect(proof!.demand).toEqual({
       terms: [
         { ids: ["B", "N"], concept: "bedroom", rooms: 3, m2: 12 },
@@ -173,7 +172,7 @@ const h4 = (living: number | undefined, bath: number | undefined): Intent => ({
 
 const H4_MESSAGE =
   "intent /roomsInclude/0/areaM2 + /roomsInclude/0/count + /roomsInclude/1/areaM2 + /roomsInclude/2/areaM2 + /totalAreaM2: " +
-  'no plan with non-overlapping rooms can meet these numbers together: 3 "bedroom" × at least 12 m² = 36 m² + 1 "living-room" × at least 10 m² = 10 m² ' +
+  'no plan with non-overlapping rooms (counting each room for one entry) can meet these numbers together: 3 "bedroom" × at least 12 m² = 36 m² + 1 "living-room" × at least 10 m² = 10 m² ' +
   '+ 1 "bathroom" × at least 3.5 m² = 3.5 m² = 49.5 m² of rooms, above the total floor area of at most 40 m² (/totalAreaM2)';
 
 const codes = (i: Intent, src = H4): string[] => validateIntent(src, i).violations.map((v) => v.code);
@@ -303,9 +302,9 @@ describe("validateIntent — E_INTENT_INFEASIBLE comes first, with the arithmeti
     const corpus = loadFidelityCorpus();
     const flagged: string[] = [];
     for (const e of corpus) {
-      if (proveInfeasible(intentRequirements(e.statedContract), false, "assigned").length > 0) flagged.push(e.id);
+      if (proveInfeasible(intentRequirements(e.statedContract)).length > 0) flagged.push(e.id);
       // A plan passes each laundered contract (test/eval-fidelity.test.ts), so it is feasible.
-      expect(proveInfeasible(intentRequirements(e.references.launderedContract), false, "assigned"), e.id).toEqual([]);
+      expect(proveInfeasible(intentRequirements(e.references.launderedContract)), e.id).toEqual([]);
     }
     for (const id of flagged) expect(corpus.find((e) => e.id === id)?.infeasible, id).toBeDefined();
     // capped-wet-room's conflict is a plan-wide room ceiling, which `Intent` cannot state.

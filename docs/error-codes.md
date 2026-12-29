@@ -1510,9 +1510,9 @@ furniture wc against r_bath.top offset 1400 in r_bath
 
 *error* — The brief's area limits conflict under the plan's floor accounting.
 
-**Cause.** The message shows which minimum exceeds a ceiling. Adding several rooms assumes non-overlapping floors. With a reported overlap, only a single room's minimum can prove a conflict with the total area cap. A lower bound above an upper bound on the same scope also conflicts.
+**Cause.** Adding room areas assumes non-overlapping rooms. Adding minima across entries also assumes counting each room for one entry, even if its label matches several. With a reported overlap, only one room's minimum can prove a conflict with the total cap. A floor above a ceiling on the same scope also conflicts.
 
-**Fix.** Ask the brief's author which limit can change. A sum over several rooms assumes non-overlapping floors. This gating error appears before the individual misses.
+**Fix.** Ask the brief's author which limit can change. Sums assume non-overlapping rooms. Across entries they also assume counting each room for one entry.
 
 ```arch static
 # intent: 3 bedrooms of at least 12 m², a living room of at least 10 m², at most 40 m² in all
@@ -1634,7 +1634,7 @@ room at (0,0) size 2000x2000 label "Bathroom" uses bath   # supply the missing r
 
 *error* — A brief-bound measure has no value on this plan.
 
-**Cause.** An unresolved plan has no room count or total floor area. A `grossInternalAreaM2` or `roomDimensions[]` assertion can also lack a value: the room selector names no room or more than one, the room is not an axis-aligned rectangle, a clear span has a polygon room, missing sides or skipped walls, the plan did not resolve, or the plan has no gross internal area (no closed exterior wall ring, an exterior wall dividing the shell, a ring nested in a courtyard, or a counted cap; `describe().totals.gross_internal_area_omitted` names which). The question is unanswerable, not answered no.
+**Cause.** An unresolved plan has no room count, room areas, window or fixture counts, or total floor area. A `grossInternalAreaM2` or `roomDimensions[]` assertion can also lack a value: the room selector names no room or more than one, the room is not an axis-aligned rectangle, a clear span has a polygon room, missing sides or skipped walls, the plan did not resolve, or the plan has no gross internal area (no closed exterior wall ring, an exterior wall dividing the shell, a ring nested in a courtyard, or a counted cap; `describe().totals.gross_internal_area_omitted` names which). The question is unanswerable, not answered no.
 
 **Fix.** Resolve plan errors first. For a missing dimension or gross area, bind the room by its id or a unique label, give it a rectangular `size` with four spanning walls and no skipped segments for a clear span, or close the shell with one `exterior` wall ring (`walls from rooms` derives one). Gating tier: this failure fails `validateIntent`'s `ok` — a refusal, never a silent pass.
 

@@ -86,13 +86,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
 - `validate --intent` and `score --brief` no longer flag an area conflict right at the
-  rounding allowance. When a calculation adds room areas, it explains that the rooms
-  must be separate. A plan that fails to resolve earns no credit for a zero-room request.
-- Brief feedback tells you how many extra rooms to remove, includes the width in the
-  window example and suggests a way onto a cut-off floor before adding interior doors.
-  When furniture moves go in circles, `repair` asks you to move the piece manually.
-- In the repository only: the independent room filters used for brief checks can share
-  a room labelled “Bedroom Kitchen” without counting its minimum area twice.
+  rounding allowance. Sums assume non-overlapping rooms. When adding requirements
+  across entries, the message explains that each room counts for one entry.
+- If a plan fails to resolve, any `rooms: N` request now reports `E_INTENT_UNMEASURED`.
+  This replaces `E_INTENT_ROOM_COUNT` for a nonzero target and a pass for `rooms: 0`.
+  `scope.unmeasured` includes `/rooms` and `subscores.rooms` is 0. Counts by room
+  concept, room areas, windows and fixtures also stay unmeasured and earn no credit.
+- A room count of `{ "max": 0 }` now accepts zero matching rooms. Brief feedback tells
+  you how many extra rooms to remove, includes the width in the window example and
+  suggests a way onto a cut-off floor before adding interior doors. When furniture
+  moves go in circles, `repair` asks you to move the piece manually.
 
 ## [1.83.0] - 2026-12-28
 

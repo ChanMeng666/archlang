@@ -64,8 +64,8 @@ representative, annotated example:
 | Field | Meaning |
 |-------|---------|
 | `rooms` | exact expected room count, over every storey — assert it **only when the brief enumerates the rooms** (see the count discipline below) |
-| `roomsInclude[].concept` | a room concept the plan must contain, on any storey, matched against produced rooms by label → `room_type` → `uses` |
-| `roomsInclude[].count` | how many rooms of the concept (`{ min, max }`; default at least 1), over every storey |
+| `roomsInclude[].concept` | a room concept to check on any storey, matched against produced rooms by label → `room_type` → `uses` |
+| `roomsInclude[].count` | how many rooms of the concept across all storeys. The minimum defaults to 1, or to 0 for `{ "max": 0 }` |
 | `roomsInclude[].areaM2` | a per-room floor-area band, with a `source` quote from the brief that licensed the number |
 | `roomsInclude[].windows` | a required window count for the concept's rooms. A `glazed_sliding` door to the outside or a terrace, and a `roof_window` over the room that is not `status demolish`, each count towards `min`, as they do for `W_BEDROOM_NO_WINDOW`; they are not held against a `max` of 1 or more, and `{ "min": 0, "max": 0 }` asks for no window of any kind (`min` is 1 unless written). A window two rooms touch counts for both. Optional `facing` (`N`/`S`/`E`/`W`) restricts the count to windows whose host wall faces that **true compass** direction (`describe().windows[].facing`, and the same for a glazed door; a roof window faces none — the page direction read against the plan's [`north`](language-reference.md#plan-level-settings), so `facing: "S"` means compass south, not "toward the bottom of the page"). `facing` also accepts the five **names** a plan's [`site` block](language-reference.md#site-and-orientation) derives — `street`, `back`, `equator_side`, `sunrise_side`, `sunset_side` — each of which resolves to one of those letters through that plan's own site; see [Symbolic facings](#symbolic-facings-naming-a-direction-instead-of-a-letter) |
 | `roomsInclude[].fixtures[]` | how many pieces of a furniture category the brief asks for in the concept's rooms, `{ category, min?, max? }` with at least one bound, summed over the rooms credited to the concept on every storey. A category stands for its family (`wc` counts a `toilet` too). A piece counts in the room it is declared `in`, else in the room whose floor holds its footprint's centre. How many fixtures a room holds is the brief's to say, so lint never reports it: "a bathroom with one WC" is `{ "category": "wc", "min": 1, "max": 1 }`. See [Fixture counts](#fixture-counts) |
@@ -108,10 +108,18 @@ four-corner polygon. A circle has no such dimensions. The selector must name exa
 room across all storeys, including matches by both id and label. On a multi-storey plan the
 message names the storey. A plan with no closed exterior wall ring has no gross internal
 area (`totals.gross_internal_area_omitted` says why). An unavailable measure fails with
-`E_INTENT_UNMEASURED`. If the plan fails to resolve, `totalAreaM2` earns no credit,
-even with only a maximum. Its path appears in `scope.unmeasured`, and `net_total` has
-verdict `unmeasured` with no number. A measured total outside the band instead gives
-`E_INTENT_TOTAL_AREA`.
+`E_INTENT_UNMEASURED`.
+
+If the plan fails to resolve, any `rooms: N` request, including `rooms: 0`, gives
+`E_INTENT_UNMEASURED`. The checker lists `/rooms` in `scope.unmeasured` and sets
+`subscores.rooms` to 0. Only a measured count can give `E_INTENT_ROOM_COUNT`.
+The same rule leaves the requested room counts by concept, area bands, windows and
+fixtures unmeasured, even for a minimum of zero. Their paths appear in
+`scope.unmeasured` and they earn no credit.
+
+An unresolved `totalAreaM2` also earns no credit, even with only a maximum. Its path
+appears in `scope.unmeasured`, and `net_total` has verdict `unmeasured` with no number.
+A measured total outside the band gives `E_INTENT_TOTAL_AREA`.
 
 Centreline widths, depths and sizes are compared before display rounding. The
 checker removes floating-point noise from expressions and translated endpoints.
@@ -350,13 +358,16 @@ this channel: these checks report and score the miss, but they never fail the ga
 
 ### An impossible brief
 
-Each `roomsInclude[i].areaM2.min` asks for `count.min` rooms (default 1) of at least
-that area. For separate floors, `validateIntent` adds the required areas. When the sum
-exceeds `totalAreaM2.max` by more than the rounding allowance below, one
-`E_INTENT_INFEASIBLE` leads the violations with the sum written out.
+Each `roomsInclude[i].areaM2.min` asks for `count.min` rooms of at least that area.
+The minimum count defaults to 1, or to 0 when `count.max` is 0. For non-overlapping
+rooms, `validateIntent` adds the required areas, counting each room for one entry.
+For example, one 4 m² room labelled "Bedroom Kitchen" matches both names. If the brief
+asks for a bedroom and a kitchen of at least 4 m² each, the two entries need 8 m²
+between them. When the sum exceeds `totalAreaM2.max` by more than the rounding
+allowance below, `E_INTENT_INFEASIBLE` leads the violations with the sum written out.
 
 ```text
-E_INTENT_INFEASIBLE: intent /roomsInclude/0/areaM2 + /roomsInclude/0/count + /roomsInclude/1/areaM2 + /roomsInclude/2/areaM2 + /totalAreaM2: no plan with non-overlapping rooms can meet these numbers together: 3 "bedroom" × at least 12 m² = 36 m² + 1 "living-room" × at least 10 m² = 10 m² + 1 "bathroom" × at least 3.5 m² = 3.5 m² = 49.5 m² of rooms, above the total floor area of at most 40 m² (/totalAreaM2)
+E_INTENT_INFEASIBLE: intent /roomsInclude/0/areaM2 + /roomsInclude/0/count + /roomsInclude/1/areaM2 + /roomsInclude/2/areaM2 + /totalAreaM2: no plan with non-overlapping rooms (counting each room for one entry) can meet these numbers together: 3 "bedroom" × at least 12 m² = 36 m² + 1 "living-room" × at least 10 m² = 10 m² + 1 "bathroom" × at least 3.5 m² = 3.5 m² = 49.5 m² of rooms, above the total floor area of at most 40 m² (/totalAreaM2)
 ```
 
 A reported overlap changes that calculation. Two 12 m² rooms sharing 6 m² cover
@@ -373,9 +384,9 @@ and the sum are exact (`3 × 12.006` is `36.018`). It is a `brief`-stage finding
 brief` shows it even before rooms are drawn. In `--json` it carries `conflicts`,
 the intent paths it names.
 
-It is called only with that arithmetic, never on a hunch. Concepts one room could serve together
-(a bathroom and a WC) count once, at their largest; a concept named by two entries keeps neither
-count; a sum is called impossible only when it passes the ceiling by more than 0.005 m² per room
+The proof is conservative. For related concepts such as bathroom and WC, it uses only
+the largest demand in the group. For a concept named by two entries it drops both count
+multipliers. A sum must exceed the ceiling by more than 0.005 m² per room
 it counts plus 0.005 m², the bound of the 0.01 m² display rounding that a plan's total can fall
 back to. "Three bedrooms of
 at least 12 m², a living room and a bathroom, all inside 40 m²" with no stated floor for the

@@ -439,15 +439,32 @@ describe("feedbackForResult", () => {
     const brief = { roomsInclude: [{ concept: "bedroom", count: { max: 1 } }] };
     const over = validateIntent(plan(3), brief);
     expect(over.violations).toMatchObject([
-      { code: "E_INTENT_ROOM_MISSING", message: expect.stringContaining("2 too many") },
+      { code: "E_INTENT_ROOM_MISSING", message: expect.stringContaining("2 rooms too many") },
     ]);
-    expect(feedbackForResult(over)[0]).toMatch(/2 too many.*reduce.*to 1/i);
-    expect(feedbackForResult(validateIntent(plan(2), brief))[0]).toMatch(/1 too many.*reduce.*to 1/i);
+    expect(feedbackForResult(over)[0]).toMatch(/2 rooms too many.*reduce.*to 1/i);
+    expect(feedbackForResult(validateIntent(plan(2), brief))[0]).toMatch(/1 room too many.*reduce.*to 1/i);
     expect(feedbackForResult(validateIntent(plan(1), brief))).toEqual([]);
-    expect(feedbackForResult(validateIntent(plan(1), { rooms: 0 }))[0]).toMatch(/1 too many.*reduce.*to 0/i);
+    expect(feedbackForResult(validateIntent(plan(1), { rooms: 0 }))[0]).toMatch(/1 room too many.*reduce.*to 0/i);
     expect(feedbackForResult(validateIntent(plan(1), { roomsInclude: [{ concept: "kitchen" }] }))[0]).toMatch(
       /^Add a room/,
     );
+  });
+
+  it("a maximum of zero stays satisfied after removing the last matching room", () => {
+    const brief = { roomsInclude: [{ concept: "bedroom", count: { max: 0 } }] };
+    const before = validateIntent(TWO_ROOM, brief);
+    expect(feedbackForResult(before)[0]).toMatch(/1 room too many.*reduce.*to 0/i);
+    const after = 'plan "P" { room at (0,0) size 3000x4000 label "Kitchen" }';
+    expect(validateIntent(after, brief)).toMatchObject({ ok: true, satisfied: 1, violations: [] });
+    const withBand = {
+      roomsInclude: [{ ...brief.roomsInclude[0]!, areaM2: { min: 20, source: "20 m²" } }],
+      totalAreaM2: { max: 12, source: "12 m²" },
+    };
+    expect(validateIntent(after, withBand)).toMatchObject({ ok: true, satisfied: 3, violations: [] });
+    expect(compileIntent({ rooms: 1, roomsInclude: [{ concept: "hall", count: { max: 0 } }] })).toMatchObject([
+      { kind: "room-count", expectedCirc: 0 },
+      { kind: "room-exists", min: 0, max: 0 },
+    ]);
   });
 
   it("emits one deterministic, actionable prompt per violation, in order", () => {

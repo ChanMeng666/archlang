@@ -260,6 +260,18 @@ describe("archlang mcp server", () => {
       gate: true,
     });
     expect(block.feedback[0]).toMatch(/^Relax one of: /);
+    expect(block.feedback[0]).not.toContain("counting each room for one entry");
+
+    const mixed = {
+      roomsInclude: ["bedroom", "kitchen"].map((concept) => ({ concept, areaM2: { min: 4, source: concept } })),
+      totalAreaM2: { max: 4, source: "4 m² in all" },
+    };
+    const source = 'plan "P" { room at (0,0) size 2000x2000 label "Bedroom Kitchen" }';
+    const reply = payload(await client.callTool({ name: "validate", arguments: { source, intent: mixed } }));
+    const both = reply.intent as typeof block;
+    expect(both.violations[0]?.code).toBe("E_INTENT_INFEASIBLE");
+    expect(both.violations[0]?.message).toContain("counting each room for one entry");
+    expect(both.feedback[0]).toContain("counting each room for one entry");
   });
 
   it("validate returns intentErrors (data) for a malformed intent", async () => {
