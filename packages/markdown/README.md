@@ -47,6 +47,12 @@ plan "Studio" {
 A fence with `static` after the language (` ```arch static `) stays a highlighted code block, for
 showing source.
 
+The default HTML keeps a wide drawing scrollable inside its block. It leaves the SVG's
+physical dimensions alone, so a theme can still scale the drawing down. Error messages wrap.
+With `output: "element"`, the source can scroll until the element loads. These defaults use
+inline styles. If your site blocks them, set `overflow-x: auto` on the drawing wrapper and
+the source `pre`, and `white-space: pre-wrap` and `overflow-wrap: anywhere` on the error `pre`.
+
 ## A plan with several storeys
 
 A fence draws one storey. Without `level`, that is the lowest one, and nothing on the page says the

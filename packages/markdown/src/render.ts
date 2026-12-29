@@ -240,7 +240,7 @@ export function renderArchFence(fence: ArchFence, options: ArchRenderOptions = {
     // the newline after <pre> is dropped by both the HTML parser and Vue.
     const level = levelOf(fence.flags);
     const attr = level === undefined ? "" : ` level="${escapeHtml(level)}"`;
-    return `<arch-plan class="${cls}"${attr} v-pre><pre>\n${escapeText(fence.source)}</pre></arch-plan>\n`;
+    return `<arch-plan class="${cls}"${attr} v-pre><pre style="overflow-x:auto">\n${escapeText(fence.source)}</pre></arch-plan>\n`;
   }
   if (!options.compile) {
     throw new TypeError(
@@ -248,6 +248,6 @@ export function renderArchFence(fence: ArchFence, options: ArchRenderOptions = {
     );
   }
   const drawn = drawFence(fence, options.compile, options.onError);
-  if ("svg" in drawn) return `<div class="${cls}">${scoped(drawn.svg, fence, options)}</div>\n`;
-  return `<div class="${cls} ${cls}--error"><pre>${escapeHtml(drawn.problems.join("\n"))}</pre></div>\n`;
+  if ("svg" in drawn) return `<div class="${cls}" style="overflow-x:auto">${scoped(drawn.svg, fence, options)}</div>\n`;
+  return `<div class="${cls} ${cls}--error"><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(drawn.problems.join("\n"))}</pre></div>\n`;
 }
