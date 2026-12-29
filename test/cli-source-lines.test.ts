@@ -206,6 +206,105 @@ describe("fmt previews the bytes it writes", () => {
   });
 });
 
+describe("comment preservation across automatic rewrites (RM9.744)", () => {
+  function comments(text: string) {
+    expect(compile(text).errors).toEqual([]);
+    return parse(text)
+      .plan!.comments!.map((c) => c.text)
+      .sort();
+  }
+
+  const loop = [
+    "  let i = 0",
+    "  while i < 3 {",
+    "    column at (i * 500, 0) size 100x100",
+    "    i = i + 1",
+    "    # Leave clearance",
+    "",
+    "  }",
+  ];
+  for (const [name, a, b] of [
+    ["LF", "\n", "\n"],
+    ["CR", "\r", "\r"],
+    ["CRLF", "\r\n", "\r\n"],
+    ["mixed", "\r\n", "\n"],
+  ] as const) {
+    it(`drops only the increment line from the body, including its own break (${name})`, async () => {
+      const rows = ['plan "Test" {', ...loop, "}"];
+      const src = rows.map((row, i) => row + (i === rows.length - 1 ? "" : i % 2 ? b : a)).join("");
+      const expected =
+        'plan "Test" {' +
+        a +
+        "  for i in 0..3 {" +
+        a +
+        "    column at (i * 500, 0) size 100x100" +
+        b +
+        "    # Leave clearance" +
+        b +
+        a +
+        "  }" +
+        b +
+        "}";
+      await withTmpDir(async (dir) => {
+        const file = join(dir, "tail.arch");
+        writeFileSync(file, src);
+        const out = await write(file, "fix");
+        expect(out).toBe(expected);
+        expect(compile(out).svg).toBe(compile(src).svg);
+        expect(compile(out).diagnostics).toEqual([]);
+        expect(await write(file, "fix")).toBe(expected);
+      });
+    });
+  }
+
+  it.each(["    i = i + # step\n      1", "    i = i + 1 # step", "    column at (0, 500) size 100x100 i = i + 1"])(
+    "declines to drop a shared or commented increment line: %s",
+    async (increment) => {
+      const src = ['plan "Test" {', ...loop, "}"].join("\n").replace("    i = i + 1", increment);
+      expect(compile(src).errors).toEqual([]);
+      expect(compile(src).diagnostics.map((d) => d.code)).toContain("W_WHILE_DEPRECATED");
+      await withTmpDir(async (dir) => {
+        const file = join(dir, "unsafe.arch");
+        writeFileSync(file, src);
+        expect(await write(file, "fix")).toBe(src);
+      });
+    },
+  );
+
+  it.each([
+    ["while", loop, ["fix"]],
+    [
+      "while with comments in the initial value and condition",
+      ["  let i = # initial", "    0", "  while i < # stop", "    3 { # repeated", ...loop.slice(2)],
+      ["fix"],
+    ],
+    ["extract-let", ["  room id=r at (0,0) size 4000x3000 # width"], ["fix", "--refactor", "extract-let:D=3000@all"]],
+    ["inline-let", ["  let D = 3000 # D", "  room id=r at (0,0) size 4000 x D"], ["fix", "--refactor", "inline-let:D"]],
+    [
+      "relative-room",
+      [
+        '  room id=a at (0,0) size 3000x3000 label ""',
+        '  room id=b at (3000,0) size 2000x3000 label "" # at (3000,0)',
+        "  walls from rooms exterior 200 partition 100",
+        "  door on a.left at center width 900",
+        "  door between a and b at center width 900",
+      ],
+      ["fix", "--refactor", "relative-room:b"],
+    ],
+    ["reroll", [0, 4000, 8000].map((x) => `  column at (${x},0) size 300x300`), ["reroll", "--write"]],
+  ] as const)("%s preserves the multiset of comment texts", async (_, body, [command, ...flags]) => {
+    const src = ['plan "房间 #1" {', "  # 重复", ...body, "  # 重复", "}"].join("\r\n");
+    await withTmpDir(async (dir) => {
+      const file = join(dir, "comments.arch");
+      writeFileSync(file, src);
+      const out = await write(file, command, ...flags);
+      expect(out).not.toBe(src);
+      expect(comments(out)).toEqual(comments(src));
+      expect(compile(out).svg).toBe(compile(src).svg);
+    });
+  });
+});
+
 describe("other source writers", () => {
   it.each(["\n", "\r\n", "\r"])("fmt and repair write back %j and keep the column after a comment", async (eol) => {
     const src = [

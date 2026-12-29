@@ -65,6 +65,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
 
+### Fixed
+
+- When `fix` converts a counted `while` to `for`, it keeps comments and blank lines
+  after the increment. It declines the edit if deleting the increment line would
+  remove another statement or a comment.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
