@@ -64,6 +64,12 @@ const check = (src: string) => {
 const doorStatements = (prompt: string): string[] =>
   [...prompt.matchAll(/`(door between [^`]+ at [^`]+)`/g)].map((m) => m[1]!);
 
+const fillExample = (example: string, values: Record<string, string>): string =>
+  example
+    .split(" ")
+    .map((word) => values[word] ?? word)
+    .join(" ");
+
 describe("an unmet adjacency names who, what holds and the next step", () => {
   it("living → hall → bedroom: no shared wall, the way through the hall, no door to paste", () => {
     const { a, prompt } = check(THROUGH_HALL);
@@ -97,10 +103,12 @@ describe("an unmet adjacency names who, what holds and the next step", () => {
       "door between <a> and <b> at center width 800",
       "opening between <a> and <b> at center width 800",
     ]);
+    const close = bare.lastIndexOf("}");
     for (const sample of [window, door, examples[1]!, examples[3]!]) {
-      const line = sample.replace("<wall>", "a.top").replace("<pos>", "center").replace("<a>", "a").replace("<b>", "b");
-      for (const stmt of [line, line.replace(/width [0-9]+/, "width 1000")]) {
-        const edited = bare.replace("}", `${stmt}\n}`);
+      const line = fillExample(sample, { "<wall>": "a.top", "<pos>": "center", "<a>": "a", "<b>": "b" });
+      const wider = `${line.slice(0, line.lastIndexOf("width "))}width 1000`;
+      for (const stmt of [line, wider]) {
+        const edited = `${bare.slice(0, close)}${stmt}\n${bare.slice(close)}`;
         expect(compile(edited).errors, stmt).toEqual([]);
         expect(validateIntent(edited, sample === window ? light : join).violations, stmt).toEqual([]);
       }
@@ -195,9 +203,9 @@ describe("an unmet adjacency names who, what holds and the next step", () => {
       "door at (x,y) width <mm>",
     ]);
     for (const example of [alternatives[3]!, alternatives[5]!]) {
-      const line = example.replace("<wall>", "p").replace("<pos>", "center").replace("(x,y)", "(4050,2000)");
       for (const width of ["900", "1000"]) {
-        const edited = `${src.slice(0, src.lastIndexOf("}"))}${line.replace("<mm>", width)}\n}`;
+        const line = fillExample(example, { "<wall>": "p", "<pos>": "center", "(x,y)": "(4050,2000)", "<mm>": width });
+        const edited = `${src.slice(0, src.lastIndexOf("}"))}${line}\n}`;
         expect(compile(edited).errors).toEqual([]);
         expect(validateIntent(edited, BRIEF).violations).toEqual([]);
       }
