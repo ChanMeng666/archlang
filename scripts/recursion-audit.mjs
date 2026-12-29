@@ -7,7 +7,7 @@
  * anonymous callback counts against the enclosing function. We cannot follow a function
  * passed as a value, infer the receiver of dynamic dispatch or prove a bound.
  */
-import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -245,13 +245,14 @@ export function findCycles(files) {
 }
 
 export const registrationHelp =
-  "Update cycles in test/recursion.allow.json. Remove stale rows and give each recursive group one row. " +
+  "Update test/recursion.allow.json. In cycles, remove stale rows and give each recursive group one row. " +
   "List every member in functions. In bound, name the guard or the quantity that decreases and explain " +
   "why it limits every descent. If no bound is known, use gap instead and cite the tracking card. " +
-  "Set test to the test/...test.ts path that exercises the limit, or mark coverage as 'nearby only'.";
+  "For both cycles and knownInvisible, set test to an existing test/...test.ts file. " +
+  "Omit coverage for direct limit tests or specify 'upstream limit' or 'nearby only'.";
 
 /** Compare exact memberships in both directions. Keep failure reports short even for a large component. */
-export function compare(groups, rows) {
+export function compare(groups, rows, knownInvisible = []) {
   const actual = new Map(groups.map((g) => [JSON.stringify(g), g]));
   const problems = [];
   let count = 0;
@@ -260,13 +261,29 @@ export function compare(groups, rows) {
     const names = group.slice(0, 4).map((s) => (s.length > 120 ? s.slice(0, 117) + "..." : s));
     problems.push(reason + ": " + names.join(", ") + (group.length > 4 ? " (+" + (group.length - 4) + ")" : ""));
   }
-  for (const { functions, bound, gap, test } of rows) {
+  function checkMetadata({ bound, gap, test, coverage }, names) {
+    if (!!bound?.trim() === !!gap?.trim()) report("Expected one bound or known gap", names);
+    if (
+      typeof test !== "string" ||
+      !test.startsWith("test/") ||
+      !test.endsWith(".test.ts") ||
+      !statSync(test, { throwIfNoEntry: false })?.isFile()
+    )
+      report("Missing test", names);
+    if (coverage !== undefined && coverage !== "upstream limit" && coverage !== "nearby only")
+      report("Invalid coverage", names);
+  }
+  for (const row of rows) {
+    const { functions } = row;
     if (!Array.isArray(functions) || !functions.length || functions.some((s) => typeof s !== "string" || !s.trim()))
       throw new Error("Expected a nonempty functions list. " + registrationHelp);
-    if (!!bound?.trim() === !!gap?.trim()) report("Expected one bound or known gap", functions);
-    if (!test?.startsWith("test/") || !test.endsWith(".test.ts") || !existsSync(test))
-      report("Missing test", functions);
+    checkMetadata(row, functions);
     if (!actual.delete(JSON.stringify([...functions].sort()))) report("Stale or duplicate", functions);
+  }
+  for (const row of knownInvisible) {
+    if (typeof row.path !== "string" || !row.path.trim())
+      throw new Error("Expected a nonempty knownInvisible path. " + registrationHelp);
+    checkMetadata(row, [row.path]);
   }
   for (const group of actual.values()) report("Unregistered", group);
   if (count > problems.length) problems.push("And " + (count - problems.length) + " more");
@@ -282,9 +299,10 @@ export function repositoryAudit(files, read) {
       if (implementation(path) && extensions.includes(posix.extname(path))) yield [path, read(path)];
     }
   }
-  const rows = JSON.parse(readFileSync("test/recursion.allow.json", "utf8")).cycles;
+  const { cycles, knownInvisible } = JSON.parse(readFileSync("test/recursion.allow.json", "utf8"));
+  if (!Array.isArray(knownInvisible)) throw new Error("Expected a knownInvisible list. " + registrationHelp);
   const groups = findCycles(sources());
-  return { count: groups.length, problems: compare(groups, rows) };
+  return { count: groups.length, problems: compare(groups, cycles, knownInvisible) };
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

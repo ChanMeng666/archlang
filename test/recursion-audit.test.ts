@@ -7,11 +7,13 @@ import { expect, it } from "vitest";
 // @ts-expect-error — the standalone .mjs audit has no declarations.
 import * as script from "../scripts/recursion-audit.mjs";
 
-type Row = { functions: string[]; bound: string; test: string };
+type Metadata = { bound: string; test: string; coverage?: string };
+type Row = Metadata & { functions: string[] };
+type Invisible = Metadata & { path: string };
 const { repositoryAudit, compare, findCycles, registrationHelp } = script as {
   registrationHelp: string;
   repositoryAudit(files: string[], read: (path: string) => string): { count: number; problems: string[] };
-  compare(groups: string[][], rows: Row[]): string[];
+  compare(groups: string[][], rows: Row[], knownInvisible?: Invisible[]): string[];
   findCycles(files: [string, string][]): string[][];
 };
 
@@ -121,6 +123,18 @@ it("refuses broken syntax, missing bounds, missing tests and duplicate registrat
     "Missing test: src/a.ts:left, src/a.ts:right",
   ]);
   expect(compare(groups, [pair, pair])).toEqual(["Stale or duplicate: src/a.ts:left, src/a.ts:right"]);
+});
+
+it("checks test files and coverage for indirect paths as well as named cycles", () => {
+  const path = "src/a.ts:walk -> some(walk)";
+  const manual = { path, bound: "Each call takes a child of a bounded tree.", test: pair.test };
+  const groups = sample(original);
+  expect(compare(groups, [pair], [{ ...manual, coverage: "upstream limit" }])).toEqual([]);
+  expect(compare(groups, [pair], [{ ...manual, test: "test/missing.test.ts" }])).toEqual([`Missing test: ${path}`]);
+  expect(compare(groups, [{ ...pair, coverage: "nearby" }], [{ ...manual, coverage: "unknown" }])).toEqual([
+    "Invalid coverage: src/a.ts:left, src/a.ts:right",
+    `Invalid coverage: ${path}`,
+  ]);
 });
 
 it("shows how to register the group and accepts the corrected entry", () => {

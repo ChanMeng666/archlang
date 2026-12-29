@@ -2,7 +2,7 @@
   "limitations": [
     "A row covers one recursive strongly connected component of named calls in src/. Function names include the file and lexical owners.",
     "Calls through callbacks and dynamic dispatch are invisible. Explicit calls inside anonymous inline callbacks count toward the surrounding function, which can overreport. Computed names and function values passed through variables can also escape the scan.",
-    "The audit checks membership and metadata. Removing a depth guard from a registered cycle without changing its members does not fail the audit.",
+    "The audit checks membership in cycles. For both lists it checks for a bound or gap, an existing test file and a valid coverage label when present. Removing a depth guard from a registered cycle without changing its members does not fail the audit.",
     "Bounds on parsed syntax refer to built-in statements. Plugin statements returned by parse and expressions supplied by reads are exceptions. The resolved-element check does not cover them.",
     "knownInvisible lists manually identified paths through indirect calls. The named-call graph does not check their membership.",
     "Coverage marked 'upstream limit' tests the guard supplying a bound, not the individual caller. 'nearby only' tests related behavior without checking that limit. A gap has no proven depth bound."
