@@ -3,7 +3,7 @@
     "A row covers one recursive strongly connected component of named calls in src/. Function names include the file and lexical owners.",
     "Calls through callbacks and dynamic dispatch are invisible. Explicit calls inside anonymous inline callbacks count toward the surrounding function, which can overreport. Computed names and function values passed through variables can also escape the scan.",
     "The audit checks membership and metadata. Removing a depth guard from a registered cycle without changing its members does not fail the audit.",
-    "Bounds on parsed syntax refer to built-in statements. Statements returned by plugin parse hooks are an exception. The resolved-element check does not cover them.",
+    "Bounds on parsed syntax refer to built-in statements. Plugin statements returned by parse and expressions supplied by reads are exceptions. The resolved-element check does not cover them.",
     "Tests may cover the upstream limit or only the surrounding behavior. A gap has no proven depth bound."
   ],
   "cycles": [
@@ -69,8 +69,8 @@
     },
     {
       "functions": ["src/analyze/statement-reads.ts:walkExprs.go"],
-      "bound": "Each call takes an expression child. The parser seals expression height at MAX_NEST_DEPTH.",
-      "test": "test/non-finite.test.ts"
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/plugins.test.ts"
     },
     {
       "functions": ["src/cli/commands-doctor.ts:programOf"],
@@ -223,7 +223,7 @@
     },
     {
       "functions": ["src/format.ts:sameTree"],
-      "bound": "The compared syntax trees have MAX_NEST_DEPTH blocks and expression height, fixed record and array wrappers and at most one sign repair per negative literal.",
+      "bound": "Format and repair parse with the built-in registry. MAX_NEST_DEPTH limits blocks and expression height, with fixed wrappers and at most one sign repair per negative literal.",
       "test": "test/non-finite.test.ts"
     },
     {
@@ -287,12 +287,12 @@
     },
     {
       "functions": ["src/id-deltas.ts:reserveValue"],
-      "bound": "Built-in syntax has MAX_NEST_DEPTH on blocks and expressions plus fixed wrappers. reservePluginValue checks the active object path against MAX_NEST_DEPTH before fingerprinting plugin elements.",
+      "gap": "No depth guarantee. See RM9.759.",
       "test": "test/id-deltas.test.ts"
     },
     {
       "functions": ["src/id-deltas.ts:stripped"],
-      "bound": "The fingerprint walks parsed syntax or fixed resolved data. Plugin elements pass reservePluginValue's MAX_NEST_DEPTH active-path check first.",
+      "gap": "No depth guarantee. See RM9.759.",
       "test": "test/id-deltas.test.ts"
     },
     {
@@ -312,13 +312,13 @@
     },
     {
       "functions": ["src/impact-bindings.ts:timesZero.read"],
-      "bound": "Descends through statement fields and expression children. Parser limits both block depth and expression height to MAX_NEST_DEPTH plus fixed record and array wrappers.",
-      "test": "test/non-finite.test.ts"
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/scope-trace.test.ts"
     },
     {
       "functions": ["src/impact-bindings.ts:timesZero.zeroIn.isZero"],
-      "bound": "Follows unary or binary operands. Parsed expression height is bounded by MAX_NEST_DEPTH.",
-      "test": "test/non-finite.test.ts"
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/scope-trace.test.ts"
     },
     {
       "functions": ["src/impact.ts:buildChanges.reach"],
@@ -403,8 +403,8 @@
     },
     {
       "functions": ["src/lsp-scope.ts:resolveNames.expr"],
-      "bound": "Only parsed expression children, bounded by MAX_NEST_DEPTH.",
-      "test": "test/non-finite.test.ts"
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/plugins.test.ts"
     },
     {
       "functions": ["src/lsp-scope.ts:resolveNames.walk"],
@@ -418,8 +418,8 @@
     },
     {
       "functions": ["src/lsp.ts:within"],
-      "bound": "Each call takes an expression child, bounded by the parser's MAX_NEST_DEPTH.",
-      "test": "test/non-finite.test.ts"
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/plugins.test.ts"
     },
     {
       "functions": ["src/opening-relation.ts:axisLabelsRead.go"],
@@ -468,8 +468,8 @@
     },
     {
       "functions": ["src/reroll.ts:buildReplacement.build"],
-      "bound": "Descends through parsed statement fields, arrays and expressions with MAX_NEST_DEPTH on blocks and expression height plus fixed wrappers.",
-      "test": "test/non-finite.test.ts"
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/reroll.test.ts"
     },
     {
       "functions": ["src/reroll.ts:collectBoundNames.visit"],
@@ -478,8 +478,8 @@
     },
     {
       "functions": ["src/reroll.ts:collectSlots.visit"],
-      "bound": "Follows the first parsed statement's tree. MAX_NEST_DEPTH bounds blocks and expressions with fixed array and record wrappers.",
-      "test": "test/non-finite.test.ts"
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/reroll.test.ts"
     },
     {
       "functions": ["src/reroll.ts:detectCandidates.scan"],
@@ -488,8 +488,8 @@
     },
     {
       "functions": ["src/reroll.ts:stripKeys"],
-      "bound": "Only parsed syntax fields and arrays, bounded by MAX_NEST_DEPTH for blocks and expressions plus fixed wrappers.",
-      "test": "test/non-finite.test.ts"
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/reroll.test.ts"
     },
     {
       "functions": ["src/sanitize-config.ts:sanitizeConfig.walk"],
@@ -503,8 +503,8 @@
     },
     {
       "functions": ["src/scope-trace.ts:exprReads"],
-      "bound": "Only child expressions, bounded by the parser's MAX_NEST_DEPTH.",
-      "test": "test/non-finite.test.ts"
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/scope-trace.test.ts"
     },
     {
       "functions": ["src/while-deprecation.ts:walk"],
@@ -513,8 +513,8 @@
     },
     {
       "functions": ["src/while-fix.ts:collectAssigns"],
-      "bound": "Walks the parsed statement tree. Blocks and expression height are bounded by MAX_NEST_DEPTH plus fixed record and array wrappers.",
-      "test": "test/non-finite.test.ts"
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/while-fix.test.ts"
     },
     {
       "functions": ["src/while-fix.ts:collectSites"],
@@ -523,8 +523,8 @@
     },
     {
       "functions": ["src/while-fix.ts:referencesName"],
-      "bound": "Descends through syntax records and arrays with MAX_NEST_DEPTH on parsed blocks and expression height plus fixed wrappers.",
-      "test": "test/non-finite.test.ts"
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/while-fix.test.ts"
     }
   ]
 }
