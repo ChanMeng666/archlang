@@ -80,3 +80,33 @@ it("compares coordinate differences across rounding boundaries and keeps real su
       lock: { ok: false, violations: [{ id: "c", change: "moved" }] },
     });
 });
+
+it("reports the slide alongside a width change, through the lock and edit", () => {
+  const door = (w: number, at: string) =>
+    plan(
+      `let W = ${w}`,
+      "room id=a at (0,0) size W x 3000",
+      "wall id=w exterior thickness 200 { (0,0) (6000,0) }",
+      `door id=d on w at ${at} width W/5`,
+    );
+  const before = door(4000, "W/2");
+  const after = door(4500, "W/2");
+  const detail = "width 800 mm → 900 mm; moved 250 mm right";
+  const row = { id: "d", change: "resized", detail };
+  expect(impact(before, after, { lock: ["w", "d"] })).toMatchObject({
+    ok: true,
+    changed: [{ id: "a" }, row],
+    lock: { ok: false, violations: [row] },
+  });
+  expect(edit(before, before, { room: "a", via: "W", set: "size.w=4500", old: "4000", lock: ["w"] })).toMatchObject({
+    ok: true,
+    source: after,
+    impact: { changed: [{ id: "a" }, row] },
+  });
+  expect(diffReport(after, before).openings.changed).toMatchObject([
+    { detail: "width 900 mm → 800 mm; moved 250 mm left" },
+  ]);
+  expect(diffReport(door(4000, "2000"), door(4500, "2000")).openings.changed).toEqual([
+    { id: "d", name: "d", kind: "door", change: "resized", detail: "width 800 mm → 900 mm" },
+  ]);
+});

@@ -152,7 +152,7 @@ suite("what a row quotes besides its steps is paid for too", () => {
     for (const c of quoted(impact(src(a), src(b))))
       expect(c).toMatchObject({ change: "rehosted", detail: `re-hosted ${cut}` });
     for (const c of quoted(impact(src(a), src(b, 200))))
-      expect(c.detail).toBe(`width 300 mm → 200 mm; re-hosted ${cut}`);
+      expect(c.detail).toBe(`width 300 mm → 200 mm; moved 9000 mm down; re-hosted ${cut}`);
   });
 
   it("the new label of a room", { timeout: 120_000 }, async () => {
