@@ -451,9 +451,14 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<
   const mode = ir.autoDims;
   const wantOpenings = mode === "all";
   const wantAxis = mode === "rooms" || mode === "rooms clear" || mode === "all";
-  const wantOverall = mode === "overall" || mode === "all";
 
   const geoms = sideGeoms(ir, ext);
+  // With only arcs the extrema are centrelines, not outer faces. A straight
+  // run can appear in just one profile, and rooms can have no walls at all.
+  const h = geoms.bottom.profile;
+  const v = geoms.left.profile;
+  const arcsOnly = h.curves.length > 0 && h.segs.length === 0 && v.segs.length === 0;
+  const wantOverall = !arcsOnly && (mode === "overall" || mode === "all");
   const onSide = openingsBySide(facadeOpenings(ir), geoms);
   const rooms = ir.elements.filter((el): el is RRoom => el.kind === "room");
 

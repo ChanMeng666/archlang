@@ -95,3 +95,21 @@ it("takes partition ticks from authored corners only, retaining circle diameters
     ]);
   }
 });
+
+const arc = (tail: string) => `wall exterior thickness 200 { (0,0) arc (5000,0) radius 2500 ${tail} }`;
+
+it("omits overall spans on arc-only walls and preserves radius and diameter call-outs", () => {
+  for (const frame of ["", "rotate 90", "mirror x", "rotate 270 mirror y"]) {
+    const plan = (mode: string, tail: string, room = "") =>
+      drawing(`dims auto ${mode}
+        component drum() { ${arc(tail)} ${room} }
+        place drum() as u at (0,0) ${frame}`);
+    const back = "arc (0,0) radius 2500";
+    expect(plan("overall", back)).toEqual({ figures: ["R2500"], warnings: [] });
+    expect(plan("overall", "").figures).toEqual(["R2500"]);
+    expect(plan("all", back, "room circle at (2500,0) radius 2500").figures.sort()).toEqual(["R2500", "φ5000"]);
+    // A single straight return, visible in only one of the two facade profiles, still counts.
+    expect(plan("overall", "(0,0)").figures.sort()).toEqual(["2600", "5000", "R2500"]);
+  }
+  expect(drawing("dims auto overall\nroom at (0,0) size 4000x3000").figures).toEqual(["4000", "3000"]);
+});
