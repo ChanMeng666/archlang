@@ -447,6 +447,22 @@ test.describe("boot without compiling (card MP5)", { tag: "@prod" }, () => {
     await expect(page.locator("#statusText")).toHaveText(/^(ready|\d+ warnings?)$/);
   });
 
+  test("under Save-Data a shape click marks the built-in drawing without fetching the compiler", async ({ page }) => {
+    await emulateConnection(page, SAVE_DATA);
+    const seen = watchCompiler(page);
+    await page.goto("/");
+    await expect(page.locator("#viewPlan")).toBeVisible();
+    const sofa = page.locator('.pz-stage svg [data-arch-kind="furniture"][data-arch-primary][data-arch-id^="sofa"]');
+    await sofa.click({ force: true });
+    await expect(sofa).toHaveClass(/pg-mark/);
+    expect(seen.filter((url) => COMPILER_CHUNK.test(url))).toEqual([]);
+
+    // The same observer must see the compiler when Source actually needs it.
+    await page.locator("#sourceToggle").click();
+    await expect(page.locator(".cm-content")).toBeVisible();
+    expect(seen.some((url) => COMPILER_CHUNK.test(url))).toBe(true);
+  });
+
   test("a returning visitor whose draft is the built-in plan opens on it, with no compile", async ({ page }) => {
     await emulateConnection(page, SAVE_DATA);
     await page.goto("/");
