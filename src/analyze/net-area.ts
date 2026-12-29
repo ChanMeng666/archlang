@@ -701,12 +701,15 @@ export function regionBoundary(
   // add a second run of skirting, or require another pass over every wall.
   const drawing = payment === "drawing";
   const pieces = net?.pieces ?? (drawing ? 0 : pieceCount(splits));
-  const scan = !drawing && !net && !curves.every(gridLine);
+  let scan = !drawing && !net && !curves.every(gridLine);
   if (scan) {
     const visits = curves.length * pieces;
-    // Unmetered face readers already reserve two probes per possible piece
-    // (one edge plus two cuts per other edge). Keep the scan within that pool.
-    if (typeof payment === "function" ? !payment(visits) : visits > 2 * piecesBound(curves.length)) return Number.NaN;
+    // Face readers have already paid for two probes per possible piece.
+    // When an extra distance scan would not fit, keep the fixed probes.
+    // A caller with its own meter must still see and admit the full scan.
+    if (typeof payment === "function") {
+      if (!payment(visits)) return Number.NaN;
+    } else scan = visits <= 2 * piecesBound(curves.length);
   }
   const adaptive = net?.neighbours;
   let comparisons = pieces;
