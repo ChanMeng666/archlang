@@ -40,7 +40,7 @@ done
 
 I checked `docs/plans/product-roadmap/cards.md` on the pinned tree. RM9.691 covers missing wall-face contacts. RM9.704 concerns physical obstructions and junction warnings, RM9.705 concerns light through a neighbouring partition and corner orientation, and RM9.707 concerns enclosure. RM9.708 covers lost CR-only statements and tabs in `finish`. I group effects of the same decision across opening types, the graph, lint and the table. An existing discrepancy in main is identified separately. P1 means the reported route or model can be materially wrong. P2 means a narrower inconsistency or a source fidelity failure.
 
-**First batch.** 27 distinct targeted plans, 27 affected. These were selected for reproduction and do not estimate prevalence.
+**First two batches.** 31 distinct targeted inputs, 31 affected. These were selected for reproduction and do not estimate prevalence.
 
 ## Confirmed findings
 
@@ -84,6 +84,28 @@ schedule openings
 **Observed.** Main got the pair and entrance right but already reported `straddles:["b","c"]`. Merged gives `doors[0].between:["a"]`, edge `["a",""]`, `ambiguous:true`, `entrances:[]`, no reachable room and D01 `a`. W_CONNECTOR_AMBIGUOUS and W_NO_ENTRANCE appear.
 
 **Cause and cards.** In `src/analyze/connectors.ts:connectorFaces` the +1000 probe is already behind a. `connectorConnection` uses that remote split to veto the pair despite the unique nearer floor. The new veto changes reachability. No matching card. Unlike RM9.704, no crossing partition is present.
+
+### P1 · W1 · Automatic loop conversion silently deletes a standalone comment and blank
+
+Run `node --import tsx report/comments.mjs`. It uses `fix test.arch --json` on a real file and MCP `fix({source})` over paired SDK transports. Save this as CR only, no final break, including one empty line before the inner closing brace.
+
+```arch
+plan "Test" {
+  let i = 0
+  while i < 3 {
+    column at (i * 500, 0) size 100x100
+    i = i + 1
+    # Leave clearance
+
+  }
+}
+```
+
+**Expected.** The increment alone accounts for one deleted statement. The next two lines are outside it. Keep `"    # Leave clearance\r\r"` exactly once or decline. The column centres remain (0,0), (500,0), (1000,0). The comment-preservation invariant is explicit in `src/while-fix.ts` above `buildCandidateEdit` (“on its own line, or following the whole `while` is simply never touched”). A proof about the drawing cannot prove this byte invariant.
+
+**Observed.** Main declines the CR rewrite (`passes:0`). Merged CLI reports `passes:1,wrote:true`, applicability `machine-applicable`. CLI and MCP both produce exactly `"plan \"Test\" {\r  for i in 0..3 {\r    column at (i * 500, 0) size 100x100\r  }\r}"`. Second pass has zero passes, CLI `wrote:false`. The SVG and semantic summary match, with W_WHILE_DEPRECATED gone. The comment and blank are gone too. All four layouts fail on merged. LF, CRLF and mixed already failed on main, so CR is the newly exposed loss.
+
+**Cause and cards.** `src/while-fix.ts:buildCandidateEdit` takes the body only to the start of the increment, then resumes at the indentation of the closing brace. The new CR-aware line check admits this unsafe slice. Consumers are `src/cli/commands-author.ts:cmdFix` and `packages/mcp/src/tools.ts:registerTools`. No matching card. RM9.708 concerns a comment swallowing code in `finish`, a different edit.
 
 ### P2 · G3 · A valid end contact disappears when the opposite side has a normal hit
 
