@@ -97,7 +97,9 @@ test.describe("storey switcher", () => {
     await levelButtons(page).nth(1).click();
     await expect(graph.locator(".ag-card-label")).toHaveText(["b", "c"]);
     await expect(graph.locator(".ag-card-meta")).toHaveText(["depth 1 · ↔ 1000 mm", "unreachable"]);
-    await expect(graph.locator(".ag-col-h")).toHaveText(["Depth 1", "Unreachable"]);
+    await expect(graph.locator(".ag-col-h")).toHaveText(["Stair", "Depth 1", "Unreachable"]);
+    await expect(graph.locator(".ag-col").first()).toContainText("s");
+    await expect(graph.locator(".ag-door")).toHaveCount(0);
     await expect(graph).not.toContainText("No way in");
     await levelButtons(page).nth(2).click();
     await expect(graph).toContainText("No way in from outside");
@@ -119,6 +121,51 @@ test.describe("storey switcher", () => {
     await expect(bedroom.locator(".ag-card-meta")).toContainText("depth 2");
     await expect(bedroom.locator(".ag-door")).toContainText("d_balcony");
     await expect(graph.locator(".ag-door")).toHaveCount(1);
+  });
+
+  test("Facts shows elevator and escalator arrivals on floors with balcony doors @engines", async ({ page }) => {
+    const src = `plan "Arrivals" {
+  level 1 {
+    room id=hall at (0,0) size 6000x6000
+    wall exterior thickness 150 { (0,0) (6000,0) }
+    door id=front at (3000,0) width 900 wall exterior
+    elevator id=lift at (1000,2000) size 1500x1500
+  }
+  level 2 {
+    room id=lobby at (0,0) size 6000x6000
+    wall exterior thickness 150 { (0,0) (6000,0) }
+    door id=terrace at (3000,0) width 900 wall exterior
+    outdoor balcony at (0,-1200) size 6000x1100
+    escalator id=rise at (4000,1000) size 1000x4000 dir up
+    elevator id=lift at (1000,2000) size 1500x1500
+  }
+  level 3 {
+    room id=gallery at (0,0) size 6000x6000
+    wall exterior thickness 150 { (0,0) (6000,0) }
+    door id=view at (3000,0) width 900 wall exterior
+    outdoor balcony at (0,-1200) size 6000x1100
+    escalator id=rise at (4000,1000) size 1000x4000 dir up
+  }
+}`;
+    await page.goto(`/${await shareHash(src)}&edit`);
+    await levelButtons(page).nth(2).waitFor();
+    await waitForPlan(page);
+    await page.locator("#tab-facts").click();
+    const graph = page.locator(".ag-wrap");
+    await expect(graph.locator(".ag-door")).toHaveText("⮕ front");
+    for (const [level, kind, id, room, door] of [
+      [2, "Elevator", "lift", "lobby", "terrace"],
+      [3, "Escalator", "rise", "gallery", "view"],
+    ] as const) {
+      await levelButtons(page)
+        .nth(level - 1)
+        .click();
+      await expect(graph.locator(".ag-col-h")).toHaveText([kind, "Depth 1"]);
+      await expect(graph.locator(".ag-col").first()).toContainText(id);
+      await expect(graph.locator(".ag-card-label")).toHaveText(room);
+      await expect(graph.locator(".ag-card .ag-door")).toHaveText(`⮕ ${door}`);
+      await expect(graph.locator(".ag-door")).toHaveCount(1);
+    }
   });
 
   const tall = (count: number) => {
@@ -144,6 +191,12 @@ test.describe("storey switcher", () => {
     expect(await strip.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
     await expect(strip).toHaveJSProperty("offsetHeight", height);
     await expect(strip).toHaveCSS("scrollbar-width", "none");
+
+    // At 393 px the edge falls between two buttons. Still hint at the hidden floors.
+    await page.setViewportSize({ width: 393, height: 844 });
+    await expect(strip).toHaveCSS("background-image", /linear-gradient/);
+    await page.emulateMedia({ forcedColors: "active" });
+    await expect(strip).toHaveCSS("background-image", "none");
   });
 
   test("a narrow stage keeps the linked floor inside the storey strip across views @engines", async ({ page }) => {

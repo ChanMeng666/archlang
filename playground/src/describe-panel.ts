@@ -42,13 +42,12 @@ function renderAccessGraph(facts: Facts): string {
   if (!access.hasEntrance && byDepth.size === 0) {
     return `<p class="ag-note">No way in from outside — add a <code>door</code> on an exterior wall the street reaches to model reachability.</p>`;
   }
-  // A storey reached by stair can list balcony doors as exterior edges. The walk
-  // starts at the stair, so show those doors with the rooms they actually serve.
-  const stair =
-    access.hasEntrance && facts.verticals?.find((v) => v.kind === "stair" && v.id === facts.circulation?.entranceId);
+  // Circulation names the first arrival even when this storey has no exterior doors.
+  const arrival = facts.verticals?.find((v) => v.id === facts.circulation?.entranceId);
   const door = (id: string) => `<div class="ag-door">⮕ ${escapeHtml(id)}</div>`;
   const outside = new Map<string, string[]>();
-  if (stair) {
+  if (arrival && access.hasEntrance) {
+    // A balcony door is an exterior edge, but the walk starts at the arriving run.
     const entrances = new Set(access.entrances);
     for (const { exterior, between, doorId } of access.edges) {
       if (!exterior || !entrances.has(doorId)) continue;
@@ -68,8 +67,9 @@ function renderAccessGraph(facts: Facts): string {
   };
 
   const cols: string[] = [];
-  if (stair) {
-    cols.push(`<div class="ag-col"><div class="ag-col-h">Stair</div>${escapeHtml(stair.id)}</div>`);
+  if (arrival) {
+    const kind = { stair: "Stair", elevator: "Elevator", escalator: "Escalator" }[arrival.kind];
+    cols.push(`<div class="ag-col"><div class="ag-col-h">${kind}</div>${escapeHtml(arrival.id)}</div>`);
   } else if (access.hasEntrance) {
     const doors = access.entrances.map(door).join("");
     cols.push(`<div class="ag-col"><div class="ag-col-h">Exterior / entrance</div>${doors}</div>`);

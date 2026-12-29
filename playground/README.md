@@ -37,12 +37,13 @@ consumes the built core (`../dist/index.js`). Deployed at
   open), **Checks** is the review findings, Lint (profile, Repair, Suggest, Finish results) and
   Intent. Left and Right move focus, Home and End go to the first and last tabs, and Tab
   leaves the row. Press Enter or Space to open the focused tab. In **Facts**, the access graph
-  shows room depths on a floor reached by stairs even without its own outside door. When the
-  stair is the entrance, a balcony door appears with its room. Both the graph and Takeoff use
-  the room ID for an empty or omitted label. **Inspect** is disabled when 3D refuses a plan
-  or loses its WebGL context.
+  names the first stair, elevator or escalator that brings you to a floor, even if the floor has
+  no outside door. When you arrive this way, balcony doors appear with their rooms. Both the
+  graph and Takeoff use the room ID for an empty or omitted label. **Inspect** is disabled
+  when 3D refuses a plan or loses its WebGL context.
   The **storey switcher** has one home, top-left on the stage under Plan | 3D, in both
-  modes, driving every view. The **status** shows only while the plan is compiling (once that is
+  modes, driving every view. A faded edge indicates more storeys in that direction unless
+  forced colors are active. The **status** shows only while the plan is compiling (once that is
   slow enough to notice) or broken, or for a moment after an action: a dismissible notice on the
   stage and a dot on **Source**. Its live region is `#statusLive`, a visually hidden copy of the
   notice's text directly under `<body>`, so it is heard in every layout, the phone's Code view
