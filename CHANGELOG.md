@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use `--hide-expected` with `lint`, `validate` or `compile` to replace matched warnings
   with a count. With `--json` the count is in `hidden_expected`. Totals, strict checks
   and exit codes stay the same.
+- [Related work and open questions](https://archlang.uk/related-work) lists related work for
+  ArchLang's diagnostics, edits and checks, what was read of each, and links to unresolved problems.
 
 ### Fixed
 

@@ -765,6 +765,16 @@ export const PAGE_PICTURES = [
     show: { strip: [{ after: "## The same plan, in each" }] },
   },
   {
+    page: "docs/related-work.md",
+    key: "mirror",
+    at: "| Part and source |",
+    first: true,
+    fit: 260,
+    alt: ["Four homes in a row. Each pair has its bathrooms side by side along the shared wall."],
+    caption: "One component, four homes. Mirroring the second and fourth brings each pair of bathrooms together.",
+    show: { strip: [{ plan: "examples/terrace-row.arch" }] },
+  },
+  {
     page: "docs/whats-new.md",
     key: "three",
     at: "| Feature | Since | Section |",
