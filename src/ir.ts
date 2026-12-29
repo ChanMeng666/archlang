@@ -1912,6 +1912,16 @@ function resolveBody(
         const refusals0 = refusalHits;
         /** What this statement read of the error value came only from a refused plugin result. */
         const byRefusal = (): boolean => poisonHits - hits === refusalHits - refusals0;
+        if (e.node.kind === "room" && e.node.seed) {
+          pushDiag({
+            code: "E_PARSE",
+            severity: "error",
+            span: e.node.seed.span,
+            message: "Room measurement unavailable",
+          });
+          dropped.add(e);
+          continue;
+        }
         let r = def.resolve(e.node, ctx);
         if (validate) {
           const checked = validate(r, e, byRefusal);

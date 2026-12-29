@@ -828,6 +828,33 @@ export const room: ElementDef = {
       parseTail(ctx, node, kw.start);
       return node;
     }
+    const from = ctx.peek();
+    if (
+      from.type === "ident" &&
+      from.value === "from" &&
+      ctx.peek(-1).line === from.line &&
+      ctx.peek(1).line === from.line &&
+      ctx.peek(2).line === from.line &&
+      ctx.peek(1).value === "walls" &&
+      ctx.peek(2).value === "at"
+    ) {
+      ctx.next();
+      ctx.eatKeyword("walls");
+      const clause = ctx.spanFrom(from.start);
+      ctx.eatKeyword("at");
+      const start = ctx.peek().start;
+      const point = ctx.parsePoint();
+      const node: RoomNode = {
+        kind: "room",
+        id,
+        seed: { point, span: ctx.spanFrom(start), clauseSpan: clause },
+        line: kw.line,
+      };
+      parseTail(ctx, node, kw.start);
+      if (node.clear || node.faces || (ctx.isKeyword("at") && ctx.peek().line === ctx.peek(-1).line))
+        ctx.fail("A room from walls takes only one shape", from);
+      return node;
+    }
     if (ctx.isKeyword("at")) {
       ctx.eatKeyword("at");
       at = shapePoint(ctx);

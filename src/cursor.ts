@@ -82,6 +82,7 @@ export const ELEMENT_EXPRS: ExpressionRows<AstElement> = {
     chain(out, s.points, s.arcs);
   },
   room: (s, out) => {
+    pushPoint(out, s.seed?.point);
     pushPoint(out, s.at);
     chain(out, s.polygon ?? [], s.arcs);
     if (s.circle) {
