@@ -117,7 +117,7 @@ export function windowServesRoom(
 ): boolean {
   const box = roomRects.get(id);
   if (!box) return false;
-  if (openingContact(w, box, tol)) return true;
+  if (openingContact(w, box, roomRects, tol)) return true;
   if (!w.host?.arc || roomsAtOpening(w, roomRects, tol).reached.length > 0) return false;
   return arcWindowRoom({ at: w.at, width: w.width, host: w.host }, roomRects, tol, segs) === id;
 }

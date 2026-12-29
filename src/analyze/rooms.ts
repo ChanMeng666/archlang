@@ -27,7 +27,7 @@ export const DEFAULT_TOL = 200;
  */
 export type RoomBox = BBox & { poly?: Point[]; edges?: RoomShape["edges"] };
 
-/** The {@link RoomBox} of a resolved room — bbox for a rect, bbox + ring for a polygon. */
+/** The {@link RoomBox} of a resolved room. For a curved room, also keep the exact boundary for face contact. */
 export function roomBox(r: RoomShape & { poly?: Point[] }): RoomBox {
   const box: RoomBox = { x: r.at.x, y: r.at.y, w: r.size.w, h: r.size.h };
   if (r.poly) box.poly = r.poly;

@@ -76,7 +76,8 @@ export const roomNotEquatorFacing: LintRule = {
         return (
           isHabitable(r) &&
           rect &&
-          (ctx.windows.some((w) => openingContact(w, rect, ctx.rules.tolMm)) || otherLightOf(ctx).glazedDoors.has(r.id))
+          (ctx.windows.some((w) => openingContact(w, rect, ctx.roomRects, ctx.rules.tolMm)) ||
+            otherLightOf(ctx).glazedDoors.has(r.id))
         );
       });
       // A declared `site` with neither a `street` nor a `hemisphere` is not "no site" (RM-D144).
@@ -106,7 +107,7 @@ export const roomNotEquatorFacing: LintRule = {
         toCompass(
           windowFacingPage(
             w.at,
-            openingContact(w, rect, ctx.rules.tolMm) ? rect : null,
+            openingContact(w, rect, ctx.roomRects, ctx.rules.tolMm) ? rect : null,
             w.host,
             planCenter,
             ctx.roomRects,

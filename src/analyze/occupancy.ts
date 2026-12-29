@@ -226,8 +226,14 @@ export function computeRoomClearances(
     const rb = roomBox(r);
     const onPerim: Array<{ at: Point; leaves?: readonly LeafSeed[] }> = [];
     for (const { el, leaves } of connectors) {
-      const at = openingContact(el, rb, tolMm);
-      if (at) onPerim.push({ at, leaves });
+      const at = openingContact(el, rb, rects, tolMm);
+      if (!at) continue;
+      // Move each double-door seed across the wall by the same amount as its centre.
+      const shift = (leaf: LeafSeed): LeafSeed => ({
+        ...leaf,
+        at: { x: leaf.at.x + (at.x - el.at.x), y: leaf.at.y + (at.y - el.at.y) },
+      });
+      onPerim.push({ at, leaves: at === el.at ? leaves : leaves.map(shift) });
     }
     const climbed = new Map<string | undefined, (typeof landed)[number]["foot"]>(); // one foot a stair, however many doors are on its landings
     for (const l of landed) {

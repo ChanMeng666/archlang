@@ -74,7 +74,7 @@ const onLanding = (c: LintContext["connectors"][number]): boolean => c.kind === 
  */
 export function hasWayIn(ctx: LintContext, r: RRoom): boolean {
   const rect = ctx.roomRects.get(r.id)!;
-  if (ctx.connectors.some((c) => !onLanding(c) && openingContact(c, rect, ctx.rules.tolMm))) return true;
+  if (ctx.connectors.some((c) => !onLanding(c) && openingContact(c, rect, ctx.roomRects, ctx.rules.tolMm))) return true;
   if (ctx.openRuns.some((c) => c.openRun?.between.includes(r.id))) return true;
   if (shaftRooms(ctx).has(r.id)) return true;
   return ctx.connectors.some(onLanding) && ctx.access().edges.some((e) => e.on && e.between.includes(r.id));
@@ -349,7 +349,7 @@ export function garageClearDepth(ctx: LintContext, r: RRoom): { mm: number; door
   for (const d of ctx.doors) {
     if (d.doorKind !== "garage") continue;
     const tol = ctx.rules.tolMm;
-    const at = openingContact(d, rect, tol);
+    const at = openingContact(d, rect, ctx.roomRects, tol);
     if (!at) continue;
     const onSide = Math.abs(at.x - rect.x) <= tol || Math.abs(at.x - (rect.x + rect.w)) <= tol;
     const onEnd = Math.abs(at.y - rect.y) <= tol || Math.abs(at.y - (rect.y + rect.h)) <= tol;
@@ -576,7 +576,8 @@ export const perRoomRules: LintRule = {
 
     for (const r of rooms) {
       const rect = roomRects.get(r.id)!;
-      const onEdge = (c: LintContext["connectors"][number]): boolean => !!openingContact(c, rect, rules.tolMm);
+      const onEdge = (c: LintContext["connectors"][number]): boolean =>
+        !!openingContact(c, rect, roomRects, rules.tolMm);
       // The bedroom, wet-room, kitchen and garage checks below ask a room's use; a room with
       // none is not asked (coverage, PS2.13).
       if (roomUses(r).size === 0) ctx.skip("no-uses", r);

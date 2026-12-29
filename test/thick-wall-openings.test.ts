@@ -110,6 +110,19 @@ opening id=o on w at 78% width 800`);
     expect(floor!.reachableClearAreaM2).toBeGreaterThan(20);
   });
 
+  it("recovers the opposite face when two existing contacts are on the same side", () => {
+    const src = plan(`wall id=w partition thickness 720 { (0,0) (8000,0) }
+room id=a at (0,-4360) size 8000x4000
+room id=b at (0,0) size 4000x4000
+room id=c at (4000,0) size 4000x4000
+door id=d on w at 4000 width 900`);
+    expect(describe(src).access.edges[0]).toMatchObject({
+      between: ["a", "b"],
+      straddles: ["b", "c"],
+      ambiguous: false,
+    });
+  });
+
   it("keeps a two-room answer when a third room is just inside half the wall thickness", () => {
     const src = plan(`wall id=w partition thickness 720 { (0,0) (8000,0) }
 room id=a at (0,-4000) size 8000x4000
@@ -124,16 +137,16 @@ door id=d on w at 3700 width 900`);
     expect(codes(src)).toContain("W_ROOM_DISCONNECTED");
   });
 
-  it("does not reach past a shallow room, even when the full-thickness probe is in the next room", () => {
+  it.each([0, 350, 360])("stops at a 250 mm deep room starting %i mm from the centreline", (y) => {
     const src = plan(
-      bay(720, 360).replace("7000x3500", "7000x250") + "\nroom id=back at (0,610) size 7000x3500 uses bedroom",
+      bay(720, y).replace("7000x3500", "7000x250") + `\nroom id=back at (0,${y + 250}) size 7000x3500 uses bedroom`,
     );
     const s = describe(src);
     expect(s.doors[0]!.between).toEqual(["exterior", "r"]);
     expect(s.openings[0]!.between).toEqual(["exterior", "r"]);
     expect(s.windows[0]!.room).toBe("r");
     expect(s.access.rooms.find((r) => r.id === "back")?.reachable).toBe(false);
-    expect(codes(src)).toContain("W_BEDROOM_NO_WINDOW");
+    expect(codes(src)).toEqual(expect.arrayContaining(["W_BEDROOM_NO_WINDOW", "W_ROOM_DISCONNECTED"]));
   });
 
   it("stops at the face, and a distant nearest segment lends no reach to a free door", () => {

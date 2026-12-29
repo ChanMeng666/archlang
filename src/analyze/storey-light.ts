@@ -72,7 +72,7 @@ export function buildingLight(irs: readonly ResolvedPlan[], tol: number): Storey
       if (doors.length + over.length === 0) continue;
       const box = rects.get(id)!;
       other.set(id, {
-        doors: doors.map((el) => ({ el, facing: facing(el, id, !!openingContact(el, box, tol)) })),
+        doors: doors.map((el) => ({ el, facing: facing(el, id, !!openingContact(el, box, rects, tol)) })),
         roof: over,
       });
     }

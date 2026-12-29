@@ -403,10 +403,9 @@ export function connectorConnection(
   if (touching.length < 3) {
     // Only extend a missing contact. Keep the edge fallback for a shallow room:
     // the full-thickness probe can land a whole room beyond the actual face.
-    const near = touching.length < 2 ? reached : touching;
     between =
-      (faces && onHost && faceConnection(faces, hostCategory, (id) => near.includes(id), roomRects)) ||
-      doorConnections(c, roomRects, tol, near);
+      (faces && onHost && faceConnection(faces, hostCategory, (id) => reached.includes(id), roomRects)) ||
+      doorConnections(c, roomRects, tol, touching.length < 2 ? reached : touching);
   } else {
     const probed = faces && policy === "probe" ? probeConnection(faces, hostCategory, roomRects) : null;
     between = probed ?? doorConnections(c, roomRects, tol, touching);
@@ -429,14 +428,49 @@ export function openingReach(c: Pick<AccessConnector, "at" | "host">, tol: numbe
   return half > tol && isOnHost(c) ? half : tol;
 }
 
+type HostedPoint = Pick<AccessConnector, "at" | "host">;
+type OpenSides = { tol: number; plus: boolean; minus: boolean };
+
+// The per-room checks ask about the same wall faces once per room. Remember
+// just two flags per opening on this storey, never a room-by-opening table.
+const sides = new WeakMap<Map<string, RoomBox>, WeakMap<HostedPoint, OpenSides>>();
+
+/** Stop at the first floor. The full-thickness probe may have stepped clean
+ *  over a shallow room drawn to the centreline into the room beyond it. */
+function openSides(c: HostedPoint, rooms: Map<string, RoomBox>, tol: number): OpenSides {
+  let memo = sides.get(rooms);
+  if (!memo) sides.set(rooms, (memo = new WeakMap()));
+  const known = memo.get(c);
+  if (known?.tol === tol) return known;
+  const probe = wallFaceProbes(c.host!, c.at, tol);
+  const open = { tol, plus: true, minus: true };
+  for (const box of rooms.values()) {
+    if (open.plus && pointInRoomBox(probe.plus, box)) open.plus = false;
+    if (open.minus && pointInRoomBox(probe.minus, box)) open.minus = false;
+    if (!open.plus && !open.minus) break;
+  }
+  memo.set(c, open);
+  return open;
+}
+
 /** Keep the usual edge test first. Spend any extra reach across the wall only:
  *  moving the test point along the normal keeps a neighbouring room along the run
  *  out of reach. The clearance grid uses the same point and its usual search radius. */
-export function openingContact(c: Pick<AccessConnector, "at" | "host">, box: RoomBox, tol: number): Point | undefined {
+export function openingContact(
+  c: HostedPoint,
+  box: RoomBox,
+  rooms: Map<string, RoomBox>,
+  tol: number,
+): Point | undefined {
   if (pointOnRoomEdge(c.at, box, tol)) return c.at;
+  const { at, host } = c;
+  if (!host || host.thickness < 2 * tol) return undefined;
+  // Reject distant boxes before computing the normal or walking another ring.
+  const d = host.thickness;
+  if (at.x < box.x - d || at.x > box.x + box.w + d || at.y < box.y - d || at.y > box.y + box.h + d) return undefined;
   const extra = openingReach(c, tol) - tol;
-  if (extra <= 0 || !c.host) return undefined;
-  const { plus, minus } = wallFaceProbes(c.host, c.at, extra);
+  if (extra === 0 && (!box.edges || !isOnHost(c))) return undefined;
+  const { plus, minus } = wallFaceProbes(host, at, extra);
   // At a face even the sag of a single chord matters. Use the authored curve here.
   const atEdge = (p: Point): boolean =>
     box.edges
@@ -444,15 +478,17 @@ export function openingContact(c: Pick<AccessConnector, "at" | "host">, box: Roo
           (e) => (e.t === "arc" ? distPointToArc(p, e.arc) : distPointToWallSegment(p, e)) <= tol + VERTEX_EPS,
         )
       : pointOnRoomEdge(p, box, tol + VERTEX_EPS);
-  return atEdge(plus) ? plus : atEdge(minus) ? minus : undefined;
+  if (atEdge(plus) && openSides(c, rooms, tol).plus) return plus;
+  if (atEdge(minus) && openSides(c, rooms, tol).minus) return minus;
+  return undefined;
 }
 
 /** The original edge contacts and the rooms reached at a wall face, both in source order. */
-export function roomsAtOpening(c: Pick<AccessConnector, "at" | "host">, rooms: Map<string, RoomBox>, tol: number) {
+export function roomsAtOpening(c: HostedPoint, rooms: Map<string, RoomBox>, tol: number) {
   const touching: string[] = [];
   const reached: string[] = [];
   for (const [id, box] of rooms) {
-    const p = openingContact(c, box, tol);
+    const p = openingContact(c, box, rooms, tol);
     if (p === c.at) touching.push(id);
     if (p) reached.push(id);
   }
