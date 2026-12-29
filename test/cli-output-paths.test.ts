@@ -669,4 +669,17 @@ describe("source imports after -o moves the entry file (RM9.739)", () => {
     expect(copied.stderr).toContain("E_IMPORT_NOT_FOUND");
     expect(existsSync(join(cwd, target))).toBe(false);
   });
+
+  it.skipIf(process.platform === "win32")(
+    "does not treat /dev/null or a named stream as a relocated plan",
+    async () => {
+      const cwd = project();
+      const discarded = await runArch(["finish", "main.arch", "-o", "/dev/null", "--json"], { cwd });
+      expect(discarded.status, discarded.stdout).toBe(0);
+      expect(JSON.parse(discarded.stdout)).toMatchObject({ ok: true, wrote: true });
+      const stream = await runArch(["finish", "main.arch", "-o", "/dev/stdout", "--dry-run"], { cwd });
+      expect(stream.status, stream.stderr).toBe(0);
+      expect(stream.stderr).toContain("dry run");
+    },
+  );
 });

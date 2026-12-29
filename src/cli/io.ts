@@ -1144,13 +1144,9 @@ export function writeBackWorld(
   const from = baseDirOf(io, input);
   const original = makeNodeWorld(from);
   const target = args.o;
-  if (!target || target === "-" || baseDirOf(io, target) === from)
-    return { ...original, relocating: false, checkImports: () => undefined };
+  const unchanged = () => ({ ...original, relocating: false, checkImports: () => undefined });
+  if (!target || target === "-" || baseDirOf(io, target) === from) return unchanged();
 
-  const to = baseDirOf(io, target);
-  const output = makeNodeWorld(to);
-  let error: string | undefined;
-  let checked = false;
   // Overwriting a module (even via another name) invalidates a matching copy.
   const existing = (file: string) => {
     try {
@@ -1160,6 +1156,14 @@ export function writeBackWorld(
     }
   };
   const out = existing(target);
+  // Devices and explicit streams have no plan directory to resolve imports from.
+  if (out?.isCharacterDevice() || out?.isBlockDevice() || (isNamedStream(target) && resolvePath(target) === target))
+    return unchanged();
+
+  const to = baseDirOf(io, target);
+  const output = makeNodeWorld(to);
+  let error: string | undefined;
+  let checked = false;
   const backup = out && args.backup ? existing(`${target}.bak`) : undefined;
   const overwrites = (stat: BigIntStats) =>
     (out?.dev === stat.dev && out.ino === stat.ino) || (backup?.dev === stat.dev && backup.ino === stat.ino);
