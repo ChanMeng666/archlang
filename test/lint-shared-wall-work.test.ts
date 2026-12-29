@@ -80,8 +80,28 @@ vi.mock("../src/analyze/nav-grid.js", async (original) => {
 const { countAnalysisSteps } = await import("../src/analysis-steps.js");
 const { lint } = await import("../src/lint.js");
 
-function measure(n: number) {
+function resetReads() {
   for (const k of Object.keys(reads) as (keyof typeof reads)[]) reads[k] = 0;
+}
+
+it("counts both kinds of contact when leaves and a label actually overlap", () => {
+  resetReads();
+  const findings = lint(`plan "Overlap" {
+  units mm
+  wall exterior thickness 200 { (0,0) (6000,0) }
+  room at (0,0) size 6000x4000 label "Desk" at (3100,300)
+  door at (3000,0) width 900
+  door at (3200,0) width 900
+}`);
+  const codes = findings.map((d) => d.code);
+  expect(codes).toContain("W_SWING_OBSTRUCTED");
+  expect(codes).toContain("W_ANNOTATION_OVERLAP");
+  expect(reads.leaf).toBeGreaterThan(0);
+  expect(reads.label).toBeGreaterThan(0);
+});
+
+function measure(n: number) {
+  resetReads();
   const { steps, value } = countAnalysisSteps(() => lint(sharedWall(n)));
   const paths = value.filter((d) => d.code === "W_PATH_TOO_NARROW");
   expect(paths).toHaveLength(n);
@@ -94,6 +114,7 @@ function measure(n: number) {
   expect(reads.edge).toBeGreaterThanOrEqual(n);
   expect(reads.cells).toBeGreaterThan(n);
   expect(reads.leaf).toBe(0);
+  expect(reads.label).toBe(0);
   return { steps, counts: { ...reads } };
 }
 
