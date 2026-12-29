@@ -4,16 +4,27 @@ Base `f405442b7e857c0c6115d27964a78286b5cf5f1a` on Linux, Node 24.22.3. Only thi
 
 ## Scope and replay
 
-**77 distinct parent plans, 54 affected**. The first two families use 13 each. The parameter checks add three families of 17, including fixed-centre controls. Each family includes one reduced example. This is a targeted sample. A reverse comparison, identical-input check, candidate paste, or replay of a case does not add another parent. One cause shared by several commands counts once. The roadmap comparisons below refer to [cards.md](docs/plans/product-roadmap/cards.md) at the base commit.
+**116 distinct parent plans, 67 affected by five findings.** This is a targeted sample. A reverse comparison, identical-input check, candidate paste, or replay of a case does not add another parent. One cause shared by several commands counts once. The roadmap comparisons below refer to [cards.md](docs/plans/product-roadmap/cards.md) at the base commit.
 
 ```sh
 npm ci
 npm run build
 node --import tsx report/compare.mjs
 node --import tsx report/edit.mjs
+node --import tsx report/rewrite.mjs
+node --import tsx report/scale.mjs
 ```
 
 Seed `0x28c0de`, no external data. The scripts run the real CLI dispatcher with files in a fresh directory under `report/`. Add `--mini --show --binary` for just the reduced cases with exact bytes, commands, exit codes and full JSON from `node dist/cli.js` (called `arch` below). Outputs below are field selections. The reduced sources below end in LF. The larger cases also exercise CRLF and multibyte text. In every comparison we also check the two tools agree on row contents, verify the files stayed untouched and compile both inputs without cache. The expected changes come from the constructed coordinates and operation.
+
+| Script | Independent check | Parents | Affected |
+| --- | --- | ---: | ---: |
+| compare.mjs | Prepend a labelled room, then reverse. Project a suggested entrance along a bent wall. | 26 | 26 |
+| edit.mjs | Change W. Compare stationary columns, changing door widths with moving centres, and fixed-centre controls. | 51 | 28 |
+| rewrite.mjs | Shared-wall pairs and repeated rows of rooms. Check successful writes, reversals, repeated operations and refusals. | 26 | 0 |
+| scale.mjs | Rescale a room with a decimal zero at the origin. | 13 | 13 |
+
+The first case in each family is included in these counts. Each script uses a different offset from the same seed. The reported totals exclude exploratory probes. In particular, this sample does not estimate prevalence across arbitrary designs.
 
 ## Confirmed findings
 
@@ -129,3 +140,35 @@ Actual, edit succeeds with both door reads marked `reported:true`. All three rep
 Expected the 500 mm room widening, unchanged wall and the width change as reported, **plus 250 mm right** (left in reverse). The centre goes from 2000 to 2250. Jambs change from [1600,2400] to [1800,2700], versus [1550,2450] with the fixed centre. [Edit one room](docs/edit-one-room.md#L44) says “The report lists what moved with the chain that moved it”. The single `let` edit moves the centre on the very same wall.
 
 **Trace.** `src/diff.ts` → `diffOpenings` records width. `src/impact.ts` → `buildChanges` calls `openingDetail` for a resize and continues before the positional comparison. The row reaches `src/lock.ts` → `changeOf` and `src/edit.ts` → `edit` unchanged.
+
+### F5 · Low · Transform rewrites zero even when every dimension stays put
+
+**13/13** decimal-zero parents. RM9.7 describes whole-plan scaling. RM9.592 concerns preserving selected objects. No card found for this no-op rewrite.
+
+`a.arch`
+
+```arch
+plan "P" {
+room id=a at (0.00,0) size 3000x2100
+}
+```
+
+```sh
+# Run each on a fresh copy of a.arch
+arch transform a.arch --scale 1.000001 --json
+arch transform a.arch --scale 2 --json
+```
+
+Actual, first command exits 0, `changed:true`, `wrote:true`, `numbers.scaled:1`, `numbers.rounded:2`, `impact.changed:[]`. Its entire `changes` array is `[{"line":2,"col":15,"from":"0.00","to":"0"}]`. The written file differs by exactly those three deleted bytes. The second command writes `at (0,0) size 6000x4200`.
+
+Expected under the audit's byte-preservation criterion, the first command should leave the file untouched and the second should keep `at (0.00,0)`. Both factors leave 0 exactly 0. At 1.000001 the new edges are 3000.003 and 2100.0021 mm, which round back to the original whole mm under [the transform rule](docs/cli-reference.md#archlang-transform). The first result has identical SVG, identical description and a passing room lock. This is avoidable source churn. The CLI promises that only numbers change and does not explicitly guarantee retention of equivalent numeric spellings.
+
+**Trace.** In `src/cli/transform.ts`, `writtenMm` and `decText` remove trailing zeros. `scaleSource`'s local `change` compares strings. `src/cli/commands-transform.ts` → `cmdTransform` compares the full texts when deciding to write. The `rounded` counter includes dimensions that were rounded back and never rewritten.
+
+## Checks without a confirmed defect
+
+`rewrite.mjs` builds each pair independently from width, height, a neighbour's width and a factor. It checks the exact room boxes and the door's centre displacement and width. Each operation starts from the specified parent or the output of the inverse operation.
+
+- `rename(source, offset, newName)` is the public editor API. The script applies the returned edits in descending offset order for a binding, a room referenced by another room and a wall referenced by a door. It checks the exact resulting bytes, unchanged dimensions, updated door endpoints in the access graph and refusal of a conflicting room id.
+- `arch fix a.arch --refactor inline-let:W --json` and `extract-let:W=4000@all` (width varies) replace three reads each. `arch reroll a.arch --json` followed by `--write` replaces three to six rooms with one loop. A second write applies zero loops. Expected source strings are constructed separately, including comments, indentation and line endings.
+- These equivalence checks compare the recompiled SVG, full default description and diagnostic and lint codes, severities and messages. The script also checks hashes and the actual output files. For scale factors 2 and 0.5 it checks the resulting geometry and an exact inverse. At 1.000001 the integer-only pairs stayed byte-identical.
