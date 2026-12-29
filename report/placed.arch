@@ -1,0 +1,6 @@
+plan "Stops" {
+  component lower() { stair id=s at (0,0) size 1000x4200 dir up }
+  component upper() { stair id=s at (0,0) size 1000x4200 dir down }
+  level -4 { place lower() as a at (1000,1000) }
+  level 6 { place upper() as a at (1000,5200) mirror y }
+}

@@ -1,0 +1,5 @@
+plan "Machine" {
+  component run() { escalator id=e at (0,0) size 1000x4200 dir up }
+  level -4 { place run() as a at (1000,1000) }
+  level 6 { place run() as a at (1000,5200) mirror y }
+}

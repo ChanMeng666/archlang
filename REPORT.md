@@ -9,7 +9,7 @@ npm run build
 node report/run.mjs
 ```
 
-**369 distinct plans, 16 affected, 10 findings.** The counts cover the reproducible set, including
+**400 distinct plans, 16 affected, 10 findings.** The counts cover the reproducible set, including
 controls and attempted edits. A rejected edit counts as a trial. Its bad advice counts against
 the original plan once. Replays, CLI cross-checks and exploratory drafts add no cases.
 The runner uses seed 40 and checks the observed baseline. On a changed build a failure can
@@ -21,6 +21,33 @@ link replay the case and controls. Output excerpts omit unrelated fields.
 Checked [the roadmap](docs/plans/product-roadmap/cards.md) before ranking. One finding per
 cause. P1 means a wrong physical or reachability result, P2 a misleading check or unusable
 specific repair, P3 an inaccurate instruction with a simple workaround.
+
+**No exact duplicate found in the card text.** The closest are completed RM9.567
+(wrong-floor advice about stairs) and RM9.532 (choosing a lift side). The cases here
+depend on adjacent one-way legs and an intervening gap in a polygon respectively.
+RM9.645 delegates detail to a PR and the changelog. Comparisons here use the card
+and the local changelog. The variants of each cause count together, including
+two riser codes, two identical-box hints and three misleading entrance messages.
+
+| Priority | Replay group | Plans | Affected | Failure |
+| --- | --- | ---: | ---: | --- |
+| P1 | `turn` | 4 | 1 | Low opening hides the wall at a landing |
+| P1 | `return` | 3 | 2 | Transfer room incorrectly excluded |
+| P1 | `probe` | 4 | 1 | Solid floor between probes |
+| P1 | `wide` | 3 | 1 | Hole outside the narrower upper symbol |
+| P1 | `edge` | 4 | 2 | Lift exits towards missing floor |
+| P2 | `near` | 4 | 1 | Distance depends on source order |
+| P2 | `entry` | 6 | 3 | Escalator advice points to the wrong level or room |
+| P2 | `mismatch` | 4 | 2 | Hint repeats identical footprints |
+| P2 | `counts` | 6 | 2 | Pasted redraw breaks upper count |
+| P3 | `car` | 3 | 1 | Invalid direction on elevator |
+| Other checks | See coverage below | 359 | 0 | Includes two open interpretations |
+| **Total** | | **400** | **16** | **5 P1, 4 P2, 1 P3** |
+
+Run `node report/run.mjs entry --source` to print every input in that group with its
+results. Substitute any group name. The denominator counts distinct source texts,
+including three expected compilation errors. This is a directed sample, so the
+ratio does not estimate the frequency of these problems in existing drawings.
 
 ## P1 · An opening below a turn erases the wall through the landing
 
@@ -67,8 +94,9 @@ There is no other visit to q. Removing A's middle stop even makes q reachable at
 depth 1. [analysis.md:871–893](docs/analysis.md#L871-L893) says “The rooms it lands in
 become **arrival rooms**” and [line 2246](docs/analysis.md#L2246) defines `lift-only`
 as “when a lift would lead out”. Both cars work in either direction.
-The exception for coming back to a room already crossed (lines 904–909) cannot explain
-this first visit to a different room.
+Lines 904–909 exclude return trips to preserve the route through a previously
+crossed room. A literal storey-wide exclusion explains the result here but misses
+a first visit to a different room, contradicting the onward trip and the room warning.
 
 **Trace and overlap.** In [vertical-links.ts](src/vertical-links.ts), `roomAwareReach`
 can propagate via q. But `arrivalRuns` calls `cutAt` on *the entire storey*, splitting A
@@ -173,6 +201,16 @@ direction advice leaves the same input and warning.
 down above. The only blocked leg is 2 → 7. Changing just the middle direction to `up`
 gives `[-1,2,7]` and removes the warning.
 
+**Two more cases from the same cause.** In [entry.arch](report/entry.arch) set the
+three directions in floor order to down, down, up. The same command also runs the
+reverse trip with the entrance moved to L7 and down, up, up. In each, the far
+storey's `W_NO_ENTRANCE` says the escalator “stands in a room nobody can walk to”
+on the entrance floor. That room has the only exterior door and
+`reachable: true, depthFromEntrance: 1`. The obstruction is the **first** one-way
+leg. Changing only the entrance stop to face the middle floor yields up, down,
+up and down, up, down respectively. All three levels become reachable with no
+warnings. The distant stop's message should identify that first leg.
+
 **Trace and overlap.** [entrance.ts](src/lint/rules/entrance.ts), `storeyGap` → `stopElsewhere`,
 takes the first reachable stop when no stop has `steps_off`, then tests the direction
 of the adjacent pair. [vertical-links.ts](src/vertical-links.ts), `roomAwareReach` and
@@ -226,7 +264,7 @@ corresponding `risers 8` gives 8 + 7 = 15, 220 mm each and no warnings.
 `redrawText`, use the rising flight's syntax. [stair-redraw.ts](src/lint/stair-redraw.ts)
 `moved` leaves a peer's explicit count intact if the move has no riser edit.
 [block-stair-match.ts](src/lint/block-stair-match.ts) `blockDiffers` then detects it.
-No duplicate found. RM9.501 added explicit counts, RM9.623 concerns passed floors
+No duplicate found. RM9.501 added explicit counts. RM9.553 protects landing space, RM9.623 concerns passed floors
 and RM9.645 covers other redraw failures. Both warning codes share this cause.
 
 ## P3 · The unmatched elevator hint asks for invalid syntax
@@ -244,3 +282,75 @@ gives `elevator [id=…] at (x,y) size <W>x<H>`. Copying it without a direction 
 **Trace and overlap.** [vertical.ts](src/lint/rules/vertical.ts), `stairUnmatched.check`,
 and [the catalogue](src/error-catalog/vertical.ts), `W_STAIR_UNMATCHED`, give shared advice
 for all three kinds. No duplicate found. RM9.533 covers stair directions.
+
+## Coverage beyond the confirmed findings
+
+Run `node report/run.mjs GROUP`. [matrix.mjs](report/matrix.mjs) constructs the
+first five groups. [run.mjs](report/run.mjs) also checks the remaining controls.
+
+| Group | Plans | Independent check or observed boundary |
+| --- | ---: | --- |
+| `arrows` | 216 | 9 shapes × UP/DN × 3 mirror settings × 4 quarter turns. Compare the tip with the mean of the two barb ends and transform the expected vector by signed coordinate swaps. Check the label, handedness, landing elevation and counts on the turns. |
+| `garage` | 36 | Same transforms for standard, high 500 and vertical. For a 2400 head the overhead depths are 2400, 1900 and 0. Check the four projected corners or absence of a panel, wall clearance and headroom. |
+| `rise` | 48 | Seed 40. From a negative floor to a positive one, permuting source order, with 0–2 declared floors passed. Sum written heights, round run / 280 to treads, add one riser, compare rise and both 220 mm thresholds. |
+| `roof` | 16 | 45° roof, outer or lined surface. At y, expected headroom is 1000 + y ± 100 mm. Check 1999, 2000 and 2001 mm on each surface. Only values below 2000 trigger the low-head warning. |
+| `offset` | 12 | Shift an upper 1000 mm wide run by 0, 1, 500 or 501 mm. The lift warns for all three shifts. Stairs and escalators warn only past half. All retain one shaft. |
+| `stops` | 14 | [Single stair](report/single.arch), [paired placements](report/placed.arch), [three-stop plan](report/entry.arch) with a car instead. Identity, arrival levels and repair controls below. |
+| `past` | 6 | [Intermediate floor](report/passed.arch) and [turn](report/counts.arch). At half of 5600 mm rise, opening the whole shaft or its middle clears `W_STAIR_NO_VOID`. An opening only over the upper end does not. With datum L3, −2400 + 6 × 200 gives −1200. Adding a passed 3000 mm storey gives 5400 / 12 = 450 and [`skips-storey`](docs/analysis.md#L1624). |
+| `panel` | 6 | [Garage](report/door.arch). `E_DOOR_LIFT` for missing head on high lift and for a high lift equal to the head. Supplying 2400, switching to vertical or reducing 2400 to 2399 works. The last leaves 1 mm overhead depth. |
+| `oneway` | 2 | Opposite ends of a one-way escalator, below. |
+| `cap` | 3 | Slab over an open garage door, below. |
+
+**Stop controls.** A stair on an ordinary plan gets no unmatched warning. One
+`level` block already enables it. Adding a second level with no run, or with only
+a room sharing the id, leaves it. Two different ids give two unmatched warnings.
+Two unnamed stairs both resolve to `stair_1` and link. Matching the id, writing
+`up` below and `down` above and aligning both placements clears the respective
+unmatched, direction and reversed-end warnings. An elevator serving −1, 2 and 7
+reaches all three. Dropping just its middle stop leaves −1 and 7 reachable and
+`W_NO_ENTRANCE` on 2. See [vertical identity](docs/language-reference.md#L3319-L3340).
+
+## Unconfirmed · Should one-way escalators also warn about reversed ends?
+
+[oneway.arch](report/oneway.arch) · `node report/run.mjs oneway` ·
+`node dist/cli.js lint report/oneway.arch --json` · provisional P2, excluded.
+
+**Observed.** The two UP arrow tips are (1500,1112) and (1500,5088) on
+identical boxes. No warnings. Matching the placement gives y = 1112 on both.
+The graphic transforms are correct.
+
+**Two readings.** [analysis.md:1028–1034](docs/analysis.md#L1028-L1034)
+says two up stops represent a single up escalator. Mirroring only the upper
+one maps its top end from y = 1000 to 5200. [The changelog](CHANGELOG.md#L839)
+says opposite top ends trigger `W_SHAFT_FOOTPRINT_MISMATCH`.
+[The catalogue](docs/error-codes.md#L6636) limits this comparison to up below,
+down above, which would exempt this pair.
+
+**Trace and overlap.** [vertical.ts](src/lint/rules/vertical.ts)
+`shaftFootprintMismatch.check` gates the `headEdge` comparison on that exact
+direction pair. This may already fall under completed RM9.568. Counted only
+as a scope question.
+
+## Unconfirmed · Should a void remove the floor cap over a garage door?
+
+[cap.arch](report/cap.arch) · `node report/run.mjs cap` ·
+`node dist/cli.js describe report/cap.arch --json` · provisional P2, excluded from confirmed findings.
+
+**Observed.** With or without the upper void, `doors[0].lift` has
+`rises_mm: 500, overhead_depth_mm: 1900, headroom_mm: 300, headroom_to: "clear"`.
+Moving the upper room off the panel gives `headroom_mm: 1100, headroom_to: "ceiling"`.
+
+**Two readings.** [analysis.md:1941–1947](docs/analysis.md#L1941-L1947) measures
+the lowest point above the open panel. The void fully covers the panel's
+[1600,4400] × [100,2000] rectangle. If the opening removes the slab there,
+the 45° lining starts at 3500 at y = 100 and leaves 3500 − 2400 = **1100 mm**.
+But [lines 1977–1979](docs/analysis.md#L1977-L1979) say “Where a room of the storey
+above stands over the area” and [the void definition](spec.llm.md#L85) keeps
+the room's area. A room-outline cap gives 3000 − 300 − 2400 = **300 mm**.
+The choice changes whether the written 500 mm rise fits. No lint warning for
+insufficient panel clearance is promised.
+
+**Trace and overlap.** [lift-headroom.ts](src/describe/lift-headroom.ts)
+`storeyReader` → `roomAbove` clips the room ring to the panel and ignores voids.
+RM9.340 covers sectional doors. The attic limit mentioned under RM9.139 concerns threshold equality. No card found deciding whether this cap follows
+the remaining slab or the room outline.

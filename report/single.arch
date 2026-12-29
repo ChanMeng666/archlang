@@ -1,0 +1,6 @@
+plan "Stop" {
+  level -4 {
+    stair id=s at (0,0) size 1000x4200 dir up
+  }
+  level 6 { }
+}

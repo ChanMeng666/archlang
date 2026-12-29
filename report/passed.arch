@@ -1,0 +1,7 @@
+plan "Passed" {
+  level -4 height 2800 { stair id=s at (1000,1000) size 1000x7000 dir up }
+  level 2 height 2800 {
+    room id=r at (0,0) size 3000x9000
+  }
+  level 8 { stair id=s at (1000,1000) size 1000x7000 dir down }
+}

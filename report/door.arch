@@ -1,0 +1,6 @@
+plan "Door" {
+  height 4000
+  wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,7000) (0,7000) close }
+  room id=r at (0,0) size 6000x7000
+  door garage id=d at (3000,0) width 2800 wall w lift high 500 head 2400
+}

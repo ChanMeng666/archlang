@@ -1,0 +1,12 @@
+plan "Lift" {
+  level -2 height 3000 {
+    wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,7000) (0,7000) close }
+    room id=r at (0,0) size 6000x7000
+    door garage id=d at (3000,0) width 2800 wall w lift high 500 head 2400
+    roof overhang 300 ridge x pitch 45 eaves 4000 ceiling 3500
+  }
+  level 3 slab 300 {
+    room id=q at (0,0) size 6000x7000
+    void id=v at (1000,0) size 4000x3000
+  }
+}

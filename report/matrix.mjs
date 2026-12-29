@@ -51,7 +51,9 @@ export function matrix(check, seed) {
         for (const [body, vector, count] of rows) {
           const s = place(body);
           check("arrows", `${transform} ${dir} ${body.slice(0, 28)}`, s, (d) => {
-            const parts = nodes(s).filter((n) => n.layerName === "A-FLOR-STRS").map((n) => n.prim);
+            const parts = nodes(s)
+              .filter((n) => n.layerName === "A-FLOR-STRS")
+              .map((n) => n.prim);
             const [a, b, label] = parts.slice(-3);
             assert.equal(label.value, up ? "UP" : "DN", s);
             assert.equal(a.t, "line");
@@ -67,25 +69,31 @@ export function matrix(check, seed) {
             assert.equal(d.verticals[0].turn, mirror ? "left" : "right");
             assert.equal(t.risers, count);
             assert.equal(t.landings[0].after_riser, 6);
-            if (up) assert.equal(t.landings[0].level_mm, Math.round(2800000 * 6 / count) / 1000);
+            if (up) assert.equal(t.landings[0].level_mm, Math.round((2800000 * 6) / count) / 1000);
             else assert.equal(t.landings[0].level_omitted, "dir-down");
           });
         }
       }
 
-      for (const [lift, rise] of [["standard", 0], ["high 500", 500], ["vertical", 2400]]) {
+      for (const [lift, rise] of [
+        ["standard", 0],
+        ["high 500", 500],
+        ["vertical", 2400],
+      ]) {
         const s = place(`wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,7000) (0,7000) close }
     room id=r at (0,0) size 6000x7000
     door garage id=d at (3000,0) width 2800 wall w lift ${lift} head 2400`);
         check("garage", `${transform} ${lift}`, s, (d) => {
           const l = d.doors[0].lift;
-          assert.deepEqual([l.rises_mm, l.overhead_depth_mm, l.clear_depth_mm, l.headroom_mm],
-            [rise, 2400 - rise, 6800, 400]);
+          assert.deepEqual(
+            [l.rises_mm, l.overhead_depth_mm, l.clear_depth_mm, l.headroom_mm],
+            [rise, 2400 - rise, 6800, 400],
+          );
           const panels = nodes(s).filter((n) => n.layer === "doors" && n.prim.t === "polygon" && n.paint.dash);
           if (rise === 2400) return assert.equal(panels.length, 0);
-          const key = ([x,y]) => `${x},${y}`;
+          const key = ([x, y]) => `${x},${y}`;
           const wanted = [1600, 4400].flatMap((x) => [100, 2500 - rise].map((y) => key(frame(x, y, q, mirror))));
-          assert.deepEqual(panels[0].prim.pts.map(({x,y}) => key([x,y])).sort(), wanted.sort());
+          assert.deepEqual(panels[0].prim.pts.map(({ x, y }) => key([x, y])).sort(), wanted.sort());
         });
       }
     }
@@ -97,24 +105,33 @@ export function matrix(check, seed) {
     const high = 3 + pick(9);
     const h = 2300 + pick(1101);
     const skipped = i % 3;
-    const middle = Array.from({length: skipped}, (_, j) => [j + 1, 2400 + pick(901)]);
-    const rise = h + middle.reduce((total, [,height]) => total + height, 0);
+    const middle = Array.from({ length: skipped }, (_, j) => [j + 1, 2400 + pick(901)]);
+    const rise = h + middle.reduce((total, [, height]) => total + height, 0);
     const length = 1300 + pick(4101);
     const run = `stair id=s at (0,1200) size 1000x${length} dir`;
     const first = `level ${low} height ${h} { ${run} up }`;
     const last = `level ${high} { ${run} down }`;
-    const floors = [first, ...middle.map(([n,m]) => `level ${n} height ${m} { }`), last];
+    const floors = [first, ...middle.map(([n, m]) => `level ${n} height ${m} { }`), last];
     const s = `plan "Rise" { datum level ${high} ${(i % 2 ? floors.reverse() : floors).join("\n")} }`;
     check("rise", `rise ${i}`, s, (d, ws) => {
-      assert.deepEqual(d.levels.map((l) => l.level), [low, ...middle.map(([n])=>n), high]);
+      assert.deepEqual(
+        d.levels.map((l) => l.level),
+        [low, ...middle.map(([n]) => n), high],
+      );
       assert.deepEqual(d.vertical.connections[0].levels, [low, high]);
       assert.equal(d.levels[0].heights.elevation, -rise);
       const treads = Math.max(2, Math.floor((length + 140) / 280));
       const t = d.stairs[0];
       assert.deepEqual([t.treads, t.risers, t.riser_mm], [treads, treads + 1, mm(rise / (treads + 1))]);
       const short = length < (Math.ceil(rise / 220) - 1) * 220;
-      assert.equal(ws.some((w) => w.code === "W_STAIR_TOO_STEEP"), short);
-      assert.equal(ws.some((w) => w.code === "W_STAIR_RISER_TOO_HIGH"), !short && rise > 220 * (treads + 1));
+      assert.equal(
+        ws.some((w) => w.code === "W_STAIR_TOO_STEEP"),
+        short,
+      );
+      assert.equal(
+        ws.some((w) => w.code === "W_STAIR_RISER_TOO_HIGH"),
+        !short && rise > 220 * (treads + 1),
+      );
     });
   }
 
@@ -131,19 +148,25 @@ export function matrix(check, seed) {
         const head = 1000 + y + (lined ? -100 : 100);
         const r = d.stairs[0].under_roof;
         assert.equal(lined ? r.head_mm : r.head_at_most_mm, head);
-        assert.equal(ws.some((w) => w.code === "W_STAIR_HEADROOM_LOW"), head < 2000);
+        assert.equal(
+          ws.some((w) => w.code === "W_STAIR_HEADROOM_LOW"),
+          head < 2000,
+        );
       });
     }
   }
 
   for (const kind of ["stair", "escalator", "elevator"]) {
     for (const x of [0, 1, 500, 501]) {
-      const draw = (at, dir) => `${kind} id=s at (${at},0) size 1000x4000${kind === "elevator" ? "" : " dir "+dir}`;
-      const s = `plan "Offset" { level -3 { ${draw(0,"up")} } level 8 { ${draw(x,"down")} } }`;
+      const draw = (at, dir) => `${kind} id=s at (${at},0) size 1000x4000${kind === "elevator" ? "" : " dir " + dir}`;
+      const s = `plan "Offset" { level -3 { ${draw(0, "up")} } level 8 { ${draw(x, "down")} } }`;
       check("offset", `${kind} x=${x}`, s, (d, ws) => {
         const mismatch = kind === "elevator" ? x > 0 : x > 500;
-        assert.equal(ws.some((w) => w.code === "W_SHAFT_FOOTPRINT_MISMATCH"), mismatch);
-        assert.deepEqual(d.vertical.connections[0].levels, [-3,8]);
+        assert.equal(
+          ws.some((w) => w.code === "W_SHAFT_FOOTPRINT_MISMATCH"),
+          mismatch,
+        );
+        assert.deepEqual(d.vertical.connections[0].levels, [-3, 8]);
       });
     }
   }
