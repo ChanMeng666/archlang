@@ -2,17 +2,14 @@
  * Every recursive component found by name in src/ has an exact entry in test/recursion.allow.json.
  * AF119. The synthetic modules exercise the same parser, graph and comparison as the repository scan.
  */
+import { readdirSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 // @ts-expect-error — the standalone .mjs audit has no declarations.
 import * as script from "../scripts/recursion-audit.mjs";
 
 type Row = { functions: string[]; bound: string; test: string };
 const { repositoryAudit, compare, findCycles } = script as {
-  repositoryAudit(): {
-    paths: string[];
-    unregisteredSelfCalls(path: string): string[];
-    audit(): { count: number; problems: string[] };
-  };
+  repositoryAudit(files: string[], read: (path: string) => string): { count: number; problems: string[] };
   compare(groups: string[][], rows: Row[]): string[];
   findCycles(files: [string, string][]): string[][];
 };
@@ -28,19 +25,9 @@ const original = `
   function right(n: number) { if (n > 0) left(n - 1) }
 `;
 
-// Direct calls can fail locally. Bound each batch and let Vitest yield between batches
-// on slower hosts. The global pass also covers self-calls and can run on its own.
-const repo = repositoryAudit();
-const batchSize = 20;
-for (let i = 0; i < repo.paths.length; i += batchSize) {
-  const paths = repo.paths.slice(i, i + batchSize);
-  it(`registers direct self-calls in ${paths[0]} through ${paths.at(-1)}`, { timeout: 10_000 }, () => {
-    for (const path of paths) expect(repo.unregisteredSelfCalls(path)).toEqual([]);
-  });
-}
-
-it("checks src/ once against the recursion register in both directions", { timeout: 20_000 }, () => {
-  const { count, problems } = repo.audit();
+it("checks src/ once against the recursion register in both directions", { timeout: 30_000 }, () => {
+  const files = readdirSync("src", { recursive: true, encoding: "utf8" });
+  const { count, problems } = repositoryAudit(files, (path) => readFileSync(path, "utf8"));
   expect(problems).toEqual([]);
   expect(count).toBeGreaterThan(0);
 });

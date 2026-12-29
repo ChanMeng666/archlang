@@ -7,7 +7,7 @@
  * anonymous callback counts against the enclosing function. We cannot follow a function
  * passed as a value, infer the receiver of dynamic dispatch or prove a bound.
  */
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -258,38 +258,24 @@ export function compare(groups, rows) {
   return problems;
 }
 
-// One snapshot per run. A file's direct self-calls can be checked independently
-// of the project-wide SCC pass, even if the test runner selects just one check.
-export function repositoryAudit() {
-  const paths = ts.sys.readDirectory("src", extensions).filter(implementation);
-  const rows = JSON.parse(readFileSync("test/recursion.allow.json", "utf8")).cycles;
-  const registered = new Set(rows.flatMap((row) => row.functions));
-  const modules = new Map();
-  function read(path) {
-    if (!modules.has(path)) modules.set(path, scan(path, readFileSync(path, "utf8")));
-    return modules.get(path);
+// The test lists and reads src/ explicitly so check:quick recognizes it as a source-tree guard.
+// Share filtering, path normalization and the entire scan with the standalone command.
+export function repositoryAudit(files, read) {
+  function* sources() {
+    for (const entry of files) {
+      const path = "src/" + entry.replaceAll("\\", "/");
+      if (implementation(path) && extensions.includes(posix.extname(path))) yield [path, read(path)];
+    }
   }
-  return {
-    paths,
-    unregisteredSelfCalls(path) {
-      const missing = [];
-      for (const [id, edges] of read(path).graph) {
-        if (edges.has(id) && !registered.has(id)) missing.push(id.slice(0, 120));
-        if (missing.length === 10) break;
-      }
-      return missing;
-    },
-    audit() {
-      for (const path of paths) read(path);
-      const groups = linkedCycles(modules);
-      return { count: groups.length, problems: compare(groups, rows) };
-    },
-  };
+  const rows = JSON.parse(readFileSync("test/recursion.allow.json", "utf8")).cycles;
+  const groups = findCycles(sources());
+  return { count: groups.length, problems: compare(groups, rows) };
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (process.argv.length !== 2) throw new Error("Usage: node scripts/recursion-audit.mjs");
-  const { count, problems } = repositoryAudit().audit();
+  const files = readdirSync("src", { recursive: true, encoding: "utf8" });
+  const { count, problems } = repositoryAudit(files, (path) => readFileSync(path, "utf8"));
   console.log(count + " recursive components in src/");
   if (problems.length) {
     console.error(problems.join("\n"));

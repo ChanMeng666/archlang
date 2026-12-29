@@ -2634,6 +2634,13 @@ describe("planTests: what the gate runs for a change set", () => {
     expect(rule(["src/lint/rules/room-contents.ts"], "test/lint-room-contents.test.ts")).toBe("namedTests");
   }, 30_000);
 
+  it("selects the recursion audit for a src-only edit with no related tests", () => {
+    const p = plan(["src/parser.ts"], []);
+    const audit = "test/recursion-audit.test.ts";
+    expect(p.picked).toContain(audit);
+    expect(p.extras.find((e) => e.file === audit)?.rule).toBe("treeGuards");
+  }, 30_000);
+
   it("selects the workspace seam guard exactly once for a package change", () => {
     const p = plan(["packages/mcp/src/server.ts"], []);
     expect(p.picked.filter((f) => f === "test/workspace-seams.test.ts")).toHaveLength(1);
