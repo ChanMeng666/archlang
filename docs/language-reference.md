@@ -45,6 +45,36 @@ plan "My Home" {
 }
 ```
 
+## Line endings and source edits
+
+An LF or CRLF ends a line. In a file with CR and no LF, CR ends a line instead.
+This matters for `#` comments. Inserting an LF into a CR-only file can extend
+a comment over the next statement.
+
+`archlang finish`, the `while` rewrite in `archlang fix`, the `extract-let`
+refactoring and `archlang reroll` use the line ending immediately before an
+insertion. At the start of the file they use the first available line ending.
+A file without line breaks gets LF. On a single-line plan such as `plan "P" { … }`,
+`finish` keeps the original spaces before `}` and any tabs just after `{`.
+
+`archlang fmt` keeps LF, CRLF or CR on files and standard input. Standard output,
+`--json` and `--write` use the same formatted text. Once the file is formatted,
+`archlang fmt plan.arch --json` reports `changed: false`. The MCP `fmt` tool uses
+the same rule. `archlang repair plan.arch -o fixed.arch` also keeps the input line endings
+when it writes a repair to a file. A repair preview can still use LF.
+
+When a file mixes LF and CRLF, a whole-file reprint preserves endings on a
+best-effort basis. It matches identical lines first, then pairs the remaining
+statements by leading word in order of appearance. A blank line stays with
+the line above it. New lines inherit the preceding ending. Splitting or joining
+statements can change which endings survive.
+
+In JavaScript, `format(source)` and `formatChecked(source)` print with LF by
+default. Use `formatChecked(source, { preserveLineEndings: true })` for the CLI
+behaviour. If restoring CR would split a string, the returned `FormatResult`
+has `lineEndingConflict: true`, `parsed: false` and `refusal: "readback"`.
+Its `formatted` field holds the unchanged input.
+
 ## Plan-level settings
 
 | Statement | Meaning | Default |
