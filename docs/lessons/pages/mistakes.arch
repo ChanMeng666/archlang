@@ -1,6 +1,6 @@
 # A small flat written the right way, for the wrong/right pairs on docs/common-mistakes.md: each
-# pair takes one line of it and writes it the wrong way. Not an example: only that page's pictures
-# read it (docs-site/page-pictures.mjs).
+# pair takes one edit from docs-site/page-pictures.mjs. The pictures and the CLI tests use
+# the same edits.
 plan "Living room and bath" {
   units mm
   north up
