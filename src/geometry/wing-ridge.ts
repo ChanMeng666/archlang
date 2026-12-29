@@ -14,6 +14,8 @@
 import { chargeSteps } from "../expr.js";
 import { hasClosingSegment } from "../geometry.js";
 import type { RWall } from "../ir.js";
+import { arcContainsRay } from "./arc.js";
+import { PointInterner, wallBand } from "./band.js";
 import { pointInPolygon } from "./polygon.js";
 
 type Span = [number, number];
@@ -76,6 +78,49 @@ export function simpleWingWalls(walls: readonly RWall[]): boolean {
     const n = wall.points.length;
     chargeSteps(n + (n * (n - 1)) / 2);
     if (n < 4 || !boundariesClear(wall.points)) return false;
+  }
+  return true;
+}
+
+/**
+ * A party wall or partition can enclose more floor beyond the exterior
+ * outline. Read the uncut band, including caps, grazing contacts and walls
+ * running with the ridge. Only the open ray past the outer face matters.
+ */
+export function clearWingFront(
+  walls: readonly RWall[],
+  along: "x" | "y",
+  at: number,
+  { inner, outer }: WingFront,
+): boolean {
+  const across = along === "x" ? "y" : "x";
+  const past = (t: number): boolean => (outer < inner ? t < outer : t > outer);
+  chargeSteps(walls.length);
+  for (const wall of walls) {
+    if (wall.category === "exterior") continue;
+    // Reserve both sides, their bevels and caps before building the loops.
+    chargeSteps(8 * wall.points.length + 2);
+    const loops = wallBand(wall, new PointInterner());
+    if (!loops.length) return false;
+    for (const loop of loops) {
+      chargeSteps(loop.length);
+      for (const edge of loop) {
+        if (edge.t === "arc") {
+          const { center, r } = edge.arc;
+          const off = at - center[across];
+          if (Math.abs(off) > r) continue;
+          chargeSteps(2);
+          const half = Math.sqrt(Math.max(0, r * r - off * off));
+          for (const t of [center[along] - half, center[along] + half])
+            if (past(t) && arcContainsRay(edge.arc, along === "x" ? { x: t, y: at } : { x: at, y: t })) return false;
+          continue;
+        }
+        const { a, b } = edge;
+        if (a[across] === at && past(a[along])) return false;
+        if (a[across] > at === b[across] > at) continue;
+        if (past(a[along] + ((at - a[across]) * (b[along] - a[along])) / (b[across] - a[across]))) return false;
+      }
+    }
   }
   return true;
 }

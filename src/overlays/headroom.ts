@@ -71,7 +71,7 @@ import { isOpenAirForHeadroom } from "../analyze/room-kind-checks.js";
 import { ceilingOf } from "../ir/side-table-reads.js";
 import { pushAll } from "../many.js";
 import { fmtMessage } from "../num-format.js";
-import { simpleWingWalls, wingFloor, type WingFront } from "../geometry/wing-ridge.js";
+import { clearWingFront, simpleWingWalls, wingFloor, type WingFront } from "../geometry/wing-ridge.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { arcExtremes, arcSteps } from "../geometry/arc.js";
 import { arcFromPrimitive } from "../geometry/arc-primitive.js";
@@ -337,8 +337,14 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
         if (pieces && pieces.length > 1 && !extra(pieces.length - 1)) pieces = undefined;
         // Keep the same cuts, budget and label obstacles. Trim only the ink left
         // after the room fallback, so a gap cannot swallow a short indoor end.
-        if (pieces && ridge.front) simple ??= extensions.simple(ir);
-        const front = pieces && simple ? ridge.front : undefined;
+        const candidate = pieces && ridge.front;
+        let front: WingFront | undefined;
+        if (candidate) {
+          simple ??= extensions.prove(() => simpleWingWalls(ir.walls));
+          const axis = ridge.a.x === ridge.b.x ? "y" : "x";
+          const at = axis === "x" ? ridge.a.y : ridge.a.x;
+          if (simple && extensions.prove(() => clearWingFront(ir.walls, axis, at, candidate))) front = candidate;
+        }
         const drawn: SceneNode[] = [];
         for (let [a, b] of pieces ?? [[{ ...ridge.a }, { ...ridge.b }] as [Point, Point]]) {
           if (front) {
@@ -779,15 +785,15 @@ function ridgeExtensions(irs: readonly ResolvedPlan[], surfacesOn: SurfacesOn) {
     used = result.used;
     return "value" in result ? result.value : [];
   };
-  // Only a crossing room needs this proof. Spend what the extensions and room
-  // edges left, once per storey, so a long ring cannot displace either.
-  const simple = (ir: ResolvedPlan): boolean => {
+  // Spend only what the extensions and room edges left. Share the simplicity
+  // check across the storey, but check the outward ray of each candidate.
+  const prove = (check: () => boolean): boolean => {
     if (used >= MAX_EVAL_STEPS) return false;
-    const result = withStepMeter(used, () => simpleWingWalls(ir.walls));
+    const result = withStepMeter(used, check);
     used = result.used;
     return "value" in result && result.value;
   };
-  return { wings, takeEdge, simple };
+  return { wings, takeEdge, prove };
 }
 
 /**

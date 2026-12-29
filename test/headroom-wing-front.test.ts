@@ -60,6 +60,29 @@ it.each(TURNS)("stops at the exposed face, past both shoulders and shared walls,
   expect(runs(plan(notch), turn)).toEqual([[4950, 5500]]);
 });
 
+it.each(TURNS)("keeps the room behind an opening to a party wall or partition, %s", (_, turn) => {
+  const front = box.replace("wall exterior", "wall id=f exterior") + "\n    opening on f at 4500 width 3000";
+  const attic =
+    'room polygon (3000,3200) (7000,3200) (7000,4000) (10000,4000) (10000,9000) (0,9000) (0,4000) (3000,4000) label "" uses living';
+  for (const kind of ["party", "partition"]) {
+    const walls = front + `\n    wall ${kind} thickness 200 { (3000,4000) (3000,3200) (7000,3200) (7000,4000) }`;
+    expect(runs(plan(walls, attic), turn)).toEqual([[3300, 5500]]);
+  }
+});
+
+it("checks the whole outward ray for contact with standing wall bands", () => {
+  const near = "wall partition thickness 200 { (4600,1000) (4600,3200) }";
+  const withWall = (wall: string) => runs(plan(box + "\n" + wall));
+  expect(withWall(near)).toEqual([[3500, 5500]]);
+  expect(withWall(near.replaceAll("4600", "4601"))).toEqual([[4150, 5500]]);
+  expect(withWall(near.replace("200 {", "200 status demolish {"))).toEqual([[4150, 5500]]);
+  expect(withWall("wall partition thickness 200 { (3000,-6000) (7000,-6000) }")).toEqual([[3500, 5500]]);
+  expect(withWall("wall partition thickness 200 { (3000,3950) (7000,3950) }")).toEqual([[4150, 5500]]);
+  expect(withWall("wall partition thickness 200 { (3000,3949) (7000,3949) }")).toEqual([[3500, 5500]]);
+  expect(withWall("wall partition thickness 200 { (3500,2000) arc (5500,2000) radius 1800 }")).toEqual([[3500, 5500]]);
+  expect(withWall("wall partition thickness 200 { (1000,2000) arc (3000,2000) radius 1800 }")).toEqual([[4150, 5500]]);
+});
+
 it.each(TURNS)("preserves a separate room, a room edge and a split section, %s", (_, turn) => {
   expect(runs(plan(box, room(3500, 4000) + "\n" + room(4000)), turn)).toEqual([[3500, 5500]]);
   expect(runs(plan(box, room().replaceAll("10000", "4500")), turn)).toEqual([[3500, 5500]]);
