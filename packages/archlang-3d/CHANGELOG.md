@@ -6,6 +6,8 @@
 
 - A section along the near jamb of a roof window now leaves the ceiling lining
   continuous where the cut misses the frame.
+- Sections through an exterior wall no longer draw a heavy line across the joint
+  where rounding separated the wall top from a pitched roof by a micrometre.
 
 ## [0.20.1] - 2026-12-28
 
