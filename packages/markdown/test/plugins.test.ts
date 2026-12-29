@@ -154,6 +154,37 @@ describe("archMarkdownIt", () => {
   });
 });
 
+it("keeps references local across fragments with the README prefixes or one markdown-it env", () => {
+  const readme = readFileSync(join(PKG, "README.md"), "utf8");
+  const example = readme.split("## Joining fragments")[1]?.split("## Licence")[0] ?? "";
+  const prefixes = [...example.matchAll(/idPrefix: "([^"]+)"/g)].map((m) => m[1]!);
+  expect(prefixes).toHaveLength(2);
+  const options = { compile: (s: string) => compile(s, { accessible: true }) };
+  const sources = [PLAN, PLAN.replace("Studio", "楼上")];
+  const md = new MarkdownIt().use(archMarkdownIt, options);
+  const env = {};
+  for (const pair of [
+    sources.map((s) => md.render(fence("arch", s), env)),
+    sources.map((s, i) =>
+      new MarkdownIt().use(archMarkdownIt, { ...options, idPrefix: prefixes[i] }).render(fence("arch", s)),
+    ),
+    sources.map((value, i) => {
+      const t: MdastNode = { type: "root", children: [{ type: "code", lang: "arch", value }] };
+      remarkArch({ ...options, idPrefix: prefixes[i] })(t);
+      return t.children?.[0]?.value ?? "";
+    }),
+  ]) {
+    const all = ids(pair.join(""));
+    expect(new Set(all).size).toBe(all.length);
+    pair.forEach((html, i) => {
+      const names = /aria-labelledby="([^"]+)"/.exec(html)?.[1]?.split(" ");
+      expect(names).toHaveLength(2);
+      expect(html).toContain('<title id="' + names![0] + '">' + (i === 0 ? "Studio" : "楼上") + "</title>");
+      expect(html).toContain('<desc id="' + names![1] + '">');
+    });
+  }
+});
+
 describe("diagnostic positions", () => {
   it("uses the compiler's error positions and matches its line rule for diagnostics alone", () => {
     for (const source of ['plan "C" {\r?\r}', 'plan "C" {\r\n?\r\n}', 'plan "C" {\r?\n}', '\uFEFFplan "间" { ? }']) {

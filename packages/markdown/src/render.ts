@@ -68,7 +68,7 @@ export interface ArchRenderOptions {
   className?: string;
   /**
    * Every SVG uses the same ids (`poche`, the layer groups), so two plans on one page would share
-   * them. By default each plan's ids get the prefix `<idPrefix><n>-`, n its place on the page;
+   * them. By default each plan's ids get the prefix `<idPrefix><n>-`, n its index in the env or tree;
    * `false` keeps them as `compile()` wrote them. Default `"arch-"`.
    */
   idPrefix?: string | false;

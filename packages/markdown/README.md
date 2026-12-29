@@ -177,9 +177,30 @@ broken one showed its error line.
 | `onError` | `"show"` | A plan with errors, or a `level` it does not declare: `"show"` puts its errors where the drawing would be, one `CODE line:col message` per line as `<arch-plan>` lists them; `"throw"` fails the build with them and names the page. |
 | `languages` | `["arch"]` | The fence languages to take. |
 | `className` | `"arch-plan"` | The class of the wrapping `<div>`; an error adds `<className>--error`. |
-| `idPrefix` | `"arch-"` | Every drawing uses the same ids, so each plan's ids (and the references to them) get `<idPrefix><n>-`, n its place on the page, and two plans on one page keep their own hatches. `false` leaves them as compiled. |
+| `idPrefix` | `"arch-"` | Every drawing uses the same ids, so each plan's ids (and the references to them) get `<idPrefix><n>-`, where n starts at 1 for each markdown-it `env` or remark tree. See [Joining fragments](#joining-fragments). `false` leaves them as compiled. |
 | `as` (remark) | `"html"` | `"html"` inserts a raw HTML node; `"image"` an image node (MDX), whose alt text is the plan's name and the level when the fence gives one. A custom compiler that omits `ast.name` gets the fallback name “Floor plan”. |
 | `render` | none | Render a fence yourself. markdown-it gets `(fence, { highlighted, rendered, level })`. The first `level=` flag wins, whether its value is quoted or bare. For example, `arch level="2" level=1` gives the string `"2"`. With no flag, `level` is `undefined`. The hook receives the text inside matching quotes verbatim, including spaces and tabs, without validation. Escape it before inserting it into HTML. The remark hook gets `(fence)` and returns an mdast node. Return `undefined` for the default. |
+
+## Joining fragments
+
+Two independent renders both start at 1. When you join fragments on one page, give each
+fragment a distinct `idPrefix` so its hatches and accessible names refer to its own SVG.
+For example, use these options with separate markdown-it instances or remark transforms.
+
+```js
+const west = { compile, idPrefix: "west-" };
+const east = { compile, idPrefix: "east-" };
+remarkArch(west)(westTree);
+remarkArch(east)(eastTree);
+```
+
+With markdown-it you can instead share one `env` object across the calls for that page.
+Start a fresh object for the next page.
+
+```js
+const env = {};
+const html = md.render(firstFragment, env) + md.render(secondFragment, env);
+```
 
 ## Licence
 
