@@ -14,6 +14,7 @@
  * the room's floor (the cells walkable before any carve). A storey with no front door is seeded at
  * the arrival head of each arriving run, and whether a landing exists is decided on the plan's
  * geometry (`landingProbe`), not on cells.
+ * The step meter also prepays the points sampled across an obstructed entrance.
  */
 
 import { chargeSteps } from "../expr.js";

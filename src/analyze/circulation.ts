@@ -43,6 +43,7 @@
  * and `roomBottlenecks`. The grid and the walking primitives live in `nav-grid.ts`,
  * re-exported from here. The overlay geometry lives in `circulation-overlay.ts`, which this
  * module re-exports as types only, so nothing that imports the facts loads the overlay.
+ * The step meter prepays the blocked-room indexes, trial searches and floor scans.
  */
 
 import { chargeSteps } from "../expr.js";
