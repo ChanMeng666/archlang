@@ -61,12 +61,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Where the slab above a garage door's open panel leaves no clear height, `describe()` now
   reports `headroom_omitted: "no-height"` for `lift` instead of measuring to the storey height.
 
-- On a wall drawn by points, `retaining left|right` may precede or follow `status`.
-  `fmt` continues to put `status` first and the parser reports duplicate clauses.
-
 - Measurements of shared and unassigned floor keep nearby edges distinct and shorten
   their probes when another edge is close. Net perimeter and wall face lengths still use
   the drawing's snap distance.
+
+### Changed
+
+- On a wall drawn by points, `retaining left|right` may precede or follow `status`.
+  `fmt` continues to put `status` first and the parser reports duplicate clauses.
 
 ## [1.83.0] - 2026-12-28
 
