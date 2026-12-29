@@ -1060,7 +1060,7 @@ export async function cmdMd(args: Args, io: CliIo): Promise<number> {
   const outAbs = target === "-" ? resolvePath("out.md") : resolvePath(target);
   const outDir = dirname(outAbs);
   const outBase = basename(outAbs).replace(/\.[^.]+$/, "");
-  const baseDir = baseDirOf(io, input);
+  const baseDir = baseDirOf(io, input).dir;
 
   const blocks = extractArchBlocks(md);
   const replacements: Array<string | undefined> = [];
@@ -1177,7 +1177,7 @@ async function mdInPlace(args: Args, io: CliIo, input: string, format: "svg" | "
   const mdAbs = resolvePath(input);
   const dir = dirname(mdAbs);
   const base = basename(mdAbs).replace(/\.[^.]+$/, "");
-  const baseDir = baseDirOf(io, input);
+  const baseDir = baseDirOf(io, input).dir;
   const isOwnImage = (target: string): boolean => isInPlaceImageTarget(base, target);
 
   const blocks = extractArchBlocks(md);

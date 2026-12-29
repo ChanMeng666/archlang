@@ -470,6 +470,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/import-module-sets.test.ts` — An imported component starts from the `set` defaults of the file it is written in (RM9.555; `enterComponent`, `src/ir/expand.ts`). Imports `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/ir/side-table-reads.ts`, `src/parser.ts`, `src/registry.ts`, `src/resolve-full.ts`.
 - `test/import-openplan3d.test.ts` — `openPlan3dToArch` (`arch import --from openplan3d`): an OpenPlan3D plan in, ArchLang source and a report out. Imports `src/index.ts`, `src/ir.ts`, `src/vertical.ts`.
 - `test/import-rooted.test.ts` — a module outside the import root is refused, never read; only `.arch`, only up to the cap; what the root allows; the CLI: default root is the working directory;… Imports `src/cli/io.ts`, `src/index.ts`, `src/input-limit.ts`, `test/helpers/cli.ts`.
+- `test/import-sites.test.ts` — Multi-file diagnostics point to the statement in its own source (RM9.740). Imports `src/diff-report.ts`, `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/tmp.ts`.
 - `test/import-world-fuzz.test.ts` — S-FZ-2 — hostile import specs against a rooted Node World. Imports `src/cli/io.ts`, `src/index.ts`, `test/setup/fast-check.ts`.
 - `test/import.test.ts` — T4.3 — import in a virtual-FS (browser-like) World; T4.3 — import in a Node (real-fs) World; T4.3 — diagnostics. Imports `src/index.ts`.
 - `test/index-values.test.ts` — every value the package root declares is defined at runtime (`export type *` once hid ast.ts's constants). Imports `src/index.ts`.
