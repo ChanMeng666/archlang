@@ -261,7 +261,14 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   firsts.holds(ctx.doc);
   // The drawing's spans are checked against the editor's own text, never the page's: a link's text
   // may end its lines with `\r\n`, which CodeMirror holds as `\n`.
-  const mark = mountSourceMark(view, { drawing: marks.drawing, spanOf: marks.spanOf, setMark: marks.set });
+  const mark = mountSourceMark(view, {
+    drawing: marks.drawing,
+    spanOf: marks.spanOf,
+    wallSpans: marks.wallSpans,
+    loadWalls: marks.loadWalls,
+    cancelPick: marks.cancelPick,
+    setMark: marks.set,
+  });
   // A shape clicked from now on: its statement, centred, in the editor's positions (a CRLF link's
   // drawing until its first render here lands), or nothing; in edit mode the editor takes the focus.
   marks.revealWith((span) => {

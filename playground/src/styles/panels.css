@@ -126,11 +126,17 @@
   color: var(--src-fg);
   box-shadow: 0 2px 8px rgb(28 36 48 / 18%);
 }
-.pz-stage {
+.pz-overlay {
+  pointer-events: none;
+}
+.pz-stage,
+.pz-overlay {
   position: absolute;
   top: 0;
   left: 0;
   transform-origin: 0 0;
+}
+.pz-stage {
   will-change: transform;
 }
 /* the compiled plan lies on the grid as a sheet: white ground, hairline edge. No shadow and no
@@ -3166,10 +3172,12 @@ html:not([data-mode="edit"]) .p3d-stage > .knobs {
 
 /* M12, M13: the buttons' zoom glides at --dur-fast, Fit and a re-fit after the stage changed size
    at --dur-base (pan-zoom.ts adds the class; never under reduced motion). */
-.pz-stage.pz-glide-fast {
+.pz-stage.pz-glide-fast,
+.pz-stage.pz-glide-fast + .pz-overlay {
   transition: transform var(--dur-fast) var(--ease-out);
 }
-.pz-stage.pz-glide-base {
+.pz-stage.pz-glide-base,
+.pz-stage.pz-glide-base + .pz-overlay {
   transition: transform var(--dur-base) var(--ease-in-out);
 }
 /* M13: Source brings the editor in from the left, at the seam; it leaves at once. */

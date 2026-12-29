@@ -304,14 +304,15 @@ const whole = (src: string, total: readonly number[] = [0, 0]) => {
 };
 
 /** Each storey of `src` drawn as `compile()` draws it, under a meter started at `start`: what each counted. */
-const storeys = (src: string, start: readonly number[] = [0, 0], world: World = NULL_WORLD) => {
+function* measureStoreys(src: string, start: readonly number[] = [0, 0], world: World = NULL_WORLD) {
   const res = resolveAll(parse(src, BUILTIN_REGISTRY).plan!, BUILTIN_REGISTRY, world);
-  return (res.levels.length > 0 ? res.levels.map((l) => l.ir) : [res.ir]).map((ir) =>
-    meterDraw(() => {
+  for (const ir of res.levels.length > 0 ? res.levels.map((l) => l.ir) : [res.ir]) {
+    yield meterDraw(() => {
       drawScene(ir, {}, BUILTIN_RUNTIME, undefined);
-    }, start),
-  );
-};
+    }, start);
+  }
+}
+const storeys = (...args: Parameters<typeof measureStoreys>) => [...measureStoreys(...args)];
 const most = (src: string, k: 0 | 1 | 2, world?: World): number =>
   Math.max(...storeys(src, [0, 0], world).map((m) => m.used[k]!));
 
@@ -497,23 +498,28 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
   }, 120_000);
 
   // Apart from the tags, and a test a view: in one, the three took 114 s under the nightly's coverage.
-  it.each([
+  it.for([
     ["the plan", {}],
     ["the axonometric", { view: "iso" }],
   ] as const)(
     "compile() refuses storeys that each fit when together they cross a whole-compile cap: the walls of %s",
-    async (_, opts) => {
+    { timeout: 120_000 },
+    async ([view, opts], { annotate }) => {
       await settleWorkerRpc();
       const walls = levels(zigzag(3500), zigzag(3500), zigzag(3500));
-      const joined = storeys(walls).map((m) => m.used[0]!);
-      await yieldToEventLoop();
+      const joined: number[] = [];
+      for (const m of measureStoreys(walls)) {
+        joined.push(m.used[0]!);
+        await yieldToEventLoop();
+      }
+      // The single compile can itself take over 30 s under coverage. Flush pending worker updates first.
+      await annotate(`Compiling all three zigzag storeys for ${view}`);
       const w = refusals(walls, opts);
       expect(w.map((d) => d.level)).toEqual([2]);
       expect(w[0]!.message).toBe(
         `Joining the walls of level 2 takes the plan past ${MAX_JOINERY_WORK_TOTAL} units of work, the most one plan may take (the storeys before it took ${joined[0]! + joined[1]!}); draw fewer storeys, or split this one or draw fewer walls over one another or fewer openings tens of metres wide in it`,
       );
     },
-    120_000,
   );
 
   // A storey past its own cap is named whatever the storeys before it hold (the review's repro): with

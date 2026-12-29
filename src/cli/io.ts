@@ -8,7 +8,7 @@
 import { readFileSync, existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
 import { resolve as resolvePath, dirname, isAbsolute, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { diagnosticFormatter } from "../diagnostics-format.js";
+import { diagnosticFormatter, expectationExample } from "../diagnostics-format.js";
 import { EXPORT_FORMATS, planFromJson, buildManifest, ERROR_CATALOG } from "../index.js";
 import { diagnosticFix } from "../catalog-fix.js";
 import type { Diagnostic, World, ExportFormat, ManifestCommand, ManifestFlag, ViewName, Theme } from "../index.js";
@@ -112,6 +112,8 @@ export interface Args {
   force?: boolean;
   profile?: string;
   strict?: boolean;
+  /** Omit matched warnings from the listing, after all verdicts have been computed. */
+  hideExpected?: boolean;
   /** `--rules`: (lint) print the effective ruleset with each number's provenance, lint nothing. */
   rules?: boolean;
   /** `-j/--jobs`: max concurrent renders for `batch`. */
@@ -325,6 +327,7 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--accessible": { key: "accessible", kind: "boolean" },
   "--acc-id-prefix": { key: "accIdPrefix", kind: "string" },
   "--annotate": { key: "annotate", kind: "boolean" },
+  "--hide-expected": { key: "hideExpected", kind: "boolean" },
   "--strict": { key: "strict", kind: "boolean" },
   "--fail-on-warning": { key: "strict", kind: "boolean" },
   "--rules": { key: "rules", kind: "boolean" },
@@ -648,12 +651,28 @@ function catalogFixLine(d: Diagnostic): string {
   return fix ? `\n  = fix: ${fix}` : "";
 }
 
-/** Print diagnostics as framed snippets to stderr (unless quiet), each followed by
- *  the error catalog's `fix` line when the code has one. */
-export function emitDiagnosticsHuman(io: CliIo, source: string, diags: Diagnostic[], quiet?: boolean): void {
+/** Print snippets and catalog fixes. Collect at most one pasteable example for lint's footer. */
+export function emitDiagnosticsHuman(
+  io: CliIo,
+  source: string,
+  diags: Diagnostic[],
+  quiet?: boolean,
+  suggestExpectation = false,
+): string | undefined {
   if (quiet || !diags.length) return;
   const format = diagnosticFormatter(source);
-  for (const d of diags) io.stderr.write(`${format(d)}${catalogFixLine(d)}\n\n`);
+  let example: string | undefined;
+  for (const d of diags) {
+    io.stderr.write(`${format(d)}${catalogFixLine(d)}\n\n`);
+    if (suggestExpectation && d.severity === "warning" && !d.expectation && d.code)
+      example ??= expectationExample(d.code, d);
+  }
+  return example;
+}
+
+/** Count even a zero so a caller can tell that the display option took effect. */
+export function emitHiddenExpected(io: CliIo, count: number | undefined): void {
+  if (count !== undefined) io.stderr.write(`${count} expected warning${count === 1 ? "" : "s"} hidden.\n`);
 }
 
 export const hasErrors = (diags: Diagnostic[]): boolean => diags.some((d) => d.severity === "error");
