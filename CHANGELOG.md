@@ -69,6 +69,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When a room named `zone` starts a new line after `door between`, completing the second room
   now offers room ids. Editors also offer `fill` when `zone` follows a statement on the same
   line and the zone id starts the next line.
+- `fmt --write`, `fix` (including let refactors), `finish`, `repair -o <file>` and
+  `reroll --write` refuse to write files from invalid UTF-8 input. They could
+  replace bytes even in an untouched comment. Like `transform`, `md --in-place`
+  now reports `invalid-text` and exits 2 for this input.
+- `transform --scale` keeps the spelling of unchanged numbers, including `0.00`.
+  Only rewritten numbers count toward `rounded`. If all values stay the same,
+  the file is left untouched and `--json` reports `changed: false`.
 
 ### Added
 
