@@ -1,0 +1,16 @@
+plan "Attic" {
+  units mm
+  level 1 "Upper floor" height 2600 {
+    wall id=main exterior thickness 300 { (0,3000) (10000,3000) (10000,11000) (0,11000) close }
+    wall id=wing exterior thickness 300 { (2000,-2000) (7000,-2000) (7000,3000) (2000,3000) close }
+    roof overhang 400 wall main ridge x pitch 40 eaves 2500
+    roof overhang 400 wall wing ridge y pitch 40 eaves 2500
+  }
+  level 2 "Attic" height 4000 {
+    wall exterior thickness 300 { (0,3500) (0,9000) }
+wall exterior thickness 300 { (10000,3500) (10000,9000) }
+wall exterior thickness 300 { (500,1000) (8500,7000) }
+
+    room id=attic polygon (0,6000) (10000,6000) (10000,9000) (0,9000) uses living
+  }
+}
