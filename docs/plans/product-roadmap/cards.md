@@ -7749,7 +7749,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 报告者写了 `expect` 之后，Emacs 里仍看到整条警告。做法见 [RM-D472](rulings.md#rm-d472)。
 
-- `lint`、`validate`、`compile` 加一个开关：文字输出里预期的警告不逐条印，末尾一行写条数；与 `--json` 同用时 `diagnostics` 里也不含它们，另有一个字段写条数（报告者的编辑器跑 `validate - --json --quiet`）。不带开关时两种输出都不变，照 ADR 0041 列出并带标记。
+- `lint`、`validate`、`compile` 加一个开关：文字输出里预期的警告不逐条印，末尾一行写条数；与 `--json` 同用时 `diagnostics` 里也不含它们，另有一个字段写条数（报告者的编辑器跑 `validate - --json --quiet`）。它只筛显示：汇总行和警告总数照旧把它们算在内。不带开关时两种输出都不变，照 ADR 0041 列出并带标记。
 - MCP、`score`、`review`、退出码与 `--strict` 不变。
 - VS Code 扩展与语言服务：预期的警告降为最轻的一级，带标记和理由；`expect` 已不需要的提示照旧显示。
 - 把不列出改成默认会改 ADR 0041，归所有者；本卡不做。
