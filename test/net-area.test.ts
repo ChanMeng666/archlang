@@ -42,7 +42,7 @@ import { runs } from "./setup/fast-check.js";
 
 const plan = (body: string): string => `plan "P" {\n  units mm\n${body}\n}\n`;
 
-/** The one room's measurement: exact mm², its describe() row, and the grid oracle's verdict. */
+/** The one room's measurement and its describe() row, with the inputs for an independent grid check. */
 function measure(src: string, id: string) {
   const { ir } = resolvePlan(src);
   if (!ir) throw new Error("plan did not resolve");
@@ -50,18 +50,20 @@ function measure(src: string, id: string) {
   const d = netAreaDetail(room, netAreaBands(ir.walls));
   if (!d.ok) throw new Error(`net area omitted: ${d.reason}`);
   const row = describePlan(src).rooms.find((r) => r.id === id)!;
-  const o = oracleNetArea(room, ir.walls);
   return {
+    room,
+    walls: ir.walls,
     mm2: d.gross - d.covered,
     m2: row.net_area_m2,
     area_m2: row.area_m2,
-    oracle: o.gross - o.covered,
-    bound: o.bound,
   };
 }
 
 /** The closed form and the oracle agree within the oracle's bound. */
-const agrees = (m: { mm2: number; oracle: number; bound: number }): boolean => Math.abs(m.mm2 - m.oracle) <= m.bound;
+function agrees(m: ReturnType<typeof measure>): boolean {
+  const o = oracleNetArea(m.room, m.walls);
+  return Math.abs(m.mm2 - (o.gross - o.covered)) <= o.bound;
+}
 
 it("distinguishes both sides of a strip narrower than a drawing snap or even a fixed probe", () => {
   const square = (x: number) => {
@@ -82,18 +84,36 @@ room id=r at (${100 + gap},100) size 5800x3800`);
     const wf = wallFaces(ir.walls, rooms, rooms);
     if (!wf || "refused" in wf) throw new Error("expected a closed face");
     expect(faceCover(wf, 0, rooms)?.unassigned).toBeCloseTo(gap * 3800, 6);
-    // A partition on the edge leaves one rectangle. Move it inward and a
-    // second rectangle adds two 4000 mm sides, even when its width rounds away.
-    const thin = plan(`room id=r at (0,0) size 6000x4000
-wall partition thickness 100 { (${50 + gap},-100) (${50 + gap},4100) }`);
-    const result = describePlan(thin, { facts: ["quantities"] });
-    expect(result.ok).toBe(true);
-    expect(result.quantities!.rooms[0]).toMatchObject({ area_net_m2: 23.6, perimeter_net_mm: gap ? 27800 : 19800 });
   }
   // The third reservation is for the off-grid distance scan, before any probe runs.
   let charges = 0;
   expect(sharedFloor(square(0), square(3999.99999), () => ++charges < 3)).toBeUndefined();
   expect(charges).toBe(3);
+});
+
+it("keeps the drawing's net perimeter when a partition leaves a sub-millimetre strip", () => {
+  // One rectangle contributes 2 * (6000 - thickness + 4000). Once the
+  // probe sees floor in the gap, fused runs add one 4 m side, not two.
+  for (const [thickness, x, perimeter] of [
+    [100, 50, 19800],
+    [100, 50.00001, 19800],
+    [100, 50.001, 23800],
+    [100, 50.0035, 23800],
+    [100, 50.01, 23800],
+    [100, 50.015, 27800],
+    [100, 50.016, 27800],
+    [33.333, 16.6665, 19933],
+    [33.333, 16.67, 23933],
+  ]) {
+    const thin = plan(`room id=r at (0,0) size 6000x4000
+wall partition thickness ${thickness} { (${x},-100) (${x},4100) }`);
+    const result = describePlan(thin, { facts: ["quantities"] });
+    expect(result.ok).toBe(true);
+    expect(result.quantities!.rooms[0]).toMatchObject({
+      area_net_m2: thickness === 100 ? 23.6 : 23.87,
+      perimeter_net_mm: perimeter,
+    });
+  }
 });
 
 suite("net area — the agent-UX audit plan (the card's numbers, by hand)", () => {
@@ -202,8 +222,9 @@ suite("net area — hand-checked rooms", () => {
     );
     // The 5800 × 2800 bar and the 2800 × 3000 leg; the mitred joint fills the 100 × 100
     // square at the inside corner.
-    expect(measure(src, "r").mm2).toBe(5800 * 2800 + 2800 * 3000);
-    expect(measure(src, "r").m2).toBe(24.64);
+    const m = measure(src, "r");
+    expect(m.mm2).toBe(5800 * 2800 + 2800 * 3000);
+    expect(m.m2).toBe(24.64);
   });
 
   it("two rooms either side of a 100 partition each lose half of it", () => {
@@ -321,18 +342,19 @@ suite("net area — hand-checked rooms", () => {
 });
 
 suite("net area — omitted, never approximated", () => {
+  // 600 stub walls inside one room: 2,400 band edges, past the cap.
+  const overCap = plan(
+    [
+      "  schedule rooms",
+      "  for i in 0..600 {",
+      "    wall partition thickness 10 { (i * 30 + 10, 100) (i * 30 + 10, 200) }",
+      "  }",
+      "  room id=big at (0,0) size 20000x1000",
+      "  room id=small at (0,2000) size 2000x1000",
+    ].join("\n"),
+  );
   it("a room meeting more than MAX_NET_CURVES edges has no net area, and the plan no net total", () => {
-    // 600 stub walls inside one room: 2,400 band edges, past the cap.
-    const src = plan(
-      [
-        "  schedule rooms",
-        "  for i in 0..600 {",
-        "    wall partition thickness 10 { (i * 30 + 10, 100) (i * 30 + 10, 200) }",
-        "  }",
-        "  room id=big at (0,0) size 20000x1000",
-        "  room id=small at (0,2000) size 2000x1000",
-      ].join("\n"),
-    );
+    const src = overCap;
     const s = describePlan(src);
     expect(s.ok).toBe(true);
     const big = s.rooms.find((r) => r.id === "big")!;
@@ -346,14 +368,16 @@ suite("net area — omitted, never approximated", () => {
     const big2 = ir!.elements.find((e): e is RRoom => e.kind === "room" && e.id === "big")!;
     expect(netAreaDetail(big2, netAreaBands(ir!.walls))).toMatchObject({ ok: false, reason: "too-many-edges" });
     expect(MAX_NET_CURVES).toBe(2000);
-    expect(compile(src, { noCache: true }).svg).toContain(">-<");
-    for (const source of [src, src.replace("schedule rooms", "")]) {
-      const { svg, scene } = compile(source, { noCache: true });
-      expect(toDxf(scene!).split("Room areas net of walls (* room outline)")).toHaveLength(2);
-      expect(svg).toContain(">20.0 m²*</text>");
-      expect(svg).toContain(">2.0 m²</text>");
-      expect(svg.split("Room areas net of walls (* room outline)")).toHaveLength(2);
-    }
+  });
+
+  it.each([true, false])("marks the over-cap room in SVG and DXF (schedule: %s)", (schedule) => {
+    const source = schedule ? overCap : overCap.replace("schedule rooms", "");
+    const { svg, scene } = compile(source, { noCache: true });
+    if (schedule) expect(svg).toContain(">-<");
+    expect(toDxf(scene!).split("Room areas net of walls (* room outline)")).toHaveLength(2);
+    expect(svg).toContain(">20.0 m²*</text>");
+    expect(svg).toContain(">2.0 m²</text>");
+    expect(svg.split("Room areas net of walls (* room outline)")).toHaveLength(2);
   });
 
   it("roomSchedule() without walls reports no net area at all, never one equal to area_m2", () => {
@@ -407,8 +431,8 @@ suite("net area — the probe walk is charged before it runs (PS0.14)", () => {
     { S: 125, T: 300, K: 800, work: 928_066_112 },
   ];
   for (const { S, T, K, work } of COMBS) {
-    it(`comb ${S}/${T}/${K} is refused on its count (${work}), and describe() omits its net area`, () => {
-      const src = comb(S, T, K);
+    const src = comb(S, T, K);
+    it(`comb ${S}/${T}/${K} is refused on its count (${work})`, () => {
       const { ir } = resolvePlan(src);
       const room = ir!.elements.find((e): e is RRoom => e.kind === "room" && e.id === "comb")!;
       const d = netAreaDetail(room, netAreaBands(ir!.walls));
@@ -416,7 +440,11 @@ suite("net area — the probe walk is charged before it runs (PS0.14)", () => {
       expect(d.curves).toBeLessThanOrEqual(MAX_NET_CURVES);
       expect(d).toMatchObject({ ok: false, reason: "too-much-work", work });
       expect(work).toBeGreaterThan(MAX_NET_PROBE_WORK);
+    });
+
+    it(`describe() omits the net area and total for comb ${S}/${T}/${K}`, () => {
       const s = describePlan(src);
+      expect(s.ok).toBe(true);
       expect("net_area_m2" in s.rooms.find((r) => r.id === "comb")!).toBe(false);
       expect("net_floor_area_m2" in s.totals).toBe(false);
     });

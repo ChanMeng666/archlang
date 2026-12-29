@@ -23,7 +23,7 @@ import { ON_LINE_MM, openingOnLine, standingPoint } from "../geometry/band.js";
 import type { RWall, RRoom, RDoor, RWindow, ROpening, ResolvedElement, ResolvedPlan } from "./types.js";
 import type { Entry, ElementBudget } from "./expand.js";
 import { MAX_ELEMENTS, stampProvenance } from "./expand.js";
-import { isPluginElement, thawed, yieldedWalls } from "./side-tables.js";
+import { carryPrefix, isPluginElement, thawed, yieldedWalls } from "./side-tables.js";
 import { elementFrames } from "../expr.js";
 import { pushAll } from "../many.js";
 import { idSpanOf, type IdDecl } from "../id-spans.js";
@@ -340,7 +340,12 @@ export function chargeDerivedElements(
 /** Assign ids in registry order: explicit ids are checked for duplicates; missing
  *  ones get `<prefix>_<n>` numbered globally per kind, so auto-ids stay unique
  *  across component instances. */
-export function assignIds(entries: Entry[], registry: Registry, diagnostics: Diagnostic[]): void {
+export function assignIds(
+  entries: Entry[],
+  registry: Registry,
+  diagnostics: Diagnostic[],
+): { taken: ReadonlySet<string>; later: readonly string[] } | undefined {
+  let later: string[] | undefined;
   const seen = new Set<string>();
   // For "first declared here" (card AF1), only declarations in the compiled source: this diagnostic
   // carries no `file`, so neither may its related span. The earliest one of each id, and for each
@@ -357,6 +362,7 @@ export function assignIds(entries: Entry[], registry: Registry, diagnostics: Dia
         if (here) dups.push([d, provided, e]);
       }
       if (here && !(e && e.start <= here.start)) earliest.set(provided, here);
+      later?.push(provided);
       seen.add(provided);
       return provided;
     }
@@ -373,6 +379,8 @@ export function assignIds(entries: Entry[], registry: Registry, diagnostics: Dia
       e.idAuthored = Boolean(e.node.id);
       e.id = assignId(e.node.id, def.idPrefix(e.node), idx, e.node.span, e.file);
     }
+    // Capture the actual assignment order, including child names checked below.
+    if (def.kind === "furniture" && idx > 0) later = [];
   }
   // The ids a statement gives the elements it derives (`ElementDef.authoredChildIds`): checked
   // against every other id, after them, so a duplicate is reported on the later name.
@@ -390,6 +398,7 @@ export function assignIds(entries: Entry[], registry: Registry, diagnostics: Dia
     const o = e.start !== s ? e : prev;
     if (o && o.start !== s) d.relatedSpans = [{ span: o, message: `${o.start < s ? "first" : "also"} declared here` }];
   }
+  return later && { taken: seen, later };
 }
 
 /**
@@ -488,14 +497,14 @@ export function afterDemolition(
     const o = el as RDoor | RWindow | ROpening;
     const target = hostWallOf(seg, standingWalls);
     if (!target) continue;
-    const copy = copies.get(target) ?? { ...target, openings: [...target.openings] };
+    const copy = copies.get(target) ?? carryPrefix(target, { ...target, openings: [...target.openings] });
     // On the new host's line, from the point it was written at, as `settleOnLine` puts it on the first.
     const written = o._written ?? o.at;
     const on = openingOnLine(written, seg);
     const { _written: _, jambs: _old, ...rest } = o;
     const form = seg.arc ? { jambs: o.kind === "window" ? "radial" : "parallel" } : {};
     const place = on ? { at: on, _written: written } : { at: written };
-    const stands = { ...rest, ...place, ...form, host: seg } as RDoor | RWindow | ROpening;
+    const stands = carryPrefix(o, { ...rest, ...place, ...form, host: seg } as RDoor | RWindow | ROpening);
     copy.openings.push({
       at: place.at,
       width: o.width,
@@ -568,7 +577,7 @@ export function settleOnLine(
     if ((el.kind !== "door" && el.kind !== "window" && el.kind !== "opening") || !el.host) continue;
     const at = standingPoint(el);
     if (at === el.at) continue;
-    const own = thawed(el);
+    const own = carryPrefix(el, thawed(el));
     own._written = el.at;
     own.at = at;
     if (own === el) continue;
@@ -586,7 +595,7 @@ export function registerOpenings(elements: ResolvedElement[], walls: RWall[]): v
       let wall = wallOfSegment(el.host);
       if (wall && !Object.isExtensible(wall.openings)) {
         // A plugin froze the list (RM9.311): the wall, or its copy when it is frozen too, takes a new one.
-        const own = thawed(wall);
+        const own = carryPrefix(wall, thawed(wall));
         own.openings = [...own.openings];
         walls[walls.indexOf(wall)] = own;
         wall = own;

@@ -45,10 +45,10 @@ import {
   curvesOfLoop,
   MAX_NET_CURVES,
   type NetAreaRoom,
-  regionBoundary,
   roomRegion,
   type RoomRegion,
 } from "./net-area.js";
+import { regionBoundary } from "./region-boundary.js";
 import { DEFAULT_TOL, pointInRoomBox, roomBox, roomRing as boxRing } from "./rooms.js";
 import { type WallFaces, wallFaces } from "./wall-faces.js";
 
@@ -209,9 +209,9 @@ function charged(asks: Iterable<Overlap>, budget: Budget): boolean[] | null {
   uses.floor += looked + work;
   const results: boolean[] = [];
   for (const o of out) {
-    const yes = hasArea(o, budget);
-    if (yes === null) return null;
-    results.push(yes);
+    const overlap = hasArea(o, budget);
+    if (overlap === null) return null;
+    results.push(overlap);
   }
   return results;
 }
@@ -222,13 +222,19 @@ function hasArea(o: Overlap, budget: Budget): boolean | null {
   uses.curves += curves.length;
   const c = curves[0];
   if (!c) return false;
+  let refused = false;
   const area = regionBoundary(curves, inside, { x: c.box.minX, y: c.box.minY }, undefined, undefined, (visits) => {
-    if (visits > budget.left) return false;
+    if (visits > budget.left) {
+      refused = true;
+      return false;
+    }
     budget.left -= visits;
     uses.floor += visits;
     return true;
   });
-  return Number.isFinite(area) ? area > least : null;
+  // Only a numerical failure counts as possible overlap. A refused
+  // distance scan must reach the caller as an unread court.
+  return refused ? null : !(area <= least);
 }
 
 /** How far (mm) outside a box a curve is still kept: past the sides a piece is probed on, so that leaving a curve out

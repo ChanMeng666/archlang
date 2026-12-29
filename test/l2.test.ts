@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { loadCorpus, type CorpusEntry, type Score } from "../eval/run.js";
+import { loadCorpus, type CorpusEntry, type Score, scoreSource } from "../eval/run.js";
 import {
   type ChatMsg,
   type L2Author,
@@ -225,6 +225,29 @@ describe("determinism", () => {
 });
 
 describe("hasIssues", () => {
+  it.each([
+    ["door", 2, 1],
+    ["window", 1, 0],
+    ["opening", 1, 0],
+  ] as const)("keeps the original round and warning counts for an unhosted %s", async (kind, rounds, warnings) => {
+    const src = `plan "T" {
+wall id=w partition thickness 100 { (0,0) (4000,0) }
+${kind} at (2000,0) width 900 wall bad
+}`;
+    const code = `W_${kind.toUpperCase()}_OFF_WALL`;
+    const feedback = buildFeedback(src);
+    expect(feedback.split(`"code": "${code}"`)).toHaveLength(2);
+    expect(feedback.split("## Lint")[0]).toContain(code);
+    expect(hasIssues(src)).toBe(rounds > 1);
+    expect(scoreSource(entry("brief"), src)).toMatchObject({ valid: true, lintWarnings: warnings });
+    const fixed = src.replace("wall bad", "wall w");
+    const { author, calls } = makeFake([src, fixed].map((s) => ({ text: fenced(s), usage: usage(1, 1) })));
+    const result = await runLoopArm(entry("brief"), author, { system: "SYS", seed: 1 });
+    expect(calls).toHaveLength(rounds);
+    expect(result.rounds).toHaveLength(rounds);
+    expect(hasIssues(fixed)).toBe(false);
+  });
+
   it("is false for a clean plan and true for one with a lint warning", () => {
     expect(hasIssues(CLEAN)).toBe(false);
     expect(hasIssues(WARN)).toBe(true);

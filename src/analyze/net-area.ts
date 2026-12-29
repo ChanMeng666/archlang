@@ -45,7 +45,7 @@
  */
 
 import type { Point } from "../ast.js";
-import type { Arc } from "../geometry/arc.js";
+import { type Arc, arcAngleOffset, arcPointAt } from "../geometry/arc.js";
 import {
   type BandWall,
   type EdgeLoop,
@@ -53,13 +53,13 @@ import {
   loopBBox,
   loopWinding,
   loopsContain,
+  unionBBox,
   wallBand,
 } from "../geometry/band.js";
 import type { GridBox } from "../geometry/grid-index.js";
 import { circleCircle, lineCircleParams, lineLineParams, meetLines } from "../geometry/intersect.js";
 import { cross3, distPointToSegment, polygonInsideTest } from "../geometry/polygon.js";
 import { roomAreaMm2, roomCurveCount, roomEdges, roomExtent, roomRing } from "../geometry/room-ring.js";
-import { maxOf, minOf } from "../many.js";
 
 /**
  * The most room-and-band edges one room's measurement may read. Past it the pair loop
@@ -94,17 +94,7 @@ export function netAreaBands(walls: readonly BandWall[]): IndexedBand[] {
   for (const [wallIndex, w] of walls.entries()) {
     const loops = wallBand(w, intern);
     if (loops.length === 0) continue;
-    const boxes = loops.map(loopBBox);
-    out.push({
-      wallIndex,
-      loops,
-      box: {
-        minX: minOf(boxes.map((b) => b.minX)),
-        minY: minOf(boxes.map((b) => b.minY)),
-        maxX: maxOf(boxes.map((b) => b.maxX)),
-        maxY: maxOf(boxes.map((b) => b.maxY)),
-      },
-    });
+    out.push({ wallIndex, loops, box: unionBBox(loops.map(loopBBox)) });
   }
   return out;
 }
@@ -204,10 +194,7 @@ const TAU = Math.PI * 2;
 
 /** Where along the arc `p` sits, `0` at `a`, `1` at `b`, wrapped into `[0, 2π)/|sweep|`. */
 function arcT(arc: Arc, p: Point): number {
-  const th = Math.atan2(p.y - arc.center.y, p.x - arc.center.x);
-  let off = (arc.sweep >= 0 ? th - arc.start : arc.start - th) % TAU;
-  if (off < 0) off += TAU;
-  return off / Math.abs(arc.sweep);
+  return arcAngleOffset(arc, p) / Math.abs(arc.sweep);
 }
 
 function curvePoint(c: Curve, t: number): Point {
@@ -216,11 +203,7 @@ function curvePoint(c: Curve, t: number): Point {
     if (t === 1) return c.b;
     return { x: c.a.x + (c.b.x - c.a.x) * t, y: c.a.y + (c.b.y - c.a.y) * t };
   }
-  const arc = c.arc;
-  if (t === 0) return arc.a;
-  if (t === 1) return arc.b;
-  const th = arc.start + arc.sweep * t;
-  return { x: arc.center.x + arc.r * Math.cos(th), y: arc.center.y + arc.r * Math.sin(th) };
+  return arcPointAt(c.arc, t);
 }
 
 /** Unit direction of travel at parameter `t`. */
@@ -427,7 +410,7 @@ const PROBE_MM = 1e-4;
 
 // For axis-aligned edges on a micron grid, crossings are on the same grid. A non-empty
 // piece's midpoint is at least half a micron from every distinct edge, even at a T.
-function gridLine(c: Curve): boolean {
+export function gridLine(c: Curve): boolean {
   const onGrid = (x: number) => Math.round(x * 1000) / 1000 === x;
   return (
     c.t === "line" &&
@@ -545,7 +528,7 @@ export function roomRegion(r: NetAreaRoom): RoomRegion {
       curves,
       inside: (p) => Math.hypot(p.x - c.x, p.y - c.y) < rad,
       insideCost: 1,
-      box: { minX: c.x - rad, minY: c.y - rad, maxX: c.x + rad, maxY: c.y + rad },
+      box: roomExtent(r),
       gross,
     };
   }
@@ -569,35 +552,9 @@ export function roomRegion(r: NetAreaRoom): RoomRegion {
     curves,
     inside: (p) => test.inside(p.x, p.y),
     insideCost: test.maxEdgesPerQuery,
-    box: lineBox(
-      { x: minOf(ring.map((p) => p.x)), y: minOf(ring.map((p) => p.y)) },
-      { x: maxOf(ring.map((p) => p.x)), y: maxOf(ring.map((p) => p.y)) },
-    ),
+    box: roomExtent(r),
     gross,
   };
-}
-
-/** What {@link regionBoundary} reads off one piece of the boundary of `S`. */
-export interface BoundaryPiece {
-  /** Index into the `curves` the measurement was given. */
-  curve: number;
-  /** The piece's midpoint. */
-  mid: Point;
-  /** `+1` when `S` lies on the piece's left (the `+n` side), `-1` on its right. */
-  side: 1 | -1;
-  /** The piece's length (mm), closed form: a line by its two ends, an arc by `r · |sweep| · Δt`. */
-  length: number;
-  /** Where the piece starts and ends along its curve (parameters, `t0 < t1`). */
-  t0: number;
-  t1: number;
-  /** The piece's two ends, the split points themselves (at `t0` and `t1`). */
-  p0: Point;
-  p1: Point;
-  /**
-   * What the piece adds to the measured area: `½∫(x dy − y dx)` about the measurement's origin,
-   * walked with `S` on its `+n` side. Summed round a closed loop of pieces, the loop's signed area.
-   */
-  signed: number;
 }
 
 interface LineUnion {
@@ -625,13 +582,9 @@ function joinedLine(a: Curve, b: Curve): Curve | undefined {
   return { t: "line", a: start, b: end, box: lineBox(start, end) };
 }
 
-/** Each curve starts as one piece. Each other curve can cut it twice. */
-export const piecesBound = (c: number): number => c + 2 * c * Math.max(0, c - 1);
-
 /**
- * Split every curve at every crossing with every other (the first half of
- * {@link regionBoundary}), so a caller can count the pieces ({@link pieceCount}) and charge the
- * walk over them before it runs. Quadratic in `curves.length`; the caller caps that.
+ * Split every curve at every crossing with every other, so a caller can count the pieces and
+ * charge the walk before it runs. Quadratic in `curves.length`; the caller caps that.
  */
 export function splitCurves(curves: readonly Curve[], degrees?: Uint32Array, merge?: LineUnion): Split[][] {
   const splits: Split[][] = curves.map(() => []);
@@ -664,49 +617,36 @@ export function splitCurves(curves: readonly Curve[], degrees?: Uint32Array, mer
   return splits;
 }
 
-/** The pieces {@link regionBoundary} walks over `splits`, at most: each curve's crossings + 1. */
-export function pieceCount(splits: readonly (readonly Split[])[]): number {
-  let n = 0;
-  for (const s of splits) n += s.length + 1;
-  return n;
-}
+export type RecordPiece = (
+  curve: number,
+  mid: Point,
+  side: 1 | -1,
+  t0: number,
+  t1: number,
+  p0: Point,
+  p1: Point,
+  signed: number,
+) => void;
 
-/**
- * The area (mm², signed as measured, unclamped) of a region `S` whose boundary lies on
- * `curves`, by Green's theorem (see the module header): every curve is split at every
- * crossing with every other, closed form; a piece bounds `S` exactly when `inS` differs on
- * its two sides, and contributes `½∮(x dy − y dx)` about `origin`, once even when two curves
- * share it. Curves that do not bound `S` may be included; their pieces have `S` on both sides
- * or neither and contribute nothing. `onPiece`, when given, sees every counted piece.
- *
- * The caller bounds the pairwise split and the walk separately. Each prepaid
- * piece also supplies one comparison to the shared interval pool.
- */
-export function regionBoundary(
+/** The compiler measures net area with prepaid neighbour lists. Keep the
+ * other readers' scan policy and piece reporting out of that path. */
+export function boundaryIntegral(
   curves: readonly Curve[],
   inS: (p: Point) => boolean,
   origin: Point,
-  onPiece?: (piece: BoundaryPiece) => void,
-  splits: readonly (readonly Split[])[] = splitCurves(curves),
-  // Net area prepays sparse neighbour lists. The other measurements reserve
-  // a scan of all curves per piece off the exact grid, without building lists.
-  payment?: NetAreaAdmit | { pieces: number; neighbours: Curve[][] | undefined; gross: number; roomBox: GridBox },
+  splits: readonly (readonly Split[])[],
+  pieces: number | undefined,
+  net?: { neighbours: Curve[][] | undefined; gross: number; roomBox: GridBox },
+  scan = false,
+  record?: RecordPiece,
 ): number {
-  const net = typeof payment === "function" ? undefined : payment;
-  const pieces = net?.pieces ?? pieceCount(splits);
-  const scan = !net && !curves.every(gridLine);
-  if (scan) {
-    const visits = curves.length * pieces;
-    // Unmetered face readers already reserve two probes per possible piece
-    // (one edge plus two cuts per other edge). Keep the scan within that pool.
-    if (typeof payment === "function" ? !payment(visits) : visits > 2 * piecesBound(curves.length)) return Number.NaN;
-  }
+  const drawing = pieces === undefined;
   const adaptive = net?.neighbours;
-  let comparisons = pieces;
+  let comparisons = pieces ?? 0;
   // Keys select candidates only. Close parallel supports can occupy one bucket
   // even at this finer resolution and must still bound different intervals.
-  const seen = new PointInterner(100);
-  const counted = new Map<string, Interval[]>();
+  const seen = new PointInterner(drawing ? 1 : 100);
+  const counted = new Map<string, Interval[] | null>();
   let area = 0;
   let uncertainty = 0;
   let dx = 0;
@@ -752,15 +692,19 @@ export function regionBoundary(
         const ids = [seen.get(p0), seen.get(p1)].map(keyOf).sort();
         const key = `${c.t}|${ids[0]}|${ids[1]}|${keyOf(seen.get(m))}`;
         const bucket = counted.get(key);
-        const candidate = { curve: c, p0, p1, mid: m };
-        if (bucket) {
-          // One comparison per piece across the walk. Coincident copies need just
-          // one each. A crowded bucket may spend the unused share of other pieces.
-          if (bucket.length > comparisons) return Number.NaN;
-          comparisons -= bucket.length;
-          if (bucket.some((piece) => sameInterval(piece, candidate))) continue;
-          bucket.push(candidate);
-        } else counted.set(key, [candidate]);
+        if (bucket === null) continue;
+        if (drawing) counted.set(key, null);
+        else {
+          const candidate = { curve: c, p0, p1, mid: m };
+          if (bucket) {
+            // One comparison per piece across the walk. Coincident copies need just
+            // one each. A crowded bucket may spend the unused share of other pieces.
+            if (bucket.length > comparisons) return Number.NaN;
+            comparisons -= bucket.length;
+            if (bucket.some((piece) => sameInterval(piece, candidate))) continue;
+            bucket.push(candidate);
+          } else counted.set(key, [candidate]);
+        }
       }
       const v = curveIntegral(c, t0, t1, p0, p1, origin);
       area += plus ? v : -v;
@@ -768,11 +712,7 @@ export function regionBoundary(
         dx += plus ? p1.x - p0.x : p0.x - p1.x;
         dy += plus ? p1.y - p0.y : p0.y - p1.y;
       }
-      if (onPiece) {
-        const length =
-          c.t === "line" ? Math.hypot(p1.x - p0.x, p1.y - p0.y) : Math.abs(c.arc.r * c.arc.sweep * (t1 - t0));
-        onPiece({ curve: i, mid: m, side: plus ? 1 : -1, length, t0, t1, p0, p1, signed: plus ? v : -v });
-      }
+      record?.(i, m, plus ? 1 : -1, t0, t1, p0, p1, plus ? v : -v);
     }
   }
   if (net && uncertainty) {
@@ -857,8 +797,7 @@ export function netAreaDetail(r: NetAreaRoom, bands: readonly NetAreaBand[], adm
   if (admit && !admit(work + walkExtras, walkExtras))
     return { ok: false, gross, reason: "plan-budget", curves: original, work, edgeWork };
 
-  const covered = regionBoundary(curves, inS, { x: roomBox.minX, y: roomBox.minY }, undefined, splits, {
-    pieces,
+  const covered = boundaryIntegral(curves, inS, { x: roomBox.minX, y: roomBox.minY }, splits, pieces, {
     gross,
     roomBox,
     neighbours: grid ? undefined : probeLists(curves),

@@ -321,7 +321,7 @@ openings) and walks it from the exterior. For the studio:
 | `edges[].onto` | `"water"` when the connector opens onto an `outdoor water` surface and onto no walkable one drawn over it (a `deck` or `paving` bridge keeps it a way out): nobody walks in or out there, so its outside end is `""`, `exterior` is `false`, and it is no entrance and joins nothing. Which ground can be walked on is a property of the kind (every kind but `water`), and the topmost surface at the door decides: the last one drawn there, so a pond drawn inside a lawn is water at its door and a deck drawn over the pond is walked on. `doors[].between` still names `exterior` (the side with no room). Plan JSON's output-only `edges` leave the door out, as they do every connector that joins nothing, and `input_graph` and Plan JSON's own reachability check count it as no way in. **Present only then** |
 | `edges[].closedGround` | the closed ground the connector opens onto, when walls, fences or water shut that ground off from the street or path the storey draws, or, on a storey that draws none, when its own walls close the ground in on every side (a courtyard) ([which ground is closed off](language-reference.md#it-is-not-a-room-and-it-obstructs-nothing)). It is no way in: its outside end is `""`, `exterior` is `false`, and it is not in `entrances`. The value is the id of the ground's first `outdoor` surface (the door itself may stand at another surface of it). Where that one surface gives its name to several closed grounds, a lawn a dividing fence cuts in two, each has its own number after the id: `lawn#1`, `lawn#2`, in the order the doors and openings that open onto them are written. A courtyard is named as `--facts egress` names it: by the `outdoor` surface at the first connector into it, else `@` and that connector's id. Connectors with the same value join over that ground, so a room reached only across a closed garden is reached; connectors with different values do not. `doors[].between` still names `exterior`, and Plan JSON's output-only `edges` leave the door out. Not worked out, so absent, on a storey whose ground or walls take more work than their counted caps. **Present only then** |
 | `edges[].on` | as `doors[].on`: the stair landing the door stands on, so part of that stair lies between the door and the room. `estimatedClearWidth` is then no more than the flight's width |
-| `edges[].ambiguous` | the connector sits where three or more rooms meet, and probing one wall thickness either side of its host wall's centreline could not say which two it joins (a probe landed on a room boundary). It is listed but joins nothing, so it counts for no room's reachability. When the probe does decide, `between` is the room on each face, and lint, circulation and `suggest` all read that same pair |
+| `edges[].ambiguous` | The wall probes could not tell which two spaces the connector joins. This can happen where three or more rooms meet. On a wall at least twice as thick as the contact tolerance (400 mm or more by default), it can also happen when the opening spans two rooms on one face and its centre falls in the gap between them. The graph lists the edge but leaves it out of every route, even when one end is known. When the probes decide, lint, circulation and `suggest` all read the same pair in `between`. |
 | `rooms[].depthFromEntrance` | how many connectors you pass through from the nearest way a person arrives by (`1` = opens straight off it); `null` if you can't get there. A door onto an `outdoor balcony` is no such way for a room a door from the ground reaches; on a storey a stair or lift reaches and no door from the ground does, the rooms it lands in are `1` ([shafts](#vertical-circulation--the-building-graph-v121)) |
 | `rooms[].reachable` | can a person get to this room at all, from outside or, on such a storey, from where a shaft lands? |
 | `rooms[].bottleneckClearWidth` | the smallest estimated connector width along the widest path in the access graph. A balcony door counts only where it is the room's one way in. For obstructions along the walk, see `circulation.rooms[].bottleneckClearWidthMm` |
@@ -1902,7 +1902,23 @@ high the roof stands above the room.
   and the wing's lining does not rise above this floor. The wing's outer roof may do so, but how high the ceiling under
   it is, nobody has said. `W_ROOM_PAST_ROOF` and `W_FLOOR_UNASSIGNED` read this surface too, and say nothing about a
   stretch that stays a junction. With `--overlay headroom` the wing's ridge is drawn on over the main roof's floor to
-  where the valleys meet, as on its own storey.
+  where the valleys meet, as on its own storey. It can continue beyond a room or appear on a floor with no rooms.
+  The overlay keeps the ridge over the rooms and uses the attic's standing exterior walls to extend it.
+  The shoulders of a T leave the floor between them open. Two closed outlines sharing a wall along the
+  wing's path form one continuous floor. A closed outline strictly inside another can leave a courtyard
+  gap in the extension.
+
+  With only two straight gables, the line can extend as far as both gables run. Wall fragments on opposite
+  sides of a gap can limit the extension to the inner face of the thickest fragment on that line.
+  The overlay keeps the ridge over each room even when the room crosses a front wall or follows
+  an exterior wall along the ridge.
+
+  There is no extension if the attic has its own roof (even an outline), a curved exterior wall or a
+  sloping exterior corner. A slanting exterior wall also prevents the extension except for one straight
+  front between open gables. It must cross the ridge clear of both ends and run at least as far across
+  it as along it. When the wall reading is uncertain or exceeds its work budget, the room reading stands.
+  If an extension would hide a short end between two labels, the overlay keeps the original room strokes.
+
   On a main house 10 m × 8 m with 300 mm walls, both roofs at 45°, `eaves 1500` for the main one and `eaves 2600` for
   a wing 5 m wide, the storey `height 2600`, the attic has 24.01 m² from 2 m, 21.70 m² from 1 to 2 m and 17.70 m²
   under 1 m.
@@ -2229,7 +2245,7 @@ piece, is `<wall>#2`.
 | `rooms[].routes` | Indices into `steps` for two such routes, or one shortest route, or `[]` if there is no route. A room with two direct exits uses them as its pair. In general, neither route of a pair has to be shortest. |
 | `steps[]` | `via` indexes the connector in `nodes`, `to` indexes the destination in `nodes`, and `next` indexes the remaining route in `steps`. At the exit both `to` and `next` are `null`. |
 | `rooms[].no_route` | With no route: `"lift-only"` when a lift would lead out, else `"no-way-out"`. |
-| `not_walked[]` | What the graph leaves out, with a `reason`: `lift`; `on-one-storey` (a stair, lift or escalator drawn on one storey only); `ambiguous` (a connector touching three or more rooms); `onto-roof`; `no-ground-drawn`; `enclosure-not-read`; `onto-unwalkable-ground`; `joins-nothing`; and `stop-in-no-room` (a stair's stop that stands in no room: the stair is walked between its stops, and the stop is joined to nothing it stands on). Absent when empty. |
+| `not_walked[]` | What the graph leaves out, with a `reason`: `lift`; `on-one-storey` (a stair, lift or escalator drawn on one storey only); `ambiguous` (the wall probes could not resolve a junction or a gap between two rooms on one face of a thick wall, as in `edges[].ambiguous`); `onto-roof`; `no-ground-drawn`; `enclosure-not-read`; `onto-unwalkable-ground`; `joins-nothing`; and `stop-in-no-room` (a stair's stop that stands in no room: the stair is walked between its stops, and the stop is joined to nothing it stands on). Absent when empty. |
 
 Balconies and decks that touch are one place. It is named by the first of them in source order
 and carries that slab's kind (`balcony` or `deck`), so `to` can name another slab of the group
@@ -2642,6 +2658,7 @@ Standalone `lint()` reports `W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL` and `W_OPENIN
 when the door, window or cased opening has no host. A distant point can still have a host.
 In that case only the compiler reports the placement warning. A sketch without walls gets
 no placement warning. When combining both reports, keep the compiler's copy of each warning.
+Use `[...compile(src).diagnostics, ...lintAfterCompile(src)]` to do this in the library.
 
 Every code is documented — with cause, fix, and example — in the
 [error catalog](error-codes.md), or run `archlang explain W_SWING_OBSTRUCTED`. (In human
@@ -3046,8 +3063,25 @@ For two colliding door swings, `W_SWING_OBSTRUCTED` belongs to the **first**
 door in declaration order. For `W_LEAF_ACROSS_DOORWAY`, put the prefix on the
 door whose open leaf blocks the other doorway, whichever door was written first.
 
-The first matching warning stays in the report. Its `expectation.span` points back to the
-prefix. Strict checks and `next` skip it. Scores and evaluation still count it.
+The first matching warning stays in the report by default. Its `expectation.span` points back
+to the prefix. Strict checks and `next` skip it. Scores and evaluation still count it.
+
+For the first listed warning on a standalone element that can still take an `expect`
+prefix, `archlang lint` prints one example at the end. If the warning is intentional,
+paste the example just before the element, on the same line or the line above it,
+and replace the sample reason with your own.
+Check `archlang explain W_ROOM_TOO_SMALL` or the [error catalogue](error-codes.md)
+to see which statements can take a particular code.
+
+Add `--hide-expected` to `lint`, `validate` or `compile` to replace matched warnings with a
+count. The command still uses the full report for totals, `--strict` and the exit status.
+A stale prefix still raises `W_EXPECT_UNFULFILLED`. Only `compile --strict` runs lint
+during export.
+
+For an editor reading standard input, run `archlang validate - --json --quiet --hide-expected`.
+The `diagnostics` list omits matches. Only with this flag does `hidden_expected`
+count the omitted warnings, including zero, after any stage, code or severity filter.
+The `summary` and `next` fields stay the same.
 
 `archlang preview --review --json` keeps the warning text in `marks[].message`.
 Only a match adds `expectation` to the mark. Its `span` locates the prefix in the
@@ -3058,7 +3092,8 @@ Reasons longer than 200 UTF-16 units are cut at a character boundary and end in
 describes one mark.
 
 The review legend, the playground's Checks lists and Lint panel, and VS Code label
-the warning **Expected**. They and the terminal strip control characters, including
+the warning **Expected**. VS Code shows it as a hint with the reason and offers no
+quick fix for it. These views and the terminal strip control characters, including
 bidirectional controls, from displayed reasons. If no text remains, the label stays.
 For a custom view, request `lint(source, { includeExpectationReason: true })` and call
 `displayExpectationReason(d.expectation?.reason)` before escaping the text for the view.
@@ -3483,7 +3518,7 @@ writes one Plan JSON file per storey (`plan.L1.json`, `plan.L2.json`, …).
 | `sill` and `head` on doors and windows | the openings in `describe --json`, once any height clause is written |
 | `wall` statements | `compile -f json` (Plan JSON) `walls[]`: `id`, `category`, `points`, `thickness`, `closed`, and `height` once any height clause is written |
 | `walls from rooms` | Plan JSON keeps the statement (`walls_from_rooms`), not the walls it derives; `describe --json` `derived_walls[]` names each derived wall, for example `exterior`, or `a\|b` between two rooms (a later run adds `#2`, a split run `~2`) |
-| `stair` and `landing … winders <n>` | `describe --json` gives `verticals[]` (per storey in `levels[]`), with `winders` on each landing that has them. With `--facts stairs`, `stairs[]` adds each flight's treads and risers, the riser height where available, a winder's going on the walking line and each landing's `after_riser` and `level_mm` or `level_omitted` (§ Stairs). |
+| `stair` and `landing … winders <n>` | `describe --json` gives `verticals[]` (per storey in `levels[]`), with `winders` on each landing that has them. With `--facts stairs`, `stairs[]` adds each flight's treads and risers, the riser height where available, a winder's going on the walking line and each landing's `after_riser` and `level_mm` or `level_omitted`. For a stair arriving under a roof, see § Stairs for `under_roof` and the reasons a measurement may be omitted. |
 
 **Note on winder stairs:** Carpenters commonly follow a rule of thumb of one winder per three risers
 when designing winding stairs. This is a practical guideline, not a code default in ArchLang.

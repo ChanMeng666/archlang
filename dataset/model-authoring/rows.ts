@@ -20,7 +20,7 @@ import {
   compile,
   describe,
   diagnosticToJson,
-  lint,
+  lintAfterCompile,
   validateIntent,
 } from "../../src/index.js";
 import { CANARY, CANARY_COMMENT } from "../canary.js";
@@ -104,7 +104,7 @@ export interface RowContext {
 
 const diagsJson = (source: string): DiagnosticJson[] => [
   ...compile(source).diagnostics.map((d) => diagnosticToJson(source, d)),
-  ...lint(source).map((d) => diagnosticToJson(source, d)),
+  ...lintAfterCompile(source).map((d) => diagnosticToJson(source, d)),
 ];
 
 /** A stable projection of an intent check (the full result carries predicate objects). */
@@ -150,7 +150,7 @@ function factsOf(source: string): Record<string, unknown> {
 function stage(source: string, intent: Intent): Record<string, unknown> {
   const c = compile(source);
   const errors = c.diagnostics.filter((d) => d.severity === "error").length;
-  const lintCount = lint(source).length;
+  const lintCount = lintAfterCompile(source).length;
   const compileWarnings = c.diagnostics.filter((d) => d.severity === "warning").length;
   const valid = errors === 0 && c.svg.length > 0;
   return {

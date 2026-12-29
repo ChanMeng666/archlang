@@ -12,7 +12,7 @@
  * short of the wall it should meet leaves the two sides one face.
  *
  * Every area is measured from the shapes in closed form by the boundary integral of
- * `src/analyze/net-area.ts` ({@link regionBoundary}): wall faces with their true arcs, room
+ * `src/analyze/region-boundary.ts` ({@link regionBoundary}): wall faces with their true arcs, room
  * rings, and circle rooms as true circles. No tessellation, sampling or bounding box enters a
  * figure; a box only skips a curve that cannot meet the region.
  *
@@ -48,16 +48,8 @@ import { distPointToSegment } from "../geometry/polygon.js";
 import { roomCurveCount, roomExtent, roomRing } from "../geometry/room-ring.js";
 import type { RRoom, RWall } from "../ir.js";
 import { joinWallSet } from "../wall-join.js";
-import {
-  type BoundaryPiece,
-  boxesMeet,
-  type Curve,
-  curvesOfLoop,
-  MAX_NET_CURVES,
-  piecesBound,
-  regionBoundary,
-  roomRegion,
-} from "./net-area.js";
+import { boxesMeet, type Curve, curvesOfLoop, MAX_NET_CURVES, roomRegion } from "./net-area.js";
+import { type BoundaryPiece, piecesBound, regionBoundary } from "./region-boundary.js";
 import { maxOf, minOf } from "../many.js";
 
 /**

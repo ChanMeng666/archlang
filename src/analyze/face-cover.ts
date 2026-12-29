@@ -6,18 +6,16 @@ import type { Point } from "../ast.js";
 import type { GridBox } from "../geometry/grid-index.js";
 import { roomExtent } from "../geometry/room-ring.js";
 import {
-  type BoundaryPiece,
   boxesMeet,
   MAX_NET_CURVES,
   type NetAreaAdmit,
   netAreaPairWork,
   netAreaProbeWork,
-  pieceCount,
   type RoomRegion,
-  regionBoundary,
   roomRegion,
   splitCurves,
 } from "./net-area.js";
+import { type BoundaryPiece, pieceCount, regionBoundary } from "./region-boundary.js";
 import type { WallFace, WallFaces, FaceRoom, FaceCover, FacePiece } from "./wall-faces.js";
 
 // The actual face, its storey's other faces, and what covered them. Keep references only.

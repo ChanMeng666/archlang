@@ -3,7 +3,7 @@
  * deploy. The law: whichever version answers a page, and whichever other version live beside it
  * answers the files that page reaches, no request is a 404. The control shows a one-step deploy breaks it.
  */
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -219,6 +219,25 @@ describe("settle", () => {
     expect(await settle(args(), { ...times, ...c, fetchImpl })).toMatchObject({ settled: false });
     expect(c.now()).toBe(60_000);
   });
+
+  it("keeps the playground's status-only verdict and single summary on success or timeout", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      for (const status of [200, 404]) {
+        const fetchImpl = async () => new Response("", { status, headers: { "content-type": "text/html" } });
+        const result = await main(["settle", "--base", BASE, "--dist", args().dist], { ...clock(), fetchImpl });
+        expect(result).toBe(0);
+      }
+      expect(log.mock.calls).toEqual([
+        ["settled: 2 scripts of the new build, 0 polls with a miss"],
+        [
+          "::warning::the bridge did not settle (at most 120 s; 2 scripts of the new build, 40 polls with a miss); deploying anyway.",
+        ],
+      ]);
+    } finally {
+      log.mockRestore();
+    }
+  });
 });
 
 describe("settle without a script to ask for", () => {
@@ -375,6 +394,158 @@ describe("docs bridge (RM9.444)", () => {
   const args = () => ({ base: "https://docs.example", dist: scratch(next), out: join(scratch({}), "bridge") });
   beforeEach(() => void vi.spyOn(console, "log").mockImplementation(() => {}));
   afterEach(() => void vi.restoreAllMocks());
+  const lines = () => vi.mocked(console.log).mock.calls.map(([line]) => String(line));
+
+  it.each([
+    { pattern: "persistent", distinct: 1, failures: 17 },
+    { pattern: "rotating", distinct: 17, failures: 1 },
+  ])(
+    "identifies a $pattern HTML fallback despite a partial last poll (RM9.698)",
+    async ({ pattern, distinct, failures }) => {
+      // 239 files in 30 batches at 130 ms each, then 3 s between polls. Both
+      // scenarios end with the same file and identical counts for every poll.
+      const files = { ...next };
+      for (let i = 0; i < 228; i++) {
+        const name = `extra-${i}.abcdefgh.js`;
+        files[`assets/${name}`] = "0";
+        files["assets/lazy.CppkvRv5.js"] += `;import("./${name}")`;
+      }
+      const c = clock();
+      let reads = 0;
+      let fallbacks = 0;
+      const serve = docsServer(files);
+      const fetchImpl = async (url: string) => {
+        const poll = Math.floor(reads / 239);
+        if ((reads++ % 239) % 8 === 0) await c.wait(130);
+        const index = pattern === "persistent" ? 227 : 211 + (poll % 17);
+        if (!url.endsWith(`/extra-${index}.abcdefgh.js`)) return serve(url);
+        fallbacks++;
+        return new Response("<html>fallback</html>", { headers: { "content-type": "text/html" } });
+      };
+      await expect(docsBridge.main(["settle", BASE, scratch(files)], { ...c, fetchImpl })).rejects.toThrow(
+        "keeping the bridge live",
+      );
+      expect(reads).toBe(17 * 239 + 168);
+      expect(fallbacks).toBe(17);
+      expect(lines()).toEqual([
+        ...Array.from({ length: 17 }, (_, i) => `docs bridge: poll ${i + 1}: 1 missing, checked 239/239 in 3900 ms`),
+        "docs bridge: poll 18: 0 missing, checked 168/239 in 2730 ms",
+        "docs bridge: 239 new build assets, 17 polls with a miss",
+        `docs bridge: timeout, 1 missing at last check, 0 never checked, distinct files with misses: ${distinct}`,
+        `docs bridge: /assets/extra-227.abcdefgh.js: HTTP 200, content-type text/html (wrong content type), failed reads: ${failures}`,
+      ]);
+    },
+    30_000,
+  );
+
+  it("bounds poll lines, file samples and header text without truncating the counts", async () => {
+    const a = args();
+    const type = "text/plain; ##[warning]" + "x".repeat(60_000);
+    const fetchImpl = async () => new Response("missing", { status: 404, headers: { "content-type": type } });
+    await expect(
+      docsBridge.main(["settle", a.base, a.dist], { ...clock(), fetchImpl, pollMs: 1, capMs: 42 }),
+    ).rejects.toThrow("did not settle");
+    const log = lines();
+    expect(log).toHaveLength(40 + 2 + 10);
+    expect(log[39]).toBe("docs bridge: poll 40: 11 missing, checked 11/11 in 0 ms");
+    expect(log[40]).toBe("docs bridge: 11 new build assets, 42 polls with a miss");
+    expect(log[41]).toBe(
+      "docs bridge: timeout, 11 missing at last check, 0 never checked, distinct files with misses: 11",
+    );
+    expect(new Set(log.slice(42)).size).toBe(10);
+    for (const line of log.slice(42)) expect(line).toContain("HTTP 404, content-type text/plain; ??[warning]");
+    expect(log.join("\n")).not.toContain("##[");
+    expect(Buffer.byteLength(log.join("\n"))).toBeLessThan(6_000);
+  });
+
+  it("reports only the latest failures, including redirects, empty bodies and interrupted reads", async () => {
+    const a = args();
+    const c = clock();
+    const fetchImpl = async (url: string, { redirect }: RequestInit) => {
+      if (!c.now()) return new Response(null, { status: 503 });
+      if (url.endsWith(".css")) return new Response(" ", { headers: { "content-type": "text/css" } });
+      if (url.includes("/%40") && redirect === "manual") return new Response(null, { status: 307 });
+      if (url.endsWith(".woff")) throw new Error("private details");
+      if (url.endsWith("/lazy.CppkvRv5.js")) {
+        const res = new Response("0", { headers: { "content-type": "application/javascript" } });
+        await res.text(); // A second read rejects even though the headers arrived.
+        return res;
+      }
+      return docsServer(next)(url);
+    };
+    await expect(docsBridge.main(["settle", a.base, a.dist], { ...c, fetchImpl, capMs: 6_000 })).rejects.toThrow(
+      "did not settle",
+    );
+    expect(lines()).toEqual([
+      "docs bridge: poll 1: 11 missing, checked 11/11 in 0 ms",
+      "docs bridge: poll 2: 4 missing, checked 11/11 in 0 ms",
+      "docs bridge: 11 new build assets, 2 polls with a miss",
+      "docs bridge: timeout, 4 missing at last check, 0 never checked, distinct files with misses: 11",
+      "docs bridge: /assets/style.CppkvRv5.css: HTTP 200, content-type text/css (empty body), failed reads: 2",
+      "docs bridge: /assets/@localSearchIndexroot.CppkvRv5.js: HTTP 307, content-type (none) (expected 200), failed reads: 2",
+      "docs bridge: /assets/fallback.CppkvRv5.woff: HTTP n/a, content-type (none) (fetch failed), failed reads: 2",
+      "docs bridge: /assets/lazy.CppkvRv5.js: HTTP 200, content-type application/javascript (body read failed), failed reads: 2",
+    ]);
+  });
+
+  it("separates misses in a partial first poll from assets never checked", async () => {
+    const a = args();
+    const c = clock();
+    const fetchImpl = async (url: string) => {
+      if (!url.endsWith("/app.CppkvRv5.js")) return docsServer(next)(url);
+      await c.wait(120_000);
+      return new Response(null, { status: 404 });
+    };
+    await expect(docsBridge.main(["settle", a.base, a.dist], { ...c, fetchImpl })).rejects.toThrow("did not settle");
+    expect(lines()).toContain("docs bridge: poll 1: 1 missing, checked 8/11 in 120000 ms");
+    expect(lines()).toContain("docs bridge: 11 new build assets, 1 polls with a miss");
+    expect(lines()).toContain(
+      "docs bridge: timeout, 1 missing at last check, 3 never checked, distinct files with misses: 1",
+    );
+    expect(lines()).toContain(
+      "docs bridge: /assets/app.CppkvRv5.js: HTTP 404, content-type (none) (expected 200), failed reads: 1",
+    );
+  });
+
+  it("samples the last failures of up to ten recovered files if the quiet period runs out", async () => {
+    const a = args();
+    const c = clock();
+    const fetchImpl = (url: string) => {
+      if (c.now() === 0) return new Response(null, { status: 503 });
+      if (c.now() === 3_000 && url.endsWith(".css"))
+        return new Response("fallback", { headers: { "content-type": "text/html" } });
+      return docsServer(next)(url);
+    };
+    await expect(docsBridge.main(["settle", a.base, a.dist], { ...c, fetchImpl, capMs: 9_000 })).rejects.toThrow(
+      "keeping the bridge live",
+    );
+    expect(lines().slice(3, 5)).toEqual([
+      "docs bridge: 11 new build assets, 2 polls with a miss",
+      "docs bridge: timeout, 0 missing at last check, 0 never checked, distinct files with misses: 11",
+    ]);
+    const sample = lines().slice(5);
+    expect(sample).toHaveLength(10);
+    expect(new Set(sample).size).toBe(10);
+    expect(sample).toContain(
+      "docs bridge: recovered, last failure for /assets/style.CppkvRv5.css: HTTP 200, content-type text/html (wrong content type), failed reads: 2",
+    );
+    expect(sample).toContain(
+      "docs bridge: recovered, last failure for /assets/app.CppkvRv5.js: HTTP 503, content-type (none) (expected 200), failed reads: 1",
+    );
+  });
+
+  it("clears a recovered miss and still waits for a full quiet period", async () => {
+    const a = args();
+    const c = clock();
+    const fetchImpl = (url: string) =>
+      !c.now() && url.endsWith(".css") ? new Response(null, { status: 404 }) : docsServer(next)(url);
+    await docsBridge.main(["settle", a.base, a.dist], { ...c, fetchImpl });
+    expect(c.now()).toBe(48_000);
+    expect(lines()).toHaveLength(18);
+    expect(lines()[0]).toBe("docs bridge: poll 1: 1 missing, checked 11/11 in 0 ms");
+    expect(lines()[16]).toBe("docs bridge: poll 17: 0 missing, checked 11/11 in 0 ms");
+    expect(lines()[17]).toBe("docs bridge: 11 new build assets, 1 polls with a miss");
+  });
 
   it("replays the old page then the new page across both uploads on a local HTTP server", async () => {
     let serving: Files = live;
@@ -535,6 +706,10 @@ describe("docs bridge (RM9.444)", () => {
       await expect(docsBridge.main(["settle", a.base, a.dist], { ...c, fetchImpl })).rejects.toThrow("did not settle");
       expect(c.now()).toBe(120_000);
       expect(fetchImpl).toHaveBeenCalledTimes(11 + reads);
+      expect(lines()).toContain(`docs bridge: poll 2: 0 missing, checked ${reads}/11 in 117000 ms`);
+      expect(lines()).toContain(
+        "docs bridge: timeout, 0 missing at last check, 0 never checked, distinct files with misses: 0",
+      );
     },
     30_000,
   );
@@ -652,6 +827,173 @@ describe("docs bridge (RM9.444)", () => {
 
 describe("the deploy workflow", () => {
   const docsSmoke = `smoke.mjs --site ${matrix("name")}`;
+  const mcpSteps = yml.slice(yml.indexOf("\n  deploy-mcp:")).split(/\n(?= {6}- )/);
+  const upload = mcpSteps.findIndex((step) => step.includes("id: deploy\n"));
+  const guard = mcpSteps[upload - 1]!;
+  const diff = mcpSteps.find((step) => step.includes("id: changed\n"))!;
+  it("checks the authorized SHA before uploading MCP and smokes only a successful upload", () => {
+    expect(guard).toContain("id: current\n        if: steps.changed.outputs.run == 'true'");
+    expect(guard).toContain(`CANDIDATE: \${{ needs.authorize.outputs.sha }}`);
+    expect(guard).not.toContain("continue-on-error");
+    const condition = "if: steps.changed.outputs.run == 'true' && steps.current.outputs.run == 'true'";
+    expect(mcpSteps[upload]).toContain("wrangler deploy");
+    expect(mcpSteps[upload]).toContain(condition);
+    expect(mcpSteps[upload + 1]).toContain("smoke.mjs --site mcp");
+    expect(mcpSteps[upload + 1]).toContain(`${condition} && steps.deploy.outcome == 'success'`);
+    expect(diff).not.toContain(": deploying");
+  });
+
+  const hasTools = ["bash", "jq"].every((tool) => spawnSync(tool, ["--version"]).status === 0);
+  describe.skipIf(!hasTools && !process.env.CI)("MCP upload order", { timeout: 15_000 }, () => {
+    const script = (step: string) => step.split("run: |")[1]!.replace(/^ {10}/gm, "");
+    const at = (seconds: number) => `2026-12-28T00:00:${seconds}Z`;
+    const job = (sha: string, seconds = 30, conclusion = "success") => ({
+      name: "Deploy mcp (scripted Worker)",
+      conclusion: "success",
+      steps: [{ name: `Deploy MCP at ${sha}`, conclusion, completed_at: at(seconds) }],
+    });
+    const jobs = (entries: object[]) => JSON.stringify({ total_count: entries.length, jobs: entries });
+    const fixture = () => {
+      const dir = scratch({});
+      const git = (...args: string[]) =>
+        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
+          cwd: dir,
+          encoding: "utf8",
+        }).trim();
+      const commit = (name: string) => {
+        writeFileSync(join(dir, "package.json"), JSON.stringify({ name }));
+        git("add", "package.json");
+        git("commit", "-qm", name);
+        return git("rev-parse", "HEAD");
+      };
+      git("init", "-q", "-b", "main");
+      const first = commit("first");
+      const next = commit("next");
+      const tip = commit("main moved again");
+      git("switch", "-q", "--detach", first);
+      const fork = commit("other line");
+      const check = (
+        candidate: string,
+        recent: object[],
+        expected: "run=true" | "run=false" | "error",
+        { earlier = [] as object[], retry = false, requested = false, fail = "", extraRuns = 0 } = {},
+      ) => {
+        const ids = [3, 2, 1, ...Array.from({ length: extraRuns }, (_, i) => i + 4)];
+        const runs = ids.map((id) => ({
+          id,
+          head_sha: tip,
+          updated_at: at(id <= 3 ? 40 + id : 44 - id),
+          run_attempt: id === 3 && retry ? 2 : 1,
+          conclusion: id === 3 ? null : "success",
+        }));
+        writeFileSync(join(dir, "build"), "");
+        writeFileSync(join(dir, "lookups"), "");
+        writeFileSync(join(dir, "out"), "");
+        writeFileSync(join(dir, "summary"), "");
+        const result = spawnSync("bash", ["-s"], {
+          cwd: dir,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            REPO: "owner/project",
+            EVENT: requested ? "repository_dispatch" : "workflow_run",
+            GITHUB_RUN_ID: "3",
+            GITHUB_RUN_ATTEMPT: retry ? "2" : "1",
+            GITHUB_OUTPUT: "out",
+            GITHUB_STEP_SUMMARY: "summary",
+            CANDIDATE: candidate,
+            AFTER: candidate,
+            RUNS: JSON.stringify([{ total_count: runs.length, workflow_runs: runs }]),
+            CURRENT: jobs(retry ? [job(candidate, 15)] : []),
+            RECENT: jobs(recent),
+            EARLIER: jobs(earlier),
+            FAIL_API: fail,
+          },
+          // Even an API failure with parseable stdout must fail the final guard.
+          input: `${process.platform === "win32" ? 'jq() { command jq -b "$@"; }' : ""}
+          gh() {
+            if [[ "$2" == *"jobs?filter=all"* ]]; then echo "$2" >> lookups; fi
+            case "$2" in
+              "repos/owner/project/actions/workflows/deploy.yml/runs?branch=main&created="*)
+                [ "$3 $4" = "--paginate --slurp" ] || return 1
+                echo "$RUNS"
+                [ "$FAIL_API" != runs ] ;;
+              "repos/owner/project/actions/runs/2/jobs") echo "$RECENT" ;;
+              "repos/owner/project/actions/runs/1/jobs") echo "$EARLIER" ;;
+              "repos/owner/project/actions/runs/3/jobs?filter=all&per_page=100") echo "$CURRENT" ;;
+              "repos/owner/project/actions/runs/2/jobs?filter=all&per_page=100")
+                echo "$RECENT"
+                [ "$FAIL_API" != jobs ] ;;
+              "repos/owner/project/actions/runs/"*"/jobs?filter=all&per_page=100") echo "$EARLIER" ;;
+              *) return 1 ;;
+            esac
+          }
+          (
+            export GITHUB_OUTPUT=build
+            ${script(diff)}
+          ) || exit 1
+          ${script(guard)}`,
+        });
+        expect(readFileSync(join(dir, "build"), "utf8").trim()).toBe("run=true");
+        if (expected === "error") expect(result.status).toBeGreaterThan(0);
+        else expect(result.status, result.stderr).toBe(0);
+        expect(readFileSync(join(dir, "out"), "utf8").trim()).toBe(expected === "error" ? "" : expected);
+        const summary = readFileSync(join(dir, "summary"), "utf8").trim();
+        if (expected === "run=false") {
+          expect(result.stdout).toContain(`::warning::MCP commit ${candidate} was not uploaded.`);
+          expect(summary).toContain(`MCP commit ${candidate} was not uploaded.`);
+          expect(result.stdout).toContain(`::warning::${summary}`);
+        } else expect(summary).toBe("");
+        const lookups = readFileSync(join(dir, "lookups"), "utf8").trim().split("\n").filter(Boolean);
+        return { log: result.stdout, summary, lookups };
+      };
+      return { first, next, tip, fork, check };
+    };
+
+    it("compares against the upload, even when main has moved past both commits", () => {
+      const { first, next, fork, check } = fixture();
+      check(next, [job(first)], "run=true");
+      check(next, [job(fork)], "run=true");
+      expect(check(first, [job(next)], "run=false").summary).toContain(`${next} remains live`);
+    });
+
+    it("checks retries and requested redeploys even though both bypass the bundle diff", () => {
+      const { first, next, check } = fixture();
+      expect(check(next, [job(next)], "run=true").log).toContain("same commit requested again");
+      expect(check(next, [], "run=true", { retry: true }).log).toContain(`Repeating MCP upload of ${next}`);
+      check(first, [job(next)], "run=false", { retry: true });
+      check(first, [job(next)], "run=false", { requested: true });
+      check(next, [job(next)], "run=true", { requested: true });
+    });
+
+    it("uses upload completion across attempts, ignoring a later workflow update, skip or failure", () => {
+      const { first, next, tip, check } = fixture();
+      const recent = [job(first, 10), job(first, 35, "skipped"), job(first, 40, "failure")];
+      // The upload succeeded, then smoke failed. A later site-only retry did not replace it.
+      const earlier = [{ ...job(tip, 20), conclusion: "failure" }];
+      expect(check(next, recent, "run=false", { earlier }).summary).toContain(`${tip} remains live`);
+      check(next, [job(tip, 10), job(first, 25)], "run=true", { earlier: [job(tip, 20)] });
+    });
+
+    it("declines to infer the last upload if an eleventh run could still contain it", () => {
+      const { first, next, check } = fixture();
+      // The eleventh run was updated at second 32. Only a later upload can rule it out.
+      const uncertain = check(first, [job(next, 32)], "run=true", { extraRuns: 9 });
+      expect(uncertain.log).toContain("upload unknown");
+      expect(uncertain.lookups).toHaveLength(10);
+      expect(check(first, [job(next, 33)], "run=false", { extraRuns: 9 }).lookups).toHaveLength(10);
+    });
+
+    it("explains unknown history, but fails on API and comparison errors", () => {
+      const { first, next, check } = fixture();
+      expect(check(first, [], "run=true").log).toContain("Last successful MCP upload unknown");
+      expect(check(first, [job(next), job(first)], "run=true").log).toContain("upload unknown");
+      check(first, [], "error", { fail: "runs" });
+      check(first, [], "error", { fail: "jobs" });
+      expect(check(first, [job("a".repeat(40))], "error").log).toContain("::error::Could not compare");
+    });
+  });
+
   it("gates both docs uploads and runs the original smoke before verifying final arrival", () => {
     const steps = [
       "docs-bridge.mjs prepare",

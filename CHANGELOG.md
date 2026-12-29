@@ -7,25 +7,115 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The intent guide shows how the bounded search can miss a better room assignment and
+  report fewer satisfied checks than version 1.82.0 for the same failing brief.
+
+### Added
+
+- `archlang lint` shows one `expect` example for the first listed warning whose element
+  can still take that prefix. You can paste it directly before the element, even on the same line.
+  `archlang explain` and the error catalogue show which elements accept each code.
+- Use `--hide-expected` with `lint`, `validate` or `compile` to replace matched warnings
+  with a count. With `--json` the count is in `hidden_expected`. Totals, strict checks
+  and exit codes stay the same.
+
+### Fixed
+
+- In the repository only: the docs bridge logs missing asset counts and reports up to ten
+  files with HTTP status and content type on timeout. The hosted MCP job skips an upload
+  if the authorized commit is a strict ancestor of the last known successful MCP upload.
+- Doors, windows and cased openings on thick walls now reach rooms drawn to the wall face.
+  A 720 mm exterior wall could leave an entrance out of the access graph and make a room
+  with a window appear windowless (#2608).
+- In the repository only: the escaping tests scale their timeouts with the number of random inputs.
+  Long coverage tests run in batches or yield between inputs. The gate's real Vitest test now
+  reports a missing local runner and the install command before it creates a temporary repository.
+- `finish` keeps tabs after `{` and spaces before `}` even on a one-line plan.
+  On CR-only files, a `#` comment no longer hides the next column when finishing
+  a plan or hides a shared wall when checking a proposed door. A title can
+  copy a name containing an escaped CR. The `while` rewrite in `fix`,
+  `fix --refactor extract-let` and `reroll` also use local line endings.
+- `fmt` and `repair -o <file>` used to convert CRLF to LF. They now keep CRLF
+  and CR, with best-effort preservation for mixed LF and CRLF. The CLI and
+  MCP `fmt` previews and hashes use the same endings as `fmt --write`.
+  For CR-only input with a literal CR inside quoted text, `fmt` on stdout,
+  `fmt --json` and MCP `fmt` now refuse to format instead of printing with LF.
+  The library adds `formatChecked(source, { preserveLineEndings: true })`
+  and `FormatResult.lineEndingConflict`. The default reprint still uses LF.
+- PDF labels, dimensions and title blocks now collapse repeated spaces and omit leading
+  and trailing spaces on each line, matching SVG and PNG.
+- The language reference now shows that a 1001.05 mm opening prints as `100.11` cm on a size tag.
+- With `--overlay headroom`, the attic ridge now shows along a room edge on either side of the ridge.
+  Two rooms sharing that edge still draw it once.
+- The same overlay can now show a wing's ridge beyond the attic rooms, even on a floor with no rooms.
+  It stays continuous through a T-shaped floor and across the shared wall of two adjoining outlines.
+  The attic walls limit the extension without shortening the ridge over a room.
+
+### Added
+
+- In the playground, put the caret on a `wall` statement to highlight its full run or on
+  `walls from rooms` to highlight the walls it produces on this storey. Click a wall to
+  find its statement in **Source**, including inside a dashed demolition outline. At a
+  crossing the first local wall on the clicked layer in drawing order wins.
+- The install guide links to the source for the playground and both MCP servers. It explains
+  when sharing a plan sends it to a server.
+
+### Fixed
+
+- When a door, window or opening moves from a demolished wall to a standing wall,
+  `archlang lint` no longer suggests a second `expect` on it or on the wall that takes it.
+- For a loop of open exterior walls, `E_ROOF_AMBIGUOUS` now tells you to add missing
+  wall ids before listing them on the roof. The compiler skips suggestions that would
+  spend the steps needed to report the roof error.
+- `dims auto walls` now includes the corner wall's thickness when the facade ends
+  short of that wall's centreline but still reaches its inner face (#2607).
+
+### Added
+
+- In the repository only: a geometry helper finds a room from a point between
+  straight, axis-aligned walls and checks its outline against the enclosed floor.
+
+### Fixed
+
+- `W_ROOM_NOT_ENCLOSED` now counts only the parts of a straight bathroom or WC edge
+  inside a curved wall. A shallow arc can cover the whole edge. A thick wall counts
+  at its inside face, including at a joined corner or on a concentric curve.
+  A sloping return covers only as far as its face reaches the room edge.
+  Gaps on either side of an extra vertex on a straight edge now add up, so two
+  250 mm gaps there give a warning of about 500 mm.
+
 ### Fixed
 
 - At a cased opening in a straight, axis-aligned wall, the `clearances` fact and the walk now
   limit the width to the longest span left by columns in the opening or within 1 mm of either face.
 
-- `W_SEAT_DRAWN_TWICE` withholds a deletion that could give a later chair the id of a column.
+- `W_SEAT_DRAWN_TWICE` withholds a deletion that could give a later chair the id of a column
+  or of an `open` clause in `walls from rooms`.
 
 - Standalone `lint()` and `archlang lint` now report a window or cased opening with no host
-  when the compiler warns that it is off the wall.
+  when the compiler warns that it is off the wall. If your code joins `compile()` diagnostics
+  with `lint()`, keep only the compiler's copy for windows and cased openings as for doors.
 
 - Where the slab above a garage door's open panel leaves no clear height, `describe()` now
   reports `headroom_omitted: "no-height"` for `lift` instead of measuring to the storey height.
 
+- Measurements of shared and unassigned floor can now shorten their probes to
+  distinguish nearby edges. When too many crossings prevent that extra scan,
+  the unassigned floor check keeps its fixed probe. Net perimeter and wall face
+  lengths still use the drawing's snap distance.
+
+### Changed
+
 - On a wall drawn by points, `retaining left|right` may precede or follow `status`.
   `fmt` continues to put `status` first and the parser reports duplicate clauses.
 
-- Very narrow floor strips can contribute both long sides to the net perimeter. Measurements
-  of shared and unassigned floor also keep nearby edges distinct and shorten their probes
-  when another edge is close. The drawing's snap distance is unchanged.
+### Added
+
+- The library exports `lintAfterCompile()`. Use it alongside `compile()` to get lint
+  findings without repeating the compiler's off-wall warnings for doors, windows
+  and cased openings.
 
 ## [1.83.0] - 2026-12-28
 

@@ -560,7 +560,16 @@ describe("the CLI", () => {
 describe("the report over the corpus", () => {
   const world = makeNodeWorld("examples");
   const EXAMPLES = exampleNames();
-  const report = (name: string) => planToJson(readFileSync(`examples/${name}`, "utf8"), { world });
+  // The document and its dropped clauses are two readings of the same projection.
+  const reports = new Map<string, ReturnType<typeof planToJson>>();
+  const report = (name: string) => {
+    let result = reports.get(name);
+    if (!result) {
+      result = planToJson(readFileSync(`examples/${name}`, "utf8"), { world });
+      reports.set(name, result);
+    }
+    return result;
+  };
 
   it("names exactly the three drum openings that move onto straight walls in library.arch", () => {
     expect(report("library.arch").dropped?.filter((r) => r.clause === "opening host")).toEqual([
@@ -568,11 +577,9 @@ describe("the report over the corpus", () => {
     ]);
   });
 
-  it("the report leaves the document alone: `dropped` is not in it", () => {
-    for (const name of EXAMPLES) {
-      const r = report(name);
-      for (const doc of [r.json, ...(r.pages ?? []).map((p) => p.json)]) expect(doc).not.toHaveProperty("dropped");
-    }
+  it.each(EXAMPLES)("keeps `dropped` out of every document in %s", (name) => {
+    const r = report(name);
+    for (const doc of [r.json, ...(r.pages ?? []).map((p) => p.json)]) expect(doc).not.toHaveProperty("dropped");
   });
 
   /**

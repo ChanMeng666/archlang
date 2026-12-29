@@ -24,6 +24,9 @@ Search for "ArchLang" in the editor's Extensions view to find the same one.
 - Underlines each mistake as you type and lists it in the Problems panel, with any help that
   comes with it. Errors and warnings found while reading the plan show at once; the warnings from
   ArchLang's checks of the whole plan (`archlang lint`) show once the plan has no errors.
+- For a deliberate exception, put [`expect W_ROOM_TOO_SMALL reason "Meter cupboard"`](/analysis#expected-warnings)
+  before the small room. A match becomes an **Expected** hint with no quick fix.
+  The Problems panel omits hints, so hover over the dots in the editor to read the reason.
 - Applies a mistake's suggested fix as a quick fix.
 - Explains the word under the cursor, and suggests words as you type.
 - Formats the file the way `archlang fmt` does.

@@ -23,7 +23,7 @@
  *   caller passes a waste percentage. Never a default.
  *
  * Exact or omitted, as net area is (ADR 0027 §2): the outline is measured by the boundary walk of
- * `net-area.ts` ({@link regionBoundary}), every crossing in closed form, no sampling and no bounding
+ * `region-boundary.ts` ({@link regionBoundary}), every crossing in closed form, no sampling and no bounding
  * box in a figure. Past {@link MAX_FACE_CURVES} band edges, or {@link MAX_NET_PROBE_WORK} counted
  * probe work, a storey's face lengths are omitted with a reason; a room's net perimeter past the
  * per-room caps is omitted (its key absent). Both are charged to the storey's net-area total
@@ -43,7 +43,6 @@ import { fmt0, roundArea } from "../num-format.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands, withNetAreaBudget } from "./net-area-memo.js";
 import { meteredRoomFigure, storeyFigureAdmit } from "./net-area-figures.js";
 import {
-  type BoundaryPiece,
   boxesMeet,
   type Curve,
   curvesOfLoop,
@@ -53,11 +52,10 @@ import {
   type NetAreaBand,
   netAreaPairWork,
   netAreaProbeWork,
-  pieceCount,
-  regionBoundary,
   roomRegion,
   splitCurves,
 } from "./net-area.js";
+import { type BoundaryPiece, pieceCount, regionBoundary } from "./region-boundary.js";
 
 /**
  * The most band edges one storey's wall outline may read. The split is quadratic in them; past
@@ -188,8 +186,7 @@ export function wallFaceLengths(
   const work = netAreaProbeWork(pieceCount(splits), probe, 0);
   if (work > MAX_NET_PROBE_WORK) return { ok: false, reason: "too-much-work" };
   if (admit && !admit(work)) return { ok: false, reason: "plan-budget" };
-  let refused = false;
-  const area = regionBoundary(
+  regionBoundary(
     curves,
     (p) => inBands(bands, p),
     { x: 0, y: 0 },
@@ -197,13 +194,8 @@ export function wallFaceLengths(
       byWall[owner[piece.curve]!]! += piece.length;
     },
     splits,
-    (visits) => {
-      if (work + visits > MAX_NET_PROBE_WORK) return false;
-      refused = !!admit && !admit(visits);
-      return !refused;
-    },
+    "drawing",
   );
-  if (!Number.isFinite(area)) return { ok: false, reason: refused ? "plan-budget" : "too-much-work" };
   return { ok: true, byWall };
 }
 
@@ -240,7 +232,7 @@ export function roomNetPerimeter(
   if (admit && !admit(work)) return undefined;
   if (visit && admit && !admit(pieceCount(splits))) return undefined;
   let len = 0;
-  const area = regionBoundary(
+  regionBoundary(
     curves,
     (p) => region.inside(p) && !inBands(near, p),
     { x: region.box.minX, y: region.box.minY },
@@ -249,9 +241,9 @@ export function roomNetPerimeter(
       visit?.(piece, curves[piece.curve]!);
     },
     splits,
-    (visits) => work + visits <= MAX_NET_PROBE_WORK && (!admit || admit(visits)),
+    "drawing",
   );
-  return Number.isFinite(area) && Number.isFinite(len) ? len : undefined;
+  return Number.isFinite(len) ? len : undefined;
 }
 
 /**
