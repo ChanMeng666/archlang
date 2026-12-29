@@ -1,8 +1,22 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { describe } from "@chanmeng666/archlang";
+// Read the built public entry directly, keeping this standalone audit out of the package consumer inventory.
+import { describe } from "../dist/index.js";
 import { adaptPlan, buildMesh, drawView } from "../packages/archlang-3d/src/index.ts";
-import { bounds, hits, measure, round, span, vertices, vertical, volume } from "./mesh.mjs";
+import { bounds, hits, inspect, measure, round, span, vertices, vertical, volume } from "./mesh.mjs";
+
+// Calibrate polarity, orientation consistency and the zero-area check on a 1 mm tetrahedron.
+// These are local arrays only, never plans and never included in corpus totals.
+function calibrate() {
+  const positions = [0, 0, 0, 1000, 0, 0, 0, 1000, 0, 0, 0, 1000];
+  const indices = [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3];
+  const good = inspect({ positions, indices });
+  assert.deepEqual(good, { triangles: 4, flat: 0, badEdges: 0, nonpositive: 0, volume: 1 / 6 });
+  assert.equal(inspect({ positions, indices: [...indices].reverse() }).nonpositive, 1);
+  assert.equal(inspect({ positions, indices: [0, 1, 2, ...indices.slice(3)] }).badEdges, 3);
+  assert.equal(inspect({ positions, indices: [0, 1, 1] }).flat, 1);
+}
+calibrate();
 
 const read = (name) => readFileSync(new URL(name + ".arch", import.meta.url), "utf8");
 const seed = 39;
@@ -534,13 +548,19 @@ for (const [kind, form] of Object.entries(forms)) {
           scale = Number(svg.match(/data-scale="1:(\d+)"/)[1]);
         const floorY = Number(poche(svg)[0].split(" ")[1].split("H")[0]);
         // The highest drawn cut point is the ridge (mono-pitch peaks at its far overhang).
-        const screenY = poche(svg).flatMap((path) =>
-          [...path.matchAll(/(?:V| )([\d.]+)(?=[MLHV ]|$)/g)].map((m) => Number(m[1])),
-        );
+        const screenY = poche(svg).flatMap((path) => {
+          // The section's absolute M/L commands can carry multiple x,y pairs.
+          const ys = [];
+          for (const [, command, coords] of path.matchAll(/([MLHV])([0-9. -]+)/g)) {
+            const values = coords.trim().split(/\s+/).map(Number);
+            if (command === "V") ys.push(...values);
+            if (command === "L" || command === "M") ys.push(...values.filter((_, k) => k % 2 === 1));
+          }
+          return ys;
+        });
         if (kind !== "mono") {
           const ridge = 2800 + 2100 * tan(a);
-          const y = floorY - ridge / scale;
-          assert(screenY.some((z) => Math.abs(z - y) < 0.003));
+          near((floorY - Math.min(...screenY)) * scale, ridge, 0.15);
         }
       }
     });

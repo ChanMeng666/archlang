@@ -14,20 +14,42 @@ node --import tsx report/run.mjs --list
 node --import tsx report/run.mjs --source joint-46
 ```
 
-The runner prints observed values, including known failures. It reads the core build
-and the package source at this revision. Lengths are mm and volumes mm³.
+The [runner](report/run.mjs) prints observed values, including known failures.
+It reads the public core entry `dist/index.js` and the 3D package source at
+this revision. Use `--source NAME` to print any plan, including generated ones. Lengths are mm and volumes mm³.
 [Independent checker](report/mesh.mjs) reads only positions and indices.
 It tests every indexed face for an exact zero cross product, requires two opposite
 uses per geometric edge within each shell and sums signed tetrahedral volumes per
 edge-connected component with BigInt. Consistent winding plus a positive sum
 indicates outward normals for an embedded closed component. This cannot rule out
 self-intersections or overlaps between separate solids. Those need separate probes.
-So far 8,025 shells, 368,862 triangles, no failures in these three checks.
+All 8,025 shells and 368,862 triangles passed the three checks. The script
+first checks a tetrahedron of known volume, then verifies that reversing its
+winding, flipping a single face or collapsing a face triggers the expected test.
+Section readings use `drawView` directly on the source. Its output shares
+geometry with the mesh, so the independent references are the dimensions,
+ray tests and hand calculations.
+
+| Priority | Finding | Affected plans | Shortest command after `node --import tsx report/run.mjs` |
+| --- | --- | ---: | --- |
+| P2 | S1 · lost floor openings | 2 | `wells-ab` |
+| P2 | W2 · window disappears | 1 | `head-2801` |
+| P2 | W3 · duplicated corner solids | 4 | `corner` |
+| P3 | W1 · frame crosses curved wall faces | 1 | `arc` |
+| P3 | F1 · bed leg inside finish | 1 | `lift-2999` |
+
+P2 means missing or duplicated building geometry. P3 covers local detail
+errors. Frequencies reflect these targeted cases, without a population estimate.
+The full run printed this summary.
+
+```json
+{"seed":39,"plans":195,"affected":9,"shells":8025,"triangles":368862,"flat":0,"badEdges":0,"nonpositive":0}
+```
 
 ## Deduplication
 
 Compared against [cards.md](docs/plans/product-roadmap/cards.md) at the base,
-including completed cards. Group shared causes and rank by impact.
+including completed cards. Each cause is counted once, with all variants grouped.
 W1 is new. RM9.644 addresses short window rails in the vertical direction
 (see the package changelog), RM9.666 concerns openings across wall segments
 and RM9.747 concerns section strokes. None covers radial frame depth.
@@ -108,7 +130,7 @@ All four give the same values. The first ray is at (6001,−1).
 corner pair ["b","a"] wall [[0,850],[2000,3000],[0,850],[2000,3000]] volume 11476000000 panes [[850,2000]] [[850,2000]]
 ```
 
-The [language reference](docs/language-reference.md#window) says
+The [language reference](docs/language-reference.md#openings-by-relation) says
 “the drawing mitres their glass, faces and sills from the inner corner to the outer one”.
 `describe` pairs the windows. Their two nominal widths include the corner twice.
 The physical wall should contain **one** sill and **one** lintel there.
