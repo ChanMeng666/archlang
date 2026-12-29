@@ -291,8 +291,9 @@ still change the result.
 
 When the brief fails, another assignment may meet more checks. For example, two rooms labelled
 "WC" can both go to a `bathroom` entry asking for two rooms, leaving two separate `wc` entries
-unmet. Giving one room to each `wc` entry would meet two checks instead of one, but the
-`bathroom` count would then fall short.
+unmet. The `label` detail says `found 0` for each `wc` entry because neither of the two WCs on
+the plan was assigned to it. Giving one room to each `wc` entry would meet two checks instead
+of one, but the `bathroom` count would then fall short.
 
 The room-count check applies **policy B**: an exact count passes; a count over the target by
 up to one room per storey passes *only* when the surplus rooms are pure circulation (a hall,
