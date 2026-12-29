@@ -45,6 +45,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   find its statement in **Source**, including inside a dashed demolition outline. At a
   crossing the first local wall on the clicked layer in drawing order wins.
 
+### Fixed
+
+- The compile action checks for conflicting SVG paths before writing any drawings, including
+  storey names and paths that differ only in case. Its README snippets now URL-encode image paths.
+  The `arch-render` action keeps spaces in glob matches and refuses Markdown paths with line breaks.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

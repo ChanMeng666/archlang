@@ -13,7 +13,8 @@ inputs:
   files:
     description: >-
       Markdown files to render. A glob (e.g. "**/*.md") or a space-separated list of
-      paths (e.g. "README.md docs/guide.md"). Generated "*.out.md" outputs and
+      paths (e.g. "README.md docs/guide.md"). Glob matches keep spaces. Paths
+      containing line breaks are refused. Generated "*.out.md" outputs and
       node_modules are skipped automatically.
     required: false
     default: "**/*.md"
@@ -110,18 +111,29 @@ runs:
           RUN=(npx -y "@chanmeng666/archlang@${INPUT_VERSION}" md)
         fi
 
-        # Expand `files` (space-separated tokens, each possibly a glob) into a list,
-        # skipping node_modules and previously generated *.out.md outputs.
+        # In-place commits exchange paths one per line. Check before rendering
+        # any file and never print a raw line break from a name to the runner.
+        check_path() {
+          case "$1" in
+            *$'\n'*|*$'\r'*)
+              echo "::error::arch-render: a Markdown path contains a newline. Rename the file or narrow the files input."
+              exit 1
+              ;;
+          esac
+        }
+
+        # A literal newline in a file name would otherwise split the input itself.
+        if [ -f "$INPUT_FILES" ]; then check_path "$INPUT_FILES"; fi
+        # Bash splits the pattern list before globbing. Each match is already
+        # one file name, even if it contains spaces or more glob characters.
         declare -a files=()
-        for pat in ${INPUT_FILES}; do
-          for f in $pat; do
-            [ -f "$f" ] || continue
-            case "$f" in
-              */node_modules/*|node_modules/*) continue ;;
-              *.out.md) continue ;;
-            esac
-            files+=("$f")
-          done
+        for f in ${INPUT_FILES}; do
+          [ -f "$f" ] || continue
+          case "$f" in
+            */node_modules/*|node_modules/*|*.out.md) continue ;;
+          esac
+          check_path "$f"
+          files+=("$f")
         done
 
         if [ "${INPUT_IN_PLACE}" = "true" ] && [ -n "${INPUT_OUT_DIR}" ]; then

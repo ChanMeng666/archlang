@@ -46,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p selftest-tmp
-          cat > selftest-tmp/fixture.md <<'EOF'
+          cat > "selftest-tmp/fixture 1#.md" <<'EOF'
           # arch-render self-test
 
           A valid plan:
@@ -69,7 +69,7 @@ jobs:
         id: render
         uses: ./.github/actions/arch-render
         with:
-          files: selftest-tmp/fixture.md
+          files: "selftest-tmp/fix*.md"
           format: svg
           error-svg: "true"
           use-local: "true"
@@ -81,7 +81,7 @@ jobs:
           FAILED: ${{ steps.render.outputs.failed }}
         run: |
           set -euo pipefail
-          out="selftest-tmp/fixture.out.md"
+          out="selftest-tmp/fixture 1#.out.md"
           test -f "$out" || { echo "missing rewritten markdown $out"; exit 1; }
 
           links=$(grep -c '!\[' "$out")
@@ -89,8 +89,10 @@ jobs:
             echo "expected 2 image links in $out, found $links"; cat "$out"; exit 1
           fi
 
-          test -f "selftest-tmp/fixture.out-1.svg" || { echo "missing image 1"; exit 1; }
-          test -f "selftest-tmp/fixture.out-2.svg" || { echo "missing image 2 (error card)"; exit 1; }
+          test -f "selftest-tmp/fixture 1#.out-1.svg" || { echo "missing image 1"; exit 1; }
+          test -f "selftest-tmp/fixture 1#.out-2.svg" || { echo "missing image 2 (error card)"; exit 1; }
+
+          grep -Fq '](fixture%201%23.out-1.svg)' "$out"
 
           echo "action outputs: rendered=${RENDERED} failed=${FAILED}"
           [ "${RENDERED}" = "1" ] || { echo "expected rendered=1"; exit 1; }
@@ -98,13 +100,38 @@ jobs:
 
           echo "arch-render self-test passed."
 
+      - name: Add two matches including a newline in the last name
+        shell: bash
+        run: |
+          mkdir selftest-tmp/unsafe
+          cp "selftest-tmp/fixture 1#.md" selftest-tmp/unsafe/first.md
+          cp "selftest-tmp/fixture 1#.md" $'selftest-tmp/unsafe/last\nname.md'
+
+      - name: Reject the newline before rendering
+        id: newline
+        continue-on-error: true
+        uses: ./.github/actions/arch-render
+        with:
+          files: "selftest-tmp/unsafe/*.md"
+          use-local: "true"
+          commit: "false"
+
+      - name: Assert the whole input was refused before any output
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.newline.outcome }}
+        run: |
+          test "$OUTCOME" = failure
+          test ! -e selftest-tmp/unsafe/first.out.md
+          test ! -e selftest-tmp/unsafe/first.out-1.svg
+
       # In-place mode (card EMB.15): the file keeps its blocks, each under its image; a second
       # run changes nothing. `commit: "false"`: the self-test never pushes.
       - name: Write an in-place fixture
         shell: bash
         run: |
           set -euo pipefail
-          cp selftest-tmp/fixture.md selftest-tmp/inplace.md
+          cp "selftest-tmp/fixture 1#.md" selftest-tmp/inplace.md
 
       - name: Render in place (first run)
         id: inplace1
