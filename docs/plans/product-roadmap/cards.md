@@ -8168,7 +8168,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 <a id="rm9-742"></a>
 
-### RM9.742 · 弧墙上的门：开向与家具碰撞 — `todo` · 未估 · 依赖无
+### RM9.742 · 弧墙上的门：开向与家具碰撞 — `done`（#2667） · 未估 · 依赖无
 
 复现见[找错第 27 轮](https://github.com/ChanMeng666/archlang/blob/d0f47e38e/REPORT.md)。
 
@@ -8192,7 +8192,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 <a id="rm9-744"></a>
 
-### RM9.744 · 自动改循环写法时删掉了注释；重排时换行符跑位 — `todo` · 未估 · 依赖无
+### RM9.744 · 自动改循环写法时删掉了注释；重排时换行符跑位 — `done`（#2660） · 未估 · 依赖无
 
 复现见[找错第 32 轮](https://github.com/ChanMeng666/archlang/blob/59947ba1d/REPORT.md)。
 
