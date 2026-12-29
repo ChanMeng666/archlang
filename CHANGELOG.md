@@ -130,8 +130,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `dim faces` and `dim clear` prefer walls that cross the measurement line and keep
   endpoints already on the requested face. They ignore fully open `open between`
   boundaries and warn with `W_DIM_NO_WALL` if an endpoint has no wall to measure to.
-- Round rooms no longer add partition ticks along the circle. When all wall segments
-  are arcs, automatic dimensions omit the overall spans and keep the curve call-outs.
+- Round rooms no longer add partition ticks along the circle. With only curved walls,
+  automatic dimensions skip overall spans that measure to a wall centreline. Spans
+  between straight room edges and the curve call-outs remain.
 
 ## [1.83.0] - 2026-12-28
 

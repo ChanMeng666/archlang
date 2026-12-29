@@ -2241,8 +2241,11 @@ with [`E_SEGMENT_SELECT`](error-codes.md).
 `dims auto` synthesizes one `R` leader per distinct arc (deduplicated by centre and radius,
 so a circle written as two semicircles gets one call-out) and one `φ` per circular room.
 The exception is `dims auto walls`, which adds neither radii nor diameters.
-A circular room contributes no partition ticks. When every wall segment is an arc,
-the overall spans are omitted. The `φ` call-out sits **on** the diameter, through the centre,
+A circular room contributes no partition ticks. If every wall segment is an arc,
+an overall span is omitted only when an end measures to a curved wall centreline.
+A straight room edge reaching that end takes precedence. A curved partition inside
+a rectangular room leaves both overall spans intact.
+The `φ` call-out sits **on** the diameter, through the centre,
 where a room name would otherwise be. Move the *name* with `label "…" at (x,y)`, since the compiler
 never relocates a dimension to make room for a label. A `dim radius` or `dim diameter` you wrote
 yourself that says the same as the automatic one, at the same place, is drawn once. Arc-length dimensions are not

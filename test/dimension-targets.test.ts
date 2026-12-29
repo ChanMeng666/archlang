@@ -115,6 +115,41 @@ it("omits overall spans on arc-only walls and preserves radius and diameter call
   expect(drawing("dims auto overall\nroom at (0,0) size 4000x3000").figures).toEqual(["4000", "3000"]);
 });
 
+it("keeps both room spans with a curved partition inside or a detached arc outside", () => {
+  for (const frame of ["", "rotate 90", "mirror x", "rotate 270 mirror y"]) {
+    for (const x of [3000, 13000]) {
+      const plan = drawing(`dims auto overall
+        component bay() {
+          room id=a at (0,0) size 8000x5000
+          wall id=bow partition thickness 100 { (${x},0) arc (${x},5000) radius 3000 cw }
+        }
+        place bay() as u at (0,0) ${frame}`);
+      expect(plan.figures.sort()).toEqual(["5000", "8000", "R3000"]);
+    }
+  }
+});
+
+it("checks each overall span separately where a half-annulus meets a round wall", () => {
+  for (const frame of ["", "rotate 90", "mirror x", "rotate 270 mirror y"]) {
+    const figures = (rooms: string) =>
+      drawing(`dims auto overall
+        component drum() {
+          wall exterior thickness 200 { (2000,5000) arc (8000,5000) radius 3000 cw arc (2000,5000) radius 3000 cw }
+          ${rooms}
+        }
+        place drum() as d at (300,400) ${frame}`).figures.sort();
+    const hall = "room circle at (5000,5000) radius 3000";
+    const amb = "room polygon (0,5000) arc (10000,5000) radius 5000 cw (8000,5000) arc (2000,5000) radius 3000 ccw";
+    expect(figures(`${hall} ${amb}`)).toEqual(["10000", "R3000", "R5000", "φ6000"]);
+    const outer = "wall exterior thickness 200 { (0,5000) arc (10000,5000) radius 5000 cw }";
+    expect(figures(`${hall} ${amb} ${outer}`)).toEqual(["10000", "R3000", "R5000", "φ6000"]);
+    // Only one end of the other span lands on the drum. A single such end rules out that span.
+    expect(figures(`${hall} room at (0,9000) size 10000x1000`)).toEqual(["10000", "R3000", "φ6000"]);
+    // A distant wall cannot turn the extent of a separate room into a wall measurement.
+    expect(figures("room circle at (5000,15000) radius 3000")).toEqual(["6000", "6000", "R3000", "φ6000"]);
+  }
+});
+
 it("draws the reference's outside axes without a span, schedules only doors and windows and omits radii in walls mode", () => {
   const reference = readFileSync("docs/language-reference.md", "utf8");
   const outside = /`(axes \{ x at -\d+, \d+ \})`/.exec(reference)?.[1];

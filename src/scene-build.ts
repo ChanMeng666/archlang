@@ -45,6 +45,7 @@ import type { Point } from "./ast.js";
 import { labelField } from "./elements/drawing-facets.js";
 import { boardsFieldsUsed, boardsLegendFields, floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { attachSceneWalls, lowerWallSet } from "./wall-lowering.js";
+import { arcExtremes } from "./geometry/arc.js";
 import { type KeptJoin, keepFor } from "./geometry/joinery-keep.js";
 import { coreBandNodes } from "./elements/wall-core-band.js";
 import { soilBandNodes } from "./elements/wall-soil-band.js";
@@ -409,6 +410,35 @@ function emitChain(side: SideGeom, ticks: readonly number[], offset: number, dim
 }
 
 /**
+ * With no straight walls, an overall span can measure a curved wall to its
+ * centreline. Check each end separately. When rooms supply the extent, a
+ * straight room edge reaching the end wins, even at the tip of a half-annulus.
+ * An unrelated arc outside the measured span supplies neither end.
+ */
+function arcBoundsSpan(g: SideGeom, across: SideGeom, rooms: readonly RRoom[]): boolean {
+  if (!rooms.length) return true;
+  const along = g.axis === "h" ? "x" : "y";
+  const cross = along === "x" ? "y" : "x";
+  const onArc = (at: number) => {
+    for (const r of rooms) {
+      if (r.circle) continue;
+      if (r.edges) {
+        if (
+          r.edges.some(
+            (e) => e.t === "line" && (e.a[along] === at || e.b[along] === at) && (e.a.x !== e.b.x || e.a.y !== e.b.y),
+          )
+        )
+          return false;
+      } else if (r.at[along] === at || r.at[along] + (along === "x" ? r.size.w : r.size.h) === at) return false;
+    }
+    return g.profile.curves.some(({ arc }) =>
+      arcExtremes(arc).some((p) => Math.abs(p[along] - at) <= 1e-9 && p[cross] >= across.lo && p[cross] <= across.hi),
+    );
+  };
+  return onArc(g.lo) || onArc(g.hi);
+}
+
+/**
  * `dims auto` — GB/T 50104 exterior dimensioning: up to three parallel chains per
  * facade, ALL outside the building and all measured from the outer wall faces,
  * stepping outward from the wall.
@@ -453,12 +483,11 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<
   const wantAxis = mode === "rooms" || mode === "rooms clear" || mode === "all";
 
   const geoms = sideGeoms(ir, ext);
-  // With only arcs the extrema are centrelines, not outer faces. A straight
-  // run can appear in just one profile, and rooms can have no walls at all.
+  // A straight run can appear in just one profile. Mixed outlines keep their chains.
   const h = geoms.bottom.profile;
   const v = geoms.left.profile;
   const arcsOnly = h.curves.length > 0 && h.segs.length === 0 && v.segs.length === 0;
-  const wantOverall = !arcsOnly && (mode === "overall" || mode === "all");
+  const wantOverall = mode === "overall" || mode === "all";
   const onSide = openingsBySide(facadeOpenings(ir), geoms);
   const rooms = ir.elements.filter((el): el is RRoom => el.kind === "room");
 
@@ -490,7 +519,9 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<
             );
       emitChain(g, cleanTicks(ticks, g.lo, g.hi), slotAt(1), sizes.dimFont, dims);
     }
-    if (wantOverall) emitChain(g, [g.lo, g.hi], slotAt(2), sizes.dimFont, dims);
+    if (wantOverall && !(arcsOnly && arcBoundsSpan(g, g.axis === "h" ? geoms.left : geoms.bottom, rooms))) {
+      emitChain(g, [g.lo, g.hi], slotAt(2), sizes.dimFont, dims);
+    }
     if (dims.length > before) sides.add(side);
   }
   return sides;
