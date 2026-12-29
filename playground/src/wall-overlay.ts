@@ -11,15 +11,17 @@ export function wallAt(paths: WallPath[], { point, demolitionPen }: WallHit): st
   const ctx = document.createElement("canvas").getContext("2d");
   if (!ctx) return null;
   ctx.miterLimit = 4;
+  let penHit: string | null = null;
   if (demolitionPen) ctx.lineWidth = demolitionPen;
   for (const wall of paths) {
     if (!wall.body || !!wall.demolish !== (demolitionPen !== undefined)) continue;
     const path = new Path2D(wall.body);
     if (ctx.isPointInPath(path, point.x, point.y)) return wall.span;
-    // The dashed pen straddles the edge of the demolition body.
-    if (demolitionPen && ctx.isPointInStroke(path, point.x, point.y)) return wall.span;
+    // Accept the outer half of the dashed pen only after trying all the
+    // fills. An internal seam has no pen to steal the neighbouring face.
+    if (demolitionPen && !penHit && ctx.isPointInStroke(path, point.x, point.y)) penHit = wall.span;
   }
-  return null;
+  return penHit;
 }
 
 /** Paint only the chosen statement, including every placement or derived run.

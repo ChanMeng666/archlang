@@ -108,6 +108,16 @@ describe("drawn wall bodies and authored coordinates (RM9.756)", () => {
     expect(upper[0].body).toBe("M1950 -50L4000 -50L4000 50L1950 50L1950 -50Z");
   });
 
+  it("uses the thicker fill at a crossing, breaking equal-thickness ties in source order", () => {
+    const crossing = (thickness: number) =>
+      paths(`wall partition thickness 100 { (0,0) (5000,0) }
+        wall exterior thickness ${thickness} material brick { (2500,-900) (2500,900) }`);
+    const [thin, thick] = crossing(200);
+    expect(thin.body).toBe("M0 -50L2400 -50L2400 50L0 50L0 -50ZM2600 -50L5000 -50L5000 50L2600 50L2600 -50Z");
+    expect(thick.body).toBe("M2400 -900L2600 -900L2600 900L2400 900L2400 -900Z");
+    expect(crossing(100)[0].body).toBe("M0 -50L5000 -50L5000 50L0 50L0 -50Z");
+  });
+
   it("leaves a window out of the body and keeps the authored line continuous", () => {
     const [wall] = paths(`wall partition thickness 200 { (0,0) (4000,0) }
       window at (2000,0) width 800 wall partition`);

@@ -17,7 +17,8 @@ import type { LibFiles } from "./libs.js";
 
 export interface WallPath {
   span: string;
-  /** The wall's share of the drawn solid, with its holes. SVG and Path2D both use nonzero winding. */
+  /** The statement's share of the solid (nonzero winding). Consecutive
+   * copies carry their common fill on the first copy only. */
   body: string;
   /** Centreline and vertices in plan mm, independent of the joined faces. */
   d: string;
@@ -52,17 +53,27 @@ function bodyPath(loops: EdgeLoop[]): string {
 
 /** Join the two drawing layers separately. Keep the resolved points (the core's
  * end faces are keyed by them), openings and imported neighbours. Use a single
- * hatch so the split returns one fill per wall, never walls × materials. */
+ * hatch so the split never allocates walls × materials. */
 function bodies(walls: RWall[]): Map<RWall, string> {
   const paths = new Map<RWall, string>();
   for (const demolished of [false, true]) {
     const layer = walls.filter((w) => (w.status === "demolish") === demolished);
     if (!layer.length) continue;
     const { material, hatchAngle, hatchScale } = layer[0];
-    const set = layer.map((w, i) => ({ ...w, material, hatchAngle, hatchScale, face: String(i) }));
+    // Face order breaks ties. Only adjacent copies may share a face without
+    // moving ahead of another wall. A large for-loop then needs one face rank
+    // instead of a linear search through thousands for each nearby wall.
+    const faces: string[] = [];
+    const set = layer.map((w, i) => {
+      const prev = layer[i - 1];
+      if (!prev || !w.span || w.span !== prev.span || w._file !== prev._file || prev._derived?.open?.whole) {
+        faces.push(String(i));
+      }
+      return { ...w, material, hatchAngle, hatchScale, face: faces[faces.length - 1] };
+    });
     const joined = joinWallSet(set, [hatchKey(hatchOf(set[0]))], {
       faceOf: (w) => w.face,
-      faces: set.map((w) => w.face),
+      faces,
     });
     for (const { face, loops } of joined?.result.split?.fills ?? []) {
       paths.set(layer[Number(face)], bodyPath(loops));
