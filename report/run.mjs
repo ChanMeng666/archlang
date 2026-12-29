@@ -76,6 +76,38 @@ for(const head of [2800,2801]) {
   });
 }
 
+for(const [name,sides,x,y] of [
+  ["corner",["top","right"],6001,-1],["corner-sw",["bottom","left"],1,4001],
+  ["corner-nw",["top","left"],1,-1],["corner-se",["bottom","right"],6001,4001]
+]){
+  const src=read("corner").replaceAll("r.top","r."+sides[0]).replaceAll("r.right","r."+sides[1]).replaceAll("6001",String(x));
+  test(name,src,({node,d,section,say,flag})=>{
+    const w=node("wall"), a=node("window","a","glass"), b=node("window","b","glass");
+    say("pair",d.windows.map(o=>o.corner_with),"wall",vertical(w,x,y),"volume",volume(w),
+        "panes",vertical(a,x,y),vertical(b,x,y));
+    say("section",poche(section()).slice(1,3));
+    flag("W3",volume(w)!==11402000000);
+  });
+}
+
+const plan=body=>'plan "Test" {\n  '+body+'\n}\n';
+const base="wall id=w exterior thickness 200 { (0,0) (6000,0) }";
+for(const [name,x,y,start,end,area] of [
+  ["tee",3000,0,100,3000,1200000],["cross",3000,-3000,100,3000,1200000],
+  ["elbow",6000,0,100,3000,1210000],["butt",3000,100,100,3000,1200000]
+]){
+  test(name,plan(base+"\n  wall id=p partition thickness 100 { ("+x+","+y+") ("+x+",3000) }"),
+    ({node,say})=>{
+      const a=node("wall","w"), b=node("wall","p");
+      const seam=n=>hits(n,2,x-13,1100);
+      say("seam",seam(a),seam(b),"volumes",volume(a),volume(b));
+      assert.deepEqual(seam(a),[[-100,start]]);
+      assert.deepEqual(seam(b).flat().sort((a,b)=>a-b),y<0?[y,-100,start,end]:[start,end]);
+      assert.equal(volume(a),area*3000);
+      assert.equal(volume(b),100*(end-start)*(y<0?2:1)*3000);
+    });
+}
+
 // Run all cases or a list of exact names.
 const filter=process.argv.slice(2);
 const selected=cases.filter(c=>!filter.length||filter.includes(c.name));

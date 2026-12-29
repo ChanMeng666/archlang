@@ -1,7 +1,7 @@
 # ArchLang 3D geometry audit
 
 Base `10a7d3bc9083014d91edd401111dfebcfe036de6`. Node 24.22.3, Linux.
-8 distinct regression plans, 4 affected by 3 confirmed faults.
+16 distinct regression plans, 8 affected by 4 confirmed faults.
 Counts cover the reproducible corpus, once per source, excluding exploratory edits.
 All inputs are original. No product changes.
 
@@ -19,7 +19,7 @@ uses per geometric edge within each shell and sums signed tetrahedral volumes pe
 edge-connected component with BigInt. Consistent winding plus a positive sum
 indicates outward normals for an embedded closed component. This cannot rule out
 self-intersections or overlaps between separate solids. Those need separate probes.
-So far 57 shells, 2,148 triangles, no failures in these three checks.
+So far 146 shells, 3,520 triangles, no failures in these three checks.
 
 ## Deduplication
 
@@ -34,6 +34,11 @@ a nonrectangular boundary. These two voids are strictly internal and disjoint.
 W2 is also adjacent to RM9.644. Reduced rails work on a short window until
 the head is clipped. RM9.670 concerns the count on the sheet, which is correct here.
 No matching open card found for either case.
+
+W3 is new. RM9.631 mentions strips up to 2 mm when door cuts overlap.
+This is a valid paired window and the duplicated region is 200 mm across.
+RM9.323 mentions steps at arc openings, a different symptom from W1's
+frame exceeding the wall's mathematical outer radius.
 
 ## Confirmed
 
@@ -84,6 +89,35 @@ The package's [short-window fix](packages/archlang-3d/CHANGELOG.md) says
 In [mesh/build.ts](packages/archlang-3d/src/mesh/build.ts) `levelNodes` →
 `lowered` requires more than two full 40 mm rails when clipping. It closes
 the opening before the adaptive `railHeight` branch runs.
+
+### W3 · P2 · Paired corner windows duplicate the wall below and above them
+
+[Minimal source](report/corner.arch).
+Run `node --import tsx report/run.mjs corner corner-nw corner-sw corner-se`.
+All four give the same values. The first ray is at (6001,−1).
+
+```text
+corner pair ["b","a"] wall [[0,850],[2000,3000],[0,850],[2000,3000]] volume 11476000000 panes [[850,2000]] [[850,2000]]
+```
+
+The [language reference](docs/language-reference.md#window) says
+“the drawing mitres their glass, faces and sills from the inner corner to the outer one”.
+`describe` pairs the windows. Their two nominal widths include the corner twice.
+The physical wall should contain **one** sill and **one** lintel there.
+The volume is (6200 × 4200 − 5800 × 3800) × 3000 −
+(2 × 1400 × 200 − 200²) × 1150 = **11,402,000,000**.
+The excess is exactly 200² × (850 + 1000) = 74,000,000.
+This produces coincident exterior patches. The panes also cross. Section A
+shows the correct sill height (118.375 − 101.375 = 17 mm on paper at 1:50)
+but conceals the multiplicity.
+
+[scene3d/build.ts](packages/archlang-3d/src/scene3d/build.ts) `wallsAndOpenings`
+retains both full cuts. [mesh/build.ts](packages/archlang-3d/src/mesh/build.ts)
+`levelNodes` → `cutOf` extrudes each sill and lintel separately.
+As controls, `node --import tsx report/run.mjs tee cross elbow butt`
+checks normal 200/100 mm wall intersections. Rays through the seam meet at
+±100 mm with no positive overlap. The two elbow volumes are 3,630,000,000
+and 870,000,000, including the 50 mm extension of the main wall.
 
 ### W1 · P3 · A curved window frame sticks through both faces of a thin wall
 

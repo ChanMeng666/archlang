@@ -1,0 +1,7 @@
+plan "Test" {
+  room id=r at (0,0) size 6000x4000
+  walls from rooms exterior 200 partition 100
+  window id=a on r.top at corner r.right width 1400 sill 850 head 2000
+  window id=b on r.right at corner r.top width 1400 sill 850 head 2000
+  section A (6001,-500)->(6001,4500) look east
+}
