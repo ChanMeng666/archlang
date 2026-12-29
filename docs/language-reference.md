@@ -572,11 +572,16 @@ room at (0, 0) size W x H
   (no forward references).
 - Re-defining a name in the same scope is an error. An inner scope (a component
   body or a control-flow block) may **shadow** an outer name.
-- Unknown names produce a `did you mean …?` hint.
+- `true` and `false` are boolean literals. Both are reserved in `let` and component
+  names, function and component parameters, `for` variables and `as` aliases for
+  imports and placed components. Room IDs can still use either spelling.
+- An unknown name may get a `did you mean …?` hint.
 
 **Reassignment (deprecated).** Once a name is bound, `name = <expr>` updates it
 (this is how a `while` loop makes progress — see [Control flow](#control-flow)).
-Assigning a name that was never `let`-bound is an error.
+Assigning to an undefined name or to a built-in is an error (`E_ASSIGN_UNDEF`).
+For example, `max = 1` fails on its own. If you first write `let max = 0`,
+the assignment updates your own binding and leaves the built-in unchanged.
 
 ```
 let i = 0
@@ -4724,7 +4729,8 @@ schedule, fixture schedule, legend, notes — and the sheet fit reserves the tal
 SVG, PNG, PDF and DXF all draw them from one implementation; the ASCII plan (`-f txt`)
 has no sheet chrome and still has none. Every size derives from the drawing's size
 system, so the tables scale with the sheet. `describe()` reports the room schedule as
-`schedule[]`, the outdoor schedule as `schedule_outdoor[]` and the fixture schedule as
+`schedule[]`, the outdoor schedule as `schedule_outdoor[]` with its printed subtotals and
+total in `schedule_outdoor_totals`, and the fixture schedule as
 `schedule_fixtures[]` (see [Analysis](analysis.md)),
 each only when the plan asks for it; `legend`, `schedule openings` and `notes` are
 pure rendering and add no field — every fact they show is already in `describe()`
@@ -6630,8 +6636,9 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   lining, on `A-ROOF` in the eaves line's own dashes, as the ridge of an `edges` roof always is; on a
   storey above that the roof covers, over the rooms read under it. A [wing's ridge](./analysis.md#a-wings-roof-against-the-main-roof)
   can also run over floor outside the rooms where the attic's exterior walls show how far it goes.
-  A shared wall between adjoining roofed parts leaves the ridge continuous. The attic walls limit
-  the extension without shortening the ridge over a room. The usual cuts at the ridge ends still apply
+  A shared wall between adjoining roofed parts leaves the ridge continuous. Where closed exterior
+  outlines establish the end of the wing and the line meets no further standing wall, a single
+  room run crossing both faces can be trimmed to the inner face. The usual cuts at the ridge ends still apply
   where they meet a wall face. The line leaves a gap for each text and stair. An interior wall running
   along it takes nothing from it. An end where a wing's roof runs into another roof stays there.
   A `polygon` roof names no wall ring, so an end in the open stays too, unless an exterior wall crosses the ridge within
