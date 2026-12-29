@@ -135,14 +135,37 @@ describe("other source writers", () => {
     });
   });
 
-  it("fmt declines to turn an escaped CR in a name into a line break", async () => {
-    const src = 'plan "A\\\rB" {\rroom at (0,0) size 3000x3000\r}';
+  it("fmt retains every break in a long run of identical comments in order", async () => {
+    const notes = "  # same\r\n  # same\n".repeat(2048);
+    const src = 'plan "P" {\n' + notes + "  " + column + "\r\n}";
+    const expected = 'plan "P" {\n  units mm\n\n' + notes + "  column at (100, 100) size 200x200\r\n}\r\n";
+    await withTmpDir(async (dir) => {
+      const file = join(dir, "notes.arch");
+      writeFileSync(file, src);
+      expect(await write(file, "fmt", "--write")).toBe(expected);
+      expect(elements(expected)).toEqual(elements(src));
+      expect(await write(file, "fmt", "--write")).toBe(expected);
+    });
+  });
+
+  it("fmt and repair decline to turn an escaped CR in a name into a line break", async () => {
+    const src = [
+      'plan "A\\\rB" {',
+      "wall id=w exterior thickness 100 { (0,0) (5000,0) (5000,5000) (0,5000) close }",
+      "room id=r at (0,0) size 5000x5000",
+      "furniture id=f bed at (-200,1000) size 1500x2000",
+      "}",
+    ].join("\r");
     await withTmpDir(async (dir) => {
       const file = join(dir, "literal.arch");
       writeFileSync(file, src);
       const result = await runArch(["fmt", file, "--write", "--json"]);
       expect(result.status).toBe(2);
       expect(JSON.parse(result.stdout)).toMatchObject({ changed: false, refusal: "readback" });
+      expect(readFileSync(file, "utf8")).toBe(src);
+      const repair = await runArch(["repair", file, "-o", file]);
+      expect(repair.status).toBe(2);
+      expect(repair.stderr).toContain("literal CR");
       expect(readFileSync(file, "utf8")).toBe(src);
     });
   });
