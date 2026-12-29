@@ -198,6 +198,59 @@ level 1 { place Bay() as b at (12000,0) mirror x }`);
   });
 });
 
+suite("edge contacts at gaps and room ends", () => {
+  const wall = (t: number) => `wall id=w exterior thickness ${t} { (0,0) (8000,0) }`;
+
+  it.each([200, 390])("keeps the entrance beside a gap in a %i mm wall", (t) => {
+    // The centre is 210 mm past b and 90 mm short of c. The span covers both.
+    const src = plan(`${wall(t)}
+room id=b at (0,${t / 2}) size 3850x4000
+room id=c at (4150,${t / 2}) size 3850x4000
+door id=d on w at 4060 width 1000`);
+    const s = describe(src);
+    expect(s.doors[0]).toMatchObject({ between: ["exterior", "c"], straddles: ["b", "c"] });
+    expect(s.access.edges[0]).toMatchObject({ between: ["exterior", "c"], ambiguous: false });
+    expect(s.access.entrances).toEqual(["d"]);
+    expect(s.access.rooms.map((r) => r.reachable)).toEqual([false, true]);
+    expect(codes(src)).not.toContain("W_NO_ENTRANCE");
+  });
+
+  it.each([200, 390])("prints both rooms in the window schedule on a %i mm wall", (t) => {
+    const src = plan(`${wall(t)}
+room id=b at (0,${t / 2}) size 3950x4000
+room id=c at (4050,${t / 2}) size 3950x4000
+window id=x on w at 4000 width 900
+schedule openings`);
+    expect(compile(src).svg).toContain(">b / c</text>");
+  });
+
+  it.each([200, 390, 400, 720])("keeps one contact up to 200 mm past the room end on a %i mm wall", (t) => {
+    for (const x of [4100, 4200, 4201]) {
+      const src = plan(`${wall(t)}
+room id=r at (0,${Math.min(t / 2, 200)}) size 4000x3500
+door id=d on w at ${x} width 900`);
+      const s = describe(src);
+      const within = x <= 4200;
+      expect(s.doors[0]!.between).toEqual(within ? ["exterior", "r"] : ["exterior"]);
+      expect(s.access.edges[0]!.ambiguous).toBe(false);
+      expect(s.access.entrances).toEqual(within ? ["d"] : []);
+      expect(s.access.rooms[0]!.reachable).toBe(within);
+      expect(codes(src).includes("W_NO_ENTRANCE")).toBe(!within);
+    }
+  });
+
+  it("does not restore two contacts on the same side when both normals miss", () => {
+    const src = plan(`${wall(400)}
+room id=b at (0,200) size 3950x4000
+room id=c at (4050,200) size 3950x4000
+door id=d on w at 4000 width 900`);
+    const s = describe(src);
+    expect(s.doors[0]).toMatchObject({ between: [], straddles: ["b", "c"] });
+    expect(s.access.edges[0]!.ambiguous).toBe(true);
+    expect(s.access.entrances).toEqual([]);
+  });
+});
+
 // Each placement keeps its own wall and rooms. Reversing the authored
 // rooms changes their map order without changing the physical layout.
 function reviewPlan(turn: number, mirror: boolean, reverse: boolean): string {

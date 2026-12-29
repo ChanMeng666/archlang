@@ -47,8 +47,8 @@ export const DEFAULT_CLEAR_ALLOWANCE_MM = 60;
  *  - `"drop"` joins nothing: every such connector is `ambiguous`. The reference the
  *    probe degrades to when it cannot decide.
  *
- * With two or fewer contacts both policies read the two faces. A centre
- * in a gap splitting a face still cannot name a room on that side.
+ * With two or fewer contacts both policies read the two faces. On a thick
+ * wall a centre in a gap splitting a face cannot decide the connection.
  */
 export type AmbiguityPolicy = "probe" | "drop";
 
@@ -355,7 +355,7 @@ function straddledRooms(faces: readonly FaceReading[], roomRects: Map<string, Ro
  *    A face's room counts only if the point touches it. When the faces do not name two
  *    different spaces, use the near floors for a thick host and edge contacts otherwise.
  *  - A host, 3+ rooms touching at the original tolerance: resolved by `policy` ({@link AmbiguityPolicy}); when that
- *    cannot decide the edge is `ambiguous`. A split face with its centre in a gap is ambiguous too.
+ *    cannot decide the edge is `ambiguous`. On a thick host a split face with its centre in a gap is ambiguous too.
  *
  * `straddles` ({@link AccessEdge.straddles}) is present only for a hosted connector whose
  * clear span on a face covers more than one room.
@@ -372,7 +372,6 @@ export function connectorConnection(
   // must not send an otherwise decided pair through the ambiguity policy.
   const touching = roomsAtPoint(c.at, roomRects, tol);
   const faces = connectorFaces(c, roomRects);
-  const hostCategory = c.host?.category ?? "";
   // A connector that is not ON its host — a free `door at` far from every wall is still
   // given the nearest segment — has no faces of its own: it keeps the edge-touch answer and
   // straddles nothing. (The 3+-room policy probes it as it always has.)
@@ -380,25 +379,27 @@ export function connectorConnection(
   const straddles = faces && onHost ? straddledRooms(faces, roomRects) : undefined;
   const hits = openingFloors(c, roomRects, tol);
   const onNormal = (id: string) => hits.some((h) => h.box === roomRects.get(id));
+  // Only the thick-wall probes can override edge contacts at a gap.
+  // Keep straddles for reporting on every wall.
+  const thickStraddle = hits.length && straddles;
+  const split = thickStraddle && faces!.some((f) => f.cover.length > 1 && !f.holders.length);
   const many = touching.length >= 3;
   // The 3+ policy requires unique centre probes, even on a boundary.
   // With fewer original contacts the clear span can break a boundary tie.
   const pair =
+    !split &&
     faces &&
     (many ? policy === "probe" && faces.every((f) => f.holders.length <= 1) : onHost) &&
-    faceConnection(faces, hostCategory, (id) => many || touching.includes(id) || onNormal(id), roomRects);
-  const split = straddles && faces!.some((f) => f.cover.length > 1 && !f.holders.length);
-  // A gap between two rooms on one side is not an outside face. Never
-  // manufacture an edge across that gap from the first two room names.
-  const ambiguous = !!split || (!pair && (many || (!!hits.length && !!straddles)));
-  // A full-thickness probe can overshoot a shallow room. When it
-  // cannot decide, display only the first floor on each side.
+    faceConnection(faces, c.host!.category, (id) => many || touching.includes(id) || onNormal(id), roomRects);
+  const ambiguous = !pair && !!(many || thickStraddle);
   let between: string[];
-  if (pair && !split) between = pair;
+  if (pair) between = pair;
   else {
-    const ids = hits.length ? [...roomRects.keys()].filter(onNormal) : touching;
-    if (split) between = hits.length ? ids : [];
-    else between = doorConnections(c, roomRects, tol, ids);
+    // A normal can miss just past a room end. Keep a lone edge contact
+    // then, but never take two rooms that may be on the same side.
+    let ids = hits.length ? [...roomRects.keys()].filter(onNormal) : touching;
+    if (!ids.length && touching.length === 1) ids = touching;
+    between = split ? ids : doorConnections(c, roomRects, tol, ids);
   }
   return straddles ? { between, ambiguous, straddles } : { between, ambiguous };
 }
