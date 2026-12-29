@@ -1,6 +1,7 @@
 /** Impact of turning a host, naming a room exterior and editing a keep (RM9.672). */
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, diffPlans, impact, validateIntent } from "../src/index.js";
+import { rng } from "./helpers/order-shuffle.js";
 
 const plan = (body: string) => `plan "P" {\n${body}\n}`;
 
@@ -441,6 +442,93 @@ suite("keep figures before rounding (RM9.683)", () => {
   });
 });
 
+suite("decimal room edges in clear spans (RM9.683)", () => {
+  const body = (segment: string) => `room id=r at (0,1000.4) size 4000x2100.8
+    wall exterior thickness 200 { (0,1000.4) (4000,1000.4) (4000,3101.2) (0,3101.2) close }
+    wall partition thickness 100 { ${segment} }
+    keep min clear r 1900`;
+  const brief = (src: string, room: string) =>
+    validateIntent(src, { roomDimensions: [{ room, clearSpanMm: { min: 1900, source: "clear width" } }] });
+  const clear = (src: string, room: string) => {
+    expect(describe(src)).toMatchObject({
+      ok: true,
+      keeps: [{ holds: true, measured_mm: 1900.8, residual_mm: 0.8, skipped_walls: 0 }],
+    });
+    expect(brief(src, room)).toMatchObject({ ok: true, measures: [{ measured: [1900.8], residual: [0], pass: true }] });
+  };
+
+  it("adds 1000.4 and 2100.8 as written when a partition ends at 3101.2", () => {
+    clear(plan(body("(2000,3101.2) (2000,6000)")), "r");
+    const inside = plan(body("(2000,3101.1999) (2000,6000)"));
+    expect(describe(inside)).toMatchObject({ ok: true, keeps: [{ skipped_walls: 1 }] });
+    expect(brief(inside, "r").violations[0]?.code).toBe("E_INTENT_UNMEASURED");
+  });
+
+  it.each([
+    "",
+    "rotate 90",
+    "rotate 180",
+    "rotate 270",
+    "mirror x",
+    "rotate 90 mirror x",
+    "rotate 180 mirror x",
+    "rotate 270 mirror x",
+  ])("distinguishes contact from 0.0001 mm inside on all four sides after %s", (transform) => {
+    const placed = (segment: string) =>
+      plan(`component unit() { ${body(segment)} }\nplace unit() as u at (6000.7,9000.4) ${transform}`);
+    for (const [touching, inside] of [
+      ["(2000,3101.2) (2000,6000)", "(2000,3101.1999) (2000,6000)"],
+      ["(2000,1000.4) (2000,0)", "(2000,1000.4001) (2000,0)"],
+      ["(0,2000) (-1000,2000)", "(0.0001,2000) (-1000,2000)"],
+      ["(4000,2000) (5000,2000)", "(3999.9999,2000) (5000,2000)"],
+    ] as const) {
+      clear(placed(touching), "u.r");
+      expect(describe(placed(inside))).toMatchObject({ ok: true, keeps: [{ skipped_walls: 1 }] });
+    }
+  });
+
+  it("matches integer intersections for decimal wall ends and faces just outside, on and inside each edge", () => {
+    const random = rng(9683);
+    const unit = 10000;
+    let checked = 0;
+    for (let digits = 1; digits <= 4; digits++) {
+      const quantum = 10 ** (4 - digits);
+      const sample = (limit: number) => Math.floor((random() * limit * unit) / quantum) * quantum;
+      for (const swap of [false, true]) {
+        const point = (x: number, y: number) => (swap ? `(${y / unit},${x / unit})` : `(${x / unit},${y / unit})`);
+        for (const sign of [-1, 1]) {
+          for (const face of [false, true]) {
+            const x = sample(40000) - 20000 * unit;
+            const y = sample(40000) - 20000 * unit;
+            const width = 2000 * unit + sample(5000);
+            const height = 2000 * unit + sample(5000);
+            const half = 50 * unit + sample(100);
+            const edge = sign < 0 ? x : x + width;
+            const size = swap ? `${height / unit}x${width / unit}` : `${width / unit}x${height / unit}`;
+            for (const step of [-1, 0, 1]) {
+              const start = edge + sign * ((face ? half : 0) - step);
+              const end = face ? start : edge + sign * 500 * unit;
+              // Along y the short wall is strictly inside. Intersect the two
+              // x intervals in 1/10000 mm integers, before writing any decimals.
+              const radius = face ? half : 0;
+              const left = Math.max(x, Math.min(start, end) - radius);
+              const right = Math.min(x + width, Math.max(start, end) + radius);
+              const a = point(start, y + 500 * unit);
+              const b = point(end, y + (face ? 1300 : 500) * unit);
+              const src = plan(`room id=r at ${point(x, y)} size ${size}
+                wall partition thickness ${(2 * half) / unit} { ${a} ${b} }
+                keep min clear r 1900`);
+              expect(describe(src), src).toMatchObject({ ok: true, keeps: [{ skipped_walls: Number(right > left) }] });
+              checked++;
+            }
+          }
+        }
+      }
+    }
+    expect(checked).toBe(96);
+  });
+});
+
 suite("a written wall replaced by walls from rooms (RM9.683)", () => {
   const room = 'room id=r at (0,0) size 3000x4000 label "甲"';
   const written = (w: number, t = 200) =>
@@ -512,6 +600,35 @@ suite("a written wall replaced by walls from rooms (RM9.683)", () => {
     });
     expect(r.summary).toContain("    why: on r (resized); that statement was edited");
     expect(r.summary.join("\n")).not.toContain("was replaced");
+  });
+
+  it("does not attribute a thickness-only change to a room resized to fit the old ring", () => {
+    const r = impact(source(written(3500, 150)), plan(`${room.replace("3000", "3500")}\n${derived}`));
+    expect(r.ok).toBe(true);
+    expect(r.changed.find((c) => c.derived)).toMatchObject({
+      change: "rethickened",
+      detail: "thickness 150 mm → 200 mm",
+      root: "edited",
+      why: [],
+    });
+    expect(r.summary).toContain("    why: the written wall was replaced by walls from rooms");
+    expect(r.summary.join("\n")).not.toContain("on r (resized)");
+  });
+
+  it.each([
+    [room.replace("(0,0)", "(200,0)"), "moved", "moved 200 mm right"],
+    [room.replace("3000", "3500"), "resized", "resized"],
+  ])("traces the geometry to %s and the new thickness to the replacement", (changedRoom, change, reason) => {
+    const r = impact(source(written(3000, 150)), plan(`${changedRoom}\n${derived}`));
+    expect(r.ok).toBe(true);
+    expect(r.changed.find((c) => c.derived)).toMatchObject({
+      change,
+      root: "edited",
+      why: [{ via: "on", name: "r", change: reason }],
+    });
+    expect(r.summary).toContain(
+      `    why: on r (${reason}); that statement was edited; the thickness changed when the written wall was replaced by walls from rooms`,
+    );
   });
 
   it("names the replacement at the end of a window's host chain", () => {

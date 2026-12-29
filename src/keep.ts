@@ -539,6 +539,8 @@ export interface Body {
 
 /** One straight segment in mm, before any collinear merge. */
 export interface FaceRun {
+  /** Decimal limits across the centreline, prepared only for a joined scan. */
+  band?: [number, number];
   vertical: boolean;
   c: number;
   half: number;
@@ -564,6 +566,8 @@ interface ObliqueBody {
 
 /** The storey's wall bodies for `min clear`, built once (R13). */
 export interface WallScan {
+  /** Opposing corners of placed rooms, calculated from the local operands. */
+  corners?: Map<string, [Point, Point]>;
   straight: Body[];
   curved: CurvedBody[];
   oblique: ObliqueBody[];
@@ -584,7 +588,11 @@ export function runAxis(s: WallSegment) {
 }
 
 /** Raw bodies for a room stamp or the joined scan in keep-clear.ts. */
-export function wallBodies(ir: Pick<ResolvedPlan, "walls">, mode: "joined" | "faces"): WallScan {
+export function wallBodies(
+  ir: Pick<ResolvedPlan, "walls">,
+  mode: "joined" | "faces",
+  placed?: ReadonlyMap<string, Point[]>,
+): WallScan {
   let n = 0;
   for (const w of ir.walls) n += Math.max(0, w.points.length - 1) + (w.closed && w.points.length > 2 ? 1 : 0);
   // A drawing keeps one raw face per segment and does its own coverage sorts.
@@ -593,7 +601,8 @@ export function wallBodies(ir: Pick<ResolvedPlan, "walls">, mode: "joined" | "fa
   const curved: CurvedBody[] = [];
   const oblique: ObliqueBody[] = [];
   for (const w of ir.walls) {
-    for (const s of segmentsOfWall(w)) {
+    const points = placed?.get(w.id);
+    for (const s of segmentsOfWall(points ? { ...w, points } : w)) {
       const half = lattice(s.thickness);
       if (s.arc) {
         const ex = arcExtremes(s.arc);
@@ -678,12 +687,14 @@ export function roomWallCuts(
   r: RRoom,
   sc: WallScan,
   read: FaceRun[] | ((run: Body, spans: boolean, why: Required<KeepSkipped>) => void),
+  at = r.at,
+  far = { x: at.x + r.size.w, y: at.y + r.size.h },
 ) {
   chargeSteps(1 + sc.straight.length + sc.curved.length + sc.oblique.length);
-  const X0 = halfOf(r.at.x);
-  const X1 = halfOf(r.at.x + r.size.w);
-  const Y0 = halfOf(r.at.y);
-  const Y1 = halfOf(r.at.y + r.size.h);
+  const X0 = halfOf(at.x);
+  const X1 = halfOf(far.x);
+  const Y0 = halfOf(at.y);
+  const Y1 = halfOf(far.y);
   const why: Required<KeepSkipped> = { not_spanning: 0, ends_in_curved_or_oblique: 0, curved: 0, oblique: 0 };
   const meets = (x0: number, x1: number, y0: number, y1: number): boolean => x0 < X1 && x1 > X0 && y0 < Y1 && y1 > Y0;
   for (const b of sc.straight) {

@@ -3,8 +3,11 @@
  * from the same scan, without loading the join index (RM9.662). The step meter
  * pays for sorting the runs, searching the index and visiting each join.
  */
+import { fromSpelling, toMatrix } from "./algebra/d4.js";
+import type { Point } from "./ast.js";
 import { chargeSteps } from "./expr.js";
 import type { RRoom, ResolvedPlan } from "./ir.js";
+import { instanceBodiesOfIr, isPluginElement } from "./ir/side-tables.js";
 import { type Body, type WallScan, bitsOf, halfOf, roomWallCuts, wallBodies } from "./keep.js";
 import { decimalDifference, diffH, halfOfCentre } from "./keep-figures.js";
 
@@ -16,13 +19,16 @@ function mergeCollinear(bodies: readonly Body[]): Body[] {
   );
   const out: Body[] = [];
   for (const b of sorted) {
+    // Compute the band once per original face, before joining or visiting rooms.
+    const f = b.faces[0]!;
+    f.band = [decimalDifference(f.c, f.half), decimalDifference(f.c, -f.half)];
     const last = out[out.length - 1];
     if (last && last.vertical === b.vertical && last.c === b.c && last.half === b.half && b.lo <= last.hi) {
       last.hi = Math.max(last.hi, b.hi);
       last.lo0 = Math.min(last.lo0, b.lo0);
       last.hi0 = Math.max(last.hi0, b.hi0);
       chargeSteps(1);
-      last.faces.push(b.faces[0]!);
+      last.faces.push(f);
     } else out.push(b);
   }
   return out;
@@ -43,18 +49,14 @@ class RunIndex {
   private readonly size: number;
 
   constructor(runs: readonly Body[]) {
-    const byLine = new Map<string, { c: number; half: number; runs: Body[] }>();
+    // mergeCollinear already orders each orientation by c, half, then lo.
+    this.lines = [];
     for (const r of runs) {
-      const k = `${r.c}|${r.half}`;
-      let l = byLine.get(k);
-      if (!l) {
-        l = { c: r.c, half: r.half, runs: [] };
-        byLine.set(k, l);
-      }
-      l.runs.push(r);
+      const last = this.lines[this.lines.length - 1];
+      if (last && last.c === r.c && last.half === r.half) last.runs.push(r);
+      else this.lines.push({ c: r.c, half: r.half, runs: [r] });
     }
-    this.lines = [...byLine.values()].sort((p, q) => p.c - p.half - (q.c - q.half) || p.c - q.c || p.half - q.half);
-    for (const l of this.lines) l.runs.sort((p, q) => p.lo0 - q.lo0);
+    this.lines.sort((p, q) => p.c - p.half - (q.c - q.half) || p.c - q.c || p.half - q.half);
     let size = 1;
     while (size < this.lines.length) size *= 2;
     this.size = size;
@@ -67,21 +69,17 @@ class RunIndex {
 
   /** Every line whose band `[c − half, c + half]` meets `[lo, hi]` (closed), charged per node. */
   linesMeeting(lo: number, hi: number, visit: (l: { c: number; half: number; runs: Body[] }) => void): void {
-    // The lines whose band starts at or before `hi`: a prefix of the sort.
-    let n = 0;
-    let top = this.lines.length;
-    while (n < top) {
-      const mid = (n + top) >> 1;
-      if (this.lines[mid]!.c - this.lines[mid]!.half <= hi) n = mid + 1;
-      else top = mid;
-    }
+    // The first band starts earliest in a subtree. Check it while walking
+    // the index instead of searching for the same right boundary twice.
+    // Prepay the boundary path and charge the other visits as before.
     chargeSteps(bitsOf(this.lines.length));
     const walk = (node: number, from: number, to: number): void => {
-      if (from >= n) return;
+      const first = this.lines[from];
+      if (!first || first.c - first.half > hi) return;
       chargeSteps(1);
       if (this.maxEnd[node]! < lo) return;
       if (to - from === 1) {
-        visit(this.lines[from]!);
+        visit(first);
         return;
       }
       const mid = (from + to) >> 1;
@@ -109,6 +107,49 @@ class RunIndex {
   }
 }
 
+const farCorner = (r: RRoom) => ({
+  x: decimalDifference(r.at.x, -r.size.w),
+  y: decimalDifference(r.at.y, -r.size.h),
+});
+
+/** A turn or reflection can put a floating-point sum at the room's near edge.
+ * Carry the local corners and wall points in decimal once per storey. Only
+ * the clear scan sees these coordinates. */
+function placedGeometry(ir: ResolvedPlan) {
+  const corners = new Map<string, [Point, Point]>();
+  const points = new Map<string, Point[]>();
+  const bodies = instanceBodiesOfIr.get(ir);
+  if (bodies && ir.instances) {
+    chargeSteps(ir.instances.length);
+    for (const { name, rotate, mirror, at } of ir.instances) {
+      const local = bodies.get(name)?.local;
+      if (!local) continue;
+      chargeSteps(local.length);
+      const [a, b, c, d] = toMatrix(fromSpelling(rotate, mirror));
+      const place = (p: Point): Point => ({
+        x: decimalDifference(at.x, -a * p.x, -b * p.y),
+        y: decimalDifference(at.y, -c * p.x, -d * p.y),
+      });
+      for (const e of local) {
+        if (isPluginElement(e)) continue;
+        const id = `${name}.${e.id}`;
+        if (e.kind === "room") {
+          const p = place(e.at);
+          const q = place(farCorner(e));
+          corners.set(id, [
+            { x: Math.min(p.x, q.x), y: Math.min(p.y, q.y) },
+            { x: Math.max(p.x, q.x), y: Math.max(p.y, q.y) },
+          ]);
+        } else if (e.kind === "wall") {
+          chargeSteps(e.points.length);
+          points.set(id, e.points.map(place));
+        }
+      }
+    }
+  }
+  return { corners, points };
+}
+
 /**
  * Build the storey's scan once (R13), charged before it allocates: one step per wall, two per
  * segment and `segments × ⌈log₂ segments⌉` for the sorts, then `O(log n)` per join query and one
@@ -128,8 +169,9 @@ class RunIndex {
  * Only straight horizontal and vertical walls carry a run: a run ending in an oblique or a curved
  * wall is not carried, and is counted as skipped when it meets a room. Heights are never read.
  */
-export function wallScan(ir: Pick<ResolvedPlan, "walls">): WallScan {
-  const { straight: raw, curved, oblique } = wallBodies(ir, "joined");
+export function wallScan(ir: ResolvedPlan): WallScan {
+  const { corners, points } = placedGeometry(ir);
+  const { straight: raw, curved, oblique } = wallBodies(ir, "joined", points);
   const runs = mergeCollinear(raw);
   const index = [new RunIndex(runs.filter((r) => !r.vertical)), new RunIndex(runs.filter((r) => r.vertical))];
   const indexOfRun = new Map(runs.map((r, i) => [r, i] as const));
@@ -154,16 +196,23 @@ export function wallScan(ir: Pick<ResolvedPlan, "walls">): WallScan {
       }),
     );
   }
-  // Each body's band across its line: the union of its runs' bands.
-  const band = new Map<number, { lo: number; hi: number }>();
-  runs.forEach((r, i) => {
-    const root = find(i);
-    const e = band.get(root);
-    if (e) {
-      e.lo = Math.min(e.lo, r.c - r.half);
-      e.hi = Math.max(e.hi, r.c + r.half);
-    } else band.set(root, { lo: r.c - r.half, hi: r.c + r.half });
-  });
+  // Union the intervals in each parallel body, first across the line
+  // (the band), then along it after the perpendicular joins (the extent).
+  const bounds = (axis: "across" | "along") => {
+    const byRoot = new Map<number, { lo: number; hi: number }>();
+    runs.forEach((r, i) => {
+      const root = find(i);
+      const lo = axis === "across" ? r.c - r.half : r.lo;
+      const hi = axis === "across" ? r.c + r.half : r.hi;
+      const e = byRoot.get(root);
+      if (e) {
+        e.lo = Math.min(e.lo, lo);
+        e.hi = Math.max(e.hi, hi);
+      } else byRoot.set(root, { lo, hi });
+    });
+    return byRoot;
+  };
+  const band = bounds("across");
   // Across: each end inside a perpendicular wall's body reaches the far face of the body that
   // wall belongs to.
   for (const r of runs) {
@@ -182,45 +231,31 @@ export function wallScan(ir: Pick<ResolvedPlan, "walls">): WallScan {
     }
   }
   // Every run of a body takes the extent of all of them.
-  const extent = new Map<number, { lo: number; hi: number }>();
-  runs.forEach((r, i) => {
-    const root = find(i);
-    const e = extent.get(root);
-    if (e) {
-      e.lo = Math.min(e.lo, r.lo);
-      e.hi = Math.max(e.hi, r.hi);
-    } else extent.set(root, { lo: r.lo, hi: r.hi });
-  });
+  const extent = bounds("along");
   runs.forEach((r, i) => {
     const e = extent.get(find(i))!;
     r.lo = e.lo;
     r.hi = e.hi;
   });
-  return { straight: runs, curved, oblique };
+  return { corners, straight: runs, curved, oblique };
 }
 
-/** The widest interval of `[lo, hi]` left free by the `cuts` (each clipped to it). */
-function widestFree(lo: number, hi: number, cuts: readonly [number, number][]): number {
-  const cs = cuts
-    .map(([a, b]) => [Math.max(a, lo), Math.min(b, hi)] as [number, number])
-    .filter(([a, b]) => b > a)
-    .sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+/** Each cut already intersects the open room. A cut starting before lo
+ * leaves no gap there, and one running past hi leaves no final gap. */
+function widestFree(lo: number, hi: number, cuts: [number, number][]): number {
+  cuts.sort((a, b) => a[0] - b[0]);
   let start = lo;
   let end = lo;
   let at = lo;
-  const consider = (to: number) => {
-    if (to - at > end - start) {
+  for (const [a, b] of cuts) {
+    if (a - at > end - start) {
       start = at;
-      end = to;
+      end = a;
     }
-  };
-  for (const [a, b] of cs) {
-    consider(a);
     at = Math.max(at, b);
   }
-  consider(hi);
   // Only the winning interval on each axis needs decimal subtraction.
-  return decimalDifference(end, start);
+  return hi - at > end - start ? decimalDifference(hi, at) : decimalDifference(end, start);
 }
 
 /** Whether an oblique body holds the point `p` (half-lattice), closed, decided exactly. */
@@ -237,9 +272,9 @@ function obliqueHolds(o: WallScan["oblique"][number], p: { x: number; y: number 
 
 /** A keep and a brief compare the same unrounded interval to the stated bound. */
 export function clearSpan(r: RRoom, sc: WallScan) {
-  const { x: X0, y: Y0 } = r.at;
-  const X1 = X0 + r.size.w;
-  const Y1 = Y0 + r.size.h;
+  const [at, far] = sc.corners?.get(r.id) ?? [r.at, farCorner(r)];
+  const { x: X0, y: Y0 } = at;
+  const { x: X1, y: Y1 } = far;
   const xCuts: [number, number][] = [];
   const yCuts: [number, number][] = [];
   /** A straight run's end that lies in a curved or oblique wall, which carries no run. */
@@ -252,23 +287,30 @@ export function clearSpan(r: RRoom, sc: WallScan) {
     }
     return false;
   };
-  const { skipped, reasons, why } = roomWallCuts(r, sc, (run, spans, counts) => {
-    // A joined run can span the room. Only its segments inside the open
-    // rectangle contribute a face. The scan already paid for one per run.
-    const [start, end, low, high] = run.vertical ? [Y0, Y1, X0, X1] : [X0, X1, Y0, Y1];
-    let lo = Infinity;
-    let hi = -Infinity;
-    if (run.faces.length > 1) chargeSteps(run.faces.length - 1);
-    for (const f of run.faces) {
-      if (f.end <= start || f.start >= end || f.c + f.half <= low || f.c - f.half >= high) continue;
-      lo = Math.min(lo, f.c - f.half);
-      hi = Math.max(hi, f.c + f.half);
-    }
-    if (hi <= lo) return;
-    if (spans) (run.vertical ? xCuts : yCuts).push([lo, hi]);
-    else if (endsInUnread(run)) counts.ends_in_curved_or_oblique++;
-    else counts.not_spanning++;
-  });
+  const { skipped, reasons, why } = roomWallCuts(
+    r,
+    sc,
+    (run, spans, counts) => {
+      // A joined run can span the room. Only its segments inside the open
+      // rectangle contribute a face. The scan already paid for one per run.
+      const [start, end, low, high] = run.vertical ? [Y0, Y1, X0, X1] : [X0, X1, Y0, Y1];
+      let lo = Infinity;
+      let hi = -Infinity;
+      if (run.faces.length > 1) chargeSteps(run.faces.length - 1);
+      for (const f of run.faces) {
+        const [left, right] = f.band!;
+        if (f.end <= start || f.start >= end || right <= low || left >= high) continue;
+        lo = Math.min(lo, left);
+        hi = Math.max(hi, right);
+      }
+      if (hi <= lo) return;
+      if (spans) (run.vertical ? xCuts : yCuts).push([lo, hi]);
+      else if (endsInUnread(run)) counts.ends_in_curved_or_oblique++;
+      else counts.not_spanning++;
+    },
+    at,
+    far,
+  );
   // A bare edge is an ordinary length, even far from zero. A wall face
   // includes half a thickness and needs the centre line's half-tick.
   const across = xCuts.length ? widestFree(X0, X1, xCuts) : r.size.w;

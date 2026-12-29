@@ -15,21 +15,15 @@ export const halfOfCentre = (v: number): number => lattice(2 * v);
  */
 export function diffH(a: { raw: number; centre: boolean }, b: { raw: number; centre: boolean }, c = 0): number {
   const centre = a.centre || b.centre;
-  const d = a.raw - b.raw - c;
-  const scale = centre ? 2000 : 1000;
-  // Conversion, two subtractions and scaling can put a decimal half on either
-  // side of the tie. Use the error bound only to select the exact comparison.
-  const error = 4 * Number.EPSILON * scale * (Math.abs(a.raw) + Math.abs(b.raw) + Math.abs(c));
-  if (Math.abs((Math.abs(d * scale) % 1) - 0.5) <= error) {
-    const ticks = decimalDifference(a.raw, b.raw, c, scale);
-    return centre ? ticks : 2 * ticks;
-  }
-  return centre ? lattice(2 * d) : 2 * lattice(d);
+  const ticks = decimalDifference(a.raw, b.raw, c, centre ? 2000 : 1000);
+  return centre ? ticks : 2 * ticks;
 }
 
 /** Subtract the three resolved values in common decimal units before rounding.
  * Only the round-tripping digits of three doubles enter this calculation. */
 export function decimalDifference(a: number, b: number, c = 0, scale?: number): number {
+  // Whole millimetres and the scaled results fit exactly within the model range.
+  if (Number.isInteger(a) && Number.isInteger(b) && Number.isInteger(c)) return (a - b - c) * (scale ?? 1) + 0;
   const [ai, af = ""] = plainDigits(a).split(".");
   const [bi, bf = ""] = plainDigits(b).split(".");
   const [ci, cf = ""] = plainDigits(c).split(".");

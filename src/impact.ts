@@ -980,7 +980,7 @@ interface Node {
   /** The short form a chain step shows. */
   brief: string;
   /** The diff paired a written wall with a ring from `walls from rooms`. */
-  replacedWall?: true;
+  replacedWall?: "same thickness" | "new thickness";
 }
 
 /**
@@ -1031,7 +1031,7 @@ export function impactOf(
   const match = compared ? alignFurniture(A, B) : undefined;
   // Asked before the pairing below moves a private key.
   const sentTo = match && sameElements(A, B) ? furnitureSentTo(match.pairs) : undefined;
-  const why: WhyBudget = { left: MAX_WHY_STEPS, chars: MAX_EVAL_STEPS, unlisted: new Set(), replacements: new Set() };
+  const why: WhyBudget = { left: MAX_WHY_STEPS, chars: MAX_EVAL_STEPS, unlisted: new Set(), replacements: new Map() };
   if (ok && "value" in elements && !lets) why.untraced = true;
   const keeps = ok && (A.keeps || B.keeps) ? withStepMeter(0, () => keepDelta(A, B, why)) : undefined;
   const keepsOmitted = !!keeps && "signal" in keeps;
@@ -1611,8 +1611,8 @@ interface WhyBudget {
   chars: number;
   /** The rows whose chain stops at an element with no list of its own, for the summary. */
   unlisted: Set<ImpactChange>;
-  /** Chains ending at a written wall replaced by a derived one, including the wall's own row. */
-  replacements: Set<ImpactChange>;
+  /** A replacement explains the whole change, or just the thickness alongside a geometric cause. */
+  replacements: Map<ImpactChange, "root" | "thickness">;
   /** The bindings of a side could not be read whole, so no element was compared, for the summary. */
   untraced?: true;
 }
@@ -1726,7 +1726,7 @@ function buildChanges(
         // Only the derived side has a private key. Require the diff's pairing
         // and the old wall statement: a same-named room or a new ring proves no edit.
         if (inB && !inA && w.derived && w.change !== "added" && A.kind.get(wall) === "wall" && A.stmt.has(wall))
-          nodes.get(id)!.replacedWall = true;
+          nodes.get(id)!.replacedWall = w.thicknessBeforeMm === undefined ? "same thickness" : "new thickness";
       }
       continue;
     }
@@ -1881,6 +1881,10 @@ function buildChanges(
 
   /** How a node is a root of a chain, or undefined when it is not one. */
   const rootOf = (key: string): ImpactChange["root"] | undefined => {
+    // A change in room geometry cannot explain thickness alone. For a
+    // geometric change, keep looking for its cause even if the wall also thickened.
+    const node = nodes.get(key);
+    if (node?.replacedWall && node.change === "rethickened") return "edited";
     if (edited(key)) return "edited";
     if (isLetNode(key)) {
       const p = lets.of(key);
@@ -1927,7 +1931,7 @@ function buildChanges(
     onPath.delete(key);
     // A replacement explains the ring only if none of its changed dependencies
     // has a cause. Do not cut off a room edit, or follow a dead end in its place.
-    const reached = found !== undefined || nodes.get(key)?.replacedWall === true;
+    const reached = found !== undefined || nodes.get(key)?.replacedWall !== undefined;
     nextOf.set(key, reached ? found : first);
     reaches.set(key, reached);
     return reached;
@@ -1939,6 +1943,7 @@ function buildChanges(
     steps: number;
     root: ImpactChange["root"];
     last?: { via: ImpactStep["via"]; key: string };
+    replacement?: "root" | "thickness";
   }
   const ends = new Map<string, ChainEnd>();
   const endOf = (key: string): ChainEnd => {
@@ -1953,12 +1958,17 @@ function buildChanges(
         cur = next.key;
         end = ends.get(cur);
       } else {
-        end = { steps: 0, root: root ?? (nodes.get(cur)?.replacedWall ? "edited" : "unexplained") };
+        end = nodes.get(cur)?.replacedWall
+          ? { steps: 0, root: "edited", replacement: "root" }
+          : { steps: 0, root: root ?? "unexplained" };
         ends.set(cur, end);
       }
     }
     for (const { from, next } of path.reverse()) {
       end = { ...end, steps: end.steps + 1, last: end.last ?? next };
+      // This chain continued through the ring to a geometric cause. Keep
+      // the separate thickness reason even when a hosted element reads it.
+      if (nodes.get(from)?.replacedWall === "new thickness") end.replacement = "thickness";
       ends.set(from, end);
     }
     return end;
@@ -2024,9 +2034,8 @@ function buildChanges(
       ...(kind === "room" ? roomAreas(id, n.change, pairOf(id), areas) : {}),
     };
     report.changed.push(row);
-    const terminal = end.last?.key ?? id;
-    if (row.unread && unread(terminal)) budget.unlisted.add(row);
-    if (root === "edited" && nodes.get(terminal)?.replacedWall) budget.replacements.add(row);
+    if (row.unread && unread(end.last?.key ?? id)) budget.unlisted.add(row);
+    if (end.replacement) budget.replacements.set(row, end.replacement);
   }
 
   // 3. Held: on both sides, unchanged, with a direct dependency that changed, or a room edge
@@ -3041,9 +3050,10 @@ function summaryOf(
       ...(left && left.steps > 1 ? [`${left.steps - 1} more step${left.steps === 2 ? "" : "s"}`] : []),
       ...(left ? [stepPhrase(left.last)] : []),
     ].join(" ← ");
+    const replacement = budget.replacements.get(c);
     const end =
       c.root === "edited"
-        ? budget.replacements.has(c)
+        ? replacement === "root"
           ? "the written wall was replaced by walls from rooms"
           : `${c.why.length === 0 ? "its own statement" : "that statement"} was edited`
         : c.root === "unexplained"
@@ -3053,7 +3063,11 @@ function summaryOf(
               ? `${c.why.length === 0 ? "its" : "that element's"} dependencies were not listed (step budget exhausted)`
               : "no recorded dependency reaches a change"
           : "";
-    out.push(`    why: ${[chain, end].filter((x) => x !== "").join("; ")}${c.truncated ? " (truncated)" : ""}`);
+    const thickness =
+      replacement === "thickness" ? "the thickness changed when the written wall was replaced by walls from rooms" : "";
+    out.push(
+      `    why: ${[chain, end, thickness].filter((x) => x !== "").join("; ")}${c.truncated ? " (truncated)" : ""}`,
+    );
   };
   r.changed.forEach(changed);
   const others = r.other_storeys ?? [];
