@@ -303,6 +303,22 @@ it.each([
   expect(lint(fixed).map((d) => d.code)).not.toContain(h.code);
 });
 
+it("joins adjacent spans of a polygon hall through a vertex but never across a recess", () => {
+  const plan = (ring: string) => bathPlan(1200, 3500).replace("at (0,0) size 1200x3000", `polygon ${ring}`);
+  for (const ring of [
+    "(0,0) (1200,0) (1200,3000) (600,3000) (0,3000)",
+    "(600,3000) (1200,3000) (1200,0) (0,0) (0,3000)",
+  ]) {
+    const src = plan(ring);
+    const h = suggestTopology(src).find((s) => s.code === "W_BATH_VIA_BEDROOM")!;
+    expect(h.candidates[0]!.insertText).toBe("door on ph at 15% width 900");
+    checkPaste(src, h, h.candidates[0]!.insertText, undefined, 3);
+  }
+  const gap = plan("(0,0) (1200,0) (1200,3000) (700,3000) (700,2400) (500,2400) (500,3000) (0,3000)");
+  const h = suggestTopology(gap).find((s) => s.code === "W_BATH_VIA_BEDROOM")!;
+  expect(h.candidates.every((c) => c.insertText.startsWith("door on ext "))).toBe(true);
+});
+
 const row = `plan "Row" {
   ${Array.from({ length: 10 }, (_, i) => {
     const x = i * 3000;
@@ -320,6 +336,10 @@ it("accepts the coincident ninth wall when the tenth sorts first by id", () => {
   expect(text).toBe("door at (27000, 1500) width 900");
   const fixed = checkPaste(row, h, text, undefined, 9);
   expect(describe(fixed).doors.at(-1)!.between).toEqual(["r8", "r9"]);
+  const door = resolvePlan(fixed).ir!.elements.at(-1)!;
+  if (door.kind !== "door") throw new Error(fixed);
+  expect(door.host?.wallId).toBe("partition_9");
+  expect(h.candidates[0]!.rationale).toContain('wall "partition_9"');
 });
 
 const split = `plan "Split" {
@@ -419,6 +439,12 @@ it("shows the interrupted search in CLI JSON", { timeout: 30_000 }, async () => 
   const res = await runArch(["suggest", "-", "--json"], { input: cutPlan });
   expect(res.status).toBe(0);
   expect(JSON.parse(res.stdout)).toEqual({ ok: true, suggestions: [], incomplete: true });
+});
+it("documents interrupted JSON searches in the CLI manifest", async () => {
+  const res = await runArch(["manifest", "--json"]);
+  expect(res.status).toBe(0);
+  const commands: Array<{ name: string; output: string }> = JSON.parse(res.stdout).commands;
+  expect(commands.find((c) => c.name === "suggest")?.output).toContain("incomplete: true");
 });
 it("shows the interrupted search in MCP", { timeout: 30_000 }, async () => {
   const client = await connect();
@@ -534,6 +560,8 @@ it("pays for lower footprints before probing each possible roof door", { timeout
     const src = plan(n);
     const resolved = resolvePlan(src);
     expect(resolved.levels).toHaveLength(2);
-    expect(suggestResolved(src, resolved)).toEqual(n === 2 ? { suggestions: [] } : { suggestions: [], incomplete: true });
+    expect(suggestResolved(src, resolved)).toEqual(
+      n === 2 ? { suggestions: [] } : { suggestions: [], incomplete: true },
+    );
   }
 });
