@@ -8,7 +8,7 @@ import { ARC_DIRS } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
 import { ownStatement } from "../fix-producers.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
-import { failExpected, failNear, idAfterKind, parseIdWithSpan } from "../clause-order.js";
+import { failExpected, failNear, idAfterKind, parseIdWithSpan, readClauses } from "../clause-order.js";
 import type { SceneNode } from "../scene.js";
 import type { RWall } from "../ir.js";
 import { segmentFaceExtremes, segmentsOfWall } from "../geometry.js";
@@ -83,13 +83,30 @@ export const wall: ElementDef = {
       heightSpan = { start: hk.start, end: ctx.peek(-1).end };
     }
     mark.read();
-    // `status existing|demolish|new` (preview-and-remodel B3a), after `height` and before the
-    // body: a fact about the wall; `toScene` draws a `demolish` wall dashed (B3b).
-    const status = parseWallStatus(ctx);
-    mark.read();
-    // `retaining left|right` (BW15.4), after `status`: an annotation of where earth lies.
-    const retaining = parseRetaining(ctx);
-    mark.read();
+    // The last two clauses can trade places. A load-bearing mark between them
+    // still shares its duplicate check with marks earlier in the head.
+    let status: WallStatus | undefined;
+    let retaining: ReturnType<typeof parseRetaining>;
+    if (ctx.isKeyword("status") || ctx.isKeyword("retaining"))
+      readClauses(ctx, "wall", [
+        {
+          word: "status",
+          rank: 1,
+          read(keep) {
+            const value = parseWallStatus(ctx);
+            if (keep) status = value;
+          },
+        },
+        {
+          word: "retaining",
+          rank: 2,
+          read(keep) {
+            const value = parseRetaining(ctx);
+            if (keep) retaining = value;
+          },
+        },
+        { word: LOAD_BEARING, rank: 2, repeats: true, read: mark.read },
+      ]);
     const loadBearing = mark.written();
     // The pairwise forms (ADR 0028 §4) stand where the point list would: the wall's points
     // are derived from the rooms at resolve.
@@ -549,7 +566,9 @@ function parseRetaining(ctx: ParseCtx): { side: RetainingSide; span: Span } | un
     return { side: t.value as RetainingSide, span: { start: kw.start, end: t.end } };
   }
   const wrong =
-    t.type === "ident" && t.line === kw.line && t.value !== "between" && t.value !== "around" ? ctx.next() : undefined;
+    t.type === "ident" && t.line === kw.line && !["between", "around", "status", LOAD_BEARING].includes(t.value)
+      ? ctx.next()
+      : undefined;
   ctx.diag({
     severity: "error",
     code: "E_RETAINING_SIDE",
