@@ -695,6 +695,7 @@ test.describe("wall selection (RM9.692)", () => {
     await expect(page.locator(".cm-activeLine")).toContainText("id=aussenflur ");
     for (const zoom of ["in", "fit"]) {
       await page.locator(`[data-pz="${zoom}"]`).click();
+      await expect.poll(() => atRest(page)).toBe(true);
       await expect
         .poll(() =>
           layer.evaluate((svg) => {

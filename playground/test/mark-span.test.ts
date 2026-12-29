@@ -277,14 +277,13 @@ describe("wall statements on the drawing (RM9.692)", () => {
   function paths(body: string) {
     const source = `plan "壁 🏠" { units mm\n  ${body}\n}`;
     expect(compile(source, { annotate: true }).errors).toEqual([]);
-    const paths = wallPaths(source, {}).get(null)!;
-    const painted = new Set(paths.filter((w) => w.body).map((w) => w.span));
-    return paths.map(({ span, body, dots, ...wall }) => {
-      expect(painted.has(span)).toBe(true);
-      if (body) expect(body).toMatch(/^M.+Z$/);
-      expect(dots).toMatch(/^M.+h0$/);
-      return { ...wall, statement: textOf(source, span) };
-    });
+    return wallPaths(source, {})
+      .get(null)!
+      .map(({ span, body, dots, ...wall }) => {
+        expect(body).toMatch(/^M.+Z$/);
+        expect(dots).toMatch(/^M.+h0$/);
+        return { ...wall, statement: textOf(source, span) };
+      });
   }
 
   it("includes every line inside the braces, even a comment or blank line, but no trailing comment", () => {
@@ -418,8 +417,8 @@ describe("wall statements on the drawing (RM9.692)", () => {
     expect(job.wallRanges).toEqual(new Uint32Array([i, i + loop.length, j, j + ring.length]));
     const copies = resolvePage({ source, level: 1 });
     expect(copies).toHaveLength(50);
-    expect(copies.filter((w) => w.body)).toHaveLength(1);
-    expect(copies[0].body.match(/Z/g)).toHaveLength(50);
+    expect(copies.filter((w) => w.body)).toHaveLength(50);
+    expect(copies[10].dots).toBe("M4000 0h0M4000 500h0");
     expect(resolvePage({ source, level: 2 })).toEqual([
       {
         span: `${j}:${j + ring.length}`,
