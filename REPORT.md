@@ -2,7 +2,7 @@
 
 Tested the production build of `f405442b7e857c0c6115d27964a78286b5cf5f1a` on Linux with Node 24.22.3. Only this report and its reproducers change.
 
-**Checkpoint · 7 authored plans exercised, 3 affected, 2 distinct findings.** Count each starting plan once across engines, edits and repeat visits. Match by failure and trigger against [cards.md](docs/plans/product-roadmap/cards.md) before ranking. P1 means lost work or wrong deliverable, P2 a broken operation with recovery, P3 a local presentation or interaction defect.
+**Checkpoint · 8 authored plans exercised, 4 affected, 3 distinct findings.** Count each starting plan once across engines, edits and repeat visits. Match by failure and trigger against [cards.md](docs/plans/product-roadmap/cards.md) before ranking. P1 means lost work or wrong deliverable, P2 a broken operation with recovery, P3 a local presentation or interaction defect.
 
 ## Replay
 
@@ -64,3 +64,32 @@ Expected the local polygon to highlight and a click to select line 2, range [13,
 [hasImport](playground/src/mark-span.ts) matches a standalone word anywhere in code. [sourceRanges](playground/src/compile-worker.ts) checks actual AST imports and supplies no import map here. [marksIndex and spanOf](playground/src/mark-live.ts) then reject even the current file's spans.
 
 **Card check** · No match. RM9.240(9) concerns jumps into imported shapes, RM9.692 and RM9.725 concern wall selection. This plan has neither an import nor a wall.
+
+### F03 · P2 · Facts asks for an exterior door on a reachable upper floor
+
+[Run](report/arrivals.mjs) `node report/arrivals.mjs` on any of the three engines. Open Facts, switch from L1 to L2 and expand Raw describe JSON. [Screenshot](report/stairs.png).
+
+```arch
+plan "S" {
+  level 1 {
+    room id=a at (0,0) size 5000x5000
+    wall exterior thickness 150 { (0,0) (5000,0) }
+    door id=inlet at (1200,0) width 900 wall exterior
+    stair id=s at (2000,1000) size 1000x3000 dir up
+  }
+  level 2 {
+    room id=b at (0,0) size 5000x5000
+    stair id=s at (2000,1000) size 1000x3000 dir down
+  }
+}
+```
+
+```text
+L1 [ 'adepth 1 · ↔ 840 mm' ]
+L2 {"entrances":[],"hasEntrance":false,"edges":[],"rooms":[{"id":"b","depthFromEntrance":1,"reachable":true,"bottleneckClearWidth":1000}]}
+cards 0 No way in from outside — add a door on an exterior wall the street reaches to model reachability.
+```
+
+Expected one reachable room **b**, depth 1, clear width 1000 mm. The only way in is through the ground floor door and the matching stair stops. [Analysis](docs/analysis.md#L896) says “the upper storey of a house with one front door reads `false`” for `hasEntrance`, and “each arrival room that a shaft a person arrives by there (below) stops in, at either end, is `reachable` at `depthFromEntrance: 1`”. [renderAccessGraph](playground/src/describe-panel.ts#L27) returns early on that first boolean, hiding the modeled route and prescribing a door that is unnecessary. The JSON is correct.
+
+**Card check** · Related to RM9.528(3), which fixed `hasWayIn` in lint. The remaining failure is specific to the Facts renderer. No card found for that renderer.
