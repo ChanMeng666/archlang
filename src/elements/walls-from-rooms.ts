@@ -26,7 +26,7 @@
 import { noteIdUse } from "../id-spans.js";
 import { type Point, ROOM_EDGES, type WallsFromRoomsNode, type WallsPairClause, type WallsPairRoom } from "../ast.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
-import type { Expr } from "../expr.js";
+import type { EvalReport, Expr } from "../expr.js";
 import { evaluateIn } from "../evaluator.js";
 import { chargeSteps } from "../expr.js";
 import { farEdges } from "../decimal-reading.js";
@@ -538,8 +538,12 @@ function parsePair(ctx: ParseCtx): WallsPairClause {
   return { kind: "thickness", a, b, thickness, span: span() };
 }
 
+/** The resolver's own reporter accepts the defining file (null for the entry).
+ * A room can be written elsewhere than the statement deriving its walls. */
+type ClearContext = { diag: EvalReport };
+
 /** A room written by its clear size that `except` leaves out: no wall will stand on its edges. */
-function refuseExceptedClear(rooms: readonly RRoom[], excluded: ReadonlySet<string>, ctx: ResolveCtx): void {
+function refuseExceptedClear(rooms: readonly RRoom[], excluded: ReadonlySet<string>, ctx: ClearContext): void {
   if (excluded.size === 0) return;
   for (const r of rooms) {
     const c = excluded.has(r.id) ? clearInputOf(r) : undefined;
@@ -574,7 +578,7 @@ function checkClearRooms(
   authored: readonly TileWallSeg[],
   tExt: number,
   tInt: number,
-  ctx: ResolveCtx,
+  ctx: ClearContext,
 ): void {
   if (!rooms.some((r) => clearInputOf(r) !== undefined)) return;
   chargeSteps(rooms.length + authored.length);

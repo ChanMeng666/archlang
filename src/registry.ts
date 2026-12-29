@@ -155,8 +155,7 @@ export interface ResolveCtx {
    *  output is always injectable (never a hidden `Date.now()`) and stays
    *  deterministic in tests. */
   now?(): Date;
-  /** Report at the active statement, or at a span in another file (null for the compiled source). */
-  diag(d: Diagnostic, bodyFile?: string | null): void;
+  diag(d: Diagnostic): void;
   /** Report a mistake read off the source text, not off an evaluated value (arithmetic on a
    *  declared axis): it stands as a root cause when its element is dropped for reading the
    *  error value (AF3), where a {@link diag} report goes with the element. Absent: `diag`. */
