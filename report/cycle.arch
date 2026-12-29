@@ -1,0 +1,5 @@
+plan "P" {
+  wall partition thickness 200 { (0,0) (0,3000) }
+  furniture box at (600,800) size 1000x800
+  furniture id=b box at (0,800) size 600x800
+}
