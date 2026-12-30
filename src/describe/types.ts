@@ -505,10 +505,8 @@ export interface StairLandingSummary {
  * One hole in this storey's floor plate (`void`). Present in the summary only when
  * the storey declares at least one, so every existing summary is unchanged.
  *
- * The room's own `area_m2` is NOT reduced by the void — see `src/elements/void.ts` for
- * why — so a consumer that needs the net floor of a double-height space subtracts
- * `size.w × size.h` here (`area_m2` on a `polygon` void) from the room named by
- * {@link VoidSummary.room}.
+ * Room areas include the opening. When it spans several rooms, deduct only the part
+ * on each room's floor. The owner identifies the largest share.
  */
 export interface VoidSummary {
   id: string;
@@ -524,13 +522,10 @@ export interface VoidSummary {
   /** Present only when written: the rectangle's railed sides, or the ring's railed edge
    *  numbers (edge n runs from point n to n+1). `[]` is `rail none`. */
   rail?: RailSide[] | number[];
-  /**
-   * The room whose FLOOR contains the opening's centre — the poly-aware containment test,
-   * never the room's bounding box, so a void inside a courtyard plan's notch is reported
-   * as belonging to no room rather than to the U-shaped room whose box surrounds it. On a
-   * `polygon` void, the room holding most of its area (by the cells of its ring).
-   */
+  /** The room sharing the most floor area with the opening, or null if none does or measurement stopped. */
   room: string | null;
+  /** Present only when the storey or plan allowance stopped measurement. */
+  room_omitted?: "budget" | "plan-budget";
 }
 
 /**

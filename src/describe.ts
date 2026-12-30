@@ -70,7 +70,7 @@ import { accessGraphOf, buildDoorAccessGraph } from "./analyze/access-graph.js";
 import { storeyGroundOf } from "./analyze/ground-walk.js";
 import { rectOf } from "./analyze/size-rect.js";
 import { resolvePlanWith } from "./resolve-plan.js";
-import { roomHoldingMost } from "./analyze/room-holding-most.js";
+import { gapOwners } from "./analyze/room-holding-most.js";
 import { buildingGround, storeyWalkEdges } from "./analyze/storey-walk.js";
 import { outerFaceBounds, segmentsOfWall, type WallSegment } from "./geometry.js";
 import { computeCirculation, walkedFromShafts } from "./analyze/circulation.js";
@@ -621,6 +621,8 @@ function summarizeStorey(
   clear = clearDepthRun(),
   /** What is above the open panels of those doors, read for every storey at once: a roof may be a lower storey's. */
   headroom: ReadonlyMap<RDoor, LiftHeadroom> = new Map(),
+  gapPlan?: PlanSteps,
+  previousVoids?: VoidSummary[],
 ): Omit<SceneSummary, "ok" | "diagnostics"> {
   const roomEls = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const doorEls = ir.elements.filter((e): e is RDoor => e.kind === "door");
@@ -749,32 +751,24 @@ function summarizeStorey(
     ...(isBlockStair(v) ? blockStairFacts(v) : {}),
   }));
 
-  // A void's owning room is the room whose FLOOR holds the opening's CENTRE — through the
-  // poly-aware `pointInRoomBox`, never the bounding box. The box is the wrong datum for a
-  // concave room (its notch is inside the box and outside the floor).
-  // A `polygon` void belongs to the room that holds most of it: each grid cell of its ring
-  // votes its area for the room whose floor holds the cell's centre, and the largest total wins.
-  // The cells are a set the frame carries onto itself, so the answer is the same however the void
-  // is placed, which a single probe point chosen in page order (`polygonLabelPoint`'s scan, or
-  // "the largest piece") is not. Nothing in the count reads an order (`roomHoldingMost`, CRF2).
-  const ownerOfRing = (v: RVoid): RRoom | undefined =>
-    roomHoldingMost(
-      voidPieces(v).map((p) => ({ x: p.at.x, y: p.at.y, w: p.size.w, h: p.size.h })),
-      roomEls,
-      (r) => roomRects.get(r.id),
-    );
-  const voids: VoidSummary[] = voidEls.map((v) => {
-    // A rectangle is its own one piece, so its centre casts the one vote.
-    const owner = ownerOfRing(v);
-    return {
-      id: v.id,
-      at: { ...v.at },
-      size: { ...v.size },
-      room: owner ? owner.id : null,
-      ...(v.poly ? { polygon: v.poly.map((p) => ({ ...p })), area_m2: roundArea(measuredRingAreaMm2(v.poly)) } : {}),
-      ...(v.rail ? { rail: [...v.rail] } : v.railEdges ? { rail: [...v.railEdges] } : {}),
-    };
-  });
+  // Read each gap once, reusing the lowest storey's figures in the top-level copy.
+  const ownerOf = gapOwners(roomEls, roomRects, gapPlan);
+  const voids: VoidSummary[] = previousVoids
+    ? structuredClone(previousVoids)
+    : voidEls.map((v) => {
+        const { room: owner, stop } = ownerOf(v);
+        return {
+          id: v.id,
+          at: { ...v.at },
+          size: { ...v.size },
+          room: owner ? owner.id : null,
+          ...(stop ? { room_omitted: stop } : {}),
+          ...(v.poly
+            ? { polygon: v.poly.map((p) => ({ ...p })), area_m2: roundArea(measuredRingAreaMm2(v.poly)) }
+            : {}),
+          ...(v.rail ? { rail: [...v.rail] } : v.railEdges ? { rail: [...v.railEdges] } : {}),
+        };
+      });
 
   // Ground surfaces. The area is the EXACT shoelace for a ring and w x h for a
   // rectangle — never the bounding box, which for a garden edge would be wildly wrong and
@@ -1249,6 +1243,7 @@ export function summarizeResolved(
     byStorey: new Map<ResolvedPlan, WalkSolids & { omitted?: StepStop }>(),
     plan: levels.length > 1 ? { left: MAX_LINT_PLAN_STEPS } : undefined,
   };
+  const gapPlan = levels.length > 1 ? { left: MAX_LINT_PLAN_STEPS } : undefined;
   const clear = clearDepthRun();
   // Spend once per storey, in level order, independently for each requested fact.
   // Keep the top copy in its original property position even when the CLI will
@@ -1277,6 +1272,7 @@ export function summarizeResolved(
             building?.landedRooms.get(l.level),
             clear,
             headroom,
+            gapPlan,
           );
           if (l.level === onlyLevel) onlyIndex = i;
           const extra =
@@ -1301,6 +1297,8 @@ export function summarizeResolved(
     levels.length > 0 ? building?.landedRooms.get(levels[0]!.level) : undefined,
     clear,
     headroom,
+    gapPlan,
+    perLevel?.[0]?.voids,
   );
   // The summary and levels[0] expose independent values even though the readers ran just once.
   Object.assign(top, perLevel ? structuredClone(topFacts) : optIn?.storey(ir, top.access));

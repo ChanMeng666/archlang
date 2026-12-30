@@ -7,7 +7,9 @@
  * the rule never ran.
  */
 import { describe as suite, expect, it } from "vitest";
-import { type Diagnostic, describe as describePlan, finish, lint } from "../src/index.js";
+import { gapOwners, roomHoldingMost } from "../src/analyze/room-holding-most.js";
+import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
+import { compile, type Diagnostic, describe as describePlan, finish, lint, resolvePlan } from "../src/index.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
 
 const CODE = "W_FURNITURE_ON_VOID";
@@ -55,6 +57,112 @@ suite("W_FURNITURE_ON_VOID", () => {
       [-50, -50],
     ] as const)
       expect(said(at(dx, dy)), `moved by (${dx}, ${dy})`).toEqual(said(at(0, 0)));
+  });
+
+  it("counts the actual floor on each side of a hole across a party line (RM9.814)", () => {
+    const source = (x: number, width: number, frame = "", y = 600) => `plan "P" {
+component c() {
+  room id=a at (0,0) size ${width}x3000 label "A"
+  room id=b right-of a size 1200x3000 label "B"
+  void polygon (100,500) (1600,500) (1600,2500) (1100,2500) (1100,1500) (100,1500)
+  furniture desk at (300,${y}) size 500x500
+}
+place c() as k at (${x},0) ${frame}
+}`;
+    // At x=1200 the shares are 1000*1000 + 100*2000 vs 400*2000.
+    // At 1100 both are 1 m². Moving the wall a micron either way breaks the tie.
+    for (const [x, width, frame, owner] of [
+      [0, 1200, "", "a"],
+      [0.1, 1200, "", "a"],
+      [0.6, 1200, "", "a"],
+      [0.1, 1100, "rotate 90", "a"],
+      [0.1, 1099.999, "mirror x", "b"],
+      [30000000.1, 1100.001, "rotate 270 mirror y", "a"],
+    ] as const) {
+      const src = source(x, width, frame);
+      expect(compile(src).diagnostics).toEqual([]);
+      expect(describePlan(src).voids?.[0]?.room).toBe(`k.${owner}`);
+      expect(of(src)[0]?.message).toContain(`stands on a void in "${owner.toUpperCase()}"`);
+    }
+    expect(of(source(0.1, 1200, "", 1600))).toEqual([]);
+  });
+
+  it("adds disconnected floor strips and counts true arcs between room vertices", () => {
+    // The hole covers two 1000-wide legs of z, but only a 1000-wide strip of a.
+    const split = plan(
+      "room id=z polygon (0,0) (4000,0) (4000,4000) (3000,4000) (3000,1000) (1000,1000) (1000,4000) (0,4000)",
+      "room id=a at (1500,1200) size 1000x2000",
+      "void at (0,1500) size 4000x1000",
+      "void at (4000,1500) size 500x1000",
+    );
+    expect(compile(split).diagnostics).toEqual([]);
+    expect(describePlan(split).voids?.map((v) => v.room)).toEqual(["z", null]);
+
+    // A quarter of the disc is 785398 mm². Its 48-sided approximation is under 784000.
+    for (const boundary of ["circle at (0,0) radius 1000", "polygon (-1000,0) (1000,0) arc (-1000,0) radius 1000 cw"]) {
+      for (const width of [784, 786]) {
+        const src = `plan "C" {
+  room id=b ${boundary}
+  room id=a at (1000,0) size ${width}x1000
+  void at (0,0) size 2000x1000
+}`;
+        expect(compile(src).diagnostics).toEqual([]);
+        expect(describePlan(src).voids?.[0]?.room).toBe(width === 784 ? "b" : "a");
+      }
+    }
+  });
+
+  it("distinguishes touching a slanted edge from crossing it by one millimetre", () => {
+    // Relative to the right angle, x/3000 + y/4000 = 1 on the diagonal.
+    // The first corner lies at (660,3120), the second at (1260,2319).
+    const src = `plan "T" {
+  room id=r polygon (0.1,-0.1) (3000.1,-0.1) (0.1,3999.9)
+  void at (660.1,3119.9) size 500x500
+  void at (1260.1,2318.9) size 500x500
+}`;
+    expect(compile(src).diagnostics).toEqual([]);
+    expect(describePlan(src).voids?.map((v) => v.room)).toEqual([null, "r"]);
+  });
+
+  it("leaves a hole outside an arc unassigned even inside its bounding box", () => {
+    // 350² + 940² > 1000². At (600,800) the corner just touches the circle.
+    const src = `plan "C" {
+  room id=r circle at (0,0) radius 1000
+  void at (350,940) size 500x500
+  void at (600,800) size 500x500
+  void at (600,799) size 500x500
+}`;
+    expect(compile(src).diagnostics).toEqual([]);
+    expect(describePlan(src).voids?.map((v) => v.room)).toEqual([null, null, "r"]);
+  });
+
+  it("compares ties with the maximum and prepays room and cell reads", () => {
+    const hole = { x: 0, y: 0, w: 1000, h: 1000 };
+    const rooms = ["a", "b", "c"].map((id, i) => ({ id, ...hole, w: 500 + i * 0.00000075 }));
+    // b is within one VERTEX_EPS strip of c. a is within that distance of b alone.
+    for (const order of [rooms, [...rooms].reverse(), [rooms[1]!, rooms[2]!, rooms[0]!]])
+      expect(roomHoldingMost([hole], order, (r) => r)?.id).toBe("b");
+    let reads = 0;
+    const run = withStepMeter(MAX_EVAL_STEPS - 1, () =>
+      roomHoldingMost([hole], rooms, (r) => {
+        reads++;
+        return r;
+      }),
+    );
+    expect("signal" in run).toBe(true);
+    expect(reads).toBe(0);
+  });
+
+  it("does not report a partial winner when bounded work stops a measurement", () => {
+    const src = plan(ROOM, VOID);
+    const ir = resolvePlan(src).ir!;
+    const room = ir.elements.find((el) => el.kind === "room")!;
+    const gap = ir.elements.find((el) => el.kind === "void")!;
+    if (room.kind !== "room" || gap.kind !== "void") throw new Error("missing room or void");
+    const boxes = new Map([[room.id, { x: 0, y: 0, w: 6000, h: 5000 }]]);
+    const owner = gapOwners([room], boxes, { left: 8 });
+    expect(owner(gap).room?.id).toBe("liv");
+    expect(owner(gap)).toEqual({ stop: "plan-budget" });
   });
 
   it("names the room describe() gives the void to, and never quotes a negative span", () => {

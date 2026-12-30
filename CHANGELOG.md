@@ -358,6 +358,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The reference explains where polygon labels start, how a two-point fence with
   `close` is measured and why a curved room can miss a thin outdoor overlap.
 
+### Fixed
+
+- On a closed wall with curved edges, `segment north` and the other compass directions now
+  pick the straight run facing that way, including the diameter of a semicircle. Stair
+  headroom advice under a polygon roof follows the curved inner wall face. When a floor
+  opening crosses rooms, the plan summary and furniture warning name the room that contains
+  the largest share of the opening.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
