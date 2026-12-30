@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The intent guide shows how the bounded search can miss a better room assignment and
   report fewer satisfied checks than version 1.82.0 for the same failing brief.
+- In the playground, the **Share** menu is now called **Share & export**. Its first
+  action, **Download PNG**, saves the current drawing without adding a credit line.
 
 ### Added
 

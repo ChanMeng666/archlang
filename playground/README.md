@@ -9,10 +9,10 @@ consumes the built core (`../dist/index.js`). Deployed at
 
 - **View mode by default:** a visit opens on the drawing alone (the default example's, written into
   `index.html` at build time by `scripts/gen-static.mjs`, so it is there before any JavaScript).
-  The header (ruling PG-D6) is one row: the brand, which is the page's one h1 ("ArchLang
+  The desktop header (ruling PG-D6) is one row: the brand, which is the page's one h1 ("ArchLang
   Playground" as real text; its mark and wordmark link to the docs site, its stamp to this front
   page, and the two links are not counted among the header's controls), the plan gallery, **Source** (edit mode: the editor beside the
-  drawing), **Share ▾**, **⋯** (More) and **Make your own**. There is no intro band: the page's
+  drawing), **Share & export ▾**, **⋯** (More) and **Make your own**. There is no intro band: the page's
   lede, the canonical line from site-shared/doors.json, is small text at the right of the stage's
   foot, beside the facts line, in the served bytes. `&edit` in the hash
   (`#z=…&edit`, or `#edit`) opens edit mode; `arch link` and the docs' "Open in playground" add it,
@@ -41,9 +41,10 @@ consumes the built core (`../dist/index.js`). Deployed at
   stage and a dot on **Source**. Its live region is `#statusLive`, a visually hidden copy of the
   notice's text directly under `<body>`, so it is heard in every layout, the phone's Code view
   included.
-- **One menu per kind of action (ruling PG-D5):** **Share ▾** holds Copy short link and Copy full
-  link (with ADR 0034's note beside them), **Embed**, and **Export**: Copy SVG, Copy PNG, Image to
-  share (card EMB.4) and Download SVG · PNG · PDF · DXF · TXT · GLB (GLB is the whole plan, written in the page with its
+- **One menu per kind of action (ruling PG-D5):** **Share & export** opens with **Download PNG**.
+  The **Share** group holds Copy short link and Copy full link (with ADR 0034's note beside them),
+  **Embed**, Copy SVG, Copy PNG and Image to share (card EMB.4). The **Download** group also offers
+  SVG · PDF · DXF · TXT · GLB (GLB is the whole plan, written in the page with its
   note that the browser does not validate it; it works whether or not the 3D view was opened, and
   loads the 3D chunk and the writer on the first click, as PDF loads pdfkit and the core's vector exporter: the same drawing `archlang compile -f pdf` writes, made in the page). **⋯** (More) holds the
   render theme and a11y, **Format / Finish / Saved** (they open the editor first), and the links
@@ -104,9 +105,10 @@ consumes the built core (`../dist/index.js`). Deployed at
   The fragment stays in the browser, so every storey shares the same server id. From **All**,
   a full link reopens all storeys in 3D and a short link opens the lowest drawing. A draft
   reopened without a readable plan link remembers a pick only for that draft in that history entry.
-- **Export (Share ▾):** **copy** SVG/PNG to the clipboard, or **download** SVG / PNG / PDF / DXF /
-  TXT / GLB. Exports strip the `data-span` annotations, so downloaded files stay clean. **Image to
-  share** previews a PNG with one "Drawn with ArchLang" line added under the drawing, which the
+- **Export (Share & export):** **Download PNG** saves the selected storey's drawing without
+  adding a credit line. **Copy PNG** puts it on the clipboard. Exports strip the `data-span`
+  annotations, so downloaded files stay clean. **Image to share** previews a PNG
+  with one "Drawn with ArchLang" line added under the drawing, which the
   user can turn off before saving. No other export carries a credit (RM-D201). If terrain or
   `keep site` checks fail to load, the drawing stays visible but these exports are blocked.
   If the reader arrives late, the current plan is checked again automatically. Reload to retry
@@ -157,7 +159,7 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | File | Role |
 |------|------|
 | `main.ts` | app entry, the view path (the startup chunk) — modes, the output tabs and the Plan \| 3D switch, the status, render pipeline, permalink, facts, storeys, lazy loading of everything below it |
-| `shell.ts` | the header's Source toggle, the Share and More (⋯) menus (one open at a time; neither opens a tab) and the Make-your-own dialog (it forwards the sheet's chat links and Copy for LLM to actions.ts) |
+| `shell.ts` | the header's Source toggle, the Share & export and More (⋯) menus (one open at a time; neither opens a tab) and the Make-your-own dialog (it forwards the sheet's chat links and Copy for LLM to actions.ts) |
 | `checks-panel.ts` / `checks-overlay.ts` | the Checks layer (lazy): the review rings over the drawing and their findings list, over the drawing in view mode, docked in the Checks tab in edit mode |
 | `level-switcher.ts` / `levels.ts` | the one storey switcher, on the stage under Plan \| 3D |
 | `compiler.ts` / `describe-core.ts` | separate chunks for drawing and describing a plan. The main page loads the drawing code on first use or when idle, and the describing code once a plan is drawn (the facts follow the drawing). The embed loads only the drawing code. |
@@ -172,10 +174,10 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | `interact.ts` | hover-room tooltip + click-to-source (annotated shapes and wall hits) |
 | `wall-paths.ts` / `wall-overlay.ts` | on-demand `resolvePlan` worker for the selected storey, stroke hit testing and the screen-only overlay |
 | `source-mark.ts` / `mark-span.ts` / `mark-live.ts` | Map the caret and line endings to source ranges and mark the statement in the editor and drawing. The built-in drawing and live renders report whether they import other files. With imports, links require a matching local declaration on the visible storey. |
-| `actions.ts` | header actions: **Format**, **Finish** (core `finish()`, one undo step, log in the Checks tab's Lint section) and Saved (More); **Repair furniture**; Share's copy-link, **Embed**, Copy SVG / PNG and the downloads (GLB through the 3D chunk and `glb-export.ts`); the sheet's **Open in Claude / ChatGPT** and **Copy for LLM** |
+| `actions.ts` | header actions: **Format**, **Finish** (core `finish()`, one undo step, log in the Checks tab's Lint section) and Saved (More); **Repair furniture**; the Share & export menu's copy-link, **Embed**, Copy SVG / PNG and the downloads (GLB through the 3D chunk and `glb-export.ts`); the sheet's **Open in Claude / ChatGPT** and **Copy for LLM** |
 | `llm-prompt-text.ts` / `llm-prompt.ts` | the **Copy for LLM** payload (source + `describe()` facts with courtyard assumptions + diagnostics), loaded with `describe()`; the short chat prompt and chat-host URL of **Open in Claude / ChatGPT** |
 | `make-own.ts` | the Make-your-own sheet (lazy): the doors from `site-shared/doors.json`, "Continue this plan with your AI" (the chat links, their note, **Copy for LLM**), the two top asks |
-| `glb-note.ts` | the GLB note's words beside Share → GLB (startup-safe: no writer, no three.js) |
+| `glb-note.ts` | the GLB note's words beside Share & export → GLB (startup-safe: no writer, no three.js) |
 | `embed-snippets.ts` | the Embed dialog's iframe and Markdown snippets (an example's hosted drawing, or a plain link) |
 | `embed.ts` / `viewer.ts` | the chrome-less `embed.html` page and its viewer runtime |
 | `facts-strip.ts` / `describe-panel.ts` / `takeoff-panel.ts` / `lint-panel.ts` / `intent-panel.ts` / `diagnostics-panel.ts` | the `describe()`/`lint()` fact & diagnostic panels (the facts line; the Facts and Checks tabs' sections; the diagnostics drawer) |
@@ -184,11 +186,11 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | `embed-share.ts` | fetches stored plans for `#s=<id>` short links and supplies the embedded viewer's short attribution |
 | `share-attribution.ts` / `shared-notice.ts` | the playground's gallery check and the dismissible strip for attribution or a failed link |
 | `share-write.ts` | writes a link: the `#z=` encoder, the `&edit` mode flag and the `&3d` view flag; asks the Worker for a short link |
-| `preview3d.ts` / `plan3d.ts` / `glb-export.ts` | the 3D preview (lazy: three.js and archlang-3d), the plan → Mesh3D path it shares with Share → Download GLB, and the GLB writer (its own lazy chunk) |
-| `social-png.ts` | Share → Export → Image to share: the PNG with an optional credit band, previewed in a dialog (its own chunk) |
-| `embed-dialog.ts` / `embed-snippets.ts` | Share → Embed: the dialog (its own chunk) and the snippets it offers |
+| `preview3d.ts` / `plan3d.ts` / `glb-export.ts` | the 3D preview (lazy: three.js and archlang-3d), the plan → Mesh3D path it shares with Share & export → Download GLB, and the GLB writer (its own lazy chunk) |
+| `social-png.ts` | Share & export → Image to share: the PNG with an optional credit band, previewed in a dialog (its own chunk) |
+| `embed-dialog.ts` / `embed-snippets.ts` | Share & export → Embed: the dialog (its own chunk) and the snippets it offers |
 | `press-core.ts` / `press-panels.ts` | what Format, Finish, Repair and the DXF and TXT downloads run, and the panels Finish and Repair fill, loaded on the press or when their menu opens |
-| `raster-export.ts` | the PNG rasterising and the download helper behind Share → Export |
+| `raster-export.ts` | PNG rasterisation and the download helper behind Share & export |
 | `pdf-export.ts` | Download PDF's lazy door: the core's vector `toPdf` on pdfkit's browser build, with the bundled face |
 | `snapshots.ts` / `storage.ts` | named snapshot history UI + defensive `localStorage` helpers |
 | `gallery.ts` / `plan-label.js` | the header's plan gallery (opens a plan in place, marks the current one, filters, keyboard), and the label → name + tag split it shares with `scripts/gen-static.mjs` |

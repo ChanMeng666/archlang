@@ -148,6 +148,37 @@ test.describe("phone layout", () => {
   const horizontalOverflow = (page: Page) =>
     page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
+  test("the header stays on one row when the phone keyboard shrinks the editor", async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 844 });
+    await page.goto("/#edit");
+    await waitForPlan(page);
+    await page.locator(".mview[data-mview=code]").tap();
+    const editor = page.locator(".cm-content");
+    await editor.focus();
+    // Model interactive-widget=resizes-content, including the first width at normal spacing.
+    for (const width of [412, 381, 447, 448]) {
+      await page.setViewportSize({ width, height: 450 });
+      await expect(editor).toBeFocused();
+      await expect(editor).toBeInViewport();
+      const header = await page.locator("header").boundingBox();
+      expect(header!.height, `one header row at ${width}x450`).toBeLessThanOrEqual(60);
+      const controls = await page.locator("header .hd-btn").evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const { width, height, top } = button.getBoundingClientRect();
+          return { id: button.id || button.parentElement?.id, width, height, top };
+        }),
+      );
+      expect(controls.map((button) => button.id)).toEqual(["planPicker", "sourceToggle", "share", "more", "makeOwn"]);
+      for (const button of controls) {
+        expect(button.top, `${button.id} row at ${width}px`).toBe(controls[0].top);
+        expect(button.width, `${button.id} width at ${width}px`).toBeGreaterThanOrEqual(44);
+        expect(button.height, `${button.id} height at ${width}px`).toBeGreaterThanOrEqual(44);
+      }
+      await expect(page.locator("#makeOwn")).toBeInViewport({ ratio: 1 });
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    }
+  });
+
   test("view mode: the drawing fills the screen, and Source is the second screen", async ({ page }) => {
     await page.goto(`/${await shareHash(HILLSIDE)}`);
     await waitForPlan(page);
