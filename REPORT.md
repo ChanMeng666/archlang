@@ -137,3 +137,21 @@ Beyond T1 and T2, the changes are expected. `FormatResult.lineEndingConflict` fo
 ## Core sweep checkpoint
 
 The core pass finished on 3,992 inputs, including 720 tracked .arch files, 823 Markdown examples, 649 extra plan-wrapped fragments and 1,800 distinct seeded plans. All 1,800 generated plans compile on both builds. Across this pass the old build accepted 3,087 inputs and the candidate 3,095. **No new compile failures**, no previously passing brief failed and no emitted Plan JSON page failed to compile after the round trip. The targeted error rows are separate. See `report/inputs.mjs` for the xorshift32 seed 0x43ad2026 and `node report/run.mjs core wet-009` for a detailed pair.
+
+## Independent geometry checks
+
+Run `node report/geometry.mjs`. It reads the seed coordinates and compares derived numbers and identities against each library. It makes 1,500 checks across 1,050 of the same generated plans. There were zero candidate misses. The old misses below include an absent field.
+
+| Property, 150 checks each | Old misses | Why the change is expected (Unreleased) |
+|---|---:|---|
+| Face room has an entrance / owns the window | 104 / 104 | Inner edge is at half thickness. Door and window lie on the enclosing wall with that room immediately inside. 273–275, 297–302 |
+| Wet room has an entrance | 92 | Same contact test. Enclosure warnings also follow 173–178. See F1 separately for the fixture. |
+| Top dimension chain | 150 | dims-000 ends at 6499, past the inner face at 6814 − 410 = 6404. Old [720,6864] becomes [720,6044,820]. Clear span is 6814 − 360 − 410. 111–112 |
+| Full shared opening | 5 | pair-046 has 4923.2 − 900 = 4023.2 mm available and asks for exactly that. The whole opening flag and dimensions change in 046, 056, 082, 096 and 133. See docs/analysis.md on `open.whole` and 242–246. |
+| Outdoor total / rectangular polygon area | 150 / 0 | One listed patio has area width × depth. The room has area 2000.8 × 6250 = 12.505 m², printed as 12.51 on both in this orientation. 153–156, 237–239 |
+| Doorway clear width / two rooms on opposite faces | 130 / 100 | column-000 spans y=1582…2418, blocked at 2070…2270. Longest interval is max(488,148) = 488 mm, previously 836. 279–280 and 273–275 |
+| Door swings toward room on arc | 150 | At (3000,0) the tangent is vertical. The room occupies x ≥ 3000, so the leaf must swing out from the circle. JSON swing in → out and the chair is in its path. 230–236 |
+
+### F1 extent across commands
+
+The 21 `fix` edits above are a subset of **69** different `repair` output hashes in the wet group. See `node report/run.mjs edit wet-001`. In that case the bottom wall face is 5918 − 720/2 = 5558. Both versions move the WC down from y=4918 to 4958 so that 4958 + 600 = 5558. Only the candidate also turns it 180 degrees. See src/repair.ts, `orientationVerdict` and `repairStorey`. This is one missing release note, affecting 69/1800 generated plans (3.83%) through the edit commands. No evidence of a wrong rotation in this sample.
