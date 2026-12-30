@@ -39,8 +39,7 @@
           } catch (e) {}
         }
         if (other) root.classList.add("pg-other");
-        // First-visit knobs tip (RM9.238): hide before paint when already spent, so a return
-        // visit never flashes the chip.
+        // Hide a spent tip before paint.
         try {
           if (localStorage.getItem("archlang.pg.knobsTip") !== null) root.classList.add("pg-knobs-tip-spent");
         } catch (e) {}
@@ -124,8 +123,7 @@
         ]
       }
     </script>
-    <!-- Knobs tip dress (RM9.238): kept out of the imported CSS chunks so compilerPath stays under
-         budget; hide rules for spent/other/edit live in chrome.css. Token colours only. -->
+    <!-- Keep the tip off compilerPath. chrome.css handles visibility. -->
     <style>
       .knobs-tip {
         position: absolute;
@@ -192,9 +190,8 @@
       }
       @media (max-width: 900px) {
         .knobs-tip {
-          left: 8px;
-          right: 8px;
-          bottom: 8px;
+          /* Reserve the toolbar column, as .room-card does in panels.css. */
+          inset: auto 336px 8px 8px;
           max-width: none;
         }
         .knobs-tip #knobsTipTry {
@@ -205,6 +202,21 @@
         .knobs-tip-x {
           width: 44px;
           height: 44px;
+        }
+      }
+      @media (width < 600px) {
+        /* Without room for two columns, clear the 52px toolbar and its gap. */
+        .knobs-tip {
+          right: 8px;
+          bottom: calc(var(--toolbar-bottom) + 60px);
+          padding-block: 4px;
+        }
+      }
+      @media (width < 448px), (width < 600px) and (orientation: portrait) {
+        /* Keep the phone's initial layout until focus enters the toolbar. */
+        .knobs-tip:not(:has(~ .pz-toolbar:focus-within)) {
+          bottom: 8px;
+          padding-block: 8px;
         }
       }
     </style>
@@ -431,9 +443,7 @@
         </div>
         <div id="preview" class="tabview active" role="tabpanel" aria-labelledby="tab-preview">
           <div class="pz-viewport">
-            <!-- First-visit knobs tip (RM9.238): served bytes inside the viewport (positioned).
-                 main.ts's knobs-tip.ts hides it when spent, shared, saved, or editing; Try opens
-                 Resizable Flat. Not the stage `#status` notice (plain-visit and nudge tests). -->
+            <!-- First visit (RM9.238), mounted by knobs-tip.ts. -->
             <p class="knobs-tip" id="knobsTip" role="status">
               <span class="knobs-tip-text">Drag a number under Knobs to redraw the plan.</span>
               <button type="button" id="knobsTipTry">Try Resizable Flat</button>
