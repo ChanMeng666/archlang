@@ -352,7 +352,9 @@ export function catalogue(
           ? (lv.stairs.find((s) => s.dir === "up" && s.id === id) ??
             scene.levels[i + 1]?.stairs.find((s) => s.dir === "down" && s.id === id))
           : undefined;
-      const e = detail(parts, lv, storeys[i].ir, summary, outside, plan, syntax, stair, vertical);
+      // The mesh belongs to the lower level. A down stair's dimensions and source span belong to the level above.
+      const source = stair?.dir === "down" ? storeys[i + 1] : storeys[i];
+      const e = detail(parts, lv, source.ir, summary, outside, plan, syntax, stair, vertical);
       elements.push(e);
       if (parts.some((n) => n.part !== TERRAIN_PART)) sized.push(e);
       for (const key of e.keys) byKey.set(key, e);

@@ -79,6 +79,26 @@ it("rounds resolved dimensions once, before the preview snaps them to micrometre
   expect(value("s", "Width")).toBe("800 mm");
 });
 
+it.each([
+  ["stair id=st at (500,2000) size 900x2600 dir down", "", "1000 mm", "Default"],
+  ["", " width 800.0049", "800 mm", "Plan"],
+])("reads the down stair from its upper storey with lower declaration '%s'", (lower, width, expected, origin) => {
+  const upper = `stair id=st at (500,2000) size 1000x2600 dir down${width}`;
+  const floor = "wall exterior thickness 200 { (0,0) (5000,0) (5000,6000) (0,6000) close }";
+  const source = `plan "Stairs" {
+    grid 0
+    level 1 { ${floor} }
+    level 2 { ${floor} ${lower} }
+    level 3 { ${floor} ${upper} }
+  }`;
+  const { byKey } = inspect(source);
+  const stair = byKey.get("L2/stair:st")!;
+  expect(stair.rows).toContainEqual({ name: "Width", value: expected, origin });
+  expect(source.slice(...stair.span!)).toBe(upper);
+  if (lower)
+    expect(byKey.get("L1/stair:st")!.rows).toContainEqual({ name: "Width", value: "900 mm", origin: "Default" });
+});
+
 it("keeps an expected warning labelled in 3D Checks without control characters", async () => {
   const source =
     'plan "P" { expect W_ROOM_TOO_SMALL reason "A\u202eB\u001b" room id=a at (0,0) size 1500x2000 walls from rooms exterior 100 partition 100 door on a.bottom at center width 800 }';
