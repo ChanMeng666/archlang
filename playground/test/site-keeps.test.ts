@@ -405,10 +405,10 @@ suite("the reader loads only for a source that writes `keep site`", () => {
           const line = src.slice(src.lastIndexOf("\n", m.index) + 1, m.index);
           if (/^\s*(?:\*|\/\*)|\/\/|[`"']/.test(line)) continue;
           seen.push(f);
-          // `compile` also takes captions, measures and sheet renderers (keep-measures.test.ts).
+          // `compile` also takes captions, measures, sheet renderers and, on the main page, edit advice (keep-measures.test.ts).
           expect(call, `${f}: ${call}`).toMatch(
             name === "compile"
-              ? /,\s*(?:siteKeepsNow\(\)|site),\s*(?:describeDoor\.value\?\.captions|undefined),\s*(?:KEEP_MEASURES|keepMeasuresNow\(\)),\s*(?:SHEET_RENDERERS|sheetRenderersNow\(\)),?\s*\)$/
+              ? /,\s*(?:siteKeepsNow\(\)|site),\s*(?:describeDoor\.value\?\.captions|undefined),\s*(?:KEEP_MEASURES,\s*SHEET_RENDERERS,\s*EDIT_ADVICE|keepMeasuresNow\(\),\s*sheetRenderersNow\(\)),?\s*\)$/
               : /,\s*(?:siteKeepsNow\(\)|site),?\s*\)$/,
           );
         }
