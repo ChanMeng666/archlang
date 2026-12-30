@@ -27,7 +27,6 @@ import {
   type RDim,
   type RDoor,
   type RFurniture,
-  type RVoid,
 } from "./ir.js";
 import type { RenderCtx, Registry, Runtime } from "./registry.js";
 import { BUILTIN_RUNTIME } from "./registry.js";
@@ -121,7 +120,7 @@ import {
   outdoorSchedule,
   roomScheduleFromAreas,
 } from "./sheet-tables.js";
-import { openingRows, openingTagNodes } from "./opening-schedule.js";
+import { floorBoxes, openingRows, openingTagNodes } from "./opening-schedule.js";
 import type { StoreyArrivals } from "./analyze/building-arrivals.js";
 import type { CirculationWalks } from "./overlays/circulation.js";
 import type { Captions } from "./describe/caption.js";
@@ -1419,10 +1418,8 @@ export function drawScene(
   // A near probe can lie between the chords and the true curved floor.
   // A `void` (a stair well, a double-height space) counts too: it has no floor on THIS
   // storey, but it is inside the building, so a window onto one does not look outside.
-  const floorBoxes = ir.elements
-    .filter((el): el is RRoom | RVoid => el.kind === "room" || el.kind === "void")
-    .map(roomBox);
-  const floorAt = (p: Point, exact = false): boolean => floorBoxes.some((r) => onFace(p, r, exact));
+  const floorAreas = floorBoxes(ir.elements);
+  const floorAt = (p: Point, exact = false): boolean => floorAreas.some((r) => onFace(p, r, exact));
   const drawnRooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
   // Scheduled stamps reuse the table figures. Only additional stamp work uses the building-wide total.
   const rooms = plan.elements.filter((e): e is RRoom => e.kind === "room");

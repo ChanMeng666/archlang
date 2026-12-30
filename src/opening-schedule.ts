@@ -138,7 +138,7 @@ export function doorHand(d: RDoor): "left" | "right" | null {
 }
 
 /** The rooms (and voids) whose floors the probes test, in element order. */
-function floorBoxes(elements: readonly ResolvedElement[]): RoomBox[] {
+export function floorBoxes(elements: readonly ResolvedElement[]): RoomBox[] {
   return elements.filter((e): e is RRoom | RVoid => e.kind === "room" || e.kind === "void").map(roomBox);
 }
 

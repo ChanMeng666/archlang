@@ -201,12 +201,7 @@ export function thickHost(c: HostedPoint, tol: number) {
  * exact host arc from the same eligibility check, once for both faces. */
 export function faceProbe(c: HostedPoint, tol: number | "beyond") {
   const host = tol === "beyond" ? null : thickHost(c, tol);
-  return host ? { dist: host.thickness / 2 + 1, arc: host.arc } : { dist: Math.max(c.host!.thickness, 1) };
-}
-
-/** The floor samples used by the resolver, drawing and schedule. */
-export function openingProbes(host: WallSegment, at: Point, tol: number | "beyond" = DEFAULT_TOL) {
-  return wallFaceProbes(host, at, faceProbe({ host, at }, tol).dist);
+  return host ? { dist: host.thickness / 2 + 1, arc: host.arc, exact: true } : { dist: Math.max(c.host!.thickness, 1) };
 }
 
 /**
@@ -221,13 +216,14 @@ export function openingSides<T>(
   floor: (p: Point, exact: boolean) => T,
   tol = DEFAULT_TOL,
 ) {
-  const thick = !!thickHost({ host, at }, tol);
-  const read = (distance: number | "beyond") => {
-    const { n, plus, minus } = openingProbes(host, at, distance);
+  const probe = faceProbe({ host, at }, tol);
+  const thick = !!probe.exact;
+  const read = (dist: number) => {
+    const { n, plus, minus } = wallFaceProbes(host, at, dist);
     return { n, plus: floor(plus, thick), minus: floor(minus, thick) };
   };
-  const near = read(tol);
-  return thick && !!near.plus === !!near.minus ? read("beyond") : near;
+  const near = read(probe.dist);
+  return thick && !!near.plus === !!near.minus ? read(faceProbe({ host, at }, "beyond").dist) : near;
 }
 
 /** A room's 7.5 degree chords can miss a probe only 1 mm past a curved face. */
@@ -243,7 +239,8 @@ const edgeDistance = (p: Point, e: Edge) =>
   e.t === "line" ? distPointToSegment(p, e.a, e.b) : distPointToArc(p, e.arc);
 
 /** Winding counts the interior. A shared boundary belongs to both floors. */
-export function onFace(p: Point, box: RoomBox, exact = true): boolean {
+export function onFace(p: Point, box: RoomBox, exact = true, pay?: (reads: number) => void): boolean {
+  pay?.(exact && box.edges ? 2 * box.edges.length : (box.poly?.length ?? 4));
   return exact && box.edges
     ? loopWinding(box.edges, p) !== 0 || box.edges.some((e) => edgeDistance(p, e) <= VERTEX_EPS)
     : pointInRoomBox(p, box);
@@ -317,8 +314,7 @@ export function connectorFaces(
     for (const [id, box] of roomRects) {
       if (box.x > maxX + dist || box.x + box.w < minX - dist || box.y > maxY + dist || box.y + box.h < minY - dist)
         continue;
-      pay?.(arc && box.edges ? 2 * box.edges.length : (box.poly?.length ?? 4));
-      if (onFace(mid, box, !!arc)) holders.push(id);
+      if (onFace(mid, box, !!arc, pay)) holders.push(id);
       const mm = arc ? arcLengthInRoom(arc, box, pay) : pathLengthInRoom(path, box, pay);
       if (mm > 0) cover.push({ id, mm });
     }
@@ -492,17 +488,11 @@ export function connectorConnection(
   const onHost = isOnHost(c);
   const straddles = faces && onHost ? straddledRooms(faces, roomRects) : undefined;
   const hits = openingFloors(c, roomRects, tol);
-  const onNormal = (id: string) => hits.some((h) => h.box === roomRects.get(id));
-  // On a shared radius there is no unique first floor. Let the span
-  // decide only if its chosen room also contains the actual contact.
-  const shared = (id: string) => {
-    if (!c.host?.arc) return false;
+  // On a shared radius let the span choose a room only when the actual
+  // contact belongs to it. Fallback contacts still need a unique floor.
+  const onNormal = (id: string, shared = false) => {
     const box = roomRects.get(id)!;
-    return hits.some((h) => {
-      if (h.box || !h.point) return false;
-      pay?.(box.edges ? 2 * box.edges.length : (box.poly?.length ?? 4));
-      return onFace(h.point, box);
-    });
+    return hits.some((h) => (h.box ? h.box === box : shared && h.point && onFace(h.point, box, true, pay)));
   };
   // Only the thick-wall probes can override edge contacts at a gap.
   // Keep straddles for reporting on every wall.
@@ -518,7 +508,7 @@ export function connectorConnection(
     faceConnection(
       faces,
       c.host!.category,
-      (id) => many || touching.includes(id) || onNormal(id) || shared(id),
+      (id) => many || touching.includes(id) || onNormal(id, !!c.host?.arc),
       roomRects,
       hits.length ? touching : undefined,
     );
@@ -528,7 +518,7 @@ export function connectorConnection(
   else {
     // A normal can miss just past a room end. Keep a lone edge contact
     // then, but never take two rooms that may be on the same side.
-    let ids = hits.length ? [...roomRects.keys()].filter(onNormal) : touching;
+    let ids = hits.length ? [...roomRects.keys()].filter((id) => onNormal(id)) : touching;
     if (!ids.length && touching.length === 1) ids = touching;
     between = split ? ids : doorConnections(c, roomRects, tol, ids);
   }

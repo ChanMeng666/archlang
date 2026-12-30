@@ -8,8 +8,8 @@
  *  build of each fix free; the hinge-flipped text is never charged.
  */
 
-import { onFace, openingProbes, openingSides } from "../analyze/connectors.js";
-import { DEFAULT_TOL, pointOnRoomEdge, roomBox } from "../analyze/rooms.js";
+import { onFace, openingSides } from "../analyze/connectors.js";
+import { pointOnRoomEdge, roomBox } from "../analyze/rooms.js";
 import { charge } from "../analyze/ring-charge.js";
 import { translated } from "../algebra/coordinates.js";
 import { doorwayJambs, readDoorwayWidth } from "./curved-jambs.js";
@@ -25,7 +25,9 @@ import type { DoorSwing, WallSegment } from "../geometry.js";
 import { cadTurnOf, doorLeafPen, weightWidth } from "../scene.js";
 import { add, doorLeaves, mul, normal, segmentDirAt, sub, tangentDoorLeaves, onWallReach } from "../geometry.js";
 import { settledPoint, standingPoint } from "../geometry/band.js";
-import { pointInPolygon } from "../geometry/polygon.js";
+import { VERTEX_EPS } from "../geometry/polygon.js";
+import { costedOverlapIndex } from "../geometry/grid-index.js";
+import { gridBox } from "../label-placement.js";
 import type { DoorClauseName, DoorKind, DoorSwingDir } from "../grammar/tokens.js";
 import type { DoorSwingBuilding } from "../grammar/tokens.js";
 import {
@@ -164,6 +166,10 @@ function roomSideOf(at: Point, host: WallSegment | null, rooms: readonly RRoom[]
   return side === "in" || side === "out" ? side : undefined;
 }
 
+// Resolution finishes the group's rooms before its doors. Share one index
+// for that room array, with the same lifetime as the group.
+const floors = new WeakMap<readonly RRoom[], (p: Point) => boolean>();
+
 /**
  * {@link roomSideOf}'s probe with its two `undefined` answers told apart: `"both"` when floor
  * lies on both faces (a wall between two rooms, or one free-standing inside a room), `"none"`
@@ -176,26 +182,28 @@ function floorSides(
   rooms: readonly RRoom[],
 ): "in" | "out" | "both" | "none" | "nohost" {
   if (!host) return "nohost";
-  // The tangent's normal, as in `swingInto`'s ring path: `in` is the face `doorSwing` uses.
-  const read = (tol: number | "beyond") => {
-    const { plus, minus } = openingProbes(host, at, tol);
-    const onFloor = ({ x: px, y: py }: Point): boolean =>
-      rooms.some((r) => {
-        if (tol === "beyond") charge(r.poly?.length ?? 1);
-        if (r._unplaced) return false;
-        if (r.poly) return pointInPolygon(px, py, r.poly);
-        return px >= r.at.x && px <= r.at.x + r.size.w && py >= r.at.y && py <= r.at.y + r.size.h;
-      });
-    const pos = onFloor(plus);
-    const neg = onFloor(minus);
-    if (pos && neg) return "both";
-    if (!pos && !neg) return "none";
-    return pos ? "in" : "out";
-  };
-  // Keep a previously resolvable building swing when neither side
-  // wins at the near distance. At most one extra reading.
-  const near = read(DEFAULT_TOL);
-  return (near === "both" || near === "none") && host.thickness >= 2 * DEFAULT_TOL ? read("beyond") : near;
+  const { plus, minus } = openingSides(host, at, (p, exact) => {
+    if (!exact) return rooms.some((r) => !r._unplaced && onFace(p, roomBox(r), false));
+    let floor = floors.get(rooms);
+    if (!floor) {
+      charge(2 * rooms.length);
+      const boxes = rooms.map(roomBox);
+      const near = costedOverlapIndex(
+        boxes.map((b, i) => (rooms[i]!._unplaced ? null : gridBox(b))),
+        charge,
+      );
+      floor = (point) => {
+        const { x, y } = point;
+        const e = VERTEX_EPS;
+        return near({ minX: x - e, minY: y - e, maxX: x + e, maxY: y + e }).some((i) =>
+          onFace(point, boxes[i]!, true, charge),
+        );
+      };
+      floors.set(rooms, floor);
+    }
+    return floor(p);
+  });
+  return plus ? (minus ? "both" : "in") : minus ? "out" : "none";
 }
 
 /**

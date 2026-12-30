@@ -449,7 +449,8 @@ function drawWindow(wn: RWindow, ctx: RenderCtx, curved: boolean): SceneNode[] {
   // On a curve every line along the wall is a concentric arc and every jamb radial; the tangent
   // drawing below is what the annotation passes read there (`annotationFootprint`).
   const arc = curved ? arcHost(wn) : null;
-  if (arc) return renderOnArc(wn, arc, exteriorNormal(seg, wn.at, n, ctx.floorAt), n, ctx);
+  const out = exteriorNormal(seg, wn.at, n, ctx.floorAt);
+  if (arc) return renderOnArc(wn, arc, out, n, ctx);
   // A line `off` across the wall, from jamb to jamb, or to the mitre at a corner.
   const across = (off: number): [Point, Point] => [
     mitre && !mitre.atEnd ? mitre.at(off) : translated(jA, n, off),
@@ -482,7 +483,6 @@ function drawWindow(wn: RWindow, ctx: RenderCtx, curved: boolean): SceneNode[] {
     });
   }
   // The sill, on the EXTERIOR face only — and only when the plan says which face that is.
-  const out = exteriorNormal(seg, wn.at, n, ctx.floorAt);
   if (out) {
     const t = seg.thickness;
     const a = translated(jA, d, -SILL_HORN * t);
