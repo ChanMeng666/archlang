@@ -35,3 +35,23 @@ it.each([900, 900.0001, 1900, 2099.9999, 2100, 2200])(
     }
   },
 );
+
+it("uses a unique category or coordinates when a wall id also names another wall's class", () => {
+  for (const extra of ["", "wall exterior thickness 200 { (5000,0) (6000,0) }"]) {
+    const source = `plan "P" {
+      wall id=partition exterior thickness 200 { (0,0) (4000,0) }
+      wall partition thickness 100 { (0,3000) (4000,3000) }
+      ${extra}
+      room id=a at (0,0) size 4000x3000 uses bedroom
+    }`;
+    const hints = suggestTopology(source);
+    expect(hints.map((h) => h.code)).toEqual(["W_NO_ENTRANCE", "W_BEDROOM_NO_WINDOW"]);
+    for (const hint of hints) {
+      const text = hint.candidates[0]!.insertText;
+      const result = paste(source, hint, text);
+      expect(text).toContain(extra ? "at (2000, 0)" : "on exterior at 50%");
+      if (hint.code === "W_NO_ENTRANCE") expect(result.doors[0]!.between).toEqual(["exterior", "a"]);
+      else expect(result.windows[0]!.room).toBe("a");
+    }
+  }
+});

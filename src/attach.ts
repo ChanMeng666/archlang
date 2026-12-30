@@ -388,7 +388,7 @@ export function percentOf(len: number, pct: number): number {
  * sheet. The copy is charged to the step meter before it is allocated, and only when a wall is
  * demolished.
  */
-function wallsNamed<W extends WallLike & { status?: string }>(walls: readonly W[], ref: string): readonly W[] {
+export function wallsNamed<W extends WallLike & { status?: string }>(walls: readonly W[], ref: string): readonly W[] {
   const named = walls.filter((w) => w.id === ref || w.category === ref);
   const standing = standingWalls(named);
   return standing.length > 0 ? standing : named;

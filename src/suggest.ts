@@ -60,6 +60,7 @@ import {
   type WallSegment,
 } from "./geometry.js";
 import { collinearOverlapLength, effectiveVertices, polygonEdges, VERTEX_EPS } from "./geometry/polygon.js";
+import { wallsNamed } from "./attach.js";
 import { printedAttachment } from "./attach-pos-fix.js";
 import { chargeSteps, withStepMeter } from "./expr.js";
 import { arcOpeningVoid } from "./geometry/arc-opening.js";
@@ -587,9 +588,17 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, le
     return segmentsOfWall(w);
   });
   const light = otherLight(ir, rooms, roomRects, tol, view.roofLit);
-  // Wall count per category — a bare `on <category>` stable ref is valid iff unique.
-  const categoryCount = new Map<string, number>();
-  for (const w of walls) categoryCount.set(w.category, (categoryCount.get(w.category) ?? 0) + 1);
+  // A name can match both an id and a category. Ask the attachment resolver
+  // once per spelling, including its preference for standing walls.
+  const unique = new Map<string, RWall | undefined>();
+  const names = (ref: string, wall: RWall) => {
+    if (!unique.has(ref)) {
+      chargeSteps(1 + walls.length);
+      const matches = wallsNamed(walls, ref);
+      unique.set(ref, matches.length === 1 ? matches[0] : undefined);
+    }
+    return unique.get(ref) === wall;
+  };
   const ground = storeyGroundOf(ir);
   const access = buildDoorAccessGraph(rooms, doors, tol, undefined, openings, openRunsOf(ir, tol), ground);
   // Walked from the rooms shafts land in, a storey's doors to the outside are ways through, never
@@ -663,7 +672,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, le
     const { wall, runs } = host;
     chargeSteps(runs.length + sortCost(blocked.length));
     blocked.sort((a, b) => a[0] - b[0]);
-    const ref = wall._idAuthored ? wall.id : categoryCount.get(wall.category) === 1 ? wall.category : undefined;
+    const ref = wall._idAuthored && names(wall.id, wall) ? wall.id : names(wall.category, wall) ? wall.category : undefined;
     let best: Omit<RawCandidate, "rationale"> | undefined;
     for (const run of runs) {
       const on = segOnEdge(run, e, tol, kind === "window");
