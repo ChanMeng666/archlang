@@ -66,10 +66,13 @@ import { edgeRoomName, wallsNamed } from "./attach.js";
 import { printedAttachment } from "./attach-pos-fix.js";
 import { compileUncached } from "./compile-uncached.js";
 import { evaluationSteps } from "./ir/side-table-reads.js";
-import { lintAfterCompile } from "./lint.js";
+import { lintAfterCompileWithCoverage } from "./lint.js";
+import { countAnalysisWithin } from "./analysis-steps.js";
+import { MAX_REROLL_PROOF_STEPS, REROLL_STEPS_PER_ANALYSIS_STEP } from "./reroll.js";
+import { BUILTIN_REGISTRY } from "./registry.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { ownerOfSpan } from "./diagnostic-owner.js";
-import { chargeSteps, withoutStepMeter, withStepMeter } from "./expr.js";
+import { chargeSteps, StepLimitSignal, withoutStepMeter, withStepMeter } from "./expr.js";
 import { arcOpeningVoid } from "./geometry/arc-opening.js";
 import { alongHost } from "./host-spot.js";
 import { arcWindowRoom, roomsAtOpening } from "./analyze/connector-facts.js";
@@ -372,6 +375,7 @@ function furnitureBlockedRuns(e: Edge, rect: BBox, furniture: BBox[]): Array<[nu
 
 /** A raw candidate before ordering (carries its run length for the sort). */
 interface RawCandidate extends SuggestionCandidate {
+  tier?: number;
   from: string;
   to: string | null;
   len: number;
@@ -379,10 +383,14 @@ interface RawCandidate extends SuggestionCandidate {
   pct: number;
 }
 
-/** Sort raw candidates in place, longest run first, ties by wall id then position.
- *  Generic so callers keep any extra fields (e.g. a per-candidate room id). */
+/** Rank by route, then longest run, breaking ties by wall id and position. */
 function sortRaw<T extends RawCandidate>(raw: T[]): T[] {
-  return raw.sort((a, b) => b.len - a.len || (a.wallId < b.wallId ? -1 : a.wallId > b.wallId ? 1 : a.pct - b.pct));
+  return raw.sort(
+    (a, b) =>
+      (a.tier ?? 0) - (b.tier ?? 0) ||
+      b.len - a.len ||
+      (a.wallId < b.wallId ? -1 : a.wallId > b.wallId ? 1 : a.pct - b.pct),
+  );
 }
 
 /** Point at along-edge coordinate `along` on edge `e`. */
@@ -475,6 +483,7 @@ export interface SuggestWork {
   trials: number;
   evaluation: number;
   drawing: number;
+  analysis: number;
   charged: number;
 }
 
@@ -503,6 +512,12 @@ function warningCounts(diagnostics: readonly Diagnostic[]) {
   return counts;
 }
 
+/** The two openingFloors probes have no pay callback. Include the room scan
+ * and firstFloor's point and edge reads, including at the exact threshold. */
+function chargeFloorProbes(thickness: number, tol: number, rooms: number, corners: number) {
+  if (thickness >= 2 * tol) chargeSteps(2 * (rooms + 3 * corners));
+}
+
 function pasteCheck(
   source: string,
   opts: SuggestOptions,
@@ -512,9 +527,48 @@ function pasteCheck(
 ) {
   const evaluation = evaluationSteps({ ir: original.ir!, levels: original.levels });
   const expanded = storeys.reduce((n, s) => n + s.elements.length + s.walls.length, 0);
-  let baseline: ReturnType<typeof compileTrial> | undefined;
-  let warnings: Map<string, number> | undefined;
+  // Keep the search meter for evaluation, drawing and source size. Bound the
+  // two independently metered analyses across all storeys and all choices.
+  let compileLeft = MAX_REROLL_PROOF_STEPS;
+  let lintLeft = MAX_REROLL_PROOF_STEPS;
+  let compileSteps = 0;
+  let lintSteps = 0;
   let drawing = 0;
+  let warnings: Map<string, number> | null | undefined;
+  const cost = (units: number) => Math.max(50_000, 100 * expanded + units) + evaluation + drawing;
+  const charge = (units: number, trial: boolean) => {
+    const common = cost(units);
+    chargeSteps(common);
+    compileLeft -= common + compileSteps * REROLL_STEPS_PER_ANALYSIS_STEP;
+    lintLeft -= common + lintSteps * REROLL_STEPS_PER_ANALYSIS_STEP;
+    if (compileLeft < 0 || lintLeft < 0) throw new StepLimitSignal({});
+    if (work) {
+      if (trial) work.trials++;
+      work.evaluation += evaluation;
+      work.drawing += drawing;
+      work.analysis += compileSteps + lintSteps;
+      work.charged += common + (compileSteps + lintSteps) * REROLL_STEPS_PER_ANALYSIS_STEP;
+    }
+  };
+  const lintTrial = (text: string, resolution: Resolution) =>
+    withoutStepMeter(() => lintAfterCompileWithCoverage(text, opts, resolution).diagnostics);
+  const measure = () => {
+    // Reserve the same work for a first trial as for the baseline.
+    const available = () => (MAX_REROLL_PROOF_STEPS / 2 - cost(source.length)) / REROLL_STEPS_PER_ANALYSIS_STEP;
+    const compiled = countAnalysisWithin(available(), () => compileTrial(source, opts));
+    if (compiled.stopped) throw new StepLimitSignal({});
+    compileSteps = compiled.steps;
+    const { pages, svg, diagnostics, errors } = compiled.value.result;
+    chargeSteps(pages?.length ?? 1);
+    drawing = pages ? pages.reduce((n, p) => n + p.svg.length, 0) : svg.length;
+    const linted = countAnalysisWithin(available(), () => lintTrial(source, original));
+    if (linted.stopped) throw new StepLimitSignal({});
+    lintSteps = linted.steps;
+    charge(source.length, false);
+    chargeSteps(diagnostics.length + linted.value.length);
+    return errors.length ? null : warningCounts([...diagnostics, ...linted.value]);
+  };
+  const order = new Map<string, number>(BUILTIN_REGISTRY.order.map((def, i) => [def.kind, i]));
   const eol = source.includes("\r\n") ? "\r\n" : "\n";
   const taken = new Set<string>();
   const fresh = (kind: string) => {
@@ -534,26 +588,11 @@ function pasteCheck(
     }
   };
   const check = (hint: Suggestion, c: RawCandidate, text: string, rank: boolean) => {
-    if (!baseline) {
-      baseline = compileTrial(source, opts);
-      const { pages, svg } = baseline.result;
-      chargeSteps(pages?.length ?? 1);
-      drawing = pages ? pages.reduce((n, p) => n + p.svg.length, 0) : svg.length;
-    }
-    if (baseline.result.errors.length) return false;
+    if (warnings === undefined) warnings = measure();
+    if (!warnings) return false;
     const at = hint.insertAt ?? source.lastIndexOf("}");
     if (at < 0 || (hint.level !== undefined && hint.insertAt === undefined)) return false;
-    // Charge the complete original evaluation and every drawn page on every
-    // trial, including an explicit-id retry. The search uses evaluator units.
-    const units = source.length + text.length + 2 * eol.length;
-    const cost = Math.max(50_000, 100 * expanded + units) + evaluation + drawing;
-    chargeSteps(cost);
-    if (work) {
-      work.trials++;
-      work.evaluation += evaluation;
-      work.drawing += drawing;
-      work.charged += cost;
-    }
+    charge(source.length + text.length + 2 * eol.length, true);
     const edited = source.slice(0, at) + eol + text + eol + source.slice(at);
     const { result, resolution } = compileTrial(edited, opts);
     if (result.errors.length) return result.diagnostics.some((d) => d.code === "E_DUP_ID") ? "duplicate" : false;
@@ -567,15 +606,31 @@ function pasteCheck(
     const rooms = new Map<string, ReturnType<typeof roomBox>>();
     let door: RDoor | undefined;
     let w: RWindow | undefined;
+    let corners = 0;
+    const kind = hint.code === "W_BEDROOM_NO_WINDOW" ? "window" : "door";
     for (const el of page.elements) {
-      if (el.kind === "room") rooms.set(el.id, roomBox(el));
+      // assignIds can skip earlier claims, but a later kind may already
+      // own a number reached by pasting several choices together.
+      if (
+        text === c.insertText &&
+        (order.get(el.kind) ?? Infinity) > order.get(kind)! &&
+        el.id.startsWith(kind) &&
+        /^(door|window)_[1-9]\d*_*$/.test(el.id)
+      )
+        return "duplicate";
+      if (el.kind === "room") {
+        rooms.set(el.id, roomBox(el));
+        corners += el.poly?.length ?? 4;
+      }
       if (el.kind === "door") door = el;
       if (el.kind === "window") w = el;
     }
     if (!rooms.has(from)) return false;
+    chargeSteps(corners);
     // Check the actual schedule contacts of the inserted opening.
     if (hint.code === "W_BEDROOM_NO_WINDOW") {
       if (!w?.host || w.host.wallId !== wallId) return false;
+      chargeFloorProbes(w.host.thickness, DEFAULT_TOL, rooms.size, corners);
       const { touching, reached } = roomsAtOpening(w, rooms, DEFAULT_TOL);
       let served: string | undefined = touching[0] ?? reached[0];
       if (!served && w.host.arc) {
@@ -589,10 +644,11 @@ function pasteCheck(
       if (served !== from) return false;
     } else {
       if (!door?.host || door.host.wallId !== wallId) return false;
-      const { between, ambiguous, straddles } = connectorConnection(door, rooms, DEFAULT_TOL);
+      chargeFloorProbes(door.host.thickness, DEFAULT_TOL, rooms.size, corners);
+      const { between, ambiguous, straddles } = connectorConnection(door, rooms, DEFAULT_TOL, "probe", chargeSteps);
       if (ambiguous || straddles || !between.includes(from) || !between.includes(to ?? EXTERIOR_NODE)) return false;
     }
-    const linted = withoutStepMeter(() => lintAfterCompile(edited, opts, resolution));
+    const linted = lintTrial(edited, resolution);
     chargeSteps(linted.length);
     if (
       linted.some(
@@ -604,11 +660,6 @@ function pasteCheck(
     )
       return false;
     if (!rank) return "clean";
-    if (!warnings) {
-      const before = withoutStepMeter(() => lintAfterCompile(source, opts, original));
-      chargeSteps(baseline.result.diagnostics.length + before.length);
-      warnings = warningCounts([...baseline.result.diagnostics, ...before]);
-    }
     chargeSteps(result.diagnostics.length + linted.length);
     const after = warningCounts([...result.diagnostics, ...linted]);
     chargeSteps(after.size);
@@ -638,14 +689,21 @@ function suggestionsInOrder(out: SearchResult, verify: ReturnType<typeof pasteCh
     if (level !== undefined) hint.level = level;
     if (insertAt !== undefined) hint.insertAt = insertAt;
     let next = 0;
-    let clean = 0;
+    let fixed = 0;
+    let tier: number | undefined;
     const advance = () => {
-      while (next < s.candidates.length && clean < 3) {
+      while (next < s.candidates.length && fixed < 3) {
         const c = s.candidates[next++]!;
+        if (tier !== c.tier) {
+          // Only a cleaner choice in the same tier may displace a warning.
+          tier = c.tier;
+          fixed = hint.candidates.length;
+          if (fixed === 3) return;
+        }
         const proof = verify(hint, c, s.candidates.length > 1);
         if (!proof) continue;
         if (!hint.candidates.length) out.suggestions.push(hint);
-        const index = proof.clean ? clean++ : hint.candidates.length;
+        const index = proof.clean ? fixed++ : hint.candidates.length;
         if (!index) hint.roomId = c.from;
         if (index < 3) {
           hint.candidates.splice(index, 0, { insertText: proof.text, rationale: c.rationale });
@@ -657,7 +715,7 @@ function suggestionsInOrder(out: SearchResult, verify: ReturnType<typeof pasteCh
     advance();
     if (next < s.candidates.length)
       alternatives.push(() => {
-        while (next < s.candidates.length && clean < 3) advance();
+        while (next < s.candidates.length && fixed < 3) advance();
       });
   };
   return {
@@ -875,6 +933,14 @@ function suggestStorey(
   const noWetRoom = avoiding(isWetRoom);
   const throughTier = (n: RRoom): number =>
     !noBedroom.has(n.id) ? 4 : !noWetRoom.has(n.id) ? Math.max(3, wayInTier(n)) : wayInTier(n);
+  // Leave room for an outside door between good and poor routes. A
+  // non-private room ranks good and outside routes together by length.
+  const routeTier = (to: string | null, privateRoom: boolean) => {
+    if (!to) return privateRoom ? 3 : 1;
+    const tier = throughTier(byId.get(to)!);
+    if (tier >= 3) return tier + 1;
+    return privateRoom || tier === 0 ? tier : 1;
+  };
   // A separate MAX_EVAL_STEPS allowance across storeys, outside resolution. Pay up front
   // for the run lists, edge scans, gaps, nearest-wall reads and room probes.
   chargeSteps(wallSegs.length + walls.length + rooms.length);
@@ -962,9 +1028,8 @@ function suggestStorey(
         if (height < OPENING_HEAD) c.insertText += ` head ${plainDigits(height)}`;
         // As in describe: at overlapping floors even a point on the edge can belong
         // to another room. Reject it before the more expensive paste check.
+        chargeFloorProbes(c.host.thickness, tol, rooms.length, corners);
         if (kind === "door") {
-          // An odd-mm host can need one more pass for an independently rounded half.
-          if (c.host.thickness / 2 > tol && c.host.thickness % 2 === 1) chargeSteps(rooms.length);
           const { between } = connectorConnection(c, roomRects, tol, "probe", chargeSteps);
           if (!between.includes(room.id) || !between.includes(to ?? EXTERIOR_NODE)) return;
           if (!to && view.ontoRoof?.(c)) return;
@@ -1194,41 +1259,26 @@ function suggestStorey(
       // Each interior candidate is sited on the run of the edge its neighbour lies across, so the
       // door opens into the room the rationale names, and is ranked by what that room is
       // (PS0.6, {@link wayInTier}): through a hall or a living space before a bedroom or bath.
-      const interior: Array<RawCandidate & { tier: number }> = [];
-      const exterior: RawCandidate[] = [];
+      const isPrivate = isBedroom(room) || isWetRoom(room);
+      const candidates: RawCandidate[] = [];
       for (const e of edgesOf(rect)) {
         for (const [to, { wall, candidate }] of doorsOnEdge(room, rect, e, (id) => reachable.has(id))) {
           const via = to
             ? `connects "${label}" to "${to}" (which reaches the entrance)`
             : `opens "${label}" directly to the exterior (a new entrance)`;
-          const c: RawCandidate = {
+          candidates.push({
             ...candidate,
+            tier: routeTier(to, isPrivate),
             rationale: `A door on ${named(wall, false)} ${via}.`,
-          };
-          const neighbour = to ? rooms.find((r) => r.id === to) : undefined;
-          if (neighbour) interior.push({ ...c, tier: throughTier(neighbour) });
-          else exterior.push(c);
+          });
         }
       }
-      const byTier = (xs: Array<RawCandidate & { tier: number }>) => {
-        const tiers = [...new Set(xs.map((x) => x.tier))].sort((a, b) => a - b);
-        return tiers.flatMap((t) => sortRaw(xs.filter((x) => x.tier === t)));
-      };
-      const isPrivate = isBedroom(room) || isWetRoom(room);
-      // A door into circulation comes first for every room; through a bedroom or a wet room (or a
-      // room reached only through one) is the last resort (tiers 3 and 4).
-      const hall = interior.filter((c) => c.tier === 0);
-      const good = interior.filter((c) => c.tier > 0 && c.tier < 3);
-      const poor = interior.filter((c) => c.tier >= 3);
-      const candidates = isPrivate
-        ? [...sortRaw(hall), ...byTier(good), ...sortRaw(exterior), ...byTier(poor)]
-        : [...sortRaw(hall), ...sortRaw([...good, ...exterior]), ...byTier(poor)];
-      if (interior.length + exterior.length > 0) {
+      if (candidates.length > 0) {
         add({
           problem: `Room "${label}" can't be reached from the entrance.`,
           code: "W_ROOM_UNREACHABLE",
           roomId: room.id,
-          candidates,
+          candidates: sortRaw(candidates),
         });
       }
     }
@@ -1282,8 +1332,7 @@ function suggestStorey(
       if (!viaBedroom.has(room.id)) continue;
       const rect = rectOf(room);
       const label = nameOrId(room);
-      const preferred: RawCandidate[] = [];
-      const fallback: RawCandidate[] = [];
+      const candidates: RawCandidate[] = [];
       for (const e of edgesOf(rect)) {
         for (const [to, { wall, candidate }] of doorsOnEdge(
           room,
@@ -1294,18 +1343,15 @@ function suggestStorey(
           const rationale = to
             ? `A door on ${named(wall, false)} links "${label}" to "${to}", giving it a route that avoids the bedroom.`
             : `A door on ${named(wall, true)} opens "${label}" directly to the outside, off the bedroom.`;
-          (to ? preferred : fallback).push({ ...candidate, rationale });
+          candidates.push({ ...candidate, rationale, tier: routeTier(to, true) });
         }
       }
-      // Within each warning group, prefer a connection to circulation
-      // over exterior fallbacks, regardless of run length.
-      const ordered = [...sortRaw(preferred), ...sortRaw(fallback)];
-      if (ordered.length > 0) {
+      if (candidates.length > 0) {
         add({
           problem: `Bathroom "${label}" is reachable only through a bedroom.`,
           code: "W_BATH_VIA_BEDROOM",
           roomId: room.id,
-          candidates: ordered,
+          candidates: sortRaw(candidates),
         });
       }
     }

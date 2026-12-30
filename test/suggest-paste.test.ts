@@ -1,5 +1,8 @@
 /** Paste each suggestion separately, as a reader following the advice would. */
-import { expect, it } from "vitest";
+import { expect, expectTypeOf, it } from "vitest";
+import { countAnalysisSteps, countAnalysisWithin, noteAnalysisSteps } from "../src/analysis-steps.js";
+import { lintAfterCompile } from "../src/lint.js";
+import { REROLL_STEPS_PER_ANALYSIS_STEP } from "../src/reroll.js";
 import { compile, describe, lint, makeVirtualWorld, suggestTopology, type World } from "../src/index.js";
 import { type Suggestion, suggestResolved } from "../src/suggest.js";
 import { evaluationSteps } from "../src/ir/side-table-reads.js";
@@ -235,12 +238,12 @@ it("also protects window ids and preserves a safe implicit door id", () => {
   expect(paste(source, window!, light).windows[0]!.room).toBe("a");
 });
 
-it("reserves distinct window names for the first choices before considering alternatives", () => {
+it.each([1, 2])("reserves distinct first choices with window_%i already assigned", (n) => {
   const source = `plan "P" {
     wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,4000) (0,4000) close }
     room id=a at (0,0) size 4000x4000 uses bedroom
     room id=b at (4000,0) size 4000x4000 uses bedroom
-    column id=window_1 at (1000,1000) size 200x200
+    column id=window_${n} at (1000,1000) size 200x200
   }`;
   const hints = suggestTopology(source);
   expect(hints.map((h) => h.code)).toEqual(["W_NO_ENTRANCE", "W_BEDROOM_NO_WINDOW", "W_BEDROOM_NO_WINDOW"]);
@@ -294,6 +297,20 @@ it("reports no suitable opening when a warning cannot be addressed", async () =>
   expect(r.stdout.trim()).toBe("No suitable opening was found.");
 });
 
+it("restores the outer tally after bounded work stops", () => {
+  const total = countAnalysisSteps(() => {
+    noteAnalysisSteps(2);
+    const stopped = countAnalysisWithin(3, () => {
+      noteAnalysisSteps(3);
+      noteAnalysisSteps(1);
+      throw new Error("continued past the analysis limit");
+    });
+    noteAnalysisSteps(5);
+    return stopped;
+  });
+  expect(total).toEqual({ steps: 11, value: { stopped: true, steps: 4 } });
+});
+
 it("counts bounded work across storeys and id retries", () => {
   const source = `plan "P" {
     level 0 {
@@ -305,17 +322,25 @@ it("counts bounded work across storeys and id retries", () => {
   }`;
   const resolved = resolvePlan(source);
   expect(resolved.levels).toHaveLength(2);
-  const pages = compile(source).pages!;
+  expectTypeOf<Parameters<typeof lintAfterCompile>["length"]>().toEqualTypeOf<1 | 2>();
+  const compiled = countAnalysisSteps(() => compile(source, { noCache: true }));
+  const linted = countAnalysisSteps(() => lintAfterCompile(source));
+  expect(compiled.steps).toBeGreaterThan(0);
+  expect(linted.steps).toBeGreaterThan(0);
+  const analysis = compiled.steps + linted.steps;
+  const pages = compiled.value.pages!;
   expect(pages).toHaveLength(2);
   const evaluation = evaluationSteps({ ir: resolved.ir!, levels: resolved.levels });
   expect(evaluation).toBeGreaterThan(0);
   const drawing = pages.reduce((n, p) => n + p.svg.length, 0);
-  const work = { trials: 0, evaluation: 0, drawing: 0, charged: 0 };
+  const work = { trials: 0, evaluation: 0, drawing: 0, analysis: 0, charged: 0 };
   const { suggestions } = suggestResolved(source, resolved, {}, work);
   expect(suggestions).toHaveLength(1);
   expect(suggestions[0]!.candidates[0]!.insertText).toContain("id=door_suggest_1");
   expect(work.trials).toBe(2);
-  expect(work.evaluation).toBe(evaluation * 2);
-  expect(work.drawing).toBe(drawing * 2);
-  expect(work.charged).toBe((50_000 + evaluation + drawing) * 2);
+  // Charge the baseline, the implicit choice and its explicit-id retry.
+  expect(work.evaluation).toBe(evaluation * 3);
+  expect(work.drawing).toBe(drawing * 3);
+  expect(work.analysis).toBe(analysis * 3);
+  expect(work.charged).toBe((50_000 + evaluation + drawing + analysis * REROLL_STEPS_PER_ANALYSIS_STEP) * 3);
 });

@@ -304,7 +304,7 @@ it.each([
   const src = bathPlan(width, door);
   const h = suggestTopology(src).find((h) => h.code === "W_BATH_VIA_BEDROOM")!;
   // In the narrower hall the centred door adds a junction warning.
-  const c = h.candidates[width === 1200 ? 2 : 0]!;
+  const c = h.candidates[0]!;
   expect(c.rationale).toContain('to "hall"');
   const fixed = checkPaste(src, h, c.insertText, undefined, 3);
   const added = describe(fixed).doors.at(-1)!;
@@ -318,7 +318,9 @@ it.each([
     const junctions = (s: string) => lint(s).filter((d) => d.code === "W_OPENING_AT_JUNCTION").length;
     const original = junctions(src);
     expect(junctions(fixed)).toBe(original + 1);
-    for (const choice of h.candidates.slice(0, 2)) {
+    expect(h.candidates).toHaveLength(3);
+    for (const choice of h.candidates.slice(1)) {
+      expect(choice.insertText).toMatch(/^door on ext /);
       const clean = checkPaste(src, h, choice.insertText, undefined, 3);
       expect(junctions(clean)).toBe(original);
       expect(lint(clean).map((d) => d.code)).not.toContain(h.code);
@@ -334,8 +336,8 @@ it("joins adjacent spans of a polygon hall through a vertex but never across a r
   ]) {
     const src = plan(ring);
     const h = suggestTopology(src).find((s) => s.code === "W_BATH_VIA_BEDROOM")!;
-    expect(h.candidates[2]!.insertText).toBe("door on ph at 15% width 900");
-    checkPaste(src, h, h.candidates[2]!.insertText, undefined, 3);
+    expect(h.candidates[0]!.insertText).toBe("door on ph at 15% width 900");
+    checkPaste(src, h, h.candidates[0]!.insertText, undefined, 3);
   }
   const gap = plan("(0,0) (1200,0) (1200,3000) (700,3000) (700,2400) (500,2400) (500,3000) (0,3000)");
   const h = suggestTopology(gap).find((s) => s.code === "W_BATH_VIA_BEDROOM")!;
@@ -455,7 +457,7 @@ it("reports an incomplete room probe instead of an empty all-clear", { timeout: 
 it("shows the interrupted search in human output", { timeout: 30_000 }, async () => {
   const res = await runArch(["suggest", "-"], { input: cutPlan });
   expect(res.status).toBe(0);
-  expect(res.stdout).not.toContain("no topology suggestions");
+  expect(res.stdout).not.toContain("No suitable opening was found.");
   expect(res.stderr).toContain("search incomplete");
 });
 it("shows the interrupted search in CLI JSON", { timeout: 30_000 }, async () => {
@@ -493,17 +495,12 @@ it("tries both halls that give a bathroom a private route", () => {
   const h = suggestTopology(src).find((h) => h.code === "W_BATH_VIA_BEDROOM")!;
   expect(h.candidates.map((c) => c.insertText)).toEqual([
     "door on ph at 45% width 900",
+    "door on ph at 15% width 900",
     "door on ext at 61.111% width 900",
-    "door on ext at 77.778% width 900",
   ]);
-  // Occupy one clean alternative. Both halls must still be considered,
-  // with the one that adds a junction warning after the clean choices.
-  const blocked = paste(src, "window on ext at 61.111% width 3500");
-  const again = suggestTopology(blocked).find((s) => s.code === h.code)!;
-  const ways = again.candidates.filter((c) => c.insertText.startsWith("door on ph"));
-  expect(
-    ways.map((c) => describe(checkPaste(blocked, again, c.insertText, undefined, 4)).doors.at(-1)!.between),
-  ).toEqual([
+  // A cleaner hall can move up within the tier, but the other hall still beats the outside.
+  const ways = h.candidates.slice(0, 2);
+  expect(ways.map((c) => describe(checkPaste(src, h, c.insertText, undefined, 4)).doors.at(-1)!.between)).toEqual([
     ["other", "bath"],
     ["hall", "bath"],
   ]);

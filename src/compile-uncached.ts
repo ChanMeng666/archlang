@@ -57,12 +57,7 @@ export function compileUncached(
     opts,
     SHEET_RENDERERS,
     work,
-    read
-      ? (storeys, span, resolved, plan) => {
-          read(resolved, plan);
-          return layer?.(storeys, span);
-        }
-      : layer,
+    layer,
     toIso,
     circulationWalks,
     IN_WORDS,
@@ -70,6 +65,7 @@ export function compileUncached(
     EDIT_ADVICE,
     KEEP_MEASURES,
     PLUGIN_CHECKS,
+    read,
   );
   if (result.errors.length > 0 && opts.onError === "svg") {
     // Opt-in only: a broken plan yields a self-describing error card instead of

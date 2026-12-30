@@ -170,17 +170,17 @@ export function lintWithCoverage(
 }
 
 /** Reports paired with compile already have its off-wall warnings, including the original fixes. */
-export function lintAfterCompile(
-  source: string,
-  opts: LintOptions = {},
-  resolved?: ReturnType<typeof resolvePlan>,
-): Diagnostic[] {
-  return lintRun(source, opts, newLintWork(), undefined, false, resolved).diagnostics;
+export function lintAfterCompile(source: string, opts: LintOptions = {}): Diagnostic[] {
+  return lintAfterCompileWithCoverage(source, opts).diagnostics;
 }
 
-/** @internal Keep the same post-compile diagnostics and their coverage together for impact. */
-export function lintAfterCompileWithCoverage(source: string, opts: LintOptions) {
-  return lintRun(source, opts, newLintWork());
+/** @internal Impact reads coverage. Suggest reuses the resolution from the same compile. */
+export function lintAfterCompileWithCoverage(
+  source: string,
+  opts: LintOptions,
+  resolved?: ReturnType<typeof resolvePlan>,
+) {
+  return lintRun(source, opts, newLintWork(), undefined, false, resolved);
 }
 
 /** Index the resolver's capped reports by storey and plan id. A loop or component may

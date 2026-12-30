@@ -58,7 +58,7 @@ import type { Diagnostic, Span } from "./diagnostics.js";
 import type { CompileError, CompileOptions, CompilePage, CompileResult } from "./types.js";
 import { THEMES } from "./theme.js";
 import { closest } from "./expr.js";
-import { noteAnalysisSteps } from "./analysis-steps.js";
+import { analysis } from "./analysis-tally.js";
 import { withoutTerrainMissOnError } from "./terrain-diagnostics.js";
 import { pushAll } from "./many.js";
 
@@ -89,9 +89,6 @@ export function unknownThemeDiagnostic(plan: PlanNode, themes: Runtime["themes"]
   };
 }
 
-/** The drawing and its checks share the same set of storeys. */
-const drawingStoreys = ({ ir, levels }: PlanResolution) => (levels.length ? levels : [{ ir }]);
-
 /**
  * `E_OUT_OF_RANGE` when the `lineWeight` the drawing will use came from the compile options
  * (`opts.theme`, or a theme registered in `opts.themes` that the plan selects and does not
@@ -102,11 +99,11 @@ const drawingStoreys = ({ ir, levels }: PlanResolution) => (levels.length ? leve
  */
 function apiLineWeightOutOfRange(
   plan: PlanNode,
-  resolved: PlanResolution,
+  ir: ResolvedPlan,
+  storeys: Parameters<StoreyLayer>[0],
   opts: CompileOptions,
   runtime: Runtime,
 ): Diagnostic | undefined {
-  const ir = resolved.ir;
   let from: string | undefined;
   if (opts.theme?.lineWeight !== undefined) from = "from the compile options' `theme`";
   else if (ir.theme?.lineWeight === undefined) {
@@ -115,7 +112,7 @@ function apiLineWeightOutOfRange(
   }
   if (from === undefined) return undefined;
   const lw = planTheme(ir, opts, runtime).theme.lineWeight;
-  return lineWeightOutOfRange(drawingStoreys(resolved), lw, plan.headerSpan, runtime.registry, from);
+  return lineWeightOutOfRange(storeys, lw, plan.headerSpan, runtime.registry, from);
 }
 
 /**
@@ -167,10 +164,7 @@ export function compileUncachedWithoutErrorCard(
   opts: CompileOptions,
   { sheetTableNodes, startGroundOrder }: SheetRenderers,
   work?: CompileWork,
-  // A pre-draw reader can reuse the same resolution for an edit check without adding a layer.
-  layer?: (
-    ...args: [...Parameters<StoreyLayer>, resolved: PlanResolution, plan: PlanNode]
-  ) => ReturnType<StoreyLayer> | undefined,
+  layer?: StoreyLayer,
   iso?: typeof toIso,
   walks?: CirculationWalks,
   words?: Captions,
@@ -178,6 +172,8 @@ export function compileUncachedWithoutErrorCard(
   advice?: EditAdvice,
   keeps?: KeepMeasures,
   checks?: PluginChecks,
+  // An edit check can read the linked plan and its resolution before drawing.
+  read?: (resolved: PlanResolution, plan: PlanNode) => void,
 ): CompileResult {
   // Per-call registry (built-ins + plugins) and runtime — fresh each compile, no
   // global mutation. Absent plugins/backend collapse to the built-in behavior.
@@ -207,7 +203,12 @@ export function compileUncachedWithoutErrorCard(
   ]);
   // A `lineWeight` that comes from the compile options is held to the drawn-pen rule the
   // source's is; only the compile draws, so only the compile checks it.
-  const pen = plan && resolved ? apiLineWeightOutOfRange(plan, resolved, opts, runtime) : undefined;
+  const storeys: readonly { ir: ResolvedPlan; level?: number; name?: string }[] = !resolved
+    ? []
+    : resolved.levels.length
+      ? resolved.levels
+      : [{ ir: resolved.ir }];
+  const pen = plan && resolved ? apiLineWeightOutOfRange(plan, resolved.ir, storeys, opts, runtime) : undefined;
   if (pen) all.push(pen);
   const themeWord = plan ? unknownThemeDiagnostic(plan, runtime.themes) : undefined;
   if (themeWord) all.push(themeWord);
@@ -218,7 +219,6 @@ export function compileUncachedWithoutErrorCard(
   // The drawing budget, before anything is drawn: estimated over every storey, and only for a
   // plan that would otherwise be drawn (an error already draws nothing).
   if (plan && resolved && !hasError()) {
-    const storeys = drawingStoreys(resolved);
     // Only the drawing explains paint. Keep resolve, describe and lint unchanged. Reserve at most
     // the ordinary diagnostic slots and one for the truncation marker across all storeys.
     for (const { ir } of storeys) {
@@ -246,7 +246,8 @@ export function compileUncachedWithoutErrorCard(
         });
       }
     }
-    const extra = layer?.(storeys, plan.headerSpan, resolved, linked!.plan);
+    read?.(resolved, linked!.plan);
+    const extra = layer?.(storeys, plan.headerSpan);
     const over = drawBudgetDiagnostic(storeys, registry, plan.headerSpan, extra?.units, room);
     if (over) all.push(over);
     else if (extra) {
@@ -266,19 +267,6 @@ export function compileUncachedWithoutErrorCard(
   // Optional ordering shares a work allowance across pages. Leave the drawing's
   // remaining strokes available to an overlay on the next storey.
   const orderRoom = { ...room };
-  function renderPage(i: number, page: Scene): string {
-    if (layerError) return "";
-    draw?.(
-      i,
-      page,
-      (error) => {
-        layerError ??= error;
-      },
-      room,
-      (warning) => all.push(warning),
-    );
-    return layerError ? "" : renderSvgWith(startGroundOrder, page, opts, orderRoom);
-  }
   // The drawing's meter counts each storey against its own caps (`src/draw-meter.ts`).
   const metered = meterDraw(() => {
     if (!resolved || hasError()) return;
@@ -289,7 +277,7 @@ export function compileUncachedWithoutErrorCard(
       // Scene rather than issued as a set. `describe()`/`lint()` are untouched above and
       // never see the option.
       scene = iso(
-        drawingStoreys(resolved).map((l) => drawnView(l.ir)),
+        storeys.map((l) => drawnView(l.ir)),
         opts.view,
         opts,
         runtime,
@@ -302,7 +290,7 @@ export function compileUncachedWithoutErrorCard(
     // An accessible page with a building caption is not a function of its storey alone.
     const whole = opts.accessible && ir.accDescr === undefined && levels.length > 1;
     const captions = whole ? words?.storeys(levels) : undefined;
-    const drawPage = ({ ir, level, name }: { ir: ResolvedPlan; level: number; name?: string }, i: number) => {
+    const drawn = storeys.map(({ ir, level = 0, name }, i) => {
       if (levels.length) drawStorey(level);
       const scene = drawScene(
         ir,
@@ -317,15 +305,26 @@ export function compileUncachedWithoutErrorCard(
         true,
       );
       if (!whole) offerScene(ir, opts, runtime, scene);
-      return { level, ...(name !== undefined ? { name } : {}), svg: renderPage(i, scene), scene };
-    };
-    if (levels.length) pages = levels.map(drawPage);
-    ({ scene, svg } = pages?.[0] ?? drawPage({ ir, level: 0 }, 0));
+      if (!layerError)
+        draw?.(
+          i,
+          scene,
+          (error) => {
+            layerError ??= error;
+          },
+          room,
+          (warning) => all.push(warning),
+        );
+      const svg = layerError ? "" : renderSvgWith(startGroundOrder, scene, opts, orderRoom);
+      return { level, ...(name !== undefined ? { name } : {}), svg, scene };
+    });
+    if (levels.length) pages = drawn;
+    ({ scene, svg } = drawn[0]!);
   });
   if (work) work.openingTagTests += metered.used[1]!;
   // The room-label relocation the drawing counted, to where it stopped (`MAX_LABEL_WORK`), noted in
   // steps for `reroll()`, whose every proof compiles its twin again.
-  noteAnalysisSteps(labelSteps(metered.used[3]!));
+  analysis.current?.note(labelSteps(metered.used[3]!));
   if (metered.signal) {
     // Work the estimate cannot see crossed a storey's cap, or the whole compile's (card RM9.129), while
     // drawing: nothing is drawn or counted. Either way the storey being drawn is named; past the whole

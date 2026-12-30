@@ -264,15 +264,18 @@ describe("suggest tool", () => {
     const out = await call(client, "suggest", { source: 'plan "Bad" { room at (0,0) size 0x0 }' });
     expect(out).toMatchObject({ ok: false, error_kind: "source", suggestions: [] });
     expect(codes(out)).toEqual(["E_ROOM_SIZE"]);
-    const example = /Example: (\{.*?\})\. /.exec(
-      (await client.listTools()).tools.find((t) => t.name === "suggest")?.description ?? "",
-    )?.[1];
+    const description = (await client.listTools()).tools.find((t) => t.name === "suggest")?.description ?? "";
+    expect(description).toContain("On a flat plan");
+    const example = /Example: (\{.*?\})\. /.exec(description)?.[1];
     expect(example, "suggest's description carries an example call").toBeDefined();
     const answer = await call(client, "suggest", JSON.parse(example as string));
     expect(answer.ok).toBe(true);
     // A walled room with no door: an entrance, ready to paste.
     const found = answer.suggestions as Array<{ code: string }>;
     expect(found.map((x) => x.code)).toContain("W_NO_ENTRANCE");
+    const { source } = JSON.parse(example as string) as { source: string };
+    const commented = await call(client, "suggest", { source: source + " # }" });
+    expect(commented.suggestions).toMatchObject([{ code: "W_NO_ENTRANCE", insertAt: source.lastIndexOf("}") }]);
   });
 
   it("returns an empty list for a plan with nothing to suggest", async () => {
