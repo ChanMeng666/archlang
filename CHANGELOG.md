@@ -247,6 +247,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The optional `<arch-plan>` credit follows the page text colour. The embed guide now
   shows inline source that stays readable without JavaScript.
 
+### Fixed
+
+- `diff` and `impact` count a room once when a matching label survives a change of automatic
+  number. Columns also follow confirmed automatic id matches. Arithmetic noise below 0.000001 mm
+  on each axis no longer makes a stationary column fail a lock.
+- A door that slides as its width changes reports both changes in one row, including in
+  `edit` and lock reports. Switching placement rules on the same wall between the same spaces
+  still fails a lock. `diffPlans().openings` now reports `changed` for that case and sets
+  `placementChanged: true` even when a width change makes the row `resized`.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

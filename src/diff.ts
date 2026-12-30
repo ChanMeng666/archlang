@@ -4,7 +4,7 @@
  * Where {@link import("./describe-full.js").describe} turns one source into *facts*, this
  * turns two sources into the *delta* between them: which rooms were added, removed,
  * resized, moved or relabeled; which doors/windows/openings appeared, vanished, changed
- * width or were re-hosted; which walls (authored or derived) came, went, moved, resized or
+ * width, changed placement rule or were re-hosted; which walls (authored or derived) came, went, moved, resized or
  * changed thickness; which furniture came and went; which roofs and roof windows changed, on every
  * storey (`src/diff-roofs.ts`); and the before/after plan totals. It
  * runs on top of `describe()` plus the walls and opening hosts of the same resolve
@@ -82,13 +82,15 @@ export interface RoomChange {
 export interface OpeningChange {
   id: string;
   kind: "door" | "window" | "opening";
-  /** `rehosted` (appended): same width, but its host or the spaces it joins changed. */
-  change: "added" | "removed" | "resized" | "rehosted";
+  /** With unchanged width, `rehosted` means another wall or joined spaces, `changed` another placement rule. */
+  change: "added" | "removed" | "resized" | "rehosted" | "changed";
+  /** The placement rule changed on the same wall and between the same spaces, also on a resize. */
+  placementChanged?: true;
   widthBeforeMm?: number;
   widthAfterMm?: number;
   /** The spaces it joins (a window: the room it serves), on the side the change reports. */
   between?: string[];
-  /** Present on a "rehosted" entry, and on a "resized" one whose host changed too: the wall
+  /** When the wall or placement rule changed, including on a resize: the wall
    *  it stood in before and after, named as a person would (`wall "p"`, `the partition between
    *  "a" and "b"`, `the exterior wall derived from the rooms`; `no wall`), and its relational
    *  placement as written (`between a and b`, `on r.top`) when it has one. */
@@ -710,16 +712,17 @@ function diffOpenings(
     const wallA = ha?.wall ?? null;
     const wallB = hb?.wall ?? null;
     // A renamed `open between` still stands on the boundary its rooms share, which has their names.
-    const hostMoved =
-      renamed === undefined &&
-      ((wallA === null ? null : hosts.wallAfter(wallA)) !== wallB || ha?.relation !== hb?.relation);
+    const wallMoved = renamed === undefined && (wallA === null ? null : hosts.wallAfter(wallA)) !== wallB;
+    const ruleChanged = renamed === undefined && ha?.relation !== hb?.relation;
     const sa = hosts.spaces.before(a);
     const sb = hosts.spaces.after(b);
     // Compared through the room pairing: under a shifted auto-id the same id names another
     // room, so a before-side room id is read as its after-side partner's.
     const spacesMoved = !sameSpaces(pairedSpaces(sa, hosts), sb);
+    const placementChanged = ruleChanged && !wallMoved && !spacesMoved;
     const extra: Partial<OpeningChange> = {
-      ...(hostMoved
+      ...(placementChanged ? { placementChanged: true as const } : {}),
+      ...(wallMoved || ruleChanged
         ? {
             hostBefore: hosts.wallName.before(wallA),
             hostAfter: hosts.wallName.after(wallB),
@@ -739,11 +742,11 @@ function diffOpenings(
         between: b.between ? sb : undefined,
         ...extra,
       });
-    else if (hostMoved || spacesMoved)
+    else if (wallMoved || ruleChanged || spacesMoved)
       out.push({
         id,
         kind,
-        change: "rehosted",
+        change: placementChanged ? "changed" : "rehosted",
         widthBeforeMm: a.width,
         widthAfterMm: b.width,
         between: sb,
@@ -1130,7 +1133,7 @@ export function diffSides(
         const was = o.relationBefore ?? o.hostBefore;
         const now = o.relationAfter ?? o.hostAfter!;
         const host = was !== now ? `${was} → ${now}` : `${o.hostBefore} → ${o.hostAfter}`;
-        base.summary.push(`${who} re-hosted: ${host}`);
+        base.summary.push(`${who} ${o.placementChanged ? "placement rule changed" : "re-hosted"}: ${host}`);
       }
       if (o.betweenBefore !== undefined)
         base.summary.push(`${who} joins ${spacesPhrase(o.betweenBefore)} → ${spacesPhrase(o.between)}`);

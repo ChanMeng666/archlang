@@ -1280,7 +1280,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         flag: "--lock",
         arg: "<id[,id…]>",
         description:
-          "elements that must not change: exit 2 with E_LOCKED_ELEMENT_CHANGED for each that moved, resized, was re-hosted, re-thickened, changed swing or kind, vanished or appeared (a relabel is not a change), with its span on each side where it exists. A lock on an id not written as `id=` (an assigned `room_3` shifts) is refused with E_LOCK_UNNAMED. Only the lowest storey is checked. `lock.lowest_only` lists checked ids that also occur on higher storeys in either plan. `lock.ok` can still be true when only an upper occurrence changes. A side that does not parse is exit 2 with `{ ok: false, diagnostics, error_kind }` and no `lock` key: nothing is checked",
+          "elements that must not change: exit 2 with E_LOCKED_ELEMENT_CHANGED for each that moved, resized, was re-hosted, re-thickened, changed placement rule, swing or kind, vanished or appeared (a relabel is not a change), with its span on each side where it exists. A lock on an id not written as `id=` (an assigned `room_3` shifts) is refused with E_LOCK_UNNAMED. Only the lowest storey is checked. `lock.lowest_only` lists checked ids that also occur on higher storeys in either plan. `lock.ok` can still be true when only an upper occurrence changes. A side that does not parse is exit 2 with `{ ok: false, diagnostics, error_kind }` and no `lock` key: nothing is checked",
       },
       IMPORT_ROOT_FLAG,
       JSON_FLAG,

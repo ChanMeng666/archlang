@@ -1,5 +1,6 @@
 /** RM9.751 compares the reports of changes against the edits made to the two drafts. */
 import { expect, it } from "vitest";
+import { diffPlans } from "../src/diff.js";
 import { diffReport } from "../src/diff-report.js";
 import { edit } from "../src/edit.js";
 import { impact } from "../src/impact.js";
@@ -11,16 +12,14 @@ const b = 'room at (4000,0) size 2000x3000 label "B"';
 const one = plan(a);
 const two = plan(b, a);
 
-it("counts a renumbered room once in both directions", () => {
-  for (const [before, after, change, from, to] of [
-    [one, two, "added", 9, 15],
-    [two, one, "removed", 15, 9],
-  ] as const) {
-    const rows = [{ id: "room_1", change, area_m2: { delta: to - from } }];
-    const totals = { area_m2: { before: from, after: to, delta: to - from } };
-    expect(impact(before, after)).toMatchObject({ ok: true, changed: rows, totals });
-    expect(diffReport(before, after)).toMatchObject({ ok: true, rooms: { changed: rows, unchanged: 1 }, totals });
-  }
+it.each([
+  ["added", one, two, 9, 15],
+  ["removed", two, one, 15, 9],
+] as const)("counts only the %s room when a survivor is renumbered", (change, before, after, from, to) => {
+  const rows = [{ id: "room_1", change, area_m2: { delta: to - from } }];
+  const totals = { area_m2: { before: from, after: to, delta: to - from } };
+  expect(impact(before, after)).toMatchObject({ ok: true, changed: rows, totals });
+  expect(diffReport(before, after)).toMatchObject({ ok: true, rooms: { changed: rows, unchanged: 1 }, totals });
 });
 
 it("also follows a definite match on a column", () => {
@@ -81,32 +80,103 @@ it("compares coordinate differences across rounding boundaries and keeps real su
     });
 });
 
-it("reports the slide alongside a width change, through the lock and edit", () => {
-  const door = (w: number, at: string) =>
-    plan(
-      `let W = ${w}`,
-      "room id=a at (0,0) size W x 3000",
-      "wall id=w exterior thickness 200 { (0,0) (6000,0) }",
-      `door id=d on w at ${at} width W/5`,
-    );
-  const before = door(4000, "W/2");
-  const after = door(4500, "W/2");
-  const detail = "width 800 mm → 900 mm; moved 250 mm right";
-  const row = { id: "d", change: "resized", detail };
+const door = (w: number, at: string) =>
+  plan(
+    `let W = ${w}`,
+    "room id=a at (0,0) size W x 3000",
+    "wall id=w exterior thickness 200 { (0,0) (6000,0) }",
+    `door id=d on w at ${at} width W/5`,
+  );
+const before = door(4000, "W/2");
+const after = door(4500, "W/2");
+const detail = "width 800 mm → 900 mm; moved 250 mm right";
+const row = { id: "d", change: "resized", detail };
+
+it("reports the slide alongside a width change through the lock", () => {
   expect(impact(before, after, { lock: ["w", "d"] })).toMatchObject({
     ok: true,
     changed: [{ id: "a" }, row],
     lock: { ok: false, violations: [row] },
   });
+});
+
+it("passes both changes through a successful edit", () => {
   expect(edit(before, before, { room: "a", via: "W", set: "size.w=4500", old: "4000", lock: ["w"] })).toMatchObject({
     ok: true,
     source: after,
     impact: { changed: [{ id: "a" }, row] },
   });
+});
+
+it("reverses the slide and leaves a fixed centre out of the width line", () => {
   expect(diffReport(after, before).openings.changed).toMatchObject([
     { detail: "width 900 mm → 800 mm; moved 250 mm left" },
   ]);
   expect(diffReport(door(4000, "2000"), door(4500, "2000")).openings.changed).toEqual([
     { id: "d", name: "d", kind: "door", change: "resized", detail: "width 800 mm → 900 mm" },
+  ]);
+});
+
+const direct = plan(
+  "room id=a at (0,0) size 4000x3000",
+  "wall id=w exterior thickness 200 { (0,0) (4000,0) }",
+  "door id=d on w at 2000 width 900",
+);
+const edge = direct.replace("on w at 2000", "on a.top at center");
+const placement = 'placement rule changed: wall "w" → on a.top';
+it("locks a new placement rule without claiming that the door changed walls", () => {
+  const detail = placement;
+  const row = { id: "d", change: "changed", detail };
+  const lock = ["d"];
+  expect(impact(direct, edge, { lock })).toMatchObject({
+    ok: true,
+    changed: [row],
+    lock: { ok: false, violations: [{ ...row, code: "E_LOCKED_ELEMENT_CHANGED" }] },
+  });
+  expect(diffReport(edge, direct).openings.changed).toMatchObject([
+    { change: "changed", detail: 'placement rule changed: on a.top → wall "w"' },
+  ]);
+});
+
+it("names a rule change on the paired wall, including on a resize", () => {
+  const detail = placement;
+  const lock = ["d"];
+  const pair = diffPlans(direct, edge);
+  expect(pair.openings).toMatchObject([
+    { change: "changed", placementChanged: true, hostBefore: 'wall "w"', hostAfter: 'wall "w"' },
+  ]);
+  expect(pair.summary).toContain(`door d ${detail}`);
+  expect(diffPlans(direct, edge.replace("900", "800")).openings).toMatchObject([
+    { change: "resized", placementChanged: true },
+  ]);
+  expect(impact(direct, edge.replace("900", "800"), { lock }).lock?.violations).toMatchObject([
+    { change: "resized", detail: `width 900 mm → 800 mm; ${detail}` },
+  ]);
+});
+
+it("accepts equivalent arithmetic and keeps a real change of wall distinct", () => {
+  const lock = ["d"];
+  expect(impact(direct, direct.replace("2000", "(1000+1000)"), { lock })).toMatchObject({
+    ok: true,
+    changed: [],
+    lock: { ok: true },
+  });
+  const bottom = direct.replace("door id=d", "wall id=q exterior thickness 200 { (0,3000) (4000,3000) }\ndoor id=d");
+  expect(impact(bottom, bottom.replace("on w", "on q"), { lock }).lock?.violations).toMatchObject([
+    { id: "d", change: "rehosted", detail: 're-hosted: wall "w" → wall "q"' },
+  ]);
+});
+
+it("keeps the sign of movement on a vertical wall on the upper storey", () => {
+  const level = (at: number, width: number) =>
+    plan(
+      "level 0 { room id=g at (0,0) size 3000x6000 }",
+      "level 1 {",
+      "wall id=w exterior thickness 200 { (0,6000) (0,0) }",
+      `door id=d on w at ${at} width ${width}`,
+      "}",
+    );
+  expect(diffReport(level(2000, 800), level(2250, 900)).other_storeys).toMatchObject([
+    { level: 1, openings: { changed: [{ id: "d", detail: "width 800 mm → 900 mm; moved 250 mm up" }] } },
   ]);
 });

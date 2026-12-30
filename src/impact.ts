@@ -967,6 +967,12 @@ function openingDetail(o: OpeningChange, fits: boolean, move: string): string {
     parts.push(`width ${mm(o.widthBeforeMm!)} → ${mm(o.widthAfterMm!)}`);
     if (move) parts.push(move);
   }
+  if (o.placementChanged) {
+    const rule = fits ? `${o.relationBefore ?? o.hostBefore} → ${o.relationAfter ?? o.hostAfter}` : NOT_LISTED;
+    parts.push(`placement rule changed: ${rule}`);
+    if (move && o.change !== "resized") parts.push(move);
+    return parts.join("; ");
+  }
   if (!fits) return [...parts, `re-hosted ${NOT_LISTED}`].join("; ");
   if (o.hostBefore !== undefined) {
     const was = o.relationBefore ?? o.hostBefore;
@@ -1783,11 +1789,15 @@ function buildChanges(
         ? `moved ${offsetPhrase({ dx: pb.x - pa.x, dy: pb.y - pa.y })}`
         : "";
     const o = openingById.get(`${kind}\u0000${id}`);
-    if (o && (o.change === "resized" || o.change === "rehosted")) {
+    if (o && (o.change === "resized" || o.change === "rehosted" || o.change === "changed")) {
       set(
         o.change,
         openingDetail(o, quotes(id, openingNames(o)), move),
-        o.change === "resized" ? `width ${mm(o.widthBeforeMm!)} → ${mm(o.widthAfterMm!)}` : "re-hosted",
+        o.change === "resized"
+          ? `width ${mm(o.widthBeforeMm!)} → ${mm(o.widthAfterMm!)}`
+          : o.placementChanged
+            ? "placement rule changed"
+            : "re-hosted",
       );
       continue;
     }

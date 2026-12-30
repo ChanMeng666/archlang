@@ -5048,7 +5048,7 @@ its `W_KEEP_VIOLATED` is not also counted under `diagnostics`.
 **Locks, without syntax.** `archlang impact new.arch --against old.arch --lock shell,entry,w1`
 names elements that must not change between the two versions; it adds nothing to the language.
 Each locked element that moved (an opening also when it slid along an unchanged wall), resized,
-was re-hosted, re-thickened, changed its door swing or another resolved field, vanished or
+was re-hosted, re-thickened, changed its placement rule, door swing or another resolved field, vanished or
 appeared is an `E_LOCKED_ELEMENT_CHANGED` under `lock.violations` (`--json`), with its span on
 each side it exists on, and the command exits 2. A new `label` on a room, a furniture piece, an
 `outdoor` surface or a `route` is not a change, and does not hide one: a locked room that gets a new
@@ -6165,8 +6165,10 @@ The returned `PlanDiff` reports:
   other direction (a circle: its centre); it is never read off the bbox.
 - **`openings`** — doors, windows, and openings `added` / `removed` / `resized` (before/after
   clear width in mm, and what they sit `between`), or `rehosted` when the width held but the
-  host changed (the wall it stands in, or its `between A and B` / `on <room>.<edge>`
-  placement) or the spaces it joins changed. `hostBefore`/`hostAfter` name the wall as a
+  wall or the spaces it joins changed. A different placement rule on the same wall between
+  the same spaces gives `changed`, even if the centre stays put. Such a row carries
+  `placementChanged: true` and keeps that flag on a simultaneous `resized` row.
+  `hostBefore`/`hostAfter` name the wall as a
   person would (`wall "p"`, `the partition between "a" and "b"`,
   `the exterior wall derived from the rooms`, `no wall`), `relationBefore`/`relationAfter`
   quote a relational placement as written, and `betweenBefore` gives the spaces before. They pair by
