@@ -449,8 +449,7 @@ describe("ascii backend — a name takes the cells a terminal draws it in (card 
   });
 
   it("reserves the full run of cells for a base with two spacing marks", () => {
-    const plan =
-      'plan "P" { room at (0,0) size 4000x2000 label "महिलाः" walls from rooms exterior 200 partition 100 }';
+    const plan = 'plan "P" { room at (0,0) size 4000x2000 label "महिलाः" walls from rooms exterior 200 partition 100 }';
     expect(draw(plan, 24, "ascii")).toContain("||       महिलाः       ||");
   });
 
