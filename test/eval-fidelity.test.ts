@@ -302,6 +302,21 @@ describe("the counter-example really does satisfy a validator — that is what m
     }
   });
 
+  it("a zero window maximum cannot keep a promise of at least one window", () => {
+    const req: Requirement = {
+      id: "W",
+      kind: "room-windows",
+      concept: "bedroom",
+      op: "at-least",
+      count: 1,
+      quote: "at least one bedroom window",
+    };
+    const finding = (max: number) =>
+      checkContract([req], { roomsInclude: [{ concept: "bedroom", windows: { max } }] })[0];
+    expect(finding(0)).toMatchObject({ status: "weakened", stated: 1, contract: 0 });
+    expect(finding(1)).toMatchObject({ status: "kept" });
+  });
+
   it("a door-width requirement is UNREPRESENTABLE in the intent contract", () => {
     // Not weakened — absent by construction. `Intent` has no width vocabulary, so a
     // "1000 mm doorways" requirement cannot be carried by the intent channel at all.

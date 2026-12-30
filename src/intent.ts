@@ -459,7 +459,7 @@ function compileWithPaths(e: Intent): { predicates: Predicate[]; paths: string[]
         {
           kind: "room-windows",
           concept: inc.concept,
-          min: inc.windows.min ?? (inc.windows.max === 0 ? 0 : 1),
+          min: minimumRooms(inc.windows),
           ...(inc.windows.max !== undefined ? { max: inc.windows.max } : {}),
           ...(inc.windows.facing !== undefined ? { facing: inc.windows.facing } : {}),
           gate: true,
