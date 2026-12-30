@@ -61,3 +61,22 @@ it("names the kitchen for a partition outside the bay but inside its bounding bo
   expect(result.errors).toEqual([]);
   expect(result.diagnostics.find((d) => d.code === "W_KEEP_VIOLATED")?.message).toContain('partition in "Kitchen"');
 });
+
+it("checks a pinned label against the arc and includes the chord and the curved boundary", () => {
+  const pin = (path: string, at: string) => codes(`plan "P" { room polygon ${path} label "Bay" at ${at} }`);
+  const bay = "(0,0) arc (6000,400) radius 100000 cw";
+  expect(pin(bay, "(3000,9000)")).toEqual(["W_ROOM_LABEL_OUTSIDE"]);
+  expect(pin(bay, "(3000,50)")).toEqual(["W_ROOM_LABEL_OUTSIDE"]);
+  expect(pin(bay, "(3000,180)")).toEqual([]);
+  expect(pin(bay, "(3000,200)")).toEqual([]);
+  // A point exactly on the circle, between two samples of the arc.
+  const half = "(-1000,0) arc (1000,0) radius 1000 cw";
+  expect(pin(half, "(600,-800)")).toEqual([]);
+  expect(pin(half, "(600,-801)")).toEqual(["W_ROOM_LABEL_OUTSIDE"]);
+});
+
+it("reports the unsolvable radius alone even when the arc closes the ring", () => {
+  for (const path of ["(0,0) arc (6000,400) radius 500 cw", "(0,0) (6000,400) arc (0,0) radius 500 ccw"]) {
+    expect(codes(`plan "P" { room polygon ${path} }`)).toEqual(["E_ROOM_ARC_RADIUS"]);
+  }
+});
