@@ -91,6 +91,9 @@ const ticks = (v: number): number => roundAway(v * SCALE) || 0;
 const scaled = (p: Point): Point => ({ x: ticks(p.x), y: ticks(p.y) });
 const mm = (p: Point): Point => ({ x: p.x / SCALE, y: p.y / SCALE });
 
+/** A selection locates a floor but contributes no vertex to the wall arrangement. */
+export const selectionPoint = (p: Point): Point => mm(scaled(p));
+
 // A binary64 conversion or sum within ±2^25 mm rounds by at most
 // 2^-29 mm (half the spacing immediately below the inclusive bound).
 // Two operands, their sum and the canonical tick / SCALE cost at most

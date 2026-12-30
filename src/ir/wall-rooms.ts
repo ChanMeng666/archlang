@@ -19,6 +19,7 @@ import {
   overlapsWallFloor,
   localWallRooms,
   roomsFromWalls,
+  selectionPoint,
   type RoomsFromWalls,
   type WallRoom,
 } from "../geometry/room-from-walls.js";
@@ -343,9 +344,9 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
       reading = entry;
       const point = ctx.snapPt(ctx.evalPt(entry.node.seed.point));
       reading = undefined;
-      points.push({ entry, point });
       if (!(Math.abs(point.x) <= MODEL_RANGE_MM && Math.abs(point.y) <= MODEL_RANGE_MM))
         fail(entry, diag("E_OUT_OF_RANGE", "The room point is outside the model range.", entry.node.seed.span));
+      else points.push({ entry, point: selectionPoint(point) });
     };
     const measure = (walls: RWall[], def: ElementDef | undefined) => {
       chargeSteps(points.length);

@@ -297,3 +297,17 @@ it("reads an already placed edge in a parent wall without feeding local seeds ba
   expect(drawing.svg).toBe(compile(src.replace("west.a.right", "16000")).svg);
   expect(issue(wing + "\n" + one.replace("1000", "west.a.right"), "E_ROOM_WALL_DEPENDENCY").at).toBe("west.a.right");
 });
+
+it("rounds a selection point to the wall lattice after checking its range", () => {
+  const at = (x: string) => plan(`${shell}\nroom id=a from walls at (${x},1000)`);
+  const exact = compile(at("1000"));
+  expect(exact.errors).toEqual([]);
+  for (const x of ["10000/3", "100.0003"]) {
+    const picked = compile(at(x));
+    expect(picked.errors).toEqual([]);
+    expect(picked.svg).toBe(exact.svg);
+  }
+  expect(compile(at("100.0002")).diagnostics.map((d) => d.code)).toEqual(["E_ROOM_SEED_WALL"]);
+  expect(compile(at("33554432.0001")).diagnostics.map((d) => d.code)).toEqual(["E_OUT_OF_RANGE"]);
+  expect(describe(plan(wing.replace("1000,1000", "10000/3,1000"))).rooms[0]?.net_area_m2).toBe(22.04);
+});
