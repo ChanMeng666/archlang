@@ -75,3 +75,18 @@ it("bounds the name and the number of surfaces in the explanation", () => {
   expect(msg).toContain("slanted edge");
   expect(msg.length).toBeLessThan(600);
 });
+
+it("names an excluded slanted void at this hole and accepts its horizontal and vertical replacement", () => {
+  const gap = (ring: string) => courtyard(`void id=well polygon ${ring}`);
+  const message = (src: string) => {
+    const errors = compile(src).diagnostics.filter((d) => d.severity === "error");
+    expect(errors.map((e) => e.code)).toEqual(["E_VOID_POLY", "E_ROOMS_NOT_TILING"]);
+    return errors[1]!.message;
+  };
+  const bad = gap("(1000,1000) (4000,1000) (3500,4000) (1000,4000)");
+  expect(message(bad)).toContain('void "well" has a slanted edge');
+  expect(message(bad.replaceAll("well", "w".repeat(60_000))).length).toBeLessThan(600);
+  expect(message(gap("(0,0) (1000,0) (1000,1000) (0,500)"))).not.toContain("well");
+  expect(compile(gap("(1000,1000) (2500,1000) (4000,1000) (4000,4000) (1000,4000)")).errors).toEqual([]);
+  expect(compile(courtyard("void id=well at (1000,1000) size 3000x3000")).errors).toEqual([]);
+});

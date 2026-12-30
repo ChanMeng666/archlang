@@ -2,6 +2,8 @@
 import { expect, it } from "vitest";
 import { compile, describe, diffPlans, impact, lint, planToJson, validateIntent } from "../src/index.js";
 import { lotArea } from "../src/analyze/site-metrics.js";
+import { footprint } from "../src/cli/transform.js";
+import { loopArea } from "../src/geometry/band.js";
 import { roomAreaMm2 } from "../src/geometry/room-ring.js";
 import { rng } from "./helpers/order-shuffle.js";
 import { FRAMES } from "./helpers/shaft-equivariance-models.js";
@@ -465,4 +467,69 @@ it("keeps the open grid tolerance and falls back for the whole ring outside it",
     ];
     expect(roomAreaMm2({ poly, size: { w: 1, h: Math.abs(h) } })).toBe(Math.abs(h) / 2);
   }
+});
+
+it("prints the same half after deducting a 100 mm wall in all eight orientations", () => {
+  // Inradius 1100, inset 50. Similar triangles give 3150 × 4200 / 2 = 6,615,000 mm².
+  const triangle = (frame: string, thickness: number, at: number) =>
+    plan(`grid 0 schedule rooms net
+      component wing() {
+        room polygon (0,0) (3300,0) (0,4400) label "书房"
+        wall exterior thickness ${thickness} { (0,0) (3300,0) (0,4400) close }
+      }
+      place wing() as left at (${at},${at})${frame}`);
+  for (const frame of FRAMES) {
+    for (const at of [0, 2048.1]) {
+      const d = describe(triangle(frame, 100, at), { facts: ["quantities"] });
+      expect(d.ok).toBe(true);
+      expect(d.rooms[0]?.net_area_m2, frame).toBe(6.62);
+      expect(d.schedule?.[0]?.net_area_m2).toBe(6.62);
+      expect(d.totals.net_floor_area_m2).toBe(6.62);
+      expect(d.quantities?.floor_area_net_m2).toBe(6.62);
+    }
+  }
+  expect(describe(triangle("", 100.001, 2048.1)).rooms[0]?.net_area_m2).toBe(6.61);
+  expect(describe(triangle("", 99.999, 2048.1)).rooms[0]?.net_area_m2).toBe(6.62);
+});
+
+it.each(["polygon (100.4,0) (2101.2,0) (2101.2,6250) (100.4,6250)", "at (100.4,0) size 2000.8x6250"])(
+  "counts identical rooms once at the exact 12.505 m² half: %s",
+  (shape) => {
+    const src = plan(`grid 0 schedule rooms room id=a ${shape} room id=b ${shape}`);
+    const d = describe(src, { facts: ["quantities"] });
+    expect(d.ok).toBe(true);
+    expect(d.schedule?.map((r) => r.area_m2)).toEqual([12.51, 12.51]);
+    expect(d.rooms.map((r) => r.net_area_m2)).toEqual([12.51, 12.51]);
+    expect(d.totals).toMatchObject({ floor_area_m2: 12.51, net_floor_area_m2: 12.51 });
+    expect(d.quantities?.floor_area_net_m2).toBe(12.51);
+    expect(planToJson(src).json?.total_area).toBe(12.51);
+    expect(compile(src).svg).toContain(">12.51</text>");
+    const limit = { min: 12.505, max: 12.505, source: "brief" };
+    expect(validateIntent(src, { totalAreaM2: limit }).violations).toEqual([]);
+  },
+);
+
+it("measures a roof at 3125 × 1025.6 mm before rounding the two diff columns", () => {
+  const bare = "grid 0 room at (0,0) size 5000x5000";
+  const roof = (h: number) =>
+    plan(`${bare} roof polygon (0,0) (0,${h}) (3125,${h}) (3125,0) rise left pitch 5 eaves 2500`);
+  const s = roof(1025.6);
+  expect(diffPlans(plan(bare), s).roofs[0]?.areaAfterM2).toBe(3.21);
+  expect(diffPlans(s, plan(bare)).roofs[0]?.areaBeforeM2).toBe(3.21);
+  expect(diffPlans(plan(bare), roof(1025.5999)).roofs[0]?.areaAfterM2).toBe(3.2);
+});
+
+it("measures a distant void and both windings of a thin wall loop in local coordinates", () => {
+  // A 0.1 mm step at this offset is too small to survive a difference of world products.
+  const poly = [
+    { x: 33000000, y: 33000000 },
+    { x: 33000000.1, y: 33000000 },
+    { x: 33000000.1, y: 33000001 },
+    { x: 33000000, y: 33000001 },
+  ];
+  expect(footprint({ kind: "void", id: "v", at: poly[0]!, size: { w: 0.1, h: 1 }, poly })).toBe(0.1);
+  const signed = (points: typeof poly) =>
+    loopArea(points.map((a, i) => ({ t: "line", a, b: points[(i + 1) % points.length]! })));
+  expect(signed(poly)).toBeCloseTo(0.1, 8);
+  expect(signed(poly.reverse())).toBeCloseTo(-0.1, 8);
 });

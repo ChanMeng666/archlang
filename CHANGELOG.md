@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for Node with esbuild and use `toPdf`, install `pdfkit` beside the bundle: it is no longer bundled in.
 - A room gets its net area where a curved wall ends a hair short of the point at which it touches
   a straight wall's face. The face was not cut there, so the outline stayed open and `net_area_m2` was left out.
+- Room schedules round a net area of 6.615 m² to 6.62 m² even after a turn or reflection.
+  Identical overlapping rooms count once at the same precision as their rows. Overall plan and lot
+  dimensions show hundredths of a millimetre, and a courtyard error names a slanted floor opening.
 
 ## [1.84.0] - 2026-12-30
 
