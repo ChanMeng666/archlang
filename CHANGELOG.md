@@ -42,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-**Calls that could succeed without applying your request now fail.**
+**Calls that now fail**
 
 - In MCP, correct a likely misspelling of a missing argument, such as `locks` for `lock`,
   and retry. Other unused names appear in `ignored_arguments`, with any remainder counted
@@ -72,9 +72,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a numeric edit in their declaration.
 - On invalid UTF-8, `fmt`, `repair`, `fix` and `finish` flag JSON previews with
   `lossless: false` and warn on stderr when streaming source to stdout. `reroll` also
-  flags lossy JSON previews. A `relative-room`
-  dry run now reports `invalid-text` and `error_kind: "source"` instead of
-  `unsupported-shape` and `"arguments"`.
+  flags lossy JSON previews. A `relative-room` dry run now reports `invalid-text`
+  and `error_kind: "source"` instead of `unsupported-shape` and `"arguments"`.
 - In a brief, `windows: {max: 0}` alone accepts a room without windows. For an unreadable
   plan, adjacency and reachability checks report `E_INTENT_UNMEASURED` in place of
   `E_INTENT_NOT_ADJACENT` and `E_INTENT_NO_DOOR`.
@@ -94,18 +93,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   several floors share the same furniture statement.
 - Moving a room no longer changes how a net area such as 6.615 m² rounds to 6.62 m².
   With the default rules, a polygon that rounds to the minimum area can now avoid a
-  spurious `W_ROOM_TOO_SMALL` in `lint --strict`.
+  spurious `W_ROOM_TOO_SMALL` in `lint --strict`. Identical overlapping rooms count
+  once in the total at the same precision as their schedule rows. A courtyard
+  error now names the floor opening that has a sloping edge.
 - For a two-point wall, adding `close` no longer doubles a straight length or adds a
   chord to an arc in `diff`, or breaks a wall lock in `impact`.
 - Warnings distinguish shallow two-corner rooms by area. A round room touching a wall
   counts in the unassigned floor check, and net perimeter includes both edges of a
-  narrow strip beside a curved room boundary. Wall quantities count both exposed
+  narrow strip beside a curved room boundary. A room can report its net area where
+  two curved walls meet almost tangentially. Wall quantities count both exposed
   faces across a gap between curved walls.
 - At a thick wall, `swing inward`, window sills and opening tags find a shallow room
   just beyond the face. Door and window checks also recognise a room inset by half
-  a wall thickness rounded to the nearest millimetre.
-- Doorway checks follow the curve at the door. Furniture can sit in the part of an opening
-  that crosses the joint between two arcs of the same circle without a false wall collision.
+  a wall thickness rounded to the nearest millimetre. A door through a thick wall
+  no longer counts as an exit if its outside point is in another room. Window advice
+  recognises deep curved bays. When a door spans two rooms equally on a curved face,
+  the first room written takes precedence.
+- Doorway checks follow the curve at the door and report a skipped check when
+  the wall there is too slanted to measure. Furniture can sit in the part of an
+  opening that crosses two arcs of the same circle without a false wall collision.
   When the roof check skips an opening on a curved wall, coverage names the adjoining room.
 - Stair warnings measure the nearest drop and name both openings when two cut the landing.
   A suggested redraw updates the upper flight’s written riser count too.
@@ -113,8 +119,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is flagged. Garage door headroom accounts for openings in the floor above.
 - With `--accessible --annotate`, the room button reads the clear dimensions printed by
   `dims auto rooms clear`. The annotated room node exposes that text as `clearSizeSpoken`.
-  TXT output keeps marked letters and joined emoji aligned
-  and isolates right-to-left room names.
+  Sheet notes keep vowel marks and joined emoji together at line breaks. TXT output
+  keeps marked letters and joined emoji aligned and isolates right-to-left room names.
 - `preview --review` numbers warnings from imports by the order each file first
   contributes an element, so blank lines in another file no longer reorder them.
 - MCP room filters count omitted fixture schedule rows, PNG warnings identify the storey,
@@ -124,7 +130,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   two arcs can enclose a room.
 - On narrow documentation pages, Tab skips the closed sidebar. In the playground,
   completing a room name after `against` or `on` preserves its side, such as `.top`.
+  The first-visit tip moves when the drawing toolbar gets keyboard focus on a small
+  screen. The playground counts lines like the compiler in files with mixed line endings.
   The playground and embedded drawings load opening measurements on demand.
+- The playground’s 3D inspector counts a two-point wall only once even with `close`.
+  It rounds measurements like the opening schedule and takes a down stair’s source
+  from the upper storey.
 
 ## [1.84.1] - 2026-12-30
 
