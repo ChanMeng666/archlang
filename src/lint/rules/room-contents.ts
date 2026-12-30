@@ -12,12 +12,14 @@ import { pointInRoomBox, pointOnRoomEdge, roomRing } from "../../analyze.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { isBedroom, roomUses } from "../../analyze/room-uses.js";
 import { arcWindowRoom, roomsAtOpening } from "../../analyze/connector-facts.js";
-import type { UseKind } from "../../ast.js";
+import type { Point, UseKind } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { CATALOG_CATEGORIES, defaultFootprint, fixtureSpec } from "../../fixtures-catalog.js";
 import type { FurnishItem } from "../../furnish-table.js";
 import { FURNISH_TABLE, familyOf, servedBy, servedByPiece } from "../../furnish-table.js";
-import { distPointToWallSegment } from "../../geometry.js";
+import { distPointToWallSegment, segmentDirAt, segmentLength, sub, type WallSegment } from "../../geometry.js";
+import { ARC_STEP_DEG, arcAngleOffset } from "../../geometry/arc.js";
+import { dot2 } from "../../geometry/intersect.js";
 import type { RFurniture, RRoom } from "../../ir.js";
 import { fmt2 } from "../../num-format.js";
 import { FALLBACK_USE_VOCABULARY, normalizeLabel, USE_VOCABULARY } from "../../vocabulary.js";
@@ -57,6 +59,20 @@ function withArea(name: string, area: string): string {
 /** The ordinary outside probe. A thick host also needs the distance to its far face. */
 const OUTSIDE_PROBE_MM = 400;
 
+// Allow one room-ring chord step of variation from the local wall tangent.
+const ALONG_SIN = Math.sin((ARC_STEP_DEG * Math.PI) / 180);
+
+/** Extra reach is across a thick wall only. Measure any overrun along its
+ *  centreline, including the shorter way back to the start of a curved run. */
+function pastWallEnd(p: Point, s: WallSegment, tol: number): boolean {
+  if (s.arc) {
+    const angle = arcAngleOffset(s.arc, p);
+    return Math.min(angle - Math.abs(s.arc.sweep), 2 * Math.PI - angle) * s.arc.r > tol;
+  }
+  const along = dot2(sub(p, s.a), segmentDirAt(s, p));
+  return along < -tol || along > segmentLength(s) + tol;
+}
+
 /**
  * Ids of the `exterior` walls along the room's own edge with no room on their far side,
  * sampled at ¼, ½ and ¾ of each ring edge and probed {@link OUTSIDE_PROBE_MM} outward (the
@@ -84,7 +100,12 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
       for (const s of ctx.wallSegs) {
         if (s.category !== "exterior" || out.includes(s.wallId)) continue;
         const distance = distPointToWallSegment(p, s);
-        if (distance > openingReach({ at: p, host: s }, ctx.rules.tolMm)) continue;
+        const tol = ctx.rules.tolMm;
+        if (distance > openingReach({ at: p, host: s }, tol)) continue;
+        if (s.thickness >= 2 * tol && pastWallEnd(p, s, tol)) continue;
+        // Only extra reach across a thick wall needs a matching edge.
+        // A perpendicular return near an endpoint cannot take this window.
+        if (distance > tol && Math.abs(dot2(n, segmentDirAt(s, p))) > ALONG_SIN) continue;
         // Check the whole crossing once per sample. The first floor may be
         // a shallow neighbour, or an attached wing beyond a thick wall.
         if (s.thickness > OUTSIDE_PROBE_MM) {

@@ -51,6 +51,7 @@
  * solid line in CAD), and the number is the same pattern for a reader of `paint` alone.
  */
 
+import { midpointOf, pointAt, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import type { SceneNode } from "../scene.js";
 import type { Theme } from "../theme.js";
@@ -93,7 +94,7 @@ export function overheadPanel(dr: RDoor, dir: Point, thickness: number): Point[]
   const depth = dr.lift ? dr.lift.depth : Math.min(dr.width * PANEL_PROJECTION_DEPTH, PANEL_PROJECTION_MAX_MM);
   if (dr.lift && depth === 0) return null;
   const face = dr.swing === "in" ? normal(dir) : mul(normal(dir), -1);
-  return orientedRect(add(dr.at, mul(face, thickness / 2 + depth / 2)), dir, dr.width / 2, depth / 2);
+  return orientedRect(translated(dr.at, face, thickness / 2 + depth / 2), dir, dr.width / 2, depth / 2);
 }
 
 /** The slide arrow on a `glazed_sliding` door's moving panel, as fractions of the wall thickness:
@@ -107,7 +108,7 @@ function orientedRect(c: Point, along: Point, halfLen: number, halfThick: number
   const across = normal(along);
   const a = mul(along, halfLen);
   const b = mul(across, halfThick);
-  return [add(sub(c, a), mul(b, -1)), add(add(c, a), mul(b, -1)), add(add(c, a), b), add(sub(c, a), b)];
+  return [translated(sub(c, a), b, -1), translated(add(c, a), b, -1), add(add(c, a), b), add(sub(c, a), b)];
 }
 
 /** A `glazed_sliding` door's symbol in a legend swatch, on a wall as deep as the box. */
@@ -116,9 +117,9 @@ export function doorSwatch(
   theme: Theme,
   sizes: RenderSizes,
 ): SceneNode[] {
-  const at = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+  const at = pointAt(box.x + box.w / 2, box.y + box.h / 2);
   const dr = { at, width: box.w, doorKind: "glazed_sliding", slide: "right" } as RDoor;
-  return renderDoorPanels(dr, { theme, sizes, dir: { x: 1, y: 0 }, thickness: box.h });
+  return renderDoorPanels(dr, { theme, sizes, dir: pointAt(1, 0), thickness: box.h });
 }
 
 /**
@@ -131,7 +132,7 @@ export const BARN_LAP = 0.05;
 const slidingPair = (dr: RDoor, d: Point): RDoor[] =>
   ([-1, 1] as const).map((s) => ({
     ...dr,
-    at: add(dr.at, mul(d, (s * dr.width) / 4)),
+    at: translated(dr.at, d, (s * dr.width) / 4),
     width: dr.width / 2,
     slide: s < 0 ? "left" : "right",
   }));
@@ -149,9 +150,9 @@ function barnLeaf(dr: RDoor, d: Point, t: number, lap: number): { track: [Point,
   const sd = dr.slide === "right" ? 1 : -1;
   const pt = 0.35 * t;
   const hung = mul(panelFace(dr, d), t / 2 + 0.1 * t + pt / 2);
-  const panelC = add(add(dr.at, hung), mul(d, sd * (w * openOf(dr) + lap)));
+  const panelC = translated(add(dr.at, hung), d, sd * (w * openOf(dr) + lap));
   return {
-    track: [add(add(dr.at, mul(d, (-sd * w) / 2)), hung), add(add(dr.at, mul(d, sd * (w / 2 + w))), hung)],
+    track: [add(translated(dr.at, d, (-sd * w) / 2), hung), add(translated(dr.at, d, sd * (w / 2 + w)), hung)],
     panel: orientedRect(panelC, d, (1.1 * w) / 2, pt / 2),
   };
 }
@@ -165,18 +166,18 @@ function bifold(dr: RDoor, d: Point, t: number) {
   const pt = 0.2 * t;
   const theta = (open * Math.PI) / 2;
   const L = hw; // each of the two leaves is half the opening
-  const a = add(dr.at, mul(d, sd * hw)); // the fixed pivot
+  const a = translated(dr.at, d, sd * hw); // the fixed pivot
   const along = mul(d, -sd); // toward the other jamb
-  const f = add(a, add(mul(along, L * Math.cos(theta)), mul(face, L * Math.sin(theta))));
-  const g = add(a, mul(along, 2 * L * Math.cos(theta)));
-  const mid = (p: Point, q: Point): Point => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+  const f = add(a, translated(mul(along, L * Math.cos(theta)), face, L * Math.sin(theta)));
+  const g = translated(a, along, 2 * L * Math.cos(theta));
+  const mid = (p: Point, q: Point): Point => midpointOf(p, q);
   const unit = (p: Point, q: Point): Point => {
     const v = sub(q, p);
     const len = Math.hypot(v.x, v.y) || 1;
-    return { x: v.x / len, y: v.y / len };
+    return pointAt(v.x / len, v.y / len);
   };
   return {
-    track: [add(dr.at, mul(d, -hw)), add(dr.at, mul(d, hw))] as const,
+    track: [translated(dr.at, d, -hw), translated(dr.at, d, hw)] as const,
     first: orientedRect(mid(a, f), unit(a, f), L / 2, pt / 2),
     second: orientedRect(mid(f, g), unit(f, g), L / 2, pt / 2),
     fold: f,
@@ -190,12 +191,12 @@ function pocketLeaf(dr: RDoor, d: Point, t: number) {
   const sd = dr.slide === "right" ? 1 : -1;
   const n = normal(d);
   const pt = 0.25 * t;
-  const jamb = add(dr.at, mul(d, sd * (w / 2)));
-  const far = add(jamb, mul(d, sd * w));
-  const panelC = add(dr.at, mul(d, sd * w * openOf(dr)));
+  const jamb = translated(dr.at, d, sd * (w / 2));
+  const far = translated(jamb, d, sd * w);
+  const panelC = translated(dr.at, d, sd * w * openOf(dr));
   return {
-    left: [add(jamb, mul(n, pt / 2)), add(far, mul(n, pt / 2))] as const,
-    right: [add(jamb, mul(n, -pt / 2)), add(far, mul(n, -pt / 2))] as const,
+    left: [translated(jamb, n, pt / 2), translated(far, n, pt / 2)] as const,
+    right: [translated(jamb, n, -pt / 2), translated(far, n, -pt / 2)] as const,
     panel: orientedRect(panelC, d, w / 2 - 0.05 * t, pt / 2),
   };
 }
@@ -214,24 +215,24 @@ function bypass(dr: RDoor, d: Point, t: number) {
   const travel = w - pl;
   // A reflection reverses the left normal against the carried traversal but not slide.
   const track = dr._mirror ? -sd : sd;
-  const fixedC = add(add(dr.at, mul(d, sd * (hw - pl / 2))), mul(n, off * track));
-  const movingRest = add(add(dr.at, mul(d, -sd * (hw - pl / 2))), mul(n, -off * track));
-  const movingC = add(movingRest, mul(d, sd * travel * openOf(dr)));
+  const fixedC = translated(add(dr.at, mul(d, sd * (hw - pl / 2))), n, off * track);
+  const movingRest = translated(add(dr.at, mul(d, -sd * (hw - pl / 2))), n, -off * track);
+  const movingC = translated(movingRest, d, sd * travel * openOf(dr));
   const fixed = orientedRect(fixedC, d, pl / 2, pt / 2);
   const moving = orientedRect(movingC, d, pl / 2, pt / 2);
   if (!glazed) {
     const guide = (offset: number) =>
-      [add(add(dr.at, mul(d, -hw)), mul(n, offset)), add(add(dr.at, mul(d, hw)), mul(n, offset))] as const;
+      [translated(add(dr.at, mul(d, -hw)), n, offset), translated(add(dr.at, mul(d, hw)), n, offset)] as const;
     return { fixed, moving, tracks: [guide(off), guide(-off)] as const };
   }
   const reach = Math.min(SLIDE_MARK_REACH * t, pl / 4);
   const way = mul(d, sd);
-  const tip = add(movingC, mul(way, reach));
+  const tip = translated(movingC, way, reach);
   const head = Math.min(SLIDE_HEAD_LENGTH * t, reach);
   return {
     fixed,
     moving,
-    arrow: { start: add(movingC, mul(way, -reach)), tip, head: arrowHead(tip, way, head, Math.min(pt / 2, head)) },
+    arrow: { start: translated(movingC, way, -reach), tip, head: arrowHead(tip, way, head, Math.min(pt / 2, head)) },
   };
 }
 
@@ -239,7 +240,7 @@ function bypass(dr: RDoor, d: Point, t: number) {
 function garageTicks(dr: RDoor, d: Point, t: number) {
   const offset = mul(normal(d), 0.25 * t);
   const tick = (jamb: Point) => [sub(jamb, offset), add(jamb, offset)] as const;
-  return [tick(add(dr.at, mul(d, -dr.width / 2))), tick(add(dr.at, mul(d, dr.width / 2)))] as const;
+  return [tick(translated(dr.at, d, -dr.width / 2)), tick(translated(dr.at, d, dr.width / 2))] as const;
 }
 
 /** The points the range check needs, using the drawing's geometry at the settled centre.
@@ -261,8 +262,8 @@ export function panelReach(dr: RDoor, d: Point, t: number): Point[] {
       ...track,
       ...first,
       ...second,
-      { x: fold.x - radius, y: fold.y - radius },
-      { x: fold.x + radius, y: fold.y + radius },
+      pointAt(fold.x - radius, fold.y - radius),
+      pointAt(fold.x + radius, fold.y + radius),
     ];
   }
   if (dr.doorKind !== "barn" && dr.doorKind !== "pocket") return [];

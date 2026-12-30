@@ -14,6 +14,7 @@
  * drawing and the pipeline's `lineWeight` check.
  */
 
+import { midpointOf, pointAt, translated } from "./algebra/coordinates.js";
 import { yieldedWalls } from "./ir/side-tables.js";
 import type { CompileOptions } from "./types.js";
 import type { CompileWork } from "./compile-work.js";
@@ -79,7 +80,7 @@ import { PROPERTY_LAYER, siteBoundaryNodes } from "./site-boundary.js";
 import { drawnLotLine } from "./lot-line.js";
 import { groundMaterialsUsed, outdoorLabelAnchor, outdoorRing } from "./elements/outdoor.js";
 import { roomLabelAnchor } from "./elements/room.js";
-import { isUnderlay } from "./fixtures-catalog.js";
+import { isUnderlay } from "./elements/fixtures-glyphs.js";
 import { isVertical } from "./vertical.js";
 import { clippedArea, rectRing } from "./geometry/polygon.js";
 import { roomAreaMm2, roomCorners, roomRing } from "./geometry/room-ring.js";
@@ -319,13 +320,13 @@ export function autoDimCount(ir: ResolvedPlan): number {
 }
 
 /** A point on a side's chain baseline, at along-axis coordinate `v`. */
-const sidePt = (s: SideGeom, v: number): Point => (s.axis === "h" ? { x: v, y: s.outer } : { x: s.outer, y: v });
+const sidePt = (s: SideGeom, v: number): Point => (s.axis === "h" ? pointAt(v, s.outer) : pointAt(s.outer, v));
 
 /** Where the extension (witness) line for a tick at `v` STARTS: on the facade itself,
  *  not on the chain's straight baseline (which is where {@link sidePt} measures). */
 const witnessPt = (s: SideGeom, v: number): Point => {
   const cross = facadeAt(s.profile, s.out, v) ?? s.outer;
-  return s.axis === "h" ? { x: v, y: cross } : { x: cross, y: v };
+  return s.axis === "h" ? pointAt(v, cross) : pointAt(cross, v);
 };
 
 /** Chain slots, in multiples of `dimFont` outward from the wall face. Fixed per
@@ -642,7 +643,7 @@ function floorBeside(
   let plus = 0;
   let minus = 0;
   for (const f of [0.25, 0.5, 0.75]) {
-    const p = { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+    const p = pointAt(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f);
     if (rooms.some((r) => pointInRoomBox(add(p, reach), r))) plus++;
     if (rooms.some((r) => pointInRoomBox(sub(p, reach), r))) minus++;
   }
@@ -752,7 +753,7 @@ function stationRuns(
   const lo = horiz ? Math.min(rep.a.x, rep.b.x) : Math.min(rep.a.y, rep.b.y);
   const hi = horiz ? Math.max(rep.a.x, rep.b.x) : Math.max(rep.a.y, rep.b.y);
   const c = horiz ? rep.a.y : rep.a.x;
-  const mid = { x: (rep.a.x + rep.b.x) / 2, y: (rep.a.y + rep.b.y) / 2 };
+  const mid = midpointOf(rep.a, rep.b);
 
   /** Take the run from `aLo` to `aHi`, widened by `pad` and clipped to the segment. */
   const block = (taken: { lo: number; hi: number }[], aLo: number, aHi: number): void => {
@@ -811,7 +812,7 @@ function stationRuns(
     if (Object.values(box).every(Number.isFinite)) stand(box);
   }
 
-  const at = (v: number): Point => (horiz ? { x: v, y: c } : { x: c, y: v });
+  const at = (v: number): Point => (horiz ? pointAt(v, c) : pointAt(c, v));
   return { lo, hi, mid, blocked, extra, stand, at };
 }
 
@@ -924,7 +925,7 @@ function synthWallDims(
 function figureAt(r: { n: Point; t: number }, at: Point, plus: boolean, text: string): RDim {
   const half = mul(r.n, r.t / 2);
   return {
-    ...mkDim(add(at, half), add(at, mul(half, -1)), 0, text),
+    ...mkDim(add(at, half), translated(at, half, -1), 0, text),
     ...(plus ? { calloutFrom: true } : {}),
   };
 }
@@ -980,7 +981,7 @@ function thicknessBand(
       const w = maxOf(rows.map(wide));
       const prim: Extract<ScenePrim, { t: "text" }> = {
         t: "text",
-        at: { x: x + w / 2, y: y + ((rows.length - 1) * pitch) / 2 },
+        at: pointAt(x + w / 2, y + ((rows.length - 1) * pitch) / 2),
         value: rows.join(" "),
         size: f,
         anchor: "middle", // what the label passes box every text by
@@ -1207,7 +1208,7 @@ function restationThickness(
       const station = thicknessStation(r, ir, f.fig.reach, sizes.dimFont, side, openings, registry, boxes);
       if (station === null) continue;
       // The other side only where it has floor, probed as `thicknessSide` probes it.
-      if (!picked && !rooms.some((room) => pointInRoomBox(add(station, mul(side, r.t * 1.5)), room))) continue;
+      if (!picked && !rooms.some((room) => pointInRoomBox(translated(station, side, r.t * 1.5), room))) continue;
       const cand = figureAt(r, station, plus, f.fig.text);
       const clear = clearAt(boxOfFigure(cand));
       if (clear === null) {

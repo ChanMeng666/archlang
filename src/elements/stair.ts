@@ -28,6 +28,7 @@
  * the id joins two stops, never geometry.
  */
 
+import { pointAt } from "../algebra/coordinates.js";
 import type { Point, RailEdge, RailSide, StairNode, StairPiece, StairTurnWord, VerticalDir } from "../ast.js";
 import { RAIL_EDGES, RAIL_SIDES, VERTICAL_DIRS } from "../ast.js";
 import { oppositeSide, type Side, SIDES_CW } from "../algebra/d4.js";
@@ -212,8 +213,8 @@ function unionOf(rects: readonly BBox[]): { at: Point; size: { w: number; h: num
     y1 = Math.max(y1, r.y + r.h);
   }
   return rects.length > 0
-    ? { at: { x: x0, y: y0 }, size: { w: x1 - x0, h: y1 - y0 } }
-    : { at: { x: 0, y: 0 }, size: { w: 0, h: 0 } };
+    ? { at: pointAt(x0, y0), size: { w: x1 - x0, h: y1 - y0 } }
+    : { at: pointAt(0, 0), size: { w: 0, h: 0 } };
 }
 
 /**
@@ -303,7 +304,7 @@ function climbFlights(
         span: pieces[i]!.span,
       };
     }
-    out.push({ at: { x: r.x, y: r.y }, size: { w: r.w, h: r.h }, tail: dir === "up" ? foot : head });
+    out.push({ at: pointAt(r.x, r.y), size: { w: r.w, h: r.h }, tail: dir === "up" ? foot : head });
   }
   return out;
 }
@@ -368,7 +369,7 @@ function resolveBlock(n: StairNode, ctx: ResolveCtx): RStair {
       code: "E_ELEMENT_LIMIT",
       span: n.span,
     });
-    return { kind: "stair", id, at: { x: 0, y: 0 }, size: { w: 0, h: 0 }, dir: n.dir, width: 0, span: n.span };
+    return { kind: "stair", id, at: pointAt(0, 0), size: { w: 0, h: 0 }, dir: n.dir, width: 0, span: n.span };
   }
   const width = n.width === undefined ? 0 : ctx.snap(evaluateIn(ctx, n.width));
   const rects: BBox[] = pieces.map((p): BBox => {
@@ -433,7 +434,7 @@ function resolveBlock(n: StairNode, ctx: ResolveCtx): RStair {
   const landings: RStairPiece[] = [];
   for (let j = 1; j < rects.length; j += 2) {
     const r = rects[j]!;
-    const landing: RStairPiece = { at: { x: r.x, y: r.y }, size: { w: r.w, h: r.h } };
+    const landing: RStairPiece = { at: pointAt(r.x, r.y), size: { w: r.w, h: r.h } };
     const w = pieces[j]!.winders;
     if (w !== undefined) {
       const count = evaluateIn(ctx, w);

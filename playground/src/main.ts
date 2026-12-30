@@ -700,12 +700,16 @@ async function showInSource() {
   if (e && firstErrorAt !== undefined) e.jumpToOffset(firstErrorAt);
 }
 
+let pngRequested = false;
 const shell = mountShell({
   isEditing: () => editing,
   editorMounted: () => edit !== undefined,
   enterEdit,
   leaveEdit,
   whenReady: () => up(),
+  cancelPendingPng: () => {
+    pngRequested = false;
+  },
   getSource: () => currentSource(),
   wireChatLinks: (links, copy) =>
     void up().then(() => {
@@ -1811,6 +1815,19 @@ async function choose(): Promise<Choice> {
 /** The app is up: the compiler in, the header actions mounted, the plan rendered by it. */
 let isUp = false;
 let readyP: Promise<void> | undefined;
+
+// On the built-in drawing the first Tab into Share & export can precede even the compiler
+// import. Hold one activation (keyboard, mouse or touch) until the first render lands. The
+// temporary listener runs before actions.ts even if its handler is already mounted.
+const pngButton = document.querySelector<HTMLButtonElement>('#share [data-download="png"]')!;
+function holdPng(event: Event) {
+  event.stopImmediatePropagation();
+  pngRequested = true;
+  void up();
+}
+pngButton.addEventListener("click", holdPng);
+pngButton.disabled = false;
+
 // A first compile slow enough to notice says so (the notice and Source's dot); a quick one shows
 // nothing. Armed only by a use (or a visit that must compile at once), never by an idle load: the
 // drawing is already on screen then, and nothing is waiting.
@@ -1863,6 +1880,7 @@ function up(): Promise<void> {
     clearTimeout(busyTimer);
     busyTimer = setTimeout(() => setStatus("busy", "Compiling…"), BUSY_AFTER_MS);
     readyP = chosen.then(start).catch(async (err: unknown) => {
+      pngRequested = false;
       readyP = undefined; // the next use retries
       clearTimeout(busyTimer);
       setStatus("err", "Couldn't load the compiler — try again or reload");
@@ -2046,10 +2064,16 @@ async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
     await render(currentSource(), true);
     requestAnimationFrame(() => previewCtl.refit());
   }
-  // The exports and links read the drawing this render made (it lands from the worker), so they
-  // come on with it.
+  // Exports and links read the drawing this render made. Replay a held PNG through the same
+  // export guards and writer as a later click.
   for (const btn of document.querySelectorAll<HTMLButtonElement>(":is(#share, #more) button[disabled]"))
     btn.disabled = false;
+  pngButton.removeEventListener("click", holdPng);
+  if (pngRequested) {
+    pngRequested = false;
+    // Run the button's handler without sending an outside click to a newly opened More menu.
+    pngButton.dispatchEvent(new MouseEvent("click"));
+  }
   // The e2e specs' "the app is up" signal (fixtures.ts `waitForPlan`).
   delete root.dataset.booting;
   delete root.dataset.bootFailed;

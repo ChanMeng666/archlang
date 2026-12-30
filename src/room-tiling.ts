@@ -69,6 +69,7 @@
  * shared run a position selects.
  */
 
+import { pointAt } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import { echoName } from "./element-name.js";
 import { chargeSteps } from "./expr.js";
@@ -293,7 +294,7 @@ export function runText(r: RunLine): string {
  */
 export function pickAt({ run, from, end }: RunPick, snap: (p: Point) => Point): { at: string; off: number } {
   const mid = (run.r0 + run.r1) / 2;
-  const p = snap(run.vertical ? { x: run.c, y: mid } : { x: mid, y: run.c });
+  const p = snap(run.vertical ? pointAt(run.c, mid) : pointAt(mid, run.c));
   const t = run.vertical ? p.y : p.x;
   const at = from
     ? `${numStr(end === "r1" ? run.r1 - t : t - run.r0)} from ${from}`
@@ -541,7 +542,7 @@ export function deriveWallsFromRooms(
       const mid = (t0 + start + (t1 - end)) / 2;
       result[k]!.open = {
         clause,
-        at: vertical ? { x: a.x, y: mid } : { x: mid, y: a.y },
+        at: vertical ? pointAt(a.x, mid) : pointAt(mid, a.y),
         width,
         ...(p.width === undefined || !spare ? { whole: true as const } : {}),
       };
@@ -954,7 +955,7 @@ function sweepLine(
   pieces: TilePiece[],
   runs: TileRun[],
 ): void {
-  const at = (t: number): Point => (vertical ? { x: c, y: t } : { x: t, y: c });
+  const at = (t: number): Point => (vertical ? pointAt(c, t) : pointAt(t, c));
   // The sorted, distinct endpoints of both sides (each side's sequence is already sorted).
   const ends: number[] = [];
   let i = 0;
@@ -1378,7 +1379,7 @@ function coexist(
     const a = path[k]!;
     const b = path[(k + 1) % path.length]!;
     const { vertical, list, t0, t1, lo, hi } = sideOf(a, b, index);
-    const at = (t: number): Point => (vertical ? { x: a.x, y: t } : { x: t, y: a.y });
+    const at = (t: number): Point => (vertical ? pointAt(a.x, t) : pointAt(t, a.y));
     const cuts: Array<[number, number]> = [];
     for (const w of list) {
       const s = Math.max(lo, w.s);
