@@ -1,11 +1,14 @@
 /** Independent work and geometry controls for RM9.491a. */
 import { resolvePlan } from "../src/resolve-full.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { furnitureSummaries } from "../src/describe/furniture.js";
-import { describe as describePlan, lint } from "../src/index.js";
+import { describe as describePlan, lint, lintWithCoverage } from "../src/index.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { MAX_LINT_PLAN_STEPS } from "../src/lint/plan-steps.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
+import { openingOverlap } from "../src/lint/rules/openings.js";
+import { storeyAllowance } from "../src/lint/storey-allowance.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";
 
@@ -168,4 +171,70 @@ describe("the landing and the floor under it", () => {
     expect(on(body(2999, " risers 12"))).toHaveLength(1);
     expect(on(body(3000).replace("(1200,1100)", "(4000,1100)"))).toEqual([]);
   });
+});
+
+it("bounded work", () => {
+  const n = 56;
+  const body = `wall id=w partition thickness 100 { (0,0) (5000,0) }
+    for i in 0..${n} { door on w at 1500+i width 900 }`;
+  const expected = (n * (n - 1)) / 2;
+  const full = ruleOnFirst(body, "opening-overlap", MAX_LINT_PLAN_STEPS);
+  expect(full.found).toHaveLength(expected);
+  expect(full.skips).toEqual([]);
+  const cut = ruleOnFirst(body, "opening-overlap", 0);
+  expect(cut.skips).toEqual(["plan-budget"]);
+  expect(cut.found.length).toBeGreaterThan(0);
+  expect(cut.found.length).toBeLessThan(expected);
+  expect(cut.found.map((d) => d.message)).toEqual(full.found.slice(0, cut.found.length).map((d) => d.message));
+});
+
+it("bounded work 2", () => {
+  const points = ["(0,0)"];
+  const windows: string[] = [];
+  for (let i = 0; i < 16; i++) {
+    const x = i * 7000;
+    points.push(`(${x + 6000},0) (${x + 6000},1000) (${x + 7000},1000) (${x + 7000},0)`);
+    for (let j = 0; j < 4; j++) windows.push(`window on w at ${i * 9000 + 750 + j * 1500} width 900`);
+  }
+  const body = `wall id=w exterior thickness 200 { ${points.join(" ")} }\n${windows.join("\n")}`;
+  const { ir, diagnostics } = resolvePlan(plan(body));
+  expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  expect(ir!.elements.filter((e) => e.kind === "window")).toHaveLength(windows.length);
+  const result = ruleOnFirst(body, "opening-overlap", 1000);
+  expect(result.skips).toEqual([]);
+  expect(result.found).toEqual([]);
+  expect(result.spent).toBe(0);
+  const budget = { left: MAX_EVAL_STEPS };
+  const ctx = buildLintContext(ir!, DEFAULT_RULESET, []);
+  expect(openingOverlap.check(ctx, storeyAllowance(budget))).toEqual([]);
+  const spent = MAX_EVAL_STEPS - budget.left;
+  const pairs = (windows.length * (windows.length - 1)) / 2;
+  const across = (windows.length * (windows.length - 4)) / 2;
+  expect(spent).toBeGreaterThanOrEqual(pairs + across);
+  expect(spent).toBeLessThan(5000);
+});
+
+it("bounded work 3", () => {
+  const src = plan(`wall id=w partition thickness 100 { (0,0) (5000,0) }
+    for i in 0..6 { door on w at 1500+i width 900 }`);
+  const check = openingOverlap.check;
+  const spy = vi.spyOn(openingOverlap, "check").mockImplementation((ctx) => {
+    const allowance = storeyAllowance(undefined);
+    allowance.take(MAX_EVAL_STEPS - 850);
+    return check(ctx, allowance);
+  });
+  try {
+    const result = lintWithCoverage(src);
+    const family = result.coverage!.families.find((f) => f.family === "openings")!;
+    expect(family.status).toBe("partial");
+    expect(family.skipped).toContainEqual(expect.objectContaining({ reason: "opening-budget" }));
+    const kept = result.diagnostics.filter((d) => d.code === "W_OPENING_OVERLAP");
+    expect(kept.map((d) => d.hints?.at(-1)?.match(/door_\d+/g))).toEqual([
+      ["door_2", "door_1"],
+      ["door_3", "door_1"],
+      ["door_3", "door_2"],
+    ]);
+  } finally {
+    spy.mockRestore();
+  }
 });

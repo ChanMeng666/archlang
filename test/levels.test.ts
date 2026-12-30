@@ -114,7 +114,7 @@ suite("v1.21 levels — parsing + the either/or shape", () => {
   it("E_LEVEL_MIX's remedy names every plan-level form the parser lets sit beside the levels", () => {
     const parser = readFileSync("src/parser.ts", "utf8").replace(/\r\n/g, "\n");
     const from = parser.indexOf("plan.sheetText = this.#parseSheetText(plan, start);");
-    const to = parser.indexOf("plan.body.push(this.#parseOneBodyStatement(plan.components, undefined));", from);
+    const to = parser.indexOf("plan.body.push(this.#parseOneBodyStatement(plan.components));", from);
     expect(from).toBeGreaterThan(0);
     expect(to).toBeGreaterThan(from);
     const cases = [...parser.slice(from, to).matchAll(/case "([A-Za-z]+)":/g)].map((m) => m[1]!);

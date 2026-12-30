@@ -244,7 +244,9 @@ export type LintSkipReason =
   /** An outward probe could be in an enclosed courtyard that was not checked. */
   | "walled-courts-budget"
   /** The storey's direct arrivals are known but the search for transfers could not finish. */
-  | "arrival-budget";
+  | "arrival-budget"
+  /** The opening-overlap check stopped before it could finish this storey. */
+  | "opening-budget";
 
 /** What each family checks, as the human coverage line names it. */
 export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
@@ -346,6 +348,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
     "courtyard access could not be checked, so a door into a closed courtyard may count as an entrance",
   "arrival-budget":
     "the step limit stopped the transfer search, so routes from stairs, lifts and escalators were not fully checked",
+  "opening-budget": "the step limit stopped the opening-overlap check on this storey",
 };
 
 /**

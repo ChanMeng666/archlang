@@ -105,6 +105,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   marked letters and joined emoji keep walls aligned, and adjacent Hebrew or Arabic names
   stay on their own sides of the wall in a web page. TXT removes direction controls from room
   names and wraps each right-to-left name in two invisible direction isolates.
+- `archlang finish` can now leave out a piece that earlier versions placed, such as a bedroom
+  wardrobe that would narrow the walk to the bathroom. Skipping an optional piece produces
+  no separate note. It also checks for thin partitions and the solid wall below a window.
+  For each use it leaves out, it explains what got in the way or how many positions it tried separately.
+- Plugin statements get input validation in comparisons and dependency reports. The opening-overlap
+  check uses bounded work; if it stops early, the coverage summary says so (`opening-budget`).
 
 ### Internal
 

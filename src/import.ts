@@ -22,6 +22,7 @@ import { offsetToLineCol } from "./diagnostics.js";
 import { plainDigits } from "./num-format.js";
 import { literalOf } from "./expr.js";
 import { parse } from "./parser.js";
+import { pluginStatements } from "./while-deprecation.js";
 import { setReads } from "./registry.js";
 import { pushAll } from "./many.js";
 
@@ -106,32 +107,40 @@ export function moduleBindings(def: ComponentDef): ModuleBindings | undefined {
 function bindingsOf(body: Statement[], registry: Registry): Statement[] {
   const out: Statement[] = [];
   for (const s of body) {
+    let copy: Statement;
     switch (s.kind) {
       case "let":
       case "assign":
         out.push(s);
-        break;
+        continue;
       case "set": {
         const over = s.over.filter((o) => setReads(registry, s.target, o.key));
-        if (over.length > 0) out.push({ ...s, over });
+        if (!over.length) continue;
+        copy = { ...s, over };
         break;
       }
       case "zone":
         pushAll(out, bindingsOf(s.body, registry));
-        break;
+        continue;
       case "for":
       case "while": {
         const inner = bindingsOf(s.body, registry);
-        if (inner.length > 0) out.push({ ...s, body: inner });
+        if (!inner.length) continue;
+        copy = { ...s, body: inner };
         break;
       }
       case "if": {
         const then = bindingsOf(s.then, registry);
-        const els = s.else ? bindingsOf(s.else, registry) : [];
-        if (then.length > 0 || els.length > 0) out.push({ ...s, then, ...(s.else ? { else: els } : {}) });
+        const els = s.else && bindingsOf(s.else, registry);
+        if (!then.length && !els?.length) continue;
+        copy = { ...s, then, ...(els && { else: els }) };
         break;
       }
+      default:
+        continue;
     }
+    if (pluginStatements.has(s)) pluginStatements.add(copy);
+    out.push(copy);
   }
   return out;
 }
