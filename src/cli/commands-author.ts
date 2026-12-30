@@ -304,7 +304,10 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     const compiled = compile(src, { noCache: true, world });
     compiledErrors = compiled.diagnostics.filter((d) => d.severity === "error").length;
     const linted = lint(src, { world });
-    const ds = [...compiled.diagnostics, ...linted.filter((d) => d.code !== "W_DOOR_OFF_WALL")];
+    const ds = [
+      ...compiled.diagnostics,
+      ...linted.filter((d) => !/^W_(DOOR|WINDOW|OPENING)_OFF_WALL$/.test(d.code ?? "")),
+    ];
     // `fix` (here and in the MCP tool) proves a `while`→`for` rewrite, never `compile()` itself (see
     // `src/while-fix.ts`'s header), so this is where a `W_WHILE_DEPRECATED`
     // diagnostic gains a `fixes` array, matched back onto it by span. `compiled`/`linted`

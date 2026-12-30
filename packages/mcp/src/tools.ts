@@ -653,8 +653,8 @@ function narrowed(
 const errorCount = (ds: Diagnostic[]): number => ds.filter((d) => d.severity === "error").length;
 const toJson = (source: string, ds: Diagnostic[]) => ds.map((d) => diagnosticToJson(source, d));
 
-/** Standalone lint repeats the resolver's door warning. Keep compile's original per door. */
-const afterCompile = (ds: Diagnostic[]) => ds.filter((d) => d.code !== "W_DOOR_OFF_WALL");
+/** Keep compile's original off-wall warnings and fixes when combining reports. */
+const afterCompile = (ds: Diagnostic[]) => ds.filter((d) => !/^W_(DOOR|WINDOW|OPENING)_OFF_WALL$/.test(d.code ?? ""));
 
 /**
  * `lint` and `validate` attach each warning's ruleset number and its provenance (`rule`, card

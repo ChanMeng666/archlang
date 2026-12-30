@@ -265,6 +265,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   case. Library callers can pass an optional third argument to
   `suggestTopology(source, options, onIncomplete)` to receive the same notice.
 
+### Fixed
+
+- At a cased opening in a straight, axis-aligned wall, the `clearances` fact and the walk now
+  limit the width to the longest span left by columns in the opening or within 1 mm of either face.
+
+- `W_SEAT_DRAWN_TWICE` withholds a deletion that could give a later chair the id of a column
+  or of an `open` clause in `walls from rooms`.
+
+- Standalone `lint()` and `archlang lint` now report a window or cased opening with no host
+  when the compiler warns that it is off the wall. If your code joins `compile()` diagnostics
+  with `lint()`, keep only the compiler's copy for windows and cased openings as for doors.
+
+- Where the slab above a garage door's open panel leaves no clear height, `describe()` now
+  reports `headroom_omitted: "no-height"` for `lift` instead of measuring to the storey height.
+
+- Measurements of shared and unassigned floor can now shorten their probes to
+  distinguish nearby edges. When too many crossings prevent that extra scan,
+  the unassigned floor check keeps its fixed probe. Net perimeter and wall face
+  lengths still use the drawing's snap distance.
+
+### Changed
+
+- On a wall drawn by points, `retaining left|right` may precede or follow `status`.
+  `fmt` continues to put `status` first and the parser reports duplicate clauses.
+
+### Added
+
+- The library exports `lintAfterCompile()`. Use it alongside `compile()` to get lint
+  findings without repeating the compiler's off-wall warnings for doors, windows
+  and cased openings.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
