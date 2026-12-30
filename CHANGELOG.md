@@ -161,7 +161,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `W_ROOM_NOT_ENCLOSED` now counts only the parts of a straight bathroom or WC edge
   inside a curved wall. A shallow arc can cover the whole edge. A thick wall counts
-  at its inside face, including at a joined corner or on a concentric curve.
+  at its inside face, including at a joined corner or on a concentric curve (#2642).
   A sloping return covers only as far as its face reaches the room edge.
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
@@ -246,9 +246,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Without it the plugins leave layout to the page.
 - The optional `<arch-plan>` credit follows the page text colour. The embed guide now
   shows inline source that stays readable without JavaScript.
+- On a bent or partly blocked wall, `suggest` keeps both jambs of a proposed
+  door beside the room it names. Bathroom doors now fit the shared stretch
+  with the hall or other neighbour. If one wall is blocked, suggestions can
+  use another wall along the same edge, including an unnamed shared wall.
+  Exact decimal fits count. Windows can still use a curved bay, while doors
+  need a straight stretch. Each of up to three entrance choices names the
+  room it opens into. A vertex on a straight shared side no longer hides a
+  possible door, and each reason names the wall the opening attaches to.
+- `suggest` uses bounded work for courtyard and roof checks. When the step
+  budget stops the search, the playground and CLI show a warning and keep
+  completed suggestions. CLI JSON and MCP report `incomplete: true` in that
+  case. Library callers can pass an optional third argument to
+  `suggestTopology(source, options, onIncomplete)` to receive the same notice.
 - Rooms drawn to a thick wall's face now keep their doorways in walking routes,
   and entrance suggestions, window suggestions and furniture placement take account
-  of openings in that wall (#2642).
+  of openings in that wall.
 
 ## [1.83.0] - 2026-12-28
 

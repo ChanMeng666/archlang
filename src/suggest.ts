@@ -51,7 +51,7 @@ import { buildingContexts } from "./lint/storeys.js";
 import type { LevelNode } from "./ast.js";
 import type { BBox } from "./geometry/rect.js";
 import { hostInfoForWalls, segmentLength, segmentPointAlong, segmentsOfWall, type WallSegment } from "./geometry.js";
-import { collinearOverlapLength, polygonEdges, VERTEX_EPS } from "./geometry/polygon.js";
+import { collinearOverlapLength, effectiveVertices, polygonEdges, VERTEX_EPS } from "./geometry/polygon.js";
 import { printedAttachment } from "./attach.js";
 import { chargeSteps, withStepMeter } from "./expr.js";
 import { arcOpeningVoid } from "./geometry/arc-opening.js";
@@ -240,8 +240,8 @@ function neighboursOnEdge(e: Edge, rooms: RRoom[], selfId: string, tol: number):
 /**
  * Where along edge `e` each neighbouring room lies across it ({@link neighboursOnEdge}'s rooms,
  * in its order): the run of `e` that room's own edge shares, clipped to `e`, so a door placed in
- * it opens into THAT room and no other (PS0.6). A polygon neighbour gives one run per edge of its
- * ring lying on `e`'s line.
+ * it opens into THAT room and no other (PS0.6). Redundant vertices do not split a straight
+ * side, even at the seam of a polygon ring.
  */
 function neighbourRunsOnEdge(
   e: Edge,
@@ -258,8 +258,9 @@ function neighbourRunsOnEdge(
   const along = (p: Point): number => (e.axis === "h" ? p.x : p.y);
   for (const r of rooms) {
     if (!ids.has(r.id)) continue;
+    if (r.poly) chargeSteps(3 * r.poly.length);
     const spans: Array<[number, number]> = r.poly
-      ? polygonEdges(r.poly)
+      ? polygonEdges(effectiveVertices(r.poly))
           .filter(([a, b]) => collinearOverlapLength(ea, eb, a, b, tol) > 0)
           .map(([a, b]) => [Math.min(along(a), along(b)), Math.max(along(a), along(b))])
       : [e.axis === "h" ? [rectOf(r).x, rectOf(r).x + rectOf(r).w] : [rectOf(r).y, rectOf(r).y + rectOf(r).h]];
@@ -674,7 +675,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, le
           }
           if (id !== room.id) continue;
         }
-        best = { len, wallId: wall.id, pct: c.pct, insertText: c.insertText };
+        best = { len, wallId: c.host.wallId, pct: c.pct, insertText: c.insertText };
       }
     }
     return best;
@@ -699,7 +700,11 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, le
       chargeSteps(1 + occupied.length);
       const blocked = !to && kind === "door" ? [...occupied, ...closedRuns(room, e, segment)] : occupied;
       const candidate = onHost(room, e, host, blocked, kind, to);
-      if (candidate) return { wall: host.wall, candidate, blocked };
+      if (!candidate) continue;
+      // An unnamed coordinate can bind a coincident wall earlier in source order.
+      if (candidate.wallId === host.wall.id) return { wall: host.wall, candidate, blocked };
+      chargeSteps(walls.length);
+      return { wall: walls.find((w) => w.id === candidate.wallId)!, candidate, blocked };
     }
     return;
   };
