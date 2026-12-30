@@ -333,6 +333,18 @@ describe("rename", () => {
     expect(h.rename(SRC, uri, pos(SRC, 0), "if")).toBeNull();
   });
 
+  it("explains why an unfinished component call blocks a shared rename", () => {
+    const text = `plan "P" {
+  component c() { room at (0,0) size n x 3000 }
+  level 1 { let n=4000 c() }
+  level 2 { let n=5000 c( }
+}`;
+    for (const offset of [text.indexOf("n=4000"), text.indexOf("n=5000")])
+      expect(() => h.rename(text, uri, pos(text, offset), "v")).toThrow(
+        'Not renamed: an incomplete component call may also read "n".',
+      );
+  });
+
   it.each(["if", "my width"])("a new name that cannot be one (%j) is refused with the reason (RM9.560)", (name) => {
     expect(() => h.rename(SRC, uri, pos(SRC, SRC.indexOf("let W = ") + 5), name)).toThrow(
       `"${name}" cannot be a name here`,

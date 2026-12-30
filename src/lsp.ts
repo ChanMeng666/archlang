@@ -29,6 +29,7 @@ import { statementReads } from "./cursor-reads.js";
 import { eachStatement, nodeAt, statementBodies, statementExprs } from "./cursor-walk.js";
 import {
   type Binding,
+  errorTokens,
   fnSig,
   type Names,
   type Occurrence,
@@ -48,7 +49,7 @@ import { defaultFootprint, fixtureSpec } from "./fixtures-catalog.js";
 // proving a candidate the request doesn't even overlap would be wasted work
 // on a large plan (library.arch, museum.arch).
 import { rerollInRange, type RerollOptions } from "./reroll.js";
-import { SCHEDULE_MODIFIERS, STATEMENT_STARTS, TITLE_FIELDS } from "./grammar/tokens.js";
+import { ATTRIBUTE_KEYWORDS, SCHEDULE_MODIFIERS, STATEMENT_STARTS, TITLE_FIELDS } from "./grammar/tokens.js";
 import { eachIdName, idDefinition, renameId, type RenameOutcome } from "./lsp-ids.js";
 
 // ---- keyword catalog (one place; T5.4 will source this from grammar/tokens) ----
@@ -404,7 +405,19 @@ function furniturePrefixes(tokens: Token[], getPlan: () => PlanNode | undefined)
       if (!plan) return true;
       const starts = new Set<number>();
       eachStatement(plan, (s) => {
-        if (s.span && (s.kind === "furniture" || s.kind === "error")) starts.add(s.span.start);
+        if (!s.span) return;
+        if (s.kind === "furniture") starts.add(s.span.start);
+        if (s.kind === "error") {
+          // A failed header can swallow several statements. Recover inner
+          // heads too, except where a clause or operator takes a value.
+          for (const i of errorTokens(tokens, s.span)) {
+            const t = tokens[i]!;
+            if (!isIdentTok(t, "furniture")) continue;
+            const prev = tokens[i - 1];
+            if (t.start === s.span.start || !prev || prev.type === "string" || !RECOVERY_PREFIXES.has(prev.value))
+              starts.add(t.start);
+          }
+        }
       });
       heads = starts;
     }
@@ -750,6 +763,8 @@ function declaredNames(
  * this line. A room, wall or category named `door` is still a value. */
 const REFERENCE_HEADS = new Set(["room", "roof", "door", "window", "opening", "furniture", "for", "keep"]);
 const NAMING = new Set(["wall", "on", "into", "between", "and", "in", "against"]);
+// Words and punctuation before a value or name inside a recovered statement.
+const RECOVERY_PREFIXES = new Set([...VALUE_PREFIXES, ...NAME_PREFIXES, ...NAMING, ...ATTRIBUTE_KEYWORDS, ":", "x"]);
 
 /** The opening token of each completed group before a reference. Missing
  * parentheses are common during editing and must not hide a statement head. */
@@ -1117,11 +1132,9 @@ export function rename(
 export type { RenameOutcome };
 
 /**
- * {@link rename} with its reason: the edits, why a rename of the id at `offset` is refused, or
- * null where `offset` is on nothing that can be renamed. A room's or a wall's id (RM9.53) is
- * renamed through the resolver's reference index (`src/lsp-ids.ts`) and refused rather than
- * guessed; a `let`, function, parameter, loop variable or component is renamed by the scope walk
- * ({@link renameBinding}), whose refusals are null.
+ * {@link rename} with reasons for id and component-scope refusals. The resolver's reference
+ * index (`src/lsp-ids.ts`) handles room and wall ids. {@link renameBinding} handles bindings.
+ * Returns null if no target was found or no specific reason is available.
  */
 export function renameOutcome(
   source: string,
@@ -1141,8 +1154,8 @@ export function renameOutcome(
     }
     if (id) return id;
   }
-  const edits = renameBinding(a, source, offset, newName, registry);
-  if (edits) return { edits };
+  const binding = renameBinding(a, source, offset, newName, registry);
+  if (binding) return binding;
   // In a string's `{…}` on a word resembling an id with no recorded lookup.
   if (textAt(a.tokens, offset) === "expr") {
     let [start, end] = [offset, offset];
@@ -1209,13 +1222,18 @@ function renameBinding(
   offset: number,
   newName: string,
   registry: Registry,
-): TextEdit[] | null {
+): RenameOutcome | null {
   const target = occurrenceAt(a, offset)?.to;
   if (!target || !/^[A-Za-z_]\w*$/.test(newName) || /^(if|true|false)$/.test(newName)) return null;
   const root = rootOf(target);
   // An unfinished or commented-out call can leave a free read without a
   // storey. Renaming the declaration alone would break it when the call returns.
-  if (root.mixed || a.unresolved.has(target.name)) return null;
+  if (root.componentRisk === "incomplete")
+    return { refused: `an incomplete component call may also read "${target.name}"` };
+  if (root.componentRisk === "builtin")
+    return { refused: `a component may also use the built-in function "${target.name}"` };
+  if (target.planOrStorey && a.unresolved.has(target.name))
+    return { refused: `a component reads "${target.name}" without a known binding` };
   // The name written in text that was not read, or in a plugin statement whose expressions are
   // unknown (a string's `{…}` included), and no use found there, may be a use that cannot be
   // edited: refuse the whole rename rather than leave one bound to nothing (AF27).
@@ -1232,7 +1250,7 @@ function renameBinding(
   // Read the renamed statements back: each site must still be a name there. Only the grammar knows
   // which words an expression, a call or a clause takes for its own at each place. (A second
   // component of one name is not read at all, and is a name in use.)
-  if (target.kind === "component" && a.plan.components.has(newName)) return edits;
+  if (target.kind === "component" && a.plan.components.has(newName)) return { edits };
   const sites = [...starts].sort((x, y) => x - y);
   let out = "";
   let from = 0;
@@ -1262,7 +1280,7 @@ function renameBinding(
     from = cut.end;
   }
   const named = new Set(analyze(out, registry)?.occurrences.map((o) => o.span.start));
-  return wanted.every((at) => named.has(at)) ? edits : null;
+  return wanted.every((at) => named.has(at)) ? { edits } : null;
 }
 
 // ---- code actions (quickfix) ----

@@ -16,7 +16,9 @@ server over IPC when an `arch` document opens.
   request that allows `refactor.rewrite` can also turn repeated statements into a `for` loop.
   Hovering over a wall's `face left` or `face right` shows the measured edge relative to the direction of travel.
   The core follows component calls and placements from each storey for definition
-  and rename. Resolved ids in label expressions use the same reference index as
+  and rename. A possible call in a recovered statement can block a partial
+  rename without supplying a definition. The handler shows the core's refusal
+  reason. Resolved ids in label expressions use the same reference index as
   ids outside strings. Recovery uses the completion scope for unfinished reads.
   The core supplies completion and hover text for `zone` and `strip`.
   Zone completions use the core's `insertText` for both a partial word and an empty slot.

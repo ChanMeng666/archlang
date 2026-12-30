@@ -35,9 +35,10 @@ export interface Binding {
   scope?: Span;
   /** The binding this one is renamed with: one read may mean either ({@link rootOf}). */
   twin?: Binding;
-  /** A component reads the name, which is a built-in's too: which of the two depends on where the
-   *  component is called, so no rename is safe. */
-  mixed?: boolean;
+  /** A plan or storey let (including a function) can supply a component's free read. */
+  planOrStorey?: boolean;
+  /** The whole group must keep its name if a caller or the binding is uncertain. */
+  componentRisk?: "builtin" | "incomplete";
 }
 
 /** A written name and the binding it means. A binding's own name is one too. */
@@ -89,6 +90,11 @@ export function tokenFrom(tokens: Token[], offset: number): number {
   return lo;
 }
 
+/** Token indices inside one recovered statement, excluding the start of the next. */
+export function* errorTokens(tokens: Token[], span: Span): Generator<number> {
+  for (let i = tokenFrom(tokens, span.start); i < tokens.length && tokens[i]!.start < span.end; i++) yield i;
+}
+
 /** Every binding and every name read in `plan`; `exprsOf` gives a statement's expressions, and
  *  `isBuiltin` says whether a name nothing binds is a built-in's. */
 export function resolveNames(
@@ -118,6 +124,7 @@ export function resolveNames(
   const components = new Map<string, Binding>();
   interface FreeRead {
     first?: Binding;
+    incomplete?: boolean;
   }
   // Keep each site's own block for forward references in unfinished components.
   const early: [string, number, Block, FreeRead?][] = [];
@@ -126,20 +133,22 @@ export function resolveNames(
   let late = false;
   // Collect written calls during the scope walk. Resolve free reads once the
   // whole graph is known, including calls to components declared later.
-  interface Calls {
-    calls: string[];
+  const newCalls = () => ({ known: new Set<string>(), possible: new Set<string>() });
+  type Calls = ReturnType<typeof newCalls>;
+  interface Body {
+    calls: Calls;
     free: Map<string, FreeRead>;
   }
-  const bodies = new Map<string, Calls>();
-  const storeys = new Map<Block, string[]>();
-  let calls: string[] | undefined;
-  let component: Calls | undefined;
+  const bodies = new Map<string, Body>();
+  const storeys = new Map<Block, Calls>();
+  let calls: Calls | undefined;
+  let component: Body | undefined;
   const join = (first: Binding, other: Binding) => {
     const a = rootOf(first);
     const b = rootOf(other);
     if (a !== b) {
       b.twin = a;
-      if (b.mixed) a.mixed = true;
+      a.componentRisk ??= b.componentRisk;
     }
   };
 
@@ -178,7 +187,7 @@ export function resolveNames(
       if (to && each) for (const b of each.splice(1)) join(to, b);
     }
     if (to) {
-      if (component && block === root && isBuiltin(name)) to.mixed = true;
+      if (component && block === root && isBuiltin(name)) to.componentRisk = "builtin";
       use(to, name, start);
     } else if (!again && !isBuiltin(name)) early.push([name, start, from]);
     return to;
@@ -224,6 +233,7 @@ export function resolveNames(
         }
         // A storey's `let` may not take a plan-level name either: it runs in the same scope.
         if (from.vars.has(s.name) || (storey && root.vars.has(s.name))) continue;
+        if (from === root || storey) b.planOrStorey = true;
         from.vars.set(s.name, b);
         if (!storey) continue;
         const each = storeyNames.get(s.name);
@@ -242,15 +252,23 @@ export function resolveNames(
         const c = components.get(s.name);
         if (c) {
           use(c, s.name, tokens[s.kind === "place" ? at + 1 : at]!.start);
-          calls?.push(s.name);
+          calls?.known.add(s.name);
+        }
+      } else if (s.kind === "error" && s.span && calls && components.size) {
+        // A partial call like `place c(` can still connect two storeys. Only
+        // identifiers count, never the text of a comment or a string.
+        for (const i of errorTokens(tokens, s.span)) {
+          const t = tokens[i]!;
+          if (t.type === "ident" && components.has(t.value)) calls.possible.add(t.value);
         }
       }
       for (const e of exprsOf(s)) expr(e, from);
       if (s.kind === "zone") walk(s.body, from, scope, storey);
       else if (s.kind === "while") walk(s.body, block(from), blockBodySpan(s.body) ?? s.span);
       else if (s.kind === "for") {
-        const b = add(bind(s.varName, at + 1, "loopvar", `for ${s.varName} in …`, blockBodySpan(s.body) ?? s.span));
-        walk(s.body, block(from, new Map([[s.varName, b]])), s.span);
+        const body = blockBodySpan(s.body) ?? s.span;
+        const b = add(bind(s.varName, at + 1, "loopvar", `for ${s.varName} in …`, body));
+        walk(s.body, block(from, new Map([[s.varName, b]])), body);
       } else if (s.kind === "if" && s.span) {
         walk(s.then, block(from), blockBodySpan(s.then) ?? s.span);
         if (s.else) walk(s.else, block(from), blockBodySpan(s.else) ?? s.span);
@@ -269,7 +287,7 @@ export function resolveNames(
   if (deferredError) orderedFrom = bindings.length;
   for (const l of levels) {
     const storey = block(root);
-    calls = [];
+    calls = newCalls();
     storeys.set(storey, calls);
     // Header expressions run after this body and can read its locals. Keep
     // the header in scope, but stop at the start of the closing brace.
@@ -288,7 +306,7 @@ export function resolveNames(
   for (const c of plan.components.values()) {
     const scope = blockBodySpan(c.body) ?? c.span;
     enter(scope);
-    calls = [];
+    calls = newCalls();
     component = { calls, free: new Map() };
     bodies.set(c.name, component);
     const b = add(components.get(c.name)!);
@@ -297,21 +315,28 @@ export function resolveNames(
   }
   calls = undefined;
   component = undefined;
-  // A Set worklist visits a body at most once per calling storey, even for
-  // recursive components. A shared read joins just its callers' bindings.
-  for (const [storey, entries] of storeys) {
-    if (!storey.vars.size || !entries.length) continue;
-    const reachable = new Set(entries);
-    for (const name of reachable) {
-      const body = bodies.get(name)!;
-      for (const next of body.calls) reachable.add(next);
-      for (const [key, read] of body.free) {
-        const b = storey.vars.get(key);
-        if (!b) continue;
-        if (read.first) join(read.first, b);
-        else {
-          read.first = b;
-          if (isBuiltin(key)) b.mixed = true;
+  // Follow confirmed paths first. A path through an error can block a rename
+  // on either side, but must never choose the destination of Go to Definition.
+  // Each body is expanded at most once per storey, even in a cycle.
+  for (const [storey, { known, possible }] of storeys) {
+    if (!storey.vars.size) continue;
+    for (const paths of [known, possible]) {
+      for (const name of paths) {
+        if (paths === possible && known.has(name)) continue;
+        const body = bodies.get(name)!;
+        for (const next of body.calls.known) paths.add(next);
+        for (const next of body.calls.possible) possible.add(next);
+        for (const [key, read] of body.free) {
+          const b = storey.vars.get(key);
+          if (!b) continue;
+          if (paths === possible) {
+            rootOf(b).componentRisk = "incomplete";
+            read.incomplete = true;
+          } else if (read.first) join(read.first, b);
+          else {
+            read.first = b;
+            if (isBuiltin(key)) rootOf(b).componentRisk = "builtin";
+          }
         }
       }
     }
@@ -327,8 +352,11 @@ export function resolveNames(
   // reads locally, without the all-storeys fallback used for plan settings.
   late = false;
   for (const [name, start, from, free] of early) {
+    const to = free?.first ?? read(name, start, from, true);
     if (free?.first) use(free.first, name, start);
-    else if (!read(name, start, from, true) && free && !isBuiltin(name)) unresolved.add(name);
+    // Completing the call could also displace a forward reference to a local.
+    if (free?.incomplete && to) rootOf(to).componentRisk = "incomplete";
+    if (free && !to) unresolved.add(name);
   }
   return { bindings, occurrences, orderedFrom, initializing, unresolved };
 }

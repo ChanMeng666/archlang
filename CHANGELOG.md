@@ -361,8 +361,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on unrelated storeys alone. You can jump to and rename a room from a resolved
   label expression such as `"{hall.right}"`. Room suggestions keep the edge across
   comments and line breaks after `against` or `on` and exclude the first room after
-  `between … and`. Names in an `if false` branch stay available while you edit that
-  branch. Completion and hover now explain `strip` and `zone`.
+  `between … and`. Room and wall names declared inside `if false` are no longer
+  suggested outside that branch. Completion and hover now explain `strip` and `zone`.
 
 ## [1.83.0] - 2026-12-28
 

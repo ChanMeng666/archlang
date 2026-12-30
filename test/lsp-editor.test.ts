@@ -11,6 +11,194 @@ import {
 } from "../src/index.js";
 
 describe("editor regressions (RM9.778)", () => {
+  it.each(["c(", "place c(", "c", "if true { c( }", "via()"])(
+    "refuses both halves of a shared rename when the second caller contains %s",
+    (call) => {
+      const via = call === "via()" ? "component via() { c( }" : "";
+      const src = `plan "P" {
+  component c() { room at (0,0) size n x 3000 }
+  ${via}
+  level 1 { let n = 4000 c() }
+  level 2 { let n = 5000 ${call} }
+}`;
+      for (const pos of [src.indexOf("n ="), src.lastIndexOf("n ="), src.indexOf("n x")]) {
+        expect(renameOutcome(src, pos, "v")).toEqual({
+          refused: 'an incomplete component call may also read "n"',
+        });
+      }
+    },
+  );
+
+  it.each(["c(", "# c()\n"])("keeps a built-in from silently replacing a storey function after %j", (call) => {
+    const src = `plan "P" {
+  component c() { room at (0,0) size max(1, 3000) x 3000 }
+  level 1 { let max(a, b) = 4000 ${call} }
+}`;
+    const complete = src.replace(`4000 ${call}`, "4000 c()");
+    expect(compile(complete).errors).toEqual([]);
+    expect(describePlan(complete).rooms[0]?.area_m2).toBe(12);
+    expect(renameOutcome(src, src.indexOf("max(a"), "v")).toEqual({
+      refused: expect.stringContaining('"max"'),
+    });
+  });
+
+  it("uses the confirmed caller for definition even if an earlier storey may also call the component", () => {
+    const src = `plan "P" {
+  component c() { room at (0,0) size n x 3000 }
+  level 1 { let n=4000 c( }
+  level 2 { let n=5000 c() }
+}`;
+    expect(definition(src, src.indexOf("n x"))?.start).toBe(src.indexOf("n=5000"));
+    expect(renameOutcome(src, src.indexOf("n=5000"), "v")).toHaveProperty("refused");
+  });
+
+  it("does not rewrite a possible storey read as a forward reference to a later local", () => {
+    const src = `plan "P" {
+  component c() { room at (0,0) size n x 3000 let n=3000 }
+  level 1 { let n=4000 c( }
+}`;
+    const local = src.indexOf("n=3000");
+    const full = src.replace("4000 c(", "4000 c()");
+    expect(compile(full).errors).toEqual([]);
+    expect(describePlan(full).rooms[0]?.area_m2).toBe(12);
+    expect(rename(full, local, "v")?.map((e) => e.span.start)).toEqual([local]);
+    expect(renameOutcome(src, local, "v")).toEqual({
+      refused: 'an incomplete component call may also read "n"',
+    });
+  });
+
+  it("keeps unrelated parameters, loop variables and block locals renameable", () => {
+    for (const [body, declaration, use] of [
+      ["component c(n) { let sizeValue=n }", "n)", "n }"],
+      ["component c() { let n=2000 let sizeValue=n }", "n=2000", "n }"],
+      ["if true { let n=2000 let sizeValue=n }", "n=2000", "n }"],
+      ["for n in [2000] { let sizeValue=n }", "n in", "n }"],
+      ["let f(n)=n+1", "n)", "n+"],
+    ] as const) {
+      const src = `plan "P" { ${body} component d() { room at (0,0) size n x 3000 } }`;
+      const at = src.indexOf(declaration);
+      const other = src.indexOf(use);
+      for (const pos of [at, other]) {
+        expect(
+          rename(src, pos, "widthValue")
+            ?.map((e) => e.span.start)
+            .sort((a, b) => a - b),
+        ).toEqual([at, other]);
+      }
+    }
+  });
+
+  it("reports an unbound component read instead of silently skipping it", () => {
+    const src = 'plan "P" { component d() { room at (0,0) size n x 3000 } level 1 { let n=4000 } }';
+    expect(renameOutcome(src, src.indexOf("n=4000"), "v")).toEqual({
+      refused: 'a component reads "n" without a known binding',
+    });
+  });
+
+  it("seed 9778: repairing a call before or after rename gives the same source and drawing, or a reason", () => {
+    let state = 9778;
+    const random = (limit: number) => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return (state >>> 8) % limit;
+    };
+    const apply = (src: string, edits: NonNullable<ReturnType<typeof rename>>) =>
+      [...edits]
+        .sort((a, b) => b.span.start - a.span.start)
+        .reduce((s, e) => s.slice(0, e.span.start) + e.newText + s.slice(e.span.end), src);
+    let accepted = 0;
+    let refused = 0;
+    for (let trial = 0; trial < 12; trial++) {
+      const levels = 3 + random(3);
+      const broken = random(levels);
+      const separate = (broken + 1 + random(levels - 1)) % levels;
+      const caller = (broken + 1) % levels === separate ? (broken + 2) % levels : (broken + 1) % levels;
+      const unrelated = trial % 4 === 3;
+      const target = [broken, caller, separate, caller][trial % 4]!;
+      const nested = random(2) === 1;
+      const widths = Array.from({ length: levels }, (_, i) => 3000 + i * 500 + random(499));
+      const remaining = widths.map(() => (random(2) ? "leaf()" : "wing()"));
+      const partial = unrelated ? "wing() empty(# finish" : "wing(# finish";
+      const repair = (s: string) => s.replace("# finish", ")");
+      // Derive the expected names from the generated callers, independently of the scope walk.
+      const plan = (renamed: boolean) => {
+        const name = (shared: boolean) => (renamed && shared === (target !== separate) ? "span" : "n");
+        const rows = widths.map((width, i) => {
+          const local = name(i !== separate);
+          const call = i === separate ? `own(${local})` : i === broken ? (nested ? "via()" : partial) : remaining[i];
+          return `level ${i} { let ${local}=${width} ${call}\n}`;
+        });
+        return `plan "P" {
+  component leaf() { room at (0,0) size ${name(true)} x 3000 }
+  component wing() { leaf() }
+  component own(k) { room at (0,0) size k x 3000 }
+  component empty() {}
+  ${nested ? `component via() { ${partial}\n}` : ""}
+  ${rows.join("\n")}
+}`;
+      };
+      const src = plan(false);
+      const full = repair(src);
+      const where = (s: string) => s.indexOf(`n=${widths[target]}`);
+      expect(compile(src).errors.length).toBeGreaterThan(0);
+      const before = compile(full);
+      expect(before.errors).toEqual([]);
+      expect(before.pages).toHaveLength(levels);
+      const edits = rename(full, where(full), "span");
+      expect(edits).not.toBeNull();
+      const first = apply(full, edits!);
+      expect(first).toBe(repair(plan(true)));
+      const expected = compile(first);
+      expect(expected.errors).toEqual([]);
+      expect(expected.pages?.map((p) => p.svg)).toEqual(before.pages!.map((p) => p.svg));
+      const outcome = renameOutcome(src, where(src), "span");
+      if (!outcome) throw new Error(`Trial ${trial} returned neither edits nor a reason`);
+      if ("refused" in outcome) {
+        expect(outcome.refused).toContain('"n"');
+        expect(target).not.toBe(separate);
+        expect(unrelated).toBe(false);
+        refused++;
+      } else {
+        const last = repair(apply(src, outcome.edits));
+        expect(last).toBe(first);
+        const result = compile(last);
+        expect(result.errors).toEqual([]);
+        expect(result.pages?.map((p) => p.svg)).toEqual(expected.pages!.map((p) => p.svg));
+        expect(result.svg).toBe(expected.svg);
+        accepted++;
+      }
+    }
+    expect(accepted).toBeGreaterThanOrEqual(6);
+    expect(accepted + refused).toBe(12);
+  });
+
+  it.each([
+    'expect W_BED_UNDERSIZED reason "guest" furniture ',
+    "level one {\n    furniture ",
+    "level one {\n    furniture id=guest ",
+  ])("recovers a fixture category inside %j", (prefix) => {
+    const head = `plan "P" {\n  ${prefix}`;
+    const src = head + (prefix.startsWith("level") ? "\n  }\n}" : "\n}");
+    const labels = completion(src, head.length).map((item) => item.label);
+    expect(labels).toEqual(expect.arrayContaining(["bed", "wc"]));
+    expect(labels).not.toContain("room");
+  });
+
+  it("distinguishes furniture in value positions inside a broken header", () => {
+    for (const value of [
+      "let n=",
+      "let n=height + ",
+      "height ",
+      "room id=",
+      "room at (0,0) size ",
+      "door on a.top offset ",
+      "set ",
+    ]) {
+      const start = `plan "P" {\n  level one {\n    ${value}furniture `;
+      const labels = completion(start + "\n  }\n}", start.length).map((item) => item.label);
+      expect(labels).not.toContain("wc");
+    }
+  });
+
   it.each(["c(", "# c()\n"])("refuses a partial rename with an unresolved component call %j", (call) => {
     const src = `plan "P" {
   component c() { room at (0,0) size n x 3000 }
@@ -57,7 +245,7 @@ describe("editor regressions (RM9.778)", () => {
     expect(rename(src, src.indexOf("a.right"), "bay")).toHaveLength(2);
   });
 
-  it.each(["level 0", "while false"])("ends %s locals at the closing brace", (head) => {
+  it.each(["level 0", "while false", "for i in [1]"])("ends %s locals at the closing brace", (head) => {
     const src = `plan "P" { ${head} { let n = 2000 }level 1 { `;
     const end = src.indexOf("}");
     const hasLocal = (at: number) => completion(src, at).some((item) => item.label === "n");
