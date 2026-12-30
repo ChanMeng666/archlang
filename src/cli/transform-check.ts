@@ -712,13 +712,7 @@ export function compareScaled(
         compared++;
 
         /** A thing placed by a written coordinate: `at` is where it was, `written` what its statement said. */
-        const placed = (
-          at: number,
-          moved: number,
-          axis: 0 | 1,
-          what: string,
-          written: Written,
-        ): void => {
+        const placed = (at: number, moved: number, axis: 0 | 1, what: string, written: Written): void => {
           c.scales(at, moved, axis, what, false, wroteOffGrid(written, axis) ? offGridTolerance : tolerance);
         };
         const box = (

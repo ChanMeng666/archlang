@@ -227,8 +227,17 @@ describe("CLI — md --in-place (EMB.15)", () => {
     expect(first.status).toBe(0);
     expect(JSON.parse(first.stdout)).toMatchObject({ blocks: 1, changed: true });
     const expected = [
-      "# 图", "![Floor plan 1](d-1.svg)", "", "<details>", "<summary>ArchLang source</summary>", "",
-      fence, "", "</details>", "", "after",
+      "# 图",
+      "![Floor plan 1](d-1.svg)",
+      "",
+      "<details>",
+      "<summary>ArchLang source</summary>",
+      "",
+      fence,
+      "",
+      "</details>",
+      "",
+      "after",
     ].join(eol);
     expect(readFileSync(doc, "utf8")).toBe(expected);
     expect(readFileSync(join(dir, "d-1.svg"), "utf8")).toContain("<svg");

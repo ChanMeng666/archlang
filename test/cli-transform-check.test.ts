@@ -318,15 +318,22 @@ describe("arch transform --scale: off-grid coordinates", () => {
       expect(draft.ok, x).toBe(true);
       if (!draft.ok) throw new Error(draft.error);
       expect(compareScaled(before, draft.source, 2), x).toMatchObject({
-        ok: true, max_error_mm: 100, tolerance_mm: 50, off_grid_tolerance_mm: 150,
+        ok: true,
+        max_error_mm: 100,
+        tolerance_mm: 50,
+        off_grid_tolerance_mm: 150,
       });
     }
     // The other coordinate is on the grid. Deliberately move it one full grid step too far.
     expect(compareScaled(column("140mm", "-100"), column("280", "-300"), 2)).toMatchObject({
-      ok: false, reason: "not-uniform", error: expect.stringContaining("at y = -300"),
+      ok: false,
+      reason: "not-uniform",
+      error: expect.stringContaining("at y = -300"),
     });
     expect(compareScaled(column("100", "-140"), column("300", "-280"), 2)).toMatchObject({
-      ok: false, reason: "not-uniform", error: expect.stringContaining("at x = 300"),
+      ok: false,
+      reason: "not-uniform",
+      error: expect.stringContaining("at x = 300"),
     });
   });
 
@@ -343,7 +350,9 @@ describe("arch transform --scale: off-grid coordinates", () => {
       const { status, out } = await run(plan(body), "--scale", "2");
       expect(status, at).toBe(0);
       expect(out.geometry).toMatchObject({ max_error_mm: 100, off_grid_tolerance_mm: 150 });
-      expect(out.source).toContain(at === "on w at 114cm" ? "on w at 228cm" : at.includes("m") ? "(2.28m,0)" : "(2280,0)");
+      expect(out.source).toContain(
+        at === "on w at 114cm" ? "on w at 228cm" : at.includes("m") ? "(2.28m,0)" : "(2280,0)",
+      );
     }
   });
 });

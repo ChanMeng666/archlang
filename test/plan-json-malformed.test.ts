@@ -654,6 +654,14 @@ describe("Plan JSON fields read before emission", () => {
     read({ ...piece({}), grid: 0 });
   });
 
+  it.each(["rooms", "outdoor"])("recognises a polygon's complete exported bounds in %s", (key) => {
+    const row = { polygon: points, ...(key === "outdoor" ? { kind: "patio" } : {}) };
+    const doc = (extra: object) => ({ ...empty, [key]: [{ ...row, ...extra }] });
+    const bounds = { x: 0, y: 0, width: 4000, height: 3000 };
+    read(doc(bounds));
+    for (const [field, n] of Object.entries(bounds)) ignored(doc({ [field]: n }), doc({}), [`/${key}/0/${field}`]);
+  });
+
   it("reports conflicting opening attachments and room classifications", () => {
     const door = { kind: "door", width: 900, on: { wall: "w", at: "1000" } };
     const attached = { ...wall({ id: "w" }), openings: [door] };

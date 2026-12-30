@@ -67,6 +67,8 @@ export const printed = (key: string): string =>
 /** One line per reason, irrespective of how many rows have the same unused field. */
 const IGNORED = {
   grid: "Negative `grid` ignored. Remove it or supply a positive spacing.",
+  boxWidth: "`width` ignored because `polygon` sets the shape. Remove the partial bounding box.",
+  boxHeight: "`height` ignored because `polygon` sets the shape. Remove the partial bounding box.",
   room_type: "`room_type` ignored because it disagrees with `uses`. Remove it or change the uses.",
   material_scale: "`material_scale` ignored without a hatch. Remove it or choose a patterned material.",
   material_angle: "`material_angle` ignored without a hatch. Remove it or choose a patterned material.",
@@ -540,6 +542,15 @@ function validateWallArc(a: unknown, path: string, first: boolean, val: Validato
   if (a.major !== undefined && typeof a.major !== "boolean") val.err(`${path}/major`, "expected a boolean");
 }
 
+/** Rooms and outdoor surfaces publish a complete extent beside a polygon, never a partial rectangle. */
+function checkPolygonBox(row: Record<string, unknown>, path: string, val: Validator): void {
+  if (isNum(row.x) && isNum(row.y) && isNum(row.width) && isNum(row.height)) return;
+  if (isNum(row.x)) val.ignore(`${path}/x`, "x");
+  if (isNum(row.y)) val.ignore(`${path}/y`, "y");
+  if (isNum(row.width)) val.ignore(`${path}/width`, "boxWidth");
+  if (isNum(row.height)) val.ignore(`${path}/height`, "boxHeight");
+}
+
 function validateRoom(r: unknown, path: string, val: Validator): void {
   if (!isObj(r)) {
     val.err(path, "expected an object");
@@ -548,6 +559,7 @@ function validateRoom(r: unknown, path: string, val: Validator): void {
   // A polygon room carries its ring instead of a rectangle; a rect room still needs all
   // four numbers. Exactly one of the two forms must be usable.
   if (r.polygon !== undefined) {
+    checkPolygonBox(r, path, val);
     if (!Array.isArray(r.polygon)) val.err(`${path}/polygon`, "expected an array of points");
     else {
       // A ring with an `arcs` entry (card ARC2) needs two vertices: one arc and its closing chord.
@@ -630,6 +642,7 @@ function validateOutdoor(o: unknown, path: string, val: Validator): void {
   if (!(isStr(o.kind) && (OUTDOOR_KINDS as readonly string[]).includes(o.kind)))
     val.err(`${path}/kind`, `expected ${enumList(OUTDOOR_KINDS)}`);
   if (o.polygon !== undefined) {
+    checkPolygonBox(o, path, val);
     if (!Array.isArray(o.polygon)) val.err(`${path}/polygon`, "expected an array of points");
     else {
       if (o.polygon.length < 3) val.err(`${path}/polygon`, "an outdoor polygon needs at least three vertices");
