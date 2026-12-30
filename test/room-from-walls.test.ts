@@ -210,7 +210,7 @@ it("keeps full and partial openings as boundaries, and ignores demolished divide
     expect(issue(src.replace("5000", "3000"), "E_ROOM_SEED_WALL").at).toBe("(3000,1000)");
   }
   for (const status of ["existing", "new", "demolish"]) {
-    const body = `${shell}\n${split.replace("{", `status ${status} {`)}\n${one}\n${two}`;
+    const body = `${shell}\n${split.replace("thickness 200", `thickness 200 status ${status}`)}\n${one}\n${two}`;
     if (status === "demolish") expect(issue(body, "E_ROOM_SEED_DUPLICATE").related).toEqual(["(1000,1000)"]);
     else expect(compile(plan(body)).errors).toEqual([]);
   }
