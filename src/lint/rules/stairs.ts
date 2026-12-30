@@ -1071,7 +1071,7 @@ function tooTight(v: RStair, tight: readonly TightFlight[], ctx: LintContext, ri
     const d = deficitMm(t.to, t.run);
     return `flight ${t.flight} of \`${v.id}\` from ${d.available} mm to at least ${d.required} mm`;
   });
-  const lengthen = `${longer.join(" and ")} on every storey it is drawn on (its \`size\`), with the pieces beyond moved so each still touches the next${upperCounts(v, ctx)}`;
+  const lengthen = `${longer.join(" and ")} on every storey it is drawn on (its \`size\`), with the pieces beyond moved so each still touches the next${upperCounts(v, ctx, tight)}`;
   const joint = steepRedraw(v, ctx, rise);
   // The length that keeps the written count is an answer only where that count climbs the storey.
   const risers = drawnRisers(v);
@@ -1636,10 +1636,15 @@ function redrawText(v: RStair, ctx: LintContext, { redrawn, many }: Pick<Fitted,
 }
 
 /** If only the arrival specifies a count, changing a run can still change that count. */
-function upperCounts(v: RStair, ctx: LintContext): string {
+function upperCounts(v: RStair, ctx: LintContext, lengthened?: readonly TightFlight[]): string {
   if (!isBlockStair(v)) return "";
   const above = climbsTo(v, ctx.building.shaftNeighbours?.get(v.id));
-  return above?.run.kind === "stair" && above.run.dir === "down" && writesRisers(above.run)
+  if (above?.run.kind !== "stair" || above.run.dir !== "down" || !isBlockStair(above.run)) return "";
+  const upper = above.run.flights;
+  const match = lengthened
+    ? lengthened.some((t) => t.unwritten && upper[t.flight - 1]?.risers !== undefined)
+    : upper.some((f, i) => f.risers !== undefined && v.flights[i]?.risers === undefined);
+  return match
     ? `, and on level ${above.level} update each written \`risers\` to match the new count for that flight on level ${ctx.ir.level}`
     : "";
 }
