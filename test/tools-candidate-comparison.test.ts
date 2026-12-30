@@ -1,11 +1,14 @@
 /** The offline candidate comparison checks hard requirements before ranking and reports only the points it measured. */
 import { expect, it, vi } from "vitest";
-import { compile } from "../src/index.js";
+import { compile, describe, lintWithCoverage } from "../src/index.js";
 import {
   bedroom,
+  continuousFit,
+  doorPositions,
   entrances,
   inspectBedroom,
   inspectStudio,
+  interrupted,
   inventoryTrials,
   scan,
   studio,
@@ -15,7 +18,7 @@ import {
 // @ts-expect-error plain JavaScript recipe
 import { choose, compare, measure, search } from "../tools/candidate-comparison/compare.mjs";
 // @ts-expect-error plain JavaScript recipe
-import { decisions, main } from "../tools/candidate-comparison/replay.mjs";
+import { decisions, doorTrials, main } from "../tools/candidate-comparison/replay.mjs";
 
 it("a clean window can move too far, and a short run cannot rule out the next position", () => {
   const { direct, screened, leaks, falseDrops, falseAccepts } = compare(windows());
@@ -211,6 +214,7 @@ it("even a second bed and zero warnings cannot replace the named bed", () => {
     search({ inputs, exact: (row: object) => row }, budget).stop;
   expect(stop([get("unmeasured")])).toBe("unknown");
   expect(stop([blocked])).toBe("no-solution");
+  expect(search({ inputs: [blocked], exact: (row: object) => row }).unresolved).toEqual([]);
   expect(stop([blocked, get("drop-bed")])).toBe("no-solution");
   expect(stop([blocked, get("unmeasured")])).toBe("unknown");
   expect(stop([blocked, get("keep")])).toBe("exhausted");
@@ -267,4 +271,200 @@ it("the fixed line is exact even at a 50 mm design shortfall, and a hole stays a
   expect(result.points[4].reasonWithBan).toBe("excluded");
   expect(result.points[8].reason).toBe("at minimum");
   expect(result.points[9].reason).toBe("short by 50 mm");
+});
+
+// Four slots buy two failed attempts and two visits to the same feasible point.
+// The fifth input is outside the budget even after two interruptions.
+it("keeps the spent prefix, failures and fixed order across cancellation", () => {
+  const inputs = [1, 2, 3, 3, 4].map((id) => ({ id }));
+  const visited: number[] = [];
+  const problem = {
+    inputs,
+    generate({ id }: { id: number }) {
+      visited.push(id);
+      if (id === 1) throw new Error("edit unavailable");
+      return id;
+    },
+    exact(id: number) {
+      if (id === 2) throw new Error("measurement unavailable");
+      return { reasons: [], unknown: [] };
+    },
+  };
+  const first = search(problem, 4, false, (i: number) => i === 1);
+  expect(first).toMatchObject({
+    stop: "cancelled",
+    nextIndex: 1,
+    candidates: 1,
+    recomputed: 0,
+    inputs: inputs.slice(0, 4),
+    rows: [{ id: 1, failedAt: "generate", unknown: ["edit unavailable"] }],
+  });
+  expect(visited).toEqual([1]);
+  inputs.reverse();
+  const second = first.resume((i: number) => i === 2);
+  expect(second).toMatchObject({ stop: "cancelled", nextIndex: 2, recomputed: 1, accepted: [] });
+  expect(second.rows[1]).toMatchObject({ id: 2, failedAt: "exact", unknown: ["measurement unavailable"] });
+  expect(first.rows).toHaveLength(1);
+  expect(first.unresolved).toEqual([1]);
+  expect(second.unresolved).toEqual([1, 2]);
+  expect(first.resume).toThrow("Already resumed");
+  const final = second.resume();
+  expect(final).toMatchObject({
+    stop: "budget-stop",
+    budget: 4,
+    total: 5,
+    candidates: 4,
+    recomputed: 3,
+    accepted: [3],
+  });
+  expect(final.rows.slice(0, 2)).toEqual(second.rows);
+  expect(visited).toEqual([1, 2, 3, 3]);
+  expect(search({ ...problem, inputs: [{ id: 2 }] }).stop).toBe("unknown");
+});
+
+it("preserves an inconclusive comparison even if both passes lose the same verdict", () => {
+  const problem = {
+    inputs: [{ id: "missing" }, { id: "blocked" }],
+    screen: () => null,
+    exact: ({ id }: { id: string }) => (id === "blocked" ? { reasons: ["disconnected"], unknown: [] } : undefined),
+  };
+  const pair = measure(problem);
+  expect(pair.timings).toHaveLength(1);
+  expect(pair.direct).toMatchObject({ stop: "unknown", candidates: 2, accepted: [] });
+  expect(main([], vi.fn(), vi.fn(), () => ({ window: pair, hall: pair }))).toBe(1);
+  const failed = search(
+    {
+      ...problem,
+      screen: () => {
+        throw new Error("no screen");
+      },
+    },
+    2,
+    true,
+  );
+  expect(failed).toMatchObject({ stop: "unknown", recomputed: 0, candidates: 2 });
+  expect(failed.rows[0].failedAt).toBe("screen");
+  expect(search(problem, 0, false, () => true)).toMatchObject({ stop: "budget-stop", candidates: 0 });
+});
+
+// The pane occupies [500,1700]. Doors at 500 and 1100 overlap it.
+// The wall leaves y=0 from 2200 to 7600. Only [7850,8750] fits the last leg.
+it("checks the interrupted wall in both orders against direct edits of the original", () => {
+  const { original, limited, forward, reverse, grid, wider, continuous, short } = doorTrials();
+  expect(original).toEqual({ diagnostics: ["W_NO_ENTRANCE"], unknown: [] });
+  expect(limited).toMatchObject({ stop: "budget-stop", candidates: 3, accepted: [] });
+  expect(limited.rows).toEqual(forward.rows.slice(0, 3));
+  const direct = [];
+  for (const x of [500, 1100, 4500, 8300]) {
+    const source = interrupted.replace(/}$/, `door at (${x},0) width 900 wall w\n}`);
+    const drawing = compile(source);
+    const lint = lintWithCoverage(source);
+    const plan = describe(source);
+    expect(lint.coverage).toBeTruthy();
+    expect(plan.ok).toBe(true);
+    expect(plan.doors).toHaveLength(2);
+    const diagnostics = [...drawing.diagnostics, ...lint.diagnostics].map((d) => d.code);
+    const between = plan.doors[1]!.between;
+    direct.push({ id: x, diagnostics, between, unknown: [] });
+  }
+  expect(direct[0]!.diagnostics).toContain("W_OPENING_OVERLAP");
+  expect(direct[1]!.diagnostics).toContain("W_OPENING_OVERLAP");
+  expect(direct[2]!.diagnostics).toContain("W_DOOR_OFF_WALL");
+  expect(direct[3]).toMatchObject({ diagnostics: [], between: ["exterior", "a"] });
+  const feasible = direct.filter((r) => !r.diagnostics.length && r.between?.slice().sort().join("/") === "a/exterior");
+  expect(feasible.map((r) => r.id)).toEqual([8300]);
+  expect(forward.rows).toMatchObject(direct);
+  expect(reverse.rows).toMatchObject([...direct].reverse());
+  expect(forward.rows[2].reasons).toContain("wrong connection");
+  for (const pass of [forward, reverse]) {
+    expect(pass).toMatchObject({ stop: "exhausted", candidates: 4, accepted: [8300] });
+  }
+
+  // On a 200 mm grid the width becomes 1000. At 400 or 600 one jamb
+  // overshoots by 100. A 1200 leg leaves 100 at both ends for x=600.
+  expect(grid).toMatchObject({
+    stop: "no-solution",
+    accepted: [],
+    rows: [
+      { id: 400, width: 1000, margin: -100 },
+      { id: 600, width: 1000, margin: -100 },
+    ],
+  });
+  expect(wider).toMatchObject({ stop: "exhausted", accepted: [600] });
+  expect(wider.rows[1].margin).toBe(100);
+  // Off grid, subtract 450 at each end. At 900 the bounds meet,
+  // at 850 the lower bound exceeds the upper by 50 for every centre.
+  expect(continuous).toMatchObject({ lower: 450, upper: 550, fits: true });
+  expect(continuousFit(900)).toMatchObject({ lower: 450, upper: 450, fits: true });
+  expect(short).toMatchObject({ lower: 450, upper: 400, shortfall: 50, fits: false });
+});
+
+// After the bad edit and two identical overlaps, the last slot still reaches
+// the clear leg. With only three attempts the clear leg stays unvisited.
+it("charges invalid edits and duplicate overlaps before resuming the door replay", () => {
+  const problem = doorPositions();
+  const inputs = [0, 1100, 1100, 8300].map((id) => ({ id }));
+  const replay = {
+    ...problem,
+    inputs,
+    generate: (input: { id: number }) => (input.id === 0 ? 'plan "Invalid" {' : problem.generate(input)),
+  };
+  const paused = search(replay, 4, false, (i: number) => i === 3);
+  expect(paused).toMatchObject({ stop: "cancelled", candidates: 3, recomputed: 3, accepted: [] });
+  expect(paused.rows[0].diagnostics.length).toBeGreaterThan(0);
+  expect(paused.rows[1].reasons).toContain("W_OPENING_OVERLAP");
+  expect(paused.rows[2]).toEqual(paused.rows[1]);
+  expect(paused.resume()).toMatchObject({ stop: "exhausted", candidates: 4, recomputed: 4, accepted: [8300] });
+});
+
+// A broken edit says nothing about 8300, the clear point on the second leg.
+it("leaves a broken draft at the feasible point unresolved", () => {
+  const generate = () => 'plan "Invalid" {';
+  const result = search({ ...doorPositions(), inputs: [{ id: 8300 }], generate });
+  expect(result.stop).toBe("unknown");
+  for (const row of [result.rows[0], inspectBedroom(generate()), inspectStudio(generate())]) {
+    expect(row).toMatchObject({ reasons: [], unknown: ["draft does not compile"] });
+    expect(row.diagnostics).toContain("E_PARSE");
+  }
+});
+
+// Four unreadable drafts give zero verdicts even after spending all four slots.
+it("reports unknown when every door edit is invalid", () => {
+  const result = search({ ...doorPositions(), generate: () => 'plan "Invalid" {' });
+  expect(result).toMatchObject({
+    candidates: 4,
+    recomputed: 4,
+    accepted: [],
+    unresolved: [500, 1100, 4500, 8300],
+    stop: "unknown",
+  });
+});
+
+// An 8000 mm head exceeds the wall height. Only the appended door is on trial.
+it("attributes an opening error to the appended door by its source span", () => {
+  const problem = doorPositions();
+  const source = problem.generate({ id: 8300 });
+  const high = source.replace("900 wall w", "900 wall w head 8000");
+  const old = source.replace("swing into a", "swing into a head 8000");
+  const run = (draft: string) => search({ ...problem, inputs: [{ id: 8300 }], generate: () => draft });
+  expect(run(high)).toMatchObject({
+    stop: "no-solution",
+    rows: [{ diagnostics: ["E_OPENING_ABOVE_WALL"], reasons: ["E_OPENING_ABOVE_WALL"], unknown: [] }],
+  });
+  expect(run(old)).toMatchObject({
+    stop: "unknown",
+    rows: [{ diagnostics: ["E_OPENING_ABOVE_WALL"], reasons: [], unknown: ["draft does not compile"] }],
+  });
+});
+
+// Two visits exhaust the list. Only the second has a verdict.
+it("lists the failed check even when the next point passes", () => {
+  const result = search({
+    inputs: [{ id: 500 }, { id: 8300 }],
+    exact({ id }: { id: number }) {
+      if (id === 500) throw new Error("no reading");
+      return { reasons: [], unknown: [] };
+    },
+  });
+  expect(result).toMatchObject({ stop: "exhausted", accepted: [8300], unresolved: [500] });
 });
