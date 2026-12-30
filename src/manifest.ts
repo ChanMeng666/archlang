@@ -144,6 +144,10 @@ export interface Manifest {
 }
 
 const JSON_FLAG: ManifestFlag = { flag: "--json", description: "structured result on stdout, messages on stderr" };
+const PREVIEW_JSON_FLAG: ManifestFlag = {
+  ...JSON_FLAG,
+  description: `${JSON_FLAG.description}. Previews report \`lossless: false\` if decoding replaced invalid UTF-8`,
+};
 const QUIET_FLAG: ManifestFlag = { flag: "--quiet", alias: "-q", description: "suppress human messages on stderr" };
 /**
  * The write-back revision guard every command that rewrites a `.arch` file takes
@@ -996,7 +1000,12 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
   {
     name: "fmt",
     summary: "canonical formatting",
-    flags: [{ flag: "--write", description: "format the file in place" }, EXPECTED_HASH_FLAG, JSON_FLAG, QUIET_FLAG],
+    flags: [
+      { flag: "--write", description: "format the file in place" },
+      EXPECTED_HASH_FLAG,
+      PREVIEW_JSON_FLAG,
+      QUIET_FLAG,
+    ],
     input: "<file.arch|->",
     output:
       "formatted source (or in place with --write), number literals kept exact; refuses a plan that does not parse: exit 2, source returned verbatim, file untouched, --json ok false, parsed false and the diagnostics",
@@ -1015,7 +1024,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       },
       EXPECTED_HASH_FLAG,
       IMPORT_ROOT_FLAG,
-      JSON_FLAG,
+      PREVIEW_JSON_FLAG,
       QUIET_FLAG,
     ],
     input: "<file.arch|->",
@@ -1056,7 +1065,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       },
       EXPECTED_HASH_FLAG,
       IMPORT_ROOT_FLAG,
-      JSON_FLAG,
+      PREVIEW_JSON_FLAG,
       QUIET_FLAG,
     ],
     input: "<file.arch|->",
@@ -1124,7 +1133,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       },
       EXPECTED_HASH_FLAG,
       IMPORT_ROOT_FLAG,
-      JSON_FLAG,
+      PREVIEW_JSON_FLAG,
       QUIET_FLAG,
     ],
     input: "<file.arch|->",
@@ -1161,7 +1170,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       },
       EXPECTED_HASH_FLAG,
       IMPORT_ROOT_FLAG,
-      JSON_FLAG,
+      PREVIEW_JSON_FLAG,
       QUIET_FLAG,
     ],
     input: "<file.arch|->",

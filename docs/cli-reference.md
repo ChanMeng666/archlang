@@ -589,7 +589,7 @@ canonical formatting
 | --- | --- |
 | `--write` | format the file in place |
 | `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
-| `--json` | structured result on stdout, messages on stderr |
+| `--json` | structured result on stdout, messages on stderr. Previews report `lossless: false` if decoding replaced invalid UTF-8 |
 | `--quiet, -q` | suppress human messages on stderr |
 
 **Examples**
@@ -613,7 +613,7 @@ explicit source-to-source corrector (furniture out of walls) + change log
 | `--out, -o <file\|->` | output file for the corrected source, or '-' for stdout (default: stdout) |
 | `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
-| `--json` | structured result on stdout, messages on stderr |
+| `--json` | structured result on stdout, messages on stderr. Previews report `lossless: false` if decoding replaced invalid UTF-8 |
 | `--quiet, -q` | suppress human messages on stderr |
 
 **Examples**
@@ -642,7 +642,7 @@ apply the machine-applicable fix suggestions on a plan's diagnostics (bounded fi
 | `--refactor <name>` | instead of applying fixes, run one refactoring that keeps the plan the same. Choose `inline-let:&lt;name&gt;`, `extract-let:&lt;name&gt;=&lt;number&gt;[@&lt;line&gt;[:&lt;col&gt;],…\|@all]` or `relative-room:&lt;id&gt;`. Exit 2 on SVG, describe() or lint() changes. Only `relative-room` may change the target's placement and the two corresponding counts in describe().freedom. It keeps spans and requires exactly one reference eligible for a provenance hint |
 | `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
-| `--json` | structured result on stdout, messages on stderr |
+| `--json` | structured result on stdout, messages on stderr. Previews report `lossless: false` if decoding replaced invalid UTF-8 |
 | `--quiet, -q` | suppress human messages on stderr |
 
 **Examples**
@@ -688,7 +688,7 @@ furnish the rooms that hold no furniture, then add the sheet statements a plan l
 | `--backup` | before rewriting a file in place, save the original bytes to &lt;file&gt;.bak |
 | `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
-| `--json` | structured result on stdout, messages on stderr |
+| `--json` | structured result on stdout, messages on stderr. Previews report `lossless: false` if decoding replaced invalid UTF-8 |
 | `--quiet, -q` | suppress human messages on stderr |
 
 **Examples**
@@ -718,7 +718,7 @@ offer a proven-equivalent `for` loop for a repeated statement run
 | `--write` | apply every non-overlapping suggestion and re-verify the combined result's compiled SVG is byte-identical to the original before writing (no --dry-run/--backup: a failed re-verify writes nothing, and every suggestion is already proven byte-for-byte before it is offered) |
 | `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
-| `--json` | structured result on stdout, messages on stderr |
+| `--json` | structured result on stdout, messages on stderr. Previews report `lossless: false` if decoding replaced invalid UTF-8 |
 | `--quiet, -q` | suppress human messages on stderr |
 
 **Examples**
@@ -913,8 +913,8 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 
 | Flag | Does |
 | --- | --- |
-| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 236 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 236 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 63 KB; errors = the diagnostic catalog, 109 KB) |
+| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 237 KB bundle (default, unchanged) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 237 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 63 KB; errors = the diagnostic catalog, 109 KB) |
 | `--for <topic,…>` | print up to 8 comma-separated spec topics by section (rules, start, structure, clauses, scripting, keywords, cli, examples) or element keyword (door, furniture, …). Openings, furniture, stairs and storeys include typed signatures. For rules,start alone, plain text adds a final score --taste tip. JSON omits it. Unknown names list all topics and suggest close matches. |
 | `--json` | structured result on stdout, messages on stderr |
 
@@ -927,7 +927,7 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (109 KB) — read one section instead of paying for the whole 236 KB bundle
+# just the diagnostic catalog (109 KB) — read one section instead of paying for the whole 237 KB bundle
 $ archlang context --section errors
 
 # just the door and furniture lines of the spec, each with its clauses, codes and an error corrected

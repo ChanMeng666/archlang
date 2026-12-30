@@ -56,7 +56,12 @@ import {
 } from "./io.js";
 import { parseFixRefactor, relativeRoom, roomDiff } from "./refactor-room.js";
 import { closest } from "../expr.js";
-import { readGuarded, sha256Hex, withGuardedSource } from "./source-hash.js";
+import { type GuardedSource, readGuarded, sha256Hex, withGuardedSource } from "./source-hash.js";
+
+/** A preview can contain decoder substitutions. Its source hash still identifies the original bytes. */
+function sourceRevision(read: GuardedSource) {
+  return read.lossless ? { source_hash: read.hash } : { source_hash: read.hash, lossless: false };
+}
 
 // ---------------------------------------------------------------------------
 // ast / complete
@@ -164,7 +169,7 @@ export function cmdFmt(args: Args, io: CliIo): number {
         parsed,
         changed,
         formatted,
-        source_hash: read.hash,
+        ...sourceRevision(read),
         output_hash: sha256Hex(formatted),
         ...refusal,
       });
@@ -231,7 +236,7 @@ export function cmdRepair(args: Args, io: CliIo): number {
         changes: error ? [] : r.changes,
         unresolved: error ? [{ id: "plan", reason: `${error.code} — ${error.message}` }] : r.unresolved,
         source: output,
-        source_hash: read.hash,
+        ...sourceRevision(read),
         output_hash: sha256Hex(output),
       });
       return error ? EXIT.USER : EXIT.OK;
@@ -469,7 +474,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     if (backup) out.backup = backup;
     if (diff) out.diff = diff;
     // The revision handles (`src/cli/source-hash.ts`): what was read, and what landed in the target.
-    out.source_hash = read.hash;
+    Object.assign(out, sourceRevision(read));
     if (wrote && target !== "-") out.written_hash = sha256Hex(current);
     // The fixed text's own revision (what `diff` produces): `written_hash` when it was written here.
     out.output_hash = sha256Hex(current);
@@ -550,7 +555,7 @@ function fixRefactor(
                     : diagnostics.map((d) => diagnosticToJson(source, d)),
               }
             : {}),
-          source_hash: read.hash,
+          ...sourceRevision(read),
         },
         r.reason === "compile-error" && r.side === "before" ? "source" : "arguments",
       );
@@ -599,7 +604,7 @@ function fixRefactor(
     };
     if (backup) out.backup = backup;
     out.diff = diff;
-    out.source_hash = read.hash;
+    Object.assign(out, sourceRevision(read));
     if (wrote && target !== "-") out.written_hash = sha256Hex(r.source);
     out.output_hash = sha256Hex(r.source);
     emitJson(io, out);
@@ -710,7 +715,7 @@ export function cmdFinish(args: Args, io: CliIo): number {
     if (backup) out.backup = backup;
     if (diff) out.diff = diff;
     out.source = r.source;
-    out.source_hash = read.hash;
+    Object.assign(out, sourceRevision(read));
     if (wrote && target !== "-") out.written_hash = sha256Hex(r.source);
     // `source`'s own revision, for a caller that writes it: `written_hash` when it was written here.
     out.output_hash = sha256Hex(r.source);
@@ -784,7 +789,7 @@ export function cmdReroll(args: Args, io: CliIo): number {
           ok: false,
           complete,
           diagnostics: diagnostics.map((d) => diagnosticToJson(source, d)),
-          source_hash: read.hash,
+          ...sourceRevision(read),
         };
         emitJson(
           io,
@@ -855,7 +860,7 @@ export function cmdReroll(args: Args, io: CliIo): number {
     }
 
     if (args.json) {
-      emitJson(io, { ok: true, suggestions, complete, source_hash: read.hash });
+      emitJson(io, { ok: true, suggestions, complete, ...sourceRevision(read) });
     } else if (!args.quiet) {
       if (!complete) budgetNote();
       if (suggestions.length === 0) io.stdout.write("no reroll suggestions\n");

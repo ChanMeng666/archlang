@@ -244,6 +244,33 @@ room at (6000,0) size 3000x2000
     expect(readFileSync(file, "utf8")).toBe(prefix + 'plan "P" {\nroom at (0,0) size 3000 x 2000\n}\n');
   });
 
+  it("marks lossy JSON previews and hashes the original bytes", async () => {
+    const bytes = bad(inline);
+    seed(bytes);
+    for (const args of [
+      ["fmt"],
+      ["reroll"],
+      ["repair"],
+      ["fix", "--dry-run"],
+      ["finish", "--dry-run"],
+      ["fix", "--dry-run", "--refactor", "inline-let:W"],
+    ]) {
+      const r = await runArch([...args, file, "--json"]);
+      expect(r.status, args.join(" ")).toBe(0);
+      const out = JSON.parse(r.stdout);
+      expect(out, args.join(" ")).toMatchObject({ ok: true, lossless: false, source_hash: sha(bytes) });
+      expect(out).not.toHaveProperty("written_hash");
+      untouched(bytes);
+    }
+
+    const valid = "\uFEFF# 室 \uFFFD\r\n" + inline;
+    seed(valid);
+    const clean = await runArch(["fmt", file, "--json"]);
+    expect(clean.status).toBe(0);
+    expect(JSON.parse(clean.stdout)).not.toHaveProperty("lossless");
+    untouched(valid);
+  });
+
   it("keeps read-only previews and gives a stale revision precedence", async () => {
     const bytes = bad(row);
     seed(bytes);
