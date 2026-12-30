@@ -182,6 +182,33 @@ room at (6000,0) size 3000x2000
     else if (output !== file) expect(readFileSync(output, "utf8")).toBe("old document");
   });
 
+  it("md refuses invalid UTF-8 on stdin and before streaming Markdown", async () => {
+    const bytes = bad("```arch\n" + room + "```\n");
+    const stdin = await runArch(["md", "-", "--json"], { cwd: dir, input: bytes });
+    expect(stdin.status).toBe(2);
+    expect(JSON.parse(stdin.stdout)).toMatchObject({
+      ok: false,
+      wrote: false,
+      reason: "invalid-text",
+      error_kind: "source",
+      source_hash: sha(bytes),
+    });
+    expect(existsSync(join(dir, "out.md"))).toBe(false);
+    expect(existsSync(join(dir, "out-1.svg"))).toBe(false);
+
+    file = join(dir, "plan.md");
+    seed(bytes);
+    for (const input of ["-", file]) {
+      const r = await runArch(["md", input, "-o", "-"], { cwd: dir, input: bytes });
+      expect(r.status).toBe(2);
+      expect(r.stdout).toBe("");
+      expect(r.stderr).toContain("invalid-text");
+      expect(r.stderr).toContain("UTF-8");
+      expect(existsSync(join(dir, "out-1.svg"))).toBe(false);
+      untouched(bytes);
+    }
+  });
+
   it("md preserves a BOM, CRLF and an authored replacement character", async () => {
     file = join(dir, "plan.md");
     const text = "\uFEFF# 室 \uFFFD\r\n";
@@ -282,6 +309,37 @@ room at (6000,0) size 3000x2000
     expect(clean.stdout).toContain("# \uFFFD\n");
     expect(clean.stderr).toBe("");
     untouched(valid);
+  });
+
+  it("identifies the original bytes when a refactor preview is refused", async () => {
+    const bytes = bad(inline);
+    seed(bytes);
+    const r = await runArch(["fix", file, "--refactor", "inline-let:Missing", "--dry-run", "--json"]);
+    expect(r.status).toBe(2);
+    expect(JSON.parse(r.stdout)).toMatchObject({
+      ok: false,
+      wrote: false,
+      reason: "unknown-name",
+      refactor: "inline-let:Missing",
+      lossless: false,
+      source_hash: sha(bytes),
+    });
+    untouched(bytes);
+  });
+
+  it("identifies the original bytes when reroll refuses a broken plan", async () => {
+    const bytes = bad('plan "P" {\n');
+    seed(bytes);
+    const r = await runArch(["reroll", file, "--json"]);
+    expect(r.status).toBe(2);
+    expect(JSON.parse(r.stdout)).toMatchObject({
+      ok: false,
+      suggestions: [],
+      diagnostics: expect.arrayContaining([expect.objectContaining({ severity: "error" })]),
+      lossless: false,
+      source_hash: sha(bytes),
+    });
+    untouched(bytes);
   });
 
   it("marks lossy JSON previews and hashes the original bytes", async () => {
