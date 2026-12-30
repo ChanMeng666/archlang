@@ -745,6 +745,12 @@ class Reader {
 
   claimStatements(body: readonly Statement[], scope?: Scope): void {
     for (const s of body) {
+      if (s.kind === "wall" && s.face)
+        throw new Refuse(
+          "unsupported",
+          `line ${s.line}: scaling a measured \`face\` would misplace the centreline because wall thickness stays fixed. Write the wall by its centreline before scaling.`,
+          s.line,
+        );
       const bodies = statementBodies(s);
       const owner: Owner = { kind: s.kind };
       if (scope) owner.scope = scope;

@@ -325,6 +325,19 @@ describe("arch transform --scale: names and expressions", () => {
     expect(r.source).toContain("let A0 = 500\n  let A1 = A0 / 2 + 5\n");
   });
 
+  it("explains why a fixed thickness prevents scaling measured faces, even within the check tolerance", () => {
+    const wall = "wall exterior thickness 720 face left { (0,0) (7520,0) }";
+    for (const factor of ["2", "1.001"]) {
+      expect(scaleSource(plan(wall), factor)).toMatchObject({
+        ok: false,
+        reason: "unsupported",
+        error: expect.stringContaining("wall thickness stays fixed"),
+      });
+    }
+    const axis = scaleSource(plan("wall face thickness 720 { (0,360) (7520,360) }"), "2");
+    expect(axis).toMatchObject({ ok: true, source: expect.stringContaining("thickness 720 { (0,720) (15040,720) }") });
+  });
+
   it("refuses what it cannot decide, with the line", () => {
     // One name as a room's width and as a door's width.
     const mixed = scaleSource(

@@ -52,6 +52,7 @@
 import { resolvePlan } from "./resolve-full.js";
 import type { FurnitureAnchor, LevelNode, PlanNode, Point, Statement, UseKind, VerticalDir } from "./ast.js";
 import { type AnalyzeOptions, ROOM_CONTAINMENT_SLACK_MM, roomAreaMm2 } from "./analyze.js";
+import { openingOnEdge } from "./analyze/connector-checks.js";
 import { roomUses } from "./analyze/room-uses.js";
 import { sourceLineAt, type Span } from "./diagnostics.js";
 import { Data } from "./fix-apply.js";
@@ -250,8 +251,6 @@ const EXIT_MM: { push: number; pull: number } | null = EXIT_PUSH.length
 const SWING_MM = maxOf(RULESETS.map((r) => r.swingClearanceMm));
 /** How far a WC's centreline stands off a side face when it is placed at a corner. */
 const WC_SIDE_MM = maxOf(RULESETS.map((r) => r.wcSideClearanceMm ?? 0));
-/** How far off a room edge an opening's point may sit and still be on that edge. */
-const ON_EDGE_MM = 200;
 /** How far off a wall a `centre` piece stands when the middle of the room is not free. */
 const OFF_WALL_MM = 600;
 const EPS = 0.5;
@@ -1592,16 +1591,14 @@ class Site {
       : [floor];
     this.nearStair = stairs.some((z) => this.floors.some((f) => rectsOverlap(z, f)));
     this.nearGap = gaps.some((z) => this.floors.some((f) => rectsOverlap(z, f)));
-    const onEdge = (p: { x: number; y: number }, edge: RectEdge): number | null => {
+    const onEdge = (el: RDoor | ROpening | RWindow, edge: RectEdge): number | null => {
       const horizontal = edge === "top" || edge === "bottom";
       const fixed = edge === "top" ? rect.y : edge === "bottom" ? y1 : edge === "left" ? rect.x : x1;
       const runs = sides?.[edge];
-      const [off, along, lo, hi] = runs
-        ? [horizontal ? p.y - fixed : p.x - fixed, horizontal ? p.x : p.y, runs[0]!.lo, runs[runs.length - 1]!.hi]
-        : horizontal
-          ? [p.y - fixed, p.x, rect.x, x1]
-          : [p.x - fixed, p.y, rect.y, y1];
-      return Math.abs(off) <= ON_EDGE_MM && along >= lo - EPS && along <= hi + EPS ? along : null;
+      if (!openingOnEdge(el, horizontal, fixed, DEFAULT_RULESET.tolMm)) return null;
+      const along = horizontal ? el.at.x : el.at.y;
+      const [lo, hi] = runs ? [runs[0]!.lo, runs[runs.length - 1]!.hi] : horizontal ? [rect.x, x1] : [rect.y, y1];
+      return along >= lo - EPS && along <= hi + EPS ? along : null;
     };
     const all = EDGES.map((edge): Edge => {
       const horizontal = edge === "top" || edge === "bottom";
@@ -1613,9 +1610,9 @@ class Site {
           ? [this.clear.x0, this.clear.x1]
           : [this.clear.y0, this.clear.y1];
       const [a, b] = seg ? (horizontal ? [seg.a.x, seg.b.x] : [seg.a.y, seg.b.y]) : [lo, hi];
-      const spans = (els: ReadonlyArray<{ at: { x: number; y: number }; width: number }>): Array<[number, number]> =>
+      const spans = (els: ReadonlyArray<RDoor | ROpening | RWindow>): Array<[number, number]> =>
         els.flatMap((el): Array<[number, number]> => {
-          const at = onEdge(el.at, edge);
+          const at = onEdge(el, edge);
           return at === null ? [] : [[at - el.width / 2, at + el.width / 2]];
         });
       return {

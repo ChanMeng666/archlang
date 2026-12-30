@@ -1,5 +1,6 @@
 /** `dims auto walls` draws a walls chain along each facade: both faces of every wall that meets it, read off the facade's own outline. */
 
+import { haus, inside, survey } from "./helpers/wall-survey.js";
 import { noLine, thicknessLine } from "./helpers/thickness-line.js";
 import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
@@ -42,6 +43,32 @@ function chains(s: Scene, outer: { minX: number; minY: number; maxX: number; max
     right: along((t) => t.at.x > outer.maxX, "y"),
   };
 }
+
+it("reads the same top chain for measured faces and centrelines ending 30 mm short of the 660 mm wall", () => {
+  const box = { minX: 0, minY: 0, maxX: 7520, maxY: 8000 };
+  const horizontal = ["720", "6140", "660"];
+  const vertical = ["720", "6560", "720"];
+  expect(chains(scene(haus(survey(true))), box)).toEqual({
+    top: horizontal,
+    bottom: horizontal,
+    left: vertical,
+    right: vertical,
+  });
+  const seven = haus(survey(true) + inside(true));
+  expect(compile(seven).diagnostics.map((d) => d.code)).not.toContain("W_WALL_FACE_OVERRUN");
+  expect(chains(scene(seven), box)).toEqual({
+    top: ["720", "3800", "210", "2130", "660"],
+    bottom: horizontal,
+    left: ["720", "1840", "200", "4520", "720"],
+    right: vertical,
+  });
+  const old = survey(false)
+    .replace("(7190,360) (7190,7640)", "(7190,330) (7190,7670)")
+    .replace("(7190,360)", "(7160,360)")
+    .replace("(7190,7640)", "(7160,7640)");
+  expect(chains(scene(haus(old + inside(false))), box).top).toEqual(["720", "3800", "210", "2130", "660"]);
+  expect(chains(scene(haus(old)), box).top).toEqual(horizontal);
+});
 
 /** A 9 × 6 m shell of 300, a full-depth partition and a half-width one meeting the east wall only. */
 const BAR = `plan "W" {
