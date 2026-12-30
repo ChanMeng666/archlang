@@ -77,3 +77,17 @@ RM9.792 in P08 (`node report/replay.mjs P08 messages`)
 `npm run -s lookup -- RM9.791` and `npm run -s lookup -- RM9.792` resolve the cards. The lookup tool rejects PS2.30, so I used [the plan-soundness card](docs/plans/plan-soundness/cards.md#L130) and [its exact café](test/plans/plan-soundness/audits/first-contact-plans/2026-10-24-rerun/4-cafe.arch). On this base the untyped café has five stock warnings, more than the historic one. Adding `uses kitchen` to `service` adds exactly `W_ROOM_MISSING_DEFINING`. The bar counter fails the kitchen worktop requirement. Both prototypes stay silent in both versions. K02 and K05 also show why the kitchen question is separate.
 
 The shared lesson is to inspect contents before skipping unclassified rooms. On G03's dedicated shower bay, `uses bath` clears the warning. Deleting the use or changing it to `uses living` brings it back. Removing the use when the label already classifies a bathroom leaves the room covered by the stock use reader. These checks neither infer a kitchen nor change which rules run.
+
+## How much would narrower conditions buy?
+
+`node report/summary.mjs` totals the ledger and filters the **same 80 authored plans**. These exploratory cuts were chosen after review. Their misses below are relative to true hits of the broad rules. None estimates population recall.
+
+| Condition | Genuine retained | False retained | Genuine lost |
+|---|---:|---:|---:|
+| 791, no effective use at all |3|0|12|
+| 791, require a pan (`wc` or `toilet`) |11|1|4|
+| 792, at least two enclosed pieces |11|12|0|
+| 792, at least one door on that storey |11|1|0|
+| 792, require zero rooms in the entire building, still counting by storey |9|13|2|
+
+A pan requirement loses D01, D09 east, G03 and M02. Door presence separates many drafts in this constructed sample, where handoff plans usually have doors. E03 is itself a door study. A door elsewhere on the level says little about a specific enclosure. Requiring a door could also hide a finished layout that lost its openings. M01 and M08 are the two true omissions a building-wide gate misses.
