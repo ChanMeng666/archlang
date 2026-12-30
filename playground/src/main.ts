@@ -56,7 +56,7 @@ import { has3dFlag, hasEditFlag, set3dFlag, setEditFlag, updateHash } from "./sh
 import { SHARED_PLAN_NOTICE, shouldShowSharedNotice } from "./share-attribution.js";
 import { createSharedNotice } from "./shared-notice.js";
 import { lazyOnce } from "./lazy-once.js";
-import { openingUrlFor, siteKeepsUrlFor } from "./site-keeps-page.js";
+import { openingUrlFor, openingsReady, siteKeepsUrlFor } from "./site-keeps-page.js";
 import { mountGallery } from "./gallery.js";
 import { mountNudge } from "./nudge.js";
 import type { KnobsTip } from "./knobs-tip.js";
@@ -1603,7 +1603,14 @@ document.getElementById("tab-preview3d")?.addEventListener("click", () => {
   // Opened before the first compile, it shows the plan the page boots on (and opening it is a use).
   void up().then(() => {
     const source = currentSource();
-    void shown.then((p) => {
+    void shown.then(async (p) => {
+      try {
+        await (await loadActions()).preparePlan(source);
+      } catch (err) {
+        flash((err as Error).message);
+        return;
+      }
+      if (source !== currentSource() || !in3d()) return;
       p?.show(source, previewLevel(), drawnFor(source));
       const request = inspectRequest;
       inspectRequest = undefined;
@@ -2011,7 +2018,11 @@ async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
   // source that may `import` waits for the bundled library modules first (libs.ts, card SR8.2).
   compiler ??= jobs.createCompileClient(undefined, {
     filesFor: examples.libFilesFor,
-    openingUrlFor,
+    openingsReady,
+    async onOpeningReady(seq, source) {
+      if (inFlight?.seq === seq) await inFlight.done;
+      if (seq === renderSeq && source === currentSource()) void render(source);
+    },
     // A source that writes `keep site` or a terrain waits for the reader of it too (site-keeps-page.ts).
     siteKeepsFor: siteKeepsUrlFor,
     onSiteReady: siteReady,
@@ -2095,6 +2106,7 @@ async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
   delete root.dataset.bootFailed;
   // The drawing is on screen: what only a copied prompt reads may load now (card RM9.447).
   warmFixTextWhenIdle();
+  if (lastGood || adoptedBuiltIn) void openingUrlFor().catch(() => {});
 }
 
 /**

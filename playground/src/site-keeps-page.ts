@@ -49,4 +49,16 @@ export function siteKeepsUrlFor(source: string): Promise<string> | string | unde
 
 /** Required for placement. Unlike an optional site check, a failed import
  * must stop this render. A later request can try the same import again. */
-export const openingUrlFor = () => import("./opening-core.js").then((m) => m.OPENING_URL);
+let opening: string | undefined;
+export const openingUrlFor = () => import("./opening-core.js").then((m) => (opening = m.OPENING_URL));
+
+// Even an erroneous source can resolve a placement. Treat comments and strings
+// conservatively too, and check libraries before resolving a consuming storey.
+const mentionsJamb = (source: string) => /\bjamb\b/.test(source);
+export const needsOpenings = (source: string, files?: Readonly<Record<string, string>>) =>
+  mentionsJamb(source) || (!!files && Object.values(files).some(mentionsJamb));
+
+/** The common page preflight. A synchronous answer needs no wait. */
+export function openingsReady(source: string, files?: Readonly<Record<string, string>>) {
+  if (needsOpenings(source, files)) return opening ?? openingUrlFor();
+}

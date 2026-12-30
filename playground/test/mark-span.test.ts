@@ -608,6 +608,21 @@ describe("wall statements on the drawing (RM9.692)", () => {
     };
   }
 
+  it("retries a missing wall reader on the next explicit pick", async () => {
+    const { mark, hit, workers, requests, reveal, span, reply } = wallSession();
+    mark.pick(hit);
+    await vi.advanceTimersByTimeAsync(0);
+    workers[0].onmessage({ data: "failed" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reveal).not.toHaveBeenCalled();
+    mark.pick(hit);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(requests).toHaveLength(2);
+    reply();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reveal).toHaveBeenCalledWith(span);
+  });
+
   it("shares one wall worker across edits, cancels stale picks and skips intermediate edits", async () => {
     const { mark, reveal, source, start, span, point, hit, change, requests, workers, preview, reply, onPage } =
       wallSession();

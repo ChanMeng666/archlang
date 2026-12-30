@@ -6,4 +6,3 @@
  * Read from the build entry itself (`archlang/keep-measures-path`, vite.config.js).
  */
 export { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "archlang/keep-measures-path";
-export { openingsFor } from "./opening-reader.js";

@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import * as core from "archlang";
 import { describe as suite, expect, it } from "vitest";
 import { BUNDLED_LIBS } from "../src/bundled-libs.js";
-import { compile } from "../src/compiler.js";
+import { compile, lex } from "../src/compiler.js";
 import { type CompileRequest, createCompileClient, OPENING_FAILED, runCompileJob } from "../src/compile-worker.js";
 import { KEEP_MEASURES } from "../src/keep-measures-core.js";
 import {
@@ -17,8 +17,8 @@ import {
   writesKeep,
 } from "../src/keep-measures-page.js";
 import { siteKeepsNow } from "../src/site-keeps.js";
-import { needsOpenings, loadOpenings } from "../src/opening-reader.js";
-import { openingUrlFor, siteKeepsUrlFor, writesSiteKeep } from "../src/site-keeps-page.js";
+import { loadOpenings, jambText } from "../src/opening-reader.js";
+import { needsOpenings, openingsReady, openingUrlFor, siteKeepsUrlFor, writesSiteKeep } from "../src/site-keeps-page.js";
 
 const SRC = new URL("../src/", import.meta.url);
 /** A module's text without its comment lines. */
@@ -120,7 +120,7 @@ suite("the measures of a plan's keeps, in the playground", () => {
     );
     for (const src of [PLAN, "keep\n  fixed a.left at 0", "for i in 0..1 { keep # why\n align a.top b.top }"])
       expect(writesKeep(src), src).toBe(true);
-    expect(keepMeasuresFor("window id=jamb on w at 600 width 800")).toBeUndefined();
+    expect(keepMeasuresFor("window id=jam on w at 600 width 800")).toBeUndefined();
     const load = keepMeasuresFor(PLAN);
     expect(keepMeasuresFor("window on w at 600 from end to # measure\n jamb width 800")).toBe(load);
     expect(load).toBeInstanceOf(Promise);
@@ -174,7 +174,7 @@ suite("selecting the opening reader before compilation", () => {
     lintProfile: null,
   });
 
-  it("recognises the grammar across comments and in imports, without treating a name or label as geometry", () => {
+  it("asks for a jamb in any source, including comments, names and strings", () => {
     for (const mark of ["end", "face end", "a.right", "face a.right"]) {
       const plan = source.replace("face end to jamb", `${mark} to # gap\r\n jamb`);
       expect(core.compile(plan).errors, mark).toEqual([]);
@@ -184,9 +184,6 @@ suite("selecting the opening reader before compilation", () => {
     for (const text of [
       PLAN,
       "keep equal width w1 w2",
-      'label "to jamb"',
-      "# to jamb",
-      "let to = 10 window id=jamb",
       "wall face left {",
       "from face end to jam",
     ])
@@ -202,31 +199,55 @@ suite("selecting the opening reader before compilation", () => {
     for (const text of [
       'label "to \\" jamb"',
       'label "to jamb"',
-      "to jambs",
+      "# to jamb",
+      "let to = 10 window id=jamb",
       "auto jamb",
-      "tojamb",
       'label "' + "to jamb ".repeat(7500) + '"',
     ])
-      expect(needsOpenings(text)).toBe(false);
+      expect(needsOpenings(text)).toBe(true);
+    for (const text of ["to jambs", "tojamb"]) expect(needsOpenings(text)).toBe(false);
     for (const text of Object.values(BUNDLED_LIBS)) expect(needsOpenings(text)).toBe(false);
+  });
+
+  it("does not skip damaged sources where the lexer retains the placement", () => {
+    const damaged = ['6" from end to jamb', "600 from end to\u00a0jamb", "600 from end to\u3000jamb", "600 from end;to jamb"];
+    let found = 0;
+    for (const placement of damaged) {
+      const text = source.replace("600 from face end to jamb", placement);
+      const { tokens, errors } = lex(text);
+      expect(errors.length, placement).toBeGreaterThan(0);
+      if (tokens.some((t, i) => t.value === "to" && tokens[i + 1]?.value === "jamb")) {
+        found++;
+        expect(needsOpenings(text), placement).toBe(true);
+        expect(needsOpenings("import", { lib: text })).toBe(true);
+      }
+    }
+    expect(found).toBe(damaged.length);
+  });
+
+  it("calls the playground stand-in before and after installing the real reader", async () => {
+    const args: Parameters<typeof jambText> = [{ hook: 0, direction: 1, word: "start", face: false }, 900, 600];
+    expect(() => jambText(...args)).toThrow(OPENING_FAILED);
+    await openingsReady(source);
+    expect(jambText(...args)).toBe("600 from start to jamb");
   });
 
   it("never dispatches after a failed or superseded preflight and retries with the actual reader", async () => {
     await expect(loadOpenings("https://example.invalid/openings.js")).rejects.toThrow("origin");
-    const offline = createCompileClient(undefined, { openingUrlFor: () => Promise.reject(new Error("offline")) });
+    const offline = createCompileClient(undefined, { openingsReady: () => Promise.reject(new Error("offline")) });
     await expect(offline.run(req(1))).rejects.toBe(OPENING_FAILED);
     let release!: (value: string) => void;
     const late = new Promise<string>((resolve) => {
       release = resolve;
     });
-    const waiting = createCompileClient(undefined, { openingUrlFor: () => late });
+    const waiting = createCompileClient(undefined, { openingsReady: (text) => (needsOpenings(text) ? late : undefined) });
     const older = waiting.run(req(1));
     const newer = await waiting.run(req(2, PLAN));
     expect(newer?.diagnostics.map((d) => d.code)).toContain("W_KEEP_VIOLATED");
     release("unused");
     expect(await older).toBeNull();
 
-    const ready = createCompileClient(undefined, { openingUrlFor });
+    const ready = createCompileClient(undefined, { openingsReady });
     for (const [seq, gap] of [600, 700].entries()) {
       const job = req(seq + 1, source.replace("600 from", `${gap} from`));
       const result = await ready.run(job);

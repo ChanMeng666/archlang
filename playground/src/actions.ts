@@ -9,9 +9,9 @@ import type { Scene } from "archlang";
 import { compile } from "./compiler.js";
 import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "./keep-measures-core.js";
 import { copyText, TextNotReady } from "./copy-text.js";
-import { needsOpenings, openingUrl } from "./opening-reader.js";
-import { libFilesNow } from "./libs.js";
-import { worldFor } from "./lib-world.js";
+import { OPENING_FAILED } from "./opening-reader.js";
+import { preparePlan, worldFor } from "./lib-world.js";
+export { preparePlan };
 import { siteKeepsNow, terrainUnchecked, uncheckedNotice } from "./site-keeps.js";
 import { exampleNameForText } from "./examples.js";
 import { buildChatPrompt, CHAT_HOSTS, type ChatHost, chatHostUrl, isChatHost } from "./llm-prompt.js";
@@ -185,11 +185,8 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
   for (const type of ["pointerenter", "focus"]) els.repairBtn?.addEventListener(type, warmActionsCore);
 
   /**
-   * Run a press of Format, Finish or Repair: await the core, then read the source as it is THEN and
-   * apply, in one synchronous step with no await between the read and the apply. So a press applies
-   * to the current document, and two presses during one load apply in turn, the second to the
-   * first's result (each continuation runs whole before the next). When the core did not load, the
-   * status says so and nothing runs.
+   * Read the current document once the action loads. If it also needs the
+   * opening reader, check that the text still matches before applying.
    */
   async function onPress(what: string, run: (core: ActionsCore, src: string) => void): Promise<void> {
     let core: ActionsCore;
@@ -199,7 +196,21 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
       flash(`${what} did not load: ${reason(err)}`);
       return;
     }
-    run(core, getSource());
+    const src = getSource();
+    const pending = preparePlan(src);
+    if (pending) {
+      try {
+        await pending;
+      } catch (err) {
+        flash(reason(err));
+        return;
+      }
+      if (src !== getSource()) {
+        flash("The plan changed. Press again to use the current plan.");
+        return;
+      }
+    }
+    run(core, src);
   }
 
   // Format (idempotent, comment-preserving) — rewrite the source in place.
@@ -395,20 +406,20 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     }
   });
 
+  class PromptUnavailable extends Error {}
+
   /**
    * The full paste-ready prompt (source + facts + diagnostics) for the current plan: the text, or,
    * while `describe()`, or the fix texts of a plan with diagnostics, are not in yet, a promise of it.
    * An unchecked survey or roof window join cannot supply a complete prompt.
    */
-  function llmPrompt(): string | Promise<string> | undefined {
+  function llmPrompt(): string | Promise<string> {
     const source = getSource();
-    // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
-    // A press may beat the render of a new edit. Never supply facts for
-    // a measured opening before the page has the calculation.
-    if (!openingUrl && needsOpenings(source, libFilesNow(source))) {
-      flash(COPY_FAILED.promptNotLoaded);
-      return undefined;
-    }
+    const pending = preparePlan(source);
+    return pending ? pending.then(() => preparedPrompt(source)) : preparedPrompt(source);
+  }
+
+  function preparedPrompt(source: string): string | Promise<string> {
     const world = worldFor(source);
     const site = siteKeepsNow();
     const { diagnostics, ast, windowsUnchecked } = compile(
@@ -422,8 +433,7 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     );
     const terrain = terrainUnchecked(ast, site);
     if (terrain || windowsUnchecked) {
-      flash("Couldn't copy the prompt. " + uncheckedNotice(terrain, windowsUnchecked));
-      return undefined;
+      throw new PromptUnavailable("Couldn't copy the prompt. " + uncheckedNotice(terrain, windowsUnchecked));
     }
     const prompt = ({ describe, llmPromptText }: Describes, texts: FixText | undefined) =>
       llmPromptText({
@@ -447,7 +457,6 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
   async function copyPrompt(): Promise<boolean> {
     try {
       const prompt = llmPrompt();
-      if (prompt === undefined) return false;
       const copied = copyText(prompt);
       if (typeof prompt === "string") await copied;
       else {
@@ -456,7 +465,9 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
       }
       return true;
     } catch (err) {
-      flash(err instanceof TextNotReady ? COPY_FAILED.promptNotLoaded : COPY_FAILED.prompt);
+      const cause = err instanceof TextNotReady ? err.cause : err;
+      if (cause === OPENING_FAILED || cause instanceof PromptUnavailable) flash((cause as Error).message);
+      else flash(err instanceof TextNotReady ? COPY_FAILED.promptNotLoaded : COPY_FAILED.prompt);
       return false;
     }
   }
@@ -628,6 +639,7 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     for (const b of buttons) b.setAttribute("aria-busy", "true");
     try {
       await preparing("GLB", async () => {
+        await preparePlan(source);
         const [plan3d, writer] = await loadGlbExport();
         await writer.downloadPlanGlb(plan3d, source, worldFor(source).world);
       });

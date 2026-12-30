@@ -12,7 +12,7 @@
  */
 import { describeLevel, MAX_WASTE_PCT, type SceneSummary, takeoffCsv, takeoffSummary } from "archlang";
 import { escapeHtml } from "./escape.js";
-import { worldFor } from "./lib-world.js";
+import { preparePlan, worldFor } from "./lib-world.js";
 import { roomName } from "./room-facts.js";
 
 /** One storey's block, as `describe` reports it. */
@@ -157,7 +157,22 @@ export function mountTakeoff(el: HTMLElement, deps: TakeoffDeps): TakeoffPanel {
   let csv: { text: string; name: string } | null = null;
 
   const update = (source: string, level: number | null): void => {
-    last = { source, level };
+    const job = (last = { source, level });
+    const pending = preparePlan(source);
+    if (pending) {
+      csv = null;
+      storey.textContent = "";
+      output.textContent = "Loading plan measurements…";
+      void pending.then(
+        () => {
+          if (last === job) update(source, level);
+        },
+        (err: Error) => {
+          if (last === job) output.textContent = err.message;
+        },
+      );
+      return;
+    }
     const waste = parseWaste(box.value);
     note.textContent = "error" in waste ? waste.error : noteText;
     note.classList.toggle("to-bad", "error" in waste);

@@ -123,7 +123,10 @@ export function createMarks(
           if (worker !== active) return;
           started = true;
           if (data === "ready") return;
-          if (data === "failed") return reject();
+          if (data === "failed") {
+            next.retryOnClick = true;
+            return reject();
+          }
           if ("lines" in data) {
             lines = data.lines;
             publish(next, lines, true);

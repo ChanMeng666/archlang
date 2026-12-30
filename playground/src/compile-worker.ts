@@ -33,7 +33,7 @@
  * (e2e/preview3d.spec.ts, "startup chunks", walks this chunk's imports).
  */
 import type { CompileOptions, Diagnostic, LintOptions, PlanNode, Scene, SceneSummary, Statement } from "archlang";
-import { loadOpenings, openingUrl, openingsFor } from "./opening-reader.js";
+import { loadOpenings, openingUrl, OPENING_FAILED } from "./opening-reader.js";
 import { compile, makeVirtualWorld, THEMES } from "./compiler.js";
 import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "./keep-measures-core.js";
 import {
@@ -124,7 +124,7 @@ const describeDoor = byUrl(
 );
 /** How long a drawing waits for that chunk before it is drawn without it (milliseconds). */
 export const DESCRIBE_WAIT_MS = 4000;
-export const OPENING_FAILED = new Error("Opening measurements did not load. Reload the page to try again.");
+export { OPENING_FAILED };
 /** The page waits for the chunk by the same clock (main.ts `answer`); it may not import site-keeps.ts itself. */
 export { soon };
 /** Load `describe()` (once) from its door's URL (describe-core.ts `DESCRIBE_URL`). */
@@ -142,7 +142,7 @@ const siteKeepsDoor = byUrl(
 export const loadSiteKeeps = (url: string | undefined): Promise<SiteKeepReader> => siteKeepsDoor.load(url);
 
 /** Either half of the load can run out of time. Only a late success calls for another render. */
-async function waitForSite<T>(load: Promise<T>, ms: number | undefined, onLate?: () => void) {
+async function waitForReader<T>(load: Promise<T>, ms: number | undefined, onLate?: () => void) {
   const value = await soon(load, ms);
   if (value === undefined && onLate) void load.then(onLate, () => {});
   return value;
@@ -172,10 +172,14 @@ const prepare = (req: CompileRequest, onLateSite?: () => void): Promise<unknown>
   const waits = waitsFor(req);
   const describeLeft = describeDoor.left(req.describeWaitMs ?? DESCRIBE_WAIT_MS);
   return Promise.all([
-    waits.openings ? loadOpenings(req.openingUrl!) : undefined,
+    waits.openings
+      ? soon(loadOpenings(req.openingUrl!).then(() => true)).then((ready) => {
+          if (!ready) throw OPENING_FAILED;
+        })
+      : undefined,
     waits.lint ? loadLint(req.lintUrl) : undefined,
     waits.describe ? soon(loadDescribe(req.describeUrl), describeLeft) : undefined,
-    waits.siteKeeps ? waitForSite(loadSiteKeeps(req.siteKeepsUrl), req.siteKeepsWaitMs, onLateSite) : undefined,
+    waits.siteKeeps ? waitForReader(loadSiteKeeps(req.siteKeepsUrl), req.siteKeepsWaitMs, onLateSite) : undefined,
   ]);
 };
 
@@ -608,6 +612,7 @@ type Reply =
   | { seq: number; ok: false; error: string }
   | { seq: number; frames: DrawingFrame[] }
   | { seq: number; siteReady: true }
+  | { seq: number; openingFailed: true }
   /** What an earlier result of that request owed (`whole: null`), or why it does not come. */
   | { seq: number; facts: PlanFacts }
   | { seq: number; factsFailed: string };
@@ -665,7 +670,8 @@ if (typeof scope.WorkerGlobalScope === "function" && globalThis instanceof scope
     const { seq } = req;
     newest = seq;
     owed = undefined;
-    const fail = (err: unknown) => self.postMessage({ seq, ok: false, error: text(err) });
+    const fail = (err: unknown) =>
+      self.postMessage(err === OPENING_FAILED ? { seq, openingFailed: true } : { seq, ok: false, error: text(err) });
     const answer = () => {
       let result: CompileResult;
       try {
@@ -755,7 +761,8 @@ export function createCompileClient(
   {
     timeoutMs = WORKER_TIMEOUT_MS,
     filesFor,
-    openingUrlFor,
+    openingsReady,
+    onOpeningReady,
     siteKeepsFor,
     siteKeepsWaitMs = SITE_KEEPS_WAIT_MS,
     onSiteReady,
@@ -765,7 +772,8 @@ export function createCompileClient(
     timeoutMs?: number;
     filesFor?: FilesFor;
     /** Page-only dynamic import. Workers load its URL before running the job. */
-    openingUrlFor?: () => Promise<string>;
+    openingsReady?: typeof import("./site-keeps-page.js").openingsReady;
+    onOpeningReady?: (seq: number, source: string) => void;
     /**
      * Where the reader of `keep site …` loads from, for a source that writes one
      * (site-keeps-page.ts `siteKeepsUrlFor`): the client waits for it and attaches it to the request
@@ -792,8 +800,8 @@ export function createCompileClient(
   /** The request in the worker, and the one waiting for it to be free. */
   let inFlight: Pending | undefined;
   let queued: Pending | undefined;
-  /** The result last handed over, while its facts are owed. */
-  let owed: Owed | undefined;
+  /** A single worker request can be retried on the page without retiring the worker. */
+  let owed: (Owed & { page?: boolean }) | undefined;
   /** The watchdog on the request in the worker. */
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -840,7 +848,10 @@ export function createCompileClient(
       return;
     }
     land(p, result);
-    if (owed?.req === p.req) oweOnPage();
+    if (owed?.req === p.req) {
+      owed.page = true;
+      oweOnPage();
+    }
     // As the worker does: the drawing's box after the drawing, in a task of its own (card SR4c).
     const { req } = p;
     if (onFrames && req.frame && result.onPaper && result.errors.length === 0)
@@ -908,12 +919,19 @@ export function createCompileClient(
       if (!done || done.req.seq !== reply.seq) return;
       clearTimeout(timer);
       timer = undefined;
-      if (!reply.ok) {
-        fallBack(reply.error);
-        return;
+      if ("openingFailed" in reply) {
+        // Retry this request with the reader already on the page. Keep
+        // the worker alive for the next edit, which retries its own load.
+        inFlight = undefined;
+        onPage(done);
+      } else {
+        if (!reply.ok) {
+          fallBack(reply.error);
+          return;
+        }
+        inFlight = undefined;
+        land(done, reply.result);
       }
-      inFlight = undefined;
-      land(done, reply.result);
       const next = queued;
       queued = undefined;
       if (next) send(next);
@@ -942,10 +960,10 @@ export function createCompileClient(
     });
 
   function withOpenings(req: CompileRequest) {
-    const reader = openingUrlFor && openingsFor(req.source, req.files, openingUrlFor);
+    const reader = openingsReady?.(req.source, req.files);
     if (typeof reader === "string") req.openingUrl = reader;
     if (!reader || typeof reader === "string") return dispatch(req);
-    return soon(reader).then((url) => {
+    return waitForReader(reader, undefined, () => onOpeningReady?.(req.seq, req.source)).then((url) => {
       if (req.seq < latest) return null;
       if (!url) throw OPENING_FAILED;
       req.openingUrl = url;
@@ -975,12 +993,12 @@ export function createCompileClient(
       // The reader's is waited for no longer than `siteKeepsWaitMs`: the drawing is not held back.
       return Promise.all([
         files?.catch(() => undefined),
-        reader && waitForSite(reader, siteKeepsWaitMs, () => onSiteReady?.(req.seq)),
+        reader && waitForReader(reader, siteKeepsWaitMs, () => onSiteReady?.(req.seq)),
       ]).then(([loaded, url]) => attached(loaded, url));
     },
     describeFrom(url) {
       if (owed) owed.req.describeUrl = url;
-      if (broken) oweOnPage();
+      if (broken || owed?.page) oweOnPage();
       else worker?.postMessage({ describeFrom: url } satisfies Message);
     },
     where: () => (broken ? "page" : "worker"),

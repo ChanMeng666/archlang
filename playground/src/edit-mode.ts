@@ -21,7 +21,7 @@ import {
 // the editor's requests: the page fetches it with edit mode, before the editor's first request.
 import { lint, LINT_URL } from "./lint-core.js";
 // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
-import { worldFor } from "./lib-world.js";
+import { preparePlan, worldFor } from "./lib-world.js";
 import { isolateHistory } from "@codemirror/commands";
 import { forceLinting } from "@codemirror/lint";
 import { EditorView } from "@codemirror/view";
@@ -336,10 +336,20 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     });
     return { suggestions, incomplete };
   }
-  suggestBtn?.addEventListener("click", () => {
-    if (suggestPanel) renderSuggest(suggestPanel, suggestionsFor(currentSource()));
+  async function suggestionsReady(src: string) {
+    try {
+      await preparePlan(src);
+      return src === currentSource();
+    } catch (err) {
+      flash((err as Error).message);
+      return false;
+    }
+  }
+  suggestBtn?.addEventListener("click", async () => {
+    const src = currentSource();
+    if (suggestPanel && (await suggestionsReady(src))) renderSuggest(suggestPanel, suggestionsFor(src));
   });
-  suggestPanel?.addEventListener("click", (e) => {
+  suggestPanel?.addEventListener("click", async (e) => {
     const btn = (e.target as Element | null)?.closest<HTMLElement>(".sug-insert");
     const stmt = btn?.dataset.stmt;
     if (!stmt) return;
@@ -350,6 +360,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     // the insert is refused.
     const src = currentSource();
     const level = btn?.dataset.level === undefined ? undefined : Number(btn.dataset.level);
+    if (!(await suggestionsReady(src))) return;
     const result = suggestionsFor(src);
     const now = result.suggestions.find((s) => s.level === level && s.candidates.some((c) => c.insertText === stmt));
     const close = now?.insertAt ?? (level === undefined && now ? src.lastIndexOf("}") : -1);
@@ -362,7 +373,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     const next = `${src.slice(0, close)}  ${stmt}\n${src.slice(close)}`;
     loadSource(next, false);
     // The suggestions are the plan's, so they are drawn again for the plan the insert made.
-    if (suggestPanel) renderSuggest(suggestPanel, suggestionsFor(next));
+    if (suggestPanel && (await suggestionsReady(next))) renderSuggest(suggestPanel, suggestionsFor(next));
     flash(undoable("Statement inserted"));
   });
 
@@ -377,26 +388,54 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       return STARTER_INTENT;
     }
   };
-  intentSrc.value = briefFor(ctx.doc);
+  // Mount and replacement can both precede the worker. Keep the editor
+  // usable while loading and never apply a late brief to a newer document.
+  let needsBrief = true;
+  let checked = false;
+  let request = 0;
+  async function refreshIntent(src: string) {
+    const mine = ++request;
+    const ready = preparePlan(src);
+    if (ready) {
+      if (needsBrief) intentSrc.value = "";
+      if (checked) intentOutput.textContent = "Loading plan measurements…";
+      try {
+        await ready;
+      } catch (err) {
+        if (mine === request && src === currentSource()) intentOutput.textContent = (err as Error).message;
+        return;
+      }
+      if (mine !== request || src !== currentSource()) return;
+    }
+    if (needsBrief) {
+      intentSrc.value = briefFor(src);
+      needsBrief = false;
+    }
+    if (checked) renderIntent(intentOutput, src, intentSrc.value);
+    else intentOutput.textContent = "";
+  }
   intentSrc.addEventListener("input", () => {
     intentTouched = true;
+    needsBrief = false;
   });
-  const runIntent = () => renderIntent(intentOutput, currentSource(), intentSrc.value);
+  const runIntent = () => {
+    checked = true;
+    void refreshIntent(currentSource());
+  };
   intentRunBtn.addEventListener("click", runIntent);
   document.getElementById("intentFromPlan")?.addEventListener("click", () => {
-    intentSrc.value = briefFor(currentSource());
     intentTouched = false;
+    needsBrief = true;
     runIntent();
   });
   /** A plan replaced: an untouched brief follows it. */
   const followPlan = (src: string) => {
-    if (intentTouched) return;
-    intentSrc.value = briefFor(src);
-    if (intentOutput.innerHTML) renderIntent(intentOutput, src, intentSrc.value);
+    needsBrief = !intentTouched;
+    if (needsBrief || checked) void refreshIntent(src);
   };
-  // Check once when the Checks tab is first opened, so the Intent section is never empty.
+  followPlan(currentSource());
   document.getElementById("tab-checks")?.addEventListener("click", () => {
-    if (!intentOutput.innerHTML) runIntent();
+    if (!checked) runIntent();
   });
 
   // Diagnostics drill-down — click a row (or press Enter on its message) to jump to its source span and
@@ -628,7 +667,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       if (count === 0) forceLinting(view);
       // Keep an already-run intent verdict live as the source changes (but don't run it
       // unprompted — an untouched Intent tab stays empty until you ask).
-      if (intentOutput.innerHTML) renderIntent(intentOutput, source, intentSrc.value);
+      if (checked || needsBrief) void refreshIntent(source);
     },
     compileFailed() {
       clearTimeout(drawerTimer); // an earlier compile's list, still to open, is not this text's
