@@ -209,6 +209,27 @@ export function openingProbes(host: WallSegment, at: Point, tol: number | "beyon
   return wallFaceProbes(host, at, faceProbe({ host, at }, tol).dist);
 }
 
+/**
+ * Read the floor on both sides together. Only a tie at the thick wall's
+ * faces calls for the original distance. A room index plus one can stand
+ * in for true so the schedule retains declaration order. This determines
+ * direction only, never a connection across a gap.
+ */
+export function openingSides<T>(
+  host: WallSegment,
+  at: Point,
+  floor: (p: Point, exact: boolean) => T,
+  tol = DEFAULT_TOL,
+) {
+  const thick = !!thickHost({ host, at }, tol);
+  const read = (distance: number | "beyond") => {
+    const { n, plus, minus } = openingProbes(host, at, distance);
+    return { n, plus: floor(plus, thick), minus: floor(minus, thick) };
+  };
+  const near = read(tol);
+  return thick && !!near.plus === !!near.minus ? read("beyond") : near;
+}
+
 /** A room's 7.5 degree chords can miss a probe only 1 mm past a curved face. */
 export function faceArc(arc: Arc, at: Point, from: number, to: number, side: "minus" | "plus", dist: number): Arc {
   const span = subArc(arc, arcStation(arc, at, from), arcStation(arc, at, to));

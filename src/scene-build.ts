@@ -127,6 +127,7 @@ import type { CirculationWalks } from "./overlays/circulation.js";
 import type { Captions } from "./describe/caption.js";
 import type { RoomBox } from "./analyze.js";
 import { pointInRoomBox, roomBox } from "./analyze.js";
+import { onFace } from "./analyze/connectors.js";
 import { type StampContext, stampNeedsBasis } from "./room-stamp.js";
 import { storeyStampAreas } from "./analyze/stamp-areas.js";
 import { withNetAreaBudget } from "./analyze/net-area-memo.js";
@@ -1415,13 +1416,13 @@ export function drawScene(
   // so the floor runs continuously through each passage and only the capped jambs are
   // drawn. `RenderCtx.openingsVoided` stays, and stays true, because the interface is
   // append-only and a hand-built `RenderCtx` must keep its safe opaque default.
-  // `floorAt` reads each room's own ring (`pointInRoomBox`), as `thicknessSide` does.
+  // A near probe can lie between the chords and the true curved floor.
   // A `void` (a stair well, a double-height space) counts too: it has no floor on THIS
   // storey, but it is inside the building, so a window onto one does not look outside.
   const floorBoxes = ir.elements
     .filter((el): el is RRoom | RVoid => el.kind === "room" || el.kind === "void")
     .map(roomBox);
-  const floorAt = (p: Point): boolean => floorBoxes.some((r) => pointInRoomBox(p, r));
+  const floorAt = (p: Point, exact = false): boolean => floorBoxes.some((r) => onFace(p, r, exact));
   const drawnRooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
   // Scheduled stamps reuse the table figures. Only additional stamp work uses the building-wide total.
   const rooms = plan.elements.filter((e): e is RRoom => e.kind === "room");

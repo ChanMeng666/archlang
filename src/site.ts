@@ -30,9 +30,9 @@
 import type { CompassWord, Hemisphere, SiteNode } from "./ast.js";
 import type { Point } from "./ast.js";
 import type { BBox, RoomBox } from "./analyze.js";
-import { pointInRoomBox, pointOnRoomEdge } from "./analyze.js";
+import { pointOnRoomEdge } from "./analyze.js";
 import { openingFacePoint } from "./analyze/connector-facts.js";
-import { openingProbes } from "./analyze/connectors.js";
+import { onFace, openingSides } from "./analyze/connectors.js";
 import type { RWindow } from "./ir.js";
 import { LETTERS_CW, toCompass as d4ToCompass } from "./algebra/d4.js";
 import { actOnLetter, D4_HALF_TURN } from "./algebra/d4-letters.js";
@@ -184,7 +184,7 @@ export function openingFacing(
  * - **Without a rectangular host room** — either none was found, or the host is a POLYGON
  *   or CIRCLE room, whose bounding box would answer for an edge the window is not on —
  *   the outward side is found by **probing the window's own wall**: sample past each
- *   face of the host segment with `openingProbes` and take the side no room occupies. That
+ *   face of the host segment with `openingSides` and take the side no room occupies. That
  *   is exact at any wall angle (the probe walks the segment's own tangent, so an `arc`
  *   wall is probed along its true normal, not its chord's) and it is the only rule that
  *   is correct for a COURTYARD, where the plan's centre lies outside the building.
@@ -214,12 +214,17 @@ export function windowFacingPage(
     return dLeft <= dRight ? "W" : "E";
   }
   if (host) {
-    const { n, plus, minus } = openingProbes(host, at, tol);
-    const onPlus = anyRoomAt(plus, rooms);
-    const onMinus = anyRoomAt(minus, rooms);
-    if (onPlus !== onMinus) {
-      // Outward is the side with no floor on it.
-      const s = onPlus ? -1 : 1;
+    const { n, plus, minus } = openingSides(
+      host,
+      at,
+      (p, exact) => {
+        for (const b of rooms.values()) if (onFace(p, b, exact)) return true;
+        return false;
+      },
+      tol,
+    );
+    if (plus !== minus) {
+      const s = plus ? -1 : 1;
       return normalFacing(s * n.x, s * n.y);
     }
   }
@@ -228,12 +233,6 @@ export function windowFacingPage(
     : Math.abs(at.y - planCenter.y) >= Math.abs(at.x - planCenter.x);
   if (horizontal) return at.y <= planCenter.y ? "N" : "S";
   return at.x <= planCenter.x ? "W" : "E";
-}
-
-/** Does any room's floor contain `p`? Poly-aware via `pointInRoomBox`. */
-function anyRoomAt(p: Point, rooms: ReadonlyMap<string, RoomBox>): boolean {
-  for (const b of rooms.values()) if (pointInRoomBox(p, b)) return true;
-  return false;
 }
 
 /**

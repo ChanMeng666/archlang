@@ -14,7 +14,7 @@
  *
  * **A tag's position comes from the opening's shape and its host wall** — never a bounding
  * box or a centroid. Each side of the wall is probed just past its face
- * (`openingProbes`) and asked whether it is floor (the room/void rings, `pointInRoomBox`):
+ * (`openingSides`) and asked whether it is floor (the room/void boundaries, `onFace`):
  *
  * - A **window** tag's first place is centred on the window, just off the face that HAS floor
  *   — inside the building, clear of the `dims auto` chains (every chain is outside) and of the
@@ -63,8 +63,8 @@ import type { RenderSizes, SceneNode } from "./scene.js";
 import type { Theme } from "./theme.js";
 import type { Bounds, WallSegment } from "./geometry.js";
 import { add, distPointToWallSegment, doorSwing, mul, normal, segmentDirAt, segmentsOfWall, sub } from "./geometry.js";
-import { connectorConnection, EXTERIOR_NODE, openingProbes } from "./analyze/connectors.js";
-import { DEFAULT_TOL, pointInRoomBox, type RoomBox, roomBox } from "./analyze/rooms.js";
+import { connectorConnection, EXTERIOR_NODE, onFace, openingSides } from "./analyze/connectors.js";
+import { DEFAULT_TOL, type RoomBox, roomBox } from "./analyze/rooms.js";
 import { textWidth } from "./text-metrics.js";
 import { primBBox } from "./label-placement.js";
 import { BARN_LAP } from "./elements/door-panels.js";
@@ -142,10 +142,9 @@ function floorBoxes(elements: readonly ResolvedElement[]): RoomBox[] {
   return elements.filter((e): e is RRoom | RVoid => e.kind === "room" || e.kind === "void").map(roomBox);
 }
 
-/** Index of the first floor ring holding `p`, or -1 when `p` is on no floor. */
-function floorIndex(p: Point, boxes: readonly RoomBox[]): number {
-  for (let i = 0; i < boxes.length; i++) if (pointInRoomBox(p, boxes[i]!)) return i;
-  return -1;
+/** One-based floor order, with zero for no floor. */
+function tagSides(host: WallSegment, at: Point, boxes: readonly RoomBox[]) {
+  return openingSides(host, at, (p, exact) => boxes.findIndex((b) => onFace(p, b, exact)) + 1);
 }
 
 /** The rooms a ROOM(S) cell is probed against, and how it names the spaces an opening joins. */
@@ -547,14 +546,12 @@ function tagCandidates(o: RDoor | RWindow, boxes: readonly RoomBox[], ext: (u: P
   const dir = segmentDirAt(seg, o.at);
   const n = normal(dir);
   const h = seg.thickness / 2;
-  const { plus, minus } = openingProbes(seg, o.at);
-  const fPlus = floorIndex(plus, boxes);
-  const fMinus = floorIndex(minus, boxes);
+  const { plus: fPlus, minus: fMinus } = tagSides(seg, o.at, boxes);
   // Sides as signs of `n`. The floor side: the one with floor, or — floor on both — the one
   // whose room comes first in element order (a fact `place` carries unchanged); `-n` when
   // neither has floor or both are the same room.
-  const hasFloor = (s: 1 | -1): boolean => (s > 0 ? fPlus : fMinus) >= 0;
-  const floorSide: 1 | -1 = fPlus >= 0 && (fMinus < 0 || fPlus < fMinus) ? 1 : -1;
+  const hasFloor = (s: 1 | -1): boolean => (s > 0 ? fPlus : fMinus) > 0;
+  const floorSide: 1 | -1 = fPlus && (!fMinus || fPlus < fMinus) ? 1 : -1;
   // `ring` 1 stands one more tag-depth off the face: the second row a tag tries, on the
   // face it prefers only, after every first-row place is taken.
   const standOff = (s: 1 | -1, ring = 0): Point => {
@@ -683,10 +680,8 @@ export function openingTagFrames(
     const o = e as RDoor | RWindow | ROpening;
     let floorSide: 1 | -1 | 0 = 0;
     if (o.kind === "window" && o.host) {
-      const { plus, minus } = openingProbes(o.host, o.at);
-      const p = floorIndex(plus, boxes) >= 0;
-      const m = floorIndex(minus, boxes) >= 0;
-      floorSide = p === m ? 0 : p ? 1 : -1;
+      const { plus, minus } = tagSides(o.host, o.at, boxes);
+      floorSide = !!plus === !!minus ? 0 : plus ? 1 : -1;
     }
     const z = openingObstacle(o, floorSide, gap);
     if (z) grid.add(z);

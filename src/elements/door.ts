@@ -8,8 +8,8 @@
  *  build of each fix free; the hinge-flipped text is never charged.
  */
 
-import { openingProbes } from "../analyze/connectors.js";
-import { DEFAULT_TOL } from "../analyze/rooms.js";
+import { onFace, openingProbes, openingSides } from "../analyze/connectors.js";
+import { DEFAULT_TOL, pointOnRoomEdge, roomBox } from "../analyze/rooms.js";
 import { charge } from "../analyze/ring-charge.js";
 import { translated } from "../algebra/coordinates.js";
 import { doorwayJambs, readDoorwayWidth } from "./curved-jambs.js";
@@ -23,10 +23,9 @@ import type { RDoor, RRoom } from "../ir.js";
 import type { Value } from "../expr.js";
 import type { DoorSwing, WallSegment } from "../geometry.js";
 import { cadTurnOf, doorLeafPen, weightWidth } from "../scene.js";
-import { add, doorLeaves, mul, normal, segmentDirAt, sub, tangentDoorLeaves, unit, onWallReach } from "../geometry.js";
+import { add, doorLeaves, mul, normal, segmentDirAt, sub, tangentDoorLeaves, onWallReach } from "../geometry.js";
 import { settledPoint, standingPoint } from "../geometry/band.js";
-import { pointInPolygon, pointOnPolygonEdge } from "../geometry/polygon.js";
-import { roomRing } from "../geometry/room-ring.js";
+import { pointInPolygon } from "../geometry/polygon.js";
 import type { DoorClauseName, DoorKind, DoorSwingDir } from "../grammar/tokens.js";
 import type { DoorSwingBuilding } from "../grammar/tokens.js";
 import {
@@ -105,7 +104,7 @@ function enumDefault<T extends string>(
  *   perimeter. A rectangle's perimeter is its four sides; a `polygon`/`circle` room's
  *   is its ring ({@link RRoom.poly}, which a circle also carries).
  * - **Which side is the room on?** On an arc or for a room with a ring, use
- *   {@link openingProbes} along the normal at the door. A rectangle can also
+ *   {@link openingSides} along the normal at the door. A rectangle can also
  *   use its centre when both probes agree. Straight rectangles keep the centre test.
  */
 function swingInto(
@@ -128,36 +127,17 @@ function swingInto(
   };
   const room = rooms.find((r) => r.id === roomId);
   if (!room || !host || room._unplaced) return notAdjacent();
-  // The room borders the wall if the door position sits on the room's perimeter.
-  const tol = onWallReach(host.thickness);
+  const box = roomBox(room);
+  if (!pointOnRoomEdge(at, box, onWallReach(host.thickness))) return notAdjacent();
   if (room.poly || host.arc) {
-    const ring = roomRing(room);
-    if (!pointOnPolygonEdge(at, ring, tol)) return notAdjacent();
-    // Clear the wall without skipping a shallow floor. The normal is the
-    // TANGENT's (the one `doorSwing` sweeps the leaf toward), not the chord's: on a major
-    // arc the two point to opposite faces, and `in` must mean the side the leaf is drawn on.
-    const { n, plus, minus } = openingProbes(host, at);
-    const inPos = pointInPolygon(plus.x, plus.y, ring);
-    const inNeg = pointInPolygon(minus.x, minus.y, ring);
-    if (inPos !== inNeg) return inPos ? "in" : "out";
+    const { plus, minus } = openingSides(host, at, (p, exact) => onFace(p, box, exact));
+    if (plus !== minus) return plus ? "in" : "out";
     if (room.poly) return notAdjacent();
-    // The adjacency tolerance reaches farther than either probe. On a
-    // rectangle the centre breaks the tie along the same local normal.
-    const side = (room.at.x + room.size.w / 2 - at.x) * n.x + (room.at.y + room.size.h / 2 - at.y) * n.y;
-    if (side === 0) return notAdjacent();
-    return side > 0 ? "in" : "out";
   }
-  // A rectangle on a straight host keeps the original perimeter and centre tests.
-  const n = normal(unit(sub(host.b, host.a)));
-  const { x, y } = room.at;
-  const x1 = x + room.size.w;
-  const y1 = y + room.size.h;
-  const onVert = (ex: number) => Math.abs(at.x - ex) <= tol && at.y >= y - tol && at.y <= y1 + tol;
-  const onHoriz = (ey: number) => Math.abs(at.y - ey) <= tol && at.x >= x - tol && at.x <= x1 + tol;
-  if (!(onVert(x) || onVert(x1) || onHoriz(y) || onHoriz(y1))) return notAdjacent();
-  const cx = x + room.size.w / 2;
-  const cy = y + room.size.h / 2;
-  const dot = (cx - at.x) * n.x + (cy - at.y) * n.y;
+  // A rectangle can break a tie with its centre. Use the tangent's
+  // normal here too, since a major arc can face away from its chord.
+  const n = normal(segmentDirAt(host, at));
+  const dot = (box.x + box.w / 2 - at.x) * n.x + (box.y + box.h / 2 - at.y) * n.y;
   if (dot === 0) return notAdjacent();
   return dot > 0 ? "in" : "out";
 }

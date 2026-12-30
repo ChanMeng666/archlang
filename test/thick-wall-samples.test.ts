@@ -1,5 +1,6 @@
 /** The same shallow floor controls the swing, window, tag and connector advice (RM9.787). */
 import { expect, it } from "vitest";
+import { roomBox } from "../src/analyze/rooms.js";
 import { windowFacingPage } from "../src/site.js";
 import { compile, describe, lint, resolvePlan } from "../src/index.js";
 
@@ -104,4 +105,60 @@ level 1 {
   const levels = describe(src).levels!;
   expect(levels.map((level) => level.windows.map((w) => w.room))).toEqual([["east.a", "west.a"], ["up.a"]]);
   expect(lint(src).map((d) => d.code)).not.toContain("W_BEDROOM_NO_WINDOW");
+});
+
+it.each([23, 52])("reads the true arc at %i percent between floor vertices", (at) => {
+  for (const shape of [
+    "circle at (3000,3000) radius 2640",
+    // Neither the 7.5 degree chord nor the full-thickness point reaches this strip.
+    "polygon (5640,3000) arc (360,3000) radius 2640 (600,3000) arc (5400,3000) radius 2400 cw",
+  ]) {
+    const src = (item: string) => `plan "Drum" {
+  wall id=w exterior thickness 720 { (6000,3000) arc (0,3000) radius 3000 }
+  room id=r ${shape} uses living
+  ${item}
+}`;
+    const win = src(`window on w at ${at}% width 800`);
+    const c = compile(win);
+    expect(c.errors).toEqual([]);
+    // Outside radius = 3000 + 360 + 0.2 * 720.
+    expect(c.svg).toContain("A 3504 3504");
+    const elements = resolvePlan(win).ir!.elements;
+    const r = elements.find((e) => e.kind === "room")!;
+    const w = elements.find((e) => e.kind === "window")!;
+    const boxes = new Map([[r.id, roomBox(r)]]);
+    expect(windowFacingPage(w.at, null, w.host, { x: 9000, y: -3000 }, boxes)).toBe(at === 23 ? "E" : "N");
+    const reversed = win
+      .replace("wall id=w", "schedule openings\nwall id=w")
+      .replace("(6000,3000) arc (0,3000) radius 3000", "(0,3000) arc (6000,3000) radius 3000 cw")
+      .replace(`at ${at}%`, `at ${100 - at}%`);
+    const tagged = compile(reversed);
+    expect(tagged.errors).toEqual([]);
+    const tag = tagged.svg.match(/<text x="([^"]+)" y="([^"]+)"[^>]*>W01<\/text>/)!;
+    expect(Math.hypot(Number(tag[1]) - 3000, Number(tag[2]) - 3000)).toBeLessThan(2640);
+    const door = src(`door on w at ${at}% width 900 swing into r`);
+    const res = resolvePlan(door);
+    expect(res.diagnostics).toEqual([]);
+    expect(res.ir!.elements.find((e) => e.kind === "door")).toMatchObject({ swing: "out" });
+  }
+});
+
+it("looks beyond a 10 mm gap for a sill, tag, page normal and named swing", () => {
+  const across = (item: string) =>
+    plan(item).replace("at (0,500) size 6000x350", "polygon (0,510) (6000,510) (6000,3510) (0,3510)");
+  const src = across("schedule openings\nwindow on w at 3000 width 1200");
+  const c = compile(src);
+  expect(c.errors).toEqual([]);
+  expect(c.svg).toContain('points="2200,-500 2200,-700 3800,-700 3800,-500"');
+  expect(c.svg).toMatch(/<text x="3000" y="644"[^>]*>W01<\/text>/);
+  // Looking farther for direction must never close a real gap.
+  expect(describe(src).windows[0]!.room).toBeNull();
+  const elements = resolvePlan(src).ir!.elements;
+  const r = elements.find((e) => e.kind === "room")!;
+  const w = elements.find((e) => e.kind === "window")!;
+  const boxes = new Map([[r.id, roomBox(r)]]);
+  expect(windowFacingPage(w.at, null, w.host, { x: 3000, y: -3000 }, boxes)).toBe("N");
+  const res = resolvePlan(across("door on w at 3000 width 900 swing into a"));
+  expect(res.diagnostics).toEqual([]);
+  expect(res.ir!.elements.find((e) => e.kind === "door")).toMatchObject({ swing: "in" });
 });

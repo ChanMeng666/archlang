@@ -17,7 +17,7 @@ import type { Diagnostic } from "../diagnostics.js";
 import type { RenderSizes } from "../scene.js";
 import type { Theme } from "../theme.js";
 import { add, length, mul, normal, offCurve, segmentDirAt, sub } from "../geometry.js";
-import { openingProbes } from "../analyze/connectors.js";
+import { openingSides } from "../analyze/connectors.js";
 import type { WallSegment } from "../geometry.js";
 import { standingPoint } from "../geometry/band.js";
 import {
@@ -214,13 +214,11 @@ function exteriorNormal(
   seg: WallSegment,
   at: Point,
   n: Point,
-  floorAt: ((p: Point) => boolean) | undefined,
+  floorAt: ((p: Point, exact: boolean) => boolean) | undefined,
 ): Point | null {
   if (!floorAt) return null;
-  const { plus, minus } = openingProbes(seg, at);
-  const onPlus = floorAt(plus);
-  if (onPlus === floorAt(minus)) return null;
-  return onPlus ? mul(n, -1) : n;
+  const { plus, minus } = openingSides(seg, at, floorAt);
+  return plus === minus ? null : plus ? mul(n, -1) : n;
 }
 
 /**
