@@ -1023,8 +1023,7 @@ ArchLang compiles declarative \`.arch\` files to floor plans deterministically. 
 1. **Units are millimetres.** A 4-metre wall is \`4000\`, not \`4\`. Suffixes fold to mm: \`3.5m\`=3500, \`40cm\`=400, \`20mm\`=20, \`12ft6in\`=3810, \`1in\`=25 (25.4 rounded half away from 0).
 2. **Top-left origin, +x right, +y DOWN** (SVG).
 3. **Coordinates are \`(x, y)\` tuples; sizes are \`WxH\`** or \`<expr> x <expr>\` with spaces.
-4. **Doors and windows must lie ON a wall segment** (on its centerline), or
-   \`W_DOOR_OFF_WALL\` / \`W_WINDOW_OFF_WALL\`.
+4. \`W_DOOR_OFF_WALL\`/\`W_WINDOW_OFF_WALL\`: no matching wall or nearest matching segment > t/2+max(t,1) mm away (t=thickness). Skipped with no walls.
 5. **String interpolation is \`"{expr}"\`** inside double quotes.
 6. **\`id=\` goes right after the element keyword, or after the kind word of ${ID_AFTER_KIND_STATEMENTS.map((k) => `\`${k}\``).join(", ")}**. Ids are unique; omit \`id=\` (auto-generated) unless you reference the thing.
 7. **\`let\`/\`for\`/\`if\`/functions are pure** and evaluate during compile.

@@ -2092,4 +2092,17 @@ describe("reference examples and their boundaries", () => {
       expect(errorsOf(src(`${kind} on r1.top at center`))).toEqual([]);
     }
   });
+
+  it("gives the off-wall check's reach and skips a storey with no walls", () => {
+    const codes = (y: number, wall = "wall exterior thickness 200 { (0,0) (4000,0) }") =>
+      compile(plan(`${wall} door at (1000,${y}) width 900 window at (3000,${y}) width 900`)).diagnostics.map(
+        (d) => d.code,
+      );
+    expect(codes(300)).toEqual([]);
+    expect(codes(301)).toEqual(["W_DOOR_OFF_WALL", "W_WINDOW_OFF_WALL"]);
+    expect(codes(301, ROOM)).toEqual([]);
+    const rule = specText().split("\n4. ")[1]!.split("\n5. ")[0]!;
+    expect(rule).toContain("max(t,1)");
+    expect(rule).toContain("no walls");
+  });
 });
