@@ -195,7 +195,8 @@ it.each(samples)("checks inserted sheet, furniture and suggestion text ($tiny)",
   const closed = plan(binding, table, room, shell);
   const offer = suggestTopology(closed).find((s) => s.code === "W_NO_ENTRANCE")!;
   expect(lint(closed).map((d) => d.code)).toContain(offer.code);
-  const pasted = closed.replace("}", offer.candidates[0]!.insertText + "\n}");
+  const closingBrace = closed.lastIndexOf("}");
+  const pasted = closed.slice(0, closingBrace) + offer.candidates[0]!.insertText + "\n" + closed.slice(closingBrace);
   check(closed, pasted, plan(binding, table, room, shell, "door on exterior at 37.5% width 900"), "f");
   expect(lint(pasted).map((d) => d.code)).not.toContain(offer.code);
 });
