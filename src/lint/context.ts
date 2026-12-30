@@ -70,6 +70,8 @@ export interface BuildingContext {
    * Empty when the storey is grounded (it has its own entrance) or is not reached at all.
    */
   arrivalRooms: readonly string[];
+  /** Only direct arrivals are known because checking transfers ran out of steps on this storey. */
+  arrivalsIncomplete?: boolean;
   /**
    * Every room on THIS storey a shaft lands a person in, the trip back from a storey reached only
    * through this one included (`VerticalReach.arrivalRooms`, unfiltered): {@link arrivalRooms} and the

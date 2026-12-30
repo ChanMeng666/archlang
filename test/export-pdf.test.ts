@@ -82,7 +82,7 @@ import { pointInPolygon } from "../src/geometry/polygon.js";
 import { FLOOR_TINT_MATERIAL, roomFloorFill } from "../src/elements/room.js";
 import { groundMaterial, groundTintUnder } from "../src/elements/outdoor.js";
 import { isGroundSurfacePattern } from "../src/export/ground-pattern.js";
-import { tintUnderPattern } from "../src/sheet-tables.js";
+import { tintUnderPattern } from "../src/sheet-table-nodes.js";
 import { DEFAULT_THEME, mergeTheme, THEMES, type Theme } from "../src/theme.js";
 import { examples } from "./helpers/corpus.js";
 import { curveDimCases } from "./tables/curve-dims.js";

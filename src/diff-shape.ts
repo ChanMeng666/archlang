@@ -9,6 +9,14 @@ type Pt = { x: number; y: number };
 /** A bbox edge may drift by this much (mm) before it counts as resized. */
 export const EDGE_EPS_MM = 10;
 
+export const sameCoordinate = (a: number, b: number): boolean => Math.abs(b - a) < 1e-6;
+
+/** In a pair of simple rings the lowest vertex can change on a near-tie. Locate
+ *  the other ring's start by its two coordinates, without binning either one. */
+export function matchingVertex(ring: readonly Pt[], p: Pt): number {
+  return ring.findIndex((q) => sameCoordinate(p.x, q.x) && sameCoordinate(p.y, q.y));
+}
+
 /** The translation that carries `a`'s points onto `b`'s, vertex for vertex within the edge
  *  noise floor, or null when no single one does (another shape, or another vertex count).
  *  Read off the vertices themselves, never a bounding box or a centroid. */
@@ -34,15 +42,15 @@ function lowestVertex(r: readonly Pt[]): number {
 }
 
 /** `r` read from vertex `k`, forwards, or backwards (the other winding). */
-function startAt(r: readonly Pt[], k: number, reverse: boolean): Pt[] {
+function startAt<T extends Pt>(r: readonly T[], k: number, reverse: boolean): T[] {
   const n = r.length;
-  const out: Pt[] = [];
+  const out: T[] = [];
   for (let i = 0; i < n; i++) out.push(r[(k + (reverse ? n - i : i)) % n]!);
   return out;
 }
 
 /** {@link translationOf} for a closed ring, also when it is written from another vertex or in
- *  the other direction: tried as written (both windings), then with both rings read from their
+ *  the other direction: tried as written, from a shared point, then with both rings read from their
  *  lowest vertex (both windings). The offset is vertex 0's (of the order that matched). Still
  *  the shape's own vertices, never a bbox or a centroid. Linear in the vertex count. */
 export function ringTranslationOf(a: readonly Pt[], b: readonly Pt[]): { dx: number; dy: number } | null {
@@ -51,6 +59,11 @@ export function ringTranslationOf(a: readonly Pt[], b: readonly Pt[]): { dx: num
   // flip between two near-tied vertices, so the canonical start is only the fallback.
   const written = translationOf(a, b) ?? translationOf(a, startAt(b, 0, true));
   if (written) return written;
+  const sameStart = matchingVertex(b, a[0]!);
+  if (sameStart > 0) {
+    const aligned = translationOf(a, startAt(b, sameStart, false)) ?? translationOf(a, startAt(b, sameStart, true));
+    if (aligned) return aligned;
+  }
   const ca = startAt(a, lowestVertex(a), false);
   const kb = lowestVertex(b);
   return translationOf(ca, startAt(b, kb, false)) ?? translationOf(ca, startAt(b, kb, true));
@@ -90,29 +103,9 @@ export function plainRing(r: readonly Pt[], arcs: readonly ArcLike[]): Pt[] {
   return withoutCollinear(withoutRepeats(r), ends);
 }
 
-/** A ring as every rewriting of it reads: no repeated vertex, no point on a straight edge, from its
- *  lowest vertex, in one winding (that of its vertices' polygon). Two rings of the same floor in the
- *  same place give the same vertices exactly. An end of a curved edge (`arcs`) stays. Linear. */
-export function canonicalRing(r: readonly Pt[], arcs: readonly ArcLike[] = []): Pt[] {
-  const plain = plainRing(r, arcs);
-  let twice = 0;
-  for (let i = 0; i < plain.length; i++) {
-    const [p, q] = [plain[i]!, plain[(i + 1) % plain.length]!];
-    twice += p.x * q.y - q.x * p.y;
-  }
-  return startAt(plain, lowestVertex(plain), twice < 0);
-}
-
-/** The curved edges of a ring as every rewriting of it reads: each from its lower end, the sweep turned
- *  with it, in one order. Exact, as {@link canonicalRing}. n log n in the curved edges. */
-export function canonicalArcs(arcs: readonly (ArcLike & { center?: Pt })[]): string[] {
-  return arcs
-    .map((a) => {
-      const turned = a.from.x > a.to.x || (a.from.x === a.to.x && a.from.y > a.to.y);
-      const [p, q] = turned ? [a.to, a.from] : [a.from, a.to];
-      return JSON.stringify([p.x, p.y, q.x, q.y, a.center?.x, a.center?.y, a.r, turned ? -a.sweep : a.sweep]);
-    })
-    .sort();
+/** Rotate a fingerprint without detaching the outgoing edge stored on each vertex. */
+export function fromLowest<T extends Pt>(ring: readonly T[]): T[] {
+  return startAt(ring, lowestVertex(ring), false);
 }
 
 /** The most curved edges one edge is compared with in {@link sameArcs}. A count. */

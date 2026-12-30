@@ -68,7 +68,7 @@ import { isPluginElement } from "../ir/side-tables.js";
 import { instancePlacesOf } from "../ir/side-table-reads.js";
 import { lex, type Token } from "../lexer.js";
 import { splitDatum } from "../room-datums.js";
-import { listSteps, reserveRoofHosts, type StatementIndex } from "./depends.js";
+import { listSteps, reserveRoofHosts, type StatementIndex, walkComponents } from "./depends.js";
 import { walkExprs } from "./statement-names.js";
 
 /** How a position was written (the module header says what each means). */
@@ -495,22 +495,19 @@ export function indexProvenance(plan: PlanNode, statements: StatementIndex, sour
   };
   /** The names each component is bound by, the plan's own first. */
   const namesOf = new Map<ComponentDef, Set<string>>();
-  const comps = (m: ReadonlyMap<string, ComponentDef> | undefined): void => {
-    for (const [name, c] of m ?? []) {
-      const held = namesOf.get(c);
-      if (held) {
-        held.add(name);
-        continue;
-      }
-      const names = new Set([name]);
-      namesOf.set(c, names);
-      if (cost > MAX_EVAL_STEPS) return;
-      go(c.body, c.file, NO_LOOPS, names, false, 0);
-      comps(c.scope);
-    }
-  };
   go(plan.body, undefined, NO_LOOPS, NO_NAMES, true, 0);
-  comps(plan.components);
+  walkComponents(plan.components, (c, name) => {
+    const held = namesOf.get(c);
+    if (held) {
+      held.add(name);
+      return false;
+    }
+    const names = new Set([name]);
+    namesOf.set(c, names);
+    if (cost > MAX_EVAL_STEPS) return "leave";
+    go(c.body, c.file, NO_LOOPS, names, false, 0);
+    return true;
+  });
   const over = cost > MAX_EVAL_STEPS;
 
   const memo = new Map<Site, Written>();

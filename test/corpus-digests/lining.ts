@@ -48,7 +48,8 @@ export const LINING = digestTable("LINING", [
 
   // RM9.299: dryer, fridge redrawn (was 99b22d07); RM9.299: the bicycle redrawn (was a8fffe66)
   // RM9.667: round deducted stamps once (was f3b6080d).
-  ["0c5e5c66d93cd26de2961fc873c9e881c287004bdcbde4958618415e5273db7b", "examples/garden-house.arch"],
+  // RM9.735: pool fence over lawn (was 0c5e5c66).
+  ["720078601a4e72f23854a942286eaf65e519ed0d0c3d2a113477d2135594ce77", "examples/garden-house.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8952df03). RM9.438: example source edited (was bbb8682a); RM9.299: fridge redrawn (was a9d0f332)
   ["39f7f3563a8651f51044f3379d8bd2e362b77e139f39c8c0481048124eef11e8", "examples/garden-loft.arch"],

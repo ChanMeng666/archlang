@@ -336,7 +336,7 @@ suite("retaining: the printer and Plan JSON", () => {
  * The drawing is therefore compared on a pinned sheet (`paper A3 landscape`, `scale 1:100`, so every
  * size is the ordinary one) with a lawn laid 1 m round the marked drawing's own extent on every
  * storey, which fixes that extent for both sources. Then the blanked SVG is the marked one, line for
- * line and byte for byte, less the band's two elements per edge (and the planting group they alone
+ * line and byte for byte, less the band's two elements per edge (and any planting groups they alone
  * open); the `<defs>` line less the `soil` pattern and the band's own knock-out masks is the blanked
  * one byte for byte, every other pattern and mask included. The one renaming allowed is the masks' id
  * hash: an id is an FNV-1a hash of every mask's content (`knockoutMasks`, `src/backends/svg.ts`), so a
@@ -419,13 +419,19 @@ suite("retaining: an annotation and its band only (design § 5, law 3)", () => {
     const masks = new Set(
       lines.filter(isFill).flatMap((l) => [...l.matchAll(/mask="url\(#([^)]+)\)"/g)].map((m) => m[1]!)),
     );
+    // A band over paving can open a second planting group. Verify every
+    // part before removing groups whose entire contents are band pairs.
+    const planting = new Set<string>();
+    for (const [i, line] of lines.entries()) {
+      if (!line.endsWith(' inkscape:label="L-PLNT">')) continue;
+      const id = planting.size === 0 ? "L-PLNT" : `L-PLNT-${planting.size + 1}`;
+      expect(line).toBe(`<g id="${id}" inkscape:groupmode="layer" inkscape:label="L-PLNT">`);
+      expect(lines[i + 1]).not.toBe("</g>");
+      planting.add(line);
+    }
     const kept = lines.filter((l) => !isOutline(l) && !isFill(l));
     const rest = kept
-      .filter(
-        (l, i) =>
-          !(l.startsWith('<g id="L-PLNT"') && kept[i + 1] === "</g>") &&
-          !(l === "</g>" && kept[i - 1]?.startsWith('<g id="L-PLNT"')),
-      )
+      .filter((l, i) => !(planting.has(l) && kept[i + 1] === "</g>") && !(l === "</g>" && planting.has(kept[i - 1]!)))
       .map((l) =>
         l.startsWith("<defs>")
           ? `<defs>${defsParts(l)

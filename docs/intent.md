@@ -308,7 +308,9 @@ fewer satisfied checks than 1.82.0, as it does here when the two `wc` entries co
 Under **policy B**, an exact room count passes. The plan may have up to one extra room per
 storey if it has that many circulation rooms beyond those named in the brief. A hall, landing
 or corridor counts as circulation. So does a room with `uses kitchen hall`, since the
-`hall` tag alone qualifies. An extra bedroom in a plan with only the requested hall still fails.
+`hall` tag alone qualifies. The checker adds up the minimum counts for circulation concepts
+in `roomsInclude` before matching rooms. Asking for a `landing` counts toward that minimum.
+Asking for a `kitchen` does not, even if the kitchen also serves as a hall.
 
 The checker reads independent measures and the room count before matching.
 If matching runs out of steps, the checks that need an assignment are

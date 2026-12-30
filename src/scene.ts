@@ -18,7 +18,7 @@
  *
  * A hatch prim's `origin`/`zoom` re-frame one region's tile and are honoured by SVG (and so PNG),
  * DXF (the pattern's origin and scale) and PDF (its tiling pattern's frame); the legend's ground
- * swatches set them (`hatches.ts` `groundSwatchFrame`, `sheet-tables.ts`).
+ * swatches set them (`groundSwatchFrame` in `sheet-table-nodes.ts`).
  */
 
 import type { NorthDir, Point, TitleNode } from "./ast.js";

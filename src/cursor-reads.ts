@@ -16,7 +16,7 @@ import {
   type ExpressionRows,
   type StatementReads,
 } from "./cursor.js";
-import { type Expr, StepLimitSignal, chargeSteps } from "./expr.js";
+import { type Expr, MAX_NEST_DEPTH, StepLimitSignal, chargeSteps } from "./expr.js";
 import type { ElementDef } from "./registry.js";
 
 /** Together the two sets must still cover the entire Statement union. */
@@ -119,8 +119,11 @@ export function statementReads(s: Statement, plugin?: ElementDef): StatementRead
  */
 function wellFormed(exprs: readonly unknown[]): boolean {
   const seen = new Set<unknown>();
+  // The same tree height as a parsed expression, including the leaf. Every
+  // reader (including references and rename) receives the whole tree or none.
+  let depth = 0;
   const ok = (e: Expr): boolean => {
-    if (seen.has(e) || typeof e?.t !== "string") return false;
+    if (depth >= MAX_NEST_DEPTH || seen.has(e) || typeof e?.t !== "string") return false;
     chargeSteps(1);
     seen.add(e);
     // The lists read before the children: a string's parts and a function literal's parameters,
@@ -138,7 +141,10 @@ function wellFormed(exprs: readonly unknown[]): boolean {
     if (typeof (e.t === "ref" ? e.name : e.t === "call" ? e.callee : "") !== "string" || !Array.isArray(kids))
       return false;
     chargeSteps(kids.length);
-    return [...kids].every(ok);
+    depth++;
+    const valid = [...kids].every(ok);
+    depth--;
+    return valid;
   };
   return exprs.every((e) => ok(e as Expr));
 }

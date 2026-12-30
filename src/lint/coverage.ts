@@ -242,7 +242,9 @@ export type LintSkipReason =
   /** The bed-head rule measures windows on axis-aligned walls only. */
   | "oblique-window-host"
   /** An outward probe could be in an enclosed courtyard that was not checked. */
-  | "walled-courts-budget";
+  | "walled-courts-budget"
+  /** The storey's direct arrivals are known but the search for transfers could not finish. */
+  | "arrival-budget";
 
 /** What each family checks, as the human coverage line names it. */
 export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
@@ -342,6 +344,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "oblique-window-host": "a window stands on an angled wall, which the bed-head check does not measure",
   "walled-courts-budget":
     "courtyard access could not be checked, so a door into a closed courtyard may count as an entrance",
+  "arrival-budget":
+    "the step limit stopped the transfer search, so routes from stairs, lifts and escalators were not fully checked",
 };
 
 /**
@@ -391,8 +395,7 @@ export interface LintCoverageSkip {
   reason: LintSkipReason;
   /** {@link SKIP_WHY} for the reason, or {@link ENCLOSURE_CAP_WHY} for the cap that tripped. */
   why: string;
-  /** For a `plan-budget` skip, the codes the stopped rule raises: what the storeys listed were not
-   *  fully judged on. */
+  /** For a plan or transfer budget skip, the codes the stopped rule raises on these storeys. */
   codes?: string[];
   /** For an `enclosure-budget` skip, the cap that tripped (the machine field). */
   cap?: EnclosureBudgetCap;
@@ -461,7 +464,7 @@ export function foldCoverage(
     const listed = new Set<string>();
     for (const n of mine) {
       // The plan's total can stop several rules of a family, on different storeys: one entry each.
-      const whole = n.reason === "plan-budget";
+      const whole = n.reason === "plan-budget" || n.reason === "arrival-budget";
       const key = n.room
         ? `${n.reason}|room|${n.level ?? ""}`
         : `${n.reason}|plan|${whole ? [n.rule, ...(n.codes ?? [])].join(" ") : (n.cap ?? "")}`;

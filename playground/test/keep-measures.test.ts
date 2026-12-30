@@ -47,7 +47,11 @@ suite("the measures of a plan's keeps, in the playground", () => {
       const found = calls(code(f));
       expect(found.length, f).toBeGreaterThan(0);
       for (const call of found)
-        expect(call, f).toMatch(f === "embed.ts" ? /keepMeasuresNow\(\),?\s*\)$/ : /KEEP_MEASURES,?\s*\)$/);
+        expect(call, f).toMatch(
+          f === "embed.ts"
+            ? /keepMeasuresNow\(\),\s*sheetRenderersNow\(\),?\s*\)$/
+            : /KEEP_MEASURES,\s*SHEET_RENDERERS,?\s*\)$/,
+        );
     }
   });
 
@@ -94,7 +98,7 @@ suite("the measures of a plan's keeps, in the playground", () => {
     expect(keepsUnchecked(PLAN)).toBe(true);
   });
 
-  it("the embed asks for them for a source that writes a keep, and for no other", async () => {
+  it("the embed asks for the measures for a keep and shares the load with sheet renderers", async () => {
     expect(keepMeasuresFor('plan "P" {\n  room at (0,0) size 3000x3000 label "Keeper"\n}\n')).toBeUndefined();
     expect(keepMeasuresNow()).toBeUndefined();
     expect(compile(PLAN, {}, undefined, undefined, keepMeasuresNow()).diagnostics[0]!.message).toMatch(
@@ -105,6 +109,7 @@ suite("the measures of a plan's keeps, in the playground", () => {
     const load = keepMeasuresFor(PLAN);
     expect(load).toBeInstanceOf(Promise);
     expect(keepMeasuresFor(PLAN)).toBe(load);
+    expect(keepMeasuresFor('plan "N" { notes "Notes" }')).toBe(load);
     expect(await load).toBe(KEEP_MEASURES);
     expect(keepMeasuresNow()).toBe(KEEP_MEASURES);
     expect(keepMeasuresFor(PLAN)).toBeUndefined();

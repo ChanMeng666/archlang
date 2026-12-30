@@ -1160,6 +1160,14 @@ export function handTests(
   const lint = modules.find((f) => LINT_PROFILE.test(f));
   if (lint)
     queues.push(matching((t) => reach.has(t.file) && NAMES_PROFILE.test(t.text), `lints under a profile (${lint})`));
+  // Lock reports belong to impact even when its full set of callers exceeds CALLERS_MAX.
+  if (modules.includes("src/impact.ts"))
+    queues.push(
+      matching(
+        (t) => reach.has(t.file) && stemRank(t.file, "lock") <= 1 && inputs.derive(t.file, importedNames).has("impact"),
+        "checks impact lock reports",
+      ),
+    );
   const out = new Map();
   const add = (t) => {
     // A test one queue only names and another would run is one to run.

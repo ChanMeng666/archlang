@@ -3945,11 +3945,19 @@ Three behaviours that are invisible from the syntax:
 - **It does not reduce the room's area.** That number is the floor area of the *room*, and it
   is what `describe()`, `schedule rooms` and the drawn area label all report; deducting a well
   from it would leave the drawing and the table disagreeing about a figure neither measures.
-  `describe --json` lists every void under `voids[]` with `id`, `at`, `size` and the room it
-  falls in, which is where a net figure comes from.
-- **The room it belongs to is found from the room's FLOOR, not its bounding box.** A void in
-  the notch of a U-shaped `room polygon` is inside that room's box and outside its floor, and
-  is reported as belonging to no room (`"room": null`).
+  `describe --json` lists every void under `voids[]` with `id`, `at`, `size` and `room`.
+  For a net figure, deduct only the area of the opening on each room's floor.
+- **The room with the largest overlap wins.** For a rectangle or a polygon, `room` names
+  the room sharing the most floor area with the whole opening. A rectangle can belong
+  to a room even when its centre lies outside every room. Touching an edge alone does
+  not count. A void that just fits the notch of a U-shaped `room polygon` has
+  `"room": null` if it overlaps no other floor.
+
+The area margin is a strip 0.000001 mm wide along the longer side of the void's bounding
+box. A room's total overlap must exceed that margin to count. Among rooms within that
+margin of the largest share, the room whose id sorts first wins. If measurement stops,
+`room` is `null` and `room_omitted` names the work limit reached (`budget` for the storey
+or `plan-budget` for the whole plan).
 
 A non-positive extent is [`E_VOID_SIZE`](error-codes.md#e_void_size). Inside a `component` it
 is allowed and transforms exactly, like a `column`.
@@ -3968,8 +3976,8 @@ its bounding box stays clear of the bounding boxes of earlier cuts. Otherwise it
 separately. For each cell that overlaps the floor but cannot be cut, `archlang3d build --json`
 reports `void-not-cut-non-rect` in `assumptions`.
 
-`describe --json` adds the ring as `polygon` and its exact `area_m2`, and gives the room that
-holds most of the void. A slanted edge, a crossing ring or fewer than four corners is
+For a polygon void, `describe --json` adds the ring as `polygon` and its exact `area_m2`.
+A slanted edge, a crossing ring or fewer than four corners is
 [`E_VOID_POLY`](error-codes.md#e_void_poly): split a slanted hole into rectangle voids.
 `keep stacked` refuses a polygon void, as it refuses a polygon room.
 
@@ -4047,7 +4055,8 @@ over a flat tint** (a `balcony`: tint and railing, no hatch).
 
 Three CAD layers, not one, because a CAD user freezes by trade: planting is the landscape
 architect's, hard landscape is the site's, and a balcony is part of the building's floor
-plate rather than of the site at all.
+plate rather than of the site at all. In SVG, one layer can span several groups such
+as `L-SITE` and `L-SITE-2`, all with the same `inkscape:label` (`L-SITE`).
 
 **The hatches are scale-aware.** Every pattern dimension steps off the drawing's reference
 dimension, so a pattern is the same size *on the sheet* at 1:50 and at 1:200 — which is
@@ -5143,7 +5152,7 @@ the corresponding entry in `sides`.
 **Locks, without syntax.** `archlang impact new.arch --against old.arch --lock shell,entry,w1`
 names elements that must not change between the two versions; it adds nothing to the language.
 Each locked element that moved (an opening also when it slid along an unchanged wall), resized,
-was re-hosted, re-thickened, changed its door swing or another resolved field, vanished or
+was re-hosted, re-thickened, changed its placement rule, door swing or another resolved field, vanished or
 appeared is an `E_LOCKED_ELEMENT_CHANGED` under `lock.violations` (`--json`), with its span on
 each side it exists on, and the command exits 2. A new `label` on a room, a furniture piece, an
 `outdoor` surface or a `route` is not a change, and does not hide one: a locked room that gets a new
@@ -6261,8 +6270,10 @@ The returned `PlanDiff` reports:
   other direction (a circle: its centre); it is never read off the bbox.
 - **`openings`** — doors, windows, and openings `added` / `removed` / `resized` (before/after
   clear width in mm, and what they sit `between`), or `rehosted` when the width held but the
-  host changed (the wall it stands in, or its `between A and B` / `on <room>.<edge>`
-  placement) or the spaces it joins changed. `hostBefore`/`hostAfter` name the wall as a
+  wall or the spaces it joins changed. A different placement rule on the same wall between
+  the same spaces gives `changed`, even if the centre stays put. Such a row carries
+  `placementChanged: true` and keeps that flag on a simultaneous `resized` row.
+  `hostBefore`/`hostAfter` name the wall as a
   person would (`wall "p"`, `the partition between "a" and "b"`,
   `the exterior wall derived from the rooms`, `no wall`), `relationBefore`/`relationAfter`
   quote a relational placement as written, and `betweenBefore` gives the spaces before. They pair by
@@ -6327,8 +6338,10 @@ The returned `PlanDiff` reports:
   [circulation](#circulation) model.
 - **`totals`** — floor area and room count before and after.
 - **`summary`** — human-readable one-line sentences describing each change above: rooms,
-  then openings (a re-hosted opening's `… re-hosted: …` and `… joins … → …` lines follow its
-  own entry), then furniture, then walls (`Moved the partition between "a" and "b" 500 mm
+  then openings. A new placement rule on the same wall between the same spaces gives
+  `… placement rule changed: …`. A change of wall or joined spaces gives
+  `… re-hosted: …` or `… joins … → …`. These lines follow any width change.
+  Next come furniture, then walls (`Moved the partition between "a" and "b" 500 mm
   right, following Bed`), then roofs and roof windows (`Roof roof_1 on level 2: resized (98.4 m² →
   85.0 m²; top edge +1340 mm)`), then the trailing `Walk to …` block.
 
