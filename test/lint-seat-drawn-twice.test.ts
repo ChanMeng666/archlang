@@ -299,6 +299,94 @@ suite("W_SEAT_DRAWN_TWICE", () => {
     }
   });
 
+  it("checks an open id even though its deriving statement comes first", () => {
+    const seat = "  furniture stool at (1800,1050) size 450x450 in r";
+    const src = plan(
+      '  room id=r at (0,0) size 6000x5000 label "Dining" uses dining',
+      "  room id=s right-of r size 3000x5000 uses office",
+      "  walls from rooms exterior 200 partition 100 { open id=chair_2 between r and s }",
+      TABLE,
+      seat,
+      "  furniture chair at (5150,3200) size 450x450 in r",
+    );
+    expect(compile(src).errors).toEqual([]);
+    expect(compile(src.replace(seat, "")).diagnostics.map((d) => d.code)).toContain("E_DUP_ID");
+    expect(of(src).map((d) => d.fixes)).toEqual([undefined]);
+    expect(of(src)[0]!.hints![0]).toContain("duplicate an id");
+    const safe = src.replace("furniture chair", "furniture id=guest chair");
+    const [warning] = of(safe);
+    expect(warning!.fixes).toHaveLength(1);
+    const edited = applyFixes(safe, warning!.fixes!, { maxApplicability: "maybe-incorrect" }).output;
+    expect(compile(edited).errors).toEqual([]);
+    expect(of(edited)).toEqual([]);
+  });
+
+  it.each([9664, 9665])("recompiles every suggested deletion with furniture and names from seed %i", (start) => {
+    let seed = start;
+    const pick = (n: number): number => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return Math.floor((seed / 2 ** 32) * n);
+    };
+    let applied = 0;
+    for (let i = 0; i < 6; i++) {
+      const seat = `  furniture ${pick(2) ? "chair" : "stool"} at (1800,1050) size 450x450 in r`;
+      const count = 1 + pick(3);
+      const category = ["armchair", "chair", "stool"][pick(3)]!;
+      const suffix = count + 2;
+      const id = `${category}_${i % 2 ? suffix + 2 + pick(10) : suffix}`;
+      const src = plan(
+        '  room id=r at (0,0) size 6000x5000 label "Dining" uses dining',
+        "  room id=s right-of r size 3000x5000 uses office",
+        `  walls from rooms exterior 200 partition 100 { open id=${id} between r and s }`,
+        TABLE,
+        seat,
+        ...Array.from({ length: count }, (_, j) => `  furniture desk at (4000,${500 + j * 1000}) size 900x500 in r`),
+        `  furniture ${category} at (5150,3200) size 450x450 in r`,
+      );
+      expect(compile(src).errors, src).toEqual([]);
+      const deletable = compile(src.replace(seat, "")).errors.length === 0;
+      const warnings = of(src);
+      expect(warnings, src).toHaveLength(1);
+      const edits = warnings[0]!.fixes ?? [];
+      expect(edits, src).toHaveLength(deletable ? 1 : 0);
+      for (const edit of edits) {
+        const edited = applyFixes(src, [edit], { maxApplicability: "maybe-incorrect" }).output;
+        expect(compile(edited).errors, edited).toEqual([]);
+        expect(of(edited), edited).toEqual([]);
+        applied++;
+      }
+    }
+    expect(applied).toBe(3);
+  });
+
+  it("withholds a deletion that would give a chair the id of a column assigned later", () => {
+    const seat = "  furniture stool at (1800,1050) size 450x450 in r";
+    const column = "  column id=chair_4 at (100,100) size 200x200";
+    const src = plan(
+      ROOM,
+      column,
+      TABLE,
+      seat,
+      "  for i in 0..2 { furniture desk at (4000,500 + i * 1000) size 900x500 in r }",
+      "  furniture chair at (5150,3200) size 450x450 in r",
+    );
+    expect(compile(src).errors).toEqual([]);
+    expect(compile(src.replace(seat, "")).diagnostics.map((d) => d.code)).toContain("E_DUP_ID");
+    expect(of(src).map((d) => d.fixes)).toEqual([undefined]);
+    expect(of(src)[0]!.hints![0]).toContain("duplicate an id");
+    for (const safe of [
+      src.replace("chair_4", "chair_3"),
+      src.replace(column, "").replace("id=t", "id=chair_4"),
+      src.replace("furniture chair", "furniture id=guest chair"),
+    ]) {
+      const [warning] = of(safe);
+      expect(warning!.fixes).toHaveLength(1);
+      const edited = applyFixes(safe, warning!.fixes!, { maxApplicability: "maybe-incorrect" }).output;
+      expect(compile(edited).errors).toEqual([]);
+      expect(of(edited)).toEqual([]);
+    }
+  });
+
   it("offers a maybe-incorrect fix that deletes the seat when its statement places it alone", () => {
     const src = plan(ROOM, TABLE, "  furniture chair at (1800,1050) size 450x450 in r");
     const [d] = of(src);
