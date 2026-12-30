@@ -52,14 +52,13 @@ import { isUnderlay, defaultFootprint, orientationMatters } from "../fixtures-ca
 import { cutPlaneLayer, frontClearanceMm, requiresWall } from "../fixtures-catalog-facts.js";
 import { doorLeaves, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { type Arc, arcLength, arcSteps } from "../geometry/arc.js";
-import { arcOpeningVoid } from "../geometry/arc-opening.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
 import { intoColumn } from "../analyze/column-inside.js";
 import { pointInPolygon, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "../geometry/rect.js";
 import { doorLandingRect } from "../geometry/door-rects.js";
-import { wallIntrusionDepth } from "../geometry/wall-intrusion.js";
+import { cutsOnArc, wallIntrusionDepth } from "../geometry/wall-intrusion.js";
 import type { RColumn, RFurniture, RRoom } from "../ir.js";
 import { fmt2, snapToGrid } from "../num-format.js";
 import { backEdgeOfDeg } from "../algebra/d4.js";
@@ -337,15 +336,14 @@ function solidOfArc(
   pay(ctx.doors.length + ctx.openings.length);
   const len = arcLength(arc);
   const voids: [number, number][] = [];
-  for (const { at, width, jambs } of [...ctx.doors, ...ctx.openings]) {
-    const cut = arcOpeningVoid(arc, at, width, thickness, jambs);
-    if (!cut) continue;
-    const [lo, hi] = [cut[0] / len, cut[1] / len];
-    voids.push([lo, hi]);
-    // On a full circle an opening can run past the point where the sweep starts and ends.
-    if (Math.abs(arc.sweep) >= 2 * Math.PI - VERTEX_EPS) voids.push([lo - 1, hi - 1], [lo + 1, hi + 1]);
-  }
-  pay(voids.length * Math.ceil(Math.log2(voids.length + 1)));
+  const visit = cutsOnArc(arc, thickness, false);
+  const keep = (lo: number, hi: number) => {
+    pay(1);
+    voids.push([lo / len, hi / len]);
+  };
+  for (const o of ctx.doors) visit(o, keep);
+  for (const o of ctx.openings) visit(o, keep);
+  pay(1 + voids.length * (1 + Math.ceil(Math.log2(voids.length + 1))));
   voids.sort((p, q) => p[0] - q[0]);
   const solid: [number, number][] = [];
   let from = 0;
@@ -413,6 +411,8 @@ function screenOf(ctx: PlacementContext, f: FrontOf): readonly ScreenBody[] | "m
       let meets = false;
       for (const [from, to] of solidOfArc(ctx, { ...seg, arc: seg.arc }, pay)) {
         const chords = Math.ceil(n * (to - from));
+        // Rounding each fragment up can cost one extra quad per surviving run.
+        pay(1);
         const step = (to - from) / chords;
         const outer = (r + seg.thickness / 2) / Math.cos((sweep * step) / 2);
         for (let i = 0; i < chords; i++) {

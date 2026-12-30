@@ -107,3 +107,53 @@ it("measures the deepest single piece of wall left at either jamb", () => {
     expect(wallIntrusionDepth(crown, wall, [radial])).toBeCloseTo(Math.hypot(800, 1450) - 1300 / Math.cos(0.4), 7);
   }
 });
+
+const split = "(100,1450) arc (1900,850) radius 3000 cw arc (3700,1450) radius 3000 cw";
+const back = "(3700,1450) arc (1900,850) radius 3000 ccw arc (100,1450) radius 3000 ccw";
+const whole = "(100,1450) arc (3700,1450) radius 3000 cw";
+
+it("subtracts both halves of a doorway across a joint, in either direction", () => {
+  // C=(1900,3850), R=3000. The door is 90 mm before the crown.
+  // At y=850..900 the right jamb is at x≈2310, on the second arc.
+  for (const path of [split, back, whole]) {
+    for (const x of [2060, 2400]) {
+      const result = read(`wall id=w partition thickness 100 { ${path} }
+        door at (1810,851) width 1000
+        furniture box at (${x},850) size 50x80`);
+      const hit = result.diagnostics.find((d) => d.code === "W_FURNITURE_WALL_COLLISION");
+      expect(!!hit, path).toBe(x === 2400);
+    }
+  }
+});
+
+it("sees a fridge through the part of a door beyond the joint", () => {
+  // Only x=2000..2250 is shared. It is all one side of the joint at 1900
+  // and clear of the jamb at 2310. The fridge starts 1050−700=350 mm ahead.
+  for (const path of [split, back, whole, "(100,850) (3700,850)"]) {
+    const result = read(`wall id=w partition thickness 100 { ${path} }
+      door at (1810,851) width 1000
+      furniture kitchen_sink at (2000,100) size 800x600
+      furniture fridge at (1550,1050) size 700x700 rotate 180`);
+    const hit = result.diagnostics.find((d) => d.code === "W_FURN_CLEARANCE");
+    expect(hit?.message, path).toContain("350 mm");
+  }
+});
+
+it("pastes the suggested kitchen through a cased opening spanning two arcs", () => {
+  // The first anchor puts the sink at x=2000..2800, y=100..700.
+  // The partition peaks at y=600 and its opening extends past x=3000.
+  for (const width of [2600, 2700]) {
+    const body = `wall exterior thickness 200 { (0,0) (4800,0) (4800,4000) (0,4000) close }
+      room id=r at (0,0) size 4800x4000 uses kitchen
+      wall id=w partition thickness 100 { (100,1200) arc (1900,600) radius 3000 cw arc (3700,1200) radius 3000 cw }
+      opening at (1810,601) width ${width}`;
+    const need = read(body).diagnostics.find((d) => d.code === "W_ROOM_NO_FIXTURE");
+    const statements = need!.hints![0]!.split("`").filter((s) => s.startsWith("furniture "));
+    expect(statements[0]).toBe("furniture kitchen_sink in r anchor top flush size 800x600");
+    expect(statements).toHaveLength(4);
+    const after = read([body, ...statements].join("\n"));
+    const codes = after.diagnostics.map((d) => d.code);
+    for (const code of ["W_ROOM_NO_FIXTURE", "W_FURNITURE_WALL_COLLISION", "W_FURN_CLEARANCE", "W_DOORWAY_BLOCKED"])
+      expect(codes).not.toContain(code);
+  }
+});

@@ -13,7 +13,7 @@
  */
 
 import type { Point } from "../ast.js";
-import { type Arc, arcAngleOffset, arcLength, jambHalf } from "./arc.js";
+import { type Arc, arcAngleOffset, arcLength, type JambForm, jambHalf } from "./arc.js";
 import { lineCircleParams, lineLineParams } from "./intersect.js";
 import { polygonEdges, rectRing, VERTEX_EPS } from "./polygon.js";
 import { arcBandIntrusion } from "./arc-band.js";
@@ -24,6 +24,26 @@ import { type BBox, overlap1d } from "./rect.js";
 import { maxOf, minOf } from "../many.js";
 
 type Pay = (steps: number) => void;
+type Cut = { at: Point; width: number; jambs?: JambForm };
+
+/**
+ * An opening can straddle the end of the sweep, including the seam of a circle.
+ * Measure on the supporting circle, then keep whichever copies meet this arc.
+ * Leave the stations unclipped: their midpoint locates the parallel jambs.
+ */
+export function cutsOnArc(arc: Arc, thickness: number, narrow: boolean) {
+  const circle = { ...arc, sweep: Math.sign(arc.sweep) * 2 * Math.PI };
+  const turn = arcLength(circle);
+  const length = arcLength(arc);
+  return ({ at, width, jambs }: Cut, keep: (lo: number, hi: number) => void): void => {
+    const cut = arcOpeningVoid(circle, at, width, thickness, jambs, narrow);
+    if (!cut) return;
+    const [lo, hi] = cut;
+    if (lo < length && hi > 0) keep(lo, hi);
+    if (lo < 0 && lo + turn < length) keep(lo + turn, hi + turn);
+    if (hi > turn) keep(lo - turn, hi - turn);
+  };
+}
 
 /* ---------------------------------------------------------------------------
  * The wall's own frame — what makes the intrusion measurement angle-exact.
@@ -114,12 +134,7 @@ function rectSpan(r: BBox, u: Vec): [number, number] {
  * angled wall they are what stops a piece that crosses the wall's LINE somewhere and its
  * RUN somewhere else from reading as a collision.
  */
-export function wallIntrusionDepth(
-  fr: BBox,
-  s: WallSegment,
-  openings: Array<{ at: { x: number; y: number }; width: number; jambs?: import("./arc.js").JambForm }>,
-  pay?: Pay,
-): number {
+export function wallIntrusionDepth(fr: BBox, s: WallSegment, openings: Cut[], pay?: Pay): number {
   pay?.(1);
   if (s.arc) return arcIntrusionDepth(fr, s.arc, s.thickness, openings, pay);
   const f = segmentFrame(s);
@@ -152,23 +167,20 @@ export function wallIntrusionDepth(
  * Radial jambs have a constant angular span. Parallel jambs are a strip of
  * constant width, so subtract it only over the actual rectangle/band overlap.
  */
-function arcIntrusionDepth(
-  fr: BBox,
-  arc: Arc,
-  thickness: number,
-  openings: Array<{ at: { x: number; y: number }; width: number; jambs?: import("./arc.js").JambForm }>,
-  pay?: Pay,
-): number {
+function arcIntrusionDepth(fr: BBox, arc: Arc, thickness: number, openings: Cut[], pay?: Pay): number {
   const hit = arcBandIntrusion(fr, arc, thickness);
   if (!hit) return 0;
   pay?.(openings.length);
   const voids: Array<[number, number]> = [];
   const parallel: Array<{ at: Point; width: number; lo: number; hi: number }> = [];
+  const visit = cutsOnArc(arc, thickness, true);
   for (const o of openings) {
-    const v = arcOpeningVoid(arc, o.at, o.width, thickness, o.jambs, true);
-    if (!v || !hit.runs.some(([lo, hi]) => v[0] < hi && v[1] > lo)) continue;
-    if (o.jambs !== "parallel") voids.push(v);
-    else parallel.push({ at: o.at, width: o.width, lo: v[0], hi: v[1] });
+    visit(o, (lo, hi) => {
+      if (!hit.runs.some(([a, b]) => lo < b && hi > a)) return;
+      pay?.(1);
+      if (o.jambs !== "parallel") voids.push([lo, hi]);
+      else parallel.push({ at: o.at, width: o.width, lo, hi });
+    });
   }
   const cuts = parallel.length + voids.length;
   if (cuts === 0 && hit.runs.length === 1) {
