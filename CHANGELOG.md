@@ -2855,7 +2855,6 @@ Nothing is breaking. **Five new warnings** (`W_LENGTH_IN_METRES`, `W_GRID_SNAPPE
   treats a non-empty `unresolved` as a failure should filter on `scope`. The playground does: it lists
   these rooms apart, and they count as neither unresolved nor a reason to open Lint. A no-row room whose
   only piece is declared `in` it but stands elsewhere gets the `W_FIXTURE_WRONG_ROOM` note instead.
-
 ### Changed
 
 - `spec.llm.md` says how to enter a `stair` from the other end (issue #370), which agents did not
@@ -6366,7 +6365,6 @@ own. `npm audit` goes 19 → 7 and **`npm audit --omit=dev` to 0**.
   corpus carries **five** examples with an unaddressed warning, not three: `tiny-house`
   (`W_PATH_TOO_NARROW`, which post-dates the entry, having been turned from a false clean into a
   true report by the item-5.8 fix in 1.33.0) and `materials` (`W_SCALE_OVERFLOW`).
-
 ## [1.33.0] - 2026-09-03
 
 **Twelve silent wrong answers.** Every defect here was the compiler giving a confident, wrong
