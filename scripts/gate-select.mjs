@@ -1586,7 +1586,14 @@ const WALK_OR_DIMENSION = new Set([
   "src/error-catalog/drafting.ts",
 ]);
 
-function integrationChecks(touched, files, gone, selected, durations, remaining) {
+const REGRESSION_READERS = ["test/dataset-model-authoring.test.ts", "test/reader-text.test.ts"];
+const REGRESSION_TESTS = [
+  "test/equivariance-corpus.test.ts",
+  "test/room-clear-byte-identity.test.ts",
+  ...REGRESSION_READERS,
+];
+
+function integrationChecks(touched, related, files, gone, selected, durations, remaining) {
   const take = [];
   const cut = [];
   const pending = (file) => files.includes(file) && !gone?.has(file) && !selected(file);
@@ -1596,25 +1603,23 @@ function integrationChecks(touched, files, gone, selected, durations, remaining)
   if (touched.includes("src/index.ts") && pending(api))
     take.push({ file: api, why: "checks every exported function of src/index.ts against the reader table" });
 
+  // The shortlist only controls extra runs. Any source edit reaching one of these
+  // tests must account for it, even through the public entry or a test helper.
+  if (!touched.some((f) => f.startsWith("src/") && CODE.test(f))) return { take, cut };
+  const reached = (file) => related.includes(file) && pending(file);
   const by = touched.find((f) => WALK_OR_DIMENSION.has(f));
   if (by) {
-    // Keep the two whole-corpus checks under the existing corpus and caller rules.
-    for (const file of ["test/equivariance-corpus.test.ts", "test/room-clear-byte-identity.test.ts"])
-      if (pending(file)) cut.push(file);
-
-    const readers = ["test/reader-text.test.ts", "test/dataset-model-authoring.test.ts"]
-      .filter(pending)
+    const readers = REGRESSION_READERS.filter(reached)
       .map((file) => ({ file, cost: Math.round((durations[file] ?? UNKNOWN_SECS) * 10) }))
       .sort((a, b) => a.cost - b.cost);
     let left = Math.round(remaining * 10);
     for (const { file, cost } of readers) {
-      if (cost > left) cut.push(file);
-      else {
-        left -= cost;
-        take.push({ file, why: `checks walk and dimension diagnostics (${by})` });
-      }
+      if (cost > left) continue;
+      left -= cost;
+      take.push({ file, why: `checks walk and dimension diagnostics (${by})` });
     }
   }
+  for (const file of REGRESSION_TESTS) if (reached(file) && !take.some((g) => g.file === file)) cut.push(file);
   return { take, cut };
 }
 
@@ -1777,7 +1782,7 @@ export function planTests({
   // Finish every original pick first, including the turn order charged to handSpent.
   // Own tests have their own per-module allowance. Only the other picks need the shared
   // handSecs budget now, so a new reader cannot displace a caller or an offline check.
-  const regressions = integrationChecks(touched, files, goneSet, selected, durations, handSecs - sharedSpent);
+  const regressions = integrationChecks(touched, related, files, goneSet, selected, durations, handSecs - sharedSpent);
   addExtras("wakeRules", regressions.take);
   const cheap = (e) =>
     e.rule === "alwaysGuards" ||

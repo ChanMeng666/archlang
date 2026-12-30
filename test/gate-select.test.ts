@@ -717,7 +717,8 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
     const { dir, git, write, run, calls } = repo();
     try {
       const { api, reader, author, corpus, law } = integrationFiles;
-      for (const file of [api, reader, author, corpus, law, "src/elements/dim.ts", "src/index.ts"]) write(file, "");
+      for (const file of [api, "src/elements/dim.ts", "src/index.ts"]) write(file, "");
+      for (const file of [reader, author, corpus, law]) write(file, 'import "../src/elements/dim.js";');
       write("test/.durations.json", JSON.stringify({ [author]: 61 }));
       git("add", "-A");
       git("commit", "-qm", "checks");
@@ -2227,13 +2228,40 @@ ${added}`.split("\n");
       expect(none.unrunRegressions).toEqual([corpus, law, author, reader]);
     });
 
+    it("reports the suites reached from a doorway edit outside the extra-run shortlist", () => {
+      const changed = ["src/lint/rules/doorway.ts"];
+      const related = nearest(changed);
+      const p = planTests({ ROOT, inputs, files, changed, related });
+      expect(related).toEqual(expect.arrayContaining([reader, author, corpus, law]));
+      for (const file of [reader, author, corpus, law])
+        expect(p.unrunRegressions.includes(file), file).toBe(!p.picked.includes(file));
+    }, 10_000);
+
     it("skips unrelated paths and removed suites and never lists a selected test as deferred", () => {
       const inventory = [...ALWAYS_GUARDS, api, reader, corpus, law];
       const pick = (changed: string[], gone: string[] = []) =>
-        planTests({ ROOT, files: inventory, inputs, changed, gone, related: [law], max: 1, handSecs: 0 });
+        planTests({
+          ROOT,
+          files: inventory,
+          inputs,
+          changed,
+          gone,
+          related: [law, reader, corpus],
+          max: 1,
+          handSecs: 0,
+        });
       const other = pick(["packages/example/src/index.ts", "test/dim.test.ts"]);
       expect(other.picked).toEqual([...ALWAYS_GUARDS, law]);
       expect(other.unrunRegressions).toEqual([]);
+      const partial = planTests({
+        ROOT,
+        files: inventory,
+        inputs,
+        changed: ["src/analyze/entrance.ts"],
+        related: [reader],
+        max: 0,
+      });
+      expect(partial.unrunRegressions).toEqual([reader]);
       const gone = pick(["src/error-catalog/drafting.ts"], [corpus]);
       expect(gone.unrunRegressions).toEqual([reader]);
     });
