@@ -55,6 +55,58 @@ test.describe("knobs", () => {
     await expect(page.locator("#knobsTip")).toBeHidden();
   });
 
+  test("the first-visit tip leaves each focused drawing tool in view at 200% zoom", async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 400 }); // 1280 × 800 at 200%
+    await page.goto("/");
+    await waitForPlan(page);
+    await page.evaluate(() => document.fonts.ready);
+    const tip = page.locator("#knobsTip");
+    const toolbar = page.locator(".pz-toolbar");
+    const buttons = toolbar.locator("button:visible");
+    await expect(buttons).toHaveCount(6);
+    await expect(tip).toBeInViewport({ ratio: 1 });
+    const clear = await toolbar.evaluate((bar) => {
+      const t = document.getElementById("knobsTip")!.getBoundingClientRect();
+      const b = bar.getBoundingClientRect();
+      return t.right <= b.left || t.bottom <= b.top;
+    });
+    expect(clear, "the toolbar is visible even before tabbing").toBe(true);
+
+    await page.locator("#knobsTipDismiss").focus();
+    for (const button of await buttons.all()) {
+      await page.keyboard.press("Tab");
+      await expect(button).toBeFocused();
+      await expect(button).toBeInViewport({ ratio: 1 });
+      const exposed = await button.evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        const t = document.getElementById("knobsTip")!.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+        return (
+          el.matches(":focus-visible") &&
+          (t.right <= b.left - ring || t.bottom <= b.top - ring) &&
+          el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2))
+        );
+      });
+      expect(exposed, (await button.getAttribute("title")) ?? "toolbar button").toBe(true);
+    }
+    await expect(tip).toBeVisible();
+
+    // A short landscape viewport has room for one row above the toolbar.
+    await page.setViewportSize({ width: 568, height: 320 });
+    const box = (await tip.boundingBox())!;
+    const view = (await page.locator(".stage-switch").boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(view.y + view.height);
+    expect(box.y + box.height).toBeLessThanOrEqual((await toolbar.boundingBox())!.y);
+
+    // On a portrait phone the tip moves only when the keyboard reaches the tools.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator("#knobsTipDismiss").press("Tab");
+    await expect(buttons.first()).toBeFocused();
+    const phone = (await tip.boundingBox())!;
+    expect(phone.y + phone.height).toBeLessThan((await toolbar.boundingBox())!.y);
+  });
+
   test("parametric gets a slider per plain-number let, each with its label", async ({ page }) => {
     await page.goto(`/${await shareHash(example("parametric"))}`);
     await waitForPlan(page);
