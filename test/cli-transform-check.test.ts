@@ -344,6 +344,23 @@ describe("arch transform --scale: off-grid coordinates", () => {
     expect(compareScaled(column("140mm", "140 - 40"), column("280", "200"), 2)).toMatchObject({ ok: true });
   });
 
+  it("checks where a percentage lands on its wall, not the digits before the percent sign", () => {
+    const onWall = (length: number, at: string) =>
+      plan(`  grid 100 wall id=w exterior thickness 200 { (0,0) (${length},0) } window id=d on w at ${at} width 800`);
+    // 28% of 4100 is 1148. The two snapped positions are 1100 and 2300.
+    expect(compareScaled(onWall(4100, "28%"), onWall(8200, "28%"), 2)).toMatchObject({ ok: true, max_error_mm: 100 });
+    // 25% of 4000 is exactly 1000. A move to 2100 instead of 2000 is a real error.
+    expect(compareScaled(onWall(4000, "25%"), onWall(8000, "26.25%"), 2)).toMatchObject({
+      ok: false,
+      reason: "not-uniform",
+      error: expect.stringContaining("at x = 2100"),
+    });
+    expect(compareScaled(onWall(4000, "1140mm from end"), onWall(8000, "2280mm from end"), 2)).toMatchObject({
+      ok: true,
+      max_error_mm: 100,
+    });
+  });
+
   it.each(["door", "window", "opening"])("accepts both point and distance placements of a %s", async (kind) => {
     for (const at of ["at (1140,0)", "at (1.14m,0)", "on w at 114cm"]) {
       const body = `  grid 100 wall id=w exterior thickness 200 { (0,0) (4000,0) } ${kind} id=d ${at} width 800`;
