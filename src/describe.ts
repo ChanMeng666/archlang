@@ -50,7 +50,8 @@ import type {
 } from "./ir.js";
 import type { PlanNode, Point } from "./ast.js";
 import type { CeilingFacts } from "./datum.js";
-import { polygonArea, polygonBounds } from "./geometry/polygon.js";
+import { polygonBounds } from "./geometry/polygon.js";
+import { measuredRingAreaMm2 } from "./geometry/room-ring.js";
 import {
   buildCaption,
   buildingFloorArea,
@@ -481,7 +482,7 @@ function lotFacts(ring: readonly Point[] | undefined): Pick<SiteFacts, "lot_area
   if (!ring || ring.length < 3) return {};
   const b = polygonBounds(ring);
   return {
-    lot_area_m2: roundArea(polygonArea(ring)),
+    lot_area_m2: roundArea(measuredRingAreaMm2(ring)),
     lot_bbox: { x: b.x, y: b.y, w: b.w, h: b.h },
   };
 }
@@ -770,7 +771,7 @@ function summarizeStorey(
       at: { ...v.at },
       size: { ...v.size },
       room: owner ? owner.id : null,
-      ...(v.poly ? { polygon: v.poly.map((p) => ({ ...p })), area_m2: roundArea(polygonArea(v.poly)) } : {}),
+      ...(v.poly ? { polygon: v.poly.map((p) => ({ ...p })), area_m2: roundArea(measuredRingAreaMm2(v.poly)) } : {}),
       ...(v.rail ? { rail: [...v.rail] } : v.railEdges ? { rail: [...v.railEdges] } : {}),
     };
   });
@@ -1000,6 +1001,9 @@ function summarizeStorey(
     ...(outdoor.length > 0 ? { outdoor_area_m2: r2(outdoor.reduce((s, o) => s + o.area_m2, 0)) } : {}),
   };
 
+  // Reuse the sheet's grouping and row rounding. The all-surfaces total above includes unlisted ground.
+  const table = ir.outdoorSchedule ? outdoorSchedule(ir.elements, ir.zones) : undefined;
+
   // Declared zones. Membership ROLLS UP through nesting (`west` contains everything in
   // `west.galleries`). Each zone measures the union on the same basis as the storey.
   const areaOf = new Map<string, number>(rooms.map((r) => [r.id, r.area_m2]));
@@ -1124,9 +1128,12 @@ function summarizeStorey(
     ...(ir.schedule === "rooms"
       ? { schedule: roomScheduleFromAreas(roomEls, ir.zones, measureRoomAreas(roomEls, ir.walls), union).rows }
       : {}),
-    // `schedule outdoor`: the OUTDOOR SCHEDULE's rows as drawn, from the same derivation, zone order
-    // included. Opt-in only, and never in `schedule`, which stays the room schedule's.
-    ...(ir.outdoorSchedule ? { schedule_outdoor: outdoorSchedule(ir.elements, ir.zones).rows } : {}),
+    ...(table
+      ? {
+          schedule_outdoor: table.rows,
+          schedule_outdoor_totals: { groups: table.groups, total_m2: table.total_m2 },
+        }
+      : {}),
     ...(ir.fixtureTable ? { schedule_fixtures: ir.fixtureTable.rows.map((r) => ({ ...r })) } : {}),
     ...(zones ? { zones } : {}),
   };

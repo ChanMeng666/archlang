@@ -33,7 +33,7 @@ import {
   tableReader,
   type TableReaderOpts,
 } from "./room-datums.js";
-import { readsFrom } from "./analyze/statement-reads.js";
+import { statementIds } from "./analyze/statement-reads.js";
 import { ELEMENT_EXPRS, readRow } from "./cursor.js";
 import { numberAxes } from "./axes.js";
 import type { Frame } from "./frame.js";
@@ -769,7 +769,9 @@ export function resolveLevelsImpl(
   let terrainSound = false;
   // A report about a root keep is the plan's, not the storey's that happened to expand it.
   const inRootKeep = (d: Diagnostic): boolean =>
-    d.span !== undefined && rootKeepSpans.some((sp) => d.span!.start >= sp.start && d.span!.end <= sp.end);
+    d.file === undefined &&
+    d.span !== undefined &&
+    rootKeepSpans.some((sp) => d.span!.start >= sp.start && d.span!.end <= sp.end);
   const levels: ResolvedLevel[] = blocks.map((b, i) => {
     if (stopped) return unresolvedLevel(ast, b, stampOf(b), registry);
     const extras: ResolveExtras = {
@@ -1642,6 +1644,9 @@ function resolveBody(
     },
     isOnWall: (at, ref) => hostInfo(at, ref).onWall,
     sameFile: (file) => file === activeEntry?.file,
+    get file() {
+      return activeEntry?.file;
+    },
     sharedStatement: () => {
       const node = activeEntry?.node;
       if (!node) return false;
@@ -2522,7 +2527,7 @@ function resolveBody(
             readsOf.set(e, declared);
             return declared;
           }
-          const own = [...(readsFrom(e.node, readRow(ELEMENT_EXPRS, e.node))?.ids ?? [])];
+          const own = [...(statementIds(e.node, readRow(ELEMENT_EXPRS, e.node)) ?? [])];
           const n = e.node as {
             attach?: { wall?: string };
             wall?: string;

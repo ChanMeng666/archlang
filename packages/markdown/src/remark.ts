@@ -10,7 +10,15 @@
  * (Docusaurus), which drops raw HTML. A fence with `static` after the language stays code, and one
  * with `level=2` draws that storey instead of the lowest.
  */
-import { type ArchFence, type ArchRenderOptions, drawFence, levelOf, renderArchFence, takesFence } from "./render.js";
+import {
+  type ArchFence,
+  type ArchRenderOptions,
+  drawFence,
+  infoWords,
+  levelOf,
+  renderArchFence,
+  takesFence,
+} from "./render.js";
 
 /** The part of an mdast node this plugin reads or writes. */
 export interface MdastNode {
@@ -38,15 +46,43 @@ interface Walk {
   count: number;
 }
 
-/** The plan's own name (`plan "Studio" {`), for the image's alt text. */
-function planName(source: string): string | undefined {
-  return /^\s*plan\s+"([^"]*)"/m.exec(source)?.[1];
+// A minimal compiler can omit the AST. Read only the plan header in that case,
+// following the core lexer's comments, line breaks and string escapes.
+function sourcePlanName(source: string): string | undefined {
+  const newline = source.includes("\n") ? "\n" : "\r";
+  let i = source.charCodeAt(0) === 0xfeff ? 1 : 0;
+  function skipTrivia(): void {
+    while (i < source.length) {
+      if (source[i] === "#") {
+        const end = source.indexOf(newline, i);
+        i = end < 0 ? source.length : end + 1;
+      } else if (" \t\r\n".includes(source[i]!)) i++;
+      else break;
+    }
+  }
+  skipTrivia();
+  if (!source.startsWith("plan", i)) return undefined;
+  i += 4;
+  skipTrivia();
+  if (source[i++] !== '"') return undefined;
+  let value = "";
+  while (i < source.length) {
+    const ch = source[i++];
+    if (ch === '"') return value;
+    if (ch === newline) break;
+    if (ch === "\\") {
+      if (i === source.length) break;
+      const escaped = source[i++]!;
+      value += escaped === "n" ? "\n" : escaped;
+    } else value += ch;
+  }
+  return undefined;
 }
 
 function convert(node: MdastNode, walk: Walk): MdastNode | undefined {
   const { options, file } = walk;
   if (node.type !== "code") return undefined;
-  const flags = (node.meta ?? "").split(/\s+/).filter((w) => w !== "");
+  const flags = infoWords(node.meta ?? "");
   if (!takesFence(node.lang ?? "", flags, options.languages)) return undefined;
   walk.count++;
   const fence: ArchFence = { source: node.value ?? "", flags, file, index: walk.count };
@@ -68,7 +104,7 @@ function convert(node: MdastNode, walk: Walk): MdastNode | undefined {
     // An image is its own document, so its ids need no scoping.
     url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawn.svg)}`,
     // Two storeys of one plan on a page are two pictures, so the alt text names the one asked for.
-    alt: (planName(fence.source) ?? "Floor plan") + (level === undefined ? "" : `, level ${level}`),
+    alt: (drawn.name ?? sourcePlanName(fence.source) ?? "Floor plan") + (level === undefined ? "" : `, level ${level}`),
     title: null,
   };
 }

@@ -1,5 +1,6 @@
-/** Hand-written lexer for ArchLang. Zero dependencies; tracks line/col. */
+/** Hand-written lexer for ArchLang. Tracks line and column. */
 
+import { TOKEN_TEXT } from "./grammar/tokens.js";
 import { fnv1a } from "./hash.js";
 import { imperialToMm } from "./num-format.js";
 import { MAX_DIAGNOSTICS, sourceLineBreak } from "./diagnostics.js";
@@ -102,6 +103,14 @@ export interface LexResult {
   imperial?: number;
 }
 
+// Punctuation and operators are exactly the one- and two-character spellings.
+// The other rows of TOKEN_TEXT name token classes such as <number>.
+const symbols = new Map<string, TokenType>();
+for (const type of Object.keys(TOKEN_TEXT) as TokenType[]) {
+  const text = TOKEN_TEXT[type];
+  if (text.length <= 2) symbols.set(text, type);
+}
+
 const isDigit = (c: string) => c >= "0" && c <= "9";
 const isIdentStart = (c: string) => (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || c === "_";
 const isIdentPart = (c: string) => isIdentStart(c) || isDigit(c);
@@ -115,11 +124,9 @@ const isIdentPart = (c: string) => isIdentStart(c) || isDigit(c);
  */
 function shiftDecimalLeft(raw: string, shift: number): string {
   if (shift === 0) return raw;
-  const dot = raw.indexOf(".");
-  const intPart = dot === -1 ? raw : raw.slice(0, dot);
-  let fracPart = dot === -1 ? "" : raw.slice(dot + 1);
-  while (fracPart.length < shift) fracPart += "0";
-  const newInt = intPart + fracPart.slice(0, shift);
+  // scanDigits consumes at most one decimal point, and a leading dot leaves an empty integer part.
+  const [intPart, fracPart = ""] = raw.split(".");
+  const newInt = intPart + fracPart.slice(0, shift).padEnd(shift, "0");
   const newFrac = fracPart.slice(shift);
   return newFrac.length > 0 ? `${newInt}.${newFrac}` : newInt;
 }
@@ -167,10 +174,6 @@ export function lexImpl(src: string, fragment = false): LexResult {
   // An interpolation may have no LF even in an LF file. Only whole sources
   // establish CR-only line endings. Fragments retain the original LF rules.
   const newline = fragment ? "\n" : sourceLineBreak(src);
-  // Sticky so the match starts at the current cursor without slicing the rest
-  // of the file. The six whole compound words share the ordinary dotted tail.
-  // Only an axis label may begin with a digit. A range or a stray dot stops the name.
-  const ident = /axis\.\d+|(?:(?:left|right)-of\b|(?:top|bottom)-(?:left|right)\b|\w+)(?:\.[a-zA-Z_]\w*)*/y;
   const tokens: Token[] = [];
   const errors: LexError[] = [];
   const comments: Comment[] = [];
@@ -211,7 +214,7 @@ export function lexImpl(src: string, fragment = false): LexResult {
   const unitBoundaryOk = (len: number) => {
     const after = peek(len);
     if (!isIdentPart(after)) return true;
-    return after === "x" && (isDigit(peek(len + 1)) || (peek(len + 1) === "." && isDigit(peek(len + 2))));
+    return after === "x" && startsDecimal(len + 1);
   };
   // Consume a trailing metric unit suffix (mm|cm|m, longest first) that sits
   // immediately after the digits (no whitespace) and return its decimal shift;
@@ -403,148 +406,9 @@ export function lexImpl(src: string, fragment = false): LexResult {
       continue;
     }
 
-    // Punctuation & operators
-    if (c === "(") {
-      advance();
-      push("lparen", "(", startLine, startCol, startIdx);
-      continue;
-    }
-    if (c === ")") {
-      advance();
-      push("rparen", ")", startLine, startCol, startIdx);
-      continue;
-    }
-    if (c === "{") {
-      advance();
-      push("lcurly", "{", startLine, startCol, startIdx);
-      continue;
-    }
-    if (c === "}") {
-      advance();
-      push("rcurly", "}", startLine, startCol, startIdx);
-      continue;
-    }
-    if (c === ",") {
-      advance();
-      push("comma", ",", startLine, startCol, startIdx);
-      continue;
-    }
-    if (c === ":") {
-      advance();
-      push("colon", ":", startLine, startCol, startIdx);
-      continue;
-    }
-    if (c === "[") {
-      advance();
-      push("lbracket", "[", startLine, startCol, startIdx);
-      continue;
-    }
-    if (c === "]") {
-      advance();
-      push("rbracket", "]", startLine, startCol, startIdx);
-      continue;
-    }
-    if (c === "-" && peek(1) === ">") {
-      advance();
-      advance();
-      push("arrow", "->", startLine, startCol, startIdx);
-      continue;
-    }
-
-    // Comparison / equality / logical operators (multi-char forms first).
-    if (c === "=" && peek(1) === "=") {
-      advance();
-      advance();
-      push("eq", "==", startLine, startCol, startIdx);
-      continue;
-    }
-    if (c === "=") {
-      advance();
-      push("equals", "=", startLine, startCol, startIdx);
-      continue;
-    }
-    if (c === "!" && peek(1) === "=") {
-      advance();
-      advance();
-      push("ne", "!=", startLine, startCol, startIdx);
-      continue;
-    }
-    if (c === "!") {
-      advance();
-      push("bang", "!", startLine, startCol, startIdx);
-      continue;
-    }
-    if (c === "<" && peek(1) === "=") {
-      advance();
-      advance();
-      push("le", "<=", startLine, startCol, startIdx);
-      continue;
-    }
-    if (c === "<") {
-      advance();
-      push("lt", "<", startLine, startCol, startIdx);
-      continue;
-    }
-    if (c === ">" && peek(1) === "=") {
-      advance();
-      advance();
-      push("ge", ">=", startLine, startCol, startIdx);
-      continue;
-    }
-    if (c === ">") {
-      advance();
-      push("gt", ">", startLine, startCol, startIdx);
-      continue;
-    }
-    if (c === "&" && peek(1) === "&") {
-      advance();
-      advance();
-      push("and", "&&", startLine, startCol, startIdx);
-      continue;
-    }
-    if (c === "|" && peek(1) === "|") {
-      advance();
-      advance();
-      push("or", "||", startLine, startCol, startIdx);
-      continue;
-    }
-    if (c === "." && peek(1) === ".") {
-      advance();
-      advance();
-      push("dotdot", "..", startLine, startCol, startIdx);
-      continue;
-    }
-
-    // Arithmetic operators (unary minus is handled by the expression parser).
-    if (c === "+") {
-      advance();
-      push("plus", "+", startLine, startCol, startIdx);
-      continue;
-    }
-    if (c === "-") {
-      advance();
-      push("minus", "-", startLine, startCol, startIdx);
-      continue;
-    }
-    if (c === "*") {
-      advance();
-      push("star", "*", startLine, startCol, startIdx);
-      continue;
-    }
-    if (c === "/") {
-      advance();
-      push("slash", "/", startLine, startCol, startIdx);
-      continue;
-    }
-    if (c === "%") {
-      advance();
-      push("percent", "%", startLine, startCol, startIdx);
-      continue;
-    }
-
     // Number (optionally part of a literal dimension WxH). Numbers are
     // non-negative; negation is a unary operator in expressions.
-    if (isDigit(c) || (c === "." && isDigit(peek(1)))) {
+    if (startsDecimal(0)) {
       imperial = false;
       const errorsBefore = errors.length;
       let first = scanNum();
@@ -559,21 +423,28 @@ export function lexImpl(src: string, fragment = false): LexResult {
         imperial &&
         slash?.type === "slash" &&
         slash.end === startIdx &&
-        numer?.type === "number" &&
+        numer?.num !== undefined &&
         numer.end === slash.start &&
-        /^[0-9.]+$/.test(numer.value)
+        /(?:^|x)[0-9.]+$/.test(numer.value)
       ) {
-        swallowWord();
         errors.length = errorsBefore; // the fraction is ONE refusal, whatever its tail did
-        report({ message: IMPERIAL_MESSAGE, span: { start: numer.start, end: i }, code: "E_IMPERIAL_FORM" });
+        // In 1mx1/2in the numerator is already the height of a single WxH token.
+        refuseImperial(numer.start + numer.value.lastIndexOf("x") + 1);
         tokens.length -= 2;
+        if (numer.type === "dimension") {
+          push("dimension", src.slice(numer.start, i), numer.line, numer.col, numer.start, {
+            num: numer.num!,
+            num2: 0,
+          });
+          continue;
+        }
         first = 0;
         from = numer.start;
         fromLine = numer.line;
         fromCol = numer.col;
       }
       // Dimension: <num>x<num> (each component may carry its own unit suffix).
-      if (peek() === "x" && (isDigit(peek(1)) || (peek(1) === "." && isDigit(peek(2))))) {
+      if (peek() === "x" && startsDecimal(1)) {
         advance(); // consume 'x'
         const second = scanNum();
         push("dimension", src.slice(from, i), fromLine, fromCol, from, { num: first, num2: second });
@@ -585,12 +456,44 @@ export function lexImpl(src: string, fragment = false): LexResult {
 
     // Identifier / keyword
     if (isIdentStart(c)) {
-      // The first character is a word character, so the match always advances.
-      ident.lastIndex = i;
-      const value = ident.exec(src)![0];
-      col += value.length;
-      i = ident.lastIndex;
+      // Only a whole relational keyword or corner anchor consumes a hyphen.
+      let value = "";
+      while (i < src.length && isIdentPart(peek())) value += advance();
+      if (peek() === "-") {
+        const relational = value === "right" || value === "left";
+        if (relational || value === "top" || value === "bottom") {
+          let k = i + 1;
+          while (k < src.length && isIdentPart(src[k]!)) k++;
+          const tail = src.slice(i + 1, k);
+          if (relational ? tail === "of" : tail === "left" || tail === "right") while (i < k) value += advance();
+        }
+      }
+      // A DOTTED tail (`west.perimeter`) lexes as one ident — the namespaced name of
+      // an element inside a `place`d component instance. Only a dot followed by an
+      // identifier START continues the word, so `1..5` (the range operator) and a
+      // stray trailing `.` are untouched. Reference positions accept it; declaration
+      // positions reject it (`E_DOTTED_DECL`) — see `parser.ts`.
+      while (peek() === "." && isIdentStart(peek(1))) {
+        value += advance(); // "."
+        while (i < src.length && isIdentPart(peek())) value += advance();
+      }
+      // `axis.3` is one word too, though `.3` would lex as a number: an `x` axis's label is
+      // digits. `axis` beside a number with no space between them was never a legal expression.
+      if (value === "axis" && peek() === "." && isDigit(peek(1))) {
+        value += advance(); // "."
+        while (isDigit(peek())) value += advance();
+      }
       push("ident", value, startLine, startCol, startIdx);
+      continue;
+    }
+
+    // Longest match first. At EOF a one-character slice is already the short form.
+    const symbol = symbols.get(src.slice(i, i + 2)) ?? symbols.get(c);
+    if (symbol) {
+      const text = TOKEN_TEXT[symbol];
+      advance();
+      if (text.length === 2) advance();
+      push(symbol, text, startLine, startCol, startIdx);
       continue;
     }
 
