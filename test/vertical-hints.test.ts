@@ -264,3 +264,21 @@ it.each([
   const edited = pasteFlights(source, "W_STAIR_TOO_STEEP", { profile: "us-residential-advisory" });
   expect(edited.slice(edited.indexOf("level 3"))).toMatch(/risers [6-9]/);
 });
+
+it.each([
+  ["axis", "stair id=s at (3000,0) size 2600x900 dir down"],
+  ["kind", "elevator id=s at (3000,0) size 1200x1800"],
+])("keeps both different footprints with the %s repair", (reason, upper) => {
+  const lower = "stair id=s at (0,0) size 900x2600 dir up";
+  const source = `plan "Footprints" {
+    level 1 { ${lower} }
+    level 2 { ${upper} }
+  }`;
+  const warnings = lint(source);
+  expect(warnings.map((w) => w.code)).toEqual(["W_SHAFT_FOOTPRINT_MISMATCH"]);
+  const hint = warnings[0]!.hints![0]!;
+  expect(hint).toContain(reason);
+  const boxes = hint.match(/at \(\d+,\d+\) size \d+x\d+/g)!;
+  expect(boxes).toEqual([lower.split("id=s ")[1]!.split(" dir")[0], upper.split("id=s ")[1]!.split(" dir")[0]]);
+  clean(source.replace(upper, `stair id=s ${boxes[0]} dir down`));
+});

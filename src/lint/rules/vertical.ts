@@ -226,6 +226,7 @@ export const shaftFootprintMismatch: LintRule = {
           Math.max(Math.abs(a.y), Math.abs(b.y), a.h, b.h) * ox +
           smaller);
       const lift = v.kind === "elevator" || below.run.kind === "elevator";
+      const moved = [a.x - b.x, a.y - b.y, a.w - b.w, a.h - b.h].some((d) => Math.abs(d) > VERTEX_EPS);
       let why: string | null = null;
       let hint: string | null = null;
       let defect = `does not stand over the run it continues from level ${below.level}`;
@@ -233,7 +234,7 @@ export const shaftFootprintMismatch: LintRule = {
         why = `it is drawn as ${word(below.run.kind)} there and ${word(v.kind)} here`;
         hint = `Use the same kind of run for \`${v.id}\` on both storeys (\`${below.run.kind}\` on level ${below.level}, \`${v.kind}\` here), with matching footprints`;
       } else if (lift) {
-        if ([a.x - b.x, a.y - b.y, a.w - b.w, a.h - b.h].some((d) => Math.abs(d) > VERTEX_EPS))
+        if (moved)
           why = "a lift car stands in one plumb shaft, and this car is not drawn in the footprint of the one below";
       } else if (isBlockStair(v) && isBlockStair(below.run)) {
         const differs = blockDiffers(v, below.run, below.level);
@@ -263,6 +264,11 @@ export const shaftFootprintMismatch: LintRule = {
         }
       }
       if (why === null) continue;
+      // Two blocks already identify their differing piece in blockDiffers.
+      const boxes =
+        moved && !(isBlockStair(v) && isBlockStair(below.run))
+          ? `: on level ${below.level} it is at (${mm(b.x)},${mm(b.y)}) size ${mm(b.w)}x${mm(b.h)}, here at (${mm(a.x)},${mm(a.y)}) size ${mm(a.w)}x${mm(a.h)}`
+          : "";
       const name = v.kind === "elevator" ? "elevator" : v.kind === "escalator" ? "escalator" : "stair";
       const r = block ? rect(boardedFlight(v)) : a;
       out.push({
@@ -271,7 +277,7 @@ export const shaftFootprintMismatch: LintRule = {
         ...at(v),
         message: `The ${name} ${placeAt({ x: r.x + r.w / 2, y: r.y + r.h / 2 })} on level ${ir.level} ${defect}: ${why}.`,
         hints: [
-          `${hint ?? `Draw \`${v.id}\` with the same footprint on both storeys: on level ${below.level} it is at (${mm(b.x)},${mm(b.y)}) size ${mm(b.w)}x${mm(b.h)}, here at (${mm(a.x)},${mm(a.y)}) size ${mm(a.w)}x${mm(a.h)}`}. If they are two different runs, give them different ids.`,
+          `${hint ?? `Draw \`${v.id}\` with the same footprint on both storeys`}${boxes}. If they are two different runs, give them different ids.`,
         ],
       });
     }
