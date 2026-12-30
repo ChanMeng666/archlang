@@ -95,8 +95,8 @@ let cjkOverride: FontFace | null | undefined;
  * The CJK face from the optional `@chanmeng666/archlang-font-cjk` package, or `null`
  * when it is not installed (or does not export a readable font). Resolved once.
  *
- * The specifier is cast through `as string` and carries the bundler-ignore comments —
- * the same pattern as `pdfkit` and `@resvg/resvg-js` — so neither TypeScript nor a
+ * The specifier is a constant and carries the bundler-ignore comments — the same pattern
+ * as `pdfkit` and `@resvg/resvg-js` (`src/optional-import.ts`) — so neither TypeScript nor a
  * downstream webpack/Vite/esbuild build tries to resolve an 11 MB font package for a
  * browser bundle; this path only ever runs under Node, from a PDF or PNG render.
  */
