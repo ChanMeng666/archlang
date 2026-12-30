@@ -4,6 +4,8 @@
  * and a common aisle drawn as `outdoor driveway|paving … label "S12"` inside `zone unit8 { … }`.
  * The byte-identity law for plans that do not write it is `test/schedule-outdoor-byte-identity.test.ts`.
  */
+import { readFileSync } from "node:fs";
+import Ajv2020 from "ajv/dist/2020.js";
 import { resolve, resolveAll } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan } from "../src/index.js";
@@ -14,6 +16,7 @@ import { planToJson } from "../src/plan-json.js";
 import { storeyPassUnits } from "../src/draw-budget.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { outdoorScheduleSteps } from "../src/sheet-tables.js";
+import { rng } from "./helpers/order-shuffle.js";
 import { COUNTED_SLOTS, countWork, outdoorScheduleWork } from "./helpers/outdoor-schedule-work.js";
 
 const WORD = "schedule outdoor";
@@ -100,6 +103,17 @@ describe("the reporter's bays and aisle (acceptance)", () => {
   });
 
   it("draws the groups with their SUBTOTALs and a TOTAL of the listed rows", () => {
+    const d = describePlan(LOT);
+    expect(d.totals.outdoor_area_m2).toBe(119);
+    expect(d.schedule_outdoor_totals).toEqual({
+      groups: [
+        { path: "unit8", name: "Unit 8", count: 2, subtotal_m2: 25 },
+        { path: "unit9", name: "Unit 9", count: 1, subtotal_m2: 12.5 },
+        { path: "unit9.carport", name: "Carport", count: 1, subtotal_m2: 12.5 },
+        { name: "(no zone)", count: 1, subtotal_m2: 60 },
+      ],
+      total_m2: 110,
+    });
     expect(table(LOT)).toEqual([
       ..."OUTDOOR SCHEDULE|NAME|KIND|AREA (m²)".split("|"),
       ..."Unit 8|S12|driveway|12.50|s13|paving|12.50|SUBTOTAL|25.00".split("|"),
@@ -118,6 +132,7 @@ describe("the reporter's bays and aisle (acceptance)", () => {
     expect(on.rooms).toEqual(without.rooms);
     expect(on.schedule).toBeUndefined();
     expect(without.schedule_outdoor).toBeUndefined();
+    expect(without).not.toHaveProperty("schedule_outdoor_totals");
     // No inference: a row carries exactly its five facts (the `toEqual` above), never a count or a use.
   });
 });
@@ -140,7 +155,10 @@ describe("the table's shapes", () => {
 
   it("a plan whose surfaces are all unnamed draws the empty table, closed by a zero TOTAL", () => {
     const src = `plan "P" {\n  units mm\n  schedule outdoor\n  outdoor lawn at (0,0) size 3000x3000\n}\n`;
-    expect(describePlan(src).schedule_outdoor).toEqual([]);
+    const summary = describePlan(src);
+    expect(summary.schedule_outdoor).toEqual([]);
+    expect(summary.schedule_outdoor_totals).toEqual({ groups: [], total_m2: 0 });
+    expect(summary.totals.outdoor_area_m2).toBe(9);
     expect(table(src)).toEqual([..."OUTDOOR SCHEDULE|NAME|KIND|AREA (m²)|TOTAL|0.00".split("|")]);
   });
 
@@ -158,6 +176,63 @@ describe("the table's shapes", () => {
       { id: "u.b", name: "S1", kind: "paving", area_m2: 12.5, zone: "u" },
     ]);
     expect(table(src)).toEqual([..."OUTDOOR SCHEDULE|NAME|KIND|AREA (m²)|S1|paving|12.50|TOTAL|12.50".split("|")]);
+  });
+});
+
+describe("outdoor totals on seeded overlapping lots", () => {
+  const valid = new Ajv2020().compile(JSON.parse(readFileSync("schemas/schedule-outdoor-totals.schema.json", "utf8")));
+  it("requires a total and a subtotal for every group in the schema", () => {
+    expect(valid({ groups: [], total_m2: 0 })).toBe(true);
+    expect(valid({ groups: [] })).toBe(false);
+    expect(valid({ groups: [{ name: "A", count: 1 }], total_m2: 1 })).toBe(false);
+  });
+
+  const random = rng(9104);
+  const dimension = () => 100 + Math.floor(random() * 9000);
+  const lots = Array.from({ length: 32 }, (_, i) => ({
+    grouped: i % 2 === 0,
+    sizes: Array.from({ length: 6 }, () => [dimension(), dimension()] as const),
+  }));
+  it.each(lots)("matches every printed SUBTOTAL and TOTAL on lot %#", ({ sizes, grouped }) => {
+    // All share a corner. Use integer mm² to round each rectangle independently to hundredths.
+    const size = (j: number) => `at (0,0) size ${sizes[j]!.join("x")}`;
+    const cents = sizes.map(([w, h]) => Math.floor((w * h + 5000) / 10000));
+    const sum = (...ids: number[]) => ids.reduce((s, j) => s + cents[j]!, 0) / 100;
+    const first = `outdoor paving id=bay ${size(0)}
+      outdoor lawn ${size(1)}
+      outdoor paving ${size(2)} label "庭院"`;
+    const second = `outdoor patio ${size(3)} label ""
+      outdoor patio ${size(4)} label "庭院"`;
+    const source = `plan "Lot" {
+      grid 0
+      schedule outdoor
+      outdoor deck id=deck1 ${size(5)}
+      ${grouped ? `zone a "East" { ${first} zone b "East" { ${second} } }` : `${first} ${second}`}
+    }`;
+    const d = describePlan(source);
+    expect(d.ok, source).toBe(true);
+    expect(d.schedule_outdoor).toHaveLength(5);
+    expect(d.totals.outdoor_area_m2).toBe(sum(0, 1, 2, 3, 4, 5));
+    const totals = d.schedule_outdoor_totals!;
+    expect(valid(totals)).toBe(true);
+    expect(totals.total_m2).toBe(sum(0, 2, 3, 4, 5));
+    expect(totals.groups).toEqual(
+      grouped
+        ? [
+            { path: "a", name: "East", count: 2, subtotal_m2: sum(0, 2) },
+            { path: "a.b", name: "East", count: 2, subtotal_m2: sum(3, 4) },
+            { name: "(no zone)", count: 1, subtotal_m2: sum(5) },
+          ]
+        : [],
+    );
+
+    const cells = table(source);
+    const printed = cells.flatMap((text, j) => (text === "SUBTOTAL" || text === "TOTAL" ? [text, cells[j + 1]] : []));
+    expect(printed).toEqual([
+      ...totals.groups.flatMap((g) => ["SUBTOTAL", g.subtotal_m2.toFixed(2)]),
+      "TOTAL",
+      totals.total_m2.toFixed(2),
+    ]);
   });
 });
 
@@ -263,6 +338,8 @@ describe("the table is bounded and counted", () => {
     const summary = describePlan(zoned(2400));
     expect(summary.diagnostics.map((d) => d.code)).not.toContain("E_STEP_LIMIT");
     expect(summary.schedule_outdoor).toHaveLength(2400);
+    expect(summary.schedule_outdoor_totals?.groups).toHaveLength(2400);
+    expect(summary.schedule_outdoor_totals?.total_m2).toBe(1944);
     expect(summary.schedule_outdoor?.[2399]).toEqual({
       id: "p2399",
       name: "p2399",
@@ -499,6 +576,7 @@ describe("sheet text words the table; describe() never reads it", () => {
     expect(texts).toContain("ZWISCHENSUMME");
     expect(texts).not.toContain("driveway");
     expect(describePlan(src).schedule_outdoor).toEqual(describePlan(LOT).schedule_outdoor);
+    expect(describePlan(src).schedule_outdoor_totals).toEqual(describePlan(LOT).schedule_outdoor_totals);
   });
 });
 

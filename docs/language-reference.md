@@ -572,11 +572,16 @@ room at (0, 0) size W x H
   (no forward references).
 - Re-defining a name in the same scope is an error. An inner scope (a component
   body or a control-flow block) may **shadow** an outer name.
-- Unknown names produce a `did you mean …?` hint.
+- `true` and `false` are boolean literals. Both are reserved in `let` and component
+  names, function and component parameters, `for` variables and `as` aliases for
+  imports and placed components. Room IDs can still use either spelling.
+- An unknown name may get a `did you mean …?` hint.
 
 **Reassignment (deprecated).** Once a name is bound, `name = <expr>` updates it
 (this is how a `while` loop makes progress — see [Control flow](#control-flow)).
-Assigning a name that was never `let`-bound is an error.
+Assigning to an undefined name or to a built-in is an error (`E_ASSIGN_UNDEF`).
+For example, `max = 1` fails on its own. If you first write `let max = 0`,
+the assignment updates your own binding and leaves the built-in unchanged.
 
 ```
 let i = 0
@@ -1148,23 +1153,45 @@ wall id=<id> <kind> thickness <mm> [material <name> …] { … }
 ```
 
 A polyline of ≥2 points, drawn with the given thickness and a poché hatch.
-`close` connects the last point back to the first (use for exterior shells).
+With at least three points, `close` connects the last point back to the first.
+On a two-point wall it adds no segment, even when the wall is an arc.
+To draw the straight return across the arc, write the first point again after the arc.
 `<kind>` is a free label (e.g. `exterior`, `partition`).
 
-**Every wall — orthogonal, angled or curved — is joined by one pass**, so corners,
-T-junctions and crossings render as a single clean outline with no internal seams and no
-line drawn inside a neighbouring wall's solid. It is closed-form and zero-dependency:
-there is no geometry engine to install, and nothing you install can change the drawing.
-Where two walls of different thickness share a centreline, the thicker one owns the
-overlap — a thin partition drawn along a thick shell disappears into it rather than
-drawing its own faces inside the poché. Where exactly two straight wall ends meet, the
-corner is the one a single bent wall has, whatever the two thicknesses: outer face to outer
-face and inner to inner, bevelled where the corner is very sharp. A wall end that nothing
-meets stops at its last point, square across the wall (on the radius, for a curve), so a wall is
-as long as it is written. Any other end is square, half the wall's thickness past its last point:
-that is what closes a wall on the face or the centreline of the one it meets. An end that stands over an
-exterior wall of the storey right below, such as an attic's gable, meets that wall and stays square too, and
-so does a demolished wall's end that reaches a standing wall.
+The points you write follow the wall's centreline. Check each end separately.
+
+- A **free end** stops at the point you wrote, square across the wall (along the radius for a curve).
+- A **joined end** extends half the wall's own thickness past that point, with the edges
+  shaped to fit at a corner.
+
+Imagine all the ends with that extra piece in place. If it touches another wall on the same
+storey, it stays. This closes gaps at corners and T-junctions.
+[See both ends side by side](../docs-site/guide.md#where-a-wall-ends).
+
+The extra piece can touch a wall's side, a bend, a curve, another end's extra piece or
+another part of the same wall. On the same storey, a gap of up to 0.015 mm between the
+extra piece and the wall counts as contact. Columns and duplicate walls don't count.
+
+Two walls that meet end to end on a straight line make no corner. Both ends stay square
+and each extends half its own thickness past the meeting point.
+
+Where exactly two straight ends form a corner, ArchLang joins the outside edges to each
+other and the inside edges to each other, just like a bend in one wall. At a right angle
+between equally thick walls, each extends exactly half its thickness past the point.
+If the thicknesses differ at a right angle, the thicker wall stops at the thinner wall's
+outside edge. Very sharp corners are bevelled. If either wall is
+[too short for this join](adr/0027-net-internal-area.md#corners-of-two-walls-owner-ruling-2026-12-23),
+both ends stay square.
+
+An end also keeps the extra piece if it overlaps an exterior wall on the storey immediately
+below. Just touching that wall is not enough. A demolished wall can meet a standing wall,
+but a standing wall ignores demolished walls. If a demolished wall continues straight from
+a standing wall's free end, its dashes start at that point.
+
+ArchLang joins straight, angled and curved walls in one pass. Corners, T-junctions and
+crossings have one outline with no seams inside. Where walls share a centreline, the thicker
+wall covers the thinner one along the overlap. The geometry is closed-form and built in,
+so installing other software cannot change the drawing.
 
 **Materials** select the hatch pattern: `poche` (default), `concrete`, `brick`,
 `insulation`, `tile`, `none`. An unknown material warns and uses the default.
@@ -1377,9 +1404,13 @@ first: an error elsewhere in such a plan can turn a branch that tests a sum. Eac
 | An authored wall beside it takes the id `exterior` (the derived ring's name) | `E_WALL_ID_RESERVED` |
 | What it would derive (authored walls on its lines split the runs) passes the element budget | `E_ELEMENT_LIMIT` |
 
-A hole is legal when `outdoor` surfaces cover it exactly (a courtyard, which gets a second,
-inner exterior ring) or a `void` covers it exactly (no wall is derived round it). A 1 mm jog
-in the outline is a legal tiling, and the ring follows it.
+To make a courtyard, cover the entire hole exactly with `outdoor` surfaces in the same
+plan or component. Every edge of each surface must be horizontal or vertical. A surface
+with even one slanted edge does not count toward coverage, so two triangles that fill
+a square still leave it uncovered. Use a rectangle or split the square into rectangles.
+The courtyard gets an inner exterior ring. A `void` with horizontal and vertical edges
+that covers the hole exactly leaves it open without a wall. A 1 mm jog in the outline
+is a legal tiling, and the ring follows it.
 
 **An L is one room.** A `room polygon` whose every edge is horizontal or vertical joins the set
 and stays one room, with one stamp and one area. Where it wraps another room the two share
@@ -2003,8 +2034,8 @@ yourself with `label "…" at (x,y)`, which always wins; a point outside the roo
 [`W_ROOM_LABEL_OUTSIDE`](error-codes.md), never an error.
 
 **The ring must be simple.** Edges that cross (a bow-tie, usually two swapped vertices)
-report [`E_ROOM_POLY_SELF_INTERSECT`](error-codes.md); a ring with fewer than three
-*effective* vertices once duplicate and straight-through points are removed reports
+report [`E_ROOM_POLY_SELF_INTERSECT`](error-codes.md). A straight-edged ring with fewer
+than three *effective* vertices once duplicate and straight-through points are removed reports
 [`E_ROOM_POLY_DEGENERATE`](error-codes.md). A redundant point sitting on an edge is fine.
 
 **What reads the ring, and what refuses.** Two clauses are arithmetic on a room's edges, and a
@@ -2093,8 +2124,11 @@ allows: R ≤ 46,705 mm (100 / (1 − cos 3.75°)) for an arc of 7.5° or more. 
 
 **Refusals.** A radius under half the chord is [`E_ROOM_ARC_RADIUS`](error-codes.md), with the
 wall's machine-applicable fix to the minimum (none when the statement draws several arcs from
-computed values); the edge stays straight. An arc that bulges across
-another edge is [`E_ROOM_POLY_SELF_INTERSECT`](error-codes.md). An arc-edged room is a polygon
+computed values). The edge stays straight. The compiler checks crossings and area on the true arcs.
+A ring with an arc needs at least two vertices and nonzero area. Otherwise it reports
+[`E_ROOM_POLY_DEGENERATE`](error-codes.md). Adjacent edges can share their endpoints.
+Any other contact, including a tangency, reports [`E_ROOM_POLY_SELF_INTERSECT`](error-codes.md).
+An arc-edged room is a polygon
 with a curved edge, so it refuses what a slanted polygon refuses (the table above): datums,
 relational placement against it, anchors, `walls from rooms` and `between`.
 
@@ -3863,16 +3897,21 @@ A non-positive extent is [`E_VOID_SIZE`](error-codes.md#e_void_size). Inside a `
 is allowed and transforms exactly, like a `column`.
 
 **An L-shaped void** is a `polygon`: an implicitly closed ring whose every edge is horizontal or
-vertical (an L, a U, a notch). It is cut into the cells of the grid its own corners make (an L
-has three: the corner square and its two arms), and draws one dashed outline with the two
-diagonals of each cell, so no cross runs outside the hole and the drawing turns with the void
+vertical (an L, a U, a notch). Its corners define a grid. An L covers three cells, one at the
+elbow and one in each arm. The plan draws one dashed outline and both diagonals of each cell,
+so no cross runs outside the hole and the drawing turns with the void
 under `place`. The checks written on rectangles (the walking grid, the stair and furniture
 checks, `finish`) read those cells; `walls from rooms` and the window-sill probe read the ring;
-none reads the ring's bounding box, except the deprecated axonometric view. In the 3D preview a
-polygon void is cut exactly out of a rectangular room's floor, but inside a polygon room only one
-cell is cut and the rest are listed as not cut (`void-not-cut-non-rect`). `describe --json` adds
-the ring as `polygon` and its exact `area_m2`, and gives the room that holds most of the void. A
-slanted edge, a crossing ring or fewer than four corners is
+only the deprecated axonometric view takes the bounding box for the hole.
+
+The 3D preview cuts a polygon void out of a rectangular floor cell by cell. On a non-rectangular
+floor it cuts the whole outline as one hole when the outline lies strictly inside the floor and
+its bounding box stays clear of the bounding boxes of earlier cuts. Otherwise it tries each cell
+separately. For each cell that overlaps the floor but cannot be cut, `archlang3d build --json`
+reports `void-not-cut-non-rect` in `assumptions`.
+
+`describe --json` adds the ring as `polygon` and its exact `area_m2`, and gives the room that
+holds most of the void. A slanted edge, a crossing ring or fewer than four corners is
 [`E_VOID_POLY`](error-codes.md#e_void_poly): split a slanted hole into rectangle voids.
 `keep stacked` refuses a polygon void, as it refuses a polygon room.
 
@@ -4687,7 +4726,8 @@ schedule, fixture schedule, legend, notes — and the sheet fit reserves the tal
 SVG, PNG, PDF and DXF all draw them from one implementation; the ASCII plan (`-f txt`)
 has no sheet chrome and still has none. Every size derives from the drawing's size
 system, so the tables scale with the sheet. `describe()` reports the room schedule as
-`schedule[]`, the outdoor schedule as `schedule_outdoor[]` and the fixture schedule as
+`schedule[]`, the outdoor schedule as `schedule_outdoor[]` with its printed subtotals and
+total in `schedule_outdoor_totals`, and the fixture schedule as
 `schedule_fixtures[]` (see [Analysis](analysis.md)),
 each only when the plan asks for it; `legend`, `schedule openings` and `notes` are
 pure rendering and add no field — every fact they show is already in `describe()`
@@ -6485,8 +6525,9 @@ With `level` blocks there is one `plan.L<n>.json` per storey, and `facts.json` h
 Seen from above, a clockwise outline is still clockwise in metres: only the sign of the area formula
 changes. A `floor_polygon` can run either way, so check each one before you make a face from it.
 
-**Which way a wall runs.** One in `walls[]` runs through its `points`, and a `closed` one then goes
-back to the first. A derived `exterior` wall runs with its rooms on the right, as the page shows it.
+**Which way a wall runs.** A wall in `walls[]` runs through its `points`. It then goes back
+to the first only if `closed` is true and it has at least three points.
+A derived `exterior` wall runs with its rooms on the right, as the page shows it.
 A partition runs from its end with the smaller `y`, then the smaller `x`.
 
 **Derived walls** (`walls_from_rooms`). Do this once for the plan, without the rooms whose id has a
@@ -6592,8 +6633,9 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   lining, on `A-ROOF` in the eaves line's own dashes, as the ridge of an `edges` roof always is; on a
   storey above that the roof covers, over the rooms read under it. A [wing's ridge](./analysis.md#a-wings-roof-against-the-main-roof)
   can also run over floor outside the rooms where the attic's exterior walls show how far it goes.
-  A shared wall between adjoining roofed parts leaves the ridge continuous. The attic walls limit
-  the extension without shortening the ridge over a room. The usual cuts at the ridge ends still apply
+  A shared wall between adjoining roofed parts leaves the ridge continuous. Where closed exterior
+  outlines establish the end of the wing and the line meets no further standing wall, a single
+  room run crossing both faces can be trimmed to the inner face. The usual cuts at the ridge ends still apply
   where they meet a wall face. The line leaves a gap for each text and stair. An interior wall running
   along it takes nothing from it. An end where a wing's roof runs into another roof stays there.
   A `polygon` roof names no wall ring, so an end in the open stays too, unless an exterior wall crosses the ridge within
