@@ -182,3 +182,59 @@ it("only compares complete plugin templates when detecting a run", () => {
     expect(rerollChecked(src, { plugins: [parsedField(field)] }).suggestions).toEqual([]);
   }
 });
+
+const post = "column at (1,0) size 100x100";
+const builtin = BUILTIN_REGISTRY.byKind.get("column")!;
+const pluginNode = (body: string, field: unknown): typeof marker => ({
+  ...builtin,
+  parse(ctx) {
+    builtin.parse(ctx);
+    const node = structuredClone(parse(plan(body)).plan!.body[0]!);
+    if (node.kind === "zone") {
+      for (const child of node.body) Object.assign(child, { field });
+    } else if (node.kind === "let") Object.assign(node.value, { field });
+    else if (node.kind === "strip") Object.assign(node.rooms[0]!, { field });
+    else if (node.kind === "if") Object.assign(node.cond, { field });
+    return node as ReturnType<typeof builtin.parse>;
+  },
+});
+
+it.each([
+  "let x = 1",
+  `zone z { ${post} }`,
+  "strip right at (0,0) gap 0 height 3000 { room id=a size 1000 }",
+  "if true { let x = 1 }",
+])("input validation %#", (body) => {
+  const imported = body.startsWith("if");
+  const src = plan(imported ? 'import "kit": C\nC()' : post);
+  const world = { read: () => plan(`let y = 1\n${post}\ncomponent C() { room at (0,0) size 1000x1000 }`) };
+  const cycle: unknown[] = [];
+  cycle.push(cycle);
+  for (const field of [1, cycle]) {
+    const opts = { plugins: [pluginNode(body, field)], world };
+    const r = impact(src, src, opts);
+    expect(r.ok).toBe(true);
+    if (field === 1) {
+      expect(r.coverage.elements.status).toBe("compared");
+      expect(r.coverage.id_deltas.status).toBe("compared");
+    } else {
+      expect(r.coverage.elements).toMatchObject({ status: "not_compared", reason: "budget" });
+      const d = resolvePlan(src, opts);
+      expect(idDeltas(d, d)).toEqual({ status: "undecided", reason: "budget" });
+      expect(r.id_deltas).toEqual({ status: "undecided", reason: "budget" });
+    }
+  }
+});
+
+it("bounded work in run detection", () => {
+  const cycle: unknown[] = [];
+  cycle.push(cycle);
+  for (const field of [1, cycle]) {
+    const plugin = pluginNode(`zone z { ${post}\n${post}\n${post} }`, field);
+    const root = parse(plan(post), createRegistry([plugin])).plan!.body[0]!;
+    if (root.kind !== "zone") throw new Error("expected a parsed zone");
+    const run = findRun(root.body, 0);
+    if (field === 1) expect(run?.length).toBe(3);
+    else expect(run).toBeNull();
+  }
+});
