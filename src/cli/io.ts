@@ -216,7 +216,7 @@ export interface Args {
   view?: string;
   /** `--theme <name>`: (compile/watch/batch/md/preview) draw with this named colour theme (`CompileOptions.theme`). */
   theme?: string;
-  /** `--import-root <dir>`: the directory an `import` may read from (default: the working directory). */
+  /** `--import-root <dir>`: the import root (default: working directory) alongside the entry directory. */
   importRoot?: string;
   /** `--template <name>`: (new) the shipped plan to write. */
   template?: string;

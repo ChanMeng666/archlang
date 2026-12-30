@@ -164,7 +164,7 @@ const IMPORT_ROOT_FLAG: ManifestFlag = {
   flag: "--import-root",
   arg: "<dir>",
   description:
-    "read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read",
+    "read `import`ed .arch files up to 1 MiB under this directory (default: working directory) or the entry directory (working directory for stdin). Paths outside both roots, other extensions and larger files are refused",
 };
 /**
  * `-o/--out` is deliberately overloaded across commands (kept for backward compat):
