@@ -623,11 +623,11 @@ has loaded. No opening alone should add that request.
 
 ### Decision record
 
-**Pending owner approval for ADR 0028 §5.** It defines position forms,
+**The owner approved the amendment of ADR 0028 §5 on 2026-12-30 (RM-D475).** It defines position forms,
 the direction of a hosted offset and the refusal rule. This draft
-changes no ADR. Insert the proposed text after the corner-window paragraph
+changes no ADR; the PR of step B does. Insert the proposed text after the corner-window paragraph
 in [ADR 0028](../../../adr/0028-rooms-primary-derived-walls.md) and fill in
-the date upon approval.
+the date of that PR.
 
 ```md
 *Amended <date>:* On a single straight horizontal or vertical run, an opening

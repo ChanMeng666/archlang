@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use `--hide-expected` with `lint`, `validate` or `compile` to replace matched warnings
   with a count. With `--json` the count is in `hidden_expected`. Totals, strict checks
   and exit codes stay the same.
+- [Related work and open questions](https://archlang.uk/related-work) lists related work for
+  ArchLang's diagnostics, edits and checks, what was read of each, and links to unresolved problems.
+- In the repository only: `scripts/slip-sweep.ts` measures where the first diagnostic points
+  after one edit to a clean example and whether the default dry run restores the original bytes.
 
 ### Fixed
 
@@ -84,7 +88,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the playground, put the caret on a `wall` statement to highlight its full run or on
   `walls from rooms` to highlight the walls it produces on this storey. Click a wall to
   find its statement in **Source**, including inside a dashed demolition outline. At a
-  crossing the first local wall on the clicked layer in drawing order wins.
+  crossing the first local wall on the clicked layer in drawing order wins. Clicking
+  a room label's line or dot inside a dashed outline selects the room. If loading
+  and finding the walls together take eight seconds, the playground skips the wall
+  highlight. Other shapes remain selectable.
 - The install guide links to the source for the playground and both MCP servers. It explains
   when sharing a plan sends it to a server.
 - In the repository only: the editor-host examples pair ten shortcut drafts that pass strict
@@ -149,6 +156,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   test and hook timeouts count as misses. A `ReferenceError` or `TypeError` thrown
   by the edited rule is a crash. A test throwing one while reading a missing result
   detects the fault. Per-file summaries list timeouts, errors and skipped sites.
+- In the repository only: a test checks the functions in each recursive group found by name
+  in `src/` against `test/recursion.allow.json`. It cannot see indirect calls through callbacks or dynamic dispatch.
 
 ### Changed
 

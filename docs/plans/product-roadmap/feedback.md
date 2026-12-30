@@ -2,7 +2,7 @@
 
 外部用户在 issue、PR 和 discussion 里说了什么、我们答了没有、还欠什么。每个外部线程只在这里记一行，做法与验收在卡上。下面各表只覆盖本仓库的 GitHub；社交平台、邮件和别的仓库见文末[社交平台与邮件](#社交平台与邮件)。
 
-**水位线：`2026-12-29T17:58:28Z`**
+**水位线：`2026-12-30T01:03:00Z`**
 
 水位线以前的外部留言都已读过，并在下面有去处。首次全量核对从 2026-12-08 起；更早的见 `archlang-lab` 的 2026-12-10 反馈分诊。
 
@@ -43,8 +43,9 @@
 | 线程 | 对方最后留言（UTC） | 我们最后答复 | 欠什么 | 卡 | 何时再去回复 |
 |---|---|---|---|---|---|
 | [#2642](https://github.com/ChanMeng666/archlang/issues/2642) 厚墙围好的卫生间被说成没围好，cweiske | 12-29（开帖） | 12-29 | 确认是错误，[已答](https://github.com/ChanMeng666/archlang/issues/2642#issuecomment-8188184905)。欠：修好并发布 | [RM9.761](cards.md#rm9-761) | 随版本发布时 |
-| [#2665](https://github.com/ChanMeng666/archlang/pull/2665) 插件目录的 `npx` 检查漏扫点开头的文件夹，mzbgq29-ui | 12-29（PR） | 12-29 | 待办 3.23。审查通过，不必改，[已答](https://github.com/ChanMeng666/archlang/pull/2665#issuecomment-8194755067)；原提交随 #2669 合入，已道谢 | 无 | 随版本发布时 |
-| [#2613](https://github.com/ChanMeng666/archlang/issues/2613) 给一个点，由墙围出房间，cweiske | 12-29 14:35 | 12-29 | 他答了三个问题：厨房应到墙面；隔墙写短 70 mm 是有意的，靠端帽碰到外墙；门窗想从墙量到洞口近边。[已答](https://github.com/ChanMeng666/archlang/issues/2613#issuecomment-8187604392)，近边的写法先出稿，不承诺；他又举了门窗从中线量的麻烦，[已答](https://github.com/ChanMeng666/archlang/issues/2613#issuecomment-8189061086)。欠：实现、近边的设计稿 | [RM9.702](cards.md#rm9-702)、[RM9.757](cards.md#rm9-757) | 设计稿写好时；随版本发布时 |
+| [#2665](https://github.com/ChanMeng666/archlang/pull/2665) 插件目录的 `npx` 检查漏扫点开头的文件夹，mzbgq29-ui | 12-29（PR） | 12-29 | 待办 3.23（已归档）。审查通过，不必改，[已答](https://github.com/ChanMeng666/archlang/pull/2665#issuecomment-8194755067)；原提交随 #2669 合入，已道谢 | 无 | 随版本发布时 |
+| [#2693](https://github.com/ChanMeng666/archlang/issues/2693) 同一层里各房间地面高低不同，luhtfiimanal | 12-30 00:57 | 12-30 | 自家房子建在坡地上，底层一部分高 30 cm；想加 `floor_offset` 和室内台阶，愿意自己写。[已答](https://github.com/ChanMeng666/archlang/issues/2693#issuecomment-8205596062)：先出设计稿，写法定了再写代码 | [RM9.796](cards.md#rm9-796) | 他交稿时；2027-01-06 没动静由我们写 |
+| [#2613](https://github.com/ChanMeng666/archlang/issues/2613) 给一个点，由墙围出房间，cweiske | 12-29 14:35 | 12-29 | 他答了三个问题：厨房应到墙面；隔墙写短 70 mm 是有意的，靠端帽碰到外墙；门窗想从墙量到洞口近边。[已答](https://github.com/ChanMeng666/archlang/issues/2613#issuecomment-8187604392)，近边的写法先出稿，不承诺；他又举了门窗从中线量的麻烦，[已答](https://github.com/ChanMeng666/archlang/issues/2613#issuecomment-8189061086)。近边的[设计稿](design/opening-by-near-edge.md)已写好，[已请他看](https://github.com/ChanMeng666/archlang/issues/2613#issuecomment-8197121983)。近边的写法已定要做，[已告诉他](https://github.com/ChanMeng666/archlang/issues/2613#issuecomment-8206890572)。欠：实现 | [RM9.702](cards.md#rm9-702)、[RM9.797](cards.md#rm9-797) 至 [RM9.800](cards.md#rm9-800) | 他答复时；随版本发布时 |
 | [#2608](https://github.com/ChanMeng666/archlang/issues/2608) 在代码里压下一条警告，cweiske | 12-29 09:24 | 12-29 | `expect` 已随 1.83.0 发布，他用上了，但编辑器里仍整条显示。不列出预期警告的开关、`expect` 的写法提示（#2622）和厚墙误报（#2630）都已合并。欠：随版本发布，发布前先修 [RM9.743](cards.md#rm9-743) | [RM9.697](cards.md#rm9-697)、[RM9.691](cards.md#rm9-691)、[RM9.694](cards.md#rm9-694) | 随版本发布时 |
 | [#2607](https://github.com/ChanMeng666/archlang/issues/2607) 演练场里标出墙，cweiske | 12-29 13:47 | 12-29 | 标出墙已上线，他要求标到墙画出来的全长，又说不知道墙端有时多画半个墙厚。[两条](https://github.com/ChanMeng666/archlang/issues/2607#issuecomment-8187444726)都[已答](https://github.com/ChanMeng666/archlang/issues/2607#issuecomment-8187651620)。尺寸线已修（#2637）。墙端的讲解已写进文档（#2662）。欠：标到全长 | [RM9.693](cards.md#rm9-693)、[RM9.756](cards.md#rm9-756)、[RM9.758](cards.md#rm9-758) | 随版本发布时 |
 | [讨论 #1587](https://github.com/ChanMeng666/archlang/discussions/1587) 室外台阶，gerontec | 12-15（开帖） | 12-24 | 设计稿已合（#2094），问题已定（RM-D397）。三步都已合到 `main`（#2174、#2190、#2200），已随 1.76.0 发布：`steps` 子句、平面图、高差读数与 3D | [RM9.410](cards.md#rm9-410)、[RM9.432](cards.md#rm9-432) | 12-24 [已告诉对方](https://github.com/ChanMeng666/archlang/discussions/1587#discussioncomment-20687594)写法与读数，请他按测量核对。已随 1.76.0 发布并告知 |

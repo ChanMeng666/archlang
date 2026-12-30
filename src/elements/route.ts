@@ -41,6 +41,7 @@
  * and warned (`W_ROUTE_ZERO_LENGTH`), shown or not.
  */
 
+import { pointAt, translated } from "../algebra/coordinates.js";
 import type { ExprPoint, Point, RouteKind, RouteNode } from "../ast.js";
 import { ROUTE_KINDS } from "../ast.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
@@ -140,11 +141,11 @@ function arrowWings(a: Point, b: Point, run: number, h: number): [Point, Point][
   if (!(run >= ARROW_MIN_RUN * h)) return [];
   const u = mul(sub(b, a), 1 / run);
   const n = normal(u);
-  const tip = add(add(a, mul(sub(b, a), 0.5)), mul(u, h / 2));
-  const back = add(tip, mul(u, -h));
+  const tip = translated(add(a, mul(sub(b, a), 0.5)), u, h / 2);
+  const back = translated(tip, u, -h);
   return [
-    [tip, add(back, mul(n, h / 2))],
-    [tip, add(back, mul(n, -h / 2))],
+    [tip, translated(back, n, h / 2)],
+    [tip, translated(back, n, -h / 2)],
   ];
 }
 
@@ -225,18 +226,19 @@ export function labelPrim(
     dir = mul(dir, -1);
   }
   // Above the line as the text reads: the reading direction turned a quarter anticlockwise on the page.
-  const above = { x: dir.y, y: -dir.x };
-  const mid = add(a, mul(sub(b, a), 0.5));
+  const above = pointAt(dir.y, -dir.x);
+  const mid = translated(a, sub(b, a), 0.5);
   // Slid along `a`→`b`; centred, `mid` exactly as before.
   const slid = end
-    ? add(
+    ? translated(
         mid,
-        mul(sub(b, a), (end * (run - inkWidth(value, sizes.dimFont) - 2 * LABEL_CLEAR * sizes.dimFont)) / (2 * run)),
+        sub(b, a),
+        (end * (run - inkWidth(value, sizes.dimFont) - 2 * LABEL_CLEAR * sizes.dimFont)) / (2 * run),
       )
     : mid;
   return {
     t: "text",
-    at: add(slid, mul(above, side * LABEL_GAP * sizes.dimFont)),
+    at: translated(slid, above, side * LABEL_GAP * sizes.dimFont),
     value,
     size: sizes.dimFont,
     anchor: "middle",

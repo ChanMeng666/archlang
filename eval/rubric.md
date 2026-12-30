@@ -76,7 +76,7 @@ table rather than the v1 case-insensitive substring test. Boundary policy for th
   labelled room from double-counting to clear two separate expectations.
 
   `DECISION:` **CONFIRMED** (approved 2026-07-11) — one room satisfies at most one
-  `roomsInclude` concept entry (greedy assignment); the overlap exception requires an explicit
+  `roomsInclude` concept entry (bounded matching); the overlap exception requires an explicit
   declaration on the corpus entry, and no current entry declares one.
 
 ## 3. Qualitative size words
