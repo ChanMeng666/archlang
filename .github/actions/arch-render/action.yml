@@ -195,20 +195,11 @@ runs:
 
           # Only a block report can mean exit 2 produced error cards. A file
           # refusal (e.g. invalid UTF-8) has an error instead of images.
-          if ! counts=$(printf '%s' "$out" | node -e '
-            let report;
-            try { report = JSON.parse(require("node:fs").readFileSync(0, "utf8")); } catch {}
-            if (!Array.isArray(report?.images)) {
-              const message = process.argv[1] + ": " + (report?.error || "missing image report (exit " + process.argv[2] + ")");
-              console.error("::error::arch-render: " + message.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A"));
-              process.exit(1);
-            }
-            const ok = report.images.filter(image => image.ok).length;
-            process.stdout.write(ok + " " + (report.images.length - ok));
-          ' -- "$f" "$code"); then
+          if ! counts=$(printf '%s' "$out" | node "$GITHUB_ACTION_PATH/report.mjs" "$f" "$code"); then
             fatal=1
             continue
           fi
+          if [ "$counts" = skip ]; then continue; fi
           case "$code" in
             0) ;;
             2) [ "${INPUT_ERROR_SVG}" = "true" ] || fatal=1 ;;
