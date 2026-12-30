@@ -14,9 +14,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 against a 900 mm wall can now trigger `W_FIXTURE_BACK_TO_ROOM` in place of
 `W_FIXTURE_FLOATING`. Preview the rotation with `archlang fix plan.arch --dry-run`.
 
-On a `grid 25.4`, a `gap 12.7` in `right-of` or `strip` used to disappear.
-It now snaps to 25.4 mm, so `walls from rooms` can report `E_ROOMS_NOT_TILING`.
-Write `gap 0` if the rooms should touch.
+On a `grid 25.4`, a room placed with `gap 12.7` can now move one grid step,
+because halfway positions snap away from zero. At positive coordinates,
+a `right-of` or `strip` gap that used to disappear can become 25.4 mm, so
+`walls from rooms` can report `E_ROOMS_NOT_TILING`. Write `gap 0` if the rooms
+should touch, or a whole number of grid steps for a gap.
+
+Plans that compiled in 1.83.0 can now fail if they assign to a built-in name
+without `let`, use a range beyond ±2⁵³, or have a room edge that crosses one
+of its own arcs (`E_ROOM_POLY_SELF_INTERSECT`). Rename anything called `true`
+or `false` that triggers `W_BOOLEAN_NAME_DEPRECATED` before 2.0. Scripts should
+expect `E_INTENT_UNMEASURED` instead of `E_INTENT_ROOM_COUNT` when a plan does
+not resolve, exit 2 from `md --in-place` on invalid UTF-8, and `headroom_omitted`
+in place of `headroom_mm` when a slab leaves no height.
 
 ### Added
 
@@ -25,11 +35,12 @@ Write `gap 0` if the rooms should touch.
   For `E_WALL_FACE`, use two distinct points on one axis. For `E_WALL_FACE_GRID`,
   choose a grid that divides half the thickness. For `E_WALL_FACE_CORNER`, check
   the shared point and sides. `W_WALL_FACE_OVERRUN` marks a projecting unpaired end.
+  `transform --scale` refuses `face` walls. Write them by their centrelines first.
 - The language manifest lists `face` as an attribute and `WallNode.face` records
   its side and source span.
-  In the TypeScript declarations, room datums can include the resolved `size`,
-  room boxes can carry curved `edges`, and array values can mark a failed item
-  with `poisoned: true`.
+  In the TypeScript declarations, rooms in `ResolveCtx.datums` can include the
+  resolved `size`, room boxes can carry curved `edges`, and array values can mark
+  a failed item with `poisoned: true`.
 - Parser extensions can use the optional `ParseCtx.failCode(code, msg)` to
   report a specific diagnostic. Three optional properties on intent results
   are non-enumerable and omitted from JSON — `AssertionResult.excessRooms`,
@@ -37,8 +48,9 @@ Write `gap 0` if the rooms should touch.
 - With `schedule outdoor`, read the printed figures with
   `archlang describe plan.arch --json --select schedule_outdoor_totals`.
   The optional field on `SceneSummary` and `LevelSummary` has a draft schema,
-  `groups` with an optional `path`, `name`, `count` and `subtotal_m2`, and a
-  `total_m2`. Unlisted surfaces still count towards `totals.outdoor_area_m2`.
+  `groups` (each with `name`, `count`, `subtotal_m2` and, for a declared zone,
+  `path`) and a `total_m2`. Unlisted surfaces still count towards
+  `totals.outdoor_area_m2`.
 - `archlang lint` shows one pasteable `expect` prefix for an eligible warning,
   even on a one-line plan, and avoids suggesting a second prefix after a
   door moves to a standing wall during a remodel. Check eligible elements with `archlang explain`
@@ -64,6 +76,10 @@ Write `gap 0` if the rooms should touch.
 
 ### Changed
 
+- Released with this core: `@chanmeng666/archlang-3d` 0.20.2,
+  `@chanmeng666/archlang-mcp` 0.2.73, `@chanmeng666/archlang-markdown` 0.4.0,
+  `@chanmeng666/arch-plan` 0.1.6 and VS Code extension 0.70.0.
+  `@chanmeng666/archlang-font-cjk` stays at 1.0.1.
 - On a wall drawn by points, `retaining left` or `retaining right` can go before
   or after `status`. The formatter prints `status` first and repeated clauses
   give `E_DUP_CLAUSE`.
@@ -162,8 +178,9 @@ Write `gap 0` if the rooms should touch.
   line like SVG and PNG.
 - In multi-file plans, diagnostics for duplicate IDs, overlaps, furniture, clear
   sizes and derived openings identify the source file and retain the storey.
-  Both CLIs recognise cycles back to the entry file. A custom `World` can supply
-  `entry` and `isEntry(path)`, and `ResolveCtx.file` identifies the current module.
+  `archlang` and `archlang3d` recognise cycles back to the entry file.
+  A custom `World` can supply `entry` and `isEntry(path)`, and `ResolveCtx.file`
+  identifies the current module.
 - Overlapping dimensions follow the first drawn dimension's file order, then
   source order within each file. Matching offsets in different files no longer
   confuse furniture or stair advice or the loop count in `fix`.
@@ -174,9 +191,10 @@ Write `gap 0` if the rooms should touch.
   distinguishes imports from local names, and 3D source links find individual
   rooms in a strip and account for CRLF line endings. Refreshing the 3D view
   preserves editor focus.
-- Declare a local with `let` before assigning to a built-in name to avoid
-  `E_ASSIGN_UNDEF` and follow-on type errors. For `E_OUT_OF_RANGE`, start the loop counter at zero
-  so unit steps stay distinct. Labels and `str()` preserve large integers.
+- Assigning to a built-in name, such as `max = 1`, now gives `E_ASSIGN_UNDEF`.
+  Write `let max = 1` first. A range that steps through integers beyond ±2⁵³ now
+  gives `E_OUT_OF_RANGE`. Count from zero and add the offset inside the loop.
+  Labels and `str()` preserve large integers.
 - In `size 1mx1/2in`, `E_IMPERIAL_FORM` points to the fraction. Write
   `size 1mx0.5in` to clear both the fraction and `E_ROOM_SIZE` errors.
   An invalid condition or a failed array comparison skips
