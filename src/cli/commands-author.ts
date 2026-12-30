@@ -56,7 +56,7 @@ import {
 } from "./io.js";
 import { parseFixRefactor, relativeRoom, roomDiff } from "./refactor-room.js";
 import { closest } from "../expr.js";
-import { type GuardedSource, readGuarded, sha256Hex, withGuardedSource } from "./source-hash.js";
+import { type GuardedSource, invalidText, readGuarded, sha256Hex, withGuardedSource } from "./source-hash.js";
 
 /** A preview can contain decoder substitutions. Its source hash still identifies the original bytes. */
 function sourceRevision(read: GuardedSource) {
@@ -517,7 +517,7 @@ function fixRefactor(
   args: Args,
   io: CliIo,
   input: string,
-  read: Exclude<ReturnType<typeof readGuarded>, { code: number }>,
+  read: GuardedSource,
   world: ReturnType<typeof writeBackWorld>,
 ): number {
   for (const flag of ["unsafe", "force"] as const)
@@ -529,11 +529,12 @@ function fixRefactor(
     if (args._.length !== 1) return usageErrorFor(io, "fix", "relative-room takes exactly one input file");
     if (target === "-" && args.backup)
       return usageErrorFor(io, "fix", "--backup needs a file to back up, but the target is stdout");
+    if (!read.lossless) return invalidText(io, args, input, read.hash, { refactor: args.refactor, lossless: false });
   }
   const { source } = read;
   const r =
     request.kind === "relative-room"
-      ? relativeRoom(source, request.name, { world }, read.lossless)
+      ? relativeRoom(source, request.name, { world })
       : refactor(source, request, { world });
   const label = args.refactor ?? "";
 

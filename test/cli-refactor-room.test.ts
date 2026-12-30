@@ -14,6 +14,7 @@ import {
   unifiedDiff,
 } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
+import { sha256 } from "./helpers/digest.js";
 
 const a = "  room id=a at (0,0) size 3000x3000";
 const b = "  room id=b at (3000,0) size 2000x3000";
@@ -180,6 +181,27 @@ describe("fix --refactor relative-room", () => {
     expect(r.source).toBe(source.replace("at (3000,         0)", "right-of a align top"));
     expect(summary(r.source).freedom.rooms).toEqual({ total: 3, absolute: 1, relational: 2, strip: 0 });
     expect(JSON.stringify(lint(r.source))).toBe(JSON.stringify(lint(source)));
+  });
+
+  it("reports invalid-text for a relative-room preview with undecodable bytes", async () => {
+    const file = join(dir, "preview.arch");
+    const bytes = Buffer.concat([Buffer.from(good), Buffer.from([35, 255])]);
+    writeFileSync(file, bytes);
+    for (const flags of [["--dry-run"], ["-o", "-"]]) {
+      const r = await runArch(["fix", file, ...fix, ...flags, "--json"]);
+      expect(r.status).toBe(2);
+      expect(JSON.parse(r.stdout)).toMatchObject({
+        ok: false,
+        wrote: false,
+        reason: "invalid-text",
+        refactor: "relative-room:b",
+        lossless: false,
+        error_kind: "source",
+        message: expect.stringContaining("UTF-8"),
+        source_hash: sha256(bytes),
+      });
+      expect(readFileSync(file)).toEqual(bytes);
+    }
   });
 
   it("keeps the original bytes when the file is not valid UTF-8", async () => {
