@@ -83,7 +83,8 @@ describe.skipIf(!existsSync("dist/index.js"))("first check from packed README fi
     core = packs[0]!;
     web = packs[2]!;
     const readme = (pkg: Pack) =>
-      execFileSync("tar", ["-xOzf", join(root, pkg.filename), "package/README.md"], {
+      execFileSync("tar", ["-xOzf", pkg.filename, "package/README.md"], {
+        cwd: root,
         encoding: "utf8",
         timeout: 5000,
       });
