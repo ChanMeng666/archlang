@@ -432,6 +432,38 @@ describe("ascii backend — a name takes the cells a terminal draws it in (card 
     }
   });
 
+  it("isolates each visible RTL name from the partition and its neighbour, including a cut name", () => {
+    const pair = (a: string, b: string) =>
+      'plan "Pair" { room at (0,0) size 3000x2000 label "' +
+      a +
+      '" room at (3000,0) size 3000x2000 label "' +
+      b +
+      '" walls from rooms exterior 200 partition 100 }';
+    const iso = (s: string) => `\u2068${s}\u2069`;
+    const expected = (a: string, b: string) => "||         " + a + "          ||         " + b + "          ||";
+    expect(draw(pair("אב", "גד"), 48, "ascii")).toContain(expected(iso("אב"), iso("גד")));
+    expect(draw(pair("AB", "גד"), 48, "ascii")).toContain(expected("AB", iso("גד")));
+    for (const [a, b] of [
+      ["חדר 12", "חדר 34"],
+      ["غرفة 12", "غرفة 34"],
+      ["A אב", "B גד"],
+      ["אב", "אב"],
+    ] as const) {
+      const line = draw(pair(a, b), 48).find((r) => r.includes(a))!;
+      expect(
+        line
+          .split("││")
+          .slice(1, 3)
+          .map((s) => s.trim()),
+      ).toEqual([iso(a), iso(b)]);
+    }
+    const cut = draw(pair("אב".repeat(30), "A"), 24, "ascii").join("\n");
+    expect(cut).toMatch(/\u2068[אב]+~\u2069/);
+    for (const name of ["AB", "厅", "室", "한"]) {
+      expect(draw(pair(name, name), 48, "ascii")).toContain(expected(name, name));
+    }
+  });
+
   it("the reported plan", () => {
     const row = draw(two("主卧室", "卫生间"), 50).find((l) => l.includes("主"))!;
     expect(row).toBe("││       主卧室         ││        卫生间        ││");

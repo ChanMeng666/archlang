@@ -43,6 +43,12 @@ import { plainText } from "../text-safe.js";
 import { OUTDOOR_LAYERS } from "../elements/outdoor.js";
 import { cellChars, cellsOf } from "./cell-width.js";
 
+// Strong RTL characters in Hebrew, Arabic and neighbouring scripts, their presentation
+// forms, and supplementary RTL blocks. Keep European and Arabic-Indic digits neutral for
+// this decision. Test only what reaches the grid, after cutting a name to its floor.
+const RTL =
+  /[\u05be\u05c0\u05c3\u05c6\u05d0-\u05ea\u05ef-\u05f4\u0608\u060b\u060d\u061b-\u064a\u066d-\u066f\u0671-\u06d5\u06e5\u06e6\u06ee\u06ef\u06fa-\u070d\u070f\u0710\u0712-\u072f\u074d-\u07a5\u07b1\u07c0-\u07ea\u07f4\u07f5\u07fa\u07fe-\u0815\u081a\u0824\u0828\u0830-\u083e\u0840-\u0858\u085e\u0860-\u086a\u0870-\u088f\u08a0-\u08c9\ufb1d\ufb1f-\ufbc2\ufbd3-\ufd3d\ufd50-\ufdc7\ufdf0-\ufdfc\ufe70-\ufefc\u{10800}-\u{10d23}\u{10e80}-\u{10fff}\u{1e800}-\u{1e943}\u{1e94b}-\u{1e95f}\u{1ec71}-\u{1eebb}]/u;
+
 export interface AsciiOptions {
   /** Target grid width in characters (default 80). Clamped to ≥ 1. */
   cols?: number;
@@ -556,7 +562,7 @@ export function renderAscii(scene: Scene, opts: AsciiOptions = {}): string {
     // The cells a terminal draws it in (`cell-width.ts`: two for a Chinese character), and never a
     // control character: a label reaches the grid verbatim from source, where a newline would split a
     // row (breaking the fixed-width grid) and an ESC would drive the terminal this text is printed to.
-    // Whole code points, so a cut can't leave half a surrogate pair behind.
+    // Whole clusters, so a cut cannot strand an accent or part of a joined emoji.
     const chars = cellChars(plainText(label, "?"), cols);
     const cells = cellsOf(chars);
     const spot = nameSpot(node.prim, at, cells);
@@ -571,11 +577,20 @@ export function renderAscii(scene: Scene, opts: AsciiOptions = {}): string {
       text = n > 0 ? [...chars.slice(0, n), cut] : [chars[0]!.cells <= spot.len ? chars[0]! : cut];
     }
     let end = spot.start;
+    let rtl = false;
     for (const ch of text) {
+      rtl ||= RTL.test(ch.text);
       plotOver(end, spot.row, ch.text);
       // The second cell of a wide character holds nothing: the character itself fills it when printed.
       if (ch.cells === 2) plotOver(end + 1, spot.row, "");
       end += ch.cells;
+    }
+    if (rtl) {
+      // FSI … PDI let the name choose its own direction while the neutral wall between
+      // two such names stays in the grid's LTR paragraph. Neither isolate uses a cell.
+      const row = grid[spot.row]!;
+      row[spot.start] = "\u2068" + row[spot.start]!;
+      row[end - 1] += "\u2069";
     }
     named[spot.row]!.fill(true, Math.max(0, spot.start - 1), end + 1);
   }

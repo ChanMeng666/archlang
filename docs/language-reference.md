@@ -1853,6 +1853,8 @@ the block. A name that fits on one line is drawn exactly as before. Only the dra
 name in `describe()`, `lint()`, diagnostics, the room schedule and `annotate`'s
 `data-arch-label` is the one-line string you wrote. Fit is judged at the label size, so a name
 that wraps on a display drawing may fit on one line on a sheet, whose text is smaller.
+A separate accent on a letter takes no extra width. For example, typing an acute accent
+after an `e` gives the same line breaks and label size as typing `é`. The drawing keeps your spelling.
 
 **A label that still does not fit shrinks.** A room's label stands clear when neither its name
 nor its area figure lies over a wall, a door's swing or a furniture, fixture or stair symbol, or
@@ -4766,6 +4768,11 @@ column is a fixed width: a note wraps onto further unnumbered lines at its space
 always breaks; a run with no space, such as a Chinese sentence, breaks where the line is full), so long text makes the table taller, never wider, and the sheet fit counts
 every wrapped line. Notes past 200 lines of 57 characters are refused with `E_DRAWING_LIMIT`. A line holds
 about 35 Chinese characters, but that limit counts them like letters, so such notes can draw more lines.
+A line break keeps a letter with its marks and a joined emoji together. The fixed set covers
+common accents, Hebrew points, Arabic, Thai and Devanagari vowel marks, kana voicing marks,
+Hangul syllables, flags and common emoji joined with skin tones or a zero-width joiner.
+It handles up to four trailing marks and seven emoji joins per cluster. Other scripts,
+conjuncts and longer sequences can still break.
 
 **`legend`** draws a legend derived closed-form from the drawing. It lists the conventions
 a reader cannot read off the plan unaided:
@@ -6526,7 +6533,12 @@ with. The pattern is the standard one of its name, so it can differ from the SVG
 
 The **TXT** backend draws the plan as an ASCII/Unicode grid — no image, no binary, no
 dependency. It exists so a text-only agent (or a terminal) can *see* the layout at a
-glance; tune it with `--cols <n>` and `--charset unicode|ascii`.
+glance. Tune it with `--cols <n>` and `--charset unicode|ascii`. A nonspacing mark on a letter
+takes no extra cell. A joined emoji such as 👩‍💻 takes two cells in terminals that draw it as one.
+If a printed room name contains right-to-left text such as Hebrew or Arabic, TXT puts
+U+2068 FIRST STRONG ISOLATE before the name and U+2069 POP DIRECTIONAL ISOLATE after it.
+These invisible characters occupy no grid cells. They keep neighbouring names on their own
+sides of the wall in a left-to-right web `<pre>`. Latin and CJK names alone add no isolates.
 
 For a quick **viewable** raster, `archlang preview p.arch -o p.png` renders PNG at a
 sensible on-screen width (~1600 px) instead of the high-resolution native size — and

@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for Node with esbuild and use `toPdf`, install `pdfkit` beside the bundle: it is no longer bundled in.
 - A room gets its net area where a curved wall ends a hair short of the point at which it touches
   a straight wall's face. The face was not cut there, so the outline stayed open and `net_area_m2` was left out.
+- Sheet notes keep accents, vowel marks and common joined emoji together at line breaks.
+  Typing an accent separately no longer makes a room name wrap or shrink. In text plans,
+  marked letters and joined emoji keep walls aligned, and adjacent Hebrew or Arabic names
+  stay on their own sides of the wall in a web page.
 
 ## [1.84.0] - 2026-12-30
 
