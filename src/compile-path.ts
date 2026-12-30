@@ -2,7 +2,8 @@
  * A build entry, not a package export (card RM0.7f): the values the playground's compiler chunk
  * serves, `compileDrawing`, `lex`, `makeVirtualWorld` and `THEMES`
  * (`playground/src/compiler.ts`, the compile worker's and the page's door, and the embed page's
- * compile and `THEMES`), each imported from its declaring module and never through `index.ts`.
+ * compile and `THEMES`), plus `remodelJoints` for the wall worker. Each comes directly from its
+ * declaring module, without going through `index.ts`.
  *
  * tsup builds it beside `src/index.ts` (tsup.config.ts), and esbuild puts code in a chunk by the
  * set of entries that reach it. So the core modules this file reaches land in chunks it imports,
@@ -43,3 +44,5 @@ export { compileDrawing } from "./compile-drawing.js";
 export { lex } from "./lexer.js";
 export { THEMES } from "./theme.js";
 export { makeVirtualWorld } from "./world.js";
+// Internal to the wall worker. The compiler already uses this in lowerWallSet.
+export { remodelJoints } from "./wall-lowering.js";

@@ -303,7 +303,10 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     const compiled = compile(src, { noCache: true, world });
     compiledErrors = compiled.diagnostics.filter((d) => d.severity === "error").length;
     const linted = lint(src, { world });
-    const ds = [...compiled.diagnostics, ...linted.filter((d) => d.code !== "W_DOOR_OFF_WALL")];
+    const ds = [
+      ...compiled.diagnostics,
+      ...linted.filter((d) => !/^W_(DOOR|WINDOW|OPENING)_OFF_WALL$/.test(d.code ?? "")),
+    ];
     // `fix` (here and in the MCP tool) proves a `while`→`for` rewrite, never `compile()` itself (see
     // `src/while-fix.ts`'s header), so this is where a `W_WHILE_DEPRECATED`
     // diagnostic gains a `fixes` array, matched back onto it by span. `compiled`/`linted`
@@ -829,13 +832,14 @@ export function cmdSuggest(args: Args, io: CliIo): number {
       // Advisory, as before. A caller distinguishes a refusal from an empty answer by ok.
       return EXIT.OK;
     }
-    const suggestions = suggestResolved(source, resolved);
+    const { suggestions, incomplete } = suggestResolved(source, resolved);
     if (args.json) {
-      emitJson(io, { ok: true, suggestions });
+      emitJson(io, { ok: true, suggestions, incomplete });
       return EXIT.OK;
     }
+    if (incomplete) io.stderr.write("suggest: search incomplete because the step budget was exhausted.\n");
     if (suggestions.length === 0) {
-      if (!args.quiet) io.stdout.write("no topology suggestions\n");
+      if (!args.quiet && !incomplete) io.stdout.write("no topology suggestions\n");
       return EXIT.OK;
     }
     const lines: string[] = [];
