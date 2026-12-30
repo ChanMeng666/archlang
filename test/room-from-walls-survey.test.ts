@@ -1,7 +1,7 @@
 /** #2613, with the report's measured offsets converted to seven explicit axes. */
 import { expect, it } from "vitest";
 import { compile, describe, lint, resolvePlan } from "../src/index.js";
-import { openingRows } from "../src/opening-schedule.js";
+import { openingRows } from "../src/sheet-table-nodes.js";
 import { planToJson } from "../src/plan-json/to-json.js";
 import { planFromJson } from "../src/plan-json/emit.js";
 
