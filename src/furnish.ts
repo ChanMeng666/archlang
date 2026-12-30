@@ -2183,6 +2183,7 @@ class Site {
  * Share the index and allowance across all the storey's proposals and retries.
  */
 function clearOfWalls(segs: readonly WallSegment[], openings: readonly (RDoor | ROpening)[]): (r: BBox) => boolean {
+  if (!segs.length) return () => true;
   const take = ownAllowance();
   const short = new Error("wall allowance");
   const pay = (n: number): void => {
@@ -2201,12 +2202,15 @@ function clearOfWalls(segs: readonly WallSegment[], openings: readonly (RDoor | 
   // Sort each straight run once so even a very short solid interval beside
   // a passage counts. The lint helper allows 1 mm along a segment.
   for (const holes of cuts.values()) {
+    if (holes.length < 2) continue;
     if (!take(holes.length * (1 + Math.ceil(Math.log2(holes.length))))) return () => false;
     const host = holes[0]!.host!;
     const axis = host.a.x === host.b.x ? "y" : "x";
     holes.sort((a, b) => a.at[axis] - a.width / 2 - (b.at[axis] - b.width / 2));
   }
-  const bodies = segs.map((s) => ({ s, band: wallBand(s), holes: cuts.get(key(s)) ?? [] }));
+  // Most segments have no cut. Share their empty list across all candidates.
+  const uncut: (RDoor | ROpening)[] = [];
+  const bodies = segs.map((s) => ({ s, band: wallBand(s), holes: cuts.get(key(s)) ?? uncut }));
   return (r) => {
     if (!take(bodies.length)) return false;
     try {
