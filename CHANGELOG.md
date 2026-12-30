@@ -13,14 +13,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Place a door, window or cased opening by its nearest edge. With `at 600 from face end to jamb`,
   the gap from the end face stays at 600 mm when you change the width. Use one straight
-  horizontal or vertical segment, a room edge or a shared edge. Plan JSON keeps the offset
-  in `openings[].relation.at`. To use `transform --scale`, first rewrite the position as
+  horizontal or vertical segment, a room edge or a shared edge. On a room edge or a shared edge, Plan JSON
+  keeps the offset in `openings[].relation.at`. On a named wall it exports only the centre
+  point, so keep the source. To use `transform --scale`, first rewrite the position as
   a distance to the centre.
 - Put one point inside each room with `room id=hall from walls at (1000,1000)` to trace its
   outline from horizontal and vertical walls. If two points claim the same floor, the
   diagnostic marks both so you can check for a missing divider.
   Check the point for `E_ROOM_SEED_WALL` or `E_ROOM_SEED_OUTSIDE`, and the enclosure for
-  `E_ROOM_NOT_ENCLOSED`, `E_ROOM_SEED_DUPLICATE` or `E_ROOM_WALL_SHAPE`.
+  `E_ROOM_NOT_ENCLOSED` or `E_ROOM_SEED_DUPLICATE`.
+  Every standing wall on that storey must be straight and horizontal or vertical. For
+  `E_ROOM_WALL_SHAPE`, straighten the wall, check its joints or draw the room explicitly.
   For `E_ROOM_WALL_DEPENDENCY`, draw the walls independently of the room.
   For `E_ROOM_WALL_LIMIT`, simplify the walls or give the room an explicit outline.
   Plan JSON exports the measured room shape, so keep the source to edit the point.
@@ -32,7 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Plan JSON records these exceptions in `clear_allow.front` and `clear_allow.sides`.
   For each zone, `describe()` lists up to 50 qualifying ids in source order in `allowed`,
   fewer if the list reaches its work limit. `allowed_omitted` counts the rest.
-- Library users can call `spelling(name, choices)` for a suggested name and use the
+- Library users can call `spelling(name, choices)`, which returns `{ word, unique }` for the
+  closest choice or `null`, and use the
   `FurnitureAllow` type for entries in `frontAllow` and `sidesAllow`. The syntax tree
   records the room point in `seed` and the opening measurement in `jamb`.
   On resolved elements, `_jamb` gives the measured gap and `_clear` carries the
@@ -46,9 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - In MCP, correct a likely misspelling of a missing argument, such as `locks` for `lock`,
   and retry. Other unused names appear in `ignored_arguments`, with any remainder counted
-  in `ignored_arguments_omitted`. For `edit`, input validation distinguishes
-  `unknown-argument` and `too-many-arguments`. On an older core without `spelling`,
-  check `ignored_arguments` for typos.
+  in `ignored_arguments_omitted`. A call with more than 64 unknown
+  arguments is refused, so remove the unused ones. `edit` gives the `reason` as
+  `unknown-argument` or `too-many-arguments`.
 - Give at least one name or omit the flag. Empty lists now exit 3 for `describe --room`,
   `--zone`, `--facts` and `--select`, and for `--code` on `lint` and `validate`.
 - Use `--accessible` only for SVG in `compile`, `watch`, `batch` and `md` (exit 3 for
@@ -58,8 +62,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A brief with `count: {max: 0}` now rejects matching rooms left unclaimed by other entries,
   including a hall excused by the total room count. Remove the exclusion if you want the hall.
 - Convert Markdown to UTF-8 before running `archlang md`. Invalid UTF-8 now exits 2
-  (`invalid-text`) before writing Markdown or images. Pin `arch-render@v1.85.0` so a
-  file refused for this reason fails the job if it contains an `arch` block, even with
+  (`invalid-text`) before writing Markdown or images. If you use the
+  `arch-render` action, change its ref to `@v1.85.0`. An older ref with the default
+  `version: latest` runs the new CLI and can report success without writing output for a
+  refused file. From `v1.85.0` the job fails if that file contains an `arch` block, even with
   error cards enabled. Without a block the action warns and skips the file.
 
 **Reading the output**
@@ -79,7 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   plan, adjacency and reachability checks report `E_INTENT_UNMEASURED` in place of
   `E_INTENT_NOT_ADJACENT` and `E_INTENT_NO_DOOR`.
 - A window into another room no longer counts as an outside view, so `score --taste`
-  can be lower. `finish` may leave out furniture that would narrow a walk or overlap
+  can be lower. A courtyard still counts if you leave it as a gap between rooms, or draw it as
+  a room without `uses` whose name ends in a word such as `Courtyard` or `Terrace`. `finish` may leave out furniture that would narrow a walk or overlap
   a partition, and explains omitted uses separately.
 - The opening overlap check uses bounded work and reports `opening-budget` in lint
   coverage if it stops early. Comparisons and dependency reports now apply input
@@ -89,10 +96,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `fmt` keeps a note directly above the setting it belongs to, preserves repeated settings
   and unknown style keys that produced warnings, and leaves comments after the plan outside it.
+  Leave a blank line after a note to keep it in place.
   It also keeps blank lines between wall points and between rooms in a `strip`.
 - `repair` distinguishes a move it could not make from a turn it did make, even when
   several floors share the same furniture statement.
-- Moving a room no longer changes how a net area such as 6.615 m² rounds to 6.62 m².
+- A room's net area no longer changes when you move the room. For example, 6.615 m² now
+  always reads 6.62 m².
   With the default rules, a polygon that rounds to the minimum area can now avoid a
   spurious `W_ROOM_TOO_SMALL` in `lint --strict`.
 - For a two-point wall, adding `close` no longer doubles a straight length or adds a
@@ -104,7 +113,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - At a thick wall, `swing inward`, window sills and opening tags find a shallow room
   just beyond the face. Door and window checks also recognise a room inset by half
   a wall thickness rounded to the nearest millimetre.
-- Doorway checks follow the curve at the door. Furniture can sit in the part of an opening
+- Doorway and exit checks follow the curve at the door, and report the check as skipped where
+  the wall there is too slanted to measure. Furniture can sit in the part of an opening
   that crosses the joint between two arcs of the same circle without a false wall collision.
   When the roof check skips an opening on a curved wall, coverage names the adjoining room.
 - Stair warnings measure the nearest drop and name both openings when two cut the landing.
@@ -115,6 +125,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `dims auto rooms clear`. The annotated room node exposes that text as `clearSizeSpoken`.
   TXT output keeps marked letters and joined emoji aligned
   and isolates right-to-left room names.
+- Sheet notes keep accents, vowel marks and common joined emoji together at line breaks.
+  Typing an accent as a separate character no longer makes a room name wrap or shrink.
 - `preview --review` numbers warnings from imports by the order each file first
   contributes an element, so blank lines in another file no longer reorder them.
 - MCP room filters count omitted fixture schedule rows, PNG warnings identify the storey,
@@ -124,7 +136,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   two arcs can enclose a room.
 - On narrow documentation pages, Tab skips the closed sidebar. In the playground,
   completing a room name after `against` or `on` preserves its side, such as `.top`.
-  The playground and embedded drawings load opening measurements on demand.
+  The playground and embedded drawings load opening measurements on demand. If that download
+  fails, the playground saves your edit and tells you what is missing.
 
 ## [1.84.1] - 2026-12-30
 
