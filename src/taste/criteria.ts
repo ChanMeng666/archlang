@@ -382,6 +382,15 @@ function glazingByRoom(s: TasteStorey, work: Work): Map<string, Glazing[]> {
   return out;
 }
 
+/** A shortfall can disappear at display precision. Keep the direction
+ * visible when the value would print exactly like the target. */
+function comparison(value: Ratio, target: Ratio, places: number, scale = 1n): string {
+  const shown = fmtRatio(value.num * scale, value.den, places);
+  const diff = value.num * target.den - target.num * value.den;
+  if (diff === 0n || shown !== fmtRatio(target.num * scale, target.den, places)) return shown;
+  return diff < 0n ? `just under ${shown}` : `just over ${shown}`;
+}
+
 const R7: TasteCriterionDef = {
   id: "R7",
   weight: 1,
@@ -433,13 +442,13 @@ const R7: TasteCriterionDef = {
         const v: Ratio = { num: g, den: aC * 10n ** 10n };
         const p = ramp(v, { num: 0n, den: 1n }, target);
         items.push(p);
-        if (p === ONE) meeting++;
+        if (v.num * target.den >= target.num * v.den) meeting++;
         if (worst === null || v.num * worst.v.den < worst.v.num * v.den) worst = { names, id: r.id, v };
         evidence.add(
           s,
           [r.id, ...own.map((w) => w.id)],
           `glazing ${fmtRatio(g, 10n ** 12n, 2)} m² / ${net ? "net" : "centreline"} floor ${fmtRatio(aC, 100n, 2)} m² = ` +
-            `${fmtRatio(v.num, v.den, 4)} (target ${fmtRatio(target.num, target.den, 4)})${defaults ? "; heights default" : ""}`,
+            `${comparison(v, target, 4)} (target ${fmtRatio(target.num, target.den, 4)})${defaults ? "; heights default" : ""}`,
         );
       }
     }
@@ -450,7 +459,7 @@ const R7: TasteCriterionDef = {
       meeting === n
         ? `${n === 1 ? "The habitable room has" : `All ${n} habitable rooms have`} glazing of at least ${pct} of the floor area.`
         : `${meeting} of ${n} habitable room${n === 1 ? "" : "s"} ${meeting === 1 || n === 1 ? "reaches" : "reach"} glazing of ${pct} of the floor area; ` +
-          `${worst!.names.get(worst!.id)} has ${fmtRatio(worst!.v.num * 100n, worst!.v.den, 2)} %.`;
+          `${worst!.names.get(worst!.id)} has ${comparison(worst!.v, target, 2, 100n)} %.`;
     return {
       measured: { num: meeting, den: n },
       p,
@@ -907,7 +916,7 @@ const R9: TasteCriterionDef = {
     const items: number[] = [];
     const skips: TasteSkip[] = [];
     let meeting = 0;
-    let worst: { names: Map<string, string>; id: string; long: bigint; short: bigint } | null = null;
+    let worst: { names: Map<string, string>; id: string; v: Ratio; one: Ratio } | null = null;
     const evidence = new EvidenceList();
     for (const s of storeys) {
       const names = namesOf(s, work, storeys.length > 1);
@@ -931,14 +940,14 @@ const R9: TasteCriterionDef = {
           long = mr.long;
           short = mr.short;
         }
-        const p = ramp({ num: long, den: short }, zero, one);
-        items.push(p);
-        if (p === ONE) meeting++;
-        if (worst === null || long * worst.short > worst.long * short) worst = { names, id: room.id, long, short };
+        const v = { num: long, den: short };
+        items.push(ramp(v, zero, one));
+        if (long * one.den <= short * one.num) meeting++;
+        else if (worst === null || long * worst.v.den > worst.v.num * short) worst = { names, id: room.id, v, one };
         evidence.add(
           s,
           [room.id],
-          `aspect ${fmtRatio(long, short, 2)} of the ${circle ? "circle" : "minimum enclosing rectangle"} ` +
+          `aspect ${comparison(v, one, 2)} of the ${circle ? "circle" : "minimum enclosing rectangle"} ` +
             `(score 1 at ${fmtRatio(one.num, one.den, 1)}, 0 at ${fmtRatio(zero.num, zero.den, 1)})`,
         );
       }
@@ -950,7 +959,7 @@ const R9: TasteCriterionDef = {
       meeting === n
         ? `${n === 1 ? "The judged room is" : `All ${n} judged rooms are`} no longer than 2:1 (2.5:1 for a bathroom or WC).`
         : `${meeting} of ${plural(n, "room")} ${meeting === 1 || n === 1 ? "keeps" : "keep"} to 2:1 (2.5:1 for a bathroom or WC); ` +
-          `${worst!.names.get(worst!.id)} is ${fmtRatio(worst!.long, worst!.short, 2)}:1.`;
+          `${worst!.names.get(worst!.id)} is ${comparison(worst!.v, worst!.one, 2)}:1.`;
     return {
       measured: { num: meeting, den: n },
       p,
@@ -978,6 +987,7 @@ const R18: TasteCriterionDef = {
   weight: 1,
   cost: minRectCriterionCost(r18Judges),
   judge(storeys, _profile, work) {
+    const target = { num: 9n, den: 10n };
     const items: number[] = [];
     const skips: TasteSkip[] = [];
     let meeting = 0;
@@ -1002,14 +1012,13 @@ const R18: TasteCriterionDef = {
           continue;
         }
         const v: Ratio = { num: latticeArea2(ring) * mr.norm2, den: 2n * mr.long * mr.short };
-        const p = ramp(v, { num: 3n, den: 4n }, { num: 9n, den: 10n });
-        items.push(p);
-        if (p === ONE) meeting++;
+        items.push(ramp(v, { num: 3n, den: 4n }, target));
+        if (v.num * target.den >= target.num * v.den) meeting++;
         if (worst === null || v.num * worst.v.den < worst.v.num * v.den) worst = { names, id: room.id, v };
         evidence.add(
           s,
           [room.id],
-          `floor / minimum enclosing rectangle = ${fmtRatio(v.num, v.den, 4)} (score 1 at 0.9, 0 at 0.75)`,
+          `floor / minimum enclosing rectangle = ${comparison(v, target, 4)} (score 1 at 0.9, 0 at 0.75)`,
         );
       }
     }
@@ -1021,7 +1030,7 @@ const R18: TasteCriterionDef = {
         ? `${n === 1 ? "The judged room fills" : `All ${n} judged rooms fill`} at least 90 % of ${n === 1 ? "its" : "their"} enclosing rectangle.`
         : `${meeting} of ${plural(n, "bedroom, bathroom or kitchen", "bedrooms, bathrooms or kitchens")} ` +
           `${meeting === 1 || n === 1 ? "fills" : "fill"} 90 % of the enclosing rectangle; ` +
-          `${worst!.names.get(worst!.id)} fills ${fmtRatio(worst!.v.num * 100n, worst!.v.den, 1)} %.`;
+          `${worst!.names.get(worst!.id)} fills ${comparison(worst!.v, target, 1, 100n)} %.`;
     return {
       measured: { num: meeting, den: n },
       p,
@@ -1642,7 +1651,7 @@ const R17: TasteCriterionDef = {
     const v = worst!.v;
     const at = worst!.s.level !== undefined && storeys.length > 1 ? ` on level ${worst!.s.level}` : "";
     const message =
-      p === ONE
+      2n * v.num <= 3n * v.den
         ? `The edges fall on ${fmtRatio(v.num, v.den, 2)} axes per room${at} at most: a few shared datums.`
         : `The edges fall on ${fmtRatio(v.num, v.den, 2)} distinct axes per room${at}; ` +
           "walls lined up within 100 mm on fewer axes read as one ordered plan.";

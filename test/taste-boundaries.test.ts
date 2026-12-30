@@ -159,3 +159,28 @@ it("subtracts default warnings once per occurrence at a shared loop span", () =>
     expect(taste(small, { profile }).advisory).toEqual([{ code: "W_ROOM_TOO_NARROW", warnings: 2 }]);
   }
 });
+
+it("counts rooms against the raw target even when their scores round to one", () => {
+  const glazing = (w: number) => `plan "Light" {
+    room id=a at (0,0) size 3200x4200 uses living
+    walls from rooms exterior 200 partition 100
+    window on a.top width ${w}
+  }`;
+  const aspect = (w: number) => `plan "Ratio" { room id=a at (0,0) size ${w}x3000 uses living }`;
+  // A 10 m square missing a corner 5 m wide by just over 2 m tall.
+  const shape = (y: number) => `plan "Shape" {
+    room id=a polygon (0,0) (10000,0) (10000,${y}) (5000,${y}) (5000,10000) (0,10000) uses bedroom
+  }`;
+  for (const [id, miss, exact, direction] of [
+    ["R7", glazing(799.99), glazing(800), "under"],
+    ["R9", aspect(6000.1), aspect(6000), "over"],
+    ["R18", shape(7999.99), shape(8000), "under"],
+  ] as const) {
+    const row = criterion(miss, id);
+    expect(row.score).toBe(1);
+    expect(row.measured).toEqual({ num: 0, den: 1 });
+    expect(row.message).toContain("0 of 1");
+    expect(row.message).toContain(`just ${direction}`);
+    expect(criterion(exact, id).measured).toEqual({ num: 1, den: 1 });
+  }
+});
