@@ -37,12 +37,16 @@ export function diagnosticsForDisplay(
   return { shown, hidden };
 }
 
+/** Strip authored bidi controls before applying the display context's own direction. */
+export const BIDI_CONTROLS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
 /** Keep word boundaries, script joiners and emoji tags. Drop non-whitespace
  * controls and invisible direction/spacing controls before folding whitespace.
  * JSON keeps the decoded excerpt. An empty result still means Expected. */
 export function displayExpectationReason(reason = ""): string {
   return echoName(reason)
-    .replace(/[^\P{Cc}\s\x85]|[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff]/gu, "")
+    .replaceAll(BIDI_CONTROLS, "")
+    .replaceAll(/[^\P{Cc}\s\x85]|[\u200b\u2060-\u2065\u206a-\u206f\ufeff]/gu, "")
     .replace(/[\s\x85]+/gu, " ")
     .trim();
 }

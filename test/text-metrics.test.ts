@@ -15,6 +15,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compile } from "../src/index.js";
+import { labelLines } from "../src/label-placement.js";
 import { EM_PER_CHAR, inkWidth, textWidth } from "../src/text-metrics.js";
 import { inkExtent, textExtent } from "../src/text-layout.js";
 import type { ScenePrim } from "../src/scene.js";
@@ -198,4 +199,60 @@ it("draws composed and decomposed names at the same size and breaks without resp
     expect(textWidth(parts, 100)).toBe(62);
     expect(inkWidth(parts, 100)).toBe(inkWidth(syllable, 100));
   }
+});
+
+it("keeps spacing vowels in the advance of a syllable and drops only the nonspacing marks", () => {
+  for (const mark of "\u0903\u093b\u093e\u093f\u0940\u0949\u094a\u094b\u094c\u094e\u094f") {
+    expect(textWidth("क" + mark, 100)).toBe(124);
+    expect(inkWidth("क" + mark, 100)).toBe(124);
+  }
+  for (const [name, cells] of [
+    ["कार्यालय", 7],
+    ["किं", 2],
+    ["น้ำ", 2],
+    ["اتاق\u200cخواب", 8],
+  ] as const) {
+    expect(textWidth(name, 100)).toBe(62 * cells);
+    expect(inkWidth(name, 100)).toBe(62 * cells);
+  }
+  expect(textWidth("का".repeat(40), 100)).toBe(80 * 62);
+  const word = "का".repeat(20);
+  const name = word + " " + word;
+  const out = compile(
+    'plan "Fit" { room at (0,0) size 4000x2000 label "' + name + '" walls from rooms exterior 200 partition 100 }',
+  );
+  expect(out.errors).toEqual([]);
+  expect(out.scene!.nodes.find((node) => node.prim.t === "text" && node.prim.value === name)?.prim).toMatchObject({
+    size: 126,
+    block: { lines: [word, word] },
+  });
+});
+
+it("counts a flag, keycap or joined emoji as two advances, including a narrow base", () => {
+  for (const s of ["🇯🇵", "1️⃣", "1\u20e3", "🛏️", "👍🏽", "👩‍💻", "🐈‍⬛", "🙂‍↔️", "🙂‍↕️"]) {
+    expect(inkWidth(s, 100), s).toBe(124);
+    expect(inkWidth(s, 100, 1), s).toBe(124);
+    expect(textWidth(s, 100), s).toBe(124);
+  }
+  expect(inkWidth("A\ufe0f", 100)).toBe(72.2);
+});
+
+it("recovers each original cluster at a space break including a mark after the space", () => {
+  expect(labelLines("ABC  \u0301DEF", 2)).toEqual(["ABC", "\u0301DEF"]);
+  expect(labelLines("का का का", 2)).toEqual(["का का", "का"]);
+  expect(labelLines("A🇯🇵🇯🇵  B👩‍💻 C", 2)).toEqual(["A🇯🇵🇯🇵", "B👩‍💻 C"]);
+});
+
+it("balances the authored spelling when only a smaller two-line form fits", () => {
+  const first = "e\u0301".repeat(57) + " eeeee";
+  const second = "e".repeat(63);
+  const name = first + " " + second;
+  const out = compile(
+    'plan "Fit" { room at (0,0) size 4000x2000 label "' + name + '" walls from rooms exterior 200 partition 100 }',
+  );
+  expect(out.errors).toEqual([]);
+  expect(out.scene!.nodes.find((node) => node.prim.t === "text" && node.prim.value === name)?.prim).toMatchObject({
+    size: 107.8,
+    block: { lines: [first, second] },
+  });
 });

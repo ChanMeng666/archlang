@@ -101,7 +101,7 @@ import { OUTDOOR_LAYERS } from "./elements/outdoor.js";
 import { LABEL_CLEAR, ROUTE_LAYERS, routeLabelPlaces, routeLabelPrim, routeWings } from "./elements/route.js";
 import type { ResolvedPlan, RRoute } from "./ir.js";
 import type { RenderSizes, SceneNode, ScenePrim } from "./scene.js";
-import { clusterEnd, textBases, textWidth } from "./text-metrics.js";
+import { textBases, textWidth } from "./text-metrics.js";
 import {
   type Box,
   balancedLines,
@@ -820,18 +820,13 @@ const centredIn = (r: [number, number] | null, x: number, w: number): boolean =>
 /** How many line counts past the fewest the wrap step tries before it keeps one line. */
 export const WRAP_TRIES = 3;
 
-/** Balance by measured characters, then slice the author's original clusters at those breaks.
- *  The breaker only removes spaces between lines and at either end. */
+/** A break can only remove spaces, so restore every word with all its original clusters.
+ *  Even a mark immediately after a removed space belongs to the following word. */
 export function labelLines(value: string, n: number, bases = textBases(value)): string[] | null {
   const lines = balancedLines(bases, n);
   if (!lines || bases === value) return lines;
-  let at = 0;
-  return lines.map((line) => {
-    while (value[at] === " ") at = clusterEnd(value, at);
-    const start = at;
-    for (const _ of line) at = clusterEnd(value, at);
-    return value.slice(start, at);
-  });
+  const words = value.matchAll(/[^ ]+/g);
+  return lines.map((line) => line.replaceAll(/[^ ]+/g, () => words.next().value![0]));
 }
 
 /**

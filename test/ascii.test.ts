@@ -422,7 +422,23 @@ describe("ascii backend — a name takes the cells a terminal draws it in (card 
 
   it("reserves one cell per marked letter and two per composite emoji on a 24-cell row", () => {
     const one = ["กิ", "بَ", "בּ", "نَّ", "e\u0301", "क्"];
-    const two = ["किं", "👩‍💻", "👍🏽", "👨‍👩‍👧‍👦", "👩🏾‍🔧", "🏳️‍🌈", "🇯🇵", "1️⃣", "カ\u3099", "가"];
+    const two = [
+      "का",
+      "น้ำ",
+      "🐈‍⬛",
+      "🙂‍↔️",
+      "🙂‍↕️",
+      "किं",
+      "👩‍💻",
+      "👍🏽",
+      "👨‍👩‍👧‍👦",
+      "👩🏾‍🔧",
+      "🏳️‍🌈",
+      "🇯🇵",
+      "1️⃣",
+      "カ\u3099",
+      "가",
+    ];
     for (const name of [...one, ...two]) {
       const plan =
         'plan "P" { room at (0,0) size 4000x2000 label "' + name + '" walls from rooms exterior 200 partition 100 }';
@@ -462,6 +478,35 @@ describe("ascii backend — a name takes the cells a terminal draws it in (card 
     for (const name of ["AB", "厅", "室", "한"]) {
       expect(draw(pair(name, name), 48, "ascii")).toContain(expected(name, name));
     }
+  });
+
+  it("isolates Arabic numbers on both sides of the partition", () => {
+    const pair =
+      'plan "Pair" { room at (0,0) size 3000x2000 label "١٠١" room at (3000,0) size 3000x2000 label "١٠٢" ' +
+      "walls from rooms exterior 200 partition 100 }";
+    expect(draw(pair, 48, "ascii")).toContain(
+      "||         \u2068١٠١\u2069         ||         \u2068١٠٢\u2069         ||",
+    );
+  });
+
+  it("removes authored bidi controls before measuring a TXT name and supplies only its own pair", () => {
+    const row = (name: string) =>
+      draw(
+        'plan "P" { room at (0,0) size 4000x2000 label "' + name + '" walls from rooms exterior 200 partition 100 }',
+        24,
+        "ascii",
+      );
+    for (const ch of "\u0600\u0601\u0602\u0603\u0604\u0605٠١٢٣٤٥٦٧٨٩\u066b\u066c\u06dd") {
+      expect(row(ch)).toContain("||          \u2068" + ch + "\u2069         ||");
+    }
+    const clean = "||         \u2068אב\u2069         ||";
+    expect(row("א\u2069ב")).toContain(clean);
+    expect(row("א\u2067ב")).toContain(clean);
+    expect(row("12\u200f")).toContain("||         12         ||");
+    const controls = "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069";
+    expect(row("א" + controls + "ב")).toContain(clean);
+    expect(row(controls).join("\n")).not.toMatch(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/);
+    expect(row("اتاق\u200cخواب")).toContain("||      \u2068اتاق\u200cخواب\u2069      ||");
   });
 
   it("the reported plan", () => {

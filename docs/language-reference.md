@@ -6538,11 +6538,14 @@ with. The pattern is the standard one of its name, so it can differ from the SVG
 The **TXT** backend draws the plan as an ASCII/Unicode grid — no image, no binary, no
 dependency. It exists so a text-only agent (or a terminal) can *see* the layout at a
 glance. Tune it with `--cols <n>` and `--charset unicode|ascii`. A nonspacing mark on a letter
-takes no extra cell. A joined emoji such as 👩‍💻 takes two cells in terminals that draw it as one.
-If a printed room name contains right-to-left text such as Hebrew or Arabic, TXT puts
+takes no extra cell. A spacing vowel in Devanagari or Thai still takes a cell.
+A joined emoji such as 👩‍💻 takes two cells in terminals that draw it as one.
+TXT removes direction controls from the name before measuring it. If the printed name
+contains right-to-left text such as Hebrew or Arabic, including Arabic-Indic digits, TXT puts
 U+2068 FIRST STRONG ISOLATE before the name and U+2069 POP DIRECTIONAL ISOLATE after it.
 These invisible characters occupy no grid cells. They keep neighbouring names on their own
 sides of the wall in a left-to-right web `<pre>`. Latin and CJK names alone add no isolates.
+Very old terminals may show the isolates as squares.
 
 For a quick **viewable** raster, `archlang preview p.arch -o p.png` renders PNG at a
 sensible on-screen width (~1600 px) instead of the high-resolution native size — and

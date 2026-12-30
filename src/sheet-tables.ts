@@ -893,11 +893,12 @@ const OUT_NAME_CHARS = charsIn(COL_OUT_NAME);
 const OUT_HEADING_CHARS = charsIn(COL_OUT_NAME + COL_KIND + COL_OUT_AREA);
 
 /**
- * The most wrapped NOTES lines a sheet may carry — about one A0 sheet's height of table.
- * Past it the plan is refused with `E_DRAWING_LIMIT` (`draw-budget.ts`), never drawn: a
- * NOTES table is bounded in width by its column and in height by this, so every coordinate
- * it draws stays a bounded multiple of the drawing's reference dimension. The lines are counted by
- * characters ({@link notesRefused}): notes in Chinese at the cap draw up to about twice as many.
+ * Admission counts lines of 57 code points ({@link notesRefused}), not the lines drawn.
+ * Beyond 200 such lines the plan is refused with `E_DRAWING_LIMIT` (`draw-budget.ts`).
+ * The height stays bounded: every nonempty drawn line consumes at least one admitted
+ * code point. A continuous run of 11,400 Han letters draws 326 lines (35 per line).
+ * A run of 670 joined emoji of 17 code points and 29 UTF-16 units each takes the same
+ * 200 admission lines but draws 670 (3.35 times as many), since two need 58 units.
  */
 export const MAX_NOTE_LINES = 200;
 
@@ -952,61 +953,43 @@ function noteCut(note: string, from: number, fit: number): number {
 }
 
 /**
- * Walk a note's wrapped lines WITHOUT building them: `line(ranges)` is called once per drawn
- * line with the `[start, end)` ranges of its words in `note` (absent, nothing is collected),
- * and the walk stops as soon as `limit` lines have been counted. A `\n` always breaks; otherwise
- * lines break at spaces (U+0020), runs of spaces collapse, and a word longer than a whole line is
- * cut into pieces the width of `width` Latin characters ({@link fitEnd}, {@link noteCut}), keeping
- * supported clusters together. Returns the count, so a note past the cap costs the cap, not its length (bar the one search for a wide
- * character); it is the count of lines {@link wrapNote} returns.
+ * Count and optionally collect lines in the same pass. Spaces collapse between words.
+ * A newline or the end of the note closes even a blank paragraph, but a final word
+ * cut exactly to the edge has already closed its line. Stop at the requested count.
  */
-function scanNote(note: string, width: number, limit: number, line?: (ranges: [number, number][]) => void): number {
+function scanNote(note: string, width: number, limit: number, lines?: string[]): number {
   const wide = hasWide(note);
   let count = 0;
-  let words: [number, number][] = [];
-  // One less than nothing, so each word adds its width and the space before it, the first one free.
-  let len = -1;
+  let before = 0;
+  let words: string[] = [];
+  let len = -1; // Each word adds a space before it, the first one free.
   const flush = (): boolean => {
-    count++;
-    line?.(words);
+    lines?.push(words.join(" "));
     words = [];
     len = -1;
-    return count >= limit;
+    return ++count >= limit;
   };
-  let p = 0;
-  while (p <= note.length) {
-    const nl = note.indexOf("\n", p);
-    const end = nl < 0 ? note.length : nl;
-    const before = count;
-    let i = p;
-    while (i < end) {
-      if (note.charCodeAt(i) === 0x20) {
-        i++;
-        continue;
-      }
-      let we = note.indexOf(" ", i);
-      if (we < 0 || we > end) we = end;
-      let ws = i;
-      i = we;
-      for (let fit = fitEnd(note, ws, width, wide); fit < we; fit = fitEnd(note, ws, width, wide)) {
-        if (len > 0 && flush()) return count;
-        const cut = noteCut(note, ws, fit);
-        words = [[ws, cut]];
-        if (flush()) return count;
-        ws = cut;
-      }
-      if (we === ws) continue;
-      const word = 1 + cellCount(note.slice(ws, we), wide);
-      if (len > 0 && len + word > width && flush()) return count;
-      len += word;
-      words.push([ws, we]);
+  for (const { 0: word, index } of note.matchAll(/[^ \n]+|\n|$/g)) {
+    if (!word || word === "\n") {
+      if ((len > 0 || count === before) && flush()) break;
+      before = count;
+      continue;
     }
-    // Close the paragraph's open line — or draw it empty when it drew nothing at all (an empty
-    // note, a blank line between two `\n`). A paragraph whose last word was cut exactly at the
-    // width has no open line, and no phantom empty one.
-    if ((len > 0 || count === before) && flush()) return count;
-    if (nl < 0) break;
-    p = nl + 1;
+    let start = index;
+    const end = index + word.length;
+    for (let fit = fitEnd(note, start, width, wide); fit < end; fit = fitEnd(note, start, width, wide)) {
+      if (len > 0 && flush()) return count;
+      const cut = noteCut(note, start, fit);
+      if (lines) words.push(note.slice(start, cut));
+      if (flush()) return count;
+      start = cut;
+    }
+    if (start === end) continue;
+    const rest = note.slice(start, end);
+    const size = 1 + cellCount(rest, wide);
+    if (len > 0 && len + size > width && flush()) break;
+    len += size;
+    if (lines) words.push(rest);
   }
   return count;
 }
@@ -1014,9 +997,7 @@ function scanNote(note: string, width: number, limit: number, line?: (ranges: [n
 /** One note word-wrapped to {@link NOTE_LINE_CHARS} (see {@link scanNote}). */
 export function wrapNote(note: string, width = NOTE_LINE_CHARS): string[] {
   const out: string[] = [];
-  scanNote(note, width, Number.POSITIVE_INFINITY, (ranges) =>
-    out.push(ranges.map(([a, b]) => note.slice(a, b)).join(" ")),
-  );
+  scanNote(note, width, Number.POSITIVE_INFINITY, out);
   return out;
 }
 /** Gap between the two tables when both are drawn. */

@@ -39,15 +39,15 @@ import { arcPointAt, arcTessellate } from "../geometry/arc.js";
 import { arcFromPrimitive } from "../geometry/arc-primitive.js";
 import { polygonArea, polygonLabelPoint } from "../geometry/polygon.js";
 import { maxOf, minOf, pushAll } from "../many.js";
+import { BIDI_CONTROLS } from "../diagnostics-format.js";
 import { plainText } from "../text-safe.js";
 import { OUTDOOR_LAYERS } from "../elements/outdoor.js";
 import { cellChars, cellsOf } from "./cell-width.js";
 
-// Strong RTL characters in Hebrew, Arabic and neighbouring scripts, their presentation
-// forms, and supplementary RTL blocks. Keep European and Arabic-Indic digits neutral for
-// this decision. Test only what reaches the grid, after cutting a name to its floor.
+// RTL letters and Arabic numbers can carry a neutral wall into the same directional run.
+// Check only the visible part of a name after cutting it to its floor.
 const RTL =
-  /[\u05be\u05c0\u05c3\u05c6\u05d0-\u05ea\u05ef-\u05f4\u0608\u060b\u060d\u061b-\u064a\u066d-\u066f\u0671-\u06d5\u06e5\u06e6\u06ee\u06ef\u06fa-\u070d\u070f\u0710\u0712-\u072f\u074d-\u07a5\u07b1\u07c0-\u07ea\u07f4\u07f5\u07fa\u07fe-\u0815\u081a\u0824\u0828\u0830-\u083e\u0840-\u0858\u085e\u0860-\u086a\u0870-\u088f\u08a0-\u08c9\ufb1d\ufb1f-\ufbc2\ufbd3-\ufd3d\ufd50-\ufdc7\ufdf0-\ufdfc\ufe70-\ufefc\u{10800}-\u{10d23}\u{10e80}-\u{10fff}\u{1e800}-\u{1e943}\u{1e94b}-\u{1e95f}\u{1ec71}-\u{1eebb}]/u;
+  /[\u05be\u05c0\u05c3\u05c6\u05d0-\u05ea\u05ef-\u05f4\u0600-\u0605\u0608\u060b\u060d\u061b-\u064a\u0660-\u0669\u066b-\u066f\u0671-\u06d5\u06dd\u06e5\u06e6\u06ee\u06ef\u06fa-\u070d\u070f\u0710\u0712-\u072f\u074d-\u07a5\u07b1\u07c0-\u07ea\u07f4\u07f5\u07fa\u07fe-\u0815\u081a\u0824\u0828\u0830-\u083e\u0840-\u0858\u085e\u0860-\u086a\u0870-\u088f\u08a0-\u08c9\ufb1d\ufb1f-\ufbc2\ufbd3-\ufd3d\ufd50-\ufdc7\ufdf0-\ufdfc\ufe70-\ufefc\u{10800}-\u{10d23}\u{10e80}-\u{10fff}\u{1e800}-\u{1e943}\u{1e94b}-\u{1e95f}\u{1ec71}-\u{1eebb}]/u;
 
 export interface AsciiOptions {
   /** Target grid width in characters (default 80). Clamped to ≥ 1. */
@@ -563,7 +563,8 @@ export function renderAscii(scene: Scene, opts: AsciiOptions = {}): string {
     // control character: a label reaches the grid verbatim from source, where a newline would split a
     // row (breaking the fixed-width grid) and an ESC would drive the terminal this text is printed to.
     // Whole clusters, so a cut cannot strand an accent or part of a joined emoji.
-    const chars = cellChars(plainText(label, "?"), cols);
+    const chars = cellChars(plainText(label, "?").replaceAll(BIDI_CONTROLS, ""), cols);
+    if (!chars.length) continue;
     const cells = cellsOf(chars);
     const spot = nameSpot(node.prim, at, cells);
     if (!spot) continue;

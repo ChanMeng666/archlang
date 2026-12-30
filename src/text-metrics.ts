@@ -71,7 +71,8 @@ const ADVANCES: readonly number[] = [
  * wider of the two faces' advances ({@link ADVANCES}), kerning left out, which only narrows a line.
  * One figure for the name and the area figure alike: a digit is 0.56 em in both faces. A CJK character is one em: the CJK face is square
  * (`packages/font-cjk`: Han and kana 1000 of 1000 units, Hangul 920) and the table omits it. Any
- * other character takes `otherEm` ems, by default {@link EM_PER_CHAR}, about what Roboto gives Greek
+ * composite emoji takes two average advances. A spacing mark adds an advance. Any other
+ * character takes `otherEm` ems, by default {@link EM_PER_CHAR}, about what Roboto gives Greek
  * (0.57 on average) and Cyrillic (0.63). That is an average, not a bound (Roboto draws "—" 0.78 em
  * and "Ш" 0.94): a test that must not under-measure passes a bound instead (the title block's
  * stacking test, `src/chrome-layout.ts`, passes 1).
@@ -82,8 +83,16 @@ const ADVANCES: readonly number[] = [
  */
 export function inkWidth(text: string, fontSize: number, otherEm: number = EM_PER_CHAR): number {
   let units = 0;
-  for (const ch of textBases(text)) {
-    const c = ch.codePointAt(0)!;
+  for (let i = 0; i < text.length; ) {
+    const end = clusterEnd(text, i);
+    const cluster = text.slice(i, end);
+    i = end;
+    if (emojiCluster(cluster)) {
+      units += 2 * EM_PER_CHAR * UNITS_PER_EM;
+      continue;
+    }
+    const c = cluster.normalize("NFC").codePointAt(0)!;
+    if (spacingMark(cluster)) units += UNITS_PER_EM * otherEm;
     // The gap between the two ranges is the 33 control characters U+007F–009F.
     const advance = c < 0x7f ? ADVANCES[c - 0x20] : c >= 0xa0 ? ADVANCES[95 + c - 0xa0] : undefined;
     units += advance ?? UNITS_PER_EM * (isCjkCodePoint(c) ? 1 : otherEm);
@@ -119,32 +128,34 @@ export const hasWide = (text: string): boolean => text.search(WIDE) >= 0;
  * independent of the host's Unicode version. The sticky match always starts at the supplied index.
  * Pair regional indicators, keep common emoji (including skin tones) joined through ZWJ, and attach
  * Latin and symbol marks, Hebrew points, Arabic, Devanagari and Thai vowel marks, Hangul finals,
- * kana voicing marks and variation selectors. No dictionary breaks, Indic conjunct shaping, tag
+ * kana voicing marks, ZWNJ and variation selectors. A word break consumes only its space.
+ * No dictionary breaks, Indic conjunct shaping, tag
  * sequences or general Unicode property lookup. Four marks and seven joins cover the common forms
  * while keeping the work and the size of a single grid cell bounded.
  */
 const CLUSTER =
-  /(?:[\u{1f1e6}-\u{1f1ff}]{2}|[\u2600-\u27bf\u{1f000}-\u{1faff}](?:[\ufe0f\u{1f3fb}-\u{1f3ff}]?\u200d[\u2600-\u27bf\u{1f000}-\u{1faff}]){0,7}|.)[\ufe00-\ufe0f\u{1f3fb}-\u{1f3ff}\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f\u3099\u309a\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u064b-\u065f\u0670\u0900-\u0903\u093a-\u093c\u093e-\u094f\u0e31\u0e34-\u0e3a\u0e47-\u0e4e\u1160-\u11ff\ud7b0-\ud7ff\u200d]{0,4}/suy;
+  / |(?:[\u{1f1e6}-\u{1f1ff}]{2}|[\u2194\u2195\u2600-\u27bf\u2b1b\u{1f000}-\u{1faff}](?:[\ufe0f\u{1f3fb}-\u{1f3ff}]?\u200d[\u2194\u2195\u2600-\u27bf\u2b1b\u{1f000}-\u{1faff}]){0,7}|.)[\ufe00-\ufe0f\u{1f3fb}-\u{1f3ff}\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f\u3099\u309a\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u064b-\u065f\u0670\u0900-\u0903\u093a-\u093c\u093e-\u094f\u0e31\u0e33-\u0e3a\u0e47-\u0e4e\u1160-\u11ff\ud7b0-\ud7ff\u200c\u200d]{0,4}/gsuy;
 export function clusterEnd(text: string, start: number): number {
   CLUSTER.lastIndex = start;
   CLUSTER.test(text);
   return CLUSTER.lastIndex;
 }
 
-/**
- * One base per cluster for the two width estimates and the label breaker. Compose inside a
- * cluster before reading its advance (e.g. the dotless stem in î). Only the measurement sees
- * this spelling. Ordinary Latin and the numbers used for dimensioning need no scan by cluster.
- */
+/** These Devanagari vowels and Thai SARA AM stay attached but have their own advance. */
+export const spacingMark = (s: string): boolean =>
+  /[\u0903\u093b\u093e-\u0940\u0949-\u094c\u094e\u094f\u0e33]/.test(s.slice(1));
+
+/** Flags, keycaps and emoji presentation sequences. A variation selector cannot turn a letter into an emoji. */
+export const emojiCluster = (s: string): boolean =>
+  /^(?:[\u{1f1e6}-\u{1f1ff}]{2}|[#*0-9©®\u203c-\u{10ffff}][\u200d\u20e3\ufe0f\u{1f3fb}-\u{1f3ff}])/u.test(s);
+
+/** For line breaking, keep the word boundaries and one UTF-16 unit per estimated advance.
+ *  A spacing vowel or a composite emoji needs two. Only the breaker sees this spelling. */
 export function textBases(text: string): string {
   if (!/[\u0300-\uffff]/.test(text)) return text;
-  let bases = "";
-  for (let i = 0; i < text.length; ) {
-    const end = clusterEnd(text, i);
-    bases += end === i + 1 ? text[i]! : [...text.slice(i, end).normalize("NFC")][0]!;
-    i = end;
-  }
-  return bases;
+  return text.replaceAll(CLUSTER, (s) =>
+    spacingMark(s) || emojiCluster(s) ? s.slice(0, 2) : [...s.normalize("NFC")][0]!,
+  );
 }
 
 /** A character drawn on the one before it: a Hangul vowel or final consonant (a syllable written

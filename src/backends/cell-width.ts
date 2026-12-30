@@ -9,14 +9,14 @@
  * - `A` (ambiguous: `·`, `—`, `…`, and the box-drawing glyphs the walls are made of) is one cell. A
  *   terminal set to draw those wide doubles the walls too; `--charset ascii` is the way round that.
  * - Nonspacing marks covered by {@link clusterEnd} take no extra cell. Devanagari spacing
- *   vowels still take one. Other scripts and unusual mark sequences can differ by terminal.
+ *   vowels and Thai SARA AM still take one. Other scripts and unusual mark sequences can differ by terminal.
  * - A symbol drawn as an emoji only because U+FE0F follows it (`🛏️`, `1️⃣`) is two cells, as UAX #11 says of
  *   an emoji presentation sequence. An older terminal ignores the selector and draws it in one.
  * - A supported family, flag or skin-tone sequence takes two cells as a unit.
  * - It says nothing of a proportional font, where no text plan lines up.
  */
 
-import { clusterEnd } from "../text-metrics.js";
+import { clusterEnd, emojiCluster, spacingMark } from "../text-metrics.js";
 
 /** The wide and full-width ranges, first and last code point in turn, ascending. */
 const WIDE_RANGES: readonly number[] = [
@@ -55,10 +55,6 @@ export function isWideCell(cp: number): boolean {
   return false;
 }
 
-/** Can U+FE0F make an emoji of it? The digits, `#`, `*`, `©`, `®`, and the symbols: no letter is one. */
-const takesEmoji = (cp: number): boolean =>
-  (cp >= 0x30 && cp <= 0x39) || cp === 0x23 || cp === 0x2a || cp === 0xa9 || cp === 0xae || cp >= 0x203c;
-
 /** One character with the marks drawn on it, and the cells it takes. */
 export interface CellChar {
   text: string;
@@ -76,10 +72,7 @@ export function cellChars(text: string, limit: number): CellChar[] {
     const end = clusterEnd(text, i);
     const cluster = text.slice(i, end);
     const cp = text.codePointAt(i)!;
-    const flag = cp >= 0x1f1e6 && cp <= 0x1f1ff && cluster.length >= 4;
-    const emoji = takesEmoji(cp) && /\u200d|[\ufe0f\u{1f3fb}-\u{1f3ff}]/u.test(cluster);
-    const spacing = /[\u0903\u093b\u093e-\u0940\u0949-\u094c\u094e\u094f]/.test(cluster.slice(1));
-    const cells = isWideCell(cp) || flag || emoji || spacing ? 2 : 1;
+    const cells = isWideCell(cp) || emojiCluster(cluster) || spacingMark(cluster) ? 2 : 1;
     out.push({ text: cluster, cells });
     used += cells;
     i = end;
