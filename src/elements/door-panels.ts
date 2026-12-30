@@ -51,7 +51,7 @@
  * solid line in CAD), and the number is the same pattern for a reader of `paint` alone.
  */
 
-import { midpointOf, pointAt, translated } from "../geometry/coordinates.js";
+import { midpointOf, pointAt, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import type { SceneNode } from "../scene.js";
 import type { Theme } from "../theme.js";

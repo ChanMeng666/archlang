@@ -9,7 +9,7 @@ import {
   pointAt,
   rectangle,
   translated,
-} from "../src/geometry/coordinates.js";
+} from "../src/algebra/coordinates.js";
 
 it("constructs points and boxes in drawing order, including signed zero", () => {
   expect(Object.is(pointAt(-0, 3).x, -0)).toBe(true);

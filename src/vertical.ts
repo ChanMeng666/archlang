@@ -30,7 +30,7 @@
  * storey removed.
  */
 
-import { midpointOf, pointAt, translated } from "./geometry/coordinates.js";
+import { midpointOf, pointAt, translated } from "./algebra/coordinates.js";
 import type { EdgeWall } from "./wall-band.js";
 import type { ElementKind, Point } from "./ast.js";
 import type { RElevator, REscalator, ResolvedElement, ResolvedPlan, RStair, RStairFlight, RStairPiece } from "./ir.js";

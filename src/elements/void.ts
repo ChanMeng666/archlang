@@ -71,7 +71,7 @@
  * reader that takes a ring reads `poly` (`roomBox` does); never read `at`/`size` as the hole.
  */
 
-import { difference, innerProduct, pointAt } from "../geometry/coordinates.js";
+import { difference, innerProduct, pointAt } from "../algebra/coordinates.js";
 import type { ExprPoint, Point, RailEdge, RailSide, VoidNode } from "../ast.js";
 import { RAIL_EDGES, RAIL_SIDES } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";

@@ -55,7 +55,7 @@
  * out; numbers print through {@link fmt2}.
  */
 
-import { innerProduct, pointAt } from "./geometry/coordinates.js";
+import { innerProduct, pointAt } from "./algebra/coordinates.js";
 import { chargeDraw } from "./draw-meter.js";
 import type { Point } from "./ast.js";
 import type { RDoor, ResolvedElement, ROpening, RRoom, RVoid, RWall, RWindow } from "./ir.js";

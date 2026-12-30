@@ -20,7 +20,7 @@
  * of the drawing (a `sizesFromPaper` variant flows through unchanged).
  */
 
-import { pointAt } from "./geometry/coordinates.js";
+import { pointAt } from "./algebra/coordinates.js";
 import type { Bounds } from "./geometry.js";
 import type { RAxis } from "./ir.js";
 import type { PageMargins } from "./chrome-layout.js";

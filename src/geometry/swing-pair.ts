@@ -2,7 +2,7 @@
  * Leaf against leaf. The compiler checks shared latches when suggesting an off-wall fix.
  * Rectangle clearance belongs to the separate swing-overlap module used by lint and repair.
  */
-import { determinant, distanceBetween, innerProduct, translated } from "./coordinates.js";
+import { determinant, distanceBetween, innerProduct, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import { type DoorSwing, length, mul, normal, sub, unit, type Vec } from "../geometry.js";
 import { VERTEX_EPS } from "./polygon.js";

@@ -34,7 +34,7 @@
  * office chair's five spokes are exact `sqrt` constants rather than `cos`/`sin` calls.
  */
 
-import { pointAt, rectangle } from "../geometry/coordinates.js";
+import { pointAt, rectangle } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import type { SceneNode } from "../scene.js";
 import type { ChairSpot, GlyphCtx, Rect, SeatBack } from "./glyph-lib.js";

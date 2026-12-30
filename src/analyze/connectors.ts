@@ -8,7 +8,7 @@
  * `analyze.ts` re-exports everything here, so existing importers are untouched.
  */
 
-import { pointAt, translated } from "../geometry/coordinates.js";
+import { pointAt, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import type { RDoor } from "../ir.js";
 import { distPointToWallSegment, mul, onWallReach, sub, wallFaceProbes, type WallSegment } from "../geometry.js";

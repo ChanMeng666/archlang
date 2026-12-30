@@ -5,7 +5,7 @@
  * Moved here verbatim from the lint rule; pure, no lint context.
  */
 
-import { determinant, difference, distanceBetween, innerProduct, pointAt, translated } from "./geometry/coordinates.js";
+import { determinant, difference, distanceBetween, innerProduct, pointAt, translated } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import { segmentLength, type WallSegment } from "./geometry.js";
 import { type Arc, arcTangentAt } from "./geometry/arc.js";

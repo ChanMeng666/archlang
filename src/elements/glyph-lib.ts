@@ -58,7 +58,7 @@
  * A helper moves here verbatim on its second caller.
  */
 
-import { determinant, distanceBetween, midpointOf, pointAt, rectangle, translated } from "../geometry/coordinates.js";
+import { determinant, distanceBetween, midpointOf, pointAt, rectangle, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import { rectRing } from "../geometry/polygon.js";
 import {

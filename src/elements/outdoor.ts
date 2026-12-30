@@ -74,7 +74,7 @@
  * drawn past the surface, so `bounds()`, `measures()` and `drawCost()` add theirs; the area stays the surface's.
  */
 
-import { pointAt } from "../geometry/coordinates.js";
+import { pointAt } from "../algebra/coordinates.js";
 import type { ExprPoint, OutdoorKind, OutdoorNode, Point, RailEdge, RailSide } from "../ast.js";
 import { OUTDOOR_KINDS, RAIL_EDGES, RAIL_SIDES } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";

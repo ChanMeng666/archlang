@@ -18,7 +18,7 @@
  * join is.
  */
 
-import { distanceBetween, pointAt } from "../geometry/coordinates.js";
+import { distanceBetween, pointAt } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import type { CompileWork } from "../compile-work.js";
 import type { RWall } from "../ir.js";

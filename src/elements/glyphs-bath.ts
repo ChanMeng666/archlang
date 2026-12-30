@@ -36,7 +36,7 @@
  * and so is the `mirror`, whose reflection ticks all lean the same way.
  */
 
-import { pointAt, rectangle } from "../geometry/coordinates.js";
+import { pointAt, rectangle } from "../algebra/coordinates.js";
 import type { SceneNode } from "../scene.js";
 import type { GlyphCtx, Rect } from "./glyph-lib.js";
 import { rectRing } from "../geometry/polygon.js";

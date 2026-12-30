@@ -5,7 +5,7 @@
  * so it stands outside `src/lint/`, as `src/opening-junctions.ts` does.
  */
 
-import { determinant, innerProduct, pointAt } from "./geometry/coordinates.js";
+import { determinant, innerProduct, pointAt } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import type { WallSegment } from "./geometry.js";
 import { type Arc, arcTangentAt } from "./geometry/arc.js";

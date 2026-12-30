@@ -8,7 +8,7 @@
  *  build of each fix free; the hinge-flipped text is never charged.
  */
 
-import { translated } from "../geometry/coordinates.js";
+import { translated } from "../algebra/coordinates.js";
 import { doorwayJambs, readDoorwayWidth } from "./curved-jambs.js";
 import { noteIdUse, pendRefSpan } from "../id-spans.js";
 import type { DoorNode, Point } from "../ast.js";

@@ -42,7 +42,7 @@
  * over a small one are charged too.
  */
 
-import { distanceBetween, pointAt, translated } from "./coordinates.js";
+import { distanceBetween, pointAt, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import { chargeSteps } from "../expr.js";
 import { segBox, segmentRectangle, segmentsOfWall, type WallSegment } from "../geometry.js";

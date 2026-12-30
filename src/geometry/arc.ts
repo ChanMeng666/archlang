@@ -38,7 +38,7 @@
  * An arc's radius check is decided exactly, in `BigInt` on the 0.001 mm lattice, never on `hypot`.
  */
 
-import { distanceBetween, pointAt, translated } from "./coordinates.js";
+import { distanceBetween, pointAt, translated } from "../algebra/coordinates.js";
 import type { ArcDirWord, Point } from "../ast.js";
 
 /** Which way round the plan an arc edge travels, as the reader sees it. The word set

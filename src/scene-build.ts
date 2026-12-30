@@ -14,7 +14,7 @@
  * drawing and the pipeline's `lineWeight` check.
  */
 
-import { midpointOf, pointAt, translated } from "./geometry/coordinates.js";
+import { midpointOf, pointAt, translated } from "./algebra/coordinates.js";
 import { yieldedWalls } from "./ir/side-tables.js";
 import type { CompileOptions } from "./types.js";
 import type { CompileWork } from "./compile-work.js";

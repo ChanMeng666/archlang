@@ -7,7 +7,7 @@
  *  plus the lengths of its target ID, instance path and text, before key construction.
  *  Fitting a `paper` sheet runs under the meter; the drawing passes make the same keys outside it. */
 
-import { midpointOf, pointAt, translated } from "../geometry/coordinates.js";
+import { midpointOf, pointAt, translated } from "../algebra/coordinates.js";
 import { noteIdUse, pendRefSpan } from "../id-spans.js";
 import type { DimNode, DimRef, ExprPoint, Point, SegmentSelect, SheetTextNode } from "../ast.js";
 import { DIM_REFS } from "../ast.js";

@@ -9,7 +9,7 @@
  * drawing to disagree. Pure & deterministic — no I/O, no time.
  */
 
-import { pointAt } from "./geometry/coordinates.js";
+import { pointAt } from "./algebra/coordinates.js";
 import type { Opening, ResolvedPlan, RRoom, RWall } from "./ir.js";
 import type { Bounds, WallSegment } from "./geometry.js";
 import { distPointToWallSegment, emptyBounds, extendBounds, segmentFaceExtremes, segmentsOfWall } from "./geometry.js";

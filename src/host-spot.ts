@@ -8,7 +8,7 @@
  * opening, a piece of furniture or a column. `lint` may still report either at a place found here.
  */
 import type { Point } from "./ast.js";
-import { determinant, difference, innerProduct, pointAt } from "./geometry/coordinates.js";
+import { determinant, difference, innerProduct, pointAt } from "./algebra/coordinates.js";
 import { doorSwing, segmentLength, segmentPointAlong, type WallSegment } from "./geometry.js";
 import type { RDoor, ROpening, RWindow } from "./ir/types.js";
 import { isDoubleDoorPair } from "./geometry/swing-pair.js";

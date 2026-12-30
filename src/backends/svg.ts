@@ -9,7 +9,7 @@
  * through {@link fmt}; all interpolated text is escaped via {@link xml}.
  */
 
-import { pointAt } from "../geometry/coordinates.js";
+import { pointAt } from "../algebra/coordinates.js";
 import type { NorthDir, Point } from "../ast.js";
 import type { CompileOptions } from "../types.js";
 import type { LineType, Paint, PathLoop, RenderSizes, Scene, SceneNode } from "../scene.js";
