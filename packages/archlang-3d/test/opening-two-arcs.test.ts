@@ -137,6 +137,8 @@ describe("an opening across an arc and a straight run", () => {
         // The parallel cuts are 450 mm each way along the tangent at the
         // written station. The corrected door chord can tilt away from it.
         const angle = at / 2900;
+        // On the straight continuation, x sin(angle) + 2900 cos(angle) = 450 mm.
+        if (!straight && kind === "door") expect(b).toEqual([444691, -2900000]);
         const tangent = straight ? ([1, 0] as const) : ([Math.sin(angle), -Math.cos(angle)] as const);
         const centre = straight
           ? ([at - 4000, -2900] as const)
