@@ -15,10 +15,20 @@ server over IPC when an `arch` document opens.
   rename, document formatting, signature help and quick fixes for compiler and lint diagnostics. An explicit code action
   request that allows `refactor.rewrite` can also turn repeated statements into a `for` loop.
   Hovering over a wall's `face left` or `face right` shows the measured edge relative to the direction of travel.
+  The core follows component calls and placements from each storey for definition
+  and rename. A possible call in a recovered statement can block a partial
+  rename without supplying a definition. The handler shows the core's refusal
+  reason. Resolved ids in label expressions use the same reference index as
+  ids outside strings. Recovery uses the completion scope for unfinished reads.
+  The core supplies completion and hover text for `zone` and `strip`.
   Zone completions use the core's `insertText` for both a partial word and an empty slot.
   The core checks the statement start so a room named `zone` on a continuation line keeps its room completions.
-  For room completions after `against` and `on`, the handler reads the core's identifier
-  span and keeps only suffixes in `ROOM_EDGES` or `COMPASS_DIRECTIONS`. For Format
+  For room completions, the handler uses the core's identifier span and
+  looks past comments and line breaks for `against` or `on`. It keeps only
+  suffixes in `ROOM_EDGES` or `COMPASS_DIRECTIONS`. Reference
+  completion hides declarations in `if false` branches outside the cursor's path
+  and excludes the first room after `between … and`. Declaration
+  details count CR, LF and CRLF as the document does. For Format
   Document the server calls `formatChecked(text, { preserveLineEndings: true })`.
   The core preserves LF, CRLF or CR and matches mixed endings on a best-effort basis.
   The server compares the result with the document and skips the edit when

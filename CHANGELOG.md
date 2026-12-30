@@ -386,6 +386,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: the editor host example checks a partition move in a second process.
   It keeps the last confirmed door width and rejects a matching pair of outdated instructions
   and source text.
+
 ### Changed
 
 - The 3D and web component READMEs now point to the core package's window width check
@@ -467,6 +468,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   marks that result. It does not mean the gap measures 1 mm.
 - A courtyard gate onto exposed water no longer counts as an exit. Upstairs, an opening
   onto an isolated balcony no longer takes the place of a stair as the way in.
+- In VS Code, renaming a variable read by a component leaves same-named variables
+  on unrelated storeys alone. You can jump to and rename a room from a resolved
+  label expression such as `"{hall.right}"`. Room suggestions keep the edge across
+  comments and line breaks after `against` or `on` and exclude the first room after
+  `between … and`. Room and wall names declared inside `if false` are no longer
+  suggested outside that branch. Completion and hover now explain `strip` and `zone`.
 
 ## [1.83.0] - 2026-12-28
 
@@ -2814,6 +2821,7 @@ Nothing is breaking. **Five new warnings** (`W_LENGTH_IN_METRES`, `W_GRID_SNAPPE
   treats a non-empty `unresolved` as a failure should filter on `scope`. The playground does: it lists
   these rooms apart, and they count as neither unresolved nor a reason to open Lint. A no-row room whose
   only piece is declared `in` it but stands elsewhere gets the `W_FIXTURE_WRONG_ROOM` note instead.
+
 ### Changed
 
 - `spec.llm.md` says how to enter a `stair` from the other end (issue #370), which agents did not
@@ -6324,6 +6332,7 @@ own. `npm audit` goes 19 → 7 and **`npm audit --omit=dev` to 0**.
   corpus carries **five** examples with an unaddressed warning, not three: `tiny-house`
   (`W_PATH_TOO_NARROW`, which post-dates the entry, having been turned from a false clean into a
   true report by the item-5.8 fix in 1.33.0) and `materials` (`W_SCALE_OVERFLOW`).
+
 ## [1.33.0] - 2026-09-03
 
 **Twelve silent wrong answers.** Every defect here was the compiler giving a confident, wrong
