@@ -1662,6 +1662,9 @@ export function planTests({
   handSecs = HAND_SECS,
   sampleSecs = SAMPLE_SECS,
   pins3dSecs = PINS_3D_SECS,
+  // The real-tree comparison runs the same plan with this final pass omitted.
+  // The gate always takes the default.
+  includeRegressions = true,
   inputs = selectionInputs(ROOT),
   durations = readDurations(ROOT, inputs),
 }) {
@@ -1780,7 +1783,9 @@ export function planTests({
   addExtras("offlineChecks", tools.extra);
   // Finish every original pick first. Keep the time already charged for a module's own
   // tests. Only the mandatory export inventory can be added without time left.
-  const regressions = integrationChecks(touched, related, files, goneSet, selected, durations, handSecs - handSpent);
+  const regressions = includeRegressions
+    ? integrationChecks(touched, related, files, goneSet, selected, durations, handSecs - handSpent)
+    : { take: [], cut: [] };
   addExtras("wakeRules", regressions.take);
   const cheap = (e) =>
     e.rule === "alwaysGuards" ||

@@ -2215,6 +2215,26 @@ ${added}`.split("\n");
       expectCoverage(p);
     }, 10_000);
 
+    it.each([
+      { changed: ["src/analyze/circulation.ts"], expected: reader },
+      { changed: ["src/index.ts", "src/lint.ts"], expected: api },
+    ])(
+      "keeps every real-tree pick when adding the regression pass for $changed",
+      ({ changed, expected }) => {
+        const options = { ROOT, files, inputs, changed, related: nearest(changed) };
+        const before = planTests({ ...options, includeRegressions: false });
+        const after = planTests(options);
+        const selected = new Set<string>(after.picked);
+        expect(before.picked.length).toBeGreaterThan(20);
+        expect(before.unrunRegressions).toEqual([]);
+        expect(before.picked.filter((file: string) => !selected.has(file))).toEqual([]);
+        expect(selected.size).toBe(after.picked.length);
+        expect(selected.has(expected)).toBe(true);
+        expectCoverage(after);
+      },
+      10_000,
+    );
+
     it("charges module-owned tests before adding a reader and keeps the API check outside the limit", () => {
       const index = "test/index-values.test.ts";
       const own = "test/dim-stagger.test.ts";
