@@ -184,3 +184,25 @@ window id=x on w at 1600 width 900
     }
   }
 });
+
+it("measures an arc door's distance to the actual rectangle corner", () => {
+  // At the arc midpoint (3000,0), the 200 mm wall allows 300 mm.
+  // The 174/232 and 180/240 triangles have hypotenuses 290 and 300.
+  for (const [dx, dy, adjacent] of [
+    [174, 232, true],
+    [180, 240, true],
+    [181, 240, false],
+    [290, 290, false],
+  ] as const) {
+    const result = resolvePlan(`plan "Corner" {
+wall id=w exterior thickness 200 { (6000,3000) arc (0,3000) radius 3000 }
+room id=r at (${3000 + dx},${dy}) size 2000x2000
+door on w at 50% width 800 swing into r
+}`);
+    expect(result.diagnostics.map((d) => d.code), `${dx},${dy}`).toEqual(adjacent ? [] : ["W_SWING_ROOM_NOT_ADJACENT"]);
+    expect(result.ir!.elements.find((e) => e.kind === "door")).toMatchObject({
+      at: { x: 3000, y: 0 },
+      swing: adjacent ? "out" : "in",
+    });
+  }
+});

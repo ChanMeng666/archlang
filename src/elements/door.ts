@@ -9,7 +9,7 @@
  */
 
 import { onFace, openingSides } from "../analyze/connectors.js";
-import { pointOnRoomEdge, roomBox } from "../analyze/rooms.js";
+import { pointOnRoomEdge, roomBox, roomRing } from "../analyze/rooms.js";
 import { charge } from "../analyze/ring-charge.js";
 import { translated } from "../algebra/coordinates.js";
 import { doorwayJambs, readDoorwayWidth } from "./curved-jambs.js";
@@ -25,7 +25,7 @@ import type { DoorSwing, WallSegment } from "../geometry.js";
 import { cadTurnOf, doorLeafPen, weightWidth } from "../scene.js";
 import { add, doorLeaves, mul, normal, segmentDirAt, sub, tangentDoorLeaves, onWallReach } from "../geometry.js";
 import { settledPoint, standingPoint } from "../geometry/band.js";
-import { VERTEX_EPS } from "../geometry/polygon.js";
+import { pointOnPolygonEdge, VERTEX_EPS } from "../geometry/polygon.js";
 import { costedOverlapIndex } from "../geometry/grid-index.js";
 import { gridBox } from "../label-placement.js";
 import type { DoorClauseName, DoorKind, DoorSwingDir } from "../grammar/tokens.js";
@@ -130,12 +130,15 @@ function swingInto(
   const room = rooms.find((r) => r.id === roomId);
   if (!room || !host || room._unplaced) return notAdjacent();
   const box = roomBox(room);
-  if (!pointOnRoomEdge(at, box, onWallReach(host.thickness))) return notAdjacent();
+  const tol = onWallReach(host.thickness);
   if (room.poly || host.arc) {
+    // On a curve use the distance to the nearest point on the ring,
+    // including a rectangle's corner, as for a polygon.
+    if (!pointOnPolygonEdge(at, roomRing(box), tol)) return notAdjacent();
     const { plus, minus } = openingSides(host, at, (p, exact) => onFace(p, box, exact));
     if (plus !== minus) return plus ? "in" : "out";
     if (room.poly) return notAdjacent();
-  }
+  } else if (!pointOnRoomEdge(at, box, tol)) return notAdjacent();
   // A rectangle can break a tie with its centre. Use the tangent's
   // normal here too, since a major arc can face away from its chord.
   const n = normal(segmentDirAt(host, at));
