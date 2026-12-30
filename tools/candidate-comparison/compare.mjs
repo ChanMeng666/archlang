@@ -3,41 +3,81 @@ import { clearCache } from "@chanmeng666/archlang";
 // A count budget applies before a candidate can be screened or measured.
 export const eligible = (r) => r.reasons.length === 0 && r.unknown.length === 0;
 
-export function search({ inputs, exact, screen }, budget = inputs.length, prefilter = false) {
+// The optional cancellation probe runs between attempts. Only the unspent
+// part of the original pass can run through the one-shot continuation.
+export function search(
+  { inputs, generate = (input) => input, exact, screen },
+  budget = inputs.length,
+  prefilter = false,
+  cancel,
+) {
   if (!Number.isSafeInteger(budget) || budget < 0) throw new RangeError("Expected a non-negative candidate count");
-  // Clear before each pass, including the first. Reuse within one pass is part of its cost.
-  clearCache();
-  const start = performance.now();
+  if (typeof generate !== "function" || typeof exact !== "function" || (prefilter && typeof screen !== "function")) {
+    throw new TypeError("Missing candidate operation");
+  }
+  const total = inputs.length;
+  const limit = Math.min(total, budget);
+  // Replayable inputs are plain data. Keep the order independent of later caller edits.
+  const order = cancel ? structuredClone(inputs.slice(0, limit)) : inputs;
   const rows = [];
   let recomputed = 0;
-  for (const input of inputs) {
-    if (rows.length === budget) break;
-    const skip = prefilter && screen(input);
-    if (skip) rows.push({ ...input, screenedOut: true, reasons: [skip], unknown: [] });
-    else {
-      recomputed++;
-      rows.push({ ...input, ...exact(input) });
+  let elapsedMs = 0;
+
+  function run(cancelled) {
+    clearCache();
+    const start = performance.now();
+    while (rows.length < limit && !cancelled?.(rows.length)) {
+      const input = order[rows.length];
+      const row = { ...input };
+      rows.push(row);
+      let stage = "screen";
+      try {
+        const skip = prefilter && screen(input);
+        if (skip) {
+          Object.assign(row, { screenedOut: true, reasons: [skip], unknown: [] });
+          continue;
+        }
+        stage = "generate";
+        const candidate = generate(input);
+        stage = "exact";
+        recomputed++;
+        const result = exact(candidate);
+        if (!Array.isArray(result?.reasons) || !Array.isArray(result.unknown)) throw new Error("Missing verdict");
+        Object.assign(row, result);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : typeof error === "string" ? error : "failed";
+        Object.assign(row, { failedAt: stage, reasons: [], unknown: [message.slice(0, 256)] });
+      }
     }
+    const accepted = [...new Set(rows.filter(eligible).map((r) => r.id))];
+    const unresolved = [...new Set(rows.filter((r) => !r.reasons.length && r.unknown.length).map((r) => r.id))];
+    const stop =
+      rows.length < limit
+        ? "cancelled"
+        : rows.length < total
+          ? "budget-stop"
+          : accepted.length
+            ? "exhausted"
+            : unresolved.length
+              ? "unknown"
+              : "no-solution";
+    elapsedMs += performance.now() - start;
+    const report = { budget, total, candidates: rows.length, recomputed, accepted, unresolved, stop, rows, elapsedMs };
+    if (stop !== "cancelled") return report;
+    let resumed = false;
+    return {
+      ...report,
+      rows: structuredClone(rows),
+      nextIndex: rows.length,
+      inputs: structuredClone(order),
+      resume(nextCancel) {
+        if (resumed) throw new Error("Already resumed");
+        resumed = true;
+        return run(nextCancel);
+      },
+    };
   }
-  const accepted = rows.filter(eligible).map((r) => r.id);
-  const stop =
-    rows.length < inputs.length
-      ? "budget-stop"
-      : accepted.length
-        ? "exhausted"
-        : rows.some((r) => !r.reasons.length && r.unknown.length)
-          ? "unknown"
-          : "no-solution";
-  return {
-    budget,
-    total: inputs.length,
-    candidates: rows.length,
-    recomputed,
-    accepted,
-    stop,
-    rows,
-    elapsedMs: performance.now() - start,
-  };
+  return run(cancel);
 }
 
 // Direct evaluation is the reference. Separate work that slipped through the screen
@@ -59,6 +99,10 @@ export function compare(problem, screenedFirst = false) {
   return { direct, screened, leaks, falseDrops, falseAccepts };
 }
 
+export function hasFailure(pair) {
+  return [pair.direct, pair.screened].some((pass) => pass?.rows.some((row) => row.failedAt));
+}
+
 // Six pairs balance both orders. Retain the first disagreement for the CLI to report.
 export function measure(problem) {
   const timings = [];
@@ -71,7 +115,7 @@ export function measure(problem) {
       directMs: pair.direct.elapsedMs,
       screenedMs: pair.screened.elapsedMs,
     });
-    if (pair.falseDrops.length || pair.falseAccepts.length) break;
+    if (pair.falseDrops.length || pair.falseAccepts.length || hasFailure(pair)) break;
   }
   return { ...pair, timings };
 }
