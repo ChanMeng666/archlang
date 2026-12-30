@@ -16,7 +16,7 @@ const facts = (src: string): string => {
   const { freedom: _written, ...rest } = describePlan(src) as unknown as Record<string, unknown>;
   return JSON.stringify(rest);
 };
-/** `lint()` without the spans, which follow the bytes of the source and not the plan. */
+/** `lint()` without the spans, which depend on UTF-16 offsets in the source. */
 const findings = (src: string): string =>
   JSON.stringify(lint(src).map((d) => [d.severity, d.code, d.message, d.hints]));
 const codes = (src: string): string[] => compile(src, { noCache: true }).diagnostics.map((d) => d.code ?? "");
