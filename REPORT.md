@@ -1,6 +1,6 @@
 # Scoring and layout audit
 
-Tested on `origin/main` at `0f1ec11a36b021dd5472336de969d12d40e8a0cc`, Node 24.22.3. Run `npm ci`, `npm run build`, then `node report/run.mjs` from the repository root. Scripts print inputs, commands and selected output fields and assert the observed results. All examples are synthetic. Generated cases use seed 47.
+Tested on `origin/main` at `0f1ec11a36b021dd5472336de969d12d40e8a0cc`, Node 24.22.3. Run `npm ci`, `npm run build`, then `node report/run.mjs` from the repository root. Targeted scripts print inputs, commands and selected output fields and assert the observed results. The totals cover the replay set, excluding exploratory runs and repeated verification. All examples are synthetic. Generated cases use seed 47.
 
 ## Deduplication and counts
 
@@ -10,7 +10,7 @@ Checked [cards](docs/plans/product-roadmap/cards.md) and the root REPORT.md at e
 |---|---|---|---|---|---|---|---|---|
 | Commit | 48d00c5b6 | 3fd17c3c5 | 124bd1a8a | 8c671aedd | 8d6066a0a | 498092189 | 31c462ac3 | c460a2685 |
 
-147 distinct input texts, 25 affected. Pasted outputs are rechecks of their inputs. Both members of an inconsistent pair count. Different profiles, repeat calls and different briefs for the same source count once. P1 denotes a wrong gate result. P2 denotes changed scores or incorrect actionable results. P3 denotes misleading explanations or evidence.
+**346 distinct input texts, 27 affected by 13 confirmed issues** (2 P1, 7 P2, 4 P3). One further observation is unconfirmed. Pasted outputs are rechecks of their inputs. Both members of an inconsistent pair count. Different profiles, repeat calls and different briefs for the same source count once. P1 denotes a wrong gate result. P2 denotes changed scores or incorrect actionable results. P3 denotes misleading explanations or evidence.
 
 ## Confirmed
 
@@ -161,9 +161,9 @@ plan "P" {
 
 `src/analyze/storey-light.ts` → `buildingLight` supplies both rooms in declaration order. `src/taste/criteria.ts` → `R12.judge` takes the first habitable room per window with `find`. **No match.** RM9.705 concerns a window wholly on the wrong side of a wall. Here a window on the shared wall belongs to both rooms in both orders. RM9.569 covers missing light sources and demolished glazing. Both rooms receive the shared window in R7 here.
 
-### P1 · P2 · A loop hides a warning unique to the selected profile
+### A1 · P2 · A loop hides a warning unique to the selected profile
 
-Run `node report/claims.mjs` (P1). For each line compare `node dist/cli.js lint - --json`, the same with `--profile uk-residential-advisory`, and `node dist/cli.js score - --taste uk-residential-advisory --json`. Repeat with `us-residential-advisory`.
+Run `node report/claims.mjs` (A1). For each line compare `node dist/cli.js lint - --json`, the same with `--profile uk-residential-advisory`, and `node dist/cli.js score - --taste uk-residential-advisory --json`. Repeat with `us-residential-advisory`.
 
 ```arch
 plan "P" { for i in 1..3 {room at (i*4000,0) size (i*1200) x 2400 uses bedroom} }
@@ -203,8 +203,42 @@ Run `node report/light.mjs` (L3) or pipe `plan "P" {}` to `node dist/cli.js scor
 
 [Analysis, R7](docs/analysis.md#taste--a-separate-score-that-never-gates) specifies “target 8 % (`generic`, `uk-` and `us-residential-advisory`), 1/7 (`cn-residential-advisory`)”. Expect 1/7 (about 14.29%) for this profile. All four messages say 8%. `src/taste/criteria.ts` → `R7.judge`, `skipped`, `notJudged` read the fixed `asks` in `src/taste/advice.ts`. `scoreFromReports` in `src/taste/index.ts` selects the profile-specific source. **No match.**
 
+### T1 · P3 · A rounded score of 1 becomes a false claim that the target was met
+
+Run `node report/thresholds.mjs` (T1) or pass each line to `node dist/cli.js score - --taste generic --json`.
+
+```arch
+plan "P" {room id=a at (0,0) size 3200x4200 uses living walls from rooms exterior 200 partition 100 window on a.top width 799.99 }
+plan "P" { room id=a at (0,0) size 6000.1x3000 uses living }
+```
+
+Both criteria give `score:1, measured:{num:1,den:1}`. The rounded scores agree with [ADR 0032 §3](docs/adr/0032-taste-separate-score.md). The counts and statements contradict the measurements.
+
+- R7 says “The habitable room has glazing of at least 8 % of the floor area.” Net floor is 3000 × 4000 = 12,000,000 mm². Glass is 799.99 × (2100 − 900) = 959,988 mm², or 7.9999%. The 8% threshold is 960,000 mm².
+- R9 says “The judged room is no longer than 2:1 (2.5:1 for a bathroom or WC).” Twice 3000 is 6000, less than 6000.1.
+
+Expect zero of one meeting each stated threshold, even though each ramp rounds to 1. `src/taste/criteria.ts` → `R7.judge` and `R9.judge` increment `meeting` when the rounded value from `ramp` in `src/taste/arith.ts` equals `ONE`. **No match.** RM9.762 concerns different comparisons upstream of intent and keep checks.
+
+## Generated controls
+
+`node report/sweep.mjs` uses a fixed seed of 47. It checks 48 bedroom cases in four forms (base, translation, reflection, arithmetic expression) and two endpoint controls. Twelve groups use an explicit level. It independently recomputes subscore means, total means, validity caps and coverage from the reported criteria and default lint. All 776 taste readings stayed in bounds. Four reached 0 and four reached 1. The cap applied to 516. No extra discrepancies on these inputs.
+
+The same script checks 772 brief readings, including empty briefs, floor area and size equality at both bounds, zero permitted bedrooms, reachability and an impossible demand for two 8 m² bedrooms inside 15 m². All 194 impossible cases led with `E_INTENT_INFEASIBLE`. It also pasted 480 candidate statements individually and checked resolution and disappearance of the target lint. All passed in this control group. The targeted S1 and S2 inputs are counted separately.
+
 ## Furnishing checks
 
 `node report/furnish.mjs` runs `finish(source, {only:"furnish"})`, checks the result resolves and a second pass leaves it unchanged, then compares lint counts by storey and code, before and after, for the default and all five lint profiles. Seed 47 generates 120 plans, ten of them two-storey, across seven single uses and three combinations. 113 changed, 307 additions. No unexplained increase.
 
 Under default lint, 14 plans gained `W_ROOM_MISSING_DEFINING` with an omitted-use note and one gained `W_BED_HEAD_AT_WINDOW` with that code in the note. [Furniture, Never worse](docs/furniture.md) expressly permits both. UK gained 20 area and five width warnings, CN gained five area warnings. The jurisdiction profiles are explicitly outside this guarantee. None of these increases count as findings.
+
+## Unconfirmed and excluded from findings
+
+### U1 · Possible P2 · Does R16 read the printed area at the cutoff?
+
+Run `node report/thresholds.mjs` (U1), or `node dist/cli.js score - --taste generic --json`. Substitute W in both places.
+
+```arch
+plan "P" { room id=a at (0,0) size Wx3000 uses living room id=b at (W,0) size 2000x3000 uses hall walls from rooms exterior 200 partition 100 door between a and b at center width 900 }
+```
+
+W = 4998 gives R16 0 and total 0.3333. Both 4999 and 5000 give R16 `null`, reason `too-few-items`, total 0.5. The middle floor is 14.997 m², which is under [R16's 15 m² limit](docs/analysis.md#taste--a-separate-score-that-never-gates) but prints as 15.00. Its jamb is 1050 mm from the corner. An exact threshold would give R16 0. `src/taste/criteria.ts` → `R16.judge` explicitly uses the two-decimal `area_m2` from `describe`. The public text does not specify the cutoff precision, so this is left open. **No match.** RM9.762 D is about a translated intent area.
