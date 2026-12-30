@@ -1,0 +1,68 @@
+{
+  "category": "Levels",
+  "brief": "Give a two-storey reading room a straight east-west stair. Use a 3.3 m lower storey and a 3 m upper one.",
+  "attempts": [
+    {
+      "exit": 2,
+      "stderr": "",
+      "diagnostics": [
+        {
+          "code": "E_PARSE",
+          "severity": "error",
+          "message": "Unknown statement \"height\"",
+          "line": 3,
+          "col": 2,
+          "span": [
+            38,
+            44
+          ],
+          "fix": "Read the message: it names what was expected and what was found, at a span. Compare the statement against `archlang spec`'s one line for that keyword: the placement comes first, and the clauses after it in any order. A word one slip from the word that belongs there (`dor`, `betwen`, `bedrom`) gets a did-you-mean hint and a fix that rewrites that word alone, machine-applicable only when the word is none the language or the plan already knows and no other word of that position's closed list is as near.",
+          "expected": [
+            "let",
+            "for",
+            "if",
+            "while",
+            "set",
+            "zone",
+            "place",
+            "keep",
+            "expect",
+            "wall",
+            "room",
+            "door",
+            "window",
+            "opening",
+            "furniture",
+            "dim",
+            "column",
+            "stair",
+            "elevator",
+            "escalator",
+            "roof",
+            "void",
+            "outdoor",
+            "fence",
+            "walls",
+            "<name>",
+            "}"
+          ]
+        }
+      ]
+    },
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "reading",
+      54.56
+    ],
+    [
+      "study",
+      54.56
+    ]
+  ]
+}

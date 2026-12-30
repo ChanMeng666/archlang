@@ -1,0 +1,21 @@
+{
+  "category": "Retrofit",
+  "brief": "Convert a 6 m garage into an office with a new east storage niche. Retain the west wall and add a new south facade with entry and window.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "office",
+      24.75
+    ],
+    [
+      "store",
+      8.25
+    ]
+  ]
+}

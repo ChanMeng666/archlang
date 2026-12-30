@@ -1,0 +1,21 @@
+{
+  "category": "Levels",
+  "brief": "Put an archive below street level and an office above it, joined by an elevator along the east side. Use street floor as elevation zero.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "archive",
+      43.68
+    ],
+    [
+      "work",
+      43.68
+    ]
+  ]
+}

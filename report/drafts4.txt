@@ -1,0 +1,147 @@
+# 37 Levels | Draw a two-level studio with a portrait stair, a loft and a matching floor opening protected on three sides. Enter at street level.
+level 0 "Street" {
+ room id=work at (0,0) size 7000x6500 label "Workshop"
+ walls from rooms exterior 200 partition 100
+ door on work.bottom at center width 1000
+ stair id=flight at (1100,1600) size 1100x3600 dir up
+}
+level 1 "Loft" {
+ room id=loft at (0,0) size 7000x6500 label "Loft"
+ walls from rooms exterior 200 partition 100
+ window on loft.right width 1800
+ stair id=flight at (1100,1600) size 1100x3600 dir down
+ void at (1100,1600) size 1100x3600 rail left right bottom
+}
+keep stacked flight on levels 0 1
+# 38 Levels | Put an archive below street level and an office above it, joined by an elevator along the east side. Use street floor as elevation zero.
+datum level 0
+level -1 "Archive" height 3200 {
+ room id=archive at (0,0) size 7800x5600 uses storage
+ walls from rooms exterior 250 partition 125
+ elevator id=car at (5000,1200) size 1800x2000
+}
+level 0 "Street" height 3600 slab 250 {
+ room id=work at (0,0) size 7800x5600 uses office
+ walls from rooms exterior 250 partition 125
+ elevator id=car at (5000,1200) size 1800x2000
+ door on work.bottom at center width 1100
+ window on work.left width 2000
+}
+# 39 Levels | Stack two shop floors, 12 by 9 m, linked by an escalator. Give the lower floor a double entrance and the upper floor a long display window.
+level 1 {
+ room id=sales at (0,0) size 12000x9000 label "Sales"
+ walls from rooms exterior 200 partition 100
+ door double on sales.bottom at center width 2000
+ escalator id=ride at (2200,2200) size 7200x1400 dir up
+}
+level 2 {
+ room id=display at (0,0) size 12000x9000 label "Display"
+ walls from rooms exterior 200 partition 100
+ escalator id=ride at (2200,2200) size 7200x1400 dir down
+ window on display.bottom width 4200
+}
+# 40 Levels | Give a two-storey reading room a straight east-west stair. Use a 3.3 m lower storey and a 3 m upper one.
+level 1 "Reading" {
+ height 3300
+ room id=reading at (0,0) size 8800x6200 label "Reading"
+ walls from rooms exterior 200 partition 100
+ stair id=run at (2200,1500) size 4300x1200 dir up
+ door on reading.left at center width 1000
+}
+level 2 "Study" height 3000 {
+ room id=study at (0,0) size 8800x6200 label "Study"
+ walls from rooms exterior 200 partition 100
+ stair id=run at (2200,1500) size 4300x1200 dir down
+ void at (2200,1500) size 4300x1200
+ window on study.bottom width 1800
+}
+# 41 Levels | Align the lift on all three floors of a records building. Put a public lobby on the first floor and records rooms on floors two and three.
+level 1 {
+ room id=front at (0,0) size 8100x6800 uses entry
+ walls from rooms exterior 200 partition 100
+ door on front.bottom at center width 1100
+ elevator id=lift at (1300,1800) size 2000x2000
+}
+level 2 {
+ room id=records at (0,0) size 8100x6800 uses storage
+ walls from rooms exterior 200 partition 100
+ elevator id=lift at (1300,1800) size 2000x2000
+}
+level 3 {
+ room id=records at (0,0) size 8100x6800 uses storage
+ walls from rooms exterior 200 partition 100
+ elevator id=lift at (1300,1800) size 2000x2000
+}
+keep stacked lift on levels 1 2 3
+# 42 Levels | Put a flat over a small office. Use a common lift, a separate bedroom and a balcony with a glazed door off the upper living area.
+level 0 {
+ room id=office at (0,0) size 9800x6300 uses office
+ walls from rooms exterior 200 partition 100
+ elevator id=car at (1100,1100) size 1800x1800
+ door on office.bottom at center width 1100
+ window on office.right width 2000
+}
+level 1 {
+ room id=lounge at (0,0) size 6000x6300 uses living
+ room id=sleep right-of lounge size 3800x6300 uses bedroom
+ walls from rooms exterior 200 partition 100
+ elevator id=car at (1100,1100) size 1800x1800
+ door between lounge and sleep at center width 900 swing into sleep
+ door glazed_sliding on lounge.bottom at center width 2400
+ window on sleep.right width 2000
+ furniture bed in sleep anchor top flush
+ outdoor balcony at (0,6400) size 6000x1800
+}
+# 43 Retrofit | Retain the 8 by 5 m outer walls and split the space into a workshop and a smaller new store. Differentiate the new partition in a legend.
+room id=studio at (0,0) size 5300x5000 label "Workshop"
+room id=store right-of studio size 2700x5000 uses storage
+wall id=shell exterior thickness 240 status existing around [studio store]
+wall id=p partition thickness 120 status new between studio and store
+door on studio.bottom at center width 1000
+door between studio and store at center width 900
+window on studio.top width 1900
+legend
+# 44 Retrofit | Restore a single gallery by removing its transverse partition. Retain the entry and the north windows. Dimension the resulting clear floor.
+dims auto rooms clear
+room id=gallery at (0,0) size 9200x5200 label "Gallery"
+walls from rooms exterior 240 partition 120 status existing
+wall partition thickness 120 status demolish { (4000,0) (4000,5200) }
+door on gallery.bottom at center width 1100
+window on gallery.top at 2000 from start width 1600
+window on gallery.top at 2200 from end width 1600
+legend
+# 45 Retrofit | Replace a partition between two work bays. Show demolished and new positions 1 m apart and move the connecting door to the new wall.
+room id=a at (0,0) size 5200x4600 label "Assembly"
+room id=b right-of a size 3600x4600 label "Test"
+wall id=shell exterior thickness 200 status existing around [a b]
+wall id=old partition thickness 100 status demolish { (4200,0) (4200,4600) }
+wall id=fresh partition thickness 120 status new between a and b
+door on a.left at center width 900
+door on old at center width 900 swing into b
+window on b.top width 1800
+# 46 Retrofit | Extend a 5 by 4 m studio by 3 m on the right. Mark the former end wall for removal. Keep the original front door and add glazing in the new end.
+room id=studio at (0,0) size 8000x4000 label "Extended"
+wall id=prior exterior thickness 200 status existing { (5000,4000) (0,4000) (0,0) (5000,0) }
+wall id=end exterior thickness 200 status demolish { (5000,0) (5000,4000) }
+wall id=extra exterior thickness 200 status new { (5000,0) (8000,0) (8000,4000) (5000,4000) }
+door on prior at 2500 width 1000 swing inward
+window on extra at 5000 width 2100
+legend
+# 47 Retrofit | Convert a 6 m garage into an office with a new east storage niche. Retain the west wall and add a new south facade with entry and window.
+room id=office at (0,0) size 4500x5500 uses office
+room id=store right-of office size 1500x5500 uses storage
+wall id=old exterior thickness 220 status existing { (0,5500) (0,0) (6000,0) (6000,5500) }
+wall id=front exterior thickness 220 status new { (6000,5500) (0,5500) }
+wall id=p partition thickness 100 status new between office and store
+door on front at 4800 width 950
+window on front at 2800 width 1700
+door between office and store at center width 850 swing into office
+furniture filing_cabinet against store.top
+# 48 Retrofit | Renew the roof of a retained masonry hall with a 400 mm overhang and a 25 degree gable running east-west. Give the north wall a second window.
+room id=hall at (0,0) size 10000x6400 label "Hall"
+wall id=ring exterior thickness 300 material brick status existing around [hall]
+door double on hall.bottom at center width 1800
+window on hall.top at 2500 from start width 1800
+window on hall.top at 2500 from end width 1800
+roof overhang 400 wall ring ridge x pitch 25 eaves 3200 status new
+legend

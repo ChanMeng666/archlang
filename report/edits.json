@@ -164,6 +164,45 @@
       ]
     ]
   ],
+  "40": [
+    [
+      {
+        "E_PARSE": "No. Used the S93 header grammar, despite its promise of E_LEVEL_MIX. Duplicate hunt-38 M2."
+      },
+      [
+        [
+          "\"Reading\" {\n height 3300",
+          "\"Reading\" height 3300 {"
+        ]
+      ]
+    ]
+  ],
+  "44": [
+    [
+      {
+        "E_OPENING_NIB": "No. Its hint moves a retained entrance 130 mm to clear a removed partition. Used a datum pair to keep the centre, S73 and K260 (P1)."
+      },
+      [
+        [
+          "on gallery.bottom at center",
+          "at (gallery.cx,gallery.bottom)"
+        ]
+      ]
+    ]
+  ],
+  "45": [
+    [
+      {
+        "E_OPENING_ON_DEMOLISHED_WALL": "Yes. Switched to the new host. The CLI explains S73’s compressed wording."
+      },
+      [
+        [
+          "on old",
+          "on fresh"
+        ]
+      ]
+    ]
+  ],
   "01": [
     [
       {

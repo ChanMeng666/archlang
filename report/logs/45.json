@@ -1,0 +1,42 @@
+{
+  "category": "Retrofit",
+  "brief": "Replace a partition between two work bays. Show demolished and new positions 1 m apart and move the connecting door to the new wall.",
+  "attempts": [
+    {
+      "exit": 2,
+      "stderr": "",
+      "diagnostics": [
+        {
+          "code": "E_OPENING_ON_DEMOLISHED_WALL",
+          "severity": "error",
+          "message": "A door stands in the partition at x 4200, which is marked `status demolish`: a demolished wall hosts nothing",
+          "line": 8,
+          "col": 1,
+          "span": [
+            360,
+            404
+          ],
+          "fix": "Remove the opening (it goes with the wall), host it on a wall that stays, or keep the wall: `status existing` (or no `status` at all).",
+          "hints": [
+            "The door is \"door_2\" and the wall \"old\". Remove the door (it goes with the wall), host it on a wall that stays, or keep the wall (`status existing`)."
+          ]
+        }
+      ]
+    },
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "a",
+      23.92
+    ],
+    [
+      "b",
+      16.56
+    ]
+  ]
+}

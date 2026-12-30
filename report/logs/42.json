@@ -1,0 +1,25 @@
+{
+  "category": "Levels",
+  "brief": "Put a flat over a small office. Use a common lift, a separate bedroom and a balcony with a glazed door off the upper living area.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "office",
+      61.74
+    ],
+    [
+      "lounge",
+      37.8
+    ],
+    [
+      "sleep",
+      23.94
+    ]
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "category": "Levels",
+  "brief": "Align the lift on all three floors of a records building. Put a public lobby on the first floor and records rooms on floors two and three.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "front",
+      55.08
+    ],
+    [
+      "records",
+      55.08
+    ],
+    [
+      "records",
+      55.08
+    ]
+  ]
+}

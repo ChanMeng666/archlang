@@ -1,0 +1,17 @@
+{
+  "category": "Retrofit",
+  "brief": "Renew the roof of a retained masonry hall with a 400 mm overhang and a 25 degree gable running east-west. Give the north wall a second window.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "hall",
+      64
+    ]
+  ]
+}

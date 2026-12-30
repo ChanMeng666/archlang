@@ -1,0 +1,17 @@
+{
+  "category": "Retrofit",
+  "brief": "Extend a 5 by 4 m studio by 3 m on the right. Mark the former end wall for removal. Keep the original front door and add glazing in the new end.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "studio",
+      32
+    ]
+  ]
+}

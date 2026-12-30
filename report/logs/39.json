@@ -1,0 +1,21 @@
+{
+  "category": "Levels",
+  "brief": "Stack two shop floors, 12 by 9 m, linked by an escalator. Give the lower floor a double entrance and the upper floor a long display window.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "sales",
+      108
+    ],
+    [
+      "display",
+      108
+    ]
+  ]
+}

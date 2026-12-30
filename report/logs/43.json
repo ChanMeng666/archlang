@@ -1,0 +1,21 @@
+{
+  "category": "Retrofit",
+  "brief": "Retain the 8 by 5 m outer walls and split the space into a workshop and a smaller new store. Differentiate the new partition in a legend.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "studio",
+      26.5
+    ],
+    [
+      "store",
+      13.5
+    ]
+  ]
+}
