@@ -922,9 +922,11 @@ both above and below, whose landing the walk does not seed), and every other roo
 through the doors from those, so `reachable: false` there is exactly the room `W_ROOM_UNREACHABLE`
 names. A room that holds only a shaft boarded on that storey (a stair on up to a floor reached
 only through it, which nobody arrives by there) is no arrival: it is counted through its doors.
-So is the room at the foot of a flight a person only comes back down, from a floor reached through
-this storey: the bedroom they crossed to reach that foot is still on the way
-(`W_ROOM_VIA_PRIVATE`). It is an arrival once the floor above can be reached without this storey.
+A trip back down to a room you had to cross on the way up adds no arrival there. The bedroom
+you crossed to reach the foot of the stair is still on the way (`W_ROOM_VIA_PRIVATE`).
+You can arrive in a different room on the same storey, for example by going up in one lift
+and coming down in another. If checking these transfers exceeds 5,000,000 steps across the
+building, only approaches that avoid the entire arrival storey count.
 The flight down and the flight up of one stairwell written under two ids read the same.
 
 A storey with a door from the ground counts from its doors, and a room those doors reach keeps that

@@ -606,7 +606,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `types.ts` | Public types for the ArchLang compiler. | none |
 | `unified-diff.ts` | A tiny, zero-dependency line-based unified diff (LCS backtrack + hunk grouping). | none |
 | `vertical-entry.ts` | The sides a run is entered across, for the walks (`src/vertical-links.ts`). Apart because the playground takes whole files (`src/compile-path.ts`), and no drawing reads them. | none |
-| `vertical-links.ts` | What a stair, lift or escalator joins: the rooms at its ends, the storeys it links, and what is reached through it. `describe()` and lint read it and no drawing does, so it stays out of `vertical.ts`, which every compile loads whole… | none |
+| `vertical-links.ts` | What a stair, lift or escalator joins: the rooms at its ends, the storeys it links, and what is reached through it. `describe()` and lint read it and no drawing does, so it stays out of `vertical.ts`, which every compile loads whole… | charges the step meter |
 | `vertical-reach.ts` | Where a stair's flights turn and which storeys are entered from below, for `lint()` and `describe()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `vertical.ts` | **Vertical circulation** as facts: the one place the shared semantics of `stair`, `elevator` and `escalator` live, so the three element modules, the nav grid, `lint` and `describe()` can never disagree about them. | none |
 | `vocabulary-match.ts` | Room names against the vocabulary, for `lint()` and `describe()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
@@ -714,7 +714,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `statement-names.ts` | Names and axes used by the dependency report. A drawing only needs the ids. | none |
 | `statement-reads.ts` | The resolver's AF3 sweep and the dependency report read the same references. The drawing needs only ids. The report supplies the name and axis collectors from statement-names.ts. | none |
 | `storey-light.ts` | What lights each room, for the readers outside `lint` (card RM9.569): the intent check's window count and the taste criteria R7 and R12. A window serves the rooms `windowServesRoom` says (every room it touches, where… | none |
-| `storey-walk.ts` | How a storey is walked and which storeys stand on the ground: balconies and roof decks as places of their own, the edges a walk may take, and the building's grounded storeys. `describe()` and lint read it and no drawing does, so it stays… | none |
+| `storey-walk.ts` | How a storey is walked and which storeys stand on the ground: balconies and roof decks as places of their own, the edges a walk may take, and the building's grounded storeys. `describe()` and lint read it and no drawing does, so it stays… | charges the step meter |
 | `symmetry.ts` | The plan's SYMMETRY GROUP and its REPETITION, as facts — `describe(src, { facts: ["symmetry"] })`. Opt-in: nothing here runs unless a caller asks for it. | charges the step meter |
 | `syntax.ts` | SPACE SYNTAX on the access graph — `describe(src, { facts: ["syntax"] })`. Opt-in. | charges the step meter |
 | `takeoff.ts` | Takeoff adds each room’s drawn outline area to its storey’s quantity facts for JSON and both tables. The CLI and the Playground's Takeoff tab share the same long-form CSV, one row per figure. | none |
