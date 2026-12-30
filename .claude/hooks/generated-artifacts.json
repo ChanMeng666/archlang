@@ -5,6 +5,7 @@
     "playground/src/arch-language.js": "gen:grammars",
     "docs-site/.vitepress/theme/arch-highlight.js": "gen:grammars",
     "src/grammar/fixture-names.ts": "gen:grammars",
+    "src/grammar/fixture-drawing.ts": "gen:grammars",
     "docs/error-codes.md": "gen:errors",
     "src/error-catalog-fixes.ts": "gen:errors",
     "src/expectation-targets.ts": "gen:errors",

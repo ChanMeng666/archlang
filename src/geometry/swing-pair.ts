@@ -2,8 +2,9 @@
  * Leaf against leaf. The compiler checks shared latches when suggesting an off-wall fix.
  * Rectangle clearance belongs to the separate swing-overlap module used by lint and repair.
  */
+import { determinant, distanceBetween, innerProduct, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
-import { add, type DoorSwing, length, mul, normal, sub, unit, type Vec } from "../geometry.js";
+import { type DoorSwing, length, mul, normal, sub, unit, type Vec } from "../geometry.js";
 import { VERTEX_EPS } from "./polygon.js";
 
 /**
@@ -62,7 +63,7 @@ export function swingsCollideAsIndependent(a: DoorSwing, b: DoorSwing, clearance
 function swingsCollideAs(a: DoorSwing, b: DoorSwing, clearance: number, pairsExempt: boolean): boolean {
   // Quick reject: if the hinges are farther apart than the sum of radii + clearance
   // the discs cannot meet.
-  const hingeGap = Math.hypot(a.hinge.x - b.hinge.x, a.hinge.y - b.hinge.y);
+  const hingeGap = distanceBetween(a.hinge, b.hinge);
   if (hingeGap > a.radius + b.radius + clearance) return false;
   // Two leaves of one double door: a clearance between them would be a clearance between a
   // door and itself. (At clearance 0 the pair is clear on its own, by single-point contact.)
@@ -87,12 +88,12 @@ function swingsCollideAs(a: DoorSwing, b: DoorSwing, clearance: number, pairsExe
  * the moment the jambs part.
  */
 export function isDoubleDoorPair(a: DoorSwing, b: DoorSwing): boolean {
-  if (Math.hypot(a.farJamb.x - b.farJamb.x, a.farJamb.y - b.farJamb.y) > VERTEX_EPS) return false;
+  if (distanceBetween(a.farJamb, b.farJamb) > VERTEX_EPS) return false;
   const ua = sub(a.hinge, a.farJamb);
   const ub = sub(b.hinge, b.farJamb);
-  if (ua.x * ub.x + ua.y * ub.y >= 0) return false; // hinges on opposite sides of the jamb
+  if (innerProduct(ua, ub) >= 0) return false; // hinges on opposite sides of the jamb
   // b's hinge off the line of a's closed leaf, in mm.
-  if (Math.abs(ua.x * ub.y - ua.y * ub.x) / length(ua) > VERTEX_EPS) return false;
+  if (Math.abs(determinant(ua, ub)) / length(ua) > VERTEX_EPS) return false;
   return !swingsCollide(a, b, 0);
 }
 
@@ -102,15 +103,15 @@ export function inflateSwing(s: DoorSwing, by: number): DoorSwing {
   const k = (s.radius + by) / s.radius;
   return {
     ...s,
-    farJamb: add(s.hinge, mul(sub(s.farJamb, s.hinge), k)),
-    leafEnd: add(s.hinge, mul(sub(s.leafEnd, s.hinge), k)),
+    farJamb: translated(s.hinge, sub(s.farJamb, s.hinge), k),
+    leafEnd: translated(s.hinge, sub(s.leafEnd, s.hinge), k),
     radius: s.radius + by,
   };
 }
 
 /** Support function of a swing's closed quarter-disc: max of `p · d` over the sector. */
 function sectorSupport(s: DoorSwing, d: Vec): number {
-  const dot = (p: Point): number => p.x * d.x + p.y * d.y;
+  const dot = (p: Point): number => innerProduct(p, d);
   const h = dot(s.hinge);
   // The polygon hull (hinge, both jambs), plus the arc's farthest point when `d` points
   // into the wedge; outside it the arc's maximum is one of its endpoints, already counted.
@@ -186,12 +187,12 @@ function contactLength(a: DoorSwing, d: Vec, ha: number, b: DoorSwing, nd: Vec, 
   const t = normal(d); // along the separating line
   const face = (s: DoorSwing, dir: Vec, level: number): [number, number] => {
     const pts: Point[] = [s.hinge, s.farJamb, s.leafEnd];
-    if (vecInCone(dir, sub(s.farJamb, s.hinge), sub(s.leafEnd, s.hinge))) pts.push(add(s.hinge, mul(dir, s.radius)));
+    if (vecInCone(dir, sub(s.farJamb, s.hinge), sub(s.leafEnd, s.hinge))) pts.push(translated(s.hinge, dir, s.radius));
     let lo = Number.POSITIVE_INFINITY;
     let hi = Number.NEGATIVE_INFINITY;
     for (const p of pts) {
-      if (p.x * dir.x + p.y * dir.y < level - VERTEX_EPS) continue;
-      const q = p.x * t.x + p.y * t.y;
+      if (innerProduct(p, dir) < level - VERTEX_EPS) continue;
+      const q = innerProduct(p, t);
       if (q < lo) lo = q;
       if (q > hi) hi = q;
     }
