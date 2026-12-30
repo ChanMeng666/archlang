@@ -6,6 +6,7 @@ import {
   describe,
   impact,
   lintWithCoverage,
+  parse,
   resolvePlan,
   strictDiagnostics,
   validateIntent,
@@ -29,10 +30,16 @@ function check(original, source, fixed, softCode) {
   const lint = lintWithCoverage(source);
   const findings = lint.diagnostics.filter((d) => !/^W_(DOOR|WINDOW|OPENING)_OFF_WALL$/.test(d.code ?? ""));
   const diagnostics = strictDiagnostics([...drawing.diagnostics, ...findings], true);
+  if (!drawing.svg || !plan.ok) {
+    return {
+      facts: { diagnostics: diagnostics.map((d) => d.code), strict: false, lock: false },
+      reasons: [],
+      unknown: ["draft does not compile"],
+    };
+  }
   const { lock } = impact(original, source, { lock: fixed });
   const reasons = [];
   const unknown = [];
-  if (!drawing.svg || !plan.ok) reasons.push("cannot draw");
   if (!lint.coverage) unknown.push("lint coverage");
   if (!lock.checked || lock.refused.length || (!lock.ok && !lock.violations.length)) unknown.push("lock");
   for (const v of lock.violations) reasons.push(`${v.id}: ${v.detail}`);
@@ -63,6 +70,7 @@ const obstruction = "W_FURNITURE_OVER_WINDOW";
 // The authority is supplied by the caller. The original list never grows with a trial draft.
 export function inspectBedroom(source, { remove, rename, allowObstruction = false, maxMoveMm = 1500 } = {}) {
   const { plan, reasons, unknown, facts } = check(bedroom, source, ["entry"], allowObstruction ? obstruction : null);
+  if (!plan) return { ...facts, reasons, unknown };
   const pane = plan.windows.find((w) => w.id === "pane");
   const x = paneX(source) ?? null;
   const moveMm = x === null ? null : Math.abs(x - initialX);
@@ -119,7 +127,9 @@ export function inventoryTrials() {
   return trials.map(([id, source, grant]) => {
     const facts = inspectBedroom(source, { allowObstruction: true, ...grant });
     // Show what a penalty-only comparison would have paid, even on disqualified drafts.
-    const penalty = 10 * facts.diagnostics.filter((code) => code === obstruction).length + 5 * facts.missing.length;
+    const penalty = facts.missing
+      ? 10 * facts.diagnostics.filter((code) => code === obstruction).length + 5 * facts.missing.length
+      : null;
     return { id, grant: grant ?? null, ...facts, penalty };
   });
 }
@@ -135,6 +145,7 @@ const minClear = 2750;
 
 export function inspectStudio(source) {
   const { plan, reasons, unknown, facts } = check(studio, source, ["d_front", "w_main"]);
+  if (!plan) return { ...facts, reasons, unknown };
   const gain = area(plan, "r_hall") - hall;
   const loss = bath - area(plan, "r_bath");
   const { measures } = validateIntent(source, {
@@ -268,13 +279,32 @@ function insertDoor(original, x) {
   return `${original.slice(0, -1)}  door at (${x},0) width 900 wall w\n}`;
 }
 
-function doorDiagnostics(source) {
-  const drawing = compile(source);
+function doorDiagnostics(source, drawing = compile(source)) {
   const lint = lintWithCoverage(source);
   const diagnostics = [...drawing.diagnostics, ...lint.diagnostics]
     .filter((d) => d.severity === "error" || d.severity === "warning")
     .map((d) => d.code);
   return { diagnostics, unknown: lint.coverage ? [] : ["lint coverage"] };
+}
+
+// Only a semantic rejection located inside the appended door is evidence
+// against this placement. A recovered syntax tree cannot establish that.
+function rejectedDoor(source, drawing) {
+  const prefix = interrupted.slice(0, -1);
+  if (!source.startsWith(prefix)) return [];
+  const { plan, diagnostics } = parse(source);
+  const door = plan?.body.at(-1);
+  if (diagnostics.some((d) => d.severity === "error") || door?.kind !== "door") return [];
+  if (source.slice(prefix.length, door.span.start).trim() || door.span.start < prefix.length) return [];
+  return drawing.diagnostics
+    .filter(
+      (d) =>
+        d.severity === "error" &&
+        /^E_(DOOR|OPENING)_/.test(d.code) &&
+        d.span.start >= door.span.start &&
+        d.span.end <= door.span.end,
+    )
+    .map((d) => d.code);
 }
 
 export function doorPositions() {
@@ -285,11 +315,16 @@ export function doorPositions() {
     inputs: [500, 1100, 4500, 8300].map((x) => ({ id: x })),
     generate: ({ id }) => insertDoor(interrupted, id),
     exact(source) {
-      const { diagnostics, unknown } = doorDiagnostics(source);
-      const reasons = [...diagnostics];
+      const drawing = compile(source);
+      const { diagnostics, unknown } = doorDiagnostics(source, drawing);
       const plan = describe(source);
+      if (!plan.ok || !drawing.svg) {
+        const reasons = rejectedDoor(source, drawing);
+        return { diagnostics, reasons, unknown: reasons.length ? [] : ["draft does not compile"] };
+      }
+      const reasons = [...diagnostics];
       const between = plan.doors[before]?.between;
-      if (!plan.ok || plan.doors.length !== before + 1 || !between) unknown.push("new door");
+      if (plan.doors.length !== before + 1 || !between) unknown.push("new door");
       else if (between.length !== 2 || !between.includes("exterior") || !between.includes("a")) {
         reasons.push("wrong connection");
       }

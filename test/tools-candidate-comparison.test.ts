@@ -413,3 +413,37 @@ it("charges invalid edits and duplicate overlaps before resuming the door replay
   expect(paused.rows[2]).toEqual(paused.rows[1]);
   expect(paused.resume()).toMatchObject({ stop: "exhausted", candidates: 4, recomputed: 4, accepted: [8300] });
 });
+
+// A broken edit says nothing about 8300, the clear point on the second leg.
+it("leaves a broken draft at the feasible point unresolved", () => {
+  const generate = () => 'plan "Invalid" {';
+  const result = search({ ...doorPositions(), inputs: [{ id: 8300 }], generate });
+  expect(result.stop).toBe("unknown");
+  for (const row of [result.rows[0], inspectBedroom(generate()), inspectStudio(generate())]) {
+    expect(row).toMatchObject({ reasons: [], unknown: ["draft does not compile"] });
+    expect(row.diagnostics).toContain("E_PARSE");
+  }
+});
+
+// Four unreadable drafts give zero verdicts even after spending all four slots.
+it("reports unknown when every door edit is invalid", () => {
+  const result = search({ ...doorPositions(), generate: () => 'plan "Invalid" {' });
+  expect(result).toMatchObject({ candidates: 4, recomputed: 4, accepted: [], stop: "unknown" });
+});
+
+// An 8000 mm head exceeds the wall height. Only the appended door is on trial.
+it("attributes an opening error to the appended door by its source span", () => {
+  const problem = doorPositions();
+  const source = problem.generate({ id: 8300 });
+  const high = source.replace("900 wall w", "900 wall w head 8000");
+  const old = source.replace("swing into a", "swing into a head 8000");
+  const run = (draft: string) => search({ ...problem, inputs: [{ id: 8300 }], generate: () => draft });
+  expect(run(high)).toMatchObject({
+    stop: "no-solution",
+    rows: [{ diagnostics: ["E_OPENING_ABOVE_WALL"], reasons: ["E_OPENING_ABOVE_WALL"], unknown: [] }],
+  });
+  expect(run(old)).toMatchObject({
+    stop: "unknown",
+    rows: [{ diagnostics: ["E_OPENING_ABOVE_WALL"], reasons: [], unknown: ["draft does not compile"] }],
+  });
+});
