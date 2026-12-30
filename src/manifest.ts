@@ -258,7 +258,7 @@ const ACC_ID_PREFIX_FLAG: ManifestFlag = {
 const ANNOTATE_FLAG: ManifestFlag = {
   flag: "--annotate",
   description:
-    'stamp each drawn element of the SVG with its source byte span and identity (data-span, data-arch-id/-kind/-label, data-arch-primary on the one shape that stands for it); with --accessible each of those shapes also becomes a named control (role=button, tabindex=-1, aria-label), the drawn labels are hidden from assistive tech, and each automatic dimension figure is read as a length ("Dimension 3400 millimetres", not which span it measures); SVG only: refused with -f pdf, png, dxf or json, and with --view; default output is unchanged, and -f txt already compiles this way',
+    'stamp each drawn SVG element with its source byte span and identity (data-span, data-arch-id/-kind/-label, data-arch-primary on its primary shape). With --accessible, each primary shape becomes a named control (role=button, tabindex=-1, aria-label) and drawn labels are hidden from assistive tech. The room button reads the clear dimensions printed by dims auto rooms clear. Automatic chains read each length ("Dimension 3400 millimetres") without naming its span. Refused with -f pdf, png, dxf or json and with --view. Default output is unchanged. The -f txt format already compiles this way.',
 };
 const FROM_JSON_FLAG: ManifestFlag = {
   flag: "--from-json",
