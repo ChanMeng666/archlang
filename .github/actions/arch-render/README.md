@@ -75,7 +75,8 @@ The action runs the published CLI (`version: latest`), so this needs a release w
 ## Usage
 
 Pin the action to a git ref on this repo. There is **no floating `@v1` tag** — use a
-release tag (recommended) or `@main`:
+release tag (recommended) or `@main`. The examples use `@main` until a release
+includes the [file encoding check](#file-encoding).
 
 ```yaml
 # .github/workflows/render-plans.yml
@@ -94,13 +95,13 @@ jobs:
           node-version: 20
 
       - name: Render arch fences
-        uses: ChanMeng666/archlang/.github/actions/arch-render@v1.75.0 # or @main
+        uses: ChanMeng666/archlang/.github/actions/arch-render@main
         with:
           files: "**/*.md"
           format: svg
 ```
 
-Each source `foo.md` produces `foo.out.md` (fences rewritten to `![Floor plan N](foo.out-N.svg)`)
+Each successfully rendered `foo.md` produces `foo.out.md` (fences rewritten to `![Floor plan N](foo.out-N.svg)`)
 plus the image files alongside it. The originals are left untouched.
 
 Spaces separate patterns in `files`. Use a glob such as `docs/*.md` to match `docs/Plan A.md`.
@@ -121,7 +122,7 @@ Without `in-place`, the action never commits. Pair it with
 
 ```yaml
       - name: Render arch fences
-        uses: ChanMeng666/archlang/.github/actions/arch-render@v1.75.0
+        uses: ChanMeng666/archlang/.github/actions/arch-render@main
         with:
           files: "docs/**/*.md"
 
@@ -164,9 +165,24 @@ An `arch md` exit of `2` can mean a block failed or the whole file was refused.
   the JSON report contains an `images` array. The job counts failed blocks in
   `failed` and their error cards appear in the Markdown.
 - With **`error-svg: false`**, a failed block stays as a fence and the job fails.
-- A file refusal such as invalid UTF-8 fails the job with either setting.
-  The log shows the file name and the CLI error. IO (exit `1`) and usage
-  (exit `3`) errors also fail the job.
+- IO (exit `1`) and usage (exit `3`) errors always fail the job.
+
+## File encoding
+
+When the CLI refuses a selected Markdown file with `invalid-text`, the action checks
+the original bytes for an `arch` block. With no block, it warns and skips the file.
+This lets the default `**/*.md` glob include unrelated documents in other encodings.
+
+If the file contains an `arch` block, the job fails with either `error-svg` setting.
+The log names the file and the reason. In `in-place` mode the action makes **no commit**
+for the entire run, even if it already updated other files in the checkout.
+Convert the affected file to UTF-8 and rerun the workflow.
+
+**Upgrading from `v1.84.1` or earlier.** An older action pin with the default
+`version: latest` can run a newer CLI that refuses the file. With error cards
+enabled, that action can still report success without writing any output for
+the file. Update the action ref in `uses:` to a release containing this fix.
+Changing the CLI `version` alone does not update the action.
 
 ## PNG output
 
@@ -178,5 +194,6 @@ for the most reliable, dependency-free CI.
 ## Pinning
 
 `ChanMeng666/archlang` tags every release as `vX.Y.Z`, so pin to a release
-(e.g. `@v1.75.0`) for reproducible builds, or `@main` to track the tip. There is no
-maintained `@v1` alias — use a concrete tag or `@main`.
+that includes the encoding check. Replace `@main` in both examples with the
+published `@vX.Y.Z` tag. To pin the CLI too, set `version` to the corresponding
+npm version without the leading `v`. There is no maintained `@v1` alias.
