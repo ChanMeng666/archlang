@@ -348,17 +348,17 @@ export function curveCrossings(
     const external = Math.abs(distance - (a.r + b.r)) <= SAME_MM;
     const internal = Math.abs(distance - Math.abs(a.r - b.r)) <= SAME_MM;
     const scale = distance ? (internal && a.r < b.r ? -a.r : a.r) / distance : 0;
-    const roots =
-      net && distance > 0 && (external || internal)
-        ? [{ x: a.center.x + scale * dx, y: a.center.y + scale * dy }]
-        : circleCircle(a.center, a.r, b.center, b.r);
+    const tangent = net && distance > 0 && (external || internal);
+    const roots = tangent
+      ? [{ x: a.center.x + scale * dx, y: a.center.y + scale * dy }]
+      : circleCircle(a.center, a.r, b.center, b.r);
     for (const p of roots) {
       const s = paramOn(ci, p);
       const u = paramOn(cj, p);
       if (s !== null && u !== null) {
         addT(ti, s, p);
         addT(tj, u, p);
-      }
+      } else if (tangent) overlapEnds(ci, cj, ti, tj);
     }
     return;
   }

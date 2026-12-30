@@ -39,3 +39,43 @@ it("reports the empty floor beyond a circular room touching the round end of a h
     expect(warnings(plan(`${shell}\nroom id=r polygon ${path}`))).toEqual([]);
   }
 });
+
+it("measures a joint just short of tangency and a shallow crossing at an arc end", () => {
+  // The line stops 0.00003 mm before the tangent foot. Its cap cuts
+  // essentially half the segment above the chord 1800 mm from centre.
+  const segment = 4 * Math.acos(1.8 / 2) - 1.8 * Math.sqrt(4 - 1.8 ** 2);
+  for (const line of ["(-3000,1900) (-0.00003,1900)", "(-0.00003,1900) (-3000,1900)"]) {
+    for (const src of variants(`room id=r circle at (0,0) radius 2000
+wall partition thickness 200 { ${line} }`)) {
+      expect(describe(src).rooms[0]!.net_area_m2, src).toBe(Number((4 * Math.PI - segment / 2).toFixed(2)));
+    }
+  }
+
+  const line = ["(0,0) (2000,0)", "(2000,0) (0,0)"];
+  const bend = ["(1000,1000) arc (2000,0) radius 1000 cw", "(2000,0) arc (1000,1000) radius 1000 ccw"];
+  for (const [first, end, length] of [
+    // The outer face of the arc starts just beyond the second root on
+    // y = -100. Its circle reaches about 0.000000036 mm past that line.
+    [line, 2499.994, 2000],
+    // The common normal of the two circles falls past the first arc.
+    [bend, 2500.001, (1000 * Math.PI) / 2],
+  ] as const) {
+    const second = [`(2000,0) arc (${end},500) radius 500 cw`, `(${end},500) arc (2000,0) radius 500 ccw`];
+    // A 6 m square minus two strips. An annular sector has area
+    // thickness times centreline length. The square caps at the joint
+    // add less than 1000 mm² (100 mm run, at most 14 mm sagitta,
+    // integrated over the two curved strips), clear of the rounding ties.
+    const sweep = 2 * Math.asin(Math.hypot(end - 2000, 500) / 1000);
+    const expected = Number((36 - (200 * (length + 500 * sweep)) / 1e6).toFixed(2));
+    for (const i of [0, 1]) {
+      const body = `wall partition thickness 200 { ${first[i]} }
+wall partition thickness 200 { ${second[i]} }
+room id=r polygon (-1000,-2000) (5000,-2000) (5000,4000) (-1000,4000)`;
+      for (const src of variants(body)) {
+        const facts = describe(src);
+        expect(facts.ok, src).toBe(true);
+        expect.soft(facts.rooms[0]!.net_area_m2, src).toBe(expected);
+      }
+    }
+  }
+});
