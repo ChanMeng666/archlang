@@ -78,3 +78,39 @@ it("leaves an authored table alone and does not change the lint tolerance", () =
   expect(furnish(source).source).toBe(source);
   expect(lint(source).map((d) => d.code)).not.toContain("W_FURNITURE_WALL_COLLISION");
 });
+
+const gridWalls = "walls from rooms exterior 200 partition 200";
+it.each([
+  [
+    plan("grid 200", room("1600x1400", "office"), gridWalls),
+    "desk",
+    "top-left flush size 1200x600 rotate 0",
+    "W_GRID_SNAPPED",
+  ],
+  [
+    plan(
+      room("1800x3000", "bedroom"),
+      walls,
+      "window on r.top width 1200 sill 0",
+      "window on r.bottom width 1200 sill 1600",
+    ),
+    "bed",
+    "bottom-left flush size 1500x2000 rotate 180",
+    "W_FURNITURE_OVER_WINDOW",
+  ],
+])("reports the three individual trials for %s", (source, piece, position, code) => {
+  const result = furnish(source);
+  expect(result.source).toBe(source);
+  expect(result.unresolved[0]?.codes).toContain(code);
+  expect(result.unresolved[0]?.reason).toContain(`tried 3 positions for the required \`${piece}\``);
+  expect(result.unresolved[0]?.reason).not.toContain("no position");
+  const witness = source.slice(0, -1) + `furniture ${piece} in r anchor ${position}\n}`;
+  expect(compile(witness).diagnostics).toEqual([]);
+  for (const profile of [undefined, "accessibility-advisory"]) {
+    const codes = (s: string) =>
+      lint(s, profile ? { profile } : {})
+        .map((d) => d.code)
+        .sort();
+    expect(codes(witness)).toEqual(codes(source));
+  }
+});

@@ -693,6 +693,7 @@ export function furnishStage(
         );
       const site = siteOf(null);
       let budget = MAX_PIECE_CHECKS_PER_ROOM;
+      const start = checks;
       /**
        * A wet room the piece-by-piece run is about to leave empty: try its pieces as whole sets
        * ({@link wetSet}) before saying so, and keep the first set the gate accepts. Only a room
@@ -701,7 +702,7 @@ export function furnishStage(
        */
       const together = (): boolean => {
         if (!uses.every((u) => u === "bath" || u === "wc")) return false;
-        const set = wetSet(site, groups, wcSrc, (texts) => refusal(render(texts)) === null);
+        const set = wetSet(site, groups, wcSrc, (texts) => checks - start < perRoom && refusal(render(texts)) === null);
         if (set === null) return false;
         accept(room, uses, set);
         return true;
@@ -714,14 +715,18 @@ export function furnishStage(
                 ? `. The ${use} run needs space for the pieces side by side. Each piece needs solid wall of one thickness across its full width, clear of any \`open between\``
                 : ""
             }`;
+      const trials = (d: Dropped): string => {
+        const n = d.tried ?? 0;
+        const piece = `the required \`${d.item.category}\``;
+        if (!n && d.exhausted) return `the room's check budget ran out before testing ${piece} separately`;
+        return `furnish tried ${n} position${n === 1 ? "" : "s"} for ${piece} separately. The checks would raise ${d.codes?.join(", ")}, which the plan does not have now`;
+      };
       /** The uses left out of a room that was furnished: each is reported, never scattered. */
       const leftOut = (dropped: readonly Dropped[]): void => {
         for (const d of dropped)
           note(
             room,
-            d.codes
-              ? `the ${d.use} pieces were left out of ${said(room)} — they would raise ${d.codes.join(", ")}, which the plan does not have now (the required \`${d.item.category}\` has no position that avoids it)`
-              : `the ${d.use} pieces were left out of ${said(room)} — ${nowhere(d.item, d.use)}`,
+            `the ${d.use} pieces were left out of ${said(room)} — ${d.codes || d.exhausted ? trials(d) : nowhere(d.item, d.use)}`,
             d.codes ?? undefined,
           );
       };
@@ -962,9 +967,7 @@ export function furnishStage(
       // Keep proposals local until we know which one to settle. Both searches draw from
       // the same room budget and measure against the same previously accepted rooms.
       const landless = (codes: FurnishCodes): boolean => gainedCodes(before, codes).includes(NAMED_NOT_GATED);
-      const propose = (
-        site: Site,
-      ): { pieces: Placed[]; dropped: Dropped[]; blocking?: string[]; landless?: boolean } => {
+      const propose = (site: Site): { pieces: Placed[]; dropped: Dropped[]; landless?: boolean } => {
         // First proposal: use by use, the first candidate of every piece that clears the room's
         // geometry. A use whose required piece has no position is left out whole.
         const first: Placed[] = [];
@@ -985,7 +988,7 @@ export function furnishStage(
         }
         if (first.length === 0) return { pieces: first, dropped: absent };
         budget--;
-        let blocking = refusal(render(first.map((p) => p.text)));
+        const blocking = refusal(render(first.map((p) => p.text)));
         if (blocking === null) {
           // A refused upgrade changes measured. Compare the proposal we actually keep.
           const accepted = measured;
@@ -1001,14 +1004,15 @@ export function furnishStage(
         let took: { codes: FurnishCodes; pieces: number } | null = null;
         for (const g of groups) {
           const mine: Placed[] = [];
-          let failed: FurnishItem | null = null;
-          let why: string[] | null = null;
+          let failed: Dropped | null = null;
           for (const [i, item] of g.items.entries()) {
             let ok = false;
-            let tries = MAX_CHECKS_PER_PIECE;
-            for (const c of site.candidates(item, g.use, [...kept, ...mine], followers(g.items, i))) {
-              if (tries === 0 || budget === 0) break;
-              tries--;
+            let tried = 0;
+            const rejected = new Set<string>();
+            const candidates = site.candidates(item, g.use, [...kept, ...mine], followers(g.items, i));
+            for (const c of candidates) {
+              if (tried === MAX_CHECKS_PER_PIECE || budget === 0) break;
+              tried++;
               budget--;
               const refused = refusal(render([...kept, ...mine, c].map((p) => p.text)));
               if (refused === null) {
@@ -1017,18 +1021,23 @@ export function furnishStage(
                 ok = true;
                 break;
               }
-              why = refused;
-              blocking = refused;
+              for (const code of refused) rejected.add(code);
             }
             if (!ok && item.required) {
-              failed = item;
+              failed = {
+                use: g.use,
+                item,
+                tried,
+                codes: rejected.size ? [...rejected] : null,
+                exhausted: budget === 0 && tried < candidates.length,
+              };
               break;
             }
           }
-          if (failed) dropped.push({ use: g.use, item: failed, codes: why });
+          if (failed) dropped.push(failed);
           else pushAll(kept, mine);
         }
-        if (kept.length === 0) return { pieces: kept, dropped, blocking };
+        if (kept.length === 0) return { pieces: kept, dropped };
         // CV11: the pieces the gate took one at a time leave a hob with no landing (they raise
         // `W_HOB_NO_LANDING`): the room is laid out again as a first proposal the gate took is
         // ({@link upgradeOf}, the hob's run first included), against the codes of the set kept. Those
@@ -1063,20 +1072,17 @@ export function furnishStage(
         const lostLanding = was > 0 && previous.landless === false && result.landless !== false;
         if (now < was || lostLanding || lostSeatOrTable) result = previous;
       }
-      const { pieces, dropped, blocking } = result;
+      const { pieces, dropped } = result;
       if (pieces.length > 0) {
         settle(room, uses, pieces, () => leftOut(dropped));
         return;
       }
       if (together()) return;
-      if (blocking) {
-        const failed = dropped[0]?.item;
-        note(
-          room,
-          `furnishing ${said(room)} would raise ${blocking.join(", ")}, which the plan does not have now${failed ? ` (the required \`${failed.category}\` has no position that avoids it)` : ""} — the room was left empty`,
-          blocking,
-        );
-      } else if (dropped[0]) note(room, `${nowhere(dropped[0].item, dropped[0].use)} — the room was left empty`);
+      const failed = dropped[0];
+      if (failed) {
+        const why = failed.codes || failed.exhausted ? trials(failed) : nowhere(failed.item, failed.use);
+        note(room, `${why} — the room was left empty`, failed.codes ?? undefined);
+      }
     };
     for (const room of todo) turns.push({ room, block, judge, on: -1, furnished: false });
   }
@@ -1092,17 +1098,15 @@ export function furnishStage(
    * lines inserted exactly where a second run inserts its own ({@link insertionPoint}: after the last
    * `furniture` statement), so a second run judges each the same way and changes nothing.
    *
-   * A round is begun only when what is left of {@link furnishCheckBound} pays a whole judgement
-   * ({@link MAX_CHECKS_PER_ROOM}) for every room it judges, so the run keeps its bound. The bound's
-   * leading 1 is the plan's own measure at the start, which `checks` does not count, so the rounds
-   * share the other `rooms × MAX_CHECKS_PER_ROOM`. A run that cannot pay ends with rooms judged on an
-   * older plan, and `finish`'s self-check then returns the source untouched, as it did before the
-   * rounds existed.
+   * ADR 0025 §6 pays for 13 piece checks and four sets per room. A separate
+   * upgrade check also spends one of those 17 slots. Reserve a whole judgement
+   * for every room a round would revisit. The initial measure is outside checks.
    */
-  const paid = furnishCheckBound(rooms) - 1;
+  const perRoom = MAX_PIECE_CHECKS_PER_ROOM + MAX_SET_CHECKS_PER_ROOM;
+  const paid = rooms * perRoom;
   for (
     let stale = turns;
-    stale.length > 0 && checks + stale.length * MAX_CHECKS_PER_ROOM <= paid;
+    stale.length > 0 && checks + stale.length * perRoom <= paid;
     stale = turns.filter((t) => !t.furnished && t.on < accepted)
   ) {
     for (const t of stale) {
@@ -1187,6 +1191,9 @@ interface Dropped {
   use: UseKind;
   item: FurnishItem;
   codes: string[] | null;
+  /** Individual position checks, excluding the joint proposal and wet sets. */
+  tried?: number;
+  exhausted?: boolean;
 }
 
 /**
