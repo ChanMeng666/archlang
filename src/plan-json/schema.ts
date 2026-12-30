@@ -407,7 +407,8 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
               wall: { type: "string", description: "Host wall id or category to walk." },
               at: {
                 type: "string",
-                description: 'Position along the wall: a percentage ("40%"), millimetres ("1200"), "center" or an offset such as "600 from face end to jamb".',
+                description:
+                  'Position along the wall: a percentage ("40%"), millimetres ("1200"), "center" or an offset such as "600 from face end to jamb".',
               },
             },
           },
