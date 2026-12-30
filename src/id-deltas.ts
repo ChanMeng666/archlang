@@ -449,7 +449,9 @@ function reserveValue(v: unknown, visit?: (node: object) => void, path?: Set<obj
       reserveValue(key, visit, path);
       reserveValue(item, visit, path);
     }
-  } else {
+  }
+  // A statement fingerprint reads a collection's own enumerable fields too.
+  if (!Array.isArray(v) && (path || !(v instanceof Map || v instanceof Set))) {
     for (const key in v) {
       if (!Object.hasOwn(v, key)) continue;
       chargeSteps(3 + key.length);
@@ -460,9 +462,9 @@ function reserveValue(v: unknown, visit?: (node: object) => void, path?: Set<obj
 }
 
 /** Check before any fingerprint, including those impact needs before pairing. */
-export function reservePluginValue(value: unknown): void {
+export function reservePluginValue(value: unknown, visit?: (node: object) => void): void {
   chargeSteps(1);
-  reserveValue(value, undefined, new Set());
+  reserveValue(value, visit, new Set());
 }
 
 /** The IR has no call/iteration trace. Collect the inputs that can change
@@ -549,7 +551,7 @@ function selection() {
   return { record, args, signature };
 }
 
-function declarations(plan: PlanNode | undefined) {
+function declarations(plan: PlanNode | undefined, index: StatementIndex | undefined) {
   const sites = new Map<Statement, number>();
   const literals = new Set<Statement>();
   const strips = new Map<string, number>();
@@ -565,7 +567,8 @@ function declarations(plan: PlanNode | undefined) {
       const fields = children.length
         ? Object.fromEntries(Object.entries(s).filter(([, v]) => !children.includes(v)))
         : s;
-      reserveValue(fields);
+      if (index?.pluginStatement(s.kind)) reservePluginValue(fields);
+      else reserveValue(fields);
       const head = stripped(fields) as Statement;
       const { text, literal } = inputs.record(head, scope);
       if (literal && body === plan?.body) literals.add(s);
@@ -730,7 +733,10 @@ function inventory(sites: Sites, ir: ResolvedPlan | undefined, index: StatementI
     const declaration = clause?.pair ?? s;
     if (plugin || isPluginElement(e)) reservePluginValue(e);
     else reserveValue(e);
-    if (declaration) reserveValue(declaration);
+    if (declaration) {
+      if (s && index?.pluginStatement(s.kind)) reservePluginValue(declaration);
+      else reserveValue(declaration);
+    }
     chargeSteps(e.id.length + (e.span ? e.span.end - e.span.start : 0));
     const statement = declaration ? keyOf(declaration) : undefined;
     if (e.kind === "furniture") {
@@ -1008,8 +1014,8 @@ export function idDeltas(a: Draft, b: Draft, primary?: Pairs | null, roofs?: Roo
   const result = withStepMeter(0, () => {
     chargeSteps(1 + 16 * (a.levels.length + b.levels.length));
     let loops: LoopSites | undefined = primary?.loops;
-    const aa = declarations(a.plan),
-      bb = declarations(b.plan);
+    const aa = declarations(a.plan, a.index),
+      bb = declarations(b.plan, b.index);
     const edit = editEvidence(aa, bb);
     const before = floors(a);
     const after = floors(b);

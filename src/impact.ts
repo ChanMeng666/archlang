@@ -855,7 +855,10 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
     );
     if (!plugin && !isPluginElement(e) && ASIDE_KINDS.has(e.kind)) side.aside.set(e.id, e);
     const s = index?.statement(e.span, e._file);
-    if (s && !n.derived) side.stmt.set(e.id, keyOf(s));
+    if (s && !n.derived) {
+      if (index?.pluginStatement(s.kind)) reservePluginValue(s);
+      side.stmt.set(e.id, keyOf(s));
+    }
     const line = !s && e.kind === "room" && !plugin && !isPluginElement(e) && index?.stripRoom(e.span, e._file);
     if (line) {
       let shared = sharedKeys.get(line.shared);
@@ -886,7 +889,10 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
     if (w._instance !== undefined) side.instance.set(key, w._instance);
     if (w._derived) side.derived.add(key);
     const s = w._derived ? undefined : index?.statement(w.span, w._file);
-    if (s) side.stmt.set(key, keyOf(s));
+    if (s) {
+      if (index?.pluginStatement(s.kind)) reservePluginValue(s);
+      side.stmt.set(key, keyOf(s));
+    }
   }
   if (opts.lock) side.lock = lockSideOf(ir, levels, index);
 }
