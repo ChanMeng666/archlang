@@ -621,6 +621,29 @@ suite("RM9.634: adjacent and coincident boundaries", () => {
     }
   });
 
+  it("closes the outline where an arc ends a hair short of the foot of its tangent", () => {
+    // The arc is trimmed to the end of the wall at x -960 and touches its face there: written to
+    // rounded points, it ends 0.000017 mm short of the foot.
+    for (const sx of [1, -1]) {
+      for (const reversed of [false, true]) {
+        const at = (x: number, y: number) => `(${sx * x},${y})`;
+        const wall = (a: string, b: string) => `wall partition thickness 100 { ${reversed ? `${b} ${a}` : `${a} ${b}`} }`;
+        const [a, b] = [at(-437.5, 4489.922), at(-960, 4110)];
+        const [on, back] = sx === 1 ? ["ccw", "cw"] : ["cw", "ccw"];
+        const curve = reversed ? `${b} arc ${a} radius 399.375 ${back} major` : `${a} arc ${b} radius 399.375 ${on} major`;
+        const m = measure(
+          plan(`${wall(at(-437.5, 8770), a)}
+        ${wall(b, at(-960, -640))}
+        wall partition thickness 100 { ${curve} }
+        room id=r polygon ${b} ${at(-960, -640)} ${at(-4000, -640)} ${at(-4000, 8770)} ${at(-437.5, 8770)} ${a} arc ${b} radius 399.375 ${on} major`),
+          "r",
+        );
+        expect(m.m2).toBe(30.83);
+        expect(agrees(m)).toBe(true);
+      }
+    }
+  });
+
   it("distinguishes a tangent from a real circular segment", () => {
     const r = 2000.7;
     for (const depth of [-1, 0, 0.001, 10]) {
