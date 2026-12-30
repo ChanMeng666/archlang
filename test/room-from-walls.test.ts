@@ -252,6 +252,10 @@ ${one}
 
 it.each([
   ["room id=b right-of nosuch size 2000x2000", "E_LAYOUT_REF"],
+  ["room id=b at (2000,1000) size 0x2000", "E_ROOM_SIZE"],
+  ["room id=b at (2000,1000) size 2000x0", "E_ROOM_SIZE"],
+  ["room id=b at (2000,1000) size (-100) x 2000", "E_ROOM_SIZE"],
+  ["room id=b at (2000,1000) size 2000x-100", "E_ROOM_SIZE"],
   ["room id=b polygon (500,500) (2500,2500) (2500,500) (500,2500)", "E_ROOM_POLY_SELF_INTERSECT"],
 ])("does not claim a second floor for a refused room: %s", (other, code) => {
   const src = plan(`${shell}\n${one}\n${other}`);

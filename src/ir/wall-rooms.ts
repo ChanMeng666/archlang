@@ -145,7 +145,11 @@ function conflict(c: Claim, shape: WallRoom, elements: ResolvedElement[], select
   chargeSteps(elements.length);
   for (const other of elements) {
     if ((other.kind !== "room" && other.kind !== "outdoor" && other.kind !== "void") || selected.has(other)) continue;
-    if (other.kind === "room" && (other._unplaced || other._ringRefused)) continue;
+    if (
+      other.kind === "room" &&
+      (other._unplaced || other._ringRefused || (!other.poly && (other.size.w <= 0 || other.size.h <= 0)))
+    )
+      continue;
     const { x, y } = other.at,
       { w, h } = other.size;
     if (x >= shape.at.x + shape.size.w || x + w <= shape.at.x || y >= shape.at.y + shape.size.h || y + h <= shape.at.y)
