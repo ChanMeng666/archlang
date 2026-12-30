@@ -101,16 +101,25 @@ export function decimalPair(a: number, b: number): [bigint, bigint] {
   return [unitsAt(x, scale), unitsAt(y, scale)];
 }
 
-/** `v` on the plan's `grid` (mm), a half-step going away from zero; `grid 0` snaps nothing. */
-export function snapToGrid(v: number, grid: number): number {
+/** Snap to the nearest grid multiple, ties away from zero. Only the diagnostic's
+ * spelling check needs the unadjusted decimal to preserve the original quotation. */
+export function snapToGrid(v: number, grid: number, mode?: "written"): number {
   if (!(grid > 0)) return v;
   const q = v / grid;
-  // Conversion of either operand and division can put a decimal tie on either side
-  // of a half. Only use the error bound to select the exact test, never to round up.
   const magnitude = Math.abs(q);
-  if (!Number.isInteger(q) && Math.abs((magnitude % 1) - 0.5) <= 2 * Number.EPSILON * magnitude) {
-    const [n, step] = decimalPair(Math.abs(v), grid);
-    const ticks = Number((2n * n + step) / (2n * step));
+  // A computed midpoint can fall just short. Use mm, not a fraction of the grid.
+  // Allow for division error in this filter only, then decide the strict boundary in decimal.
+  const tolerance = mode === "written" ? 0 : 1e-6;
+  if (!Number.isInteger(q) && Math.abs((magnitude % 1) - 0.5) <= tolerance / grid + 2 * Number.EPSILON * magnitude) {
+    const x = decOf(Math.abs(v));
+    const y = decOf(grid);
+    const scale = Math.max(6, x.scale, y.scale);
+    const n = unitsAt(x, scale);
+    const step = unitsAt(y, scale);
+    const remainder = n % step;
+    const shortfall = step - 2n * remainder;
+    const up = remainder !== 0n && (shortfall <= 0n || (tolerance > 0 && shortfall < 2n * 10n ** BigInt(scale - 6)));
+    const ticks = Number(n / step + (up ? 1n : 0n));
     return (v < 0 ? -ticks : ticks) * grid;
   }
   return roundAway(q) * grid;
@@ -207,9 +216,8 @@ export function fmtSource(n: number): string {
  * `n` as a message quotes a value the author wrote: {@link fmt3} when that reads back as `n`, else
  * the shortest decimal that does ({@link plainDigits}). So `2749.9999` is never shown as `2750`
  * (RM1.4: a value `grid` moved, quoted as written). Float noise is dropped ({@link fmtMessage})
- * only where that cannot mislead: given the `snap` that moved `n`, the shorter form is shown only
- * when it snaps where `n` does, so `322.5 * 25.4` (8191.499999999999, snapped to 8191 on `grid 1`)
- * is never shown as the 8191.5 that would snap to 8192.
+ * only when the shorter and longer forms agree under the supplied comparison. For grid
+ * warnings compare the written decimals before allowing for midpoint noise.
  */
 export function fmtWritten(n: number, snap?: (v: number) => number): string {
   const s = fmt3(n);

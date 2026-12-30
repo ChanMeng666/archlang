@@ -308,7 +308,7 @@ export function noteSnap(
   if (subject === undefined) return true;
   const point = owner?.snapClause === "at" || typeof owner?.snapClause === "number";
   // Quoted without float noise only where the shorter form snaps where the value does (RM9.4).
-  const a = written.map((v) => fmtWritten(v, (x) => snapToGrid(x, ctx.grid)));
+  const a = written.map((v) => fmtWritten(v, (x) => snapToGrid(x, ctx.grid, "written")));
   const show = (xs: string[]): string => (point ? `(${xs.join(", ")})` : xs.join(" x "));
   const g = fmt3(ctx.grid);
   ctx.diag({

@@ -61,7 +61,7 @@ import { type BBox, rectOverlapAmounts, rectsOverlap } from "../geometry/rect.js
 import { doorLandingRect } from "../geometry/door-rects.js";
 import { wallIntrusionDepth } from "../geometry/wall-intrusion.js";
 import type { RColumn, RFurniture, RRoom } from "../ir.js";
-import { fmt2, roundAway, snapToGrid } from "../num-format.js";
+import { fmt2, snapToGrid } from "../num-format.js";
 import { backEdgeOfDeg } from "../algebra/d4.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import { clearStrips, clipToRect, polygonStandoff, type Strip, wallBody } from "../furniture-relation.js";
@@ -1044,7 +1044,7 @@ export function pasteFixture(
   // `at` is snapped by the resolver; try the face rounded to the nearest module and then
   // rounded into the room, and let the checks pick.
   const onGrid = (v: number, mode: "near" | "up" | "down") =>
-    g > 0 ? (mode === "near" ? roundAway(v / g) : mode === "up" ? Math.ceil(v / g) : Math.floor(v / g)) * g : v;
+    mode === "near" ? snap(v) : g > 0 ? (mode === "up" ? Math.ceil(v / g) : Math.floor(v / g)) * g : v;
   const quote = (fr: BBox, edge: RectEdge) => {
     const rotate = rotateForBackEdge(edge);
     const stmt = `furniture ${category} at (${fmt2(fr.x)},${fmt2(fr.y)}) size ${printed(edge)}${rotate === 0 ? "" : ` rotate ${rotate}`} in ${room.id}`;

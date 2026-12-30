@@ -696,16 +696,16 @@ describe("every number a message prints through fmtMessage is free of float nois
 describe("W_GRID_SNAPPED never quotes a shorter value that would snap elsewhere", () => {
   it.each([
     [
-      "322.5 inches on grid 1 (8191.499999999999, snapped to 8191)",
+      "322.5 inches on grid 1 (8191.499999999999, snapped to 8192)",
       "grid 1\n let IN = 25.4",
       "322.5*IN",
-      "size 8191.499999999999 x 3000 was snapped to 8191 x 3000 by `grid 1`",
+      "size 8191.499999999999 x 3000 was snapped to 8192 x 3000 by `grid 1`",
     ],
     [
-      "1.005 m on grid 10 (1004.9999999999999, snapped to 1000)",
+      "1.005 m on grid 10 (1004.9999999999999, snapped to 1010)",
       "grid 10",
       "1.005*1000",
-      "size 1004.9999999999999 x 3000 was snapped to 1000 x 3000 by `grid 10`",
+      "size 1004.9999999999999 x 3000 was snapped to 1010 x 3000 by `grid 10`",
     ],
     [
       "12 feet on grid 1 (3657.6000000000004, snapped to 3658)",
