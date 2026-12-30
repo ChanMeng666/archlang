@@ -1201,6 +1201,12 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           error: "`overlays` is empty; name at least one overlay, or drop it",
           diagnostics: [],
         });
+      if (a.accessible && (format === "txt" || format === "png"))
+        return failed("arguments", {
+          format,
+          error: `accessible adds SVG metadata; drop it for format "${format}" or use format "svg"`,
+          diagnostics: [],
+        });
       if (format === "json" && (a.accessible || a.overlay !== undefined || a.overlays !== undefined)) {
         const option = a.accessible ? "accessible" : a.overlay !== undefined ? "overlay" : "overlays";
         return failed("arguments", {

@@ -1,4 +1,5 @@
 /** CLI and MCP calls with the arguments and replies their clients see. */
+import { runArch } from "../../../test/helpers/cli.js";
 import { expect, it } from "vitest";
 import { call, connect } from "./helpers.js";
 
@@ -54,4 +55,20 @@ it("keeps comment and fixture completion context past the last UTF-16 offset", a
     expect(await items(source.length + 1)).toEqual(end);
     expect(await items(60000)).toEqual(end);
   }
+});
+
+it("refuses accessibility metadata on text and PNG and accepts it on SVG", async () => {
+  const client = await connect();
+  const args = { source: room, accessible: true };
+  for (const format of ["txt", "png"]) {
+    expect(await call(client, "compile", { ...args, format })).toMatchObject({
+      ok: false,
+      error_kind: "arguments",
+      error: expect.stringContaining("accessible"),
+    });
+    const cli = await runArch(["compile", "-", "-f", format, "--accessible", "--json"], { input: room });
+    expect(cli.status).toBe(3);
+    expect(cli.stderr).toContain("--accessible");
+  }
+  expect((await call(client, "compile", { ...args, format: "svg" })).output).toContain('role="img"');
 });

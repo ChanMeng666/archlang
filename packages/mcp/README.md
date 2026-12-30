@@ -153,7 +153,7 @@ letters, digits, `_` and `-` only, at most 64 characters. Every page of a multi-
 its `pages[]` on one HTML page share them: compile each with `level` and its own prefix.
 
 An argument that would do nothing is refused with `error_kind:"arguments"`, as `width` is off png:
-`annotate` on `json` or `png`; `acc_id_prefix` without `accessible:true`, off `svg`, or with any other
+`accessible:true` off `svg`; `annotate` on `json` or `png`; `acc_id_prefix` without `accessible:true`, off `svg`, or with any other
 character (the core drops those, so `平面图-1` and `立面图-1` would both be `-1`). `format:"txt"` always compiled
 with `annotate`, so the argument is accepted there and changes nothing.
 
