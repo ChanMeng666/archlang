@@ -305,17 +305,32 @@ function bandsOf(w: RWall, s: number): [SoilBand[], number] {
     const len = a ? Math.abs(a.sweep) * (a.r + 3 * h) : distanceBetween(g.b, g.a);
     const T = [0];
     const S = new Set([0]);
-    const span = (t0: number, t1: number): void => {
-      const w = (t1 - t0) * len;
-      if (w > h / 2 && T.length < 4096 && Math.min(gap(t0, top), gap(t1, top)) < w / 2 + h / 8) {
-        span(t0, (t0 + t1) / 2);
-        span((t0 + t1) / 2, t1);
-      } else T.push(t1);
-    };
+    // Pending right endpoints and depths, left half first. A span starts
+    // at the last completed station. Binary64 cannot bisect [0,1] beyond
+    // the subnormal scale (2^-1074). Keep the endpoint when rounding
+    // leaves no interior station, even if the wall is thinner still.
+    const spans: number[] = [];
     // Stations: on an arc, chords enough that one at 3h sags at most h/16 (r·φ²/8, φ² = h/2r).
     const n0 = a ? Math.min(4096, Math.ceil(Math.abs(a.sweep) * Math.sqrt((2 * (a.r + 3 * h)) / h))) : 1;
     for (let j = 0; j < n0; j++) {
-      span(j / n0, (j + 1) / n0);
+      spans.push((j + 1) / n0, 0);
+      while (spans.length) {
+        const depth = spans.pop()!;
+        const t1 = spans.pop()!;
+        const t0 = T[T.length - 1]!;
+        const mid = (t0 + t1) / 2;
+        const w = (t1 - t0) * len;
+        if (
+          w > h / 2 &&
+          T.length < 4096 &&
+          depth < 1075 &&
+          mid > t0 &&
+          mid < t1 &&
+          Math.min(gap(t0, top), gap(t1, top)) < w / 2 + h / 8
+        )
+          spans.push(t1, depth + 1, mid, depth + 1);
+        else T.push(t1);
+      }
       S.add(T.length - 1);
     }
     const N = T.length - 1;

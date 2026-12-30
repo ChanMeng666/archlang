@@ -518,6 +518,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the largest share of the opening. Rectangular openings used to go to the room containing
   their centre and now follow this rule even if the centre lies outside every room.
   If measurement stops, `voids[].room_omitted` in `describe()` names the work limit reached.
+- Deeply linked modules, component calls and binding chains now return results in the
+  compiler and analysis tools. Nested strips beyond 256 levels get a depth diagnostic.
+  `sanitizeConfig` skips cyclic references with a warning. Comparisons and loop
+  rewrites validate plugin input within their work budgets.
 
 ## [1.83.0] - 2026-12-28
 

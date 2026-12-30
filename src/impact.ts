@@ -172,7 +172,7 @@ import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
 import { resolveAllUnmemoised, resolvePlan } from "./resolve-full.js";
 import { type TracedStorey, traceScopes } from "./scope-trace.js";
 import { NULL_WORLD } from "./world.js";
-import type { LetNode, PlanNode, StripNode } from "./ast.js";
+import type { LetNode, PlanNode, Statement, StripNode } from "./ast.js";
 import type { DescribeOptions } from "./describe.js";
 import type {
   DependsEntry,
@@ -237,6 +237,7 @@ import {
   keyOf,
   pairFurniture,
   reservePluginValue,
+  reserveStatement,
   sameCoordinate,
   sameFingerprint,
   type IdDeltas,
@@ -267,7 +268,7 @@ import {
   type PlainOpening,
   removedKey,
 } from "./pair-openings.js";
-import { parse } from "./parser.js";
+import { isPluginStatement, parse } from "./parser.js";
 import { compileUncached } from "./compile-uncached.js";
 import { SCENE_MEMO_MAX } from "./scene-memo.js";
 import { expectScene } from "./scene-memo-read.js";
@@ -591,6 +592,8 @@ const letChangePhrase = (l: ImpactLet): string =>
       : `${l.before ?? "(none)"} → ${l.after ?? "(none)"}`;
 
 interface Side {
+  /** One key per source statement, shared by its instances on every storey. */
+  statementKeys: Map<Statement, string>;
   /** The facts read so far, by storey, and what they spent of the side's one budget. */
   depends: { spent: DependsSpent; read: Map<ResolvedPlan, DependsFacts> };
   index?: ReturnType<typeof indexStatements>;
@@ -711,6 +714,7 @@ function readSide(source: string, opts: ImpactOptions, compiled?: readonly Diagn
   const { ir, levels, plan } = resolvePlan(source, aopts);
   const keeps = ir ? keepResultsOf(ir, levels) : undefined;
   const side: Side = {
+    statementKeys: new Map(),
     depends: { spent: { steps: 0 }, read: new Map() },
     plan,
     ok: ir !== null,
@@ -728,7 +732,10 @@ function readSide(source: string, opts: ImpactOptions, compiled?: readonly Diagn
 }
 
 /** The part of a {@link Side} read off one storey, still empty. */
-function emptyIndexes(): Omit<Side, "depends" | "plan" | "ok" | "ir" | "allElements" | "diagnostics" | "levels"> {
+function emptyIndexes(): Omit<
+  Side,
+  "statementKeys" | "depends" | "plan" | "ok" | "ir" | "allElements" | "diagnostics" | "levels"
+> {
   return {
     rows: new Map(),
     derivedRows: new Map(),
@@ -847,9 +854,24 @@ export const derivedWallKey = (id: string): string => `wall\u0000${id}`;
 function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
   const { ir, index, levels } = side;
   if (!ir) return;
+  const statementKey = (s: Statement) => {
+    const hit = side.statementKeys.get(s);
+    if (hit !== undefined) return hit;
+    if (isPluginStatement(s)) reserveStatement(s);
+    else chargeSteps(1);
+    const text = keyOf(s);
+    side.statementKeys.set(s, text);
+    return text;
+  };
   const sharedKeys = new Map<StripNode, string>();
   for (const e of ir.elements as ResolvedElement[]) {
-    if (e.kind === "walls" || e.kind === "wall" || side.kind.has(e.id)) continue;
+    if (e.kind === "walls") {
+      // No element key, but the binding trace still reads this directive.
+      const s = index?.statement(e.span, e._file);
+      if (s && isPluginStatement(s)) statementKey(s);
+      continue;
+    }
+    if (e.kind === "wall" || side.kind.has(e.id)) continue;
     // The lowest storeys' comparison reads a whole-plan mark, whatever number each has (RM9.509).
     if (!roofs && (isRoofKind(e.kind) || index?.planLevelOnly(e.kind))) continue;
     side.kind.set(e.id, e.kind);
@@ -878,7 +900,7 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
     );
     if (!plugin && !isPluginElement(e) && ASIDE_KINDS.has(e.kind)) side.aside.set(e.id, e);
     const s = index?.statement(e.span, e._file);
-    if (s && !n.derived) side.stmt.set(e.id, keyOf(s));
+    if (s && !n.derived) side.stmt.set(e.id, statementKey(s));
     const line = !s && e.kind === "room" && !plugin && !isPluginElement(e) && index?.stripRoom(e.span, e._file);
     if (line) {
       let shared = sharedKeys.get(line.shared);
@@ -909,7 +931,7 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
     if (w._instance !== undefined) side.instance.set(key, w._instance);
     if (w._derived) side.derived.add(key);
     const s = w._derived ? undefined : index?.statement(w.span, w._file);
-    if (s) side.stmt.set(key, keyOf(s));
+    if (s) side.stmt.set(key, statementKey(s));
   }
   if (opts.lock) side.lock = lockSideOf(ir, levels, index);
 }
@@ -1711,6 +1733,72 @@ function stepsWithin(budget: WhyBudget, steps: Iterable<ImpactStep>): ImpactStep
   return out;
 }
 
+type ImpactEdge = { via: ImpactStep["via"]; key: string };
+
+/** @internal The ordered dependency search, separate from the length limit on reported paths. */
+export function impactPaths(
+  edges: (key: string) => ImpactEdge[],
+  moves: (key: string) => boolean,
+  rootOf: (key: string) => ImpactChange["root"] | undefined,
+  anyOmitted: boolean,
+  replacement: (key: string) => boolean,
+) {
+  // Which edge each node's chain takes: the first (in `edges` order) whose target reaches a
+  // root, else the first that changed at all (the chain then ends `unexplained`). Memoised, so
+  // every node is searched once whichever element's chain reaches it: O(nodes + edges) in all.
+  // A node already on the search path is skipped, so a cycle terminates (deterministically).
+  const reaches = new Map<string, boolean>();
+  const nextOf = new Map<string, ImpactEdge | undefined>();
+  const onPath = new Set<string>();
+  /** The nodes the step budget left without a list, and what reads each changed node: kept only when
+   *  there is one of the first, to find every row that could have run through it. */
+  const readers = new Map<string, string[]>();
+  function* search(key: string): Generator<string, boolean, boolean> {
+    const memo = reaches.get(key);
+    if (memo !== undefined) return memo;
+    if (rootOf(key) !== undefined) {
+      reaches.set(key, true);
+      return true;
+    }
+    onPath.add(key);
+    let first: ImpactEdge | undefined;
+    let found: typeof first;
+    for (const e of edges(key)) {
+      if (!moves(e.key)) continue;
+      if (anyOmitted) {
+        const by = readers.get(e.key);
+        if (by) by.push(key);
+        else readers.set(e.key, [key]);
+      }
+      if (onPath.has(e.key)) continue;
+      first ??= e;
+      if (yield e.key) {
+        found = e;
+        break;
+      }
+    }
+    onPath.delete(key);
+    // A replacement explains the ring only if none of its changed dependencies
+    // has a cause. Do not cut off a room edit, or follow a dead end in its place.
+    const reached = found !== undefined || replacement(key);
+    nextOf.set(key, reached ? found : first);
+    reaches.set(key, reached);
+    return reached;
+  }
+  const reach = (key: string): void => {
+    const stack = [search(key)];
+    let reached = false;
+    while (stack.length) {
+      const step = stack[stack.length - 1]!.next(reached);
+      if (step.done) {
+        reached = step.value;
+        stack.pop();
+      } else stack.push(search(step.value));
+    }
+  };
+  return { reach, nextOf, readers };
+}
+
 function buildChanges(
   A: Side,
   B: Side,
@@ -1974,49 +2062,14 @@ function buildChanges(
     if (key.startsWith("axis\u0000")) return "axis";
     return undefined;
   };
-  // Which edge each node's chain takes: the first (in `edges` order) whose target reaches a
-  // root, else the first that changed at all (the chain then ends `unexplained`). Memoised, so
-  // every node is searched once whichever element's chain reaches it: O(nodes x edges) in all.
-  // A node already on the search path is skipped, so a cycle terminates (deterministically).
-  const reaches = new Map<string, boolean>();
-  const nextOf = new Map<string, { via: ImpactStep["via"]; key: string } | undefined>();
-  const onPath = new Set<string>();
-  /** The nodes the step budget left without a list, and what reads each changed node: kept only when
-   *  there is one of the first, to find every row that could have run through it. */
   const anyOmitted = omittedOn.before.size + omittedOn.after.size > 0;
-  const readers = new Map<string, string[]>();
-  const reach = (key: string): boolean => {
-    const memo = reaches.get(key);
-    if (memo !== undefined) return memo;
-    if (rootOf(key) !== undefined) {
-      reaches.set(key, true);
-      return true;
-    }
-    onPath.add(key);
-    let first: { via: ImpactStep["via"]; key: string } | undefined;
-    let found: typeof first;
-    for (const e of edges(key)) {
-      if (!moves(e.key)) continue;
-      if (anyOmitted) {
-        const by = readers.get(e.key);
-        if (by) by.push(key);
-        else readers.set(e.key, [key]);
-      }
-      if (onPath.has(e.key)) continue;
-      first ??= e;
-      if (reach(e.key)) {
-        found = e;
-        break;
-      }
-    }
-    onPath.delete(key);
-    // A replacement explains the ring only if none of its changed dependencies
-    // has a cause. Do not cut off a room edit, or follow a dead end in its place.
-    const reached = found !== undefined || nodes.get(key)?.replacedWall !== undefined;
-    nextOf.set(key, reached ? found : first);
-    reaches.set(key, reached);
-    return reached;
-  };
+  const { reach, nextOf, readers } = impactPaths(
+    edges,
+    moves,
+    rootOf,
+    anyOmitted,
+    (key) => nodes.get(key)?.replacedWall !== undefined,
+  );
 
   // How far each node's chain runs and where it ends, once per node: an edge is taken only to a node
   // whose own is settled, so the chains never circle.

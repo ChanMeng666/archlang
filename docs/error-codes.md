@@ -329,7 +329,7 @@ Errors can never be expected.
 | [`W_ROOM_UNREACHABLE`](#w_room_unreachable) | warning | Room cannot be reached from the entrance. |
 | [`W_ROOM_VIA_PRIVATE`](#w_room_via_private) | warning | Every route to a room passes through one particular bedroom, bathroom or WC. |
 | [`W_ROUTE_ZERO_LENGTH`](#w_route_zero_length) | warning | A route repeats a point, or has no length at all. |
-| [`W_SANITIZED_CONFIG`](#w_sanitized_config) | warning | A disallowed config value was stripped. |
+| [`W_SANITIZED_CONFIG`](#w_sanitized_config) | warning | A disallowed config value or cyclic reference was removed. |
 | [`W_SCALE_OVERFLOW`](#w_scale_overflow) | warning | The drawing does not fit the declared paper at the declared scale. |
 | [`W_SCALE_WITHOUT_PAPER`](#w_scale_without_paper) | warning | The declared scale has no paper size. |
 | [`W_SEAT_DRAWN_TWICE`](#w_seat_drawn_twice) | warning | A chair or stool stands on a seat another piece already draws. |
@@ -6583,13 +6583,13 @@ route id=walk ped (0,0) (4000,0) (4000,3000)   # fixed: each corner once
 
 ## W_SANITIZED_CONFIG
 
-*warning* — A disallowed config value was stripped.
+*warning* — A disallowed config value or cyclic reference was removed.
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** A theme/style value contained markup or a CSS `url(…)` / `image-set(…)` and was blanked for safety.
+**Cause.** A theme/style value contained markup or a CSS `url(…)` / `image-set(…)`, or a config reference led back to an enclosing object.
 
-**Fix.** Use a plain colour/string value (no `<`, `>`, `url(…)` or `image-set(…)`).
+**Fix.** Remove cyclic references and use plain colours or strings without `<`, `>`, `url(…)` or `image-set(…)`.
 
 ```arch static
 theme { wall: "<script>" }   # warning: stripped
