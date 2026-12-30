@@ -1874,7 +1874,7 @@ An enclosed space without a point creates no room.
   rectangle or polygon and drops the instruction to find it again.
 - One calculation admits up to 2,000 edges across the walls' outlines,
   middle lines and any joins (`E_ROOM_WALL_LIMIT`). The shared step limit
-  still applies, especially where many walls cross.
+  still applies.
 
 When measuring an existing house, write each measured wall face with
 `face left` or `face right` and put the `from walls at` point inside the room.
