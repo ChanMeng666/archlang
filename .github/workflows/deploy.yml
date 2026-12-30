@@ -493,11 +493,11 @@ jobs:
           done <<< "$runs"
 
           if [ "$live" = unknown ]; then
-            echo "Last successful MCP upload unknown in bounded history. Proceeding with $CANDIDATE."
+            echo "::warning::Last successful MCP upload unknown in bounded history. Proceeding with $CANDIDATE."
           elif [ "$CANDIDATE" = "$live" ]; then
             echo "Repeating MCP upload of $CANDIDATE."
           elif git merge-base --is-ancestor "$CANDIDATE" "$live"; then
-            msg="MCP commit $CANDIDATE was not uploaded. Its descendant $live remains live."
+            msg="MCP commit $CANDIDATE was not uploaded. The last recorded MCP upload was its descendant $live."
             echo "::warning::$msg"
             echo "$msg" >> "$GITHUB_STEP_SUMMARY"
             echo "run=false" >> "$GITHUB_OUTPUT"

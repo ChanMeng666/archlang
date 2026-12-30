@@ -594,12 +594,55 @@ function outlineLineAt(profile: FacadeProfile, out: 1 | -1, v: number): number |
   const outermost = outermostStraight(profile, out, v, 0);
   for (const c of profile.curves)
     if (spanGap(c, v) === 0 && !(outermost && curveBehind(c, out, v, outermost))) return null;
+  return outermost && out * outermost.cr;
+}
+
+/** Round-off at a shared face, in mm. TICK_TOL would close real gaps. */
+const CONTACT_EPS = 1e-6;
+
+/** Does the wall end, across [lo,hi] at cross coordinate `end`, touch this segment's drawn
+ *  band? Slice the two finite faces and their ends. Extending a steep face to the wall's
+ *  centreline could put it metres beyond the segment. A coincident edge contributes both
+ *  its vertices through the two adjoining edges. */
+function touchesBand(s: ProfileSeg, lo: number, hi: number, end: number): boolean {
+  let left = Infinity;
+  let right = -Infinity;
+  const cut = (a: number, c: number, b: number, d: number): void => {
+    const at = Math.max(Math.min(c, d), Math.min(end, Math.max(c, d)));
+    if (c === d || Math.abs(at - end) > CONTACT_EPS) return;
+    const x = a + ((b - a) * (at - c)) / (d - c);
+    left = Math.min(left, x);
+    right = Math.max(right, x);
+  };
+  const p = s.faces[0]!;
+  const q = s.faces[1]!;
+  cut(p[0]!, p[1]!, p[2]!, p[3]!);
+  cut(q[0]!, q[1]!, q[2]!, q[3]!);
+  cut(p[0]!, p[1]!, q[0]!, q[1]!);
+  cut(p[2]!, p[3]!, q[2]!, q[3]!);
+  return left <= hi + CONTACT_EPS && right >= lo - CONTACT_EPS;
+}
+
+/** A partition or the opposite wall may span v when the facade ends just short.
+ *  Only a run farther out can supersede that line. Rank runs at their near endpoints,
+ *  excluding any reach due solely to a projecting cap. */
+function meetsAcrossWidth(g: SideGeom, v: number, half: number, end: number, line: number | null): boolean {
   let best = Number.NEGATIVE_INFINITY;
-  for (const s of profile.segs) {
-    if (spanGap(s, v) > 0) continue;
-    best = Math.max(best, out * (s.c0 + s.m * (v - s.a0)));
+  let meets = false;
+  for (const s of g.profile.segs) {
+    const gap = spanGap(s, v);
+    if (gap === 0) {
+      if (line === null) return false; // a curve vetoed a straight run at v
+      continue;
+    }
+    if (gap > half + CONTACT_EPS) continue;
+    const near = v < s.lo ? s.lo : s.hi;
+    const cr = g.out * (s.c0 + s.m * (near - s.a0));
+    if (cr < best || (line !== null && cr <= g.out * line)) continue;
+    meets = (cr === best && meets) || touchesBand(s, Math.max(v - half, s.lo), Math.min(v + half, s.hi), end);
+    best = cr;
   }
-  return Number.isFinite(best) ? out * best : null;
+  return meets;
 }
 
 /**
@@ -610,7 +653,8 @@ function outlineLineAt(profile: FacadeProfile, out: 1 | -1, v: number): number |
  * A wall meets the facade when it stands perpendicular to it and its end nearer the facade lies
  * within the facade wall's own band at that point: the outermost wall line standing there
  * ({@link outlineLineAt}), give or take the distance from that line to its outer face
- * ({@link facadeAt}). Both are read off the facade OUTLINE at the wall's own along coordinate,
+ * ({@link facadeAt}). If that test misses, the wall's end can still touch a more exposed
+ * run across its width ({@link meetsAcrossWidth}). Both reads use the facade OUTLINE,
  * never off a bounding box, so on an L-shaped or stepped building a partition meeting the
  * recessed leg is on that side's chain and one meeting a courtyard wall is on none. The end
  * walls meet it too, which is what puts the two corner thicknesses on the chain. A curve
@@ -654,13 +698,13 @@ export function wallsMeetingFacade(walls: readonly RWall[], g: SideGeom): Facade
       const c0 = horiz ? s.a.y : s.a.x;
       const c1 = horiz ? s.b.y : s.b.x;
       if (c0 === c1) continue; // degenerate
-      const line = outlineLineAt(g.profile, g.out, v);
       const face = facadeAt(g.profile, g.out, v);
-      if (line === null || face === null) continue;
+      if (face === null) continue;
+      const line = outlineLineAt(g.profile, g.out, v);
       // The wall's end on the facade's side: the outermost of its two.
       const end = g.out * c0 > g.out * c1 ? c0 : c1;
-      if (Math.abs(end - line) > Math.abs(face - line) + TICK_TOL) continue;
-      out.push({ v, thickness: s.thickness });
+      const meetsLine = line !== null && Math.abs(end - line) <= Math.abs(face - line) + TICK_TOL;
+      if (meetsLine || meetsAcrossWidth(g, v, s.thickness / 2, end, line)) out.push({ v, thickness: s.thickness });
     }
   }
   return out;

@@ -85,47 +85,16 @@ export function spanRange(span: string): [number, number] {
   return span.split(":").map(Number) as [number, number];
 }
 
-/**
- * What the lexer reads as code on `text` (one line): its comment cut, and each string literal's
- * contents blanked (with `\` escapes, as `commentStart`; a string never spans lines).
- */
-export function codeOf(text: string): string {
-  let out = "";
-  let inString = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (inString) {
-      if (c === "\\") {
-        i++;
-        out += "  ";
-      } else if (c === '"') {
-        inString = false;
-        out += c;
-      } else out += " ";
-    } else if (c === '"') {
-      inString = true;
-      out += c;
-    } else if (c === "#") return out;
-    else out += c;
-  }
-  return out;
-}
-
-let scanned: { text: string; has: boolean } | undefined;
-/**
- * Whether `text` holds an `import` statement: the keyword as code, never in a comment or a label.
- * An imported component's shapes carry spans into its library file, not into `text`. The last
- * text's answer is kept: every caret move asks again of the same text.
- */
-export function hasImport(text: string): boolean {
-  if (scanned?.text !== text)
-    scanned = { text, has: text.split(/\r\n?|\n/).some((line) => /\bimport\b/.test(codeOf(line))) };
-  return scanned.has;
-}
-
 /** Source opens on LF text even when a shared drawing was made from CRLF. */
-export const sameSource = (drawn: string, text: string): boolean =>
-  drawn === text || drawn.replace(/\r\n?/g, "\n") === text;
+const editorText = (src: string) => src.replace(/\r\n?/g, "\n");
+
+export const sameSource = (drawn: string, text: string): boolean => drawn === text || editorText(drawn) === text;
+
+/** Pass the editor both the expected document and its range. It still rejects intervening edits. */
+export function editorSelection(src: string, span: [number, number]) {
+  const text = editorText(src);
+  return { text, span: src === text ? span : editorRange(src, span) };
+}
 
 /**
  * `span`, an index into `src`, as an index into `text`, the editor's own document: the same span
@@ -136,11 +105,14 @@ export const sameSource = (drawn: string, text: string): boolean =>
 export function spanInText(span: string, src: string, text: string): string | null {
   if (src === text) return span;
   if (!sameSource(src, text)) return null;
+  return editorRange(src, spanRange(span)).join(":");
+}
+
+function editorRange(src: string, [start, end]: [number, number]): [number, number] {
   const at = (n: number) => {
     let crlf = 0;
     for (let i = src.indexOf("\r\n"); i !== -1 && i < n; i = src.indexOf("\r\n", i + 2)) crlf++;
     return n - crlf;
   };
-  const [start, end] = spanRange(span);
-  return `${at(start)}:${at(end)}`;
+  return [at(start), at(end)];
 }

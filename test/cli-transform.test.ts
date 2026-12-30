@@ -1,6 +1,6 @@
 /** arch transform --scale: what is rewritten, what stays, what is refused, and the write boundary (card RM9.7). */
 
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { scaleSource } from "../src/cli/transform.js";
@@ -347,6 +347,74 @@ describe("arch transform --scale: names and expressions", () => {
 });
 
 describe("arch transform --scale: rounding", () => {
+  it("keeps the file untouched when all dimensions round back to their original values", async () => {
+    const source = 'plan "P" {\nroom id=a at (0.00,0) size 3000x2100\n}\n';
+    writeFileSync(file, source);
+    const past = new Date("2020-01-01T00:00:00Z");
+    utimesSync(file, past, past);
+    const run = await runArch(["transform", file, "--scale", "1.000001", "--backup", "--json"]);
+    expect(run.status).toBe(0);
+    const out = json(run.stdout);
+    expect(out).toMatchObject({
+      ok: true,
+      changed: false,
+      wrote: false,
+      numbers: { scaled: 0, fixed: 4, rounded: 0 },
+      changes: [],
+      source,
+      output_hash: sha256Hex(source),
+    });
+    expect(out).not.toHaveProperty("diff");
+    expect(out).not.toHaveProperty("written_hash");
+    expect(existsSync(file + ".bak")).toBe(false);
+    expect(readFileSync(file)).toEqual(Buffer.from(source));
+    expect(statSync(file).mtimeMs).toBe(past.getTime());
+  });
+
+  it("doubles just the dimensions and preserves the spelling of zero", async () => {
+    const source = plan("  room id=a at (0.00,0) size 3000x2100");
+    const expected = plan("  room id=a at (0.00,0) size 6000x4200");
+    writeFileSync(file, source);
+    const run = await runArch(["transform", file, "--scale", "2", "--json"]);
+    expect(run.status).toBe(0);
+    expect(json(run.stdout)).toMatchObject({
+      changed: true,
+      wrote: true,
+      numbers: { scaled: 2, fixed: 2, rounded: 0 },
+      changes: [
+        { from: "3000", to: "6000" },
+        { from: "2100", to: "4200" },
+      ],
+      written_hash: sha256Hex(expected),
+    });
+    expect(readFileSync(file, "utf8")).toBe(expected);
+  });
+
+  it("counts only the rounded dimension that actually changed, even with units", () => {
+    // At 1.0002 the width gains 0.6 mm and the depth gains 0.42 mm.
+    const r = scaleSource(plan("  room at (-0.00mm,0) size 3.00m x 2.10m"), "1.0002");
+    expect(r).toMatchObject({
+      ok: true,
+      source: plan("  room at (-0.00mm,0) size 3.001m x 2.10m"),
+      numbers: { scaled: 1, fixed: 3, rounded: 1 },
+      changes: [{ from: "3.00m", to: "3.001m" }],
+    });
+  });
+
+  it("preserves the unmoved axis of a stair even when the other axis shifts", () => {
+    const body = `  room at (0,0) size 8000x8000
+  stair id=s dir up width 1000 {
+    flight at (1800.00,3000) size 1000x1540
+    landing at (1800.00,2000) size 1000x1000
+    flight at (270.00,2000) size 1530x1000
+  }`;
+    expect(compile(plan(body)).errors).toEqual([]);
+    const result = scaled(body, "1.00026");
+    expect(result).toContain("flight at (1800.00,3001)");
+    expect(result).toContain("landing at (1800.00,2001)");
+    expect(result).toContain("flight at (270.00,2001)");
+  });
+
   it("keeps two rooms that met meeting, on the plan's grid", () => {
     // 3350 × 0.9 = 3015 and 6700 × 0.9 = 6030: each edge is snapped, so the second room starts where the first ends.
     const r = scaleSource(
