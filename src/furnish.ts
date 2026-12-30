@@ -711,14 +711,16 @@ export function furnishStage(
         accept(room, uses, set);
         return true;
       };
+      const positions = (n: number) => `${n} position${n === 1 ? "" : "s"}`;
       const nowhere = ({ item, use, blocked }: Dropped): string => {
-        const positions = (n: number) => `${n} position${n === 1 ? "" : "s"}`;
         const backing =
           site.hasUnnamed && item.place === "wall" && hasRun(use)
             ? ". Each piece needs solid wall of one thickness across its full width, clear of any `open between`"
             : "";
-        if (blocked.run)
-          return `the \`${item.category}\` fits in ${positions(blocked.run)} in ${said(room)}, but none of those positions fits the run with the \`stove\` side by side${backing}`;
+        if (blocked.run) {
+          const { count, followers } = blocked.run;
+          return `furnish found ${positions(count)} for the \`${item.category}\` in ${said(room)}, but the full run with ${code(followers)} would not fit side by side${backing}`;
+        }
         if (blocked.columns || blocked.walls) {
           const hits = [];
           if (blocked.columns) hits.push(`a column blocked ${positions(blocked.columns)}`);
@@ -736,7 +738,7 @@ export function furnishStage(
         const piece = `the required \`${d.item.category}\``;
         if (!n && d.exhausted) return `the room's check budget ran out before testing ${piece} separately`;
         const problem = d.codes?.includes(NARROW) ? "new or worse problems" : "additional problems";
-        return `furnish tried ${n} position${n === 1 ? "" : "s"} for ${piece} separately. The checks found ${problem} (${d.codes?.join(", ")})`;
+        return `furnish tried ${positions(n)} for ${piece} separately. The checks found ${problem} (${d.codes?.join(", ")})`;
       };
       /** Keep the failed item's own geometry or checks, even when the room is empty. */
       const leftOut = (dropped: readonly Dropped[], kept: readonly Placed[]): void => {
@@ -1229,7 +1231,7 @@ function floorGaps(st: Storey): BBox[] {
 interface Blockers {
   columns?: number;
   walls?: number;
-  run?: number;
+  run?: { count: number; followers: string[] };
 }
 
 /** A use left out of a room: the required piece that had no position, and the codes that refused it. */
@@ -1907,7 +1909,8 @@ class Site {
       return true;
     };
     const kept = out.filter((c) => follows(c, after));
-    if (blocked && out.length && !kept.length) blocked.run = out.length;
+    if (blocked && out.length && !kept.length)
+      blocked.run = { count: out.length, followers: after.map((item) => item.category) };
     const yes = prefer.length === 0 ? kept : kept.filter((c) => follows(c, prefer));
     return yes.length === kept.length ? kept : [...yes, ...kept.filter((c) => !yes.includes(c))];
   }
