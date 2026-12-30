@@ -434,10 +434,10 @@ export interface FurnitureSummary {
 export interface ClearFact {
   declared: number;
   measured: number;
-  /** The first 50 ids of pieces the zone's `allow` let stand nearer than `measured`, in source order.
-   *  Present only when there is one. */
+  /** Up to 50 ids of pieces the zone's `allow` let stand nearer than `measured`, in source order.
+   *  The list may be shorter if it reaches its work limit. Absent when no ids are listed. */
   allowed?: string[];
-  /** Number of additional pieces let in, present only when some ids were omitted. */
+  /** Count of qualifying ids omitted from `allowed`, present only when some were omitted. */
   allowed_omitted?: number;
   /** Present only when the columns were not read. `budget` means the storey's step budget ran short,
    *  `plan-budget` the total across storeys, lowest first. In either case `measured` is the depth to
