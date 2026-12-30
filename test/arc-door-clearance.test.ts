@@ -157,3 +157,44 @@ it("pastes the suggested kitchen through a cased opening spanning two arcs", () 
       expect(codes).not.toContain(code);
   }
 });
+
+it("keeps a parallel jamb at the same lateral position through the full thickness", () => {
+  // C=(0,2400), R=1500. The right jamb stays at x=600 all the way to R=1650.
+  // At y=940 a radial approximation based on the centreline would end at
+  // (2400-940) * 600/sqrt(1500²-600²) ≈ 637, missing the wall at x=605..635.
+  for (const x of [605, 580]) {
+    const result = read(`wall partition thickness 300 { (-1500,2400) arc (1500,2400) radius 1500 cw }
+      door at (0,900) width 1200
+      furniture kitchen_sink at (${x},100) size 800x600
+      furniture fridge at (-65,940) size 700x700 rotate 180`);
+    const hits = result.diagnostics.filter((d) => d.code === "W_FURN_CLEARANCE");
+    if (x === 580) expect(hits[0]?.message).toContain("240 mm");
+    else {
+      expect(hits).toEqual([]);
+      expect(result.coverage!.families.some((f) => f.skipped?.some((s) => s.reason === "curved-front-wall"))).toBe(
+        true,
+      );
+    }
+  }
+});
+
+it("leaves the door open across a change of radius and in a reflected upper storey", () => {
+  // The 2900 and 6000 radii share their top at (0,-2900). The jambs are
+  // x=±450. At x=250 the second centreline is only 6000−sqrt(6000²−250²)
+  // ≈5.2 mm lower, so the entire 50 mm box would be inside the uncut wall.
+  const body = `wall exterior thickness 300 { (-2900,0) arc (0,-2900) radius 2900 cw arc (6000,3100) radius 6000 cw }
+    door at (0,-2900) width 900
+    furniture box at (200,-2910) size 50x50`;
+  const layers = `component bend() {
+    ${body}
+  }
+  level 1 {
+    place bend() as first at (0,0)
+  }
+  level 2 {
+    place bend() as second at (0,0) rotate 90 mirror x
+  }`;
+  const hits = (s: string) => read(s).diagnostics.filter((d) => d.code === "W_FURNITURE_WALL_COLLISION");
+  expect(hits(layers)).toHaveLength(0);
+  expect(hits(layers.replace("width 900", "width 300"))).toHaveLength(2);
+});

@@ -51,14 +51,14 @@ import { canonicalFixture } from "../elements/fixture-families.js";
 import { isUnderlay, defaultFootprint, orientationMatters } from "../fixtures-catalog.js";
 import { cutPlaneLayer, frontClearanceMm, requiresWall } from "../fixtures-catalog-facts.js";
 import { doorLeaves, segmentsOfWall, type WallSegment } from "../geometry.js";
-import { type Arc, arcLength, arcSteps } from "../geometry/arc.js";
+import { arcOffset, arcPointAt, arcSteps } from "../geometry/arc.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
 import { intoColumn } from "../analyze/column-inside.js";
 import { pointInPolygon, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "../geometry/rect.js";
 import { doorLandingRect } from "../geometry/door-rects.js";
-import { cutsOnArc, wallIntrusionDepth } from "../geometry/wall-intrusion.js";
+import { arcIntrusionDepth, wallIntrusionDepth } from "../geometry/wall-intrusion.js";
 import type { RColumn, RFurniture, RRoom } from "../ir.js";
 import { fmt2, snapToGrid } from "../num-format.js";
 import { backEdgeOfDeg } from "../algebra/d4.js";
@@ -326,39 +326,9 @@ const DEMOLISHED = new WeakMap<readonly WallSegment[], ReadonlySet<string>>();
 /** Thrown inside {@link screenOf} when the allowance is short, so a half-made wall cut is never kept. */
 const UNREAD = new Error("the front allowance is short");
 
-/** The parts of a curved wall that its doorways and cased openings leave, as shares of its sweep. */
-function solidOfArc(
-  ctx: LintContext,
-  seg: WallSegment & { arc: Arc },
-  pay: (steps: number) => void,
-): [number, number][] {
-  const { arc, thickness } = seg;
-  pay(ctx.doors.length + ctx.openings.length);
-  const len = arcLength(arc);
-  const voids: [number, number][] = [];
-  const visit = cutsOnArc(arc, thickness, false);
-  const keep = (lo: number, hi: number) => {
-    pay(1);
-    voids.push([lo / len, hi / len]);
-  };
-  for (const o of ctx.doors) visit(o, keep);
-  for (const o of ctx.openings) visit(o, keep);
-  pay(1 + voids.length * (1 + Math.ceil(Math.log2(voids.length + 1))));
-  voids.sort((p, q) => p[0] - q[0]);
-  const solid: [number, number][] = [];
-  let from = 0;
-  for (const [lo, hi] of voids) {
-    if (lo > from) solid.push([from, Math.min(lo, 1)]);
-    from = Math.max(from, hi);
-    if (from >= 1) return solid;
-  }
-  solid.push([from, 1]);
-  return solid;
-}
-
 /** The walls that stand in the front of `f`: doorways and cased openings cut out, as beside a WC, and
  *  a `status demolish` wall left out, since it screens nothing once it is gone. A curved wall is read as
- *  the chords' quads of what its doorways leave ({@link solidOfArc}), each drawn out to hold its whole
+ *  the chords' quads of what its doorways leave ({@link arcIntrusionDepth}), each drawn out to hold its whole
  *  piece of the band. */
 function screenOf(ctx: PlacementContext, f: FrontOf): readonly ScreenBody[] | "many" | "unread" {
   const pay = (steps: number): void => {
@@ -397,28 +367,38 @@ function screenOf(ctx: PlacementContext, f: FrontOf): readonly ScreenBody[] | "m
     }
     for (const seg of ctx.wallSegs) {
       if (!seg.arc || gone.has(seg.wallId)) continue;
-      const { center: c, r, start, sweep } = seg.arc;
+      const arc = seg.arc;
+      const { center: c, r, sweep } = arc;
       const far = r + seg.thickness;
       if (c.x + far < zone.x || c.x - far > zone.x + zone.w) continue;
       if (c.y + far < zone.y || c.y - far > zone.y + zone.h) continue;
-      const n = arcSteps(seg.arc);
-      pay(n);
-      const inner = Math.max(0, r - seg.thickness / 2);
-      const at = (share: number, d: number): Point => {
-        const th = start + sweep * share;
-        return { x: c.x + d * Math.cos(th), y: c.y + d * Math.sin(th) };
-      };
+      const n = arcSteps(arc);
+      pay(ctx.doors.length + ctx.openings.length);
+      const { spans, length, radius, outer } = arcIntrusionDepth(
+        arc,
+        seg.thickness,
+        [...ctx.doors, ...ctx.openings],
+        pay,
+      );
       let meets = false;
-      for (const [from, to] of solidOfArc(ctx, { ...seg, arc: seg.arc }, pay)) {
+      let start = 0;
+      pay(spans.length);
+      for (const { end, limit } of spans) {
+        const from = start / length;
+        const to = end / length;
+        start = end;
+        if (limit === outer || !(to > from)) continue;
+        // The inner edge can run along a straight jamb. Its endpoint on each
+        // ray is the same one that bounds a wall collision on that ray.
         const chords = Math.ceil(n * (to - from));
-        // Rounding each fragment up can cost one extra quad per surviving run.
-        pay(1);
+        pay(chords);
         const step = (to - from) / chords;
-        const outer = (r + seg.thickness / 2) / Math.cos((sweep * step) / 2);
+        const farFace = arcOffset(arc, outer / Math.cos((sweep * step) / 2) - r);
+        const near = (t: number) => arcPointAt(arcOffset(arc, radius(t * length, limit) - r), t);
         for (let i = 0; i < chords; i++) {
           const s = from + i * step;
           const e = s + step;
-          if (add([at(s, outer), at(e, outer), at(e, inner), at(s, inner)], true)) meets = true;
+          if (add([arcPointAt(farFace, s), arcPointAt(farFace, e), near(e), near(s)], true)) meets = true;
         }
       }
       if (meets && ++walls > MAX_SCREEN_WALLS) return "many";
