@@ -10,7 +10,7 @@ Compared the mechanisms and visible failures with [cards.md](docs/plans/product-
 
 `node report/inventory.mjs` walks the TypeScript syntax trees of 1,168 tracked JS/TS files (19,376,422 bytes, 39,078 function nodes) in the three requested trees. It groups nontrivial bodies after collapsing whitespace. Pass `names` to group by identifier instead. These are candidates for comparison, not proof of equivalence. The experiments below target comparable functions and observable callers.
 
-1,560 distinct plans, 328 affected. Seeds 4501 (adjacency), 4502 (area), 4503 (free ends), 4504 (inspection and storey heights). Counts include the fixed witnesses and controls, each distinct source counted once. Targeted boundary cases do not estimate incidence in ordinary work.
+1,684 distinct plans, 390 affected. Seeds 4501 (adjacency), 4502 (area), 4503 (free ends), 4504 (inspection and storey heights), 4505 (wall length). Counts include the fixed witnesses and controls, each distinct source counted once. Targeted boundary cases do not estimate incidence in ordinary work.
 
 ## Confirmed findings in severity order
 
@@ -66,6 +66,18 @@ Run `node --import tsx report/area.mjs`. The CLI step uses `node dist/cli.js val
 | Moved | area: total 1.505009 m² within [0, 1.505009] | 0 |
 
 Expected `E_INTENT_TOTAL_AREA` and exit 2 in both. Triangle plus semicircle gives 531 × 2000.2 + π × 531² / 2 = 1,505,009.503099… mm², or 1,505,010 mm² under [the same rule](docs/intent.md#L72). [room-ring.ts](src/geometry/room-ring.ts) `roomAreaMm2` uses [band.ts](src/geometry/band.ts) `loopAreaFrom` relative to the first vertex and still gets 1505009.50309902. [intent.ts](src/intent.ts) `arcRingAreaMm2` subtracts products near 10¹⁴ in world coordinates before adding the segment. The result 1505009.4984119157 goes through `exactRoomMm2` and `exactTotalFloorArea`. **8/81** moved cases and **0/81** local controls failed. The generator selects independent areas 0.0001 to 0.04 mm² from a half.
+
+### W1 · P2 · A two-point wall acquires a fictitious return in diff and 3D inspection
+
+**New consumers.** RM9.495 fixed navigation, roofs and wall lowering. RM9.741 C1 documented this rule. No matching hunt report. Removing a redundant word looks like a 3 m reduction in the change summary and the inspector overstates the required wall length.
+
+```arch
+plan "P" {wall id=w exterior thickness 100 {(0,0) (3000,0) close}}
+```
+
+Run `node --import tsx report/length.mjs`. The second input drops only `close`. The `describe` quantities in both plans give `length_centreline_mm: 3000`. Actual inspector values are `6000 mm` and `3000 mm`. Actual `diffPlans` summary is `Wall "w" 6000 mm → 3000 mm long`. Expected 3000 mm for both with no length change. [Language reference, lines 1166–1168](docs/language-reference.md#L1166) says “On a two-point wall it adds no segment, even when the wall is an arc.”
+
+[geometry.ts](src/geometry.ts) `hasClosingSegment` and `segmentsOfWall` require more than two points for the return, as used by [quantities.ts](src/analyze/quantities.ts) `wallCentrelineLength`. [diff.ts](src/diff.ts) `wallOffset` and `wallLength`, and [inspect-data.ts](playground/src/inspect-data.ts) `detail`, use the flag alone. With `(0,0) arc (3000,0) radius 1500 cw close`, inspection shows 7712.39 instead of 1500π ≈ 4712.39 mm. The extra 3000 is the chord. **62/124** plans failed (31 straight and 31 curved with `close`, zero without). Each pair is one comparison of two distinct plans.
 
 ### A1 · P2 · A corner becomes a one-way neighbour
 
