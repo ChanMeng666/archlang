@@ -178,7 +178,10 @@ function scoreFromReports(
     // file separately so a long module path is never copied into every key.
     if (selected?.length && d.code !== "W_EXPECT_UNFULFILLED") {
       let counts = defaults.get(d.file);
-      if (!counts) defaults.set(d.file, (counts = new Map()));
+      if (!counts) {
+        counts = new Map();
+        defaults.set(d.file, counts);
+      }
       const key = warningKey(d);
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }

@@ -1,3 +1,4 @@
+/** Taste and profile boundaries under translation, reflection, room order and equivalent spellings. */
 import { expect, it } from "vitest";
 import { compile, lint, taste } from "../src/index.js";
 import { tasteWithBudget, tasteWork } from "../src/taste/index.js";
