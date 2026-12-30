@@ -258,3 +258,20 @@ it("input validation", () => {
   expect(read().unknown?.map((e) => e.reason)).toEqual(["reads-invalid"]);
   expect(impact(src, src, { plugins: [plugin] }).unknown?.map((e) => e.reason)).toContain("reads-invalid");
 });
+
+it("input validation and bounded work", () => {
+  const expr = "abs(".repeat(MAX_NEST_DEPTH - 1) + "1" + ")".repeat(MAX_NEST_DEPTH - 1);
+  const nested = "if true { ".repeat(MAX_NEST_DEPTH - 1) + `marker (${expr},0)` + " }".repeat(MAX_NEST_DEPTH - 1);
+  const src = plan(`if false { ${nested} }\n${post}`);
+  const opts = { plugins: [marker] };
+  expect(parse(src, createRegistry(opts.plugins)).diagnostics).toEqual([]);
+  const r = impact(src, src, opts);
+  expect(r.ok).toBe(true);
+  expect(r.coverage.elements.status).toBe("compared");
+  expect(r.coverage.id_deltas.status).toBe("compared");
+  const body = "if false { ".repeat(MAX_NEST_DEPTH) + `let x = ${expr}` + " }".repeat(MAX_NEST_DEPTH);
+  expect(parse(plan(body)).diagnostics).toEqual([]);
+  const extra = impact(plan(post), plan(post), { plugins: [pluginNode(body, 1)] });
+  expect(extra.coverage.elements.status).toBe("compared");
+  expect(extra.coverage.id_deltas.status).toBe("compared");
+});
