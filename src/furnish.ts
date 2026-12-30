@@ -736,7 +736,8 @@ export function furnishStage(
         const n = d.tried ?? 0;
         const piece = `the required \`${d.item.category}\``;
         if (!n && d.exhausted) return `the room's check budget ran out before testing ${piece} separately`;
-        return `furnish tried ${n} position${n === 1 ? "" : "s"} for ${piece} separately. The checks would raise ${d.codes?.join(", ")}, which the plan does not have now`;
+        const problem = d.codes?.includes(NARROW) ? "new or worse problems" : "additional problems";
+        return `furnish tried ${n} position${n === 1 ? "" : "s"} for ${piece} separately. The checks found ${problem} (${d.codes?.join(", ")})`;
       };
       /** Keep the failed item's own geometry or checks, even when the room is empty. */
       const leftOut = (dropped: readonly Dropped[], kept: readonly Placed[]): void => {

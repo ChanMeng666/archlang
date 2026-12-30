@@ -175,3 +175,16 @@ it("names the sink and stove run when only the sink fits", () => {
     compile(plan(kitchen, wall, "furniture kitchen_sink against wall w offset 400 side left in r")).errors,
   ).toEqual([]);
 });
+
+it("reports an extra instance of an existing grid warning", () => {
+  const source = plan("grid 200", room("2000x2000", "living"), walls);
+  const count = (s: string) => compile(s).diagnostics.filter((d) => d.code === "W_GRID_SNAPPED").length;
+  expect(count(source)).toBe(1);
+  expect(count(source.slice(0, -1) + "furniture sofa in r anchor top flush size 1600x900 rotate 0\n}")).toBeGreaterThan(
+    1,
+  );
+  const note = furnish(source).unresolved[0];
+  expect(note?.codes).toEqual(["W_GRID_SNAPPED"]);
+  expect(note?.reason).toContain("additional");
+  expect(note?.reason).not.toContain("does not have");
+});
