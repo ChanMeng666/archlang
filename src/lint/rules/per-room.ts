@@ -28,7 +28,7 @@ import type { Diagnostic } from "../../diagnostics.js";
 import { zoneFixtureCategories } from "../../fixtures-catalog-facts.js";
 import { areaNeedsPrecision } from "../../area-reading.js";
 import { fmt2, fmtWritten, plainDigits, roundArea } from "../../num-format.js";
-import { deficitMm, mm, shortfall } from "../measure.js";
+import { deficitMm } from "../measure.js";
 import { missedDoorHints } from "../missed-doors.js";
 import type { UseKind } from "../../ast.js";
 import type { RDoor, RRoom } from "../../ir.js";
@@ -338,6 +338,14 @@ export function bedroomBeds(ctx: LintContext, r: RRoom): BedReading {
   return b.category === "double_bed" || Math.min(b.size.w, b.size.h) > DOUBLE_BED_MIN_WIDTH_MM ? "double" : "single";
 }
 
+/** Compare lengths at drawing precision, after subtracting the two wall faces.
+ * At a half tick, account for rounding in the face coordinates and subtraction.
+ * Even at the model boundary this covers less than 0.00003 of one tick. */
+function drawnMm(end: number, start = 0): number {
+  const noise = 4 * Number.EPSILON * Math.max(Math.abs(end), Math.abs(start));
+  return Math.round((end - start + noise) * 1000) / 1000;
+}
+
 /**
  * A rectangular room's CLEAR short side (mm): the least distance between the inner faces of
  * the walls on opposite edges ({@link innerFaceOfRoomEdge}, the innermost face of every wall
@@ -353,7 +361,7 @@ export function roomClearShortSideMm(ctx: LintContext, r: RRoom): number | null 
   const right = face("right") ?? rect.x + rect.w;
   const top = face("top") ?? rect.y;
   const bottom = face("bottom") ?? rect.y + rect.h;
-  return Math.min(right - left, bottom - top);
+  return Math.min(drawnMm(right, left), drawnMm(bottom, top));
 }
 
 /**
@@ -383,8 +391,8 @@ export function garageClearDepth(ctx: LintContext, r: RRoom): { mm: number; door
         ? Math.abs(d.host.b.y - d.host.a.y) > Math.abs(d.host.b.x - d.host.a.x)
         : onSide && !onEnd;
     const mm = across
-      ? (face("right") ?? rect.x + rect.w) - (face("left") ?? rect.x)
-      : (face("bottom") ?? rect.y + rect.h) - (face("top") ?? rect.y);
+      ? drawnMm(face("right") ?? rect.x + rect.w, face("left") ?? rect.x)
+      : drawnMm(face("bottom") ?? rect.y + rect.h, face("top") ?? rect.y);
     if (best === null || mm > best.mm) best = { mm, door: d };
   }
   return best ?? "no-door";
@@ -502,7 +510,7 @@ function mainDoubleOf(ctx: LintContext, beds: ReadonlyMap<string, BedReading>): 
   for (const r of doubles) {
     const mm = roomClearShortSideMm(ctx, r);
     if (mm === null) return null;
-    if (mm >= main) return null;
+    if (mm >= drawnMm(main)) return null;
     if (widest === null || mm > widest.mm) widest = { id: r.id, mm };
   }
   return widest?.id ?? null;
@@ -776,14 +784,15 @@ export const perRoomRules: LintRule = {
         // could not park in does not become sound by having no car drawn in it.
         const bays = Math.max(1, cars);
         const need = bays * CAR_BAY_WIDTH_MM;
-        const have = Math.min(rect.w, rect.h);
+        const have = drawnMm(Math.min(rect.w, rect.h));
         if (have < need) {
+          const d = deficitMm(need, have);
           const drawn = cars === 0 ? "no car drawn, so one bay is assumed" : `${cars} car${cars === 1 ? "" : "s"}`;
           out.push({
             severity: "warning",
             code: "W_GARAGE_TOO_NARROW",
             ...at(r),
-            message: `${capFirst(nameOf(r, "garage"))} is ${mm(have)} mm across its short side, under the ${mm(need)} mm ${bays} bay${bays === 1 ? "" : "s"} need (${drawn}) — ${mm(shortfall(need, have))} mm short.`,
+            message: `${capFirst(nameOf(r, "garage"))} is ${d.available} mm across its short side, under the ${d.required} mm ${bays} bay${bays === 1 ? "" : "s"} need (${drawn}) — ${d.short} mm short.`,
             hints: [
               `A parking bay wants ${CAR_BAY_WIDTH_MM} mm of clear width — body plus a door opening each side.`,
               cars > 1
@@ -803,8 +812,8 @@ export const perRoomRules: LintRule = {
       if (ask !== null) {
         const have = roomClearShortSideMm(ctx, r);
         if (have === null) ctx.skip("non-rectangular-room", r);
-        else if (have < ask.mm) {
-          const d = deficitMm(ask.mm, have);
+        else if (have < drawnMm(ask.mm)) {
+          const d = deficitMm(drawnMm(ask.mm), have);
           out.push(
             cite(rules, ask.key, {
               severity: "warning",
@@ -829,8 +838,8 @@ export const perRoomRules: LintRule = {
         const depth = garageClearDepth(ctx, r);
         if (depth === null) ctx.skip("non-rectangular-room", r);
         else if (depth === "no-door") ctx.skip("no-vehicle-door", r);
-        else if (depth.mm < depthNeed) {
-          const d = deficitMm(depthNeed, depth.mm);
+        else if (depth.mm < drawnMm(depthNeed)) {
+          const d = deficitMm(drawnMm(depthNeed), depth.mm);
           const source = GARAGE_DEPTH_SOURCE[depthNeed];
           out.push(
             cite(rules, "garageDepthMm", {
@@ -858,15 +867,16 @@ export const perRoomRules: LintRule = {
         if (vehicle.length > 0) {
           const widest = vehicle.reduce((a, b) => (b.width > a.width ? b : a));
           const cars = parkedCars(ctx, rect);
-          const singles = vehicle.filter((d) => d.width >= GARAGE_DOOR_SINGLE_MM).length;
+          const width = drawnMm(widest.width);
+          const singles = vehicle.filter((d) => drawnMm(d.width) >= GARAGE_DOOR_SINGLE_MM).length;
           const need =
-            widest.width < GARAGE_DOOR_SINGLE_MM
+            width < GARAGE_DOOR_SINGLE_MM
               ? GARAGE_DOOR_SINGLE_MM
-              : cars >= 2 && widest.width < GARAGE_DOOR_DOUBLE_MM && singles < 2
+              : cars >= 2 && width < GARAGE_DOOR_DOUBLE_MM && singles < 2
                 ? GARAGE_DOOR_DOUBLE_MM
                 : null;
           if (need !== null) {
-            const d = deficitMm(need, widest.width);
+            const d = deficitMm(need, width);
             const two = need === GARAGE_DOOR_DOUBLE_MM;
             const door = vehicle.length === 1 ? "a vehicle door" : "vehicle doors at most";
             out.push({

@@ -1094,7 +1094,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | Module | Summary | Budget |
 | --- | --- | --- |
 | `advice.ts` | The taste criteria's advice codes, names and sources (ADR 0032). `A_*` codes are advice, not diagnostics: they never enter `lint()`, `describe()` or `src/error-catalog.ts`, and `arch explain` does not know them yet. Every criterion has… | none |
-| `arith.ts` | The taste layer's exact arithmetic (ADR 0032; design §2.3). Every value that reaches a pinned byte is decided in integers: counts are plain integers, lengths are lattice integers (the 0.001 mm lattice, below 2³⁶ within `MODEL_RANGE_MM`)… | none |
+| `arith.ts` | Taste arithmetic (ADR 0032, design §2.3). Measure geometric gaps in floating point, including half an opening, before rounding to the 0.001 mm lattice. Arc joins may lie within 0.001 mm of a common circle and its total sweep within 0.001… | none |
 | `criteria.ts` | The eleven taste criteria of PS5.1 (R3, R6, R7, R9, R11, R12, R14, R15, R16, R17, R18), as defined in the plan-soundness taste design, and R20 (wet-room stacking, product-roadmap RM1.2b item 2), R38 (the entrance room, RM9.20) and R39… | none |
 | `index.ts` | `taste(source, { profile?, world? })` — the taste layer (ADR 0032, plan-soundness PS5.1). | none |
 | `profiles.ts` | The taste profiles (ADR 0032; plan-soundness PS5.2). A profile is an honestly named bundle of taste numbers (ADR 0005: never a standard's name, never a compliance claim); every number cites its source and how it was checked ([V] read in… | none |
