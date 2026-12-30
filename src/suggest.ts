@@ -577,7 +577,7 @@ function pasteCheck(
     if (hint.code === "W_BEDROOM_NO_WINDOW") {
       if (!w?.host || w.host.wallId !== wallId) return false;
       const { touching, reached } = roomsAtOpening(w, rooms, DEFAULT_TOL);
-      let served = touching[0] ?? reached[0];
+      let served: string | undefined = touching[0] ?? reached[0];
       if (!served && w.host.arc) {
         chargeSteps(page.walls.length);
         const segs = page.walls.flatMap((wall) => {
