@@ -164,6 +164,7 @@ import {
   layBeside,
   pastSlab,
 } from "./roof-beside.js";
+import { BoxTree } from "./box-tree.js";
 import { BoxIndex } from "./plan-index.js";
 import { SlabCuts } from "./slab-cuts.js";
 import { type StoreySlab, storeySlab, withinAdded } from "./slab-outdoor.js";
@@ -1707,6 +1708,7 @@ function levelNodes(
   /** What an outdoor surface on a floor finds of it: the room, less what a carried roof took. */
   const finishes = new Map<Level["floors"][number], readonly Polygon[]>();
   const floorLifts = new Map<string, number>();
+  const raised = new BoxTree<{ box: ReturnType<typeof boxOf>; polygon: Polygon; lift: number }>();
   lv.floors.forEach((f, i) => {
     if (f.lift) floorLifts.set(f.id, f.lift);
     let pieces = f.polygon.holes?.length ? [f.polygon] : lessVoids(f.polygon.outer, lv.voids, `floor:${f.id}`, ledger);
@@ -1730,6 +1732,7 @@ function levelNodes(
     const { clear } = cut.layer(pieces);
     cut.record(lv, ledger, "floor", f.id);
     finishes.set(f, proud ? clear : [f.polygon]);
+    if (f.lift) for (const polygon of clear) raised.add({ box: boxOf(polygon.outer), polygon, lift: f.lift });
     node(
       "floor",
       f.id,
@@ -3210,13 +3213,27 @@ function levelNodes(
             ],
           })),
         };
-  /** Offset from the storey finish, shared by trim clearance and placement. A room takes
-   * its own lift. Outdoors a hung piece goes with its wall (card RM9.427). */
-  const pieceOn = (f: Level["furniture"][number]): number => {
-    if (f.room) return floorLifts.get(f.room) ?? 0;
-    if (!ground) return 0;
-    if (f.asset.startsWith("t0:") && isHung(f.asset.slice(3))) return hungOn(lv.walls, walls, f, atSlab);
-    return ground.at(f.centre) ? ground.zAt(f.centre) - e : 0;
+  /** Trim and furniture use the same finish. The named room wins. At an absolute
+   * position take the highest finish under the centre, excluding holes in the floor. */
+  const pieceOn = (f: Level["furniture"][number]): { down: number; outside: boolean } => {
+    if (f.room) return { down: floorLifts.get(f.room) ?? 0, outside: false };
+    if (floorLifts.size) {
+      const [x, y] = f.centre;
+      let highest = 0;
+      for (const { polygon, lift } of raised.near([x - 1, y - 1, x + 1, y + 1])) {
+        if (lift <= highest || ringWhere(f.centre, polygon.outer) === false) continue;
+        if (!polygon.holes?.some((hole) => ringWhere(f.centre, hole) === true)) highest = lift;
+      }
+      if (highest) return { down: highest, outside: false };
+    }
+    if (!ground) return { down: 0, outside: false };
+    const down =
+      f.asset.startsWith("t0:") && isHung(f.asset.slice(3))
+        ? hungOn(lv.walls, walls, f, atSlab)
+        : ground.at(f.centre)
+          ? ground.zAt(f.centre) - e
+          : 0;
+    return { down, outside: true };
   };
   const downs =
     walls.size > 0 ? new Map(lv.openings.map((o) => [o.id, downOf(o)] as const)) : new Map<string, number>();
@@ -3227,7 +3244,7 @@ function levelNodes(
     e,
     (poly, a, b) => prism(poly, a, b),
     (f) => {
-      const floor = FLOOR_FINISH_MM * MM + pieceOn(f);
+      const floor = FLOOR_FINISH_MM * MM + pieceOn(f).down;
       const family = f.asset.startsWith("t0:") ? f.asset.slice(3) : undefined;
       const turn = (((-f.yawDeg % 360) + 360) % 360) % 90 === 0;
       // A T0 piece at a turn that is not a quarter turn is built as a grey box (below), at its
@@ -3557,11 +3574,11 @@ function levelNodes(
   const tallestBuilt = lv.walls.reduce((m, w) => Math.max(m, builtTop(w)), 0) || lv.storeyHeight;
   const fitted = fittedFurniture(lv.furniture, floorTop);
   lv.furniture.forEach((f, i) => {
-    const down = pieceOn(f);
-    if (!f.room && ground?.past(f.centre))
+    const { down, outside } = pieceOn(f);
+    if (outside && ground?.past(f.centre))
       ledger.push(outsideTerrain("furniture", f.id, lv.level, ground.zAt(f.centre), !ground.at(f.centre)));
     const parts = down === 0 ? fitted[i] : shifted(fitted[i] ?? null, down);
-    if (!f.room && down !== 0)
+    if (outside && down !== 0)
       ledger.push({
         kind: "furniture",
         id: f.id,
@@ -3572,7 +3589,13 @@ function levelNodes(
       });
     const family = parts ? f.asset.slice("t0:".length) : undefined;
     const h = family ? (T0_HEIGHT_MM[family] ?? 0) : (FURNITURE_HEIGHT_MM[f.category] ?? FURNITURE_DEFAULT_MM);
-    if (!defaulted.has(f.category)) {
+    // A wall follows its lowest ground. Measure each hung piece at its own centre instead.
+    const localTop =
+      outside && ground && family && isHung(family) && ground.at(f.centre)
+        ? ground.zAt(f.centre) + FLOOR_FINISH_MM * MM
+        : floorTop + down;
+    const first = !defaulted.has(f.category);
+    if (first) {
       defaulted.add(f.category);
       ledger.push({
         kind: "furniture",
@@ -3585,18 +3608,23 @@ function levelNodes(
             ? "furniture-height-family"
             : "furniture-height-greybox",
       });
-      // A wall-hung family's underside (visual-assets V5, V6): the core exports no height, so the
-      // mount is this package's labelled default.
-      const mount = family ? T0_MOUNT_MM[family] : undefined;
-      if (mount !== undefined) {
-        ledger.push({
-          kind: "furniture",
-          field: `mount_mm(${f.category})`,
-          value: mount,
-          provenance: "default",
-          rule: "furniture-mount-default",
-        });
-      }
+    }
+    // A fixed mount is shared only where the wall and the local finish agree.
+    const mount = family ? T0_MOUNT_MM[family] : undefined;
+    const offset = floorTop + down - localTop;
+    const mountField = `mount_mm(${f.category})`;
+    if (mount !== undefined && (offset !== 0 || !defaulted.has(mountField))) {
+      if (!offset) defaulted.add(mountField);
+      ledger.push({
+        kind: "furniture",
+        ...(offset ? { id: f.id } : {}),
+        field: mountField,
+        value: mount + offset / MM,
+        provenance: "default",
+        rule: "furniture-mount-default",
+      });
+    }
+    if (first) {
       // A further default the family is built with (`T0_DEFAULTS`: a pool's water at grade, RM8.9).
       for (const d of family ? (T0_DEFAULTS[family] ?? []) : []) {
         ledger.push({
@@ -3640,8 +3668,7 @@ function levelNodes(
           kind: "furniture",
           id: f.id,
           field: "mount_mm",
-          // Like the fixed mounts, measure from the local finish, including a room lift or garden grade.
-          value: (low - (floorTop + down)) / MM,
+          value: (low - localTop) / MM,
           provenance: "default",
           rule: "furniture-mount-from-top",
         });

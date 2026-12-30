@@ -108,12 +108,13 @@ the clause says, also through a roof or a wall in its way.
 
 On a nonrectangular floor, a separate opening can fit inside the bend of an L-shaped one.
 Where a slab cuts a window short, the frame rails shrink to leave glass visible as long as
-the sill is below the slab. Paired corner windows meet on a diagonal through the corner.
-On a curved wall, the frame and glass are at most as deep as the wall.
+the sill is below the slab. The linings, sills and boards of paired corner windows
+meet on a diagonal. On a curved wall, the frame and glass are at most as deep as the wall.
 
-If overlapping rooms raise a floor finish, furniture in that room rises with it.
-The recorded mounting height of a television is the distance from the local finish to
-the underside of the screen, also on a garden wall.
+If overlapping rooms raise a floor finish, furniture placed with `in` follows its named
+room. Without a room name, it follows the highest finish under its centre.
+On a sloping site, a television or mirror stays on its garden wall. Its recorded
+mounting height runs from the local finish under its centre to its underside.
 
 This is a preview of the plan, not a design or construction document.
 

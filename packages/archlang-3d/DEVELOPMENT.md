@@ -59,11 +59,13 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   from the core's `describe()` (`stepsFacts` in the adapter, asked only for a plan that writes the clause).
 - `src/curves.ts`: arcs to a chord tolerance (default 2 mm).
 - `scene3d/build.ts` splits paired window cuts along the corner mitre before building
-  sills and lintels. `mesh/slab.ts` checks a polygon opening against earlier openings
-  using its occupied cells. In `mesh/build.ts`, a window shortened by a slab uses the
+  sills and lintels. `mesh/openings.ts` follows the same mitre for reveal linings
+  and trim clearance. `mesh/slab.ts` checks a polygon opening against accepted
+  cells with `BoxTree.intersects`. In `mesh/build.ts`, a window shortened by a slab uses the
   same rail sizing as a written short window. Curved frames and glass stay within
-  the host thickness. Furniture placement and trim clearance share the room finish
-  lift or outdoor ground offset. Mounting heights use that local finish.
+  the host thickness. Furniture placement and trim clearance share the named room's
+  lift or the highest finish under the centre. Outdoor wall fixtures move with the
+  wall and report their underside above the local finish at each fixture's centre.
 - `src/mesh/`: Mesh3D — slab (rooms ∪ wall outline less voids, `slab.ts`, and what of an `outdoor` surface lies over
   a room of the storey right below, `slab-outdoor.ts`, up to the faces of a wall that goes on past it; as thick as the storey's
   `level … slab`, `Level.slab`, else 200 mm ledgered `slab-default-200`), floors, columns, walls

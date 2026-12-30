@@ -1220,19 +1220,16 @@ function voidPieces(
   // cells spans at most (2k)² grid boxes for unionRing.
   if (pay && !pay(rects.length * (outer.length + rects.length))) return null;
   const holes: Pt[][] = [];
-  // Index all cells once, but count only accepted ones. Growing a query by one
-  // micrometre includes edge and corner contacts under BoxTree's strict overlap.
-  const cells = new BoxTree<{ box: Rect }>();
-  for (const { r } of rects) cells.add({ box: r });
-  const taken = new Set<Rect>();
-  const apart = ([x, y, u, v]: Rect): boolean =>
-    !taken.size || cells.near([x - 1, y - 1, u + 1, v + 1]).every(({ box }) => !taken.has(box));
+  // Index only accepted cells. One extra micrometre includes edge and corner
+  // contacts under the tree's strict overlap test.
+  const taken = new BoxTree<{ box: Rect }>();
+  const apart = ([x, y, u, v]: Rect): boolean => !taken.intersects([x - 1, y - 1, u + 1, v + 1]);
   const cutCell = (v: { id: string; r: Rect }): void => {
     if (!rectOverlaps(v.r, outer)) return;
     const corners = rectPolygon(v.r).outer;
     if (holeInside(corners, outer) && apart(v.r)) {
       holes.push(corners);
-      taken.add(v.r);
+      taken.add({ box: v.r });
     } else {
       ledger.push({
         kind: "void",
@@ -1263,7 +1260,7 @@ function voidPieces(
       // Only mark them after checking the whole group: its own cells touch one another.
       if (holeInside(ring, outer) && group.every((v) => apart(v.r))) {
         holes.push(ring);
-        for (const v of group) taken.add(v.r);
+        for (const v of group) taken.add({ box: v.r });
         continue;
       }
     }

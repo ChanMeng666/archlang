@@ -1,7 +1,10 @@
 /** Physical clearances in the finished mesh (RM9.782). All expected dimensions are in mm. */
-import { expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { expect, it, vi } from "vitest";
 import { checkShells, signedVolume } from "../src/check/verify.js";
 import { adaptPlan, buildMesh, type Shell } from "../src/index.js";
+import { BoxTree, type Box } from "../src/mesh/box-tree.js";
+import { lessVoids } from "../src/mesh/slab.js";
 import { inside } from "./probe.js";
 
 function built(source: string) {
@@ -130,6 +133,16 @@ it("shares one sill and lintel between paired windows at all four corners", () =
         expect([count(400), count(1400), count(2400)]).toEqual([1, 0, 1]);
       }
       expect(ledger.filter((a) => a.field === "shells_dropped")).toEqual([]);
+      const covered = (id: string, part: string, dx: number, dz: number) =>
+        shells("window", id, part).some((s) =>
+          inside(s, [(x + (x ? -dx : dx)) * 1000, 1990000, (z + (z ? -dz : dz)) * 1000]),
+        );
+      expect(covered("b", "frame", 0, 50)).toBe(true);
+      expect(covered("a", "reveal", 0, 50)).toBe(false);
+      for (const depth of [31, 50, 99]) {
+        expect(covered("a", "reveal", depth + 1, depth)).toBe(true);
+        expect(covered("a", "reveal", depth - 1, depth)).toBe(false);
+      }
       for (const id of ["a", "b"]) {
         expect(heights(shells("window", id, "glass"))).toEqual([850, 2000]);
         // Two rails and only the free jamb. No post where the panes meet.
@@ -212,4 +225,179 @@ it("records the TV and mirror undersides from the finish at local grade", () => 
       expect(ledger.filter((a) => a.field === field).map((a) => a.value)).toEqual([underside]);
     }
   }
+});
+
+it("meets the other reveal, sill and board on the mitre in the transformed corner-window fixture", () => {
+  const file = new URL("../../../test/fixtures/corner-window/corner-window.arch", import.meta.url);
+  const { shells, ledger } = built(readFileSync(file, "utf8"));
+  for (const [a, b, x, z, sign, sill, head] of [
+    ["nw", "wn", 0, 0, 1, 900, 2100],
+    ["ne", "en", 9000, 0, -1, 300, 2400],
+    ["w.e", "w.n", 15000, -3000, -1, 900, 2100],
+  ] as const) {
+    for (const [part, y, depth] of [
+      ["board", sill + 10, 50],
+      ["sill", sill + 10, -50],
+      ["reveal", head - 10, 50],
+    ] as const) {
+      // Inwards from either corner the seam is dx = dz, even on the rotated 300 mm walls.
+      const at = (dx: number) =>
+        [a, b].map((id) =>
+          shells("window", id, part).some((s) => inside(s, [(x + sign * dx) * 1000, y * 1000, (z + depth) * 1000])),
+        );
+      expect(at(depth + 1)).toEqual([true, false]);
+      expect(at(depth - 1)).toEqual([false, true]);
+    }
+  }
+  expect(ledger.filter((a) => a.rule === "window-sill-omitted" || a.rule === "window-board-omitted")).toEqual([]);
+});
+
+it("indexes only cells that made a hole", () => {
+  const cells = Array.from({ length: 128 }, (_, i) => ({
+    id: String(i),
+    source: { kind: "void", id: String(i) },
+    at: [2000, 2000] as [number, number],
+    size: { w: 1000, h: 1000 },
+  }));
+  const add = vi.spyOn(BoxTree.prototype, "add");
+  const queries = vi.spyOn(BoxTree.prototype, "intersects");
+  try {
+    const surface = lessVoids(
+      [
+        [0, 0],
+        [10000, 0],
+        [10000, 5000],
+        [5000, 10000],
+        [0, 10000],
+      ],
+      cells,
+      "slab",
+      [],
+    );
+    expect(surface[0]?.holes).toHaveLength(1);
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(queries).toHaveBeenCalledTimes(cells.length);
+  } finally {
+    queries.mockRestore();
+    add.mockRestore();
+  }
+});
+
+it("stops an indexed overlap query at the first hit without collecting the rest", () => {
+  const tree = new BoxTree<{ box: Box }>();
+  let reads = 0;
+  const box: Box = [0, 0, 100, 100];
+  for (let i = 0; i < 128; i++)
+    tree.add({
+      get box() {
+        reads++;
+        return box;
+      },
+    });
+  expect(tree.intersects([100, 0, 110, 100])).toBe(false);
+  reads = 0;
+  expect(tree.intersects(box)).toBe(true);
+  expect(reads).toBe(1);
+  tree.add({ box: [200, 0, 300, 100] });
+  expect(tree.intersects([205, 5, 210, 10])).toBe(true);
+  expect(tree.near(box)).toHaveLength(128);
+});
+
+it("places an unassigned bed on the finish under its centre and leaves one outside alone", () => {
+  const { shells, ledger } = built(`plan "Beds" {
+    wall id=w exterior thickness 200 { (0,0) (9000,0) }
+    room id=a at (0,0) size 3000x4000
+    room id=b at (2999,0) size 3000x4000
+    furniture id=f bed at (4000,1000) size 1000x2000
+    furniture id=g bed at (7000,1000) size 1000x2000
+  }`);
+  expect([heights(shells("furniture", "f"))[0], heights(shells("furniture", "g"))[0]]).toEqual([5.5, 5]);
+  expect(ledger.filter((a) => a.rule === "furniture-on-ground")).toEqual([]);
+});
+
+it("uses the highest covering finish unless a room is named and respects the notch", () => {
+  const { shells } = built(`plan "Notch" {
+    wall id=w exterior thickness 200 { (0,0) (9000,0) }
+    room id=a at (0,0) size 4000x6000
+    room id=b polygon (2000,0) (7000,0) (7000,3000) (5000,3000) (5000,6000) (2000,6000)
+    furniture id=f bed at (2500,500) size 1000x2000
+    furniture id=g bed at (2500,3500) size 1000x2000 in a
+    furniture id=h bed at (5500,3500) size 1000x2000
+  }`);
+  expect(["f", "g", "h"].map((id) => heights(shells("furniture", id))[0])).toEqual([5.5, 5, 5]);
+});
+
+it("reports each underside above the slope at its centre while keeping all three pieces on the wall", () => {
+  const { shells, ledger } = built(`plan "Slope" {
+    site { terrain {
+      tri (-1000,5000,-700) (7000,5000,100) (7000,7000,100)
+      tri (-1000,5000,-700) (7000,7000,100) (-1000,7000,-700)
+    } }
+    room id=r at (0,0) size 6000x4000
+    wall id=b exterior thickness 150 { (0,6000) (6000,6000) }
+    furniture id=t tv against wall b offset 5000 side left size 1200x100
+    furniture id=m mirror against wall b offset 3000 side left size 600x50
+    furniture id=n mirror against wall b offset 1000 side left size 600x50
+  }`);
+  // The wall starts at -600, but the grade at x is x/10 - 600. Each finish adds 5 mm.
+  for (const [id, bottom, top, grade] of [
+    ["t", 430, 1105, -100],
+    ["m", 505, 1305, -300],
+    ["n", 505, 1305, -500],
+  ] as const) {
+    expect(heights(shells("furniture", id))).toEqual([bottom, top]);
+    const field = id === "t" ? "mount_mm" : "mount_mm(mirror)";
+    expect(ledger.filter((a) => a.id === id && a.field === field).map((a) => a.value)).toEqual([bottom - grade - 5]);
+  }
+  expect(ledger.filter((a) => a.field === "mount_mm(mirror)")).toHaveLength(2);
+});
+
+it("keeps a closed reveal even when the free jamb reaches the mitre", () => {
+  const { shells } = built(`plan "Short return" {
+    room id=r at (0,0) size 6000x4000
+    walls from rooms exterior 200 partition 100
+    window id=a on r.top at corner r.right width 201 sill 850 head 2000
+    window id=b on r.right at corner r.top width 1400 sill 850 head 2000
+  }`);
+  // At depth 95 the return spans x = 5899..5905. Its jamb has only 6 of its usual 15 mm.
+  const reveal = shells("window", "a", "reveal");
+  expect(reveal).toHaveLength(2);
+  for (const y of [1500, 1990]) {
+    const at = (x: number) => reveal.filter((s) => inside(s, [x * 1000, y * 1000, 95000])).length;
+    expect([at(5904), at(5906)]).toEqual([1, 0]);
+  }
+  for (const id of ["a", "b"]) {
+    expect(shells("window", id, "board")).toHaveLength(1);
+    expect(shells("window", id, "sill")).toHaveLength(1);
+  }
+});
+
+it("retains every batch while growing the cell index", () => {
+  const tree = new BoxTree<{ box: Box; i: number }>();
+  const all: Array<{ box: Box; i: number }> = [];
+  for (let i = 0; i < 257; i++) {
+    const x = (i * 47) % 257;
+    const item = { box: [3 * x, 0, 3 * x + 2, 10] as Box, i };
+    all.push(item);
+    tree.add(item);
+    const left = (i * 13) % 771;
+    const q: Box = [left, 1, left + 7, 8];
+    const hits = all.filter(({ box }) => box[0] < left + 7 && box[2] > left);
+    expect(tree.intersects(q)).toEqual(hits.length > 0);
+    expect(tree.near(q).map((v) => v.i)).toEqual(hits.map((v) => v.i));
+  }
+});
+
+it("selects the highest of multiple raised finishes and excludes the centre of a well", () => {
+  const { shells } = built(`plan "Overlap" {
+    wall id=w exterior thickness 200 { (0,0) (12000,0) }
+    room id=a at (0,0) size 4500x5000
+    room id=b at (2000,0) size 4500x5000
+    room id=c at (3000,0) size 6500x5000
+    void id=v at (7000,1000) size 1800x3000
+    furniture id=f bed at (3500,1000) size 1000x2000
+    furniture id=g bed at (7400,1500) size 1000x2000
+  }`);
+  expect(heights(shells("floor", "c"))).toEqual([1, 6]);
+  expect(["f", "g"].map((id) => heights(shells("furniture", id))[0])).toEqual([6, 5]);
 });
