@@ -1,10 +1,10 @@
 /**
- * First-visit tip pointing at draggable numbers (card RM9.238): the half of RM9.232 that never
- * shipped. The built-in plan has no top-level `let`, so the knobs panel is empty on a plain visit;
- * this quiet chip (not the stage `#status` notice) says so once and offers Resizable Flat, whose
- * three knobs are the interactive handle. Spent in localStorage; a shared link, a saved draft, or
- * `&edit` never shows it. Mounted from main.ts on a dynamic import (plain visits never call
- * `start()` until the first compile). No compiler.
+ * First-visit knobs tip (RM9.238). Use only theme colour tokens for the tip.
+ * It is separate from the stage's `#status` notice. Keep its styles inline in
+ * index.html to stay off compilerPath. chrome.css hides it before paint on repeat visits.
+ * The built-in plan has no top-level `let`. Try opens Resizable Flat with three knobs.
+ * Shared links, saved drafts and edit mode skip the tip. main.ts loads this module
+ * independently of the first compile so Try and Dismiss work on a plain visit.
  */
 import { KEYS, readStr, writeStr } from "./storage.js";
 
