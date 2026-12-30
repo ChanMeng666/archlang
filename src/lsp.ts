@@ -998,8 +998,7 @@ export function completion(
   const block = a && scope?.nested ? nodeAt(a.plan, scope.open.start) : undefined;
   const nested = block && (block.component || block.path.some((s) => statementBodies(s).length > 0));
   for (const kw of Object.keys(SETTING_KW)) {
-    if ((kw === "height" || kw === "level") && nested) continue;
-    if (kw === "strip" && scope?.nested) continue;
+    if ((kw === "height" || kw === "level" || kw === "strip") && nested) continue;
     items.push({ label: kw, kind: "keyword", doc: SETTING_KW[kw] });
   }
   for (const kw of Object.keys(CONTROL_KW)) items.push({ label: kw, kind: "keyword", doc: CONTROL_KW[kw] });
