@@ -9,11 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A screen reader could give two drawings on one page the same name when one prefix, such as
+  `L1-a`, matched the prefix for level 1 of a combined drawing with prefix `a`.
+  With `--accessible --combine-levels`, storey IDs now include the drawing prefix. The default
+  `L1-poche` becomes `L1.arch.poche`. If your styles or scripts use these IDs, look them up
+  with `getElementById` or use `CSS.escape` on the ID when building a CSS selector because
+  the dots have special meaning in CSS. With `--accessible --annotate`, each room button
+  also reads the clear dimensions printed by `dims auto rooms clear`.
+- In plans with imports, `preview --review` now groups warning numbers by the order each file first
+  contributes an element to the floor. Adding blank lines in one file no longer moves its warnings
+  past those of another file. The sheet shows close-ups of the first 24 flagged openings and pieces
+  of furniture, so the new order can change which ones appear.
+- In the playground, completing a room name after `against` or `on` keeps the chosen side, such as
+  `.top`. Choosing a wall or replacing a dotted name in a label expression removes the old side.
 - `score --taste` may give a lower score when a window looks into a corridor or another indoor
   room. It no longer counts that window as a side the home faces. A window onto a courtyard
   still counts if you leave a gap between rooms for the courtyard. If you draw it as a room,
   omit `uses` and end its name with a recognised English word such as `Courtyard`, `Terrace`
   or `Balcony` for it to count as open air.
+
+### Internal
+
+- `check:quick` checks the public reader table on edits to `src/index.ts`
+  and names walkability and dimension regression tests left to CI on its last line.
+- Nightly tests run in parallel shards with combined Windows and Node 22 reports.
+- The offline candidate comparison records failed attempts and resumes with the remaining budget.
+- An [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
 
 ## [1.84.1] - 2026-12-30
 
