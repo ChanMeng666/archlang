@@ -125,6 +125,7 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   // A furniture word that is close to a catalogued kind (RM1.4, U.3).
   W_UNKNOWN_FURNITURE: "fixtures",
   // The sheet: style, fonts, labels, dimensions, scale, accessibility metadata.
+  W_DXF_XDATA_TRUNCATED: "drafting",
   W_CJK_FONT_MISSING: "drafting",
   W_GLYPH_UNSUPPORTED: "drafting",
   W_DUP_ACC_METADATA: "drafting",

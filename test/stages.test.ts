@@ -157,6 +157,7 @@ describe("the stage ladder and the per-rule table", () => {
       W_OPENING_OFF_WALL: "openings",
       W_SWING_ROOM_NOT_ADJACENT: "openings",
       W_UNKNOWN_FURNITURE: "fixtures",
+      W_DXF_XDATA_TRUNCATED: "drafting",
       W_CJK_FONT_MISSING: "drafting",
       W_GLYPH_UNSUPPORTED: "drafting",
       W_DUP_ACC_METADATA: "drafting",

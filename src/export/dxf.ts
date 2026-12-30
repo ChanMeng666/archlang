@@ -64,6 +64,8 @@
  */
 
 import type { Point } from "../ast.js";
+import type { Diagnostic } from "../diagnostics.js";
+import { diag } from "../diag.js";
 import type { LineType, LineWeight, PathLoop, CadTurn, Scene, SceneNode, ScenePart, SceneWall } from "../scene.js";
 import { AREA_BASIS_NOTE, DIM_TICK, doorLeafPen, layerOf, weightWidth } from "../scene.js";
 import { sizesAtScale } from "../sheet.js";
@@ -262,7 +264,7 @@ class DxfBuilder {
 
   /** Centreline loop in model space. A bulge belongs to the outgoing edge.
    * Reflecting y reverses the sweep. A whole circle needs two semicircles. */
-  roomArea(room: RRoom): void {
+  roomArea(room: RRoom, lost: { ids: number; labels: number }): void {
     this.begin("LWPOLYLINE", "A-AREA");
     this.pair(100, "AcDbPolyline");
     this.pair(90, room.circle ? 2 : roomCurveCount(room));
@@ -281,15 +283,35 @@ class DxfBuilder {
         if (e.t === "line") vertex(e.a);
         else vertex(e.arc.a, -Math.tan(e.arc.sweep / 4));
     }
-    // XDATA string tags hold at most 255 bytes. Concatenate before parsing the
-    // JSON pair. Encode each literal backslash as a JSON unicode escape too,
-    // so a CAD reader cannot interpret a label's literal \U+XXXX as DXF text.
+    // One 16 KiB allowance for the whole entity. Reserve 16 bytes for the
+    // ARCHLANG application record and 8 per string for type, length, code
+    // page and terminator. 64 records of up to 250 ASCII bytes suffice.
+    const chunk = 250;
+    let left = 16_384 - 16 - 64 * 8 - '["",""]'.length;
+    // Keep the id first. Stop before splitting a scalar or its JSON escape.
+    // Escape a literal backslash too so CAD cannot interpret a literal \U+XXXX.
+    const take = (value: string, field: "ids" | "labels"): string => {
+      let encoded = "";
+      for (const c of value) {
+        chargeSteps(1);
+        const part = JSON.stringify(c)
+          .slice(1, -1)
+          .replace(/\\\\|[^ -~]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
+        if (part.length > left) {
+          lost[field]++;
+          break;
+        }
+        left -= part.length;
+        encoded += part;
+      }
+      return encoded;
+    };
+    const data = `["${take(room.id, "ids")}","${take(room.label ?? "", "labels")}"]`;
     this.pair(1001, "ARCHLANG");
-    const data = JSON.stringify([room.id, room.label ?? ""]).replace(
-      /\\\\|[^ -~]/g,
-      (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`,
-    );
-    for (let i = 0; i < data.length; i += 250) this.pair(1000, data.slice(i, i + 250));
+    for (let i = 0; i < data.length; i += chunk) {
+      chargeSteps(1);
+      this.pair(1000, data.slice(i, i + chunk));
+    }
   }
 
   /** A point as a pair of group codes, `code` and `code + 10`. */
@@ -1816,7 +1838,8 @@ function writeAreaNote(out: DxfBuilder, scene: Scene, note: string): Box {
 /**
  * Render a {@link Scene} as an ASCII DXF document string.
  * Set `roomAreas` to add one closed centreline polyline per room on A-AREA.
- * ARCHLANG XDATA holds the JSON pair [id, label]. Export the original Scene
+ * ARCHLANG XDATA holds the JSON pair [id, label]. Pass onDiagnostic to
+ * hear which fields were shortened to fit 16 KiB. Export the original Scene
  * from compile or toScene, or recompile the source to recover the room shapes.
  * They are keyed by Scene identity. A spread, structured clone or JSON copy
  * loses them and the non-enumerable parts that make dimensions editable.
@@ -1831,7 +1854,14 @@ function writeAreaNote(out: DxfBuilder, scene: Scene, note: string): Box {
  * such a wall stays on the layer it always had and the file is the unannotated plan's but for a
  * legend row. The layer carries the author's annotation, not a structural check of the wall.
  */
-export function toDxf(scene: Scene, options: { roomAreas?: boolean; loadBearingLayer?: boolean } = {}): string {
+export function toDxf(
+  scene: Scene,
+  options: {
+    roomAreas?: boolean;
+    loadBearingLayer?: boolean;
+    onDiagnostic?: (d: Diagnostic) => void;
+  } = {},
+): string {
   const b = new DxfBuilder(new Set<string>(), undefined, scene.sizes.hatchGap);
   const refiled = wallRefiling(scene, options.loadBearingLayer === true);
   const blocks = new BlockTable();
@@ -1898,12 +1928,13 @@ export function toDxf(scene: Scene, options: { roomAreas?: boolean; loadBearingL
   const areas = options.roomAreas && areaRooms(scene);
   let areaApp: string | undefined;
   if (areas) {
+    const lost = { ids: 0, labels: 0 };
     const measured = withStepMeter(0, () => {
       chargeSteps(areas.length);
       const loops = new DxfBuilder(new Set(), undefined, scene.sizes.hatchGap);
       for (const room of areas) {
         chargeSteps(roomCurveCount(room) + 1);
-        loops.roomArea(room);
+        loops.roomArea(room, lost);
       }
       return loops.toString();
     });
@@ -1911,6 +1942,22 @@ export function toDxf(scene: Scene, options: { roomAreas?: boolean; loadBearingL
       drawnLast += placeEntities(measured.value, ids.modelRecord, h);
       layers.push({ layer: { name: "A-AREA", color: 8, pen: "thin" }, handle: h.next() });
       areaApp = h.next();
+      if (lost.ids || lost.labels)
+        options.onDiagnostic?.(
+          diag(
+            "W_DXF_XDATA_TRUNCATED",
+            `DXF A-AREA shortened room metadata to fit 16 KiB per entity. Truncated ids: ${lost.ids}, labels: ${lost.labels}.`,
+            undefined,
+            { hints: ["Shorten the room ids or labels, or read their full text with describe."] },
+          ),
+        );
+    } else {
+      options.onDiagnostic?.(
+        diag(
+          "W_DXF_XDATA_TRUNCATED",
+          "DXF omitted the entire A-AREA layer and its room metadata because it exceeded the export work limit.",
+        ),
+      );
     }
   }
   // Each opt-in layer's entities and then its layer row, after all of that.

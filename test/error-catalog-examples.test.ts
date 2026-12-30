@@ -50,6 +50,7 @@ import {
   lint,
   makeVirtualWorld,
   planFromJson,
+  toDxf,
   validateIntent,
 } from "../src/index.js";
 
@@ -206,8 +207,13 @@ function codesRaisedBy(example: string): string[] {
   const profile = /# lint --profile ([a-z-]+)/.exec(example)?.[1];
   const headroom = /# compile --overlay headroom\b/.test(example);
   try {
+    const result = compile(src, { noCache: true, world: WORLD });
+    const rendered: string[] = [];
+    if (result.scene && example.includes("# compile -f dxf"))
+      toDxf(result.scene, { roomAreas: true, onDiagnostic: (d) => rendered.push(d.code ?? "<uncoded>") });
     return [
-      ...compile(src, { noCache: true, world: WORLD }).diagnostics.map((d) => d.code ?? "<uncoded>"),
+      ...rendered,
+      ...result.diagnostics.map((d) => d.code ?? "<uncoded>"),
       ...lint(src, { world: WORLD }).map((d) => d.code ?? "<uncoded>"),
       ...(profile ? lint(src, { profile }).map((d) => d.code ?? "<uncoded>") : []),
       ...(headroom

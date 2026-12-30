@@ -6350,7 +6350,11 @@ for you.
 room on the non-plotting layer `A-AREA`. Measure this layer alone for centreline areas. The
 drawing keeps its separate `A-FLOR` lines. Curves use DXF bulges. Join the group 1000 strings
 in each entity's `ARCHLANG` XDATA in order and parse the JSON pair `[id, label]`. An unnamed
-room has an empty label. Library callers can opt in on the original scene from `compile` or
+room has an empty label. The 16 KiB limit includes the application and string records.
+Long values are shortened at a character boundary, keeping the id first. The CLI and
+Playground report how many ids and labels were shortened. Pass `onDiagnostic` to
+`toDxf` to receive the same warning (`W_DXF_XDATA_TRUNCATED`). Use `describe` for full values.
+Library callers can opt in on the original scene from `compile` or
 `toScene`. The one-argument call keeps the original drawing, and copied or deserialized scenes
 lack the room geometry. A measurement that exceeds the work limit omits the area layer.
 

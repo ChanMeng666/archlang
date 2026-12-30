@@ -639,7 +639,8 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
         const scene = getScene();
         if (!scene) return;
         const { toDxf } = await preparing("DXF", loadActionsCore);
-        saveBlob(new Blob([toDxf(scene, { roomAreas: true })], { type: "application/dxf" }), "dxf", level);
+        const dxf = toDxf(scene, { roomAreas: true, onDiagnostic: (d) => flash(d.message) });
+        saveBlob(new Blob([dxf], { type: "application/dxf" }), "dxf", level);
       } else if (format === "txt") {
         // The zero-dep ASCII plan — the same bytes `arch compile -f txt` emits.
         const scene = getScene();

@@ -784,7 +784,7 @@ whose input shows `-` also reads stdin. This CLI is the primary agent interface;
 ## 4. Diagnostic catalog
 
 Look up a diagnostic code and its fix with the `explain` tool.
-**198 errors** (abort rendering) · **144 warnings** (advisory; `validate` with `strict:true` fails on them too).
+**198 errors** (abort rendering) · **145 warnings** (advisory; `validate` with `strict:true` fails on them too).
 
 ### Errors
 
@@ -1021,6 +1021,7 @@ Look up a diagnostic code and its fix with the `explain` tool.
 - `W_DOOR_ONTO_VOID` — A door or cased opening leads straight onto a void in the same floor. **Fix:** Move the door or opening to where there is floor on both sides of the wall, or draw the `void` so that it leaves a landing in front of it. To look into the space below without walking there, draw a `window`. There is no machine-applicable fix: which of the two is misplaced is the author's to say.
 - `W_DRAWING_OVERFLOW` — The whole drawing does not fit the declared paper, though the building, if the plan has one, does. **Fix:** Move up a paper size or pick a coarser scale — both also shrink the building, so check the drawing still reads — or draw less beyond the building. There is deliberately NO machine fix: every remedy rewrites a decision the author made, and unlike a building overflow there is no defensible default, since re-scaling shrinks a building that was already sized correctly for the sheet (ADR 0005).
 - `W_DUP_ACC_METADATA` — Duplicate `accTitle`/`accDescr`. **Fix:** Keep a single `accTitle` and a single `accDescr`; delete the extra line(s).
+- `W_DXF_XDATA_TRUNCATED` — DXF shortened room metadata or omitted the room outlines. **Fix:** Shorten the room ids or labels, or use `archlang describe` for the full names.
 - `W_EMPTY_PLAN` — Empty plan. **Fix:** Add at least one element (wall, room, …).
 - `W_ENTRANCE_INTO_PRIVATE` — The way in from outside opens into a bedroom, bathroom or WC. **Fix:** Move the front door onto a hall, living space or kitchen with enough exterior wall for a 1000 mm door and its nibs (the hints name each such room, measured on centrelines, with the depth the private room is then at), or put an entrance hall or lobby at least 1200 mm clear (GB 50096-2011 5.7.1, as advice) between the door and the room. There is no machine fix: a door is a geometric decision (ADR 0005).
 - `W_EXIT_APPROACH_BLOCKED` — Furniture stands in the clear floor inside an exterior exit. **Fix:** Move the piece further from the wall than the depth the warning quotes, or slide it along the wall clear of the doorway's span, or move the door. There is no machine-applicable fix: which one moves is the author's choice, and `repair` does not move a piece for it.
