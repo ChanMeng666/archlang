@@ -47,6 +47,10 @@ if a missing package will make the export fail. As before, copy the font directo
 - In the playground, completing a room name after `against` or `on` keeps the chosen side, such as
   `.top`. Choosing a wall or replacing a dotted name in a label expression removes the old side.
 
+### Changed
+
+- In the repository only: nightly tests run in parallel shards with combined Windows and Node 22 reports.
+
 ## [1.84.0] - 2026-12-30
 
 **When upgrading** — Plain `archlang fix` can now turn a bathroom fixture
