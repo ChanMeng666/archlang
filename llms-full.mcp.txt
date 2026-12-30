@@ -740,7 +740,7 @@ whose input shows `-` also reads stdin. This CLI is the primary agent interface;
   - example: `archlang diff old.arch new.arch` — what moved, resized, was re-hosted, appeared or vanished between two versions, and how many rooms, openings, furniture and walls did not change
 
 **`archlang suggest`** — advisory door/window statements for unreachable or windowless rooms
-  - input: <file.arch|-> → output: suggestions (JSON or a summary); exits 0 on a plan that does not parse or resolve. On such a plan --json returns `{ ok: false, suggestions: [], diagnostics, error_kind }` with source errors
+  - input: <file.arch|-> → output: suggestions (JSON or a summary). If the search stops at its step budget, --json includes `incomplete: true` and any completed suggestions. Exits 0 on a plan that does not parse or resolve. On such a plan --json returns `{ ok: false, suggestions: [], diagnostics, error_kind }` with source errors
   - flags: `--import-root <dir>` read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read · `--json` structured result on stdout, messages on stderr · `--quiet|-q` suppress human messages on stderr
   - example: `archlang suggest plan.arch --json` — ready-to-paste door/window statements for unreachable rooms, no entrance, or a windowless bedroom
 

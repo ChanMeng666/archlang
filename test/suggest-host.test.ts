@@ -420,6 +420,12 @@ it("shows the interrupted search in CLI JSON", { timeout: 30_000 }, async () => 
   expect(res.status).toBe(0);
   expect(JSON.parse(res.stdout)).toEqual({ ok: true, suggestions: [], incomplete: true });
 });
+it("documents interrupted JSON searches in the CLI manifest", async () => {
+  const res = await runArch(["manifest", "--json"]);
+  expect(res.status).toBe(0);
+  const commands: Array<{ name: string; output: string }> = JSON.parse(res.stdout).commands;
+  expect(commands.find((c) => c.name === "suggest")?.output).toContain("incomplete: true");
+});
 it("shows the interrupted search in MCP", { timeout: 30_000 }, async () => {
   const client = await connect();
   try {
@@ -534,6 +540,8 @@ it("pays for lower footprints before probing each possible roof door", { timeout
     const src = plan(n);
     const resolved = resolvePlan(src);
     expect(resolved.levels).toHaveLength(2);
-    expect(suggestResolved(src, resolved)).toEqual(n === 2 ? { suggestions: [] } : { suggestions: [], incomplete: true });
+    expect(suggestResolved(src, resolved)).toEqual(
+      n === 2 ? { suggestions: [] } : { suggestions: [], incomplete: true },
+    );
   }
 });
