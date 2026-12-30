@@ -251,6 +251,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Without it the plugins leave layout to the page.
 - The optional `<arch-plan>` credit follows the page text colour. The embed guide now
   shows inline source that stays readable without JavaScript.
+- Doors crossing a curved-to-straight wall joint now swing from the cut jambs.
+  DXF keeps circulation paths dashed and reports truncated room metadata.
+  PDF skips zero-width strokes and warns when it reduces a sheet's scale to keep
+  both sides within 14,400 points.
 
 ## [1.83.0] - 2026-12-28
 

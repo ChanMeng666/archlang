@@ -9,6 +9,10 @@
  * wall curves. `./joinery.ts` then intersects bands with each other to remove the lines
  * that fall inside a neighbouring wall.
  *
+ * For a door crossing a joint, the step meter charges FOLLOW_WORK before each
+ * segment visit in pastEnd, up to MAX_SEGMENTS_ACROSS in each direction.
+ * Drawing the cut itself uses the drawing meter.
+ *
  * ## The edge vocabulary
  *
  * An {@link EdgeLoop} is a closed sequence of {@link Edge}s — a straight `line` or a
