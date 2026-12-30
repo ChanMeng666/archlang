@@ -17,6 +17,7 @@
  * `docs/agents/workspace-seams.md` back and compares it to ALLOW row by row.
  */
 import {
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -33,7 +34,11 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { MODULE_CAP_BYTES as MODULE_CAP_3D, makeNodeWorld as world3d } from "../packages/archlang-3d/src/world.js";
+import {
+  MODULE_CAP_BYTES as MODULE_CAP_3D,
+  makeNodeWorld as world3d,
+  worldForInput,
+} from "../packages/archlang-3d/src/world.js";
 import { makeNodeWorld as coreWorld } from "../src/cli/io.js";
 import { MODULE_CAP_BYTES } from "../src/input-limit.js";
 import type { World } from "../src/index.js";
@@ -440,6 +445,37 @@ describe("every makeNodeWorld is rooted, and the two agree", () => {
       expect(got.map((g) => [g.from, g.root, g.spec, g.core])).toEqual(
         rows.map((r) => [r.from, r.root, r.spec, r.want]),
       );
+      // File inputs must identify the entry even when an import spells it differently.
+      // BOX2.ARCH has the same bytes but is a separate file. Aliases must obey the read policy.
+      const input = join(lib, "box.arch");
+      linkSync(input, join(lib, "alias.arch"));
+      linkSync(input, join(lib, "alias.txt"));
+      linkSync(input, join(root, "outside.arch"));
+      const aliases: [string, boolean, string][] = [
+        ["box.arch", true, "text"],
+        ["../lib/box.arch", true, "text"],
+        ["alias.arch", true, "text"],
+        ["BOX2.ARCH", false, "text"],
+        ["alias.txt", false, "E_IMPORT_NOT_ARCH"],
+        ["../outside.arch", false, "E_IMPORT_OUTSIDE_ROOT"],
+        ["missing.arch", false, "E_IMPORT_NOT_FOUND"],
+      ];
+      if (linked) aliases.push(["escape/root/lib/box.arch", true, "text"]);
+      for (const w of [coreWorld(lib), worldForInput("-")]) {
+        expect(w.entry).toBeUndefined();
+        expect(w.isEntry).toBeUndefined();
+      }
+      for (const w of [coreWorld({ dir: lib, entry: "box.arch" }), worldForInput(input)]) {
+        expect(w.entry).toBe("box.arch");
+        expect(aliases.map(([spec]) => [spec, w.isEntry?.(spec), outcome(w, spec)])).toEqual(aliases);
+      }
+      // A prospective output already has a path, but no file identity to compare yet.
+      for (const w of [coreWorld({ dir: lib, entry: "new.arch" }), worldForInput(join(lib, "new.arch"))]) {
+        expect(outcome(w, "new.arch")).toBe("E_IMPORT_NOT_FOUND");
+        expect(w.isEntry?.("new.arch")).toBe(true);
+        expect(w.isEntry?.("../lib/new.arch")).toBe(true);
+        expect(w.isEntry?.("missing.arch")).toBe(false);
+      }
       // One row per refusal code, read from each World's source (the core's: its makeNodeWorld only).
       const io = readFileSync(join(ROOT, CORE_WORLD), "utf8");
       const at = io.indexOf("export function makeNodeWorld");
