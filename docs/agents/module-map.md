@@ -457,6 +457,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `fix-producers.ts` | Fix producers — the functions that attach {@link FixSuggestion}s to specific diagnostics at their raise site (T2c). | none |
 | `fixable-codes.ts` | The codes `fix` can resolve: a table of the fix producers, held to their source by a test. One row per producer names the codes it attaches a span edit to, the applicability its edit can carry and the stage that raises it (card AF8, after… | none |
 | `fixture-backing.ts` | Which edges of a piece a wall backs, for `lint()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
+| `fixture-dimensions.ts` | The worktop (mm) a cook lands a pan on beside a cooking surface: 12 in (305 mm), the lesser of the two landing figures of the NKBA Kitchen Planning Guidelines, guideline 17 (12 in one side, 15 in the other). Single source of truth: the… | none |
 | `fixture-layers.ts` | The furniture a walk goes round. Apart because the playground takes whole files (`src/compile-path.ts`), and only a drawing with an overlay reads this. | none |
 | `fixture-orientation.ts` | Which way does a fixture face, and which of a rectangle's edges have a wall behind them. | none |
 | `fixture-schedule.ts` | The per-storey FIXTURE SCHEDULE. Read the three furniture facts that describe() reports, before drawing or measuring the sheet. No spatial search or clearance measurements. The step meter charges both scans, the expanded key lengths and… | charges the step meter |
@@ -589,7 +590,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `statement-print-placed.ts` | The statement printers `compile()` itself needs: an opening's and a dimension's, which its fixes write (`src/fix-producers.ts`, `src/elements/dim.ts`), a `keep`'s, and an attached opening's position, which its messages quote. They left… | none |
 | `statement-print.ts` | Text printers for the LEAF (non-block) statement kinds — the element statements and the `set …` settings line. This is the one place `format.ts`'s pretty-printer, an element's own `resolve()` (a lint fix's replacement text) and Plan… | none |
 | `steps-height.ts` | The height of an `outdoor` surface's `steps` (card RM9.432): `describe()` reports it and `W_STAIR_RISER_TOO_HIGH` judges it, both from here. A surface is taken at its storey's floor, unless the foot of another flight reaches it ({@link… | none |
-| `suggest.ts` | `suggestTopology(source)` — topology repair suggestions as DATA, never applied. | none |
+| `suggest.ts` | `suggestTopology(source)` — topology repair suggestions as DATA, never applied. | charges the step meter |
 | `symbolic-facing.ts` | The facings an intent states by words that depend on the site. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `terrain-above.ts` | How far the ground stands above a level, as `describe()` prints it (`./terrain.ts` reads the ground). Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no drawing reads this. | none |
 | `terrain-diagnostics.ts` | Storey datum advice and the diagnostic filter shared by compile and analysis. These apply even without a survey. The triangle checks and ground readings load with the site reader in the playground (RM9.662). The step meter pays for the… | charges the step meter |
@@ -629,6 +630,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `coordinates.ts` | Shared point and rectangle constructions in model coordinates. | none |
 | `d4-letters.ts` | The square's symmetries on sides and compass letters. Apart because the playground takes whole files (`src/compile-path.ts`), and only `describe()` and lint read this. | none |
 | `d4-ops.ts` | The operations of the square's symmetry group that only lint and the symmetry fact use. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `d4.ts` | The dihedral group D4 — the eight symmetries of a square: four quarter-turns and four axis reflections — with ONE encoding and ONE normal form. | none |
@@ -692,6 +694,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `placement-written.ts` | `describe --facts provenance` (card AF17, ruling RM-D62): per element, how its position was written. Opt-in; a summary that does not ask for it is unchanged by a byte. | none |
 | `quantities.ts` | `describe --facts quantities` and `arch takeoff`: the geometric quantities of one storey, as an estimator reads them. Geometry only, never a claim: every figure is a length, an area or a count measured from the shapes, and its convention… | none |
 | `reach-from.ts` | Which rooms a walk reaches over the access graph. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no drawing reads this. | none |
+| `region-boundary.ts` | Probe allowances for shared and unassigned floor, wall faces and courts. | none |
 | `ring-charge.ts` | The charge for ring reads, apart from the slab reads it is made for (`src/analyze/charged-slabs.ts`): the open runs of a demolished wall charge by it on every compile, which reads no slab. Pure; charges the step meter. | charges the step meter |
 | `roof-valleys.ts` | Where a wing's roof meets the main roof of the same storey (card RM9.314; the design is § 5 of `docs/plans/product-roadmap/design/rm9.78-combined-roofs.md`): two valley lines, each the line in which two DECLARED planes have the same… | none |
 | `room-bottlenecks.ts` | The narrowest place on the way across each room, for `lint()`. Apart because the playground's compiler and describe chunks take whole files (`src/compile-path.ts`, `src/describe-path.ts`), and neither reads this. | none |
@@ -924,6 +927,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `fixture-drawing.ts` | Drawing facts in legend order. Generated by scripts/gen-grammars.ts. | none |
 | `fixture-names.ts` | Canonical fixture names for the error catalogue. Generated by scripts/gen-grammars.ts. | none |
 | `lexical-rules.ts` | The lexical fragments the generated grammars are written from (`scripts/gen-grammars.ts`, `scripts/gen-gbnf.ts`). Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and the lexer reads none of them. | none |
 | `tokens.ts` | The single source of truth for ArchLang's lexical grammar. | none |

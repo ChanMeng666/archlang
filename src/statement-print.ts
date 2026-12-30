@@ -145,7 +145,7 @@ export function wallHeadStr(s: WallNode): string {
   // `status` (B3a) follows `height`, as the parser reads it; dropping it would return a
   // demolished wall as a standing one.
   if (s.status !== undefined) head += ` status ${s.status}`;
-  // `retaining` (BW15.4) follows `status`, as the parser reads it.
+  // `retaining` (BW15.4) prints after `status` in either reading.
   if (s.retaining !== undefined) head += ` retaining ${s.retaining.side}`;
   // `load_bearing` (RM9.63) may stand anywhere among the head clauses; printed last.
   if (s.loadBearing) head += " load_bearing";

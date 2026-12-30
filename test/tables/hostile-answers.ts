@@ -15,6 +15,7 @@
  */
 export const ANSWERS_AT_LEAST: Readonly<Record<string, number>> = {
   lint: 17,
+  lintAfterCompile: 17,
   suggestTopology: 8,
   reroll: 1,
   proveWhileFixes: 1,

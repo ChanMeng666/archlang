@@ -189,6 +189,31 @@ ${lines.join("\n")}`);
 describe("what the standing-room test cannot read or afford is said in the coverage report", () => {
   const enclosure = (src: string) => lintWithCoverage(src).coverage?.families.find((f) => f.family === "enclosure");
 
+  it("keeps the paid floor check when crossings leave no room for a distance scan", () => {
+    // The plan helper adds a 50 mm grid, snapping the repeating thirds.
+    const hall = `plan "hall" {
+  units mm
+  wall exterior thickness 200 { (-100,-100) (12100,-100) (12100,25100) (-100,25100) close }
+  for i in 0..4 { wall partition thickness 100 { (2400+i*2400,500) (2400+i*2400,16000) } }
+  for i in 0..5 { room at (0,i*10000/3) size (12000) x (10000/3) label "Zone" uses living }
+  door at (6000,25100) width 1000
+}`;
+    // The partitions end before the last room does. The uncovered rectangle
+    // is 12 m wide and 25 - 5 * 10/3 m deep.
+    expect(unassigned(hall).map((d) => d.message.split(":")[0])).toEqual([
+      '100 m² of walled floor next to "Zone" is in no room',
+    ]);
+    expect(enclosure(hall)?.status).toBe("ran");
+    const snapped = hall.replace("units mm", "units mm\n  grid 50");
+    expect(unassigned(snapped).map((d) => d.message.split(":")[0])).toEqual([
+      '99.6 m² of walled floor next to "Zone" is in no room',
+    ]);
+    expect(enclosure(snapped)?.status).toBe("ran");
+    const full = hall.replaceAll("10000/3", "5000");
+    expect(unassigned(full)).toEqual([]);
+    expect(enclosure(full)?.status).toBe("ran");
+  });
+
   it("files `enclosure-pieces` when the empty floor does not chain into regions (a ring turned 30°)", () => {
     // The 2 m gap between four rooms with a store in it, turned 30° about (20000, 20000) and
     // rounded to 0.001 mm, so the rooms' edges meet a micron off coincident.

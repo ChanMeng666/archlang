@@ -32,6 +32,7 @@
  * meter (`lint/rules/outdoor.ts`).
  */
 
+import { midpointOf, pointAt } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import { chargeSteps } from "../expr.js";
 import type { BBox } from "./rect.js";
@@ -76,7 +77,7 @@ export function polygonCentroid(pts: readonly Point[]): Point {
       sy += p.y;
     }
     const n = Math.max(1, pts.length);
-    return { x: sx / n, y: sy / n };
+    return pointAt(sx / n, sy / n);
   }
   let cx = 0;
   let cy = 0;
@@ -89,7 +90,7 @@ export function polygonCentroid(pts: readonly Point[]): Point {
     cx += (p.x - o.x + (q.x - o.x)) * f;
     cy += (p.y - o.y + (q.y - o.y)) * f;
   }
-  return { x: o.x + cx / (3 * a2), y: o.y + cy / (3 * a2) };
+  return pointAt(o.x + cx / (3 * a2), o.y + cy / (3 * a2));
 }
 
 /** Axis-aligned bounding box of a point ring (vertex extents). */
@@ -181,7 +182,7 @@ export function pointOnPolygonEdge(p: Point, pts: readonly Point[], tol: number)
  * centre exactly on a room edge belongs to the room in both shapes.
  */
 export function pointInPolygon(px: number, py: number, pts: readonly Point[], boundaryTol = VERTEX_EPS): boolean {
-  if (pointOnPolygonEdge({ x: px, y: py }, pts, boundaryTol)) return true;
+  if (pointOnPolygonEdge(pointAt(px, py), pts, boundaryTol)) return true;
   let inside = false;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
     const a = pts[i]!;
@@ -256,7 +257,7 @@ export function polygonInsideTest(pts: readonly Point[], boundaryTol = VERTEX_EP
       // No edge's grown range reaches `py`: no crossing and no edge within tolerance.
       if (!(py >= lowest && py <= highest)) return false;
       const bin = bins[bandOf(py)]!;
-      const p = { x: px, y: py };
+      const p = pointAt(px, py);
       for (const k of bin) if (distPointToSegment(p, pts[k]!, pts[(k + 1) % n]!) <= boundaryTol) return true;
       let inside = false;
       for (const k of bin) {
@@ -421,12 +422,7 @@ export function polygonSelfIntersects(pts: readonly Point[], hit?: (i: number, j
 
 /** The four corners of a rect as a clockwise ring (the rectangle's polygon form). */
 export function rectRing(r: BBox): Point[] {
-  return [
-    { x: r.x, y: r.y },
-    { x: r.x + r.w, y: r.y },
-    { x: r.x + r.w, y: r.y + r.h },
-    { x: r.x, y: r.y + r.h },
-  ];
+  return [pointAt(r.x, r.y), pointAt(r.x + r.w, r.y), pointAt(r.x + r.w, r.y + r.h), pointAt(r.x, r.y + r.h)];
 }
 
 /**
@@ -504,7 +500,7 @@ export function overlapWindow(a: readonly Point[], b: readonly Point[], eps: num
       // translates the vertices first for area measurements.
       area2 += p.x * q.y - q.x * p.y;
       if (inWindow(p)) points.push(p);
-      const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+      const mid = midpointOf(p, q);
       if (inWindow(mid)) points.push(mid);
       if (
         Math.max(p.x, q.x) >= x0 - margin &&
@@ -690,7 +686,7 @@ export function clippedArea(subject: readonly Point[], clip: readonly Point[]): 
 export function clippedSigned(subject: readonly Point[], clip: readonly Point[]): number {
   const ring = clipToConvex(subject, clip);
   // Keep the drawing's world-frame rounding at text collision thresholds.
-  return ring.length >= 3 ? shoelace(ring, { x: 0, y: 0 }) / 2 : 0;
+  return ring.length >= 3 ? shoelace(ring, pointAt(0, 0)) / 2 : 0;
 }
 
 /** The intersection itself. Retain the zero-width bridges for the slab sweep. */
@@ -730,7 +726,7 @@ export function clipHalfPlane(input: readonly Point[], side: (p: Point) => numbe
 
 function cut(p: Point, q: Point, sp: number, sq: number): Point {
   const t = sp / (sp - sq);
-  return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t };
+  return pointAt(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t);
 }
 
 /** The area of the rectangle `r` that lies outside `ring`: 0 when it stands wholly on the ring. */
