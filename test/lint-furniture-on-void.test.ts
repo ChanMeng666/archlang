@@ -9,7 +9,15 @@
 import { describe as suite, expect, it } from "vitest";
 import { gapOwners, roomHoldingMost } from "../src/analyze/room-holding-most.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
-import { compile, type Diagnostic, describe as describePlan, finish, lint, resolvePlan } from "../src/index.js";
+import {
+  compile,
+  type Diagnostic,
+  describe as describePlan,
+  finish,
+  lint,
+  lintWithCoverage,
+  resolvePlan,
+} from "../src/index.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
 
 const CODE = "W_FURNITURE_ON_VOID";
@@ -112,6 +120,48 @@ place c() as k at (${x},0) ${frame}
     }
   });
 
+  it("ignores contact along all three sides of a notch, including on a curved room", () => {
+    for (const last of ["(0,3000)", "arc (0,3000) radius 3000 cw"]) {
+      for (const frame of ["", "rotate 90", "mirror x"]) {
+        for (const width of [1900.4, 1900.401]) {
+          // 200.3 + 1900.4 rounds just above 2100.7. The wider opening crosses the edge by 0.001 mm.
+          const body = `room id=u polygon (0,0) (200.3,0) (200.3,1000) (2100.7,1000) (2100.7,0) (3000,0) (3000,3000) ${last}
+  void at (200.3,0) size ${width}x1000`;
+          const src = frame
+            ? `plan "N" {
+  component c() {
+    ${body}
+  }
+  place c() as k at (0,0) ${frame}
+}`
+            : `plan "N" {
+  ${body}
+}`;
+          expect(compile(src).diagnostics, src).toEqual([]);
+          const gap = describePlan(src).voids![0]!;
+          expect(gap.room, src).toBe(width === 1900.4 ? null : frame ? "k.u" : "u");
+          expect(gap).not.toHaveProperty("room_omitted");
+        }
+      }
+    }
+  });
+
+  it("applies the precision strip to a room's total before comparing ties", () => {
+    // The two cells span 1,000,000 mm, so the strip is exactly 1 mm².
+    const cells = [0, 500000].map((x) => ({ x, y: 0, w: 500000, h: 1 }));
+    const a = { id: "a", x: 499999.5, y: 0, w: 1, h: 1 };
+    const b = { ...a, id: "b", x: 499999.25, w: 1.5 };
+    expect(roomHoldingMost(cells, [a], (r) => r)).toBeUndefined();
+    // Both halves of b are below the margin on their own. Only b's sum counts.
+    expect(roomHoldingMost(cells, [a, b], (r) => r)?.id).toBe("b");
+  });
+
+  it("assigns a rectangular opening even when its centre lies beyond the floor", () => {
+    const src = plan("room id=r at (0,0) size 1000x1000", "void at (500,500) size 3000x500");
+    expect(compile(src).diagnostics).toEqual([]);
+    expect(describePlan(src).voids?.[0]?.room).toBe("r");
+  });
+
   it("distinguishes touching a slanted edge from crossing it by one millimetre", () => {
     // Relative to the right angle, x/3000 + y/4000 = 1 on the diagonal.
     // The first corner lies at (660,3120), the second at (1260,2319).
@@ -164,6 +214,37 @@ place c() as k at (${x},0) ${frame}
     expect(owner(gap).room?.id).toBe("liv");
     expect(owner(gap)).toEqual({ stop: "plan-budget" });
   });
+
+  // Each of the n(n+1)/2 cells meets the same 130-vertex floor. Vary only the opening.
+  const steppedOpening = (n: number) => {
+    const edge = Array.from({ length: 128 }, (_, i) => `(${50 * i},${6000 + (i % 2) * 100})`).join(" ");
+    const steps = Array.from(
+      { length: n },
+      (_, i) => `(${200 + i * 100},${100 + i * 100}) (${200 + i * 100},${200 + i * 100})`,
+    ).join(" ");
+    return plan(
+      `room id=r polygon (0,0) ${edge} (6350,0)`,
+      `void id=v polygon (100,100) ${steps} (100,${100 + n * 100})`,
+      "furniture rug at (200,2500) size 500x500",
+    );
+  };
+
+  it("explains a missing room in the void summary under bounded work", () => {
+    const measured = describePlan(steppedOpening(48)).voids![0]!;
+    expect(measured.room).toBe("r");
+    expect(measured).not.toHaveProperty("room_omitted");
+    expect(describePlan(steppedOpening(50)).voids?.[0]).toMatchObject({ id: "v", room: null, room_omitted: "budget" });
+  }, 30_000);
+
+  it("reports partial furniture coverage and keeps the warning under bounded work", () => {
+    const coverage = (n: number) => {
+      const result = lintWithCoverage(steppedOpening(n));
+      expect(result.diagnostics.filter((d) => d.code === CODE)).toHaveLength(1);
+      return result.coverage!.families.find((f) => f.family === "furniture");
+    };
+    expect(coverage(48)?.status).toBe("ran");
+    expect(coverage(50)).toMatchObject({ status: "partial", skipped: [{ reason: "furniture-budget" }] });
+  }, 30_000);
 
   it("names the room describe() gives the void to, and never quotes a negative span", () => {
     // An L-shaped void: a small arm in West (800 × 1000) and most of it in East (4000 × 1000).

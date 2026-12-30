@@ -3929,11 +3929,19 @@ Three behaviours that are invisible from the syntax:
 - **It does not reduce the room's area.** That number is the floor area of the *room*, and it
   is what `describe()`, `schedule rooms` and the drawn area label all report; deducting a well
   from it would leave the drawing and the table disagreeing about a figure neither measures.
-  `describe --json` lists every void under `voids[]` with `id`, `at`, `size` and the room it
-  falls in, which is where a net figure comes from.
-- **The room it belongs to is found from the room's FLOOR, not its bounding box.** A void in
-  the notch of a U-shaped `room polygon` is inside that room's box and outside its floor, and
-  is reported as belonging to no room (`"room": null`).
+  `describe --json` lists every void under `voids[]` with `id`, `at`, `size` and `room`.
+  For a net figure, deduct only the area of the opening on each room's floor.
+- **The room with the largest overlap wins.** For a rectangle or a polygon, `room` names
+  the room sharing the most floor area with the whole opening. A rectangle can belong
+  to a room even when its centre lies outside every room. Touching an edge alone does
+  not count. A void that just fits the notch of a U-shaped `room polygon` has
+  `"room": null` if it overlaps no other floor.
+
+The area margin is a strip 0.000001 mm wide along the longer side of the void's bounding
+box. A room's total overlap must exceed that margin to count. Among rooms within that
+margin of the largest share, the room whose id sorts first wins. If measurement stops,
+`room` is `null` and `room_omitted` names the work limit reached (`budget` for the storey
+or `plan-budget` for the whole plan).
 
 A non-positive extent is [`E_VOID_SIZE`](error-codes.md#e_void_size). Inside a `component` it
 is allowed and transforms exactly, like a `column`.
@@ -3952,8 +3960,8 @@ its bounding box stays clear of the bounding boxes of earlier cuts. Otherwise it
 separately. For each cell that overlaps the floor but cannot be cut, `archlang3d build --json`
 reports `void-not-cut-non-rect` in `assumptions`.
 
-`describe --json` adds the ring as `polygon` and its exact `area_m2`, and gives the room that
-holds most of the void. A slanted edge, a crossing ring or fewer than four corners is
+For a polygon void, `describe --json` adds the ring as `polygon` and its exact `area_m2`.
+A slanted edge, a crossing ring or fewer than four corners is
 [`E_VOID_POLY`](error-codes.md#e_void_poly): split a slanted hole into rectangle voids.
 `keep stacked` refuses a polygon void, as it refuses a polygon room.
 

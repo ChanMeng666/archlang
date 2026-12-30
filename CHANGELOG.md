@@ -366,7 +366,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pick the straight run facing that way, including the diameter of a semicircle. Stair
   headroom advice under a polygon roof follows the curved inner wall face. When a floor
   opening crosses rooms, the plan summary and furniture warning name the room that contains
-  the largest share of the opening.
+  the largest share of the opening. Rectangular openings used to go to the room containing
+  their centre and now follow this rule even if the centre lies outside every room.
+  If measurement stops, `voids[].room_omitted` in `describe()` names the work limit reached.
 
 ## [1.83.0] - 2026-12-28
 

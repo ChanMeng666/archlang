@@ -87,10 +87,7 @@ function overlap(p: BBox, b: RoomBox): number {
   // Pay for the four corners and their winding. Each of four passes can double the ring.
   // Include the input copy and final area scan, translated before multiplication.
   chargeSteps(8 + 32 * b.poly.length);
-  const area = polygonArea(clipToConvex(b.poly, rectRing(p)));
-  // At corner contact, two cuts at the same vertex can round to slightly different
-  // coordinates. A triangle smaller than a square of drawing precision has no share.
-  return area > VERTEX_EPS * VERTEX_EPS ? area : 0;
+  return polygonArea(clipToConvex(b.poly, rectRing(p)));
 }
 
 /** Count each room's own share of the whole gap, with the smallest id winning a tie (CRF2).
@@ -113,6 +110,10 @@ export function roomHoldingMost<R extends { id: string }>(
     x1 = Math.max(x1, p.x + p.w);
     y1 = Math.max(y1, p.y + p.h);
   }
+  // Use the same strip for contact and ties. Several small pieces can add up to a
+  // measurable share, so apply the margin only to each room's total.
+  const span = Math.max(x1 - x0, y1 - y0);
+  const margin = VERTEX_EPS * span;
   for (const room of rooms) {
     const box = boxOf(room);
     if (!box) continue;
@@ -126,14 +127,12 @@ export function roomHoldingMost<R extends { id: string }>(
     chargeSteps(sortSteps(parts.length) + parts.length);
     let area = 0;
     for (const part of parts.sort((a, b) => a - b)) area += part;
+    if (area <= margin) continue;
     shares.push({ room, area });
     largest = Math.max(largest, area);
   }
-  // Convert the drawing's linear contact tolerance to a strip of area along the gap.
-  const span = Math.max(x1 - x0, y1 - y0);
   let best: R | undefined;
-  for (const { room, area } of shares)
-    if (largest - area <= VERTEX_EPS * span && (!best || room.id < best.id)) best = room;
+  for (const { room, area } of shares) if (largest - area <= margin && (!best || room.id < best.id)) best = room;
   return best;
 }
 
