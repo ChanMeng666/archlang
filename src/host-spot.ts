@@ -8,6 +8,7 @@
  * opening, a piece of furniture or a column. `lint` may still report either at a place found here.
  */
 import type { Point } from "./ast.js";
+import { determinant, difference, innerProduct, pointAt } from "./algebra/coordinates.js";
 import { doorSwing, segmentLength, segmentPointAlong, type WallSegment } from "./geometry.js";
 import type { RDoor, ROpening, RWindow } from "./ir/types.js";
 import { isDoubleDoorPair } from "./geometry/swing-pair.js";
@@ -86,9 +87,9 @@ export function alongHost(host: WallSegment, p: Point, tol = MEET_TOL_MM): numbe
   }
   const len = segmentLength(host);
   if (!(len > 0)) return undefined;
-  const u = { x: (host.b.x - host.a.x) / len, y: (host.b.y - host.a.y) / len };
-  const d = { x: p.x - host.a.x, y: p.y - host.a.y };
-  return Math.abs(u.x * d.y - u.y * d.x) > tol ? undefined : u.x * d.x + u.y * d.y;
+  const u = pointAt((host.b.x - host.a.x) / len, (host.b.y - host.a.y) / len);
+  const d = difference(p, host.a);
+  return Math.abs(determinant(u, d)) > tol ? undefined : innerProduct(u, d);
 }
 
 const parallel = (p: WallSegment, q: WallSegment): boolean => {
@@ -125,10 +126,8 @@ function straightRun(host: WallSegment, segs: readonly WallSegment[], voided: Re
       own.add(k.s);
     }
   if (own.size === 0) return alone;
-  const at = (t: number): Point => ({
-    x: host.a.x + ((host.b.x - host.a.x) / len) * t,
-    y: host.a.y + ((host.b.y - host.a.y) / len) * t,
-  });
+  const at = (t: number): Point =>
+    pointAt(host.a.x + ((host.b.x - host.a.x) / len) * t, host.a.y + ((host.b.y - host.a.y) / len) * t);
   return {
     run: { ...host, a: at(lo), b: at(hi) },
     offset: -lo,

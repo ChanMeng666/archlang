@@ -42,6 +42,7 @@
  * over a small one are charged too.
  */
 
+import { distanceBetween, pointAt, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import { chargeSteps } from "../expr.js";
 import { segBox, segmentRectangle, segmentsOfWall, type WallSegment } from "../geometry.js";
@@ -95,16 +96,14 @@ interface End {
   s: WallSegment;
 }
 
-const at = (p: Point, d: Vec2, along: number, n: Vec2, across: number): Point => ({
-  x: p.x + d.x * along + n.x * across,
-  y: p.y + d.y * along + n.y * across,
-});
+const at = (p: Point, d: Vec2, along: number, n: Vec2, across: number): Point =>
+  pointAt(p.x + d.x * along + n.x * across, p.y + d.y * along + n.y * across);
 
 /** The unit direction leaving a segment at one of its ends. */
 function leaving(s: WallSegment, which: Which): Vec2 {
   const p = which === "start" ? s.a : s.b;
   const d = s.arc ? arcTangentAt(s.arc, p) : unit2(sub2(s.b, s.a));
-  return which === "end" ? d : { x: -d.x, y: -d.y };
+  return which === "end" ? d : pointAt(-d.x, -d.y);
 }
 
 /**
@@ -139,7 +138,7 @@ function arcMeets(arc: Arc, ring: readonly Point[]): boolean {
     const run = sub2(ring[(i + 1) % ring.length]!, p);
     return lineCircleParams(p, run, arc.center, arc.r).some((s) => {
       if (s < 0 || s > 1) return false;
-      const t = arcParamSigned(arc, { x: p.x + run.x * s, y: p.y + run.y * s });
+      const t = arcParamSigned(arc, translated(p, run, s));
       return t >= 0 && t <= 1;
     });
   });
@@ -149,7 +148,7 @@ function arcMeets(arc: Arc, ring: readonly Point[]): boolean {
 function meetsCurve(cap: readonly Point[], end: Point, arc: Arc, half: number, faces: readonly Arc[]): boolean {
   if (faces.some((f) => arcMeets(f, cap))) return true;
   // Wholly inside the band, it crosses neither face.
-  const r = Math.hypot(end.x - arc.center.x, end.y - arc.center.y);
+  const r = distanceBetween(end, arc.center);
   return Math.abs(r - arc.r) <= half && arcContainsRay(arc, end);
 }
 
@@ -161,14 +160,14 @@ function meetsCurve(cap: readonly Point[], end: Point, arc: Arc, half: number, f
  */
 function inCurveTip(cap: readonly Point[], middle: Point, arc: Arc, half: number, plus: Arc, minus: Arc): boolean {
   const c = arc.center;
-  const out = Math.hypot(middle.x - c.x, middle.y - c.y);
+  const out = distanceBetween(middle, c);
   return [plus, minus].some((face) => {
     const outer = face.r > arc.r;
     const square = arcOffset(arc, outer ? half : -half);
     if (outer ? out > face.r : out < face.r) return false;
     return (["a", "b"] as const).some((end) => {
       const [tip, foot, at] = [face[end], square[end], arc[end]];
-      if (Math.hypot(tip.x - foot.x, tip.y - foot.y) <= SNAP_MM || arcContainsRay(arc, tip)) return false;
+      if (distanceBetween(tip, foot) <= SNAP_MM || arcContainsRay(arc, tip)) return false;
       if (convexMeet(cap, [at, foot, tip])) return true;
       // Between the face and its chord: from the radius round to the line of the bend, and no further out than the tip.
       const edge = sub2(tip, at);
@@ -177,7 +176,7 @@ function inCurveTip(cap: readonly Point[], middle: Point, arc: Arc, half: number
         Math.abs(out - arc.r) <= half &&
         beside(edge, foot) &&
         beside(sub2(foot, at), tip) &&
-        Math.hypot(middle.x - at.x, middle.y - at.y) <= Math.hypot(edge.x, edge.y)
+        distanceBetween(middle, at) <= Math.hypot(edge.x, edge.y)
       );
     });
   });
@@ -254,7 +253,7 @@ interface Cap {
 function sameCap(p: End, q: End): boolean {
   if (p.s.thickness !== q.s.thickness) return false;
   const [a, b] = [p.s.arc, q.s.arc];
-  if (a && b ? Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y) > SAME_MM : a || b) return false;
+  if (a && b ? distanceBetween(a.center, b.center) > SAME_MM : a || b) return false;
   const [u, v] = [leaving(p.s, p.which), leaving(q.s, q.which)];
   return dot2(u, v) > 0 && Math.abs(cross2(u, v)) < SAME_WAY;
 }
@@ -266,7 +265,7 @@ function carriesOn(e: End, w: EndWall, segs: readonly WallSegment[]): boolean {
   const ends = wallEndsOf(w);
   const [u, sides] = [leaving(e.s, e.which), [["start", head, head.a] as const, ["end", last, last.b] as const]];
   return sides.some(([which, s, p]) => {
-    if (!ends?.[which]?.free || Math.hypot(p.x - e.at.x, p.y - e.at.y) > SNAP_MM) return false;
+    if (!ends?.[which]?.free || distanceBetween(p, e.at) > SNAP_MM) return false;
     const v = leaving(s, which);
     return dot2(u, v) < 0 && Math.abs(cross2(u, v)) < SAME_WAY;
   });
@@ -331,7 +330,7 @@ function capReader(
     if (plus.t === "line" && minus.t === "line") {
       if (convexMeet(cap, [plus.a, plus.b, minus.b, minus.a])) return true;
     } else if (s.arc && plus.t === "arc" && minus.t === "arc") {
-      const middle = { x: (cap[0]!.x + cap[2]!.x) / 2, y: (cap[0]!.y + cap[2]!.y) / 2 };
+      const middle = pointAt((cap[0]!.x + cap[2]!.x) / 2, (cap[0]!.y + cap[2]!.y) / 2);
       if (meetsCurve(cap, middle, s.arc, s.thickness / 2, [plus.arc, minus.arc])) return true;
       if (convexMeet(cap, [plus.arc.a, minus.arc.a]) || convexMeet(cap, [plus.arc.b, minus.arc.b])) return true;
       if (inCurveTip(cap, middle, s.arc, s.thickness / 2, plus.arc, minus.arc)) return true;
@@ -458,7 +457,7 @@ export function wallEndFaces(
     const last = own[own.length - 1];
     if (!head || !last || w._derived?.open) return;
     // A run that closes on itself has no end.
-    if (own.length > 1 && Math.hypot(head.a.x - last.b.x, head.a.y - last.b.y) <= SNAP_MM) return;
+    if (own.length > 1 && distanceBetween(head.a, last.b) <= SNAP_MM) return;
     take({ wall, which: "start", at: head.a, seg: 0, s: head });
     take({ wall, which: "end", at: last.b, seg: own.length - 1, s: last });
   });
