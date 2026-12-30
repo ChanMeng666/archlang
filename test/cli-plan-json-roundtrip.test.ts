@@ -4,7 +4,8 @@ import { exampleNames } from "./helpers/corpus.js";
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { describe, expect, it } from "vitest";
-import { type Diagnostic, describe as describePlan, lint, planToJson } from "../src/index.js";
+import { type Diagnostic, describe as describePlan, lint, planJsonToArch, planToJson, resolvedToJson } from "../src/index.js";
+import { resolvePlan } from "../src/resolve-full.js";
 import { type Args, makeNodeWorld, sourceFromJson } from "../src/cli/io.js";
 import { renderArtifact } from "../src/cli/serialize.js";
 import { runArch, spawnArch } from "./helpers/cli.js";
@@ -147,6 +148,27 @@ describe("compile -f json → compile --from-json (the whole corpus)", () => {
 });
 
 describe("compile -f json writes the existing projection", () => {
+  it("keeps an explicit north up on every page without answering for an old document", async () => {
+    const column = "column id=c at (0,0) size 300x300";
+    const src = `plan "P" { north up ${column} }`;
+    expect(resolvedToJson(resolvePlan(src).ir!).north).toBe("up");
+    const pages = planToJson(`plan "P" { north up level 1 { ${column} } level 2 { ${column} } }`).pages;
+    expect(pages?.map((p) => p.json.north)).toEqual(["up", "up"]);
+    for (const written of [true, false]) {
+      const doc = planToJson(written ? src : `plan "P" { ${column} }`).json!;
+      expect(doc.north).toBe(written ? "up" : undefined);
+      const back = planJsonToArch(JSON.parse(JSON.stringify(doc)));
+      expect(back.diagnostics).toEqual([]);
+      expect(back.source).toBe(`plan "P" {\n  units mm\n${written ? "  north up\n" : ""}  ${column}\n}\n`);
+      const stage = await runArch(["validate", "-", "--stage", "drafting", "--json"], { input: back.source! });
+      expect(stage.status).toBe(0);
+      const { at_stage, next } = JSON.parse(stage.stdout);
+      expect(at_stage.clean).toBe(written);
+      if (written) expect(next).toBeNull();
+      else expect(next.message).toContain("writes no `north`");
+    }
+  });
+
   it("is planToJson's document, two-space indented and newline-terminated", async () => {
     const src = readFileSync("examples/studio.arch", "utf8");
     const r = await renderArtifact(src, "json", ARGS, "examples", "all");

@@ -2843,6 +2843,7 @@ function resolveBody(
     ...(!ast.paper && ast.scaleSpan ? { scaleSpan: ast.scaleSpan } : {}),
     ...(sheet ? { sheet } : {}),
     north: ast.north,
+    ...(ast.northSpan ? { northSpan: ast.northSpan } : {}),
     ...(ast.hide ? { hide: ast.hide } : {}),
     // Absent unless declared, so the IR of a plan with no `site` is byte-identical.
     ...(ast.site ? { site: ast.site } : {}),
