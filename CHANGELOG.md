@@ -41,6 +41,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   floor area in square metres. A warning about a fixed partition beside the arc now names the
   adjoining room correctly. Pinned labels are checked against the curve, and the GeoJSON example
   keeps the room. `archlang explain E_ROOM_POLY_DEGENERATE` shows how two arcs can enclose a room.
+- The reference and command help now explain when heights appear, how to place openings
+  and furniture, where imports can come from, and how to read source positions in UTF-16
+  code units. The `height` hint distinguishes storeys, walls, windows and doors. The `north`
+  message gives the allowed range. We corrected the messages for `E_FURN_ROTATE` and
+  `E_DOOR_LIFT`, the explanations for `E_INTENT_NOT_ADJACENT` and `E_IMPORT_OUTSIDE_ROOT`,
+  and the furniture syntax (`rotate <deg>`).
 
 ### Internal
 
@@ -50,12 +56,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The offline candidate comparison records failed attempts and resumes with the remaining budget.
 - An [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
 - In the repository only: 3D stair, import and MCP tests reuse work, and digest failures list old and new values.
-
-### Changed
-
-- The reference and command help now explain when heights appear, how to place openings and
-  fixtures, where imports can come from, and how to read source positions in UTF-16 code units.
-  A misplaced storey height now points you to the `level` line.
 
 ## [1.84.1] - 2026-12-30
 
