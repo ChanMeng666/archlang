@@ -103,6 +103,27 @@ it("a zero room maximum still forbids a hall excused by the total room count", a
   }
 });
 
+it("a zero window maximum stays satisfied after the last window is removed", async () => {
+  const brief = { roomsInclude: [{ concept: "bedroom", windows: { max: 0 } }] };
+  const bare = BED.replace("  window on bed.top width 1200\n", "");
+  const before = await validateEverywhere(BED, brief);
+  expect(before.result.violations).toMatchObject([{ code: "E_INTENT_NO_WINDOW", gate: true }]);
+  expect(before.feedback).toEqual([expect.stringMatching(/^Remove every window.*needed 0–0/)]);
+  const after = await validateEverywhere(bare, brief);
+  expect(after.result).toMatchObject({ ok: true, satisfied: 2, total: 2, violations: [] });
+  expect(after.feedback).toEqual([]);
+
+  const windows = (max: number, facing: "N" | "S") => ({
+    roomsInclude: [{ concept: "bedroom", windows: { max, facing } }],
+  });
+  expect(validateIntent(BED, windows(0, "S")).ok).toBe(true);
+  expect(validateIntent(BED, windows(0, "N")).ok).toBe(false);
+  expect(validateIntent(BED, windows(1, "N")).ok).toBe(true);
+  expect(feedbackForResult(validateIntent(bare, windows(1, "N")))).toEqual([
+    expect.stringMatching(/^Add a window facing N/),
+  ]);
+});
+
 describe("scope, apart from the score (AF31)", () => {
   it("an empty brief checks nothing: it still scores 1, but nothing holds and coverage is unknown", () => {
     const { result, scope } = scopeOf(BED, {});

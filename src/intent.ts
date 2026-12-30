@@ -459,7 +459,7 @@ function compileWithPaths(e: Intent): { predicates: Predicate[]; paths: string[]
         {
           kind: "room-windows",
           concept: inc.concept,
-          min: inc.windows.min ?? 1,
+          min: inc.windows.min ?? (inc.windows.max === 0 ? 0 : 1),
           ...(inc.windows.max !== undefined ? { max: inc.windows.max } : {}),
           ...(inc.windows.facing !== undefined ? { facing: inc.windows.facing } : {}),
           gate: true,
@@ -2650,8 +2650,7 @@ export const INTENT_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
               min: {
                 type: "integer",
                 minimum: 0,
-                description:
-                  "Minimum windows (defaults to 1 when `windows` is present, so a room with none is `min: 0, max: 0`).",
+                description: "Minimum windows. Defaults to 1, or to 0 when max is 0.",
               },
               max: {
                 type: "integer",
