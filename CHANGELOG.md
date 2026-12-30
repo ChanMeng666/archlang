@@ -56,6 +56,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
 - In the repository only: 3D stair, import and MCP tests reuse work, and digest failures list old and new values.
 
+### Added
+
+- Place a door, window or cased opening by the gap to its nearest edge (#2613).
+  For example, `at 600 from face end to jamb` keeps a 600 mm gap from the wall face
+  at the far end even when you change the opening's width.
+
 ## [1.84.1] - 2026-12-30
 
 **Bundling for Node with esbuild** — Install `pdfkit` beside the bundle for `toPdf` and

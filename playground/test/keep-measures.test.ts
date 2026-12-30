@@ -9,7 +9,13 @@ import { BUNDLED_LIBS } from "../src/bundled-libs.js";
 import { compile } from "../src/compiler.js";
 import { type CompileRequest, runCompileJob } from "../src/compile-worker.js";
 import { KEEP_MEASURES } from "../src/keep-measures-core.js";
-import { keepMeasuresFor, keepMeasuresNow, keepsUnchecked, writesKeep } from "../src/keep-measures-page.js";
+import {
+  keepMeasuresFor,
+  keepMeasuresNow,
+  keepsUnchecked,
+  needsSheetRenderers,
+  writesKeep,
+} from "../src/keep-measures-page.js";
 import { siteKeepsNow } from "../src/site-keeps.js";
 import { siteKeepsUrlFor, writesSiteKeep } from "../src/site-keeps-page.js";
 
@@ -98,6 +104,13 @@ suite("the measures of a plan's keeps, in the playground", () => {
     expect(keepsUnchecked(PLAN)).toBe(true);
   });
 
+  it("recognises both measurement words with bounded work", () => {
+    expect(needsSheetRenderers("let to = 600 window id=jamb")).toBe(true);
+    const text = "to #".repeat(50_000);
+    expect(needsSheetRenderers(text)).toBe(false);
+    expect(needsSheetRenderers(text + "\n jamb")).toBe(true);
+  });
+
   it("the embed asks for the measures for a keep and shares the load with sheet renderers", async () => {
     expect(keepMeasuresFor('plan "P" {\n  room at (0,0) size 3000x3000 label "Keeper"\n}\n')).toBeUndefined();
     expect(keepMeasuresNow()).toBeUndefined();
@@ -106,7 +119,9 @@ suite("the measures of a plan's keeps, in the playground", () => {
     );
     for (const src of [PLAN, "keep\n  fixed a.left at 0", "for i in 0..1 { keep # why\n align a.top b.top }"])
       expect(writesKeep(src), src).toBe(true);
+    expect(keepMeasuresFor("window id=jamb on w at 600 width 800")).toBeUndefined();
     const load = keepMeasuresFor(PLAN);
+    expect(keepMeasuresFor("window on w at 600 from end to # measure\n jamb width 800")).toBe(load);
     expect(load).toBeInstanceOf(Promise);
     expect(keepMeasuresFor(PLAN)).toBe(load);
     expect(keepMeasuresFor('plan "N" { notes "Notes" }')).toBe(load);
