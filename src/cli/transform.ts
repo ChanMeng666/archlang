@@ -116,6 +116,8 @@ export interface TransformDraft {
     fixed: string[];
     /** Names nothing that scales or stays reads (a label, a condition): left as written. */
     unread: string[];
+    /** Lengths whose own declaration needed no numeric edit (an alias, zero or rounding). */
+    follows: string[];
   };
   changes: ScaledNumber[];
   /**
@@ -1710,12 +1712,14 @@ export function scaleSource(source: string, scale: string): TransformDraft | Tra
     const scaled: string[] = [];
     const stays: string[] = [];
     const unread: string[] = [];
+    const follows: string[] = [];
     for (const name of [...topLets.keys()].sort()) {
       const v = reader.names.get(name);
       const degree = v === undefined ? undefined : reader.degrees.get(v);
       if (topLets.get(name)) scaled.push(name);
       else if (degree === undefined) unread.push(name);
       else if (degree === 0) stays.push(name);
+      else follows.push(name);
     }
     return {
       ok: true,
@@ -1727,7 +1731,7 @@ export function scaleSource(source: string, scale: string): TransformDraft | Tra
         rounded,
         grid_mm: plan.grid > 0 ? plan.grid : 0,
       },
-      lets: { scaled, fixed: stays, unread },
+      lets: { scaled, fixed: stays, unread, follows },
       changes: changes.map(({ line, col, from, to }) => ({ line, col, from, to })),
       unchecked: changes
         .filter((c) => dead.some(([from, to]) => c.start >= from && c.start < to))

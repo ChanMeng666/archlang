@@ -93,7 +93,7 @@ describe("arch transform --scale: the trial's H2 in one command", () => {
     expect(now).toContain("at 2250 from living.top width 900");
     expect(now).toContain("exterior T partition 100");
     expect(now).toContain("keep min clear hall 1200 ");
-    expect(out.lets).toEqual({ scaled: ["CORRIDOR", "D", "W"], fixed: ["T"], unread: [] });
+    expect(out.lets).toEqual({ scaled: ["CORRIDOR", "D", "W"], fixed: ["T"], unread: [], follows: [] });
     // The report says what moved and that the keep held.
     expect(out.impact.ok).toBe(true);
     expect(out.impact.lets.map((l: { name: string }) => l.name)).toEqual(["CORRIDOR", "D", "W"]);
@@ -283,7 +283,9 @@ describe("arch transform --scale: names and expressions", () => {
     writeFileSync(file, source);
     const rounded = await runArch(["transform", file, "--scale", "1.000001", "--json"]);
     expect(rounded.status).toBe(0);
-    expect(json(rounded.stdout)).toMatchObject({ changed: false, wrote: false, lets: { scaled: [] } });
+    const preview = json(rounded.stdout);
+    expect(preview).toMatchObject({ changed: false, wrote: false });
+    expect(preview.lets).toEqual({ scaled: [], fixed: [], unread: [], follows: ["D", "W", "X"] });
     expect(readFileSync(file, "utf8")).toBe(source);
 
     const r = await runArch(["transform", file, "--scale", "2", "--json"]);
@@ -291,7 +293,10 @@ describe("arch transform --scale: names and expressions", () => {
     const expected = source.replace("3000", "6000");
     const out = json(r.stdout);
     expect(out).toMatchObject({ ok: true, wrote: true, source: expected, numbers: { scaled: 1 } });
-    expect(out.lets.scaled).toEqual(["W"]);
+    expect(out.lets).toEqual({ scaled: ["W"], fixed: [], unread: [], follows: ["D", "X"] });
+    const human = await runArch(["transform", file, "--scale", "2", "--dry-run"]);
+    expect(human.status).toBe(0);
+    expect(human.stderr).toContain("let lengths with no rewritten number: D, X");
     expect(readFileSync(file, "utf8")).toBe(expected);
   });
 
@@ -305,7 +310,8 @@ describe("arch transform --scale: names and expressions", () => {
     const run = await runArch(["transform", file, "--scale", "2", "--dry-run", "--json"]);
     expect(run.status).toBe(0);
     const out = json(run.stdout);
-    expect(out).toMatchObject({ changed: true, wrote: false, lets: { scaled: [], unread: ["W"] } });
+    expect(out).toMatchObject({ changed: true, wrote: false });
+    expect(out.lets).toEqual({ scaled: [], fixed: [], unread: ["W"], follows: [] });
     expect(out.source).toContain("let W = 6000");
     expect(readFileSync(file, "utf8")).toBe(source);
   });
@@ -317,7 +323,7 @@ describe("arch transform --scale: names and expressions", () => {
       ),
       "0.5",
     );
-    expect(r.ok && r.lets).toEqual({ scaled: [], fixed: ["T"], unread: ["NOTE"] });
+    expect(r.ok && r.lets).toEqual({ scaled: [], fixed: ["T"], unread: ["NOTE"], follows: [] });
     expect(r.ok && r.source).toContain("let T = 200\n  let NOTE = 12\n");
   });
 

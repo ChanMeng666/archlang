@@ -17,7 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `archlang md` now stops before writing Markdown or images if the input contains invalid UTF-8.
   JSON previews of source edits flag decoding loss with `lossless: false`, and a `relative-room`
   dry run reports `invalid-text` just like a write. The scale report lists a `let` as scaled only
-  when a number in its declaration changed.
+  when a number in its declaration changed. `lets.follows` lists lengths that needed no edit
+  in their own declaration, including aliases and zero.
 
 ## [1.84.0] - 2026-12-30
 
