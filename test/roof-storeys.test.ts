@@ -1034,7 +1034,7 @@ suite("#1734: the ridge on every storey the roof covers", () => {
     expect(roomOf(wide).uncovered_reason).toBe("no-lining");
   });
 
-  it("not where no room of the storey is under it: the wing's ridge starts at the attic room's edge, though its roof reaches further", () => {
+  it("the wing's ridge starts where both attic gables and the room start, though its roof reaches further", () => {
     expect(carriedRoofs(irsOf(WING_ATTIC)).map((c) => [c.roof._follows, c.onto])).toEqual([
       ["main", 1],
       ["wing", 1],
@@ -1047,7 +1047,7 @@ suite("#1734: the ridge on every storey the roof covers", () => {
 
   it("drawn once where two rooms meet on it, and joined where they meet across it", () => {
     const ROOM = 'room id=attic at (0,1552) size 9000x3896 label "Attic" uses storage';
-    // Split at the ridge, y 3500: the edge on the line counts for the room above it in y.
+    // Split at the ridge, y 3500. Both rooms reach it and their spans join.
     const along = edit(GABLE_ATTIC, [
       ROOM,
       'room id=attic at (0,1552) size 9000x1948 label "Attic"\n    room id=loft at (0,3500) size 9000x1948 label "Loft"',

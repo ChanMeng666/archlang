@@ -1,0 +1,98 @@
+[
+  {
+    "rule": "door-onto-void",
+    "file": "src/lint/rules/door-onto-void.ts",
+    "operator": "double-threshold",
+    "before": "export const LEAST_MM = 50;",
+    "after": "export const LEAST_MM = 100;",
+    "test": "test/lint-door-onto-void.test.ts"
+  },
+  {
+    "rule": "leaf-too-wide",
+    "file": "src/lint/rules/doors.ts",
+    "operator": "double-threshold",
+    "before": "if (leaf <= max) continue;",
+    "after": "if (leaf <= 2 * max) continue;",
+    "test": "test/lint-clearances-kitchen-doors.test.ts"
+  },
+  {
+    "rule": "stair-riser-too-high",
+    "file": "src/lint/rules/stairs.ts",
+    "operator": "double-threshold",
+    "before": "if (!drawsTooFewRisers(v, rise, max)) continue;",
+    "after": "if (!drawsTooFewRisers(v, rise, 2 * max)) continue;",
+    "test": "test/lint-stair-riser-too-high.test.ts"
+  },
+  {
+    "rule": "roof-conflict",
+    "file": "src/lint/rules/roof-conflict.ts",
+    "operator": "double-threshold",
+    "before": "return Math.abs(u - v) > VERTEX_EPS + roundoff;",
+    "after": "return Math.abs(u - v) > 2 * VERTEX_EPS + roundoff;",
+    "test": "test/lint-roof-conflict.test.ts"
+  },
+  {
+    "rule": "door-clearance",
+    "file": "src/lint/rules/doors.ts",
+    "operator": "omit-host",
+    "before": "if (leaf >= rules.minDoorWidthMm) continue;",
+    "after": "if (d.host?.category === \"exterior\" || leaf >= rules.minDoorWidthMm) continue;",
+    "test": "test/lint-profiles.test.ts"
+  },
+  {
+    "rule": "opening-head-slope",
+    "file": "src/lint/rules/opening-head.ts",
+    "operator": "omit-host",
+    "before": "if (head === undefined || !host || !(w > 0)) return undefined;",
+    "after": "if (head === undefined || !host || host.category === \"exterior\" || !(w > 0)) return undefined;",
+    "test": "test/door-landing-checks.test.ts"
+  },
+  {
+    "rule": "opening-longer-than-wall",
+    "file": "src/lint/rules/openings.ts",
+    "operator": "omit-host",
+    "before": "if (el.width <= segmentLength(el.host) + EPS) continue;",
+    "after": "if (el.host.arc || el.width <= segmentLength(el.host) + EPS) continue;",
+    "test": "test/lint-wall-and-opening-extents.test.ts"
+  },
+  {
+    "rule": "bed-head-at-window",
+    "file": "src/lint/rules/bed-head-at-window.ts",
+    "operator": "omit-host",
+    "before": "const covered = windowBehindHead(head, w, high);",
+    "after": "const covered = w.host && w.host.a.x === w.host.b.x ? 0 : windowBehindHead(head, w, high);",
+    "test": "test/lint-bed-head-at-window.test.ts"
+  },
+  {
+    "rule": "furniture-on-void",
+    "file": "src/lint/rules/floor-gaps.ts",
+    "operator": "return-empty",
+    "before": "if (gaps.length === 0) return [];",
+    "after": "return [];",
+    "test": "test/lint-furniture-on-void.test.ts"
+  },
+  {
+    "rule": "roof-conflict",
+    "file": "src/lint/rules/roof-conflict.ts",
+    "operator": "return-empty",
+    "before": "if (count < 2) return [];",
+    "after": "return [];",
+    "test": "test/lint-roof-conflict.test.ts"
+  },
+  {
+    "rule": "table-no-seat",
+    "file": "src/lint/rules/room-contents.ts",
+    "operator": "return-empty",
+    "before": "if (tables.length === 0) return [];",
+    "after": "return [];",
+    "test": "test/lint-table-no-seat.test.ts"
+  },
+  {
+    "rule": "door-near-corner",
+    "file": "src/lint/rules/doors.ts",
+    "operator": "return-empty",
+    "before": "if (!worst) continue;",
+    "after": "return [];",
+    "test": "test/door-corner.test.ts"
+  }
+]

@@ -893,7 +893,7 @@ Totals: 816 exports (267 values, 549 types), 485 flagged (64 values).
 | `RStair` | type | `packages/archlang-3d`, `test` |
 | `RStairPiece` | type | `packages/archlang-3d`, `test` |
 | `RVoid` | type | `packages/archlang-3d` |
-| `RWall` | type | `packages/archlang-3d` |
+| `RWall` | type | `packages/archlang-3d`, `playground` |
 | `RWindow` | type | `packages/archlang-3d`, `test` |
 | `RZone` | type | none |
 | `ResolvedElement` | type | `packages/archlang-3d`, `test` |
@@ -1241,7 +1241,7 @@ Totals: 816 exports (267 values, 549 types), 485 flagged (64 values).
 | --- | --- | --- |
 | `resolve` | value | `test` |
 | `resolveAll` | value | `test` |
-| `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `scripts`, `src/cli`, `test`, `tools` |
+| `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
 
 ## `src/sanitize-config.ts`
 
@@ -1562,4 +1562,4 @@ Totals: 816 exports (267 values, 549 types), 485 flagged (64 values).
 | `NULL_WORLD` | value | `test` |
 | `World` | type | `dataset`, `packages/archlang-3d`, `playground`, `src/cli`, `test` |
 | `WorldRefusal` | type | none |
-| `makeVirtualWorld` | value | `packages/archlang-3d`, `packages/mcp`, `scripts`, `src/cli`, `test`, `tools` |
+| `makeVirtualWorld` | value | `packages/archlang-3d`, `packages/mcp`, `playground`, `scripts`, `src/cli`, `test`, `tools` |

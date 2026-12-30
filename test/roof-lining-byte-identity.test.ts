@@ -100,7 +100,8 @@ const BASELINE: [string, string][] = LINING.digestFirst([
   ["inline:refused-kneewall", "ef60a0034b485753dc9dbf21938cc812be062f6ccd87990cb211b17095818121"],
   // RM9.464 (was c65688b9): only the refusal's sentence moved, "must lie above `ceiling`" to "must lie no lower than `ceiling`"; swapping it back gives c65688b9
   ["inline:refused-collar", "235d0e24e763edcc296bdd145ab8d1a2dadb4295f161379f2aa0af691d6f23f8"],
-  ["inline:slope-as-names", "4d80a5c0024005a8da623d3e28cc9163b352e65d34e82ebb6f28102041598b9d"],
+  // RM9.718 (was 4d80a5c0). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:slope-as-names", "f1ca4b083b3d2d938b1e4cbfc0a62eb21f0c743fc7fc83e7930e4482aa5c80e8"],
   ["inline:slope-reassigned-after-roof", "627e6b71b45c6e48f52d35e0cd00b50f95517daf7d7d6f0c582811ad55ded06c"],
   ["inline:slope-called-after-roof", "8bf7ef47a96dde877cf515ec3d1802e5e228d25dd7a125b0241eaa69d3264d34"],
   // RM9.146 (was 70eaaca9): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 70eaaca9 · then roof status (was 719e619c): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives 719e619c
@@ -108,7 +109,8 @@ const BASELINE: [string, string][] = LINING.digestFirst([
   ["inline:slope-after-flat", "4621c4f8e91fd333bf1e477a80409de25fb7dd0e8c9ec9f472292924a80ea86f"],
   ["inline:malformed-after-ceiling", "3432fcd9e0152e1aa1b2066e35def2bb7c550175454b0d2c89606431f4e4931a"],
   ["inline:placed-gable-turned", "afc948b241d1083d2994be0daac021f6573ea5b1f51e5f5f929af6f3b4a8cd86"],
-  ["inline:collar-edge-snap", "ec87603edf0313fb26cf5b02174f1c57af2e21bb29c4ddea5b84b0545f2adcac"],
+  // RM9.718 (was ec87603e). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:collar-edge-snap", "442b4ff80957f3f304db9fdf93a3ab49584ba4a4dcf1c067cf40ba14c1b36ab3"],
 ]);
 
 /** The moved rows (see the header): each digest now, `d836db32e`'s, and the swap-back that recovers it. */
@@ -122,8 +124,10 @@ const MOVED: Record<string, { now: string; was: string; back: () => LiningApi }>
     back: () => withoutExpect(WITHOUT_SLOPE),
   },
   "inline:collar-edge-snap": {
-    now: "0167c11e0cfa6f1022ed4e933bb3dbc1be5e689810f474fb94b12a4f89ffbae3",
-    was: "ec87603edf0313fb26cf5b02174f1c57af2e21bb29c4ddea5b84b0545f2adcac",
+    // RM9.718 (was 0167c11e). W_HABITABLE_NO_WINDOW hint only.
+    now: "7293630d50814251e05e12047987ae75ddded302680b31a579b2329cc7523d7b",
+    // RM9.718 (was ec87603e). W_HABITABLE_NO_WINDOW hint only.
+    was: "442b4ff80957f3f304db9fdf93a3ab49584ba4a4dcf1c067cf40ba14c1b36ab3",
     back: () => UNSNAPPED,
   },
 };

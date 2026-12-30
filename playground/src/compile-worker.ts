@@ -272,8 +272,12 @@ export interface CompileResult extends Omit<PlanFacts, "whole"> {
   whole: SceneSummary | null;
   /** `lint()` under `lintProfile` for a plan that compiles; null when not asked or not compiled. */
   lint: Diagnostic[] | null;
+  /** Whether this drawing needs a local span map before its shapes can link to Source. */
+  hasImports: boolean;
   /** Local source targets per storey, only for a drawing that may also carry library spans. */
-  localSpans?: ReturnType<typeof localSpans>;
+  localSpans?: Map<number | null, Map<string, string>>;
+  /** Local wall statements in the parse, as start/end pairs. Only the editor asks for these. */
+  wallRanges?: Uint32Array;
   /** The parse's `grid` and its top-level `let`/`assign` statements: all the knobs read. */
   knobPlan?: PlanNode;
   /**
@@ -368,13 +372,22 @@ const drawnPages = (pages: { level: number; name?: string; svg: string }[] | und
   pages?.map(({ level, name, svg }) => (name === undefined ? { level, svg } : { level, name, svg }));
 
 /**
- * Only needed for a plan with imports. Two files can have the very same statement at
- * the same offsets. Before structured cloning, the annotated Scene node still holds
- * the statement's actual Span object (scene-build.ts), even in a placed component.
- * The parse's own bodies exclude imported components. Match by object identity here
- * and send just the local element ids and their kind and range, per storey.
+ * The parse's own bodies exclude imported components. Reuse them for the editor's wall
+ * candidates (one range per statement, even for 5,000 placements). Only imports need
+ * the identity check against annotated Scene nodes before structured cloning, since
+ * two files can share the same offsets.
  */
-function localSpans(source: string, ast: PlanNode, scene: Scene, pages?: { level: number; scene: Scene }[]) {
+function sourceRanges(
+  result: CompileResult,
+  edit: boolean,
+  source: string,
+  ast: PlanNode,
+  scene: Scene,
+  pages?: { level: number; scene: Scene }[],
+) {
+  const imports = result.hasImports;
+  if (!imports && !edit) return;
+  const ranges: number[] = [];
   type Span = NonNullable<Statement["span"]>;
   const local = new Map<Span, { kind: string; id: string }>();
   const add = (span: Span | undefined, kind: string, id: string, keyword = kind) => {
@@ -382,11 +395,18 @@ function localSpans(source: string, ast: PlanNode, scene: Scene, pages?: { level
   };
   function visit(body: Statement[]) {
     for (const s of body) {
-      if ("body" in s) visit(s.body);
-      else if (s.kind === "if") {
+      if ("body" in s) {
+        visit(s.body);
+        continue;
+      }
+      if (s.kind === "if") {
         visit(s.then);
         if (s.else) visit(s.else);
-      } else if (s.kind === "strip") {
+        continue;
+      }
+      if (edit && (s.kind === "wall" || s.kind === "walls") && s.span) ranges.push(s.span.start, s.span.end);
+      if (!imports) continue;
+      if (s.kind === "strip") {
         for (const room of s.rooms) add(room.span, "room", room.id);
       } else if (s.kind === "walls") {
         for (const p of s.pairs ?? []) if (p.kind === "open") add(p.span, "opening", p.id?.id ?? "", "open");
@@ -395,6 +415,8 @@ function localSpans(source: string, ast: PlanNode, scene: Scene, pages?: { level
   }
   visit(ast.body);
   for (const component of ast.components.values()) visit(component.body);
+  if (ranges.length) result.wallRanges = new Uint32Array(ranges);
+  if (!imports) return;
 
   const levels = new Map<number | null, Map<string, string>>();
   function index(level: number | null, drawing: Scene) {
@@ -413,7 +435,7 @@ function localSpans(source: string, ast: PlanNode, scene: Scene, pages?: { level
   if (pages) {
     for (const page of pages) index(page.level, page.scene);
   } else index(null, scene);
-  return levels;
+  result.localSpans = levels;
 }
 
 const describeWhole = (req: CompileRequest, { describe }: Describes, site: SiteKeepReader | undefined): SceneSummary =>
@@ -482,11 +504,18 @@ export function runCompileJob(req: CompileRequest): CompileResult {
           noCache?: boolean;
         })
       : null;
-  const result: CompileResult = { svg, errors, diagnostics: diagnostics ?? [], whole, lint: lintDiags };
+  const result: CompileResult = {
+    svg,
+    errors,
+    diagnostics: diagnostics ?? [],
+    whole,
+    lint: lintDiags,
+    hasImports: !!ast?.imports.length,
+  };
   const drawn = drawnPages(pages);
   if (drawn) result.pages = drawn;
   if (scene?.sheet) result.onPaper = true;
-  if (ok && scene && ast?.imports.length) result.localSpans = localSpans(req.source, ast, scene, pages);
+  if (ok && scene && ast) sourceRanges(result, req.lintProfile !== null, req.source, ast, scene, pages);
   if (!whole && !site) result.siteKeepsUnread = true;
   if (ok && !site && ast) {
     const terrain = terrainUnchecked(ast, site);

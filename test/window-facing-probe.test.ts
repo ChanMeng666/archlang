@@ -28,8 +28,8 @@ function facing(src: string): string {
 }
 
 /**
- * A courtyard whose ring of rooms is drawn to the courtyard wall's INNER FACE — a 600mm
- * wall, so the 300mm inset clears the 200mm host tolerance and the window sits on NO
+ * A courtyard whose ring of rooms is drawn 1 mm short of the courtyard wall's inner face.
+ * The 301 mm inset clears the 300 mm reach of a 600 mm host and the window sits on NO
  * room's perimeter. The rooms' union spans the whole building, so `planCenter` is
  * (6000, 6000): inside the courtyard, SOUTH of the window, which made the old rule read
  * "the window is in the northern half, so it faces N".
@@ -40,7 +40,7 @@ const HOSTLESS = `plan "courtyard" {
   units mm
   wall id=shell exterior thickness 200 { (0,0) (12000,0) (12000,12000) (0,12000) close }
   wall id=court exterior thickness 600 { (4000,4000) (8000,4000) (8000,8000) (4000,8000) close }
-  room id=r_north at (100,100)  size 11800x3600 label "North wing"
+  room id=r_north at (100,100)  size 11800x3599 label "North wing"
   room id=r_south at (100,8300) size 11800x3600 label "South wing"
   window id=w_court at (6000,4000) width 1200 wall court
 }`;
@@ -63,7 +63,10 @@ vDescribe("window facing: the outward side is probed locally", () => {
   it("a courtyard window with no host room faces the courtyard, not the plan centre", () => {
     // Before the probe: "N" — the bounding-box midpoint of the room union is in the
     // courtyard, so the window read as "in the northern half of the plan".
+    expect(describe(HOSTLESS).windows[0]!.room).toBeNull();
     expect(facing(HOSTLESS)).toBe("S");
+    const flush = HOSTLESS.replace("11800x3599", "11800x3600");
+    expect(describe(flush).windows[0]).toMatchObject({ room: "r_north", facing: "S" });
   });
 
   it("a window on a re-entrant polygon room's courtyard wall faces the courtyard", () => {
@@ -93,7 +96,11 @@ vDescribe("window facing: the probe declines, and the plan-centre rule settles i
   room id=r_south at (0,4300) size 12000x5700 label "South"
   window id=w at (6000,4000) width 1200 wall partition
 }`;
-    expect(facing(src)).toBe("N");
+    // Keep both rooms just off the faces for the original probe fallback.
+    const gap = src.replace("12000x3700", "12000x3699").replace("0,4300", "0,4301");
+    expect(describe(gap).windows[0]!.room).toBeNull();
+    expect(facing(gap)).toBe("N");
+    expect(describe(src).windows[0]).toMatchObject({ room: "r_north", facing: "S" });
   });
 
   /**
