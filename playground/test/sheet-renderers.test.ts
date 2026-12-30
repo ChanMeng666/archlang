@@ -53,20 +53,17 @@ it("shares a single load and never caches a sheet missing a table or ground laye
   expect(keepMeasuresFor(notes)).toBe(load);
   await load;
   expect(keepMeasuresFor(lawn)).toBeUndefined();
-  for (const source of [
-    notes,
-    lawn,
-    plan("schedule rooms"),
-    plan("legend all"),
-    plan(
-      "outdoor deck at (9000,0) size 1000x1000\noutdoor lawn at (4000,0) size 4000x3000\nfence { (4500,1000) (6500,1000) }",
-    ),
-  ]) {
+  const crossed = plan(
+    "outdoor deck at (9000,0) size 1000x1000\noutdoor lawn at (4000,0) size 4000x3000\nfence { (4500,1000) (6500,1000) }",
+  );
+  for (const source of [notes, lawn, plan("schedule rooms"), plan("legend all"), crossed]) {
     const preview = draw(source);
     expect(preview.errors).toEqual([]);
     expect(preview.svg).toContain("<svg");
     expect(preview.svg).toBe(full(source, { noCache: true }).svg);
   }
+  const layers = [...draw(crossed).svg.matchAll(/<g id="(L-[^"]+)"/g)].map((match) => match[1]);
+  expect(layers).toEqual(["L-SITE", "L-PLNT", "L-SITE-2"]);
   expect(draw(notes).svg).toContain("Notes");
   expect(draw(lawn).svg).toContain('id="L-PLNT"');
 });
