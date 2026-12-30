@@ -188,7 +188,9 @@ ${lead}
 - walls: \`${pick("walls")}\`
   derives every wall; \`open between\` leaves one shared edge open.
 - door: \`${pick("doorBetween")}\`
-  \`at <mm> from start|end\` counts to the door's CENTRE (or \`at center\`). On an outside edge:
+  \`at <mm> from start|end\` counts to the door's CENTRE (or \`at center\`).
+  \`at 600 from [face] end to jamb\` measures to the near edge. Use \`face\` to start at the wall face.
+  On an outside edge:
   \`${pick("doorOn")}\`
 - window: \`${pick("window")}\`
 - furniture: \`${pick("furniture")}\`
