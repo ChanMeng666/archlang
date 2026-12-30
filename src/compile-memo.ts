@@ -9,6 +9,7 @@
  * (`src/index.ts`) empties it through `clearCompileCache()`.
  */
 import { SHEET_RENDERERS } from "./sheet-renderers.js";
+import { EDIT_ADVICE } from "./publish-fixes.js";
 import { compileDrawing } from "./compile-drawing.js";
 import type { Captions } from "./describe/caption.js";
 import type { SiteKeepReader } from "./keep.js";
@@ -46,5 +47,5 @@ export function compileWithoutErrorCard(
   site?: SiteKeepReader,
   captions?: Captions,
 ): CompileResult {
-  return compileDrawing(source, opts, site, captions, KEEP_MEASURES, SHEET_RENDERERS);
+  return compileDrawing(source, opts, site, captions, KEEP_MEASURES, SHEET_RENDERERS, EDIT_ADVICE);
 }

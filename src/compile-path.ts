@@ -35,6 +35,8 @@
  *
  * The table renderer and outdoor ordering travel alongside the measures. The page and worker supply both.
  * The embed loads them for tables and outdoor layers. The library passes them synchronously.
+ * A read-only embed shows diagnostic messages and the error card, never edits. The main page
+ * passes EDIT_ADVICE from the keep-measures entry for the verified suggestions an editor needs.
  *
  * `lex` reads a keep off the words of a source, for the embed's notice that it was not checked
  * (`playground/src/keep-measures-page.ts`). A compile runs it, so it adds no code either.

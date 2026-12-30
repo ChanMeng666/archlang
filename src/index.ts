@@ -92,6 +92,7 @@ export { inputTooLarge, rateLimited, utf8ByteLength } from "./input-limit.js";
 // skipped. Fix PRODUCERS attach these; `applyFixes` consumes them.
 export type { Applicability, FixEdit, FixSuggestion } from "./diagnostics.js";
 export { applyFixes, rankFixes } from "./fix-apply.js";
+export { fixPassRejection } from "./fix-pass.js";
 export type { ApplyReport, ApplyFixesOptions } from "./fix-apply.js";
 // Why a `fix` run that applied nothing left each warning (the CLI's and MCP's `unfixedWarnings`).
 export { explainUnfixed, type UnfixedWarning } from "./fix-explain.js";

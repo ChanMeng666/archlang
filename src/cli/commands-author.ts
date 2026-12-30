@@ -16,6 +16,7 @@ import {
   FINISH_STAGES_AVAILABLE,
   applyFixes,
   explainUnfixed,
+  fixPassRejection,
   rankFixes,
   rerollChecked,
   astToJson,
@@ -298,7 +299,8 @@ export function cmdRepair(args: Args, io: CliIo): number {
  * pinned with an explicit `uses`, …). A bounded fixpoint: each pass compiles + lints,
  * collects `diagnostics[].fixes`, applies them (default only `machine-applicable`;
  * `--unsafe` also applies `maybe-incorrect`), then re-checks; a pass that *increases*
- * the error count is rolled back and the loop stops (unless `--force`). Stops on zero
+ * the error count, adds an error code on an edited element or breaks a hard keep
+ * is rolled back (unless `--force`). Stops on zero
  * progress or after 4 passes. Writes the result to the input file (or `-o`);
  * `--dry-run` never writes. Report style mirrors `arch repair`.
  *
@@ -324,12 +326,12 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   // the architectural-soundness lint warnings (some of which now carry a machine-applicable
   // fix, e.g. W_ALIAS_MATCH). lint() is silent on an unresolvable plan, so this is exactly
   // compile's diagnostics whenever there is a fatal error.
-  // The errors `compile()` alone raised for the source the last pass read: what a pass's re-check,
+  // The diagnostics `compile()` alone raised for the source the last pass read: what a pass's re-check,
   // which compiles alone, is compared with (card RM9.537).
-  let compiledErrors = 0;
+  let compiledBefore: Diagnostic[] = [];
   const compilePass = (src: string) => compile(src, { noCache: true, world });
   const diagsOf = (src: string, compiled = compilePass(src)): Diagnostic[] => {
-    compiledErrors = compiled.diagnostics.filter((d) => d.severity === "error").length;
+    compiledBefore = compiled.diagnostics;
     const linted = lint(src, { world });
     const ds = [
       ...compiled.diagnostics,
@@ -349,10 +351,6 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
       return p ? { ...d, fixes: [p.fix] } : d;
     });
   };
-
-  /** Broken hard keeps (ADR 0033): the never-worse law counts them, as every source-rewriting
-   *  transform's does (PS4.3 R7). */
-  const brokenKeeps = (ds: readonly Diagnostic[]): number => ds.filter((d) => d.code === "W_KEEP_VIOLATED").length;
 
   const applied: Array<{ code?: string; title: string; applicability: string }> = [];
   const skipped: Array<{ code?: string; reason: string }> = [];
@@ -390,19 +388,10 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     }
     if (report.output === current) break; // Even an accepted edit can replace text with itself.
 
-    // Compile's errors on both sides: with lint's in the count before, an error only lint raises
-    // (a fixture check past its meter) hid one the pass added.
-    const errBefore = compiledErrors;
     const after = compilePass(report.output).diagnostics;
-    const errAfter = after.filter((d) => d.severity === "error").length;
-    if (errAfter > errBefore && !args.force) {
-      stopReason = `pass ${pass + 1} would raise the error count ${errBefore} → ${errAfter}; rolled back (use --force to keep it)`;
-      break;
-    }
-    const keepsBefore = brokenKeeps(diagnostics);
-    const keepsAfter = brokenKeeps(after);
-    if (keepsAfter > keepsBefore && !args.force) {
-      stopReason = `pass ${pass + 1} would break a hard keep (W_KEEP_VIOLATED ${keepsBefore} → ${keepsAfter}); rolled back (use --force to keep it)`;
+    const rejection = !args.force && fixPassRejection(current, report.applied, compiledBefore, after);
+    if (rejection) {
+      stopReason = `pass ${pass + 1} would ${rejection}; rolled back (use --force to keep it)`;
       break;
     }
 
@@ -457,7 +446,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   // writes). Stdin input with no `-o` streams to stdout.
   const target = args.o ?? (input === "-" ? "-" : input);
   const changed = current !== source;
-  const wrote = changed && !brokenImport && !args.dryRun;
+  const wrote = changed && !brokenImport && !args.dryRun && !(target === "-" && args.json);
   // The exact bytes the write would produce, as a patch — the preview an agent needs to
   // decide whether to accept an in-place rewrite. Empty when nothing changed.
   const diff = changed
@@ -484,6 +473,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     if (wrote && target !== "-") out.written_hash = sha256Hex(current);
     // The fixed text's own revision (what `diff` produces): `written_hash` when it was written here.
     out.output_hash = sha256Hex(current);
+    if (stopReason) out.stopReason = stopReason;
     if (cycle) out.error = cycle;
     if (unfixedWarnings.length) out.unfixedWarnings = unfixedWarnings;
     emitJson(io, out);
@@ -691,7 +681,7 @@ export function cmdFinish(args: Args, io: CliIo): number {
 
   const target = args.o ?? (input === "-" ? "-" : input);
   const cycle = output && destinationCycle(output, errors);
-  const wrote = ok && r.changed && !args.dryRun;
+  const wrote = ok && r.changed && !args.dryRun && !(target === "-" && args.json);
   const diff = r.changed
     ? unifiedDiff(source, r.source, `a/${input === "-" ? "stdin" : input}`, `b/${target === "-" ? "stdout" : target}`)
     : "";

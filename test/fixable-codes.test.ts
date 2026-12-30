@@ -67,6 +67,8 @@ const REACH: Record<string, string> = {
     "  room id=a at (0,0) size 3000x3000",
     "  room id=b right-of a align botom size 2000x2000",
   ),
+  // The catalogue snippet has no wall. Only a known wall can prove that the exchanged head fits.
+  "E_SILL_ABOVE_HEAD|machine-applicable": plan(BOX, "  window on exterior at 2000 width 1200 sill 2400 head 2100"),
   // A `sill` over a `head` nobody wrote: there is nothing to exchange it with, so it is dropped.
   "E_SILL_ABOVE_HEAD|maybe-incorrect": plan(BOX, "  window at (3000,0) width 1000 wall exterior sill 2200"),
   "W_DIM_INSIDE|machine-applicable": plan(

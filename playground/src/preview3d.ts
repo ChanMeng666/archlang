@@ -63,7 +63,7 @@ import { parse } from "archlang";
 import { catalogue } from "./inspect-data.js";
 import { inspectionDock, type InspectLinks } from "./inspect3d.js";
 import { compile } from "./compiler.js";
-import { KEEP_MEASURES, SHEET_RENDERERS } from "./keep-measures-core.js";
+import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "./keep-measures-core.js";
 import { describe, describeLevel } from "./describe-core.js";
 import { meshWarnings, storeysOf, viewMesh } from "@chanmeng666/archlang-3d";
 import {
@@ -738,7 +738,8 @@ export function mountPreview3d(
         refuse(r.refusal.message);
         return false;
       }
-      const drawn: Drawn = given ?? compile(source, world, siteKeepsNow(), undefined, KEEP_MEASURES, SHEET_RENDERERS);
+      const drawn: Drawn =
+        given ?? compile(source, world, siteKeepsNow(), undefined, KEEP_MEASURES, SHEET_RENDERERS, EDIT_ADVICE);
       if (drawn.errors.length > 0 || !drawn.svg) {
         refuse(drawn.errors[0]?.message ?? "the core did not draw the plan.");
         return false;

@@ -39,7 +39,13 @@
 import type { Point } from "../ast.js";
 import { chargeSteps } from "../expr.js";
 import type { RoofEdgeWord } from "../grammar/tokens.js";
-import { RING_READS_PER_STEP, distPointToSegment, polygonSignedArea2 } from "../geometry/polygon.js";
+import {
+  RING_READS_PER_STEP,
+  cross3,
+  distPointToSegment,
+  polygonSignedArea2,
+  segmentsProperlyCross,
+} from "../geometry/polygon.js";
 import { atDblDig, plainDigits } from "../num-format.js";
 
 /** Two face vertices closer than this (mm) are one: the float noise of a clip, far below any drawn length. */
@@ -162,10 +168,19 @@ export function wallCorners(input: Point[], words: RoofEdgeWord[]): WallRuns | {
     return { x: b.x - a.x, y: b.y - a.y };
   });
   const cross = (i: number, j: number) => runs[i]!.x * runs[j]!.y - runs[j]!.x * runs[i]!.y;
+  const corners = keep.map((i) => points[i]!);
   return {
-    points: keep.map((i) => points[i]!),
+    points: corners,
     words: keep.map((i) => words[i]!),
-    parallel: (i, j) => cross(i, j) === 0n,
+    // A ridge depends on direction, before the overhang offsets the runs.
+    // Only side() needs the exact determinant to decide coincidence.
+    parallel(i, j) {
+      const a = corners[i]!,
+        b = corners[(i + 1) % corners.length]!;
+      const c = corners[j]!,
+        d = corners[(j + 1) % corners.length]!;
+      return folds(b.x - a.x, b.y - a.y, d.x - c.x, d.y - c.y);
+    },
     side(i, j) {
       if (cross(i, j) !== 0n) return undefined;
       const u = runs[i]!;
@@ -233,7 +248,7 @@ export function deriveEdgeFaces(
   turns?: readonly number[],
 ): EdgeFacesResult {
   const n = ring.length;
-  const at = (i: number) => ring[((i % n) + n) % n]!;
+  const at = (i: number) => ring[i % n]!;
   const dirOf = (i: number) => ({ dx: at(i + 1).x - at(i).x, dy: at(i + 1).y - at(i).y });
   const eaves = words.flatMap((w, i) => (w === "eave" ? [i] : []));
   if (eaves.length === 0) return { refused: "has no `eave` among its `edges`: a face rises only from an eave" };
@@ -290,11 +305,7 @@ export function deriveEdgeFaces(
    * `sign · cross(line, p − a) ≥ 0` is inside on the side of edge `i`'s whole line. Where the edge runs alone that is
    * the edge itself, from its first point.
    */
-  const onLine = (i: number, p: Point) => {
-    const a = at(line[i]!);
-    const b = at(end[line[i]!]!);
-    return sign * ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
-  };
+  const onLine = (i: number, p: Point) => sign * cross3(at(line[i]!), at(end[line[i]!]!), p);
   /** Whether edge `i` is the whole of its line. */
   const alone = (i: number) => end[line[i]!] === (line[i]! + 1) % n;
   /** Whether edge `j`'s whole line lies on edge `i`'s: its two corners do. */
@@ -325,16 +336,10 @@ export function deriveEdgeFaces(
   // from another point or the other way round then runs the same float operations and gives the same
   // doubles; each canonical edge maps back to the written edge it is (`orig`).
   const start = ring.reduce((b, p, i) => (lexLess(p, ring[b]!) ? i : b), 0);
-  const cv = (c: number) => (sign > 0 ? (start + c) % n : (((start - c) % n) + n) % n);
+  const cv = (c: number) => (start + n + sign * c) % n;
   const cring = ring.map((_, c) => at(cv(c)));
   const orig = (c: number) => (sign > 0 ? cv(c) : (cv(c) - 1 + n) % n);
-  const cat = (i: number) => cring[((i % n) + n) % n]!;
-  const cdir = (i: number) => ({ dx: cat(i + 1).x - cat(i).x, dy: cat(i + 1).y - cat(i).y });
-  const cD = (i: number, p: Point) => {
-    const { dx, dy } = cdir(i);
-    const a = cat(i);
-    return dx * (p.y - a.y) - dy * (p.x - a.x);
-  };
+  const cD = (i: number, j: number) => cross3(cring[i]!, cring[(i + 1) % n]!, cring[j % n]!);
   // Eaves on one line rise as one plane.
   const planes: Plane[] = [];
   for (let c = 0; c < n; c++) {
@@ -343,7 +348,7 @@ export function deriveEdgeFaces(
       wall
         ? wall.side(orig(q.c), orig(c)) === 0n
         : alone(orig(q.c)) && alone(orig(c))
-          ? cD(q.c, cat(c)) === 0 && cD(q.c, cat(c + 1)) === 0
+          ? cD(q.c, c) === 0 && cD(q.c, c + 1) === 0
           : sameLine(orig(q.c), orig(c)),
     );
     if (same) {
@@ -352,11 +357,12 @@ export function deriveEdgeFaces(
     }
     // The plane stands on the eave's whole line, in the canonical ring's direction; an edge alone is its own line.
     const o = orig(c);
-    const joined = !alone(o);
-    const [from, to] = sign > 0 ? [at(line[o]!), at(end[line[o]!]!)] : [at(end[line[o]!]!), at(line[o]!)];
-    const a = joined ? from : cat(c);
-    const { dx, dy } = joined ? { dx: to.x - from.x, dy: to.y - from.y } : cdir(c);
-    planes.push({ edges: [orig(c)], c, a, dx, dy, len: Math.hypot(dx, dy) });
+    const lo = at(line[o]!);
+    const hi = at(end[line[o]!]!);
+    const [a, b] = sign > 0 ? [lo, hi] : [hi, lo];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    planes.push({ edges: [o], c, a, dx, dy, len: Math.hypot(dx, dy) });
   }
   for (const q of planes) q.edges.sort((a, b) => a - b);
   const dist = (q: Plane, p: Point) => (q.dx * (p.y - q.a.y) - q.dy * (p.x - q.a.x)) / q.len;
@@ -398,22 +404,16 @@ export function deriveEdgeFaces(
     const m = face.length;
     if (m < 3) return { refused: `leaves eave ${pk.edges[0]} no face of its own` };
     chargeSteps((m * (m - 1)) / 2);
-    if (!simple(face.map((v) => v.p)))
+    const points = face.map((v) => v.p);
+    if (!simple(points))
       return {
         refused: `splits the face of eave ${pk.edges[0]} into pieces`,
       };
     // Clockwise on the page (positive shoelace, y down), least y then least x first.
-    let ord = face;
-    if (polygonSignedArea2(ord.map((v) => v.p)) < 0) {
-      // Reversing a ring moves each label to the vertex at the edge's other end.
-      const r = [...ord].reverse();
-      ord = r.map((v, i) => ({ p: v.p, lab: r[(i + 1) % r.length]!.lab }));
-    }
-    const first = ord.reduce(
-      (b, v, i) => (v.p.y < ord[b]!.p.y || (v.p.y === ord[b]!.p.y && v.p.x < ord[b]!.p.x) ? i : b),
-      0,
-    );
-    ord = [...ord.slice(first), ...ord.slice(0, first)];
+    const order = faceOrder(points);
+    // In reverse order, the edge leaving each point used to end there.
+    const reverse = (order[0]! + 1) % m !== order[1];
+    const ord = order.map((i) => (reverse ? { p: face[i]!.p, lab: face[(i + m - 1) % m]!.lab } : face[i]!));
     for (let i = 0; i < ord.length; i++) {
       const lab = ord[i]!.lab;
       if (lab >= 0) continue;
@@ -440,9 +440,9 @@ export function deriveEdgeFaces(
     });
   }
   for (const { k, j, seg } of shared) {
-    hips.push(sorted(seg[0], seg[1]));
+    hips.push(seg);
     const [pk, pj] = [planes[k]!, planes[j]!];
-    if (wall ? wall.parallel(pk.edges[0]!, pj.edges[0]!) : pk.dx * pj.dy - pk.dy * pj.dx === 0) {
+    if (wall ? wall.parallel(pk.edges[0]!, pj.edges[0]!) : folds(pk.dx, pk.dy, pj.dx, pj.dy)) {
       faces[k]!.ridge = sorted(seg[0], seg[1]);
       faces[j]!.ridge = sorted(seg[0], seg[1]);
     }
@@ -467,12 +467,12 @@ const COLLINEAR_SIN = 1e-12;
 
 /**
  * Whether `u` and `v` lie on one line within {@link COLLINEAR_SIN} and point the same way (`way` 1) or
- * opposite ways (`way` −1). One test for {@link tidy}'s spike tips and {@link simple}, so the two agree.
+ * opposite ways (`way` −1), or either way for a ridge. One test for {@link tidy}'s spike tips and {@link simple}, so the two agree.
  */
-function folds(ux: number, uy: number, vx: number, vy: number, way: 1 | -1): boolean {
+function folds(ux: number, uy: number, vx: number, vy: number, way?: 1 | -1): boolean {
   const lu = Math.hypot(ux, uy);
   const lv = Math.hypot(vx, vy);
-  return Math.abs(ux * vy - uy * vx) <= COLLINEAR_SIN * lu * lv && way * (ux * vx + uy * vy) > 0;
+  return Math.abs(ux * vy - uy * vx) <= COLLINEAR_SIN * lu * lv && (!way || way * (ux * vx + uy * vy) > 0);
 }
 
 /** {@link tidy}'s worst case on a ring of `m` vertices in steps: at most `m` rescans of `m` reads each. */
@@ -555,12 +555,7 @@ function simple(r: readonly Point[]): boolean {
 
 /** Whether two segments cross or come within {@link SAME_POINT_MM} of each other. */
 function segmentsMeet(a1: Point, a2: Point, b1: Point, b2: Point): boolean {
-  const o = (p: Point, q: Point, r: Point) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
-  const d1 = o(b1, b2, a1);
-  const d2 = o(b1, b2, a2);
-  const d3 = o(a1, a2, b1);
-  const d4 = o(a1, a2, b2);
-  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true;
+  if (segmentsProperlyCross(a1, a2, b1, b2)) return true;
   return (
     Math.min(
       distPointToSegment(a1, b1, b2),
@@ -569,4 +564,15 @@ function segmentsMeet(a1: Point, a2: Point, b1: Point, b2: Point): boolean {
       distPointToSegment(b2, a1, a2),
     ) <= SAME_POINT_MM
   );
+}
+
+/** The indices of `ring` clockwise on the page (positive shoelace, y down), its least-y, then least-x, vertex first. */
+export function faceOrder(ring: readonly Point[]): number[] {
+  const n = ring.length;
+  const sign = polygonSignedArea2(ring) < 0 ? -1 : 1;
+  const first = ring.reduce((b, p, i) => {
+    const q = ring[b]!;
+    return p.y < q.y || (p.y === q.y && p.x < q.x) ? i : b;
+  }, 0);
+  return ring.map((_, i) => (first + n + sign * i) % n);
 }

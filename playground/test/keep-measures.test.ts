@@ -50,7 +50,7 @@ suite("the measures of a plan's keeps, in the playground", () => {
         expect(call, f).toMatch(
           f === "embed.ts"
             ? /keepMeasuresNow\(\),\s*sheetRenderersNow\(\),?\s*\)$/
-            : /KEEP_MEASURES,\s*SHEET_RENDERERS,?\s*\)$/,
+            : /KEEP_MEASURES,\s*SHEET_RENDERERS,\s*EDIT_ADVICE,?\s*\)$/,
         );
     }
   });

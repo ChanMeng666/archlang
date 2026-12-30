@@ -296,6 +296,13 @@ function sillHint({ sill, head, written }: Raised, wallHeight: number, exchange:
   return `${written === undefined ? "For a high window, write its `head` too" : "Raise the `head`"}: above the \`sill\` of ${fmtMessage(sill)} mm and no higher than ${wall}. Or lower the \`sill\` below ${fmtMessage(head)} mm${exchange ? ", or, if the two are the wrong way round, exchange them, as the fix does" : ""}.`;
 }
 
+/** A failed position has no segment. Keep the unique wall, if known, and tell
+ * the deferred position fix whether the original vertical opening fits it. */
+export interface UnplacedOpening {
+  wall?: RWall;
+  fits?: boolean;
+}
+
 /**
  * Resolve one opening's `sill`/`head` against its defaults and refuse anything impossible.
  *
@@ -318,12 +325,14 @@ export function resolveOpeningHeights(
   host: WallSegment | null,
   stmtSpan?: Span,
   onLanding = false,
+  unplaced?: UnplacedOpening,
 ): { sill: number; head: number; _head?: number } {
-  const wallHeight = hostWallHeight(host, ctx.walls, ctx.storeyHeight);
+  const wallHeight = unplaced?.wall?.height ?? hostWallHeight(host, ctx.walls, ctx.storeyHeight);
+  const known = !unplaced || !!unplaced.wall;
 
   // Dropping the only height clause can restore the defaults. With a written
   // pair, never repair one by comparing a rejected value's fallback with the other.
-  const defaultsFit = onLanding || defaults.head <= wallHeight;
+  const defaultsFit = onLanding || (known && defaults.head <= wallHeight);
   let sill = defaults.sill;
   let sillValid = true;
   if (clauses.sill !== undefined) {
@@ -348,11 +357,12 @@ export function resolveOpeningHeights(
   }
 
   const headValid = clauses.head === undefined || written !== undefined;
+  if (unplaced) unplaced.fits = known && !onLanding && sillValid && headValid && sill < head && head <= wallHeight;
   if (sillValid && headValid && sill >= head) {
     const span = clauses.sillSpan ?? clauses.headSpan ?? stmtSpan;
     const raised = { sill, head, written };
     const own = ownStatement(ctx, [clauses.sill, clauses.head]);
-    const fix = own ? sillFix(clauses, raised, defaults, wallHeight) : [];
+    const fix = known && own ? sillFix(clauses, raised, defaults, wallHeight) : [];
     ctx.diag({
       severity: "error",
       code: "E_SILL_ABOVE_HEAD",
@@ -360,16 +370,20 @@ export function resolveOpeningHeights(
         `${subject} has a \`sill\` of ${fmtMessage(sill)} mm at or above its \`head\` of ${fmtMessage(head)} mm — ` +
         `there is no opening between them`,
       ...(span ? { span } : {}),
-      hints: [sillHint(raised, wallHeight, fix[0]?.applicability === "machine-applicable")],
+      hints: [
+        known
+          ? sillHint(raised, wallHeight, fix[0]?.applicability === "machine-applicable")
+          : "Set the `sill` below the `head`.",
+      ],
       ...(fix.length > 0 ? { fixes: fix } : {}),
     });
   }
 
   // Diagnose both constraints before recovering either height. A default substituted
   // for a refused head must never be reported as the head the author wrote.
-  if (!onLanding && headValid && head > wallHeight) {
+  if (known && !onLanding && headValid && head > wallHeight) {
     const span = clauses.headSpan ?? stmtSpan;
-    const authoredHere = hostHeightAuthored(host, ctx.walls);
+    const authoredHere = unplaced?.wall?._heightAuthored ?? hostHeightAuthored(host, ctx.walls);
     const fits = sillValid && sill < wallHeight;
     const inheritedNote = authoredHere
       ? "Raise the host wall's own `height`, or lower this `head`."
