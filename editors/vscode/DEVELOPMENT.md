@@ -23,6 +23,7 @@ server over IPC when an `arch` document opens.
   reason. Resolved ids in label expressions use the same reference index as
   ids outside strings. Recovery uses the completion scope for unfinished reads.
   The core supplies completion and hover text for `zone` and `strip`.
+  In a room shape slot the core offers `from walls at` with a complete point. Rename follows bindings used in that point.
   Zone completions use the core's `insertText` for both a partial word and an empty slot.
   The core checks the statement start so a room named `zone` on a continuation line keeps its room completions.
   For room completions, the handler uses the core's identifier span and

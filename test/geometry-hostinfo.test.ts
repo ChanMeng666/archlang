@@ -2,14 +2,14 @@
 
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import { hostInfoForWalls, WallGrid, type WallLike } from "../src/geometry.js";
+import { distPointToWallSegment, hostInfoForWalls, segmentsOfWall, WallGrid, type WallLike } from "../src/geometry.js";
 import { hostSegmentForWalls, isOnSomeWall } from "../src/geometry/host-wall.js";
 import { runs } from "./setup/fast-check.js";
 
 /**
- * The fused single-pass hostInfoForWalls() must stay byte-identical to the
- * original pair (hostSegmentForWalls + isOnSomeWall). This property test pins
- * that equivalence so the Track 3 optimization can never silently diverge.
+ * The host-only path now delegates to the fused query. Check both against
+ * a stable ranking by distance, with equal distances in source order.
+ * The reach-only scan remains independent.
  */
 const coord = fc.integer({ min: -2000, max: 6000 });
 const point = fc.record({ x: coord, y: coord });
@@ -31,6 +31,12 @@ describe("hostInfoForWalls — equivalence with the original two functions", () 
         fc.option(fc.constantFrom("ext", "int", "part", "missing"), { nil: undefined }),
         (walls, at, ref) => {
           const fused = hostInfoForWalls(walls, at, ref);
+          const ranked = walls
+            .filter((w) => !ref || w.id === ref || w.category === ref)
+            .flatMap(segmentsOfWall)
+            .map((segment) => ({ segment, distance: distPointToWallSegment(at, segment) }))
+            .sort((a, b) => a.distance - b.distance);
+          expect(fused.host).toEqual(ranked[0]?.segment ?? null);
           expect(fused.host).toEqual(hostSegmentForWalls(walls, at, ref));
           expect(fused.onWall).toBe(isOnSomeWall(walls, at, ref));
         },

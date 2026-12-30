@@ -754,6 +754,7 @@ export type MeasureSiteKeeps = (
 export type SiteKeepReader = MeasureSiteKeeps & {
   checkRoofWindows: typeof import("./analyze/roof-valleys.js").checkRoofWindows;
   wallSurvey: typeof import("./ir/wall-survey.js").wallSurvey;
+  wallRooms: typeof import("./ir/wall-rooms.js").wallRooms;
   readTerrain: typeof import("./terrain.js").readTerrain;
   terrainMissesPlan: typeof import("./terrain.js").terrainMissesPlan;
 };
@@ -764,7 +765,7 @@ export const SITE_KEEP_NOT_LOADED = "not-loaded";
 /** Whether a survey or roof junction was read, a site keep was handed to {@link evaluateSiteKeeps}, or a memo answered with a result of one, since the innermost {@link memoisedBySiteKeeps} began. */
 let lotRead = false;
 
-/** A missing reader counts too, including a survey of wall faces. Its unchecked result must never answer for a checked one. */
+/** A missing reader counts for terrain, wall faces and rooms from walls. Never reuse an unchecked result. */
 export function terrainReader(reader: SiteKeepReader | undefined): SiteKeepReader | undefined {
   lotRead = true;
   return reader;

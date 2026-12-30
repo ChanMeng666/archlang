@@ -778,3 +778,12 @@ suite("the prose quotes the bound it describes", () => {
     );
   });
 });
+
+it("charges the enclosure subdivision before materialising dense crossings", () => {
+  const body = `for i in 1..190 {
+    wall partition thickness 100 { (i*300,0) (i*300,60000) }
+    wall partition thickness 100 { (0,i*300) (60000,i*300) }
+  }
+  room from walls at (500,500)`;
+  expect(codes(plan(body))).toEqual(["E_STEP_LIMIT"]);
+}, 30000);

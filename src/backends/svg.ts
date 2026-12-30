@@ -3,6 +3,7 @@
  * The page takes the same planner from its optional drawing tools.
  */
 import { difference, pointAt, translated } from "../algebra/coordinates.js";
+import { annotateSvg, accessibleSvg } from "../scene-annotations.js";
 import type { Point } from "../ast.js";
 import type { CompileOptions } from "../types.js";
 import { layerOf, type Scene, type SceneNode } from "../scene.js";
@@ -36,7 +37,7 @@ export {
 } from "./svg-drawing.js";
 
 export function renderSvg(scene: Scene, opts: CompileOptions = {}, room?: DrawRoom): string {
-  return renderSvgWith(startGroundOrder, scene, opts, room);
+  return renderSvgWith({ startGroundOrder, annotateSvg, accessibleSvg }, scene, opts, room);
 }
 
 type GroundFill = {

@@ -508,6 +508,7 @@ export const LIMIT_CODES: ReadonlySet<string> = new Set([
   "E_KEEP_LIMIT",
   "E_RANGE_LIMIT",
   "E_RATE_LIMITED",
+  "E_ROOM_WALL_LIMIT",
   "E_STEP_LIMIT",
   "E_WHILE_LIMIT",
   "W_LABEL_LIMIT",

@@ -25,6 +25,7 @@
 export {
   compileDrawing as compile,
   lex,
+  unreadKeeps,
   makeVirtualWorld,
   remodelJoints,
   THEMES,

@@ -304,6 +304,15 @@ export function hover(source: string, offset: number, registry: Registry = BUILT
   const span = { start: tok.start, end: tok.end };
   const word = tok.value;
 
+  if (word === "from" || word === "walls") {
+    const { stmt } = nodeAt(a.plan, tok.start);
+    const clause = stmt?.kind === "room" && stmt.seed?.clauseSpan;
+    if (clause && tok.start >= clause.start && tok.end <= clause.end)
+      return {
+        contents: "**from walls at (x, y)** · Pick a point inside a floor enclosed by horizontal and vertical walls.",
+        span: clause,
+      };
+  }
   if (word === "face" || word === "to" || word === "jamb") {
     const { stmt } = nodeAt(a.plan, tok.start);
     const lead = openingLead(stmt);
@@ -1075,6 +1084,23 @@ export function completion(
   }
 
   const items: CompletionItem[] = [];
+  const head =
+    isIdentTok(tokens[anchor]) && tokens[anchor - 1]?.type === "equals" && isIdentTok(tokens[anchor - 2], "id")
+      ? anchor - 3
+      : anchor;
+  if (
+    !text &&
+    isIdentTok(tokens[head], "room") &&
+    tokens[head - 1]?.type !== "equals" &&
+    !source.slice(tokens[anchor]!.end, offset).includes(sourceLineBreak(source))
+  ) {
+    items.push({
+      label: "from walls at",
+      insertText: "from walls at (1000, 1000)",
+      kind: "keyword",
+      doc: "Put a point inside a room enclosed by horizontal and vertical walls.",
+    });
+  }
   const jamb = !text && jambItem(source, tokens, anchor, offset, registry);
   if (jamb) items.push(jamb);
   const dims = (i: number) => isIdentTok(tokens[i], "dims") && tokens[i - 1]?.type !== "equals";

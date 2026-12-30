@@ -5,7 +5,7 @@
  * `scene-build.ts` and must reach neither (`test/compile-path-intent.test.ts`); `scene-plain.ts`'s own
  * `toScene`, which the analysis calls, draws without the words.
  */
-import { sheetTableNodes } from "./sheet-table-nodes.js";
+import { SCENE_RENDERERS } from "./sheet-table-nodes.js";
 import { captionsIn } from "./describe/caption.js";
 import { SPOKEN } from "./describe/spoken.js";
 import type { ResolvedPlan } from "./ir.js";
@@ -24,5 +24,5 @@ const IN_WORDS = captionsIn(SPOKEN);
  * `annotate` its `dims auto` figures, in the spoken form `compile()` gives them.
  */
 export function toScene(plan: ResolvedPlan, opts: CompileOptions = {}, runtime: Runtime = BUILTIN_RUNTIME): Scene {
-  return drawScene(plan, opts, runtime, undefined, sheetTableNodes, undefined, undefined, circulationWalks, IN_WORDS);
+  return drawScene(plan, opts, runtime, undefined, SCENE_RENDERERS, undefined, undefined, circulationWalks, IN_WORDS);
 }

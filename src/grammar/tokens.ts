@@ -103,7 +103,7 @@ export const ATTRIBUTE_KEYWORDS = [
   "turn",
   // The `title { … }` field words, from their one list.
   ...TITLE_FIELDS,
-  "from",
+  "from", // Also starts the room shape `from walls at`. All three words already have highlighting.
   "as",
   "right-of",
   "left-of",

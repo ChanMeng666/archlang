@@ -8,7 +8,7 @@ import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
 import { arcFromChord } from "../src/geometry/arc.js";
 import { wallEndFaces } from "../src/geometry/free-ends.js";
 import { pointInPolygon } from "../src/geometry/polygon.js";
-import { roomsFromWalls } from "../src/geometry/room-from-walls.js";
+import { localWallRooms, roomsFromWalls } from "../src/geometry/room-from-walls.js";
 import { roomAreaMm2, roomRing } from "../src/geometry/room-ring.js";
 import type { RWall } from "../src/ir.js";
 import { MODEL_RANGE_MM } from "../src/num-format.js";
@@ -657,5 +657,50 @@ describe("Exact coordinates and work admission", () => {
     );
     expect(result).toEqual({ ok: false, reason: "duplicate", first: 0, seed: 1, at: seed });
     expect(JSON.stringify(result).length).toBeLessThan(80);
+  });
+});
+
+describe("Enclosure evidence across resolution passes", () => {
+  it("picks the same first boundary on the scan and index paths", () => {
+    const walls = [shell[3]!, ...shell.slice(0, 3)];
+    for (const n of [1, 4, 5, 3000]) {
+      expect(roomsFromWalls(walls, Array<Point>(n).fill(p(0, 0)))).toMatchObject({ reason: "wall", wall: 0 });
+    }
+  });
+
+  it("points to the missed corner, never the free end of the spur", () => {
+    const walls = [shell[0]!, shell[1]!, wall(0, 0, 0, 3850), wall(150, 4000, 6000, 4000), wall(3000, 0, 3000, 1000)];
+    expect(roomsFromWalls(walls, [seed])).toEqual({
+      ok: false,
+      reason: "missing-axis",
+      wall: 2,
+      seed: 0,
+      at: p(0, 3850),
+    });
+  });
+
+  it("stops forward proposals at a zero-distance crossing while retaining the thickness step", () => {
+    const walls = [...flush, wall(3000, 360, 3000, 4000), wall(3150, 300, 3150, 500)];
+    for (const order of [walls, walls.slice().reverse()]) {
+      expect(compare(order, [p(5000, 1000)]).rooms.map(roomRing)).toEqual([rect(3000, 300, 6000, 4000)]);
+    }
+  });
+
+  it("certifies unchanged final inputs without a second subdivision at the edge limit", () => {
+    for (const n of [98, 99, 100]) {
+      const walls = Array.from({ length: n }, (_, i) => box(i * 5000, 0, i * 5000 + 4000, 4000)).flat();
+      const points = Array.from({ length: n }, (_, i) => p(i * 5000 + 1000, 1000));
+      const both = withStepMeter(0, () => {
+        const local = localWallRooms(walls, points);
+        const ends = wallEndFaces(walls);
+        return local.unchanged(walls, ends) ? local.result : roomsFromWalls(walls, points, ends);
+      });
+      expect(both).toMatchObject({ value: { ok: true, faces: n, edges: 20 * n } });
+      expect(both.used).toBeLessThan(3000000);
+    }
+    const walls = [...shell, wall(0, 2000, 2000, 2000)];
+    const local = localWallRooms(walls, [seed]);
+    expect(local.unchanged(walls, wallEndFaces(walls, { below: [wall(2050, 1000, 2050, 3000)] }))).toBe(false);
+    expect(local.unchanged(shell, wallEndFaces(shell))).toBe(false);
   });
 });

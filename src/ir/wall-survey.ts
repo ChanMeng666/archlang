@@ -89,7 +89,7 @@ export function wallSurvey(
   ownerOf: Map<Diagnostic, Entry>,
 ) {
   const sources = new Map<Entry, Source>();
-  function convert(entries: readonly Entry[]): void {
+  function convert(entries: readonly Entry[], onFailure?: () => void): void {
     chargeSteps(2 * entries.length);
     const runs: MeasuredRun[] = [];
     const group: Source[] = [];
@@ -109,6 +109,7 @@ export function wallSurvey(
     }
     const result = wallAxes(runs, grid);
     if ("error" in result) {
+      onFailure?.();
       const { error, at, other } = result;
       const s = group[at.run]!;
       const node = s.entry!.node as WallNode;

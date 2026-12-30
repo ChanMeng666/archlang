@@ -4,10 +4,10 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import * as core from "archlang";
-import { describe as suite, expect, it } from "vitest";
+import { describe as suite, expect, it, vi } from "vitest";
 import { BUNDLED_LIBS } from "../src/bundled-libs.js";
-import { compile } from "../src/compiler.js";
-import { type CompileRequest, runCompileJob } from "../src/compile-worker.js";
+import { compile, lex } from "../src/compiler.js";
+import { type CompileRequest, createCompileClient, OPENING_FAILED, runCompileJob } from "../src/compile-worker.js";
 import { KEEP_MEASURES } from "../src/keep-measures-core.js";
 import {
   keepMeasuresFor,
@@ -16,8 +16,15 @@ import {
   needsSheetRenderers,
   writesKeep,
 } from "../src/keep-measures-page.js";
-import { siteKeepsNow } from "../src/site-keeps.js";
-import { siteKeepsUrlFor, writesSiteKeep } from "../src/site-keeps-page.js";
+import { siteKeepsNow, soon } from "../src/site-keeps.js";
+import { loadOpenings, jambText, measureOpening } from "../src/opening-reader.js";
+import {
+  needsOpenings,
+  openingsReady,
+  openingUrlFor,
+  siteKeepsUrlFor,
+  writesSiteKeep,
+} from "../src/site-keeps-page.js";
 
 const SRC = new URL("../src/", import.meta.url);
 /** A module's text without its comment lines. */
@@ -55,7 +62,7 @@ suite("the measures of a plan's keeps, in the playground", () => {
       for (const call of found)
         expect(call, f).toMatch(
           f === "embed.ts"
-            ? /keepMeasuresNow\(\),\s*sheetRenderersNow\(\),?\s*\)$/
+            ? /keepMeasuresNow\(\) \?\? pendingMeasures,\s*sheetRenderersNow\(\),?\s*\)$/
             : /KEEP_MEASURES,\s*SHEET_RENDERERS,\s*EDIT_ADVICE,?\s*\)$/,
         );
     }
@@ -104,7 +111,7 @@ suite("the measures of a plan's keeps, in the playground", () => {
     expect(keepsUnchecked(PLAN)).toBe(true);
   });
 
-  it("recognises both measurement words with bounded work", () => {
+  it("recognises jamb anywhere with bounded work", () => {
     expect(needsSheetRenderers("let to = 600 window id=jamb")).toBe(true);
     const text = "to #".repeat(50_000);
     expect(needsSheetRenderers(text)).toBe(false);
@@ -119,7 +126,7 @@ suite("the measures of a plan's keeps, in the playground", () => {
     );
     for (const src of [PLAN, "keep\n  fixed a.left at 0", "for i in 0..1 { keep # why\n align a.top b.top }"])
       expect(writesKeep(src), src).toBe(true);
-    expect(keepMeasuresFor("window id=jamb on w at 600 width 800")).toBeUndefined();
+    expect(keepMeasuresFor("window id=jam on w at 600 width 800")).toBeUndefined();
     const load = keepMeasuresFor(PLAN);
     expect(keepMeasuresFor("window on w at 600 from end to # measure\n jamb width 800")).toBe(load);
     expect(load).toBeInstanceOf(Promise);
@@ -153,6 +160,167 @@ suite("the measures of a plan's keeps, in the playground", () => {
     for (const [path, text] of libs) {
       expect(core.parse(text).plan, path).toBeTruthy();
       expect(keeps(text), path).toBe(false);
+    }
+  });
+});
+
+suite("selecting the opening reader before compilation", () => {
+  const source = `plan "Tape" {
+    room id=a at (0,0) size 4000x3600 label "厨房"
+    walls from rooms exterior 200 partition 100
+    window id=w on a.top at 600 from face end to jamb width 1200
+    keep offset w from a.left 2700 hard
+  }`;
+  const req = (seq: number, text = source): CompileRequest => ({
+    seq,
+    source: text,
+    theme: "",
+    accessible: false,
+    paths: false,
+    lintProfile: null,
+  });
+
+  it("keeps ambiguous hashes, names and strings, and drops unquoted comments", () => {
+    for (const mark of ["end", "face end", "a.right", "face a.right"]) {
+      const plan = source.replace("face end to jamb", `${mark} to # gap\r\n jamb`);
+      expect(core.compile(plan).errors, mark).toEqual([]);
+      expect(needsOpenings(plan)).toBe(true);
+      expect(needsOpenings('import "lib/tape.arch" as t', { "lib/tape.arch": plan })).toBe(true);
+    }
+    for (const text of [PLAN, "keep equal width w1 w2", "wall face left {", "from face end to jam"])
+      expect(needsOpenings(text), text).toBe(false);
+    const escaped = source.replace("厨房", 'A \\"# B');
+    for (const quoted of [source, escaped]) {
+      for (const newline of ["\r", "\n", "\r\n"]) {
+        const plan = quoted.replace("to jamb", "to# why\n  # again\n jamb").replaceAll("\n", newline);
+        expect(core.compile(plan).errors).toEqual([]);
+        expect(needsOpenings(plan)).toBe(true);
+      }
+    }
+    for (const text of [
+      'label "to \\" jamb"',
+      'label "to jamb"',
+      '6" from end # to jamb',
+      'colour "#fff" # jamb',
+      'label "other" # jamb',
+      "let to = 10 window id=jamb",
+      "auto jamb",
+      'label "' + "to jamb ".repeat(7500) + '"',
+    ])
+      expect(needsOpenings(text)).toBe(true);
+    for (const text of ["to jambs", "tojamb", "# to jamb", 'let a = 1 # " jamb', "room # jamb\r\n# jamb"]) {
+      expect(needsOpenings(text), text).toBe(false);
+      expect(needsOpenings("import", { library: text })).toBe(false);
+    }
+    for (const text of Object.values(BUNDLED_LIBS)) expect(needsOpenings(text)).toBe(false);
+  });
+
+  it("skips the reader for every example without a jamb token, including the front page", () => {
+    const root = new URL("../../examples/", import.meta.url);
+    const checked: string[] = [];
+    const comments: string[] = [];
+    for (const file of readdirSync(root, { recursive: true, encoding: "utf8" })) {
+      if (!file.endsWith(".arch")) continue;
+      const text = readFileSync(new URL(file.replaceAll("\\", "/"), root), "utf8");
+      const hasJamb = lex(text).tokens.some((t) => t.type === "ident" && t.value === "jamb");
+      if (!hasJamb) {
+        checked.push(file);
+        if (/\bjamb\b/.test(text)) comments.push(file);
+        expect(openingsReady(text), file).toBeUndefined();
+      }
+    }
+    expect(checked.length).toBeGreaterThan(40);
+    expect(comments).toContain("laneway-house.arch");
+    expect(comments.length).toBeGreaterThanOrEqual(15);
+  });
+
+  it("keeps every to then jamb pair the lexer can read beside a hash or line break", () => {
+    for (const newline of ["\n", "\r", "\r\n"]) {
+      const inputs = [
+        'colour "#ba1234" to jamb',
+        '6" from end to jamb # placement',
+        '6" from end # ignored' + newline + "to jamb",
+        'label "unfinished' + newline + 'colour "#fff" to jamb',
+        "to # a comment" + newline + "jamb",
+        '# "jamb"' + newline + "to\u00a0jamb",
+      ];
+      // A backslash consumes the next character even if it ends a line.
+      if (newline !== "\r\n") inputs.push('label "a\\' + newline + '#fff" to jamb');
+      for (const text of inputs) {
+        const { tokens } = lex(text);
+        expect(
+          tokens.some((t, i) => t.value === "to" && tokens[i + 1]?.value === "jamb"),
+          text,
+        ).toBe(true);
+        expect(needsOpenings(text), text).toBe(true);
+        expect(needsOpenings("import", { library: text }), text).toBe(true);
+      }
+    }
+  });
+
+  it("does not skip damaged sources where the lexer retains the placement", () => {
+    const damaged = [
+      '6" from end to jamb',
+      "600 from end to\u00a0jamb",
+      "600 from end to\u3000jamb",
+      "600 from end;to jamb",
+    ];
+    let found = 0;
+    for (const placement of damaged) {
+      const text = source.replace("600 from face end to jamb", placement);
+      const { tokens, errors } = lex(text);
+      expect(errors.length, placement).toBeGreaterThan(0);
+      if (tokens.some((t, i) => t.value === "to" && tokens[i + 1]?.value === "jamb")) {
+        found++;
+        expect(needsOpenings(text), placement).toBe(true);
+        expect(needsOpenings("import", { lib: text })).toBe(true);
+      }
+    }
+    expect(found).toBe(damaged.length);
+  });
+
+  it("calls the playground stand-in before and after installing the real reader", async () => {
+    const args: Parameters<typeof jambText> = [{ hook: 0, direction: 1, word: "start", face: false }, 900, 600];
+    expect(() => jambText(...args)).toThrow(OPENING_FAILED);
+    // Vitest uses the source core. Supply the same forwarding function as the production build.
+    const reader = vi.spyOn(KEEP_MEASURES, "measureOpening").mockImplementation(measureOpening);
+    try {
+      const offline = createCompileClient(undefined, { openingsReady: () => Promise.reject(new Error("offline")) });
+      const label = 'plan "P" { room at (0,0) size 4000x3000 label "jamb" }';
+      expect((await offline.run(req(1, label)))?.svg).toContain("jamb");
+      expect(reader).not.toHaveBeenCalled();
+      await expect(offline.run(req(2))).rejects.toBe(OPENING_FAILED);
+      expect(reader).toHaveBeenCalled();
+    } finally {
+      reader.mockRestore();
+    }
+    await openingsReady(source);
+    expect(jambText(...args)).toBe("600 from start to jamb");
+  });
+
+  it("drops a superseded preflight and retries with the actual reader", async () => {
+    await expect(loadOpenings("https://example.invalid/openings.js", soon)).rejects.toThrow("origin");
+    let release!: (value: string) => void;
+    const late = new Promise<string>((resolve) => {
+      release = resolve;
+    });
+    const waiting = createCompileClient(undefined, {
+      openingsReady: (text) => (needsOpenings(text) ? late : undefined),
+    });
+    const older = waiting.run(req(1));
+    const newer = await waiting.run(req(2, PLAN));
+    expect(newer?.diagnostics.map((d) => d.code)).toContain("W_KEEP_VIOLATED");
+    release("unused");
+    expect(await older).toBeNull();
+
+    const ready = createCompileClient(undefined, { openingsReady });
+    for (const [seq, gap] of [600, 700].entries()) {
+      const job = req(seq + 1, source.replace("600 from", `${gap} from`));
+      const result = await ready.run(job);
+      expect(job.openingUrl).toBe(await openingUrlFor());
+      expect(result?.errors).toEqual([]);
+      expect(result?.svg).toContain(`points="${2700 - gap},111.76 ${3900 - gap},`);
+      expect(result?.diagnostics.map((d) => d.code)).toEqual(gap === 600 ? [] : ["W_KEEP_VIOLATED"]);
     }
   });
 });

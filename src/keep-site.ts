@@ -49,6 +49,7 @@
 
 import { checkRoofWindows } from "./analyze/roof-valleys.js";
 import { wallSurvey } from "./ir/wall-survey.js";
+import { wallRooms } from "./ir/wall-rooms.js";
 import { readTerrain, terrainMissesPlan } from "./terrain.js";
 import { COMPASS_DIRECTIONS, type CompassWord, type NorthDir, type Point } from "./ast.js";
 import { northQuarterTurns } from "./algebra/d4.js";
@@ -546,4 +547,5 @@ export const siteKeepReader: SiteKeepReader = Object.assign(measureSiteKeeps, {
   terrainMissesPlan,
   checkRoofWindows,
   wallSurvey,
+  wallRooms,
 });

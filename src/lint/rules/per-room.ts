@@ -32,6 +32,7 @@ import { deficitMm } from "../measure.js";
 import { missedDoorHints } from "../missed-doors.js";
 import type { UseKind } from "../../ast.js";
 import type { RDoor, RRoom } from "../../ir.js";
+import { wallRoomSource } from "../../ir/side-tables.js";
 import type { LintContext, LintRule } from "../context.js";
 import { capFirst } from "../../naming.js";
 import { DEFAULT_RULESET, DOUBLE_BED_MIN_WIDTH_MM, type LintRuleset } from "../ruleset.js";
@@ -724,7 +725,9 @@ export const perRoomRules: LintRule = {
       }
 
       // A wet room not fully walled in (a partition that stops short leaves it open).
-      if (isWetRoom(r) && !ctx.openRunsStop) {
+      // A verified wall enclosure can close through a cap even where the
+      // finite axis falls short of the next centreline.
+      if (isWetRoom(r) && !ctx.openRunsStop && !wallRoomSource.has(r)) {
         let gap = 0;
         // Reserve one step per read, including each end of a crowded
         // joint. A refused measurement never supplies a partial verdict.
