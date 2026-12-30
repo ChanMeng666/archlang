@@ -182,6 +182,47 @@ describe("a section across the ridge", () => {
     expect(lines.some(([a, , b]) => a < centre && centre < b)).toBe(!cut);
   });
 
+  // RM9.765. The wing leaves a sideways rise of 1.21 µm in 10 m on the rounded main plane.
+  // Looking west the cut includes x=4410 and excludes x=5090. Looking east reverses the two.
+  it.each([
+    { look: "west", x: 4410, cut: true },
+    { look: "west", x: 5090, cut: false },
+    { look: "east", x: 4410, cut: false },
+    { look: "east", x: 5090, cut: true },
+  ])("follows the jamb of the clipped 42 degree roof at x=$x looking $look", ({ look, x, cut }) => {
+    const d = draw(`plan "Wing" {
+      section A (${x},-2000)->(${x},14000) look ${look}
+      level 2 height 2570 slab 250 clear 2240 {
+        wall id=main exterior thickness 420 { (4000,4400) (11500,4400) (11500,11940) (4000,11940) close }
+        wall id=wing exterior thickness 420 { (5900,0) (11500,0) (11500,4400) (5900,4400) close }
+        roof overhang 400 wall main ridge x pitch 42 eaves 1250 ceiling 1340 flat 2240
+        roof overhang 400 wall wing ridge y pitch 22 eaves 2553 ceiling 2100 flat 2240
+        roof_window id=rw at (4750,5200) width 680 length 1000
+      }
+    }`);
+    expect(segs(d.svg, "cut-secondary")).toHaveLength(cut ? 2 : 0);
+    const lines = lining(d, 3790, -250);
+    // Read y from the opposite end looking west. The lower side meets the slope, the upper side the collar.
+    const alongY = look === "east" ? lines : lines.map(([a, b, c, e]): Seg => [16340 - c, e, 16340 - a, b]);
+    const pitch = (42 * Math.PI) / 180;
+    const t = Math.tan(pitch);
+    const collar = 4610 + 900 / t;
+    const sill = 5200 - 500 * Math.cos(pitch);
+    const head = 5200 + 500 * Math.cos(pitch);
+    const under = (y: number) => 1250 - 150 + (y - 4190) * t;
+    const inner = (y: number) => 1340 + (y - 4610) * t;
+    const low = sill + ((under(sill) - inner(sill)) * t) / (1 + t * t);
+    const high = head + (under(head) - 2240) * t;
+    const want: Seg[] = [
+      [4610, 1340, cut ? low : collar, cut ? inner(low) : 2240],
+      [cut ? high : collar, 2240, 16340 - collar, 2240],
+      [16340 - collar, 2240, 11730, 1340],
+    ];
+    if (cut) want.push([sill, under(sill), low, inner(low)], [head, under(head), high, 2240]);
+    same(alongY, want);
+    expect(ofLining(d).some((a) => a.rule === "section-roof-window-reveal-default")).toBe(cut);
+  });
+
   it("with no window, or cut beside it, the lining is unbroken", () => {
     const want: Seg[] = [
       [150, 2400, 3000, inner(3000)],
