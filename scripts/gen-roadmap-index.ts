@@ -352,7 +352,7 @@ export function renderCardsIndex({ cards, tombstones }: { cards: Card[]; tombsto
     "|---|---|---|---|---|---|---|",
     ...cards.map(
       (c) =>
-        `| ${cell(c.id)} | ${cell(c.title)} | \`${c.status}\` | ${cell(c.depends)} | ${c.rulings.join(" ")} | ${cell(c.topic)} | [↗](cards.md#${c.anchor}) |`,
+        `| ${cell(c.id)} | ${cell(c.title)} | \`${c.status}\` | ${cell(c.depends.replaceAll("](#", "](cards.md#"))} | ${c.rulings.join(" ")} | ${cell(c.topic)} | [↗](cards.md#${c.anchor}) |`,
     ),
     "",
     "## Closed cards (tombstones)",
