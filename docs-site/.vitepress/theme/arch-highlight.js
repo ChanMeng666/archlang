@@ -39,7 +39,7 @@ export const TOKEN_CLASSES = ["comment", "string", "number", "operator", "keywor
  * `bracket`, which its HighlightStyle gives no colour, so they stay ground-coloured
  * here too rather than gaining one the playground does not have.
  */
-const TOKEN = /(#[^\n]*)|("(?:[^"\\\n]|\\.)*"?)|([0-9]+(?:\.[0-9]+)?(?:mm|cm|m|ft(?:(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)in)?|in)?x[0-9]+(?:\.[0-9]+)?(?:mm|cm|m|ft(?:(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)in)?|in)?|[0-9]+(?:\.[0-9]+)?(?:mm|cm|m|ft(?:(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)in)?|in)?|\.[0-9]+)|(->|==|!=|<=|>=|&&|\|\||\.\.|\+|-|\*|\/|%|=|:|,|<|>|!|\[|\])|([A-Za-z_][A-Za-z0-9_]*)/g;
+const TOKEN = /(#[^\n]*)|("(?:[^"\\\n]|\\.)*"?)|([0-9]+(?:\.[0-9]+)?(?:mm|cm|m|ft(?:(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)in)?|in)?x[0-9]+(?:\.[0-9]+)?(?:mm|cm|m|ft(?:(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)in)?|in)?|[0-9]+(?:\.[0-9]+)?(?:mm|cm|m|ft(?:(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)in)?|in)?|\.[0-9]+)|(->|==|!=|<=|>=|&&|\|\||\.\.|\+|-|\*|\/|%|=|:|,|<|>|!|\[|\])|(to[ \t]+jamb\b)|([A-Za-z_][A-Za-z0-9_]*)/g;
 
 function esc(s) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -79,7 +79,9 @@ export function highlightArch(source) {
       out += span("operator", m[4]);
       if (binding === 1 && m[4] === "=") id = 2;
     } else if (m[5]) {
-      const w = m[5];
+      out += walls || binding === 2 ? esc(m[5]) : span("propertyname", m[5]);
+    } else if (m[6]) {
+      const w = m[6];
       if (!walls && binding !== 2) id = w === "id" ? 1 : w === "wall" ? 3 : 0;
       if (binding === 2 || walls) out += esc(w);
       else if (CONTROL.has(w)) out += span("keyword", w);

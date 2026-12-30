@@ -1633,6 +1633,7 @@ door|opening [id=<name>] … between <A> and <B> at <pos> width <mm> …
 door|window|opening [id=<name>] … on <room>.<edge> [at <pos>] width <mm> …
 window [id=<name>] … on <room>.<edge> at corner <room>.<edge> width <mm> …
 <pos>  :=  center  |  <mm> from start|end  |  <mm> from <room>.<edge>  |  axis <label>
+        |  <mm> from [face] (start|end|<room>.<edge>) to jamb
 ```
 
 An opening may be placed by the rooms instead of by a wall
@@ -1646,12 +1647,12 @@ An opening may be placed by the rooms instead of by a wall
   can carry several walls, say exterior for part of its length and a partition for the rest. The
   position is still measured along the whole edge, and the opening stands in an exterior wall
   when its whole span lands on that wall and no other.
-- `<pos>` is measured **along the run** (or the edge), never along the host wall, and every
-  offset is to the opening's **centre**. The run starts at its end with the smaller `x`
+- `<pos>` is measured **along the run** (or the edge), never along the host wall.
+  An offset goes to the **centre** unless you write `to jamb`. The run starts at its end with the smaller `x`
   (horizontal) or `y` (vertical), whichever way the host wall is drawn.
   `<mm> from <room>.<edge>` needs an edge perpendicular to the run through one of its ends; the
   offset runs from that end into the run. `axis <label>` puts the centre where that positioning axis crosses
-  the run. The position snaps to `grid`, as every coordinate does.
+  the run. A centre position snaps to `grid`.
 - A **door** and a **cased opening** must write a position (a door is held to an end or a
   room edge, never centred by default); a **window** on an edge stands at its centre when it
   writes none. A window is never `between` two rooms (a parse error).
@@ -1767,6 +1768,34 @@ on the free jamb, written or not: a `hinge` naming the corner end is refused. Th
 keeps its nib (`E_OPENING_NIB`, whose hint quotes the widest window that fits). The form reads
 rooms' edges, so it is refused on `on <wall>`, and on a door or a cased opening. Written by `at (x,y)`,
 two such windows are ordinary windows: `W_OPENING_AT_JUNCTION` reports each.
+
+**Measure to the near jamb.** On a horizontal or vertical run, add `to jamb` to
+measure to the first edge of the cut. The centre lies half the width farther along.
+The hinge can be at either end. Add `face` to start at the face of the perpendicular
+wall towards the opening. Without it the tape starts at the stated end or room edge.
+
+```arch
+plan "Tape" {
+  room id=a at (0,0) size 4000x3600
+  room id=b right-of a size 4000x3600
+  walls from rooms exterior 200 partition 100
+  window on a.top at 600 from face end to jamb width 1200
+  door between a and b at 800 from face a.top to jamb width 800
+}
+```
+
+The window starts 600 mm in from the partition face at x = 3950. Its centre is at
+(2750, 0). The door starts 800 mm from the inside face at y = 100. Changing its
+width to 1000 moves its centre from (4000, 1300) to (4000, 1400) and leaves the
+first jamb at y = 900.
+
+A named wall must be one open, straight segment. A room edge can select a straight
+side of a closed wall. Only a standing wall at the mark supplies a face. Missing,
+conflicting, curved or sloping faces give `E_OPENING_DATUM`, as does a grid that
+would change the width or gap. The full cut must fit on one body within the run.
+A cut past the end of a named wall gives `E_ATTACH_POS_RANGE`. The usual junction
+warning on a named wall and nib refusal on a room relation still apply.
+To use `transform --scale`, first write the equivalent centre position.
 
 **The same datums on a wall.** `on <wall> at <mm> from start|end`,
 `on <wall> at <mm> from <room>.<edge>` and `on <wall> at axis <label>` read the run of an
@@ -3194,8 +3223,7 @@ column [id=<id>] at (x,y) size <w>x<h>
 
 A solid structural column (filled square). Useful for grids of columns in
 larger plans. `at` is the **top-left corner**, like a room's — the opening elements
-(`door`, `window`, `opening`) are the ones whose `at` is a centre, because they sit on a
-wall.
+(`door`, `window`, `opening`) take `at (x,y)` at the centre on a wall.
 
 ### Vertical circulation — `stair`, `elevator`, `escalator` (v1.21)
 
