@@ -39,7 +39,7 @@ async function sample(inject) {
     (file) => files.has(file),
   );
   const path = walk.embedPath();
-  for (const marker of ["Walls enclose furniture here", "but has no bath or wc use"]) {
+  for (const marker of ["Walls enclose furniture here", "but no bath or wc use"]) {
     const owners = [...files].filter(([, bytes]) => bytes.includes(marker)).map(([file]) => file);
     assert.equal(owners.length, inject ? 1 : 0);
     for (const file of owners) {

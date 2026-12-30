@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import assert from "node:assert/strict";
 import { plans, render } from "./plans.mjs";
+import { surveyMarker } from "../tools/extend-without-fork/survey_marker.mjs";
 import { measure } from "./checks.mjs";
 
 const read = (path) => readFileSync(path, "utf8");
@@ -21,7 +22,11 @@ function* inputs(batch) {
     const files = new Map(tracked("*.arch").map((p) => [p, read(p)]));
     const world = (p) => ({ world: { read: (name) => files.get(join(dirname(p), name)) ?? null } });
     if (batch === "repo") {
-      for (const [p, src] of files) yield [p, src, world(p)];
+      for (const [p, src] of files) {
+        const options = world(p);
+        if (p === "tools/extend-without-fork/example/markers.arch") options.plugins = [surveyMarker];
+        yield [p, src, options];
+      }
     } else {
       for (const p of tracked("*.md")) {
         const lines = read(p).split(/\r?\n/);

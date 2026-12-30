@@ -502,7 +502,7 @@ export function render({ id, brief, floors }, edits = []) {
     for (const line of body) {
       const use = here.find((hit) => hit.rule === 791 && line.startsWith("room id=" + hit.room + " "));
       if (use) {
-        const [suggestion] = use.message.match(/uses [a-z ]+(?=\x60)/);
+        const suggestion = use.message.match(/uses [a-z ]+(?=\x60)/g).at(use.dedicated ? 0 : -1);
         lines.push(line.replace(/ uses .+$/, "") + " " + suggestion);
       } else lines.push(line);
     }

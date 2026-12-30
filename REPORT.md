@@ -14,12 +14,12 @@ Base `origin/main` at `c2530c28c`. Measurement only. All scripts run from the re
 | packages |60|59|70|0|0|
 | playground + scripts |4|4|5|0|0|
 | test |461|453|503|5|0|
-| tools |59|57|63|0|0|
-| **Total** |720|709|788|5|0|
+| tools |59|58|64|0|0|
+| **Total** |720|710|789|5|0|
 
 RM9.791 found two genuine use mismatches in the same component definition and three false alarms. I judged the modeled space even in a deliberately defective test. A fixture-only test can still contain a real contradiction. A credible combined use counts as a false alarm. A purely syntactic test for absent `uses` would additionally flag six rooms already read as baths.
 
-Eleven sources returned no IR with the stock registry. These are unassessed. They comprise one refused roof window, four keep fixtures, four resolve-order fixtures, the unclosed editor example and the custom-marker example. The import reader serves tracked files relative to the entry.
+Eleven sources initially returned no IR with the stock registry. Loading the example's own `surveyMarker` plugin recovered one plan (no hits). Ten remain unassessed, comprising one refused roof window, four keep fixtures, four resolve-order fixtures and the unclosed editor example. The import reader serves tracked files relative to the entry.
 
 ### Supplemental Markdown check
 
@@ -31,11 +31,11 @@ Eleven sources returned no IR with the stock registry. These are unassessed. The
 
 | Gzip bytes | Base | Prototype | Change |
 |---|---:|---:|---:|
-| Embed startup JS |316,615|316,552|−63|
+| Embed startup JS |316,615|316,551|−64|
 | Of which compiler |306,338|306,338|0|
-| Lazy lint chunk alone |210,765|382,875|+172,110|
+| Lazy lint chunk alone |210,765|382,909|+172,144|
 
-**No measured embed growth.** Only the embed entry changed size (2,792 → 2,729). Treat this as bundler variation, not a saving. The prototype leaves 1,448 B under 318,000 B. The lazy chunk cost is real in this build. It includes re-bundling effects from reaching the public analysis and joinery APIs through the package entry. This is one chunk, not a net editor download measurement. Reuse lint's existing context in production and measure again with catalog entries and registrations. No product code, budget or output file was edited.
+**No measured embed growth.** Only the embed entry changed size (2,792 → 2,728). This small variation does not establish a repeatable saving. The prototype leaves 1,449 B under 318,000 B. The lazy chunk cost is real in this build. It includes re-bundling effects from reaching the public analysis and joinery APIs through the package entry. Net editor transfer can differ from this single chunk's size. Reuse lint's existing context in production and measure again with catalog entries and registrations. No product code, budget or output file was edited.
 
 ## Eighty authored plans
 
@@ -53,3 +53,27 @@ The concave notch, circular floor, separate wall runs, door cuts, open shell, em
 ## Local dataset
 
 There are no tracked `.arch` files under `dataset/`. Run `npm run -s dataset:gen` (default seed 20260712), then `node report/scan.mjs data verify`. All 400 authoring sources, 1,200 broken sources and 1,200 fixed sources resolved. **Both checks had zero hits in all three groups**, including zero label-only wet exclusions. Broken rows can have lint faults and still resolve. These 2,800 source observations include paired plans and are separate from tracked files. The generated rows stay ignored. This covers the local procedural generator, with no claim of identity to remote releases or coverage of paid model replies.
+
+## Exact English messages and replay
+
+RM9.791 in S04 (`node report/replay.mjs S04 messages`)
+
+> Room "r2" has sanitary fixtures (shower, wc) but no bath or wc use. For a dedicated wet room, set `uses bath`. For a shared room, use `uses storage bath` to keep its other functions. If a fixture is misplaced, move it to the correct room.
+
+The message lists distinct fixture categories in order, prefers `bath` for a tub or shower and otherwise suggests `wc`. The shared-room sentence keeps the effective uses and is omitted when there are none. A multi-use declaration satisfies the check. The level and room ID travel with the finding.
+
+RM9.792 in P08 (`node report/replay.mjs P08 messages`)
+
+> Walls enclose furniture here, but this storey has no rooms. Room checks cannot run. Add a `room` for each intended space along the wall centrelines, with its `uses`. Skip this step for a sketch or detail.
+
+`node report/replay.mjs` compiles and checks in-memory copies. Print a plan with `node report/replay.mjs S04`, append `after` to see the edit. The measured changes retype dedicated cells, retain other uses for shared rooms and insert the intended room schedule for blank floors. All modified sources compiled. **34/34 RM9.791 and 26/26 RM9.792 findings cleared**, including the supplemental fences. False alarms were edited as counterfactuals only. Choosing to keep a sketch unchanged leaves the hint present.
+
+* 49 of the 80 authored plans had hits. After edits, 33 of those 49 still had stock lint findings and 30 showed at least one previously absent lint code. S01 gained `W_BATH_VIA_BEDROOM` and K04 gained `W_WET_ROOM_DOOR`. The counts compare code sets per source. CLI spot checks of the edited S04 and P08 used `describe - --json` and `lint - --json` respectively. P08 had no lint warnings after both rooms were restored.
+* Moving a deliberately misplaced toilet back across the partition in a variant of S08 also cleared RM9.791. In the overlapping test pods, one definition edit cleared both true hits. The hall false alarm persisted until adding an inappropriate `wc` use to the hall. Prefer explicit ownership for overlaps, or abstain when ownership is ambiguous. Avoid automatic edits.
+* In P08, declaring just the first bank silences RM9.792. Stock `W_FLOOR_UNASSIGNED` then flags the other side. Disappearance alone cannot prove completeness.
+
+### PS2.30
+
+`npm run -s lookup -- RM9.791` and `npm run -s lookup -- RM9.792` resolve the cards. The lookup tool rejects PS2.30, so I used [the plan-soundness card](docs/plans/plan-soundness/cards.md#L130) and [its exact café](test/plans/plan-soundness/audits/first-contact-plans/2026-10-24-rerun/4-cafe.arch). On this base the untyped café has five stock warnings, more than the historic one. Adding `uses kitchen` to `service` adds exactly `W_ROOM_MISSING_DEFINING`. The bar counter fails the kitchen worktop requirement. Both prototypes stay silent in both versions. K02 and K05 also show why the kitchen question is separate.
+
+The shared lesson is to inspect contents before skipping unclassified rooms. On G03's dedicated shower bay, `uses bath` clears the warning. Deleting the use or changing it to `uses living` brings it back. Removing the use when the label already classifies a bathroom leaves the room covered by the stock use reader. These checks neither infer a kitchen nor change which rules run.

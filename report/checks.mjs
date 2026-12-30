@@ -50,12 +50,13 @@ function missingUse(room, pieces, uses) {
   const names = [...new Set(pieces.map((f) => f.category))].join(", ");
   const use = pieces.some((f) => ["shower", "bath", "tub", "bathtub"].includes(f.category)) ? "bath" : "wc";
   const next = [...uses, use].join(" ");
+  const shared = uses.length ? ` For a shared room, use \`uses ${next}\` to keep its other functions.` : "";
   return {
     rule: 791,
     room: room.id,
     uses,
     pieces: pieces.map((f) => f.id),
-    message: `Room "${room.id}" contains ${names} but has no bath or wc use. If it serves both functions, keep its other uses. Set the room's use list to \`uses ${next}\` or move the fixture to its intended wet room.`,
+    message: `Room "${room.id}" has sanitary fixtures (${names}) but no bath or wc use. For a dedicated wet room, set \`uses ${use}\`.${shared} If a fixture is misplaced, move it to the correct room.`,
   };
 }
 
