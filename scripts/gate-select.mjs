@@ -1750,15 +1750,11 @@ export function planTests({
   for (const g of threeD.take) held.add(g.file);
   const unrun = [];
   let handSpent = 0;
-  let sharedSpent = 0;
   for (const g of handTests(ROOT, changed, candidates, nearest, durations, inputs)) {
     if (held.has(g.file)) continue;
     // A module's own test pays while there is budget, so running it never lets a dearer test in before a later one.
     const fits = handSpent + g.secs <= handSecs && (g.own || !g.pinned);
-    if (fits) {
-      handSpent += g.secs;
-      if (!g.own) sharedSpent += g.secs;
-    }
+    if (fits) handSpent += g.secs;
     if (fits || g.own) addExtras("handTests", [g]);
     else unrun.push(g);
   }
@@ -1779,10 +1775,9 @@ export function planTests({
     durations,
   );
   addExtras("offlineChecks", tools.extra);
-  // Finish every original pick first, including the turn order charged to handSpent.
-  // Own tests have their own per-module allowance. Only the other picks need the shared
-  // handSecs budget now, so a new reader cannot displace a caller or an offline check.
-  const regressions = integrationChecks(touched, related, files, goneSet, selected, durations, handSecs - sharedSpent);
+  // Finish every original pick first. Keep the time already charged for a module's own
+  // tests. Only the mandatory export inventory can be added without time left.
+  const regressions = integrationChecks(touched, related, files, goneSet, selected, durations, handSecs - handSpent);
   addExtras("wakeRules", regressions.take);
   const cheap = (e) =>
     e.rule === "alwaysGuards" ||

@@ -2211,11 +2211,11 @@ test/load-bearing-byte-identity.test.ts
 test/main-entrance.test.ts
 ${added}`.split("\n");
       const p = planTests({ ROOT, files, inputs, changed, added, related: nearest(changed) });
-      expect(p.picked).toEqual(expect.arrayContaining([added, reader, author]));
+      expect(p.picked).toContain(added);
       expectCoverage(p);
     }, 10_000);
 
-    it("keeps every pre-RM9.817 pick for the same edits and spends only spare hand-written seconds", () => {
+    it("charges module-owned tests before adding a reader and keeps the API check outside the limit", () => {
       const index = "test/index-values.test.ts";
       const own = "test/dim-stagger.test.ts";
       const snap = "test/snapshot.test.ts";
@@ -2231,21 +2231,18 @@ ${added}`.split("\n");
           max: 1,
           pinSecs: 0,
           handSecs,
-          durations: { [own]: 3, [snap]: 3.1, [api]: 99, [reader]: 2.3, [author]: 2.1, [corpus]: 70, [law]: 70 },
+          durations: { [own]: 3, [snap]: 3.1, [api]: 27, [reader]: 2.1, [author]: 70, [corpus]: 70, [law]: 70 },
         });
 
-      // Complete selection from c2530c28c on this inventory at both 7.4 and 7.5 seconds.
-      const before = new Set([...ALWAYS_GUARDS, index, own, snap, near]);
-      for (const [seconds, added, cut] of [
-        [7.4, [api, author], [corpus, law, reader]],
-        [7.5, [api, author, reader], [corpus, law]],
-      ] as const) {
-        const after = pick(seconds);
-        expect([...before].filter((f) => !after.picked.includes(f))).toEqual([]);
-        expect(after.picked.filter((f: string) => !before.has(f))).toEqual(added);
-        expect(new Set(after.picked).size).toBe(after.picked.length);
-        expect(after.unrunRegressions).toEqual(cut);
-        expect(files_(after.unrun)).not.toContain(api);
+      // The module's own 3 s plus the snapshot's 3.1 s leave room for the 2.1 s
+      // reader at exactly 8.2 s. The export inventory still runs with no room.
+      for (const seconds of [7.4, 8.1, 8.2]) {
+        const p = pick(seconds);
+        expect(p.picked).toEqual(expect.arrayContaining([own, snap, api]));
+        expect(p.picked.includes(reader)).toBe(seconds === 8.2);
+        expect(p.unrunRegressions.includes(reader)).toBe(seconds < 8.2);
+        expect(files_(p.unrun)).not.toContain(api);
+        expectCoverage(p);
       }
       const none = pick(0);
       expect(none.picked).toContain(api);
