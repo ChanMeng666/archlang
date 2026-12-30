@@ -675,9 +675,9 @@ export function regionBoundary(
   const net = measure && "gross" in measure ? measure : undefined;
   const scan = measure && "scan" in measure && measure.scan;
   const adaptive = net?.neighbours;
-  // Perimeter must recognise the same circles as curveCrossings when
+  // Floor and perimeter must recognise the same circles as curveCrossings when
   // choosing the probe distance and when counting a shared interval.
-  const arcMm = perimeter ? ON_MM : SAME_MM;
+  const arcMm = net ? SAME_MM : ON_MM;
   const arcChecks = perimeter?.arcChecks ?? 0;
   let comparisons = measure?.pieces ?? arcChecks;
   const seen = new PointInterner(measure ? 100 : 1);
@@ -709,14 +709,9 @@ export function regionBoundary(
       // the sides of a strip close to the origin.
       let left = probe(m, n, step);
       let right = probe(m, n, -step);
-      if ((left.x === m.x && left.y === m.y) || (right.x === m.x && right.y === m.y)) {
-        if (scan) return Number.NaN;
-        if (perimeter) {
-          // A zero or sub-ulp step gives no evidence that the sides agree.
-          // Retry at the fixed distance before either membership test.
-          left = probe(m, n, PROBE_MM);
-          right = probe(m, n, -PROBE_MM);
-        } else if (net && adaptive) {
+      const retry = (left.x === m.x && left.y === m.y) || (right.x === m.x && right.y === m.y);
+      if (retry) {
+        if (net) {
           // Outside the room box neither side can contribute. Otherwise allow
           // either sign of the entire piece, and check the total error below.
           const b = net.roomBox;
@@ -724,10 +719,19 @@ export function regionBoundary(
             uncertainty += Math.abs(curveIntegral(c, t0, t1, p0, p1, origin));
           continue;
         }
+        // A zero or sub-ulp step gives no evidence that the sides agree.
+        // Retry at the fixed distance before either membership test.
+        left = probe(m, n, PROBE_MM);
+        right = probe(m, n, -PROBE_MM);
       }
       const plus = inS(left);
       const minus = inS(right);
-      if (plus === minus) continue;
+      if (plus === minus) {
+        // At tangency the fixed probes can both miss the unclaimed
+        // floor. Dropping a complete circle would overstate its area.
+        if (scan && retry) return Number.NaN;
+        continue;
+      }
       // Adaptive lines already have a single cut set per overlapping run.
       // Only arcs, exact grid intervals and other consumers need point keys.
       if (!adaptive || c.t === "arc") {
