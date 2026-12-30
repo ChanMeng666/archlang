@@ -194,7 +194,7 @@ const WRITER_DXF = new Map<string, string>([
 
   ["examples/showcase/studio-office.arch", "f89bf464ef2901f1b21674869ce046ef2ce343c1d75eaa021494188fa7ebe433"],
 
-  ["examples/split-level-house.arch", "36ab9571417b2393f57bebbc2df510b85414b290247855fff3b367c975fafb51"], // added with the example (#2693)
+  ["examples/split-level-house.arch", "1d31c4a4c2845437d7fcf2febea0f4b493591b1d0e43c141b84dcd9048fec77e"], // added with the example (#2693)
 
   ["examples/studio.arch", "79603849dcb37db666f2623d4162ae257670a1d6e042394d1f7a76c8e2bf4284"],
 
@@ -464,7 +464,7 @@ const BASELINE: [string, string][] = [
 
   ["examples/showcase/studio-office.arch", "736dc9fa6d5bccd64b67b21ed607d9ed3e12671b65e386ff7c57ef118146642a"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was dc70e2df). RM9.516: a default sill is marked `sill_default` (was 213a1358)
 
-  ["examples/split-level-house.arch", "f3527eb1ab0a599a9772482cdfd3cae3760eb43744e7e9b953daec4f9348e29f"], // added with the example (#2693)
+  ["examples/split-level-house.arch", "0e83fdbd8c433e784018dd576146563233da45165e285d93ba6cef8a2226ef1a"], // added with the example (#2693)
 
   ["examples/studio.arch", "87d6a33e8c1778b23a4224d0b4c10758e184ffd6a37cce5bf7b9a9aeeee927e5"],
 

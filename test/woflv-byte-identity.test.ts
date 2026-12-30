@@ -113,7 +113,7 @@ const BASELINE: [string, string][] = [
 
   ["945343272e2c57e6cd5676f36522c28a922ea1f012a51d5d3bb4da70b0b64cdc", "examples/sheet-notes.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was ac624794)
 
-  ["3aa6336656b4dabb44adfb79a56b7c92ce3c39eb76c789ec407cc987ffdbdc66", "examples/split-level-house.arch"], // added with the example (#2693)
+  ["8997bfe775512c34eb0cf3d0f6d1d64c9c379f42db676c287872a6bd1f7f0cb0", "examples/split-level-house.arch"], // added with the example (#2693)
 
   // RM9.299: fridge redrawn (was d068b5c2)
   ["897b25c22b571cde08e5f8cac320d50b3ee43b853e76956a6bc85f99bd672091", "examples/studio.arch"],

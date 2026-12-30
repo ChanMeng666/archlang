@@ -38,7 +38,7 @@ export const DXF_BEFORE_RM9_536: ReadonlyArray<readonly [row: string, digest: st
   ["examples/relational.arch", "bd380d0bfd98f5699861effed7caadd9bbcfb4f28f182af2c10fd9688be0f20b"],
   ["examples/remodel.arch", "9bc9c03d142820cb74d51aab7df91333005facfe3520b3277acc535f8a8704a5"],
   ["examples/sheet-notes.arch", "ea1cf9b28a14e93c2d8307ca725d97664c49c1c623b58b9691214ca2f6cd9f6a"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4369e301)
-  ["examples/split-level-house.arch", "93a6f40dcc8ccbac99adf8b68064a6f6caa37152f93f84a16132f75ea353c72c"], // added with the example (#2693)
+  ["examples/split-level-house.arch", "ba315562c3b70c01a24029d536c59a6642797615e8571620b63e2f6c2e428d6e"], // change-of-level line left the plan (#2693; was 93a6f40d)
   ["examples/studio.arch", "d65e6bc45cdef1ce8f6f17407a679bfa57ae1f09db33f934348e61a81c2157e9"],
   ["examples/terrace-row.arch", "1beaa0371ac33df7edd07f40b8e3b739dab7bc8515c768405b5baaacf759930f"],
   ["examples/themed.arch", "9e4d8403096d85c2409837c8390efadf5cdd5fffacc7014aba7a588acaba91cd"],

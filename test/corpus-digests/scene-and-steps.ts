@@ -104,7 +104,7 @@ export const SCENE_AND_STEPS = digestTable("SCENE_AND_STEPS", [
   ["922c836d65b88baf32061e84b16fe78b053ad018ae4bd3f6594793e969dcb095", "examples/sheet-notes.arch"],
 
   // added with the example (#2693)
-  ["91a0f70291c9a6312b8903818a4e2272e9c9574a4726b6a0f2cb89f080c4af74", "examples/split-level-house.arch"],
+  ["5cfac9b47b00675bd0cb4d86970b8873b7b9b1d8c3570c86961352eb48365c06", "examples/split-level-house.arch"],
 
   ["75fcfa2d40aa4d0bd71cb0f3c26c82dbbae243e00a8b35d406251cddbf45a96d", "examples/studio.arch"],
 

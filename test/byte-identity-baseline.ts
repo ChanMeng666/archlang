@@ -172,7 +172,7 @@ export const BASELINE: [string, string][] = [
 
   ["sheet-notes", "8748661f30b27471a0b67f7e425a6fbf17a60481170a24835936b3483057800f"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 128c2231). issued sheet note (was 309077f2); net room stamps and basis note (was be47513b); SR7.37 (was 3178042f; tag fill); re-measured, see header
 
-  ["split-level-house", "92030d9cf22da2136171a2a6aaaa112f53165b201c723a23ce8c7a7ff4a002bb"], // added with the example; AUTHORS_HEIGHT, so this is the height-free derivation
+  ["split-level-house", "e265c27ecf384b44638e92b40ae0e502c67e1e0176e72dc8102201f7e6ad2719"], // added with the example; AUTHORS_HEIGHT, so this is the height-free derivation
 
   ["studio", "590b85bc1e34382abafec99e5ce473e5e3dac6e0365d04480773108bd8c9c21c"], // RM9.299: fridge redrawn (was 6801857b). net room stamps and basis note (was 47a9cb18); PS2.11e, see header; CV11-examples (was c1b79a49): example source edited (hob landings added)
 

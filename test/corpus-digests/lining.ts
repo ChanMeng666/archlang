@@ -103,7 +103,7 @@ export const LINING = digestTable("LINING", [
   ["6a34971756147b4fe45b8e3d55cb3042647d04f407b86e05e3253ab7e48a108f", "examples/sheet-notes.arch"],
 
   // added with the example (#2693)
-  ["08a8d3ebb5d1cfb3ebb8b13d25c5769aa343019d3ca587d9ab2d56bf3ddb1ee6", "examples/split-level-house.arch"],
+  ["1938ca7763842177565cf826d9480d1ffc58dc9516702bfe01431f760fb2dfc5", "examples/split-level-house.arch"],
 
   ["801ad2e1649925be60fa04c8a80d3c028c4eaaa7d06cd2551726c9916d86d03f", "examples/studio.arch"],
 

@@ -1,5 +1,5 @@
 {
-  "_reason": "INT-4 on c1538ab38. RM9.630 aligns the three curved library openings with the straight cuts. Same 995 split tests, 30 fewer groups, 210 fewer wall and 300 fewer cut reads. Full-scan classification agrees. Includes the reviewed window moves, lint and layout changes.",
+  "_reason": "split-level-house drawUnits 151 to 141: the change-of-level line left the plan (#2693). Previous: INT-4 on c1538ab38.",
   "_tolerance": 0.1,
   "_totalTolerance": 0.03,
   "_floor": 8,
@@ -586,7 +586,7 @@
     },
     "examples/split-level-house.arch": {
       "steps": 336,
-      "drawUnits": 151,
+      "drawUnits": 141,
       "elements": 11,
       "leafDoorPairs": 0,
       "boundaryRunTests": 0,

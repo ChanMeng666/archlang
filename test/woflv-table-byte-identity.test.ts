@@ -346,9 +346,9 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/split-level-house.arch",
     // added with the example (#2693) — DXF
-    "7b7c4d7bdc4029bade55168060213a94d9d1eaccc0bf606e4dede1baee89cf44",
-    // added with the example (#2693) — PDF
-    "847b66b03fc6f30d186d112fe25d86ed0934529ff55be3bedb47ac1645599100",
+    "2ff362183b01e18e0077d56ee7f7441f34947d6e6cfa93b5d9aef2a91c838b39",
+    // change-of-level line left the plan (#2693; was 847b66b0) — PDF
+    "30bb486bf4349129f7ad80efb19d6b32aa5683328d278bdb1eeb7ef23cb019cb",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 7286de06)
   [
@@ -778,7 +778,7 @@ const worldOf = (name: string) => {
 // RM9.347: both bedroom windows moved (was 5c9d0348).
 // RM9.651: PDF content for the transit-hall totals and both piles' stamps (was ea42023a).
 // RM9.667: round deducted stamps once (was b1128a1c).
-const PDF_CONTENT = "1e34d41d94cce47bb781587badc2326cffd87a126ea8e9fa1f9bf69894c7f8db"; // examples/split-level-house.arch source edited, section mark removed (#2693; was 532263c9) // RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
+const PDF_CONTENT = "9fb03d0c5af65b3f0362ba69a1cceae449e7b9fb0a8d65c7730ab7889b4b5417"; // change-of-level line left the split-level plan (#2693; was 1e34d41d) // RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
 
 /** The optional `pdfkit` probe, once at collection time (see `test/roof.test.ts`). */
 async function hasPdfkit(): Promise<boolean> {

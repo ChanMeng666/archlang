@@ -108,7 +108,7 @@ export const FAMILIES = digestTable("FAMILIES", [
   ["c215d67a468f2ddac5ec5934f788ffd917a0e27ea8e162fabe9cfd4548b7e849", "examples/sheet-notes.arch"],
 
   // added with the example (#2693)
-  ["e88e9084175abf681f7b0e5ee0ded638d75b94329d631f2c79d2c0e1ae5d6b6e", "examples/split-level-house.arch"],
+  ["fa29c4a63494ad3decbecca2edc63d7ce69a020dbf2e27506e70208566c16cd7", "examples/split-level-house.arch"],
 
   ["263188421ddea80325e226e48eff148943237baa75723d8a3b57f14736f124c5", "examples/studio.arch"],
 

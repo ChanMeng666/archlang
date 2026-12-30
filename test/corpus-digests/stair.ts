@@ -109,7 +109,7 @@ export const STAIR = digestTable("STAIR", [
   ["9e28318b5f714502010c71a4084c80babbdbbad229b75bebc9b4a6db2aa09c9e", "examples/sheet-notes.arch"],
 
   // added with the example (#2693)
-  ["e5b9ad7ec88d6f16350f9893d6183d98b36ec0d3560694971dc3cd280572422f", "examples/split-level-house.arch"],
+  ["221f9ff72a37ec4fc7074b1ca4107ee40f3cf062035aa67d72bcbb41cd19b0c3", "examples/split-level-house.arch"],
 
   ["b9f84bf01d0d64f85138becaf24b7835fdb50f24c5612d535edf0652d17e82ab", "examples/studio.arch"],
 
