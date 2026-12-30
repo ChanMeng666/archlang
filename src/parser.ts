@@ -563,17 +563,20 @@ class Parser {
   #exprStop = -1;
   #exprStopModulo = true;
 
-  /** The `E_PARSE` a caught {@link ParseError} reports, with its did-you-mean fix (AF2) and what
-   *  it expected (AF4). */
+  /** Only the spelling branch of `#fail` supplies `spelt`, always with `E_PARSE`.
+   *  A `failCode` call supplies no candidate words and keeps its own diagnostic code. */
   #parseErrorDiag(e: ParseError): Diagnostic {
+    const { message, span, hints, spelt } = e;
+    const details = { span, ...(hints ? { hints } : {}) };
+    const expected = expectedFields(e.expected);
+    if (!spelt) return { severity: "error", message, code: e.code, ...details, ...expected };
     return {
       severity: "error",
-      message: e.message,
-      code: e.code,
-      span: e.span,
-      ...(e.hints ? { hints: e.hints } : {}),
-      ...fixesFrom(spellingFix(e.spelt?.word, e.spelt?.s ?? null, e.spelt?.closed === true)),
-      ...expectedFields(e.expected),
+      message,
+      code: "E_PARSE",
+      ...details,
+      ...fixesFrom(spellingFix(spelt.word, spelt.s, spelt.closed)),
+      ...expected,
     };
   }
 
