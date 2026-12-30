@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A two-point wall with `close` now counts once when choosing the height of
+  a flat roof. A shorter wall could previously pull the roof down.
+
 ## [0.20.2] - 2026-12-30
 
 ### Changed

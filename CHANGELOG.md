@@ -29,6 +29,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keys that caused warnings stay visible.
 - Tab skips the closed sidebar on narrow documentation pages. At 200% zoom on a laptop, the
   playground's first-visit tip leaves the drawing tools and their keyboard focus outlines visible.
+- A two-point wall with `close` now counts once in plan comparisons and the 3D inspector,
+  even on a curve. Adding or removing just `close` no longer shows a change in `diff` or
+  breaks a lock in `impact`. For these walls, stair headroom warnings now use the correct
+  maximum roof height over the floor, `W_BOUNDARY_NO_WALL` can suggest extending the wall,
+  and `preview --review` traces its outline without a return edge. The 3D inspector uses
+  the width of the stair shown, even when the storey below has a stair with the same ID.
+  It rounds authored dimensions, distances and section cut labels like the opening schedule.
+  The playground counts lines like the compiler when a file mixes line endings.
 
 ### Internal
 
