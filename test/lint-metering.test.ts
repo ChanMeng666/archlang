@@ -204,6 +204,12 @@ it("bounded work 2", () => {
   expect(result.skips).toEqual([]);
   expect(result.found).toEqual([]);
   expect(result.spent).toBe(0);
+  const budget = { left: MAX_EVAL_STEPS };
+  const ctx = buildLintContext(ir!, DEFAULT_RULESET, []);
+  expect(openingOverlap.check(ctx, storeyAllowance(budget))).toEqual([]);
+  const spent = MAX_EVAL_STEPS - budget.left;
+  expect(spent).toBeGreaterThan(4000);
+  expect(spent).toBeLessThan(5000);
 });
 
 it("bounded work 3", () => {
