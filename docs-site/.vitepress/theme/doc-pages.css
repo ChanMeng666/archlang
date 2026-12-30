@@ -117,6 +117,19 @@
    2 · SIDEBAR → SHEET INDEX
    ========================================================================== */
 
+/* VitePress slides the closed drawer off screen but leaves its links and
+   toggles tabbable. Hide the subtree even before hydration. */
+@media (width < 960px) {
+  .VPSidebar:not(.open) {
+    /* Finish the exit slide before hiding the links and toggles. */
+    visibility: hidden;
+    transition:
+      opacity 0.5s,
+      transform 0.25s ease,
+      visibility 0s 0.25s;
+  }
+}
+
 /* Level-0 group titles become drafting micro-labels (the sheet index rubric). */
 .VPSidebarItem.level-0 > .item > .text,
 .VPSidebarItem.level-0 > .item > .link > .text {

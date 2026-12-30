@@ -15,6 +15,17 @@ import { describe, expect, it } from "vitest";
 import { ERROR_CODES } from "../src/index.js";
 import { reach } from "./helpers/import-walk.js";
 
+it("loads inspector measurements independently of the review sheet and lint", () => {
+  const inspector = readFileSync("playground/src/inspect-data.ts", "utf8");
+  expect(inspector).not.toContain('"archlang/review"');
+  expect(inspector).toContain('"archlang/inspect-path"');
+  const files = reach("src/inspect-path.ts");
+  expect(files).toContain("src/analyze/quantities.ts");
+  expect(files).toContain("src/num-format.ts");
+  expect(files).not.toContain("src/cli/review.ts");
+  expect(files).not.toContain("src/lint.ts");
+});
+
 describe("Plan JSON export stays off the compiler path", () => {
   it.each(["src/describe-full.ts", "src/describe.ts", "src/compile-path.ts", "src/describe-path.ts"])(
     "%s keeps the exporter and schema unloaded",

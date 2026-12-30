@@ -23,7 +23,7 @@ export interface StoreyRooms {
 
 const holdsPoint = (r: RRoom, p: Point): boolean => {
   if (r._unplaced) return false;
-  if (r.poly && r.poly.length >= 3) return pointInPolygon(p.x, p.y, r.poly);
+  if (r.poly) return pointInPolygon(p.x, p.y, r.poly);
   return p.x > r.at.x && p.x < r.at.x + r.size.w && p.y > r.at.y && p.y < r.at.y + r.size.h;
 };
 

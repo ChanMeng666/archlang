@@ -4,7 +4,7 @@ import { followsWalls } from "./roof-support.js";
 import type { Point } from "./ast.js";
 import type { WallChange } from "./diff.js";
 import { chargeSteps } from "./expr.js";
-import { type WallSegment, segmentLength, segmentsOfWall } from "./geometry.js";
+import { type WallSegment, hasClosingSegment, segmentLength, segmentsOfWall } from "./geometry.js";
 import { roomCurveCount, roomEdges } from "./geometry/room-ring.js";
 import type { RDoor, ResolvedElement, RFurniture, ROpening, RRoom, RWall, RWindow } from "./ir.js";
 import { keyOf, sameCoordinate, sameFingerprint } from "./id-deltas.js";
@@ -203,7 +203,13 @@ function boundaryChange(a: RWall | RRoom, b: RWall | RRoom): Change | undefined 
       ? { thicknessBeforeMm: a.thickness, thicknessAfterMm: b.thickness }
       : undefined;
     const change =
-      !shift || a.closed !== b.closed ? "resized" : shift.dx || shift.dy ? "moved" : thick ? "rethickened" : undefined;
+      !shift || hasClosingSegment(a) !== hasClosingSegment(b)
+        ? "resized"
+        : shift.dx || shift.dy
+          ? "moved"
+          : thick
+            ? "rethickened"
+            : undefined;
     if (!change) return beside ? { kind, change: height ? "resized" : "changed", detail: beside } : undefined;
     const length = (edges: Segment[]) => edges.reduce((sum, edge) => sum + segmentLength(edge), 0);
     const lengths = change === "resized" ? { lengthBeforeMm: length(before), lengthAfterMm: length(after) } : undefined;
