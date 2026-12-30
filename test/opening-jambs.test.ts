@@ -218,14 +218,32 @@ describe("support at the mark and the whole cut", () => {
 
   it("can land on the second body of a split exterior without changing the origin", () => {
     // The hook is on a at 100. The opening from 100 + 600 to 1900 is wholly on b.
-    expect(measureJambs({ ...geometry(split), ...start })).toEqual(reading(100, 700, 1900, 1300, "b", "west"));
+    expect(measureJambs({ ...geometry(split), ...start })).toEqual({
+      ...reading(100, 700, 1900, 1300, "b", "west"),
+      supportWallId: "a",
+    });
+  });
+
+  it("retains the support ID across two segments of one wall", () => {
+    // Segment 0 supports the hook at 100. Segment 1 contains the full cut at 700 to 1900.
+    const line = geometry(`
+      wall id=west exterior thickness 200 { (0,0) (0,3000) }
+      wall id=f exterior thickness 200 { (0,0) (500,0) (4000,0) }`);
+    expect(measureJambs({ ...line, ...start })).toEqual({
+      ...reading(100, 700, 1900, 1300, "f", "west"),
+      host: expect.objectContaining({ wallId: "f", index: 1 }),
+      supportWallId: "f",
+    });
   });
 
   it("rejects a cut across a split but accepts a jamb exactly on it", () => {
     const line = geometry(split);
     // 100 + 399 = 499 crosses the split at 500 by 1 mm. 500 to 1700 touches just b.
-    expect(measureJambs({ ...line, ...start, gap: 399 })).toEqual({ ok: false, reason: "multiple-bodies" });
-    expect(measureJambs({ ...line, ...start, gap: 400 })).toEqual(reading(100, 500, 1700, 1100, "b", "west"));
+    expect(measureJambs({ ...line, ...start, gap: 399 })).toEqual({ ok: false, reason: "multiple-bodies", hook: 100 });
+    expect(measureJambs({ ...line, ...start, gap: 400 })).toEqual({
+      ...reading(100, 500, 1700, 1100, "b", "west"),
+      supportWallId: "a",
+    });
   });
 
   it("looks into the requested side of a split at an interior mark", () => {
@@ -245,7 +263,10 @@ describe("support at the mark and the whole cut", () => {
       wall id=t partition thickness 100 { (500,150) (500,3000) }`);
     // The stem reaches only b's face at y = 200, not y = 100. 500 + 50 + 100 = 650 to 850 on c.
     const atT = { ...line, ...start, mark: 500, gap: 100, width: 200 };
-    expect(measureJambs(atT)).toEqual(reading(550, 650, 850, 750, "c", "t"));
+    expect(measureJambs(atT)).toEqual({
+      ...reading(550, 650, 850, 750, "c", "t"),
+      supportWallId: "b",
+    });
     expect(measureJambs({ ...atT, direction: -1 })).toEqual({ ok: false, reason: "missing-face" });
   });
 
@@ -272,6 +293,7 @@ describe("support at the mark and the whole cut", () => {
     expect(measureJambs({ ...line, ...start, bodies: line.bodies.filter((s) => s.wallId !== "b") })).toEqual({
       ok: false,
       reason: "missing-body",
+      hook: 100,
     });
   });
 
@@ -383,8 +405,58 @@ describe("one face coordinate independent of candidate order", () => {
 });
 
 describe("contacts at the original mark", () => {
+  it("ignores the offset parallel continuation on either side of a flush exterior", () => {
+    const source = `
+      wall id=f exterior thickness 300 { (0,0) (4000,0) }
+      wall id=g exterior thickness 200 { (4000,-50) (8000,-50) }
+      wall id=t partition thickness 100 { (4000,0) (4000,3000) }`;
+    // Both outer skins are at -150. Only t counts, at 4000 ± 50, then 600 and 1200 further.
+    expect(measureJambs({ ...geometry(source), ...end })).toEqual(reading(3950, 3350, 2150, 2750, "f", "t"));
+    const right = geometry(source, { ...top, c: -50, r0: 4000, r1: 8000 });
+    expect(measureJambs({ ...right, ...start, mark: 4000 })).toEqual(reading(4050, 4650, 5850, 5250, "g", "t"));
+  });
+
+  it("ignores a parallel drift of exactly JUNCTION_EPS but catches a larger slope", () => {
+    const line = geometry(`${wall}
+      wall id=side exterior thickness 200 { (0,0) (0,3000) }
+      wall id=other partition thickness 100 { (0,0) (-2000,1) }`);
+    // Continue behind the mark so the wall cannot compete for forward support.
+    const other = line.standing.find((s) => s.wallId === "other")!;
+    other.b = { x: -2000, y: JUNCTION_EPS };
+    // At the limit, only side sets the hook at 100. Beyond it, other meets the mark too.
+    expect(measureJambs({ ...line, ...start })).toEqual(reading(100, 700, 1900, 1300, "f", "side"));
+    other.b = { x: -2000, y: JUNCTION_EPS + 1e-12 };
+    expect(measureJambs({ ...line, ...start })).toEqual({ ok: false, reason: "unsupported-meeting" });
+  });
+
   for (const direction of [1, -1] as const) {
     for (const square of [true, false]) {
+      for (const mirror of [1, -1]) {
+        it.each([
+          [200, `(0,${mirror * 100}) arc (1000,${mirror * 1100}) radius 1000 ${mirror === 1 ? "cw" : "ccw"}`],
+          [200, `(0,${mirror * 100}) (2000,${mirror * 200})`],
+          [720, `(0,${mirror * 200}) (2000,${mirror * 2200})`],
+        ] as const)(
+          `rejects a contact across %i mm: %s, direction ${direction}, square wall ${square}`,
+          (thickness, other) => {
+            // At x=0 the first two start on the face at ±100. The third starts at ±200,
+            // more than 50 from both the centre and the nearer face at ±360.
+            const run = direction === 1 ? top : { ...top, r0: -4000, r1: 0 };
+            const line = geometry(
+              `
+              wall id=f exterior thickness ${thickness} { (${run.r0},0) (${run.r1},0) }
+              ${square ? `wall id=side exterior thickness ${thickness} { (0,0) (0,${mirror * 3000}) }` : ""}
+              wall id=other partition thickness 100 { ${other} }`,
+              run,
+            );
+            expect(measureJambs({ ...line, ...start, direction })).toEqual({
+              ok: false,
+              reason: "unsupported-meeting",
+            });
+          },
+        );
+      }
+
       it.each(["(2000,2000)", "arc (1000,1000) radius 1000 cw", "(2000,1)"])(
         `rejects %s at 0, direction ${direction}, square wall ${square}`,
         (tip) => {
@@ -407,6 +479,52 @@ describe("contacts at the original mark", () => {
       );
     }
   }
+
+  it("detects a crossing between the ends of both straight segments", () => {
+    // At x=0 the slope passes through y=200, inside [-360,360]. Both ends are 2000 away.
+    const line = geometry(`
+      wall id=f exterior thickness 720 { (0,0) (4000,0) }
+      wall id=other partition thickness 100 { (-2000,150) (2000,250) }`);
+    expect(measureJambs({ ...line, ...start })).toEqual({ ok: false, reason: "unsupported-meeting" });
+  });
+
+  it("checks the distance from a section end to the interior of a shallow line", () => {
+    // At the face (0,100), the distance to y=0.025x+150 is just below 50.
+    // Shifting the line by 1 makes it greater than 50. Neither endpoint is nearby.
+    const at = (shift: number) =>
+      geometry(`${wall}
+      wall id=side exterior thickness 200 { (0,0) (0,3000) }
+      wall id=other partition thickness 100 { (-2000,${100 + shift}) (2000,${200 + shift}) }`);
+    expect(measureJambs({ ...at(0), ...start })).toEqual({ ok: false, reason: "unsupported-meeting" });
+    expect(measureJambs({ ...at(1), ...start })).toEqual(reading(100, 700, 1900, 1300, "f", "side"));
+  });
+
+  it("checks each intersection against the arc sweep on a vertical run", () => {
+    // The circle centred at (1200,0) crosses y=0 at x=200 and 2200. Only the left
+    // half meets [-360,360]. The opposite sweep leaves the square wall's hook at 360.
+    const at = (sweep: string) =>
+      geometry(
+        `
+      wall id=f exterior thickness 720 { (0,0) (0,4000) }
+      wall id=side exterior thickness 720 { (0,0) (3000,0) }
+      wall id=curve partition thickness 100 { (1200,1000) arc (1200,-1000) radius 1000 ${sweep} }`,
+        { ...top, vertical: true },
+      );
+    expect(measureJambs({ ...at("cw"), ...start })).toEqual({ ok: false, reason: "unsupported-meeting" });
+    expect(measureJambs({ ...at("ccw"), ...start })).toEqual(reading(360, 960, 2160, 1560, "f", "side"));
+  });
+
+  it("distinguishes interior tangency from one millimetre of clearance", () => {
+    // At y=200 the leftmost x is 1050 - 1000 = 50, exactly the curve's half-thickness.
+    // Moving the centre to 1051 leaves 1 mm of clearance and side alone sets the hook.
+    const at = (x: number) =>
+      geometry(`
+      wall id=f exterior thickness 720 { (0,0) (4000,0) }
+      wall id=side exterior thickness 720 { (0,0) (0,3000) }
+      wall id=curve partition thickness 100 { (${x},1200) arc (${x},-800) radius 1000 cw }`);
+    expect(measureJambs({ ...at(1050), ...start })).toEqual({ ok: false, reason: "unsupported-meeting" });
+    expect(measureJambs({ ...at(1051), ...start })).toEqual(reading(360, 960, 2160, 1560, "f", "side"));
+  });
 
   it("checks an interior arc contact even when both arc ends are distant", () => {
     // The half-circle from (-1000,1000) to (1000,1000) is tangent at (0,0).
