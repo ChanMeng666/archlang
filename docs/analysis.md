@@ -193,7 +193,7 @@ A curve has two truthful descriptions — the circle it is, and a polygon close 
 | The drawing extent, a wall's outer-face box, a spatial-index cell | **Exact** — the arc's closed-form extremes, so a bulge is never clipped |
 | Which wall hosts an opening, and how far along it sits | **Exact** — distance to the arc, and run length `R·θ` |
 | The occupancy grid, the circulation flood-fill, path widths | **Chordal** — a 48-sided inscribed ring (7.5° per chord; an arc edge of a room ring at the same absolute angles, k · 7.5° about its centre, between its exact ends, so rooms sharing a curve share its vertices) |
-| Room-vs-room overlap, and a fixture's wall collision | **Chordal** — the same ring, through the polygon tests |
+| Room-vs-room overlap, outdoor surface vs room (`W_OUTDOOR_OVERLAPS_ROOM`), and a fixture's wall collision | **Chordal** — the same ring, through the polygon tests |
 | The drawn poché fill of a curved wall | **Chordal** — the visible faces stay true arcs |
 
 The chordal ring is inscribed, so it is **conservatively small**: a grid answer never

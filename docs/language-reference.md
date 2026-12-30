@@ -4078,7 +4078,8 @@ it. What closes nothing:
   narrower gap there is closed. Only loose ends are measured: a narrow passage between two lines that
   run past each other stays open, and so does one beside an end that stands on another wall or fence.
 - **A `garden_gate`** standing in the fence: it opens the fence that runs along its back edge, within
-  1 mm of it. Farther off it opens nothing, and the hint of `W_NO_ENTRANCE` names it.
+  1 mm of it. Farther off it opens nothing. The `W_NO_ENTRANCE` hint can point out a
+  misplaced gate when the fence is less than 600 mm from its back edge or crosses its swing.
 - **A door or `opening` in a garden wall**, one with no room on either side, whatever its width.
 - **A `stair`, `elevator` or `escalator`** standing on the ground, in no room: it leads out, as the
   stair of a basement's sunken yard does.
@@ -4107,9 +4108,11 @@ round a house rescales the line weights — exactly as a far-flung `column` or a
 most garden edges are, taken verbatim and implicitly closed. Never both — the parser takes
 whichever word follows the kind, exactly as `room` does.
 
-Everything measured comes from the **shape**, never the bounding box: the area is the exact
-shoelace, and the drawn label sits at the ring's pole of inaccessibility, so a concave
-terrace's name lands on the terrace.
+The shoelace formula gives the polygon's area. The label starts at the polygon's
+centroid. If the centroid falls outside, as it can on a concave terrace, the label
+starts at an interior point that maximises clearance from the edges (the approximate
+pole of inaccessibility). For example,
+`outdoor paving polygon (0,0) (4000,0) (0,3000) label "A"` starts its label at x = 1333.33 mm.
 
 #### The label
 
@@ -4224,13 +4227,17 @@ declares a surface:
             "floor_area_m2": 84, "outdoor_area_m2": 402.3 }
 ```
 
-Two advisory rules:
-[`W_OUTDOOR_OVERLAPS_ROOM`](error-codes.md#w_outdoor_overlaps_room) (ground laid over a
-room's floor — double-counted by anything adding the two totals; a surface merely *abutting*
-the house does not trip it; the footprint of a surface's `steps` is read too) and
-[`W_BALCONY_NO_DOOR`](error-codes.md#w_balcony_no_door) (a balcony with no door **or
-window** within a wall thickness of any edge; a window whose authored `sill` is above 0 does not
-count, one with no `sill` clause does).
+Two advisory rules check the ground.
+
+[`W_OUTDOOR_OVERLAPS_ROOM`](error-codes.md#w_outdoor_overlaps_room) flags a surface or
+its `steps` overlapping a room's floor. A shared edge is fine. The check
+follows chords along curved room edges, so it can miss a thin overlap between an arc
+and its chord. Adding the floor and ground totals counts any overlap twice.
+
+[`W_BALCONY_NO_DOOR`](error-codes.md#w_balcony_no_door) checks whether a door or usable
+window reaches the balcony. Each opening can be up to one thickness of its own wall
+from a balcony edge. A window with an authored `sill` above 0 cannot serve the balcony.
+An omitted `sill` permits access unless the window is `fixed` or `tilt`.
 
 Refusals: [`E_OUTDOOR_SIZE`](error-codes.md#e_outdoor_size),
 [`E_OUTDOOR_POLY_DEGENERATE`](error-codes.md#e_outdoor_poly_degenerate) (which also covers
@@ -4311,9 +4318,10 @@ declares one:
 "fences": [ { "id": "f", "style": "picket", "length_mm": 42000, "closed": true } ]
 ```
 
-`length_mm` is summed along the segments, plus the closing one when the run is `close`d —
-a diagonal run is measured exactly, not by its bounding box. It joins the page bounds, so
-a fence at the edge of the lot is not clipped away.
+`length_mm` sums the lengths of the straight segments, including diagonals.
+With three or more points, `close` adds the segment back to the first point.
+Two points have no closing segment, so `fence { (0,0) (3000,4000) close }` measures 5000 mm
+and reports `closed: true`. The page bounds include the fence, even at the edge of the lot.
 
 An `arc` edge inside a fence body is
 [`E_FENCE_CURVED`](error-codes.md#e_fence_curved): the post pitch, the panel offset and the
