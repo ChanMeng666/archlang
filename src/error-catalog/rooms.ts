@@ -58,11 +58,11 @@ export const ROOMS_ENTRIES = defineEntries({
     "room id=a at (0,0) size 4000x3000\nroom id=b at (4000,0) size 3000x3000\nwalls from rooms exterior 200 partition 100   # fixed: a and b meet edge to edge\nwall partition thickness 100 between a and b   # fixed: the same pair",
   ),
   E_ROOM_POLY_DEGENERATE: e(
-    "Polygon room has fewer than three effective vertices.",
-    "After removing duplicate and straight-through (collinear) points, the ring encloses no area — so it has no floor, no centroid and no containment test.",
-    "Give the room at least three vertices that actually turn a corner.",
-    "room polygon (0,0) (4000,0) (8000,0)   # error: all three are collinear",
-    "room polygon (0,0) (4000,0) (4000,3000)   # fixed: the third point turns a corner",
+    "The room polygon encloses no area.",
+    "Duplicate points and points along a straight edge do not count as corners. An arc that retraces the first arc leaves no floor between them.",
+    "With straight edges, use at least three corners. With an arc, use at least two vertices and enclose nonzero area.",
+    "room polygon (2000,0) (6000,0) (8000,0)   # error: all three points lie on one line\nroom polygon (-1000,0) arc (1000,0) radius 1000 cw arc (-1000,0) radius 1000 ccw   # error: the second arc retraces the first\nroom at (0,3000) size 3000x3000",
+    "room polygon (2000,0) (6000,0) (6000,3000)   # fixed: move the third point off the line\nroom polygon (-1000,0) arc (1000,0) radius 1000 cw arc (-1000,0) radius 1000 cw   # fixed: continue clockwise to complete the circle\nroom at (0,3000) size 3000x3000",
   ),
   E_ROOM_POLY_SELF_INTERSECT: e(
     "Polygon room intersects itself.",

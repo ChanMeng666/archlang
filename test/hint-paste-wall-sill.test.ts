@@ -51,6 +51,11 @@ describe("W_BOUNDARY_NO_WALL extends the wall that ends at the gap", () => {
       "last point from `(4000,2000)` to `(4000,4000)`",
     ],
     [
+      "the last point of a two-point wall with close",
+      "wall id=p partition thickness 100 { (4000,0) (4000,2000) close }",
+      "last point from `(4000,2000)` to `(4000,4000)`",
+    ],
+    [
       "its first point",
       "wall id=p partition thickness 100 { (4000,2000) (4000,0) }",
       "first point from `(4000,2000)` to `(4000,4000)`",
