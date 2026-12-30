@@ -16,7 +16,8 @@ import {
   type ExpressionRows,
   type StatementReads,
 } from "./cursor.js";
-import { type Expr, MAX_NEST_DEPTH, StepLimitSignal, chargeSteps } from "./expr.js";
+import { type Expr, MAX_NEST_DEPTH, StepLimitSignal, chargeSteps, currentStepSite, withStepMeter } from "./expr.js";
+import { isPluginStatement } from "./parser.js";
 import type { ElementDef } from "./registry.js";
 
 /** Together the two sets must still cover the entire Statement union. */
@@ -87,25 +88,41 @@ const STATEMENT_EXPRS: ExpressionRows<Statement> = {
  * `test/cursor-exhaustive.test.ts` reads.
  */
 export function statementReads(s: Statement, plugin?: ElementDef): StatementReads | null | undefined {
-  if (plugin) {
-    if (!plugin.reads) return undefined;
-    try {
-      const r = plugin.reads(s as AstElement);
-      // What the plugin declared is its own to build, but every walk over it is the core's: one
-      // step per declared expression and id, charged before either is copied or checked, and one
-      // per node `wellFormed` visits (RM9.287). Outside a resolution no meter runs and this is free.
-      const ids = r.ids ?? [];
-      chargeSteps((Array.isArray(r.exprs) ? r.exprs.length : 0) + (Array.isArray(ids) ? ids.length : 0));
-      const exprs = [...new Set(r.exprs.filter((e) => e !== undefined))];
-      if (Array.isArray(ids) && ids.every((i) => typeof i === "string") && wellFormed(exprs)) return { exprs, ids };
-    } catch (e) {
-      // The plan's budget ran out: that is the resolution's to report, not a malformed `reads`.
-      if (e instanceof StepLimitSignal) throw e;
-      // A `reads` that throws, or data that does when walked, declared nothing usable.
+  if (!plugin && !isPluginStatement(s)) return readRow(STATEMENT_EXPRS, s);
+  if (currentStepSite()) return checkedReads(s, plugin);
+  const result = withStepMeter(0, () => checkedReads(s, plugin));
+  return "value" in result ? result.value : null;
+}
+
+function checkedReads(s: Statement, plugin?: ElementDef): StatementReads | null | undefined {
+  try {
+    if (!plugin) {
+      if (!hasStatementRow(s.kind)) return undefined;
+      const unique = new Set<Expr>();
+      STATEMENT_EXPRS[s.kind](s as never, {
+        push(...values) {
+          chargeSteps(values.length);
+          for (const e of values) unique.add(e);
+        },
+      });
+      const exprs = [...unique];
+      return wellFormed(exprs, true) ? { exprs, ids: [] } : null;
     }
-    return null;
+    if (!plugin.reads) return undefined;
+    const r = plugin.reads(s as AstElement);
+    // What the plugin declared is its own to build, but every walk over it is the core's: one
+    // step per declared expression and id, charged before either is copied or checked, and one
+    // per node `wellFormed` visits (RM9.287).
+    const ids = r.ids ?? [];
+    chargeSteps((Array.isArray(r.exprs) ? r.exprs.length : 0) + (Array.isArray(ids) ? ids.length : 0));
+    const exprs = [...new Set(r.exprs.filter((e) => e !== undefined))];
+    if (Array.isArray(ids) && ids.every((i) => typeof i === "string") && wellFormed(exprs)) return { exprs, ids };
+  } catch (e) {
+    // The plan's budget ran out: that is the resolution's to report, not a malformed `reads`.
+    if (e instanceof StepLimitSignal) throw e;
+    // A `reads` that throws, or data that does when walked, declared nothing usable.
   }
-  return readRow(STATEMENT_EXPRS, s);
+  return null;
 }
 
 /**
@@ -117,14 +134,14 @@ export function statementReads(s: Statement, plugin?: ElementDef): StatementRead
  * charged to the step meter (RM9.287). A throw while checking is the caller's to catch. Spans are the
  * editor's to check (`src/lsp.ts`): nothing else reads a plugin expression's span.
  */
-function wellFormed(exprs: readonly unknown[]): boolean {
+function wellFormed(exprs: readonly unknown[], allowSharing = false): boolean {
   const seen = new Set<unknown>();
   // The same tree height as a parsed expression, including the leaf. Every
   // reader (including references and rename) receives the whole tree or none.
   let depth = 0;
   const ok = (e: Expr): boolean => {
-    if (depth >= MAX_NEST_DEPTH || seen.has(e) || typeof e?.t !== "string") return false;
     chargeSteps(1);
+    if (depth >= MAX_NEST_DEPTH || seen.has(e) || typeof e?.t !== "string") return false;
     seen.add(e);
     // The lists read before the children: a string's parts and a function literal's parameters,
     // each charged by its length before it is walked or copied.
@@ -144,6 +161,7 @@ function wellFormed(exprs: readonly unknown[]): boolean {
     depth++;
     const valid = [...kids].every(ok);
     depth--;
+    if (allowSharing) seen.delete(e);
     return valid;
   };
   return exprs.every((e) => ok(e as Expr));

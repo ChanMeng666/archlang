@@ -74,6 +74,7 @@ import { edgeIds } from "../../analyze/edge-ids.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { inDecimals, isDecimal, onDecimals } from "../../decimal-reading.js";
+import { DIAGNOSTIC_STEPS } from "../../expr.js";
 import { fmt3, snapToGrid } from "../../num-format.js";
 import {
   distPointToWallSegment,
@@ -107,7 +108,7 @@ import { toMatrix } from "../../algebra/d4.js";
 import { jambText } from "../../opening-measure.js";
 import { relationalClause } from "../relational-clause.js";
 import { cite } from "../rule-ref.js";
-import { pairAllowance, type StoreyAllowance } from "../storey-allowance.js";
+import { FREE_PAIR_STEPS, pairAllowance, storeyAllowance, type StoreyAllowance } from "../storey-allowance.js";
 import { pairReads } from "../pair-steps.js";
 import {
   type InLineView,
@@ -1074,18 +1075,34 @@ function onOneRun(ctx: LintContext, p: WallSegment, q: WallSegment): boolean {
 const PAIR_SLACK_MM = 2;
 
 /**
- * The pairs of openings that may overlap, or leave a pier under `min`, on one run, as `[later,
- * earlier]` indices into `all` in the order the pair loop visits them (later ascending, then
- * earlier). Openings are grouped by their straight run ({@link inLineRunOf}) and swept along it in
- * order of position, so only neighbours within reach are compared; collinear stretches of one
- * wall that no run joins (a gap between them) are compared pairwise, as before. Charged to
- * `ctx.work.inLineRunTests` before the work: one test per opening for its group, the sort, and
- * one per pair compared.
+ * Bounded work for the opening-overlap check. Return candidates in diagnostic order
+ * as `[later, earlier]` indices into `all`.
  */
-function overlapCandidates(ctx: LintContext, all: readonly OnRun[], min: number): Array<[number, number]> {
+function overlapCandidates(
+  ctx: LintContext,
+  all: readonly OnRun[],
+  min: number,
+  nameOf: (o: OnRun) => string,
+  storey: StoreyAllowance,
+): Array<[number, number]> {
+  const plan = pairAllowance(ctx.building.planSteps, FREE_PAIR_STEPS * 4 * DIAGNOSTIC_STEPS);
+  const take = (n: number) => storey.take(n) && plan.take(n);
+  const pairs: Array<[number, number]> = [];
+  const ordered = () => {
+    const stop = storey.stop ?? plan.stop;
+    if (stop) ctx.skip(stop === "budget" ? "opening-budget" : stop);
+    return pairs.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  };
+  const words = (o: OnRun) => o.el.id.length + o.seg.wallId.length + nameOf(o).length;
+  const add = (p: number, q: number) => {
+    if (!take(2 * DIAGNOSTIC_STEPS) || !take(words(all[p]!) + words(all[q]!))) return false;
+    pairs.push(p > q ? [p, q] : [q, p]);
+    return true;
+  };
   const charge = (n: number) => {
     ctx.work.inLineRunTests = (ctx.work.inLineRunTests ?? 0) + n;
   };
+  if (!take(4 * all.length)) return ordered();
   charge(all.length);
   const groups = new Map<string, Array<{ i: number; lo: number; hi: number }>>();
   const groupOf: string[] = [];
@@ -1107,17 +1124,18 @@ function overlapCandidates(ctx: LintContext, all: readonly OnRun[], min: number)
     if (g) g.push({ i, lo, hi });
     else groups.set(view.group, [{ i, lo, hi }]);
   }
-  const pairs: Array<[number, number]> = [];
-  const add = (p: number, q: number) => pairs.push(p > q ? [p, q] : [q, p]);
   for (const g of groups.values()) {
     if (g.length < 2) continue;
-    charge(g.length * Math.ceil(Math.log2(g.length + 1)));
+    const sort = g.length * Math.ceil(Math.log2(g.length + 1));
+    if (!take(sort)) return ordered();
+    charge(sort);
     g.sort((p, q) => p.lo - q.lo || p.i - q.i);
     let active: typeof g = [];
     for (const x of g) {
+      if (!take(active.length + 1)) return ordered();
       active = active.filter((y) => y.hi + PAIR_SLACK_MM > x.lo);
       charge(active.length + 1);
-      for (const y of active) add(x.i, y.i);
+      for (const y of active) if (!add(x.i, y.i)) return ordered();
       active.push(x);
     }
   }
@@ -1131,14 +1149,21 @@ function overlapCandidates(ctx: LintContext, all: readonly OnRun[], min: number)
   for (const ids of byWall.values()) {
     if (new Set(ids.map((i) => groupOf[i])).size < 2) continue;
     for (let b = 1; b < ids.length; b++) {
+      if (!take(b)) return ordered();
       charge(b);
       for (let a = 0; a < b; a++) {
-        const [p, q] = [ids[a]!, ids[b]!];
-        if (groupOf[p] !== groupOf[q] && sameRun(all[p]!.seg, all[q]!.seg)) add(p, q);
+        const p = ids[a]!;
+        const q = ids[b]!;
+        const later = all[q]!;
+        if (groupOf[p] === groupOf[q] || !sameRun(all[p]!.seg, later.seg)) continue;
+        if (!take(1)) return ordered();
+        const earlier = alongOf(later, all[p]!);
+        if (Math.max(later.lo, earlier.lo) - Math.min(later.hi, earlier.hi) > min + PAIR_SLACK_MM) continue;
+        if (!add(p, q)) return ordered();
       }
     }
   }
-  return pairs.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  return ordered();
 }
 
 /** Convert a centreline angle expressed in mm to the narrow face. */
@@ -1167,14 +1192,14 @@ function doubleDoor(p: Hosted, q: Hosted): boolean {
  * pier thinner than a mullion (`minMullionMm`) between them. One warning per pair, on the
  * later-declared opening, naming both by the rooms they serve.
  */
-export const openingOverlap: LintRule = {
+export const openingOverlap = {
   name: "opening-overlap",
   family: "openings",
   layer: "validity",
   category: "suspicious",
   stage: "openings",
   codes: ["W_OPENING_OVERLAP"],
-  check(ctx: LintContext): Diagnostic[] {
+  check(ctx: LintContext, storey = storeyAllowance(undefined)): Diagnostic[] {
     const out: Diagnostic[] = [];
     const all = openingsOnRuns(ctx);
     const work = moveWork(ctx);
@@ -1251,7 +1276,7 @@ export const openingOverlap: LintRule = {
       }
       return name;
     };
-    for (const [j, i] of overlapCandidates(ctx, all, min)) {
+    for (const [j, i] of overlapCandidates(ctx, all, min, nameOf, storey)) {
       const later = all[j]!;
       {
         const earlier = all[i]!;
@@ -1303,7 +1328,7 @@ export const openingOverlap: LintRule = {
     }
     return out;
   },
-};
+} satisfies LintRule;
 
 // ─── PS2.3 ─────────────────────────────────────────────────────────────────────────────
 
