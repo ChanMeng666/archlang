@@ -57,8 +57,9 @@ function problem(order, now) {
     return refuse("missing-or-unsupported", order.request && part ? `request.${part}` : "request");
   }
   const { confirmed, move, expires } = order;
-  if (!isLength(confirmed?.widthMm) || !same(confirmed, { door: "inside", widthMm: confirmed.widthMm }))
-    return refuse("missing-or-unsupported", "confirmed.widthMm");
+  if (!isLength(confirmed?.widthMm)) return refuse("missing-or-unsupported", "confirmed.widthMm");
+  if (confirmed.door !== "inside") return refuse("missing-or-unsupported", "confirmed.door");
+  if (Object.keys(confirmed).length !== 2) return refuse("unexpected-field", "confirmed");
   if (
     !isLength(move?.fromMm) ||
     !isLength(move.toMm) ||
@@ -68,7 +69,9 @@ function problem(order, now) {
     return refuse("missing-or-unsupported", "move");
   if (Object.keys(order).some((key) => !["parent", "request", "confirmed", "move", "expires"].includes(key)))
     return refuse("unexpected-field", "order");
-  if (!Number.isFinite(now) || !Number.isFinite(expires) || now >= expires) return refuse("expired", "expires");
+  if (!Number.isFinite(now)) return refuse("missing-time", "now");
+  if (!Number.isFinite(expires)) return refuse("missing-time", "expires");
+  if (now >= expires) return refuse("expired", "expires");
 }
 
 // Only this pair of rectangular floors. Establish which side is the bedroom before reading

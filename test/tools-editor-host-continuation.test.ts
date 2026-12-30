@@ -196,6 +196,7 @@ it("does not borrow missing terms, a confirmation or permission from the sender"
     ["request", { request: null }],
     ["request.swingInto", { request: { ...host.order.request, swingInto: null } }],
     ["confirmed.widthMm", { confirmed: null }],
+    ["confirmed.door", { confirmed: { ...host.order.confirmed, door: "entry" } }],
     ["move", { move: null }],
     ["expires", { expires: host.now }],
   ] as const) {
@@ -221,6 +222,21 @@ it("does not borrow missing terms, a confirmation or permission from the sender"
     reason: { code: "unexpected-field" },
     next: parent,
   });
+});
+
+it("distinguishes missing time from reaching the expiry", () => {
+  for (const [record, code, field] of [
+    [{ ...host, now: undefined }, "missing-time", "now"],
+    [{ ...host, order: { ...host.order, expires: undefined } }, "missing-time", "expires"],
+    [{ ...host, now: host.order.expires }, "expired", "expires"],
+  ] as const) {
+    expect(local(good, () => record)).toEqual({
+      answer: "refused",
+      reason: { code, field },
+      checks: {},
+      next: parent,
+    });
+  }
 });
 
 it("keeps the newer host text when its own order already names a different parent", () => {
