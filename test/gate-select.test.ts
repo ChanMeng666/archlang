@@ -2249,6 +2249,30 @@ ${added}`.split("\n");
       expect(none.unrunRegressions).toEqual([corpus, law, author, reader]);
     });
 
+    it("prices the room-clear law alongside authoring and respects slower recorded times", () => {
+      const pick = (handSecs: number, durations: Record<string, number> = { [author]: 10.9 }) =>
+        planTests({
+          ROOT,
+          inputs,
+          files: [...ALWAYS_GUARDS, author, law],
+          changed: ["src/analyze/egress-walk.ts"],
+          related: [author, law],
+          max: 0,
+          pinSecs: 0,
+          handSecs,
+          durations,
+        });
+      expect(pick(11.1).unrunRegressions).toEqual([law, author]);
+      const exact = pick(11.2);
+      expect(exact.picked).toContain(law);
+      expect(exact.unrunRegressions).toEqual([author]);
+      expect(pick(24.5).unrunRegressions).toEqual([author]);
+      expect(pick(24.6).picked).toEqual(expect.arrayContaining([law, author]));
+      const slower = pick(13.4, { [law]: 16, [author]: 13.4 });
+      expect(slower.picked).toContain(author);
+      expect(slower.unrunRegressions).toEqual([law]);
+    });
+
     it("reports the suites reached from a doorway edit outside the extra-run shortlist", () => {
       const changed = ["src/lint/rules/doorway.ts"];
       const related = nearest(changed);

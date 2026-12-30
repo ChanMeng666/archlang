@@ -1586,12 +1586,15 @@ export const WALK_OR_DIMENSION = new Set([
   "src/error-catalog/drafting.ts",
 ]);
 
-const REGRESSION_READERS = ["test/dataset-model-authoring.test.ts", "test/reader-text.test.ts"];
-const REGRESSION_TESTS = [
-  "test/equivariance-corpus.test.ts",
-  "test/room-clear-byte-identity.test.ts",
-  ...REGRESSION_READERS,
+// Measurements from the RM9.817 review. The table lacks room-clear and
+// prices model authoring at 10.9 s. Keep higher recorded prices on a refresh.
+// Reader text follows the ordinary price (UNKNOWN_SECS until recorded).
+const REGRESSION_READERS = [
+  { file: "test/room-clear-byte-identity.test.ts", floor: 11.2 },
+  { file: "test/dataset-model-authoring.test.ts", floor: 13.4 },
+  { file: "test/reader-text.test.ts", floor: 0 },
 ];
+const REGRESSION_TESTS = ["test/equivariance-corpus.test.ts", ...REGRESSION_READERS.map((r) => r.file)];
 
 function integrationChecks(touched, related, files, gone, selected, durations, remaining) {
   const take = [];
@@ -1606,11 +1609,11 @@ function integrationChecks(touched, related, files, gone, selected, durations, r
   // The shortlist only controls extra runs. Any source edit reaching one of these
   // tests must account for it, even through the public entry or a test helper.
   if (!touched.some((f) => f.startsWith("src/") && CODE.test(f))) return { take, cut };
-  const reached = (file) => related.includes(file) && pending(file);
+  const reached = REGRESSION_TESTS.filter((file) => related.includes(file) && pending(file));
   const by = touched.find((f) => WALK_OR_DIMENSION.has(f));
   if (by) {
-    const readers = REGRESSION_READERS.filter(reached)
-      .map((file) => ({ file, cost: Math.round((durations[file] ?? UNKNOWN_SECS) * 10) }))
+    const readers = REGRESSION_READERS.filter((r) => reached.includes(r.file))
+      .map(({ file, floor }) => ({ file, cost: Math.round(Math.max(floor, durations[file] ?? UNKNOWN_SECS) * 10) }))
       .sort((a, b) => a.cost - b.cost);
     let left = Math.round(remaining * 10);
     for (const { file, cost } of readers) {
@@ -1619,7 +1622,7 @@ function integrationChecks(touched, related, files, gone, selected, durations, r
       take.push({ file, why: `checks walk and dimension diagnostics (${by})` });
     }
   }
-  for (const file of REGRESSION_TESTS) if (reached(file) && !take.some((g) => g.file === file)) cut.push(file);
+  for (const file of reached) if (!take.some((g) => g.file === file)) cut.push(file);
   return { take, cut };
 }
 
