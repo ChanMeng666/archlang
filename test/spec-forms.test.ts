@@ -2038,20 +2038,55 @@ describe("spec.llm.md — the lead example and every fence", () => {
 describe("reference examples and their boundaries", () => {
   const reference = readFileSync("docs/language-reference.md", "utf8").replaceAll("\r\n", "\n");
 
-  it("moves a misplaced storey height to the level header", () => {
-    const [error] = errorsOf(plan(`level 1 { height 2700 ${ROOM} }`));
-    expect(error?.code).toBe("E_PARSE");
-    const header = error?.hints
-      ?.join(" ")
-      .split("`")
-      .find((s) => s.startsWith("level 1 height "));
-    expect(header).toBe("level 1 height 2700");
+  it("keeps the storey number when moving height to the level header", () => {
     expect(SETTING_GRAMMAR.height).toContain("body: E_PARSE");
-    for (const height of [2700, 3200]) {
-      const src = plan(`${header!.replace("2700", String(height))} { ${ROOM} }`);
+    for (const [level, height] of [
+      [1, 2700],
+      [2, 3200],
+    ] as const) {
+      const [error] = errorsOf(plan(`level ${level} { height ${height} ${ROOM} }`));
+      expect(error?.code).toBe("E_PARSE");
+      const header = error?.hints?.[0]?.split("`").find((s) => s.startsWith("level "));
+      expect(header).toBe("level <n> height <mm> { … }");
+      const src = plan(header!.replace("<n>", String(level)).replace("<mm>", String(height)).replaceAll("…", ROOM));
       expect(errorsOf(src)).toEqual([]);
-      expect(describePlan(src).heights?.storey_height).toBe(height);
+      const result = describePlan(src);
+      expect(result.levels?.[0]?.level).toBe(level);
+      expect(result.heights?.storey_height).toBe(height);
     }
+  });
+
+  it("explains misplaced height in walls, openings, zones and components without prescribing level 1", () => {
+    const wall = "wall id=w exterior thickness 200";
+    const line = "{ (0,0) (4000,0) }";
+    const host = `${wall} ${line}`;
+    const window = "window on w at center width 900";
+    const door = "door on w at center width 900";
+    for (const body of [
+      `level 2 { ${host} height 2700 }`,
+      `level 2 { ${host} ${window} height 1200 }`,
+      `level 2 { ${host} ${door} height 2100 }`,
+      `zone z { height 2700 ${ROOM} }`,
+      `component C() { height 2700 ${ROOM} }`,
+    ]) {
+      const errors = errorsOf(plan(body));
+      expect(errors, body).toMatchObject([{ code: "E_PARSE" }]);
+      const hint = errors[0]!.hints?.[0];
+      expect(hint).toContain("level <n> height <mm> { … }");
+      expect(hint).toContain("`height` before `{` for a wall");
+      expect(hint).toContain("`head` for a door");
+      expect(hint).toContain("`sill` and `head` for a window");
+      expect(hint).not.toContain("level 1");
+    }
+    for (const body of [
+      `${wall} height 2700 ${line}`,
+      `${host} ${window} sill 900 head 2100`,
+      `${host} ${door} head 2100`,
+      `zone z { ${ROOM} }`,
+    ]) {
+      expect(errorsOf(plan(`level 2 height 2700 { ${body} }`)), body).toEqual([]);
+    }
+    expect(errorsOf(plan(`level 2 { ${host} ${door} sill 900 head 2100 }`))).toMatchObject([{ code: "E_PARSE" }]);
   });
 
   it("normalizes whole quarter-turns before checking furniture rotation", () => {

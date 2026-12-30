@@ -214,7 +214,10 @@ interface BodyForm {
  * form it belongs to. Message unchanged; only the hint is added.
  */
 const STRAY_CLAUSE_HINTS: ReadonlyMap<string, string> = new Map([
-  ["height", "On the `level` line: `level 1 height 2700`"],
+  [
+    "height",
+    "Use `level <n> height <mm> { … }` for a storey, `height` before `{` for a wall, `head` for a door, `sill` and `head` for a window.",
+  ],
   [
     "offset",
     "`offset` is not a statement: it is a clause of `furniture … against wall <id> offset <mm>` or " +
