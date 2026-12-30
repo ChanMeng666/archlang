@@ -86,6 +86,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `archlang repair` no longer says it left furniture unchanged after moving or turning it,
   even when floors share a layout. It checks the final placement for problems such as a fixture
   still too far from a wall.
+- `score --taste` may give a lower score when a window looks into a corridor or another indoor
+  room. It no longer counts that window as a side the home faces. A window onto a courtyard
+  still counts if you leave a gap between rooms for the courtyard. If you draw it as a room,
+  omit `uses` and end its name with a recognised English word such as `Courtyard`, `Terrace`
+  or `Balcony` for it to count as open air.
 
 ### Internal
 
