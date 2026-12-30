@@ -1147,7 +1147,11 @@ function renameBinding(
   // An `if` in place of each run left out: it begins a statement everywhere, so the one before
   // never reads on into the one after.
   let apart = false;
-  for (const cut of [...unread(a.plan, source, a.tokens, sites), { start: source.length, end: source.length }]) {
+  // Removing an otherwise unrelated call can disconnect a storey's
+  // binding from its read in the component during the reparse.
+  const keepCalls = a.plan.components.size > 0 && a.plan.body.some((s) => s.kind === "level");
+  const cuts = keepCalls ? [] : unread(a.plan, source, a.tokens, sites);
+  for (const cut of [...cuts, { start: source.length, end: source.length }]) {
     for (; k < sites.length && sites[k]! < cut.start; k++) {
       out += source.slice(from, sites[k]);
       wanted.push(out.length);

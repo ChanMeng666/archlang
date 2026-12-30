@@ -65,7 +65,10 @@ export const fnSig = (name: string, params: string[]): string => `${name}(${para
 
 /** The binding that stands for every one renamed with `b`. */
 export function rootOf(b: Binding): Binding {
-  while (b.twin) b = b.twin;
+  while (b.twin) {
+    if (b.twin.twin) b.twin = b.twin.twin;
+    b = b.twin;
+  }
   return b;
 }
 
@@ -116,7 +119,24 @@ export function resolveNames(
   /** Whether the plan's scope is read as it stands at the end (a component, a setting). */
   let late = false;
   /** Whether a component's body is, which may run before a `let` that hides a built-in has. */
-  let inComponent = false;
+  // Collect written calls during the scope walk. Resolve free reads once the
+  // whole graph is known, including calls to components declared later.
+  interface Calls {
+    calls: string[];
+    free: Map<string, { sites: number[]; first?: Binding }>;
+  }
+  const bodies = new Map<string, Calls>();
+  const storeys = new Map<Block, string[]>();
+  let calls: string[] | undefined;
+  let component: Calls | undefined;
+  const join = (first: Binding, other: Binding) => {
+    const a = rootOf(first);
+    const b = rootOf(other);
+    if (a !== b) {
+      b.twin = a;
+      if (b.mixed) a.mixed = true;
+    }
+  };
 
   /** A binding at token `i`. Recovery uses the final part of `west.main` and the full width of `axis_3` for `axis.3`. */
   const bind = (name: string, i: number, kind: Binding["kind"], detail: string, scope?: Span): Binding => {
@@ -140,14 +160,20 @@ export function resolveNames(
     let to = block?.vars.get(name);
     if (to === null) return; // a plugin's own function parameter
     if (!to && late) {
+      if (component) {
+        const free = component.free.get(name);
+        if (free) free.sites.push(start);
+        else component.free.set(name, { sites: [start] });
+        return;
+      }
       const each = storeyNames.get(name);
       to = each?.[0];
       block = root;
       // Joined once: later reads find the first alone.
-      for (const b of each?.splice(1) ?? []) b.twin = to;
+      if (to && each) for (const b of each.splice(1)) join(to, b);
     }
     if (to) {
-      if (inComponent && block === root && isBuiltin(name)) to.mixed = true;
+      if (component && block === root && isBuiltin(name)) to.mixed = true;
       use(to, name, start);
     } else if (!again && !isBuiltin(name)) early.push([name, start, from]);
   };
@@ -208,7 +234,10 @@ export function resolveNames(
       if (s.kind === "assign") read(s.name, tokens[at]!.start, from);
       if (s.kind === "instance" || s.kind === "place") {
         const c = components.get(s.name);
-        if (c) use(c, s.name, tokens[s.kind === "place" ? at + 1 : at]!.start);
+        if (c) {
+          use(c, s.name, tokens[s.kind === "place" ? at + 1 : at]!.start);
+          calls?.push(s.name);
+        }
       }
       for (const e of exprsOf(s)) expr(e, from);
       if (s.kind === "zone") walk(s.body, from, scope, storey);
@@ -234,6 +263,8 @@ export function resolveNames(
   if (deferredError) orderedFrom = bindings.length;
   for (const l of levels) {
     const storey = block(root);
+    calls = [];
+    storeys.set(storey, calls);
     enter(l.span);
     walk(l.body, storey, l.span, true);
     // The clause includes the base of an index expression whose own span starts at "[".
@@ -243,14 +274,36 @@ export function resolveNames(
     for (const e of exprsOf(l)) expr(e, storey);
   }
   for (const [name, start, from] of early.splice(0)) read(name, start, from, true);
-  late = inComponent = true;
+  late = true;
   for (const c of plan.components.values()) {
     enter(c.span);
+    calls = [];
+    component = { calls, free: new Map() };
+    bodies.set(c.name, component);
     const b = add(components.get(c.name)!);
     const open = tokenFrom(tokens, b.nameSpan.end);
     walk(c.body, block(root, params(c.params, open, c.name, c.span)), c.span);
   }
-  inComponent = false;
+  calls = component = undefined;
+  // A Set worklist visits a body at most once per calling storey, even for
+  // recursive components. A shared read joins just its callers' bindings.
+  for (const [storey, entries] of storeys) {
+    const reachable = new Set(entries);
+    for (const name of reachable) {
+      const body = bodies.get(name)!;
+      for (const next of body.calls) reachable.add(next);
+      for (const [key, read] of body.free) {
+        const b = storey.vars.get(key);
+        if (!b) continue;
+        if (read.first) join(read.first, b);
+        else {
+          read.first = b;
+          if (isBuiltin(key)) b.mixed = true;
+          for (const site of read.sites) use(b, key, site);
+        }
+      }
+    }
+  }
   // The plan's settings are expressions of no statement.
   eachExpr({ ...plan, body: [], components: new Map() }, (e) => {
     enter(exprSpan(e));

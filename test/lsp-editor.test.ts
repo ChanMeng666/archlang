@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { compile, definition, describe as describePlan, rename } from "../src/index.js";
+
+describe("editor regressions (RM9.778)", () => {
+  it("F01 follows a component to its calling storey and edits only its free variable", () => {
+    const src = `plan "P" {
+  component c() { room at (0,0) size n x 3000 }
+  level 0 { let n = 2000 room at (0,0) size n x 3000 }
+  level 1 { let n = 4000 c() }
+}`;
+    expect(compile(src).errors).toEqual([]);
+    const use = { start: 48, end: 49 };
+    const local = { start: 130, end: 131 };
+    expect(definition(src, use.start)).toEqual(local);
+    for (const at of [use.start, local.start]) {
+      const edits = rename(src, at, "widthValue")!;
+      expect(edits.map((e) => e.span).sort((a, b) => a.start - b.start)).toEqual([use, local]);
+      const edited = [...edits]
+        .sort((a, b) => b.span.start - a.span.start)
+        .reduce((text, e) => text.slice(0, e.span.start) + e.newText + text.slice(e.span.end), src);
+      expect(edited).toBe(src.replace("size n", "size widthValue").replace("n = 4000", "widthValue = 4000"));
+      expect(compile(edited).errors).toEqual([]);
+      expect(describePlan(edited)).toEqual(describePlan(src));
+    }
+    expect(rename(src, 75, "downstairs")?.map((e) => e.span.start)).toEqual([75, 103]);
+  });
+
+  it("F01 follows nested calls and repeated placements, even with a cycle elsewhere", () => {
+    const src = `plan "P" {
+  component leaf() { room at (0,0) size w x 3000 }
+  component wing() { leaf() }
+  component unused() { unused() leaf() }
+  level 0 { let w=2000 room at (0,0) size w x 3000 }
+  level 1 { let w=4000 place wing() as a at (0,0) place wing() as b at (6000,0) rotate 90 }
+}`;
+    expect(compile(src).errors).toEqual([]);
+    const at = src.indexOf("w x");
+    expect(definition(src, at)?.start).toBe(src.indexOf("w=4000"));
+    expect(rename(src, at, "span")?.map((e) => e.span.start).sort()).toEqual([at, src.indexOf("w=4000")].sort());
+  });
+});
