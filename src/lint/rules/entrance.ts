@@ -130,15 +130,34 @@ function storeyGap(ctx: LintContext, level: number): Gap {
       if (next && from && escalatorTravel(from, up ? from : next.run, up ? next.run : from) === (up ? "down" : "up")) {
         const travel = up ? "down" : "up";
         const pair = dead.stops.length === 2;
-        // With three successive identical directions, changing the middle stop opens both legs.
-        const onward = next.level !== level && neighbours(next.level)?.[up ? "above" : "below"]?.run;
-        const edit = onward && onward.kind === "escalator" && onward.dir === travel ? next.level : other.level;
+        const direction = up ? "up" : "down";
+        const ahead = (n: number) => (n === level ? undefined : neighbours(n)?.[up ? "above" : "below"]);
+        const behind = neighbours(other.level)?.[up ? "below" : "above"];
+        // Changing the boarding stop can turn the previous leg one-way and strand
+        // the stop behind it. A stop with its own entrance stays reachable.
+        const protect =
+          behind?.run.kind === "escalator" &&
+          behind.run.dir === direction &&
+          !building.storeyAt?.(behind.level)?.building.grounded;
+        const onward = ahead(next.level);
+        const blocked = onward?.run.kind === "escalator" && onward.run.dir === travel;
+        const change = (n: number) => `write the stop on level ${n} as \`dir ${direction}\``;
+        // Changing the middle of three identical stops opens both legs. If
+        // another leg follows, cover it too, without listing an entire shaft.
+        let edit = change(protect || blocked ? next.level : other.level);
+        const last = onward && ahead(onward.level);
+        if (onward && last) {
+          if (last.level !== level)
+            edit += ` and set every stop from level ${onward.level} through level ${level} to \`dir ${direction}\``;
+          else if (blocked && last.run.kind === "escalator" && last.run.dir === travel)
+            edit += ` and, for the leg from level ${onward.level} to level ${level}, ${change(level)}`;
+        }
         return {
           message:
             pair && here.length === 1
               ? `${own}, and the escalator that stops here only carries people away from it: both its stops write \`dir ${travel}\`.`
               : `${own}, and the escalator from level ${other.level} to level ${next.level} only carries people the other way.`,
-          hint: `Escalator \`${dead.id}\` travels ${travel} between levels ${other.level} and ${next.level}: write the stop on level ${edit} as \`dir ${up ? "up" : "down"}\` if it carries people toward level ${level}, or draw a second escalator that travels this way. Or: ${ADD_DOOR}`,
+          hint: `Escalator \`${dead.id}\` travels ${travel} between levels ${other.level} and ${next.level}: ${edit} to carry people toward level ${level}, or draw a second escalator that travels this way. Or: ${ADD_DOOR}`,
         };
       }
     }

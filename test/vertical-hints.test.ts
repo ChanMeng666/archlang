@@ -30,7 +30,8 @@ it("measures the nearest drop and names both voids in either order", () => {
 
 const machine = (dirs: string, front: number, label = "") =>
   `plan "Stops" {
-    ${[-1, 2, 7]
+    ${[-1, 2, 7, 12]
+      .slice(0, dirs.length)
       .map(
         (level, i) => `level ${level} {
       room id=r at (0,0) size 4000x7000 label "${label}"
@@ -55,6 +56,8 @@ it.each([
   ["udd", -1, 7, 2],
   ["ddu", -1, 7, -1],
   ["duu", 7, -1, 7],
+  ["udd", 2, 7, 7],
+  ["uud", 2, -1, -1],
 ] as const)("names the first blocked escalator leg in %s", (dirs, front, target, blocked) => {
   clean(redirect(machine(dirs, front), target, blocked));
 });
@@ -222,4 +225,30 @@ it.each([
   expect(lint(source).map((w) => [w.level, w.code])).toEqual(
     level === null ? [] : [[level, "W_SHAFT_FOOTPRINT_MISMATCH"]],
   );
+});
+
+it.each([
+  ["dddd", -1, 12],
+  ["uuuu", 12, -1],
+] as const)("names both blocked legs on the four-stop %s trip", (dirs, front, target) => {
+  const source = machine(dirs, front);
+  const before = lint(source);
+  expect(before.map((w) => w.code)).toEqual(Array(3).fill("W_NO_ENTRANCE"));
+  for (const warning of before) {
+    const hint = warning.hints![0]!;
+    let edited = source;
+    for (const [, level, dir] of hint.matchAll(/stop on level (-?\d+) as `(dir (?:up|down))`/g)) {
+      const start = edited.indexOf(`level ${level} {`);
+      expect(start).toBeGreaterThan(0);
+      edited = edited.slice(0, start) + edited.slice(start).replace(/dir (?:up|down)/, dir!);
+    }
+    expect(compile(edited).errors).toEqual([]);
+    const left = lint(edited);
+    if (warning.level === target) {
+      for (const level of [-1, 2, 7, 12]) expect(hint).toContain(String(level));
+      expect(left).toEqual([]);
+    }
+    for (const w of left)
+      expect(before.filter((x) => x !== warning).map((x) => [x.code, x.level])).toContainEqual([w.code, w.level]);
+  }
 });
