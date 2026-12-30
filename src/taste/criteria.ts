@@ -22,10 +22,11 @@
 import { outsideConnectors } from "../../site-shared/outside-connectors.js";
 import { type AccessEdge, EXTERIOR_NODE } from "../analyze.js";
 import { accessDigraph } from "../analyze/access-graph.js";
-import { connectorConnection } from "../analyze/connectors.js";
+import { connectorConnection, faceProbe, isOnHost, onFace, thickHost } from "../analyze/connectors.js";
 import { doorFacesBalcony } from "../analyze/storey-walk.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { entranceCandidates, entranceInputs } from "../analyze/entrance.js";
+import { roomsByConnector } from "../analyze/room-index.js";
 import type { StoreyLight } from "../analyze/storey-light.js";
 import { DEFAULT_TOL, roomBox, type RoomBox } from "../analyze/rooms.js";
 import { isCirculation, isOpenAirForHeadroom } from "../analyze/room-kind-checks.js";
@@ -33,7 +34,7 @@ import { DOOR_HEAD, WINDOW_HEAD, WINDOW_SILL } from "../datum.js";
 import type { Point, UseKind } from "../ast.js";
 import type { LevelSummary, SceneSummary } from "../describe.js";
 import { fixtureSpec } from "../fixtures-catalog.js";
-import { segmentsOfWall } from "../geometry.js";
+import { segmentsOfWall, wallFaceProbes } from "../geometry.js";
 import { type LatticePoint, latticeArea2, minAreaRect, minRectCost } from "../geometry/min-rect.js";
 import type { RDoor, ResolvedPlan, RFurniture, ROpening, ROutdoor, RRoofWindow, RRoom } from "../ir.js";
 import { keepStateOfIr } from "../ir/side-tables.js";
@@ -1167,26 +1168,37 @@ const R11: TasteCriterionDef = {
 const needsAspectProbe = ({ el, rooms }: StoreyLight["windows"][number]): boolean =>
   rooms.length > 1 || (el.host?.thickness ?? 0) > 2 * DEFAULT_TOL;
 
-/** Charge the storey index once and each candidate's room scan and two face probes.
- * Per face connectorFaces charges 2V + 3, then at most 2e for membership, 5e
- * for crossings and (4e + 2) · 2e for the spans of an arc. This also covers
- * the two straight legs, each with at most 2e + 2 cuts. */
+/** Reads outside connectorFaces' callback. roomsAtPoint walks the ring once.
+ * On each thick-wall normal firstFloor tests containment (boundary and winding)
+ * and can cross every exact edge, first building those edges for a straight ring. */
+function aspectContactReads(box: RoomBox, thick: boolean): number {
+  const e = box.poly?.length ?? 4;
+  return e + (thick ? 2 * (2 * e + (box.edges?.length ?? 2 * e)) : 0);
+}
+
+/** Cost and judge query the same source-ordered room index. Per face the connector
+ * reads 2V + 3 plus the nearby rings. Each straight leg charges 2e for crossings
+ * and at most (2e + 2)e for spans. An arc charges 5e and (4e + 2) · 2e instead.
+ * Include centre membership and the final confirmation of the two rooms. */
 function aspectWindowCost(s: TasteStorey): number {
-  let entries = 0;
-  let probes = 0;
+  const cost = { n: 0 };
+  let index: ReturnType<typeof aspectRooms> | undefined;
   for (const w of s.light.windows) {
-    entries += Math.max(1, w.rooms.length);
-    if (needsAspectProbe(w)) probes++;
+    cost.n += Math.max(1, w.rooms.length);
+    if (!needsAspectProbe(w)) continue;
+    index ??= aspectRooms(s, cost);
+    const rects = index.near(w.el);
+    const thick = thickHost(w.el, DEFAULT_TOL);
+    let face = 2 * rects.size + 3;
+    for (const box of rects.values()) {
+      const e = box.poly?.length ?? 4;
+      const k = box.edges?.length ?? e;
+      cost.n += aspectContactReads(box, !!thick);
+      face += thick?.arc ? 9 * k + (4 * k + 2) * 2 * k : 7 * e + 2 * (2 * e + 2) * e;
+    }
+    cost.n += 1 + rects.size + 2 * face;
   }
-  if (!probes) return entries;
-  const v = s.summary.rooms.length;
-  let face = 2 * v + 3;
-  for (const r of s.ir.elements) {
-    if (r.kind !== "room") continue;
-    const e = Math.max(ringSize(r), r.edges?.length ?? 0);
-    face += 7 * e + (4 * e + 2) * 2 * e;
-  }
-  return entries + s.ir.elements.length + probes * (1 + v + 2 * face);
+  return cost.n;
 }
 
 function aspectRooms(s: TasteStorey, work: Work) {
@@ -1198,12 +1210,41 @@ function aspectRooms(s: TasteStorey, work: Work) {
     rects.set(r.id, roomBox(r));
     if (!isOpenAirForHeadroom(r)) indoor.add(r.id);
   }
-  return { rects, indoor };
+  return { near: roomsByConnector(rects, DEFAULT_TOL), indoor };
+}
+
+/** A connection can fall back to two edge contacts on the SAME side of a partition.
+ * Require the named rooms to hold opposite face probes, including on a courtyard wall. */
+function indoorPane(
+  el: StoreyLight["windows"][number]["el"],
+  { near, indoor }: ReturnType<typeof aspectRooms>,
+  work: Work,
+): boolean {
+  if (!el.host || !isOnHost(el)) return false;
+  const rects = near(el);
+  work.n += 1 + rects.size;
+  const thick = !!thickHost(el, DEFAULT_TOL);
+  for (const box of rects.values()) work.n += aspectContactReads(box, thick);
+  const { between, ambiguous } = connectorConnection(el, rects, DEFAULT_TOL, "probe", (reads) => {
+    work.n += reads;
+  });
+  if (ambiguous || between.length !== 2 || !between.every((id) => indoor.has(id))) return false;
+  const { dist, arc } = faceProbe(el, DEFAULT_TOL);
+  const { minus, plus } = wallFaceProbes(el.host, el.at, dist);
+  const holds = (id: string, point: Point) => {
+    const box = rects.get(id)!;
+    work.n += 2 * (arc && box.edges ? box.edges.length : (box.poly?.length ?? 4));
+    return onFace(point, box, !!arc);
+  };
+  const a = between[0]!;
+  const b = between[1]!;
+  return (holds(a, minus) && holds(b, plus)) || (holds(b, minus) && holds(a, plus));
 }
 
 /**
  * R12 · dwelling aspect. Pool the windows and glazed doors that look outside
- * (including into an open courtyard) from habitable rooms across storeys.
+ * from habitable rooms across storeys. A court can be an empty space or a
+ * room recognised as open air by isOpenAirForHeadroom (no explicit uses).
  * Exclude a window only when both ends are known to be indoors. Count a
  * shared pane once, taking the first habitable facing in compass order.
  * A roof window looks out on no side. 0 → 0; 1 → 0.5, or 0 when the plan declares `site` and that
@@ -1230,7 +1271,7 @@ const R12: TasteCriterionDef = {
     const all = new Set<CompassLetter>();
     let first: TasteStorey | undefined;
     let indoorWindow: TasteStorey | undefined;
-    let roofLit = false;
+    let roofLit: TasteStorey | undefined;
     // Read off the IR, not `describe().site`: a `hemisphere` written without a `street` (RM-D144)
     // orients the plan for this criterion too, though `describe()` names no direction for it.
     let site: { equator_side: CompassLetter } | undefined;
@@ -1259,12 +1300,7 @@ const R12: TasteCriterionDef = {
         if (outlook === undefined) continue;
         if (needsAspectProbe(window)) {
           index ??= aspectRooms(s, work);
-          const { rects, indoor } = index;
-          work.n += 1 + rects.size;
-          const { between, ambiguous } = connectorConnection(el, rects, DEFAULT_TOL, "probe", (reads) => {
-            work.n += reads;
-          });
-          if (!ambiguous && between.length === 2 && between.every((id) => indoor.has(id))) {
+          if (indoorPane(el, index, work)) {
             indoorWindow ??= s;
             continue;
           }
@@ -1276,7 +1312,7 @@ const R12: TasteCriterionDef = {
       for (const [room, { doors, roof }] of s.light.other) {
         work.n += doors.length + roof.length;
         if (!habitable.has(room)) continue;
-        if (roof.length > 0) roofLit = true;
+        if (roof.length > 0) roofLit ??= s;
         for (const { el, facing } of doors) {
           if (ids.length < MAX_EVIDENCE) ids.push(el.id);
           facings.add(facing);
@@ -1300,18 +1336,25 @@ const R12: TasteCriterionDef = {
     // with no site.
     const pole = site ? oppositeLetter(site.equator_side) : null;
     const p = sorted.length === 0 ? 0 : sorted.length >= 2 ? ONE : sorted[0] === pole ? 0 : ONE / 2;
+    const roofAndIndoor = indoorWindow && roofLit;
     if (!sorted.length) {
-      const fact = indoorWindow ? "no habitable window faces outside" : "habitable windows face nothing";
-      evidence.add(indoorWindow ?? first, [], fact + (pole ? `; the pole side is ${pole}` : ""));
+      const fact = roofAndIndoor
+        ? "only roof windows face outside"
+        : indoorWindow
+          ? "no habitable window faces outside"
+          : "habitable windows face nothing";
+      evidence.add(roofAndIndoor ?? indoorWindow ?? first, [], fact + (pole ? `; the pole side is ${pole}` : ""));
     }
     const single = indoorWindow ? "The dwelling looks out only to the" : "Every habitable window faces";
     const message =
       sorted.length === 0
-        ? indoorWindow
-          ? "No habitable room has a window facing outside: the dwelling has no aspect."
-          : roofLit
-            ? "The habitable rooms have windows in the roof only: the dwelling has no aspect."
-            : "No habitable room has a window: the dwelling has no aspect."
+        ? roofAndIndoor
+          ? "Only windows in the roof face outside: the dwelling has no aspect."
+          : indoorWindow
+            ? "No habitable room has a window facing outside: the dwelling has no aspect."
+            : roofLit
+              ? "The habitable rooms have windows in the roof only: the dwelling has no aspect."
+              : "No habitable room has a window: the dwelling has no aspect."
         : sorted.length >= 2
           ? `The habitable rooms look out on ${sorted.length} sides (${sorted.join(", ")}): a dual-aspect dwelling.`
           : sorted[0] === pole
