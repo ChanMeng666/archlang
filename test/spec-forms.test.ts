@@ -2150,4 +2150,14 @@ describe("reference examples and their boundaries", () => {
     const frame = reference.split("`formatDiagnostic(source, d)`")[1]!.split("```text\n")[1]!.split("\n```")[0];
     expect(frame).toBe(formatDiagnostic(src, error!));
   });
+
+  it("makes size optional at a point for pieces with a footprint", () => {
+    const src = (kind: string) => plan(`furniture ${kind} at (0,0)`);
+    expect(resolvedToJson(resolvePlan(src("wc")).ir!).furniture).toMatchObject([{ width: 400, height: 700 }]);
+    const [error] = errorsOf(src("sofa"));
+    expect(error?.code).toBe("E_FURN_SIZE");
+    expect(error?.hints?.[0]).toContain("plan width × height under `at`");
+    expect(errorsOf(plan("furniture sofa at (0,0) size 1800x900"))).toEqual([]);
+    expect(reference).toContain("furniture <kind> [id=<id>] at (x,y) [size <w>x<h>]");
+  });
 });

@@ -2826,7 +2826,7 @@ opening on w_part at 50% width 900                            # centred on the p
 ### Furniture
 
 ```
-furniture <kind> [id=<id>] at (x,y) size <w>x<h> [label "<text>"] [rotate <degrees>] [in <room>]
+furniture <kind> [id=<id>] at (x,y) [size <w>x<h>] [label "<text>"] [rotate <degrees>] [in <room>]
 furniture <kind> [id=<id>] against wall <ref> [segment <n>|<selector>] [offset <mm>] [side left|right] [size <along>x<depth>] [label "<text>"] [in <room>]
 furniture <kind> [id=<id>] in <room> centered [size <w>x<h>] [label …] [rotate …]
 furniture <kind> [id=<id>] in <room> anchor <a> [flush] [inset <mm>] [size <w>x<h>] [label …] [rotate …]
@@ -2844,7 +2844,10 @@ wall from its first point to its next, `side left` is on your right as the plan 
 door's `swing in` opens to and `retaining right` marks. On a closed wall whose points run clockwise on
 the page, `side left` is inside. With `in <room>` instead of `side`, the room picks the face.
 
-A piece of furniture or a built-in fixture. Every **catalogued** kind draws a real
+Omit `size` only for a kind with a catalogued footprint, even at an absolute point.
+For example, `furniture wc at (0,0)` uses 400 × 700 mm. A sofa needs a size.
+
+Every **catalogued** kind draws a real
 plan symbol — a WC with a cistern, a bed with a headboard, a wardrobe with its hanging
 rail and hangers — and ignores any `label`. Any other kind falls back to a schematic
 **labelled rectangle**, which is the escape hatch for something ArchLang has no
