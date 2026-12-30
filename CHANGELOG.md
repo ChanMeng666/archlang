@@ -385,6 +385,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When two hatch labels round to the same name, the legend prints their full
   scales and angles. Other hatch labels keep their usual precision.
 
+### Changed
+
+- Computed values halfway between grid lines now snap away from zero, even when
+  arithmetic leaves them just short. A value can move one grid step farther than
+  in 1.83.0. For example, with `let IN = 25.4` and `grid 1`, `322.5*IN` now snaps
+  to 8192 mm instead of 8191 mm. A half-step gap that used to disappear can now
+  separate two rooms. In that case `walls from rooms` reports `E_ROOMS_NOT_TILING`,
+  just as it does with explicit coordinates. Use `gap 0` for adjoining rooms or
+  specify a whole number of grid steps for a deliberate gap.
+
+### Fixed
+
+- Moving a fence or balcony no longer drops a post at a half-spacing.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

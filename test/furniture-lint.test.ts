@@ -1416,3 +1416,22 @@ describe("bounded fixture searches (RM9.449)", () => {
     expect(reads).toBeLessThan(4997 * 4997);
   }, 30_000);
 });
+
+it("pastes the suggested WC unchanged on a polygon wall with a half-grid face", () => {
+  const plan = (piece = "") => `plan "Bath" {
+    grid 25.4
+    wall exterior thickness 228.6 { (0,0) (3073.4,0) }
+    room id=b polygon (0,0) (3073.4,0) (3073.4,2997.2) (0,2997.2) uses bath
+    ${piece}
+  }`;
+  const ctx = buildLintContext(resolvePlan(plan()).ir!, DEFAULT_RULESET, []);
+  // A 121-tick run minus a 16-tick WC starts at 52.5 ticks. The wall face is at 4.5.
+  const paste = pasteFixture(ctx, ctx.rooms[0]!, "wc", 406.4, 711.2);
+  if ("failure" in paste) throw new Error(paste.failure);
+  expect(paste.stmt).toBe("furniture wc at (1346.2,127) size 406.4x711.2 in b");
+  const placed = resolvePlan(plan(paste.stmt));
+  expect(placed.diagnostics).toEqual([]);
+  expect(placed.ir!.elements.find((e) => e.kind === "furniture")).toMatchObject({
+    at: { x: 53 * 25.4, y: 5 * 25.4 },
+  });
+});

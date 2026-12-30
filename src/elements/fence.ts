@@ -52,6 +52,7 @@ import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "
 import type { SceneNode } from "../scene.js";
 import { weightWidth } from "../scene.js";
 import type { RFence } from "../ir.js";
+import { postIntervals } from "./glyph-lib.js";
 import { SITE_LAYER } from "./outdoor.js";
 import { POLYLINE_BODY } from "./wall.js";
 import { failExpected } from "../clause-order.js";
@@ -85,7 +86,7 @@ const MAX_POSTS = 60;
 
 /** The post divisions of one segment `len` mm long (`render` draws `n + 1` ticks). */
 function postCount(len: number, style: FenceStyle): number {
-  return Math.max(MIN_POSTS, Math.min(MAX_POSTS, Math.round(len / POST_PITCH[style])));
+  return postIntervals(len, POST_PITCH[style], MIN_POSTS, MAX_POSTS);
 }
 
 /** The segments a fence draws: consecutive points, plus the closing one of a closed ring. */
