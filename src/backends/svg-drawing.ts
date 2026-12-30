@@ -89,7 +89,8 @@ function a11yName(node: SceneNode): string {
   // with three unnamed rooms does not present three controls all called "Room".
   const named = label ?? (node.elementOrdinal !== undefined ? String(node.elementOrdinal) : undefined);
   const head = named === undefined ? word : word === "" ? named : `${word} ${named}`;
-  return node.elementRoomLabel !== undefined ? `${head}, ${node.elementRoomLabel}` : head;
+  const detail = node.elementRoomLabel ?? node.clearSizeSpoken;
+  return detail !== undefined ? `${head}, ${detail}` : head;
 }
 
 /** First letter upper-cased, the rest left exactly as it came. */
