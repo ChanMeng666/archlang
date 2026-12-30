@@ -290,13 +290,8 @@ const parseCache = new Map<string, { src: string; out: ParseResult }>();
 const PARSE_CACHE_MAX = 32;
 
 // Parser provenance belongs to the node, even if a plugin returns a built-in kind.
-const nativeStatements = new WeakSet<Statement>();
+export const nativeStatements = new WeakSet<Statement>();
 export const isPluginStatement = (s: Statement): boolean => !nativeStatements.has(s);
-
-export function inheritParser<T extends Statement>(original: Statement, copy: T): T {
-  if (nativeStatements.has(original)) nativeStatements.add(copy);
-  return copy;
-}
 
 /** Clear the parse stage memo (called by `clearCache`). */
 export function clearParseCache(): void {
@@ -3018,10 +3013,7 @@ class Parser {
   #parseOneBodyStatement(components: Map<string, ComponentDef>, selfName?: string): Statement {
     // Never recurse on another prefix or carry a pending prefix across recovery.
     const prefix =
-      this.#peek().type === "ident" &&
-      this.#peek().value === "expect" &&
-      this.#peek(1).type !== "lparen" &&
-      this.#peek(1).type !== "equals"
+      this.#peek().type === "ident" && this.#peek().value === "expect" && !this.#isTrailer(this.#peek(1))
         ? this.#parseExpectation()
         : undefined;
     const t = this.#peek();
@@ -3104,15 +3096,11 @@ class Parser {
         const stray = STRAY_CLAUSE_HINTS.get(t.value);
         // After a `uses` list on its line, a use is what the room would still have read (AF2, AF4).
         const expected = [...this.#statementExpected(scope), ...(this.#afterUses(t, true) ? USE_KINDS : [])];
-        if (stray === undefined)
-          this.#fail(`Unknown statement "${t.value}"`, t, { near: this.#wordsAt(t, scope), expected });
-        throw new ParseError(
-          `Unknown statement "${t.value}"`,
-          tokenSpan(t),
-          [stray],
-          undefined,
-          this.#reportable() ? this.#expectedAt(t, tokenSpan(t), expected) : undefined,
-        );
+        this.#fail(`Unknown statement "${t.value}"`, t, {
+          near: stray === undefined ? this.#wordsAt(t, scope) : undefined,
+          hint: stray,
+          expected,
+        });
       }
     }
     nativeStatements.add(node);

@@ -725,9 +725,6 @@ function readSide(source: string, opts: ImpactOptions, compiled?: readonly Diagn
     levels,
     ...emptyIndexes(),
   };
-  if (!ir) return side;
-  side.index = plan ? indexStatements(plan, opts.plugins) : undefined;
-  readDepends(side, ir);
   return side;
 }
 
@@ -852,8 +849,13 @@ export const derivedWallKey = (id: string): string => `wall\u0000${id}`;
  * the partial indexes before pairing, including furniture and roof re-keying.
  * `roofs` false leaves them out: a storey above the lowest has its own in `roofs`. */
 function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
-  const { ir, index, levels } = side;
+  const { ir, plan, levels } = side;
   if (!ir) return;
+  if (roofs && plan) {
+    side.index = indexStatements(plan, opts.plugins);
+    readDepends(side, ir);
+  }
+  const { index } = side;
   const statementKey = (s: Statement) => {
     const hit = side.statementKeys.get(s);
     if (hit !== undefined) return hit;

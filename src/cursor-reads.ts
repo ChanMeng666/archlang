@@ -17,6 +17,7 @@ import {
   type StatementReads,
 } from "./cursor.js";
 import { type Expr, MAX_NEST_DEPTH, StepLimitSignal, chargeSteps } from "./expr.js";
+import { isPluginStatement } from "./parser.js";
 import type { ElementDef } from "./registry.js";
 
 /** Together the two sets must still cover the entire Statement union. */
@@ -87,25 +88,35 @@ const STATEMENT_EXPRS: ExpressionRows<Statement> = {
  * `test/cursor-exhaustive.test.ts` reads.
  */
 export function statementReads(s: Statement, plugin?: ElementDef): StatementReads | null | undefined {
-  if (plugin) {
-    if (!plugin.reads) return undefined;
-    try {
-      const r = plugin.reads(s as AstElement);
-      // What the plugin declared is its own to build, but every walk over it is the core's: one
-      // step per declared expression and id, charged before either is copied or checked, and one
-      // per node `wellFormed` visits (RM9.287). Outside a resolution no meter runs and this is free.
-      const ids = r.ids ?? [];
-      chargeSteps((Array.isArray(r.exprs) ? r.exprs.length : 0) + (Array.isArray(ids) ? ids.length : 0));
-      const exprs = [...new Set(r.exprs.filter((e) => e !== undefined))];
-      if (Array.isArray(ids) && ids.every((i) => typeof i === "string") && wellFormed(exprs)) return { exprs, ids };
-    } catch (e) {
-      // The plan's budget ran out: that is the resolution's to report, not a malformed `reads`.
-      if (e instanceof StepLimitSignal) throw e;
-      // A `reads` that throws, or data that does when walked, declared nothing usable.
+  if (!plugin && !isPluginStatement(s)) return readRow(STATEMENT_EXPRS, s);
+  try {
+    if (!plugin) {
+      if (!hasStatementRow(s.kind)) return undefined;
+      const unique = new Set<Expr>();
+      STATEMENT_EXPRS[s.kind](s as never, {
+        push(...values) {
+          chargeSteps(values.length);
+          for (const e of values) unique.add(e);
+        },
+      });
+      const exprs = [...unique];
+      return wellFormed(exprs) ? { exprs, ids: [] } : null;
     }
-    return null;
+    if (!plugin.reads) return undefined;
+    const r = plugin.reads(s as AstElement);
+    // What the plugin declared is its own to build, but every walk over it is the core's: one
+    // step per declared expression and id, charged before either is copied or checked, and one
+    // per node `wellFormed` visits (RM9.287). Outside a resolution no meter runs and this is free.
+    const ids = r.ids ?? [];
+    chargeSteps((Array.isArray(r.exprs) ? r.exprs.length : 0) + (Array.isArray(ids) ? ids.length : 0));
+    const exprs = [...new Set(r.exprs.filter((e) => e !== undefined))];
+    if (Array.isArray(ids) && ids.every((i) => typeof i === "string") && wellFormed(exprs)) return { exprs, ids };
+  } catch (e) {
+    // The plan's budget ran out: that is the resolution's to report, not a malformed `reads`.
+    if (e instanceof StepLimitSignal) throw e;
+    // A `reads` that throws, or data that does when walked, declared nothing usable.
   }
-  return readRow(STATEMENT_EXPRS, s);
+  return null;
 }
 
 /**

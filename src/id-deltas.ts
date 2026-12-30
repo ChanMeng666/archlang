@@ -607,7 +607,7 @@ export function reservePluginStatements(plan: PlanNode | undefined): void {
   const reserve = (body: Statement[]) => {
     const lists = [body];
     for (const list of lists) {
-      chargeSteps(list.length);
+      chargeSteps(2 * list.length);
       for (const s of list) {
         if (isPluginStatement(s)) reserveStatement(s);
         else for (const children of statementBodies(s)) lists.push(children);
