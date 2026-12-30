@@ -62,7 +62,18 @@ import type { RDoor, ResolvedElement, ROpening, RRoom, RVoid, RWall, RWindow } f
 import type { RenderSizes, SceneNode } from "./scene.js";
 import type { Theme } from "./theme.js";
 import type { Bounds, WallSegment } from "./geometry.js";
-import { add, distPointToWallSegment, doorSwing, emptyBounds, extendBounds, mul, normal, segmentDirAt, segmentsOfWall, sub } from "./geometry.js";
+import {
+  add,
+  distPointToWallSegment,
+  doorSwing,
+  emptyBounds,
+  extendBounds,
+  mul,
+  normal,
+  segmentDirAt,
+  segmentsOfWall,
+  sub,
+} from "./geometry.js";
 import { connectorConnection, EXTERIOR_NODE, onFace, openingSides } from "./analyze/connectors.js";
 import { DEFAULT_TOL, type RoomBox, roomBox } from "./analyze/rooms.js";
 import { textWidth } from "./text-metrics.js";
@@ -137,13 +148,13 @@ export function doorHand(d: RDoor): "left" | "right" | null {
 }
 
 /** The table and the drawing use the same tag order and number width. */
-function forEachTag(
-  doors: RDoor[],
-  windows: RWindow[],
-  visit: (opening: RDoor | RWindow, tag: string) => void,
-): void {
-  doors.forEach((d, i) => visit(d, tagOf("D", i, doors.length)));
-  windows.forEach((w, i) => visit(w, tagOf("W", i, windows.length)));
+function forEachTag(doors: RDoor[], windows: RWindow[], visit: (opening: RDoor | RWindow, tag: string) => void): void {
+  doors.forEach((d, i) => {
+    visit(d, tagOf("D", i, doors.length));
+  });
+  windows.forEach((w, i) => {
+    visit(w, tagOf("W", i, windows.length));
+  });
 }
 
 /** The rooms (and voids) whose floors the probes test, in element order. */
@@ -155,7 +166,14 @@ export function floorBoxes(elements: readonly ResolvedElement[], includeVoids = 
 
 /** One-based floor order, with zero for no floor. */
 export function floorSidesAt(host: WallSegment, at: Point, boxes: readonly RoomBox[], beyond?: number) {
-  return openingSides(host, at, (p, exact) => boxes.findIndex((b) => onFace(p, b, exact)) + 1, false, undefined, beyond);
+  return openingSides(
+    host,
+    at,
+    (p, exact) => boxes.findIndex((b) => onFace(p, b, exact)) + 1,
+    false,
+    undefined,
+    beyond,
+  );
 }
 
 /** The rooms a ROOM(S) cell is probed against, and how it names the spaces an opening joins. */
@@ -325,7 +343,14 @@ interface Obstacle {
 }
 
 /** One local frame for the opening, wall band and tag obstacles. */
-function obstacle(at: Point, lo: number, hi: number, plus: number, minus: number, dir: Point = pointAt(1, 0)): Obstacle {
+function obstacle(
+  at: Point,
+  lo: number,
+  hi: number,
+  plus: number,
+  minus: number,
+  dir: Point = pointAt(1, 0),
+): Obstacle {
   return { at, dir, n: normal(dir), lo, hi, plus, minus, seen: 0 };
 }
 

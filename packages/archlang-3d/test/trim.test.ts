@@ -449,7 +449,10 @@ describe("a window's reveal, sill and board (§2.2)", () => {
       window: "window id=x on w at 3000 width 1200",
     },
   ])("draws no outside sill at $name", ({ wall, a, b, window }) => {
-    for (const rooms of [[a, b], [b, a]]) {
+    for (const rooms of [
+      [a, b],
+      [b, a],
+    ]) {
       const src = plan([wall, ...rooms, window].join("\n"));
       const c = compile(src);
       expect(c.errors).toEqual([]);

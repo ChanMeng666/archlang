@@ -163,35 +163,40 @@ function floorSides(
   rooms: readonly RRoom[],
 ): "in" | "out" | "both" | "none" | "nohost" {
   if (!host) return "nohost";
-  const { plus, minus } = openingSides(host, at, (p, exact) => {
-    if (!exact) {
-      // Keep the thin-wall scan on the resolved ring or rectangle itself.
-      const { x, y } = p;
-      return rooms.some((r) => {
-        if (r._unplaced) return false;
-        if (r.poly) return pointInPolygon(x, y, r.poly);
-        return x >= r.at.x && x <= r.at.x + r.size.w && y >= r.at.y && y <= r.at.y + r.size.h;
-      });
-    }
-    let floor = floors.get(rooms);
-    if (!floor) {
-      charge(2 * rooms.length);
-      const boxes = rooms.map(roomBox);
-      const near = costedOverlapIndex(
-        boxes.map((b, i) => (rooms[i]!._unplaced ? null : gridBox(b))),
-        charge,
-      );
-      floor = (point) => {
-        const { x, y } = point;
-        const e = VERTEX_EPS;
-        return near({ minX: x - e, minY: y - e, maxX: x + e, maxY: y + e }).some((i) =>
-          onFace(point, boxes[i]!, true, charge),
+  const { plus, minus } = openingSides(
+    host,
+    at,
+    (p, exact) => {
+      if (!exact) {
+        // Keep the thin-wall scan on the resolved ring or rectangle itself.
+        const { x, y } = p;
+        return rooms.some((r) => {
+          if (r._unplaced) return false;
+          if (r.poly) return pointInPolygon(x, y, r.poly);
+          return x >= r.at.x && x <= r.at.x + r.size.w && y >= r.at.y && y <= r.at.y + r.size.h;
+        });
+      }
+      let floor = floors.get(rooms);
+      if (!floor) {
+        charge(2 * rooms.length);
+        const boxes = rooms.map(roomBox);
+        const near = costedOverlapIndex(
+          boxes.map((b, i) => (rooms[i]!._unplaced ? null : gridBox(b))),
+          charge,
         );
-      };
-      floors.set(rooms, floor);
-    }
-    return floor(p);
-  }, true);
+        floor = (point) => {
+          const { x, y } = point;
+          const e = VERTEX_EPS;
+          return near({ minX: x - e, minY: y - e, maxX: x + e, maxY: y + e }).some((i) =>
+            onFace(point, boxes[i]!, true, charge),
+          );
+        };
+        floors.set(rooms, floor);
+      }
+      return floor(p);
+    },
+    true,
+  );
   return plus ? (minus ? "both" : "in") : minus ? "out" : "none";
 }
 
@@ -751,11 +756,7 @@ export const door: ElementDef = {
         ? swingBuilding(word, stands, host, ctx.rooms, ctx, id, n.swingBuildingSpan ?? n.span)
         : undefined;
     const swing =
-      n.swing ??
-      intoSwing ??
-      buildingSwing ??
-      enumDefault(ctx.defaults, "swing", DOOR_SET_WORDS.swing) ??
-      "in";
+      n.swing ?? intoSwing ?? buildingSwing ?? enumDefault(ctx.defaults, "swing", DOOR_SET_WORDS.swing) ?? "in";
     // Pre-emit the hinge-flipped statement for `W_SWING_OBSTRUCTED`'s fix: lint sees
     // only the IR, and re-emitting here keeps the authored placement/width expressions
     // (rather than baking in resolved numbers). Internal field — no Scene, no bytes.
