@@ -17,8 +17,17 @@ import type { Diagnostic } from "../../diagnostics.js";
 import { CATALOG_CATEGORIES, defaultFootprint, fixtureSpec } from "../../fixtures-catalog.js";
 import type { FurnishItem } from "../../furnish-table.js";
 import { FURNISH_TABLE, familyOf, servedBy, servedByPiece } from "../../furnish-table.js";
-import { distPointToWallSegment, segmentDirAt, segmentLength, sub, type WallSegment } from "../../geometry.js";
-import { ARC_STEP_DEG, arcAngleOffset } from "../../geometry/arc.js";
+import {
+  distPointToSegment,
+  distPointToWallSegment,
+  segmentDirAt,
+  segmentLength,
+  sub,
+  type WallSegment,
+} from "../../geometry.js";
+import { ARC_STEP_DEG, arcAngleOffset, arcPointAt } from "../../geometry/arc.js";
+import { charge } from "../../analyze/ring-charge.js";
+import { VERTEX_EPS } from "../../geometry/polygon.js";
 import { dot2 } from "../../geometry/intersect.js";
 import type { RFurniture, RRoom } from "../../ir.js";
 import { fmt2 } from "../../num-format.js";
@@ -101,7 +110,26 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
         if (s.category !== "exterior" || out.includes(s.wallId)) continue;
         const distance = distPointToWallSegment(p, s);
         const tol = ctx.rules.tolMm;
-        if (distance > openingReach({ at: p, host: s }, tol)) continue;
+        if (distance > openingReach({ at: p, host: s }, tol)) {
+          // A deep bay can stand beyond the wall face. Its chord must
+          // run along this edge and its middle must look into the room.
+          if (!s.arc || s.thickness < 2 * tol || t !== 0.5) continue;
+          const chord = { x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 };
+          if (distPointToSegment(chord, a, b) > VERTEX_EPS || Math.abs(dot2(n, sub(s.a, s.b))) > VERTEX_EPS) continue;
+          const at = arcPointAt(s.arc, 0.5);
+          const depth = side * dot2(n, sub(at, chord));
+          if (depth <= 0) continue;
+          const end = depth + s.thickness / 2 + 1;
+          const dir = { x: side * n.x, y: side * n.y };
+          if (firstFloor(chord, dir, ctx.roomRects, 0, end, box, charge).distance <= end) continue;
+          // Even when the longer probe would land inside, a wall
+          // across the mouth of the bay rules it out.
+          charge(ctx.wallSegs.length);
+          if (ctx.wallSegs.some((g) => g !== s && distPointToWallSegment(chord, g) <= g.thickness / 2)) continue;
+          const w = { at, width: 0, host: s };
+          if (arcWindowRoom(w, ctx.roomRects, tol, ctx.wallSegs) === r.id) out.push(s.wallId);
+          continue;
+        }
         if (s.thickness >= 2 * tol && pastWallEnd(p, s, tol)) continue;
         // Only extra reach across a thick wall needs a matching edge.
         // A perpendicular return near an endpoint cannot take this window.

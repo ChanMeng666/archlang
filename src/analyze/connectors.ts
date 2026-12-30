@@ -119,6 +119,8 @@ const OPEN_RUN_PROBE_RAD = Math.PI / 48;
 /** What one side of a connector's host wall holds at {@link faceProbe} distance. Exported
  *  for `W_CONNECTOR_AMBIGUOUS`, which names the rooms on each side from this reading. */
 export interface FaceReading {
+  /** True arc lengths can differ by a few ulps on a shared radius. */
+  curved?: true;
   /** Rooms whose floor holds the CENTRE probe (closed bounds), in `roomRects` order. */
   holders: string[];
   /** Every room covering a positive length (mm) of the face's clear span — the path
@@ -294,7 +296,7 @@ export function connectorFaces(
       const mm = arc ? arcLengthInRoom(arc, box, pay) : pathLengthInRoom(path, box, pay);
       if (mm > 0) cover.push({ id, mm });
     }
-    return { holders, cover };
+    return arc ? { holders, cover, curved: true } : { holders, cover };
   };
   return [read("minus"), read("plus")];
 }
@@ -404,7 +406,10 @@ export function roomOfFace(f: FaceReading, endContacts?: readonly string[]): str
     return endContacts?.includes(id) ? id : undefined;
   }
   const mm = (id: string): number => f.cover.find((x) => x.id === id)?.mm ?? 0;
-  return f.holders.reduce<string | undefined>((a, b) => (a === undefined || mm(b) > mm(a) ? b : a), undefined);
+  return f.holders.reduce<string | undefined>(
+    (a, b) => (a === undefined || mm(b) > mm(a) + (f.curved ? VERTEX_EPS : 0) ? b : a),
+    undefined,
+  );
 }
 
 /**
@@ -462,6 +467,17 @@ export function connectorConnection(
   const straddles = faces && onHost ? straddledRooms(faces, roomRects) : undefined;
   const hits = openingFloors(c, roomRects, tol);
   const onNormal = (id: string) => hits.some((h) => h.box === roomRects.get(id));
+  // On a shared radius there is no unique first floor. Let the span
+  // decide only if its chosen room also contains the actual contact.
+  const shared = (id: string) => {
+    if (!c.host?.arc) return false;
+    const box = roomRects.get(id)!;
+    return hits.some((h) => {
+      if (h.box || !h.point) return false;
+      pay?.(box.edges ? 2 * box.edges.length : (box.poly?.length ?? 4));
+      return onFace(h.point, box);
+    });
+  };
   // Only the thick-wall probes can override edge contacts at a gap.
   // Keep straddles for reporting on every wall.
   const thickStraddle = hits.length && straddles;
@@ -476,7 +492,7 @@ export function connectorConnection(
     faceConnection(
       faces,
       c.host!.category,
-      (id) => many || touching.includes(id) || onNormal(id),
+      (id) => many || touching.includes(id) || onNormal(id) || shared(id),
       roomRects,
       hits.length ? touching : undefined,
     );
@@ -519,7 +535,9 @@ export function firstFloor(
   start: number,
   end: number,
   skip?: RoomBox,
+  pay?: (reads: number) => void,
 ): FloorHit {
+  pay?.(rooms.size);
   const p = translated(at, n, start);
   let hit: FloorHit = { distance: Infinity };
   for (const box of rooms.values()) {
@@ -531,6 +549,7 @@ export function firstFloor(
     const take = (s: number) => {
       if (s >= start - VERTEX_EPS && s <= limit && s < d) d = s;
     };
+    pay?.(3 * (box.poly?.length ?? 4));
     if (pointInRoomBox(p, box)) d = start;
     else {
       // Curved rooms already carry the exact edges. A straight ring
@@ -547,7 +566,7 @@ export function firstFloor(
       }
     }
     if (d < hit.distance - VERTEX_EPS) hit = { distance: d, box, point: translated(at, n, d) };
-    else if (d < Infinity) hit = { distance: Math.min(d, hit.distance) };
+    else if (d < Infinity) hit = { distance: Math.min(d, hit.distance), point: hit.point };
   }
   return hit;
 }

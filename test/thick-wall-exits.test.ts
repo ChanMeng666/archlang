@@ -156,3 +156,64 @@ it("keeps the outside probe for access analysis off the playground compiler path
   expect(reach("src/describe-path.ts")).toContain(probe);
   expect(reach("src/compile-path.ts")).not.toContain(probe);
 });
+
+const crossing = (t: number) => `wall id=w exterior thickness ${t} { (0,0) (6000,0) }
+room id=a at (0,${t / 2}) size 6000x3000
+room id=b at (0,${-3010 - t / 2}) size 6000x3000
+door id=d on w at 3000 width 900`;
+
+const deepBay = (t: number) => `wall id=w exterior thickness ${t} { (1200,3000) arc (4800,3000) radius 3000 cw }
+room id=living at (1200,3000) size 3600x3000 uses living`;
+
+it("never counts a thick doorway's outside sample in another room as an exit", () => {
+  for (const t of [1000, 100, 200, 300, 399, 400, 500, 600, 700, 800, 900, 1100, 1200]) {
+    const d = exits(crossing(t));
+    expect(d.egress!.exits, String(t)).toEqual([]);
+  }
+});
+
+it("names the exterior arc of a deep bay when its chord opens into the room", () => {
+  for (const t of [1000, 400, 500, 600, 700, 800, 900, 1100, 1200]) {
+    const body = deepBay(t);
+    expect(hint(plan(body)), String(t)).toContain("Add a `window` on wall `w`");
+    for (const at of [50, 55]) {
+      const src = plan(body + `\nwindow on w at ${at}% width 1200`);
+      expect(compile(src).errors).toEqual([]);
+      expect(describe(src).windows[0]!.room).toBe("living");
+      expect(hint(src)).toBeUndefined();
+    }
+  }
+});
+
+it("breaks an equal split on a curved face by declaration order", () => {
+  for (const first of ["a", "b"]) {
+    const [wall, a, b, door] = curved(50).split("\n").filter(Boolean);
+    const src = plan([wall, ...(first === "a" ? [a, b] : [b, a]), door].join("\n"));
+    expect(compile(src).errors).toEqual([]);
+    expect(describe(src).doors[0]!.between).toEqual(["exterior", first]);
+  }
+});
+
+it.each(["rotate 90", "mirror x", "rotate 270 mirror x"])(
+  "keeps the outside and equal arc contacts under %s",
+  (pose) => {
+    const turn = (body: string) => `component Wing() {\n${body}\n}\nplace Wing() as k at (8500,9000) ${pose}`;
+    expect(exits(turn(crossing(1000))).egress!.exits).toEqual([]);
+    expect(exits(turn(curved(50))).doors[0]!.between).toEqual(["exterior", "k.a"]);
+    expect(hint(plan(turn(deepBay(1000))))).toContain("Add a `window`");
+  },
+);
+
+it("keeps thin bay advice and rejects a wall across the mouth of a deep bay", () => {
+  for (const t of [100, 200, 300, 399]) expect(hint(plan(deepBay(t)))).toContain("No `exterior` wall");
+  const closed = deepBay(1000) + "\nwall partition thickness 100 { (1200,3000) (4800,3000) }";
+  expect(compile(plan(closed)).errors).toEqual([]);
+  expect(hint(plan(closed))).toContain("No `exterior` wall");
+});
+
+it("checks the far point even on a gate with both near samples empty", () => {
+  const gate = crossing(1000).replace("(0,500)", "(0,510)");
+  expect(exits(gate).egress!.exits).toEqual([]);
+  const clear = crossing(1000).replace("(0,-3510)", "(0,-4001)");
+  expect(exits(clear).egress!.exits).toMatchObject([{ room: "a", door: "d" }]);
+});

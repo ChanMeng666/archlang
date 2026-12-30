@@ -7,7 +7,7 @@ import type { StoreyGround } from "./ground-walk.js";
 import { roomBox, wallReach } from "./rooms.js";
 import type { Point } from "../ast.js";
 import type { ResolvedPlan, RRoom, RDoor, ROpening, ROutdoor } from "../ir.js";
-import { EXTERIOR_NODE, alongHost, onFace } from "./connectors.js";
+import { EXTERIOR_NODE, alongHost, onFace, thickHost } from "./connectors.js";
 import { doorwaySides, outwardProbe } from "./outward-probe.js";
 import { chargeSteps } from "../expr.js";
 import { pointInPolygon } from "../geometry/polygon.js";
@@ -243,9 +243,9 @@ export function egressWalk(
       // No room on either face: a gate joins what its two faces stand in.
       const c = edgeConnector(e, ways);
       if (!c?.host) return "joins-nothing";
-      const { plus, minus, near } = doorwaySides(c, onRoom, o.tol);
+      const { plus, minus, near, onPlus, onMinus } = doorwaySides(c, onRoom, o.tol);
       // A shallow floor at just one face rules out a freestanding gate.
-      if (near) return "joins-nothing";
+      if (near || ((onPlus || onMinus) && thickHost(c, o.tol))) return "joins-nothing";
       for (const p of [plus, minus]) {
         const end = openAir(p);
         if (typeof end === "string") return end;
