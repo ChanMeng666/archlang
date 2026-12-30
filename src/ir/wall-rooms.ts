@@ -402,6 +402,8 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
   function verify(walls: RWall[], elements: ResolvedElement[], reports: Diagnostic[]) {
     if (!selected.size) return;
     chargeSteps(12 * requests.length + 4 * walls.length + elements.length);
+    // The wall already explains why the storey cannot be checked.
+    if (walls.some((w) => w.thickness <= 0)) return;
     const claims: Claim[] = [];
     const present = new Set(elements);
     for (const entry of requests) {

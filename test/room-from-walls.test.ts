@@ -350,3 +350,8 @@ it("keeps a sized component room available by name but not by edge during parent
   const byEdge = byName.replace("right-of west.a align top", "at (west.a.right,1000)");
   expect(compile(byEdge).diagnostics.map((d) => d.code)).toEqual(["E_DATUM_BEFORE_ROOMS"]);
 });
+
+it.each([0, -100])("keeps only the thickness error when a parent wall measures %i", (thickness) => {
+  const src = plan(`${wing}\nwall partition thickness ${thickness} { (0,0) (20000,0) }`);
+  expect(compile(src).diagnostics.map((d) => d.code)).toEqual(["E_WALL_THICKNESS"]);
+});
