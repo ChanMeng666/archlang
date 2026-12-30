@@ -7,13 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.84.1] - 2026-12-30
+
+**Node PDF export** — If you bundle ArchLang for Node with esbuild and call `toPdf`,
+install `pdfkit` beside the bundle (`npm install pdfkit`).
+esbuild no longer includes `pdfkit` in the bundle.
+
 ### Fixed
 
-- A Vite app can import the package with no settings. The dev server refused the page unless
-  `clipper2-wasm` was installed, and on Vite 6 the build failed too (#2728). If you bundle the core
-  for Node with esbuild and use `toPdf`, install `pdfkit` beside the bundle: it is no longer bundled in.
-- A room gets its net area where a curved wall ends a hair short of the point at which it touches
-  a straight wall's face. The face was not cut there, so the outline stayed open and `net_area_m2` was left out.
+- Vite 6 and 8 apps can now import `@chanmeng666/archlang` in development and build for production
+  without extra configuration. In 1.84.0, a missing `clipper2-wasm` could stop Vite 8 from loading
+  the app or Vite 6 from building it. Vite 6 could also fail to load the native PNG module in development.
+- `archlang describe --json` now reports `net_area_m2` for a room where a curved wall ends just
+  short of the point where it touches a straight wall face. In 1.84.0, the net area could be missing.
 
 ## [1.84.0] - 2026-12-30
 
