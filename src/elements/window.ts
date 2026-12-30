@@ -16,7 +16,8 @@ import type { ResolvedElement, RWindow } from "../ir.js";
 import type { Diagnostic } from "../diagnostics.js";
 import type { RenderSizes } from "../scene.js";
 import type { Theme } from "../theme.js";
-import { add, length, mul, normal, offCurve, segmentDirAt, sub, wallFaceProbes } from "../geometry.js";
+import { add, length, mul, normal, offCurve, segmentDirAt, sub } from "../geometry.js";
+import { openingProbes } from "../analyze/connectors.js";
 import type { WallSegment } from "../geometry.js";
 import { standingPoint } from "../geometry/band.js";
 import {
@@ -200,9 +201,8 @@ function kindMarks(
  * not say which way that is.
  *
  * Outside is the side with no floor on it, found by the probe `windowFacingPage`
- * (`src/site.ts`) and a garage door's panel side make: one wall thickness off the wall's
- * CENTRELINE on each side — half a thickness clear of each face, so a hit is floor and not
- * wall — asked of every room's own shape (and every `void`'s, which is inside the building
+ * (`src/site.ts`) and a garage door's panel side make: just past each wall face,
+ * asked of every room's own shape (and every `void`'s, which is inside the building
  * though it has no floor on this storey). Never a bounding box or a centroid, which name
  * the wrong face on a courtyard or an L.
  *
@@ -217,7 +217,7 @@ function exteriorNormal(
   floorAt: ((p: Point) => boolean) | undefined,
 ): Point | null {
   if (!floorAt) return null;
-  const { plus, minus } = wallFaceProbes(seg, at, Math.max(seg.thickness, 1));
+  const { plus, minus } = openingProbes(seg, at);
   const onPlus = floorAt(plus);
   if (onPlus === floorAt(minus)) return null;
   return onPlus ? mul(n, -1) : n;

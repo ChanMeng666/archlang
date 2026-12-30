@@ -8,6 +8,9 @@
  *  build of each fix free; the hinge-flipped text is never charged.
  */
 
+import { openingProbes } from "../analyze/connectors.js";
+import { DEFAULT_TOL } from "../analyze/rooms.js";
+import { charge } from "../analyze/ring-charge.js";
 import { translated } from "../algebra/coordinates.js";
 import { doorwayJambs, readDoorwayWidth } from "./curved-jambs.js";
 import { noteIdUse, pendRefSpan } from "../id-spans.js";
@@ -20,18 +23,7 @@ import type { RDoor, RRoom } from "../ir.js";
 import type { Value } from "../expr.js";
 import type { DoorSwing, WallSegment } from "../geometry.js";
 import { cadTurnOf, doorLeafPen, weightWidth } from "../scene.js";
-import {
-  add,
-  doorLeaves,
-  mul,
-  normal,
-  segmentDirAt,
-  sub,
-  tangentDoorLeaves,
-  unit,
-  wallFaceProbes,
-  onWallReach,
-} from "../geometry.js";
+import { add, doorLeaves, mul, normal, segmentDirAt, sub, tangentDoorLeaves, unit, onWallReach } from "../geometry.js";
 import { settledPoint, standingPoint } from "../geometry/band.js";
 import { pointInPolygon, pointOnPolygonEdge } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
@@ -141,11 +133,10 @@ function swingInto(
   if (room.poly || host.arc) {
     const ring = roomRing(room);
     if (!pointOnPolygonEdge(at, ring, tol)) return notAdjacent();
-    // One wall thickness clears the solid on either face, so a probe that lands on the
-    // floor is genuinely inside the room rather than inside the wall. The normal is the
+    // Clear the wall without skipping a shallow floor. The normal is the
     // TANGENT's (the one `doorSwing` sweeps the leaf toward), not the chord's: on a major
     // arc the two point to opposite faces, and `in` must mean the side the leaf is drawn on.
-    const { n, plus, minus } = wallFaceProbes(host, at, Math.max(host.thickness, 1));
+    const { n, plus, minus } = openingProbes(host, at);
     const inPos = pointInPolygon(plus.x, plus.y, ring);
     const inNeg = pointInPolygon(minus.x, minus.y, ring);
     if (inPos !== inNeg) return inPos ? "in" : "out";
@@ -182,8 +173,8 @@ function swingInto(
  *
  * Poly-aware for the reason every derived position in this compiler is: a room's shape is its
  * ring when it has one, and a bounding box's answer is a coin flip on a concave floor (an L's
- * box centre sits in the notch, which is not floor). The probe is one wall thickness off each
- * face, which clears the solid on either side, so a hit is genuinely floor and not wall.
+ * box centre sits in the notch, which is not floor). The probe clears the solid on either side,
+ * so a hit is genuinely floor and not wall.
  *
  * `undefined` is a real answer and the caller must handle it: an opening in a garden wall has
  * rooms on neither side, and one in a party wall has them on both.
@@ -203,18 +194,23 @@ function floorSides(
   at: Point,
   host: WallSegment | null,
   rooms: readonly RRoom[],
+  tol: number | "beyond" = DEFAULT_TOL,
 ): "in" | "out" | "both" | "none" | "nohost" {
   if (!host) return "nohost";
   // The tangent's normal, as in `swingInto`'s ring path: `in` is the face `doorSwing` uses.
-  const { plus, minus } = wallFaceProbes(host, at, Math.max(host.thickness, 1));
+  const { plus, minus } = openingProbes(host, at, tol);
   const onFloor = ({ x: px, y: py }: Point): boolean =>
     rooms.some((r) => {
+      if (tol === "beyond") charge(r.poly?.length ?? 1);
       if (r._unplaced) return false;
       if (r.poly) return pointInPolygon(px, py, r.poly);
       return px >= r.at.x && px <= r.at.x + r.size.w && py >= r.at.y && py <= r.at.y + r.size.h;
     });
   const pos = onFloor(plus);
   const neg = onFloor(minus);
+  // Keep a previously resolvable building swing when neither side
+  // wins at the near distance. At most one extra reading.
+  if (pos === neg && tol !== "beyond" && host.thickness >= 2 * tol) return floorSides(at, host, rooms, "beyond");
   if (pos && neg) return "both";
   if (!pos && !neg) return "none";
   return pos ? "in" : "out";

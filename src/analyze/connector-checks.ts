@@ -4,7 +4,8 @@
  */
 import type { Point } from "../ast.js";
 import { wallFaceProbes, type WallSegment } from "../geometry.js";
-import type { RoomBox } from "./rooms.js";
+import { DEFAULT_TOL, type RoomBox } from "./rooms.js";
+import { charge } from "./ring-charge.js";
 import {
   pathLengthInRoom,
   faceArc,
@@ -14,6 +15,7 @@ import {
   connectorFaces,
   connectorConnection,
   isOnHost,
+  thickHost,
 } from "./connectors.js";
 import type { AccessConnector } from "./connectors.js";
 import { arcWindowRoom, openingContact, roomsAtOpening } from "./connector-facts.js";
@@ -78,6 +80,22 @@ export function connectorFacePath(
   ];
 }
 
+/** Keep the nearest floor on each side. Only search across a gap
+ * for a hint when the sample just past that face was empty. */
+function hintFaces(
+  c: Pick<AccessConnector, "at" | "host"> & { width?: number },
+  rooms: Map<string, RoomBox>,
+  tol: number,
+) {
+  const near = connectorFaces(c, rooms, undefined, tol)!;
+  if (thickHost(c, tol) && (!near[0].holders.length || !near[1].holders.length)) {
+    const far = connectorFaces(c, rooms, charge, "beyond")!;
+    if (!near[0].holders.length) near[0] = far[0];
+    if (!near[1].holders.length) near[1] = far[1];
+  }
+  return near;
+}
+
 /**
  * Does connector `c` open from room `id` onto no floor at all: on its host, the face probe on
  * one side of the host lands on room `id`'s floor and the other on no room's floor
@@ -89,10 +107,10 @@ export function opensOntoNoFloor(
   c: Pick<AccessConnector, "at" | "host"> & { width?: number },
   id: string,
   roomRects: Map<string, RoomBox>,
+  tol = DEFAULT_TOL,
 ): boolean {
-  const faces = connectorFaces(c, roomRects, undefined, "beyond");
-  if (faces === null || !isOnHost(c)) return false;
-  const [a, b] = faces;
+  if (!isOnHost(c)) return false;
+  const [a, b] = hintFaces(c, roomRects, tol);
   return (a.holders.length === 0 && b.holders.includes(id)) || (b.holders.length === 0 && a.holders.includes(id));
 }
 
@@ -112,7 +130,7 @@ export function missedRooms(
   if (!host || host.arc || c._foot || !isOnHost(c)) return null;
   // Look for the room the author drew beyond reach. Only connectorConnection
   // below decides whether this opening actually joins it.
-  const faces = connectorFaces(c, roomRects, undefined, "beyond")!;
+  const faces = hintFaces(c, roomRects, tol);
   // Where two rooms meet on a face, either could be meant.
   if (faces.some((f) => f.holders.length !== 1)) return null;
   const [a, b] = [faces[0].holders[0]!, faces[1].holders[0]!];

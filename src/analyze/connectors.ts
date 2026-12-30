@@ -204,6 +204,11 @@ export function faceProbe(c: HostedPoint, tol: number | "beyond") {
   return host ? { dist: host.thickness / 2 + 1, arc: host.arc } : { dist: Math.max(c.host!.thickness, 1) };
 }
 
+/** The floor samples used by the resolver, drawing and schedule. */
+export function openingProbes(host: WallSegment, at: Point, tol: number | "beyond" = DEFAULT_TOL) {
+  return wallFaceProbes(host, at, faceProbe({ host, at }, tol).dist);
+}
+
 /** A room's 7.5 degree chords can miss a probe only 1 mm past a curved face. */
 export function faceArc(arc: Arc, at: Point, from: number, to: number, side: "minus" | "plus", dist: number): Arc {
   const span = subArc(arc, arcStation(arc, at, from), arcStation(arc, at, to));
