@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for Node with esbuild and use `toPdf`, install `pdfkit` beside the bundle: it is no longer bundled in.
 - A room gets its net area where a curved wall ends a hair short of the point at which it touches
   a straight wall's face. The face was not cut there, so the outline stayed open and `net_area_m2` was left out.
+- Stair warnings now point to the nearest drop, name both openings when two cut the landing, and
+  include the upper flight's written riser count in a redraw. Escalator warnings identify the blocked
+  leg and flag reversed ends on a one-way run. Shaft hints distinguish different kinds and directions,
+  and no longer ask for a direction on an elevator. A garage door's headroom accounts for openings
+  in the floor above.
 
 ## [1.84.0] - 2026-12-30
 

@@ -1,3 +1,5 @@
+/** Vertical circulation hints, their pasted edits and the slab above an open garage door (RM9.781). */
+import { rng } from "./helpers/order-shuffle.js";
 import { expect, it } from "vitest";
 import { compile, describe, lint } from "../src/index.js";
 
@@ -166,3 +168,35 @@ it("caps the panel only where upper floor remains after the union of voids", () 
     clear,
   );
 });
+
+const roll = rng(40);
+const trials = Array.from({ length: 8 }, (_, i) => ({
+  height: (i % 2 === 0 ? 2660 : 3200) + Math.floor(roll() * 100),
+  run: 1350 + Math.floor(roll() * 100),
+  both: roll() > 0.5,
+}));
+
+it.each(trials)("pastes every quoted flight edit at $height mm and run $run", ({ height, run, both }) => {
+  const s = steps(height).replaceAll("1400", String(run));
+  const source = both ? s.replace(/(level 3[^}]+size \d+x1000)\n/, "$1 risers 6\n") : s;
+  pasteFlights(source, height < 3000 ? "W_STAIR_RISER_TOO_HIGH" : "W_STAIR_TOO_STEEP");
+});
+
+it.each(["udd", "uud", "ddd", "uuu"].map((dirs) => ({ dirs, x: 1200 + Math.floor(roll() * 500) })))(
+  "pastes every direction hint on a three-stop $dirs route",
+  ({ dirs, x }) => {
+    const up = dirs.endsWith("dd");
+    const source = machine(dirs, up ? -1 : 7, "大厅").replaceAll("1500,1500", `${x},1500`);
+    const before = lint(source);
+    expect(before.map((w) => w.code)).toEqual(
+      dirs[0] === dirs[2] ? ["W_NO_ENTRANCE", "W_NO_ENTRANCE"] : ["W_NO_ENTRANCE"],
+    );
+    for (const w of before) {
+      const target = w.level!;
+      const edited = redirect(source, target, target === 2 ? (up ? -1 : 7) : 2);
+      expect(compile(edited).errors).toEqual([]);
+      const remaining = before.filter((d) => d !== w).map((d) => [d.code, d.level]);
+      for (const d of lint(edited)) expect(remaining).toContainEqual([d.code, d.level]);
+    }
+  },
+);

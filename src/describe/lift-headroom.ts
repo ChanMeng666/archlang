@@ -356,10 +356,9 @@ function lowest(faces: readonly Face[], floor: Floor): Top | "none" | "part" | "
 /** Whether any solid floor of a room above remains over the panel after its voids are cut. */
 function roomAbove(above: ResolvedPlan | undefined, floor: Floor): boolean {
   if (!above) return false;
-  chargeSteps(above.elements.length);
+  chargeSteps(2 * above.elements.length);
   const b = polygonBounds(floor.ring);
   const holes: Point[][][] = [];
-  chargeSteps(above.elements.length);
   for (const e of above.elements) {
     if (e.kind !== "void") continue;
     const box = { ...e.at, ...e.size };
