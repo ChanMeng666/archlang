@@ -14,6 +14,18 @@ suite("locked wall closure", () => {
     expect(report.lock).toMatchObject({ checked: true, ok: true, violations: [] });
   });
 
+  it("attributes a broken offset only to the wall that moved", () => {
+    const walls = (end: string, y: number) =>
+      plan(`wall id=a partition thickness 100 { (0,0) (3000,0)${end} }
+        wall id=b partition thickness 100 { (0,${y}) (3000,${y}) }
+        keep offset b from a 2000`);
+    const before = walls(" close", 2000);
+    expect(impact(before, walls("", 2000)).keeps).toMatchObject({ held: [], unchanged_count: 1 });
+    expect(impact(before, walls("", 2500)).keeps?.broke).toMatchObject([
+      { changed: ["b"], residual_mm: { before: 0, after: 500 } },
+    ]);
+  });
+
   it("still detects a triangle losing its closing edge", () => {
     const wall = (end: string) => plan(`wall id=w exterior thickness 100 { (0,0) (3000,0) (3000,4000)${end} }`);
     const report = impact(wall(" close"), wall(""), { lock: ["w"] });
