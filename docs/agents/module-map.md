@@ -890,7 +890,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `arc-primitive.ts` | An arc read back from a drawn Scene. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `arc.ts` | Circular-arc math for **curved geometry** — arc wall edges and circular rooms. | none |
 | `backend.ts` | Optional polygon-geometry backend seam. | none |
-| `band.ts` | The **band** of a wall: its two faces, its corners and its caps, as exact edge loops. | none |
+| `band.ts` | The **band** of a wall: its two faces, its corners and its caps, as exact edge loops. | charges the step meter |
 | `box-tree.ts` | A packed tree of boxes, for small queries over long thin boxes that stand close together, such as the walls of a storey asked what touches a wall end. A uniform grid (`./grid-index.ts`) sets one cell for every box, so thousands of long… | none |
 | `clipper.ts` | Optional {@link GeometryBackend} adapter over `clipper2-wasm`. | none |
 | `corners.ts` | **Two-end corners**: where exactly two straight wall ends meet, each end's face is the one a bent wall would have there, so two separate walls draw, and measure, the corner of one (ADR 0027 §1). | charges the step meter |
@@ -944,7 +944,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | --- | --- | --- |
 | `checks.ts` | The resolver's cross-element checks, run once every coordinate is final: the number domain (`E_NON_FINITE`, `E_OUT_OF_RANGE`; the element is dropped), the drawn sizes a plan's settings scale (a hatch tile, the heaviest pen), the empty… | charges the step meter |
 | `expand.ts` | Expansion, the first stage of `resolve()`: a plan body (`let`, assignment, `set`, `for`/`if`/ `while`, component calls, `place`d instances, `strip`, `zone`, `keep`) flattened into the element stream ({@link Entry}) the resolver works on… | charges the step meter |
-| `groups.ts` | Resolution groups and the per-element bookkeeping around them: the expanded stream partitioned by `place` frame (one group per instance, the root last), an instance's view of its descendants, the pre-charge for wall-deriving statements… | none |
+| `groups.ts` | Resolution groups and the per-element bookkeeping around them: the expanded stream partitioned by `place` frame (one group per instance, the root last), an instance's view of its descendants, the pre-charge for wall-deriving statements… | charges the step meter |
 | `instance-keeps.ts` | What the keeps a component's body wrote are measured against (plan-soundness PS4.8): one `place`d instance as its own group resolved it, in its LOCAL frame and names, with what its nested instances drew carried into that frame. | charges the step meter |
 | `room-sizes.ts` | The second line of a rectangular room's stamp (`dims auto rooms clear`). The step meter pays for the storey scans, cuts, open lengths, coverage sorts and stamps. wallBodies and roomWallCuts meter their own searches. | charges the step meter |
 | `shared-statements.ts` | Which statements of a multi-storey plan are drawn on more than one storey (RM9.524). | none |
