@@ -1,6 +1,6 @@
 /** Two-corner arc rooms in diagnostic examples and room names. */
 import { expect, it } from "vitest";
-import { compile, describe, ERROR_CATALOG, explain } from "../src/index.js";
+import { compile, describe, ERROR_CATALOG, explain, lint, resolvePlan } from "../src/index.js";
 import { codes } from "./helpers/diag.js";
 
 it("explains how to enclose area with three straight corners or two vertices and an arc", () => {
@@ -26,4 +26,24 @@ it("explains how to enclose area with three straight corners or two vertices and
     expect(compile(src).diagnostics).toEqual([]);
     expect(describe(src).rooms.map((r) => r.area_m2)).toEqual([6, area]);
   }
+});
+
+it("names a shallow arc by area beside a rectangle with the same bounds", () => {
+  const src = `plan "P" {
+    room id=a polygon (0,0) arc (6000,400) radius 100000 cw
+    room id=b at (0,0) size 6000x400
+  }`;
+  expect(resolvePlan(src).ir?.elements[0]).toMatchObject({
+    poly: [
+      { x: 0, y: 0 },
+      { x: 6000, y: 400 },
+    ],
+  });
+  expect(describe(src).rooms.map((r) => r.area_m2)).toEqual([0.18, 2.4]);
+  const result = compile(src);
+  expect(result.errors).toEqual([]);
+  expect(result.diagnostics.find((d) => d.code === "W_ROOM_OVERLAP")?.message).toBe(
+    "The 0.18 m² room in the middle of the plan and the 6 × 0.4 m room in the middle of the plan overlap",
+  );
+  expect(lint(src).find((d) => d.code === "W_ROOM_TOO_SMALL")?.message).toContain("The 0.18 m² room");
 });
