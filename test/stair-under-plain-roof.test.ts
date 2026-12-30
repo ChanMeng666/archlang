@@ -278,6 +278,18 @@ suite("a wing's roof run into one with hips", () => {
 });
 
 suite("what the sentence says of the rest of the roof", () => {
+  it("uses the room for the roof maximum when a two-point wall says close", () => {
+    const src = `plan "A" {
+      wall id=w exterior thickness 200 { (0,0) (9000,0) close }
+      room id=r at (0,150) size 9000x3700
+      stair id=s at (3000,400) size 3000x900 dir down
+      roof polygon (0,-500) (9000,-500) (9000,4500) (0,4500) rise up pitch 10 eaves 1200
+    }`;
+    // At the room's edge, y = 150, the upper limit is 1200 + 4350 tan 10°, rounded up.
+    expect(compile(src).diagnostics).toEqual([]);
+    expect(said(src)[0]?.message).toContain("1967.03 mm at its highest there");
+  });
+
   it("leaves the overhang out of the highest place", () => {
     const src = (eaves: number) => `plan "A" {
   units mm

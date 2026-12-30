@@ -8,6 +8,7 @@
 import { sha256 } from "./helpers/digest.js";
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
+import { type ByteRow, expectByteRows } from "./helpers/byte-rows.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import {
   type Intent,
@@ -280,8 +281,7 @@ suite("a single-storey plan is judged byte for byte as before (#365)", () => {
     { totalAreaM2: { max: 1000, source: "brief" }, roomsInclude: [{ concept: "kitchen", count: { min: 0 } }] },
   ];
 
-  const digest = (file: string): string => {
-    const source = readFileSync(`examples/${file}.arch`, "utf8");
+  const digest = (source: string): string => {
     const world = makeNodeWorld("examples");
     const results = PROBES.map((p) => validateIntent(source, p, { world }));
     return sha256(JSON.stringify(results));
@@ -323,10 +323,12 @@ suite("a single-storey plan is judged byte for byte as before (#365)", () => {
   };
 
   it("holds over the examples with no `level` blocks", () => {
+    const rows: ByteRow[] = [];
     for (const [file, sha] of Object.entries(BASELINE)) {
       const source = readFileSync(`examples/${file}.arch`, "utf8");
       expect(describe(source, { world: makeNodeWorld("examples") }).levels, file).toBeUndefined();
-      expect(digest(file), file).toBe(sha);
+      rows.push([file, sha, digest(source)]);
     }
+    expectByteRows(rows);
   }, 60_000);
 });

@@ -9,6 +9,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { expectByteRows } from "./helpers/byte-rows.js";
 import { digestTable } from "./helpers/digest-table.js";
 import { REPO_ROOT } from "./helpers/corpus.js";
 
@@ -195,6 +196,25 @@ describe("digestTable", () => {
     [A, "one"],
     [B, "two"],
   ]);
+
+  it("reports all changed rows in order, with both values, and omits matches", () => {
+    const rows = [
+      ["one", A, B],
+      ["same", B, B],
+      ["楼上", B, A],
+      ["one (steps)", 0, 1],
+    ] as const;
+    let message: string | undefined;
+    try {
+      expectByteRows(rows);
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      message = error.message;
+    }
+    expect(message).toBe(`one  old: ${A}  new: ${B}\n楼上  old: ${B}  new: ${A}\none (steps)  old: 0  new: 1`);
+    expectByteRows([rows[1]]);
+    expect(() => expectByteRows([])).toThrow("No byte rows to compare");
+  });
 
   it("gives the rows a law names, in the law's order, beside the law's own", () => {
     expect(table.rows(["two", ["mine", A], "one"])).toEqual([
