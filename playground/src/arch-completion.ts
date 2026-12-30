@@ -45,6 +45,11 @@ function wholeWord(doc: string, start: number, end: number) {
   while (left > 0 && /[\w.]/.test(doc[left - 1])) left--;
   while (right < doc.length && /[\w.]/.test(doc[right])) right++;
   const { tokens } = lex(doc.slice(left, right), true);
+  // At {bay.|} the core has no word and the lexer stops just before the dot.
+  if (start === end) {
+    const id = tokens.find((t) => t.type === "ident" && left + t.end === start - 1);
+    return id ? { start: left + id.start, end } : { start, end };
+  }
   const id = tokens.find((t) => t.type === "ident" && left + t.start <= start && left + t.end >= end);
   return id ? { start: left + id.start, end: left + id.end } : { start, end };
 }
@@ -90,16 +95,21 @@ export function archCompletionSource(ctx: CompletionContext): CompletionResult |
   try {
     const doc = ctx.state.doc.toString();
     items = archComplete(doc, ctx.pos, undefined, (start, end) => {
-      ({ start: from, end: wordEnd } = wholeWord(doc, start, end));
-      word = doc.slice(from, wordEnd);
-      dotted = word.includes(".");
-      if ((from < ctx.pos && ctx.state.selection.main.empty) || dotted) to = wordEnd;
+      from = start;
+      wordEnd = end;
     });
+    if (!items.length) return null;
+    if (from < wordEnd || (doc[ctx.pos - 1] === "." && doc[ctx.pos] !== ".")) {
+      ({ start: from, end: wordEnd } = wholeWord(doc, from, wordEnd));
+    }
+    word = doc.slice(from, wordEnd);
+    dotted = word.includes(".");
+    if ((from < ctx.pos && ctx.state.selection.main.empty) || dotted) to = wordEnd;
     if (dotted && items.some(isRoom)) suffix = roomEdge(doc, from, word);
   } catch {
     return null; // completion is advisory — never break typing on a parse hiccup
   }
-  if (!items || items.length === 0 || (from === ctx.pos && !ctx.explicit)) return null;
+  if (from === ctx.pos && !ctx.explicit) return null;
   if (items.length === 1 && items[0]?.insertText) to = wordEnd;
   const dottedOptions = items.some((item) => item.label.includes("."));
   const beforeDot = dotted && ctx.pos <= from + word.indexOf(".");

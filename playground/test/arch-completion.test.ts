@@ -294,6 +294,24 @@ describe("archCompletionSource", () => {
     }
   });
 
+  it("replaces an unfinished dotted name after the dot inside a label", () => {
+    const doc = 'plan "P" { let n = 1 room id=bay at (0,0) size 3000x3000 label "房 {bay.}" }';
+    const pos = doc.indexOf(".}") + 1;
+    const state = EditorState.create({ doc, selection: { anchor: pos } });
+    const fixed = doc.replace("{bay.}", "{n}");
+    expectBoth(state, "n", fixed);
+    expect(compile(fixed).diagnostics).toEqual([]);
+    expect(archCompletionSource(new CompletionContext(state, pos, false))).toBeNull();
+  });
+
+  it("inserts after a range without consuming its lower bound", () => {
+    const doc = 'plan "P" { let n = 1 for i in n.. { room at (0,0) size 3000x3000 } }';
+    const state = EditorState.create({ doc, selection: { anchor: doc.indexOf("..") + 2 } });
+    const fixed = accept(state, "n");
+    expect(fixed).toBe(doc.replace("n..", "n..n"));
+    expect(compile(fixed).errors).toEqual([]);
+  });
+
   it("drops an edge in a room-only slot even when the comment ends in on", () => {
     const doc = `plan "P" {
       room id=a at (0,0) size 3000x3000
