@@ -1,7 +1,5 @@
 /** Synchronous calls in the playground build. Only opening-core imports the real
  * entry. Never turn an absent reader into a measurement or a source diagnostic. */
-import { lex } from "./compiler.js";
-
 type Reader = typeof import("archlang/opening-measure");
 let reader: Reader | undefined;
 export let openingUrl: string | undefined;
@@ -26,16 +24,32 @@ export async function loadOpenings(url: string): Promise<void> {
   required();
 }
 
-/** Only a parsed "to jamb" uses measureOpening, with or without "from face".
- * Look across comments and lines, ignoring names, strings and comments. A keep
- * can name a measured opening on another storey or in a library component. */
+/** A placement ends in the two words "to jamb", also after "from face".
+ * A keep can name that opening on another storey or in a library. Skip
+ * comments and escaped strings as the lexer does, without building or
+ * caching a second token list on the main thread before a worker job. */
 function measured(source: string): boolean {
   if (!source.includes("jamb")) return false;
-  const { tokens } = lex(source);
-  return tokens.some(
-    (t, i) =>
-      t.type === "ident" && t.value === "jamb" && tokens[i - 1]?.type === "ident" && tokens[i - 1]?.value === "to",
-  );
+  const newline = source.includes("\n") ? "\n" : "\r";
+  let to = false;
+  for (let i = 0; i < source.length; i++) {
+    const c = source[i]!;
+    if (c === "#") {
+      i = source.indexOf(newline, i);
+      if (i < 0) return false;
+      continue;
+    }
+    if (c === " " || c === "\t" || c === "\r" || c === "\n") continue;
+    if (to && source.startsWith("jamb", i) && !/\w/.test(source[i + 4] ?? "")) return true;
+    to = c === "t" && source[i + 1] === "o" && (!i || /\s/.test(source[i - 1]!)) && /[\s#]/.test(source[i + 2] ?? "");
+    if (to) i++;
+    if (c === '"') {
+      while (++i < source.length && source[i] !== newline && source[i] !== '"') {
+        if (source[i] === "\\") i++;
+      }
+    }
+  }
+  return false;
 }
 
 export const needsOpenings = (source: string, files?: Readonly<Record<string, string>>): boolean =>

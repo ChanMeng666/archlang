@@ -30,6 +30,14 @@ describe("snapshots persistence", () => {
     return dom.lastAppended(); // the popover mountSnapshots appends to <body>
   };
 
+  it("escapes the saved name in the label and the delete control", () => {
+    const pop = mount(() => "src", vi.fn(), '室内 & <A> "quoted"');
+    pop.dispatch("click", clickOn({ ".snap-save": {} }));
+    const escaped = "室内 &amp; &lt;A&gt; &quot;quoted&quot;";
+    expect(pop.innerHTML).toContain(`<span class="snap-name">${escaped} · `);
+    expect(pop.innerHTML).toContain(`aria-label="Delete “${escaped} · `);
+  });
+
   it("saves the current source to localStorage, newest first, named for the plan and the time, asking nothing", () => {
     // A prompt would answer this; it must never be asked (audit U6: Cancel used to save anyway).
     const asked = vi.fn(() => "Typed name");

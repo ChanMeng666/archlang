@@ -6,7 +6,7 @@ import lights from "../../packages/archlang-3d/test/fixtures/roofs/window-gable.
 import rotated from "../../packages/archlang-3d/test/fixtures/roofs/window-rotated.arch?raw";
 import slabs from "../../test/fixtures/slab-clear/levels.arch?raw";
 import riverside from "../../examples/showcase/riverside-house.arch?raw";
-import { openingRows } from "../../src/opening-schedule.js";
+import { openingRows } from "../../src/sheet-table-nodes.js";
 import { findings } from "../src/inspect-checks.js";
 import { atSource, catalogue, distance } from "../src/inspect-data.js";
 

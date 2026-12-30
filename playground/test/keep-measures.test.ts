@@ -191,6 +191,23 @@ suite("selecting the opening reader before compilation", () => {
       "from face end to jam",
     ])
       expect(needsOpenings(text), text).toBe(false);
+    const escaped = source.replace("厨房", 'A \\"# B');
+    for (const quoted of [source, escaped]) {
+      for (const newline of ["\r", "\n", "\r\n"]) {
+        const plan = quoted.replace("to jamb", "to# why\n  # again\n jamb").replaceAll("\n", newline);
+        expect(core.compile(plan).errors).toEqual([]);
+        expect(needsOpenings(plan)).toBe(true);
+      }
+    }
+    for (const text of [
+      'label "to \\" jamb"',
+      'label "to jamb"',
+      "to jambs",
+      "auto jamb",
+      "tojamb",
+      'label "' + "to jamb ".repeat(7500) + '"',
+    ])
+      expect(needsOpenings(text)).toBe(false);
     for (const text of Object.values(BUNDLED_LIBS)) expect(needsOpenings(text)).toBe(false);
   });
 
