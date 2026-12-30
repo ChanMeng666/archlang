@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for Node with esbuild and use `toPdf`, install `pdfkit` beside the bundle: it is no longer bundled in.
 - A room gets its net area where a curved wall ends a hair short of the point at which it touches
   a straight wall's face. The face was not cut there, so the outline stayed open and `net_area_m2` was left out.
+- Warnings now use floor area to tell a two-corner curved room apart from a rectangle with the same
+  dimensions. `archlang explain E_ROOM_POLY_DEGENERATE` shows how two arcs can enclose a room.
 
 ## [1.84.0] - 2026-12-30
 
