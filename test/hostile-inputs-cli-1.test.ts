@@ -65,11 +65,7 @@ describe("the CLI manifest and the hostile-input table", () => {
 
   it("a choice argument is read as its choices, a path is not", () => {
     expect(choicesOf("<svg|dxf|txt>")).toEqual(["svg", "dxf", "txt"]);
-    expect(choicesOf("<circulation|headroom|woflv>[,…]")).toEqual([
-      "circulation",
-      "headroom",
-      "woflv",
-    ]);
+    expect(choicesOf("<circulation|headroom|woflv>[,…]")).toEqual(["circulation", "headroom", "woflv"]);
     expect(choicesOf("<symmetry|syntax[,…]>")).toEqual(["symmetry", "syntax"]);
     expect(choicesOf("<file|->")).toBeUndefined();
     expect(choicesOf("<n>")).toBeUndefined();
