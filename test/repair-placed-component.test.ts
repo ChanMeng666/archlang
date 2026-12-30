@@ -773,14 +773,71 @@ ${levels.map((l, i) => `  level ${i} { ${l} }`).join("\n")}
     ]);
   });
 
-  it("keeps a separate column conflict at the repaired position on its own storey", () => {
-    const src = mirrored.replace("mirror x }", "mirror x\n    column id=post at (-3320,600) size 200x200\n  }");
+  it("checks how far the moved fixture is from a wall at its final position", () => {
+    const src = `plan "P" { units mm
+ component body() {
+  wall id=w_shell exterior thickness 100 { (0,0) (9000,0) (9000,9000) (0,9000) close }
+  wall id=w_v1 partition thickness 80 { (2000,0) (2000,9000) }
+  room id=r0 at (0,0) size 2000x9000
+  room id=r1 at (2000,0) size 7000x9000
+  furniture id=f0 table at (1632,4000) size 2400x600
+  furniture id=f1 wc at (4000,4500) size 1200x1000 rotate 90
+  furniture id=f2 table at (1675,4800) size 2800x400
+ }
+ level 0 { place body() as g at (0,0) }
+ level 1 { place body() as h at (0,0)
+  wall id=v2 partition thickness 100 { (5282,4000) (5282,5500) }
+  wall id=stub partition thickness 200 { (5200,5600) (5600,5600) }
+  wall id=q partition thickness 100 { (4900,4200) (4900,4480) }
+  wall id=r partition thickness 100 { (4460,4140) (5000,4140) }
+  furniture id=f3 table at (4600,4250) size 300x200 }
+}`;
     const r = repair(src);
-    expect(furniture(r.source, 1).find((f) => f.id === "h.f1")?.at.x).toBe(-3950);
-    expect(r.unresolved.filter((u) => u.id === "h.f1")).toMatchObject([
-      { level: 1, reason: expect.stringContaining('overlaps column "post"') },
+    expect(r.source).toBe(src.replace("(4000,4500)", "(4032,4500)").replace("(4600,4250)", "(4550,4250)"));
+    expect(r.changes.filter((c) => c.id === "g.f1")).toMatchObject([
+      { level: 0, kind: "moved", from: { x: 4000, y: 4500 }, to: { x: 4032, y: 4500 } },
     ]);
-    expect(r.unresolved.some((u) => u.id === "g.f1")).toBe(false);
+    expect(r.unresolved.filter((u) => u.id === "g.f1")).toMatchObject([
+      { level: 0, reason: "floats too far from any wall to snap automatically" },
+    ]);
+    expect(r.unresolved.some((u) => u.id === "h.f1")).toBe(false);
+  });
+
+  it("drops the refusal of a further move into a wall on a single storey", () => {
+    const src = mirrored.slice(0, mirrored.indexOf("  level 0")) + "  place body() as h at (0,0) mirror x\n}\n";
+    const r = repair(src);
+    expect(furniture(r.source).find((f) => f.id === "h.f1")).toMatchObject({ at: { x: -3950, y: 500 }, rotate: 270 });
+    expect(r.changes.filter((c) => c.id === "h.f1").map((c) => c.kind)).toEqual(["moved", "rotated"]);
+    expect(r.unresolved.map((u) => u.id)).toEqual(["h.f0", "h.f2"]);
+    expect(r.unresolved[0]!.reason).toContain("left in place");
+  });
+
+  const besideWall = (x: number) =>
+    storeys(
+      "furniture bathtub id=t at (2100,1500) size 700x1700 rotate 270",
+      `place c() as u at (0,0) wall id=p partition thickness 100 { (${x},1400) (${x},3300) }`,
+      "place c() as v at (0,0) wall id=q2 partition thickness 100 { (2050,1400) (2050,3300) }",
+    );
+
+  it("keeps the refused turn when just one storey wants it", () => {
+    const src = besideWall(2850);
+    const r = repair(src);
+    expect(r.source).toBe(src);
+    expect(r.changes).toEqual([]);
+    expect(r.unresolved).toMatchObject([
+      { level: 0, id: "u.t", reason: expect.stringContaining("(level 0: `rotate 90`, level 1: no edit)") },
+    ]);
+  });
+
+  it("keeps both refusals when one storey wants a move and a turn and neither stands", () => {
+    const src = besideWall(2800);
+    const r = repair(src);
+    expect(r.source).toBe(src);
+    expect(r.changes).toEqual([]);
+    expect(r.unresolved).toMatchObject([
+      { level: 0, id: "u.t", reason: expect.stringContaining("`at (2050, 1500)` and `rotate 90`") },
+      { level: 0, id: "u.t", reason: expect.stringMatching(/^proposed turn: .*left as written$/) },
+    ]);
   });
 
   it("says only the position was left when the storeys then agree on a turn", () => {
@@ -803,6 +860,7 @@ ${levels.map((l, i) => `  level ${i} { ${l} }`).join("\n")}
     expect(said[0]!.reason).toMatch(/— its position is left as written$/);
     expect(said[0]!.reason).not.toContain("proposed turn:");
     expect(said[0]!.reason).not.toContain("rotate 90");
+    expect(said[0]!.reason).toContain("(level 0: `at (4150, 1550)`, level 1: no edit)");
   });
 
   it("leaves it alone when one of them draws it twice", () => {
