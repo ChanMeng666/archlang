@@ -39,15 +39,17 @@ const FURNITURE_CODES = new Set([
 // TODO(EH3.4): differs from test/helpers/diag.ts in that it reads lint(), asserts the code with `!`.
 const codes = (src: string): string[] => lint(src).map((d) => d.code!);
 
-it("a settled repair with no notes leaves no placement warning (RM9.772)", () => {
+it.each([0, 1, 2, 3, 4, 5, 6, 7])("no silent placement warnings after repair (RM9.772, frame %i)", (frame) => {
   const target = new Set([...FURNITURE_CODES, ...HARD_CODES, "W_SEAT_FACING_WALL"]);
   const faults = (src: string) => codes(src).filter((code) => target.has(code));
   const seen = new Set<string>();
   let clean = 0;
   let moved = 0;
   const samples = fc.sample(fc.integer({ min: 1, max: 199 }), { seed: 0x41a7d35b, numRuns: 40 });
-  for (const [i, n] of samples.entries()) {
-    const frame = `rotate ${(i % 4) * 90}${i % 8 < 4 ? "" : " mirror x"}`;
+  const transform = `rotate ${(frame % 4) * 90}${frame < 4 ? "" : " mirror x"}`;
+  // Each frame sees all five cases, including an immovable column.
+  for (let i = frame; i < samples.length; i += 8) {
+    const n = samples[i]!;
     const body = [
       `furniture table at (${1000 + n},600) size 500x500`,
       `furniture table at (3400,${n % 70}) size 500x500`,
@@ -56,7 +58,7 @@ it("a settled repair with no notes leaves no placement warning (RM9.772)", () =>
        furniture table at (${3700 - n},800) size 500x500`,
       `column at (${1000 + n},600) size 500x500`,
     ][i % 5];
-    const place = `place part() as wing at (8000,8000) ${frame}`;
+    const place = `place part() as wing at (8000,8000) ${transform}`;
     const src = `plan "家具" {
       ${i % 3 ? "" : "grid 1"}
       component part() {
@@ -86,8 +88,8 @@ it("a settled repair with no notes leaves no placement warning (RM9.772)", () =>
   expect(seen).toEqual(
     new Set(["W_SWING_OBSTRUCTED", "W_FURNITURE_WALL_COLLISION", "W_DOORWAY_BLOCKED", "W_FURNITURE_OVERLAP"]),
   );
-  expect(moved).toBeGreaterThanOrEqual(24);
-  expect(clean).toBeGreaterThanOrEqual(24);
+  expect(moved).toBe(4);
+  expect(clean).toBe(4);
 });
 
 /** Statement offsets repair reported on, as changes ∪ unresolved. */
