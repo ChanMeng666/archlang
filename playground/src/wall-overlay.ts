@@ -5,27 +5,33 @@ import type { WallPath } from "./wall-paths.js";
 
 const NS = "http://www.w3.org/2000/svg";
 
-/** The first local stroke on the clicked layer in resolved order
- * wins a crossing. Only fall back to a square cap on a joined corner that
- * projects past both runs. A free end has no wall ink beyond the endpoint. */
+/** Use precisely the fill shown for this wall, including the joined ends.
+ * Shared boundaries go to the first local wall in resolved order. */
 export function wallAt(paths: WallPath[], { point, demolitionPen }: WallHit): string | null {
   const ctx = document.createElement("canvas").getContext("2d");
   if (!ctx) return null;
   ctx.miterLimit = 4;
-  let corner: string | null = null;
+  let penHit: string | null = null;
+  let lineHit: WallPath | undefined;
+  if (demolitionPen) ctx.lineWidth = demolitionPen;
   for (const wall of paths) {
     if (!!wall.demolish !== (demolitionPen !== undefined)) continue;
-    const path = new Path2D(wall.d);
-    // A dashed face is centred on the edge of the body. Accept its outer half too.
-    ctx.lineWidth = wall.thickness + (demolitionPen ?? 0);
-    if (ctx.isPointInStroke(path, point.x, point.y)) return wall.span;
-    if (!corner && !wall.d.endsWith("Z")) {
-      ctx.lineCap = "square";
-      if (ctx.isPointInStroke(path, point.x, point.y)) corner = wall.span;
-      ctx.lineCap = "butt";
+    if (wall.body === undefined) {
+      // Before the join or after a timeout, prefer the thickest written
+      // run under the point. Keep the first hit at equal thickness.
+      if (lineHit && lineHit.thickness >= wall.thickness) continue;
+      ctx.lineWidth = wall.thickness + (demolitionPen ?? 0);
+      if (ctx.isPointInStroke(new Path2D(wall.d), point.x, point.y)) lineHit = wall;
+      continue;
     }
+    if (!wall.body) continue;
+    const path = new Path2D(wall.body);
+    if (ctx.isPointInPath(path, point.x, point.y)) return wall.span;
+    // Accept the outer half of the dashed pen only after trying all the
+    // fills. An internal seam has no pen to steal the neighbouring face.
+    if (demolitionPen && !penHit && ctx.isPointInStroke(path, point.x, point.y)) penHit = wall.span;
   }
-  return corner;
+  return lineHit?.span ?? penHit;
 }
 
 /** Paint only the chosen statement, including every placement or derived run.
@@ -33,23 +39,32 @@ export function wallAt(paths: WallPath[], { point, demolitionPen }: WallHit): st
 export function wallOverlay(stage: HTMLElement) {
   let layer: SVGSVGElement | undefined;
   let shown: string | null = null;
+  let shownPaths: WallPath[] | undefined;
   let drawing: SVGSVGElement | null = null;
   const host = stage.parentElement!.querySelector<HTMLElement>(".pz-overlay")!;
   return (paths: WallPath[] | undefined, span: string | null) => {
     const sheet = stage.querySelector("svg");
-    if (sheet === drawing && shown === span) return;
+    if (sheet === drawing && shown === span && shownPaths === paths) return;
+    shownPaths = span ? paths : undefined;
     drawing = sheet;
     layer?.remove();
     layer = undefined;
     shown = paths ? span : null;
     if (!sheet || !paths || !span) return;
-    // One path per thickness, even for thousands of instances of one statement.
-    // Merge only for paint: picking still reads walls in the original order.
-    const runs = new Map<number, string>();
+    // Aggregate by statement for paint only. Even a loop with thousands of
+    // placements needs just one compound path per stroke.
+    let body = "";
+    let narrowest = Infinity;
+    let line = "";
+    let dots = "";
     for (const wall of paths) {
-      if (wall.span === span) runs.set(wall.thickness, (runs.get(wall.thickness) ?? "") + wall.d);
+      if (wall.span !== span) continue;
+      body += wall.body ?? "";
+      narrowest = Math.min(narrowest, wall.thickness);
+      line += wall.d;
+      dots += wall.dots;
     }
-    if (!runs.size) return;
+    if (!line) return;
 
     layer = document.createElementNS(NS, "svg");
     layer.classList.add("pg-wall-mark");
@@ -62,21 +77,36 @@ export function wallOverlay(stage: HTMLElement) {
     }
     layer.setAttribute("fill", "none");
     layer.setAttribute("stroke-linecap", "butt");
-    layer.setAttribute("opacity", "0.8");
-    const bodies = document.createElementNS(NS, "g");
-    for (const [thickness, d] of runs) {
+    layer.setAttribute("stroke-linejoin", "round");
+    const stroke = (d: string, color: string, px: number) => {
       const path = document.createElementNS(NS, "path");
       path.setAttribute("d", d);
-      path.setAttribute("stroke", "var(--paper-panel)");
-      path.style.strokeWidth = `calc(${thickness}px + 4px * var(--pg-k, 1))`;
-      layer.append(path);
-      const body = path.cloneNode() as SVGPathElement;
-      body.setAttribute("stroke", "var(--plum-deep)");
-      body.style.strokeWidth = `max(${thickness}px, 2px * var(--pg-k, 1))`;
-      bodies.append(body);
+      path.setAttribute("stroke", color);
+      path.style.strokeWidth = `calc(${px}px * var(--pg-k, 1))`;
+      layer!.append(path);
+      return path;
+    };
+    const paper = "var(--paper-panel)";
+    const plum = "var(--plum-deep)";
+    if (body) {
+      const fill = stroke(body, paper, 4);
+      fill.classList.add("pg-wall-body");
+      fill.setAttribute("fill", plum);
+      fill.setAttribute("paint-order", "stroke");
+      fill.setAttribute("opacity", "0.85");
     }
-    // All casings below all bodies, so a partition never cuts a ring in two.
-    layer.append(bodies);
+    // Draw the minimum-width plum band ABOVE the paper casing. A hairline
+    // wall must remain visible at fit, even between its source dots.
+    stroke(line, plum, 3);
+    stroke(dots, plum, 8).setAttribute("stroke-linecap", "round");
+    const vertices = stroke(dots, paper, 5);
+    vertices.setAttribute("stroke-linecap", "round");
+    vertices.classList.add("pg-wall-dots");
+    const centre = stroke(line, paper, 1.5);
+    centre.classList.add("pg-wall-line");
+    // Limit the light core to a third of the narrowest run in this mark.
+    // Keep the 1.5 screen px ceiling as the drawing is enlarged.
+    centre.style.strokeWidth = `min(${narrowest / 3}px, 1.5px * var(--pg-k, 1))`;
     host.append(layer);
   };
 }

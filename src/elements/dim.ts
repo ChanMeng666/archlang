@@ -7,6 +7,7 @@
  *  plus the lengths of its target ID, instance path and text, before key construction.
  *  Fitting a `paper` sheet runs under the meter; the drawing passes make the same keys outside it. */
 
+import { midpointOf, pointAt, translated } from "../algebra/coordinates.js";
 import { noteIdUse, pendRefSpan } from "../id-spans.js";
 import type { DimNode, DimRef, ExprPoint, Point, SegmentSelect, SheetTextNode } from "../ast.js";
 import { DIM_REFS } from "../ast.js";
@@ -21,7 +22,7 @@ import { add, length, mul, normal, projectToWallFace, segmentsOfWall, sub, unit 
 import { type Arc, arcPointAt, diameterText, radiusText } from "../geometry/arc.js";
 import { dimText } from "../statement-print-placed.js";
 import { reprint } from "./reprint.js";
-import { fmt2 } from "../num-format.js";
+import { fmt2, fmtMm } from "../num-format.js";
 import { type SheetText, sheetText } from "../sheet-text.js";
 import { parseSegmentSelect, segmentSelectText } from "../segment-select.js";
 import { DIM_TEXT_GAP, textWidth } from "../text-metrics.js";
@@ -122,7 +123,7 @@ export function dimTextPrim(
   const off = mul(n, dm.offset);
   const p1 = add(dm.from, off);
   const p2 = add(dm.to, off);
-  const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+  const mid = midpointOf(p1, p2);
   let angle = (Math.atan2(dir.y, dir.x) * 180) / Math.PI;
   if (angle > 90) angle -= 180;
   if (angle < -90) angle += 180;
@@ -153,8 +154,8 @@ export function dimTextPrim(
   const side = pointsRight(dm) !== (dm.stagger === true) ? -1 : 1;
   const tp =
     push === 0
-      ? add(mid, mul(n, side * sizes.dimFont * 0.7))
-      : add(dm.calloutFrom ? p1 : p2, mul(dir, dm.calloutFrom ? -push : push));
+      ? translated(mid, n, side * sizes.dimFont * 0.7)
+      : translated(dm.calloutFrom ? p1 : p2, dir, dm.calloutFrom ? -push : push);
   return {
     t: "text",
     at: tp,
@@ -206,8 +207,8 @@ export function dimStrokes(
         ]
       : [];
   const ticks = [p1, p2].map((p) => ({
-    a: add(p, mul(unit({ x: dir.x + n.x, y: dir.y + n.y }), tick)),
-    b: add(p, mul(unit({ x: dir.x + n.x, y: dir.y + n.y }), -tick)),
+    a: translated(p, unit({ x: dir.x + n.x, y: dir.y + n.y }), tick),
+    b: translated(p, unit({ x: dir.x + n.x, y: dir.y + n.y }), -tick),
   }));
   return { witnesses, line: { a: p1, b: p2 }, ticks };
 }
@@ -256,7 +257,7 @@ export const dim: ElementDef = {
         segmentSelect = parseSegmentSelect(ctx);
         if (!segmentSelect) segment = ctx.parseExpr();
       }
-      const zero: ExprPoint = { x: { t: "num", value: 0 }, y: { t: "num", value: 0 } };
+      const zero: ExprPoint = pointAt({ t: "num", value: 0 }, { t: "num", value: 0 });
       node = {
         kind: "dim",
         id: "",
@@ -313,9 +314,7 @@ export const dim: ElementDef = {
           code: "W_DIM_NO_WALL",
           message: `${which} of this \`dim ${n.ref}\` has no wall across the measurement axis — the written point is measured as-is.`,
           hints: [
-            "Put the endpoint on the centerline of the wall the measurement runs into, or drop the `" +
-              n.ref +
-              "` keyword.",
+            `Drop \`${n.ref}\` and write both endpoints directly. A fully open \`open between\` boundary has no face.`,
           ],
           ...(n.span ? { span: n.span } : {}),
         });
@@ -396,7 +395,7 @@ export const dim: ElementDef = {
       t: "dimension",
       a: dm.witness?.from ?? dm.from,
       b: dm.witness?.to ?? dm.to,
-      line: add(dm.to, mul(normal(unit(run)), dm.offset)),
+      line: translated(dm.to, normal(unit(run)), dm.offset),
       angle: angle < 0 ? angle + 360 : angle,
       ...(dm.text !== undefined ? { text: dm.text } : {}),
     };
@@ -450,7 +449,7 @@ function measureCurve(n: DimNode, ctx: ResolveCtx): RDim | null {
     if (!room) return err("names no room in this plan");
     if (!room.circle) return err("names a room that is not circular — `diameter` measures a `room circle`");
     chargeSteps(1);
-    const dm = diameterDim(room.circle, fmt2);
+    const dm = diameterDim(room.circle, fmtMm);
     dm._curve = { target: room.id };
     return dm;
   }
@@ -492,7 +491,7 @@ function measureCurve(n: DimNode, ctx: ResolveCtx): RDim | null {
     return err(`has ${arcSegs.length} arc edges — add \`segment <n>\` to say which one`);
   }
   chargeSteps(1);
-  const dm = radiusDim(seg.arc!, fmt2);
+  const dm = radiusDim(seg.arc!, fmtMm);
   dm._curve = { target: seg.wallId, segment: seg.index };
   return dm;
 }
@@ -505,7 +504,7 @@ function radiusDim(arc: Arc, fmt: (n: number) => string): RDim {
 }
 
 function diameterDim({ c, r }: NonNullable<RRoom["circle"]>, fmt: (n: number) => string): RDim {
-  return mkDim({ x: c.x - r, y: c.y }, { x: c.x + r, y: c.y }, 0, diameterText(r, fmt));
+  return mkDim(pointAt(c.x - r, c.y), pointAt(c.x + r, c.y), 0, diameterText(r, fmt));
 }
 
 // _textSpan only records a plain literal. Interpolated text is just as much the author's.

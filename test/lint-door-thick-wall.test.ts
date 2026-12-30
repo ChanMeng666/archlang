@@ -172,6 +172,29 @@ suite("a door at the face of a thick wall (RM9.141)", () => {
     expect(sheet.marks.filter((m) => m.code === code).map((m) => m.channel)).toEqual(["compile"]);
   });
 
+  it("reports unhosted windows and cased openings once and keeps each instance's span", async () => {
+    const src = one(
+      "wall id=w exterior thickness 200 { (0,0) (6000,0) }",
+      "window id=p at (1000,0) width 900 wall bad",
+      "opening id=q at (3000,0) width 900 wall bad",
+    );
+    const codes = ["W_WINDOW_OFF_WALL", "W_OPENING_OFF_WALL"];
+    const missing = (s: string) => lint(s).filter((d) => codes.includes(d.code!));
+    const warnings = missing(src);
+    expect(warnings.map((d) => d.code)).toEqual(codes);
+    expect(warnings.map((d) => d.message)).toEqual(["A window has no host wall.", "A cased opening has no host wall."]);
+    expect(warnings.map((d) => d.span)).toEqual(compile(src).diagnostics.map((d) => d.span));
+    const good = src.replaceAll("wall bad", "wall w");
+    expect(compile(good).diagnostics).toEqual([]);
+    expect(missing(good)).toEqual([]);
+    expect(missing(good.replaceAll(",0) width", ",800) width"))).toEqual([]);
+    for (const args of [["lint"], ["validate"], ["compile", "--strict"]]) {
+      const r = await runArch([...args, "-", "--json"], { input: src });
+      const ds = JSON.parse(r.stdout).diagnostics as { code: string }[];
+      expect(ds.filter((d) => codes.includes(d.code)).map((d) => d.code)).toEqual(codes);
+    }
+  });
+
   it("keeps a missing host after the findings of lower storeys", () => {
     const src = one(
       'level 1 { room at (0,0) size 3000x3000 label "Bedroom" uses bedroom }',

@@ -45,7 +45,7 @@ export const FENCE_HEIGHT_MM: Readonly<Record<string, number>> = { picket: 1000,
 
 /**
  * The core's post spacing per style, mm (`POST_PITCH`, `src/elements/fence.ts`, not exported): it
- * draws `postCount` = round(run / pitch), clamped to 1…60, divisions on each straight run, a tick at
+ * rounds the run to whole µm before dividing by pitch, clamping to 1…60 divisions, with a tick at
  * each division and one at an open fence's far end. The 3D posts stand exactly on those ticks
  * (`fencePosts`); `test/outdoor.test.ts` holds them to the ticks the core draws, across the corpus.
  */
@@ -116,11 +116,14 @@ const at = (a: Pt, b: Pt, f: number): Pt => [
   Math.round(a[1] + (b[1] - a[1]) * f),
 ];
 
+/** Match the core's postIntervals: count on whole micrometres, place on the original run. */
+const postIntervals = (lenUm: number, pitchMm: number, [lo, hi]: readonly [number, number]): number =>
+  Math.max(lo, Math.min(hi, Math.round(Math.round(lenUm) / (MM * pitchMm))));
+
 /** The core's `postCount`: a run's divisions for a style (`CORE_POST_PITCH_MM`). */
 export function corePostCount(lenUm: number, style: string): number {
   const pitch = CORE_POST_PITCH_MM[style] ?? (CORE_POST_PITCH_MM.picket as number);
-  const [lo, hi] = CORE_POSTS_PER_RUN;
-  return Math.max(lo, Math.min(hi, Math.round(lenUm / MM / pitch)));
+  return postIntervals(lenUm, pitch, CORE_POSTS_PER_RUN);
 }
 
 /**
@@ -404,9 +407,8 @@ function railPieces(
     ];
     const run: [Pt, Pt] = [p(a, from), p(b, -to)];
     const len = len0 - (from + to);
-    const [lo, hi] = CORE_RAIL_POSTS;
     // The core counts its divisions on the whole edge (`railRun`'s `len`), not on the moved run.
-    const div = Math.max(lo, Math.min(hi, Math.round(len0 / MM / CORE_RAIL_PITCH_MM)));
+    const div = postIntervals(len0, CORE_RAIL_PITCH_MM, CORE_RAIL_POSTS);
     if (gaps?.length || topGaps?.length) {
       gappedRun({
         a,

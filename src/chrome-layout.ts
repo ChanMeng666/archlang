@@ -71,6 +71,8 @@ export interface TitleRow {
    * ({@link titleRowStacks}). Absent on a row set side by side, as every row was before (card SR7.74d).
    */
   stacked?: true;
+  /** Custom wording for this scale row if a PDF cannot print at the declared scale. */
+  notToScale?: string;
 }
 
 /** Where a stacked row sets its caption's and its value's centre lines, as fractions of the row's height. */
@@ -249,7 +251,11 @@ export function titleRows(
   // The drawing's identity on a set: its number and revision, each a row only when written.
   if (title?.number) rows.push({ k: text.word("number"), v: title.number });
   if (title?.revision) rows.push({ k: text.word("revision"), v: title.revision });
-  if (scale) rows.push({ k: text.word("scale"), v: hasPaper ? text.num(scale) : text.word("not_to_scale") });
+  if (scale) {
+    const row: TitleRow = { k: text.word("scale"), v: hasPaper ? text.num(scale) : text.word("not_to_scale") };
+    if (hasPaper && text.has("not_to_scale")) row.notToScale = text.word("not_to_scale");
+    rows.push(row);
+  }
   if (level) {
     const stamp = text.num(String(level.level));
     rows.push({ k: text.word("level"), v: level.name ? `${stamp} — ${level.name}` : stamp });

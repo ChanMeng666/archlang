@@ -21,9 +21,9 @@
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
-| 核心 | [RM9.743](cards.md#rm9-743)、[RM9.752](cards.md#rm9-752)、[RM9.761](cards.md#rm9-761)（发版等 743 与 761）、[RM9.700](cards.md#rm9-700)、RM9.702、RM9.703（外部用户）、RM9.664、RM9.682、[RM9.704](cards.md#rm9-704) 至 715、[RM9.734](cards.md#rm9-734) 至 751、RM9.755、[RM9.759](cards.md#rm9-759) 至 800（782 归 3D，796 等报告者的稿）；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/` |
+| 核心 | [RM9.810](cards.md#rm9-810) 与 [RM9.816](cards.md#rm9-816)（发版等这两张）、RM9.702、RM9.703（外部用户）、[RM9.704](cards.md#rm9-704) 至 715、[RM9.735](cards.md#rm9-735) 至 751、RM9.755、[RM9.759](cards.md#rm9-759) 至 [RM9.815](cards.md#rm9-815)（782 归 3D，796 等报告者的稿）；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/` |
 | 3D | [RM9.666](cards.md#rm9-666) 余下；[RM9.782](cards.md#rm9-782)；[RM4.1](cards.md#rm4-1) 最后 | `packages/archlang-3d/`、`src/geometry/` |
-| 演练场、MCP 与导出 | [RM9.756](cards.md#rm9-756)（外部用户）、[RM9.725](cards.md#rm9-725)、[RM9.754](cards.md#rm9-754)；[RM9.180](cards.md#rm9-180) 余下；[RM4.2](cards.md#rm4-2) 余下 | `playground/`、`packages/mcp-worker/` |
+| 演练场、MCP 与导出 | [RM9.754](cards.md#rm9-754)；[RM9.180](cards.md#rm9-180) 余下；[RM4.2](cards.md#rm4-2) 余下 | `playground/`、`packages/mcp-worker/` |
 | 测试 | [RM9.698](cards.md#rm9-698)；[RM9.599](cards.md#rm9-599)（与 2.0 一起，[RM-D453](rulings.md#rm-d453)）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
 
 **接手改图。** 上表与复核优先项之后，按[原车道续排](v3.md#agent-continuation)取 [AF104](cards.md#af104) 与 [AF109](cards.md#af109)。见[跨项目验收](design/agent-continuation.md)。
@@ -32,7 +32,7 @@
 
 [外联续排 RM9.718–721](v3.md#social)，722 停放。
 
-[画廊 RM9.727–729](v3.md#community-gallery)。
+[画廊 RM9.727–729](v3.md#community-gallery) · [复核 RM9.779、801–805](v3.md#audit-cases)。
 
 **协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。
 

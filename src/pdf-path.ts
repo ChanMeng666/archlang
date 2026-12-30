@@ -11,4 +11,4 @@
  * package.json). Nothing changes for a consumer of `dist/index.js`, which exports the same value
  * from the same code.
  */
-export { toPdf } from "./export/pdf.js";
+export { pdfPictureSvg, toPdf } from "./export/pdf.js";

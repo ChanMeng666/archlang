@@ -14,6 +14,7 @@
  * drawing and the pipeline's `lineWeight` check.
  */
 
+import { midpointOf, pointAt, translated } from "./algebra/coordinates.js";
 import { yieldedWalls } from "./ir/side-tables.js";
 import type { CompileOptions } from "./types.js";
 import type { CompileWork } from "./compile-work.js";
@@ -45,6 +46,7 @@ import type { Point } from "./ast.js";
 import { labelField } from "./elements/drawing-facets.js";
 import { boardsFieldsUsed, boardsLegendFields, floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { attachSceneWalls, lowerWallSet } from "./wall-lowering.js";
+import { arcExtremes } from "./geometry/arc.js";
 import { type KeptJoin, keepFor } from "./geometry/joinery-keep.js";
 import { coreBandNodes } from "./elements/wall-core-band.js";
 import { soilBandNodes } from "./elements/wall-soil-band.js";
@@ -52,6 +54,7 @@ import { openBoundaryIds } from "./opening-junctions.js";
 import type { FacadeOpening, Side, SideGeom } from "./facade.js";
 import {
   SIDES,
+  TICK_TOL,
   cleanTicks,
   facadeAt,
   facadeOpenings,
@@ -77,7 +80,7 @@ import { PROPERTY_LAYER, siteBoundaryNodes } from "./site-boundary.js";
 import { drawnLotLine } from "./lot-line.js";
 import { groundMaterialsUsed, outdoorLabelAnchor, outdoorRing } from "./elements/outdoor.js";
 import { roomLabelAnchor } from "./elements/room.js";
-import { isUnderlay } from "./fixtures-catalog.js";
+import { isUnderlay } from "./elements/fixtures-glyphs.js";
 import { isVertical } from "./vertical.js";
 import { clippedArea, rectRing } from "./geometry/polygon.js";
 import { roomAreaMm2, roomCorners, roomRing } from "./geometry/room-ring.js";
@@ -132,7 +135,7 @@ import { DEFAULT_THEME, THEMES, mergeTheme, sanitizeTheme, derivePoche } from ".
 import type { Theme } from "./theme.js";
 
 /** Deterministic mm formatter for computed label text (round 2dp, strip zeros, no -0). */
-import { fmt2 as fmtMm, roundArea } from "./num-format.js";
+import { fmtMm, roundArea } from "./num-format.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "./sheet-text.js";
 import { maxOf, pushAll, spliceAll } from "./many.js";
 
@@ -317,13 +320,13 @@ export function autoDimCount(ir: ResolvedPlan): number {
 }
 
 /** A point on a side's chain baseline, at along-axis coordinate `v`. */
-const sidePt = (s: SideGeom, v: number): Point => (s.axis === "h" ? { x: v, y: s.outer } : { x: s.outer, y: v });
+const sidePt = (s: SideGeom, v: number): Point => (s.axis === "h" ? pointAt(v, s.outer) : pointAt(s.outer, v));
 
 /** Where the extension (witness) line for a tick at `v` STARTS: on the facade itself,
  *  not on the chain's straight baseline (which is where {@link sidePt} measures). */
 const witnessPt = (s: SideGeom, v: number): Point => {
   const cross = facadeAt(s.profile, s.out, v) ?? s.outer;
-  return s.axis === "h" ? { x: v, y: cross } : { x: cross, y: v };
+  return s.axis === "h" ? pointAt(v, cross) : pointAt(cross, v);
 };
 
 /** Chain slots, in multiples of `dimFont` outward from the wall face. Fixed per
@@ -409,6 +412,39 @@ function emitChain(side: SideGeom, ticks: readonly number[], offset: number, dim
 }
 
 /**
+ * With no straight walls, check whether each end of an overall span reaches
+ * the curved wall band. A straight room edge reaching the end takes priority,
+ * even at the tip of a half-annulus.
+ * An unrelated arc outside the measured span supplies neither end.
+ */
+function arcBoundsSpan(g: SideGeom, across: SideGeom, rooms: readonly RRoom[]): boolean {
+  if (!rooms.length) return true;
+  const along = g.axis === "h" ? "x" : "y";
+  const cross = along === "x" ? "y" : "x";
+  const onArc = (at: number) => {
+    // Reconstructing the far end as origin + size can round a translated corner.
+    const atEnd = (v: number) => Math.abs(v - at) <= 1e-9;
+    for (const r of rooms) {
+      if (r.circle) continue;
+      if (r.edges) {
+        if (
+          r.edges.some(
+            (e) => e.t === "line" && (atEnd(e.a[along]) || atEnd(e.b[along])) && (e.a.x !== e.b.x || e.a.y !== e.b.y),
+          )
+        )
+          return false;
+      } else if (atEnd(r.at[along]) || atEnd(r.at[along] + (along === "x" ? r.size.w : r.size.h))) return false;
+    }
+    return g.profile.curves.some(({ arc, half }) =>
+      arcExtremes(arc).some(
+        (p) => Math.abs(p[along] - at) <= half + TICK_TOL && p[cross] >= across.lo && p[cross] <= across.hi,
+      ),
+    );
+  };
+  return onArc(g.lo) || onArc(g.hi);
+}
+
+/**
  * `dims auto` — GB/T 50104 exterior dimensioning: up to three parallel chains per
  * facade, ALL outside the building and all measured from the outer wall faces,
  * stepping outward from the wall.
@@ -451,9 +487,13 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<
   const mode = ir.autoDims;
   const wantOpenings = mode === "all";
   const wantAxis = mode === "rooms" || mode === "rooms clear" || mode === "all";
-  const wantOverall = mode === "overall" || mode === "all";
 
   const geoms = sideGeoms(ir, ext);
+  // A straight run can appear in just one profile. Mixed outlines keep their chains.
+  const h = geoms.bottom.profile;
+  const v = geoms.left.profile;
+  const arcsOnly = h.curves.length > 0 && h.segs.length === 0 && v.segs.length === 0;
+  const wantOverall = mode === "overall" || mode === "all";
   const onSide = openingsBySide(facadeOpenings(ir), geoms);
   const rooms = ir.elements.filter((el): el is RRoom => el.kind === "room");
 
@@ -479,16 +519,15 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<
         declared.length > 0
           ? declared
           : rooms.flatMap((r) =>
-              // A room contributes every vertex coordinate on this axis — the
-              // room boundaries it actually has. `cleanTicks` dedupes and clips, so the
-              // interior ones simply fall out; only those on the facade survive.
-              // An arc-edged ring (card ARC2) contributes its authored vertices only: a point of
-              // its tessellation is no room boundary.
-              (r.edges ? roomCorners(r) : roomRing(r)).map((p) => (g.axis === "h" ? p.x : p.y)),
+              // Only authored corners are partition ticks. A circle has none, and
+              // samples along a curved edge only describe the shape for drawing.
+              roomCorners(r).map((p) => (g.axis === "h" ? p.x : p.y)),
             );
       emitChain(g, cleanTicks(ticks, g.lo, g.hi), slotAt(1), sizes.dimFont, dims);
     }
-    if (wantOverall) emitChain(g, [g.lo, g.hi], slotAt(2), sizes.dimFont, dims);
+    if (wantOverall && !(arcsOnly && arcBoundsSpan(g, g.axis === "h" ? geoms.left : geoms.bottom, rooms))) {
+      emitChain(g, [g.lo, g.hi], slotAt(2), sizes.dimFont, dims);
+    }
     if (dims.length > before) sides.add(side);
   }
   return sides;
@@ -604,7 +643,7 @@ function floorBeside(
   let plus = 0;
   let minus = 0;
   for (const f of [0.25, 0.5, 0.75]) {
-    const p = { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+    const p = pointAt(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f);
     if (rooms.some((r) => pointInRoomBox(add(p, reach), r))) plus++;
     if (rooms.some((r) => pointInRoomBox(sub(p, reach), r))) minus++;
   }
@@ -714,7 +753,7 @@ function stationRuns(
   const lo = horiz ? Math.min(rep.a.x, rep.b.x) : Math.min(rep.a.y, rep.b.y);
   const hi = horiz ? Math.max(rep.a.x, rep.b.x) : Math.max(rep.a.y, rep.b.y);
   const c = horiz ? rep.a.y : rep.a.x;
-  const mid = { x: (rep.a.x + rep.b.x) / 2, y: (rep.a.y + rep.b.y) / 2 };
+  const mid = midpointOf(rep.a, rep.b);
 
   /** Take the run from `aLo` to `aHi`, widened by `pad` and clipped to the segment. */
   const block = (taken: { lo: number; hi: number }[], aLo: number, aHi: number): void => {
@@ -773,7 +812,7 @@ function stationRuns(
     if (Object.values(box).every(Number.isFinite)) stand(box);
   }
 
-  const at = (v: number): Point => (horiz ? { x: v, y: c } : { x: c, y: v });
+  const at = (v: number): Point => (horiz ? pointAt(v, c) : pointAt(c, v));
   return { lo, hi, mid, blocked, extra, stand, at };
 }
 
@@ -886,7 +925,7 @@ function synthWallDims(
 function figureAt(r: { n: Point; t: number }, at: Point, plus: boolean, text: string): RDim {
   const half = mul(r.n, r.t / 2);
   return {
-    ...mkDim(add(at, half), add(at, mul(half, -1)), 0, text),
+    ...mkDim(add(at, half), translated(at, half, -1), 0, text),
     ...(plus ? { calloutFrom: true } : {}),
   };
 }
@@ -942,7 +981,7 @@ function thicknessBand(
       const w = maxOf(rows.map(wide));
       const prim: Extract<ScenePrim, { t: "text" }> = {
         t: "text",
-        at: { x: x + w / 2, y: y + ((rows.length - 1) * pitch) / 2 },
+        at: pointAt(x + w / 2, y + ((rows.length - 1) * pitch) / 2),
         value: rows.join(" "),
         size: f,
         anchor: "middle", // what the label passes box every text by
@@ -1169,7 +1208,7 @@ function restationThickness(
       const station = thicknessStation(r, ir, f.fig.reach, sizes.dimFont, side, openings, registry, boxes);
       if (station === null) continue;
       // The other side only where it has floor, probed as `thicknessSide` probes it.
-      if (!picked && !rooms.some((room) => pointInRoomBox(add(station, mul(side, r.t * 1.5)), room))) continue;
+      if (!picked && !rooms.some((room) => pointInRoomBox(translated(station, side, r.t * 1.5), room))) continue;
       const cand = figureAt(r, station, plus, f.fig.text);
       const clear = clearAt(boxOfFigure(cand));
       if (clear === null) {

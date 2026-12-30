@@ -75,7 +75,7 @@ export const halfOf = (v: number): number => 2 * lattice(v);
 export interface KeepRecord {
   node: KeepNode;
   /** The evaluated numbers of a keep that reads the lot: each setback in mm, in the order written,
-   *  or the one limit (`coverage` as a fraction of 1, `far` as written). */
+   *  or the one limit as written (`coverage` in percent, `far` as a ratio). */
   site?: { sides?: { side: "front" | "side" | "rear"; mm: number }[]; max?: number };
   /** The evaluated `<mm>` (`offset`, `min clear`, `fixed`). */
   mm?: number;
@@ -314,7 +314,7 @@ export function expandKeep(
       return;
     }
     // The limit is compared on a lattice of 0.000001: one that rounds to nothing there is no limit.
-    if (Math.round((coverage ? v / 100 : v) * 1e6) < 1) {
+    if (v < (coverage ? 0.00005 : 0.0000005)) {
       refuse(
         { code: "E_KEEP_VALUE" },
         coverage
@@ -324,7 +324,7 @@ export function expandKeep(
       );
       return;
     }
-    rec.site = { max: coverage ? v / 100 : v };
+    rec.site = { max: v };
   }
   if (node.form === "stacked") {
     const levels: number[] = [];
@@ -752,6 +752,7 @@ export type MeasureSiteKeeps = (
 /** The site chunk supplies both lot and survey measurements. Its callable interface
  * also lets the worker recognise the reader it loads by URL. */
 export type SiteKeepReader = MeasureSiteKeeps & {
+  wallSurvey: typeof import("./ir/wall-survey.js").wallSurvey;
   readTerrain: typeof import("./terrain.js").readTerrain;
   terrainMissesPlan: typeof import("./terrain.js").terrainMissesPlan;
 };
@@ -762,7 +763,7 @@ export const SITE_KEEP_NOT_LOADED = "not-loaded";
 /** Whether a survey was read, a site keep was handed to {@link evaluateSiteKeeps}, or a memo answered with a result of one, since the innermost {@link memoisedBySiteKeeps} began. */
 let lotRead = false;
 
-/** A missing reader counts too. Its unchecked result must never answer for a checked one. */
+/** A missing reader counts too, including a survey of wall faces. Its unchecked result must never answer for a checked one. */
 export function terrainReader(reader: SiteKeepReader | undefined): SiteKeepReader | undefined {
   lotRead = true;
   return reader;

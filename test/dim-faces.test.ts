@@ -181,6 +181,31 @@ describe("W_DIM_INSIDE — a hand dim whose line reads inside the building", () 
 describe("W_DIM_OVERLAP — two hand dims drawn on top of each other", () => {
   const over = (src: string) => lint(src).filter((d) => d.code === "W_DIM_OVERLAP");
 
+  it("measures the four characters of 1.01 when a 1.005 mm span rounds up", () => {
+    // At 1:100 the 2.5 mm lettering is 250 model mm high. Four characters
+    // occupy 4 × 0.62 × 250 = 620 mm. At 619 mm the bands overlap by 1 mm.
+    const pair = (gap: number, span = 1.005) => `plan "P" {
+      paper A3 landscape
+      scale 1:100
+      dim (0,0)->(${span},0) offset 300
+      dim (${gap},0)->(${gap + span},0) offset 300
+    }`;
+    const src = pair(619);
+    const drawn = compile(src);
+    expect(drawn.errors).toEqual([]);
+    const labels = drawn.scene!.nodes.flatMap(({ layer, prim }) =>
+      layer === "dims" && prim.t === "text" ? [prim.value] : [],
+    );
+    expect(labels).toEqual(["1.01", "1.01"]);
+    const warnings = over(src);
+    expect(warnings).toHaveLength(1);
+    const { output } = applyFixes(src, warnings[0]!.fixes!);
+    expect(compile(output).errors).toEqual([]);
+    expect(over(output)).toEqual([]);
+    expect(over(pair(620))).toEqual([]); // Touching is allowed.
+    expect(over(pair(619, 1.004))).toEqual([]); // A single "1" fits.
+  });
+
   it("fires when two parallel dims land in the same tier, and reports the LATER statement", () => {
     const src = shell(
       `  dim (0,-100)->(5000,-100) offset -400 text "5000"\n` + `  dim (0,-100)->(3000,-100) offset -400 text "3000"\n`,

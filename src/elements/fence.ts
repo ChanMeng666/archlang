@@ -45,12 +45,14 @@
  * `E_ROOF_CURVED` is the same decision for the same reason.
  */
 
+import { distanceBetween, pointAt, translated } from "../algebra/coordinates.js";
 import type { ExprPoint, FenceNode, FenceStyle, Point } from "../ast.js";
 import { FENCE_STYLES } from "../ast.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
 import type { SceneNode } from "../scene.js";
 import { weightWidth } from "../scene.js";
 import type { RFence } from "../ir.js";
+import { postIntervals } from "./glyph-lib.js";
 import { SITE_LAYER } from "./outdoor.js";
 import { POLYLINE_BODY } from "./wall.js";
 import { failExpected } from "../clause-order.js";
@@ -84,7 +86,7 @@ const MAX_POSTS = 60;
 
 /** The post divisions of one segment `len` mm long (`render` draws `n + 1` ticks). */
 function postCount(len: number, style: FenceStyle): number {
-  return Math.max(MIN_POSTS, Math.min(MAX_POSTS, Math.round(len / POST_PITCH[style])));
+  return postIntervals(len, POST_PITCH[style], MIN_POSTS, MAX_POSTS);
 }
 
 /** The segments a fence draws: consecutive points, plus the closing one of a closed ring. */
@@ -189,7 +191,7 @@ export const fence: ElementDef = {
   drawCost(resolved): number {
     const f = resolved as RFence;
     let n = 0;
-    for (const [a, b] of fenceSegments(f)) n += 3 + postCount(Math.hypot(b.x - a.x, b.y - a.y), f.style);
+    for (const [a, b] of fenceSegments(f)) n += 3 + postCount(distanceBetween(b, a), f.style);
     return n;
   },
 
@@ -207,7 +209,7 @@ export const fence: ElementDef = {
 
     // Zero-length segments draw nothing and do not break a corner: the two runs either side of
     // a doubled point still meet there.
-    const segs = fenceSegments(f).filter(([a, b]) => Math.hypot(b.x - a.x, b.y - a.y) > 0);
+    const segs = fenceSegments(f).filter(([a, b]) => distanceBetween(b, a) > 0);
     // A closed ring's first and last segments meet at its start point.
     const ring = f.closed && f.points.length > 2 && segs.length > 1;
 
@@ -224,8 +226,8 @@ export const fence: ElementDef = {
 
     // The left normal of each run — the tick axis.
     const normals = segs.map(([a, b]) => {
-      const len = Math.hypot(b.x - a.x, b.y - a.y);
-      return { x: -(b.y - a.y) / len, y: (b.x - a.x) / len };
+      const len = distanceBetween(b, a);
+      return pointAt(-(b.y - a.y) / len, (b.x - a.x) / len);
     });
     // Where the two runs meeting at a corner put their offset: the MITRE, `(n₁ + n₂) / (1 + n₁·n₂)`
     // per unit of depth — the point a panel's two offset lines meet at, and the half-length of
@@ -235,19 +237,19 @@ export const fence: ElementDef = {
       const p = normals[i]!;
       const q = normals[j]!;
       const k = 1 + p.x * q.x + p.y * q.y;
-      return k > MITRE_MIN ? { x: (p.x + q.x) / k, y: (p.y + q.y) / k } : null;
+      return k > MITRE_MIN ? pointAt((p.x + q.x) / k, (p.y + q.y) / k) : null;
     };
 
     for (let i = 0; i < segs.length; i++) {
       const [a, b] = segs[i]!;
-      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      const len = distanceBetween(b, a);
       const ux = (b.x - a.x) / len;
       const uy = (b.y - a.y) / len;
       const nx = normals[i]!.x;
       const ny = normals[i]!.y;
       const prev = i > 0 ? i - 1 : ring ? segs.length - 1 : -1;
       const next = i < segs.length - 1 ? i + 1 : ring ? 0 : -1;
-      const own = { x: nx, y: ny };
+      const own = pointAt(nx, ny);
       const atStart = (prev >= 0 ? mitre(prev, i) : null) ?? own;
       const atEnd = (next >= 0 ? mitre(i, next) : null) ?? own;
 
@@ -259,8 +261,8 @@ export const fence: ElementDef = {
         for (const s of [-1, 1]) {
           nodes.push(
             line(
-              { x: a.x + atStart.x * depth * s, y: a.y + atStart.y * depth * s },
-              { x: b.x + atEnd.x * depth * s, y: b.y + atEnd.y * depth * s },
+              pointAt(a.x + atStart.x * depth * s, a.y + atStart.y * depth * s),
+              pointAt(b.x + atEnd.x * depth * s, b.y + atEnd.y * depth * s),
               "extraThin",
             ),
           );
@@ -274,22 +276,16 @@ export const fence: ElementDef = {
       // than one from each run crossing in an X. The far end is the next run's start, so only
       // an open run's last segment draws its end tick here.
       const tick = (p: Point, d: Point): void => {
-        nodes.push(
-          line(
-            { x: p.x - d.x * depth, y: p.y - d.y * depth },
-            { x: p.x + d.x * depth, y: p.y + d.y * depth },
-            "extraThin",
-          ),
-        );
+        nodes.push(line(pointAt(p.x - d.x * depth, p.y - d.y * depth), translated(p, d, depth), "extraThin"));
       };
       const n = postCount(len, f.style);
       for (let k = 0; k < n; k++) {
         const t = (len * k) / n;
-        tick({ x: a.x + ux * t, y: a.y + uy * t }, k === 0 ? atStart : own);
+        tick(pointAt(a.x + ux * t, a.y + uy * t), k === 0 ? atStart : own);
       }
       // (`len · n / n`, not `b`: the same arithmetic as every other post, so a straight run's
       // last tick lands on exactly the bytes it always has.)
-      if (next < 0) tick({ x: a.x + ux * ((len * n) / n), y: a.y + uy * ((len * n) / n) }, own);
+      if (next < 0) tick(pointAt(a.x + ux * ((len * n) / n), a.y + uy * ((len * n) / n)), own);
     }
     return nodes;
   },

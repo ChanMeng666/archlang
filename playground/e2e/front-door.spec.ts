@@ -115,7 +115,7 @@ test.describe("front door", () => {
       expect(controls.length, `header controls at ${width}px: ${controls.join(", ")}`).toBeLessThanOrEqual(5);
       // Exactly the gallery, Source, Share, ⋯ and Make your own (PG-D6); Checks is the stage's
       // (PG-D3). The gallery is the one plan-choosing control (PG-D2): no <select> in the header.
-      expect(controls).toEqual(["planPicker", "sourceToggle", "Share ▾", "⋯", "makeOwn"]);
+      expect(controls).toEqual(["planPicker", "sourceToggle", "Share & export ▾", "⋯", "makeOwn"]);
       await expect(page.locator("header select:visible")).toHaveCount(0);
       await expect(page.locator("#share > summary")).toBeVisible();
       await expect(page.locator("#more > summary")).toHaveAccessibleName("More");
@@ -262,7 +262,7 @@ test.describe("the header's menus (card PG5b)", () => {
   test("are named by their words, not their glyphs", async ({ page }) => {
     await page.goto("/");
     await waitForPlan(page);
-    await expect(page.locator("#share > summary")).toHaveAccessibleName("Share");
+    await expect(page.locator("#share > summary")).toHaveAccessibleName("Share & export");
     await expect(page.locator("#more > summary")).toHaveAccessibleName("More");
     await expect(page.locator("#gallery > summary")).toHaveAccessibleName(/^Plan: \S/);
     await expect(page.locator("#gallery > summary")).not.toHaveAccessibleName(/[▦▾]/);
@@ -337,10 +337,8 @@ test.describe("the header's menus (card PG5b)", () => {
     for (const id of MENUS) {
       await page.locator(`${id} > summary`).click();
       expect(await isOpen(page, id)).toBe(true);
-      // On a plain visit Share's and ⋯'s buttons stay `disabled` until the first use's render
-      // lands (main.ts `start`; opening a menu is that use), so count the stops once they are on.
-      // Counted earlier, the count was 1 (the summary) and two Tabs left the focus inside. That
-      // render is given as long as `waitForPlan` gives one (fixtures.ts, `data-rendering`).
+      // Only PNG accepts an early press. Count all the stops once the first use's render
+      // lands (main.ts `start`; opening a menu is that use), allowing as long as `waitForPlan`.
       await expect(page.locator(`${id} button[disabled]`)).toHaveCount(0, { timeout: 30_000 });
       // Tab past the last focusable control inside: out of the menu.
       const stops = await page

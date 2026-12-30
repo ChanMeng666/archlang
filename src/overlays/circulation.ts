@@ -109,14 +109,16 @@ export function circulationOverlayNodes(
   const pathPaint: Paint = { stroke: theme.annotation, width: w, dash: [w * 8, w * 5], linecap: "square" };
   const routePaint: Paint = { stroke: theme.annotationMuted, width: w, dash: [w * 3, w * 3], linecap: "square" };
 
-  const polyline = (path: Point[], paint: Paint): void => {
+  // Keep both custom dash pitches for SVG and PDF. DXF uses the nearest
+  // declared pattern, with the shorter HIDDEN dashes for functional routes.
+  const polyline = (path: Point[], paint: Paint, cadLineType: "dashed" | "hidden"): void => {
     for (let i = 0; i + 1 < path.length; i++) {
-      nodes.push({ layer: "annotations", prim: { t: "line", a: path[i]!, b: path[i + 1]! }, paint });
+      nodes.push({ layer: "annotations", prim: { t: "line", a: path[i]!, b: path[i + 1]! }, paint, cadLineType });
     }
   };
 
   for (const r of overlay.rooms) {
-    polyline(r.path, pathPaint);
+    polyline(r.path, pathPaint, "dashed");
     if (!r.pinch) continue;
     const rad = sizes.dimFont * 0.55;
     const { x, y } = r.pinch.at;
@@ -147,7 +149,7 @@ export function circulationOverlayNodes(
       paint: { fill: theme.annotation },
     });
   }
-  for (const rt of overlay.routes) polyline(rt.path, routePaint);
+  for (const rt of overlay.routes) polyline(rt.path, routePaint, "hidden");
 
   return nodes;
 }

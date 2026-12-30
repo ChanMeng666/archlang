@@ -7,7 +7,7 @@
  *   rooms of `between A and B`; the room of `on <room>.<edge>`, `against <room>.<edge>` and
  *   `segment containing <room>.<edge>`; a `facing` target; the room of `in <room> anchor|
  *   centered`, and of `in <room>` on an `against wall` piece with no `side` (the side is
- *   inferred from it); `swing into <room>`; a pairwise wall's rooms; `dim radius|diameter`'s
+ *   inferred from it); `swing into <room>`; a pairwise wall's rooms; a measured corner's supporting wall; `dim radius|diameter`'s
  *   element; every room whose datum (`r.top|bottom|left|right|cx|cy`, or a compass alias) one
  *   of its expressions or `from <room>.<edge>` reads; and every AUTHORED host or backing wall
  *   (an opening's host, an `against wall` piece's wall, the walls a `roof overhang` follows).
@@ -95,7 +95,7 @@ import type {
   RWallsFromRooms,
 } from "../ir.js";
 import { BUILTIN_REGISTRY, type ElementDef, pluginDefOf } from "../registry.js";
-import { isPluginElement } from "../ir/side-tables.js";
+import { isPluginElement, wallFaceSupports } from "../ir/side-tables.js";
 import { clearInputOf } from "../room-clear.js";
 import { type ContactFact, contactIndex } from "./contacts.js";
 import type { KeepFact } from "./keep-facts.js";
@@ -529,6 +529,25 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
           continue;
         }
         params = r.names;
+        // A corner reads the other support's thickness, never its finished axis.
+        const supports = e.kind === "wall" && wallFaceSupports.get(e as RWall);
+        if (supports) {
+          let listed = true;
+          for (const support of supports) {
+            const node = index.statement(support.span, support._file);
+            const width = namesOfWidth(node?.kind === "wall" ? node.thickness : undefined);
+            if (!fits(support.id.length + 3 + width.steps)) {
+              listed = false;
+              break;
+            }
+            on.add(support.id);
+            params = [...params, ...width.names];
+          }
+          if (!listed) {
+            unlisted();
+            continue;
+          }
+        }
         const walled = e.kind === "room" ? clearReads(e as RRoom) : undefined;
         if (walled) {
           if (!fits(walled.steps)) {

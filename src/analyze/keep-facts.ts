@@ -27,7 +27,7 @@
  *   leading cross-axis edge (default or `align top|left`); a trailing one (`align bottom|right`),
  *   and the placement edge of `left-of`/`above`, only when the room's own size on that axis is
  *   a literal too (the room's corner is snapped before its size is added); and a straight wall
- *   segment whose two points both write the same edge datum plus the same literal on the line's
+ *   centreline whose two points both write the same edge datum plus the same literal on the line's
  *   coordinate (`(a.right, 0) (a.right, 5000)`). Every literal in it must be a multiple of the
  *   plan's `grid` (an integer when there is none) and on the 0.001 mm lattice, the datum an edge,
  *   never a centre, and the room or wall written with `id=` (an assigned id names nothing a
@@ -311,7 +311,9 @@ function implicationsOf(st: Storey, grid: number): Equation[] {
       if (word === "top" || word === "left") push(node(s.id, word), node(ref, word), 0, label);
       else if (word === "bottom" && h !== undefined) push(node(s.id, "bottom"), node(ref, "bottom"), 0, label);
       else if (word === "right" && w !== undefined) push(node(s.id, "right"), node(ref, "right"), 0, label);
-    } else if (s.kind === "wall" && s.points.length >= 2 && !s.relation) {
+    } else if (s.kind === "wall" && s.points.length >= 2 && !s.relation && !s.face) {
+      // A measured edge does not prove a constant axis offset: thickness and traversal
+      // direction can both vary with bindings. The keep itself reads the resolved axis.
       const rw = walls.get(s.id);
       // The resolved wall must have the points as written (so segment k is points k, k+1).
       if (!rw || rw.points.length !== s.points.length) continue;

@@ -249,6 +249,46 @@ describe("one fixture per outdoor kind and per fence style", () => {
       for (const q of p.poly.outer) expect(q.every(Number.isInteger)).toBe(true);
   });
 
+  const site = (body: string) => `plan "P" {
+    wall exterior thickness 200 { (0,2000) (4000,2000) (4000,5000) (0,5000) close }
+    room id=r at (0,2000) size 4000x3000
+    ${body}
+  }`;
+
+  it("matches the plan ticks when a diagonal fence rounds to 900 mm", () => {
+    const src = site("fence { (0,0) (899.9,13.4) }");
+    const ticks = compile(src).scene!.nodes.filter(
+      (n) => n.layerName === "L-SITE" && n.prim.t === "line" && n.lineWeight === "extraThin",
+    );
+    expect(ticks).toHaveLength(3);
+    const fence = built(src).scene.levels[0]!.fences[0]!;
+    expect(fencePosts(fence)).toHaveLength(ticks.length);
+  });
+
+  it("matches the plan ticks when a balcony rail rounds to 3000 mm", () => {
+    const src = site("outdoor balcony at (0,800) size 2999.9998x1200 rail top");
+    const ticks = compile(src).scene!.nodes.filter(
+      (n) => n.layerName === "A-FLOR-BALC" && n.prim.t === "line" && n.prim.a.x === n.prim.b.x,
+    );
+    expect(ticks).toHaveLength(4);
+    // The adapter already rounds rectangular corners. Exercise the count directly
+    // with the pre-rounding length too, so the adapter cannot mask a lost post.
+    const w = 2999.9998 * 1000;
+    const raw: Polygon = {
+      outer: [
+        [0, 0],
+        [w, 0],
+        [w, 1200000],
+        [0, 1200000],
+      ],
+    };
+    const balcony = built(src).scene.levels[0]!.outdoor[0]!;
+    for (const poly of [balcony.polygon, raw]) {
+      const posts = balconyRailPieces(poly, ["top"]).filter((p) => p.z[0] === 0 && p.z[1] === BALCONY_RAIL_HEIGHT_MM);
+      expect(posts).toHaveLength(ticks.length);
+    }
+  });
+
   it("stands a post on every tick the core draws, across the corpus and the fixtures", () => {
     const plans = [
       ...EXAMPLES_LIST.filter(([, s]) => /^\s*fence\b/m.test(s)),

@@ -70,10 +70,7 @@ export const wall: ElementDef = {
         } else break;
       }
     }
-    // `height <expr>` — how tall the wall stands (the vertical datum layer). It is
-    // the LAST head clause, immediately before the body, so the wall line reads
-    // thickness → material → height → points, and it draws nothing at all: a floor plan is
-    // a horizontal cut. Absent, the wall inherits its storey's height.
+    // A wall without a height clause inherits its storey's height.
     mark.read();
     let height: ReturnType<ParseCtx["parseExpr"]> | undefined;
     let heightSpan: Span | undefined;
@@ -83,14 +80,54 @@ export const wall: ElementDef = {
       heightSpan = { start: hk.start, end: ctx.peek(-1).end };
     }
     mark.read();
-    // `status existing|demolish|new` (preview-and-remodel B3a), after `height` and before the
-    // body: a fact about the wall; `toScene` draws a `demolish` wall dashed (B3b).
-    const status = parseWallStatus(ctx);
-    mark.read();
-    // `retaining left|right` (BW15.4), after `status`: an annotation of where earth lies.
-    const retaining = parseRetaining(ctx);
-    mark.read();
+    // Only these two annotations can trade places. The earlier material and
+    // height clauses keep their order, and the body cannot begin with either word.
+    let status: WallStatus | undefined;
+    let retaining: ReturnType<typeof parseRetaining>;
+    let statusSpan: Span | undefined;
+    let retainingSpan: Span | undefined;
+    while (ctx.isKeyword("status") || ctx.isKeyword("retaining")) {
+      const { start } = ctx.peek();
+      if (ctx.isKeyword("status")) {
+        const value = parseWallStatus(ctx);
+        const span = ctx.spanFrom(start);
+        if (statusSpan) duplicateWallClause(ctx, "status", span, statusSpan);
+        else {
+          status = value;
+          statusSpan = span;
+        }
+      } else {
+        const value = parseRetaining(ctx);
+        const span = ctx.spanFrom(start);
+        if (retainingSpan) duplicateWallClause(ctx, "retaining", span, retainingSpan);
+        else {
+          retaining = value;
+          retainingSpan = span;
+        }
+      }
+      mark.read();
+    }
     const loadBearing = mark.written();
+    let face: WallNode["face"];
+    const invalidFace = (): never => {
+      const message =
+        "Write `face left` or `face right` once, just before two points on one horizontal or vertical run";
+      return ctx.failCode ? ctx.failCode("E_WALL_FACE", message) : ctx.fail(message);
+    };
+    const word = ctx.peek();
+    if (
+      word.type === "ident" &&
+      word.value === "face" &&
+      ctx.peek(-1).line === word.line &&
+      ctx.peek(1).line === word.line &&
+      ctx.peek(1).type !== "equals" &&
+      ctx.peek(1).type !== "lparen"
+    ) {
+      ctx.next();
+      if (!ctx.isKeyword("left") && !ctx.isKeyword("right")) invalidFace();
+      face = { side: ctx.next().value as RetainingSide, span: ctx.spanFrom(word.start) };
+      if (!ctx.isType("lcurly")) invalidFace();
+    }
     // The pairwise forms (ADR 0028 §4) stand where the point list would: the wall's points
     // are derived from the rooms at resolve.
     if (ctx.isKeyword("between") || ctx.isKeyword("around")) {
@@ -132,6 +169,7 @@ export const wall: ElementDef = {
     const arcs: Array<WallArcNode | undefined> = [];
     let closed = false;
     while (!ctx.isType("rcurly") && !ctx.isType("eof")) {
+      if (face && (points.length === 2 || !ctx.isType("lparen"))) invalidFace();
       if (ctx.isKeyword("close")) {
         ctx.next();
         closed = true;
@@ -147,7 +185,10 @@ export const wall: ElementDef = {
         continue;
       }
       if (ctx.isType("lparen")) {
-        points.push(ctx.parsePoint());
+        const start = ctx.peek().start;
+        const point = ctx.parsePoint();
+        recordWordSpan(point, ctx.spanFrom(start));
+        points.push(point);
         continue;
       }
       failExpected(
@@ -156,6 +197,7 @@ export const wall: ElementDef = {
         POLYLINE_BODY,
       );
     }
+    if (face && points.length !== 2) invalidFace();
     ctx.eat("rcurly");
     if (points.length < 2) ctx.fail("A wall needs at least two points", kw);
     return {
@@ -172,6 +214,7 @@ export const wall: ElementDef = {
       ...(status !== undefined ? { status } : {}),
       ...(loadBearing ? { loadBearing } : {}),
       ...(retaining !== undefined ? { retaining } : {}),
+      ...(face ? { face } : {}),
       points,
       ...(arcs.some((a) => a !== undefined) ? { arcs } : {}),
       closed,
@@ -549,7 +592,9 @@ function parseRetaining(ctx: ParseCtx): { side: RetainingSide; span: Span } | un
     return { side: t.value as RetainingSide, span: { start: kw.start, end: t.end } };
   }
   const wrong =
-    t.type === "ident" && t.line === kw.line && t.value !== "between" && t.value !== "around" ? ctx.next() : undefined;
+    t.type === "ident" && t.line === kw.line && !["between", "around", "status", LOAD_BEARING].includes(t.value)
+      ? ctx.next()
+      : undefined;
   ctx.diag({
     severity: "error",
     code: "E_RETAINING_SIDE",
@@ -557,6 +602,17 @@ function parseRetaining(ctx: ParseCtx): { side: RetainingSide; span: Span } | un
     span: { start: kw.start, end: (wrong ?? kw).end },
   });
   return undefined;
+}
+
+function duplicateWallClause(ctx: ParseCtx, word: string, span: Span, first: Span): void {
+  ctx.diag({
+    severity: "error",
+    code: "E_DUP_CLAUSE",
+    message: `\`${word}\` is written twice on this wall`,
+    span,
+    relatedSpans: [{ span: first, message: "first written here" }],
+    hints: ["delete one of the two"],
+  });
 }
 
 /**
@@ -573,15 +629,7 @@ function loadBearingReader(ctx: ParseCtx): { read(): void; written(): true | und
         const t = ctx.next();
         const span = { start: t.start, end: t.end };
         if (!first) first = span;
-        else
-          ctx.diag({
-            severity: "error",
-            code: "E_DUP_CLAUSE",
-            message: `\`${LOAD_BEARING}\` is written twice on this wall`,
-            span,
-            relatedSpans: [{ span: first, message: "first written here" }],
-            hints: ["delete one of the two"],
-          });
+        else duplicateWallClause(ctx, LOAD_BEARING, span, first);
       }
     },
     written: () => (first ? true : undefined),

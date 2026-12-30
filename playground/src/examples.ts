@@ -20,7 +20,6 @@ import studio from "../../examples/studio.arch?raw";
 import twoBed from "../../examples/two-bed.arch?raw";
 import attached from "../../examples/attached.arch?raw";
 import bungalow from "../../examples/bungalow.arch?raw";
-import courtyardHouse from "../../examples/courtyard-house.arch?raw";
 import courtyardFamily from "../../examples/courtyard-family.arch?raw";
 import townhouse from "../../examples/townhouse.arch?raw";
 import twoStorey from "../../examples/two-storey.arch?raw";
@@ -28,7 +27,6 @@ import furnishedFlat from "../../examples/furnished-flat.arch?raw";
 import sheetNotes from "../../examples/sheet-notes.arch?raw";
 import remodel from "../../examples/remodel.arch?raw";
 import turningStair from "../../examples/turning-stair.arch?raw";
-import gardenHouse from "../../examples/garden-house.arch?raw";
 import museum from "../../examples/museum.arch?raw";
 import transitHall from "../../examples/transit-hall.arch?raw";
 import clinic from "../../examples/clinic.arch?raw";
@@ -44,14 +42,21 @@ import knobFlat from "../../examples/knob-flat.arch?raw";
 import accessible from "../../examples/accessible.arch?raw";
 import themed from "../../examples/themed.arch?raw";
 import materials from "../../examples/materials.arch?raw";
-import { LARGE_EXAMPLES } from "./large-examples.js";
+import { LARGE_EXAMPLES, LARGE_HOMES } from "./large-examples.js";
+import { builtInNameFor, lfSource, sourceDigest } from "./source-digest.js";
 
 // ───────────────────────────────────────────────────────────────────────────────
 // THE SOURCE TABLE. One literal, uniformly-shaped row per preset:
 //
-//   ["<examples/ basename>", "<menu label>", "<group>", "<one-line blurb>"]
+//   [
+//     "<examples/ basename>", "<menu label>", "<group>",
+//     // Blurb: <one sentence for the static page>
+//   ]
 //
-// It is declared in this shape — literal, top-level, one quoted string per column —
+// Only those three strings are read by the browser. The static build reads
+// the blurb from the row's comment so the first visit downloads no page prose.
+//
+// It is declared in this shape — literal, top-level, three strings and a blurb —
 // because `playground/scripts/gen-static.mjs` PARSES it with a plain regex from
 // Node, with no TypeScript loader, to build the static per-example pages and the
 // sitemap; `test/playground-examples-rows.test.ts` parses it the same way and welds
@@ -77,306 +82,306 @@ const EXAMPLE_ROWS = [
     "riverside-house",
     "Riverside House (2 levels)",
     "Showcase",
-    "A two-storey family house on a riverside lot with a double-height living room, a turning stair with winders and a pool terrace.",
+    // Blurb: A two-storey family house on a riverside lot with a double-height living room, a turning stair with winders and a pool terrace.
   ],
   [
     "first-room",
     "First Room",
     "Start here",
-    "Your first plan: one furnished bedroom whose walls are derived from the room, short enough to read top to bottom.",
+    // Blurb: Your first plan: one furnished bedroom whose walls are derived from the room, short enough to read top to bottom.
   ],
   [
     "laneway-house",
     "Laneway House",
     "Start here",
-    "A 49 m² one-bedroom cottage where nothing is positioned by hand: every opening and fixture resolves against a wall or a room.",
+    // Blurb: A 49 m² one-bedroom cottage where nothing is positioned by hand: every opening and fixture resolves against a wall or a room.
   ],
   [
     "one-room",
     "One room",
     "Start here",
-    "The smallest complete plan: one room, one door, one window and a dimension chain.",
+    // Blurb: The smallest complete plan: one room, one door, one window and a dimension chain.
   ],
   [
     "garden-loft",
     "Garden Loft",
     "Start here",
-    "A 35 m² loft: three rooms, a kitchen run with a wall behind it, a bath with real fixtures, and a door into every one of them.",
+    // Blurb: A 35 m² loft: three rooms, a kitchen run with a wall behind it, a bath with real fixtures, and a door into every one of them.
   ],
   [
     "tiny-house",
     "Tiny House",
     "Start here",
-    "A 7.2 x 3.0 m micro-home that argues over millimetres: barn and bifold doors, and the clearances they need.",
+    // Blurb: A 7.2 x 3.0 m micro-home that argues over millimetres: barn and bifold doors, and the clearances they need.
   ],
   [
     "studio",
     "Studio (1BR)",
     "Start here",
-    "The canonical example: a compact studio flat. Default lint reports only that its scale has no paper; the bath opens off the hall, not through the bedroom.",
+    // Blurb: The canonical example: a compact studio flat. Default lint reports only that its scale has no paper; the bath opens off the hall, not through the bedroom.
   ],
   [
     "hillside-villa",
     "Hillside Villa",
     "Showpiece",
-    "A two-storey villa with an attached garage on one A1 sheet — the whole language in a single plan.",
+    // Blurb: A two-storey villa with an attached garage on one A1 sheet — the whole language in a single plan.
   ],
   [
     "city-apartment",
     "City Apartment",
     "Homes",
-    "A one-bedroom city flat whose open living-kitchen and bedroom take the sunny side and open onto a long balcony.",
+    // Blurb: A one-bedroom city flat whose open living-kitchen and bedroom take the sunny side and open onto a long balcony.
   ],
   [
     "garden-cottage",
     "Garden Cottage",
     "Homes",
-    "A country cottage on a deep lot where the garden is the subject: a greenhouse, raised beds, a gazebo and an orchard.",
+    // Blurb: A country cottage on a deep lot where the garden is the subject: a greenhouse, raised beds, a gazebo and an orchard.
   ],
   [
     "garden-courtyard",
     "Garden Courtyard House",
     "Homes",
-    "A family house wrapped round a garden courtyard that is open ground rather than a room, with a home office and a care room.",
+    // Blurb: A family house wrapped round a garden courtyard that is open ground rather than a room, with a home office and a care room.
   ],
   [
     "courtyard-home",
     "Courtyard Home",
     "Homes",
-    "A single-storey family house wrapped round a paved courtyard with a rill pool, its rooms arranged by aspect from the street to the garden.",
+    // Blurb: A single-storey family house wrapped round a paved courtyard with a rill pool, its rooms arranged by aspect from the street to the garden.
   ],
   [
     "renovation",
     "Flat Renovation (status)",
     "Homes",
-    "A 1960s two-bedroom flat drawn for its works: the walls that come out dashed, the new walls in brick, the rooms as they will be.",
+    // Blurb: A 1960s two-bedroom flat drawn for its works: the walls that come out dashed, the new walls in brick, the rooms as they will be.
   ],
   [
     "two-bed",
     "Two-bed flat",
     "Homes",
-    "A two-bedroom apartment with every room off a central corridor, its walls derived from the rooms — the plainest complete dwelling in the set.",
+    // Blurb: A two-bedroom apartment with every room off a central corridor, its walls derived from the rooms — the plainest complete dwelling in the set.
   ],
   [
     "attached",
     "Attached (strip)",
     "Homes",
-    "A one-bedroom flat with no hand-computed coordinates: a strip of rooms, openings pinned along walls, furniture placed in rooms.",
+    // Blurb: A one-bedroom flat with no hand-computed coordinates: a strip of rooms, openings pinned along walls, furniture placed in rooms.
   ],
   [
     "bungalow",
     "Bungalow (site + doors)",
     "Homes",
-    "A single-storey bungalow whose whole layout follows one stated fact: the street is south and the garden north.",
+    // Blurb: A single-storey bungalow whose whole layout follows one stated fact: the street is south and the garden north.
   ],
   [
     "courtyard-house",
     "Courtyard House",
     "Homes",
-    "A 16.3 x 11.8 m house whose rooms ring an open courtyard — which is a hole in the building, not a room.",
+    // Blurb: A 16.3 x 11.8 m house whose rooms ring an open courtyard — which is a hole in the building, not a room.
   ],
   [
     "courtyard-family",
     "Courtyard Family House",
     "Homes",
-    "A family house round an open courtyard, furnished with pieces no other example draws: bunk beds and a crib, a hot tub and a fire pit.",
+    // Blurb: A family house round an open courtyard, furnished with pieces no other example draws: bunk beds and a crib, a hot tub and a fire pit.
   ],
   [
     "townhouse",
     "Townhouse (3 levels)",
     "Homes",
-    "A 5.5 x 11 m three-storey terrace house: one level block per storey, and one drawing per storey.",
+    // Blurb: A 5.5 x 11 m three-storey terrace house: one level block per storey, and one drawing per storey.
   ],
   [
     "two-storey",
     "Two-storey (2 levels)",
     "Homes",
-    "A compact two-storey house whose stair carries the same id on both floors, which is what declares one shaft.",
+    // Blurb: A compact two-storey house whose stair carries the same id on both floors, which is what declares one shaft.
   ],
   [
     "turning-stair",
     "Turning Stair",
     "Homes",
-    "A small house with a quarter-turn stair: one stair of flights and a landing, the same block on both floors.",
+    // Blurb: A small house with a quarter-turn stair: one stair of flights and a landing, the same block on both floors.
   ],
   [
     "furnished-flat",
     "Furnished Flat",
     "Homes",
-    "A two-bedroom flat furnished from the symbol catalogue: thirty-eight drawn fixture kinds across five domains.",
+    // Blurb: A two-bedroom flat furnished from the symbol catalogue: thirty-eight drawn fixture kinds across five domains.
   ],
   [
     "sheet-notes",
     "Issued Sheet (tags + notes)",
     "Homes",
-    "A small flat issued on A3 with a drawing number, general notes and a tag on every door and window, keyed to a schedule.",
+    // Blurb: A small flat issued on A3 with a drawing number, general notes and a tag on every door and window, keyed to a schedule.
   ],
   [
     "remodel",
     "Apartment Remodel",
     "Homes",
-    "A flat drawn for its works: two demolished partitions dashed, one new wall, and rooms measured as they will be.",
+    // Blurb: A flat drawn for its works: two demolished partitions dashed, one new wall, and rooms measured as they will be.
   ],
   [
     "garden-house",
     "Garden House (site plan)",
     "Homes",
-    "A family house on a 22 x 22 m lot drawn as a site plan: the lot line, nine ground materials, fences and a garden.",
+    // Blurb: A family house on a 22 x 22 m lot drawn as a site plan: the lot line, nine ground materials, fences and a garden.
   ],
   [
     "studio-office",
     "Studio Office",
     "Public buildings",
-    "An architecture practice of about 300 m² on a column grid: reception, meeting room, model shop and an open studio on the south light.",
+    // Blurb: An architecture practice of about 300 m² on a column grid: reception, meeting room, model shop and an open studio on the south light.
   ],
   [
     "cafe-bakery",
     "Corner Café & Bakery",
     "Public buildings",
-    "A street-corner café with an artisan bakery on show behind the service bar, a pavement terrace and a delivery yard.",
+    // Blurb: A street-corner café with an artisan bakery on show behind the service bar, a pavement terrace and a delivery yard.
   ],
   [
     "health-centre",
     "Health Centre",
     "Public buildings",
-    "A community health centre on one wide corridor: reception and waiting at the public end and eight identical consulting rooms.",
+    // Blurb: A community health centre on one wide corridor: reception and waiting at the public end and eight identical consulting rooms.
   ],
   [
     "library-pavilion",
     "Library Pavilion (2 levels)",
     "Public buildings",
-    "A two-storey corner library round a double-height circular reading room ringed by eight columns that carry the gallery above.",
+    // Blurb: A two-storey corner library round a double-height circular reading room ringed by eight columns that carry the gallery above.
   ],
   [
     "ferry-terminal",
     "Ferry Terminal (2 levels)",
     "Public buildings",
-    "A two-storey ferry terminal: escalators rise through the concourse to a departures hall that opens onto a timber deck over a paved quayside loggia.",
+    // Blurb: A two-storey ferry terminal: escalators rise through the concourse to a departures hall that opens onto a timber deck over a paved quayside loggia.
   ],
   [
     "museum",
     "Museum (A1 sheet)",
     "Public buildings",
-    "A 100 x 60 m museum issued on a real A1 sheet at 1:200, because at that size a web-scaled drawing stops working.",
+    // Blurb: A 100 x 60 m museum issued on a real A1 sheet at 1:200, because at that size a web-scaled drawing stops working.
   ],
   [
     "aquarium",
     "Aquarium (curves)",
     "Public buildings",
-    "A public aquarium built around a cylindrical tank — the curved-geometry example: arc walls and a circular room.",
+    // Blurb: A public aquarium built around a cylindrical tank — the curved-geometry example: arc walls and a circular room.
   ],
   [
     "library",
     "Library (legend)",
     "Public buildings",
-    "A public library around a circular reading room, issued on a sheet with a room schedule and a legend.",
+    // Blurb: A public library around a circular reading room, issued on a sheet with a room schedule and a legend.
   ],
   [
     "transit-hall",
     "Transit Hall",
     "Public buildings",
-    "A 90 x 40 m metro concourse split by its gate line: one 300 mm partition with nine openings punched by a loop.",
+    // Blurb: A 90 x 40 m metro concourse split by its gate line: one 300 mm partition with nine openings punched by a loop.
   ],
   [
     "clinic",
     "Clinic (place ×6)",
     "Public buildings",
-    "An outpatient wing whose six consulting rooms are one component placed six times, rather than six copies.",
+    // Blurb: An outpatient wing whose six consulting rooms are one component placed six times, rather than six copies.
   ],
   [
     "practice-office",
     "Practice Office (workplace)",
     "Public buildings",
-    "A 225 m² office on a spine corridor: open workspace, meeting rooms, break room and an accessible WC, issued with tagged openings.",
+    // Blurb: A 225 m² office on a spine corridor: open workspace, meeting rooms, break room and an accessible WC, issued with tagged openings.
   ],
   [
     "corner-cafe",
     "Corner Cafe (front and back)",
     "Public buildings",
-    "A 15 x 10 m cafe split into front and back of house: a dining room for eighteen, a servery, a kitchen and a store.",
+    // Blurb: A 15 x 10 m cafe split into front and back of house: a dining room for eighteen, a servery, a kitchen and a store.
   ],
   [
     "classroom-block",
     "Classroom Block (school)",
     "Public buildings",
-    "A single-storey school block: three 60 m² classrooms on a 2 m corridor, with lobby, staff prep, pupil WCs and an accessible WC.",
+    // Blurb: A single-storey school block: three 60 m² classrooms on a 2 m corridor, with lobby, staff prep, pupil WCs and an accessible WC.
   ],
   [
     "gallery-l",
     "Gallery L (polygons)",
     "Geometry & experiments",
-    "A floor whose spaces are not rectangles: an L-shaped gallery whose area is its exact ring area, not its box.",
+    // Blurb: A floor whose spaces are not rectangles: an L-shaped gallery whose area is its exact ring area, not its box.
   ],
   [
     "hexagon-pavilion",
     "Hexagon Pavilion",
     "Geometry & experiments",
-    "A hexagonal pavilion: six trapezoidal galleries ringing a circular rotunda, with nothing rectangular anywhere.",
+    // Blurb: A hexagonal pavilion: six trapezoidal galleries ringing a circular rotunda, with nothing rectangular anywhere.
   ],
   [
     "terrace-row",
     "Terrace Row (mirror)",
     "Geometry & experiments",
-    "A row of four terrace dwellings generated from one component, placed four times and mirrored in pairs.",
+    // Blurb: A row of four terrace dwellings generated from one component, placed four times and mirrored in pairs.
   ],
   [
     "kit-of-parts",
     "Kit of Parts (components)",
     "Scripting & composition",
-    "A three-bedroom flat assembled from a library of parts: bathrooms, a kitchen and furniture sets written once as components.",
+    // Blurb: A three-bedroom flat assembled from a library of parts: bathrooms, a kitchen and furniture sets written once as components.
   ],
   [
     "row-houses",
     "Row Houses (knobs)",
     "Scripting & composition",
-    "A terrace of two-storey houses written once and placed along the street: change one of three numbers and every house follows.",
+    // Blurb: A terrace of two-storey houses written once and placed along the street: change one of three numbers and every house follows.
   ],
   [
     "relational",
     "Relational (right-of)",
     "Scripting & composition",
-    "Rooms positioned relative to one another with right-of, below and align; the walls and doors are derived from the rooms, so they reflow with them.",
+    // Blurb: Rooms positioned relative to one another with right-of, below and align; the walls and doors are derived from the rooms, so they reflow with them.
   ],
   [
     "parametric",
     "Parametric (for loop)",
     "Scripting & composition",
-    "A row of studio units generated by a for loop over a range: change one constant and the whole row regenerates.",
+    // Blurb: A row of studio units generated by a for loop over a range: change one constant and the whole row regenerates.
   ],
   [
     "knob-flat",
     "Resizable Flat (knobs)",
     "Scripting & composition",
-    "A one-bedroom flat sized by three numbers at its top: change one and the walls, doors, fixtures and dimensions follow.",
+    // Blurb: A one-bedroom flat sized by three numbers at its top: change one and the walls, doors, fixtures and dimensions follow.
   ],
   [
     "accessible",
     "Accessible (accTitle)",
     "Scripting & composition",
-    "A two-room plan carrying accTitle and accDescr, the keywords that supply the accessible SVG title and description.",
+    // Blurb: A two-room plan carrying accTitle and accDescr, the keywords that supply the accessible SVG title and description.
   ],
   [
     "drafting-sheets",
     "Drafting Sheets (A3 sheet)",
     "Style",
-    "A three-bedroom bungalow issued as a full A3 sheet with its title block, notes and schedules: the plan the theme variants restyle.",
+    // Blurb: A three-bedroom bungalow issued as a full A3 sheet with its title block, notes and schedules: the plan the theme variants restyle.
   ],
   [
     "themed",
     "Themed (brick)",
     "Style",
-    "A two-room plan with a brick exterior and a blueprint render theme, showing how a theme restyles the drawing.",
+    // Blurb: A two-room plan with a brick exterior and a blueprint render theme, showing how a theme restyles the drawing.
   ],
   [
     "materials",
     "Materials (hatches)",
     "Style",
-    "A maker-space whose four walls each carry a different material: the hatch inside a wall is the specification.",
+    // Blurb: A maker-space whose four walls each carry a different material: the hatch inside a wall is the specification.
   ],
 ] as const;
 
 /**
- * The showcase sources and two large top-level plans, each a chunk of its own that the
+ * The showcase sources and large top-level plans, each a chunk of its own that the
  * first pick of its plan loads ({@link exampleSource}), never this module: the example sources
  * ride the first use's path (actions.ts imports this module), whose budget
  * (`e2e/startup-chunks.baseline.json`, firstUsePathBudget) has room for none of them, and a
@@ -395,7 +400,7 @@ const SHOWCASE_FILES = import.meta.glob<string>(
 );
 
 /** Basename -> its source loader: the plan's own file, as the static pages publish it (gen-static.mjs). */
-const LAZY_SOURCES: Record<string, () => Promise<string>> = {
+const LAZY_SOURCES: Partial<Record<string, () => Promise<string>>> = {
   ...LARGE_EXAMPLES,
   ...Object.fromEntries(
     Object.entries(SHOWCASE_FILES).map(([path, load]) => [
@@ -430,7 +435,6 @@ const SOURCES: Record<string, string> = {
   "two-bed": twoBed,
   attached,
   bungalow,
-  "courtyard-house": courtyardHouse,
   "courtyard-family": courtyardFamily,
   townhouse,
   "two-storey": twoStorey,
@@ -438,7 +442,6 @@ const SOURCES: Record<string, string> = {
   "sheet-notes": sheetNotes,
   remodel,
   "turning-stair": turningStair,
-  "garden-house": gardenHouse,
   museum,
   "transit-hall": transitHall,
   clinic,
@@ -491,40 +494,64 @@ export const EXAMPLES: Record<string, string> = Object.fromEntries(
   EXAMPLE_GROUPS.flatMap((g) => g.items.filter((i) => SOURCES[i.name] !== undefined).map((i) => [i.label, i.source])),
 );
 
-/** On the dev server or without Web Crypto, compare a link or draft to the
- * two deferred top-level sources directly, as when both were bundled. */
-export async function matchLargeExample(src: string): Promise<string | undefined> {
-  await Promise.allSettled(
-    Object.keys(LARGE_EXAMPLES).map(async (name) => {
-      const label = exampleLabelForName(name);
-      if (label) await exampleSource(label);
-    }),
-  );
-  return exampleLabelFor(src);
+/** Cache successful downloads only. A later pick can retry a failed load. */
+async function loadExample(name: string): Promise<string | undefined> {
+  const load = LAZY_SOURCES[name];
+  if (!load) return undefined;
+  LOADED[name] ??= await load();
+  return LOADED[name];
 }
 
 /** The `examples/` basename whose source is exactly `src`, if `src` is an unedited preset. */
 export function exampleNameFor(src: string): string | undefined {
   // The editor holds `\n` line ends whatever the checkout's were, so compare on those.
-  const lf = (s: string) => s.replace(/\r\n?/g, "\n");
-  const want = lf(src);
+  const want = lfSource(src);
   for (const [name] of EXAMPLE_ROWS) {
     // A deferred plan not loaded yet has no text to match, so it matches nothing (not even "").
     const known = SOURCES[name] ?? LOADED[name];
-    if (known !== undefined && lf(known) === want) return name;
+    if (known !== undefined && lfSource(known) === want) return name;
   }
   return undefined;
 }
 
 /** The picker label of the preset named `name` (its `examples/` basename), if there is one. */
-export function exampleLabelForName(name: string): string | undefined {
-  return EXAMPLE_ROWS.find(([n]) => n === name)?.[1];
+export function exampleLabelForName(name: string | undefined): string | undefined {
+  return name === undefined ? undefined : EXAMPLE_ROWS.find(([n]) => n === name)?.[1];
 }
 
-/** The picker label of the preset whose source is exactly `src`, if `src` is an unedited preset. */
-export function exampleLabelFor(src: string): string | undefined {
-  const name = exampleNameFor(src);
-  return name === undefined ? undefined : EXAMPLE_ROWS.find(([n]) => n === name)?.[1];
+type Fingerprints = Readonly<Record<string, string>> | undefined;
+
+/** Links and drafts can name any deferred example. A paste, restored snapshot or
+ * undo must still recognise the two homes that used to ship as text, even before
+ * the first gallery pick. Other deferred plans keep their loaded-only edit match.
+ * First-edit events recognise all fingerprints but used only bundled text without them. */
+export async function exampleNameForText(
+  src: string,
+  builtIns: Fingerprints,
+  origin: "visit" | "edit" | "event",
+): Promise<string | undefined> {
+  const known = exampleNameFor(src);
+  if (known !== undefined) return known;
+  if (builtIns) {
+    try {
+      const name = builtInNameFor(await sourceDigest(src), builtIns);
+      return name && origin === "edit" && !Object.hasOwn(LARGE_HOMES, name) ? undefined : name;
+    } catch {
+      // Web Crypto may be unavailable on an insecure origin.
+    }
+  }
+  // Compare the original texts independently. A failed download cannot hide another match.
+  const candidates = origin === "visit" ? LARGE_EXAMPLES : LARGE_HOMES;
+  await Promise.allSettled(Object.keys(candidates).map(loadExample));
+  return exampleNameFor(src);
+}
+
+/** Warm a recognised visit in the background so an edit back to it names it again. */
+export async function builtInLabelFor(src: string, builtIns: Fingerprints): Promise<string | undefined> {
+  const name = await exampleNameForText(src, builtIns, "visit");
+  const label = exampleLabelForName(name);
+  if (name && label && !SOURCES[name]) void loadExample(name).catch(() => undefined);
+  return label;
 }
 
 /**
@@ -534,12 +561,7 @@ export function exampleLabelFor(src: string): string | undefined {
 export async function exampleSource(label: string): Promise<string | undefined> {
   const name = EXAMPLE_ROWS.find(([, l]) => l === label)?.[0];
   if (name === undefined) return undefined;
-  const now = SOURCES[name];
-  if (now !== undefined) return now;
-  const load = LAZY_SOURCES[name];
-  if (!load) return undefined;
-  LOADED[name] ??= await load();
-  return LOADED[name];
+  return SOURCES[name] ?? loadExample(name);
 }
 
 /**

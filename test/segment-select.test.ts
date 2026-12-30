@@ -14,8 +14,9 @@
  *  - the round trips: `format` and Plan JSON keep the selector as written.
  */
 
+import Ajv2020 from "ajv/dist/2020.js";
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe, format, lint, planJsonToArch, planToJson } from "../src/index.js";
+import { compile, describe, format, lint, PLAN_JSON_SCHEMA, planJsonToArch, planToJson } from "../src/index.js";
 import type { RWall } from "../src/ir.js";
 import { buildDatumTable } from "../src/room-datums.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
@@ -308,6 +309,47 @@ suite("parse", () => {
     expect(back.source).toContain("segment containing r1.right");
     expect(compile(back.source!).svg).toBe(compile(src).svg);
   });
+
+  const validSelector = new Ajv2020({ strict: false }).compile(
+    PLAN_JSON_SCHEMA.properties.furniture.items.properties.segment_select,
+  );
+
+  it("keeps compass, simple and qualified room selectors in the schema", () => {
+    for (const value of ["north", "containing r.top", "containing wing.r.top"]) expect(validSelector(value)).toBe(true);
+  });
+
+  it.each(["top-left", "top-right", "bottom-left", "bottom-right", "left-of", "right-of"])(
+    "round-trips a selector on room %s through Plan JSON",
+    (id) => {
+      const selector = `containing ${id}.top`;
+      const src = plan(
+        OPEN_WALL.replace("id=r ", `id=${id} `) +
+          `  furniture id=b wardrobe against wall q segment ${selector} offset 1000 size 1200x600 in ${id}`,
+      );
+      const original = compile(src);
+      expect(original.errors).toEqual([]);
+      const { json } = planToJson(src);
+      expect(json!.furniture[0]).toMatchObject({ segment: 0, segment_select: selector });
+      expect(validSelector(selector)).toBe(true);
+      const back = planJsonToArch(json);
+      expect(back.diagnostics).toEqual([]);
+      expect(back.source).toContain(`segment ${selector}`);
+      const roundTrip = compile(back.source!);
+      expect(roundTrip.errors).toEqual([]);
+      expect(roundTrip.svg).toBe(original.svg);
+    },
+  );
+
+  it.each(["top-left2.top", "right-ofx.top", "a-b.top", "top-left..top", "top-left.top } wall"])(
+    "rejects containing %s in the schema and reader",
+    (edge) => {
+      const { json } = planToJson(plan(OPEN_WALL + OPEN_PIECES[1]![0]));
+      const segment_select = `containing ${edge}`;
+      expect(validSelector(segment_select)).toBe(false);
+      const bad = { ...json, furniture: [{ ...json!.furniture[0], segment_select }] };
+      expect(planJsonToArch(bad).diagnostics.map((d) => d.code)).toContain("E_JSON_SCHEMA");
+    },
+  );
 
   it("Plan JSON refuses a `segment_select` that is not a selector", () => {
     const [, src] = SEGMENT_SELECT_PLANS.find((p) => p[0] === "ring")!;

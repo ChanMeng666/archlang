@@ -25,7 +25,7 @@ import {
   measureClear,
 } from "../../furniture-relation.js";
 import type { RFurniture } from "../../ir.js";
-import { prefixedElements } from "../../ir/side-tables.js";
+import { furnitureNames, prefixedElements } from "../../ir/side-tables.js";
 import { wallRef } from "../../wall-ref.js";
 import type { LintContext, LintRule } from "../context.js";
 import type { Hosted } from "../element-phrases.js";
@@ -285,9 +285,9 @@ const boxesOverlap = (a: BBox, b: BBox): boolean =>
  * The fix deletes the seat's statement, offered only when that statement places this one piece
  * (not a loop, not a `place`d component) and nothing can name the seat: its id is not authored
  * (an authored id is a name `facing`, a `keep` or a hint may use) and no piece faces it or
- * a later auto-numbered piece in the same group. A possible collision with a later written
- * furniture id also withholds the edit. It is `maybe-incorrect`: drawing the place with a piece that draws no seat (a `table`) and keeping
- * the chairs is as good an answer.
+ * a later auto-numbered piece in the same group. A possible collision with an id checked
+ * later also withholds the edit. It is `maybe-incorrect`: drawing the place with a piece that
+ * draws no seat (a `table`) and keeping the chairs is as good an answer.
  */
 export const seatDrawnTwice: LintRule = {
   name: "seat-drawn-twice",
@@ -339,42 +339,42 @@ export const seatDrawnTwice: LintRule = {
     // A caller can accept several deletions together. Bound each automatic number by
     // removing every eligible earlier seat, before testing which actually overlap.
     const ranges = new Map<string, { low: number; high: number; index: number }[]>();
-    let taken: Set<string> | undefined;
+    const names = furnitureNames.get(ctx.ir);
     let lastTarget = -1;
     let lastConflict = -1;
     let ordinal = 0;
+    const checkName = (id: string): void => {
+      // assignIds appends underscores to get past names already taken. A name
+      // written *after* the shifted piece would instead raise E_DUP_ID.
+      const suffix = /_([1-9]\d*)_*$/.exec(id);
+      if (!suffix) return;
+      const prior = ranges.get(id.slice(0, suffix.index));
+      if (!prior) return;
+      if (id.endsWith("_")) {
+        // A trailing underscore is reachable only if the shorter name was taken.
+        if (names && !names.taken.has(id.slice(0, -1))) return;
+      }
+      const number = Number(suffix[1]);
+      // Both ends are nondecreasing. Only the last range starting at or below
+      // this number can extend the prefix of seats whose fixes we must withhold.
+      if (!pairs.take(pairReads(Math.ceil(Math.log2(prior.length + 1))))) return;
+      let lo = 0;
+      let hi = prior.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (prior[mid]!.low <= number) lo = mid + 1;
+        else hi = mid;
+      }
+      const hit = prior[lo - 1];
+      if (hit && number <= hit.high) lastConflict = Math.max(lastConflict, hit.index);
+    };
     let removable = 0;
     for (const [i, f] of furniture.entries()) {
       if (f._instance !== undefined) continue;
       ordinal++;
       if (f._idAuthored) {
-        // assignIds appends underscores to get past names already taken. A name
-        // written *after* the shifted piece would instead raise E_DUP_ID.
-        const suffix = /_([1-9]\d*)_*$/.exec(f.id);
-        if (!suffix) continue;
-        const prior = ranges.get(f.id.slice(0, suffix.index));
-        if (!prior) continue;
-        if (f.id.endsWith("_")) {
-          // A trailing underscore is reachable only if the shorter name was taken.
-          if (!taken) {
-            if (!pairs.take(pairReads(ctx.ir.elements.length))) break;
-            taken = new Set(ctx.ir.elements.map((e) => e.id));
-          }
-          if (!taken.has(f.id.slice(0, -1))) continue;
-        }
-        const number = Number(suffix[1]);
-        // Both ends are nondecreasing. Only the last range starting at or below
-        // this number can extend the prefix of seats whose fixes we must withhold.
-        if (!pairs.take(pairReads(Math.ceil(Math.log2(prior.length + 1))))) break;
-        let lo = 0;
-        let hi = prior.length;
-        while (lo < hi) {
-          const mid = (lo + hi) >>> 1;
-          if (prior[mid]!.low <= number) lo = mid + 1;
-          else hi = mid;
-        }
-        const hit = prior[lo - 1];
-        if (hit && number <= hit.high) lastConflict = Math.max(lastConflict, hit.index);
+        checkName(f.id);
+        if (pairs.stop) break;
         continue;
       }
       if (removable) {
@@ -389,6 +389,14 @@ export const seatDrawnTwice: LintRule = {
         SEPARATE_SEATS.has(canonicalFixture(f.category) ?? "")
       )
         removable++;
+    }
+    // Earlier claims only force a suffix. Later explicit claims, including
+    // `walls from rooms { open id=... }`, would instead fail compilation.
+    if (ranges.size && names && !pairs.stop && pairs.take(pairReads(names.later.length))) {
+      for (const id of names.later) {
+        checkName(id);
+        if (pairs.stop) break;
+      }
     }
     if (pairs.stop) {
       filePairSkips(ctx.skip, pairs);

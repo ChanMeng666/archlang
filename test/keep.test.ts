@@ -250,6 +250,49 @@ suite("keep · each form's holds ⇔ residual rule and sign", () => {
     expect(rows[1]).toMatchObject({ keep: "fixed a.cx at 2050", holds: true, residual_mm: 0 });
   });
 
+  it("RM9.762 H: subtracts the fixed target from both edge terms before rounding", () => {
+    // Origins and sizes in tenths, targets in ten-thousandths. Neither
+    // sign of a half tick can disappear into the floating-point sum.
+    for (const grid of ["", "  grid 0.1\n"]) {
+      for (const start of [1, -20002, 3]) {
+        const edge = (start + 20001) * 1000;
+        const deltas = [-6, -5, -4, 0, 4, 5, 6];
+        const targets = deltas.flatMap((d) =>
+          ["right", "bottom"].map((word) => `  keep fixed a.${word} at ${(edge - d) / 10000} hard`),
+        );
+        const src = plan(
+          [`  room id=a at (${start / 10},${start / 10}) size 2000.1x2000.1`, ...targets].join("\n"),
+          grid,
+        );
+        const result = describe(src);
+        expect(result.ok, src).toBe(true);
+        const expected = deltas.flatMap((d) => {
+          const residual_mm = (Math.sign(d) * Math.floor((Math.abs(d) + 5) / 10)) / 1000 || 0;
+          const row = { holds: residual_mm === 0, residual_mm };
+          return [row, row];
+        });
+        expect(result.keeps, src).toMatchObject(expected);
+        expect(result.diagnostics.filter((d) => d.code === "W_KEEP_VIOLATED")).toHaveLength(8);
+      }
+    }
+  });
+
+  it("RM9.762 H: a fixed edge quotes the sum and the target, including inside a placed component", () => {
+    const body = `room id=a at (0.1,0) size 2000.1x3000
+      keep fixed a.right at 2000.1995 hard`;
+    const direct = plan(body);
+    const warning = compile(direct).diagnostics.find((d) => d.code === "W_KEEP_VIOLATED");
+    expect(warning?.message).toContain("at x 2000.1995; it is at x 2000.2, 0.001 mm");
+    expect(keepsOf(plan(body.replace("2000.1995", "2000.2")))).toMatchObject([{ holds: true, residual_mm: 0 }]);
+    const placed = plan(`component c() { ${body} }
+      place c() as t at (0,0) rotate 90 mirror x
+      place c() as u at (8000,0) rotate 270 mirror y`);
+    expect(keepsOf(placed)).toMatchObject([
+      { holds: false, residual_mm: 0.001 },
+      { holds: false, residual_mm: 0.001 },
+    ]);
+  });
+
   it("lattice rounding (R6): fixed a.left at 0.1 + 0.2 on a room at x 0.3 holds; 0.301 is 0.001 off", () => {
     const rows = keepsOf(readFileSync(`${KEEP_CORPUS_DIR}/offset-fixed.arch`, "utf8"));
     expect(rows.find((r) => r.keep === "fixed s.left at 0.1 + 0.2")).toMatchObject({ holds: true, residual_mm: 0 });

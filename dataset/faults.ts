@@ -61,8 +61,9 @@ export const FAULT_FAMILIES: Record<FaultClass, Family[]> = {
 // ---------------------------------------------------------------------------
 
 const clonePlan = (p: PlanModel): PlanModel => structuredClone(p);
-/** `v` on the plan's grid as the compiler snaps it, a half step going away from zero. The dataset imports the core's
- *  public entry alone, which exports no snap. */
+/** Round fault placements to the nearest tick, exact halves away from zero. This helper
+ * omits the compiler's midpoint tolerance. The dataset uses only the public core entry,
+ * which does not export the compiler's snap function. */
 const snap = (v: number, grid: number): number => Math.sign(v) * Math.round(Math.abs(v) / grid) * grid || 0;
 
 /** The bounding-box centre of the exterior wall loop (the plan's "inside"). */

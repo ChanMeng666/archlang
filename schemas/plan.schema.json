@@ -890,7 +890,15 @@
           },
           "segment_select": {
             "type": "string",
-            "pattern": "^(?:north|south|east|west|containing [A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)+)$",
+            "pattern": "",
+            "anyOf": [
+              {
+                "pattern": "^(?:north|south|east|west|containing [A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)+)$"
+              },
+              {
+                "pattern": "^containing (?:right-of|left-of|top-left|top-right|bottom-left|bottom-right)(?:\\.[A-Za-z_][A-Za-z0-9_]*)+$"
+              }
+            ],
             "description": "A segment selector as written (for against_wall): `north|south|east|west` or `containing <room>.<edge>`; re-emitted in place of `segment`."
           },
           "offset": {
