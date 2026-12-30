@@ -1016,8 +1016,8 @@ async function renderBlock(
   world: ReturnType<typeof outputWorld>,
   io: CliIo,
 ): Promise<Rendered> {
-  const start = b.range[0];
-  const level = levelOf([md.slice(start, md.indexOf("\n", start))]);
+  const [start, end] = b.range;
+  const level = levelOf(md.slice(start, end).split(/\r\n?|\n/, 1));
   // Match the plugins' exact spelling, including negative storeys. An impossible selection lets
   // compile errors take precedence and never renders the lowest storey for an invalid flag.
   const n = Number(level);
@@ -1177,10 +1177,10 @@ export async function cmdMd(args: Args, io: CliIo): Promise<number> {
  * `<name>-<n>.<ext>` next to the file, named by the block's position and never by its content.
  *
  * A second run with no source change writes nothing: an image is written only when its bytes
- * differ from the file already there, and the Markdown only when its text changed. A file whose
- * every line ends in CRLF is edited as LF text and written back with CRLF, so the lines a run adds
- * match the file's own. A block that fails to render stays as it is (with `--error-svg` its image
- * is the error card). The write goes through the in-place guard (`src/cli/source-hash.ts`):
+ * differ from the file already there, and the Markdown only when its text changed. Added lines use
+ * the opening fence's line ending, preserving the original text even in a mixed document.
+ * A block that fails to render stays as it is (with `--error-svg` its image is the error card).
+ * The write goes through the in-place guard (`src/cli/source-hash.ts`):
  * every block is rendered first, then `--expected-hash` is checked again just before the first
  * image is written (a file stale by then is refused with nothing written) and once more before
  * the Markdown (a file changed in between keeps its Markdown; images already written stay). An
@@ -1195,8 +1195,7 @@ async function mdInPlace(args: Args, io: CliIo, input: string, format: "svg" | "
   const read = readGuarded(io, args, "md", input);
   if ("code" in read) return read.code;
 
-  const crlf = read.source.includes("\r\n") && !/(^|[^\r])\n/.test(read.source);
-  const md = crlf ? read.source.replace(/\r\n/g, "\n") : read.source;
+  const md = read.source;
   const mdAbs = resolvePath(input);
   const dir = dirname(mdAbs);
   const base = basename(mdAbs).replace(/\.[^.]+$/, "");
@@ -1275,10 +1274,9 @@ async function mdInPlace(args: Args, io: CliIo, input: string, format: "svg" | "
   const changed = rewritten !== md;
   let writtenHash: string | undefined;
   if (changed) {
-    const out = crlf ? rewritten.replace(/\n/g, "\r\n") : rewritten;
-    const w = writeBack({ io, args, read, target: input, bytes: out });
+    const w = writeBack({ io, args, read, target: input, bytes: rewritten });
     if ("code" in w) return w.code;
-    writtenHash = sha256Hex(out);
+    writtenHash = sha256Hex(rewritten);
   }
 
   const exit = failed.size > 0 ? EXIT.INTERNAL : aggregateExit(images);

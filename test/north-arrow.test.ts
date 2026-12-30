@@ -219,6 +219,13 @@ const withoutArrow = (svg: string): string =>
     .filter((l) => !isArrowLine(l))
     .join("\n");
 
+it("writes the full north bearing on the SVG polygon, including just below a compass tie", () => {
+  for (const deg of ["44.99", "44.999", "45", "45.00001", "405.123456789", "0.0000001"]) {
+    const { svg } = sceneOf(turned(`  north ${deg}`));
+    expect(svg.split("\n").find(isArrowLine)).toContain(`transform="rotate(${deg} `);
+  }
+});
+
 describe("each strip is reached in a drawing", () => {
   it("an upright arrow takes the right strip, one pointing right the top strip, each clear of the bands", () => {
     for (const [north, spot] of [

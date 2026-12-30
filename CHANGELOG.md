@@ -330,6 +330,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in `repair --json` now match the bytes written to disk, even with mixed
   line endings or a literal carriage return in a name. If the corrected plan
   fails to compile, the preview returns `ok: false` and exits with status 2.
+- Plan JSON keeps an explicit `north up` so drafting does not ask again. Importing
+  JSON now warns when a field has no effect, such as a swing on a window or hatch
+  settings on a solid wall. `md --in-place` recognises CR, LF and CRLF and keeps
+  the original line endings. In CRLF documents, `extractArchBlocks()` now joins
+  the lines of each block's `source` with LF. Ordinary `md` output keeps the
+  CRLF after each replacement image. `transform --scale` checks each coordinate
+  separately, including negative values, metric units and openings placed by
+  point. For distances along a wall, it checks the position before grid snapping,
+  even when a loop or an expression sets the distance. It also keeps fractional
+  grids such as 0.5 mm and 2.5 mm.
+
+### Fixed
+
+- `archlang impact` now lists a still-failing `keep` under `broke` when its grade changes from
+  `hard` to `soft` or `advisory`, and shows both limits when a matched requirement changes.
+
+### Fixed
+
+- A garden gate opens its full width when a fence meets the closed leaf within
+  1 mm, even on a slant. A fence crossing only the swing stays closed.
+- A deck covering water no longer makes a narrow gap in a fence passable. The gap
+  check measures only the exposed parts of a water edge.
+- `W_BALCONY_NO_DOOR` uses each door or window's own wall thickness. A thicker wall
+  elsewhere can no longer put that opening within reach of the balcony.
+- The SVG north arrow keeps bearings such as 44.999° instead of rounding them to 45°.
+- The reference explains where polygon labels start, how a two-point fence with
+  `close` is measured and why a curved room can miss a thin outdoor overlap.
 - `finish`, `fix` and `repair` refuse to write a plan to another directory with `-o`
   if an imported file would be missing or have different contents there.
 
