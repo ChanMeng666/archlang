@@ -96,17 +96,19 @@ function measure(source, side, x, order, checks) {
   const [west, east] = order.request.between;
   const element = (kind, id) => ir.elements.find((e) => e.kind === kind && e.id === id);
   const door = element("door", order.move.door);
+  const entry = element("door", "entry");
   const edge = facts.access.edges.find((e) => e.kind === "door" && e.doorId === order.move.door);
   const wall = door?.host;
   if (!wall || !edge || edge.ambiguous || edge.hostWallId !== wall.wallId) return stop("inside.host");
   const split = wall.a.x;
   const rooms = same(polygon(west), floor(100, split)) && same(polygon(east), floor(split, 11900));
   const swing = doorSwing(door);
-  const fallback = drawing.diagnostics.some(
-    (d) => d.code === "W_SWING_ROOM_NOT_ADJACENT" || d.code === "W_DIAGNOSTIC_LIMIT",
-  );
+  // A fallback is local to the door statement. A truncated report can hide one.
+  const fallback = (opening) =>
+    drawing.diagnostics.some((d) => d.code === "W_SWING_ROOM_NOT_ADJACENT" && (!d.span || same(d.span, opening?.span)));
+  const truncated = drawing.diagnostics.some((d) => d.code === "W_DIAGNOSTIC_LIMIT");
   const dx = swing && swing.leafEnd.x - swing.hinge.x;
-  const into = rooms && !fallback && dx ? (dx < 0 ? west : east) : null;
+  const into = rooms && !truncated && !fallback(door) && dx ? (dx < 0 ? west : east) : null;
   const rows = {};
   checks[side] = rows;
   function check(field, expected, measured) {
@@ -118,13 +120,15 @@ function measure(source, side, x, order, checks) {
     { a: { x, y: 100 }, b: { x, y: 7900 }, thickness: 100, category: "partition" },
     { a: wall.a, b: wall.b, thickness: wall.thickness, category: wall.category },
   );
-  check("entry", { x: 9000, y: 7900 }, element("door", "entry")?.at ?? null);
+  check("entry", { x: 9000, y: 7900 }, entry?.at ?? null);
   check("east", { x: 11900, y: 4000 }, element("window", "east")?.at ?? null);
   check("inside.centre", { x, y: 4000 }, door.at);
   check("inside.between", order.request.between, edge.between);
   check("inside.swingInto", order.request.swingInto, into);
   check("inside.widthMm", order.confirmed.widthMm, door.width);
+  if (!rooms) return refuse("requirement", `${side}.rooms`, checks);
   if (!into) return stop("inside.swingInto");
+  if (fallback(entry)) return stop("entry.swingInto");
   const failed = Object.keys(rows).find((field) => !rows[field].ok);
   if (failed) return refuse("requirement", `${side}.${failed}`, checks);
 }

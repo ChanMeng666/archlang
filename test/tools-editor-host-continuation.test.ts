@@ -171,6 +171,26 @@ it.each([
   10_000,
 );
 
+it("reports a depth change before trying to infer the swing from the original floors", () => {
+  const draft = moved.replaceAll("x 7800", "x 7700");
+  expect(local({ ...good, draft })).toMatchObject({
+    answer: "refused",
+    reason: { code: "requirement", field: "after.rooms" },
+    checks: { after: { rooms: { measured: false, ok: false } } },
+    next: parent,
+  });
+}, 10_000);
+
+it("attributes the entrance swing warning to entry and still verifies inside", () => {
+  const draft = moved.replace("swing into living", "swing into bedroom");
+  expect(local({ ...good, draft })).toMatchObject({
+    answer: "refused",
+    reason: { code: "unverified", field: "after.entry.swingInto" },
+    checks: { after: { "inside.swingInto": { measured: "bedroom", ok: true } } },
+    next: parent,
+  });
+}, 10_000);
+
 it("does not borrow missing terms, a confirmation or permission from the sender", () => {
   for (const [field, missing] of [
     ["request", { request: null }],
