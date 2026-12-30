@@ -59,7 +59,7 @@ plan "Two-storey house" {
   }
 
   # A taller first floor than the ground: `height` in the level HEADER overrides the plan's
-  # 2700 for this storey only (a `height` in the body will raise `E_PARSE`).
+  # 2700 for this storey only (a `height` in the body would be E_LEVEL_MIX).
   level 2 "First floor" height 3000 {
     wall id=shell exterior thickness T { (0,0) (W,0) (W,D) (0,D) close }
     wall id=hall_w partition thickness 100 { (HALL,0) (HALL,D) }

@@ -8,7 +8,7 @@
 import { defineEntries, e, w } from "./entry.js";
 
 const cornerHint =
-  "The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.";
+  "The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.";
 
 const onWall =
   "Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is.";
@@ -193,19 +193,22 @@ export const OPENINGS_ENTRIES = defineEntries({
     "Door does not lie on any wall.",
     `A door's position is outside the reach of the nearest matching wall, or no wall matches its reference. ${cornerHint}`,
     `Move the door onto a wall. ${onWall}`,
-    "door at (9999,9999) width 900   # warning: not on a wall",
+    "wall id=w exterior thickness 200 { (0,0) (4000,0) }\ndoor at (2000,500) width 900 wall w",
+    "wall id=w exterior thickness 200 { (0,0) (4000,0) }\ndoor on w at center width 900",
   ),
   W_WINDOW_OFF_WALL: w(
     "Window does not lie on any wall.",
     `A window's position is outside the reach of the nearest matching wall, or no wall matches its reference. ${cornerHint}`,
     `Move the window onto a wall. ${onWall}`,
-    "window at (9999,9999) width 1200   # warning: not on a wall",
+    "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nwindow at (2000,500) width 1200 wall w",
+    "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nwindow on w at center width 1200",
   ),
   W_OPENING_OFF_WALL: w(
     "Opening does not lie on any wall.",
     `A cased opening's position is outside the reach of the nearest matching wall, or no wall matches its reference. ${cornerHint}`,
     `Move the opening onto a wall. ${onWall}`,
-    "opening at (9999,9999) width 1000   # warning: not on a wall",
+    "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nopening at (2000,500) width 1000 wall w",
+    "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nopening on w at center width 1000",
   ),
   W_OPENING_AT_JUNCTION: w(
     "An opening runs into a wall junction, or leaves too short a nib of wall beside a jamb.",

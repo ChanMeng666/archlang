@@ -1206,7 +1206,7 @@ function missingSizeDiagnostic(id: string, category: string, span: Span | undefi
     code: "E_FURN_SIZE",
     span,
     hints: [
-      "Write `size <W>x<H>`: plan width × height under `at` and `in`, along × depth under `against`. Only a kind with a catalogued footprint may leave it out, under any placement.",
+      "Write `size <W>x<H>` under any placement: width × height for `at`/`in`, along × depth for `against`.",
     ],
   };
 }

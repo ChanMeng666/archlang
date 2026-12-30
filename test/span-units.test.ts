@@ -70,7 +70,9 @@ describe("spans count UTF-16 code units", () => {
   });
 
   it("annotate's data-span", () => {
-    const flags = readFileSync("docs/cli-reference.md", "utf8").split("\n").filter((s) => s.startsWith("| `--annotate`"));
+    const flags = readFileSync("docs/cli-reference.md", "utf8")
+      .split("\n")
+      .filter((s) => s.startsWith("| `--annotate`"));
     expect(flags.length).toBeGreaterThan(0);
     for (const row of flags) expect(row).toContain("UTF-16 code units");
     const src = plan(`  ${ROOM}\n  ${DOOR}\n`);
