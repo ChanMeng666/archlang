@@ -212,7 +212,7 @@ import {
 import { LEAF_MM } from "./door-leaf.js";
 import { type LiftSection, liftSections } from "./door-lift.js";
 import { BYPASS_LEAF_MM, glazedPanel, slidLeaves } from "./door-slide.js";
-import { insideOf, OPENING_DETAIL, storeyTrim, type TrimInput } from "./openings.js";
+import { cutEnds, insideOf, OPENING_DETAIL, storeyTrim, type TrimInput } from "./openings.js";
 import { plinthValue, STAIR_PLINTH_RULE, stairPlinth } from "./stair-plinth.js";
 import { climbFrom, climbsFromLower, stopAbove } from "./stair-climb.js";
 import { slabOver } from "./stair-rail-slab.js";
@@ -3532,14 +3532,16 @@ function levelNodes(
         const q = insideCut(p, o.cut);
         return q ? prism(q, a, b) : null;
       };
+      // A mitred end meets the other pane, with no jamb there to clip away.
+      const mitred = o.jambForm === "parallel" ? undefined : cutEnds(o, o.width)?.mitred;
       node("window", o.id, i, [fit(slab2d(j0, j1, GLASS_MM * MM), z0, z1)], extras, "glass");
       node(
         "window",
         o.id,
         i,
         [
-          fit(slab2d(j0, along(j0, j1, fw), fd), z0, z1),
-          fit(slab2d(along(j1, j0, fw), j1, fd), z0, z1),
+          ...(mitred?.[0] ? [] : [fit(slab2d(j0, along(j0, j1, fw), fd), z0, z1)]),
+          ...(mitred?.[1] ? [] : [fit(slab2d(along(j1, j0, fw), j1, fd), z0, z1)]),
           ...(rail ? [fit(slab2d(j0, j1, fd), z0, z0 + rail), fit(slab2d(j0, j1, fd), z1 - rail, z1)] : []),
         ],
         extras,

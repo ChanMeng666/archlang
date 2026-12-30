@@ -95,7 +95,7 @@ it("shares one sill and lintel between paired windows at all four corners", () =
     ] as const) {
       const a = `window id=a on r.${end} at corner r.${side} width 1400 sill 850 head 2000`;
       const b = `window id=b on r.${side} at corner r.${end} width 1400 sill 850 head 2000`;
-      const { shells } = built(`plan "Corner" {
+      const { shells, ledger } = built(`plan "Corner" {
         room id=r at (0,0) size 6000x4000
         walls from rooms exterior 200 partition 100
         ${x ? a : b}
@@ -113,7 +113,12 @@ it("shares one sill and lintel between paired windows at all four corners", () =
         const count = (y: number) => wall.filter((s) => inside(s, [(x + dx) * 1000, y * 1000, (z + dz) * 1000])).length;
         expect([count(400), count(1400), count(2400)]).toEqual([1, 0, 1]);
       }
-      for (const id of ["a", "b"]) expect(heights(shells("window", id, "glass"))).toEqual([850, 2000]);
+      expect(ledger.filter((a) => a.field === "shells_dropped")).toEqual([]);
+      for (const id of ["a", "b"]) {
+        expect(heights(shells("window", id, "glass"))).toEqual([850, 2000]);
+        // Two rails and only the free jamb. No post where the panes meet.
+        expect(shells("window", id, "frame")).toHaveLength(3);
+      }
     }
   }
 });

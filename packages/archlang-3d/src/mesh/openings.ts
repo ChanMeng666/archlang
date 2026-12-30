@@ -118,7 +118,10 @@ function toFrame(o: Opening, p: Pt): [number, number] {
  * along the wall) is the line through those two corners, as the core stops the window's every line
  * on it (`cornerMitre`). `null` when the cut is not the four corners of a straight host.
  */
-function cutEnds(o: Opening, w: number): { mitred: [boolean, boolean]; u: (end: 0 | 1, v: number) => number } | null {
+export function cutEnds(
+  o: Opening,
+  w: number,
+): { mitred: [boolean, boolean]; u: (end: 0 | 1, v: number) => number } | null {
   if (o.cut.length !== 4) return null;
   const pts = o.cut.map((p) => toFrame(o, p)).sort((a, b) => a[0] - b[0]);
   const ends = [pts.slice(0, 2), pts.slice(2)] as [Array<[number, number]>, Array<[number, number]>];

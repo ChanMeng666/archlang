@@ -532,8 +532,9 @@ function cornerWindows() {
     for (const c of [a, b]) {
       const distance = c[along] - w.at[along];
       if (Math.abs(distance) >= w.width / 2) continue;
-      const end = um(w.at[along] + Math.sign(distance) * w.width / 2);
-      const inside = um(2 * c[along] - w.at[along] - Math.sign(distance) * w.width / 2);
+      const face = w.at[along] + (Math.sign(distance) * w.width) / 2;
+      const end = um(face);
+      const inside = um(2 * c[along] - face);
       const key = `${um(c.x)},${um(c.y)}:${w.sill}:${w.head}`;
       const other = ends.get(key);
       if (!other) {
