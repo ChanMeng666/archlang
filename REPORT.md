@@ -24,3 +24,15 @@ Eleven sources returned no IR with the stock registry. These are unassessed. The
 ### Supplemental Markdown check
 
 `node report/scan.mjs docs verify` also reads all 829 triple-backtick `arch` fences in tracked Markdown, including static examples. 159 resolve as standalone plans (175 storeys). 670 snippets or rejected plans have no standalone IR. Two inferred wet uses are already covered. Both RM9.791 hits are false alarms in the same mirrored geometry reproducer, where the boxes have no intended room programme. RM9.792 has no hits. Keep fences separate because snippets can duplicate checked-in plans.
+
+## Embed experiment
+
+`node report/size.mjs` runs the playground's Vite production build in memory, baseline → both checks → repeat baseline. The two baselines matched. A build plugin exposes the real public-API probe from the lazy lint entry only. It asserts both messages survive minification outside the embed path. The repository's `chunkWalk` follows static JS imports from `embed.html` and sums per-file gzip sizes.
+
+| Gzip bytes | Base | Prototype | Change |
+|---|---:|---:|---:|
+| Embed startup JS |316,615|316,552|−63|
+| Of which compiler |306,338|306,338|0|
+| Lazy lint chunk alone |210,765|382,875|+172,110|
+
+**No measured embed growth.** Only the embed entry changed size (2,792 → 2,729). Treat this as bundler variation, not a saving. The prototype leaves 1,448 B under 318,000 B. The lazy chunk cost is real in this build. It includes re-bundling effects from reaching the public analysis and joinery APIs through the package entry. This is one chunk, not a net editor download measurement. Reuse lint's existing context in production and measure again with catalog entries and registrations. No product code, budget or output file was edited.
