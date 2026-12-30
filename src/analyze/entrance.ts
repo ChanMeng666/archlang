@@ -57,16 +57,15 @@ import {
   type AccessRoomNode,
   EXTERIOR_NODE,
   type MainEntranceFact,
-  pointInRoomBox,
   type RoomBox,
   roomBox,
 } from "../analyze.js";
 import { accessDigraph, buildDoorAccessGraph, edgeNodes, reportedSpaces } from "./access-graph.js";
+import { outsideRooms } from "./outward-probe.js";
 import { storeyGroundOf } from "./ground-walk.js";
 import { isOutsideNode } from "./outside-node.js";
 import { roomUses } from "./room-uses.js";
 import type { UseKind } from "../ast.js";
-import { outwardProbe } from "./connectors.js";
 import { PUBLIC_USES } from "./room-uses.js";
 import type { RDoor, RRoom, ResolvedPlan } from "../ir.js";
 import { type CompassLetter, deriveSite, toCompass } from "../site.js";
@@ -85,10 +84,7 @@ export {
 /** The compass side a door's wall faces outward, from the shape, or `null` when both faces or
  *  neither are on a room's floor. */
 function doorFacing(d: RDoor, roomRects: ReadonlyMap<string, RoomBox>, turns: 0 | 1 | 2 | 3): CompassLetter | null {
-  const out = outwardProbe(d, (p) => {
-    for (const b of roomRects.values()) if (pointInRoomBox(p, b)) return true;
-    return false;
-  });
+  const out = outsideRooms(d, roomRects);
   if (!out) return null;
   const { x: ox, y: oy } = out.n;
   // A wall at 45° to the compass faces two sides equally: no single side, so it is never the

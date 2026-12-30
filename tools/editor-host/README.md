@@ -85,7 +85,7 @@ the spans and the state are the same in every language.
 
 [Compare ten shortcut drafts](example/shortcuts/README.md) that pass strict validation with
 their originals. Each pair includes a command that shows what the pass missed or what changed.
-Two more examples show when `impact` reports a weakened requirement as healed.
+Two more examples show how `impact` distinguishes a softer grade from a lower minimum.
 
 ## Changing one door's width
 
