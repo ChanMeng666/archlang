@@ -38,7 +38,9 @@ import {
   roomBox,
   type AnalyzeOptions,
 } from "./analyze.js";
-import { accessDigraph, buildDoorAccessGraph } from "./analyze/access-graph.js";
+import { outsideRooms } from "./analyze/outward-probe.js";
+import { outdoorRing } from "./elements/outdoor.js";
+import { accessDigraph, buildDoorAccessGraph, unwalkableGroundAt } from "./analyze/access-graph.js";
 import { storeyGroundOf } from "./analyze/ground-walk.js";
 import { rectOf } from "./analyze/size-rect.js";
 import { isBedroom, isPrivateBedroom, isKitchen, isWetRoom } from "./analyze/room-uses.js";
@@ -600,6 +602,8 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, le
     return unique.get(ref) === wall;
   };
   const ground = storeyGroundOf(ir);
+  chargeSteps(ground.outdoors.length);
+  const groundCorners = ground.outdoors.reduce((n, o) => n + (o.poly?.length ?? 4), 0);
   const access = buildDoorAccessGraph(rooms, doors, tol, undefined, openings, openRunsOf(ir, tol), ground);
   // Walked from the rooms shafts land in, a storey's doors to the outside are ways through, never
   // starts, one node per balcony (`storeyWalkDigraph`, as `lint`'s reachability walks it).
@@ -729,6 +733,14 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, le
           const { between } = connectorConnection(c, roomRects, tol, "probe", chargeSteps);
           if (!between.includes(room.id) || !between.includes(to ?? EXTERIOR_NODE)) return;
           if (!to && view.ontoRoof?.(c)) return;
+          if (!to && groundCorners) {
+            // Lint reads the top surface at the actual snapped door, including
+            // paving drawn over water. Keep that probe line for a second try.
+            chargeSteps(2 * groundCorners + 8 * corners);
+            if (unwalkableGroundAt(c, roomRects, ground.outdoors, tol)) {
+              return { water: outsideRooms(c, roomRects, tol)!.p };
+            }
+          }
         } else {
           const { touching, reached } = roomsAtOpening(c, roomRects, tol);
           // The schedule's first contact cannot prove that the other face is outdoors.
@@ -756,6 +768,35 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, le
       for (const gap of freeRuns(on.lo, on.hi, occupied)) {
         const covered = tryGap(gap);
         if (!covered || run.arc) continue;
+        if ("water" in covered) {
+          // The visible surface can change only at a ring boundary. Try each
+          // stretch independently and check its printed position again.
+          const axis = e.axis === "h" ? "x" : "y";
+          const cross = e.axis === "h" ? "y" : "x";
+          const line = covered.water[cross];
+          chargeSteps(2 + 3 * groundCorners);
+          const cuts = [gap.lo, gap.hi];
+          for (const o of ground.outdoors) {
+            for (const [a, b] of polygonEdges(outdoorRing(o))) {
+              const da = a[cross] - line;
+              const db = b[cross] - line;
+              if (da * db > 0) continue;
+              const x = da === 0 ? a[axis] : a[axis] + ((b[axis] - a[axis]) * da) / (da - db);
+              if (x > gap.lo && x < gap.hi) cuts.push(x);
+            }
+          }
+          chargeSteps(sortCost(cuts.length) + cuts.length);
+          cuts.sort((a, b) => a - b);
+          const half = Math.max(DOOR_WIDTH, snapToGrid(DOOR_WIDTH, ir.grid)) / 2;
+          for (let i = 1; i < cuts.length; i++) {
+            // Lint tests the centre. Keep the jambs inside the original
+            // free run even if the dry approach is narrower than the door.
+            const lo = Math.max(gap.lo + half, cuts[i - 1]!);
+            const hi = Math.min(gap.hi - half, cuts[i]!);
+            if (lo < hi) tryGap({ lo: lo - half, hi: hi + half });
+          }
+          continue;
+        }
         // Only a jamb was blocked. Try once on either side of the intruding
         // floors' bounds. Each alternative must pass the same face checks.
         chargeSteps(covered.length + 2);

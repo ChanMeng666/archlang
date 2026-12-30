@@ -55,3 +55,39 @@ it("uses a unique category or coordinates when a wall id also names another wall
     }
   }
 });
+
+const directions = Array.from({ length: 8 }, (_, i) => i);
+
+// Map the two axes independently, including reversal of the wall's traversal.
+function approach(i: number) {
+  const point = (x: number, y: number) => {
+    const u = i & 1 ? 3000 - x : x;
+    const v = i & 2 ? 3000 - y : y;
+    return i & 4 ? `(${v},${u})` : `(${u},${v})`;
+  };
+  const strip = (start: number, end: number) =>
+    `polygon ${point(start, -1000)} ${point(end, -1000)} ${point(end, 0)} ${point(start, 0)}`;
+  const plan = (body: string) => `plan "P" {
+    room id=a at (0,0) size 3000x3000
+    wall id=w exterior thickness 200 { ${point(0, 0)} ${point(3000, 0)} }
+    ${body}
+  }`;
+  return { strip, plan };
+}
+
+it.each(directions)("avoids water and tries another stretch of the same wall, direction %i", (i) => {
+  const { plan, strip } = approach(i);
+  const water = `outdoor water ${strip(0, 3000)}`;
+  const wet = plan(water);
+  expect(compile(wet).errors).toEqual([]);
+  expect(lint(wet).map((d) => d.code)).toContain("W_NO_ENTRANCE");
+  expect(suggestTopology(wet)).toEqual([]);
+  for (const body of [`outdoor water ${strip(1200, 3000)}`, `${water}\n outdoor paving ${strip(0, 1200)}`]) {
+    const source = plan(body);
+    const hints = suggestTopology(source);
+    expect(hints.map((h) => h.code)).toEqual(["W_NO_ENTRANCE"]);
+    const h = hints[0]!;
+    const added = paste(source, h, h.candidates[0]!.insertText);
+    expect(added.doors[0]!.between).toEqual(["exterior", "a"]);
+  }
+});
