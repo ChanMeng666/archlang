@@ -620,9 +620,18 @@ it("preserves settings beyond the parser warning limit", () => {
 it("preserves comment owners and diagnostic multiplicity on seeded combinations of settings and gaps", () => {
   const random = lcg(0x3700abcd);
   const seen = new Set<string | undefined>();
-  for (let i = 0; i < 64; i++) {
+  const openings = new Set<string>();
+  for (let i = 0; i < 96; i++) {
     const pick = (choices: string[]) => choices[Math.floor(random() * choices.length)]!;
-    const gap = (label: string) => pick([" ", "\n\n", " # " + label + "\n", " # " + label + "\n\n\n"]);
+    const gap = (label: string) =>
+      pick([
+        " ",
+        "\n\n",
+        " # " + label + "\n",
+        " # " + label + "\n\n\n",
+        "\n# " + label + "\n",
+        "\n\n# " + label + "\n\n",
+      ]);
     const n = 100 + Math.floor(random() * 900);
     const settings = [
       "north " + pick(["up", "right", "down"]),
@@ -642,35 +651,69 @@ it("preserves comment owners and diagnostic multiplicity on seeded combinations 
       "let z=" +
       n +
       "\n# done\n}";
-    const lines = [
+    const body = [
       "let a=" + n,
-      settings.splice(Math.floor(random() * settings.length), 1)[0]!,
       "let b=a +" + gap("sum") + n,
-      ...settings,
       "for j in 0..1 {" + opening("loop") + nested + " }",
       "wall w thickness 100 { (0,0)" + gap("point") + "(3000,0) }",
     ];
+    // Keep the interleaved plans and add opening runs in canonical order,
+    // with and without explicit units and with a multi-row notes statement.
+    const headerFirst = i >= 64;
+    const lines = headerFirst
+      ? [
+          ...(i % 2 ? ["units mm"] : []),
+          "grid 50",
+          settings[0]!,
+          'notes "A" "B"',
+          'accTitle "T"',
+          ...settings.slice(2),
+          ...body,
+        ]
+      : [
+          body[0]!,
+          settings.splice(Math.floor(random() * settings.length), 1)[0]!,
+          body[1]!,
+          ...settings,
+          ...body.slice(2),
+        ];
+    openings.add(lines[0]!.split(" ")[0]!);
     const header = 'plan "P" {' + pick([" ", " # plan\n"]);
-    const written = lines.map((s, j) => s + gap(String(j)));
+    const gaps = lines.map((_, j) => gap(String(j)));
     const footer = "}" + gap("file");
-    const src = header + written.join("") + footer;
+    const src = header + lines.map((line, j) => line + gaps[j]).join("") + footer;
     const once = formatChecked(src);
     expect(once.parsed, src).toBe(true);
     expect(formatChecked(once.formatted), src).toEqual(once);
     const before = codesOf(src);
-    // Predict the exact order independently from the generated statements.
-    // The readback retry for repeated or unknown settings keeps source order.
-    const order = ["grid", "north", "theme", "style", "let a", "let b", "for", "wall"];
-    const expected = before.some(
-      (code) => code === "W_SETTING_REPEATED" || code === "W_UNKNOWN_THEME_KEY" || code === "W_UNKNOWN_STYLE_KEY",
-    )
-      ? src
-      : header + order.map((prefix) => written.find((line) => line.startsWith(prefix))!).join("") + footer;
+    // The opening runs already have canonical order. The readback retry
+    // for repeated or unknown settings also preserves the original order.
+    let expected = src;
+    if (
+      !headerFirst &&
+      !before.some(
+        (code) => code === "W_SETTING_REPEATED" || code === "W_UNKNOWN_THEME_KEY" || code === "W_UNKNOWN_STYLE_KEY",
+      )
+    ) {
+      // Move just the generated setting and its attached comments. A
+      // detached comment stays in its original gap between body statements.
+      const pieces = lines.slice();
+      const top = ["grid", "north", "theme", "style"].map((word) => {
+        const j = lines.findIndex((line) => line.startsWith(word + " "));
+        expect(j, src).toBeGreaterThan(0);
+        const leading = gaps[j - 1]!.startsWith("\n#") ? gaps.splice(j - 1, 1, " ")[0]! : "";
+        const trailing = gaps[j]!.startsWith(" #") ? gaps.splice(j, 1, " ")[0]! : "";
+        pieces[j] = "";
+        return leading + lines[j] + trailing;
+      });
+      expected = header + "units mm\n" + top.join("\n") + "\n" + pieces.map((s, j) => s + gaps[j]).join("") + footer;
+    }
     expect(commentOwners(once.formatted), src).toEqual(commentOwners(expected));
     expect(commentOwners(expected), src).toHaveLength(commentOwners(src).length);
     expect(codesOf(once.formatted), src).toEqual(before);
     for (const code of before) seen.add(code);
   }
+  expect(openings).toEqual(new Set(["let", "units", "grid"]));
   for (const code of ["W_SETTING_REPEATED", "W_UNKNOWN_THEME_KEY", "W_UNKNOWN_STYLE_KEY"])
     expect(seen.has(code)).toBe(true);
 });
