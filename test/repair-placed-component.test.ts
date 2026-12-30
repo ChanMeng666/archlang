@@ -120,7 +120,7 @@ describe("repair inside a placed component", () => {
       "furniture table id=a at (1600,1200) size 1000x1600\n    furniture table id=b in q centered size 1000x1000",
       [
         "furniture table id=a at (1600,1200) size 1000x1600",
-        "furniture table id=b at (2600, 1500) in q size 1000x1000",
+        "furniture table id=b at (2600, 1500) size 1000x1000 in q",
       ],
     ],
     [
@@ -128,7 +128,7 @@ describe("repair inside a placed component", () => {
       "furniture chest_of_drawers id=a at (150,1100) size 500x800 rotate 270\n    furniture wc id=b in q anchor left flush size 700x400",
       [
         "furniture chest_of_drawers id=a at (150,1100) size 500x800 rotate 270",
-        "furniture wc id=b at (150, 1900) in q size 700x400 rotate 270",
+        "furniture wc id=b at (150, 1900) size 700x400 rotate 270 in q",
       ],
     ],
   ];
@@ -363,8 +363,8 @@ describe("repair rounds a half-step from the component's own origin", () => {
 
   // One table outside its room, half a step off the grid on the axis it does not have to move along.
   const HALVES: [string, string, string][] = [
-    ["x", "anchor top inset -600 size 700x500", "at (700, 0) in q size 700x500"],
-    ["y", "anchor left inset -900 size 700x600", "at (0, 700) in q size 700x600"],
+    ["x", "anchor top inset -600 size 700x500", "at (700, 0) size 700x500 in q"],
+    ["y", "anchor left inset -900 size 700x600", "at (0, 700) size 700x600 in q"],
   ];
   const outside = (clause: string): string =>
     `room id=q at (0,0) size 2000x1900 uses bedroom\n    furniture table id=t in q ${clause}`;
@@ -443,7 +443,7 @@ describe("repair rounds a half-step from the component's own origin", () => {
     ] as const) {
       const body = `room id=q at (0,0) size ${w}x1905 uses bedroom
     furniture table id=t in q anchor top inset -609.6 size 685.8x508`;
-      const line = [`furniture table id=t at (${want}, 0) in q size 685.8x508`];
+      const line = [`furniture table id=t at (${want}, 0) size 685.8x508 in q`];
       if (w === 2032) expect(written(repair(inch(atRoot(body))).source)).toEqual(line);
       for (const [x, y] of [[0, 0], [-508, -508], ...INCHES])
         for (const frame of FRAMES) {
@@ -513,7 +513,7 @@ describe("repair reads a placed piece from its component's origin", () => {
       `${ROOM_Q}
     furniture table id=a at (0,0) size 508x127
     furniture table id=t in q anchor top-left inset 12.7 size 508x254`,
-      ["furniture table id=a at (0,0) size 508x127", "furniture table id=t at (25.4, 127) in q size 508x254"],
+      ["furniture table id=a at (0,0) size 508x127", "furniture table id=t at (25.4, 127) size 508x254 in q"],
     ],
     [
       "two pieces on one centre",

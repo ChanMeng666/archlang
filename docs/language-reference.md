@@ -60,8 +60,9 @@ A file without line breaks gets LF. On a single-line plan such as `plan "P" { â€
 `archlang fmt` keeps LF, CRLF or CR on files and standard input. Standard output,
 `--json` and `--write` use the same formatted text. Once the file is formatted,
 `archlang fmt plan.arch --json` reports `changed: false`. The MCP `fmt` tool uses
-the same rule. `archlang repair plan.arch -o fixed.arch` also keeps the input line endings
-when it writes a repair to a file. A repair preview can still use LF.
+the same rule. `archlang repair plan.arch -o fixed.arch` and its `--json` preview
+keep each original line ending, even in a file with mixed endings. The `repair()`
+API and the MCP `repair` tool preserve them too.
 
 When a file mixes LF and CRLF, a whole-file reprint preserves endings on a
 best-effort basis. It matches identical lines first, then pairs the remaining

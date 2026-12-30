@@ -13,6 +13,7 @@ import {
   makeVirtualWorld,
   parse,
   proveWhileFixes,
+  repair,
   reroll,
   resolvePlan,
 } from "../src/index.js";
@@ -539,6 +540,17 @@ describe("other source writers", () => {
       expect(compile(expected).errors).toEqual([]);
       const json = await runArch(["repair", file, "--json"]);
       expect(JSON.parse(json.stdout).source).toBe(expected);
+      expect(repair(src).source).toBe(expected);
+      const client = await connect();
+      try {
+        expect(await call(client, "repair", { source: src })).toMatchObject({
+          ok: true,
+          changed: true,
+          source: expected,
+        });
+      } finally {
+        await client.close();
+      }
     });
   });
 

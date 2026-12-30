@@ -233,10 +233,7 @@ export function isArithmeticProgression(vals: number[]): boolean {
 }
 
 /** `a + loopVar * d`, simplified when `a === 0` or `d === 1`. */
-function slotExpr(a: Expr & { t: "num" }, difference: number, loopVar: string): Expr {
-  // Only the step is computed. Keep the original first operand and let
-  // the usual recompile proof reject a step that rounds to a different drawing.
-  const d = Number(fmtSource(difference));
+function slotExpr(a: Expr & { t: "num" }, d: number, loopVar: string): Expr {
   const mul: Expr =
     d === 1
       ? { t: "ref", name: loopVar }
@@ -252,12 +249,18 @@ function slotExpr(a: Expr & { t: "num" }, difference: number, loopVar: string): 
  * deterministic key order `collectSlots` used, so the Nth `num` leaf it meets
  * is always the Nth slot.
  */
-function buildReplacement(template: unknown, slots: number[][], loopVar: string): unknown {
-  const idx = { i: 0 };
+function buildReplacement(template: Statement, slots: number[][], loopVar: string): LeafStatement | undefined {
+  let index = 0;
+  let collapsed = false;
   function build(node: unknown): unknown {
     if (isExprNum(node)) {
-      const vals = slots[idx.i++]!;
-      return vals.every((v) => v === vals[0]) ? node : slotExpr(node, vals[1]! - vals[0]!, loopVar);
+      const vals = slots[index++]!;
+      if (vals.every((v) => v === vals[0])) return node;
+      // Only the step is computed. A rounded zero would erase variation
+      // even when the drawing is too coarse for the proof to notice.
+      const step = Number(fmtSource(vals[1]! - vals[0]!));
+      if (step === 0) collapsed = true;
+      return slotExpr(node, step, loopVar);
     }
     if (isExprStr(node)) return node;
     if (Array.isArray(node)) return node.map(build);
@@ -268,7 +271,8 @@ function buildReplacement(template: unknown, slots: number[][], loopVar: string)
     }
     return node;
   }
-  return build(template);
+  const body = build(template) as LeafStatement;
+  return collapsed ? undefined : body;
 }
 
 // ---- loop-var selection ----------------------------------------------------
@@ -615,7 +619,8 @@ function buildCandidate(
   const loopVar = pickLoopVar(bound, runSource);
   if (!loopVar) return undefined;
 
-  const bodyStmt = buildReplacement(stmts[start]!, run.slots, loopVar) as LeafStatement;
+  const bodyStmt = buildReplacement(stmts[start]!, run.slots, loopVar);
+  if (!bodyStmt) return undefined;
   const replacement = printForLoop(loopVar, run.length, bodyStmt, depth, sourceLineAt(source, spanStart).before);
 
   const tokensBefore = tokenCount(runSource);

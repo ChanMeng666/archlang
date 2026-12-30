@@ -132,7 +132,7 @@ export function readsBack(original: PlanNode, text: string, repairing = false): 
 
 /** A repair edits literal coordinates, an inset or a quarter-turn. Copy every
  * gap between their tokens verbatim, including comments and line endings.
- * A change of placement form can also replace the anchor after `in room`. */
+ * Converting a room placement to `at` moves `in room` to the statement end. */
 function repairSplices(plan: PlanNode, source: string): string | undefined {
   const original = parse(source).plan!;
   const result = withStepMeter(0, () => {
@@ -160,7 +160,11 @@ function repairSplices(plan: PlanNode, source: string): string | undefined {
         if (token.type !== "number") continue;
         const value = index++ === 0 ? first : second;
         if (value !== undefined) {
-          if (sign) replace(sign, "");
+          // A sign can be the only separator in `rotate-270` or `inset-600`.
+          if (sign) {
+            const joined = sign.end === token.start && /[a-z]/.test(source[sign.start - 1]!);
+            replace(sign, joined ? " " : "");
+          }
           replace(token, value);
         }
         sign = undefined;
@@ -182,20 +186,25 @@ function repairSplices(plan: PlanNode, source: string): string | undefined {
           else replace({ start: span.end, end: span.end }, ` inset ${exprStr(inset)}`);
         }
       } else if (span && s.at && old.place) {
-        // Keep `in room` and any comments inside the old anchor. Remove
-        // only the obsolete words and their horizontal separators.
+        // Keep the last token on its original line: a following `mirror`
+        // is only a clause on that line. Retain comments between the words.
         const tokens = tokensIn(span, comments, source);
-        replace({ start: span.start, end: span.start }, `at ${ptStr(s.at)} `);
-        for (let i = 2; i < tokens.length; i++) {
-          const t = tokens[i]!;
-          const prev = tokens[i - 1]!.end;
-          const start = /^[ \t]*$/.test(source.slice(prev, t.start)) ? prev : t.start;
-          replace({ start, end: t.end }, "");
+        let at = "at";
+        for (let i = 1; i < tokens.length; i++) {
+          const gap = source.slice(tokens[i - 1]!.end, tokens[i]!.start);
+          if (/[^ \t]/.test(gap)) at += gap;
         }
+        replace(span, (at === "at" ? "at " : at) + ptStr(s.at));
       }
       if (s.rotate && s.rotateSpan && !sameTree(s.rotate, old.rotate, true)) {
         if (old.rotate) numbers(s.rotateSpan, exprStr(s.rotate));
         else replace(s.rotateSpan, ` rotate ${exprStr(s.rotate)}`);
+      }
+      if (s.at && old.place) {
+        // `in` before `size (...)` or `rotate (...)` would make those
+        // clauses calls. Append it after any turn inserted at the same offset.
+        const end = old.span!.end;
+        replace({ start: end, end }, ` in ${s.room}`);
       }
     });
     // Components and the plan body have separate statement arrays.

@@ -2274,26 +2274,25 @@ function repairPass(
 
   const edits = agreeStoreys(asked, drawnBy, note, stairFails);
   if (!edits.length) return { source, changes: [], unresolved, changed: false };
+  // A call becoming a clause can still compile. Treat a failed read-back
+  // like an unattributed failure so the same bounded replay isolates it.
+  type Failure = { errors: Diagnostic[] | undefined; plan?: PlanNode };
   let checks = 0;
-  function check(candidate: string) {
+  let existing: Diagnostic[] | undefined;
+  function check(): string | Failure {
     checks++;
-    return repairErrors(candidate);
+    const candidate = checkedPlan(plan, source, "repair");
+    if (candidate === undefined) return { errors: undefined };
+    const trial = repairErrors(candidate);
+    if (!trial.errors.length) return candidate;
+    // The input resolved above. Only its drawing estimate can mask trial errors.
+    existing ??= resolvedRepairErrors(source, input);
+    const errors = newRepairErrors(existing, trial);
+    return errors.length ? { errors, plan: trial.plan } : candidate;
   }
-  // A successful compile alone cannot detect that a call became a clause.
-  // Compare against the edited clone, including on replays.
-  const unsafe = (): RepairResult => {
-    note("plan", "no repairs applied because reprinting would change how the plan is read");
-    return { source, changes: [], unresolved, changed: false };
-  };
-  const out = checkedPlan(plan, source, "repair");
-  if (out === undefined) return unsafe();
-  const proposed = check(out);
-  // The input resolved above, so its only possible errors are the drawing estimate's
-  // (`newRepairErrors` says which trial errors they mask).
-  const existing = proposed.errors.length ? resolvedRepairErrors(source, input) : [];
-  const newErrors = (trial: ReturnType<typeof check>) => newRepairErrors(existing, trial);
-  const failures = newErrors(proposed);
-  if (!failures.length) return { source: out, changes: edits.flatMap((e) => e.changes), unresolved, changed: true };
+  const proposed = check();
+  if (typeof proposed === "string")
+    return { source: proposed, changes: edits.flatMap((e) => e.changes), unresolved, changed: true };
 
   for (let i = edits.length - 1; i >= 0; i--) Object.assign(edits[i]!.node, edits[i]!.before);
   const attribute = editAttribution(plan, storeys, edits);
@@ -2301,14 +2300,17 @@ function repairPass(
   const changes: RepairChange[] = [];
   const trialNoteCount = unresolved.length;
   const refused = new Set<string>();
-  function refuse(edit: FurnitureEdit, errors: Diagnostic[], budget = false): void {
+  function refuse(edit: FurnitureEdit, errors: Diagnostic[] | undefined, budget = false): void {
     for (const c of edit.changes)
       note(c.id, `proposed ${c.kind === "moved" ? "move" : "turn"}: ${c.reason}`, c.span, c.level);
     // One piece, or one on each storey the statement is drawn on.
     const pieces = edit.changes.filter((c, i) => i === 0 || c.level !== edit.changes[i - 1]!.level);
     for (const { id, span, level } of pieces) {
       refused.add(`${level ?? ""}|${id}`);
-      if (budget)
+      if (!errors) {
+        const limit = budget ? ` within the ${MAX_REPAIR_CHECKS_PER_PASS}-check limit` : "";
+        note(id, `left ${id} in place: its edit could not be written back safely${limit}`, span, level);
+      } else if (budget)
         note(
           id,
           `left in place: the batch produced ${errors[0]!.code} and reached the ${MAX_REPAIR_CHECKS_PER_PASS}-check limit`,
@@ -2322,9 +2324,8 @@ function repairPass(
   }
 
   // The AST starts and ends each trial with exactly the accepted edits applied.
-  // A known failure belongs to this exact candidate; its spans address its own reprint.
-  type Failure = { errors: Diagnostic[]; plan?: PlanNode };
-  function replay(batch: FurnitureEdit[], parentErrors: Diagnostic[], known?: Failure): boolean {
+  // A known failure belongs to this exact candidate, including its spans.
+  function replay(batch: FurnitureEdit[], parentErrors: Diagnostic[] | undefined, known?: Failure): boolean {
     let failure = known;
     if (!failure) {
       if (checks >= MAX_REPAIR_CHECKS_PER_PASS) {
@@ -2336,35 +2337,22 @@ function repairPass(
         Object.assign(edit.node, edit.after);
         return placement;
       });
-      const candidate = checkedPlan(plan, source, "repair");
-      if (candidate === undefined) {
-        checks++;
-        for (let i = batch.length - 1; i >= 0; i--) Object.assign(batch[i]!.node, prior[i]);
-        for (const edit of batch) {
-          for (const { id, level, span } of edit.changes) {
-            refused.add(`${level ?? ""}|${id}`);
-            note(id, "left in place because reprinting would change how the plan is read", span, level);
-          }
-        }
-        return false;
-      }
-      const trial = check(candidate);
-      const errors = newErrors(trial);
-      if (!errors.length) {
-        accepted = candidate;
+      const trial = check();
+      if (typeof trial === "string") {
+        accepted = trial;
         for (const edit of batch) pushAll(changes, edit.changes);
         return true;
       }
       for (let i = batch.length - 1; i >= 0; i--) Object.assign(batch[i]!.node, prior[i]);
-      failure = { errors, plan: trial.plan };
+      failure = trial;
     }
     const { errors } = failure;
     if (batch.length === 1) {
       refuse(batch[0]!, errors);
       return false;
     }
-    const attributed = attribute(failure.plan, errors, new Set(batch));
-    if (attributed.size) {
+    const attributed = errors && attribute(failure.plan, errors, new Set(batch));
+    if (attributed?.size) {
       const remaining = [];
       for (const edit of batch) {
         const causes = attributed.get(edit);
@@ -2385,7 +2373,7 @@ function repairPass(
     replay(batch.slice(mid), errors, leftAccepted ? failure : undefined);
     return false;
   }
-  replay(edits, failures, { errors: failures, plan: proposed.plan });
+  replay(edits, proposed.errors, proposed);
   // A cycle note can describe where the trial parked a piece. Keep its original
   // fault, but make clear that position belonged to the discarded arrangement.
   for (const u of unresolved.slice(0, trialNoteCount))

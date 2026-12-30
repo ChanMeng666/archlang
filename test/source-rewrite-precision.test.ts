@@ -1,5 +1,6 @@
 /** RM9.770 — source edits keep unrelated number tokens and the facts they determine. */
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import * as printer from "../src/expr-source.js";
 import { relativeRoom } from "../src/cli/refactor-room.js";
 import { scaleSource } from "../src/cli/transform.js";
 import { lex } from "../src/lexer.js";
@@ -86,8 +87,8 @@ it("splices a new placement and its derived rotation without normalizing the oth
   );
   const result = repair(src);
   const expected = src
-    .replace("in r # master\n anchor bottom # middle\n flush", "at (2100, 4200) in r # master\n  # middle\n ")
-    .replace("x700.000", "x700.000 rotate 180");
+    .replace("in r # master\n anchor bottom # middle\n flush", "at # master\n  # middle\n (2100, 4200)")
+    .replace("x700.000", "x700.000 rotate 180 in r");
   expect(result.unresolved).toEqual([]);
   expect(result.source).toBe(expected);
   expect(compile(result.source).errors).toEqual([]);
@@ -263,4 +264,89 @@ it("quotes a precise keep operand in describe without changing residual rounding
   const src = plan(room, "keep fixed a.left at 1000.0005");
   expect(compile(src).errors).toEqual([]);
   expect(describe(src).keeps).toMatchObject([{ keep: "fixed a.left at 1000.0005", residual_mm: -1000.001 }]);
+});
+
+const bedroom = "room id=q at (0,0) size 5000x4000 uses bedroom";
+const perimeter = "wall id=w exterior thickness 300 { (0,0) (5000,0) (5000,4000) (0,4000) close }";
+
+it.each([
+  ["centered size (500*2) x 1000", "at (2600, 1500) size (500*2) x 1000 in q"],
+  ["centered size 1000x1000 rotate (90)", "at (2600, 1500) size 1000x1000 rotate (90) in q"],
+  ["# master\r\n centered mirror size 1000x1000", "at # master\r\n (2600, 1500) mirror size 1000x1000 in q"],
+])("moves the room clause past %s and still repairs a separate bed", (before, after) => {
+  const src = plan(
+    bedroom,
+    perimeter,
+    "furniture table id=a at (1600,1200) size 1000x1600",
+    `furniture table id=b in q ${before} # keep`,
+    "furniture bed id=c at (100,250) size 1000x1200",
+  );
+  expect(compile(src).errors).toEqual([]);
+  const r = repair(src);
+  expect(r.source).toBe(src.replace(`in q ${before}`, after).replace("(100,250)", "(150,250)"));
+  expect(r.changes).toMatchObject([
+    { id: "b", to: { x: 2600, y: 1500 } },
+    { id: "c", to: { x: 150, y: 250 } },
+  ]);
+  expect(r.unresolved).toEqual([]);
+  expect(compile(r.source).errors).toEqual([]);
+  expect(repair(r.source).changed).toBe(false);
+});
+
+const signedTurn = "furniture wc id=b at (150,1700) size 700x400 rotate-270";
+it.each([
+  [plan(bedroom, perimeter, signedTurn), "rotate-270", "rotate 270"],
+  [plan(bedroom, "furniture table id=b in q anchor top inset-600 size 700x500"), "inset-600", "inset 0"],
+])("separates the replacement digits in %s", (src, from, to) => {
+  expect(compile(src).errors).toEqual([]);
+  const r = repair(src);
+  expect(r.source).toBe(src.replace(from, to));
+  expect(r.changes).toMatchObject([{ id: "b" }]);
+  expect(r.unresolved).toEqual([]);
+  expect(compile(r.source).errors).toEqual([]);
+  expect(repair(r.source).changed).toBe(false);
+});
+
+it("isolates one failed read-back between two independent repairs", () => {
+  const src = plan(
+    bedroom,
+    perimeter,
+    "furniture bed id=a at (1000,0) size 1000x1200",
+    signedTurn,
+    "furniture bed id=c at (3000,0) size 1000x1200",
+  );
+  expect(repair(src).changes.map((c) => c.id)).toEqual(["a", "b", "c"]);
+  // Simulate a printer regression that still parses. Exercise the real
+  // read-back and both halves of replay, including the final single edit.
+  const print = printer.exprToSource;
+  const faulty = vi
+    .spyOn(printer, "exprToSource")
+    .mockImplementation((e) => (e.t === "num" && e.value === 270 ? "90" : print(e)));
+  try {
+    const r = repair(src);
+    expect(r.source).toBe(src.replace("(1000,0)", "(1000,150)").replace("(3000,0)", "(3000,150)"));
+    expect(r.changes.map((c) => c.id)).toEqual(["a", "c"]);
+    expect(r.unresolved.map((n) => n.id)).toEqual(["b", "b"]);
+    expect(r.unresolved).toContainEqual(
+      expect.objectContaining({
+        id: "b",
+        reason: "left b in place: its edit could not be written back safely",
+        span: { start: src.indexOf(signedTurn), end: src.indexOf(signedTurn) + signedTurn.length },
+      }),
+    );
+    expect(compile(r.source).errors).toEqual([]);
+    expect(repair(r.source).changed).toBe(false);
+  } finally {
+    faulty.mockRestore();
+  }
+});
+
+it.each([1 / 4096, -1 / 4096])("rejects step %s when rounding would erase it even on an identical SVG", (d) => {
+  const row = (x: number | string) => `column at (${x},0) size 300x300`;
+  const src = plan(row(1000), row(1000 + d), row(1000 + 2 * d));
+  const collapsed = plan("for i in 0..3 {", row("1000 + i * 0"), "}");
+  expect(compile(src).errors).toEqual([]);
+  expect(compile(collapsed).errors).toEqual([]);
+  expect(compile(collapsed).svg).toBe(compile(src).svg);
+  expect(reroll(src)).toEqual([]);
 });
