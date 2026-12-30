@@ -709,7 +709,7 @@ M.9/PS0.26（吸附舍入半值远离零，镜像等变）、E.11（浮点平移
 bobsch-io 在 #362–#370、#405 里明说未做的项（排序依据就是这些 issue 里已有的文字），可拆成多张 PR：
 - #364：`place` 组件内的房间不被 `finish` 装家具；
 - #367：小房间里的长房名没有引线，也不在词内断行；
-- #369：`takeoff` 按窗类型计。窗扇开启弧与 #1575 C4 合在 [RM9.806](#rm9-806)，只在那里验收。
+- #369：`takeoff` 按窗类型计。窗扇开启弧与 #1575 C4 合在 [RM9.412a](#rm9-412a)，只在那里验收。
 - #362：`shape quarter-turn` 一类的楼梯简写；
 - #405 余下的：`fence`、`outdoor` 高度；洞口宽高标注；玻璃栏杆；天窗（见 RM9.146）；`finish` 同时给浴缸和淋浴。
 
@@ -1519,7 +1519,7 @@ plan "Interrupted" {
 }
 ```
 
-每次从原稿重新插入 `door at (x,0) width 900 wall w`，把 x 换成下列毫米数。合并编译与 lint 的诊断，有警告也拒绝。新门的 `between` 还须恰好连接 `exterior` 和 a。500、1100 与窗重叠，4500 离开指定外墙，8300 才可用。用 [AF37 的搜索](../../../tools/candidate-comparison/compare.mjs) 重放，预算 3 时为空且为 `budget-stop`，四点正序与逆序穷尽均为 `exhausted` 且只有 8300。另用同一测试文件的 200 mm 网格例，区分格点放不下和连续区间不够宽。
+每次从原稿重新插入 `door at (x,0) width 900 wall w`，把 x 换成下列毫米数。合并编译与 lint 的诊断，有警告也拒绝。新门的 `between` 还须恰好连接 `exterior` 和 a。500、1100 与窗重叠，4500 离开指定外墙，8300 才可用。用 [AF37 的搜索](../../../tools/candidate-comparison/compare.mjs) 重放，先记录未插门原稿的诊断。按上列顺序、预算 3 时为空且为 `budget-stop`，四点正序与逆序穷尽均为 `exhausted` 且只有 8300。另用同一测试文件的 200 mm 网格例，区分格点放不下和连续区间不够宽。
 
 **只补剩余验证。** 复用已有枚举与计数。让一个候选的生成或核对失败，保留失败依据并尝试下一项。核对失败或取消留下未知项时不能断言无解。记录取消点、重放输入与已耗次数，恢复后不重领预算。保留直接脚本对照。不开核心搜索、不改 `suggest`，不提前做 AF55、AF56。
 
@@ -4283,7 +4283,7 @@ RM9.325 第一项：一、`bandSagitta` 上限里 |cx| 那一半只在草稿的 
 <a id="rm9-350"></a>
 ### RM9.350 · IFC4 最小交付 Spike 与边界评估（出自竞品调研第 8 轮；`floorplan-cad` 对标） — `parked`（[RM-D300](rulings.md#rm-d300)，已有 2 人，等第 3 人） · 2–3 日 · opus · 依赖 RM7.2
 
-**2026-12-30 重计。** 既有一位明确要求转成 IFC 的使用者。另一位在[讨论 #1575 D2](https://github.com/ChanMeng666/archlang/discussions/1575)说明从 GLB 到 Bonsai 时洞口关系丢失，明确希望导出 IFC，也接受先补可读的关系。两人各计一次。读取既有 IFC 制作信息图、泛谈 BIM 和转述均不计。Show HN 也按人去重，无单条豁免。[RM7.2](#rm7-2) 已交付。达到三人后仍先核 M5 判据，实际接收方回读另见 [AF42](#af42)。
+**2026-12-30 重计。** 10 月 29 日的反馈归档中有一位明确要求转成 IFC 的使用者。另一位在[讨论 #1575 D2](https://github.com/ChanMeng666/archlang/discussions/1575)说明从 GLB 到 Bonsai 时洞口关系丢失，明确希望导出 IFC，也接受先补可读的关系。两人各计一次。读取既有 IFC 制作信息图、泛谈 BIM 和转述均不计。Show HN 也按人去重，无单条豁免。[RM7.2](#rm7-2) 已交付。达到三人后仍先核 M5 判据，实际接收方回读另见 [AF42](#af42)。
 
 **背景与来源（[competitor-cycle8-2026-12-21.md](design/competitor-cycle8-2026-12-21.md) §2）：** `floorplan-cad` v0.3.6 实测证明开源 MCP 工具可直接输出 `IFC4 DesignTransferView`（`IFCWALL`、`IFCPROPERTYSET`、`IFCEXTRUDEDAREASOLID`），抬高了开源 CAD/BIM 交付底线；而 ArchLang 当前核心与 `packages/archlang-3d` 均无 IFC 导出能力。
 
@@ -4585,7 +4585,7 @@ RM9.325 第一项：一、`bandSagitta` 上限里 |cx| 那一半只在草稿的 
 **验收。** 单层输出与整栋输出里同一层的节点逐项相同；序号超出范围时报错；地下室可选；不给选项时逐字节不变。只动 `packages/archlang-3d`。
 
 <a id="rm9-412"></a>
-### RM9.412 · 真实住宅缺口清单的余项（discussion #1575） — `parked`（C4 已转 RM9.806，余项逐项等实例） · 未估 · 依赖第二位用户的同类实例，或报告人指出最痛的一项
+### RM9.412 · 真实住宅缺口清单的余项（discussion #1575） — `parked`（C4 已转 RM9.412a，余项逐项等实例） · 未估 · 依赖第二位用户的同类实例，或报告人指出最痛的一项
 
 [清单](https://github.com/ChanMeng666/archlang/discussions/1575)于 2026-12-30 重新核对。报告人说六项都有变通办法，未指定优先项。C4 另有一位使用者的实例。
 
@@ -4597,7 +4597,7 @@ RM9.325 第一项：一、`bandSagitta` 上限里 |cx| 那一半只在草稿的 
 | C1 木地板 | 纵缝已做（#1381）；端缝见 [RM9.385](#rm9-385) |
 | C2 烟囱 | 无元素，不计划（#1682 的回复）；用闭合墙环写的烟囱，屋面开洞与净高已认（#1947、#1949） |
 | C3 拱形洞口，C5 转角柜，C6 一排吊柜，C9 栏杆高度 | 留在本卡 |
-| C4 窗扇开启弧 | 与 [#369](https://github.com/ChanMeng666/archlang/issues/369) 合在 [RM9.806](#rm9-806)，不再从本卡取 |
+| C4 窗扇开启弧 | 与 [#369](https://github.com/ChanMeng666/archlang/issues/369) 合在 [RM9.412a](#rm9-412a)，不再从本卡取 |
 | C7 楼梯止于扇形踏步 | [ST.4](#st-4) 已交付（#2204） |
 | C8 扇形踏步的施工核对 | 留在 `archlang-section`（RM-D38、RM-D39） |
 | C10 剖面 | `archlang3d section`、`elevation` 已做；楼面构造层次未做 |
@@ -4606,6 +4606,27 @@ RM9.325 第一项：一、`bandSagitta` 上限里 |cx| 那一半只在草稿的 
 | D3 只导出一层或一间 | [RM9.411](#rm9-411) 与 [RM9.433](#rm9-433) 已覆盖单层 GLB。单间仍须界定共墙、门窗归属与切口 |
 
 **重开。** 触发到了就把那一项拆成自己的卡，不整批开工。新语法与 spec 字节归所有者。
+
+<a id="rm9-412a"></a>
+
+### RM9.412a · 在平面图上核对平开窗向哪一侧打开 — `todo` · P2 · 未估 · 依赖无（先做绘图验证）
+
+**触发。** [#369](https://github.com/ChanMeng666/archlang/issues/369) 要给平开和内开内倒窗画铰侧虚线弧。[#1575 C4](https://github.com/ChanMeng666/archlang/discussions/1575) 的另一位作者用两条标了 45° 的尺寸线查看窗扇会不会碰到水龙头。承接 [RM4.4](#rm4-4) 和 [RM9.412](#rm9-412) 的这一项。窗型计量另归 RM4.4。沿用该卡的联系限制，不向 #369 的报告人追问，也不等其答复。
+
+```text
+plan "W" {
+  room id=r at (0,0) size 4000x3000
+  walls from rooms exterior 200 partition 100
+  door on r.bottom at center width 900 swing in
+  window id=w casement on r.top at center width 1200 hinge left
+}
+```
+
+**复现与交付。** 用 `archlang compile w.arch --annotate -o w.svg` 定位 w 的图元。对照 [window.ts](../../../src/elements/window.ts) 与[窗型测试](../../../test/window-kinds.test.ts)。平面图已有铰侧尖角。Plan JSON 保留显式铰侧，但原稿没有给开启面和角度。先用现有几何做可关闭的离线 SVG 叠图和重放测试。宿主明确提供开启面、转角、窗扇宽度和转轴依据，逐项列来源。若现有事实不够，交最小反例、缺项和设计选择。
+
+**验收。** 平开与内开内倒的平开状态各试左右铰、反向墙和镜像。在给定扇宽与转轴的直墙例核 45°、90° 端点与半径。面朝相反方向须能区分。铰侧、开启面或角度未知不猜。固定、仅内倒、推拉窗不画平开弧。弧墙玻璃线和下方门弧不计作窗弧。转角、样式不支持或身份不唯一时标明未核实。
+
+**边界。** 默认 SVG、`describe()`、`lint()` 保持原样。二维弧不能判定水龙头碰撞或可用净空。输入或绘图契约需变时先交设计复议，不在本卡加语法、诊断或改变默认出图。
 
 <a id="rm9-413"></a>
 ### RM9.413 · 社区清单里 hausverwaltung 的配图（#1985） — `done`（#2077） · P3 · 0.2 日 · sonnet · 依赖无
@@ -8921,27 +8942,6 @@ plan "P" {
 **交付。** 用自制两房稿，放入同房同名同款椅子、不同尺寸的同类物件、重复组件和未声明房间的物件。先用带注释的 SVG 和公开数据，交一个离线脚本、一张编号图和一张逐件索引，列编号、原对象、种类、房间、尺寸、单位与各项来源。
 
 **验收。** 从图到表、从表到图都只命中一件。同房同名的两把同款椅子仍在分组表合成一行、数量为二，逐件索引必须分行。缺尺寸或归属、遮挡和摆不下均列出，不能静默漏件或猜值。移动、删除后重出图，不用纸面序号跨稿认物。脚本够用就保留示例，缺公开事实就列最小反例。不改内置符号、标签、语言、默认图或分组表。
-
-<a id="rm9-806"></a>
-
-### RM9.806 · 在平面图上核对平开窗向哪一侧打开 — `todo` · P2 · 未估 · 依赖无（先做绘图验证）
-
-**触发。** [#369](https://github.com/ChanMeng666/archlang/issues/369) 要给平开和内开内倒窗画铰侧虚线弧。[#1575 C4](https://github.com/ChanMeng666/archlang/discussions/1575) 的另一位作者用两条标了 45° 的尺寸线查看窗扇会不会碰到水龙头。承接 [RM4.4](#rm4-4) 和 [RM9.412](#rm9-412) 的这一项。窗型计量另归 RM4.4。
-
-```text
-plan "W" {
-  room id=r at (0,0) size 4000x3000
-  walls from rooms exterior 200 partition 100
-  door on r.bottom at center width 900 swing in
-  window id=w casement on r.top at center width 1200 hinge left
-}
-```
-
-**复现与交付。** 用 `archlang compile w.arch --annotate -o w.svg` 定位 w 的图元。对照 [window.ts](../../../src/elements/window.ts) 与[窗型测试](../../../test/window-kinds.test.ts)。平面图已有铰侧尖角。Plan JSON 保留显式铰侧，但原稿没有给开启面和角度。先用现有几何做可关闭的离线 SVG 叠图和重放测试。宿主明确提供开启面、转角、窗扇宽度和转轴依据，逐项列来源。若现有事实不够，交最小反例、缺项和设计选择。
-
-**验收。** 平开与内开内倒的平开状态各试左右铰、反向墙和镜像。在给定扇宽与转轴的直墙例核 45°、90° 端点与半径。面朝相反方向须能区分。铰侧、开启面或角度未知不猜。固定、仅内倒、推拉窗不画平开弧。弧墙玻璃线和下方门弧不计作窗弧。转角、样式不支持或身份不唯一时标明未核实。
-
-**边界。** 默认 SVG、`describe()`、`lint()` 保持原样。二维弧不能判定水龙头碰撞或可用净空。输入或绘图契约需变时先交设计复议，不在本卡加语法、诊断或改变默认出图。
 
 ## 社区作品
 
