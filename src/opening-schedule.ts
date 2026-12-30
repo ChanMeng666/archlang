@@ -352,12 +352,12 @@ function openingObstacle(o: RDoor | RWindow | ROpening, floorSide: 1 | -1 | 0, g
   const passage = h + gap / 2;
   let lo = -o.width / 2;
   let hi = o.width / 2;
-  let plus = passage;
-  let minus = passage;
+  // A door leaf and a window sill each extend just one face.
+  let projectsPlus = false;
+  let reach = passage;
   if (o.kind === "door") {
     const kind = o.doorKind ?? "hinged";
-    const face: 1 | -1 = o.swing === "in" ? 1 : -1;
-    let reach = 0;
+    projectsPlus = o.swing === "in";
     if (kind === "hinged" || kind === "bifold") reach = h + o.width;
     else if (kind === "garage") reach = h + (o.lift ? o.lift.depth : o.width);
     else if (kind === "double") reach = h + o.width / 2;
@@ -373,17 +373,12 @@ function openingObstacle(o: RDoor | RWindow | ROpening, floorSide: 1 | -1 | 0, g
       if (o.slide === "right") lo -= back;
       else hi += back;
     }
-    if (reach > 0) {
-      if (face === 1) plus = Math.max(plus, reach);
-      else minus = Math.max(minus, reach);
-    }
   } else if (o.kind === "window" && floorSide !== 0) {
-    // The sill nose stands proud of the face with no floor, by `SILL_PROJECTION` of the wall.
-    const sill = h + seg.thickness * SILL_PROJECTION;
-    if (floorSide === 1) minus = Math.max(minus, sill);
-    else plus = Math.max(plus, sill);
+    projectsPlus = floorSide === -1;
+    reach = h + seg.thickness * SILL_PROJECTION;
   }
-  return obstacle(o.at, lo, hi, plus, minus, dir);
+  const extent = Math.max(passage, reach);
+  return obstacle(o.at, lo, hi, projectsPlus ? extent : passage, projectsPlus ? passage : extent, dir);
 }
 
 /** A straight band `half` either side of `a`→`b` (a wall's poché, a drawn line's stroke). */

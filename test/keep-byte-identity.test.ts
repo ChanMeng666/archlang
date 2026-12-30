@@ -21,6 +21,7 @@
 
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
+import { type ByteRow, expectByteRows } from "./helpers/byte-rows.js";
 import { KEEP_WEAK_BASELINE } from "./keep-byte-identity-baseline.js";
 import { compile, describe } from "../src/index.js";
 import { blankKeeps, k2Parts, keepCorpus, keepNodes } from "./helpers/keep-harness.js";
@@ -41,13 +42,13 @@ suite("keep · K1, the weak law: a plan with no keep is unchanged", () => {
   // Synchronous for over 60 s on a slow runner: it yields after each file (`test/helpers/event-loop.ts`).
   it("every file: the same digest and the same evaluation steps", async () => {
     await settleWorkerRpc();
-    const moved: string[] = [];
+    const rows: ByteRow[] = [];
     for (const [f, digest, steps] of KEEP_WEAK_BASELINE) {
-      if (keepWeakLawDigest(f) !== digest) moved.push(`${f} (digest)`);
-      if (keepWeakLawSteps(f) !== steps) moved.push(`${f} (steps)`);
+      rows.push([f, digest, keepWeakLawDigest(f)]);
+      rows.push([`${f} (steps)`, steps, keepWeakLawSteps(f)]);
       await yieldToEventLoop();
     }
-    expect(moved).toEqual([]);
+    expectByteRows(rows);
   }, 600_000);
 });
 

@@ -8,7 +8,7 @@
  * Only what the plane cuts is here: no lining and no opening beyond it.
  */
 import { heightOf, ROOF_BUILDUP_MM } from "../mesh/roof.js";
-import { isLevelSlope } from "../mesh/sloped-pieces.js";
+import { windowGradient } from "../mesh/sloped-pieces.js";
 import type { Surface } from "../scene3d/roof-valleys.js";
 import type { Level, Pt, Um } from "../scene3d/types.js";
 import type { Band } from "./envelope.js";
@@ -337,13 +337,7 @@ export function cutLining(
       if (!plane) continue;
       const z = heightOf(plane.ring, plane.z);
       const o = w.footprint[0] as Pt;
-      // Rounded heights on a clipped roof can give a level direction a small apparent slope.
-      // Use the same gradient for the shaft's depth test and the projection onto its foot.
-      const slope = (p: Pt): number => {
-        const g = (z(p) - z(o)) / 1e6;
-        return isLevelSlope(g) ? 0 : g;
-      };
-      const [gx, gy] = [slope([o[0] + 1e6, o[1]]), slope([o[0], o[1] + 1e6])];
+      const [gx, gy] = windowGradient(w.footprint, z);
       const top: Half = ([u, h]) => e + z(planAt(u)) - h;
       const under: Half = (p) => top(p) - ROOF_BUILDUP_MM * MM;
       /** The place on the roof's underside a point is square under. */

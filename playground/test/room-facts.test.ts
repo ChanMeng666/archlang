@@ -17,6 +17,18 @@ const example = (name: string) =>
   readFileSync(new URL(`../../examples/${name}.arch`, import.meta.url), "utf8").replace(/\r\n?/g, "\n");
 
 describeSuite("sourceLines", () => {
+  it("counts a bare CR as a line break only in a file without LF", () => {
+    const source = 'plan "P" {\rroom at (0,0) size 3000x3000\n}';
+    const summary = describe(source);
+    expect(summary.ok).toBe(true);
+    expect(factsLine(source, summary, null)).toBe("2 lines of ArchLang → 1 room · 9 m² (net)");
+    expect(sourceLines("a\rb\r")).toBe(2);
+    expect(sourceLines("a\rb\r\nc\rd")).toBe(2);
+    expect(sourceLines("a\nb\r")).toBe(2);
+    expect(sourceLines("a\n\r")).toBe(2);
+    expect(sourceLines("\r\r\n")).toBe(1);
+  });
+
   it("counts newline-terminated lines, and a last line with no newline", () => {
     expect(sourceLines("")).toBe(0);
     expect(sourceLines("a")).toBe(1);

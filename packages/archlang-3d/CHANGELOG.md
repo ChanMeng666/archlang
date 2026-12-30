@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- A two-point wall with `close` now counts once when choosing the height of
+  a flat roof. A shorter wall could previously pull the roof down.
+- On an L-shaped roof, a section exactly along a roof window's side now
+  opens the ceiling lining when it cuts the window frame, and leaves it
+  whole when it does not. Before, it could do either wrongly.
 - Windows in thick walls now recognise shallow rooms and rooms set back
   from the wall. A window between two such rooms has no exterior sill.
 

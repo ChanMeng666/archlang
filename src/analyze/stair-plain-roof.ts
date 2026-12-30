@@ -23,6 +23,7 @@
 
 import type { Point } from "../ast.js";
 import { convexParts, offsetRingOutward, offsetSupport } from "../elements/roof.js";
+import { hasClosingSegment } from "../geometry.js";
 import { arcContainsRay, polarPoint } from "../geometry/arc.js";
 import { type EdgeLoop, edgeStart, loopWinding, PointInterner, wallBand } from "../geometry/band.js";
 import { clipHalfPlane, clipToConvex, pointInPolygon } from "../geometry/polygon.js";
@@ -242,7 +243,7 @@ function highestIn(faces: readonly Face[], region: Floor, drop: number): number 
 function insideOf(ir: ResolvedPlan): Floor[] {
   charge(ir.elements.length + ir.walls.reduce((n, w) => n + 4 * w.points.length, 0));
   const rings = ir.walls.flatMap<Floor>((w) => {
-    if (!w.closed) return [];
+    if (!hasClosingSegment(w)) return [];
     if (!w.arcs) return [offsetRingOutward(w.points, -w.thickness / 2)];
     // Offsetting the chords can invert the floor side or collapse a semicircle.
     // wallBand orders the actual faces by signed loop area, including every sweep.

@@ -112,7 +112,7 @@ describe("npm tarball (npm pack --dry-run)", () => {
     expect(paths.filter((p) => p.startsWith("dist/error-catalog"))).toEqual([]);
   });
 
-  it("keeps dist/compile-path.js, dist/describe-path.js, dist/first-use-path.js, dist/actions-path.js, dist/lint-path.js, dist/resolve-full.js, dist/pdf-path.js, dist/site-keeps-path.js, dist/keep-measures-path.js and their maps out of the tarball, and nothing the package loads", () => {
+  it("keeps dist/compile-path.js, dist/describe-path.js, dist/inspect-path.js, dist/first-use-path.js, dist/actions-path.js, dist/lint-path.js, dist/resolve-full.js, dist/pdf-path.js, dist/site-keeps-path.js, dist/keep-measures-path.js and their maps out of the tarball, and nothing the package loads", () => {
     // Build entries for the repository's playground alone (cards RM0.7f, RM9.285, EB.2, 3.18 and 3.19b and backlog U.18, tsup.config.ts):
     // each holds only imports and exports, no `exports` entry names it and nothing imports it.
     // Their chunks are imported by dist/index.js too, so they must ship. Checked from the sources,
@@ -134,6 +134,8 @@ describe("npm tarball (npm pack --dry-run)", () => {
         "!dist/compile-path.js.map",
         "!dist/describe-path.js",
         "!dist/describe-path.js.map",
+        "!dist/inspect-path.js",
+        "!dist/inspect-path.js.map",
         "!dist/first-use-path.js",
         "!dist/first-use-path.js.map",
         "!dist/actions-path.js",
@@ -159,6 +161,7 @@ describe("npm tarball (npm pack --dry-run)", () => {
     const BUILD_ONLY = [
       "compile-path",
       "describe-path",
+      "inspect-path",
       "first-use-path",
       "actions-path",
       "lint-path",

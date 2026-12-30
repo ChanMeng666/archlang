@@ -1,5 +1,6 @@
 /** Existing intents keep their full result, scope and feedback bytes from main 40981afb. */
 import { expect, it } from "vitest";
+import { expectByteRows } from "./helpers/byte-rows.js";
 import { readFileSync } from "node:fs";
 import { feedbackForResult, type Intent, intentScope, validateIntent } from "../src/index.js";
 import { sha256 } from "./helpers/digest.js";
@@ -66,7 +67,7 @@ const expected = new Map<string, string>([
 ]);
 it("preserves the intent contract over the public corpus and centreline dimensions", () => {
   expect([...expected.keys()]).toEqual(cases.map((entry) => entry.id));
-  for (const entry of cases) {
-    expect(digest(entry.source ?? read(entry.golden), entry.expect), entry.id).toBe(expected.get(entry.id));
-  }
+  expectByteRows(
+    cases.map((entry) => [entry.id, expected.get(entry.id), digest(entry.source ?? read(entry.golden), entry.expect)]),
+  );
 }, 60000);
