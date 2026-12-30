@@ -41,6 +41,7 @@ import { maxOf } from "../many.js";
 
 // The 3D inspector shares this lazy review entry. Keep quantities off the drawing and describe paths.
 export { wallCentrelineLength } from "../analyze/quantities.js";
+export { fmtMm } from "../num-format.js";
 
 /** The sheet's own coordinate width; the root `width` scales it to the requested pixels. */
 export const REVIEW_SHEET_UNITS = 1600;

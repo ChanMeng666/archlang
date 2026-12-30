@@ -335,12 +335,11 @@ function roomReshaped(a: RoomSummary, b: RoomSummary): boolean {
 
 /** A wall's move: same closure, same arcs, same points translated. */
 function wallOffset({ wall: a }: DiffWallFact, { wall: b }: DiffWallFact): { dx: number; dy: number } | null {
-  const before = a.arcs ?? [];
-  const after = b.arcs ?? [];
-  if (hasClosingSegment(a) !== hasClosingSegment(b) || before.length !== after.length) return null;
-  for (let i = 0; i < before.length; i++) {
-    const p = before[i];
-    const q = after[i];
+  const arcs = a.arcs?.length ?? 0;
+  if (hasClosingSegment(a) !== hasClosingSegment(b) || arcs !== (b.arcs?.length ?? 0)) return null;
+  for (let i = 0; i < arcs; i++) {
+    const p = a.arcs?.[i];
+    const q = b.arcs?.[i];
     if (!p !== !q) return null;
     if (p && q && (Math.abs(p.r - q.r) > EDGE_EPS_MM || Math.abs(p.sweep - q.sweep) > 1e-9)) return null;
   }

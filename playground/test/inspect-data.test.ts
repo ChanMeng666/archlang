@@ -6,11 +6,11 @@ import lights from "../../packages/archlang-3d/test/fixtures/roofs/window-gable.
 import rotated from "../../packages/archlang-3d/test/fixtures/roofs/window-rotated.arch?raw";
 import slabs from "../../test/fixtures/slab-clear/levels.arch?raw";
 import riverside from "../../examples/showcase/riverside-house.arch?raw";
+import { openingRows } from "../../src/opening-schedule.js";
 import { findings } from "../src/inspect-checks.js";
 import { atSource, catalogue, distance } from "../src/inspect-data.js";
 
-function inspect(source: string) {
-  const result = adaptPlan(source);
+function inspect(source: string, result = adaptPlan(source)) {
   if (!result.ok) throw new Error(result.refusal.message);
   const summaryOfPlan = summary(source);
   return catalogue(buildMesh(result.scene), result.scene, result.storeys, parse(source).plan!, (n) =>
@@ -28,6 +28,32 @@ it("measures a two-point wall once and a closed triangle on all three sides", ()
     expect(centreline("(0,0) arc (3000,0) radius 1500 cw" + end)).toBe("4712.39 mm");
   }
   expect(centreline("(0,0) (3000,0) (3000,4000) close")).toBe("12000 mm");
+});
+
+it("prints door and window widths like the schedule on either side of a half hundredth", () => {
+  for (const [width, expected] of [
+    [900.004, "900"],
+    [900.0049, "900"],
+    [900.005, "900.01"],
+    [900.006, "900.01"],
+  ] as const) {
+    const source = `plan "P" {
+      grid 0
+      wall id=w exterior thickness 100 {(0,0) (6000,0)}
+      door on w at 1500 width ${width}
+      window on w at 4500 width ${width}
+      schedule openings
+    }`;
+    const result = adaptPlan(source);
+    if (!result.ok) throw new Error(result.refusal.message);
+    const rows = openingRows(result.storeys[0].ir.elements);
+    expect(rows.map((r) => r.width)).toEqual([expected, expected]);
+    const { elements } = inspect(source, result);
+    for (const { kind, id, width } of rows) {
+      const item = elements.find((e) => e.kind === kind && e.id === id);
+      expect(item?.rows).toContainEqual({ name: "Width", value: width + " mm", origin: "Plan" });
+    }
+  }
 });
 
 it("keeps an expected warning labelled in 3D Checks without control characters", async () => {

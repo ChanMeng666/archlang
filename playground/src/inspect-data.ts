@@ -1,7 +1,7 @@
 /** Join replay parts by resolved identity within a storey, never by label or ID alone. */
 import { outsideConnectors } from "../../site-shared/outside-connectors.js";
 import type { PlanNode, SceneSummary, Statement } from "archlang";
-import { wallCentrelineLength } from "archlang/review";
+import { fmtMm, wallCentrelineLength } from "archlang/review";
 import { TERRAIN_PART } from "@chanmeng666/archlang-3d";
 import type { Box, Level, Mesh3D, MeshNode, NodeKind, Scene3D, Storey, Vec3 } from "@chanmeng666/archlang-3d";
 
@@ -39,7 +39,7 @@ export interface Element3d {
   span?: Span;
   rows: Property[];
 }
-export const mm = (n: number) => Number(n.toFixed(2)) + " mm";
+export const mm = (n: number) => fmtMm(n) + " mm";
 export function distance(a: Vec3, b: Vec3) {
   const horizontal = Math.hypot(a[0] - b[0], a[2] - b[2]),
     vertical = Math.abs(a[1] - b[1]);
@@ -213,7 +213,9 @@ function detail(
       const win = summary.windows.find((w) => w.id === id);
       const type = o.doorKind ?? win?.kind;
       if (type) add("Type", type.replaceAll("_", " "), field("doorKind", "windowKind"));
-      add("Width", mm(o.width / 1000), local?.kind === "walls" ? "Derived" : field("width"));
+      // Use the schedule's nominal width before the preview rounds it to whole micrometres.
+      const width = element?.kind === "door" || element?.kind === "window" ? element.width : o.width / 1000;
+      add("Width", mm(width), local?.kind === "walls" ? "Derived" : field("width"));
       add(
         "Height",
         mm((o.head - o.sill) / 1000),
