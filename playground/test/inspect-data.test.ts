@@ -6,17 +6,98 @@ import lights from "../../packages/archlang-3d/test/fixtures/roofs/window-gable.
 import rotated from "../../packages/archlang-3d/test/fixtures/roofs/window-rotated.arch?raw";
 import slabs from "../../test/fixtures/slab-clear/levels.arch?raw";
 import riverside from "../../examples/showcase/riverside-house.arch?raw";
+import { openingRows } from "../../src/opening-schedule.js";
 import { findings } from "../src/inspect-checks.js";
 import { atSource, catalogue, distance } from "../src/inspect-data.js";
 
-function inspect(source: string) {
-  const result = adaptPlan(source);
+function inspect(source: string, result = adaptPlan(source)) {
   if (!result.ok) throw new Error(result.refusal.message);
   const summaryOfPlan = summary(source);
   return catalogue(buildMesh(result.scene), result.scene, result.storeys, parse(source).plan!, (n) =>
     describeLevel(summaryOfPlan, n),
   );
 }
+
+it("measures a two-point wall once and a closed triangle on all three sides", () => {
+  const centreline = (path: string) => {
+    const { elements } = inspect(`plan "P" {wall id=w exterior thickness 100 {${path}}}`);
+    return elements.find((e) => e.kind === "wall")?.rows.find((r) => r.name === "Centreline")?.value;
+  };
+  for (const end of ["", " close"]) {
+    expect(centreline("(0,0) (3000,0)" + end)).toBe("3000 mm");
+    expect(centreline("(0,0) arc (3000,0) radius 1500 cw" + end)).toBe("4712.39 mm");
+  }
+  expect(centreline("(0,0) (3000,0) (3000,4000) close")).toBe("12000 mm");
+});
+
+it("prints door and window widths like the schedule on either side of a half hundredth", () => {
+  for (const [width, expected] of [
+    [900.004, "900"],
+    [900.0049, "900"],
+    [900.005, "900.01"],
+    [900.006, "900.01"],
+  ] as const) {
+    const source = `plan "P" {
+      grid 0
+      wall id=w exterior thickness 100 {(0,0) (6000,0)}
+      door on w at 1500 width ${width}
+      window on w at 4500 width ${width}
+      schedule openings
+    }`;
+    const result = adaptPlan(source);
+    if (!result.ok) throw new Error(result.refusal.message);
+    const rows = openingRows(result.storeys[0].ir.elements);
+    expect(rows.map((r) => r.width)).toEqual([expected, expected]);
+    const { elements } = inspect(source, result);
+    for (const { kind, id, width } of rows) {
+      const item = elements.find((e) => e.kind === kind && e.id === id);
+      expect(item?.rows).toContainEqual({ name: "Width", value: width + " mm", origin: "Plan" });
+    }
+  }
+});
+
+it("rounds resolved dimensions once, before the preview snaps them to micrometres", () => {
+  const { elements } = inspect(`plan "P" {
+    grid 0
+    wall id=w exterior thickness 100.0049 height 3000.0049 {(0,0) (6000,0)}
+    opening id=o on w at 1500 width 900.0049 head 2100.0049
+    window id=g on w at 4500 width 1000 sill 900.0049 head 2200.0049
+    column id=c at (200,1000) size 300.0049x400
+    furniture id=f counter at (600,1000) size 500.0049x600
+    stair id=s at (2000,1000) size 1000x3000 dir up width 800.0049
+  }`);
+  const value = (id: string, name: string) =>
+    elements.find((e) => e.id === id)?.rows.find((r) => r.name === name)?.value;
+  expect(value("o", "Width")).toBe("900 mm");
+  expect(value("o", "Height")).toBe("2100 mm");
+  expect(value("g", "Sill")).toBe("900 mm");
+  expect(value("g", "Head")).toBe("2200 mm");
+  expect(value("w", "Thickness")).toBe("100 mm");
+  expect(value("w", "Design height")).toBe("3000 mm");
+  expect(value("c", "Section")).toBe("300 mm × 400 mm");
+  expect(value("f", "Footprint")).toBe("500 mm × 600 mm");
+  expect(value("s", "Width")).toBe("800 mm");
+});
+
+it.each([
+  ["stair id=st at (500,2000) size 900x2600 dir down", "", "1000 mm", "Default"],
+  ["", " width 800.0049", "800 mm", "Plan"],
+])("reads the down stair from its upper storey with lower declaration '%s'", (lower, width, expected, origin) => {
+  const upper = `stair id=st at (500,2000) size 1000x2600 dir down${width}`;
+  const floor = "wall exterior thickness 200 { (0,0) (5000,0) (5000,6000) (0,6000) close }";
+  const source = `plan "Stairs" {
+    grid 0
+    level 1 { ${floor} }
+    level 2 { ${floor} ${lower} }
+    level 3 { ${floor} ${upper} }
+  }`;
+  const { byKey } = inspect(source);
+  const stair = byKey.get("L2/stair:st")!;
+  expect(stair.rows).toContainEqual({ name: "Width", value: expected, origin });
+  expect(source.slice(...stair.span!)).toBe(upper);
+  if (lower)
+    expect(byKey.get("L1/stair:st")!.rows).toContainEqual({ name: "Width", value: "900 mm", origin: "Default" });
+});
 
 it("keeps an expected warning labelled in 3D Checks without control characters", async () => {
   const source =
@@ -136,6 +217,17 @@ describe("inspection of the assembled building", () => {
     expect(roof.rows).toContainEqual({ name: "Form", value: "gable", origin: "Plan" });
     expect(roof.rows).toContainEqual({ name: "Vertical build-up", value: "150 mm", origin: "Default" });
     expect(roof.rows.some((r) => r.name === "Thickness")).toBe(false);
+    const fractional = inspect(slabs.replace("height 2750 slab 320", "height 2750.0049 slab 320.0049"));
+    expect(fractional.byKey.get("L1/slab:slab")?.rows).toContainEqual({
+      name: "Thickness",
+      value: "320 mm",
+      origin: "Plan",
+    });
+    expect(fractional.byKey.get("L1/floor:living")?.rows).toContainEqual({
+      name: "Floor to floor",
+      value: "2750 mm",
+      origin: "Plan",
+    });
     expect(inspect(slabs).byKey.get("L1/slab:slab")!.rows).toContainEqual({
       name: "Thickness",
       value: "320 mm",

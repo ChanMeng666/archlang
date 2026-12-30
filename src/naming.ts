@@ -108,7 +108,7 @@ export function sizeWords(rect: { w: number; h: number } | null, areaMm2: number
 export function nameableOf(r: RoomShape, uses: readonly string[]): NameableRoom {
   let bounds: RoomBounds;
   let size: string;
-  if (r.circle || (r.poly && r.poly.length >= 3)) {
+  if (r.circle || r.edges || (r.poly && r.poly.length >= 3)) {
     // The floor's exact extent and area, read through the room-ring seam (`geometry/room-ring.ts`).
     const e = roomExtent(r);
     bounds = { x0: e.minX, y0: e.minY, x1: e.maxX, y1: e.maxY };

@@ -121,6 +121,10 @@
     "keywords": {
       "patterns": [
         {
+          "match": "\\bto[ \\t]+jamb\\b",
+          "name": "keyword.other.arch"
+        },
+        {
           "match": "\\b(plan|component|let|theme|title|style|import|for|if|while|else|set|strip|level|zone|place|axes|schedule|legend|site|notes|keep)\\b",
           "name": "keyword.control.arch"
         },
