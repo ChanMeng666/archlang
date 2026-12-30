@@ -47,6 +47,7 @@ import {
   boxesMeet,
   type Curve,
   curvesOfLoop,
+  gridLine,
   MAX_NET_CURVES,
   MAX_NET_PROBE_WORK,
   type NetAreaAdmit,
@@ -158,6 +159,7 @@ function outlineWork(curves: readonly Curve[], splits: readonly Split[][], clip:
   // midpoint as a nearby wall face too. Allow two comparisons per piece
   // so a repeated wall can match behind the room edge in the same bucket.
   let pieces = 0;
+  let arcPieces = 0;
   let centre: Point | undefined;
   let adaptive = false;
   for (let i = 0; i < curves.length; i++) {
@@ -165,21 +167,28 @@ function outlineWork(curves: readonly Curve[], splits: readonly Split[][], clip:
     pieces += count;
     const curve = curves[i]!;
     if (curve.t === "line") {
-      adaptive = true;
+      if (!gridLine(curve)) adaptive = true;
       continue;
     }
+    arcPieces += count;
     // Concentric arcs with micron-grid radii either coincide or are at
     // least 0.001 mm apart. The fixed 0.0001 mm probe cannot span that gap.
     const { center, r: radius } = curve.arc;
     centre ??= center;
     if (center.x !== centre.x || center.y !== centre.y || !Number.isInteger(radius * 1000)) adaptive = true;
   }
-  const arcChecks = centre ? 2 * pieces : 0;
+  // A line on this grid can still shave a sub-micron cap from a disk
+  // whose centre is off the grid. Check that last condition once.
+  if (centre && arcPieces < pieces && (!Number.isInteger(centre.x * 1000) || !Number.isInteger(centre.y * 1000)))
+    adaptive = true;
   // A fixed probe can cross a second arc and count the same face twice.
   // Also adapt the lines it cuts, or a tiny covered end can survive the
   // walk and open the floor ring. Without walls there is no clipping, so
   // keep the original probes even when the ring visitor requests a walk.
   const neighbours = centre && adaptive && clip ? curves : undefined;
+  // On the micron grid, distinct parallel lines lie farther apart
+  // than the fine point fuse. Check intervals only for arcs there.
+  const arcChecks = 2 * (neighbours ? pieces : arcPieces);
   const visits = neighbours ? pieces * neighbours.length : 0;
   return { pieces, arcChecks, neighbours, visits };
 }
