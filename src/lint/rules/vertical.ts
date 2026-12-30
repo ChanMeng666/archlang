@@ -62,7 +62,9 @@ export const stairUnmatched: LintRule = {
           y: r.y + r.h / 2,
         })}${(building.storeyCount ?? 1) > 1 && ir.level !== undefined ? ` on level ${ir.level}` : ""} appears on only one storey, so it connects nothing.`,
         hints: [
-          `Draw the matching run with the same id \`${v.id}\` on the storey above or below (each storey declares its own \`dir\`).`,
+          v.kind === "elevator"
+            ? `Draw an \`elevator\` with the same id \`${v.id}\` and footprint on the storey above or below.`
+            : `Draw the matching run with the same id \`${v.id}\` on the storey above or below (each storey declares its own \`dir\`).`,
         ],
       });
     }

@@ -79,3 +79,16 @@ it("explains equal boxes with different kinds or axes", () => {
   clean(mixed.replace("elevator id=s at (0,0) size 1200x3000", "stair id=s at (0,0) size 1200x3000 dir down"));
   clean(square.replace("at (1000,0) rotate 90", "at (0,0)"));
 });
+
+it("asks for the same elevator without adding a direction", () => {
+  const car = "elevator id=e at (0,0) size 1500x1800";
+  const source = `plan "Car" {
+    level -1 { ${car} }
+    level 2 { }
+  }`;
+  const [warning] = lint(source);
+  expect(warning?.code).toBe("W_STAIR_UNMATCHED");
+  expect(warning?.hints?.[0]).not.toContain("dir");
+  expect(warning?.hints?.[0]).toContain("footprint");
+  clean(source.replace("{ }", `{ ${car} }`));
+});

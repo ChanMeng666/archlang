@@ -199,7 +199,7 @@ export const VERTICAL_ENTRIES = defineEntries({
   W_STAIR_UNMATCHED: w(
     "A run of vertical circulation appears on only one storey.",
     "In a multi-storey plan the ONLY thing that joins two floors is identity: a `stair`/`elevator`/`escalator` with the same `id` in two `level` blocks is one shaft. This id appears on exactly one storey, so it connects nothing — usually a typo in the id, or the matching run was never drawn on the floor above or below. **Known limitation:** a top-floor stair that genuinely goes only to a roof hatch, and a lift that stops short of a storey it passes, both trip this rule; it is advisory, so leave it.",
-    "Draw the same run with the SAME `id` on the neighbouring storey (each storey declares its own `dir` — `up` on the lower floor, `down` on the upper one), or fix the id.",
+    "Draw the same run with the same `id` and footprint on the neighbouring storey, or fix the id. For an `elevator` that is all. For a `stair` or `escalator` give each stop its own `dir`.",
     'level 1 "G" { stair id=s at (0,0) size 900x2600 dir up }\nlevel 2 "1" { }   # warning: "s" is on level 1 only',
     'level 1 "G" { stair id=s at (0,0) size 900x2600 dir up }\nlevel 2 "1" { stair id=s at (0,0) size 900x2600 dir down }   # fixed: "s" on both levels',
   ),
