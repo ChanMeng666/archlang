@@ -3394,8 +3394,9 @@ that cannot be named for R38, bedrooms on more than one storey for R39) says so 
 `assessable: false` and a `reason`, and is left out of the total, never counted as a pass;
 `coverage.weight` says how much of the profile was judged. A criterion below 1 carries an
 `A_*` advice code. Rooms are named by label in `message`; ids appear only in
-`evidence[].ids`. Scores are computed in integers and printed exactly. R7, R9 and R18 count rooms that meet
-  their targets before rounding the score. A score can round to 1 even if a room falls just short.
+`evidence[].ids`. Scores are computed in integers and printed exactly. R7, R9 and R18 count
+rooms that meet their targets before rounding the score. A score can round to 1 even if a room
+falls just short.
 
 R20 (`A_WET_UNSTACKED`) is advice about plumbing runs, not a defect: baths and WCs that do not
 stack are legal, `lint` never reports them, and the language has no fact for a pipe wall or a duct.

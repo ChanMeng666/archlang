@@ -18,10 +18,24 @@ it("compares clear widths after translation at drawing precision in each residen
         window on a.top width 1200
       }`;
       expect(lint(plan(width), { profile })).toEqual([]);
+      expect(lint(plan(width - 0.0005), { profile })).toEqual([]);
       expect(taste(plan(width), { profile }).advisory).toEqual([]);
       expect(lint(plan(width - 0.001), { profile }).map((d) => d.code)).toEqual(["W_ROOM_TOO_NARROW"]);
     }
   }
+});
+
+it("rounds translated half ticks and a custom width requirement on the same grid", () => {
+  const check = (width: number, bedroom: number) => {
+    const source = `plan "Edge" { room at (33123456.456,0) size ${width}x4500 uses bedroom }`;
+    expect(compile(source).errors).toEqual([]);
+    return lint(source, { ruleset: { minRoomShortSideByUseMm: { bedroom } } }).some(
+      (d) => d.code === "W_ROOM_TOO_NARROW",
+    );
+  };
+  expect(check(2149.9995, 2150)).toBe(false);
+  expect(check(2150.0004, 2150.0004)).toBe(false);
+  expect(check(2149.999, 2150)).toBe(true);
 });
 
 it("uses drawing precision for the parking bay, clear depth and vehicle opening", () => {
@@ -184,6 +198,18 @@ it("counts rooms against the raw target even when their scores round to one", ()
     expect(row.message).toContain(`just ${direction}`);
     expect(criterion(exact, id).measured).toEqual({ num: 1, den: 1 });
   }
+});
+
+it("R9 names a room missing its own target when two uses have the same aspect", () => {
+  const row = criterion(
+    `plan "Ratio" {
+    room at (0,0) size 5000x2000 label "Washroom" uses wc
+    room at (6000,0) size 5000x2000 label "Study" uses office
+  }`,
+    "R9",
+  );
+  expect(row.measured).toEqual({ num: 1, den: 2 });
+  expect(row.message).toContain('"Study" is 2.5:1');
 });
 
 it("R12 reports the storey of each window while scoring all storeys together", () => {

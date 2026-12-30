@@ -459,13 +459,14 @@ const R7: TasteCriterionDef = {
         const v: Ratio = { num: g, den: aC * 10n ** 10n };
         const p = ramp(v, { num: 0n, den: 1n }, target);
         items.push(p);
-        if (v.num * target.den >= target.num * v.den) meeting++;
+        const meets = v.num * target.den >= target.num * v.den;
+        if (meets) meeting++;
         if (worst === null || v.num * worst.v.den < worst.v.num * v.den) worst = { names, id: r.id, v };
         evidence.add(
           s,
           [r.id, ...own.map((w) => w.id)],
           `glazing ${fmtRatio(g, 10n ** 12n, 2)} m² / ${net ? "net" : "centreline"} floor ${fmtRatio(aC, 100n, 2)} m² = ` +
-            `${comparison(v, target, 4)} (target ${fmtRatio(target.num, target.den, 4)})${defaults ? "; heights default" : ""}`,
+            `${meets ? fmtRatio(v.num, v.den, 4) : comparison(v, target, 4)} (target ${fmtRatio(target.num, target.den, 4)})${defaults ? "; heights default" : ""}`,
         );
       }
     }

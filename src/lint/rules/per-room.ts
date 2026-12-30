@@ -338,8 +338,13 @@ export function bedroomBeds(ctx: LintContext, r: RRoom): BedReading {
   return b.category === "double_bed" || Math.min(b.size.w, b.size.h) > DOUBLE_BED_MIN_WIDTH_MM ? "double" : "single";
 }
 
-/** Compare lengths at drawing precision, after subtracting the two wall faces. */
-const drawnMm = (mm: number): number => Math.round(mm * 1000) / 1000;
+/** Compare lengths at drawing precision, after subtracting the two wall faces.
+ * At a half tick, account for rounding in the face coordinates and subtraction.
+ * Even at the model boundary this covers less than 0.00003 of one tick. */
+function drawnMm(end: number, start = 0): number {
+  const noise = 4 * Number.EPSILON * Math.max(Math.abs(end), Math.abs(start));
+  return Math.round((end - start + noise) * 1000) / 1000;
+}
 
 /**
  * A rectangular room's CLEAR short side (mm): the least distance between the inner faces of
@@ -356,7 +361,7 @@ export function roomClearShortSideMm(ctx: LintContext, r: RRoom): number | null 
   const right = face("right") ?? rect.x + rect.w;
   const top = face("top") ?? rect.y;
   const bottom = face("bottom") ?? rect.y + rect.h;
-  return drawnMm(Math.min(right - left, bottom - top));
+  return Math.min(drawnMm(right, left), drawnMm(bottom, top));
 }
 
 /**
@@ -386,11 +391,11 @@ export function garageClearDepth(ctx: LintContext, r: RRoom): { mm: number; door
         ? Math.abs(d.host.b.y - d.host.a.y) > Math.abs(d.host.b.x - d.host.a.x)
         : onSide && !onEnd;
     const mm = across
-      ? (face("right") ?? rect.x + rect.w) - (face("left") ?? rect.x)
-      : (face("bottom") ?? rect.y + rect.h) - (face("top") ?? rect.y);
+      ? drawnMm(face("right") ?? rect.x + rect.w, face("left") ?? rect.x)
+      : drawnMm(face("bottom") ?? rect.y + rect.h, face("top") ?? rect.y);
     if (best === null || mm > best.mm) best = { mm, door: d };
   }
-  return best ? { mm: drawnMm(best.mm), door: best.door } : "no-door";
+  return best ?? "no-door";
 }
 
 /** The source of `W_GARAGE_TOO_NARROW`'s depth figure, for the two figures cited
@@ -505,7 +510,7 @@ function mainDoubleOf(ctx: LintContext, beds: ReadonlyMap<string, BedReading>): 
   for (const r of doubles) {
     const mm = roomClearShortSideMm(ctx, r);
     if (mm === null) return null;
-    if (mm >= main) return null;
+    if (mm >= drawnMm(main)) return null;
     if (widest === null || mm > widest.mm) widest = { id: r.id, mm };
   }
   return widest?.id ?? null;
@@ -807,8 +812,8 @@ export const perRoomRules: LintRule = {
       if (ask !== null) {
         const have = roomClearShortSideMm(ctx, r);
         if (have === null) ctx.skip("non-rectangular-room", r);
-        else if (have < ask.mm) {
-          const d = deficitMm(ask.mm, have);
+        else if (have < drawnMm(ask.mm)) {
+          const d = deficitMm(drawnMm(ask.mm), have);
           out.push(
             cite(rules, ask.key, {
               severity: "warning",
@@ -833,8 +838,8 @@ export const perRoomRules: LintRule = {
         const depth = garageClearDepth(ctx, r);
         if (depth === null) ctx.skip("non-rectangular-room", r);
         else if (depth === "no-door") ctx.skip("no-vehicle-door", r);
-        else if (depth.mm < depthNeed) {
-          const d = deficitMm(depthNeed, depth.mm);
+        else if (depth.mm < drawnMm(depthNeed)) {
+          const d = deficitMm(drawnMm(depthNeed), depth.mm);
           const source = GARAGE_DEPTH_SOURCE[depthNeed];
           out.push(
             cite(rules, "garageDepthMm", {
