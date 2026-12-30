@@ -969,23 +969,22 @@ function scanNote(note: string, width: number, limit: number, lines?: string[]):
     len = -1;
     return ++count >= limit;
   };
-  for (const { 0: word, index } of note.matchAll(/[^ \n]+|\n|$/g)) {
+  for (const [word] of note.matchAll(/[^ \n]+|\n|$/g)) {
     if (!word || word === "\n") {
       if ((len > 0 || count === before) && flush()) break;
       before = count;
       continue;
     }
-    let start = index;
-    const end = index + word.length;
-    for (let fit = fitEnd(note, start, width, wide); fit < end; fit = fitEnd(note, start, width, wide)) {
+    let start = 0;
+    for (let fit = fitEnd(word, start, width, wide); fit < word.length; fit = fitEnd(word, start, width, wide)) {
       if (len > 0 && flush()) return count;
-      const cut = noteCut(note, start, fit);
-      if (lines) words.push(note.slice(start, cut));
+      const cut = noteCut(word, start, fit);
+      if (lines) words.push(word.slice(start, cut));
       if (flush()) return count;
       start = cut;
     }
-    if (start === end) continue;
-    const rest = note.slice(start, end);
+    if (start === word.length) continue;
+    const rest = word.slice(start);
     const size = 1 + cellCount(rest, wide);
     if (len > 0 && len + size > width && flush()) break;
     len += size;

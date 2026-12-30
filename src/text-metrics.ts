@@ -44,26 +44,25 @@ export const EM_PER_CHAR = 0.62;
  * An estimate that covers those two faces, not a promise for every font: a host with neither
  * Helvetica nor Arial substitutes its own, and a theme can name any family.
  */
-// Precompute max(Roboto * 125, Helvetica-Bold * 256) in whole units of 1/256000 em.
-// Keep only the winning advance in the browser. The font test checks both faces at every index.
+// One signed advance per code point, starting at U+0020. Store the wider face in its native
+// units: positive for Helvetica-Bold (1/1000 em), negative for Roboto (1/2048 em).
+// Scale to a common integer denominator when summing. Zero means no measured glyph.
 const UNITS_PER_EM = 256_000;
 const ADVANCES: readonly number[] = [
   // U+0020–007E
-  71168, 85248, 121344, 157625, 143750, 227584, 184832, 60928, 87500, 89000, 110250, 149504, 71168, 85248, 71168,
-  105500, 143750, 143750, 143750, 143750, 143750, 143750, 143750, 143750, 143750, 143750, 85248, 85248, 149504, 149504,
-  149504, 156416, 249600, 184832, 184832, 184832, 184832, 170752, 156416, 199168, 184832, 71168, 142336, 184832, 156416,
-  223500, 184832, 199168, 170752, 199168, 184832, 170752, 156416, 184832, 170752, 241664, 170752, 170752, 156416, 85248,
-  105000, 85248, 149504, 142336, 85248, 142336, 156416, 142336, 156416, 142336, 88875, 156416, 156416, 71168, 71168,
-  142336, 71168, 227584, 156416, 156416, 156416, 156416, 99584, 142336, 85248, 156416, 142336, 199168, 142336, 142336,
-  128000, 99584, 71680, 99584, 174125,
+  278, 333, 474, -1261, -1150, 889, 722, 238, -700, -712, -882, 584, 278, 333, 278, -844, -1150, -1150, -1150, -1150,
+  -1150, -1150, -1150, -1150, -1150, -1150, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722,
+  278, 556, 722, 611, -1788, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, -840, 333, 584, 556,
+  333, 556, 611, 556, 611, 556, -711, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556,
+  778, 556, 556, 500, 389, 280, 389, -1393,
+  // U+007F–009F
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
   // U+00A0–00FF
-  71168, 85248, 142336, 148750, 182500, 142336, 71680, 157000, 107000, 201125, 114375, 142336, 149504, 85248, 201250,
-  117250, 102400, 149504, 93875, 93875, 85248, 156416, 142336, 71168, 85248, 93875, 116375, 142336, 213504, 213504,
-  213504, 156416, 184832, 184832, 184832, 184832, 184832, 184832, 256000, 184832, 170752, 170752, 170752, 170752, 71168,
-  71168, 71168, 71168, 184832, 184832, 199168, 199168, 199168, 199168, 199168, 149504, 199168, 184832, 184832, 184832,
-  184832, 170752, 170752, 156416, 142336, 142336, 142336, 142336, 142336, 142336, 227584, 142336, 142336, 142336,
-  142336, 142336, 71168, 71168, 71168, 71168, 156416, 156416, 156416, 156416, 156416, 156416, 156416, 149504, 156416,
-  156416, 156416, 156416, 156416, 142336, 156416, 142336,
+  278, 333, 556, -1190, -1460, 556, 280, -1256, -856, -1609, -915, 556, 584, 333, -1610, -938, 400, 584, -751, -751,
+  333, 611, 556, 278, 333, -751, -931, 556, 834, 834, 834, 611, 722, 722, 722, 722, 722, 722, 1000, 722, 667, 667, 667,
+  667, 278, 278, 278, 278, 722, 722, 778, 778, 778, 778, 778, 584, 778, 722, 722, 722, 722, 667, 667, 611, 556, 556,
+  556, 556, 556, 556, 889, 556, 556, 556, 556, 556, 278, 278, 278, 278, 611, 611, 611, 611, 611, 611, 611, 584, 611,
+  611, 611, 611, 611, 556, 611, 556,
 ];
 
 /**
@@ -83,19 +82,15 @@ const ADVANCES: readonly number[] = [
  */
 export function inkWidth(text: string, fontSize: number, otherEm: number = EM_PER_CHAR): number {
   let units = 0;
-  for (let i = 0; i < text.length; ) {
-    const end = clusterEnd(text, i);
-    const cluster = text.slice(i, end);
-    i = end;
-    if (emojiCluster(cluster)) {
-      units += 2 * EM_PER_CHAR * UNITS_PER_EM;
-      continue;
-    }
+  CLUSTER.lastIndex = 0;
+  for (const [cluster] of text.matchAll(CLUSTER)) {
     const c = cluster.normalize("NFC").codePointAt(0)!;
-    if (spacingMark(cluster)) units += UNITS_PER_EM * otherEm;
-    // The gap between the two ranges is the 33 control characters U+007F–009F.
-    const advance = c < 0x7f ? ADVANCES[c - 0x20] : c >= 0xa0 ? ADVANCES[95 + c - 0xa0] : undefined;
-    units += advance ?? UNITS_PER_EM * (isCjkCodePoint(c) ? 1 : otherEm);
+    const advance = ADVANCES[c - 0x20];
+    if (emojiCluster(cluster)) units += 2 * EM_PER_CHAR * UNITS_PER_EM;
+    else {
+      units += advance ? advance * (advance > 0 ? 256 : -125) : UNITS_PER_EM * (isCjkCodePoint(c) ? 1 : otherEm);
+      if (spacingMark(cluster)) units += UNITS_PER_EM * otherEm;
+    }
   }
   return (units * fontSize) / UNITS_PER_EM;
 }
@@ -129,9 +124,8 @@ export const hasWide = (text: string): boolean => text.search(WIDE) >= 0;
  * Pair regional indicators, keep common emoji (including skin tones) joined through ZWJ, and attach
  * Latin and symbol marks, Hebrew points, Arabic, Devanagari and Thai vowel marks, Hangul finals,
  * kana voicing marks, ZWNJ and variation selectors. A word break consumes only its space.
- * No dictionary breaks, Indic conjunct shaping, tag
- * sequences or general Unicode property lookup. Four marks and seven joins cover the common forms
- * while keeping the work and the size of a single grid cell bounded.
+ * No dictionary breaks, Indic conjunct shaping, tag sequences or general Unicode property
+ * lookup. Four marks and seven joins cover the common forms with bounded work per cell.
  */
 const CLUSTER =
   / |(?:[\u{1f1e6}-\u{1f1ff}]{2}|[\u2194\u2195\u2600-\u27bf\u2b1b\u{1f000}-\u{1faff}](?:[\ufe0f\u{1f3fb}-\u{1f3ff}]?\u200d[\u2194\u2195\u2600-\u27bf\u2b1b\u{1f000}-\u{1faff}]){0,7}|.)[\ufe00-\ufe0f\u{1f3fb}-\u{1f3ff}\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f\u3099\u309a\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u064b-\u065f\u0670\u0900-\u0903\u093a-\u093c\u093e-\u094f\u0e31\u0e33-\u0e3a\u0e47-\u0e4e\u1160-\u11ff\ud7b0-\ud7ff\u200c\u200d]{0,4}/gsuy;
