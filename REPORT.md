@@ -1,0 +1,22 @@
+# RM9.791 and RM9.792 measurement
+
+Base `origin/main` at `c2530c28c`. Measurement only. All scripts run from the repository root after `npm ci` and `npm run build`.
+
+## Tracked .arch files
+
+`node report/scan.mjs repo verify` checks every hit against [the review ledger](report/review.tsv). Replace `verify` with `all` for per-input JSON lines including resolution errors and inferred wet uses. Files are counted by path, including twins. A room with multiple qualifying fixtures counts once. A storey without rooms counts at most once.
+
+| Source | Attempted | Resolved | Storeys | RM9.791 | RM9.792 |
+|---|---:|---:|---:|---:|---:|
+| examples |68|68|78|0|0|
+| docs + docs-site |28|28|29|0|0|
+| eval |40|40|40|0|0|
+| packages |60|59|70|0|0|
+| playground + scripts |4|4|5|0|0|
+| test |461|453|503|5|0|
+| tools |59|57|63|0|0|
+| **Total** |720|709|788|5|0|
+
+RM9.791 found two genuine use mismatches in the same component definition and three false alarms. I judged the modeled space even in a deliberately defective test. A fixture-only test can still contain a real contradiction. A credible combined use counts as a false alarm. A purely syntactic test for absent `uses` would additionally flag six rooms already read as baths.
+
+Eleven sources returned no IR with the stock registry. These are unassessed. They comprise one refused roof window, four keep fixtures, four resolve-order fixtures, the unclosed editor example and the custom-marker example. The import reader serves tracked files relative to the entry.

@@ -1,0 +1,6 @@
+batch	key	verdict	category	reason
+repo	test/defect-corpus/clearances/wc-opposite-washer.arch|791|-|r	FP	mixed utility	The intact utility room pairs a washer and WC to measure the 300 mm aisle. Its label fits the laundry use. The clearance fault is separate.
+repo	test/defect-corpus/clearances/wc-opposite-washer.clean.arch|791|-|r	FP	mixed utility	The same dual-use layout now gives the WC 450 mm. The clean twin deliberately retains both appliances and the Utility label.
+repo	test/review-sheet/p3-place.arch|791|-|hall	FP	overlapping rooms	The Hall rectangle includes both pods. Each pan is explicitly owned by its pod and sits inside its partition, so changing the hall use would be wrong.
+repo	test/review-sheet/p3-place.arch|791|-|p1.room	TP	wrong use	The first closed pod declares storage and the only furnishing assigned to it is a WC. Fix the shared pod definition.
+repo	test/review-sheet/p3-place.arch|791|-|p2.room	TP	wrong use	The second instance repeats the storage declaration and pan inside a separate enclosure. One component edit addresses both instances.
