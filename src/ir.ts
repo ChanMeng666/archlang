@@ -160,6 +160,7 @@ import {
   lotLineOffIr,
   openingTagsOfIr,
   expectedWarnings,
+  uncheckedRoofWindows,
   zoneFillHints,
   prefixedElements,
   stepsSpent,
@@ -2648,16 +2649,17 @@ function resolveBody(
   const siteBeforeCorners = currentStepSite();
   // Only now do we know which roofs meet, including across placed groups. The paper probe
   // measures extents only. Mark even an unavailable geometry reader in both memo keys.
+  let uncheckedWindows = false;
   if (windowInRoof && roofs > 1 && !extras.probe) {
     elementSite(windowInRoof);
     const reader = terrainReader(extras.siteReader);
-    const refuse = (w: RRoofWindow, message: string) => {
-      activeEntry = entryOf.get(w);
-      pushDiag({ severity: "error", code: "E_ROOF_WINDOW_FACE", message, span: w.span });
-      activeEntry = undefined;
-    };
-    if (reader) reader.checkRoofWindows(elements, walls, refuse);
-    else refuse(windowInRoof, "Reload to check roof windows.");
+    if (!reader) uncheckedWindows = true;
+    else
+      reader.checkRoofWindows(elements, walls, (w, message) => {
+        activeEntry = entryOf.get(w);
+        pushDiag({ severity: "error", code: "E_ROOF_WINDOW_FACE", message, span: w.span });
+        activeEntry = undefined;
+      });
   }
   for (const demolished of [false, true]) {
     const set = walls.filter((w) => (w.status === "demolish") === demolished);
@@ -2930,6 +2932,7 @@ function resolveBody(
   if (paper && "stampAreas" in paper && paper.stampAreas) stampAreasOf.set(ir, paper.stampAreas);
   if (paper?.openingTags) openingTagsOfIr.set(ir, paper.openingTags);
   datumTablesOfIr.set(ir, datumTables);
+  if (uncheckedWindows) uncheckedRoofWindows.add(ir);
   if (zoneFrame.hints.size) zoneFillHints.set(ir, zoneFrame.hints);
   if (expected) expectedWarnings.set(ir, expected);
   scopeTrace()?.finish(ir, [...ir.elements, ...ir.walls], (e) => entryOf.get(e));

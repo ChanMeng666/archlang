@@ -13,8 +13,8 @@
  */
 export const writesSiteKeep = (source: string): boolean => /(?:\b|\d)keep\b/.test(source) && /\bsite\b/.test(source);
 
-/** The same chunk checks survey triangles. A number may touch the next field.
- * A comment or string can trigger a load, but only a parsed survey gets a notice. */
+/** The same chunk checks surveys and roof joins. A number may touch the next field.
+ * A comment or string can trigger a load, but only a skipped check gets a notice. */
 const writesGeometry = (source: string): boolean => /(?:\b|\d)(?:terrain|roof_window)\b/.test(source);
 
 let url: string | undefined;

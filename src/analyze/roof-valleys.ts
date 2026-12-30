@@ -8,7 +8,7 @@
  * through {@link wingEnds} and {@link joinCarried}) and, through
  * {@link roofValleys}, a reader outside the core. `RRoof.surfaces` stays as it was declared: the record of a roof carried
  * onto the storey above and `W_ROOF_CONFLICT` read the declared planes. A roof window finds its host
- * on those planes, then checks the joined valleys and ridges after placement.
+ * on those planes, then checks the exposed face after placement, including any valley, ridge or dormer side.
  *
  * Which pairs (all of it, or the pair is read as declared):
  *  - two standing `roof overhang`s with planes, whose wall rings share more than 1 mm of centreline and no area;
@@ -1215,8 +1215,11 @@ export function checkRoofWindows(
     if (w.kind !== "roof_window" || !w.roof || w.footprint.length !== 4) continue;
     elementSite(w);
     chargeSteps(1 + meetings.length);
-    // A segment is a two-point ring. Use the declared-face test's open rectangle
-    // and tolerance; the first footprint edge can run in either direction.
+    const pair = meetings.find(({ main, wing }) => w.roof === main.id || w.roof === wing.id);
+    if (!pair) continue;
+    const host = pair.main.id === w.roof ? pair.main : pair.wing;
+    // The declared face already fits. After a join its remaining part can have
+    // a notch or disappear under a wing, even with no seam inside the window.
     const [a, b, c] = w.footprint;
     const dx = b!.x - a!.x,
       dy = b!.y - a!.y;
@@ -1225,19 +1228,39 @@ export function checkRoofWindows(
     if (!width || !depth) continue;
     const u = { x: dx / width, y: dy / width };
     const v = { x: -u.y, y: u.x };
-    const crosses = (line: Point[]) => !insideFace(line, w.at, u, v, width / 2, depth / 2);
-    for (const { main, wing, valleys } of meetings) {
-      if (w.roof !== main.id && w.roof !== wing.id) continue;
-      const joined = surfaces.get(wing)!;
-      chargeSteps(valleys.length + joined.length);
-      if (
-        valleys.some((s) => crosses(s.line)) ||
-        joined.some((s) => s.kind === "roof" && s.ridge && crosses(s.ridge))
-      ) {
-        refuse(w, "The roof window crosses a valley or ridge where two roofs meet. Move it onto one face.");
-        break;
-      }
+    const meets = (r: RRoof, mode: "fits" | "overlaps") => {
+      const faces = surfaces.get(r)!;
+      chargeSteps(faces.length);
+      return faces.some(({ kind, ring }) => {
+        if (kind !== "roof") return false;
+        // Point on an edge, ray crossings and the open footprint each
+        // read both ends of every edge at most once.
+        charge(6 * ring.length);
+        const centre = pointInPolygon(w.at.x, w.at.y, ring);
+        if (mode === "fits" && !centre) return false;
+        const clear = insideFace(ring, w.at, u, v, width / 2, depth / 2);
+        return mode === "fits" ? clear : centre || !clear;
+      });
+    };
+    if (meets(host, "fits")) continue;
+    // Several wings can cut the same face. Name the one over the opening.
+    let other = pair;
+    if (meetings.length > 1) {
+      chargeSteps(meetings.length);
+      other =
+        meetings.find((m) =>
+          m.main === host ? meets(m.wing, "overlaps") : m.wing === host && meets(m.main, "overlaps"),
+        ) ?? pair;
     }
+    const { main, wing } = other;
+    refuse(
+      w,
+      `Roof window "${w.id}" does not fit in one exposed face where roofs "${main.id}" and "${wing.id}" meet. Move it clear of the valley, ridge or dormer side.`,
+    );
+    // Preserve the authored dimensions for diagnostics, as resolveRoofWindow does.
+    w.roof = "";
+    w.footprint = [];
+    w.sill = w.head = 0;
   }
 }
 

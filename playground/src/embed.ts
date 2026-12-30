@@ -17,7 +17,7 @@ import { createPanZoom } from "./pan-zoom.js";
 import { worldFor } from "./lib-world.js";
 import { libFilesFor, libFilesNow } from "./libs.js";
 import { KEEPS_NOT_CHECKED, keepMeasuresFor, keepMeasuresNow, keepsUnchecked } from "./keep-measures-page.js";
-import { siteKeepsNow, soon, terrainUnchecked, TERRAIN_NOT_CHECKED } from "./site-keeps.js";
+import { siteKeepsNow, soon, terrainUnchecked, uncheckedNotice } from "./site-keeps.js";
 import { siteKeepsUrlFor } from "./site-keeps-page.js";
 import { readShared, SHARED_PLAN_NOTICE_SHORT, shareIdFromHash } from "./embed-share.js";
 import { LINK_TOO_LARGE_NOTICE, unreadableLink } from "./share.js";
@@ -69,11 +69,11 @@ const renders = embedRenders(() => import("./error-card.js"));
 function render(source: string, refit: boolean): void {
   const at = renders.begin();
   // A plan that imports reads the playground's bundled library modules (libs.ts, card SR8.2).
-  // A plan that writes `keep site` or a terrain is compiled with the reader of it, once that has loaded
+  // A plan that writes `keep site`, a terrain or a roof window is compiled with the reader of it, once that has loaded
   // (site-keeps-page.ts). So is one that writes any other keep, with what measures it (keep-measures-page.ts).
   // If either load fails the strip names the checks still missing from the preview.
   const site = siteKeepsNow();
-  const { svg, errors, diagnostics, ast } = compile(
+  const { svg, errors, diagnostics, ast, windowsUnchecked } = compile(
     source,
     { ...opts, ...worldFor(source) },
     site,
@@ -81,7 +81,8 @@ function render(source: string, refit: boolean): void {
     keepMeasuresNow(),
   );
   let notice = keepsUnchecked(source) ? KEEPS_NOT_CHECKED : "";
-  if (terrainUnchecked(ast, site)) notice = notice ? `${notice} ${TERRAIN_NOT_CHECKED}` : TERRAIN_NOT_CHECKED;
+  const terrain = terrainUnchecked(ast, site);
+  if (terrain || windowsUnchecked) notice = (notice ? notice + " " : "") + uncheckedNotice(terrain, windowsUnchecked);
   const decision = renderDecision(hasGoodRender, errors, notice || null);
   hasGoodRender = decision.hasGoodRender;
   if (decision.error !== null) {

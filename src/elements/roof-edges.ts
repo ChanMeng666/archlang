@@ -168,10 +168,19 @@ export function wallCorners(input: Point[], words: RoofEdgeWord[]): WallRuns | {
     return { x: b.x - a.x, y: b.y - a.y };
   });
   const cross = (i: number, j: number) => runs[i]!.x * runs[j]!.y - runs[j]!.x * runs[i]!.y;
+  const corners = keep.map((i) => points[i]!);
   return {
-    points: keep.map((i) => points[i]!),
+    points: corners,
     words: keep.map((i) => words[i]!),
-    parallel: (i, j) => cross(i, j) === 0n,
+    // A ridge depends on direction, before the overhang offsets the runs.
+    // Only side() needs the exact determinant to decide coincidence.
+    parallel(i, j) {
+      const a = corners[i]!,
+        b = corners[(i + 1) % corners.length]!;
+      const c = corners[j]!,
+        d = corners[(j + 1) % corners.length]!;
+      return folds(b.x - a.x, b.y - a.y, d.x - c.x, d.y - c.y);
+    },
     side(i, j) {
       if (cross(i, j) !== 0n) return undefined;
       const u = runs[i]!;

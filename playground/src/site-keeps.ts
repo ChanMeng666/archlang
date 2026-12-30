@@ -42,8 +42,12 @@ export const soon = <T>(load: Promise<T>, ms = SITE_KEEPS_WAIT_MS): Promise<T | 
     load.then(done, () => done());
   });
 
-export const RETRY_SITE_CHECKS = "Reload the page to try again.";
-export const TERRAIN_NOT_CHECKED = "Terrain checks did not load. " + RETRY_SITE_CHECKS;
+/** Use the same notice in the worker, the embed and the prompt exporter. */
+export function uncheckedNotice(terrain: boolean, windows?: boolean): string {
+  const joins = windows ? "Roof window joins were not checked. " : "";
+  const survey = terrain ? "Terrain checks did not load. " : "";
+  return joins + survey + "Reload the page to try again.";
+}
 
 /** Only a parsed survey needs a warning when the site chunk failed or timed out. */
 export const terrainUnchecked = (ast: PlanNode | null | undefined, reader: SiteKeepReader | undefined): boolean =>

@@ -325,8 +325,10 @@ can expose the outer face without leaving the building unroofed. A visible `nort
 Where roofs overlap without meeting at valleys, the higher one at each point hides the other. The sheet explains when the
 meeting is undeclared. If the roofs cross, the line where they cross is not drawn. The sheet also
 reports wholly hidden roofs and the number of labels that did not fit. A fully hidden window
-gets one `roof-plan-window-hidden` row with its id in the JSON ledger. A window that reaches past the line
-where a wing's roof meets the main one gets `roof-window-under-wing-omitted` instead, and is not drawn. A roof without planes
+gets one `roof-plan-window-hidden` row with its id in the JSON ledger. Where a wing meets the main roof,
+the core refuses a window outside its exposed face with `E_ROOF_WINDOW_FACE`. With an older core that
+accepts the window on its declared face, the adapter omits it and records `roof-window-under-wing-omitted`.
+A roof without planes
 contributes its outline and nothing else. The `--json` assumptions list further omissions including
 gutters and downpipes, tiles and membranes, rafters and purlins, dormers (unless the sheet draws one) and parapets.
 
@@ -348,7 +350,7 @@ A window is left out, and the roof stays closed where it was, in these cases. Ea
 - it overlaps a window the plan writes earlier; when that one gives way to a chimney, this one is built;
 - a chimney passes through it, or ends inside the roof there;
 - the roof could not be cut within the limit on that work: then the whole roof stays closed;
-- it reaches past a wing's eaves line or a valley (`roof-window-under-wing-omitted`);
+- an older core accepts a window extending under a wing (`roof-window-under-wing-omitted`);
 - it is marked `status demolish` (`roof-window-demolish-omitted`), or its roof is.
 
 The roof plan, section and elevation leave out roofs marked `status demolish` and their skylights.

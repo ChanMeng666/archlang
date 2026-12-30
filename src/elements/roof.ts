@@ -105,6 +105,7 @@ import { hasClosingSegment, wallHasArc } from "../geometry.js";
 import {
   clipHalfPlane,
   cross3,
+  VERTEX_EPS,
   effectiveVertices,
   polygonSelfIntersects,
   polygonSignedArea2,
@@ -707,7 +708,7 @@ function planesOf(
             line: [a, b],
           } of faces!) {
             const length = Math.hypot(b.x - a.x, b.y - a.y);
-            if (patch.ring.some((p, i) => patch.z[i]! > eaves + s * (Math.abs(cross3(a, b, p)) / length)))
+            if (patch.ring.some((p, i) => patch.z[i]! > eaves + s * (Math.abs(cross3(a, b, p)) / length) + VERTEX_EPS))
               return aboveRoof();
           }
         }

@@ -1,8 +1,15 @@
 /** RM9.749. All dimensions in mm. The expected heights come from the written wall and pitch data. */
 import { expect, it } from "vitest";
+import { roofLitRooms } from "../src/analyze/daylight.js";
+import { explain } from "../src/error-catalog.js";
+import { resolveAllWith } from "../src/ir.js";
+import { siteKeepReader } from "../src/keep-site.js";
+import { parse } from "../src/parser.js";
+import { BUILTIN_REGISTRY } from "../src/registry.js";
+import { NULL_WORLD } from "../src/world.js";
 import { checkRoofWindows } from "../src/analyze/roof-valleys.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
-import { compile, describe, makeVirtualWorld, resolvePlan } from "../src/index.js";
+import { compile, describe, lint, makeVirtualWorld, resolvePlan } from "../src/index.js";
 import { TURNS, turnedPlan } from "./helpers/turned-plan.js";
 
 const errors = (src: string) =>
@@ -228,4 +235,135 @@ it("keeps upper bounds beside a lined dormer, explains mixed coverage and accept
   expect(roomOf(noLining)).toMatchObject({ unlined: true, bands: { from_1_to_2_m2: 2.8 } });
   // The lining's highest point is below 3800 mm. The exterior still reaches that storey.
   expect(roomOf(attic(3000).replace("height 2500", "height 3800")).unlined).toBe(true);
+});
+
+it("allows contact with a fractional offset, but rejects a collar above the real plane", () => {
+  const at = (y: number, flat: string) => `plan "Touch" {
+    units mm
+    wall exterior thickness 200 { (0,${y}) (12000,${y}) (12000,${y + 7000}) (0,${y + 7000}) close }
+    roof overhang 200 edges eave eave eave eave pitch 45 eaves 1200 ceiling 1150 slope 1.1 flat ${flat}
+  }`;
+  for (const y of [0, 6100.3, -13100.3]) {
+    expect(errors(at(y, "3900"))).toEqual([]);
+    expect(errors(at(y, "3900.01"))).toEqual(["E_ROOF_CEILING"]);
+  }
+});
+
+it("recognises parallel fractional wall runs without accepting a tilted hip", () => {
+  const wall = (last: number) => `plan "Runs" {
+    units mm
+    wall exterior thickness 200 { (0,0) (10000/3,-1000) (10000/3+1680,4760) (1680,${last}) close }
+    roof overhang 200 edges eave verge eave verge pitch 45
+  }`;
+  for (const last of [5760, 5760.01]) {
+    const r = resolvePlan(wall(last));
+    expect(r.diagnostics).toEqual([]);
+    const faces = r.ir!.elements.find((e) => e.kind === "roof")!.surfaces!;
+    expect(faces).toHaveLength(2);
+    expect(faces.filter((s) => s.ridge)).toHaveLength(last === 5760 ? 2 : 0);
+  }
+});
+
+const buried = wing.replace("at (3000,5000) width 800 length 1000", "id=sky at (3000,5400) width 400 length 400");
+
+it.each(TURNS)("requires an exposed host face, even between the seams, %s", (_, turn) => {
+  // 1700 mm on the main roof, 2100 on the wing. The nearest valley is 400 mm away along x.
+  expect(errors(turnedPlan(buried, turn))).toEqual(["E_ROOF_WINDOW_FACE"]);
+  expect(errors(turnedPlan(buried.replace("5400", "4400"), turn))).toEqual([]);
+});
+
+it("checks both sides of the dormer cheek where it meets a wing", () => {
+  const near = (x: number) =>
+    wing
+      .replace("eaves 1000", "eaves 1000 dormer down 2500 3800 eaves 2600 pitch 10")
+      .replace("at (3000,5000) width 800 length 1000", `at (${x},5800) width 100 length 100 roof roof_2`);
+  expect(errors(near(2300))).toEqual([]);
+  expect(errors(near(2500))).toEqual(["E_ROOF_WINDOW_FACE"]);
+  expect(errors(near(2700))).toEqual(["E_ROOF_WINDOW_FACE"]);
+});
+
+it("names the window and both roofs, and explains the joined valley in the catalogue", () => {
+  const said = resolvePlan(wing.replace("roof_window at", "roof_window id=sky at")).diagnostics;
+  expect(said.map((d) => d.code)).toEqual(["E_ROOF_WINDOW_FACE"]);
+  for (const id of ["sky", "roof_1", "roof_2"]) expect(said[0]!.message).toContain(`"${id}"`);
+  expect(explain("E_ROOF_WINDOW_FACE")).toMatch(/valley/);
+});
+
+it("names the wing covering the window when two wings cut the same face", () => {
+  const two = buried
+    .replaceAll("8000", "16000")
+    .replace(
+      "roof_window id=sky",
+      `wall id=c exterior thickness 200 { (10000,6000) (14000,6000) (14000,9000) (10000,9000) close }
+  roof overhang 200 wall c ridge y pitch 45 eaves 1000
+  roof_window id=sky`,
+    )
+    .replace("(3000,5400)", "(11000,5400)");
+  const said = resolvePlan(two).diagnostics;
+  expect(said.map((d) => d.code)).toEqual(["E_ROOF_WINDOW_FACE"]);
+  expect(said[0]!.message).toContain('"roof_3"');
+  expect(said[0]!.message).not.toContain('"roof_2"');
+});
+
+it("leaves neither a drawn footprint nor a daylight source for a refused joined window", () => {
+  const plan = parse(wing.replace("roof_window", 'room id=r at (2200,4200) size 1600x1600 label ""\n  roof_window'))
+    .plan!;
+  const { ir, diagnostics } = resolveAllWith(siteKeepReader, plan, BUILTIN_REGISTRY, NULL_WORLD);
+  expect(diagnostics.map((d) => d.code)).toEqual(["E_ROOF_WINDOW_FACE"]);
+  expect(ir.elements.find((e) => e.kind === "roof_window")).toMatchObject({
+    roof: "",
+    footprint: [],
+    head: 0,
+    sill: 0,
+  });
+  expect(roofLitRooms([ir])[0]!.size).toBe(0);
+  const alone = parse(
+    wing
+      .replace("roof overhang 200 wall b", "# roof overhang 200 wall b")
+      .replace("roof_window", 'room id=r at (2200,4200) size 1600x1600 label ""\n  roof_window'),
+  ).plan!;
+  const valid = resolveAllWith(siteKeepReader, alone, BUILTIN_REGISTRY, NULL_WORLD);
+  expect(valid.diagnostics).toEqual([]);
+  expect(roofLitRooms([valid.ir])[0]!.get("r")).toHaveLength(1);
+});
+
+const withStair = (x: number) => {
+  const stair = `stair id=s at (${x},300) size 2000x900 dir`;
+  return attic(3000)
+    .replace("roof overhang", `${stair} up\n    roof overhang`)
+    .replace("room id=r", `${stair} down\n    room id=r`);
+};
+
+it("measures the stair arrival and flight to the dormer lining and names it in lint", () => {
+  const src = withStair(3000);
+  const top = (s: string) => describe(s, { facts: ["stairs"] }).levels![1]!.stairs![0]!.under_roof;
+  // At y=300 the level of the lining is 900 + 200 tan(10°).
+  expect(top(src)).toEqual({ roof_level: 1, head_mm: 935.265, flight_mm: 935.265 });
+  const low = lint(src).find((d) => d.code === "W_STAIR_HEADROOM_LOW")!;
+  expect(low.message).toContain("lining");
+  expect(low.hints?.join(" ")).not.toContain("build-up");
+  expect(top(withStair(200))).toMatchObject({ unlined: true });
+  expect(top(withStair(1800))).toMatchObject({ unlined: true });
+});
+
+it("reports the finished surface over a lifted door panel", () => {
+  const src = attic(3000).replace(
+    "room id=r",
+    `wall id=w exterior thickness 200 { (0,200) (8000,200) }
+    door garage id=g at (4000,200) width 1600 wall w lift vertical head 800
+    room id=r`,
+  );
+  const result = describe(src);
+  expect(result.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  const lift = result.levels![1]!.doors[0]!.lift!;
+  expect(lift).toMatchObject({ headroom_to: "ceiling", headroom_mm: 135.265 });
+  expect(lift.unlined).toBeUndefined();
+  const bare = describe(src.replace(" ceiling 3400", ""));
+  expect(bare.levels![1]!.doors[0]!.lift).toMatchObject({ headroom_to: "roof", unlined: true });
+});
+
+it("does not claim a dormer lining when no lining is declared", () => {
+  const said = warnings(attic(3000).replace(" ceiling 3400", ""));
+  expect(said.map((d) => d.code)).toEqual(["W_HEADROOM_NOT_DRAWN"]);
+  expect(said[0]!.hints?.join(" ")).not.toContain("dormer's own lining");
 });

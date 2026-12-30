@@ -2772,9 +2772,9 @@ roof overhang 600 wall w1   # fixed: a closed ring
 
 *error* — A `roof_window`'s footprint does not lie in one face of its roof.
 
-**Cause.** `width` runs along the plane's level line and `length` up the slope, so the window's plan footprint is `width × length · cos(pitch)` centred on `at`. It must lie inside the one declared face under `at`: a footprint that crosses a ridge or a hip into another face, or runs past the outline, has no single plane. Where a `dormer` stands the main face is gone, and the dormer's own roof takes no window yet. And a `width` or `length` that is not positive has no footprint at all.
+**Cause.** `width` runs along the plane's level line and `length` up the slope, so the window's plan footprint is `width × length · cos(pitch)` centred on `at`. It must fit in one exposed face under `at`. It cannot cross a ridge, hip or valley, or extend beyond the outline. Where two roofs meet, the other roof can cover the whole window or cut off part of it. Where a `dormer` stands the main face is gone, and the dormer's own roof takes no window yet. And a `width` or `length` that is not positive has no footprint at all.
 
-**Fix.** Move the window, or make it smaller, so its footprint stays in one face between the ridge, the hips, any `dormer` and the outline; give it a positive `width` and `length`.
+**Fix.** Move the window, or make it smaller, so its whole footprint stays on one exposed face clear of any joining roof or `dormer`. An edge may touch a valley. Also give it a positive `width` and `length`.
 
 ```arch static
 roof polygon (0,0) (6000,0) (6000,4000) (0,4000) ridge x pitch 35

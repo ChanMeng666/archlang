@@ -60,7 +60,7 @@ import { offsetSupport } from "../elements/roof.js";
 import { standingRoof } from "../elements/standing-roof.js";
 import { dormerTop, exteriorPieces, wayIn } from "../elements/roof-dormer-exterior.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
-import { clipHalfPlane, RING_READS_PER_STEP } from "../geometry/polygon.js";
+import { clipHalfPlane, pointInPolygon, RING_READS_PER_STEP } from "../geometry/polygon.js";
 import { clipToBox, ringArea2, sideCover } from "../geometry/slab-area.js";
 import type { ResolvedPlan, RRoof, RRoofDormer, RRoofSurface, RWall } from "../ir.js";
 import { atDblDig } from "../num-format.js";
@@ -83,6 +83,8 @@ export interface FloorLine {
   runs: [number, number][];
   /** The line of a wall dormer's own surface; the main roof's is a line of its own. */
   dormer?: true;
+  /** A finished dormer patch on an otherwise bare roof meets the floor here. */
+  lined?: true;
   /** A line of {@link withWings}: other lines end its runs, or bound the floor past it. */
   winged?: true;
   /** Where the floor past a {@link winged} line ends short of the ring's edge. */
@@ -112,7 +114,7 @@ export interface CarriedRoof {
   onto: number;
   /** How far the surface is lowered: that storey's elevation above the roof's own, mm. */
   drop: number;
-  /** The surface is the roof's outer one: no declared lining rises above the upper floor. */
+  /** The main surface is the roof's outer one. A dormer patch can still be lined. */
   unlined: boolean;
   /** The centreline box of the wall ring the roof covers. */
   box: PlanBox;
@@ -121,7 +123,9 @@ export interface CarriedRoof {
   /** Listed widths at x0, y0, x1, y1. */
   halves?: PlanBox;
   /** The surface above the upper floor: rectangles, each corner's height in mm above that floor; `dormer`: a wall dormer's. */
-  surfaces: { ring: Point[]; z: number[]; dormer?: true }[];
+  surfaces: { ring: Point[]; z: number[]; dormer?: true; lined?: true }[];
+  /** A dormer declares a lining on a bare main roof. It may end below this floor. */
+  dormerLining?: true;
   /** The floor past a {@link lines} line, where the surface is below the floor; of no depth when the line is on the ring. */
   strips: PlanBox[];
   /** The floor past a line where another roof stands against the eaves. */
@@ -315,15 +319,31 @@ const risesThrough = (d: RRoofDormer, kind: "roof" | "ceiling", drop: number): b
     d.surfaces.every((s) => s.kind === "roof") &&
     dormerTop(d, "roof") > drop + LEVEL);
 
-/** Only the main roof is bare. Remember the rectangles where a dormer supplies
- * a lining, without changing the public roof record or its exterior geometry. */
-const linedBays = new WeakMap<CarriedRoof, PlanBox[]>();
+/** A cut keeps the datum of its parent even when joinCarried reads all the
+ * planes as ceilings. The dormer lining starts on the inner wall face. */
+const linedPatch = (s: RRoofSurface): boolean => s.source === "inner-face" || s.source === "flat";
 
-export function underDormerLining(c: CarriedRoof, room: readonly Point[]): boolean {
-  const bays = linedBays.get(c);
-  if (!bays) return false;
-  charge(bays.length * (1 + room.length));
-  return bays.some(([x0, y0, x1, y1]) => room.every(({ x, y }) => x >= x0 && x <= x1 && y >= y0 && y <= y1));
+/** Rooms and flights are measured to the finish only where it covers them.
+ * A carried rectangle and each patch after a wing cut are convex. */
+export function underDormerLining(c: CarriedRoof, ring: readonly Point[]): boolean {
+  if (!c.dormerLining) return false;
+  const joined = joinedOf(c);
+  if (joined) {
+    charge(joined.faces.length);
+    return joined.faces.some(({ of, face }) => {
+      if (of !== c.roof || !linedPatch(face)) return false;
+      charge(4 * ring.length * face.ring.length);
+      return ring.every(({ x, y }) => pointInPolygon(x, y, face.ring));
+    });
+  }
+  charge(c.surfaces.length);
+  return c.surfaces.some((s) => {
+    if (!s.lined) return false;
+    charge(2 + ring.length);
+    const a = s.ring[0]!,
+      b = s.ring[2]!;
+    return ring.every(({ x, y }) => x >= a.x && x <= b.x && y >= a.y && y <= b.y);
+  });
 }
 
 /** On a bare main roof the dormer's one lining patch ends at that roof, sooner than
@@ -335,7 +355,7 @@ function atticDormers(roof: RRoof, kind: "ceiling" | "roof", drop: number): RRoo
   chargeSteps(through.length);
   return through.map((d) => {
     const lining = d.surfaces[1];
-    if (!lining || !lining.z.some((z) => z > drop + LEVEL)) return d;
+    if (!lining?.z.some((z) => z > drop + LEVEL)) return d;
     charge(24);
     const plane = planeOf(lining)!;
     const b = boxOf(d.surfaces[0]!.ring);
@@ -405,7 +425,8 @@ function carry(
   const unlined = !lining.some((s) => s.z.some((z) => z > drop));
   const of = unlined ? roof.surfaces.filter((s) => s.kind === "roof") : lining;
   const kind = unlined ? "roof" : "ceiling";
-  if (roof.dormers) charge(16 * roof.dormers.length);
+  // One additional read per dormer to distinguish declared linings on a bare main roof.
+  if (roof.dormers) charge((unlined && !lining.length ? 17 : 16) * roof.dormers.length);
   const through = atticDormers(roof, kind, drop).map((d) => openingOf(d, kind));
   // The deepest first: what lies past it is then whole for every other one, and the pieces stay few.
   if (through.length > 1) through.sort((p, q) => q.deep - p.deep);
@@ -416,6 +437,7 @@ function carry(
     onto,
     drop,
     unlined,
+    ...(unlined && !lining.length && roof.dormers?.some((d) => d.surfaces.length > 1) ? { dormerLining: true } : {}),
     box,
     halfWall: self.half,
     ...(self.halves ? { halves: self.halves } : {}),
@@ -459,6 +481,7 @@ function carry(
     z: readonly number[],
     pieces: (b: PlanBox) => PlanBox[],
     dormer?: true,
+    lined = false,
   ): void => {
     const { b, k, h, crossing } = profile(ring, z);
     const whole = inRing(b);
@@ -476,6 +499,7 @@ function carry(
           ring: corners(part(s, t)),
           z: k ? [hs, hs, ht, ht] : [hs, ht, ht, hs],
           ...(dormer ? { dormer } : {}),
+          ...(lined ? { lined } : {}),
         });
       };
       const meets = crossing(p, q);
@@ -502,7 +526,7 @@ function carry(
         if (c1 > u) runs.push([u, c1]);
         for (const [s, t] of runs) out.strips.push(past(s, t));
         if (!line) {
-          line = { axis: k ? "y" : "x", at, up, runs: [], ...(dormer ? { dormer } : {}) };
+          line = { axis: k ? "y" : "x", at, up, runs: [], ...(dormer ? { dormer } : {}), ...(lined ? { lined } : {}) };
           out.lines.push(line);
         }
         pushAll(line.runs, runs);
@@ -524,7 +548,6 @@ function carry(
       return k ? [u, a, v, c] : [a, u, c, v];
     };
     const own = d.surfaces.filter((s) => s.kind === kind);
-    if (unlined && own[0]?.source === "inner-face") linedBays.set(out, appended(linedBays.get(out), n));
     // Past the main roof's line another roof may stand against these eaves, as against the main ones.
     const joined =
       main === undefined
@@ -551,10 +574,10 @@ function carry(
       out.gaps = appended(out.gaps, n);
       if (inner !== main && main !== undefined) for (const [s, t] of free) out.strips.push(part(inner, main, s, t));
     }
-    for (const { ring, z } of own)
+    for (const face of own)
       lay(
-        ring,
-        z,
+        face.ring,
+        face.z,
         (b) => {
           const slice = (s: number, t: number, start?: number): PlanBox => {
             const c: PlanBox = [...b];
@@ -571,6 +594,7 @@ function carry(
           return cut.filter((c) => c[0] < c[2] && c[1] < c[3]);
         },
         true,
+        unlined && linedPatch(face),
       );
     if (main === undefined) return;
     const start = out.lines[before]?.at ?? edge;
@@ -1222,19 +1246,19 @@ export function surfacesOver(c: CarriedRoof): { surfaces: SurfaceOver[]; open: P
   charge(4 * (c.surfaces.length + c.strips.length + c.junctions.length + (joined?.faces.length ?? 0)));
   const open = joined ? joined.open : c.junctions.filter(deep).map(corners);
   const own: SurfaceOver = { roof: c.roof, lined: !c.unlined, patches: [] };
+  // A single roof can supply two kinds of patch. Keep them separate for
+  // openings and garage door lifts, which take the least over their own area.
+  const lined: SurfaceOver = { roof: c.roof, lined: true, patches: [] };
   const by = new Map<RRoof, SurfaceOver>([[c.roof, own]]);
   if (joined)
     for (const { of, face } of joined.faces) {
-      const lined = (of.surfaces ?? []).some((s) => s.kind === "ceiling" && s.z.some((z) => z > c.drop + LEVEL));
-      const to = by.get(of) ?? { roof: of, lined, patches: [] };
-      by.set(of, to);
+      const finished = linedPatch(face);
+      const to =
+        of === c.roof && c.unlined && finished ? lined : (by.get(of) ?? { roof: of, lined: finished, patches: [] });
+      if (of !== c.roof) by.set(of, to);
       to.patches.push({ ring: face.ring, z: face.z });
     }
-  else
-    pushAll(
-      own.patches,
-      c.surfaces.map(({ ring, z }) => ({ ring, z })),
-    );
+  else for (const s of c.surfaces) (s.lined ? lined : own).patches.push({ ring: s.ring, z: s.z });
   for (const ring of [...underOf(c, joined), ...open]) own.patches.push({ ring, z: ring.map(() => 0) });
   if (c.unlined) {
     const { roof } = c;
@@ -1247,7 +1271,9 @@ export function surfacesOver(c: CarriedRoof): { surfaces: SurfaceOver[]; open: P
         own.patches.push({ ring, z: ring.map((p) => atDblDig(zAt(plane, p) - c.drop)) });
     }
   }
-  return { surfaces: [...by.values()], open };
+  const surfaces = [...by.values()];
+  if (lined.patches.length) surfaces.push(lined);
+  return { surfaces, open };
 }
 
 /** A roof with no planes, an outline, of the storey `down` storeys below the room's (0: its own). */

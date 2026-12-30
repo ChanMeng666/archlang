@@ -1888,14 +1888,18 @@ high the roof stands above the room.
   Their silence gives no assurance of headroom.
 - **Wall dormers.** A roof with a [dormer](language-reference.md#roof--the-eaves-projection-line-v129) is
   carried as though it had none while the dormer's surface stays at or below this floor. Where it rises
-  through it, the floor between the dormer's sides is read under the dormer's roof and the rest under the
-  main one. Along a side past the main roof's line, a line at 0.00 m parts the dormer's floor from the floor
+  through it, a dormer's own `ceiling` above the floor gives the finished height between its sides,
+  up to where it meets the main surface. This holds even when the main roof has no `ceiling`.
+  Outside that lining, the bare roof gives an upper limit. A room or stair wholly under the dormer
+  lining gets finished heights. One extending under the bare roof keeps the `unlined` flag.
+  A garage door lift reads the surfaces over its panel.
+  Along a side past the main roof's line, a line at 0.00 m parts the dormer's floor from the floor
   with no headroom. Where the main lining is read and the dormer declares no `ceiling`, the floor under the
   dormer is `uncovered_m2`: its height is not known, so the 0.00 m line has no stretch there and
   `W_ROOM_PAST_ROOF` offers no fix that would take it away.
 - **Which surface.** The declared lining, where it rises above the upper floor. Otherwise the roof's
-  outer planes, and the room is `unlined`: nobody has said how thick the roof is, so the bands and the
-  1.00 m and 2.00 m lines are upper limits. When the lining does run on past the floor, end the lower
+  outer planes. Where the room uses any of those planes it is `unlined`, since the roof thickness
+  is unknown there. Its bands and the 1.00 m and 2.00 m lines are upper limits. When the lining does run on past the floor, end the lower
   storey's flat ceiling with `clear <mm>` on its `level` instead of the roof's `flat <mm>`.
 - **Which rooms.** The search is per room: its own storey first, then each storey below, and the first
   with a roof over the room settles it. A roof marked `status demolish` does not count. An `overhang` counts by its wall ring, not by its eaves, and a

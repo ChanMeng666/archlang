@@ -32,7 +32,7 @@ export function compileDrawing(
   site?: SiteKeepReader,
   captions?: Captions,
   keeps?: KeepMeasures,
-): CompileResult {
+): CompileResult & { windowsUnchecked?: boolean } {
   return memoised(
     source,
     chunkOptions(opts, ["circulation", "headroom", "woflv"]),

@@ -32,7 +32,7 @@
  *
  * Step meter (`chargeSteps`): one step per window, plus {@link PASSES} reads of every roof outline and
  * face of the storey at `RING_READS_PER_STEP`, charged before the search. After placement the storey checks
- * joined ridges and valleys once under the same meter (checkRoofWindows in roof-valleys.ts).
+ * the remaining exposed faces once under the same meter (checkRoofWindows in roof-valleys.ts).
  */
 
 import type { Point, RoofWindowNode } from "../ast.js";

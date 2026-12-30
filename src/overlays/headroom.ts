@@ -246,8 +246,8 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
         (m.omitted === "curved-room" && (scope !== "unmeasured" || isOpenAirForHeadroom(room)));
       if (needsRoof && !m.carried && !m.notCarried && !m.possibleRoof && !reaches(room)) return;
       const outlined = m.omitted === "roof-outline";
-      const bare = unlined ? m.under!.find((c) => c.unlined)!.roof : undefined;
-      const dormers = bare?.dormers && !bare.surfaces!.some((s) => s.kind === "ceiling");
+      const bare = unlined ? m.under!.find((c) => c.unlined) : undefined;
+      const dormers = bare?.dormerLining;
       const related = (m.outlines ?? (m.notCarried ? [{ roof: m.notCarried }] : [])).flatMap(({ roof }) =>
         roof.span
           ? [
@@ -280,7 +280,7 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
                 : `The room is \`${m.id}\`; \`describe --facts headroom\` reports its bands under the roof's outer surface, with \`unlined: true\`.`,
               dormers
                 ? "Give the main roof a `ceiling <mm>` before `dormer` where the finished lining is known."
-                : liningHint(bare!),
+                : liningHint(bare!.roof),
             ]
           : [
               `The room is \`${m.id}\`; \`describe --facts headroom\` reports it with \`omitted: "${m.omitted}"\`.`,

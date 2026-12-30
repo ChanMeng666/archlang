@@ -248,12 +248,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows inline source that stays readable without JavaScript.
 - A roof with unequal wall thicknesses checks a sloping ceiling against each roof plane.
   A closed wall ring now rejects a ceiling where the inner faces meet or cross.
-- Roof windows crossing a joined valley or ridge now report `E_ROOF_WINDOW_FACE`.
-  Touching the valley is allowed.
+- A roof window covered by a joining roof or crossing a valley, ridge or dormer side now
+  reports `E_ROOF_WINDOW_FACE`. Touching the valley is allowed. If the join check cannot
+  load, the playground and embed show the drawing with a notice.
 - A fractional translation can no longer lose a polygonal gable's ridge through round-off
   in the parallel-edge test.
 - Attic headroom uses a dormer's finished lining where it rises above the floor, even if
-  the main roof has no ceiling. The rest of the roof still gives an upper limit.
+  the main roof has no ceiling. Stairs and garage door lifts under that lining also report
+  finished heights. The rest of the roof still gives an upper limit.
 
 ## [1.83.0] - 2026-12-28
 

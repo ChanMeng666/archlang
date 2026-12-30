@@ -3817,8 +3817,9 @@ The roof has to have planes: a `ridge`, `rise` or `edges` roof does, a bare `roo
 does not. With no such roof over `at`, with two, or with a `roof <id>` that names no roof
 with planes, the window is refused with
 [`E_ROOF_WINDOW_HOST`](error-codes.md#e_roof_window_host) (two roofs over `at`: name one). The
-footprint has to lie within one face of that roof: across a ridge, a hip or a valley, or past
-the roof's outline, the window is refused with
+footprint has to fit in one exposed face of that roof. Its edge can touch a valley.
+A window that crosses a ridge, hip, valley or dormer side, runs past the outline, or sits
+under a joining roof is refused with
 [`E_ROOF_WINDOW_FACE`](error-codes.md#e_roof_window_face), as is a `width` or `length` of
 zero or less. A refused window draws nothing. The roof belongs to the same plan or placed
 file as the window: a window in a `place`d file does not sit in the plan's own roof, the plan's window
