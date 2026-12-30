@@ -144,4 +144,11 @@ describe("editor regressions (RM9.778)", () => {
     expect(labels).toContain("zone");
     expect(labels).not.toContain("strip");
   });
+
+  it("F04 counts CR, LF and CRLF as the client does in a mixed document", () => {
+    const src = 'plan "中😀" {\r\n\t\rroom id=a at (0,0) size 3000x3000\n\tfurniture bed in a centered\n}';
+    const at = src.indexOf("a centered");
+    expect(definition(src, at)).toEqual({ start: 24, end: 25 });
+    expect(completion(src, at).find((i) => i.label === "a")?.detail).toBe("room · line 3");
+  });
 });

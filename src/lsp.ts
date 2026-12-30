@@ -612,7 +612,19 @@ function idHeader(tokens: Token[], i: number): boolean {
  * id=<w>` or `wall <category> thickness`, the category on the `wall`'s own line; never after `set`
  * or `against`. One pass, so the cost is linear in the tokens.
  */
-function declaredNames(tokens: Token[], offset: number): { names: Declared[]; scope: number } {
+function declaredNames(source: string, tokens: Token[], offset: number): { names: Declared[]; scope: number } {
+  // In a mixed file the lexer counts LF, while LSP counts lone CR too.
+  // Walk those extra breaks once, in declaration order.
+  const breaks = source.includes("\n") ? source.matchAll(/\r(?!\n)/g) : undefined;
+  let nextCR = breaks?.next().value;
+  let extra = 0;
+  const lineOf = (t: Token) => {
+    while (nextCR && nextCR.index < t.start) {
+      extra++;
+      nextCR = breaks?.next().value;
+    }
+    return t.line + extra;
+  };
   const names: Declared[] = [];
   const stack: number[] = []; // per open `{`: the body it belongs to, or -1
   let header: { level: boolean; depth: number; arms: number } | undefined;
@@ -672,8 +684,8 @@ function declaredNames(tokens: Token[], offset: number): { names: Declared[]; sc
       stair = idAt(tokens, i + 1);
     } else if (isIdentTok(t, "down") && isIdentTok(prev, "dir")) stair = -1;
     else if (stair >= 0 && isIdentTok(t, "landing") && tokens[i + 1]?.type === "ident") {
-      const { value: name, line } = tokens[stair]!;
-      names.push({ name, what: "stair", line, scope: current, at: i });
+      const id = tokens[stair]!;
+      names.push({ name: id.value, what: "stair", line: lineOf(id), scope: current, at: i });
       stair = -1;
     } else if (
       ((!inactiveDepth && isIdentTok(t, "room")) || isIdentTok(t, "wall")) &&
@@ -690,7 +702,7 @@ function declaredNames(tokens: Token[], offset: number): { names: Declared[]; sc
         word!.line === t.line &&
         (isIdentTok(tokens[cat + 1], "thickness") || idAt(tokens, cat + 1) >= 0);
       const id = lead >= 0 ? lead : isCategory ? idAt(tokens, cat + 1) : -1;
-      if (id >= 0) names.push({ name: tokens[id]!.value, what, line: t.line, scope: current, at: i });
+      if (id >= 0) names.push({ name: tokens[id]!.value, what, line: lineOf(t), scope: current, at: i });
       if (isCategory) names.push({ name: word!.value, what: "category", line: t.line, scope: current, at: i });
     } else if (isIdentTok(t, "walls") && isIdentTok(tokens[i + 1], "from") && isIdentTok(tokens[i + 2], "rooms"))
       for (const c of DERIVED_WALL_CATEGORIES)
@@ -843,7 +855,7 @@ function referenceItems(source: string, tokens: Token[], anchor: number, offset:
   }
   const slot = referenceSlot(tokens, selector, head);
   if (slot === null || (list && slot !== "roofWalls")) return null;
-  const { names, scope } = declaredNames(tokens, offset);
+  const { names, scope } = declaredNames(source, tokens, offset);
   // `room id=study right-of ▸`: the room being declared is not its own neighbour.
   const relational = ["right-of", "left-of", "below", "above"].includes(t.value);
   const own = relational ? names.find((d) => d.what === "room" && d.at === head.at) : undefined;
