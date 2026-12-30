@@ -93,20 +93,20 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
    ```bash
    gh run list --workflow ci.yml --branch main --event push --limit 3
    gh run view <id> --json headSha,jobs --jq '.headSha, (.jobs[] | "\(.conclusion)  \(.name)")'
-   gh run list --workflow nightly.yml --limit 1
-   gh run view <id> --json jobs --jq '.jobs[] | select(.name | startswith("Test ")) | "\(.conclusion)  \(.name)"'
+   gh run list --workflow nightly.yml --branch main --limit 1
+   gh run view <nightly-id> --json jobs | node scripts/nightly-matrix.mjs check
    ```
 
    The newest completed push run must be `main`'s head and `success` on every job, with `Node 18`,
    `Node 20` and `Windows (tests + drift)` listed; a proven run (its `Changed paths` summary names
    the train PR run that proved it) skips every leaf job's work, so read that train run's jobs
    instead. A records-only push run (its `Changed paths` summary says "Record-only push") runs
-   only Node 22 and skips the platform shards, so read the newest full push run; while only records
-   land nothing re-runs the full matrix on `main`, and nightly's `full-matrix` is the backstop for
-   environment drift between full runs.
-   Every nightly `Test …` job must be `success` (a red `Secret scan` is not one of these).
-   A red one blocks the release until it is fixed on `main`. The bump commit's own push run gates
-   the publish: `release.yml`'s guard (`scripts/release-guard.sh`) refuses a tag whose commit lacks
+   only Node 22. Read the newest full push run and check the latest nightly on `main` for
+   environment drift. Every `Test …` shard, the drift step on each platform's last shard and the
+   verdict must run and pass.
+   Missing or skipped work blocks release. Fix failures on `main`. Unrelated jobs such as
+   `Secret scan` do not count here. The bump commit's own push run gates the publish.
+   `release.yml`'s guard (`scripts/release-guard.sh`) refuses a tag whose commit lacks
    green required checks, and one whose own push run was not full (every job, Node 18, Node 20 and
    Windows shards included, concluded `success` with no "nothing to run" step) or proven by a train or
    release PR's full run (`scripts/release-ci-run.mjs`). A records-only push run is

@@ -1571,6 +1571,61 @@ export function budgetMisses({ ROOT, files, durations, related, exampleGuards, r
 /** A text guard or source-tree scanner under this many recorded seconds runs in the first test step. */
 export const FIRST_SECS = 1.5;
 
+// ---- regressions first seen on the integration branch (RM9.817) -------------------------------
+// The blocked entrance changed the desk warnings, the authoring repair and the D4 witness.
+// The dimension hints changed a diagnostic in the room-clear law. These tests exercise both
+// kinds of output through the public entry, often hundreds of places down the import order.
+export const WALK_OR_DIMENSION = new Set([
+  "src/analyze/circulation.ts",
+  "src/analyze/egress-walk.ts",
+  "src/analyze/nav-grid.ts",
+  "src/analyze/storey-walk.ts",
+  "src/lint/rules/circulation-facts.ts",
+  "src/elements/dim.ts",
+  "src/error-catalog-fixes.ts",
+  "src/error-catalog/drafting.ts",
+]);
+
+// Measurements from the RM9.817 review. The table lacks room-clear and
+// prices model authoring at 10.9 s. Keep higher recorded prices on a refresh.
+// Reader text follows the ordinary price (UNKNOWN_SECS until recorded).
+const REGRESSION_READERS = [
+  { file: "test/room-clear-byte-identity.test.ts", floor: 11.2 },
+  { file: "test/dataset-model-authoring.test.ts", floor: 13.4 },
+  { file: "test/reader-text.test.ts", floor: 0 },
+];
+const REGRESSION_TESTS = ["test/equivariance-corpus.test.ts", ...REGRESSION_READERS.map((r) => r.file)];
+
+function integrationChecks(touched, related, files, gone, selected, durations, remaining) {
+  const take = [];
+  const cut = [];
+  const pending = (file) => files.includes(file) && !gone?.has(file) && !selected(file);
+
+  // The entry's own test. A namespace import has no named caller, and "index" is a generic stem.
+  const api = "test/hostile-inputs-api-1.test.ts";
+  if (touched.includes("src/index.ts") && pending(api))
+    take.push({ file: api, why: "checks every exported function of src/index.ts against the reader table" });
+
+  // The shortlist only controls extra runs. Any source edit reaching one of these
+  // tests must account for it, even through the public entry or a test helper.
+  if (!touched.some((f) => f.startsWith("src/") && CODE.test(f))) return { take, cut };
+  const reached = REGRESSION_TESTS.filter((file) => related.includes(file) && pending(file));
+  const by = touched.find((f) => WALK_OR_DIMENSION.has(f));
+  if (by) {
+    const readers = REGRESSION_READERS.filter((r) => reached.includes(r.file))
+      .map(({ file, floor }) => ({ file, cost: Math.round(Math.max(floor, durations[file] ?? UNKNOWN_SECS) * 10) }))
+      .sort((a, b) => a.cost - b.cost);
+    let left = Math.round(remaining * 10);
+    for (const { file, cost } of readers) {
+      if (cost > left) continue;
+      left -= cost;
+      take.push({ file, why: `checks walk and dimension diagnostics (${by})` });
+    }
+  }
+  for (const file of reached) if (!take.some((g) => g.file === file)) cut.push(file);
+  return { take, cut };
+}
+
 // ---- the test list ----------------------------------------------------------------------------
 /**
  * What the gate would run, as a pure function of the change set. `related` is the import-distance order
@@ -1589,7 +1644,9 @@ export const FIRST_SECS = 1.5;
  * Public surface and published sample checks share sampleSecs outside the ordinary slots.
  * unrunSamples names the ones no rule runs. Release compatibility runs for
  * changes to the core type entry graph or the test's imports, beyond all caps.
- * Offline checks use spare named and sample budgets last. `tools` reports the selected, skipped and cut suites.
+ * Offline checks use spare named and sample budgets. `tools` reports the selected, skipped and cut suites.
+ * Finally add the public entry's own test and spend remaining hand-written seconds on the integration
+ * regressions. `unrunRegressions` lists the ones still left to CI for the gate's last line.
  * Each extra is `{ file, why, rule }`. The cheap guards in `first` run before the rest.
  */
 export function planTests({
@@ -1605,6 +1662,9 @@ export function planTests({
   handSecs = HAND_SECS,
   sampleSecs = SAMPLE_SECS,
   pins3dSecs = PINS_3D_SECS,
+  // The real-tree comparison runs the same plan with this final pass omitted.
+  // The gate always takes the default.
+  includeRegressions = true,
   inputs = selectionInputs(ROOT),
   durations = readDurations(ROOT, inputs),
 }) {
@@ -1659,11 +1719,9 @@ export function planTests({
     ...nearest.filter((f) => !own.includes(f) && !guardPick.some((g) => g.file === f)),
   ].slice(0, Math.max(max, authored.length));
   const extras = [];
+  const selected = (file) => capped.includes(file) || extras.some((e) => e.file === file);
   const addExtras = (rule, list) => {
-    for (const g of list) {
-      if (!capped.includes(g.file) && !extras.some((e) => e.file === g.file))
-        extras.push({ file: g.file, why: g.why, rule });
-    }
+    for (const g of list) if (!selected(g.file)) extras.push({ file: g.file, why: g.why, rule });
   };
   addExtras("alwaysGuards", always);
   const ignore = "test/ignore-generators.test.ts";
@@ -1711,7 +1769,7 @@ export function planTests({
   // catalogue. Follow both graphs, including type-only imports and re-exports.
   // Add it after the capped picks so the usual test batch pays for it without displacing another test.
   const compat = "test/release-compat.test.ts";
-  if (sources.length && files.includes(compat) && !capped.includes(compat) && !extras.some((e) => e.file === compat)) {
+  if (sources.length && files.includes(compat) && !selected(compat)) {
     const by = publicInput ?? inputOf(compat);
     if (by) addExtras("wakeRules", [{ file: compat, why: `release compatibility reads ${by}` }]);
   }
@@ -1723,12 +1781,19 @@ export function planTests({
     durations,
   );
   addExtras("offlineChecks", tools.extra);
+  // Finish every original pick first. Keep the time already charged for a module's own
+  // tests. Only the mandatory export inventory can be added without time left.
+  const regressions = includeRegressions
+    ? integrationChecks(touched, related, files, goneSet, selected, durations, handSecs - handSpent)
+    : { take: [], cut: [] };
+  addExtras("wakeRules", regressions.take);
   const cheap = (e) =>
     e.rule === "alwaysGuards" ||
     ((e.rule === "textGuards" || e.rule === "treeGuards") && (durations[e.file] ?? UNKNOWN_SCAN_SECS) < FIRST_SECS);
   const first = extras.filter(cheap).map((e) => e.file);
   const picked = [...extras.map((e) => e.file), ...capped];
   const cuts = [...samples.cut, ...tools.cut].map((g) => g.file);
+  cuts.push(...regressions.cut);
   const total = new Set([...related, ...guards.map((g) => g.file), ...picked, ...cuts]).size;
   // The hand-written rule may still run one the 3D budget cut, and never names one the 3D rule names.
   const unrun3d = threeD.cut.filter((g) => !picked.includes(g.file));
@@ -1747,6 +1812,7 @@ export function planTests({
     first,
     total,
     unrun: left,
+    unrunRegressions: regressions.cut,
     unrun3d,
     unrunSamples,
     tools,
