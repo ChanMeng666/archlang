@@ -365,7 +365,7 @@ describe("RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone",
     }
     // Without that one step of the undo the law above is red, on these rows and no other.
     expect(missed).toEqual(holding);
-    expect(missed).toHaveLength(25);
+    expect(missed).toHaveLength(26); // split-level-house adds a cased opening (#2693)
   }, 60_000);
 
   it("RM4.2 (J18): today's file is the file without the blocks plus each opening's BLOCK, ENDBLK, BLOCK_RECORD and INSERT", () => {

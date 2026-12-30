@@ -189,8 +189,15 @@ suite("height byte-identity — a plan that DOES write heights draws identically
       // adds and the bounds it puts on each opening, and what is left must equal the
       // height-free summary key for key. An area that moved, a room that vanished or a
       // reordered array all fail here.
-      const authored = withoutDatumKeys(describePlan(src, { world: worldOfExamples }));
-      expect(authored).toEqual(describePlan(free, { world: worldOfExamples }));
+      const authoredSummary = describePlan(src, { world: worldOfExamples });
+      const freeSummary = describePlan(free, { world: worldOfExamples });
+      const authored = withoutDatumKeys(authoredSummary) as Record<string, unknown>;
+      // `floor_offset` opens `heights` even after sill and head are stripped, so a
+      // height-free reading of such a plan still carries that block (#2693).
+      if ((freeSummary as { heights?: unknown }).heights !== undefined) {
+        authored.heights = (authoredSummary as { heights?: unknown }).heights;
+      }
+      expect(authored).toEqual(freeSummary);
     });
   }
 });

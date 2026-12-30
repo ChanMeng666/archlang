@@ -172,7 +172,7 @@ export const BASELINE: [string, string][] = [
 
   ["sheet-notes", "8748661f30b27471a0b67f7e425a6fbf17a60481170a24835936b3483057800f"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 128c2231). issued sheet note (was 309077f2); net room stamps and basis note (was be47513b); SR7.37 (was 3178042f; tag fill); re-measured, see header
 
-  ["split-level-house", "811f828e7c59d09e486eab8efaf8dd330ed753068960b1d4e3ebf6bdd3dd253f"], // added with the example
+  ["split-level-house", "92030d9cf22da2136171a2a6aaaa112f53165b201c723a23ce8c7a7ff4a002bb"], // added with the example; AUTHORS_HEIGHT, so this is the height-free derivation
 
   ["studio", "590b85bc1e34382abafec99e5ce473e5e3dac6e0365d04480773108bd8c9c21c"], // RM9.299: fridge redrawn (was 6801857b). net room stamps and basis note (was 47a9cb18); PS2.11e, see header; CV11-examples (was c1b79a49): example source edited (hob landings added)
 
@@ -263,7 +263,7 @@ export const SEMANTIC_BASELINE: [string, string][] = [
 
   ["sheet-notes", "148de5f5a58fb9533999df816a742074ec901216e3b9fb78eff338b91633a4b8"], // added with the example, see header
 
-  ["split-level-house", "e1278c090eb76d7a71e444f94fd2309d9624848e9c479b8ff94aa17e5c4e628f"], // added with the example
+  ["split-level-house", "3b220c504f093ee3138e1011bc963644d86e469e3383a3039635d11265b24ccb"], // added with the example; AUTHORS_HEIGHT, so this is the height-free derivation
 
   ["studio", "6509e91238c9700df2f7f66be02dff2a62421390d53f2e28ca77a172c725dcdb"], // CV11-examples (was 8ec08c91): example source edited (hob landings added); RM9.41 (was b37613ed): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
 
@@ -303,7 +303,7 @@ export const SEMANTIC_BASELINE: [string, string][] = [
  * stronger law vacuous, which is the failure this whole restructure exists to avoid; the
  * tests assert it.
  */
-export const AUTHORS_HEIGHT: readonly string[] = ["turning-stair", "two-storey"];
+export const AUTHORS_HEIGHT: readonly string[] = ["split-level-house", "turning-stair", "two-storey"];
 
 const digestIn =
   (table: readonly (readonly [string, string])[]) =>
