@@ -1253,15 +1253,12 @@ function voidPieces(
     const ring = group.length > 1 ? unionRing(group.map((v) => v.r)) : null;
     if (ring) {
       if (pay && !pay(ring.length * outer.length)) return null;
-      const box: Rect = [
-        minOf(ring.map((p) => p[0])),
-        minOf(ring.map((p) => p[1])),
-        maxOf(ring.map((p) => p[0])),
-        maxOf(ring.map((p) => p[1])),
-      ];
-      if (holeInside(ring, outer) && apart(box)) {
+      // The cells cover exactly the hole, including neither a notch nor the gaps between arms.
+      // Compare only with earlier holes. Even with cutCell's fallback each pair is read at most
+      // twice, within the rects.length² charge above.
+      if (holeInside(ring, outer) && group.every((v) => apart(v.r))) {
         holes.push(ring);
-        taken.push(box);
+        for (const v of group) taken.push(v.r);
         continue;
       }
     }
