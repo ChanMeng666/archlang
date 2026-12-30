@@ -10,6 +10,11 @@ Three results depend on the sites sampled. `drop-clause` removed only room label
 cascade. Excluding these three operators leaves **210 edits, with 35 hits, 41
 elsewhere, 61 cascades and 73 silent edits**.
 
+A **hit** measures location only. Of the 22 `change-use` hits, 18 flagged a
+consequence of declaring a room `living` — a missing window (8), orientation (7),
+room size (2) or access via a private room (1). None of those warnings says that
+the use itself was wrong. The other four flagged missing kitchen fixtures.
+
 The default dry run restored the original bytes in zero cases. In a separate control,
 moving a window from 95% to 101% on a 10 m run let the fixer recover 95% exactly.
 Starting at 90% produced the same repair but failed the byte comparison.
