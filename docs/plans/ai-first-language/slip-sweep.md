@@ -36,8 +36,11 @@ controls and the `--sample` inputs, `accessible.arch` and `one-room.arch`.
   `116:<relative path>:<operator>` modulo the pool size as a zero-based index.
   Use the original text again for the next draw. A clean file with no editable text,
   an operator with no sites in the run or a stale or unchanged edit fails the run.
-- The full run draws 305 edits from 5,636 possible sites. Related showcase variants count separately,
-  so the rates describe this sample. They do not estimate how often authors make mistakes.
+- The 54 clean plans and eight operators form 432 plan/operator pairs. **127 pairs
+  had no eligible site** and produced no edit. They do not count as silent.
+  Each of the remaining 305 pairs contributed one edit from the 5,636 sites
+  across all plans. Related showcase variants count separately, so the rates
+  describe this sample. They do not estimate how often authors make mistakes.
 
 | Operator | Eligible change |
 |---|---|
