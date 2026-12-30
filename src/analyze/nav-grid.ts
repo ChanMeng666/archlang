@@ -259,9 +259,10 @@ function axisCells(v: number, cell: number, n: number): [number, number] {
  * `bandMm` is how far the search may look BEYOND the adjacency tolerance: a connector
  * sits on its host wall's CENTRELINE, so a room's floor begins half a wall thickness
  * away from it and a thick host puts every free cell out of a tolerance-sized reach.
- * The rectangle branch never noticed — it walks perpendicular until it leaves the grid
- * — but the polygon branch is a bounded ring scan, and at `tol` alone it gave up 200 mm
- * short of a 1200 mm drum's floor. Widening a bound that is only consulted when the
+ * A rectangle starts its inward walk at the face when the centreline is too far
+ * from the edge to tell which way to walk. The polygon branch is a bounded ring
+ * scan, and at `tol` alone it gave up 200 mm short of a 1200 mm drum's floor.
+ * Widening a bound that is only consulted when the
  * narrower one found NOTHING is strictly additive: every seed that already resolved
  * resolves to the same cells, because the scan is by increasing ring.
  */
@@ -273,8 +274,20 @@ function seedCells(
   tol: number,
   bandMm = 0,
   floorEroded = g.floorEroded,
+  hostAlongX?: boolean,
   pay?: (steps: number) => boolean,
 ): number[] {
+  // Project only across the host, never past a jamb into a room beside the doorway.
+  // Keep both the original threshold point and the polygon scan for ordinary contacts.
+  if (!rb.poly && bandMm > tol && hostAlongX !== undefined) {
+    const x = clamp(at.x, rb.x, rb.x + rb.w);
+    const y = clamp(at.y, rb.y, rb.y + rb.h);
+    const across = hostAlongX ? Math.abs(y - at.y) : Math.abs(x - at.x);
+    // The threshold and the floor each round by up to half a frame unit. The wall thickness stays exact.
+    // An odd whole-mm wall may also have been paired with its independently rounded half.
+    const atFace = across <= bandMm + FRAME_QUANTUM_MM || (bandMm % 1 === 0.5 && across === bandMm + 0.5);
+    if ((hostAlongX ? x === at.x : y === at.y) && across > tol && atFace) at = { x, y };
+  }
   const [x0, x1] = axisCells(at.x - g.minX, g.cell, g.nx);
   const [y0, y1] = axisCells(at.y - g.minY, g.cell, g.ny);
   if (rb.poly) {
@@ -851,7 +864,7 @@ function entranceReader(g: NavGrid, floors: number[][], tol: number, radius: num
     doorway: number,
     narrower: NarrowerLeaf | undefined,
   ): { seeds: number[]; narrow?: boolean } | null => {
-    const probe = (p: Point) => seedCells(g, p, rb, ri, tol, band, g.floorEroded, pay);
+    const probe = (p: Point) => seedCells(g, p, rb, ri, tol, band, g.floorEroded, alongX, pay);
     const centre = probe(at);
     if (left < 0) return null;
     const steps = thresholdSteps(g, span);
@@ -1572,8 +1585,8 @@ function buildGrid(
     // would run an L along a row inside a room, stamping the doorway's width over cells
     // whose clearance is a furniture pinch.
     const pathsAt = (at: Point, within?: (k: number) => boolean): Array<{ from: number; cells: number[] }> => {
-      let as = seedCells(before, at, rects[ai]!, ai, tol, c.bandMm, floorEroded);
-      let bs = seedCells(before, at, rects[bi]!, bi, tol, c.bandMm, floorEroded);
+      let as = seedCells(before, at, rects[ai]!, ai, tol, c.bandMm, floorEroded, c.hostAlongX);
+      let bs = seedCells(before, at, rects[bi]!, bi, tol, c.bandMm, floorEroded, c.hostAlongX);
       if (within) [as, bs] = [as.filter(within), bs.filter(within)];
       const out: Array<{ from: number; cells: number[] }> = [];
       for (const [a, b] of nearestPairs(g, as, bs)) {
