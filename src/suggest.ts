@@ -50,7 +50,7 @@ import { closedAlongEdge } from "./analyze/egress-walk.js";
 import { isCirculation } from "./analyze/room-kind-checks.js";
 import { wetRoomsOnlyViaBedroom } from "./analyze/fixture-clearance.js";
 import { litOtherwise, otherLight, type RoofLit } from "./analyze/daylight.js";
-import { buildingContexts } from "./lint/storeys.js";
+import { buildingContexts, lintStoreys } from "./lint/storeys.js";
 import type { LevelNode } from "./ast.js";
 import type { BBox } from "./geometry/rect.js";
 import {
@@ -65,8 +65,11 @@ import { collinearOverlapLength, effectiveVertices, polygonEdges, VERTEX_EPS } f
 import { wallsNamed } from "./attach.js";
 import { printedAttachment } from "./attach-pos-fix.js";
 import { compile } from "./compile.js";
-import { describe } from "./describe-full.js";
-import { lint } from "./lint.js";
+import { buildLintContext } from "./lint/context.js";
+import { DEFAULT_RULESET } from "./lint/ruleset.js";
+import { noEntrance } from "./lint/rules/entrance.js";
+import { hasWayIn, roomHasWindow } from "./lint/rules/per-room.js";
+import { reachability } from "./lint/rules/reachability.js";
 import { ownerOfSpan } from "./diagnostic-owner.js";
 import { evaluationSteps } from "./ir/side-table-reads.js";
 import { chargeSteps, withoutStepMeter, withStepMeter } from "./expr.js";
@@ -495,7 +498,7 @@ function pasteCheck(source: string, opts: SuggestOptions, steps: number, storeys
       if (!taken.has(id)) return id;
     }
   };
-  const check = (hint: Suggestion, { from, to }: RawCandidate, insertText: string) => {
+  const check = (hint: Suggestion, { from, to, wallId }: RawCandidate, insertText: string) => {
     chargeSteps(Math.max(50_000, steps + source.length + insertText.length + 2));
     const at = hint.insertAt ?? source.lastIndexOf("}");
     if (at < 0 || (hint.level !== undefined && hint.insertAt === undefined)) return false;
@@ -503,28 +506,35 @@ function pasteCheck(source: string, opts: SuggestOptions, steps: number, storeys
     return withoutStepMeter(() => {
       const compiled = compile(edited, { ...opts, noCache: true });
       if (compiled.errors.length) return compiled.diagnostics.some((d) => d.code === "E_DUP_ID") ? "duplicate" : false;
-      const summary = describe(edited, opts);
-      if (!summary.ok) return false;
-      const page = hint.level === undefined ? summary : summary.levels?.find((l) => l.level === hint.level);
+      // Re-run just the affected rule on the edited storey. Other rooms can
+      // share its label and even its source span (a loop or a component).
+      const { ir, levels, plan } = resolvePlan(edited, opts);
+      if (!ir) return false;
+      const page = lintStoreys(ir, levels, DEFAULT_TOL, { plan }).find((l) => l.level === hint.level);
       if (!page) return false;
+      const ctx = buildLintContext(page.ir, DEFAULT_RULESET, [noEntrance, reachability], page.building);
+      const room = ctx.rooms.find((r) => r.id === from);
+      if (!room) return false;
+      // Use the schedule's reading on the actual opening, not just an
+      // existing window or door found somewhere on this floor.
       if (hint.code === "W_BEDROOM_NO_WINDOW") {
-        if (page.windows.at(-1)?.room !== from) return false;
-      } else {
-        const door = page.doors.at(-1);
-        if (!door || door.straddles || door.between.length !== 2) return false;
-        if (!door.between.includes(from) || !door.between.includes(to ?? "exterior")) return false;
-        // A room can itself be named "exterior".
-        const edge = page.access.edges.find((e) => e.doorId === door.id || e.leaves?.includes(door.id));
-        if (!edge || edge.exterior !== (to === null) || edge.ambiguous || edge.onto || edge.closedGround) return false;
+        const w = ctx.windows.at(-1);
+        if (!w?.host || w.host.wallId !== wallId) return false;
+        const { touching, reached } = roomsAtOpening(w, ctx.roomRects, DEFAULT_TOL);
+        const served =
+          touching[0] ??
+          reached[0] ??
+          (w.host.arc ? arcWindowRoom({ ...w, host: w.host }, ctx.roomRects, DEFAULT_TOL, ctx.wallSegs) : null);
+        return served === from && roomHasWindow(ctx, room);
       }
-      // The reconnection builder also handles a room with no door at all.
-      // Compare ids, not labels or source offsets shared by several instances.
-      return !lint(edited, opts).some((d) => {
-        if (d.level !== hint.level) return false;
-        if (d.code !== hint.code && !(hint.code === "W_ROOM_UNREACHABLE" && d.code === "W_ROOM_DISCONNECTED"))
-          return false;
-        return hint.code === "W_NO_ENTRANCE" || ownerOfSpan(d.span)?.id === from;
-      });
+      const door = ctx.doors.at(-1);
+      if (!door?.host || door.host.wallId !== wallId) return false;
+      const { between, ambiguous, straddles } = connectorConnection(door, ctx.roomRects, DEFAULT_TOL);
+      if (ambiguous || straddles || !between.includes(from) || !between.includes(to ?? EXTERIOR_NODE)) return false;
+      if (hint.code === "W_NO_ENTRANCE") return noEntrance.check(ctx).length === 0;
+      // A room without a door starts with W_ROOM_DISCONNECTED instead.
+      if (!hasWayIn(ctx, room)) return false;
+      return !reachability.check(ctx).some((d) => d.code === hint.code && ownerOfSpan(d.span)?.id === from);
     });
   };
   return (hint: Suggestion, c: RawCandidate) => {
@@ -771,7 +781,8 @@ function suggestStorey(
     const { wall, runs } = host;
     chargeSteps(runs.length + sortCost(blocked.length));
     blocked.sort((a, b) => a[0] - b[0]);
-    const ref = wall._idAuthored && names(wall.id, wall) ? wall.id : names(wall.category, wall) ? wall.category : undefined;
+    const ref =
+      wall._idAuthored && names(wall.id, wall) ? wall.id : names(wall.category, wall) ? wall.category : undefined;
     let best: Omit<RawCandidate, "rationale"> | undefined;
     for (const run of runs) {
       const on = segOnEdge(run, e, tol, kind === "window");

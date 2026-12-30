@@ -8,7 +8,10 @@ function paste(source: string, hint: Suggestion, text: string, world?: World) {
   const at = hint.insertAt ?? source.lastIndexOf("}");
   const edited = source.slice(0, at) + "\n" + text + "\n" + source.slice(at);
   expect(compile(edited, { world }).errors, edited).toEqual([]);
-  expect(lint(edited, { world }).filter((d) => d.level === hint.level && d.code === hint.code), edited).toEqual([]);
+  expect(
+    lint(edited, { world }).filter((d) => d.level === hint.level && d.code === hint.code),
+    edited,
+  ).toEqual([]);
   const summary = describe(edited, { world });
   expect(summary.ok, edited).toBe(true);
   return hint.level === undefined ? summary : summary.levels!.find((l) => l.level === hint.level)!;
