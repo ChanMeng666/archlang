@@ -69,4 +69,13 @@ describe("editor regressions (RM9.778)", () => {
     const unbound = src.replace("let n=3000", "");
     expect(definition(unbound, unbound.indexOf("n x"))).toBeNull();
   });
+
+  it("F10 ends parameter scope at a real closing brace, retaining an unfinished body", () => {
+    const start = 'plan "P" { component c(n) { room at (0,0) size n x 3000 ';
+    const hasParam = (src: string, at: number) => completion(src, at).some((i) => i.detail === "parameter n of c");
+    expect(hasParam(start + "}c(3000) }", start.length + 1)).toBe(false);
+    expect(hasParam(start + "} c(3000) }", start.length + 2)).toBe(false);
+    expect(hasParam(start + "}c(3000) }", start.length)).toBe(true);
+    expect(hasParam(start, start.length)).toBe(true);
+  });
 });

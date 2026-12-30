@@ -276,13 +276,14 @@ export function resolveNames(
   for (const [name, start, from] of early.splice(0)) read(name, start, from, true);
   late = true;
   for (const c of plan.components.values()) {
-    enter(c.span);
+    const scope = blockBodySpan(c.body) ?? c.span;
+    enter(scope);
     calls = [];
     component = { calls, free: new Map() };
     bodies.set(c.name, component);
     const b = add(components.get(c.name)!);
     const open = tokenFrom(tokens, b.nameSpan.end);
-    walk(c.body, block(root, params(c.params, open, c.name, c.span)), c.span);
+    walk(c.body, block(root, params(c.params, open, c.name, scope)), scope);
   }
   calls = component = undefined;
   // A Set worklist visits a body at most once per calling storey, even for
