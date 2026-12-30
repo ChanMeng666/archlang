@@ -18,6 +18,7 @@
  * every table is written with literal zeros, so no `-0` is ever introduced here.
  */
 
+import { pointAt } from "./coordinates.js";
 import type { NorthDir } from "../ast.js";
 
 /** A quarter-turn count, CLOCKWISE on screen (+y down). */
@@ -127,10 +128,10 @@ export const SIDES_CW: readonly Side[] = Object.freeze(["top", "right", "bottom"
 
 /** The outward unit normal of each side, in page terms (+x right, +y down). */
 export const SIDE_NORMAL: Readonly<Record<Side, Readonly<{ x: number; y: number }>>> = Object.freeze({
-  top: Object.freeze({ x: 0, y: -1 }),
-  bottom: Object.freeze({ x: 0, y: 1 }),
-  left: Object.freeze({ x: -1, y: 0 }),
-  right: Object.freeze({ x: 1, y: 0 }),
+  top: Object.freeze(pointAt(0, -1)),
+  bottom: Object.freeze(pointAt(0, 1)),
+  left: Object.freeze(pointAt(-1, 0)),
+  right: Object.freeze(pointAt(1, 0)),
 });
 
 /** The side whose outward normal is exactly `v`, or `null` when `v` is not a unit axis vector. */
@@ -204,13 +205,13 @@ export function mod360(x: number): number {
 export function backVectorOfDeg(d: number): { x: number; y: number } {
   switch (mod360(d)) {
     case 90:
-      return { x: 1, y: 0 };
+      return pointAt(1, 0);
     case 180:
-      return { x: 0, y: 1 };
+      return pointAt(0, 1);
     case 270:
-      return { x: -1, y: 0 };
+      return pointAt(-1, 0);
     default:
-      return { x: 0, y: -1 };
+      return pointAt(0, -1);
   }
 }
 

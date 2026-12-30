@@ -30,6 +30,7 @@
  * storey removed.
  */
 
+import { midpointOf, pointAt, translated } from "./algebra/coordinates.js";
 import type { EdgeWall } from "./wall-band.js";
 import type { ElementKind, Point } from "./ast.js";
 import type { RElevator, REscalator, ResolvedElement, ResolvedPlan, RStair, RStairFlight, RStairPiece } from "./ir.js";
@@ -224,7 +225,7 @@ export function tailEdge(v: RVertical): RectEdge {
  */
 export function travelVector(v: RVertical): Point {
   const n = SIDE_NORMAL[oppositeSide(tailEdge(v))];
-  return { x: n.x, y: n.y };
+  return pointAt(n.x, n.y);
 }
 
 /** Which way a stair turns between two flights, as a person climbing it turns. */
@@ -256,15 +257,15 @@ export function edgeRoomProbes(
   const { x, y, w, h } = verticalRect(f);
   const mid: Point =
     edge === "top" || edge === "bottom"
-      ? { x: x + w / 2, y: edge === "top" ? y : y + h }
-      : { x: edge === "left" ? x : x + w, y: y + h / 2 };
+      ? pointAt(x + w / 2, edge === "top" ? y : y + h)
+      : pointAt(edge === "left" ? x : x + w, y + h / 2);
   const n = SIDE_NORMAL[edge];
   const deep = Math.min(END_STEP_MM, (edge === "top" || edge === "bottom" ? h : w) / 2);
   return {
-    step: { x: mid.x - n.x * deep, y: mid.y - n.y * deep },
-    beyond: { x: mid.x + n.x * EDGE_ROOM_PROBE_MM, y: mid.y + n.y * EDGE_ROOM_PROBE_MM },
-    inside: { x: mid.x - n.x * EDGE_ROOM_PROBE_MM, y: mid.y - n.y * EDGE_ROOM_PROBE_MM },
-    centre: { x: x + w / 2, y: y + h / 2 },
+    step: pointAt(mid.x - n.x * deep, mid.y - n.y * deep),
+    beyond: translated(mid, n, EDGE_ROOM_PROBE_MM),
+    inside: pointAt(mid.x - n.x * EDGE_ROOM_PROBE_MM, mid.y - n.y * EDGE_ROOM_PROBE_MM),
+    centre: pointAt(x + w / 2, y + h / 2),
   };
 }
 
@@ -278,9 +279,9 @@ export function edgeRoomPoints(
 ): Point[] {
   if (wall === null || wall === undefined) return [beyond, inside, centre];
   // `beyond` and `inside` are one probe either side of the edge, on the line to the centre.
-  const edge = { x: (beyond.x + inside.x) / 2, y: (beyond.y + inside.y) / 2 };
-  const n = { x: (inside.x - beyond.x) / 2, y: (inside.y - beyond.y) / 2 };
-  const own = { x: edge.x + n.x * wall, y: edge.y + n.y * wall };
+  const edge = midpointOf(beyond, inside);
+  const n = pointAt((inside.x - beyond.x) / 2, (inside.y - beyond.y) / 2);
+  const own = translated(edge, n, wall);
   const half = Math.abs(centre.x - edge.x) + Math.abs(centre.y - edge.y);
   return wall * EDGE_ROOM_PROBE_MM < half ? [own, centre] : [centre];
 }
@@ -311,7 +312,7 @@ function winderTurn(
   if (a === null || b === null) return null;
   const cx = a === "left" || b === "left" ? r.x : r.x + r.w;
   const cy = a === "top" || b === "top" ? r.y : r.y + r.h;
-  return { r, a, b, corner: { x: cx, y: cy } };
+  return { r, a, b, corner: pointAt(cx, cy) };
 }
 
 /**
@@ -347,7 +348,7 @@ export function winderTreads(landing: RStairPiece, before: BBox, after: BBox): A
   const { x: cx, y: cy } = turn.corner;
   // Unit vectors from the corner along the entry side and along the exit side.
   const along = (s: Side): Point =>
-    s === "left" || s === "right" ? { x: 0, y: cy === r.y ? 1 : -1 } : { x: cx === r.x ? 1 : -1, y: 0 };
+    s === "left" || s === "right" ? pointAt(0, cy === r.y ? 1 : -1) : pointAt(cx === r.x ? 1 : -1, 0);
   const e = along(a);
   const x = along(b);
   const se = e.x !== 0 ? r.w : r.h;
@@ -358,10 +359,7 @@ export function winderTreads(landing: RStairPiece, before: BBox, after: BBox): A
     const c = Math.cos(t);
     const s = Math.sin(t);
     const len = Math.min(c > 1e-12 ? se / c : Number.POSITIVE_INFINITY, s > 1e-12 ? sx / s : Number.POSITIVE_INFINITY);
-    out.push([
-      { x: cx, y: cy },
-      { x: cx + len * (c * e.x + s * x.x), y: cy + len * (c * e.y + s * x.y) },
-    ]);
+    out.push([pointAt(cx, cy), pointAt(cx + len * (c * e.x + s * x.x), cy + len * (c * e.y + s * x.y))]);
   }
   return out;
 }

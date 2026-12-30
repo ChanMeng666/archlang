@@ -23,6 +23,9 @@ that can be read; no development.
    lead, never a citation.
 4. `file:line` anchors refer to `main@d828bf7a` (2026-11-18). Re-read them before acting.
 
+For a later measurement of diagnostic locations and automatic fixes, see the
+[single-edit sweep](slip-sweep.md) and its minimal examples of edits that produced no diagnostic.
+
 ## Method
 
 Five read-only research tracks ran on 2026-11-18, one agent each, and a coordinator checked the

@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { PNG } from "pngjs";
 import { DEFAULT_PLAN, downloadFromShare, gotoEdit, openMore, pickPlan, shareHash, waitForPlan } from "./fixtures.js";
 
 /**
@@ -627,6 +628,11 @@ test.describe("wall selection (RM9.692)", () => {
         return [1, -1].map((y) => path.isPointInStroke(new DOMPoint(3000, y)));
       }),
     ).toEqual([true, false]);
+    expect(
+      await layer
+        .locator(".pg-wall-body")
+        .evaluate((el) => [1, -1].map((y) => (el as SVGPathElement).isPointInFill(new DOMPoint(3000, y)))),
+    ).toEqual([true, false]);
     for (const zoom of ["in", "fit"]) {
       await page.locator(`[data-pz="${zoom}"]`).click();
       await expect
@@ -642,7 +648,7 @@ test.describe("wall selection (RM9.692)", () => {
         )
         .toBe(true);
     }
-    // A crossing chooses the first local wall even with the other one selected.
+    // An equal-thickness crossing chooses the first wall even with the other one selected.
     await clickPlan(page, 3000, 2000);
     await expect(page.locator(".cm-activeLine")).toContainText("wall exterior");
     await expect(layer.locator("path").last()).toHaveAttribute("d", "M0 2000L6000 2000");
@@ -660,6 +666,132 @@ test.describe("wall selection (RM9.692)", () => {
     await expect(page.locator(".cm-activeLine")).toContainText("wall partition");
     await expect(band(page)).toHaveCount(0);
     await expect(layer).toHaveCount(0);
+  });
+
+  test("the #2607 corner gains ink past the source dot and keeps both marks at screen scale", async ({ page }) => {
+    const plan = await readFile(new URL("../test/wall-2607.arch", import.meta.url), "utf8");
+    await gotoEdit(page, await shareHash(plan));
+    await expect.poll(() => atRest(page)).toBe(true);
+    const layer = page.locator(".pg-wall-mark");
+    await expect(layer).toHaveCount(0);
+    // Compare actual pixels before and after selection on this browser, without
+    // a font- or platform-dependent golden. Coordinates come from the sheet.
+    const [cap, dot, mid] = await page.locator(".pz-stage svg").evaluate((svg) => {
+      const m = (svg as SVGSVGElement).getScreenCTM()!;
+      return [
+        [7340, 180],
+        [7160, 360],
+        [4000, 360],
+      ].map(([x, y]) => {
+        const p = new DOMPoint(x, y).matrixTransform(m);
+        return { x: Math.floor(p.x), y: Math.floor(p.y) };
+      });
+    });
+    const capture = async () => PNG.sync.read(await page.screenshot({ scale: "css" }));
+    const before = await capture();
+    await page.locator(".cm-line").filter({ hasText: "id=aussenflur " }).click();
+    await expect(layer.locator(".pg-wall-line")).toHaveAttribute("d", "M360 360L7160 360");
+    await expect(layer.locator(".pg-wall-dots")).toHaveAttribute("d", "M360 360h0M7160 360h0");
+    await expect(layer.locator(".pg-wall-body")).toBeVisible();
+    const after = await capture();
+    const blueMinusRed = (img: PNG) => {
+      const i = 4 * (cap.y * img.width + cap.x);
+      return img.data[i + 2] - img.data[i];
+    };
+    expect(blueMinusRed(after) - blueMinusRed(before)).toBeGreaterThan(60);
+    const lightPixels = ({ x, y }: typeof dot) => {
+      let n = 0;
+      for (let dy = -4; dy <= 4; dy++) {
+        const i = 4 * ((y + dy) * after.width + x);
+        if (after.data[i] > 165 && after.data[i + 1] > 165) n++;
+      }
+      return n;
+    };
+    expect(lightPixels(dot)).toBeGreaterThanOrEqual(4);
+    expect(lightPixels(mid)).toBeGreaterThan(0);
+    expect(lightPixels(mid)).toBeLessThanOrEqual(2);
+
+    // Clicking the part formerly left unmarked also selects the top wall.
+    await page.locator(".cm-line").filter({ hasText: "id=aussenkuecheflur " }).click();
+    await expect(layer.locator(".pg-wall-dots")).toHaveAttribute("d", "M7190 330h0M7190 7670h0");
+    await clickPlan(page, 7340, 180);
+    await expect(page.locator(".cm-activeLine")).toContainText("id=aussenflur ");
+    for (const zoom of ["in", "fit"]) {
+      await page.locator(`[data-pz="${zoom}"]`).click();
+      await expect.poll(() => atRest(page)).toBe(true);
+      await expect
+        .poll(() =>
+          layer.evaluate((svg) => {
+            const scale = (svg as SVGSVGElement).getScreenCTM()!.a;
+            return [".pg-wall-line", ".pg-wall-dots"].map((selector) => {
+              const width = getComputedStyle(svg.querySelector(selector)!).strokeWidth;
+              return Number((Number(/[\d.]+/.exec(width)?.[0]) * scale).toFixed(1));
+            });
+          }),
+        )
+        .toEqual([1.5, 5]);
+    }
+  });
+
+  test("a 100 mm wall on a 60 m plan retains plum pixels at fit", async ({ page }) => {
+    await gotoEdit(
+      page,
+      await shareHash(`plan "Long" {
+      units mm
+      wall id=thin partition thickness 100 { (0,0) (60000,0) }
+    }`),
+    );
+    await expect.poll(() => atRest(page)).toBe(true);
+    await page.locator(".cm-line").filter({ hasText: "id=thin" }).click();
+    const line = page.locator(".pg-wall-line");
+    await expect(line).toHaveAttribute("d", "M0 0L60000 0");
+    const { x, y, thickness, core } = await line.evaluate((el) => {
+      const m = (el as SVGPathElement).getScreenCTM()!;
+      const p = new DOMPoint(30000, 0).matrixTransform(m);
+      const stroke = Number(/[\d.]+/.exec(getComputedStyle(el).strokeWidth)?.[0]);
+      return { x: Math.floor(p.x), y: Math.floor(p.y), thickness: 100 * m.a, core: stroke * m.a };
+    });
+    expect(thickness).toBeLessThan(1.5);
+    expect(core).toBeLessThan(0.55);
+    const image = PNG.sync.read(await page.screenshot({ scale: "css" }));
+    let plum = 0;
+    for (let dy = -3; dy <= 3; dy++) {
+      const i = 4 * ((y + dy) * image.width + x);
+      if (image.data[i + 2] - image.data[i] > 60) plum++;
+    }
+    expect(plum).toBeGreaterThanOrEqual(2);
+  });
+
+  test("a click inside the through wall at a remodel T selects part", async ({ page }) => {
+    await gotoEdit(
+      page,
+      await shareHash(`plan "T" {
+      units mm
+      wall id=fresh partition thickness 100 status new { (0,2500) (4000,2500) }
+      wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+      wall id=part partition thickness 100 { (4000,0) (4000,5000) }
+    }`),
+    );
+    await clickPlan(page, 4020, 2500);
+    await expect(band(page)).toContainText("id=part");
+    await clickPlan(page, 3900, 2500);
+    await expect(band(page)).toContainText("id=fresh");
+  });
+
+  test("a mitre beyond both square caps belongs to the wall on that side of the joint", async ({ page }) => {
+    await gotoEdit(
+      page,
+      await shareHash(`plan "Mitre" {
+      units mm
+      wall id=base exterior thickness 800 { (0,0) (8000,0) }
+      wall id=side exterior thickness 800 { (8000,0) (2000,-8000) }
+    }`),
+    );
+    // The mitre runs from (8800,400) to (7200,-400).
+    await clickPlan(page, 8500, 320);
+    await expect(band(page)).toContainText("id=base");
+    await clickPlan(page, 8500, 180);
+    await expect(band(page)).toContainText("id=side");
   });
 
   test("a wall picked before Source opens is revealed there, including over CRLF", async ({ page }) => {
@@ -704,6 +836,53 @@ test.describe("wall selection (RM9.692)", () => {
     await expect(page.locator(".cm-activeLine")).toContainText("wall partition");
     await expect(band(page)).toHaveCount(4);
     await expect(page.locator(".pg-wall-mark path").last()).toHaveAttribute("d", "M3000 0L3000 4000");
+  });
+
+  test("a real wall lookup leaves the thin room leader clickable inside demolition", async ({ page }) => {
+    let loaded = false;
+    page.on("response", (response) => {
+      if (response.ok() && /\/wall-paths-[^/]+\.js$/.test(response.url())) loaded = true;
+    });
+    await gotoEdit(
+      page,
+      await shareHash(`plan "Leader" {
+  units mm
+  room id=small at (0,0) size 1000x2000 label "Hauswirtschaftsraum" uses storage
+  room id=hall at (0,2000) size 6000x4000 label "Hall" uses circulation
+  wall partition thickness 1200 status demolish { (0,1500) (4000,1500) }
+}`),
+    );
+    // Start outside both rooms so the room card cannot cover the leader.
+    await clickPlan(page, 3000, 1500);
+    await expect(band(page)).toContainText("wall partition");
+    await expect(page.locator(".pg-wall-mark path").last()).toHaveAttribute("d", "M0 1500L4000 1500");
+    expect(loaded).toBe(true);
+
+    const leader = page.locator('.pz-stage line[data-arch-id="small"]');
+    const point = await leader.evaluate((el) => {
+      const line = el as SVGLineElement;
+      const outline = line.ownerSVGElement!.querySelector<SVGPathElement>("#A-WALL path[stroke-dasharray]")!;
+      const screen = line.getScreenCTM()!;
+      const wall = outline.getScreenCTM()!.inverse();
+      const length = line.getTotalLength();
+      // Rounding can miss a subpixel stroke. Sample the middle half, away from the dot and text.
+      for (let i = 16; i <= 48; i++) {
+        const p = line.getPointAtLength((length * i) / 64).matrixTransform(screen);
+        const x = Math.round(p.x);
+        const y = Math.round(p.y);
+        if (
+          document.elementFromPoint(x, y) === line &&
+          outline.isPointInFill(new DOMPoint(x, y).matrixTransform(wall))
+        ) {
+          return { x, y };
+        }
+      }
+      throw new Error("No screen pixel hits the room leader inside the demolition outline");
+    });
+    await page.mouse.click(point.x, point.y);
+    await expect(band(page)).toContainText("room id=small");
+    await expect(leader).toHaveClass(/pg-mark/);
+    await expect(page.locator(".pg-wall-mark")).toHaveCount(0);
   });
 
   test("a transparent demolition body over timber picks the wall and keeps the room card", async ({ page }) => {

@@ -1,6 +1,6 @@
 /**
  * The page's load of the site keeps' reader (site-keeps-core.ts), the first time a source writes
- * `keep site` or a terrain: as libs.ts loads the bundled library modules for a source that may import. Page
+ * `keep site`, terrain or a measured wall face: as libs.ts loads the bundled library modules for a source that may import. Page
  * only: it holds a literal `import()`, which no worker may run (lint-core.ts says why). On the view
  * path, so it imports nothing the worker does: site-keeps.ts says why.
  */
@@ -22,13 +22,14 @@ let loading: Promise<string> | undefined;
 
 /**
  * Where the compile job loads the reader from, for compiling `source`: undefined (synchronously, no
- * promise) for a source with no site keep or terrain; the URL itself once the chunk has loaded; else a promise
+ * promise) for a source with no site keep, terrain or face keyword; the URL itself once the chunk has loaded; else a promise
  * of it. The page has the reader from then on (`siteKeepsNow`, site-keeps.ts). A failed load is
  * forgotten, so the next call asks again; the caller compiles without the reader meanwhile, and the
  * core then reports each site keep as not checked.
  */
 export function siteKeepsUrlFor(source: string): Promise<string> | string | undefined {
-  if (!writesSiteKeep(source) && !writesTerrain(source)) return undefined;
+  // Face walls need the same survey reader before hosting. A number can touch the keyword.
+  if (!writesSiteKeep(source) && !writesTerrain(source) && !/(?:\b|\d)face\b/.test(source)) return undefined;
   if (url !== undefined) return url;
   loading ??= import("./site-keeps-core.js").then(
     (m) => {

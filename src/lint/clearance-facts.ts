@@ -140,8 +140,8 @@ export interface DoorwayFact {
   kind: "door" | "opening";
   door_kind?: string;
   width_mm: number;
-  /** The connector's estimated clearance, per leaf for a separately drawn pair. A pedestrian
-   *  door in an axis-aligned straight wall is also limited by the longest gap past columns
+  /** The connector's estimated clearance, per leaf for a separately drawn pair. A cased opening or
+   *  pedestrian door in an axis-aligned straight wall is also limited by the longest gap past columns
    *  in the reveal or within 1 mm of either face. Absent for a connector with no edge. */
   clear_width_mm?: number;
   /** `null` when the approach is not measured: a vehicle door (`"garage"`), a door on a stair landing,
@@ -348,7 +348,7 @@ function doorwayFacts(ctx: LintContext): DoorwayFact[] {
   const unread = () => (approachColumns(ctx).unread() ? { columns_unread: true as const } : {});
   const one = (c: RDoor | ROpening): DoorwayFact => {
     let cw = clear.get(c.id);
-    if (cw !== undefined && c.kind === "door" && c.host && !c.host.arc && c.doorKind !== "garage")
+    if (cw !== undefined && c.host && !c.host.arc && (c.kind === "opening" || c.doorKind !== "garage"))
       cw = Math.min(cw, approachColumns(ctx).gap(c) ?? cw);
     const base = {
       id: c.id,
