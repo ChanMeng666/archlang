@@ -116,8 +116,9 @@ If the plan fails to resolve, any `rooms: N` request, including `rooms: 0`, give
 The same rule leaves the requested room counts by concept, area bands, windows and
 fixtures unmeasured, even for a minimum of zero. Their paths appear in
 `scope.unmeasured` and they earn no credit.
-Adjacency and reachability also appear there when requested. Both stay advisory, and
-`subscores.adjacency` is `null` until the plan resolves.
+Requested adjacency and reachability checks also appear there. They stay advisory and
+earn no credit on an unresolved plan, so `subscores.adjacency` is 0. It is `null` only
+when the brief requests neither check.
 
 An unresolved `totalAreaM2` also earns no credit, even with only a maximum. Its path
 appears in `scope.unmeasured`, and `net_total` has verdict `unmeasured` with no number.
@@ -289,9 +290,9 @@ rooms.
 
 A room that some entry names is always credited to one of the entries that name it, so an extra
 bedroom counts against a bedroom entry's `max`. The one exception is a hall that the room count
-excuses as a surplus (policy B, next paragraph). It can be left out for a positive maximum.
-A `count` of `{ "max": 0 }` forbids every matching room, including a spare hall or a room
-credited to another entry.
+excuses as a surplus (policy B, next paragraph). A hall that matches an entry with
+`count: { "max": 0 }` cannot be left out as surplus. It can still be credited to a different
+entry, just as a bathroom credited to `bathroom` does not count a second time against `wc`.
 
 The search reads rooms and entries in an order of its own, so the order of `roomsInclude` and of
 the rooms in the source does not choose the result. It is bounded: if a brief passes, the credited
@@ -336,7 +337,7 @@ resolve on their own.
 | `E_INTENT_TOTAL_AREA` | total floor area is outside its band |
 | `E_INTENT_GROSS_AREA` | the gross internal area is outside its band |
 | `E_INTENT_ROOM_DIMENSION` | a bound room's width, depth, clear span or exact size misses what the brief states (the residual is in the message) |
-| `E_INTENT_UNMEASURED` | the plan did not resolve, the check ran out of steps, or a requested measure is unavailable (a missing or ambiguous room, an unsupported shape, incomplete walls or no gross internal area). A **refusal**, like `E_INTENT_NO_SITE` |
+| `E_INTENT_UNMEASURED` | a gating check has no measurement because the plan did not resolve, the check ran out of steps, or a requested measure is unavailable (a missing or ambiguous room, an unsupported shape, incomplete walls or no gross internal area). Adjacency and reachability stay advisory (see below) |
 | `E_INTENT_FIXTURE_COUNT` | a concept's rooms hold more or fewer pieces of a category than its `fixtures` entry allows |
 | `E_INTENT_NO_WINDOW` | a room has fewer windows than the brief wants (optionally facing a direction), or more than its `max` |
 | `E_INTENT_NO_SITE` | a `facing` names a [site-derived direction](#symbolic-facings-naming-a-direction-instead-of-a-letter) but the plan declares no `site` block. A **refusal**, not a miss: the assertion could not be evaluated at all, and reporting it as an absent window would answer a question that was never askable. Declare `site`, or assert a compass letter |
@@ -346,6 +347,7 @@ exit code):
 
 | Code | Fires when |
 |------|-----------|
+| `E_INTENT_UNMEASURED` | adjacency or reachability could not be checked, for example because the plan did not resolve. These two checks do not affect `ok` |
 | `E_INTENT_NOT_ADJACENT` | a required interior-door adjacency is absent |
 | `E_INTENT_NO_DOOR` | `reachable` was asserted but the plan has no modeled entrance |
 | `E_INTENT_UNREACHABLE` | `reachable` was asserted but some room, or a whole storey, is cut off |

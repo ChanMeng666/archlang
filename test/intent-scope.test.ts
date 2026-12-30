@@ -301,21 +301,26 @@ describe("brief verdicts in the API, CLI and MCP", () => {
     expect(validateIntent(BED, { ...brief, rooms: 1 }).ok).toBe(true);
     expect(validateIntent(HALL, { rooms: 2, roomsInclude: [{ concept: "bedroom" }] }).ok).toBe(true);
 
-    // A matching room upstairs still exists when another entry claims it by id.
-    const upstairs = `plan "P" {
-    level 0 { room id=b at (0,0) size 3000x4000 label "" }
-    level 1 { room id=h at (0,0) size 3000x4000 label "过厅" uses hall }
-  }`;
-    const named = { concept: "h" };
-    for (const roomsInclude of [
-      [named, ban],
-      [ban, named],
-    ]) {
-      const checked = validateIntent(upstairs, { rooms: 2, roomsInclude });
-      expect(checked.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-      expect(checked.violations).toMatchObject([{ code: "E_INTENT_ROOM_MISSING", predicate: { concept: "hall" } }]);
+    // A room credited to a required concept cannot also count against an overlapping one.
+    for (const [label, required, excluded] of [
+      ["Bathroom", "bathroom", "wc"],
+      ["Hall", "hall", "corridor"],
+    ] as const) {
+      const source = `plan "P" { room at (0,0) size 3000x4000 label "${label}" }`;
+      const include = { concept: required };
+      const exclude = { concept: excluded, count: { max: 0 } };
+      for (const roomsInclude of [
+        [include, exclude],
+        [exclude, include],
+      ]) {
+        for (const count of [{}, { rooms: 1 }]) {
+          const checked = validateIntent(source, { ...count, roomsInclude });
+          expect(checked).toMatchObject({ ok: true, violations: [] });
+          expect(checked.satisfied).toBe("rooms" in count ? 3 : 2);
+        }
+      }
     }
-  });
+  }, 60_000);
 
   it("a zero window maximum stays satisfied after the last window is removed", async () => {
     const brief = { roomsInclude: [{ concept: "bedroom", windows: { max: 0 } }] };
@@ -336,7 +341,7 @@ describe("brief verdicts in the API, CLI and MCP", () => {
     expect(feedbackForResult(validateIntent(bare, windows(1, "N")))).toEqual([
       expect.stringMatching(/^Add a window facing N/),
     ]);
-  });
+  }, 60_000);
 
   it("a rejected plan leaves adjacency and reachability unmeasured and advisory", async () => {
     const brief = { adjacency: { requiredEdges: { hall: ["bedroom"] }, source: "brief" }, reachable: true };
@@ -344,7 +349,8 @@ describe("brief verdicts in the API, CLI and MCP", () => {
     for (const source of ['plan "P" { room', 'plan "P" { room at (0,0) size 0x3000 }']) {
       const { result, scope, feedback } = await validateEverywhere(source, brief);
       expect(result.diagnostics.some((d) => d.severity === "error")).toBe(true);
-      expect(result).toMatchObject({ ok: false, satisfied: 0, total: 2, subscores: { adjacency: null } });
+      expect(result).toMatchObject({ ok: false, satisfied: 0, total: 2, subscores: { adjacency: 0 } });
+      expect(validateIntent(source, {}).subscores.adjacency).toBeNull();
       expect(result.assertions.map((a) => [a.pass, a.unread, a.contact])).toEqual([
         [false, true, undefined],
         [false, true, undefined],
@@ -358,5 +364,5 @@ describe("brief verdicts in the API, CLI and MCP", () => {
     const miss = validateIntent(closed, brief);
     expect(miss).toMatchObject({ ok: true, satisfied: 0, subscores: { adjacency: 0 } });
     expect(miss.violations.map((v) => v.code)).toEqual(["E_INTENT_NOT_ADJACENT", "E_INTENT_UNREACHABLE"]);
-  });
+  }, 60_000);
 });

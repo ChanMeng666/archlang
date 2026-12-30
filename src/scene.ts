@@ -378,6 +378,9 @@ export interface SceneNode {
    * mode only.
    */
   elementRoomLabel?: string;
+  /** Spoken lengths from a `dims auto rooms clear` stamp on the annotated room's primary node.
+   * The SVG renderer includes them in the room button's name only with `accessible`. */
+  clearSizeSpoken?: string;
   /**
    * Set on **exactly one node per `elementId`**: the shape a consumer should make
    * clickable/focusable. It is the element's first non-`text` primitive — the floor
