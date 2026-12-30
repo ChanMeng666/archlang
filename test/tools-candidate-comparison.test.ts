@@ -268,3 +268,75 @@ it("the fixed line is exact even at a 50 mm design shortfall, and a hole stays a
   expect(result.points[8].reason).toBe("at minimum");
   expect(result.points[9].reason).toBe("short by 50 mm");
 });
+
+// Four slots buy two failed attempts and two visits to the same feasible point.
+// The fifth input is outside the budget even after two interruptions.
+it("keeps the spent prefix, failures and fixed order across cancellation", () => {
+  const inputs = [1, 2, 3, 3, 4].map((id) => ({ id }));
+  const visited: number[] = [];
+  const problem = {
+    inputs,
+    generate({ id }: { id: number }) {
+      visited.push(id);
+      if (id === 1) throw new Error("edit unavailable");
+      return id;
+    },
+    exact(id: number) {
+      if (id === 2) throw new Error("measurement unavailable");
+      return { reasons: [], unknown: [] };
+    },
+  };
+  const first = search(problem, 4, false, (i: number) => i === 1);
+  expect(first).toMatchObject({
+    stop: "cancelled",
+    nextIndex: 1,
+    candidates: 1,
+    recomputed: 0,
+    inputs: inputs.slice(0, 4),
+    rows: [{ id: 1, failedAt: "generate", unknown: ["edit unavailable"] }],
+  });
+  expect(visited).toEqual([1]);
+  inputs.reverse();
+  const second = first.resume((i: number) => i === 2);
+  expect(second).toMatchObject({ stop: "cancelled", nextIndex: 2, recomputed: 1, accepted: [] });
+  expect(second.rows[1]).toMatchObject({ id: 2, failedAt: "exact", unknown: ["measurement unavailable"] });
+  expect(first.rows).toHaveLength(1);
+  expect(first.resume).toThrow("Already resumed");
+  const final = second.resume();
+  expect(final).toMatchObject({
+    stop: "budget-stop",
+    budget: 4,
+    total: 5,
+    candidates: 4,
+    recomputed: 3,
+    accepted: [3],
+  });
+  expect(final.rows.slice(0, 2)).toEqual(second.rows);
+  expect(visited).toEqual([1, 2, 3, 3]);
+  expect(search({ ...problem, inputs: [{ id: 2 }] }).stop).toBe("unknown");
+});
+
+it("preserves an inconclusive comparison even if both passes lose the same verdict", () => {
+  const problem = {
+    inputs: [{ id: "missing" }, { id: "blocked" }],
+    screen: () => null,
+    exact: ({ id }: { id: string }) => (id === "blocked" ? { reasons: ["disconnected"], unknown: [] } : undefined),
+  };
+  const pair = measure(problem);
+  expect(pair.timings).toHaveLength(1);
+  expect(pair.direct).toMatchObject({ stop: "unknown", candidates: 2, accepted: [] });
+  expect(main([], vi.fn(), vi.fn(), () => ({ window: pair, hall: pair }))).toBe(1);
+  const failed = search(
+    {
+      ...problem,
+      screen: () => {
+        throw new Error("no screen");
+      },
+    },
+    2,
+    true,
+  );
+  expect(failed).toMatchObject({ stop: "unknown", recomputed: 0, candidates: 2 });
+  expect(failed.rows[0].failedAt).toBe("screen");
+  expect(search(problem, 0, false, () => true)).toMatchObject({ stop: "budget-stop", candidates: 0 });
+});

@@ -1,7 +1,7 @@
 // Run from the checkout after npm run build. Only the caller supplies priorities.
 import { fileURLToPath } from "node:url";
 import { areaTrials, entrances, inventoryTrials, minGainM2, scan, windows } from "./cases.mjs";
-import { choose, measure, search } from "./compare.mjs";
+import { choose, hasFailure, measure, search } from "./compare.mjs";
 
 const spareBath = (row) => row.bathLossM2;
 const nearTarget = (target) => (row) => Math.abs(target - row.gainM2);
@@ -49,7 +49,9 @@ export function main(args, out, err, run = replay) {
   }
   const report = run();
   out(JSON.stringify(report, null, 2));
-  const disagreement = [report.window, report.hall].some((r) => r.falseDrops.length || r.falseAccepts.length);
+  const disagreement = [report.window, report.hall].some(
+    (r) => r.falseDrops.length || r.falseAccepts.length || hasFailure(r),
+  );
   const areaGap = Object.values(report.area ?? {}).some((trial) => trial.unknown.length > 0);
   return disagreement || areaGap ? 1 : 0;
 }
