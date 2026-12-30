@@ -302,7 +302,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A cabinet across an entrance can now stop the walk. A clear path beside it still
-  lets the walk start. For blocked rooms, the reported width accounts for the doors
+  lets the walk start, even when a nearer path ends in a corner. At a `glazed_sliding`
+  entrance the walk checks both sides and counts one leaf's clearance.
+  For blocked rooms, the reported width accounts for the doors
   on the route. When only a point gets through on the grid, `widestWayInMm: 1`
   marks that result. It does not mean the gap measures 1 mm.
 - A courtyard gate onto exposed water no longer counts as an exit. Upstairs, an opening

@@ -209,8 +209,7 @@ function separateBalconies(edges: readonly AccessEdge[], ir: ResolvedPlan): read
 /** Read an opening by the same outward point and closed ring as a door. Pay for both
  * room probes and the slab boxes before the scan, then only for rings the point can touch.
  * A null result means the allowance ran out. It proves neither ground nor a shared slab. */
-function slabReader(rooms: readonly RRoom[], slabs: readonly ROutdoor[]) {
-  let left = MAX_EVAL_STEPS;
+export function slabReader(rooms: readonly RRoom[], slabs: readonly ROutdoor[], left = MAX_EVAL_STEPS) {
   const pay = (reads: number): boolean => {
     const steps = Math.ceil(reads / RING_READS_PER_STEP);
     if (steps > left) return false;

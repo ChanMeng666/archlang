@@ -1,5 +1,7 @@
 /** Walks through exterior thresholds, with grid-aligned rooms in every quarter turn and reflection. */
 import { expect, it } from "vitest";
+import { buildDoorAccessGraph } from "../src/analyze/access-graph.js";
+import { computeCirculation } from "../src/analyze/circulation.js";
 import { buildNav } from "../src/analyze/nav-grid.js";
 import { levelIsGrounded, slabReader, storeyGrounded } from "../src/analyze/storey-walk.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
@@ -68,34 +70,51 @@ it.each([
   expect(pathWarning(src)).toBeUndefined();
 });
 
-it("uses bounded work for entrance starts without an outer step meter", () => {
-  const src = plan(split, "");
-  const { ir, diagnostics } = resolvePlan(src);
+it("keeps the far side when the centre itself opens into a pocket", () => {
+  const src = plan(split.replace("(4000,6000) width 4000", "(2700,6000) width 5400"), "");
+  expect(describe(src).circulation!.rooms[0]).toMatchObject({ roomId: "u.b", bottleneckClearWidthMm: 840 });
+});
+
+function entranceWalk(body: string) {
+  const { ir, diagnostics } = resolvePlan(plan(body, ""));
   expect(ir, JSON.stringify(diagnostics)).toBeTruthy();
   const elements = ir!.elements;
-  const access = describe(src).access;
-  const nav = (entranceSteps: number) =>
-    buildNav(
-      elements.filter((e) => e.kind === "room"),
-      elements.filter((e) => e.kind === "wall"),
-      elements.filter((e) => e.kind === "door"),
-      [],
-      elements.filter((e) => e.kind === "furniture"),
-      [],
-      [],
-      access,
-      200,
-      300,
-      [],
-      undefined,
-      { navCells: 0, entranceSteps },
-    );
+  const rooms = elements.filter((e) => e.kind === "room");
+  const doors = elements.filter((e) => e.kind === "door");
+  const furniture = elements.filter((e) => e.kind === "furniture");
+  const access = buildDoorAccessGraph(rooms, doors, 200);
+  return {
+    nav: (entranceSteps: number) =>
+      buildNav(rooms, ir!.walls, doors, [], furniture, [], [], access, 200, 300, [], undefined, {
+        navCells: 0,
+        entranceSteps,
+      }),
+    walk: (entranceSteps: number) =>
+      computeCirculation(rooms, ir!.walls, doors, [], furniture, access, 200, 300, [], [], [], {
+        stats: { navCells: 0, entranceSteps },
+      }),
+  };
+}
+
+it("uses bounded work for entrance starts without an outer step meter", () => {
+  const { nav, walk } = entranceWalk(split);
   expect(nav(0).kind).toBe("none");
   const full = nav(MAX_EVAL_STEPS);
   expect(full.kind).toBe("ok");
   if (full.kind === "ok") {
     expect(full.sources.map((k) => (k % full.g.nx) * 100 + 50).sort((a, b) => a - b)).toEqual([2950, 5350]);
   }
+  // The probes stop once both patches are reached. Extending the jambs adds no work.
+  const wider = entranceWalk(split.replace("width 4000", "width 6000"));
+  // 80 × 60 labels, two passes over 1638 free cells. Each of 27 samples
+  // visits two columns, one wall and one floor cell each. Eight hits, two starts.
+  const steps = 80 * 60 + 2 * 1638 + 1 + 27 * (1 + 2 * 2) + 8 + 2;
+  for (const read of [nav, wider.nav]) {
+    expect(withStepMeter(0, () => read(MAX_EVAL_STEPS))).toMatchObject({ used: steps, value: { kind: "ok" } });
+  }
+  expect(walk(steps - 1)).toBeNull();
+  expect(walk(steps)?.rooms[0]?.roomId).toBe("u.b");
+  expect(withStepMeter(MAX_EVAL_STEPS - steps + 1, () => nav(MAX_EVAL_STEPS))).toHaveProperty("signal");
 });
 
 it("does not jump a shallow cabinet at a polygon threshold or between two leaves", () => {

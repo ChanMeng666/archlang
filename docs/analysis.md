@@ -400,6 +400,12 @@ living room from its balcony, so its walk, and the hall's widest way in, start a
 A balcony door into a room nothing else reaches stays that room's way in. (Which rooms are
 reachable does not change; `access.entrances` still lists the balcony door.)
 
+The entrance search starts at the centre of the doorway and works outwards.
+It keeps the nearest start on each separate patch of floor, including ties.
+At a `glazed_sliding` entrance it checks the whole doorway and caps the width at
+one leaf's clearance. The search uses bounded work. An incomplete search gives
+`null` for circulation.
+
 A door on a stair landing starts its walk at the **foot of the stair**, in front of the first flight,
 not at the door: nobody walks under the landing, and the steps are not counted. Where something
 covers that spot, no walk starts from the door.
@@ -878,8 +884,7 @@ one way (both stops write the same `dir`) nobody boards it, and `room` is the ro
 
 **Reachability through a shaft.** A storey is *grounded* when it has a way in from the ground
 of its own through an exterior door or cased opening that does not lead onto an `outdoor balcony`.
-A door opens over a
-lower storey's footprint when the point just outside it (one wall thickness off the wall at its
+A door opens over a lower storey's footprint when the point just outside it (one wall thickness off the wall at its
 centre) lies on one of that storey's rooms or inside its closed exterior wall rings (even-odd,
 edges included), and its own storey draws no `outdoor` surface there but a roof deck: an
 `outdoor deck` that no `steps` and no other walkable surface it touches (`planting` is not one)

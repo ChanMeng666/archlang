@@ -390,7 +390,7 @@ export function computeCirculation(
    * `void` sealing a room stays out, because the message would then be false about which
    * element to move.
    */
-  const furnitureSealed = (cand: number[]): string[] => {
+  const furnitureSealed = (cand: number[]): string[] | null => {
     if (cand.length === 0) return [];
     const control = buildNav(
       rooms,
@@ -408,7 +408,7 @@ export function computeCirculation(
       stats,
       share.deadEnds,
     );
-    if (control.kind === "none") return [];
+    if (control.kind === "none") return null;
     const reach = reachableFromAny(control.g, control.sources);
     return cand.filter((ri) => control.roomCells[ri]!.some((k) => reach[k])).map((ri) => rooms[ri]!.id);
   };
@@ -419,7 +419,7 @@ export function computeCirculation(
    * ladder (at most six grids at the default radius, including a point) rather than multiplied by the rooms,
    * and it is paid only on a plan that has something sealed.
    */
-  const measureWaysIn = (ids: string[], cell: number): BlockedRoom[] => {
+  const measureWaysIn = (ids: string[], cell: number): BlockedRoom[] | null => {
     if (ids.length === 0) return [];
     chargeSteps(rooms.length + access.rooms.length + ids.length);
     const indexOf = new Map(rooms.map((r, i) => [r.id, i]));
@@ -450,7 +450,8 @@ export function computeCirculation(
         stats,
         share.deadEnds,
       );
-      if (nv.kind !== "ok") continue;
+      if (nv.kind === "none") return null;
+      if (nv.kind === "empty") continue;
       // A wider door elsewhere might itself be blocked. Read the widths of the entrances
       // and carved thresholds actually used, just as for a full-size walk.
       const widest = widestBottleneck(nv.g, nv.sources, nv.sourceClear);
@@ -506,16 +507,20 @@ export function computeCirculation(
     return out;
   };
 
+  // A partial search cannot establish that even a point is blocked.
+  const sealed = furnitureSealed(blockedCandidates(nav));
+  if (!sealed) return null;
+  const blocked = measureWaysIn(sealed, nav.g.cell);
+  if (!blocked) return null;
   if (nav.kind === "empty") {
-    const allBlocked = furnitureSealed(blockedCandidates(nav));
-    const unmeasured = classifyUnmeasured(nav, new Set(), new Set(allBlocked));
+    const unmeasured = classifyUnmeasured(nav, new Set(), new Set(sealed));
     return {
       entranceId: nav.entranceId,
       cellSizeMm: nav.cellSizeMm,
       bodyRadiusMm,
       rooms: [],
       routes: [],
-      ...(allBlocked.length > 0 ? { blocked: measureWaysIn(allBlocked, nav.cellSizeMm) } : {}),
+      ...(blocked.length > 0 ? { blocked } : {}),
       ...(unmeasured.length > 0 ? { unmeasured } : {}),
     };
   }
@@ -566,7 +571,6 @@ export function computeCirculation(
     repTies.push(r.ties);
   }
 
-  const blocked = furnitureSealed(blockedCandidates(nav));
   const roomFacts: RoomCirculation[] = [];
   for (let ri = 0; ri < rooms.length; ri++) {
     const a = rep[ri]!;
@@ -632,7 +636,7 @@ export function computeCirculation(
     return { ...route, bottleneckClearWidthMm: clearOf(h), detourRatio };
   });
 
-  const unmeasured = classifyUnmeasured(nav, new Set(roomFacts.map((r) => r.roomId)), new Set(blocked));
+  const unmeasured = classifyUnmeasured(nav, new Set(roomFacts.map((r) => r.roomId)), new Set(sealed));
 
   return {
     entranceId,
@@ -641,7 +645,7 @@ export function computeCirculation(
     rooms: roomFacts,
     routes,
     // Absent rather than empty: a plan with nothing sealed keeps the bytes it had.
-    ...(blocked.length > 0 ? { blocked: measureWaysIn(blocked, cellSizeMm) } : {}),
+    ...(blocked.length > 0 ? { blocked } : {}),
     // Same rule, same reason: a plan whose every room measures emits no key at all.
     ...(unmeasured.length > 0 ? { unmeasured } : {}),
     ...(unsearched ? { ways_around_omitted: "budget" as const } : {}),
