@@ -1832,7 +1832,7 @@ function resolveBody(
    * also an element id inside an instance the group sees is refused. That id set is built
    * the first time a datum is read in the group, charged one step per element first.
    */
-  const datumOpts = (grp: ResolveGroup): TableReaderOpts => {
+  const datumOpts = (grp: ResolveGroup, carried: boolean): TableReaderOpts => {
     const north = ast.north;
     const compassWhy = grp.frame
       ? placedCompassWhy(grp.frame.component)
@@ -1847,6 +1847,8 @@ function resolveBody(
       instanceIds: () => {
         if (ids) return ids;
         const base = grp.frame?.prefix;
+        // The extra placement table pays for the prefix checks and each qualified name.
+        if (carried) chargeSteps((4 + (base?.length ?? 0)) * groups.length);
         const seen = groups.filter(
           (d) => d.frame !== undefined && d !== grp && (base === undefined || d.frame.prefix.startsWith(`${base}.`)),
         );
@@ -1856,7 +1858,10 @@ function resolveBody(
         ids = new Set<string>();
         for (const d of seen) {
           const rel = base === undefined ? d.frame!.prefix : d.frame!.prefix.slice(base.length + 1);
-          for (const e of d.entries) ids.add(`${rel}.${e.id}`);
+          for (const e of d.entries) {
+            if (carried) chargeSteps(rel.length + 1 + e.id.length);
+            ids.add(`${rel}.${e.id}`);
+          }
         }
         return ids;
       },
@@ -2276,7 +2281,7 @@ function resolveBody(
       }
       function freeze(rooms: RRoom[], publish = true) {
         const frozen = buildDatumTable(rooms, publish ? axes : undefined);
-        const opts = datumOpts(grp);
+        const opts = datumOpts(grp, !publish);
         const tabled = tableReader(frozen, opts);
         // A datum of a room that read the error value (AF3) is the error value, read silently:
         // that room's own report is the one report. Only a group that holds such a room wraps.

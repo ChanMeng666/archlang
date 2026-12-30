@@ -334,8 +334,17 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
         if (!reading && target.frame !== grp.frame) {
           if (!freeze) return read(name, span, report);
           if (!carried) {
-            chargeSteps(2 * inherited);
-            carried = freeze(rooms.slice(0, inherited), false);
+            // Only measured rooms can supply early edges. Pay for the scan,
+            // the carried list, error and datum maps, and each ring read.
+            chargeSteps(inherited);
+            const measured: RRoom[] = [];
+            for (let i = 0; i < inherited; i++) {
+              const room = rooms[i]!;
+              if (!pending.has(room.id)) continue;
+              chargeSteps(4 + (room.poly?.length ?? 0));
+              measured.push(room);
+            }
+            carried = freeze(measured, false);
           }
           return carried(name, span, report);
         }

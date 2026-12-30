@@ -1,6 +1,7 @@
 /** Point-selected rooms, from source to the final storey (RM9.702). */
 import { expect, it } from "vitest";
-import { compile, describe, diffPlans, edit, format, impact } from "../src/index.js";
+import { compile, describe, diffPlans, edit, format, impact, resolvePlan } from "../src/index.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { completion, hover, rename } from "../src/lsp.js";
 import { parse } from "../src/parser.js";
 
@@ -399,4 +400,20 @@ it("keeps identically named component reads local to each storey", () => {
     { x: 16000, y: 1000, w: 2000, h: 2000 },
     { x: 26000, y: 2000, w: 2000, h: 2000 },
   ]);
+});
+
+it("charges the qualified instance names needed by a parent edge read", () => {
+  const cost = (id: string) => {
+    const body = wing.replace("id=top", `id=${id}`);
+    const steps = (x: string) => {
+      const resolved = resolvePlan(plan(`${body}\nroom id=b at (${x},1000) size 2000x2000`));
+      expect(resolved.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      if (!resolved.ir) throw new Error("Missing resolved plan");
+      expect(resolved.ir.elements.find((r) => r.id === "b")).toMatchObject({ kind: "room", at: { x: 16000, y: 1000 } });
+      return evaluationSteps({ ir: resolved.ir, levels: resolved.levels });
+    };
+    return steps("west.a.right") - steps("16000");
+  };
+  const extra = "wall".repeat(32);
+  expect(cost("top" + extra) - cost("top")).toBeGreaterThanOrEqual(extra.length);
 });
