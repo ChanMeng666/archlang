@@ -14,8 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for Node with esbuild and use `toPdf`, install `pdfkit` beside the bundle: it is no longer bundled in.
 - A room gets its net area where a curved wall ends a hair short of the point at which it touches
   a straight wall's face. The face was not cut there, so the outline stayed open and `net_area_m2` was left out.
-- A room drawn to the face of a thick wall in inches now gets credit for its windows and
-  enclosure when the half thickness rounds up. Doors, window sills and opening tags find
+- When half a thick wall's width ends in 0.5 mm, a room drawn to the next whole
+  millimetre now gets credit for its windows and enclosure. This covers a `21in`
+  wall with a `10.5in` inset. A full 1 mm gap still counts. Doors, window sills and opening tags find
   shallow rooms just past the wall. A point inside another room no longer counts as an
   outside exit through a thick wall. Window advice recognises deep curved bays, and equal
   spans on a curved face go to the first room written.
