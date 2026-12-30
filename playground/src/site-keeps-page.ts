@@ -13,11 +13,11 @@
  */
 export const writesSiteKeep = (source: string): boolean => /(?:\b|\d)keep\b/.test(source) && /\bsite\b/.test(source);
 
-/** The same chunk checks surveys and roof joins. A number may touch the next field.
- * A comment or string can trigger a load, but only a skipped check gets a notice. */
+/** A wall face has a side and a body. Mask escaped quotes first so a # in a
+ * label cannot hide a wall later on the same line. */
 const writesGeometry = (source: string): boolean =>
-  /(?:\b|\d)(?:terrain\b|roof_window\b|face(?:\s|#[^\r\n]*[\r\n])+(?:left|right)(?:\s|#[^\r\n]*[\r\n])*\{)/.test(
-    source,
+  /(?:\b|\d)(?:terrain\b|roof_window\b|face\s+(?:left|right)\s*\{)/.test(
+    source.replace(/\\[\\"]/g, " ").replace(/"[^"\r\n]*"|#[^\r\n]*/g, " "),
   );
 
 let url: string | undefined;

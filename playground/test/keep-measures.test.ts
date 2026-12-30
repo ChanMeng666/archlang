@@ -9,7 +9,13 @@ import { BUNDLED_LIBS } from "../src/bundled-libs.js";
 import { compile } from "../src/compiler.js";
 import { type CompileRequest, runCompileJob } from "../src/compile-worker.js";
 import { KEEP_MEASURES } from "../src/keep-measures-core.js";
-import { keepMeasuresFor, keepMeasuresNow, keepsUnchecked, writesKeep } from "../src/keep-measures-page.js";
+import {
+  keepMeasuresFor,
+  keepMeasuresNow,
+  keepsUnchecked,
+  needsSheetRenderers,
+  writesKeep,
+} from "../src/keep-measures-page.js";
 import { siteKeepsNow } from "../src/site-keeps.js";
 import { siteKeepsUrlFor, writesSiteKeep } from "../src/site-keeps-page.js";
 
@@ -96,6 +102,13 @@ suite("the measures of a plan's keeps, in the playground", () => {
     expect(siteKeepsNow()).toBeDefined();
     expect(keepsUnchecked(site)).toBe(false);
     expect(keepsUnchecked(PLAN)).toBe(true);
+  });
+
+  it("recognises both measurement words with bounded work", () => {
+    expect(needsSheetRenderers("let to = 600 window id=jamb")).toBe(true);
+    const text = "to #".repeat(50_000);
+    expect(needsSheetRenderers(text)).toBe(false);
+    expect(needsSheetRenderers(text + "\n jamb")).toBe(true);
   });
 
   it("the embed asks for the measures for a keep and shares the load with sheet renderers", async () => {

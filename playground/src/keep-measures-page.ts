@@ -22,7 +22,8 @@ export const writesKeep = (source: string): boolean => /(?:\b|\d)keep\b/.test(so
 // Ground layers also include fences and retaining bands. An imported component
 // may draw any of them without spelling its keywords in the importing plan.
 export const needsSheetRenderers = (source: string): boolean =>
-  /(?:schedule|legend|notes|outdoor|fence|retaining|import|\bto(?:\s|#[^\r\n]*[\r\n])+jamb)\b/.test(source);
+  /(?:schedule|legend|notes|outdoor|fence|retaining|import)\b/.test(source) ||
+  (/\bto\b/.test(source) && /\bjamb\b/.test(source));
 
 let loaded: Tools | undefined;
 let loading: Promise<KeepMeasures> | undefined;
@@ -39,8 +40,8 @@ const pending = { sheetTableNodes: unavailable, startGroundOrder: unavailable };
 export const sheetRenderersNow = (): Tools["SHEET_RENDERERS"] => loaded?.SHEET_RENDERERS ?? pending;
 
 /**
- * A promise of the measures for a source that writes a keep, a table or an outdoor layer, until they have loaded; undefined for any other
- * source, and from then on. A failed load is forgotten, so the next call asks again: the caller compiles without
+ * Load the shared chunk for keeps, measured openings, tables and outdoor layers.
+ * Return undefined for other sources or after loading. A failed load is forgotten, so the next call asks again: the caller compiles without
  * them meanwhile, and the core reports each `hard` keep as not checked, never as holding.
  */
 export function keepMeasuresFor(source: string): Promise<KeepMeasures> | undefined {
