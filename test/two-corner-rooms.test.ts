@@ -50,3 +50,14 @@ it("names a shallow arc by area beside a rectangle with the same bounds", () => 
   );
   expect(lint(src).find((d) => d.code === "W_ROOM_TOO_SMALL")?.message).toContain("The 0.18 m² room");
 });
+
+it("names the kitchen for a partition outside the bay but inside its bounding box", () => {
+  const result = compile(`plan "P" {
+    room id=bay polygon (0,0) arc (6000,400) radius 100000 cw label "Bay"
+    room id=kitchen polygon (0,0) (6000,400) (6000,4000) (0,4000) label "Kitchen"
+    wall id=w partition thickness 100 { (1000,250) (2000,250) }
+    keep fixed w at 0
+  }`);
+  expect(result.errors).toEqual([]);
+  expect(result.diagnostics.find((d) => d.code === "W_KEEP_VIOLATED")?.message).toContain('partition in "Kitchen"');
+});
