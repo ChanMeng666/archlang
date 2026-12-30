@@ -37,3 +37,34 @@ it("uses drawing precision for the parking bay, clear depth and vehicle opening"
   expect(codes(-0.0004)).toEqual([]);
   expect(codes(-0.001)).toEqual(["W_GARAGE_TOO_NARROW", "W_GARAGE_TOO_NARROW", "W_GARAGE_OPENING_UNDERSIZED"]);
 });
+
+function criterion(source: string, id: string, profile = "generic") {
+  const report = taste(source, { profile });
+  expect(report.ok).toBe(true);
+  const row = report.criteria.find((c) => c.id === id);
+  expect(row).toBeDefined();
+  return row!;
+}
+
+it("R16 measures the jamb gap before rounding, including half ticks in a centred doorway", () => {
+  const door = (y: number, h: number, station: string, width: number) =>
+    criterion(
+      `plan "Door" {
+    grid 0
+    room id=a at (0,${y}) size 3000x${h} uses living
+    room id=b at (3000,${y}) size 3000x${h} uses hall
+    walls from rooms exterior 200 partition 100
+    door between a and b at ${station} width ${width}
+  }`,
+      "R16",
+    );
+  for (const y of [0, 0.0006, -2200.4]) {
+    for (const end of ["start", "end"]) {
+      expect(door(y, 3000, `1050.0006 from ${end}`, 900).score).toBe(0);
+      expect(door(y, 3000, `1050.0004 from ${end}`, 900).score).toBe(1);
+    }
+    expect(door(y, 2100, "center", 900).score).toBe(1);
+    expect(door(y, 2100, "center", 899.999).score).toBe(0);
+    expect(door(y, 2100, "center", 899.998).score).toBe(0);
+  }
+});

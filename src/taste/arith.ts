@@ -20,6 +20,16 @@ export function lattice(mm: number): bigint {
   return BigInt(Math.round(mm * 1000));
 }
 
+/** Measure first, then snap the distance (or the gap past half an opening).
+ * Cancellation in a translated pair can put an exact half tick just below
+ * the tie. Allow for coordinate addition and the two subtractions at their
+ * own scale, well below a tick even at the model boundary. */
+export function latticeGap(a: number, b: number, width = 0): bigint {
+  const gap = Math.abs(a - b) - width / 2;
+  const noise = 4 * Number.EPSILON * Math.max(Math.abs(a), Math.abs(b), width);
+  return lattice(Math.max(0, gap + noise));
+}
+
 /** `floor(n / d)` for `d > 0` (BigInt `/` truncates toward zero). */
 function floorDiv(n: bigint, d: bigint): bigint {
   const q = n / d;

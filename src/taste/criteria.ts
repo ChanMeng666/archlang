@@ -29,7 +29,7 @@ import type { StoreyLight } from "../analyze/storey-light.js";
 import { roomBox, type RoomBox } from "../analyze/rooms.js";
 import { isCirculation } from "../analyze/room-kind-checks.js";
 import { DOOR_HEAD, WINDOW_HEAD, WINDOW_SILL } from "../datum.js";
-import type { UseKind } from "../ast.js";
+import type { Point, UseKind } from "../ast.js";
 import type { LevelSummary, SceneSummary } from "../describe.js";
 import { fixtureSpec } from "../fixtures-catalog.js";
 import { segmentsOfWall } from "../geometry.js";
@@ -44,7 +44,7 @@ import { ringWithArcs } from "../geometry/polygon-extra.js";
 import { type CompassLetter, FACINGS, oppositeLetter } from "../site.js";
 import { siteOrientation } from "../site-orientation.js";
 import { siteBlock } from "../site-block.js";
-import { fmtRatio, lattice, meanPermyriad, ONE, type Ratio, ramp } from "./arith.js";
+import { fmtRatio, lattice, latticeGap, meanPermyriad, ONE, type Ratio, ramp } from "./arith.js";
 import { adviceOf } from "./advice.js";
 import { MAX_EVIDENCE, type TasteEvidence, type TasteSkip, type TasteSkipReason } from "./report.js";
 import { pure } from "../pure.js";
@@ -605,6 +605,11 @@ const irRoomsOf = (s: TasteStorey): RRoom[] => s.ir.elements.filter((e): e is RR
 /** How many vertices a room's ring has (a rectangle has four; a circle its tessellation). */
 const ringSize = (r: RRoom): number => r.poly?.length ?? 4;
 
+/** Keep the source point for distances measured relative to a corner (R16). */
+interface RingPoint extends LatticePoint {
+  mm: Point;
+}
+
 /**
  * A room's floor ring on the 0.001 mm lattice, from the SHAPE: the polygon a polygonal or
  * circular room carries, else the rectangle the room IS (`at`/`size` of a rectangular room is
@@ -614,12 +619,12 @@ const ringSize = (r: RRoom): number => r.poly?.length ?? 4;
  * both copies of a repeated vertex as a straight run and drop the corner. One unit of work per
  * vertex read.
  */
-function latticeRing(r: RRoom, work: Work): LatticePoint[] {
+function latticeRing(r: RRoom, work: Work): RingPoint[] {
   const pts = r.poly ?? rectRing({ x: r.at.x, y: r.at.y, w: r.size.w, h: r.size.h });
-  const out: LatticePoint[] = [];
+  const out: RingPoint[] = [];
   for (const p of pts) {
     work.n++;
-    const q = { x: lattice(p.x), y: lattice(p.y) };
+    const q = { x: lattice(p.x), y: lattice(p.y), mm: p };
     const last = out[out.length - 1];
     if (last === undefined || last.x !== q.x || last.y !== q.y) out.push(q);
   }
@@ -628,8 +633,8 @@ function latticeRing(r: RRoom, work: Work): LatticePoint[] {
 }
 
 /** The ring with repeated and collinear vertices dropped, so every vertex left is a corner. */
-function cornersOf(ring: readonly LatticePoint[], work: Work): LatticePoint[] {
-  const out: LatticePoint[] = [];
+function cornersOf(ring: readonly RingPoint[], work: Work): RingPoint[] {
+  const out: RingPoint[] = [];
   const n = ring.length;
   for (let i = 0; i < n; i++) {
     work.n++;
@@ -1375,7 +1380,7 @@ const R16: TasteCriterionDef = {
     for (const s of storeys) {
       const names = namesOf(s, work, storeys.length > 1);
       const skippedRooms = new Set<string>();
-      const rooms = new Map<string, LatticePoint[] | null>();
+      const rooms = new Map<string, RingPoint[] | null>();
       const irDoors: RDoor[] = [];
       for (const e of s.ir.elements) {
         work.n++;
@@ -1412,9 +1417,6 @@ const R16: TasteCriterionDef = {
         if (outside ? outside.has(sd.id) : sd.between[0] === "exterior") continue;
         const t = d.host ? lattice(d.host.thickness) : 0n;
         const limit = t > R16_CORNER ? t : R16_CORNER;
-        const half = t / 2n;
-        const at = { x: lattice(d.at.x), y: lattice(d.at.y) };
-        const w = lattice(d.width);
         // The host's axis: a horizontal wall takes horizontal ring edges.
         const horizontal = d.host ? Math.abs(d.host.b.x - d.host.a.x) >= Math.abs(d.host.b.y - d.host.a.y) : null;
         for (const side of sd.between) {
@@ -1436,18 +1438,15 @@ const R16: TasteCriterionDef = {
             const q = c[(k + 1) % c.length]!;
             const hz = p.y === q.y;
             if (horizontal !== null && hz !== horizontal) continue;
-            const lo = hz ? (p.x < q.x ? p.x : q.x) : p.y < q.y ? p.y : q.y;
-            const hi = hz ? (p.x < q.x ? q.x : p.x) : p.y < q.y ? q.y : p.y;
-            const u = hz ? at.x : at.y;
-            const offRaw = hz ? at.y - p.y : at.x - p.x;
-            const off = offRaw < 0n ? -offRaw : offRaw;
-            if (u < lo || u > hi || off > half) continue;
-            // Jamb to corner: exact on the lattice (2·nib avoids halving the width).
-            const toLo = 2n * (u - lo) - w;
-            const toHi = 2n * (hi - u) - w;
-            let nib2 = toLo < toHi ? toLo : toHi;
-            if (nib2 < 0n) nib2 = 0n;
-            const nib = nib2 / 2n;
+            const axis = hz ? "x" : "y";
+            const normal = hz ? "y" : "x";
+            const u = d.at[axis];
+            const lo = Math.min(p.mm[axis], q.mm[axis]);
+            const hi = Math.max(p.mm[axis], q.mm[axis]);
+            const off = latticeGap(d.at[normal], p.mm[normal]);
+            if (lattice(u - lo) < 0n || lattice(hi - u) < 0n || 2n * off > t) continue;
+            // A half tick in the jamb gap must round up, even for an odd-width door.
+            const nib = latticeGap(u, u - lo < hi - u ? lo : hi, d.width);
             if (best === null || off < best.off) best = { off, nib };
           }
           if (best === null) {
@@ -1460,7 +1459,7 @@ const R16: TasteCriterionDef = {
           evidence.add(
             s,
             [d.id, side],
-            `jamb ${fmtRatio(best.nib, 1000n, 0)} mm from the room's nearest corner (a corner door at most ${fmtRatio(limit, 1000n, 0)} mm)`,
+            `jamb ${fmtRatio(best.nib, 1000n, 3)} mm from the room's nearest corner (a corner door at most ${fmtRatio(limit, 1000n, 3)} mm)`,
           );
         }
       }
@@ -1468,7 +1467,7 @@ const R16: TasteCriterionDef = {
     if (items === 0) return skipped("R16", "too-few-items", skips);
     const p = ramp({ num: BigInt(passes), den: BigInt(items) }, { num: 0n, den: 1n }, { num: 1n, den: 1n });
     const message = first
-      ? `A door into ${first.names.get(first.room)} stands ${fmtRatio(first.nib, 1000n, 0)} mm from the room's nearest corner: ` +
+      ? `A door into ${first.names.get(first.room)} stands ${fmtRatio(first.nib, 1000n, 3)} mm from the room's nearest corner: ` +
         `${passes} of ${plural(items, "door")} into a room under 15 m² ${passes === 1 || items === 1 ? "sits" : "sit"} at a corner.`
       : `Every door into a room under 15 m² (${plural(items, "door")}) sits at a corner, leaving the walls whole.`;
     return {
