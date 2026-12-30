@@ -130,6 +130,21 @@ it("omits overall spans on arc-only walls and preserves radius and diameter call
   expect(drawing("dims auto overall\nroom at (0,0) size 4000x3000").figures).toEqual(["4000", "3000"]);
 });
 
+it("omits overall spans at the inner face of a round wall through the tick tolerance", () => {
+  for (const frame of ["", "rotate 90", "mirror x", "rotate 270 mirror y"]) {
+    const figures = (radius: number) =>
+      drawing(`dims auto overall
+        component drum() {
+          wall exterior thickness 200 { (6100,3000) arc (-100,3000) radius 3100 arc (6100,3000) radius 3100 }
+          room circle at (3000,3000) radius ${radius}
+        }
+        place drum() as d at (0,0) ${frame}`).figures;
+    expect(figures(3000)).toEqual(["R3100", "φ6000"]);
+    expect(figures(2999.5)).toEqual(["R3100", "φ5999"]);
+    expect(figures(2999.49)).toEqual(["5998.98", "5998.98", "R3100", "φ5998.98"]);
+  }
+});
+
 it("keeps both room spans with a curved partition inside or a detached arc outside", () => {
   for (const frame of ["", "rotate 90", "mirror x", "rotate 270 mirror y"]) {
     for (const x of [3000, 13000]) {

@@ -2276,7 +2276,8 @@ with [`E_SEGMENT_SELECT`](error-codes.md).
 so a circle written as two semicircles gets one call-out) and one `φ` per circular room.
 The exception is `dims auto walls`, which adds neither radii nor diameters.
 A circular room contributes no partition ticks. If every wall segment is an arc,
-an overall span is omitted only when an end measures to a curved wall centreline.
+an overall span is omitted when an end reaches the curved wall, including either
+face and the 0.5 mm tick tolerance.
 A straight room edge reaching that end takes precedence. A curved partition inside
 a rectangular room leaves both overall spans intact.
 The `φ` call-out sits **on** the diameter, through the centre,

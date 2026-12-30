@@ -53,6 +53,7 @@ import { openBoundaryIds } from "./opening-junctions.js";
 import type { FacadeOpening, Side, SideGeom } from "./facade.js";
 import {
   SIDES,
+  TICK_TOL,
   cleanTicks,
   facadeAt,
   facadeOpenings,
@@ -410,9 +411,9 @@ function emitChain(side: SideGeom, ticks: readonly number[], offset: number, dim
 }
 
 /**
- * With no straight walls, an overall span can measure a curved wall to its
- * centreline. Check each end separately. When rooms supply the extent, a
- * straight room edge reaching the end wins, even at the tip of a half-annulus.
+ * With no straight walls, check whether each end of an overall span reaches
+ * the curved wall band. A straight room edge reaching the end takes priority,
+ * even at the tip of a half-annulus.
  * An unrelated arc outside the measured span supplies neither end.
  */
 function arcBoundsSpan(g: SideGeom, across: SideGeom, rooms: readonly RRoom[]): boolean {
@@ -431,8 +432,10 @@ function arcBoundsSpan(g: SideGeom, across: SideGeom, rooms: readonly RRoom[]): 
           return false;
       } else if (r.at[along] === at || r.at[along] + (along === "x" ? r.size.w : r.size.h) === at) return false;
     }
-    return g.profile.curves.some(({ arc }) =>
-      arcExtremes(arc).some((p) => Math.abs(p[along] - at) <= 1e-9 && p[cross] >= across.lo && p[cross] <= across.hi),
+    return g.profile.curves.some(({ arc, half }) =>
+      arcExtremes(arc).some(
+        (p) => Math.abs(p[along] - at) <= half + TICK_TOL && p[cross] >= across.lo && p[cross] <= across.hi,
+      ),
     );
   };
   return onArc(g.lo) || onArc(g.hi);
