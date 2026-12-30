@@ -13,10 +13,22 @@ import type { WallSegment } from "../geometry.js";
 import { roomEdges, type RoomShape } from "../geometry/room-ring.js";
 import type { BBox } from "../geometry/rect.js";
 import { pointInRect } from "../geometry/rect.js";
-import { pointInPolygon, pointOnPolygonEdge, rectRing } from "../geometry/polygon.js";
+import { pointInPolygon, pointOnPolygonEdge, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
 
 /** Default mm tolerance for edge-touch / point-on-edge tests (≈ one partition wall). */
 export const DEFAULT_TOL = 200;
+
+/**
+ * Perpendicular reach from a centreline to a room edge. Imperial lengths round
+ * independently to mm (21in = 533, 10.5in = 267). Only a half ending in .5
+ * needs the extra half millimetre. Keep fractional metric walls exact. A
+ * displaced arc spends part of that reach on the distance between centres.
+ */
+export function wallReach(thickness: number, tol: number, offset = 0): number {
+  const half = thickness / 2;
+  const face = half > tol && half % 1 === 0.5 ? half + 0.5 : half;
+  return Math.max(tol, face - offset + VERTEX_EPS);
+}
 
 /**
  * A room's extent for the analysis layer: its bounding box, plus the floor RING when
@@ -108,43 +120,5 @@ export function doorConnections(
   touching = roomsAtPoint(d.at, roomRects, tol),
 ): string[] {
   const onExterior = d.host?.category === "exterior";
-  // Imperial literals round separately to whole mm: 21in gives a 533 mm wall,
-  // but 10.5in puts the floor at 267. Only fill missing contacts on the exact
-  // rounded faces of an odd-mm wall. Never search sideways past a jamb.
-  const { a, b, arc, thickness = 0 } = d.host ?? {};
-  const half = thickness / 2;
-  if (touching.length < 2 && !arc && a && b && half > tol && half % 1 === 0.5) {
-    const horizontal = a.y === b.y;
-    const along = horizontal ? "x" : "y";
-    const cross = horizontal ? "y" : "x";
-    const mid = d.at[cross];
-    const station = d.at[along];
-    if (
-      a[cross] === mid &&
-      b[cross] === mid &&
-      station > Math.min(a[along], b[along]) &&
-      station < Math.max(a[along], b[along])
-    ) {
-      const found: string[] = [];
-      let side = 0;
-      for (const [id, r] of roomRects) {
-        if (r.poly || station <= r[along] || station >= r[along] + (horizontal ? r.w : r.h)) continue;
-        const lo = r[cross];
-        const hi = lo + (horizontal ? r.h : r.w);
-        const known = id === touching[0];
-        const plus = known ? lo <= mid + half && hi > mid + half : lo === mid + half + 0.5;
-        const minus = known ? hi >= mid - half && lo < mid - half : hi === mid - half - 0.5;
-        if (plus === minus) continue;
-        const sign = plus ? 1 : -1;
-        if (side === sign || found.length === 2) {
-          found.length = 0;
-          break;
-        }
-        side = sign;
-        found.push(id);
-      }
-      if (!touching.length || found.includes(touching[0]!)) touching = found;
-    }
-  }
   return touching.length >= 2 ? touching.slice(0, 2) : onExterior ? [EXTERIOR_NODE, ...touching] : touching;
 }

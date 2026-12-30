@@ -40,7 +40,15 @@ import { crossPoints } from "../geometry/joinery.js";
 import { roomEdges } from "../geometry/room-ring.js";
 import type { RoomBox } from "./rooms.js";
 import { edgeRoomPoints, edgeRoomProbes } from "../vertical.js";
-import { DEFAULT_TOL, doorConnections, EXTERIOR_NODE, pointInRoomBox, roomRing, roomsAtPoint } from "./rooms.js";
+import {
+  DEFAULT_TOL,
+  doorConnections,
+  EXTERIOR_NODE,
+  pointInRoomBox,
+  roomRing,
+  roomsAtPoint,
+  wallReach,
+} from "./rooms.js";
 
 export { EXTERIOR_NODE };
 
@@ -495,7 +503,7 @@ export function isOnHost(c: Pick<AccessConnector, "at" | "host">): boolean {
  *  to a distant free opening gives it no extra reach. Room adjacency keeps its own tolerance. */
 export function openingReach(c: Pick<AccessConnector, "at" | "host">, tol: number): number {
   const host = thickHost(c, tol);
-  return host ? host.thickness / 2 : tol;
+  return host ? wallReach(host.thickness, tol) : tol;
 }
 
 type HostedPoint = Pick<AccessConnector, "at" | "host">;
@@ -516,7 +524,7 @@ export function firstFloor(
   let hit: FloorHit = { distance: Infinity };
   for (const box of rooms.values()) {
     if (box === skip) continue;
-    const limit = Math.min(end, hit.distance) + VERTEX_EPS;
+    const limit = Math.min(end, hit.distance + VERTEX_EPS);
     if (at.x < box.x - limit || at.x > box.x + box.w + limit || at.y < box.y - limit || at.y > box.y + box.h + limit)
       continue;
     let d = Infinity;
@@ -550,7 +558,7 @@ export function firstFloor(
 export function openingFloors(c: HostedPoint, rooms: Map<string, RoomBox>, tol: number): FloorHit[] {
   const host = thickHost(c, tol);
   if (!host) return [];
-  const reach = host.thickness / 2;
+  const reach = wallReach(host.thickness, tol);
   const { n } = wallFaceProbes(host, c.at, reach);
   const hits = [n, mul(n, -1)].map((dir) => firstFloor(c.at, dir, rooms, tol, reach));
   // An opening entirely inside one floor has not found a new perimeter.

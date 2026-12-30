@@ -12,6 +12,7 @@ import { type Arc, arcAngleOffset, arcTangentAt } from "../geometry/arc.js";
 import { type EdgeLoop, pointKey } from "../geometry/band.js";
 import { collinearOverlapLength, cross3, VERTEX_EPS } from "../geometry/polygon.js";
 import { mergedLength } from "../geometry/rect.js";
+import { wallReach } from "./rooms.js";
 import { MITER_LIMIT } from "../scene.js";
 
 /**
@@ -35,7 +36,7 @@ type Run = Pick<WallSegment, "a" | "b" | "thickness" | "arc">;
  * A caption that says "to wall centrelines" needs the original line test throughout.
  */
 export function perimeterReach(thickness: number, tol: number, basis: CoverBasis = "wall", offset = 0): number {
-  return basis === "centreline" ? tol : Math.max(tol, thickness / 2 - offset + VERTEX_EPS);
+  return basis === "centreline" ? tol : wallReach(thickness, tol, offset);
 }
 
 /**
