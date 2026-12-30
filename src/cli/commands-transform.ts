@@ -210,6 +210,7 @@ export function cmdTransform(args: Args, io: CliIo): number {
     ["scaled where written", lets.scaled],
     ["left as written (a size that stays)", lets.fixed],
     ["read by nothing that scales or stays", lets.unread],
+    ["following the scale with no number rewritten", lets.follows],
   ] as const)
     if (names.length > 0) lines.push(`  let ${said}: ${names.join(", ")}`);
   pushAll(lines, summary);

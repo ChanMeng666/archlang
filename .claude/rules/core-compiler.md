@@ -10,8 +10,9 @@ AGENTS.md § Hard rules apply; this says where they live.
 - Environment comes through `World` (`src/world.ts`). A new numeric setting or length goes through
   the number-domain checks (`checkNumberDomain`/`checkDrawnSizes`, `src/ir/checks.ts`); no output
   prints `Infinity` or `NaN`.
-- A shape-derived position uses `pointInPolygon`, `polygonLabelPoint`, or a probe one wall
-  thickness off each face; never `room.size`, a bbox or a centroid.
+- A shape-derived position uses `pointInPolygon`, `polygonLabelPoint`, or a floor probe along
+  the wall normal. Drawings count floor at either distance on each side of a thick wall.
+  A swing takes a decisive near reading first. Never use `room.size`, a bbox or a centroid.
 - A byte-identity test takes its baseline with the test's own digest. An SVG+`describe()`+`lint()`
   corpus sweep cannot see parse/resolve diagnostics; add `compile().diagnostics` when a change
   reaches the resolver.
