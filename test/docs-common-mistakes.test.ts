@@ -89,7 +89,8 @@ const examples = [...pairs, ...commands.map(({ mistake, code }) => ({ mistake, c
 describe(PAGE, () => {
   it("accounts for each row exactly once and checks all its codes", () => {
     checkRows(page, examples);
-    expect(page).toContain("../test/docs-common-mistakes.test.ts");
+    expect(page).toContain("](../test/docs-common-mistakes.test.ts)");
+    expect(page).toContain("](../scripts/common-mistakes.ts)");
   });
 
   it("names the row for each changed code, including the second code and both shared-wall cases", () => {

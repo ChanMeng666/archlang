@@ -1,8 +1,9 @@
 # Common mistakes
 
 The diagnostics an assistant meets most often when it writes ArchLang, with what each means and the
-fix. [The examples in the test](../test/docs-common-mistakes.test.ts) reproduce each diagnostic
-in the tables through the CLI and check one fix for each row that names a code.
+fix. The [tests](../test/docs-common-mistakes.test.ts) run the [example plans](../scripts/common-mistakes.ts)
+through the CLI to reproduce each diagnostic in the tables and check one fix for each row that
+names a code.
 `archlang explain <CODE>` prints the full entry and the [error catalog](error-codes.md) lists
 all of them. Most diagnostics carry a `fix` field in `--json` output, and
 `archlang fix plan.arch --dry-run` previews the machine-applicable ones.
