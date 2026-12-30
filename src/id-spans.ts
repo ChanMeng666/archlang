@@ -104,8 +104,14 @@ export function takeRefSpans(): Record<string, Span> | undefined {
   return outer;
 }
 
+// An opening's offsets belong to the module that declared it, even when
+// the diagnostic is raised through an import. Keep that string off the AST.
+const openingSources = new WeakMap<object, string>();
+export const openingSource = (node: object): string | undefined => openingSources.get(node);
+
 /** The statement parsed to `node`: it holds the spans read since {@link takeRefSpans}. */
-export function commitRefSpans(node: object, outer: Record<string, Span> | undefined): void {
+export function commitRefSpans(node: object, outer: Record<string, Span> | undefined, source: string): void {
+  if (pending?.atClause) openingSources.set(node, source);
   if (pending) REF_SPANS.set(node, pending);
   pending = outer;
 }

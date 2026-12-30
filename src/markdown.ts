@@ -25,6 +25,11 @@ export interface ArchBlock {
   range: [number, number];
 }
 
+/** A CommonMark line ending at a source offset, or the empty string. */
+function lineBreak(md: string, at: number): string {
+  return md[at] === "\r" ? (md[at + 1] === "\n" ? "\r\n" : "\r") : md[at] === "\n" ? "\n" : "";
+}
+
 /**
  * Find every fenced code block whose language is exactly `arch`. Handles ` ``` `
  * and `~~~` fences of three-or-more characters; the closing fence must use the
@@ -33,7 +38,9 @@ export interface ArchBlock {
  */
 export function extractArchBlocks(md: string): ArchBlock[] {
   const blocks: ArchBlock[] = [];
-  const lines = md.split("\n");
+  const lines = md.split(/\r\n?|\n/);
+  // Source lines join with LF for the compiler. Ranges count the original separators.
+  const next = (end: number): number => end + lineBreak(md, end).length;
   let offset = 0; // char offset of the start of `lines[i]`
   let index = 0;
   let i = 0;
@@ -48,7 +55,7 @@ export function extractArchBlocks(md: string): ArchBlock[] {
       const closeRe = new RegExp(`^\\s*${fence[0] === "`" ? "`" : "~"}{${fence.length},}\\s*$`);
 
       // Walk content lines until the matching closing fence.
-      let contentOffset = offset + line.length + 1; // start of the line after the opener
+      let contentOffset = next(offset + line.length); // start of the line after the opener
       const content: string[] = [];
       let j = i + 1;
       let closeEnd = -1; // offset just before the closing fence's trailing newline
@@ -59,7 +66,7 @@ export function extractArchBlocks(md: string): ArchBlock[] {
           break;
         }
         content.push(l);
-        contentOffset += l.length + 1;
+        contentOffset = next(contentOffset + l.length);
         j++;
       }
 
@@ -72,13 +79,13 @@ export function extractArchBlocks(md: string): ArchBlock[] {
             range: [blockStart, Math.min(closeEnd, md.length)],
           });
         }
-        offset = contentOffset + (lines[j]?.length ?? 0) + 1;
+        offset = next(closeEnd);
         i = j + 1;
         continue;
       }
       // Unterminated fence — stop treating the rest as fences.
     }
-    offset += line.length + 1;
+    offset = next(offset + line.length);
     i++;
   }
 
@@ -117,15 +124,6 @@ export function rewriteMarkdown(
  * a list item stays in it (a fence indented four spaces at the top level is a code block).
  */
 export function keepSourceReplacement(md: string, block: ArchBlock, image: string): string {
-  return foldedBlock(md, block, block.range[1], image, "ArchLang source");
-}
-
-/**
- * The `<details>` fold, shared by {@link keepSourceReplacement} and {@link inPlaceEdit}. `end` is
- * where the replaced text stops (the closing fence, or the `</details>` of a fold already there):
- * whether a line follows the block directly is read from there.
- */
-function foldedBlock(md: string, block: ArchBlock, end: number, image: string, summary: string): string {
   // A byte-order mark the document opens with stays at byte 0: in front of the fence it would
   // stop the fence being one, and the closing fence would then swallow the rest of the document.
   const raw = md.slice(block.range[0], block.range[1]);
@@ -133,11 +131,16 @@ function foldedBlock(md: string, block: ArchBlock, end: number, image: string, s
   const fence = raw.slice(bom.length);
   const indent = /^[ \t]*/.exec(fence)![0];
   const at = (line: string): string => (line === "" ? "" : indent + line);
-  const head = [image, "", "<details>", `<summary>${summary}</summary>`, ""].map(at).join("\n");
-  const after = md.slice(end);
-  // A line right after the closing fence would continue the `</details>` HTML block.
-  const followed = after.startsWith("\n") && after.length > 1 && after[1] !== "\n";
-  return `${bom}${head}\n${fence}\n\n${at("</details>")}${followed ? "\n" : ""}`;
+  const eol = /\r\n?|\n/.exec(fence)?.[0] ?? "\n";
+  const head = [image, "", "<details>", "<summary>ArchLang source</summary>", ""].map(at).join(eol);
+  return `${bom}${head}${eol}${fence}${eol}${eol}${at("</details>")}${afterFold(md, block.range[1])}`;
+}
+
+/** A line directly following the fold would continue the HTML block. */
+function afterFold(md: string, end: number): string {
+  const br = lineBreak(md, end);
+  const next = end + br.length;
+  return next < md.length && !lineBreak(md, next) ? br : "";
 }
 
 /** One block's edit for `archlang md --in-place`: replace `range` of the document with `text`. */
@@ -174,14 +177,17 @@ export function inPlaceEdit(
 ): InPlaceEdit {
   const fresh = (): InPlaceEdit => ({
     range: block.range,
-    text: foldedBlock(md, block, block.range[1], `![${defaultAlt}](${target})`, "ArchLang source"),
+    text: keepSourceReplacement(md, block, `![${defaultAlt}](${target})`),
   });
   // A fold always stands in front of the fence, so a block at byte 0 (a byte-order mark
   // included) has none and is folded afresh.
   const indent = /^[ \t]*/.exec(md.slice(block.range[0], block.range[0] + 64))![0];
-  const close = `\n\n${indent}</details>`;
+  const first = lineBreak(md, block.range[1]);
+  const second = lineBreak(md, block.range[1] + first.length);
+  const close = `${first}${second}${indent}</details>`;
   const closeEnd = block.range[1] + close.length;
-  if (!md.startsWith(close, block.range[1]) || (closeEnd < md.length && md[closeEnd] !== "\n")) return fresh();
+  if (!first || !second || !md.startsWith(close, block.range[1]) || (closeEnd < md.length && !lineBreak(md, closeEnd)))
+    return fresh();
   // Walk back line by line from the fence: a blank line, `<summary>…</summary>`, `<details>`,
   // then, optionally, a blank line and the image line.
   const blank = prevLine(md, block.range[0]);
@@ -195,7 +201,11 @@ export function inPlaceEdit(
   const image = found && isOwnImage(found[2]!) ? found : undefined;
   const start = image ? imageLine!.start : details.start;
   const alt = image ? image[1]! : defaultAlt;
-  return { range: [start, closeEnd], text: foldedBlock(md, block, closeEnd, `![${alt}](${target})`, summary[1]!) };
+  // Keep the fold itself verbatim, including any mixture of line endings.
+  const rest = image ? start + imageLine!.text.length : start;
+  const gapBefore = image ? "" : first + first;
+  const text = `${indent}![${alt}](${target})${gapBefore}${md.slice(rest, closeEnd)}${afterFold(md, closeEnd)}`;
+  return { range: [start, closeEnd], text };
 }
 
 /**
@@ -203,10 +213,12 @@ export function inPlaceEdit(
  * where it starts. A byte-order mark at byte 0 is not part of the first line.
  */
 function prevLine(md: string, end: number): { start: number; text: string } | undefined {
-  if (end <= 0 || md[end - 1] !== "\n") return undefined;
-  let start = end === 1 ? 0 : md.lastIndexOf("\n", end - 2) + 1;
+  if (end <= 0 || !lineBreak(md, end - 1)) return undefined;
+  const stop = md[end - 1] === "\n" && md[end - 2] === "\r" ? end - 2 : end - 1;
+  let start = stop;
+  while (start > 0 && !lineBreak(md, start - 1)) start--;
   if (start === 0 && md.startsWith("\uFEFF")) start = 1;
-  return { start, text: md.slice(start, end - 1) };
+  return { start, text: md.slice(start, stop) };
 }
 
 /** `line` without exactly `indent` in front, or `undefined` when its indentation differs. */

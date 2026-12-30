@@ -102,8 +102,7 @@ async function checkOriginalMinimum(file: string) {
   expect(checked.intent.measures).toMatchObject([{ path: spanPath, measured: [2800], residual: [-100], pass: false }]);
 }
 
-// These two tests pin today's misclassification. Update the healed assertions when RM9.748 lands.
-it("impact calls a hard-to-soft edit healed even though the keep still misses by 100 mm", async () => {
+it("impact keeps a hard-to-soft edit under broke when it still misses by 100 mm", async () => {
   expect(read("soft.arch")).toBe(read("kept.arch").replace("2900 hard", "2900 soft"));
   const original = await strict(2, "kept.arch");
   expect(original.diagnostics).toMatchObject([{ code: "W_KEEP_VIOLATED" }]);
@@ -116,14 +115,15 @@ it("impact calls a hard-to-soft edit healed even though the keep still misses by
   ]);
   const impact = await report(0, "impact soft.arch --against kept.arch");
   expect(impact.keeps).toMatchObject({
-    healed: [{ keep: kept.keep, grade: { before: "hard", after: "soft" }, residual_mm: { before: -100, after: -100 } }],
+    broke: [{ keep: kept.keep, grade: { before: "hard", after: "soft" }, residual_mm: { before: -100, after: -100 } }],
+    healed: [],
     removed: [],
     added: [],
   });
   await checkOriginalMinimum("soft.arch");
 });
 
-it("impact calls a lower let minimum healed at the same measured span", async () => {
+it("impact shows both limits when lowering a let minimum heals a keep at the same span", async () => {
   expect(read("relaxed-let.arch")).toBe(read("kept-let.arch").replace("let w = 2900", "let w = 2800"));
   const named = { keep: "min clear main w", grade: "hard" };
   const original = await strict(2, "kept-let.arch");
@@ -135,7 +135,7 @@ it("impact calls a lower let minimum healed at the same measured span", async ()
   const impact = await report(0, "impact relaxed-let.arch --against kept-let.arch");
   expect(impact.lets).toEqual([{ name: "w", before: "2900", after: "2800" }]);
   expect(impact.keeps).toMatchObject({
-    healed: [{ ...named, residual_mm: { before: -100, after: 0 } }],
+    healed: [{ ...named, residual_mm: { before: -100, after: 0 }, limit_mm: { before: 2900, after: 2800 } }],
     removed: [],
     added: [],
   });
