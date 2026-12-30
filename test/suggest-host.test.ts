@@ -534,6 +534,8 @@ it("pays for lower footprints before probing each possible roof door", { timeout
     const src = plan(n);
     const resolved = resolvePlan(src);
     expect(resolved.levels).toHaveLength(2);
-    expect(suggestResolved(src, resolved)).toEqual(n === 2 ? { suggestions: [] } : { suggestions: [], incomplete: true });
+    expect(suggestResolved(src, resolved)).toEqual(
+      n === 2 ? { suggestions: [] } : { suggestions: [], incomplete: true },
+    );
   }
 });
