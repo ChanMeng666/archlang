@@ -143,6 +143,13 @@ it("speaks the two printed clear lengths once on the room button that owns them"
     expect(plain.errors).toEqual([]);
     expect(plain.svg).toContain("3800 × 1800 mm");
     expect(plain.svg).not.toContain("3800 millimetres");
+    // An annotated Scene carries the words before the SVG renderer decides whether to expose them.
+    const spoken = plain.scene!.nodes.filter((n) => n.clearSizeSpoken !== undefined);
+    expect(spoken).toMatchObject(
+      opts.annotate
+        ? [{ elementId: "r", elementPrimary: true, clearSizeSpoken: "clear size 3800 millimetres by 1800 millimetres" }]
+        : [],
+    );
   }
   const decimal = hall
     .replace("Hall", "")
