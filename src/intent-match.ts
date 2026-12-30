@@ -113,7 +113,7 @@ export function matchRooms(input: MatchInput, found: (owners: Owners) => void): 
       }),
     );
   };
-  const plain = claimByConcept(entries, R);
+  const { owners: plain } = claimByConcept(entries, R);
   report(plain);
 
   // `can[k][r]`: entry k matches room r. `weight`: what tallying the room for the entry reads.
