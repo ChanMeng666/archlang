@@ -176,6 +176,7 @@ const EXPECTED_PREFIX = 16;
  *  default), the words the token may be a slip of (`near`, AF2), and what the position takes
  *  (`expected`, `near` by default). */
 interface FailAt {
+  code?: string;
   span?: Span;
   near?: readonly string[];
   expected?: readonly string[];
@@ -275,6 +276,7 @@ class ParseError extends Error {
     public spelt?: { word: Span; s: { word: string; unique: boolean }; closed: boolean },
     /** What the grammar would have read at the failing token (AF4, `Diagnostic.expected`). */
     public expected?: Expected,
+    public code = "E_PARSE",
   ) {
     super(message);
   }
@@ -425,6 +427,7 @@ class Parser {
       parseIdOpt: () => this.#parseIdOpt(),
       spanFrom: (start) => this.#spanFrom(start),
       fail: (msg, t) => this.#fail(msg, t),
+      failCode: (code, msg) => this.#fail(msg, this.#peek(), { code }),
       failAt: (msg, span) => this.#fail(msg, this.#peek(), { span }),
       failNear: (msg, near, t, span) => this.#fail(msg, t, { span, near }),
       failExpected: (msg, expected, at) => this.#fail(msg, at?.t, { span: at?.span, near: at?.near, expected }),
@@ -467,7 +470,7 @@ class Parser {
     const s = near && t.type === "ident" && live ? suggestion(t.value, near) : null;
     const site = at.expected ?? near;
     const expected = site && live ? this.#expectedAt(t, span, site) : undefined;
-    if (!s) throw new ParseError(msg, span, hints, undefined, expected);
+    if (!s) throw new ParseError(msg, span, hints, undefined, expected, at.code);
     throw new ParseError(
       msg,
       span,
@@ -561,17 +564,20 @@ class Parser {
   #exprStop = -1;
   #exprStopModulo = true;
 
-  /** The `E_PARSE` a caught {@link ParseError} reports, with its did-you-mean fix (AF2) and what
-   *  it expected (AF4). */
+  /** Only the spelling branch of `#fail` supplies `spelt`, always with `E_PARSE`.
+   *  A `failCode` call supplies no candidate words and keeps its own diagnostic code. */
   #parseErrorDiag(e: ParseError): Diagnostic {
+    const { message, span, hints, spelt } = e;
+    const details = { span, ...(hints ? { hints } : {}) };
+    const expected = expectedFields(e.expected);
+    if (!spelt) return { severity: "error", message, code: e.code, ...details, ...expected };
     return {
       severity: "error",
-      message: e.message,
+      message,
       code: "E_PARSE",
-      span: e.span,
-      ...(e.hints ? { hints: e.hints } : {}),
-      ...fixesFrom(spellingFix(e.spelt?.word, e.spelt?.s ?? null, e.spelt?.closed === true)),
-      ...expectedFields(e.expected),
+      ...details,
+      ...fixesFrom(spellingFix(spelt.word, spelt.s, spelt.closed)),
+      ...expected,
     };
   }
 

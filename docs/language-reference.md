@@ -1151,6 +1151,7 @@ always did: write a parenthesised value (`rotate (90)`) in the order shown, or d
 ```
 wall <kind> thickness <mm> [material <name> [scale <n>] [angle <deg>]] { (x,y) (x,y) … [close] }
 wall id=<id> <kind> thickness <mm> [material <name> …] { … }
+wall [id=<id>] <kind> thickness <mm> [other head clauses] face left|right { (x,y) (x,y) }
 ```
 
 A polyline of ≥2 points, drawn with the given thickness and a poché hatch.
@@ -1193,6 +1194,52 @@ ArchLang joins straight, angled and curved walls in one pass. Corners, T-junctio
 crossings have one outline with no seams inside. Where walls share a centreline, the thicker
 wall covers the thinner one along the overlap. The geometry is closed-form and built in,
 so installing other software cannot change the drawing.
+
+**Writing a measured face.** Normally the points trace the centreline. If you measured
+one face, put `face left` or `face right` last before the brace, on the same line as
+the preceding value. Walk from the first point to the second. On a run going right
+(→), the left face is above the axis, as for `retaining left` and `swing out`.
+Furniture's `against wall … side left` is below that run. Reverse the walk and swap
+the side to keep the same edge. A rotation or mirror under `place` carries the
+resolved wall with it. `transform --scale` keeps wall thickness fixed, so it
+refuses `face` walls until you write them by their centrelines.
+
+Here the four outside measurements are 7520 by 8000 mm. The last two runs walk
+against a clockwise circuit, so their outside is on the right.
+
+```arch
+plan "Haus" {
+  units mm
+  dims auto walls
+  wall id=topwall exterior thickness 720 face left { (0,0) (7520,0) }
+  wall id=eastwall exterior thickness 660 face left { (7520,0) (7520,8000) }
+  wall id=bottomwall exterior thickness 720 face right { (0,8000) (7520,8000) }
+  wall id=westwall exterior thickness 720 face right { (0,0) (0,8000) }
+  window on topwall at 50% width 700
+}
+```
+
+The top axis lies at y = 360. The east axis lies at x = 7190, half of 660 back
+from the east face. Both go to (7190,360). Check the signed points with
+`archlang describe house.arch --json --facts walls`. The top centreline starts
+at (360,360), so the window centre is at x = 3775. Opening offsets and percentages
+use that centreline. Plan JSON exports it too. Formatting preserves the measured face.
+
+- Write one side and exactly two distinct points on a horizontal or vertical line.
+  Extra points, `arc`, `close`, `between` and `around` are incompatible with `face`
+  (`E_WALL_FACE`). If half the snapped thickness falls between grid lines, use a
+  finer grid (`E_WALL_FACE_GRID`). For 210 mm, use `grid 5` instead of `grid 10`.
+- In the same resolution group, two perpendicular ends at exactly the same snapped
+  face point meet at the intersection of the offset lines. Both faces must be inside
+  or both outside. Demolished walls pair separately. A third end, a reversal, a
+  collapsed run or another wall that spoils the corner gives `E_WALL_FACE_CORNER`.
+  Straight continuations must keep the material on one side. At a change from 720
+  to 600 mm, the measured face stays flush and the axes step by 60 mm. The usual
+  square caps still extend past the station.
+- A centreline endpoint or the middle of a run never requests a face corner.
+  Starting the east face at (7520,1) leaves the top end unpaired. Its cap reaches
+  x = 7880, 360 mm beyond the east face. `W_WALL_FACE_OVERRUN` reports the projection
+  and keeps it. Use the same measured point on both walls or give both centrelines.
 
 **Materials** select the hatch pattern: `poche` (default), `concrete`, `brick`,
 `insulation`, `tile`, `none`. An unknown material warns and uses the default.
@@ -5086,7 +5133,8 @@ what came before, with the gap in mm; a gap of one lattice unit, 0.001 mm, is cl
 way). The targets and the statements quoted are paid for from the storeys' one budget too: a keep they do
 not fit says `omitted: "budget"`, its `targets` are empty and those three facts are not given. A relation is implied by a room or wall written with `id=` only, and only when it survives
 grid snapping: an edge, never a centre, and every literal it reads a multiple of the plan's
-`grid` on the 0.001 mm lattice.
+`grid` on the 0.001 mm lattice. A wall written with `face` implies no centreline
+equality from its endpoints. The keep itself still checks the resolved centreline.
 
 **Plan JSON carries a storey's own keeps.** Each `align`, `equal`, `offset`, `min clear` and `fixed`
 keep is a row of `keeps`: its `form`, its `targets` as written, `measure` for `equal`, `mm` (the
