@@ -486,6 +486,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   repeated profile warnings and distinguishes a rounded score of 1 from meeting the
   target. R9 names a room that misses its own proportion target. The Chinese profile
   now shows its 1/7 daylight target even when daylight cannot be judged.
+- Stair checks now catch walls above low openings at turns, floor over part of a
+  flight and holes at the edge of a wider arriving flight. Lift exits need continuous
+  floor and allow for doorway jambs beside narrow cars. Both landings of a stair
+  can start walks in separate rooms. Changing lifts can reach an isolated room
+  without masking a narrow door on the route. Incomplete transfer checks
+  list their levels in `vertical.transfers_omitted` and report `arrival-budget` in lint
+  coverage. TypeScript users with exhaustive checks on `LintSkipReason` need this case.
 
 ## [1.83.0] - 2026-12-28
 

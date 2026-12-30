@@ -608,7 +608,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `types.ts` | Public types for the ArchLang compiler. | none |
 | `unified-diff.ts` | A tiny, zero-dependency line-based unified diff (LCS backtrack + hunk grouping). | none |
 | `vertical-entry.ts` | The sides a run is entered across, for the walks (`src/vertical-links.ts`). Apart because the playground takes whole files (`src/compile-path.ts`), and no drawing reads them. | none |
-| `vertical-links.ts` | What a stair, lift or escalator joins: the rooms at its ends, the storeys it links, and what is reached through it. `describe()` and lint read it and no drawing does, so it stays out of `vertical.ts`, which every compile loads whole… | none |
+| `vertical-links.ts` | What a stair, lift or escalator joins: the rooms at its ends, the storeys it links, and what is reached through it. `describe()` and lint read it and no drawing does, so it stays out of `vertical.ts`, which every compile loads whole… | charges the step meter |
 | `vertical-reach.ts` | Where a stair's flights turn and which storeys are entered from below, for `lint()` and `describe()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `vertical.ts` | **Vertical circulation** as facts: the one place the shared semantics of `stair`, `elevator` and `escalator` live, so the three element modules, the nav grid, `lint` and `describe()` can never disagree about them. | none |
 | `vocabulary-match.ts` | Room names against the vocabulary, for `lint()` and `describe()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
@@ -920,6 +920,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `room-from-walls.ts` | Select bounded floors in the uncut union of standing wall bands and certify their centreline rooms. One rectilinear subdivision serves all points on the storey. | charges the step meter; At most 2000 input edges, including coincident contributions and virtual links. |
 | `room-ring.ts` | The room-ring seam: what a room's FLOOR is, read through one place (card ARC2-seam). | none |
 | `slab-area.ts` | Exact areas and boundary intervals of straight-edged regions, by vertical slabs (the clear-height fact, `src/analyze/headroom.ts`, card RM9.73). | none |
+| `slab-intervals.ts` | Boundary intervals of straight-edged regions, shared by stair and lift checks and slab areas. Group zero is the subject. Other groups cut their union out of it, by winding number. The caller pays before each sweep. Keep clipping and area… | none |
 | `swing-overlap.ts` | Door swings against rectangles, for lint, furnishing and repair. Leaf pairs are also used by compiler fixes, so they live in swing-pair. | none |
 | `swing-pair.ts` | Leaf against leaf. The compiler checks shared latches when suggesting an off-wall fix. Rectangle clearance belongs to the separate swing-overlap module used by lint and repair. | none |
 | `union.ts` | Boolean of axis-aligned rectangles (union, and difference of "holes") → boundary loops. | none |

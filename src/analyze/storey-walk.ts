@@ -4,6 +4,7 @@
  * drawing does, so it stays out of `analyze.ts`, which every compile loads whole (`test/compile-path-off.test.ts`).
  * The step meter prepays the opening index and the room and slab reads of each cased opening.
  * Each pass also keeps its own MAX_EVAL_STEPS allowance when there is no outer meter.
+ * Transfer searches charge room nodes and connector directions to the step meter before each walk.
  */
 import type { ResolvedPlan, RDoor, RRoom, ROutdoor, ROpening } from "../ir.js";
 import { chargeSteps, MAX_EVAL_STEPS } from "../expr.js";
@@ -643,8 +644,10 @@ export function storeyRoomReach(
   const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r)]));
   // Past the budget nothing says which rooms a demolished wall joined: none is called unreached.
   if (openRunsStop(ir, tol))
-    return ({ exterior, rooms: seeds }) =>
-      new Set(exterior === false && seeds.length === 0 ? [] : rooms.map((r) => r.id));
+    return ({ exterior, rooms: seeds, avoid }) => {
+      if (avoid !== undefined) chargeSteps(rooms.length);
+      return new Set(exterior === false && seeds.length === 0 ? [] : rooms.map((r) => r.id));
+    };
   const ways = [...doors, ...openings, ...openRunsOf(ir, tol)];
   const edges = pairLeaves(
     connectorEdges(roomRects, ways, tol, DEFAULT_CLEAR_ALLOWANCE_MM, "probe", storeyGroundOf(ir)),
@@ -656,9 +659,15 @@ export function storeyRoomReach(
   // Walked through but not from, the outside is one node per balcony (`separateBalconies`).
   let through: Digraph<string, AccessEdge> | undefined;
   return (seeds) => {
+    // Transfer searches pay for each node and both directions of each connector before the walk.
+    if (seeds.avoid !== undefined) chargeSteps(ids.length + 2 * edges.length);
     if (seeds.exterior !== false) return reachFrom(g, { exterior: seeds.exterior, extraSources: seeds.rooms });
     through ??= storeyWalkDigraph(ids, edges, ir, false);
-    return reachFrom(through, { exterior: false, extraSources: seeds.rooms });
+    return reachFrom(through, {
+      exterior: false,
+      extraSources: seeds.rooms,
+      avoid: (id) => seeds.avoid?.has(id) ?? false,
+    });
   };
 }
 

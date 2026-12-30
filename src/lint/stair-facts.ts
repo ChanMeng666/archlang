@@ -161,8 +161,10 @@ function landingsOf(v: RStair, ctx: LintContext): { landings: Landing[]; headUnr
   const rect = rectOf(flight);
   const same = head === tail && rect.x === own.x && rect.y === own.y && rect.w === own.w && rect.h === own.h;
   if (same) {
-    // Keep one clearance row, but the head still needs the full landing clear of voids.
+    // A shared head belongs to the arriving flight. A continuing foot keeps
+    // its own clearance row, with the arriving width for its head-void check.
     if (v.dir === "up") landings[0]!.arrivalWidth = below.width;
+    else landings[0]!.width = below.width;
     return { landings, headUnread: false };
   }
   if (block && !sameBlock(v, below)) return { landings, headUnread: true };
@@ -320,7 +322,8 @@ export function storeyStairs(ctx: LintContext): StoreyStairs | null {
       // landing, before it runs. A single rectangular room containing the band needs only the
       // room read above. Past the budget, the storey is declined as a whole.
       const meter: GroundMeter = { left: MAX_STAIR_WORK - base, over: false };
-      const bodies = wallBodies(ctx);
+      const wallsAt = wallBodies(ctx);
+      const bodies = wallsAt(0);
       const arcs = ctx.wallSegs.filter((s) => s.arc !== undefined);
       const curved = (zone: BBox): boolean => arcs.some((s) => rectToArc(zone, s.arc!) < s.thickness / 2);
       const heights = new Map(ctx.ir.walls.map((w) => [w.id, w.height]));
@@ -330,7 +333,7 @@ export function storeyStairs(ctx: LintContext): StoreyStairs | null {
         const { runs, level } = l.turn!;
         const clear = Math.min(need, runs);
         if (curved(beyond(l.rect, l.edge, clear, l.width))) return "curved";
-        const reaching = bodies.filter((b) => (heights.get(b.seg.wallId) ?? Number.POSITIVE_INFINITY) > level);
+        const reaching = wallsAt(level).filter((b) => (heights.get(b.seg.wallId) ?? Number.POSITIVE_INFINITY) > level);
         const wall = landingBlock(l, clear, ctx, reaching, [], ground, meter);
         if (wall !== null) return wall;
         return clear + VERTEX_EPS < need ? { depth: clear, what: { landingEnds: true } } : null;
@@ -410,16 +413,16 @@ function hasArea(ps: readonly Point[]): boolean {
 }
 
 /** {@link wallBodies} by the storey's segments: a stair read again as redrawn finds them made. */
-const BODIES = new WeakMap<LintContext["wallSegs"], WallBody[]>();
+type WallSlice = (level: number) => WallBody[];
+const BODIES = new WeakMap<LintContext["wallSegs"], WallSlice>();
 
 /** Cut a straight wall into quads. Keep each cased opening's cut as floor through the wall,
  *  using the very same jambs and faces. A door's closed leaf stays solid. A curved wall
  *  is not here: a landing it stands near is not judged (`curved-landing-wall`). */
-function wallBodies(ctx: LintContext): WallBody[] {
+function wallBodies(ctx: LintContext): WallSlice {
   const made = BODIES.get(ctx.wallSegs);
   if (made) return made;
-  const out: WallBody[] = [];
-  BODIES.set(ctx.wallSegs, out);
+  const slices: Array<(out: WallBody[], level: number) => void> = [];
   for (const seg of ctx.wallSegs) {
     if (seg.arc) continue;
     const len = Math.hypot(seg.b.x - seg.a.x, seg.b.y - seg.a.y);
@@ -427,39 +430,54 @@ function wallBodies(ctx: LintContext): WallBody[] {
     const dir = unit(sub(seg.b, seg.a));
     const n = normal(dir);
     const h = seg.thickness / 2;
-    // The spans of this segment's cased openings, as [from, to] along it.
-    const cuts: Array<[number, number]> = [];
+    // The spans of this segment's cased openings, as [from, to, head].
+    const cuts: Array<[number, number, number]> = [];
     for (const o of ctx.openings) {
       const host = o.host;
       if (!host || host.wallId !== seg.wallId || host.index !== seg.index) continue;
       const t = (o.at.x - seg.a.x) * dir.x + (o.at.y - seg.a.y) * dir.y;
-      cuts.push([t - o.width / 2, t + o.width / 2]);
+      cuts.push([t - o.width / 2, t + o.width / 2, o.head]);
     }
     cuts.sort((p, q) => p[0] - q[0]);
-    const span = (t0: number, t1: number, open: boolean): void => {
-      if (t1 - t0 <= VERTEX_EPS) return;
-      const p0 = { x: seg.a.x + dir.x * t0, y: seg.a.y + dir.y * t0 };
-      const p1 = { x: seg.a.x + dir.x * t1, y: seg.a.y + dir.y * t1 };
-      out.push({
-        seg,
-        part: open ? "threshold" : cuts.length ? "jamb" : "wall",
-        quad: [
-          { x: p0.x + n.x * h, y: p0.y + n.y * h },
-          { x: p1.x + n.x * h, y: p1.y + n.y * h },
-          { x: p1.x - n.x * h, y: p1.y - n.y * h },
-          { x: p0.x - n.x * h, y: p0.y - n.y * h },
-        ],
-      });
-    };
-    let from = 0;
-    for (const [c0, c1] of cuts) {
-      span(from, Math.min(c0, len), false);
-      span(Math.max(from, c0), Math.min(c1, len), true);
-      from = Math.max(from, c1);
-    }
-    span(from, len, false);
+    slices.push((out, level) => {
+      const span = (t0: number, t1: number, open: boolean): void => {
+        if (t1 - t0 <= VERTEX_EPS) return;
+        const p0 = { x: seg.a.x + dir.x * t0, y: seg.a.y + dir.y * t0 };
+        const p1 = { x: seg.a.x + dir.x * t1, y: seg.a.y + dir.y * t1 };
+        out.push({
+          seg,
+          part: open ? "threshold" : cuts.length ? "jamb" : "wall",
+          quad: [
+            { x: p0.x + n.x * h, y: p0.y + n.y * h },
+            { x: p1.x + n.x * h, y: p1.y + n.y * h },
+            { x: p1.x - n.x * h, y: p1.y - n.y * h },
+            { x: p0.x - n.x * h, y: p0.y - n.y * h },
+          ],
+        });
+      };
+      let from = 0;
+      for (const [c0, c1, head] of cuts) {
+        // Filter before merging: where cuts overlap, either opening can clear this level.
+        if (head <= level) continue;
+        span(from, Math.min(c0, len), false);
+        span(Math.max(from, c0), Math.min(c1, len), true);
+        from = Math.max(from, c1);
+      }
+      span(from, len, false);
+    });
   }
-  return out;
+  // Keep the ground slice shared with redraws. Each turn leg has already paid for
+  // one slice (at most one body per segment plus two per opening).
+  let base: WallBody[] | undefined;
+  const slice = (level: number): WallBody[] => {
+    if (base && (level === 0 || ctx.openings.length === 0)) return base;
+    const out: WallBody[] = [];
+    for (const add of slices) add(out, level);
+    if (level === 0) base = out;
+    return out;
+  };
+  BODIES.set(ctx.wallSegs, slice);
+  return slice;
 }
 
 /** How far past landing `l`'s step `poly` first stands in `probe`, the middle half of the landing's band:

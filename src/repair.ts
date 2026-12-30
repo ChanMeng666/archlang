@@ -2362,8 +2362,9 @@ function repairPass(
   // with no front door is guarded on the walks its circulation facts report.
   const inputs = levels.map((l) => ({ level: l.level, ir: l.ir }));
   const ground = levels.length > 0 ? buildingGround(inputs, DEFAULT_TOL) : undefined;
+  const incomplete = new Set<number>();
   const arrivals = ground
-    ? arrivalRuns(inputs, ground.grounded, ground.roomReach)
+    ? arrivalRuns(inputs, ground.grounded, ground.roomReach, incomplete)
     : new Map<number, readonly ArrivingRun[]>();
   // The stair floor a piece is moved off is the one `W_FURNITURE_ON_STAIR` reads: on a
   // multi-storey plan that includes the head of a flight arriving from below. A plan without a
@@ -2372,6 +2373,17 @@ function repairPass(
   const drawnBy = drawnByStatement(storeys);
   const asked: FurnitureEdit[] = [];
   for (const st of storeys) {
+    // Preserve every placement on a storey whose access routes cannot be guarded.
+    // drawnBy still includes it, so a shared statement cannot be moved elsewhere either.
+    if (st.level !== undefined && incomplete.has(st.level)) {
+      note(
+        "plan",
+        "furniture left in place because the transfer search could not check every route",
+        undefined,
+        st.level,
+      );
+      continue;
+    }
     const stairs = floors.get(st.level) ?? [];
     const seenIds = new Set<string>();
     pushAll(
