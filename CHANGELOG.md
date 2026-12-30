@@ -246,6 +246,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Without it the plugins leave layout to the page.
 - The optional `<arch-plan>` credit follows the page text colour. The embed guide now
   shows inline source that stays readable without JavaScript.
+- SVG and PNG now draw overlapping outdoor surfaces in source order and keep fences
+  above them. A distant deck could previously hide a fence or put grass over a pond.
 
 ## [1.83.0] - 2026-12-28
 

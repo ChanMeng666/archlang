@@ -34,7 +34,9 @@ const pt = (p: Point): string => `${fmt(p.x)},${fmt(p.y)}`;
  *  error-card backend and `sanitizeTheme` so every escaping site behaves alike. */
 export { xmlText as xml } from "../text-safe.js";
 import { xmlText as xml } from "../text-safe.js";
-import { emptyBox, grow, lineGaps, textLines } from "../text-layout.js";
+import { type Box, boxesMeet, emptyBox, grow, lineGaps, textLines } from "../text-layout.js";
+import type { DrawRoom } from "../draw-budget.js";
+import { OUTDOOR_LAYERS, SITE_LAYER } from "../elements/outdoor.js";
 import { pointInPolygon, VERTEX_EPS } from "../geometry/polygon.js";
 import { fnv1aStream } from "../hash.js";
 import { inkWidth } from "../text-metrics.js";
@@ -433,8 +435,36 @@ export function knockoutMasks(
 /** Plan mm → sheet mm at a scale denominator (the page's physical size). */
 const sheetMm = (planMm: number, denom: number): number => planMm / denom;
 
-/** Serialize a {@link Scene} to a complete SVG document. */
-export function renderSvg(scene: Scene, opts: CompileOptions = {}): string {
+interface LayerGroup {
+  layer: string;
+  index: number;
+  fills: Box[];
+  elements: string[];
+}
+
+/**
+ * The tint starts a surface (including a plain balcony or a flight of steps). Its
+ * hatch and outline follow it into the same group. A retaining wall's soil band
+ * also uses L-PLNT, but has a stroked outline on the fill itself. Only fences draw
+ * furniture-pass lines on L-SITE. Neither test needs annotate. The estimate already
+ * pays for each tint and its vertices, or each fence line, before these allocations.
+ */
+function groundBox({ layer, prim, paint }: SceneNode, name: string): Box | undefined {
+  if (layer === "floor" && prim.t === "polygon" && !paint.stroke && OUTDOOR_LAYERS.includes(name)) {
+    const box = emptyBox();
+    for (const point of prim.pts) grow(box, point);
+    return box;
+  }
+  if (layer === "furniture" && name === SITE_LAYER && prim.t === "line") {
+    const box = emptyBox();
+    grow(box, prim.a);
+    grow(box, prim.b);
+    return box;
+  }
+}
+
+/** Serialize a {@link Scene}, returning "" if ordering its ground exhausts the drawing budget. */
+export function renderSvg(scene: Scene, opts: CompileOptions = {}, room?: DrawRoom): string {
   const THEME = scene.theme;
   const sizes = scene.sizes;
   const b = scene.bounds;
@@ -513,11 +543,13 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}): string {
   // Background
   out.push(`<rect x="${fmt(vbX)}" y="${fmt(vbY)}" width="${fmt(vbW)}" height="${fmt(vbH)}" fill="${THEME.bg}"/>`);
 
-  // Element/wall primitives, grouped into per-CAD-layer <g> (deterministic draw
-  // order preserved: passes iterated in order, layers ordered by first appearance,
-  // collection order kept within a layer). Each <g> is an Inkscape layer so a
-  // viewer can toggle walls/doors/annotations independently.
-  const groups = new Map<string, string[]>();
+  // Usually one Inkscape group per CAD layer, in order of first appearance. Reuse
+  // the latest group unless that would put a ground fill or fence under a later fill.
+  const groups: LayerGroup[] = [];
+  const latest = new Map<string, LayerGroup>();
+  // All fills precede the furniture pass. Only fence strokes that cross one
+  // need its extra group. Keep distant strokes and labels in their old layer.
+  let fences: LayerGroup | undefined;
   // An axonometric's node order IS a painter's algorithm, far to near, so it goes into
   // ONE flat bucket instead — see the guard below.
   const flat: string[] = [];
@@ -527,12 +559,33 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}): string {
       const lyr = layerOf(node);
       let bucket = flat;
       if (!scene.view) {
-        const found = groups.get(lyr);
-        if (found) bucket = found;
-        else {
-          bucket = [];
-          groups.set(lyr, bucket);
+        const box = groundBox(node, lyr);
+        let group = latest.get(lyr);
+        if (box && group) {
+          for (let i = groups.length - 1; i > group.index; i--) {
+            // Reserve the group and its entire list before scanning, even on a hit.
+            // 64 box reads per drawing unit, shared across all pages. Edge-adjacent
+            // paving stays put. A horizontal or vertical line inside a fill meets it.
+            const fills = groups[i]!.fills;
+            if (room) {
+              room.units -= (1 + fills.length) / 64;
+              if (room.units < 0) return "";
+            }
+            if (fills.some((b) => boxesMeet(b, box))) {
+              group = pass === "furniture" ? fences : undefined;
+              if (!group && room && --room.units < 0) return ""; // one extra group
+              break;
+            }
+          }
         }
+        if (!group) {
+          group = { layer: lyr, index: groups.length, fills: [], elements: [] };
+          groups.push(group);
+          if (box && pass === "furniture" && latest.has(lyr)) fences = group;
+          else latest.set(lyr, group);
+        }
+        if (box && pass === "floor") group.fills.push(box);
+        bucket = group.elements;
       }
       let el = serialize(node, sizes);
       const mask = knockout?.maskOf.get(node);
@@ -595,9 +648,16 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}): string {
     for (const el of flat) out.push(el); // a loop: spreading a whole layer overflows the stack
     out.push("</g>");
   } else {
-    for (const [lyr, els] of groups) {
-      out.push(`<g id="${lyr}" inkscape:groupmode="layer" inkscape:label="${lyr}">`);
-      for (const el of els) out.push(el);
+    const parts = new Map<string, number>();
+    for (const { layer, elements } of groups) {
+      let part = (parts.get(layer) ?? 0) + 1;
+      // A plugin may already own a numbered name. Each skipped name belongs
+      // to a distinct group, and this layer never tests the same number twice.
+      while (part > 1 && latest.has(`${layer}-${part}`)) part++;
+      parts.set(layer, part);
+      const id = part === 1 ? layer : `${layer}-${part}`;
+      out.push(`<g id="${id}" inkscape:groupmode="layer" inkscape:label="${layer}">`);
+      for (const el of elements) out.push(el);
       out.push("</g>");
     }
   }
