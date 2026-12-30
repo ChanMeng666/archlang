@@ -14,11 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for Node with esbuild and use `toPdf`, install `pdfkit` beside the bundle: it is no longer bundled in.
 - A room gets its net area where a curved wall ends a hair short of the point at which it touches
   a straight wall's face. The face was not cut there, so the outline stayed open and `net_area_m2` was left out.
-- `archlang md` now stops before writing Markdown or images if the input contains invalid UTF-8.
-  JSON previews of source edits flag decoding loss with `lossless: false`, and a `relative-room`
-  dry run reports `invalid-text` just like a write. The scale report lists a `let` as scaled only
-  when a number in its declaration changed. `lets.follows` lists lengths that needed no edit
-  in their own declaration, including aliases and zero.
+- On invalid UTF-8, `archlang md` with the default output or `-o` now exits 2 instead of 0
+  before writing Markdown or images. The `arch-render` action fails the job even with
+  error cards enabled. JSON previews of source edits flag decoding loss with `lossless: false`.
+  For a `relative-room` dry run on that input, `reason` changes from `unsupported-shape` to
+  `invalid-text` and `error_kind` from `arguments` to `source`, matching a write.
+  The scale report lists a `let` as scaled only when a number in its declaration changed.
+  `lets.follows` lists lengths that needed no edit in their own declaration, including aliases
+  and zero.
 
 ## [1.84.0] - 2026-12-30
 
