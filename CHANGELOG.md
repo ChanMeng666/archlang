@@ -254,7 +254,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   need a straight stretch. Each of up to three entrance choices names the
   room it opens into.
 - `suggest` uses bounded work for courtyard and roof checks. When the step
-  budget stops the search, it warns on stderr and keeps
+  budget stops the search, the playground and CLI show a warning and keep
   completed suggestions. CLI JSON and MCP report `incomplete: true` in that
   case. Library callers can pass an optional third argument to
   `suggestTopology(source, options, onIncomplete)` to receive the same notice.
