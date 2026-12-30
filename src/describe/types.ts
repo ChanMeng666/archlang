@@ -436,6 +436,9 @@ export interface FurnitureSummary {
 export interface ClearFact {
   declared: number;
   measured: number;
+  /** The ids of the pieces the zone's `allow` let stand nearer than `measured`, in source order.
+   *  Present only when there is one. */
+  allowed?: string[];
   /** Present only when the columns were not read. `budget` means the storey's step budget ran short,
    *  `plan-budget` the total across storeys, lowest first. In either case `measured` is the depth to
    *  everything but the columns, and one may stand nearer. */

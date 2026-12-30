@@ -321,7 +321,16 @@ export interface FurnitureJson extends InstanceMark {
   /** `clear front <mm>` / `clear sides <mm>` (ADR 0029 §4), as declared. */
   clear_front?: number;
   clear_sides?: number;
+  /** The `allow <kind> [within <mm>]` clauses of those zones, as declared. */
+  clear_allow?: { front?: ClearAllowJson[]; sides?: ClearAllowJson[] };
   label?: string;
+}
+
+/** A kind of piece that may stand in a declared clear zone. */
+export interface ClearAllowJson {
+  kind: string;
+  /** How far (mm) from the piece's back edge it may reach; on `sides` only. */
+  within?: number;
 }
 
 export interface DimJson extends InstanceMark {

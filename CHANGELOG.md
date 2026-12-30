@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `allow <kind> [within <mm>]` after a furniture `clear front <mm>` or `clear sides <mm>`: a kind of piece that
+  may stand in the zone. A bed with `clear sides 750 allow bedside_table within 600` keeps its bedside tables, and lint
+  names the wardrobe that is really too close (#2731). `describe()` lists what was let in as `allowed`, and Plan
+  JSON carries it as `clear_allow`.
+
 ### Fixed
 
 - A screen reader could give two drawings on one page the same name when one prefix, such as

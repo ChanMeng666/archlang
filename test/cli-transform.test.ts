@@ -178,6 +178,11 @@ describe("arch transform --scale: which numbers scale", () => {
       "  furniture wc against wall w offset 1600 size 400x700 clear front 600",
       "  furniture wc against wall w offset 800 size 400x700 clear front 600",
     ],
+    [
+      "furniture: what may stand in a clear zone stays",
+      "  furniture bed at (1000, 2000) size 900x2000 clear sides 700 allow nightstand within 600",
+      "  furniture bed at (500, 1000) size 900x2000 clear sides 700 allow nightstand within 600",
+    ],
     ["column: size stays", "  column at (3000, 3000) size 300x300", "  column at (1500, 1500) size 300x300"],
     [
       "stair: footprint stays",

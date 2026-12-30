@@ -450,6 +450,12 @@ const AGREEMENT: [string, string][] = [
     "furn mirror, facing, clear, label",
     P(`  furniture id=f sofa at (1000,1000) mirror facing r1 clear front 600 label "s" size 2000x900`),
   ],
+  [
+    "furn clear with allow, within, and a clause after them",
+    P(
+      `  furniture id=f bed at (1000,1000) size 1000x2000 clear sides 700 allow nightstand within 600 allow chair in r1`,
+    ),
+  ],
   ["furn label before size", P(`  furniture id=f bed at (1000,1000) label "b" size 1000x2000`)],
   ["furn in before rotate", P(`  furniture id=f bed at (1000,1000) size 1000x2000 in r1 rotate 90`)],
   ["furn size twice", P(`  furniture id=f bed at (1000,1000) size 1000x2000 size 900x900`)],

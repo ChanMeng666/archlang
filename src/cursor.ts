@@ -127,7 +127,9 @@ export const ELEMENT_EXPRS: ExpressionRows<AstElement> = {
     if (s.label) out.push(s.label);
     if (s.rotate !== undefined) out.push(s.rotate);
     if (s.clear?.front !== undefined) out.push(s.clear.front);
+    for (const a of s.clear?.frontAllow ?? []) if (a.within !== undefined) out.push(a.within);
     if (s.clear?.sides !== undefined) out.push(s.clear.sides);
+    for (const a of s.clear?.sidesAllow ?? []) if (a.within !== undefined) out.push(a.within);
   },
   dim: (s, out) => {
     // `from`/`to` are placeholders with no source position on the curve form — see the

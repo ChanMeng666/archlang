@@ -6,8 +6,8 @@ import type { WallChange } from "./diff.js";
 import { chargeSteps } from "./expr.js";
 import { type WallSegment, hasClosingSegment, segmentLength, segmentsOfWall } from "./geometry.js";
 import { roomCurveCount, roomEdges } from "./geometry/room-ring.js";
-import type { RDoor, ResolvedElement, RFurniture, ROpening, RRoom, RWall, RWindow } from "./ir.js";
-import { keyOf, sameCoordinate, sameFingerprint } from "./id-deltas.js";
+import type { RClearAllow, RDoor, ResolvedElement, RFurniture, ROpening, RRoom, RWall, RWindow } from "./ir.js";
+import { allowKey, keyOf, sameCoordinate, sameFingerprint } from "./id-deltas.js";
 import { mmNumber } from "./keep-mm.js";
 import { keepHalfOf } from "./keep-summary.js";
 import type { LockViolation } from "./lock.js";
@@ -100,10 +100,15 @@ const mirrorDetail = (a: { _mirror?: true }, b: { _mirror?: true }): string[] =>
  *  lattice: `0.3` and `0.1 + 0.2` are one clearance. */
 function clearDetail(a: RFurniture, b: RFurniture): string {
   const said = (v: number | undefined): string => (v === undefined ? "none" : `${fmt3(v)} mm`);
+  const allowed = (list: readonly RClearAllow[] | undefined): string =>
+    (list ?? []).map((x) => ` allow ${x.kind}${x.within === undefined ? "" : ` within ${fmt3(x.within)} mm`}`).join("");
   return (["front", "sides"] as const)
     .flatMap((side) => {
       const [was, is] = [said(a._clear?.[side]), said(b._clear?.[side])];
-      return was === is ? [] : [`clear ${side} ${was} → ${is}`];
+      const [had, has] = [a._clear?.[`${side}Allow`], b._clear?.[`${side}Allow`]];
+      return was === is && allowKey(had) === allowKey(has)
+        ? []
+        : [`clear ${side} ${was}${allowed(had)} → ${is}${allowed(has)}`];
     })
     .join(", ");
 }
