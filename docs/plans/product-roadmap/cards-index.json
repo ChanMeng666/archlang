@@ -753,7 +753,7 @@
     {"id":"RM9.746","title":"语法报错指对地方，建议能用","status":"done","depends":"依赖无","rulings":[],"topic":"找错第 21 至 33 轮的修复卡（2026-12-29）","anchor":"rm9-746"},
     {"id":"RM9.747","title":"剖面：天窗近边的内衬与墙顶多出的粗线","status":"done","depends":"依赖无","rulings":[],"topic":"找错第 21 至 33 轮的修复卡（2026-12-29）","anchor":"rm9-747"},
     {"id":"RM9.748","title":"要求被改松，不能算「已修好」","status":"done","depends":"依赖无","rulings":[],"topic":"找错第 21 至 33 轮的修复卡（2026-12-29）","anchor":"rm9-748"},
-    {"id":"RM9.749","title":"屋顶：合法坡度被拒，天窗跨在屋谷上，内墙重叠仍出吊顶","status":"todo","depends":"依赖无","rulings":[],"topic":"找错第 21 至 33 轮的修复卡（2026-12-29）","anchor":"rm9-749"},
+    {"id":"RM9.749","title":"屋顶：合法坡度被拒，天窗跨在屋谷上，内墙重叠仍出吊顶","status":"done","depends":"依赖无","rulings":[],"topic":"找错第 21 至 33 轮的修复卡（2026-12-29）","anchor":"rm9-749"},
     {"id":"RM9.750","title":"命令写回文件：看不懂的字节不许悄悄换掉","status":"done","depends":"依赖无","rulings":[],"topic":"找错第 21 至 33 轮的修复卡（2026-12-29）","anchor":"rm9-750"},
     {"id":"RM9.751","title":"两稿对照：没动的说动了，动了的没说","status":"done","depends":"依赖无","rulings":[],"topic":"找错第 21 至 33 轮的修复卡（2026-12-29）","anchor":"rm9-751"},
     {"id":"RM9.752","title":"建议的大门开进了别的房间","status":"done","depends":"依赖无","rulings":[],"topic":"找错第 21 至 33 轮的修复卡（2026-12-29）","anchor":"rm9-752"},
