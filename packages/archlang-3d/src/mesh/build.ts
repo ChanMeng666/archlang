@@ -3638,7 +3638,8 @@ function levelNodes(
           kind: "furniture",
           id: f.id,
           field: "mount_mm",
-          value: (low - floorTop) / MM,
+          // Like the fixed mounts, measure from the local finish, including a room lift or garden grade.
+          value: (low - (floorTop + down)) / MM,
           provenance: "default",
           rule: "furniture-mount-from-top",
         });

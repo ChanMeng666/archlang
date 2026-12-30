@@ -172,3 +172,23 @@ it("stands furniture on its room's finish, including successive overlap lifts", 
     expect(ledger.filter((a) => a.rule === "furniture-on-ground")).toEqual([]);
   }
 });
+
+it("records the TV and mirror undersides from the finish at local grade", () => {
+  for (const ground of [-600, 0]) {
+    const { shells, ledger } = built(`plan "Garden wall" {
+      site { ground ${ground} }
+      room id=r at (0,0) size 6000x4000
+      wall id=b exterior thickness 150 { (0,6000) (6000,6000) }
+      furniture id=t tv against wall b side left size 1200x100
+      furniture id=m mirror against wall b offset 4500 side left size 600x50
+    }`);
+    // The TV hangs by its top at 1700 and its 16:9 screen is 675 high.
+    for (const [id, field, underside] of [
+      ["t", "mount_mm", 1025],
+      ["m", "mount_mm(mirror)", 1100],
+    ] as const) {
+      expect(heights(shells("furniture", id))[0]).toBe(ground + 5 + underside);
+      expect(ledger.filter((a) => a.field === field).map((a) => a.value)).toEqual([underside]);
+    }
+  }
+});
