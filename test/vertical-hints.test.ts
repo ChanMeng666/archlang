@@ -92,3 +92,14 @@ it("asks for the same elevator without adding a direction", () => {
   expect(warning?.hints?.[0]).toContain("footprint");
   clean(source.replace("{ }", `{ ${car} }`));
 });
+
+it.each(["up", "down"])("flags opposite ends on a one-way %s escalator", (dir) => {
+  const source = `plan "Machine" {
+    component run() { escalator id=e at (0,0) size 1000x4200 dir ${dir} }
+    level -4 { place run() as a at (1000,1000) }
+    level 6 { place run() as a at (1000,5200) mirror y }
+  }`;
+  expect(lint(source).map((w) => [w.level, w.code])).toEqual([[6, "W_SHAFT_FOOTPRINT_MISMATCH"]]);
+  clean(source.replace("at (1000,5200) mirror y", "at (1000,1000)"));
+  clean(source.replace("at (1000,5200) mirror y", "at (2000,1000) mirror x"));
+});
