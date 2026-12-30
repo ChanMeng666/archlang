@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.85.0] - 2026-12-30
+
 ### Added
 
 - Place a door, window or cased opening by the gap to its nearest edge (#2613).

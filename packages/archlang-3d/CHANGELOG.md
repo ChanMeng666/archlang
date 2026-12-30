@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.20.3] - 2026-12-30
+
 ### Fixed
 
 - A two-point wall with `close` now counts once when choosing the height of
