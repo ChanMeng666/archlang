@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { TextEdit } from "vscode-languageserver-protocol";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { createHandlers } from "../../editors/vscode/src/handlers.js";
-import { archCompletion, archCompletionSource, KIND_TO_CM } from "../src/arch-completion.js";
+import { archCompletion, archCompletionSource, KIND_TO_CM, ROOM_SIDES } from "../src/arch-completion.js";
 
 const DOC = `plan "X" {\n  units mm\n  let width = 4000\n  room at (0,0) size 4000x3000 label "R"\n  ro\n}`;
 const AFTER_RO = DOC.indexOf("\n  ro\n") + 5; // caret just past the "ro" prefix
@@ -260,6 +260,11 @@ describe("archCompletionSource", () => {
       );
     },
   );
+
+  it("derives exactly the core room edges from the outer axis alignments", () => {
+    // The axes are listed vertically first, the core edges horizontally first.
+    expect([...ROOM_SIDES].sort()).toEqual([...ROOM_EDGES].sort());
+  });
 
   it("keeps only real sides of an upper-storey room and rechecks the popup after a dot", () => {
     const plan = (ref: string) => `plan "P" {
