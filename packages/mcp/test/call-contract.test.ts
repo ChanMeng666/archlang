@@ -1,11 +1,14 @@
 /** CLI and MCP calls with the arguments and replies their clients see. */
 import { runArch } from "../../../test/helpers/cli.js";
-import { expect, it } from "vitest";
+import { afterAll, expect, it } from "vitest";
 import { sha256Hex } from "../src/tools.js";
 import { call, connect } from "./helpers.js";
 
+// These read-only calls share one session, as they do in a host.
+const client = await connect();
+afterAll(() => client.close());
+
 it("fails a requested connection back to the same room, even by another name", async () => {
-  const client = await connect();
   const source = `plan "P" {
     wall id=w exterior thickness 200 { (0,0) (3000,0) (3000,3000) (0,3000) close }
     room id=a at (0,0) size 3000x3000
@@ -28,7 +31,6 @@ it("fails a requested connection back to the same room, even by another name", a
 const room = 'plan "P" { room id=a at (0,0) size 3000x3000 }';
 
 it("counts fixture schedule rows omitted by room, including unassigned fixtures", async () => {
-  const client = await connect();
   for (const placement of ["at (500,500)", "in b centered"]) {
     const source = `plan "P" {
       room id=a at (0,0) size 3000x3000
@@ -47,7 +49,6 @@ it("counts fixture schedule rows omitted by room, including unassigned fixtures"
 });
 
 it("keeps comment and fixture completion context past the last UTF-16 offset", async () => {
-  const client = await connect();
   for (const source of ["#x", room + " # 庭🌲", 'plan "P" { furniture b']) {
     const items = async (at: number) => (await call(client, "complete", { source, at })).items;
     const end = await items(source.length);
@@ -59,7 +60,6 @@ it("keeps comment and fixture completion context past the last UTF-16 offset", a
 });
 
 it("refuses accessibility metadata on text and PNG and accepts it on SVG", async () => {
-  const client = await connect();
   const args = { source: room, accessible: true };
   for (const format of ["txt", "png"]) {
     expect(await call(client, "compile", { ...args, format })).toMatchObject({
@@ -75,7 +75,6 @@ it("refuses accessibility metadata on text and PNG and accepts it on SVG", async
 });
 
 it("advertises spelling hints only for close reference topics", async () => {
-  const client = await connect();
   const tool = (await client.listTools()).tools.find((t) => t.name === "reference");
   expect(tool?.description).toContain("when close");
   for (const [topic, expected] of [
@@ -87,7 +86,6 @@ it("advertises spelling hints only for close reference topics", async () => {
 });
 
 it("distinguishes formatter and link input limits from source failures", async () => {
-  const client = await connect();
   const { tools } = await client.listTools();
   for (const [name, cap] of [
     ["fmt", 4],
@@ -110,7 +108,6 @@ it("distinguishes formatter and link input limits from source failures", async (
 });
 
 it("limits the promise of pages to SVG, text and Plan JSON", async () => {
-  const client = await connect();
   const tool = (await client.listTools()).tools.find((t) => t.name === "compile");
   expect(tool?.description).toContain("SVG, TXT and JSON");
   expect(tool?.description).toContain("one image");
@@ -124,7 +121,6 @@ const hasRenderer = await import("@resvg/resvg-js").then(
 );
 
 it.runIf(hasRenderer)("tags PNG glyph warnings with the rendered storey", async () => {
-  const client = await connect();
   const source = `plan "P" {
     level 0 { room id=a at (0,0) size 3000x3000 }
     level 1 { room id=b at (0,0) size 3000x3000 label "B🌲" }
@@ -159,7 +155,6 @@ it("rejects empty room and field lists on the CLI after trimming and splitting",
 });
 
 it("refuses misspelled safeguards before editing or validating", async () => {
-  const client = await connect();
   const args = { source: room, expected_hash: await sha256Hex(room), room: "a", old: "3000", set: "size.w=3200" };
   const typo = await call(client, "edit", { ...args, locks: ["a"] });
   expect(typo).toMatchObject({ ok: false, error_kind: "arguments", error: expect.stringContaining("`lock`") });
@@ -174,7 +169,6 @@ it("refuses misspelled safeguards before editing or validating", async () => {
 });
 
 it("checks names on all listed tools, even in place of a required field", async () => {
-  const client = await connect();
   const { tools } = await client.listTools();
   expect(tools).toHaveLength(18);
   for (const { name, inputSchema } of tools) {
@@ -190,7 +184,6 @@ it("checks names on all listed tools, even in place of a required field", async 
 });
 
 it("bounds ignored names and still checks later keys without returning their values", async () => {
-  const client = await connect();
   const extra = Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`external_${i}`, "not for output"]));
   const args = { source: room, ["庭".repeat(60000)]: "not for output", ...extra };
   const out = await call(client, "validate", args);
