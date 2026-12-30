@@ -674,6 +674,23 @@ test.describe("the ADR index's sidebar item", () => {
   }
 });
 
+test("Tab enters the short privacy sidebar before On this page", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/privacy", { waitUntil: "domcontentloaded" });
+  await hydrated(page);
+  const sidebar = page.locator(".VPSidebar");
+  const menu = page.locator('button[aria-controls="VPSidebarNav"]');
+  await menu.press("Enter");
+  await expect(menu).toHaveAttribute("aria-expanded", "true");
+  expect(await sidebar.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+  await expect(page.locator("#VPSidebarNav")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(sidebar.locator('[role="button"]').first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+});
+
 test("the Guide sidebar stays visible as it slides closed", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
