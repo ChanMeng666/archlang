@@ -172,11 +172,7 @@ const prepare = (req: CompileRequest, onLateSite?: () => void): Promise<unknown>
   const waits = waitsFor(req);
   const describeLeft = describeDoor.left(req.describeWaitMs ?? DESCRIBE_WAIT_MS);
   return Promise.all([
-    waits.openings
-      ? soon(loadOpenings(req.openingUrl!).then(() => true)).then((ready) => {
-          if (!ready) throw OPENING_FAILED;
-        })
-      : undefined,
+    waits.openings ? loadOpenings(req.openingUrl!) : undefined,
     waits.lint ? loadLint(req.lintUrl) : undefined,
     waits.describe ? soon(loadDescribe(req.describeUrl), describeLeft) : undefined,
     waits.siteKeeps ? waitForReader(loadSiteKeeps(req.siteKeepsUrl), req.siteKeepsWaitMs, onLateSite) : undefined,

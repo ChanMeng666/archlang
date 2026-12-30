@@ -1,3 +1,5 @@
+import { soon } from "./site-keeps.js";
+
 /** Synchronous calls in the playground build. Only opening-core imports the real
  * entry. Never turn an absent reader into a measurement or a source diagnostic. */
 type Reader = typeof import("archlang/opening-measure");
@@ -22,6 +24,6 @@ export const jambText: Reader["jambText"] = (...args) => required().jambText(...
 /** Both workers use the page's URL. A literal dynamic import would run Vite's DOM preload helper. */
 export async function loadOpenings(url: string): Promise<void> {
   if (new URL(url).origin !== new URL(import.meta.url).origin) throw new Error("Unexpected opening reader origin");
-  await import(/* @vite-ignore */ url);
+  if (!(await soon(import(/* @vite-ignore */ url)))) throw OPENING_FAILED;
   required();
 }

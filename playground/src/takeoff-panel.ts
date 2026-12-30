@@ -157,7 +157,8 @@ export function mountTakeoff(el: HTMLElement, deps: TakeoffDeps): TakeoffPanel {
   let csv: { text: string; name: string } | null = null;
 
   const update = (source: string, level: number | null): void => {
-    const job = (last = { source, level });
+    const job = { source, level };
+    last = job;
     const pending = preparePlan(source);
     if (pending) {
       csv = null;

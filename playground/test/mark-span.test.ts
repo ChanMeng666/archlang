@@ -618,6 +618,8 @@ describe("wall statements on the drawing (RM9.692)", () => {
     mark.pick(hit);
     await vi.advanceTimersByTimeAsync(0);
     expect(requests).toHaveLength(2);
+    expect(workers).toHaveLength(1);
+    expect(workers[0].terminate).not.toHaveBeenCalled();
     reply();
     await vi.advanceTimersByTimeAsync(0);
     expect(reveal).toHaveBeenCalledWith(span);

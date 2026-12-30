@@ -169,7 +169,6 @@ export type WallReply = "ready" | "failed" | { lines: WallPath[] } | { bodies: s
 // Load the worker by the lazy module's own URL, as the compile worker does.
 // Both share the built compiler chunks. Neither path here needs the lint rules.
 export const WALL_WORKER_URL = import.meta.url;
-export { openingUrl };
 if (typeof document === "undefined" && typeof self !== "undefined") {
   const send = (reply: WallReply) => self.postMessage(reply);
   self.onmessage = async (event: MessageEvent<WallRequest>) => {

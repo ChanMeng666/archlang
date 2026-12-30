@@ -129,6 +129,7 @@ test.describe("opening measurements", () => {
     await page.goto(`/${await shareHash(TAPE)}`);
     await expect(page.locator("#statusText")).toContainText("Opening measurements did not load", { timeout: 12000 });
     release();
+    await expect(windowShape(page)).toHaveCount(1);
     await expect(page.locator(".pz-stage svg")).toContainText("Kitchen");
     await expect(windowShape(page)).toHaveAttribute("points", /^2100,/);
     await expect(page.locator("html")).toHaveAttribute("data-compiler", "worker");

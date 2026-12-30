@@ -7,6 +7,7 @@
 import type { PlanHit } from "./interact.js";
 import { libFilesNow } from "./libs.js";
 import { sameSource } from "./mark-span.js";
+import { openingsReady } from "./site-keeps-page.js";
 import { wallAt, wallOverlay } from "./wall-overlay.js";
 import type { WallPath, WallReply, WallRequest } from "./wall-paths.js";
 
@@ -66,9 +67,8 @@ export { sameSource };
 
 export function createMarks(
   { drawnSrc, currentSource, hasImports, localSpans, wallPage }: MarkCtx,
-  loadWallPaths: () => Promise<
-    Pick<typeof import("./wall-paths.js"), "WALL_WORKER_URL" | "resolveLines"> & { openingUrl?: string }
-  > = () => import("./wall-paths.js"),
+  loadWallPaths: () => Promise<Pick<typeof import("./wall-paths.js"), "WALL_WORKER_URL" | "resolveLines">> = () =>
+    import("./wall-paths.js"),
 ): Marks {
   // The pan/zoom stage that holds the drawing, and its viewport (index.html).
   const stage = document.querySelector<HTMLElement>(".pz-stage")!;
@@ -113,7 +113,10 @@ export function createMarks(
     let lines: WallPath[] | undefined;
     let started = worker !== undefined;
     try {
-      const { WALL_WORKER_URL, resolveLines, openingUrl } = await Promise.race([loadWallPaths(), deadline]);
+      const [{ WALL_WORKER_URL, resolveLines }, openingUrl] = await Promise.race([
+        Promise.all([loadWallPaths(), openingsReady(job.source, job.files)]),
+        deadline,
+      ]);
       if (next !== page) return;
       onPage = () => resolveLines(job);
       const reply = new Promise<string[]>((accept, reject) => {
@@ -125,7 +128,7 @@ export function createMarks(
           if (data === "ready") return;
           if (data === "failed") {
             next.retryOnClick = true;
-            return reject();
+            return accept([]);
           }
           if ("lines" in data) {
             lines = data.lines;
