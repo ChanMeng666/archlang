@@ -33,6 +33,7 @@
  * {@link roomScheduleFromAreas}, which `describe()` also reads: the rows stay the plan's facts.
  */
 
+import { pointAt } from "./algebra/coordinates.js";
 import { chargeSteps, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./expr.js";
 import {
   inZone,
@@ -1629,13 +1630,13 @@ type ColumnTable = TableBox & { cols: TableColumn[] };
 
 /** A rule across the table at `y`. */
 const across = ({ x0, w }: TableBox, d: Drawer, y: number, hairline = false): void =>
-  d.rule({ x: x0, y }, { x: x0 + w, y }, hairline);
+  d.rule(pointAt(x0, y), pointAt(x0 + w, y), hairline);
 
 /** A table begun: its frame, its caption merged across the first row, and the rule under it. */
 function opened(t: TableBox, d: Drawer): Drawer {
   const { x0, y0, w, h, rowH, fs, pad } = t;
   d.frame(x0, y0, w, h);
-  d.text({ x: x0 + pad, y: y0 + rowH * 0.5 }, t.caption, fs, "start", { weight: BOLD });
+  d.text(pointAt(x0 + pad, y0 + rowH * 0.5), t.caption, fs, "start", { weight: BOLD });
   across(t, d, y0 + rowH);
   return d;
 }
@@ -1646,9 +1647,9 @@ function headingNodes(t: ColumnTable, d: Drawer, end?: (i: number) => number): v
   const { x0, y0, rowH } = t;
   let x = x0;
   t.cols.forEach((c, i) => {
-    const at = { x: anchorX(x, c.w, t.pad, c.align), y: y0 + rowH * 1.5 };
+    const at = pointAt(anchorX(x, c.w, t.pad, c.align), y0 + rowH * 1.5);
     d.text(at, c.heading, t.fs * 0.8, c.align, { weight: BOLD, muted: true });
-    if (end && i > 0) d.rule({ x, y: y0 + rowH }, { x, y: end(i) }, true);
+    if (end && i > 0) d.rule(pointAt(x, y0 + rowH), pointAt(x, end(i)), true);
     x += c.w;
   });
   across(t, d, y0 + rowH * 2);
@@ -1658,7 +1659,7 @@ function headingNodes(t: ColumnTable, d: Drawer, end?: (i: number) => number): v
 function cellNodes(t: ColumnTable, d: Drawer, y: number, cells: readonly string[]): void {
   let x = t.x0;
   t.cols.forEach((c, i) => {
-    d.text({ x: anchorX(x, c.w, t.pad, c.align), y }, cells[i]!, t.fs, c.align);
+    d.text(pointAt(anchorX(x, c.w, t.pad, c.align), y), cells[i]!, t.fs, c.align);
     x += c.w;
   });
 }
@@ -1684,7 +1685,7 @@ function totalNodes(
   values: readonly (number | undefined)[],
   opts: { weight: number; muted?: boolean } = { weight: BOLD },
 ): void {
-  d.text({ x: t.x0 + t.pad, y }, text.word(key), t.fs, "start", opts);
+  d.text(pointAt(t.x0 + t.pad, y), text.word(key), t.fs, "start", opts);
   values.forEach((m2, k) => {
     const col = t.cols[AREA_COL + k]!;
     const x = anchorX(colLeft(t, AREA_COL + k), col.w, t.pad, col.align);
@@ -1759,7 +1760,7 @@ function groupedScheduleNodes(
   for (const g of t.groups) {
     if (row > 2) across(t, d, rowTop(row));
     const heading = g.path === undefined ? text.word("no_zone") : g.name;
-    d.text({ x: x0 + pad, y: rowMid(row) }, heading, fs, "start", { weight: BOLD, muted: true });
+    d.text(pointAt(x0 + pad, rowMid(row)), heading, fs, "start", { weight: BOLD, muted: true });
     row++;
 
     const dataTop = rowTop(row);
@@ -1776,7 +1777,7 @@ function groupedScheduleNodes(
     const dataBottom = rowTop(row);
     let vx = x0;
     t.cols.forEach((c, i) => {
-      if (i > 0) d.rule({ x: vx, y: dataTop }, { x: vx, y: dataBottom }, true);
+      if (i > 0) d.rule(pointAt(vx, dataTop), pointAt(vx, dataBottom), true);
       vx += c.w;
     });
 
@@ -1857,7 +1858,7 @@ function legendNodes(
       // A GROUND pattern's tile is bigger than the swatch, so the swatch re-frames it to show
       // the pattern's own marks (`groundSwatchFrame`); a wall material keeps the drawing's
       // anchoring, byte for byte.
-      const frame = groundSwatchFrame(hp, sizes.hatchGap, { x: box.x + box.w / 2, y: box.y + box.h / 2 });
+      const frame = groundSwatchFrame(hp, sizes.hatchGap, pointAt(box.x + box.w / 2, box.y + box.h / 2));
       // Under the pattern, the colour its element is drawn on (`tintUnderPattern`): the swatch's
       // frame takes it as its fill and is drawn first, so the swatch stays one loop in a DXF.
       const tint = tintUnderPattern(hp.material, themes);
@@ -1889,7 +1890,7 @@ function legendNodes(
           material: BOARDS_MATERIAL,
           scale: 1,
           angle: f.angle,
-          origin: { x: box.x + box.w / 2 - z * f.origin.x, y: box.y + box.h / 2 - z * f.origin.y },
+          origin: pointAt(box.x + box.w / 2 - z * f.origin.x, box.y + box.h / 2 - z * f.origin.y),
           ...(z !== 1 ? { zoom: z } : {}),
           boards: f,
         },
@@ -1912,7 +1913,7 @@ function legendNodes(
       // (`swatchArrow`). On the annotation layer, like the table.
       const y = box.y + box.h / 2;
       const arrow = swatchArrow(sizes, box.w, box.h);
-      pushAll(out, routeSegmentNodes(e.routeKind, { x: box.x, y }, { x: box.x + box.w, y }, theme, sizes, arrow));
+      pushAll(out, routeSegmentNodes(e.routeKind, pointAt(box.x, y), pointAt(box.x + box.w, y), theme, sizes, arrow));
     } else if (e.kind === "roof_window") {
       // The footprint the plan draws (`roof-window.ts`): a thin dashed rectangle in the roof's ink,
       // set in from the swatch's edges.
@@ -1923,10 +1924,10 @@ function legendNodes(
         prim: {
           t: "polygon",
           pts: [
-            { x: box.x + ix, y: box.y + iy },
-            { x: box.x + box.w - ix, y: box.y + iy },
-            { x: box.x + box.w - ix, y: box.y + box.h - iy },
-            { x: box.x + ix, y: box.y + box.h - iy },
+            pointAt(box.x + ix, box.y + iy),
+            pointAt(box.x + box.w - ix, box.y + iy),
+            pointAt(box.x + box.w - ix, box.y + box.h - iy),
+            pointAt(box.x + ix, box.y + box.h - iy),
           ],
         },
         lineType: "dashed",
@@ -1957,10 +1958,10 @@ function legendNodes(
         prim: {
           t: "polygon",
           pts: [
-            { x: box.x, y: mid - half },
-            { x: box.x + box.w, y: mid - half },
-            { x: box.x + box.w, y: mid + half },
-            { x: box.x, y: mid + half },
+            pointAt(box.x, mid - half),
+            pointAt(box.x + box.w, mid - half),
+            pointAt(box.x + box.w, mid + half),
+            pointAt(box.x, mid + half),
           ],
         },
         paint: { fill: e.pen ?? theme.wallStroke },
@@ -1978,7 +1979,7 @@ function legendNodes(
       // The colour alone: the pattern over it on the plan has a row of its own.
       d.frame(box.x, box.y, box.w, box.h, e.fill);
     }
-    d.text({ x: x0 + swatchW + pad, y: top + rowH * 0.5 }, e.name, fs, "start");
+    d.text(pointAt(x0 + swatchW + pad, top + rowH * 0.5), e.name, fs, "start");
   });
 }
 
@@ -2019,13 +2020,13 @@ function blockTableNodes(
   let cx = x0;
   for (const c of t.cols) {
     lefts.push(cx);
-    d.text({ x: anchorX(cx, c.w, pad, c.align), y: rowMid(1) }, c.heading, fs * 0.8, c.align, {
+    d.text(pointAt(anchorX(cx, c.w, pad, c.align), rowMid(1)), c.heading, fs * 0.8, c.align, {
       weight: BOLD,
       muted: true,
     });
     cx += c.w;
   }
-  for (let i = 1; i < lefts.length; i++) d.rule({ x: lefts[i]!, y: rowTop(1) }, { x: lefts[i]!, y: rowTop(2) }, true);
+  for (let i = 1; i < lefts.length; i++) d.rule(pointAt(lefts[i]!, rowTop(1)), pointAt(lefts[i]!, rowTop(2)), true);
   across(t, d, rowTop(2));
 
   const areaCol = t.cols.length - 1;
@@ -2035,7 +2036,7 @@ function blockTableNodes(
   t.blocks.forEach((b, bi) => {
     if (bi > 0) across(t, d, rowTop(row));
     if (b.heading !== undefined) {
-      d.text({ x: x0 + pad, y: rowMid(row) }, b.heading, fs, "start", { weight: BOLD, muted: true });
+      d.text(pointAt(x0 + pad, rowMid(row)), b.heading, fs, "start", { weight: BOLD, muted: true });
       row++;
     }
     const dataTop = rowTop(row);
@@ -2046,14 +2047,14 @@ function blockTableNodes(
     });
     const dataBottom = rowTop(row);
     if (b.cells.length > 0) {
-      for (let i = 1; i < areaCol; i++) d.rule({ x: lefts[i]!, y: dataTop }, { x: lefts[i]!, y: dataBottom }, true);
+      for (let i = 1; i < areaCol; i++) d.rule(pointAt(lefts[i]!, dataTop), pointAt(lefts[i]!, dataBottom), true);
       const areaBottom = b.subtotal !== undefined ? rowTop(row + 1) : dataBottom;
-      d.rule({ x: lefts[areaCol]!, y: dataTop }, { x: lefts[areaCol]!, y: areaBottom }, true);
+      d.rule(pointAt(lefts[areaCol]!, dataTop), pointAt(lefts[areaCol]!, areaBottom), true);
     }
     if (b.subtotal !== undefined) {
       across(t, d, dataBottom, true);
-      d.text({ x: x0 + pad, y: rowMid(row) }, text.word("subtotal"), fs, "start", { weight: BOLD, muted: true });
-      d.text({ x: areaX, y: rowMid(row) }, b.subtotal, fs, area.align, { weight: BOLD, muted: true });
+      d.text(pointAt(x0 + pad, rowMid(row)), text.word("subtotal"), fs, "start", { weight: BOLD, muted: true });
+      d.text(pointAt(areaX, rowMid(row)), b.subtotal, fs, area.align, { weight: BOLD, muted: true });
       row++;
     }
   });
@@ -2061,9 +2062,9 @@ function blockTableNodes(
   // TOTAL closes the table: the label over NAME and KIND, the sum under AREA.
   const totalTop = y0 + h - rowH;
   across(t, d, totalTop);
-  d.rule({ x: lefts[areaCol]!, y: totalTop }, { x: lefts[areaCol]!, y: y0 + h }, true);
-  d.text({ x: x0 + pad, y: totalTop + rowH / 2 }, text.word("total"), fs, "start", { weight: BOLD });
-  d.text({ x: areaX, y: totalTop + rowH / 2 }, t.total, fs, area.align, { weight: BOLD });
+  d.rule(pointAt(lefts[areaCol]!, totalTop), pointAt(lefts[areaCol]!, y0 + h), true);
+  d.text(pointAt(x0 + pad, totalTop + rowH / 2), text.word("total"), fs, "start", { weight: BOLD });
+  d.text(pointAt(areaX, totalTop + rowH / 2), t.total, fs, area.align, { weight: BOLD });
 }
 
 /** The NOTES table's primitives: frame, caption, a rule, then each line's number and text.
@@ -2073,8 +2074,8 @@ function notesNodes(t: NotesTableBox, theme: Theme, sizes: RenderSizes, out: Sce
   const { x0, y0, rowH, fs, pad, noW } = t;
   t.lines.forEach((l, i) => {
     const y = y0 + rowH * (1.5 + i);
-    if (l.no !== "") d.text({ x: x0 + noW - pad, y }, l.no, fs, "end");
-    d.text({ x: x0 + noW, y }, l.text, fs, "start");
+    if (l.no !== "") d.text(pointAt(x0 + noW - pad, y), l.no, fs, "end");
+    d.text(pointAt(x0 + noW, y), l.text, fs, "start");
   });
 }
 

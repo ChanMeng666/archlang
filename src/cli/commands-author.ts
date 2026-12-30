@@ -32,7 +32,6 @@ import { parse } from "../parser.js";
 // `fmt` needs to know when the formatter refused a source (AF6); `format()` on the public
 // surface returns the text alone, so the CLI reaches for the checked form directly.
 import { formatChecked } from "../format.js";
-import { sourceReprint } from "../diagnostics.js";
 import { repairErrors } from "../repair-check.js";
 // The W7 `while`→`for` fix is proved OUTSIDE `compile()` (see `src/while-fix.ts`'s
 // header): only `arch fix` and the MCP `fix` tool call it.
@@ -182,41 +181,41 @@ export function cmdFmt(args: Args, io: CliIo): number {
 export function cmdRepair(args: Args, io: CliIo): number {
   return withGuardedSource(io, args, "repair", (read, input) => {
     const { source } = read;
-    const r = repair(source);
-    if (args.json) {
-      emitJson(io, {
-        ok: true,
-        changed: r.changed,
-        changes: r.changes,
-        unresolved: r.unresolved,
-        source: r.source,
-        source_hash: read.hash,
-        output_hash: sha256Hex(r.source),
-      });
-      return EXIT.OK;
-    }
-    const target = args.o;
-    // Compile in the output file's import context: relocating even an unchanged
-    // plan can break a relative import. JSON above is a report and writes no plan.
-    const fileOutput = target && target !== "-";
-    if (fileOutput && r.changed) {
-      const text = sourceReprint(source, r.source);
-      if (text === undefined) {
-        if (!args.quiet) io.stderr.write("Repair would turn a literal CR into a line break. Nothing was written.\n");
-        return EXIT.USER;
-      }
-      r.source = text;
-    }
     const inputDir = baseDirOf(io, input);
+    const inputWorld = makeNodeWorld(inputDir);
+    const r = repair(source, inputWorld);
+    const target = args.o;
+    const fileOutput = target && target !== "-";
+    // Repair already spliced the input bytes, including literal CRs and local line endings.
+    const text = r.source;
+    // A changed preview must pass the same check as an in-place write. An unchanged
+    // JSON report still explains an unparseable input. Relocation can break imports.
     const outputDir = fileOutput ? baseDirOf(io, target) : inputDir;
     const relocated = inputDir.dir !== outputDir.dir;
     const moved = relocated || inputDir.entry !== outputDir.entry;
-    const world = makeNodeWorld(outputDir);
-    const errors = compile(r.source, { world, noCache: true }).diagnostics.filter((d) => d.severity === "error");
+    const world = moved ? makeNodeWorld(outputDir) : inputWorld;
+    const errors =
+      args.json && !r.changed
+        ? []
+        : compile(text, { world, noCache: true }).diagnostics.filter((d) => d.severity === "error");
+    if (args.json) {
+      const error = errors[0];
+      const output = error ? source : text;
+      emitJson(io, {
+        ok: !error,
+        changed: !error && r.changed,
+        changes: error ? [] : r.changes,
+        unresolved: error ? [{ id: "plan", reason: `${error.code} — ${error.message}` }] : r.unresolved,
+        source: output,
+        source_hash: read.hash,
+        output_hash: sha256Hex(output),
+      });
+      return error ? EXIT.USER : EXIT.OK;
+    }
     if (errors.length) {
       if (!fileOutput) io.stdout.write(source);
       if (!args.quiet) {
-        const inputErrors = !r.changed && !moved ? errors : repairErrors(source, makeNodeWorld(inputDir)).errors;
+        const inputErrors = !r.changed && !moved ? errors : repairErrors(source, inputWorld).errors;
         const inputError = inputErrors[0];
         if (inputError) {
           io.stderr.write(`  the input does not compile: ${inputError.code} — ${inputError.message}\n`);
@@ -226,18 +225,18 @@ export function cmdRepair(args: Args, io: CliIo): number {
             relocated || !r.changed ? "writing at the destination" : `moving ${r.changes.map((c) => c.id).join(", ")}`;
           io.stderr.write(`  ${step} would produce ${errors[0]!.code} — ${errors[0]!.message}\n`);
         }
-        emitDiagnosticsHuman(io, r.source, errors, args.quiet);
+        emitDiagnosticsHuman(io, text, errors, args.quiet);
         for (const u of r.unresolved) io.stderr.write(`  ⚠ ${u.id}: ${u.reason}\n`);
       }
       return EXIT.USER;
     }
     if (fileOutput) {
-      const w = writeBack({ io, args, read, target, bytes: r.source });
+      const w = writeBack({ io, args, read, target, bytes: text });
       if ("code" in w) return w.code;
       if (!args.quiet)
         io.stderr.write(`✓ ${input} → ${target} (${r.changes.length} change${r.changes.length === 1 ? "" : "s"})\n`);
     } else {
-      io.stdout.write(r.source);
+      io.stdout.write(text);
     }
     if (!args.quiet) {
       for (const c of r.changes) {
@@ -304,7 +303,10 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     const compiled = compile(src, { noCache: true, world });
     compiledErrors = compiled.diagnostics.filter((d) => d.severity === "error").length;
     const linted = lint(src, { world });
-    const ds = [...compiled.diagnostics, ...linted.filter((d) => d.code !== "W_DOOR_OFF_WALL")];
+    const ds = [
+      ...compiled.diagnostics,
+      ...linted.filter((d) => !/^W_(DOOR|WINDOW|OPENING)_OFF_WALL$/.test(d.code ?? "")),
+    ];
     // `fix` (here and in the MCP tool) proves a `while`→`for` rewrite, never `compile()` itself (see
     // `src/while-fix.ts`'s header), so this is where a `W_WHILE_DEPRECATED`
     // diagnostic gains a `fixes` array, matched back onto it by span. `compiled`/`linted`
@@ -830,13 +832,14 @@ export function cmdSuggest(args: Args, io: CliIo): number {
       // Advisory, as before. A caller distinguishes a refusal from an empty answer by ok.
       return EXIT.OK;
     }
-    const suggestions = suggestResolved(source, resolved);
+    const { suggestions, incomplete } = suggestResolved(source, resolved);
     if (args.json) {
-      emitJson(io, { ok: true, suggestions });
+      emitJson(io, { ok: true, suggestions, incomplete });
       return EXIT.OK;
     }
+    if (incomplete) io.stderr.write("suggest: search incomplete because the step budget was exhausted.\n");
     if (suggestions.length === 0) {
-      if (!args.quiet) io.stdout.write("no topology suggestions\n");
+      if (!args.quiet && !incomplete) io.stdout.write("no topology suggestions\n");
       return EXIT.OK;
     }
     const lines: string[] = [];

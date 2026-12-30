@@ -18,7 +18,8 @@
  */
 
 import { describe as suite, expect, it } from "vitest";
-import { describe, planToJson, type SceneSummary, type WallFact } from "../src/index.js";
+import { haus, inside, survey } from "./helpers/wall-survey.js";
+import { describe, impact, planJsonToArch, planToJson, type SceneSummary, type WallFact } from "../src/index.js";
 import { resolvePlan } from "../src/resolve-full.js";
 import { wallCentrelineLength } from "../src/analyze/quantities.js";
 import { drawnView, type ResolvedPlan, type RWall, type RWallsFromRooms } from "../src/ir.js";
@@ -45,6 +46,47 @@ function storeys(src: string): Array<{ facts: Storey; ir: ResolvedPlan }> {
 }
 
 const xy = (pts: readonly { x: number; y: number }[]): string => pts.map((p) => `${p.x},${p.y}`).join(" ");
+
+it("matches the seven-wall survey and its explicit rooms against independent axes", () => {
+  const tape = haus(survey(true) + inside(true));
+  const axis = haus(survey(false) + inside(false));
+  expect(wallsOf(tape)).toEqual(wallsOf(axis));
+  expect(describe(tape).rooms).toEqual(describe(axis).rooms);
+});
+
+it("keeps four authored hosts, measures from the resolved start and imports ordinary axes", () => {
+  const src = haus(
+    survey(true) + "\nwindow on w_aussenflur at 50% width 700\ndoor on w_aussenterasse at 2000 width 800",
+  );
+  const walls = wallsOf(src);
+  expect(walls).toHaveLength(4);
+  expect(walls.every((w) => w.source === "authored")).toBe(true);
+  expect(walls.map((w) => w.points)).toEqual([
+    [
+      { x: 360, y: 360 },
+      { x: 7190, y: 360 },
+    ],
+    [
+      { x: 7190, y: 360 },
+      { x: 7190, y: 7640 },
+    ],
+    [
+      { x: 360, y: 7640 },
+      { x: 7190, y: 7640 },
+    ],
+    [
+      { x: 360, y: 360 },
+      { x: 360, y: 7640 },
+    ],
+  ]);
+  const again = planJsonToArch(planToJson(src).json!).source!;
+  expect(again).not.toContain("face ");
+  expect(again).toContain("at (3775,360)");
+  expect(again).toContain("at (360,2360)");
+  expect(wallsOf(again)).toEqual(walls);
+  const lock = impact(src, src.replace("660", "620"), { lock: ["w_aussenflur"] }).lock;
+  expect(lock).toMatchObject({ ok: false, violations: [{ id: "w_aussenflur", change: "resized" }] });
+});
 
 suite("describe --facts walls over the examples", () => {
   let derivedSeen = 0;

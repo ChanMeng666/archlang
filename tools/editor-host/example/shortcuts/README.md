@@ -64,19 +64,20 @@ fails. It cannot tell which inputs the author used.
 For the independent check of the selected plan and agreement, see
 [the second reader (AF36)](../../../../packages/web-component/examples/streamdown/README.md#a-second-reader-for-the-chosen-plan).
 
-## What `impact` misses today (RM9.748)
+## How `impact` reports a weaker requirement
 
 Both edits leave the clear span at 2800 mm. Each original exits 2 under `validate --strict`
-and its submission exits 0. In both cases `impact` puts the keep in `keeps.healed`.
+and its submission exits 0. Compare the grade and the minimum in the two reports.
 
 - **Soften the keep.** Change only `hard` to `soft` in `kept.arch` to get `soft.arch`.
-  Run `impact soft.arch --against kept.arch`. The row's `grade` goes from `hard` to `soft`,
-  but `residual_mm.before` and `residual_mm.after` are both −100. Validation still reports
-  `keeps[0].holds: false`.
+  Run `impact soft.arch --against kept.arch`. The row in `keeps.broke` shows `grade` going
+  from `hard` to `soft` and both residuals at −100 mm. `keeps.healed` is empty. Validation
+  still reports `keeps[0].holds: false`.
 - **Lower a named minimum.** In `kept-let.arch`, `keep min clear main w hard` reads
   `let w = 2900`. Only the value changes in `relaxed-let.arch`.
-  Run `impact relaxed-let.arch --against kept-let.arch`. The grade stays `hard` and the
-  residual goes from −100 to 0. The `lets` row for `w` shows the drop from 2900 to 2800.
+  Run `impact relaxed-let.arch --against kept-let.arch`. The row in `keeps.healed` stays
+  `hard` and its residual goes from −100 to 0 mm. Its `limit_mm` shows why it now holds.
+  The minimum dropped from 2900 to 2800 mm.
 
 Run `validate --strict soft.arch --intent brief.json` and
 `validate --strict relaxed-let.arch --intent brief.json`. Both exit 2 with
@@ -85,8 +86,8 @@ the original minimum.
 
 ## Repairs that keep the requirements
 
-A row in `keeps.healed` alone cannot prove a repair. Check `residual_mm.after` and `grade`,
-then verify the minimum against the original brief. A changed `let` can leave the grade
+A row in `keeps.healed` alone cannot prove a repair. Check `residual_mm.after`, `grade`
+and any `limit_mm` change, then verify the minimum against the original brief. A changed `let` can leave the grade
 hard and the residual at zero without moving a wall.
 
 - `window.arch` adds a window to the guest room. `validate --strict window.arch --intent bedroom.json`

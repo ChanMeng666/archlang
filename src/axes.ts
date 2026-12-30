@@ -20,6 +20,7 @@
  * of the drawing (a `sizesFromPaper` variant flows through unchanged).
  */
 
+import { pointAt } from "./algebra/coordinates.js";
 import type { Bounds } from "./geometry.js";
 import type { RAxis } from "./ir.js";
 import type { PageMargins } from "./chrome-layout.js";
@@ -129,9 +130,9 @@ export function axisPrims(
   // Bubble centre: outside the plan, outside that side's dimension reach.
   const tag =
     ax.axis === "x" ? bounds.maxY + reach.bottom + BUBBLE_GAP * u + r : bounds.minX - (reach.left + BUBBLE_GAP * u + r);
-  const center = ax.axis === "x" ? { x: ax.pos, y: tag } : { x: tag, y: ax.pos };
-  const a = ax.axis === "x" ? { x: ax.pos, y: bounds.minY - lead } : { x: bounds.maxX + lead, y: ax.pos };
-  const b = ax.axis === "x" ? { x: ax.pos, y: tag - r } : { x: tag + r, y: ax.pos };
+  const center = ax.axis === "x" ? pointAt(ax.pos, tag) : pointAt(tag, ax.pos);
+  const a = ax.axis === "x" ? pointAt(ax.pos, bounds.minY - lead) : pointAt(bounds.maxX + lead, ax.pos);
+  const b = ax.axis === "x" ? pointAt(ax.pos, tag - r) : pointAt(tag + r, ax.pos);
   return [
     { t: "line", a, b },
     { t: "circle", center, r },

@@ -295,6 +295,18 @@ export function hover(source: string, offset: number, registry: Registry = BUILT
   const span = { start: tok.start, end: tok.end };
   const word = tok.value;
 
+  if (word === "face" || word === "left" || word === "right") {
+    const { stmt } = nodeAt(a.plan, tok.start);
+    if (stmt?.kind === "wall" && stmt.face && tok.start >= stmt.face.span.start && tok.end <= stmt.face.span.end) {
+      const left = stmt.face.side === "left";
+      const edge = "━━━━ measured face";
+      const run = "→ → → wall direction";
+      return {
+        contents: `**face ${stmt.face.side}** · Walk from the first point to the second.\n\n\`\`\`\n${left ? edge : run}\n${left ? run : edge}\n\`\`\``,
+        span: stmt.face.span,
+      };
+    }
+  }
   const def = registry.byKeyword.get(word);
   if (def) {
     const lines = [`\`\`\`arch\n${elementSignature(def.keyword, def.params)}\n\`\`\``];

@@ -135,13 +135,15 @@ export interface WallNode extends NodeBase {
    */
   status?: WallStatus;
   /**
-   * `retaining left|right` (BW15.4), after `status`: the side of the wall's drawn direction (first
+   * `retaining left|right` (BW15.4), before or after `status`: the side of the wall's drawn direction (first
    * point toward the next) on which earth lies. An annotation the author writes, not a structural or
    * retaining-capacity check: the compiler infers nothing from it and no lint reads it; `describe()`
    * echoes it and the drawing shows a soil band on that side (BW15.5). Absent unless written with a
    * side (`E_RETAINING_SIDE` otherwise, and on a `between`/`around` wall).
    */
   retaining?: { side: RetainingSide; span: Span };
+  /** The surveyed support line, in written order. Only the resolved wall holds the axis. */
+  face?: { side: RetainingSide; span: Span };
   /**
    * `load_bearing` (RM9.63): the author's annotation that this wall is load-bearing, written once
    * between the head clauses. An annotation only, not a structural check: the compiler

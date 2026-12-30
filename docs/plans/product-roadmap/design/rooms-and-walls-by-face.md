@@ -158,9 +158,10 @@ kitchen. Keep that projection.
 #### Check the dimension strings
 
 In #2607 the horizontals ended at `7520 − 360 = 7160` while the right wall
-stood at 7190 and ran from 330 to 7670. The bands overlap. But at `x = 7190`
-there is no top run for `outlineLineAt` in `src/facade.ts`. The last span
-is `7520 − 4730 = 2790`. With paired corners it splits into `2130 + 660`.
+stood at 7190 and ran from 330 to 7670. The horizontals reach past its
+inside face at 6860. Since RM9.693, `wallsMeetingFacade` checks across the
+wall's width, so both the original centrelines and the paired faces split
+the last 2790 mm into 2130 mm clear and 660 mm of wall.
 
 Expected `dims auto walls` spans in increasing coordinate order follow from
 `wallsMeetingFacade` and `wallChainTicks`. Each row sums to its outside span.
@@ -833,7 +834,7 @@ Neither requires the other to merge.
 | Card | Files and tests | Invariant |
 | --- | --- | --- |
 | B1. Convert measured runs | New `src/geometry/wall-by-face.ts` and `test/wall-by-face.test.ts`. Solve signed offsets and endpoint pairs. Cover all four written directions, reversal, inside and outside corners, 720/660, a flush 720 to 600 change, 210 on grids 5 and 10, a T, a third end, collapse and range edges. | Pure helper. The same physical face survives all eight rotations and reflections. No compiler path changes. |
-| B2. Accept `face` after B1 | `src/ast.ts`, `src/elements/wall.ts`, `src/ir.ts`, `src/statement-print.ts`, `src/error-catalog/walls.ts`, `src/analyze/depends.ts` and the language files below. Test the explicit-room twin in `test/dims-auto-walls.test.ts` and `test/describe-walls.test.ts`, with doors, windows, locked wall impact and JSON re-import. | For the four exterior walls, SVG, `describe()` and `lint()` must be byte-for-byte identical to the correct centreline version. The old 7160 miss remains reproducible on ordinary walls. |
+| B2. Accept `face` after B1 | `src/ast.ts`, `src/elements/wall.ts`, `src/ir.ts`, `src/statement-print.ts`, `src/error-catalog/walls.ts`, `src/analyze/depends.ts` and the language files below. Test the explicit-room twin in `test/dims-auto-walls.test.ts` and `test/describe-walls.test.ts`, with doors, windows, locked wall impact and JSON re-import. | For the four exterior walls, SVG, `describe()` and `lint()` must be byte-for-byte identical to the correct centreline version. The original walls ending at 7160 give the same top dimension chain as the measured faces, with or without the partitions. |
 | A1. Find and certify a cell | New `src/geometry/room-from-walls.ts` and `test/room-from-walls-geometry.test.ts` using `band.ts`, `free-ends.ts` and `intersect.ts`. Compare exact hand rings and free areas to `wallFaces` as a second reading of the same bands. Include the 60 mm link, stubs, a solid island, duplicated and split runs, a real gap, pinch, nested court and a missing side. | No grid fill, no wall movement, no parser changes. Every accepted ring passes the two-way floor comparison. |
 | A2. Resolve a named point after A1 | Amend `docs/adr/0028-rooms-primary-derived-walls.md` in the A2 implementation PR. Update `src/elements/room.ts`, `src/ast.ts`, `src/ir.ts`, `src/ir/groups.ts`, `src/room-datums.ts`, `src/statement-print.ts`, `src/error-catalog/rooms.ts`, `src/analyze/depends.ts`, `src/edit.ts` and the language files. New `test/room-from-walls.test.ts` and cases in `test/step-budget.test.ts`. Check ordinary walls, the original and corrected polygon, doors, daylight, net, locks, refusals, provenance and final-storey validation. | Old missing-size errors stand. No cycle, phantom room, fabricated edit or lost seed after formatting. |
 | AB. Pin the whole survey after A2 and B2 | A new `test/fixtures/rooms-by-face/` survey and explicit twin, `test/rooms-by-face.test.ts` and a downstream test in `packages/archlang-3d/test/`. Compare points, ring vertices, both area columns, four chains, hosts, access, Plan JSON round trip and 3D floor and wall footprints. | Same physical result as the explicit twin. No inferred bath door, vanished junction warning or automatic 70 mm extension. |
