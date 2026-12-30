@@ -31,9 +31,11 @@ it("explains how to enclose area with three straight corners or two vertices and
   }
 });
 
-it("names a shallow arc by area beside a rectangle with the same bounds", () => {
+const bays = ["(0,0) arc (6000,400) radius 100000 cw", "(0,0) (6000,400) arc (0,0) radius 100000 ccw"];
+
+it.each(bays)("names %s by area beside a rectangle with the same bounds", (path) => {
   const src = `plan "P" {
-    room id=a polygon (0,0) arc (6000,400) radius 100000 cw
+    room id=a polygon ${path}
     room id=b at (0,0) size 6000x400
   }`;
   expect(resolvePlan(src).ir?.elements[0]).toMatchObject({
@@ -62,21 +64,21 @@ it("names the kitchen for a partition outside the bay but inside its bounding bo
   expect(result.diagnostics.find((d) => d.code === "W_KEEP_VIOLATED")?.message).toContain('partition in "Kitchen"');
 });
 
-it("checks a pinned label against the arc and includes the chord and the curved boundary", () => {
+it.each(bays)("checks a pinned label against %s and includes the chord", (bay) => {
   const pin = (path: string, at: string) => codes(`plan "P" { room polygon ${path} label "Bay" at ${at} }`);
-  const bay = "(0,0) arc (6000,400) radius 100000 cw";
   expect(pin(bay, "(3000,9000)")).toEqual(["W_ROOM_LABEL_OUTSIDE"]);
   expect(pin(bay, "(3000,50)")).toEqual(["W_ROOM_LABEL_OUTSIDE"]);
   expect(pin(bay, "(3000,180)")).toEqual([]);
   expect(pin(bay, "(3000,200)")).toEqual([]);
-  // A point exactly on the circle, between two samples of the arc.
-  const half = "(-1000,0) arc (1000,0) radius 1000 cw";
-  expect(pin(half, "(600,-800)")).toEqual([]);
-  expect(pin(half, "(600,-801)")).toEqual(["W_ROOM_LABEL_OUTSIDE"]);
 });
 
-it("reports the unsolvable radius alone even when the arc closes the ring", () => {
-  for (const path of ["(0,0) arc (6000,400) radius 500 cw", "(0,0) (6000,400) arc (0,0) radius 500 ccw"]) {
-    expect(codes(`plan "P" { room polygon ${path} }`)).toEqual(["E_ROOM_ARC_RADIUS"]);
-  }
+it("includes a point on the curved boundary between two samples", () => {
+  const pin = (at: string) =>
+    codes(`plan "P" { room polygon (-1000,0) arc (1000,0) radius 1000 cw label "Bay" at ${at} }`);
+  expect(pin("(600,-800)")).toEqual([]);
+  expect(pin("(600,-801)")).toEqual(["W_ROOM_LABEL_OUTSIDE"]);
+});
+
+it.each(bays)("reports the unsolvable radius alone when reducing the radius in %s", (path) => {
+  expect(codes(`plan "P" { room polygon ${path.replaceAll("100000", "500")} }`)).toEqual(["E_ROOM_ARC_RADIUS"]);
 });
