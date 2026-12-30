@@ -459,7 +459,7 @@ function compileWithPaths(e: Intent): { predicates: Predicate[]; paths: string[]
         {
           kind: "room-windows",
           concept: inc.concept,
-          min: inc.windows.min ?? 1,
+          min: minimumRooms(inc.windows),
           ...(inc.windows.max !== undefined ? { max: inc.windows.max } : {}),
           ...(inc.windows.facing !== undefined ? { facing: inc.windows.facing } : {}),
           gate: true,
@@ -1149,9 +1149,16 @@ function matchedRooms(
     const total = first.rooms.length;
     chargeSteps(storeysOf(summary).length + 4 * total + first.entries.reduce((n, e) => n + e.matches.length, 0));
     const claims = new Array<number>(total).fill(0);
-    for (const e of first.entries) for (const r of e.matches) claims[r]!++;
     chargeSteps(first.rooms.reduce((n, r) => n + (r.label?.length ?? 0), 0));
     const hall = first.rooms.map(isCirculationRoom);
+    // The charge above covers each match. A zero maximum rules out the spare-hall
+    // allowance for that room, but another entry can still claim it (rubric §2).
+    for (const e of first.entries) {
+      for (const r of e.matches) {
+        claims[r]!++;
+        if (e.need.max === 0) hall[r] = false;
+      }
+    }
     const spares = spareHalls(
       count,
       summary,
@@ -1837,6 +1844,7 @@ export function checkPredicates(
 }
 
 const INTENT_BUDGET = "not measured: the intent check reached its step budget";
+const UNRESOLVED_ACCESS = "not measured: the plan did not resolve";
 
 function checkWithPlan(
   preds: Predicate[],
@@ -1872,6 +1880,8 @@ function checkWithPlan(
   let needsRooms = false;
   if (!read(() => tryChargeSteps(2 * preds.length))) return preds.map(unavailable);
   const independent = preds.map<AssertionResult | undefined>((p) => {
+    if (!summary.ok && (p.kind === "adjacent" || p.kind === "reachable"))
+      return { predicate: p, pass: false, unread: true, detail: UNRESOLVED_ACCESS };
     if (p.kind === "room-exists" || isRoomAsk(p)) {
       // An unresolved room list is not a measured zero, even for a maximum-only brief.
       if (!summary.ok)
@@ -2121,7 +2131,8 @@ function infeasibleViolation(
  * Check a brief's {@link Intent} against ArchLang `source`. Compiles the intent to
  * predicates, evaluates them over `describe(source)`'s facts, and returns the passes,
  * subscores, and catalogued violations. If the plan does not resolve, its room count,
- * room-based checks and total area are unmeasured. `diagnostics` carries the compile errors.
+ * room-based checks, total area, adjacency and reachability are unmeasured.
+ * `diagnostics` carries the compile errors.
  *
  * `ok` is true when the plan compiled AND no GATING assertion failed (advisory
  * adjacency/reachability misses are listed and scored but never clear `ok`).
@@ -2170,7 +2181,7 @@ export function validateIntent(source: string, intent: Intent, opts: DescribeOpt
       ? { readSpan: spanReader(source, opts) }
       : {}),
   }).map((a) =>
-    a.pass || a.detail === INTENT_BUDGET || a.predicate.kind !== "adjacent"
+    !summary.ok || a.pass || a.detail === INTENT_BUDGET || a.predicate.kind !== "adjacent"
       ? a
       : withContact(a, adjacencyContact(a.predicate.a, a.predicate.b, summary, tol, tryDoor)),
   );
@@ -2288,6 +2299,8 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
       return `Resize that room's \`size\` (on centrelines) to the dimension the brief states; every other number may flex around it (${fact}).`;
     case "E_INTENT_UNMEASURED":
       if (a?.detail === INTENT_BUDGET) return fact;
+      if (a?.detail === UNRESOLVED_ACCESS)
+        return `Resolve the plan errors before checking ${p.kind === "adjacent" ? "adjacency" : "reachability"} (${fact}).`;
       if (p.kind === "room-count") return `Resolve the plan errors before counting rooms (${fact}).`;
       if (p.kind === "room-exists" || isRoomAsk(p)) return `Resolve the plan errors before checking rooms (${fact}).`;
       if (p.kind === "total-area") return `Resolve the plan errors before checking the total floor area (${fact}).`;
@@ -2656,8 +2669,7 @@ export const INTENT_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
               min: {
                 type: "integer",
                 minimum: 0,
-                description:
-                  "Minimum windows (defaults to 1 when `windows` is present, so a room with none is `min: 0, max: 0`).",
+                description: "Minimum windows. Defaults to 1, or to 0 when max is 0.",
               },
               max: {
                 type: "integer",
