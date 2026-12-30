@@ -14,7 +14,32 @@ No remote branch for 44. At inspection 45 (`4c6aaaa65`) and 46 (`002a89893`) had
 
 ## Counts
 
-Six distinct plans in `report/accessible.mjs`, three affected. Both sides of A1 receive the wrong name when second, and C exhibits A2. The other three are D, E and Order. A2 is counted as a contract discrepancy.
+23 distinct plans, 12 affected. Affected means a confirmed discrepancy on at least one tested surface, including a documented implementation limit. Counts exclude U items.
+
+| Replay | Plans | Affected | Breakdown |
+|---|---:|---:|---|
+| `node report/accessible.mjs` | 6 | 3 | Both sides of A1 get the wrong name when second, and C exhibits A2. D, E and Order are controls. |
+| `node report/grid.mjs` | 17 | 9 | Four of five pairs in T1, five of twelve single rooms in T2. |
+
+### P2 · T1 · In a bidi viewer the TXT plan exchanges the two room names
+
+New. RM9.526 covered polygon ownership in the model. Here the raw character offsets are correct and the displayed locations are reversed.
+
+Run `node report/grid.mjs` (requires Python 3 with wcwidth, tested 0.9.4). The minimal pair used for `node dist/cli.js compile - -f txt --cols 48 --charset ascii -o -` is
+
+```arch
+plan "Pair" { room at (0,0) size 3000x2000 label "אב" room at (3000,0) size 3000x2000 label "גד" walls from rooms exterior 200 partition 100 }
+```
+
+Actual raw label row in logical order, escaped to avoid the same reversal here
+
+```text
+||         \u05d0\u05d1          ||         \u05d2\u05d3          ||
+```
+
+A plain Chromium `<pre>` renders the first name at x=261.0–275.1 CSS px and the second at 86.1–96.6. A central wall bar is at 174.9–182.7. With `חדר 12` and `חדר 34`, 12 starts at 247.3 and 34 at 70.5. With `غرفة 12` and `غرفة 34`, they start at 250.5 and 70.5. The digits within each number keep their order. English A 12 and B 34 read correctly.
+
+Expected the first on the left (centre 1500 mm < partition 3000 mm), the second on the right (4500 mm > 3000 mm), as in SVG. `src/backends/ascii.ts` → `renderAscii`, pass 4, emits names and neutral spaces and bars together without directional separation. The neutral partition sits inside a single RTL run under [UAX #9, N1 and L2](https://www.unicode.org/reports/tr9/). Applies to viewers that perform bidi layout. A terminal that displays raw code-point order has a different limitation.
 
 ### P2 · A1 · Distinct legal prefixes can still name the wrong drawing
 
@@ -30,6 +55,20 @@ plan "B" { room at (0,0) size 3000x2000 label "Hall" }
 Actual duplicate IDs are `L1-a-title` and `L1-a-desc`. In Chromium's accessibility tree **both** images are named `A "A" — a 1-room floor plan, 6 m² on room outlines total: Room 1 (6 m²).` B's separate description still names Hall. Reversing the order gives both images B's name. B in isolation has the expected name `B "B" — a 1-room floor plan, 6 m² on room outlines total: Hall (6 m²).` Using `b` for B also passes.
 
 [Language reference, lines 6798–6806 and 6955–57](docs/language-reference.md#what-the-embedder-still-owns) says “Several plans inlined in one document must each pass their own `accessible: { idPrefix }`”. Both prefixes survive cleaning and truncation unchanged. Each drawing should resolve to its own title and facts. The undocumented overlap comes from `combineLevels` / `scopeIds` in `src/cli/combine-levels.ts` prepending `L1-` to A's IDs and ID references, entering the namespace that `accIdPrefix` / `renderSvgWith` in `src/backends/svg-drawing.ts` gives B.
+
+### P3 · T2 · Marks and composite emoji pull the right wall inward in TXT
+
+New against the comparison set. A known implementation limit in `src/backends/cell-width.ts` lines 8–16. RM9.585 addressed Chinese width, which passes here.
+
+Run `node report/grid.mjs`. The Thai case uses `node dist/cli.js compile - -f txt --cols 24 --charset ascii -o -` with
+
+```arch
+plan "P" { room at (0,0) size 4000x2000 label "กิ" walls from rooms exterior 200 partition 100 }
+```
+
+Actual row `||         กิ         ||` has 23 display cells. Each other row has 24. Nine spaces on either side plus four bars plus a base letter with a zero-width vowel make 9 + 9 + 4 + 1 = 23. Substituting `بَ` or `בּ` also yields 23. With `👩‍💻` or `👍🏽`, eight spaces on either side and a two-cell cluster give 22. These are independent `wcwidth.wcswidth` readings, dependent on terminal support. A straight wall must end at column 24 on every row. Plain A, decomposed Latin, Chinese, voiced kana, decomposed Hangul, a variation sequence and the flag control all do.
+
+`cellChars` / `cellsOf` in `src/backends/cell-width.ts` allocate cells for nonspacing marks outside the short allowlist and count both emoji parts. `renderAscii` in `src/backends/ascii.ts` then reserves too little padding.
 
 ### P3 · A2 · An authored description disappears in the illustrative view
 
