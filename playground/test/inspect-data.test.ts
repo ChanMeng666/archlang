@@ -62,6 +62,59 @@ describe("inspection of the assembled building", () => {
     expect(byKey.get("L1/roof:roof_1:plane-0")).toMatchObject({ title: "Roof", kindLabel: "Roof" });
     expect(inspect(rotated).byKey.get("L1/roof:light:frame")?.title).toBe("Roof window");
   });
+  it("links each strip floor to its own room and preserves authored fields", () => {
+    const source = `plan "K" {
+  wall exterior thickness 150 { (0,0) (3000,0) }
+  strip right at (0,0) gap 0 height 2000 {
+    room id=a size 3000
+    room id=b size 2500 label "西" uses bedroom floor timber
+  }
+}`;
+    const { elements } = inspect(source);
+    const a = elements.find((e) => e.kind === "floor" && e.id === "a")!;
+    const b = elements.find((e) => e.kind === "floor" && e.id === "b")!;
+    expect(a.span).toEqual([107, 126]);
+    expect(source.slice(...b.span!)).toBe('room id=b size 2500 label "西" uses bedroom floor timber');
+    expect(atSource(elements, source, 107)).toEqual([a]);
+    expect(atSource(elements, source, source.indexOf("西"))).toEqual([b]);
+    expect(atSource(elements, source, source.indexOf("strip"))).toEqual([]);
+    expect(b.rows).toContainEqual({ name: "Use", value: "bedroom", origin: "Plan" });
+  });
+
+  it("indexes rooms in zones, branches, loops, storeys and repeated components by declaration", () => {
+    const source = `plan "Nested" {
+  component unit() { room id=a at (0,0) size 3000x2000 label "同名" }
+  level 1 {
+    wall exterior thickness 150 { (0,0) (6000,0) }
+    zone west {
+      if 1 == 1 {
+        room id=a at (0,0) size 3000x2000 label ""
+      }
+    }
+  }
+  level 2 {
+    wall exterior thickness 150 { (0,0) (6000,0) }
+    for i in 0..2 {
+      room at (3000*i,0) size 3000x2000
+    }
+    place unit() as left at (0,3000)
+    place unit() as right at (6000,3000) mirror x
+  }
+}`;
+    const { elements } = inspect(source);
+    const check = (statement: string, level: number, ids: string[]) => {
+      const start = source.indexOf(statement);
+      expect(start).toBeGreaterThanOrEqual(0);
+      const hits = atSource(elements, source, start + 2);
+      expect(hits.map((e) => e.id).sort()).toEqual(ids);
+      for (const hit of hits)
+        expect(hit).toMatchObject({ kind: "floor", level, span: [start, start + statement.length] });
+    };
+    check('room id=a at (0,0) size 3000x2000 label ""', 1, ["a"]);
+    check("room at (3000*i,0) size 3000x2000", 2, ["room_1", "room_2"]);
+    check('room id=a at (0,0) size 3000x2000 label "同名"', 2, ["left.a", "right.a"]);
+  });
+
   it("links only the executed statements inside nested then and else blocks", () => {
     const source = lights
       .replace(

@@ -4,6 +4,7 @@ import type { Inspection, Sample, Section, ViewControl } from "@chanmeng666/arch
 import { atSource, bounds, type Catalogue, distance, type Element3d, mm, type Span } from "./inspect-data.js";
 import type { Finding } from "./inspect-checks.js";
 import { inspectOverlay } from "./inspect-overlay.js";
+import { editorSelection } from "./mark-span.js";
 import { closePanel, openPanel, shutPanel, swapPanelBody } from "./panel-motion.js";
 import { proseHtml } from "./prose.js";
 import { icon, iconButton } from "./stage3d.js";
@@ -190,7 +191,7 @@ export function inspectionDock(
   function close(focus = false) {
     teardown(false, focus);
   }
-  function open() {
+  function open(focusSelect = true) {
     if (!binding || stage.hasAttribute("data-walk") || stage.hasAttribute("data-lost")) return;
     settle();
     data ??= binding.read();
@@ -200,7 +201,7 @@ export function inspectionDock(
     launch.setAttribute("aria-expanded", "true");
     switchTo("Select");
     apply();
-    tabs.get("Select")?.focus({ preventScroll: true });
+    if (focusSelect) tabs.get("Select")?.focus({ preventScroll: true });
   }
   function switchTo(next: Tool) {
     cancelAnimationFrame(hoverFrame);
@@ -227,7 +228,9 @@ export function inspectionDock(
     });
   }
   function source(span: Span) {
-    if (binding) links.source(binding.source, span);
+    if (!binding) return;
+    const selection = editorSelection(binding.source, span);
+    links.source(selection.text, selection.span);
   }
   function fill() {
     if (!data || !active) return;
@@ -662,13 +665,15 @@ export function inspectionDock(
     close,
     bind(model?: Binding) {
       const reopen = active && !!model;
+      // Opening a CRLF link in Source rebuilds the model with LF. Keep focus in the editor.
+      const restoreFocus = panel.contains(document.activeElement);
       teardown(true);
       data = undefined;
       findings = undefined;
       failed = loading = false;
       binding = model;
       launch.disabled = !model;
-      if (reopen) open();
+      if (reopen) open(restoreFocus);
     },
     locate(sourceText: string, offset: number) {
       if (!binding || binding.source !== sourceText) return false;

@@ -37,7 +37,7 @@ import { KNOWN_MATERIALS } from "./hatches.js";
 import { type Entry, stampProvenance } from "./ir/expand.js";
 import { checkedWalls, frozenPluginElements, isPluginElement, stampDerived, thawed } from "./ir/side-tables.js";
 import type { ResolvedElement } from "./ir/types.js";
-import { readsFrom } from "./analyze/statement-reads.js";
+import { readsFrom } from "./analyze/statement-names.js";
 import { statementReads } from "./cursor-reads.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { chargeSteps, currentStepSite, stepSite } from "./expr.js";

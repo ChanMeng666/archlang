@@ -19,9 +19,8 @@
  *
  * Encoders stay one per implementation ON PURPOSE: deflate output is the implementation's (zlib
  * level 9 vs `CompressionStream`'s default), so one shared encoder could not serve Node and the
- * browser alike. A scheme change in one of them (gzip instead of deflate-raw, standard base64
- * instead of base64url, a stray `=` pad) would mint links the playground silently fails to
- * decode, and the reader just sees an empty editor; this test IS the weld.
+ * browser alike. Writers must still emit unpadded base64url for short-link storage. Readers of
+ * full links also accept standard base64 and padding, as used by external encoders.
  *
  * The pinned hashes below were produced by `playground/src/share-write.ts` and must never drift: a
  * changed expectation means the SCHEME changed, which breaks every link ever shared. When the
@@ -47,7 +46,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { afterAll, describe, expect, it } from "vitest";
-import { b64urlToBytes, LINK_INFLATE_CAP_BYTES, readHash, srcFromHash } from "../playground/src/share.js";
+import {
+  b64urlToBytes,
+  LINK_INFLATE_CAP_BYTES,
+  readHash,
+  srcFromHash,
+  unreadableLink,
+} from "../playground/src/share.js";
 import { bytesToB64url, encodeSrc, hasEditFlag, setEditFlag } from "../playground/src/share-write.js";
 import { decodePayload } from "../playground/worker/share-core.js";
 import { decodePlanHash, encodePlanHash, PLAYGROUND_ORIGIN } from "../src/cli/share-codec.mjs";
@@ -270,6 +275,71 @@ describe(`${ARCHLIVE}'s inline codec matches the canonical one`, () => {
     expect(await srcFromHash(hash)).toBe(source);
     expect(hasEditFlag(hash)).toBe(true);
   });
+});
+
+it("preserves a leading BOM in compressed, legacy and stored sources (RM9.733)", async () => {
+  const source = '\ufeffplan "D" { ? }';
+  const legacy = Buffer.from(source).toString("base64url");
+  expect(await readHash(`#src=${legacy}&edit`)).toEqual({ src: source });
+  if (HAS_DEFLATE_RAW) {
+    const payload = encodePlanHash(source);
+    expect(await readHash(`#z=${payload}&level=2&3d`)).toEqual({ src: source });
+    expect(await srcFromHash(await encodeSrc(source))).toBe(source);
+    expect(await decodePayload(payload)).toBe(source);
+  }
+});
+
+it("opens padded and standard base64 full links without changing short-link storage (RM9.733)", async () => {
+  // This historical token has both URL-safe digits and takes two padding characters.
+  const { z, source } = FIXTURES[1]!;
+  const bytes = Buffer.from(z, "base64url");
+  expect(decodePlanHash(z)).toBe(source);
+  for (const token of [z.replaceAll("_", "/"), z.replaceAll("-", "+"), `${z}==`, bytes.toString("base64")]) {
+    expect(token).not.toBe(z);
+    expect(decodePlanHash(token)).toBe(source);
+    expect(Buffer.from(fromBase64Url(token))).toEqual(bytes);
+    if (HAS_DEFLATE_RAW) {
+      expect(await decodePlanHashWeb(token)).toEqual({ ok: true, source });
+      expect(await readHash(`#z=${token}&edit`)).toEqual({ src: source });
+      expect(await decodePayload(token)).toBe("bad_payload");
+    }
+  }
+  // Legacy links can have a single pad, too.
+  for (const src of ["???>>>a", "???>>>ab"]) {
+    const token = Buffer.from(src).toString("base64");
+    expect(token).toMatch(/\/.+\+.+=$/);
+    expect(await readHash(`#src=${token}&edit`)).toEqual({ src });
+  }
+});
+
+it("rejects junk, whitespace and misplaced padding even when Buffer ignores it (RM9.733)", async () => {
+  expect(await readHash("#src=")).toEqual({ src: "" });
+  expect(() => fromBase64Url("A")).toThrow();
+  const { z } = FIXTURES[1]!;
+  for (const bad of [`%${z}`, `${z}.`, ` ${z}`, `${z}\n`, `${z}!`, `${z}=x`, `${z}===`]) {
+    // All these mutations survive Node's forgiving base64 decoder with the same deflate stream.
+    expect(bad).not.toBe(z);
+    expect(Buffer.from(bad, "base64url")).toEqual(Buffer.from(z, "base64url"));
+    expect(() => decodePlanHash(bad)).toThrow();
+    expect(() => fromBase64Url(bad)).toThrow();
+    expect(await readHash(`#src=${bad}`)).toBeNull();
+    if (HAS_DEFLATE_RAW) {
+      expect(await decodePayload(bad)).toBe("bad_payload");
+      expect(await decodePlanHashWeb(bad)).toEqual({ ok: false, code: "bad_payload" });
+      expect(await readHash(`#z=${bad}&edit`)).toBeNull();
+    }
+  }
+});
+
+it("warns on unreadable inline links and stays quiet for a plain visit or flags alone", async () => {
+  for (const hash of ["#z=", "#z=AAAA&edit", "#edit&src=.", "#level=1&z=%"]) {
+    expect(await readHash(hash)).toBeNull();
+    expect(unreadableLink(hash)).toBe("This link could not be read.");
+  }
+  for (const hash of ["", "#3d&edit", "#level=2", "#foo=src=.", "#az=1"]) {
+    expect(await readHash(hash)).toBeNull();
+    expect(unreadableLink(hash)).toBeNull();
+  }
 });
 
 /** Every top-level example, read from disk rather than listed. */
