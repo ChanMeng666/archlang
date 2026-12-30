@@ -264,7 +264,7 @@ describe("nightly.yml's full matrix", () => {
     expect(shard.indexOf(driftStep)).toBeGreaterThan(shard.indexOf("- name: Run test shard"));
     expect(nightly.match(/run: npm run check:drift/g)).toHaveLength(1);
     expect(nightly).not.toContain("matrix-drift");
-    for (const job of ["coverage", "mutants"]) expect(nightlyJob(job)).not.toMatch(/^    needs:/m);
+    for (const job of ["coverage", "mutants"]) expect(nightlyJob(job)).not.toMatch(/^ {4}needs:/m);
   }, 5_000);
 
   it("keeps artifacts advisory and waits for the entire test matrix, even after a failure", () => {
