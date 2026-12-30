@@ -1585,7 +1585,7 @@ function refileSplit(
   for (const node of scene.nodes) {
     if (node.layerName !== undefined || out.has(node)) continue;
     const prim = node.prim;
-    const lt = dxfLineType(node.lineType);
+    const lt = dxfLineType(node.cadLineType ?? node.lineType);
     if (node.layer === "wallFill" && prim.t === "hatch") {
       const fill = split.fills.find(
         (f) =>
@@ -1715,8 +1715,9 @@ function emit(b: DxfBuilder, node: SceneNode): void {
   if (isUnpaintedCover(node)) return;
   const layer = layerOf(node);
   // On the headroom layer, whose own linetype is dashed, a solid line names it.
-  const solid = layer === HEADROOM_LAYER && node.lineType === "continuous";
-  const lt = solid ? "CONTINUOUS" : dxfLineType(node.lineType);
+  const style = node.cadLineType ?? node.lineType;
+  const solid = layer === HEADROOM_LAYER && style === "continuous";
+  const lt = solid ? "CONTINUOUS" : dxfLineType(style);
   const prim = node.prim;
   switch (prim.t) {
     case "polygon":
