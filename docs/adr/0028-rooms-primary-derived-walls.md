@@ -391,6 +391,19 @@ host and faces one way, so the drawing mitres them and `describe()` gains `corne
 that is not a true corner of two walls is `E_WINDOW_CORNER`, and a window alone at its corner too:
 half a corner ends in the side of a wall.
 
+*Amended 2026-12-30:* On a single straight horizontal or vertical run, an opening
+may finish a length offset with `to jamb`. Measure to the first jamb from
+the stated origin. A named wall must be one open segment. A room relation
+may select one straight segment of a closed wall. With `face` before an
+end or room edge, use the face towards the opening. Exclude the supporting
+segment itself. Require at least one standing perpendicular wall at the
+mark. All eligible face coordinates must agree within `JUNCTION_EPS`.
+Refuse an oblique or curved meeting there. The centre lies half the
+nominal width farther along. Resolve in the author's frame after wall
+placement. Refuse a grid change to the reading and a span outside its run.
+Keep the relational nib refusal and the named wall's junction warning.
+No opening slides to make it fit. All existing positions retain their meanings.
+
 ### 5a. Furniture against a room edge
 
     furniture id=f wardrobe against <A>.<edge> [offset <mm>] in <A>

@@ -13,6 +13,7 @@ import { meetingWalls, wallPoints, type RelationCtx } from "./opening-relation.j
 /** An internal resolver service. A read-only preview has no edit clients. */
 export interface PositionAdvice {
   attachPosFix?: typeof attachPosFix;
+  measureOpening?: typeof import("./opening-measure.js").measureOpening;
 }
 
 /** What the fix for `E_ATTACH_POS_RANGE` needs to know of the opening and its wall. */

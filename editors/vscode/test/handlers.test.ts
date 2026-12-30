@@ -225,6 +225,14 @@ describe("formatting", () => {
 // ---------------------------------------------------------------------- hover
 
 describe("hover", () => {
+  it("returns the UTF-16 range of the measured jamb past a non-ASCII title", () => {
+    const text = 'plan "北🏠" { window on w at 600 from face end to jamb width 1200 }';
+    const start = text.indexOf("jamb");
+    const hov = h.hover(text, atText(text, "jamb"))!;
+    expect(hov.contents).toMatchObject({ value: expect.stringContaining("near jamb") });
+    expect(hov.range).toEqual({ start: { line: 0, character: start }, end: { line: 0, character: start + 4 } });
+  });
+
   it("returns markdown contents and the range of the token under the cursor", () => {
     const hov = h.hover(SRC, atText(SRC, "room id=main"));
     expect(hov).not.toBeNull();
