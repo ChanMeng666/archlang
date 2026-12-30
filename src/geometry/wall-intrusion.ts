@@ -166,16 +166,14 @@ function arcIntrusionDepth(
   const parallel: Array<{ at: Point; width: number; lo: number; hi: number }> = [];
   for (const o of openings) {
     const v = arcOpeningVoid(arc, o.at, o.width, thickness, o.jambs, true);
-    if (!v) continue;
+    if (!v || !hit.runs.some(([lo, hi]) => v[0] < hi && v[1] > lo)) continue;
     if (o.jambs !== "parallel") voids.push(v);
-    else if (hit.runs.some(([lo, hi]) => v[0] < hi && v[1] > lo))
-      parallel.push({ at: o.at, width: o.width, lo: v[0], hi: v[1] });
+    else parallel.push({ at: o.at, width: o.width, lo: v[0], hi: v[1] });
   }
-  if (parallel.length === 0) {
-    for (const [lo, hi] of hit.runs) {
-      if (hi - lo > 1 && solidRemains(lo, hi, voids, pay)) return hit.depth;
-    }
-    return 0;
+  const cuts = parallel.length + voids.length;
+  if (cuts === 0 && hit.runs.length === 1) {
+    const [lo, hi] = hit.runs[0]!;
+    return hi - lo > 1 ? hit.depth : 0;
   }
 
   // A parallel opening removes a prefix of each ray in the band. The
@@ -262,7 +260,7 @@ function arcIntrusionDepth(
   // Split at every change of boundary and at the perpendiculars to the
   // box edges. Between stops both radii are monotone. The midpoint tells
   // whether there is solid and the two endpoints give its exact extrema.
-  const spans = profile(0, parallel.length + voids.length);
+  const spans: Span[] = cuts ? profile(0, cuts) : [{ end: length, limit: inner }];
   pay?.(4 + 1 + 4 + 4 + 16 + spans.length);
   const edges = polygonEdges(rectRing(fr));
   const stops = [0];
@@ -310,14 +308,12 @@ function arcIntrusionDepth(
   };
 
   // Keep the 1 mm gate on continuous runs, never on individual cells.
-  let nearest = outer;
-  let farthest = inner;
+  // Each solid run owns its extrema. A near edge on one side of a doorway
+  // and a far edge on the other do not make a single deeper intrusion.
+  let deepest = 0;
   let from = 0;
   const finish = (end: number) => {
-    if (end - from > 1) {
-      nearest = Math.min(nearest, low);
-      farthest = Math.max(farthest, high);
-    }
+    if (end - from > 1) deepest = Math.max(deepest, high - low);
     low = outer;
     high = inner;
   };
@@ -338,7 +334,7 @@ function arcIntrusionDepth(
     }
   }
   finish(length);
-  return Math.max(0, farthest - nearest);
+  return deepest;
 }
 
 /**

@@ -1,5 +1,6 @@
 /** Curved walls at a doorway, its written head and the fixtures beside it (RM9.789). */
 import { expect, it } from "vitest";
+import { wallIntrusionDepth } from "../src/geometry/wall-intrusion.js";
 import { arcFromChord } from "../src/geometry/arc.js";
 import { doorLandingRect, openingBlock } from "../src/geometry/door-rects.js";
 import { compile, lintWithCoverage } from "../src/index.js";
@@ -73,4 +74,36 @@ it("matches a straight landing as the radius grows", () => {
   const flat = doorLandingRect({ ...door, host: straight }, 300);
   expect(flat).toEqual({ x: -450, y: -390, w: 900, h: 780 });
   expect(doorLandingRect({ ...door, host: bent }, 300)).toEqual(flat);
+});
+
+it("measures the deepest single piece of wall left at either jamb", () => {
+  // C=(0,0), R=1500. At (900,1200) the parallel jambs are 0.8x-0.6y=±200.
+  // Left: r=1200 to |(762.5,1350)|. Right: |(1037.5,1050)| to 1800.
+  const left = Math.hypot(762.5, 1350) - 1200;
+  const right = 1800 - Math.hypot(1037.5, 1050);
+  const expected = Math.max(left, right);
+  for (const sign of [1, -1]) {
+    const result = read(`wall exterior thickness 600 { (1500,0) arc (-1500,0) radius 1500 cw }
+      door at (${sign * 900},1200) width 400
+      furniture box at (${sign > 0 ? 500 : -1250},1050) size 750x300`);
+    const hit = result.diagnostics.find((d) => d.code === "W_FURNITURE_WALL_COLLISION");
+    expect(hit?.message).toContain(`${Math.round(expected)} mm into`);
+  }
+  for (const reverse of [false, true]) {
+    // Translate to a non-integral centre without snapping the fixture or the jambs.
+    const x = 357.25;
+    const y = -497.875;
+    const a = { x: x + 1500, y };
+    const b = { x: x - 1500, y };
+    const arc = reverse ? arcFromChord(b, a, 1500, "ccw", false)! : arcFromChord(a, b, 1500, "cw", false)!;
+    const wall = { a: arc.a, b: arc.b, arc, thickness: 600, wallId: "w", category: "exterior", index: 0 };
+    const door = { at: { x: x + 900, y: y + 1200 }, width: 400, jambs: "parallel" as const };
+    const box = { x: x + 500, y: y + 1050, w: 750, h: 300 };
+    expect(wallIntrusionDepth(box, wall, [door])).toBeCloseTo(expected, 7);
+    // A radial cut of 1200 mm removes ±0.4 rad. At y=1300 the nearest solid
+    // is on the jamb, r=1300/cos(0.4), and the farthest corner is (800,1450).
+    const crown = { x: x - 800, y: y + 1300, w: 1600, h: 150 };
+    const radial = { at: { x, y: y + 1500 }, width: 1200, jambs: "radial" as const };
+    expect(wallIntrusionDepth(crown, wall, [radial])).toBeCloseTo(Math.hypot(800, 1450) - 1300 / Math.cos(0.4), 7);
+  }
 });
