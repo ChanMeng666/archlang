@@ -7,7 +7,32 @@ const w = "wall exterior thickness 200 ";
 const rooms = "room id=a at (0,0) size 3000x2000 room id=b right-of a size 3000x2000 ";
 const body = "room id=r at (0,0) size 1200x4000";
 const arc = "room polygon (-2000,0) arc (2000,0) radius 2000 cw ";
+const bed = "room id=r at (0,0) size 4000x3000 uses bedroom ";
+const hall = "room id=s at (4000,0) size 4000x3000 uses hall ";
+const derive = "walls from rooms exterior 200 partition 100 ";
+const roof =
+  "wall id=x exterior thickness 100 { (0,0) (4000,0) } wall exterior thickness 100 { (4000,0) (0,3000) (0,0) } roof overhang 200";
+const minimum = { concept: "bedroom", areaM2: { min: 13, source: "size" } };
 const tests = {
+  roof,
+  roofWall: roof + " wall x",
+  hinge:
+    bed +
+    derive +
+    "window casement on r.top at corner r.right width 800 hinge right window on r.right at corner r.top width 900",
+  roomArea: [bed, { roomsInclude: [minimum] }],
+  impossible: [bed, { roomsInclude: [minimum], totalAreaM2: { max: 12, source: "total" } }],
+  window: [bed, { roomsInclude: [{ concept: "bedroom", windows: { min: 1 } }] }],
+  windowMax: [
+    bed + "wall id=w exterior thickness 720 { (0,-360) (4000,-360) } window on w at 2000 width 800",
+    { roomsInclude: [{ concept: "bedroom", windows: { min: 0, max: 0 } }] },
+  ],
+  fixture: [bed, { roomsInclude: [{ concept: "bedroom", fixtures: [{ category: "bed", min: 1 }] }] }],
+  links: [bed + hall, { reachable: true, adjacency: { requiredEdges: { hall: ["bedroom"] }, source: "door" } }],
+  cutoff: [
+    "level 1 { " + bed + derive + "door on r.top at center width 900 } level 2 { " + hall + " }",
+    { reachable: true },
+  ],
   letTrue: "let true = 7",
   letFalse: "let false = 0",
   component: "component true() {} place true() as a at (0,0)",

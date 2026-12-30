@@ -2,6 +2,8 @@
 
 The reference is the npm distribution of `@chanmeng666/archlang@1.83.0`. The candidate is **9d9c5642b8dc467e2e31c322af8a0631005b638a**, built with `npm ci` and `npm run build` on Linux, Node 24.22.3, npm 11.19.1. Both manifests say 1.83.0. The report branch starts at 0f1ec11a3. All source and Unreleased line references below use the candidate. The tag v1.83.0 was used only to discover changed predicates.
 
+**Release review.** Two new P2 issues, B1 and T1. Two new P3 release-note gaps, F1 and T2. D1 is a previously reported example with a remaining documentation gap. The Boolean-name restriction is already tracked. Among the 4,211 paired inputs, 69 exhibit the unannounced F1 edit behaviour. None showed a confirmed new drawing error. The other findings require separate focused controls or API checks. Differences alone affect 1,280 rows.
+
 ## Reproduction
 
 Run from the report checkout with Node 24. Use a fresh scratch directory.
@@ -15,13 +17,23 @@ git worktree add --detach "$RC" 9d9c5642b8dc467e2e31c322af8a0631005b638a
 npm install --prefix "$OUT/base" --ignore-scripts --no-audit --no-fund @chanmeng666/archlang@1.83.0
 REAL=1 node report/errors.mjs
 node report/errors.mjs span
+REAL=1 node report/focus.mjs
+node report/fixtures.mjs
+node report/types.mjs
+node report/geometry.mjs
+for mode in core cli edit export
+do
+  node report/run.mjs "$mode" > "$OUT/$mode.jsonl"
+done
+node report/summary.mjs
+node report/summary.mjs --paths
 ```
 
-The last argument selects a row and prints exact inputs and diagnostics. Each row runs `node <root>/dist/cli.js compile - --json` or `validate - --intent <file> --json` for a brief. Imports use a real scratch file instead of stdin. The batch driver exposes each bundle's own `runCli` in memory by replacing just the final `void main();` with an export. `REAL=1` or selecting one row also checks status and complete JSON against fresh, unmodified CLI processes. No edits to either build.
+The optional row name in `node report/errors.mjs span` selects a row and prints exact inputs and diagnostics. Each row runs `node <root>/dist/cli.js compile - --json` or `validate - --intent <file> --json` for a brief. Imports use a real scratch file instead of stdin. The batch driver exposes each bundle's own `runCli` in memory by replacing just the final `void main();` with an export. `REAL=1` or selecting one row also checks status and complete JSON against fresh, unmodified CLI processes. No edits to either build.
 
 ## First pass over error gates
 
-33 small controls. There are 12 new compile failures and one additional new validation failure. Each 0 → 2 appears individually below. The first nine are the known compatibility issue. They reproduce an announced restriction even where the old drawing was usable. Counting them as new independent defects would duplicate RM9.745 F1. No other loss of a correct plan was established in these controls.
+43 small controls. There are 12 new compile failures and two additional new validation failures. Each 0 → 2 appears individually below. The first nine are the known compatibility issue. They reproduce an announced restriction even where the old drawing was usable. Counting them as new independent defects would duplicate RM9.745 F1. No other loss of a correct plan was established in these controls.
 
 | Row | Body inside `plan "P" { … }` | Candidate error, exit 2 | Unreleased and verdict |
 |---|---|---|---|
@@ -38,8 +50,11 @@ The last argument selects a row and prints exact inputs and diagnostics. Each ro
 | jump | `let n = len(9007199254740994..9007199254740996)` | E_OUT_OF_RANGE | 201–202, expected. Two integers are due. The odd second integer is unrepresentable. |
 | cross | `room polygon (-2000,0) arc (2000,0) radius 2000 cw (2000,-2500) (130,-1993) (-2000,-2500)` | E_ROOM_POLY_SELF_INTERSECT | 113–114, expected. 130² + 1993² = 3,988,949 < 4,000,000. Each adjacent outside point forces a crossing of the upper semicircle. |
 | span | `grid 0 room id=r at (0,0) size 1200x4000 walls from rooms exterior 200.00025 partition 100` | E_INTENT_ROOM_DIMENSION | 221–225, expected. Only validation changes. |
+| windowMax | `room id=r at (0,0) size 4000x3000 uses bedroom wall id=w exterior thickness 720 { (0,-360) (4000,-360) } window on w at 2000 width 800` | E_INTENT_NO_WINDOW | 35–37, expected. Only validation changes. |
 
 `lib.arch` is `plan "L" { component c() {} }`. For span, use `{"roomDimensions":[{"room":"r","clearSpanMm":{"min":1000,"source":"brief"}}]}`. Both display 1000. The margin changes from 0 to −0.0005 mm. Subtracting two half walls gives 999.99975 mm. The exact deficit is half a 0.0005 mm unit, so rounding away from zero fails the minimum as announced.
+
+For windowMax the brief is `{"roomsInclude":[{"concept":"bedroom","windows":{"min":0,"max":0}}]}`. The wall face is y = −360 + 720/2 = 0. The only room touches the window between x=1600 and 2400. The old count was 0 and the candidate reports “only 1 window(s) ... (needed 0–0)”. The count and advice to remove it agree with docs/intent.md 70.
 
 For the known group, the old error list is empty. The new message is `"true" is a boolean literal. Choose another name.` or the same with `false`. P1 compatibility impact for previously drawable plans, documented and already under review. See `src/parser.ts` (`#declName`), `src/ir/expand.ts` (`expandScopeFrame` for assignment), `src/expr.ts` (`evalExpr`), `src/elements/room.ts` (`curvedSelfIntersects`) and `src/intent.ts` (`spanResidual`). Hunt 35 K01 concerns editor renaming to a built-in function, a different operation. No duplicate of the Boolean restriction in hunts 34–41.
 
@@ -57,6 +72,16 @@ For the known group, the old error list is empty. The new message is `"true" is 
 | unresolved | Both reject the source. A rooms=0 brief gains E_INTENT_UNMEASURED. | 182–185. A failed parse does not establish zero rooms. |
 | area | Both report E_INTENT_TOTAL_AREA | 237–239. 2000.8 × 6250 = 12.505 m². |
 | id, shadow, constant | Room ID true and shadowed max pass both. Assignment to false already fails both with E_ASSIGN_UNDEF. | 196–200 |
+
+Further controls, also run on the installed CLIs with `REAL=1`, rule out changes in acceptance from the moved or reworded checks.
+
+| Rows | Same verdict in both builds | Check |
+|---|---|---|
+| roof, roofWall | 2, E_ROOF_AMBIGUOUS and E_ROOF_WALL | Two paths form a triangle. Neither alone closes it. Only the first gets the new advice about unnamed walls, 108–110. |
+| hinge | 2, E_WINDOW_CORNER | A right hinge on the right corner of the top edge has no jamb. |
+| roomArea, impossible | 2, E_INTENT_ROOM_AREA, also E_INTENT_INFEASIBLE for impossible | 4 × 3 = 12 < 13 m². A 13 m² minimum exceeds the whole-plan maximum of 12. Updated explanation at 179–181. |
+| window, fixture | 2, E_INTENT_NO_WINDOW and E_INTENT_FIXTURE_COUNT | One required, zero present. |
+| links, cutoff | 0, advisory E_INTENT_NOT_ADJACENT and E_INTENT_NO_DOOR, then E_INTENT_UNREACHABLE | Two rooms with no doors. Separate control with an entrance below but no route up. See 186–189 and D1. |
 
 Deduplication uses `docs/plans/product-roadmap/cards.md` and the REPORT.md files at hunt-34 through hunt-41, respectively 48d00c5b6, 3fd17c3c5, 124bd1a8a, 8c671aedd, 8d6066a0a, 498092189, 31c462ac3, c460a2685. Related solved work includes RM9.711, RM9.740, RM9.741 and RM9.745 F1/F2/F5/F7/F10.
 
@@ -128,15 +153,33 @@ Beyond T1 and T2, the changes are expected. `FormatResult.lineEndingConflict` fo
 - `plan "P" { wall id=w exterior thickness 200 { (0,0) (5000,0) } window at (2000,0) width 800 wall bad }` gives **lint --strict 0 → 2** with W_WINDOW_OFF_WALL. Replacing window with opening gives **0 → 2** with W_OPENING_OFF_WALL. The door control stays 2. Each missing reference really has no matching wall. Standalone lint adds exactly one diagnostic per missing host. `lintAfterCompile` omits it. Expected under 285–287 and 311–313.
 - For lint, validate and compile, one expected warning keeps strict exit 0. With `--hide-expected`, all three change from unknown flag (3) to 0, `hidden_expected:1` and empty diagnostics. Expected under 19–24.
 - `fmt - --json` preserves CRLF instead of emitting LF. With a CR-only source and a backslash followed by CR inside the quoted plan name, **0 → 2**, `refusal:"readback"`, `changed:false`. A literal CR in the old reprint would split the string. Expected under 46–52.
-- Unconfirmed as a new defect. Serializing and parsing a result before `feedbackForResult` loses the new excess metadata and predicate identity. The limit control gets advice to add a bedroom even on the candidate. The serialized path already gave that answer in npm. Docs/intent.md 536–537 describes feeding the result directly to the function. Both releases also say “no room” for “needed 2, found 1” (noRoom).
+
+## Unconfirmed as a new defect
+
+Serializing and parsing a result before `feedbackForResult` loses the new excess metadata and predicate identity. The limit control gets advice to add a bedroom even on the candidate. The serialized path already gave that answer in npm. Docs/intent.md 536–537 describes feeding the result directly to the function. Both releases also say “no room” for “needed 2, found 1” (noRoom).
 
 ## Duplicate with a remaining release-note gap
 
 **D1 · P3**. Hunt 38 M4 and RM9.786 M4 already identify the broken example. The implementation has improved. `node report/fixtures.mjs` runs `explain E_INTENT_NOT_ADJACENT` and checks the examples. With two adjoining 3000 × 3000 rooms a and b and walls from rooms, the old `door between a and b` gives E_PARSE, exit 2. The new `door between a and b at center width 800` and its opening variant both give exit 0 in both builds. The shared clear run is 3000 − 2 × 100 = 2800 mm. See src/error-catalog/intent.ts, E_INTENT_NOT_ADJACENT, and src/cli/commands-meta.ts, cmdExplain. Unreleased 186–189 describes a window example, leaving the door and cased opening corrections unmentioned. Counted once as a documentation omission. No further duplicate in the other seven reports.
 
-## Core sweep checkpoint
+## Paired sweep
 
-The core pass finished on 3,992 inputs, including 720 tracked .arch files, 823 Markdown examples, 649 extra plan-wrapped fragments and 1,800 distinct seeded plans. All 1,800 generated plans compile on both builds. Across this pass the old build accepted 3,087 inputs and the candidate 3,095. **No new compile failures**, no previously passing brief failed and no emitted Plan JSON page failed to compile after the round trip. The targeted error rows are separate. See `report/inputs.mjs` for the xorshift32 seed 0x43ad2026 and `node report/run.mjs core wet-009` for a detailed pair.
+The scripts compare **4,211 input occurrences** (4,180 unique byte strings). 3,110 unique sources compile on npm, 3,118 on the candidate. The broader count includes invalid diagnostic examples, grammar fragments and repeated source in different contexts. All 1,800 generated drawings are distinct. Every mode covers every row. No previously accepted input stopped compiling in this sweep. No previously passing brief failed. The small targeted cases above have separate denominators.
+
+| Input source | Rows | npm compiled | RC compiled | Any difference |
+|---|---:|---:|---:|---:|
+| All tracked .arch files | 720 | 709 | 709 | 69 |
+| Markdown arch fences including nested examples | 823 | 158 | 159 | 49 |
+| Additional plan wrappers on arch fragments | 649 | 420 | 427 | 39 |
+| Unlabelled and text fences with language statements | 108 | 12 | 12 | 1 |
+| Additional plan wrappers on those fragments | 93 | 23 | 23 | 8 |
+| Inline plan literals | 18 | 14 | 14 | 0 |
+| Random | 1,800 | 1,800 | 1,800 | 1,114 |
+| **Total** | **4,211** | **3,136** | **3,144** | **1,280** |
+
+The file scan includes all six directories from test/helpers/corpus.ts (153 files), as well as every other tracked .arch file. The Markdown scan covers 380 tracked .md and .mdx files. It uses `extractArchBlocks`, an extra nested-fence pass and the syntax filters in `report/inputs.mjs`. It does not execute code in prose or host-language examples. The fixed xorshift32 seed is 0x43ad2026. Each family contributes 150 plans. Differences in any mode by family are corner windows and door 0, thick face 104, auto dimensions 150, attic 74, stair 0, wet 92, furniture 108, shared partition 150, outdoor 150, obstructing column 133, curved wall 150 and near a wall end 3.
+
+For a single pair use `node report/run.mjs core wet-009` or substitute another mode and ID. This prints the generated source and the full paired values, with SHA-256 for renderings. For batch runs the per-row JSONL records the input hash, errors, exit statuses and changed fields. The summary verifies row alignment across modes. In `--paths`, [] means any index and # means a length change. Counts overlap. A change of order alone is tracked too.
 
 ## Independent geometry checks
 

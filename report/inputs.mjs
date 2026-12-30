@@ -102,4 +102,24 @@ export function* inputs() {
     }
   }
   yield* randomPlans();
+  yield* otherDocs();
+}
+
+// Unmarked reference examples, text grammar fragments and complete inline plans.
+function* otherDocs() {
+  const start =
+    /^(?:plan|room|wall|walls|window|opening|column|component|let|place|door|furniture|roof|outdoor|void|zone|import|for|dim|dims|strip|stair|level|expect|roof_window|fence|route|section|title|axes|sheet|theme|style|site|keep|callout|schedule|units|paper|grid|scale|north|datum|accTitle)\b/m;
+  for (const file of files.filter((f) => /\.mdx?$/.test(f))) {
+    const md = read(join(rc, file));
+    const line = (offset) => file + "#L" + md.slice(0, offset).split("\n").length;
+    for (const m of md.matchAll(/^([ \t>]*)(`{3,}|~{3,})[ \t]*([^\n]*?)\n([\s\S]*?)^\1\2[ \t]*$/gm)) {
+      const src = m[4].trimEnd();
+      if (!["", "text"].includes(m[3]) || src.startsWith("```arch") || !start.test(src.trimStart())) continue;
+      const id = line(m.index) + "-plain";
+      yield { id, src, group: "plain" };
+      if (!/^\s*plan\s*"/m.test(src)) yield { id: id + "+plan", src: 'plan "P" {\n' + src + "\n}", group: "fragment" };
+    }
+    for (const m of md.matchAll(/(?<!`)`(plan\s+"[^`\n]+\})`/g))
+      yield { id: line(m.index) + "-inline" + m.index, src: m[1], group: "inline" };
+  }
 }

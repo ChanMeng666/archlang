@@ -13,7 +13,7 @@ function check(name, id, expected, actual) {
   if (miss[1] && counts.newMiss <= 3) console.log(name, id, expected, actual);
 }
 for (const { id, src, group } of inputs()) {
-  if (["file", "doc", "wrapped"].includes(group)) continue;
+  if (["file", "doc", "wrapped", "plain", "fragment", "inline"].includes(group)) continue;
   const t = Number(src.match(/thickness (\d+)/)?.[1]);
   const each = (f) => api.map((b) => f(b));
   if (group === "column") {
