@@ -169,7 +169,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `W_ROOM_NOT_ENCLOSED` now counts only the parts of a straight bathroom or WC edge
   inside a curved wall. A shallow arc can cover the whole edge. A thick wall counts
-  at its inside face, including at a joined corner or on a concentric curve.
+  at its inside face, including at a joined corner or on a concentric curve (#2642).
   A sloping return covers only as far as its face reaches the room edge.
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
@@ -267,6 +267,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   completed suggestions. CLI JSON and MCP report `incomplete: true` in that
   case. Library callers can pass an optional third argument to
   `suggestTopology(source, options, onIncomplete)` to receive the same notice.
+- Rooms drawn to a thick wall's face now keep their doorways in walking routes,
+  and entrance suggestions, window suggestions and furniture placement take account
+  of openings in that wall.
 
 ### Fixed
 
