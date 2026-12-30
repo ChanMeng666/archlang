@@ -9,19 +9,30 @@ import { haus, survey } from "./helpers/wall-survey.js";
 const claim = 'room id=hall from walls at (1000,1000) label "Flur"';
 const measured = (room = claim) => haus(survey(true) + "\n" + room);
 
+const entrance = "\ndoor on w_aussenflur at 3535 width 1010 hinge near end";
+const hall = measured(claim + entrance);
+// Tape 7520 × 8000. Half thicknesses left/top/bottom 360, right 330.
+const axes = haus(survey(false) + '\nroom id=hall at (360,360) size 6830x7280 label "Flur"' + entrance);
+
 it("selects the floor after converting measured faces to their shared axes", () => {
-  const entrance = "\ndoor on w_aussenflur at 3535 width 1010 hinge near end";
-  const src = measured(claim + entrance);
-  // Tape 7520 × 8000. Half thicknesses left/top/bottom 360, right 330.
-  const axes = haus(survey(false) + '\nroom id=hall at (360,360) size 6830x7280 label "Flur"' + entrance);
-  const drawing = compile(src);
+  const drawing = compile(hall);
   expect(drawing.errors).toEqual([]);
   const explicit = compile(axes);
   expect(explicit.errors).toEqual([]);
   expect(drawing.svg).toBe(explicit.svg);
-  expect(describe(src)).toEqual(describe(axes));
-  expect(lint(src)).toEqual(lint(axes));
-  expect(describe(src, { facts: ["depends"] }).depends?.elements.find((e) => e.id === "hall")?.on).toEqual([
+});
+
+it("reports the same room and entrance as the hand-sized hall", () => {
+  expect(describe(hall)).toEqual(describe(axes));
+});
+
+it("checks access through the measured wall against the explicit room", () => {
+  expect(compile(hall).errors).toEqual([]);
+  expect(lint(hall)).toEqual(lint(axes));
+});
+
+it("records all four measured walls as supports of the selected room", () => {
+  expect(describe(hall, { facts: ["depends"] }).depends?.elements.find((e) => e.id === "hall")?.on).toEqual([
     "w_aussenflur",
     "w_aussenkueche",
     "w_aussenkuecheflur",
