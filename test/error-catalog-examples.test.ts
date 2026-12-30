@@ -244,6 +244,18 @@ suite("error catalog — examples in context", () => {
     }
   });
 
+  it("requires a garage door head only for standard and high lift", () => {
+    const door = "wall id=w exterior thickness 200 { (0,0) (4000,0) } door garage on w at center width 2400 lift ";
+    expect(errorCodes(door + "vertical")).toEqual([]);
+    expect(describe(wrap(door + "vertical")).doors[0]?.lift?.overhead_depth_mm).toBe(0);
+    for (const kind of ["standard", "high 300"]) {
+      expect(errorCodes(door + kind)).toEqual(["E_DOOR_LIFT"]);
+      expect(compile(wrap(door + kind)).diagnostics[0]?.hints?.[0]).toContain("`lift vertical`");
+      expect(errorCodes(door + kind + " head 2400")).toEqual([]);
+    }
+    expect(ERROR_CATALOG.E_DOOR_LIFT!.message).toContain("`lift vertical`");
+  });
+
   it("the suggested package spec resolves the named file and binds its component", () => {
     const entry = ERROR_CATALOG.E_IMPORT_BAD_SPEC!;
     expect(errorCodes(entry.example)).toEqual([entry.code]);
