@@ -116,12 +116,12 @@ it("pastes the smaller box across the door instead of along its chord", () => {
 it("measures near the crown on shallow and large-radius arcs", () => {
   // The centre is at (3000,3000+sqrt(R²−3000²)). Subtract R cos(angle) for the opening y.
   // At R=6000 the angle from the crown is π/6−0.5. At R=2 km, 100 mm along it barely changes y.
-  for (const [r, station, y] of [
-    [6000, 3000, 1850],
-    [2_000_000, 3100, 3200],
+  for (const [kind, r, station, y] of [
+    ["opening", 6000, 3000, 1850],
+    ["door", 2_000_000, 3100, 3200],
   ] as const) {
     const body = `wall id=w partition thickness 200 { (0,3000) arc (6000,3000) radius ${r} cw }
-      opening on w at ${station} width 900
+      ${kind} on w at ${station} width 900
       furniture box at (2600,${y}) size 500x150`;
     const centre = 3000 + Math.sqrt(r ** 2 - 3000 ** 2);
     const at = centre - r * Math.cos(Math.asin(3000 / r) - station / r);
@@ -140,6 +140,9 @@ it("allows 30 mm of transverse drift on the arc only", () => {
   expect(doorLandingRect(door, 300)?.w).toBe(1000);
   expect(doorLandingRect({ ...door, width: 1002 }, 300)).toBeNull();
   expect(doorLandingRect(door, 401)).toBeNull();
+  // At 30 degrees, the jamb is 250 mm off the horizontal axis.
+  const tilted = { x: 500, y: -500 * Math.sqrt(3) };
+  expect(doorLandingRect({ ...door, at: tilted }, 300)).toBeNull();
   const slant = { a: arc.a, b: { x: 1000, y: 0.001 } };
   expect(doorLandingRect({ ...door, host: slant }, 300)).toBeNull();
 });
