@@ -65,7 +65,8 @@ import { chargeSteps, withStepMeter } from "./expr.js";
 import { arcOpeningVoid } from "./geometry/arc-opening.js";
 import { alongHost } from "./host-spot.js";
 import { arcWindowRoom, roomsAtOpening } from "./analyze/connector-facts.js";
-import { fmt3 as numStr, snapToGrid } from "./num-format.js";
+import { DOOR_HEAD, WINDOW_HEAD, WINDOW_SILL } from "./datum.js";
+import { fmt3 as numStr, plainDigits, snapToGrid } from "./num-format.js";
 import type { Point } from "./ast.js";
 import type { RDoor, RFurniture, ROpening, RRoom, RWall, RWindow, ResolvedPlan } from "./ir.js";
 import { openRunsOf } from "./analyze/access-graph.js";
@@ -702,6 +703,15 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, le
         chargeSteps(corners + (ref ? 0 : wallSegs.length));
         const c = composeOpening(kind, host, run, gap, ref, ir);
         if (!c) return;
+        // Coordinates can select a different, coincident wall. Its height,
+        // including a storey default, sets the ceiling for the printed head.
+        let height = wall.height;
+        if (c.host.wallId !== wall.id) {
+          chargeSteps(walls.length);
+          height = walls.find((w) => w.id === c.host.wallId)!.height;
+        }
+        if (height <= (kind === "door" ? 0 : WINDOW_SILL)) return;
+        if (height < (kind === "door" ? DOOR_HEAD : WINDOW_HEAD)) c.insertText += ` head ${plainDigits(height)}`;
         // As in describe: at overlapping floors even a point on the edge can belong
         // to another room. Read the resolved geometry, never compile the proposed text.
         if (kind === "door") {
