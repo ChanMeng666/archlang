@@ -1,5 +1,3 @@
-import { soon } from "./site-keeps.js";
-
 /** Synchronous calls in the playground build. Only opening-core imports the real
  * entry. Never turn an absent reader into a measurement or a source diagnostic. */
 type Reader = typeof import("archlang/opening-measure");
@@ -21,8 +19,12 @@ function required(): Reader {
 export const measureOpening: Reader["measureOpening"] = (...args) => required().measureOpening(...args);
 export const jambText: Reader["jambText"] = (...args) => required().jambText(...args);
 
-/** Both workers use the page's URL. A literal dynamic import would run Vite's DOM preload helper. */
-export async function loadOpenings(url: string): Promise<void> {
+/**
+ * Both workers use the page's URL. A literal dynamic import would run Vite's DOM preload helper.
+ * Pass the shared clock in. A static import here would bundle the embed's
+ * clock into the optional keep measures, making every embed request them.
+ */
+export async function loadOpenings(url: string, soon: typeof import("./site-keeps.js").soon): Promise<void> {
   if (new URL(url).origin !== new URL(import.meta.url).origin) throw new Error("Unexpected opening reader origin");
   if (!(await soon(import(/* @vite-ignore */ url)))) throw OPENING_FAILED;
   required();

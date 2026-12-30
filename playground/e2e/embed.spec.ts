@@ -31,12 +31,16 @@ async function typeTape(page: Page) {
   await page.keyboard.insertText(TAPE);
 }
 
-async function holdOpenings(page: Page) {
+const KEEP_CHUNK = /\/assets\/keep-measures-[\w-]+\.js/;
+const holdKeepChunk = (page: Page) => holdChunk(page, KEEP_CHUNK);
+const holdOpenings = (page: Page) => holdChunk(page, OPENINGS);
+
+async function holdChunk(page: Page, chunk: RegExp) {
   let release!: () => void;
   const wait = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route(OPENINGS, async (route) => {
+  await page.route(chunk, async (route) => {
     await wait;
     await route.continue();
   });
@@ -97,6 +101,7 @@ test.describe("opening measurements", () => {
     await page.locator("#tab-preview").click();
     await waitForPlan(page);
     await expect(windowShape(page)).toHaveAttribute("points", /^2100,/);
+    await expect(page.locator(".pz-stage svg")).toBeInViewport({ ratio: 0.99 });
     await expect(page.locator("#intentSrc")).toHaveValue(/around 14 m² total/);
     await expect(page.locator("#intentOutput")).toContainText("Plan satisfies the brief");
   });
@@ -143,11 +148,22 @@ test.describe("opening measurements", () => {
     await page.route(/\/assets\/bundled-libs-[\w-]+\.js/, (route) =>
       route.fulfill({ contentType: "text/javascript", body: `export const BUNDLED_LIBS = ${JSON.stringify(lib)};` }),
     );
-    await page.route(/\/assets\/keep-measures-[\w-]+\.js/, (route) => route.abort());
+    const release = await holdKeepChunk(page);
+    const requested = page.waitForRequest(KEEP_CHUNK);
+    const openings: string[] = [];
+    page.on("request", (r) => {
+      if (OPENINGS.test(r.url())) openings.push(r.url());
+    });
     const source = 'plan "Tape" { import "lib/tape.arch": wing place wing() as east at (0,0) }';
     await page.goto(`/embed.html${await embedHash(source)}`);
-    await expect(page.locator(".pz-stage svg")).toContainText("Drawing");
-    await expect(page.locator("#embedErr")).toBeHidden();
+    await requested;
+    try {
+      await expect(page.locator(".pz-stage svg")).toContainText("Drawing", { timeout: 10_000 });
+      await expect(page.locator("#embedErr")).toBeHidden();
+      expect(openings).toEqual([]);
+    } finally {
+      release();
+    }
   });
 
   test("a shared drawing waits for the calculation in the worker itself", async ({ page }) => {
@@ -162,6 +178,16 @@ test.describe("opening measurements", () => {
     expect(worker).toBeDefined();
     const urls = await worker!.evaluate(() => performance.getEntriesByType("resource").map((e) => e.name));
     expect(urls.some((url) => OPENINGS.test(url))).toBe(true);
+  });
+
+  test("the built-in drawing warms the reader at idle without waiting for it", async ({ page }) => {
+    const release = await holdOpenings(page);
+    const warming = page.waitForRequest(OPENINGS);
+    await page.goto("/");
+    await warming;
+    await waitForPlan(page);
+    await expect(page.locator(".pz-stage svg")).toBeVisible();
+    release();
   });
 
   test("background loading follows the first drawing and typing to jamb waits for it", async ({ page }) => {
@@ -522,20 +548,6 @@ test.describe("embed page", () => {
   const GOOD_KEEP = "keep fixed main.left at 0";
   const BAD_KEEP = "keep fixed nobody.left at 0";
   const NOT_CHECKED = "This plan's keeps were not checked.";
-  const KEEP_CHUNK = /\/assets\/keep-measures-[\w-]+\.js/;
-  /** Holds the chunk until the returned function is called. */
-  const holdKeepChunk = async (page: Page): Promise<() => void> => {
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await page.route(KEEP_CHUNK, async (route) => {
-      await held;
-      await route.continue();
-    });
-    return release;
-  };
-
   const DRAWING_NOTICE = "Part of this drawing hasn't loaded yet. Reload the page to try again.";
 
   test("an interrupted outdoor drawing loads in full after a reload", async ({ page }) => {

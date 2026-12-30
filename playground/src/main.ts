@@ -2135,6 +2135,7 @@ function importWhenIdle() {
         // The gallery's samples group is data, not a compile: it joins the gallery now, as at boot.
         fillGallery(examples);
         delete root.dataset.booting;
+        void openingUrlFor().catch(() => {}); // the built-in drawing is already on screen
         void loadCore().catch(() => undefined); // the drawing a use asks for loads it if this did not
         // After the rest, which a first use waits on: what only a copied prompt reads (card RM9.447).
         warmFixTextWhenIdle();

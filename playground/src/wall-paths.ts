@@ -14,6 +14,7 @@ import {
   type World,
 } from "archlang";
 import { loadOpenings, openingUrl } from "./opening-reader.js";
+import { soon } from "./site-keeps.js";
 import { remodelJoints } from "./compiler.js";
 import type { LibFiles } from "./libs.js";
 
@@ -174,7 +175,7 @@ if (typeof document === "undefined" && typeof self !== "undefined") {
   self.onmessage = async (event: MessageEvent<WallRequest>) => {
     if (event.data.openingUrl && !openingUrl) {
       try {
-        await loadOpenings(event.data.openingUrl);
+        await loadOpenings(event.data.openingUrl, soon);
       } catch {
         // Do not return a partial overlay from a worker missing a required resource.
         send("failed");

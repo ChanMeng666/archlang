@@ -16,7 +16,7 @@ import {
   needsSheetRenderers,
   writesKeep,
 } from "../src/keep-measures-page.js";
-import { siteKeepsNow } from "../src/site-keeps.js";
+import { siteKeepsNow, soon } from "../src/site-keeps.js";
 import { loadOpenings, jambText } from "../src/opening-reader.js";
 import {
   needsOpenings,
@@ -111,7 +111,7 @@ suite("the measures of a plan's keeps, in the playground", () => {
     expect(keepsUnchecked(PLAN)).toBe(true);
   });
 
-  it("recognises both measurement words with bounded work", () => {
+  it("recognises jamb anywhere with bounded work", () => {
     expect(needsSheetRenderers("let to = 600 window id=jamb")).toBe(true);
     const text = "to #".repeat(50_000);
     expect(needsSheetRenderers(text)).toBe(false);
@@ -239,7 +239,7 @@ suite("selecting the opening reader before compilation", () => {
   });
 
   it("never dispatches after a failed or superseded preflight and retries with the actual reader", async () => {
-    await expect(loadOpenings("https://example.invalid/openings.js")).rejects.toThrow("origin");
+    await expect(loadOpenings("https://example.invalid/openings.js", soon)).rejects.toThrow("origin");
     const offline = createCompileClient(undefined, { openingsReady: () => Promise.reject(new Error("offline")) });
     await expect(offline.run(req(1))).rejects.toBe(OPENING_FAILED);
     let release!: (value: string) => void;
