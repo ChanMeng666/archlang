@@ -266,8 +266,8 @@ it.each([
   ).toEqual([code]);
 });
 
-const wing = `component wing() {\n${shell}\n${one}\n}
-place wing() as west at (10000,1000)`;
+const wingDefinition = `component wing() {\n${shell}\n${one}\n}`;
+const wing = `${wingDefinition}\nplace wing() as west at (10000,1000)`;
 
 it.each(["between west.a and b", "between b and west.a", "around [west.a]"])(
   "reports the measured room named by a parent wall %s",
@@ -359,4 +359,44 @@ it("keeps a sized component room available by name but not by edge during parent
 it.each([0, -100])("keeps only the thickness error when a parent wall measures %i", (thickness) => {
   const src = plan(`${wing}\nwall partition thickness ${thickness} { (0,0) (20000,0) }`);
   expect(compile(src).diagnostics.map((d) => d.code)).toEqual(["E_WALL_THICKNESS"]);
+});
+
+it("uses each placed copy's own measured edges", () => {
+  const d = describe(
+    plan(`${wing}
+place wing() as east at (20000,2000)
+room id=b at (west.a.right,west.a.top) size 2000x2000
+room id=c at (east.a.right,east.a.top) size 2000x2000`),
+  );
+  expect(d.ok).toBe(true);
+  expect(d.rooms.find((r) => r.id === "b")?.bbox).toEqual({ x: 16000, y: 1000, w: 2000, h: 2000 });
+  expect(d.rooms.find((r) => r.id === "c")?.bbox).toEqual({ x: 26000, y: 2000, w: 2000, h: 2000 });
+});
+
+it("carries measured edges through both frames of a nested component", () => {
+  const d = describe(
+    plan(`${wingDefinition}
+component block() {
+  place wing() as west at (10000,1000)
+  room id=b at (west.a.right,west.a.top) size 2000x2000
+}
+place block() as home at (5000,2000)
+room id=c at (home.west.a.right,home.west.a.bottom) size 2000x2000`),
+  );
+  expect(d.ok).toBe(true);
+  expect(d.rooms.find((r) => r.id === "home.b")?.bbox).toEqual({ x: 21000, y: 3000, w: 2000, h: 2000 });
+  expect(d.rooms.find((r) => r.id === "c")?.bbox).toEqual({ x: 21000, y: 7000, w: 2000, h: 2000 });
+});
+
+it("keeps identically named component reads local to each storey", () => {
+  const storey = (n: number) => `level ${n} {
+  place wing() as west at (${n * 10000},${n * 1000})
+  room id=b at (west.a.right,west.a.top) size 2000x2000
+}`;
+  const d = describe(plan(`${wingDefinition}\n${storey(1)}\n${storey(2)}`));
+  expect(d.ok).toBe(true);
+  expect(d.levels?.map((level) => level.rooms.find((r) => r.id === "b")?.bbox)).toEqual([
+    { x: 16000, y: 1000, w: 2000, h: 2000 },
+    { x: 26000, y: 2000, w: 2000, h: 2000 },
+  ]);
 });
