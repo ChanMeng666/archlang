@@ -249,3 +249,15 @@ ${one}
   expect(before).toMatchObject({ area_m2: 24, net_area_m2: 21.66 });
   expect(after).toMatchObject({ area_m2: 24, net_area_m2: 21.64, floor_polygon: before!.floor_polygon });
 });
+
+it.each([
+  ["room id=b right-of nosuch size 2000x2000", "E_LAYOUT_REF"],
+  ["room id=b polygon (500,500) (2500,2500) (2500,500) (500,2500)", "E_ROOM_POLY_SELF_INTERSECT"],
+])("does not claim a second floor for a refused room: %s", (other, code) => {
+  const src = plan(`${shell}\n${one}\n${other}`);
+  expect(
+    compile(src)
+      .diagnostics.filter((d) => d.severity === "error")
+      .map((d) => d.code),
+  ).toEqual([code]);
+});
