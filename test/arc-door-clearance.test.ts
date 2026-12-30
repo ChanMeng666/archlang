@@ -1,5 +1,7 @@
 /** Curved walls at a doorway, its written head and the fixtures beside it (RM9.789). */
 import { expect, it } from "vitest";
+import { arcFromChord } from "../src/geometry/arc.js";
+import { doorLandingRect, openingBlock } from "../src/geometry/door-rects.js";
 import { compile, lintWithCoverage } from "../src/index.js";
 
 const bow = "(1800,-2400) arc (-1800,-2400) radius 3000 cw major";
@@ -34,4 +36,41 @@ it("assigns the curved head skip to the room off the door's face", () => {
     expect(skips?.find((s) => s.reason === "curved-opening-host")?.rooms).toEqual(["书房"]);
     expect(result.diagnostics.filter((d) => d.code?.startsWith("W_OPENING_ABOVE_"))).toEqual([]);
   }
+});
+
+it("turns the landing and the clear stretch with an axial tangent, independent of the end points", () => {
+  // (3000,0) is due east of C=(0,0). Jambs at y=±600, reach=100+300 in x.
+  const at = { x: 3000, y: 0 };
+  for (const path of [bow, reverse, "(1800,-2400) arc (1800,2400) radius 3000 cw"]) {
+    const body = `wall partition thickness 200 { ${path} }
+      door at (3000,0) width 1200`;
+    const blocked = (x: number, y: number) =>
+      read(`${body}\nfurniture box at (${x},${y}) size 50x50`).diagnostics.some((d) => d.code === "W_DOORWAY_BLOCKED");
+    expect(blocked(3500, 0)).toBe(false);
+    expect(blocked(3200, 500)).toBe(true);
+    expect(blocked(3400, 0)).toBe(false);
+  }
+  const arc = arcFromChord({ x: 1800, y: -2400 }, { x: -1800, y: -2400 }, 3000, "cw", true)!;
+  const host = { a: arc.a, b: arc.b, arc, thickness: 200 };
+  const d = { at, width: 1200, host };
+  expect(doorLandingRect(d, 300)).toEqual({ x: 2600, y: -600, w: 800, h: 1200 });
+  // No axis-aligned rectangle can describe a landing on a slant.
+  expect(doorLandingRect({ ...d, at: { x: 2400, y: 1800 } }, 300)).toBeNull();
+  const wide = { ...d, width: 2000 };
+  // y=-1000..1000 minus [-500,-200] leaves exactly 1200 on the longer side.
+  const box = { x: 3100, y: -500, w: 100, h: 300 };
+  expect(openingBlock(wide, 300, [box])).toMatchObject({ stretch: 1200, blocked: false });
+  expect(openingBlock(wide, 300, [{ ...box, h: 301 }])).toMatchObject({ stretch: 1199, blocked: true });
+});
+
+it("matches a straight landing as the radius grows", () => {
+  // A 2 km circle with its apex at (0,0). The tangent points along x.
+  const y = 2000000 - Math.sqrt(2000000 ** 2 - 3000 ** 2);
+  const arc = arcFromChord({ x: -3000, y }, { x: 3000, y }, 2000000, "cw", false)!;
+  const door = { at: { x: 0, y: 0 }, width: 900 };
+  const straight = { a: { x: -3000, y: 0 }, b: { x: 3000, y: 0 }, thickness: 180 };
+  const bent = { a: arc.a, b: arc.b, thickness: 180, arc };
+  const flat = doorLandingRect({ ...door, host: straight }, 300);
+  expect(flat).toEqual({ x: -450, y: -390, w: 900, h: 780 });
+  expect(doorLandingRect({ ...door, host: bent }, 300)).toEqual(flat);
 });
