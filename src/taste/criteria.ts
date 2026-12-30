@@ -22,12 +22,13 @@
 import { outsideConnectors } from "../../site-shared/outside-connectors.js";
 import { type AccessEdge, EXTERIOR_NODE } from "../analyze.js";
 import { accessDigraph } from "../analyze/access-graph.js";
+import { connectorConnection } from "../analyze/connectors.js";
 import { doorFacesBalcony } from "../analyze/storey-walk.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { entranceCandidates, entranceInputs } from "../analyze/entrance.js";
 import type { StoreyLight } from "../analyze/storey-light.js";
-import { roomBox, type RoomBox } from "../analyze/rooms.js";
-import { isCirculation } from "../analyze/room-kind-checks.js";
+import { DEFAULT_TOL, roomBox, type RoomBox } from "../analyze/rooms.js";
+import { isCirculation, isOpenAirForHeadroom } from "../analyze/room-kind-checks.js";
 import { DOOR_HEAD, WINDOW_HEAD, WINDOW_SILL } from "../datum.js";
 import type { Point, UseKind } from "../ast.js";
 import type { LevelSummary, SceneSummary } from "../describe.js";
@@ -1161,12 +1162,51 @@ const R11: TasteCriterionDef = {
 // R12 · dwelling aspect (light)
 // ---------------------------------------------------------------------------
 
+/** On ordinary walls both indoor ends must already touch the window. A thick
+ * wall can reach a second room beyond the edge tolerance (including rounded faces). */
+const needsAspectProbe = ({ el, rooms }: StoreyLight["windows"][number]): boolean =>
+  rooms.length > 1 || (el.host?.thickness ?? 0) > 2 * DEFAULT_TOL;
+
+/** Charge the storey index once and each candidate's room scan and two face probes.
+ * Per face connectorFaces charges 2V + 3, then at most 2e for membership, 5e
+ * for crossings and (4e + 2) · 2e for the spans of an arc. This also covers
+ * the two straight legs, each with at most 2e + 2 cuts. */
+function aspectWindowCost(s: TasteStorey): number {
+  let entries = 0;
+  let probes = 0;
+  for (const w of s.light.windows) {
+    entries += Math.max(1, w.rooms.length);
+    if (needsAspectProbe(w)) probes++;
+  }
+  if (!probes) return entries;
+  const v = s.summary.rooms.length;
+  let face = 2 * v + 3;
+  for (const r of s.ir.elements) {
+    if (r.kind !== "room") continue;
+    const e = Math.max(ringSize(r), r.edges?.length ?? 0);
+    face += 7 * e + (4 * e + 2) * 2 * e;
+  }
+  return entries + s.ir.elements.length + probes * (1 + v + 2 * face);
+}
+
+function aspectRooms(s: TasteStorey, work: Work) {
+  work.n += s.ir.elements.length;
+  const rects = new Map<string, RoomBox>();
+  const indoor = new Set<string>();
+  for (const r of s.ir.elements) {
+    if (r.kind !== "room") continue;
+    rects.set(r.id, roomBox(r));
+    if (!isOpenAirForHeadroom(r)) indoor.add(r.id);
+  }
+  return { rects, indoor };
+}
+
 /**
- * R12 · dwelling aspect. Over the windows of habitable rooms (living, dining, kitchen, bedroom,
- * office), pooled over storeys: the number of distinct compass `facing`s
- * (one per window, in compass order among the habitable rooms it serves),
- * a glazed door to the outside counting as one; a roof window looks
- * out on no side. 0 → 0; 1 → 0.5, or 0 when the plan declares `site` and that
+ * R12 · dwelling aspect. Pool the windows and glazed doors that look outside
+ * (including into an open courtyard) from habitable rooms across storeys.
+ * Exclude a window only when both ends are known to be indoors. Count a
+ * shared pane once, taking the first habitable facing in compass order.
+ * A roof window looks out on no side. 0 → 0; 1 → 0.5, or 0 when the plan declares `site` and that
  * one facing is the POLE side (the opposite of the site's `equator_side`); 2 or more → 1. A plan
  * that reads as non-residential (`dwellingReading`, PS2.18) is skipped (`non-dwelling`); a
  * multi-dwelling plan is read as one dwelling until PS2.14 (known-coarse, ADR 0032). The only
@@ -1181,13 +1221,15 @@ const R12: TasteCriterionDef = {
   id: "R12",
   weight: 1,
   // Dwelling reading + room scan + at most one evidence row per habitable room (3V),
-  // each window/room association and other light, per storey.
-  cost: (storeys) => storeys.reduce((n, s) => n + 3 * s.summary.rooms.length + windowEntries(s) + lightEntries(s), 1),
+  // plus the window associations, possible connections and other light.
+  cost: (storeys) =>
+    storeys.reduce((n, s) => n + 3 * s.summary.rooms.length + aspectWindowCost(s) + lightEntries(s), 1),
   judge(storeys, _profile, work) {
     if (nonDwelling(storeys, work)) return skipped("R12", "non-dwelling");
     const evidence = new EvidenceList();
     const all = new Set<CompassLetter>();
     let first: TasteStorey | undefined;
+    let indoorWindow: TasteStorey | undefined;
     let roofLit = false;
     // Read off the IR, not `describe().site`: a `hemisphere` written without a `street` (RM-D144)
     // orients the plan for this criterion too, though `describe()` names no direction for it.
@@ -1204,15 +1246,29 @@ const R12: TasteCriterionDef = {
       work.n++;
       const ids: string[] = [];
       const facings = new Set<CompassLetter>();
-      for (const { el, rooms } of s.light.windows) {
+      let index: ReturnType<typeof aspectRooms> | undefined;
+      for (const window of s.light.windows) {
+        const { el, rooms } = window;
         work.n += Math.max(1, rooms.length);
-        // A partition window counts once. Break ties clockwise from north, independent of room order.
+        // Break ties clockwise from north, independent of room order.
         let rank = FACINGS.length;
         for (const { room, facing } of rooms) {
           if (habitable.has(room)) rank = Math.min(rank, FACINGS.indexOf(facing));
         }
         const outlook = FACINGS[rank];
         if (outlook === undefined) continue;
+        if (needsAspectProbe(window)) {
+          index ??= aspectRooms(s, work);
+          const { rects, indoor } = index;
+          work.n += 1 + rects.size;
+          const { between, ambiguous } = connectorConnection(el, rects, DEFAULT_TOL, "probe", (reads) => {
+            work.n += reads;
+          });
+          if (!ambiguous && between.length === 2 && between.every((id) => indoor.has(id))) {
+            indoorWindow ??= s;
+            continue;
+          }
+        }
         facings.add(outlook);
         all.add(outlook);
         if (ids.length < MAX_EVIDENCE) ids.push(el.id);
@@ -1244,18 +1300,23 @@ const R12: TasteCriterionDef = {
     // with no site.
     const pole = site ? oppositeLetter(site.equator_side) : null;
     const p = sorted.length === 0 ? 0 : sorted.length >= 2 ? ONE : sorted[0] === pole ? 0 : ONE / 2;
-    if (!sorted.length)
-      evidence.add(first, [], "habitable windows face nothing" + (pole ? `; the pole side is ${pole}` : ""));
+    if (!sorted.length) {
+      const fact = indoorWindow ? "no habitable window faces outside" : "habitable windows face nothing";
+      evidence.add(indoorWindow ?? first, [], fact + (pole ? `; the pole side is ${pole}` : ""));
+    }
+    const single = indoorWindow ? "The dwelling looks out only to the" : "Every habitable window faces";
     const message =
       sorted.length === 0
-        ? roofLit
-          ? "The habitable rooms have windows in the roof only: the dwelling has no aspect."
-          : "No habitable room has a window: the dwelling has no aspect."
+        ? indoorWindow
+          ? "No habitable room has a window facing outside: the dwelling has no aspect."
+          : roofLit
+            ? "The habitable rooms have windows in the roof only: the dwelling has no aspect."
+            : "No habitable room has a window: the dwelling has no aspect."
         : sorted.length >= 2
           ? `The habitable rooms look out on ${sorted.length} sides (${sorted.join(", ")}): a dual-aspect dwelling.`
           : sorted[0] === pole
-            ? `Every habitable window faces ${sorted[0]}, the pole side: a single-aspect dwelling turned away from the sun.`
-            : `Every habitable window faces ${sorted[0]}: a single-aspect dwelling.`;
+            ? `${single} ${sorted[0]}, the pole side: a single-aspect dwelling turned away from the sun.`
+            : `${single} ${sorted[0]}: a single-aspect dwelling.`;
     return {
       measured: { num: sorted.length, den: 1 },
       p,

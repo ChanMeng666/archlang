@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for Node with esbuild and use `toPdf`, install `pdfkit` beside the bundle: it is no longer bundled in.
 - A room gets its net area where a curved wall ends a hair short of the point at which it touches
   a straight wall's face. The face was not cut there, so the outline stayed open and `net_area_m2` was left out.
+- `score --taste` may give a lower score when a window looks into a corridor or another indoor
+  room. It no longer counts that window as a side the home faces. Windows onto open courtyards
+  still count.
 
 ## [1.84.0] - 2026-12-30
 
