@@ -28,9 +28,8 @@ index of what the names and headers don't say.
   `typecheck:all` adds the dev config and every workspace, and needs `dist/` (without it the playground
   resolves the bare `archlang` specifier to the wrong package and reports dozens of spurious "no
   exported member" errors).
-- CI runs the vitest include list in `vitest.config.ts` in shards; no `ci.yml` job runs the whole suite
-  (nightly's `full-matrix` and a by-hand publish's `prepublishOnly` do). `check:test-wiring` fails on a test
-  outside the list.
+- Both `ci.yml` and nightly's `full-matrix` shard the suite in `vitest.config.ts`. A manual publish's
+  `prepublishOnly` runs it in one pass. `check:test-wiring` fails on a test outside the list.
 - `*:build:only` scripts skip the core rebuild; `npm run build` must have run. `npm run dev` is
   `tsup --watch`, not a web server (`playground:dev` / `docs:dev` are the sites).
 - `npm run size:embed` checks embed, compiler and first-use budgets and names the chunk and marker
