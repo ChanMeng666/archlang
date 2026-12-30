@@ -72,3 +72,15 @@ it("refuses accessibility metadata on text and PNG and accepts it on SVG", async
   }
   expect((await call(client, "compile", { ...args, format: "svg" })).output).toContain('role="img"');
 });
+
+it("advertises spelling hints only for close reference topics", async () => {
+  const client = await connect();
+  const tool = (await client.listTools()).tools.find((t) => t.name === "reference");
+  expect(tool?.description).toContain("when close");
+  for (const [topic, expected] of [
+    ["zzzzz", { topic: "zzzzz" }],
+    ["dooor", { topic: "dooor", did_you_mean: "door" }],
+  ] as const) {
+    expect((await call(client, "reference", { topics: [topic] })).unknown).toEqual([expected]);
+  }
+});
