@@ -120,9 +120,13 @@ it("locking the whole inside door would refuse the legal 500 mm move", () => {
 }, 10000);
 
 it("catches a moved entrance and a resized window under the two exterior locks", () => {
-  for (const draft of [moved.replace("2900 from end", "2899 from end"), moved.replace("width 1800", "width 1799")]) {
+  for (const [draft, code, field] of [
+    [moved.replace("2900 from end", "2899 from end"), "requirement", "after.entry"],
+    [moved.replace("width 1800", "width 1799"), "lock-changed", "locks"],
+  ] as const) {
     expect(local({ ...good, draft })).toMatchObject({
       answer: "refused",
+      reason: { code, field },
       checks: { locks: { checked: true, locked: ["entry", "east"], ok: false } },
       next: parent,
     });
