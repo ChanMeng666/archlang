@@ -719,7 +719,9 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
     try {
       const { api, reader, author, corpus, law } = integrationFiles;
       for (const file of [api, "src/elements/dim.ts", "src/index.ts"]) write(file, "");
-      for (const file of [reader, author, corpus, law]) write(file, 'import "../src/elements/dim.js";');
+      // Keep this fixture import out of the real checkout's nearest-test graph.
+      const dim = "../src/elements/dim.js";
+      for (const file of [reader, author, corpus, law]) write(file, `import "${dim}";`);
       write("test/.durations.json", JSON.stringify({ [author]: 61 }));
       git("add", "-A");
       git("commit", "-qm", "checks");
@@ -1398,7 +1400,9 @@ describe("treeGuards: the scanners no import reaches", () => {
   });
 
   it("keeps this test's synthetic core import out of the gate's import graph", () => {
-    expect(guardImports(ROOT, "test/gate-select.test.ts").has("src/index.ts")).toBe(false);
+    const direct = guardImports(ROOT, "test/gate-select.test.ts");
+    expect(direct.has("src/index.ts")).toBe(false);
+    expect(direct.has("src/elements/dim.ts")).toBe(false);
   });
 
   it("a changed test file wakes no-cli-spawn", () => {
