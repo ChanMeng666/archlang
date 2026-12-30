@@ -50,6 +50,7 @@ import { statementBodies, statementExprs } from "../cursor-walk.js";
 import { DOOR_LIFTS } from "../grammar/tokens.js";
 import { lex, type Token } from "../lexer.js";
 import { pushAll } from "../many.js";
+import { plainDigits } from "../num-format.js";
 import { parse, resolvePlan } from "../index.js";
 import type { ResolvedElement } from "../ir/types.js";
 
@@ -355,9 +356,19 @@ const widen = (value: Dec, e: number): bigint => value.n * 10n ** BigInt(e - val
  * What a scaled number is rounded to: the fineness it was written with. A number on the plan's `grid`
  * stays on it, a whole millimetre off the grid stays whole, a decimal keeps its decimals.
  */
-function fineness(written: Dec, grid: bigint): Dec {
-  if (written.e > 0) return { n: 1n, e: written.e };
-  return { n: written.n % grid === 0n ? grid : 1n, e: 0 };
+function fineness(written: Dec, grid: Dec | undefined): Dec {
+  // Literals and resolved coordinates have no trailing fractional zeros. A finer
+  // spelling therefore cannot be an exact multiple of the coarser grid.
+  if (grid && written.e <= grid.e && widen(written, grid.e) % grid.n === 0n) return grid;
+  return { n: 1n, e: written.e };
+}
+
+/** Compare the steps in the same units: a 2.5 mm grid is coarser than whole mm. */
+function finer(a: Dec, b: Dec): Dec {
+  const e = Math.max(a.e, b.e);
+  const x = widen(a, e);
+  const y = widen(b, e);
+  return { n: x < y ? x : y, e };
 }
 
 /** `value` (never negative) rounded half up to a multiple of `unit`, at the unit's decimals. */
@@ -1575,8 +1586,7 @@ export function scaleSource(source: string, scale: string): TransformDraft | Tra
     reader.readAll();
     reader.degrees.solve();
 
-    const grid = BigInt(Number.isInteger(plan.grid) && plan.grid > 0 ? plan.grid : 1);
-    const finer = (a: Dec, b: Dec): Dec => (b.e > a.e || (b.e === a.e && b.n < a.n) ? b : a);
+    const grid = plan.grid > 0 ? dec(plainDigits(plan.grid)) : undefined;
     const changes: Array<ScaledNumber & { start: number; end: number }> = [];
     let fixed = 0;
     let rounded = 0;

@@ -330,6 +330,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in `repair --json` now match the bytes written to disk, even with mixed
   line endings or a literal carriage return in a name. If the corrected plan
   fails to compile, the preview returns `ok: false` and exits with status 2.
+- Plan JSON keeps an explicit `north up` so drafting does not ask again. Importing
+  JSON now warns when a field has no effect, such as a swing on a window or hatch
+  settings on a solid wall. `md --in-place` recognises CR, LF and CRLF and keeps
+  the original line endings. In CRLF documents, `extractArchBlocks()` now joins
+  the lines of each block's `source` with LF. Ordinary `md` output keeps the
+  CRLF after each replacement image. `transform --scale` checks each coordinate
+  separately, including negative values, metric units and openings placed by
+  point. For distances along a wall, it checks the position before grid snapping,
+  even when a loop or an expression sets the distance. It also keeps fractional
+  grids such as 0.5 mm and 2.5 mm.
 
 ### Fixed
 
