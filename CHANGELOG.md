@@ -299,6 +299,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   findings without repeating the compiler's off-wall warnings for doors, windows
   and cased openings.
 
+### Fixed
+
+- A cabinet across an entrance can now stop the walk. A clear path beside it still
+  lets the walk start. For blocked rooms, the reported width accounts for the doors
+  on the route. When only a point gets through on the grid, `widestWayInMm: 1`
+  marks that result. It does not mean the gap measures 1 mm.
+- A courtyard gate onto exposed water no longer counts as an exit. Upstairs, an opening
+  onto an isolated balcony no longer takes the place of a stair as the way in.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

@@ -14,8 +14,10 @@
  * the room's floor (the cells walkable before any carve). A storey with no front door is seeded at
  * the arrival head of each arriving run, and whether a landing exists is decided on the plan's
  * geometry (`landingProbe`), not on cells.
+ * The step meter also prepays the points sampled across an obstructed entrance.
  */
 
+import { chargeSteps } from "../expr.js";
 import { roundAway } from "../num-format.js";
 import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js";
 import type { Point } from "../ast.js";
@@ -234,8 +236,8 @@ function axisCells(v: number, cell: number, n: number): [number, number] {
  * doorway's width on a cell nowhere near the doorway (hillside-villa's landing: `d_en2_corr`'s
  * 640 on the passage under the flight). The walk still crosses the wall band, eroded or not:
  * a halo reaching through a wall from furniture in the next room does not stand in the
- * doorway. A front door's seed is read without it (`null`), as it always was; what is left of an
- * unequal pair of leaves there is read with it.
+ * doorway. An exterior entrance uses the same mask. Its first floor must also be clear in
+ * a polygon room, where a later ring could otherwise put the start behind a cabinet.
  *
  * The walk starts from EVERY cell whose closed square holds `at` ({@link axisCells}): one
  * cell for a point strictly inside a cell, and then the set is the single cell the walk
@@ -267,7 +269,7 @@ function seedCells(
   roomIndex: number,
   tol: number,
   bandMm = 0,
-  floorEroded: Uint8Array | null = null,
+  floorEroded = g.floorEroded,
 ): number[] {
   const [x0, x1] = axisCells(at.x - g.minX, g.cell, g.nx);
   const [y0, y1] = axisCells(at.y - g.minY, g.cell, g.ny);
@@ -283,16 +285,19 @@ function seedCells(
         for (let sx = Math.max(0, x0 - rad); sx <= Math.min(g.nx - 1, x1 + rad); sx++) {
           if (Math.max(ring(sx, x0, x1), ring(sy, y0, y1)) !== rad) continue;
           const k = sy * g.nx + sx;
-          if (g.roomIdx[k] !== roomIndex || !g.free[k]) continue;
+          // Only an entrance reads the finished grid. Its nearest floor includes eroded
+          // cells in the distance comparison, but never a carved threshold as floor.
+          if (g.roomIdx[k] !== roomIndex || g.opened?.[k] || (!g.free[k] && !g.floorEroded?.[k])) continue;
           const c = centreOf(g, k);
           const d = (c.x - at.x) ** 2 + (c.y - at.y) ** 2;
           if (d < bestD) {
             bestD = d;
-            best = [k];
-          } else if (d === bestD) best.push(k);
+            best = [];
+          }
+          if (d === bestD && g.free[k]) best.push(k);
         }
       }
-      if (best.length > 0) return best;
+      if (bestD < Infinity) return best;
     }
     return [];
   }
@@ -318,15 +323,15 @@ function walkInward(
   dx: number,
   dy: number,
   roomIndex: number,
-  floorEroded: Uint8Array | null,
+  floorEroded: Uint8Array | undefined,
 ): number {
   for (let step = 0; step < g.nx + g.ny; step++) {
     const sx = clamp(ix + dx * step, 0, g.nx - 1);
     const sy = clamp(iy + dy * step, 0, g.ny - 1);
     const k = sy * g.nx + sx;
     if (g.roomIdx[k] === roomIndex) {
-      if (g.free[k]) return k;
       if (floorEroded?.[k]) break;
+      if (g.free[k] && !g.opened?.[k]) return k;
     }
     const atX = dx === 0 || sx === (dx > 0 ? g.nx - 1 : 0);
     const atY = dy === 0 || sy === (dy > 0 ? g.ny - 1 : 0);
@@ -1926,24 +1931,26 @@ export function buildNav(
     const at = atOf(edge);
     if (ri === undefined || at === undefined) continue;
     const foot = footById.get(id);
+    // Even the edges of a wide entrance cannot seed a room with no free floor.
+    if (!foot && roomCells[ri]!.length === 0) continue;
     let ks = foot && feet.get(foot.run);
     let clear = edge?.estimatedClearWidth;
     if (!ks) {
       ks = foot
         ? seedsOff(foot, [foot.edge], ri, (o) => o.run === foot.run && sameRect(o.rect, foot))
         : seedCells(g, at, rects[ri]!, ri, tol, bandOf(edge?.hostWallId));
-      // A fixture before the middle of two leaves leaves the rest of them: the walk starts
-      // at the nearest open point of the two, on both sides where they are equally near.
-      const span =
-        ks.length === 0 && edge ? (pairSpan(edge, connectorById) ?? doubleSpan(edge, connectorById)) : undefined;
-      /** The seeds of each point across the leaves, inside the doorway; `floor` seals as a threshold's do. */
-      const across = (width: number, floor: Uint8Array | null): number[][] => {
+      // A blocked centre can leave a way in beside it. Try both sides at each distance,
+      // within the doorway. A landing door still starts only at its stair's foot.
+      const across = (width: number): number[][] => {
+        chargeSteps(1 + Math.ceil(width / g.cell));
         const pts = thresholdPoints(g, at, rects[ri]!, width, tol, alongXById.get(id));
         const within = inDoorway(g, pts, edge!.nominalWidth);
-        return pts.map((p) => seedCells(g, p, rects[ri]!, ri, tol, bandOf(edge!.hostWallId), floor).filter(within));
+        return pts.map((p) => seedCells(g, p, rects[ri]!, ri, tol, bandOf(edge!.hostWallId)).filter(within));
       };
-      if (span !== undefined) {
-        const open = across(span, null);
+      if (!foot && ks.length === 0 && edge) {
+        const open = across(
+          pairSpan(edge, connectorById) ?? doubleSpan(edge, connectorById) ?? edge.estimatedClearWidth,
+        );
         for (let i = 1; i < open.length && ks.length === 0; i += 2)
           ks = [...new Set(open.slice(i, i + 2).flat())].sort((a, b) => a - b);
       }
@@ -1951,7 +1958,7 @@ export function buildNav(
       // leaf's width.
       const narrower = edge && (readsLeaves(g) ? narrowerLeaf(edge, connectorById) : undefined);
       if (narrower) {
-        const open = across(pairSpan(edge, connectorById)!, g.floorEroded ?? null);
+        const open = across(pairSpan(edge, connectorById)!);
         if (
           narrower.isLeft(
             open.flat().map((k) => centreOf(g, k)),
