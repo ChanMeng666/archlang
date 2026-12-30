@@ -1,6 +1,10 @@
 /** RM9.780: the floor and the room where a person steps off a flight or car. */
 import { expect, it } from "vitest";
-import { describe, lint } from "../src/index.js";
+import { DEFAULT_TOL } from "../src/analyze.js";
+import { buildingGround } from "../src/analyze/storey-walk.js";
+import { resolvePlan } from "../src/resolve-full.js";
+import { arrivalRuns } from "../src/vertical-links.js";
+import { describe, lint, lintWithCoverage } from "../src/index.js";
 import type { RRoom } from "../src/ir.js";
 import { liftSides } from "../src/lift-sides.js";
 import { D4_ELEMENTS, type GroupElement } from "./helpers/d4-oracle.js";
@@ -200,4 +204,206 @@ it("needs continuous floor over the entire lift exit, across and out from the fa
   expect(sides(600, 0)).toEqual(["bottom"]);
   expect(sides(599, 0)).toEqual(["top"]);
   expect(sides(600, 1)).toEqual(["top"]);
+});
+
+const foyer = `room id=h at (0,0) size 10000x6000
+  wall id=w exterior thickness 200 { (0,0) (10000,0) }
+  door on w at 3000 width 1000`;
+const attic = "room id=all at (0,0) size 10000x6000";
+const flight = (id: string, x: number, dir: string) => `stair id=${id} at (${x},1500) size 1000x3000 dir ${dir}`;
+
+function arrivals(src: string) {
+  const { levels, diagnostics } = resolvePlan(src);
+  expect(
+    diagnostics.filter((d) => d.severity === "error"),
+    src,
+  ).toEqual([]);
+  const ground = buildingGround(levels, DEFAULT_TOL);
+  return arrivalRuns(levels, ground.grounded, ground.roomReach);
+}
+
+it.each([...D4_ELEMENTS])("keeps the direct head of each stair despite a loop upstairs ($name)", (g) => {
+  const both = (d: string) => `${flight("s", 1000, d)}\n${flight("t", 8000, d)}`;
+  const src = building(
+    g,
+    [1, `${foyer}\n${both("up")}`],
+    [
+      2,
+      `room id=a at (0,0) size 5000x6000
+      room id=b at (5000,0) size 5000x6000
+      ${both("up")}`,
+    ],
+    [3, `${attic}\n${both("down")}`],
+  );
+  // Mirroring x leaves the upper edge in place, then the frame turns clockwise.
+  const head = ["top", "right", "bottom", "left"][g.rotate / 90];
+  expect(
+    arrivals(src)
+      .get(2)
+      ?.map((r) => [r.run.id, r.from, r.edges]),
+  ).toEqual([
+    ["u.s", { below: true, above: false }, [head]],
+    ["u.t", { below: true, above: false }, [head]],
+  ]);
+});
+
+it.each([...D4_ELEMENTS])("walks through the bedroom door even with a second way via the attic ($name)", (g) => {
+  const pair = (d: string) => `${flight("s2", 3200, d)}\n${flight("s3", 8000, d)}`;
+  const plan = (width: number) =>
+    building(
+      g,
+      [1, `${foyer}\n${flight("s1", 1000, "up")}`],
+      [
+        2,
+        `room id=hall at (0,0) size 5000x6000 uses hall
+        room id=bed at (5000,0) size 5000x6000 uses bedroom
+        wall id=p partition thickness 100 { (5000,0) (5000,6000) }
+        door id=d on p at 3000 width ${width} swing into bed
+        ${pair("up")}
+        ${flight("s1", 1000, "down")}`,
+      ],
+      [3, `${attic}\n${pair("down")}`],
+    );
+  // A 710 mm door leaves 650 mm after the modeled leaf and stop. Also check
+  // 650 nominal and widening the door in the original frame.
+  for (const width of g.name === "e" ? [710, 650, 900] : [710]) {
+    const src = plan(width);
+    const d = describe(src);
+    expect(d.ok, src).toBe(true);
+    const level = d.levels![1]!;
+    expect(level.access.rooms.find((r) => r.id === "u.bed")).toMatchObject({
+      depthFromEntrance: 2,
+      bottleneckClearWidth: width - 60,
+    });
+    const walk = level.circulation!;
+    expect(walk.entranceId).toBe("u.s1");
+    const bedroom = walk.rooms.find((r) => r.roomId === "u.bed")!;
+    expect(bedroom.entranceId ?? walk.entranceId).toBe("u.s1");
+    expect(bedroom.bottleneckClearWidthMm).toBe(width - 60);
+    expect(lint(src).filter((w) => w.level === 2 && w.code === "W_PATH_TOO_NARROW")).toHaveLength(width < 900 ? 1 : 0);
+  }
+});
+
+it("ignores roundoff at a shared sloping edge but keeps real floor gaps", () => {
+  const car = { id: "l", rect: { x: 1500, y: -1450, w: 1500, h: 1500 }, room: "a", tail: "bottom" as const };
+  const sides = (start: number, end: number, gap: number) => {
+    const ring = (id: string, pts: number[][]) => ({ id, poly: pts.map(([x, y]) => ({ x, y })) }) as RRoom;
+    const rooms = [
+      ring("a", [
+        [1000, -3000],
+        [4000, -3000],
+        [4000, end],
+        [1000, start],
+      ]),
+      ring("b", [
+        [1000, start + gap],
+        [4000, end + gap],
+        [4000, 3000],
+        [1000, 3000],
+      ]),
+    ];
+    return liftSides([car], { rooms, connectors: [], walls: [], runs: [], voids: [] }).get("l");
+  };
+  expect(sides(0, 500, 0)).toEqual(["bottom"]);
+  expect(sides(0.1, 500.7, 0)).toEqual(["bottom"]);
+  expect(sides(0.1, 500.7, 0.01)).toEqual(["top"]);
+});
+
+const car = "elevator id=l at (1500,1500) size 1500x1500";
+it.each([...D4_ELEMENTS])("counts the wall depth only inside a door or opening ($name)", (g) => {
+  const exit = (cut: string, y = 3350) => {
+    const src = building(
+      g,
+      [1, `${foyer}\n${car}`],
+      [
+        2,
+        `room id=lobby at (0,0) size 5000x3250
+        room id=hall at (0,${y}) size 5000x2000
+        wall id=p partition thickness 100 { (0,3300) (5000,3300) }
+        ${cut}
+        ${car}`,
+      ],
+    );
+    return arrivals(src).get(2)![0]!.edges;
+  };
+  const front = ["bottom", "left", "top", "right"][g.rotate / 90];
+  const back = ["top", "right", "bottom", "left"][g.rotate / 90];
+  const opening = "opening at (2250,3300) width 1000 wall p";
+  expect(exit(opening)).toEqual([front]);
+  expect(exit("opening at (2250,3300) width 600 wall p")).toEqual([front]);
+  expect(exit("door on p at 2250 width 1000")).toEqual([front]);
+  expect(exit("")).toEqual([back]);
+  expect(exit(opening, 3351)).toEqual([back]);
+  expect(exit("opening at (2250,3300) width 599 wall p")).toEqual([back]);
+});
+
+it("uses the same 1 mm tolerance at the edge of a stair and the edge of a void", () => {
+  for (const x of [1499.5, 1499, 1498.9]) {
+    const src = `plan "Seam" {
+      grid 0.1
+      level 1 { stair id=s at (0,2000) size 1500x4000 dir up }
+      level 2 {
+        room id=r at (${x},0) size 3000x4000
+        stair id=s at (0,2000) size 1500x4000 dir down
+      }
+    }`;
+    expect(describe(src).ok, src).toBe(true);
+    expect(lint(src).filter((w) => w.code === "W_STAIR_NO_VOID")).toHaveLength(x < 1499 ? 1 : 0);
+  }
+});
+
+it("allows wall bands at either end of a narrow lift face", () => {
+  for (const width of [600, 700, 800]) {
+    const sides = (thickness: number) => {
+      const lift = `elevator id=l at (1500,1500) size ${width}x1500`;
+      const wall = (x: number) => `wall partition thickness ${thickness} { (${x},2800) (${x},3800) }`;
+      const src = building(
+        D4_ELEMENTS[0]!,
+        [1, `${foyer}\n${lift}`],
+        [2, `${attic}\n${lift}\n${wall(1500)}\n${wall(1500 + width)}`],
+      );
+      return arrivals(src).get(2)![0]!.edges;
+    };
+    expect(sides(width / 4)).toEqual(["bottom"]);
+    expect(sides(width / 4 + 2)).toEqual(["top"]);
+  }
+});
+
+it("reports exhausted transfer searches only on the crowded storey", { timeout: 30_000 }, () => {
+  const n = 121;
+  const cars = Array.from({ length: n }, (_, i) => `elevator id=a${i} at (${i * 3000 + 500},500) size 1500x1500`);
+  const rooms = cars.map((_, i) => `room id=r${i} at (${i * 3000},0) size 3000x3000`);
+  const other = "elevator id=other at (3500,3500) size 1500x1500";
+  const src = `plan "Transfers" {
+    level 1 {
+      wall id=w exterior thickness 100 { (0,0) (3000,0) }
+      door on w at 1500 width 900
+      ${rooms[0]}
+      ${cars[0]}
+    }
+    level 2 {
+      ${rooms.join("\n")}
+      ${cars.join("\n")}
+    }
+    level 3 {
+      ${rooms[0]}
+      room id=r1 at (3000,0) size 3000x6000
+      ${cars[0]}
+      ${other}
+    }
+    level 4 {
+      room id=top at (0,0) size ${n * 3000}x6000
+      ${cars.join("\n")}
+      ${other}
+    }
+  }`;
+  const d = describe(src);
+  expect(d.ok).toBe(true);
+  expect(d.vertical!.transfers_omitted).toEqual([2]);
+  expect(d.levels![2]!.circulation!.rooms.find((r) => r.roomId === "r1")?.entranceId).toBe("other");
+  const { diagnostics, coverage } = lintWithCoverage(src);
+  expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  const reach = coverage!.families.find((f) => f.family === "reachability")!;
+  expect(reach.skipped).toContainEqual(expect.objectContaining({ reason: "arrival-budget", levels: [2] }));
+  expect(diagnostics.filter((d) => d.code === "W_ROOM_UNREACHABLE")).toEqual([]);
 });

@@ -10,7 +10,8 @@
  * A side has floor when, over a stretch of it a body is wide, a straight way {@link DEEP_MM} out crosses no
  * wall (but through a door or opening cut in it), no `void` and no other stair or lift, starts in the car's own
  * room (the first room there, as the walk reads it: it starts nowhere else) and stays over room floor.
- * The floor is read in slabs between edge crossings. Only walls use ways at most {@link STEP_MM} apart.
+ * The floor is read in slabs between edge crossings, including thresholds. Only walls use ways at most
+ * {@link STEP_MM} apart. They may occupy a quarter of a narrow car's face.
  * Furniture is not asked: it is moved, and must not turn the lift round.
  *
  * Counted as it is read: past {@link MAX_LIFT_STEPS} on a storey every lift keeps its conventional side.
@@ -104,6 +105,21 @@ const over = (r: BBox, p: Point, q: Point): boolean =>
   Math.max(p.y, q.y) > r.y &&
   Math.min(p.y, q.y) < r.y + r.h;
 
+/** The floor between the jambs and faces of a straight wall. Clip to the host segment,
+ * as for a stair landing. A door and an unfilled opening both have a threshold. */
+function threshold(s: WallSegment, cut: RDoor | ROpening): Point[] {
+  const length = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y);
+  const mid = along(s, cut.at);
+  const lo = Math.max(0, mid - cut.width / 2);
+  const hi = Math.min(length, mid + cut.width / 2);
+  if (hi - lo <= VERTEX_EPS) return [];
+  const dx = (s.b.x - s.a.x) / length;
+  const dy = (s.b.y - s.a.y) / length;
+  const half = s.thickness / 2;
+  const at = (t: number, h: number) => ({ x: s.a.x + t * dx - h * dy, y: s.a.y + t * dy + h * dx });
+  return [at(lo, half), at(hi, half), at(hi, -half), at(lo, -half)];
+}
+
 /** A box round a wall edge's band. */
 const bandBox = (s: WallSegment): BBox => {
   const half = s.thickness / 2;
@@ -176,13 +192,13 @@ export function liftSides(
     // Along the face, split wherever the order of floor edges can change, including
     // crossings with the strip boundaries and the first step (1 mm out). Within
     // each slab the uncovered depth intervals keep the same endpoints' order.
-    const floorEdges = near.floors.reduce((k, f) => k + (f.poly?.length ?? 4), 0);
+    // Pay for each threshold and all four of its edges before forming any rings.
+    const thresholds = near.segs.reduce((k, x) => k + (x.s.arc ? 0 : x.cuts.length), 0);
+    const floorEdges = near.floors.reduce((k, f) => k + (f.poly?.length ?? 4), 4 * thresholds);
     if (!spend(pairReads(5 + floorEdges) + 2 * near.holes.length)) return null;
-    const edges = edgesOf(
-      rectRing(front),
-      near.floors.map((f) => [f.poly ?? rectRing(f.box)]),
-      !flat,
-    );
+    const rings = near.floors.map((f) => [f.poly ?? rectRing(f.box)]);
+    for (const { s, cuts } of near.segs) if (!s.arc) for (const cut of cuts) rings.push([threshold(s, cut)]);
+    const edges = edgesOf(rectRing(front), rings, !flat);
     const firstStep = face + n.x + n.y;
     const cuts = slabBreaks(
       [...edges, { ax: lo, bx: lo + len, ay: firstStep, by: firstStep, g: 0 }],
@@ -191,14 +207,15 @@ export function liftSides(
       near.holes.flatMap(({ box: r }) => (flat ? [r.x, r.x + r.w] : [r.y, r.y + r.h])),
     );
     const cost = near.segs.reduce((k, x) => k + 1 + x.cuts.length, 0);
-    const read = near.holes.length + near.floors.length + floorEdges;
+    const read = near.holes.length + rings.length + floorEdges;
     if (!spend(slabReads(cuts.length, edges.length) + (cuts.length - 1) * read)) return null;
     const floor = (t: number): boolean => {
       const p = at(t, 1);
       if (room !== null && near.floors.find((f) => holds(f, p))?.id !== room) return false;
       if (near.holes.some((h) => over(h.box, at(t, 0), at(t, DEEP_MM)))) return false;
-      // Subject minus every room: any remaining interval is missing floor.
-      return sideCover(edges, near.floors.length + 1, t, 1).length === 0;
+      // Opposite windings can interpolate a shared slope a few ulps apart.
+      // As at a stair landing, a seam at vertex precision has no depth.
+      return !sideCover(edges, rings.length + 1, t, 1).some(([a, b]) => b - a > VERTEX_EPS);
     };
     let short = false;
     const clear = (t: number): boolean => {
@@ -218,10 +235,12 @@ export function liftSides(
       }
       return inside;
     };
+    // On a 600–800 mm car the side walls can occupy up to a quarter of
+    // the face. This allowance applies to walls, never to missing floor.
+    const need = Math.min(DEEP_MM, 0.75 * len) - SLACK_MM;
     const wallFree = (lo: number, len: number): boolean => {
       if (len + VERTEX_EPS < DEEP_MM) return false;
       if (!near.segs.length) return true;
-      const need = DEEP_MM - SLACK_MM;
       const gaps = Math.max(1, Math.ceil(len / STEP_MM));
       const way = (i: number): number => lo + (len * i) / gaps;
       let first = -1;
@@ -244,7 +263,7 @@ export function liftSides(
     for (let i = 1; i < cuts.length; i++) {
       const end = cuts[i]!;
       const prev = cuts[i - 1]!;
-      if (floor((prev + end) / 2)) continue;
+      if (end - prev <= VERTEX_EPS || floor((prev + end) / 2)) continue;
       if (wallFree(start, prev - start)) return true;
       if (short) return null;
       start = end;

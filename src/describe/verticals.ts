@@ -80,10 +80,15 @@ export function buildVerticalReport(
   if (connections.length === 0) return undefined;
   const { grounded, roomReach, notWayIn } = ground ?? buildingGround(inputs, tol);
   const reach = verticalReach(inputs, grounded, roomReach);
-  const arrivals = arrivalRuns(inputs, grounded, roomReach);
+  const incomplete = new Set<number>();
+  const arrivals = arrivalRuns(inputs, grounded, roomReach, incomplete);
   const arrivalRooms = roomsArrivedIn(connections, reach.arrivalRooms, arrivals);
   return {
-    report: { connections, reachable_levels: [...reach.reachable].sort((a, b) => a - b) },
+    report: {
+      connections,
+      reachable_levels: [...reach.reachable].sort((a, b) => a - b),
+      ...(incomplete.size ? { transfers_omitted: [...incomplete].sort((a, b) => a - b) } : {}),
+    },
     arrivals,
     arrivalRooms,
     arrivalSeedRooms: arrivalSeedRoomsOf(connections, arrivals, arrivalRooms),

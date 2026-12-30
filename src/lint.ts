@@ -601,8 +601,25 @@ function lintOne(
     }
   }
   const unread = ctx.openRunsStop;
+  // With only direct arrivals a room may look unreachable, or a narrower or more private
+  // way in may look unavoidable. Keep all checks independent of the walk's starting rooms.
+  const uncertain = ctx.building.arrivalsIncomplete
+    ? new Set([
+        "W_ROOM_UNREACHABLE",
+        "W_BATH_VIA_BEDROOM",
+        "W_ROOM_VIA_PRIVATE",
+        "W_PATH_TOO_NARROW",
+        "W_CIRCUITOUS_PATH",
+        "W_STAIR_NO_TRANSFER",
+        ...(ctx.building.arrivalRooms.length ? [] : ["W_NO_ENTRANCE"]),
+      ])
+    : undefined;
   for (const rule of checks) {
     current = rule;
+    if (uncertain && rule.codes.every((code) => uncertain.has(code))) {
+      ctx.skip("arrival-budget");
+      continue;
+    }
     const held = unread ? rule.codes.filter((c) => OPEN_RUN_CODES.has(c)) : [];
     const all = held.length === rule.codes.length;
     if (held.length > 0)

@@ -678,6 +678,8 @@ export interface VerticalReport {
   connections: VerticalConnection[];
   /** Level numbers reachable from the outside once shafts are counted, ascending. */
   reachable_levels: number[];
+  /** Levels with direct arrivals only because the transfer search did not finish. */
+  transfers_omitted?: number[];
 }
 
 /**

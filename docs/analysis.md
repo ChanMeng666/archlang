@@ -919,14 +919,13 @@ room that a shaft a person arrives by there (below) stops in, at either end, is 
 `depthFromEntrance: 1`, its `bottleneckClearWidth` the width of the flight stepped off into it (the
 width the circulation walk seeds there; `null` for the far end of a stair arrived on from
 both above and below, whose landing the walk does not seed), and every other room is counted
-through the doors from those, so `reachable: false` there is exactly the room `W_ROOM_UNREACHABLE`
-names. A room that holds only a shaft boarded on that storey (a stair on up to a floor reached
+through the doors from those. Where the transfer check finishes, `reachable: false` there
+is exactly the room `W_ROOM_UNREACHABLE` names. A room that holds only a shaft boarded on that storey (a stair on up to a floor reached
 only through it, which nobody arrives by there) is no arrival: it is counted through its doors.
 A trip back down to a room you had to cross on the way up adds no arrival there. The bedroom
 you crossed to reach the foot of the stair is still on the way (`W_ROOM_VIA_PRIVATE`).
-You can arrive in a different room on the same storey, for example by going up in one lift
-and coming down in another. If checking these transfers exceeds 5,000,000 steps across the
-building, only approaches that avoid the entire arrival storey count.
+You can arrive in a different room on the same storey by changing lifts on another floor
+when the direct arrivals have no door route to that room.
 The flight down and the flight up of one stairwell written under two ids read the same.
 
 A storey with a door from the ground counts from its doors, and a room those doors reach keeps that
@@ -968,10 +967,11 @@ exception: the body-radius halo is lifted outside its **entry edge(s)**, so the 
 cross to reach it stays walkable. A stair has one entry edge — the arrow's tail, which is
 the foot of a `dir up` flight and the head of a `dir down` one, so the same shaft is
 approached from opposite ends on the two storeys it joins. An escalator has both narrow
-ends; a lift car the side it is stepped out of. That is its south edge where there is floor in front
-of it at least 600 mm deep and wide, clear of voids, other runs and walls (but for a doorway cut in one); else the
-opposite side; else its flanks, whichever have floor. The first step off must lie in the car's own room, where the
-walk starts. Past 4,000,000 things read on a storey, every lift there keeps its south edge. Where no side has floor, the coverage report says so (`arrival-no-floor`).
+ends. A lift car uses its south edge if there is continuous floor at least 600 mm deep and
+600 mm wide, clear of voids and other runs. A door or opening through a straight wall has floor
+between its jambs, even when the rooms stop at the wall faces. Walls must leave a clear width
+of 600 mm, or 75% of the car face on a car 600–800 mm wide. If that side fails, the walk tries
+the opposite side, then either flank with floor. The first step off must lie in the car's own room. Past 4,000,000 things read on a storey, every lift there keeps its south edge. Where no side has floor, the coverage report says so (`arrival-no-floor`).
 
 A storey with no door from the ground of its own is **walked from the runs that arrive on it**:
 each arriving run is an entrance whose walk starts in the row of cells in front of the edge a
@@ -992,13 +992,23 @@ storey with a door from the ground walks from its doors, whatever shafts land th
 shaft reaches has no measured walk, no walk is drawn to it, and it is listed under
 `circulation.unmeasured` with the reason `by_shaft_only` (`no_door_route` is a room nothing reaches).
 
-Which runs a person **arrives** by is a property of the building's connectivity, not of
-declaration order: a run's neighbouring stop (on the storey below, or above, along its shaft)
-is an **arrival side** when it is reachable — its storey, and the room it stands in — in the
-same room-aware building graph **with this storey taken out**. A run with no arrival side is
-not an arrival: with `s1` joining levels 1–2 and `s2` levels 2–3, level 3 is reachable only
-through level 2, so nobody arrives on level 2 by `s2` — it is boarded there, and level 2 is
-walked from `s1` alone. (The arrival rooms `W_ROOM_UNREACHABLE` starts from are unchanged.)
+A **direct arrival** comes from a neighbouring stop that can be reached without crossing
+this storey. Its landing determines the starting edge of the walk. The walk follows doors
+and openings from all such landings first. For example, if a narrow door leads from the
+landing to a bedroom, an alternative trip up to the attic and back down into the bedroom
+does not remove that door from the route.
+
+Only a room those walks cannot reach needs a transfer check. A neighbouring stop counts
+as another way in if you can get to it without passing through the destination room.
+You may pass through a different room on the same storey. The transfer never changes
+the edge where you step off a stair that already has a direct arrival.
+
+Transfer checks share 5,000,000 steps across the building, taking smaller storeys first.
+If the search cannot finish on a storey, the walk there uses only direct arrivals.
+`vertical.transfers_omitted` lists those levels. Treat their room reachability, depth and
+widths as incomplete. Lint coverage records `arrival-budget` there and withholds
+`W_ROOM_UNREACHABLE` and other warnings that depend on the missing routes.
+Completed storeys keep their results.
 
 **Changing straight flights.** A room counts as one node even when a partition cuts it in two.
 For example, `vertical.reachable_levels` can list all three levels and level 2 can have

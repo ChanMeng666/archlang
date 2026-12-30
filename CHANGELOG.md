@@ -252,9 +252,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The optional `<arch-plan>` credit follows the page text colour. The embed guide now
   shows inline source that stays readable without JavaScript.
 - Stair checks now catch walls above low openings at turns, floor over part of a
-  flight and holes at the edge of a wider arriving flight. Lift routes check for
-  continuous floor at the exit and count a room reached for the first time after
-  changing lifts on another storey.
+  flight and holes at the edge of a wider arriving flight. Lift exits need continuous
+  floor, including the threshold of a doorway. Changing lifts can reach an isolated
+  room without masking a narrow door on an existing route. Incomplete transfer checks
+  list their levels in `vertical.transfers_omitted` and report `arrival-budget` in lint
+  coverage. TypeScript users with exhaustive checks on `LintSkipReason` need this case.
 
 ## [1.83.0] - 2026-12-28
 

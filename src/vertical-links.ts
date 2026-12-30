@@ -671,8 +671,9 @@ export interface ArrivingRun {
  * **Arrival sides.** For a run r standing in a room on storey L, a neighbouring stop of r's
  * shaft (the stop on the storey below L, or above it) is an arrival side when it is ACTIVE
  * without passing through the room they step off in. A path avoiding L altogether proves
- * this immediately. Otherwise retry with that room alone removed, so a transfer through
- * another room on L counts but coming back by the only flight out of a room does not.
+ * this immediately. Only for rooms no direct arrival reaches through doors, retry with the
+ * destination room removed. This keeps the approach through a narrow door or a private room
+ * even if a second shaft leads back down there.
  * A flight leaving L for a floor reachable only through that room is boarded there, not
  * stepped off. `arrivalRooms` is untouched by this; it keeps its own definition.
  *
@@ -698,6 +699,8 @@ export function arrivalRuns(
   levels: readonly VerticalLevelInput[],
   isGrounded: (level: number) => boolean,
   roomReach?: StoreyRoomReach,
+  /** Levels where the transfer search stopped, leaving only the direct arrivals. */
+  incomplete?: Set<number>,
 ): Map<number, ArrivingRun[]> {
   const groundedMemo = new Map<number, boolean>();
   const grounded = (level: number): boolean => {
@@ -714,88 +717,138 @@ export function arrivalRuns(
   const full = roomReach
     ? roomAwareReach(levels, connections, grounded, roomReach, travel)
     : reachOver(levels, connections, grounded);
-  // If the extra searches run out of steps, use only whole-storey proofs throughout,
-  // never a prefix chosen by the order in which the shafts were drawn.
-  return read(true) ?? read(false)!;
-
-  function read(retry: boolean): Map<number, ArrivingRun[]> | undefined {
-    let spent = 0;
-    const runOn = (level: number, id: string): RVertical | undefined =>
-      levels.find((l) => l.level === level)?.ir.elements.find((e): e is RVertical => isVertical(e) && e.id === id);
-    const out = new Map<number, ArrivingRun[]>();
-    for (const l of levels) {
-      if (grounded(l.level) || !full.reachable.has(l.level)) continue;
-      let without: ReachState | undefined;
-      const cuts = new Map<string, ReachState>();
-      let stopped = false;
-      // A first visit to another room on this storey can be part of the approach.
-      // Only retry a side the cheaper whole-storey cut lost. Share a bounded meter
-      // across these extra searches, and one result per excluded (storey, room).
-      const arrives = (room: string | null, stop: VerticalStop, toward: "below" | "above"): boolean => {
-        if (without!.active(stop, toward)) return true;
-        if (!retry || !roomReach || room === null || !full.active(stop, toward)) return false;
-        let state = cuts.get(room);
-        if (!state) {
-          const run = withStepMeter(spent, () =>
-            roomAwareReach(levels, connections, grounded, roomReach, travel, { level: l.level, room }),
-          );
-          spent = run.used;
-          if ("signal" in run) {
-            stopped = true;
-            return false;
-          }
-          state = run.value;
-          cuts.set(room, state);
-        }
-        return state.active(stop, toward);
+  const runOn = (level: number, id: string): RVertical | undefined =>
+    levels.find((l) => l.level === level)?.ir.elements.find((e): e is RVertical => isVertical(e) && e.id === id);
+  const out = new Map<number, ArrivingRun[]>();
+  // Reserve the level list and output slots before collecting them.
+  let spent = 2 * levels.length;
+  // Do the smaller storeys first. One large transfer floor must not discard proofs
+  // already found elsewhere. Keep the returned map in the original level order.
+  const work = levels.filter((l) => !grounded(l.level) && full.reachable.has(l.level));
+  for (const l of work) out.set(l.level, []);
+  work.sort((a, b) => a.ir.elements.length - b.ir.elements.length || a.level - b.level);
+  for (const l of work) {
+    let without: ReachState | undefined;
+    const seen = new Set<string>();
+    const runs = out.get(l.level)!;
+    const verticals = verticalsOf(l.ir);
+    // Each stop can add one approach, two direct room ids and one final scan.
+    spent += 4 * verticals.length;
+    const directRooms = new Set<string>();
+    type Approach = {
+      run: RVertical;
+      c: VerticalConnection;
+      at: number;
+      direct: ArrivingRun["from"];
+      possible: ArrivingRun["from"];
+    };
+    const approaches: Approach[] = [];
+    for (const run of verticals) {
+      if (seen.has(run.id)) continue; // one stop per storey, as verticalConnections reads it
+      seen.add(run.id);
+      const c = byId.get(run.id);
+      const at = c ? c.levels.indexOf(l.level) : -1;
+      if (!c || at < 0 || (c.stops[at]!.room === null && c.stops[at]!.steps_off === undefined)) continue;
+      without ??= reachOver(
+        levels.filter((x) => x.level !== l.level),
+        cutAt(connections, l.level),
+        grounded,
+        roomReach,
+      );
+      const lower = c.stops[at - 1];
+      const upper = c.stops[at + 1];
+      const up = lower !== undefined && escalatorTravel(run, runOn(lower.level, run.id), run) !== "down";
+      const down = upper !== undefined && escalatorTravel(run, run, runOn(upper.level, run.id)) !== "up";
+      const direct = {
+        below: up && without.active(lower, "above"),
+        above: down && without.active(upper, "below"),
       };
-      let lifts: ReadonlyMap<string, RectEdge[]> | undefined;
-      let rooms: RRoom[] | undefined;
-      let around: WallBarriers | undefined;
-      const runs: ArrivingRun[] = [];
-      const seen = new Set<string>();
-      for (const run of verticalsOf(l.ir)) {
-        if (seen.has(run.id)) continue; // one stop per storey, as `verticalConnections` reads it
-        seen.add(run.id);
-        const c = byId.get(run.id);
-        const at = c ? c.levels.indexOf(l.level) : -1;
-        if (!c || at < 0 || (c.stops[at]!.room === null && c.stops[at]!.steps_off === undefined)) continue;
-        without ??= reachOver(
-          levels.filter((x) => x.level !== l.level),
-          cutAt(connections, l.level),
-          grounded,
-          roomReach,
-        );
-        // An escalator carries one way when both its stops say so (M.4, {@link escalatorTravel}).
-        const below =
-          at > 0 &&
-          escalatorTravel(run, runOn(c.levels[at - 1]!, run.id), run) !== "down" &&
-          arrives(roomToward(c.stops[at]!, "below"), c.stops[at - 1]!, "above");
-        const above =
-          at < c.stops.length - 1 &&
-          escalatorTravel(run, run, runOn(c.levels[at + 1]!, run.id)) !== "up" &&
-          arrives(roomToward(c.stops[at]!, "above"), c.stops[at + 1]!, "below");
-        if (stopped) return undefined;
-        if (!below && !above) continue; // nobody arrives by it: it is boarded here
-        if (run.kind === "elevator") lifts ??= liftSidesOn(l.ir);
-        const sides = run.kind === "elevator" ? lifts!.get(run.id) : undefined;
-        const end = sides
-          ? { edges: sides, flight: run }
-          : arrivalOn(
-              run,
-              below,
-              above,
-              runOn(c.levels[below ? at - 1 : at + 1]!, run.id),
-              c.levels[below ? at - 2 : at + 2] !== undefined,
-            );
-        rooms ??= l.ir.elements.filter((e): e is RRoom => e.kind === "room");
-        around ??= barriersOf(l.ir);
-        runs.push({ run, ...end, room: roomSteppedInto(end, rooms, around), from: { below, above } });
+      const possible = {
+        below: !direct.below && up && full.active(lower, "above"),
+        above: !direct.above && down && full.active(upper, "below"),
+      };
+      if (!direct.below && !direct.above && !possible.below && !possible.above) continue;
+      approaches.push({ run, c, at, direct, possible });
+      for (const side of ["below", "above"] as const) {
+        const room = roomToward(c.stops[at]!, side);
+        if (direct[side] && room !== null) directRooms.add(room);
       }
-      if (runs.length > 0) out.set(l.level, runs);
     }
-    return out;
+
+    // Never replace a walk through a door by going up a shaft and back down.
+    // Finish collecting both ends of every direct arrival before looking for
+    // transfers, even when the connecting shaft was written first.
+    const target = (a: Approach, side: "below" | "above") => {
+      if (!a.possible[side]) return null;
+      const room = roomToward(a.c.stops[a.at]!, side);
+      return room !== null && !directRooms.has(room) ? room : null;
+    };
+    let transfers: Map<Approach, ArrivingRun["from"]> | undefined;
+    if (roomReach && approaches.some((a) => target(a, "below") !== null || target(a, "above") !== null)) {
+      const result = withStepMeter(spent, () => {
+        chargeSteps(directRooms.size + 2 * approaches.length);
+        // null charges the storey walk without excluding any room.
+        const walked = roomReach(l.level, { exterior: false, rooms: [...directRooms], avoid: null });
+        type Try = { a: Approach; side: "below" | "above" };
+        const byRoom = new Map<string, Try[]>();
+        for (const a of approaches) {
+          for (const side of ["below", "above"] as const) {
+            const room = target(a, side);
+            if (room === null || walked.has(room)) continue;
+            const tries = byRoom.get(room) ?? [];
+            tries.push({ a, side });
+            byRoom.set(room, tries);
+          }
+        }
+        const extra = new Map<Approach, ArrivingRun["from"]>();
+        for (const [room, tries] of byRoom) {
+          chargeSteps(tries.length);
+          const state = roomAwareReach(levels, connections, grounded, roomReach, travel, { level: l.level, room });
+          for (const { a, side } of tries) {
+            const below = side === "below";
+            if (state.active(a.c.stops[a.at + (below ? -1 : 1)]!, below ? "above" : "below")) {
+              const from = extra.get(a) ?? { ...a.direct };
+              from[side] = true;
+              extra.set(a, from);
+            }
+          }
+        }
+        return extra;
+      });
+      spent = result.used;
+      // Publish only complete storeys. No result depends on which shaft was drawn first.
+      if ("signal" in result) incomplete?.add(l.level);
+      else transfers = result.value;
+    }
+
+    let lifts: ReadonlyMap<string, RectEdge[]> | undefined;
+    let rooms: RRoom[] | undefined;
+    let around: WallBarriers | undefined;
+    for (const a of approaches) {
+      const { run, c, at, direct } = a;
+      const from = transfers?.get(a) ?? direct;
+      if (!from.below && !from.above) continue;
+      // A transfer to another room at a split stair can add a room to the
+      // reachability graph, but cannot move the edge of the direct arrival.
+      const { below, above } = direct.below || direct.above ? direct : from;
+      if (run.kind === "elevator") lifts ??= liftSidesOn(l.ir);
+      const sides = run.kind === "elevator" ? lifts!.get(run.id) : undefined;
+      const end = sides
+        ? { edges: sides, flight: run }
+        : arrivalOn(
+            run,
+            below,
+            above,
+            runOn(c.levels[below ? at - 1 : at + 1]!, run.id),
+            c.levels[below ? at - 2 : at + 2] !== undefined,
+          );
+      rooms ??= l.ir.elements.filter((e): e is RRoom => e.kind === "room");
+      around ??= barriersOf(l.ir);
+      runs.push({ run, ...end, room: roomSteppedInto(end, rooms, around), from });
+    }
+    if (runs.length === 0) out.delete(l.level);
   }
+  return out;
 }
 
 /**
@@ -806,8 +859,8 @@ export function arrivalRuns(
  * That room is no arrival: nobody is in it before they have walked to it from where they did arrive,
  * and counting it as one hid the bedroom they crossed on the way (`W_ROOM_VIA_PRIVATE`).
  *
- * A side of a stop counts when the stop on that side can be reached without its arrival room, which
- * {@link arrivalRuns} has already worked out ({@link ArrivingRun.from}; a run nobody arrives by is
+ * A side counts if direct, or if it is a first arrival in a room no direct arrival reaches through doors.
+ * {@link arrivalRuns} has already worked that out ({@link ArrivingRun.from}; a run nobody arrives by is
  * not listed, and neither of its sides counts). The room is the room toward that side
  * ({@link roomToward}): the two ends of one stair where they part (`steps_off`), and the two stairs
  * of one stairwell written under two ids, the flight down and the flight up, alike. A room that some

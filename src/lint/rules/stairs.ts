@@ -743,7 +743,8 @@ function floorIn(band: Band, ctx: LintContext, pay: (n: number) => boolean): boo
   };
   for (const [s0, s1] of open) {
     if (!spend(read)) return undefined;
-    const overlaps = (lo: number, hi: number) => Math.min(hi, s1) - Math.max(lo, s0) > VERTEX_EPS;
+    // A sliver of floor has the same 1 mm allowance as a gap between void pieces.
+    const overlaps = (lo: number, hi: number) => Math.min(hi, s1) - Math.max(lo, s0) > 1 + VERTEX_EPS;
     for (const r of ctx.rooms) {
       if (r.poly) {
         if (!spend(2 * r.poly.length)) return undefined;

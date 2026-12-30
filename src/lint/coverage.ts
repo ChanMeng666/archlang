@@ -242,7 +242,9 @@ export type LintSkipReason =
   /** The bed-head rule measures windows on axis-aligned walls only. */
   | "oblique-window-host"
   /** An outward probe could be in an enclosed courtyard that was not checked. */
-  | "walled-courts-budget";
+  | "walled-courts-budget"
+  /** The storey's direct arrivals are known but the search for transfers could not finish. */
+  | "arrival-budget";
 
 /** What each family checks, as the human coverage line names it. */
 export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
@@ -342,6 +344,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "oblique-window-host": "a window stands on an angled wall, which the bed-head check does not measure",
   "walled-courts-budget":
     "courtyard access could not be checked, so a door into a closed courtyard may count as an entrance",
+  "arrival-budget":
+    "the step limit stopped the transfer search, so routes from stairs, lifts and escalators were not fully checked",
 };
 
 /**
