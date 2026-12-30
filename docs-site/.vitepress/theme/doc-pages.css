@@ -121,7 +121,13 @@
    toggles tabbable. Hide the subtree even before hydration. */
 @media (width < 960px) {
   .VPSidebar:not(.open) {
+    /* Stop keyboard input immediately but finish the exit slide before hiding. */
+    interactivity: inert;
     visibility: hidden;
+    transition:
+      opacity 0.5s,
+      transform 0.25s ease,
+      visibility 0s 0.25s;
   }
 }
 

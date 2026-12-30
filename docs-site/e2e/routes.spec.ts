@@ -674,6 +674,31 @@ test.describe("the ADR index's sidebar item", () => {
   }
 });
 
+test("the Guide sidebar stays visible as it slides closed", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/guide");
+  await hydrated(page);
+  await page.locator('button[aria-controls="VPSidebarNav"]').press("Enter");
+  const sidebar = page.locator(".VPSidebar");
+  await expect(sidebar).toBeInViewport({ ratio: 1 });
+  const midway = await sidebar.evaluate(async (el) => {
+    // Sample the actual closing transitions at the same instant, even on a busy runner.
+    await Promise.all(el.getAnimations().map((animation) => animation.finished));
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape" }));
+    await Promise.resolve();
+    const animations = el.getAnimations();
+    const slide = animations.find((a) => a instanceof CSSTransition && a.transitionProperty === "transform");
+    if (!slide?.effect) throw new Error("missing sidebar slide");
+    const half = Number(slide.effect.getTiming().duration) / 2;
+    for (const animation of animations) animation.currentTime = half;
+    const box = el.getBoundingClientRect();
+    return { moving: box.left < 0 && box.right > 0, visible: getComputedStyle(el).visibility };
+  });
+  expect(midway).toEqual({ moving: true, visible: "visible" });
+  await expect(sidebar).toBeHidden();
+});
+
 test("Tab skips the closed Guide sidebar and reaches its controls when visible", async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 400 }); // 1280 × 800 at 200% zoom
   await page.emulateMedia({ reducedMotion: "reduce" });
