@@ -109,6 +109,45 @@ suite("twins (the swap-back law)", () => {
     }
   });
 
+  it("uses the full sweep to find the outward straight face of a curved wall (RM9.814)", () => {
+    // In the first ring the chord polygon turns anticlockwise, but the major arc about
+    // (5000,0) puts the floor below the first run. Reverse, turn and reflect the drawing.
+    for (const [path, dir, index] of [
+      ["(0,0) (5000,0) (5000,-4000) (2000,-4000) arc (0,0) radius 5000 cw major", "north", 0],
+      ["(0,0) arc (2000,-4000) radius 5000 ccw major (5000,-4000) (5000,0)", "north", 3],
+      ["(0,0) (0,5000) (4000,5000) (4000,2000) arc (0,0) radius 5000 cw major", "east", 0],
+      ["(0,0) (5000,0) (5000,4000) (2000,4000) arc (0,0) radius 5000 ccw major", "south", 0],
+      ["(0,0) (4000,0) arc (0,0) radius 2000 cw", "north", 0],
+      ["(0,0) (4000,0) arc (0,0) radius 2000 ccw", "south", 0],
+      ["(0,0) (4000,0) arc (0,0) radius 2500 cw", "north", 0],
+      // Two quarter turns, translated to the far side of the sheet.
+      ["(30000000,0) (30000000,4000) arc (29998000,2000) radius 2000 cw arc (30000000,0) radius 2000 cw", "east", 0],
+    ] as const) {
+      const src = plan(`wall id=w exterior thickness 200 { ${path} close }
+furniture id=f desk against wall w segment ${dir} side left size 1200x600`);
+      expectTwins(src, twin(src, index));
+      if (dir === "north" && index === 0) {
+        expect(describe(src).furniture[0]?.rotate).toBeUndefined();
+        expect(lint(src)).toEqual([]);
+      }
+    }
+  });
+
+  it("lists the actual facing segments when a curved wall has no unique north face", () => {
+    const src = (end: string, back: string, close = "close") => `plan "P" {
+wall id=w exterior thickness 200 { (0,0) ${end} (5000,-4000) (2000,-4000) arc ${back} radius 5000 cw major ${close} }
+furniture id=f desk against wall w segment north side left size 1200x600
+}`;
+    const slanted = src("(5000,0.1)", "(0,0)");
+    expect(codes(slanted)).toEqual(["E_SEGMENT_SELECT"]);
+    expect(compile(slanted).diagnostics[0]?.message).toContain("`segment 2` faces south");
+    const split = src("(5000,0)", "(-1,0)");
+    expect(codes(split)).toEqual(["E_SEGMENT_SELECT"]);
+    expect(compile(split).diagnostics[0]?.message).toContain("`segment 0`, `segment 4`");
+    expect(codes(twin(split, 0))).toEqual([]);
+    expect(codes(src("(5000,0)", "(0,10)", ""))).toEqual(["E_SEGMENT_SELECT"]);
+  });
+
   it("a derived courtyard ring has its floor outside, so the outward faces point into the court", () => {
     // `against wall exterior` cannot reach an inner ring (it makes `exterior` ambiguous), so
     // the rule is held on the selector itself: the same square, as an outer ring and as a

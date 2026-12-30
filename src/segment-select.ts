@@ -7,7 +7,7 @@
  * - `segment north` (and the other three) is the one straight segment of a CLOSED ring whose
  *   outward face, the side away from the floor, looks exactly that way on the page (`+y` down,
  *   so north is up). A ring's floor is the side it encloses, decided by the exact orientation
- *   of its vertex ring; a courtyard ring that `walls from rooms` derived has its floor outside,
+ *   of its boundary, including the arcs; a courtyard ring that `walls from rooms` derived has its floor outside,
  *   so the rule flips there (ADR 0028 §3, direction of a derived wall). An open wall has no
  *   floor side and is refused; arcs and diagonal segments face no compass word. The words read
  *   as the datum aliases do: only in the root of a plan whose `north` is `up`, else
@@ -18,7 +18,7 @@
  *   `E_DATUM_COMPASS`, `E_UNKNOWN_REF`, `E_DATUM_NAME`).
  *
  * Anything but exactly one match is `E_SEGMENT_SELECT`, listing the candidate numbers so the
- * author can type one. Exact arithmetic throughout (no tolerance row); every scan is charged to
+ * author can type one. No tolerance is applied; every scan is charged to
  * the step meter before it runs.
  */
 
@@ -26,6 +26,8 @@ import type { SegmentSelect } from "./ast.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { chargeSteps } from "./expr.js";
 import { segmentsOfWall, type WallSegment } from "./geometry.js";
+import { loopAreaFrom } from "./geometry/band.js";
+import { ringArea2 } from "./geometry/slab-area.js";
 import type { RWall } from "./ir.js";
 import type { DatumAccess } from "./opening-relation.js";
 import type { ParseCtx } from "./registry.js";
@@ -137,15 +139,19 @@ export function selectSegment(sel: SegmentSelect, wall: RWall, ref: string, ctx:
         sel.span,
       );
     }
-    // One step per vertex for the orientation, one per segment for the scan, before either runs.
-    chargeSteps(wall.points.length + segs.length + 1);
-    let twice = 0;
+    // Keep the original world-coordinate sum on straight walls. A curved wall needs one
+    // more pass to build the exact loop. Its local origin also keeps distant products small.
     const pts = wall.points;
-    for (let i = 0; i < pts.length; i++) {
-      const p = pts[i]!;
-      const q = pts[(i + 1) % pts.length]!;
-      twice += p.x * q.y - q.x * p.y;
-    }
+    const curved = segs[0]?.arcWall;
+    chargeSteps(pts.length + segs.length + 1 + (curved ? segs.length : 0));
+    const twice = curved
+      ? 2 *
+        loopAreaFrom(
+          segs.map(({ a, b, arc }) => (arc ? { t: "arc", arc } : { t: "line", a, b })),
+          pts[0]!.x,
+          pts[0]!.y,
+        )
+      : ringArea2(pts);
     if (twice === 0) {
       return fail(
         ctx,
