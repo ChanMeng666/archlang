@@ -139,7 +139,7 @@ export const opening: ElementDef = {
     };
     // Attached or relational: the point + host come from the named wall, or from the rooms
     // (ADR 0028 §5); no off-wall check.
-    const lead = resolveOpeningLead(n, "opening", width, ctx, `Opening "${id}"`);
+    const lead = resolveOpeningLead(n, "opening", width, ctx, `Opening "${id}"`, wv);
     const at = lead ? lead.at : ctx.snapPt(ctx.evalPt(n.at!));
     if (!lead) offWallFix(ctx, n, at, percentOf, reprint, canAttach, offWallHint);
     const host = lead ? lead.host : ctx.hostSegment(at, n.wall);
@@ -153,6 +153,7 @@ export const opening: ElementDef = {
       ...doorwayJambs(host, width, ctx, n),
       ...heights(host),
       span: n.span,
+      ...lead?.measured,
       ...(relation ? { _placement: "relational" as const, _relation: relation } : {}),
       ...(lead && host ? leadOf(n, relation !== undefined) : {}),
     };

@@ -530,6 +530,7 @@ export function resolveAttachment(
   // wall: refused, with the distance that reaches the coordinate it meant (decision CR-D5).
   if (value && refuseAxisArithmetic(value, p, what, attach.span, rel, diag, attach.wall, segs, raw)) return null;
   if (p.kind !== "center" && !Number.isFinite(raw)) return outOfRange(`is not a finite number (got ${raw})`);
+  if (rel?.tape) return rel.tape.wall(attach, segs, total, raw, what);
   if (p.kind === "from" || p.kind === "axis" || p.kind === "default") {
     // A datum position: measured from an end of the run or from where a datum line crosses
     // it, then held to the run exactly as a millimetre position is (no clamp to offer: the
@@ -582,6 +583,7 @@ export function leadOf(
 ): { _lead: { span: Span; from?: "start" | "end" } } | undefined {
   const lead = n.between ?? n.attach;
   const p = lead?.pos;
+  if (p?.kind === "from" && p.jamb) return undefined;
   if (!lead?.posSpan || !p || !(p.kind === "from" || p.kind === "mm") || p.value?.t !== "num") return undefined;
   const word = p.kind === "from" && "word" in p.from ? p.from.word : undefined;
   if (relational) return p.kind === "from" ? { _lead: { span: lead.posSpan } } : undefined;
@@ -604,14 +606,16 @@ export function resolveOpeningLead(
   n: { attach?: OpeningAttach; between?: OpeningBetween; doorKind?: string; slide?: string },
   kind: "door" | "window" | "opening",
   width: number,
-  ctx: ResolveCtx,
+  ctx: ResolveCtx & PositionAdvice,
   what: string,
+  rawWidth: number,
 ):
   | {
       at: Point;
       host: WallSegment | null;
       relation?: OpeningRelation;
       corner?: WindowCorner;
+      measured?: { _jamb: import("./opening-measure.js").JambReading };
       unplaced?: UnplacedOpening;
     }
   | undefined {
@@ -627,13 +631,16 @@ export function resolveOpeningLead(
   const none = { at: { x: 0, y: 0 }, host: null, unplaced: {} };
   const pos = (n.between ?? n.attach!).pos;
   if (pos.kind === "from" && pos.jamb) {
-    ctx.diag({
-      severity: "error",
-      code: "E_OPENING_DATUM",
-      span: pos.jamb.span,
-      message: "Near-jamb placement is unavailable",
-    });
-    return none;
+    if (!ctx.measureOpening) {
+      ctx.diag({
+        severity: "error",
+        code: "E_OPENING_DATUM",
+        span: pos.jamb.span,
+        message: "Near-jamb placement is unavailable",
+      });
+      return none;
+    }
+    rel.tape = ctx.measureOpening(pos, kind, rawWidth, rel);
   }
   if (n.between) return placeBetween(n.between, kind, width, rel, what) ?? none;
   const attach = n.attach!;

@@ -15,7 +15,8 @@ export const writesSiteKeep = (source: string): boolean => /(?:\b|\d)keep\b/.tes
 
 /** The same chunk checks surveys and roof joins. A number may touch the next field.
  * A comment or string can trigger a load, but only a skipped check gets a notice. */
-const writesGeometry = (source: string): boolean => /(?:\b|\d)(?:terrain|face|roof_window)\b/.test(source);
+const writesGeometry = (source: string): boolean =>
+  /(?:\b|\d)(?:terrain\b|roof_window\b|face\s+(?:left|right)(?:\s|#[^\r\n]*[\r\n])*\{)/.test(source);
 
 let url: string | undefined;
 let loading: Promise<string> | undefined;

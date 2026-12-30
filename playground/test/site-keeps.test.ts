@@ -44,6 +44,14 @@ const req = (source: string, over: Partial<CompileRequest> = {}): CompileRequest
 // First in the file: nothing has loaded the reader yet.
 suite("a compile job without the reader of the site keeps", () => {
   const measured = PLAN("wall partition thickness 200face left { (0,0) (4000,0) }");
+  it("does not request the survey reader for an opening alone on a cold page", () => {
+    expect(siteKeepsNow()).toBeUndefined();
+    for (const mark of ["start", "end", "a.top", "left.top", "right.bottom"]) {
+      expect(siteKeepsUrlFor(PLAN(`window on a.top at 600 from face ${mark} to jamb width 800`))).toBeUndefined();
+    }
+    expect(siteKeepsNow()).toBeUndefined();
+  });
+
   it("never previews face points as centrelines when geometry has not loaded", () => {
     const pending = runCompileJob(req(measured));
     expect(pending.diagnostics.map((d) => d.code)).toContain("E_WALL_FACE");
@@ -188,6 +196,10 @@ suite("a compile job without the reader of the site keeps", () => {
 
   it("loads the reader on a face keyword, then retries the same drawing with resolved axes", async () => {
     expect(await siteKeepsUrlFor(measured)).toBe(SITE_KEEPS_URL);
+    for (const side of ["left", "right"])
+      expect(siteKeepsUrlFor(measured.replace("left {", `${side} # turn\n  # next\r\n {`))).toBe(SITE_KEEPS_URL);
+    expect(siteKeepsUrlFor("keep site coverage max 40%")).toBe(SITE_KEEPS_URL);
+    expect(siteKeepsUrlFor("site { terrain {} }")).toBe(SITE_KEEPS_URL);
     const result = runCompileJob(req(measured));
     expect(result.errors).toEqual([]);
     expect(result.svg).toBe(core.compile(measured, { annotate: true }).svg);
