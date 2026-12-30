@@ -53,3 +53,7 @@ omits those separately counted steps.
 These families cannot isolate the setup work in [RM9.184](../product-roadmap/cards.md#rm9-184).
 None uses automatic dimension chains or outdoor polygons. In the cases that do place
 room labels, the remaining setup grows alongside work the tool already counts.
+
+An unflagged row can still contain uncounted work. When the unit count grows with
+size, a fixed cost per call adds more time per unit to the small plan than to the
+large one. That can push the large/small ratio down to K or below.
