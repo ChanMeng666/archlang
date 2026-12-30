@@ -62,7 +62,14 @@ let hasGoodRender = false;
 /** The last good drawing, and whether it is what the stage shows. A plan whose keeps were not checked is drawn
  *  over it without becoming it, so a later error puts this one back: "the previous plan" the strip names. */
 let good = "";
-let goodShown = false;
+let shownPlan: "good" | "unchecked" | undefined;
+
+function showLastGood(): void {
+  if (hasGoodRender && shownPlan !== "good") {
+    showSvgInStage(stage, pz, good, renders.shown(false));
+    shownPlan = "good";
+  }
+}
 
 /**
  * The renders' bookkeeping (embed-params.ts `embedRenders`): the newest render, whether anything is
@@ -87,8 +94,11 @@ function render(source: string, refit: boolean): void {
     result = compile(source, { ...opts, ...worldFor(source) }, site, undefined, keepMeasuresNow(), sheetRenderersNow());
   } catch (error) {
     if (error !== DRAWING_PENDING) throw error;
+    showLastGood();
     errEl.hidden = false;
-    errEl.textContent = "The compiler failed on this plan — try again or reload";
+    errEl.textContent =
+      "Part of this drawing hasn't loaded yet. Reload the page to try again." +
+      (shownPlan ? " Showing the previous plan." : "");
     return;
   }
   const { svg, errors, diagnostics, ast } = result;
@@ -103,13 +113,12 @@ function render(source: string, refit: boolean): void {
     errEl.hidden = true;
   }
   if (!decision.showSvg) {
-    if (!goodShown) showSvgInStage(stage, pz, good, renders.shown(false));
-    goodShown = true;
+    showLastGood();
     return;
   }
   if (errors.length === 0) {
-    goodShown = decision.error === null;
-    if (goodShown) good = svg;
+    shownPlan = decision.error === null ? "good" : "unchecked";
+    if (shownPlan === "good") good = svg;
     showSvgInStage(stage, pz, svg, renders.shown(refit));
     return;
   }
@@ -117,7 +126,9 @@ function render(source: string, refit: boolean): void {
   // render tries the load again. A card that arrives after a newer render has run is not shown.
   renders.card().then(
     ({ renderErrorSvg }) => {
-      if (renders.current(at)) showSvgInStage(stage, pz, renderErrorSvg(source, diagnostics), renders.shown(refit));
+      if (!renders.current(at)) return;
+      shownPlan = undefined;
+      showSvgInStage(stage, pz, renderErrorSvg(source, diagnostics), renders.shown(refit));
     },
     () => {},
   );

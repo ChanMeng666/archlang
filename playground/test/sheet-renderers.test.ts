@@ -1,6 +1,11 @@
 /** The embed's optional drawing code. The full package always has the same renderers. */
-import { compile as full } from "archlang";
+import { readFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { compile as full, type World } from "archlang";
 import { expect, it } from "vitest";
+import { extractArchBlocks } from "../../src/markdown.js";
+import { corpusFiles, walkFiles } from "../../test/helpers/corpus.js";
+import { worldFor } from "../../test/helpers/world.js";
 import { compile } from "../src/compiler.js";
 import {
   DRAWING_PENDING,
@@ -67,3 +72,35 @@ it("shares a single load and never caches a sheet missing a table or ground laye
   expect(draw(notes).svg).toContain("Notes");
   expect(draw(lawn).svg).toContain('id="L-PLNT"');
 });
+
+// Capture the cold callbacks before any test loads the chunk. Even a memoised
+// drawing would hide a missing trigger, so every source must draw from scratch.
+const cold = sheetRenderersNow();
+const sources: { name: string; source: string; world?: World }[] = corpusFiles().map((name) => ({
+  name,
+  source: readFileSync(name, "utf8"),
+  world: worldFor(dirname(name)),
+}));
+for (const path of ["README.md", "spec.llm.md", ...walkFiles("docs", (f) => f.endsWith(".md"))]) {
+  for (const { index, source } of extractArchBlocks(readFileSync(path, "utf8")))
+    sources.push({ name: `${path}#${index}`, source });
+}
+
+// Keep each group short even on a slow runner.
+const batchSize = 4;
+for (let start = 0; start < sources.length; start += batchSize) {
+  it(`requests the renderers for every pending corpus drawing from ${sources[start].name}`, () => {
+    for (const { name, source, world } of sources.slice(start, start + batchSize)) {
+      let result: ReturnType<typeof compile>;
+      try {
+        result = compile(source, { world, noCache: true }, undefined, undefined, undefined, cold);
+      } catch (error) {
+        expect(error, name).toBe(DRAWING_PENDING);
+        expect(needsSheetRenderers(source), name).toBe(true);
+        continue;
+      }
+      if (result.errors.length) expect(result.svg, name).toBe("");
+      else expect(result.svg, name).toContain("<svg");
+    }
+  });
+}
