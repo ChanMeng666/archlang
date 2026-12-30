@@ -1,5 +1,6 @@
 /** Ground and egress need the outside of a doorway. Opening schedules only
  * read its contacts, so these probes stay off the playground compiler path. */
+import { pointAt } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import { wallFaceProbes } from "../geometry.js";
 import { type AccessConnector, landingOnPlus, onFace, thickHost } from "./connectors.js";
@@ -44,7 +45,7 @@ export function outsideOf(c: Doorway, { n, plus, minus, onPlus, onMinus }: Retur
   if (!c.host) return null;
   const inPlus = c._foot ? landingOnPlus(c.at, c.host, c._foot) : onPlus;
   if (c._foot ? (inPlus ? onMinus : onPlus) : onPlus === onMinus) return null;
-  return inPlus ? { p: minus, n: { x: -n.x, y: -n.y } } : { p: plus, n };
+  return inPlus ? { p: minus, n: pointAt(-n.x, -n.y) } : { p: plus, n };
 }
 
 /** The same floor test for ground hazards, enclosed courts and street-facing doors. */

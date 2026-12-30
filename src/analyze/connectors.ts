@@ -8,10 +8,10 @@
  * `analyze.ts` re-exports everything here, so existing importers are untouched.
  */
 
+import { translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import type { RDoor } from "../ir.js";
 import {
-  add,
   distPointToSegment,
   distPointToWallSegment,
   emptyBounds,
@@ -164,7 +164,7 @@ export function pathLengthInRoom(path: readonly Point[], box: RoomBox, pay?: (re
       }
     }
     pay?.(cuts.length * ring.length);
-    total = coveredLength(cuts, Math.sqrt(len2), (t) => pointInRoomBox(add(p, mul(leg, t)), box), total);
+    total = coveredLength(cuts, Math.sqrt(len2), (t) => pointInRoomBox(translated(p, leg, t), box), total);
   }
   return total;
 }
@@ -179,7 +179,7 @@ function arcStation(arc: Arc, at: Point, along: number): number {
  *  (clamped to its ends), along the chord direction for a straight one. */
 export function alongHost(host: NonNullable<AccessConnector["host"]>, at: Point, along: number): Point {
   if (host.arc) return arcPointAt(host.arc, arcStation(host.arc, at, along));
-  return add(at, mul(unit(sub(host.b, host.a)), along));
+  return translated(at, unit(sub(host.b, host.a)), along);
 }
 
 /** Only an opening on its wall can reach the two faces at the given tolerance. */
@@ -215,9 +215,12 @@ export function onFace(p: Point, box: RoomBox, exact = true): boolean {
 
 /** Cut the probe at actual line/circle or circle/circle crossings. An
  * overlapping room arc contributes its endpoints. No chord sampling. */
-export function arcLengthInRoom(arc: Arc, box: RoomBox): number {
+export function arcLengthInRoom(arc: Arc, box: RoomBox, pay?: (reads: number) => void): number {
   const length = arcLength(arc);
   if (!length) return 0;
+  // A coincident arc can contribute four endpoints. Pay before building the edge and cut lists.
+  const edges = box.edges?.length ?? box.poly?.length ?? 4;
+  pay?.(5 * edges);
   const cuts = [0, 1];
   const probe: Edge = { t: "arc", arc };
   for (const edge of floorEdges(box)) {
@@ -227,6 +230,8 @@ export function arcLengthInRoom(arc: Arc, box: RoomBox): number {
       if (t > 0 && t < 1) cuts.push(t);
     }
   }
+  // Exact membership can read the boundary again after the winding test.
+  pay?.(cuts.length * (box.edges ? 2 * edges : edges));
   return coveredLength(cuts, length, (t) => onFace(arcPointAt(arc, t), box));
 }
 
@@ -264,19 +269,19 @@ export function connectorFaces(
   const read = (side: "minus" | "plus"): FaceReading => {
     const mid = centre[side];
     const arc = curve && faceArc(curve, c.at, -half, half, side, dist);
+    pay?.(2 * roomRects.size + probes.length);
     const path = probes.map((p) => p[side]);
     const bounds = emptyBounds();
     for (const p of arc ? arcExtremes(arc) : path) extendBounds(bounds, p.x, p.y);
     const { minX, maxX, minY, maxY } = bounds;
     const holders: string[] = [];
     const cover: FaceReading["cover"] = [];
-    pay?.(2 * roomRects.size + path.length);
     for (const [id, box] of roomRects) {
       if (box.x > maxX + dist || box.x + box.w < minX - dist || box.y > maxY + dist || box.y + box.h < minY - dist)
         continue;
-      pay?.(roomRing(box).length);
+      pay?.(arc && box.edges ? 2 * box.edges.length : (box.poly?.length ?? 4));
       if (onFace(mid, box, !!arc)) holders.push(id);
-      const mm = arc ? arcLengthInRoom(arc, box) : pathLengthInRoom(path, box, pay);
+      const mm = arc ? arcLengthInRoom(arc, box, pay) : pathLengthInRoom(path, box, pay);
       if (mm > 0) cover.push({ id, mm });
     }
     return { holders, cover };
@@ -501,7 +506,7 @@ export function firstFloor(
   end: number,
   skip?: RoomBox,
 ): FloorHit {
-  const p = add(at, mul(n, start));
+  const p = translated(at, n, start);
   let hit: FloorHit = { distance: Infinity };
   for (const box of rooms.values()) {
     if (box === skip) continue;
@@ -523,11 +528,11 @@ export function firstFloor(
         } else {
           const arc = e.arc;
           for (const s of lineCircleParams(at, n, arc.center, arc.r))
-            if (arcContainsRay(arc, add(at, mul(n, s)))) take(s);
+            if (arcContainsRay(arc, translated(at, n, s))) take(s);
         }
       }
     }
-    if (d < hit.distance - VERTEX_EPS) hit = { distance: d, box, point: add(at, mul(n, d)) };
+    if (d < hit.distance - VERTEX_EPS) hit = { distance: d, box, point: translated(at, n, d) };
     else if (d < Infinity) hit = { distance: Math.min(d, hit.distance) };
   }
   return hit;

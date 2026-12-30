@@ -2,8 +2,10 @@
  * What a connector or window does for the rooms beside it, for `lint()` and `describe()`.
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
  */
+import { pointAt, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import { distPointToWallSegment, type WallSegment } from "../geometry.js";
+import { charge } from "./ring-charge.js";
 import type { RoomBox } from "./rooms.js";
 import { pointInRoomBox, pointOnRoomEdge } from "./rooms.js";
 import {
@@ -49,23 +51,31 @@ function segmentsCross(p1: Point, p2: Point, q1: Point, q2: Point): boolean {
  *
  * `null` when neither step names a room. A room's bounding box only filters candidates in the
  * face probes. The floor shape decides which room the window serves.
+ * Charge the active ring meter before each pass, including a second face reading.
  */
 export function arcWindowRoom(
   w: { at: Point; width: number; host: WallSegment },
   roomRects: Map<string, RoomBox>,
   tol: number,
   segs: readonly WallSegment[],
+  pay: (reads: number) => void = charge,
 ): string | null {
   const host = w.host;
   const arc = host.arc;
   if (!arc) return null;
-  let [minus, plus] = connectorFaces(w, roomRects, undefined, tol)!;
+  let [minus, plus] = connectorFaces(w, roomRects, pay, tol)!;
   if (!minus.holders.length && !plus.holders.length && thickHost(w, tol)) {
-    [minus, plus] = connectorFaces(w, roomRects, undefined, "beyond")!;
+    [minus, plus] = connectorFaces(w, roomRects, pay, "beyond")!;
+  }
+  // On a shared centre each comparison can look up two spans in the cover list.
+  for (const face of [minus, plus]) {
+    const n = face.holders.length;
+    if (n) pay(n + 2 * (n - 1) * face.cover.length);
   }
   const a = roomOfFace(minus);
   const b = roomOfFace(plus);
   if (a !== undefined && b !== undefined) {
+    pay(roomRects.size);
     for (const id of roomRects.keys()) if (id === a || id === b) return id;
   }
   if (a !== undefined || b !== undefined) return (a ?? b)!;
@@ -74,7 +84,7 @@ export function arcWindowRoom(
   const uy0 = arc.center.y - w.at.y;
   const ul = Math.hypot(ux0, uy0);
   if (ul === 0) return null;
-  const u = { x: ux0 / ul, y: uy0 / ul };
+  const u = pointAt(ux0 / ul, uy0 / ul);
   const cx = arc.b.x - arc.a.x;
   const cy = arc.b.y - arc.a.y;
   const den = u.x * cy - u.y * cx;
@@ -82,16 +92,21 @@ export function arcWindowRoom(
   const t = ((arc.a.x - w.at.x) * cy - (arc.a.y - w.at.y) * cx) / den;
   const s = ((arc.a.x - w.at.x) * u.y - (arc.a.y - w.at.y) * u.x) / den;
   if (!(t > 0) || s < 0 || s > 1) return null; // the chord is not ahead of the window
-  const crossing = { x: w.at.x + u.x * t, y: w.at.y + u.y * t };
+  const crossing = translated(w.at, u, t);
   const reach = t + Math.max(host.thickness, 1);
-  const probe = { x: w.at.x + u.x * reach, y: w.at.y + u.y * reach };
+  const probe = translated(w.at, u, reach);
   // No other wall between the window and the probe: crossing it, or standing on the chord.
+  pay(segs.length);
   for (const g of segs) {
     if (g.wallId === host.wallId && g.index === host.index) continue;
     if (distPointToWallSegment(crossing, g) <= g.thickness / 2) return null;
     if (!g.arc && segmentsCross(w.at, probe, g.a, g.b)) return null;
   }
-  for (const [id, box] of roomRects) if (pointInRoomBox(probe, box) && pointOnRoomEdge(crossing, box, tol)) return id;
+  pay(roomRects.size);
+  for (const [id, box] of roomRects) {
+    pay(2 * (box.poly?.length ?? 4));
+    if (pointInRoomBox(probe, box) && pointOnRoomEdge(crossing, box, tol)) return id;
+  }
   return null;
 }
 

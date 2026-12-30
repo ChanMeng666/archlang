@@ -2,7 +2,7 @@
  * The playground's example table — welded to `examples/` in BOTH directions.
  *
  * `playground/src/examples.ts`'s `EXAMPLE_ROWS` is the single source of three
- * things at once: the editor's `<select>` menu, the 27 static per-example pages
+ * things at once: the editor's `<select>` menu, the static per-example pages
  * `playground/scripts/gen-static.mjs` writes, and the playground's `sitemap.xml`.
  * A hand-written list that feeds all three is exactly the shape that freezes, and
  * it DID: `garden-house` — the outdoor flagship — shipped to npm, the docs
@@ -26,6 +26,7 @@
 import { exampleNames } from "./helpers/corpus.js";
 import { readFileSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import ts from "typescript";
 import { compile, describe as describePlan, lint, makeVirtualWorld } from "../src/index.js";
 
 const EXAMPLES_TS = "playground/src/examples.ts";
@@ -47,7 +48,7 @@ interface Row {
  * value is that it reads what the generator reads, and a parser that had drifted
  * would pass over a table the build could not parse.
  */
-const ROW_RE = /\[\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)",\s*"((?:[^"\\]|\\.)*)"\s*,?\s*\]/g;
+const ROW_RE = /\[\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)",\s*\/\/ Blurb: ([^\r\n]+)\r?\n\s*\]/g;
 
 function readRows(): Row[] {
   const src = readFileSync(EXAMPLES_TS, "utf8");
@@ -268,6 +269,16 @@ describe("the static page generator reads this table, and nothing else hand-list
     expect(sync).toMatch(/await import\("\.\.\/playground\/scripts\/example-rows\.mjs"\)/);
     expect(gen.includes(ROW_RE.source), `${GEN_STATIC} carries a row parser of its own`).toBe(false);
     expect(sync.includes(ROW_RE.source), `${SYNC} carries a row parser of its own`).toBe(false);
+  });
+
+  it("keeps menu labels in browser code and page blurbs in the static build only", () => {
+    const { outputText } = ts.transpileModule(readFileSync(EXAMPLES_TS, "utf8"), {
+      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, removeComments: true },
+    });
+    for (const row of rows) {
+      expect(outputText.includes(JSON.stringify(row.label)), row.name).toBe(true);
+      expect(outputText.includes(row.blurb), row.name).toBe(false);
+    }
   });
 
   it("the shared parser reads exactly the rows this test reads", async () => {
