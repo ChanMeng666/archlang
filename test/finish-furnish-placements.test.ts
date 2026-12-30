@@ -114,3 +114,11 @@ it.each([
     expect(codes(witness)).toEqual(codes(source));
   }
 });
+
+it("names the half-edge cutoff when a shorter wall would support the kitchen", () => {
+  const kitchen = (length: number) => plan(room("6000x2500", "kitchen"), partition(100, `(0,0) (${length},0)`));
+  const reason = furnish(kitchen(2800)).unresolved[0]?.reason;
+  expect(reason).toContain("at least half");
+  expect(reason).not.toContain("has no wall behind");
+  expect(furnish(kitchen(3000)).source).toContain("furniture kitchen_sink against wall w");
+});

@@ -709,7 +709,7 @@ export function furnishStage(
       };
       const nowhere = (item: FurnishItem, use: UseKind): string =>
         site.walled === 0 && item.place !== "centre"
-          ? `${said(room)} has no wall behind any of its edges to stand the required \`${item.category}\` against`
+          ? `${said(room)} has no wall selected for the required \`${item.category}\`. Furnish looks for straight walls covering at least half of a usable room edge`
           : `no position for the ${item.category === "counter" ? `worktop (\`counter\`, ${(item.sizes ?? []).map(([a]) => a).join(", ")} mm along)` : `required \`${item.category}\``} in ${said(room)} clears its walls, its doors${site.nearStair ? ", its stair" : ""}${site.nearGap ? ", the voids and shafts on its floor" : ""} and the pieces before it${
               site.hasUnnamed && item.place === "wall" && hasRun(use)
                 ? `. The ${use} run needs space for the pieces side by side. Each piece needs solid wall of one thickness across its full width, clear of any \`open between\``
