@@ -37,7 +37,8 @@ import { roomExtent, roomRing } from "../geometry/room-ring.js";
 import type { RDoor, ResolvedPlan, ROpening, ROutdoor, RRoom } from "../ir.js";
 import { storeysOfIr } from "../ir/side-tables.js";
 import { boardedFlight, verticalsOf } from "../vertical.js";
-import { connectorConnection, EXTERIOR_NODE, outwardProbe, doorwaySides, onFace, outsideOf } from "./connectors.js";
+import { connectorConnection, EXTERIOR_NODE, onFace } from "./connectors.js";
+import { doorwaySides, outwardProbe, outsideOf } from "./outward-probe.js";
 import {
   boxesMeet,
   type Curve,

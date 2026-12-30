@@ -34,7 +34,8 @@ import type { BBox } from "../geometry/rect.js";
 import { pointInPolygon, polygonBounds } from "../geometry/polygon.js";
 import type { RDoor, RFurniture, ROpening, ROutdoor, RRoom, ResolvedElement, ResolvedPlan } from "../ir.js";
 import { boardedFlight, verticalsOf } from "../vertical.js";
-import { doorwaySides, onFace, outwardProbe } from "./connectors.js";
+import { onFace } from "./connectors.js";
+import { doorwaySides, outwardProbe } from "./outward-probe.js";
 import { roomBox } from "./rooms.js";
 import { type WalledCourts, walledCourts } from "./walled-courts.js";
 
