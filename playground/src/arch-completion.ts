@@ -16,12 +16,12 @@ import {
 } from "@codemirror/autocomplete";
 import {
   completion as archComplete,
+  AXIS_ALIGNS,
   COMPASS_DIRECTIONS,
   type CompletionItem,
   type CompletionKind,
   FURNITURE_ANCHORS,
   REL_DIRS,
-  ROOM_EDGES,
 } from "archlang";
 import { lex } from "./compiler.js";
 
@@ -30,7 +30,10 @@ const compounds = [...REL_DIRS, ...FURNITURE_ANCHORS].filter((word) => word.incl
 const validFor = new RegExp(String.raw`^(?:\w*|${compounds.join("|")})$`);
 const dottedName = /^(?:[A-Za-z_]\w*\.)?\w*$/;
 
-const edges = new Set<string>([...ROOM_EDGES, ...COMPASS_DIRECTIONS]);
+// The outer alignments of each room axis are its sides. This table already crosses
+// the compiler chunk boundary. Exporting ROOM_EDGES there grows the embed path.
+const sides = Object.values(AXIS_ALIGNS).flatMap(([first, , last]) => [first, last]);
+const edges = new Set<string>([...sides, ...COMPASS_DIRECTIONS]);
 const isRoom = (item: CompletionItem) => item.detail?.startsWith("room · ");
 
 // Inside a label expression the core reports only the part under the caret.

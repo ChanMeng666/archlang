@@ -1,7 +1,7 @@
 import { CompletionContext, insertCompletionText } from "@codemirror/autocomplete";
 import { EditorState, type TransactionSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { COMPLETION_KINDS, compile, completion } from "archlang";
+import { COMPASS_DIRECTIONS, COMPLETION_KINDS, compile, completion, ROOM_EDGES } from "archlang";
 import { describe, expect, it } from "vitest";
 import { archCompletion, archCompletionSource, KIND_TO_CM } from "../src/arch-completion.js";
 
@@ -244,12 +244,12 @@ describe("archCompletionSource", () => {
     }`;
     const start = plan("bax").indexOf("bax");
     const state = (ref: string) => EditorState.create({ doc: plan(ref), selection: { anchor: start + 2 } });
-    for (const side of ["left", "right", "top", "bottom", "west", "east", "north", "south"]) {
+    for (const side of [...ROOM_EDGES, ...COMPASS_DIRECTIONS]) {
       const fixed = accept(state(`bax.${side}`), "bay");
       expect(fixed).toBe(plan(`bay.${side}`));
       expect(compile(fixed).errors).toEqual([]);
     }
-    for (const stale of ["topper", "cx", "landing", "x".repeat(60_000)]) {
+    for (const stale of ["topper", "cx", "center", "middle", "landing", "x".repeat(60_000)]) {
       expect(accept(state(`bax.${stale}`), "bay")).toBe(plan("bay"));
     }
     const plain = archCompletionSource(new CompletionContext(state("bax"), start + 2, true))!;
