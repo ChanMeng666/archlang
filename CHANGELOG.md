@@ -30,6 +30,10 @@ if a missing package will make the export fail. As before, copy the font directo
   Residential advisory profiles now check this net area instead of the outline area, so
   `archlang lint` can report `W_ROOM_TOO_SMALL` and exit 2 with `--strict`.
 
+### Added
+
+- In the repository only: an [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
+
 ## [1.84.0] - 2026-12-30
 
 **When upgrading** — Plain `archlang fix` can now turn a bathroom fixture

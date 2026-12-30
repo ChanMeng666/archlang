@@ -993,6 +993,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/tools-solver-host.test.ts` — The offline solver and host example (AF59) compared with independent measurements of a two-room job. Imports `test/helpers/event-loop.ts`, `test/helpers/tmp.ts`.
 - `test/tools-stair-elevations.test.ts` — The stair elevations script on both source packages. Imports `test/helpers/tmp.ts`.
 - `test/tools-turning-space.test.ts` — The turning-space sample (`tools/turning-space/`, card RM1.7): the largest circle on a room's free floor against assumed diameters, from public facts only. Imports `src/fixtures-catalog-facts.ts`, `src/fixtures-catalog.ts`, `src/index.ts`.
+- `test/tools-window-swing.test.ts` — Offline window swings (RM9.412a) use a named sash, a sourced axis and an explicit opening face. Imports `src/index.ts`, `test/helpers/tmp.ts`.
 - `test/train-handover.test.ts` — scripts/train-handover.mjs and .github/workflows/train.yml: where a train member's code runs, what it can reach, and where the token is. Imports `test/helpers/tmp.ts`.
 - `test/transform-seam.test.ts` — ElementDef.transform — the seam. Imports `src/elements/defs.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/resolve-full.ts`.
 - `test/undrawable-readers.test.ts` — exported readers (RM9.590) — `toIso` and `takeoffCsv` answer a source that cannot be drawn, and `preview --ascii` says what went wrong. Imports `src/backends/ascii.ts`, `src/backends/svg.ts`, `src/index.ts`, `test/helpers/cli.ts`.
