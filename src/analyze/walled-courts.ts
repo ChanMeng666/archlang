@@ -29,7 +29,6 @@
 
 import type { Point } from "../ast.js";
 import { groundRoute, groundWalkable, outdoorRing } from "../elements/outdoor.js";
-import { wallFaceProbes } from "../geometry.js";
 import { type Edge, type EdgeLoop, loopBBox } from "../geometry/band.js";
 import type { GridBox } from "../geometry/grid-index.js";
 import { crossPoints } from "../geometry/joinery.js";
@@ -38,7 +37,8 @@ import { roomExtent, roomRing } from "../geometry/room-ring.js";
 import type { RDoor, ResolvedPlan, ROpening, ROutdoor, RRoom } from "../ir.js";
 import { storeysOfIr } from "../ir/side-tables.js";
 import { boardedFlight, verticalsOf } from "../vertical.js";
-import { connectorConnection, EXTERIOR_NODE, outwardProbe } from "./connectors.js";
+import { connectorConnection, EXTERIOR_NODE, onFace } from "./connectors.js";
+import { doorwaySides, outwardProbe, outsideOf } from "./outward-probe.js";
 import {
   boxesMeet,
   type Curve,
@@ -400,8 +400,11 @@ function floorsIn(ir: ResolvedPlan, wf: WallFaces, budget: Budget): Floors | nul
   const boxes = rooms.map(roomBox);
   const links = connectorsOf(ir).flatMap((c) => {
     if (!c.host) return [];
-    const { plus, minus } = wallFaceProbes(c.host, c.at, Math.max(c.host.thickness, 1));
-    const on = [plus, minus].map((p) => boxes.flatMap((b, q) => (pointInRoomBox(p, b) ? [q] : [])));
+    const { plus, minus, onPlus, onMinus } = doorwaySides(c, (p, exact) => {
+      const ids = boxes.flatMap((b, q) => (onFace(p, b, exact) ? [q] : []));
+      return ids.length ? ids : undefined;
+    });
+    const on = [onPlus ?? [], onMinus ?? []];
     const bare = [plus, minus].flatMap((p, i) => {
       if (on[i]!.length > 0) return [];
       const k = wf.faceAt(p);
@@ -595,7 +598,7 @@ function groups(n: number): { find(i: number): number; join(a: number, b: number
 export function walledCourts(
   ir: ResolvedPlan,
   outdoors: readonly ROutdoor[],
-  onFloor: (p: Point) => boolean,
+  onFloor: (p: Point, exact?: boolean) => boolean,
   groundWork: number,
 ): WalledCourts {
   const building = buildingOf(ir);
@@ -634,9 +637,10 @@ export function walledCourts(
   const into: Array<{ id: string; p: Point; region: number }> = [];
   for (const c of connectorsOf(ir)) {
     if (!c.host) continue;
-    const { plus, minus } = wallFaceProbes(c.host, c.at, Math.max(c.host.thickness, 1));
-    if (onFloor(plus) || onFloor(minus)) {
-      const p = outwardProbe(c, onFloor)?.p;
+    const sides = doorwaySides(c, onFloor);
+    const { plus, minus } = sides;
+    if (sides.onPlus || sides.onMinus) {
+      const p = outsideOf(c, sides)?.p;
       const region = p && regionAt(p);
       if (p && region !== undefined) into.push({ id: c.id, p, region });
       continue;

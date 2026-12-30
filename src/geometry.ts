@@ -8,7 +8,6 @@
  * in `./geometry/swing-pair.ts`.
  */
 
-import { wallPhraseOf } from "./wall-phrase.js";
 import type { Point } from "./ast.js";
 import type { DoorHinge, DoorKind, DoorSwingDir } from "./grammar/tokens.js";
 import type { Arc } from "./geometry/arc.js";
@@ -536,34 +535,6 @@ export function segmentFaceExtremes(s: { a: Point; b: Point; arc?: Arc }, thickn
   if (!s.arc) return segmentRectangle(s.a, s.b, thickness);
   const half = thickness / 2;
   return [...arcExtremes(arcOffset(s.arc, half)), ...arcExtremes(arcOffset(s.arc, -half))];
-}
-
-/**
- * The wall nearest to `p` (by closest segment) and its related note. Keep the wall
- * itself for the caller: two placements can share a source span. A related span
- * is read in the diagnostic's source (AF1), so omit the note if the nearest
- * wall has no span or belongs to another source.
- */
-export function nearestWallNote<T extends WallLike & { span?: { start: number; end: number }; _file?: string }>(
-  p: Point,
-  walls: readonly T[],
-  sameFile: (file: string | undefined) => boolean,
-) {
-  let best: T | undefined;
-  let bestDist = Infinity;
-  for (const w of walls) {
-    for (const s of segmentsOfWall(w)) {
-      const dist = distPointToWallSegment(p, s);
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = w;
-      }
-    }
-  }
-  // A derived wall is named by its relation, never by its internal name (ADR 0028 §3).
-  const note =
-    best?.span && sameFile(best._file) ? { span: best.span, message: `nearest ${wallPhraseOf(best)} is here` } : null;
-  return { wall: best, note };
 }
 
 /** How far (mm) from the line of a wall this thick a point still lies on it. An opening written at a

@@ -5,11 +5,37 @@
 import type { Point } from "../ast.js";
 import { wallFaceProbes, type WallSegment } from "../geometry.js";
 import type { RoomBox } from "./rooms.js";
-import { pathLengthInRoom, alongHost, connectorFaces, connectorConnection, isOnHost } from "./connectors.js";
+import {
+  pathLengthInRoom,
+  faceArc,
+  arcLengthInRoom,
+  alongHost,
+  faceProbe,
+  connectorFaces,
+  connectorConnection,
+  isOnHost,
+} from "./connectors.js";
 import type { AccessConnector } from "./connectors.js";
 import { arcWindowRoom, openingContact, roomsAtOpening } from "./connector-facts.js";
+import { perimeterReach } from "./edge-cover.js";
 
 export { activeLeafWidth } from "../opening-junctions.js";
+
+/** An opening blocks a site at the host's face. Extra reach is across a straight wall only,
+ * so a thick perpendicular return cannot reserve a stretch along the adjoining side. */
+export function openingOnEdge(
+  c: Pick<AccessConnector, "at" | "host">,
+  horizontal: boolean,
+  fixed: number,
+  tol: number,
+): boolean {
+  const axis = horizontal ? "y" : "x";
+  if (Math.abs(c.at[axis] - fixed) <= tol) return true;
+  const h = c.host;
+  if (!h || h.arc || h.thickness / 2 <= tol || Math.abs(h.a[axis] - h.b[axis]) >= 1e-6) return false;
+  const reach = perimeterReach(h.thickness, tol);
+  return Math.abs(c.at[axis] - fixed) <= reach && Math.abs(h.a[axis] - fixed) <= reach && isOnHost(c);
+}
 
 /**
  * The length (mm) of `box`'s floor along one face of a connector's host, between the run
@@ -24,8 +50,10 @@ export function faceLengthInRoom(
   to: number,
   side: "minus" | "plus",
   box: RoomBox,
+  tol: number,
 ): number {
-  const dist = Math.max(host.thickness, 1);
+  const { dist, arc } = faceProbe({ host, at }, tol);
+  if (arc) return arcLengthInRoom(faceArc(arc, at, from, to, side, dist), box);
   const path = [from, (from + to) / 2, to].map((s) => wallFaceProbes(host, alongHost(host, at, s), dist)[side]);
   return pathLengthInRoom(path, box);
 }
@@ -62,7 +90,7 @@ export function opensOntoNoFloor(
   id: string,
   roomRects: Map<string, RoomBox>,
 ): boolean {
-  const faces = connectorFaces(c, roomRects);
+  const faces = connectorFaces(c, roomRects, undefined, "beyond");
   if (faces === null || !isOnHost(c)) return false;
   const [a, b] = faces;
   return (a.holders.length === 0 && b.holders.includes(id)) || (b.holders.length === 0 && a.holders.includes(id));
@@ -82,7 +110,9 @@ export function missedRooms(
 ): [string, string] | null {
   const { host } = c;
   if (!host || host.arc || c._foot || !isOnHost(c)) return null;
-  const faces = connectorFaces(c, roomRects)!;
+  // Look for the room the author drew beyond reach. Only connectorConnection
+  // below decides whether this opening actually joins it.
+  const faces = connectorFaces(c, roomRects, undefined, "beyond")!;
   // Where two rooms meet on a face, either could be meant.
   if (faces.some((f) => f.holders.length !== 1)) return null;
   const [a, b] = [faces[0].holders[0]!, faces[1].holders[0]!];
