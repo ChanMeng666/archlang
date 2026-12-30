@@ -1,6 +1,6 @@
 /**
  * The page's load of the site keeps' reader (site-keeps-core.ts), the first time a source writes
- * `keep site`, terrain, a measured wall face or a roof window: as libs.ts loads the bundled library modules for a source that may import. Page
+ * `keep site`, terrain, a measured wall face, a room from walls or a roof window: as libs.ts loads the bundled library modules for a source that may import. Page
  * only: it holds a literal `import()`, which no worker may run (lint-core.ts says why). On the view
  * path, so it imports nothing the worker does: site-keeps.ts says why.
  */
@@ -16,7 +16,7 @@ export const writesSiteKeep = (source: string): boolean => /(?:\b|\d)keep\b/.tes
 /** A wall face has a side and a body. Mask escaped quotes first so a # in a
  * label cannot hide a wall later on the same line. */
 const writesGeometry = (source: string): boolean =>
-  /(?:\b|\d)(?:terrain\b|roof_window\b|face\s+(?:left|right)\s*\{)/.test(
+  /(?:\b|\d)(?:terrain\b|roof_window\b|from\s+walls\s+at\b|face\s+(?:left|right)\s*\{)/.test(
     source.replace(/\\[\\"]/g, " ").replace(/"[^"\r\n]*"|#[^\r\n]*/g, " "),
   );
 
@@ -25,13 +25,13 @@ let loading: Promise<string> | undefined;
 
 /**
  * Where the compile job loads the reader from, for compiling `source`: undefined (synchronously, no
- * promise) for a source with no site keep, terrain, face or roof window; the URL itself once the chunk has loaded; else a promise
+ * promise) for a source with no site keep, terrain, face, room from walls or roof window; the URL itself once the chunk has loaded; else a promise
  * of it. The page has the reader from then on (`siteKeepsNow`, site-keeps.ts). A failed load is
  * forgotten, so the next call asks again; the caller compiles without the reader meanwhile, and the
  * core then reports each site keep as not checked.
  */
 export function siteKeepsUrlFor(source: string): Promise<string> | string | undefined {
-  // Face walls need the same survey reader before hosting. A number can touch the keyword.
+  // Resolve wall faces and room enclosures before hosting openings.
   if (!writesSiteKeep(source) && !writesGeometry(source)) return undefined;
   if (url !== undefined) return url;
   loading ??= import("./site-keeps-core.js").then(

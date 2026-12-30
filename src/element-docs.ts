@@ -45,7 +45,7 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
     ],
   },
   room: {
-    doc: "A room: a filled rectangle with a centered label and computed area.",
+    doc: "Draw a filled rectangle, polygon or circle, or select a room inside existing walls. ArchLang computes its area.",
     params: [
       { name: "at", type: "point", optional: true, doc: "Absolute top-left corner (x, y) in mm." },
       {
@@ -79,7 +79,13 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
         optional: true,
         doc: "A circular floor: centre (cx,cy) and radius R in mm, instead of `at` + `size`.",
       },
-      { name: "size", type: "WxH", doc: "Width × height in mm (e.g. 4000x3000)." },
+      {
+        name: "from walls at",
+        type: "point",
+        optional: true,
+        doc: "Select the floor containing this point inside horizontal and vertical walls. Omit `size`.",
+      },
+      { name: "size", type: "WxH", optional: true, doc: "Width × height in mm for a rectangle (e.g. 4000x3000)." },
       { name: "label", type: "string", optional: true, doc: "Room label (supports {interpolation})." },
       {
         name: "label … at",

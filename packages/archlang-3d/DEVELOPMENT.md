@@ -26,6 +26,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   body and opening cuts. Neither surrendering nor reclaiming a joint changes which walls follow
   the roof. A notch with zero height cannot warn, even if another wall owns part of the joint.
   A failed cut keeps the original join and records `roof-joint-cut-unresolved`.
+- A core `room … from walls at (x,y)` supplies the same centreline rectangle or polygon
+  as an explicitly drawn room. The adapter takes that outline for the finish and keeps
+  the original walls and door cuts. See `test/room-from-walls.test.ts`.
 - `src/scene3d/`: the types, `scene3d.schema.json` and a zero-dependency validator.
   In `build.ts`, `standingRoofs` omits each `status demolish` roof before building the level
   and records one `roof-demolish-omitted` row per roof. A core without that field keeps every roof.

@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in `allowed_omitted`. Plan JSON carries the clause as `clear_allow`.
 - The core exports `spelling`, which suggests a name from a list of choices. A connection back to the same room is
   listed in `graph.self_connections`.
+- Give each room a point with `room id=hall from walls at (1000,1000)`.
+  ArchLang finds its outline between horizontal and vertical walls. If two
+  points share one floor, it marks both so you can check for a missing divider.
 
 ### Fixed
 

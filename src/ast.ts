@@ -392,16 +392,16 @@ export interface RoomNode extends NodeBase {
   kind: "room";
   /** `floor tile`: a hatch over the room's floor. A drawing fact. */
   floor?: FloorClause;
-  /** Absolute top-left corner. Mutually exclusive with {@link RoomNode.rel} and
-   *  {@link RoomNode.polygon}; exactly one of the three is present. The absolute path
-   *  is the default and is unchanged. */
+  /** One shape per room: at, rel, polygon, circle or seed. The seed is never a corner. */
+  seed?: { point: ExprPoint; span: Span; clauseSpan: Span };
+  /** Absolute top-left corner. */
   at?: ExprPoint;
   /** Relational placement clause (when `at` is absent). */
   rel?: RoomRel;
   /**
    * `room polygon (x,y) (x,y) (x,y) …` — an explicit, implicitly-closed simple polygon.
    * Mutually exclusive with `at`/`rel`, and it replaces `size` (the room's
-   * extent IS its vertex ring), so `size` is absent exactly when this is present.
+   * extent IS its vertex ring).
    */
   polygon?: ExprPoint[];
   /**
@@ -418,7 +418,7 @@ export interface RoomNode extends NodeBase {
    * FORM (πR²), never from the tessellation the grids use.
    */
   circle?: { c: ExprPoint; r: Expr };
-  /** Width × height — absent only on the {@link RoomNode.polygon}/{@link RoomNode.circle} forms. */
+  /** Width × height of an explicitly sized rectangle. */
   size?: { w: Expr; h: Expr };
   /** The written `size`, for `W_GRID_SNAPPED` and `W_LENGTH_IN_METRES` (RM1.4). No semantics. */
   sizeSpan?: Span;

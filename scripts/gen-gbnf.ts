@@ -557,10 +557,13 @@ function rules(): [string, string][] {
     ["wall-vertex", `point | wall-arc`],
     ["wall-arc", `"arc" ws point ws "radius" ws expr ( rws arc-dir )? ( rws "major" )?`],
     ["arc-dir", `"cw" | "ccw"`],
-    // Two shapes: the rectangle (`at`/relational + `size`) and the explicit RING
-    // (`polygon` + >=3 points, no `size`). Both take the same trailing clauses, in any order;
-    // the rectangle's `size` is one of them, once.
-    ["room-stmt", `"room" rws id-opt ( room-rect | room-poly room-tail | room-circle room-tail )`],
+    // Only a rectangle takes a size. A point, polygon and circle share
+    // the remaining tail. Keep the room request on one line through at.
+    [
+      "room-stmt",
+      `"room" ( rws id-opt ( room-rect | room-poly room-tail | room-circle room-tail ) | blank ( "id" ws "=" ws ident blank )? room-seed room-tail )`,
+    ],
+    ["room-seed", `"from" blank "walls" blank "at" ws point`],
     // A rectangle is written by its centreline `size` or by its clear size (ADR 0039), never both:
     // `size` beside `clear`, `faces` without `clear` and either on a ring parse, and are always
     // `E_ROOM_CLEAR`, so the grammar does not offer them.

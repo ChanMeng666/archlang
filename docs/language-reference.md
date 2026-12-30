@@ -1817,6 +1817,7 @@ it always did, so each draws, describes and lints byte for byte as its `on <wall
 
 ```
 room [id=<id>] at (x,y) size <w>x<h> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
+room [id=<id>] from walls at (x,y) [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
 room [id=<id>] <right-of|left-of|below|above> <ref> [align <edge>] [gap <mm>] size <w>x<h> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
 room [id=<id>] polygon (x,y) (x,y) (x,y) … [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
 room [id=<id>] circle at (cx,cy) radius <mm> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
@@ -1825,6 +1826,70 @@ room [id=<id>] circle at (cx,cy) radius <mm> [label "<text>" [at (x,y)]] [uses <
 A rectangle — or [any simple polygon](#polygonal-rooms-v123), or a
 [circle](#circular-rooms-v124). The compiler prints the `label` and the **computed area**
 (m²). Rooms describe space; walls are drawn separately.
+
+**Find a room inside existing walls.** Draw the walls once. Put one point
+on the floor of each room you want to name. Keep `from walls at` together
+on the room line. Move the point anywhere on the same floor and the outline
+stays put.
+
+```arch
+plan "Two rooms" {
+  units mm
+  wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  wall id=divider partition thickness 200 { (3000,0) (3000,4000) }
+  room id=hall from walls at (1000,1000) label "Hall"
+  room id=study from walls at (5000,1000) label "Study"
+  door on divider at 2000 width 800
+}
+```
+
+Remove the divider and its door. The two points now share one floor.
+`E_ROOM_SEED_DUPLICATE` marks the study point, points back to the hall
+point and suggests checking for a missing divider. With just one point
+you get one larger room, so **place one point per intended room**.
+An enclosed space without a point creates no room.
+
+- Keep the point clear of the walls, even after grid snapping. A point on
+  the inside edge or in a doorway gives `E_ROOM_SEED_WALL`. Doors, windows
+  and openings still separate the floors. Demolished walls do not.
+  A gap to the outside gives `E_ROOM_NOT_ENCLOSED`.
+- Use straight horizontal and vertical walls throughout this storey.
+  Leave courtyards unmarked or draw them as `outdoor`. A point on outdoor
+  ground or in a void gives `E_ROOM_SEED_OUTSIDE`. A room wrapping around
+  a courtyard, a sloping or curved wall, or an outline the walls cannot
+  establish gives `E_ROOM_WALL_SHAPE`. Draw such a room explicitly.
+  A placed component needs its own enclosing walls.
+- Write the walls with points. In the same group, leave out `walls from rooms`,
+  `wall … between` and `wall … around`. A wall cannot read the room it
+  helps define (`E_ROOM_WALL_DEPENDENCY`). A parent can use a room already
+  measured inside a placed component, for example in `right-of west.a`
+  or at a wall point `(west.a.right,0)`. A parent wall still cannot name
+  that room in `between` or `around`. Once the walls are known, a
+  door or window can use the room's measurements. The point can use a
+  `let` or a loop variable. Give the room no second shape, size or placement.
+- The outline runs along the middle of the walls. Here each room measures
+  3 × 4 m and has 2.8 × 3.8 m of clear floor. `describe` reports 12 m²
+  for the outline and 10.64 m² net. Change a wall to resize a room.
+  `edit` has no written width to change. Plan JSON keeps the measured
+  rectangle or polygon and drops the instruction to find it again.
+- One calculation admits up to 2,000 edges across the walls' outlines,
+  middle lines and any joins (`E_ROOM_WALL_LIMIT`). The shared step limit
+  still applies, especially where many walls cross.
+
+When measuring an existing house, write each measured wall face with
+`face left` or `face right` and put the `from walls at` point inside the room.
+
+```arch
+plan "Measured room" {
+  units mm
+  wall id=top exterior thickness 200 face left  { (0,0) (6000,0) }
+  wall exterior thickness 200 face left  { (6000,0) (6000,4000) }
+  wall exterior thickness 200 face right { (0,4000) (6000,4000) }
+  wall exterior thickness 200 face right { (0,0) (0,4000) }
+  room id=hall from walls at (1000,1000)
+  door on top at 2900 width 900
+}
+```
 
 **`floor` draws a finish.** `floor tile`, `floor paving`, `floor deck`, `floor concrete`, `floor timber`,
 `floor carpeting` or `floor stone` lays a hatch over the room, on its own ring, under everything else in it:
@@ -2007,11 +2072,14 @@ wall partition thickness 100 { (hall.right, hall.top) (hall.right, hall.bottom) 
 door at (hall.right, hall.cy) width 800
 ```
 
-Datums are read from the rooms once every room is placed ([ADR 0028](adr/0028-rooms-primary-derived-walls.md)), so only statements
-that resolve after the rooms can read them. A `let`, a loop bound or condition, a `place`,
+Room datums normally become available once the group's rooms are placed
+([ADR 0028](adr/0028-rooms-primary-derived-walls.md)). A `let`, a loop bound or condition, a `place`,
 a component argument, a plan setting (`height`, `axes`, the site boundary) and a room's own
 `at`/`size` or relational clause are evaluated earlier, and a datum there reports
-`E_DATUM_BEFORE_ROOMS`; write the datum in the statement that uses it. A function body has no
+`E_DATUM_BEFORE_ROOMS`. One exception lets a parent room use `at (west.a.right,0)`
+when `west.a` was already measured `from walls` in the placed component. If `west.a`
+has an explicit size, its edge is still unavailable there, though `right-of west.a`
+can name the room in either case. A function body has no
 room of its own, so `let f() = hall.top` refuses when called; pass the edge in: `f(hall.top)`.
 A positioning axis reads as a datum too, `axis.3`, and is known earlier: see
 [Standing on an axis](#positioning-axes-定位轴线).

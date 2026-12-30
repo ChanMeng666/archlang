@@ -109,6 +109,12 @@ const CONTEXTS: readonly Context[] = [
     src: plan(ROOM_A, "column at (len(9007199254740994..9007199254740996), 0) size 600x600"),
   },
   {
+    name: "a wall reading a room that needs the wall",
+    code: "E_ROOM_WALL_DEPENDENCY",
+    roots: ["E_ROOM_WALL_DEPENDENCY"],
+    src: plan("room id=a from walls at (1000,1000)", "wall partition thickness 100 { (a.left,0) (3000,0) }"),
+  },
+  {
     name: "a near miss of an axis label",
     code: "E_UNKNOWN_REF",
     roots: ["E_UNKNOWN_REF"],
@@ -314,5 +320,38 @@ describe("AF3: the error value is held only by a plan that already fails", () =>
     expect(dropped.length).toBeGreaterThan(0);
     expect(codes).toContain(c.code);
     expect(sorted(codes)).toEqual(sorted(c.roots));
+  });
+});
+
+describe("a room waits for a valid wall group", () => {
+  const seed = "room id=a from walls at (1000,1000)";
+  const sides = "wall exterior thickness 200 { (6000,0) (6000,4000) (0,4000) (0,0) }";
+  const top = "wall exterior thickness 200 { (0,0) (6000,0) }";
+  it.each([
+    ["point", [top.replace("6000", "wdth"), sides], "E_UNKNOWN_REF"],
+    ["thickness", [top.replace("200", "thik"), sides], "E_UNKNOWN_REF"],
+    ["zero", [top.replace("200", "0"), sides], "E_WALL_THICKNESS"],
+    ["range", [top.replace("6000", "33554433"), sides], "E_OUT_OF_RANGE"],
+    ["band", [top, sides, "wall partition thickness 200 { (33554400,0) (33554400,1000) }"], "E_OUT_OF_RANGE"],
+    ["grid", ["grid 10", "wall exterior thickness 210 face left { (0,0) (6000,0) }"], "E_WALL_FACE_GRID"],
+    [
+      "corner",
+      [
+        "wall exterior thickness 200 face left { (0,0) (3000,0) }",
+        "wall exterior thickness 200 face right { (3000,0) (6000,0) }",
+      ],
+      "E_WALL_FACE_CORNER",
+    ],
+  ] as const)("keeps only the original %s diagnostic", (_, walls, code) => {
+    const original = compile(plan(...walls)).diagnostics;
+    expect(original.map((d) => d.code)).toEqual([code]);
+    expect(compile(plan(...walls, seed)).diagnostics).toEqual(original);
+  });
+
+  it("keeps only the refusal of a plugin wall", () => {
+    const wall = BUILTIN_REGISTRY.byKind.get("wall")!;
+    const src = plan(top.replace("200 {", "200 face left {"), sides, seed);
+    const out = compile(src, { plugins: [{ ...wall, resolve: (n, ctx) => wall.resolve(n, ctx) }] });
+    expect(out.diagnostics.map((d) => d.code)).toEqual(["E_WALL_FACE"]);
   });
 });

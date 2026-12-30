@@ -85,6 +85,7 @@ Each `lint` warning code has one, declared by its rule; `explain` returns it as 
   - `E_IMPORT_LIMIT`: A file given to `archlang import` needs more work to convert than any plan does.
   - `E_KEEP_LIMIT`: Too many keeps, or too many targets in one keep.
   - `E_RANGE_LIMIT`: Range too large.
+  - `E_ROOM_WALL_LIMIT`: Too many edges to find a room.
   - `E_STEP_LIMIT`: Evaluation did more work than any plan needs.
   - `E_WHILE_LIMIT`: `while` exceeded its iteration cap.
   - `W_DIAGNOSTIC_LIMIT`: More than 500 diagnostics, all warnings; further diagnostics were not collected.

@@ -341,12 +341,9 @@ export function chargeDerivedElements(
 /** Assign ids in registry order: explicit ids are checked for duplicates; missing
  *  ones get `<prefix>_<n>` numbered globally per kind, so auto-ids stay unique
  *  across component instances. */
-export function assignIds(
-  entries: Entry[],
-  registry: Registry,
-  diagnostics: Diagnostic[],
-): { taken: ReadonlySet<string>; later: readonly string[] } | undefined {
+export function assignIds(entries: Entry[], registry: Registry, diagnostics: Diagnostic[]) {
   let later: string[] | undefined;
+  let seeds = false;
   const seen = new Set<string>();
   // AF1 notes compare only declarations in the compiled source. Keep the earliest one
   // of each id, and for each duplicate the earliest one seen before it.
@@ -376,6 +373,7 @@ export function assignIds(
     for (const e of entries) {
       if (e.node.kind !== def.kind) continue;
       idx++;
+      if (e.node.kind === "room" && e.node.seed) seeds = true;
       e.idAuthored = Boolean(e.node.id);
       e.id = assignId(e.node.id, def.idPrefix(e.node), idx, e.node.span, e.file);
     }
@@ -398,7 +396,7 @@ export function assignIds(
     const o = e.start !== s ? e : prev;
     if (o && o.start !== s) d.relatedSpans = [{ span: o, message: `${o.start < s ? "first" : "also"} declared here` }];
   }
-  return later && { taken: seen, later };
+  return { seeds, names: later && { taken: seen, later } };
 }
 
 /**

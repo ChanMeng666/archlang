@@ -54,6 +54,7 @@ suite("a compile job without the reader of the site keeps", () => {
 
   it("recognises face walls outside labels and comments with bounded work", () => {
     expect(siteKeepsUrlFor('label "face left {" # face right {')).toBeUndefined();
+    expect(siteKeepsUrlFor('label "from walls at" # from walls at')).toBeUndefined();
     const text = "face #".repeat(33_334);
     expect(siteKeepsUrlFor(text)).toBeUndefined();
     expect(siteKeepsUrlFor(text + "\n   left.top to jamb")).toBeUndefined();
@@ -167,6 +168,36 @@ suite("a compile job without the reader of the site keeps", () => {
     expect(siteNotice(kept, kept.whole)).toContain("Roof window joins were not checked");
   });
 
+  it("has no bundled room request hidden behind an import", () => {
+    const libs = Object.entries(BUNDLED_LIBS);
+    expect(libs.length).toBeGreaterThan(0);
+    for (const [path, source] of libs) {
+      const plan = core.parse(source).plan;
+      expect(plan, path).toBeTruthy();
+      expect(
+        JSON.stringify(plan, (_, v: unknown) => (v instanceof Map ? [...v] : v)),
+        path,
+      ).not.toContain('"seed":');
+    }
+  });
+
+  it("does not cache an unavailable enclosure as a room", async () => {
+    const src = PLAN("room id=r from   walls at (8000,9000)");
+    expect(siteKeepsNow()).toBeUndefined();
+    expect(runCompileJob(req(src)).diagnostics.map((d) => d.code)).toContain("E_ROOM_WALL_SHAPE");
+    expect(core.compile(src).errors).toEqual([]);
+  });
+
+  it("reports only the missing reader when a door and furniture need the room", () => {
+    const src = PLAN(
+      "room id=r from walls at (8000,9000)\ndoor on top at r.cx - 5000 width 900\n" +
+        "furniture table at (7000,10000) size 1200x800 in r",
+    ).replace("wall exterior", "wall id=top exterior");
+    expect(siteKeepsNow()).toBeUndefined();
+    expect(core.compile(src).errors).toEqual([]);
+    expect(runCompileJob(req(src)).diagnostics.map((d) => d.code)).toEqual(["E_ROOM_WALL_SHAPE"]);
+  });
+
   it("draws a provisional survey on a failed load, then checks it on the next request", async () => {
     const src =
       'plan "地形" { site { terrain # survey\n { tri (0,0,0) (1000,0,0) (2000,0,0) } }\n' +
@@ -227,6 +258,18 @@ suite("a compile job without the reader of the site keeps", () => {
     expect(await siteKeepsUrlFor(src)).toBe(SITE_KEEPS_URL);
     expect(runCompileJob(req(src)).diagnostics.map((d) => d.code)).toContain("E_ROOF_WINDOW_FACE");
     expect(runCompileJob(req(src.replace("(3000,5000)", "(1200,4500)"))).diagnostics).toEqual([]);
+  });
+
+  it("loads the enclosure reader on the phrase and rechecks the same text", async () => {
+    const src = PLAN("room id=r from   walls at (8000,9000)");
+    expect(await siteKeepsUrlFor(src)).toBe(SITE_KEEPS_URL);
+    const titled = src.replaceAll("\n", " ").replace('plan "S"', 'plan "Survey #1"');
+    expect(core.compile(titled).errors).toEqual([]);
+    expect(siteKeepsUrlFor(titled)).toBe(SITE_KEEPS_URL);
+    const out = runCompileJob(req(src));
+    expect(out.errors).toEqual([]);
+    expect(out.whole?.rooms).toMatchObject([{ id: "r", area_m2: 120, net_area_m2: 115.64 }]);
+    expect(out.svg).toBe(core.compile(src, { annotate: true }).svg);
   });
 
   it("with the reader loaded, the job's facts are describe()'s", async () => {
