@@ -216,16 +216,16 @@ function analyze(source: string, registry: Registry, cursor?: Span, tokens = lex
   if (!plan) return undefined;
   const ids = new Set<unknown>();
   eachStatement(plan, (s) => ids.add((s as { id?: unknown }).id));
-  // A plugin statement's expressions are read through its `reads` (`pluginDefOf`), and none of
-  // an opaque one's are: its span is refused instead (`rename`).
+  // Input validation applies to both built-in and declared reads of plugin statements.
+  // An opaque statement's span is refused by `rename`.
   const plugged = new Map<Statement, readonly Expr[]>();
   const opaque = dropped(source, tokens, diagnostics);
-  eachStatement(plan, (s) => {
-    if (s.kind === "error" && s.span) opaque.push(s.span);
+  eachStatement(plan, (s, pluginSpan) => {
+    const sp = pluginSpan ?? s.span;
+    if (s.kind === "error" && sp) opaque.push(sp);
     const p = pluginDefOf(registry, s.kind);
-    if (!p) return;
+    if (!p && !pluginSpan) return;
     const r = statementReads(s, p);
-    const sp = s.span;
     const ok = r && sp && !r.ids.some((id) => !ids.has(id)) && r.exprs.every((e) => within(e, sp, source));
     plugged.set(s, ok ? r.exprs : []);
     if (!ok && sp) opaque.push(sp);
