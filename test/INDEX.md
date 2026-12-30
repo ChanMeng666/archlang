@@ -627,7 +627,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/lsp-id-rename.test.ts` — RM9.53 step 3: go to definition and rename for room and wall ids, through the resolver's reference index (`src/lsp-ids.ts`). Imports `src/id-spans.ts`, `src/index.ts`, `src/lsp-ids.ts`.
 - `test/lsp-ref-completion.test.ts` — RM9.53 step 2 — completion offers this file's room and wall ids where a reference goes. Imports `src/index.ts`.
 - `test/lsp-rename.test.ts` — A rename follows the compiler's scoping (RM9.560): the renamed plan compiles to the same drawing, whatever block, storey, function, string or component reads the name. Imports `src/cli/io.ts`, `src/index.ts`, `src/lexer.ts`, `src/lsp-scope.ts`.
-- `test/machine-fix-safety.test.ts` — Machine edits must be safe on their own, before the CLI's pass guard runs. Imports `src/import.ts`, `src/index.ts`, `src/parser.ts`, `test/helpers/cli.ts`.
+- `test/machine-fix-safety.test.ts` — Machine edits must be safe on their own, before the CLI's pass guard runs. Imports `src/compile-path.ts`, `src/index.ts`, `src/keep-measures-path.ts`, `src/parser.ts`, `src/publish-fixes.ts`, `test/helpers/cli.ts`.
 - `test/main-entrance.test.ts` — PS0.10 — the main entrance. Imports `src/analyze.ts`, `src/analyze/access-graph.ts`, `src/analyze/entrance.ts`, `src/analyze/reach-from.ts`, `src/analyze/walk-ways.ts`, `src/index.ts`, `src/ir.ts`, `src/resolve-full.ts`, `test/helpers/corpus.ts`.
 - `test/main-red-alarm.test.ts` — .github/workflows/main-red.yml's script, run over a fake GitHub: which runs open and close the main-red issue (card TR26).
 - `test/main-red.test.ts` — scripts/main-red.mjs and .claude/hooks/red-main-gate.mjs: no agent merge on a red `main` unless declared the fix. Imports `test/helpers/tmp.ts`.
@@ -1083,7 +1083,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/cite-audit.ts` — imports `src/diagnostics.ts`, `src/error-catalog.ts`, `src/lint.ts`, `src/lint/context.ts`, `src/lint/roofs-above.ts`, `src/lint/rule-ref.ts`, `src/lint/ruleset.ts`, `src/lint/storeys.ts`, `src/resolve-full.ts`, `test/helpers/event-loop.ts`.
 - `test/helpers/clause-order-law.ts` — imports `src/world.ts`, `test/helpers/byte-identity-digest.ts`.
 - `test/helpers/cli.ts` — imports `src/cli/io.ts`, `src/cli/run.ts`.
-- `test/helpers/compile-work.ts` — imports `src/compile-work.ts`, `src/keep-measure.ts`, `src/keep.ts`, `src/pipeline.ts`, `src/types.ts`.
+- `test/helpers/compile-work.ts` — imports `src/compile-work.ts`, `src/keep-measure.ts`, `src/keep.ts`, `src/pipeline.ts`, `src/publish-fixes.ts`, `src/types.ts`.
 - `test/helpers/d4-oracle.ts` — imports `src/analyze.ts`, `src/analyze/access-graph.ts`, `src/analyze/circulation-overlay.ts`, `src/analyze/circulation.ts`, `src/ast.ts`, `src/describe.ts`, `src/diagnostics.ts`, `src/expr-source.ts`, `src/expr.ts`, `src/format.ts`, `src/frame.ts`, `src/index.ts`, `src/ir.ts`, `src/lint.ts`, `src/lint/context.ts`, `src/lint/roofs-above.ts`, `src/lint/storeys.ts`, `src/parser.ts`, `src/resolve-full.ts`, `src/vertical.ts`, `test/helpers/corpus.ts`.
 - `test/helpers/diag.ts` — imports `src/index.ts`, `src/types.ts`.
 - `test/helpers/digest.ts` — imports `test/helpers/byte-identity-digest.ts`.

@@ -10,4 +10,7 @@
  *
  * `dist/keep-measures-path.js` holds no code and is left out of the npm tarball (`files` in package.json).
  */
+// The editor loads this entry with its first compile. Its second, independent
+// service publishes edits. A plain embed needs neither.
+export { EDIT_ADVICE } from "./publish-fixes.js";
 export { KEEP_MEASURES } from "./keep-measure.js";

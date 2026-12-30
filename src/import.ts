@@ -15,9 +15,7 @@
 
 import type { ComponentDef, ImportNode, PlanNode, Statement } from "./ast.js";
 import { LEVEL_SHARED_KINDS } from "./ast.js";
-import type { Diagnostic, FixEdit, FixSuggestion } from "./diagnostics.js";
-import { COMMENT_LOSS } from "./fix-explain.js";
-import { lexUnmemoised } from "./lexer.js";
+import type { Diagnostic, FixEdit } from "./diagnostics.js";
 import type { Registry } from "./registry.js";
 import type { World } from "./world.js";
 import { offsetToLineCol } from "./diagnostics.js";
@@ -216,10 +214,10 @@ function reportMarksLeftOut(
 
 /** Source trivia belongs to the file that provided the statement. Keep the
  * linker's existing index beside the linked plan, off the memoised parse tree. */
-const modulesOf = new WeakMap<PlanNode, ReadonlyMap<string, Module | null>>();
+export const modulesOf = new WeakMap<PlanNode, ReadonlyMap<string, Module | null>>();
 
 /** Look up an overlapping lexer comment. A quoted # is ordinary text. */
-function coversComment(comments: NonNullable<PlanNode["comments"]>, { span: { start, end } }: FixEdit): boolean {
+export function coversComment(comments: NonNullable<PlanNode["comments"]>, { span: { start, end } }: FixEdit): boolean {
   if (start === end) return false;
   let lo = 0;
   let hi = comments.length;
@@ -229,67 +227,6 @@ function coversComment(comments: NonNullable<PlanNode["comments"]>, { span: { st
     else hi = mid;
   }
   return lo < comments.length && comments[lo]!.span.start < end;
-}
-
-/** A whole-statement rewrite can turn `800window` into `leftwindow`. Check
- * both seams, including the one left by a deletion, before publishing an edit. */
-function separate(text: string, edit: FixEdit): FixEdit {
-  const { start, end } = edit.span;
-  let value = edit.newText;
-  const left = text.charAt(start - 1);
-  const right = text.charAt(end);
-  if (/\w/.test(left) && /^\w/.test(value || right)) value = " " + value;
-  if (/\w$/.test(value) && /\w/.test(right)) {
-    // A bare number may touch a keyword (1799head). Let the lexer distinguish
-    // a suffix or exponent. Two unit letters, x and a decimal start need at most five characters.
-    if (!Number.isFinite(Number(value)) || lexUnmemoised("1" + text.slice(end, end + 5)).tokens[0]?.end !== 1)
-      value += " ";
-  }
-  return value === edit.newText ? edit : { ...edit, newText: value };
-}
-
-/** Use each alternative's own module offsets. Never change a memoised
- * diagnostic or drop the other suggestions when a replacement erases a comment. */
-export function protectFixes(
-  source: string,
-  plan: PlanNode | undefined,
-  diagnostics: Diagnostic[],
-  carry?: (from: Diagnostic, to: Diagnostic) => Diagnostic,
-): void {
-  const modules = plan && modulesOf.get(plan);
-  // A loop shares one list of suggestions across its iterations. Preserve
-  // that sharing even when a long statement needs a separator.
-  // The linker forwards no fixes. The resolver and lint stamp each fix with its own file.
-  const memo = new Map<FixSuggestion[], FixSuggestion[]>();
-  const protect = (original: FixSuggestion[]) => {
-    const old = memo.get(original);
-    if (old) return old;
-    const safe = original.flatMap((f) => {
-      const file = f.file;
-      const mod = file === undefined ? undefined : modules?.get(file);
-      const comments = file === undefined ? plan?.comments : mod?.comments;
-      if (
-        comments?.length &&
-        f.applicability === "machine-applicable" &&
-        f.edits.some((e) => coversComment(comments, e))
-      )
-        return [];
-      const text = file === undefined ? source : mod?.src;
-      return text === undefined ? f : { ...f, edits: f.edits.map((e) => separate(text, e)) };
-    });
-    memo.set(original, safe);
-    return safe;
-  };
-  const guarded = (d: Diagnostic) => ({ ...d, fixes: d.fixes && protect(d.fixes) });
-  for (let i = 0; i < diagnostics.length; i++) {
-    const d = diagnostics[i]!;
-    if (!d.fixes) continue;
-    const next = guarded(d);
-    if (next.fixes && next.fixes.length < d.fixes.length) next.hints = [COMMENT_LOSS, ...(d.hints ?? [])];
-    const { fixes, ...rest } = next;
-    const result = fixes?.length ? next : rest;
-    diagnostics[i] = carry ? carry(d, result) : result;
-  }
 }
 
 /** One loaded module: the components it exports, plus the whole-file body it *is*. */

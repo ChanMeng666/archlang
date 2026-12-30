@@ -33,6 +33,9 @@
  * Nor is what measures a plan's keeps (card RM9.627, `src/keep-measure.ts`): `compileDrawing` takes it as an
  * argument, and it is `src/keep-measures-path.ts`'s. Nothing this entry reaches may import it.
  *
+ * A read-only embed shows diagnostic messages and the error card, never edits. The main page
+ * passes EDIT_ADVICE from the keep-measures entry for the verified suggestions an editor needs.
+ *
  * `lex` reads a keep off the words of a source, for the embed's notice that it was not checked
  * (`playground/src/keep-measures-page.ts`). A compile runs it, so it adds no code either.
  *

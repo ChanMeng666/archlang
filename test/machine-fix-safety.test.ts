@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyFixes,
   buildManifest,
+  clearCache,
   compile,
   fixPassRejection,
   lint,
@@ -10,7 +11,9 @@ import {
   resolvePlan,
   unifiedDiff,
 } from "../src/index.js";
-import { protectFixes } from "../src/import.js";
+import { compileDrawing } from "../src/compile-path.js";
+import { EDIT_ADVICE, KEEP_MEASURES } from "../src/keep-measures-path.js";
+import { protectFixes } from "../src/publish-fixes.js";
 import { parse } from "../src/parser.js";
 import type { Diagnostic } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
@@ -508,5 +511,55 @@ describe("radius edits respect straight-wall references", () => {
     const out = applyFixes(input, machine(input)).output;
     expect(out).toBe(input.replace("radius 500", "radius 2000"));
     expect(errors(out)).toEqual([]);
+  });
+});
+
+describe("edit advice in the compiler chunk", () => {
+  it.each(["embed", "editor"])("keeps the two memo entries separate with %s first", (first) => {
+    const clause = "door on w at 4200 width 800 head 3500";
+    const body = `${wall(4000)}\n${clause}`;
+    for (const source of [plan(body), plan(`level 1 { ${body} }\nlevel 2 { ${body} }`)]) {
+      clearCache();
+      const embed = () => compileDrawing(source, {}, undefined, undefined, KEEP_MEASURES);
+      const editor = () => compileDrawing(source, {}, undefined, undefined, KEEP_MEASURES, EDIT_ADVICE);
+      if (first === "embed") embed();
+      else editor();
+      const preview = embed();
+      const edited = editor();
+      expect(preview.errors).toEqual(edited.errors);
+      expect(preview.diagnostics.every((d) => !d.fixes)).toBe(true);
+      const moves = edited.diagnostics.filter((d) => d.code === "E_ATTACH_POS_RANGE");
+      expect(moves.map((d) => d.fixes?.[0]?.edits[0]?.newText)).toEqual(
+        source.includes("level") ? ["on w at 3600", "on w at 3600"] : ["on w at 3600"],
+      );
+      clearCache();
+      expect(JSON.stringify(edited.diagnostics)).toBe(JSON.stringify(compile(source).diagnostics));
+    }
+  });
+
+  it("leaves seam repair to the editor and keeps self-contained edits in previews", () => {
+    const source = plan(
+      `${wall(3000)}\ndoor sliding on w at 1000 slide left hinge left width 800window on w at 3000 width 800`,
+    );
+    // The 300 mm tolerance still hosts the door. One millimetre farther needs a fix.
+    const at = (y: number) => plan(`${wall(4000)}\ndoor at (2000,${y}) width 800`);
+    expect(compileDrawing(at(300)).diagnostics).toEqual([]);
+    const isolated = at(301);
+    const preview = compileDrawing(isolated);
+    expect(preview.diagnostics.find((d) => d.code === "W_DOOR_OFF_WALL")?.fixes?.[0]?.edits[0]?.newText).toBe(
+      "door on w at 50% width 800",
+    );
+    expect(preview.diagnostics).toEqual(compile(isolated).diagnostics);
+    const embed = compileDrawing(source);
+    expect(embed.diagnostics.map((d) => d.code)).toContain("E_DOOR_KIND_CLAUSE");
+    expect(embed.diagnostics.some((d) => d.fixes)).toBe(false);
+    const editor = compileDrawing(source, {}, undefined, undefined, undefined, EDIT_ADVICE);
+    expect(editor.diagnostics.find((d) => d.code === "E_DOOR_KIND_CLAUSE")?.fixes?.[0]?.edits[0]?.newText).toMatch(
+      /slide left $/,
+    );
+    const commented = plan(`${wall(4000)}\ndoor on w at # keep\n4200 width 800`);
+    const [d] = compileDrawing(commented, {}, undefined, undefined, KEEP_MEASURES, EDIT_ADVICE).diagnostics;
+    expect(d?.hints?.[0]).toContain("remove a comment");
+    expect(d?.fixes).toBeUndefined();
   });
 });

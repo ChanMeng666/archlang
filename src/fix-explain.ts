@@ -1,8 +1,7 @@
 /** Why a `fix` run that applied nothing left each warning as it is: the CLI's and MCP's `unfixedWarnings`. */
 import type { Diagnostic, FixSuggestion, Span } from "./diagnostics.js";
+import { COMMENT_LOSS } from "./publish-fixes.js";
 import { rankFixes } from "./fix-apply.js";
-
-export const COMMENT_LOSS = "The automatic edit would remove a comment.";
 
 /** One warning a zero-fix `fix` run left, and why no automatic edit was made. */
 export interface UnfixedWarning {

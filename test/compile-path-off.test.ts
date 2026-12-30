@@ -38,6 +38,9 @@ const SPLIT: ReadonlyArray<readonly [off: string, on: string | null]> = [
   ["src/geometry/polygon-extra.ts", "src/geometry/polygon.ts"],
   ["src/keep-summary.ts", "src/keep.ts"],
   ["src/lint-fix-producers.ts", "src/fix-producers.ts"],
+  ["src/fix-apply.ts", "src/diagnostics.ts"],
+  ["src/fix-explain.ts", "src/diagnostics.ts"],
+  ["src/fix-pass.ts", "src/fix-producers.ts"],
   ["src/registry-register.ts", "src/registry.ts"],
   ["src/sanitize-config.ts", "src/sanitize.ts"],
   ["src/analyze/net-area-figures.ts", "src/analyze/net-area-memo.ts"],
@@ -73,6 +76,8 @@ const CIRCULATION_ONLY = [
 ];
 const FULL_COMPILE_ONLY = [
   "src/fixtures-catalog.ts",
+  "src/attach-pos-fix.ts",
+  "src/publish-fixes.ts",
   ...CIRCULATION_ONLY,
   // The checks of a plugin's results: the playground hands no plugins (RM9.598).
   "src/plugin-shape-check.ts",

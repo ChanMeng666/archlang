@@ -76,6 +76,7 @@ import { markNativeEvaluator } from "./evaluator.js";
 import type { ResolveCtx, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY } from "./registry.js";
 import type { indexedRooms, StoreyRooms } from "./keep-naming.js";
+import type { PositionAdvice } from "./attach-pos-fix.js";
 import type { KeepMeasures } from "./keep-measure.js";
 import type { PluginChecks } from "./plugin-shape-check.js";
 import type { World } from "./world.js";
@@ -308,7 +309,7 @@ export function clearResolveCache(): void {
  * shared by every storey (a building is issued on ONE paper at ONE scale, so auto-fit
  * cannot be allowed to pick a finer scale for the smaller floor).
  */
-interface ResolveExtras {
+interface ResolveExtras extends PositionAdvice {
   /** The reader of the site keeps and of each storey's terrain ({@link resolveAllWith}). */
   siteReader?: SiteKeepReader;
   /**
@@ -429,32 +430,37 @@ export function resolveWith(
   ast: PlanNode,
   registry: Registry = BUILTIN_REGISTRY,
   world: World = NULL_WORLD,
+  attachPosFix?: PositionAdvice["attachPosFix"],
   keeps?: KeepMeasures,
   checks?: PluginChecks,
 ): { ir: ResolvedPlan; diagnostics: Diagnostic[] } {
   // The single-storey path returns the memoized result OBJECT itself (not a copy) — the
   // stage-memo contract is identity, not just equality (`test/stage-cache.test.ts`).
-  if (levelBlocks(ast).length === 0) return resolveCached(ast, registry, world, siteExtras(site, keeps, checks));
-  const { ir, diagnostics } = resolveAllWith(site, ast, registry, world, keeps, checks);
+  if (levelBlocks(ast).length === 0)
+    return resolveCached(ast, registry, world, siteExtras(site, attachPosFix, keeps, checks));
+  const { ir, diagnostics } = resolveAllWith(site, ast, registry, world, attachPosFix, keeps, checks);
   return { ir, diagnostics };
 }
 
 /** The extras of a single-storey plan's one resolution: the site keeps' reader, the other keeps' measures and the plugin checks, where handed in. */
 export const siteExtras = (
   site: SiteKeepReader | undefined,
+  attachPosFix?: PositionAdvice["attachPosFix"],
   keeps?: KeepMeasures,
   checks?: PluginChecks,
 ): ResolveExtras | undefined =>
-  site || keeps || checks
+  site || attachPosFix || keeps || checks
     ? {
+        attachPosFix,
         ...(site ? { siteReader: site } : {}),
         ...(keeps ? { keepMeasures: keeps } : {}),
         ...(checks ? { pluginChecks: checks } : {}),
       }
     : undefined;
 
-/** What a resolution handed no {@link KeepMeasures} adds to its memo key: its keeps are not measured. */
-const unmeasuredKey = (keeps: KeepMeasures | undefined): string => (keeps ? "" : "|k0");
+/** A preview can lack measures or position advice. Neither result can answer an editor. */
+const servicesKey = (keeps: KeepMeasures | undefined, move: PositionAdvice["attachPosFix"]) =>
+  (keeps ? "" : "|k0") + (move ? "" : "|no-edits");
 
 /**
  * Resolve a plan, honouring `level` blocks: one {@link ResolvedPlan} per storey.
@@ -479,6 +485,8 @@ const unmeasuredKey = (keeps: KeepMeasures | undefined): string => (keeps ? "" :
  * for a plan whose site keeps or terrain were read (`memoisedBySiteKeeps`). Without it the playground
  * draws a provisional preview and flags any unchecked terrain.
  *
+ * `attachPosFix` searches for a legal position after a rejected attachment. The read-only
+ * embed omits this advisory work, so the memo keys distinguish it at both levels.
  * `keeps` is `KEEP_MEASURES` (`src/keep-measure.ts`), what measures every other keep, handed in for the same
  * reason: with none, each keep's row says it was not measured, and the memo's key says so too.
  *
@@ -490,20 +498,45 @@ export function resolveAllWith(
   ast: PlanNode,
   registry: Registry = BUILTIN_REGISTRY,
   world: World = NULL_WORLD,
+  attachPosFix?: PositionAdvice["attachPosFix"],
   keeps?: KeepMeasures,
   checks?: PluginChecks,
 ): PlanResolution {
   const blocks = levelBlocks(ast);
   if (blocks.length === 0) {
-    const { ir, diagnostics } = resolveCached(ast, registry, world, siteExtras(site, keeps, checks));
+    const { ir, diagnostics } = resolveCached(ast, registry, world, siteExtras(site, attachPosFix, keeps, checks));
     return { ir, diagnostics, levels: [] };
   }
-  const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}${unmeasuredKey(keeps)}`;
+  const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}${servicesKey(keeps, attachPosFix)}`;
   return memoisedBySiteKeeps(levelsCache, RESOLVE_CACHE_MAX, key, site, () =>
     twoReadings((before) =>
       before !== undefined
-        ? resolveLevelsImpl(site, ast, blocks, registry, world, resolveImpl, makeLevelPlan, before, keeps, checks)
-        : resolveLevelsImpl(site, ast, blocks, registry, world, resolveCached, levelPlanFor, 0, keeps, checks),
+        ? resolveLevelsImpl(
+            site,
+            ast,
+            blocks,
+            registry,
+            world,
+            resolveImpl,
+            makeLevelPlan,
+            before,
+            attachPosFix,
+            keeps,
+            checks,
+          )
+        : resolveLevelsImpl(
+            site,
+            ast,
+            blocks,
+            registry,
+            world,
+            resolveCached,
+            levelPlanFor,
+            0,
+            attachPosFix,
+            keeps,
+            checks,
+          ),
     ),
   );
 }
@@ -632,6 +665,7 @@ export function resolveLevelsImpl(
   storeyPlan = levelPlanFor,
   /** The steps already spent on this plan ({@link twoReadings}). */
   stepsBefore = 0,
+  attachPosFix?: PositionAdvice["attachPosFix"],
   keepMeasures?: KeepMeasures,
   pluginChecks?: PluginChecks,
 ): PlanResolution {
@@ -673,6 +707,7 @@ export function resolveLevelsImpl(
         stepsBefore: probeSteps,
         adviceBefore: probeAdvice,
         probe: true,
+        attachPosFix,
         ...(keepMeasures ? { keepMeasures } : {}),
         ...(pluginChecks ? { pluginChecks } : {}),
         ...keepsBeforeOf(probeKeeps),
@@ -780,6 +815,7 @@ export function resolveLevelsImpl(
     const extras: ResolveExtras = {
       level: stampOf(b),
       storeyCount: blocks.length,
+      attachPosFix,
       ...(keepMeasures ? { keepMeasures } : {}),
       ...(pluginChecks ? { pluginChecks } : {}),
       ...(sheet ? { sheet, openingTags: extents[i]!.tagsAt(sheet.denom) } : {}),
@@ -1209,8 +1245,8 @@ function resolveCached(
   extras?: ResolveExtras,
 ): { ir: ResolvedPlan; diagnostics: Diagnostic[] } {
   // Extras that hold what is handed in alone are a plain plan's: its key is the one it has with none.
-  const { siteReader, keepMeasures, pluginChecks: _checks, ...rest } = extras ?? {};
-  const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}:${extrasKey(Object.keys(rest).length > 0 ? rest : undefined)}${unmeasuredKey(keepMeasures)}`;
+  const { siteReader, attachPosFix, keepMeasures, pluginChecks: _checks, ...rest } = extras ?? {};
+  const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}:${extrasKey(Object.keys(rest).length > 0 ? rest : undefined)}${servicesKey(keepMeasures, attachPosFix)}`;
   return memoisedBySiteKeeps(resolveCache, RESOLVE_CACHE_MAX, key, siteReader, () => {
     // A storey is read again with its building (`resolveAllWith`), never alone.
     if (extras?.level) return resolveImpl(ast, registry, world, extras);
@@ -1638,7 +1674,8 @@ function resolveBody(
   let openingFixes: { d: Diagnostic; answer: Parameters<NonNullable<ResolveCtx["diagWithOpenings"]>>[1] }[] = [];
   /** How many of this storey's elements each statement draws: built when a fix first asks. */
   let drawnBy: Map<Entry["node"], number> | undefined;
-  const ctx: ResolveCtx = {
+  const ctx: ResolveCtx & PositionAdvice = {
+    attachPosFix: extras.attachPosFix,
     grid: g,
     snap,
     snapPt,

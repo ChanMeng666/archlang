@@ -9,6 +9,7 @@ import { compileUncachedWithoutErrorCard } from "./pipeline.js";
 import { idToken } from "./identity.js";
 import type { Captions } from "./describe/caption.js";
 import { memoisedBySiteKeeps, type SiteKeepReader } from "./keep.js";
+import type { EditAdvice } from "./publish-fixes.js";
 import type { KeepMeasures } from "./keep-measure.js";
 import type { CompileOptions, CompileResult } from "./types.js";
 
@@ -22,7 +23,8 @@ const CACHE_MAX = 64;
  * same, a keep moves nothing; but each `hard` keep is reported as not checked, and an error only the
  * measure finds (a keep naming no element, `E_KEEP_TARGET`; one that cannot be measured, `E_KEEP_MEASURE`) is
  * not raised. So a page compiles a source that writes a keep with `compileWithoutErrorCard`, once it has it.
- * A result with no measures has a memo key of its own.
+ * The embed displays only messages, and omits `advice`. Every caller showing
+ * edits supplies EDIT_ADVICE. These choices are part of the memo key.
  *
  * @internal
  */
@@ -32,12 +34,14 @@ export function compileDrawing(
   site?: SiteKeepReader,
   captions?: Captions,
   keeps?: KeepMeasures,
+  advice?: EditAdvice,
 ): CompileResult {
   return memoised(
     source,
     chunkOptions(opts, ["circulation", "headroom", "woflv"]),
-    (s, o) => compileUncachedWithoutErrorCard(s, o, undefined, undefined, undefined, undefined, captions, site, keeps),
-    keeps ? unspoken(opts, captions) : `unmeasured ${unspoken(opts, captions)}`,
+    (s, o) =>
+      compileUncachedWithoutErrorCard(s, o, undefined, undefined, undefined, undefined, captions, site, advice, keeps),
+    (advice ? "" : "preview ") + (keeps ? "" : "unmeasured ") + unspoken(opts, captions),
     site,
   );
 }

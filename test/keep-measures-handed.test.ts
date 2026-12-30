@@ -107,7 +107,7 @@ suite("the measures of a plan's keeps, handed in", () => {
     }
     const ast = parse(src).plan!;
     expect(resolveAllWith(undefined, ast)).not.toBe(
-      resolveAllWith(undefined, ast, undefined, undefined, KEEP_MEASURES),
+      resolveAllWith(undefined, ast, undefined, undefined, undefined, KEEP_MEASURES),
     );
   });
 

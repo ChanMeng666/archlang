@@ -445,27 +445,6 @@ export const wall: ElementDef = {
   },
 };
 
-/** A shared radius edit may only be offered if every instance and storey that reports it
- * agrees. The capped report may be missing a refusal. Never modify a memoised diagnostic. */
-export function reconcileArcFixes(ds: Diagnostic[]): void {
-  const key = (d: Diagnostic) => `${d.file ?? ""}:${d.span?.start}`;
-  let refused: Set<string> | undefined;
-  for (const d of ds)
-    if (d.code === "E_ARC_RADIUS" && !d.fixes) {
-      refused ??= new Set();
-      refused.add(key(d));
-    }
-  const capped = ds.some((d) => d.code === "E_DIAGNOSTIC_LIMIT");
-  if (!refused && !capped) return;
-  for (let i = 0; i < ds.length; i++) {
-    const d = ds[i]!;
-    if (d.code === "E_ARC_RADIUS" && d.fixes && (capped || refused?.has(key(d)))) {
-      const { fixes: _removed, ...rest } = d;
-      ds[i] = rest;
-    }
-  }
-}
-
 /**
  * Solve every `arc` clause into a concrete {@link Arc} (centre, radius, signed sweep),
  * at RESOLVE time so nothing downstream re-solves it and every consumer reads the same

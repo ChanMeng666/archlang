@@ -47,7 +47,9 @@ suite("the measures of a plan's keeps, in the playground", () => {
       const found = calls(code(f));
       expect(found.length, f).toBeGreaterThan(0);
       for (const call of found)
-        expect(call, f).toMatch(f === "embed.ts" ? /keepMeasuresNow\(\),?\s*\)$/ : /KEEP_MEASURES,?\s*\)$/);
+        expect(call, f).toMatch(
+          f === "embed.ts" ? /keepMeasuresNow\(\),?\s*\)$/ : /KEEP_MEASURES,\s*EDIT_ADVICE,?\s*\)$/,
+        );
     }
   });
 
