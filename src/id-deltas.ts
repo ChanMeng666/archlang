@@ -3,6 +3,7 @@
  * The step meter pays for pairing, declaration and storey indexes and shared candidate lists
  * before allocation.
  */
+import { isPluginStatement } from "./parser.js";
 import { followsWalls } from "./roof-support.js";
 import type { ComponentDef, PlanNode, Statement } from "./ast.js";
 import { type StatementIndex, walkComponents } from "./analyze/depends.js";
@@ -429,17 +430,17 @@ interface Fact {
 // long label, a derived polygon or a plugin's collection. Plugin values have
 // no parser depth bound. Check the active path only: two fields may share a
 // child, and both copies must still be paid for before stripped() runs.
-function reserveValue(v: unknown, visit?: (node: object) => void, path?: Set<object>): void {
+function reserveValue(v: unknown, visit?: (node: object) => void, path?: { active: Set<object>; limit: number }): void {
   chargeSteps(typeof v === "string" ? 2 + 6 * v.length : 1);
   if (!v || typeof v !== "object") return;
   if (path) {
-    if (path.has(v) || path.size >= MAX_NEST_DEPTH) throw new StepLimitSignal({});
-    path.add(v);
+    if (path.active.has(v) || path.active.size >= path.limit) throw new StepLimitSignal({});
+    path.active.add(v);
   }
   visit?.(v);
   if (Array.isArray(v)) {
     chargeSteps(v.length);
-    for (const item of v) reserveValue(item, visit, path);
+    for (let i = 0; i < v.length; i++) reserveValue(v[i], visit, path);
   } else if (v instanceof Set) {
     chargeSteps(v.size);
     for (const item of v) reserveValue(item, visit, path);
@@ -450,21 +451,36 @@ function reserveValue(v: unknown, visit?: (node: object) => void, path?: Set<obj
       reserveValue(item, visit, path);
     }
   }
-  // A statement fingerprint reads a collection's own enumerable fields too.
-  if (!Array.isArray(v) && (path || !(v instanceof Map || v instanceof Set))) {
+  // Binding reads also see named fields on collections via Object.values.
+  // Array indices have already been checked and paid for, including holes.
+  if (path || !(Array.isArray(v) || v instanceof Map || v instanceof Set)) {
     for (const key in v) {
       if (!Object.hasOwn(v, key)) continue;
+      if (Array.isArray(v)) {
+        const i = Number(key);
+        if (Number.isInteger(i) && i >= 0 && i < v.length && String(i) === key) continue;
+      }
       chargeSteps(3 + key.length);
       reserveValue((v as Record<string, unknown>)[key], visit, path);
     }
   }
-  path?.delete(v);
+  path?.active.delete(v);
 }
 
 /** Check before any fingerprint, including those impact needs before pairing. */
 export function reservePluginValue(value: unknown, visit?: (node: object) => void): void {
   chargeSteps(1);
-  reserveValue(value, visit, new Set());
+  reserveValue(value, visit, { active: new Set(), limit: MAX_NEST_DEPTH });
+}
+
+// Blocks and expressions have independent parser limits. Each block can add
+// a statement and body array, each call an expression and argument array.
+// Leave room for the leaf statement, point, spans and other fixed wrappers.
+export const MAX_STATEMENT_DEPTH = 4 * MAX_NEST_DEPTH + 16;
+
+export function reserveStatement(value: unknown, visit?: (node: object) => void): void {
+  chargeSteps(1);
+  reserveValue(value, visit, { active: new Set(), limit: MAX_STATEMENT_DEPTH });
 }
 
 /** The IR has no call/iteration trace. Collect the inputs that can change
@@ -551,7 +567,7 @@ function selection() {
   return { record, args, signature };
 }
 
-function declarations(plan: PlanNode | undefined, index: StatementIndex | undefined) {
+function declarations(plan: PlanNode | undefined, statementIds: Map<string, number>) {
   const sites = new Map<Statement, number>();
   const literals = new Set<Statement>();
   const strips = new Map<string, number>();
@@ -567,8 +583,7 @@ function declarations(plan: PlanNode | undefined, index: StatementIndex | undefi
       const fields = children.length
         ? Object.fromEntries(Object.entries(s).filter(([, v]) => !children.includes(v)))
         : s;
-      // A standalone draft can omit the index, so its parser is unknown.
-      if (!index || index.pluginStatement(s.kind)) reservePluginValue(fields);
+      if (isPluginStatement(s)) reserveStatement(fields);
       else reserveValue(fields);
       const head = stripped(fields) as Statement;
       const { text, literal } = inputs.record(head, scope);
@@ -649,7 +664,29 @@ function declarations(plan: PlanNode | undefined, index: StatementIndex | undefi
       return true;
     });
   }
-  return { rows, sites, strips, literals, parameters, places, targets, ...inputs.signature() };
+  // Share declaration text across instances and floors. Intern it across
+  // both drafts so a scoped key never copies a large field per instance.
+  const keys = new Map<object, { text: string; id: number }>();
+  const fingerprint = (declaration: object, s: Statement) => {
+    const hit = keys.get(declaration);
+    if (hit) return hit;
+    chargeSteps(2);
+    const site = declaration === s ? sites.get(s) : undefined;
+    let text: string;
+    if (site !== undefined) text = rows[site]!.text;
+    else {
+      // A standalone inventory can lack a plan. A clause has its own key.
+      if (isPluginStatement(s)) reserveStatement(declaration);
+      else reserveValue(declaration);
+      text = keyOf(declaration);
+    }
+    const id = statementIds.get(text) ?? statementIds.size;
+    statementIds.set(text, id);
+    const key = { text, id };
+    keys.set(declaration, key);
+    return key;
+  };
+  return { rows, sites, strips, literals, parameters, places, targets, fingerprint, ...inputs.signature() };
 }
 
 type Sites = ReturnType<typeof declarations>;
@@ -734,16 +771,12 @@ function inventory(sites: Sites, ir: ResolvedPlan | undefined, index: StatementI
     const declaration = clause?.pair ?? s;
     if (plugin || isPluginElement(e)) reservePluginValue(e);
     else reserveValue(e);
-    if (declaration) {
-      if (s && index?.pluginStatement(s.kind)) reservePluginValue(declaration);
-      else reserveValue(declaration);
-    }
     chargeSteps(e.id.length + (e.span ? e.span.end - e.span.start : 0));
-    const statement = declaration ? keyOf(declaration) : undefined;
+    const statement = declaration && s ? sites.fingerprint(declaration, s) : undefined;
     if (e.kind === "furniture") {
       furniture.bodies.set(e.id, e);
       if (plugin) furniture.pluginKinds.add(e.kind);
-      if (statement) furniture.stmt.set(e.id, statement);
+      if (statement) furniture.stmt.set(e.id, statement.text);
     }
     const scope = JSON.stringify([
       e.kind,
@@ -766,7 +799,7 @@ function inventory(sites: Sites, ir: ResolvedPlan | undefined, index: StatementI
       label,
       written: idWritten(e, index),
       literal: !!s && sites.literals.has(s),
-      statement: JSON.stringify([scope, e._file, statement]),
+      statement: JSON.stringify([scope, e._file, statement?.id]),
       site: s
         ? sites.sites.get(s)
         : e.kind === "room" && e.span
@@ -1015,8 +1048,9 @@ export function idDeltas(a: Draft, b: Draft, primary?: Pairs | null, roofs?: Roo
   const result = withStepMeter(0, () => {
     chargeSteps(1 + 16 * (a.levels.length + b.levels.length));
     let loops: LoopSites | undefined = primary?.loops;
-    const aa = declarations(a.plan, a.index),
-      bb = declarations(b.plan, b.index);
+    const statementIds = new Map<string, number>();
+    const aa = declarations(a.plan, statementIds),
+      bb = declarations(b.plan, statementIds);
     const edit = editEvidence(aa, bb);
     const before = floors(a);
     const after = floors(b);

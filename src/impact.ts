@@ -170,7 +170,7 @@ import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
 import { resolveAllUnmemoised, resolvePlan } from "./resolve-full.js";
 import { type TracedStorey, traceScopes } from "./scope-trace.js";
 import { NULL_WORLD } from "./world.js";
-import type { LetNode, PlanNode, StripNode } from "./ast.js";
+import type { LetNode, PlanNode, Statement, StripNode } from "./ast.js";
 import type { DescribeOptions } from "./describe.js";
 import type {
   DependsEntry,
@@ -235,6 +235,7 @@ import {
   keyOf,
   pairFurniture,
   reservePluginValue,
+  reserveStatement,
   type IdDeltas,
 } from "./id-deltas.js";
 import { isPluginElement } from "./ir/side-tables.js";
@@ -263,7 +264,7 @@ import {
   type PlainOpening,
   removedKey,
 } from "./pair-openings.js";
-import { parse } from "./parser.js";
+import { isPluginStatement, parse } from "./parser.js";
 import { compileUncached } from "./compile-uncached.js";
 import { SCENE_MEMO_MAX } from "./scene-memo.js";
 import { expectScene } from "./scene-memo-read.js";
@@ -581,6 +582,8 @@ const letChangePhrase = (l: ImpactLet): string =>
       : `${l.before ?? "(none)"} → ${l.after ?? "(none)"}`;
 
 interface Side {
+  /** One key per source statement, shared by its instances on every storey. */
+  statementKeys: Map<Statement, string>;
   /** The facts read so far, by storey, and what they spent of the side's one budget. */
   depends: { spent: DependsSpent; read: Map<ResolvedPlan, DependsFacts> };
   index?: ReturnType<typeof indexStatements>;
@@ -688,6 +691,7 @@ function readSide(source: string, opts: ImpactOptions, compiled?: readonly Diagn
   const { ir, levels, plan } = resolvePlan(source, aopts);
   const keeps = ir ? keepResultsOf(ir, levels) : undefined;
   const side: Side = {
+    statementKeys: new Map(),
     depends: { spent: { steps: 0 }, read: new Map() },
     plan,
     ok: ir !== null,
@@ -705,7 +709,10 @@ function readSide(source: string, opts: ImpactOptions, compiled?: readonly Diagn
 }
 
 /** The part of a {@link Side} read off one storey, still empty. */
-function emptyIndexes(): Omit<Side, "depends" | "plan" | "ok" | "ir" | "allElements" | "diagnostics" | "levels"> {
+function emptyIndexes(): Omit<
+  Side,
+  "statementKeys" | "depends" | "plan" | "ok" | "ir" | "allElements" | "diagnostics" | "levels"
+> {
   return {
     rows: new Map(),
     derivedRows: new Map(),
@@ -824,9 +831,24 @@ const derivedWallKey = (id: string): string => `wall\u0000${id}`;
 function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
   const { ir, index, levels } = side;
   if (!ir) return;
+  const statementKey = (s: Statement) => {
+    const hit = side.statementKeys.get(s);
+    if (hit !== undefined) return hit;
+    if (isPluginStatement(s)) reserveStatement(s);
+    else chargeSteps(1);
+    const text = keyOf(s);
+    side.statementKeys.set(s, text);
+    return text;
+  };
   const sharedKeys = new Map<StripNode, string>();
   for (const e of ir.elements as ResolvedElement[]) {
-    if (e.kind === "walls" || e.kind === "wall" || side.kind.has(e.id)) continue;
+    if (e.kind === "walls") {
+      // No element key, but the binding trace still reads this directive.
+      const s = index?.statement(e.span, e._file);
+      if (s && isPluginStatement(s)) statementKey(s);
+      continue;
+    }
+    if (e.kind === "wall" || side.kind.has(e.id)) continue;
     // The lowest storeys' comparison reads a whole-plan mark, whatever number each has (RM9.509).
     if (!roofs && (isRoofKind(e.kind) || index?.planLevelOnly(e.kind))) continue;
     side.kind.set(e.id, e.kind);
@@ -855,10 +877,7 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
     );
     if (!plugin && !isPluginElement(e) && ASIDE_KINDS.has(e.kind)) side.aside.set(e.id, e);
     const s = index?.statement(e.span, e._file);
-    if (s && !n.derived) {
-      if (index?.pluginStatement(s.kind)) reservePluginValue(s);
-      side.stmt.set(e.id, keyOf(s));
-    }
+    if (s && !n.derived) side.stmt.set(e.id, statementKey(s));
     const line = !s && e.kind === "room" && !plugin && !isPluginElement(e) && index?.stripRoom(e.span, e._file);
     if (line) {
       let shared = sharedKeys.get(line.shared);
@@ -889,10 +908,7 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
     if (w._instance !== undefined) side.instance.set(key, w._instance);
     if (w._derived) side.derived.add(key);
     const s = w._derived ? undefined : index?.statement(w.span, w._file);
-    if (s) {
-      if (index?.pluginStatement(s.kind)) reservePluginValue(s);
-      side.stmt.set(key, keyOf(s));
-    }
+    if (s) side.stmt.set(key, statementKey(s));
   }
   if (opts.lock) side.lock = lockSideOf(ir, levels, index);
 }

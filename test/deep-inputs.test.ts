@@ -52,22 +52,26 @@ function side(n: number, v: number, fn = false): BindingSide {
 }
 
 it("follows placed reads to a leaf or keeps the original read for a closed group", () => {
-  const source = (v: number, extra = "") =>
+  const source = (v: number) =>
     plan(`let x = ${v}
-component c(a,b) {
-a = b${extra}
+component closed(a,b) {
+a = b
 b = a
 column id=k at (a,0) size 200x200
 }
-place c(1,${v}) as p at (0,0)`);
-  for (const [extra, names] of [
-    ["", ["a", "b"]],
-    [" + x", ["x"]],
-  ] as const) {
-    const result = impact(source(1, extra), source(2, extra));
-    expect(result.ok).toBe(true);
-    expect(result.changed.map((c) => [c.id, c.why.map((s) => s.name)])).toEqual([["p.k", names]]);
-  }
+component open(a,b) {
+a = b + x
+b = a
+column id=k at (a,0) size 200x200
+}
+place closed(1,${v}) as p at (0,0)
+place open(1,${v}) as q at (0,1000)`);
+  const result = impact(source(1), source(2));
+  expect(result.ok).toBe(true);
+  expect(result.changed.map((c) => [c.id, c.why.map((s) => s.name)])).toEqual([
+    ["p.k", ["a", "b"]],
+    ["q.k", ["x"]],
+  ]);
   const n = 6000;
   const storey = new BindingChanges(side(n, 1), side(n, 2)).storeys(undefined, undefined);
   expect(storey.readBy(["f0"], "x", "x", "", false, false).map((p) => p.name)).toEqual(["f6000"]);

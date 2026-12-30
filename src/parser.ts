@@ -286,6 +286,10 @@ class ParseError extends Error {
 const parseCache = new Map<string, { src: string; out: ParseResult }>();
 const PARSE_CACHE_MAX = 32;
 
+// Parser provenance belongs to the node, even if a plugin returns a built-in kind.
+const pluginStatements = new WeakSet<Statement>();
+export const isPluginStatement = (s: Statement): boolean => pluginStatements.has(s);
+
 /** Clear the parse stage memo (called by `clearCache`). */
 export function clearParseCache(): void {
   parseCache.clear();
@@ -3076,6 +3080,7 @@ class Parser {
         this.#lastIdSpan = undefined;
         const outerRefs = takeRefSpans();
         node = def.parse(this.#ctx);
+        if (def.parse !== BUILTIN_REGISTRY.byKeyword.get(t.value)?.parse) pluginStatements.add(node);
         commitRefSpans(node, outerRefs);
         if (this.#lastIdSpan && (node as { id?: string }).id) recordIdSpan(node, this.#lastIdSpan);
       }

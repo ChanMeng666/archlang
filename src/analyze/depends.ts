@@ -205,8 +205,6 @@ export interface StatementIndex {
   /** Whether elements of `kind` come from a def the core cannot read (`pluginDefOf`): their
    *  resolved shape is the plugin's, never read as the built-in's (AF27). */
   plugin(kind: string): boolean;
-  /** A custom parser can add fields even when it keeps the built-in resolver. */
-  pluginStatement(kind: string): boolean;
   /** Whether `kind` is the whole plan's, written beside the storeys and resolved on the lowest alone
    *  (`ElementDef.planLevelOnly`, the `section` mark). */
   planLevelOnly(kind: string): boolean;
@@ -301,10 +299,6 @@ export function indexStatements(plan: PlanNode, plugins?: readonly ElementDef[])
     },
     readable: (kind) => !pluginOf(kind) && hasStatementRow(kind),
     plugin: (kind) => pluginOf(kind) !== undefined,
-    pluginStatement(kind) {
-      const def = byKind.get(kind);
-      return !!def && def.parse !== BUILTIN_REGISTRY.byKind.get(kind)?.parse;
-    },
     planLevelOnly: (kind) => (byKind.get(kind) ?? BUILTIN_REGISTRY.byKind.get(kind))?.planLevelOnly !== undefined,
   };
 }

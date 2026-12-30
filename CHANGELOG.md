@@ -248,7 +248,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows inline source that stays readable without JavaScript.
 - Deeply linked modules, component calls and binding chains now return results in the
   compiler and analysis tools. Nested strips beyond 256 levels get a depth diagnostic.
-  `sanitizeConfig` skips cyclic references with a warning.
+  `sanitizeConfig` skips cyclic references with a warning. Comparisons and loop
+  rewrites validate plugin input within their work budgets.
 
 ## [1.83.0] - 2026-12-28
 

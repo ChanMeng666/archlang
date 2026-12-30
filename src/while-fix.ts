@@ -48,7 +48,7 @@ import type { LetNode, PlanNode, Statement, WhileNode } from "./ast.js";
 import type { Comment } from "./lexer.js";
 import { type Diagnostic, type FixEdit, type FixSuggestion, onlyTrivia, sourceLineAt } from "./diagnostics.js";
 import { type Expr, withStepMeter } from "./expr.js";
-import { reservePluginValue } from "./id-deltas.js";
+import { reserveStatement } from "./id-deltas.js";
 import { exprToSource } from "./expr-source.js";
 import type { AnalyzeOptions } from "./analyze.js";
 import { countAnalysisSteps, countAnalysisWithin } from "./analysis-steps.js";
@@ -65,7 +65,7 @@ import { lint as lintPlan } from "./lint.js";
  * of assignments. An incomplete search cannot justify a rewrite. */
 function contains(node: unknown, matches: (v: object) => boolean): boolean {
   let found = false;
-  reservePluginValue(node, (v) => {
+  reserveStatement(node, (v) => {
     if (matches(v)) found = true;
   });
   return found;
