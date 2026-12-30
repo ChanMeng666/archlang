@@ -135,7 +135,7 @@ function swingInto(
     // On a curve use the distance to the nearest point on the ring,
     // including a rectangle's corner, as for a polygon.
     if (!pointOnPolygonEdge(at, roomRing(box), tol)) return notAdjacent();
-    const { plus, minus } = openingSides(host, at, (p, exact) => onFace(p, box, exact));
+    const { plus, minus } = openingSides(host, at, (p, exact) => onFace(p, box, exact), true);
     if (plus !== minus) return plus ? "in" : "out";
     if (room.poly) return notAdjacent();
   } else if (!pointOnRoomEdge(at, box, tol)) return notAdjacent();
@@ -191,7 +191,7 @@ function floorSides(
       floors.set(rooms, floor);
     }
     return floor(p);
-  });
+  }, true);
   return plus ? (minus ? "both" : "in") : minus ? "out" : "none";
 }
 

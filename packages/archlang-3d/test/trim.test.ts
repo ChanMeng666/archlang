@@ -422,6 +422,48 @@ describe("a window's reveal, sill and board (§2.2)", () => {
   // A 1200 mm window in the shell's top run (y = 0): the room is below it, the outside above.
   const win = mesh(plan(`${SHELL} ${ROOM} window id=w at (3000,0) width 1200 wall shell`));
 
+  // All three windows have floor on both sides. Neither floor order
+  // nor the mesh's chords should turn an interior reveal into a sill.
+  it.each([
+    {
+      name: "a 10 mm recess",
+      wall: "wall id=w exterior thickness 1000 { (0,0) (6000,0) }",
+      a: "room id=a at (0,500) size 6000x3000",
+      b: "room id=b at (0,-3510) size 6000x3000",
+      window: "window id=x on w at 3000 width 1200",
+    },
+    {
+      // At 51%, radii 2280 and 3720 are inside the disk and outer room.
+      name: "the circular room between chord vertices",
+      wall: "wall id=w partition thickness 720 { (6000,3000) arc (0,3000) radius 3000 }",
+      a: "room id=a circle at (3000,3000) radius 2640",
+      b: "room id=b polygon (6360,3000) arc (-360,3000) radius 3360 (-360,-2000) (6360,-2000)",
+      window: "window id=x on w at 51% width 800",
+    },
+    {
+      // Both ±501 are floor. The room on +y ends at 850, before +1000.
+      name: "two flush rooms of different depths",
+      wall: "wall id=w partition thickness 1000 { (0,0) (6000,0) }",
+      a: "room id=a at (0,500) size 6000x350",
+      b: "room id=b at (0,-3500) size 6000x3000",
+      window: "window id=x on w at 3000 width 1200",
+    },
+  ])("draws no outside sill at $name", ({ wall, a, b, window }) => {
+    for (const rooms of [[a, b], [b, a]]) {
+      const src = plan([wall, ...rooms, window].join("\n"));
+      const c = compile(src);
+      expect(c.errors).toEqual([]);
+      const ink = c.scene!.nodes.filter((n) => n.layer === "windows");
+      expect(ink.length).toBeGreaterThan(0);
+      expect(ink.filter((n) => (n.prim.t === "polygon" || n.prim.t === "path") && n.paint.fill === "none")).toEqual([]);
+      const m = mesh(src);
+      expect(rows(m, "x")).toContainEqual(["window-inside-probe", "both"]);
+      expect(node(m, "L1/window:x:reveal")!.shells).toHaveLength(6);
+      expect(node(m, "L1/window:x:sill")).toBeUndefined();
+      expect(node(m, "L1/window:x:board")).toBeUndefined();
+    }
+  });
+
   it.each([350, 3000])("puts the sill outside a 1000 mm wall with %i mm of floor", (depth) => {
     const inset = depth === 350 ? 500 : 510;
     const src = plan(

@@ -173,7 +173,8 @@ function floorAt(level: Level, p: Pt): boolean {
 /**
  * The side of the frame (`+1`: `+v`, `−1`: `−v`) a room or void lies on.
  * Mirror the core's openingSides in micrometres. On a wall at least 400 mm
- * thick, start 1 mm past each face. Only a tie needs the longer reading.
+ * thick, each side can find floor 1 mm past its face or one thickness
+ * from the centre. The farther point can clear a chord of a curved room.
  */
 export function insideOf(o: Opening, t: number, level: Level): 1 | -1 | "both" | null {
   const f = jambFrame(o);
@@ -184,16 +185,12 @@ export function insideOf(o: Opening, t: number, level: Level): 1 | -1 | "both" |
   // probe from the centre itself, as the core does. Elsewhere the centre is the chord's middle.
   const [uc, vc] = toFrame(o, o.centre);
   const [u, v] = Math.abs(vc) < MM ? [mid, 0] : [uc, vc];
-  const read = (d: number): 1 | -1 | "both" | null => {
-    const plus = floorAt(level, f.at(u, v + d));
-    const minus = floorAt(level, f.at(u, v - d));
-    return plus && minus ? "both" : plus ? 1 : minus ? -1 : null;
-  };
-  if (t >= 400 * MM) {
-    const near = read(t / 2 + MM);
-    if (near === 1 || near === -1) return near;
-  }
-  return read(Math.max(t, 1));
+  const inside = (side: number) =>
+    (t >= 400 * MM && floorAt(level, f.at(u, v + side * (t / 2 + MM)))) ||
+    floorAt(level, f.at(u, v + side * Math.max(t, 1)));
+  const plus = inside(1);
+  const minus = inside(-1);
+  return plus && minus ? "both" : plus ? 1 : minus ? -1 : null;
 }
 
 /** More overlap than this (µm², 1 mm²) is a clash; less is the rounding of two faces that touch. */

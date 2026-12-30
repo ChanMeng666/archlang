@@ -17,7 +17,9 @@ import {
   emptyBounds,
   extendBounds,
   mul,
+  normal,
   onWallReach,
+  segmentDirAt,
   sub,
   unit,
   wallFaceProbes,
@@ -201,33 +203,35 @@ export function thickHost(c: HostedPoint, tol: number) {
  * exact host arc from the same eligibility check, once for both faces. */
 export function faceProbe(c: HostedPoint, tol: number | "beyond") {
   const host = tol === "beyond" ? null : thickHost(c, tol);
-  return host ? { dist: host.thickness / 2 + 1, arc: host.arc, exact: true } : { dist: Math.max(c.host!.thickness, 1) };
+  const far = Math.max(c.host!.thickness, 1);
+  return { dist: host ? host.thickness / 2 + 1 : far, arc: host?.arc, exact: !!host, far };
 }
 
 /**
- * Read the floor on both sides together. Only a tie at the thick wall's
- * faces calls for the original distance. A room index plus one can stand
- * in for true so the schedule retains declaration order. This determines
- * direction only, never a connection across a gap.
+ * A drawing counts floor at either distance independently on each side.
+ * A swing needs one direction: keep a decisive near reading, otherwise
+ * use the far pair. A schedule returns room order plus one, zero for no
+ * floor. Direction does not establish contact across a gap.
  */
 export function openingSides<T>(
   host: WallSegment,
   at: Point,
   floor: (p: Point, exact: boolean) => T,
+  swing = false,
   tol = DEFAULT_TOL,
-  beyond = faceProbe({ host, at }, "beyond").dist,
+  beyond?: number,
 ) {
-  const probe = faceProbe({ host, at }, tol);
-  const thick = !!probe.exact;
-  const read = (dist: number) => {
-    const { n, plus, minus } = wallFaceProbes(host, at, dist);
-    return { n, plus: floor(plus, thick), minus: floor(minus, thick) };
-  };
-  if (thick) {
-    const near = read(probe.dist);
-    if (!!near.plus !== !!near.minus) return near;
+  const { dist, exact, far } = faceProbe({ host, at }, tol);
+  const n = normal(segmentDirAt(host, at));
+  const read = (d: number) => floor(translated(at, n, d), exact);
+  const d = beyond ?? far;
+  if (exact) {
+    const plus = read(dist);
+    const minus = read(-dist);
+    if (!swing) return { n, plus: plus || read(d), minus: minus || read(-d) };
+    if (!!plus !== !!minus) return { n, plus, minus };
   }
-  return read(beyond);
+  return { n, plus: read(d), minus: read(-d) };
 }
 
 /** A room's 7.5 degree chords can miss a probe only 1 mm past a curved face. */

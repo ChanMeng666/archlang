@@ -206,3 +206,34 @@ door on w at 50% width 800 swing into r
     });
   }
 });
+
+it.each([false, true])("reads floor across a gap on either face for drawing only (reverse %s)", (reverse) => {
+  const rooms = ["room id=a at (0,500) size 6000x3000", "room id=b at (0,-3510) size 6000x3000"];
+  if (reverse) rooms.reverse();
+  const source = (item: string) => `plan "Both" {
+wall id=w exterior thickness 1000 { (0,0) (6000,0) }
+${rooms.join("\n")}
+${item}
+}`;
+  // A touches the + face. B starts 10 mm behind the - face. The drawing
+  // sees both, so a tag goes to the first room and the page centre breaks
+  // the compass tie. Neither the window's contact nor the swing changes.
+  const win = source("schedule openings\nwindow on w at 3000 width 1200");
+  const c = compile(win);
+  expect(c.errors).toEqual([]);
+  const tag = /<text x="3000" y="([^"]+)"[^>]*>W01<\/text>/.exec(c.svg);
+  expect(tag).not.toBeNull();
+  expect((reverse ? -1 : 1) * Number(tag![1])).toBeGreaterThan(500);
+  const elements = resolvePlan(win).ir!.elements;
+  const w = elements.find((e) => e.kind === "window")!;
+  const boxes = new Map(elements.filter((e) => e.kind === "room").map((r) => [r.id, roomBox(r)]));
+  expect(windowFacingPage(w.at, null, w.host, { x: 3000, y: -3000 }, boxes)).toBe("S");
+  expect(describe(win).windows[0]!.room).toBe("a");
+  const door = resolvePlan(source("door on w at 3000 width 900 swing inward"));
+  expect(door.diagnostics).toEqual([]);
+  expect(door.ir!.elements.find((e) => e.kind === "door")).toMatchObject({ swing: "in" });
+  const dims = compile(noLine(source("paper A1\nscale 1:200\ndims auto all\nwindow on w at 1600 width 900")));
+  expect(dims.errors).toEqual([]);
+  // Three stations have floor on both sides. A tie keeps the -normal order.
+  expect(dims.svg).toMatch(/<text x="3000" y="-[^"]+"[^>]*>1000<\/text>/);
+});

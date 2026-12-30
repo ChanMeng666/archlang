@@ -4,8 +4,8 @@
 
 ### Fixed
 
-- Windows in thick walls now put the sill outside and the board inside
-  when a shallow room ends before the old floor sample.
+- Windows in thick walls now recognise shallow rooms and rooms set back
+  from the wall. A window between two such rooms has no exterior sill.
 
 ## [0.20.2] - 2026-12-30
 
