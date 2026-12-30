@@ -356,10 +356,7 @@ function resolveLift(n: DoorNode, head: number | undefined, id: string, ctx: Res
     );
   if (n.head === undefined) {
     if (kind === "vertical") return { kind, depth: 0 };
-    return refuse(
-      "but needs a `head` for panel depth",
-      "Write the door's `head <mm>` or use `lift vertical`.",
-    );
+    return refuse("but no `head`", "Write the door's `head <mm>` or use `lift vertical`.");
   }
   // A refused `head` has its own error.
   if (head === undefined) return undefined;

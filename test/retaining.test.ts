@@ -327,7 +327,7 @@ suite("retaining: the printer and Plan JSON", () => {
 
 /**
  * Law 3: with the marker, `lint()` and the diagnostics are those of the same source with the clause
- * overwritten by spaces (byte offsets hold), `describe()` differs only by its `retaining` key, and the
+ * overwritten by spaces (UTF-16 offsets hold), `describe()` differs only by its `retaining` key, and the
  * drawing gains only the soil band (BW15.5). Swept over the shipped corpus with the clause inserted on
  * every wall written by points, alternating the side.
  *

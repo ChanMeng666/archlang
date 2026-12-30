@@ -10,7 +10,7 @@
  *
  * How the two sides are compared:
  * - A new name has the old name's LENGTH whenever the old one has four characters or more (`zq` +
- *   a counter, padded). Every byte offset in the text is then where it was, so the outputs are
+ *   a counter, padded). Every UTF-16 offset in the text is then where it was, so the outputs are
  *   compared whole: spans, lines and columns included.
  * - A shorter id (`a`, `w1`) cannot take a same-length name that is also absent from every output,
  *   so it takes a longer one. Offsets after it move, and the comparison then drops the positional

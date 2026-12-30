@@ -5,7 +5,7 @@
  *
  * The payload: every page's SVG, `compile().diagnostics`, `describe()`, and `lint()` in the default
  * and the accessibility-advisory profile. A plan's `legend all` twin is its source with ` all`
- * written after its one `legend`, so every byte offset past that word is 4 more; {@link legendLawDigest}
+ * written after its one `legend`, so every UTF-16 offset past that word is 4 more; {@link legendLawDigest}
  * maps each span back across the insertion, so the twin's payload can equal the original's byte
  * for byte.
  */
@@ -35,7 +35,7 @@ export interface LegendLawRow {
 /** A plain `legend` statement on a line of its own: `legend`, optionally a comment. */
 const LEGEND_LINE = /^[ \t]*legend(?=[ \t]*(?:#[^\n]*)?\r?$)/gm;
 
-/** The byte offset just past the plan's one `legend` word, or null when it writes none or several. */
+/** The UTF-16 offset just past the plan's one `legend` word, or null when it writes none or several. */
 export function legendWordEnd(src: string): number | null {
   const hits = [...src.matchAll(LEGEND_LINE)];
   return hits.length === 1 ? hits[0]!.index! + hits[0]![0].length : null;

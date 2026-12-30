@@ -5,7 +5,7 @@
  *  - the twins (swap-back law): every selector draws, describes and lints byte for byte as the
  *    number it aliases, on an authored closed ring, an open polyline (`containing` only), a
  *    derived ring and partition, and inside a component under all eight frames. The numeric
- *    twin is padded to the selector's length so every later byte span is the same;
+ *    twin is padded to the selector's length so every later UTF-16 span is the same;
  *  - the refusals: no match and several matches (`E_SEGMENT_SELECT`, listing the candidates),
  *    a compass word on an open wall, under `north right` and inside a placed component
  *    (`E_DATUM_COMPASS`), the datum refusals through `containing`, and `dim radius`;
@@ -40,7 +40,7 @@ const plan = (body: string, head = ""): string => `plan "p" {\n  units mm\n  gri
 const codes = (src: string): string[] => compile(src).diagnostics.map((d) => d.code ?? "");
 
 /** The numeric twin of a selector line: `segment <n>` padded to the selector's length, so the
- *  statement and everything after it keep their byte spans. */
+ *  statement and everything after it keep their UTF-16 spans. */
 function twin(line: string, n: number): string {
   const m = /segment (north|south|east|west|containing \S+)/.exec(line)!;
   const num = `segment ${n}`;

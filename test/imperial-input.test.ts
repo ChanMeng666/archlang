@@ -7,7 +7,7 @@
  * The laws pinned here:
  *  - the conversion and its rounding, checked against an independent BigInt reference;
  *  - the refused shapes (`12'6"`, `1/2in`, `6in12ft`, `12ft6`, …) are ONE `E_IMPERIAL_FORM` each,
- *    with a byte span, never a throw, and the message names the accepted forms;
+ *    with a UTF-16 span, never a throw, and the message names the accepted forms;
  *  - the twin-plan law: a plan written in feet compiles to the same SVG, `describe()`, `lint()`
  *    and diagnostics as its millimetre twin (values chosen so every conversion is exact);
  *  - the modelling range still holds for an imperial literal;
@@ -151,7 +151,7 @@ suite("imperial literals — refused shapes", () => {
     expect(toks).toEqual([expect.objectContaining({ type: "number", num: 0, start: 0, end: len })]);
   });
 
-  it.each(REFUSED)("`%s` in a plan is exactly one diagnostic, at its byte span, never a throw", (form, len) => {
+  it.each(REFUSED)("`%s` in a plan is exactly one diagnostic, at its UTF-16 span, never a throw", (form, len) => {
     const src = `plan "r" {\n  let w = ${form}\n  room id=r at (0,0) size 3000x3000\n}\n`;
     const start = src.indexOf(form);
     const r = compile(src, { noCache: true });
@@ -218,7 +218,7 @@ suite("imperial literals — the modelling range still holds", () => {
 suite("imperial literals — the twin-plan byte-identity law", () => {
   // Every imperial value below converts EXACTLY (a multiple of 5 in = 127 mm), so the twin is
   // the same plan; rounding is pinned separately above. Each pair is padded with leading zeros
-  // to one length (`05ft` / `1524`), so the twins have the same byte offsets and every
+  // to one length (`05ft` / `1524`), so the twins have the same UTF-16 offsets and every
   // diagnostic's `span` is compared byte for byte too.
   type Pair = readonly [imperial: string, mm: string];
   const twins = (parts: readonly (string | Pair)[]): [string, string] => {

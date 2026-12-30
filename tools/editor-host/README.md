@@ -30,12 +30,12 @@ Each file is the next revision of one document. The command prints one line per 
 |---|---|---|
 | `cannot-draw` | `compile()` returned an error, or no SVG | The last drawing, marked with the revision it came from, as a reference only. The new source stays in the editor to copy out |
 | `unchecked` | Drawn, but the check did not run: none is available, or it failed part way | The drawing; no pass |
-| `needs-attention` | Drawn and checked, and the compiler or the check returned a diagnostic | The drawing, and each diagnostic's code, byte span, storey and file |
+| `needs-attention` | Drawn and checked, and the compiler or the check returned a diagnostic | The drawing, and each diagnostic's code, UTF-16 span, storey and file |
 | `clean` | Drawn and checked, and neither returned anything | The drawing |
 
 The state is read from each diagnostic's `severity` and from whether a step ran, never from a
 message's words: messages are prose and change between releases. The host keeps each diagnostic
-whole, as returned. Its list of what to handle names the `code`, `severity`, byte `span`, `level`
+whole, as returned. Its list of what to handle names the `code`, `severity`, UTF-16 `span`, `level`
 (a multi-storey plan reports a shared problem once per storey) and `file` (set when the span is in
 an imported file, not in the editor's buffer: never paint it over the editor's text).
 

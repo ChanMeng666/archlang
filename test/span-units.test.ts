@@ -230,7 +230,14 @@ describe("the pages say so", () => {
     // sentence that comes to must say "UTF-8 byte span", which is let through.
     const wrong = /(?<!UTF-8\s)\bbyte[-\s]+`?(?:offset|span)/gi;
     expect("a byte\nspan, its byte `span`, byte-offset spans, a UTF-8 byte span".match(wrong)).toHaveLength(3);
-    for (const page of [reference, extend, read("docs/says-no.md"), read("docs-site/mcp.md")])
+    for (const page of [
+      reference,
+      extend,
+      read("docs/says-no.md"),
+      read("docs-site/mcp.md"),
+      read("tools/editor-host/README.md"),
+      read("tools/extend-without-fork/README.md"),
+    ])
       expect(page.match(wrong) ?? []).toEqual([]);
   });
 });

@@ -51,7 +51,7 @@ const pagesOf = (src: string, opts: { view?: "iso" } = {}): string[] => {
   return o.pages ? o.pages.map((p) => p.svg) : [o.svg];
 };
 /** The source with every `datum <mm> "<system>"` clause of its site overwritten by spaces, so every
- *  byte offset and line after it is unchanged. */
+ *  UTF-16 offset and line after it is unchanged. */
 const blanked = (src: string, clause = CLAUSE): string => src.split(clause).join(" ".repeat(clause.length));
 /** A summary's `diagnostics` less `W_DATUM_LOWEST_STOREY` (RM9.125), which a `datum` on a plan with a
  *  basement and no `datum level` adds; where it is raised is pinned in the diagnostics law below. */

@@ -2156,7 +2156,7 @@ describe("reference examples and their boundaries", () => {
     expect(resolvedToJson(resolvePlan(src("wc")).ir!).furniture).toMatchObject([{ width: 400, height: 700 }]);
     const [error] = errorsOf(src("sofa"));
     expect(error?.code).toBe("E_FURN_SIZE");
-    expect(error?.hints?.[0]).toContain("width × height for `at`");
+    expect(error?.hints?.[0]).toContain("plan width × height under `at`");
     expect(errorsOf(plan("furniture sofa at (0,0) size 1800x900"))).toEqual([]);
     expect(reference).toContain("furniture <kind> [id=<id>] at (x,y) [size <w>x<h>]");
   });

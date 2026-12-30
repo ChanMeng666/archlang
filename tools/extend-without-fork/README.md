@@ -223,7 +223,7 @@ need a new language form, which is a decision for the project's owner, not a fie
 --facts walls` (#681) is a separate, older card; until it lands, `ir.walls` is the wall geometry.
 
 **Suggestions back, without new syntax.** An engine can return what it proposes the way `reroll()`
-does: a byte span and the replacement text (`{ span, replacement }`), which the user applies or
+does: a UTF-16 span and the replacement text (`{ span, replacement }`), which the user applies or
 not. Or it can write each alternative as its own `.arch` file, compile each, and compare them side
 by side, with `diffPlans()` for what moved.
 

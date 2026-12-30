@@ -282,7 +282,7 @@ describe("fmt, describe(), lint(), Plan JSON and the frame", () => {
     expect(roofsOf(out)[0]!.surfaces).toEqual(roofsOf(SLOPED)[0]!.surfaces);
   });
 
-  it("the slope moves neither describe() nor lint() (blanked to spaces, every byte offset kept) nor Plan JSON", () => {
+  it("the slope moves neither describe() nor lint() (blanked to spaces, every UTF-16 offset kept) nor Plan JSON", () => {
     const blanked = SLOPED.replace(" slope 3/4", " ".repeat(" slope 3/4".length));
     expect(roofsOf(blanked)[0]!.surfaces).not.toEqual(roofsOf(SLOPED)[0]!.surfaces);
     expect(allStoreysDiagnosticsPayload(API, SLOPED)).toBe(allStoreysDiagnosticsPayload(API, blanked));

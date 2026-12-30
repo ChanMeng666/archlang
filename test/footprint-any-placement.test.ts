@@ -30,7 +30,7 @@
  * footprint, under every form in {@link FORMS} (with and without a `grid`), the statement without
  * `size` compiles to the same SVG, `describe()` and `lint()` as its twin, the same statement with
  * the footprint the rule names written out as `size`. Two differences are allowed, and nothing
- * else: (1) byte spans, since the twin is longer by its `size` clause; (2) under a grid, the
+ * else: (1) UTF-16 spans, since the twin is longer by its `size` clause; (2) under a grid, the
  * default's `W_GRID_SNAPPED` says `catalogued size` where the twin's says `size`. The diagnostics
  * come in the same order, the snap note included. A footprint with a side that the grid takes to
  * 0 has no error-free twin, so it is checked on its own: under `at`/`in` the default is exactly
@@ -177,7 +177,7 @@ const pieceOf = (src: string): RFurniture =>
   resolve(parse(src).plan!).ir.elements.find((e): e is RFurniture => e.kind === "furniture")!;
 
 /**
- * The whole surface of one plan: the drawing, `describe()` and `lint()`, without byte spans. The
+ * The whole surface of one plan: the drawing, `describe()` and `lint()`, without UTF-16 spans. The
  * two statements compared differ in length by the `size` clause, so every span after it moves.
  */
 const surface = (src: string): string =>

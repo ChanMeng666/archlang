@@ -1,6 +1,6 @@
 /**
  * The central law motivating this task: **a printer is a section of the parser**.
- * `parse(format(s))` must equal `parse(s)`, modulo spans and trivia (byte offsets
+ * `parse(format(s))` must equal `parse(s)`, modulo spans and trivia (UTF-16 offsets
  * necessarily shift when the text is reformatted; comments/blank-line placement is
  * trivia, not semantics). `test/format.test.ts` already pins the weaker,
  * SVG-level form of this (`compile(s) === compile(format(s))`); this file pins the
