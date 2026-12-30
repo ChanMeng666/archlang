@@ -159,8 +159,13 @@ export function parseAttachPos(ctx: ParseCtx): { pos: AttachPos; end: number } {
 /** Is `name` written as a room edge (`r.top`, `west.main.left`)? Only such an `on` target may
  *  leave its position out. */
 export function isEdgeName(name: string): boolean {
+  return !!edgeRoomName(name);
+}
+
+/** The room part of an edge reference, or the empty string for a non-edge. */
+export function edgeRoomName(name: string): string {
   const dot = name.lastIndexOf(".");
-  return dot > 0 && EDGE_WORDS.includes(name.slice(dot + 1));
+  return dot > 0 && EDGE_WORDS.includes(name.slice(dot + 1)) ? name.slice(0, dot) : "";
 }
 
 /**
@@ -607,12 +612,13 @@ export function resolveOpeningLead(
   const attach = n.attach!;
   const { wall, wallSpan, span } = attach;
   noteIdUse("wall", wall, wallSpan);
-  if (isEdgeName(wall) && ctx.datums) {
+  const room = edgeRoomName(wall);
+  if (room && ctx.datums) {
     const isWall = ctx.walls.some((w) => w.id === wall || w.category === wall);
-    const room = wall.slice(0, wall.lastIndexOf("."));
     noteIdUse("room", room, wallSpan);
-    const isRoom = ctx.datums.table.rooms.has(room) || ctx.datums.table.refused.has(room);
-    if (isWall && isRoom) {
+    if (!isWall) return placeOnEdge(attach, kind, width, rel, what) ?? none;
+    const { rooms, refused } = ctx.datums.table;
+    if (rooms.has(room) || refused.has(room)) {
       ctx.diag({
         severity: "error",
         message: `\`on ${wall}\` could be the wall "${wall}" or an edge of the room "${room}"; rename the wall so the name reads one way`,
@@ -621,7 +627,6 @@ export function resolveOpeningLead(
       });
       return none;
     }
-    if (!isWall) return placeOnEdge(attach, kind, width, rel, what) ?? none;
   }
   if (attach.pos.kind === "corner") {
     ctx.diag(cornerOnWall(wall, what, span));

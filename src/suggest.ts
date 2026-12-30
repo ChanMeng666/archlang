@@ -62,7 +62,7 @@ import {
   type WallSegment,
 } from "./geometry.js";
 import { collinearOverlapLength, effectiveVertices, polygonEdges, VERTEX_EPS } from "./geometry/polygon.js";
-import { isEdgeName, wallsNamed } from "./attach.js";
+import { edgeRoomName, wallsNamed } from "./attach.js";
 import { printedAttachment } from "./attach-pos-fix.js";
 import { compileUncached } from "./compile-uncached.js";
 import { evaluationSteps } from "./ir/side-table-reads.js";
@@ -826,7 +826,8 @@ function suggestStorey(
   // once per spelling, including its preference for standing walls.
   const unique = new Map<string, RWall | undefined>();
   const names = (ref: string, wall: RWall) => {
-    if (isEdgeName(ref) && roomRects.has(ref.slice(0, ref.lastIndexOf(".")))) return false;
+    const room = edgeRoomName(ref);
+    if (room && roomRects.has(room)) return false;
     if (!unique.has(ref)) {
       chargeSteps(1 + walls.length);
       const matches = wallsNamed(walls, ref);

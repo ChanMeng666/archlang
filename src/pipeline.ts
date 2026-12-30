@@ -89,6 +89,9 @@ export function unknownThemeDiagnostic(plan: PlanNode, themes: Runtime["themes"]
   };
 }
 
+/** The drawing and its checks share the same set of storeys. */
+const drawingStoreys = ({ ir, levels }: PlanResolution) => (levels.length ? levels : [{ ir }]);
+
 /**
  * `E_OUT_OF_RANGE` when the `lineWeight` the drawing will use came from the compile options
  * (`opts.theme`, or a theme registered in `opts.themes` that the plan selects and does not
@@ -112,8 +115,7 @@ function apiLineWeightOutOfRange(
   }
   if (from === undefined) return undefined;
   const lw = planTheme(ir, opts, runtime).theme.lineWeight;
-  const storeys = resolved.levels.length > 0 ? resolved.levels : [{ ir }];
-  return lineWeightOutOfRange(storeys, lw, plan.headerSpan, runtime.registry, from);
+  return lineWeightOutOfRange(drawingStoreys(resolved), lw, plan.headerSpan, runtime.registry, from);
 }
 
 /**
@@ -165,7 +167,10 @@ export function compileUncachedWithoutErrorCard(
   opts: CompileOptions,
   { sheetTableNodes, startGroundOrder }: SheetRenderers,
   work?: CompileWork,
-  layer?: StoreyLayer,
+  // A pre-draw reader can reuse the same resolution for an edit check without adding a layer.
+  layer?: (
+    ...args: [...Parameters<StoreyLayer>, resolved: PlanResolution, plan: PlanNode]
+  ) => ReturnType<StoreyLayer> | undefined,
   iso?: typeof toIso,
   walks?: CirculationWalks,
   words?: Captions,
@@ -173,7 +178,6 @@ export function compileUncachedWithoutErrorCard(
   advice?: EditAdvice,
   keeps?: KeepMeasures,
   checks?: PluginChecks,
-  read?: (resolved: PlanResolution, plan: PlanNode) => void,
 ): CompileResult {
   // Per-call registry (built-ins + plugins) and runtime — fresh each compile, no
   // global mutation. Absent plugins/backend collapse to the built-in behavior.
@@ -214,8 +218,7 @@ export function compileUncachedWithoutErrorCard(
   // The drawing budget, before anything is drawn: estimated over every storey, and only for a
   // plan that would otherwise be drawn (an error already draws nothing).
   if (plan && resolved && !hasError()) {
-    read?.(resolved, linked!.plan);
-    const storeys = resolved.levels.length > 0 ? resolved.levels : [{ ir: resolved.ir }];
+    const storeys = drawingStoreys(resolved);
     // Only the drawing explains paint. Keep resolve, describe and lint unchanged. Reserve at most
     // the ordinary diagnostic slots and one for the truncation marker across all storeys.
     for (const { ir } of storeys) {
@@ -243,7 +246,7 @@ export function compileUncachedWithoutErrorCard(
         });
       }
     }
-    const extra = layer?.(storeys, plan.headerSpan);
+    const extra = layer?.(storeys, plan.headerSpan, resolved, linked!.plan);
     const over = drawBudgetDiagnostic(storeys, registry, plan.headerSpan, extra?.units, room);
     if (over) all.push(over);
     else if (extra) {
@@ -285,7 +288,12 @@ export function compileUncachedWithoutErrorCard(
       // multi-storey plan yields no `pages` — its storeys are stacked into this one
       // Scene rather than issued as a set. `describe()`/`lint()` are untouched above and
       // never see the option.
-      scene = iso((levels.length > 0 ? levels.map((l) => l.ir) : [ir]).map(drawnView), opts.view, opts, runtime);
+      scene = iso(
+        drawingStoreys(resolved).map((l) => drawnView(l.ir)),
+        opts.view,
+        opts,
+        runtime,
+      );
       svg = renderSvgWith(startGroundOrder, scene, opts);
     } else if (levels.length > 0) {
       // The circulation overlay walks a storey a shaft reaches from the runs that arrive on it, as
