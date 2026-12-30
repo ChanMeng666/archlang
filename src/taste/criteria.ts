@@ -45,7 +45,7 @@ import { type CompassLetter, FACINGS, oppositeLetter } from "../site.js";
 import { siteOrientation } from "../site-orientation.js";
 import { siteBlock } from "../site-block.js";
 import { fmtRatio, lattice, latticeGap, meanPermyriad, ONE, type Ratio, ramp } from "./arith.js";
-import { adviceOf } from "./advice.js";
+import { adviceOf, daylightAsk } from "./advice.js";
 import { MAX_EVIDENCE, type TasteEvidence, type TasteSkip, type TasteSkipReason } from "./report.js";
 import { pure } from "../pure.js";
 import { fmtMessage } from "../num-format.js";
@@ -198,12 +198,29 @@ export const TASTE_SKIP_WHY: Readonly<Record<TasteSkipReason, string>> = {
 };
 
 /** The message of a criterion that cannot judge. */
-export function notJudged(id: string, reason: TasteSkipReason): string {
-  return `Not judged: ${TASTE_SKIP_WHY[reason]}. The criterion asks for ${adviceOf(id).asks}.`;
+export function notJudged(id: string, reason: TasteSkipReason, profile?: TasteProfile): string {
+  const target = id === "R7" && profile?.daylightTarget;
+  const asks = target
+    ? daylightAsk(target.den === 100n ? `${target.num} %` : `${target.num}/${target.den}`)
+    : adviceOf(id).asks;
+  return `Not judged: ${TASTE_SKIP_WHY[reason]}. The criterion asks for ${asks}.`;
 }
 
-function skipped(id: string, reason: TasteSkipReason, skips: TasteSkip[] = []): CriterionResult {
-  return { reason, measured: null, p: null, message: notJudged(id, reason), evidence: [], evidenceMore: 0, skips };
+function skipped(
+  id: string,
+  reason: TasteSkipReason,
+  skips: TasteSkip[] = [],
+  profile?: TasteProfile,
+): CriterionResult {
+  return {
+    reason,
+    measured: null,
+    p: null,
+    message: notJudged(id, reason, profile),
+    evidence: [],
+    evidenceMore: 0,
+    skips,
+  };
 }
 
 /** The storeys a depth-reading criterion judges, and the upper ones it files as skipped. */
@@ -452,7 +469,7 @@ const R7: TasteCriterionDef = {
         );
       }
     }
-    if (items.length === 0) return skipped("R7", "too-few-items", skips);
+    if (items.length === 0) return skipped("R7", "too-few-items", skips, profile);
     const p = meanPermyriad(items.map((x) => ({ p: x, w: 1 })))!;
     const n = items.length;
     const message =

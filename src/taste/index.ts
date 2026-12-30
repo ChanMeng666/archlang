@@ -214,7 +214,7 @@ function scoreFromReports(
         reason: "taste-budget",
         measured: null,
         p: null,
-        message: notJudged(def.id, "taste-budget"),
+        message: notJudged(def.id, "taste-budget", profile),
         evidence: [],
         evidenceMore: 0,
         skips: [],

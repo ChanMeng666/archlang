@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { compile, lint, taste } from "../src/index.js";
-import { tasteWork } from "../src/taste/index.js";
+import { tasteWithBudget, tasteWork } from "../src/taste/index.js";
 
 it("compares clear widths after translation at drawing precision in each residential profile", () => {
   for (const [country, width] of [
@@ -201,4 +201,17 @@ it("R12 reports the storey of each window while scoring all storeys together", (
   const capped = criterion(`plan "Many" { ${many} }`, "R12");
   expect(capped.evidence).toHaveLength(8);
   expect(capped.evidence_more).toBe(1);
+});
+
+it("R7 names the selected daylight target on both skip paths", () => {
+  const source = 'plan "Empty" {}';
+  for (const profile of ["generic", "uk-residential-advisory", "us-residential-advisory", "cn-residential-advisory"]) {
+    const target = profile.startsWith("cn") ? "1/7" : "8 %";
+    const skipped = criterion(source, "R7", profile);
+    expect(skipped.reason).toBe("too-few-items");
+    expect(skipped.message).toContain(`at least ${target} of`);
+    const budget = tasteWithBudget(source, { profile }, 0).criteria.find((c) => c.id === "R7");
+    expect(budget?.reason).toBe("taste-budget");
+    expect(budget?.message).toContain(`at least ${target} of`);
+  }
 });
