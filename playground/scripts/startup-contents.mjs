@@ -37,6 +37,8 @@ export const PRESS_ONLY = [
 export const SENTINELS = [
   ["src/describe.ts", "this build has no reader of", "describe", "drawing"],
   ["src/analyze/gross-area.ts", "exterior-ring-subdivided", "describe", "drawing"],
+  ["src/opening-measure.ts", "The gap cannot be negative.", "opening", "bootAndEmbed"],
+  ["src/scene-annotations.ts", "data-arch-primary", "keep", "embed"],
   ["src/keep-measure.ts", "This keep names a positioning axis, and the plan declares none", "keep", "embed"],
   ["src/backends/error-svg.ts", "could not render", "card", "bootAndEmbed"],
   ["src/error-catalog-fixes.ts", "alongside `units`/`north`", "card", "bootAndEmbed"],

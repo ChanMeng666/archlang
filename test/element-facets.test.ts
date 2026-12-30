@@ -33,7 +33,7 @@ const READER: Record<keyof KindFacets, string> = {
   vertical: "src/vertical.ts VERTICAL_KINDS",
   styled: "src/theme.ts STYLE_KEYS",
   barrier: "src/analyze/ground-walk.ts BARRIERS",
-  label: "src/scene-build.ts elementLabelOf",
+  label: "src/scene-annotations.ts elementLabelOf",
 };
 
 describe("element facets (src/elements/facets.ts)", () => {
@@ -107,7 +107,7 @@ describe("element facets (src/elements/facets.ts)", () => {
       "opening",
     ]);
     const labels = Object.fromEntries(KINDS.flatMap((k) => (rowOf(k)?.label ? [[k, rowOf(k)?.label]] : [])));
-    expect(labels, `src/scene-build.ts elementLabelOf fallback: ${CHANGED}`).toEqual({
+    expect(labels, `src/scene-annotations.ts elementLabelOf fallback: ${CHANGED}`).toEqual({
       furniture: "category",
       outdoor: "surface",
     });

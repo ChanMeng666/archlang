@@ -8,7 +8,9 @@
  */
 import type { World } from "archlang";
 import { makeVirtualWorld } from "./compiler.js";
-import { type LibFiles, libFilesNow } from "./libs.js";
+import { openingsReady } from "./site-keeps-page.js";
+import { soon } from "./site-keeps.js";
+import { type LibFiles, libFilesFor, libFilesNow } from "./libs.js";
 
 /**
  * One World per library map (libs.ts loads one, once): the core's compile and resolve memos key on
@@ -29,3 +31,17 @@ export function worldOf(files: LibFiles | undefined): { world?: World } {
 
 /** `{ world }` for compiling `source` on the page now (libs.ts `libFilesNow`), else `{}`. */
 export const worldFor = (source: string): { world?: World } => worldOf(libFilesNow(source));
+
+/** A press or editor replacement can precede its render. Wait for the same
+ * library texts and opening reader. Already prepared plans stay synchronous. */
+export function preparePlan(source: string): Promise<void> | undefined {
+  const files = libFilesNow(source);
+  const loading = !files && libFilesFor(source);
+  // As in the worker, unavailable libraries leave imports unresolved.
+  // A failed measurement load matters only if the compiler calls the reader.
+  function prepare(map?: LibFiles) {
+    const ready = openingsReady(source, map);
+    if (ready && typeof ready !== "string") return soon(ready).then(() => {});
+  }
+  return loading ? loading.catch(() => undefined).then(prepare) : prepare(files);
+}

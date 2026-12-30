@@ -163,7 +163,7 @@ export type StoreyLayer = (
 export function compileUncachedWithoutErrorCard(
   source: string,
   opts: CompileOptions,
-  { sheetTableNodes, startGroundOrder }: SheetRenderers,
+  renderers: SheetRenderers,
   work?: CompileWork,
   layer?: StoreyLayer,
   iso?: typeof toIso,
@@ -272,7 +272,7 @@ export function compileUncachedWithoutErrorCard(
       room,
       (warning) => all.push(warning),
     );
-    return layerError ? "" : renderSvgWith(startGroundOrder, page, opts, orderRoom);
+    return layerError ? "" : renderSvgWith(renderers, page, opts, orderRoom);
   }
   // The drawing's meter counts each storey against its own caps (`src/draw-meter.ts`).
   const metered = meterDraw(() => {
@@ -288,7 +288,7 @@ export function compileUncachedWithoutErrorCard(
         opts,
         runtime,
       );
-      svg = renderSvgWith(startGroundOrder, scene, opts);
+      svg = renderSvgWith(renderers, scene, opts);
     } else if (resolved.levels.length > 0) {
       // The circulation overlay walks a storey a shaft reaches from the runs that arrive on it, as
       // `describe()` does (M.4): a building fact, read only when that overlay is asked for.
@@ -309,7 +309,7 @@ export function compileUncachedWithoutErrorCard(
           opts,
           runtime,
           work,
-          sheetTableNodes,
+          renderers,
           arrivals?.get(l.level),
           captions?.[i],
           walks,
@@ -322,7 +322,7 @@ export function compileUncachedWithoutErrorCard(
       scene = pages[0]!.scene;
       svg = pages[0]!.svg;
     } else {
-      scene = drawScene(resolved.ir, opts, runtime, work, sheetTableNodes, undefined, undefined, walks, words, true);
+      scene = drawScene(resolved.ir, opts, runtime, work, renderers, undefined, undefined, walks, words, true);
       // `lint()` reads this storey's annotated Scene; it keeps a copy when it has asked for one.
       offerScene(resolved.ir, opts, runtime, scene);
       svg = renderPage(0, scene);

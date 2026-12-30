@@ -64,6 +64,8 @@ export default defineConfig({
     "src/pdf-path.ts",
     "src/site-keeps-path.ts",
     "src/keep-measures-path.ts",
+    // Isolate the near-jamb calculation for the playground (RM9.845).
+    "src/opening-measure.ts",
   ],
   format: ["esm"],
   dts: { entry: ["src/index.ts", "src/cli.ts", "src/cli/link.ts", "src/share.ts"] },

@@ -317,6 +317,8 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `mobile-views.ts` | The phone-width view switcher of edit mode (Code · Plan · 3D · Facts · Checks). Below the 900px breakpoint the workspace shows one view at a time, and this switcher is its ONE control: the output tab row is hidden there, so each function… | none |
 | `notice-core.ts` | The stage notice's two pure rules (main.ts `flash`): how long a message stays, and the "undo" suffix an action that rewrites the source says, and the sentence-and-button a view that did not load shows. Part of the startup chunk. | none |
 | `nudge.ts` | The one quiet hint: "Change a number and watch it redraw", the stage notice (main.ts `flash`) with an "Edit this plan" action that opens the source beside the drawing (card RM9.232; it pointed at Make your own before, whose first way in… | none |
+| `opening-core.ts` | The same module runs on the page and, by its URL, in each worker. | none |
+| `opening-reader.ts` | Synchronous calls in the playground build. Only opening-core imports the real entry. Never turn an absent reader into a measurement or a source diagnostic. | none |
 | `pan-zoom.ts` | Pan / zoom / fit for the SVG preview — a tiny zero-dependency controller. | none |
 | `panel-motion.ts` | Appear / disappear for lazy 3D panels (Present, Inspect, Walk options / map). Enter: opacity + translate at --dur-base on --ease-out. Exit: --dur-base-out on --ease-in, then `hidden` (CSS `.is-closing`). Under reduced motion every… | none |
 | `pdf-export.ts` | Download PDF's door (backlog U.18): the vector PDF the CLI writes, drawn here in the browser. actions.ts reaches this module through one dynamic import on the first PDF download, so nothing in it is on a visit's path: pdfkit's browser… | none |
@@ -343,7 +345,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `shared-notice.ts` | Build the notice element: a `role="status"` strip with the sentence and a dismiss button that removes it. No persistence or focus change. A status region is announced without moving the caret out of the editor. | none |
 | `shell.ts` | The header's own behaviour: the Source toggle, the two menus, Share and More (⋯), and the Make-your-own dialog. Part of the startup chunk, so it holds no compiler, no editor and no doors (the sheet's body is make-own.ts, loaded on its… | none |
 | `site-keeps-core.ts` | What measures a plan's site keeps and terrain (the core's `siteKeepReader`), behind a door of its own: no compile, describe or embed carries it (`src/site-keeps-path.ts`), so the page loads this chunk the first time a source writes `keep… | none |
-| `site-keeps-page.ts` | The page's load of the site keeps' reader (site-keeps-core.ts), the first time a source writes `keep site`, terrain, a measured wall face or a roof window: as libs.ts loads the bundled library modules for a source that may import. Page… | none |
+| `site-keeps-page.ts` | The page's load of the site keeps' reader (site-keeps-core.ts), the first time a source writes `keep site`, terrain, a measured wall face, a room from walls or a roof window: as libs.ts loads the bundled library modules for a source that… | none |
 | `site-keeps.ts` | The reader of a plan's `keep site …` once it has loaded, for every compile and describe the playground runs: `compile(source, opts, siteKeepsNow())`. The compiler and describe chunks carry no reader (`src/site-keeps-path.ts`); a call… | none |
 | `snapshots.ts` | Saved snapshots — a lightweight, vanilla "history" for the playground. | none |
 | `social-png.ts` | "Image to share" (Share → Export, card EMB.4): a PNG of the drawing on screen, made for posting, with one small credit line under the drawing that the user sees before saving and can turn off. | none |
@@ -568,6 +570,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `room-tiling.ts` | The derivation behind `walls from rooms` (ADR 0028 §3, plan decision D5): one group's rectangular and rectilinear rooms in, its exterior ring(s) and its partitions out, or a refusal naming the rooms at fault. Pure: no diagnostics, no ids… | charges the step meter |
 | `sanitize-config.ts` | The guard on a theme configuration from outside. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `sanitize.ts` | Config sanitization — a denylist for **untrusted** `.arch`-sourced config. | none |
+| `scene-annotations.ts` | Source spans, primary shapes and their accessible names for annotated drawings. The embed requests neither the metadata nor its SVG attributes. | none |
 | `scene-build.ts` | Lowers a resolved plan (IR) to the backend-neutral {@link Scene}. | none |
 | `scene-copy.ts` | The copy of a Scene its memo keeps (`src/scene-memo.ts`), handed to it with each key a reader asks for. Apart because the playground takes whole files (`src/compile-path.ts`), and no drawing reads this (card RM9.627). | none |
 | `scene-drawn.ts` | What lint reads of a Scene as it was drawn. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
@@ -579,7 +582,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `segment-select.ts` | Segment selectors (plan card PS3.5): `segment north\|south\|east\|west` and `segment containing <room>.<edge>`, written wherever `segment <n>` is. A selector is an ALIAS: it resolves to the one segment index the number would name, and from… | charges the step meter |
 | `setting-slots.ts` | The settings a plan may write once, by slot. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `share.ts` | `@chanmeng666/archlang/share`: the browser-safe half of the playground's `#z=` share link, `#z=<base64url(deflate-raw(utf8))>`, for every consumer with no `zlib` (the playground page and its short-link Worker, the hosted MCP Worker, the… | none |
-| `sheet-renderers.ts` | The sheet and site drawing functions an indoor plan without tables never calls. | none |
+| `sheet-renderers.ts` | The drawing functions an unannotated indoor plan without tables never calls. | none |
 | `sheet-spec.ts` | The sheet a `paper` and `scale` give, for a library caller. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `sheet-table-nodes.ts` | Draw a sheet's laid-out tables. The resolver still measures them in sheet-tables.ts. Keeping the primitives here lets a drawing with no tables leave their renderer unloaded. | none |
 | `sheet-tables.ts` | **Sheet tables** — the ROOM SCHEDULE and the derived LEGEND, and beside them the DOOR & WINDOW SCHEDULE (`schedule openings`, rows from `opening-schedule.ts`), the OUTDOOR SCHEDULE (`schedule outdoor`), FIXTURE SCHEDULE (`schedule… | charges the step meter |
@@ -971,6 +974,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `side-tables.ts` | What one resolution keeps beside its {@link ResolvedPlan}, never on it: the frozen datum tables, the `place`d instances' bodies, the evaluation steps spent and the keep state. Each is a `WeakMap` keyed by the IR object (or, for a wall's… | none |
 | `silent-accepts.ts` | Warnings for what the resolver used to accept without a word (product-roadmap RM1.4): a length that reads as metres (`W_LENGTH_IN_METRES`) and a written size, vertex or door or window position that `grid` moved (`W_GRID_SNAPPED`); and a… | charges the step meter |
 | `types.ts` | The resolved IR's types: every `R*` element interface, {@link ResolvedElement}, {@link ResolvedPlan}, and what a resolution returns ({@link ResolvedLevel}, {@link PlanResolution}). | none |
+| `wall-rooms.ts` | Resolve the room requests of one storey. Each group claims its local floors in one subdivision, after its walls but before its openings. Recheck placed rooms against the final standing bands. Only the optional measurement path imports the… | charges the step meter; Prepay the entry, wall and claim lists, each copied point and |
 | `wall-survey.ts` | Measured walls in one storey. Convert a group before hosting, then read the final bands once in storey coordinates, before cuts. The step meter prepays group entries, runs and segments before materialisation, then the box index and each… | charges the step meter |
 
 ## `src/lint/`

@@ -96,7 +96,7 @@ import type {
 } from "../ir.js";
 import { pluginStatements } from "../while-deprecation.js";
 import { BUILTIN_REGISTRY, type ElementDef, pluginDefOf } from "../registry.js";
-import { isPluginElement, wallFaceSupports } from "../ir/side-tables.js";
+import { isPluginElement, wallFaceSupports, wallRoomSource } from "../ir/side-tables.js";
 import { clearInputOf } from "../room-clear.js";
 import { type ContactFact, contactIndex } from "./contacts.js";
 import type { KeepFact } from "./keep-facts.js";
@@ -664,6 +664,15 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
         unlisted();
         continue;
       }
+    }
+    // The final subdivision already names these walls in storey coordinates.
+    const source = e.kind === "room" && wallRoomSource.get(e);
+    if (source) {
+      if (!fits(listSteps(source.walls))) {
+        unlisted();
+        continue;
+      }
+      for (const id of source.walls) on.add(id);
     }
     if (hostWallIds) for (const id of hostWallIds) on.add(id);
     if (hostWallId !== undefined) on.add(hostWallId);

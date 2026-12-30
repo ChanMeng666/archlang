@@ -3,6 +3,7 @@
  * given, one user unit a millimetre. It knows nothing of what is drawn. Pure: the same marks are the same
  * bytes, every number goes through {@link num}, and no clock, version or id generator is read.
  */
+import { um } from "../units.js";
 import { FONTS, INK, PAPER, type PenName, PENS } from "./style.js";
 
 /** A straight line, `[x0, y0, x1, y1]`. */
@@ -46,7 +47,7 @@ export interface Drawing {
 }
 
 /** A number as every one in the file is written: a thousandth of a millimetre, no `-0`, no exponent. */
-export const num = (v: number): string => String((v < 0 ? -Math.round(-v * 1000) : Math.round(v * 1000)) / 1000 + 0);
+export const num = (v: number): string => String(um(v) / 1000);
 
 /** `s` as XML text or an attribute's value: escaped, on one line, with no character XML 1.0 forbids. */
 export function xml(s: string): string {

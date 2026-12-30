@@ -33,7 +33,7 @@
  * Nor is what measures a plan's keeps (card RM9.627, `src/keep-measure.ts`): `compileDrawing` takes it as an
  * argument, and it is `src/keep-measures-path.ts`'s. Nothing this entry reaches may import it.
  *
- * The table renderer and outdoor ordering travel alongside the measures. The page and worker supply both.
+ * Annotations, table rendering and outdoor ordering travel alongside the measures. The page and worker supply all three.
  * The embed loads them for tables and outdoor layers. The library passes them synchronously.
  * A read-only embed shows diagnostic messages and the error card, never edits. The main page
  * passes EDIT_ADVICE from the keep-measures entry for the verified suggestions an editor needs.
@@ -47,6 +47,8 @@
  */
 export { compileDrawing } from "./compile-drawing.js";
 export { lex } from "./lexer.js";
+// The embed can still report unchecked keeps while its placement reader is missing.
+export { unreadKeeps } from "./keep.js";
 export { THEMES } from "./theme.js";
 export { makeVirtualWorld } from "./world.js";
 // Internal to the wall worker. The compiler already uses this in lowerWallSet.

@@ -275,17 +275,19 @@ export function statementText(s: LeafStatement): Doc {
     }
     case "room": {
       // A ring's `arc` (card ARC2) re-emits on the vertex it arrives at, as a wall's does.
-      const shape = s.polygon
-        ? `polygon ${s.polygon
-            .map((p, i) => {
-              const arc = i > 0 ? s.arcs?.[i - 1] : undefined;
-              if (!arc) return ptStr(p);
-              return arcStr(p, arc, i + 1 < s.polygon!.length && !s.arcs?.[i]);
-            })
-            .join(" ")}`
-        : s.circle
-          ? `circle at ${ptStr(s.circle.c)} radius ${exprStr(s.circle.r)}`
-          : `${s.at ? `at ${ptStr(s.at)}` : relStr(s.rel!)}${s.size ? ` size ${sizeStr(s.size)}` : ""}`;
+      const shape = s.seed
+        ? `from walls at ${ptStr(s.seed.point)}`
+        : s.polygon
+          ? `polygon ${s.polygon
+              .map((p, i) => {
+                const arc = i > 0 ? s.arcs?.[i - 1] : undefined;
+                if (!arc) return ptStr(p);
+                return arcStr(p, arc, i + 1 < s.polygon!.length && !s.arcs?.[i]);
+              })
+              .join(" ")}`
+          : s.circle
+            ? `circle at ${ptStr(s.circle.c)} radius ${exprStr(s.circle.r)}`
+            : `${s.at ? `at ${ptStr(s.at)}` : relStr(s.rel!)}${s.size ? ` size ${sizeStr(s.size)}` : ""}`;
       // `clear` (ADR 0039) stands where `size` does, its `faces` clauses after it.
       const clear = `${s.clear ? ` clear ${sizeStr(s.clear)}` : ""}${(s.faces ?? []).map((f) => ` faces ${f.edge} ${f.as}`).join("")}`;
       const label = s.label ? ` label ${exprStr(s.label)}${s.labelAt ? ` at ${ptStr(s.labelAt)}` : ""}` : "";

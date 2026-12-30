@@ -3,7 +3,8 @@
  * source writes one or needs the sheet or ground renderer in the same chunk. The main page has both with
  * its compiler and does not use this module.
  */
-import { lex } from "./compiler.js";
+import { needsOpenings } from "./site-keeps-page.js";
+import { lex, unreadKeeps } from "./compiler.js";
 import { siteKeepsNow } from "./site-keeps.js";
 
 type Tools = typeof import("./keep-measures-core.js");
@@ -22,8 +23,7 @@ export const writesKeep = (source: string): boolean => /(?:\b|\d)keep\b/.test(so
 // Ground layers also include fences and retaining bands. An imported component
 // may draw any of them without spelling its keywords in the importing plan.
 export const needsSheetRenderers = (source: string): boolean =>
-  /(?:schedule|legend|notes|outdoor|fence|retaining|import)\b/.test(source) ||
-  (/\bto\b/.test(source) && /\bjamb\b/.test(source));
+  /(?:schedule|legend|notes|outdoor|fence|retaining|import)\b/.test(source) || needsOpenings(source);
 
 let loaded: Tools | undefined;
 let loading: Promise<KeepMeasures> | undefined;
@@ -32,11 +32,20 @@ let loading: Promise<KeepMeasures> | undefined;
 export const keepMeasuresNow = (): KeepMeasures | undefined => loaded?.KEEP_MEASURES;
 
 // A timeout can leave a keep unchecked, but must never produce a partial drawing.
-export const DRAWING_PENDING = Symbol();
+export const DRAWING_PENDING = new Error("Part of this drawing hasn't loaded yet. Reload the page to try again.");
 function unavailable(): never {
   throw DRAWING_PENDING;
 }
-const pending = { sheetTableNodes: unavailable, startGroundOrder: unavailable };
+const pending = {
+  sheetTableNodes: unavailable,
+  startGroundOrder: unavailable,
+  annotateScene: unavailable,
+  annotateSvg: unavailable,
+  accessibleSvg: unavailable,
+  openingTagNodes: unavailable,
+  openingRows: unavailable,
+  sceneLegend: unavailable,
+};
 export const sheetRenderersNow = (): Tools["SHEET_RENDERERS"] => loaded?.SHEET_RENDERERS ?? pending;
 
 /**
@@ -58,6 +67,16 @@ export function keepMeasuresFor(source: string): Promise<KeepMeasures> | undefin
   );
   return loading;
 }
+
+// Without the shared chunk a missing measurement must stop the drawing
+// at the point of use. Other keeps retain their usual unchecked result.
+export const pendingMeasures: KeepMeasures = {
+  measureOpening: unavailable,
+  evaluateKeeps: unreadKeeps,
+  evaluateStacked: unreadKeeps,
+};
+export const drawingPending = (error: unknown): error is Error =>
+  error === DRAWING_PENDING || (!!loaded && error === loaded.OPENING_FAILED);
 
 /** The strip's words over a drawing whose keeps were not all checked. */
 export const KEEPS_NOT_CHECKED = "This plan's keeps were not checked.";

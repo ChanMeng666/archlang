@@ -51,7 +51,8 @@ import {
 import { resolveSheetSpec } from "../src/sheet-spec.js";
 import type { DrawnExtent } from "../src/sheet.js";
 import { sheetText } from "../src/sheet-text.js";
-import { EXTERIOR_CELL_STEPS, exteriorDoorCells, exteriorDoorCellSteps, openingRows } from "../src/opening-schedule.js";
+import { EXTERIOR_CELL_STEPS, exteriorDoorCells, exteriorDoorCellSteps } from "../src/opening-schedule.js";
+import { openingRows } from "../src/sheet-table-nodes.js";
 import { withStepMeter } from "../src/expr.js";
 import { RING_READS_PER_STEP } from "../src/geometry/polygon.js";
 

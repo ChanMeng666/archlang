@@ -10,6 +10,7 @@
  * delete or a restore says so in the stage notice with an Undo (`notify`), rather than a prompt
  * before it.
  */
+import { escapeHtml } from "./escape.js";
 import { KEYS, readJSON, writeJSON } from "./storage.js";
 
 const MAX_SNAPSHOTS = 20;
@@ -39,8 +40,7 @@ export function snapshotName(plan: string, at: Date): string {
   return `${plan.trim() || "Plan"} · ${hm}`;
 }
 
-const ENTITIES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
-const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => ENTITIES[c] ?? c);
+const esc = (s: unknown) => escapeHtml(String(s));
 
 function relTime(ts: number): string {
   const d = Math.max(0, Date.now() - ts);

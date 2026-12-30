@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**201 errors** · **148 warnings**
+**208 errors** · **148 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -165,11 +165,18 @@ Errors can never be expected.
 | [`E_ROOM_ARC_SAG`](#e_room_arc_sag) | error | Room ring arc too large for the room's tests. |
 | [`E_ROOM_CLEAR`](#e_room_clear) | error | A room's clear size cannot be used here. |
 | [`E_ROOM_CLEAR_EDGE`](#e_room_clear_edge) | error | A room's clear size was worked from a wall that is not the one on that edge. |
+| [`E_ROOM_NOT_ENCLOSED`](#e_room_not_enclosed) | error | The point can reach the outside. |
 | [`E_ROOM_NOT_RECTANGLE`](#e_room_not_rectangle) | error | A room-edge datum meets a circle, a slanted polygon, a polygon side of several runs or a polygon's centre; a `wall … between`/`wall … around` meets a polygon or circle room; or `walls from rooms` or a door or opening placed `between` two rooms meets a circle or a polygon with a slanted edge. |
 | [`E_ROOM_POLY_DEGENERATE`](#e_room_poly_degenerate) | error | The room polygon encloses no area. |
 | [`E_ROOM_POLY_SELF_INTERSECT`](#e_room_poly_self_intersect) | error | Polygon room intersects itself. |
 | [`E_ROOM_RADIUS`](#e_room_radius) | error | Circular room needs a positive radius. |
+| [`E_ROOM_SEED_DUPLICATE`](#e_room_seed_duplicate) | error | Two rooms claim the same floor. |
+| [`E_ROOM_SEED_OUTSIDE`](#e_room_seed_outside) | error | Room point on a void or floor on outdoor ground. |
+| [`E_ROOM_SEED_WALL`](#e_room_seed_wall) | error | Room point on a wall. |
 | [`E_ROOM_SIZE`](#e_room_size) | error | Room must have a positive size. |
+| [`E_ROOM_WALL_DEPENDENCY`](#e_room_wall_dependency) | error | A room from walls is needed too soon. |
+| [`E_ROOM_WALL_LIMIT`](#e_room_wall_limit) | error | Too many edges to find a room. |
+| [`E_ROOM_WALL_SHAPE`](#e_room_wall_shape) | error | The wall layout cannot give a single room outline. |
 | [`E_RULESET_VALUE`](#e_ruleset_value) | error | A lint ruleset value is not a finite number within the modelling range. |
 | [`E_RUN_TOO_LONG`](#e_run_too_long) | error | A stair or escalator run is longer than any run the plan draws. |
 | [`E_SECTION_AXIS`](#e_section_axis) | error | A section mark's cut line is slanted or has no length. |
@@ -2976,6 +2983,24 @@ room at (0,0) clear 3000x3000   # fixed: every edge of a lone room is exterior
 walls from rooms exterior 200 partition 100
 ```
 
+## E_ROOM_NOT_ENCLOSED
+
+*error* — The point can reach the outside.
+
+**Cause.** Standing wall bands do not enclose the point.
+
+**Fix.** Check for a gap at a wall end.
+
+```arch static
+wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) } room from walls at (500,500)
+```
+
+**Fixed.**
+
+```arch static
+wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close } room from walls at (500,500)
+```
+
 ## E_ROOM_NOT_RECTANGLE
 
 *error* — A room-edge datum meets a circle, a slanted polygon, a polygon side of several runs or a polygon's centre; a `wall … between`/`wall … around` meets a polygon or circle room; or `walls from rooms` or a door or opening placed `between` two rooms meets a circle or a polygon with a slanted edge.
@@ -3054,6 +3079,60 @@ room circle at (5000,5000) radius 0   # error: no floor
 room circle at (5000,5000) radius 2000   # fixed: a positive radius
 ```
 
+## E_ROOM_SEED_DUPLICATE
+
+*error* — Two rooms claim the same floor.
+
+**Cause.** Two points share one floor or a point selects floor already inside an explicit room.
+
+**Fix.** Check for a missing divider or keep one room.
+
+```arch static
+wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close } room from walls at (500,500) room from walls at (2500,500)
+```
+
+**Fixed.**
+
+```arch static
+wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close } room from walls at (500,500) wall partition thickness 100 { (2000,0) (2000,3000) } room from walls at (2500,500)
+```
+
+## E_ROOM_SEED_OUTSIDE
+
+*error* — Room point on a void or floor on outdoor ground.
+
+**Cause.** The point is in a floor opening or the room would claim outdoor ground.
+
+**Fix.** Keep the point off voids and leave outdoor ground unclaimed.
+
+```arch static
+wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close } room from walls at (500,500) void at (400,400) size 500x500
+```
+
+**Fixed.**
+
+```arch static
+wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close } room from walls at (500,500) void at (1400,400) size 500x500
+```
+
+## E_ROOM_SEED_WALL
+
+*error* — Room point on a wall.
+
+**Cause.** The point touches wall material, even if a door or window cuts the wall.
+
+**Fix.** Put the point strictly on the room floor.
+
+```arch static
+wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close } room from walls at (100,500)
+```
+
+**Fixed.**
+
+```arch static
+wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close } room from walls at (500,500)
+```
+
 ## E_ROOM_SIZE
 
 *error* — Room must have a positive size.
@@ -3070,6 +3149,60 @@ room at (0,0) size 0x4000   # error: width is 0
 
 ```arch static
 room at (0,0) size 3000x4000   # fixed: a positive width
+```
+
+## E_ROOM_WALL_DEPENDENCY
+
+*error* — A room from walls is needed too soon.
+
+**Cause.** A room or a wall reads the result before the walls exist, or the group derives walls from rooms.
+
+**Fix.** Give the wall explicit points or give the room an independent shape.
+
+```arch static
+room id=r from walls at (500,500) walls from rooms exterior 200 partition 100
+```
+
+**Fixed.**
+
+```arch static
+room id=r at (0,0) size 3000x3000 walls from rooms exterior 200 partition 100
+```
+
+## E_ROOM_WALL_LIMIT
+
+*error* — Too many edges to find a room.
+
+**Cause.** Wall band boundaries, axes and their links exceed 2000 edges before splitting.
+
+**Fix.** Simplify the walls or give the room an explicit shape.
+
+```arch static
+for i in 0..401 { wall partition thickness 100 { (0,i*500) (2000,i*500) } } room from walls at (500,500)
+```
+
+**Fixed.**
+
+```arch static
+for i in 0..401 { wall partition thickness 100 { (0,i*500) (2000,i*500) } } room at (3000,0) size 2000x3000
+```
+
+## E_ROOM_WALL_SHAPE
+
+*error* — The wall layout cannot give a single room outline.
+
+**Cause.** A standing run is curved or slanted, a joint is ambiguous or the selected outline has a hole or changes after placement.
+
+**Fix.** Use horizontal and vertical walls on this storey or draw an explicit room.
+
+```arch static
+wall exterior thickness 200 { (0,0) (4000,10) } room from walls at (500,500)
+```
+
+**Fixed.**
+
+```arch static
+wall exterior thickness 200 { (0,0) (4000,10) } room at (0,200) size 3000x2000
 ```
 
 ## E_RULESET_VALUE

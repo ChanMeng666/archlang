@@ -181,7 +181,7 @@ const LEAST_HEIGHT = 1000;
 /** A height above the floor this near 0 is on it: float noise, mm. */
 const LEVEL = 1e-6;
 
-const boxOf = (ps: readonly Point[]): PlanBox => {
+export const boxOf = (ps: readonly Point[]): PlanBox => {
   const xs = ps.map((p) => p.x);
   const ys = ps.map((p) => p.y);
   return [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)];

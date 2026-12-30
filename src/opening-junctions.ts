@@ -68,7 +68,7 @@ export interface JunctionSpan {
   meets?: Point;
 }
 
-const unitOf = (v: Point): Point | null => {
+export const unitOf = (v: Point): Point | null => {
   const l = Math.hypot(v.x, v.y);
   return l > 0 ? pointAt(v.x / l, v.y / l) : null;
 };
