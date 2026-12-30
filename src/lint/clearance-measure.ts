@@ -110,7 +110,7 @@ export function blockedApproach(
   const landing = doorLandingRect(d, depth);
   if (!landing) {
     // No host, or the wall at this opening runs too far off either axis.
-    if (d.host && !raised) skip("unsupported-host-geometry");
+    if (d.host && !raised) skip("unsupported-host-geometry", undefined, undefined, d.host);
     return null;
   }
   const gapOf = gapInto(d, depth);

@@ -82,7 +82,7 @@ export type LintSkipReason =
    *  beside a block included), or a caller's ruleset leaves `W_STAIR_TOO_STEEP` more riser counts to
    *  try than it tries (`MAX_RISER_TRIES`, `src/lint/stair-facts.ts`). */
   | "block-stair"
-  /** The door's host wall is angled or curved, which the rule does not measure. */
+  /** The check needs a usable wall axis at the door or a known inside face. */
   | "unsupported-host-geometry"
   /** A room that is a kitchen and also the living room holds no kitchen fixture, so
    *  the rule cannot tell which end of it is the kitchen. */
@@ -281,7 +281,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "no-dwelling": "no dwelling is declared",
   "no-operable-window-data": "windows carry no operable-sash data",
   "balcony-only-entrance": "the only way in is a balcony or terrace door",
-  "unsupported-host-geometry": "the door's wall is angled or curved",
+  "unsupported-host-geometry": "the wall at the door has no usable axis or the inside face is unclear",
   "no-kitchen-fixtures": "the room holds no kitchen fixtures to locate the kitchen",
   "enclosure-budget": "too much wall geometry to measure",
   "open-exterior-run": "an exterior wall with a free end leaves the building shell ambiguous",
@@ -380,6 +380,8 @@ export interface SkipNote {
   rule: string;
   family: LintFamily;
   reason: LintSkipReason;
+  /** Preserve the existing explanation when only slanted straight walls were skipped. */
+  straightHost?: boolean;
   /** The room the skip is about; absent for a plan-level skip. */
   room?: RRoom;
   /** The storey, on a multi-storey plan. */
@@ -489,7 +491,11 @@ export function foldCoverage(
           ...(n.room ? { rooms: [], roomIds: [] } : {}),
           ...(n.room && n.level !== undefined ? { level: n.level } : {}),
         };
+        if (n.straightHost) g.why = "the door's wall is angled or curved";
         groups.set(key, g);
+      } else if (n.reason === "unsupported-host-geometry" && !n.straightHost) {
+        // A mixed group reports the local test even when a straight wall was seen first.
+        g.why = SKIP_WHY[n.reason];
       }
       if (!n.room) {
         if (!n.codes) planRuns.add(`${n.rule}|${n.level ?? ""}`);

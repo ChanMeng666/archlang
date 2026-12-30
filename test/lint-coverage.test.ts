@@ -241,6 +241,19 @@ describe("lint coverage: review round 1 (the reviewer's repro shapes)", () => {
     expect(privacy.skipped!.map((s) => s.reason)).not.toContain("no-entrance");
   });
 
+  it("explains an unmeasured curved doorway even when a slanted straight wall was skipped first", () => {
+    const arc = `wall id=w partition thickness 100 { (100,1200) arc (3700,1200) radius 3000 cw }
+    opening at (1500,627) width 900`;
+    const straight = `wall id=s partition thickness 100 { (5000,0) (7000,2000) }
+    opening at (6000,1000) width 900`;
+    for (const src of [arc, straight + "\n" + arc, arc + "\n" + straight]) {
+      const doors = family(lintCoverage(PLAN(src))!, "doors")!;
+      expect(doors.skipped?.find((s) => s.reason === "unsupported-host-geometry")?.why).toBe(
+        "the wall at the door has no usable axis or the inside face is unclear",
+      );
+    }
+  });
+
   it("no-site is declared only when the orientation rule had a habitable room with a window to judge", () => {
     const fragment = `plan "Fragment" { units mm wall id=w exterior thickness 200 { (0,0) (3000,0) } }`;
     expect(coverageLine(lintCoverage(fragment)!)).toBeNull();

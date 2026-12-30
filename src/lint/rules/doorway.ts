@@ -266,7 +266,7 @@ function wideOpeningBlocked(o: ROpening, ctx: LintContext): Diagnostic | null {
   const pieces = ctx.furniture.filter((f) => !isServiceCounter(f.category) && !storedBehind(ctx, o, rectOf(f)));
   const landing = doorLandingRect(o, depth);
   if (landing === null) {
-    if (o.host) ctx.skip("unsupported-host-geometry");
+    if (o.host) ctx.skip("unsupported-host-geometry", undefined, undefined, o.host);
     return null;
   }
   const parts = columnsInApproach(ctx, o, landing) ?? [];
