@@ -626,6 +626,7 @@ export function furnishStage(
     const above = (d: RDoor | ROpening, r: BBox): boolean => aboveAt(d, r, lintCtx.verticals);
     const passages = [...doors, ...openings];
     const offWalls = clearOfWalls(segs, passages);
+    const clearPiece = (p: Placed): boolean => offWalls(p.rect) && (!p.strip || offWalls(p.strip));
     const { parts } = floorColumns(lintCtx);
     const take = ownAllowance();
     /** Is the piece off every column, and its front not closed by one, as `W_FURNITURE_OVERLAP` and
@@ -686,7 +687,7 @@ export function furnishStage(
           doors,
           above,
           offColumns,
-          offWalls,
+          clearPiece,
           exits.filter((x) => x.room === room.id),
           stairs,
           gaps,
@@ -916,7 +917,10 @@ export function furnishStage(
           const now = count(got);
           const most = MAX_PIECES_PER_ROOM + (landless && landed ? 1 : 0);
           if (got.length > most || [...held1].some(([w, n]) => (now.get(w) ?? 0) < n)) return null;
-          return { got, landed };
+          // Reject the whole upgrade before checking it. Moving one piece
+          // around a wall here would let a different layout jump ahead of
+          // the hob-first fallback even when the latter is already clear.
+          return got.every(clearPiece) ? { got, landed } : null;
         };
         // With `trim`, a layout offers no optional piece `first` lacks (the gate left it out), the
         // hob's second worktop excepted.
@@ -1662,7 +1666,7 @@ class Site {
     private readonly above: (d: RDoor | ROpening, r: BBox) => boolean,
     /** Is a piece off the storey's columns, and its front open past them? */
     private readonly offColumns: (p: Placed) => boolean,
-    private readonly offWalls: (rect: BBox) => boolean,
+    private readonly clearPiece: (p: Placed) => boolean,
     /** The clear floor inside this room's exterior exits. */
     private readonly exits: readonly ExitApproachStrip[],
     /** The flights and landings on this storey. */
@@ -2129,7 +2133,8 @@ class Site {
           (back === "right" || r.x + r.w <= c.x1 + EPS) &&
           (back === "bottom" || r.y + r.h <= c.y1 + EPS);
     if (p.rect.w <= 0 || p.rect.h <= 0 || !inside(p.rect) || (p.strip && !inside(p.strip))) return false;
-    if (!this.offWalls(p.rect) || (p.strip && !this.offWalls(p.strip))) {
+    // Upgrades compare whole layouts in their established order (see complete).
+    if (this.zone === null && !this.clearPiece(p)) {
       if (blocked) blocked.walls = (blocked.walls ?? 0) + 1;
       return false;
     }
