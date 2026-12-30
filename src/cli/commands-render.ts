@@ -26,6 +26,7 @@ import {
   keepSourceReplacement,
 } from "../markdown.js";
 import type { ArchBlock, InPlaceEdit } from "../markdown.js";
+import { diagnosticsForDisplay } from "../diagnostics-format.js";
 import { readGuarded, sha256Hex } from "./source-hash.js";
 import { isStdoutTarget } from "./artifact.js";
 import {
@@ -41,6 +42,7 @@ import {
   displayName,
   echoList,
   emitDiagnosticsHuman,
+  emitHiddenExpected,
   emitJson,
   endsInSeparator,
   hasErrors,
@@ -247,10 +249,14 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
             ok: false,
             ...failureFields,
             diagnostics: conv.error.map((d) => diagnosticToJson(source, d)),
+            hidden_expected: args.hideExpected ? 0 : undefined,
           });
         } else {
           emitDiagnosticsHuman(io, source, conv.error, args.quiet);
-          if (!args.quiet) io.stderr.write("✗ plan JSON is invalid\n");
+          if (!args.quiet) {
+            io.stderr.write("✗ plan JSON is invalid\n");
+            if (args.hideExpected) emitHiddenExpected(io, 0);
+          }
         }
         return EXIT.USER;
       }
@@ -289,11 +295,13 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
   // Reported with the plan's own warnings, and as much a failure under `--strict`.
   if (jsonNotes.length > 0) r.diagnostics = [...jsonNotes, ...r.diagnostics];
   const errored = hasErrors(r.diagnostics);
+  const { shown, hidden } = diagnosticsForDisplay(r.diagnostics, args.hideExpected);
   // What the artifact left out (`-f json`, PS4.11 and #366): one stderr line each, printed only
   // once the export has succeeded, and `dropped` in the `--json` envelope. Never a diagnostic: it
   // moves no exit code.
   const noted = (code: number): number => {
     if (code === EXIT.OK && !args.quiet) for (const n of r.notes ?? []) io.stderr.write(`${n}\n`);
+    if (!args.json && !args.quiet && (code === EXIT.OK || code === EXIT.USER)) emitHiddenExpected(io, hidden);
     return code;
   };
 
@@ -303,17 +311,18 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
   // (A broken plan's `--error-svg` card is not an export; it is written, and the compile still fails.)
   const { pages, bytes } = args.strict && r.diagnostics.some((d) => !d.expectation) && !errored ? {} : r;
   if (pages) {
-    return noted(await writePages(io, pages, r.diagnostics, source, input, format, args, r.dropped));
+    return noted(await writePages(io, pages, shown, hidden, source, input, format, args, r.dropped));
   }
 
+  const diagnostics = strictDiagnostics(shown, args.strict);
   if (bytes === undefined) {
-    const diagnostics = strictDiagnostics(r.diagnostics, args.strict);
     if (args.json) {
       const options = args.strict ? { rule: diagnosticRule } : undefined;
       emitJson(io, {
         ok: false,
         ...failureFields,
         diagnostics: diagnostics.map((d) => diagnosticToJson(source, d, options)),
+        hidden_expected: hidden,
       });
     } else {
       emitDiagnosticsHuman(io, source, diagnostics, args.quiet);
@@ -323,10 +332,8 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
         io.stderr.write(`✗ compilation failed (${reason})\n`);
       }
     }
-    return EXIT.USER;
+    return noted(EXIT.USER);
   }
-
-  const diagnostics = strictDiagnostics(r.diagnostics, args.strict);
 
   // `--json` with no `-o` asked for no file — see {@link jsonNamesNoFile}.
   const noWrite = jsonNamesNoFile(args);
@@ -358,6 +365,7 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
         diagnostics: diagnostics.map((d) =>
           diagnosticToJson(source, d, args.strict ? { rule: diagnosticRule } : undefined),
         ),
+        hidden_expected: hidden,
       };
       if (noWrite) {
         o.written = false;
@@ -373,7 +381,7 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
       if (!args.quiet && target !== "-")
         io.stderr.write(`✗ compilation failed (${n} error${n === 1 ? "" : "s"}); wrote error card → ${target}\n`);
     }
-    return EXIT.USER;
+    return noted(EXIT.USER);
   }
 
   if (!noWrite) {
@@ -407,6 +415,7 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
       bytes: byteLen(bytes),
       ...combinedJson(r),
       diagnostics: warnings.map((d) => diagnosticToJson(source, d)),
+      hidden_expected: hidden,
       ...(r.dropped ? { dropped: r.dropped } : {}),
       ...summaryKey(io, args, source, input, withCaption, !!r.combined),
     });
@@ -440,6 +449,7 @@ function writePages(
   io: CliIo,
   pages: NonNullable<Awaited<ReturnType<typeof renderArtifact>>["pages"]>,
   diagnostics: Diagnostic[],
+  hidden: number | undefined,
   source: string,
   input: string,
   format: Format,
@@ -482,6 +492,7 @@ function writePages(
       ...(noWrite ? { written: false } : { outputs: written.map((w) => w.output) }),
       pages: written,
       diagnostics: warnings.map((d) => diagnosticToJson(source, d)),
+      hidden_expected: hidden,
       ...(dropped ? { dropped } : {}),
       ...summaryKey(io, args, source, input, withCaptions),
     });
@@ -1049,7 +1060,7 @@ export async function cmdMd(args: Args, io: CliIo): Promise<number> {
   const outAbs = target === "-" ? resolvePath("out.md") : resolvePath(target);
   const outDir = dirname(outAbs);
   const outBase = basename(outAbs).replace(/\.[^.]+$/, "");
-  const baseDir = baseDirOf(io, input);
+  const baseDir = baseDirOf(io, input).dir;
 
   const blocks = extractArchBlocks(md);
   const replacements: Array<string | undefined> = [];
@@ -1161,20 +1172,12 @@ async function mdInPlace(args: Args, io: CliIo, input: string, format: "svg" | "
   const read = readGuarded(io, args, "md", input);
   if ("code" in read) return read.code;
 
-  // The file is written back as text, so a file that is not valid UTF-8 would have every
-  // undecodable byte replaced: refuse it before anything is written.
-  if (sha256Hex(read.source) !== read.hash)
-    return ioError(
-      io,
-      `${input} is not valid UTF-8; md --in-place rewrites only UTF-8 files, and nothing was written`,
-      args.json,
-    );
   const crlf = read.source.includes("\r\n") && !/(^|[^\r])\n/.test(read.source);
   const md = crlf ? read.source.replace(/\r\n/g, "\n") : read.source;
   const mdAbs = resolvePath(input);
   const dir = dirname(mdAbs);
   const base = basename(mdAbs).replace(/\.[^.]+$/, "");
-  const baseDir = baseDirOf(io, input);
+  const baseDir = baseDirOf(io, input).dir;
   const isOwnImage = (target: string): boolean => isInPlaceImageTarget(base, target);
 
   const blocks = extractArchBlocks(md);

@@ -551,6 +551,12 @@ export interface PdfHost {
 // Match pdfkit's top-aligned CJK text even when the line begins in Roboto.
 const CJK_ASCENT_EM = 1160 / 1000;
 
+/** Match SVG's default spacing on each drawn line, including the keys used for font lookup.
+ * After plainText blanks unsafe characters, only ordinary spaces collapse. Keep non-breaking spaces. */
+function pdfLine(raw: string): string {
+  return plainText(raw).replace(/ {2,}/g, " ").replace(/^ | $/g, "");
+}
+
 /** Draw text honouring the primitive's anchor/baseline/rotation (selectable). */
 function drawText(
   doc: any,
@@ -563,9 +569,7 @@ function drawText(
   color: string,
   mixedBlock = false,
 ): void {
-  // Same rule as the DXF backend: a control character or unpaired surrogate in a
-  // label must never reach the container's encoder. Identity on well-formed text.
-  const value = plainText(rawValue);
+  const value = pdfLine(rawValue);
   if (ctx.record) {
     ctx.record.push(value);
     return;
@@ -673,7 +677,7 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
     case "text": {
       // Use the same baseline for neighbouring lines in a mixed-face paragraph.
       // A paragraph with no mixed line retains its original PDF operators.
-      const mixedBlock = !!ctx.pick && prim.block?.lines.some((s) => typeof ctx.pick!(plainText(s)) === "function");
+      const mixedBlock = !!ctx.pick && prim.block?.lines.some((s) => typeof ctx.pick!(pdfLine(s)) === "function");
       // One call per drawn line (`textLines`): a wrapped name's lines land where the SVG's
       // `<tspan>`s and the DXF's TEXT entities do.
       for (const line of textLines(prim)) {

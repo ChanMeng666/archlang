@@ -187,14 +187,15 @@ export function lspDiagnostics(
   return all.map((d) => {
     const out: LspDiagnostic = {
       range: visibleRange(doc, d.span),
-      severity: d.severity === "error" ? Severity.Error : Severity.Warning,
+      severity: d.severity === "error" ? Severity.Error : d.expectation ? Severity.Hint : Severity.Warning,
       message: messageWithHints(d, options?.displayReason),
       code: d.code,
       source: "archlang",
     };
     const link = codeDescription(d.code, options);
     if (link) out.codeDescription = link;
-    if (canSend && d.file === undefined && d.fixes?.length && canSend(d.fixes)) out.data = { fixes: d.fixes };
+    if (canSend && !d.expectation && d.file === undefined && d.fixes?.length && canSend(d.fixes))
+      out.data = { fixes: d.fixes };
     if (uri !== undefined) {
       // A span naming another `file` (`RelatedSpan.file`) addresses that module's bytes, not this
       // document's. Read through `in`, so the adapter also typechecks against a built core older than

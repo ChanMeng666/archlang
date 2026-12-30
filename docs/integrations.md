@@ -114,7 +114,7 @@ branch by hand.
 - The directory checks the branch about every 6 hours; "Submit latest version" on the plugin's page
   scans the newest commit at once.
 - What the directory refuses in the plugin's text: an `npx` or `uvx` command
-  (`scripts/check-no-npx-in-plugin.mjs`, which still skips dot-folders: backlog 3.23); a local (stdio) MCP server or a file outside Markdown, text,
+  (`scripts/check-no-npx-in-plugin.mjs`, which scans text files including dot-folders such as `.claude-plugin/` and skips binary assets); a local (stdio) MCP server or a file outside Markdown, text,
   JSON, YAML and images (both accepted only from a Verified organization); and any text telling the
   user or Claude to add an MCP server the plugin does not declare. The plugin declares only the
   hosted server; `test/claude-plugin.test.ts` fails on the usual wordings (the local server's

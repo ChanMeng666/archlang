@@ -235,7 +235,11 @@ export function createHandlers(core: CoreLsp, client?: TextDocumentClientCapabil
       const doc = documentOf(source);
       const lint = (text: string) => {
         const diagnostics = core.lint(text, { includeExpectationReason: true });
-        published.set(doc, { version: doc.version, text, fixes: diagnostics.filter((d) => d.fixes?.length) });
+        published.set(doc, {
+          version: doc.version,
+          text,
+          fixes: diagnostics.filter((d) => !d.expectation && d.fixes?.length),
+        });
         return diagnostics;
       };
       if (opts?.lint === false) published.delete(doc);
@@ -333,16 +337,18 @@ export function createHandlers(core: CoreLsp, client?: TextDocumentClientCapabil
     formatting(source) {
       const doc = documentOf(source);
       const text = doc.getText();
-      const { formatted, refusal, diagnostics } = core.formatChecked(text);
+      const {
+        formatted: newText,
+        refusal,
+        diagnostics,
+        lineEndingConflict,
+      } = core.formatChecked(text, {
+        preserveLineEndings: true,
+      });
+      if (lineEndingConflict) return [];
       // Syntax errors already appear in Problems. A valid document has no
       // such diagnostic when its formatted text would be read differently.
       if (refusal === "readback") throw new ResponseError(LSPErrorCodes.RequestFailed, diagnostics[0]!.message);
-      if (formatted === text) return [];
-      const eol = text.includes("\r\n") ? "\r\n" : !text.includes("\n") && text.includes("\r") ? "\r" : "\n";
-      // The printer can unescape a CR inside a string. Removing the last LF would
-      // turn that literal CR into a line break after the core's readback check.
-      if (eol === "\r" && formatted.includes("\r")) return [];
-      const newText = eol === "\n" ? formatted : formatted.replaceAll("\n", eol);
       if (newText === text) return [];
       const end = doc.positionAt(text.length);
       return [{ range: { start: { line: 0, character: 0 }, end }, newText }];
@@ -388,6 +394,8 @@ export function createHandlers(core: CoreLsp, client?: TextDocumentClientCapabil
         const fits = publishableFixes(text.length, support.displayReason);
         let omitted = false;
         const lint = findings?.filter((d) => {
+          // An explicit request can run lint before we have a cached publication.
+          if (d.expectation) return false;
           if (d.file !== undefined || !d.fixes?.length || !d.span || d.span.start > span.end || d.span.end < span.start)
             return false;
           if (fits(d.fixes, d)) return true;

@@ -10,7 +10,7 @@ import { defineEntries, w } from "./entry.js";
 export const CIRCULATION_ENTRIES = defineEntries({
   W_ROOM_UNREACHABLE: w(
     "Room cannot be reached from the entrance.",
-    "The building has an entrance, but this room has no door/opening path back to the exterior — it is sealed off from the circulation. A door or opening of the room in a wall that is not `exterior`, with no floor behind it, joins nothing (a wall to the outside written as a partition, such as a store opening onto a balcony): a hint names each such door or opening and its wall. Nor does one in a thick wall while one of the two rooms is drawn farther than the tolerance (200 mm) from that wall's centreline: a hint names it and says to draw both rooms nearer.",
+    "The building has an entrance, but this room has no door/opening path back to the exterior — it is sealed off from the circulation. A door or opening of the room in a wall that is not `exterior`, with no floor behind it, joins nothing (a wall to the outside written as a partition, such as a store opening onto a balcony): a hint names each such door or opening and its wall. A door or opening on its wall reaches the wall face or the usual edge tolerance (200 mm by default), whichever is farther from the centreline. If a room stops short of that reach, a hint names the missed connection and says how near to draw both rooms.",
     "Add a door or cased `opening` linking it (directly or through a hall) to a space that reaches the entrance.",
     'room at (5000,0) size 3000x3000 label "Store"   # lint: no path from the entrance',
   ),

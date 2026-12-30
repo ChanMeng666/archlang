@@ -1,0 +1,667 @@
+{
+  "limitations": [
+    "A row covers one recursive strongly connected component of named calls in src/. Function names include the file and lexical owners.",
+    "Calls through callbacks and dynamic dispatch are invisible. Explicit calls inside anonymous inline callbacks count toward the surrounding function, which can overreport. Computed names and function values passed through variables can also escape the scan.",
+    "The audit checks membership in cycles. For both lists it checks for a bound or gap, an existing test file and a valid coverage label when present. Removing a depth guard from a registered cycle without changing its members does not fail the audit.",
+    "Bounds on parsed syntax refer to built-in statements. Plugin statements returned by parse and expressions supplied by reads are exceptions. The resolved-element check does not cover them.",
+    "knownInvisible lists manually identified paths through indirect calls. The named-call graph does not check their membership.",
+    "Coverage marked 'upstream limit' tests the guard supplying a bound, not the individual caller. 'nearby only' tests related behavior without checking that limit. A gap has no proven depth bound."
+  ],
+  "knownInvisible": [
+    {
+      "path": "src/parser.ts:Parser.#parseBlockBody -> #parseBlockBodyInner -> #parseOneBodyStatement -> #readBodyStatement -> #bodyForms.get(...).read -> #parseZone, #parseFor, #parseIf, #parseWhile or #parseLevel (recovery) -> #parseBlockBody",
+      "bound": "At MAX_NEST_DEPTH (256), #parseBlockBody calls #skipTooDeepBlock to skip the next braced body iteratively. The separate #parseStrip recovery cycle is in cycles.",
+      "test": "test/non-finite.test.ts"
+    },
+    {
+      "path": "src/cursor-reads.ts:wellFormed.ok -> every(ok)",
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/plugins.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "path": "src/edit.ts:nestedRoom.inside -> statementBodies(s).some(inside)",
+      "bound": "Each step enters a child statement list. The parser limits block nesting to MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "path": "src/import.ts:canDraw -> some(canDraw) on a child body or branch",
+      "bound": "Only parsed child statement lists, limited by MAX_NEST_DEPTH. It does not follow imported component calls.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "path": "src/ir/expand.ts:expandScope -> expandScopeFrame -> name lookup via enterComponent.fallback -> run -> moduleFallback -> expandScope",
+      "bound": "Lazy module expansion reenters the same EXPAND_UNITS check against MAX_STACK_UNITS minus EXPAND_RESERVE as the direct expansion cycle.",
+      "test": "test/import-module-lets.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "path": "src/opening-relation.ts:standsAlone -> exprChildren(e).every(standsAlone)",
+      "bound": "Each call takes an expression child. The parser limits expression height to MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    }
+  ],
+  "cycles": [
+    {
+      "functions": ["src/analyze/depends.ts:indexStatements.comps"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/describe-depends.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/analyze/depends.ts:indexStatements.go"],
+      "bound": "Each step enters a child statement body. The parser limits block depth to MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/analyze/exterior-tree.ts:exteriorBuildings.among"],
+      "bound": "Four containment edges per descent. Each outline has at least one edge, so loops squared cannot exceed MAX_KEEP_SITE_TESTS.",
+      "test": "test/keep-site.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/analyze/keep-facts.ts:alwaysExpands"],
+      "bound": "Only nested zone bodies, bounded by the parser's MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/analyze/keep-facts.ts:bodyNamesOf.walk"],
+      "bound": "Each new binding block is inside a parsed statement body, bounded by MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/analyze/keep-facts.ts:sourceReads.comps"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/keep-component.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/analyze/keep-facts.ts:sourceReads.follow"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/keep-impact-depends.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/analyze/keep-facts.ts:sourceReads.scan.walk"],
+      "bound": "Only parsed child statement bodies, bounded by MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/analyze/open-runs.ts:meet"],
+      "bound": "At most one swap. The line is first on reentry.",
+      "test": "test/open-runs.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/analyze/placement-written.ts:indexProvenance.comps"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/describe-provenance.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/analyze/placement-written.ts:indexProvenance.go"],
+      "bound": "One child statement list per step, bounded by the parser's MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/analyze/room-union.ts:lineX"],
+      "bound": "Swaps endpoints once to make their y coordinates increase.",
+      "test": "test/room-union.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/analyze/statement-reads.ts:walkReferences.go"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/plugins.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/cli/commands-doctor.ts:programOf"],
+      "bound": "Follows another launcher only at positive depth and subtracts one from LAUNCHER_DEPTH (4).",
+      "test": "test/cli-doctor.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/cli/commands-render.ts:cmdPreview", "src/cli/commands-render.ts:cmdPreviewReview"],
+      "bound": "Review fallback calls preview once with review disabled.",
+      "test": "test/cli-preview-review.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/cli/serialize.ts:droppedNotes"],
+      "bound": "The second pass removes every annotated row, including all expect prefixes that trigger the call.",
+      "test": "test/expected-warnings.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/cli/transform-check.ts:compareScaled.comparer.walk"],
+      "bound": "Descends the fixed fields of the built-in resolved plan and elements, skipping hidden bookkeeping. Array length changes width only.",
+      "test": "test/cli-transform-check.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/cli/transform-check.ts:compareScaled.roofWalk"],
+      "bound": "Only the resolved roof record, its fixed subrecords and coordinate arrays. No recursive roof field.",
+      "test": "test/cli-transform-check.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": [
+        "src/cli/transform.ts:Reader.args",
+        "src/cli/transform.ts:Reader.call",
+        "src/cli/transform.ts:Reader.comparison",
+        "src/cli/transform.ts:Reader.conjunction",
+        "src/cli/transform.ts:Reader.expr",
+        "src/cli/transform.ts:Reader.primary",
+        "src/cli/transform.ts:Reader.product",
+        "src/cli/transform.ts:Reader.range",
+        "src/cli/transform.ts:Reader.sum",
+        "src/cli/transform.ts:Reader.unary"
+      ],
+      "bound": "scaleSource rejects parse errors before Reader runs. Nested expressions and unary chains cost MAX_NEST_DEPTH, with a fixed ladder of precedence methods per level.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/cli/transform.ts:Reader.blockScope.declare"],
+      "bound": "Descends only through unscoped child bodies, bounded by the parser's MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/cli/transform.ts:Reader.claimStatements"],
+      "bound": "Follows nested statement bodies of a successfully parsed plan, bounded by MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/cli/transform.ts:collect"],
+      "bound": "Only parsed statement bodies, bounded by MAX_NEST_DEPTH. Does not follow component calls.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/cli/transform.ts:scaleSource.blocks"],
+      "bound": "Only child statement bodies of the parsed plan, bounded by MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/cursor-walk.ts:deepestExpr"],
+      "bound": "One expression child per descent. The parser bounds tree height by MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/cursor-walk.ts:eachExpr.goExpr"],
+      "bound": "Walks children of a parsed expression, height at most MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/cursor-walk.ts:eachStatement.go"],
+      "bound": "Visits nested statement lists up to the parser's MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/cursor-walk.ts:nodeAt.visitBody"],
+      "bound": "Visits child statement bodies up to the parser's MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/datum.ts:bodyAuthorsHeights", "src/datum.ts:statementAuthorsHeights"],
+      "bound": "A body and a statement per block level, bounded by the parser's MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/edit.ts:parameterReads.visit"],
+      "bound": "Descends into branches or other expression children, with parsed height at most MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/elements/door-panels.ts:renderDoorPanels"],
+      "bound": "Only a both-way slider splits. Each resulting leaf slides in one direction.",
+      "test": "test/slide-both.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/elements/glyphs-living.ts:arcEdges"],
+      "bound": "Each split adds one to depth. Depth above 3 falls back to a line.",
+      "test": "test/glyphs-living.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/elements/wall-soil-band.ts:bandsOf.byRays.span"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/retaining-band.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/elements/wall-soil-band.ts:meet"],
+      "bound": "Swaps a circle followed by a line once, never the reverse.",
+      "test": "test/retaining-band.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/expr-source.ts:child", "src/expr-source.ts:exprToSource", "src/expr-source.ts:strStr"],
+      "bound": "A child or interpolation descends one level of a parsed expression, bounded by MAX_NEST_DEPTH plus fixed printer wrappers.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/expr-source.ts:hasOpenModulo"],
+      "bound": "Follows binary and range children, bounded by the parser's MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/expr.ts:evalBin", "src/expr.ts:evalCall", "src/expr.ts:evalExpr"],
+      "bound": "Each evaluation reserves EVAL_UNITS against MAX_STACK_UNITS shared with expansion. User calls also check MAX_CALL_DEPTH.",
+      "test": "test/non-finite.test.ts"
+    },
+    {
+      "functions": [
+        "src/expr.ts:parseAtom",
+        "src/expr.ts:parseBin",
+        "src/expr.ts:parseExpr",
+        "src/expr.ts:parseIfExpr",
+        "src/expr.ts:parsePostfix",
+        "src/expr.ts:parseTemplate",
+        "src/expr.ts:parseUnary"
+      ],
+      "bound": "parseExpr and unary descent check MAX_NEST_DEPTH. Recursive binary parsing strictly raises minimum precedence within the fixed operator table.",
+      "test": "test/non-finite.test.ts"
+    },
+    {
+      "functions": [
+        "src/format.ts:blockDoc",
+        "src/format.ts:slotOf",
+        "src/format.ts:slotsOf",
+        "src/format.ts:statementDoc"
+      ],
+      "bound": "One group of printing helpers per nested block, limited by the parser's MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/format.ts:sameTree"],
+      "bound": "Format and repair parse with the built-in registry. MAX_NEST_DEPTH limits blocks and expression height, with fixed wrappers and at most one sign repair per negative literal.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/furnish.ts:Site.candidates", "src/furnish.ts:Site.candidates.follows"],
+      "bound": "Lookahead calls candidates with empty after and prefer lists, so there is only one nested candidate pass.",
+      "test": "test/finish-furnish-bounds.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/furnish.ts:wetSet.complete"],
+      "bound": "Advances one item in the fixed wet-room set, starting after the pan and ending after the basin and optional bath or shower.",
+      "test": "test/finish-furnish-bounds.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/geometry/band.ts:pastEnd"],
+      "bound": "Rechecks the wall faces only when h differs from hw, passing hw for both on reentry.",
+      "test": "test/arc-openings.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/geometry/box-tree.ts:costedBoxTree.into"],
+      "bound": "Drops one level per call in a tree built by grouping FAN (8) boxes at a time, at most 1 + ceil(log8(n)) frames for n positive.",
+      "test": "test/wall-free-ends.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/geometry/joinery.ts:joinWalls.chain"],
+      "bound": "Only an open subset retries. The retry uses all classified edges and cannot retry again.",
+      "test": "test/joinery.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": [
+        "src/geometry/swing-pair.ts:isDoubleDoorPair",
+        "src/geometry/swing-pair.ts:swingsCollide",
+        "src/geometry/swing-pair.ts:swingsCollideAs"
+      ],
+      "bound": "The pair check reenters with zero clearance, which disables the pair check.",
+      "test": "test/door-leaf-pairs.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/geometry/wall-intrusion.ts:arcIntrusionDepth.profile"],
+      "bound": "Halves the list of openings until one remains, at most 1 + ceil(log2(n)) frames for n openings. The caller passes at least one.",
+      "test": "test/arc-door-room-and-furniture.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/id-deltas.ts:declarations.components"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/id-deltas.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/id-deltas.ts:declarations.reread"],
+      "bound": "Each step enters a nested statement body, limited by the parser's MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/id-deltas.ts:declarations.walk"],
+      "bound": "Only nested written statement bodies, bounded by the parser's MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/id-deltas.ts:furnitureLoops.components"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/id-deltas.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/id-deltas.ts:furnitureLoops.walk"],
+      "bound": "Only child statement bodies, bounded by the parser's MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/id-deltas.ts:reserveValue"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/id-deltas.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/id-deltas.ts:stripped"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/id-deltas.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/impact-bindings.ts:BindingChanges.changed", "src/impact-bindings.ts:BindingChanges.reads"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/impact.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/impact-bindings.ts:StoreyBindings.through"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/impact.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/impact-bindings.ts:bindingSide.walk"],
+      "bound": "Only child blocks of a parsed body, limited by MAX_NEST_DEPTH. Component definitions are iterated separately.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/impact-bindings.ts:timesZero.read"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/scope-trace.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/impact-bindings.ts:timesZero.zeroIn.isZero"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/scope-trace.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/impact.ts:buildChanges.reach"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/impact-chain-work.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/impact.ts:impactOf"],
+      "bound": "The only retry sets unread to true, preventing a second binding trace and exhaustion retry.",
+      "test": "test/scope-trace.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/import.ts:bindingsOf"],
+      "bound": "Descends only into parsed statement bodies, bounded by MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/import.ts:loadModule", "src/import.ts:mergeImport"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/import.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/intent-match.ts:matchRooms.ceiling.place"],
+      "bound": "Each recursive descent marks a new room in seen. With R rooms, d descents displace d distinct entries since only one placement per entry and kind can hold a room. readEntries prepays 9R + 1 steps per entry. Thus d <= R and 9d² <= MAX_EVAL_STEPS. This bound needs both fresh rooms and the per-entry room charge.",
+      "test": "test/intent-matching.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/intent-rooms.ts:claimByConcept.tryAugment"],
+      "bound": "Each recursive descent marks a new room in seen and displaces a distinct matched slot. With R rooms, d descents require d <= R and at least d earlier slots. The outer loop prepays R steps per slot, so d² <= dR <= MAX_EVAL_STEPS. This bound needs both fresh rooms and the per-slot room charge.",
+      "test": "test/intent-matching.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": [
+        "src/ir/expand.ts:enterComponent",
+        "src/ir/expand.ts:enterComponent.run",
+        "src/ir/expand.ts:expandScope",
+        "src/ir/expand.ts:expandScopeFrame",
+        "src/ir/expand.ts:moduleFallback"
+      ],
+      "bound": "Every expansion reserves EXPAND_UNITS against MAX_STACK_UNITS minus EXPAND_RESERVE. Component calls also check MAX_DEPTH. Module binding evaluation reenters via expandScope.",
+      "test": "test/non-finite.test.ts"
+    },
+    {
+      "functions": ["src/ir/groups.ts:openingsOf"],
+      "bound": "Only walls from rooms yields both walls and elements. Its derived openings stop at the opening case.",
+      "test": "test/walls-from-rooms-clauses.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/ir/shared-statements.ts:storeySharedStatements.visit"],
+      "bound": "The parser bounds child blocks by MAX_NEST_DEPTH. Component calls go on an explicit work list.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/keep-clear.ts:RunIndex.linesMeeting.walk"],
+      "bound": "Each call halves a power-of-two range to one line, at most 1 + ceil(log2(n)) frames for n positive lines.",
+      "test": "test/intent-clear-span.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/keep-site.ts:measureSiteKeeps.footprintsOf.read"],
+      "bound": "One building per four nested loops of exteriorBuildings. Loop count squared is at most MAX_KEEP_SITE_TESTS.",
+      "test": "test/keep-site.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/lint/rules/circulation-facts.ts:circulationOf"],
+      "bound": "Only nearest can fall back to walk. The walk branch does not retry.",
+      "test": "test/access-walk-once.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/lint/rules/room-past-roof.ts:statementOf"],
+      "bound": "Only nested zones, bounded by the parser's MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/lint/stair-redraw.ts:otherVoid"],
+      "bound": "One descent from a shaft stop into each passed floor. passedBy makes no passes list on those floors.",
+      "test": "test/stair-redraw-passed.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/lsp-ids.ts:notRun.go"],
+      "bound": "Descends into child statement bodies, bounded by the parser's MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/lsp-scope.ts:resolveNames.expr"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/plugins.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/lsp-scope.ts:resolveNames.walk"],
+      "bound": "One step per lexical block in the syntax tree, bounded by MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/lsp-scope.ts:unread.walk"],
+      "bound": "Only nested statement bodies, bounded by the parser's MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/lsp.ts:within"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/plugins.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/opening-relation.ts:axisLabelsRead.go"],
+      "bound": "Walks expression children, bounded by the parser's MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/opening-schedule.ts:openingTagFrames", "src/opening-schedule.ts:openingTagFrames.addFrame"],
+      "bound": "Fallback computes nominal frames once without a sheet. Only sheet placement can request that fallback.",
+      "test": "test/sheet-annotations.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/parser.ts:Parser.#parseStrip"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/strip.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/plan-json/emit.ts:emitArch.select"],
+      "bound": "Bisects the body and variants range until one remains, at most 1 + ceil(log2(body count)) levels.",
+      "test": "test/plan-json-instances.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/plan-json/unknown-keys.ts:noteUnknownKeys.visit"],
+      "bound": "Descends only through PLAN_JSON_SCHEMA fields and items. Component bodies reference row arrays without further components.",
+      "test": "test/plan-json-unknown-keys.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/plan-json/unknown-keys.ts:omitNullOptions.visit"],
+      "bound": "Only the finite PLAN_JSON_SCHEMA field and item paths. Component bodies reuse leaf row schemas, never the root.",
+      "test": "test/plan-json-malformed.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/plugin-shape-check.ts:fieldGap", "src/plugin-shape-check.ts:firstGap"],
+      "bound": "Fixed shape table. The deepest paths reach derived wall openings or a derived opening's host.",
+      "test": "test/plugin-shape.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/repair.ts:collectSites.walk"],
+      "bound": "Each nested block or component adds one to depth. The walk returns past MAX_WALK_DEPTH (64).",
+      "test": "test/repair-placed-component.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/repair.ts:repairPass.replay"],
+      "bound": "Retries consume MAX_REPAIR_CHECKS_PER_PASS. Reuse of a known failure only follows a split to a smaller half, bounding extra depth by ceil(log2(batch size)) per check.",
+      "test": "test/cli-fix-suggest.test.ts"
+    },
+    {
+      "functions": ["src/reroll.ts:buildReplacement.build"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/reroll.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/reroll.ts:collectBoundNames.visit"],
+      "bound": "Only child statement lists, bounded by the parser's MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/reroll.ts:collectSlots.visit"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/reroll.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/reroll.ts:detectCandidates.scan"],
+      "bound": "One descent per child body, bounded by the parser's MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/reroll.ts:stripKeys"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/reroll.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/sanitize-config.ts:sanitizeConfig.walk"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/sanitize.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/scene-copy.ts:copyData"],
+      "bound": "The memo copies built-in scene records with fixed nesting of primitives, paths, coordinates and annotation data. List lengths affect width only.",
+      "test": "test/scene-memo.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/scope-trace.ts:exprReads"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/scope-trace.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/while-deprecation.ts:walk"],
+      "bound": "Visits parsed child statement bodies up to MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/while-fix.ts:collectAssigns"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/while-fix.test.ts",
+      "coverage": "nearby only"
+    },
+    {
+      "functions": ["src/while-fix.ts:collectSites"],
+      "bound": "Descends only into child statement bodies, limited by the parser's MAX_NEST_DEPTH.",
+      "test": "test/non-finite.test.ts",
+      "coverage": "upstream limit"
+    },
+    {
+      "functions": ["src/while-fix.ts:referencesName"],
+      "gap": "No depth guarantee. See RM9.759.",
+      "test": "test/while-fix.test.ts",
+      "coverage": "nearby only"
+    }
+  ]
+}

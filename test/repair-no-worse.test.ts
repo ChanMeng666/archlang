@@ -103,17 +103,24 @@ describe("repair — the no-worse law", () => {
     }
   }, 600_000);
 
-  // Under coverage the 200 plans together held the event loop for 40 to 45 s: it yields after each.
-  it("holds over generated plans", async () => {
-    await settleWorkerRpc();
-    await fc.assert(
-      fc.asyncProperty(archPlan, async (src) => {
-        expectNoWorse("<generated>", src);
-        await yieldToEventLoop();
-      }),
-      { numRuns: runs(200) },
-    );
-  }, 60_000);
+  // One batch of 200 ran past 60 s under coverage. Split the rounded count so odd totals
+  // lose no plans and even a scale that yields one plan runs it exactly once.
+  const total = runs(200);
+  const batches = [Math.ceil(total / 2), Math.floor(total / 2)].filter((n) => n > 0);
+  it.each(batches)(
+    "holds over generated plans (batch %#)",
+    async (numRuns) => {
+      await settleWorkerRpc();
+      await fc.assert(
+        fc.asyncProperty(archPlan, async (src) => {
+          expectNoWorse("<generated>", src);
+          await yieldToEventLoop();
+        }),
+        { numRuns },
+      );
+    },
+    60_000,
+  );
 
   it("the census agrees with lint, and sees all five kinds (the oracle is not vacuous)", async () => {
     await settleWorkerRpc();

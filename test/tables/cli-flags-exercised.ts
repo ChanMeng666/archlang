@@ -28,6 +28,7 @@ export const EXERCISED: Record<string, string> = {
   "compile --quiet": "test/cli-human-fix.test.ts",
   "compile --view": "test/cli-plan-json-roundtrip.test.ts",
   "compile --strict": "test/cli-compile-strict.test.ts",
+  "compile --hide-expected": "test/cli-hide-expected.test.ts",
   "compile --theme": "test/cli-theme.test.ts",
   "batch --out": "test/cli-flag-matrix.test.ts",
   "batch --format": "test/cli-flag-matrix.test.ts",
@@ -122,6 +123,7 @@ export const EXERCISED: Record<string, string> = {
   "watch --quiet":
     "TODO: watch is resident (runArch refuses it); the spawn tests in cli-commands.test.ts never pass this flag",
   "validate --strict": "test/cli-validate-next.test.ts",
+  "validate --hide-expected": "test/cli-hide-expected.test.ts",
   "validate --graph": "test/cli-intent.test.ts",
   "validate --intent": "test/cli-intent.test.ts",
   "validate --feedback": "test/cli-intent.test.ts",
@@ -159,6 +161,7 @@ export const EXERCISED: Record<string, string> = {
   "score --quiet": "TODO: no test passes --quiet to this command and asserts the stderr summary is gone",
   "lint --profile": "test/cli-narrow.test.ts",
   "lint --strict": "test/cli-narrow.test.ts",
+  "lint --hide-expected": "test/cli-hide-expected.test.ts",
   "lint --rules": "test/lint-provenance.test.ts",
   "lint --code": "test/cli-narrow.test.ts",
   "lint --severity": "test/cli-narrow.test.ts",
