@@ -932,7 +932,7 @@ describe("the walls near a room are the ones counted for it (RM9.620)", () => {
     expect(closedOf(src(200, 200))).toEqual({});
     expect(takeCourtWork().floor).toBeLessThanOrEqual(MAX_FLOOR_WORK);
   }, 30_000);
-  it("past a hint's share `suggest` may offer a door onto a court that `describe` calls closed", () => {
+  it("past a hint's share `suggest` still offers no door onto a court that `describe` calls closed", () => {
     /** A house with a door onto its yard alone, whose far wall has 250 edges, and `n` rooms upstairs. */
     const src = (n: number): string => {
       const teeth = Array.from({ length: 125 }, (_, i): P[] => [
@@ -976,10 +976,11 @@ describe("the walls near a room are the ones counted for it (RM9.620)", () => {
       return out;
     };
     expect(describePlan(src(past)).levels![0]!.access.edges[0]!.closedGround).toBe("@back");
-    const all = waysIn(under);
-    expect(all.length).toBeGreaterThan(0);
-    expect(all).not.toContain(false);
-    // The lines are not read there, so one of the places offered is on the court.
-    expect(waysIn(past)).toContain(false);
+    // Past the share the lines are not read, but each place is tried in the plan before it is offered.
+    for (const n of [under, past]) {
+      const all = waysIn(n);
+      expect(all.length, `${n} rooms`).toBeGreaterThan(0);
+      expect(all, `${n} rooms`).not.toContain(false);
+    }
   }, 30_000);
 });

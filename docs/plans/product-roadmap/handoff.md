@@ -21,16 +21,16 @@
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
-| 核心 | RM9.702、RM9.703（外部用户）、[RM9.798](cards.md#rm9-798) 至 800（外部用户）、[RM9.704](cards.md#rm9-704) 至 715、767、[RM9.773](cards.md#rm9-773)、774、779、781、783、786 至 794、[RM9.806](cards.md#rm9-806) 至 809、813、819、820（796 等报告者的稿）；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/` |
-| 3D | [RM9.666](cards.md#rm9-666) 余下；[RM4.1](cards.md#rm4-1) 最后 | `packages/archlang-3d/`、`src/geometry/` |
-| 演练场、MCP 与导出 | [RM9.821](cards.md#rm9-821)；[RM9.180](cards.md#rm9-180) 余下；[RM4.2](cards.md#rm4-2) 余下 | `playground/`、`packages/mcp-worker/` |
-| 测试 | [RM9.817](cards.md#rm9-817)、[RM9.818](cards.md#rm9-818)（先取，每个会话都省时间）；[RM9.698](cards.md#rm9-698)；[RM9.599](cards.md#rm9-599)（与 2.0 一起，[RM-D453](rulings.md#rm-d453)）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
+| 核心 | 外部用户在先：[RM9.852](cards.md#rm9-852)、[RM9.854](cards.md#rm9-854)、[RM9.799](cards.md#rm9-799)、800、[RM9.856](cards.md#rm9-856)、[RM9.703](cards.md#rm9-703)；再 [RM9.704](cards.md#rm9-704) 至 707、712 至 715、773、793、807、813、820、822；然后 [RM9.827](cards.md#rm9-827) 至 866 中的 `todo`；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/` |
+| 3D | [RM9.844](cards.md#rm9-844)、[RM9.850](cards.md#rm9-850)；[RM9.666](cards.md#rm9-666) 余下；[RM4.1](cards.md#rm4-1) 最后（连 [RM9.838](cards.md#rm9-838)） | `packages/archlang-3d/`、`src/geometry/` |
+| 演练场、MCP 与导出 | [RM9.847](cards.md#rm9-847)；[RM9.180](cards.md#rm9-180) 余下；[RM4.2](cards.md#rm4-2) 余下 | `playground/`、`packages/mcp-worker/` |
+| 测试 | [RM9.698](cards.md#rm9-698)；[RM9.841](cards.md#rm9-841)、[RM9.857](cards.md#rm9-857)；[RM9.599](cards.md#rm9-599)（与 2.0 一起，[RM-D453](rulings.md#rm-d453)）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
 
 上表与复核优先项后[接手改图](v3.md#agent-continuation)，取 AF105、107、108（AF104 已合，[验收](design/agent-continuation.md)）。
 
 **量具与声明。** 之后按[向 Rattle 学](v3.md#borrow-rattle)取余下各卡。见[差距与不借的部分](design/borrow-rattle.md)。
 
-先取 TR5、AF54、RM9.412a，再按[四页交付](v3.md#four-sheets)取 AF128–AF136，构件另等 AF106。
+先取 TR5，再按[四页交付](v3.md#four-sheets)取 AF128–AF136，构件另等 AF106。
 
 [外联续排 RM9.718–721](v3.md#social)，722 停放。
 

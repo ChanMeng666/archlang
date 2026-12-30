@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `archlang suggest` checks that adding a proposed door or window compiles without errors and
+  clears the warning it addresses. Within each preference tier it puts openings that add no
+  warnings first. It avoids ambiguous wall names and duplicate IDs, and looks for walkable
+  ground outside an entrance.
+
 ## [1.85.0] - 2026-12-30
 
 ### Added

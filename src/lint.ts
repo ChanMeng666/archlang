@@ -174,9 +174,13 @@ export function lintAfterCompile(source: string, opts: LintOptions = {}): Diagno
   return lintAfterCompileWithCoverage(source, opts).diagnostics;
 }
 
-/** @internal Keep the same post-compile diagnostics and their coverage together for impact. */
-export function lintAfterCompileWithCoverage(source: string, opts: LintOptions) {
-  return lintRun(source, opts, newLintWork());
+/** @internal Impact reads coverage. Suggest reuses the resolution from the same compile. */
+export function lintAfterCompileWithCoverage(
+  source: string,
+  opts: LintOptions,
+  resolved?: ReturnType<typeof resolvePlan>,
+) {
+  return lintRun(source, opts, newLintWork(), undefined, false, resolved);
 }
 
 /** Index the resolver's capped reports by storey and plan id. A loop or component may
@@ -219,6 +223,7 @@ function lintRun(
   work: LintWork,
   additional?: Map<string, Diagnostic[]>,
   standalone = false,
+  resolved?: ReturnType<typeof resolvePlan>,
 ): { diagnostics: Diagnostic[]; coverage: LintCoverage | null; layers: Readonly<Record<string, LintLayer>> } {
   // Ruleset cascade: defaults → named profile → explicit per-call overrides.
   // A misspelt profile is refused, never run as the defaults (`E_UNKNOWN_PROFILE`).
@@ -229,7 +234,7 @@ function lintRun(
   // ruleset before the plan is resolved, so no rule ever reads one (`E_RULESET_VALUE`).
   const bad = [...unknown, ...validateRuleset(rules)];
   if (bad.length > 0) return { diagnostics: bad, coverage: null, layers: LINT_CODE_LAYERS };
-  const { ir, levels, plan, diagnostics } = resolvePlan(source, opts);
+  const { ir, levels, plan, diagnostics } = resolved ?? resolvePlan(source, opts);
   if (!ir) return { diagnostics: [], coverage: null, layers: LINT_CODE_LAYERS };
   // A compile with plugins draws with their registry; so does a drafting rule (AF27).
   const runtime = opts.plugins?.length ? { registry: createRegistry(opts.plugins) } : undefined;

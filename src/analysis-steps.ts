@@ -7,34 +7,42 @@
  * `compile()` drew (`src/pipeline.ts`; card RM9.152). {@link countAnalysisSteps} adds them up for a
  * caller that must know what a `describe()` costs, as `reroll()` charges each proof
  * (`src/reroll.ts`). The tally is dynamically scoped like a step meter, set only while
- * {@link countAnalysisSteps} runs, so nothing is counted otherwise and no output ever reads it.
+ * {@link countAnalysisSteps} or {@link countAnalysisWithin} runs.
  * Counts, never time.
  */
 
-let tally: { steps: number; limit?: number } | undefined;
+import { analysis } from "./analysis-tally.js";
 
-/** Unwinds {@link countAnalysisWithin}'s `fn` once its tally is past the limit; caught there, by
- *  identity of the tally, so no caller ever sees it. */
+/** Add a metered analysis to the current tally, if one is open. */
+export function noteAnalysisSteps(steps: number): void {
+  analysis.current?.note(steps);
+}
+
+/** Unwind only the scope that opened this tally. */
 class AnalysisLimitSignal {
   constructor(readonly tally: object) {}
 }
 
-/** Add `steps` a metered analysis spent to the running tally, if one is open. */
-export function noteAnalysisSteps(steps: number): void {
-  if (!tally) return;
-  tally.steps += steps;
-  if (tally.limit !== undefined && tally.steps > tally.limit) throw new AnalysisLimitSignal(tally);
+function start(limit?: number) {
+  const t = {
+    steps: 0,
+    note(steps: number) {
+      t.steps += steps;
+      if (limit !== undefined && t.steps > limit) throw new AnalysisLimitSignal(t);
+    },
+  };
+  analysis.current = t;
+  return t;
 }
 
 /** Run `fn`, and count the analysis steps noted while it ran (an enclosing tally counts them too). */
 export function countAnalysisSteps<T>(fn: () => T): { value: T; steps: number } {
-  const outer = tally;
-  const t = { steps: 0 };
-  tally = t;
+  const outer = analysis.current;
+  const t = start();
   try {
     return { value: fn(), steps: t.steps };
   } finally {
-    tally = outer;
+    analysis.current = outer;
     if (outer) outer.steps += t.steps;
   }
 }
@@ -44,22 +52,21 @@ export function countAnalysisSteps<T>(fn: () => T): { value: T; steps: number } 
  * `stopped` then, with the steps noted so far, that note's included. A metered analysis notes when
  * it ends, so what runs past the limit is at most the one that crossed it (a storey's, itself under
  * the evaluator's budget) and the unmetered work before it. An outer limit is not read while `fn`
- * runs: its callers, the baselines of `reroll()` and of the `while` proofs (`src/while-fix.ts`), nest none.
+ * runs. The enclosing tally receives the steps on exit, including on interruption.
  */
 export function countAnalysisWithin<T>(
   limit: number,
   fn: () => T,
 ): { value: T; steps: number; stopped: false } | { steps: number; stopped: true } {
-  const outer = tally;
-  const t = { steps: 0, limit };
-  tally = t;
+  const outer = analysis.current;
+  const t = start(limit);
   try {
     return { value: fn(), steps: t.steps, stopped: false };
   } catch (e) {
     if (e instanceof AnalysisLimitSignal && e.tally === t) return { steps: t.steps, stopped: true };
     throw e;
   } finally {
-    tally = outer;
+    analysis.current = outer;
     if (outer) outer.steps += t.steps;
   }
 }
