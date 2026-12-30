@@ -107,7 +107,7 @@ import { backedEdgeList, wallBackedEdges } from "./fixture-backing.js";
 import { rectInRoomBox } from "./analyze/room-kind-checks.js";
 import { isAgainstWall } from "./analyze/fixture-clearance.js";
 import { computeCirculation, type CirculationModel, walkedFromShafts } from "./analyze/circulation.js";
-import { type ColumnPart, columnParts, ownAllowance, walkSolids } from "./analyze/column-parts.js";
+import { type ColumnPart, columnParts, ownAllowance, type TakeSteps, walkSolids } from "./analyze/column-parts.js";
 import { intoColumn, wholeColumns } from "./analyze/column-inside.js";
 import { arrivalAccess, entranceInputs } from "./analyze/entrance.js";
 import { verticalsOf } from "./vertical.js";
@@ -125,6 +125,7 @@ import {
 } from "./geometry.js";
 import { sectorIntersectsRect } from "./geometry/swing-overlap.js";
 import { vecInCone } from "./geometry/swing-pair.js";
+import { costedOverlapIndex } from "./geometry/grid-index.js";
 import { pointInPolygon } from "./geometry/polygon.js";
 import { DEFAULT_RULESET, LINT_RULES, lint } from "./lint.js";
 import { type BuildingContext, buildLintContext, type LintContext } from "./lint/context.js";
@@ -627,23 +628,63 @@ function swingExit(s: DoorSwing, fr: BBox, ux: number, uy: number): number {
   return Math.max(extent(a), extent(b)) - trailing;
 }
 
+/** Index the leaves once per storey, in plan coordinates. Only nearby leaves
+ * need the piece's origin correction and exact sector test. The extra mm
+ * covers rounding in the two frames, as in the swing lint rule. */
+export function swingQuery(swings: DoorSwing[], take: TakeSteps): (at: BBox, view: OriginView) => DoorSwing[] | null {
+  if (!swings.length) return () => [];
+  const short = new Error("swing allowance exhausted");
+  const pay = (reads: number) => {
+    if (!take(pairReads(reads))) throw short;
+  };
+  function metered<T>(work: () => T): T | null {
+    try {
+      return work();
+    } catch (e) {
+      if (e !== short) throw e;
+      return null;
+    }
+  }
+  const clr = DEFAULT_RULESET.swingClearanceMm;
+  const near = metered(() => {
+    if (!take(swings.length)) throw short;
+    const boxes = swings.map(({ hinge: { x, y }, radius }) => {
+      const r = radius + clr + 1;
+      return { minX: x - r, minY: y - r, maxX: x + r, maxY: y + r };
+    });
+    return costedOverlapIndex(boxes, pay, { columns: true });
+  });
+  return (at: BBox, view: OriginView) =>
+    metered(() => {
+      if (!near) return null;
+      const candidates = near({ minX: at.x, minY: at.y, maxX: at.x + at.w, maxY: at.y + at.h });
+      if (!take(candidates.length)) return null;
+      const fr = view.rect(at);
+      const hit: DoorSwing[] = [];
+      for (const i of candidates) {
+        const leaf = view.swing(swings[i]!);
+        if (sectorIntersectsRect(leaf, fr, clr)) hit.push(leaf);
+      }
+      return hit;
+    });
+}
+
 /** Move clear of all obstructed leaves. Prefer a wall-free exit, then the
  * shortest shift. Only an empty set of hits means there is nothing to do. */
 function computeSwingPush(
   fr: BBox,
-  swings: DoorSwing[] | null,
+  hit: DoorSwing[] | null,
   walls: RWall[],
   grid: number,
   take: (steps: number) => boolean,
-): { dx: number; dy: number } | "ambiguous" | "unchecked" | null {
+): { dx: number; dy: number } | "ambiguous" | "unchecked" | "fine-grid" | null {
   const clr = DEFAULT_RULESET.swingClearanceMm;
-  if (!swings || !take(swings.length)) return "unchecked";
-  const hit = swings.filter((s) => sectorIntersectsRect(s, fr, clr));
+  if (!hit) return "unchecked";
   if (hit.length === 0) return null;
   // Four directions, each with one extent and at most three contact checks per hit.
   if (!take(4 * 4 * hit.length)) return "unchecked";
   // A reprint must not turn a fine grid into a different one (or no grid).
-  if (grid > 0 && printed(grid) !== grid) return "ambiguous";
+  if (grid > 0 && printed(grid) !== grid) return "fine-grid";
   const step = grid > 0 ? grid : 1;
   let best: { shift: number; clean: boolean; dx: number; dy: number } | null = null;
   let tie = false;
@@ -794,8 +835,8 @@ interface FixCtx {
   earlier: Array<{ id: string; rect: BBox }>;
   walls: RWall[];
   landings: BBox[];
-  swings: DoorSwing[] | null;
-  takeSwing: (steps: number) => boolean;
+  swingHits: () => DoorSwing[] | null;
+  takeSwing: TakeSteps;
   grid: number;
   /** The storey's stair floor ({@link onStairZones}); absent on a storey with no stair. */
   stairs?: readonly StairZone[];
@@ -878,18 +919,18 @@ function nextFix(fr: BBox, ctx: FixCtx): NextFix {
       problem: "blocks the clear approach through a door",
     };
 
-  const swing = computeSwingPush(fr, ctx.swings, ctx.walls, ctx.grid, ctx.takeSwing);
-  if (swing === "unchecked")
+  const swing = computeSwingPush(fr, ctx.swingHits(), ctx.walls, ctx.grid, ctx.takeSwing);
+  if (swing === "fine-grid")
     return {
-      ambiguous: "the door swing check reached its work limit — check the placement manually",
-      problem: "could not be checked against door swings within the work limit",
+      ambiguous: "sits in a door's swing — the grid is too fine to write back exactly. Move the piece manually.",
+      problem: "sits in a door's swing on a grid too fine to write back exactly",
     };
   if (swing === "ambiguous")
     return {
       ambiguous: "sits in a door's swing with no clear way out — move it manually",
       problem: "sits in a door's swing",
     };
-  if (swing)
+  if (swing && swing !== "unchecked")
     return { dx: swing.dx, dy: swing.dy, reason: "moved out of a door's swing", problem: "sits in a door's swing" };
 
   // Off a stair's flight or the landings it owes, as `W_FURNITURE_ON_STAIR` reads them (the
@@ -938,6 +979,12 @@ function nextFix(fr: BBox, ctx: FixCtx): NextFix {
         problem: "is not against a wall",
       };
   }
+  // An exhausted swing allowance must not prevent a stair move or wall snap.
+  if (!stairStuck && swing === "unchecked")
+    return {
+      ambiguous: "the door swing check reached its work limit — check the placement manually",
+      problem: "could not be checked against door swings within the work limit",
+    };
   return stairStuck;
 }
 
@@ -2011,7 +2058,7 @@ function noteDependentPlacements(result: RepairResult, { book, world }: RepairCo
       if (!warnings) {
         warnings = new Map();
         for (const d of findings()) {
-          if (d.file || !d.span) continue;
+          if (d.file || !d.span || d.expectation) continue;
           const at = key(d.level, d.span);
           const list = warnings.get(at);
           if (list) list.push(d);
@@ -2032,13 +2079,13 @@ function noteDependentPlacements(result: RepairResult, { book, world }: RepairCo
   }
   // Check the all-clear against lint itself. Point to the first remaining
   // fault without duplicating a potentially long list of obstructions.
-  if (!result.changed && !result.unresolved.length) {
-    const d = findings().find((d) => PLACEMENT_WARNINGS.has(d.code ?? ""));
+  if (!result.unresolved.length) {
+    const d = findings().find((d) => !d.expectation && PLACEMENT_WARNINGS.has(d.code ?? ""));
     if (d)
       result.unresolved.push({
         id: "plan",
         reason: `${d.code} remains — run \`${CLI_NAME} lint\` and adjust the plan manually`,
-        ...(!d.file && d.span ? { span: d.span } : {}),
+        ...(!result.changed && !d.file && d.span ? { span: d.span } : {}),
         ...(d.level !== undefined ? { level: d.level } : {}),
       });
   }
@@ -2712,6 +2759,7 @@ function repairStorey(
     );
   const swings: DoorSwing[] = floorDoors.flatMap((d) => doorLeaves(d));
   const takeSwing = ownAllowance();
+  const swingHits = swingQuery(swings, takeSwing);
   const roomRects = new Map<string, BBox>(
     ir.elements
       .filter((e): e is RRoom => e.kind === "room")
@@ -2977,7 +3025,7 @@ function repairStorey(
       earlier: earlierThan(ord, category, view),
       walls: view.walls(walls),
       landings: landingsFor(category, at).map(view.rect),
-      swings: takeSwing(swings.length) ? swings.map(view.swing) : null,
+      swingHits: () => swingHits(at, view),
       takeSwing,
       grid,
       stairs: own ? stairs.map((z) => ({ ...z, rect: view.rect(z.rect) })) : stairs,

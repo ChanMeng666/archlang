@@ -1019,7 +1019,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch|->",
     output:
-      "corrected source + change log on stderr. If compilation fails at the destination, exits 2 and leaves the output file untouched, or echoes the original source on stdout. While isolating a failed batch, repair can leave moves that only work together in place. A stationary piece facing a moved target is reported even when its direction still works. --json reports the original source and unresolved reasons on an unparseable input (exit 0)",
+      "corrected source + change log on stderr. If compilation fails at the destination, exits 2 and leaves the output file untouched, or echoes the original source on stdout. While isolating a failed batch, repair can leave moves that only work together in place. A stationary piece facing a moved target is reported even when its direction still works. --json reports the original source and unresolved reasons on an unparseable input (exit 0). If rewriting would turn a literal carriage return into a line break, --json returns the original source with ok: false and exits 2 (previously 0).",
     examples: [
       {
         cmd: "archlang repair plan.arch --json",

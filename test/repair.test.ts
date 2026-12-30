@@ -1,10 +1,13 @@
 /** arch repair. */
 
 import { resolvePlan } from "../src/resolve-full.js";
-import { homesOf, leftHomeOf } from "../src/repair.js";
+import { homesOf, leftHomeOf, swingQuery } from "../src/repair.js";
+import { viewFrom } from "../src/repair-origin.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
+import * as allowances from "../src/analyze/column-parts.js";
 import { describe, expect, it, vi } from "vitest";
 import * as swing from "../src/geometry/swing-overlap.js";
-import { compile, format, repair, lint } from "../src/index.js";
+import { compile, doorLeaves, format, repair, lint } from "../src/index.js";
 import type { RFurniture } from "../src/ir.js";
 import type { Diagnostic } from "../src/diagnostics.js";
 import { newRepairErrors } from "../src/repair-check.js";
@@ -105,6 +108,7 @@ describe("arch repair", () => {
       const refused = repair(fine);
       expect(refused.source).toBe(fine);
       expect(refused.unresolved[0]?.reason).toContain("swing");
+      expect(refused.unresolved[0]?.reason).toContain("grid is too fine to write back");
       expect(spy.mock.calls.length).toBeLessThan(32);
     } finally {
       spy.mockRestore();
@@ -114,6 +118,136 @@ describe("arch repair", () => {
     const scripted = repair(plan("", "1100 + 0"));
     expect(scripted.changed).toBe(false);
     expect(scripted.unresolved[0]?.reason).toContain("swing");
+  });
+
+  it("charges nearby leaves on a clear floor of 1000 doors and 2600 tables", () => {
+    const src = `plan "Large" {
+      wall exterior thickness 200 { (0,0) (4000000,0) }
+      for i in 0..1000 { door at (2000+i*4000,0) width 1000 hinge left swing in }
+      for i in 0..2600 { furniture table at (i*1000,5000) size 500x500 }
+    }`;
+    const { ir, diagnostics } = resolvePlan(src);
+    expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const leaves = ir!.elements.flatMap((e) => (e.kind === "door" ? doorLeaves(e) : []));
+    const tables = ir!.elements.filter((e) => e.kind === "furniture");
+    expect(leaves).toHaveLength(1000);
+    expect(tables).toHaveLength(2600);
+    // The old two scans charged 5,200,000 steps and reported the last 100 tables.
+    let steps = 0;
+    const hits = swingQuery(leaves, (n) => {
+      steps += n;
+      return steps <= MAX_EVAL_STEPS;
+    });
+    const view = viewFrom(undefined);
+    const results = tables.map((f) => hits({ ...f.at, ...f.size }, view)?.length);
+    expect(results.every((n) => n === 0)).toBe(true);
+    expect(steps).toBeGreaterThan(0);
+    expect(steps).toBeLessThan(100_000);
+    expect(hits({ x: 1000, y: 600, w: 500, h: 500 }, view)).toEqual([leaves[0]]);
+  });
+
+  it("still snaps a fixture after running out of swing work", () => {
+    const src = `plan "P" {
+      wall exterior thickness 200 { (0,0) (6000,0) }
+      door at (2000,0) width 1000 hinge left swing in
+      furniture wc at (4000,400) size 400x700
+    }`;
+    expect(has(src, "W_FIXTURE_FLOATING")).toBe(true);
+    const limited = vi.spyOn(allowances, "ownAllowance").mockReturnValue((n) => n === 0);
+    try {
+      const r = repair(src);
+      expect(r.changes.map((c) => c.to)).toEqual([{ x: 4000, y: 100 }]);
+      expect(has(r.source, "W_FIXTURE_FLOATING")).toBe(false);
+    } finally {
+      limited.mockRestore();
+    }
+  });
+
+  it("reports a column on the first run, unless the author expects the obstruction", () => {
+    const door = "door at (2000,0) width 1000 hinge left swing in";
+    const src = `plan "P" {
+      wall exterior thickness 200 { (0,0) (6000,0) }
+      ${door}
+      column at (1100,600) size 500x500
+      furniture sofa at (3800,50) size 1200x700
+    }`;
+    const first = repair(src);
+    expect(first.changes.map((c) => c.to)).toEqual([{ x: 3800, y: 100 }]);
+    expect(lint(first.source).map((d) => d.code)).toEqual(["W_SWING_OBSTRUCTED"]);
+    expect(first.unresolved).toHaveLength(1);
+    expect(first.unresolved[0]?.reason).toContain("W_SWING_OBSTRUCTED");
+    expect(first.unresolved[0]?.span).toBeUndefined();
+    const second = repair(first.source);
+    expect(second.changed).toBe(false);
+    expect(second.unresolved[0]?.span).toEqual(lint(first.source)[0]?.span);
+    const accepted = src.replace(door, `expect W_SWING_OBSTRUCTED reason "retained" ${door}`);
+    const result = repair(accepted);
+    expect(result.changed).toBe(true);
+    expect(lint(result.source)).toMatchObject([
+      { code: "W_SWING_OBSTRUCTED", expectation: { span: expect.anything() } },
+    ]);
+    expect(result.unresolved).toEqual([]);
+    expect(repair(result.source)).toMatchObject({ changed: false, unresolved: [] });
+  });
+
+  it("checks both leaves of a double door, a curved host and a sliding door", () => {
+    const wall = "wall exterior thickness 200 { (0,0) (6000,0) }";
+    const pair = "door double at (2500,0) width 2000 swing in";
+    const arc = "wall exterior thickness 200 { (1500,0) arc (-1500,0) radius 1500 cw }";
+    for (const [host, door, x, y, to] of [
+      [wall, pair, 1100, 600, 999],
+      [wall, pair, 3400, 600, 3501],
+      [arc, "door at (0,1500) width 1000 hinge left swing in", 400, 400, 500],
+      [wall, "door sliding at (2000,0) width 1000", 1100, 600, null],
+    ] as const) {
+      const src = `plan "P" { ${host} ${door} furniture table at (${x},${y}) size 500x500 }`;
+      expect(compile(src).errors).toEqual([]);
+      expect(has(src, "W_SWING_OBSTRUCTED")).toBe(to !== null);
+      const r = repair(src);
+      expect(r.changes.map((c) => c.to)).toEqual(to === null ? [] : [{ x: to, y }]);
+      expect(r.unresolved).toEqual([]);
+      expect(compile(r.source).errors).toEqual([]);
+      expect(lint(r.source)).toEqual([]);
+    }
+  });
+
+  it("agrees with walking each grid tick up to the first clear position", () => {
+    for (const [x, y, grid] of [
+      [1100, 600, 50],
+      [1200, 700, 25],
+      [2100, 750, 10],
+      [1900, 900, 5],
+      [1150, 900, 50],
+      [1800, 600, 1],
+    ] as const) {
+      const src = `plan "P" {
+        grid ${grid}
+        wall exterior thickness 200 { (0,0) (6000,0) }
+        door at (2000,0) width 1000 hinge left swing in
+        furniture table at (${x},${y}) size 500x500
+      }`;
+      expect(compile(src).errors).toEqual([]);
+      expect(lint(src).map((d) => d.code)).toEqual(["W_SWING_OBSTRUCTED"]);
+      const door = resolvePlan(src).ir!.elements.find((e) => e.kind === "door")!;
+      const leaf = doorLeaves(door)[0]!;
+      // No candidate closer than the winner can reach the wall in these cases.
+      const first: Array<{ x: number; y: number }> = [];
+      for (let d: number = grid; !first.length && d <= 1000; d += grid) {
+        for (const [dx, dy] of [
+          [d, 0],
+          [-d, 0],
+          [0, d],
+          [0, -d],
+        ] as const) {
+          const at = { x: x + dx, y: y + dy };
+          if (!swing.sectorIntersectsRect(leaf, { ...at, w: 500, h: 500 }, 0)) first.push(at);
+        }
+      }
+      expect(first).toHaveLength(1);
+      const r = repair(src);
+      expect(r.changes.map((c) => c.to)).toEqual(first);
+      expect(lint(r.source)).toEqual([]);
+    }
   });
 
   it("snaps a floating wall-fixture onto the nearest wall", () => {

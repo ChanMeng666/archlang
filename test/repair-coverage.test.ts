@@ -39,17 +39,16 @@ const FURNITURE_CODES = new Set([
 // TODO(EH3.4): differs from test/helpers/diag.ts in that it reads lint(), asserts the code with `!`.
 const codes = (src: string): string[] => lint(src).map((d) => d.code!);
 
-it.each([0, 1, 2, 3, 4, 5, 6, 7])("no silent placement warnings after repair (RM9.772, frame %i)", (frame) => {
-  const target = new Set([...FURNITURE_CODES, ...HARD_CODES, "W_SEAT_FACING_WALL"]);
-  const faults = (src: string) => codes(src).filter((code) => target.has(code));
-  const seen = new Set<string>();
-  let clean = 0;
-  let moved = 0;
-  const samples = fc.sample(fc.integer({ min: 1, max: 199 }), { seed: 0x41a7d35b, numRuns: 40 });
-  const transform = `rotate ${(frame % 4) * 90}${frame < 4 ? "" : " mirror x"}`;
-  // Each frame sees all five cases, including an immovable column.
-  for (let i = frame; i < samples.length; i += 8) {
-    const n = samples[i]!;
+// Each of the eight transforms sees each case once. Keep the seed and sample
+// index in the test name so even a single failing placement can be replayed.
+const placements = fc.sample(fc.integer({ min: 1, max: 199 }), { seed: 0x41a7d35b, numRuns: 40 });
+it.each(placements.map((n, i) => ({ n, i })))(
+  "repair 0x41a7d35b case $i leaves no silent warning (RM9.772)",
+  ({ n, i }) => {
+    const target = new Set([...FURNITURE_CODES, ...HARD_CODES, "W_SEAT_FACING_WALL"]);
+    const faults = (src: string) => codes(src).filter((code) => target.has(code));
+    const frame = i % 8;
+    const transform = `rotate ${(frame % 4) * 90}${frame < 4 ? "" : " mirror x"}`;
     const body = [
       `furniture table at (${1000 + n},600) size 500x500`,
       `furniture table at (3400,${n % 70}) size 500x500`,
@@ -69,28 +68,47 @@ it.each([0, 1, 2, 3, 4, 5, 6, 7])("no silent placement warnings after repair (RM
       ${i % 2 ? `level 1 { column at (0,0) size 100x100 }\nlevel 2 { ${place} }` : place}
     }`;
     expect(compile(src).errors, src).toEqual([]);
-    for (const code of faults(src)) seen.add(code);
+    const before = [
+      ["W_SWING_OBSTRUCTED"],
+      ["W_FURNITURE_WALL_COLLISION"],
+      ["W_SWING_OBSTRUCTED", "W_DOORWAY_BLOCKED"],
+      ["W_FURNITURE_OVERLAP"],
+      ["W_SWING_OBSTRUCTED"],
+    ][i % 5];
+    expect(faults(src), src).toEqual(before);
     const first = repair(src);
-    if (first.changed) moved++;
+    const column = i % 5 === 4;
+    expect(first.changed, src).toBe(!column);
+    if (i % 5 === 0) {
+      // Before placement the table must travel n + 1 mm left to clear the leaf.
+      // Mirror the displacement first, then rotate it with the component.
+      const d = frame < 4 ? -(n + 1) : n + 1;
+      const expected = [
+        [d, 0],
+        [0, d],
+        [-d, 0],
+        [0, -d],
+      ][frame % 4];
+      expect(
+        first.changes.map(({ from, to }) => [to.x - from.x, to.y - from.y]),
+        src,
+      ).toEqual([expected]);
+    }
     expect(compile(first.source).errors, src).toEqual([]);
     const second = repair(first.source);
     expect(second.changed, src).toBe(false);
     const remaining = faults(first.source);
-    if (!second.unresolved.length) {
-      clean++;
+    if (column) {
+      expect(remaining).toEqual(["W_SWING_OBSTRUCTED"]);
+      expect(first.unresolved[0]?.reason).toContain("W_SWING_OBSTRUCTED");
+      expect(second.unresolved[0]?.reason).toContain("W_SWING_OBSTRUCTED");
+    } else {
+      expect(first.unresolved, src).toEqual([]);
+      expect(second.unresolved, src).toEqual([]);
       expect(remaining, src).toEqual([]);
     }
-    if (i % 5 === 4) {
-      expect(remaining).toContain("W_SWING_OBSTRUCTED");
-      expect(second.unresolved[0]?.reason).toContain("W_SWING_OBSTRUCTED");
-    }
-  }
-  expect(seen).toEqual(
-    new Set(["W_SWING_OBSTRUCTED", "W_FURNITURE_WALL_COLLISION", "W_DOORWAY_BLOCKED", "W_FURNITURE_OVERLAP"]),
-  );
-  expect(moved).toBe(4);
-  expect(clean).toBe(4);
-});
+  },
+);
 
 /** Statement offsets repair reported on, as changes ∪ unresolved. */
 const reportedSpans = (src: string): Set<number> => {

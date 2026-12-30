@@ -247,11 +247,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The optional `<arch-plan>` credit follows the page text colour. The embed guide now
   shows inline source that stays readable without JavaScript.
 - `repair` now moves furniture out of a door's swing even without a grid,
-  with bounded work on fine grids. If an obstruction remains, a second run
-  flags it for manual review. The CLI and playground can repair local furniture
+  with bounded work on fine grids. It checks for remaining obstructions
+  on the first run. The CLI and playground can repair local furniture
   in plans with imports. Library callers can pass an optional `World` to
   `repair(source, world)`. Imported files stay untouched. The source and hash
-  in `repair --json` now match the line endings written to disk.
+  in `repair --json` now match the line endings written to disk. If rewriting
+  would turn a literal carriage return into a line break, `repair --json`
+  returns `ok: false` and exits with status 2 (previously 0).
 
 ## [1.83.0] - 2026-12-28
 
