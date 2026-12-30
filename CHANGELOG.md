@@ -308,6 +308,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The library exports `lintAfterCompile()`. Use it alongside `compile()` to get lint
   findings without repeating the compiler's off-wall warnings for doors, windows
   and cased openings.
+- Off-wall doors, windows and cased openings prefer a matching wall in a distance tie
+  when the suggestion budget allows. Otherwise the note still points to a nearest wall.
+  Horizontal and sloping walls now share a corner hint. Corner hints also recognise
+  a repeated first point and a straight turn on a wall with an arc elsewhere.
+  Suggested moves check adjoining walls even in a tie.
 
 ## [1.83.0] - 2026-12-28
 
