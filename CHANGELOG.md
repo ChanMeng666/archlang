@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The intent guide shows how the bounded search can miss a better room assignment and
   report fewer satisfied checks than version 1.82.0 for the same failing brief.
+- In the playground, the **Share** menu is now called **Share & export**. Its first
+  action, **Download PNG**, saves the current drawing without adding a credit line.
 
 ### Added
 
@@ -22,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and exit codes stay the same.
 - [Related work and open questions](https://archlang.uk/related-work) lists related work for
   ArchLang's diagnostics, edits and checks, what was read of each, and links to unresolved problems.
+- In the repository only: `scripts/slip-sweep.ts` measures where the first diagnostic points
+  after one edit to a clean example and whether the default dry run restores the original bytes.
 
 ### Fixed
 
@@ -81,10 +85,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- In the playground, put the caret on a `wall` statement to highlight its full run or on
-  `walls from rooms` to highlight the walls it produces on this storey. Click a wall to
-  find its statement in **Source**, including inside a dashed demolition outline. At a
-  crossing the first local wall on the clicked layer in drawing order wins.
+- In the playground, put the caret on a `wall` statement to highlight its share of the
+  drawing, including joined ends, mitres and remodelled door openings (#2607). A thin
+  line and dots show the written coordinates. On `walls from rooms`, the highlight
+  covers the walls it produces on this storey. Click a wall to find its statement
+  in **Source**, including inside a dashed demolition outline. At a crossing the
+  thicker wall gets the click. Clicking a room label's line or dot inside a dashed
+  outline selects the room. If the eight-second limit expires, the playground keeps
+  any wall lines and dots already received. Other shapes remain selectable.
 - The install guide links to the source for the playground and both MCP servers. It explains
   when sharing a plan sends it to a server.
 - In the repository only: the editor-host examples pair ten shortcut drafts that pass strict
@@ -246,6 +254,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Without it the plugins leave layout to the page.
 - The optional `<arch-plan>` credit follows the page text colour. The embed guide now
   shows inline source that stays readable without JavaScript.
+- On a bent or partly blocked wall, `suggest` keeps both jambs of a proposed
+  door beside the room it names. Bathroom doors now fit the shared stretch
+  with the hall or other neighbour. If one wall is blocked, suggestions can
+  use another wall along the same edge, including an unnamed shared wall.
+  Exact decimal fits count. Windows can still use a curved bay, while doors
+  need a straight stretch. Each of up to three entrance choices names the
+  room it opens into. A vertex on a straight shared side no longer hides a
+  possible door, and each reason names the wall the opening attaches to.
+- `suggest` uses bounded work for courtyard and roof checks. When the step
+  budget stops the search, the playground and CLI show a warning and keep
+  completed suggestions. CLI JSON and MCP report `incomplete: true` in that
+  case. Library callers can pass an optional third argument to
+  `suggestTopology(source, options, onIncomplete)` to receive the same notice.
+
+### Fixed
+
+- At a cased opening in a straight, axis-aligned wall, the `clearances` fact and the walk now
+  limit the width to the longest span left by columns in the opening or within 1 mm of either face.
+
+- `W_SEAT_DRAWN_TWICE` withholds a deletion that could give a later chair the id of a column
+  or of an `open` clause in `walls from rooms`.
+
+- Standalone `lint()` and `archlang lint` now report a window or cased opening with no host
+  when the compiler warns that it is off the wall. If your code joins `compile()` diagnostics
+  with `lint()`, keep only the compiler's copy for windows and cased openings as for doors.
+
+- Where the slab above a garage door's open panel leaves no clear height, `describe()` now
+  reports `headroom_omitted: "no-height"` for `lift` instead of measuring to the storey height.
+
+- Measurements of shared and unassigned floor can now shorten their probes to
+  distinguish nearby edges. When too many crossings prevent that extra scan,
+  the unassigned floor check keeps its fixed probe. Net perimeter and wall face
+  lengths still use the drawing's snap distance.
+
+### Changed
+
+- On a wall drawn by points, `retaining left|right` may precede or follow `status`.
+  `fmt` continues to put `status` first and the parser reports duplicate clauses.
+
+### Added
+
+- The library exports `lintAfterCompile()`. Use it alongside `compile()` to get lint
+  findings without repeating the compiler's off-wall warnings for doors, windows
+  and cased openings.
 
 ### Changed
 
