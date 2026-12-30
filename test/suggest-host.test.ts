@@ -336,6 +336,10 @@ it("accepts the coincident ninth wall when the tenth sorts first by id", () => {
   expect(text).toBe("door at (27000, 1500) width 900");
   const fixed = checkPaste(row, h, text, undefined, 9);
   expect(describe(fixed).doors.at(-1)!.between).toEqual(["r8", "r9"]);
+  const door = resolvePlan(fixed).ir!.elements.at(-1)!;
+  if (door.kind !== "door") throw new Error(fixed);
+  expect(door.host?.wallId).toBe("partition_9");
+  expect(h.candidates[0]!.rationale).toContain('wall "partition_9"');
 });
 
 const split = `plan "Split" {

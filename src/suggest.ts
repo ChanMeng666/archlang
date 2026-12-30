@@ -665,7 +665,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, le
           }
           if (id !== room.id) continue;
         }
-        best = { len, wallId: wall.id, pct: c.pct, insertText: c.insertText };
+        best = { len, wallId: c.host.wallId, pct: c.pct, insertText: c.insertText };
       }
     }
     return best;
@@ -690,7 +690,11 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, le
       chargeSteps(1 + occupied.length);
       const blocked = !to && kind === "door" ? [...occupied, ...closedRuns(room, e, host.wall)] : occupied;
       const candidate = onHost(room, e, host, blocked, kind, to);
-      if (candidate) return { wall: host.wall, candidate, blocked };
+      if (!candidate) continue;
+      // An unnamed coordinate can bind a coincident wall earlier in source order.
+      if (candidate.wallId === host.wall.id) return { wall: host.wall, candidate, blocked };
+      chargeSteps(walls.length);
+      return { wall: walls.find((w) => w.id === candidate.wallId)!, candidate, blocked };
     }
     return;
   };
