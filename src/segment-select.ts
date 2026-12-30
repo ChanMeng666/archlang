@@ -27,7 +27,6 @@ import type { Diagnostic, Span } from "./diagnostics.js";
 import { chargeSteps } from "./expr.js";
 import { segmentsOfWall, type WallSegment } from "./geometry.js";
 import { loopAreaFrom } from "./geometry/band.js";
-import { ringArea2 } from "./geometry/slab-area.js";
 import type { RWall } from "./ir.js";
 import type { DatumAccess } from "./opening-relation.js";
 import type { ParseCtx } from "./registry.js";
@@ -144,14 +143,23 @@ export function selectSegment(sel: SegmentSelect, wall: RWall, ref: string, ctx:
     const pts = wall.points;
     const curved = segs[0]?.arcWall;
     chargeSteps(pts.length + segs.length + 1 + (curved ? segs.length : 0));
-    const twice = curved
-      ? 2 *
+    let twice = 0;
+    if (curved) {
+      twice =
+        2 *
         loopAreaFrom(
           segs.map(({ a, b, arc }) => (arc ? { t: "arc", arc } : { t: "line", a, b })),
           pts[0]!.x,
           pts[0]!.y,
-        )
-      : ringArea2(pts);
+        );
+    } else {
+      // Keep slab clipping off the compiler's initial load path.
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i]!;
+        const q = pts[(i + 1) % pts.length]!;
+        twice += p.x * q.y - q.x * p.y;
+      }
+    }
     if (twice === 0) {
       return fail(
         ctx,
