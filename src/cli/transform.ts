@@ -437,6 +437,8 @@ interface Literal {
   end: number;
   text: string;
   v: number;
+  /** The top-level declaration this literal belongs to, independent of which names read it. */
+  topLet?: string;
   /** For a `size` of one room: the coordinate the compiler put its near edge at. */
   base?: Signed;
   /** For a `clear` size of one room: that side of the room between the wall centrelines, as the compiler made it. */
@@ -704,6 +706,7 @@ class Reader {
   /** The names of the component being read, and over them the parameters of the function being read. */
   private scope: Scope | undefined;
   private fnScope: Map<string, number> | undefined;
+  private topLet: string | undefined;
   private readonly owners: Owner[];
   private i = 0;
   private end = 0;
@@ -859,7 +862,7 @@ class Reader {
       );
     const v = this.degrees.fresh();
     this.degrees.bare.add(v);
-    this.literals.push({ lit: { token, start, end, text, v }, v });
+    this.literals.push({ lit: { token, start, end, text, v, topLet: this.topLet }, v });
     return v;
   }
 
@@ -1354,7 +1357,9 @@ class Reader {
       return;
     }
     this.expect("equals");
+    if (isLet && !this.scope) this.topLet = name.value;
     this.degrees.union(this.nameVar(name.value), this.expr(), line);
+    this.topLet = undefined;
   }
 
   private readSet(): void {
@@ -1418,7 +1423,7 @@ class Reader {
 
 function collect(
   body: readonly Statement[],
-  lets: Map<string, number>,
+  lets: Map<string, boolean>,
   functions: Map<string, readonly string[]>,
   bound: Set<string>,
   top: boolean,
@@ -1429,7 +1434,7 @@ function collect(
       if (s.value.t === "fnlit") {
         functions.set(s.name, s.value.params);
         for (const p of s.value.params) bound.add(p);
-      } else if (top) lets.set(s.name, (lets.get(s.name) ?? 0) + 1);
+      } else if (top) lets.set(s.name, false);
     } else if (s.kind === "for") bound.add(s.varName);
     for (const inner of statementBodies(s)) collect(inner, lets, functions, bound, false);
   }
@@ -1569,7 +1574,8 @@ export function scaleSource(source: string, scale: string): TransformDraft | Tra
     };
   const { tokens } = lex(source);
 
-  const topLets = new Map<string, number>();
+  // A name's degree says how it is used. Only an edit in its own declaration counts as a rewrite.
+  const topLets = new Map<string, boolean>();
   const functions = new Map<string, readonly string[]>();
   const bound = new Set<string>();
   collect(plan.body, topLets, functions, bound, true);
@@ -1591,6 +1597,7 @@ export function scaleSource(source: string, scale: string): TransformDraft | Tra
     let fixed = 0;
     let rounded = 0;
     const change = (lit: Literal, to: string): void => {
+      if (lit.topLet !== undefined && topLets.has(lit.topLet)) topLets.set(lit.topLet, true);
       const { line, col, start } = lit.token;
       changes.push({ line, col: col + lit.start - start, from: lit.text, to, start: lit.start, end: lit.end });
     };
@@ -1706,7 +1713,9 @@ export function scaleSource(source: string, scale: string): TransformDraft | Tra
     for (const name of [...topLets.keys()].sort()) {
       const v = reader.names.get(name);
       const degree = v === undefined ? undefined : reader.degrees.get(v);
-      (degree === undefined ? unread : degree === 0 ? stays : scaled).push(name);
+      if (topLets.get(name)) scaled.push(name);
+      else if (degree === undefined) unread.push(name);
+      else if (degree === 0) stays.push(name);
     }
     return {
       ok: true,
