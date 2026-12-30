@@ -14,8 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for Node with esbuild and use `toPdf`, install `pdfkit` beside the bundle: it is no longer bundled in.
 - A room gets its net area where a curved wall ends a hair short of the point at which it touches
   a straight wall's face. The face was not cut there, so the outline stayed open and `net_area_m2` was left out.
-- Screen readers can now tell drawings with different accessible ID prefixes apart on the same
-  page even when one combines several storeys. With `--accessible --annotate`, each room button
+- A screen reader could give two drawings on one page the same name when one prefix, such as
+  `L1-a`, matched the prefix for level 1 of a combined drawing with prefix `a`.
+  With `--accessible --combine-levels`, storey IDs now include the drawing prefix. The default
+  `L1-poche` becomes `L1.arch.poche`. If your styles or scripts use these IDs, look them up
+  with `getElementById` or use `CSS.escape` on the ID when building a CSS selector because
+  the dots have special meaning in CSS. With `--accessible --annotate`, each room button
   also reads the clear dimensions printed by `dims auto rooms clear`.
 
 ## [1.84.0] - 2026-12-30

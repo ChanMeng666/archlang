@@ -273,11 +273,12 @@ describe("the commands", () => {
 
   it("keeps ids and local references distinct across two inline drawings with different prefixes", () => {
     const room = 'room at (0,0) size 3000x2000 label "Hall" floor timber';
-    const draw = (idPrefix: string, combined: boolean) => {
-      const src = combined ? `plan "A" { level 1 { ${room} } }` : `plan "B" { ${room} }`;
+    const draw = (idPrefix: string, levels: number) => {
+      const storeys = Array.from({ length: levels }, (_, i) => `level ${i + 1} { ${room} }`).join("\n");
+      const src = levels ? `plan "A" { ${storeys} }` : `plan "B" { ${room} }`;
       const result = compile(src, { accessible: { idPrefix }, noCache: true });
       expect(result.errors).toEqual([]);
-      return combined ? combineLevels(result.pages!).svg : result.svg;
+      return levels ? combineLevels(result.pages!).svg : result.svg;
     };
     const check = (a: string, b: string) => {
       const ids = (svg: string) => Array.from(svg.matchAll(/ id="([^"]+)"/g), (m) => m[1]!);
@@ -291,12 +292,21 @@ describe("the commands", () => {
         for (const m of drawing.matchAll(/url\(#([^)]+)\)/g)) expect(own.has(m[1]!)).toBe(true);
       }
     };
-    check(draw("a", true), draw("L1-a", false));
+    check(draw("a", 2), draw("L1-a", 0));
     const unit = fc.constantFrom(..."ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-");
-    const prefixes = fc.sample(fc.string({ unit, minLength: 1, maxLength: 57 }), { seed: 9836, numRuns: 200 });
-    for (const [i, p] of prefixes.entries()) check(draw(`${p}_${i}`, true), draw(`L1-${p}_${i}`, false));
+    // Leave room for two copies of the prefix in a storey id before the 64-character limit.
+    const prefixes = fc.sample(fc.string({ unit, minLength: 1, maxLength: 25 }), { seed: 9836, numRuns: 200 });
+    for (const [i, p] of prefixes.entries()) {
+      const levels = 2 + (i % 2);
+      const first = draw(`${p}_${i}`, levels);
+      // Skip the grid title. Try to claim a storey's actual title id as the second grid's
+      // outer title, whatever separator the compiler uses. Let compile clean the prefix.
+      const inner = Array.from(first.matchAll(/<title id="([^"]+)-title">/g), (m) => m[1]!).slice(1);
+      expect(inner).toHaveLength(levels);
+      check(first, draw(inner[Math.floor(i / 2) % levels]!, 5 - levels));
+    }
     const end = "z".repeat(63);
-    check(draw(`${end}a`, true), draw(`${end}b`, true));
+    check(draw(`${end}a`, 2), draw(`${end}b`, 3));
   });
 
   it("a plan with no `level` blocks is drawn as without the flag", async () => {
