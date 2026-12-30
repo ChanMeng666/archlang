@@ -2625,8 +2625,9 @@ function levelNodes(
     const row = (field: string, value: Assumption["value"], rule: string): void => {
       ledger.push({ kind: o.kind, id: o.id, field: `${field}(L${lv.level})`, value, provenance: "derived", rule });
     };
-    // A window's frame has a member at its sill and one at its head: less than the two is no window.
-    const least = o.kind === "window" ? 2 * FRAME_WIDTH_MM * MM : 0;
+    // Under a slab, railHeight fits the rails to any positive clearance, just as for a written
+    // short window. Keep the two full members required by the roof cut.
+    const least = under === "roof" && o.kind === "window" ? 2 * FRAME_WIDTH_MM * MM : 0;
     if (low - sillOf(o) > least) {
       row("head_mm", low / MM, `head-at-${under}`);
       return;
