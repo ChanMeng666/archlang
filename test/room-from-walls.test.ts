@@ -324,3 +324,19 @@ it("describes the room clause on both words without changing the walls statement
   const other = plan("room at (0,0) size 3000x2000\nwalls from rooms exterior 200 partition 100");
   expect(hover(other, other.indexOf("walls"))?.contents).toContain("walls exterior");
 });
+
+for (const [cause, broken, code] of [
+  ["wall coordinate", wing.replace("(6000,0)", "(wdth,0)"), "E_UNKNOWN_REF"],
+  ["missing wall", wing.replace(shell, shell.split("\n").slice(1).join("\n")), "E_ROOM_NOT_ENCLOSED"],
+  ["room label", wing.replace(one, one + ' label "{typo}"'), "E_UNKNOWN_REF"],
+] as const) {
+  it.each([
+    "room id=b right-of west.a size 2000x2000",
+    "room id=b at (west.a.right,1000) size 2000x2000",
+    "wall partition thickness 100 { (west.a.right,0) (20000,0) }",
+  ])(`keeps only the component's ${cause} error when the parent reads %s`, (read) => {
+    const out = compile(plan(`${broken}\n${read}`));
+    expect(out.diagnostics.map((d) => d.code)).toEqual([code]);
+    expect(out.diagnostics[0]?.instance).toBe("west");
+  });
+}

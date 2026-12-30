@@ -2236,10 +2236,10 @@ function resolveBody(
     };
     let table!: DatumTable;
     try {
-      // The room pass reads no datum: the table it would read does not exist yet.
+      // Only a completed descendant's measured room can supply a room datum during placement.
       const axisScope = { axes: axes ?? [], instance: grp.frame !== undefined };
       const before = beforeRoomsReader("rooms", axisScope);
-      withDatumReader(pending?.reader(before, datumOpts(grp)) ?? before, () => {
+      withDatumReader(pending?.reader(before, freeze) ?? before, () => {
         if (roomKind >= 0) resolveKind(roomKind);
         activeEntry = undefined;
         placeRelational(
@@ -2274,9 +2274,8 @@ function resolveBody(
           }
         }
       }
-      const freeze = (rooms: RRoom[]) => {
-        const frozen = buildDatumTable(rooms, axes);
-        table = frozen;
+      function freeze(rooms: RRoom[], publish = true) {
+        const frozen = buildDatumTable(rooms, publish ? axes : undefined);
         const opts = datumOpts(grp);
         const tabled = tableReader(frozen, opts);
         // A datum of a room that read the error value (AF3) is the error value, read silently:
@@ -2297,6 +2296,9 @@ function resolveBody(
                 }
                 return tabled(name, span, onError);
               };
+        // The placement reader propagates the same room errors without publishing a partial table.
+        if (!publish) return reader;
+        table = frozen;
         // A relational opening reads the same table through the same reader (ADR 0028 §5).
         ctx.datums = {
           table: frozen,
@@ -2312,7 +2314,7 @@ function resolveBody(
           },
         };
         return reader;
-      };
+      }
       // Never expose deferred rooms to the walls. Resolve the room tail
       // under the original room reader, before publishing the second table.
       if (pending) {
