@@ -113,6 +113,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
 - In the repository only: 3D stair, import and MCP tests reuse work, and digest failures list old and new values.
 
+### Changed
+
+- Furniture clearance warnings keep fractional `within` values and suggest the distance that would
+  include the piece. `allow wall` and `allow column` are refused. For each clear zone, `describe()`
+  lists the first 50 qualifying ids in source order and counts any others in `allowed_omitted`.
+
 ## [1.84.1] - 2026-12-30
 
 **Bundling for Node with esbuild** — Install `pdfkit` beside the bundle for `toPdf` and

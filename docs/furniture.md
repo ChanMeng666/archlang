@@ -151,9 +151,11 @@ furniture wardrobe against bed.right clear front 600
 - **`allow <kind> [within <mm>]`** after a `clear` zone names a kind of piece that may stand in it, such
   as a bedside table beside a bed: `clear sides 750 allow bedside_table within 600`. Everything else is
   still an obstacle, a wardrobe behind the table included. `within`, on `clear sides` only, is measured from the piece's own back
-  edge, a bed's head, and an allowed piece must end inside it; without it the piece may stand anywhere in the zone.
+  edge, a bed's head. The part beside the bed may reach exactly that distance. If it reaches farther,
+  lint suggests a `within` value that includes it. Without `within` the piece may stand anywhere in the zone.
   Repeat `allow` for another kind. Kinds match by family, so an alias counts, but `chair` does not cover
-  `office_chair`, `outdoor_chair` or `armchair`. `describe()` lists what was let in.
+  `office_chair`, `outdoor_chair` or `armchair`. Walls, columns and door swings always count.
+  [`describe()`](analysis.md) lists up to 50 ids per zone and counts any others in `allowed_omitted`.
 
 ## The symbol catalogue
 

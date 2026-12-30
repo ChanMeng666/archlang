@@ -60,6 +60,33 @@ const copyFact = (fact: ClearFact): ClearFact => ({
   ...(fact.allowed ? { allowed: [...fact.allowed] } : {}),
 });
 
+const MAX_ALLOWED_IDS = 50;
+
+/** Compare both sides with the final depth, then report each qualifying piece once in source order. */
+function allowedIds(
+  furniture: readonly RFurniture[],
+  passed: ReadonlyMap<RFurniture, number>,
+  measured: number,
+  pairs: StoreyAllowance,
+): Pick<ClearFact, "allowed" | "allowed_omitted"> | null {
+  if (!passed.size) return {};
+  if (!pairs.take(furniture.length)) return null;
+  const allowed: string[] = [];
+  let omitted = 0;
+  for (const piece of furniture) {
+    const at = passed.get(piece);
+    if (at === undefined || at >= measured) continue;
+    if (allowed.length === MAX_ALLOWED_IDS) {
+      omitted++;
+      continue;
+    }
+    // Reserve the id and its text, including the independent copy the lowest storey can expose.
+    if (!pairs.take(2 * (1 + piece.id.length))) return null;
+    allowed.push(piece.id);
+  }
+  return { ...(allowed.length ? { allowed } : {}), ...(omitted ? { allowed_omitted: omitted } : {}) };
+}
+
 /** The declared clear zones of one piece, each with its measured free depth (ADR 0029 §4). */
 function clearFacts(
   f: RFurniture,
@@ -72,16 +99,18 @@ function clearFacts(
   for (const zone of ["front", "sides"] as const) {
     const declared = c[zone];
     if (declared === undefined) continue;
-    const depth = measureClear(f, zone, declared, world, allowance, pairs);
-    if (!depth) {
+    const passed = c[`${zone}Allow`] && new Map<RFurniture, number>();
+    const depth = measureClear(f, zone, declared, world, allowance, pairs, passed);
+    const ids = depth && passed ? allowedIds(world.furniture, passed, depth.measured, pairs) : {};
+    if (!depth || !ids) {
       out[`${zone}_omitted`] = { declared, reason: pairs.stop! };
       continue;
     }
-    const { measured, allowed, columnsOmitted } = depth;
+    const { measured, columnsOmitted } = depth;
     out[zone] = {
       declared,
       measured,
-      ...(allowed ? { allowed: allowed.map((p) => p.id) } : {}),
+      ...ids,
       ...(columnsOmitted ? { columns_omitted: columnsOmitted } : {}),
     };
   }
