@@ -8414,7 +8414,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 <a id="rm9-749"></a>
 
-### RM9.749 · 屋顶：合法坡度被拒，天窗跨在屋谷上，内墙重叠仍出吊顶 — `todo` · 未估 · 依赖无
+### RM9.749 · 屋顶：合法坡度被拒，天窗跨在屋谷上，内墙重叠仍出吊顶 — `done`（#2727） · 未估 · 依赖无
 
 复现见[找错第 21 轮](https://github.com/ChanMeng666/archlang/blob/30d8f5a68/REPORT.md)。
 
@@ -9125,11 +9125,11 @@ plan "P" {
 
 ### RM9.818 · 两张最慢的测试压到各自时限的一半以下 — `todo` · 未估 · 依赖无
 
-**现状。** `test/tools-stair-elevations.test.ts` 在云端容器里跑 13 至 15 秒，时限 15 秒，几乎每个会话的 `check:quick` 都因此多跑一轮。`test/stair-climb.test.ts`、`test/import-closure.test.ts` 偶尔也这样。
+**现状。** `test/tools-stair-elevations.test.ts` 在云端容器里跑 13 至 15 秒，时限 15 秒，几乎每个会话的 `check:quick` 都因此多跑一轮。`test/stair-climb.test.ts`、`test/import-closure.test.ts` 偶尔也这样。Windows 上 `packages/mcp/test/tools.test.ts` 里的 `ast returns the CLI's span-bearing tree` 到过 30 秒时限，main 因此红过一次（2026-12-30，重跑即绿），一起看。
 
 **要做。** 减少测试自己的重复工作（重复编译同一张图、重复起进程）。不放宽时限，不减少被检查的东西，逐条列出改前改后断言数。
 
-**验收。** 三个文件在四核容器里各自低于时限的一半，连跑五次。
+**验收。** 四个文件在四核容器里各自低于时限的一半，连跑五次。
 
 <a id="rm9-819"></a>
 

@@ -1500,8 +1500,8 @@
         "level": 1,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "b3a852a5a9cf62b13dd165bfa22f762949f0c014b0f9cb91a64fc1eceb9a3559",
-        "pixelsSha256": "1eae2010981209cd35804cb4bfb99341a5e9c81f3798640a1e1265a8055ab2fc"
+        "sha256": "894b5a04524c2472cb8cac737d19d8f83a0a87353d5aa132c756b3c1aa7a339b",
+        "pixelsSha256": "da1e07de7a8775d2b379256c1353987721e50084ccc8b538d994f1f6a00876aa"
       },
       "files": [
         {
@@ -1536,9 +1536,9 @@
         },
         {
           "path": "row-houses.plan.png",
-          "bytes": 926787,
-          "archlang": "1.79.0",
-          "archlang3d": "0.17.0"
+          "bytes": 934733,
+          "archlang": "1.83.0",
+          "archlang3d": "0.20.1"
         }
       ]
     },

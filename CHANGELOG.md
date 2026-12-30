@@ -480,8 +480,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Moving a bedroom that just meets the width limit no longer makes strict validation fail.
   Default `lint` checks garage width, clear depth and vehicle door width to 0.001 mm.
   A bay drawn 2650.6 mm wide is reported as 2650 mm wide and 50 mm short of 2700 mm.
-  `score --taste` measures door gaps before rounding, counts shared windows from each
-  room, shows their floor and recognises circles drawn with arcs. These changes and
+  `score --taste` measures door gaps before rounding, counts each shared window once
+  in compass order, shows its floor and recognises circles drawn with arcs. These changes and
   the direct overlap check for circular bathrooms can change scores. The report counts
   repeated profile warnings and distinguishes a rounded score of 1 from meeting the
   target. R9 names a room that misses its own proportion target. The Chinese profile
@@ -522,6 +522,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   compiler and analysis tools. Nested strips beyond 256 levels get a depth diagnostic.
   `sanitizeConfig` skips cyclic references with a warning. Comparisons and loop
   rewrites validate plugin input within their work budgets.
+- A roof with unequal wall thicknesses checks a sloping ceiling against each roof plane.
+  A closed wall ring now rejects a ceiling where the inner faces meet or cross.
+- A roof window covered by a joining roof or crossing a valley, ridge or dormer side now
+  reports `E_ROOF_WINDOW_FACE`. Touching the valley is allowed. If the join check cannot
+  load, the playground and embed show the drawing with a notice.
+- A fractional translation can no longer lose a polygonal gable's ridge through round-off
+  in the parallel-edge test.
+- Attic headroom uses a dormer's finished lining where it rises above the floor, even if
+  the main roof has no ceiling. Stairs and garage door lifts under that lining also report
+  finished heights. The rest of the roof still gives an upper limit.
+- A window head above a dormer's finished ceiling now triggers `W_OPENING_ABOVE_LINING`
+  even when the main roof has no ceiling.
 
 ## [1.83.0] - 2026-12-28
 

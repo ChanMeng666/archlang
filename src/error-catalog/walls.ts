@@ -115,8 +115,8 @@ export const WALLS_ENTRIES = defineEntries({
   ),
   E_ROOF_WINDOW_FACE: e(
     "A `roof_window`'s footprint does not lie in one face of its roof.",
-    "`width` runs along the plane's level line and `length` up the slope, so the window's plan footprint is `width × length · cos(pitch)` centred on `at`. It must lie inside the one declared face under `at`: a footprint that crosses a ridge or a hip into another face, or runs past the outline, has no single plane. Where a `dormer` stands the main face is gone, and the dormer's own roof takes no window yet. And a `width` or `length` that is not positive has no footprint at all.",
-    "Move the window, or make it smaller, so its footprint stays in one face between the ridge, the hips, any `dormer` and the outline; give it a positive `width` and `length`.",
+    "`width` runs along the plane's level line and `length` up the slope, so the window's plan footprint is `width × length · cos(pitch)` centred on `at`. It must fit in one exposed face under `at`. It cannot cross a ridge, hip or valley, or extend beyond the outline. Where two roofs meet, the other roof can cover the whole window or cut off part of it. Where a `dormer` stands the main face is gone, and the dormer's own roof takes no window yet. And a `width` or `length` that is not positive has no footprint at all.",
+    "Move the window, or make it smaller, so its whole footprint stays on one exposed face clear of any joining roof or `dormer`. An edge may touch a valley. Also give it a positive `width` and `length`.",
     "roof polygon (0,0) (6000,0) (6000,4000) (0,4000) ridge x pitch 35\nroof_window at (3000,1800) width 780 length 1180   # error: crosses the ridge at y = 2000",
     "roof polygon (0,0) (6000,0) (6000,4000) (0,4000) ridge x pitch 35\nroof_window at (3000,1000) width 780 length 1180   # fixed: inside the north face",
   ),

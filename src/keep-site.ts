@@ -47,6 +47,7 @@
  * storey for FAR. Union pieces use their prepaid pass above.
  */
 
+import { checkRoofWindows } from "./analyze/roof-valleys.js";
 import { wallSurvey } from "./ir/wall-survey.js";
 import { readTerrain, terrainMissesPlan } from "./terrain.js";
 import { COMPASS_DIRECTIONS, type CompassWord, type NorthDir, type Point } from "./ast.js";
@@ -543,5 +544,6 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
 export const siteKeepReader: SiteKeepReader = Object.assign(measureSiteKeeps, {
   readTerrain,
   terrainMissesPlan,
+  checkRoofWindows,
   wallSurvey,
 });

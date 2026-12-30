@@ -38,7 +38,10 @@ afterEach(() => {
   plain.on = false;
 });
 
-const mode = vi.hoisted(() => ({ old: false }));
+const mode = vi.hoisted(() => ({ old: false, declaredWindows: false }));
+afterEach(() => {
+  mode.declaredWindows = false;
+});
 /** The cut to refuse, counted from 0, how many were asked for, and the most corners of a polygon that was cut. */
 const cuts = vi.hoisted(() => ({ refuse: -1, asked: 0, corners: 0 }));
 vi.mock("../src/mesh/slab.js", async (importOriginal) => {
@@ -55,6 +58,17 @@ vi.mock("@chanmeng666/archlang", async (importOriginal) => {
   const core = await importOriginal<typeof import("@chanmeng666/archlang")>();
   return {
     ...core,
+    resolvePlan(...args: Parameters<typeof core.resolvePlan>) {
+      if (!mode.declaredWindows) return core.resolvePlan(...args);
+      // Before RM9.749 the core fitted the window to the declared face.
+      // Resolve it on the main roof alone, then give the adapter both roofs
+      // with that exact window. Leave the real join, mesh and drawings in use.
+      const house = core.resolvePlan(HOUSE);
+      const single = core.resolvePlan(args[0].replace(WING_ROOF, ""));
+      const window = single.ir?.elements.find((e) => e.kind === "roof_window");
+      if (!house.ir || !window?.footprint.length) throw new Error("expected a window on the declared main face");
+      return { ...house, ir: { ...house.ir, elements: [...house.ir.elements, window] } };
+    },
     get roofValleys() {
       return mode.old ? undefined : core.roofValleys;
     },
@@ -548,9 +562,21 @@ describe("the first review's cases", () => {
     expect(built(attic("ridge y")).scene.levels[1]!.carried!.map((c) => c.planes)).toEqual([undefined, undefined]);
   });
 
-  it("a roof window that crosses the wing's eaves line is left out and named, one clear of it stays", () => {
-    const sky = (x: number, y: number) =>
-      built(HOUSE.replace(/\}$/, `  roof_window id=sky at (${x},${y}) width 600 length 800 roof roof_1\n}`));
+  const windowAt = (x: number, y: number) =>
+    HOUSE.replace(/\}$/, `  roof_window id=sky at (${x},${y}) width 600 length 800 roof roof_1\n}`);
+
+  it("refuses a covered window at resolution and still builds a clear one", () => {
+    for (const x of [3400, 4700])
+      expect(adaptPlan(windowAt(x, 4700))).toMatchObject({
+        ok: false,
+        refusal: { code: "E3D_PLAN_ERRORS", diagnostics: [{ code: "E_ROOF_WINDOW_FACE" }] },
+      });
+    expect(built(windowAt(3000, 4700)).scene.levels[0]!.roofWindows).toHaveLength(1);
+  });
+
+  it("with a declared-face core a window across the wing is left out and named, one clear of it stays", () => {
+    mode.declaredWindows = true;
+    const sky = (x: number, y: number) => built(windowAt(x, y));
     const rows = (s: Scene3D) => s.meta.assumptions.filter((a) => a.rule === "roof-window-under-wing-omitted");
     // The line is at x 3450: 3100 to 3700 crosses it, 2700 to 3300 does not, 4400 to 5000 lies under the wing.
     for (const [x, y] of [
@@ -567,8 +593,7 @@ describe("the first review's cases", () => {
     // The one left out is counted on an elevation's sheet, the other drawn (card RM9.453); where the view draws no roof
     // window at all, both are counted alike (card RM9.451).
     const said = (x: number): boolean => {
-      const line = `  roof_window id=sky at (${x},4700) width 600 length 800 roof roof_1\n}`;
-      const d = drawView(HOUSE.replace(/\}$/, line), { kind: "elevation", side: "left" });
+      const d = drawView(windowAt(x, 4700), { kind: "elevation", side: "left" });
       return d.ok && d.notes.map((n) => n.en).includes("Not drawn: roof windows (1).");
     };
     expect([3400, 3000].map(said)).toEqual([true, false]);

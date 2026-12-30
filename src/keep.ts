@@ -749,9 +749,10 @@ export type MeasureSiteKeeps = (
   ring: readonly Point[],
 ) => (rec: KeepRecord, seq: number, text: string) => KeepResult;
 
-/** The site chunk supplies both lot and survey measurements. Its callable interface
+/** The site chunk supplies lot, survey and roof junction checks. Its callable interface
  * also lets the worker recognise the reader it loads by URL. */
 export type SiteKeepReader = MeasureSiteKeeps & {
+  checkRoofWindows: typeof import("./analyze/roof-valleys.js").checkRoofWindows;
   wallSurvey: typeof import("./ir/wall-survey.js").wallSurvey;
   readTerrain: typeof import("./terrain.js").readTerrain;
   terrainMissesPlan: typeof import("./terrain.js").terrainMissesPlan;
@@ -760,7 +761,7 @@ export type SiteKeepReader = MeasureSiteKeeps & {
 /** Why a site keep read by no reader is unknown ({@link evaluateSiteKeeps}). */
 export const SITE_KEEP_NOT_LOADED = "not-loaded";
 
-/** Whether a survey was read, a site keep was handed to {@link evaluateSiteKeeps}, or a memo answered with a result of one, since the innermost {@link memoisedBySiteKeeps} began. */
+/** Whether a survey or roof junction was read, a site keep was handed to {@link evaluateSiteKeeps}, or a memo answered with a result of one, since the innermost {@link memoisedBySiteKeeps} began. */
 let lotRead = false;
 
 /** A missing reader counts too, including a survey of wall faces. Its unchecked result must never answer for a checked one. */
@@ -772,7 +773,7 @@ export function terrainReader(reader: SiteKeepReader | undefined): SiteKeepReade
 /**
  * A memo over `cache` whose key holds the site keeps' reader only for a result that read one.
  *
- * A plan with no survey or site keep resolves and draws the same whoever reads the lot, so its result is
+ * A plan with no survey, roof window check or site keep resolves and draws the same whoever reads the lot, so its result is
  * kept under `key` alone and every entry shares the one object, reader or none. A result under
  * which terrain or a site keep was evaluated is kept under `key` and the reader's identity, so a compile
  * handed no reader ("not checked") and one handed it never answer for each other. Which it is

@@ -45,6 +45,24 @@ test.describe("embed page", () => {
     await expect(page.locator("#embedErr")).toContainText("Terrain checks did not load");
   });
 
+  test("a failed join check keeps the embedded drawing and labels roof windows as unchecked", async ({ page }) => {
+    const src = `plan "Two roofs" {
+      units mm
+      room at (0,0) size 6000x4000 label "Study"
+      roof polygon (0,0) (6000,0) (6000,4000) (0,4000) ridge x pitch 35
+      roof polygon (8000,0) (14000,0) (14000,4000) (8000,4000) ridge x pitch 35
+      roof_window at (3000,1000) width 780 length 1180
+    }`;
+    await page.route(reader, (route) => route.abort());
+    await page.goto(`/embed.html${await embedHash(src)}`);
+    await waitForPlan(page);
+    await expect(page.locator(".pz-stage svg")).toContainText("Study");
+    await expect(page.locator("#embedErr")).toBeVisible();
+    await expect(page.locator("#embedErr")).toHaveText(
+      "Roof window joins were not checked. Reload the page to try again.",
+    );
+  });
+
   test("a loaded terrain reader checks the embedded survey", async ({ page }) => {
     const loaded = page.waitForResponse(reader);
     await page.goto(`/embed.html${await embedHash(survey)}`);

@@ -94,7 +94,7 @@ it("R16 measures the jamb gap before rounding, including half ticks in a centred
   }
 });
 
-it("R12 counts each habitable outlook of a shared window and lists the window once", () => {
+it("R12 chooses one habitable facing per window in compass order regardless of room order", () => {
   const a = "room id=a at (0,0) size 3000x3000 uses living";
   const b = "room id=b at (3000,0) size 3000x3000 uses bedroom";
   for (const rooms of [
@@ -114,6 +114,9 @@ it("R12 counts each habitable outlook of a shared window and lists the window on
     expect(row.score).toBe(1);
     expect(row.evidence).toEqual([{ ids: ["outer", "shared"], fact: "habitable windows face E, W" }]);
     expect(taste(source).score).toBe(0.875);
+    const shared = criterion(source.replace("window id=outer on x at 70% width 1200", ""), "R12");
+    expect(shared.score).toBe(0.5);
+    expect(shared.evidence).toEqual([{ ids: ["shared"], fact: "habitable windows face E" }]);
     // Only the bedroom faces the partition from a habitable room now.
     expect(criterion(source.replace("uses living", "uses hall"), "R12").score).toBe(0.5);
   }

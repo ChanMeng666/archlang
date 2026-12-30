@@ -246,6 +246,8 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
         (m.omitted === "curved-room" && (scope !== "unmeasured" || isOpenAirForHeadroom(room)));
       if (needsRoof && !m.carried && !m.notCarried && !m.possibleRoof && !reaches(room)) return;
       const outlined = m.omitted === "roof-outline";
+      const bare = unlined ? m.under!.find((c) => c.unlined) : undefined;
+      const dormers = bare?.dormerLining;
       const related = (m.outlines ?? (m.notCarried ? [{ roof: m.notCarried }] : [])).flatMap(({ roof }) =>
         roof.span
           ? [
@@ -261,7 +263,9 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
         severity: "warning",
         message: `The headroom is not drawn in ${nameOf(room)}: ${
           unlined
-            ? WHY_UNLINED
+            ? dormers
+              ? "some heights come from the outer roof and are upper limits, so only the floor line can be drawn"
+              : WHY_UNLINED
             : outlined
               ? whyOutlined(m, i, (s) => storeys[s]!.level)
               : m.carried && m.omitted === "overlapping-ceilings"
@@ -271,8 +275,12 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
         code: "W_HEADROOM_NOT_DRAWN",
         hints: unlined
           ? [
-              `The room is \`${m.id}\`; \`describe --facts headroom\` reports its bands under the roof's outer surface, with \`unlined: true\`.`,
-              liningHint(m.under!.find((c) => c.unlined)!.roof),
+              dormers
+                ? `For room \`${m.id}\`, a dormer's own lining counts where it rises above this floor. Elsewhere the roof gives an upper limit.`
+                : `The room is \`${m.id}\`; \`describe --facts headroom\` reports its bands under the roof's outer surface, with \`unlined: true\`.`,
+              dormers
+                ? "Give the main roof a `ceiling <mm>` before `dormer` where the finished lining is known."
+                : liningHint(bare!.roof),
             ]
           : [
               `The room is \`${m.id}\`; \`describe --facts headroom\` reports it with \`omitted: "${m.omitted}"\`.`,

@@ -1927,14 +1927,18 @@ high the roof stands above the room.
   Their silence gives no assurance of headroom.
 - **Wall dormers.** A roof with a [dormer](language-reference.md#roof--the-eaves-projection-line-v129) is
   carried as though it had none while the dormer's surface stays at or below this floor. Where it rises
-  through it, the floor between the dormer's sides is read under the dormer's roof and the rest under the
-  main one. Along a side past the main roof's line, a line at 0.00 m parts the dormer's floor from the floor
+  through it, a dormer's own `ceiling` above the floor gives the finished height between its sides,
+  up to where it meets the main surface. This holds even when the main roof has no `ceiling`.
+  Outside that lining, the bare roof gives an upper limit. A room or stair wholly under the dormer
+  lining gets finished heights. One extending under the bare roof keeps the `unlined` flag.
+  A garage door lift reads the surfaces over its panel.
+  Along a side past the main roof's line, a line at 0.00 m parts the dormer's floor from the floor
   with no headroom. Where the main lining is read and the dormer declares no `ceiling`, the floor under the
   dormer is `uncovered_m2`: its height is not known, so the 0.00 m line has no stretch there and
   `W_ROOM_PAST_ROOF` offers no fix that would take it away.
 - **Which surface.** The declared lining, where it rises above the upper floor. Otherwise the roof's
-  outer planes, and the room is `unlined`: nobody has said how thick the roof is, so the bands and the
-  1.00 m and 2.00 m lines are upper limits. When the lining does run on past the floor, end the lower
+  outer planes. Where the room uses any of those planes it is `unlined`, since the roof thickness
+  is unknown there. Its bands and the 1.00 m and 2.00 m lines are upper limits. When the lining does run on past the floor, end the lower
   storey's flat ceiling with `clear <mm>` on its `level` instead of the roof's `flat <mm>`.
 - **Which rooms.** The search is per room: its own storey first, then each storey below, and the first
   with a roof over the room settles it. A roof marked `status demolish` does not count. An `overhang` counts by its wall ring, not by its eaves, and a
@@ -3427,7 +3431,7 @@ ramp anchor.
 | R7 daylight ratio | light | glazing (width × (head − sill); a roof window's width × length) over net floor area, per habitable room, a glazed door to the outside and a roof window over the room included; target 8 % (`generic`, `uk-` and `us-residential-advisory`), 1/7 (`cn-residential-advisory`) | 0 → the target | IRC R303.1 [S]; [GB 50096-2011 §7.1.5][gb50096-daylight] [V] for `cn` |
 | R9 proportion | geometry | per habitable, bath or WC room, long ÷ short side of the minimum-area rectangle enclosing its floor (from the shape, never the bounding box; a circle reads 1) | habitable 3 → 2, bath or WC 3.5 → 2.5 | Palladio, *I Quattro Libri* I.xxi (preferred room shapes, the longest 2:1), as read in Mitrović, "Andrea Palladio's Villa Cornaro in Piombino Dese", *Nexus Network Journal* 6(2), 2004 [S]; ResPlan aspect p95 [prior] |
 | R11 kitchen–dining link | zoning | the share of kitchens with a living or dining use, or a door or opening to such a room (homes only) | 0 → 1 | Alexander 139 [V]; ResPlan 99 % [prior] |
-| R12 dwelling aspect | light | the number of compass sides seen through habitable windows and glazed doors to the outside (a shared window counts from each habitable room it serves, a roof window faces none): none 0, one 0.5 (0 if it is the pole side of a `site`), two or more 1 (homes only) | — | London Plan D6, LPG C4.1 [S] |
+| R12 dwelling aspect | light | the number of compass sides seen through habitable windows and glazed doors to the outside (a shared window counts once, taking the first facing in N, E, S, W order among the habitable rooms it serves, a roof window faces none): none 0, one 0.5 (0 if it is the pole side of a `site`), two or more 1 (homes only) | — | London Plan D6, LPG C4.1 [S] |
 | R14 common area at the heart | circulation | the best rank, by total depth on the access graph, of a living or dining room | rank n → ⌈n/3⌉ | Alexander 129; Hanson 1998 |
 | R15 night-zone contiguity | zoning | the share of bedroom pairs (joined without going outside) that open onto a common hall or corridor | 0 → 1 | 动静分区; Alexander 136 [V] |
 | R16 corner doors | circulation | per door into a room under 15 m² (not a hall), whether the nearer jamb is within max(wall thickness, 600 mm) of the room's corner; rectilinear rooms only | 0 → 1 | Alexander 196 [V]; ResPlan jamb-to-corner p50 [prior] |

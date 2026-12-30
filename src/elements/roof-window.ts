@@ -13,7 +13,7 @@
  * `width` runs along the plane's level line and `length` up the slope, as true length in the plane
  * (a maker's 780 × 1180 is `width 780 length 1180`), so the plan footprint is the rectangle
  * `width × length · cos(pitch)` centred on `at`. A footprint not inside that one face (it crosses
- * a ridge or a hip, or leaves the outline), or a `width` or `length` that is not positive, is
+ * a ridge, hip or joined valley, or leaves the outline), or a `width` or `length` that is not positive, is
  * `E_ROOF_WINDOW_FACE`, and so is one where a wall dormer (`RRoof.dormers`) has taken the face away: a dormer's own
  * roof takes no window yet.
  *
@@ -31,7 +31,8 @@
  * plan, so it stays as written.
  *
  * Step meter (`chargeSteps`): one step per window, plus {@link PASSES} reads of every roof outline and
- * face of the storey at `RING_READS_PER_STEP`, charged before the search.
+ * face of the storey at `RING_READS_PER_STEP`, charged before the search. After placement the storey checks
+ * the remaining exposed faces once under the same meter (checkRoofWindows in roof-valleys.ts).
  */
 
 import type { Point, RoofWindowNode } from "../ast.js";
@@ -48,7 +49,7 @@ import { dashedPattern } from "./glyph-lib.js";
 import { KEYWORDS, STATEMENT_STARTS } from "../grammar/tokens.js";
 import { planeOf, zAt } from "../geometry/roof-plane.js";
 import { isClause } from "../clause-order.js";
-import { ROOF_LAYER } from "./roof.js";
+import { faceOrder, ROOF_LAYER } from "./roof.js";
 import { parseWallStatus } from "./wall.js";
 
 /** How often a window reads a ring at most: its host and face found, the plane's two passes, the fit. */
@@ -76,7 +77,7 @@ const facesOf = (r: RRoof): RRoofSurface[] => (r.surfaces ?? []).filter((s) => s
  * edge enters the open footprint. The footprint is then all on one side of the ring, the centre's, on a
  * face that is not convex too (a notch as wide as the window has edges across it).
  */
-function insideFace(ring: readonly Point[], c: Point, u: Point, v: Point, hu: number, hv: number): boolean {
+export function insideFace(ring: readonly Point[], c: Point, u: Point, v: Point, hu: number, hv: number): boolean {
   const eps = 1e-6;
   const local = (p: Point) => [(p.x - c.x) * u.x + (p.y - c.y) * u.y, (p.x - c.x) * v.x + (p.y - c.y) * v.y];
   return !ring.some((p, i) => {
@@ -104,16 +105,7 @@ function insideFace(ring: readonly Point[], c: Point, u: Point, v: Point, hu: nu
 
 /** A footprint's corners in one order: clockwise on the page (y down), its least-y, then least-x, corner first. */
 function footprintOrder(pts: readonly Point[]): Point[] {
-  let ring = [...pts];
-  let a2 = 0;
-  for (let i = 0; i < ring.length; i++) {
-    const p = ring[i]!;
-    const q = ring[(i + 1) % ring.length]!;
-    a2 += p.x * q.y - q.x * p.y;
-  }
-  if (a2 < 0) ring = ring.reverse();
-  const first = ring.reduce((b, p, i) => (p.y < ring[b]!.y || (p.y === ring[b]!.y && p.x < ring[b]!.x) ? i : b), 0);
-  return [...ring.slice(first), ...ring.slice(0, first)];
+  return faceOrder(pts).map((i) => pts[i]!);
 }
 
 /** The window's host, footprint, sill and head; `resolve` adds the `status`. */
@@ -250,7 +242,7 @@ function resolveRoofWindow(n: RoofWindowNode, ctx: ResolveCtx): RRoofWindow {
       ctx.diag({ ...heightRangeDiagnostic(`Roof window "${id}"`, w, h), ...(n.span ? { span: n.span } : {}) });
       return refused;
     }
-  return { kind: "roof_window", id, at, width, length, roof: host.id, footprint, sill, head, span: n.span };
+  return { ...refused, roof: host.id, footprint, sill, head };
 }
 
 export const roofWindow: ElementDef = {

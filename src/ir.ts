@@ -128,6 +128,7 @@ import type { KeepNode } from "./ast.js";
 import { keepFormText } from "./statement-print-placed.js";
 import type {
   RInstance,
+  RRoofWindow,
   RWall,
   RRoom,
   ROutdoor,
@@ -159,6 +160,7 @@ import {
   lotLineOffIr,
   openingTagsOfIr,
   expectedWarnings,
+  uncheckedRoofWindows,
   zoneFillHints,
   furnitureNames,
   prefixedElements,
@@ -2471,6 +2473,9 @@ function resolveBody(
   //    elements a statement derives (`ElementDef.yieldsElements`) follow it.
   const poisoned = new Set<ResolvedElement>();
   let expected: ExpectedWarning[] | undefined;
+  let oldWindow: RRoofWindow | undefined, standingWindow: RRoofWindow | undefined;
+  let oldRoofs = 0,
+    standingRoofs = 0;
   const bind = doorRuns(walls);
   const resolvedElements = entries
     .filter((e) => !dropped.has(e))
@@ -2482,6 +2487,14 @@ function resolveBody(
         expected ??= [];
         expected.push({ element: el, prefix: e.node.expectation });
         prefixedElements.add(el);
+      }
+      if (el.kind === "roof_window" && el.roof) {
+        if (el.status === "demolish") oldWindow ??= el;
+        else standingWindow ??= el;
+      }
+      if (el.kind === "roof" && el.surfaces) {
+        if (el.status !== "new") oldRoofs++;
+        if (el.status !== "demolish") standingRoofs++;
       }
       const kids = def?.yieldsElements?.(el) ?? [];
       if (plugins && !plugins.children(def, el, e, kids, poisoned)) return [];
@@ -2671,6 +2684,21 @@ function resolveBody(
   //     two sets: neither is part of the other's solid. The standing ones come first, since a demolished end
   //     may meet one as it is drawn. A crossing of the step budget names a wall.
   const siteBeforeCorners = currentStepSite();
+  // Only now do we know which roofs meet, including across placed groups. The paper probe
+  // measures extents only. Mark even an unavailable geometry reader in both memo keys.
+  let uncheckedWindows = false;
+  const windowInRoof = (oldRoofs > 1 && oldWindow) || (standingRoofs > 1 && standingWindow);
+  if (windowInRoof && !extras.probe) {
+    elementSite(windowInRoof);
+    const reader = terrainReader(extras.siteReader);
+    if (!reader) uncheckedWindows = true;
+    else
+      reader.checkRoofWindows(elements, walls, (w, message) => {
+        activeEntry = entryOf.get(w);
+        pushDiag({ severity: "error", code: "E_ROOF_WINDOW_FACE", message, span: w.span });
+        activeEntry = undefined;
+      });
+  }
   for (const demolished of [false, true]) {
     const set = walls.filter((w) => (w.status === "demolish") === demolished);
     if (set.length > 0) elementSite(set[0]!);
@@ -2944,6 +2972,7 @@ function resolveBody(
   if (paper && "stampAreas" in paper && paper.stampAreas) stampAreasOf.set(ir, paper.stampAreas);
   if (paper?.openingTags) openingTagsOfIr.set(ir, paper.openingTags);
   datumTablesOfIr.set(ir, datumTables);
+  if (uncheckedWindows) uncheckedRoofWindows.add(ir);
   if (zoneFrame.hints.size) zoneFillHints.set(ir, zoneFrame.hints);
   if (expected) expectedWarnings.set(ir, expected);
   if (rootNames) furnitureNames.set(ir, rootNames);

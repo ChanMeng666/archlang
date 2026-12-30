@@ -105,6 +105,7 @@ import { hasClosingSegment, wallHasArc } from "../geometry.js";
 import {
   clipHalfPlane,
   cross3,
+  VERTEX_EPS,
   effectiveVertices,
   polygonSelfIntersects,
   polygonSignedArea2,
@@ -113,7 +114,15 @@ import { atDblDig, fmtMessage, MODEL_RANGE_MM } from "../num-format.js";
 import { dashedPattern } from "./glyph-lib.js";
 import { ROOF_CLAUSE_WORDS, ROOF_EDGE_WORDS, type RoofEdgeWord } from "../grammar/tokens.js";
 import { resolveDormers, transformDormer } from "./roof-dormers.js";
-import { canonicalHips, deriveEdgeFaces, ringTurns, wallCorners, type EdgeFace, type WallRuns } from "./roof-edges.js";
+import {
+  canonicalHips,
+  deriveEdgeFaces,
+  faceOrder,
+  ringTurns,
+  wallCorners,
+  type EdgeFace,
+  type WallRuns,
+} from "./roof-edges.js";
 import { parseWallStatus } from "./wall.js";
 import { maxOf, minOf, pushAll } from "../many.js";
 
@@ -497,7 +506,8 @@ function planesOf(
     fl?: number,
   ) => {
     // Along the height axis: the patch `p0..p1` and the faces `f0..f1`; across it: `b0..b1`, `g0..g1`.
-    const [i, j] = ay ? [1, 0] : [0, 1];
+    const i = ay ? 1 : 0,
+      j = 1 - i;
     const [p0, p1, f0, f1, b0, b1, g0, g1] = [P[i]!, P[i + 2]!, B[i]!, B[i + 2]!, P[j]!, P[j + 2]!, B[j]!, B[j + 2]!];
     const m = ridgeAt(f0, f1, zs, ks);
     // Two unlike halves share one height where they meet, not each its own rounding of it.
@@ -617,7 +627,7 @@ function planesOf(
               ? low
               : high;
     const I = "thickness" in support ? inset(t) : face.map((x, i) => x + (i < 2 ? 2 : -2) * halves[i]!);
-    if (!faces && "segments" in support && (I[0]! >= I[2]! || I[1]! >= I[3]!))
+    if (!faces && (I[0]! >= I[2]! || I[1]! >= I[3]!))
       return diag("E_ROOF_CEILING", "has no room between the inner wall faces", sl.ceilingSpan);
     let inside: EdgeFace[] | undefined;
     if (faces) {
@@ -640,6 +650,8 @@ function planesOf(
     const run = inside ? maxOf(inside.flatMap((f) => f.d)) : (gable ? 0.5 : 1) * (ay ? I[3]! - I[1]! : I[2]! - I[0]!);
     // The lining's rise over run: its own `slope` (C7, exact as written), else the roof's.
     const k = lin ?? s;
+    const aboveRoof = () =>
+      diag("E_ROOF_CEILING", "has a `slope` that lifts the lining above the roof plane", sl.slopeSpan);
     if (lin !== undefined && !(lin > 0 && Number.isFinite(lin)))
       return diag(
         "E_ROOF_CEILING",
@@ -681,12 +693,26 @@ function planesOf(
           "has a `slope` that reaches the `flat` collar less than 1 mm from the wall's inner face",
           sl.slopeSpan,
         );
-      if (top > eaves + s * (t + d))
-        return diag("E_ROOF_CEILING", "has a `slope` that lifts the lining above the roof plane", sl.slopeSpan);
+      if (!inside && top > eaves + s * (t + d)) return aboveRoof();
     }
     if (inside) {
       const lining = liningPatches(inside, h0, k, flat);
       if (!lining) return diag("E_ROOF_EDGES", "has a degenerate lining face", n.edges!.span);
+      // Each exterior plane and each lining patch (including the collar) is affine.
+      // The roof is their lower envelope, so compare every patch vertex to every
+      // support line. The longest run need not belong to the thinnest wall.
+      if (k > s) {
+        for (const patch of lining) {
+          chargeSteps(patch.ring.length * faces!.length);
+          for (const {
+            line: [a, b],
+          } of faces!) {
+            const length = Math.hypot(b.x - a.x, b.y - a.y);
+            if (patch.ring.some((p, i) => patch.z[i]! > eaves + s * (Math.abs(cross3(a, b, p)) / length) + VERTEX_EPS))
+              return aboveRoof();
+          }
+        }
+      }
       pushAll(out, lining);
     } else sheet("ceiling", I, I, [h0, h0], [k, k], IN, flat);
   }
@@ -1432,13 +1458,4 @@ export const roof: ElementDef = {
   },
 };
 
-/** The indices of `ring` clockwise on the page (positive shoelace, y down), its least-y, then least-x, vertex first. */
-export function faceOrder(ring: readonly Point[]): number[] {
-  const idx = ring.map((_, i) => i);
-  if (polygonSignedArea2(ring) < 0) idx.reverse();
-  const first = idx.reduce((b, i, k) => {
-    const [p, q] = [ring[i]!, ring[idx[b]!]!];
-    return p.y < q.y || (p.y === q.y && p.x < q.x) ? k : b;
-  }, 0);
-  return [...idx.slice(first), ...idx.slice(0, first)];
-}
+export { faceOrder };
