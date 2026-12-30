@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for Node with esbuild and use `toPdf`, install `pdfkit` beside the bundle: it is no longer bundled in.
 - A room gets its net area where a curved wall ends a hair short of the point at which it touches
   a straight wall's face. The face was not cut there, so the outline stayed open and `net_area_m2` was left out.
+- In plans with imports, `preview --review` now groups warning numbers by the order each file first
+  contributes an element to the floor. Adding blank lines in one file no longer moves its warnings
+  past those of another file.
 
 ## [1.84.0] - 2026-12-30
 

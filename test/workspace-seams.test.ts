@@ -41,6 +41,8 @@ import {
 } from "../packages/archlang-3d/src/world.js";
 import { makeNodeWorld as coreWorld } from "../src/cli/io.js";
 import { MODULE_CAP_BYTES } from "../src/input-limit.js";
+import { reviewSheetAndWarnings } from "../src/cli/review.js";
+import * as core from "../src/index.js";
 import type { World } from "../src/index.js";
 import { ALLOW, seamTable } from "./workspace-seams.allow.js";
 
@@ -494,4 +496,37 @@ describe("every makeNodeWorld is rooted, and the two agree", () => {
       rmSync(tmp, { recursive: true, force: true });
     }
   });
+});
+
+it("numbers review marks by first expansion of each file, then by source within it", () => {
+  const room = "room id=r at (0,0) size 1000x1000 uses bedroom";
+  const plan = (body: string) => `plan "P" {\n${body}\n}`;
+  const calls = "place z() as left at (0,0)\nplace a() as right at (0,0)";
+  const main = plan(`import "a.arch" as a\nimport "z.arch" as z\n${calls}`);
+  // The first warning raised is the overlap in a.arch, but z.arch was placed first.
+  for (const prefix of ["", "# padding\n"]) {
+    const world = core.makeVirtualWorld({ "a.arch": plan(room), "z.arch": plan(prefix + room) });
+    const result = reviewSheetAndWarnings(main, { world });
+    if ("kind" in result) throw new Error(result.kind);
+    const { marks } = result.sheet;
+    expect(marks.map((m) => [m.n, m.file, m.code])).toEqual([
+      [1, "z.arch", "W_BEDROOM_NO_WINDOW"],
+      [2, "z.arch", "W_ROOM_DISCONNECTED"],
+      [3, "z.arch", "W_ROOM_TOO_SMALL"],
+      [4, "a.arch", "W_BEDROOM_NO_WINDOW"],
+      [5, "a.arch", "W_ROOM_DISCONNECTED"],
+      [6, "a.arch", "W_ROOM_OVERLAP"],
+      [7, "a.arch", "W_ROOM_TOO_SMALL"],
+      [8, undefined, "W_NO_ENTRANCE"],
+    ]);
+    expect(marks[0]!.span).toEqual([11 + prefix.length, 11 + prefix.length + room.length]);
+    expect(marks[3]!.span).toEqual([11, 11 + room.length]);
+    expect(marks[5]!.ringed.map((r) => r.id)).toEqual(["right.r", "left.r"]);
+    expect(result.warnings.map((d) => [d.file, d.code])).toEqual(marks.map((m) => [m.file, m.code]));
+  }
+  const inline = plan(`component a() { ${room} }\ncomponent z() { ${room} }\n${calls}`);
+  const result = reviewSheetAndWarnings(inline);
+  if ("kind" in result) throw new Error(result.kind);
+  const disconnected = result.sheet.marks.filter((m) => m.code === "W_ROOM_DISCONNECTED");
+  expect(disconnected.map((m) => m.ringed[0]?.id)).toEqual(["right.r", "left.r"]);
 });

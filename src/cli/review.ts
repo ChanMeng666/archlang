@@ -427,17 +427,30 @@ export function reviewSheetAndWarnings(
   const resolved = resolvePlan(source, world ? { world } : {});
   const ir = pageIndex >= 0 ? resolved.levels[pageIndex]!.ir : resolved.ir!;
   const elements = ir.elements;
-  const rooms = elements.filter((e): e is RRoom => e.kind === "room");
+  // As for dimension bands, rank files by first expansion. Comparing placements across
+  // files but offsets within them can cycle when a component is placed more than once.
+  const files = new Map<string | undefined, number>();
+  const fileRank = (file: string | undefined) => {
+    const rank = files.get(file) ?? files.size;
+    files.set(file, rank);
+    return rank;
+  };
+  const rooms: RRoom[] = [];
+  for (const e of elements) {
+    fileRank(e._file);
+    if (e.kind === "room") rooms.push(e);
+  }
 
-  // The warnings: compile's and the default ruleset's, this storey's, ONE MARK EACH, in
-  // source order of the span (none last), then code, then the order they were raised in.
+  // One mark per warning. Files with no element on this storey follow in first warning
+  // order. Keep written order within each file, then code and emission order. Spanless marks go last.
   const onStorey = (d: Diagnostic): boolean => level === undefined || d.level === undefined || d.level === level;
   const raw: Array<{ d: Diagnostic; channel: ReviewMark["channel"] }> = [];
   for (const d of plain.diagnostics) if (d.severity === "warning" && onStorey(d)) raw.push({ d, channel: "compile" });
   for (const d of lintAfterCompile(source, { world, includeExpectationReason: true }))
     if (d.severity === "warning" && onStorey(d)) raw.push({ d, channel: "lint" });
-  const order = raw.map((x, i) => ({ ...x, i }));
+  const order = raw.map((x, i) => ({ ...x, i, rank: x.d.span ? fileRank(x.d.file) : Number.MAX_SAFE_INTEGER }));
   order.sort((a, b) => {
+    if (a.rank !== b.rank) return a.rank - b.rank;
     const sa = a.d.span?.start ?? Number.MAX_SAFE_INTEGER;
     const sb = b.d.span?.start ?? Number.MAX_SAFE_INTEGER;
     if (sa !== sb) return sa - sb;
