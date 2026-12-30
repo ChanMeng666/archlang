@@ -5,7 +5,7 @@
  * `CompressionStream` output is the browser's own, and `test/share-codec.test.ts` pins it to the scheme.
  */
 import { isShareId, PLAYGROUND_EDIT_FLAG, toBase64Url } from "archlang/share";
-import { VIEW3D_FLAG } from "./share.js";
+import { LINK_INFLATE_CAP_BYTES, VIEW3D_FLAG } from "./share.js";
 
 /** bytes → base64url (UTF-8-safe; no `escape`/`unescape`), the core's encoder under this module's name. */
 export const bytesToB64url: (bytes: Uint8Array) => string = toBase64Url;
@@ -15,6 +15,15 @@ async function pipeStream(stream: CompressionStream, bytes: Uint8Array): Promise
   w.write(bytes as BufferSource);
   w.close();
   return new Uint8Array(await new Response(stream.readable).arrayBuffer());
+}
+
+/** A full link must fit the reader before compression. Each UTF-16 unit costs 1–3 UTF-8 bytes,
+ *  so only sources near the limit need a byte count before encoding. */
+export function fitsFullLink(src: string): boolean {
+  return (
+    src.length <= LINK_INFLATE_CAP_BYTES &&
+    (src.length * 3 <= LINK_INFLATE_CAP_BYTES || new TextEncoder().encode(src).byteLength <= LINK_INFLATE_CAP_BYTES)
+  );
 }
 
 /** Encode `src` to a hash fragment (`#z=…`, or `#src=…` on ancient browsers). */

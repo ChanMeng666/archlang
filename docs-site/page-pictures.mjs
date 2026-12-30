@@ -648,6 +648,17 @@ export const PAGE_PICTURES = [
     },
   },
   {
+    page: "docs-site/guide.md",
+    key: "wall-ends",
+    component: true,
+    alt: [
+      'A horizontal line labelled "Written ends" links blue ticks at the written top ends of two vertical walls. The left wall stops at its tick. The right wall extends half its thickness above its tick to meet a horizontal wall.',
+    ],
+    caption:
+      'The blue ticks on the horizontal line labelled "Written ends" mark the top point you wrote for each vertical wall. The left end is free. The right end is joined.',
+    show: { example: "docs/lessons/pages/wall-ends.arch", texts: ["Written ends"] },
+  },
+  {
     page: "docs/import.md",
     key: "two-rooms",
     at: "Two ways into ArchLang from outside it",
@@ -752,6 +763,16 @@ export const PAGE_PICTURES = [
     alt: ["The floor plan of a kitchen open to a dining room, with a table, a cooker and a sink."],
     caption: "What ArchLang draws: the kitchen and dining room from the example below.",
     show: { strip: [{ after: "## The same plan, in each" }] },
+  },
+  {
+    page: "docs/related-work.md",
+    key: "mirror",
+    at: "| Part and source |",
+    first: true,
+    fit: 260,
+    alt: ["Four homes in a row. Each pair has its bathrooms side by side along the shared wall."],
+    caption: "One component, four homes. Mirroring the second and fourth brings each pair of bathrooms together.",
+    show: { strip: [{ plan: "examples/terrace-row.arch" }] },
   },
   {
     page: "docs/whats-new.md",

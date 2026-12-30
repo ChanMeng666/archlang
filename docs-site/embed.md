@@ -70,24 +70,25 @@ build when that matters: it needs nothing but `archlang.uk`.
 | `src` | The URL of a `.arch` file, fetched with `fetch`. A file on another origin needs CORS; this site sends `Access-Control-Allow-Origin: *`. |
 | `level` | The storey to draw, by its `level` number. Without it, a multi-storey plan draws its lowest storey. |
 | `theme` | A built-in theme by name, such as `blueprint`. It overrides the plan's own `theme`. |
-| `credit` | Off unless present. Adds one small "Drawn with ArchLang" link under the drawing, styleable as `arch-plan::part(credit)`. Without it the element draws nothing but the plan. |
+| `credit` | Off unless present. Adds one small "Drawn with ArchLang" link under the drawing, in the inherited text colour. Style it with `arch-plan::part(credit)`. Without it the element draws nothing but the plan. |
 
-Without `src`, the element's text is the plan. Put the text inside a `text/plain` script element,
-as below, to keep `<` and `&` literal:
+Without `src`, the element reads its text as the plan. For a readable fallback when
+JavaScript is off or the element module fails to load, put the source in a `<pre>`.
+Write `&` as `&amp;` and `<` as `&lt;` in the HTML. The browser decodes them before
+the element reads the plan.
 
 ```html
-<arch-plan level="2">
-  <script type="text/plain">
-plan "Two storeys" {
-  # …
-}
-  </script>
-</arch-plan>
+<arch-plan><pre>plan "A &amp; &lt;B>" {
+  room id=r at (0,0) size 3000x2000
+}</pre></arch-plan>
 ```
 
-Until the module has loaded, the browser shows inline source as plain text. To hide it until
-then, add this to the page's CSS. The animation shows the text again after three seconds, so a
-script that never loads (a 404, a blocked origin) leaves the source readable rather than a blank:
+A child script with `type="text/plain"` also works as input and keeps `<` and `&` literal.
+The browser hides its contents, so it provides no visible fallback. An empty element
+with only a `src` attribute also stays blank without the module.
+
+To hide the `<pre>` while the module loads, add this CSS. If the element is still
+undefined after three seconds, the animation reveals the source again.
 
 ```css
 arch-plan:not(:defined) { visibility: hidden; animation: arch-plan-reveal 0s 3s forwards; }
@@ -138,6 +139,25 @@ export default defineConfig({
   },
 });
 ```
+
+The default HTML leaves layout to your theme. On a page without layout rules
+for drawings, use the optional `responsive.css` stylesheet to fit wide drawings
+and wrap error messages and fallback source. It is available in any release of
+the plugin after 0.3.0.
+
+For VitePress with the default theme, create `.vitepress/theme/index.ts` with
+the complete file below. If you already have a theme entry, add only the
+`responsive.css` import and keep your existing export.
+
+```ts
+// .vitepress/theme/index.ts
+import DefaultTheme from "vitepress/theme";
+import "@chanmeng666/archlang-markdown/responsive.css";
+export default DefaultTheme;
+```
+
+If your theme uses CSS cascade layers, follow the
+[package README's layered import example](https://github.com/ChanMeng666/archlang/tree/main/packages/markdown#fit-drawings-on-narrow-pages).
 
 Then write a plan in a code block whose language is `arch`. A plan with errors shows them in its
 place. A plan with several storeys draws its lowest one; in any release of the plugin after 0.1.1,

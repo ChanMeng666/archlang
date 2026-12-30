@@ -1,0 +1,77 @@
+/** Courtyard coverage in `walls from rooms` counts only rectilinear surfaces. */
+import { expect, it } from "vitest";
+import { compile, describe } from "../src/index.js";
+import { D4_ELEMENTS, frameFor, lin } from "./helpers/d4-oracle.js";
+
+const shell = `room polygon (0,0) (5000,0) (5000,1000) (1000,1000) (1000,4000) (5000,4000) (5000,5000) (0,5000)
+  room at (4000,1000) size 1000x3000`;
+const a = "outdoor id=a deck polygon (1000,1000) (4000,1000) (1000,4000)";
+const b = "outdoor id=b water polygon (1000,4000) (4000,1000) (4000,4000)";
+const deck = "outdoor id=a deck at (1000,1000) size 3000x3000";
+const courtyard = (surfaces: string) => `plan "P" {
+  units mm
+  schedule outdoor
+  ${shell}
+  ${surfaces}
+  walls from rooms exterior 200 partition 100
+}`;
+
+function refusal(src: string) {
+  const c = compile(src);
+  expect(c.diagnostics.filter((d) => d.severity === "error").map((d) => d.code)).toEqual(["E_ROOMS_NOT_TILING"]);
+  expect(c.svg).toBe("");
+  return c.errors[0]!.message;
+}
+
+it("names an excluded triangle and accepts the rectilinear replacement in every orientation", () => {
+  // Turn the input vertices themselves so the coverage test sees each orientation.
+  const triangle = courtyard(`${a}\n  ${b}`);
+  const fixed = courtyard("outdoor id=a deck polygon (1000,1000) (2500,1000) (4000,1000) (4000,4000) (1000,4000)");
+  for (const g of D4_ELEMENTS) {
+    const frame = frameFor(g, 1);
+    const turn = (src: string) =>
+      src
+        .replaceAll("at (4000,1000) size 1000x3000", "polygon (4000,1000) (5000,1000) (5000,4000) (4000,4000)")
+        .replaceAll(/\((\d+),(\d+)\)/g, (_, x: string, y: string) => {
+          const v = lin(frame, { x: Number(x) - 2500, y: Number(y) - 2500 });
+          return `(${v.x + 2500},${v.y + 2500})`;
+        });
+    const message = refusal(turn(triangle));
+    expect(message).toContain(
+      'outdoor surface "a" has a slanted edge, so it does not count; cover the whole hole with surfaces whose edges are all horizontal or vertical',
+    );
+    const repaired = turn(fixed);
+    expect(compile(repaired).errors).toEqual([]);
+    expect(describe(repaired).totals).toMatchObject({ floor_area_m2: 16, outdoor_area_m2: 9 });
+  }
+});
+
+it("keeps the split, partial and overlapping cover verdicts", () => {
+  const split = `${a}\n  ${b}`;
+  const message = refusal(courtyard(split));
+  expect(message).toContain('outdoor surface "a"');
+  expect(message).not.toContain('"b"');
+  const alone = describe(`plan "P" { schedule outdoor\n${split}\n}`);
+  expect(alone.schedule_outdoor?.map((s) => s.area_m2)).toEqual([4.5, 4.5]);
+  expect(compile(courtyard(deck)).errors).toEqual([]);
+  expect(compile(courtyard(`${deck}\n  ${b}`)).errors).toEqual([]);
+  const short = deck.replaceAll("3000x3000", "2999x3000");
+  expect(refusal(courtyard(short))).not.toContain("slanted");
+  expect(refusal(courtyard(`${short}\n  ${b}`))).toContain('outdoor surface "b"');
+  const overlap = courtyard(`${deck}\n  outdoor id=b water at (2000,2000) size 1000x1000`);
+  expect(describe(overlap).totals.outdoor_area_m2).toBe(10);
+});
+
+it("ignores unrelated slopes, including contact and overlapping boxes without interior overlap", () => {
+  const touching = "outdoor id=c deck polygon (0,0) (1000,1000) (0,5000)";
+  const misses = "outdoor id=d deck polygon (0,0) (1500,0) (0,1500)";
+  const other = `${touching}\n  ${misses}`;
+  expect(refusal(courtyard(other))).toBe(refusal(courtyard("")));
+  expect(refusal(courtyard(`${other}\n  ${a}`))).toContain('outdoor surface "a"');
+});
+
+it("bounds the name and the number of surfaces in the explanation", () => {
+  const msg = refusal(courtyard(`${a.replaceAll("id=a", "id=" + "a".repeat(60_000))}\n  ${b}`));
+  expect(msg).toContain("slanted edge");
+  expect(msg.length).toBeLessThan(600);
+});

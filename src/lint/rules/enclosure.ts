@@ -19,8 +19,7 @@
  * one line that meet are merged, so a vertex on a ring cannot split a gap. What stands on the
  * run is measured along the line midway between the two edges: every straight wall whose BODY
  * (centreline ± half its thickness, plus {@link WALL_BODY_SLACK_MM}) meets the gap between the
- * edges (`edgeWallCover` with a body test; `W_ROOM_NOT_ENCLOSED` reads the same function by
- * centreline, unchanged), the span of every door and cased opening on it, and the extent of
+ * edges (`edgeWallCover` with a body test), the span of every door and cased opening on it, and the extent of
  * every fixed counter that straddles the line, which closes a stretch only when what it leaves
  * open there is no wider than a doorway. A curved wall backs no straight run (its chord is not
  * a wall). Walled faces and
@@ -701,20 +700,53 @@ export function boundaryNoWallPairs(
   );
   // Per room, once: its box, and whether its uses make it one half of an open-plan pair.
   const rects = rooms.map((r) => ctx.roomRects.get(r.id)!);
+  // Keep the bounds of a rejected prefix, in the same coordinates and addition
+  // order as boxesNear. A row can pass that prefix once. If the rooms turn back
+  // towards it, restart the paid scan in source order.
+  let first = 0;
+  let left = Infinity;
+  let right = -Infinity;
+  let top = Infinity;
+  let bottom = -Infinity;
   const openPlan: Array<boolean | undefined> = [];
   const isOpenPlan = (i: number): boolean => (openPlan[i] ??= [...roomUses(rooms[i]!)].some((x) => OPEN_PLAN.has(x)));
   let near: RunCandidates | null = null;
   // The rooms this rule has named in a warning (the namer memoises each room's words).
   const named = new Set<number>();
-  for (let j = 0; j < rooms.length; j++) {
+  for (let j = 1; j < rooms.length; j++) {
     const b = rooms[j]!;
     if (b.circle) continue;
-    // The box test of every earlier room.
+    // At most j earlier boxes, including any read again after a reversal.
+    // No room grid is built or walked out of this allowance.
     chargeBoundaryReads(j);
-    for (let i = 0; i < j; i++) {
+    const box = rects[j]!;
+    if (
+      first &&
+      !(left > box.x + box.w + tol || box.x > right + tol || top > box.y + box.h + tol || box.y > bottom + tol)
+    ) {
+      first = 0;
+      left = Infinity;
+      top = Infinity;
+      right = -Infinity;
+      bottom = -Infinity;
+    }
+    for (let i = first; i < j; i++) {
       const a = rooms[i]!;
-      if (a.circle) continue;
-      if (!boxesNear(rects[i]!, rects[j]!, tol)) continue;
+      if (a.circle) {
+        if (i === first) first++;
+        continue;
+      }
+      const other = rects[i]!;
+      if (!boxesNear(other, box, tol)) {
+        if (i === first) {
+          left = Math.min(left, other.x);
+          right = Math.max(right, other.x + other.w);
+          top = Math.min(top, other.y);
+          bottom = Math.max(bottom, other.y + other.h);
+          first++;
+        }
+        continue;
+      }
       if (isOpenPlan(i) && isOpenPlan(j)) continue;
       // `sharedRuns` compares every edge of one ring with every edge of the other.
       chargeBoundaryReads(

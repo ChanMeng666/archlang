@@ -22,6 +22,9 @@ export interface TopPiece {
 /** How far apart (µm) a plane's two points are taken: the rounding of the second turns it by less than one part in ten million. */
 const REACH_UM = 1e7;
 
+/** A rise of less than one micrometre in ten metres is level, along either axis or the whole slope. */
+export const isLevelSlope = (gradient: number): boolean => Math.abs(gradient) < 1 / REACH_UM;
+
 /**
  * The plane whose height over `ring[0]` and round it is `z`, raised by `e`; `undefined` where it is level. Read off
  * the ring's first corner alone, so a roof's underside and the wall that ends at it get the very same plane.
@@ -31,8 +34,7 @@ export function slopeOf(ring: readonly Pt[], z: (p: Pt) => number, e: number): S
   const z0 = z(o);
   const [gx, gy] = [z([o[0] + REACH_UM, o[1]]) - z0, z([o[0], o[1] + REACH_UM]) - z0];
   const g = Math.sqrt(gx * gx + gy * gy);
-  // Less than a micrometre in ten metres is level.
-  if (g < 1) return undefined;
+  if (isLevelSlope(g / REACH_UM)) return undefined;
   const to: Pt = [Math.round(o[0] + (gx / g) * REACH_UM), Math.round(o[1] + (gy / g) * REACH_UM)];
   return { kind: "plane", from: [o[0], o[1]], to, z0: e + Math.round(z0), z1: e + Math.round(z(to)) };
 }
