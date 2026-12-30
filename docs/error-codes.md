@@ -1169,7 +1169,7 @@ wall id=p partition thickness 100 { (4000,0) (4000,5000) }
 
 *error* — Invalid `clear` depth.
 
-**Cause.** `clear front <mm>` and `clear sides <mm>` declare a depth the piece needs kept free (ADR 0029 §4). The depth must be a positive number of millimetres within the modelling range, and each zone is written at most once on a piece.
+**Cause.** `clear front <mm>` and `clear sides <mm>` declare a depth the piece needs kept free (ADR 0029 §4). The depth must be a positive number of millimetres within the modelling range, and each zone is written at most once on a piece. After a depth, `allow <kind> [within <mm>]` names a kind of piece that may stand in that zone: each kind once (an alias is the same kind), with a positive `within`, and `within` on `sides` only. `allow any` and `allow door` are refused.
 
 **Fix.** Write one positive depth per zone, e.g. `clear front 600`, or drop the clause.
 
@@ -5319,7 +5319,7 @@ furniture sofa at (0,1500) size 2000x900   # fixed: the stove front is clear
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** The piece declares `clear front <mm>` (ADR 0029 §4) and something stands inside that depth in front of it: a solid piece of furniture, a wall body, a hinged door's swing or a `column`. The warning states the declared depth, the depth measured free and what stands there. Only a piece that declares the zone is judged, never by a catalogue default. An obstacle that only touches the zone at a point or along a line leaves it clear. A catalogued clearance is a floor: a shallower declared `clear front` does not silence `W_FURN_CLEARANCE`, and both are measured.
+**Cause.** The piece declares `clear front <mm>` (ADR 0029 §4) and something stands inside that depth in front of it: a solid piece of furniture, a wall body, a hinged door's swing or a `column`. The warning states the declared depth, the depth measured free and what stands there. Only a piece that declares the zone is judged, never by a catalogue default. An obstacle that only touches the zone at a point or along a line leaves it clear. A catalogued clearance is a floor: a shallower declared `clear front` does not silence `W_FURN_CLEARANCE`, and both are measured. A piece of a kind the zone names with `allow <kind>` does not count; a `clear front` with an `allow` leaves `W_FURN_CLEARANCE` running at any depth.
 
 **Fix.** Move the obstruction or the piece apart by the shortfall the warning quotes, or lower the declared depth if less will do.
 
@@ -5343,7 +5343,7 @@ furniture bed at (0,1200) size 1500x2000   # fixed: the bed leaves 600 mm
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** The piece declares `clear sides <mm>` (ADR 0029 §4): that depth must be free along both edges beside its back (a bed's long sides). A solid piece, a wall body, a door swing or a `column` stands inside it on at least one side. The warning names the narrower side's free depth.
+**Cause.** The piece declares `clear sides <mm>` (ADR 0029 §4): that depth must be free along both edges beside its back (a bed's long sides). A solid piece, a wall body, a door swing or a `column` stands inside it on at least one side. The warning names the narrower side's free depth. A piece of a kind the zone names with `allow <kind> [within <mm>]` does not count (`within` is measured from the declaring piece's back edge); everything else still does.
 
 **Fix.** Move the obstruction or the piece apart by the shortfall, or declare only the zones the piece needs.
 

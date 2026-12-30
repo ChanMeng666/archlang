@@ -500,6 +500,14 @@ describe("a piece that asks for clear space", () => {
     expect(codes(swap(src, "swing in", "swing out"))).not.toContain(SIDES);
   });
 
+  it("a piece the zone allows leaves it free, so the hint still minds it", () => {
+    const table = "furniture side_table at (4500,1000) size 100x100";
+    const src = swap(room(table), "clear sides 600", "clear sides 600 allow side_table");
+    expect(codes(src)).not.toContain(SIDES);
+    expect(only(src, SWING).fixes).toBeUndefined();
+    expect(only(room(table), SWING).hints![0]).toContain("hinge right");
+  });
+
   it("one that is short already takes nothing from the hint", () => {
     const src = room("furniture box at (4500,1000) size 100x100");
     const d = only(src, SWING);

@@ -250,7 +250,7 @@ const KINDS: Readonly<Record<string, Readonly<Record<string, Cls>>>> = {
   door: { default: "-", at: "P", lift: "F" },
   window: { default: "-", at: "P" },
   opening: { default: "-", at: "P" },
-  furniture: { default: "-", size: "F" },
+  furniture: { default: "-", size: "F", allow: "-", within: "F" },
   dim: { default: "S", offset: "F", radius: "-", diameter: "-" },
   column: { default: "-", size: "F" },
   stair: { default: "-", size: "F" },

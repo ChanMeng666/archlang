@@ -165,6 +165,10 @@ export const ATTRIBUTE_KEYWORDS = [
   "around",
   // `furniture … facing <id>` (ADR 0029 §3): the quarter-turn is derived from the target.
   "facing",
+  // `furniture … clear <zone> <mm> allow <kind> [within <mm>]` (ADR 0029 §4): read only after a zone's
+  // depth, on its line, so contextual: `let allow = 1` and `room id=within` keep parsing.
+  "allow",
+  "within",
   // `segment containing <room>.<edge>` (plan card PS3.5): a segment selector. The compass
   // selector words (`segment north`) are already here or in `enum`.
   "containing",

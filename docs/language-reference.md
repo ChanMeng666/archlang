@@ -2828,7 +2828,8 @@ furniture <kind> [id=<id>] against wall <ref> [segment <n>|<selector>] [offset <
 furniture <kind> [id=<id>] in <room> centered [size <w>x<h>] [label …] [rotate …]
 furniture <kind> [id=<id>] in <room> anchor <a> [flush] [inset <mm>] [size <w>x<h>] [label …] [rotate …]
 furniture <kind> [id=<id>] against <room>.<edge> [offset <mm>] [size <along>x<depth>] [label …]
-… [rotate 0|90|180|270 | facing <id>] [mirror] [clear front <mm>] [clear sides <mm>] [in <room>]
+… [rotate 0|90|180|270 | facing <id>] [mirror] [clear front <mm> [<allow>]…] [clear sides <mm> [<allow>]…] [in <room>]
+<allow> = allow <kind> [within <mm>]
 ```
 
 **`side left|right` after `against wall` is not your left or right.** On a wall drawn left to right
@@ -2936,6 +2937,13 @@ checks the rest in closed form; it never searches for a layout.
   warns when a solid piece, a wall body, a door swing or a column stands inside it
   (`W_FURN_CLEAR_FRONT`, `W_FURN_CLEAR_SIDES`). Nothing has a default, and a catalogued
   clearance is a floor: a `clear front` shallower than it does not silence `W_FURN_CLEARANCE`.
+- `allow <kind> [within <mm>]`, after a zone's depth, names a kind of piece that is no obstacle in that
+  zone: `clear sides 750 allow bedside_table within 600`. Repeat it for another kind. Kinds match by
+  family. `within`, on `sides` only, is measured from the piece's back edge towards its front: the part of
+  the allowed piece beside it must end inside that distance. Walls, columns and door swings always count, and
+  a `clear front` with an `allow` does not silence `W_FURN_CLEARANCE` at any depth. Both words are read only on the line of the
+  word before them, and not before `=` or `(`, so write `within 600`, not `within (600)`. A clause word is no kind (`mirror`
+  included), and `allow any` and `allow door` are refused ([`E_FURN_CLEAR`](error-codes.md)).
 
 Each clause shows in `describe()` only when written (`relation`, `facing`, `clear`). Undeclared,
 lint still reports a chair at a table or desk in the same room drawn with its back to it

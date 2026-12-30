@@ -200,6 +200,14 @@ piece whose declared `clear front` is at least its catalogue clearance is judged
 declaration cannot silence `W_FURN_CLEARANCE`: both are measured, and both can warn. Every
 undeclared piece is judged exactly as before.
 
+*Amended 2026-12-30:* a zone may name what is allowed to stand in it, `clear front|sides <mm> [allow <kind>
+[within <mm>]]…`. A piece of that kind (by catalogue family) is no obstacle in that zone; walls, columns,
+swings and every other piece still are. `within`, on `sides` only, runs from the declaring piece's back edge
+towards its front, and an allowed piece counts again when the part of it in the zone ends beyond it. It needs no
+reason ([ADR 0041](0041-expected-warnings.md)). A `clear front` with an `allow` no longer
+replaces the catalogue's clearance at any depth: `W_FURN_CLEARANCE` keeps running beside
+`W_FURN_CLEAR_FRONT`, and both may report one obstacle.
+
 ### 5. Facts
 
 `describe()`'s `furniture[]` row gains, each only when declared, so every other row is unchanged:
@@ -212,9 +220,11 @@ undeclared piece is judged exactly as before.
 - `clear: { front?: { declared, measured }, sides?: { declared, measured } }` for §4, `measured`
   being the §4 measure (the smaller of the two sides). A zone also carries
   `columns_omitted: "budget" | "plan-budget"` when the step budget ran out before the columns were
-  read (as a room's `adjacent_omitted`); `measured` is then the depth to everything else.
+  read (as a room's `adjacent_omitted`); `measured` is then the depth to everything else. A zone with
+  an `allow` carries `allowed`, the ids of the pieces let in that stand nearer than `measured`, in source
+  order, when there is one;
 
-Plan JSON gains `against_edge`, `facing`, `clear_front` and `clear_sides` on `FurnitureJson`,
+Plan JSON gains `against_edge`, `facing`, `clear_front`, `clear_sides` and `clear_allow` on `FurnitureJson`,
 additive, and round-trips them; a payload with `facing` re-emits `facing <id>` and not its
 resolved `rotate`.
 
