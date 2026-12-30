@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and exit codes stay the same.
 - [Related work and open questions](https://archlang.uk/related-work) lists related work for
   ArchLang's diagnostics, edits and checks, what was read of each, and links to unresolved problems.
+- In the repository only: `scripts/slip-sweep.ts` measures where the first diagnostic points
+  after one edit to a clean example and whether the default dry run restores the original bytes.
 
 ### Fixed
 
@@ -84,7 +86,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the playground, put the caret on a `wall` statement to highlight its full run or on
   `walls from rooms` to highlight the walls it produces on this storey. Click a wall to
   find its statement in **Source**, including inside a dashed demolition outline. At a
-  crossing the first local wall on the clicked layer in drawing order wins.
+  crossing the first local wall on the clicked layer in drawing order wins. Clicking
+  a room label's line or dot inside a dashed outline selects the room. If loading
+  and finding the walls together take eight seconds, the playground skips the wall
+  highlight. Other shapes remain selectable.
 - Write a straight horizontal or vertical wall by its measured edge with `face left` or
   `face right`. Two matching face endpoints can form a corner even when the walls
   differ in thickness. A warning points out an unpaired end that sticks out.
