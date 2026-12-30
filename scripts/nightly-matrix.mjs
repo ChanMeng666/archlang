@@ -2,39 +2,46 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-const platforms = [
-  { os: "ubuntu-latest", node: 18 },
-  { os: "ubuntu-latest", node: 20 },
-  { os: "ubuntu-latest", node: 22 },
-  { os: "windows-latest", node: 22 },
+export const ubuntu22 = { os: "ubuntu-latest", node: 22, total: 4 };
+export const windows22 = { os: "windows-latest", node: 22, total: 6 };
+export const platforms = [
+  { os: "ubuntu-latest", node: 18, total: 4 },
+  { os: "ubuntu-latest", node: 20, total: 4 },
+  ubuntu22,
+  windows22,
 ];
 
-export const total = 6;
-export const shards = Array.from({ length: total }, (_, i) => i + 1);
-
 export const tests = {
-  include: platforms.flatMap((platform) => shards.map((shard) => ({ ...platform, shard, total }))),
+  include: platforms.flatMap((platform) =>
+    Array.from({ length: platform.total }, (_, i) => ({ ...platform, shard: i + 1 })),
+  ),
 };
-export const drift = { include: platforms };
 
 // A successful job with its work skipped is no proof. The REST jobs and `gh run view --json jobs`
 // both carry step names and conclusions. Only the release reader waits for the verdict job itself.
 export function failures(jobs, release = false) {
   const expected = new Map();
-  for (const { os, node } of platforms) {
+  for (const { os, node, total } of platforms) {
     const prefix = `Test ${os} / Node ${node} /`;
-    for (let i = 1; i <= total; i++) expected.set(`${prefix} ${i}/${total}`, "Run test shard");
-    expected.set(`${prefix} drift`, "Generated artifacts are in sync");
+    for (let i = 1; i <= total; i++) {
+      const steps = ["Run test shard"];
+      if (i === total) steps.push("Generated artifacts are in sync");
+      expected.set(`${prefix} ${i}/${total}`, steps);
+    }
   }
-  if (release) expected.set("Test matrix verdict", "Check every shard and drift job");
+  if (release) expected.set("Test matrix verdict", ["Check every shard and drift step"]);
   const problems = [];
   for (const { name, conclusion, steps } of jobs) {
     if (!name.startsWith("Test ") || (!release && name === "Test matrix verdict")) continue;
-    const step = expected.get(name);
-    if (!step) problems.push(`${name}: unexpected or duplicate`);
+    const required = expected.get(name);
+    if (!required) problems.push(`${name}: unexpected or duplicate`);
     else if (conclusion !== "success") problems.push(`${name}: ${conclusion || "unfinished"}`);
-    else if (!steps?.some((s) => s.name === step && s.conclusion === "success"))
-      problems.push(`${name}: no successful "${step}" step`);
+    else {
+      for (const step of required) {
+        if (!steps?.some((s) => s.name === step && s.conclusion === "success"))
+          problems.push(`${name}: no successful "${step}" step`);
+      }
+    }
     expected.delete(name);
   }
   for (const name of expected.keys()) problems.push(`${name}: missing`);
@@ -45,7 +52,6 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   switch (process.argv[2]) {
     case "plan":
       console.log(`tests=${JSON.stringify(tests)}`);
-      console.log(`drift=${JSON.stringify(drift)}`);
       break;
     case "check": {
       const problems = failures(JSON.parse(readFileSync(0, "utf8")).jobs, true);
@@ -53,7 +59,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
         console.error(problems.join("\n"));
         process.exitCode = 1;
       } else
-        console.log(`All ${tests.include.length} nightly shards, ${platforms.length} drift jobs and verdict passed.`);
+        console.log(`All ${tests.include.length} nightly shards, ${platforms.length} drift steps and verdict passed.`);
       break;
     }
     default:

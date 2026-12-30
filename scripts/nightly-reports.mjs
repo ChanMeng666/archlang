@@ -2,14 +2,14 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { shards, total } from "./nightly-matrix.mjs";
+import { ubuntu22, windows22 } from "./nightly-matrix.mjs";
 import { defaultLimitReport, nearLimitReport } from "./slow-tests-reporter.mjs";
 
 export function mergeReports(dir) {
   const summary = [];
-  function collect(prefix, accept) {
+  function collect(prefix, { total }, accept) {
     const missing = [];
-    for (const shard of shards) {
+    for (let shard = 1; shard <= total; shard++) {
       try {
         const part = JSON.parse(readFileSync(join(dir, `${prefix}-${shard}.json`), "utf8"));
         accept(part);
@@ -24,7 +24,7 @@ export function mergeReports(dir) {
   }
 
   const durations = new Map();
-  const complete = collect("test-durations", (part) => {
+  const complete = collect("test-durations", ubuntu22, (part) => {
     const rows = Object.entries(part);
     if (rows.length === 0 || Array.isArray(part)) throw new Error("empty or invalid map");
     for (const [file, seconds] of rows) {
@@ -40,7 +40,7 @@ export function mergeReports(dir) {
   const near = [];
   const byDefault = [];
   const valid = (row) => typeof row?.file === "string" && typeof row.test === "string" && Number.isFinite(row.ms);
-  collect("near-limit", (part) => {
+  collect("near-limit", windows22, (part) => {
     if (
       !Array.isArray(part.near) ||
       !part.near.every((row) => valid(row) && Number.isFinite(row.limit) && row.limit > 0) ||

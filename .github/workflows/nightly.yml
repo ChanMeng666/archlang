@@ -235,7 +235,7 @@ jobs:
   # bitten. Same steps as those legs minus typecheck, lint and the eval, which do not vary
   # by Node version or OS and run on Node 22 on every PR.
   # ---------------------------------------------------------------------------
-  # 4 x 6 Vitest shards + at most 2 drift jobs + 12 other runners = 38 of 40 at peak.
+  # 3 x 4 Ubuntu shards + 6 Windows shards + 12 other runners = 30 of 40 at peak.
   # The other 12 are smoke, canary, pack, audit, secrets, fuzz, coverage (3), mutants,
   # E2E and cross-engine. Coverage and E2E successors replace their parents. The plan
   # runs before the matrix, the verdict and issue writer after it.
@@ -244,7 +244,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tests: ${{ steps.plan.outputs.tests }}
-      drift: ${{ steps.plan.outputs.drift }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: plan
@@ -294,34 +293,14 @@ jobs:
           overwrite: true
           if-no-files-found: warn
 
-  # Independent of test results and artifact availability. Keep two slots free for other workflows.
-  matrix-drift:
-    name: Test ${{ matrix.os }} / Node ${{ matrix.node }} / drift
-    needs: test-plan
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix: ${{ fromJSON(needs.test-plan.outputs.drift) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ matrix.node }}
-          check-latest: true
-          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
-
-      - name: Restore main's npm cache
-        uses: ./.github/actions/npm-cache
-
-      - run: npm ci
+      # Once per platform, including after a failed test or report upload.
       - name: Generated artifacts are in sync
+        if: ${{ !cancelled() && matrix.shard == matrix.total }}
         run: npm run check:drift
 
   test-reports:
     name: Test matrix verdict
-    needs: [test-plan, full-matrix, matrix-drift]
+    needs: [test-plan, full-matrix]
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -354,7 +333,7 @@ jobs:
           if-no-files-found: warn
 
       # needs gives one result per matrix. Check the individual jobs too, as release-check does.
-      - name: Check every shard and drift job
+      - name: Check every shard and drift step
         if: always()
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
@@ -881,7 +860,7 @@ jobs:
   # ---------------------------------------------------------------------------
   report:
     name: Report
-    needs: [prod-smoke, audit, secrets, test-plan, full-matrix, matrix-drift, test-reports, fuzz-deep, e2e-prod, cross-engine, community-canary, pack-3d]
+    needs: [prod-smoke, audit, secrets, test-plan, full-matrix, test-reports, fuzz-deep, e2e-prod, cross-engine, community-canary, pack-3d]
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -899,7 +878,7 @@ jobs:
             const needs = JSON.parse(process.env.NEEDS);
             const { owner, repo } = context.repo;
 
-            const matrixJobs = ['test-plan', 'full-matrix', 'matrix-drift', 'test-reports'];
+            const matrixJobs = ['test-plan', 'full-matrix', 'test-reports'];
             const failed = Object.entries(needs)
               .filter(([name, job]) => !['cross-engine', 'community-canary'].includes(name) && job.result !== 'success' && (job.result !== 'skipped' || matrixJobs.includes(name)))
               .map(([name, job]) => `- \`${name}\` — **${job.result}**`);
