@@ -15,7 +15,12 @@
   - the group holding the current page is open in the server render too, not only after hydration;
   - a folded group that held the current page folds again when a client-side move leaves it.
 
-  Everything else is the upstream file. Re-copy it when VitePress is upgraded.
+  The aliases use VitePress's exported link and sidebar control. Transitions use theme
+  motion tokens. The original selectors are nested under .VPSidebar instead of using
+  Vue's scoped attribute on every item. This keeps the extra class specificity and
+  avoids sending hundreds of repeated attributes in the initial page.
+
+  Reapply these overrides when updating the upstream component.
 -->
 <script setup lang="ts">
 import { VPLink, type DefaultTheme } from 'vitepress/theme'
@@ -166,7 +171,8 @@ function onCaretClick() {
   </component>
 </template>
 
-<style scoped>
+<style>
+.VPSidebar {
 .VPSidebarItem.level-0 {
   padding-bottom: 24px;
 }
@@ -306,5 +312,6 @@ function onCaretClick() {
 
 .VPSidebarItem.collapsed .items {
   display: none;
+}
 }
 </style>

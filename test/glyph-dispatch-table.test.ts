@@ -3,6 +3,7 @@
 import { sha256 } from "./helpers/digest.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { expectByteRows } from "./helpers/byte-rows.js";
 import { FIXTURE_CATEGORIES, fixtureGlyph, hasFixtureGlyph } from "../src/elements/fixtures-glyphs.js";
 import { DEFAULT_THEME } from "../src/theme.js";
 
@@ -42,7 +43,7 @@ describe("fixture glyph dispatch is by family", () => {
   it("each alias's primitives match test/tables/glyph-dispatch.json", () => {
     expect(FIXTURE_CATEGORIES).toEqual(Object.keys(GOLDEN));
     expect(Object.keys(GOLDEN).sort()).toEqual([...FIXTURE_CATEGORIES].sort());
-    for (const category of FIXTURE_CATEGORIES) expect(digest(category), category).toBe(GOLDEN[category]);
+    expectByteRows(FIXTURE_CATEGORIES.map((category) => [category, GOLDEN[category], digest(category)]));
   });
 
   it("an unknown word draws nothing, including Object.prototype names", () => {
