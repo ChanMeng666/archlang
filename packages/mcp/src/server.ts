@@ -96,16 +96,16 @@ export async function loadPlanLinks(
   try {
     return await importer();
   } catch (e) {
-    const { code, message } = e as { code?: unknown; message?: unknown };
+    const { code } = e as { code?: unknown };
     if (code === "ERR_PACKAGE_PATH_NOT_EXPORTED") {
       const need = CORE_MIN ? ` >= ${CORE_MIN}` : " with the ./link export";
       return { ok: false, error: `link needs @chanmeng666/archlang${need}; the installed core has no ./link export` };
     }
     if (code === "ERR_MODULE_NOT_FOUND") {
-      const detail = String(message ?? "").split("\n")[0];
+      // Node's loader message includes the absolute paths of both the module and its importer.
       return {
         ok: false,
-        error: `link could not load @chanmeng666/archlang/link; the core install looks incomplete, reinstall it (${detail})`,
+        error: "link could not load @chanmeng666/archlang/link; the core install looks incomplete, reinstall it",
       };
     }
     throw e;
