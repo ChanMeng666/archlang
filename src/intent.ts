@@ -957,19 +957,21 @@ function checkOne(
       let pass = exactMatch;
       let note = "";
       const surplus = got - p.exact;
-      if (surplus >= 1 && surplus <= storeysOf(summary).length) {
+      let allowance = 0;
+      if (surplus >= 1) {
         for (const s of storeysOf(summary)) {
           chargeSteps(2 * s.rooms.length);
           for (const room of s.rooms) chargeSteps(room.label?.length ?? 0);
         }
         const planCirc = allRooms(summary).filter(isCirculationRoom).length;
-        if (planCirc >= p.expectedCirc + surplus) {
+        allowance = Math.min(storeysOf(summary).length, Math.max(0, planCirc - p.expectedCirc));
+        if (surplus <= allowance) {
           pass = true;
           note =
             surplus === 1
               ? " (surplus is a circulation room — policy B)"
               : ` (surplus is ${surplus} circulation rooms — policy B)`;
-        } else {
+        } else if (surplus <= storeysOf(summary).length) {
           note = " (surplus is not a circulation room)";
         }
       }
@@ -977,7 +979,7 @@ function checkOne(
       // rooms score; a policy-B pass still records its delta as 0.5.
       const score = exactMatch ? 1 : pass || Math.abs(surplus) <= 1 ? 0.5 : 0;
       const detail = `rooms: expected ${p.exact}, got ${got}${note}`;
-      return withRoomExcess({ predicate: p, pass, detail, score }, surplus);
+      return withRoomExcess({ predicate: p, pass, detail, score }, surplus - allowance);
     }
     case "total-area": {
       if (!summary.ok)
@@ -2193,7 +2195,10 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
     }
     case "E_INTENT_ROOM_COUNT":
       if (a?.excessRooms && p.kind === "room-count")
-        return `${roomExcessText(a.excessRooms)} (${fact}). Reduce the count to ${p.exact}.`;
+        return (
+          `${roomExcessText(a.excessRooms)} (${fact}). Reduce the count to ${p.exact} plus any allowed circulation rooms. ` +
+          "You can keep up to one extra hall or corridor per storey beyond those requested (policy B)."
+        );
       return `Room count is off (${fact}). Add or remove rooms to hit the target; one extra circulation room (a hall/corridor) is allowed (policy B).`;
     case "E_INTENT_ROOM_AREA": {
       const concept = p.kind === "room-area" ? p.concept : "";
