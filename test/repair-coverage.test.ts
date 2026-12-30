@@ -1,7 +1,9 @@
 /** repair — scripted statements are reported, not skipped; repair — a single resolved instance is rewritten however it is nested; repair — `in <room>` placements;… */
 
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { lint, repair } from "../src/index.js";
+import { compile, lint, repair } from "../src/index.js";
+import { HARD_CODES } from "./helpers/repair-conflicts.js";
 
 /**
  * `arch repair` coverage — **a silent no-op is the bug** (ADR 0006).
@@ -36,6 +38,77 @@ const FURNITURE_CODES = new Set([
 
 // TODO(EH3.4): differs from test/helpers/diag.ts in that it reads lint(), asserts the code with `!`.
 const codes = (src: string): string[] => lint(src).map((d) => d.code!);
+
+// Each of the eight transforms sees each case once. Keep the seed and sample
+// index in the test name so even a single failing placement can be replayed.
+const placements = fc.sample(fc.integer({ min: 1, max: 199 }), { seed: 0x41a7d35b, numRuns: 40 });
+it.each(placements.map((n, i) => ({ n, i })))(
+  "repair 0x41a7d35b case $i leaves no silent warning (RM9.772)",
+  ({ n, i }) => {
+    const target = new Set([...FURNITURE_CODES, ...HARD_CODES, "W_SEAT_FACING_WALL"]);
+    const faults = (src: string) => codes(src).filter((code) => target.has(code));
+    const frame = i % 8;
+    const transform = `rotate ${(frame % 4) * 90}${frame < 4 ? "" : " mirror x"}`;
+    const body = [
+      `furniture table at (${1000 + n},600) size 500x500`,
+      `furniture table at (3400,${n % 70}) size 500x500`,
+      `furniture table at (1800,${n + 120}) size 500x500`,
+      `furniture table at (3200,800) size 500x500
+       furniture table at (${3700 - n},800) size 500x500`,
+      `column at (${1000 + n},600) size 500x500`,
+    ][i % 5];
+    const place = `place part() as wing at (8000,8000) ${transform}`;
+    const src = `plan "家具" {
+      ${i % 3 ? "" : "grid 1"}
+      component part() {
+        wall exterior thickness 200 { (0,0) (5000,0) }
+        door at (2000,0) width 1000 hinge left swing in
+        ${body}
+      }
+      ${i % 2 ? `level 1 { column at (0,0) size 100x100 }\nlevel 2 { ${place} }` : place}
+    }`;
+    expect(compile(src).errors, src).toEqual([]);
+    const before = [
+      ["W_SWING_OBSTRUCTED"],
+      ["W_FURNITURE_WALL_COLLISION"],
+      ["W_SWING_OBSTRUCTED", "W_DOORWAY_BLOCKED"],
+      ["W_FURNITURE_OVERLAP"],
+      ["W_SWING_OBSTRUCTED"],
+    ][i % 5];
+    expect(faults(src), src).toEqual(before);
+    const first = repair(src);
+    const column = i % 5 === 4;
+    expect(first.changed, src).toBe(!column);
+    if (i % 5 === 0) {
+      // Before placement the table must travel n + 1 mm left to clear the leaf.
+      // Mirror the displacement first, then rotate it with the component.
+      const d = frame < 4 ? -(n + 1) : n + 1;
+      const expected = [
+        [d, 0],
+        [0, d],
+        [-d, 0],
+        [0, -d],
+      ][frame % 4];
+      expect(
+        first.changes.map(({ from, to }) => [to.x - from.x, to.y - from.y]),
+        src,
+      ).toEqual([expected]);
+    }
+    expect(compile(first.source).errors, src).toEqual([]);
+    const second = repair(first.source);
+    expect(second.changed, src).toBe(false);
+    const remaining = faults(first.source);
+    if (column) {
+      expect(remaining).toEqual(["W_SWING_OBSTRUCTED"]);
+      expect(first.unresolved[0]?.reason).toContain("W_SWING_OBSTRUCTED");
+      expect(second.unresolved[0]?.reason).toContain("W_SWING_OBSTRUCTED");
+    } else {
+      expect(first.unresolved, src).toEqual([]);
+      expect(second.unresolved, src).toEqual([]);
+      expect(remaining, src).toEqual([]);
+    }
+  },
+);
 
 /** Statement offsets repair reported on, as changes ∪ unresolved. */
 const reportedSpans = (src: string): Set<number> => {

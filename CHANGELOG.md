@@ -252,6 +252,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `repair` keeps your indentation, comments and line endings. `reroll` rounds the
   step it calculates, so `200.2` stays readable. `describe()` now shows the full
   precision of numbers in `keep` rules, even when it rounds the reported difference.
+- `repair` now moves furniture out of a door's swing even without a grid,
+  with bounded work on fine grids. It checks for remaining obstructions
+  on the first run. The CLI and playground can repair local furniture
+  in plans with imports. Library callers can pass an optional `World` to
+  `repair(source, world)`. Imported files stay untouched. The source and hash
+  in `repair --json` now match the bytes written to disk, even with mixed
+  line endings or a literal carriage return in a name. If the corrected plan
+  fails to compile, the preview returns `ok: false` and exits with status 2.
 
 ## [1.83.0] - 2026-12-28
 

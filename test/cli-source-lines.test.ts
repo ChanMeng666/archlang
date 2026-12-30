@@ -500,6 +500,37 @@ describe("other source writers", () => {
     });
   });
 
+  it("previews the exact bytes and revision repair writes, including mixed endings (RM9.772)", async () => {
+    await withTmpDir(async (dir) => {
+      const file = join(dir, "p.arch");
+      const out = join(dir, "out.arch");
+      for (const eol of ["\r\n", "\r", "\n", "mixed"]) {
+        const source = [
+          'plan "客厅" {',
+          "wall exterior thickness 200 { (0,0) (3000,0) }",
+          "furniture sofa at (800,50) size 1200x700",
+          "}",
+          "",
+        ].join(eol === "mixed" ? "\r\n" : eol);
+        const input = eol === "mixed" ? source.replace("700\r\n", "700\n") : source;
+        writeFileSync(file, input);
+        const preview = await runArch(["repair", file, "--json"]);
+        expect(preview.status).toBe(0);
+        expect(readFileSync(file, "utf8")).toBe(input);
+        expect((await runArch(["repair", file, "-o", out])).status).toBe(0);
+        const bytes = readFileSync(out);
+        const written = bytes.toString("utf8");
+        expect(written).toBe(input.replace("(800,50)", "(800,100)"));
+        expect(JSON.parse(preview.stdout)).toMatchObject({
+          changed: true,
+          source_hash: sha256(input),
+          source: written,
+          output_hash: sha256(bytes),
+        });
+      }
+    });
+  });
+
   it("fmt retains every break in a long run of identical comments in order", async () => {
     const notes = "  # same\r\n  # same\n".repeat(2048);
     const src = 'plan "P" {\n' + notes + "  " + column + "\r\n}";
@@ -575,9 +606,51 @@ describe("other source writers", () => {
       expect(result.status).toBe(2);
       expect(JSON.parse(result.stdout)).toMatchObject({ changed: false, refusal: "readback" });
       expect(readFileSync(file, "utf8")).toBe(src);
+      const expected = src.replace("(-200,1000)", "(50,1000)");
+      const preview = await runArch(["repair", file, "--json"]);
+      expect(preview.status).toBe(0);
+      expect(readFileSync(file, "utf8")).toBe(src);
       const repair = await runArch(["repair", file, "-o", file]);
       expect(repair.status, repair.stderr).toBe(0);
-      expect(readFileSync(file, "utf8")).toBe(src.replace("(-200,1000)", "(50,1000)"));
+      const bytes = readFileSync(file);
+      expect(bytes).toEqual(Buffer.from(expected));
+      expect(JSON.parse(preview.stdout)).toMatchObject({
+        ok: true,
+        changed: true,
+        source: expected,
+        source_hash: sha256(src),
+        output_hash: sha256(bytes),
+      });
+    });
+  });
+
+  it("refuses a changed preview and in-place write when the plan still exceeds the drawing limit", async () => {
+    const src = [
+      'plan "P" {',
+      `notes "${"y".repeat(20_000)}"`,
+      "wall exterior thickness 200 { (0,0) (3000,0) }",
+      "furniture sofa at (800,50) size 1200x700",
+      "}",
+    ].join("\r\n");
+    expect(repair(src).source).toBe(src.replace("(800,50)", "(800,100)"));
+    await withTmpDir(async (dir) => {
+      const file = join(dir, "limit.arch");
+      writeFileSync(file, src);
+      const preview = await runArch(["repair", file, "--json"]);
+      expect(preview.status).toBe(2);
+      expect(JSON.parse(preview.stdout)).toMatchObject({
+        ok: false,
+        changed: false,
+        changes: [],
+        unresolved: [{ reason: expect.stringContaining("E_DRAWING_LIMIT") }],
+        source: src,
+        source_hash: sha256(src),
+        output_hash: sha256(src),
+      });
+      const write = await runArch(["repair", file, "-o", file]);
+      expect(write.status).toBe(2);
+      expect(write.stderr).toContain("E_DRAWING_LIMIT");
+      expect(readFileSync(file)).toEqual(Buffer.from(src));
     });
   });
 
