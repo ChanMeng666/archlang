@@ -624,6 +624,7 @@ function rules(): [string, string][] {
         `"head" ws expr`,
         "on-landing",
         "door-kind",
+        "passage-steps",
       ].join(" | "),
     ],
     // `on <stair>.landing [<n>]` after the placement: where the door stands, not which wall it is in.
@@ -649,7 +650,8 @@ function rules(): [string, string][] {
       "opening-stmt",
       `"opening" rws id-opt ( opening-free-pos ${anyOrder("opening-free-clause", "opening-width")} | ( opening-hosted-pos | opening-edge-pos | opening-between-pos ) ${anyOrder("opening-clause", "opening-width")} )`,
     ],
-    ["opening-clause", `"head" ws expr`],
+    ["opening-clause", `"head" ws expr | passage-steps`],
+    ["passage-steps", `"steps" rws "risers" ws expr rws "going" ws expr`],
     ["opening-free-clause", `opening-clause | opening-wall`],
     ["opening-width", `"width" ws expr`],
     /*
@@ -868,7 +870,7 @@ function rules(): [string, string][] {
     ],
     [
       "walls-clause",
-      `"except" rws ident ( rws ident )* | "open" rws id-opt "between" rws ident rws "and" rws ident ( rws "width" rws expr )? | "between" rws ident rws "and" rws ident rws "thickness" rws expr`,
+      `"except" rws ident ( rws ident )* | "open" rws id-opt "between" rws ident rws "and" rws ident ( rws "width" rws expr )? ( rws passage-steps )? | "between" rws ident rws "and" rws ident rws "thickness" rws expr`,
     ],
 
     // ---- shared clause pieces -------------------------------------------

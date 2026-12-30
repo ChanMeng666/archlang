@@ -32,6 +32,13 @@ import {
   resolveOpeningHeights,
 } from "../datum.js";
 import { missingClause, readClauses } from "../clause-order.js";
+import {
+  passageMeasures,
+  passageRing,
+  passageStepsClause,
+  transformPassage,
+  withWrittenSteps,
+} from "../passage-steps.js";
 
 /**
  * A cased opening's (unpainted) cover: on a curved host, when `curved`, the cut's sector
@@ -93,6 +100,7 @@ export const opening: ElementDef = {
     let width: OpeningNode["width"] | undefined;
     const wall: Pick<OpeningNode, "wall"> = {};
     const heights: OpeningHeightClauses = {};
+    const steps: Pick<OpeningNode, "steps"> = {};
     readClauses(ctx, "opening", [
       {
         word: "width",
@@ -109,6 +117,7 @@ export const opening: ElementDef = {
         : [strayWallClause(ctx, "opening", placedBy(attach, between))]),
       // The vertical datum: `head` only. A cased opening's sill is the floor.
       ...openingHeightClauses(ctx, heights, { sill: false }, 3),
+      passageStepsClause(ctx, 4, steps),
     ]);
     if (width === undefined) missingClause(ctx, { what: "opening", id, start: kw.start }, "width", "width <mm>");
     const node: OpeningNode = {
@@ -121,6 +130,7 @@ export const opening: ElementDef = {
       ...(between ? { between } : {}),
     };
     Object.assign(node, wall, heightsInOrder(heights));
+    if (steps.steps) node.steps = steps.steps;
     return noteOpeningLines(node, ctx.peek(-1).line);
   },
 
@@ -163,7 +173,28 @@ export const opening: ElementDef = {
     const lead = resolveOpeningLead(n, "opening", width, ctx, `Opening "${id}"`);
     if (lead) {
       const { at, host, relation } = lead;
-      return {
+      return withWrittenSteps(
+        {
+          kind: "opening",
+          id,
+          at,
+          width,
+          host,
+          ...doorwayJambs(host, width, ctx, n),
+          ...heights(host),
+          span: n.span,
+          ...(relation ? { _placement: "relational" as const, _relation: relation } : {}),
+          ...(host ? leadOf(n, relation !== undefined) : {}),
+        },
+        n,
+        ctx,
+      );
+    }
+    const at = ctx.snapPt(ctx.evalPt(n.at!));
+    offWallFix(ctx, n, at, percentOf, reprint, canAttach, offWallHint);
+    const host = ctx.hostSegment(at, n.wall);
+    return withWrittenSteps(
+      {
         kind: "opening",
         id,
         at,
@@ -172,31 +203,20 @@ export const opening: ElementDef = {
         ...doorwayJambs(host, width, ctx, n),
         ...heights(host),
         span: n.span,
-        ...(relation ? { _placement: "relational" as const, _relation: relation } : {}),
-        ...(host ? leadOf(n, relation !== undefined) : {}),
-      };
-    }
-    const at = ctx.snapPt(ctx.evalPt(n.at!));
-    offWallFix(ctx, n, at, percentOf, reprint, canAttach, offWallHint);
-    const host = ctx.hostSegment(at, n.wall);
-    return {
-      kind: "opening",
-      id,
-      at,
-      width,
-      host,
-      ...doorwayJambs(host, width, ctx, n),
-      ...heights(host),
-      span: n.span,
-    };
+      },
+      n,
+      ctx,
+    );
   },
 
   settle: settleOffWall,
-  bounds: () => [],
+  bounds: (resolved) => passageRing(resolved as ROpening),
   /** Its centre and width (see `door.measures`). */
   measures(resolved): number[] {
     const o = resolved as ROpening;
-    return [o.at.x, o.at.y, o.width];
+    const values = [o.at.x, o.at.y, o.width, ...passageMeasures(o)];
+    if (o.steps) values.push((o.steps.risers - 1) * o.steps.going, o.steps.going);
+    return values;
   },
 
   /** At most 1 primitive (the drawing budget, `MAX_DRAW_UNITS`): the opening cover. */
@@ -224,6 +244,8 @@ export const opening: ElementDef = {
   transform(resolved, t: TransformCtx): ROpening {
     const el = resolved as ROpening;
     const { id } = t;
-    return { ...el, id, at: t.point(el.at), host: el.host ? t.segment(el.host) : null };
+    const out: ROpening = { ...el, id, at: t.point(el.at), host: el.host ? t.segment(el.host) : null };
+    transformPassage(out, t);
+    return out;
   },
 };

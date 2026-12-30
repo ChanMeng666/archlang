@@ -94,12 +94,13 @@ export function openingText(s: DoorNode | WindowNode | OpeningNode): string {
       const open = s.open !== undefined ? ` open ${exprStr(s.open)}` : "";
       const lift = s.lift ? ` lift ${s.lift}${s.liftHigh !== undefined ? ` ${exprStr(s.liftHigh)}` : ""}` : "";
       const on = s.landing ? ` on ${s.landing.stair}.landing${s.landing.n === undefined ? "" : ` ${s.landing.n}`}` : "";
-      return `door ${id}${doorKind}${openingLead(s)} width ${exprStr(s.width)}${s.wall ? ` wall ${s.wall}` : ""}${on}${hinge}${swing}${slide}${open}${lift}${heightsStr(s)}`;
+      const steps = s.steps ? ` steps risers ${exprStr(s.steps.risers)} going ${exprStr(s.steps.going)}` : "";
+      return `door ${id}${doorKind}${openingLead(s)} width ${exprStr(s.width)}${s.wall ? ` wall ${s.wall}` : ""}${on}${hinge}${swing}${slide}${open}${lift}${heightsStr(s)}${steps}`;
     }
     case "window":
       return `window ${id}${s.windowKind ? `${s.windowKind} ` : ""}${openingLead(s)} width ${exprStr(s.width)}${s.wall ? ` wall ${s.wall}` : ""}${s.hinge ? ` hinge ${s.hinge}` : ""}${heightsStr(s)}`;
     case "opening":
-      return `opening ${id}${openingLead(s)} width ${exprStr(s.width)}${s.wall ? ` wall ${s.wall}` : ""}${heightsStr(s)}`;
+      return `opening ${id}${openingLead(s)} width ${exprStr(s.width)}${s.wall ? ` wall ${s.wall}` : ""}${heightsStr(s)}${s.steps ? ` steps risers ${exprStr(s.steps.risers)} going ${exprStr(s.steps.going)}` : ""}`;
   }
 }
 

@@ -11,7 +11,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
   "door": {
     "forms": [
       {
-        "usage": "door [id=…] [hinged|sliding|barn|bifold|pocket|garage|double|glazed_sliding] (at (x,y) | on <wall|room.edge> at <pos> | between <A> and <B> at <pos>) width <mm> [wall <id|category>] [hinge left|right|near start|near end] [swing in|out|inward|outward|into <roomId>] [slide left|right|both] [open <0..1>] [lift standard|high <mm>|vertical] [head <mm>] [on <stair>.landing [<n>]]",
+        "usage": "door [id=…] [hinged|sliding|barn|bifold|pocket|garage|double|glazed_sliding] (at (x,y) | on <wall|room.edge> at <pos> | between <A> and <B> at <pos>) width <mm> [wall <id|category>] [hinge left|right|near start|near end] [swing in|out|inward|outward|into <roomId>] [slide left|right|both] [open <0..1>] [lift standard|high <mm>|vertical] [head <mm>] [on <stair>.landing [<n>]] [steps risers <n> going <mm>]",
         "params": [
           {
             "name": "id",
@@ -118,6 +118,11 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
             "name": "on",
             "syntax": "<stair>.landing [<n>]",
             "required": false
+          },
+          {
+            "name": "steps",
+            "syntax": "risers <n> going <mm>",
+            "required": false
           }
         ]
       }
@@ -145,6 +150,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "E_OPENING_NIB",
       "E_OPENING_NO_SHARED_WALL",
       "E_OPENING_ON_DEMOLISHED_WALL",
+      "E_PASSAGE_STEPS",
       "E_SWING_SIDE",
       "E_WINDOW_CORNER",
       "W_CONNECTOR_AMBIGUOUS",
@@ -165,6 +171,9 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "W_OPENING_LONGER_THAN_WALL",
       "W_OPENING_NOT_DIMENSIONED",
       "W_OPENING_PAST_WALL_END",
+      "W_PASSAGE_NO_STEPS",
+      "W_PASSAGE_STEPS_CLASH",
+      "W_PASSAGE_STEPS_NO_FIT",
       "W_POCKET_RUN",
       "W_STAIR_SIDE_ENTRY",
       "W_SWING_OVER_STAIR",
@@ -257,7 +266,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
   "opening": {
     "forms": [
       {
-        "usage": "opening [id=…] (at (x,y) | on <wall|room.edge> at <pos> | between <A> and <B> at <pos>) width <mm> [wall <id|category>] [head <mm>]",
+        "usage": "opening [id=…] (at (x,y) | on <wall|room.edge> at <pos> | between <A> and <B> at <pos>) width <mm> [wall <id|category>] [head <mm>] [steps risers <n> going <mm>]",
         "params": [
           {
             "name": "id",
@@ -286,6 +295,11 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
             "name": "head",
             "syntax": "<mm>",
             "required": false
+          },
+          {
+            "name": "steps",
+            "syntax": "risers <n> going <mm>",
+            "required": false
           }
         ]
       }
@@ -307,6 +321,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "E_OPENING_NO_SHARED_WALL",
       "E_OPENING_ON_DEMOLISHED_WALL",
       "E_OPENING_WIDTH",
+      "E_PASSAGE_STEPS",
       "E_WINDOW_CORNER",
       "W_CONNECTOR_AMBIGUOUS",
       "W_DOORWAY_BLOCKED",
@@ -319,6 +334,9 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "W_OPENING_NOT_DIMENSIONED",
       "W_OPENING_OFF_WALL",
       "W_OPENING_PAST_WALL_END",
+      "W_PASSAGE_NO_STEPS",
+      "W_PASSAGE_STEPS_CLASH",
+      "W_PASSAGE_STEPS_NO_FIT",
       "W_STAIR_SIDE_ENTRY"
     ],
     "pair": "E_OPENING_WIDTH"

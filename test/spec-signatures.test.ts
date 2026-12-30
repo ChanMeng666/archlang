@@ -31,7 +31,7 @@ const SPEC = lf("spec.llm.md");
 /** Two rooms on one partition, a piece to face, and a turning stair with a landing against wall `n`. */
 const host = (statement: string, topic: string): string => {
   const storey = `  room id=a at (0,0) size 4000x3000 uses living
-  room id=b at (4000,0) size 4000x3000 uses bedroom
+  room id=b at (4000,0) size 4000x3000 uses bedroom floor_offset 300
   wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,3000) (0,3000) close }
   wall id=p partition thickness 100 { (4000,0) (4000,3000) }
   furniture table id=t at (500,500) size 800x800
@@ -71,6 +71,8 @@ const SAMPLES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   // `standard` and `high` read the door's own head, so their samples write one.
   "door lift": { standard: "standard head 2100", "high <mm>": "high 900 head 2100" },
   "opening head": { "<mm>": "2100" },
+  "door steps": { "risers <n> going <mm>": "risers 2 going 300" },
+  "opening steps": { "risers <n> going <mm>": "risers 2 going 300" },
   "door on": { "<stair>.landing [<n>]": "st1.landing" },
   "furniture category": { "<category>": "bed" },
   "furniture placement": {
@@ -247,6 +249,9 @@ describe("a statement built from its signature", () => {
           // Two rooms' shared wall is nowhere near the landing here: read, and refused for where it is.
           else if (landing && head!.startsWith("between"))
             expect(got.map((e) => e.split(":")[0])).toEqual(["E_DOOR_LANDING"]);
+          // `steps` join two rooms at different floors; any other placement is refused.
+          else if (p.name === "steps" && head !== undefined && !head.startsWith("between"))
+            expect(got.map((e) => e.split(":")[0])).toEqual(["E_PASSAGE_STEPS"]);
           else expect(got, s).toEqual([]);
         }
   });

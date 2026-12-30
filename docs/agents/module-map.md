@@ -539,6 +539,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `opening-schedule.ts` | **`schedule openings`** — the door and window TAGS drawn beside each opening, and the rows of the DOOR & WINDOW SCHEDULE table the sheet carries (`sheet-tables.ts` lays the table out and lowers it; this module derives what it says and… | charges the step meter |
 | `pair-openings.ts` | Doors, windows and cased openings with no written id, paired by the place they stand (RM9.509), for `impact` and `diffPlans` alike (RM9.575). What only an order pairs is marked `by_number`. The step meter pays for comparing the openings… | charges the step meter |
 | `parser.ts` | Recursive-descent parser: tokens -> PlanNode. Registry-driven element dispatch. | none |
+| `passage-steps.ts` | Connecting steps: `steps risers <n> going <mm>` on a `door`, an `opening`, or `open between`. The two rooms give the direction and the height, so there is no `drop`. The flight is as wide as the passage and stands in the lower room, depth… | charges the step meter |
 | `pdf-path.ts` | A build entry, not a package export (backlog U.18), the playground's sixth (after `src/compile-path.ts`, `src/describe-path.ts`, `src/first-use-path.ts`, `src/actions-path.ts` and `src/lint-path.ts`): the vector PDF exporter, which the… | none |
 | `pipeline.ts` | The one `compile()` pipeline: parse → link → resolve → render. | none |
 | `plan-json.ts` | Structured JSON I/O for ArchLang plans — the machine-native channel an LLM uses to author and read a floor plan without touching `.arch` syntax. | none |
@@ -1041,6 +1042,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `opening-head.ts` | An opening's head against the declared slopes over it (`RRoof.surfaces`, the sloped-ceilings design `docs/plans/product-roadmap/design/sloped-ceilings.md`): | charges the step meter |
 | `openings.ts` | Opening rules: an opening and the walls around it (plan-soundness PS2.1–PS2.3). | none |
 | `outdoor.ts` | Ground-surface soundness — two advisory rules over `outdoor`. | none |
+| `passage-steps.ts` | Passage steps between rooms at different floors. | none |
 | `per-room.ts` | The per-room checks, run as one order-preserving composite: for each room (in source order) TOO_SMALL → DISCONNECTED → NO_WINDOW → NOT_ENCLOSED → NO_FIXTURE → GARAGE_TOO_NARROW → ROOM_TOO_NARROW → GARAGE_TOO_NARROW's depth finding… | none |
 | `privacy.ts` | Circulation and privacy: four advisory rules that read the access graph (`describe().access`, the same `"probe"` graph `reachability.ts` walks). | none |
 | `reachability.ts` | Room-graph reachability: builds the room-connectivity graph from doors/openings (rooms and a distinct outside node) once, then — per room, in source order — emits W_BATH_VIA_BEDROOM and W_ROOM_UNREACHABLE, preserving the historical… | none |

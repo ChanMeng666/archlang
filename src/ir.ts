@@ -198,6 +198,7 @@ import {
   checkFurnitureRooms,
 } from "./ir/checks.js";
 import { checkFloorOffsetOverlaps, plansAuthorFloorOffsets } from "./floor-offset.js";
+import { settlePassages } from "./passage-steps.js";
 import type { ResolveGroup, PlacedGroup } from "./ir/groups.js";
 import { storeySharedStatements } from "./ir/shared-statements.js";
 import {
@@ -2473,6 +2474,7 @@ function resolveBody(
   //     one report, and an opening cannot be drawn in a wall that is not there. Every OTHER
   //     diagnostic about a dropped element (its resolve-time errors and warnings) is removed,
   //     so an element out of range is reported exactly once.
+  settlePassages(resolvedElements, null);
   const outside = checkNumberDomain(resolvedElements, registry, diagnostics);
   /** The elements out of range THEMSELVES, before what goes with them is added to `outside`. */
   const rangeDropped = new Set(outside);
@@ -2728,6 +2730,7 @@ function resolveBody(
     elements.filter((e): e is RRoom => e.kind === "room"),
     diagnostics,
   );
+  settlePassages(elements, diagnostics);
   checkFurnitureRooms(resolvedElements, diagnostics, refusedIds);
 
   // 5. Positioning axes (定位轴线): evaluated before the root group resolved (step 3(ii)),

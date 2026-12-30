@@ -536,6 +536,9 @@ export const RULE_CLASS: Readonly<Record<string, RuleClass>> = {
   "door-onto-void": "invariant",
   "bed-head-at-window": "invariant",
   "expect-unfulfilled": "invariant",
+  "passage-steps-fit": "invariant",
+  "passage-no-steps": "invariant",
+  "step-free-route": "invariant",
 };
 
 /**

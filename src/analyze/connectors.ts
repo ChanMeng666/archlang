@@ -71,6 +71,8 @@ export interface AccessConnector {
    *  {@link connectorConnection} answers with. On a curve it can be the whole arc, so its faces are
    *  probed along the curve rather than from jamb to centre to jamb ({@link connectorFaces}). */
   openRun?: { between: [string, string] };
+  /** The passage between two rooms at different floors, when the resolver placed one. */
+  passage?: import("../passage-steps.js").RPassage;
 }
 
 /**

@@ -483,6 +483,10 @@ export interface RDoor extends RBase {
    * frame, so a `place` carries them unchanged.
    */
   lift?: { kind: DoorLift; rises?: number; depth: number };
+  /** Written `steps risers going`, evaluated. Absent when omitted or refused. */
+  steps?: import("../passage-steps.js").PassageStepsWritten;
+  /** The passage between two rooms at different floors. Absent when the floors match. */
+  passage?: import("../passage-steps.js").RPassage;
   /**
    * This door's instance frame REFLECTS (`place … mirror`). XOR-composed by `door.transform`.
    * Read only by a `sliding` door, whose fixed panel's track is the product of `slide` and the
@@ -671,6 +675,10 @@ export interface ROpening extends RBase {
    *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
    *  reads it. */
   _head?: number;
+  /** Written `steps risers going`, evaluated. Absent when omitted or refused. */
+  steps?: import("../passage-steps.js").PassageStepsWritten;
+  /** The passage between two rooms at different floors. Absent when the floors match. */
+  passage?: import("../passage-steps.js").RPassage;
 }
 export interface RFurniture extends RBase {
   kind: "furniture";
@@ -1208,7 +1216,13 @@ export interface RWallsFromRooms extends RBase {
   /** The pair clauses as resolved (rooms, thickness, width), for Plan JSON. Absent when the
    *  statement has none. */
   pairs?: Array<
-    | { kind: "open"; between: [string, string]; id?: string; width?: number }
+    | {
+        kind: "open";
+        between: [string, string];
+        id?: string;
+        width?: number;
+        steps?: import("../passage-steps.js").PassageStepsWritten;
+      }
     | { kind: "thickness"; between: [string, string]; thickness: number }
   >;
 }

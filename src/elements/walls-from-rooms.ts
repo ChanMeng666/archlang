@@ -37,6 +37,8 @@ import { parseAttachPos } from "../attach.js";
 import { exprToSource } from "../expr-source.js";
 import { DEFAULT_MATERIAL } from "../hatches.js";
 import { segmentsOfWall } from "../geometry.js";
+import { isClause } from "../clause-order.js";
+import { resolvePassageSteps, type PassageStepsNode } from "../passage-steps.js";
 import { fmt3 as numStr } from "../num-format.js";
 import { noteSquare, noteThickness } from "../ir/silent-accepts.js";
 import { JUNCTION_NIB_DEFAULTS } from "../opening-junctions.js";
@@ -221,6 +223,16 @@ export const wallsFromRooms: ElementDef = {
               between: [p.a, p.b],
               ...(clauses[k]!.kind === "open" && clauses[k]!.id ? { id: clauses[k]!.id!.id } : {}),
               ...(p.width !== undefined ? { width: p.width } : {}),
+              ...(clauses[k]!.kind === "open" && clauses[k]!.steps
+                ? (() => {
+                    const steps = resolvePassageSteps(
+                      clauses[k] as Extract<WallsPairClause, { kind: "open" }>,
+                      `\`open between\``,
+                      ctx,
+                    );
+                    return steps ? { steps } : {};
+                  })()
+                : {}),
             }
           : { kind: "thickness", between: [p.a, p.b], thickness: p.thickness },
       );
@@ -349,6 +361,12 @@ export const wallsFromRooms: ElementDef = {
               idAuthored: clause.id !== undefined,
               written: [clause.a.id, clause.b.id],
             },
+            ...(clause.steps
+              ? (() => {
+                  const steps = resolvePassageSteps(clause, `\`open between ${clause.a.id} and ${clause.b.id}\``, ctx);
+                  return steps ? { steps } : {};
+                })()
+              : {}),
           });
         }
       }
@@ -531,7 +549,30 @@ function parsePair(ctx: ParseCtx): WallsPairClause {
     positioned();
     eatWidth();
     positioned();
-    return { kind: "open", ...(id ? { id } : {}), a, b, ...(width ? { width } : {}), span: span() };
+    let steps: PassageStepsNode | undefined;
+    const eatSteps = (): void => {
+      if (steps !== undefined || !isClause(ctx, "steps")) return;
+      const kw = ctx.next();
+      const need = (name: "risers" | "going") => {
+        if (!isClause(ctx, name))
+          ctx.fail(`Expected \`${name}\`: \`steps\` is written \`steps risers <n> going <mm>\``, ctx.peek());
+        ctx.next();
+        return ctx.parseExpr();
+      };
+      steps = { risers: need("risers"), going: need("going"), span: ctx.spanFrom(kw.start) };
+    };
+    eatSteps();
+    eatWidth();
+    eatSteps();
+    return {
+      kind: "open",
+      ...(id ? { id } : {}),
+      a,
+      b,
+      ...(width ? { width } : {}),
+      ...(steps ? { steps } : {}),
+      span: span(),
+    };
   }
   ctx.eatKeyword("thickness");
   const thickness = ctx.parseExpr();

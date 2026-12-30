@@ -519,6 +519,11 @@ export interface LintRuleset {
    * **Default 100:** the thinnest partition the examples draw; a slit that narrow is a drawing slip, not a design. A wall is judged against straight walls only.
    */
   wallGapMm: number | null;
+  /**
+   * Warn when a reachable room has no step-free route from an entrance
+   * (`W_ROOM_NO_STEP_FREE_ROUTE`). Default false. `accessibility-advisory` turns it on.
+   */
+  stepFreeRoute: boolean;
 }
 
 /**
@@ -588,6 +593,7 @@ export const DEFAULT_RULESET: LintRuleset = {
   bedMinWidthMm: 750,
   bedHeadSillMm: 1500,
   wallGapMm: 100,
+  stepFreeRoute: false,
 };
 
 /**
@@ -624,6 +630,8 @@ export const LINT_PROFILES: Readonly<Record<string, Partial<LintRuleset>>> = Obj
     // transcription of the Standards] (`W_EXIT_APPROACH_BLOCKED`, PS2.69).
     exitApproachMm: 1220,
     exitApproachPullMm: 1525,
+    // A reachable room with no step-free route from an entrance. ArchLang's own advisory, read from no code.
+    stepFreeRoute: true,
   },
   /**
    * Chinese residential thresholds from GB 55038-2025 [V] and GB 50096-2011 [S-full].

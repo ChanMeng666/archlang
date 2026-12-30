@@ -186,6 +186,7 @@ const owners: readonly [readonly ElementKind[], readonly string[]][] = [
       "W_GARAGE_OPENING_UNDERSIZED",
       "W_BATH_VIA_BEDROOM",
       "W_ROOM_UNREACHABLE",
+      "W_ROOM_NO_STEP_FREE_ROUTE",
       "W_ROOM_NO_CLEAR_PATH",
       "W_PATH_TOO_NARROW",
       "W_CIRCUITOUS_PATH",
@@ -234,7 +235,7 @@ const owners: readonly [readonly ElementKind[], readonly string[]][] = [
     ["stair", "elevator", "escalator"],
     ["W_STAIR_UNMATCHED", "W_SHAFT_FOOTPRINT_MISMATCH"],
   ],
-  [["stair", "outdoor"], ["W_STAIR_RISER_TOO_HIGH"]],
+  [["stair", "outdoor", "door", "opening"], ["W_STAIR_RISER_TOO_HIGH"]],
   [
     ["stair"],
     [
@@ -271,6 +272,9 @@ const owners: readonly [readonly ElementKind[], readonly string[]][] = [
       "W_STAIR_SIDE_ENTRY",
       "W_EXTERIOR_DOOR_ONTO_ROOF",
       "W_DOOR_ONTO_VOID",
+      "W_PASSAGE_STEPS_NO_FIT",
+      "W_PASSAGE_STEPS_CLASH",
+      "W_PASSAGE_NO_STEPS",
     ],
   ],
   [

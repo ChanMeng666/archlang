@@ -304,6 +304,13 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "door",
+    note: "passage `steps` between rooms at different floors",
+    src: plan(
+      `  room id=a at (0,0) size 4000x3000\n  room id=b at (4000,0) size 3000x3000 floor_offset 300\n  walls from rooms exterior 200 partition 100\n  door id=d between a and b at center width 900 steps risers 2 going 300`,
+    ),
+  },
+  {
+    keyword: "door",
     note: "garage `lift`: where the open panel goes",
     src: plan(
       `${BOX}\n  door garage on w1 at 20% width 1200 lift standard head 2400\n  door garage on w1 at 50% width 1200 lift high 900 head 2400\n  door garage on w1 at 80% width 1200 lift vertical`,
@@ -396,6 +403,13 @@ const POSITIVE: Snippet[] = [
     keyword: "opening",
     note: "the vertical `head`, trailing everything — no `sill`, it starts at the floor",
     src: plan(`${BOX}\n  opening id=o1 on w1 at 60% width 1000 head 2400`),
+  },
+  {
+    keyword: "opening",
+    note: "passage `steps` between rooms at different floors",
+    src: plan(
+      `  room id=a at (0,0) size 4000x3000\n  room id=b at (4000,0) size 3000x3000 floor_offset 300\n  walls from rooms exterior 200 partition 100\n  opening id=p between a and b at center width 1200 steps risers 2 going 300`,
+    ),
   },
 
   // --- furniture -------------------------------------------------------------
@@ -869,6 +883,14 @@ const POSITIVE: Snippet[] = [
     src: plan(
       `  room id=a at (0,0) size 4000x3000\n  room id=b at (4000,0) size 3000x3000\n  room id=c at (0,3000) size 7000x2000\n` +
         `  walls from rooms exterior 200 partition 100 { open id=ab between a and b  open between a and c width 900  between b and c thickness 150 }`,
+    ),
+  },
+  {
+    keyword: "walls",
+    note: "`open between` with passage `steps`",
+    src: plan(
+      `  room id=a at (0,0) size 4000x3000\n  room id=b at (4000,0) size 3000x3000 floor_offset 300\n` +
+        `  walls from rooms exterior 200 partition 100 { open between a and b width 1200 steps risers 2 going 300 }`,
     ),
   },
   {

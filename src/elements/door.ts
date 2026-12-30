@@ -79,6 +79,13 @@ import { idAfterKind, isClause, kindClause, missingClause, parseIdWithSpan, read
 import { notePointSnap, noteSnapLength, noteSquare, parseSnapLength } from "../ir/silent-accepts.js";
 import { fmtMessage, MODEL_RANGE_MM } from "../num-format.js";
 import { landingClause, landingNote, settleLanding } from "./door-landing.js";
+import {
+  passageMeasures,
+  passageRing,
+  passageStepsClause,
+  transformPassage,
+  withWrittenSteps,
+} from "../passage-steps.js";
 import { canAttach, offWallHint, reprint } from "./reprint.js";
 import { pushAll } from "../many.js";
 
@@ -484,6 +491,7 @@ export const door: ElementDef = {
     const lift: Pick<DoorNode, "lift" | "liftHigh" | "liftSpan"> = {};
     const landing: Pick<DoorNode, "landing"> = {};
     const heights: OpeningHeightClauses = {};
+    const steps: Pick<DoorNode, "steps"> = {};
     // `slide left|right` — which way the panel travels. Its byte span (or the zero-width point
     // where one could be inserted: the end of the placement or of `width`, `wall`, `hinge` or
     // `swing`, whichever is latest) is recorded so `W_POCKET_RUN`'s reverse-slide fix can
@@ -625,6 +633,7 @@ export const door: ElementDef = {
       },
       // The vertical datum: `head` only, last in the old order.
       ...openingHeightClauses(ctx, heights, { sill: false }, 7),
+      passageStepsClause(ctx, 8, steps),
     ]);
     if (width === undefined) missingClause(ctx, { what: "door", id, start: kw.start }, "width", "width <mm>");
     const node: DoorNode = {
@@ -643,6 +652,7 @@ export const door: ElementDef = {
     // A `double` door slides nothing, so it records no insertion point for one.
     else if (doorKind !== undefined && doorKind !== "double") node.slideSpan = { start: slideAt, end: slideAt };
     Object.assign(node, open, lift, heightsInOrder(heights));
+    if (steps.steps) node.steps = steps.steps;
     return noteOpeningLines(node, ctx.peek(-1).line);
   },
 
@@ -856,7 +866,7 @@ export const door: ElementDef = {
       // A refused placement has said why; the door then stands nowhere.
       ...(n.landing && lead?.host !== null ? { _landing: landingNote(n.landing, host, ctx) } : {}),
     };
-    return door;
+    return withWrittenSteps(door, n, ctx);
   },
 
   settle(el, own, diag) {
@@ -867,10 +877,11 @@ export const door: ElementDef = {
   /** Nothing, but for the overhead panel of a door that writes `lift`: as deep as its `head`, so it can pass the wall opposite. */
   bounds(resolved): Point[] {
     const d = resolved as RDoor;
-    if (!d.lift || !d.host) return [];
+    const steps = passageRing(d);
+    if (!d.lift || !d.host) return steps;
     // The range check reads this before the door is put on its wall's line, and the page after.
     const at = standingPoint(d);
-    return overheadPanel({ ...d, at }, segmentDirAt(d.host, at), d.host.thickness) ?? [];
+    return [...(overheadPanel({ ...d, at }, segmentDirAt(d.host, at), d.host.thickness) ?? []), ...steps];
   },
   /** Check the written centre first. The drawing stands on the wall line, even though
    *  the range check runs before settleOnLine. Keep these extents out of page sizing. */
@@ -878,6 +889,8 @@ export const door: ElementDef = {
     const d = resolved as RDoor;
     const values = [d.at.x, d.at.y, d.width];
     if (d.lift) values.push(d.lift.rises ?? 0, d.lift.depth);
+    pushAll(values, passageMeasures(d));
+    if (d.steps) values.push((d.steps.risers - 1) * d.steps.going, d.steps.going);
     if (!d.host || !values.every((v) => Math.abs(v) <= MODEL_RANGE_MM)) return values;
     const at = standingPoint(d);
     const placed = { ...d, at };
@@ -941,6 +954,7 @@ export const door: ElementDef = {
     };
     if (reflected !== (el._mirror === true)) out._mirror = true;
     else delete out._mirror;
+    transformPassage(out, t);
     return out;
   },
 };

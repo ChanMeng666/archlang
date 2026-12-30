@@ -78,6 +78,7 @@ import { drawnLotLine } from "./lot-line.js";
 import { groundMaterialsUsed, outdoorLabelAnchor, outdoorRing } from "./elements/outdoor.js";
 import { roomLabelAnchor } from "./elements/room.js";
 import { levelChangeNodes } from "./floor-offset-draw.js";
+import { passageStepsNodes } from "./passage-steps.js";
 import { isUnderlay } from "./fixtures-catalog.js";
 import { isVertical } from "./vertical.js";
 import { clippedArea, rectRing } from "./geometry/polygon.js";
@@ -1526,6 +1527,7 @@ export function drawScene(
     }
   }
   pushAll(nodes, levelChangeNodes(ir, theme, sizes));
+  pushAll(nodes, passageStepsNodes(ir, ctxFor("door")));
   // Card ARC-W1: an opening on a curved wall is DRAWN on the curve, while every annotation pass
   // below (the opening tags, the label wrap, relocation and fit, the thickness figures'
   // re-station, the chrome layout and the north arrow) reads the drawing it was built on: the

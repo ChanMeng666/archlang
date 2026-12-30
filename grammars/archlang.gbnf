@@ -127,7 +127,7 @@ boards-clause ::= "joint" ws expr | "along" rws ( "x" | "y" | expr ) | "origin" 
 use-kind ::= "living" | "kitchen" | "dining" | "bedroom" | "bath" | "wc" | "hall" | "circulation" | "storage" | "utility" | "office" | "entry" | "garage"
 door-stmt ::= "door" rws id-opt ( door-kind rws id-after )? ( opening-free-pos ( ws door-free-clause )* ws opening-width ( ws ( door-free-clause | opening-width ) )* | ( opening-hosted-pos | opening-edge-pos | opening-between-pos ) ( ws door-clause )* ws opening-width ( ws ( door-clause | opening-width ) )* )
 door-kind ::= "hinged" | "sliding" | "barn" | "bifold" | "pocket" | "garage" | "double" | "glazed_sliding"
-door-clause ::= "hinge" rws hinge-val | "swing" rws swing-val | "slide" rws slide-val | "open" ws expr | "lift" rws lift-val | "head" ws expr | on-landing | door-kind
+door-clause ::= "hinge" rws hinge-val | "swing" rws swing-val | "slide" rws slide-val | "open" ws expr | "lift" rws lift-val | "head" ws expr | on-landing | door-kind | passage-steps
 on-landing ::= "on" rws ident ( "." ident )* ".landing" ( rws digits )?
 door-free-clause ::= door-clause | opening-wall
 hinge-val ::= "near" rws ( "start" | "end" ) | "left" | "right"
@@ -140,7 +140,8 @@ window-free-clause ::= window-clause | opening-wall
 window-kind ::= "fixed" | "casement" | "tilt" | "tilt_turn" | "sliding"
 window-hinge ::= "left" | "right"
 opening-stmt ::= "opening" rws id-opt ( opening-free-pos ( ws opening-free-clause )* ws opening-width ( ws ( opening-free-clause | opening-width ) )* | ( opening-hosted-pos | opening-edge-pos | opening-between-pos ) ( ws opening-clause )* ws opening-width ( ws ( opening-clause | opening-width ) )* )
-opening-clause ::= "head" ws expr
+opening-clause ::= "head" ws expr | passage-steps
+passage-steps ::= "steps" rws "risers" ws expr rws "going" ws expr
 opening-free-clause ::= opening-clause | opening-wall
 opening-width ::= "width" ws expr
 opening-free-pos ::= "at" ws point
@@ -201,7 +202,7 @@ route-kind ::= "ped" | "veh" | "fire" | "service"
 show-route-stmt ::= "show" blank "route" rws route-kind
 section-stmt ::= "section" rws ( ident | [1-9] [0-9]* ) ws point ws "->" ws point ws "look" rws compass-dir
 walls-stmt ::= "walls" rws "from" rws "rooms" rws "exterior" rws expr rws "partition" rws expr ( ws wall-status )? ( ws "{" ws ( walls-clause ws )* "}" )?
-walls-clause ::= "except" rws ident ( rws ident )* | "open" rws id-opt "between" rws ident rws "and" rws ident ( rws "width" rws expr )? | "between" rws ident rws "and" rws ident rws "thickness" rws expr
+walls-clause ::= "except" rws ident ( rws ident )* | "open" rws id-opt "between" rws ident rws "and" rws ident ( rws "width" rws expr )? ( rws passage-steps )? | "between" rws ident rws "and" rws ident rws "thickness" rws expr
 id-opt ::= ( "id" ws "=" ws ident rws )?
 id-after ::= ( "id" ws "=" ws ident rws )*
 point ::= "(" ws expr ws "," ws expr ws ")"

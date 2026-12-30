@@ -569,6 +569,8 @@ export interface DoorNode extends NodeBase {
   head?: Expr;
   /** Byte span of the `head` clause, for its two refusals. */
   headSpan?: Span;
+  /** `steps risers <n> going <mm>`: a flight in the lower of the two rooms this door joins. */
+  steps?: import("./passage-steps.js").PassageStepsNode;
 }
 
 export interface WindowNode extends NodeBase {
@@ -621,6 +623,8 @@ export interface OpeningNode extends NodeBase {
   head?: Expr;
   /** Byte span of the `head` clause. */
   headSpan?: Span;
+  /** `steps risers <n> going <mm>`: a flight in the lower of the two rooms this opening joins. */
+  steps?: import("./passage-steps.js").PassageStepsNode;
 }
 
 /**
@@ -1478,6 +1482,8 @@ export type WallsPairClause =
       a: WallsPairRoom;
       b: WallsPairRoom;
       width?: Expr;
+      /** `steps risers <n> going <mm>` on the derived opening. */
+      steps?: import("./passage-steps.js").PassageStepsNode;
       span: Span;
     }
   | { kind: "thickness"; a: WallsPairRoom; b: WallsPairRoom; thickness: Expr; span: Span };

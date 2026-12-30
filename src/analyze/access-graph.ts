@@ -75,6 +75,18 @@ export interface AccessEdge {
    *  room, the one the stair climbs from, so it is no step-free way in. `estimatedClearWidth` is then no
    *  more than the flight's. Absent otherwise. */
   on?: { stair: string; landing: number };
+  /**
+   * The floor change this passage crosses, present only when the two rooms stand at
+   * different floors. `kind` is `steps` when the passage writes them, else `threshold`.
+   * Reachability is unchanged: a step is still a way through.
+   */
+  transition?: {
+    kind: "steps" | "threshold";
+    floors: [number, number];
+    difference: number;
+    risers?: number;
+    going?: number;
+  };
   /** Both leaves of a pair of hinged doors written as two `door`s that close onto one shared jamb, in
    *  source order (RM1.3c): one doorway, so one edge, `doorId` its first leaf. `nominalWidth` is then
    *  the whole doorway's and `estimatedClearWidth` its wider leaf's, as a `double` door's is one
@@ -212,8 +224,26 @@ export function connectorEdges(
       ...(onto ? { onto } : {}),
       ...(closed !== undefined ? { closedGround: closed } : {}),
       ...(c.on ? { on: { ...c.on } } : {}),
+      ...(c.passage
+        ? {
+            transition: {
+              kind: c.passage.kind,
+              floors: floorsOf(ends, c.passage),
+              difference: c.passage.rise,
+              ...(c.passage.risers !== undefined ? { risers: c.passage.risers } : {}),
+              ...(c.passage.going !== undefined ? { going: c.passage.going } : {}),
+            },
+          }
+        : {}),
     };
   });
+}
+
+/** Floor offsets of an edge's two ends, in `between` order. */
+function floorsOf(ends: readonly string[], passage: NonNullable<AccessConnector["passage"]>): [number, number] {
+  const of = (id: string): number =>
+    id === passage.lower ? passage.offsets[0] : id === passage.higher ? passage.offsets[1] : 0;
+  return [of(ends[0] ?? ""), of(ends[1] ?? "")];
 }
 
 /**

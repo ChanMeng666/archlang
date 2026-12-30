@@ -72,6 +72,7 @@ import { overlapsArea } from "../../elements/stair.js";
 import type { RDoor, ROpening, ROutdoor, RStair } from "../../ir.js";
 import { risersBelow } from "../../stair-rise.js";
 import { stepsHeight } from "../../steps-height.js";
+import { passageRisersTooHigh } from "./passage-steps.js";
 import {
   boardedFlight,
   flightEnd,
@@ -1730,6 +1731,7 @@ export const stairRiserTooHigh: LintRule = {
     const max = ctx.rules.stairDrawnMaxRiseMm;
     if (max === null || !(max > 0)) return [];
     const out = stepsTooHigh(ctx, max);
+    for (const d of passageRisersTooHigh(ctx, max)) out.push(d);
     const ups = climbing(ctx);
     if (ups.length === 0) return out;
     if (!ctx.ir._heightsAuthored) {

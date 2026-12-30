@@ -389,7 +389,7 @@ export function statementText(s: LeafStatement): Doc {
           ...(s.except.length > 0 ? [`except ${s.except.map((x) => x.id).join(" ")}`] : []),
           ...(s.pairs ?? []).map((c) =>
             c.kind === "open"
-              ? `open ${c.id ? `id=${c.id.id} ` : ""}between ${c.a.id} and ${c.b.id}${c.width ? ` width ${exprStr(c.width)}` : ""}`
+              ? `open ${c.id ? `id=${c.id.id} ` : ""}between ${c.a.id} and ${c.b.id}${c.width ? ` width ${exprStr(c.width)}` : ""}${c.steps ? ` steps risers ${exprStr(c.steps.risers)} going ${exprStr(c.steps.going)}` : ""}`
               : `between ${c.a.id} and ${c.b.id} thickness ${exprStr(c.thickness)}`,
           ),
         ];

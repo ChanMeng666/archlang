@@ -5,13 +5,13 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**200 errors** · **144 warnings**
+**201 errors** · **148 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
 
 - **correctness** (5): the plan contradicts what it states itself; no judgement threshold is read and nobody intends it.
-- **suspicious** (75): very likely a mistake, though a deliberate plan can look like this.
+- **suspicious** (79): very likely a mistake, though a deliberate plan can look like this.
 - **style** (7): a drafting convention that sound plans also break.
 - **pedantic** (8): a strict or heuristic reading that is often not a defect.
 
@@ -134,6 +134,7 @@ Errors can never be expected.
 | [`E_OUT_OF_RANGE`](#e_out_of_range) | error | A coordinate, dimension or setting exceeds the modelling range, or a range cannot step by one. |
 | [`E_PARSE`](#e_parse) | error | The source could not be read: its SHAPE is wrong. |
 | [`E_PARTITION_TOO_SHORT`](#e_partition_too_short) | error | `walls from rooms`, or a `wall … between`, meets a shared edge shorter than the wall's thickness. |
+| [`E_PASSAGE_STEPS`](#e_passage_steps) | error | A passage's `steps` cannot be used. |
 | [`E_PLACE_POLY`](#e_place_poly) | error | A placement clause aimed at a polygon room that has no one edge or corner to stand on. |
 | [`E_PLACE_REF`](#e_place_ref) | error | Furniture placed in an unknown or unplaced room. |
 | [`E_PLUGIN_SHAPE`](#e_plugin_shape) | error | A plugin resolved a statement to a built-in kind without that kind's shape. |
@@ -305,6 +306,9 @@ Errors can never be expected.
 | [`W_OPENING_OVERLAP`](#w_opening_overlap) | warning | Two openings on one wall run overlap, or leave a pier thinner than a mullion. |
 | [`W_OPENING_PAST_WALL_END`](#w_opening_past_wall_end) | warning | An opening runs past the free end of its wall. |
 | [`W_OUTDOOR_OVERLAPS_ROOM`](#w_outdoor_overlaps_room) | warning | A ground surface is laid over a room's floor. |
+| [`W_PASSAGE_NO_STEPS`](#w_passage_no_steps) | warning | A floor difference above the riser limit has no steps. |
+| [`W_PASSAGE_STEPS_CLASH`](#w_passage_steps_clash) | warning | Passage steps overlap furniture or a door swing. |
+| [`W_PASSAGE_STEPS_NO_FIT`](#w_passage_steps_no_fit) | warning | Passage steps do not fit in the lower room. |
 | [`W_PATH_TOO_NARROW`](#w_path_too_narrow) | warning | The walk to a room squeezes below a passable width. |
 | [`W_POCKET_RUN`](#w_pocket_run) | warning | A pocket door has no wall to slide into. |
 | [`W_REASSIGN_DEPRECATED`](#w_reassign_deprecated) | warning | Reassignment (`NAME = expr`) is deprecated and will be removed in a future major version. |
@@ -317,6 +321,7 @@ Errors can never be expected.
 | [`W_ROOM_NOT_EQUATOR_FACING`](#w_room_not_equator_facing) | warning | A habitable room has windows, but none faces the equator side. |
 | [`W_ROOM_NO_CLEAR_PATH`](#w_room_no_clear_path) | warning | A room cannot be entered or crossed. |
 | [`W_ROOM_NO_FIXTURE`](#w_room_no_fixture) | warning | Bathroom or kitchen has no fixtures. |
+| [`W_ROOM_NO_STEP_FREE_ROUTE`](#w_room_no_step_free_route) | warning | A reachable room has no step-free route from an entrance. |
 | [`W_ROOM_OUTSIDE_SHELL`](#w_room_outside_shell) | warning | A room lies partly outside the building's walls. |
 | [`W_ROOM_OVERLAP`](#w_room_overlap) | warning | Rooms overlap. |
 | [`W_ROOM_PAST_ROOF`](#w_room_past_roof) | warning | A room runs on past the line where the roof of a storey below meets its floor. |
@@ -2380,6 +2385,34 @@ room id=a at (0,0) size 4000x3000
 room id=b at (4000,0) size 3000x3000
 walls from rooms exterior 200 partition 100   # fixed: a and b share 3000 mm
 wall partition thickness 100 between a and b   # fixed: the same run
+```
+
+## E_PASSAGE_STEPS
+
+*error* — A passage's `steps` cannot be used.
+
+**Cause.** `steps risers <n> going <mm>` joins two rooms of one storey whose floors differ. It is refused when `risers` is not a whole number from 1 to 64, when `going` is not positive, when the two sides stand at the same floor, or when the passage is not between two rooms (an exterior door uses outdoor `steps`). The passage is kept without steps.
+
+**Fix.** Write `steps risers <n> going <mm>` on a door, an opening, or `open between` whose two rooms stand at different floors.
+
+```arch static
+plan "P" {
+  room id=a at (0,0) size 3000x3000
+  room id=b at (3000,0) size 3000x3000
+  walls from rooms exterior 150 partition 100
+  opening between a and b at center width 1200 steps risers 2 going 300
+}
+```
+
+**Fixed.**
+
+```arch static
+plan "P" {
+  room id=a at (0,0) size 3000x3000
+  room id=b at (3000,0) size 3000x3000 floor_offset 300
+  walls from rooms exterior 150 partition 100
+  opening between a and b at center width 1200 steps risers 2 going 300
+}
 ```
 
 ## E_PLACE_POLY
@@ -6036,6 +6069,104 @@ room id=liv at (0,0) size 5000x4000 label "Living"
 outdoor paving at (0,4000) size 5000x2000   # fixed: beside the floor
 ```
 
+## W_PASSAGE_NO_STEPS
+
+*warning* — A floor difference above the riser limit has no steps.
+
+**Category.** suspicious
+
+**Expect.** Write `expect W_PASSAGE_NO_STEPS reason "Explain why"` before the flagged standalone door or opening.
+
+**Cause.** Two rooms joined by a door, opening, or `open between` stand more than `stairDrawnMaxRiseMm` apart (220 mm by default) and the passage writes no `steps`. A smaller difference is a threshold and is not reported.
+
+**Fix.** Write `steps risers <n> going <mm>` on the passage, with enough risers that each is within the limit.
+
+```arch static
+plan "P" {
+  room id=a at (0,0) size 4000x4000
+  room id=b at (4000,0) size 3000x4000 floor_offset 300
+  walls from rooms exterior 150 partition 100
+  opening between a and b at center width 1200
+}
+```
+
+**Fixed.**
+
+```arch static
+plan "P" {
+  room id=a at (0,0) size 4000x4000
+  room id=b at (4000,0) size 3000x4000 floor_offset 300
+  walls from rooms exterior 150 partition 100
+  opening between a and b at center width 1200 steps risers 2 going 300
+}
+```
+
+## W_PASSAGE_STEPS_CLASH
+
+*warning* — Passage steps overlap furniture or a door swing.
+
+**Category.** suspicious
+
+**Expect.** Write `expect W_PASSAGE_STEPS_CLASH reason "Explain why"` before the flagged standalone door or opening.
+
+**Cause.** The flight a passage draws in the lower room overlaps a piece of furniture or the swing of a door.
+
+**Fix.** Move the furniture or the door clear of the steps, or move the passage.
+
+```arch static
+plan "P" {
+  room id=a at (0,0) size 4000x4000
+  room id=b at (4000,0) size 3000x4000 floor_offset 300
+  walls from rooms exterior 150 partition 100
+  opening between a and b at center width 1200 steps risers 2 going 300
+  furniture sofa at (3700,1800) size 400x800
+}
+```
+
+**Fixed.**
+
+```arch static
+plan "P" {
+  room id=a at (0,0) size 4000x4000
+  room id=b at (4000,0) size 3000x4000 floor_offset 300
+  walls from rooms exterior 150 partition 100
+  opening between a and b at center width 1200 steps risers 2 going 300
+  furniture sofa at (200,1800) size 400x800
+}
+```
+
+## W_PASSAGE_STEPS_NO_FIT
+
+*warning* — Passage steps do not fit in the lower room.
+
+**Category.** suspicious
+
+**Expect.** Write `expect W_PASSAGE_STEPS_NO_FIT reason "Explain why"` before the flagged standalone door or opening.
+
+**Cause.** The steps of a door, opening, or `open between` stand in the lower of the two rooms and reach `(risers - 1) × going` into it. A corner of that flight lies outside the lower room's floor.
+
+**Fix.** Shorten the `going`, or move the passage so the flight stays on the lower room's floor.
+
+```arch static
+plan "P" {
+  room id=a at (0,0) size 3000x800
+  room id=b at (0,800) size 3000x3000 floor_offset 300
+  walls from rooms exterior 150 partition 100
+  opening between a and b at center width 1200 steps risers 2 going 900
+}
+```
+
+**Fixed.**
+
+```arch static
+plan "P" {
+  room id=a at (0,0) size 3000x2000
+  room id=b at (0,2000) size 3000x3000 floor_offset 300
+  walls from rooms exterior 150 partition 100
+  opening between a and b at center width 1200 steps risers 2 going 300
+}
+```
+
 ## W_PATH_TOO_NARROW
 
 *warning* — The walk to a room squeezes below a passable width.
@@ -6289,6 +6420,40 @@ room at (4000,4000) size 3000x2000 label "Bath"   # lint: no fixtures inside
 wall id=w interior thickness 100 { (4000,4000) (7000,4000) }
 room at (4000,4000) size 3000x2000 label "Bath"
 furniture bathtub against wall w side left size 1700x700   # fixed: a fixture inside
+```
+
+## W_ROOM_NO_STEP_FREE_ROUTE
+
+*warning* — A reachable room has no step-free route from an entrance.
+
+**Category.** suspicious
+
+**Expect.** Write `expect W_ROOM_NO_STEP_FREE_ROUTE reason "Explain why"` before the flagged standalone room.
+
+**Cause.** Under `lint --profile accessibility-advisory`, a room the access graph reaches is joined to every entrance only by a passage whose two floors differ. Ordinary reachability is unchanged.
+
+**Fix.** Give the room a route whose passages stay on one floor, or accept the step under this advisory profile.
+
+```arch static
+plan "P" {
+  room id=a at (0,0) size 4000x4000
+  room id=b at (4000,0) size 3000x4000 floor_offset 300
+  walls from rooms exterior 150 partition 100
+  door id=front on a.bottom at center width 900 swing into a
+  opening between a and b at center width 1200 steps risers 2 going 300
+}
+```
+
+**Fixed.**
+
+```arch static
+plan "P" {
+  room id=a at (0,0) size 4000x4000
+  room id=b at (4000,0) size 3000x4000
+  walls from rooms exterior 150 partition 100
+  door id=front on a.bottom at center width 900 swing into a
+  opening between a and b at center width 1200
+}
 ```
 
 ## W_ROOM_OUTSIDE_SHELL
@@ -6951,9 +7116,9 @@ level 2 "Attic" {
 
 **Category.** suspicious
 
-**Expect.** Write `expect W_STAIR_RISER_TOO_HIGH reason "Explain why"` before the flagged standalone stair or outdoor.
+**Expect.** Write `expect W_STAIR_RISER_TOO_HIGH reason "Explain why"` before the flagged standalone stair or outdoor or door or opening.
 
-**Cause.** The plan draws each flight with one tread per 280 mm of its run (rounded, at least two), whatever the storey height, or one fewer than the `risers` it writes, and the stair climbs the storey on those treads: one riser per tread, one at the head of each flight, and one per line drawn across a winder landing. `winders n` draws n − 1 lines, which split the landing into n tapered steps: the riser at the head of the flight before it climbs onto the first, and each line onto the next, so the landing adds n − 1 risers, and one more, onto the floor above, where the stair ends on it. The 3D preview builds the same steps. So the drawing states a riser, the storey's floor-to-floor `height` over those risers (or the heights of several, up to its next stop, where the storeys between do not draw it), and here it is higher than `stairDrawnMaxRiseMm` (default 220 mm, Approved Document K (2013) Table 1.1, a private stair; no profile sets another, because the profiles' own riser figures were read second-hand). `W_STAIR_TOO_STEEP` judges the run against the shortest run that climbs the storey and never counts the treads drawn, so a flight it passes can still draw too few: a 2900 mm flight draws 10 treads, 11 risers of about 245 mm up a 2700 mm storey. On a flight that writes `risers` the hint gives the count to write. A stair `W_STAIR_TOO_STEEP` reports is not reported again here: its hint then quotes one redrawing that answers both, so pasting it never raises this one. Judged only where the plan authors a height (`describe().heights`); otherwise the coverage report says the stair checks skipped it. Judged on the storey the flight climbs from. The `steps` of an `outdoor` surface are held to the same limit where their height is known (a written `drop`, or a site `ground` below the floor): that height over their `risers`, with no storey height needed. The hint names the `risers` to write or, where the height came from the `ground`, offers `drop` (over a basement `datum level` first).
+**Cause.** The plan draws each flight with one tread per 280 mm of its run (rounded, at least two), whatever the storey height, or one fewer than the `risers` it writes, and the stair climbs the storey on those treads: one riser per tread, one at the head of each flight, and one per line drawn across a winder landing. `winders n` draws n − 1 lines, which split the landing into n tapered steps: the riser at the head of the flight before it climbs onto the first, and each line onto the next, so the landing adds n − 1 risers, and one more, onto the floor above, where the stair ends on it. The 3D preview builds the same steps. So the drawing states a riser, the storey's floor-to-floor `height` over those risers (or the heights of several, up to its next stop, where the storeys between do not draw it), and here it is higher than `stairDrawnMaxRiseMm` (default 220 mm, Approved Document K (2013) Table 1.1, a private stair; no profile sets another, because the profiles' own riser figures were read second-hand). `W_STAIR_TOO_STEEP` judges the run against the shortest run that climbs the storey and never counts the treads drawn, so a flight it passes can still draw too few: a 2900 mm flight draws 10 treads, 11 risers of about 245 mm up a 2700 mm storey. On a flight that writes `risers` the hint gives the count to write. A stair `W_STAIR_TOO_STEEP` reports is not reported again here: its hint then quotes one redrawing that answers both, so pasting it never raises this one. Judged only where the plan authors a height (`describe().heights`); otherwise the coverage report says the stair checks skipped it. Judged on the storey the flight climbs from. The `steps` of an `outdoor` surface are held to the same limit where their height is known (a written `drop`, or a site `ground` below the floor): that height over their `risers`, with no storey height needed. The `steps` of a door, opening, or `open between` are held to it too: the floor difference over their `risers`. The hint names the `risers` to write or, where the height came from the `ground`, offers `drop` (over a basement `datum level` first).
 
 **Fix.** Paste the hint: it quotes each flight statement to redraw, as it is and as it becomes, on every storey the shaft is drawn (a straight stair's `size`; a block stair's flight lengthened away from its landing, its `at` moved where it grows toward its foot), and the `void` above where that must grow with it. The end that grows is one where the stair rules find nothing new on any storey the stair is drawn on: its landing, the way past it, the doors, the floor above and the roof of a storey below. Where neither end has room the hint says so and quotes no length to paste, where the run had no checks left it says the room was not checked, and where a way beside the new length is left narrower than the walking minimum it says to check that. One statement that draws several stairs (a loop, a component placed twice) lengthens them all, so each must have room, and the hint gives the length and how far the `at` moves, never one `at` for them all. The numbers are the resolved ones: where the source writes an expression, or a value the `grid` moved, find the statement by its value and write the new one whole. A stair inside a `place` is written in its component's own frame, so the hint gives each flight's run (and its `risers`, where written) before and after: change them in the component, away from the landing, moving the flight's `at` where it grows up or left. No flight is lengthened onto another piece of its stair, or into the landing at its foot or head: another flight takes the treads, and where none has the room the hint quotes no statement. Every 280 mm of a flight's run draws one more tread, so one more riser. Or correct the storey `height` if it is wrong. There is no machine-applicable fix: a longer flight moves the rooms around it.
 

@@ -257,6 +257,7 @@ const DEFAULTS: Readonly<Record<string, RuleProvenance>> = /* @__PURE__ */ pure(
   bedMinWidthMm: which(),
   bedHeadSillMm: conv("ArchLang’s sill threshold for a window behind a bed"),
   wallGapMm: CONVENTION,
+  stepFreeRoute: conv("off unless the accessibility profile asks for a step-free route"),
 }));
 
 /** The provenance of every number each built-in profile SETS. */
@@ -286,6 +287,7 @@ const PROFILES: Readonly<Record<string, Readonly<Record<string, RuleProvenance>>
       "S-full",
       "read in a third-party transcription of the Standards (corada.com), not the official publication",
     ),
+    stepFreeRoute: conv("the profile warns when a reachable room has no step-free route from an entrance"),
   },
   "cn-residential-advisory": {
     roomAreaMeasure: { ...gb55038("4.1.1, 4.1.4, 4.1.6 (使用面积)"), also: [gb50096("5.2–5.4 (使用面积)")] },

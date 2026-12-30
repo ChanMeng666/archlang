@@ -143,7 +143,12 @@ export interface WallsFromRoomsJson {
   except?: string[];
   /** `open [id=] between A and B [width]` clauses: the openings they derive are not
    *  listed in `openings`. */
-  open?: Array<{ between: [string, string]; id?: string; width?: number }>;
+  open?: Array<{
+    between: [string, string];
+    id?: string;
+    width?: number;
+    steps?: { risers: number; going: number };
+  }>;
   /** `between A and B thickness t` clauses. */
   between?: Array<{ between: [string, string]; thickness: number }>;
   /** `status <s>` (B3a): the status of every wall the statement derives. Only when written. */
@@ -265,6 +270,8 @@ export interface OpeningJson extends InstanceMark {
   /** Top of the opening above this storey's floor, in mm. Same gating; must sit
    *  above {@link OpeningJson.sill} and no higher than the host wall. */
   head?: number;
+  /** `steps risers <n> going <mm>` on a door or cased opening. Omitted when not written. */
+  steps?: { risers: number; going: number };
 }
 
 /**

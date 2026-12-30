@@ -103,6 +103,9 @@ const EXPECTED_ORDER = [
   "door-onto-void",
   "bed-head-at-window",
   "expect-unfulfilled",
+  "passage-steps-fit",
+  "passage-no-steps",
+  "step-free-route",
 ];
 
 const decidedCodes = new Set(Object.values(DECIDED).flat());

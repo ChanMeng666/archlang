@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (positive up). `describe().heights.rooms[]` reports each room's offset, elevation
   and clear height. A change of level draws as a thin line; `--overlay floor-levels`
   prints the numeric tags (#2693).
+- `steps risers <n> going <mm>` on a `door`, an `opening`, or `open between` draws
+  the flight in the lower room. `describe().access.edges[]` reports the floor
+  change. Lint warns when a riser is too high (`W_STAIR_RISER_TOO_HIGH`), when the
+  steps do not fit or clash, and when a difference above 220 mm has no steps;
+  `--profile accessibility-advisory` warns when a room has no step-free route (#2693).
 - `archlang lint` shows one `expect` example for the first listed warning whose element
   can still take that prefix. You can paste it directly before the element, even on the same line.
   `archlang explain` and the error catalogue show which elements accept each code.

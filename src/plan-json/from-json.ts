@@ -734,6 +734,17 @@ function validateWallsFromRooms(w: unknown, path: string, val: Validator): void 
         }
         if (c.width !== undefined && !(isNum(c.width) && (c.width as number) > 0))
           val.err(`${at}/width`, "expected a number greater than 0");
+        if (c.steps !== undefined) {
+          const s = c.steps;
+          if (
+            !isObj(s) ||
+            !Number.isInteger(s.risers) ||
+            (s.risers as number) < 1 ||
+            (s.risers as number) > 64 ||
+            !(isNum(s.going) && (s.going as number) > 0)
+          )
+            val.err(`${at}/steps`, "expected `{ risers, going }` with risers 1 to 64 and a positive going");
+        }
       } else if (!(isNum(c.thickness) && (c.thickness as number) > 0))
         val.err(`${at}/thickness`, "expected a number greater than 0");
     });
@@ -900,6 +911,17 @@ function validateOpening(o: unknown, path: string, val: Validator, inComponent: 
     val.err(`${path}/sill`, "only a window has a sill — a door and a cased opening start at the floor");
   if (o.head !== undefined && !(isNum(o.head) && isDrawableHeight(o.head)))
     val.err(`${path}/head`, `expected a number greater than 0 and no more than ${MAX_HEIGHT}`);
+  if (o.steps !== undefined) {
+    if (o.kind === "window") val.err(`${path}/steps`, "only a door or a cased opening has `steps`");
+    else if (
+      !isObj(o.steps) ||
+      !Number.isInteger(o.steps.risers) ||
+      (o.steps.risers as number) < 1 ||
+      (o.steps.risers as number) > 64 ||
+      !(isNum(o.steps.going) && (o.steps.going as number) > 0)
+    )
+      val.err(`${path}/steps`, "expected `{ risers, going }` with risers 1 to 64 and a positive going");
+  }
 }
 
 function validateFurniture(f: unknown, path: string, val: Validator, inComponent: boolean): void {

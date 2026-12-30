@@ -68,6 +68,7 @@ import { roofConflict } from "./roof-conflict.js";
 import { stairNoTransfer } from "./stair-transfer.js";
 import { habitableNoWindow, labelPieceMissing, roomMissingDefining, tableNoSeat } from "./room-contents.js";
 import { balconyNoDoor, outdoorOverlapsRoom } from "./outdoor.js";
+import { passageNoSteps, passageStepsFit, stepFreeRoute } from "./passage-steps.js";
 import { roomNotEquatorFacing } from "./site.js";
 import { shaftFootprintMismatch, stairDirMismatch, stairUnmatched } from "./vertical.js";
 import {
@@ -281,6 +282,11 @@ export const LINT_RULES: readonly LintRule[] = [
   doorOntoVoid,
   bedHeadAtWindow,
   expectUnfulfilled,
+  // Passage steps between rooms at different floors. Appended LAST, so no existing
+  // diagnostic moves. Silent unless a room writes `floor_offset` or a passage writes `steps`.
+  passageStepsFit,
+  passageNoSteps,
+  stepFreeRoute,
 ];
 
 export type { LintContext, LintRule } from "../context.js";
