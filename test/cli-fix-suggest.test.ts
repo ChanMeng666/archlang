@@ -301,6 +301,64 @@ describe("arch repair output", () => {
     expect(stream.stderr).toContain("shelf:");
   });
 
+  it("repairs local statements with imports and never edits matching module spans (RM9.772)", async () => {
+    await withTmpDir(async (dir) => {
+      const input = join(dir, "p.arch");
+      const target = join(dir, "out.arch");
+      const dependency = join(dir, "a.arch");
+      const local = "furniture sofa at (800,50) size 1200x700";
+      const source = `plan "P" {
+        import "a.arch": box
+        wall exterior thickness 200 { (0,0) (6000,0) }
+        ${local}
+      }`;
+      writeFileSync(dependency, 'plan "A" { component box() {} }');
+      writeFileSync(input, source);
+      const preview = JSON.parse((await run(["repair", input, "--json"])).stdout);
+      expect(preview.changes.map((c: core.RepairChange) => c.to)).toEqual([{ x: 800, y: 100 }]);
+      expect(preview.unresolved).toEqual([]);
+      expect((await run(["repair", input, "-o", target])).status).toBe(0);
+      expect(readFileSync(target, "utf8")).toBe(preview.source);
+      expect(JSON.parse((await run(["lint", target, "--json"])).stdout).diagnostics).toEqual([]);
+
+      // A module's offsets can equal a local statement's, even in the same category.
+      const caller = source.replace(local, `box()\n        ${local}`);
+      const other = "furniture sofa at (3800,5) size 1200x700";
+      const mod = 'plan "A" { component box() {'.padEnd(caller.indexOf(local)) + other + " } }";
+      expect(other.length).toBe(local.length);
+      const world = core.makeVirtualWorld({ "a.arch": mod });
+      const fixed = repair(caller, world);
+      expect(fixed.changes.map((c) => c.to)).toEqual([{ x: 800, y: 100 }]);
+      expect(fixed.unresolved).toHaveLength(1);
+      expect(fixed.unresolved[0]?.reason).toContain("imported");
+      expect(fixed.unresolved[0]?.span).toBeUndefined();
+      expect(core.compile(fixed.source, { world }).errors).toEqual([]);
+      expect(core.lint(fixed.source, { world }).map((d) => d.code)).toEqual(["W_FURNITURE_WALL_COLLISION"]);
+      expect(repair(fixed.source, world).changed).toBe(false);
+      expect(repair(caller).unresolved[0]?.reason).toContain("does not resolve");
+      writeFileSync(dependency, mod);
+      writeFileSync(input, caller);
+      expect((await run(["repair", input, "-o", target])).status).toBe(0);
+      expect(readFileSync(target, "utf8")).toBe(fixed.source);
+      expect(readFileSync(dependency, "utf8")).toBe(mod);
+
+      // A placed import still takes up space on the caller's floor.
+      const occupied = core.makeVirtualWorld({
+        "a.arch": 'plan "A" { component box() { furniture table at (0,0) size 500x500 } }',
+      });
+      const overlap = `plan "P" {
+        import "a.arch": box
+        place box() as pair at (500,500)
+        furniture table at (900,500) size 500x500
+      }`;
+      expect(core.lint(overlap, { world: occupied }).map((d) => d.code)).toContain("W_FURNITURE_OVERLAP");
+      const moved = repair(overlap, occupied);
+      expect(moved.changes.map((c) => c.to)).toEqual([{ x: 1000, y: 500 }]);
+      expect(core.compile(moved.source, { world: occupied }).errors).toEqual([]);
+      expect(core.lint(moved.source, { world: occupied })).toEqual([]);
+    });
+  });
+
   it("resolves ../shared/x.arch under --import-root and identifies a broken destination import", async () => {
     await withTmpDir(async (dir) => {
       const plans = join(dir, "plans");

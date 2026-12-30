@@ -1,0 +1,32 @@
+plan "Erdgeschoß" {
+  units mm
+  dims auto walls
+  north 74
+  accTitle "Erdgeschoß"
+
+  level 1 "Erdgeschoß" {
+    wall id=aussenflur exterior thickness 72cm {
+      (36cm, 36cm) (7.52m -36cm, 36cm)
+    }
+    wall id=aussenkuecheflur exterior thickness 66cm {
+      (7.52m -33cm, 33cm) (7.52m -33cm, 8m -33cm)
+    }
+    wall id=aussenkueche exterior thickness 72cm {
+      (36cm, 8m -36cm) (7.52m -36cm, 8m -36cm)
+    }
+    wall id=aussenterasse exterior thickness 72cm {
+      (36cm, 36cm) (36cm, 8m -36cm)
+    }
+    wall id=kuecheflur partition thickness 20cm {
+      (72cm, 184cm +72cm +10cm) (380cm +72cm, 184cm +72cm +10cm)
+    }
+    wall id=flurbad partition thickness 21cm {
+      (380cm +72cm +10.5cm, 72cm)
+      (380cm +72cm +10.5cm, 184cm +72cm +20cm +14cm)
+    }
+    wall id=kuechebad partition thickness 20cm {
+      (380cm +72cm +10cm, 123cm +72cm)
+      (380cm +217cm +72cm +10cm, 123cm +72cm)
+    }
+  }
+}

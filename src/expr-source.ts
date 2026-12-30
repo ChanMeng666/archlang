@@ -2,40 +2,27 @@
  * `exprToSource(e)` — render an {@link Expr} back to canonical ArchLang source
  * text (single-line, precedence-correct parenthesisation).
  *
- * Extracted so it has exactly one home: the source formatter (`format.ts`) and
- * the fix producers (`fix-producers.ts`) both re-emit expressions and must agree
- * byte-for-byte. Dependency-light on purpose (only `num-format`) so importing it
- * from an element's `resolve` introduces no parser/registry import cycle.
+ * The source formatter and fixes share precedence and literal handling.
+ * Rewrites can retain the spelling of operands that are already in the file.
  */
 
-import type { Expr } from "./expr.js";
-import { fmtSource, plainDigits } from "./num-format.js";
+import { type Expr, numberSpelling } from "./expr.js";
+import { plainDigits } from "./num-format.js";
 
-/**
- * The printer every numeric literal goes through, here and in `statement-print.ts`.
- * `fmtSource` (3 dp on the 0.001 mm lattice) for the fix producers, `repair` and every other
- * tool that prints values it COMPUTED, whose last digits are float noise; `arch fmt` switches it
- * to the lossless `fmtLiteral` for the length of one synchronous `format()` call
- * (`withLosslessLiterals`, `src/format.ts`), since every number it prints is one the author wrote (M.8).
- * One binding, swapped and restored in a `finally`, so the printers keep their one shape and no
- * caller outside `format()` ever sees the lossless printer.
- */
-export const literalPrinter: { now: (n: number) => string } = { now: fmtSource };
+// An operand is source, even in a fix, a proposed loop or a quoted position.
+// Only the producer of a new computed value knows its rounding rule.
+export const numLiteral = plainDigits;
 
-/** A numeric literal as source text, through the printer in force (see {@link literalPrinter}). */
-export const numLiteral = (n: number): string => literalPrinter.now(n);
-
-/**
- * Quote site ratio operands losslessly. Rounding a literal before evaluating
- * an expression can change which side of a half millionth it falls on.
- */
-export function withRatioLiterals<T>(f: () => T): T {
-  if (literalPrinter.now !== fmtSource) return f();
-  literalPrinter.now = plainDigits;
+// A rewrite also keeps the exact spelling of each retained operand. The
+// formatter, diagnostics and JSON continue to use canonical decimal text.
+let verbatim = false;
+export function withOriginalLiterals<T>(print: () => T): T {
+  const prev = verbatim;
+  verbatim = true;
   try {
-    return f();
+    return print();
   } finally {
-    literalPrinter.now = fmtSource;
+    verbatim = prev;
   }
 }
 
@@ -90,7 +77,7 @@ function strStr(parts: (string | Expr)[]): string {
 export function exprToSource(e: Expr): string {
   switch (e.t) {
     case "num":
-      return numLiteral(e.value);
+      return (verbatim ? numberSpelling(e) : undefined) ?? numLiteral(e.value);
     case "bool":
       return e.value ? "true" : "false";
     case "ref":

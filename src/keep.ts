@@ -752,6 +752,7 @@ export type MeasureSiteKeeps = (
 /** The site chunk supplies both lot and survey measurements. Its callable interface
  * also lets the worker recognise the reader it loads by URL. */
 export type SiteKeepReader = MeasureSiteKeeps & {
+  wallSurvey: typeof import("./ir/wall-survey.js").wallSurvey;
   readTerrain: typeof import("./terrain.js").readTerrain;
   terrainMissesPlan: typeof import("./terrain.js").terrainMissesPlan;
 };
@@ -762,7 +763,7 @@ export const SITE_KEEP_NOT_LOADED = "not-loaded";
 /** Whether a survey was read, a site keep was handed to {@link evaluateSiteKeeps}, or a memo answered with a result of one, since the innermost {@link memoisedBySiteKeeps} began. */
 let lotRead = false;
 
-/** A missing reader counts too. Its unchecked result must never answer for a checked one. */
+/** A missing reader counts too, including a survey of wall faces. Its unchecked result must never answer for a checked one. */
 export function terrainReader(reader: SiteKeepReader | undefined): SiteKeepReader | undefined {
   lotRead = true;
   return reader;

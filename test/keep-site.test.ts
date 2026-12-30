@@ -12,7 +12,7 @@
 import { resolveAll } from "../src/resolve-full.js";
 import { describe as suite, expect, it, vi } from "vitest";
 import * as siteMetrics from "../src/analyze/site-metrics.js";
-import { compile, describe, format, impact, lint } from "../src/index.js";
+import { applyLetOverride, compile, describe, format, impact, lint } from "../src/index.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { link } from "../src/import.js";
@@ -1138,6 +1138,67 @@ suite("keep site setback: where the clause ends", () => {
 
 suite("keep site: impact says what it could not read", () => {
   const lines = (r: ReturnType<typeof impact>): string[] => r.summary.filter((l) => l.startsWith("  keep "));
+
+  it("keeps changes to setback, coverage and FAR limits visible when all margins stay zero", () => {
+    // Moving the front wall by 1 m adds 10.2 m² on a 600 m² lot, from 32.47% to 34.17%.
+    const src = plan(
+      "  let f = 3000",
+      "  let pct = 37.57 - f * 0.0017",
+      LOT,
+      "  wall exterior thickness 200 { (5000,8000) (15000,8000) (15000,29900-f) (5000,29900-f) close }",
+      "  keep site setback front f hard",
+      "  keep site setback side 4900 front f rear 7900",
+      "  keep site coverage max pct%",
+      "  keep site far max pct / 100",
+    );
+    const edit = applyLetOverride(src, "f", "2000");
+    if (!edit.ok) throw new Error(JSON.stringify(edit.diagnostics));
+    const r = impact(src, edit.source);
+    const zero = { before: 0, after: 0 };
+    const front = { before: 3000, after: 2000 };
+    const ratio = { before: 0.3247, after: 0.3417 };
+    expect(r.keeps).toMatchObject({
+      held: [
+        { keep: "site setback front f", residual_mm: zero, limit_mm: front },
+        { residual_mm: zero, sides: [{ side: "side" }, { side: "front", limit_mm: front }, { side: "rear" }] },
+        { keep: "site coverage max pct%", residual_mm: zero, unit: "ratio", limit_mm: ratio },
+        { keep: "site far max pct / 100", residual_mm: zero, unit: "ratio", limit_mm: ratio },
+      ],
+      unchanged_count: 0,
+    });
+    expect(lines(r)).toContain("  keep site setback front f (hard): residual 0 → 0 mm at front; limit 3000 → 2000 mm");
+  });
+
+  it("shows changed ratio limits in ratio units and each changed setback on its own side", () => {
+    const src = (v: number) =>
+      plan(
+        `  let v = ${v}`,
+        LOT,
+        HOUSE,
+        "  keep site coverage max v%",
+        "  keep site far max v / 100",
+        "  keep site setback front v * 400",
+        "  keep site setback front 9m side 1m rear v * 100",
+      );
+    const r = impact(src(20), src(25));
+    // The building covers 20.74% of the lot. The front setback measures 9900 mm.
+    expect(r.keeps!.healed).toMatchObject([
+      { unit: "ratio", limit_mm: { before: 0.2, after: 0.25 } },
+      { unit: "ratio", limit_mm: { before: 0.2, after: 0.25 } },
+    ]);
+    expect(r.keeps!.broke).toMatchObject([{ limit_mm: { before: 8000, after: 10000 } }]);
+    expect(r.keeps!.held[0]!.sides!.map((s) => s.limit_mm)).toEqual([
+      undefined,
+      undefined,
+      { before: 2000, after: 2500 },
+    ]);
+    expect(lines(r)).toEqual([
+      "  keep site setback front v * 400 (advisory): residual 1900 → -100 mm at front; limit 8000 → 10000 mm",
+      "  keep site setback front 9000 side 1000 rear v * 100 (advisory): residual 900 → 900 mm at front; rear 5900 → 5400 mm; rear limit 2000 → 2500 mm",
+      "  keep site coverage max v% (advisory): residual -0.0074 → 0.0426; limit 0.2 → 0.25",
+      "  keep site far max v / 100 (advisory): residual -0.0074 → 0.0426; limit 0.2 → 0.25",
+    ]);
+  });
 
   it("a side that measured nothing has no residual, and the line says why", () => {
     const a = plan(LOT, HOUSE, "  keep site far max 1.2", "  keep site setback front 5m side 1m");

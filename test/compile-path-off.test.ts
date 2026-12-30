@@ -31,7 +31,7 @@ const SPLIT: ReadonlyArray<readonly [off: string, on: string | null]> = [
   ["src/diagnostics-format.ts", "src/diagnostics.ts"],
   ["src/elements/furniture-frame.ts", "src/elements/furniture.ts"],
   ["src/fixture-backing.ts", "src/fixture-orientation.ts"],
-  ["src/fixtures-catalog-facts.ts", "src/fixtures-catalog.ts"],
+  ["src/fixtures-catalog-facts.ts", "src/fixture-dimensions.ts"],
   ["src/geometry/swing-overlap.ts", "src/geometry/swing-pair.ts"],
   ["src/geometry/dim-side.ts", "src/geometry.ts"],
   ["src/geometry/door-rects.ts", "src/geometry/rect.ts"],
@@ -72,6 +72,7 @@ const CIRCULATION_ONLY = [
   "src/overlays/circulation.ts",
 ];
 const FULL_COMPILE_ONLY = [
+  "src/fixtures-catalog.ts",
   ...CIRCULATION_ONLY,
   // The checks of a plugin's results: the playground hands no plugins (RM9.598).
   "src/plugin-shape-check.ts",
@@ -126,6 +127,10 @@ describe("RM9.500: files no drawing reads are off the compile path", () => {
       expect(files.includes(off), `${entry} statically reaches ${off}`).toBe(false);
       if (on !== null) expect(files, `${entry} draws with ${on}`).toContain(on);
     }
+  });
+
+  it("both drawing entries read the generated fixture projection", () => {
+    for (const [entry, files] of paths) expect(files, entry).toContain("src/grammar/fixture-drawing.ts");
   });
 
   it.each(FULL_COMPILE_ONLY)("%s, off the playground's compile path", (off) => {

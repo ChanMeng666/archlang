@@ -85,6 +85,27 @@ it("keeps the old entrance on a refused wall reading but discloses the limit", (
   expect(claim.detail).not.toContain(inferred);
 });
 
+it.each([
+  [0, 55, "no-entrance"],
+  [0.00001, 45, "no-entrance"],
+  [0.00001, 55, "walled-courts-budget"],
+] as const)("reports the court reading at y=%s with %i points on the second room (%s)", (y, count, reason) => {
+  // Two distant rooms consume the floor allowance without touching the yard.
+  // The 365-edge room fits on the micron grid. Off it, a further 365²
+  // distance reads exceed the remaining allowance after the initial charge.
+  const far = (x: number, n: number, y: number) => {
+    const top = Array.from({ length: n }, (_, i) => `(${x + i * 100},${y})`).join(" ");
+    return `room polygon ${top} (${x + (n - 1) * 100},3000) (${x},3000) label "Far" uses living`;
+  };
+  const source = plan(`${wall}\n${far(20000, 363, y)}\n${far(70000, count, 0)}`);
+  const reach = lintWithCoverage(source).coverage!.families.find((f) => f.family === "reachability")!;
+  expect(reach.skipped?.map((s) => s.reason)).toEqual([reason]);
+  if (reason === "walled-courts-budget") {
+    expect(reach.status).toBe("partial");
+    expect(facts(source).access).toMatchObject({ entrances: ["back"], walled_courts_omitted: "budget" });
+  }
+});
+
 it("only qualifies an entrance whose outward probe could be in an unchecked court", () => {
   const source = plan(grid);
   const summary = facts(source);
