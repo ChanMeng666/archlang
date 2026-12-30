@@ -87,7 +87,8 @@ export function eatEnumValue<T extends string>(
 
 /**
  * Parse the attachment position after `at`: `<expr>%` | `<expr>` (mm) | `center`, and ADR
- * 0028 §5's datum forms `<expr> from start|end|<room>.<edge>` and `axis <label>`.
+ * 0028 §5's `axis <label>` or `<expr> from start|end|<room>.<edge>`. A length
+ * offset can instead measure `from [face] <mark> to jamb`.
  *
  * The value is a full expression — the same one every other numeric slot takes, parsed
  * by the same {@link ParseCtx.parseExpr} entry point — so `for i in 0..4 { door on w1 at
@@ -129,6 +130,7 @@ export function parseAttachPos(ctx: ParseCtx): { pos: AttachPos; end: number } {
       return { pos: { kind: "corner", edge: t.value, span: { start: t.start, end: t.end } }, end: t.end };
     }
   }
+  const start = ctx.peek().start;
   const value = ctx.parseExpr({ noModulo: true });
   // `at axis.2` alone stands on the axis, as `at axis 2` does. Read as a number it would be that
   // many mm along the wall from its start, and land somewhere else without a word; `from` and `%`
@@ -140,13 +142,28 @@ export function parseAttachPos(ctx: ParseCtx): { pos: AttachPos; end: number } {
     return { pos: { kind: "percent", value }, end: pct.end };
   }
   if (ctx.isKeyword("from")) {
-    ctx.next();
+    const gapSpan = ctx.spanFrom(start);
+    const origin = ctx.next().start;
     if (ctx.isKeyword("axis")) ctx.fail(OFFSET_NOT_AXIS);
+    // Contextual only. In particular, face.top is one name and a bare face
+    // still reaches the existing room-datum diagnostic.
+    const face =
+      ctx.peek().type === "ident" &&
+      ctx.peek().value === "face" &&
+      (ctx.isKeyword("start", 1) || ctx.isKeyword("end", 1) || isEdgeName(ctx.peek(1).value));
+    if (face) ctx.next();
     const t = ctx.eatIdent();
     const from: AttachFrom =
       t.value === "start" || t.value === "end"
         ? { word: t.value }
         : { datum: t.value, span: { start: t.start, end: t.end } };
+    if (face || (ctx.peek().type === "ident" && ctx.peek().value === "to")) {
+      if ("datum" in from && !isEdgeName(t.value)) ctx.fail(OFFSET_NOT_AXIS, t);
+      const jamb = { face, gapSpan, span: ctx.spanFrom(origin) };
+      ctx.eatKeyword("to");
+      const { end } = ctx.eatKeyword("jamb");
+      return { pos: { kind: "from", value, from, jamb }, end };
+    }
     return { pos: { kind: "from", value, from }, end: t.end };
   }
   const end = ctx.peek(-1).end;
@@ -515,6 +532,7 @@ export function resolveAttachment(
   // wall: refused, with the distance that reaches the coordinate it meant (decision CR-D5).
   if (value && refuseAxisArithmetic(value, p, what, attach.span, rel, diag, attach.wall, segs, raw)) return null;
   if (p.kind !== "center" && !Number.isFinite(raw)) return outOfRange(`is not a finite number (got ${raw})`);
+  if (rel?.tape) return rel.tape.wall(attach, segs, total, raw);
   if (p.kind === "from" || p.kind === "axis" || p.kind === "default") {
     // A datum position: measured from an end of the run or from where a datum line crosses
     // it, then held to the run exactly as a millimetre position is (no clamp to offer: the
@@ -567,6 +585,7 @@ export function leadOf(
 ): { _lead: { span: Span; from?: "start" | "end" } } | undefined {
   const lead = n.between ?? n.attach;
   const p = lead?.pos;
+  if (p?.kind === "from" && p.jamb) return undefined;
   if (!lead?.posSpan || !p || !(p.kind === "from" || p.kind === "mm") || p.value?.t !== "num") return undefined;
   const word = p.kind === "from" && "word" in p.from ? p.from.word : undefined;
   if (relational) return p.kind === "from" ? { _lead: { span: lead.posSpan } } : undefined;
@@ -589,14 +608,16 @@ export function resolveOpeningLead(
   n: { attach?: OpeningAttach; between?: OpeningBetween; doorKind?: string; slide?: string },
   kind: "door" | "window" | "opening",
   width: number,
-  ctx: ResolveCtx,
+  ctx: ResolveCtx & PositionAdvice,
   what: string,
+  rawWidth: number,
 ):
   | {
       at: Point;
       host: WallSegment | null;
       relation?: OpeningRelation;
       corner?: WindowCorner;
+      measured?: { width: number; _jamb: import("./opening-measure.js").JambReading };
       unplaced?: UnplacedOpening;
     }
   | undefined {
@@ -610,6 +631,20 @@ export function resolveOpeningLead(
     leaf: { value: n.doorKind ? { doorKind: n.doorKind, ...(n.slide ? { slide: n.slide } : {}) } : undefined },
   });
   const none = { at: { x: 0, y: 0 }, host: null, unplaced: {} };
+  const pos = (n.between ?? n.attach!).pos;
+  if (pos.kind === "from" && pos.jamb) {
+    if (!ctx.measureOpening) {
+      ctx.diag({
+        severity: "error",
+        code: "E_OPENING_DATUM",
+        span: pos.jamb.span,
+        message: `${what} needs the opening measures.`,
+      });
+      return none;
+    }
+    rel.tape = ctx.measureOpening(pos, kind, rawWidth, rel, what);
+    rel.diag = rel.tape.diag;
+  }
   if (n.between) return placeBetween(n.between, kind, width, rel, what) ?? none;
   const attach = n.attach!;
   noteIdUse("wall", attach.wall, attach.wallSpan);
@@ -619,7 +654,7 @@ export function resolveOpeningLead(
     noteIdUse("room", room, attach.wallSpan);
     const isRoom = ctx.datums.table.rooms.has(room) || ctx.datums.table.refused.has(room);
     if (isWall && isRoom) {
-      ctx.diag({
+      rel.diag({
         severity: "error",
         message: `\`on ${attach.wall}\` could be the wall "${attach.wall}" or an edge of the room "${room}"; rename the wall so the name reads one way`,
         code: "E_DATUM_NAME",

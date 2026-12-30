@@ -188,8 +188,8 @@ ${lead}
 - walls: \`${pick("walls")}\`
   derives every wall; \`open between\` leaves one shared edge open.
 - door: \`${pick("doorBetween")}\`
-  \`at <mm> from start|end\` counts to the door's CENTRE (or \`at center\`). On an outside edge:
-  \`${pick("doorOn")}\`
+  \`at <mm> from start|end\` sets the centre. \`at 600 from face end to jamb\` leaves 600 mm clear.
+  On an outside edge, use \`${pick("doorOn")}\`
 - window: \`${pick("window")}\`
 - furniture: \`${pick("furniture")}\`
   A catalogued piece (${STARTER_SIZED.join(", ")}, ...) may omit \`size\` under any placement:

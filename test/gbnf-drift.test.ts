@@ -945,6 +945,8 @@ plan "Sugar" {
       `plan "d" {\n  room at(0,0) size 10x20\n}\n`, // no space after at, glued WxH
       `plan "d" {\n  let n = ["A", "B"]\n  room at (0,0) size 1x1 label "{n[0]}!"\n}\n`, // array + interpolation
       `plan "d" {\n  door on w at 40% width 900\n}\n`, // percent attach
+      `plan "d" { window on w at 600 from end to jamb width 1200 }\n`,
+      `plan "d" { door between a and b at 800 from face a.top to jamb width 800 }\n`,
       `plan "d" {\n  room right-of a align top gap 0 size 1x1\n}\n`, // relational placement
       `plan "d" {\n  room at (0,0) size 1x1 label "a \\"q\\" \\{brace\\} end"\n}\n`, // string escapes
       `plan "d" {\n  wall x thickness 100 { (0,0) (1,0) (1,1) close }\n}\n`, // wall points + close
