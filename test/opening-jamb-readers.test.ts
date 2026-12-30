@@ -192,19 +192,20 @@ it("uses a module's own walls on each storey and evaluates a different gap in ea
 });
 
 it.each([
-  ["rotate 90 mirror x", "9000,9000", 5345],
-  ["rotate 90", "9000,9000", 12655],
-  ["rotate 90 mirror x", "9001,9002", 5345],
-] as const)("replays a local move in a %s instance placed at %s", (transform, offset, y) => {
+  ["rotate 90 mirror x", "9000,9000", 5, 8640, 5345],
+  ["rotate 90", "9000,9000", 5, 8640, 12655],
+  ["rotate 90 mirror x", "9001,9002", 5, 8640, 5345],
+  ["rotate 90 mirror x", "9000.124,9000.432", 0.1, 8640.1, 5345.4],
+] as const)("replays a local move in a %s instance placed at %s", (transform, offset, grid, x, y) => {
   const lead = "at 2670 from face start to jamb";
   const body = survey(false) + inside(false).replace("at 3535", lead);
-  const src = plan(`grid 5 component part() { ${body} } place part() as one at (${offset}) ${transform}`);
+  const src = plan(`grid ${grid} component part() { ${body} } place part() as one at (${offset}) ${transform}`);
   expect(compile(src).errors).toEqual([]);
   const code = "W_OPENING_AT_JUNCTION";
   const warning = lint(src).find((d) => d.code === code)!;
   const hint = /at [\d.]+ from face start to jamb/.exec(warning.hints!.join(" "))![0];
   expect(hint).toBe("at 2430 from face start to jamb");
   const fixed = src.replace(lead, hint);
-  expect(points(fixed)).toContainEqual([8640, y, 1010]);
+  expect(points(fixed)).toContainEqual([x, y, 1010]);
   expect(lint(fixed).map((d) => d.code)).not.toContain(code);
 });

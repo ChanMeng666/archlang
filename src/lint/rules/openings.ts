@@ -73,6 +73,7 @@ import { faceLengthInRoom } from "../../analyze/connector-checks.js";
 import { edgeIds } from "../../analyze/edge-ids.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
+import { inDecimals, isDecimal, onDecimals } from "../../decimal-reading.js";
 import { fmt3, snapToGrid } from "../../num-format.js";
 import {
   distPointToWallSegment,
@@ -614,7 +615,13 @@ export function movedJamb(ctx: LintContext, el: Hosted, at: Point): string | und
   const dx = at.x - el.at.x,
     dy = at.y - el.at.y;
   const shift = r.run.vertical ? b * dx + d * dy : a * dx + c * dy;
-  const centre = r.hook + r.direction * (r.gap + el.width / 2) + shift;
+  // Subtracting the translated points can leave a few ulps on a grid step.
+  // Quote only the same local landing we checked, never a different tick.
+  const local = r.hook + r.direction * (r.gap + el.width / 2) + shift;
+  const grid = ctx.ir.grid;
+  const snapped = snapToGrid(local, grid);
+  const centre = grid && isDecimal(grid) ? (inDecimals(() => onDecimals(snapped)) ?? snapped) : snapped;
+  if (Math.abs(centre - local) > EPS) return;
   if (centre - el.width / 2 < r.run.r0 || centre + el.width / 2 > r.run.r1) return;
   return jambText(r, centre, el.width);
 }
