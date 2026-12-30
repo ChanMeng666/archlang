@@ -1,8 +1,9 @@
 /** A second process may move the partition but must keep the last confirmed door width (AF104). */
+import type { SpawnSyncOptionsWithStringEncoding } from "node:child_process";
 import { cpSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { build } from "esbuild";
-import { beforeAll, expect, it } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 import { MAX_DIAGNOSTICS } from "../src/diagnostics.js";
 import { compile, describe, impact, lint } from "../src/index.js";
 import { settleWorkerRpc } from "./helpers/event-loop.js";
@@ -11,6 +12,23 @@ import { mkTmp } from "./helpers/tmp.js";
 import { example, review } from "../tools/editor-host/continuation.mjs";
 // @ts-expect-error plain repository example outside the TypeScript program
 import { digest } from "../tools/editor-host/handoff.mjs";
+
+// Keep Node's real launcher. A one-shot preload lets a receiver stop before it reads
+// the delivery, without giving deliveries or the example an option to run arbitrary code.
+const child = vi.hoisted(() => ({ pid: 0, preload: "" }));
+vi.mock("node:child_process", async (original) => {
+  const real = await original<typeof import("node:child_process")>();
+  return {
+    ...real,
+    spawnSync(file: string, args: string[], options: SpawnSyncOptionsWithStringEncoding) {
+      const probe = child.preload ? ["--import", `data:text/javascript,${encodeURIComponent(child.preload)}`] : [];
+      child.preload = "";
+      const run = real.spawnSync(file, [...probe, ...args], options);
+      child.pid = run.pid;
+      return run;
+    },
+  };
+});
 
 const { host, good, rollback, stale } = example();
 const parent: string = host.source;
@@ -92,6 +110,30 @@ it("refuses an old order and both of its matching files before comparing the doo
     answer: "refused",
     reason: { code: "wrong-parent", field: "parent" },
     checks: {},
+    next: parent,
+  });
+}, 90_000);
+
+it("runs the receiver in another process without inheriting the host environment", async () => {
+  await settleWorkerRpc();
+  child.pid = 0;
+  child.preload = "if (process.env.AF104_HOST_ONLY) process.exit(3)";
+  vi.stubEnv("AF104_HOST_ONLY", "present");
+  try {
+    expect(handOver(() => host, good)).toMatchObject({ answer: "next-draft", next: moved });
+    expect(child.pid).toBeGreaterThan(0);
+    expect(child.pid).not.toBe(process.pid);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+}, 90_000);
+
+it("keeps the host source if the receiver exits before reading the delivery", async () => {
+  await settleWorkerRpc();
+  child.preload = "process.exit(7)";
+  expect(handOver(() => host, good)).toMatchObject({
+    answer: "refused",
+    reason: { code: "no-answer", field: "receiver" },
     next: parent,
   });
 }, 90_000);
