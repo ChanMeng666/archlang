@@ -49,6 +49,7 @@ import {
   ioError,
   storeyTarget,
   makeNodeWorld,
+  outputWorld,
   parseFormat,
   readInput,
   writeOutput,
@@ -277,7 +278,8 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
   // A multi-storey plan (`level` blocks) renders one artifact per storey unless `--level`
   // narrows it to one; a single-storey plan is unaffected by either.
   const select: PageSelect = args.combineLevels ? { combine: true, width: args.width } : pageSelect(args, "all");
-  const r = await renderArtifact(source, format, args, baseDirOf(io, input), select, rv.view, io, jsonErrors);
+  const world = outputWorld(baseDirOf(io, input));
+  const r = await renderArtifact(source, format, args, world, select, rv.view, io, jsonErrors);
   if (r.badTarget === "tooManyLevels") return tooManyLevels(io, "compile", r.levels);
   if (r.badLevel) return unknownLevel(io, "compile", args.level!, r.levels);
   if (r.badTarget === "multiPageStdout") return stdoutMultiPage(io, "compile", r.levels);
@@ -311,7 +313,7 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
   // (A broken plan's `--error-svg` card is not an export; it is written, and the compile still fails.)
   const { pages, bytes } = args.strict && r.diagnostics.some((d) => !d.expectation) && !errored ? {} : r;
   if (pages) {
-    return noted(await writePages(io, pages, shown, hidden, source, input, format, args, r.dropped));
+    return noted(await writePages(io, world, pages, shown, hidden, source, input, format, args, r.dropped));
   }
 
   const diagnostics = strictDiagnostics(shown, args.strict);
@@ -340,6 +342,10 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
   const out = args.o ?? defaultOut(input, format);
   // `--level 2 -o plan-{level}.svg`: the one storey still fills in the word; the plain target stays plain.
   const target = args.level !== undefined && out.includes("{level}") ? storeyTarget(out, args.level) : out;
+  if (!noWrite) {
+    const stop = world.checkOutput(io, args, target);
+    if (stop !== undefined) return stop;
+  }
 
   // `--error-svg` produced an error-card image for a *broken* plan: write it (so an
   // agent/embed has visual feedback) but keep the user-source exit code and report
@@ -447,6 +453,7 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
  */
 function writePages(
   io: CliIo,
+  world: ReturnType<typeof outputWorld>,
   pages: NonNullable<Awaited<ReturnType<typeof renderArtifact>>["pages"]>,
   diagnostics: Diagnostic[],
   hidden: number | undefined,
@@ -458,6 +465,13 @@ function writePages(
 ): number {
   const noWrite = jsonNamesNoFile(args);
   const base = args.o ?? defaultOut(input, format);
+  // Check every concrete path before the first sheet lands on disk.
+  if (!noWrite) {
+    for (const p of pages) {
+      const stop = world.checkOutput(io, args, storeyTarget(base, p.level));
+      if (stop !== undefined) return stop;
+    }
+  }
   const written: Array<Record<string, unknown>> = [];
   for (const p of pages) {
     const target = storeyTarget(base, p.level);
@@ -746,7 +760,8 @@ export async function cmdPreview(args: Args, io: CliIo, preread?: string): Promi
 
   // Multi-storey: preview the storey `--level` names, else the lowest (page 1). With
   // `--view` there is one page — the whole building — so `--level` has nothing to narrow.
-  const r = await renderArtifact(source, format, args, baseDirOf(io, input), select, rv.view, io);
+  const world = outputWorld(baseDirOf(io, input));
+  const r = await renderArtifact(source, format, args, world, select, rv.view, io);
   if (r.badTarget === "tooManyLevels") return tooManyLevels(io, "preview", r.levels);
   if (r.badLevel) return unknownLevel(io, "preview", args.level!, r.levels);
 
@@ -765,6 +780,8 @@ export async function cmdPreview(args: Args, io: CliIo, preread?: string): Promi
   const errored = hasErrors(r.diagnostics);
 
   const target = args.o ?? defaultOut(input, format);
+  const stop = world.checkOutput(io, args, target);
+  if (stop !== undefined) return stop;
 
   // `--error-svg`: rasterized error-card PNG for a broken plan — write it, but keep
   // the user-source exit code and report the diagnostics.
@@ -847,7 +864,7 @@ async function cmdPreviewReview(io: CliIo, args: Args, input: string): Promise<n
   } catch {
     return ioError(io, `cannot read ${input}`, args.json, { format });
   }
-  const world = makeNodeWorld(baseDirOf(io, input));
+  const world = outputWorld(baseDirOf(io, input));
   const width = args.width !== undefined && args.width > 0 ? args.width : undefined;
   const sheet = buildReviewSheet(source, {
     world,
@@ -860,6 +877,8 @@ async function cmdPreviewReview(io: CliIo, args: Args, input: string): Promise<n
     // A broken plan: exactly what `preview` does with it (diagnostics, exit 2, the error card).
     return cmdPreview({ ...args, review: false, o: target }, io, source);
   }
+  const stop = world.checkOutput(io, args, target);
+  if (stop !== undefined) return stop;
   const scale = args.scale !== undefined && args.scale > 0 ? args.scale : 1;
   const warnings: Diagnostic[] = [];
   const onDiagnostic = collectInto(warnings, sheet.level);
@@ -994,7 +1013,7 @@ async function renderBlock(
   b: ArchBlock,
   format: "svg" | "png",
   args: Args,
-  baseDir: string,
+  world: ReturnType<typeof outputWorld>,
   io: CliIo,
 ): Promise<Rendered> {
   const [start, end] = b.range;
@@ -1004,7 +1023,7 @@ async function renderBlock(
   const n = Number(level);
   const valid = Number.isInteger(n) && String(n) === level;
   const page = level === undefined ? "first" : { level: valid ? n : NaN };
-  const r = await renderArtifact(b.source, format, args, baseDir, page, undefined, io);
+  const r = await renderArtifact(b.source, format, args, world, page, undefined, io);
   if (!r.badLevel) return r;
   const error = !valid
     ? "level= needs a whole storey number, for example level=2"
@@ -1060,7 +1079,7 @@ export async function cmdMd(args: Args, io: CliIo): Promise<number> {
   const outAbs = target === "-" ? resolvePath("out.md") : resolvePath(target);
   const outDir = dirname(outAbs);
   const outBase = basename(outAbs).replace(/\.[^.]+$/, "");
-  const baseDir = baseDirOf(io, input).dir;
+  const world = outputWorld(baseDirOf(io, input));
 
   const blocks = extractArchBlocks(md);
   const replacements: Array<string | undefined> = [];
@@ -1068,7 +1087,9 @@ export async function cmdMd(args: Args, io: CliIo): Promise<number> {
 
   for (const b of blocks) {
     const imgName = `${outBase}-${b.index + 1}.${format}`;
-    const r = await renderBlock(md, b, format, args, baseDir, io);
+    const r = await renderBlock(md, b, format, args, world, io);
+    const stop = world.checkOutput(io, args, target);
+    if (stop !== undefined) return stop;
     if (r.error || r.bytes === undefined) {
       images.push({
         input: `block ${b.index + 1}`,
@@ -1083,6 +1104,8 @@ export async function cmdMd(args: Args, io: CliIo): Promise<number> {
       replacements[b.index] = undefined; // leave the failing block in place
       continue;
     }
+    const imageStop = world.checkOutput(io, args, resolvePath(outDir, imgName));
+    if (imageStop !== undefined) return imageStop;
     try {
       writeOutput(resolvePath(outDir, imgName), r.bytes);
     } catch (e) {
@@ -1176,7 +1199,7 @@ async function mdInPlace(args: Args, io: CliIo, input: string, format: "svg" | "
   const mdAbs = resolvePath(input);
   const dir = dirname(mdAbs);
   const base = basename(mdAbs).replace(/\.[^.]+$/, "");
-  const baseDir = baseDirOf(io, input).dir;
+  const world = outputWorld(baseDirOf(io, input));
   const isOwnImage = (target: string): boolean => isInPlaceImageTarget(base, target);
 
   const blocks = extractArchBlocks(md);
@@ -1187,7 +1210,7 @@ async function mdInPlace(args: Args, io: CliIo, input: string, format: "svg" | "
   // Render every block first; nothing is written until the file is checked unchanged.
   for (const b of blocks) {
     const imgAbs = resolvePath(dir, `${base}-${b.index + 1}.${format}`);
-    const r = await renderBlock(md, b, format, args, baseDir, io);
+    const r = await renderBlock(md, b, format, args, world, io);
     if (r.error || r.bytes === undefined) {
       images.push({
         input: `block ${b.index + 1}`,
@@ -1231,6 +1254,8 @@ async function mdInPlace(args: Args, io: CliIo, input: string, format: "svg" | "
   const updated: string[] = [];
   const failed = new Set<InPlaceEdit>();
   for (const p of pending) {
+    const stop = world.checkOutput(io, args, p.abs);
+    if (stop !== undefined) return stop;
     try {
       writeOutput(p.abs, p.bytes);
       updated.push(p.abs);
