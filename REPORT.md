@@ -210,3 +210,7 @@ printf '%s\n' 'plan "P" { repeat 2 { column at (0,0) size 200x200 } }' | node di
 ```
 
 **Scope limits.** The order checks exclude overlapping paint, schedule order, ties between several entrances and competing hosts. A grid can legitimately change a shape when different written corners round separately (reference line 83). G1 and G2 compare the same pre-snap point. The V1 translation has no grid. No additional discrepancy remained unclassified in the replay set.
+
+## Local verification
+
+`docker-init -s -- npm run check:quick` exited 0. Biome passed on all three scripts, the 94 generated artifacts matched, and the selected seven test files passed (35 + 34 = 69 tests). No timeout reruns were needed. The audit did not run the full suite.
