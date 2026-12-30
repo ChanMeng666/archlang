@@ -8,9 +8,9 @@
  * as the clear heights read them: a wing's and a dormer's run in (`joinRoofs`), and on an upper storey the roof of
  * a storey below that is carried up over the area (`src/analyze/carried-roof.ts`). A flat roof is no ceiling of its
  * own, but where its written top (`eaves`) is below the wall's, behind a parapet, the wall's height is not what is
- * above, and its top is read instead. Where a room of the storey above
- * stands over the area, its floor bounds the roofs and linings of this one (C5 of the sloped-ceilings design). A height
- * nobody wrote is never read: neither the eaves left out nor a floor above at a default height.
+ * above, and its top is read instead. A room above bounds this storey's roofs and linings only where
+ * its floor still covers some of the panel after its voids are cut (C5 of the sloped-ceilings design).
+ * A height nobody wrote is never read: neither the eaves left out nor a floor above at a default height.
  *
  * Whose roof: past its own building's walls a roof is an eaves, and it is left out where another building's roof or
  * outline stands over the floor ({@link Site}). Over floor with no roof of its own it is what is above.

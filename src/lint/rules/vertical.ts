@@ -64,7 +64,9 @@ export const stairUnmatched: LintRule = {
         hints: [
           v.kind === "elevator"
             ? `Draw an \`elevator\` with the same id \`${v.id}\` and footprint on the storey above or below.`
-            : `Draw the matching run with the same id \`${v.id}\` on the storey above or below (each storey declares its own \`dir\`).`,
+            : v.kind === "stair"
+              ? `Draw the matching stair with the same id \`${v.id}\` and footprint on the storey above or below, with \`dir up\` on the lower storey and \`dir down\` on the upper one.`
+              : `Draw the matching run with the same id \`${v.id}\` on the storey above or below (each storey declares its own \`dir\`).`,
         ],
       });
     }

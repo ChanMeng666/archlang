@@ -680,7 +680,7 @@ export const stairHeadVoid: LintRule = {
           second === undefined
             ? `the void \`${first}\``
             : more
-              ? `all voids, including \`${first}\` and \`${second}\`,`
+              ? `every void on that landing, including \`${first}\` and \`${second}\`,`
               : `both voids \`${first}\` and \`${second}\``;
         const m = deficitMm(need, gap);
         out.push({
