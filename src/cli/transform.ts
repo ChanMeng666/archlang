@@ -47,6 +47,7 @@
 import type { ComponentDef, PlanNode, Statement } from "../ast.js";
 import { exprChildren } from "../cursor.js";
 import { statementBodies, statementExprs } from "../cursor-walk.js";
+import { measuredRingAreaMm2 } from "../geometry/room-ring.js";
 import { DOOR_LIFTS } from "../grammar/tokens.js";
 import { lex, type Token } from "../lexer.js";
 import { pushAll } from "../many.js";
@@ -1451,21 +1452,11 @@ function collect(
   }
 }
 
-/** The area of a ring of points. */
-function ringArea(points: ReadonlyArray<{ x: number; y: number }>): number {
-  let twice = 0;
-  points.forEach((p, i) => {
-    const q = points[(i + 1) % points.length]!;
-    twice += p.x * q.y - q.x * p.y;
-  });
-  return Math.abs(twice) / 2;
-}
-
 /** A void's or a stair's floor area. */
 export function footprint(el: ResolvedElement): number {
   if (el.kind === "void")
     return el.poly
-      ? ringArea(el.poly)
+      ? measuredRingAreaMm2(el.poly)
       : el.parts
         ? el.parts.reduce((sum, p) => sum + p.size.w * p.size.h, 0)
         : el.size.w * el.size.h;

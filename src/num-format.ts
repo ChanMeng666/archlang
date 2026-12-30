@@ -77,13 +77,21 @@ export function roundHundredths(n: number): number {
 /** A dimension or schedule width in millimetres. Coordinates still use fmt2. */
 export const fmtMm = (mm: number): string => String(roundHundredths(mm));
 
+// Allow half of 0.0001 mm² at small scales. For larger rooms use a
+// representative side length times the coordinate resolution at the model
+// limit. This is a rounding tolerance, not a bound for every aspect ratio.
+export const areaRoundoff = (mm2: number): number =>
+  Math.max(0.00005, Math.sqrt(Math.abs(mm2)) * MODEL_RANGE_MM * Number.EPSILON);
+
 /**
  * A measured area in m² at the requested scale (10 for a stamp, 100 for a row,
  * 1,000,000 for a whole-mm² limit). Divide raw mm² directly by the display unit:
  * 9,075,000 / 10,000 is exactly 907.5, while 9.075 * 100 falls just below it.
  */
 export function roundArea(mm2: number, scale: 10 | 100 | 1_000_000 = 100): number {
-  return roundAway(mm2 / (1_000_000 / scale)) / scale;
+  // Resolve near halves away from zero. Never move a whole-mm² limit.
+  const measured = scale === 1_000_000 ? mm2 : mm2 + Math.sign(mm2) * areaRoundoff(mm2);
+  return roundAway(measured / (1_000_000 / scale)) / scale;
 }
 
 /** A finite number as an exact decimal: `units / 10^scale`. */

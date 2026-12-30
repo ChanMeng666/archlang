@@ -79,6 +79,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The scale report lists a `let` as scaled only when a number in its declaration changed.
   `lets.follows` lists the `let` names that follow the scale without a number changing in
   their own declaration, including aliases, derived areas and zero.
+- The same room now shows the same net area wherever you place it. For example, a room
+  with a net area of 6.615 m² now reads 6.62 m² at (2048.1, 2048.1) too. Identical
+  overlapping rooms count once at the same precision as their rows. A courtyard
+  error now names a floor opening with a slanted edge.
 
 ### Internal
 

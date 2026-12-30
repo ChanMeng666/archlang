@@ -30,13 +30,12 @@ import { reportedSpaces } from "./analyze/access-graph.js";
 import { EXTERIOR_NODE } from "./analyze/rooms.js";
 import { roomAreaMm2, roomCurveCount } from "./geometry/room-ring.js";
 import { chargeSteps } from "./expr.js";
-import { roundArea, roundAway } from "./num-format.js";
+import { roundArea, roundAway, roundHundredths } from "./num-format.js";
 import type { DescribeOptions, DiffHostFact, DiffWallFact, RoomSummary, SceneSummary } from "./describe.js";
 import { diffRoomsOf, describeWithAutoIds } from "./describe/diff-summary.js";
 import { indexStatements } from "./analyze/depends.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { type DiffFabric, diffFabricOf } from "./describe/fabric.js";
-import { r2 } from "./describe/shared.js";
 import {
   diffRoofs,
   type RoofChange,
@@ -900,7 +899,7 @@ const totalArea = (s: Pick<SceneSummary, "totals">): AreaFact => ({
 });
 
 /** `after − before`, rounded as `describe()` rounds an area, so `0.1 + 0.2` reads `0.3`. */
-export const areaDelta = (before: number, after: number): number => r2(after - before);
+export const areaDelta = (before: number, after: number): number => roundHundredths(after - before);
 
 /** What {@link diffStorey} reads of one storey of one side. */
 interface StoreySide {

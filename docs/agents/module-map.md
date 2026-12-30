@@ -804,7 +804,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `select-keys.ts` | The field filter over a `describe()` summary: which top-level keys a reader may ask for, and the summary cut to them. It computes no fact. | none |
 | `select-rooms.ts` | The room filter over a `describe()` summary: which rows of a finished {@link SceneSummary} belong to the named rooms. It computes no fact; every row it keeps is the summary's own. | none |
 | `shared-rows.ts` | Helpers of the rows `describe()` writes. Apart from `./shared.ts` because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and the caption reads only that one. | none |
-| `shared.ts` | The leaf helpers the per-kind summary builders share: {@link r2} and `r3` (round to 2 and 3 decimals) and `instanceOf` (the spreadable instance stamp). Moved verbatim from `src/describe.ts`. | none |
+| `shared.ts` | Numeric helpers shared by the drawing and the plan summary. | none |
 | `spoken.ts` | The words an accessible drawing is read aloud in (card RM7.1): how the `<desc>` names a room and a way in where `describe()`'s caption prints an id (backlog A.3), and what a `dims auto` figure says (A.1). | none |
 | `types.ts` | The shapes `describe()` returns: {@link SceneSummary}, the one storey's {@link LevelSummary}, and every row and fact block they are built from (moved verbatim from `src/describe.ts`, which re-exports each one, so the public types are… | none |
 | `verticals.ts` | The vertical facts of `describe()`: what only a block stair reports (its flights, landings and turn) and the building-level vertical report of a multi-storey plan (moved verbatim from `src/describe.ts`). | none |

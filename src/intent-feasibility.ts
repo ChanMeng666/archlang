@@ -17,7 +17,7 @@ import type { Intent } from "./intent.js";
 import { CONCEPTS } from "./intent-concepts.js";
 import { synonymMatchesLabel } from "./vocabulary-words.js";
 import { pushAll } from "./many.js";
-import { decimalPair } from "./num-format.js";
+import { decimalPair, roundHundredths } from "./num-format.js";
 
 /**
  * A requirement is always a ONE-SIDED HARD BOUND (or an exact count). That restriction is
@@ -49,10 +49,6 @@ export type Requirement =
   | { id: string; kind: "room-count"; concept?: string; exact: number; quote: string }
   | { id: string; kind: "door-width"; concept?: string; op: Op; mm: number; quote: string }
   | { id: string; kind: "room-windows"; concept: string; op: Op; count: number; facing?: Facing; quote: string };
-
-/** Deterministic 2-decimal rounding (areas are already rounded by `describe()`; this
- *  keeps a computed drift from printing float noise). */
-const round2 = (n: number): number => Math.round(n * 100) / 100;
 
 /** One summand of a capacity proof's demand: `rooms` rooms, each at least `m2`. */
 export interface DemandTerm {
@@ -235,7 +231,7 @@ export function proveInfeasible(requirements: readonly Requirement[], sharedFloo
       proofs.push({
         rule: "capacity",
         conflicts: sortUnique([...specificIds, cap.id]),
-        reason: `the stated per-room minima demand ${round2(specific)} m² of floor${entryQualifier(terms.length)}, above the stated ceiling of ${cap.m2} m²`,
+        reason: `the stated per-room minima demand ${roundHundredths(specific)} m² of floor${entryQualifier(terms.length)}, above the stated ceiling of ${cap.m2} m²`,
         demand: { terms, m2: specific, ceiling: { id: cap.id, m2: cap.m2 } },
       });
     }
@@ -255,7 +251,7 @@ export function proveInfeasible(requirements: readonly Requirement[], sharedFloo
         proofs.push({
           rule: "capacity",
           conflicts: sortUnique([...ids, cap.id]),
-          reason: `every room being at least its stated minimum demands ${round2(wide)} m² of floor, above the stated ceiling of ${cap.m2} m²`,
+          reason: `every room being at least its stated minimum demands ${roundHundredths(wide)} m² of floor, above the stated ceiling of ${cap.m2} m²`,
           demand: { terms: [{ ids, rooms: n, m2: widest.m2 }], m2: wide, ceiling: { id: cap.id, m2: cap.m2 } },
         });
       } else {
@@ -293,7 +289,7 @@ export function proveInfeasible(requirements: readonly Requirement[], sharedFloo
           proofs.push({
             rule: "capacity",
             conflicts: sortUnique([...cIds, cap.id]),
-            reason: `every room being at least its stated minimum, over the ${rooms} rooms the stated counts require, demands ${round2(conceptWide)} m² of floor${entryQualifier(counted.length)}, above the stated ceiling of ${cap.m2} m²`,
+            reason: `every room being at least its stated minimum, over the ${rooms} rooms the stated counts require, demands ${roundHundredths(conceptWide)} m² of floor${entryQualifier(counted.length)}, above the stated ceiling of ${cap.m2} m²`,
             demand: {
               terms: [{ ids: cIds, rooms, m2: widest.m2 }],
               m2: conceptWide,
