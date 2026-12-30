@@ -218,7 +218,7 @@ render Markdown arch fences as image links, drawing the lowest storey by default
 
 | Flag | Does |
 | --- | --- |
-| `--out, -o <out.md\|->` | rewritten Markdown file, or '-' for stdout (default: &lt;name&gt;.out.md) |
+| `--out, -o <out.md\|->` | rewritten Markdown file, or '-' for stdout (default: &lt;name&gt;.out.md). Invalid UTF-8 returns invalid-text (exit 2) before writing Markdown or images |
 | `--format, -f <svg\|png>` | image format for the blocks (default svg) |
 | `--keep-source` | keep each rendered block's source after its image, folded in a &lt;details&gt; element |
 | `--in-place` | update the file itself: each block stays, folded, under its image (&lt;name&gt;-&lt;n&gt;.&lt;ext&gt;); a rerun changes only images whose plan changed |
@@ -583,13 +583,13 @@ $ archlang complete - --at 0 --json < plan.arch
 
 canonical formatting
 
-**Input:** `<file.arch|->` · **Output:** formatted source (or in place with --write), number literals kept exact; refuses a plan that does not parse: exit 2, source returned verbatim, file untouched, --json ok false, parsed false and the diagnostics
+**Input:** `<file.arch|->` · **Output:** formatted source (or in place with --write), number literals kept exact; refuses a plan that does not parse: exit 2, decoded source returned, file untouched, --json ok false, parsed false and the diagnostics. Invalid UTF-8 produces a warning on stderr when streaming source to stdout
 
 | Flag | Does |
 | --- | --- |
 | `--write` | format the file in place |
 | `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
-| `--json` | structured result on stdout, messages on stderr |
+| `--json` | structured result on stdout, messages on stderr. Previews report `lossless: false` if decoding replaced invalid UTF-8 |
 | `--quiet, -q` | suppress human messages on stderr |
 
 **Examples**
@@ -610,10 +610,10 @@ explicit source-to-source corrector (furniture out of walls) + change log
 
 | Flag | Does |
 | --- | --- |
-| `--out, -o <file\|->` | output file for the corrected source, or '-' for stdout (default: stdout) |
+| `--out, -o <file\|->` | output file for the corrected source, or '-' for stdout (default: stdout). Invalid UTF-8 produces a warning on stderr when streaming source to stdout |
 | `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
-| `--json` | structured result on stdout, messages on stderr |
+| `--json` | structured result on stdout, messages on stderr. Previews report `lossless: false` if decoding replaced invalid UTF-8 |
 | `--quiet, -q` | suppress human messages on stderr |
 
 **Examples**
@@ -630,19 +630,19 @@ $ archlang repair plan.arch -o repaired.arch
 
 apply the machine-applicable fix suggestions on a plan's diagnostics (bounded fixpoint)
 
-**Input:** `<file.arch|->` · **Output:** fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json). When a pass is rolled back, --json reports why in stopReason. With --refactor, --json is { ok, refactor, kind, name, replaced, pages, mentions?, wrapped?, wrote, target, backup?, diff, source_hash, written_hash?, output_hash }, and a refusal has ok false with reason, message, refactor, wrote (false), source_hash and error_kind, plus line, word, occurrences, side, diagnostics or difference where they apply
+**Input:** `<file.arch|->` · **Output:** fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json). When a pass is rolled back, --json reports why in stopReason. With --refactor, --json is { ok, refactor, kind, name, replaced, pages, mentions?, wrapped?, wrote, target, backup?, diff, source_hash, lossless?, written_hash?, output_hash }. A refusal has ok false with reason, message, refactor, wrote (false), source_hash, lossless? and error_kind, plus line, word, occurrences, side, diagnostics or difference where they apply. An invalid-text refusal includes error and lossless: false
 
 | Flag | Does |
 | --- | --- |
-| `--out, -o <file\|->` | output file for the fixed source, or '-' for stdout (default: rewrite the input file in place) |
+| `--out, -o <file\|->` | output file for the fixed source, or '-' for stdout (default: rewrite the input file in place). Invalid UTF-8 produces a warning on stderr when streaming source to stdout |
 | `--unsafe` | also apply `maybe-incorrect` fixes (default: machine-applicable only) |
 | `--dry-run` | compute the result but do not write it (the diff preview still prints) |
 | `--backup` | before rewriting a file in place, save the original bytes to &lt;file&gt;.bak |
 | `--force` | keep a pass even if it raises the error count, adds an error code on an edited element or breaks a hard keep |
-| `--refactor <name>` | instead of applying fixes, run one refactoring that keeps the plan the same. Choose `inline-let:&lt;name&gt;`, `extract-let:&lt;name&gt;=&lt;number&gt;[@&lt;line&gt;[:&lt;col&gt;],…\|@all]` or `relative-room:&lt;id&gt;`. Exit 2 on SVG, describe() or lint() changes. Only `relative-room` may change the target's placement and the two corresponding counts in describe().freedom. It keeps spans and requires exactly one reference eligible for a provenance hint |
+| `--refactor <name>` | instead of applying fixes, run one refactoring that keeps the plan the same. Choose `inline-let:&lt;name&gt;`, `extract-let:&lt;name&gt;=&lt;number&gt;[@&lt;line&gt;[:&lt;col&gt;],…\|@all]` or `relative-room:&lt;id&gt;`. Exit 2 on SVG, describe() or lint() changes. Only `relative-room` may change the target's placement and the two corresponding counts in describe().freedom. It keeps spans and requires exactly one reference eligible for a provenance hint. Even a dry run of `relative-room` refuses invalid UTF-8 (invalid-text, exit 2) |
 | `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
-| `--json` | structured result on stdout, messages on stderr |
+| `--json` | structured result on stdout, messages on stderr. Previews report `lossless: false` if decoding replaced invalid UTF-8 |
 | `--quiet, -q` | suppress human messages on stderr |
 
 **Examples**
@@ -681,14 +681,14 @@ furnish the rooms that hold no furniture, then add the sheet statements a plan l
 
 | Flag | Does |
 | --- | --- |
-| `--out, -o <file\|->` | output file for the finished source, or '-' for stdout (default: rewrite the input file in place) |
+| `--out, -o <file\|->` | output file for the finished source, or '-' for stdout (default: rewrite the input file in place). Invalid UTF-8 produces a warning on stderr when streaming source to stdout |
 | `--only <sheet\|furnish>` | run only this stage (available: sheet, furnish; default: furnish, then sheet) |
 | `--reissue` | allow `paper` and `scale` (nothing else) to be replaced when the drawing does not fit the authored sheet |
 | `--dry-run` | compute the result but do not write it (the diff preview still prints) |
 | `--backup` | before rewriting a file in place, save the original bytes to &lt;file&gt;.bak |
 | `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
-| `--json` | structured result on stdout, messages on stderr |
+| `--json` | structured result on stdout, messages on stderr. Previews report `lossless: false` if decoding replaced invalid UTF-8 |
 | `--quiet, -q` | suppress human messages on stderr |
 
 **Examples**
@@ -718,7 +718,7 @@ offer a proven-equivalent `for` loop for a repeated statement run
 | `--write` | apply every non-overlapping suggestion and re-verify the combined result's compiled SVG is byte-identical to the original before writing (no --dry-run/--backup: a failed re-verify writes nothing, and every suggestion is already proven byte-for-byte before it is offered) |
 | `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
-| `--json` | structured result on stdout, messages on stderr |
+| `--json` | structured result on stdout, messages on stderr. Previews report `lossless: false` if decoding replaced invalid UTF-8 |
 | `--quiet, -q` | suppress human messages on stderr |
 
 **Examples**
@@ -759,11 +759,11 @@ $ archlang edit old.arch --room r_hall --set size.w=3200 --old 3000 --via split 
 
 scale a whole plan by one factor: coordinates and outline lengths are rewritten, sizes that are made or regulated stay, and `impact` reports what moved
 
-**Input:** `<file.arch|->` · **Output:** the scaled source (to the input file or -o), with a unified diff, the count of numbers rewritten and the `impact` summary on stderr. Comments, `let` names and layout are kept: only numbers change, and a quoted text that holds a number is listed, not rewritten. Before anything is written the plan and the text about to be written are compiled and compared storey by storey, and what the comparison has no rule for is refused (`unregistered`). Every corner of a room, outdoor surface, void, wall, fence and route, every axis, dimension, section mark, arc, instance and site boundary point, the middle of every door, window and opening on its wall, and the place of every piece of furniture, column, stair, elevator, escalator and roof window is the old one times the factor within half the `grid` (0.5 mm without one; a thing written off the grid is allowed the factor times half the `grid` more, and both figures are printed); corners that shared a coordinate still share it; sizes that stay, texts and settings are unchanged; rooms that shared an edge still share one and none newly overlap. Not compared, and listed with each answer under `geometry.not_compared`: furniture placed in a room by an anchor; a window at a corner; the wall segment an opening stands on; a wall's list of openings; a roof's heights; a roof window's heights on the slope; the sheet; the site boundary as written; the neighbours of a round room; the text of a radius or diameter dimension; how a dimension's text is laid out; the compiler's own notes on an element. A number rewritten where nothing is compiled (a component never placed, a branch never taken) is listed under `unchecked`. A scaled number is rounded to the fineness it was written with (the `grid`, a whole millimetre, or its decimals); a room's `size` is rounded by where its far edge lands, so rooms that met still meet. A stair of flights moves as one piece with its first corner, and a void exactly over a stair keeps the stair's size. Refused with nothing written (exit 2), naming the storey, the element and the distance where there is one: a plan or a result that does not compile (a door that no longer clears a corner is the usual cause), a result that is not the plan times the factor (`not-uniform`, `fixed-changed`, `edge-parted`, `new-overlap`), a void over a stair that is not the stair's size (`stair-void`), a broken hard `keep`, a name read both as a length that scales and as a size that stays (`mixed-use`; a name a `keep` reads stays), a number times a name where nothing says which is the length (`ambiguous-product`), an `import`, an imperial literal, `site terrain`, a wall drawn by `face` or a gap measured `to jamb`. --json prints one object, with `ok`, `changed`, `wrote`, `numbers`, `lets`, `changes`, `unchecked`, `texts`, `geometry`, `impact`, `diff`, `source` and the hashes; a refusal has `ok: false`, `reason`, `error` and where known `line`, `level`, `id`, `off_mm` and `impact`, with no new source
+**Input:** `<file.arch|->` · **Output:** the scaled source (to the input file or -o), with a unified diff, the count of numbers rewritten and the `impact` summary on stderr. Comments, `let` names and layout are kept: only numbers change, and a quoted text that holds a number is listed, not rewritten. Before anything is written the plan and the text about to be written are compiled and compared storey by storey, and what the comparison has no rule for is refused (`unregistered`). Every corner of a room, outdoor surface, void, wall, fence and route, every axis, dimension, section mark, arc, instance and site boundary point, the middle of every door, window and opening on its wall, and the place of every piece of furniture, column, stair, elevator, escalator and roof window is the old one times the factor within half the `grid` (0.5 mm without one; a thing written off the grid is allowed the factor times half the `grid` more, and both figures are printed); corners that shared a coordinate still share it; sizes that stay, texts and settings are unchanged; rooms that shared an edge still share one and none newly overlap. Not compared, and listed with each answer under `geometry.not_compared`: furniture placed in a room by an anchor; a window at a corner; the wall segment an opening stands on; a wall's list of openings; a roof's heights; a roof window's heights on the slope; the sheet; the site boundary as written; the neighbours of a round room; the text of a radius or diameter dimension; how a dimension's text is laid out; the compiler's own notes on an element. A number rewritten where nothing is compiled (a component never placed, a branch never taken) is listed under `unchecked`. A scaled number is rounded to the fineness it was written with (the `grid`, a whole millimetre, or its decimals); a room's `size` is rounded by where its far edge lands, so rooms that met still meet. A stair of flights moves as one piece with its first corner, and a void exactly over a stair keeps the stair's size. Refused with nothing written (exit 2), naming the storey, the element and the distance where there is one: a plan or a result that does not compile (a door that no longer clears a corner is the usual cause), a result that is not the plan times the factor (`not-uniform`, `fixed-changed`, `edge-parted`, `new-overlap`), a void over a stair that is not the stair's size (`stair-void`), a broken hard `keep`, a name read both as a length that scales and as a size that stays (`mixed-use`; a name a `keep` reads stays), a number times a name where nothing says which is the length (`ambiguous-product`), an `import`, an imperial literal, `site terrain`, a wall drawn by `face` or a gap measured `to jamb`. --json prints one object, with `ok`, `changed`, `wrote`, `numbers`, `lets: { scaled, fixed, unread, follows }`, `changes`, `unchecked`, `texts`, `geometry`, `impact`, `diff`, `source` and the hashes; a refusal has `ok: false`, `reason`, `error` and where known `line`, `level`, `id`, `off_mm` and `impact`, with no new source
 
 | Flag | Does |
 | --- | --- |
-| `--scale <k>` | the factor, a plain decimal of at most 9 digits from 0.01 to 100 (`0.9` shrinks by a tenth). Rewritten: points, a room's, void's, outdoor surface's or strip's `size`, a room's `clear` (so that the room between its wall centrelines scales), `radius`, `gap`, an opening's or a piece's position along its wall, `axes`, the `site` boundary, and each `let` read as one of those. Left as written: wall `thickness`, an opening's `width`/`head`/`sill`, furniture, column and stair sizes, risers, every `height`, `grid`, `scale`, `paper`, a position in `%`, and every number of a `keep` |
+| `--scale <k>` | the factor, a plain decimal of at most 9 digits from 0.01 to 100 (`0.9` shrinks by a tenth). Rewritten: points, a room's, void's, outdoor surface's or strip's `size`, a room's `clear` (so that the room between its wall centrelines scales), `radius`, `gap`, an opening's or a piece's position along its wall, `axes`, the `site` boundary, and the numbers in each `let` read as one of those. For top-level `let` names, `lets.scaled` lists declarations with a rewritten number. `lets.follows` lists names that follow the scale without any number rewritten in their own declaration, including aliases, areas, zero and values unchanged by rounding. Left as written: wall `thickness`, an opening's `width`/`head`/`sill`, furniture, column and stair sizes, risers, every `height`, `grid`, `scale`, `paper`, a position in `%`, and every number of a `keep` |
 | `--out, -o <file\|->` | output file for the scaled source, or '-' for stdout (default: rewrite the input file in place) |
 | `--dry-run` | compute the result but do not write it (the diff preview still prints) |
 | `--backup` | before rewriting a file in place, save the original bytes to &lt;file&gt;.bak |
@@ -913,8 +913,8 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 
 | Flag | Does |
 | --- | --- |
-| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 236 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 236 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 62 KB; errors = the diagnostic catalog, 109 KB) |
+| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 237 KB bundle (default, unchanged) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 237 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 64 KB; errors = the diagnostic catalog, 109 KB) |
 | `--for <topic,…>` | print up to 8 comma-separated spec topics by section (rules, start, structure, clauses, scripting, keywords, cli, examples) or element keyword (door, furniture, …). Openings, furniture, stairs and storeys include typed signatures. For rules,start alone, plain text adds a final score --taste tip. JSON omits it. Unknown names list all topics and suggest close matches. |
 | `--json` | structured result on stdout, messages on stderr |
 
@@ -927,7 +927,7 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (109 KB) — read one section instead of paying for the whole 236 KB bundle
+# just the diagnostic catalog (109 KB) — read one section instead of paying for the whole 237 KB bundle
 $ archlang context --section errors
 
 # just the door and furniture lines of the spec, each with its clauses, codes and an error corrected

@@ -10,6 +10,7 @@ import { exprSpan } from "./expr.js";
 import { siteBlock } from "./site-block.js";
 import { exprChildren } from "./cursor.js";
 import { statementReads } from "./cursor-reads.js";
+import { isPluginStatement } from "./parser.js";
 
 /** Inclusive containment: `offset` lies within `[span.start, span.end]`. */
 function inSpan(span: Span | undefined, offset: number): boolean {
@@ -118,12 +119,13 @@ export function nodeAt(plan: PlanNode, offset: number): CursorHit {
   return { stmt, component, expr, path };
 }
 
-/** Visit every statement in the plan and its component bodies (depth-first). */
-export function eachStatement(plan: PlanNode, visit: (s: Statement) => void): void {
-  const go = (body: Statement[]): void => {
+/** Visit every statement depth-first, carrying the outermost plugin span for input validation. */
+export function eachStatement(plan: PlanNode, visit: (s: Statement, pluginSpan?: Span) => void): void {
+  const go = (body: Statement[], outer?: Span): void => {
     for (const s of body) {
-      visit(s);
-      for (const b of statementBodies(s)) go(b);
+      const pluginSpan = outer ?? (isPluginStatement(s) ? s.span : undefined);
+      visit(s, pluginSpan);
+      for (const b of statementBodies(s)) go(b, pluginSpan);
     }
   };
   go(plan.body);

@@ -11,12 +11,10 @@
  * `for x in a..b` covers every counted loop `while` is used for.
  *
  * The owner chose a SOFT deprecation (2026-09-27): both forms still parse, compile and
- * render exactly as before. This module only ADDS two advisory `W_*` diagnostics (never
- * an error, never a fix). It is purely syntactic — it walks the parsed AST and never
- * evaluates an expression — so it fires once per source `while`/reassignment regardless
- * of how many times (if any) a loop actually runs at expand time, and a plan using
- * neither form is untouched (the byte-identity law every new language form ships,
- * `docs/agents/iron-laws.md`).
+ * render exactly as before. The deprecation warnings are advisory and carry no
+ * fixes here. They fire once per source statement regardless of how often a loop
+ * runs at expand time. This syntactic pass also performs plugin input validation,
+ * which can report a parse error.
  *
  * `W_REASSIGN_DEPRECATED` fires only on a reassignment that is NOT lexically inside any
  * `while` body, at any depth (through a nested `if`/`for`/`zone`) — everything inside a
@@ -32,23 +30,23 @@
  */
 
 import type { PlanNode, Statement } from "./ast.js";
-import type { Diagnostic } from "./diagnostics.js";
+import type { Diagnostic, Span } from "./diagnostics.js";
 import { MAX_EVAL_STEPS, MAX_NEST_DEPTH } from "./expr.js";
 
 // Keep parser provenance on the existing pass over all statement bodies.
 export const pluginStatements = new WeakSet<Statement>();
 
+interface Pass {
+  diag(d: Diagnostic): void;
+  left: number;
+  span?: Span;
+}
+
 /** Walk one statement list, emitting `W_WHILE_DEPRECATED` on every `while` and
  *  `W_REASSIGN_DEPRECATED` on every `assign` not lexically inside a `while` body.
  *  Recurses into every nested body (`if`/`for`/`while`/`zone`/`level`); `inWhile`
  *  stays true for everything nested under a `while`, however deep. */
-function walk(
-  body: readonly Statement[],
-  pass: { diag: (d: Diagnostic) => void; left: number },
-  inWhile: boolean,
-  plugin = false,
-  depth = 0,
-): void {
+function walk(body: readonly Statement[], pass: Pass, inWhile: boolean, plugin = false, depth = 0): void {
   if (plugin) {
     if (!Array.isArray(body)) throw new TypeError();
     pass.left -= body.length;
@@ -57,6 +55,7 @@ function walk(
   for (const stmt of body) {
     if (plugin) pluginStatements.add(stmt);
     const marked = pluginStatements.has(stmt);
+    if (marked && !plugin) pass.span = stmt.span;
     switch (stmt.kind) {
       case "while": {
         const cond = stmt.cond;
@@ -100,8 +99,12 @@ function walk(
 /** Entry point: attach `W_WHILE_DEPRECATED`/`W_REASSIGN_DEPRECATED` diagnostics for a
  *  freshly-parsed plan's own body and every locally-declared component body. Never
  *  attaches a `fixes` array — see this module's header. */
-export function checkWhileDeprecation(plan: PlanNode, diag: (d: Diagnostic) => void): void {
-  const pass = { diag, left: MAX_EVAL_STEPS };
-  walk(plan.body, pass, false);
-  for (const def of plan.components.values()) walk(def.body, pass, false);
+export function checkWhileDeprecation(plan: PlanNode, diag: (d: Diagnostic) => void): Diagnostic | undefined {
+  const pass: Pass = { diag, left: MAX_EVAL_STEPS };
+  try {
+    walk(plan.body, pass, false);
+    for (const def of plan.components.values()) walk(def.body, pass, false);
+  } catch {
+    return { severity: "error", code: "E_PARSE", span: pass.span, message: "Invalid plugin statement" };
+  }
 }

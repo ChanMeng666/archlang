@@ -67,7 +67,7 @@ representative, annotated example:
 | `roomsInclude[].concept` | a room concept to check on any storey, matched against produced rooms by label → `room_type` → `uses` |
 | `roomsInclude[].count` | how many rooms of the concept across all storeys. The minimum defaults to 1, or to 0 for `{ "max": 0 }` |
 | `roomsInclude[].areaM2` | a per-room floor-area band, with a `source` quote from the brief that licensed the number |
-| `roomsInclude[].windows` | a required window count for the concept's rooms. A `glazed_sliding` door to the outside or a terrace, and a `roof_window` over the room that is not `status demolish`, each count towards `min`, as they do for `W_BEDROOM_NO_WINDOW`; they are not held against a `max` of 1 or more, and `{ "min": 0, "max": 0 }` asks for no window of any kind (`min` is 1 unless written). A window two rooms touch counts for both. Optional `facing` (`N`/`S`/`E`/`W`) restricts the count to windows whose host wall faces that **true compass** direction (`describe().windows[].facing`, and the same for a glazed door; a roof window faces none — the page direction read against the plan's [`north`](language-reference.md#plan-level-settings), so `facing: "S"` means compass south, not "toward the bottom of the page"). `facing` also accepts the five **names** a plan's [`site` block](language-reference.md#site-and-orientation) derives — `street`, `back`, `equator_side`, `sunrise_side`, `sunset_side` — each of which resolves to one of those letters through that plan's own site; see [Symbolic facings](#symbolic-facings-naming-a-direction-instead-of-a-letter) |
+| `roomsInclude[].windows` | a required window count for the concept's rooms. A `glazed_sliding` door to the outside or a terrace, and a `roof_window` over the room that is not `status demolish`, each count towards `min`, as they do for `W_BEDROOM_NO_WINDOW`; they are not held against a `max` of 1 or more, and `{ "max": 0 }` asks for no window of any kind. The minimum defaults to 1, or to 0 when the maximum is 0. A window two rooms touch counts for both. Optional `facing` (`N`/`S`/`E`/`W`) restricts the count to windows whose host wall faces that **true compass** direction (`describe().windows[].facing`, and the same for a glazed door; a roof window faces none — the page direction read against the plan's [`north`](language-reference.md#plan-level-settings), so `facing: "S"` means compass south, not "toward the bottom of the page"). `facing` also accepts the five **names** a plan's [`site` block](language-reference.md#site-and-orientation) derives — `street`, `back`, `equator_side`, `sunrise_side`, `sunset_side` — each of which resolves to one of those letters through that plan's own site; see [Symbolic facings](#symbolic-facings-naming-a-direction-instead-of-a-letter) |
 | `roomsInclude[].fixtures[]` | how many pieces of a furniture category the brief asks for in the concept's rooms, `{ category, min?, max? }` with at least one bound, summed over the rooms credited to the concept on every storey. A category stands for its family (`wc` counts a `toilet` too). A piece counts in the room it is declared `in`, else in the room whose floor holds its footprint's centre. How many fixtures a room holds is the brief's to say, so lint never reports it: "a bathroom with one WC" is `{ "category": "wc", "min": 1, "max": 1 }`. See [Fixture counts](#fixture-counts) |
 | `totalAreaM2` | a total floor-area band, again with a `source` quote; on a plan with `level` blocks, the sum over every storey. The band is checked against the **exact** floor area, the rooms' areas read back from their unrounded `floor_polygon` (or `floor_circle`, πR²), summed, and rounded once to a whole mm², so a summary read back from JSON is judged the same way. For disjoint rooms, `describe().totals.floor_area_m2` prints the sum of the rounded room areas ([Analysis](analysis.md)), which can differ from it by up to 0.005 m² per room, so the verdict can differ from the printed figure either way: rooms of exactly 40.000 m² print 40.01 and pass a `max` of 40, and a room of 4040 x 9901 mm (40.00004 m²) prints 40 and fails it. An exact half mm² rounds up. When the printed figure alone would contradict the verdict, the assertion's detail prints the exact one in full ("total 40.00004 m² outside [0, 40]"). `roomsInclude[].areaM2` is judged on each room's exact area the same way. For reported overlaps, the checker rebuilds the same groups from the summary, including curved edges, and counts each measured union once before rounding. Groups beyond the outline allowance contribute their individual room areas as in the schedule. If the geometry cannot reproduce the printed room areas and storey totals, or the overlap check exhausts its step budget, the checker uses the printed total. `grossInternalAreaM2` is judged on its printed 2 dp figure: the summary has no unrounded source for it |
 | `adjacency` | interior-door adjacency the brief licenses, `{ conceptA: [conceptB, …] }`, on any one storey — **advisory** |
@@ -116,6 +116,9 @@ If the plan fails to resolve, any `rooms: N` request, including `rooms: 0`, give
 The same rule leaves the requested room counts by concept, area bands, windows and
 fixtures unmeasured, even for a minimum of zero. Their paths appear in
 `scope.unmeasured` and they earn no credit.
+Requested adjacency and reachability checks also appear there. They stay advisory and
+earn no credit on an unresolved plan, so `subscores.adjacency` is 0. It is `null` only
+when the brief requests neither check.
 
 An unresolved `totalAreaM2` also earns no credit, even with only a maximum. Its path
 appears in `scope.unmeasured`, and `net_total` has verdict `unmeasured` with no number.
@@ -287,7 +290,9 @@ rooms.
 
 A room that some entry names is always credited to one of the entries that name it, so an extra
 bedroom counts against a bedroom entry's `max`. The one exception is a hall that the room count
-excuses as a surplus (policy B, next paragraph): it can be left out.
+excuses as a surplus (policy B, next paragraph). A hall that matches an entry with
+`count: { "max": 0 }` cannot be left out as surplus. It can still be credited to a different
+entry, just as a bathroom credited to `bathroom` does not count a second time against `wc`.
 
 The search reads rooms and entries in an order of its own, so the order of `roomsInclude` and of
 the rooms in the source does not choose the result. It is bounded: if a brief passes, the credited
@@ -332,7 +337,7 @@ resolve on their own.
 | `E_INTENT_TOTAL_AREA` | total floor area is outside its band |
 | `E_INTENT_GROSS_AREA` | the gross internal area is outside its band |
 | `E_INTENT_ROOM_DIMENSION` | a bound room's width, depth, clear span or exact size misses what the brief states (the residual is in the message) |
-| `E_INTENT_UNMEASURED` | the plan did not resolve, the check ran out of steps, or a requested measure is unavailable (a missing or ambiguous room, an unsupported shape, incomplete walls or no gross internal area). A **refusal**, like `E_INTENT_NO_SITE` |
+| `E_INTENT_UNMEASURED` | a gating check has no measurement because the plan did not resolve, the check ran out of steps, or a requested measure is unavailable (a missing or ambiguous room, an unsupported shape, incomplete walls or no gross internal area). Adjacency and reachability stay advisory (see below) |
 | `E_INTENT_FIXTURE_COUNT` | a concept's rooms hold more or fewer pieces of a category than its `fixtures` entry allows |
 | `E_INTENT_NO_WINDOW` | a room has fewer windows than the brief wants (optionally facing a direction), or more than its `max` |
 | `E_INTENT_NO_SITE` | a `facing` names a [site-derived direction](#symbolic-facings-naming-a-direction-instead-of-a-letter) but the plan declares no `site` block. A **refusal**, not a miss: the assertion could not be evaluated at all, and reporting it as an absent window would answer a question that was never askable. Declare `site`, or assert a compass letter |
@@ -342,6 +347,7 @@ exit code):
 
 | Code | Fires when |
 |------|-----------|
+| `E_INTENT_UNMEASURED` | adjacency or reachability could not be checked, for example because the plan did not resolve. These two checks do not affect `ok` |
 | `E_INTENT_NOT_ADJACENT` | a required interior-door adjacency is absent |
 | `E_INTENT_NO_DOOR` | `reachable` was asserted but the plan has no modeled entrance |
 | `E_INTENT_UNREACHABLE` | `reachable` was asserted but some room, or a whole storey, is cut off |

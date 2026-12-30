@@ -1,5 +1,6 @@
 /** RM9.759 — plugin statements in comparisons and the counted-loop pre-filter. */
 import { expect, it } from "vitest";
+import type { ColumnNode, ZoneNode } from "../src/ast.js";
 import { indexStatements } from "../src/analyze/depends.js";
 import { idDeltas, MAX_STATEMENT_DEPTH } from "../src/id-deltas.js";
 import { type Expr, MAX_EVAL_STEPS, MAX_NEST_DEPTH, withStepMeter } from "../src/expr.js";
@@ -367,4 +368,44 @@ it("bounded work 2", () => {
   };
   const plugins = [plugin];
   expect(compile(plan(post), { plugins }).diagnostics).toMatchObject([{ severity: "error", code: "E_PARSE" }]);
+  const src = plan(`${post};\nnotAStatement`);
+  const start = src.indexOf(post);
+  const parsed = parse(src, createRegistry(plugins));
+  expect(parsed.plan).toBeUndefined();
+  expect(parsed.diagnostics.map((d) => [d.code, d.span && src.slice(d.span.start, d.span.end)])).toEqual([
+    ["E_PARSE", ";"],
+    ["E_PARSE", "notAStatement"],
+    ["E_PARSE", post],
+  ]);
+  expect(parsed.diagnostics.at(-1)?.span).toEqual({ start, end: start + post.length });
+});
+
+it.each([false, true])("input validation 8.%#", (foreign) => {
+  const src = plan("let D = 100\nbox (D,0)");
+  const first = src.indexOf("D");
+  const second = src.lastIndexOf("D");
+  const registry = (valid: boolean) =>
+    createRegistry([
+      {
+        ...builtin,
+        keyword: "box",
+        parse(ctx) {
+          const { line } = ctx.eatKeyword("box");
+          const at = ctx.parsePoint();
+          if (!valid) at.x = checkedInput(at.x);
+          const size: ColumnNode["size"] = { w: { t: "num", value: 100 }, h: { t: "num", value: 100 } };
+          const source = foreign ? { span: { start: 0, end: 1 } } : {};
+          const column: ColumnNode = { kind: "column", id: "", line, at, size, ...source };
+          const inner: ZoneNode = { kind: "zone", id: "inner", line, body: [column], ...source };
+          const body = foreign ? [inner] : [column];
+          const outer: ZoneNode = { kind: "zone", id: "outer", line, body };
+          return outer as unknown as ReturnType<typeof builtin.parse>;
+        },
+      },
+    ]);
+  expect.soft(rename(src, first, "W", registry(true))).toEqual([
+    { span: { start: first, end: first + 1 }, newText: "W" },
+    { span: { start: second, end: second + 1 }, newText: "W" },
+  ]);
+  expect(rename(src, first, "W", registry(false))).toBeNull();
 });

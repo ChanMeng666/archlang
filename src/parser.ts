@@ -329,9 +329,8 @@ function parseImpl(src: string, registry: Registry, lexer: (src: string) => LexR
     ...(e.hints ? { hints: e.hints } : {}),
   }));
 
-  // parsePlan never throws on user source: it recovers from a malformed header
-  // and from per-statement errors, so a PlanNode (possibly partial) is always
-  // produced — `CompileResult.ast` is present even on broken input.
+  // parsePlan recovers a partial plan from header and statement errors.
+  // Plugin input validation below can still prevent returning the plan.
   let p = new Parser(tokens, registry, src, false);
   let plan = p.parsePlan();
   // AF4: a parse that raised an error with an `expected` list runs again, recording what it
@@ -346,16 +345,12 @@ function parseImpl(src: string, registry: Registry, lexer: (src: string) => LexR
   if (imperial) plan.imperial = imperial;
   // W7: `while`/reassignment soft-deprecation — purely syntactic, over the plan body
   // and every locally-declared component; see `src/while-deprecation.ts`'s header.
-  try {
-    checkWhileDeprecation(plan, p.diag);
-  } catch {
-    return {
-      diagnostics: [{ severity: "error", code: "E_PARSE", span: plan.headerSpan, message: "Invalid plugin statement" }],
-    };
-  }
+  const invalid = checkWhileDeprecation(plan, p.diag);
+  if (invalid) p.diagnostics.push(invalid);
   // The lexer needs no such flag: its diagnostics are all errors, so one that dropped any
   // has kept errors, and the cap sees them.
-  return { plan, diagnostics: capDiagnostics([...lexDiags, ...p.diagnostics], src.length, p.droppedError) };
+  const diagnostics = capDiagnostics([...lexDiags, ...p.diagnostics], src.length, p.droppedError, invalid);
+  return invalid ? { diagnostics } : { plan, diagnostics };
 }
 
 // Keep the parsed delimiters beside the AST. A rejected statement can have no
