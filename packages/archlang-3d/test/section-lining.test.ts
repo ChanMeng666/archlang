@@ -184,14 +184,17 @@ describe("a section across the ridge", () => {
 
   // RM9.765. The wing leaves a sideways rise of 1.21 µm in 10 m on the rounded main plane.
   // Looking west the cut includes x=4410 and excludes x=5090. Looking east reverses the two.
+  // Swapping both plan axes puts the same two jambs at y=4410 and y=5090 looking north.
   it.each([
-    { look: "west", x: 4410, cut: true },
-    { look: "west", x: 5090, cut: false },
-    { look: "east", x: 4410, cut: false },
-    { look: "east", x: 5090, cut: true },
-  ])("follows the jamb of the clipped 42 degree roof at x=$x looking $look", ({ look, x, cut }) => {
-    const d = draw(`plan "Wing" {
-      section A (${x},-2000)->(${x},14000) look ${look}
+    { look: "west", at: 4410, cut: true },
+    { look: "west", at: 5090, cut: false },
+    { look: "east", at: 4410, cut: false },
+    { look: "east", at: 5090, cut: true },
+    { look: "north", at: 4410, cut: true },
+    { look: "north", at: 5090, cut: false },
+  ])("follows the jamb of the clipped 42 degree roof at $at mm looking $look", ({ look, at, cut }) => {
+    const wing = `plan "Wing" {
+      section A (${at},-2000)->(${at},14000) look ${look}
       level 2 height 2570 slab 250 clear 2240 {
         wall id=main exterior thickness 420 { (4000,4400) (11500,4400) (11500,11940) (4000,11940) close }
         wall id=wing exterior thickness 420 { (5900,0) (11500,0) (11500,4400) (5900,4400) close }
@@ -199,11 +202,19 @@ describe("a section across the ridge", () => {
         roof overhang 400 wall wing ridge y pitch 22 eaves 2553 ceiling 2100 flat 2240
         roof_window id=rw at (4750,5200) width 680 length 1000
       }
-    }`);
+    }`;
+    const d = draw(
+      look === "north"
+        ? wing
+            .replaceAll(/\((-?\d+),(-?\d+)\)/g, "($2,$1)")
+            .replaceAll("wall main ridge x", "wall main ridge y")
+            .replaceAll("wall wing ridge y", "wall wing ridge x")
+        : wing,
+    );
     expect(segs(d.svg, "cut-secondary")).toHaveLength(cut ? 2 : 0);
     const lines = lining(d, 3790, -250);
-    // Read y from the opposite end looking west. The lower side meets the slope, the upper side the collar.
-    const alongY = look === "east" ? lines : lines.map(([a, b, c, e]): Seg => [16340 - c, e, 16340 - a, b]);
+    // Only the west view reverses the horizontal axis. The lower side meets the slope, the upper side the collar.
+    const alongSlope = look === "west" ? lines.map(([a, b, c, e]): Seg => [16340 - c, e, 16340 - a, b]) : lines;
     const pitch = (42 * Math.PI) / 180;
     const t = Math.tan(pitch);
     const collar = 4610 + 900 / t;
@@ -219,7 +230,7 @@ describe("a section across the ridge", () => {
       [16340 - collar, 2240, 11730, 1340],
     ];
     if (cut) want.push([sill, under(sill), low, inner(low)], [head, under(head), high, 2240]);
-    same(alongY, want);
+    same(alongSlope, want);
     expect(ofLining(d).some((a) => a.rule === "section-roof-window-reveal-default")).toBe(cut);
   });
 
