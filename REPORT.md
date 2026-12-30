@@ -4,13 +4,25 @@ Base `c2530c28cc38a9fe687ca706f669f84ff6177678`. Only this report and its replay
 
 ## Deduplication
 
-Compared the mechanisms and visible failures with [cards.md](docs/plans/product-roadmap/cards.md) and the root reports in `wip/codex/hunt-34` through `hunt-47`. Initial snapshot had reports on 34–43 and 47. Branch 44 was absent, 46 had no root report, 45 is this branch. “New” below means no match in available reports or cards. The same feature alone is insufficient for a match.
+Compared the mechanisms and visible failures with [cards.md](docs/plans/product-roadmap/cards.md) and the root reports in `wip/codex/hunt-34` through `hunt-47`. Reports checked at 34 `48d00c5b6`, 35 `3fd17c3c5`, 36 `124bd1a8a`, 37 `8c671aedd`, 38 `8d6066a0a`, 39 `498092189`, 40 `31c462ac3`, 41 `c460a2685`, 42 `4f9aad7ab`, 43 `6142162ef`, 44 `27c40bcee` and 47 `9d8e05832`. Branch 45 is this audit. Branch 46 `002a89893` had no report. “New” below means no match in available reports or cards. The same feature alone is insufficient for a match.
 
 ## Coverage
 
 `node report/inventory.mjs` walks the TypeScript syntax trees of 1,168 tracked JS/TS files (19,376,422 bytes, 39,078 function nodes) in the three requested trees. It groups nontrivial bodies after collapsing whitespace. Pass `names` to group by identifier instead. These are candidates for comparison, not proof of equivalence. The experiments below target comparable functions and observable callers.
 
-1,684 distinct plans, 390 affected. Seeds 4501 (adjacency), 4502 (area), 4503 (free ends), 4504 (inspection and storey heights), 4505 (wall length). Counts include the fixed witnesses and controls, each distinct source counted once. Targeted boundary cases do not estimate incidence in ordinary work.
+**2,203 distinct plan sources, 423 with a confirmed mismatch in eight findings.** This includes 2,137 cases with a verdict and 66 colour inputs without a verdict. Seeds 4501 (adjacency), 4502 (area), 4503 (free ends), 4504 (inspection and storey heights), 4505 (wall length), 4506 (geometry and IDs), 4507 (text, colour and scale). Counts include the fixed witnesses and controls, each distinct source counted once. Targeted boundary cases do not estimate incidence in ordinary work.
+
+| Replay with `node --import tsx report/<file>` | Plans | Affected | Scope |
+|---|---:|---:|---|
+| ends.mjs | 732 | 183 | O1 |
+| area.mjs | 484 | 9 | M1, M2 |
+| length.mjs | 124 | 62 | W1 |
+| adjacency.mjs | 243 | 105 | A1, A2 and rectangular controls |
+| inspect.mjs | 101 | 31 | R1 and 40 height controls |
+| geometry.mjs | 288 | 0 | Clear dimensions, faces, openings and ID selection |
+| text.mjs | 231 | 33 | N1, 33 paper scales and 66 undecided colour sources |
+
+Additional point, ring, door and string probes are excluded from plan counts. Severity reflects the consequence observed. P1 means a wrong placement or validation pass, P2 a materially wrong quantity or relation, or a threshold-only gate flip at 1 mm², P3 a small display discrepancy.
 
 ## Confirmed findings in severity order
 
@@ -102,6 +114,7 @@ plan "P" {room id=a circle at (0,0) radius 1000 room id=b circle at (1200,1600) 
 Run `node --import tsx report/adjacency.mjs` or pipe the line into `npm run -s cli -- describe - --json`. Actual arrays were `[["b"],["a"]]`, transform's `shareEdge` returned `false`. Expected `[[],[]]`. The centres are 2000 mm apart by the 3–4–5 triangle, exactly the sum of the radii. There is one point of contact. [Analysis, lines 211–217](docs/analysis.md#L211) says “a circular room reports no adjacent rooms even when it is tangent to one.”
 
 [room-ring.ts](src/geometry/room-ring.ts) `ringOfCircle` supplies 48 chords. Opposite chords can be parallel and overlap in projection within the default 200 mm in [rooms.ts](src/analyze/rooms.ts). The same `roomsAdjacent` → `ringsAdjacent` path as A1 accepts that artificial run. Here the error survives a positive projected-length threshold. The transform helper is a comparison on the same rings, not the authority on curves. **81/81** externally tangent pairs on the 3–4–5 direction failed.
+
 ### R1 · P3 · The 3D inspector and the opening schedule disagree by 0.01 mm
 
 **New surface of a related rounding problem.** RM9.738 D1/D2 covered drawn dimensions and schedule widths. Hunt 34 K1 covered a dimension and DXF. Neither covers the playground inspector. Reading the same door from its preview and its printed schedule yields different specifications.
@@ -111,3 +124,27 @@ plan "P" {grid 0 wall id=w exterior thickness 100 {(0,0) (3000,0)} door on w at 
 ```
 
 Run `node --import tsx report/inspect.mjs`. Actual `microns: 900005`, `schedule: '900.01'`, inspector `{ name: 'Width', value: '900 mm', origin: 'Plan' }`. Expected 900.01 mm at two decimals. Exactly 900005 µm is 90000.5 hundredths of a millimetre. [num-format.ts](src/num-format.ts) `roundHundredths` rounds half away from zero through `fmtMm` in [opening-schedule.ts](src/opening-schedule.ts) `openingRows`. [inspect-data.ts](playground/src/inspect-data.ts) `catalogue` → `detail` → `mm` calls `toFixed(2)` after dividing the 3D integer by 1000. The binary value is just below the tie. **31/61** mismatched (15 doors and 16 windows). The inspector data was generated through the real adapter and mesh without a browser.
+
+### N1 · P3 · The playground reports one extra line on a mixed-ending file
+
+**New consumer.** Hunt 35 F04 concerns the completion label in the language server. RM9.649 and RM9.664a concern CR-only files and RM9.744 concerns edits. No matching facts-strip finding. A viewer checking the source length against diagnostic line numbers sees a different count.
+
+Use this JSON string decoded once, without a trailing newline.
+
+```json
+"plan \"P\" {\rroom at (0,0) size 3000x3000\n}"
+```
+
+Run `node --import tsx report/text.mjs`. Actual end position from both [diagnostics.ts](src/diagnostics.ts) `offsetToLineCol` and [render.ts](packages/markdown/src/render.ts) `lineCol` is `{ line: 2, col: 2 }`. [facts-line.js](playground/src/facts-line.js) `factsLine` gives `3 lines of ArchLang → 1 room · 9 m² (net)`. Expected **2 lines**. [Language reference, lines 50–52](docs/language-reference.md#L50) says “An LF or CRLF ends a line. In a file with CR and no LF, CR ends a line instead.” One LF makes the earlier bare CR ordinary whitespace. `sourceLines` splits on all three in the same file, unlike `sourceLineBreak`. The view path in [main.ts](playground/src/main.ts) `loadSource` passes raw text through to [facts-strip.ts](playground/src/facts-strip.ts) `renderFacts` → `factsParts`. Measured the generated text directly, before any editor normalization. **33/132** differed, all mixed. LF, CRLF and CR-only controls agreed.
+
+## Unconfirmed
+
+### U1 · P3 if shorthand is intended · Same RGB, different wall shading
+
+**No matching card or hunt report found.** Run `node --import tsx report/text.mjs` with the built-in pair.
+
+```arch
+plan "P" {theme from "#abc" wall exterior thickness 100 {(0,0) (3000,0)}}
+```
+
+Change only `#abc` to `#aabbcc`. Both compile without diagnostics. [glyph-lib.ts](src/elements/glyph-lib.ts) `parseHexColor` returns `[170,187,204]` for each. In the actual SVG the first wall keeps the default fill and hatch `#e9e4db` and `#b9b1a4`. The second gets `#e9ebec` and `#aeb8c1`. [scene-build.ts](src/scene-build.ts) `planTheme` uses [theme.ts](src/theme.ts) `derivePoche` → `hexToHsl`, which takes six digits. **33/33** pairs differed. Expanding each nibble gives AA = 170, BB = 187, CC = 204. If the theme accepts the same shorthand, both should produce the second pair. I found no clear promise of shorthand for this clause. This is excluded from confirmed failures.
