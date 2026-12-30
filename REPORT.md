@@ -1,6 +1,46 @@
-# RM9.791 and RM9.792 measurement
+# Should ArchLang warn about wet fixtures and missing rooms?
 
-Base `origin/main` at `c2530c28c`. Measurement only. All scripts run from the repository root after `npm ci` and `npm run build`.
+**Keep both broad checks off by default.** The first catches wrong room tags but also flags legitimate shared spaces. The second is useful at handoff, when the author expects room checks to run. Neither check changed product behavior.
+
+| Scope | Check | Hits | Genuine | False | Three most common false alarms |
+|---|---|---:|---:|---:|---|
+| Tracked plans, local dataset and 80 authored plans | RM9.791 |32|17|15|Shared utility or changing space 6, open suite 5, specialist equipment 3|
+| Same sources | RM9.792 |26|11|15|Early study 9, detail 3, survey 3|
+| Also counting Markdown fences | RM9.791 |34|17|17|Same top three, plus two hits in a repair example|
+| Also counting Markdown fences | RM9.792 |26|11|15|Unchanged|
+
+[All 60 judgments and reasons](report/review.tsv) include two supplemental Markdown hits. The false alarms are counted among emitted warnings. There was no independent census of defects among silent inputs. Of the 17 genuine RM9.791 hits, 15 come from authored scenarios and two from one repeated test pod. Every RM9.792 hit comes from an authored scenario.
+
+* **RM9.791 — default off.** Offer a manual contents check. A plan can have a plausible primary use and a shower, tub or toilet. Even the residential cases include deliberate open suites. Retyping can trigger unrelated dwelling advice. I would not switch this on in `residential-basic` or a geographic or accessibility profile.
+* **RM9.792 — only in an opt-in handoff profile.** This profile is a proposal. Until one exists, leave the check off. An explicit request to check a completed plan is better evidence of intent than its furniture count. Keep one advisory per affected storey, with no automatic room creation.
+
+**Edit result.** All 60 warnings cleared on edited copies. Existing lint can report new issues once the rooms are classified. **Embed result.** Startup JS measured 316,615 → 316,551 gzip bytes. The compiler chunk did not change. The lazy lint chunk grew in this prototype.
+
+## Reproduce
+
+Base `origin/main` at `c2530c28c`, Node 24.22.3 on Linux. Run from the repository root. Only the local procedural dataset step writes dataset files, under ignored `dataset/out/`. No paid calls or remote data are needed.
+
+```sh
+npm ci
+npm run build
+node report/scan.mjs repo verify
+node report/scan.mjs docs verify
+npm run -s dataset:gen
+node report/scan.mjs data verify
+node report/scan.mjs plans verify
+node report/summary.mjs
+node report/replay.mjs
+node report/size.mjs
+```
+
+## What counts as a hit
+
+[Both probes](report/checks.mjs) use the built public entry `dist/index.js`. The scanner asserts the package name resolves to that exact module. `resolvePlan` expands imports and placements. Each explicit level is visited once, with no second pass over its lowest level. A rejected source is counted in attempts only. Examples and generated pairs are not independent observations.
+
+* **791** checks the footprint centre of `wc`, `toilet`, `shower`, `bath`, `tub` and `bathtub`. A basin, urinal, bidet, laundry tub or hot tub alone is insufficient. The centre must be strictly inside the actual room shape. The probe uses the resolved polygon for nonrectangular rooms and the exact circle for round rooms. One room produces at most one finding. Explicit uses win. With none, `describe` supplies the effective uses inferred from the label or ID. Either `bath` or `wc` anywhere in that list suffices. This measures a gap in classification. Requiring literal tags would add six already classified rooms in tracked files, three in authored plans and two in fences.
+* **792** first requires zero rooms on that storey. It calls `joinWallSet` on copies of the resolved walls with openings bridged, then `loopsToPolygons` on the joined outline. A furniture centre must lie in a hole, at positive even nesting depth. Outside points, wall solids and boundary points do not qualify. Several enclosures still yield one hint. Empty shells and loose furniture alone stay silent.
+
+The centre test follows the existing contents rule's convention. It can count a fixture straddling a partition or two overlapping rooms. The public rings approximate curved edges and can disagree near an arc. A gap between wall ends can break the enclosure even when a declared doorway of the same width would be bridged. A sealed enclosure counts even without a door. These are measurement choices, with no inference about code compliance.
 
 ## Tracked .arch files
 
@@ -23,19 +63,11 @@ Eleven sources initially returned no IR with the stock registry. Loading the exa
 
 ### Supplemental Markdown check
 
-`node report/scan.mjs docs verify` also reads all 829 triple-backtick `arch` fences in tracked Markdown, including static examples. 159 resolve as standalone plans (175 storeys). 670 snippets or rejected plans have no standalone IR. Two inferred wet uses are already covered. Both RM9.791 hits are false alarms in the same mirrored geometry reproducer, where the boxes have no intended room programme. RM9.792 has no hits. Keep fences separate because snippets can duplicate checked-in plans.
+`node report/scan.mjs docs verify` also reads all 829 triple-backtick `arch` fences in tracked Markdown, including static examples. 159 resolve as standalone plans (175 storeys). 670 snippets or rejected plans have no standalone IR. Two inferred wet uses are already covered. Both RM9.791 hits are false alarms in the same mirrored repair example, where the boxes have no intended room programme. RM9.792 has no hits. Keep fences separate because snippets can duplicate checked-in plans.
 
-## Embed experiment
+## Local dataset
 
-`node report/size.mjs` runs the playground's Vite production build in memory, baseline → both checks → repeat baseline. The two baselines matched. A build plugin exposes the real public-API probe from the lazy lint entry only. It asserts both messages survive minification outside the embed path. The repository's `chunkWalk` follows static JS imports from `embed.html` and sums per-file gzip sizes.
-
-| Gzip bytes | Base | Prototype | Change |
-|---|---:|---:|---:|
-| Embed startup JS |316,615|316,551|−64|
-| Of which compiler |306,338|306,338|0|
-| Lazy lint chunk alone |210,765|382,909|+172,144|
-
-**No measured embed growth.** Only the embed entry changed size (2,792 → 2,728). This small variation does not establish a repeatable saving. The prototype leaves 1,449 B under 318,000 B. The lazy chunk cost is real in this build. It includes re-bundling effects from reaching the public analysis and joinery APIs through the package entry. Net editor transfer can differ from this single chunk's size. Reuse lint's existing context in production and measure again with catalog entries and registrations. No product code, budget or output file was edited.
+There are no tracked `.arch` files under `dataset/`. Run `npm run -s dataset:gen` (default seed 20260712), then `node report/scan.mjs data verify`. All 400 authoring sources, 1,200 broken sources and 1,200 fixed sources resolved. **Both checks had zero hits in all three groups**, including zero label-only wet exclusions. Broken rows can have lint faults and still resolve. These 2,800 source observations include paired plans and are separate from tracked files. The generated rows stay ignored. This covers the local procedural generator, with no claim of identity to remote releases or coverage of paid model replies.
 
 ## Eighty authored plans
 
@@ -50,9 +82,19 @@ I read each hit against the brief and placed equipment. A dedicated wet cell mis
 
 The concave notch, circular floor, separate wall runs, door cuts, open shell, empty shell, outside furniture, loose symbols, same IDs on different floors and two empty storeys exercise the geometry and counting policy. F06 deliberately leaves one half blank. A single declared room defeats RM9.792 by design.
 
-## Local dataset
+## How much would narrower conditions buy?
 
-There are no tracked `.arch` files under `dataset/`. Run `npm run -s dataset:gen` (default seed 20260712), then `node report/scan.mjs data verify`. All 400 authoring sources, 1,200 broken sources and 1,200 fixed sources resolved. **Both checks had zero hits in all three groups**, including zero label-only wet exclusions. Broken rows can have lint faults and still resolve. These 2,800 source observations include paired plans and are separate from tracked files. The generated rows stay ignored. This covers the local procedural generator, with no claim of identity to remote releases or coverage of paid model replies.
+`node report/summary.mjs` totals the ledger and filters the **same 80 authored plans**. These exploratory cuts were chosen after review. Their misses below are relative to true hits of the broad rules. None estimates population recall.
+
+| Condition | Genuine retained | False retained | Genuine lost |
+|---|---:|---:|---:|
+| 791, no effective use at all |3|0|12|
+| 791, require a pan (`wc` or `toilet`) |11|1|4|
+| 792, at least two enclosed pieces |11|12|0|
+| 792, at least one door on that storey |11|1|0|
+| 792, require zero rooms in the entire building, still counting by storey |9|13|2|
+
+A pan requirement loses D01, D09 east, G03 and M02. Door presence separates many drafts in this constructed sample, where handoff plans usually have doors. E03 is itself a door study. A door elsewhere on the level says little about a specific enclosure. Requiring a door could also hide a finished layout that lost its openings. M01 and M08 are the two true omissions a building-wide gate misses.
 
 ## Exact English messages and replay
 
@@ -78,16 +120,20 @@ RM9.792 in P08 (`node report/replay.mjs P08 messages`)
 
 The shared lesson is to inspect contents before skipping unclassified rooms. On G03's dedicated shower bay, `uses bath` clears the warning. Deleting the use or changing it to `uses living` brings it back. Removing the use when the label already classifies a bathroom leaves the room covered by the stock use reader. These checks neither infer a kitchen nor change which rules run.
 
-## How much would narrower conditions buy?
+## Smallest implementation sites
 
-`node report/summary.mjs` totals the ledger and filters the **same 80 authored plans**. These exploratory cuts were chosen after review. Their misses below are relative to true hits of the broad rules. None estimates population recall.
+* **791** fits [roomMissingDefining.check](src/lint/rules/room-contents.ts#L295). Read [heldIn(ctx, r)](src/lint/rules/room-contents.ts#L216) once and check the sanitary categories against [roomUses(r)](src/analyze/room-uses.ts#L20) **before** the empty-use skip at line 306. Keep the existing defining-item check and its coverage skip intact. For an independent toggle, register a sibling rule in the same file and share the held-piece result. Blame the room and identify the fixture. Avoid calling `describe` again.
+* **792** fits the zero-room return at the start of [floorUnassigned.check](src/lint/rules/enclosure.ts#L1176). Exit cheaply when no furniture or walls exist. Reuse [facesOf(ctx)](src/lint/rules/enclosure.ts#L873) and [faceAt](src/analyze/wall-faces.ts#L152) on furniture centres, stopping on the first nonnegative face. Charge the existing point-test budget and preserve refusal coverage. If a separate rule is needed for the fixtures stage, put it beside this openings-stage rule. Point at the first qualifying piece and say which storey.
+* Keep any registration with [the lint rules](src/lint/rules/index.ts#L159) and any new opt-in settings with [the profiles](src/lint/ruleset.ts#L600). Catalog and stage metadata would need their own checks. The prototype did not add production diagnostics, alter defaults or edit test expectations.
 
-| Condition | Genuine retained | False retained | Genuine lost |
+## Embed experiment
+
+`node report/size.mjs` runs the playground's Vite production build in memory, baseline → both checks → repeat baseline. The two baselines matched. A build plugin exposes the real public-API probe from the lazy lint entry only. It asserts both messages survive minification outside the embed path. The repository's `chunkWalk` follows static JS imports from `embed.html` and sums per-file gzip sizes.
+
+| Gzip bytes | Base | Prototype | Change |
 |---|---:|---:|---:|
-| 791, no effective use at all |3|0|12|
-| 791, require a pan (`wc` or `toilet`) |11|1|4|
-| 792, at least two enclosed pieces |11|12|0|
-| 792, at least one door on that storey |11|1|0|
-| 792, require zero rooms in the entire building, still counting by storey |9|13|2|
+| Embed startup JS |316,615|316,551|−64|
+| Of which compiler |306,338|306,338|0|
+| Lazy lint chunk alone |210,765|382,909|+172,144|
 
-A pan requirement loses D01, D09 east, G03 and M02. Door presence separates many drafts in this constructed sample, where handoff plans usually have doors. E03 is itself a door study. A door elsewhere on the level says little about a specific enclosure. Requiring a door could also hide a finished layout that lost its openings. M01 and M08 are the two true omissions a building-wide gate misses.
+**No measured embed growth.** Only the embed entry changed size (2,792 → 2,728). This small variation does not establish a repeatable saving. The prototype leaves 1,449 B under 318,000 B. The lazy chunk cost is real in this build. It includes re-bundling effects from reaching the public analysis and joinery APIs through the package entry. Net editor transfer can differ from this single chunk's size. Reuse lint's existing context in production and measure again with catalog entries and registrations. No product code, budget or output file was edited.

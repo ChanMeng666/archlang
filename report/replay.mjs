@@ -1,7 +1,7 @@
 // Apply the English hints to in-memory copies, including counterfactuals for FPs.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { compile, lint } from "@chanmeng666/archlang";
+import { compile, lint } from "../dist/index.js";
 import { measure } from "./checks.mjs";
 import { plans, render } from "./plans.mjs";
 const read = (path) => readFileSync(path, "utf8");

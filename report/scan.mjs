@@ -6,6 +6,8 @@ import { plans, render } from "./plans.mjs";
 import { surveyMarker } from "../tools/extend-without-fork/survey_marker.mjs";
 import { measure } from "./checks.mjs";
 
+// The CLI study and the Vite build must consume this checkout's public package entry.
+assert.equal(import.meta.resolve("@chanmeng666/archlang"), new URL("../dist/index.js", import.meta.url).href);
 const read = (path) => readFileSync(path, "utf8");
 const tracked = (pattern) =>
   execFileSync("git", ["ls-files", "-z", "--", pattern], { encoding: "utf8" })

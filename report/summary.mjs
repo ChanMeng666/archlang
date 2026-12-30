@@ -1,7 +1,7 @@
 // Count the reviewed ledger and stress-test simple restrictions on the 80 authored plans.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { resolvePlan } from "@chanmeng666/archlang";
+import { resolvePlan } from "../dist/index.js";
 import { plans, render } from "./plans.mjs";
 import { measure } from "./checks.mjs";
 const rows = readFileSync("report/review.tsv", "utf8")

@@ -1,5 +1,5 @@
 // Pure prototype. Public API only, including the effective uses that describe() reads.
-import { describe, joinWallSet, loopsToPolygons, resolvePlan } from "@chanmeng666/archlang";
+import { describe, joinWallSet, loopsToPolygons, resolvePlan } from "../dist/index.js";
 
 const sanitary = new Set(["wc", "toilet", "shower", "bath", "tub", "bathtub"]);
 const wet = (u) => u === "bath" || u === "wc";
