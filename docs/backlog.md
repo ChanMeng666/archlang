@@ -3110,8 +3110,7 @@ the near-axis trimmed mitre up to 1.25 mm; a single leaning wall reads h·tanθ 
 
 ### SR.42 · BND.1 residue (#1081) — `todo`
 
-A plain Vite consumer must mark `clipper2-wasm` and `@resvg/resvg-js` external; `arch-plan@0.1.2` still carries the old
-URL form; the gate-select five-trees set is at its 30-file ceiling.
+`arch-plan@0.1.2` still carries the old URL form; the gate-select five-trees set is at its 30-file ceiling.
 
 ### SR.43 · New-card candidates from the RM9.28 benchmark (summary §7, #1075) — `todo`
 
