@@ -57,6 +57,20 @@ describe("the grid snap is odd", () => {
     }
   });
 
+  it("keeps a snapped coordinate on the same tick even below drawing precision", () => {
+    for (const grid of [25.4, 0.1, 0.006, 0.001, 0.0000011]) {
+      for (const sign of [1, -1]) {
+        // At 0.0000011 mm the quotient of the 451st tick rounds slightly above 451.
+        const once = snapToGrid(sign * 450.75 * grid, grid);
+        expect(once).toBe(sign * 451 * grid);
+        expect(snapToGrid(once, grid)).toBe(once);
+        expect(snapToGrid(sign * 450.25 * grid, grid)).toBe(sign * 450 * grid);
+      }
+    }
+    expect(snapToGrid(0.0004999, 0.001)).toBe(0.001);
+    expect(snapToGrid(0.0004499, 0.0009)).toBe(0);
+  });
+
   it("treats only offsets under a millionth of a mm as midpoint noise", () => {
     for (const sign of [1, -1]) {
       expect(snapToGrid(sign * 651.2999999999998, 100.2)).toBe(sign * 701.4);

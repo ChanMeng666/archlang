@@ -109,7 +109,8 @@ export function snapToGrid(v: number, grid: number, mode?: "written"): number {
   const magnitude = Math.abs(q);
   // A computed midpoint can fall just short. Use mm, not a fraction of the grid.
   // Allow for division error in this filter only, then decide the strict boundary in decimal.
-  const tolerance = mode === "written" ? 0 : 1e-6;
+  // Below drawing precision a tolerance can reach the next midpoint even from a grid tick.
+  const tolerance = mode === "written" || grid < 0.001 ? 0 : 1e-6;
   if (!Number.isInteger(q) && Math.abs((magnitude % 1) - 0.5) <= tolerance / grid + 2 * Number.EPSILON * magnitude) {
     const x = decOf(Math.abs(v));
     const y = decOf(grid);
@@ -216,14 +217,17 @@ export function fmtSource(n: number): string {
  * `n` as a message quotes a value the author wrote: {@link fmt3} when that reads back as `n`, else
  * the shortest decimal that does ({@link plainDigits}). So `2749.9999` is never shown as `2750`
  * (RM1.4: a value `grid` moved, quoted as written). Float noise is dropped ({@link fmtMessage})
- * only when the shorter and longer forms agree under the supplied comparison. For grid
- * warnings compare the written decimals before allowing for midpoint noise.
+ * only when shortening preserves both the written decimal comparison and the tick drawn.
  */
-export function fmtWritten(n: number, snap?: (v: number) => number): string {
+export function fmtWritten(n: number, grid?: number): string {
   const s = fmt3(n);
   if (Number(s) === n) return s;
   const short = Number(fmtMessage(n));
-  return plainDigits(!snap || snap(short) === snap(n) ? short : n);
+  if (grid && short !== n) {
+    if (snapToGrid(short, grid, "written") !== snapToGrid(n, grid, "written")) return plainDigits(n);
+    if (snapToGrid(short, grid) !== snapToGrid(n, grid)) return plainDigits(n);
+  }
+  return plainDigits(short);
 }
 
 /**
