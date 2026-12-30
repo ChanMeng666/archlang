@@ -138,13 +138,13 @@ export function doorHand(d: RDoor): "left" | "right" | null {
 }
 
 /** The rooms (and voids) whose floors the probes test, in element order. */
-export function floorBoxes(elements: readonly ResolvedElement[]): RoomBox[] {
-  return elements.filter((e): e is RRoom | RVoid => e.kind === "room" || e.kind === "void").map(roomBox);
+export function floorBoxes(elements: readonly ResolvedElement[], includeVoids = true): RoomBox[] {
+  return elements.filter((e): e is RRoom | RVoid => e.kind === "room" || (includeVoids && e.kind === "void")).map(roomBox);
 }
 
 /** One-based floor order, with zero for no floor. */
-function tagSides(host: WallSegment, at: Point, boxes: readonly RoomBox[]) {
-  return openingSides(host, at, (p, exact) => boxes.findIndex((b) => onFace(p, b, exact)) + 1);
+export function floorSidesAt(host: WallSegment, at: Point, boxes: readonly RoomBox[], beyond?: number) {
+  return openingSides(host, at, (p, exact) => boxes.findIndex((b) => onFace(p, b, exact)) + 1, undefined, beyond);
 }
 
 /** The rooms a ROOM(S) cell is probed against, and how it names the spaces an opening joins. */
@@ -546,7 +546,7 @@ function tagCandidates(o: RDoor | RWindow, boxes: readonly RoomBox[], ext: (u: P
   const dir = segmentDirAt(seg, o.at);
   const n = normal(dir);
   const h = seg.thickness / 2;
-  const { plus: fPlus, minus: fMinus } = tagSides(seg, o.at, boxes);
+  const { plus: fPlus, minus: fMinus } = floorSidesAt(seg, o.at, boxes);
   // Sides as signs of `n`. The floor side: the one with floor, or — floor on both — the one
   // whose room comes first in element order (a fact `place` carries unchanged); `-n` when
   // neither has floor or both are the same room.
@@ -680,7 +680,7 @@ export function openingTagFrames(
     const o = e as RDoor | RWindow | ROpening;
     let floorSide: 1 | -1 | 0 = 0;
     if (o.kind === "window" && o.host) {
-      const { plus, minus } = tagSides(o.host, o.at, boxes);
+      const { plus, minus } = floorSidesAt(o.host, o.at, boxes);
       floorSide = !!plus === !!minus ? 0 : plus ? 1 : -1;
     }
     const z = openingObstacle(o, floorSide, gap);

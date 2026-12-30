@@ -1,5 +1,6 @@
 /** The same shallow floor controls the swing, window, tag and connector advice (RM9.787). */
 import { expect, it } from "vitest";
+import { noLine } from "./helpers/thickness-line.js";
 import { roomBox } from "../src/analyze/rooms.js";
 import { windowFacingPage } from "../src/site.js";
 import { compile, describe, lint, resolvePlan } from "../src/index.js";
@@ -161,4 +162,25 @@ it("looks beyond a 10 mm gap for a sill, tag, page normal and named swing", () =
   const res = resolvePlan(across("door on w at 3000 width 900 swing into a"));
   expect(res.diagnostics).toEqual([]);
   expect(res.ir!.elements.find((e) => e.kind === "door")).toMatchObject({ swing: "in" });
+});
+
+it("keeps the thickness figure on the floor side of a chained facade", () => {
+  for (const depth of [350, 3000]) {
+    for (const sign of [1, -1]) {
+      const y = sign === 1 ? 500 : -500 - depth;
+      const src = noLine(`plan "Thickness" {
+paper A1
+scale 1:200
+dims auto all
+wall id=w exterior thickness 1000 { (0,0) (6000,0) }
+room id=r at (0,${y}) size 6000x${depth} label ""
+window id=x on w at 1600 width 900
+}`);
+      const c = compile(src);
+      expect(c.errors).toEqual([]);
+      const figure = /<text x="3000" y="([^"]+)"[^>]*>1000<\/text>/.exec(c.svg);
+      expect(figure).not.toBeNull();
+      expect(sign * Number(figure![1])).toBeGreaterThan(500);
+    }
+  }
 });

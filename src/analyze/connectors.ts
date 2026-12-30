@@ -215,6 +215,7 @@ export function openingSides<T>(
   at: Point,
   floor: (p: Point, exact: boolean) => T,
   tol = DEFAULT_TOL,
+  beyond = faceProbe({ host, at }, "beyond").dist,
 ) {
   const probe = faceProbe({ host, at }, tol);
   const thick = !!probe.exact;
@@ -222,8 +223,11 @@ export function openingSides<T>(
     const { n, plus, minus } = wallFaceProbes(host, at, dist);
     return { n, plus: floor(plus, thick), minus: floor(minus, thick) };
   };
-  const near = read(probe.dist);
-  return thick && !!near.plus === !!near.minus ? read(faceProbe({ host, at }, "beyond").dist) : near;
+  if (thick) {
+    const near = read(probe.dist);
+    if (!!near.plus !== !!near.minus) return near;
+  }
+  return read(beyond);
 }
 
 /** A room's 7.5 degree chords can miss a probe only 1 mm past a curved face. */
