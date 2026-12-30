@@ -33,9 +33,9 @@ function arcPoints(arc: Arc, tol: number, sample?: (p: Point) => void): Point[] 
   return out;
 }
 
-/** A wall's centreline: its points, each arc to the chord tolerance, a closed wall's back at its first point. */
+/** A wall's centreline: its points, each arc to the chord tolerance, returning to the start only for a closed ring of three or more points. */
 export function tessellateLine(wall: Pick<RWall, "points" | "arcs" | "closed">, tol: number): Point[] {
-  const ends = wall.closed ? [...wall.points, ...wall.points.slice(0, 1)] : wall.points;
+  const ends = wall.closed && wall.points.length > 2 ? [...wall.points, ...wall.points.slice(0, 1)] : wall.points;
   return ends.flatMap((p, k) => {
     const arc = k + 1 < ends.length ? wall.arcs?.[k] : undefined;
     return arc ? arcPoints(arc, tol) : [p];

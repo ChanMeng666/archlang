@@ -1,6 +1,7 @@
 /** Join replay parts by resolved identity within a storey, never by label or ID alone. */
 import { outsideConnectors } from "../../site-shared/outside-connectors.js";
 import type { PlanNode, SceneSummary, Statement } from "archlang";
+import { fmtMm, wallCentrelineLength } from "archlang/inspect-path";
 import { TERRAIN_PART } from "@chanmeng666/archlang-3d";
 import type { Box, Level, Mesh3D, MeshNode, NodeKind, Scene3D, Storey, Vec3 } from "@chanmeng666/archlang-3d";
 
@@ -38,7 +39,7 @@ export interface Element3d {
   span?: Span;
   rows: Property[];
 }
-export const mm = (n: number) => Number(n.toFixed(2)) + " mm";
+export const mm = (n: number) => fmtMm(n) + " mm";
 export function distance(a: Vec3, b: Vec3) {
   const horizontal = Math.hypot(a[0] - b[0], a[2] - b[2]),
     vertical = Math.abs(a[1] - b[1]);
@@ -183,7 +184,7 @@ function detail(
       if (room.net_area_m2 !== undefined) add("Net area", room.net_area_m2 + " m²");
     }
     const h = summary.heights;
-    add("Floor to floor", mm(lv.storeyHeight / 1000), storeyHeight ? "Plan" : "Default");
+    add("Floor to floor", mm(ir.storeyHeight), storeyHeight ? "Plan" : "Default");
     if (h?.clear_height !== undefined)
       add("Clear height", mm(h.clear_height), h.clear_height_source === "authored" ? "Plan" : "Derived");
     else add("Clear height", "Unspecified", "Resolved");
@@ -195,42 +196,33 @@ function detail(
     const w = [...lv.walls, ...(lv.demolished ?? [])].find((w) => w.id === id);
     if (w) {
       add("Category", w.category, "Resolved");
-      add("Thickness", mm(w.thickness / 1000), field("thickness", w.category ?? ""));
+      add("Thickness", mm(wall?.thickness ?? w.thickness / 1000), field("thickness", w.category ?? ""));
       add(
         "Design height",
-        mm(w.height / 1000),
+        mm(wall?.height ?? w.height / 1000),
         local && "height" in local ? "Plan" : storeyHeight ? "Inherited" : "Default",
       );
       if (Math.abs(height - w.height / 1000) > 0.001) add("Built height", mm(height), "Preview");
       add("Material", w.material, field("material"));
       add("Openings", w.cuts.length);
     }
-    if (wall) {
-      let length = 0;
-      const pts = wall.points;
-      for (let i = 0; i < pts.length - (wall.closed ? 0 : 1); i++) {
-        const a = pts[i],
-          b = pts[(i + 1) % pts.length],
-          arc = wall.arcs?.[i];
-        length += arc ? Math.abs(arc.r * arc.sweep) : Math.hypot(a.x - b.x, a.y - b.y);
-      }
-      add("Centreline", mm(length));
-    }
+    if (wall) add("Centreline", mm(wallCentrelineLength(wall)));
   } else if (kind === "door" || kind === "window" || kind === "opening") {
     const o = lv.openings.find((o) => o.kind === kind && o.id === id);
     if (o) {
       const win = summary.windows.find((w) => w.id === id);
       const type = o.doorKind ?? win?.kind;
       if (type) add("Type", type.replaceAll("_", " "), field("doorKind", "windowKind"));
-      add("Width", mm(o.width / 1000), local?.kind === "walls" ? "Derived" : field("width"));
-      add(
-        "Height",
-        mm((o.head - o.sill) / 1000),
-        kind === "window" || local?.kind === "walls" ? "Derived" : field("head"),
-      );
+      // Format the resolved millimetres once. Scene3D has already rounded to whole micrometres.
+      const cut =
+        element?.kind === "door" || element?.kind === "window" || element?.kind === "opening" ? element : undefined;
+      const sill = cut && cut.kind !== "opening" ? (cut.sill ?? 0) : o.sill / 1000;
+      const head = cut?.head ?? o.head / 1000;
+      add("Width", mm(cut?.width ?? o.width / 1000), local?.kind === "walls" ? "Derived" : field("width"));
+      add("Height", mm(head - sill), kind === "window" || local?.kind === "walls" ? "Derived" : field("head"));
       if (kind === "window") {
-        add("Sill", mm(o.sill / 1000), field("sill"));
-        add("Head", mm(o.head / 1000), field("head"));
+        add("Sill", mm(sill), field("sill"));
+        add("Head", mm(head), field("head"));
         if (win?.room) add("Room", roomName(win.room));
         add("Facing", win?.facing);
       } else {
@@ -254,7 +246,7 @@ function detail(
     }
   } else if (kind === "stair" && stair) {
     add("Direction", stair.dir, field("dir"));
-    add("Width", mm(stair.width / 1000), field("width"));
+    add("Width", mm(element?.kind === "stair" ? element.width : stair.width / 1000), field("width"));
     add("Rise", mm(Number(extras.rise_mm)));
     add("Risers", extras.risers);
     if (extras.risers) add("Riser height", mm(Number(extras.rise_mm) / Number(extras.risers)));
@@ -269,14 +261,17 @@ function detail(
     if (f) {
       add("Type", f.category.replaceAll("_", " "), field("category"));
       if (f.room) add("Room", roomName(f.room));
-      add("Footprint", mm(f.size.w / 1000) + " × " + mm(f.size.d / 1000), field("size"));
+      const size = element?.kind === "furniture" ? element.size : undefined;
+      add("Footprint", mm(size?.w ?? f.size.w / 1000) + " × " + mm(size?.h ?? f.size.d / 1000), field("size"));
       add("Rotation", f.yawDeg + "°", "Resolved");
       add("Height", mm(height), "Default");
     }
   } else {
     if (kind === "column") {
       const col = lv.columns.find((c) => c.id === id);
-      if (col) add("Section", mm(col.size.w / 1000) + " × " + mm(col.size.h / 1000), field("size"));
+      const size = element?.kind === "column" ? element.size : undefined;
+      if (col)
+        add("Section", mm(size?.w ?? col.size.w / 1000) + " × " + mm(size?.h ?? col.size.h / 1000), field("size"));
     }
     if (item === "roof_window") {
       add("Host roof", extras.roof, "Resolved");
@@ -289,10 +284,14 @@ function detail(
         add("Overall height", mm(height), "Preview");
       }
     } else if (kind === "slab") {
-      const authored = lv.slab === undefined ? undefined : lv.slab / 1000;
+      const authored = ir._ceiling?.slab ?? (lv.slab === undefined ? undefined : lv.slab / 1000);
       const clamped = authored !== undefined && Math.abs(authored - height) > 0.001;
       if (clamped) add("Specified thickness", mm(authored), "Plan");
-      add("Thickness", mm(height), clamped ? "Preview" : authored === undefined ? "Default" : "Plan");
+      add(
+        "Thickness",
+        mm(clamped ? height : (authored ?? height)),
+        clamped ? "Preview" : authored === undefined ? "Default" : "Plan",
+      );
     } else {
       add("Form", extras.form, "Default");
       add("Height", mm(height), "Preview");
@@ -353,7 +352,9 @@ export function catalogue(
           ? (lv.stairs.find((s) => s.dir === "up" && s.id === id) ??
             scene.levels[i + 1]?.stairs.find((s) => s.dir === "down" && s.id === id))
           : undefined;
-      const e = detail(parts, lv, storeys[i].ir, summary, outside, plan, syntax, stair, vertical);
+      // The mesh belongs to the lower level. A down stair's dimensions and source span belong to the level above.
+      const source = stair?.dir === "down" ? storeys[i + 1] : storeys[i];
+      const e = detail(parts, lv, source.ir, summary, outside, plan, syntax, stair, vertical);
       elements.push(e);
       if (parts.some((n) => n.part !== TERRAIN_PART)) sized.push(e);
       for (const key of e.keys) byKey.set(key, e);

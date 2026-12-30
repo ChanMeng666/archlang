@@ -255,6 +255,7 @@ import { DEFAULT_RULESET, lintAfterCompileWithCoverage } from "./lint.js";
 import { checkLocks, type ImpactLock, type ResolvedLockElement, type ResolvedLockSide, lockSpanOf } from "./lock.js";
 import { coverageLines, coverageOf, type ImpactCoverage } from "./impact-coverage.js";
 import { roomAsRewritten } from "./room-rewriting.js";
+import { hasClosingSegment } from "./geometry.js";
 import { asideDetail, geometryChange, mm, offsetPhrase, wallDetail } from "./impact-geometry.js";
 import { liesOnLine, type RoomEdge, roomEdgeLine } from "./analyze/contacts.js";
 import { fmt6, fmtHalfLattice, plainDigits, roundArea } from "./num-format.js";
@@ -2871,7 +2872,11 @@ function keepReads(e: ResolvedElement): string {
     if (isPluginElement(e)) reservePluginValue(out);
     return out;
   };
-  if (r.kind === "wall" || "points" in r) return keyOf(pick(["points", "arcs", "closed", "thickness"]));
+  if (e.kind === "wall" || "points" in r) {
+    const fields = pick(["points", "arcs", "closed", "thickness"]);
+    if (e.kind === "wall") fields.closed = hasClosingSegment(e);
+    return keyOf(fields);
+  }
   if (r.kind === "room") return keyOf(pick(["at", "size", "poly", "circle"]));
   return keyOf(pick(["at", "size", "width"]));
 }
