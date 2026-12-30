@@ -123,7 +123,7 @@ import {
   tightFlights,
   winderRisers,
 } from "../stair-facts.js";
-import { maxOf, minOf } from "../../many.js";
+import { maxOf } from "../../many.js";
 import {
   answersOf,
   hasLandingDoor,
@@ -645,18 +645,43 @@ export const stairHeadVoid: LintRule = {
         const width = l.arrivalWidth ?? l.width;
         const need = landingDepth(width, ctx);
         const zone = beyond(l.rect, l.edge, need, width);
-        const hole = ctx.voids.find((vd) => rectsOverlap(rectOf(vd), zone));
-        if (!hole) return;
-        // Every piece of that void the zone reaches (a `polygon` void is several rectangles with
-        // one id; a rectangle void is just `hole`), and the nearest of their corners.
-        const pieces = ctx.voids.filter((vd) => vd === hole || (vd.id === hole.id && rectsOverlap(rectOf(vd), zone)));
-        const corners: Point[] = pieces.flatMap((p) => [
-          { x: p.at.x, y: p.at.y },
-          { x: p.at.x + p.size.w, y: p.at.y },
-          { x: p.at.x, y: p.at.y + p.size.h },
-          { x: p.at.x + p.size.w, y: p.at.y + p.size.h },
-        ]);
-        const gap = Math.max(0, minOf(corners.map((p) => pastEdge(l.rect, l.edge, p))));
+        // One prepaid read per landing and void piece (storeyStairs). Keep only the two
+        // nearest distinct ids, even when a polygon meets this strip in several pieces.
+        let first: string | undefined;
+        let second: string | undefined;
+        let gap = Number.POSITIVE_INFINITY;
+        let next = gap;
+        let more = false;
+        for (const vd of ctx.voids) {
+          const box = rectOf(vd);
+          if (!rectsOverlap(box, zone)) continue;
+          const { id } = vd;
+          const d = Math.max(
+            0,
+            Math.min(pastEdge(l.rect, l.edge, box), pastEdge(l.rect, l.edge, { x: box.x + box.w, y: box.y + box.h })),
+          );
+          if (id === first) {
+            gap = Math.min(gap, d);
+            continue;
+          }
+          if (second !== undefined && second !== id) more = true;
+          if (first === undefined || d < gap || (d === gap && id < first)) {
+            second = first;
+            next = gap;
+            first = id;
+            gap = d;
+          } else if (second === undefined || d < next || (d === next && id < second)) {
+            second = id;
+            next = d;
+          }
+        }
+        if (first === undefined) return;
+        const holes =
+          second === undefined
+            ? `the void \`${first}\``
+            : more
+              ? `all voids, including \`${first}\` and \`${second}\`,`
+              : `both voids \`${first}\` and \`${second}\``;
         const m = deficitMm(need, gap);
         out.push({
           severity: "warning",
@@ -664,7 +689,7 @@ export const stairHeadVoid: LintRule = {
           ...ctx.at(v),
           message: `A void opens on the landing at the head of ${stairName(v, ctx)}: the floor ends ${m.available} mm past the top step, where a person stepping off the flight needs ${m.required} mm (${m.short} mm short).`,
           hints: [
-            `Move the void \`${hole.id}\` clear of the ${m.required} × ${mm(width)} mm landing beyond the head of \`${v.id}\` (beside the stairwell, or drawn as the stairwell itself), or shrink it.`,
+            `Move ${holes} clear of the ${m.required} × ${mm(width)} mm landing beyond the head of \`${v.id}\` (beside the stairwell, or drawn as the stairwell itself), or shrink ${second === undefined ? "it" : "them"}.`,
           ],
         });
       });
