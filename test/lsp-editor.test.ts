@@ -151,4 +151,14 @@ describe("editor regressions (RM9.778)", () => {
     expect(definition(src, at)).toEqual({ start: 24, end: 25 });
     expect(completion(src, at).find((i) => i.label === "a")?.detail).toBe("room · line 3");
   });
+
+  it("F05 never describes a room id as a built-in, but still documents the call", () => {
+    const src = 'plan "P" { room id=abs at (0,0) size abs(-3000) x 3000 furniture bed in abs centered }';
+    expect(compile(src).errors).toEqual([]);
+    for (const at of [src.indexOf("abs"), src.lastIndexOf("abs")]) {
+      expect(definition(src, at)?.start).toBe(src.indexOf("abs"));
+      expect(hover(src, at)?.contents ?? "").not.toContain("Built-in");
+    }
+    expect(hover(src, src.indexOf("abs("))?.contents).toContain("Built-in");
+  });
 });

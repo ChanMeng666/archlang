@@ -340,7 +340,8 @@ export function hover(source: string, offset: number, registry: Registry = BUILT
   }
   if (Object.hasOwn(SETTING_KW, word)) return { contents: `**${word}** — ${SETTING_KW[word]}`, span };
   if (Object.hasOwn(CONTROL_KW, word)) return { contents: `**${word}** — ${CONTROL_KW[word]}`, span };
-  if (isBuiltin(word)) return { contents: `\`\`\`arch\n${BUILTIN_SIGS[word]}\n\`\`\`\n\nBuilt-in function.`, span };
+  if (isBuiltin(word) && a.tokens[tokenFrom(a.tokens, tok.end)]?.type === "lparen")
+    return { contents: `\`\`\`arch\n${BUILTIN_SIGS[word]}\n\`\`\`\n\nBuilt-in function.`, span };
 
   if (ENUM_KW.has(word)) return { contents: `**${word}** — a keyword value.`, span };
   return null;
