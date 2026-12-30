@@ -163,6 +163,13 @@ it("never supplies missing values or evidence from the opening, north or hinge m
   }
 });
 
+it("needs a sourced tilt mode but no hinge to rule out a plan swing", () => {
+  const src = example.replace("casement", "tilt_turn").replace(" hinge left", "");
+  const target = { level: 1, id: "w" };
+  untouched(src, { ...target, mode: trial("tilt") }, "not-applicable");
+  untouched(src, { ...target, mode: { value: "tilt", source: "" } });
+});
+
 it("leaves curved glass arcs and corner legs alone", () => {
   const curve = plan(run("casement", "left").replace("(4000,0)", "arc (8000,0) radius 6000"));
   expect(

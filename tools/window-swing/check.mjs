@@ -115,9 +115,9 @@ export function replay(source, host, enabled = false) {
   if (["fixed", "tilt", "sliding"].includes(w.windowKind)) return skip("no side-hung mode", "not-applicable");
   if (w.windowKind !== "casement" && w.windowKind !== "tilt_turn") return skip("unsupported window kind");
   if (!w.host || w.host.arc || w._corner || page.scene.sheet) return skip("expected a straight run on a plain plan");
-  if (w.hinge !== "left" && w.hinge !== "right") return skip("unknown hinge");
   if (!sourced(mode)) return skip("supply mode and source");
   if (w.windowKind === "tilt_turn" && mode.value === "tilt") return skip("tilt only", "not-applicable");
+  if (w.hinge !== "left" && w.hinge !== "right") return skip("unknown hinge");
   if (mode.value !== "turn") return skip("unsupported mode");
   for (const key of dimensions) {
     if (!sourced(host[key])) return skip(`supply ${key} and source`);
