@@ -1,3 +1,4 @@
+/** Storey-aware editor actions and context-sensitive completion (RM9.778). */
 import { describe, expect, it } from "vitest";
 import { compile, completion, definition, describe as describePlan, hover, rename } from "../src/index.js";
 
@@ -36,7 +37,11 @@ describe("editor regressions (RM9.778)", () => {
     expect(compile(src).errors).toEqual([]);
     const at = src.indexOf("w x");
     expect(definition(src, at)?.start).toBe(src.indexOf("w=4000"));
-    expect(rename(src, at, "span")?.map((e) => e.span.start).sort()).toEqual([at, src.indexOf("w=4000")].sort());
+    expect(
+      rename(src, at, "span")
+        ?.map((e) => e.span.start)
+        .sort(),
+    ).toEqual([at, src.indexOf("w=4000")].sort());
   });
 
   it("F07 follows resolved room datums from inside a label in either direction", () => {
@@ -110,10 +115,13 @@ describe("editor regressions (RM9.778)", () => {
 
   it("F09 distinguishes a read named furniture from a fixture statement", () => {
     const src = 'plan "P" {\n  let furniture=3000\n  let n=furniture\n  room at (0,0) size n x 3000\n}';
-    expect(compile(src).errors).toEqual([]);
-    const labels = completion(src, src.indexOf("room")).map((i) => i.label);
-    expect(labels).toContain("room");
-    expect(labels).not.toContain("wc");
+    const rotated = src.replace("let n=furniture", "let n=3000\n  furniture bed at (0,0) rotate furniture");
+    for (const plan of [src, rotated.replace("furniture=3000", "furniture=90")]) {
+      expect(compile(plan).errors).toEqual([]);
+      const labels = completion(plan, plan.indexOf("room")).map((i) => i.label);
+      expect(labels).toContain("room");
+      expect(labels).not.toContain("wc");
+    }
     const fixture = src.replace("room at", "furniture bed at");
     expect(completion(fixture, fixture.indexOf("bed")).map((i) => i.label)).toContain("wc");
   });
@@ -136,8 +144,9 @@ describe("editor regressions (RM9.778)", () => {
       expect(compile(src).errors).toEqual([]);
       const item = completion(src, 11).find((i) => i.label === word);
       expect(item?.kind).toBe("keyword");
-      expect(item?.doc).toContain(word);
-      expect(hover(src, 11)?.contents).toContain(item!.doc!);
+      const help = word === "strip" ? "row of rooms" : "Group statements";
+      expect(item?.doc).toContain(help);
+      expect(hover(src, 11)?.contents).toContain(help);
     }
     const nested = 'plan "P" { level 1 { ';
     const labels = completion(nested, nested.length).map((i) => i.label);

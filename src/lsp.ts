@@ -903,8 +903,7 @@ function textAt(tokens: Token[], offset: number): "text" | "expr" | null {
     else if (raw[i] === "{") {
       if (depth === 0) start = i + 1;
       depth++;
-    }
-    else if (raw[i] === "}" && depth > 0) depth--;
+    } else if (raw[i] === "}" && depth > 0) depth--;
   }
   if (depth === 0) return "text";
   // Match parseTemplate's fragment lexer, with the caret as the end of input.
@@ -961,10 +960,11 @@ export function completion(
     if (closesFurniturePrefix(tokens, anchor)) {
       // A parsed value (e.g. `let n=furniture`) cannot open a category slot.
       // Keep the token fallback in statements the parser could not recover.
-      const head = tokens[isIdentTok(tokens[anchor], "furniture") ? anchor : anchor - 3]!;
+      const lead = isIdentTok(tokens[anchor - 3], "furniture") && idAt(tokens, anchor - 2) === anchor;
+      const at = tokens[lead ? anchor - 3 : anchor]!.start;
       const { plan } = parseForEditor(source, registry);
-      const stmt = plan && nodeAt(plan, head.start).stmt;
-      if (!stmt || stmt.kind === "error" || stmt.kind === "furniture") return fixtureCategoryItems();
+      const stmt = plan && nodeAt(plan, at).stmt;
+      if (!stmt || stmt.kind === "error" || stmt.span?.start === at) return fixtureCategoryItems();
     }
     if (place === "piece") return [...STAIR_PIECE_ITEMS];
     const refs = referenceItems(source, tokens, anchor, offset);

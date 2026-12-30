@@ -118,7 +118,6 @@ export function resolveNames(
   const early: [string, number, Block][] = [];
   /** Whether the plan's scope is read as it stands at the end (a component, a setting). */
   let late = false;
-  /** Whether a component's body is, which may run before a `let` that hides a built-in has. */
   // Collect written calls during the scope walk. Resolve free reads once the
   // whole graph is known, including calls to components declared later.
   interface Calls {
@@ -285,10 +284,12 @@ export function resolveNames(
     const open = tokenFrom(tokens, b.nameSpan.end);
     walk(c.body, block(root, params(c.params, open, c.name, scope)), scope);
   }
-  calls = component = undefined;
+  calls = undefined;
+  component = undefined;
   // A Set worklist visits a body at most once per calling storey, even for
   // recursive components. A shared read joins just its callers' bindings.
   for (const [storey, entries] of storeys) {
+    if (!storey.vars.size || !entries.length) continue;
     const reachable = new Set(entries);
     for (const name of reachable) {
       const body = bodies.get(name)!;
