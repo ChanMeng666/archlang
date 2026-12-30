@@ -103,3 +103,37 @@ it.each(["up", "down"])("flags opposite ends on a one-way %s escalator", (dir) =
   clean(source.replace("at (1000,5200) mirror y", "at (1000,1000)"));
   clean(source.replace("at (1000,5200) mirror y", "at (2000,1000) mirror x"));
 });
+
+function steps(height: number, bottom = "", top = " risers 6", extra = "") {
+  const block = (dir: string, count: string) => `stair id=s dir ${dir} width 1000 {
+    flight at (0,0) size 1000x1400${count}
+    landing at (0,-1000) size 1000x1000
+    flight at (1000,-1000) size 1400x1000${extra}
+  }`;
+  return `plan "Counts" {
+    level -2 height ${height} { ${block("up", bottom)} }
+    level 3 { ${block("down", top)} }
+  }`;
+}
+
+function pasteFlights(source: string, code: string) {
+  const diagnostics = lint(source);
+  expect(diagnostics.map((w) => w.code)).toEqual([code]);
+  const hint = diagnostics[0]!.hints![0]!;
+  let edited = source;
+  for (const [, from, to] of hint.matchAll(/from `(flight [^`]+)` to `(flight [^`]+)`/g)) {
+    expect(edited).toContain(from!);
+    edited = edited.replaceAll(from!, to!);
+  }
+  expect(edited).not.toBe(source);
+  clean(edited);
+  return edited;
+}
+
+it.each([
+  [2700, "W_STAIR_RISER_TOO_HIGH", 7],
+  [3300, "W_STAIR_TOO_STEEP", 8],
+] as const)("updates the written upper count when redrawing a %i mm climb", (height, code, count) => {
+  const edited = pasteFlights(steps(height), code);
+  expect(edited.slice(edited.indexOf("level 3"))).toContain(`risers ${count}`);
+});
