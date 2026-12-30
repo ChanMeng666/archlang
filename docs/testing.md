@@ -148,6 +148,7 @@ build. The table gives one Linux run per suite on Node 24 with no `dist/`, using
 | `dishwasher-door/check.mjs` | Core geometry, placement, impact, lint and description, turning-space categories, `example.arch` and inline plans. The exit tests bundle the core entry. | 15.68 |
 | `reusable-parts/check.mjs` | Parser, resolution and virtual files, `replay.mjs` and CLI, `parts.json`, `cases.json`, `task.json`, `results.txt`, cabin, guest pair and both plans in `parts/` | 10.66 |
 | `stair-elevations/check.mjs` | Core compilation, overrides, description, lint and resolution, 3D adaptation, mesh and sections, `stair.arch` | 3.76 |
+| `window-swing/check.mjs` | Core resolution, SVG compilation, Plan JSON, description and lint, `w.arch`, `host.json` and inline plans | 32.92 |
 | `extend-without-fork/author_check.mjs` | Public core API, installed host, survey marker, symbol cases and inline examples | 7.88 |
 | `mask-to-plan/check_areas.mjs` | CI checks the area calculation via plan conversion, compilation and description on `example/{areas.json,plan.json,plan.arch}`. It does not run the converter or the standalone command. | 7.16 |
 | `remodel/check.py` and `check_status.py` | One CLI bundle, Python reconciliation, line and status helpers, `before.arch`, `examples/remodel.arch` and inline plans. Python is optional locally. | 40.72 |
