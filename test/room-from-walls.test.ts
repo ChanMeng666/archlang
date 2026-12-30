@@ -261,3 +261,18 @@ it.each([
       .map((d) => d.code),
   ).toEqual([code]);
 });
+
+const wing = `component wing() {\n${shell}\n${one}\n}
+place wing() as west at (10000,1000)`;
+
+it.each(["between west.a and b", "between b and west.a", "around [west.a]"])(
+  "reports the measured room named by a parent wall %s",
+  (relation) => {
+    const src = plan(`${wing}\nroom id=b at (16000,1000) size 2000x4000\nwall partition thickness 100 ${relation}`);
+    const ds = compile(src).diagnostics;
+    expect(ds.map((d) => d.code)).toEqual(["E_ROOM_WALL_DEPENDENCY"]);
+    const { span, relatedSpans } = ds[0]!;
+    expect(src.slice(span!.start, span!.end)).toBe("west.a");
+    expect(relatedSpans?.map((r) => src.slice(r.span.start, r.span.end))).toContain("from walls");
+  },
+);

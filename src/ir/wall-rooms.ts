@@ -286,6 +286,20 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
     };
     for (const e of grp.entries) {
       const n = e.node;
+      if (n.kind === "wall" && n.relation) {
+        const rel = n.relation;
+        chargeSteps(rel.kind === "between" ? 2 : rel.rooms.length);
+        const refs = rel.kind === "between" ? [rel.a, rel.b] : rel.rooms;
+        for (const ref of refs) {
+          chargeSteps(ref.id.length);
+          const target = pending.get(ref.id);
+          if (!target) continue;
+          fail(e, dependency(target, ref.span));
+          // Its omitted room would otherwise be reported as unknown.
+          e.poisoned = true;
+          break;
+        }
+      }
       if (own.length && (n.kind === "walls" || (n.kind === "wall" && n.relation))) {
         fail(e, dependency(first, n.kind === "walls" ? n.span : n.relation?.span));
       }
