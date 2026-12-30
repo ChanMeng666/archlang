@@ -241,6 +241,8 @@ export function arcLengthInRoom(arc: Arc, box: RoomBox, pay?: (reads: number) =>
  * On a thick wall all three stations stand 1 mm past the face. Elsewhere they stand
  * one wall thickness from the centreline. The `"beyond"` reading keeps that
  * longer distance for hints and for curved windows whose near faces are both empty.
+ * A proposed opening (the `insertText` from suggest) defaults to that distance
+ * to catch a floor across a gap. Actual connections always pass their tolerance.
  * It never extends a door's reach. `null` without a host.
  *
  * A room whose bounding box, grown by the probe distance, misses the probe path's box is
@@ -252,7 +254,7 @@ export function connectorFaces(
   c: Pick<AccessConnector, "at" | "host"> & { width?: number; openRun?: unknown },
   roomRects: Map<string, RoomBox>,
   pay?: (reads: number) => void,
-  tol: number | "beyond" = DEFAULT_TOL,
+  tol: number | "beyond" = "insertText" in c ? "beyond" : DEFAULT_TOL,
 ): [FaceReading, FaceReading] | null {
   const host = c.host;
   if (!host) return null;
@@ -336,9 +338,10 @@ function landingConnection(
   tol: number,
   roomRects: Map<string, RoomBox>,
   touching: readonly string[],
+  pay?: (reads: number) => void,
 ): { between: string[]; ambiguous: boolean; straddles?: string[] } {
   const room = footRoom(foot, roomRects);
-  const faces = connectorFaces(c, roomRects, undefined, tol);
+  const faces = connectorFaces(c, roomRects, pay, tol);
   let far: string | undefined;
   let straddles: string[] | undefined;
   if (c.host && faces) {
@@ -433,14 +436,17 @@ export function connectorConnection(
   roomRects: Map<string, RoomBox>,
   tol: number,
   policy: AmbiguityPolicy = "probe",
+  pay?: (reads: number) => void,
 ): { between: string[]; ambiguous: boolean; straddles?: string[] } {
   if (c.openRun) return { between: [...c.openRun.between], ambiguous: false };
-  if (c._foot)
-    return landingConnection(c, c._foot, tol, roomRects, roomsAtPoint(c.at, roomRects, openingReach(c, tol)));
+  if (c._foot) {
+    const contacts = roomsAtPoint(c.at, roomRects, openingReach(c, tol));
+    return landingConnection(c, c._foot, tol, roomRects, contacts, pay);
+  }
   // Count contacts at the original tolerance. A third edge within half a thick wall
   // must not send an otherwise decided pair through the ambiguity policy.
   const touching = roomsAtPoint(c.at, roomRects, tol);
-  const faces = connectorFaces(c, roomRects, undefined, tol);
+  const faces = connectorFaces(c, roomRects, pay, tol);
   // A connector that is not ON its host — a free `door at` far from every wall is still
   // given the nearest segment — has no faces of its own: it keeps the edge-touch answer and
   // straddles nothing. (The 3+-room policy probes it as it always has.)

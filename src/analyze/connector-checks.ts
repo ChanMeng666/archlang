@@ -17,8 +17,25 @@ import {
 } from "./connectors.js";
 import type { AccessConnector } from "./connectors.js";
 import { arcWindowRoom, openingContact, roomsAtOpening } from "./connector-facts.js";
+import { perimeterReach } from "./edge-cover.js";
 
 export { activeLeafWidth } from "../opening-junctions.js";
+
+/** An opening blocks a site at the host's face. Extra reach is across a straight wall only,
+ * so a thick perpendicular return cannot reserve a stretch along the adjoining side. */
+export function openingOnEdge(
+  c: Pick<AccessConnector, "at" | "host">,
+  horizontal: boolean,
+  fixed: number,
+  tol: number,
+): boolean {
+  const axis = horizontal ? "y" : "x";
+  if (Math.abs(c.at[axis] - fixed) <= tol) return true;
+  const h = c.host;
+  if (!h || h.arc || h.thickness / 2 <= tol || Math.abs(h.a[axis] - h.b[axis]) >= 1e-6) return false;
+  const reach = perimeterReach(h.thickness, tol);
+  return Math.abs(c.at[axis] - fixed) <= reach && Math.abs(h.a[axis] - fixed) <= reach && isOnHost(c);
+}
 
 /**
  * The length (mm) of `box`'s floor along one face of a connector's host, between the run

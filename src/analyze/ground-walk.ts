@@ -64,7 +64,7 @@ export interface StoreyGround {
    * pays for {@link SITE_LINES} such lines a room edge, so the answer never depends on what was asked
    * before; else empty.
    */
-  closedAlong(a: Point, b: Point): ReadonlyArray<{ from: number; to: number; key: string }>;
+  closedAlong(a: Point, b: Point, pay?: (n: number) => void): ReadonlyArray<{ from: number; to: number; key: string }>;
   /** The gates beside the closed ground `key` that open nothing, for they stand off its fence. */
   gatesOff(key: string): readonly GateOff[];
   /** What stands between the closed ground `key` and the ground a street or path reaches; `undefined`
@@ -116,8 +116,8 @@ export const MIN_GAP_MM = 600;
  */
 export const MAX_GROUND_WORK = 1_000_000;
 
-/** The lines a hint may ask {@link StoreyGround.closedAlong} of for one room edge: `suggestTopology`'s
- *  and the front-door hints' of `src/lint/rules/privacy.ts`. */
+/** Lines reserved per room edge for suggestions and front-door hints in privacy.ts.
+ *  A search trying multiple wall thicknesses also pays per line from its own step meter. */
 const SITE_LINES = 2;
 
 /** Two points this near (mm) are one corner. */
@@ -174,7 +174,7 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
         if (onUncertain && read().uncertainAt?.(p)) onUncertain();
         return read().at(p);
       },
-      closedAlong: (a, b) => read().along(a, b),
+      closedAlong: (a, b, pay) => read().along(a, b, pay),
     };
   } else {
     let regions: Regions | undefined;
@@ -197,7 +197,7 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
       },
       mayClose: () => true,
       closedAt,
-      closedAlong: (a, b) => read().along(a, b),
+      closedAlong: (a, b, pay) => read().along(a, b, pay),
       gatesOff: (key) => read().gatesOff(key),
       shutBy: (key) => read().shutBy(key),
     };
@@ -692,8 +692,10 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
 
   const known = new Map<string, ReturnType<Regions["along"]>>();
   /** Every piece the line crosses says which face lies past it, so one ray places the line's start. */
-  const along: Regions["along"] = (a, b) => {
+  const along: Regions["along"] = (a, b, pay) => {
     if (!hints || closed.size === 0) return [];
+    // A retry can ask a different line. Pay for both the cuts and the ray.
+    pay?.(2 * list.length);
     const key = `${a.x},${a.y},${b.x},${b.y}`;
     const had = known.get(key);
     if (had) return had;

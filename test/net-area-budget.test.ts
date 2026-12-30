@@ -211,6 +211,22 @@ suite("net area: one total per storey read (U.22, PS0.15)", () => {
     expect(s3.rooms.map((r) => r.net_area_m2 !== undefined)).toEqual([true, true, false]);
   }, 30_000);
 
+  it("keeps the last affordable set of off-grid wall faces", () => {
+    const src = `plan "W" {
+for i in 0..708 { wall exterior thickness 100 { (0, 500*i+0.00001) (2000, 500*i+0.00001) } }
+}`;
+    const walls = resolvePlan(src).ir!.walls;
+    expect(walls).toHaveLength(708);
+    const paid: number[] = [];
+    const result = wallFaceLengths(walls.slice(0, 707), (work) => {
+      paid.push(work);
+      return true;
+    });
+    expect(paid).toEqual([3997378, 19993960]);
+    expect(result).toEqual({ ok: true, byWall: Array(707).fill(4200) });
+    expect(wallFaceLengths(walls)).toEqual({ ok: false, reason: "too-much-work" });
+  });
+
   it("a storey past the faces' own cap says so before it asks the storey's total for anything (RM1.3f)", () => {
     // 820 four-edged walls: 3,280 curves, whose walk costs over 20 million at one piece a curve.
     const walls = (n: number) => {

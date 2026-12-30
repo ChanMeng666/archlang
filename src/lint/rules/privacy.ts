@@ -48,6 +48,7 @@ import { closedAlongEdge } from "../../analyze/egress-walk.js";
 import { connectorFacePath } from "../../analyze/connector-checks.js";
 import { roomsAdjacent } from "../../analyze/room-kinds.js";
 import { wetRoomsOnlyViaBedroom } from "../../analyze/fixture-clearance.js";
+import { perimeterReach } from "../../analyze/edge-cover.js";
 import { edgeConnector } from "../../analyze/door-pair-spans.js";
 import { edgeNames } from "../edge-names.js";
 import { connectorsById } from "./circulation-facts.js";
@@ -55,7 +56,13 @@ import { type EntranceWay, entranceInputs, entranceWays, hinged } from "../../an
 import type { Digraph } from "../../algebra/paths.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { canonicalFixture } from "../../elements/fixture-families.js";
-import { collinearOverlapLength, distPointToSegment, polygonEdges, rectRing } from "../../geometry/polygon.js";
+import {
+  collinearOverlapLength,
+  distPointToSegment,
+  polygonEdges,
+  polygonSignedArea2,
+  rectRing,
+} from "../../geometry/polygon.js";
 import type { RDoor, RRoom } from "../../ir.js";
 import { fmt0, fmt2, roundAway } from "../../num-format.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
@@ -122,12 +129,13 @@ const joins = (e: AccessEdge): boolean => !e.ambiguous && e.between[0] !== "" &&
 
 /**
  * The longest single straight run (mm) along which an edge of `ring` lies on one of `segs`
- * (within `tol` of it, on centrelines). Overlaps on one line are merged where they touch, and
+ * (within `tol` for room pairs, or the segment's own reach for exterior walls).
+ * Overlaps on one line are merged where they touch, and
  * separate runs are never added together: a door has to fit in ONE run.
  */
 function longestRunMm(
   ring: readonly Point[],
-  segs: ReadonlyArray<readonly [Point, Point]>,
+  segs: ReadonlyArray<readonly [Point, Point, number?]>,
   tol: number,
   /** Asked once per run's whole line: the stretches of it, as distances from \`a\`, a door is no use on. */
   useless?: (a: Point, b: Point) => ReadonlyArray<{ from: number; to: number }>,
@@ -139,14 +147,16 @@ function longestRunMm(
     if (len === 0) continue;
     let ux = (a2.x - a1.x) / len;
     let uy = (a2.y - a1.y) / len;
-    if (ux < 0 || (ux === 0 && uy < 0)) {
+    // The ground check uses the ring's winding. Keep its edge direction and
+    // group only runs facing the same way, even if the line crosses a recess.
+    if (!useless && (ux < 0 || (ux === 0 && uy < 0))) {
       ux = -ux;
       uy = -uy;
     }
     const t = (q: Point): number => q.x * ux + q.y * uy;
     const key = `${fmt2(ux)},${fmt2(uy)},${Math.round(a1.y * ux - a1.x * uy)}`;
-    for (const [b1, b2] of segs) {
-      if (collinearOverlapLength(a1, a2, b1, b2, tol) <= 0) continue;
+    for (const [b1, b2, reach = tol] of segs) {
+      if (collinearOverlapLength(a1, a2, b1, b2, reach) <= 0) continue;
       const lo = Math.max(Math.min(t(a1), t(a2)), Math.min(t(b1), t(b2)));
       const hi = Math.min(Math.max(t(a1), t(a2)), Math.max(t(b1), t(b2)));
       if (hi <= lo) continue;
@@ -198,24 +208,29 @@ function exteriorRun(ctx: LintContext, id: string, tol: number): { mm: number; c
   const ext = ctx.wallSegs.filter((s) => s.category === "exterior" && !s.arc);
   if (ext.length === 0) return { mm: 0, closed };
   const ground = storeyGroundOf(ctx.ir);
-  const box = ctx.roomRects.get(id)!;
+  const ring = roomRing(ctx.roomRects.get(id)!);
+  const checkGround = ground.mayClose();
+  const outsideOnPlus = checkGround && polygonSignedArea2(ring) < 0;
   const useless = (a: Point, b: Point): Array<{ from: number; to: number }> => {
     const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    let host = ext[0]!;
+    let host: (typeof ext)[number] | undefined;
     let near = Number.POSITIVE_INFINITY;
     for (const s of ext) {
+      // A courtyard divider can end closer to the midpoint than the supporting wall.
+      if (collinearOverlapLength(a, b, s.a, s.b, perimeterReach(s.thickness, tol)) <= 0) continue;
       const d = distPointToSegment(m, s.a, s.b);
       if (d < near) [host, near] = [s, d];
     }
-    const out = closedAlongEdge(ground, box, a, b, host.thickness);
+    if (!host) return [];
+    const out = closedAlongEdge(ground, outsideOnPlus, a, b, host, tol);
     for (const r of out) closed.add(r.key);
     return out;
   };
   const mm = longestRunMm(
-    roomRing(box),
-    ext.map((s) => [s.a, s.b] as const),
+    ring,
+    ext.map((s) => [s.a, s.b, perimeterReach(s.thickness, tol)] as const),
     tol,
-    ground.mayClose() ? useless : undefined,
+    checkGround ? useless : undefined,
   );
   return { mm, closed };
 }
