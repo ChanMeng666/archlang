@@ -24,8 +24,8 @@ export const FURNITURE_ENTRIES = defineEntries({
   ),
   E_FURN_ROTATE: e(
     "Furniture rotation must be a quarter-turn.",
-    "A furniture item's `rotate` is not one of 0, 90, 180, or 270 degrees.",
-    "Use a quarter-turn: `rotate 0|90|180|270`.",
+    "A furniture item's `rotate` must be a multiple of 90 degrees. Angles wrap at 360, so `rotate -90` and `rotate 270` give the same turn.",
+    "Use a multiple of 90, e.g. `rotate 90`.",
     "furniture wc at (0,0) size 400x700 rotate 45   # error: not a quarter-turn",
     "furniture wc at (0,0) size 400x700 rotate 180   # fixed: a quarter-turn",
   ),

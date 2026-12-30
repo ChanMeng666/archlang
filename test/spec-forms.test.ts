@@ -2029,6 +2029,8 @@ describe("spec.llm.md — the lead example and every fence", () => {
 });
 
 describe("reference examples and their boundaries", () => {
+  const reference = readFileSync("docs/language-reference.md", "utf8").replaceAll("\r\n", "\n");
+
   it("moves a misplaced storey height to the level header", () => {
     const [error] = errorsOf(plan(`level 1 { height 2700 ${ROOM} }`));
     expect(error?.code).toBe("E_PARSE");
@@ -2043,5 +2045,23 @@ describe("reference examples and their boundaries", () => {
       expect(errorsOf(src)).toEqual([]);
       expect(describePlan(src).heights?.storey_height).toBe(height);
     }
+  });
+
+  it("normalizes whole quarter-turns before checking furniture rotation", () => {
+    const source = (angle: number) => plan(`furniture wc at (0,0) rotate ${angle}`);
+    for (const [angle, turn] of [
+      [-90, 270],
+      [360, 0],
+      [450, 90],
+    ] as const) {
+      expect(errorsOf(source(angle))).toEqual([]);
+      expect(describePlan(source(angle)).furniture[0]?.rotate ?? 0).toBe(turn);
+    }
+    expect(errorsOf(source(45))).toMatchObject([
+      { code: "E_FURN_ROTATE", message: expect.stringContaining("multiple of 90") },
+    ]);
+    expect(ERROR_CATALOG.E_FURN_ROTATE!.cause).toContain("multiple of 90");
+    expect(ELEMENT_GRAMMAR.furniture).toContain("multiple of 90");
+    expect(reference).toContain("`rotate -90`");
   });
 });

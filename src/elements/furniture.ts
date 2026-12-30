@@ -346,7 +346,7 @@ export const furniture: ElementDef = {
     };
     if (label !== undefined) node.label = label;
     Object.assign(node, turn);
-    // `rotate <0|90|180|270>` quarter-turns the drawn symbol. Its byte span, or the zero-width
+    // `rotate <degrees>` quarter-turns the drawn symbol. Its byte span, or the zero-width
     // point where one could be inserted (the end of the placement, `size` or `label`, whichever
     // is later), is recorded on the node so an orientation fix can rewrite the clause; see
     // FurnitureNode.rotateSpan.
@@ -424,7 +424,7 @@ export const furniture: ElementDef = {
       if (rotate !== 0 && rotate !== 90 && rotate !== 180 && rotate !== 270) {
         ctx.diag({
           severity: "error",
-          message: `Furniture "${id}" rotate must be 0, 90, 180, or 270`,
+          message: `Furniture "${id}" rotate must be a multiple of 90`,
           code: "E_FURN_ROTATE",
           span: n.span,
         });

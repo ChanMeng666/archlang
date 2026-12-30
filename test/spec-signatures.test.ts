@@ -110,7 +110,8 @@ function values(topic: string, p: SignatureParam): string[] {
   return branches.flatMap((b) => {
     const sample = SAMPLES[key]?.[b] ?? SAMPLES["*"]![b];
     if (sample !== undefined) return [sample];
-    // `rotate 0|90|180|270`: a branch with its own list of plain words.
+    if (key === "furniture rotate|facing" && b === "rotate <deg>")
+      return [0, 90, 180, 270, -90, 450].map((n) => `rotate ${n}`);
     const [lead, ...rest] = b.split(" ");
     const words = rest.length > 0 ? rest.join(" ").split("|") : [b];
     if (!words.every((w) => /^[a-z0-9_-]+( [a-z]+)?$/.test(w)))

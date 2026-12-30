@@ -722,7 +722,7 @@ export interface FurnitureNode extends NodeBase {
   sizeValueSpan?: Span;
   /** Label as a string-interpolation template, evaluated at resolve. */
   label?: Expr;
-  /** Quarter-turn rotation of the drawn symbol (0|90|180|270 degrees), evaluated at resolve. */
+  /** Rotation in multiples of 90 degrees, normalized modulo 360 at resolve. */
   rotate?: Expr;
   /**
    * Byte span the `rotate` clause occupies in the ORIGINAL source — the authored

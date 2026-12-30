@@ -2823,13 +2823,17 @@ opening on w_part at 50% width 900                            # centred on the p
 ### Furniture
 
 ```
-furniture <kind> [id=<id>] at (x,y) size <w>x<h> [label "<text>"] [rotate 0|90|180|270] [in <room>]
+furniture <kind> [id=<id>] at (x,y) size <w>x<h> [label "<text>"] [rotate <degrees>] [in <room>]
 furniture <kind> [id=<id>] against wall <ref> [segment <n>|<selector>] [offset <mm>] [side left|right] [size <along>x<depth>] [label "<text>"] [in <room>]
 furniture <kind> [id=<id>] in <room> centered [size <w>x<h>] [label …] [rotate …]
 furniture <kind> [id=<id>] in <room> anchor <a> [flush] [inset <mm>] [size <w>x<h>] [label …] [rotate …]
 furniture <kind> [id=<id>] against <room>.<edge> [offset <mm>] [size <along>x<depth>] [label …]
-… [rotate 0|90|180|270 | facing <id>] [mirror] [clear front <mm>] [clear sides <mm>] [in <room>]
+… [rotate <degrees> | facing <id>] [mirror] [clear front <mm>] [clear sides <mm>] [in <room>]
 ```
+
+**`rotate` takes any multiple of 90 degrees.** Angles wrap at 360. For example, `rotate -90`
+gives the same turn as `rotate 270`, and `rotate 450` gives the same turn as `rotate 90`.
+Other angles raise [`E_FURN_ROTATE`](error-codes.md#e_furn_rotate).
 
 **`side left|right` after `against wall` is not your left or right.** On a wall drawn left to right
 on the page, `side left` puts the piece below the wall and `side right` above it. Facing along the
