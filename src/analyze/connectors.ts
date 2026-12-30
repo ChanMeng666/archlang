@@ -17,7 +17,9 @@ import {
   emptyBounds,
   extendBounds,
   mul,
+  normal,
   onWallReach,
+  segmentDirAt,
   sub,
   unit,
   wallFaceProbes,
@@ -40,7 +42,15 @@ import { crossPoints } from "../geometry/joinery.js";
 import { roomEdges } from "../geometry/room-ring.js";
 import type { RoomBox } from "./rooms.js";
 import { edgeRoomPoints, edgeRoomProbes } from "../vertical.js";
-import { DEFAULT_TOL, doorConnections, EXTERIOR_NODE, pointInRoomBox, roomRing, roomsAtPoint } from "./rooms.js";
+import {
+  DEFAULT_TOL,
+  doorConnections,
+  EXTERIOR_NODE,
+  pointInRoomBox,
+  roomRing,
+  roomsAtPoint,
+  wallReach,
+} from "./rooms.js";
 
 export { EXTERIOR_NODE };
 
@@ -111,6 +121,8 @@ const OPEN_RUN_PROBE_RAD = Math.PI / 48;
 /** What one side of a connector's host wall holds at {@link faceProbe} distance. Exported
  *  for `W_CONNECTOR_AMBIGUOUS`, which names the rooms on each side from this reading. */
 export interface FaceReading {
+  /** True arc lengths can differ by a few ulps on a shared radius. */
+  curved?: true;
   /** Rooms whose floor holds the CENTRE probe (closed bounds), in `roomRects` order. */
   holders: string[];
   /** Every room covering a positive length (mm) of the face's clear span — the path
@@ -191,7 +203,35 @@ export function thickHost(c: HostedPoint, tol: number) {
  * exact host arc from the same eligibility check, once for both faces. */
 export function faceProbe(c: HostedPoint, tol: number | "beyond") {
   const host = tol === "beyond" ? null : thickHost(c, tol);
-  return host ? { dist: host.thickness / 2 + 1, arc: host.arc } : { dist: Math.max(c.host!.thickness, 1) };
+  const far = Math.max(c.host!.thickness, 1);
+  return { dist: host ? host.thickness / 2 + 1 : far, arc: host?.arc, exact: !!host, far };
+}
+
+/**
+ * A drawing counts floor at either distance independently on each side.
+ * A swing needs one direction: keep a decisive near reading, otherwise
+ * use the far pair. A schedule returns room order plus one, zero for no
+ * floor. Direction does not establish contact across a gap.
+ */
+export function openingSides<T>(
+  host: WallSegment,
+  at: Point,
+  floor: (p: Point, exact: boolean) => T,
+  swing = false,
+  tol = DEFAULT_TOL,
+  beyond?: number,
+) {
+  const { dist, exact, far } = faceProbe({ host, at }, tol);
+  const n = normal(segmentDirAt(host, at));
+  const read = (d: number) => floor(translated(at, n, d), exact);
+  const d = beyond ?? far;
+  if (exact) {
+    const plus = read(dist);
+    const minus = read(-dist);
+    if (!swing) return { n, plus: plus || read(d), minus: minus || read(-d) };
+    if (!!plus !== !!minus) return { n, plus, minus };
+  }
+  return { n, plus: read(d), minus: read(-d) };
 }
 
 /** A room's 7.5 degree chords can miss a probe only 1 mm past a curved face. */
@@ -207,7 +247,8 @@ const edgeDistance = (p: Point, e: Edge) =>
   e.t === "line" ? distPointToSegment(p, e.a, e.b) : distPointToArc(p, e.arc);
 
 /** Winding counts the interior. A shared boundary belongs to both floors. */
-export function onFace(p: Point, box: RoomBox, exact = true): boolean {
+export function onFace(p: Point, box: RoomBox, exact = true, pay?: (reads: number) => void): boolean {
+  pay?.(exact && box.edges ? 2 * box.edges.length : (box.poly?.length ?? 4));
   return exact && box.edges
     ? loopWinding(box.edges, p) !== 0 || box.edges.some((e) => edgeDistance(p, e) <= VERTEX_EPS)
     : pointInRoomBox(p, box);
@@ -281,12 +322,11 @@ export function connectorFaces(
     for (const [id, box] of roomRects) {
       if (box.x > maxX + dist || box.x + box.w < minX - dist || box.y > maxY + dist || box.y + box.h < minY - dist)
         continue;
-      pay?.(arc && box.edges ? 2 * box.edges.length : (box.poly?.length ?? 4));
-      if (onFace(mid, box, !!arc)) holders.push(id);
+      if (onFace(mid, box, !!arc, pay)) holders.push(id);
       const mm = arc ? arcLengthInRoom(arc, box, pay) : pathLengthInRoom(path, box, pay);
       if (mm > 0) cover.push({ id, mm });
     }
-    return { holders, cover };
+    return arc ? { holders, cover, curved: true } : { holders, cover };
   };
   return [read("minus"), read("plus")];
 }
@@ -396,7 +436,10 @@ export function roomOfFace(f: FaceReading, endContacts?: readonly string[]): str
     return endContacts?.includes(id) ? id : undefined;
   }
   const mm = (id: string): number => f.cover.find((x) => x.id === id)?.mm ?? 0;
-  return f.holders.reduce<string | undefined>((a, b) => (a === undefined || mm(b) > mm(a) ? b : a), undefined);
+  return f.holders.reduce<string | undefined>(
+    (a, b) => (a === undefined || mm(b) > mm(a) + (f.curved ? VERTEX_EPS : 0) ? b : a),
+    undefined,
+  );
 }
 
 /**
@@ -453,7 +496,12 @@ export function connectorConnection(
   const onHost = isOnHost(c);
   const straddles = faces && onHost ? straddledRooms(faces, roomRects) : undefined;
   const hits = openingFloors(c, roomRects, tol);
-  const onNormal = (id: string) => hits.some((h) => h.box === roomRects.get(id));
+  // On a shared radius let the span choose a room only when the actual
+  // contact belongs to it. Fallback contacts still need a unique floor.
+  const onNormal = (id: string, shared = false) => {
+    const box = roomRects.get(id)!;
+    return hits.some((h) => (h.box ? h.box === box : shared && h.point && onFace(h.point, box, true, pay)));
+  };
   // Only the thick-wall probes can override edge contacts at a gap.
   // Keep straddles for reporting on every wall.
   const thickStraddle = hits.length && straddles;
@@ -468,7 +516,7 @@ export function connectorConnection(
     faceConnection(
       faces,
       c.host!.category,
-      (id) => many || touching.includes(id) || onNormal(id),
+      (id) => many || touching.includes(id) || onNormal(id, !!c.host?.arc),
       roomRects,
       hits.length ? touching : undefined,
     );
@@ -478,7 +526,7 @@ export function connectorConnection(
   else {
     // A normal can miss just past a room end. Keep a lone edge contact
     // then, but never take two rooms that may be on the same side.
-    let ids = hits.length ? [...roomRects.keys()].filter(onNormal) : touching;
+    let ids = hits.length ? [...roomRects.keys()].filter((id) => onNormal(id)) : touching;
     if (!ids.length && touching.length === 1) ids = touching;
     between = split ? ids : doorConnections(c, roomRects, tol, ids);
   }
@@ -495,7 +543,7 @@ export function isOnHost(c: Pick<AccessConnector, "at" | "host">): boolean {
  *  to a distant free opening gives it no extra reach. Room adjacency keeps its own tolerance. */
 export function openingReach(c: Pick<AccessConnector, "at" | "host">, tol: number): number {
   const host = thickHost(c, tol);
-  return host ? host.thickness / 2 : tol;
+  return host ? wallReach(host.thickness, tol) : tol;
 }
 
 type HostedPoint = Pick<AccessConnector, "at" | "host">;
@@ -511,18 +559,21 @@ export function firstFloor(
   start: number,
   end: number,
   skip?: RoomBox,
+  pay?: (reads: number) => void,
 ): FloorHit {
+  pay?.(rooms.size);
   const p = translated(at, n, start);
   let hit: FloorHit = { distance: Infinity };
   for (const box of rooms.values()) {
     if (box === skip) continue;
-    const limit = Math.min(end, hit.distance) + VERTEX_EPS;
+    const limit = Math.min(end, hit.distance + VERTEX_EPS);
     if (at.x < box.x - limit || at.x > box.x + box.w + limit || at.y < box.y - limit || at.y > box.y + box.h + limit)
       continue;
     let d = Infinity;
     const take = (s: number) => {
       if (s >= start - VERTEX_EPS && s <= limit && s < d) d = s;
     };
+    pay?.(3 * (box.poly?.length ?? 4));
     if (pointInRoomBox(p, box)) d = start;
     else {
       // Curved rooms already carry the exact edges. A straight ring
@@ -539,7 +590,7 @@ export function firstFloor(
       }
     }
     if (d < hit.distance - VERTEX_EPS) hit = { distance: d, box, point: translated(at, n, d) };
-    else if (d < Infinity) hit = { distance: Math.min(d, hit.distance) };
+    else if (d < Infinity) hit = { distance: Math.min(d, hit.distance), point: hit.point };
   }
   return hit;
 }
@@ -550,7 +601,7 @@ export function firstFloor(
 export function openingFloors(c: HostedPoint, rooms: Map<string, RoomBox>, tol: number): FloorHit[] {
   const host = thickHost(c, tol);
   if (!host) return [];
-  const reach = host.thickness / 2;
+  const reach = wallReach(host.thickness, tol);
   const { n } = wallFaceProbes(host, c.at, reach);
   const hits = [n, mul(n, -1)].map((dir) => firstFloor(c.at, dir, rooms, tol, reach));
   // An opening entirely inside one floor has not found a new perimeter.
