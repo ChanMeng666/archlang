@@ -144,12 +144,11 @@ export function cmdEdit(args: Args, io: CliIo): number {
 
   const read = readGuarded(io, args, "edit", input, { written: false, reason: "changed-draft" });
   if ("code" in read) return read.code;
-  const { source, hash } = read;
+  const { source, hash, lossless } = read;
   const request: EditRequest = { room, set, old, ...(via ? { via } : {}), ...(lock ? { lock } : {}) };
   // Bytes that are not UTF-8 decode to a text that no longer hashes to the file, and a new source made from
   // it would differ from the file in more than the number. The library refuses such a text as a string with
   // an unpaired surrogate, so the refusal, its lock columns included, is the library's own.
-  const lossless = sha256Hex(source) === hash;
   const text = lossless ? source : "\uD800";
   const r = edit(text, text, request);
 

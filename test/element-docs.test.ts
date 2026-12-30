@@ -56,7 +56,8 @@ describe("element texts", () => {
   });
 
   it("the editor features read the parse `compile()` made of the same source, not one of their own", () => {
-    const src = 'plan "P" { units mm grid 50 room id=r at (0,0) size 4000x3000 label "R" }';
+    const src = 'plan "P" { units mm grid 50 room id=r at (0,0) size 4000x3000 label "R"\n  zone west {}\n}';
+    const fillAt = src.indexOf("{}");
     const defs = [BUILTIN_DEFS.find((d) => d.kind === "room")!, BUILTIN_REGISTRY.byKind.get("room")!];
     const spies = defs.map((d) => vi.spyOn(d, "parse"));
     const parses = () => spies.reduce((n, s) => n + s.mock.calls.length, 0);
@@ -68,10 +69,13 @@ describe("element texts", () => {
       expect(hover(src, at)).not.toBeNull();
       completion(src, src.length - 1);
       definition(src, at);
+      expect(completion(src, fillAt)).toMatchObject([{ label: "fill" }]);
       expect(parses()).toBe(1);
       // The count is live: a registry of the caller's own is parsed with.
       hover(src, at, createRegistry());
       expect(parses()).toBe(2);
+      expect(completion(src, fillAt, createRegistry())).toMatchObject([{ label: "fill" }]);
+      expect(parses()).toBe(3);
     } finally {
       for (const s of spies) s.mockRestore();
       clearCache();

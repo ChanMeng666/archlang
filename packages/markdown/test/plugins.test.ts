@@ -8,6 +8,7 @@ import MarkdownIt from "markdown-it";
 import { describe, expect, it } from "vitest";
 import {
   type ArchCompile,
+  type ArchFence,
   ArchFenceError,
   archMarkdownIt,
   formatDiagnostics,
@@ -40,6 +41,51 @@ describe("archMarkdownIt", () => {
     expect(raw.render(fence("arch", PLAN))).toBe(`<div class="arch-plan">${svg}</div>\n`);
   });
 
+  it("scopes SVG references without changing text or accessible labels in either HTML renderer", () => {
+    const source = 'plan "url(#arch-title)" { room id=r at (0,0) size 3000x2000 label "url(#A-FLOR)" }\n';
+    const options = { compile: (s: string) => compile(s, { accessible: true }) };
+    const tree: MdastNode = { type: "root", children: [{ type: "code", lang: "arch", value: source }] };
+    remarkArch(options)(tree);
+    for (const html of [
+      new MarkdownIt().use(archMarkdownIt, options).render(fence("arch", source)),
+      tree.children?.[0]?.value,
+    ]) {
+      expect(html).toContain('<title id="arch-1-arch-title">url(#arch-title)</title>');
+      expect(html).toContain('aria-labelledby="arch-1-arch-title arch-1-arch-desc"');
+      expect(html).toContain('id="arch-1-A-FLOR"');
+      expect(html).toContain(">url(#A-FLOR)</text>");
+      expect(html).toMatch(/<desc [^>]*>[^<]*url\(#A-FLOR\)/);
+    }
+
+    const literal = ' id="fake" href="#x" aria-labelledby="x" url(#x)';
+    const svg =
+      '<svg aria-describedby="x  other"><g id="x" aria-label="url(#x)" fill="url(#x)" mask="url(#fake)"/>' +
+      '<use href="#x" xlink:href="#x" data-href="#x"/><text>' +
+      literal +
+      "</text></svg>";
+    expect(scopeSvgIds(svg, "p-")).toBe(
+      '<svg aria-describedby="p-x  other"><g id="p-x" aria-label="url(#x)" fill="url(#p-x)" mask="url(#fake)"/>' +
+        '<use href="#p-x" xlink:href="#p-x" data-href="#x"/><text>' +
+        literal +
+        "</text></svg>",
+    );
+  });
+
+  it("scopes local paint references inside style elements without touching captions", () => {
+    const text = "<title>url(#ink)</title><desc>url(#ink)</desc><text>url(#ink)</text>";
+    const svg =
+      '<svg><style type="text/css">\n.a { fill: url(#ink); stroke: url(#missing) }\n</style>' +
+      '<style><![CDATA[.b{mask:url(#mask)}]]></style><g id="ink" style="mask:url(#mask)"/><mask id="mask"/>' +
+      text +
+      "</svg>";
+    expect(scopeSvgIds(svg, "p-")).toBe(
+      '<svg><style type="text/css">\n.a { fill: url(#p-ink); stroke: url(#missing) }\n</style>' +
+        '<style><![CDATA[.b{mask:url(#p-mask)}]]></style><g id="p-ink" style="mask:url(#p-mask)"/><mask id="p-mask"/>' +
+        text +
+        "</svg>",
+    );
+  });
+
   it("gives two plans on one page no shared id, each reference following its own", () => {
     const html = md().render(fence("arch", PLAN) + fence("arch", PLAN));
     const all = ids(html);
@@ -49,6 +95,18 @@ describe("archMarkdownIt", () => {
     expect(html).toContain("arch-2-");
     // A new page starts counting again.
     expect(md().render(fence("arch", PLAN))).not.toContain("arch-2-");
+  });
+
+  it("leaves sheet dimensions, diagnostics and unupgraded source to the host stylesheet", () => {
+    const paper = 'plan "P" { paper A4 room id=r at (0,0) size 3000x2000 }\n';
+    const svg = compile(paper).svg;
+    expect(svg).toContain('width="297mm" height="210mm"');
+    const sheet = new MarkdownIt().use(archMarkdownIt, { compile, idPrefix: false, className: "sheet" });
+    expect(sheet.render(fence("arch", paper))).toBe('<div class="sheet">' + svg + "</div>\n");
+    const error = md().render(fence("arch level=9", TWO));
+    expect(error).toContain("<pre>" + NO_9.replaceAll('"', "&quot;"));
+    const live = new MarkdownIt().use(archMarkdownIt, { output: "element" });
+    expect(live.render(fence("arch", paper))).toContain("<pre>\n" + paper + "</pre>");
   });
 
   it("leaves `arch static` and other languages to markdown-it", () => {
@@ -80,6 +138,7 @@ describe("archMarkdownIt", () => {
     expect(unescapeText(m?.[1] ?? "")).toBe(tricky);
     // VitePress compiles each page as a Vue template: whitespace and the text must survive it.
     const code = compileSsr(html, { isCustomElement: (tag) => tag === "arch-plan" }).code;
+    expect(code).not.toContain("_ssrRenderStyle");
     const pre = /<pre>([^<]*)<\/pre>/.exec(code)?.[1] ?? "";
     expect(unescapeText(pre.replace(/&quot;/g, '"'))).toBe(tricky);
   });
@@ -105,7 +164,65 @@ describe("archMarkdownIt", () => {
   });
 });
 
+it("keeps references local across fragments with the README prefixes or one markdown-it env", () => {
+  const readme = readFileSync(join(PKG, "README.md"), "utf8");
+  const example = readme.split("## Joining fragments")[1]?.split("## Licence")[0] ?? "";
+  const prefixes = [...example.matchAll(/idPrefix: "([^"]+)"/g)].map((m) => m[1]!);
+  expect(prefixes).toHaveLength(2);
+  const options = { compile: (s: string) => compile(s, { accessible: true }) };
+  const sources = [PLAN, PLAN.replace("Studio", "楼上")];
+  const md = new MarkdownIt().use(archMarkdownIt, options);
+  const env = {};
+  for (const pair of [
+    sources.map((s) => md.render(fence("arch", s), env)),
+    sources.map((s, i) =>
+      new MarkdownIt().use(archMarkdownIt, { ...options, idPrefix: prefixes[i] }).render(fence("arch", s)),
+    ),
+    sources.map((value, i) => {
+      const t: MdastNode = { type: "root", children: [{ type: "code", lang: "arch", value }] };
+      remarkArch({ ...options, idPrefix: prefixes[i] })(t);
+      return t.children?.[0]?.value ?? "";
+    }),
+  ]) {
+    const all = ids(pair.join(""));
+    expect(new Set(all).size).toBe(all.length);
+    pair.forEach((html, i) => {
+      const names = /aria-labelledby="([^"]+)"/.exec(html)?.[1]?.split(" ");
+      expect(names).toHaveLength(2);
+      expect(html).toContain('<title id="' + names![0] + '">' + (i === 0 ? "Studio" : "楼上") + "</title>");
+      expect(html).toContain('<desc id="' + names![1] + '">');
+    });
+  }
+});
+
 describe("diagnostic positions", () => {
+  it("uses the compiler's error positions and matches its line rule for diagnostics alone", () => {
+    for (const source of ['plan "C" {\r?\r}', 'plan "C" {\r\n?\r\n}', 'plan "C" {\r?\n}', '\uFEFFplan "间" { ? }']) {
+      const result = compile(source);
+      expect(result.errors).toHaveLength(1);
+      const { line, col } = result.errors[0]!;
+      const expected = "E_PARSE " + line + ":" + col + ' Unexpected character "?"';
+      const t: MdastNode = { type: "root", children: [{ type: "code", lang: "arch", value: source }] };
+      remarkArch({ compile, as: "image" })(t);
+      expect(t.children?.[0]?.value).toBe(expected);
+      expect(formatDiagnostics(source, result.diagnostics)).toEqual([
+        expected,
+        "W_EMPTY_PLAN Plan has no walls, rooms, or furniture — nothing to draw",
+      ]);
+    }
+    // An imported module's position cannot be inferred from the fence text.
+    const t: MdastNode = { type: "root", children: [{ type: "code", lang: "arch", value: PLAN }] };
+    remarkArch({
+      as: "image",
+      compile: () => ({
+        svg: "",
+        diagnostics: [{ severity: "error", message: "Missing", span: { start: 0, end: 1 } }],
+        errors: [{ message: "Missing", line: 7, col: 12 }],
+      }),
+    })(t);
+    expect(t.children?.[0]?.value).toBe("error 7:12 Missing");
+  });
+
   it("count the core's offsets, so a plan with non-ASCII text points at the right line", () => {
     const src = `plan "${"间".repeat(40)}" {\n  room id=r at (0,0) size\n}\n`;
     const errors = compile(src).diagnostics.filter((d) => d.severity === "error");
@@ -151,6 +268,37 @@ describe("remarkArch", () => {
     expect(decodeURIComponent((img?.url ?? "").replace("data:image/svg+xml;charset=utf-8,", ""))).toBe(
       compile(PLAN).svg,
     );
+  });
+
+  it("uses the parsed plan name for image alt text, including escapes and the requested storey", () => {
+    const quoted = 'plan "A\\" B" { room id=r at (0,0) size 3000x2000 }';
+    const chinese = TWO.replace("Two floors", '二层 \\"小屋\\"');
+    const t = tree(code("arch", quoted), code("arch", chinese, "level=2"));
+    remarkArch({ compile, as: "image" })(t);
+    expect(t.children?.map((n) => n.alt)).toEqual(['A" B', '二层 "小屋", level 2']);
+
+    const minimal = tree(code("arch", "custom syntax"));
+    remarkArch({ compile: () => ({ svg: "<svg/>", diagnostics: [] }), as: "image" })(minimal);
+    expect(minimal.children?.[0]?.alt).toBe("Floor plan");
+  });
+
+  it("recovers image names from source only when the compiler omits the name", () => {
+    const stripped: ArchCompile = (source) => {
+      const { svg, diagnostics, pages } = compile(source);
+      return { svg, diagnostics, pages };
+    };
+    const escaped = '\uFEFF# plan "Ignore"\rplan # header\r "A\\" B\\\\C\\n小屋" { room at (0,0) size 3000x2000 }';
+    const t = tree(code("arch", PLAN), code("arch", escaped), code("arch", TWO, "level=2"));
+    remarkArch({ compile: stripped, as: "image" })(t);
+    const name = 'A" B\\C\n小屋';
+    expect(compile(escaped).ast?.name).toBe(name);
+    expect(t.children?.map((n) => n.alt)).toEqual(["Studio", name, "Two floors, level 2"]);
+
+    const override = tree(code("arch", PLAN));
+    remarkArch({ compile: () => ({ svg: "<svg/>", diagnostics: [], ast: { name: "From AST" } }), as: "image" })(
+      override,
+    );
+    expect(override.children?.[0]?.alt).toBe("From AST");
   });
 
   it("as image: a broken plan becomes a text code block of its errors, or throws", () => {
@@ -202,7 +350,21 @@ describe("a fence's level", () => {
   for (const [name, draw] of Object.entries(entries)) {
     describe(name, () => {
       it("draws the storey asked for, quoted or not, beside other words", () => {
-        for (const meta of ["level=2", 'level="2"', "level='2'", "wide level=2", "level=2 level=1"]) {
+        for (const meta of [
+          "level=2",
+          'level="2"',
+          "level='2'",
+          "wide level=2",
+          "level=2 level=1",
+          '"My plan"level=2',
+          '"楼上"level=2',
+          "wide 'My plan'level=2",
+          '"My level=1 plan"level="2"',
+          "[Upper floor]level=2",
+          "level=2[Upper floor]",
+          "[Upper level=1]level=2",
+          'level="2"[Upper floor]',
+        ]) {
           expect(draw(meta, TWO), meta).toBe(drawn(svgOf(2)));
         }
         expect(draw("level=1", TWO)).toBe(drawn(svgOf(1)));
@@ -211,6 +373,7 @@ describe("a fence's level", () => {
       it("draws the lowest storey without one, and a plan without levels as before", () => {
         expect(draw(null, TWO)).toBe(drawn(svgOf(1)));
         expect(draw("wide", TWO)).toBe(drawn(svgOf(1)));
+        expect(draw('title="My plan"level=2', TWO)).toBe(drawn(svgOf(1)));
         expect(draw(null, PLAN)).toBe(drawn(compile(PLAN).svg));
       });
 
@@ -273,6 +436,33 @@ describe("a fence's level", () => {
     });
   }
 
+  it("keeps the first quoted level verbatim for hooks, elements and errors", () => {
+    const seen: (string | undefined)[] = [];
+    const md = new MarkdownIt().use(archMarkdownIt, {
+      compile,
+      render(_f, context) {
+        seen.push(context.level);
+        return undefined;
+      },
+    });
+    for (const [meta, value] of [
+      ['level="2 " level=1', "2 "],
+      ['"My plan"level="2 " level=1', "2 "],
+      ["level='  二 \t 层  ' level=2", "  二 \t 层  "],
+      ['title="A static level=1 view" [a level=1 b] level="2"', "2"],
+      ['level="" level=2', ""],
+      ['level="[Upper floor]" level=2', "[Upper floor]"],
+      ['level="2 static level=1" level=2', "2 static level=1"],
+    ] as const) {
+      const html = md.render(fence(info(meta), TWO));
+      expect(seen.pop(), meta).toBe(value);
+      const el = remark(meta, TWO, { output: "element" });
+      expect(el?.value).toContain(' level="' + value + '"');
+      if (value === "2") expect(html).toContain("Bedroom");
+      else expect(html).toContain("level=&quot;" + value + "&quot; is not a storey");
+    }
+  });
+
   it("scopes the ids of two storeys of one plan on one page", () => {
     const html = new MarkdownIt()
       .use(archMarkdownIt, { compile })
@@ -300,6 +490,26 @@ describe("a fence's level", () => {
     }
   });
 
+  it("draws a quoted title containing static and passes it as one flag to both hooks", () => {
+    const seen: string[][] = [];
+    const options = {
+      compile,
+      idPrefix: false as const,
+      render(f: ArchFence) {
+        seen.push(f.flags);
+        return undefined;
+      },
+    };
+    const meta = 'title="a static view"';
+    const md = new MarkdownIt().use(archMarkdownIt, options);
+    const t: MdastNode = { type: "root", children: [{ type: "code", lang: "arch", meta, value: PLAN }] };
+    const expected = drawn(compile(PLAN).svg);
+    expect(md.render(fence(info(meta), PLAN))).toBe(expected);
+    remarkArch(options)(t);
+    expect(t.children?.[0]).toEqual({ type: "html", value: expected });
+    expect(seen).toEqual([[meta], [meta]]);
+  });
+
   it("leaves `static level=2` as code", () => {
     const src = fence("arch static level=2", TWO);
     expect(new MarkdownIt().use(archMarkdownIt, { compile }).render(src)).toBe(new MarkdownIt().render(src));
@@ -315,6 +525,40 @@ describe("a fence's level", () => {
 });
 
 describe("the package", () => {
+  it.each(["README.md", "../../docs-site/embed.md"])("bundles the VitePress theme entry from %s", async (file) => {
+    const doc = readFileSync(join(PKG, file), "utf8");
+    const entry = new MarkdownIt()
+      .parse(doc, {})
+      .find(
+        (token) =>
+          token.type === "fence" && token.content.includes('import "@chanmeng666/archlang-markdown/responsive.css"'),
+      );
+    expect(entry).toBeDefined();
+    const out = await build({
+      stdin: { contents: entry!.content, loader: "ts", resolveDir: PKG },
+      bundle: true,
+      external: ["vitepress/theme"],
+      format: "esm",
+      outdir: "out",
+      write: false,
+      metafile: true,
+    });
+    const js = Object.values(out.metafile.outputs).find((output) => output.entryPoint);
+    expect(js?.exports).toContain("default");
+    expect(js?.imports.map((item) => item.path)).toContain("vitepress/theme");
+    expect(out.outputFiles.find((f) => f.path.endsWith(".css"))?.text).toContain(":where(.arch-plan > svg)");
+  });
+
+  it("ships the optional stylesheet as a CSS import that bundlers must keep", () => {
+    const pkg = JSON.parse(readFileSync(join(PKG, "package.json"), "utf8"));
+    expect(pkg.files).toContain("responsive.css");
+    expect(pkg.exports["./responsive.css"]).toBe("./responsive.css");
+    expect(pkg.sideEffects).toContain("./responsive.css");
+    const css = readFileSync(join(PKG, "responsive.css"), "utf8");
+    expect(css).toContain(":where(.arch-plan > svg)");
+    expect(css).toContain(":where(.arch-plan > pre)");
+  });
+
   // Nothing to fetch or install at build time: the bundle is only the package's own files.
   it("imports nothing but its own files, and stays under 8 KB minified", async () => {
     const out = await build({

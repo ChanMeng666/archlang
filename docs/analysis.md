@@ -1524,8 +1524,9 @@ coordinates in `net_floor_rings` are not rounded.
 
 The definitions:
 
-- **`length_centreline_mm`** is the sum of each wall's segment lengths along its centreline: an
-  arc by its arc length, a `close`d run including its closing segment.
+- **`length_centreline_mm`** sums each wall's segment lengths along its centreline.
+  An arc contributes its arc length. With at least three points, `close` adds the segment
+  from the last point back to the first. A two-point arc has no such return.
 - **`length_face_mm`** is the length of the outline of the storey's wall solid. The solid is the
   union of every wall's band, the band net area uses (ADR 0027): the centreline ± half the
   thickness, an end that nothing meets flush at its last point, a square cap half a thickness past
@@ -2148,7 +2149,7 @@ a `status demolish` wall among them. So a row's `id` joins it to that block's ro
 | `category` | always | the wall's category |
 | `thickness` | always | mm |
 | `points[]` | always | the centreline's vertices `{ x, y }` in mm, as resolved and not rounded; a curved edge puts `arc: { radius, dir, major? }` on the point it arrives at, as in Plan JSON |
-| `closed` | always | whether the last point joins the first |
+| `closed` | always | whether the wall requests a closing segment. Even when true, it adds a segment from the last point to the first only with at least three points |
 | `status` | when written | `existing`, `demolish` or `new`, as `wall_status` reports it |
 | `height` | when the plan authors a height | mm, the figure of `heights.walls[].height`. Absent when no `height` is written on the plan, a storey or a wall; absent too when the `heights` block is there for another reason (a `slab`, a `clear`, a datum, a ground level or a terrain), where `heights.walls[]` prints the default storey height |
 | `material` | on an authored wall with a hatch material of its own | the material's name |

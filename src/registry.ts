@@ -139,6 +139,8 @@ export interface ResolveCtx {
    * module, not into the importer (card AF1).
    */
   sameFile(file: string | undefined): boolean;
+  /** Module of the statement now resolving, for elements it derives with their own spans. */
+  readonly file?: string;
   /**
    * Does the statement being resolved draw more than one element: a loop's body, a component
    * placed or called twice, a component two storeys call? A fix that writes this element's own
