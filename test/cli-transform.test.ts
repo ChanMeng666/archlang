@@ -275,6 +275,41 @@ describe("arch transform --scale: names and expressions", () => {
     );
   });
 
+  it("lists only top-level lets whose own numbers were rewritten", async () => {
+    const source = plan(`  let X = 0.00
+  let W = 3000
+  let D = W
+  room id=a at (X,0) size W x D`);
+    writeFileSync(file, source);
+    const rounded = await runArch(["transform", file, "--scale", "1.000001", "--json"]);
+    expect(rounded.status).toBe(0);
+    expect(json(rounded.stdout)).toMatchObject({ changed: false, wrote: false, lets: { scaled: [] } });
+    expect(readFileSync(file, "utf8")).toBe(source);
+
+    const r = await runArch(["transform", file, "--scale", "2", "--json"]);
+    expect(r.status).toBe(0);
+    const expected = source.replace("3000", "6000");
+    const out = json(r.stdout);
+    expect(out).toMatchObject({ ok: true, wrote: true, source: expected, numbers: { scaled: 1 } });
+    expect(out.lets.scaled).toEqual(["W"]);
+    expect(readFileSync(file, "utf8")).toBe(expected);
+  });
+
+  it("keeps a loop's edit separate from a top-level let of the same name", async () => {
+    const source = plan(`  let W = 0
+  for i in 0..2 {
+    let W = 3000
+    room at (i * 4000, 0) size W x 2000
+  }`);
+    writeFileSync(file, source);
+    const run = await runArch(["transform", file, "--scale", "2", "--dry-run", "--json"]);
+    expect(run.status).toBe(0);
+    const out = json(run.stdout);
+    expect(out).toMatchObject({ changed: true, wrote: false, lets: { scaled: [], unread: ["W"] } });
+    expect(out.source).toContain("let W = 6000");
+    expect(readFileSync(file, "utf8")).toBe(source);
+  });
+
   it("leaves a `let` read only where a size stays, and one nothing reads", () => {
     const r = scaleSource(
       plan(
