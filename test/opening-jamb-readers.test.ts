@@ -90,6 +90,7 @@ it("keeps the dependencies of both equal faces, the gap, and the opening width",
   expect(summary.provenance!.elements.find((x) => x.id === "d")?.params).toEqual(["cut", "gap", "t1", "t2"]);
   const bad = src.replace("t2=200", "t2=300");
   const d = compile(bad).diagnostics.find((x) => x.code === "E_OPENING_DATUM")!;
+  expect(d.message).toContain('Door "d"');
   expect(d.relatedSpans).toHaveLength(2);
   expect(d.message).toContain("100 and 150");
 });
@@ -111,6 +112,16 @@ it("keeps the measured lead while repairing a blocked landing", () => {
     door on r.bottom at 450 from face start to jamb width 900 hinge left swing in
     furniture chest at (700,4400) size 800x500`);
   expect(lint(src).map((d) => d.code)).toContain("W_DOORWAY_BLOCKED");
+  const fix = lint(src)
+    .find((d) => d.code === "W_DOORWAY_BLOCKED")!
+    .fixes!.find((f) => f.fixId === "doorway-move")!;
+  expect(fix.title).toContain("`at 1400 from face start to jamb`");
+  expect(fix.edits).toHaveLength(1);
+  const { span, newText } = fix.edits[0]!;
+  expect([src.slice(span.start, span.end), newText]).toEqual(["450", "1400"]);
+  const moved = src.slice(0, span.start) + newText + src.slice(span.end);
+  expect(compile(moved).errors).toEqual([]);
+  expect(lint(moved).map((d) => d.code)).not.toContain("W_DOORWAY_BLOCKED");
   const result = repair(src);
   expect(result.changed).toBe(true);
   expect(result.source).toContain("at 450 from face start to jamb width 900");
@@ -178,4 +189,22 @@ it("uses a module's own walls on each storey and evaluates a different gap in ea
     [900, 0, 800],
     [2700, 0, 800],
   ]);
+});
+
+it.each([
+  ["rotate 90 mirror x", "9000,9000", 5345],
+  ["rotate 90", "9000,9000", 12655],
+  ["rotate 90 mirror x", "9001,9002", 5345],
+] as const)("replays a local move in a %s instance placed at %s", (transform, offset, y) => {
+  const lead = "at 2670 from face start to jamb";
+  const body = survey(false) + inside(false).replace("at 3535", lead);
+  const src = plan(`grid 5 component part() { ${body} } place part() as one at (${offset}) ${transform}`);
+  expect(compile(src).errors).toEqual([]);
+  const code = "W_OPENING_AT_JUNCTION";
+  const warning = lint(src).find((d) => d.code === code)!;
+  const hint = /at [\d.]+ from face start to jamb/.exec(warning.hints!.join(" "))![0];
+  expect(hint).toBe("at 2430 from face start to jamb");
+  const fixed = src.replace(lead, hint);
+  expect(points(fixed)).toContainEqual([8640, y, 1010]);
+  expect(lint(fixed).map((d) => d.code)).not.toContain(code);
 });
