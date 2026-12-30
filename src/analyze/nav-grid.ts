@@ -1796,9 +1796,12 @@ export function buildNav(
   const bandOf = (wallId: string | undefined): number =>
     (wallId !== undefined ? halfThicknessById.get(wallId) : undefined) ?? 0;
 
+  // Several open runs can carry a wall's id. Keep the first edge, as find did.
+  const edgeById = new Map<string, AccessEdge>();
   const entranceStairs = new Map<string, number>();
   const connectors = access.edges
     .filter((e) => {
+      if (!edgeById.has(e.doorId)) edgeById.set(e.doorId, e);
       // A landing door carves no floor here. Its entrance is the foot of its stair.
       if (e.on && e.exterior) {
         const ri = roomIndexById.get(e.between[0] === EXTERIOR_NODE ? e.between[1] : e.between[0]);
@@ -1877,7 +1880,7 @@ export function buildNav(
     ? shaftPoint(arrivals[0]!)
     : foot0
       ? entryMidpoint(foot0, foot0.edge)
-      : atOf(access.edges.find((e) => e.doorId === entranceId));
+      : atOf(edgeById.get(entranceId));
 
   // Every entrance's inner seed cells, source order: the walk's sources, all at once. An
   // entrance on a lattice line seeds BOTH sides of it (`seedCells`), so one entrance may
@@ -1921,7 +1924,7 @@ export function buildNav(
   }
   const feet = new Map<string | undefined, number[]>(); // by stair: its landings' doors share one foot
   for (const id of viaShaft ? [] : access.entrances) {
-    const edge = access.edges.find((e) => e.doorId === id);
+    const edge = edgeById.get(id);
     const roomId = edge?.between.find((x) => x !== EXTERIOR_NODE && x !== "");
     const ri = roomId !== undefined ? roomIndexById.get(roomId) : undefined;
     const at = atOf(edge);

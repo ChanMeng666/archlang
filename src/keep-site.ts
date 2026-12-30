@@ -39,8 +39,8 @@
  * `chargeSteps` before each pass, with the pass's own count: a storey's walls, its free ends'
  * stations × segments, the pairs of its exterior segments and the joinery's contacts, the
  * outline's nesting tests (`TreeMeter`, `src/analyze/exterior-tree.ts`); then once for the plan
- * the outside-lot pieces and the union's two passes, and per setback its lot edges × outline
- * edges. A storey past {@link MAX_SITE_SHELL_SEGMENTS}, or a pass past
+ * the outside-lot pieces, the union's two passes and one step per lot vertex for the first
+ * measured ratio, and per setback its lot edges × outline edges. A storey past {@link MAX_SITE_SHELL_SEGMENTS}, or a pass past
  * {@link MAX_KEEP_SITE_TESTS}, is not read (`too-much-work`). The storeys' outlines, the
  * outside-lot reading and the union are made once, however many site keeps the plan writes.
  */
@@ -297,6 +297,9 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
     return shared;
   };
 
+  /** Coverage and FAR share one denominator. Setbacks and unknown ratios need none. */
+  let lotMm2: number | undefined;
+
   /** Whether any building stands partly outside the lot: one reading for every keep. */
   let outside: boolean | "too-much-work" | undefined;
   const outsideOf = (known: readonly { loops: EdgeLoop[] }[]): boolean | "too-much-work" => {
@@ -429,7 +432,6 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
       }
     } else {
       const coverage = node.form === "site-coverage";
-      const lotMm2 = lotArea(ring);
       const limit = ratioQ(rec.site!.max!);
       res.ratio = { limit };
       let area: number | "too-much-work" | undefined;
@@ -443,6 +445,10 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
       if (area === "too-much-work") note("too-much-work");
       if (typeof area !== "number") res.unmeasured = true;
       else {
+        if (lotMm2 === undefined) {
+          chargeSteps(ring.length);
+          lotMm2 = lotArea(ring);
+        }
         const measured = ratioQ(area / lotMm2);
         res.ratio = { measured, limit, residual: limit - measured };
         res.h = limit - measured;

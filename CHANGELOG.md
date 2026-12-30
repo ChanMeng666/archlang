@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use `--hide-expected` with `lint`, `validate` or `compile` to replace matched warnings
   with a count. With `--json` the count is in `hidden_expected`. Totals, strict checks
   and exit codes stay the same.
+- [Related work and open questions](https://archlang.uk/related-work) lists related work for
+  ArchLang's diagnostics, edits and checks, what was read of each, and links to unresolved problems.
 
 ### Fixed
 
@@ -66,6 +68,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Markdown output paths before writing any documents or images. Two `README.md` files
   from different directories now fail the step instead of silently overwriting the first
   output, and names that differ only by case also conflict on Linux.
+- When a room named `zone` starts a new line after `door between`, completing the second room
+  now offers room ids. Editors also offer `fill` when `zone` follows a statement on the same
+  line and the zone id starts the next line.
+- `fmt --write`, `fix` (including let refactors), `finish`, `repair -o <file>` and
+  `reroll --write` refuse to write files from invalid UTF-8 input. They could
+  replace bytes even in an untouched comment. Like `transform`, `md --in-place`
+  now reports `invalid-text` and exits 2 for this input.
+- `transform --scale` keeps the spelling of unchanged numbers, including `0.00`.
+  Only rewritten numbers count toward `rounded`. If all values stay the same,
+  the file is left untouched and `--json` reports `changed: false`.
 
 ### Added
 
@@ -75,6 +87,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   crossing the first local wall on the clicked layer in drawing order wins.
 - The install guide links to the source for the playground and both MCP servers. It explains
   when sharing a plan sends it to a server.
+- In the repository only: the editor-host examples pair ten shortcut drafts that pass strict
+  validation with their originals, each with a command that shows the difference.
 
 ### Fixed
 
@@ -85,6 +99,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   spend the steps needed to report the roof error.
 - `dims auto walls` now includes the corner wall's thickness when the facade ends
   short of that wall's centreline but still reaches its inner face (#2607).
+- Rooms with curved edges now check crossings and zero area on the arcs themselves.
+  A shallow arc and its chord can enclose a room even when the sampled boundary misses the bulge.
+- The net floor perimeter now counts both sides of a 0.01 mm gap between a circular wall
+  and a room drawn with two semicircles.
+- The wall reference and quantity definitions now explain that `close` adds a return
+  only on walls with at least three points.
+- In multi-file plans, duplicate IDs, room overlaps, missing furniture rooms,
+  clear-size errors and warnings on derived openings now point to the file
+  containing the statement. Imported errors keep their storey beside a root
+  `keep`. The CLI and `archlang3d` report a cycle at the import back to the
+  entry file, even through another directory. A custom `World` can supply
+  `entry` and `isEntry(path)` to identify that file and its aliases. The
+  optional `ResolveCtx.file` names the module of the statement being resolved.
+- Overlapping dimensions use the order in which each file's first drawn
+  dimension appears, then written order within that file. Matching offsets
+  across modules no longer hide a furniture clearance suggestion or let a
+  stair redraw trade one opening's side-entry warning for another's.
+  `fix` counts a rewritten `while` loop once when another file has a loop
+  at the same position.
 
 ### Fixed
 
@@ -94,11 +127,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: the digest preview tests reuse the same test file selection.
   The test timeout check now reads shorthand properties, quoted keys and assignments
   such as `options.timeout = ms`.
+- Above 1 MiB of UTF-8 source, **Copy full link**, **Copy short link**, **Embed** and
+  **Start from this plan** offer **Download .arch** and leave the clipboard unchanged.
+  Shared plans keep a leading byte order mark. Full links accept standard base64 as
+  well as base64url, with optional padding. The playground and embedded viewer warn
+  before showing a fallback plan if an inline link cannot be read.
+  The public `decodePlanHash` function in `@chanmeng666/archlang/link` now rejects
+  characters it previously ignored, including newlines and `!`.
 
 ### Added
 
 - In the repository only: a geometry helper finds a room from a point between
   straight, axis-aligned walls and checks its outline against the enclosed floor.
+- With `schedule outdoor`, `describe().schedule_outdoor_totals` reports the printed zone
+  subtotals and total for listed surfaces. Run `archlang describe plan.arch --json --select schedule_outdoor_totals`
+  so a script can read the sheet's figures without adding up the rows. The new field has a draft
+  JSON Schema. `totals.outdoor_area_m2` still includes surfaces with neither an id nor a label.
+- In the repository only: `scripts/mutants.mjs --rotate` cycles through the default files,
+  lint rules and analysis by UTC day. Nightly sampling and scoring are unchanged.
+  `--planted` checks 12 lint faults against their named test files. In this mode,
+  test and hook timeouts count as misses. A `ReferenceError` or `TypeError` thrown
+  by the edited rule is a crash. A test throwing one while reading a missing result
+  detects the fault. Per-file summaries list timeouts, errors and skipped sites.
+- In the repository only: a test checks the functions in each recursive group found by name
+  in `src/` against `test/recursion.allow.json`. It cannot see indirect calls through callbacks or dynamic dispatch.
 
 ### Changed
 
@@ -113,6 +165,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A sloping return covers only as far as its face reaches the room edge.
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
+- `validate --intent` and `score --brief` no longer flag an area conflict right at the
+  rounding allowance. Sums assume non-overlapping rooms. When adding requirements
+  across entries, the message explains that each room counts for one entry.
+- If a plan fails to resolve, any `rooms: N` request now reports `E_INTENT_UNMEASURED`.
+  This replaces `E_INTENT_ROOM_COUNT` for a nonzero target and a pass for `rooms: 0`.
+  `scope.unmeasured` includes `/rooms` and `subscores.rooms` is 0. Counts by room
+  concept, room areas, windows and fixtures also stay unmeasured and earn no credit.
+- A room count of `{ "max": 0 }` now accepts zero matching rooms. Brief feedback tells
+  you how many extra rooms to remove, includes the width in the window example and
+  suggests a way onto a cut-off floor before adding interior doors. When furniture
+  moves go in circles, `repair` asks you to move the piece manually.
+- `fix` keeps comments and blank lines after a counted loop's increment.
+  It skips the conversion if moving a comment or removing the increment line
+  would hide or discard code or comments. Both `fix` and `reroll` skip loop
+  rewrites that would remove intervening settings, imports or components.
+- On files with mixed LF and CRLF, `fmt` keeps the endings of repeated comments
+  that become identical after indentation changes, even without a final newline.
+- Older plans that use `true` or `false` as a `let` name, component name, parameter,
+  loop variable or alias now report a syntax error. Rename the declaration and its
+  references, for example to `flag`. Room IDs can still use either spelling.
+- A dotted local name now gets a hint you can use inside the component.
+  Assigning to a built-in name without a binding of your own now reports an error.
+- Ranges report an error when a unit step would repeat or skip an integer beyond ±2⁵³.
+  Label interpolation and `str()` preserve large integers such as `150000000000002`.
+- In `size 1mx1/2in`, the imperial fraction error points to `1/2in`. Write `1mx0.5in`.
+- An `if` with a non-boolean condition or an array comparison containing a failed item
+  skips both branches, avoiding errors from a branch that should never run.
+- One exception to the attic ridge rule above applies when a room extends past the outside
+  of a wing. With `--overlay headroom`, the ridge can now stop at the inner wall face where
+  closed exterior outlines show a continuous floor up to that wall and the ridge line
+  meets no further standing wall. A room boundary farther inside leaves this cut in place.
+
+### Changed
+
+- Bounded work in `lint()`.
+- The `W_HABITABLE_NO_WINDOW` hint and explanation show how to check a sliding door’s
+  kind and where it leads, and which room a pitched roof window lights.
 
 ### Fixed
 
@@ -127,6 +216,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   thickness change to the replacement. For a move or resize it follows the room
   change first, and reports the replacement as well if the thickness changed.
   Without a traced cause for the geometry it identifies the replacement.
+- On a curved wall, `swing into` now checks the sides of the wall at the door
+  for rectangular rooms too. This corrects the drawn swing and the check for
+  furniture in its path.
+- On a curved wall, `W_FURNITURE_WALL_COLLISION` now checks the space between
+  parallel door jambs at the furniture's position. A box inside the opening can
+  clear the wall even near the inner face, and a box beyond a jamb can trigger
+  the warning near the outer face.
+- Polygon rooms, outdoor surfaces, lots and voids now keep decimal area ties on the
+  0.0001 mm grid. Turning or reflecting a 2000.8 × 6250 mm polygon now gives the
+  same 12.51 m² schedule row and total.
+- When a courtyard lacks full coverage, `walls from rooms` now identifies an overlapping
+  outdoor surface excluded for a slanted edge and explains how to cover the hole.
+- Fixed decimal rounding errors that could make `open between` reject a full-width opening
+  or leave a wall beside it. Reversing the two room names keeps the same opening, including
+  for automatic dimensions and windows beside it. Both `wall … between` and `walls from rooms`
+  now use the room dimensions to check whether a partition fits its shared edge. On a coarse
+  `grid`, a positive room `clear` dimension is snapped after adding the two half walls.
+
+### Fixed
+
+- In the separately released Markdown plugins, SVG id prefixes leave room names alone.
+  Remark keeps escaped quotes in image names and reports CR-only error positions correctly.
+  A fence with `arch title="a static view"` now draws the plan. Only a standalone
+  `static` flag keeps the code. In both plugins' render hooks, `fence.flags` keeps
+  a quoted value with its flag in one entry, including the quotes and spaces.
+  Quoted storey flags keep their spaces. The optional `responsive.css` stylesheet
+  scales wide drawings down and wraps error messages and fallback source.
+  Without it the plugins leave layout to the page.
+- The optional `<arch-plan>` credit follows the page text colour. The embed guide now
+  shows inline source that stays readable without JavaScript.
 - A cabinet across an entrance can now stop the walk. A clear path beside it still
   lets the walk start. For blocked rooms, the reported width accounts for the doors
   on the route. When only a point gets through on the grid, `widestWayInMm: 1`

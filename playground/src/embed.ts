@@ -19,8 +19,9 @@ import { libFilesFor, libFilesNow } from "./libs.js";
 import { KEEPS_NOT_CHECKED, keepMeasuresFor, keepMeasuresNow, keepsUnchecked } from "./keep-measures-page.js";
 import { siteKeepsNow, soon, terrainUnchecked, TERRAIN_NOT_CHECKED } from "./site-keeps.js";
 import { siteKeepsUrlFor } from "./site-keeps-page.js";
-import { LINK_TOO_LARGE_NOTICE, readShared, shareIdFromHash } from "./share.js";
-import { createSharedNotice, SHARED_PLAN_NOTICE_SHORT, shouldShowSharedNotice } from "./shared-notice.js";
+import { readShared, SHARED_PLAN_NOTICE_SHORT, shareIdFromHash } from "./embed-share.js";
+import { LINK_TOO_LARGE_NOTICE, unreadableLink } from "./share.js";
+import { createSharedNotice } from "./shared-notice.js";
 // The fallback plan for a hash-less embed: the canonical smallest complete plan,
 // imported verbatim (`?raw`) so it can never drift from examples/one-room.arch. `embed` makes it this page's
 // own copy: shared with the playground's list of examples, it would be a chunk, and a request, of its own.
@@ -157,18 +158,13 @@ toolbar?.addEventListener("click", (e) => {
 
 async function init() {
   const read = await readShared();
-  if (read && "refused" in read) {
+  // Keep the specific errors for an oversized source or a short link with no stored plan.
+  if ((read && "refused" in read) || (!read && shareIdFromHash(location.hash))) {
     errEl.hidden = false;
-    errEl.textContent = LINK_TOO_LARGE_NOTICE;
+    errEl.textContent = read ? LINK_TOO_LARGE_NOTICE : "This short link names no stored plan.";
     return;
   }
   const shared = read ? read.src : null;
-  // A short link that names no stored plan says so, rather than drawing the fallback as if it were the plan.
-  if (shared === null && shareIdFromHash(location.hash) !== null) {
-    errEl.hidden = false;
-    errEl.textContent = "This short link names no stored plan.";
-    return;
-  }
   const source = shared ?? fallbackPlan;
 
   // This page IS the third-party surface: it exists to be framed by someone else's
@@ -178,9 +174,8 @@ async function init() {
   // one-room fallback — rather than the playground's presets: importing those
   // would ship a quarter of a megabyte of example text into every iframe on the
   // internet to silence a notice that, on this page, is almost always correct.
-  if (shouldShowSharedNotice(shared, [fallbackPlan])) {
-    previewWrap.prepend(createSharedNotice(SHARED_PLAN_NOTICE_SHORT));
-  }
+  const notice = shared === null ? unreadableLink(location.hash) : shared !== fallbackPlan && SHARED_PLAN_NOTICE_SHORT;
+  if (notice) previewWrap.prepend(createSharedNotice(notice));
 
   const editable = isEditable(location.hash);
   if (editable) {

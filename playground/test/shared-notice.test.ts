@@ -1,10 +1,7 @@
-import { describe, expect, it } from "vitest";
-import {
-  isBundledExample,
-  SHARED_PLAN_NOTICE,
-  SHARED_PLAN_NOTICE_SHORT,
-  shouldShowSharedNotice,
-} from "../src/shared-notice.js";
+import { describe, expect, it, vi } from "vitest";
+import { isBundledExample, SHARED_PLAN_NOTICE, shouldShowSharedNotice } from "../src/share-attribution.js";
+import { readShared, SHARED_PLAN_NOTICE_SHORT, sharedSource } from "../src/embed-share.js";
+import { supportsDeflateRaw } from "./helpers.js";
 
 /**
  * The shared-plan notice's decision, on its own.
@@ -97,3 +94,32 @@ describe("the notice text", () => {
     expect(SHARED_PLAN_NOTICE_SHORT.length).toBeLessThan(SHARED_PLAN_NOTICE.length);
   });
 });
+
+it.skipIf(!supportsDeflateRaw)(
+  "the embed accepts padding only inline and returns null for a missing or offline short link",
+  async () => {
+    const origin = "https://p.example";
+    const hash = "#s=Abc12345";
+    const z = "e797f0FOYp6CkqOSQnUtAA";
+    const source = '\ufeffplan "A" {}';
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ z }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ z: `${z}==` }) })
+      .mockResolvedValueOnce({ ok: false })
+      .mockRejectedValueOnce(new Error("offline"));
+    vi.stubGlobal("fetch", get);
+    try {
+      expect(await sharedSource(`#z=${z}==&s=Abc12345`, origin)).toBe(source);
+      expect(get).not.toHaveBeenCalled();
+      expect(await readShared(hash, origin)).toEqual({ src: source });
+      expect(get).toHaveBeenCalledWith(`${origin}/api/share/Abc12345`);
+      expect(await readShared(hash, origin)).toBeNull();
+      expect(await readShared(hash, origin)).toBeNull();
+      expect(await readShared(hash, origin)).toBeNull();
+      expect(get).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  },
+);
