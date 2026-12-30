@@ -41,6 +41,7 @@ import {
   wallPoints,
   placeBetween,
   placeOnEdge,
+  snapOpeningAt,
   type RelationCtx,
 } from "./opening-relation.js";
 
@@ -295,9 +296,10 @@ export function parseAttachTarget(
     ctx.eatKeyword("and");
     return { between: { a, b: name(), ...position(start, true) } };
   }
-  ctx.eatKeyword("at");
+  const lead = ctx.eatKeyword("at");
   const start = ctx.peek().start;
   const at = ctx.parsePoint();
+  pendRefSpan("atClause", ctx.spanFrom(lead.start));
   return { at, atSpan: ctx.spanFrom(start) };
 }
 
@@ -322,9 +324,10 @@ export function wallClause(ctx: ParseCtx, rank: number, set: (ref: string) => vo
     // `at` has already left the statement's shape to the statement.
     startsStatement: () => ctx.peek(1).type !== "ident",
     read(keep) {
-      ctx.next();
+      const keyword = ctx.next();
       const ref = ctx.eatIdent();
       if (!keep) return;
+      pendRefSpan("wallClause", ctx.spanFrom(keyword.start));
       pendRefSpan("wall", ref);
       set(ref.value);
     },
@@ -627,7 +630,7 @@ export function resolveAttachment(
     const segLen = segmentLength(seg);
     if (dist <= acc + segLen || k === segs.length - 1) {
       const along = dist - acc;
-      return { at: snapPt(segmentPointAlong(seg, along)), host: seg };
+      return { at: snapOpeningAt(p, segmentPointAlong(seg, along), snapPt), host: seg };
     }
     acc += segLen;
   }

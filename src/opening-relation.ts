@@ -112,6 +112,22 @@ export interface DatumAccess {
   compass?: { aliases: boolean; why: string };
 }
 
+// The same statement in a loop can produce different offsets. Keep the evaluated
+// point with its own snapped result, outside the serialised IR. A projected
+// opening still holds that result as _written after settleOnLine.
+const beforeSnap = new WeakMap<Point, Point>();
+
+export function snapOpeningAt(pos: AttachPos, point: Point, snap: (p: Point) => Point): Point {
+  const at = snap(point);
+  if ("value" in pos && pos.value && (at.x !== point.x || at.y !== point.y)) beforeSnap.set(at, point);
+  return at;
+}
+
+/** The point an explicit distance or percentage put off the grid, for transform --scale. */
+export function unsnappedOpeningAt(at: Point): Point | undefined {
+  return beforeSnap.get(at);
+}
+
 /** What the placement needs from `ResolveCtx`. */
 export interface RelationCtx {
   /** The width clause of the opening being resolved, if recorded by the parser. */
@@ -188,7 +204,8 @@ const ALONE = new WeakMap<Expr, boolean>();
 /**
  * Does the printed text of an offset give the same number in a document that carries the rooms but
  * no `let`, loop or component parameter (Plan JSON, RM9.563)? A room datum (`a.right`) does, as does
- * arithmetic on literals the 3-decimal printer keeps whole. A call does not: a plan may define the
+ * arithmetic on literals the original 3-decimal printer kept whole. Keep the resolved-value
+ * fallback for finer operands for stable Plan JSON. A call does not stand alone: a plan may define the
  * function. Memoised by node, so a loop of openings walks each expression once, not once a pass.
  */
 function standsAlone(e: Expr): boolean {
@@ -1127,7 +1144,7 @@ function placeOnRun(
     return null;
   }
   // The position, snapped as every coordinate is (ADR 0004), then judged where it lands.
-  const at = ctx.snapPt(pointOn(run, placed.c));
+  const at = snapOpeningAt(pos, pointOn(run, placed.c), ctx.snapPt);
   const c = along(run, at);
   const j = judgeLanding(c, width, bodies, run, exterior, flushOk, ctx);
   // A quoted offset must round-trip back to the same snapped centre.
