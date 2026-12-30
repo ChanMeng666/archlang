@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { compile, lint } from "../src/index.js";
+import { compile, describe, lint } from "../src/index.js";
 
 function clean(source: string) {
   expect(compile(source).errors).toEqual([]);
@@ -136,4 +136,33 @@ it.each([
 ] as const)("updates the written upper count when redrawing a %i mm climb", (height, code, count) => {
   const edited = pasteFlights(steps(height), code);
   expect(edited.slice(edited.indexOf("level 3"))).toContain(`risers ${count}`);
+});
+
+const garage = (holes: string) => `plan "Lift" {
+  level -2 height 3000 {
+    wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,7000) (0,7000) close }
+    room id=r at (0,0) size 6000x7000
+    door garage id=d at (3000,0) width 2800 wall w lift high 500 head 2400
+    roof overhang 300 ridge x pitch 45 eaves 4000 ceiling 3500
+  }
+  level 3 slab 300 {
+    room id=q at (0,0) size 6000x7000
+    ${holes}
+  }
+}`;
+
+it("caps the panel only where upper floor remains after the union of voids", () => {
+  const clear = { headroom_mm: 300, headroom_to: "clear" };
+  const ceiling = { headroom_mm: 1100, headroom_to: "ceiling" };
+  const read = (holes: string) => describe(garage(holes)).doors[0]!.lift;
+  expect(read("")).toMatchObject(clear);
+  expect(read("void at (1000,0) size 4000x3000")).toMatchObject(ceiling);
+  expect(read("void at (1600,100) size 2800x1900")).toMatchObject(ceiling);
+  expect(read("void at (1600,100) size 2799x1900")).toMatchObject(clear);
+  const left = "void at (1600,100) size 1500x1900\n";
+  expect(read(left + "void at (3000,100) size 1400x1900")).toMatchObject(ceiling);
+  expect(read(left + "void at (3000,100) size 1399x1900")).toMatchObject(clear);
+  expect(read("void polygon (1600,100) (4400,100) (4400,2000) (3000,2000) (3000,1999) (1600,1999)")).toMatchObject(
+    clear,
+  );
 });
