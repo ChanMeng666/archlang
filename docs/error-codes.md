@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**198 errors** · **144 warnings**
+**198 errors** · **145 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -229,6 +229,7 @@ Errors can never be expected.
 | [`W_BEDROOM_NO_WINDOW`](#w_bedroom_no_window) | warning | Bedroom has no window. |
 | [`W_BED_HEAD_AT_WINDOW`](#w_bed_head_at_window) | warning | The head of a bed is against a window. |
 | [`W_BED_UNDERSIZED`](#w_bed_undersized) | warning | A bed is drawn smaller than the smallest standard bed. |
+| [`W_BOOLEAN_NAME_DEPRECATED`](#w_boolean_name_deprecated) | warning | Using `true` or `false` as a name is deprecated. |
 | [`W_BOUNDARY_NO_WALL`](#w_boundary_no_wall) | warning | Two rooms meet with no wall between them. |
 | [`W_CIRCUITOUS_PATH`](#w_circuitous_path) | warning | A room is reached by a very roundabout path. |
 | [`W_CJK_FONT_MISSING`](#w_cjk_font_missing) | warning | PDF or PNG text needs glyphs from the missing optional CJK font package. |
@@ -4241,6 +4242,26 @@ furniture bed at (200,200) size 900x1500   # lint: 1500 mm long, 400 mm under th
 ```arch static
 room id=b at (0,0) size 3000x3000 label "Bedroom"
 furniture bed at (200,200) size 900x1900   # fixed: a UK single
+```
+
+## W_BOOLEAN_NAME_DEPRECATED
+
+*warning* — Using `true` or `false` as a name is deprecated.
+
+**Expect.** This warning cannot be expected.
+
+**Cause.** An expression reads `true` and `false` as boolean literals, even when a declaration uses that name. ArchLang 2.0 will reject these names for `let`, components, parameters, loop variables and `as` aliases. Room IDs are unaffected.
+
+**Fix.** Rename the declaration and its references. Leave boolean literals unchanged.
+
+```arch static
+let true = 1   # warning: true is a boolean literal
+```
+
+**Fixed.**
+
+```arch static
+let flag = 1   # fixed: use a distinct name
 ```
 
 ## W_BOUNDARY_NO_WALL

@@ -69,6 +69,7 @@ import { roomBox, DEFAULT_TOL, type AnalyzeOptions, type RoomBox } from "./analy
 import { accessGraphOf, buildDoorAccessGraph } from "./analyze/access-graph.js";
 import { storeyGroundOf } from "./analyze/ground-walk.js";
 import { rectOf } from "./analyze/size-rect.js";
+import { parseForSummary } from "./parser.js";
 import { resolvePlanWith } from "./resolve-plan.js";
 import { roomHoldingMost } from "./analyze/room-holding-most.js";
 import { buildingGround, storeyWalkEdges } from "./analyze/storey-walk.js";
@@ -1152,7 +1153,7 @@ export function describeSource(
   const w = opts.wastePct;
   if (w !== undefined && !(Number.isFinite(w) && w >= 0 && w <= MAX_WASTE_PCT))
     throw new RangeError(`describe: wastePct must be a number from 0 to ${MAX_WASTE_PCT}, got ${String(w)}`);
-  const { ir, diagnostics, levels, plan } = resolvePlanWith(site, source, opts);
+  const { ir, diagnostics, levels, plan } = resolvePlanWith(site, source, opts, parseForSummary);
   // Each storey summarised under its own net-area total (U.22, `summarize`).
   return summarizeResolved(ir, diagnostics, levels, opts, plan, optInFacts, source);
 }

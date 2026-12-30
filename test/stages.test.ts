@@ -126,6 +126,7 @@ describe("the stage ladder and the per-rule table", () => {
       W_JSON_IGNORED_FIELD: "brief",
       W_JSON_RENAMED_ID: "brief",
       W_JSON_SWING_CONFLICT: "brief",
+      W_BOOLEAN_NAME_DEPRECATED: "brief",
       W_WHILE_DEPRECATED: "brief",
       W_REASSIGN_DEPRECATED: "brief",
       W_AXES_DIFFER: "brief",
