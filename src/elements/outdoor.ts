@@ -74,6 +74,7 @@
  * drawn past the surface, so `bounds()`, `measures()` and `drawCost()` add theirs; the area stays the surface's.
  */
 
+import { pointAt } from "../algebra/coordinates.js";
 import type { ExprPoint, OutdoorKind, OutdoorNode, Point, RailEdge, RailSide } from "../ast.js";
 import { OUTDOOR_KINDS, RAIL_EDGES, RAIL_SIDES } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
@@ -133,7 +134,7 @@ export const OUTDOOR_LAYERS: readonly string[] = [PLANTING_LAYER, SITE_LAYER, BA
  * apart and move a label by the difference.
  */
 export function outdoorLabelAnchor(o: ROutdoor): Point {
-  return o.poly ? polygonLabelPoint(o.poly) : { x: o.at.x + o.size.w / 2, y: o.at.y + o.size.h / 2 };
+  return o.poly ? polygonLabelPoint(o.poly) : pointAt(o.at.x + o.size.w / 2, o.at.y + o.size.h / 2);
 }
 
 /** The ring an `outdoor` label must stay inside — its own polygon, or its rectangle. */
@@ -257,13 +258,13 @@ function edgeMidpoint(at: Point, size: { w: number; h: number }, side: RailSide)
   const cy = at.y + size.h / 2;
   switch (side) {
     case "top":
-      return { x: cx, y: at.y };
+      return pointAt(cx, at.y);
     case "bottom":
-      return { x: cx, y: at.y + size.h };
+      return pointAt(cx, at.y + size.h);
     case "left":
-      return { x: at.x, y: cy };
+      return pointAt(at.x, cy);
     case "right":
-      return { x: at.x + size.w, y: cy };
+      return pointAt(at.x + size.w, cy);
   }
 }
 
@@ -457,7 +458,7 @@ export const outdoor: ElementDef = {
       kind: "outdoor",
       id,
       surface: n.surface,
-      at: { x: 0, y: 0 },
+      at: pointAt(0, 0),
       size: { w: 0, h: 0 },
       ...(label !== undefined ? { label } : {}),
       span: n.span,
@@ -519,7 +520,7 @@ export const outdoor: ElementDef = {
         return base({});
       }
       const b = polygonBounds(ring);
-      return base({ at: { x: b.x, y: b.y }, size: { w: b.w, h: b.h }, poly: ring });
+      return base({ at: pointAt(b.x, b.y), size: { w: b.w, h: b.h }, poly: ring });
     }
 
     const at = ctx.snapPt(ctx.evalPt(n.at!));
@@ -657,7 +658,7 @@ export const outdoor: ElementDef = {
         layerName: spec.layer,
         prim: {
           t: "text",
-          at: { x: c.x, y: c.y - sizes.furnFont * 0.2 },
+          at: pointAt(c.x, c.y - sizes.furnFont * 0.2),
           value: o.label,
           size: sizes.furnFont,
           anchor: "middle",
@@ -675,7 +676,7 @@ export const outdoor: ElementDef = {
         layerName: spec.layer,
         prim: {
           t: "text",
-          at: { x: c.x, y: c.y + sizes.furnFont * 0.9 },
+          at: pointAt(c.x, c.y + sizes.furnFont * 0.9),
           value: `${(ctx.text ?? PLAIN_SHEET_TEXT).num(areaM2)} m²`,
           size: sizes.furnFont * 0.85,
           anchor: "middle",
@@ -763,24 +764,12 @@ function edgeEndpoints(at: Point, size: { w: number; h: number }, side: RailSide
   const y1 = at.y + size.h;
   switch (side) {
     case "top":
-      return [
-        { x: x0, y: y0 },
-        { x: x1, y: y0 },
-      ];
+      return [pointAt(x0, y0), pointAt(x1, y0)];
     case "bottom":
-      return [
-        { x: x0, y: y1 },
-        { x: x1, y: y1 },
-      ];
+      return [pointAt(x0, y1), pointAt(x1, y1)];
     case "left":
-      return [
-        { x: x0, y: y0 },
-        { x: x0, y: y1 },
-      ];
+      return [pointAt(x0, y0), pointAt(x0, y1)];
     case "right":
-      return [
-        { x: x1, y: y0 },
-        { x: x1, y: y1 },
-      ];
+      return [pointAt(x1, y0), pointAt(x1, y1)];
   }
 }

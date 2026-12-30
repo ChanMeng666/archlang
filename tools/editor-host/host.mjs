@@ -80,9 +80,9 @@ export function runRevision(revision, source, opts = {}) {
   return record;
 }
 
-/** Standalone lint repeats compile's door warnings. Keep the raw channels intact, and each door once. */
+/** Keep the raw channels intact and report each off-wall warning once. */
 export function combinedDiagnostics(compiled, checked) {
-  return [...compiled, ...(checked ?? []).filter((d) => d.code !== "W_DOOR_OFF_WALL")];
+  return [...compiled, ...(checked ?? []).filter((d) => !/^W_(DOOR|WINDOW|OPENING)_OFF_WALL$/.test(d.code ?? ""))];
 }
 
 /** The three answers a host owes its author, and the state that sums them up. */

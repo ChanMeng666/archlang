@@ -992,7 +992,7 @@ export function figureHtml(fig) {
  * The figures for every page and the files their pictures are served from.
  *
  * @param {string} repo the repository root
- * @param {object} core the compiler, as the caller has it built: `compile`, `describe`, `lint`,
+ * @param {object} core the compiler, as the caller has it built: `compile`, `describe`, `lintAfterCompile`,
  *   `impact`, `applyLetOverride`, `validateIntent`, `intentFromJson`, `roomsMatchingConcept`,
  *   `FIXTURE_FAMILY_MATERIALS`
  * @param {{ cards: Array<{ key: string, pictures: Array<{ src: string, width: number, height: number, alt: string, caption?: string }>, facts?: object, message?: string }> }} features
@@ -1004,7 +1004,7 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
   const {
     compile,
     describe,
-    lint,
+    lintAfterCompile,
     impact,
     applyLetOverride,
     validateIntent,
@@ -1130,7 +1130,7 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
   /** Every finding of `lint()` and `compile()` on `source`. */
   const findings = (source) => [
     ...compile(source, { noCache: true }).diagnostics.filter((d) => d.severity !== "info"),
-    ...lint(source),
+    ...lintAfterCompile(source),
   ];
 
   const files = {};
