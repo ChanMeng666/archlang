@@ -1,0 +1,13 @@
+plan "House" {
+  units mm
+  level 0 "Ground" {
+    room id=main at (0,0) size 3000x4000 label "Studio"
+    walls from rooms exterior 200 partition 100
+    door id=entry on main.bottom at center width 900 swing into main
+  }
+  level 1 "Upper" {
+    room id=guest at (0,0) size 3000x4000 label "Guest" uses bedroom
+    walls from rooms exterior 200 partition 100
+    door id=entry on guest.bottom at center width 900 swing into guest
+  }
+}

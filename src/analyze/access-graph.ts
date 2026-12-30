@@ -24,6 +24,7 @@ import {
   onFace,
   outwardProbe,
 } from "./connectors.js";
+import { roomsByConnector } from "./room-index.js";
 import { pairLeaves } from "./door-pairs.js";
 
 /** One connector (door or cased opening) as a graph edge between two spaces. */
@@ -184,8 +185,9 @@ export function connectorEdges(
   ground: StoreyGround = NO_GROUND,
   onUncertain?: () => void,
 ): AccessEdge[] {
+  const near = roomsByConnector(roomRects, tol);
   return connectors.map((c) => {
-    const { between, ambiguous, straddles } = connectorConnection(c, roomRects, tol, policy);
+    const { between, ambiguous, straddles } = connectorConnection(c, near(c), tol, policy);
     const out = between.includes(EXTERIOR_NODE);
     const onto = out ? unwalkableGroundAt(c, roomRects, ground.outdoors, tol) : undefined;
     const closed = out && !ambiguous && !onto ? closedGroundAt(c, roomRects, ground, tol, onUncertain) : undefined;

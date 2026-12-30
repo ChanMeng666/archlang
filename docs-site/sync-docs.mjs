@@ -70,6 +70,7 @@ const PAGES = [
   ["docs/says-no.md", "says-no.md"],
   ["docs/repair-a-room.md", "repair-a-room.md"],
   ["docs/whats-new.md", "whats-new.md"],
+  ["docs/related-work.md", "related-work.md"],
   ["spec.llm.md", "spec.md"],
 ];
 

@@ -762,6 +762,7 @@ otherwise leaves the first layout as it was.
   segments on the edge line can support one piece if their thicknesses agree and none of
   that span is declared `open between`.
   With both named and unnamed walls, `finish` can keep an anchor if the room edge cannot support the piece.
+  In a shared room, fitting more kitchen pieces along a room edge can leave too little space for a dining table or sofa.
   A WC, basin or bath on an unnamed wall keeps its
   anchor. Free-standing pieces also use `in <room> anchor …`. The stage never writes `at (x,y)`.
 - **Never worse.** The plan must still compile. `finish` tries another position if a

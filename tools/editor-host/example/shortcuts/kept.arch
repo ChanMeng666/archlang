@@ -1,0 +1,7 @@
+plan "Studio" {
+  units mm
+  room id=main at (0,0) size 3000x4000 label "Studio"
+  walls from rooms exterior 200 partition 100
+  door id=entry on main.bottom at center width 800 swing into main
+  keep min clear main 2900 hard
+}
