@@ -116,7 +116,7 @@ export interface TransformDraft {
     fixed: string[];
     /** Names nothing that scales or stays reads (a label, a condition): left as written. */
     unread: string[];
-    /** Lengths whose own declaration needed no numeric edit (an alias, zero or rounding). */
+    /** Names that follow scaling without a numeric edit in their declaration, including derived areas. */
     follows: string[];
   };
   changes: ScaledNumber[];

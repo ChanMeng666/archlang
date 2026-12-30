@@ -278,6 +278,7 @@ describe("arch transform --scale: names and expressions", () => {
   it("lists only top-level lets whose own numbers were rewritten", async () => {
     const source = plan(`  let X = 0.00
   let W = 3000
+  let A = W * W
   let D = W
   room id=a at (X,0) size W x D`);
     writeFileSync(file, source);
@@ -285,7 +286,7 @@ describe("arch transform --scale: names and expressions", () => {
     expect(rounded.status).toBe(0);
     const preview = json(rounded.stdout);
     expect(preview).toMatchObject({ changed: false, wrote: false });
-    expect(preview.lets).toEqual({ scaled: [], fixed: [], unread: [], follows: ["D", "W", "X"] });
+    expect(preview.lets).toEqual({ scaled: [], fixed: [], unread: [], follows: ["A", "D", "W", "X"] });
     expect(readFileSync(file, "utf8")).toBe(source);
 
     const r = await runArch(["transform", file, "--scale", "2", "--json"]);
@@ -293,10 +294,10 @@ describe("arch transform --scale: names and expressions", () => {
     const expected = source.replace("3000", "6000");
     const out = json(r.stdout);
     expect(out).toMatchObject({ ok: true, wrote: true, source: expected, numbers: { scaled: 1 } });
-    expect(out.lets).toEqual({ scaled: ["W"], fixed: [], unread: [], follows: ["D", "X"] });
+    expect(out.lets).toEqual({ scaled: ["W"], fixed: [], unread: [], follows: ["A", "D", "X"] });
     const human = await runArch(["transform", file, "--scale", "2", "--dry-run"]);
     expect(human.status).toBe(0);
-    expect(human.stderr).toContain("let lengths with no rewritten number: D, X");
+    expect(human.stderr).toContain("let following the scale with no number rewritten: A, D, X");
     expect(readFileSync(file, "utf8")).toBe(expected);
   });
 

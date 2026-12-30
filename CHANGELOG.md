@@ -33,8 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   For a `relative-room` dry run on that input, `reason` changes from `unsupported-shape` to
   `invalid-text` and `error_kind` from `arguments` to `source`, matching a write.
   The scale report lists a `let` as scaled only when a number in its declaration changed.
-  `lets.follows` lists lengths that needed no edit in their own declaration, including aliases
-  and zero.
+  `lets.follows` lists the `let` names that follow the scale without a number changing in
+  their own declaration, including aliases, derived areas and zero.
 
 ### Internal
 
