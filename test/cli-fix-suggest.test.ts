@@ -437,6 +437,28 @@ describe("arch repair output", () => {
       expect(stream.stdout).toBe(invalid);
     });
   });
+
+  it("attributes a failed repair proposal to the move even when -o changes directories", async () => {
+    // With the chair farther right, repair proposes moving the bench to x=3000.
+    // Feed that proposal to the CLI with the original chair, bypassing only the
+    // core's own veto. The actual compiler must catch the broken facing relation.
+    const proposal = repair(WORKSHOP.replace("2600,3000", "2850,3000"));
+    expect(proposal.changes).toMatchObject([{ id: "bench", to: { x: 3000, y: 1500 } }]);
+    const moved = WORKSHOP.replace("2600,1500", "3000,1500");
+    const stub = vi.spyOn(core, "repair").mockReturnValueOnce({ ...proposal, source: moved });
+    try {
+      await withTmpDir(async (dir) => {
+        const target = join(dir, "out/main.arch");
+        const r = await run(["repair", "-", "-o", target], WORKSHOP);
+        expect(r.status).toBe(2);
+        expect(r.stderr).toContain("moving bench would produce E_FACING_MISS");
+        expect(r.stderr).not.toContain("writing at the destination");
+        expect(existsSync(target)).toBe(false);
+      });
+    } finally {
+      stub.mockRestore();
+    }
+  });
 });
 
 describe("arch suggest", () => {
