@@ -211,6 +211,7 @@ import {
   markPlacement,
   afterDemolition,
   demolishedHostDiagnostic,
+  doorRuns,
   hostWallOf,
   refusedRoom,
   registerOpenings,
@@ -2443,10 +2444,13 @@ function resolveBody(
   //    elements a statement derives (`ElementDef.yieldsElements`) follow it.
   const poisoned = new Set<ResolvedElement>();
   let expected: ExpectedWarning[] | undefined;
+  const bind = doorRuns(walls);
   const resolvedElements = entries
     .filter((e) => !dropped.has(e))
     .flatMap((e) => {
       const el = e.resolved!;
+      if (el.kind === "door" && el.host && (!el.doorKind || el.doorKind === "hinged" || el.doorKind === "double"))
+        bind(el.host);
       const def = registry.byKind.get(el.kind);
       if (e.node.expectation) {
         expected ??= [];

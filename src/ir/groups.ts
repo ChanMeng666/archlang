@@ -19,12 +19,12 @@ import type { Registry } from "../registry.js";
 import type { WallSegment } from "../geometry.js";
 import type { Standing } from "../host-spot.js";
 import { distPointToWallSegment, onWallReach, segmentsOfWall } from "../geometry.js";
-import { ON_LINE_MM, openingOnLine, standingPoint } from "../geometry/band.js";
+import { bindDoorRun, ON_LINE_MM, openingOnLine, standingPoint } from "../geometry/band.js";
 import type { RWall, RRoom, RDoor, RWindow, ROpening, ResolvedElement, ResolvedPlan } from "./types.js";
 import type { Entry, ElementBudget } from "./expand.js";
 import { MAX_ELEMENTS, stampProvenance } from "./expand.js";
 import { carryPrefix, isPluginElement, thawed, yieldedWalls } from "./side-tables.js";
-import { elementFrames } from "../expr.js";
+import { chargeSteps, elementFrames } from "../expr.js";
 import { pushAll } from "../many.js";
 import { idSpanOf, type IdDecl } from "../id-spans.js";
 
@@ -481,10 +481,12 @@ export function afterDemolition(
     e.kind === "opening" && e._derived !== undefined && !!e.host && hostWallOf(e.host, walls)?.status === "demolish";
   const standingWalls = walls.filter((w) => !demolished(w));
   // The standing walls that take a re-hosted opening, as copies with the opening appended.
+  const bind = doorRuns(standingWalls);
   const copies = new Map<RWall, RWall>();
   const moved = new Map<ResolvedElement, ResolvedElement>();
   for (const [el, seg] of rehosted) {
     const o = el as RDoor | RWindow | ROpening;
+    if (o.kind === "door") bind(seg);
     const target = hostWallOf(seg, standingWalls);
     if (!target) continue;
     const copy = copies.get(target) ?? carryPrefix(target, { ...target, openings: [...target.openings] });
@@ -536,6 +538,30 @@ export function demolishedHostDiagnostic(el: RDoor | RWindow | ROpening, host: R
     hints: [
       `The ${el.kind} is "${el.id}" and the wall "${host.id}". Remove the ${el.kind} (it goes with the wall), host it on a wall that stays, or keep the wall (\`status existing\`).`,
     ],
+  };
+}
+
+/** Bind only doors on mixed runs, after frames have been applied and before
+ * the range check reads their leaves. Flatten each such wall at most once. */
+export function doorRuns(walls: readonly RWall[]) {
+  let byId: Map<string, RWall> | undefined;
+  const runs = new Map<RWall, WallSegment[]>();
+  return (host: WallSegment) => {
+    if (!host.arcWall) return;
+    if (!byId) {
+      chargeSteps(walls.length);
+      byId = new Map(walls.map((w) => [w.id, w]));
+    }
+    const wall = byId.get(host.wallId);
+    if (!wall || wall.points.length < 3) return;
+    let run = runs.get(wall);
+    if (!run) {
+      chargeSteps(wall.points.length);
+      run = segmentsOfWall(wall);
+      if (!run.some((s) => !s.arc && (s.a.x !== s.b.x || s.a.y !== s.b.y))) run = [];
+      runs.set(wall, run);
+    }
+    if (run.length) bindDoorRun(host, run);
   };
 }
 
