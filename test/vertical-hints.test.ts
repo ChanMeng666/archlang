@@ -121,8 +121,8 @@ function steps(height: number, bottom = "", top = " risers 6", extra = "") {
   }`;
 }
 
-function pasteFlights(source: string, code: string) {
-  const diagnostics = lint(source);
+function pasteFlights(source: string, code: string, options = {}) {
+  const diagnostics = lint(source, options);
   expect(diagnostics.map((w) => w.code)).toEqual([code]);
   const hint = diagnostics[0]!.hints![0]!;
   let edited = source;
@@ -131,7 +131,8 @@ function pasteFlights(source: string, code: string) {
     edited = edited.replaceAll(from!, to!);
   }
   expect(edited).not.toBe(source);
-  clean(edited);
+  expect(compile(edited).errors).toEqual([]);
+  expect(lint(edited, options)).toEqual([]);
   return edited;
 }
 
@@ -251,4 +252,15 @@ it.each([
     for (const w of left)
       expect(before.filter((x) => x !== warning).map((x) => [x.code, x.level])).toContainEqual([w.code, w.level]);
   }
+});
+
+it.each([
+  [2200, 1000],
+  [2100, 1200],
+] as const)("updates the upper counts even when the profile asks only for more going at %i mm", (height, run) => {
+  const source = steps(height, "", " risers 5")
+    .replaceAll("1400", String(run))
+    .replace(/(level 3[^}]+size \d+x1000)\n/, "$1 risers 5\n");
+  const edited = pasteFlights(source, "W_STAIR_TOO_STEEP", { profile: "us-residential-advisory" });
+  expect(edited.slice(edited.indexOf("level 3"))).toMatch(/risers [6-9]/);
 });
