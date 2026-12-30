@@ -1682,8 +1682,8 @@ interface WetFloor {
   pieces: LatticePoint[][] | null;
   /** The corner ring of a polygon or a circle, `null` for a rectangle. */
   ring: LatticePoint[] | null;
-  /** A circle: its 48-gon is one convex piece, never ear-clipped. */
-  circle: boolean;
+  /** Centre and radius for a pair of round floors, including a full turn of arcs. */
+  circle: RRoom["circle"];
 }
 
 /** `(b − a) × (p − a)` on the lattice. */
@@ -1802,15 +1802,16 @@ const piecePairReads = (a: number, b: number): number => 18 * a * b;
  * R20 · wet-room stacking (the stacking half of the design catalogue's R20, taste notes
  * §5.2). On a plan of two or more storeys that hold a bath or a WC, each such room is stacked when
  * its floor overlaps, in plan, the floor of one on the nearest storey above or below that holds one.
- * Decided exactly on the 0.001 mm lattice, from the SHAPE (a polygon's ring, a circle's tessellation,
- * a rectangle's own corners): two floors overlap when their boxes overlap by more than 1 mm across
+ * On the 0.001 mm lattice two circles are compared by their radii and centre distance.
+ * Other curved boundaries use chords spanning at most 7.5°. For these and straight rings,
+ * two floors overlap when their boxes overlap by more than 1 mm across
  * on both axes (for two rectangles, the floors themselves: `W_ROOM_OVERLAP`'s margin) and, with a
  * polygon or a circle among them, some convex piece of one and some of the other have no edge, of
  * either, that keeps the other within 1 mm of its outside (the separating-axis test, in integers).
  * So floors that touch, or do not meet, are never stacked; two rectangles are stacked exactly when
  * they overlap by more than 1 mm across on both axes; and a floor that reaches more than 1 mm
  * across into a polygon's floor is stacked (a bath flush with an arm of an L below, or 1.1 mm into
- * one), one that reaches 1 mm or less is not. The one band where the verdict can go either way is
+ * one), one that reaches 1 mm or less is not. For straight rings the verdict can go either way for
  * an overlap of 1 mm or less across, measured at an inside corner of a polygon, where an ear-clip
  * diagonal meets the overlap: there the reading depends on how the ring is cut, which a mirror or
  * a turn of the plan changes (where the author started the ring does not: it is cut from its least
@@ -1848,7 +1849,8 @@ const R20: TasteCriterionDef = {
       const ids = new Set(s.summary.rooms.filter((r) => isSanitary(r.uses)).map((r) => r.id));
       const rooms = irRoomsOf(s).filter((r) => ids.has(r.id));
       if (rooms.length === 0) continue;
-      for (const r of rooms) n += floorReads(ringSize(r), r.circle ? "circle" : r.poly ? "polygon" : "rect");
+      for (const r of rooms)
+        n += (r.edges?.length ?? 0) + floorReads(ringSize(r), r.circle ? "circle" : r.poly ? "polygon" : "rect");
       wet.push({
         level: s.level ?? 0,
         rooms: rooms.length,
@@ -1903,7 +1905,7 @@ const R20: TasteCriterionDef = {
           x1 = x0 + lattice(r.size.w);
           y1 = y0 + lattice(r.size.h);
         }
-        floors.push({ room: r, x0, y0, x1, y1, pieces: null, ring, circle: r.circle !== undefined });
+        floors.push({ room: r, x0, y0, x1, y1, pieces: null, ring, circle: circleOf(r, work) });
       }
       if (floors.length === 0) continue;
       let at = wet.length;
@@ -1918,7 +1920,7 @@ const R20: TasteCriterionDef = {
     const piecesOf = (f: WetFloor): LatticePoint[][] => {
       if (f.pieces === null) {
         f.pieces = f.ring
-          ? convexPieces(f.ring, work, f.circle)
+          ? convexPieces(f.ring, work, !!f.room.circle)
           : [
               [
                 { x: f.x0, y: f.y0 },
@@ -1930,8 +1932,19 @@ const R20: TasteCriterionDef = {
       }
       return f.pieces;
     };
-    /** Do the two floors overlap in plan? The box test is the pair's second unit. */
+    /** Do the two floors overlap in plan? The circle or box test is the pair's second unit. */
     const floorsOverlap = (a: WetFloor, b: WetFloor): boolean => {
+      if (a.circle && b.circle) {
+        // The largest common disc has diameter min(2r, 2s, r+s-distance).
+        // Compare squared distances only after ruling out tiny contained discs.
+        const r = lattice(a.circle.r);
+        const s = lattice(b.circle.r);
+        if (2n * r <= R20_OVERLAP || 2n * s <= R20_OVERLAP) return false;
+        const dx = latticeGap(a.circle.c.x, b.circle.c.x);
+        const dy = latticeGap(a.circle.c.y, b.circle.c.y);
+        const reach = r + s - R20_OVERLAP;
+        return dx * dx + dy * dy < reach * reach;
+      }
       const ox = (a.x1 < b.x1 ? a.x1 : b.x1) - (a.x0 > b.x0 ? a.x0 : b.x0);
       const oy = (a.y1 < b.y1 ? a.y1 : b.y1) - (a.y0 > b.y0 ? a.y0 : b.y0);
       if (ox <= R20_OVERLAP || oy <= R20_OVERLAP) return false;

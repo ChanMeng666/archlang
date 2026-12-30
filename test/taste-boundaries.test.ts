@@ -116,3 +116,29 @@ it("recognises a complete turn with one centre and radius, in either direction",
   ])
     expect(criterion(plan(shape), "R18").assessable).toBe(true);
 });
+
+it("R20 compares round floors by centre distance with a strict 1 mm margin", () => {
+  const stack = (x: number, y: number, radius = 3000, lower = "circle at (0,0) radius 3000") => {
+    const source = `plan "Stack" {
+      grid 0
+      level 0 {
+        room id=a ${lower} uses bath
+        room id=c at (-7000,0) size 3000x3000 uses living
+      }
+      level 1 { room id=b circle at (${x},${y}) radius ${radius} uses bath }
+    }`;
+    const row = criterion(source, "R20");
+    const diameter = Math.min(2 * radius, 3000 + radius - Math.hypot(x, y));
+    expect(row.measured).toEqual({ num: diameter > 1 ? 2 : 0, den: 2 });
+    return taste(source).score;
+  };
+  expect(stack(5980, 390)).toBe(0.5);
+  expect(stack(5998, 0)).toBe(0.5);
+  stack(-390, 5980);
+  stack(5980, 390, 3000, "polygon (-3000,0) arc (3000,0) radius 3000 cw arc (-3000,0) radius 3000 cw");
+  for (const x of [5998.999, 5999, 5999.001, 6000]) stack(x, 0);
+  // A 3:4:5 triangle, unequal radii and the same margin away from the axes.
+  stack(3000, 4000, 2001);
+  stack(3000, 4000, 2001.001);
+  stack(0, 0, 1000);
+});
