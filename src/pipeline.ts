@@ -249,6 +249,9 @@ export function compileUncachedWithoutErrorCard(
   let scene: Scene | undefined;
   let pages: CompilePage[] | undefined;
   let layerError: Diagnostic | undefined;
+  // Optional ordering shares a work allowance across pages. Leave the drawing's
+  // remaining strokes available to an overlay on the next storey.
+  const orderRoom = { ...room };
   function renderPage(i: number, page: Scene): string {
     if (layerError) return "";
     draw?.(
@@ -260,7 +263,7 @@ export function compileUncachedWithoutErrorCard(
       room,
       (warning) => all.push(warning),
     );
-    return layerError ? "" : renderSvg(page, opts);
+    return layerError ? "" : renderSvg(page, opts, orderRoom);
   }
   // The drawing's meter counts each storey against its own caps (`src/draw-meter.ts`).
   const metered = meterDraw(() => {

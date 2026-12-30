@@ -40,14 +40,9 @@
 <line x1="19474" y1="13626" x2="19474" y2="17174" stroke="#9a9488" stroke-width="13"/>
 <line x1="19726" y1="13374" x2="19474" y2="13626" stroke="#9a9488" stroke-width="13"/>
 <line x1="19726" y1="15400" x2="19474" y2="15400" stroke="#9a9488" stroke-width="13"/>
-<line x1="19726" y1="17426" x2="14674" y2="17426" stroke="#9a9488" stroke-width="13"/>
 <line x1="19474" y1="17174" x2="14926" y2="17174" stroke="#9a9488" stroke-width="13"/>
 <line x1="19726" y1="17426" x2="19474" y2="17174" stroke="#9a9488" stroke-width="13"/>
-<line x1="18000" y1="17426" x2="18000" y2="17174" stroke="#9a9488" stroke-width="13"/>
-<line x1="16400" y1="17426" x2="16400" y2="17174" stroke="#9a9488" stroke-width="13"/>
-<line x1="14674" y1="17426" x2="14674" y2="13374" stroke="#9a9488" stroke-width="13"/>
 <line x1="14926" y1="17174" x2="14926" y2="13626" stroke="#9a9488" stroke-width="13"/>
-<line x1="14674" y1="17426" x2="14926" y2="17174" stroke="#9a9488" stroke-width="13"/>
 <line x1="14674" y1="15400" x2="14926" y2="15400" stroke="#9a9488" stroke-width="13"/>
 <line x1="400" y1="400" x2="7100" y2="400" stroke="#9a9488" stroke-width="18"/>
 <line x1="400" y1="274" x2="400" y2="526" stroke="#9a9488" stroke-width="13"/>
@@ -97,6 +92,13 @@
 <text x="3750" y="2480" font-size="170" fill="#9a9488" text-anchor="middle" dominant-baseline="central">21.4 m²</text>
 <text x="12600" y="19160" font-size="200" fill="#9a9488" text-anchor="middle" dominant-baseline="central" font-weight="600">Lawn</text>
 <text x="12600" y="19380" font-size="170" fill="#9a9488" text-anchor="middle" dominant-baseline="central">49.0 m²</text>
+</g>
+<g id="L-SITE-2" inkscape:groupmode="layer" inkscape:label="L-SITE">
+<line x1="19726" y1="17426" x2="14674" y2="17426" stroke="#9a9488" stroke-width="13"/>
+<line x1="18000" y1="17426" x2="18000" y2="17174" stroke="#9a9488" stroke-width="13"/>
+<line x1="16400" y1="17426" x2="16400" y2="17174" stroke="#9a9488" stroke-width="13"/>
+<line x1="14674" y1="17426" x2="14674" y2="13374" stroke="#9a9488" stroke-width="13"/>
+<line x1="14674" y1="17426" x2="14926" y2="17174" stroke="#9a9488" stroke-width="13"/>
 </g>
 <g id="A-FLOR-STRS" inkscape:groupmode="layer" inkscape:label="A-FLOR-STRS">
 <polygon points="7600,5600 8400,5600 8400,8800 7600,8800" fill="#f4f2ee" stroke="#6c6864" stroke-width="18"/>
