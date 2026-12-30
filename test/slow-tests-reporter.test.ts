@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 // @ts-expect-error — the Vitest runner is an .mjs script with no type declarations.
 import CoverageHooks from "../scripts/coverage-hooks.mjs";
 import SlowTestsReporter, {
@@ -22,15 +22,24 @@ import { withTmpDir } from "./helpers/tmp.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
+// Neither a fixture reporter nor its child process may write to the enclosing Windows shard's part.
+beforeEach(() => {
+  vi.stubEnv("NEAR_LIMIT_OUT", "");
+  return () => {
+    vi.unstubAllEnvs();
+  };
+});
+
 /** Run the real reporters and workers, isolated from this worker's Vitest configuration. */
 function runChild(dir: string, ...flags: string[]) {
   const out = join(dir, "out.json");
+  const count = join(dir, "files.json");
   const summary = join(dir, "summary.md");
   writeFileSync(summary, "before\n");
   writeFileSync(join(dir, "package.json"), `{ "type": "module" }\n`);
   writeFileSync(join(dir, "vitest.config.mjs"), "export default {};\n");
-  copyFileSync(join(ROOT, "scripts/slow-tests-reporter.mjs"), join(dir, "slow-tests-reporter.mjs"));
-  copyFileSync(join(ROOT, "scripts/coverage-hooks.mjs"), join(dir, "coverage-hooks.mjs"));
+  for (const script of ["slow-tests-reporter.mjs", "coverage-hooks.mjs", "nightly-reports.mjs", "nightly-matrix.mjs"])
+    copyFileSync(join(ROOT, "scripts", script), join(dir, script));
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(?:VITEST|TEST$|NODE_ENV$)/.test(k)));
   symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"), "junction");
   try {
@@ -40,6 +49,7 @@ function runChild(dir: string, ...flags: string[]) {
         join(ROOT, "node_modules/vitest/vitest.mjs"),
         "run",
         "--reporter=default",
+        "--reporter=./nightly-reports.mjs",
         "--reporter=./slow-tests-reporter.mjs",
         ...flags,
       ],
@@ -47,7 +57,7 @@ function runChild(dir: string, ...flags: string[]) {
         cwd: dir,
         encoding: "utf8",
         timeout: 110_000,
-        env: { ...env, SLOW_TESTS_OUT: out, NEAR_LIMIT_SUMMARY: summary },
+        env: { ...env, TEST_FILES_OUT: count, SLOW_TESTS_OUT: out, NEAR_LIMIT_SUMMARY: summary },
       },
     );
     expect(r.status, r.stdout + r.stderr).toBe(0);
@@ -56,7 +66,7 @@ function runChild(dir: string, ...flags: string[]) {
     unlinkSync(join(dir, "node_modules"));
   }
   const rows = JSON.parse(readFileSync(out, "utf8")) as { file: string; test: string; ms: number; limit?: number }[];
-  return { rows, said: readFileSync(summary, "utf8") };
+  return { rows, said: readFileSync(summary, "utf8"), files: JSON.parse(readFileSync(count, "utf8")) };
 }
 
 describe("the slow tests vitest reports", () => {
@@ -90,7 +100,8 @@ describe.concurrent("limited group", { timeout: 60_000 }, () => {
 });\n`,
       );
       put("test/b.test.ts", `${head}vi.setConfig({ testTimeout: 60_000 });\nit("the file's own", slow);\n`);
-      const { rows, said } = runChild(dir);
+      const { rows, said, files } = runChild(dir);
+      expect(files).toBe(2);
       expect(rows.map((r) => [r.file, r.test])).toEqual([
         ["test/a.test.ts", "group > no limit"],
         ["test/a.test.ts", "group > the default written out"],
@@ -122,7 +133,8 @@ describe("teardown", () => {
 });
 `,
       );
-      const { said } = runChild(dir, "--coverage", "--testTimeout=30000", "--reporter=blob");
+      const { said, files } = runChild(dir, "--coverage", "--testTimeout=30000", "--reporter=blob");
+      expect(files).toBe(1);
       expect(said).toContain("Tests and hooks at 50 % or more of their own limit: 3");
       expect(said).toContain("of 6 s: `test/coverage.test.ts > beforeAll`");
       expect(said).toContain("of 6 s: `test/coverage.test.ts > slow body`");
