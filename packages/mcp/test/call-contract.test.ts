@@ -116,3 +116,28 @@ it("limits the promise of pages to SVG, text and Plan JSON", async () => {
   expect(tool?.description).toContain("`levels`");
   expect(tool?.description).toContain("render warnings");
 });
+
+const hasRenderer = await import("@resvg/resvg-js").then(
+  () => true,
+  () => false,
+);
+
+it.runIf(hasRenderer)("tags PNG glyph warnings with the rendered storey", async () => {
+  const client = await connect();
+  const source = `plan "P" {
+    level 0 { room id=a at (0,0) size 3000x3000 }
+    level 1 { room id=b at (0,0) size 3000x3000 label "B🌲" }
+  }`;
+  const args = { source, format: "png", width: 512 };
+  expect(await call(client, "compile", args)).toMatchObject({ levels: [0, 1], diagnostics: [] });
+  const upper = await call(client, "compile", { ...args, level: 1 });
+  expect(upper).toMatchObject({
+    ok: true,
+    diagnostics: [{ code: "W_GLYPH_UNSUPPORTED", level: 1, message: expect.stringMatching(/^Level 1: /) }],
+  });
+  const lower = source.replace("level 1", "level -1");
+  expect(await call(client, "compile", { ...args, source: lower })).toMatchObject({
+    levels: [-1, 0],
+    diagnostics: [{ code: "W_GLYPH_UNSUPPORTED", level: -1 }],
+  });
+});

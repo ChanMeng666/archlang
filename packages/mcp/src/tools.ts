@@ -776,7 +776,7 @@ async function pngResult(
   source: string,
   pageScene: Scene,
   pageSvg: string,
-  meta: Record<string, unknown>,
+  meta: { level?: number; levels?: number[] },
   diagnostics: ReturnType<typeof diagnosticToJson>[],
   requestedWidth: number | undefined,
   strict: boolean | undefined,
@@ -802,7 +802,13 @@ async function pngResult(
   const warnings: Diagnostic[] = [];
   let bytes: Uint8Array;
   try {
-    bytes = await renderPng(pageScene, { width, scale: 1, onDiagnostic: (d) => warnings.push(d) });
+    const level = meta.level ?? meta.levels?.[0];
+    bytes = await renderPng(pageScene, {
+      width,
+      scale: 1,
+      onDiagnostic: (d) =>
+        warnings.push(level === undefined ? d : { ...d, level, message: `Level ${level}: ${d.message}` }),
+    });
   } catch (e) {
     if (isOptionalDepError(e)) return unavailable();
     return failed("internal", { format: "png", error: (e as Error).message ?? String(e), ...meta, diagnostics });
