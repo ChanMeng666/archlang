@@ -278,7 +278,106 @@ function walk(src: string) {
 
 const shutFlat = FLAT.replace("door id=mid on m at 2250 width 900", "");
 
+function completeSuggestions(src: string) {
+  return suggestTopology(src, {}, () => {
+    throw new Error("Unexpectedly interrupted suggestion search");
+  });
+}
+
 suite.each(views)("opposite wall faces, %s", (view) => {
+  it.each([1, 50, 200])("rejects exterior doors and windows across a %i mm gap", (gap) => {
+    const src = viewed(
+      `wall id=s exterior thickness 600 { (0,0) (6000,0) }
+      room id=b at (0,300) size 6000x4000 uses bedroom
+      room id=l at (0,-${4300 + gap}) size 6000x4000 uses living`,
+      view,
+    );
+    expect(completeSuggestions(src)).toEqual([]);
+  });
+
+  it("checks the far jamb even when the midpoint is outdoors and the wall runs backwards", () => {
+    // Both proposed openings centre at x=3000. Living covers only the right-hand part.
+    const src = viewed(
+      `wall id=s exterior thickness 600 { (6000,0) (0,0) }
+      room id=b at (0,300) size 6000x4000 uses bedroom
+      room id=l at (3200,-4350) size 2800x4000 uses living`,
+      view,
+    );
+    // A 1200 mm host centred on the same spot leaves no room to move either opening.
+    const narrow = src.replace("(6000,0) (0,0)", "(3600,0) (2400,0)");
+    expect(compile(narrow).errors).toEqual([]);
+    expect(completeSuggestions(narrow)).toEqual([]);
+    // On the long wall the exposed run is [0,3200]. At x=1600 the reversed station is 73.333%.
+    const safe = completeSuggestions(src).flatMap((s) => s.candidates.map((c) => c.insertText));
+    expect(safe).toEqual([
+      expect.stringMatching(/^door on (u\.)?s at 73\.333% width 900$/),
+      expect.stringMatching(/^window on (u\.)?s at 73\.333% width 1200$/),
+    ]);
+    for (const text of safe) {
+      const fixed = src.slice(0, -1) + text + "\n}";
+      const code = text.startsWith("door") ? "W_NO_ENTRANCE" : "W_BEDROOM_NO_WINDOW";
+      expect(diagnostics(fixed).map((d) => d.code)).not.toContain(code);
+    }
+    // Move the entire floor beyond the far probe. Both openings should now be possible.
+    const clear = src.replace("-4350", "-4700");
+    expect(compile(clear).errors).toEqual([]);
+    expect(
+      completeSuggestions(clear)
+        .map((s) => s.code)
+        .sort(),
+    ).toEqual(["W_BEDROOM_NO_WINDOW", "W_NO_ENTRANCE"]);
+  });
+
+  it("does not open into the room across separately rounded inch dimensions", () => {
+    const src = viewed(
+      `wall id=s exterior thickness 16in { (0,0) (240in,0) }
+      room id=b at (0,8in) size 240in x 151in uses bedroom
+      room id=l at (0,-159in) size 240in x 151in uses living`,
+      view,
+    );
+    expect(completeSuggestions(src)).toEqual([]);
+  });
+
+  it.each([200, 300, 400])("sees rooms drawn to both faces of a %i mm exterior wall in either order", (t) => {
+    const wall = `wall id=s exterior thickness ${t} { (0,0) (6000,0) }`;
+    const b = `room id=b at (0,${t / 2}) size 6000x4000 uses bedroom`;
+    const l = `room id=l at (0,-${4000 + t / 2}) size 6000x4000 uses living`;
+    for (const pair of [
+      [b, l],
+      [l, b],
+    ]) {
+      const src = viewed([wall, ...pair].join("\n"), view);
+      expect(completeSuggestions(src)).toEqual([]);
+    }
+  });
+
+  it.each([100, 500])("keeps an entrance out of a court across a %i mm recess", (depth) => {
+    const ring = [
+      "(4000,0)",
+      "(5300,0)",
+      `(5300,${depth})`,
+      `(6700,${depth})`,
+      "(6700,0)",
+      "(8000,0)",
+      "(8000,4000)",
+      "(4000,4000)",
+    ];
+    for (const points of [ring, [...ring].reverse()]) {
+      const src = viewed(
+        `wall id=s exterior thickness 300 { (0,0) (8000,0) (8000,4000) (0,4000) close }
+        wall exterior thickness 200 { (4000,0) (4000,-3000) (11000,-3000) (11000,7000) (4000,7000) (4000,4000) }
+        wall id=m partition thickness 100 { (4000,0) (4000,4000) }
+        room id=b at (0,0) size 4000x4000 uses bedroom
+        room id=l polygon ${points.join(" ")} uses living
+        door id=entry at (2000,0) width 1000 wall s
+        door id=mid at (4000,2000) width 800 wall m`,
+        view,
+      );
+      const advice = lint(src).find((d) => d.code === "W_ENTRANCE_INTO_PRIVATE");
+      expect(advice?.hints?.[0]).toContain("Put an entrance hall");
+    }
+  });
+
   it("does not offer daylight through another room, in either declaration order", () => {
     const bedroom = "room id=b at (0,300) size 6000x4000 uses bedroom";
     const living = "room id=l at (0,-4300) size 6000x4000 uses living";
@@ -309,8 +408,14 @@ suite.each(views)("opposite wall faces, %s", (view) => {
     expect(diagnostics(fixed).map((d) => d.code)).not.toContain("W_BEDROOM_NO_WINDOW");
   });
 
-  it("prefers a door across the thick partition and the pasted door reaches Living", () => {
-    const src = viewed(shutFlat, view);
+  it.each([300, 720])("prefers a door across a %i mm partition and the pasted door reaches Living", (t) => {
+    const src = viewed(
+      shutFlat
+        .replace("partition thickness 720", `partition thickness ${t}`)
+        .replace("(360,4610)", `(360,${4250 + t / 2})`)
+        .replaceAll("3780x3530", `3780x${3890 - t / 2}`),
+      view,
+    );
     const first = suggestTopology(src).find((s) => s.code === "W_ROOM_UNREACHABLE")?.candidates[0]?.insertText;
     expect(first).toMatch(/^door on (u\.)?m at 50% width 900$/);
     const fixed = src.slice(0, -1) + first + "\n}";

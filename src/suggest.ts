@@ -31,6 +31,7 @@ import { resolvePlan } from "./resolve-full.js";
 import { wallPhraseOf } from "./wall-ref.js";
 import {
   connectorConnection,
+  connectorFaces,
   DEFAULT_TOL,
   EXTERIOR_NODE,
   pointInRoomBox,
@@ -50,7 +51,14 @@ import { litOtherwise, otherLight, type RoofLit } from "./analyze/daylight.js";
 import { buildingContexts } from "./lint/storeys.js";
 import type { LevelNode } from "./ast.js";
 import type { BBox } from "./geometry/rect.js";
-import { hostInfoForWalls, segmentLength, segmentPointAlong, segmentsOfWall, type WallSegment } from "./geometry.js";
+import {
+  hostInfoForWalls,
+  segmentLength,
+  segmentPointAlong,
+  segmentsOfWall,
+  wallFaceProbes,
+  type WallSegment,
+} from "./geometry.js";
 import { collinearOverlapLength, effectiveVertices, polygonEdges, VERTEX_EPS } from "./geometry/polygon.js";
 import { printedAttachment } from "./attach.js";
 import { chargeSteps, withStepMeter } from "./expr.js";
@@ -114,6 +122,9 @@ interface Edge {
   lo: number;
   hi: number;
 }
+
+/** Direction along the fixed axis from the room through this edge. */
+const outwardOf = (rect: BBox, e: Edge): 1 | -1 => (e.fixed === (e.axis === "h" ? rect.y : rect.x) ? -1 : 1);
 
 /** The four edges of a room rectangle: top, bottom (horizontal), left, right (vertical). */
 function edgesOf(r: BBox): Edge[] {
@@ -616,24 +627,16 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, le
   // A separate MAX_EVAL_STEPS allowance across storeys, outside resolution. Pay up front
   // for the run lists, edge scans, gaps, nearest-wall reads and room probes.
   chargeSteps(wallSegs.length + walls.length + rooms.length);
-  const thickRuns: HostRun[] = [];
-  const hosts = walls.map((wall) => {
-    const host = wallRuns(wall);
-    if (wall.thickness / 2 > tol && !wall._derived?.open) {
-      chargeSteps(host.runs.length);
-      for (const segment of host.runs) if (!segment.arc) thickRuns.push({ host, segment });
-    }
-    return host;
-  });
+  const hosts = walls.map(wallRuns);
   const corners = rooms.reduce((n, r) => n + (r.poly?.length ?? 4), 0);
   chargeSteps(doors.length + openings.length + windows.length);
   const connectors = [...doors, ...openings, ...windows];
   // Both rooms can end on their own face of one wall. Match their edges to that
   // run's centreline, then check for floor 1 mm beyond its opposite face.
   const opposite = (room: RRoom, e: Edge, run: Run, on: { lo: number; hi: number }) => {
-    const rect = rectOf(room);
-    const outward = e.fixed === (e.axis === "h" ? rect.y : rect.x) ? -1 : 1;
     const fixed = e.axis === "h" ? run.a.y : run.a.x;
+    // Only a centred edge on a narrow wall is fully covered by the ordinary edge search.
+    if (run.thickness / 2 <= tol && Math.abs(fixed - e.fixed) <= VERTEX_EPS) return [];
     const line = { axis: e.axis, fixed, ...on };
     chargeSteps(corners);
     return neighbourRunsOnEdge(
@@ -641,7 +644,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, le
       rooms,
       room.id,
       perimeterReach(run.thickness, tol),
-      outward,
+      outwardOf(rectOf(room), e),
       run.thickness / 2 + 1,
     );
   };
@@ -677,7 +680,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, le
           const span = arcOpeningVoid(run.arc, c.at, c.width, run.thickness, c.jambs);
           if (span) occupied.push([span[0] - OPENING_CLEARANCE, span[1] + OPENING_CLEARANCE]);
         }
-      } else if (to === null && run.thickness / 2 > tol) {
+      } else if (to === null) {
         // Only the exposed part of this run can take an exterior door or window.
         const behind = opposite(room, e, run, on);
         if (behind.length) {
@@ -690,43 +693,78 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, le
         chargeSteps(sortCost(occupied.length));
         occupied.sort((a, b) => a[0] - b[0]);
       }
-      chargeSteps(1 + occupied.length);
-      for (const gap of freeRuns(on.lo, on.hi, occupied)) {
+      const tryGap = (gap: { lo: number; hi: number }) => {
         const len = gap.hi - gap.lo;
-        if (len + VERTEX_EPS < (kind === "door" ? DOOR_WIDTH : WINDOW_WIDTH) || (best && len <= best.len)) continue;
+        if (len + VERTEX_EPS < (kind === "door" ? DOOR_WIDTH : WINDOW_WIDTH) || (best && len <= best.len)) return;
         chargeSteps(corners + (ref ? 0 : wallSegs.length));
         const c = composeOpening(kind, host, run, gap, ref, ir);
-        if (!c) continue;
+        if (!c) return;
         // As in describe: at overlapping floors even a point on the edge can belong
         // to another room. Read the resolved geometry, never compile the proposed text.
         if (kind === "door") {
           // An odd-mm host can need one more pass for an independently rounded half.
           if (c.host.thickness / 2 > tol && c.host.thickness % 2 === 1) chargeSteps(rooms.length);
           const { between } = connectorConnection(c, roomRects, tol, "probe", chargeSteps);
-          if (!between.includes(room.id) || !between.includes(to ?? EXTERIOR_NODE)) continue;
-          if (!to && view.ontoRoof?.(c)) continue;
+          if (!between.includes(room.id) || !between.includes(to ?? EXTERIOR_NODE)) return;
+          if (!to && view.ontoRoof?.(c)) return;
         } else {
           const { touching, reached } = roomsAtOpening(c, roomRects, tol);
           // The schedule's first contact cannot prove that the other face is outdoors.
-          if (!c.host.arc && c.host.thickness / 2 > tol && reached.length > 1) continue;
+          if (!c.host.arc && c.host.thickness / 2 > tol && reached.length > 1) return;
           let id: string | undefined = touching[0] ?? reached[0];
           if (id === undefined && run.arc) {
             chargeSteps(corners + wallSegs.length);
             id = arcWindowRoom(c, roomRects, tol, wallSegs, chargeSteps) ?? undefined;
           }
-          if (id !== room.id) continue;
+          if (id !== room.id) return;
+        }
+        if (to === null) {
+          // A gap can put the opposite floor just out of contact. Check the far
+          // face of the actual printed opening, including coverage at either jamb.
+          const faces = connectorFaces(c, roomRects, chargeSteps)!;
+          const { n } = wallFaceProbes(c.host, c.at, 1);
+          const outward = outwardOf(rectOf(room), e);
+          const far = (e.axis === "h" ? n.y : n.x) * outward > 0 ? faces[1] : faces[0];
+          if (far.holders.length) return;
+          if (far.cover.length) return far.cover;
         }
         best = { len, wallId: c.host.wallId, pct: c.pct, insertText: c.insertText };
+      };
+      chargeSteps(1 + occupied.length);
+      for (const gap of freeRuns(on.lo, on.hi, occupied)) {
+        const covered = tryGap(gap);
+        if (!covered || run.arc) continue;
+        // Only a jamb was blocked. Try once on either side of the intruding
+        // floors' bounds. Each alternative must pass the same face checks.
+        chargeSteps(covered.length + 2);
+        let left = gap.hi;
+        let right = gap.lo;
+        for (const { id } of covered) {
+          const r = roomRects.get(id)!;
+          left = Math.min(left, e.axis === "h" ? r.x : r.y);
+          right = Math.max(right, e.axis === "h" ? r.x + r.w : r.y + r.h);
+        }
+        tryGap({ lo: gap.lo, hi: left });
+        tryGap({ lo: right, hi: gap.hi });
       }
     }
     return best;
   };
   // The runs of a room's outside edge where a door would open onto ground closed off from the street
   // (RM1.3e), as blocked as a run furniture stands on. A door reaches half its width either way.
-  const closedRuns = (room: RRoom, e: Edge, segment: Run): Array<[number, number]> =>
-    closedAlongEdge(ground, roomBox(room), edgePoint(e, e.lo), edgePoint(e, e.hi), segment, tol, chargeSteps).map(
-      (r) => [e.lo + r.from, e.lo + r.to],
-    );
+  const closedRuns = (room: RRoom, e: Edge, segment: Run): Array<[number, number]> => {
+    // From lo to hi, the positive normal points down for a horizontal edge and left for a vertical one.
+    const outsideOnPlus = outwardOf(rectOf(room), e) === (e.axis === "h" ? 1 : -1);
+    return closedAlongEdge(
+      ground,
+      outsideOnPlus,
+      edgePoint(e, e.lo),
+      edgePoint(e, e.hi),
+      segment,
+      tol,
+      chargeSteps,
+    ).map((r) => [e.lo + r.from, e.lo + r.to]);
+  };
 
   const site = (room: RRoom, e: Edge, kind: "door" | "window", to: string | null = null, only?: HostRun) => {
     chargeSteps(only ? 1 : wallSegs.length + hosts.length);
@@ -753,8 +791,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, le
   // Both reconnection rules need a door whose two jambs face the same neighbour.
   const doorsOnEdge = (room: RRoom, rect: BBox, e: Edge, eligible: (id: string) => boolean) => {
     chargeSteps(corners);
-    const outward = e.fixed === (e.axis === "h" ? rect.y : rect.x) ? -1 : 1;
-    const across = neighbourRunsOnEdge(e, rooms, room.id, tol, outward);
+    const across = neighbourRunsOnEdge(e, rooms, room.id, tol, outwardOf(rect, e));
     const isExteriorEdge = across.length === 0 && view.exteriorOk;
     const runs: Array<{ to: string | null; lo: number; hi: number }> = isExteriorEdge
       ? [{ to: null, lo: e.lo, hi: e.hi }]
@@ -768,15 +805,18 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, le
       if (hit && (!had || hit.candidate.len > had.candidate.len)) best.set(to, hit);
     };
     for (const run of runs) consider(run.to, run.lo, run.hi);
-    // A room across a thick wall may lie outside the ordinary edge search.
-    // Limit the extra reach to the straight stretch that supplies it.
-    chargeSteps(thickRuns.length);
-    for (const wall of thickRuns) {
-      const on = segOnEdge(wall.segment, e, tol, false);
-      if (!on) continue;
-      const neighbours = opposite(room, e, wall.segment, on);
-      chargeSteps(neighbours.length);
-      for (const n of neighbours) if (eligible(n.id)) consider(n.id, n.lo, n.hi, wall);
+    // Even on a 300 mm partition the two faces are farther apart than tol.
+    // Limit each extra search to the straight stretch that reaches both rooms.
+    chargeSteps(hosts.length + wallSegs.length);
+    for (const host of hosts) {
+      if (host.wall._derived?.open) continue;
+      for (const segment of host.runs) {
+        const on = segOnEdge(segment, e, tol, false);
+        if (!on) continue;
+        const neighbours = opposite(room, e, segment, on);
+        chargeSteps(neighbours.length);
+        for (const n of neighbours) if (eligible(n.id)) consider(n.id, n.lo, n.hi, { host, segment });
+      }
     }
     return best;
   };
