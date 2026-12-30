@@ -84,3 +84,26 @@ it("advertises spelling hints only for close reference topics", async () => {
     expect((await call(client, "reference", { topics: [topic] })).unknown).toEqual([expected]);
   }
 });
+
+it("distinguishes formatter and link input limits from source failures", async () => {
+  const client = await connect();
+  const { tools } = await client.listTools();
+  for (const [name, cap] of [
+    ["fmt", 4],
+    ["link", 1],
+  ] as const) {
+    const help = tools.find((t) => t.name === name)?.description;
+    expect(help).toContain(`${cap} MiB`);
+    expect(help).toContain("E_INPUT_TOO_LARGE");
+    expect(help).toContain('"arguments"');
+    const source = room + "#" + " ".repeat(cap * 1024 * 1024 - room.length);
+    const out = await call(client, name, { source });
+    expect(out).toMatchObject({
+      ok: false,
+      error_kind: "arguments",
+      argument: "source",
+      diagnostics: [{ code: "E_INPUT_TOO_LARGE" }],
+    });
+    for (const key of ["formatted", "parsed", "playground", "embed"]) expect(out).not.toHaveProperty(key);
+  }
+});

@@ -1878,8 +1878,9 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Share link to the rendered plan",
       annotations: { ...TOOL_ANNOTATIONS, title: "Share link to the rendered plan" },
       description:
-        "Make two URLs that show a plan in the browser with nothing to install, for handing to a person. `playground` opens it in the hosted editor, rendered; `embed` draws it alone, for an iframe. The plan travels inside the URL, after the `#`, so it is never sent to a server and the URL carries nothing else. " +
+        "Share a plan in the editor (`playground`) or an iframe (`embed`). Both URLs carry the plan after `#`, never sent to a server. " +
         (opts.dxfOrigin !== undefined ? LINK_DXF_SENTENCE : "") +
+        'Above 1 MiB of UTF-8 (or a lower host limit): `ok:false`, `error_kind` "arguments", E_INPUT_TOO_LARGE, no URLs. ' +
         "A plan that does not compile still gets links, and the page shows its diagnostics; `ok` says whether it compiles, and `errors` counts the errors when it does not. `bytes` is the size of the compressed plan in the URL. " +
         "Use it to show a person the plan; `compile` returns the drawing itself to you. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
@@ -2142,10 +2143,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Format a plan canonically",
       annotations: { ...TOOL_ANNOTATIONS, title: "Format a plan canonically" },
       description:
-        "Format `source` in the canonical layout (indentation, line width 80, comments kept, every number written as the author wrote it). Nothing is written. The JSON matches the CLI's `fmt --json` report. Use `formatted` for the text, `changed` to see whether it differs from `source`, and `output_hash` for its SHA-256. " +
+        "Format like `fmt --json` (width 80, comments and number spellings kept). Returns `formatted`, `changed` and `output_hash` (SHA-256). " +
         "Use it to tidy a plan before you keep it. Use `repair`, `fix` or `finish` to change its content. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
-        'On refusal, `ok` and `parsed` are false, `error_kind` is "source", `formatted` holds the unchanged input and `diagnostics` explains why. The `refusal` field is "parse" for invalid input or "readback" when formatting would change how the plan is read. Older compilers may omit this field.',
+        'Over the source limit (4 MiB on stdio), `ok:false`, `error_kind` "arguments", E_INPUT_TOO_LARGE, no `parsed` or `formatted`. On formatter refusal, `ok` and `parsed` are false, `error_kind` is "source", `formatted` holds the unchanged input and `diagnostics` explains why. The `refusal` field is "parse" for invalid input or "readback" when formatting would change how the plan is read. Older compilers may omit this field.',
       inputSchema: { source: z.string().describe("ArchLang source.") },
     },
     hashingGuarded(async ({ source }) => {
