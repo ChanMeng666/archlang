@@ -489,3 +489,45 @@ it("keeps comments inside the expression they follow, even between two bindings 
     expect(formatChecked(once.formatted)).toEqual(once);
   }
 });
+
+it("keeps a trailing comment on each kind of setting, including those without AST spans", () => {
+  for (const setting of [
+    "north up",
+    "north hidden",
+    "units mm",
+    "grid 0",
+    "paper A4",
+    "scale 1:100",
+    "scale hidden",
+    "height 3000 clear 2500",
+    "datum level 0",
+    "site { street south }",
+    "dims auto",
+    "schedule rooms net",
+    "schedule openings sizes",
+    "schedule outdoor",
+    "schedule fixtures",
+    "legend all",
+    "show route ped",
+    "title hidden",
+    'notes "一" "二"',
+    'accTitle "标题"',
+    'accDescr "描述"',
+    'theme from "#123456"',
+    "theme blueprint",
+    'theme { font: "sans" }',
+    'style wall { stroke: "#123456" }',
+    "grid 10 north up # first\nnotes \"last\"",
+    "height 2500 + # extra\n500",
+  ]) {
+    const tail = setting.startsWith("datum") ? "level 0 {}" : "";
+    const src = 'plan "P" { let a=1 ' + setting + " # N\n" + tail + "}";
+    const once = formatChecked(src);
+    expect(once.parsed, src).toBe(true);
+    expect(commentOwners(once.formatted), src).toEqual(commentOwners(src));
+    expect(once.formatted).toContain("let a = 1\n");
+    expect(formatChecked(once.formatted), src).toEqual(once);
+  }
+  expect(format('plan "P" { let a=1 north up # N\n}')).toContain("north up  # N\n");
+  expect(format('plan "P" { let a=1 north up }')).toContain("north up\n\n  let a = 1");
+});

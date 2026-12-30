@@ -776,13 +776,15 @@ function northStr(n: PlanNode["north"]): string {
   return typeof n === "object" ? numStr(n.deg) : n;
 }
 
-/** On retry the gaps between imports, components and body statements contain the
+/** The gaps between imports, components and body statements contain the
  * original settings. Walk the tokens once to recover each run, leaving its internal
  * comments in the verbatim text and its leading and trailing comments to weaveSlots.
  * This also preserves repeated settings whose individual spans the AST no longer has. */
-function withSettingsInPlace(slots: Slot[], plan: PlanNode, source: string): Slot[] {
-  const tokens = tokensIn({ start: plan.bodyStart!, end: source.length }, plan.comments!, source);
+function withSettingsInPlace(slots: Slot[], plan: PlanNode, source: string, force: boolean): Slot[] | undefined {
+  const comments = plan.comments!;
+  const tokens = tokensIn({ start: plan.bodyStart!, end: source.length }, comments, source);
   const result: Slot[] = [];
+  let retain = force;
   let i = 0;
   const gapBefore = (limit: number): void => {
     const first = i;
@@ -790,6 +792,11 @@ function withSettingsInPlace(slots: Slot[], plan: PlanNode, source: string): Slo
     if (first === i) return;
     const start = tokens[first]!.start;
     const end = tokens[i - 1]!.end;
+    // A setting may have no span, no canonical line (grid 0), or several
+    // lines (notes). Keep the written run if it owns a comment. A standalone
+    // comment after the run still leads the next statement.
+    const c = comments[firstAfter(comments, (t) => t.span.start, start)];
+    if (c && c.span.start < limit && (c.span.start < end || sameLine(end, c.span.start, source))) retain = true;
     result.push(verbatim(start, end, source));
   };
   for (const slot of slots) {
@@ -798,7 +805,7 @@ function withSettingsInPlace(slots: Slot[], plan: PlanNode, source: string): Slo
     while (i < tokens.length && tokens[i]!.start < slot.end) i++;
   }
   gapBefore(tokens.at(-1)!.start); // up to the plan's closing brace
-  return result;
+  return retain ? result : undefined;
 }
 
 export function formatPlan(plan: PlanNode, source: string, inPlace = false): string {
@@ -896,10 +903,12 @@ export function formatPlan(plan: PlanNode, source: string, inPlace = false): str
 
   const bodyStart = plan.bodyStart ?? 0;
   const bodyComments = comments.filter((c) => c.span.start >= bodyStart);
-  const itemLines = weaveSlots(inPlace ? withSettingsInPlace(slots, plan, source) : slots, bodyComments, source);
+  const retained =
+    inPlace || (bodyStart && bodyComments.length) ? withSettingsInPlace(slots, plan, source, inPlace) : undefined;
+  const itemLines = weaveSlots(retained ?? slots, bodyComments, source);
 
-  const bodyParts: Doc[] = inPlace ? [] : [...settings];
-  for (const sd of inPlace ? [] : sections) {
+  const bodyParts: Doc[] = retained ? [] : [...settings];
+  for (const sd of retained ? [] : sections) {
     bodyParts.push("");
     bodyParts.push(sd);
   }
