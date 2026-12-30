@@ -7087,8 +7087,10 @@ anywhere in its statement, a string's `{…}` included, is refused. It is listed
 (one unknown on both sides is listed once, as the after side reads it), under one
 of three reasons:
 
-- `reads-undeclared`: the plugin declares no `reads`.
-- `reads-invalid`: the declaration is malformed. An entry of `exprs` is not an
+- `reads-undeclared`: the plugin needs a `reads` declaration and has none.
+- `reads-invalid`: input validation failed. This also applies when a built-in
+  reader checks a plugin statement without using a `reads` declaration.
+  For a declaration, an entry of `exprs` is not an
   expression tree as the parser builds one (a node missing a field, a node reached
   twice, as in a cycle), an id is not a string or names no element of the storey,
   or `reads` threw. Checking it never throws. The sweep takes nothing from such an

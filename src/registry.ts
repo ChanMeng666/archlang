@@ -395,7 +395,9 @@ export interface ElementReads {
    *  `undefined` entry (an optional clause not written) is skipped, a repeated one read once.
    *  Anything else that is not a well-formed expression tree as the parser builds it (a node
    *  missing a field, a node reached twice, as in a cycle), or a `reads` that throws, makes the
-   *  whole declaration invalid (`reason: "reads-invalid"`). The editor also refuses to edit
+   *  whole declaration invalid (`reason: "reads-invalid"`). The same reason applies when a
+   *  built-in reader fails input validation on a plugin statement without calling `reads`.
+   *  The editor also refuses to edit
    *  through a statement whose expressions carry a span outside it. */
   exprs: readonly (Expr | undefined)[];
   /** The element ids it names outside an expression (a host, a reference), as written in its

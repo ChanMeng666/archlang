@@ -356,7 +356,13 @@ function parseImpl(src: string, registry: Registry, lexer: (src: string) => LexR
   const diagnostics = [...lexDiags, ...p.diagnostics];
   // W7: `while`/reassignment soft-deprecation — purely syntactic, over the plan body
   // and every locally-declared component; see `src/while-deprecation.ts`'s header.
-  checkWhileDeprecation(plan, (d) => diagnostics.push(d));
+  try {
+    checkWhileDeprecation(plan, diagnostics);
+  } catch {
+    return {
+      diagnostics: [{ severity: "error", code: "E_PARSE", span: plan.headerSpan, message: "Invalid plugin statement" }],
+    };
+  }
   // The lexer needs no such flag: its diagnostics are all errors, so one that dropped any
   // has kept errors, and the cap sees them.
   return { plan, diagnostics: capDiagnostics(diagnostics, src.length, p.droppedError) };
@@ -1098,13 +1104,7 @@ class Parser {
             plan.body.push(this.#parseOneBodyStatement(plan.components));
         }
       } catch (e) {
-        if (e instanceof ParseError) {
-          this.#report(this.#parseErrorDiag(e));
-          this.#synchronize(start);
-          plan.body.push({ kind: "error", id: "", line: t.line, message: e.message, span: this.#spanFrom(start) });
-        } else {
-          throw e;
-        }
+        plan.body.push(this.#recover(e, t));
       } finally {
         this.#lead = t.value;
       }
@@ -2905,15 +2905,7 @@ class Parser {
           if (self === undefined || keep.kind !== "keep") return keep;
           // Every other form is checked once in each instance, in its own frame (PS4.8).
           if (mayStandInComponent(keep)) return keep;
-          const msg = COMPONENT_KEEP_REFUSED;
-          this.#report({
-            severity: "error",
-            message: msg,
-            code: "E_KEEP_PLACEMENT",
-            span: this.#spanFrom(t.start),
-            hints: ["move the keep to the plan's root"],
-          });
-          return { kind: "error", id: "", line: t.line, message: msg };
+          return this.#refused(t, COMPONENT_KEEP_REFUSED, { code: "E_KEEP_PLACEMENT" }, ["move the keep to the plan's root"]);
         },
       },
     ],
@@ -2921,8 +2913,8 @@ class Parser {
   ]);
 
   /** Report the consumed statement and keep its place in the body for recovery. */
-  #refused(t: Token, message: string, { code } = { code: "E_PARSE" }): Statement {
-    this.#report({ severity: "error", message, code, span: this.#spanFrom(t.start) });
+  #refused(t: Token, message: string, { code } = { code: "E_PARSE" }, hints?: string[]): Statement {
+    this.#report({ severity: "error", message, code, span: this.#spanFrom(t.start), ...(hints ? { hints } : {}) });
     return { kind: "error", id: "", line: t.line, message };
   }
 
@@ -3127,6 +3119,13 @@ class Parser {
     return [];
   }
 
+  #recover(e: unknown, t: Token): Statement {
+    if (!(e instanceof ParseError)) throw e;
+    this.#report(this.#parseErrorDiag(e));
+    this.#synchronize(t.start);
+    return { kind: "error", id: "", line: t.line, message: e.message, span: this.#spanFrom(t.start) };
+  }
+
   #parseBlockBodyInner(components: Map<string, ComponentDef>, selfName?: string): Statement[] {
     const open = this.#eat("lcurly");
     this.#lead = "";
@@ -3136,19 +3135,7 @@ class Parser {
       try {
         body.push(this.#parseOneBodyStatement(components, selfName));
       } catch (e) {
-        if (e instanceof ParseError) {
-          this.#report(this.#parseErrorDiag(e));
-          this.#synchronize(stmtTok.start);
-          body.push({
-            kind: "error",
-            id: "",
-            line: stmtTok.line,
-            message: e.message,
-            span: this.#spanFrom(stmtTok.start),
-          });
-        } else {
-          throw e;
-        }
+        body.push(this.#recover(e, stmtTok));
       } finally {
         this.#lead = stmtTok.value;
       }

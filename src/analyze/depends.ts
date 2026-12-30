@@ -144,9 +144,9 @@ export interface DependsUnknown {
   id: string;
   kind: string;
   /**
-   * Why. `reads-undeclared`: its plugin declares no `ElementDef.reads`. `reads-invalid`: the
-   * declaration is malformed (an entry that is not an expression, an id that is not a string or
-   * names no element of the storey, or `reads` threw). `no-statement`: its resolved element
+   * `reads-undeclared` means a required `ElementDef.reads` declaration is absent.
+   * `reads-invalid` means the declaration is invalid or the built-in reader failed input
+   * validation on a plugin statement without using `reads`. `no-statement`: its resolved element
    * carries no span that finds the statement it came from, so it has no `span` either.
    */
   reason: "reads-undeclared" | "reads-invalid" | "no-statement";
@@ -567,6 +567,16 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
           const parts = [index.reads(line.shared), index.reads(line.own)];
           const before = line.previous && roomOfLine.get(line.previous);
           roomOfLine.set(line.own.rooms[0]!, e.id);
+          if (parts.includes(null)) {
+            unknown.push({
+              id: e.id,
+              kind: e.kind,
+              reason: "reads-invalid",
+              span: [e.span!.start, e.span!.end],
+              ...(e._file !== undefined ? { file: e._file } : {}),
+            });
+            continue;
+          }
           let steps = before !== undefined ? before.length + 3 : 0;
           for (const p of parts) if (p) steps += stepsOfReads(p, undefined);
           if (!fits(steps)) {

@@ -23,7 +23,7 @@ import type { ParamDoc, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY } from "./element-docs.js";
 import { pluginDefOf } from "./registry.js";
 import { lex, type Token } from "./lexer.js";
-import { parse } from "./parser.js";
+import { isPluginStatement, parse } from "./parser.js";
 import { exprChildren } from "./cursor.js";
 import { statementReads } from "./cursor-reads.js";
 import { eachStatement, nodeAt, statementBodies, statementExprs } from "./cursor-walk.js";
@@ -223,7 +223,7 @@ function analyze(source: string, registry: Registry, cursor?: Span, tokens = lex
   eachStatement(plan, (s) => {
     if (s.kind === "error" && s.span) opaque.push(s.span);
     const p = pluginDefOf(registry, s.kind);
-    if (!p) return;
+    if (!p && !isPluginStatement(s)) return;
     const r = statementReads(s, p);
     const sp = s.span;
     const ok = r && sp && !r.ids.some((id) => !ids.has(id)) && r.exprs.every((e) => within(e, sp, source));
