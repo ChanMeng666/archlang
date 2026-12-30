@@ -42,6 +42,7 @@ it("checks plugin statements separately from their resolved values", () => {
     const index = indexStatements(d.plan!, plugins);
     const side = { ...d, index };
     expect(idDeltas(side, side)).toEqual(refused);
+    expect(idDeltas(d, d)).toEqual(refused);
     const inventory = { ir: d.ir, levels: d.levels, index };
     expect(idDeltas(inventory, inventory)).toEqual(refused);
   }

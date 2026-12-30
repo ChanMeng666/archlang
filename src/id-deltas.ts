@@ -567,7 +567,8 @@ function declarations(plan: PlanNode | undefined, index: StatementIndex | undefi
       const fields = children.length
         ? Object.fromEntries(Object.entries(s).filter(([, v]) => !children.includes(v)))
         : s;
-      if (index?.pluginStatement(s.kind)) reservePluginValue(fields);
+      // A standalone draft can omit the index, so its parser is unknown.
+      if (!index || index.pluginStatement(s.kind)) reservePluginValue(fields);
       else reserveValue(fields);
       const head = stripped(fields) as Statement;
       const { text, literal } = inputs.record(head, scope);
