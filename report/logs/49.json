@@ -1,0 +1,17 @@
+{
+  "category": "L",
+  "brief": "Fit an L-shaped 8 by 6 m craft room missing its lower right 3 by 3 m corner. Put a cabinet on the west run and a side door on the short east run.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "craft",
+      39
+    ]
+  ]
+}

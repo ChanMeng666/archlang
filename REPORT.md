@@ -10,7 +10,7 @@ Run `npm ci`, `npm run build`, then `python3 report/replay.py` at the repository
 
 ## Interim results
 
-48 of 60 complete, 18 initial failures. All finished clean. Compared with cards.md and available hunt-34 through hunt-47 reports excluding self. No root report at 45 or 46 at first fetch. Final comparison pending.
+60 of 60 complete, 24 initial failures. All finished clean. Compared with cards.md and available hunt-34 through hunt-47 reports excluding self. No root report at 45 or 46 at first fetch. Final comparison pending.
 
 ### P1 · High · Program · A removed partition still blocks an opening on a retained wall
 
@@ -50,6 +50,20 @@ plan "P" { level 0 { room id=a at (0,0) size 4000x4000 } level 1 { room id=b at 
 
 `node dist/cli.js describe - --room b --json` → 3 with empty stdout and stderr `error: unknown room "b" (did you mean "a"?) (plan has 1: a)`. Adding `--level 1` → 0, `"filtered": true`, room b, area 16. Same with `--room sleep` in 42, “plan has 1: office”. K413–415 recommends filtering, S93 says IDs are scoped to levels. `describe --help` explains top-level display selection. Keep the scope and say “No b on level 0. Try --level 1 --room b” before spelling guesses. Add that example to K. See `src/cli/commands-analyze.ts` → `cmdDescribe`, `src/describe/select-rooms.ts` → `describeRooms` per hunt-36 C7/G3, which cover empty filters and fixture schedules. No exact card or peer match.
 
+### H3 · Medium · Unclear hint · Excluding the only room creates another refusal
+
+```arch
+plan "P" { room id=r polygon (0,0) (4000,0) (0,4000) walls from rooms exterior 200 partition 100 }
+```
+
+`node dist/cli.js lint - --strict --json` → 2, `E_ROOM_NOT_RECTANGLE`. Hint “Leave the room out with `except r` and draw its walls by hand, or split it into rectangles.” Append the following before the closing brace.
+
+```arch
+{ except r } wall exterior thickness 200 { (0,0) (4000,0) (0,4000) close } door at (2000,0) width 900
+```
+
+Same command → 2, `E_WALLS_FROM_NO_ROOMS`, “`walls from rooms` has no room to derive walls from: `except` leaves out every room written beside it”. Delete `walls from rooms exterior 200 partition 100 { except r }` → 0, `[]`. A triangle cannot be tiled exactly by finitely many axis-aligned rectangles. S74, S88 and K220 imply explicit vertices and 1 − 1 = 0 eligible rooms. Say “Replace walls from rooms with a wall tracing the polygon. Use except only if other rooms remain.” Route to the `compile()` wall derivation diagnostic and `skills/archlang/SKILL.md` placement section. See [55](report/logs/55.json). RM9.33 concerns disconnected groups that can retain rooms. No exact card or peer match.
+
 ### D3 · Medium · Documentation · An enclosed court needs centreline coverage
 
 ```arch
@@ -76,8 +90,8 @@ plan "P" { room id=r at (0,0) size 4000x4000 walls from rooms exterior 200 parti
 plan "P" { room id=r at (0,0) size 4000x4000 walls from rooms exterior 200 partition 100 door garage on r.bottom at center width 2400 lift vertical }
 ```
 
-`node dist/cli.js lint - --strict --json` → 0, `[]`. K364–365 says “`garage` takes no clause at all”. S75 lists `garage: lift` and distinguishes the head requirement, which [20](report/logs/20.json) hits with standard lift. Replace the K sentence with “A garage accepts lift. Standard and high need head. Omit swing, hinge, slide and open.” Surface: `skills/archlang/SKILL.md`, pick the door kind. Related `src/elements/door.ts:resolveLift` per hunt-38 L6. Group with that report for triage. L6 targets the error summary, hunt-40 exercised the panel, neither identifies the K sentence. No matching card.
+`node dist/cli.js lint - --strict --json` → 0, `[]`. K364–365 says “`garage` takes no clause at all”. S75 lists `garage: lift` and distinguishes the head requirement, which [20](report/logs/20.json) hits with standard lift. Replace the K sentence with “A garage accepts lift. Standard and high need head. Omit swing, hinge, slide and open.” Surface: `skills/archlang/SKILL.md`, pick the door kind. Related `src/elements/door.ts:resolveLift` per hunt-38 L6. Group with that report for triage. L6 targets the error summary, hunt-40 exercised the panel, neither identifies the K sentence. Fold the correction into RM9.786 L6. Count it as related existing work.
 
 ## Confirmed duplicate kept out of the new findings
 
-**Medium · Documentation · hunt-38 M2.** `plan "P" { level 0 { height 3300 } }` via `node dist/cli.js lint - --strict --json` reports `E_PARSE`, “Unknown statement \"height\"” instead of S93’s `E_LEVEL_MIX`. In [40](report/logs/40.json) moving the height into the header fixes it. Align the generated spec and suggest the header directly. Peer routing identifies `scripts/gen-llm-spec.ts` level template and `src/parser.ts` → `#parseLevel`, `#readBodyStatement`, `#checkLevels`. No additional matching card.
+**Medium · Documentation · hunt-38 M2.** `plan "P" { level 0 { height 3300 } }` via `node dist/cli.js lint - --strict --json` reports `E_PARSE`, “Unknown statement \"height\"” instead of S93’s `E_LEVEL_MIX`. In [40](report/logs/40.json) moving the height into the header fixes it. Align the generated spec and suggest the header directly. Peer routing identifies `scripts/gen-llm-spec.ts` level template and `src/parser.ts` → `#parseLevel`, `#readBodyStatement`, `#checkLevels`. Already covered by RM9.786 M2.

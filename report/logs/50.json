@@ -1,0 +1,43 @@
+{
+  "category": "L",
+  "brief": "Wrap a 10 by 7 m lounge around a 4 by 4 m bedroom in the southeast. Join the two on the bedroom west wall. Provide a bed and both windows.",
+  "attempts": [
+    {
+      "exit": 2,
+      "stderr": "",
+      "diagnostics": [
+        {
+          "code": "E_OPENING_HOST_AMBIGUOUS",
+          "severity": "error",
+          "message": "Door \"door_2\" cannot tell which edge to stand on: \"day\" and \"night\" share 2 edges (on x 6000, y 3000–7000; on y 3000, x 6000–10000), and `at center` does not say which",
+          "line": 6,
+          "col": 6,
+          "span": [
+            255,
+            286
+          ],
+          "fix": "On a room's edge with several walls: write the position the hint quotes for the exterior wall you mean, where it quotes one (a fix, when one is found, writes each; maybe-incorrect). On a run with more than one wall: make it one wall (drop the authored wall lying on the derived line, or join the halves), or place the opening `on <wall> at …` on the wall you mean. Where two placed components each draw a wall on the line, no wall has to go: write the `on <component>.<wall> at …` or `at (x,y)` the hint quotes (clear of the walls that meet it and of other openings; where a leaf swings and what stands before the opening, furniture or a column, are not checked, nor, inside a placed component, the walls outside it). On a pair that shares several edges: write the position the hint quotes, `at <mm> from <room>.<edge>`, or `at (x,y)` where no room edge picks the one you mean. On an `open between` clause: write the two rooms as one room if no boundary should stand between them, or remove the clause and write the statement the hint quotes, `opening id=o between A and B at <mm> from B.<edge> width <mm>`, or `opening at (x,y) width <mm>` where no room edge picks it (a derived wall has no id to name).",
+          "hints": [
+            "`between day and night at 2000 from night.top` stands on the edge on x 6000, y 3000–7000.",
+            "`between day and night at 2000 from night.left` stands on the edge on y 3000, x 6000–10000."
+          ]
+        }
+      ]
+    },
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "day",
+      54
+    ],
+    [
+      "night",
+      16
+    ]
+  ]
+}

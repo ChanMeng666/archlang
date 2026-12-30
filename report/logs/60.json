@@ -1,0 +1,17 @@
+{
+  "category": "Sloped",
+  "brief": "Make a parallelogram gallery shifting east 2 m over 5 m of depth. Add a double entrance, a long roof overhang and a horizontal dimension across the top.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "art",
+      40
+    ]
+  ]
+}

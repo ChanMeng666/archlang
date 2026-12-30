@@ -1,0 +1,82 @@
+# 49 L | Fit an L-shaped 8 by 6 m craft room missing its lower right 3 by 3 m corner. Put a cabinet on the west run and a side door on the short east run.
+room id=craft polygon (0,0) (8000,0) (8000,3000) (5000,3000) (5000,6000) (0,6000) label "Craft"
+walls from rooms exterior 200 partition 100
+door on craft.right at center width 950
+window on craft.top width 2100
+furniture display_cabinet in craft anchor left flush
+# 50 L | Wrap a 10 by 7 m lounge around a 4 by 4 m bedroom in the southeast. Join the two on the bedroom west wall. Provide a bed and both windows.
+room id=day polygon (0,0) (10000,0) (10000,3000) (6000,3000) (6000,7000) (0,7000) uses living
+room id=night at (6000,3000) size 4000x4000 uses bedroom
+walls from rooms exterior 200 partition 100
+door on day.left at center width 1000
+door between day and night at center width 900 swing into night
+window on day.top width 2700
+window on night.right width 1600
+furniture bed in night anchor bottom flush
+# 51 L | Put a meeting table in the broad south leg of an L-shaped office and a window on its short top wall. Reserve the upper right recess for planting.
+room id=work polygon (0,0) (4200,0) (4200,3200) (9200,3200) (9200,8300) (0,8300) uses office
+walls from rooms exterior 250 partition 125
+door on work.right at center width 1100
+window on work.top width 2100
+furniture meeting_table in work centered
+outdoor planting at (4350,0) size 4700x3000
+# 52 L | Add a 3.6 m deep studio to the short bottom edge of an L reception, keep a full-height window at the left and a connecting door in the middle.
+room id=entry polygon (0,0) (9000,0) (9000,7000) (5000,7000) (5000,3000) (0,3000) uses entry
+room id=make below entry size 4000x3600 label "Studio"
+walls from rooms exterior 200 partition 100
+door on entry.top at center width 1000
+door between entry and make at center width 900 swing into make
+window on entry.left width 1800 sill 0 head 2600
+window on make.bottom width 1400
+# 53 L | Create an L-shaped reading room around a northwest book store. Open them on the horizontal part of their common boundary. Include a high east window.
+room id=read polygon (3500,0) (8300,0) (8300,7400) (0,7400) (0,2800) (3500,2800) label "Readers"
+room id=stock at (0,0) size 3500x2800 uses storage
+walls from rooms exterior 180 partition 100
+door on read.bottom at center width 1000
+opening between read and stock at center width 1200
+window on read.right width 2400 sill 1500 head 2600
+furniture bookshelf against stock.top
+# 54 L | Use an L-shaped family room with a stepped south edge and a small east music annex. Keep the annex entrance near its top. Show outside dimensions.
+paper A3
+dims auto overall
+room id=family polygon (0,0) (7400,0) (7400,5000) (3900,5000) (3900,7600) (0,7600) uses living
+room id=music right-of family size 4200x5000 label "Piano"
+walls from rooms exterior 200 partition 120
+door on family.bottom at center width 950
+door between family and music at 500 from start width 1000 swing into music
+window on family.left width 2800
+window on music.right width 1800
+# 55 Sloped | Cut a 2 by 2 m diagonal off the northeast corner of an 8 by 6 m showroom. Light the north wall and enter from the south.
+room id=show polygon (0,0) (6000,0) (8000,2000) (8000,6000) (0,6000) label "Showroom"
+walls from rooms exterior 200 partition 100
+door on show.bottom at center width 1100
+window on show.top width 2600
+# 56 Sloped | Design a trapezoidal rehearsal studio 6 m deep, 5 m wide at the north and 9 m at the south. Give it a wide entrance and north light.
+room id=studio polygon (2000,0) (7000,0) (9000,6000) (0,6000) label "Practice"
+wall id=ring exterior thickness 200 { (2000,0) (7000,0) (9000,6000) (0,6000) close }
+door double at (4500,6000) width 1800 swing inward
+window fixed at (4500,0) width 2000
+# 57 Sloped | Make a triangular garden shelter with a central base entrance and a window halfway up its right sloping side. Keep the rest empty.
+room id=hut polygon (0,6000) (4500,0) (9000,6000) label "Shelter"
+wall id=ring exterior thickness 180 { (0,6000) (4500,0) (9000,6000) close }
+door at (4500,6000) width 1000
+window at (6750,3000) width 1600
+# 58 Sloped | Give a writing cabin a west wall angled in 1.5 m at the bottom, a straight east wall, and a bookshelf against the east side.
+room id=writing polygon (0,0) (6500,0) (6500,5000) (1500,5000) uses office
+wall id=ring exterior thickness 200 { (0,0) (6500,0) (6500,5000) (1500,5000) close }
+door at (4000,5000) width 900
+window at (3200,0) width 2200
+furniture bookshelf in writing anchor right flush
+# 59 Sloped | Fit a 2 m deep projecting triangular bay on the east of a 6 by 6 m lounge, with matching diagonal windows and a west entry.
+room id=bay polygon (0,0) (6000,0) (8000,3000) (6000,6000) (0,6000) uses living
+wall exterior thickness 200 { (0,0) (6000,0) (8000,3000) (6000,6000) (0,6000) close }
+door at (0,3000) width 1000 swing into bay
+window fixed at (7000,1500) width 1400
+window fixed at (7000,4500) width 1400
+# 60 Sloped | Make a parallelogram gallery shifting east 2 m over 5 m of depth. Add a double entrance, a long roof overhang and a horizontal dimension across the top.
+room id=art polygon (0,0) (8000,0) (10000,5000) (2000,5000) label "Art"
+wall id=edge exterior thickness 200 { (0,0) (8000,0) (10000,5000) (2000,5000) close }
+door double at (6000,5000) width 2000
+window at (4000,0) width 2600
+roof overhang 750 wall edge
+dim (8000,0)->(0,0) offset 1100

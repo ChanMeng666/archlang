@@ -1,0 +1,35 @@
+{
+  "category": "Sloped",
+  "brief": "Give a writing cabin a west wall angled in 1.5 m at the bottom, a straight east wall, and a bookshelf against the east side.",
+  "attempts": [
+    {
+      "exit": 2,
+      "stderr": "",
+      "diagnostics": [
+        {
+          "code": "E_PLACE_POLY",
+          "severity": "error",
+          "message": "Furniture \"bookshelf_1\" is placed `in writing` with `anchor right`, but \"writing\" is a polygon room with an edge neither horizontal nor vertical — anchored placement needs a rectangular or rectilinear room. Place it with `at (x,y)` (plus `rotate`) instead.",
+          "line": 6,
+          "col": 1,
+          "span": [
+            237,
+            286
+          ],
+          "fix": "Name a side with one run or a corner that is a vertex of the ring, or give the room or the fixture explicit `at (x,y)` coordinates (a fixture may add `rotate`)."
+        }
+      ]
+    },
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "writing",
+      28.75
+    ]
+  ]
+}

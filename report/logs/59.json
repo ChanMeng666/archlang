@@ -1,0 +1,17 @@
+{
+  "category": "Sloped",
+  "brief": "Fit a 2 m deep projecting triangular bay on the east of a 6 by 6 m lounge, with matching diagonal windows and a west entry.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "bay",
+      42
+    ]
+  ]
+}

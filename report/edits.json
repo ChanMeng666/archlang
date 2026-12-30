@@ -203,6 +203,103 @@
       ]
     ]
   ],
+  "50": [
+    [
+      {
+        "E_OPENING_HOST_AMBIGUOUS": "Yes. The first hint picks the vertical edge. S40 explains an edge meeting the run."
+      },
+      [
+        [
+          "and night at center",
+          "and night at 2000 from night.top"
+        ]
+      ]
+    ]
+  ],
+  "51": [
+    [
+      {
+        "E_PLACE_POLY": "Yes. Used the explicit placement option within the south leg. S40 lists centered as refused."
+      },
+      [
+        [
+          "in work centered",
+          "at (3300,5100) size 2600x1300"
+        ]
+      ]
+    ]
+  ],
+  "53": [
+    [
+      {
+        "E_OPENING_HOST_AMBIGUOUS": "Yes. The second hint picks the horizontal edge. S40 describes doors, S77 applies the same syntax."
+      },
+      [
+        [
+          "and stock at center",
+          "and stock at 1750 from stock.left"
+        ]
+      ]
+    ]
+  ],
+  "54": [
+    [
+      {
+        "E_OPENING_NIB": "Yes. Used 700 from the hint, 500 + 100 + 100 by S75."
+      },
+      [
+        [
+          "500 from start",
+          "700 from start"
+        ]
+      ]
+    ]
+  ],
+  "55": [
+    [
+      {
+        "E_ROOM_NOT_RECTANGLE": "No for walls. Yes for both openings. Used the exact except hint, an explicit ring, and at for both openings. S88 and K220 omit the sole-room case (H3)."
+      },
+      [
+        [
+          "walls from rooms exterior 200 partition 100",
+          "walls from rooms exterior 200 partition 100 { except show }\nwall exterior thickness 200 { (0,0) (6000,0) (8000,2000) (8000,6000) (0,6000) close }"
+        ],
+        [
+          "on show.bottom at center",
+          "at (4000,6000)"
+        ],
+        [
+          "on show.top",
+          "at (3000,0)"
+        ]
+      ]
+    ],
+    [
+      {
+        "E_WALLS_FROM_NO_ROOMS": "Yes. Dropped the derivation as suggested. Removing except alone would return to the first error (K220)."
+      },
+      [
+        [
+          "walls from rooms exterior 200 partition 100 { except show }\n",
+          ""
+        ]
+      ]
+    ]
+  ],
+  "58": [
+    [
+      {
+        "E_PLACE_POLY": "Yes via message. Used at and rotate. The generic fix also suggests a side despite the slant rule in S74."
+      },
+      [
+        [
+          "in writing anchor right flush",
+          "at (6100,1900) size 300x1200 rotate 90"
+        ]
+      ]
+    ]
+  ],
   "01": [
     [
       {

@@ -1,0 +1,58 @@
+{
+  "category": "L",
+  "brief": "Use an L-shaped family room with a stepped south edge and a small east music annex. Keep the annex entrance near its top. Show outside dimensions.",
+  "attempts": [
+    {
+      "exit": 2,
+      "stderr": "",
+      "diagnostics": [
+        {
+          "code": "E_OPENING_NIB",
+          "severity": "error",
+          "message": "Door \"door_2\" is refused, not moved: the exterior wall derived from the rooms stands inside its span y 0–1000. A jamb needs at least 100 mm of wall to a meeting wall's face (the larger of 100 mm and half the 120 mm wall)",
+          "line": 8,
+          "col": 6,
+          "span": [
+            289,
+            331
+          ],
+          "fix": "Use the suggested position or move a meeting wall. If no position fits, check the width at this centre. A fix can move or narrow the opening (maybe-incorrect).",
+          "hints": [
+            "The nearest legal position is `between family and music at 700 from start` (centre at y 700)."
+          ],
+          "fixes": [
+            {
+              "title": "move it to `between family and music at 700 from start` (centre at y 700)",
+              "applicability": "maybe-incorrect",
+              "edits": [
+                {
+                  "span": [
+                    314,
+                    331
+                  ],
+                  "newText": "at 700 from start"
+                }
+              ],
+              "fixId": "opening-move"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "family",
+      47.14
+    ],
+    [
+      "music",
+      21
+    ]
+  ]
+}

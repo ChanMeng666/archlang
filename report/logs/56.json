@@ -1,0 +1,17 @@
+{
+  "category": "Sloped",
+  "brief": "Design a trapezoidal rehearsal studio 6 m deep, 5 m wide at the north and 9 m at the south. Give it a wide entrance and north light.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "studio",
+      42
+    ]
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "category": "Sloped",
+  "brief": "Cut a 2 by 2 m diagonal off the northeast corner of an 8 by 6 m showroom. Light the north wall and enter from the south.",
+  "attempts": [
+    {
+      "exit": 2,
+      "stderr": "",
+      "diagnostics": [
+        {
+          "code": "E_ROOM_NOT_RECTANGLE",
+          "severity": "error",
+          "message": "Room \"show\" is a polygon room, so `show.bottom` names no edge; only a rectangular or rectilinear room exposes datums",
+          "line": 4,
+          "col": 6,
+          "span": [
+            152,
+            176
+          ],
+          "fix": "Write the coordinate as a number, or read a side the room has. For `walls from rooms`, leave the room out with `{ except <room> }` and draw its walls by hand, or make its edges horizontal and vertical; for a pairwise wall, type its points; for a door or opening, place it `on <wall> at …` or `at (x,y)`."
+        },
+        {
+          "code": "E_ROOM_NOT_RECTANGLE",
+          "severity": "error",
+          "message": "Room \"show\" is a polygon room, so `show.top` names no edge; only a rectangular or rectilinear room exposes datums",
+          "line": 5,
+          "col": 8,
+          "span": [
+            195,
+            206
+          ],
+          "fix": "Write the coordinate as a number, or read a side the room has. For `walls from rooms`, leave the room out with `{ except <room> }` and draw its walls by hand, or make its edges horizontal and vertical; for a pairwise wall, type its points; for a door or opening, place it `on <wall> at …` or `at (x,y)`."
+        },
+        {
+          "code": "E_ROOM_NOT_RECTANGLE",
+          "severity": "error",
+          "message": "`walls from rooms` derives walls from rectangular or rectilinear rooms only: \"show\" is a polygon room with an edge that is neither horizontal nor vertical",
+          "line": 3,
+          "col": 1,
+          "span": [
+            103,
+            146
+          ],
+          "fix": "Write the coordinate as a number, or read a side the room has. For `walls from rooms`, leave the room out with `{ except <room> }` and draw its walls by hand, or make its edges horizontal and vertical; for a pairwise wall, type its points; for a door or opening, place it `on <wall> at …` or `at (x,y)`.",
+          "hints": [
+            "Leave the room out with `except show` and draw its walls by hand, or split it into rectangles."
+          ]
+        }
+      ]
+    },
+    {
+      "exit": 2,
+      "stderr": "",
+      "diagnostics": [
+        {
+          "code": "E_WALLS_FROM_NO_ROOMS",
+          "severity": "error",
+          "message": "`walls from rooms` has no room to derive walls from: `except` leaves out every room written beside it",
+          "line": 3,
+          "col": 1,
+          "span": [
+            103,
+            162
+          ],
+          "fix": "Write the rooms beside the statement, or drop the statement (or the `except` that empties it)."
+        }
+      ]
+    },
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "show",
+      46
+    ]
+  ]
+}

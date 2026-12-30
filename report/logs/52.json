@@ -1,0 +1,21 @@
+{
+  "category": "L",
+  "brief": "Add a 3.6 m deep studio to the short bottom edge of an L reception, keep a full-height window at the left and a connecting door in the middle.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "entry",
+      43
+    ],
+    [
+      "make",
+      14.4
+    ]
+  ]
+}

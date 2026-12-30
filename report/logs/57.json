@@ -1,0 +1,17 @@
+{
+  "category": "Sloped",
+  "brief": "Make a triangular garden shelter with a central base entrance and a window halfway up its right sloping side. Keep the rest empty.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "hut",
+      27
+    ]
+  ]
+}
