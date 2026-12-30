@@ -132,8 +132,8 @@ archlang describe plan.arch --select rooms,totals --json
 archlang describe plan.arch --room r_bath,r_hall --json
 ```
 
-For `describe --room`, `--zone`, `--select`, `--facts` and `lint --code`, at least one
-name must remain after splitting on commas and trimming spaces. For example,
+For `describe --room`, `--zone`, `--select`, `--facts`, `lint --code` and `validate --code`,
+at least one name must remain after splitting on commas and trimming spaces. For example,
 `--room ","` and `--select " "` are usage errors (exit 3). Omit a filter to leave the
 result unfiltered. In MCP, `describe` reports the number of fixture schedule rows the
 room filter removed in `scope.omitted.schedule_fixtures` when it returns that list.

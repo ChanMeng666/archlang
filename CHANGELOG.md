@@ -29,9 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `validate` fails when a requested connection leads back to the same room, even through a
     different name. Remove the connection or name a different room at the other end.
   - Empty lists such as `describe --room ","` and `describe --select " "` now exit 3. Supply
-    at least one name or omit the flag. This also applies to `--zone`, `--facts` and `lint --code`.
+    at least one name or omit the flag. This also applies to `--zone`, `--facts` and `--code`
+    on `lint` and `validate`.
   - Use `--accessible` only with SVG in `compile`, `watch`, `batch` and `md`. Drop the flag for
     text, PNG, PDF or DXF. In MCP `compile`, omit `accessible: true` for `txt` and `png`.
+
   Room filters count omitted fixture schedule rows. Completions past the end use the final
   cursor position. MCP identifies the storey in PNG warnings, omits local paths from tool
   errors and clarifies PNG pages, topic hints and input limits.

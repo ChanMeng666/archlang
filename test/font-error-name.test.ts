@@ -1,3 +1,4 @@
+/** Font coverage errors identify the file without exposing its directory. */
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

@@ -241,6 +241,7 @@ it("requires a name in each optional CLI filter", async () => {
     ["describe", "--zone", "east"],
     ["describe", "--facts", "quantities"],
     ["lint", "--code", "W_ROOM_TOO_SMALL"],
+    ["validate", "--code", "W_ROOM_TOO_SMALL"],
   ] as const) {
     const run = (value: string) => runArch([command, "test/fixtures/zones-wings.arch", flag, value, "--json"]);
     const empty = await run(", ");

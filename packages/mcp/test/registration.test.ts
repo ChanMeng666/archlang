@@ -1,3 +1,4 @@
+/** Shared MCP input schemas and bounded work when checking argument names. */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { spelling } from "@chanmeng666/archlang";
 import { expect, it, vi } from "vitest";
