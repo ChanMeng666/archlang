@@ -25,7 +25,7 @@
 
 const CONTROL = new Set(["plan", "component", "let", "theme", "title", "style", "import", "for", "if", "while", "else", "set", "strip", "level", "zone", "place", "axes", "schedule", "legend", "site", "notes", "keep"]);
 const ELEMENT = new Set(["wall", "room", "door", "window", "opening", "furniture", "dim", "column", "stair", "elevator", "escalator", "roof", "void", "outdoor", "fence", "walls", "section", "route", "roof_window"]);
-const ATTR = new Set(["units", "grid", "paper", "scale", "north", "dims", "accTitle", "accDescr", "material", "angle", "at", "size", "polygon", "circle", "arc", "radius", "width", "thickness", "label", "hinge", "swing", "slide", "open", "lift", "offset", "text", "close", "id", "flight", "landing", "winders", "turn", "project", "drawn_by", "date", "number", "revision", "from", "as", "right-of", "left-of", "below", "above", "align", "gap", "uses", "floor", "rotate", "against", "segment", "side", "on", "into", "near", "anchor", "inset", "flush", "mirror", "height", "faces", "clear", "dir", "street", "hemisphere", "overhang", "rail", "boundary", "steps", "risers", "going", "drop", "sill", "head", "except", "between", "and", "axis", "around", "facing", "containing", "equal", "depth", "stacked", "levels", "fixed", "setback", "coverage", "far", "rear", "status", "sheet", "slab", "look", "expect", "reason", "datum", "ground", "show", "retaining", "face", "load_bearing", "terrain", "tri", "fill", "verge", "ridge", "rise", "edges", "pitch", "eaves", "ceiling", "slope", "flat", "dormer"]);
+const ATTR = new Set(["units", "grid", "paper", "scale", "north", "dims", "accTitle", "accDescr", "material", "angle", "at", "size", "polygon", "circle", "arc", "radius", "width", "thickness", "label", "hinge", "swing", "slide", "open", "lift", "offset", "text", "close", "id", "flight", "landing", "winders", "turn", "project", "drawn_by", "date", "number", "revision", "from", "as", "right-of", "left-of", "below", "above", "align", "gap", "uses", "floor", "rotate", "against", "segment", "side", "on", "into", "near", "anchor", "inset", "flush", "mirror", "height", "faces", "clear", "dir", "street", "hemisphere", "overhang", "rail", "boundary", "steps", "risers", "going", "drop", "sill", "head", "except", "between", "and", "axis", "around", "facing", "allow", "within", "containing", "equal", "depth", "stacked", "levels", "fixed", "setback", "coverage", "far", "rear", "status", "sheet", "slab", "look", "expect", "reason", "datum", "ground", "show", "retaining", "face", "load_bearing", "terrain", "tri", "fill", "verge", "ridge", "rise", "edges", "pitch", "eaves", "ceiling", "slope", "flat", "dormer"]);
 const ENUM = new Set(["up", "down", "left", "right", "in", "out", "both", "standard", "high", "vertical", "inward", "outward", "mm", "true", "false", "top", "middle", "bottom", "center", "corner", "centered", "start", "end", "top-left", "top-right", "bottom-left", "bottom-right", "auto", "overall", "rooms", "openings", "fixtures", "all", "net", "sizes", "cw", "ccw", "major", "hinged", "sliding", "barn", "bifold", "pocket", "double", "glazed_sliding", "casement", "tilt", "tilt_turn", "A4", "A3", "A2", "A1", "A0", "landscape", "portrait", "hidden", "living", "kitchen", "dining", "bedroom", "bath", "wc", "hall", "circulation", "storage", "utility", "office", "entry", "south", "east", "west", "none", "front", "sides", "lawn", "planting", "paving", "deck", "gravel", "water", "driveway", "patio", "balcony", "sand", "soil", "picket", "panel", "post", "garage", "hard", "soft", "advisory", "existing", "demolish", "new", "ped", "veh", "fire", "service"]);
 
 /** Every class this module can emit — `ahl-<name>`, one per --syn-* token. */
@@ -39,7 +39,7 @@ export const TOKEN_CLASSES = ["comment", "string", "number", "operator", "keywor
  * `bracket`, which its HighlightStyle gives no colour, so they stay ground-coloured
  * here too rather than gaining one the playground does not have.
  */
-const TOKEN = /(#[^\n]*)|("(?:[^"\\\n]|\\.)*"?)|([0-9]+(?:\.[0-9]+)?(?:mm|cm|m|ft(?:(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)in)?|in)?x[0-9]+(?:\.[0-9]+)?(?:mm|cm|m|ft(?:(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)in)?|in)?|[0-9]+(?:\.[0-9]+)?(?:mm|cm|m|ft(?:(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)in)?|in)?|\.[0-9]+)|(->|==|!=|<=|>=|&&|\|\||\.\.|\+|-|\*|\/|%|=|:|,|<|>|!|\[|\])|([A-Za-z_][A-Za-z0-9_]*)/g;
+const TOKEN = /(#[^\n]*)|("(?:[^"\\\n]|\\.)*"?)|([0-9]+(?:\.[0-9]+)?(?:mm|cm|m|ft(?:(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)in)?|in)?x[0-9]+(?:\.[0-9]+)?(?:mm|cm|m|ft(?:(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)in)?|in)?|[0-9]+(?:\.[0-9]+)?(?:mm|cm|m|ft(?:(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)in)?|in)?|\.[0-9]+)|(->|==|!=|<=|>=|&&|\|\||\.\.|\+|-|\*|\/|%|=|:|,|<|>|!|\[|\])|(to[ \t]+jamb\b)|([A-Za-z_][A-Za-z0-9_]*)/g;
 
 function esc(s) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -79,7 +79,9 @@ export function highlightArch(source) {
       out += span("operator", m[4]);
       if (binding === 1 && m[4] === "=") id = 2;
     } else if (m[5]) {
-      const w = m[5];
+      out += walls || binding === 2 ? esc(m[5]) : span("propertyname", m[5]);
+    } else if (m[6]) {
+      const w = m[6];
       if (!walls && binding !== 2) id = w === "id" ? 1 : w === "wall" ? 3 : 0;
       if (binding === 2 || walls) out += esc(w);
       else if (CONTROL.has(w)) out += span("keyword", w);

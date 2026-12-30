@@ -22,7 +22,9 @@ The one-line grammar lives in the
 
 A piece is positioned **absolutely** by its top-left corner, **snapped against a
 wall** so its back sits on the wall face, or **anchored inside a room**'s box. The two
-non-absolute modes derive the piece's rotation for you.
+non-absolute modes derive the piece's rotation for you. In any mode, a `clear front` or
+`clear sides` depth can be followed by `allow <kind>` on the same line. Only `clear sides`
+accepts `within <mm>` after the kind.
 
 | Mode | Grammar | You give | ArchLang derives |
 |------|---------|----------|------------------|
@@ -149,6 +151,12 @@ furniture wardrobe against bed.right clear front 600
   obstacle that only touches the zone at a point or along a line leaves it clear). A catalogued
   clearance is a floor: a declared `clear front` shallower than it does not silence
   `W_FURN_CLEARANCE`; both are measured.
+- **`allow <kind> [within <mm>]`** after a `clear` zone names a kind of piece that may stand in it, such
+  as a bedside table beside a bed: `clear sides 750 allow bedside_table within 600`. Everything else is
+  still an obstacle, a wardrobe behind the table included. `within`, on `clear sides` only, is measured from the piece's own back
+  edge, a bed's head, and an allowed piece must end inside it; without it the piece may stand anywhere in the zone.
+  Repeat `allow` for another kind. Kinds match by family, so an alias counts, but `chair` does not cover
+  `office_chair`, `outdoor_chair` or `armchair`. `describe()` lists what was let in.
 
 ## The symbol catalogue
 

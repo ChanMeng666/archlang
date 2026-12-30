@@ -40,6 +40,7 @@ import {
   type StackedStorey,
   type KeepAt,
 } from "./keep.js";
+import { measureOpening } from "./opening-measure.js";
 import { clearSpan, wallScan } from "./keep-clear.js";
 
 /**
@@ -1281,5 +1282,6 @@ export function evaluateStacked(
 }
 
 /** What the resolver is handed to measure keeps with (`resolveAllWith`, `src/ir.ts`). Every entry of the package hands it in. */
-export const KEEP_MEASURES = { evaluateKeeps, evaluateStacked };
+// The embed loads these measurements together, including a survey to the near jamb.
+export const KEEP_MEASURES = { evaluateKeeps, evaluateStacked, measureOpening };
 export type KeepMeasures = typeof KEEP_MEASURES;

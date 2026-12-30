@@ -41,6 +41,11 @@ suite("one clause of an element, changed", () => {
     [SOFA, `${SOFA} clear front 600`, "k: clear front none → 600 mm"],
     [`${SOFA} clear front 600`, `${SOFA} clear front 1500`, "k: clear front 600 mm → 1500 mm"],
     [`${SOFA} clear sides 100`, SOFA, "k: clear sides 100 mm → none"],
+    [
+      `${SOFA} clear sides 700`,
+      `${SOFA} clear sides 700 allow side_table within 600`,
+      "k: clear sides 700 mm → 700 mm allow side_table within 600 mm",
+    ],
     [SOFA, `${SOFA} mirror clear front 600`, "k: mirrored; clear front none → 600 mm"],
     [SOFA, `${SOFA} mirror label "Settee"`, "k: changed"],
     [SOFA, `${SOFA} label "Settee"`, "k: changed"],
@@ -108,6 +113,11 @@ suite("one clause of an element, changed", () => {
     expect(rows(two("500"), two("600"))).toEqual(["sofa_2: clear front 500 mm → 600 mm"]);
   });
 
+  it("reads an allow by what it lets in: an alias or another order is no change", () => {
+    const sides = (allow: string) => `${SOFA} clear sides 700 ${allow}`;
+    expect(rows(sides("allow nightstand allow chair"), sides("allow chair allow bedside_table"))).toEqual([]);
+  });
+
   it("reads a clear as it prints, in either order", () => {
     expect(rows(`${SOFA} clear front 0.3`, `${SOFA} clear front (0.1 + 0.2)`)).toEqual([]);
     expect(rows(`${SOFA} clear front 9 clear sides 5`, `${SOFA} clear sides 5 clear front 9`)).toEqual([]);
@@ -163,6 +173,12 @@ suite("a clause that says what the plan already had, and a finding that asks whe
     expect(r.lock?.violations.map((v) => v.detail)).toEqual(["facing none → u"]);
     const both = impact(plan(SOFA), plan(`${SOFA} mirror clear front 600`), { lock: ["k"] });
     expect(both.lock?.violations.map((v) => v.detail)).toEqual(["mirrored; clear front none → 600 mm"]);
+    const held = `${SOFA} clear sides 700 allow side_table`;
+    const wider = impact(plan(held), plan(`${held} within 600`), { lock: ["k"] });
+    expect(wider.lock?.violations.map((v) => v.detail)).toEqual([
+      "clear sides 700 mm allow side_table → 700 mm allow side_table within 600 mm",
+    ]);
+    expect(impact(plan(held), plan(held), { lock: ["k"] }).lock?.violations).toEqual([]);
   });
 
   const ROUTE = "route id=k ped (0,6500) (3000,6500)";

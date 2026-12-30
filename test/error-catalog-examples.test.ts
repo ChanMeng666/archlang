@@ -254,6 +254,8 @@ suite("error catalog — examples in context", () => {
       expect(errorCodes(door + kind + " head 2400")).toEqual([]);
     }
     expect(ERROR_CATALOG.E_DOOR_LIFT!.message).toContain("`lift vertical`");
+    expect(ERROR_CATALOG.E_DOOR_LIFT!.message).toContain("and `lift high` a length below it");
+    expect(errorCodes(door + "high 2400 head 2400")).toEqual(["E_DOOR_LIFT"]);
   });
 
   it("the suggested package spec resolves the named file and binds its component", () => {
@@ -283,7 +285,7 @@ suite("error catalog — examples in context", () => {
       wall id=wall_hall_${room} partition thickness 100 { (3000,0) (3000,4000) }`;
     expect(compile(wrap(body)).diagnostics).toEqual([]);
     expect(validateIntent(wrap(body), intent).violations.map((v) => v.code)).toEqual([code]);
-    if (bath) expect(ERROR_CATALOG[code]!.example).toBe("door between a and b at center width 900");
+    if (bath) expect(ERROR_CATALOG[code]!.example).toBe("door between a and b at center width 800");
     const repaired = wrap(`${body}\n${ERROR_CATALOG[code]!.example}`);
     expect(compile(repaired).diagnostics).toEqual([]);
     expect(validateIntent(repaired, intent).violations).toEqual([]);

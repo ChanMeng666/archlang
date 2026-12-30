@@ -180,6 +180,65 @@ describe("each criterion's declared cost bounds the work its judge counts", () =
     expect(r7.evidence_more).toBe(32);
   }, 120_000);
 
+  it("keeps work bounded for a row of bedrooms with a window in each", () => {
+    const src = `plan "Bedrooms" {
+      wall id=x exterior thickness 450 { (0,0) (420000,0) }
+      for i in 0..140 {
+        room at (i * 3000,0) size 3000x3000 uses bedroom
+        window on x at 1500 + i * 3000 width 1200
+      }
+    }`;
+    const report = taste(src);
+    expect(report.ok).toBe(true);
+    expect(report.coverage.rooms).toBe(140);
+    expect(report.criteria.filter((c) => c.reason === "taste-budget").map((c) => c.id)).toEqual([]);
+    expect(report.criteria.find((c) => c.id === "R12")).toMatchObject({ score: 0.5, measured: { num: 1, den: 1 } });
+    const row = tasteWork(src).find((c) => c.id === "R12")!;
+    expect(row.work).toBeLessThanOrEqual(row.cost);
+  });
+
+  it("bounds R12 work for both edge contacts and wall normals", () => {
+    // The third room is in the index query but outside both face paths. An extra
+    // vertex there changes the edge scan without changing either face reading.
+    const pane = (thickness: number, vertex = "") => {
+      const src = `plan "Contact" {
+        room id=a polygon (0,0) (3000,0) (3000,3000) (0,3000) uses bedroom
+        room id=b polygon (3000,0) (3500,0) (3500,3000) (3000,3000) uses hall
+        room id=c polygon (3600,0) (6000,0) (6000,3000) (3600,3000) ${vertex} uses hall
+        wall id=p partition thickness ${thickness} { (3000,0) (3000,3000) }
+        window on p at center width 1200
+      }`;
+      const row = tasteWork(src).find((c) => c.id === "R12")!;
+      expect(row.work).toBeLessThanOrEqual(row.cost);
+      return row;
+    };
+    const plain = pane(100);
+    const extra = pane(100, "(3600,1500)");
+    expect(extra.work).toBeGreaterThan(plain.work);
+    // A thicker wall also asks for the first floor along each normal.
+    const thick = pane(450);
+    expect(thick.work).toBeGreaterThan(plain.work);
+    expect(thick.cost).toBeGreaterThan(plain.cost);
+  });
+
+  it("bounds R12 work for a window between concentric rooms", () => {
+    // The floors meet the two faces of the curved wall at radii 3750 and 4250.
+    const src = `plan "Concentric rooms" {
+      grid 0
+      room id=bed circle at (6000,6000) radius 3750 uses bedroom
+      room id=gallery polygon (1750,6000) arc (10250,6000) radius 4250 cw (12000,6000) arc (0,6000) radius 6000 ccw uses hall
+      wall id=w partition thickness 500 { (2000,6000) arc (10000,6000) radius 4000 cw }
+      window on w at center width 1200
+    }`;
+    expect(taste(src).criteria.find((c) => c.id === "R12")).toMatchObject({
+      score: 0,
+      evidence: [{ ids: [], fact: "no habitable window faces outside" }],
+    });
+    const row = tasteWork(src).find((c) => c.id === "R12")!;
+    expect(row.work).toBeGreaterThan(0);
+    expect(row.work).toBeLessThanOrEqual(row.cost);
+  });
+
   it("on a generated pair of storeys of 40 wet rooms each, where R20 does real work", () => {
     const src = stackPlan(40);
     const r20 = tasteWork(src).find((r) => r.id === "R20")!;

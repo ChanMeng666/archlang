@@ -696,7 +696,7 @@ function rules(): [string, string][] {
      */
     [
       "attach-pos",
-      `"center" | "axis" rws axis-label | "corner" rws ref | attach-expr ws "%" | attach-expr ( rws "from" rws ref )?`,
+      `"center" | "axis" rws axis-label | "corner" rws ref | attach-expr ws "%" | attach-expr ( rws "from" rws ( ref | ( "face" rws )? ( "start" | "end" | edge-ref ) rws "to" rws "jamb" ) )?`,
     ],
     ["axis-label", `[0-9]+ | ident`],
     /*
@@ -726,8 +726,11 @@ function rules(): [string, string][] {
     // ADR 0029 §3), a catalogued code, and an order-free run cannot leave one out without the other.
     [
       "furniture-clause",
-      `"size" ws dims | "label" ws string | "rotate" ws expr | "facing" rws ref | "mirror" | "clear" rws ( "front" | "sides" ) ws expr | "in" rws ref`,
+      `"size" ws dims | "label" ws string | "rotate" ws expr | "facing" rws ref | "mirror" | "clear" rws ( "front" | "sides" ) ws expr furn-allow* | "in" rws ref`,
     ],
+    // `allow <kind> [within <mm>]` (ADR 0029 §4), after a zone's depth and on its line. What resolve refuses
+    // (`within` on `front`, a kind twice, `allow any`) parses here too.
+    ["furn-allow", `blank "allow" blank ident ( blank "within" ws expr )?`],
     [
       "dim-stmt",
       `"dim" ( ( rws dim-ref )? ws point ws "->" ws point | rws dim-curve ) ( ws "offset" ws expr )? ( ws "text" ws string )?`,

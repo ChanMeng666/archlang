@@ -293,9 +293,65 @@ it("text with no wide character is cut and wrapped where a count of characters p
   for (let k = 0; k < 1500; k++) {
     let s = "";
     for (let j = next(30); j > 0; j--) s += pieces[next(pieces.length)];
-    const width = 2 + next(60);
+    // A surrogate pair plus four marks takes six UTF-16 units. Below that a whole cluster
+    // may exceed the line, unlike the old cut. Actual notes use 57. Keep testing narrow clips.
+    const width = 6 + next(60);
     expect(wrapNote(s, width)).toEqual(before.wrap(s, width));
     expect(clip(s, width)).toBe(before.clip(s, width));
+    expect(clip(s, width - 4)).toBe(before.clip(s, width - 4));
+  }
+});
+
+it("keeps the last syllable or joined emoji whole at every interior NOTES cut", () => {
+  for (const cluster of [
+    "น้ำ",
+    "🐈‍⬛",
+    "🙂‍↔️",
+    "🙂‍↕️",
+    "กิ",
+    "بَ",
+    "בּ",
+    "نَّ",
+    "किं",
+    "👩‍💻",
+    "👍🏽",
+    "🏳️‍🌈",
+    "👨‍👩‍👧‍👦",
+    "🇯🇵",
+    "1️⃣",
+  ]) {
+    for (let inside = 1; inside < cluster.length; inside++) {
+      const before = "i".repeat(57 - inside);
+      expect(wrapNote(before + cluster), cluster).toEqual([before, cluster]);
+    }
+    const fit = "i".repeat(57 - cluster.length) + cluster;
+    expect(wrapNote(fit + "x")).toEqual([fit, "x"]);
+    expect(wrapNote(cluster, 1)).toEqual([cluster]);
+  }
+  const thai = "i".repeat(51) + "ห้อง";
+  expect(wrapNote(thai + "น้ำ")).toEqual([thai, "น้ำ"]);
+  for (let width = 2; width < 6; width++) {
+    const cluster = "😀" + "\u0301".repeat(4);
+    expect(wrapNote(cluster + "x", width)).toEqual([cluster, "x"]);
+  }
+  const prefix = "i".repeat(56);
+  const out = compile('plan "Line" { notes "' + prefix + 'กิ" room at (0,0) size 4000x2000 }');
+  expect(out.errors).toEqual([]);
+  expect(out.svg).toContain(">" + prefix + "</text>");
+  expect(out.svg).toContain(">กิ</text>");
+});
+
+it("counts the printed lines of clusters separately from the 200 admission lines", () => {
+  const emoji = "👩" + "🏾‍👩".repeat(5) + "🏾";
+  expect([...emoji]).toHaveLength(17);
+  expect(emoji.length).toBe(29);
+  for (const [note, rows] of [
+    ["界".repeat(11400), 326],
+    [emoji.repeat(670), 670],
+  ] as const) {
+    expect(notesRefused([note])).toBe(false);
+    expect(notesRowCount([note])).toBe(rows + 1);
+    expect(wrapNote(note)).toHaveLength(rows);
   }
 });
 

@@ -93,7 +93,7 @@ describe("arch transform --scale: the trial's H2 in one command", () => {
     expect(now).toContain("at 2250 from living.top width 900");
     expect(now).toContain("exterior T partition 100");
     expect(now).toContain("keep min clear hall 1200 ");
-    expect(out.lets).toEqual({ scaled: ["CORRIDOR", "D", "W"], fixed: ["T"], unread: [] });
+    expect(out.lets).toEqual({ scaled: ["CORRIDOR", "D", "W"], fixed: ["T"], unread: [], follows: [] });
     // The report says what moved and that the keep held.
     expect(out.impact.ok).toBe(true);
     expect(out.impact.lets.map((l: { name: string }) => l.name)).toEqual(["CORRIDOR", "D", "W"]);
@@ -177,6 +177,11 @@ describe("arch transform --scale: which numbers scale", () => {
       "furniture: offset moves, clear stays",
       "  furniture wc against wall w offset 1600 size 400x700 clear front 600",
       "  furniture wc against wall w offset 800 size 400x700 clear front 600",
+    ],
+    [
+      "furniture: what may stand in a clear zone stays",
+      "  furniture bed at (1000, 2000) size 900x2000 clear sides 700 allow nightstand within 600",
+      "  furniture bed at (500, 1000) size 900x2000 clear sides 700 allow nightstand within 600",
     ],
     ["column: size stays", "  column at (3000, 3000) size 300x300", "  column at (1500, 1500) size 300x300"],
     [
@@ -275,6 +280,48 @@ describe("arch transform --scale: names and expressions", () => {
     );
   });
 
+  it("lists only top-level lets whose own numbers were rewritten", async () => {
+    const source = plan(`  let X = 0.00
+  let W = 3000
+  let A = W * W
+  let D = W
+  room id=a at (X,0) size W x D`);
+    writeFileSync(file, source);
+    const rounded = await runArch(["transform", file, "--scale", "1.000001", "--json"]);
+    expect(rounded.status).toBe(0);
+    const preview = json(rounded.stdout);
+    expect(preview).toMatchObject({ changed: false, wrote: false });
+    expect(preview.lets).toEqual({ scaled: [], fixed: [], unread: [], follows: ["A", "D", "W", "X"] });
+    expect(readFileSync(file, "utf8")).toBe(source);
+
+    const r = await runArch(["transform", file, "--scale", "2", "--json"]);
+    expect(r.status).toBe(0);
+    const expected = source.replace("3000", "6000");
+    const out = json(r.stdout);
+    expect(out).toMatchObject({ ok: true, wrote: true, source: expected, numbers: { scaled: 1 } });
+    expect(out.lets).toEqual({ scaled: ["W"], fixed: [], unread: [], follows: ["A", "D", "X"] });
+    const human = await runArch(["transform", file, "--scale", "2", "--dry-run"]);
+    expect(human.status).toBe(0);
+    expect(human.stderr).toContain("let following the scale with no number rewritten: A, D, X");
+    expect(readFileSync(file, "utf8")).toBe(expected);
+  });
+
+  it("keeps a loop's edit separate from a top-level let of the same name", async () => {
+    const source = plan(`  let W = 0
+  for i in 0..2 {
+    let W = 3000
+    room at (i * 4000, 0) size W x 2000
+  }`);
+    writeFileSync(file, source);
+    const run = await runArch(["transform", file, "--scale", "2", "--dry-run", "--json"]);
+    expect(run.status).toBe(0);
+    const out = json(run.stdout);
+    expect(out).toMatchObject({ changed: true, wrote: false });
+    expect(out.lets).toEqual({ scaled: [], fixed: [], unread: ["W"], follows: [] });
+    expect(out.source).toContain("let W = 6000");
+    expect(readFileSync(file, "utf8")).toBe(source);
+  });
+
   it("leaves a `let` read only where a size stays, and one nothing reads", () => {
     const r = scaleSource(
       plan(
@@ -282,7 +329,7 @@ describe("arch transform --scale: names and expressions", () => {
       ),
       "0.5",
     );
-    expect(r.ok && r.lets).toEqual({ scaled: [], fixed: ["T"], unread: ["NOTE"] });
+    expect(r.ok && r.lets).toEqual({ scaled: [], fixed: ["T"], unread: ["NOTE"], follows: [] });
     expect(r.ok && r.source).toContain("let T = 200\n  let NOTE = 12\n");
   });
 
@@ -323,6 +370,42 @@ describe("arch transform --scale: names and expressions", () => {
     // A0, each `+ 10`, and the room's depth: the divisors stay, and so does the corner at zero.
     expect(r.numbers).toMatchObject({ scaled: 2002, fixed: 2002 });
     expect(r.source).toContain("let A0 = 500\n  let A1 = A0 / 2 + 5\n");
+  });
+
+  it.each(["2", "1.001"])("refuses near-jamb offsets before rewriting at scale %s", async (factor) => {
+    const rooms =
+      "room id=a at (0,0) size 4000x3600 room id=b right-of a size 4000x3600 walls from rooms exterior 200 partition 100";
+    for (const face of ["", "face "]) {
+      const win = `window on a.top at 600 from ${face}end to jamb width 1200`;
+      for (const body of [
+        `wall id=w exterior thickness 200 { (0,0) (4000,0) } wall partition thickness 100 { (4000,0) (4000,3000) }\n${win.replace("a.top", "w")}`,
+        `${rooms}\n${win}`,
+        `${rooms}\nopening between a and b at 800 from ${face}a.top to jamb width 800`,
+        `component flat() { ${rooms}\ndoor between a and b at 800 from ${face}start to jamb width 800 } place flat() as f at (0,0)`,
+      ]) {
+        const source = plan(body);
+        expect(compile(source).errors).toEqual([]);
+        writeFileSync(file, source);
+        for (const flags of [["--dry-run"], []]) {
+          const r = await runArch(["transform", file, "--scale", factor, "--json", ...flags]);
+          expect(r.status).toBe(2);
+          const out = json(r.stdout);
+          expect(out).toMatchObject({ ok: false, wrote: false, reason: "unsupported", line: 4 });
+          expect(out.error).toMatch(/gap.*width.*wall thickness.*centre/);
+          expect(out.source).toBeUndefined();
+          expect(readFileSync(file, "utf8")).toBe(source);
+        }
+      }
+    }
+  });
+
+  it("scales the centre of id=jamb, keeping the fixed width and wall thickness", () => {
+    const body =
+      "room id=a at (0,0) size 4000x3600 room id=b right-of a size 4000x3600 walls from rooms exterior 200 partition 100\nwindow id=jamb on a.top at 1250 from end width 1200";
+    const src = plan(scaled(body, "2"));
+    const centre = (s: string) => compile(s).scene!.walls!.flatMap((w) => w.openings)[0]!.at.x;
+    expect(centre(src)).toBe(5500);
+    expect(centre(src.replace("2500 from end", "1200 from face end to jamb"))).toBe(6150);
   });
 
   it("explains why a fixed thickness prevents scaling measured faces, even within the check tolerance", () => {

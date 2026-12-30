@@ -17,8 +17,18 @@ import type { Diagnostic } from "../../diagnostics.js";
 import { CATALOG_CATEGORIES, defaultFootprint, fixtureSpec } from "../../fixtures-catalog.js";
 import type { FurnishItem } from "../../furnish-table.js";
 import { FURNISH_TABLE, familyOf, servedBy, servedByPiece } from "../../furnish-table.js";
-import { distPointToWallSegment, segmentDirAt, segmentLength, sub, type WallSegment } from "../../geometry.js";
-import { ARC_STEP_DEG, arcAngleOffset } from "../../geometry/arc.js";
+import {
+  distPointToSegment,
+  distPointToWallSegment,
+  segmentDirAt,
+  segmentLength,
+  sub,
+  type WallSegment,
+} from "../../geometry.js";
+import { ARC_STEP_DEG, arcAngleOffset, arcPointAt } from "../../geometry/arc.js";
+import { charge } from "../../analyze/ring-charge.js";
+import { meterStorey } from "../storey-steps.js";
+import { VERTEX_EPS } from "../../geometry/polygon.js";
 import { dot2 } from "../../geometry/intersect.js";
 import type { RFurniture, RRoom } from "../../ir.js";
 import { fmt2 } from "../../num-format.js";
@@ -101,11 +111,32 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): string[] {
         if (s.category !== "exterior" || out.includes(s.wallId)) continue;
         const distance = distPointToWallSegment(p, s);
         const tol = ctx.rules.tolMm;
-        if (distance > openingReach({ at: p, host: s }, tol)) continue;
-        if (s.thickness >= 2 * tol && pastWallEnd(p, s, tol)) continue;
-        // Only extra reach across a thick wall needs a matching edge.
         // A perpendicular return near an endpoint cannot take this window.
-        if (distance > tol && Math.abs(dot2(n, segmentDirAt(s, p))) > ALONG_SIN) continue;
+        // At a deep bay even the closest tangent can point across the
+        // edge, especially if an extra vertex splits the chord.
+        if (
+          distance > openingReach({ at: p, host: s }, tol) ||
+          (distance > tol && Math.abs(dot2(n, segmentDirAt(s, p))) > ALONG_SIN)
+        ) {
+          // The chord must run along this edge and its middle must look into the room.
+          if (!s.arc || s.thickness < 2 * tol || t !== 0.5) continue;
+          const chord = { x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 };
+          if (distPointToSegment(chord, a, b) > VERTEX_EPS || Math.abs(dot2(n, sub(s.a, s.b))) > VERTEX_EPS) continue;
+          const at = arcPointAt(s.arc, 0.5);
+          const depth = side * dot2(n, sub(at, chord));
+          if (depth <= 0) continue;
+          const end = depth + s.thickness / 2 + 1;
+          const dir = { x: side * n.x, y: side * n.y };
+          if (firstFloor(chord, dir, ctx.roomRects, 0, end, box, charge).distance <= end) continue;
+          // Even when the longer probe would land inside, a wall
+          // across the mouth of the bay rules it out.
+          charge(ctx.wallSegs.length);
+          if (ctx.wallSegs.some((g) => g !== s && distPointToWallSegment(chord, g) <= g.thickness / 2)) continue;
+          const w = { at, width: 0, host: s };
+          if (arcWindowRoom(w, ctx.roomRects, tol, ctx.wallSegs) === r.id) out.push(s.wallId);
+          continue;
+        }
+        if (s.thickness >= 2 * tol && pastWallEnd(p, s, tol)) continue;
         // Check the whole crossing once per sample. The first floor may be
         // a shallow neighbour, or an attached wing beyond a thick wall.
         if (s.thickness > OUTSIDE_PROBE_MM) {
@@ -167,6 +198,7 @@ export const habitableNoWindow: LintRule = {
   codes: ["W_HABITABLE_NO_WINDOW"],
   check(ctx: LintContext): Diagnostic[] {
     const out: Diagnostic[] = [];
+    let baySteps = 0;
     for (const r of ctx.rooms) {
       const uses = roomUses(r);
       if (uses.size === 0) ctx.skip("no-uses", r);
@@ -182,11 +214,17 @@ export const habitableNoWindow: LintRule = {
         ctx.skip("arc-window-unattributed", r);
         continue;
       }
-      const along = outsideWallsAlong(ctx, r);
+      // Share the extra bay readings across the storey. An incomplete
+      // reading still warrants the warning, without naming a wall.
+      const run = meterStorey(ctx.building.planSteps, baySteps, () => outsideWallsAlong(ctx, r));
+      baySteps += run.spent;
+      if (run.stop) ctx.skip(run.stop === "budget" ? "enclosure-budget" : run.stop, r);
+      const along = run.stop ? [] : run.value;
       // Only an authored id can be named back to the author; a generated one is not in the source.
       const named = along.filter((id) => ctx.ir.walls.find((w) => w.id === id)?._idAuthored === true);
-      const where =
-        along.length === 0
+      const where = run.stop
+        ? "Check for an outside edge where this room can take a `window`."
+        : along.length === 0
           ? `No \`exterior\` wall runs along an outside edge of this room (\`${r.id}\`): give it an outside wall to take a \`window\`, or accept that it is an inner room.`
           : named.length === 0
             ? `Add a \`window\` on the \`exterior\` wall that runs along this room's (\`${r.id}\`) outside edge.`

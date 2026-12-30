@@ -1,0 +1,344 @@
+/**
+ * What may stand in a declared clear zone (ADR 0029 §4, #2731): `clear front|sides <mm> [allow <kind> [within <mm>]]…`.
+ *
+ * - **The measure.** An allowed piece is no obstacle and everything else still is; `within` is read from the
+ *   piece's own back edge, at every turn, mirror and `place` frame.
+ * - **The facts.** `allowed` names what was let in, the same in every order the pieces are written.
+ * - **The words.** Read only on the line of the token before them, never before `=` or `(`; every refusal of the
+ *   design page is raised.
+ * - **The catalogue's own clearance stays.**
+ */
+
+import { describe as suite, expect, it } from "vitest";
+import { ALLOW_KEPT, ALLOW_NO_KIND } from "../src/clause-order.js";
+import { statementReads } from "../src/cursor-reads.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
+import { MODEL_RANGE_MM } from "../src/num-format.js";
+import {
+  compile,
+  describe as describePlan,
+  format,
+  lint,
+  planJsonToArch,
+  planToJson,
+  resolvePlan,
+} from "../src/index.js";
+import { parse } from "../src/parser.js";
+import { BUILTIN_REGISTRY } from "../src/registry.js";
+import { SPEC_SIGNATURES } from "../src/spec-signatures.js";
+
+const room = (body: string): string => `plan "Bedroom" {
+  units mm
+  wall id=w exterior thickness 300 { (0,0) (6000,0) (6000,5000) (0,5000) close }
+  room id=r at (0,0) size 6000x5000 label "Bedroom"
+  door at (5000,5000) width 900 wall w hinge left swing in
+${body}
+}
+`;
+const bed = (clear: string): string => `  furniture id=b double_bed at (2250,150) size 1500x2000 in r ${clear}`;
+const piece = (id: string, kind: string, x: number, y: number, w = 400, h = 400): string =>
+  `  furniture id=${id} ${kind} at (${x},${y}) size ${w}x${h} in r`;
+const WARDROBE = "  furniture id=robe wardrobe at (4350,1000) size 600x1200 rotate 90 in r";
+const SIDES = "clear sides 750 allow bedside_table within 600";
+
+const errors = (src: string) => compile(src, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
+const clearCodes = (src: string) =>
+  lint(src)
+    .map((d) => d.code)
+    .filter((c) => c?.startsWith("W_FURN_CLEAR"));
+/** The `clear` fact of one piece, after checking that the plan compiles. */
+function fact(src: string, id = "b"): Record<string, { declared: number; measured: number; allowed?: string[] }> {
+  expect(errors(src)).toEqual([]);
+  return describePlan(src)!.furniture.find((f) => f.id === id)!.clear as never;
+}
+
+suite("what an `allow` lets in", () => {
+  // [what stands on the right, its lines, measured, the obstacle the warning names, let in]
+  const rows: [string, string[], number, string | null, string[]?][] = [
+    ["a table by the head", [piece("t", "bedside_table", 3750, 150)], 750, null, ["t"]],
+    ["the table and a wardrobe", [piece("t", "bedside_table", 3750, 150), WARDROBE], 600, "wardrobe", ["t"]],
+    ["a table ending exactly 600 from the head", [piece("t", "bedside_table", 3750, 350)], 750, null, ["t"]],
+    ["a table ending 601 from the head", [piece("t", "bedside_table", 3750, 351)], 0, "bedside_table"],
+    ["a table halfway down", [piece("t", "bedside_table", 3750, 1200)], 0, "bedside_table"],
+    ["an alias of the kind", [piece("t", "nightstand", 3750, 150)], 750, null, ["t"]],
+    [
+      "a wardrobe just beyond the table",
+      [piece("t", "bedside_table", 3750, 150), piece("robe", "wardrobe", 4200, 150, 600, 600)],
+      450,
+      "wardrobe",
+      ["t"],
+    ],
+    ["a chest of drawers", [piece("t", "chest_of_drawers", 3750, 150, 750, 450)], 0, "chest_of_drawers"],
+    ["a wall", ["  wall partition thickness 100 { (4200,0) (4200,2000) }"], 400, "wall"],
+    ["a column", ["  column at (3950,200) size 200x200"], 200, "column"],
+  ];
+  it.each(rows)("%s", (_, lines, measured, by, allowed) => {
+    const src = room([bed(SIDES), ...lines].join("\n"));
+    expect(fact(src)).toEqual({ sides: { declared: 750, measured, ...(allowed ? { allowed } : {}) } });
+    const found = lint(src).filter((d) => d.code === "W_FURN_CLEAR_SIDES");
+    expect(found.map((d) => d.message.includes(by ?? "nothing"))).toEqual(by === null ? [] : [true]);
+  });
+
+  it("without `within`, anywhere in the zone; on `front` too", () => {
+    const half = piece("t", "bedside_table", 3750, 1200);
+    expect(fact(room(`${bed("clear sides 750 allow bedside_table")}\n${half}`)).sides!.measured).toBe(750);
+    const bench = piece("t", "bench", 2400, 2200, 1200, 400);
+    expect(fact(room(`${bed("clear front 750")}\n${bench}`)).front!.measured).toBe(50);
+    expect(fact(room(`${bed("clear front 750 allow bench")}\n${bench}`)).front).toEqual({
+      declared: 750,
+      measured: 750,
+      allowed: ["t"],
+    });
+  });
+
+  it("holds for its own zone and its own kind: chairs of other families stay obstacles", () => {
+    const bench = piece("t", "bench", 2400, 2200, 1200, 400);
+    expect(fact(room(`${bed("clear front 750 clear sides 750 allow bench")}\n${bench}`)).front!.measured).toBe(50);
+    for (const kind of ["office_chair", "outdoor_chair", "armchair"])
+      expect(fact(room(`${bed("clear sides 750 allow chair")}\n${piece("t", kind, 3850, 900)}`)).sides!.measured).toBe(
+        100,
+      );
+  });
+
+  it("a word no catalogue knows allows only itself, so a slip keeps the warning", () => {
+    const table = piece("t", "bedside_table", 3750, 150);
+    expect(clearCodes(room(`${bed("clear sides 750 allow bedsidetable")}\n${table}`))).toEqual(["W_FURN_CLEAR_SIDES"]);
+  });
+
+  it("a kind that stands past its `within` is told so; any other obstacle is not", () => {
+    const said = (line: string) => lint(room(`${bed(SIDES)}\n${line}`)).find((d) => d.code === "W_FURN_CLEAR_SIDES")!;
+    expect(said(piece("t", "nightstand", 3750, 351)).message).toContain(
+      "(750 mm short). `nightstand` is allowed there, but this one passes `within 600`.",
+    );
+    expect(said(WARDROBE).message).toMatch(/\(150 mm short\)\.$/);
+  });
+
+  it("`within` is held to a fraction of a millimetre", () => {
+    const at = (y: number) => fact(room(`${bed(SIDES)}\n${piece("t", "bedside_table", 3750, y)}`)).sides;
+    expect(at(349.99)).toEqual({ declared: 750, measured: 750, allowed: ["t"] });
+    expect(at(350.01)).toEqual({ declared: 750, measured: 0 });
+  });
+
+  it("`within` follows a turn that `facing` or `against` gives", () => {
+    // The back is on the right wall for both: the sofa faces the table to its left.
+    for (const place of ["at (4950,1500) size 900x1800 facing tv", "against r.right offset 2400 size 1800x900"]) {
+      const src = (x: number) =>
+        room(`  furniture id=tv table at (1500,2000) size 600x800 in r
+  furniture id=b sofa ${place} clear sides 500 allow side_table within 400
+${piece("t", "side_table", x, 1100)}`);
+      const right = 5850; // The wall's face.
+      expect(fact(src(right - 400)).sides).toEqual({ declared: 500, measured: 500, allowed: ["t"] });
+      expect(fact(src(right - 401)).sides!.measured).toBeLessThan(500);
+      expect(fact(src(right - 401)).sides).not.toHaveProperty("allowed");
+    }
+  });
+
+  it("a door blocked by an allowed piece is still reported by the door's own rule", () => {
+    const codesOf = (clear: string) =>
+      lint(
+        room(`  furniture id=b double_bed at (2600,2850) size 1500x2000 rotate 180 in r ${clear}
+${piece("t", "bedside_table", 4650, 4300)}`),
+      ).map((d) => d.code);
+    const codes = codesOf("clear sides 750 allow bedside_table");
+    expect(codes).toContain("W_SWING_OBSTRUCTED");
+    expect(codes.filter((c) => c === "W_SWING_OBSTRUCTED")).toEqual(
+      codesOf("").filter((c) => c === "W_SWING_OBSTRUCTED"),
+    );
+  });
+
+  it("`within` runs from the piece's own back in every frame", () => {
+    // A bed whose back is at `rotate`'s edge, with a table 300 long beside each end of its left side.
+    let seen = 0;
+    for (const rotate of [0, 90, 180, 270])
+      for (const own of ["", " mirror"])
+        for (const turn of [0, 90, 180, 270])
+          for (const flip of ["", " mirror x", " mirror y"]) {
+            const across = rotate % 180 !== 0;
+            const [w, h] = across ? [2000, 900] : [900, 2000];
+            // One table at each end of the edges beside the back, touching the bed.
+            const ends = across
+              ? [
+                  [3000, 3000 + h],
+                  [3000 + w - 300, 3000 + h],
+                ]
+              : [
+                  [3000 + w, 3000],
+                  [3000 + w, 3000 + h - 300],
+                ];
+            // rotate 0 and 270 have the back at the low end of those edges.
+            const atHead = rotate === 0 || rotate === 270 ? 0 : 1;
+            const src = (end: number): string => `plan "T" {
+  units mm
+  component c() {
+    furniture id=b bed at (3000,3000) size ${w}x${h} rotate ${rotate}${own} clear sides 500 allow nightstand within 300
+    furniture id=t nightstand at (${ends[end]!.join(",")}) size 300x300
+  }
+  place c() as p at (20000,20000)${turn ? ` rotate ${turn}` : ""}${flip}
+}
+`;
+            expect(fact(src(atHead), "p.b").sides).toEqual({ declared: 500, measured: 500, allowed: ["p.t"] });
+            expect(fact(src(1 - atHead), "p.b").sides).toEqual({ declared: 500, measured: 0 });
+            seen++;
+          }
+    expect(seen).toBe(96);
+  });
+});
+
+suite("`allowed` does not depend on the order the pieces are written in", () => {
+  const orders = (xs: string[]): string[][] =>
+    xs.length < 2 ? [xs] : xs.flatMap((x, i) => orders(xs.filter((_, j) => j !== i)).map((r) => [x, ...r]));
+
+  it("two tables and a wardrobe, in all 24 orders of the four pieces", () => {
+    const lines = [
+      bed(SIDES),
+      piece("t1", "bedside_table", 1850, 150),
+      piece("t2", "bedside_table", 3750, 150),
+      WARDROBE,
+    ];
+    for (const order of orders(lines)) {
+      const written = order.flatMap((l) => /id=(t\d)/.exec(l)?.[1] ?? []);
+      expect(fact(room(order.join("\n"))).sides).toEqual({ declared: 750, measured: 600, allowed: written });
+    }
+  });
+
+  it("a piece no nearer than the obstacle is not listed: it changed nothing", () => {
+    const src = room(
+      [
+        bed("clear sides 750 allow bedside_table"),
+        piece("near", "wardrobe", 3850, 1000, 600, 600),
+        piece("t", "bedside_table", 4150, 200, 300, 300),
+      ].join("\n"),
+    );
+    expect(fact(src).sides).toEqual({ declared: 750, measured: 100 });
+  });
+});
+
+suite("the words", () => {
+  it.each([
+    ["clear sides 750 allow", "E_PARSE"],
+    ["clear sides 750 allow within 600", "E_PARSE"],
+    ['clear sides 750 allow label "x"', "E_PARSE"],
+    ["clear sides 750 allow mirror", "E_PARSE"],
+    ["clear sides 750 allow\n  chair", "E_PARSE"],
+    ["allow chair", "E_PARSE"],
+    ["clear sides 750 rotate 0 allow chair", "E_PARSE"],
+    ["clear sides 750\n  allow chair", "E_PARSE"],
+    ["clear sides 750 allow chair\n  within 600", "E_PARSE"],
+    ["clear sides 750 allow chair within (600)", "E_UNKNOWN_COMPONENT"],
+    ["clear sides 750 allow any", "E_FURN_CLEAR"],
+    ["clear sides 750 allow door", "E_FURN_CLEAR"],
+    ["clear sides 750 allow chair allow chair", "E_FURN_CLEAR"],
+    ["clear sides 750 allow bedside_table allow nightstand", "E_FURN_CLEAR"],
+    ["clear sides 750 allow chair within 0", "E_FURN_CLEAR"],
+    ["clear sides 750 allow chair within -5", "E_FURN_CLEAR"],
+    [`clear sides 750 allow chair within ${MODEL_RANGE_MM + 1}`, "E_FURN_CLEAR"],
+    ["clear front 750 allow bench within 600", "E_FURN_CLEAR"],
+  ])("refuses `%s`", (clause, code) => {
+    expect(errors(room(bed(clause))).map((d) => d.code)).toEqual([code]);
+  });
+
+  it("no clause word of the statement is a kind, in the source or in Plan JSON", () => {
+    // Every word the grammar writes on a furniture line, so a clause added to it has to be answered here.
+    const line = SPEC_SIGNATURES.furniture!.forms[0]!.usage;
+    const words = new Set(line.replace(/<[^>]*>|"[^"]*"|\([^()]*,[^()]*\)|WxH/g, " ").match(/[a-z_]+/g));
+    for (const w of ["furniture", "front", "sides", "wall", "left", "right", "a", "x", "y", "mm"]) words.delete(w);
+    expect([...words].filter((w) => !ALLOW_NO_KIND.has(w))).toEqual([]);
+    expect(ALLOW_NO_KIND.size).toBeGreaterThanOrEqual(words.size);
+    for (const w of ALLOW_NO_KIND) expect(errors(room(bed(`clear sides 750 allow ${w}`))).length, w).toBeGreaterThan(0);
+    for (const kind of [...ALLOW_NO_KIND, ...ALLOW_KEPT]) {
+      const { json } = planToJson(room(bed("clear sides 750")));
+      json!.furniture[0]!.clear_allow = { sides: [{ kind }] };
+      expect(
+        planJsonToArch(json).diagnostics.map((d) => d.code),
+        kind,
+      ).toContain("E_JSON_SCHEMA");
+    }
+  });
+
+  it("the list is charged, a step for each entry, and a plan without one pays nothing", () => {
+    const steps = (clear: string) => {
+      const { ir, levels } = resolvePlan(room(bed(clear)));
+      return evaluationSteps({ ir: ir!, levels });
+    };
+    const kinds = ["chair", "bench", "wardrobe", "desk", "sofa"].map((k) => ` allow ${k}`);
+    const none = steps("clear sides 750");
+    for (let n = 1; n <= kinds.length; n++)
+      expect(steps(`clear sides 750${kinds.slice(0, n).join("")}`) - none, `${n}`).toBe(n);
+  });
+
+  it("the refusal is on the `allow` clause, and the hint for `within (600)` says what to write", () => {
+    const src = room(bed("clear sides 750 allow chair allow any"));
+    const { span } = errors(src)[0]!;
+    expect(src.slice(span!.start, span!.end)).toBe("allow any");
+    const hint = errors(room(bed("clear sides 750 allow chair within (600)")))[0]!.hints!.join(" ");
+    expect(hint).toContain("`within 600`");
+  });
+
+  it("a statement that begins with either word stays one, on the line or the next", () => {
+    const own = "  let allow = 1\n  let within = 2\n";
+    for (const gap of [" ", "\n  "])
+      for (const word of ["allow", "within"])
+        expect(errors(room(`${own}${bed(`clear front 700 allow bench${gap}${word} = 5`)}`))).toEqual([]);
+    const called = `  component allow() { furniture chair at (300,300) size 400x400 }\n${bed("clear front 700 allow()")}`;
+    expect(errors(room(called))).toEqual([]);
+    expect(describePlan(room(called))!.furniture).toHaveLength(2);
+  });
+
+  it("the names in `within` are read, and `fmt` keeps the clause", () => {
+    const src = room(`  let D = 600\n${bed("clear sides 750 allow bedside_table within D allow chair")}`);
+    const node = parse(src, BUILTIN_REGISTRY).plan!.body.find((s) => s.kind === "furniture")!;
+    expect(JSON.stringify(statementReads(node))).toContain('"name":"D"');
+    expect(format(src)).toContain("clear sides 750 allow bedside_table within D allow chair in r");
+    expect(format(format(src))).toBe(format(src));
+  });
+});
+
+suite("the catalogue's own clearance stays", () => {
+  it("a WC cannot be cleared by allowing what stands in front of it", () => {
+    const src = (clear: string) =>
+      room(`  furniture wc at (2000,150) size 400x700 in r ${clear}\n${piece("c", "chair", 2000, 1050)}`);
+    expect(clearCodes(src("clear front 700"))).toEqual(["W_FURN_CLEAR_FRONT"]);
+    expect(clearCodes(src("clear front 700 allow chair"))).toEqual(["W_FURN_CLEARANCE"]);
+    expect(clearCodes(src("clear front 700 allow bin")).sort()).toEqual(["W_FURN_CLEARANCE", "W_FURN_CLEAR_FRONT"]);
+  });
+});
+
+suite("it draws nothing, and Plan JSON carries it", () => {
+  const src = room(
+    `${bed("clear front 700 allow bench clear sides 750 allow bedside_table within 600 allow chair")}\n${piece("t", "bedside_table", 3750, 150)}`,
+  );
+  it("the drawing is the one without the clause", () => {
+    expect(compile(src, { noCache: true }).svg).toBe(
+      compile(src.replace(/ allow [^\n]*? in r/, " in r"), { noCache: true }).svg,
+    );
+  });
+
+  it("round-trips", () => {
+    const { json } = planToJson(src);
+    expect(json!.furniture[0]).toMatchObject({
+      clear_front: 700,
+      clear_sides: 750,
+      clear_allow: { front: [{ kind: "bench" }], sides: [{ kind: "bedside_table", within: 600 }, { kind: "chair" }] },
+    });
+    expect(json!.furniture[1]).not.toHaveProperty("clear_allow");
+    const back = planJsonToArch(json);
+    expect(back.diagnostics).toEqual([]);
+    expect(planToJson(back.source!).json).toEqual(json);
+  });
+
+  it.each([
+    [{ clear_allow: { sides: [{ kind: "chair" }] } }, "clear_allow/sides"],
+    [{ clear_allow: [] }, "clear_allow"],
+    [{ clear_sides: 750, clear_allow: { sides: {} } }, "clear_allow/sides"],
+    [{ clear_sides: 750, clear_allow: { sides: [{ kind: "two words" }] } }, "clear_allow/sides/0/kind"],
+    [{ clear_sides: 750, clear_allow: { sides: [{ kind: "mirror" }] } }, "clear_allow/sides/0/kind"],
+    [{ clear_sides: 750, clear_allow: { sides: [{ kind: "chair", within: 0 }] } }, "clear_allow/sides/0/within"],
+    [{ clear_front: 750, clear_allow: { front: [{ kind: "bench", within: 5 }] } }, "clear_allow/front/0/within"],
+  ])("refuses %j", (fields, path) => {
+    const { json } = planToJson(room(piece("b", "bed", 2250, 150, 900, 2000)));
+    Object.assign(json!.furniture[0]!, fields);
+    const { diagnostics } = planJsonToArch(json);
+    expect(diagnostics.map((d) => d.code)).toContain("E_JSON_SCHEMA");
+    expect(diagnostics.some((d) => d.message.includes(`/furniture/0/${path}:`))).toBe(true);
+  });
+});

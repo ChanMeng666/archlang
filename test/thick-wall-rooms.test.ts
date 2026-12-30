@@ -516,3 +516,64 @@ it("finds the inner face of the 660 mm right wall in Haus", () => {
   expect(innerFaceOfRoomEdge({ ...room, w: 2140 }, "right", walls)).toBe(6860);
   expect(innerFaceOfRoomEdge({ ...room, w: 2139 }, "right", walls)).toBeNull();
 });
+
+suite("an independently rounded wall face (RM9.809)", () => {
+  it("follows the convex return of a 25in wall at the re-entrant corner of an L-shaped WC", () => {
+    const src = `plan "Corner" {
+  wall id=w partition thickness 25in { (-3000,0) (0,0) (0,-3000) }
+  wall id=s exterior thickness 200 { (318,-3000) (3000,-3000) (3000,3000) (-3000,3000) (-3000,318) }
+  room id=r polygon (-3000,318) (318,318) (318,-3000) (3000,-3000) (3000,3000) (-3000,3000) uses wc
+}`;
+    expect(gaps(src)).toEqual([]);
+    expect(gaps(src.replace("25in", "635"))).toEqual([]);
+    expect(gaps(src.replace("25in", "634"))).toEqual(["~3318 mm"]);
+    const open = src.replace("(0,0) (0,-3000)", "(0,0) }\n  wall partition thickness 25in { (0,-1) (0,-3000)");
+    expect(gaps(open)).toEqual(["~319 mm"]);
+  });
+
+  it("keeps the Haus WC enclosed in inches and finds its window at a rounded face", () => {
+    // Write every metric length in the report in inches, preserving its resolved mm.
+    const inches = HAUS.replaceAll(
+      /(\d+(?:\.\d+)?)(cm|m)\b/g,
+      (_, n, unit) => ((Number(n) * (unit === "cm" ? 10 : 1000)) / 25.4).toFixed(8) + "in",
+    );
+    expect(gaps(inches)).toEqual([]);
+    // Replace the right wall only. The room ends at x=6876. The wall's
+    // 21 inches round to 533 mm, its 10.5 inch inset rounds to 267 mm.
+    const flush = HAUS.replace("66cm", "21in")
+      .replaceAll("7.52m -33cm", "6876 +10.5in")
+      .replace("# Bad", "window id=x on w_aussenkuecheflur at 760 width 800");
+    expect(gaps(flush)).toEqual([]);
+    expect(describe(flush).windows[0]).toMatchObject({ room: "bad" });
+    const apart = flush.replaceAll("6876 +10.5in", "6877 +10.5in");
+    expect(gaps(apart)).toEqual(["~1250 mm"]);
+    expect(describe(apart).windows[0]!.room).toBeNull();
+  });
+
+  it.each(["as drawn", "rotate 90", "rotate 180 mirror x", "rotate 270"])(
+    "credits daylight and offers a usable window under %s",
+    (pose) => {
+      for (const [thickness, inset] of [
+        ["21in", "10.5in"],
+        ["533", "267"],
+        ["22in", "11in"],
+      ]) {
+        const src = viewed(
+          `wall id=w exterior thickness ${thickness} { (0,0) (6000,0) }
+room id=r at (0,${inset}) size 6000x3000 uses bedroom`,
+          pose,
+        );
+        const text = suggestTopology(src).find((s) => s.code === "W_BEDROOM_NO_WINDOW")?.candidates[0]?.insertText;
+        expect(text).toMatch(/^window on (u\.)?w at 50% width 1200$/);
+        for (const line of [text!, text!.replace("50%", "60%")]) {
+          const fixed = src.slice(0, -1) + line + "\n}";
+          expect(diagnostics(fixed).map((d) => d.code)).not.toContain("W_BEDROOM_NO_WINDOW");
+          expect(describe(fixed).windows[0]!.room).toBe(pose === "as drawn" ? "r" : "u.r");
+          const gap = fixed.replace(`(0,${inset})`, `(0,${thickness}/2 +1)`);
+          expect(diagnostics(gap).map((d) => d.code)).toContain("W_BEDROOM_NO_WINDOW");
+          expect(describe(gap).windows[0]!.room).toBeNull();
+        }
+      }
+    },
+  );
+});

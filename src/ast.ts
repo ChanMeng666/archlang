@@ -481,7 +481,7 @@ export type AttachFrom = { word: "start" | "end" } | { datum: string; span: Span
  */
 export type AttachPos =
   | { kind: "percent" | "mm" | "center"; value?: Expr }
-  | { kind: "from"; value: Expr; from: AttachFrom }
+  | { kind: "from"; value: Expr; from: AttachFrom; jamb?: { face: boolean; gapSpan: Span; span: Span } }
   | { kind: "axis"; label: string; span: Span }
   | { kind: "corner"; edge: string; span: Span }
   | { kind: "default" };
@@ -741,8 +741,8 @@ export interface FurnitureNode extends NodeBase {
   againstEdge?: FurnitureAgainstEdge;
   /** `facing <id>` (ADR 0029 §3): the quarter-turn is derived from the target. */
   facing?: { target: string; span: Span };
-  /** `clear front <mm>` / `clear sides <mm>` (ADR 0029 §4): declared free depths, read by lint
-   *  and `describe()` only. */
+  /** `clear front <mm>` / `clear sides <mm>` (ADR 0029 §4): declared free depths and what may stand
+   *  in them, read by lint and `describe()` only. */
   clear?: FurnitureClear;
 }
 
@@ -761,8 +761,20 @@ export interface FurnitureClear {
   frontSpan?: Span;
   sides?: Expr;
   sidesSpan?: Span;
+  /** The `allow` clauses after `clear front <mm>` and after `clear sides <mm>`, in source order. */
+  frontAllow?: FurnitureAllow[];
+  sidesAllow?: FurnitureAllow[];
   /** The span of a repeated `clear front` or `clear sides` clause, refused at resolve. */
   dupSpan?: Span;
+}
+
+/** `allow <kind> [within <mm>]` after a `clear` zone: a kind of piece that may stand in it. */
+export interface FurnitureAllow {
+  /** The kind as written; it is matched by catalogue family. */
+  kind: string;
+  /** How far from the piece's back edge, towards its front, an allowed piece may reach. */
+  within?: Expr;
+  span: Span;
 }
 
 /** The two `clear` zones, canonical order (`clear front <mm>`, `clear sides <mm>`). */

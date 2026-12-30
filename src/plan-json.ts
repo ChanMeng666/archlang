@@ -54,6 +54,7 @@ export type {
   OpeningRelationJson,
   OpeningJson,
   FurnitureJson,
+  ClearAllowJson,
   DimJson,
   ColumnJson,
   OutdoorJson,

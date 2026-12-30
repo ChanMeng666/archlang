@@ -142,6 +142,16 @@ describe("the word after `id=` is a name, not a keyword (RM6.1d item 3)", () => 
     expect(mod.highlightArch("room id=section wall")).toContain(">wall</span>");
   });
 
+  it("colours the near-jamb phrase but leaves its words available for names", async () => {
+    const src = "window id=jamb on to at 600 from face a.top to jamb width 800";
+    for (const word of ["face", "to jamb"]) {
+      expect(mod.highlightArch(src)).toContain(`ahl-propertyname">${word}</span>`);
+      expect(await playgroundTokens(src)).toContainEqual([word, "propertyName"]);
+    }
+    for (const word of ["jamb", "face", "to"])
+      expect(await playgroundTokens(`room id=${word}`)).toContainEqual([word, "variableName"]);
+  });
+
   it("so does the playground's editor", async () => {
     for (const w of WORDS) {
       expect(await playgroundTokens(`room id=${w}`), w).toContainEqual([w, "variableName"]);

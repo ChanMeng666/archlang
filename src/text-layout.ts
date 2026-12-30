@@ -44,29 +44,21 @@ const SEPARATOR = /^[^\p{L}\p{N}]+$/u;
  * non-breaking space, a newline) is part of the word it sits in.
  */
 export function breakUnits(name: string): Unit[] {
-  const words: Unit[] = [];
-  let i = 0;
-  while (i < name.length) {
-    while (i < name.length && name[i] === " ") i++;
-    if (i >= name.length) break;
-    const start = i;
-    while (i < name.length && name[i] !== " ") i++;
-    words.push({ start, end: i });
-  }
   const units: Unit[] = [];
-  let lead: number | undefined;
-  for (const w of words) {
-    const sep = SEPARATOR.test(name.slice(w.start, w.end));
-    const last = units[units.length - 1];
-    if (sep && last) last.end = w.end;
-    else if (sep) lead ??= w.start;
-    else {
-      units.push({ start: lead ?? w.start, end: w.end });
-      lead = undefined;
-    }
+  // Keep leading punctuation in the first unit until it has a word. After that,
+  // only a word starts a new unit and any following punctuation extends it.
+  let leading = true;
+  let last: Unit | undefined;
+  for (const word of name.matchAll(/[^ ]+/g)) {
+    const start = word.index;
+    const end = start + word[0].length;
+    const separator = SEPARATOR.test(word[0]);
+    if (!last || (!leading && !separator)) {
+      last = { start, end };
+      units.push(last);
+    } else last.end = end;
+    if (!separator) leading = false;
   }
-  // A name made only of separators has no word to glue them to: one unit, unbreakable.
-  if (units.length === 0 && lead !== undefined) units.push({ start: lead, end: words[words.length - 1]!.end });
   return units;
 }
 
@@ -174,21 +166,20 @@ export function lineGaps(value: string, lines: readonly string[]): string[] | nu
   return gaps;
 }
 
+type TextPrim = Extract<ScenePrim, { t: "text" }>;
+
+// A moved label with a known width only needs its height. No line needs measuring again.
+const textHeight = ({ block, size }: TextPrim) => (block ? size + (block.lines.length - 1) * block.pitch : size);
+
 /** Unrotated extent of a text primitive: its widest line by its stacked height. */
-export function textExtent(prim: Extract<ScenePrim, { t: "text" }>): { w: number; h: number } {
-  const block = prim.block;
-  if (!block) return { w: textWidth(prim.value, prim.size), h: prim.size };
+export function textExtent(prim: TextPrim, measure = textWidth): { w: number; h: number } {
   let w = 0;
-  for (const line of block.lines) w = Math.max(w, textWidth(line, prim.size));
-  return { w, h: prim.size + (block.lines.length - 1) * block.pitch };
+  for (const line of prim.block?.lines ?? [prim.value]) w = Math.max(w, measure(line, prim.size));
+  return { w, h: textHeight(prim) };
 }
 
 /** {@link textExtent} at the width the text draws ({@link inkWidth}), not the generous estimate. */
-export function inkExtent(prim: Extract<ScenePrim, { t: "text" }>): { w: number; h: number } {
-  let w = 0;
-  for (const line of textLines(prim)) w = Math.max(w, inkWidth(line.value, prim.size));
-  return { w, h: textExtent(prim).h };
-}
+export const inkExtent = (prim: TextPrim) => textExtent(prim, inkWidth);
 
 /**
  * The extent a room's name or area figure is read at against a symbol or a piece's own label (card
@@ -227,10 +218,8 @@ export interface TextBox {
  * lint (`src/lint/rules/annotations.ts`) and the `dims auto` thickness station
  * (`src/scene-build.ts`), so the drawing and the lint measure a text with one box.
  */
-export function textBox(prim: Extract<ScenePrim, { t: "text" }>, width?: number): TextBox {
-  const extent = textExtent(prim);
-  const w = width ?? extent.w;
-  const h = extent.h;
+export function textBox(prim: TextPrim, w = textExtent(prim).w): TextBox {
+  const h = textHeight(prim);
   const th = ((prim.rotate ?? 0) * Math.PI) / 180;
   const u = pointAt(Math.cos(th), Math.sin(th));
   const v = pointAt(-u.y, u.x);
