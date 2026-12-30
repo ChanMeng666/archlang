@@ -83,6 +83,15 @@ const plan = (body: string, upper = "") =>
   `plan "Flat" { units mm\n level 1 "Ground floor" height 2600 {\n ${body}\n }\n ${upper} }`;
 const hole = 720 * 720;
 
+it("counts a two-point wall once when choosing the flat roof height", () => {
+  const { mesh } = built(
+    plan(`wall id=a exterior thickness 200 height 3000 { (0,0) (4000,0) }
+          wall id=b exterior thickness 200 height 2400 { (0,2000) (2500,2000) close }
+          roof polygon (-200,-200) (4200,-200) (4200,2200) (-200,2200)`),
+  );
+  expect(span(mesh, "L1/roof:roof_1")).toEqual([3000, 3150]);
+});
+
 describe("listed roof support", () => {
   const listed = `wall id=n exterior thickness 400 height 2300 { (0,0) (4485,0) }
     wall id=e exterior thickness 415 height 2300 { (4485,7540) (4485,0) }

@@ -26,6 +26,31 @@ const REACH_UM = 1e7;
 export const isLevelSlope = (gradient: number): boolean => Math.abs(gradient) < 1 / REACH_UM;
 
 /**
+ * A window's width is level and its length runs uphill. A clipped roof's rounded heights can tilt
+ * its fitted plane across the width. Take the two directions between opposite edge midpoints from
+ * the four projected corners, and keep the signed rise per unit run along the steeper one.
+ */
+export function windowGradient(ring: readonly Pt[], z: (p: Pt) => number): [number, number] {
+  const [a, b, c, d] = ring as readonly [Pt, Pt, Pt, Pt];
+  const [za, zb, zc, zd] = [z(a), z(b), z(c), z(d)];
+  const axis = (p: Pt, q: Pt, rise: number) => {
+    // Twice the vector from the midpoint of aq to that of pc.
+    const x = p[0] - a[0] + (c[0] - q[0]);
+    const y = p[1] - a[1] + (c[1] - q[1]);
+    const run = Math.hypot(x, y);
+    return { x, y, run, slope: rise / run };
+  };
+  const u = axis(b, d, zb - za + (zc - zd));
+  const v = axis(d, b, zd - za + (zc - zb));
+  const { x, y, run, slope } = Math.abs(u.slope) > Math.abs(v.slope) ? u : v;
+  const component = (delta: number) => {
+    const g = (delta / run) * slope;
+    return isLevelSlope(g) ? 0 : g;
+  };
+  return [component(x), component(y)];
+}
+
+/**
  * The plane whose height over `ring[0]` and round it is `z`, raised by `e`; `undefined` where it is level. Read off
  * the ring's first corner alone, so a roof's underside and the wall that ends at it get the very same plane.
  */

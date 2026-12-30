@@ -25,6 +25,7 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
+import { type ByteRow, expectByteRows } from "./helpers/byte-rows.js";
 import { compile, type Scene } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { toDxf } from "../src/export/dxf.js";
@@ -802,7 +803,7 @@ suite("the WoFlV table — the export byte-identity law with the option off", ()
     async () => {
       if (!HAS_PDFKIT) throw new Error("optional dep pdfkit missing in CI — the install step is broken");
       const { toPdf } = await import("../src/export/pdf.js");
-      const moved: string[] = [];
+      const rows: ByteRow[] = [];
       const content: string[] = [];
       const read = async (scene: Scene) => {
         const pdf = await toPdf(scene);
@@ -810,12 +811,12 @@ suite("the WoFlV table — the export byte-identity law with the option off", ()
         return pdf;
       };
       for (const [name, , digest] of BASELINE) {
-        if ((await pdfDigest({ compile, toDxf, toPdf: read }, ROWS.get(name)!.src, worldOf(name))) !== digest)
-          moved.push(name);
+        const measured = await pdfDigest({ compile, toDxf, toPdf: read }, ROWS.get(name)!.src, worldOf(name));
+        rows.push([name, digest, measured]);
       }
       // The row digests cover compressed bytes, so they hold where Node's zlib is the one they were taken with
       // (always in CI). The content under the compression is held on every Node.
-      if (PINNED_ZLIB) expect(moved).toEqual([]);
+      if (PINNED_ZLIB) expectByteRows(rows);
       expect(sha256(content.join("\n")), "a PDF's content moved: CI's run of this test names the row").toBe(
         PDF_CONTENT,
       );

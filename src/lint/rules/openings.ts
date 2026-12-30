@@ -73,6 +73,7 @@ import { faceLengthInRoom } from "../../analyze/connector-checks.js";
 import { edgeIds } from "../../analyze/edge-ids.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
+import { inDecimals, isDecimal, onDecimals } from "../../decimal-reading.js";
 import { fmt3, snapToGrid } from "../../num-format.js";
 import {
   distPointToWallSegment,
@@ -101,6 +102,8 @@ import {
   sameSeg,
   standingJunctionSpans,
 } from "../../opening-junctions.js";
+import { toMatrix } from "../../algebra/d4.js";
+import { jambText } from "../../opening-measure.js";
 import { relationalClause } from "../relational-clause.js";
 import { cite } from "../rule-ref.js";
 import { pairAllowance, type StoreyAllowance } from "../storey-allowance.js";
@@ -603,6 +606,26 @@ export function wallPosition(ctx: LintContext, seg: WallSegment, s: number): num
   return acc + s;
 }
 
+/** Invert only the movement. The hook, gap and run are in the component frame. */
+export function movedJamb(ctx: LintContext, el: Hosted, at: Point): string | undefined {
+  const r = el._jamb;
+  const frame = ctx.frameOf(el);
+  if (!r?.editable || !frame || ctx.at(el).file !== undefined) return;
+  const [a, b, c, d] = toMatrix(frame);
+  const dx = at.x - el.at.x,
+    dy = at.y - el.at.y;
+  const shift = r.run.vertical ? b * dx + d * dy : a * dx + c * dy;
+  // Subtracting the translated points can leave a few ulps on a grid step.
+  // Quote only the same local landing we checked, never a different tick.
+  const local = r.hook + r.direction * (r.gap + el.width / 2) + shift;
+  const grid = ctx.ir.grid;
+  const snapped = snapToGrid(local, grid);
+  const centre = grid && isDecimal(grid) ? (inDecimals(() => onDecimals(snapped)) ?? snapped) : snapped;
+  if (Math.abs(centre - local) > EPS) return;
+  if (centre - el.width / 2 < r.run.r0 || centre + el.width / 2 > r.run.r1) return;
+  return jambText(r, centre, el.width);
+}
+
 /** The source clause that puts `el` at `at` — in the form it was written in. */
 function placeClause(ctx: LintContext, o: OnRun, at: Point, s: number): string {
   // A relational opening is quoted in its own form, measured from the start of its run
@@ -736,15 +759,21 @@ function moveHints(
       near === null
         ? ""
         : `, ${mm(near.nib)} mm from ${near.j.boundary ? "the edge of the nearest open boundary" : "the nearest meeting wall's face"}`;
-    const clause = (p: Placed): string => `\`${placeClause(ctx, p.leaf, p.at, p.s)}\``;
+    let printable = true;
+    const clause = (p: Placed): string => {
+      if (!p.leaf.el._jamb) return `\`${placeClause(ctx, p.leaf, p.at, p.s)}\``;
+      const text = movedJamb(ctx, p.leaf.el, p.at);
+      if (!text) printable = false;
+      return `\`at ${text}\``;
+    };
     const edit =
-      o.el._instance !== undefined
+      o.el._instance !== undefined && (!o.el._jamb || pair)
         ? ""
         : pair
           ? ` — ${m.placed.map((p) => `${clause(p)} for "${p.leaf.el.id}"`).join(" and ")}`
           : ` — ${clause(m.placed[0]!)}`;
     out.push(
-      `Move ${subject} ${mm(m.shift)} mm along the wall ${towards(o.seg, dir)}, to ${runSpan(o.seg, m.lo, m.hi)}${leaves}; that position was checked clear of every junction and opening on the run, and ${pair ? "the pair" : "it"} ${result}${edit}.`,
+      `Move ${subject} ${mm(m.shift)} mm along the wall ${towards(o.seg, dir)}, to ${runSpan(o.seg, m.lo, m.hi)}${leaves}; that position was checked clear of every junction and opening on the run, and ${pair ? "the pair" : "it"} ${result}${printable ? edit : ""}.`,
     );
   }
   if (out.length === 0) {

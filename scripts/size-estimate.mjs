@@ -31,6 +31,7 @@ export const DEFAULT_ENTRY = "playground/src/actions.ts";
 /** The specifiers `playground/vite.config.js` resolves to the built core, here to the source each is built from. */
 export const CORE_ALIASES = {
   "archlang/review": "src/cli/review.ts",
+  "archlang/inspect-path": "src/inspect-path.ts",
   "archlang/share": "src/share.ts",
   "archlang/error-catalog": "src/error-catalog.ts",
   "archlang/compile-path": "src/compile-path.ts",

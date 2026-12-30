@@ -68,7 +68,7 @@ import { isPluginElement } from "../ir/side-tables.js";
 import { instancePlacesOf } from "../ir/side-table-reads.js";
 import { lex, type Token } from "../lexer.js";
 import { splitDatum } from "../room-datums.js";
-import { listSteps, reserveRoofHosts, type StatementIndex, walkComponents } from "./depends.js";
+import { jambReads, listSteps, reserveRoofHosts, type StatementIndex, walkComponents } from "./depends.js";
 import { walkExprs } from "./statement-names.js";
 
 /** How a position was written (the module header says what each means). */
@@ -302,6 +302,7 @@ function partsOf(s: Statement): Parts | undefined {
       const axes: string[] = [];
       if (pos.kind === "from") {
         exprs.push(pos.value);
+        if (pos.jamb) exprs.push(s.width);
         if ("datum" in pos.from) datums.push(pos.from.datum);
       } else if (pos.kind === "axis") axes.push(pos.label);
       else if (pos.kind === "corner") datums.push(pos.edge);
@@ -585,6 +586,7 @@ function readProvenance(ir: ResolvedPlan, index: ProvenanceIndex): ProvenanceFac
   /** The room each strip line made: a strip's rooms resolve in its own order. */
   const roomOfLine = new Map<StripNode, string[]>();
   reserveRoofHosts(ir, statements);
+  const measured = jambReads(ir, statements, fits);
   for (const e of ir.elements as ResolvedElement[]) {
     if (e.kind === "walls") continue;
     const prefix = (id: string): string => (e._instance ? `${e._instance}.${id}` : id);
@@ -679,11 +681,23 @@ function readProvenance(ir: ResolvedPlan, index: ProvenanceIndex): ProvenanceFac
       row(how, { ...(w.relation !== undefined ? { relation: w.relation } : {}), omitted: "budget" });
       continue;
     }
+    const tape = measured(e);
+    if (tape === null) {
+      row(how, { omitted: "budget" });
+      continue;
+    }
+    const reads = lists(w, prefix);
+    if (tape) {
+      const names = sorted([...(reads.params ?? []), ...tape.params]);
+      const ids = sorted([...(reads.on ?? []), ...tape.on].filter((id) => !to.includes(id)));
+      if (names.length) reads.params = names;
+      if (ids.length) reads.on = ids;
+    }
     row(how, {
       ...(w.relation !== undefined ? { relation: w.relation, ...(to.length > 0 ? { to } : {}) } : {}),
       ...(w.align !== undefined ? { align: w.align } : {}),
       ...(w.along !== undefined ? { along: w.along } : {}),
-      ...lists(w, prefix),
+      ...reads,
     });
   }
   const byId = (a: { id: string; kind: string }, b: { id: string; kind: string }): number =>

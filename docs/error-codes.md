@@ -120,7 +120,7 @@ Errors can never be expected.
 | [`E_NON_FINITE`](#e_non_finite) | error | A number is outside the finite range or a paper scale is unusable. |
 | [`E_NUMBER_EXPONENT`](#e_number_exponent) | error | A number is written with an exponent. |
 | [`E_OPENING_ABOVE_WALL`](#e_opening_above_wall) | error | An opening's head is above the wall it is cut in. |
-| [`E_OPENING_DATUM`](#e_opening_datum) | error | An opening's position names no datum that applies to its run. |
+| [`E_OPENING_DATUM`](#e_opening_datum) | error | The opening has no usable datum or the grid changes its measurement. |
 | [`E_OPENING_HOST_AMBIGUOUS`](#e_opening_host_ambiguous) | error | A relational opening's run carries more than one wall and its position does not land it on one, its position does not pick one of the edges two rooms share, or an `open between` clause names a pair that shares more than one edge. |
 | [`E_OPENING_NIB`](#e_opening_nib) | error | A relational opening leaves too short a nib of wall at a junction; it is refused, never moved. |
 | [`E_OPENING_NO_SHARED_WALL`](#e_opening_no_shared_wall) | error | A relational opening's run carries no wall (or, on a room edge, no exterior wall). |
@@ -166,7 +166,7 @@ Errors can never be expected.
 | [`E_ROOM_CLEAR`](#e_room_clear) | error | A room's clear size cannot be used here. |
 | [`E_ROOM_CLEAR_EDGE`](#e_room_clear_edge) | error | A room's clear size was worked from a wall that is not the one on that edge. |
 | [`E_ROOM_NOT_RECTANGLE`](#e_room_not_rectangle) | error | A room-edge datum meets a circle, a slanted polygon, a polygon side of several runs or a polygon's centre; a `wall … between`/`wall … around` meets a polygon or circle room; or `walls from rooms` or a door or opening placed `between` two rooms meets a circle or a polygon with a slanted edge. |
-| [`E_ROOM_POLY_DEGENERATE`](#e_room_poly_degenerate) | error | Polygon room has fewer than three effective vertices. |
+| [`E_ROOM_POLY_DEGENERATE`](#e_room_poly_degenerate) | error | The room polygon encloses no area. |
 | [`E_ROOM_POLY_SELF_INTERSECT`](#e_room_poly_self_intersect) | error | Polygon room intersects itself. |
 | [`E_ROOM_RADIUS`](#e_room_radius) | error | Circular room needs a positive radius. |
 | [`E_ROOM_SIZE`](#e_room_size) | error | Room must have a positive size. |
@@ -2102,9 +2102,9 @@ wall id=w1 exterior thickness 200 height 2200 { (0,0) (4000,0) close }
 
 ## E_OPENING_DATUM
 
-*error* — An opening's position names no datum that applies to its run.
+*error* — The opening has no usable datum or the grid changes its measurement.
 
-**Cause.** A relational opening (`door|opening … between A and B`, `door|window|opening … on <room>.<edge>`) is placed along the shared edge run or the edge by `center`, `<mm> from start|end`, `<mm> from <room>.<edge>` or `axis <label>` (ADR 0028 §5). A door or a cased opening must write one (a door is held to an end or an edge, never centred by default); a plain `at <mm>` or `at <pct>%` names no datum there. `from <room>.<edge>` needs an edge perpendicular to the run through one of its ends (not a parallel edge, a centre line `cx|cy`, or an edge meeting the run elsewhere), and `axis <label>` an axis that crosses the run. On a pair that shares several edges only `from <room>.<edge>` picks one, so the code here means an edge that meets none of them at an end, and any other position is `E_OPENING_HOST_AMBIGUOUS`. On the existing `on <wall> at …` form the same datums are read where the datum line crosses the wall's straight run at exactly one point. Arithmetic on a positioning axis in any of these positions (`at axis.2 + 500`, under `from` or `%` too) is refused here as well: an axis is a plan coordinate and a position along a wall a distance along it, so the result would land on the axis only on a wall that starts at 0. The compiler refuses rather than pick a position (ADR 0005). The span points at the position or the datum.
+**Cause.** A relational opening (`door|opening … between A and B`, `door|window|opening … on <room>.<edge>`) is placed along the shared edge run or the edge by `center`, `<mm> from start|end`, `<mm> from <room>.<edge>` or `axis <label>` (ADR 0028 §5). A door or a cased opening must write one (a door is held to an end or an edge, never centred by default); a plain `at <mm>` or `at <pct>%` names no datum there. `from <room>.<edge>` needs an edge perpendicular to the run through one of its ends (not a parallel edge, a centre line `cx|cy`, or an edge meeting the run elsewhere), and `axis <label>` an axis that crosses the run. On a pair that shares several edges only `from <room>.<edge>` picks one, so the code here means an edge that meets none of them at an end, and any other position is `E_OPENING_HOST_AMBIGUOUS`. On the existing `on <wall> at …` form the same datums are read where the datum line crosses the wall's straight run at exactly one point. Arithmetic on a positioning axis in any of these positions (`at axis.2 + 500`, under `from` or `%` too) is refused here as well: an axis is a plan coordinate and a position along a wall a distance along it, so the result would land on the axis only on a wall that starts at 0. With `to jamb` the grid must preserve the width and the distance to the near jamb. With `from face` there must be a perpendicular wall at the mark and all such faces must agree. A missing face, conflicting faces or a grid that moves the opening all give this error. The span points at the position or the datum.
 
 **Fix.** Write a position the run can read: `at 600 from start`, `at 600 from end`, `at center`, or an edge through one end of the run (`from a.top` on a vertical run). On a pair that shares several edges only the edge will do: write the position the hint quotes. For arithmetic on an axis, write `at axis <label>` to stand on it, or the distance along the wall the hint quotes. A fix can add an end to a bare offset or replace a parallel edge (maybe-incorrect). Edit any placeholders.
 
@@ -2998,20 +2998,24 @@ wall interior thickness 100 { (3000, 0) (3000, 4000) }   # fixed: a number, not 
 
 ## E_ROOM_POLY_DEGENERATE
 
-*error* — Polygon room has fewer than three effective vertices.
+*error* — The room polygon encloses no area.
 
-**Cause.** After removing duplicate and straight-through (collinear) points, the ring encloses no area — so it has no floor, no centroid and no containment test.
+**Cause.** Duplicate points and points along a straight edge do not count as corners. An arc that retraces the first arc leaves no floor between them.
 
-**Fix.** Give the room at least three vertices that actually turn a corner.
+**Fix.** With straight edges, use at least three corners. With an arc, use at least two vertices and enclose nonzero area.
 
 ```arch static
-room polygon (0,0) (4000,0) (8000,0)   # error: all three are collinear
+room polygon (2000,0) (6000,0) (8000,0)   # error: all three points lie on one line
+room polygon (-1000,0) arc (1000,0) radius 1000 cw arc (-1000,0) radius 1000 ccw   # error: the second arc retraces the first
+room at (0,3000) size 3000x3000
 ```
 
 **Fixed.**
 
 ```arch static
-room polygon (0,0) (4000,0) (4000,3000)   # fixed: the third point turns a corner
+room polygon (2000,0) (6000,0) (6000,3000)   # fixed: move the third point off the line
+room polygon (-1000,0) arc (1000,0) radius 1000 cw arc (-1000,0) radius 1000 cw   # fixed: continue clockwise to complete the circle
+room at (0,3000) size 3000x3000
 ```
 
 ## E_ROOM_POLY_SELF_INTERSECT

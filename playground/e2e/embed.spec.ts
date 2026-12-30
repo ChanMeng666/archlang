@@ -36,6 +36,23 @@ test.describe("embed page", () => {
   const survey = SIMPLE_PLAN.replace("grid 100", "site { terrain { tri (0,0,0) (16000,0,0) (0,16000,0) } }");
   const reader = /\/assets\/site-keeps-core-[\w-]+\.js(?:\?.*)?$/;
 
+  test("a cold near-jamb drawing needs no wall survey reader", async ({ page }) => {
+    const requests: string[] = [];
+    page.on("request", (r) => {
+      if (reader.test(r.url())) requests.push(r.url());
+    });
+    const src = `plan "Tape" {
+      room id=a at (0,0) size 4000x3600 label "Kitchen"
+      walls from rooms exterior 200 partition 100
+      window on a.top at 600 from face end to jamb width 1200
+    }`;
+    await page.goto(`/embed.html${await embedHash(src)}`);
+    await waitForPlan(page);
+    await expect(page.locator(".pz-stage svg")).toContainText("Kitchen");
+    await expect(page.locator("#embedErr")).toBeHidden();
+    expect(requests).toEqual([]);
+  });
+
   test("a failed terrain load labels the embedded survey as unchecked", async ({ page }) => {
     await page.route(reader, (route) => route.abort());
     await page.goto(`/embed.html${await embedHash(survey)}`);
