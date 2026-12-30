@@ -920,8 +920,8 @@ room that a shaft a person arrives by there (below) stops in, at either end, is 
 width the circulation walk seeds there; `null` for the far end of a stair arrived on from
 both above and below, whose landing the walk does not seed), and every other room is counted
 through the doors from those. Where the transfer check finishes, `reachable: false` there
-is exactly the room `W_ROOM_UNREACHABLE` names. A room that holds only a shaft boarded on that storey (a stair on up to a floor reached
-only through it, which nobody arrives by there) is no arrival: it is counted through its doors.
+is exactly the room `W_ROOM_UNREACHABLE` names. A room that holds only a shaft boarded on that
+storey (a stair on up to a floor reached only through it) is counted through its doors.
 A trip back down to a room you had to cross on the way up adds no arrival there. The bedroom
 you crossed to reach the foot of the stair is still on the way (`W_ROOM_VIA_PRIVATE`).
 You can arrive in a different room on the same storey by changing lifts on another floor
@@ -967,11 +967,14 @@ exception: the body-radius halo is lifted outside its **entry edge(s)**, so the 
 cross to reach it stays walkable. A stair has one entry edge — the arrow's tail, which is
 the foot of a `dir up` flight and the head of a `dir down` one, so the same shaft is
 approached from opposite ends on the two storeys it joins. An escalator has both narrow
-ends. A lift car uses its south edge if there is continuous floor at least 600 mm deep and
-600 mm wide, clear of voids and other runs. A door or opening through a straight wall has floor
-between its jambs, even when the rooms stop at the wall faces. Walls must leave a clear width
+ends. A lift car tries its south edge first, turned or mirrored with the car. It needs
+continuous floor at least 600 mm deep and 600 mm wide, clear of voids and other runs. A door or
+opening through a straight wall has floor between its jambs, even when the rooms stop at
+the wall faces. Walls must leave a clear width
 of 600 mm, or 75% of the car face on a car 600–800 mm wide. If that side fails, the walk tries
-the opposite side, then either flank with floor. The first step off must lie in the car's own room. Past 4,000,000 things read on a storey, every lift there keeps its south edge. Where no side has floor, the coverage report says so (`arrival-no-floor`).
+the opposite side, then either flank with floor. The first step off must lie in the car's
+own room. Past 4,000,000 things read on a storey, every lift there keeps its original edge.
+Where no arriving run has a walkable starting cell, coverage reports `arrival-no-floor`.
 
 A storey with no door from the ground of its own is **walked from the runs that arrive on it**:
 each arriving run is an entrance whose walk starts in the row of cells in front of the edge a
@@ -1003,7 +1006,8 @@ as another way in if you can get to it without passing through the destination r
 You may pass through a different room on the same storey. The transfer never changes
 the edge where you step off a stair that already has a direct arrival.
 
-Transfer checks share 5,000,000 steps across the building, taking smaller storeys first.
+Transfer checks share 5,000,000 steps across the building, starting with the storeys
+that have the fewest elements. Several storeys can reach the limit in the same building.
 If the search cannot finish on a storey, the walk there uses only direct arrivals.
 `vertical.transfers_omitted` lists those levels. Treat their room reachability, depth and
 widths as incomplete. Lint coverage records `arrival-budget` there and withholds
@@ -3211,6 +3215,7 @@ label, as in every lint message. The reasons:
 | `arc-window-unattributed` | daylight | a room bounded by a curved wall edge whose window the shape attributes to no room (neither face probe finds a floor, and no bay opens into a room through the chord) |
 | `non-rectangular-room` | room and furniture checks | a polygon room: the garage-width and garage-depth checks decline a `uses garage` one (the depth check a circle one too), the fixture-orientation check (`W_FIXTURE_BACK_TO_ROOM`) any one, and under a residential-advisory profile `W_ROOM_TOO_NARROW` a polygon or circle room it would ask a width |
 | `no-entrance` | reachability, circulation walk, privacy checks | a storey with rooms and no way in (`W_NO_ENTRANCE` still runs) |
+| `arrival-budget` | reachability, circulation walk, privacy and stair checks | the search for transfers ran out of steps on this storey. Only direct arrivals are known. See `vertical.transfers_omitted` for the affected levels |
 | `arrival-no-floor` | circulation walk | people arrive on the storey by stairs, lifts or escalators alone, and none has floor in front of the side it is stepped off on (a lift: on any side), so no walk is measured there |
 | `balcony-only-entrance` | privacy checks | every door to the outside opens onto a balcony or terrace, which these rules do not count as a way in (the access graph and the walk do) |
 | `unsupported-host-geometry` | door checks | a door on an angled or curved wall, which the doorway-landing and pocket-run checks do not measure |
