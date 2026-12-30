@@ -128,7 +128,7 @@ import { copyFurnitureRows, furnitureSummaries } from "./describe/furniture.js";
 import { MAX_LINT_PLAN_STEPS, type PlanSteps, type StepStop } from "./lint/plan-steps.js";
 import { storeyAllowance } from "./lint/storey-allowance.js";
 import { roundArea, roundHundredths } from "./num-format.js";
-import { r2 } from "./describe/shared.js";
+import { outdoorAreaTotal, r2 } from "./describe/shared.js";
 import { r3 } from "./describe/shared-rows.js";
 import { barriersOf } from "./wall-band.js";
 import { blockStairFacts, buildVerticalReport, shaftArrivalSeeds } from "./describe/verticals.js";
@@ -483,7 +483,7 @@ function lotFacts(ring: readonly Point[] | undefined): Pick<SiteFacts, "lot_area
   const b = polygonBounds(ring);
   return {
     lot_area_m2: roundArea(measuredRingAreaMm2(ring)),
-    lot_bbox: { x: b.x, y: b.y, w: b.w, h: b.h },
+    lot_bbox: { x: b.x, y: b.y, ...extent(b.w, b.h) },
   };
 }
 
@@ -580,7 +580,9 @@ function inst(instance: string | undefined): { instance?: string } {
   return instance === undefined ? {} : { instance };
 }
 
-/** Build the summary from a fully resolved plan. */
+/** Width and height are readings. Keep the coordinates that produced them at model precision. */
+const extent = (w: number, h: number) => ({ w: roundHundredths(w), h: roundHundredths(h) });
+
 /**
  * {@link summarizeStorey} under the storey's own net-area total (U.22, `net-area-memo.ts`): fresh
  * per storey summarised, as each storey `compile()` draws is, so a storey's figures, its drawn
@@ -960,11 +962,11 @@ function summarizeStorey(
     ext(rect.x, rect.y);
     ext(rect.x + rect.w, rect.y + rect.h);
   }
-  const bbox = minX === Infinity ? { w: 0, h: 0 } : { w: maxX - minX, h: maxY - minY };
+  const bbox = minX === Infinity ? { w: 0, h: 0 } : extent(maxX - minX, maxY - minY);
   // The drawing already knows where each pair of straight wall ends meets.
   // Read those faces without changing the sheet's square-cap fit calculation.
   const ob = outerFaceBounds(ir.walls, [...roomRects.values()], "drawn");
-  const bbox_outer = Number.isFinite(ob.minX) ? { w: ob.maxX - ob.minX, h: ob.maxY - ob.minY } : { w: 0, h: 0 };
+  const bbox_outer = Number.isFinite(ob.minX) ? extent(ob.maxX - ob.minX, ob.maxY - ob.minY) : { w: 0, h: 0 };
 
   const union = ir._roomUnions;
   const netFloor = netRoomTotal(rooms, (r) => r.net_area_m2, union?.all);
@@ -992,7 +994,7 @@ function summarizeStorey(
     // Never a sum over a subset: one omitted room omits the total.
     ...(netFloor !== undefined ? { net_floor_area_m2: netFloor } : {}),
     // Outdoor area keeps the sum of the rounded surface rows. Spread, so a plan with no ground has no key at all.
-    ...(outdoor.length > 0 ? { outdoor_area_m2: roundHundredths(outdoor.reduce((s, o) => s + o.area_m2, 0)) } : {}),
+    ...(outdoor.length > 0 ? { outdoor_area_m2: outdoorAreaTotal(outdoor) } : {}),
   };
 
   // Reuse the sheet's grouping and row rounding. The all-surfaces total above includes unlisted ground.

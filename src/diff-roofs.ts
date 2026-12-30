@@ -608,7 +608,16 @@ export function diffRoofs(before: RoofSide, after: RoofSide): RoofDiff {
             const { id, at, width, length, footprint: ring } = e;
             // A plugin's own `roof_window` may lack the fields the core reads: nothing to compare.
             if (!at || !Array.isArray(ring) || ring.length < 3) continue;
-            windows.push({ id, written: written(e), ring, area: measuredRingAreaMm2(ring), at, width, length, host: e.roof });
+            windows.push({
+              id,
+              written: written(e),
+              ring,
+              area: measuredRingAreaMm2(ring),
+              at,
+              width,
+              length,
+              host: e.roof,
+            });
           }
         }
         return { roofs, windows };

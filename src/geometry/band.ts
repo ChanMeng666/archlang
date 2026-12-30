@@ -101,6 +101,7 @@ import {
   sub2,
   unit2,
 } from "./intersect.js";
+import { cross3 } from "./polygon.js";
 import { pushAll } from "../many.js";
 
 /* ---------------------------------------------------------------------------
@@ -327,12 +328,11 @@ export function loopArea(loop: EdgeLoop): number {
 
 /** A local origin keeps small products accurate on distant rings. */
 export function loopAreaFrom(loop: EdgeLoop, x: number, y: number): number {
+  const origin = pointAt(x, y);
   let shoelace = 0;
   let bulge = 0;
   for (const e of loop) {
-    const a = edgeStart(e);
-    const b = edgeEnd(e);
-    shoelace += (a.x - x) * (b.y - y) - (b.x - x) * (a.y - y);
+    shoelace += cross3(origin, edgeStart(e), edgeEnd(e));
     if (e.t === "arc") bulge += (e.arc.r * e.arc.r * (e.arc.sweep - Math.sin(e.arc.sweep))) / 2;
   }
   return shoelace / 2 + bulge;
