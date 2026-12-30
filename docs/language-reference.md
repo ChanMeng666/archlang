@@ -345,6 +345,10 @@ auto-derived one-sentence caption (`describe(src, { captionAreaBasis: true }).ca
 words, see [Analysis](analysis.md)) in the SVG `<desc>`. **They have no effect on the default (non-accessible) output** — it stays
 byte-identical whether or not they are present; this is metadata only, never geometry.
 
+The deprecated `--view iso` and `--view axon` options keep `accTitle` but ignore `accDescr`.
+Their `<desc>` describes the viewing direction and identifies the picture as an illustration
+so that measurements in a plan description cannot be mistaken for measurements of the view.
+
 - Both are **plan-level only**. Writing either inside a `component` body or a control-flow
   block is [`E_ACC_PLACEMENT`](error-codes.md).
 - Repeating either at plan level is [`W_DUP_ACC_METADATA`](error-codes.md) (a warning; the
@@ -6792,7 +6796,8 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   by id: two doors into one room are `two doors to Hall`, and one door into each of two rooms of
   one name is `a door to each of two rooms called Studio`. A door onto an `outdoor balcony` is not
   said as a way in. `describe()`'s own caption keeps the ids. An authored
-  [`accDescr`](#accessible-metadata-acctitle-accdescr) overrides it. Also via
+  [`accDescr`](#accessible-metadata-acctitle-accdescr) overrides it on the plan. The deprecated
+  `--view` options always describe the illustration. Also via
   `archlang compile --accessible`. **Default output is byte-identical** without it (see
   [ADR 0009](adr/0009-ai-first-context-and-distribution.md)). Pass an object,
   `{ idPrefix: "plan-7" }`, to name the `<title>`/`<desc>` ids `plan-7-title`/`plan-7-desc`
@@ -6804,8 +6809,13 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   Two prefixes that differ only in dropped characters are therefore one prefix (`平面图-1` and
   `立面图-1` are both `-1`): write prefixes in that set. The prefix also names the hatch
   knock-out mask ids; layer and hatch pattern ids take none, so drawings on one page share those. Every storey of
-  a multi-storey plan carries the same ids, so two of its pages on one HTML page share them. Also via
-  `archlang compile --accessible --acc-id-prefix plan-7`. **Together with `annotate` it also
+  a multi-storey plan carries the same ids, so two of its separate pages on one HTML page share them.
+  With `--combine-levels`, the CLI scopes each storey's ids and references to both the drawing
+  prefix and the level. Give each combined drawing its own prefix too, for example with
+  `archlang compile house.arch --accessible --combine-levels --acc-id-prefix plan-7`.
+  The default pattern ID changed from `L1-poche` to `L1.arch.poche`. Because dots start
+  class selectors in CSS, use `document.getElementById(id)` or build the selector with
+  `"#" + CSS.escape(id)`. **Together with `annotate` it also
   makes each element a control** — see [Keyboard and screen-reader operability](#keyboard-and-screen-reader-operability-annotate--accessible).
 - `drawingOnly` — draw the plan without its sheet furniture: no `paper` sheet, title block,
   room, opening, outdoor or fixture schedule, legend or notes. What is left is the drawing (walls, rooms,
@@ -6874,9 +6884,9 @@ alone stops at the `<title>`/`<desc>` pair and emits no control.
 |---|---|---|
 | `role="button"` | each `[data-arch-primary]` | — |
 | `tabindex="-1"` | each `[data-arch-primary]` | always `-1` |
-| `aria-label` | each `[data-arch-primary]` | `<Kind> <label>`, and `, <room>` for a fixture; an unnamed room gets `<Kind> <n>` |
+| `aria-label` | each `[data-arch-primary]` | `<Kind> <label>` or `Room <n>` for an unnamed room, followed by the room name for a fixture or the clear size for a room that shows one |
 | `aria-hidden="true"` | every non-primary `<text>` with a `data-arch-id` | — |
-| `role="img"` + `aria-label` | each figure of a `dims auto` dimension | `Dimension <figure> millimetres`; `Radius …` and `Diameter …` for a curve's call-out |
+| `role="img"` + `aria-label` | each automatic dimension figure outside a room stamp | `Dimension <figure> millimetres`, `Radius …` or `Diameter …` |
 
 **The name leads with the KIND**: `Room Kitchen`, `Furniture Bed, Kitchen`, `Door`. It is read
 by someone who cannot see the drawing, where a bare "Bed" among thirty controls says nothing
@@ -6910,7 +6920,11 @@ name; left visible they would be read a second and third time (a room draws its 
 area). The primary node itself is never `aria-hidden` — that on a focusable element is a
 keyboard trap.
 
-**A figure `dims auto` draws is read as a length.** Such a figure belongs to no element, so it
+**A room's clear size is read with its name.** When `dims auto rooms clear` prints
+`3800 × 1800 mm` under Hall's area, its button says `Room Hall, clear size 3800 millimetres by
+1800 millimetres`. A room without a printed size keeps its usual name.
+
+**A figure on a `dims auto` chain is read as a length.** Such a figure belongs to no element, so it
 has no `data-arch-id` and no control to be named by; left alone a reader announces a bare `3400`.
 It carries `role="img"` and `aria-label="Dimension 3400 millimetres"`, so it is announced once, as
 a measurement, with its unit (the model's unit is the millimetre). The figure itself is repeated as

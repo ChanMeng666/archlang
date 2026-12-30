@@ -1497,7 +1497,7 @@ export function drawScene(
           ...(named?.derived ? { elementLabelDerived: true as const } : {}),
           ...(ordinal !== undefined ? { elementOrdinal: ordinal } : {}),
           ...(roomLabel !== undefined ? { elementRoomLabel: roomLabel } : {}),
-          ...(i === primary ? { elementPrimary: true as const } : {}),
+          ...(i === primary ? { elementPrimary: true as const, ...captions?.clear?.(el) } : {}),
         })),
       );
     } else {
