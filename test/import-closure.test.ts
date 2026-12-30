@@ -167,7 +167,10 @@ describe("on the real tree", () => {
     const names = new Set<string>();
     let spaces = 0;
     for (const f of files.filter((f) => /^packages\/archlang-3d\/src\/.*\.ts$/.test(f))) {
-      const sf = ts.createSourceFile(f, snapshot.text(f), ts.ScriptTarget.Latest);
+      const text = snapshot.text(f);
+      // A module specifier is a string literal. Keep every possible escaped spelling too.
+      if (!text.includes("@chanmeng666/archlang") && !text.includes("\\")) continue;
+      const sf = ts.createSourceFile(f, text, ts.ScriptTarget.Latest);
       let space = "";
       for (const s of sf.statements) {
         if (!ts.isImportDeclaration(s) || (s.moduleSpecifier as ts.StringLiteral).text !== "@chanmeng666/archlang")

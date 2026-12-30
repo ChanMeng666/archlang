@@ -59,7 +59,9 @@ const LEVELS = [
 const plain = building(LEVELS);
 let reference: ReturnType<typeof build> | undefined;
 function built(source: string) {
-  return source === plain ? (reference ??= build(source)) : build(source);
+  if (source !== plain) return build(source);
+  reference ??= build(source);
+  return reference;
 }
 
 /** A shell's box: plan x, height, plan y, low then high (µm). */
