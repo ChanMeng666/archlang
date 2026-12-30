@@ -133,10 +133,12 @@ function grade(
 /** Every assignment of rooms to matching entries, with up to `spares` halls left out: the best grade. */
 function best(drawn: Drawn[], entries: Entry[], spares: number) {
   let top: ReturnType<typeof grade> | undefined;
+  let filledWithSpare = -1;
   const owners: number[] = [];
   const go = (r: number, left: number): void => {
     if (r === drawn.length) {
       const g = grade(drawn, entries, owners);
+      if (left === 0) filledWithSpare = Math.max(filledWithSpare, g.filled);
       if (!top || (g.filled - top.filled || g.met - top.met || g.net - top.net) > 0) top = g;
       return;
     }
@@ -150,7 +152,7 @@ function best(drawn: Drawn[], entries: Entry[], spares: number) {
     }
   };
   go(0, spares);
-  return top!;
+  return { ...top!, canSpare: filledWithSpare === top!.filled };
 }
 
 /**
@@ -208,14 +210,13 @@ export function compare(seed: number, briefs: number) {
       });
     const rooms = pick(2) ? drawn.length - pick(2) : undefined;
 
-    // Policy B: one hall more than the brief names is excused, and a hall no entry matches is that hall.
-    const named = entries.reduce((n, e) => n + (e.concept === "hall" ? (e.count?.min ?? 1) : 0), 0);
-    const halls = drawn.filter((r) => isHall(r.label));
-    const counted = rooms === undefined || rooms === drawn.length || halls.length > named;
-    const free = halls.some((r) => !entries.some((e) => r.concepts.includes(e.concept)));
-    const spares = rooms !== undefined && rooms < drawn.length && counted && !free ? 1 : 0;
-
-    const top = best(drawn, entries, spares);
+    // Enumerate the choices with and without a spare. Setting one hall aside must
+    // leave just as many requested slots filled. An unmatched hall is already spare.
+    const free = drawn.some((r) => isHall(r.label) && !entries.some((e) => r.concepts.includes(e.concept)));
+    const spares = rooms !== undefined && rooms < drawn.length && !free ? 1 : 0;
+    const possible = best(drawn, entries, spares);
+    const counted = possible.canSpare;
+    const top = counted ? possible : best(drawn, entries, 0);
     const was = grade(drawn, entries, previousOwners(drawn, entries));
     const got = verdicts(draw(lines), entries, rooms);
     const met = got.flat().filter((l) => l.startsWith("true")).length;

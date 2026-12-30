@@ -34,7 +34,7 @@ import type { GrossAreaReason } from "./analyze/gross-area.js";
 import { fullCircleArc } from "./geometry/arc.js";
 import { polygonLabelPoint } from "./geometry/polygon.js";
 import { ringWithArcs } from "./geometry/polygon-extra.js";
-import { isCirculationRoom, roomsMatchingConcept } from "./intent-concepts.js";
+import { isCirculationLabel, isCirculationRoom, roomsMatchingConcept } from "./intent-concepts.js";
 import {
   entryQualifier,
   type InfeasibilityProof,
@@ -406,9 +406,6 @@ export interface IntentCheckResult {
 // compileIntent — lower an Intent to the flat predicate list.
 // ---------------------------------------------------------------------------
 
-/** Concepts that count as circulation for the policy-B room-count band. */
-const CIRCULATION_CONCEPTS = new Set(["hall", "corridor"]);
-
 /** Lower an {@link Intent} to predicates AND a parallel array of JSON-pointer-ish paths
  *  (paths[i] blames predicates[i] to the originating Intent field). Kept internal so the
  *  exported {@link compileIntent} can return the bare `Predicate[]` (its object shapes are
@@ -422,10 +419,11 @@ function compileWithPaths(e: Intent): { predicates: Predicate[]; paths: string[]
   };
 
   if (e.rooms !== undefined) {
-    // Expected circulation = the min counts of any circulation concepts the brief names.
+    // Keep the standalone count predicate useful. With the full brief, the actual
+    // claims also see names that only the plan identifies as circulation (e.g. an id).
     let expectedCirc = 0;
     for (const inc of e.roomsInclude ?? []) {
-      if (CIRCULATION_CONCEPTS.has(inc.concept)) expectedCirc += minimumRooms(inc.count);
+      if (isCirculationLabel(inc.concept)) expectedCirc += minimumRooms(inc.count);
     }
     push({ kind: "room-count", exact: e.rooms, expectedCirc, gate: true }, "/rooms");
   }
@@ -931,11 +929,12 @@ function withRoomExcess(result: AssertionResult, excess: number): AssertionResul
   return result;
 }
 
-/** Check one predicate that does NOT participate in the room assignment pool.
+/** Check one predicate that does not claim rooms of its own.
  *  (`room-exists`/`room-area`/`room-windows`/`room-fixtures` are handled by their own checkers.) */
 function checkOne(
   p: Exclude<Predicate, { kind: "room-exists" | "room-area" | "room-windows" | "room-fixtures" | BriefMeasureKind }>,
   summary: SceneSummary,
+  claims?: ReturnType<typeof assignRooms> | null,
 ): AssertionResult {
   switch (p.kind) {
     case "room-count": {
@@ -962,15 +961,29 @@ function checkOne(
           chargeSteps(2 * s.rooms.length);
           for (const room of s.rooms) chargeSteps(room.label?.length ?? 0);
         }
-        const planCirc = allRooms(summary).filter(isCirculationRoom).length;
-        if (planCirc >= p.expectedCirc + surplus) {
+        const rooms = claims?.rooms ?? allRooms(summary);
+        const halls: number[] = [];
+        rooms.forEach((r, i) => {
+          if (isCirculationRoom(r)) halls.push(i);
+        });
+        // A partial brief with no room predicates has only its compiled expectation.
+        // An unmeasured assignment, on the other hand, cannot prove a hall is spare.
+        if (claims === null && halls.length >= surplus)
+          return { predicate: p, pass: false, unread: true, detail: INTENT_BUDGET };
+        if (
+          halls.length >= surplus &&
+          (claims ? claims.canSpare(halls, surplus) : halls.length >= p.expectedCirc + surplus)
+        ) {
           pass = true;
           note =
             surplus === 1
               ? " (surplus is a circulation room — policy B)"
               : ` (surplus is ${surplus} circulation rooms — policy B)`;
         } else {
-          note = " (surplus is not a circulation room)";
+          note =
+            halls.length >= surplus
+              ? " (not enough circulation rooms beyond those required)"
+              : " (surplus is not a circulation room)";
         }
       }
       // Subscore grading is stricter than the gate: only an exact match is a perfect
@@ -1081,16 +1094,14 @@ const creditClaims = (entries: readonly Entry[], rooms: readonly RoomSummary[], 
 
 /** The first assignment: by concept alone, in the brief's order ({@link claimByConcept}). It costs little,
  *  and its verdicts stand where the steps left cannot pay for {@link matchedRooms}. */
-function assignRooms(
-  preds: Predicate[],
-  summary: SceneSummary,
-): { entries: Entry[]; rooms: RoomSummary[]; credited: Credited } {
+function assignRooms(preds: Predicate[], summary: SceneSummary) {
   const storeys = storeysOf(summary);
   chargeSteps(2 * preds.length + storeys.length);
   for (const s of storeys) chargeSteps(6 * s.rooms.length);
   const rooms = allRooms(summary);
   const entries = readEntries(preds, rooms);
-  return { entries, rooms, credited: creditClaims(entries, rooms, claimByConcept(entries, rooms.length)) };
+  const { owners, canSpare } = claimByConcept(entries, rooms.length);
+  return { entries, rooms, credited: creditClaims(entries, rooms, owners), canSpare };
 }
 
 /** How many more halls the room count excuses (policy B) than the plan has standing free of every entry. */
@@ -1838,10 +1849,16 @@ function checkWithPlan(
     unread: true,
     detail: INTENT_BUDGET,
   });
-  // Read independent checks, including the policy B count, before matching.
+  // Policy B needs the minimum claims, before the search considers dropping a spare hall.
+  const counts: number[] = [];
   let needsRooms = false;
   if (!read(() => tryChargeSteps(2 * preds.length))) return preds.map(unavailable);
-  const independent = preds.map<AssertionResult | undefined>((p) => {
+  const independent = preds.map<AssertionResult | undefined>((p, i) => {
+    if (p.kind === "room-count") {
+      if (!read(() => tryChargeSteps(1))) return unavailable(p);
+      counts.push(i);
+      return undefined;
+    }
     if (p.kind === "room-exists" || isRoomAsk(p)) {
       // An unresolved room list is not a measured zero, even for a maximum-only brief.
       if (!summary.ok)
@@ -1876,6 +1893,11 @@ function checkWithPlan(
     });
   const left = MAX_EVAL_STEPS - used;
   const first = needsRooms ? read(() => assignRooms(preds, summary)) : undefined;
+  for (const i of counts) {
+    const p = preds[i]!;
+    if (p.kind === "room-count")
+      independent[i] = read(() => checkOne(p, summary, needsRooms ? (first ?? null) : undefined)) ?? unavailable(p);
+  }
   let checked = first || !needsRooms ? counted(first?.credited ?? new Map()) : [];
   // The first assignment's verdicts are in hand. Where they took at most half of the steps left, the other
   // half goes to the better matching: a fixed share, so where that stops does not depend on the brief's order.
@@ -2192,8 +2214,15 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
       return `Add a room for "${concept}" — a \`room\` whose label, \`uses\`, or type matches the concept (${fact}).`;
     }
     case "E_INTENT_ROOM_COUNT":
-      if (a?.excessRooms && p.kind === "room-count")
+      if (a?.excessRooms && p.kind === "room-count") {
+        const minimum = result.assertions.reduce(
+          (n, { predicate: q }) => n + (q.kind === "room-exists" ? q.min : 0),
+          0,
+        );
+        if (minimum > p.exact)
+          return `${roomExcessText(a.excessRooms)} (${fact}). The required rooms exceed the total. Raise "rooms" or lower the required counts in "roomsInclude".`;
         return `${roomExcessText(a.excessRooms)} (${fact}). Reduce the count to ${p.exact}.`;
+      }
       return `Room count is off (${fact}). Add or remove rooms to hit the target; one extra circulation room (a hall/corridor) is allowed (policy B).`;
     case "E_INTENT_ROOM_AREA": {
       const concept = p.kind === "room-area" ? p.concept : "";
