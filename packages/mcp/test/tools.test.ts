@@ -17,6 +17,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { canonicalJson } from "../src/canonical-json.js";
 import {
+  clearCache,
   compile as coreCompile,
   edit as coreEdit,
   ERROR_CATALOG,
@@ -62,6 +63,14 @@ import {
   TWO_STOREY,
   withheldPositions,
 } from "./helpers.js";
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+
+// The CLI must parse its own input even if the preceding MCP call mutated a memoized tree.
+function runFreshCli(args: readonly string[]) {
+  clearCache();
+  return runArch(args, { cwd: REPO });
+}
 
 /**
  * `compile`'s png cases need the core's optional renderer, installed with it in this repo. When
@@ -707,7 +716,7 @@ describe("fix tool (bounded fixpoint)", () => {
     try {
       const file = join(dir, "plan.arch");
       writeFileSync(file, NIB_TWO_WAYS, "utf8");
-      const cli = await runArch(["fix", file, "--unsafe", "--dry-run", "--json"], { cwd: REPO });
+      const cli = await runFreshCli(["fix", file, "--unsafe", "--dry-run", "--json"]);
       expect(cli.stdout, cli.stderr).not.toBe("");
       const arch = JSON.parse(cli.stdout) as Record<string, unknown>;
       // Both clear the error: the CLI exits 0 and both say `ok`.
@@ -808,7 +817,7 @@ describe("fix tool (bounded fixpoint)", () => {
     try {
       const file = join(dir, "plan.arch");
       writeFileSync(file, ALIAS, "utf8");
-      const cli = await runArch(["fix", file, "--dry-run", "--json"], { cwd: REPO });
+      const cli = await runFreshCli(["fix", file, "--dry-run", "--json"]);
       expect(cli.stdout, cli.stderr).not.toBe("");
       const arch = JSON.parse(cli.stdout) as Record<string, unknown>;
       // The same fix, the same nothing-skipped, the same edited source.
@@ -836,7 +845,7 @@ describe("fix tool (bounded fixpoint)", () => {
     try {
       const file = join(dir, "plan.arch");
       writeFileSync(file, AMBIGUOUS, "utf8");
-      const cli = await runArch(["fix", file, "--dry-run", "--json"], { cwd: REPO });
+      const cli = await runFreshCli(["fix", file, "--dry-run", "--json"]);
       expect(cli.stdout, cli.stderr).not.toBe("");
       // Compile's warnings and lint's alike, as the CLI lists them (RM9.126 (7); until then this tool
       // listed the compile diagnostics alone).
@@ -1135,7 +1144,7 @@ describe("compile tool", () => {
     try {
       const file = join(dir, "plan.arch");
       writeFileSync(file, LOFT, "utf8");
-      const cli = await runArch(["compile", file, "--overlay", "headroom", "-o", "-"], { cwd: REPO });
+      const cli = await runFreshCli(["compile", file, "--overlay", "headroom", "-o", "-"]);
       expect(cli.status, cli.stderr).toBe(0);
       expect(lines.output).toBe(cli.stdout);
     } finally {
@@ -1162,7 +1171,7 @@ describe("compile tool", () => {
     try {
       const file = join(dir, "plan.arch");
       writeFileSync(file, LOFT, "utf8");
-      const cli = await runArch(["compile", file, "--overlay", "woflv", "-o", "-"], { cwd: REPO });
+      const cli = await runFreshCli(["compile", file, "--overlay", "woflv", "-o", "-"]);
       expect(cli.status, cli.stderr).toBe(0);
       expect(table.output).toBe(cli.stdout);
     } finally {
@@ -1194,7 +1203,7 @@ describe("compile tool", () => {
     try {
       const file = join(dir, "plan.arch");
       writeFileSync(file, LOFT, "utf8");
-      const cli = await runArch(["compile", file, "--overlay", "headroom,woflv", "-o", "-"], { cwd: REPO });
+      const cli = await runFreshCli(["compile", file, "--overlay", "headroom,woflv", "-o", "-"]);
       expect(cli.status, cli.stderr).toBe(0);
       expect(both.output).toBe(cli.stdout);
     } finally {
@@ -1714,8 +1723,6 @@ describe("link tool", () => {
 // source_hash (card CR5)
 // ---------------------------------------------------------------------------
 
-const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-
 describe("source_hash", () => {
   it("every tool that takes `source` returns it, appended last, on success and on refusal", async () => {
     const client = await connect();
@@ -1776,7 +1783,7 @@ describe("source_hash", () => {
         // `output_hash`, the value to pass to `--expected-hash` next.
         const file = join(dir, `${name}.arch`);
         writeFileSync(file, out.source as string, "utf8");
-        const cli = await runArch(["fmt", file, "--json"], { cwd: REPO });
+        const cli = await runFreshCli(["fmt", file, "--json"]);
         expect(cli.status, cli.stderr).toBe(0);
         expect(JSON.parse(cli.stdout).source_hash, name).toBe(out.output_hash);
       }
@@ -1854,7 +1861,7 @@ describe("source_hash", () => {
       for (const [name, bytes] of Object.entries(variants)) {
         const file = join(dir, `${name}.arch`);
         writeFileSync(file, bytes);
-        const cli = await runArch(["fmt", file, "--json"], { cwd: REPO });
+        const cli = await runFreshCli(["fmt", file, "--json"]);
         // `fmt --json` reports `source_hash` for any file (EH1.18's parity contract, kept by AF6).
         // The BOM variant parses too: the lexer reads past a leading U+FEFF (RM9.168).
         const j = JSON.parse(cli.stdout) as { ok: boolean; parsed: boolean; source_hash: string };
@@ -1942,7 +1949,7 @@ describe("impact tool (AF25)", () => {
       writeFileSync(file, source, "utf8");
       if (against !== undefined) writeFileSync(join(dir, "old.arch"), against, "utf8");
       const extra = against !== undefined ? ["--against", join(dir, "old.arch")] : [];
-      const cli = await runArch(["impact", file, ...extra, ...args, "--json"], { cwd: REPO });
+      const cli = await runFreshCli(["impact", file, ...extra, ...args, "--json"]);
       return { status: cli.status, out: JSON.parse(cli.stdout) as unknown };
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -2412,7 +2419,7 @@ describe("reroll tool (AF25)", () => {
     try {
       const file = join(dir, "plan.arch");
       writeFileSync(file, ROW, "utf8");
-      const cli = await runArch(["reroll", file, "--json"], { cwd: REPO });
+      const cli = await runFreshCli(["reroll", file, "--json"]);
       expect(cli.status, cli.stderr).toBe(0);
       // Every key matches the CLI's report, `complete` included: both come from the core's `rerollChecked`.
       expect(out).toEqual(JSON.parse(cli.stdout));
@@ -2443,7 +2450,7 @@ describe("reroll tool (AF25)", () => {
     try {
       const file = join(dir, "plan.arch");
       writeFileSync(file, 'plan "B" { room at (0,0) size 0x0 }', "utf8");
-      const cli = await runArch(["reroll", file, "--json"], { cwd: REPO });
+      const cli = await runFreshCli(["reroll", file, "--json"]);
       expect(cli.status, cli.stderr).toBe(2);
       expect(bad).toEqual(JSON.parse(cli.stdout));
     } finally {
@@ -2495,7 +2502,7 @@ describe("fmt and ast tools (AF25)", () => {
     try {
       const file = join(dir, "plan.arch");
       writeFileSync(file, source, "utf8");
-      const r = await runArch([cmd, file, "--json"], { cwd: REPO });
+      const r = await runFreshCli([cmd, file, "--json"]);
       return { status: r.status, out: JSON.parse(r.stdout) as Record<string, unknown> };
     } finally {
       rmSync(dir, { recursive: true, force: true });
