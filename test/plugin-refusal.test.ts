@@ -910,6 +910,37 @@ suite("an element the plugin froze is carried like any other", () => {
       expect(errors(plan(body), [remembering(kind)]), body).toEqual([]);
   });
 
+  it("keeps the plugin's frozen room-edge door on a straight wall", () => {
+    let original: unknown;
+    const plugin = altered("door", (d) => {
+      original = Object.freeze(d);
+      return original;
+    });
+    const result = resolvePlan(plan(`${PAIR}  door on a.top at center width 900`), { plugins: [plugin] });
+    expect(result.diagnostics).toEqual([]);
+    const door = result.ir!.elements.find((e) => e.kind === "door");
+    expect(door).toBeDefined();
+    expect(door).toBe(original);
+    expect(Object.isFrozen(door)).toBe(true);
+  });
+
+  it("draws a frozen door from the cut jambs at a curve-to-straight joint", () => {
+    // The plugin supplies its own placement, so the core has no placement stamp to add.
+    const plugin = altered("door", (d) => Object.freeze({ ...d, _placement: "relational" }));
+    const arcs = (door: string) => {
+      const src = plan(`  wall id=w exterior thickness 200 { (-1000,1000) arc (0,0) radius 1000 cw (4000,0) }
+  ${door} at (0,0) width 1200 wall w`);
+      const out = compile(src, { plugins: [plugin], noCache: true });
+      expect(out.errors).toEqual([]);
+      return out.scene!.nodes.filter((n) => n.layer === "doors" && n.prim.t === "arc");
+    };
+    // At x = -600 the curve reaches y = 1000 - sqrt(1000² - 600²). The other jamb is on y = 0.
+    const left = { x: expect.closeTo(-600, 7), y: expect.closeTo(200, 7) };
+    const right = { x: expect.closeTo(600, 7), y: expect.closeTo(0, 7) };
+    expect(arcs("door")).toMatchObject([{ prim: { center: left, end: right } }]);
+    expect(arcs("door double")).toMatchObject([{ prim: { center: left } }, { prim: { center: right } }]);
+  });
+
   it("is copied where the core does write: an authored id, a rail read off the derived walls", () => {
     const frozen = (kind: string): ElementDef => altered(kind, (r) => Object.freeze(r));
     const lawn = plan("  outdoor id=yard lawn at (0,0) size 3000x3000");

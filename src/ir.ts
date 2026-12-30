@@ -213,6 +213,7 @@ import {
   afterDemolition,
   demolishedHostDiagnostic,
   doorRuns,
+  needsDoorRun,
   hostWallOf,
   refusedRoom,
   registerOpenings,
@@ -2475,8 +2476,7 @@ function resolveBody(
     .filter((e) => !dropped.has(e))
     .flatMap((e) => {
       const el = e.resolved!;
-      if (el.kind === "door" && el.host && (!el.doorKind || el.doorKind === "hinged" || el.doorKind === "double"))
-        el.host = bind(el.host);
+      if (el.kind === "door" && needsDoorRun(el)) el.host = bind(el.host);
       const def = registry.byKind.get(el.kind);
       if (e.node.expectation) {
         expected ??= [];

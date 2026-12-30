@@ -322,6 +322,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   PDF skips zero-width strokes and warns when it reduces a sheet's scale to keep
   both sides within 14,400 points. The scale row uses the sheet's wording for
   `not_to_scale`, including when the PDF is saved as a picture.
+  Improved input validation.
 
 ## [1.83.0] - 2026-12-28
 

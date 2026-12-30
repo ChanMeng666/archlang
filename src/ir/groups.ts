@@ -552,6 +552,11 @@ export function demolishedHostDiagnostic(el: RDoor | RWindow | ROpening, host: R
   };
 }
 
+/** Keep the write in resolveBody and the copy in stampable under the same condition. */
+export function needsDoorRun(door: RDoor): door is RDoor & { host: WallSegment } {
+  return !!door.host?.arcWall && (!door.doorKind || door.doorKind === "hinged" || door.doorKind === "double");
+}
+
 /** Bind doors on walls with curves, after frames have been applied and before
  * the range check reads their leaves. Flatten each such wall at most once. */
 export function doorRuns(walls: readonly RWall[]) {
