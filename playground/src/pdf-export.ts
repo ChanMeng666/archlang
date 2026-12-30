@@ -10,7 +10,7 @@
  * picture of it (`picturePdf`), lettered by the browser's fonts, with the note the status shows.
  */
 import type { Scene } from "archlang";
-import { toPdf } from "archlang/pdf-path";
+import { pdfPictureSvg, toPdf } from "archlang/pdf-path";
 import PDFDocument from "pdfkit";
 import { PDF_PICTURE_NOTE, paperSizeMm, picturePageSize } from "./picture-pdf.js";
 import { svgToCanvas } from "./raster-export.js";
@@ -33,20 +33,23 @@ const bundledFace = (): Promise<Uint8Array> => {
 export interface VectorPdf {
   bytes: Uint8Array;
   undrawn: number;
+  note?: string;
 }
 
 /** The Scene as a vector PDF, at its paper size when the plan has a sheet. */
 export async function vectorPdf(scene: Scene): Promise<VectorPdf> {
   let undrawn = 0;
+  let note: string | undefined;
   const bytes = await toPdf(scene, {
     host: { PDFDocument, font: await bundledFace() },
     onDiagnostic: (d) => {
       // Let the download action display the refusal. Rasterising cannot fix the page size.
       if (d.severity === "error") throw new Error(`${d.code}: ${d.message}`);
-      undrawn++;
+      if (d.code === "W_PDF_SCALE_REDUCED") note = d.message;
+      else undrawn++;
     },
   });
-  return { bytes, undrawn };
+  return { bytes, undrawn, note };
 }
 
 /** What `picturePdf` uses of pdfkit's document. */
@@ -87,11 +90,14 @@ export function picturePdf(png: string, width: number, height: number): Promise<
 
 /** The PDF to save for the drawing on screen: `scene`, and `svg`, the same drawing's clean SVG. */
 export async function planPdf(scene: Scene, svg: string): Promise<{ bytes: Uint8Array; note?: string }> {
-  const { bytes, undrawn } = await vectorPdf(scene);
-  if (undrawn === 0) return { bytes };
+  const { bytes, undrawn, note } = await vectorPdf(scene);
+  if (undrawn === 0) return { bytes, note };
   // The page carries one face, and some of this text is not in it (a CJK label). Vector, it would be
   // empty boxes: save a picture instead, lettered by the browser's fonts.
-  const canvas = await svgToCanvas(svg);
+  const canvas = await svgToCanvas(pdfPictureSvg(scene, svg));
   const page = picturePageSize(paperSizeMm(svg), canvas);
-  return { bytes: await picturePdf(canvas.toDataURL("image/png"), page.width, page.height), note: PDF_PICTURE_NOTE };
+  return {
+    bytes: await picturePdf(canvas.toDataURL("image/png"), page.width, page.height),
+    note: note ? `${note} ${PDF_PICTURE_NOTE}` : PDF_PICTURE_NOTE,
+  };
 }

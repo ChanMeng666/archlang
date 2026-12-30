@@ -27,9 +27,10 @@ export function picturePageSize(
   paper: { width: number; height: number } | null,
   picture: { width: number; height: number },
 ): { width: number; height: number } {
-  return paper
-    ? { width: paper.width * PT_PER_MM, height: paper.height * PT_PER_MM }
-    : { width: picture.width, height: picture.height };
+  const { width, height } = paper ?? picture;
+  // Same whole-page limit as the vector exporter, including the CJK fallback.
+  const k = Math.min(paper ? PT_PER_MM : 1, 14_400 / Math.max(width, height));
+  return { width: width * k, height: height * k };
 }
 
 /** The status after a PDF was saved as a picture: what happened, why, and where vector text is. */

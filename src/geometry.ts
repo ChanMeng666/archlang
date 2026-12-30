@@ -132,8 +132,8 @@ export interface DoorLike {
  * On a CURVED host the leaf hangs on a jamb of the joinery's cut ({@link arcCutJambs}, the
  * span `openingCut` severs the wall along), on the wall's centreline, and closes along the
  * CHORD to the other jamb: a leaf is straight, as wide as that chord, and opens a
- * quarter-disc that wide to the `swing` side of the chord's direction (the tangent at the
- * doorway's direction, the chord being symmetric about it). So the leaf is measured where it
+ * quarter-disc that wide to the `swing` side of the chord's direction. At a mixed joint the
+ * chord can tilt relative to the tangent. So the leaf is measured where it
  * is drawn (card ARC1b). `hinge left|right` keeps its meaning — it is relative to the
  * direction of travel along the wall, which on an arc is the direction the arc turns (`ccw`
  * by default). Where the joinery makes no annular cut (`r ≤ t/2`) or the span closes on
@@ -171,12 +171,16 @@ export function offCurve(seg: { thickness: number; arc?: Arc }, at: Point): bool
   return Math.abs(Math.hypot(at.x - arc.center.x, at.y - arc.center.y) - arc.r) > 0.01;
 }
 
+/** Only a door's private copy of the final host segment carries this reader.
+ * The band supplies it so width and position trials can ask for their own cut. */
+export const mixedJambs = new WeakMap<object, (at: Point, width: number, form?: JambForm) => [Point, Point] | null>();
+
 /**
- * The two jambs of an opening `width` wide centred at `at` on a CURVED host, on the wall's
- * centreline: the ends of the span the joinery's cut severs the wall along (`arcOpeningSpan`;
- * `openingCut`, `src/geometry/band.ts`), the jamb behind on the run first. `null` on a straight
- * host, where the joinery makes no annular cut (`r ≤ t/2`, or {@link offCurve}), and where the span closes
- * on itself (`half = π`), so the two jambs would not be apart.
+ * The jamb behind the opening on the run, then the one ahead. A resolved
+ * door follows the finite cut of `openingCut` onto a straight run or another
+ * circle. For a cut wholly on one circle, use its centreline intersections
+ * directly. Return null for a straight cut, a missing annular cut (off the
+ * wall, too small a radius or no room for the jambs), or a closed span.
  */
 export function arcCutJambs(
   seg: { thickness: number; arc?: Arc },
@@ -184,6 +188,8 @@ export function arcCutJambs(
   width: number,
   jambs?: JambForm,
 ): [Point, Point] | null {
+  const mixed = mixedJambs.get(seg)?.(at, width, jambs);
+  if (mixed) return mixed;
   const arc = seg.arc;
   if (!arc || !(arc.r > seg.thickness / 2) || offCurve(seg, at)) return null;
   if (!jambsFit(arc, width, seg.thickness, jambs)) return null;

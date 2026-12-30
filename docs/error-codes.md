@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**201 errors** · **145 warnings**
+**201 errors** · **147 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -254,6 +254,7 @@ Errors can never be expected.
 | [`W_DOOR_ONTO_VOID`](#w_door_onto_void) | warning | A door or cased opening leads straight onto a void in the same floor. |
 | [`W_DRAWING_OVERFLOW`](#w_drawing_overflow) | warning | The whole drawing does not fit the declared paper, though the building, if the plan has one, does. |
 | [`W_DUP_ACC_METADATA`](#w_dup_acc_metadata) | warning | Duplicate `accTitle`/`accDescr`. |
+| [`W_DXF_XDATA_TRUNCATED`](#w_dxf_xdata_truncated) | warning | DXF shortened room metadata or omitted the room outlines. |
 | [`W_EMPTY_PLAN`](#w_empty_plan) | warning | Empty plan. |
 | [`W_ENTRANCE_INTO_PRIVATE`](#w_entrance_into_private) | warning | The way in from outside opens into a bedroom, bathroom or WC. |
 | [`W_EXIT_APPROACH_BLOCKED`](#w_exit_approach_blocked) | warning | Furniture stands in the clear floor inside an exterior exit. |
@@ -307,6 +308,7 @@ Errors can never be expected.
 | [`W_OPENING_PAST_WALL_END`](#w_opening_past_wall_end) | warning | An opening runs past the free end of its wall. |
 | [`W_OUTDOOR_OVERLAPS_ROOM`](#w_outdoor_overlaps_room) | warning | A ground surface is laid over a room's floor. |
 | [`W_PATH_TOO_NARROW`](#w_path_too_narrow) | warning | The walk to a room squeezes below a passable width. |
+| [`W_PDF_SCALE_REDUCED`](#w_pdf_scale_reduced) | warning | The PDF page would exceed 14,400 points at the declared scale. |
 | [`W_POCKET_RUN`](#w_pocket_run) | warning | A pocket door has no wall to slide into. |
 | [`W_REASSIGN_DEPRECATED`](#w_reassign_deprecated) | warning | Reassignment (`NAME = expr`) is deprecated and will be removed in a future major version. |
 | [`W_ROOF_CONFLICT`](#w_roof_conflict) | warning | Two roofs give different heights over the same wall ring or outline. |
@@ -4824,6 +4826,32 @@ accTitle "B"   # warning: "A" is discarded
 accTitle "A"   # fixed: one title
 ```
 
+## W_DXF_XDATA_TRUNCATED
+
+*warning* — DXF shortened room metadata or omitted the room outlines.
+
+**Expect.** This warning cannot be expected.
+
+**Cause.** A room outline has up to 16 KiB of extended data including record overhead. The exporter fits the id first, then the label. If all outlines together exceed the export work limit, the entire A-AREA layer is omitted.
+
+**Fix.** Shorten the room ids or labels, or use `archlang describe` for the full names.
+
+```arch static
+let row = "室室室室室室室室室室"
+let block = "{row}{row}{row}{row}{row}{row}{row}{row}{row}{row}"
+let part = "{block}{block}{block}{block}{block}{block}{block}{block}{block}{block}"
+room id=a at (0,0) size 4000x3000 label "{part}{part}{part}"   # compile -f dxf
+```
+
+**Fixed.**
+
+```arch static
+let row = "室室室室室室室室室室"
+let block = "{row}{row}{row}{row}{row}{row}{row}{row}{row}{row}"
+let part = "{block}{block}{block}{block}{block}{block}{block}{block}{block}{block}"
+room id=a at (0,0) size 4000x3000 label "{part}"   # compile -f dxf
+```
+
 ## W_EMPTY_PLAN
 
 *warning* — Empty plan.
@@ -6063,6 +6091,28 @@ outdoor paving at (0,4000) size 5000x2000   # fixed: beside the floor
 ```arch static
 door at (4000,1500) width 600
 furniture cabinet at (3600,300) size 700x1200   # lint: the way through squeezes below 700 mm
+```
+
+## W_PDF_SCALE_REDUCED
+
+*warning* — The PDF page would exceed 14,400 points at the declared scale.
+
+**Expect.** This warning cannot be expected.
+
+**Cause.** The PDF shrinks the whole sheet uniformly to keep it readable. The drawing no longer prints at the declared scale.
+
+**Fix.** Choose a coarser paper scale and export again.
+
+```arch static
+paper A0 scale 1:50
+wall exterior thickness 200 { (0,0) (260000,0) }   # compile -f pdf
+```
+
+**Fixed.**
+
+```arch static
+paper A0 scale 1:500
+wall exterior thickness 200 { (0,0) (260000,0) }   # compile -f pdf
 ```
 
 ## W_POCKET_RUN

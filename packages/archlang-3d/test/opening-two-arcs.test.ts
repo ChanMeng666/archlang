@@ -123,10 +123,26 @@ describe("an opening across an arc and a straight run", () => {
         // A straight host's jambs are parallel, whatever its cut's outline; a window on a curve keeps its radial ones.
         expect(o.jambForm).toBe(straight || kind !== "window" ? "parallel" : "radial");
         const [a, b] = o.jambs as [XY, XY];
-        // The centre stays on the wall's own line, and so do both jambs of a straight host.
-        if (straight) expect([a[1], b[1], o.centre[1]]).toEqual([-2900000, -2900000, -2900000]);
+        // The centre and near jamb stay on the straight host. Only the door follows
+        // the next arc at x = -200 + 450 = 250 mm, y = -sqrt(2900² - 250²).
+        if (straight && kind === "door")
+          expect([a, b, o.centre]).toEqual([
+            [-650000, -2900000],
+            [250000, -2889204],
+            [-200000, -2900000],
+          ]);
+        else if (straight) expect([a[1], b[1], o.centre[1]]).toEqual([-2900000, -2900000, -2900000]);
         const body = level.walls[0]!.body;
         const solid = (p: XY): boolean => body.some((l) => inside(l.outer as XY[], p));
+        // The parallel cuts are 450 mm each way along the tangent at the
+        // written station. The corrected door chord can tilt away from it.
+        const angle = at / 2900;
+        // On the straight continuation, x sin(angle) + 2900 cos(angle) = 450 mm.
+        if (!straight && kind === "door") expect(b).toEqual([444691, -2900000]);
+        const tangent = straight ? ([1, 0] as const) : ([Math.sin(angle), -Math.cos(angle)] as const);
+        const centre = straight
+          ? ([at - 4000, -2900] as const)
+          : ([-2900 * Math.cos(angle), -2900 * Math.sin(angle)] as const);
         let [hole, beside] = [0, 0];
         for (let x = -1100; x <= 900; x += 10)
           for (const v of [-146, -70, 0, 70, 146]) {
@@ -137,7 +153,10 @@ describe("an opening across an arc and a straight run", () => {
               ? [(2900 + v) * Math.cos(th) * 1000, (2900 + v) * Math.sin(th) * 1000]
               : [x * 1000, (-2900 - v) * 1000];
             const [ux, uy] = [(b[0] - a[0]) / 9e5, (b[1] - a[1]) / 9e5];
-            const past = Math.abs((p[0] - (a[0] + b[0]) / 2) * ux + (p[1] - (a[1] + b[1]) / 2) * uy) / 1000 - 450;
+            const past =
+              kind === "door"
+                ? Math.abs((p[0] / 1000 - centre[0]) * tangent[0] + (p[1] / 1000 - centre[1]) * tangent[1]) - 450
+                : Math.abs((p[0] - (a[0] + b[0]) / 2) * ux + (p[1] - (a[1] + b[1]) / 2) * uy) / 1000 - 450;
             // A radial jamb leans up to 24 mm over the wall's half thickness here.
             if (Math.abs(past) < (kind === "window" ? 30 : 3)) continue;
             expect({ x, v, solid: solid(p) }).toEqual({ x, v, solid: past > 0 });
@@ -158,4 +177,21 @@ describe("an opening across an arc and a straight run", () => {
               expect(d).toBeLessThan(Math.hypot(480, 180));
             }
       });
+});
+
+it.each(["opening", "window"])("keeps a point-hosted %s independent of another door on the same run", (kind) => {
+  for (const extra of ["", "door at (-3000,-2900) width 900 wall w"]) {
+    const r = adaptPlan(`plan "Independent" {
+      wall id=w exterior thickness 300 { (-4000,-2900) (0,-2900) arc (2900,0) radius 2900 cw }
+      ${kind} id=o at (-200,-2900) width 900 wall w
+      ${extra}
+    }`);
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    const openings = r.scene.levels[0]!.openings;
+    expect(openings).toHaveLength(extra ? 2 : 1);
+    expect(openings.find((o) => o.id === "o")!.jambs).toEqual([
+      [-650000, -2900000],
+      [250000, -2900000],
+    ]);
+  }
 });
