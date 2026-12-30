@@ -365,6 +365,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: the editor host example checks a partition move in a second process.
   It keeps the last confirmed door width and rejects a matching pair of outdated instructions
   and source text.
+### Changed
+
+- The 3D and web component READMEs now point to the core package's window width check
+  and show how to edit the example so both minimums pass.
 
 ## [1.83.0] - 2026-12-28
 

@@ -14,6 +14,7 @@
 
 - Clarified that raising a wall under a gable leaves the default passage head at
   the nominal wall height.
+- The README shows where to check a minimum window width in the installed core package.
 
 ## [0.20.1] - 2026-12-28
 
