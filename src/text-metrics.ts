@@ -133,6 +133,23 @@ export const WIDE =
 /** Does `text` hold a character drawn a whole em wide? */
 export const hasWide = (text: string): boolean => text.search(WIDE) >= 0;
 
+/**
+ * End of the cluster starting at a code-point boundary in the string. A fixed subset of UAX #29,
+ * independent of the host's Unicode version. The sticky match always starts at the supplied index.
+ * Pair regional indicators, keep common emoji (including skin tones) joined through ZWJ, and attach
+ * Latin and symbol marks, Hebrew points, Arabic, Devanagari and Thai vowel marks, Hangul finals,
+ * kana voicing marks and variation selectors. No dictionary breaks, Indic conjunct shaping, tag
+ * sequences or general Unicode property lookup. Four marks and seven joins cover the common forms
+ * while keeping the work and the size of a single grid cell bounded.
+ */
+const CLUSTER =
+  /(?:[\u{1f1e6}-\u{1f1ff}]{2}|[\u2600-\u27bf\u{1f000}-\u{1faff}](?:[\ufe0f\u{1f3fb}-\u{1f3ff}]?\u200d[\u2600-\u27bf\u{1f000}-\u{1faff}]){0,7}|.)[\u0300-\u036f\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u064b-\u065f\u0670\u0900-\u0903\u093a-\u093c\u093e-\u094f\u0e31\u0e34-\u0e3a\u0e47-\u0e4e\u1160-\u11ff\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\u3099\u309a\ud7b0-\ud7ff\ufe00-\ufe0f\ufe20-\ufe2f\u{1f3fb}-\u{1f3ff}]{0,4}/suy;
+export function clusterEnd(text: string, start: number): number {
+  CLUSTER.lastIndex = start;
+  CLUSTER.test(text);
+  return CLUSTER.lastIndex;
+}
+
 /** A character drawn on the one before it: a Hangul vowel or final consonant (a syllable written
  *  decomposed, as macOS names files), or a kana voicing mark. */
 export const JOINS = /[\u1160-\u11ff\ud7b0-\ud7ff\u3099\u309a]/;

@@ -299,6 +299,23 @@ it("text with no wide character is cut and wrapped where a count of characters p
   }
 });
 
+it("keeps the last syllable or joined emoji whole at every interior NOTES cut", () => {
+  for (const cluster of ["กิ", "بَ", "בּ", "نَّ", "किं", "👩‍💻", "👍🏽", "🏳️‍🌈", "👨‍👩‍👧‍👦", "🇯🇵", "1️⃣"]) {
+    for (let inside = 1; inside < cluster.length; inside++) {
+      const before = "i".repeat(57 - inside);
+      expect(wrapNote(before + cluster), cluster).toEqual([before, cluster]);
+    }
+    const fit = "i".repeat(57 - cluster.length) + cluster;
+    expect(wrapNote(fit + "x")).toEqual([fit, "x"]);
+    expect(wrapNote(cluster, 1)).toEqual([cluster]);
+  }
+  const prefix = "i".repeat(56);
+  const out = compile('plan "Line" { notes "' + prefix + 'กิ" room at (0,0) size 4000x2000 }');
+  expect(out.errors).toEqual([]);
+  expect(out.svg).toContain(">" + prefix + "</text>");
+  expect(out.svg).toContain(">กิ</text>");
+});
+
 it("the NOTES count the sheet fit reserves is the count of lines drawn, wide characters included", () => {
   const note = `${LONG.mixed} ${LONG.punctuation}\n\n${LONG.Japanese.repeat(5)}`;
   expect(noteLineCount([note])).toBe(wrapNote(note).length);

@@ -73,7 +73,7 @@ import { r2 } from "./describe/shared.js";
 import { openingCount, openingTypeRows, type OpeningRow } from "./opening-schedule.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { drawsCoreBand } from "./elements/wall-core-band.js";
-import { cellCount, fitEnd, hasWide, inkWidth, JOINS, textWidth } from "./text-metrics.js";
+import { cellCount, clusterEnd, fitEnd, hasWide, inkWidth, JOINS, textWidth } from "./text-metrics.js";
 import { nameOrId, writtenLabel } from "./element-name.js";
 
 // ---- schedule data -----------------------------------------------------------
@@ -938,13 +938,28 @@ export const clip = (s: string, max: number): string =>
 const clipWide = <T extends { name: string }>(row: T, max: number): T =>
   hasWide(row.name) ? { ...row, name: clip(row.name, max) } : row;
 
+/** Stop before the first cluster crossing the edge, or take it whole on an otherwise empty
+ *  line. Keep the bounded fallback for mark runs beyond the supported cluster length. */
+function noteCut(note: string, from: number, fit: number): number {
+  let start = from;
+  while (start < fit) {
+    const end = clusterEnd(note, start);
+    if (end > fit) {
+      if (isMark(note[fit]!) && isMark(note[start]!)) return cutAt(note, fit, from);
+      return start === from ? end : start;
+    }
+    start = end;
+  }
+  return start === from ? clusterEnd(note, from) : cutAt(note, start, from);
+}
+
 /**
  * Walk a note's wrapped lines WITHOUT building them: `line(ranges)` is called once per drawn
  * line with the `[start, end)` ranges of its words in `note` (absent, nothing is collected),
  * and the walk stops as soon as `limit` lines have been counted. A `\n` always breaks; otherwise
  * lines break at spaces (U+0020), runs of spaces collapse, and a word longer than a whole line is
- * cut into pieces the width of `width` Latin characters ({@link fitEnd}, {@link cutAt}: never splitting
- * a surrogate pair, a mark kept with its letter when that costs a few units at most). Returns the
+ * cut into pieces the width of `width` Latin characters ({@link fitEnd}, {@link noteCut}), keeping
+ * supported clusters together. Returns the
  * count, so a note past the cap costs the cap, not its length (bar the one search for a wide
  * character); it is the count of lines {@link wrapNote} returns.
  */
@@ -978,7 +993,7 @@ function scanNote(note: string, width: number, limit: number, line?: (ranges: [n
       i = we;
       for (let fit = fitEnd(note, ws, width, wide); fit < we; fit = fitEnd(note, ws, width, wide)) {
         if (len > 0 && flush()) return count;
-        const cut = cutAt(note, Math.max(fit, ws + 1), ws);
+        const cut = noteCut(note, ws, fit);
         words = [[ws, cut]];
         if (flush()) return count;
         ws = cut;
