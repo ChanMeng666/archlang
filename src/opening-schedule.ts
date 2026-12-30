@@ -55,6 +55,7 @@
  * out; numbers print through {@link fmt2}.
  */
 
+import { innerProduct, pointAt } from "./algebra/coordinates.js";
 import { chargeDraw } from "./draw-meter.js";
 import type { Point } from "./ast.js";
 import type { RDoor, ResolvedElement, ROpening, RRoom, RVoid, RWall, RWindow } from "./ir.js";
@@ -141,9 +142,9 @@ export function doorHand(d: RDoor): "left" | "right" | null {
   // Facing the door from the swing side is facing -leaf; on a y-down page the viewer's
   // right of a facing `f` is `(-f.y, f.x)`.
   const leaf = sub(s.leafEnd, s.hinge);
-  const right = { x: leaf.y, y: -leaf.x };
+  const right = pointAt(leaf.y, -leaf.x);
   const h = sub(s.hinge, d.at);
-  return h.x * right.x + h.y * right.y > 0 ? "right" : "left";
+  return innerProduct(h, right) > 0 ? "right" : "left";
 }
 
 /** The rooms (and voids) whose floors the probes test, in element order. */
@@ -399,7 +400,7 @@ function bandObstacle(a: Point, b: Point, half: number): Obstacle | null {
   const d = sub(b, a);
   const len = Math.hypot(d.x, d.y);
   if (!(len > 0)) return null;
-  const dir = { x: d.x / len, y: d.y / len };
+  const dir = pointAt(d.x / len, d.y / len);
   return { at: a, dir, n: normal(dir), lo: 0, hi: len, plus: half, minus: half, seen: 0 };
 }
 
@@ -407,7 +408,7 @@ function bandObstacle(a: Point, b: Point, half: number): Obstacle | null {
 function wallObstacle(s: WallSegment): Obstacle | null {
   const half = s.thickness / 2;
   if (s.arc)
-    return { at: s.a, dir: { x: 1, y: 0 }, n: { x: 0, y: 1 }, lo: 0, hi: 0, plus: 0, minus: 0, arc: s, half, seen: 0 };
+    return { at: s.a, dir: pointAt(1, 0), n: pointAt(0, 1), lo: 0, hi: 0, plus: 0, minus: 0, arc: s, half, seen: 0 };
   return bandObstacle(s.a, s.b, half);
 }
 
@@ -416,8 +417,8 @@ function wallObstacle(s: WallSegment): Obstacle | null {
 function covers(c: Point, ext: (u: Point) => number, radius: number, o: Obstacle): boolean {
   if (o.arc) return distPointToWallSegment(c, o.arc) < (o.half ?? 0) + radius;
   const d = sub(c, o.at);
-  const u = d.x * o.dir.x + d.y * o.dir.y;
-  const v = d.x * o.n.x + d.y * o.n.y;
+  const u = innerProduct(d, o.dir);
+  const v = innerProduct(d, o.n);
   const eu = ext(o.dir);
   const ev = ext(o.n);
   return u + eu > o.lo && u - eu < o.hi && v - ev < o.plus && -v - ev < o.minus;
@@ -725,9 +726,9 @@ export function openingTagFrames(
     const b = primBBox(n.prim);
     if (!b) continue;
     grid.add({
-      at: { x: b.x, y: b.y },
-      dir: { x: 1, y: 0 },
-      n: { x: 0, y: 1 },
+      at: pointAt(b.x, b.y),
+      dir: pointAt(1, 0),
+      n: pointAt(0, 1),
       lo: 0,
       hi: b.w,
       plus: b.h,
@@ -749,7 +750,7 @@ export function openingTagFrames(
     // try one frame depth above or below it if the page's ink covers that point.
     if (nominal && !o.host) {
       const dy = 2 * halfY + gap;
-      sites.push({ x: o.at.x, y: o.at.y - dy }, { x: o.at.x, y: o.at.y + dy });
+      sites.push(pointAt(o.at.x, o.at.y - dy), pointAt(o.at.x, o.at.y + dy));
     }
     const candidates =
       sheet && nominal ? sites.filter((p) => sameReach(p, nominal.at, halfX, halfY, sheet.bounds)) : sites;
@@ -762,8 +763,8 @@ export function openingTagFrames(
       nominal!.at;
     const box = (): Obstacle => ({
       at: c,
-      dir: { x: 1, y: 0 },
-      n: { x: 0, y: 1 },
+      dir: pointAt(1, 0),
+      n: pointAt(0, 1),
       lo: -halfX,
       hi: halfX,
       plus: halfY,
@@ -830,10 +831,10 @@ export function openingTagNodes(
         : {
             t: "polygon",
             pts: [
-              { x: at.x - hw, y: at.y - hh },
-              { x: at.x + hw, y: at.y - hh },
-              { x: at.x + hw, y: at.y + hh },
-              { x: at.x - hw, y: at.y + hh },
+              pointAt(at.x - hw, at.y - hh),
+              pointAt(at.x + hw, at.y - hh),
+              pointAt(at.x + hw, at.y + hh),
+              pointAt(at.x - hw, at.y + hh),
             ],
           },
       paint: { fill: theme.bg, stroke: theme.annotation, width: sizes.thin },
