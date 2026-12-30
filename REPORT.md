@@ -20,3 +20,7 @@ Base `origin/main` at `c2530c28c`. Measurement only. All scripts run from the re
 RM9.791 found two genuine use mismatches in the same component definition and three false alarms. I judged the modeled space even in a deliberately defective test. A fixture-only test can still contain a real contradiction. A credible combined use counts as a false alarm. A purely syntactic test for absent `uses` would additionally flag six rooms already read as baths.
 
 Eleven sources returned no IR with the stock registry. These are unassessed. They comprise one refused roof window, four keep fixtures, four resolve-order fixtures, the unclosed editor example and the custom-marker example. The import reader serves tracked files relative to the entry.
+
+### Supplemental Markdown check
+
+`node report/scan.mjs docs verify` also reads all 829 triple-backtick `arch` fences in tracked Markdown, including static examples. 159 resolve as standalone plans (175 storeys). 670 snippets or rejected plans have no standalone IR. Two inferred wet uses are already covered. Both RM9.791 hits are false alarms in the same mirrored geometry reproducer, where the boxes have no intended room programme. RM9.792 has no hits. Keep fences separate because snippets can duplicate checked-in plans.
