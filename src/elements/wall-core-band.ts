@@ -18,6 +18,7 @@
  * join is.
  */
 
+import { distanceBetween, pointAt } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import type { CompileWork } from "../compile-work.js";
 import type { RWall } from "../ir.js";
@@ -114,7 +115,7 @@ export function drawsCoreBand(walls: readonly MarkedWall[]): boolean {
   const cuts = new Map<boolean, Point[][]>([false, true].map((d) => [d, cutCorners(walls, d)]));
   return marked.some((w) => {
     const [a, b] = w.points as [Point, Point];
-    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const len = distanceBetween(b, a);
     if (!(len > 0) || walls.some((v) => v !== w && meetsAtAngle(w, v))) return true;
     // Past both ends by the thickness: a square cap lies within.
     const ux = ((b.x - a.x) / len) * w.thickness;
@@ -123,10 +124,7 @@ export function drawsCoreBand(walls: readonly MarkedWall[]): boolean {
     const corners = [a, b].flatMap((p, end) => {
       const x = p.x + (end === 0 ? -ux : ux);
       const y = p.y + (end === 0 ? -uy : uy);
-      return [
-        { x: x - uy * h, y: y + ux * h },
-        { x: x + uy * h, y: y - ux * h },
-      ];
+      return [pointAt(x - uy * h, y + ux * h), pointAt(x + uy * h, y - ux * h)];
     });
     return !cuts.get(isDemolished(w))!.some((ring) => corners.every((p) => insideConvex(ring, p)));
   });
@@ -142,8 +140,7 @@ function meetsAtAngle(w: MarkedWall, v: MarkedWall): boolean {
     const [c, d] = [v.points[i]!, v.points[(i + 1) % n]!];
     if (distPointToSegment(a, c, d) > reach && distPointToSegment(b, c, d) > reach) continue;
     const cross = (b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x);
-    if (v.arcs || Math.abs(cross) > 1e-9 * Math.hypot(b.x - a.x, b.y - a.y) * Math.hypot(d.x - c.x, d.y - c.y))
-      return true;
+    if (v.arcs || Math.abs(cross) > 1e-9 * distanceBetween(b, a) * distanceBetween(d, c)) return true;
   }
   return false;
 }

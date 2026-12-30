@@ -71,6 +71,7 @@
  * reader that takes a ring reads `poly` (`roomBox` does); never read `at`/`size` as the hole.
  */
 
+import { difference, innerProduct, pointAt } from "../algebra/coordinates.js";
 import type { ExprPoint, Point, RailEdge, RailSide, VoidNode } from "../ast.js";
 import { RAIL_EDGES, RAIL_SIDES } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
@@ -122,7 +123,7 @@ function piecesOfRing(ring: readonly Point[]): RVoid["parts"] {
     const cuts = [s.x0, ...xs.filter((x) => x > s.x0 && x < s.x1), s.x1];
     chargeSteps(xs.length + cuts.length);
     for (let k = 0; k + 1 < cuts.length; k++) {
-      out.push({ at: { x: cuts[k]!, y: s.y0 }, size: { w: cuts[k + 1]! - cuts[k]!, h: s.y1 - s.y0 } });
+      out.push({ at: pointAt(cuts[k]!, s.y0), size: { w: cuts[k + 1]! - cuts[k]!, h: s.y1 - s.y0 } });
     }
   }
   return out;
@@ -142,10 +143,10 @@ function edgesOf(v: RVoid): Edge[] {
     const [tl, tr, br, bl] = rectCorners(v.at.x, v.at.y, v.size.w, v.size.h) as [Point, Point, Point, Point];
     const on = new Set(v.rail ?? []);
     return [
-      { a: tl, b: tr, n: { x: 0, y: -1 }, railed: on.has("top") },
-      { a: tr, b: br, n: { x: 1, y: 0 }, railed: on.has("right") },
-      { a: br, b: bl, n: { x: 0, y: 1 }, railed: on.has("bottom") },
-      { a: bl, b: tl, n: { x: -1, y: 0 }, railed: on.has("left") },
+      { a: tl, b: tr, n: pointAt(0, -1), railed: on.has("top") },
+      { a: tr, b: br, n: pointAt(1, 0), railed: on.has("right") },
+      { a: br, b: bl, n: pointAt(0, 1), railed: on.has("bottom") },
+      { a: bl, b: tl, n: pointAt(-1, 0), railed: on.has("left") },
     ];
   }
   const ring = v.poly;
@@ -156,7 +157,7 @@ function edgesOf(v: RVoid): Edge[] {
     const b = ring[(i + 1) % ring.length]!;
     const ux = Math.sign(b.x - a.x);
     const uy = Math.sign(b.y - a.y);
-    const n = clockwiseOnPage ? { x: uy, y: -ux } : { x: -uy, y: ux };
+    const n = clockwiseOnPage ? pointAt(uy, -ux) : pointAt(-uy, ux);
     return { a, b, n, railed: on.has(i) };
   });
 }
@@ -228,8 +229,8 @@ function cornerShift(edges: readonly Edge[], i: number, step: 1 | -1, depth: num
     if (f.a.x === f.b.x && f.a.y === f.b.y) continue;
     if (!f.railed) return 0;
     // The neighbour's direction AWAY from the shared corner.
-    const away = step === 1 ? { x: f.b.x - f.a.x, y: f.b.y - f.a.y } : { x: f.a.x - f.b.x, y: f.a.y - f.b.y };
-    const into = -(away.x * e.n.x + away.y * e.n.y);
+    const away = step === 1 ? difference(f.b, f.a) : difference(f.a, f.b);
+    const into = -innerProduct(away, e.n);
     return into > 0 ? depth : into < 0 ? -depth : 0;
   }
   return 0;
@@ -329,7 +330,7 @@ export const voidEl: ElementDef = {
       const ring = n.polygon.map((p) => ctx.snapPt(ctx.evalPt(p)));
       const effective = effectiveVertices(ring);
       const b = polygonBounds(ring);
-      const refused: RVoid = { kind: "void", id, at: { x: b.x, y: b.y }, size: { w: 0, h: 0 }, span: n.span };
+      const refused: RVoid = { kind: "void", id, at: pointAt(b.x, b.y), size: { w: 0, h: 0 }, span: n.span };
       const polyDiag = (why: string): RVoid => {
         ctx.diag({ severity: "error", message: `Void "${id}" ${why}`, code: "E_VOID_POLY", span: n.span });
         return refused;
@@ -351,7 +352,7 @@ export const voidEl: ElementDef = {
       const out: RVoid = {
         kind: "void",
         id,
-        at: { x: b.x, y: b.y },
+        at: pointAt(b.x, b.y),
         size: { w: b.w, h: b.h },
         poly: ring,
         parts,
