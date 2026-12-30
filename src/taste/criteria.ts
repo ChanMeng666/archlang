@@ -22,7 +22,7 @@
 import { outsideConnectors } from "../../site-shared/outside-connectors.js";
 import { type AccessEdge, EXTERIOR_NODE } from "../analyze.js";
 import { accessDigraph } from "../analyze/access-graph.js";
-import { connectorConnection, faceProbe, isOnHost, onFace } from "../analyze/connectors.js";
+import { connectorConnection, faceProbe, isOnHost, onFace, thickHost } from "../analyze/connectors.js";
 import { doorFacesBalcony } from "../analyze/storey-walk.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { entranceCandidates, entranceInputs } from "../analyze/entrance.js";
@@ -1168,6 +1168,14 @@ const R11: TasteCriterionDef = {
 const needsAspectProbe = ({ el, rooms }: StoreyLight["windows"][number]): boolean =>
   rooms.length > 1 || (el.host?.thickness ?? 0) > 2 * DEFAULT_TOL;
 
+/** Reads outside connectorFaces' callback. roomsAtPoint walks the ring once.
+ * On each thick-wall normal firstFloor tests containment (boundary and winding)
+ * and can cross every exact edge, first building those edges for a straight ring. */
+function aspectContactReads(box: RoomBox, thick: boolean): number {
+  const e = box.poly?.length ?? 4;
+  return e + (thick ? 2 * (2 * e + (box.edges?.length ?? 2 * e)) : 0);
+}
+
 /** Cost and judge query the same source-ordered room index. Per face the connector
  * reads 2V + 3 plus the nearby rings. Each straight leg charges 2e for crossings
  * and at most (2e + 2)e for spans. An arc charges 5e and (4e + 2) · 2e instead.
@@ -1180,12 +1188,13 @@ function aspectWindowCost(s: TasteStorey): number {
     if (!needsAspectProbe(w)) continue;
     index ??= aspectRooms(s, cost);
     const rects = index.near(w.el);
-    const arc = w.el.host?.arc && faceProbe(w.el, DEFAULT_TOL).arc;
+    const thick = thickHost(w.el, DEFAULT_TOL);
     let face = 2 * rects.size + 3;
     for (const box of rects.values()) {
       const e = box.poly?.length ?? 4;
       const k = box.edges?.length ?? e;
-      face += arc ? 9 * k + (4 * k + 2) * 2 * k : 7 * e + 2 * (2 * e + 2) * e;
+      cost.n += aspectContactReads(box, !!thick);
+      face += thick?.arc ? 9 * k + (4 * k + 2) * 2 * k : 7 * e + 2 * (2 * e + 2) * e;
     }
     cost.n += 1 + rects.size + 2 * face;
   }
@@ -1214,6 +1223,8 @@ function indoorPane(
   if (!el.host || !isOnHost(el)) return false;
   const rects = near(el);
   work.n += 1 + rects.size;
+  const thick = !!thickHost(el, DEFAULT_TOL);
+  for (const box of rects.values()) work.n += aspectContactReads(box, thick);
   const { between, ambiguous } = connectorConnection(el, rects, DEFAULT_TOL, "probe", (reads) => {
     work.n += reads;
   });
@@ -1222,7 +1233,7 @@ function indoorPane(
   const { minus, plus } = wallFaceProbes(el.host, el.at, dist);
   const holds = (id: string, point: Point) => {
     const box = rects.get(id)!;
-    work.n += 2 * ((arc && box.edges?.length) || box.poly?.length || 4);
+    work.n += 2 * (arc && box.edges ? box.edges.length : (box.poly?.length ?? 4));
     return onFace(point, box, !!arc);
   };
   const a = between[0]!;
