@@ -8,7 +8,7 @@
  * by `vi.setConfig` counts, and one written as the default does not. The gate and Windows use vitest's
  * duration, including `beforeEach` and `afterEach`. Coverage times the body and hooks separately.
  *
- * With `NEAR_LIMIT_SUMMARY` set to a file (the nightly's Windows and coverage jobs give the job summary) it also
+ * Windows shards write both lists to `NEAR_LIMIT_OUT` for one sorted report. With `NEAR_LIMIT_SUMMARY` set it also
  * appends tests near their limit. Coverage shards include individual hooks, starting at half the
  * actual timeout. Windows keeps its own thresholds. The summary never changes the run's verdict.
  */
@@ -147,6 +147,7 @@ export default class SlowTestsReporter {
       };
       visit(f, []);
     }
+    leave("NEAR_LIMIT_OUT", (path) => writeFileSync(path, JSON.stringify({ near, byDefault })));
     leave("SLOW_TESTS_OUT", (path) => writeFileSync(path, JSON.stringify(rows)));
     leave("NEAR_LIMIT_SUMMARY", (path) => appendFileSync(path, nearLimitReport(near, this.coverage)));
     // Not for the coverage shards, whose `--testTimeout` is another limit.
