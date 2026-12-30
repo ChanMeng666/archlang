@@ -8,9 +8,9 @@
  * as the clear heights read them: a wing's and a dormer's run in (`joinRoofs`), and on an upper storey the roof of
  * a storey below that is carried up over the area (`src/analyze/carried-roof.ts`). A flat roof is no ceiling of its
  * own, but where its written top (`eaves`) is below the wall's, behind a parapet, the wall's height is not what is
- * above, and its top is read instead. Where a room of the storey above
- * stands over the area, its floor bounds the roofs and linings of this one (C5 of the sloped-ceilings design). A height
- * nobody wrote is never read: neither the eaves left out nor a floor above at a default height.
+ * above, and its top is read instead. A room above bounds this storey's roofs and linings only where
+ * its floor still covers some of the panel after its voids are cut (C5 of the sloped-ceilings design).
+ * A height nobody wrote is never read: neither the eaves left out nor a floor above at a default height.
  *
  * Whose roof: past its own building's walls a roof is an eaves, and it is left out where another building's roof or
  * outline stands over the floor ({@link Site}). Over floor with no roof of its own it is what is above.
@@ -303,15 +303,21 @@ function coverAll(parts: readonly { ring: Point[] }[], floor: Floor): boolean {
   if (parts.length === 0) return false;
   const whole = sizeOf(floor.ring);
   if (parts.some(({ ring }) => sizeOf(ring) >= whole - floor.noise)) return true;
-  const { x, w } = polygonBounds(floor.ring);
-  const left = [0];
-  const cut = edges(
-    floor.ring,
-    parts.map((p) => [p.ring]),
-    false,
+  return (
+    remaining(
+      floor.ring,
+      parts.map((p) => [p.ring]),
+    ) <= floor.noise
   );
-  area(cut, parts.length + 1, x, x + w, [], () => 0, left);
-  return left[0]! <= floor.noise;
+}
+
+/** Exact area of a clipped ring outside the union of cutters, including any disconnected pieces. */
+function remaining(ring: Point[], cutters: Point[][][]): number {
+  const { x, w } = polygonBounds(ring);
+  const left = [0];
+  const cut = edges(ring, cutters, false);
+  area(cut, cutters.length + 1, x, x + w, [], () => 0, left);
+  return left[0]!;
 }
 
 /**
@@ -347,17 +353,28 @@ function lowest(faces: readonly Face[], floor: Floor): Top | "none" | "part" | "
   return under && top.to === "ceiling" ? top : { ...top, unlined: true };
 }
 
-/** Whether a room of the storey above stands over `floor`. */
+/** Whether any solid floor of a room above remains over the panel after its voids are cut. */
 function roomAbove(above: ResolvedPlan | undefined, floor: Floor): boolean {
   if (!above) return false;
-  chargeSteps(above.elements.length);
+  chargeSteps(2 * above.elements.length);
   const b = polygonBounds(floor.ring);
+  const holes: Point[][][] = [];
+  for (const e of above.elements) {
+    if (e.kind !== "void") continue;
+    const box = { ...e.at, ...e.size };
+    if (apart(box, b)) continue;
+    charge(1 + (e.poly?.length ?? 4));
+    holes.push([e.poly ?? rectRing(box)]);
+  }
   return above.elements.some((e) => {
     if (e.kind !== "room") return false;
     const { at, size } = e;
     if (apart({ ...at, ...size }, b)) return false;
     const ring = clipToConvex(roomRing(e), floor.ring, charge);
-    return ring.length >= 3 && sizeOf(ring) > floor.noise;
+    if (ring.length < 3 || sizeOf(ring) <= floor.noise) return false;
+    if (!holes.length) return true;
+    chargeSteps(holes.length);
+    return remaining(ring, holes) > floor.noise;
   });
 }
 

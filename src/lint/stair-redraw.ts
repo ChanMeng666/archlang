@@ -53,6 +53,8 @@ export interface PieceAt {
 export interface PieceMove {
   from: PieceAt;
   to: PieceAt;
+  /** Count implied by the new run, for an upper copy with an explicit count. */
+  impliedRisers?: number;
   /** The `risers` the flight writes, before and after; absent where it writes none. */
   risers?: { from: number; to: number };
 }
@@ -247,8 +249,10 @@ function moved(v: RStair, moves: readonly PieceMove[], counted?: readonly RStair
     const m = moves.find((x) => samePiece(x.from, p));
     if (!m) return p;
     const piece = { ...p, at: m.to.at, size: m.to.size };
-    if (!recount || !m.risers) return piece;
-    return isBlockStair(v) ? { ...piece, risers: m.risers.to } : { ...piece, _risers: m.risers.to };
+    if (!recount) return piece;
+    const count = m.risers?.to ?? ("risers" in p && p.risers !== undefined ? m.impliedRisers : undefined);
+    if (count === undefined) return piece;
+    return isBlockStair(v) ? { ...piece, risers: count } : { ...piece, _risers: count };
   };
   return isBlockStair(v) ? { ...v, flights: v.flights.map(to) } : to(v);
 }

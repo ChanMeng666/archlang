@@ -1714,7 +1714,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/stair-safety/shaft-footprint-mismatch.arch",
-    "88004847e72e49c0904625300e4252e503a41a924b1ad1e9fcc946bf05625573",
+    "b3b180e2e321412f8172fe99a468cdae1aebdb94d780e20c69a831642a457188",
     199,
   ],
   [

@@ -282,6 +282,7 @@ group("lint reads the written count", () => {
     expect(d!.code).toBe(STEEP);
     expect(d!.message).toContain("flight 1 climbs 20 risers on its 2600 mm run, 19 treads of 136.84 mm");
     expect(d!.hints!.at(-1)).toContain("from 2600 mm to at least 4180 mm");
+    expect(d!.hints!.join(" ")).not.toContain("update each written");
     expect(of(paste(src, d!.hints![0]!), HIGH, STEEP, SHAFT)).toEqual([]);
     // The other hint: the length that keeps the count.
     const kept = src.replaceAll("1000x2600", "1000x4180").replaceAll("8000", "9000");
@@ -296,6 +297,25 @@ group("lint reads the written count", () => {
     // Between two landings it cannot grow alone, so only the length is named.
     expect(d!.hints).toHaveLength(1);
     expect(d!.hints![0]).toContain("Lengthen flight 2 of `st` from 219 mm to at least 220 mm");
+    expect(d!.hints!.join(" ")).not.toContain("update each written");
+  });
+
+  it("asks to match upper counts only when a lengthened flight draws its count from the run", () => {
+    const runs = [2600, 219, 260];
+    const written = house(block("up", [null, 2, 2], runs), block("down", [10, 2, 2], runs));
+    const [fixed] = of(written, STEEP);
+    expect(fixed!.hints![0]).toContain("Lengthen flight 2");
+    expect(fixed!.hints!.join(" ")).not.toContain("update each written");
+
+    const implied = house(block("up", [11, null, 2]), block("down", [11, 3, 2]));
+    const [drawn] = of(implied, STEEP);
+    expect(drawn!.hints![0]).toContain("Lengthen flight 2");
+    expect(drawn!.hints![0]).toContain("on level 2 update each written `risers`");
+
+    const same = house(block("up", [11, null, 2]), block("down", [11, null, 2]));
+    const [shared] = of(same, STEEP);
+    expect(shared!.hints![0]).toContain("Lengthen flight 2");
+    expect(shared!.hints!.join(" ")).not.toContain("update each written");
   });
 
   it("no storey height: neither rule judges it", () => {

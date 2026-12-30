@@ -62,7 +62,11 @@ export const stairUnmatched: LintRule = {
           y: r.y + r.h / 2,
         })}${(building.storeyCount ?? 1) > 1 && ir.level !== undefined ? ` on level ${ir.level}` : ""} appears on only one storey, so it connects nothing.`,
         hints: [
-          `Draw the matching run with the same id \`${v.id}\` on the storey above or below (each storey declares its own \`dir\`).`,
+          v.kind === "elevator"
+            ? `Draw an \`elevator\` with the same id \`${v.id}\` and footprint on the storey above or below.`
+            : v.kind === "stair"
+              ? `Draw the matching stair with the same id \`${v.id}\` and footprint on the storey above or below, with \`dir up\` on the lower storey and \`dir down\` on the upper one.`
+              : `Draw the matching run with the same id \`${v.id}\` and footprint on the storey above or below (each storey declares its own \`dir\`).`,
         ],
       });
     }
@@ -169,8 +173,9 @@ export const stairDirMismatch: LintRule = {
  * leaves a footprint redrawn a little longer or shifted by a wall's thickness.
  *
  * Two stops that draw one climb, `up` below and `down` here, must also climb it toward the same end of that footprint
- * (RM9.568): a component mirrored or turned on one storey alone keeps the footprint and swaps its ends. A stop that
- * goes on `up` draws the next climb, which may well run the other way.
+ * (RM9.568): a component mirrored or turned on one storey alone keeps the footprint and swaps its ends. A stair that
+ * goes on `up` draws the next climb, which may well run the other way. For a one-way escalator
+ * compare matching arrows only on the last leg in the direction of travel.
  *
  * **A block stair is the same block on both stops:** the same pieces in the same climbing order,
  * each where the other is, at the same width, because the author copies the block and changes only
@@ -204,7 +209,8 @@ export const shaftFootprintMismatch: LintRule = {
     for (const v of verticals) {
       if (seen.has(v.id)) continue; // the first run of an id per storey, as identity reads it
       seen.add(v.id);
-      const below = building.shaftNeighbours?.get(v.id)?.below;
+      const near = building.shaftNeighbours?.get(v.id);
+      const below = near?.below;
       if (!below) continue;
       const a = rect(v);
       const b = rect(below.run);
@@ -222,12 +228,15 @@ export const shaftFootprintMismatch: LintRule = {
           Math.max(Math.abs(a.y), Math.abs(b.y), a.h, b.h) * ox +
           smaller);
       const lift = v.kind === "elevator" || below.run.kind === "elevator";
+      const moved = [a.x - b.x, a.y - b.y, a.w - b.w, a.h - b.h].some((d) => Math.abs(d) > VERTEX_EPS);
       let why: string | null = null;
       let hint: string | null = null;
       let defect = `does not stand over the run it continues from level ${below.level}`;
-      if (v.kind !== below.run.kind) why = `it is drawn as ${word(below.run.kind)} there and ${word(v.kind)} here`;
-      else if (lift) {
-        if ([a.x - b.x, a.y - b.y, a.w - b.w, a.h - b.h].some((d) => Math.abs(d) > VERTEX_EPS))
+      if (v.kind !== below.run.kind) {
+        why = `it is drawn as ${word(below.run.kind)} there and ${word(v.kind)} here`;
+        hint = `Use the same kind of run for \`${v.id}\` on both storeys (\`${below.run.kind}\` on level ${below.level}, \`${v.kind}\` here), with matching footprints`;
+      } else if (lift) {
+        if (moved)
           why = "a lift car stands in one plumb shaft, and this car is not drawn in the footprint of the one below";
       } else if (isBlockStair(v) && isBlockStair(below.run)) {
         const differs = blockDiffers(v, below.run, below.level);
@@ -235,19 +244,33 @@ export const shaftFootprintMismatch: LintRule = {
       } else if (block) {
         why = `it is drawn as ${isBlockStair(v) ? "one flight there and as flights and landings here" : "flights and landings there and as one flight here"}`;
         hint = `Draw \`${v.id}\` the same way on both storeys, a block of flights and landings or one flight`;
-      } else if (runAxis(v) !== runAxis(below.run))
+      } else if (runAxis(v) !== runAxis(below.run)) {
         why = "the flight runs across the page on one storey and up it on the other";
-      else if (overlap + error < SHAFT_MIN_OVERLAP_SHARE * smaller)
+        hint = `Align \`${v.id}\` on the same axis on both storeys. Match the flight direction on level ${below.level}, including the rotation of any \`place\``;
+      } else if (overlap + error < SHAFT_MIN_OVERLAP_SHARE * smaller)
         why = `the footprints overlap by ${pct(overlap / smaller)} of the smaller, under half`;
       else {
         const [there, here] = [headEdge(below.run), headEdge(v)];
-        if (dirOf(v) === "down" && dirOf(below.run) === "up" && there !== here) {
+        // An intermediate stop draws the next leg in its direction of travel.
+        // Only at the terminal stop do matching arrows depict the same leg.
+        const oneWay =
+          v.kind === "escalator" &&
+          v.dir === dirOf(below.run) &&
+          (v.dir === "up"
+            ? !near.above
+            : !building.storeyAt?.(below.level)?.building.shaftNeighbours?.get(v.id)?.below);
+        if ((oneWay || (dirOf(v) === "down" && dirOf(below.run) === "up")) && there !== here) {
           defect = `climbs the other way from the run it continues from level ${below.level}`;
           why = `its top step is at the ${there} end of the footprint there and at the ${here} end here`;
-          hint = `Draw \`${v.id}\` the same way round on both storeys, changing only \`dir\`: where a \`place\` draws it, write the same \`mirror\` and \`rotate\` on both, and the same \`at\`, as a mirrored part stands on the other side of its \`at\``;
+          hint = `Draw \`${v.id}\` the same way round on both storeys, ${oneWay ? "keeping the same" : "changing only"} \`dir\`: where a \`place\` draws it, write the same \`mirror\` and \`rotate\` on both, and the same \`at\`, as a mirrored part stands on the other side of its \`at\``;
         }
       }
       if (why === null) continue;
+      // Two blocks already identify their differing piece in blockDiffers.
+      const boxes =
+        moved && !(isBlockStair(v) && isBlockStair(below.run))
+          ? `: on level ${below.level} it is at (${mm(b.x)},${mm(b.y)}) size ${mm(b.w)}x${mm(b.h)}, here at (${mm(a.x)},${mm(a.y)}) size ${mm(a.w)}x${mm(a.h)}`
+          : "";
       const name = v.kind === "elevator" ? "elevator" : v.kind === "escalator" ? "escalator" : "stair";
       const r = block ? rect(boardedFlight(v)) : a;
       out.push({
@@ -256,7 +279,7 @@ export const shaftFootprintMismatch: LintRule = {
         ...at(v),
         message: `The ${name} ${placeAt({ x: r.x + r.w / 2, y: r.y + r.h / 2 })} on level ${ir.level} ${defect}: ${why}.`,
         hints: [
-          `${hint ?? `Draw \`${v.id}\` with the same footprint on both storeys: on level ${below.level} it is at (${mm(b.x)},${mm(b.y)}) size ${mm(b.w)}x${mm(b.h)}, here at (${mm(a.x)},${mm(a.y)}) size ${mm(a.w)}x${mm(a.h)}`}. If they are two different runs, give them different ids.`,
+          `${hint ?? `Draw \`${v.id}\` with the same footprint on both storeys`}${boxes}. If they are two different runs, give them different ids.`,
         ],
       });
     }
