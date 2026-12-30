@@ -25,7 +25,7 @@ import {
 import { roomRing } from "../geometry/room-ring.js";
 import { wordSpanOf } from "../id-spans.js";
 import { fmt4, MODEL_RANGE_MM } from "../num-format.js";
-import type { ResolveCtx } from "../registry.js";
+import type { ElementDef, ResolveCtx } from "../registry.js";
 import { prematureDatum, splitDatum } from "../room-datums.js";
 import { type Entry, stampProvenance } from "./expand.js";
 import type { ResolveGroup } from "./groups.js";
@@ -317,11 +317,23 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
       if (!(Math.abs(point.x) <= MODEL_RANGE_MM && Math.abs(point.y) <= MODEL_RANGE_MM))
         fail(entry, diag("E_OUT_OF_RANGE", "The room point is outside the model range.", entry.node.seed.span));
     };
-    const measure = (walls: RWall[]) => {
+    const measure = (walls: RWall[], def: ElementDef | undefined) => {
       chargeSteps(points.length);
       if (!own.length || failed || points.some((c) => c.entry.poisoned)) return;
       site(own[0]!);
       chargeSteps(3 * walls.length + 6 * points.length);
+      // The number-domain pass reports invalid walls in plan coordinates.
+      // Check the same extents here before their bands can claim a floor.
+      for (const w of walls) {
+        if (w._instance || !def) continue;
+        if (!(w.thickness > 0)) return;
+        chargeSteps(128 * w.points.length + 2 * (w.arcs?.length ?? 0) + 4);
+        if (def.measures?.(w).some((n) => Math.abs(n) > MODEL_RANGE_MM)) return;
+        for (const p of def.bounds(w)) {
+          const q = grp.frame ? tp(grp.frame, p) : p;
+          if (Math.abs(q.x) > MODEL_RANGE_MM || Math.abs(q.y) > MODEL_RANGE_MM) return;
+        }
+      }
       // A group must enclose its own rooms without help from another instance.
       const standing = walls.filter((w) => w.status !== "demolish" && !w._instance);
       const local = localWallRooms(
@@ -340,6 +352,9 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
       }
     };
     return {
+      cancel() {
+        failed = true;
+      },
       early,
       restoreOrder,
       reader,

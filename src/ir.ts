@@ -1757,9 +1757,6 @@ function resolveBody(
    *  walls (a host by position, a back, a face, a ring) read what that made, and goes with it.
    *  Never set on a plan without one. `error` wins over `refusal`. */
   let wallsShort: "error" | "refusal" | undefined;
-  const shortenWalls = (by: "error" | "refusal"): void => {
-    if (wallsShort !== "error") wallsShort = by;
-  };
   const readShortWalls = (): void => {
     poisonHits++; // error value: passed on (the wall's own report)
     if (wallsShort === "refusal") refusalHits++;
@@ -1962,6 +1959,11 @@ function resolveBody(
     const sink = diagSink;
     let hasFace = false;
     const pending = enclosures?.group(grp, grpRooms, placement);
+    const shortenWalls = (by: "error" | "refusal"): void => {
+      if (wallsShort !== "error") wallsShort = by;
+      // Only this group's local selection depends on its missing wall.
+      pending?.cancel();
+    };
     const resolveKind = (i: number, late?: Entry[]): void => {
       const def = order[i]!;
       const validate = plugins?.forKind(
@@ -2109,7 +2111,7 @@ function resolveBody(
       if (i === wallKind && hasFace) {
         // Measure rooms, derive walls and host openings on the converted axes.
         survey ??= terrainReader(extras.siteReader)?.wallSurvey(g, entryOf, diagnostics, ownerOf);
-        if (survey) survey.convert(grp.entries);
+        if (survey) survey.convert(grp.entries, pending?.cancel);
         else
           pushDiag({
             severity: "error",
@@ -2320,7 +2322,7 @@ function resolveBody(
         withDatumReader(pending.reader(freeze(ctx.rooms)), () => {
           if (wallKind >= 0) resolveKind(wallKind);
         });
-        pending.measure(grpWalls);
+        pending.measure(grpWalls, order[wallKind]);
         ctx.rooms = grpRooms;
         withDatumReader(before, () => resolveKind(roomKind, pending.own));
         pending.restoreOrder();
