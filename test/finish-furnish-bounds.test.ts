@@ -76,10 +76,9 @@ suite("furnish law — bounded: the compile checks are linear in the rooms", () 
   });
 
   // RM9.234: a room left empty before a later room was furnished is judged again, a round at a time,
-  // and only while the bound pays a whole judgement (MAX_CHECKS_PER_ROOM) for every room of the round.
-  // The bound's leading 1 is the opening measure, which `checks` does not count, so the rounds share
-  // `rooms × MAX_CHECKS_PER_ROOM`. Each case sits one check past that line for the next round, where a
-  // guard that let `checks` reach the whole bound would start it (one compile over the bound).
+  // and only while the shared allowance pays for a whole judgement of every room in the round.
+  // The opening measure is outside `checks`. The rounds share 17 checks per room (ADR 0025 §6),
+  // including any upgrade.
   suite("the rounds that judge a room again stay inside the bound (RM9.234)", () => {
     const row = (uses: readonly string[]): string => {
       const w = 3600;
@@ -126,7 +125,7 @@ suite("furnish law — bounded: the compile checks are linear in the rooms", () 
     it("a round the bound cannot pay for is not begun: the refused rooms keep their first judgement", () => {
       // r0 (a bath) and r1 (a WC) take at most one piece, which no set of their use is: each is left
       // empty after 9 checks. r2 is furnished on its first proposal: 19 checks, and r0 and r1 are now
-      // stale. A second round would cost 2 × 18 more: 19 + 36 = 55 is over 3 × 18 = 54.
+      // stale. A second round would cost 2 × 17 more: 19 + 34 = 53 is over 3 × 17 = 51.
       const src = row(["bath", "wc", "bedroom"]);
       const { r, calls, judged } = stub(src, (s) => pieces(src, s, "r0") > 1 || pieces(src, s, "r1") > 1);
       expect(r.rooms).toBe(3);
@@ -144,9 +143,9 @@ suite("furnish law — bounded: the compile checks are linear in the rooms", () 
     it("a round the bound pays for is begun, and the next it cannot pay for is not", () => {
       // r0 (a bath) takes at most one piece: 9 checks a judgement, never furnished. r1 (a bath) is
       // refused while r2 holds no piece (8 checks), r2 is furnished (1), r3 (a WC) takes at most one
-      // piece (9): 27. Round two judges r0 and r1 again (27 + 36 = 63 ≤ 72): r0 is refused (9) and r1
+      // piece (9): 27. Round two judges r0 and r1 again (27 + 34 = 61 ≤ 68): r0 is refused (9) and r1
       // is furnished on its first proposal (1): 37. That makes r0 and r3 stale, and a third round
-      // would cost 37 + 36 = 73, over 4 × 18 = 72.
+      // would cost 37 + 34 = 71, over 4 × 17 = 68.
       const src = row(["bath", "bath", "bedroom", "wc"]);
       const { r, calls, judged } = stub(
         src,

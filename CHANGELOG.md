@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of furniture, so the new order can change which ones appear.
 - In the playground, completing a room name after `against` or `on` keeps the chosen side, such as
   `.top`. Choosing a wall or replacing a dotted name in a label expression removes the old side.
+- `archlang finish` avoids narrowing an already tight walk to another room and placing furniture
+  in thin partitions or the wall below a window. For each use it leaves out, it explains what
+  got in the way or how many positions it tried separately.
 
 ### Internal
 

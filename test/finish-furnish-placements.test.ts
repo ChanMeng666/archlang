@@ -274,3 +274,186 @@ it("checks the walls near each room independently of distant partitions", () => 
   expect(result.rooms).toBe(kitchens.length + 1);
   expect(result.changes.find((c) => c.room === "r")?.text).toContain("dining_table");
 });
+
+const gridWalls = "walls from rooms exterior 200 partition 200";
+it.each([
+  [
+    plan("grid 200", room("1600x1400", "office"), gridWalls),
+    "desk",
+    "top-left flush size 1200x600 rotate 0",
+    "W_GRID_SNAPPED",
+  ],
+  [
+    plan(
+      room("1800x3000", "bedroom"),
+      walls,
+      "window on r.top width 1200 sill 0",
+      "window on r.bottom width 1200 sill 1600",
+    ),
+    "bed",
+    "bottom-left flush size 1500x2000 rotate 180",
+    "W_FURNITURE_OVER_WINDOW",
+  ],
+])("reports the three individual trials for %s", (source, piece, position, code) => {
+  const result = furnish(source);
+  expect(result.source).toBe(source);
+  expect(result.unresolved[0]?.codes).toContain(code);
+  expect(result.unresolved[0]?.reason).toContain(`tried 3 positions for the required \`${piece}\``);
+  expect(result.unresolved[0]?.reason).not.toContain("no position");
+  const witness = source.slice(0, -1) + `furniture ${piece} in r anchor ${position}\n}`;
+  expect(compile(witness).diagnostics).toEqual([]);
+  for (const profile of [undefined, "accessibility-advisory"]) {
+    const codes = (s: string) =>
+      lint(s, profile ? { profile } : {})
+        .map((d) => d.code)
+        .sort();
+    expect(codes(witness)).toEqual(codes(source));
+  }
+});
+
+it("names the half-edge cutoff when a shorter wall would support the kitchen", () => {
+  const kitchen = (length: number) => plan(room("6000x2500", "kitchen"), partition(100, `(0,0) (${length},0)`));
+  const reason = furnish(kitchen(2800)).unresolved[0]?.reason;
+  expect(reason).toContain("at least half");
+  expect(reason).not.toContain("has no wall behind");
+  expect(furnish(kitchen(3000)).source).toContain("furniture kitchen_sink against wall w");
+});
+
+it("names the desk omitted at the eight-piece limit on the first pass", () => {
+  const result = furnish(plan(room("5000x5000", "kitchen bedroom living office"), walls));
+  expect(result.changes).toHaveLength(9);
+  expect(result.source).not.toContain("furniture desk");
+  expect(result.unresolved).toHaveLength(1);
+  expect(result.unresolved[0]?.reason).toMatch(/office.*desk.*8/);
+  expect(result.unresolved[0]?.codes).toBeUndefined();
+  expect(furnish(result.source).source).toBe(result.source);
+});
+
+it("explains both uses in an empty room", () => {
+  const { unresolved } = furnish(plan(room("1300x1300", "living office"), walls));
+  expect(unresolved.map((n) => n.reason)).toEqual([
+    expect.stringMatching(/living.*sofa/),
+    expect.stringMatching(/office.*desk/),
+  ]);
+});
+
+it("keeps a desk trial's code off the bed ruled out by geometry", () => {
+  const { unresolved } = furnish(plan("grid 200", room("1600x1600", "bedroom office"), gridWalls));
+  expect(unresolved).toHaveLength(2);
+  expect(unresolved[0]?.reason).toMatch(/bedroom.*`bed`/);
+  expect(unresolved[0]?.codes).toBeUndefined();
+  expect(unresolved[1]?.reason).toMatch(/office.*desk/);
+  expect(unresolved[1]?.codes).toEqual(["W_GRID_SNAPPED"]);
+});
+
+it("names each use sharing a required item only when it is missing", () => {
+  const notes = (size: string) => furnish(plan(room(size, "bath wc"), walls)).unresolved.map((n) => n.reason);
+  expect(notes("800x800")).toEqual([expect.stringMatching(/bath.*wc/), expect.stringMatching(/wc.*basin/)]);
+  expect(notes("4000x4000")).toEqual([]);
+});
+
+it("distinguishes a column from absent doors and earlier pieces", () => {
+  const office = room("1600x1000", "office");
+  const result = furnish(plan(office, walls, "column at (700,400) size 200x200"));
+  expect(result.changed).toBe(false);
+  expect(result.unresolved[0]?.reason).toMatch(/desk.*column/);
+  expect(result.unresolved[0]?.reason).not.toMatch(/doors|pieces before/);
+  expect(furnish(plan(office, walls)).changes[0]?.text).toContain("desk");
+});
+
+it("names the sink and stove run when only the sink fits", () => {
+  const kitchen = room("1300x1400", "kitchen");
+  const wall = partition(100, "(0,0) (1300,0)");
+  const result = furnish(plan(kitchen, wall));
+  expect(result.changed).toBe(false);
+  expect(result.unresolved[0]?.reason).toMatch(/kitchen_sink.*stove.*side by side/);
+  expect(
+    compile(plan(kitchen, wall, "furniture kitchen_sink against wall w offset 400 side left in r")).errors,
+  ).toEqual([]);
+});
+
+it("reports an extra instance of an existing grid warning", () => {
+  const source = plan("grid 200", room("2000x2000", "living"), walls);
+  const count = (s: string) => compile(s).diagnostics.filter((d) => d.code === "W_GRID_SNAPPED").length;
+  expect(count(source)).toBe(1);
+  expect(count(source.slice(0, -1) + "furniture sofa in r anchor top flush size 1600x900 rotate 0\n}")).toBeGreaterThan(
+    1,
+  );
+  const note = furnish(source).unresolved[0];
+  expect(note?.codes).toEqual(["W_GRID_SNAPPED"]);
+  expect(note?.reason).toContain("additional");
+  expect(note?.reason).not.toContain("does not have");
+});
+
+it("counts one individual trial when only the smaller orientation fits", () => {
+  const source = plan(room("1400x1300", "dining"));
+  const trials: string[] = [];
+  const result = furnishStage(source, {}, (candidate) => {
+    if (candidate !== source) trials.push(candidate);
+    return { errors: false, codes: new Map(candidate === source ? [] : [["W_TEST_BLOCK", 1]]) };
+  });
+  expect(trials).toHaveLength(2);
+  for (const candidate of trials) expect(candidate).toContain("size 1400x1300 rotate 0");
+  expect(result.unresolved[0]?.reason).toContain("tried 1 position for the required `dining_table`");
+  expect(result.unresolved[0]?.codes).toEqual(["W_TEST_BLOCK"]);
+});
+
+it("shares the ADR 0025 allowance across uses and wet sets", () => {
+  const source = plan(
+    room("5000x5000", "bath"),
+    room("5000x5000", "kitchen living office bedroom").replace("id=r at (0,0)", "id=k at (5000,0)"),
+    "wall id=w exterior thickness 200 { (0,0) (5000,0) (5000,5000) (0,5000) close }",
+    "wall id=kitchen exterior thickness 200 { (5000,0) (10000,0) (10000,5000) (5000,5000) }",
+  );
+  expect(compile(source).errors).toEqual([]);
+  let calls = 0;
+  let tubs = 0;
+  const result = furnishStage(source, {}, (candidate) => {
+    calls++;
+    // Accept the pan and basin. The proposal, individual trials and hint
+    // precede the whole sets. A further complete set would be accepted.
+    const blocked = candidate.includes(" in k") || (candidate.includes("bathtub") && ++tubs <= 9);
+    return { errors: false, codes: new Map(blocked ? [["W_TEST_BLOCK", 1]] : []) };
+  });
+  expect(result.rooms).toBe(2);
+  expect(calls).toBe(result.checks + 1);
+  expect(calls).toBeGreaterThan(8);
+  expect(calls).toBeLessThanOrEqual(1 + 17 * result.rooms);
+  expect(tubs).toBe(9);
+  expect(result.source).toBe(source);
+  expect(result.unresolved[0]?.reason).toMatch(/tried 3 positions.*bathtub.*W_TEST_BLOCK.*hint.*4 .*sets/);
+  expect(result.unresolved[0]?.reason).not.toContain("no position");
+});
+
+it("explains why the hint was not checked when the uses shared the piece checks", () => {
+  const src = plan(room("5000x5000", "office bath"), walls);
+  let checked = 0;
+  const result = furnishStage(src, {}, (candidate) => {
+    const blocked = candidate.includes("bathtub") || checked++ % 3 !== 0;
+    return { errors: false, codes: new Map(blocked ? [["W_TEST_BLOCK", 1]] : []) };
+  });
+  expect(result.unresolved.map((n) => n.reason)).toEqual([
+    expect.stringMatching(/bath.*tried 3 positions.*bathtub.*budget ran out.*hint/),
+    expect.stringMatching(/office.*budget ran out/),
+  ]);
+});
+
+it.each([
+  ["column at (1200,300) size 250x450", /2 positions.*kitchen_sink.*stove.*column/],
+  ["window on w at center width 1200 sill 900", /3 positions.*kitchen_sink.*stove.*window/],
+] as const)("distinguishes %s from a short kitchen wall", (obstacle, expected) => {
+  const src = plan(room("2400x2000", "kitchen"), partition(100, "(0,0) (2400,0)"), obstacle);
+  const reason = furnish(src).unresolved[0]?.reason;
+  expect(reason).toMatch(expected);
+  expect(reason).not.toContain("side by side");
+});
+
+it("does not imply that a column accounts for every rejected position", () => {
+  const office = room("2700x1300", "office");
+  const column = "column at (1000,650) size 200x200";
+  const door = "door on r.right at center width 900 swing in";
+  expect(furnish(plan(office, walls, column)).changed).toBe(true);
+  const result = furnish(plan(office, walls, column, door));
+  expect(result.changed).toBe(false);
+  expect(result.unresolved[0]?.reason).toMatch(/desk.*including.*column/);
+});
