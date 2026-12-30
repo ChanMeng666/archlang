@@ -402,17 +402,6 @@ function slotOf(s: Statement, comments: Comment[], source: string): Slot {
   // their operands. Keep the complete statement, including internal comments.
   if (s.span && ((s.kind === "fence" && s.arcSpan) || (s.kind === "furniture" && s.clear?.dupSpan)))
     return verbatim(s.span.start, s.span.end, source);
-  // A standalone comment can split an expression too. Check the parser's
-  // spans before flattening a leaf or moving a condition into a block.
-  // A point-list wall handles its head and points separately below.
-  const { start, end } = s.span!;
-  if (s.kind !== "level" && (s.kind !== "wall" || s.relation) && hasComment(s.span!, comments)) {
-    if (s.kind === "let" || s.kind === "assign") return { ...verbatim(start, end, source), statement: s };
-    for (const expr of statementExprs(s)) {
-      const span = exprSpan(expr);
-      if (span && hasComment(span, comments)) return { ...verbatim(start, end, source), statement: s };
-    }
-  }
   const woven =
     s.kind === "wall"
       ? wallDoc(s, comments, source)
@@ -421,6 +410,16 @@ function slotOf(s: Statement, comments: Comment[], source: string): Slot {
         : BLOCK_KINDS.has(s.kind) || (s.kind === "stair" && s.pieces !== undefined)
           ? statementDoc(s, comments, source)
           : undefined;
+  // A standalone comment can split an expression too. Check the parser's
+  // spans before flattening a leaf. Blocks handle their own headers.
+  const { start, end } = s.span!;
+  if (woven === undefined && hasComment(s.span!, comments)) {
+    if (s.kind === "let" || s.kind === "assign") return { ...verbatim(start, end, source), statement: s };
+    for (const expr of statementExprs(s)) {
+      const span = exprSpan(expr);
+      if (span && hasComment(span, comments)) return { ...verbatim(start, end, source), statement: s };
+    }
+  }
   return { start, end, statement: s, block: woven !== undefined, doc: woven ?? statementDoc(s, comments, source) };
 }
 
@@ -460,7 +459,7 @@ function slotsDoc(slots: Slot[], span: Range, comments: Comment[], source: strin
 /** A block `stair`: printed here rather than by the leaf printer so its comments stay inside it. */
 function stairDoc(s: StairNode, comments: Comment[], source: string): Doc {
   const slots = s.pieces!.map((p) => ({ start: p.span.start, end: p.span.end, block: false, doc: stairPieceStr(p) }));
-  return concat([stairHeadStr(s), " ", slotsDoc(slots, s.span!, comments, source)]);
+  return slotsDoc(slots, s.span!, comments, source, stairHeadStr(s) + " ");
 }
 
 /** Weave a `strip` with comments or a blank between rooms, as for wall points. */
@@ -471,7 +470,7 @@ function stripDoc(s: StripNode, comments: Comment[], source: string): Doc | unde
   )
     return undefined;
   const slots = s.rooms.map((r) => ({ start: r.span!.start, end: r.span!.end, block: false, doc: stripRoomStr(r) }));
-  return concat([stripHeadStr(s), " ", slotsDoc(slots, s.span!, comments, source)]);
+  return slotsDoc(slots, s.span!, comments, source, stripHeadStr(s) + " ");
 }
 
 /**
@@ -508,11 +507,7 @@ function wallDoc(s: WallNode, comments: Comment[], source: string): Doc | undefi
   const docs = wallPointStrs(s);
   if (docs.length !== at.length) return undefined;
   const slots = docs.map((doc, i) => ({ ...at[i]!, block: false, doc }));
-  const start = tokens[open]!.start;
-  const head = hasComment({ start: s.span!.start, end: start }, comments)
-    ? verbatim(s.span!.start, start, source).doc
-    : wallHeadStr(s) + " ";
-  return concat([head, slotsDoc(slots, { start, end: s.span!.end }, comments, source)]);
+  return slotsDoc(slots, s.span!, comments, source, wallHeadStr(s) + " ", tokens[open]!.start);
 }
 
 /**
@@ -528,14 +523,14 @@ function thenEnd(span: Range, comments: readonly Comment[], source: string): num
 function statementDoc(s: Statement, comments: Comment[], source: string): Doc {
   switch (s.kind) {
     case "for":
-      return concat([`for ${s.varName} in ${exprStr(s.iter)} `, blockDoc(s.body, s.span!, comments, source)]);
+      return blockDoc(s.body, s.span!, comments, source, `for ${s.varName} in ${exprStr(s.iter)} `);
     case "while":
-      return concat([`while ${exprStr(s.cond)} `, blockDoc(s.body, s.span!, comments, source)]);
+      return blockDoc(s.body, s.span!, comments, source, `while ${exprStr(s.cond)} `);
     case "if": {
       // Each block weaves its own comments (RM9.525); one beside the word `else` is the second's.
       const { start, end } = s.span!;
       const mid = s.else && commentsIn(s.span!, comments).length > 0 ? thenEnd(s.span!, comments, source) : end;
-      const parts: Doc[] = [`if ${exprStr(s.cond)} `, blockDoc(s.then, { start, end: mid }, comments, source)];
+      const parts: Doc[] = [blockDoc(s.then, { start, end: mid }, comments, source, `if ${exprStr(s.cond)} `)];
       if (s.else) parts.push(" else ", blockDoc(s.else, { start: mid - 1, end }, comments, source));
       return concat(parts);
     }
@@ -557,12 +552,15 @@ function statementDoc(s: Statement, comments: Comment[], source: string): Doc {
       // `zone <id> ["Label"] [fill "#rrggbb"] { … }` — a wing/department grouping. Formatted like any other
       // block: dropping the wrapper would silently erase the plan's declared grouping
       // (and, with `schedule rooms`, the table's group headings).
-      return concat([
+      return blockDoc(
+        s.body,
+        s.span!,
+        comments,
+        source,
         // The colour in the author's own spelling, upper or lower case.
         `zone ${s.id}${s.label !== undefined ? ` ${quote(s.label)}` : ""}` +
           `${s.fill !== undefined ? ` fill ${quote(s.fill)}` : ""} `,
-        blockDoc(s.body, s.span!, comments, source),
-      ]);
+      );
     case "error":
       // Re-emit the broken region verbatim — formatting must never corrupt it.
       return s.span ? source.slice(s.span.start, s.span.end) : "";
@@ -585,7 +583,7 @@ function importDoc(imp: ImportNode): Doc {
 }
 
 function componentDoc(def: ComponentDef, comments: Comment[], source: string): Doc {
-  return concat([`component ${def.name}(${def.params.join(", ")}) `, blockDoc(def.body, def.span!, comments, source)]);
+  return blockDoc(def.body, def.span!, comments, source, `component ${def.name}(${def.params.join(", ")}) `);
 }
 
 /** One row of a block whose rows print in a fixed order, whatever order they were written in. */
@@ -992,6 +990,13 @@ export function formatPlan(plan: PlanNode, source: string, inPlace = false): str
   // comment text cannot be the boundary between body and file footer.
   const bodyEnd = bodyStart && comments.length ? planTokens(comments, source).at(-2)!.end : source.length;
   const bodyComments = comments.filter((c) => c.span.start >= bodyStart && c.span.start < bodyEnd);
+  // No setting (even implicit units) may get between the brace and
+  // a comment written on that same line.
+  const first = bodyComments[0];
+  const opening =
+    first && sameLine(bodyStart, first.span.start, source) && source.slice(bodyStart, first.span.start).trim() === ""
+      ? bodyComments.shift()
+      : undefined;
   const retained =
     inPlace || (bodyStart && bodyComments.length) ? withSettingsInPlace(slots, plan, source, inPlace) : undefined;
   const itemLines = weaveSlots(retained ?? slots, bodyComments, source);
@@ -1018,6 +1023,7 @@ export function formatPlan(plan: PlanNode, source: string, inPlace = false): str
   if (prevEnd !== undefined && plan.headerSpan && gapHasBlank(prevEnd, plan.headerSpan.start, source))
     head.push(hardline);
   head.push(`plan ${quote(plan.name)} {`);
+  if (opening) head.push("  ", opening.text);
   head.push(indent(concat([hardline, join(hardline, bodyParts)])));
   const close = { start: bodyEnd - 1, end: bodyEnd, block: true, doc: "}" };
   const footer = comments.filter((c) => c.span.start >= bodyEnd);

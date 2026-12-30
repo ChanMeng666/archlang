@@ -627,14 +627,28 @@ it("preserves comment owners and diagnostic multiplicity on seeded combinations 
       "theme { " + pick(["font", "foont", "foo"]) + ': "中文" }',
       "style wall { " + pick(["stroke", "strok"]) + ': "#123456" }',
     ];
+    // Standalone comments and comments following an opening brace also
+    // exercise the nested block printers. The separate RM9.525 test covers
+    // the else separator, whose comments deliberately lead the second body.
+    const opening = (label: string) => pick([" ", " # " + label + "\n", "\n# " + label + "\n\n"]);
+    const nested =
+      pick(["if true", "while false", "for k in 0..2"]) +
+      pick([" ", " # condition\n"]) +
+      "{" +
+      opening("nested") +
+      "let z=" +
+      n +
+      "\n# done\n}";
     const lines = [
       "let a=" + n,
       settings.splice(Math.floor(random() * settings.length), 1)[0]!,
       "let b=a +" + gap("sum") + n,
       ...settings,
+      "for j in 0..1 {" + opening("loop") + nested + " }",
       "wall w thickness 100 { (0,0)" + gap("point") + "(3000,0) }",
     ];
-    const src = 'plan "P" { ' + lines.map((s, j) => s + gap(String(j))).join("") + "}" + gap("file");
+    const src =
+      'plan "P" {' + pick([" ", " # plan\n"]) + lines.map((s, j) => s + gap(String(j))).join("") + "}" + gap("file");
     const once = formatChecked(src);
     expect(once.parsed, src).toBe(true);
     expect(formatChecked(once.formatted), src).toEqual(once);
@@ -686,4 +700,27 @@ it("retains just the commented level header and formats the rooms below it", () 
     'plan "P" {\n  units mm\n\n  level 1 height 2700 + # slab\n  300 {\n    room at (0, 0) size 3000x2000\n  }\n}\n',
   );
   expect(formatChecked(once.formatted)).toEqual(once);
+});
+
+it("keeps opening and header comments on their own side of the brace", () => {
+  for (const [header, item] of [
+    ['level 1 "Ground"', "let x=2"],
+    ["for i in 0..2", "let x=2"],
+    ["while false", "let x=2"],
+    ["if true", "let x=2"],
+    ["zone west", "room at (0,0) size 3000x2000"],
+    ["component Hall()", "let x=2"],
+    ["strip right at (0,0) gap 100 height 3000", "room id=a size 3000"],
+    ["stair id=s dir up width 1000", "flight at (0,0) size 1000x1540"],
+    ["wall w thickness 100", "(0,0) (3000,0)"],
+  ] as const) {
+    const src = 'plan "P" { ' + header + " # existing\n{ # open\n" + item + " } }";
+    const once = formatChecked(src);
+    expect(once.parsed, src).toBe(true);
+    expect(commentOwners(once.formatted), src).toEqual(commentOwners(src));
+    expect(once.formatted, src).toContain(header + " # existing\n  {");
+    expect(formatChecked(once.formatted), src).toEqual(once);
+  }
+  const src = 'plan "P" { # N\ngrid 50 let a=1 }';
+  expect(format(src)).toBe('plan "P" {  # N\n  units mm\n  grid 50\n\n  let a = 1\n}\n');
 });
