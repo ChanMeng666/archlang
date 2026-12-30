@@ -50,7 +50,7 @@ function emitArch(p: PlanJson): string {
   // turn an auto-fitted plan into an authored one.
   if (p.paper) L.push(`  paper ${p.paper.size} ${p.paper.orientation ?? "landscape"}`);
   if (p.scale !== undefined && !p.paper?.scale_auto) L.push(`  scale ${p.scale}`);
-  if (p.north !== undefined && !(p.north === "up")) {
+  if (p.north !== undefined) {
     L.push(`  north ${typeof p.north === "string" ? p.north : num(p.north.deg)}`);
   }
   // The round-trip half of `site`: without this line a plan that went through Plan JSON
