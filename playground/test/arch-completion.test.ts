@@ -165,8 +165,8 @@ describe("archCompletionSource", () => {
       const stair = "stair id=s1 at (0,0) size 1000x3000 dir up\n  landing at (0,0) size 1000x1000";
       const text = `plan "X" {\n  ${stair}\n  door id=d at (0,0) width 900 on ${typed}\n}`;
       const doc = text.replaceAll("|", "");
-      const result = archCompletionSource(stubContext({ doc, pos: text.indexOf("|") }))!;
-      expect(doc.slice(result.from, result.to)).toBe(typed.replaceAll("|", ""));
+      const state = EditorState.create({ doc, selection: { anchor: text.indexOf("|") } });
+      expect(accept(state, "s1.landing", false)).toBe(doc.replace(typed.replaceAll("|", ""), "s1.landing"));
     },
   );
 
@@ -187,9 +187,9 @@ describe("archCompletionSource", () => {
   });
 
   // CodeMirror requests completions at selection.from, even for a backwards selection.
-  function accept(state: EditorState, label: string) {
+  function accept(state: EditorState, label: string, explicit = true) {
     const pos = state.selection.main.from;
-    const result = archCompletionSource(new CompletionContext(state, pos, true))!;
+    const result = archCompletionSource(new CompletionContext(state, pos, explicit))!;
     const item = result.options.find((o) => o.label === label)!;
     const to = result.to ?? pos;
     if (typeof item.apply === "function") {
@@ -223,8 +223,6 @@ describe("archCompletionSource", () => {
       expect(fixed).toBe(doc.replace("bax.top", "bay.top"));
       expect(compile(fixed).diagnostics).toEqual([]);
       expect(doc.slice(result.from, result.to)).toBe(delta <= 3 ? "bax" : "bax.top");
-      // CodeMirror otherwise filters "bay" out against the old text, including its edge.
-      expect(result.filter).toBe(false);
       expect(result.validFor).toBeUndefined();
       if (lead === "door on ") {
         const wall = accept(state, "n");
@@ -233,6 +231,19 @@ describe("archCompletionSource", () => {
       }
     }
   });
+
+  it.each(["furniture bed against bay.top", "door on bay.top", "furniture bed against bay."])(
+    "leaves Enter alone after the dot in %s",
+    (line) => {
+      const doc = `plan "P" { room id=bay at (0,0) size 3000x3000 ${line}
+}`;
+      const pos = doc.indexOf("\n");
+      expect(archCompletionSource(stubContext({ doc, pos, explicit: false }))).toBeNull();
+      expect(archCompletionSource(stubContext({ doc, pos, explicit: true }))?.options.map((o) => o.label)).toContain(
+        "bay",
+      );
+    },
+  );
 
   it("keeps only real sides of an upper-storey room and rechecks the popup after a dot", () => {
     const plan = (ref: string) => `plan "P" {

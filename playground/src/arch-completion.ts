@@ -101,22 +101,32 @@ export function archCompletionSource(ctx: CompletionContext): CompletionResult |
   }
   if (!items || items.length === 0 || (from === ctx.pos && !ctx.explicit)) return null;
   if (items.length === 1 && items[0]?.insertText) to = wordEnd;
-  // CodeMirror shares one range across all options. Before the dot, stop there for
-  // rooms and extend the edit for a wall. Inside the edge, put it back only for rooms.
-  const split = suffix !== "" && ctx.pos <= wordEnd - suffix.length && ctx.state.selection.main.empty;
-  if (split) to -= suffix.length;
-  const replaceWhole: Completion["apply"] = (view, item, start, end) => {
-    view.dispatch({
-      ...insertCompletionText(view.state, item.label, start, end + suffix.length),
-      annotations: pickedCompletion.of(item),
-    });
-  };
-  function applyFor(item: CompletionItem) {
-    if (!suffix || item.insertText) return item.insertText;
-    if (isRoom(item)) return split ? undefined : item.label + suffix;
-    return split ? replaceWhole : undefined;
-  }
   const dottedOptions = items.some((item) => item.label.includes("."));
+  const beforeDot = dotted && ctx.pos <= from + word.indexOf(".");
+  // A bare id cannot complete an edge. Leave Enter to the editor while typing it.
+  if (!ctx.explicit && dotted && !beforeDot && !dottedOptions) return null;
+
+  // CodeMirror filters on [from, to]. For automatic queries before a dot, match
+  // just the typed prefix. Extend the edit past the caret only on acceptance.
+  const split = suffix !== "" && ctx.pos <= wordEnd - suffix.length && ctx.state.selection.main.empty;
+  const roomEnd = split ? wordEnd - suffix.length : wordEnd;
+  if (dotted) to = !ctx.explicit && beforeDot ? ctx.pos : roomEnd;
+  function extendBy(extra: number): Completion["apply"] {
+    if (!extra) return undefined;
+    return (view, item, start, end) => {
+      view.dispatch({
+        ...insertCompletionText(view.state, item.label, start, end + extra),
+        annotations: pickedCompletion.of(item),
+      });
+    };
+  }
+  const replaceRoom = extendBy(roomEnd - to);
+  const replaceWhole = extendBy(wordEnd - to);
+  function applyFor(item: CompletionItem) {
+    if (!dotted || item.insertText) return item.insertText;
+    if (suffix && isRoom(item)) return split ? replaceRoom : item.label + suffix;
+    return replaceWhole;
+  }
   return {
     from,
     to,
@@ -127,8 +137,9 @@ export function archCompletionSource(ctx: CompletionContext): CompletionResult |
       detail: i.detail,
       info: i.doc,
     })),
-    // A dotted reference would filter out bare ids. Requery when a side changes.
-    ...(dotted && !dottedOptions ? { filter: false } : { validFor: dottedOptions ? dottedName : validFor }),
+    // Ctrl+Space can replace even a mismatched name. Requery when a side changes.
+    filter: !ctx.explicit || !dotted || dottedOptions,
+    validFor: dottedOptions ? dottedName : dotted ? undefined : validFor,
   };
 }
 
