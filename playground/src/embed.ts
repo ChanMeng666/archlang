@@ -11,10 +11,9 @@
  *   editable=1    show a compact editor pane + live re-render on input
  *   theme=<key>   force a named render theme (blueprint | dark | mono | presentation | rendered)
  */
-import { compile } from "./compiler.js";
+import { compile, makeVirtualWorld } from "./compiler.js";
 import { embedCompileOptions, embedRenders, hashParam, isEditable, renderDecision } from "./embed-params.js";
 import { createPanZoom } from "./pan-zoom.js";
-import { worldFor } from "./lib-world.js";
 import { libFilesFor, libFilesNow } from "./libs.js";
 import {
   KEEPS_NOT_CHECKED,
@@ -22,10 +21,11 @@ import {
   keepMeasuresNow,
   keepsUnchecked,
   sheetRenderersNow,
-  DRAWING_PENDING,
+  drawingPending,
+  pendingMeasures,
 } from "./keep-measures-page.js";
 import { siteKeepsNow, soon, terrainUnchecked, uncheckedNotice } from "./site-keeps.js";
-import { siteKeepsUrlFor } from "./site-keeps-page.js";
+import { openingsReady, siteKeepsUrlFor } from "./site-keeps-page.js";
 import { readShared, SHARED_PLAN_NOTICE_SHORT, shareIdFromHash } from "./embed-share.js";
 import { LINK_TOO_LARGE_NOTICE, unreadableLink } from "./share.js";
 import { createSharedNotice } from "./shared-notice.js";
@@ -91,14 +91,22 @@ function render(source: string, refit: boolean): void {
   const site = siteKeepsNow();
   let result: ReturnType<typeof compile>;
   try {
-    result = compile(source, { ...opts, ...worldFor(source) }, site, undefined, keepMeasuresNow(), sheetRenderersNow());
+    // A late reader changes the result even with identical text. Give
+    // each attempt its own World so the resolver cannot reuse a storey
+    // whose keeps were unchecked, even on a plan with no imports.
+    result = compile(
+      source,
+      { ...opts, world: makeVirtualWorld(libFilesNow(source) ?? {}) },
+      site,
+      undefined,
+      keepMeasuresNow() ?? pendingMeasures,
+      sheetRenderersNow(),
+    );
   } catch (error) {
-    if (error !== DRAWING_PENDING) throw error;
+    if (!drawingPending(error)) throw error;
     showLastGood();
     errEl.hidden = false;
-    errEl.textContent =
-      "Part of this drawing hasn't loaded yet. Reload the page to try again." +
-      (shownPlan ? " Showing the previous plan." : "");
+    errEl.textContent = error.message + (shownPlan ? " Showing the previous plan." : "");
     return;
   }
   const { svg, errors, diagnostics, ast, windowsUnchecked } = result;
@@ -147,20 +155,21 @@ let asked = 0;
  */
 function renderWhenReady(source: string, refit: boolean): void {
   const mine = ++asked;
-  const libs = libFilesNow(source) ? undefined : libFilesFor(source);
-  // A promise only until each reader has loaded.
-  const keeps = siteKeepsUrlFor(source);
-  const readers = [typeof keeps === "string" ? undefined : keeps, keepMeasuresFor(source)].filter(
-    (p) => p !== undefined,
+  renders.begin(); // invalidate a pending drawing or card before this request waits
+  const files = libFilesNow(source);
+  const libs = files ? undefined : libFilesFor(source)?.catch(() => undefined);
+  const opening = libs ? libs.then((map) => openingsReady(source, map)) : openingsReady(source, files);
+  const readers = [siteKeepsUrlFor(source), keepMeasuresFor(source), opening].filter(
+    (p) => p !== undefined && typeof p !== "string",
   );
-  if (!libs && readers.length === 0) {
+  if (readers.length === 0) {
     render(source, refit);
     return;
   }
   // A reader is waited for no longer than `SITE_KEEPS_WAIT_MS`; one that arrives after that draws
   // the plan again, checked.
   let drawn = false;
-  void Promise.all([libs?.catch(() => undefined), ...readers.map((p) => soon<unknown>(p))]).then(() => {
+  void Promise.all([libs, ...readers.map((p) => soon<unknown>(p))]).then(() => {
     drawn = true;
     if (mine === asked) render(source, refit);
   });

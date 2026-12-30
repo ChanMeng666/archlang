@@ -152,6 +152,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The offline candidate comparison records failed attempts and resumes with the remaining budget.
 - An [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
 - In the repository only: 3D stair, import and MCP tests reuse work, and digest failures list old and new values.
+- The playground and embedded drawings load opening measurements on demand.
+  The default plan opens without waiting for them. If the download fails, the playground
+  saves the edit and tells you when the drawing needs those measurements.
 
 ## [1.84.1] - 2026-12-30
 

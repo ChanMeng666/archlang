@@ -46,3 +46,21 @@ export function siteKeepsUrlFor(source: string): Promise<string> | string | unde
   );
   return loading;
 }
+
+/** A source can mention a jamb without measuring one. Only a call to the
+ * synchronous stand-in can tell that a failed load prevented compilation. */
+let opening: string | undefined;
+export const openingUrlFor = () => import("./opening-core.js").then((m) => (opening = m.OPENING_URL));
+
+// A # before the first quote comments out the rest of its line. Keep
+// everything after a quote (including an inch mark or a colour), and on a
+// line following an escaped newline, which can continue a string.
+const mentionsJamb = (source: string) =>
+  /(?:^|[\r\n])[^"#\r\n]*(?:"[^\r\n]*)?\bjamb\b/.test(source) || /\\[\r\n][^\r\n]*\bjamb\b/.test(source);
+export const needsOpenings = (source: string, files?: Readonly<Record<string, string>>) =>
+  mentionsJamb(source) || (!!files && Object.values(files).some(mentionsJamb));
+
+/** The common page preflight. A synchronous answer needs no wait. */
+export function openingsReady(source: string, files?: Readonly<Record<string, string>>) {
+  if (needsOpenings(source, files)) return opening ?? openingUrlFor();
+}

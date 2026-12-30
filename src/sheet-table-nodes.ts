@@ -2,11 +2,13 @@
  * Draw a sheet's laid-out tables. The resolver still measures them in sheet-tables.ts.
  * Keeping the primitives here lets a drawing with no tables leave their renderer unloaded.
  */
+import { annotateScene } from "./scene-annotations.js";
 import { pointAt } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import {
   BOARDS_MATERIAL,
   boardsPatternId,
+  boardsLegendFields,
   hatchTileSize,
   isGroundMaterial,
   isFloorPattern,
@@ -16,8 +18,25 @@ import {
 import { routeSegmentNodes, swatchArrow } from "./elements/route.js";
 import { groundTintUnder } from "./elements/outdoor.js";
 import { floorWash } from "./elements/room.js";
-import type { WallSegment } from "./geometry.js";
-import type { RDoor, RWindow } from "./ir.js";
+import { chargeDraw } from "./draw-meter.js";
+import {
+  openingTagFrames,
+  tagFont,
+  taggable,
+  tagOf,
+  doorHand,
+  openingType,
+  cellNamer,
+  type OpeningRow,
+  type DerivedWalls,
+  type TagFrame,
+} from "./opening-schedule.js";
+import type { LabelGroup } from "./label-placement.js";
+import { connectorConnection, EXTERIOR_NODE } from "./analyze/connectors.js";
+import { DEFAULT_TOL } from "./analyze/rooms.js";
+import { fmtMm } from "./num-format.js";
+import type { Bounds, WallSegment } from "./geometry.js";
+import type { RDoor, RWindow, ResolvedElement, ResolvedPlan, RFurniture, RRoom } from "./ir.js";
 import type { WindowKind } from "./grammar/tokens.js";
 import type { FloorPattern, GroundMaterial, HatchSpec } from "./hatches.js";
 import { renderDoorPanels } from "./elements/door-panels.js";
@@ -30,7 +49,7 @@ import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { CORE_RATIO } from "./elements/wall-core-band.js";
 import { rectRing } from "./geometry/polygon.js";
 import { pushAll } from "./many.js";
-import { cellOf } from "./sheet-tables.js";
+import { cellOf, drawnLegend, legendEntries } from "./sheet-tables.js";
 import type {
   LegendTableBox,
   NotesTableBox,
@@ -687,3 +706,134 @@ export function sheetTableNodes(
   if (t.notes) notesNodes(t.notes, theme, sizes, out);
   return out;
 }
+
+/** Derive the schedule rows for one storey: doors first, then windows, each in element order. */
+export function openingRows(elements: readonly ResolvedElement[], text: SheetText = PLAIN_SHEET_TEXT): OpeningRow[] {
+  const { doors, windows } = taggable(elements);
+  const { roomRects, named } = cellNamer(elements, text);
+  // Both kinds read the same contacts. Only door rows name the exterior.
+  const rows: OpeningRow[] = [];
+  const addRow = (e: RDoor | RWindow, tag: string): void => {
+    const { between } = connectorConnection(e, roomRects, DEFAULT_TOL);
+    rows.push({
+      tag,
+      kind: e.kind,
+      id: e.id,
+      rooms: named(e.kind === "door" ? between : between.filter((id) => id !== EXTERIOR_NODE)),
+      width: fmtMm(e.width),
+      type: openingType(e),
+      hand: e.kind === "door" ? (doorHand(e) ?? "-") : "-",
+    });
+  };
+  doors.forEach((d, i) => {
+    addRow(d, tagOf("D", i, doors.length));
+  });
+  windows.forEach((w, i) => {
+    addRow(w, tagOf("W", i, windows.length));
+  });
+  return rows;
+}
+
+/** Each measured frame draws two primitives. A sized door uses a shallow box so its
+ * longer text does not extend a circle into the doorway. */
+export function openingTagNodes(
+  elements: readonly ResolvedElement[],
+  theme: Theme,
+  sizes: RenderSizes,
+  drawn: readonly SceneNode[] = [],
+  derivedWallsOf: DerivedWalls = () => undefined,
+  groups: readonly LabelGroup[] = [],
+  widthText?: SheetText,
+  paper?: { bounds: Bounds; frames?: readonly TagFrame[] },
+): SceneNode[] {
+  const pinned = pinnedLabelNodes(drawn, groups);
+  // The drawing's placements are charged to its meter (`src/draw-meter.ts`) before each test.
+  const work = { charge: (n: number) => chargeDraw(1, n) };
+  const sheet =
+    widthText && paper
+      ? {
+          bounds: paper.bounds,
+          frames: paper.frames ?? openingTagFrames(elements, sizes, derivedWallsOf, widthText, { work }),
+        }
+      : undefined;
+  const frames = openingTagFrames(elements, sizes, derivedWallsOf, widthText, { drawn, pinned, sheet, work });
+  const out: SceneNode[] = [];
+  for (const { at, hw, hh, value, circle } of frames) {
+    out.push({
+      layer: "annotations",
+      ...(widthText ? { sizedTagFrame: true as const } : {}),
+      prim: circle
+        ? { t: "circle", center: at, r: hw }
+        : {
+            t: "polygon",
+            pts: [
+              pointAt(at.x - hw, at.y - hh),
+              pointAt(at.x + hw, at.y - hh),
+              pointAt(at.x + hw, at.y + hh),
+              pointAt(at.x - hw, at.y + hh),
+            ],
+          },
+      paint: { fill: theme.bg, stroke: theme.annotation, width: sizes.thin },
+      lineWeight: "thin",
+    });
+    out.push({
+      layer: "annotations",
+      prim: { t: "text", at, value, size: tagFont(sizes), anchor: "middle", baseline: "central" },
+      paint: { fill: theme.annotation },
+    });
+  }
+  return out;
+}
+
+/** The text nodes of every room label pinned with `label "…" at (x,y)` — the names the label pass never moves. */
+function pinnedLabelNodes(nodes: readonly SceneNode[], groups: readonly LabelGroup[]): Set<SceneNode> {
+  const out = new Set<SceneNode>();
+  for (const g of groups) {
+    if (!g.fixed) continue;
+    for (let i = g.from; i < g.to; i++) if (nodes[i]!.layer === "labels") out.add(nodes[i]!);
+  }
+  return out;
+}
+
+/** Legend swatches follow the walls as drawn, including their styled pen. */
+export function sceneLegend(
+  ir: ResolvedPlan,
+  hatches: readonly HatchSpec[],
+  drawnRooms: RRoom[],
+  wording: SheetText,
+  demolished: boolean,
+  fresh: boolean,
+  loadBearing: boolean,
+  theme: Theme,
+  wallPen?: string,
+) {
+  // The `demolished` and `new` swatches are walls as drawn: in a `style wall { stroke }` pen, in
+  // that pen (`ctxFor("wall")`). With no such style no entry carries a pen, so its bytes are unchanged.
+  // A plain `legend` lists what the drawing needs explained and no fixture symbol; `legend all`
+  // lists the fixtures too (SR7.34). `drawnLegend` drops a plain legend with nothing to list.
+  const legendAll = ir.legendAll === true;
+  return drawnLegend(
+    legendEntries(
+      hatches,
+      ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
+      demolished,
+      ir.elements,
+      wording,
+      fresh,
+      legendAll,
+      boardsLegendFields(drawnRooms),
+      loadBearing,
+      ir._zoneFills?.rows,
+    ).map((e) =>
+      (e.kind === "demolished" || e.kind === "new" || e.kind === "load_bearing") &&
+      wallPen !== undefined &&
+      wallPen !== theme.wallStroke
+        ? { ...e, pen: wallPen }
+        : e,
+    ),
+    legendAll,
+  );
+}
+
+/** Scene construction, also for readers that never serialize SVG. */
+export const SCENE_RENDERERS = { sceneLegend, openingRows, openingTagNodes, sheetTableNodes, annotateScene };

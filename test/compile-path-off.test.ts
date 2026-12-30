@@ -78,6 +78,7 @@ const FULL_COMPILE_ONLY = [
   // A sheet with a schedule, legend or notes gets its renderer with the measures.
   "src/sheet-table-nodes.ts",
   "src/sheet-renderers.ts",
+  "src/scene-annotations.ts",
   "src/backends/svg.ts",
   "src/fixtures-catalog.ts",
   "src/attach-pos-fix.ts",

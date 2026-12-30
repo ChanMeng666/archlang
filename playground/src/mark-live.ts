@@ -7,6 +7,7 @@
 import type { PlanHit } from "./interact.js";
 import { libFilesNow } from "./libs.js";
 import { sameSource } from "./mark-span.js";
+import { openingsReady } from "./site-keeps-page.js";
 import { wallAt, wallOverlay } from "./wall-overlay.js";
 import type { WallPath, WallReply, WallRequest } from "./wall-paths.js";
 
@@ -66,7 +67,8 @@ export { sameSource };
 
 export function createMarks(
   { drawnSrc, currentSource, hasImports, localSpans, wallPage }: MarkCtx,
-  loadWallPaths = () => import("./wall-paths.js"),
+  loadWallPaths: () => Promise<Pick<typeof import("./wall-paths.js"), "WALL_WORKER_URL" | "resolveLines">> = () =>
+    import("./wall-paths.js"),
 ): Marks {
   // The pan/zoom stage that holds the drawing, and its viewport (index.html).
   const stage = document.querySelector<HTMLElement>(".pz-stage")!;
@@ -111,7 +113,10 @@ export function createMarks(
     let lines: WallPath[] | undefined;
     let started = worker !== undefined;
     try {
-      const { WALL_WORKER_URL, resolveLines } = await Promise.race([loadWallPaths(), deadline]);
+      const [{ WALL_WORKER_URL, resolveLines }, openingUrl] = await Promise.race([
+        Promise.all([loadWallPaths(), Promise.resolve(openingsReady(job.source, job.files)).catch(() => undefined)]),
+        deadline,
+      ]);
       if (next !== page) return;
       onPage = () => resolveLines(job);
       const reply = new Promise<string[]>((accept, reject) => {
@@ -121,6 +126,10 @@ export function createMarks(
           if (worker !== active) return;
           started = true;
           if (data === "ready") return;
+          if (data === "failed") {
+            next.retryOnClick = true;
+            return accept([]);
+          }
           if ("lines" in data) {
             lines = data.lines;
             publish(next, lines, true);
@@ -131,7 +140,7 @@ export function createMarks(
           started = true;
           reject();
         };
-        active.postMessage(job);
+        active.postMessage(openingUrl ? { ...job, openingUrl } : job);
       });
       const bodies = await Promise.race([reply, deadline]);
       if (next !== page) return;

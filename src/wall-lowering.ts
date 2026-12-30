@@ -38,7 +38,7 @@ import { AREA_BASIS_NOTE, MITER_LIMIT } from "./scene.js";
 import type { HatchSpec } from "./hatches.js";
 import { hatchKey, hatchOf, isNewWork, NEW_WORK_FILL, patternId } from "./hatches.js";
 import { PointInterner, SNAP_MM, blockCut, loopBBox, loopWinding, openingCut, wallBand } from "./geometry/band.js";
-import { costedOverlapIndex, overlapIndex } from "./geometry/grid-index.js";
+import { boxesMeet, costedOverlapIndex, overlapIndex } from "./geometry/grid-index.js";
 import type { CutLoop, EdgeLoop, WallEndFace, WallEnds } from "./geometry/band.js";
 import { wallEndFaces } from "./geometry/free-ends.js";
 import { carryWallEnds, wallEndsOf } from "./ir/side-tables.js";
@@ -253,16 +253,13 @@ function freeCrossingCuts(
   return out;
 }
 
-const boxesOverlap = (a: GridBox, b: GridBox): boolean =>
-  a.minX <= b.maxX && b.minX <= a.maxX && a.minY <= b.maxY && b.minY <= a.maxY;
-
 /** Does a wall's band cover `p`, or have an edge whose box overlaps `box`, which holds `p`? */
 function bandTouches(w: JoineryWall, box: GridBox, p: Point): boolean {
-  if (!boxesOverlap(w.bbox, box)) return false;
+  if (!boxesMeet(w.bbox, box)) return false;
   // Summed over the loops: a ring's band is an outer loop and a hole, and only together do they
   // leave the floor they enclose out of the wall.
   if (w.loops.reduce((n, l) => n + loopWinding(l, p), 0) !== 0) return true;
-  return w.loops.some((l) => l.some((e) => boxesOverlap(loopBBox([e]), box)));
+  return w.loops.some((l) => l.some((e) => boxesMeet(loopBBox([e]), box)));
 }
 
 /**

@@ -61,6 +61,11 @@ export const ALLOW: readonly Seam[] = [
   },
   {
     file: "playground/tsconfig.json",
+    specifier: "paths archlang/opening-measure",
+    why: "the playground loads the near-jamb calculation from its own build entry (RM9.845)",
+  },
+  {
+    file: "playground/tsconfig.json",
     specifier: "paths archlang/keep-measures-path",
     why: "types for the keep measures' build entry come from src/: the build emits no declaration for dist/keep-measures-path.js (card RM9.627)",
   },
@@ -118,6 +123,11 @@ export const ALLOW: readonly Seam[] = [
     file: "playground/vite.config.js",
     specifier: "alias archlang/site-keeps-path",
     why: "the site keeps' door reads siteKeepReader from its build entry (dist/site-keeps-path.js), which dist/index.js does not export, so no compile or describe chunk carries the lot's geometry (ADR 0038); listed before the bare name (prefix match)",
+  },
+  {
+    file: "playground/vite.config.js",
+    specifier: "alias archlang/opening-measure",
+    why: "the playground loads the near-jamb calculation from its own build entry (RM9.845)",
   },
   {
     file: "playground/vite.config.js",
@@ -360,6 +370,11 @@ export const ALLOW: readonly Seam[] = [
     file: "vitest.config.ts",
     specifier: "alias archlang/site-keeps-path",
     why: "the playground's site keeps door imports its build entry by name; to src/site-keeps-path.ts, listed before the bare name (prefix match)",
+  },
+  {
+    file: "vitest.config.ts",
+    specifier: "alias archlang/opening-measure",
+    why: "the playground loads the near-jamb calculation from its own build entry (RM9.845)",
   },
   {
     file: "vitest.config.ts",

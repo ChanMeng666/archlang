@@ -76,6 +76,8 @@
     "!dist/site-keeps-path.js.map",
     "!dist/keep-measures-path.js",
     "!dist/keep-measures-path.js.map",
+    "!dist/opening-measure.js",
+    "!dist/opening-measure.js.map",
     "examples",
     "spec.llm.md",
     "llms-full.txt",

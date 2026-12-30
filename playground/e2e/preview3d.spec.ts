@@ -2253,6 +2253,10 @@ test.describe("startup chunks", () => {
     // On a plan with a survey or site keep, these extra files also precede its first drawing.
     expect(describeReach, "ordinary facts do not fetch the site reader").not.toContain(siteKeeps);
     const siteReach = reach([siteKeeps]);
+    const opening = one(/^opening-core-[\w-]{8}\.js$/, "one opening measurement chunk");
+    expect(viewDynamic).toContain(opening);
+    for (const path of [firstUsePath, booted, describeReach, siteReach, lintReach, reach([editor])])
+      expect(path, "ordinary plans do not need the opening reader").not.toContain(opening);
     expect(siteReach, "a survey or site keep must draw before describe() loads").not.toContain(describes);
     const describeMarkers = SENTINELS.filter(([, , owner]) => owner === "describe");
     expect(describeMarkers.length, "at least one marker for describe code").toBeGreaterThan(0);
@@ -2264,7 +2268,7 @@ test.describe("startup chunks", () => {
     }
     // Every chunk the worker runs, whether it imports it by name or by URL, reaches none of the view
     // path's: one that does needs a document, the worker fails and the page compiles in its place.
-    for (const chunk of [compiler, describes, lintChunk, siteKeeps])
+    for (const chunk of [compiler, describes, lintChunk, siteKeeps, opening])
       for (const file of viewPath)
         expect(reach([chunk]), `${chunk} (the worker runs it) imports the view path's ${file}`).not.toContain(file);
     // Its code, not only its door: a string only a lint rule (and the catalogue and suggest, which
@@ -2351,6 +2355,7 @@ test.describe("startup chunks", () => {
     const consumers: Record<string, string[]> = {
       describe: describeReach,
       keep: [keepMeasures],
+      opening: [opening],
       card: cardReach,
       fix: reach([fixText]),
       press: pressReach,

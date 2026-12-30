@@ -1,10 +1,20 @@
+import { fileURLToPath } from "node:url";
+import { chunkWalkOf } from "../scripts/chunk-walk.mjs";
 import { expect, type Page, test } from "@playwright/test";
 import { expectReadableAtBothWidths } from "../../e2e/control-contrast.js";
 import { SAMPLES } from "../src/samples.js";
 import {
+  AUTOSAVE_KEY,
   BROKEN_PLAN,
+  DEFAULT_PLAN,
+  SAVE_DATA,
+  emulateConnection,
+  enterEdit,
+  openShare,
   SIMPLE_PLAN,
   embedHash,
+  gotoEdit,
+  setEditorSource,
   expectPlanNamed,
   openGallery,
   openMore,
@@ -12,7 +22,427 @@ import {
   shareHash,
   waitForPlan,
   watchForProblems,
+  watchStatus,
+  undone,
 } from "./fixtures.js";
+
+const OPENINGS = /\/assets\/opening-core-[\w-]+\.js(?:\?.*)?$/;
+const ROOM = `room id=a at (0,0) size 4000x3600 label "Kitchen"
+  walls from rooms exterior 200 partition 100
+  window on a.top at 600 from face end to jamb width 1200`;
+const TAPE = `plan "Tape" { ${ROOM} }`;
+const windowShape = (page: Page) => page.locator('.pz-stage [data-arch-kind="window"][data-arch-primary]');
+
+// Act before the render or the autosave that setEditorSource normally waits for.
+async function typeSource(page: Page, text = TAPE) {
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText(text);
+}
+
+const KEEP_CHUNK = /\/assets\/keep-measures-[\w-]+\.js/;
+const holdKeepChunk = (page: Page) => holdChunk(page, KEEP_CHUNK);
+const holdOpenings = (page: Page) => holdChunk(page, OPENINGS);
+
+async function holdChunk(page: Page, chunk: RegExp) {
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(chunk, async (route) => {
+    await wait;
+    await route.continue();
+  });
+  return release;
+}
+
+test.describe("opening measurements", () => {
+  test("Share loads the measured first-use path and the default plan edits without the reader", async ({ page }) => {
+    test.skip(!!process.env.E2E_BASE_URL, "reads the local build");
+    await emulateConnection(page, SAVE_DATA);
+    const release = await holdOpenings(page);
+    const requests: string[] = [];
+    page.on("request", (r) => {
+      if (OPENINGS.test(r.url())) requests.push(r.url());
+    });
+    // Snapshot the modules the page has loaded when it sends its first plan,
+    // before facts and editor modules can obscure the first-use boundary.
+    await page.addInitScript(() => {
+      const post = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (this: Worker, ...args: Parameters<Worker["postMessage"]>) {
+        if (typeof args[0]?.source === "string") performance.mark("plan-sent");
+        return post.apply(this, args);
+      } as Worker["postMessage"];
+    });
+    try {
+      await page.goto("/");
+      await expect(page.locator(".pz-stage svg")).toBeVisible();
+      await openShare(page);
+      await waitForPlan(page);
+      await expect(page.locator("#copyLink")).toBeEnabled();
+      const loaded = await page.evaluate(() => {
+        const sent = performance.getEntriesByName("plan-sent")[0]!.startTime;
+        return performance
+          .getEntriesByType("resource")
+          .filter((r) => r.startTime + r.duration <= sent)
+          .map((r) => new URL(r.name).pathname.slice(1))
+          .filter((path) => /^assets\/.*\.js$/.test(path));
+      });
+      const walk = chunkWalkOf(fileURLToPath(new URL("../dist/", import.meta.url)));
+      const { firstUsePath } = walk.indexPaths();
+      // The static budget omits the three independent dynamic entries:
+      // the compiler worker itself, the gallery samples and the Knobs tip.
+      // Compare both directions so an extra blocking download fails the test.
+      const extras = [...new Set(loaded)].filter((f) => !firstUsePath.includes(f));
+      expect(extras.map((f) => f.replace(/-[\w-]{8}\.js$/, "")).sort()).toEqual([
+        "assets/compile-worker",
+        "assets/knobs-tip",
+        "assets/samples",
+      ]);
+      expect([...new Set(loaded)].sort()).toEqual([...firstUsePath, ...extras].sort());
+      await page.keyboard.press("Escape");
+      await enterEdit(page);
+      const edited = DEFAULT_PLAN.source.replace('label "Bedroom"', 'label "Quiet bedroom"');
+      await setEditorSource(page, edited);
+      await expect(page.locator(".pz-stage svg")).toContainText("Quiet bedroom");
+      expect(requests).toEqual([]);
+    } finally {
+      release();
+    }
+  });
+
+  for (const [mode, connection] of [
+    ["Save-Data", SAVE_DATA],
+    ["2g", { saveData: false, effectiveType: "2g" }],
+  ] as const) {
+    test(mode + " skips the warm-up but still fetches a required measurement", async ({ page }) => {
+      await emulateConnection(page, connection);
+      const requests: string[] = [];
+      page.on("request", (r) => {
+        if (OPENINGS.test(r.url())) requests.push(r.url());
+      });
+      await gotoEdit(page);
+      await page.waitForTimeout(1500);
+      expect(requests).toEqual([]);
+      await setEditorSource(page, TAPE);
+      await expect(windowShape(page)).toHaveAttribute("points", /^2100,/);
+      expect(requests.length).toBeGreaterThan(0);
+    });
+  }
+
+  for (const embed of [false, true]) {
+    test("a label can say jamb without the reader on the " + (embed ? "embed" : "editor"), async ({ page }) => {
+      const errors: string[] = [];
+      page.on("pageerror", (err) => errors.push(err.message));
+      await page.route(OPENINGS, (route) => route.abort());
+      const failed = page.waitForEvent("requestfailed", (r) => OPENINGS.test(r.url()));
+      const hash = await shareHash(SIMPLE_PLAN.replace('"Main"', '"West jamb"'));
+      if (embed) await page.goto("/embed.html" + hash);
+      else await gotoEdit(page, hash);
+      await failed;
+      await expect(page.locator(".pz-stage svg")).toContainText("West jamb");
+      if (embed) await expect(page.locator("#embedErr")).toBeHidden();
+      else {
+        await expect(page.locator("html")).toHaveAttribute("data-compiler", "worker");
+        await expect(page.locator("#intentSrc")).toHaveValue(/around 24 m² total/);
+        await page.locator("#tab-facts").click();
+        await expect(page.locator("#takeoffOutput")).toContainText("Windows");
+        await openMore(page);
+        await page.locator("#finishSrc").click();
+        await expect(page.locator(".cm-content")).toContainText("paper ");
+      }
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test("the missing shared chunk only holds up an actual measurement", async ({ page }) => {
+    await page.route(KEEP_CHUNK, (route) => route.abort());
+    await page.goto("/embed.html" + (await embedHash(SIMPLE_PLAN.replace('"Main"', '"West jamb"'), "editable=1")));
+    await expect(page.locator(".pz-stage svg")).toContainText("West jamb");
+    await page.locator("#embedSrc").fill(TAPE);
+    await expect(page.locator("#embedErr")).toContainText("Part of this drawing hasn't loaded yet.");
+    await expect(page.locator("#embedErr")).toContainText("Showing the previous plan.");
+    await expect(page.locator(".pz-stage svg")).toContainText("West jamb");
+  });
+
+  test("an edit waiting for a real measurement survives reload in the draft and link", async ({ page }) => {
+    await page.route(OPENINGS, (route) => route.abort());
+    await gotoEdit(page, await shareHash(SIMPLE_PLAN));
+    const old = page.url();
+    await setEditorSource(page, TAPE);
+    await expect(page.locator("#statusText")).toContainText("Opening measurements did not load");
+    await expect.poll(() => page.url()).not.toBe(old);
+    expect(new URL(page.url()).hash).toMatch(/^#z=.+&edit/);
+    expect(await page.evaluate((key) => localStorage.getItem(key), AUTOSAVE_KEY)).toBe(TAPE);
+    await page.unroute(OPENINGS);
+    await page.reload();
+    await waitForPlan(page);
+    await expect(page.locator(".cm-content")).toContainText("from face end to jamb");
+    await expect(windowShape(page)).toHaveAttribute("points", /^2100,/);
+  });
+
+  test("Format works while a library and opening measurements are unavailable", async ({ page }) => {
+    const release = await holdChunk(page, /\/assets\/bundled-libs-[\w-]+\.js/);
+    const releaseOpenings = await holdOpenings(page);
+    try {
+      await gotoEdit(page, await shareHash(SIMPLE_PLAN));
+      await typeSource(page, 'plan "Test"{import "lib/missing.arch": wing\n' + ROOM + "}");
+      const status = await watchStatus(page);
+      await openMore(page);
+      await page.locator("#formatSrc").click();
+      await status.expectFlash(await undone(page, "Formatted"));
+      await expect(page.locator(".cm-content")).toContainText("to jamb");
+    } finally {
+      release();
+      releaseOpenings();
+    }
+  });
+
+  test("an unavailable library still lets Finish report unresolved imports", async ({ page }) => {
+    await page.route(/\/assets\/bundled-libs-[\w-]+\.js/, (route) => route.abort());
+    await gotoEdit(page, await shareHash(SIMPLE_PLAN));
+    await typeSource(page, 'plan "Test" { import "lib/tape.arch": wing place wing() as east at (0,0) }');
+    await expect(page.locator("#errors .diag-msg").first()).toContainText(
+      'Cannot resolve imported module "lib/tape.arch"',
+    );
+    await expect(page.locator("#errors")).toContainText("E_IMPORT_NOT_FOUND");
+    const status = await watchStatus(page);
+    await openMore(page);
+    await page.locator("#finishSrc").click();
+    await status.expectFlash("Finish added nothing: 1 unresolved (see Checks)");
+    await expect(page.getByRole("region", { name: "Finish results" })).toContainText("the plan does not compile");
+  });
+
+  for (const [name, placement, message] of [
+    ["inch mark", '6" from end to jamb', "Imperial length in an unsupported form"],
+    ["nonbreaking space", "600 from end to\u00a0jamb", 'Unexpected character "\u00a0"'],
+    ["ideographic space", "600 from end to\u3000jamb", 'Unexpected character "\u3000"'],
+    ["semicolon", "600 from end;to jamb", 'Unexpected character ";"'],
+  ]) {
+    for (const embed of [false, true]) {
+      test(`cold ${name} on the ${embed ? "embed" : "editor"} preserves the compiler diagnostic`, async ({ page }) => {
+        const errors: string[] = [];
+        page.on("pageerror", (err) => errors.push(err.message));
+        const bad = TAPE.replace("600 from face end to jamb", placement);
+        const loaded = page.waitForResponse(OPENINGS);
+        await page.goto(`/${embed ? "embed.html" : ""}${await shareHash(bad)}${embed ? "" : "&edit"}`);
+        expect((await loaded).ok()).toBe(true);
+        const detail = page.locator(embed ? "#embedErr" : "#errors .diag-error .diag-msg").first();
+        await expect(detail).toContainText(message);
+        if (!embed) await expect(page.locator("html")).toHaveAttribute("data-compiler", "worker");
+        expect(errors).toEqual([]);
+      });
+    }
+  }
+
+  test("a cold editor and a reload use the measured plan's own brief", async ({ page }) => {
+    await gotoEdit(page, await shareHash(TAPE));
+    for (const reload of [false, true]) {
+      if (reload) {
+        await page.reload();
+        await waitForPlan(page);
+      }
+      await expect(page.locator("#intentSrc")).toHaveValue(/"rooms": 1,/);
+      await expect(page.locator("#intentSrc")).toHaveValue(/around 14 m² total/);
+      await page.locator("#tab-checks").click();
+      await expect(page.locator("#intentOutput")).toContainText("Plan satisfies the brief");
+    }
+  });
+
+  test("an untouched brief follows a restored snapshot while the reader is arriving", async ({ page }) => {
+    await page.addInitScript((src) => {
+      localStorage.setItem("archlang.pg.snapshots", JSON.stringify([{ name: "Tape", src, ts: Date.now() }]));
+    }, TAPE);
+    const release = await holdOpenings(page);
+    await gotoEdit(page, await shareHash(SIMPLE_PLAN));
+    await page.locator("#tab-checks").click();
+    await expect(page.locator("#intentSrc")).toHaveValue(/around 24 m² total/);
+    await openMore(page);
+    await page.locator("#saved").click();
+    await page.locator(".snap-pop .snap-restore").click();
+    await expect(page.locator(".cm-content")).toContainText("to jamb");
+    await expect(page.locator("#intentOutput")).not.toContainText("Plan satisfies the brief");
+    release();
+    await page.locator("#tab-preview").click();
+    await waitForPlan(page);
+    await expect(windowShape(page)).toHaveAttribute("points", /^2100,/);
+    await expect(page.locator(".pz-stage svg")).toBeInViewport({ ratio: 0.99 });
+    await expect(page.locator("#intentSrc")).toHaveValue(/around 14 m² total/);
+    await expect(page.locator("#intentOutput")).toContainText("Plan satisfies the brief");
+  });
+
+  test("Finish waits for an edit while the opening reader is in flight", async ({ page }) => {
+    const release = await holdOpenings(page);
+    await gotoEdit(page, await shareHash(SIMPLE_PLAN));
+    await typeSource(page);
+    await page.evaluate(() => document.getElementById("finishSrc")!.click());
+    release();
+    await expect(page.locator(".cm-content")).toContainText("paper ");
+    await expect(page.locator(".cm-content")).toContainText("to jamb");
+    await expect(windowShape(page)).toHaveAttribute("points", /^2100,/);
+  });
+
+  test("Finish after a failed fetch says what is missing and preserves the document", async ({ page }) => {
+    await page.route(OPENINGS, (route) => route.abort());
+    await gotoEdit(page, await shareHash(SIMPLE_PLAN));
+    await typeSource(page);
+    await expect(page.locator("#statusText")).toContainText("Opening measurements did not load");
+    const status = await watchStatus(page);
+    await openMore(page);
+    await page.locator("#finishSrc").click();
+    await status.expectFlash("Opening measurements did not load. Reload the page to try again.");
+    expect(await page.locator(".cm-content .cm-line").allTextContents()).toEqual(TAPE.split("\n"));
+  });
+
+  test("the reader arriving after the wait redraws the current plan", async ({ page }) => {
+    const release = await holdOpenings(page);
+    await page.goto(`/${await shareHash(TAPE)}`);
+    await expect(page.locator("#statusText")).toContainText("Opening measurements did not load", { timeout: 12000 });
+    release();
+    await expect(windowShape(page)).toHaveCount(1);
+    await expect(page.locator(".pz-stage svg")).toContainText("Kitchen");
+    await expect(windowShape(page)).toHaveAttribute("points", /^2100,/);
+    await expect(page.locator("html")).toHaveAttribute("data-compiler", "worker");
+    await expect(page.locator("#statusText")).not.toContainText("Opening measurements did not load");
+  });
+
+  test("an imported indoor room draws without the shared keep chunk", async ({ page }) => {
+    const lib = {
+      "lib/tape.arch": 'plan "Library" { component wing() { room at (0,0) size 4000x3600 label "Drawing" } }',
+    };
+    await page.route(/\/assets\/bundled-libs-[\w-]+\.js/, (route) =>
+      route.fulfill({ contentType: "text/javascript", body: `export const BUNDLED_LIBS = ${JSON.stringify(lib)};` }),
+    );
+    const release = await holdKeepChunk(page);
+    const requested = page.waitForRequest(KEEP_CHUNK);
+    const openings: string[] = [];
+    page.on("request", (r) => {
+      if (OPENINGS.test(r.url())) openings.push(r.url());
+    });
+    const source = 'plan "Tape" { import "lib/tape.arch": wing place wing() as east at (0,0) }';
+    await page.goto(`/embed.html${await embedHash(source)}`);
+    await requested;
+    try {
+      await expect(page.locator(".pz-stage svg")).toContainText("Drawing", { timeout: 10_000 });
+      await expect(page.locator("#embedErr")).toBeHidden();
+      expect(openings).toEqual([]);
+    } finally {
+      release();
+    }
+  });
+
+  test("a shared drawing waits for the calculation in the worker itself", async ({ page }) => {
+    const measured = TAPE.replace("window on", "window id=w on")
+      .replace("to jamb", "to # gap\n jamb")
+      .replace("1200 }", "1200\n keep offset w from a.left 2700 hard }");
+    await page.goto(`/${await shareHash(measured)}`);
+    await waitForPlan(page);
+    await expect(windowShape(page)).toHaveAttribute("points", /^2100,\S+ 3300,/);
+    await expect(page.locator("html")).toHaveAttribute("data-compiler", "worker");
+    const worker = page.workers().find((w) => /\/assets\/compile-worker-/.test(w.url()));
+    expect(worker).toBeDefined();
+    const urls = await worker!.evaluate(() => performance.getEntriesByType("resource").map((e) => e.name));
+    expect(urls.some((url) => OPENINGS.test(url))).toBe(true);
+  });
+
+  test("the built-in drawing warms the reader at idle without waiting for it", async ({ page }) => {
+    const release = await holdOpenings(page);
+    const warming = page.waitForRequest(OPENINGS);
+    await page.goto("/");
+    await warming;
+    await waitForPlan(page);
+    await expect(page.locator(".pz-stage svg")).toBeVisible();
+    release();
+  });
+
+  test("background loading follows the first drawing and typing to jamb waits for it", async ({ page }) => {
+    const release = await holdOpenings(page);
+    const requests: string[] = [];
+    page.on("request", (r) => {
+      if (OPENINGS.test(r.url())) requests.push(r.url());
+    });
+    const source = TAPE.replace("600 from face end to jamb width", "1000 from end\n  width");
+    await gotoEdit(page, await shareHash(source));
+    await expect(windowShape(page)).toHaveAttribute("points", /^2400,/);
+    await expect.poll(() => requests.length).toBeGreaterThan(0);
+    await page.locator(".cm-content").click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("End");
+    await page.keyboard.type(" to jamb");
+    await expect(page.locator(".cm-content")).toContainText("end to jamb");
+    release();
+    await expect(windowShape(page)).toHaveAttribute("points", /^1800,\S+ 3000,/);
+    expect(requests.length).toBeGreaterThan(0);
+    await expect(page.locator("html")).toHaveAttribute("data-compiler", "worker");
+    await setEditorSource(page, TAPE);
+    await expect(windowShape(page)).toHaveAttribute("points", /^2100,/);
+  });
+
+  for (const embed of [false, true]) {
+    test(`an imported storey alone needs the calculation on the ${embed ? "embed" : "main"} page`, async ({ page }) => {
+      const files = { "lib/tape.arch": `plan "Library" { component wing() { ${ROOM} } }` };
+      await page.route(/\/assets\/bundled-libs-[\w-]+\.js/, (route) =>
+        route.fulfill({
+          contentType: "text/javascript",
+          body: `export const BUNDLED_LIBS = ${JSON.stringify(files)};`,
+        }),
+      );
+      const source = `plan "Tape" { import "lib/tape.arch": wing
+        level 2 { place wing() as east at (0,0) } }`;
+      const loaded = page.waitForResponse(OPENINGS);
+      await page.goto(`/${embed ? "embed.html" : ""}${await shareHash(source)}`);
+      await waitForPlan(page);
+      expect((await loaded).ok()).toBe(true);
+      await expect(page.locator(".pz-stage svg")).toContainText("Kitchen");
+      await expect(page.locator('.pz-stage polygon[points^="2100,111.76 3300,"]')).toHaveCount(1);
+      if (!embed) await expect(page.locator("html")).toHaveAttribute("data-compiler", "worker");
+    });
+  }
+
+  test("a missing calculation retries the job without retiring the worker", async ({ page }) => {
+    // The page obtains the module URL before it can send the worker its request.
+    let requests = 0;
+    await page.route(OPENINGS, (route) => (++requests === 2 ? route.abort() : route.continue()));
+    await page.goto(`/${await shareHash(TAPE)}`);
+    await waitForPlan(page);
+    await expect(windowShape(page)).toHaveAttribute("points", /^2100,\S+ 3300,/);
+    await expect(page.locator("html")).toHaveAttribute("data-compiler", "worker");
+    expect(requests).toBeGreaterThan(1);
+    const worker = page.workers().find((w) => /\/assets\/compile-worker-/.test(w.url()));
+    expect(worker).toBeDefined();
+    await page.locator("#sourceToggle").click();
+    await setEditorSource(page, TAPE.replace("600 from", "700 from"));
+    await expect(windowShape(page)).toHaveAttribute("points", /^2000,/);
+    expect(page.workers()).toContain(worker);
+    expect(requests).toBeGreaterThan(2);
+  });
+
+  test("an edit needing an unavailable calculation keeps the last drawing visibly stale", async ({ page }) => {
+    await page.route(OPENINGS, (route) => route.abort());
+    await gotoEdit(page, await shareHash(SIMPLE_PLAN));
+    await typeSource(page);
+    await expect(page.locator("#statusText")).toContainText("Opening measurements did not load");
+    await expect(page.locator("html")).toHaveAttribute("data-stale", "");
+    await expect(page.locator(".pz-stage svg")).toContainText("Main");
+    await setEditorSource(page, TAPE.replace("600 from face end to jamb", "1200 from end"));
+    await expect(page.locator("html")).not.toHaveAttribute("data-stale");
+    await expect(windowShape(page)).toHaveAttribute("points", /^2200,/);
+  });
+
+  test("an interrupted embed shows a load notice and no source error card", async ({ page }) => {
+    await page.route(OPENINGS, (route) => route.abort());
+    await page.goto(`/embed.html${await embedHash(TAPE)}`);
+    await expect(page.locator("#embedErr")).toHaveText(
+      "Opening measurements did not load. Reload the page to try again.",
+    );
+    await expect(page.locator(".pz-stage svg")).toHaveCount(0);
+    await page.unroute(OPENINGS);
+    await page.reload();
+    await expect(page.locator(".pz-stage svg")).toContainText("Kitchen");
+    await expect(page.locator("#embedErr")).toBeHidden();
+  });
+});
 
 /**
  * The chrome-less embed page — the thing third-party blogs `<iframe>` in.
@@ -41,14 +471,13 @@ test.describe("embed page", () => {
     page.on("request", (r) => {
       if (reader.test(r.url())) requests.push(r.url());
     });
-    const src = `plan "Tape" {
-      room id=a at (0,0) size 4000x3600 label "Kitchen"
-      walls from rooms exterior 200 partition 100
-      window on a.top at 600 from face end to jamb width 1200
-    }`;
+    const loaded = page.waitForResponse(OPENINGS);
+    const src = TAPE;
     await page.goto(`/embed.html${await embedHash(src)}`);
     await waitForPlan(page);
+    expect((await loaded).ok()).toBe(true);
     await expect(page.locator(".pz-stage svg")).toContainText("Kitchen");
+    await expect(page.locator('.pz-stage polygon[points^="2100,111.76 3300,"]')).toHaveCount(1);
     await expect(page.locator("#embedErr")).toBeHidden();
     expect(requests).toEqual([]);
   });
@@ -284,20 +713,6 @@ test.describe("embed page", () => {
   const GOOD_KEEP = "keep fixed main.left at 0";
   const BAD_KEEP = "keep fixed nobody.left at 0";
   const NOT_CHECKED = "This plan's keeps were not checked.";
-  const KEEP_CHUNK = /\/assets\/keep-measures-[\w-]+\.js/;
-  /** Holds the chunk until the returned function is called. */
-  const holdKeepChunk = async (page: Page): Promise<() => void> => {
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await page.route(KEEP_CHUNK, async (route) => {
-      await held;
-      await route.continue();
-    });
-    return release;
-  };
-
   const DRAWING_NOTICE = "Part of this drawing hasn't loaded yet. Reload the page to try again.";
 
   test("an interrupted outdoor drawing loads in full after a reload", async ({ page }) => {

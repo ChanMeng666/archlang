@@ -11,7 +11,8 @@
 import type { RRoof, RRoofDormer } from "@chanmeng666/archlang";
 import { um, umPoint } from "../units.js";
 import type { Dormered } from "./roof-valleys.js";
-import type { Assumption, Level, Polygon, Pt, Roof } from "./types.js";
+import { type Box, boxOf, meet } from "./terrain.js";
+import type { Assumption, Level, Polygon, Roof } from "./types.js";
 
 /** Up to so many corner reads the dormers of a building may add. About twenty-five on one eave of a house of twenty walls. */
 export const MAX_DORMER_WORK = 200_000_000;
@@ -25,19 +26,6 @@ const TRIM_READS = 11;
 export const CASING_REACH_UM = 110_000;
 
 const cornersOf = (p: Polygon): number => (p.holes ?? []).reduce((n, h) => n + h.length, p.outer.length);
-
-type Box = [number, number, number, number];
-function boxOf(ring: readonly Pt[]): Box {
-  const b: Box = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const [x, y] of ring) {
-    b[0] = Math.min(b[0], x);
-    b[1] = Math.min(b[1], y);
-    b[2] = Math.max(b[2], x);
-    b[3] = Math.max(b[3], y);
-  }
-  return b;
-}
-const meets = (a: Box, b: Box): boolean => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
 
 /**
  * The corner reads that `roof` with its dormers costs on `storeys`, which stand under it (its own first, then those it
@@ -69,8 +57,8 @@ export function dormerWork(
     if (!follows) return;
     const [x0, y0, x1, y1] = boxOf(p.outer);
     const own: Box = [x0 - past, y0 - past, x1 + past, y1 + past];
-    if (!meets(own, whole)) return;
-    const d = boxes.reduce((n, b) => n + (meets(own, b) ? 1 : 0), 0);
+    if (!meet(own, whole)) return;
+    const d = boxes.reduce((n, b) => n + (meet(own, b) ? 1 : 0), 0);
     const cells = (v + 2 * LINES * (d + 1)) * 3 * (d + 2);
     work += times * cells * (c + LINES * (d + 1));
   };

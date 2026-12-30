@@ -4,7 +4,7 @@ import { compileDrawing } from "../src/compile-path.js";
 import { compileWithWalks, playgroundCaptions } from "../src/describe-path.js";
 import { captionsIn as plainCaptions } from "../src/describe/caption.js";
 import { compile, describe, diagnosticOverprint, diagnosticToJson, lint } from "../src/index.js";
-import { KEEP_MEASURES } from "../src/keep-measure.js";
+import { KEEP_MEASURES, SHEET_RENDERERS } from "../src/keep-measures-path.js";
 import { descOf } from "./helpers/spoken-caption.js";
 
 const dense = `plan "Checks" {
@@ -21,7 +21,8 @@ const dense = `plan "Checks" {
 }`;
 const accessible = { accessible: true, annotate: true };
 const words = playgroundCaptions();
-const preview = (source: string) => compileDrawing(source, accessible, undefined, words, KEEP_MEASURES);
+const preview = (source: string) =>
+  compileDrawing(source, accessible, undefined, words, KEEP_MEASURES, SHEET_RENDERERS);
 const overlap = "W_ANNOTATION_OVERLAP";
 const blocked = ["W_SWING_OBSTRUCTED", "W_DOORWAY_BLOCKED", "W_PATH_TOO_NARROW"];
 const collisions = [overlap, overlap, overlap, overlap];
@@ -126,9 +127,11 @@ suite("a section mark across two dimensions and a desk in a doorway", () => {
     expect(summary.caption).toContain("room_key (10.64 m² net)");
     expect(summary.access.entrances).toEqual(["door_key"]);
     expect(summary.caption).toContain("entrance via door_key.");
-    const plain = () => compileDrawing(dense, accessible, undefined, plainCaptions(), KEEP_MEASURES);
+    const plain = () => compileDrawing(dense, accessible, undefined, plainCaptions(), KEEP_MEASURES, SHEET_RENDERERS);
     expect(descOf(plain().svg)).toBe(summary.caption);
-    expect(descOf(compileDrawing(dense, accessible, undefined, undefined, KEEP_MEASURES).svg)).toBe("");
+    expect(descOf(compileDrawing(dense, accessible, undefined, undefined, KEEP_MEASURES, SHEET_RENDERERS).svg)).toBe(
+      "",
+    );
     for (const c of [preview(dense), compileWithWalks(dense, { ...accessible, overlays: ["circulation"] })]) {
       expect(c.errors).toEqual([]);
       expect(descOf(c.svg)).toBe(
@@ -137,14 +140,16 @@ suite("a section mark across two dimensions and a desk in a doorway", () => {
       expect(dimensions(c.svg)).toEqual(lengths.map((n) => [`Dimension ${n} millimetres`, n]));
     }
     expect(descOf(plain().svg)).toBe(summary.caption);
-    const off = compileDrawing(dense, { annotate: true }, undefined, words, KEEP_MEASURES);
+    const off = compileDrawing(dense, { annotate: true }, undefined, words, KEEP_MEASURES, SHEET_RENDERERS);
     expect(off.svg).not.toMatch(/<desc|aria-label=/);
     expect(off.scene!.nodes.filter((n) => n.spoken).map((n) => n.spoken)).toEqual(
       lengths.map((n) => `Dimension ${n} millimetres`),
     );
-    const pending = compileDrawing(dense, { annotate: true }, undefined, undefined, KEEP_MEASURES);
+    const pending = compileDrawing(dense, { annotate: true }, undefined, undefined, KEEP_MEASURES, SHEET_RENDERERS);
     expect(pending.scene!.nodes.some((n) => n.spoken !== undefined)).toBe(false);
     expect(pending.svg).toBe(off.svg);
-    expect(dimensions(compileDrawing(dense, { accessible: true }, undefined, words, KEEP_MEASURES).svg)).toEqual([]);
+    expect(
+      dimensions(compileDrawing(dense, { accessible: true }, undefined, words, KEEP_MEASURES, SHEET_RENDERERS).svg),
+    ).toEqual([]);
   });
 });
