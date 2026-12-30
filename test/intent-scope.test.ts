@@ -301,19 +301,24 @@ describe("brief verdicts in the API, CLI and MCP", () => {
     expect(validateIntent(BED, { ...brief, rooms: 1 }).ok).toBe(true);
     expect(validateIntent(HALL, { rooms: 2, roomsInclude: [{ concept: "bedroom" }] }).ok).toBe(true);
 
-    // A matching room upstairs still exists when another entry claims it by id.
-    const upstairs = `plan "P" {
-    level 0 { room id=b at (0,0) size 3000x4000 label "" }
-    level 1 { room id=h at (0,0) size 3000x4000 label "过厅" uses hall }
-  }`;
-    const named = { concept: "h" };
-    for (const roomsInclude of [
-      [named, ban],
-      [ban, named],
-    ]) {
-      const checked = validateIntent(upstairs, { rooms: 2, roomsInclude });
-      expect(checked.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-      expect(checked.violations).toMatchObject([{ code: "E_INTENT_ROOM_MISSING", predicate: { concept: "hall" } }]);
+    // A room credited to a required concept cannot also count against an overlapping one.
+    for (const [label, required, excluded] of [
+      ["Bathroom", "bathroom", "wc"],
+      ["Hall", "hall", "corridor"],
+    ] as const) {
+      const source = `plan "P" { room at (0,0) size 3000x4000 label "${label}" }`;
+      const include = { concept: required };
+      const exclude = { concept: excluded, count: { max: 0 } };
+      for (const roomsInclude of [
+        [include, exclude],
+        [exclude, include],
+      ]) {
+        for (const count of [{}, { rooms: 1 }]) {
+          const checked = validateIntent(source, { ...count, roomsInclude });
+          expect(checked).toMatchObject({ ok: true, violations: [] });
+          expect(checked.satisfied).toBe("rooms" in count ? 3 : 2);
+        }
+      }
     }
   });
 

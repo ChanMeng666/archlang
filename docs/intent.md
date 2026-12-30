@@ -289,9 +289,9 @@ rooms.
 
 A room that some entry names is always credited to one of the entries that name it, so an extra
 bedroom counts against a bedroom entry's `max`. The one exception is a hall that the room count
-excuses as a surplus (policy B, next paragraph). It can be left out for a positive maximum.
-A `count` of `{ "max": 0 }` forbids every matching room, including a spare hall or a room
-credited to another entry.
+excuses as a surplus (policy B, next paragraph). A hall that matches an entry with
+`count: { "max": 0 }` cannot be left out as surplus. It can still be credited to a different
+entry, just as a bathroom credited to `bathroom` does not count a second time against `wc`.
 
 The search reads rooms and entries in an order of its own, so the order of `roomsInclude` and of
 the rooms in the source does not choose the result. It is bounded: if a brief passes, the credited
