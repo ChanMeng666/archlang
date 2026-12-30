@@ -378,7 +378,8 @@ const listedOutdoor = (e: { kind: string }): e is ROutdoor =>
   e.kind === "outdoor" && ((e as ROutdoor)._idAuthored === true || (e as ROutdoor).label !== undefined);
 
 /** A sum of rounded rows, rounded again: the figure a reader can add up from the drawn cells. */
-const rowSum = (rows: readonly OutdoorScheduleRow[]): number => roundHundredths(rows.reduce((s, r) => s + r.area_m2, 0));
+const rowSum = (rows: readonly OutdoorScheduleRow[]): number =>
+  roundHundredths(rows.reduce((s, r) => s + r.area_m2, 0));
 
 /**
  * The work {@link outdoorSchedule} does on a storey, as a step count: a pass over the elements, the
