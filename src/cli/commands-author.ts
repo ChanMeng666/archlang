@@ -29,10 +29,11 @@ import type { Diagnostic, FinishStage, FixSuggestion } from "../index.js";
 // surface, so the CLI reaches for it directly (as it does resolvePlan).
 import { suggestResolved } from "../suggest.js";
 import { parse } from "../parser.js";
+import { link } from "../import.js";
+import { BUILTIN_REGISTRY } from "../registry.js";
 // `fmt` needs to know when the formatter refused a source (AF6); `format()` on the public
 // surface returns the text alone, so the CLI reaches for the checked form directly.
 import { formatChecked } from "../format.js";
-import { sourceReprint } from "../diagnostics.js";
 import { repairErrors } from "../repair-check.js";
 // The W7 `while`→`for` fix is proved OUTSIDE `compile()` (see `src/while-fix.ts`'s
 // header): only `arch fix` and the MCP `fix` tool call it.
@@ -196,37 +197,48 @@ function destinationCycle(
 export function cmdRepair(args: Args, io: CliIo): number {
   return withGuardedSource(io, args, "repair", (read, input) => {
     const { source } = read;
-    const r = repair(source);
-    if (args.json) {
-      emitJson(io, {
-        ok: true,
-        changed: r.changed,
-        changes: r.changes,
-        unresolved: r.unresolved,
-        source: r.source,
-        source_hash: read.hash,
-        output_hash: sha256Hex(r.source),
-      });
-      return EXIT.OK;
-    }
-    const target = args.o;
-    // Even an unchanged repair is copied to -o. JSON above only reports the result.
-    const fileOutput = target && target !== "-";
-    if (fileOutput && r.changed) {
-      const text = sourceReprint(source, r.source);
-      if (text === undefined) {
-        if (!args.quiet) io.stderr.write("Repair would turn a literal CR into a line break. Nothing was written.\n");
-        return EXIT.USER;
-      }
-      r.source = text;
-    }
     const inputDir = baseDirOf(io, input);
+    const inputWorld = makeNodeWorld(inputDir);
+    const r = repair(source, inputWorld);
+    const target = args.o;
+    const fileOutput = target && target !== "-";
+    // Repair already spliced the input bytes, including literal CRs and local line endings.
+    const text = r.source;
     const world = writeBackWorld(io, args, input, read, "output");
-    const errors = compile(r.source, { world, noCache: true }).diagnostics.filter((d) => d.severity === "error");
+    // Check the proposed import chain before compiling a relocated file, even
+    // for an unchanged copy. Leave link errors (including a back edge to the
+    // new entry) to the compiler so they retain their source diagnostics.
+    if (world.relocating) {
+      const { plan } = parse(text);
+      if (plan?.imports.length && !hasErrors(link(plan, world, BUILTIN_REGISTRY).diagnostics)) {
+        const stop = world.checkImports();
+        if (stop !== undefined) return stop;
+      }
+    }
+    // A changed preview must pass the same check as an in-place write. An
+    // unchanged JSON report still explains an unparseable input.
+    const errors =
+      args.json && !r.changed
+        ? []
+        : compile(text, { world, noCache: true }).diagnostics.filter((d) => d.severity === "error");
+    if (args.json) {
+      const error = errors[0];
+      const output = error ? source : text;
+      emitJson(io, {
+        ok: !error,
+        changed: !error && r.changed,
+        changes: error ? [] : r.changes,
+        unresolved: error ? [{ id: "plan", reason: `${error.code} — ${error.message}` }] : r.unresolved,
+        source: output,
+        source_hash: read.hash,
+        output_hash: sha256Hex(output),
+      });
+      return error ? EXIT.USER : EXIT.OK;
+    }
     if (errors.length) {
       if (!fileOutput) io.stdout.write(source);
       if (!args.quiet) {
-        const inputErrors = !r.changed && !world.moved ? errors : repairErrors(source, makeNodeWorld(inputDir)).errors;
+        const inputErrors = !r.changed && !world.moved ? errors : repairErrors(source, inputWorld).errors;
         const inputError = inputErrors[0];
         if (inputError) {
           io.stderr.write(`  the input does not compile: ${inputError.code} — ${inputError.message}\n`);
@@ -238,20 +250,21 @@ export function cmdRepair(args: Args, io: CliIo): number {
             cycle ? `  ${cycle}\n` : `  ${step} would produce ${errors[0]!.code} — ${errors[0]!.message}\n`,
           );
         }
-        emitDiagnosticsHuman(io, r.source, errors, args.quiet);
+        emitDiagnosticsHuman(io, text, errors, args.quiet);
         for (const u of r.unresolved) io.stderr.write(`  ⚠ ${u.id}: ${u.reason}\n`);
       }
       return EXIT.USER;
     }
-    const stop = world.checkImports();
-    if (stop !== undefined) return stop;
     if (fileOutput) {
-      const w = writeBack({ io, args, read, target, bytes: r.source });
+      // Check the actual output identity after compilation, also for a rename.
+      const stop = world.checkImports();
+      if (stop !== undefined) return stop;
+      const w = writeBack({ io, args, read, target, bytes: text });
       if ("code" in w) return w.code;
       if (!args.quiet)
         io.stderr.write(`✓ ${input} → ${target} (${r.changes.length} change${r.changes.length === 1 ? "" : "s"})\n`);
     } else {
-      io.stdout.write(r.source);
+      io.stdout.write(text);
     }
     if (!args.quiet) {
       for (const c of r.changes) {

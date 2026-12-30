@@ -2,11 +2,20 @@
  * What a connector or window does for the rooms beside it, for `lint()` and `describe()`.
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
  */
+import { pointAt, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import { distPointToWallSegment, type WallSegment } from "../geometry.js";
+import { charge } from "./ring-charge.js";
 import type { RoomBox } from "./rooms.js";
 import { pointInRoomBox, pointOnRoomEdge } from "./rooms.js";
-import { connectorFaces, openingFloors, openingReach, roomOfFace, type AccessConnector } from "./connectors.js";
+import {
+  connectorFaces,
+  openingFloors,
+  openingReach,
+  roomOfFace,
+  thickHost,
+  type AccessConnector,
+} from "./connectors.js";
 import { around, boundsOfRoom, nearby, roomCandidates } from "./room-index.js";
 
 /** Do the open segments p1–p2 and q1–q2 cross (a proper crossing, not a touch)? */
@@ -23,14 +32,13 @@ function segmentsCross(p1: Point, p2: Point, q1: Point, q2: Point): boolean {
  * PS0.12). Asked only for a window whose point no room's edge touches: one that a room edge
  * touches keeps the first such room, as every window always has.
  *
- * 1. **The faces.** One wall thickness off the arc's concave and convex faces at the window
- *    centre and just inside its jambs ({@link connectorFaces}, PS0.1's probes, which walk the
- *    arc's own normal): a face whose centre probe is on a floor names that room, a boundary
- *    two floors share going to the room covering more of the face's span (ties to
- *    `roomRects` order). One face naming a room is the answer; both naming rooms (an interior
- *    curved wall) gives the first in `roomRects` order, the order `roomsAtPoint` uses.
- *    This is the case of a room whose floor follows the curve (a `room circle`, or a polygon
- *    traced along the arc).
+ * 1. **The faces.** At the window centre and just inside its jambs, follow the arc's
+ *    normal on both sides ({@link connectorFaces}). On a thick host read 1 mm past the
+ *    faces first. Only when both centre probes miss, try one full wall thickness from
+ *    the centreline, the ordinary distance on thinner walls. A floor tracing the arc
+ *    may leave a small gap behind the face. Only a window can use this second reading.
+ *    A shared boundary goes to the room covering more of the span, ties to `roomRects`
+ *    order. If both faces name rooms, take the first room in that order.
  * 2. **The bay.** A room drawn to the arc's CHORD leaves the bay between chord and curve on
  *    no room's floor, so neither probe lands anywhere. Then the probe is carried on along the
  *    concave normal (towards the arc's centre) to where it crosses the chord, and one wall
@@ -42,33 +50,41 @@ function segmentsCross(p1: Point, p2: Point, q1: Point, q2: Point): boolean {
  *    rooms share goes to the room in front of the window's centre.
  *
  * `null` when neither step names a room. A room's bounding box only filters candidates in the
- * face probes; every answer comes from `pointInRoomBox`/`pointOnRoomEdge` on the shape.
+ * face probes. The floor shape decides which room the window serves.
+ * Charge the active ring meter before each pass, including a second face reading.
  */
 export function arcWindowRoom(
   w: { at: Point; width: number; host: WallSegment },
   roomRects: Map<string, RoomBox>,
   tol: number,
   segs: readonly WallSegment[],
-  pay?: (reads: number) => void,
+  pay: (reads: number) => void = charge,
 ): string | null {
   const host = w.host;
   const arc = host.arc;
   if (!arc) return null;
-  const faces = connectorFaces(w, roomRects, pay);
-  if (faces) {
-    const a = roomOfFace(faces[0]) ?? null;
-    const b = roomOfFace(faces[1]) ?? null;
-    if (a !== null || b !== null) {
-      if (a === null || b === null) return (a ?? b)!;
-      return [...roomRects.keys()].find((id) => id === a || id === b) ?? a;
-    }
+  let [minus, plus] = connectorFaces(w, roomRects, pay, tol)!;
+  if (!minus.holders.length && !plus.holders.length && thickHost(w, tol)) {
+    [minus, plus] = connectorFaces(w, roomRects, pay, "beyond")!;
   }
+  // On a shared centre each comparison can look up two spans in the cover list.
+  for (const face of [minus, plus]) {
+    const n = face.holders.length;
+    if (n) pay(n + 2 * (n - 1) * face.cover.length);
+  }
+  const a = roomOfFace(minus);
+  const b = roomOfFace(plus);
+  if (a !== undefined && b !== undefined) {
+    pay(roomRects.size);
+    for (const id of roomRects.keys()) if (id === a || id === b) return id;
+  }
+  if (a !== undefined || b !== undefined) return (a ?? b)!;
   // The bay: along the concave normal from the window centre to the chord a–b.
   const ux0 = arc.center.x - w.at.x;
   const uy0 = arc.center.y - w.at.y;
   const ul = Math.hypot(ux0, uy0);
   if (ul === 0) return null;
-  const u = { x: ux0 / ul, y: uy0 / ul };
+  const u = pointAt(ux0 / ul, uy0 / ul);
   const cx = arc.b.x - arc.a.x;
   const cy = arc.b.y - arc.a.y;
   const den = u.x * cy - u.y * cx;
@@ -76,16 +92,21 @@ export function arcWindowRoom(
   const t = ((arc.a.x - w.at.x) * cy - (arc.a.y - w.at.y) * cx) / den;
   const s = ((arc.a.x - w.at.x) * u.y - (arc.a.y - w.at.y) * u.x) / den;
   if (!(t > 0) || s < 0 || s > 1) return null; // the chord is not ahead of the window
-  const crossing = { x: w.at.x + u.x * t, y: w.at.y + u.y * t };
+  const crossing = translated(w.at, u, t);
   const reach = t + Math.max(host.thickness, 1);
-  const probe = { x: w.at.x + u.x * reach, y: w.at.y + u.y * reach };
+  const probe = translated(w.at, u, reach);
   // No other wall between the window and the probe: crossing it, or standing on the chord.
+  pay(segs.length);
   for (const g of segs) {
     if (g.wallId === host.wallId && g.index === host.index) continue;
     if (distPointToWallSegment(crossing, g) <= g.thickness / 2) return null;
     if (!g.arc && segmentsCross(w.at, probe, g.a, g.b)) return null;
   }
-  for (const [id, box] of roomRects) if (pointInRoomBox(probe, box) && pointOnRoomEdge(crossing, box, tol)) return id;
+  pay(roomRects.size);
+  for (const [id, box] of roomRects) {
+    pay(2 * (box.poly?.length ?? 4));
+    if (pointInRoomBox(probe, box) && pointOnRoomEdge(crossing, box, tol)) return id;
+  }
   return null;
 }
 

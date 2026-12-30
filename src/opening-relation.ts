@@ -188,7 +188,8 @@ const ALONE = new WeakMap<Expr, boolean>();
 /**
  * Does the printed text of an offset give the same number in a document that carries the rooms but
  * no `let`, loop or component parameter (Plan JSON, RM9.563)? A room datum (`a.right`) does, as does
- * arithmetic on literals the 3-decimal printer keeps whole. A call does not: a plan may define the
+ * arithmetic on literals the original 3-decimal printer kept whole. Keep the resolved-value
+ * fallback for finer operands for stable Plan JSON. A call does not stand alone: a plan may define the
  * function. Memoised by node, so a loop of openings walks each expression once, not once a pass.
  */
 function standsAlone(e: Expr): boolean {

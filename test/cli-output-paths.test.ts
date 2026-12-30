@@ -548,6 +548,44 @@ describe("source imports after -o moves the entry file (RM9.739)", () => {
     }
   });
 
+  it("writes the exact CRLF repair preview only with matching relocated imports", async () => {
+    const source = [
+      'plan "客厅" {',
+      '  import "a.arch": box',
+      "  wall exterior thickness 200 { (0,0) (6000,0) }",
+      "  furniture sofa at (800,50) size 1200x700 # retained",
+      "}",
+      "",
+    ].join("\r\n");
+    const expected = source.replace("(800,50)", "(800,100)");
+    const cwd = project(source);
+    const module = 'plan "A" { component box() {} }\n';
+    const dest = join(cwd, target);
+    const copy = join(cwd, "out/a.arch");
+    const original = Buffer.from("keep these bytes\r\n");
+    writeFileSync(join(cwd, "a.arch"), module);
+    writeFileSync(dest, original);
+    writeFileSync(copy, module.replace('"A"', '"B"'));
+
+    const preview = await runArch(["repair", "main.arch", "--json"], { cwd });
+    expect(preview.status).toBe(0);
+    expect(JSON.parse(preview.stdout)).toMatchObject({ ok: true, changed: true, source: expected });
+    expect(readFileSync(dest)).toEqual(original);
+
+    const args = ["repair", "main.arch", "-o", target];
+    const refused = await runArch(args, { cwd });
+    expect(refused.status).toBe(2);
+    expect(refused.stderr).toContain("different content");
+    expect(refused.stderr).toContain(copy);
+    expect(readFileSync(dest)).toEqual(original);
+
+    writeFileSync(copy, module);
+    const written = await runArch(args, { cwd });
+    expect(written.status, written.stderr).toBe(0);
+    expect(readFileSync(dest)).toEqual(Buffer.from(expected));
+    expect(readFileSync(join(cwd, "main.arch"))).toEqual(Buffer.from(source));
+  });
+
   it("checks the import that fix discovers only after correcting impor", async () => {
     const source = entry.replace("import ", "impor ");
     const cwd = project(source);
