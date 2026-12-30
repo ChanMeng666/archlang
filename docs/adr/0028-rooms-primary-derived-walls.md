@@ -76,7 +76,13 @@ derivation. Freeze the ordinary room datums and grid axes as before.
 Resolve explicit point walls against that table, then find the rooms
 requested by interior points. Freeze a second table including their
 datums for openings and later readers. Never feed that table back into
-walls. Each point claims one bounded floor component. If a missing
+the group's own walls. A parent can place a room against a completed
+component room and read an edge measured `from walls` in a room coordinate
+or wall point, but a room coordinate still cannot read an explicitly
+sized component room's edge. Parent walls cannot name a measured component
+room in `between` or `around`.
+
+Each point claims one bounded floor component. If a missing
 divider leaves two points in one component, report an error at the
 second point and refer to the first. A component without a point
 creates no room.

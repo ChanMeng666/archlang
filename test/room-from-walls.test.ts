@@ -340,3 +340,13 @@ for (const [cause, broken, code] of [
     expect(out.diagnostics[0]?.instance).toBe("west");
   });
 }
+
+it("keeps a sized component room available by name but not by edge during parent placement", () => {
+  const sized = wing.replace(one, "room id=a at (0,0) size 6000x4000");
+  const byName = plan(`${sized}\nroom id=b right-of west.a align top size 2000x2000`);
+  const d = describe(byName);
+  expect(d.ok).toBe(true);
+  expect(d.rooms.find((r) => r.id === "b")?.bbox).toEqual({ x: 16000, y: 1000, w: 2000, h: 2000 });
+  const byEdge = byName.replace("right-of west.a align top", "at (west.a.right,1000)");
+  expect(compile(byEdge).diagnostics.map((d) => d.code)).toEqual(["E_DATUM_BEFORE_ROOMS"]);
+});

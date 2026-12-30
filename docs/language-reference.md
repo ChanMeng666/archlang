@@ -1829,7 +1829,10 @@ An enclosed space without a point creates no room.
   A placed component needs its own enclosing walls.
 - Write the walls with points. In the same group, leave out `walls from rooms`,
   `wall … between` and `wall … around`. A wall cannot read the room it
-  helps define (`E_ROOM_WALL_DEPENDENCY`). Once the walls are known, a
+  helps define (`E_ROOM_WALL_DEPENDENCY`). A parent can use a room already
+  measured inside a placed component, for example in `right-of west.a`
+  or at a wall point `(west.a.right,0)`. A parent wall still cannot name
+  that room in `between` or `around`. Once the walls are known, a
   door or window can use the room's measurements. The point can use a
   `let` or a loop variable. Give the room no second shape, size or placement.
 - The outline runs along the middle of the walls. Here each room measures
@@ -2035,11 +2038,14 @@ wall partition thickness 100 { (hall.right, hall.top) (hall.right, hall.bottom) 
 door at (hall.right, hall.cy) width 800
 ```
 
-Datums are read from the rooms once every room is placed ([ADR 0028](adr/0028-rooms-primary-derived-walls.md)), so only statements
-that resolve after the rooms can read them. A `let`, a loop bound or condition, a `place`,
+Room datums normally become available once the group's rooms are placed
+([ADR 0028](adr/0028-rooms-primary-derived-walls.md)). A `let`, a loop bound or condition, a `place`,
 a component argument, a plan setting (`height`, `axes`, the site boundary) and a room's own
 `at`/`size` or relational clause are evaluated earlier, and a datum there reports
-`E_DATUM_BEFORE_ROOMS`; write the datum in the statement that uses it. A function body has no
+`E_DATUM_BEFORE_ROOMS`. One exception lets a parent room use `at (west.a.right,0)`
+when `west.a` was already measured `from walls` in the placed component. If `west.a`
+has an explicit size, its edge is still unavailable there, though `right-of west.a`
+can name the room in either case. A function body has no
 room of its own, so `let f() = hall.top` refuses when called; pass the edge in: `f(hall.top)`.
 A positioning axis reads as a datum too, `axis.3`, and is known earlier: see
 [Standing on an axis](#positioning-axes-定位轴线).
