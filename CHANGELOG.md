@@ -14,9 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for Node with esbuild and use `toPdf`, install `pdfkit` beside the bundle: it is no longer bundled in.
 - A room gets its net area where a curved wall ends a hair short of the point at which it touches
   a straight wall's face. The face was not cut there, so the outline stayed open and `net_area_m2` was left out.
-- Plan comparisons and the 3D inspector no longer count a return segment on a two-point wall
-  with `close`, even on a curve. The inspector rounds door and window widths like the opening
-  schedule. The playground counts lines like the compiler when a file mixes line endings.
+- A two-point wall with `close` now counts once in plan comparisons and the 3D inspector,
+  even on a curve. Adding or removing just `close` on such a wall no longer shows a change
+  in `diff` or breaks a lock in `impact`. The 3D inspector now rounds all millimetre values
+  like the opening schedule, including distances and section cut labels. The playground
+  counts lines like the compiler when a file mixes line endings.
 
 ## [1.84.0] - 2026-12-30
 
