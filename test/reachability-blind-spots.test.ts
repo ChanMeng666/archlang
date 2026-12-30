@@ -137,9 +137,9 @@ describe("PS0.3 — a storey a stair reaches", () => {
   });
 
   it("seeds both ends of a turning stair arrived on from below and from above", () => {
-    // Levels 1 and 3 each have a door from the ground, level 2 none. The block stair `s` lands in
-    // `a` at one end and `b` at the other on level 2, and people step off it there from both
-    // sides; the arriving run names only one end as its landing, but both rooms are arrivals.
+    // Levels 1 and 3 each have a door from the ground. Level 2 has none. People arrive on
+    // stair `s` from both above and below, so each landing starts a walk at the flight's
+    // width in its own room, `a` at one end and `b` at the other.
     const bothSides = `plan "Case bothsides_nodoor" {
   units mm
   grid 10
@@ -186,10 +186,10 @@ describe("PS0.3 — a storey a stair reaches", () => {
   }
 }
 `;
-    // With no door from `b`, it is reached only by the stair: an arrival at depth 1 that seeds no
-    // width (no arriving run's landing is `b`). Lint, sourced from the same arrival rooms, is silent.
+    // The stair is the only way into `b`. Its 1000 mm landing gives `b` a measured width
+    // at depth 1, and lint counts the same room as reachable.
     expect(upperOf(bothSides).access.rooms).toEqual([
-      { id: "b", depthFromEntrance: 1, reachable: true, bottleneckClearWidth: null },
+      { id: "b", depthFromEntrance: 1, reachable: true, bottleneckClearWidth: 1000 },
       { id: "a", depthFromEntrance: 1, reachable: true, bottleneckClearWidth: 1000 },
       { id: "c", depthFromEntrance: 2, reachable: true, bottleneckClearWidth: 840 },
     ]);
