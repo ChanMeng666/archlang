@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 against a 900 mm wall can now trigger `W_FIXTURE_BACK_TO_ROOM` in place of
 `W_FIXTURE_FLOATING`. Preview the rotation with `archlang fix plan.arch --dry-run`.
 
+On a `grid 25.4`, a `gap 12.7` in `right-of` or `strip` used to disappear.
+It now snaps to 25.4 mm, so `walls from rooms` can report `E_ROOMS_NOT_TILING`.
+Write `gap 0` if the rooms should touch.
+
 ### Added
 
 - Write a horizontal or vertical wall by its measured edge with `face left` or
@@ -54,7 +58,8 @@ against a 900 mm wall can now trigger `W_FIXTURE_BACK_TO_ROOM` in place of
   open questions about diagnostics, edits and checks. The install guide links
   to the playground and both MCP servers and explains when sharing sends a plan to a server.
 - Library callers can supply a `World` to `repair(source, world)` to resolve
-  imports. The CLI and playground can now repair local furniture in plans
+  imports. `plans.map(repair)` still works without a `World`.
+  The CLI and playground can now repair local furniture in plans
   with imports while leaving the imported files untouched.
 
 ### Changed
@@ -78,10 +83,7 @@ against a 900 mm wall can now trigger `W_FIXTURE_BACK_TO_ROOM` in place of
   The intent schema clarifies that a maximum of zero makes the default minimum zero.
 - Computed values halfway between grid lines now snap away from zero even
   when arithmetic leaves them just short. With `let IN = 25.4` and `grid 1`,
-  `322.5*IN` snaps to 8192 mm instead of 8191 mm. A half-step gap that used
-  to disappear can separate two rooms and cause `walls from rooms` to report
-  `E_ROOMS_NOT_TILING`. Use `gap 0` for adjoining rooms or a whole number of
-  grid steps for a deliberate gap.
+  `322.5*IN` snaps to 8192 mm instead of 8191 mm.
 - The 3D and web component guides show how to check a minimum window width
   with the core package and adjust the drawing to meet both requirements.
   Common mistakes explains blocked approaches at sliding doors and overlapping
@@ -212,6 +214,7 @@ against a 900 mm wall can now trigger `W_FIXTURE_BACK_TO_ROOM` in place of
   reports `ok: false` and exits 2.
 - `finish`, `fix` and `repair` refuse to write to a different directory with
   `-o` if an import would be missing or have different contents there.
+  `finish` and `fix` report `reason: "import-changed"` in JSON.
   Keep the same relative imports at the destination.
 - `repair` can move furniture out of a door swing without a grid and checks
   for remaining obstructions on the first run. `repair` and `fix` preserve
@@ -280,17 +283,19 @@ against a 900 mm wall can now trigger `W_FIXTURE_BACK_TO_ROOM` in place of
 - Moving a fence or balcony no longer drops a post at a half-spacing.
   Doors crossing a joint between curves or between a curve and a straight
   wall now swing from the cut jambs.
-- DXF keeps circulation paths dashed. The CLI and `toDxf` with `onDiagnostic`
+- DXF keeps circulation paths dashed. `SceneNode.cadLineType` can name the
+  CAD equivalent of a custom dash pattern. The CLI and `toDxf` with `onDiagnostic`
   report `W_DXF_XDATA_TRUNCATED` when room metadata is shortened.
   PDF skips zero-width strokes and reports `W_PDF_SCALE_REDUCED` when it
-  reduces a sheet's scale to keep each side within 14,400 points.
+  reduces a sheet's print scale.
   The scale row uses the sheet's `not_to_scale` wording even in picture mode.
 - Type errors in conditions, coordinates and sizes point to the offending
   number or boolean. Template syntax errors point inside the string,
   including after escapes.
 - Compound room names support references such as `top-left.cx` and
   `right-of.top`. Plan JSON round-trips wall selectors such as
-  `segment containing top-left.top`.
+  `segment containing top-left.top`. The Plan JSON schema now checks
+  `segment_select` with `anyOf` so the original spellings remain valid.
 - Function suggestions check the argument count. Built-ins such as `len`
   skip variable suggestions of the wrong type.
 - Briefs check straight-sided room areas on a 0.000001 mm coordinate grid.
