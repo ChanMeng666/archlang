@@ -6811,8 +6811,11 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   knock-out mask ids; layer and hatch pattern ids take none, so drawings on one page share those. Every storey of
   a multi-storey plan carries the same ids, so two of its separate pages on one HTML page share them.
   With `--combine-levels`, the CLI scopes each storey's ids and references to both the drawing
-  prefix and the level. Give each combined drawing its own prefix too. Also via
-  `archlang compile --accessible --acc-id-prefix plan-7`. **Together with `annotate` it also
+  prefix and the level. Give each combined drawing its own prefix too, for example with
+  `archlang compile house.arch --accessible --combine-levels --acc-id-prefix plan-7`.
+  The default pattern ID changed from `L1-poche` to `L1.arch.poche`. Because dots start
+  class selectors in CSS, use `document.getElementById(id)` or build the selector with
+  `"#" + CSS.escape(id)`. **Together with `annotate` it also
   makes each element a control** — see [Keyboard and screen-reader operability](#keyboard-and-screen-reader-operability-annotate--accessible).
 - `drawingOnly` — draw the plan without its sheet furniture: no `paper` sheet, title block,
   room, opening, outdoor or fixture schedule, legend or notes. What is left is the drawing (walls, rooms,
