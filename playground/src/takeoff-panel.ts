@@ -161,7 +161,10 @@ export function mountTakeoff(el: HTMLElement, deps: TakeoffDeps): TakeoffPanel {
     const job = { source, level };
     last = job;
     const pending = preparePlan(source);
-    if (!pending) return show(source, level);
+    if (!pending) {
+      show(source, level);
+      return;
+    }
     csv = null;
     storey.textContent = "";
     output.textContent = "Loading plan measurements…";
