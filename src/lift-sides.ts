@@ -20,7 +20,7 @@ import type { Point } from "./ast.js";
 import type { RectEdge } from "./fixture-orientation.js";
 import { oppositeSide, SIDE_NORMAL } from "./algebra/d4.js";
 import { type Arc, arcAngleOffset, arcContainsRay, distPointToArc } from "./geometry/arc.js";
-import { edgesOf, pairReads, sideCover, slabBreaks, slabReads } from "./geometry/slab-area.js";
+import { edgesOf, pairReads, sideCover, slabBreaks, slabReads } from "./geometry/slab-intervals.js";
 import { distPointToSegment, pointInPolygon, polygonBounds, rectRing, VERTEX_EPS } from "./geometry/polygon.js";
 import { type BBox, pointInRect } from "./geometry/rect.js";
 import { segmentsOfWall, type WallSegment } from "./geometry.js";

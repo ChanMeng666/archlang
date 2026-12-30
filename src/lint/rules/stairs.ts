@@ -63,7 +63,7 @@ import { det } from "../../algebra/d4-ops.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { MAX_FLIGHT_RISERS, runFrame, TREAD_GOING_MM, treadCount } from "../../elements/vertical-glyphs.js";
 import { cutPlaneLayer } from "../../fixtures-catalog-facts.js";
-import { edgesOf, sideCover } from "../../geometry/slab-area.js";
+import { edgesOf, sideCover } from "../../geometry/slab-intervals.js";
 import { doorLeaves, type DoorSwing, hasClosingSegment } from "../../geometry.js";
 import { sectorIntersectsRect } from "../../geometry/swing-overlap.js";
 import { VERTEX_EPS } from "../../geometry/polygon.js";
