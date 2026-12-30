@@ -100,6 +100,20 @@ plan "P" {
 
 Brief `{"rooms":1}`. Run `node report/focus.mjs` (over and minusOne) or `node <root>/dist/cli.js validate - --intent brief.json --feedback --json`. Both exit 2 initially. The old advice acknowledged that “one extra circulation room (a hall/corridor) is allowed (policy B).” The candidate prints `2 rooms too many (expected 1, got 3). Reduce the count to 1.` Removing **only storage** passes both versions with two rooms, exit 0. One is the minimum number of removals needed for acceptance. Three rooms is the smallest such example with a positive target.
 
+The absolute minimum uses two rooms and a zero target. Both executables gave 2 for the first plan below and 0 for the second. The candidate's first response says `2 rooms too many (expected 0, got 2). Reduce the count to 0.` Keeping just the hall is sufficient. With only a hall the issue cannot be reproduced because the count already passes.
+
+```sh
+printf '%s' '{"rooms":0}' > "$OUT/zero.json"
+for root in "$OLD" "$RC"
+do
+  for p in 'plan "P" { room at (0,0) size 2000x2000 uses hall room at (2000,0) size 3000x2000 uses bedroom }' 'plan "P" { room at (0,0) size 2000x2000 uses hall }'
+  do
+    printf '%s' "$p" | node "$root/dist/cli.js" validate - --json --intent "$OUT/zero.json" --feedback
+    echo "$?"
+  done
+done
+```
+
 Docs/intent.md 308–311 says “The plan may have up to one extra room per storey if it has that many circulation rooms beyond those named in the brief.” There is one storey and one unnamed-in-the-brief hall. An exact-score target of one is valid. Feedback should distinguish it from the passing count of two. The check itself is correct. In src/intent.ts, `checkOne` passes the entire difference to `withRoomExcess` and `feedbackForViolation` treats it as the number to remove. Unreleased 186–189 promises the number to remove. The loss of the allowance in the advice is a regression. RM9.763 C covers the direction of the suggestion, without testing this allowance. RM9.766 concerns zero maxima. No duplicate in 34–41.
 
 ### T1 · P2 · A previously valid TypeScript call no longer builds
@@ -126,7 +140,7 @@ Run `node report/fixtures.mjs`, or `lint - --strict --json` and `fix - --dry-run
 
 The wall occupies −450 to +450. At −1050 the WC ends at −450. Its bottom touches the wall, so the turn is correct per docs/error-codes.md 5028, which places the unrotated back at the top. At +450 the top already touches. The issue is the missing warning and automatic-edit migration note. Unreleased 173–178 is about wet-room enclosure. Lines 273–275 cover openings. This case has no room and no opening. The effect reaches an ordinary `fix`, even without `--unsafe`. See `backingScan` in src/fixture-orientation.ts, `fixtureFloating` and `fixtureBackToRoom` in src/lint/rules/furniture.ts. Related implementation e5fcaa755 came from RM9.761, whose card describes enclosure. RM9.545 covers curved walls. No matching omission in 34–41.
 
-This affects 21 generated inputs, all `wet-` with suffixes 009, 012, 019, 020, 033, 037, 046, 050, 055, 063, 068, 071, 082, 092, 094, 109, 112, 119, 137, 139 and 140. Their 900 mm walls also have a 50 mm collision. Rotating fixes orientation only. The small case above removes that confounder.
+The dry-run fix affects 21 generated inputs, all `wet-` with suffixes 009, 012, 019, 020, 033, 037, 046, 050, 055, 063, 068, 071, 082, 092, 094, 109, 112, 119, 137, 139 and 140. Their 900 mm walls also have a 50 mm collision. Rotating fixes orientation only. The small case above removes that confounder.
 
 ### T2 · P3 · Public declaration additions missing from the release notes
 
@@ -135,8 +149,8 @@ Run `node report/types.mjs` on the two declaration trees. The following optional
 | Added member | Implementation | Nearest Unreleased lines |
 |---|---|---|
 | `ParseCtx.failCode?(code: string, msg: string): never` | src/registry.ts and src/parser.ts, parser context and `#fail` | 96–98 cover measured walls only |
-| `AssertionResult.excessRooms?: number`, `cutOffStorey?: true` | src/intent.ts, `withRoomExcess` and the reachability check | 186–189 describe advice |
-| `IntentViolation.floorAssumption?: string` | src/intent.ts, capacity proof and `feedbackForViolation` | 179–181 describe the assumption |
+| `AssertionResult.excessRooms?: number`, `cutOffStorey?: true` | src/intent.ts, `withRoomExcess` and `checkOne` at 1062 | 186–189 describe advice |
+| `IntentViolation.floorAssumption?: string` | src/intent.ts, `infeasibleViolation` and `feedbackForViolation` | 179–181 describe the assumption |
 
 Expected under this audit's release-note rule is a public API note distinguishing an optional plugin hook and three **non-enumerable** metadata fields from JSON keys. For example, validating one bedroom against a limit of zero yields `assertions[0].excessRooms === 1` only on the candidate. Both JSON objects omit the property. No removal or runtime failure inferred. No matching public-type omission in the cards or hunts 34–41.
 
@@ -162,7 +176,7 @@ Serializing and parsing a result before `feedbackForResult` loses the new excess
 
 ## Duplicate with a remaining release-note gap
 
-**D1 · P3**. Hunt 38 M4 and RM9.786 M4 already identify the broken example. The implementation has improved. `node report/fixtures.mjs` runs `explain E_INTENT_NOT_ADJACENT` and checks the examples. With two adjoining 3000 × 3000 rooms a and b and walls from rooms, the old `door between a and b` gives E_PARSE, exit 2. The new `door between a and b at center width 800` and its opening variant both give exit 0 in both builds. The shared clear run is 3000 − 2 × 100 = 2800 mm. See src/error-catalog/intent.ts, E_INTENT_NOT_ADJACENT, and src/cli/commands-meta.ts, cmdExplain. Unreleased 186–189 describes a window example, leaving the door and cased opening corrections unmentioned. Counted once as a documentation omission. No further duplicate in the other seven reports.
+**D1 · P3**. Hunt 38 M4 and RM9.786 M4 already identify the broken example. RM9.763 J also calls for compiling door and opening examples. The implementation has improved. `node report/fixtures.mjs` runs `explain E_INTENT_NOT_ADJACENT` and checks the examples. With two adjoining 3000 × 3000 rooms a and b and walls from rooms, the old `door between a and b` gives E_PARSE, exit 2. The new `door between a and b at center width 800` and its opening variant both give exit 0 in both builds. The shared clear run is 3000 − 2 × 100 = 2800 mm. See src/error-catalog/intent.ts, E_INTENT_NOT_ADJACENT, and src/cli/commands-meta.ts, cmdExplain. Unreleased 186–189 describes a window example, leaving the door and cased opening corrections unmentioned. Counted once as a documentation omission. No further duplicate in the other seven reports.
 
 ## Paired sweep
 
@@ -257,4 +271,8 @@ Run `node report/geometry.mjs`. It reads the seed coordinates and compares deriv
 
 ### F1 extent across commands
 
-The 21 `fix` edits above are a subset of **69** different `repair` output hashes in the wet group. See `node report/run.mjs edit wet-001`. In that case the bottom wall face is 5918 − 720/2 = 5558. Both versions move the WC down from y=4918 to 4958 so that 4958 + 600 = 5558. Only the candidate also turns it 180 degrees. See src/repair.ts, `orientationVerdict` and `repairStorey`. This is one missing release note, affecting 69/1800 generated plans (3.83%) through the edit commands. No evidence of a wrong rotation in this sample.
+The 21 `fix` edits above are a subset of **69** different `repair` output hashes in the wet group. See `node report/run.mjs edit wet-001`. In that case the bottom wall face is 5918 − 720/2 = 5558. Both versions move the WC down from y=4918 to 4958 so that 4958 + 600 = 5558. Only the candidate also turns it 180 degrees. See src/repair.ts, `orientationVerdict` and `repairStorey`. This is one missing release note, affecting 69/1800 generated plans (3.83%) through the edit commands. For each of those 69 pairs I removed the single added ` rotate 180` from the candidate's repaired source and compared it to the old one. All 69 were identical after that removal. No evidence of a wrong rotation in this sample.
+
+## Verification
+
+The paired release checks used the detached candidate and the npm package throughout. The report branch's own `docker-init -s -- npm run check:quick` passed in 130.4 s with exit 0. Biome, drift and 284 selected tests across 11 files passed without retries. Only the report and its scripts are in this branch's diff. No full suite or CI result is claimed.
