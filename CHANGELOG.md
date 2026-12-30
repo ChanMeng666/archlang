@@ -300,9 +300,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and cased openings.
 - In VS Code, renaming a variable read by a component leaves same-named variables
   on unrelated storeys alone. You can jump to and rename a room from a resolved
-  label expression such as `"{hall.right}"`. Room suggestions keep the edge after
-  a line break following `against`, skip rooms inside `if false` and exclude the
-  first room after `between … and`. Completion and hover now explain `strip` and `zone`.
+  label expression such as `"{hall.right}"`. Room suggestions keep the edge across
+  comments and line breaks after `against` or `on` and exclude the first room after
+  `between … and`. Names in an `if false` branch stay available while you edit that
+  branch. Completion and hover now explain `strip` and `zone`.
 
 ## [1.83.0] - 2026-12-28
 

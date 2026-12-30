@@ -1,8 +1,140 @@
 /** Storey-aware editor actions and context-sensitive completion (RM9.778). */
 import { describe, expect, it } from "vitest";
-import { compile, completion, definition, describe as describePlan, hover, rename } from "../src/index.js";
+import {
+  compile,
+  completion,
+  definition,
+  describe as describePlan,
+  hover,
+  rename,
+  renameOutcome,
+} from "../src/index.js";
 
 describe("editor regressions (RM9.778)", () => {
+  it.each(["c(", "# c()\n"])("refuses a partial rename with an unresolved component call %j", (call) => {
+    const src = `plan "P" {
+  component c() { room at (0,0) size n x 3000 }
+  level 1 { let n = 4000 ${call} }
+}`;
+    expect(rename(src, src.indexOf("n ="), "v")).toBeNull();
+    const complete = src.replace(`4000 ${call}`, "4000 c()");
+    expect(compile(complete).errors).toEqual([]);
+    expect(rename(complete, complete.indexOf("n ="), "v")).toHaveLength(2);
+  });
+
+  it("recovers forward reads in the component block where they were written", () => {
+    const src = 'plan "P" { component c() { room at (0,0) size w x 3000 let w = 3000 } }';
+    const use = src.indexOf("w x");
+    const decl = src.indexOf("w =");
+    expect(definition(src, use)).toEqual({ start: decl, end: decl + 1 });
+    for (const at of [use, decl]) {
+      expect(
+        rename(src, at, "v")
+          ?.map((edit) => edit.span.start)
+          .sort(),
+      ).toEqual([use, decl]);
+    }
+    const nested = src.replace("room", "if true { room").replace("3000 } }", "3000 } } }");
+    expect(definition(nested, nested.indexOf("w x"))?.start).toBe(nested.indexOf("w ="));
+  });
+
+  it("refuses to leave an unbound read behind even when a different component has a caller", () => {
+    const src = `plan "P" {
+  component c() { room at (0,0) size n x 3000 }
+  component d() { room at (0,0) size n x 4000 }
+  level 1 { let n = 4000 c() }
+}`;
+    expect(rename(src, src.indexOf("n ="), "v")).toBeNull();
+    const other = src.replace("n x 4000", "m x 4000");
+    expect(rename(other, other.indexOf("n ="), "v")).toHaveLength(2);
+  });
+
+  it("directs an interpolation suffix rename to the id, which can be renamed", () => {
+    const src = 'plan "P" { room id=a at (0,0) size 3000x3000 furniture bed at (0,0) label "{a.right}" }';
+    expect(renameOutcome(src, src.indexOf("right"), "bay")).toEqual({
+      refused: 'place the cursor on the id "a" in this expression to rename it',
+    });
+    expect(rename(src, src.indexOf("a.right"), "bay")).toHaveLength(2);
+  });
+
+  it.each(["level 0", "while false"])("ends %s locals at the closing brace", (head) => {
+    const src = `plan "P" { ${head} { let n = 2000 }level 1 { `;
+    const end = src.indexOf("}");
+    const hasLocal = (at: number) => completion(src, at).some((item) => item.label === "n");
+    expect(hasLocal(end)).toBe(true);
+    expect(hasLocal(end + 1)).toBe(false);
+    expect(hasLocal(src.length)).toBe(false);
+  });
+
+  it("distinguishes a setting expression named furniture from a category slot", () => {
+    const src = 'plan "P" {\nlet furniture=2700\nheight furniture\nroom at (0,0) size 3000x3000\n}';
+    expect(compile(src).errors).toEqual([]);
+    const items = completion(src, src.indexOf("room")).map((item) => item.label);
+    expect(items).toContain("room");
+    expect(items).not.toContain("wc");
+  });
+
+  it.each([
+    ["furniture bed in a centered", "a centered"],
+    ["room id=b right-of a size 3000x3000", "a size"],
+    ["door on a.top at center width 800", "a.top"],
+  ])("recognizes the statement after a furniture read in %s", (line, ref) => {
+    const src = `plan "P" {
+  room id=a at (0,0) size 3000x3000
+  walls from rooms exterior 200 partition 100
+  let furniture=2700
+  let n=furniture
+  ${line}
+}`;
+    expect(compile(src).errors).toEqual([]);
+    expect(completion(src, src.indexOf(ref)).map((item) => item.label)).toEqual(["a"]);
+  });
+
+  it("keeps a false arm's own rooms under the caret but hides sibling arms", () => {
+    const src = `plan "P" {
+  room id=a at (0,0) size 3000x3000
+  if false {
+    room id=b at (3000,0) size 3000x3000
+    if false { room id=c at (6000,0) size 3000x3000 }
+    furniture bed in b centered
+  }
+  if false { room id=d at (9000,0) size 3000x3000 }
+}`;
+    expect(compile(src).errors).toEqual([]);
+    const at = src.indexOf("b centered");
+    for (const input of [src, src.slice(0, at)]) {
+      expect(completion(input, at).map((item) => item.label)).toEqual(["a", "b"]);
+    }
+  });
+
+  it("hides ids, categories, derived walls and landings from an inactive arm", () => {
+    const prefix = `plan "P" {
+  wall id=w1 exterior thickness 200 { (0,0) (3000,0) }
+  if false {
+    wall id=w2 interior thickness 100 { (0,3000) (3000,3000) }
+    walls from rooms exterior 200 partition 100
+    stair id=s { landing at (0,0) size 1000x1000 }
+  }
+`;
+    const labels = (tail: string) => completion(prefix + tail, prefix.length + tail.length).map((i) => i.label);
+    expect(labels("door on ")).toEqual(["w1"]);
+    expect(labels("door at (100,0) width 900 wall ")).toEqual(["w1", "exterior"]);
+    expect(labels("door on w1 at center width 900 on ")).toEqual([]);
+  });
+
+  it("offers only the other room across a line break in a between pair", () => {
+    const prefix = `plan "P" {
+  room id=a at (0,0) size 3000x3000
+  room id=b right-of a size 3000x3000
+  walls from rooms exterior 200 partition 100
+  door between a and
+  `;
+    const src = prefix + "b at center width 900 }";
+    expect(compile(src).errors).toEqual([]);
+    expect(completion(src, prefix.length).map((item) => item.label)).toEqual(["b"]);
+    expect(completion(prefix, prefix.length).map((item) => item.label)).toContain("room");
+  });
+
   it("F01 follows a component to its calling storey and edits only its free variable", () => {
     const src = `plan "P" {
   component c() { room at (0,0) size n x 3000 }

@@ -501,6 +501,38 @@ describe("completion", () => {
     },
   );
 
+  it.each(["furniture bed against", "door on"])("preserves the edge after a comment following %s", (lead) => {
+    for (const eol of ["\n", "\r\n", "\r"]) {
+      const text = [
+        'plan "P" {',
+        "room id=a at (0,0) size 3000x3000",
+        "wall id=n exterior thickness 200 { (0,0) (3000,0) }",
+        lead + " # west side",
+        "  # another comment",
+        "  a.top" + (lead === "door on" ? " at center width 800" : ""),
+        "}",
+      ].join(eol);
+      const doc = TextDocument.create("file:///edge.arch", "arch", 1, text);
+      for (const delta of [0, 2, 5]) expect(accept(doc, text.indexOf("a.top") + delta, "a").fixed).toBe(text);
+    }
+  });
+
+  it("distinguishes a hash in a quoted label from an edge selector written in a comment", () => {
+    const head = [
+      'plan "P" {',
+      "room id=a at (0,0) size 3000x3000",
+      'room id=b right-of a size 3000x3000 label "#1"',
+      "walls from rooms exterior 200 partition 100",
+    ].join("\n");
+    const pair = head + "\ndoor between a and # on\n  b.top at center width 900\n}";
+    const doc = TextDocument.create("file:///pair.arch", "arch", 1, pair);
+    expect(accept(doc, pair.indexOf("b.top"), "b").fixed).toBe(pair.replace("b.top", "b"));
+    const fixture =
+      head + '\nfurniture bed at (0,0) label "# bed" furniture chair against # west\n a.top size 400x400\n}';
+    const second = TextDocument.create("file:///quoted.arch", "arch", 1, fixture);
+    expect(accept(second, fixture.indexOf("a.top"), "a").fixed).toBe(fixture);
+  });
+
   it.each(["furniture chair against", "door on"])("drops a stale non-edge after %s", (lead) => {
     const tail = lead === "door on" ? "at center width 800" : "size 400x400";
     const plan = (ref: string) =>

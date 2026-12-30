@@ -320,7 +320,12 @@ export function hover(source: string, offset: number, registry: Registry = BUILT
     let start = stmt?.span ? tokenFrom(a.tokens, stmt.span.start) : -1;
     // Recovery at an invalid zone header can absorb the indented body.
     if (word === "in" && stmt?.kind === "error" && isIdentTok(a.tokens[start], "zone"))
-      start = referenceHead(a.tokens, tokenFrom(a.tokens, tok.start), start).at;
+      start = referenceHead(
+        a.tokens,
+        tokenFrom(a.tokens, tok.start),
+        furniturePrefixes(a.tokens, () => a.plan),
+        start,
+      ).at;
     if (
       word === "in" &&
       (stmt?.kind === "furniture" || (stmt?.kind === "error" && isIdentTok(a.tokens[start], "furniture")))
@@ -374,16 +379,25 @@ const isIdentTok = (t: Token | undefined, value?: string): boolean =>
  * `parseIdOpt()` consumes the optional id BEFORE the category. `set furniture(…)` is excluded:
  * `furniture` there names the element kind whose defaults are being set, not a statement.
  */
-function closesFurniturePrefix(tokens: Token[], j: number): boolean {
-  if (j < 0) return false;
-  if (isIdentTok(tokens[j], "furniture")) return !isIdentTok(tokens[j - 1], "set");
-  return (
-    isIdentTok(tokens[j]) &&
-    tokens[j - 1]?.type === "equals" &&
-    isIdentTok(tokens[j - 2], "id") &&
-    isIdentTok(tokens[j - 3], "furniture") &&
-    !isIdentTok(tokens[j - 4], "set")
-  );
+function furniturePrefixes(tokens: Token[], getPlan: () => PlanNode | undefined) {
+  // Build this index at most once per request, only for a candidate prefix.
+  // A setting expression such as `height furniture` has no statement here.
+  let heads: Set<number> | undefined;
+  return (j: number): boolean => {
+    if (j < 0) return false;
+    const start = j >= 3 && idAt(tokens, j - 2) === j ? j - 3 : j;
+    if (!isIdentTok(tokens[start], "furniture") || isIdentTok(tokens[start - 1], "set")) return false;
+    if (!heads) {
+      const plan = getPlan();
+      if (!plan) return true;
+      const starts = new Set<number>();
+      eachStatement(plan, (s) => {
+        if (s.span && (s.kind === "furniture" || s.kind === "error")) starts.add(s.span.start);
+      });
+      heads = starts;
+    }
+    return heads.has(tokens[start]!.start);
+  };
 }
 
 /** Last completed token before the word being typed, for contextual completions. */
@@ -528,7 +542,7 @@ function opensStairBlock(tokens: Token[], i: number): boolean {
   return false;
 }
 
-type CompletionPlace = "piece" | "clause" | { open: Token; nested: boolean } | null;
+type CompletionPlace = "piece" | "clause" | { open: Token; blocks: number[] } | null;
 
 /**
  * In a block `stair`: `piece`, where a `flight` or `landing` goes next (just inside the `{`,
@@ -549,7 +563,7 @@ function completionPlace(tokens: Token[], offset: number): CompletionPlace {
   }
   const open = stack.at(-1);
   if (open === undefined) return null;
-  if (!opensStairBlock(tokens, open)) return { open: tokens[open]!, nested: stack.length > 1 };
+  if (!opensStairBlock(tokens, open)) return { open: tokens[open]!, blocks: stack };
   let piece = -1;
   let size = -1;
   let parens = 0;
@@ -613,7 +627,12 @@ function idHeader(tokens: Token[], i: number): boolean {
  * id=<w>` or `wall <category> thickness`, the category on the `wall`'s own line; never after `set`
  * or `against`. One pass, so the cost is linear in the tokens.
  */
-function declaredNames(source: string, tokens: Token[], offset: number): { names: Declared[]; scope: number } {
+function declaredNames(
+  source: string,
+  tokens: Token[],
+  offset: number,
+  blocks: number[],
+): { names: Declared[]; scope: number } {
   // In a mixed file the lexer counts LF, while LSP counts lone CR too.
   // Walk those extra breaks once, in declaration order.
   const breaks = source.includes("\n") ? source.matchAll(/\r(?!\n)/g) : undefined;
@@ -631,6 +650,7 @@ function declaredNames(source: string, tokens: Token[], offset: number): { names
   let header: { level: boolean; depth: number; arms: number } | undefined;
   let stair = -1; // the id of the last stair statement a door may name a landing of, until one is seen
   let scope = -1;
+  const enclosing = new Set(blocks);
   let inactiveDepth = 0;
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i]!;
@@ -667,8 +687,8 @@ function declaredNames(source: string, tokens: Token[], offset: number): { names
       }
     }
     if (t.type === "lcurly") {
-      // Only a literal false arm is known dead without evaluating the plan.
-      if (!inactiveDepth && isIdentTok(prev, "false") && isIdentTok(tokens[i - 2], "if"))
+      // Authors still need the declarations of the false arms they are editing.
+      if (!inactiveDepth && isIdentTok(prev, "false") && isIdentTok(tokens[i - 2], "if") && !enclosing.has(i))
         inactiveDepth = stack.length + 1;
       if (header && header.arms > 0) {
         header.arms--;
@@ -681,7 +701,8 @@ function declaredNames(source: string, tokens: Token[], offset: number): { names
       if (header && stack.length <= header.depth) header = undefined;
       if (stack.length === inactiveDepth) inactiveDepth = 0;
       stack.pop();
-    } else if (isIdentTok(t, "stair") && prev?.type !== "equals") {
+    } else if (inactiveDepth) continue;
+    else if (isIdentTok(t, "stair") && prev?.type !== "equals") {
       stair = idAt(tokens, i + 1);
     } else if (isIdentTok(t, "down") && isIdentTok(prev, "dir")) stair = -1;
     else if (stair >= 0 && isIdentTok(t, "landing") && tokens[i + 1]?.type === "ident") {
@@ -689,7 +710,7 @@ function declaredNames(source: string, tokens: Token[], offset: number): { names
       names.push({ name: id.value, what: "stair", line: lineOf(id), scope: current, at: i });
       stair = -1;
     } else if (
-      ((!inactiveDepth && isIdentTok(t, "room")) || isIdentTok(t, "wall")) &&
+      (isIdentTok(t, "room") || isIdentTok(t, "wall")) &&
       !isIdentTok(prev, "set") &&
       !isIdentTok(prev, "against")
     ) {
@@ -743,7 +764,12 @@ function groupOpeners(tokens: Token[], start: number, end: number): Map<number, 
   return pairs;
 }
 
-function referenceHead(tokens: Token[], anchor: number, zoneStart?: number): { at: number; placed: boolean } {
+function referenceHead(
+  tokens: Token[],
+  anchor: number,
+  closesFurniturePrefix: (j: number) => boolean,
+  zoneStart?: number,
+): { at: number; placed: boolean } {
   let placed = false;
   let pairs: Map<number, number> | undefined;
   let line = tokens[anchor]!.line;
@@ -773,7 +799,7 @@ function referenceHead(tokens: Token[], anchor: number, zoneStart?: number): { a
     if (
       before?.type === "equals" ||
       isIdentTok(before, "for") ||
-      closesFurniturePrefix(tokens, i - 1) ||
+      closesFurniturePrefix(i - 1) ||
       (before?.type === "ident" && NAMING.has(before.value))
     )
       continue;
@@ -788,7 +814,7 @@ function referenceHead(tokens: Token[], anchor: number, zoneStart?: number): { a
  * `rooms`; `walls` (a wall id or category); `roofWalls` (wall ids only); `on` (a wall, or a
  * room for `<room>.<edge>`); `landings` (a door's `on <stair>.landing`); or `against` (the `wall` keyword, then the rooms). `anchor` is the last
  * token closed before the cursor. A blank new line ends the slot, but an edge
- * written on the next line can still belong to `against`.
+ * or a second room written on the next line still belongs to its selector.
  */
 function referenceSlot(
   tokens: Token[],
@@ -836,7 +862,14 @@ function referenceSlot(
  * the plan binds) and a category an `enum` (a word from a vocabulary): a new {@link COMPLETION_KINDS}
  * member is a public-surface commitment bought for an icon.
  */
-function referenceItems(source: string, tokens: Token[], anchor: number, offset: number): CompletionItem[] | null {
+function referenceItems(
+  source: string,
+  tokens: Token[],
+  anchor: number,
+  offset: number,
+  blocks: number[],
+  closesFurniturePrefix: (j: number) => boolean,
+): CompletionItem[] | null {
   // An unfinished list belongs to its wall selector. A comma or opening
   // parenthesis touching the caret is already complete, even without a space.
   const next = tokens[anchor + 1];
@@ -847,16 +880,17 @@ function referenceItems(source: string, tokens: Token[], anchor: number, offset:
   const t = tokens[selector];
   if (t?.type !== "ident") return null;
   const wrapped = !list && /[\r\n]/.test(source.slice(t.end, offset));
-  if (wrapped && !(t.value === "against" && next?.type === "ident" && inTok(next, offset))) return null;
-  let head = referenceHead(tokens, selector);
+  if (wrapped && !(["against", "on", "and"].includes(t.value) && next?.type === "ident" && inTok(next, offset)))
+    return null;
+  let head = referenceHead(tokens, selector, closesFurniturePrefix);
   // The selector itself can start a new line after the overhang.
   if (t.value === "wall" && head.at < 0) {
-    const wrapped = referenceHead(tokens, selector, -1);
+    const wrapped = referenceHead(tokens, selector, closesFurniturePrefix, -1);
     if (isIdentTok(tokens[wrapped.at], "roof")) head = wrapped;
   }
   const slot = referenceSlot(tokens, selector, head);
   if (slot === null || (list && slot !== "roofWalls")) return null;
-  const { names, scope } = declaredNames(source, tokens, offset);
+  const { names, scope } = declaredNames(source, tokens, offset, blocks);
   // `room id=study right-of ▸`: the room being declared is not its own neighbour.
   const relational = ["right-of", "left-of", "below", "above"].includes(t.value);
   const own = relational ? names.find((d) => d.what === "room" && d.at === head.at)?.name : undefined;
@@ -922,7 +956,7 @@ function textAt(tokens: Token[], offset: number): "text" | "expr" | null {
  *
  * A zone header offers `fill` with a quoted colour after the id or label.
  * A schedule subject offers its optional modifier alongside the next statement. In a `furniture` category slot it
- * returns the fixture vocabulary and nothing else (see {@link closesFurniturePrefix}), and in a
+ * returns the fixture vocabulary and nothing else (see {@link furniturePrefixes}), and in a
  * block `stair` its two pieces, or inside a piece the words of an expression, and no statement
  * (see {@link completionPlace}). The full set is returned mid-word too — both shipped clients
  * filter by the typed prefix themselves (VS Code's handler maps items 1:1 with no `filterText`,
@@ -957,17 +991,10 @@ export function completion(
     const fill = zoneFillItem(source, tokens, anchor, offset, registry, scope?.open);
     if (fill) return [fill];
     if (isSchedule(anchor)) return SCHEDULE_SUBJECTS.map((label) => ({ label, kind: "keyword" }));
-    if (closesFurniturePrefix(tokens, anchor)) {
-      // A parsed value (e.g. `let n=furniture`) cannot open a category slot.
-      // Keep the token fallback in statements the parser could not recover.
-      const lead = isIdentTok(tokens[anchor - 3], "furniture") && idAt(tokens, anchor - 2) === anchor;
-      const at = tokens[lead ? anchor - 3 : anchor]!.start;
-      const { plan } = parseForEditor(source, registry);
-      const stmt = plan && nodeAt(plan, at).stmt;
-      if (!stmt || stmt.kind === "error" || stmt.span?.start === at) return fixtureCategoryItems();
-    }
+    const closesFurniturePrefix = furniturePrefixes(tokens, () => parseForEditor(source, registry).plan);
+    if (closesFurniturePrefix(anchor)) return fixtureCategoryItems();
     if (place === "piece") return [...STAIR_PIECE_ITEMS];
-    const refs = referenceItems(source, tokens, anchor, offset);
+    const refs = referenceItems(source, tokens, anchor, offset, scope?.blocks ?? [], closesFurniturePrefix);
     if (refs !== null) return refs;
   }
 
@@ -995,7 +1022,7 @@ export function completion(
   const a = analyze(source, registry, { start, end: caret }, tokens);
   // An element's own braces (e.g. a wall path) keep the general list. Only a nested
   // statement body has its own scope. Its opener stays in the tree even at an unfinished EOF.
-  const block = a && scope?.nested ? nodeAt(a.plan, scope.open.start) : undefined;
+  const block = a && scope && scope.blocks.length > 1 ? nodeAt(a.plan, scope.open.start) : undefined;
   const nested = block && (block.component || block.path.some((s) => statementBodies(s).length > 0));
   for (const kw of Object.keys(SETTING_KW)) {
     if ((kw === "height" || kw === "level" || kw === "strip") && nested) continue;
@@ -1109,7 +1136,16 @@ export function renameOutcome(
     let [start, end] = [offset, offset];
     while (/[\w.]/.test(source[start - 1] ?? "")) start--;
     while (/[\w.]/.test(source[end] ?? "")) end++;
-    const parts = new Set(source.slice(start, end).split("."));
+    const word = source.slice(start, end);
+    const dot = word.lastIndexOf(".");
+    if (dot > 0 && offset > start + dot) {
+      const decl = idDefinition(source, start + dot - 1, registry);
+      if (decl)
+        return {
+          refused: `place the cursor on the id "${source.slice(decl.start, decl.end)}" in this expression to rename it`,
+        };
+    }
+    const parts = new Set(word.split("."));
     let id: string | undefined;
     eachIdName(a.plan, (n) => {
       if (n.node.id !== undefined && parts.has(n.node.id)) id = n.node.id;
@@ -1165,7 +1201,9 @@ function renameBinding(
   const target = occurrenceAt(a, offset)?.to;
   if (!target || !/^[A-Za-z_]\w*$/.test(newName) || /^(if|true|false)$/.test(newName)) return null;
   const root = rootOf(target);
-  if (root.mixed) return null;
+  // An unfinished or commented-out call can leave a free read without a
+  // storey. Renaming the declaration alone would break it when the call returns.
+  if (root.mixed || a.unresolved.has(target.name)) return null;
   // The name written in text that was not read, or in a plugin statement whose expressions are
   // unknown (a string's `{…}` included), and no use found there, may be a use that cannot be
   // edited: refuse the whole rename rather than leave one bound to nothing (AF27).

@@ -49,6 +49,8 @@ export interface Occurrence {
 export interface Names {
   bindings: Binding[];
   occurrences: Occurrence[];
+  /** Component reads with neither a caller binding nor a local declaration. */
+  unresolved: Set<string>;
   /** Bindings before this index have already run when the completion cursor's pass starts. */
   orderedFrom: number;
   /** A value cannot read its own name while being initialized. */
@@ -114,15 +116,19 @@ export function resolveNames(
   /** What the storeys bind in the plan's scope, for the reads that come once they have run. */
   const storeyNames = new Map<string, Binding[]>();
   const components = new Map<string, Binding>();
-  /** Reads nothing bound yet: a plan being edited may read a name above its `let`. */
-  const early: [string, number, Block][] = [];
+  interface FreeRead {
+    first?: Binding;
+  }
+  // Keep each site's own block for forward references in unfinished components.
+  const early: [string, number, Block, FreeRead?][] = [];
+  const unresolved = new Set<string>();
   /** Whether the plan's scope is read as it stands at the end (a component, a setting). */
   let late = false;
   // Collect written calls during the scope walk. Resolve free reads once the
   // whole graph is known, including calls to components declared later.
   interface Calls {
     calls: string[];
-    free: Map<string, { sites: number[]; first?: Binding }>;
+    free: Map<string, FreeRead>;
   }
   const bodies = new Map<string, Calls>();
   const storeys = new Map<Block, string[]>();
@@ -153,16 +159,16 @@ export function resolveNames(
   const use = (to: Binding, name: string, start: number): void => {
     occurrences.push({ span: { start, end: start + name.length }, to });
   };
-  const read = (name: string, start: number, from: Block, again = false): void => {
+  const read = (name: string, start: number, from: Block, again = false): Binding | undefined => {
     let block: Block | undefined = from;
     while (block && !block.vars.has(name)) block = block.up;
     let to = block?.vars.get(name);
     if (to === null) return; // a plugin's own function parameter
     if (!to && late) {
       if (component) {
-        const free = component.free.get(name);
-        if (free) free.sites.push(start);
-        else component.free.set(name, { sites: [start] });
+        const free = component.free.get(name) ?? {};
+        component.free.set(name, free);
+        early.push([name, start, from, free]);
         return;
       }
       const each = storeyNames.get(name);
@@ -175,6 +181,7 @@ export function resolveNames(
       if (component && block === root && isBuiltin(name)) to.mixed = true;
       use(to, name, start);
     } else if (!again && !isBuiltin(name)) early.push([name, start, from]);
+    return to;
   };
   const readNode = (e: Expr, from: Block): void => {
     if (e.t === "ref" && e.span) read(e.name, e.span.start, from);
@@ -240,7 +247,7 @@ export function resolveNames(
       }
       for (const e of exprsOf(s)) expr(e, from);
       if (s.kind === "zone") walk(s.body, from, scope, storey);
-      else if (s.kind === "while") walk(s.body, block(from), s.span);
+      else if (s.kind === "while") walk(s.body, block(from), blockBodySpan(s.body) ?? s.span);
       else if (s.kind === "for") {
         const b = add(bind(s.varName, at + 1, "loopvar", `for ${s.varName} in …`, blockBodySpan(s.body) ?? s.span));
         walk(s.body, block(from, new Map([[s.varName, b]])), s.span);
@@ -264,8 +271,12 @@ export function resolveNames(
     const storey = block(root);
     calls = [];
     storeys.set(storey, calls);
-    enter(l.span);
-    walk(l.body, storey, l.span, true);
+    // Header expressions run after this body and can read its locals. Keep
+    // the header in scope, but stop at the start of the closing brace.
+    const body = blockBodySpan(l.body);
+    const scope = body && l.span ? { start: l.span.start, end: body.end } : (body ?? l.span);
+    enter(scope);
+    walk(l.body, storey, scope, true);
     // The clause includes the base of an index expression whose own span starts at "[".
     enter(l.heightSpan);
     enter(l.slabSpan);
@@ -301,7 +312,6 @@ export function resolveNames(
         else {
           read.first = b;
           if (isBuiltin(key)) b.mixed = true;
-          for (const site of read.sites) use(b, key, site);
         }
       }
     }
@@ -313,8 +323,14 @@ export function resolveNames(
   });
   const keeps = levels.length > 0 ? plan.body.filter((s) => s.kind === "keep") : [];
   walk(keeps, root);
-  for (const [name, start, from] of early) read(name, start, from, true);
-  return { bindings, occurrences, orderedFrom, initializing };
+  // Only actual callers can supply a storey binding. Retry the remaining
+  // reads locally, without the all-storeys fallback used for plan settings.
+  late = false;
+  for (const [name, start, from, free] of early) {
+    if (free?.first) use(free.first, name, start);
+    else if (!read(name, start, from, true) && free && !isBuiltin(name)) unresolved.add(name);
+  }
+  return { bindings, occurrences, orderedFrom, initializing, unresolved };
 }
 
 /**
