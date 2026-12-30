@@ -28,8 +28,11 @@ export function areaText(net, centreline) {
  */
 export function sourceLines(source) {
   if (source === "") return 0;
-  const n = source.split(/\r\n|\r|\n/).length;
-  return /[\r\n]$/.test(source) ? n - 1 : n;
+  // As in sourceLineBreak, any LF makes bare CR whitespace. Count CRLF at the LF.
+  const newline = source.includes("\n") ? "\n" : "\r";
+  let lines = source.endsWith(newline) ? 0 : 1;
+  for (let i = source.indexOf(newline); i >= 0; i = source.indexOf(newline, i + 1)) lines++;
+  return lines;
 }
 
 /** @typedef {Pick<import("archlang").SceneSummary, "rooms" | "totals">} Storey */
