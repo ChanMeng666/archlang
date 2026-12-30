@@ -1,0 +1,56 @@
+// Advisory reports only. Never label a partial map as a full run for gen-test-durations.mjs.
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { shards, total } from "./nightly-matrix.mjs";
+import { defaultLimitReport, nearLimitReport } from "./slow-tests-reporter.mjs";
+
+export function mergeReports(dir) {
+  const summary = [];
+  function collect(prefix, accept) {
+    const missing = [];
+    for (const shard of shards) {
+      try {
+        const part = JSON.parse(readFileSync(join(dir, `${prefix}-${shard}.json`), "utf8"));
+        accept(part);
+      } catch (err) {
+        missing.push(shard);
+        console.warn(`${prefix} shard ${shard}: ${err.message}`);
+      }
+    }
+    const gaps = missing.length ? ` (partial, missing shards: ${missing.join(", ")})` : "";
+    summary.push(`- ${prefix}: ${total - missing.length}/${total} shards${gaps}\n`);
+    return missing.length === 0;
+  }
+
+  const durations = new Map();
+  const complete = collect("test-durations", (part) => {
+    const rows = Object.entries(part);
+    if (rows.length === 0 || Array.isArray(part)) throw new Error("empty or invalid map");
+    for (const [file, seconds] of rows) {
+      if (!Number.isFinite(seconds) || seconds < 0 || durations.has(file))
+        throw new Error(`invalid or duplicate ${file}`);
+    }
+    for (const [file, seconds] of rows) durations.set(file, seconds);
+  });
+  summary.push(
+    `- Ubuntu Node 22: ${durations.size} files. ${complete ? "See test-durations.json." : "Map withheld."}\n`,
+  );
+
+  const near = [];
+  const byDefault = [];
+  collect("near-limit", (part) => {
+    if (!Array.isArray(part.near) || !Array.isArray(part.byDefault)) throw new Error("invalid Windows report");
+    for (const row of part.near) near.push(row);
+    for (const row of part.byDefault) byDefault.push(row);
+  });
+  summary.push("\n## Windows Node 22\n\n", nearLimitReport(near), defaultLimitReport(byDefault));
+  const table = complete ? Object.fromEntries([...durations].sort(([a], [b]) => (a < b ? -1 : 1))) : undefined;
+  return { summary: summary.join(""), table };
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  const { summary, table } = mergeReports("nightly-parts");
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+  if (table) writeFileSync("test-durations.json", `${JSON.stringify(table, null, 2)}\n`);
+}

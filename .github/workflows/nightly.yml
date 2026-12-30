@@ -235,21 +235,28 @@ jobs:
   # bitten. Same steps as those legs minus typecheck, lint and the eval, which do not vary
   # by Node version or OS and run on Node 22 on every PR.
   # ---------------------------------------------------------------------------
+  # 4 x 6 Vitest shards + at most 2 drift jobs + 12 other runners = 38 of 40 at peak.
+  # The other 12 are smoke, canary, pack, audit, secrets, fuzz, coverage (3), mutants,
+  # E2E and cross-engine. Coverage and E2E successors replace their parents. The plan
+  # runs before the matrix, the verdict and issue writer after it.
+  test-plan:
+    name: Plan nightly matrix
+    runs-on: ubuntu-latest
+    outputs:
+      tests: ${{ steps.plan.outputs.tests }}
+      drift: ${{ steps.plan.outputs.drift }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: plan
+        run: node scripts/nightly-matrix.mjs plan >> "$GITHUB_OUTPUT"
+
   full-matrix:
-    name: Test ${{ matrix.os }} / Node ${{ matrix.node }}
+    name: Test ${{ matrix.os }} / Node ${{ matrix.node }} / ${{ matrix.shard }}/${{ matrix.total }}
+    needs: test-plan
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            node: 18
-          - os: ubuntu-latest
-            node: 20
-          - os: ubuntu-latest
-            node: 22
-          - os: windows-latest
-            node: 22
+      matrix: ${{ fromJSON(needs.test-plan.outputs.tests) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -264,38 +271,100 @@ jobs:
 
       - run: npm ci
 
-      - run: npm test
-        if: ${{ matrix.os == 'ubuntu-latest' && matrix.node != 22 }}
-
-      # The slowest runner also names, in the job summary, the tests at 70 % or more of their own
-      # limit (scripts/slow-tests-reporter.mjs): a report, it fails nothing. A named reporter replaces
-      # the `github-actions` one vitest adds by itself on Actions, so it is named too, as in ci.yml.
-      - name: Test (with the tests near their limit)
-        if: ${{ matrix.os == 'windows-latest' }}
-        shell: bash
-        run: NEAR_LIMIT_SUMMARY="$GITHUB_STEP_SUMMARY" npm test -- --reporter=default --reporter=github-actions --reporter=./scripts/slow-tests-reporter.mjs
-
-      # The Node 22 ubuntu leg also records per-file durations, import and collect included
-      # (test/durations-reporter.ts): download the `test-durations` artifact and merge it into
-      # test/.ci.durations.json (test/.durations.README.md).
-      - name: Test (with the duration report)
-        if: ${{ matrix.os == 'ubuntu-latest' && matrix.node == 22 }}
+      # Keep Vitest's Actions annotations when naming a reporter. All platforms run the
+      # same unfiltered suite. Only Windows and Ubuntu 22 produce parts for the verdict.
+      - name: Run test shard
         env:
-          TEST_DURATIONS_OUT: test-durations.json
-        run: npx vitest run --reporter=default --reporter=./test/durations-reporter.ts
+          TEST_DURATIONS_OUT: ${{ runner.temp }}/test-durations-${{ matrix.shard }}.json
+          NEAR_LIMIT_OUT: ${{ runner.temp }}/near-limit-${{ matrix.shard }}.json
+        run: >-
+          npx vitest run --shard=${{ matrix.shard }}/${{ matrix.total }}
+          --reporter=default --reporter=github-actions
+          ${{ matrix.os == 'windows-latest' && '--reporter=./scripts/slow-tests-reporter.mjs' ||
+              matrix.node == 22 && '--reporter=./test/durations-reporter.ts' || '' }}
 
-      # Lenient, as in ci.yml: an artifact-service error must not skip the drift check below.
+      - name: Upload the shard report
+        if: ${{ always() && matrix.node == 22 }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-part-${{ matrix.os }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/${{ matrix.os == 'windows-latest' && 'near-limit' || 'test-durations' }}-${{ matrix.shard }}.json
+          retention-days: 1
+          overwrite: true
+          if-no-files-found: warn
+
+  # Independent of test results and artifact availability. Keep two slots free for other workflows.
+  matrix-drift:
+    name: Test ${{ matrix.os }} / Node ${{ matrix.node }} / drift
+    needs: test-plan
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.test-plan.outputs.drift) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          check-latest: true
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
+
+      - run: npm ci
+      - name: Generated artifacts are in sync
+        run: npm run check:drift
+
+  test-reports:
+    name: Test matrix verdict
+    needs: [test-plan, full-matrix, matrix-drift]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A failed shard can still leave its report. Report gaps independently for each platform.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          pattern: nightly-part-*
+          path: nightly-parts
+          merge-multiple: true
+
+      - name: Merge Windows near-limit tests and Ubuntu Node 22 durations
+        continue-on-error: true
+        run: node scripts/nightly-reports.mjs
+
       - name: Upload the regenerated durations
-        if: ${{ always() && matrix.os == 'ubuntu-latest' && matrix.node == 22 }}
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-durations
           path: test-durations.json
-          if-no-files-found: ignore
+          overwrite: true
+          if-no-files-found: warn
 
-      - name: Generated artifacts are in sync
-        run: npm run check:drift
+      # needs gives one result per matrix. Check the individual jobs too, as release-check does.
+      - name: Check every shard and drift job
+        if: always()
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { failures } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/nightly-matrix.mjs`);
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+              ...context.repo, run_id: context.runId, filter: "latest", per_page: 100
+            });
+            const problems = failures(jobs);
+            if (problems.length) core.setFailed(problems.join("\n"));
 
   # ---------------------------------------------------------------------------
   # The deep property pass. A PR runs every fast-check property at its pinned count; here the
@@ -812,7 +881,7 @@ jobs:
   # ---------------------------------------------------------------------------
   report:
     name: Report
-    needs: [prod-smoke, audit, secrets, full-matrix, fuzz-deep, e2e-prod, cross-engine, community-canary, pack-3d]
+    needs: [prod-smoke, audit, secrets, test-plan, full-matrix, matrix-drift, test-reports, fuzz-deep, e2e-prod, cross-engine, community-canary, pack-3d]
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -830,9 +899,11 @@ jobs:
             const needs = JSON.parse(process.env.NEEDS);
             const { owner, repo } = context.repo;
 
+            const matrixJobs = ['test-plan', 'full-matrix', 'matrix-drift', 'test-reports'];
             const failed = Object.entries(needs)
-              .filter(([name, job]) => !['cross-engine', 'community-canary'].includes(name) && job.result !== 'success' && job.result !== 'skipped')
+              .filter(([name, job]) => !['cross-engine', 'community-canary'].includes(name) && job.result !== 'success' && (job.result !== 'skipped' || matrixJobs.includes(name)))
               .map(([name, job]) => `- \`${name}\` — **${job.result}**`);
+            if (matrixJobs.some(name => needs[name]?.result !== 'success')) core.setFailed('Nightly test matrix incomplete or failed.');
             const advisories = needs.audit?.outputs?.status === 'advisories';
             // ADVISORY signal, treated like the audit's: a divergence writes/updates the issue but
             // never fails the run. `incomplete` / `baseline-stale` stay out of the gate (an
