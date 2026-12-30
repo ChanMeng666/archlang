@@ -2,18 +2,18 @@
 
 ## [Unreleased]
 
+## [0.20.2] - 2026-12-30
+
 ### Fixed
 
-- A section along a roof window's side now cuts the lining on the same side
-  as the frame, including on a gable with a wing. At the head and sill, a
-  lining within the roof thickness opens only where the frame is cut.
-- Sections through an exterior wall no longer draw a heavy line across the joint
-  where rounding separated the wall top from a pitched roof by a micrometre.
-
-### Documentation
-
-- Clarified that raising a wall under a gable leaves the default passage head at
-  the nominal wall height.
+- In sections through a roof window, the lining now opens on the same side
+  as the frame at the jambs, head and sill, including on a gable with a wing.
+- A section through an exterior wall no longer draws a heavy joint line where
+  rounding separated the wall top from a pitched roof.
+- With ArchLang 1.84.0, `archlang3d` identifies an import cycle at the reference
+  back to the entry file.
+- The guide clarifies that a passage under a raised gable wall keeps the
+  nominal wall height as its default head.
 
 ## [0.20.1] - 2026-12-28
 

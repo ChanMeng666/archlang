@@ -14,11 +14,14 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.70.0] - 2026-12-30
+
 ### Changed
 
-- A warning matched by `expect` now appears as an **Expected** hint. Hover over the dots
-  in the editor to read the reason. The Problems panel omits hints, and the language
-  server offers no quick fix for them. An unfulfilled prefix still appears as a warning.
+- A warning matched by `expect` becomes an **Expected** hint with the reason
+  and no quick fix. An unfulfilled prefix still gives a warning.
+- The extension bundles ArchLang 1.84.0, including measured wall faces and
+  completions for room and zone names across line breaks.
 
 ## [0.69.0] - 2026-12-28
 
