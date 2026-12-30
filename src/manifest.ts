@@ -123,8 +123,7 @@ export interface Manifest {
    *
    * They are here, in the manifest, rather than in `describe()` for a reason worth
    * keeping: `describe()` reports what a PLAN is, and a default is a property of the
-   * LANGUAGE. A plan that authors no height reports no heights at all (the byte-identity
-   * law) — and an agent still needs to know what the compiler would use if it did.
+   * LANGUAGE. A summary can omit heights or include defaults alongside a ground level.
    */
   datum: {
     /** Floor-to-floor height of a storey when the plan declares none. */

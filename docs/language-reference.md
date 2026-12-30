@@ -5446,8 +5446,8 @@ plan "Heights" {
 | maximum | `100000` | A cap so a typo is refused rather than accepted. Anything taller is `E_HEIGHT_RANGE`. |
 
 Read them from the compiler rather than copying them: `archlang manifest --json` publishes them
-under `datum`. **A plan that authors no height reports none** (see the gate below), so the
-manifest is the only place to learn what the compiler would have used.
+under `datum`. A reported height can be a default. For example, `site { ground -100 }` alone
+makes `describe` report a storey height of 3000 mm.
 
 ### The three places `height` may be written
 
@@ -5662,15 +5662,14 @@ with y pointing up the page. It is not reported when the plan already has a pars
 error, as that error may have dropped or moved the walls it would judge; an error only `compile()` adds, such as a pen from its options, leaves it. Reading the
 ground is charged to the step budget like the checks.
 
-### The gate: heights are reported only when you write one
+### When heights appear
 
-`describe --json` and Plan JSON emit height keys **only when the source authored at least one
-`height`, `sill` or `head` clause** — anywhere in the plan: a wall, a storey, an opening, an
-imported module. This is the `doors[].kind` rule (present only when it is not the default)
-applied to a whole block, and it is what makes the byte-identity law total: every plan written
-before this layer describes exactly as it did.
+`describe --json` can report a `heights` block even when every wall uses the default height.
+A `slab`, `clear`, `datum level` or a site's `ground`, `datum` or `terrain` is enough.
+These alone leave out the opening heights and the vertical height fields in Plan JSON.
 
-When the gate is open, `describe --json` gains:
+Write a plan, storey or wall `height`, or an opening's `sill` or `head`, anywhere in the plan
+(including an imported module) and `describe --json` reports both on every storey:
 
 - a top-level `heights` block — `storey_height`, `elevation`, and `walls[]` with each wall's
   resolved height (walls have no summary array of their own, so the datum lives here);

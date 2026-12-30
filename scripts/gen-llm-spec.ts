@@ -281,7 +281,7 @@ export const SETTING_GRAMMAR: Record<string, string> = {
   // `KEYWORDS.attribute`, so it can sit in exactly one. Its clause roles are taught by the
   // grammar lines of the elements that take it, which is the same argument that keeps
   // `overhang` and `rail` on the other side of the line.
-  height: `height ${STOREY_HEIGHT}   # storey floor-to-floor; DRAWS NOTHING. Level header overrides (body: E_PARSE), then wall; E_HEIGHT_RANGE outside 0–${MAX_HEIGHT}, an opening \`head\` above its wall: E_OPENING_ABOVE_WALL. Defaults: ${STOREY_HEIGHT} storey, ${DOOR_HEAD} door head, ${WINDOW_SILL}/${WINDOW_HEAD} window sill/head. \`height <mm> clear <mm>\`: a single-storey clear height (levels: E_CLEAR_SCOPE). \`describe --json\` reports \`heights\` (storey_height/elevation/per-wall) + \`head\`/\`sill\` on the openings, ONLY once a height clause is written`,
+  height: `height ${STOREY_HEIGHT}   # Floor-to-floor, undrawn. Wall overrides level header (body: E_PARSE) over plan. E_HEIGHT_RANGE outside 0–${MAX_HEIGHT}. Head above wall: E_OPENING_ABOVE_WALL. Defaults: ${STOREY_HEIGHT}, door head ${DOOR_HEAD}, window sill/head ${WINDOW_SILL}/${WINDOW_HEAD}. \`height <mm> clear <mm>\`: single storey (else E_CLEAR_SCOPE). \`height\`/sill/head add opening heights + \`heights\`. slab/clear/datum/ground/terrain alone: \`heights\` only`,
   north: `north up   # ${NORTH_DIRS.join("|")}|<deg ≥0, clockwise> (arrow exact; facings only snap to nearest side); \`north|scale … hidden\`, \`title hidden\`: no arrow, bar, box; facts stay, a freed band may fit a finer auto scale`,
   dims: `dims auto all   # ${AUTO_DIMS_MODES.join("|")} (inside W×D in mm)`,
   accTitle: `accTitle "…"   # a11y name → SVG <title> under \`compile --accessible\``,

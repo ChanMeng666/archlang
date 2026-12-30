@@ -1577,7 +1577,7 @@ The definitions:
   walls' edges coincide (a cap flush with another wall's face), to the wall written first.
 - **`face_area_before_openings_m2`** is, per wall, its share of `length_face_mm` times its own
   resolved height, summed per category; no opening is deducted. Reported only when the plan
-  writes a `height`, `sill` or `head` clause somewhere (the `heights` gate), so a plan that
+  writes a `height`, `sill` or `head` clause somewhere (the same rule as for opening heights), so a plan that
   authors none never reports an area from a default height.
 - **`perimeter_centreline_mm`** is the perimeter of the room's own shape: a rectangle's four
   sides, a `room polygon`'s ring, a `room circle`'s circumference.

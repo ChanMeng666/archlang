@@ -47,7 +47,7 @@
 
 import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { compile, describe as describePlan, lint, ERROR_CATALOG } from "../src/index.js";
+import { compile, describe as describePlan, lint, resolvedToJson, ERROR_CATALOG } from "../src/index.js";
 import {
   assertScriptingKeywordsTaught,
   clauseAtoms,
@@ -2063,5 +2063,17 @@ describe("reference examples and their boundaries", () => {
     expect(ERROR_CATALOG.E_FURN_ROTATE!.cause).toContain("multiple of 90");
     expect(ELEMENT_GRAMMAR.furniture).toContain("multiple of 90");
     expect(reference).toContain("`rotate -90`");
+  });
+
+  it("reports ground without turning on opening heights or Plan JSON defaults", () => {
+    const body = `${BOX} window on w1 at 2000 width 900`;
+    const ground = plan(`site { ground -100 } ${body}`);
+    expect(describePlan(plan(body)).heights).toBeUndefined();
+    expect(describePlan(ground).heights).toMatchObject({ ground: -100, storey_height: 3000 });
+    expect(describePlan(ground).windows[0]).not.toHaveProperty("head");
+    expect(resolvedToJson(resolvePlan(ground).ir!)).not.toHaveProperty("storey_height");
+    expect(describePlan(plan(`height 3000 ${body}`)).windows[0]).toMatchObject({ head: 2100, sill: 900 });
+    expect(SETTING_GRAMMAR.height).toContain("ground");
+    expect(reference).toContain("`site { ground -100 }`");
   });
 });

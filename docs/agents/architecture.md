@@ -65,8 +65,9 @@ source (.arch)
   their labels and selected room schedule cells. The contours are `overlays: ["headroom"]`
   (`src/overlays/headroom.ts`): `compileUncached` alone hands the pipeline that layer, which draws
   describe's `headroom` lines and a `ridge x|y` roof's ridge after a storey's every node and after its Scene is offered to `lint()`;
-  the DXF numbers them and the PDF draws them after everything else (RM-D241). `describe()` and Plan JSON report heights only when
-  the source authored one, gated by the single whole-plan flag `ResolvedPlan._heightsAuthored`.
+  the DXF numbers them and the PDF draws them after everything else (RM-D241). `ResolvedPlan._heightsAuthored` controls opening
+  heights and Plan JSON. A slab, clear height, datum, ground level or terrain can also open
+  `describe().heights` on its own.
   One clause is a named exception (RM-D397): `door garage … lift` draws its open panel as deep as the `head` says
   (`overheadPanel`, `src/elements/door-panels.ts`); its clear depth is `src/describe/lift-depth.ts`,
   the headroom above it `src/describe/lift-headroom.ts`.

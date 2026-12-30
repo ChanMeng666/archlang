@@ -1364,9 +1364,8 @@ export interface ResolvedPlan {
    * Did the SOURCE author a height anywhere — this storey's or any other's, a wall's, an
    * opening's, an imported module's?
    *
-   * The gate behind the byte-identity law: `describe()` emits its height block only when
-   * this is true, so every plan written before the datum layer produces the summary it
-   * always did. It is whole-PLAN rather than per-storey on purpose — a building whose
+   * This controls opening heights and Plan JSON. A slab, clear height, datum, ground
+   * level or terrain can open `describe().heights` independently. A building whose
    * second floor declares a height and whose ground floor does not should report heights
    * for both, or the two pages disagree about whether the third dimension exists.
    * Internal: never serialized into the Scene/SVG/exports.
