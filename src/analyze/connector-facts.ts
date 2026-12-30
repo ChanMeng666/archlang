@@ -6,7 +6,14 @@ import type { Point } from "../ast.js";
 import { distPointToWallSegment, type WallSegment } from "../geometry.js";
 import type { RoomBox } from "./rooms.js";
 import { pointInRoomBox, pointOnRoomEdge } from "./rooms.js";
-import { connectorFaces, openingFloors, openingReach, roomOfFace, type AccessConnector } from "./connectors.js";
+import {
+  connectorFaces,
+  openingFloors,
+  openingReach,
+  roomOfFace,
+  thickHost,
+  type AccessConnector,
+} from "./connectors.js";
 import { around, boundsOfRoom, nearby, roomCandidates } from "./room-index.js";
 
 /** Do the open segments p1–p2 and q1–q2 cross (a proper crossing, not a touch)? */
@@ -23,14 +30,13 @@ function segmentsCross(p1: Point, p2: Point, q1: Point, q2: Point): boolean {
  * PS0.12). Asked only for a window whose point no room's edge touches: one that a room edge
  * touches keeps the first such room, as every window always has.
  *
- * 1. **The faces.** Probe the arc's concave and convex faces at the window
- *    centre and just inside its jambs ({@link connectorFaces}, PS0.1's probes, which walk the
- *    arc's own normal): a face whose centre probe is on a floor names that room, a boundary
- *    two floors share going to the room covering more of the face's span (ties to
- *    `roomRects` order). One face naming a room is the answer; both naming rooms (an interior
- *    curved wall) gives the first in `roomRects` order, the order `roomsAtPoint` uses.
- *    This is the case of a room whose floor follows the curve (a `room circle`, or a polygon
- *    traced along the arc).
+ * 1. **The faces.** At the window centre and just inside its jambs, follow the arc's
+ *    normal on both sides ({@link connectorFaces}). On a thick host read 1 mm past the
+ *    faces first. Only when both centre probes miss, try one full wall thickness from
+ *    the centreline, the ordinary distance on thinner walls. A floor tracing the arc
+ *    may leave a small gap behind the face. Only a window can use this second reading.
+ *    A shared boundary goes to the room covering more of the span, ties to `roomRects`
+ *    order. If both faces name rooms, take the first room in that order.
  * 2. **The bay.** A room drawn to the arc's CHORD leaves the bay between chord and curve on
  *    no room's floor, so neither probe lands anywhere. Then the probe is carried on along the
  *    concave normal (towards the arc's centre) to where it crosses the chord, and one wall
@@ -42,7 +48,7 @@ function segmentsCross(p1: Point, p2: Point, q1: Point, q2: Point): boolean {
  *    rooms share goes to the room in front of the window's centre.
  *
  * `null` when neither step names a room. A room's bounding box only filters candidates in the
- * face probes; every answer comes from `pointInRoomBox`/`pointOnRoomEdge` on the shape.
+ * face probes. The floor shape decides which room the window serves.
  */
 export function arcWindowRoom(
   w: { at: Point; width: number; host: WallSegment },
@@ -53,15 +59,16 @@ export function arcWindowRoom(
   const host = w.host;
   const arc = host.arc;
   if (!arc) return null;
-  const faces = connectorFaces(w, roomRects, undefined, tol);
-  if (faces) {
-    const a = roomOfFace(faces[0]) ?? null;
-    const b = roomOfFace(faces[1]) ?? null;
-    if (a !== null || b !== null) {
-      if (a === null || b === null) return (a ?? b)!;
-      return [...roomRects.keys()].find((id) => id === a || id === b) ?? a;
-    }
+  let [minus, plus] = connectorFaces(w, roomRects, undefined, tol)!;
+  if (!minus.holders.length && !plus.holders.length && thickHost(w, tol)) {
+    [minus, plus] = connectorFaces(w, roomRects, undefined, "beyond")!;
   }
+  const a = roomOfFace(minus);
+  const b = roomOfFace(plus);
+  if (a !== undefined && b !== undefined) {
+    for (const id of roomRects.keys()) if (id === a || id === b) return id;
+  }
+  if (a !== undefined || b !== undefined) return (a ?? b)!;
   // The bay: along the concave normal from the window centre to the chord a–b.
   const ux0 = arc.center.x - w.at.x;
   const uy0 = arc.center.y - w.at.y;

@@ -179,7 +179,7 @@ export function alongHost(host: NonNullable<AccessConnector["host"]>, at: Point,
 }
 
 /** Only an opening on its wall can reach the two faces at the given tolerance. */
-function thickHost(c: HostedPoint, tol: number) {
+export function thickHost(c: HostedPoint, tol: number) {
   return c.host && c.host.thickness >= 2 * tol && isOnHost(c) ? c.host : null;
 }
 
@@ -246,7 +246,8 @@ export function arcLengthInRoom(arc: Arc, box: RoomBox): number {
  * sampled at the centre and just inside both jambs ({@link JAMB_PROBE_INSET_MM}).
  * On a thick wall all three stations stand 1 mm past the face. Elsewhere they stand
  * one wall thickness from the centreline. The `"beyond"` reading keeps that
- * longer distance for hints about floors too far away to join. `null` without a host.
+ * longer distance for hints and for curved windows whose near faces are both empty.
+ * It never extends a door's reach. `null` without a host.
  *
  * A room whose bounding box, grown by the probe distance, misses the probe path's box is
  * skipped before its shape is asked: a room's box holds its whole floor, so this only
