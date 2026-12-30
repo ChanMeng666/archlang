@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   may stand in the zone. A bed with `clear sides 750 allow bedside_table within 600` keeps its bedside tables, and lint
   names the wardrobe that is really too close (#2731). If a piece reaches past `within`, lint suggests how to
   move it back when possible or how to adjust the limit. `any`, `door`, `wall` and `column` are refused after `allow`.
-  For each zone, `describe()` lists the first 50 qualifying ids in source order as `allowed` and counts any others
+  For each zone, `describe()` lists up to 50 qualifying ids in source order as `allowed` and counts any others
   in `allowed_omitted`. Plan JSON carries the clause as `clear_allow`.
 - The core exports `spelling`, which suggests a name from a list of choices. A connection back to the same room is
   listed in `graph.self_connections`.
