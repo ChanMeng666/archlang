@@ -4,17 +4,17 @@ Base `c2530c28cc38a9fe687ca706f669f84ff6177678` (origin/main). Node 24.22.3, npm
 
 ## Deduplication
 
-Compared [cards](docs/plans/product-roadmap/cards.md) and the root REPORT.md on the following wip/codex/hunt branches before ranking. “New” in each item means no matching issue in either the cards or **any of the 11 available reports**. Related work is identified separately. A missing comparison stays unknown.
+Compared [cards](docs/plans/product-roadmap/cards.md) and the root REPORT.md on the following wip/codex/hunt branches before ranking. “New” in each item means no matching issue in either the cards or **any of the 13 available reports**. Related work is identified separately. A missing comparison stays unknown.
 
-| Hunt | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 47 |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| Tip | 48d00c5b6 | 3fd17c3c5 | 124bd1a8a | 8c671aedd | 8d6066a0a | 498092189 | 31c462ac3 | c460a2685 | 4f9aad7ab | 6142162ef | 9d8e05832 |
+| Hunt | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 45 | 47 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Tip | 48d00c5b6 | 3fd17c3c5 | 124bd1a8a | 8c671aedd | 8d6066a0a | 498092189 | 31c462ac3 | c460a2685 | 4f9aad7ab | 6142162ef | 27c40bcee | 2b7e0caf5 | 9d8e05832 |
 
-No remote branch for 44. At inspection 45 (`4c6aaaa65`) and 46 (`002a89893`) had only start commits and no report. No claim of novelty against those three. Excluded hunt 36 C1 / RM9.779 (flag accepted on other formats), hunt 34 K2 (Chinese text past the page edge), and the explicitly documented default ID reuse.
+Hunt 46 (`002a89893`) had only its start commit and no report. No claim of novelty against it. Excluded hunt 36 C1 / RM9.779 (flag accepted on other formats), hunt 34 K2 (Chinese text past the page edge), and the explicitly documented default ID reuse.
 
 ## Counts
 
-56 distinct plans, 24 affected. Affected means a confirmed discrepancy on at least one tested surface, including T2 and a tracked schedule issue. Counts exclude U items.
+105 distinct synthetic plans, 25 affected. Affected means a confirmed discrepancy on at least one tested surface, including T2 and a tracked schedule issue. Counts exclude U items.
 
 | Replay | Plans | Affected | Breakdown |
 |---|---:|---:|---|
@@ -22,6 +22,25 @@ No remote branch for 44. At inspection 45 (`4c6aaaa65`) and 46 (`002a89893`) had
 | `node report/grid.mjs` | 17 | 9 | Four of five pairs in T1, five of twelve single rooms in T2. |
 | `node report/lines.mjs` | 10 | 6 | Four of six notes in M1, two of four room names in M2. |
 | `node --import tsx report/formats.mjs` | 23 | 6 | Three more T2, one more M2 and two already tracked schedule cases. |
+| `node report/facts.mjs` | 49 | 1 | A3 plus 48 generated controls. |
+
+Separately, three site routes × two zoom levels. Two routes had issues in three of six route/zoom combinations. The built-in playground example is a page fixture, excluded from the synthetic plan counts. **Ten findings** after deduplication, six P2 and four P3. P2 means wrong or inaccessible information or navigation. P3 means a localized readability or documentation gap.
+
+### P2 · W1 · Nineteen invisible Tab stops in the closed Guide sidebar
+
+New. RM9.231 groups the navigation links. RM9.754 is the playground's tab strip.
+
+Run `node report/sites.mjs` on the local docs build, route `/guide`, at 200% (see browser setup below). Leave Menu closed. Tab through “On this page” then press Tab again. The GET STARTED toggle takes focus at x=−288, width 256. The sidebar has opacity 0, right edge x=0 and inert=false. The next link is also offscreen. **19** consecutive stops inside that closed sidebar precede the visible heading permalink. At 100% the sidebar is open on screen and the first toggle starts at x=32.
+
+Expected zero stops in an entirely invisible closed menu. [WCAG 2.2 SC 2.4.7](https://www.w3.org/TR/WCAG22/#focus-visible) requires “a mode of operation where the keyboard focus indicator is visible.” The whole focused box ends 32 px outside the screen. `docs-site/.vitepress/config.ts` registers the custom `theme/components/VPSidebarItem.vue` (toggle template and VPLink). The parent in VitePress's `dist/client/theme-default/components/VPSidebar.vue` uses opacity and translateX below 960 px. Neither removes the children from tab order.
+
+### P2 · W2 · The first-visit tip conceals all six playground toolbar buttons at 200%
+
+New. RM9.238 introduced the tip. RM9.754 concerns different controls and layouts.
+
+Run `node report/sites.mjs` on playground `/` with a fresh profile. At 200% Tab past “Dismiss this tip” without activating it. Zoom out has focus at (320,263), 44 × 44 CSS px. The tip covers x=8–632, y=249.4–311.4. The Zoom out centre hits the tip text. Zoom in, Fit, Fullscreen, Checks and Paths also receive keyboard focus underneath the tip. All 54 samples (3 × 3 per control) hit the tip or its children. The screenshot shows no toolbar or focus ring. At 100% none of those points hits the tip.
+
+Expected a visible focused control, per [WCAG 2.2 SC 2.4.11](https://www.w3.org/TR/WCAG22/#focus-not-obscured-minimum), “not entirely hidden due to author-created content”. The tip can be dismissed separately. `playground/index.html` → `.knobs-tip` (z-index 7) and `playground/src/styles/panels.css` → `.pz-toolbar` both anchor 8 px above the bottom in this layout. `mountKnobsTip` in `playground/src/knobs-tip.ts` controls eligibility and dismissal.
 
 ### P2 · T1 · In a bidi viewer the TXT plan exchanges the two room names
 
@@ -58,6 +77,20 @@ Actual duplicate IDs are `L1-a-title` and `L1-a-desc`. In Chromium's accessibili
 
 [Language reference, lines 6798–6806 and 6955–57](docs/language-reference.md#what-the-embedder-still-owns) says “Several plans inlined in one document must each pass their own `accessible: { idPrefix }`”. Both prefixes survive cleaning and truncation unchanged. Each drawing should resolve to its own title and facts. The undocumented overlap comes from `combineLevels` / `scopeIds` in `src/cli/combine-levels.ts` prepending `L1-` to A's IDs and ID references, entering the namespace that `accIdPrefix` / `renderSvgWith` in `src/backends/svg-drawing.ts` gives B.
 
+### P2 · A3 · Clear dimensions disappear from the accessible drawing
+
+New. RM9.585 / U.9 cover dimension design. A.1 covers speaking automatic chains. The room's added line falls between those treatments.
+
+Run `node report/facts.mjs`. It pipes this input to `node dist/cli.js compile - --accessible --annotate -o -` and `node dist/cli.js describe - --json`.
+
+```arch
+plan "Test" { dims auto rooms clear room id=r at (0,0) size 4000x2000 label "Hall" walls from rooms exterior 200 partition 100 }
+```
+
+The SVG places `3800 × 1800 mm` inside a tspan whose parent text has `aria-hidden="true"`. The room button says only `Room Hall`. Chromium, after the documented root role change to group, exposes `Dimension 4000 millimetres` and `Dimension 2000 millimetres`, with neither clear figure anywhere in the accessibility tree. Both the caption and describe give Hall (6.84 m² net). That area alone cannot identify the two lengths.
+
+Expected access to the inner measurements as well as the axis chain. Subtract 100 mm on each edge to get 3800 and 1800. The [language reference](docs/language-reference.md#keyboard-and-screen-reader-operability-annotate--accessible) says “A figure `dims auto` draws is read as a length” and lines 3082–3084 specify the extra line. `src/elements/room.ts` → `roomStampPrim` groups it with the area, `src/backends/svg-drawing.ts` → `renderSvgWith` hides that secondary room text and `src/describe/spoken.ts` → `SPOKEN.dims` only names unowned figures.
+
 ### P2 · M1 · The notes table prints a vowel on another line
 
 New. RM9.714 / backlog N.6 concern text running out of cells. This cut changes the contents of a syllable even with ample horizontal room.
@@ -93,6 +126,10 @@ Run `node report/lines.mjs` on `plan "Fit" { room id=r at (0,0) size 4000x2000 l
 
 Expected one line at 126 in each case. [Language reference, lines 1846–1855](docs/language-reference.md#rooms) says “A name that fits on one line is drawn exactly as before.” The room has 4000 − 2 × 100 = 3800 mm clear. The script measures a separate SVG text copy, preserving the face, weight and anchor. `src/label-placement.ts` → `wrapLabels` reads 49 × 126 × 0.62 = 3827.88 for the first spelling with separate accents. `src/text-metrics.ts` → `textWidth` counts UTF-16 units and `inkWidth` also charges the mark. `src/label-fit.ts` → `fitLabels` consequently reduces the second name. The longer paired example in the format matrix also wraps across PDF, PNG and DXF.
 
+### P3 · W3 · Area text on the playground drawing measures 4.112 to 1
+
+New. Run `node report/sites.mjs` on the default playground `/` at 100% or 200%. The first visible room's 25.5 m² text uses #7a7a7a on #fbfaf7 with a rendered text box about 11.3 CSS px high at 100% and 4.2 at 200% after automatic fit. The small text is below [WCAG 2.2 SC 1.4.3](https://www.w3.org/TR/WCAG22/#contrast-minimum)'s 4.5 to 1 threshold. The script linearizes each sRGB channel and divides lighter relative luminance + 0.05 by darker + 0.05. This is live area information, also available by opening the room card. `src/theme.ts` → `DEFAULT_THEME.areaLabel` and `roomFill`, `src/elements/room.ts` → `render` and `roomFloorFill`. The same colours occur in the synthetic Test drawing in A3.
+
 ### P3 · A2 · An authored description disappears in the illustrative view
 
 New, documentation discrepancy on a deprecated option. Run `node report/accessible.mjs` (author and iso), or pipe the following to `node dist/cli.js compile - --accessible --view iso -o -`.
@@ -118,9 +155,17 @@ All 23 inputs use `plan "Sample" { schedule rooms room id=r at (0,0) size 4000x2
 | 👩‍💻 + 12, five joined emoji | SVG uses the host emoji face. PNG and PDF warn. DXF text for one cluster is `?\u200d?`, consistent with [DXF text](docs/language-reference.md#output-formats) replacing non-BMP characters. T2 also affects the TXT rows of these two and Thai (22, 14 and 23 cells). |
 | Long names and clipping | 20 Chinese characters give seven plus `...` in the schedule and nine plus `~` in 24-column TXT. The 99-character spaced Latin name breaks over three room lines. Its schedule entry remains whole. The two-word accent pair confirms M2. |
 
-**Duplicate · P2 · schedule area overprint.** Same command and template, minimal test here `"W".repeat(25)`. Chromium measures the uncut name ending at x=2047 while the 8.00 figure begins at 1710, no overlap diagnostic. At least 337 mm of excess relative to that start. The 99-character run reaches x=4762. The [room schedule](docs/language-reference.md#sheet-tables--room-schedule--legend) specifies separate NAME and AREA columns. `src/sheet-tables.ts` → `clipWide` skips both names. Already in RM9.714 / RM4.1 N.6, no matching finding in the 11 reports. These two inputs are counted as visibly affected, excluded from new findings.
+**Duplicate · P2 · schedule area overprint.** Same command and template, minimal test here `"W".repeat(25)`. Chromium measures the uncut name ending at x=2047 while the 8.00 figure begins at 1710, no overlap diagnostic. At least 337 mm of excess relative to that start. The 99-character run reaches x=4762. The [room schedule](docs/language-reference.md#sheet-tables--room-schedule--legend) specifies separate NAME and AREA columns. `src/sheet-tables.ts` → `clipWide` skips both names. Already in RM9.714 / RM4.1 N.6, no matching finding in the 13 reports. These two inputs are counted as visibly affected, excluded from new findings.
 
 The font limitations above are documented in [the language reference, lines 6438–6448 and 6499–6503](docs/language-reference.md). They are excluded from the issue count. RM9.641 addressed mixed fonts, and the 室Č control passes.
+
+## Browser setup and controls
+
+After the core build, run `npm run playground:build:only`, `npm run docs:build:only`, then `node report/sites.mjs --proof`. Playwright serves requests directly from the two build directories and blocks external resources. The optional flag saves local screenshots in report/. Fresh Chromium profiles use actual page zoom at 100% and 200%, with reduced motion. For 1280 × 800 physical pixels, innerWidth × innerHeight and devicePixelRatio were 1280 × 800 at 1 and 640 × 400 at 2. No horizontal document overflow on the three routes. These are keyboard, geometry, computed style and browser accessibility tree observations. No physical screen reader was used.
+
+At both settings, Rooms → Enter → Tab → Enter opened the first room card with focus and Escape returned focus to Rooms. The docs home page's first 22 keyboard stops were visible. The contrast screen found no low pairs among the simple opaque HTML foreground/background samples (10 distinct pairs on playground, 22 each on docs home and Guide). The playground badge measured 5.365 and Guide search text 5.739 where present. This sampling excludes gradients, images, complicated compositing and disabled controls. SVG area text was measured separately.
+
+`node report/facts.mjs` also runs 48 seeded synthetic rectangles with a door and a window and twelve label variants. It checks net and outline areas independently, caption and entrance wording, unique DOM IDs, one primary per ID, button roles and tabindex, spoken chain values and TXT names and opening markers. All 48 passed these specific checks. W3 is a site observation, with no contrast sweep over generated drawings.
 
 ## Unconfirmed as defects
 
