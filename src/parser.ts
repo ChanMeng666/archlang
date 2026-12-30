@@ -2189,9 +2189,9 @@ class Parser {
   #declName(t: Token, role?: "local" | "alias" | "component"): string {
     if (role && isBooleanLiteral(t.value)) {
       this.#report({
-        severity: "error",
-        code: "E_PARSE",
-        message: `"${t.value}" is a boolean literal. Choose another name.`,
+        severity: "warning",
+        code: "W_BOOLEAN_NAME_DEPRECATED",
+        message: `On its own, "${t.value}" is a boolean literal in expressions. Rename this declaration and its references before ArchLang 2.0, which will reject this name.`,
         span: { start: t.start, end: t.end },
       });
     }

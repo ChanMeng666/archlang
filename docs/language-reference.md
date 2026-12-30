@@ -576,9 +576,14 @@ room at (0, 0) size W x H
   (no forward references).
 - Re-defining a name in the same scope is an error. An inner scope (a component
   body or a control-flow block) may **shadow** an outer name.
-- `true` and `false` are boolean literals. Both are reserved in `let` and component
-  names, function and component parameters, `for` variables and `as` aliases for
-  imports and placed components. Room IDs can still use either spelling.
+- In an expression, `true` or `false` on its own is a boolean literal. A qualified
+  reference such as `true.r.right` still works after `place C() as true at (0,0)`.
+  ArchLang 2.0 will reject either spelling as a `let` or component name, a function
+  or component parameter, a `for` variable or an `as` alias for an import or placed
+  component. Older plans still compile with `W_BOOLEAN_NAME_DEPRECATED` at each
+  declaration. Before 2.0, rename the declaration and its references (for example,
+  `as true` and `true.r.right` become `as wing` and `wing.r.right`). Leave boolean
+  literals unchanged. Room IDs can still use either spelling.
 - An unknown name may get a `did you mean …?` hint.
 
 **Reassignment (deprecated).** Once a name is bound, `name = <expr>` updates it

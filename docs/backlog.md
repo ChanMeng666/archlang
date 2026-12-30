@@ -1123,7 +1123,7 @@ the candidate modelling range in M.1.
 
 - 6.6 · A trig/hypot cross-engine audit — measured: no divergence; replacement not motivated → archived (lab)
 
-### 6.7 · `while` and reassignment removal at 2.0 (owner decision: remove at the next MAJOR, no code before then) — `parked`
+### 6.7 · Removal of `while`, reassignment and boolean names at 2.0 (owner decision: remove at the next MAJOR, no code before then) — `parked`
 
 _In the 2.0 bucket: in no schedule, done with V.5, V.6 and PS0.16's escalation at 2.0._
 
@@ -1136,6 +1136,10 @@ plan, one migration note, one byte-identity sweep. No shipped example, `test/fix
 
 Checklist:
 
+- [ ] **Reject `true` and `false` as declaration names.** Replace `W_BOOLEAN_NAME_DEPRECATED`
+      in `Parser.#declName` with an error for `let` and component names, function and component
+      parameters, `for` variables and `as` aliases. Tell users to rename the declaration and its
+      references, including qualified uses such as `true.r.right`. Keep boolean literals and room IDs.
 - [ ] **Escalate, do not delete, the parse.** `Parser.parseWhile` and `Parser.parseAssign`
       (`src/parser.ts`) keep recognising both forms so the error can point at the construct and
       carry the rewrite. `W_WHILE_DEPRECATED`/`W_REASSIGN_DEPRECATED` become errors under new
