@@ -47,105 +47,6 @@ const file = (name: string, body: unknown): string => {
   return p;
 };
 
-let client: Awaited<ReturnType<typeof connect>>;
-beforeAll(async () => {
-  client = await connect();
-});
-afterAll(async () => {
-  await client.close();
-});
-
-/** Compare the agent-facing verdicts with the public API, including each correction and its path. */
-async function validateEverywhere(source: string, intent: Intent) {
-  const { result, scope } = scopeOf(source, intent);
-  const { ok, satisfied, total, subscores, violations } = result;
-  const expected = {
-    ok,
-    satisfied,
-    total,
-    subscores,
-    violations: violations.map(({ code, message, gate }) => ({ code, message, gate })),
-    feedback: feedbackForResult(result),
-    scope,
-  };
-  const args = ["validate", "-", "--intent", file("brief.json", intent), "--feedback", "--json"];
-  const cli = await runArch(args, { input: source });
-  expect(cli.status, cli.stderr).toBe(ok ? 0 : 2);
-  expect(JSON.parse(cli.stdout)).toMatchObject({ ok, intent: expected });
-  expect(await call(client, "validate", { source, intent })).toMatchObject({ ok, intent: expected });
-  return { result, scope, feedback: expected.feedback };
-}
-
-it("a zero room maximum still forbids a hall excused by the total room count", async () => {
-  const ban = { concept: "hall", count: { max: 0 } };
-  const brief = { rooms: 2, roomsInclude: [ban] };
-  const { result, scope, feedback } = await validateEverywhere(HALL, brief);
-  expect(result).toMatchObject({ ok: false, satisfied: 1, total: 2 });
-  expect(result.assertions.map((a) => a.pass)).toEqual([true, false]);
-  expect(scope.unmet).toEqual([{ path: "/roomsInclude/0", code: "E_INTENT_ROOM_MISSING", gate: true }]);
-  expect(feedback).toEqual([expect.stringMatching(/1 room too many.*found 1.*Reduce the matching count to 0/)]);
-  expect(validateIntent(BED, { ...brief, rooms: 1 }).ok).toBe(true);
-  expect(validateIntent(HALL, { rooms: 2, roomsInclude: [{ concept: "bedroom" }] }).ok).toBe(true);
-
-  // A matching room upstairs still exists when another entry claims it by id.
-  const upstairs = `plan "P" {
-    level 0 { room id=b at (0,0) size 3000x4000 label "" }
-    level 1 { room id=h at (0,0) size 3000x4000 label "过厅" uses hall }
-  }`;
-  const named = { concept: "h" };
-  for (const roomsInclude of [
-    [named, ban],
-    [ban, named],
-  ]) {
-    const checked = validateIntent(upstairs, { rooms: 2, roomsInclude });
-    expect(checked.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-    expect(checked.violations).toMatchObject([{ code: "E_INTENT_ROOM_MISSING", predicate: { concept: "hall" } }]);
-  }
-});
-
-it("a zero window maximum stays satisfied after the last window is removed", async () => {
-  const brief = { roomsInclude: [{ concept: "bedroom", windows: { max: 0 } }] };
-  const bare = BED.replace("  window on bed.top width 1200\n", "");
-  const before = await validateEverywhere(BED, brief);
-  expect(before.result.violations).toMatchObject([{ code: "E_INTENT_NO_WINDOW", gate: true }]);
-  expect(before.feedback).toEqual([expect.stringMatching(/^Remove every window.*needed 0–0/)]);
-  const after = await validateEverywhere(bare, brief);
-  expect(after.result).toMatchObject({ ok: true, satisfied: 2, total: 2, violations: [] });
-  expect(after.feedback).toEqual([]);
-
-  const windows = (max: number, facing: "N" | "S") => ({
-    roomsInclude: [{ concept: "bedroom", windows: { max, facing } }],
-  });
-  expect(validateIntent(BED, windows(0, "S")).ok).toBe(true);
-  expect(validateIntent(BED, windows(0, "N")).ok).toBe(false);
-  expect(validateIntent(BED, windows(1, "N")).ok).toBe(true);
-  expect(feedbackForResult(validateIntent(bare, windows(1, "N")))).toEqual([
-    expect.stringMatching(/^Add a window facing N/),
-  ]);
-});
-
-it("a rejected plan leaves adjacency and reachability unmeasured and advisory", async () => {
-  const brief = { adjacency: { requiredEdges: { hall: ["bedroom"] }, source: "brief" }, reachable: true };
-  const paths = ["/adjacency", "/reachable"];
-  for (const source of ['plan "P" { room', 'plan "P" { room at (0,0) size 0x3000 }']) {
-    const { result, scope, feedback } = await validateEverywhere(source, brief);
-    expect(result.diagnostics.some((d) => d.severity === "error")).toBe(true);
-    expect(result).toMatchObject({ ok: false, satisfied: 0, total: 2, subscores: { adjacency: null } });
-    expect(result.assertions.map((a) => [a.pass, a.unread, a.contact])).toEqual([
-      [false, true, undefined],
-      [false, true, undefined],
-    ]);
-    expect(scope.unmeasured).toEqual(paths);
-    expect(scope.unmet).toEqual(paths.map((path) => ({ path, code: "E_INTENT_UNMEASURED", gate: false })));
-    expect(feedback).toEqual(paths.map(() => expect.stringMatching(/^Resolve the plan errors/)));
-  }
-  expect(validateIntent(HALL, brief)).toMatchObject({ ok: true, satisfied: 2, subscores: { adjacency: 1 } });
-  const closed = HALL.replace("  door between hall and bedroom at center width 800\n", "");
-  const miss = validateIntent(closed, brief);
-  expect(miss).toMatchObject({ ok: true, satisfied: 0, subscores: { adjacency: 0 } });
-  expect(miss.violations.map((v) => v.code)).toEqual(["E_INTENT_NOT_ADJACENT", "E_INTENT_UNREACHABLE"]);
-});
-
 describe("scope, apart from the score (AF31)", () => {
   it("an empty brief checks nothing: it still scores 1, but nothing holds and coverage is unknown", () => {
     const { result, scope } = scopeOf(BED, {});
@@ -357,4 +258,105 @@ describe("the CLI carries it last, and refuses what it cannot map", () => {
     expect(r.status).toBe(3);
     expect(r.stderr).toContain("/colour: unknown key");
   }, 60_000);
+});
+
+describe("brief verdicts in the API, CLI and MCP", () => {
+  let client: Awaited<ReturnType<typeof connect>>;
+  beforeAll(async () => {
+    client = await connect();
+  });
+  afterAll(async () => {
+    await client.close();
+  });
+
+  /** Compare the agent-facing verdicts with the public API, including each correction and its path. */
+  async function validateEverywhere(source: string, intent: Intent) {
+    const { result, scope } = scopeOf(source, intent);
+    const { ok, satisfied, total, subscores, violations } = result;
+    const expected = {
+      ok,
+      satisfied,
+      total,
+      subscores,
+      violations: violations.map(({ code, message, gate }) => ({ code, message, gate })),
+      feedback: feedbackForResult(result),
+      scope,
+    };
+    const args = ["validate", "-", "--intent", file("brief.json", intent), "--feedback", "--json"];
+    const cli = await runArch(args, { input: source });
+    expect(cli.status, cli.stderr).toBe(ok ? 0 : 2);
+    expect(JSON.parse(cli.stdout)).toMatchObject({ ok, intent: expected });
+    expect(await call(client, "validate", { source, intent })).toMatchObject({ ok, intent: expected });
+    return { result, scope, feedback: expected.feedback };
+  }
+
+  it("a zero room maximum still forbids a hall excused by the total room count", async () => {
+    const ban = { concept: "hall", count: { max: 0 } };
+    const brief = { rooms: 2, roomsInclude: [ban] };
+    const { result, scope, feedback } = await validateEverywhere(HALL, brief);
+    expect(result).toMatchObject({ ok: false, satisfied: 1, total: 2 });
+    expect(result.assertions.map((a) => a.pass)).toEqual([true, false]);
+    expect(scope.unmet).toEqual([{ path: "/roomsInclude/0", code: "E_INTENT_ROOM_MISSING", gate: true }]);
+    expect(feedback).toEqual([expect.stringMatching(/1 room too many.*found 1.*Reduce the matching count to 0/)]);
+    expect(validateIntent(BED, { ...brief, rooms: 1 }).ok).toBe(true);
+    expect(validateIntent(HALL, { rooms: 2, roomsInclude: [{ concept: "bedroom" }] }).ok).toBe(true);
+
+    // A matching room upstairs still exists when another entry claims it by id.
+    const upstairs = `plan "P" {
+    level 0 { room id=b at (0,0) size 3000x4000 label "" }
+    level 1 { room id=h at (0,0) size 3000x4000 label "过厅" uses hall }
+  }`;
+    const named = { concept: "h" };
+    for (const roomsInclude of [
+      [named, ban],
+      [ban, named],
+    ]) {
+      const checked = validateIntent(upstairs, { rooms: 2, roomsInclude });
+      expect(checked.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      expect(checked.violations).toMatchObject([{ code: "E_INTENT_ROOM_MISSING", predicate: { concept: "hall" } }]);
+    }
+  });
+
+  it("a zero window maximum stays satisfied after the last window is removed", async () => {
+    const brief = { roomsInclude: [{ concept: "bedroom", windows: { max: 0 } }] };
+    const bare = BED.replace("  window on bed.top width 1200\n", "");
+    const before = await validateEverywhere(BED, brief);
+    expect(before.result.violations).toMatchObject([{ code: "E_INTENT_NO_WINDOW", gate: true }]);
+    expect(before.feedback).toEqual([expect.stringMatching(/^Remove every window.*needed 0–0/)]);
+    const after = await validateEverywhere(bare, brief);
+    expect(after.result).toMatchObject({ ok: true, satisfied: 2, total: 2, violations: [] });
+    expect(after.feedback).toEqual([]);
+
+    const windows = (max: number, facing: "N" | "S") => ({
+      roomsInclude: [{ concept: "bedroom", windows: { max, facing } }],
+    });
+    expect(validateIntent(BED, windows(0, "S")).ok).toBe(true);
+    expect(validateIntent(BED, windows(0, "N")).ok).toBe(false);
+    expect(validateIntent(BED, windows(1, "N")).ok).toBe(true);
+    expect(feedbackForResult(validateIntent(bare, windows(1, "N")))).toEqual([
+      expect.stringMatching(/^Add a window facing N/),
+    ]);
+  });
+
+  it("a rejected plan leaves adjacency and reachability unmeasured and advisory", async () => {
+    const brief = { adjacency: { requiredEdges: { hall: ["bedroom"] }, source: "brief" }, reachable: true };
+    const paths = ["/adjacency", "/reachable"];
+    for (const source of ['plan "P" { room', 'plan "P" { room at (0,0) size 0x3000 }']) {
+      const { result, scope, feedback } = await validateEverywhere(source, brief);
+      expect(result.diagnostics.some((d) => d.severity === "error")).toBe(true);
+      expect(result).toMatchObject({ ok: false, satisfied: 0, total: 2, subscores: { adjacency: null } });
+      expect(result.assertions.map((a) => [a.pass, a.unread, a.contact])).toEqual([
+        [false, true, undefined],
+        [false, true, undefined],
+      ]);
+      expect(scope.unmeasured).toEqual(paths);
+      expect(scope.unmet).toEqual(paths.map((path) => ({ path, code: "E_INTENT_UNMEASURED", gate: false })));
+      expect(feedback).toEqual(paths.map(() => expect.stringMatching(/^Resolve the plan errors/)));
+    }
+    expect(validateIntent(HALL, brief)).toMatchObject({ ok: true, satisfied: 2, subscores: { adjacency: 1 } });
+    const closed = HALL.replace("  door between hall and bedroom at center width 800\n", "");
+    const miss = validateIntent(closed, brief);
+    expect(miss).toMatchObject({ ok: true, satisfied: 0, subscores: { adjacency: 0 } });
+    expect(miss.violations.map((v) => v.code)).toEqual(["E_INTENT_NOT_ADJACENT", "E_INTENT_UNREACHABLE"]);
+  });
 });
