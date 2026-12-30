@@ -44,7 +44,7 @@ Errors can never be expected.
 | [`E_DOOR_KIND_CLAUSE`](#e_door_kind_clause) | error | That clause is not available on this kind of door. |
 | [`E_DOOR_KIND_CURVED`](#e_door_kind_curved) | error | A sliding-family or garage door cannot sit on a curved wall. |
 | [`E_DOOR_LANDING`](#e_door_landing) | error | A door's `on <stair>.landing` names no landing it can stand on. |
-| [`E_DOOR_LIFT`](#e_door_lift) | error | A garage door's `lift` needs a `head`, and `lift high` a length below it. |
+| [`E_DOOR_LIFT`](#e_door_lift) | error | Garage doors need a `head` for `lift standard` and `lift high`. Only `lift vertical` works without one. |
 | [`E_DOOR_OPEN_RANGE`](#e_door_open_range) | error | `open` must be between 0 and 1. |
 | [`E_DOOR_WIDTH`](#e_door_width) | error | Door must have a positive width. |
 | [`E_DOTTED_DECL`](#e_dotted_decl) | error | A dotted name cannot be declared. |
@@ -79,7 +79,7 @@ Errors can never be expected.
 | [`E_IMPORT_NOT_ARCH`](#e_import_not_arch) | error | An imported module is not a `.arch` file. |
 | [`E_IMPORT_NOT_EXPORTED`](#e_import_not_exported) | error | Imported name is not exported by the module. |
 | [`E_IMPORT_NOT_FOUND`](#e_import_not_found) | error | Import path could not be resolved. |
-| [`E_IMPORT_OUTSIDE_ROOT`](#e_import_outside_root) | error | An imported module lies outside the import root. |
+| [`E_IMPORT_OUTSIDE_ROOT`](#e_import_outside_root) | error | An imported module lies outside both the import root and the entry directory. |
 | [`E_IMPORT_PARSE`](#e_import_parse) | error | Imported module has a parse error. |
 | [`E_IMPORT_TOO_LARGE`](#e_import_too_large) | error | An imported module is larger than the CLI reads. |
 | [`E_INDEX`](#e_index) | error | Array index out of range. |
@@ -675,7 +675,7 @@ wall interior thickness 100 { (a.left, 0) (a.left, 3000) }   # fixed: the room a
 
 *error* — More than 500 diagnostics; further diagnostics were not collected.
 
-**Cause.** One compile reports at most 500 diagnostics. Past that the lexer and parser stop collecting and every later stage's are dropped, except a budget or cap that stopped the work (`E_STEP_LIMIT`, `E_DRAWING_LIMIT`, `E_ELEMENT_LIMIT` and the other `*_LIMIT` codes), which are always kept, and this one closes the list, at the byte just past the 500th diagnostic kept. A page of stray characters, thousands of repeated declarations or one bad statement inside a long loop would otherwise cost more to report than the plan costs to compile. It is the error form, raised when any diagnostic, kept or dropped, is an error, so the plan draws nothing; when every one is a warning the limit is `W_DIAGNOSTIC_LIMIT` instead.
+**Cause.** One compile reports at most 500 diagnostics. Past that the lexer and parser stop collecting and every later stage's are dropped, except a budget or cap that stopped the work (`E_STEP_LIMIT`, `E_DRAWING_LIMIT`, `E_ELEMENT_LIMIT` and the other `*_LIMIT` codes), which are always kept, and this one closes the list, at the end of the last retained ordinary diagnostic in UTF-16 code units (end of source if it lacks a local span). A page of stray characters, thousands of repeated declarations or one bad statement inside a long loop would otherwise cost more to report than the plan costs to compile. It is the error form, raised when any diagnostic, kept or dropped, is an error, so the plan draws nothing; when every one is a warning the limit is `W_DIAGNOSTIC_LIMIT` instead.
 
 **Fix.** Fix the first problems reported (they usually share one cause: a pasted binary file, a block that never closes, one bad line inside a loop) and compile again.
 
@@ -807,11 +807,11 @@ door on n at 1000 width 900 on st1.landing   # fixed: the whole doorway is again
 
 ## E_DOOR_LIFT
 
-*error* — A garage door's `lift` needs a `head`, and `lift high` a length below it.
+*error* — Garage doors need a `head` for `lift standard` and `lift high`. Only `lift vertical` works without one.
 
 **Cause.** `lift standard|high <mm>|vertical` says where a `garage` door's panel goes when it opens, and the plan draws how far it reaches into the room: the `head` for `standard`, the `head` less the length for `high`. Either is refused on a door that writes no `head`, because the default head is an assumption and a depth drawn from it would look measured. The length after `high` counts from the head of the opening up to where the panel turns level, so it must be more than 0 (at 0 the panel turns at the head: `lift standard`) and less than the `head` (from there on nothing is left to turn level: `lift vertical`). `lift vertical` reaches nowhere into the room and needs no `head`.
 
-**Fix.** Write the door's `head` in millimetres; for `lift high`, a length more than 0 and less than it, or the word the length already means: `lift standard` or `lift vertical`.
+**Fix.** For `lift standard` or `lift high`, write `head` in mm. The `high` length must be positive and below the head. Use `lift vertical` for no overhead panel.
 
 ```arch static
 wall id=w exterior thickness 240 { (0,0) (6000,0) }
@@ -1218,9 +1218,9 @@ furniture bed at (0,0) size 1500x2000 in bedrm   # fixed: the room exists
 
 *error* — Furniture rotation must be a quarter-turn.
 
-**Cause.** A furniture item's `rotate` is not one of 0, 90, 180, or 270 degrees.
+**Cause.** A furniture item's `rotate` must be a multiple of 90 degrees. Angles wrap at 360, so `rotate -90` and `rotate 270` give the same turn.
 
-**Fix.** Use a quarter-turn: `rotate 0|90|180|270`.
+**Fix.** Use a multiple of 90, e.g. `rotate 90`.
 
 ```arch static
 furniture wc at (0,0) size 400x700 rotate 45   # error: not a quarter-turn
@@ -1408,14 +1408,14 @@ import "lib/missing.arch": a   # error
 
 ## E_IMPORT_OUTSIDE_ROOT
 
-*error* — An imported module lies outside the import root.
+*error* — An imported module lies outside both the import root and the entry directory.
 
-**Cause.** The `archlang` CLI reads an `import` only from inside its import root (the directory it was started in, or the directory `--import-root <dir>` names) or from under the compiled plan's own directory. The path is resolved with symbolic links and junctions followed, so a `..`, an absolute path, a drive letter or a link cannot leave the root. A library beside or below the plan, or in a sibling directory under the root, still imports; one above both does not.
+**Cause.** The `archlang` CLI reads an `import` only from inside its import root (the directory it was started in, or the directory `--import-root <dir>` names) or from under the compiled plan's own directory. The path is resolved with symbolic links and junctions followed, so a `..`, an absolute path, a drive letter or a link must still resolve under one of the two roots. A library beside or below the plan, or in a sibling directory under the root, still imports; one above both does not.
 
 **Fix.** Run `archlang` from a directory that contains both the plan and the library, or pass `--import-root <dir>` naming a directory that contains them.
 
 ```arch static
-import "lib.arch" as lib   # error when lib.arch resolves outside the import root (e.g. through a link)
+import "lib.arch" as lib   # error when lib.arch resolves outside both roots (e.g. through a link)
 ```
 
 ## E_IMPORT_PARSE
@@ -1532,10 +1532,10 @@ furniture wc against r_bath.top offset 1400 in r_bath
 
 **Cause.** An intent `adjacency` edge names two concepts (e.g. hall ↔ bathroom) that are not joined by an interior door or cased opening in the plan's modeled connectivity.
 
-**Fix.** On a long enough shared wall, try `door between <a> and <b> at center width 800` or `opening between <a> and <b> at center width 800`. If they share none (a room between them, or only a corner), no door can join them: move or resize one first, or accept the way through the room between; `validate --intent --feedback` says which, from the rooms' own geometry. Advisory tier: this is scored and reported by `validateIntent` but does NOT fail `ok` (gate: false) — one-shot topology is what the loop tools address.
+**Fix.** On a long enough shared wall, try `door between a and b at center width 900` or `opening between a and b at center width 800`. If they share none (a room between them, or only a corner), no door can join them: move or resize one first, or accept the way through the room between; `validate --intent --feedback` says which, from the rooms' own geometry. Advisory tier: this is scored and reported by `validateIntent` but does NOT fail `ok` (gate: false) — one-shot topology is what the loop tools address.
 
 ```arch static
-door on wall_hall_bath at 50% width 800   # connect the hall to the bathroom
+door between a and b at center width 900
 ```
 
 ## E_INTENT_NO_DOOR
@@ -3072,7 +3072,7 @@ room at (0,0) size 3000x4000   # fixed: a positive width
 
 *error* — A lint ruleset value is not a finite number within the modelling range.
 
-**Cause.** `lint(source, { ruleset })` (and `lintWithCoverage`) lays the caller's overrides over the defaults and the named profile, then checks every numeric field of the result before the plan is resolved: each must hold a finite number within ±33,554,432 (2^25, the modelling range `E_OUT_OF_RANGE` holds coordinates to), whatever its unit (mm, m² or a ratio), and a size a rule fits a shape to (`minStandableMm`) must also be above 0. `NaN`, `Infinity`, a value like `1e300`, or something that is not a number at all (`undefined`, which `{ doorwayLandingMm: undefined }` lays over the default, a string such as `"500"`, an object, a boolean) would otherwise reach the rules and their spatial grids. The per-use tables (`minRoomAreaByUseM2`, `minRoomShortSideByUseMm`, `minPathClearWidthByUseMm`) are checked entry by entry, each named by a dotted key (`minRoomAreaByUseM2.bedroom`); an entry left `undefined` is no entry. `null`, where a field allows it (a rule turned off, a use exempted), passes. One error per bad value, naming the key and what the value is (not a number, not finite, beyond the range, zero or less, `undefined`, a string…) but never the value itself, in the code-unit order of the keys, at byte 0, since the fault is the option and not the source; no rule runs, so the coverage report is `null`. The CLI and the MCP servers pass only named profiles, so only a library caller can raise it.
+**Cause.** `lint(source, { ruleset })` (and `lintWithCoverage`) lays the caller's overrides over the defaults and the named profile, then checks every numeric field of the result before the plan is resolved: each must hold a finite number within ±33,554,432 (2^25, the modelling range `E_OUT_OF_RANGE` holds coordinates to), whatever its unit (mm, m² or a ratio), and a size a rule fits a shape to (`minStandableMm`) must also be above 0. `NaN`, `Infinity`, a value like `1e300`, or something that is not a number at all (`undefined`, which `{ doorwayLandingMm: undefined }` lays over the default, a string such as `"500"`, an object, a boolean) would otherwise reach the rules and their spatial grids. The per-use tables (`minRoomAreaByUseM2`, `minRoomShortSideByUseMm`, `minPathClearWidthByUseMm`) are checked entry by entry, each named by a dotted key (`minRoomAreaByUseM2.bedroom`); an entry left `undefined` is no entry. `null`, where a field allows it (a rule turned off, a use exempted), passes. One error per bad value, naming the key and what the value is (not a number, not finite, beyond the range, zero or less, `undefined`, a string…) but never the value itself, in the code-unit order of the keys, at source offset 0, since the fault is the option and not the source; no rule runs, so the coverage report is `null`. The CLI and the MCP servers pass only named profiles, so only a library caller can raise it.
 
 **Fix.** Pass a finite number within the range (above 0 for `minStandableMm`), or leave the key out to keep its default; `null` turns off a rule whose field allows it.
 
@@ -3611,7 +3611,7 @@ let x = frobnicate(2)   # fixed: defined with let
 
 *error* — The lint profile asked for does not exist.
 
-**Cause.** `lint(source, { profile })` (and `lintWithCoverage`, `lintCoverage`, `lintReport`) was given a name that is no built-in profile (`LINT_PROFILE_NAMES` lists them), usually a misspelt one. Running the default ruleset instead would report a plan clean under a profile it was never held to, so no rule runs and the coverage report is `null`. The message echoes at most 64 characters of the name and lists the profiles; a near one is a did-you-mean hint. It is reported at byte 0, since the fault is the option and not the source, before the plan is read. In the library, no profile or the empty string is the default ruleset and is no error. A bad `ruleset` number is reported beside it (`E_RULESET_VALUE`). The CLI (exit 3) and the hosted servers refuse an unknown profile themselves, the empty string among them, so only a library caller sees this code.
+**Cause.** `lint(source, { profile })` (and `lintWithCoverage`, `lintCoverage`, `lintReport`) was given a name that is no built-in profile (`LINT_PROFILE_NAMES` lists them), usually a misspelt one. Running the default ruleset instead would report a plan clean under a profile it was never held to, so no rule runs and the coverage report is `null`. The message echoes at most 64 characters of the name and lists the profiles; a near one is a did-you-mean hint. It is reported at source offset 0, since the fault is the option and not the source, before the plan is read. In the library, no profile or the empty string is the default ruleset and is no error. A bad `ruleset` number is reported beside it (`E_RULESET_VALUE`). The CLI (exit 3) and the hosted servers refuse an unknown profile themselves, the empty string among them, so only a library caller sees this code.
 
 **Fix.** Pass one of the names the message lists, or leave `profile` out for the default ruleset (it has no name; `default` is refused too). Numbers of your own go in `ruleset`, with or without a profile.
 
@@ -4754,12 +4754,20 @@ door on w1 at 3000 width 900   # fixed: clear of the corner
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** A door's position is outside the reach of the nearest matching wall, or no wall matches its reference. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.
+**Cause.** A door's position is outside the reach of the nearest matching wall, or no wall matches its reference. The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.
 
 **Fix.** Move the door onto a wall. Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is.
 
 ```arch static
-door at (9999,9999) width 900   # warning: not on a wall
+wall id=w exterior thickness 200 { (0,0) (4000,0) }
+door at (2000,500) width 900 wall w
+```
+
+**Fixed.**
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) (4000,0) }
+door on w at center width 900
 ```
 
 ## W_DOOR_ONTO_VOID
@@ -6015,12 +6023,20 @@ dim (4360,4230)->(3640,5190) offset 0   # fixed: a hand dim, jamb to jamb, on th
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** A cased opening's position is outside the reach of the nearest matching wall, or no wall matches its reference. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.
+**Cause.** A cased opening's position is outside the reach of the nearest matching wall, or no wall matches its reference. The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.
 
 **Fix.** Move the opening onto a wall. Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is.
 
 ```arch static
-opening at (9999,9999) width 1000   # warning: not on a wall
+wall id=w exterior thickness 200 { (0,0) (4000,0) }
+opening at (2000,500) width 1000 wall w
+```
+
+**Fixed.**
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) (4000,0) }
+opening on w at center width 1000
 ```
 
 ## W_OPENING_OVERLAP
@@ -6324,7 +6340,7 @@ wall partition thickness 100 { (4000,0) (4000,4000) }   # lint: stops short, bat
 
 **Expect.** Write `expect W_ROOM_NOT_EQUATOR_FACING reason "Explain why"` before the flagged standalone room.
 
-**Cause.** The plan declares `site`, so the equator-facing side is known (`S` in the northern hemisphere, `N` in the southern), and a habitable room — a bedroom, living or dining space — has at least one window with none of them on that aspect. A `glazed_sliding` door to the outside is read as a window; a `roof_window`, which faces up, is not. **This is a drafting heuristic, not a measured daylight outcome:** it says the room's windows do not face the equator, and nothing more. A south window in Reykjavík and one in Singapore are not the same daylight, and this rule does not distinguish them (there is no sun model, latitude or date anywhere in ArchLang). The rule cannot fire at all in a plan with no `site`, and a room with NO window is `W_BEDROOM_NO_WINDOW`'s report, not this one.
+**Cause.** The plan declares `site`, so the equator-facing side is known (`S` in the northern hemisphere, `N` in the southern), and a habitable room — a bedroom, living or dining space — has at least one window with none of them on that aspect. A `glazed_sliding` door to the outside is read as a window; a `roof_window`, which faces up, is not. **This is a drafting heuristic, not a measured daylight outcome:** it says the room's windows do not face the equator, and nothing more. A south window in Reykjavík and one in Singapore are not the same daylight, and this rule does not distinguish them (there is no sun model, latitude or date anywhere in ArchLang). The rule needs a declared street or hemisphere. For rooms without windows, see `W_BEDROOM_NO_WINDOW` for bedrooms and `W_HABITABLE_NO_WINDOW` for living and dining rooms.
 
 **Fix.** Move a window onto the room's equator-facing facade, or accept the aspect — an urban plot often has no equator-facing wall to spare. There is deliberately NO machine fix: the remedy is a geometric decision (which facade, which wall, what else it displaces) and the compiler does not make those (ADR 0005).
 
@@ -7556,12 +7572,20 @@ for i in 0..5 {
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** A window's position is outside the reach of the nearest matching wall, or no wall matches its reference. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.
+**Cause.** A window's position is outside the reach of the nearest matching wall, or no wall matches its reference. The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.
 
 **Fix.** Move the window onto a wall. Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is.
 
 ```arch static
-window at (9999,9999) width 1200   # warning: not on a wall
+wall id=w exterior thickness 200 { (0,0) (4000,0) }
+window at (2000,500) width 1200 wall w
+```
+
+**Fixed.**
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) (4000,0) }
+window on w at center width 1200
 ```
 
 ## W_ZONE_FILL_INSTANCE
