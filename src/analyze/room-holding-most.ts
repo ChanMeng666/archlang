@@ -9,9 +9,8 @@ import { chargeSteps } from "../expr.js";
 import { arcPointAt } from "../geometry/arc.js";
 import { type EdgeLoop, edgeEnd, edgeStart, loopAreaFrom } from "../geometry/band.js";
 import { arcParamSigned, lineCircleParams, subArc } from "../geometry/intersect.js";
-import { polygonArea, VERTEX_EPS } from "../geometry/polygon.js";
+import { clipToConvex, polygonArea, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
 import { type BBox, rectOverlapAmounts } from "../geometry/rect.js";
-import { clipToBox } from "../geometry/slab-area.js";
 import type { RRoom, RVoid } from "../ir.js";
 import { type PlanSteps, type StepStop, drawStorey } from "../lint/plan-steps.js";
 import { sortSteps } from "../room-tiling.js";
@@ -85,9 +84,10 @@ function overlap(p: BBox, b: RoomBox): number {
   if (ox <= 0 || oy <= 0) return 0;
   if (b.edges) return curvedOverlap(b.edges, p);
   if (!b.poly) return ox * oy;
-  // A clip pass can emit two vertices per input. Include the copy and the final area pass.
-  chargeSteps(32 * b.poly.length);
-  return polygonArea(clipToBox(b.poly, p.x, p.y, p.x + p.w, p.y + p.h));
+  // Pay for the four corners and their winding. Each of four passes can double the ring.
+  // Include the input copy and final area scan, translated before multiplication.
+  chargeSteps(8 + 32 * b.poly.length);
+  return polygonArea(clipToConvex(b.poly, rectRing(p)));
 }
 
 /** Count each room's own share of the whole gap, with the smallest id winning a tie (CRF2).
