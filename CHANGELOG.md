@@ -16,14 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `room … floor_offset <mm>` sets a room's finished floor relative to its storey
   (positive up). `describe().heights.rooms[]` reports each room's offset, elevation
-<<<<<<< HEAD
-  and clear height. A change of level draws as a thin line; `--overlay floor-levels`
-  prints the numeric tags (#2693).
+  and clear height. The plan draws nothing new for the room clause (#2693).
 - The 3D preview moves each offset room's slab, floor, openings and furniture
   with that room, and sections label the distinct floors (#2693).
-=======
-  and clear height. The plan draws nothing new for the room clause (#2693).
->>>>>>> feat/floor-offset-2-steps
 - `steps risers <n> going <mm>` on a `door`, an `opening`, or `open between` draws
   the flight in the lower room. `risers` is 2 to 64; one riser is refused, and no
   `steps` means a single threshold. `describe().access.edges[]` reports the floor
