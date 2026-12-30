@@ -24,6 +24,10 @@
  * the room's clauses after `floor boards` whatever follows them, `inline:the-words-on-a-room-line`
  * is `E_PARSE` (a call and two board widths on a room's own line).
  *
+ * RM9.700 shares these same example rows, pins and step measurements with the wall-face
+ * law. Every row predates measured walls. Check this here so the full example corpus runs
+ * once for both laws. Old uses of the word itself live in wall-face-byte-identity.test.ts.
+ *
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
 
@@ -132,6 +136,7 @@ suite("`clear <W>x<D>` — the byte-identity law", () => {
     (name, digest) => {
       const row = ROWS.get(name)!;
       expect(writesClear(row.src)).toBe(false);
+      expect(row.src).not.toMatch(/(?:\b|\d)face[ \t]+(?:left|right)\s*\{/);
       expect(lawDigest(API, row.src, row.dir ? makeNodeWorld(row.dir) : undefined)).toBe(digest);
     },
     30_000,

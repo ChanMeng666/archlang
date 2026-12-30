@@ -81,6 +81,9 @@ export function thawed<T extends ResolvedElement>(el: T): T {
  */
 export const gridOfWalls = new WeakMap<readonly RWall[], number>();
 
+/** Perpendicular supports of a measured wall, in storey coordinates, for opt-in depends. */
+export const wallFaceSupports = new WeakMap<RWall, readonly RWall[]>();
+
 /** Lazily read descendant openings in the frame of the group being settled.
  * An exhausted advice budget returns undefined, never an empty wall. */
 export const instanceOpenings = new WeakMap<

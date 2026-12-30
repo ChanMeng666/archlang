@@ -153,6 +153,7 @@ describe("the stage ladder and the per-rule table", () => {
       W_ROOM_OVERLAP: "rooms",
       // BW15.3: a terrain no wall point lies on, judged on the walls' points.
       W_TERRAIN_MISSES_PLAN: "walls",
+      W_WALL_FACE_OVERRUN: "walls",
       W_DOOR_OFF_WALL: "openings",
       W_WINDOW_OFF_WALL: "openings",
       W_OPENING_OFF_WALL: "openings",
