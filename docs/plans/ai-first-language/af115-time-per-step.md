@@ -29,6 +29,14 @@ two rows, `OPENING_HEAVY/describe` and `STACKED_WALLS/compile`.
 | MULTI_STOREY | describe | 0.29 · 0.78 · 0.53 | 0.26 · 0.65 · 0.33 |
 | MULTI_STOREY | lint | 0.86 · 1.15 · 0.92 | 0.70 · 0.89 · 0.77 |
 
+## Interpreting the flags
+
+**`OPENING_HEAVY/describe`** kept four rooms and counted eight analysis steps at every
+size. With that denominator fixed, the time per step grew at the same rate as total
+time. From small to large, elapsed time grew roughly 6–7× while the element count grew
+9.7× (104 to 1,004). Growth was sublinear over this range, so this row needs no
+separate performance card.
+
 ## No count at one or more sizes
 
 - STACKED_WALLS / describe
