@@ -329,6 +329,24 @@ openings) and walks it from the exterior. For the studio:
 | `mainEntrance` | which entrance is the **front door**: `{ door, basis, candidates }`. **Present only on a storey with more than one entrance.** The candidates are the exterior doors with a leaf that are not a `garage` door, do not open onto an `outdoor balcony`, and do not open into a private room (a bedroom, bath or WC with no living, dining, kitchen, entry, hall or circulation use beside it, so a studio's door stays one); width never decides. In order, each step must single out exactly one door: the one door into an entry, hall or circulation room, of any leaf, but only when every other candidate opens into a service room (utility, storage, garage) (`basis: "entry-room"`); else, with `site`, the one **hinged** door not into a service room whose wall faces `site.street` (`"street"`; a wall at 45° faces no single side, and a street side with only service doors is refused); else the only candidate (`"sole"`). Otherwise the choice is refused, `door: null`: `"tie"` (the candidates are listed) or `"no-candidate"`. A storey a stair or lift arrives on from a storey below that has a candidate of its own names none (`"upper-storey"`) |
 | `rooms[].depthFromMainEntrance` | connectors passed from the main entrance (its room is `1`) **without going outside**; `null` for a room reached only through another door from outside. Present only when `mainEntrance.door` names a door. `depthFromEntrance` is unchanged beside it |
 
+**Rooms drawn to a wall face.** Inch measurements round independently. For example,
+`21in` rounds to 533 mm and `10.5in` to 267 mm. Where half the wall thickness
+exceeds the contact tolerance and ends in half a millimetre, a room edge up to
+that next whole millimetre counts as touching. This applies across the wall.
+It does not extend the ends of the opening or close a 1 mm gap.
+
+This only accounts for rounding a half millimetre up. Moving a wall can
+still change which room gets a window when its coordinates round separately.
+For example, a `16in` wall is 406 mm thick. At `x = 0`, an edge at `8in` is
+203 mm away and touches the face. At `x = 8ft`, an edge at `8ft8in` is
+2642 − 2438 = 204 mm away. The window does not count towards that room.
+
+**After demolition.** Even for a thick `status demolish` wall, the access graph
+samples one former wall thickness from its centreline on both sides. Two different
+rooms must each occupy a side alone and meet the ordinary edge tolerance at
+the centreline (200 mm by default). A door through a standing wall instead
+uses the face test above.
+
 **What if the centre falls exactly on a shared room boundary?** With at most two rooms
 touching the opening centre within the original tolerance, the room covering more of the
 clear span on that face wins. For equal lengths the room declared first wins. For example,

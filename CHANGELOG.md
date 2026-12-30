@@ -51,6 +51,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   passes the window check, which can raise the score. If the plan cannot be read,
   adjacency and reachability checks now report `E_INTENT_UNMEASURED` in place of
   `E_INTENT_NOT_ADJACENT` and `E_INTENT_NO_DOOR`.
+- When half a thick wall's width ends in 0.5 mm, a room drawn to the next whole
+  millimetre now gets credit for its windows and enclosure. This covers a `21in`
+  wall with a `10.5in` inset. A full 1 mm gap still counts. Window sills and opening
+  tags find shallow rooms just past the wall. With floor just beyond only one face
+  of a thick wall, `swing inward` now opens into the room on that side. A point inside
+  another room no longer counts as an outside exit through a thick wall. Window
+  advice recognises deep curved bays, and equal spans on a curved face go to the
+  first room written.
 
 ### Internal
 
