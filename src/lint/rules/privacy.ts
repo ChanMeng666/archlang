@@ -203,12 +203,15 @@ function exteriorRun(ctx: LintContext, id: string, tol: number): { mm: number; c
   const box = ctx.roomRects.get(id)!;
   const useless = (a: Point, b: Point): Array<{ from: number; to: number }> => {
     const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    let host = ext[0]!;
+    let host: (typeof ext)[number] | undefined;
     let near = Number.POSITIVE_INFINITY;
     for (const s of ext) {
+      // A courtyard divider can end closer to the midpoint than the supporting wall.
+      if (collinearOverlapLength(a, b, s.a, s.b, perimeterReach(s.thickness, tol)) <= 0) continue;
       const d = distPointToSegment(m, s.a, s.b);
       if (d < near) [host, near] = [s, d];
     }
+    if (!host) return [];
     const out = closedAlongEdge(ground, box, a, b, host, tol);
     for (const r of out) closed.add(r.key);
     return out;

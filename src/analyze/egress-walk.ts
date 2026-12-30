@@ -38,7 +38,8 @@ export function closedAlongEdge(
   const [ux, uy] = [(b.x - a.x) / len, (b.y - a.y) / len];
   const { thickness } = host;
   const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-  const s = pointInRoomBox({ x: m.x - uy * thickness, y: m.y + ux * thickness }, box) ? -1 : 1;
+  // Read the inside 1 mm from the edge. A whole wall thickness can overshoot a shallow room.
+  const s = pointInRoomBox({ x: m.x - uy, y: m.y + ux }, box) ? -1 : 1;
   const off = (host.a.x - a.x) * -uy + (host.a.y - a.y) * ux;
   const shift = s * thickness + (Math.abs(off) > tol && Math.abs(off) <= thickness / 2 + VERTEX_EPS ? off : 0);
   const [nx, ny] = [-uy * shift, ux * shift];

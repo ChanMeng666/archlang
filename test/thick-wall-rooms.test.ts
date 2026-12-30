@@ -1,7 +1,8 @@
 /** Thick walls at room faces in enclosure, access, placement and advice (RM9.761). */
 
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe, finish, lint, suggestTopology } from "../src/index.js";
+import { compile, describe, finish, lint, resolvePlan, suggestTopology } from "../src/index.js";
+import { innerFaceOfRoomEdge } from "../src/fixture-orientation.js";
 
 // Issue #2642, including the door in the partition and the change of exterior wall thickness.
 const HAUS = `plan "Haus" {
@@ -202,18 +203,22 @@ suite("openings in a thick wall", () => {
     expect(suggestTopology(closed)).toEqual([]);
   });
 
-  it("bounds the room name quoted in advice without shortening a pasteable statement", () => {
-    const src = BED.replace("uses bedroom", `label "${"字".repeat(60_000)}" uses bedroom`);
+  it.each([200, 600])("keeps the complete authored name in advice for a %i mm wall", (thickness) => {
+    const label = "字".repeat(60_000);
+    const src = BED.replace("uses bedroom", `label "${label}" uses bedroom`)
+      .replace("thickness 600", `thickness ${thickness}`)
+      .replace("(0,300)", `(0,${thickness / 2})`);
     expect(compile(src).errors).toEqual([]);
     const suggestions = suggestTopology(src);
     expect(suggestions[0]?.candidates[0]?.insertText).toBe("window on s at 20% width 1200");
-    expect(JSON.stringify(suggestions).length).toBeLessThan(1000);
+    expect(suggestions[0]?.problem.includes(label)).toBe(true);
+    expect(suggestions[0]?.candidates[0]?.rationale.includes(label)).toBe(true);
   });
 
-  it("keeps the bed's head away from a window on the face of the longest wall", () => {
+  it.each([600, 720])("keeps the bed's head away from a window on a %i mm wall", (thickness) => {
     const src = `plan "Window" {
-  wall id=s exterior thickness 600 { (0,0) (6000,0) (6000,4500) (0,4500) close }
-  room id=b at (300,300) size 5400x3900 uses bedroom
+  wall id=s exterior thickness ${thickness} { (0,0) (6000,0) (6000,4500) (0,4500) close }
+  room id=b at (${thickness / 2},${thickness / 2}) size ${6000 - thickness}x${4500 - thickness} uses bedroom
   window on s at 3000 width 4800
 }`;
     const result = finish(src, { only: "furnish" });
@@ -250,4 +255,159 @@ suite("walking through the wall to a room drawn to its face", () => {
     expect(compile(src).errors).toEqual([]);
     expect(describe(src).circulation!.rooms.map((r) => r.roomId)).toEqual(["b"]);
   });
+});
+
+const views = ["as drawn", "rotate 90", "mirror y", "rotate 270 mirror x"] as const;
+
+function viewed(body: string, view: string): string {
+  const contents =
+    view === "as drawn"
+      ? body
+      : `component Unit() {
+    ${body}
+  }
+  place Unit() as u at (10000,10000) ${view}`;
+  const src = `plan "Unit" {\n${contents}\n}`;
+  expect(compile(src).errors, src).toEqual([]);
+  return src;
+}
+
+function walk(src: string) {
+  return (describe(src).circulation?.rooms ?? []).map((r) => r.roomId.split(".").at(-1)).sort();
+}
+
+const shutFlat = FLAT.replace("door id=mid on m at 2250 width 900", "");
+
+suite.each(views)("opposite wall faces, %s", (view) => {
+  it("does not offer daylight through another room, in either declaration order", () => {
+    const bedroom = "room id=b at (0,300) size 6000x4000 uses bedroom";
+    const living = "room id=l at (0,-4300) size 6000x4000 uses living";
+    const wall = "wall id=s exterior thickness 600 { (0,0) (6000,0) }";
+    for (const pair of [
+      [bedroom, living],
+      [living, bedroom],
+    ]) {
+      const src = viewed([wall, ...pair].join("\n"), view);
+      expect(lint(src).map((d) => d.code)).toContain("W_BEDROOM_NO_WINDOW");
+      expect(suggestTopology(src).map((s) => s.code)).not.toContain("W_BEDROOM_NO_WINDOW");
+    }
+    const alone = viewed([wall, bedroom].join("\n"), view);
+    expect(suggestTopology(alone).map((s) => s.code)).toContain("W_BEDROOM_NO_WINDOW");
+  });
+
+  it("fits a window only on the exposed part beyond a polygon neighbour", () => {
+    const src = viewed(
+      `wall id=s exterior thickness 600 { (0,0) (6000,0) }
+      room id=b at (0,300) size 6000x4000 uses bedroom
+      room id=l polygon (0,-4300) (3400,-4300) (3400,-300) (1800,-300) (0,-300) uses living`,
+      view,
+    );
+    const text = suggestTopology(src).find((s) => s.code === "W_BEDROOM_NO_WINDOW")?.candidates[0]?.insertText;
+    // The exposed run is [3400,6000], with its midpoint at 4700.
+    expect(text).toMatch(/^window on (u\.)?s at 78\.333% width 1200$/);
+    const fixed = src.slice(0, -1) + text + "\n}";
+    expect(diagnostics(fixed).map((d) => d.code)).not.toContain("W_BEDROOM_NO_WINDOW");
+  });
+
+  it("prefers a door across the thick partition and the pasted door reaches Living", () => {
+    const src = viewed(shutFlat, view);
+    const first = suggestTopology(src).find((s) => s.code === "W_ROOM_UNREACHABLE")?.candidates[0]?.insertText;
+    expect(first).toMatch(/^door on (u\.)?m at 50% width 900$/);
+    const fixed = src.slice(0, -1) + first + "\n}";
+    expect(compile(fixed).errors).toEqual([]);
+    expect(
+      describe(fixed)
+        .doors.at(-1)!
+        .between.map((s) => s.split(".").at(-1))
+        .sort(),
+    ).toEqual(["b", "l"]);
+    expect(lint(fixed).map((d) => d.code)).not.toContain("W_ROOM_UNREACHABLE");
+  });
+
+  // Imperial literals round to whole mm independently: 21in = 533 and 10.5in = 267.
+  // The equivalent decimal lengths instead exercise snapping to the navigation frame.
+  it.each([
+    ["21in", "10.5in"],
+    ["22in", "11in"],
+    ["533.4", "266.7"],
+    ["558.8", "279.4"],
+  ])("keeps the entrance on a %s wall after rounding", (thickness, inset) => {
+    const src = viewed(
+      `wall id=s exterior thickness ${thickness} { (0,0) (6000,0) }
+      room id=side at (6200,-1500) size 2000x6000 uses hall
+      room id=b at (0,${inset}) size 6000x4000 uses bedroom
+      door on s at 50% width 1000`,
+      view,
+    );
+    expect(walk(src)).toEqual(["b"]);
+    // Measure a real 1 mm gap from the resolved face. 11in rounds down, 10.5in up.
+    const apart = src.replace(`(0,${inset})`, `(0,${thickness}/2 +1)`);
+    expect(compile(apart).errors).toEqual([]);
+    expect(walk(apart)).toEqual([]);
+  });
+
+  it.each([
+    ["21in", "10.5in"],
+    ["533.4", "266.7"],
+  ])("keeps both sides of a %s partition after rounding", (thickness, inset) => {
+    const src = viewed(
+      FLAT.replace("partition thickness 720", `partition thickness ${thickness}`)
+        .replace("(360,4610)", `(360,4250 +${inset})`)
+        .replaceAll("3780x3530", `3780x(3890 -${inset})`),
+      view,
+    );
+    expect(walk(src)).toEqual(["b", "l"]);
+  });
+
+  it("connects a rounded half to an exact half without stepping along a jamb", () => {
+    const flat = shutFlat
+      .replace("partition thickness 720", "partition thickness 21in")
+      .replace("(360,4610)", "(360,4250 +10.5in)")
+      .replace("3780x3530", "3780x(3890 -21in/2)");
+    const src = viewed(flat + "\n  door on m at 2250 width 900", view);
+    expect(walk(src)).toEqual(["b", "l"]);
+    const beside = viewed(
+      flat.replace("(360,4250 +10.5in)", "(2800,4250 +10.5in)") + "\n  door on m at 2250 width 900",
+      view,
+    );
+    expect(walk(beside)).toEqual(["l"]);
+  });
+
+  it("reads the outside of a room shallower than its enclosing wall", () => {
+    const src = viewed(
+      `wall id=s exterior thickness 600 { (0,0) (8000,0) (8000,1100) (0,1100) close }
+      wall exterior thickness 200 { (-4000,-3000) (11000,-3000) (11000,8000) (-4000,8000) close }
+      room id=b at (300,300) size 7400x500 label "卫生间" uses wc`,
+      view,
+    );
+    expect(lint(src).map((d) => d.code)).toContain("W_NO_ENTRANCE");
+    expect(suggestTopology(src)).toEqual([]);
+  });
+
+  it("ignores a courtyard divider at the middle of the frontage in either order", () => {
+    const divider = "wall exterior thickness 200 { (5850,-3000) (5850,0) }";
+    const shell = "wall id=s exterior thickness 600 { (0,0) (8000,0) (8000,4000) (0,4000) close }";
+    const court =
+      "wall exterior thickness 200 { (4000,0) (4000,-3000) (11000,-3000) (11000,7000) (4000,7000) (4000,4000) }";
+    for (const walls of [
+      [divider, shell, court],
+      [shell, court, divider],
+    ]) {
+      const rooms = STREET.slice(STREET.indexOf("wall id=m"), -1)
+        .replace("(0,300) size 4000x3700", "(300,300) size 3700x3400")
+        .replace("(4000,300) size 4000x3700", "(4000,300) size 3700x3400");
+      const src = viewed([...walls, rooms].join("\n"), view);
+      const advice = lint(src).find((d) => d.code === "W_ENTRANCE_INTO_PRIVATE");
+      expect(advice?.hints?.[0]).toContain("Put an entrance hall");
+    }
+  });
+});
+
+it("finds the inner face of the 660 mm right wall in Haus", () => {
+  const walls = resolvePlan(HAUS).levels[0]!.ir.walls;
+  // The centreline is x = 7190 and the room extends to x = 6876.
+  const room = { x: 4720, y: 440, w: 2156, h: 1250 };
+  expect(innerFaceOfRoomEdge(room, "right", walls)).toBe(6860);
+  expect(innerFaceOfRoomEdge({ ...room, w: 2140 }, "right", walls)).toBe(6860);
+  expect(innerFaceOfRoomEdge({ ...room, w: 2139 }, "right", walls)).toBeNull();
 });

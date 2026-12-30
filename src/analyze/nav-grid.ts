@@ -277,7 +277,10 @@ function seedCells(
     const x = clamp(at.x, rb.x, rb.x + rb.w);
     const y = clamp(at.y, rb.y, rb.y + rb.h);
     const across = hostAlongX ? Math.abs(y - at.y) : Math.abs(x - at.x);
-    if ((hostAlongX ? x === at.x : y === at.y) && across > tol && across <= bandMm + ON_FACE_MM) at = { x, y };
+    // The threshold and the floor each round by up to half a frame unit. The wall thickness stays exact.
+    // An odd whole-mm wall may also have been paired with its independently rounded half.
+    const atFace = across <= bandMm + FRAME_QUANTUM_MM || (bandMm % 1 === 0.5 && across === bandMm + 0.5);
+    if ((hostAlongX ? x === at.x : y === at.y) && across > tol && atFace) at = { x, y };
   }
   const [x0, x1] = axisCells(at.x - g.minX, g.cell, g.nx);
   const [y0, y1] = axisCells(at.y - g.minY, g.cell, g.ny);
