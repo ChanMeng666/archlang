@@ -14,6 +14,7 @@ server over IPC when an `arch` document opens.
   requests to `src/handlers.ts`. The handlers provide hover, completion, go to definition,
   rename, document formatting, signature help and quick fixes for compiler and lint diagnostics. An explicit code action
   request that allows `refactor.rewrite` can also turn repeated statements into a `for` loop.
+  Hovering over a wall's `face left` or `face right` shows the measured edge relative to the direction of travel.
   The core follows component calls and placements from each storey for definition
   and rename. Resolved ids in label expressions use the same reference index as
   ids outside strings. Recovery uses the completion scope for unfinished reads.

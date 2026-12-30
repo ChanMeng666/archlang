@@ -145,48 +145,50 @@ function stripped(src: string): [docs: number, sha: string] {
  * What the card must not move, one row per example so a moved row names its plan: the count of
  * documents and {@link stripped}'s digest. Taken on `main` (8fc0d42c4), where no document has either
  * key, with the same function over the same world.
+ * RM9.775 (RM-D400): the 37 examples that write `north up` now include it in every document.
+ * two-bed.arch already exported its `north right` and retains its previous digest.
  */
 const STRIPPED: readonly (readonly [name: string, docs: number, sha: string])[] = [
-  ["accessible.arch", 1, "2743e6d1cdf329b35448d3220e50181f918b78205b33d56507c60827be61b2f0"],
-  ["aquarium.arch", 1, "44221411e6599edfdef21cb3159806ea91b741398ab1fefeb860e8c65a421f91"],
-  ["attached.arch", 1, "1553731ca66ab7cc1eee27f61a1e48be408c5edc65d231e89b121c52332dd00b"],
-  ["bungalow.arch", 1, "43d6b6cdb5905000eb26029e42ba7ecd911554deecf3c6e847c7d6206cd75fce"],
-  ["classroom-block.arch", 1, "eb6fab36dd77abdbe53fe762d2e48b67c483cddf899b2c7760b902055e531f9c"], // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 3ec412f7)
-  ["clinic.arch", 1, "77840d9705a5ba8642fb714e954f8ba8e168dac98bedd4fbcb3fc5821328fbb1"],
-  ["corner-cafe.arch", 1, "d7a7ad5f91f47e1a78c1124b220f0af2501b463cdfa01e52b707bccffe44cb9d"],
+  ["accessible.arch", 1, "f86a5e95ff12d75946039c133867083cb1447f3b216a77afd2f5400b01b632a4"],
+  ["aquarium.arch", 1, "e5e8639aea68cb785344aa52f83590a01b6fd484e034a2e760b53a6b033b9b67"],
+  ["attached.arch", 1, "7bea6f80e9e66d62a1322ef7f895128b7cbc23a212430dd802a13d2f85478c56"],
+  ["bungalow.arch", 1, "f52586ba6564615f4b91dfda819540470422024a84ac0ff21597ac35e190acd4"],
+  ["classroom-block.arch", 1, "d1f69c15d836699a178e6b66d2986ab5debb39e467f8c9ff65ec1cab9f5f2400"], // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 3ec412f7)
+  ["clinic.arch", 1, "770867aa8666c6ba2935699c00e36fee01fa5048d6fc9e897be12fed0d4dc13e"],
+  ["corner-cafe.arch", 1, "071912aabc230140d9bcfa593e24779168b32b5c0b3647d998f555feba00cd80"],
   // RM9.347: courtyard-family bedroom window moved along the wall (was 8c99b8c7).
-  ["courtyard-family.arch", 1, "796c689859977cde4158ade8d1ecda696a17a6eac62480c169e312d19d90bf8e"], // RM9.613: a door onto a walled-in court is no entrance (was 7cac40ba)
-  ["courtyard-house.arch", 1, "f51479709205c43ea5f73e568bb986d3e9f40edb3a0a19ba1b34cac91a8d212f"],
-  ["furnished-flat.arch", 1, "12a1e2671a2b85c9a79d7341f967f1897037fa2dfbe6c58f6bc0fca98d3717f2"],
-  ["gallery-l.arch", 1, "31d1d34a3e177faa0149e523bf224a27623a545dcf599c30bd997c367f11f2fc"],
-  ["garden-house.arch", 3, "1fee9ff8133e577f0ebfd6fefb4692e822a7492aa3b81bfc17a9885e11e14d7a"],
-  ["garden-loft.arch", 1, "47a051e76824e50db40d002bca7d2a5007f0740a30fa186771b0fc5bc23de8e0"],
-  ["hexagon-pavilion.arch", 1, "4921f6a4fd71c65e17ca17933e06661380ea176095766c2829c743a6eff5ba64"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 352b2dab).
-  ["hillside-villa.arch", 3, "bc37d12f3ac1744a9e3694f445d98176c6defb24bb9d4e15ec34336e01b256dc"],
-  ["imports.arch", 1, "9ffce3ae4d10a5839ecc13772019cce93bebbbe98f2bf32d83302755bc1db380"],
+  ["courtyard-family.arch", 1, "f7a9bbe2457872ea9768f708d2398d9de2e6a96c6cde1f5619e27168dd32799c"], // RM9.613: a door onto a walled-in court is no entrance (was 7cac40ba)
+  ["courtyard-house.arch", 1, "3021bee45ecc5e0bbced1fcfce07bfb13305e1ff3df6d996f177752350819b9f"],
+  ["furnished-flat.arch", 1, "86120c1b80c29a7524e89cd3578bd48f853aa14894696f5d30857bc557f3c029"],
+  ["gallery-l.arch", 1, "a48ae40a655a33b7006e471c79134727d4a6ef4a0cb0da59c3ec3a22ac542281"],
+  ["garden-house.arch", 3, "60e194ba02da6d8d87f59a46a027937becb2affc65a1eb0e8b958880ba865ed7"],
+  ["garden-loft.arch", 1, "ad904bb7e11f51f26553861a7943514a18c9fc8b932de8d5928aaf1d223ce6d5"],
+  ["hexagon-pavilion.arch", 1, "28be45cfa050cd01a8cae304a8fcac4d214112b433c897b8bfa2a3d6cb1684ff"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 352b2dab).
+  ["hillside-villa.arch", 3, "41023aa47197b57ef80fa0a1166e20b4ce1def8488b10b43172fecc5a16ecf4a"],
+  ["imports.arch", 1, "a56fe9d3e618f23c45f2f1f9a5bbbd0434059b2ec610e24053263feadb13aa1a"],
   // RM9.347: knob-flat bedroom window moved to the right wall (was d648e541).
-  ["knob-flat.arch", 1, "d307e8eed6015bc5191a6c0d6f17ac33e41368e71c362c5ee0f5f690043031c7"],
-  ["laneway-house.arch", 1, "439a23d2ceb2a88b5a676677674f8b23b712a4697b741fd9797658aacc2d557f"],
-  ["library.arch", 1, "63f526651637c8a77edcdf536cd959f85be6c9762f3ebb9777288bfa8b572e47"],
-  ["materials.arch", 1, "926a56a7cdf6457b6e6a8464526c7f4a0104eceebc74e2bf8a85a0c975ec5e9e"],
-  ["museum-wing.arch", 1, "4a8604c68edf29374c8c4c136a68c86bbafabe4e611b08ead43d312945d0d1f3"],
-  ["museum-wings.arch", 1, "1d2954383fa4108a5e88c2cd665b8f80de177ebe57f845631b5f5fe92d0d0767"],
-  ["museum.arch", 1, "e122b247875f08e68a3af94877f60dc3b2e76aa11ec97f874025fde9aa03977b"],
-  ["one-room.arch", 1, "4aaf70c0644fc2e6519746c42ba61759f50af4cacfc034cf1c4e290926fb72bc"],
-  ["parametric.arch", 1, "14c3466ef01edfbad37a7b03f07b47b806965b631c30bb0b56e9c7845f9c4038"],
-  ["practice-office.arch", 1, "5f57ed77e154c39ee8de73b0b4a2f867b1a4b5d5c4c60d2a523141fad4525544"],
-  ["relational.arch", 1, "11fd194bde937207e267764ddfe22a100b58f1498dca0c537fe16ade02c04a33"],
-  ["remodel.arch", 1, "48d8a33c2741b423847f09d0c65047843d90c6d63a71ca2d96077b53fbd2436f"],
-  ["sheet-notes.arch", 1, "f1808999ce633ff22bff5aa7e89a34eaf0a8041e55a20615f40298f0d8c0186f"],
-  ["studio.arch", 1, "7b946a7f59f1188394c3ce595ea97b6923b7cce7fa950ff2f066c9149bfa5b21"],
-  ["terrace-row.arch", 1, "89dc9c0be2806a27eb695cdb0ddc8e8ff27e0b54d079aa473588407aa5fdf497"],
-  ["themed.arch", 1, "da5b69714a5e7eef70552f66571453e4d13032c4093df0f3b6f655ce75de2ebd"],
-  ["tiny-house.arch", 1, "53ce6619abd7b4ede4964c06bca802385059aecb39a78a32b3dc609087bbc668"],
-  ["townhouse.arch", 4, "620d818a8a2b713dd39645c04dd94e7c86247b7adf04b837442c1253fc8ced32"],
-  ["transit-hall.arch", 1, "bbfde883e2753b8bf9035b86ed010297967c05b265e8939ccce722eb03defefe"],
-  ["turning-stair.arch", 3, "dc0fbe30b717c8cba21fe59daffbfaf6e0b35f3e5dcb4b256e1a19196ca6f010"],
+  ["knob-flat.arch", 1, "4eb73f73a6906b198eca1a796b6960806d7c7c1b38c4df9e0b065e94d149531b"],
+  ["laneway-house.arch", 1, "fff789046d2f9f7d95dae8c76254ee81eac7c5a091b05ca3a4da25b466fbfe82"],
+  ["library.arch", 1, "4046f8ab271e512e77eb502d13d0af43e08d6a22afa2231c4ea3b873db57a2e9"],
+  ["materials.arch", 1, "c7da464a2cc0608364203665d9646532fa3f48f77a2e0e6a577139185f96956a"],
+  ["museum-wing.arch", 1, "9c1cd71cdc74d6c2e8b7987d09ad543182e34d8bce835a8bf3b22f08a2054a66"],
+  ["museum-wings.arch", 1, "59e0eb769a43a27fc3e6b20a6a1f2723c5aef9a9a3e890e5afcda6d175127187"],
+  ["museum.arch", 1, "f6fb5338abb0245535afa6eb46f4b3af5849d5c4c45a7d5838eb67111d0a0090"],
+  ["one-room.arch", 1, "63973045d6e35b56c89baa958b8be9ea6c345272a8fb0ed474f1938605c64811"],
+  ["parametric.arch", 1, "2ba3cdb72afd845fc7b08b2289a8e4c838afcdb3a10949ff814d5982c22d7339"],
+  ["practice-office.arch", 1, "ee59ae134acb1d9c561d1c27a70fb01895b85d403167a2d9a26d5f682b71cf61"],
+  ["relational.arch", 1, "af8fe503023317ffa41a23780d4c89c5b85c7ae6156e6c38edcc2acc1865d129"],
+  ["remodel.arch", 1, "58f217cefd5a797669ef7ce2683cc381e39f1616fec85750185e45cfcc8baf24"],
+  ["sheet-notes.arch", 1, "0f466ac48941a0e113fda87f0183d3fb0ae279dcdcb8312a48755448257411e8"],
+  ["studio.arch", 1, "50ed0f7eeffe8a9a8679e4dc05d7b5e9fc2f5766b475d4347d8f859bd3df3eca"],
+  ["terrace-row.arch", 1, "0ec23b785fa4bb0299b9900f816b8411c3e15a8a7f90d18437725c696f71f141"],
+  ["themed.arch", 1, "61536a3a877c6548404e51ec0597c3c31474ea53475a52f608b13a2407036c37"],
+  ["tiny-house.arch", 1, "072a81c70f67a9596e187d1da24daad050041f598c68c81c25ab65c8fa7b74d4"],
+  ["townhouse.arch", 4, "73a7dfd26dda4c97377b4367af97b093f37845a93e083b664bfbfa1aaa97dd4b"],
+  ["transit-hall.arch", 1, "82bca8fa86577f2ab44a8af5cb952577d12e37f3c791d941bdfba34bb9dc491c"],
+  ["turning-stair.arch", 3, "1b69eab933f938722cdec122261a8110086aef184fec97ee36558e032060e069"],
   ["two-bed.arch", 1, "f0dce4fb814bc56949152d5c04b6ca2cf31a543461935b003a1c4cf7c8588e26"],
-  ["two-storey.arch", 3, "123dfc7620749cee594db75c7c6063829389a8292bb8963f081a164ac2c36949"],
+  ["two-storey.arch", 3, "573d87e1179922bb3212467127ed06100521c4ae29e53097485e139e91514e02"],
 ];
 
 suite("Plan JSON footprints (RM9.12): the examples", () => {
