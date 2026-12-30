@@ -214,6 +214,7 @@ interface BodyForm {
  * form it belongs to. Message unchanged; only the hint is added.
  */
 const STRAY_CLAUSE_HINTS: ReadonlyMap<string, string> = new Map([
+  ["height", "On the `level` line: `level 1 height 2700`"],
   [
     "offset",
     "`offset` is not a statement: it is a clause of `furniture … against wall <id> offset <mm>` or " +
@@ -1351,7 +1352,7 @@ class Parser {
     const name = this.#isType("string") ? this.#eatString() : undefined;
     // `level 2 ["Name"] height <expr> { … }` — the storey's floor-to-floor height, in the
     // HEADER and after the optional name. It cannot go in the body: the body is an
-    // ordinary statement list and a plan-level setting sitting there is `E_LEVEL_MIX`.
+    // ordinary statement list, where a standalone `height` is `E_PARSE`.
     const height = this.#headerClause("height");
     // `slab <expr>` then `clear <expr>` (MF-D1, RM-D17), in that order after `height`. Both are
     // read only here, in the header before its `{`, so `slab` is no reserved word.

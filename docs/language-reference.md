@@ -5451,7 +5451,8 @@ The chain is **wall → level → plan → 3000**, innermost wins.
 
 - `height <expr>` as a **plan setting**, beside `units`/`grid`/`paper`/`scale`.
 - `level <n> ["Name"] height <expr> { … }` — in the level's **header**, after the optional
-  name. It cannot go in the body: a plan-level setting sitting there is `E_LEVEL_MIX`.
+  name. A standalone `height` inside the braces raises `E_PARSE`. Move it to the `level` line,
+  as in `level 1 height 2700 { … }`.
 - `wall … thickness <mm> [material …] height <expr> { … }` — last before the wall's body.
 
 All three take a full **expression**, exactly as `thickness` does, so `let h = 3200` once and

@@ -2027,3 +2027,21 @@ describe("spec.llm.md — the lead example and every fence", () => {
     expect(archFences(readFileSync(resolve("skills/archlang/SKILL.md"), "utf8"))[0]).toBe(LEAD_EXAMPLE);
   });
 });
+
+describe("reference examples and their boundaries", () => {
+  it("moves a misplaced storey height to the level header", () => {
+    const [error] = errorsOf(plan(`level 1 { height 2700 ${ROOM} }`));
+    expect(error?.code).toBe("E_PARSE");
+    const header = error?.hints
+      ?.join(" ")
+      .split("`")
+      .find((s) => s.startsWith("level 1 height "));
+    expect(header).toBe("level 1 height 2700");
+    expect(SETTING_GRAMMAR.height).toContain("body: E_PARSE");
+    for (const height of [2700, 3200]) {
+      const src = plan(`${header!.replace("2700", String(height))} { ${ROOM} }`);
+      expect(errorsOf(src)).toEqual([]);
+      expect(describePlan(src).heights?.storey_height).toBe(height);
+    }
+  });
+});

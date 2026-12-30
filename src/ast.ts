@@ -1324,7 +1324,7 @@ export interface LevelNode extends NodeBase {
   /**
    * `level 2 ["Name"] height <expr> { … }` — this storey's floor-to-floor height, in mm.
    * It sits in the HEADER, before the block, because the body is an ordinary
-   * statement list and a plan-level setting inside it would be `E_LEVEL_MIX`.
+   * statement list where a standalone `height` raises `E_PARSE`.
    *
    * Absent unless authored, in which case the storey takes the plan's `height`, then
    * {@link import("./datum.js").STOREY_HEIGHT}. It is what every wall on this storey
