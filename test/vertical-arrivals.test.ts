@@ -125,3 +125,30 @@ it("intersects every part of the head with the upper floor, including between vo
     expect(warnings(`${outer}\n${court}`)).toEqual([]);
   }
 });
+
+it("sizes the head for the arriving flight even when a narrower symbol shares its box", () => {
+  for (const g of D4_ELEMENTS) {
+    const plan = (lower: number, upper: number, x: number) =>
+      building(
+        g,
+        [-1, `stair id=s at (0,1500) size 1500x4200 dir up width ${lower}`],
+        [
+          3,
+          `stair id=s at (0,1500) size 1500x4200 dir down width ${upper}
+          void id=v at (${x},1000) size 200x500`,
+        ],
+      );
+    // The arriving square is [0,1500]². The 900-wide symbol spans only x = 300..1200.
+    const src = plan(1500, 900, 0);
+    const head = describe(src, { facts: ["clearances"] }).levels![1]!.clearances!.stairs![0]!.landings;
+    expect(head.find((l) => l.end === "head")!.need_mm).toBe(1500);
+    const warnings = (s: string) => {
+      expect(describe(s).ok, s).toBe(true);
+      return lint(s).filter((x) => x.code === "W_STAIR_HEAD_VOID");
+    };
+    expect(warnings(src).map((w) => w.message)).toEqual([expect.stringContaining("1500 mm short")]);
+    expect(warnings(plan(1500, 900, -200))).toEqual([]);
+    expect(warnings(plan(900, 1500, 0))).toEqual([]);
+    expect(warnings(plan(900, 1500, 101))).toHaveLength(1);
+  }
+});

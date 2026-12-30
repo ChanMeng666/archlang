@@ -640,10 +640,10 @@ export const stairHeadVoid: LintRule = {
     const out: Diagnostic[] = [];
     for (const sf of f.stairs) {
       const v = sf.v;
-      sf.landings.forEach((l, i) => {
+      sf.landings.forEach((l) => {
         if (l.end !== "head" && l.arrivalWidth === undefined) return;
         const width = l.arrivalWidth ?? l.width;
-        const need = l.arrivalWidth === undefined ? sf.needs[i]! : landingDepth(width, ctx);
+        const need = landingDepth(width, ctx);
         const zone = beyond(l.rect, l.edge, need, width);
         const hole = ctx.voids.find((vd) => rectsOverlap(rectOf(vd), zone));
         if (!hole) return;

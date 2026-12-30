@@ -161,8 +161,10 @@ function landingsOf(v: RStair, ctx: LintContext): { landings: Landing[]; headUnr
   const rect = rectOf(flight);
   const same = head === tail && rect.x === own.x && rect.y === own.y && rect.w === own.w && rect.h === own.h;
   if (same) {
-    // Keep one clearance row, but the head still needs the full landing clear of voids.
+    // A shared head belongs to the arriving flight. A continuing foot keeps
+    // its own clearance row, with the arriving width for its head-void check.
     if (v.dir === "up") landings[0]!.arrivalWidth = below.width;
+    else landings[0]!.width = below.width;
     return { landings, headUnread: false };
   }
   if (block && !sameBlock(v, below)) return { landings, headUnread: true };
