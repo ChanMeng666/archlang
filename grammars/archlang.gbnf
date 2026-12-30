@@ -11,6 +11,9 @@
 # statement shapes and enum vocabularies but accepts some token spacings and
 # attribute orders the parser is stricter about. It must never REJECT a valid .arch;
 # the parser + its catalogued diagnostics remain the source of truth for validity.
+# The furn-allow rule accepts any identifier.
+# After allow, the parser refuses size, label, rotate, facing, mirror, clear, in, id, at, against, segment, offset, side, centered, anchor, flush, inset, allow, within.
+# After allow, the resolver refuses any, door, wall, column.
 # Deterministic bytes (no version / date).
 
 root ::= ws "plan" rws string ws "{" ws ( plan-stmt ws )* "}" ws

@@ -35,9 +35,10 @@ The rulings of 2026-11-18 and 2026-12-02 set these constraints.
 *Amended 2026-12-30 (decided by delegation, at the owner's request):* the first point is about warnings. It does not
 cover `allow <kind>` on a furniture `clear` zone, which needs no reason. A clear zone is the
 author's own requirement: without `clear` nothing is checked, and `allow` states that requirement more
-exactly. It follows a written `clear` only, covers furniture and never a wall or a column, leaves
-`W_FURN_CLEARANCE` and every other check running, and `describe()` lists what it passed over. The rules
-for `expect` are unchanged.
+exactly. It follows a written `clear` only and covers furniture. It refuses `any`, `door`, `wall` and `column`
+and leaves `W_FURN_CLEARANCE` and every other check running. For each zone, `describe()` lists the
+first 50 qualifying ids in source order in `allowed` and counts any others in `allowed_omitted`.
+The rules for `expect` are unchanged.
 
 ## Binding
 

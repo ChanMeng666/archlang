@@ -55,7 +55,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_FLOOR_BOARDS: "Use a positive board width and length and a `joint` of zero or more. Keep each measure and the pitch (width plus joint) at most 33,554,432 mm. Use `along x`, `along y` or a finite angle in degrees.",
   E_FURN_AGAINST: "Name an existing wall id, add `segment <n>` for multi-segment walls, give `side left|right` (when the message says its centre would lie outside the room on either side, write the `offset` the hint quotes instead: a `side` alone would put the piece in another room; the hint looks at walls and openings, not at other pieces or columns, nor, inside a placed component, at the walls outside it), keep the segment axis-aligned, and drop any explicit `rotate`. With `against <room>.<edge>`, keep the offset on the edge and move the piece to a span one wall covers, or place it `at (x,y)`.",
   E_FURN_AGAINST_DEMOLISHED_WALL: "Back the piece onto a wall that stays (`against wall <id>` naming it), place it `at (x,y)` or `in <room> anchor <edge>`, or keep the wall: `status existing` (or no `status` at all).",
-  E_FURN_CLEAR: "Write one positive depth per zone, e.g. `clear front 600`, or drop the clause.",
+  E_FURN_CLEAR: "Write one positive depth per zone, e.g. `clear front 600`, name a furniture kind after `allow`, or drop the clause.",
   E_FURN_FLUSH: "Anchor the piece to the edge you want it flush with (`anchor bottom flush`, `anchor top-left flush`), or drop `flush` and keep it centred.",
   E_FURN_ROOM: "Use the id of an existing `room id=…`, or drop the `in` clause.",
   E_FURN_ROTATE: "Use a multiple of 90, e.g. `rotate 90`.",

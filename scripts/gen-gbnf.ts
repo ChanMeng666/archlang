@@ -89,6 +89,7 @@ import { PAPER_ORIENTATIONS, PAPER_SIZES } from "../src/sheet.js";
 import { EDGE_WORDS } from "../src/room-datums.js";
 import { SEGMENT_COMPASS_WORDS } from "../src/segment-select.js";
 import { ID_AFTER_KIND_STATEMENTS, ORDER_FREE_STATEMENTS } from "../src/clause-order-lists.js";
+import { ALLOW_KEPT, ALLOW_NO_KIND } from "../src/clause-order.js";
 import { isDirectRun } from "./direct-run.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -728,8 +729,9 @@ function rules(): [string, string][] {
       "furniture-clause",
       `"size" ws dims | "label" ws string | "rotate" ws expr | "facing" rws ref | "mirror" | "clear" rws ( "front" | "sides" ) ws expr furn-allow* | "in" rws ref`,
     ],
-    // `allow <kind> [within <mm>]` (ADR 0029 §4), after a zone's depth and on its line. What resolve refuses
-    // (`within` on `front`, a kind twice, `allow any`) parses here too.
+    // `ident` also takes the furniture clause words the parser refuses (ALLOW_NO_KIND, including
+    // `mirror`, `allow` and `within`). The resolver refuses ALLOW_KEPT, a repeated family and
+    // `within` on `front` or outside the positive range. The header gives both word lists.
     ["furn-allow", `blank "allow" blank ident ( blank "within" ws expr )?`],
     [
       "dim-stmt",
@@ -965,6 +967,9 @@ const HEADER = `# ArchLang GBNF grammar — a constrained-decoding grammar for l
 # statement shapes and enum vocabularies but accepts some token spacings and
 # attribute orders the parser is stricter about. It must never REJECT a valid .arch;
 # the parser + its catalogued diagnostics remain the source of truth for validity.
+# The furn-allow rule accepts any identifier.
+# After allow, the parser refuses ${[...ALLOW_NO_KIND].join(", ")}.
+# After allow, the resolver refuses ${[...ALLOW_KEPT].join(", ")}.
 # Deterministic bytes (no version / date).
 `;
 

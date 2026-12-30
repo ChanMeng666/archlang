@@ -612,7 +612,7 @@ function summarizeStorey(
    *  reuses its lists and its steps are counted once. */
   adjacencies?: { byStorey: Map<ResolvedPlan, Adjacency>; plan?: { left: number } },
   /** Each storey's furniture rows once measured, for the same reason: their `clear` zones draw on a total. */
-  pieces?: { byStorey: Map<ResolvedPlan, FurnitureSummary[]>; plan?: PlanSteps },
+  pieces?: { byStorey: Map<ResolvedPlan, FurnitureSummary[]>; plan?: PlanSteps; lists?: PlanSteps },
   /** Each storey's walk obstacles once read, for the same reason: the columns draw on a total of their own. */
   walks?: { byStorey: Map<ResolvedPlan, WalkSolids & { omitted?: StepStop }>; plan?: PlanSteps },
   /** On a storey with a door from the ground, the rooms only a shaft reaches (`VerticalReach.landedRooms`). */
@@ -734,7 +734,7 @@ function summarizeStorey(
   const measured = pieces?.byStorey.get(ir);
   const furniture: FurnitureSummary[] = measured
     ? copyFurnitureRows(measured)
-    : furnitureSummaries(furnEls, ir.walls, doorEls, columnEls, pieces?.plan);
+    : furnitureSummaries(furnEls, ir.walls, doorEls, columnEls, pieces?.plan, pieces?.lists);
   pieces?.byStorey.set(ir, furniture);
 
   const around = barriersOf(ir);
@@ -1235,6 +1235,7 @@ export function summarizeResolved(
   const pieces = {
     byStorey: new Map<ResolvedPlan, FurnitureSummary[]>(),
     plan: levels.length > 1 ? { left: MAX_LINT_PLAN_STEPS } : undefined,
+    lists: levels.length > 1 ? { left: MAX_LINT_PLAN_STEPS } : undefined,
   };
   const walks = {
     byStorey: new Map<ResolvedPlan, WalkSolids & { omitted?: StepStop }>(),
