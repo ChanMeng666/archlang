@@ -15,7 +15,7 @@ import type { Diagnostic } from "../../diagnostics.js";
 import { canonicalFixture, seatDrawingFamilies } from "../../elements/fixture-families.js";
 import { drawnSeatLanes } from "../../elements/furniture-frame.js";
 import { sofaLRunDepth } from "../../elements/glyphs-living.js";
-import { chargeSteps } from "../../expr.js";
+import { chargeSteps, numberSpelling } from "../../expr.js";
 import type { WallSegment } from "../../geometry.js";
 import { type BBox, mergedLength, overlap1d } from "../../geometry/rect.js";
 import {
@@ -130,7 +130,8 @@ export const furnClearDeclared: LintRule = {
         const hints: string[] = [];
         if (past && m.by.kind === "furniture") {
           const { piece } = m.by;
-          const limit = past.literal ? `\`within ${pasted(past.within)}\`` : "the `within` limit";
+          const literal = past.source?.t === "num" ? (numberSpelling(past.source) ?? pasted(past.within)) : undefined;
+          const limit = literal ? `\`within ${literal}\`` : "the `within` limit";
           why = ` \`${piece.category}\` is allowed there, but this one reaches past ${limit}.`;
           if (!stopped) {
             const move = drawStorey(ctx.building.planSteps, spent, () => {
@@ -144,8 +145,8 @@ export const furnClearDeclared: LintRule = {
           const entry = `allow ${past.kind}`;
           const reach = pasted(past.reach);
           hints.push(
-            past.literal
-              ? `On "${f.id}", change \`${entry} within ${pasted(past.within)}\` to \`${entry} within ${reach}\`.`
+            literal
+              ? `On "${f.id}", change \`${entry} within ${literal}\` to \`${entry} within ${reach}\`.`
               : `On "${f.id}", raise the \`within\` value for \`${entry}\` to ${reach} mm.`,
           );
         }

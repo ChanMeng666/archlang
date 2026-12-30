@@ -458,7 +458,7 @@ export function measureClear(
 ): {
   measured: number;
   by: DeclaredObstacle | null;
-  pastWithin?: { kind: string; literal?: boolean; within: number; reach: number; move: number };
+  pastWithin?: ClearEntry & { within: number; reach: number; move: number };
   columnsOmitted?: StepStop;
 } | null {
   const rect = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };

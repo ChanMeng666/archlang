@@ -138,7 +138,7 @@ suite("what an `allow` lets in", () => {
     }
   });
 
-  it.each(["600", "D"])("identifies which of two equal limits to raise for within %s", (limit) => {
+  it.each(["600", "600.0", "D"])("identifies which of two equal limits to raise for within %s", (limit) => {
     const clause = `clear sides 750 allow chair within 600 allow bedside_table within ${limit}`;
     const src = room(`  let D = 600\n${bed(clause)}\n${piece("t", "nightstand", 3750, 351)}`);
     const d = lint(src).find((d) => d.code === "W_FURN_CLEAR_SIDES")!;
@@ -146,7 +146,7 @@ suite("what an `allow` lets in", () => {
     expect(d.hints![1]).toBe(
       limit === "D"
         ? 'On "b", raise the `within` value for `allow bedside_table` to 601 mm.'
-        : 'On "b", change `allow bedside_table within 600` to `allow bedside_table within 601`.',
+        : `On "b", change \`allow bedside_table within ${limit}\` to \`allow bedside_table within 601\`.`,
     );
     if (limit === "D") expect(d.message).not.toContain("within 600");
     expect(planToJson(src).json!.furniture[0]!.clear_allow!.sides).toEqual([
@@ -156,7 +156,7 @@ suite("what an `allow` lets in", () => {
     const raised =
       limit === "D"
         ? src.replace("D = 600", "D = 601")
-        : src.replace("allow bedside_table within 600", "allow bedside_table within 601");
+        : src.replace(`allow bedside_table within ${limit}`, "allow bedside_table within 601");
     for (const fixed of [raised, src.replace("3750,351", "3750,350")]) {
       expect(fact(fixed).sides!.allowed).toEqual(["t"]);
       expect(clearCodes(fixed)).not.toContain("W_FURN_CLEAR_SIDES");

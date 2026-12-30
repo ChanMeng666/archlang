@@ -14,6 +14,7 @@
 
 import type { NodeBase, Point, ZoneNode } from "../ast.js";
 import type { Span } from "../diagnostics.js";
+import type { Expr } from "../expr.js";
 import type { Standing } from "../host-spot.js";
 import type { CeilingFacts } from "../datum.js";
 import type { WallEnds } from "../geometry/band.js";
@@ -38,7 +39,7 @@ export const expectedWarnings = new WeakMap<ResolvedPlan, readonly ExpectedWarni
 /** A whole-statement deletion would leave this element's prefix behind, even on a miss. */
 export const prefixedElements = new WeakSet<ResolvedElement>();
 /** Reuse the resolver's family index. Only a literal can be quoted as an edit in a hint. */
-export type ClearEntry = RClearAllow & { literal?: boolean };
+export type ClearEntry = RClearAllow & { source?: Expr };
 export const clearByFamily = new WeakMap<readonly RClearAllow[], ReadonlyMap<string, ClearEntry>>();
 /** Root names in use, and the authored names checked after furniture (including derived children). */
 export const furnitureNames = new WeakMap<ResolvedPlan, { taken: ReadonlySet<string>; later: readonly string[] }>();
