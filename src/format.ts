@@ -445,7 +445,7 @@ function slotsDoc(slots: Slot[], span: Range, comments: Comment[], source: strin
       open = tokens[lastBlockOpen(tokens)]?.start;
     }
     if (open !== undefined && hasComment({ start: span.start, end: open }, comments)) {
-      prefix = verbatim(span.start, open, source, comments).doc;
+      prefix = verbatim(span.start, open, source, tokensIn({ start: span.start, end: open }, comments, source)).doc;
       span = { start: open, end: span.end };
     }
   }
@@ -748,7 +748,7 @@ interface Slot {
 }
 
 /** A raw slot owns its comments. Like printed Docs it uses LF internally. */
-function verbatim(start: number, end: number, source: string, reindentWith?: readonly Comment[]): Slot {
+function verbatim(start: number, end: number, source: string, tokens?: readonly Token[]): Slot {
   const lines = source.slice(start, end).split("\n");
   // The lexer drops every CR before LF. Strip interleaved trailing blanks
   // too, since the Doc printer would otherwise expose another CR on pass two.
@@ -758,10 +758,9 @@ function verbatim(start: number, end: number, source: string, reindentWith?: rea
     while (line[n - 1] === "\r" || line[n - 1] === " " || line[n - 1] === "\t") n--;
     lines[i] = line.slice(0, n);
   }
-  if (reindentWith) {
+  if (tokens) {
     // Every retained header or setting starts on its first token. Count
     // only real braces so strings and comments cannot change indentation.
-    const tokens = tokensIn({ start, end }, reindentWith, source);
     const firstLine = tokens[0]!.line;
     let depth = 0;
     let cursor = 0;
@@ -777,7 +776,7 @@ function verbatim(start: number, end: number, source: string, reindentWith?: rea
       }
     }
   }
-  const doc = reindentWith ? join(hardline, lines) : lines.join("\n");
+  const doc = tokens ? join(hardline, lines) : lines.join("\n");
   return { start, end, block: true, doc };
 }
 
@@ -995,7 +994,7 @@ function attachSettings(
       position++;
       let doc = rows.get(key);
       if (at !== after) {
-        doc = verbatim(start, end, source, plan.comments).doc;
+        doc = verbatim(start, end, source, run.slice(first, i)).doc;
         if (word === "notes") for (let j = 1; j < i - first - 1; j++) rows.delete("notes " + (note - j));
       } else {
         // Preserve the final token of a short form when a comment follows it.
@@ -1149,7 +1148,7 @@ export function formatPlan(plan: PlanNode, source: string, inPlace = false): str
     const runs = settingRuns(slots, plan, source);
     remaining = inPlace ? undefined : attachSettings(runs, plan, source, bodyComments, settings, sections, fileNotes);
     if (!remaining) {
-      for (const run of runs) slots.push(verbatim(run[0]!.start, run.at(-1)!.end, source, comments));
+      for (const run of runs) slots.push(verbatim(run[0]!.start, run.at(-1)!.end, source, run));
       slots.sort((a, b) => a.start - b.start);
     }
   }
