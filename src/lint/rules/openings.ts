@@ -1081,6 +1081,7 @@ function overlapCandidates(
   const charge = (n: number) => {
     ctx.work.inLineRunTests = (ctx.work.inLineRunTests ?? 0) + n;
   };
+  if (!take(4 * all.length)) return ordered();
   charge(all.length);
   const groups = new Map<string, Array<{ i: number; lo: number; hi: number }>>();
   const groupOf: string[] = [];
@@ -1104,7 +1105,9 @@ function overlapCandidates(
   }
   for (const g of groups.values()) {
     if (g.length < 2) continue;
-    charge(g.length * Math.ceil(Math.log2(g.length + 1)));
+    const sort = g.length * Math.ceil(Math.log2(g.length + 1));
+    if (!take(sort)) return ordered();
+    charge(sort);
     g.sort((p, q) => p.lo - q.lo || p.i - q.i);
     let active: typeof g = [];
     for (const x of g) {

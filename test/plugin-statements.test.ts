@@ -226,7 +226,7 @@ it.each([
   }
 });
 
-it("bounded work in run detection", () => {
+it("bounded work", () => {
   const cycle: unknown[] = [];
   cycle.push(cycle);
   for (const field of [1, cycle]) {
@@ -239,7 +239,7 @@ it("bounded work in run detection", () => {
   }
 });
 
-it("input validation for statement reads", () => {
+it("input validation", () => {
   const src = plan(post);
   let expr: Expr = { t: "num", value: 0 };
   for (let i = 2; i < MAX_NEST_DEPTH; i++) expr = { t: "call", callee: "abs", args: [expr] };
@@ -259,7 +259,7 @@ it("input validation for statement reads", () => {
   expect(impact(src, src, { plugins: [plugin] }).unknown?.map((e) => e.reason)).toContain("reads-invalid");
 });
 
-it("bounded work at the parser limits", () => {
+it("input validation and bounded work", () => {
   const expr = "abs(".repeat(MAX_NEST_DEPTH - 1) + "1" + ")".repeat(MAX_NEST_DEPTH - 1);
   const nested = "if true { ".repeat(MAX_NEST_DEPTH - 1) + `marker (${expr},0)` + " }".repeat(MAX_NEST_DEPTH - 1);
   const src = plan(`if false { ${nested} }\n${post}`);
@@ -269,4 +269,9 @@ it("bounded work at the parser limits", () => {
   expect(r.ok).toBe(true);
   expect(r.coverage.elements.status).toBe("compared");
   expect(r.coverage.id_deltas.status).toBe("compared");
+  const body = "if false { ".repeat(MAX_NEST_DEPTH) + `let x = ${expr}` + " }".repeat(MAX_NEST_DEPTH);
+  expect(parse(plan(body)).diagnostics).toEqual([]);
+  const extra = impact(plan(post), plan(post), { plugins: [pluginNode(body, 1)] });
+  expect(extra.coverage.elements.status).toBe("compared");
+  expect(extra.coverage.id_deltas.status).toBe("compared");
 });

@@ -94,6 +94,7 @@ import type {
   RWall,
   RWallsFromRooms,
 } from "../ir.js";
+import { nativeStatements } from "../parser.js";
 import { BUILTIN_REGISTRY, type ElementDef, pluginDefOf } from "../registry.js";
 import { isPluginElement, wallFaceSupports } from "../ir/side-tables.js";
 import { clearInputOf } from "../room-clear.js";
@@ -232,6 +233,7 @@ function stripRoomsOf(strip: StripNode): Array<[StripRoomChild, StripRoom]> {
       variants.set(variant, shared);
     }
     const own: StripNode = { ...rest, at: { x: ZERO, y: ZERO }, gap: ZERO, rooms: [room] };
+    if (nativeStatements.has(strip)) nativeStatements.add(shared).add(own);
     return [room, { shared, own, ...(i > 0 ? { previous: strip.rooms[i - 1]! } : {}) }];
   });
 }
