@@ -45,6 +45,7 @@
  * outside-lot reading and the union are made once, however many site keeps the plan writes.
  */
 
+import { wallSurvey } from "./ir/wall-survey.js";
 import { readTerrain, terrainMissesPlan } from "./terrain.js";
 import { COMPASS_DIRECTIONS, type CompassWord, type NorthDir, type Point } from "./ast.js";
 import { northQuarterTurns } from "./algebra/d4.js";
@@ -520,4 +521,8 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
 };
 
 /** One site reader for the package and the playground's on-demand site chunk. */
-export const siteKeepReader: SiteKeepReader = Object.assign(measureSiteKeeps, { readTerrain, terrainMissesPlan });
+export const siteKeepReader: SiteKeepReader = Object.assign(measureSiteKeeps, {
+  readTerrain,
+  terrainMissesPlan,
+  wallSurvey,
+});

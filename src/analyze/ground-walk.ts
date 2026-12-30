@@ -29,13 +29,14 @@ import { backEdgeForRotate } from "../fixture-orientation.js";
 import { fixtureSpec } from "../fixtures-catalog.js";
 import { kindsWith } from "../elements/facets.js";
 import { groundRoute, groundWalkable, outdoorRing } from "../elements/outdoor.js";
-import { segmentLength, segmentPointAlong, segmentsOfWall, type WallLike, wallFaceProbes } from "../geometry.js";
+import { segmentLength, segmentPointAlong, segmentsOfWall, type WallLike } from "../geometry.js";
 import type { BBox } from "../geometry/rect.js";
 import { pointInPolygon, polygonBounds } from "../geometry/polygon.js";
 import type { RDoor, RFurniture, ROpening, ROutdoor, RRoom, ResolvedElement, ResolvedPlan } from "../ir.js";
 import { boardedFlight, verticalsOf } from "../vertical.js";
-import { outwardProbe } from "./connectors.js";
-import { pointInRoomBox, roomBox } from "./rooms.js";
+import { onFace } from "./connectors.js";
+import { doorwaySides, outwardProbe } from "./outward-probe.js";
+import { roomBox } from "./rooms.js";
 import { type WalledCourts, walledCourts } from "./walled-courts.js";
 
 /** What the access graph reads off a storey's ground. */
@@ -295,8 +296,8 @@ function barriers(
     if (e.kind !== "door" && e.kind !== "opening") continue;
     const c = e as RDoor | ROpening;
     if (!c.host) continue;
-    const { plus, minus } = wallFaceProbes(c.host, c.at, Math.max(c.host.thickness, 1));
-    if (onFloor(plus) || onFloor(minus)) continue;
+    const { onPlus, onMinus } = doorwaySides(c, onFloor);
+    if (onPlus || onMinus) continue;
     if (!spend(segs.length)) return null;
     ways.push({ at: c.at, r: c.width / 2 });
     const host = c.host.wallId;
@@ -315,9 +316,9 @@ function barriers(
 }
 
 /** Is a point on the floor of any of the storey's rooms? */
-function floorOf(ir: ResolvedPlan): (p: Point) => boolean {
+function floorOf(ir: ResolvedPlan): (p: Point, exact?: boolean) => boolean {
   const boxes = ir.elements.filter((e): e is RRoom => e.kind === "room").map(roomBox);
-  return (p) => boxes.some((b) => pointInRoomBox(p, b));
+  return (p, exact = false) => boxes.some((b) => onFace(p, b, exact));
 }
 
 /** The most chords one arc is walked as. */
