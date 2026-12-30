@@ -2,28 +2,30 @@
 
 ## [Unreleased]
 
-### Fixed
+## [0.20.2] - 2026-12-30
 
-- A section along a roof window's side now cuts the lining on the same side
-  as the frame, including on a gable with a wing. At the head and sill, a
-  lining within the roof thickness opens only where the frame is cut.
-- Sections through an exterior wall no longer draw a heavy line across the joint
-  where rounding separated the wall top from a pitched roof by a micrometre.
+### Changed
 
-### Documentation
-
-- Clarified that raising a wall under a gable leaves the default passage head at
-  the nominal wall height.
-- The README shows where to check a minimum window width in the installed core package.
+- The README shows how to check a minimum window width with the installed
+  core package.
 
 ### Fixed
 
-- In the 3D preview, separate floor openings stay open in either order, even when
-  one fits into the bend of an L-shaped opening. Short windows keep their glass
-  under the slab above. Paired corner windows share the wall below and above them.
-  Their linings and sills meet on the diagonal. Curved window frames fit thin walls.
-  Furniture follows a raised floor, including when placed by coordinates. Outdoor
-  mounting heights use the ground at each piece.
+- In sections through a roof window, the lining now opens on the same side
+  as the frame at the jambs, head and sill, including on a gable with a wing.
+- A section through an exterior wall no longer draws a heavy joint line where
+  rounding separated the wall top from a pitched roof.
+- With ArchLang 1.84.0, `archlang3d` identifies an import cycle at the reference
+  back to the entry file.
+- The guide clarifies that a passage under a raised gable wall keeps the
+  nominal wall height as its default head.
+- In the 3D preview, separate floor openings stay open in either order, even
+  when one fits into the bend of an L-shaped opening. Short windows keep
+  their glass below the slab above. Paired corner windows share the wall
+  above and below them, and their linings and sills meet diagonally.
+  Curved window frames fit thin walls. Furniture follows a raised floor
+  even when placed by coordinates. Outdoor mounting heights use the ground
+  at each piece.
 
 ## [0.20.1] - 2026-12-28
 

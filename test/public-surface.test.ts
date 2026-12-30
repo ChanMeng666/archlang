@@ -175,6 +175,31 @@ describe("the public type surface is closed", () => {
     expect(core.formatChecked(source, { preserveLineEndings: true }).formatted).toContain("\r\n");
   });
 
+  it("accepts repair as a unary callback and ignores every array index", () => {
+    const plans = ["A", "B", "C"].map((name) => `plan "${name}" { import "lib.arch": box box() }`);
+    const mapped = plans.map(core.repair);
+    expect(mapped).toEqual(plans.map((s) => core.repair(s)));
+    expect(mapped.map((r) => r.source)).toEqual(plans);
+    for (const result of mapped) {
+      expect(result.changed).toBe(false);
+      expect(result.unresolved[0]?.reason).toContain("does not resolve");
+    }
+  });
+
+  it("uses the imported wall when repair receives a World", () => {
+    const world = core.makeVirtualWorld({
+      "lib.arch": 'plan "L" { component box() { wall exterior thickness 200 { (0,0) (6000,0) } } }',
+    });
+    const source = `plan "P" {
+      import "lib.arch": box
+      box()
+      furniture sofa at (800,50) size 1200x700
+    }`;
+    const result = core.repair(source, world);
+    expect(result.unresolved).toEqual([]);
+    expect(result.source).toBe(source.replace("(800,50)", "(800,100)"));
+  });
+
   const program = ts.createProgram(
     [INDEX, DESCRIBE, ...SEAM_VALUES.map(([, m]) => resolve(SRC, m))],
     compilerOptions(),
