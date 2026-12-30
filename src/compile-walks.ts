@@ -10,6 +10,7 @@ import { captionsIn } from "./describe/caption.js";
 import { SPOKEN } from "./describe/spoken.js";
 import type { SiteKeepReader } from "./keep.js";
 import { KEEP_MEASURES } from "./keep-measure.js";
+import { OPENING_SCHEDULE } from "./opening-schedule.js";
 import { circulationWalks } from "./overlays/circulation.js";
 import { compileUncachedWithoutErrorCard } from "./pipeline.js";
 import type { CompileOptions, CompileResult } from "./types.js";
@@ -36,6 +37,8 @@ export function compileWithWalks(source: string, opts: CompileOptions = {}, site
         IN_WORDS,
         site,
         KEEP_MEASURES,
+        undefined,
+        OPENING_SCHEDULE,
       ),
     "",
     site,

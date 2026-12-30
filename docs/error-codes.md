@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**198 errors** · **144 warnings**
+**200 errors** · **144 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -165,6 +165,8 @@ Errors can never be expected.
 | [`E_ROOM_ARC_SAG`](#e_room_arc_sag) | error | Room ring arc too large for the room's tests. |
 | [`E_ROOM_CLEAR`](#e_room_clear) | error | A room's clear size cannot be used here. |
 | [`E_ROOM_CLEAR_EDGE`](#e_room_clear_edge) | error | A room's clear size was worked from a wall that is not the one on that edge. |
+| [`E_ROOM_FLOOR_OFFSET`](#e_room_floor_offset) | error | A room's floor offset cannot be used. |
+| [`E_ROOM_FLOOR_OFFSET_OVERLAP`](#e_room_floor_offset_overlap) | error | Overlapping rooms stand at different floor offsets. |
 | [`E_ROOM_NOT_RECTANGLE`](#e_room_not_rectangle) | error | A room-edge datum meets a circle, a slanted polygon, a polygon side of several runs or a polygon's centre; a `wall … between`/`wall … around` meets a polygon or circle room; or `walls from rooms` or a door or opening placed `between` two rooms meets a circle or a polygon with a slanted edge. |
 | [`E_ROOM_POLY_DEGENERATE`](#e_room_poly_degenerate) | error | Polygon room has fewer than three effective vertices. |
 | [`E_ROOM_POLY_SELF_INTERSECT`](#e_room_poly_self_intersect) | error | Polygon room intersects itself. |
@@ -2967,6 +2969,54 @@ walls from rooms exterior 200 partition 100
 ```arch static
 room at (0,0) clear 3000x3000   # fixed: every edge of a lone room is exterior
 walls from rooms exterior 200 partition 100
+```
+
+## E_ROOM_FLOOR_OFFSET
+
+*error* — A room's floor offset cannot be used.
+
+**Cause.** `floor_offset <mm>` is a signed height relative to the room's own storey. It is refused when it is not a finite number, when its magnitude is at least the storey height, when it leaves no clear height below the ceiling, or when it lies outside the modelling range. The room is kept at the storey floor.
+
+**Fix.** Write a finite offset whose magnitude is less than the storey height, for example `floor_offset 300` or `floor_offset -150`.
+
+```arch static
+plan "P" {
+  height 3000
+  room id=k at (0,0) size 3000x3000 floor_offset 3000
+}
+```
+
+**Fixed.**
+
+```arch static
+plan "P" {
+  height 3000
+  room id=k at (0,0) size 3000x3000 floor_offset 300
+}
+```
+
+## E_ROOM_FLOOR_OFFSET_OVERLAP
+
+*error* — Overlapping rooms stand at different floor offsets.
+
+**Cause.** Two rooms of one storey share floor and write different `floor_offset` values, so the overlap has no single finished floor. The rooms are kept; the plan is refused rather than guessing a height.
+
+**Fix.** Move the rooms apart, or give them the same `floor_offset`.
+
+```arch static
+plan "P" {
+  room id=a at (0,0) size 3000x3000
+  room id=b at (1000,0) size 3000x3000 floor_offset 300
+}
+```
+
+**Fixed.**
+
+```arch static
+plan "P" {
+  room id=a at (0,0) size 3000x3000
+  room id=b at (3000,0) size 3000x3000 floor_offset 300
+}
 ```
 
 ## E_ROOM_NOT_RECTANGLE

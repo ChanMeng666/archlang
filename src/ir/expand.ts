@@ -26,7 +26,7 @@ import { type Registry, setReads } from "../registry.js";
 import { beforeRoomsReader } from "../room-datums.js";
 import { clauseWordCallHint } from "../clause-order.js";
 import { roofClauseOf, wordSpanOf } from "../id-spans.js";
-import { scopeTrace } from "../scope-trace.js";
+import { scopeTrace } from "../scope-trace-hook.js";
 import type { Frame } from "../frame.js";
 import { composeFrame, makeFrame } from "../frame.js";
 import { type Diagnostic, MAX_DIAGNOSTICS, type Span } from "../diagnostics.js";
@@ -1098,6 +1098,9 @@ function stripRooms(
       ...(child.label !== undefined ? { label: child.label } : {}),
       ...(child.uses ? { uses: child.uses } : {}),
       ...(child.floor ? { floor: child.floor } : {}),
+      ...(child.floorOffset !== undefined
+        ? { floorOffset: child.floorOffset, floorOffsetSpan: child.floorOffsetSpan }
+        : {}),
       line: child.line,
       span: child.span,
     });

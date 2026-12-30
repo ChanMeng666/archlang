@@ -12,11 +12,13 @@ import { renderCompileErrorSvg } from "./backends/error-svg.js";
 import { circulationWalks } from "./overlays/circulation.js";
 import { headroomLayer } from "./overlays/headroom.js";
 import { woflvTableLayer } from "./overlays/woflv-table.js";
+import { floorLevelsLayer } from "./overlays/floor-levels.js";
 import type { CompileWork } from "./compile-work.js";
 import { compileUncachedWithoutErrorCard, type StoreyLayer } from "./pipeline.js";
 import type { CompileOptions, CompileResult } from "./types.js";
 import { siteKeepReader } from "./keep-site.js";
 import { KEEP_MEASURES } from "./keep-measure.js";
+import { OPENING_SCHEDULE } from "./opening-schedule.js";
 import { PLUGIN_CHECKS } from "./plugin-shape-check.js";
 import { toIso } from "./view/iso.js";
 import { captionsIn } from "./describe/caption.js";
@@ -43,6 +45,7 @@ export function compileUncached(source: string, opts: CompileOptions, work?: Com
         ...(opts.overlays?.includes("headroom") ? [headroomLayer] : []),
         // A table is sheet furniture, which `drawingOnly` leaves out.
         ...(opts.overlays?.includes("woflv") && !opts.drawingOnly ? [woflvTableLayer] : []),
+        ...(opts.overlays?.includes("floor-levels") ? [floorLevelsLayer] : []),
       ];
   const layer = layers.length > 1 ? both(layers) : layers[0];
   const result = compileUncachedWithoutErrorCard(
@@ -56,6 +59,7 @@ export function compileUncached(source: string, opts: CompileOptions, work?: Com
     siteKeepReader,
     KEEP_MEASURES,
     PLUGIN_CHECKS,
+    OPENING_SCHEDULE,
   );
   if (result.errors.length > 0 && opts.onError === "svg") {
     // Opt-in only: a broken plan yields a self-describing error card instead of

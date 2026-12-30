@@ -129,7 +129,7 @@
           "name": "storage.type.element.arch"
         },
         {
-          "match": "\\b(units|grid|paper|scale|north|dims|accTitle|accDescr|material|angle|at|size|polygon|circle|arc|radius|width|thickness|label|hinge|swing|slide|open|lift|offset|text|close|id|flight|landing|winders|turn|project|drawn_by|date|number|revision|from|as|right-of|left-of|below|above|align|gap|uses|floor|rotate|against|segment|side|on|into|near|anchor|inset|flush|mirror|height|faces|clear|dir|street|hemisphere|overhang|rail|boundary|steps|risers|going|drop|sill|head|except|between|and|axis|around|facing|containing|equal|depth|stacked|levels|fixed|setback|coverage|far|rear|status|sheet|slab|look|expect|reason|datum|ground|show|retaining|load_bearing|terrain|tri|fill|verge|ridge|rise|edges|pitch|eaves|ceiling|slope|flat|dormer)\\b",
+          "match": "\\b(units|grid|paper|scale|north|dims|accTitle|accDescr|material|angle|at|size|polygon|circle|arc|radius|width|thickness|label|hinge|swing|slide|open|lift|offset|text|close|id|flight|landing|winders|turn|project|drawn_by|date|number|revision|from|as|right-of|left-of|below|above|align|gap|uses|floor|floor_offset|rotate|against|segment|side|on|into|near|anchor|inset|flush|mirror|height|faces|clear|dir|street|hemisphere|overhang|rail|boundary|steps|risers|going|drop|sill|head|except|between|and|axis|around|facing|containing|equal|depth|stacked|levels|fixed|setback|coverage|far|rear|status|sheet|slab|look|expect|reason|datum|ground|show|retaining|load_bearing|terrain|tri|fill|verge|ridge|rise|edges|pitch|eaves|ceiling|slope|flat|dormer)\\b",
           "name": "keyword.other.arch"
         }
       ]

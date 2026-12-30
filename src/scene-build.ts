@@ -77,6 +77,7 @@ import { PROPERTY_LAYER, siteBoundaryNodes } from "./site-boundary.js";
 import { drawnLotLine } from "./lot-line.js";
 import { groundMaterialsUsed, outdoorLabelAnchor, outdoorRing } from "./elements/outdoor.js";
 import { roomLabelAnchor } from "./elements/room.js";
+import { levelChangeNodes } from "./floor-offset-draw.js";
 import { isUnderlay } from "./fixtures-catalog.js";
 import { isVertical } from "./vertical.js";
 import { clippedArea, rectRing } from "./geometry/polygon.js";
@@ -119,12 +120,12 @@ import {
   roomScheduleFromAreas,
   sheetTableNodes,
 } from "./sheet-tables.js";
-import { openingRows, openingTagNodes } from "./opening-schedule.js";
+import { openingScheduleApi } from "./opening-schedule-hook.js";
 import type { StoreyArrivals } from "./analyze/building-arrivals.js";
 import type { CirculationWalks } from "./overlays/circulation.js";
 import type { Captions } from "./describe/caption.js";
-import type { RoomBox } from "./analyze.js";
-import { pointInRoomBox, roomBox } from "./analyze.js";
+import type { RoomBox } from "./analyze/rooms.js";
+import { pointInRoomBox, roomBox } from "./analyze/rooms.js";
 import { type StampContext, stampNeedsBasis } from "./room-stamp.js";
 import { storeyStampAreas } from "./analyze/stamp-areas.js";
 import { withNetAreaBudget } from "./analyze/net-area-memo.js";
@@ -1524,6 +1525,7 @@ export function drawScene(
       });
     }
   }
+  pushAll(nodes, levelChangeNodes(ir, theme, sizes));
   // Card ARC-W1: an opening on a curved wall is DRAWN on the curve, while every annotation pass
   // below (the opening tags, the label wrap, relocation and fit, the thickness figures'
   // re-station, the chrome layout and the north arrow) reads the drawing it was built on: the
@@ -1657,7 +1659,9 @@ export function drawScene(
       hasPaper: !!ir.sheet,
       schedule: furnished && areas ? roomScheduleFromAreas(rooms, ir.zones, areas, plan._roomUnions) : null,
       legend: legendData,
-      ...(furnished && ir.openingSchedule ? { openings: openingRows(ir.elements, wording) } : {}),
+      ...(furnished && ir.openingSchedule && openingScheduleApi()
+        ? { openings: openingScheduleApi()!.openingRows(ir.elements, wording) }
+        : {}),
       ...(furnished && ir.outdoorSchedule ? { outdoor: outdoorSchedule(ir.elements, ir.zones) } : {}),
       ...(furnished && ir.fixtureTable ? { fixtures: ir.fixtureTable } : {}),
       ...(furnished && ir.notes ? { notes: ir.notes } : {}),
@@ -1770,10 +1774,10 @@ export function drawScene(
   // from each opening's own wall. Before the label pass, so a room name moves off a tag
   // rather than sitting on it — except a name pinned with `label … at`, which never moves,
   // so the tags keep off it instead. Nothing is emitted without the opt-in.
-  if (ir.openingSchedule)
+  if (ir.openingSchedule && openingScheduleApi())
     pushAll(
       nodes,
-      openingTagNodes(
+      openingScheduleApi()!.openingTagNodes(
         ir.elements,
         theme,
         sizes,

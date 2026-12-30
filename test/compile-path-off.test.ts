@@ -14,7 +14,7 @@ const SPLIT: ReadonlyArray<readonly [off: string, on: string | null]> = [
   ["src/analyze/depends.ts", "src/analyze/statement-reads.ts"],
   ["src/analyze/entrance.ts", null],
   ["src/analyze/keep-facts.ts", null],
-  ["src/analyze/perimeter-gap.ts", "src/analyze.ts"],
+  ["src/analyze/perimeter-gap.ts", "src/analyze/rooms.ts"],
   ["src/describe/analysis-meter.ts", null],
   ["src/describe/verticals.ts", null],
   ["src/furniture-relation.ts", "src/furniture-facing.ts"],
@@ -24,8 +24,8 @@ const SPLIT: ReadonlyArray<readonly [off: string, on: string | null]> = [
   ["src/steps-height.ts", "src/lower-landings.ts"],
   ["src/wall-ref.ts", "src/wall-phrase.ts"],
   ["src/analyze/column-inside.ts", null],
-  ["src/analyze/connector-facts.ts", "src/analyze/connectors.ts"],
-  ["src/analyze/fixture-clearance.ts", "src/analyze.ts"],
+  ["src/analyze/connector-facts.ts", "src/opening-schedule-hook.ts"],
+  ["src/analyze/fixture-clearance.ts", "src/analyze/rooms.ts"],
   ["src/analyze/nav-reach.ts", null],
   ["src/cursor-walk.ts", "src/cursor.ts"],
   ["src/diagnostics-format.ts", "src/diagnostics.ts"],
@@ -56,6 +56,7 @@ const SPLIT: ReadonlyArray<readonly [off: string, on: string | null]> = [
   ["src/terrain-above.ts", "src/terrain-diagnostics.ts"],
   ["src/scene-copy.ts", "src/scene-memo.ts"],
   ["src/lint/passing-climbs.ts", "src/lint/shaft-neighbours.ts"],
+  ["src/scope-trace.ts", "src/scope-trace-hook.ts"],
 ];
 
 /** What the full `compile()` reads for a view or an overlay that `compileWithoutErrorCard` drops (`src/compile-memo.ts`):
@@ -83,6 +84,9 @@ const FULL_COMPILE_ONLY = [
   "src/keep-measure.ts",
   "src/keep-naming.ts",
   "src/keep-clear.ts",
+  // `schedule openings` is handed to the pipeline: the playground loads it for a source that writes the clause.
+  "src/opening-schedule.ts",
+  "src/analyze/connectors.ts",
   // The site reader checks the survey and measures the ground (RM9.662).
   "src/terrain.ts",
   // What only an accessible drawing's caption reads (RM9.510).

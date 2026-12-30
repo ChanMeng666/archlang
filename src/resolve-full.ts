@@ -31,6 +31,8 @@ import {
 import { KEEP_MEASURES } from "./keep-measure.js";
 import { siteKeepReader } from "./keep-site.js";
 import { PLUGIN_CHECKS } from "./plugin-shape-check.js";
+import { OPENING_SCHEDULE } from "./opening-schedule.js";
+import { runWithOpeningSchedule } from "./opening-schedule-hook.js";
 import { BUILTIN_REGISTRY, type Registry } from "./registry.js";
 import { NULL_WORLD, type World } from "./world.js";
 
@@ -40,7 +42,9 @@ export function resolve(
   registry: Registry = BUILTIN_REGISTRY,
   world: World = NULL_WORLD,
 ): { ir: ResolvedPlan; diagnostics: Diagnostic[] } {
-  return resolveWith(siteKeepReader, ast, registry, world, KEEP_MEASURES, PLUGIN_CHECKS);
+  return runWithOpeningSchedule(OPENING_SCHEDULE, () =>
+    resolveWith(siteKeepReader, ast, registry, world, KEEP_MEASURES, PLUGIN_CHECKS),
+  );
 }
 
 /** {@link resolveAllWith} with the site keeps' reader: one resolved plan per storey, memoised. */
@@ -49,11 +53,17 @@ export function resolveAll(
   registry: Registry = BUILTIN_REGISTRY,
   world: World = NULL_WORLD,
 ): PlanResolution {
-  return resolveAllWith(siteKeepReader, ast, registry, world, KEEP_MEASURES, PLUGIN_CHECKS);
+  return runWithOpeningSchedule(OPENING_SCHEDULE, () =>
+    resolveAllWith(siteKeepReader, ast, registry, world, KEEP_MEASURES, PLUGIN_CHECKS),
+  );
 }
 
 /** Resolve a throwaway parsed plan, with the site keeps' reader, without inserting it or its storeys into any stage memo. */
 export function resolveAllUnmemoised(ast: PlanNode, registry: Registry, world: World): PlanResolution {
+  return runWithOpeningSchedule(OPENING_SCHEDULE, () => resolveAllUnmemoisedBody(ast, registry, world));
+}
+
+function resolveAllUnmemoisedBody(ast: PlanNode, registry: Registry, world: World): PlanResolution {
   const blocks = levelBlocks(ast);
   if (blocks.length)
     return twoReadings<PlanResolution>((before) =>
@@ -75,5 +85,5 @@ export function resolvePlan(
   source: string,
   opts: AnalyzeOptions = {},
 ): { ir: ResolvedPlan | null; diagnostics: Diagnostic[]; levels: ResolvedLevel[]; plan?: PlanNode } {
-  return resolvePlanWith(siteKeepReader, source, opts);
+  return runWithOpeningSchedule(OPENING_SCHEDULE, () => resolvePlanWith(siteKeepReader, source, opts));
 }

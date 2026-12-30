@@ -8,6 +8,8 @@ import { type Runtime, BUILTIN_RUNTIME } from "./registry.js";
 import type { Scene } from "./scene.js";
 import type { CirculationWalks } from "./overlays/circulation.js";
 import { drawScene } from "./scene-build.js";
+import { OPENING_SCHEDULE } from "./opening-schedule.js";
+import { runWithOpeningSchedule } from "./opening-schedule-hook.js";
 import { captionsIn } from "./describe/caption.js";
 
 const WITH_IDS = captionsIn();
@@ -39,5 +41,7 @@ export function toScene(
   runtime: Runtime = BUILTIN_RUNTIME,
   walks?: CirculationWalks,
 ): Scene {
-  return drawScene(plan, opts, runtime, undefined, undefined, undefined, walks, WITH_IDS);
+  return runWithOpeningSchedule(OPENING_SCHEDULE, () =>
+    drawScene(plan, opts, runtime, undefined, undefined, undefined, walks, WITH_IDS),
+  );
 }

@@ -12,6 +12,7 @@ import { compileDrawing } from "./compile-drawing.js";
 import type { Captions } from "./describe/caption.js";
 import type { SiteKeepReader } from "./keep.js";
 import { KEEP_MEASURES } from "./keep-measure.js";
+import { OPENING_SCHEDULE } from "./opening-schedule.js";
 import type { CompileOptions, CompileResult } from "./types.js";
 
 export { chunkOptions, clearCompileCache, memoised, unspoken } from "./compile-drawing.js";
@@ -45,5 +46,5 @@ export function compileWithoutErrorCard(
   site?: SiteKeepReader,
   captions?: Captions,
 ): CompileResult {
-  return compileDrawing(source, opts, site, captions, KEEP_MEASURES);
+  return compileDrawing(source, opts, site, captions, KEEP_MEASURES, OPENING_SCHEDULE);
 }

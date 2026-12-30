@@ -122,7 +122,7 @@ export interface Args {
   scale?: number;
   /** `--install`: auto-install a missing optional render dep, then retry. */
   install?: boolean;
-  /** `--overlay <name[,name…]>` (repeatable, joined with commas): draw opt-in overlays (`circulation`, `headroom`: RM9.74's lines, `woflv`: RM9.75's table). */
+  /** `--overlay <name[,name…]>` (repeatable, joined with commas): draw opt-in overlays (`circulation`, `headroom`: RM9.74's lines, `woflv`: RM9.75's table, `floor-levels`: room floor tags). */
   overlay?: string;
   /** `--error-svg`: on a broken plan, still emit a self-describing error-card image. */
   errorSvg?: boolean;
@@ -818,7 +818,7 @@ export function parseFormat(args: Args): Format | null {
 }
 
 /** The overlays `--overlay` can name, in the order `compile()` is handed them. */
-export const OVERLAY_NAMES = ["circulation", "headroom", "woflv"] as const;
+export const OVERLAY_NAMES = ["circulation", "headroom", "woflv", "floor-levels"] as const;
 export type OverlayName = (typeof OVERLAY_NAMES)[number];
 
 /**

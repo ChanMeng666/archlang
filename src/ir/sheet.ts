@@ -37,12 +37,7 @@ import {
 import { sheetText } from "../sheet-text.js";
 import { curveOnSheet, dimStrokes, dimTextPrim, synthCurveDims } from "../elements/dim.js";
 import { routeLabelPrim } from "../elements/route.js";
-import {
-  chargeOpeningTagSetup,
-  exteriorDoorCells,
-  openingTagFrames,
-  type PaperOpeningTags,
-} from "../opening-schedule.js";
+import { openingScheduleApi, type PaperOpeningTags } from "../opening-schedule-hook.js";
 import { chargeSteps } from "../expr.js";
 import { stampNeedsBasis } from "../room-stamp.js";
 import { type StampAreas, StampAreaPlan } from "../analyze/stamp-areas.js";
@@ -146,12 +141,14 @@ export function sheetExtents(
   let cachedTags: (PaperOpeningTags & { denom: number }) | undefined;
   const tagsAt = (denom: number): PaperOpeningTags | undefined => {
     if (!openingScheduleSizes || !Number.isFinite(db.minX)) return undefined;
+    const schedule = openingScheduleApi();
+    if (!schedule) return undefined;
     if (cachedTags?.denom !== denom) {
-      chargeOpeningTagSetup(elements, walls);
+      schedule.chargeOpeningTagSetup(elements, walls);
       cachedTags = {
         denom,
         bounds: Number.isFinite(faces.minX) ? faces : db,
-        frames: openingTagFrames(
+        frames: schedule.openingTagFrames(
           elements,
           sizesAtScale(denom, 1),
           (e) => yieldedWalls(registry.byKind.get(e.kind), e),
@@ -401,7 +398,10 @@ export function tableRowOf(
   };
   return {
     rows: planTableRows(tables),
-    width: planTableWidth({ ...tables, exteriorCells: exteriorDoorCells(tables, storeys) }, SHEET_MM.ref),
+    width: planTableWidth(
+      { ...tables, exteriorCells: openingScheduleApi()?.exteriorDoorCells(tables, storeys) },
+      SHEET_MM.ref,
+    ),
   };
 }
 

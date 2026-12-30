@@ -61,6 +61,11 @@ export const ALLOW: readonly Seam[] = [
   },
   {
     file: "playground/tsconfig.json",
+    specifier: "paths archlang/opening-schedule-path",
+    why: "types for the opening schedule build entry come from src/: the build emits no declaration for dist/opening-schedule-path.js",
+  },
+  {
+    file: "playground/tsconfig.json",
     specifier: "paths archlang/describe-path",
     why: "types for the describe door's build entry come from src/: the build emits no declaration for dist/describe-path.js (card RM9.285)",
   },
@@ -113,6 +118,11 @@ export const ALLOW: readonly Seam[] = [
     file: "playground/vite.config.js",
     specifier: "alias archlang/keep-measures-path",
     why: "the keep measures' door reads KEEP_MEASURES from its build entry (dist/keep-measures-path.js), which dist/index.js does not export, so the compiler chunk carries none of it (card RM9.627); listed before the bare name (prefix match)",
+  },
+  {
+    file: "playground/vite.config.js",
+    specifier: "alias archlang/opening-schedule-path",
+    why: "the opening schedule door reads OPENING_SCHEDULE from its build entry, which dist/index.js does not export, so the compiler chunk carries none of it; listed before the bare name (prefix match)",
   },
   {
     file: "playground/vite.config.js",
@@ -355,6 +365,11 @@ export const ALLOW: readonly Seam[] = [
     file: "vitest.config.ts",
     specifier: "alias archlang/keep-measures-path",
     why: "the playground's keep measures door imports its build entry by name; to src/keep-measures-path.ts, listed before the bare name (prefix match)",
+  },
+  {
+    file: "vitest.config.ts",
+    specifier: "alias archlang/opening-schedule-path",
+    why: "the playground's opening schedule door imports its build entry by name; to src/opening-schedule-path.ts, listed before the bare name (prefix match)",
   },
   {
     file: "vitest.config.ts",

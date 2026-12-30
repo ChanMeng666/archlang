@@ -210,9 +210,9 @@ const WIDTH_FLAG: ManifestFlag = {
 };
 const OVERLAY_FLAG: ManifestFlag = {
   flag: "--overlay",
-  arg: "<circulation|headroom|woflv>[,…]",
+  arg: "<circulation|headroom|woflv|floor-levels>[,…]",
   description:
-    "draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT, and the ridge of a gable roof, lining or not, layer A-ROOF), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged",
+    "draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT, and the ridge of a gable roof, lining or not, layer A-ROOF), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL), floor-levels (each room's finished-floor elevation, only when a room writes floor_offset); an unknown name is a usage error; default output is unchanged",
 };
 const ERROR_SVG_FLAG: ManifestFlag = {
   flag: "--error-svg",

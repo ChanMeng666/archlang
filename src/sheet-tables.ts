@@ -80,7 +80,7 @@ import { fmt2, roundArea } from "./num-format.js";
 import { roomAreaMm2 } from "./analyze/rooms.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands } from "./analyze/net-area-memo.js";
 import { r2 } from "./describe/shared.js";
-import { openingCount, openingTypeRows, type OpeningRow } from "./opening-schedule.js";
+import { openingCount, openingScheduleApi, type OpeningRow } from "./opening-schedule-hook.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { CORE_RATIO, drawsCoreBand } from "./elements/wall-core-band.js";
 import { cellCount, fitEnd, hasWide, inkWidth, JOINS, textWidth } from "./text-metrics.js";
@@ -1191,7 +1191,7 @@ export function planTableWidth(
     top: 0,
     schedule: input.schedule === "rooms" ? roomScheduleFromAreas(input.rooms, input.zones, new Map()) : null,
     legend: input.legend ? planLegend({ ...input, text }) : null,
-    openings: input.openingSchedule ? openingTypeRows(input.elements ?? []) : null,
+    openings: input.openingSchedule ? (openingScheduleApi()?.openingTypeRows(input.elements ?? []) ?? []) : null,
     outdoor: input.outdoorSchedule ? outdoorSchedule(input.elements ?? [], input.zones) : null,
     ...(input.fixtureTable ? { fixtures: input.fixtureTable } : {}),
     notes: input.notes && input.notes.length > 0 ? [""] : null,

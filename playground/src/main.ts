@@ -57,6 +57,7 @@ import { SHARED_PLAN_NOTICE, shouldShowSharedNotice } from "./share-attribution.
 import { createSharedNotice } from "./shared-notice.js";
 import { lazyOnce } from "./lazy-once.js";
 import { siteKeepsUrlFor } from "./site-keeps-page.js";
+import { openingScheduleUrlFor } from "./opening-schedule-page.js";
 import { mountGallery } from "./gallery.js";
 import { mountNudge } from "./nudge.js";
 import type { KnobsTip } from "./knobs-tip.js";
@@ -1981,6 +1982,7 @@ async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
     filesFor: examples.libFilesFor,
     // A source that writes `keep site` or a terrain waits for the reader of it too (site-keeps-page.ts).
     siteKeepsFor: siteKeepsUrlFor,
+    openingScheduleFor: openingScheduleUrlFor,
     onSiteReady: siteReady,
     onFrames: framePlan,
     onFacts: factsLanded,

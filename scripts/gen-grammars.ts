@@ -236,7 +236,7 @@ export function archLintEntries(text, diagnostics) {
  * The compiler's diagnostics of \`text\`, as the linter below reads them unless it is handed
  * another source of them (the playground hands it its compile worker's, card MP6).
  */
-export const compileDiagnostics = (text) => compile(text, { noCache: true }, siteKeepReader, undefined, KEEP_MEASURES).diagnostics;
+export const compileDiagnostics = (text) => compile(text, { noCache: true }, siteKeepReader, undefined, KEEP_MEASURES, OPENING_SCHEDULE).diagnostics;
 
 /**
  * A CodeMirror linter that surfaces the compiler's diagnostics inline. \`diagnosticsOf(text)\`

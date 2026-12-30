@@ -198,6 +198,11 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "room",
+    note: "floor_offset on a rectangle",
+    src: plan(`  room id=k at (0,0) size 3000x3000 floor_offset 300`),
+  },
+  {
+    keyword: "room",
     note: "floor boards with every clause: joint, along by axis and by angle, origin",
     src: plan(
       `  room id=a at (0,0) size 4000x3000 floor boards 240x7000 joint 1 along y origin (1845,0)\n` +

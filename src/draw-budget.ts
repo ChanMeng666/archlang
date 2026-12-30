@@ -43,9 +43,10 @@ import {
   outdoorSchedule,
   roomScheduleFromAreas,
 } from "./sheet-tables.js";
-import { openingCount, TAG_PRIMITIVES } from "./opening-schedule.js";
+import { openingCount, TAG_PRIMITIVES } from "./opening-schedule-hook.js";
 import { siteBoundaryNodes } from "./site-boundary.js";
 import { drawsCoreBand } from "./elements/wall-core-band.js";
+import { levelChangeUnits } from "./floor-offset.js";
 import { netAreaWorkUnits } from "./analyze/net-area.js";
 import { boardsLegendFields, floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { PLAIN_SHEET_TEXT } from "./sheet-text.js";
@@ -180,6 +181,7 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
   if (ir.fixtureTable) n += 18 + 5 * ir.fixtureTable.rows.length;
   // The NOTES table: frame, caption and rule, then a number and a text per drawn line.
   if (ir.notes) n += 3 + 2 * notesRowCount(ir.notes);
+  n += levelChangeUnits(ir);
   return n;
 }
 

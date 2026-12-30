@@ -31,6 +31,7 @@ const STATEMENT_EXPRS: ExpressionRows<Statement> = {
       if (r.cross !== undefined) out.push(r.cross);
       if (r.label) out.push(r.label);
       pushFloor(out, r.floor);
+      if (r.floorOffset) out.push(r.floorOffset);
     }
   },
   let: (s, out) => out.push(s.value),

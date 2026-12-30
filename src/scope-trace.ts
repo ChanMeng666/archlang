@@ -302,19 +302,16 @@ export class ScopeTrace {
   }
 }
 
-let active: ScopeTrace | undefined;
-
-/** The trace the resolution running now writes, when one was asked for. */
-export const scopeTrace = (): ScopeTrace | undefined => active;
+export { scopeTrace } from "./scope-trace-hook.js";
+import { setScopeTrace } from "./scope-trace-hook.js";
 
 /** Run `resolve`, a resolution no memo answers, and record what bound its names. */
 export function traceScopes<T>(resolve: () => T): { value: T; trace: ScopeTrace } {
-  const before = active;
   const trace = new ScopeTrace();
-  active = trace;
+  const before = setScopeTrace(trace);
   try {
     return { value: resolve(), trace };
   } finally {
-    active = before;
+    setScopeTrace(before);
   }
 }

@@ -12,6 +12,7 @@ import { describe as suite, expect, it } from "vitest";
 import { compileDrawing } from "../src/compile-drawing.js";
 import { clearCache, compile, describe } from "../src/index.js";
 import { KEEP_MEASURES } from "../src/keep-measure.js";
+import { OPENING_SCHEDULE } from "../src/opening-schedule.js";
 import { siteKeepReader } from "../src/keep-site.js";
 import { resolveAllWith } from "../src/ir.js";
 import { parse } from "../src/parser.js";
@@ -58,7 +59,8 @@ const said = (r: ReturnType<typeof compile>): string[] =>
   r.diagnostics.filter((d) => d.code === "W_KEEP_VIOLATED").map((d) => d.message);
 const others = (r: ReturnType<typeof compile>): string =>
   json(r.diagnostics.filter((d) => d.code !== "W_KEEP_VIOLATED"));
-const full = (src: string, opts = {}) => compileDrawing(src, opts, siteKeepReader, undefined, KEEP_MEASURES);
+const full = (src: string, opts = {}) =>
+  compileDrawing(src, opts, siteKeepReader, undefined, KEEP_MEASURES, OPENING_SCHEDULE);
 
 suite("the measures of a plan's keeps, handed in", () => {
   it.each(PLANS)("%s: compileDrawing is compile(), and without them the drawing is the same", (_, src) => {
@@ -66,7 +68,7 @@ suite("the measures of a plan's keeps, handed in", () => {
     expect(whole.errors).toEqual([]);
     expect(whole.svg).not.toBe("");
     expect(compiled(full(src, { noCache: true }))).toBe(compiled(whole));
-    const bare = compileDrawing(src, { noCache: true });
+    const bare = compileDrawing(src, { noCache: true }, undefined, undefined, undefined, OPENING_SCHEDULE);
     expect(drawn(bare)).toBe(drawn(whole));
     expect(others(bare)).toBe(others(whole));
     for (const m of said(bare)) expect(m).toMatch(/was not checked/);
@@ -120,7 +122,7 @@ suite("the measures of a plan's keeps, handed in", () => {
       const src = readFileSync(file, "utf8");
       const opts = { noCache: true, world: worldFor(dirname(file)) };
       const whole = compile(src, opts);
-      const bare = compileDrawing(src, opts);
+      const bare = compileDrawing(src, opts, undefined, undefined, undefined, OPENING_SCHEDULE);
       const writes = /^\s*keep\b/m.test(src);
       // A plan only a keep's error refuses is drawn without the measures (the test above).
       if (!whole.diagnostics.some((d) => /^E_KEEP_(?:TARGET|MEASURE)$/.test(d.code ?? ""))) {

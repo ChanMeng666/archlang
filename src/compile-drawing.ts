@@ -32,12 +32,26 @@ export function compileDrawing(
   site?: SiteKeepReader,
   captions?: Captions,
   keeps?: KeepMeasures,
+  schedule?: import("./opening-schedule-hook.js").OpeningScheduleApi,
 ): CompileResult {
   return memoised(
     source,
-    chunkOptions(opts, ["circulation", "headroom", "woflv"]),
-    (s, o) => compileUncachedWithoutErrorCard(s, o, undefined, undefined, undefined, undefined, captions, site, keeps),
-    keeps ? unspoken(opts, captions) : `unmeasured ${unspoken(opts, captions)}`,
+    chunkOptions(opts, ["circulation", "headroom", "woflv", "floor-levels"]),
+    (s, o) =>
+      compileUncachedWithoutErrorCard(
+        s,
+        o,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        captions,
+        site,
+        keeps,
+        undefined,
+        schedule,
+      ),
+    `${keeps ? unspoken(opts, captions) : `unmeasured ${unspoken(opts, captions)}`}${schedule ? "/S" : ""}`,
     site,
   );
 }

@@ -17,6 +17,7 @@ import { createPanZoom } from "./pan-zoom.js";
 import { worldFor } from "./lib-world.js";
 import { libFilesFor, libFilesNow } from "./libs.js";
 import { KEEPS_NOT_CHECKED, keepMeasuresFor, keepMeasuresNow, keepsUnchecked } from "./keep-measures-page.js";
+import { openingScheduleFor, openingScheduleNow } from "./opening-schedule-page.js";
 import { siteKeepsNow, soon, terrainUnchecked, TERRAIN_NOT_CHECKED } from "./site-keeps.js";
 import { siteKeepsUrlFor } from "./site-keeps-page.js";
 import { readShared, SHARED_PLAN_NOTICE_SHORT, shareIdFromHash } from "./embed-share.js";
@@ -79,6 +80,7 @@ function render(source: string, refit: boolean): void {
     site,
     undefined,
     keepMeasuresNow(),
+    openingScheduleNow(),
   );
   let notice = keepsUnchecked(source) ? KEEPS_NOT_CHECKED : "";
   if (terrainUnchecked(ast, site)) notice = notice ? `${notice} ${TERRAIN_NOT_CHECKED}` : TERRAIN_NOT_CHECKED;
@@ -126,9 +128,11 @@ function renderWhenReady(source: string, refit: boolean): void {
   const libs = libFilesNow(source) ? undefined : libFilesFor(source);
   // A promise only until each reader has loaded.
   const keeps = siteKeepsUrlFor(source);
-  const readers = [typeof keeps === "string" ? undefined : keeps, keepMeasuresFor(source)].filter(
-    (p) => p !== undefined,
-  );
+  const readers = [
+    typeof keeps === "string" ? undefined : keeps,
+    keepMeasuresFor(source),
+    openingScheduleFor(source),
+  ].filter((p) => p !== undefined);
   if (!libs && readers.length === 0) {
     render(source, refit);
     return;

@@ -137,6 +137,15 @@ const siteKeepsDoor = byUrl(
   SITE_KEEPS_KEY,
   (v): v is SiteKeepReader => typeof v === "function",
 );
+const OPENING_SCHEDULE_KEY = "__archlangOpeningSchedule";
+type OpeningSchedule = NonNullable<Parameters<typeof compile>[5]>;
+const openingScheduleDoor = byUrl(
+  "opening schedule",
+  "openingScheduleUrl",
+  OPENING_SCHEDULE_KEY,
+  (v): v is OpeningSchedule => typeof v === "object" && v !== null && "openingTagNodes" in v,
+);
+const openingScheduleNow = (): OpeningSchedule | undefined => openingScheduleDoor.value;
 /** Load the reader of `keep site …` (once) from its door's URL (site-keeps-core.ts `SITE_KEEPS_URL`). */
 export const loadSiteKeeps = (url: string | undefined): Promise<SiteKeepReader> => siteKeepsDoor.load(url);
 
@@ -147,13 +156,14 @@ async function waitForSite<T>(load: Promise<T>, ms: number | undefined, onLate?:
   return value;
 }
 
-type Needs = Pick<CompileRequest, "accessible" | "lintProfile" | "describeUrl" | "siteKeepsUrl">;
+type Needs = Pick<CompileRequest, "accessible" | "lintProfile" | "describeUrl" | "siteKeepsUrl" | "openingScheduleUrl">;
 /** Each thing `req` waits for that is not in yet. */
 const waitsFor = (req: Needs) => ({
   lint: req.lintProfile !== null && lintDoor.value === undefined,
   describe:
     (req.lintProfile !== null || req.accessible) && req.describeUrl !== undefined && describeDoor.value === undefined,
   siteKeeps: req.siteKeepsUrl !== undefined && siteKeepsNow() === undefined,
+  openingSchedule: req.openingScheduleUrl !== undefined && openingScheduleDoor.value === undefined,
 });
 /**
  * Whether `runCompileJob` can run `req` now, whole: a render in view mode (its facts may follow) once a
@@ -173,6 +183,7 @@ const prepare = (req: CompileRequest, onLateSite?: () => void): Promise<unknown>
     waits.lint ? loadLint(req.lintUrl) : undefined,
     waits.describe ? soon(loadDescribe(req.describeUrl), describeLeft) : undefined,
     waits.siteKeeps ? waitForSite(loadSiteKeeps(req.siteKeepsUrl), req.siteKeepsWaitMs, onLateSite) : undefined,
+    waits.openingSchedule ? openingScheduleDoor.load(req.openingScheduleUrl) : undefined,
   ]);
 };
 
@@ -218,6 +229,8 @@ export interface CompileRequest {
   siteKeepsUrl?: string;
   /** What is left of `SITE_KEEPS_WAIT_MS` for that load once the page has waited for the URL (milliseconds). */
   siteKeepsWaitMs?: number;
+  /** Where `schedule openings` loads from, for a source that writes the clause. */
+  openingScheduleUrl?: string;
   /**
    * The library modules an `import` in `source` may read (`lib/<file>.arch` → source; libs.ts says
    * the rule): the client attaches them before sending, for a source that may import
@@ -485,6 +498,7 @@ export function runCompileJob(req: CompileRequest): CompileResult {
     site,
     describeDoor.value?.captions,
     KEEP_MEASURES,
+    openingScheduleNow(),
   );
   const ok = errors.length === 0;
   const world = worldOptionsFor(req);
@@ -529,7 +543,8 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   // (playground/test/compile-worker.test.ts proves it over the examples).
   if (req.lintProfile !== null)
     result.gutter = req.theme
-      ? compile(req.source, { noCache: true, ...world }, site, undefined, KEEP_MEASURES).diagnostics
+      ? compile(req.source, { noCache: true, ...world }, site, undefined, KEEP_MEASURES, openingScheduleNow())
+          .diagnostics
       : result.diagnostics;
   if (ok && ast)
     result.knobPlan = {
@@ -553,6 +568,7 @@ export function sceneFor(
     siteKeepsNow(),
     describeDoor.value?.captions,
     KEEP_MEASURES,
+    openingScheduleNow(),
   );
   const page = level === null ? undefined : pages?.find((p) => p.level === level);
   return (page ? page.scene : scene) ?? null;
@@ -575,6 +591,7 @@ export function drawingFrames(
     siteKeepsNow(),
     undefined,
     KEEP_MEASURES,
+    openingScheduleNow(),
   );
   if (errors.length > 0 || !svg) return null;
   const viewBoxOf = (s: string) => /^<svg\b[^>]*\sviewBox="([^"]+)"/.exec(s)?.[1];
@@ -743,6 +760,7 @@ export function createCompileClient(
     timeoutMs = WORKER_TIMEOUT_MS,
     filesFor,
     siteKeepsFor,
+    openingScheduleFor,
     siteKeepsWaitMs = SITE_KEEPS_WAIT_MS,
     onSiteReady,
     onFrames,
@@ -756,6 +774,8 @@ export function createCompileClient(
      * (`CompileRequest.siteKeepsUrl`). A load that fails runs the request without it.
      */
     siteKeepsFor?: (source: string) => Promise<string> | string | undefined;
+    /** Where `schedule openings` loads from, for a source that writes the clause. */
+    openingScheduleFor?: (source: string) => Promise<string> | string | undefined;
     /** How long a request waits for the reader, here and in its job together; a test shortens it. */
     siteKeepsWaitMs?: number;
     /** A site reader that missed this request's deadline is now available. */
@@ -932,13 +952,21 @@ export function createCompileClient(
       const files = req.files === undefined ? filesFor?.(req.source) : undefined;
       const keeps = req.siteKeepsUrl === undefined ? siteKeepsFor?.(req.source) : undefined;
       if (typeof keeps === "string") req.siteKeepsUrl = keeps;
+      const schedule = req.openingScheduleUrl === undefined ? openingScheduleFor?.(req.source) : undefined;
+      if (typeof schedule === "string") req.openingScheduleUrl = schedule;
       const until = performance.now() + siteKeepsWaitMs;
       const reader = typeof keeps === "string" ? undefined : keeps;
-      if (!files && !reader) return dispatch(req);
-      const attached = (loaded: Readonly<Record<string, string>> | undefined, url: string | undefined) => {
+      const scheduleLoad = typeof schedule === "string" ? undefined : schedule;
+      if (!files && !reader && !scheduleLoad) return dispatch(req);
+      const attached = (
+        loaded: Readonly<Record<string, string>> | undefined,
+        url: string | undefined,
+        scheduleUrl: string | undefined,
+      ) => {
         if (req.seq < latest) return null; // a newer request was made while the modules loaded
         if (loaded) req.files = loaded;
         if (url !== undefined) req.siteKeepsUrl = url;
+        if (scheduleUrl !== undefined) req.openingScheduleUrl = scheduleUrl;
         // One wait for the two loads: the job has what this one left.
         if (req.siteKeepsUrl !== undefined) req.siteKeepsWaitMs = Math.max(0, until - performance.now());
         return dispatch(req);
@@ -948,7 +976,8 @@ export function createCompileClient(
       return Promise.all([
         files?.catch(() => undefined),
         reader && waitForSite(reader, siteKeepsWaitMs, () => onSiteReady?.(req.seq)),
-      ]).then(([loaded, url]) => attached(loaded, url));
+        scheduleLoad?.catch(() => undefined),
+      ]).then(([loaded, url, scheduleUrl]) => attached(loaded, url, scheduleUrl));
     },
     describeFrom(url) {
       if (owed) owed.req.describeUrl = url;

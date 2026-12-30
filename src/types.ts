@@ -71,11 +71,14 @@ export interface CompileOptions {
    * floor from 2 m, 1–2 m and under 1 m and the area WoFlV §4 counts, with the totals, as
    * `describe(src, { facts: ["woflv"] })` reports them, on the CAD layer `A-AREA-WOFL`; the room schedule
    * and every other table stay as they are, and only the page grows to hold it.
+   * `"floor-levels"` — each room's finished-floor elevation relative to the datum
+   * (`+0.30`, `−0.30`, `±0.00`), drawn only when a room writes `floor_offset` (ADR 0021:
+   * heights stay data on the default plan).
    * Unknown names are ignored. Default output is **byte-identical**
    * (no overlay), so shipped SVGs stay clean; folded into the compile cache key.
    * `describe()` and `lint()` never learn either.
    */
-  overlays?: readonly ("circulation" | "headroom" | "woflv")[];
+  overlays?: readonly ("circulation" | "headroom" | "woflv" | "floor-levels")[];
   /**
    * Draw the plan without its sheet furniture: no paper sheet (border and page), no title block,
    * no room or opening schedule, no legend, no notes table and no area-basis note. What is left is the drawing itself (walls,

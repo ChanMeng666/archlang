@@ -6,6 +6,7 @@ import {
   describeFiles,
   firstUseFiles,
   keepMeasuresFiles,
+  openingScheduleFiles,
   lintFiles,
   resolverFiles,
   siteKeepsFiles,
@@ -39,6 +40,14 @@ const KEEP_MEASURES_FILES = keepMeasuresFiles(
 const KEEP_MEASURES_DOOR = resolve(__dirname, "src/keep-measures-core.ts").replace(/\\/g, "/");
 const isKeepMeasures = (id) =>
   id === KEEP_MEASURES_DOOR || (id.startsWith(CORE_DIST) && KEEP_MEASURES_FILES.has(id.slice(CORE_DIST.length)));
+const OPENING_SCHEDULE_FILES = openingScheduleFiles(
+  (rel) => readFileSync(CORE_DIST + rel, "utf8"),
+  (rel) => existsSync(CORE_DIST + rel),
+  CORE_FILES,
+);
+const OPENING_SCHEDULE_DOOR = resolve(__dirname, "src/opening-schedule-core.ts").replace(/\\/g, "/");
+const isOpeningSchedule = (id) =>
+  id === OPENING_SCHEDULE_DOOR || (id.startsWith(CORE_DIST) && OPENING_SCHEDULE_FILES.has(id.slice(CORE_DIST.length)));
 // `describe()`'s built files beyond the compiler's (card RM9.285: src/describe-path.ts) and the
 // playground's door to them (src/describe-core.ts), in one `describe` chunk: the page
 // loads it once a plan is drawn, so no first drawing waits for it (compilerPathBudget,
@@ -227,6 +236,7 @@ export default defineConfig({
       "archlang/site-keeps-path": resolve(__dirname, "../dist/site-keeps-path.js"),
       // What measures the other keeps (src/keep-measures-path.ts, card RM9.627), likewise.
       "archlang/keep-measures-path": resolve(__dirname, "../dist/keep-measures-path.js"),
+      "archlang/opening-schedule-path": resolve(__dirname, "../dist/opening-schedule-path.js"),
       // The describe door's build entry (src/describe-path.ts, card RM9.285), likewise.
       "archlang/describe-path": resolve(__dirname, "../dist/describe-path.js"),
       // The PDF door's build entry (src/pdf-path.ts, backlog U.18), likewise: the exporter in a
@@ -306,6 +316,7 @@ export default defineConfig({
             { name: "pdfkit", test: (id) => PDF_MODULES.test(id) },
             { name: "compiler", test: (id) => isCompiler(id.replace(/\\/g, "/")) },
             { name: "keep-measures", test: (id) => isKeepMeasures(id.replace(/\\/g, "/")) },
+            { name: "opening-schedule", test: (id) => isOpeningSchedule(id.replace(/\\/g, "/")) },
             // Neither lazy entry should fetch the other just to use their common helpers.
             {
               name: "site-shared",

@@ -114,12 +114,7 @@ function taggable(elements: readonly ResolvedElement[]): { doors: RDoor[]; windo
   };
 }
 
-/** How many tags (and table rows) a storey's `schedule openings` draws. */
-export function openingCount(elements: readonly { kind: string }[]): number {
-  let n = 0;
-  for (const e of elements) if (e.kind === "door" || e.kind === "window") n++;
-  return n;
-}
+export { openingCount, TAG_PRIMITIVES } from "./opening-schedule-hook.js";
 
 /** `prefix` + 1-based index, zero-padded to the list's uniform width (`D01 … D09`, `D001 …`). */
 const tagOf = (prefix: string, i: number, count: number): string =>
@@ -289,7 +284,6 @@ export function exteriorDoorCells(
 }
 
 /** Primitives one tag draws: its frame (a door's circle, a window's box) and its text. */
-export const TAG_PRIMITIVES = 2;
 
 /** A tag's text size: the dimension font, so a tag reads at the weight a dimension does. */
 const tagFont = (sizes: RenderSizes): number => sizes.dimFont;
@@ -847,3 +841,13 @@ export function openingTagNodes(
   }
   return out;
 }
+
+/** The functions `compile()` hands the pipeline, so the compiler chunk need not import this file. */
+export const OPENING_SCHEDULE = {
+  openingRows,
+  openingTypeRows,
+  openingTagFrames,
+  openingTagNodes,
+  chargeOpeningTagSetup,
+  exteriorDoorCells,
+};

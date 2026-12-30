@@ -128,6 +128,8 @@ export interface RoomJson extends InstanceMark {
   /** `floor boards …`: the board field, as resolved (plan frame, the direction in
    *  [0, 180)). Emitted only on a room that writes one; honoured on input. Never beside `floor`. */
   floor_boards?: FloorBoardsJson;
+  /** `floor_offset <mm>`: signed height relative to this storey's floor. Omitted when not written. */
+  floor_offset?: number;
   /** Output-only: floor area in m² (2 dp) — exact (shoelace) for a polygon. Ignored on input. */
   area?: number;
   /** Output-only: the room's floor ring — the rectangle's four corners, or the polygon. */

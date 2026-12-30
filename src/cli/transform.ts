@@ -214,6 +214,7 @@ const CLAUSES: Readonly<Record<string, Cls>> = {
   swing: "-",
   slide: "-",
   floor: "-",
+  floor_offset: "F",
   dir: "-",
   rail: "-",
   look: "-",

@@ -43,6 +43,7 @@ import {
 } from "./draw-meter.js";
 import type { PlanNode } from "./ast.js";
 import type { toIso } from "./view/iso.js";
+import { runWithOpeningSchedule, type OpeningScheduleApi } from "./opening-schedule-hook.js";
 import { renderSvg } from "./backends/svg.js";
 import { wordSpanOf } from "./id-spans.js";
 import { zoneFillHints } from "./ir/side-tables.js";
@@ -158,6 +159,24 @@ export type StoreyLayer = (
  * does not carry the card's renderer and the catalogue's fix column it prints).
  */
 export function compileUncachedWithoutErrorCard(
+  source: string,
+  opts: CompileOptions,
+  work?: CompileWork,
+  layer?: StoreyLayer,
+  iso?: typeof toIso,
+  walks?: CirculationWalks,
+  words?: Captions,
+  site?: SiteKeepReader,
+  keeps?: KeepMeasures,
+  checks?: PluginChecks,
+  schedule?: OpeningScheduleApi,
+): CompileResult {
+  return runWithOpeningSchedule(schedule, () =>
+    compileUncachedWithoutErrorCardBody(source, opts, work, layer, iso, walks, words, site, keeps, checks),
+  );
+}
+
+function compileUncachedWithoutErrorCardBody(
   source: string,
   opts: CompileOptions,
   work?: CompileWork,

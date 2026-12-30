@@ -12,6 +12,8 @@ import { circulationWalks } from "./overlays/circulation.js";
 import { BUILTIN_RUNTIME, type Runtime } from "./registry.js";
 import type { Scene } from "./scene.js";
 import { drawScene } from "./scene-build.js";
+import { OPENING_SCHEDULE } from "./opening-schedule.js";
+import { runWithOpeningSchedule } from "./opening-schedule-hook.js";
 import type { CompileOptions } from "./types.js";
 
 /** The captions `compile()` writes: in words (card RM7.1). */
@@ -23,5 +25,7 @@ const IN_WORDS = captionsIn(SPOKEN);
  * `annotate` its `dims auto` figures, in the spoken form `compile()` gives them.
  */
 export function toScene(plan: ResolvedPlan, opts: CompileOptions = {}, runtime: Runtime = BUILTIN_RUNTIME): Scene {
-  return drawScene(plan, opts, runtime, undefined, undefined, undefined, circulationWalks, IN_WORDS);
+  return runWithOpeningSchedule(OPENING_SCHEDULE, () =>
+    drawScene(plan, opts, runtime, undefined, undefined, undefined, circulationWalks, IN_WORDS),
+  );
 }

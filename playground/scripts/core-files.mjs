@@ -191,6 +191,15 @@ export function keepMeasuresFiles(read, exists, compiler) {
   return exists("index.js") ? new Set([KEEP_MEASURES_ENTRY, ...files]) : files;
 }
 
+/** The build entry whose imports beyond the compiler chunk draw `schedule openings`. */
+export const OPENING_SCHEDULE_ENTRY = "opening-schedule-path.js";
+
+/** The built core's files of the opening-schedule chunk, stopping at the compiler chunk. */
+export function openingScheduleFiles(read, exists, compiler) {
+  const files = entryFiles(OPENING_SCHEDULE_ENTRY, "the opening-schedule chunk", read, exists, compiler);
+  return exists("index.js") ? new Set([OPENING_SCHEDULE_ENTRY, ...files]) : files;
+}
+
 /** The built entry for terrain checks and site limits (src/site-keeps-path.ts). */
 export const SITE_KEEPS_ENTRY = "site-keeps-path.js";
 

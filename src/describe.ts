@@ -685,13 +685,15 @@ function summarizeStorey(
   // the resolver found (`groundOf`); here they are only printed, the embedment measured from this
   // storey's elevation by one exact subtraction.
   const terrain = siteBlock(ir)?.terrain;
+  const floorOffsets = ir._floorOffsetsAuthored === true;
   const heightsBlock =
     heights ||
     ceiling !== undefined ||
     datumElevation !== undefined ||
     ground !== undefined ||
     siteDatum !== undefined ||
-    terrain !== undefined;
+    terrain !== undefined ||
+    floorOffsets;
   // The walls' remodel status (B3a): a per-storey block, absent unless a wall here writes one.
   const wallStatus = wallStatusFacts(ir);
   // `wall … retaining left|right` (BW15.4), echoed as written: an annotation no other fact reads.
@@ -1107,6 +1109,21 @@ function summarizeStorey(
             ...(ceiling ? ceilingRows(ceiling) : {}),
             // Every wall as drawn: a demolished wall (B3a) still has a height.
             walls: wallHeightRows(ir, datumElevation ?? ir.elevation),
+            ...(floorOffsets
+              ? {
+                  rooms: roomEls.map((r) => {
+                    const offset = r.floorOffset ?? 0;
+                    const lid = ceiling?.clearHeight ?? ir.storeyHeight;
+                    const clear = lid - offset > 0 ? lid - offset : undefined;
+                    return {
+                      id: r.id,
+                      floor_offset: offset,
+                      elevation: (datumElevation ?? ir.elevation) + offset,
+                      ...(clear !== undefined ? { clear_height: clear } : {}),
+                    };
+                  }),
+                }
+              : {}),
           },
         }
       : {}),
