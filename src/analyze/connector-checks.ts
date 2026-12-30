@@ -87,9 +87,11 @@ function hintFaces(
   rooms: Map<string, RoomBox>,
   tol: number,
 ) {
-  const near = connectorFaces(c, rooms, undefined, tol)!;
+  // Only the centre holders matter here. Do not measure the clear span.
+  const centre = { at: c.at, host: c.host };
+  const near = connectorFaces(centre, rooms, charge, tol)!;
   if (thickHost(c, tol) && (!near[0].holders.length || !near[1].holders.length)) {
-    const far = connectorFaces(c, rooms, charge, "beyond")!;
+    const far = connectorFaces(centre, rooms, charge, "beyond")!;
     if (!near[0].holders.length) near[0] = far[0];
     if (!near[1].holders.length) near[1] = far[1];
   }

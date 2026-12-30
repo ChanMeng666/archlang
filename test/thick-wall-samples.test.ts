@@ -36,6 +36,12 @@ door id=d on w at 3000 width 900
     .map((d) => d.hints?.[0]);
   expect(hints).toHaveLength(2);
   for (const hint of hints) expect(hint).toContain("Draw both rooms to within 500 mm");
+  for (const inset of [500, 490]) {
+    const fixed = src.replace("0,501", `0,${inset}`).replace("0,-751", `0,${-250 - inset}`);
+    expect(compile(fixed).errors).toEqual([]);
+    expect(describe(fixed).doors[0]!.between).toEqual(["a", "b"]);
+    expect(lint(fixed).map((d) => d.code)).not.toContain("W_ROOM_DISCONNECTED");
+  }
 });
 
 it("reads a shallow polygon on the opposite side from the plan centre", () => {
@@ -44,7 +50,14 @@ it("reads a shallow polygon on the opposite side from the plan centre", () => {
     .replace("window on", "room id=b at (8000,-5000) size 4000x3000\nwindow on");
   expect(compile(src).errors).toEqual([]);
   expect(describe(src).windows[0]).toMatchObject({ room: "a", facing: "N" });
-  const host = { a: { x: 0, y: 0 }, b: { x: 6000, y: 0 }, category: "exterior", wallId: "w", thickness: 1000 };
+  const host = {
+    a: { x: 0, y: 0 },
+    b: { x: 6000, y: 0 },
+    category: "exterior",
+    wallId: "w",
+    index: 0,
+    thickness: 1000,
+  };
   const rooms = new Map([["a", { x: 0, y: 500, w: 6000, h: 350 }]]);
   expect(windowFacingPage({ x: 3000, y: 0 }, null, host, { x: 3000, y: -2000 }, rooms)).toBe("N");
 });
@@ -70,4 +83,25 @@ it("keeps an inward swing that only the original distance could resolve", () => 
   const src = plan("door on w at 3000 width 900 swing inward").replace("(0,500)", "(0,800)");
   expect(compile(src).errors).toEqual([]);
   expect(resolvePlan(src).ir!.elements.find((e) => e.kind === "door")).toMatchObject({ swing: "in" });
+});
+
+it("checks a repeated opening on each floor in its own frame", () => {
+  const src = `plan "Two" {
+component Wing() {
+  wall id=w exterior thickness 21in { (0,0) (6000,0) }
+  room id=a at (0,10.5in) size 6000x180 label "卧室" uses bedroom
+  window on w at 50% width 900
+}
+level 0 {
+  place Wing() as east at (0,0)
+  place Wing() as west at (13000,0) mirror x
+}
+level 1 {
+  place Wing() as up at (8000,8000) rotate 90
+}
+}`;
+  expect(compile(src).errors).toEqual([]);
+  const levels = describe(src).levels!;
+  expect(levels.map((level) => level.windows.map((w) => w.room))).toEqual([["east.a", "west.a"], ["up.a"]]);
+  expect(lint(src).map((d) => d.code)).not.toContain("W_BEDROOM_NO_WINDOW");
 });

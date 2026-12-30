@@ -104,8 +104,8 @@ function enumDefault<T extends string>(
  * - **Does the room border this wall?** — the door point must lie on the room's
  *   perimeter. A rectangle's perimeter is its four sides; a `polygon`/`circle` room's
  *   is its ring ({@link RRoom.poly}, which a circle also carries).
- * - **Which side is the room on?** On an arc or for a room with a ring, probe one
- *   wall thickness each way along the normal at the door. A rectangle can also
+ * - **Which side is the room on?** On an arc or for a room with a ring, use
+ *   {@link openingProbes} along the normal at the door. A rectangle can also
  *   use its centre when both probes agree. Straight rectangles keep the centre test.
  */
 function swingInto(
@@ -194,26 +194,28 @@ function floorSides(
   at: Point,
   host: WallSegment | null,
   rooms: readonly RRoom[],
-  tol: number | "beyond" = DEFAULT_TOL,
 ): "in" | "out" | "both" | "none" | "nohost" {
   if (!host) return "nohost";
   // The tangent's normal, as in `swingInto`'s ring path: `in` is the face `doorSwing` uses.
-  const { plus, minus } = openingProbes(host, at, tol);
-  const onFloor = ({ x: px, y: py }: Point): boolean =>
-    rooms.some((r) => {
-      if (tol === "beyond") charge(r.poly?.length ?? 1);
-      if (r._unplaced) return false;
-      if (r.poly) return pointInPolygon(px, py, r.poly);
-      return px >= r.at.x && px <= r.at.x + r.size.w && py >= r.at.y && py <= r.at.y + r.size.h;
-    });
-  const pos = onFloor(plus);
-  const neg = onFloor(minus);
+  const read = (tol: number | "beyond") => {
+    const { plus, minus } = openingProbes(host, at, tol);
+    const onFloor = ({ x: px, y: py }: Point): boolean =>
+      rooms.some((r) => {
+        if (tol === "beyond") charge(r.poly?.length ?? 1);
+        if (r._unplaced) return false;
+        if (r.poly) return pointInPolygon(px, py, r.poly);
+        return px >= r.at.x && px <= r.at.x + r.size.w && py >= r.at.y && py <= r.at.y + r.size.h;
+      });
+    const pos = onFloor(plus);
+    const neg = onFloor(minus);
+    if (pos && neg) return "both";
+    if (!pos && !neg) return "none";
+    return pos ? "in" : "out";
+  };
   // Keep a previously resolvable building swing when neither side
   // wins at the near distance. At most one extra reading.
-  if (pos === neg && tol !== "beyond" && host.thickness >= 2 * tol) return floorSides(at, host, rooms, "beyond");
-  if (pos && neg) return "both";
-  if (!pos && !neg) return "none";
-  return pos ? "in" : "out";
+  const near = read(DEFAULT_TOL);
+  return (near === "both" || near === "none") && host.thickness >= 2 * DEFAULT_TOL ? read("beyond") : near;
 }
 
 /**
