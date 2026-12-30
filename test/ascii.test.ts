@@ -420,6 +420,18 @@ describe("ascii backend — a name takes the cells a terminal draws it in (card 
     expect(whole).toBeGreaterThanOrEqual(4); // written whole on the wide grids, in both rooms
   });
 
+  it("reserves one cell per marked letter and two per composite emoji on a 24-cell row", () => {
+    const one = ["กิ", "بَ", "בּ", "نَّ", "e\u0301", "क्"];
+    const two = ["किं", "👩‍💻", "👍🏽", "👨‍👩‍👧‍👦", "👩🏾‍🔧", "🏳️‍🌈", "🇯🇵", "1️⃣", "カ\u3099", "가"];
+    for (const name of [...one, ...two]) {
+      const plan =
+        'plan "P" { room at (0,0) size 4000x2000 label "' + name + '" walls from rooms exterior 200 partition 100 }';
+      const row = draw(plan, 24, "ascii").find((line) => line.includes(name))!;
+      const left = one.includes(name) ? 10 : 9;
+      expect(row.replaceAll(/[\u2066-\u2069]/g, "")).toBe("||" + " ".repeat(left) + name + " ".repeat(9) + "||");
+    }
+  });
+
   it("the reported plan", () => {
     const row = draw(two("主卧室", "卫生间"), 50).find((l) => l.includes("主"))!;
     expect(row).toBe("││       主卧室         ││        卫生间        ││");

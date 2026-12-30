@@ -8,15 +8,15 @@
  *
  * - `A` (ambiguous: `·`, `—`, `…`, and the box-drawing glyphs the walls are made of) is one cell. A
  *   terminal set to draw those wide doubles the walls too; `--charset ascii` is the way round that.
- * - Only the marks {@link joins} names take no cell. Another script's marks (Thai, Devanagari, Arabic)
- *   count one each, as every character did before.
+ * - Nonspacing marks covered by {@link clusterEnd} take no extra cell. Devanagari spacing
+ *   vowels still take one. Other scripts and unusual mark sequences can differ by terminal.
  * - A symbol drawn as an emoji only because U+FE0F follows it (`🛏️`, `1️⃣`) is two cells, as UAX #11 says of
  *   an emoji presentation sequence. An older terminal ignores the selector and draws it in one.
- * - An emoji joined from several (a family, a flag, a skin tone) counts its parts.
+ * - A supported family, flag or skin-tone sequence takes two cells as a unit.
  * - It says nothing of a proportional font, where no text plan lines up.
  */
 
-import { JOINS } from "../text-metrics.js";
+import { clusterEnd } from "../text-metrics.js";
 
 /** The wide and full-width ranges, first and last code point in turn, ascending. */
 const WIDE_RANGES: readonly number[] = [
@@ -55,11 +55,6 @@ export function isWideCell(cp: number): boolean {
   return false;
 }
 
-/** Is it drawn on the character before it: a Latin accent written apart (macOS file names), a Hangul vowel
- *  or final, a kana voicing mark, the emoji joiner, a variation selector or a keycap? */
-const joins = (ch: string, cp: number): boolean =>
-  (cp >= 0x300 && cp <= 0x36f) || cp === 0x200d || cp === 0x20e3 || (cp >= 0xfe00 && cp <= 0xfe0f) || JOINS.test(ch);
-
 /** Can U+FE0F make an emoji of it? The digits, `#`, `*`, `©`, `®`, and the symbols: no letter is one. */
 const takesEmoji = (cp: number): boolean =>
   (cp >= 0x30 && cp <= 0x39) || cp === 0x23 || cp === 0x2a || cp === 0xa9 || cp === 0xae || cp >= 0x203c;
@@ -71,31 +66,23 @@ export interface CellChar {
 }
 
 /**
- * `text` as the characters a terminal draws, up to the first that passes `limit` cells: a name longer than
- * the whole grid is cut anyway, so its tail is never read. A character takes two marks at most (a Hangul
- * syllable has no more); a third stands in a cell of its own, so an endless run of them is cut too.
+ * Read up to the first cluster past the grid. The extra cluster tells the caller to mark
+ * a cut. A cell always holds a whole, bounded cluster, even at the last available column.
  */
 export function cellChars(text: string, limit: number): CellChar[] {
   const out: CellChar[] = [];
   let used = 0;
-  let marks = 0;
-  for (const ch of text) {
-    const cp = ch.codePointAt(0)!;
-    const last = out[out.length - 1];
-    if (last && marks < 2 && joins(ch, cp)) {
-      if (cp === 0xfe0f && last.cells === 1 && takesEmoji(last.text.codePointAt(0)!)) {
-        last.cells = 2;
-        used++;
-      }
-      last.text += ch;
-      marks++;
-      continue;
-    }
-    if (used > limit) break;
-    const cells = isWideCell(cp) ? 2 : 1;
-    out.push({ text: ch, cells });
+  for (let i = 0; i < text.length && used <= limit; ) {
+    const end = clusterEnd(text, i);
+    const cluster = text.slice(i, end);
+    const cp = text.codePointAt(i)!;
+    const flag = cp >= 0x1f1e6 && cp <= 0x1f1ff && cluster.length >= 4;
+    const emoji = takesEmoji(cp) && /[\ufe0f\u200d\u{1f3fb}-\u{1f3ff}]/u.test(cluster);
+    const spacing = /[\u0903\u093b\u093e-\u0940\u0949-\u094c\u094e\u094f]/.test(cluster.slice(1));
+    const cells = isWideCell(cp) || flag || emoji || spacing ? 2 : 1;
+    out.push({ text: cluster, cells });
     used += cells;
-    marks = 0;
+    i = end;
   }
   return out;
 }
