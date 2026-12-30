@@ -52,7 +52,8 @@ import {
 } from "@chanmeng666/archlang";
 import * as coreNamespace from "@chanmeng666/archlang";
 import { type McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { getParseErrorMessage } from "@modelcontextprotocol/sdk/server/zod-compat.js";
+import { type CallToolResult, ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import type { webcrypto } from "node:crypto";
 import { z } from "zod";
 import { canonicalJson } from "./canonical-json.js";
@@ -298,7 +299,7 @@ export interface ToolOptions {
    * png at all: its `format` enum is {@link NO_PNG_FORMATS}, it has no `width` argument, and its
    * description names only the formats it draws, so a host never sees an option the server always
    * refuses. The SDK checks every call against that schema before the handler runs: a png call is
-   * refused there as a tool error, and a `width` (not in the schema) is stripped and ignored.
+   * refused there as a tool error, and a `width` (not in the schema) is listed in `ignored_arguments`.
    * Unset, png behaves as the npm package / bundle do.
    */
   pngUnavailable?: boolean;
@@ -1075,7 +1076,11 @@ function registerCalls(server: McpServer) {
       }
       const args = declared.safeParse(raw);
       if (!args.success) {
-        const text = `Input validation error: Invalid arguments for tool ${name}: ${args.error.message}`;
+        // Keep the SDK's invalid-parameter reply for wrong types and missing arguments.
+        const text = new McpError(
+          ErrorCode.InvalidParams,
+          `Input validation error: Invalid arguments for tool ${name}: ${getParseErrorMessage(args.error)}`,
+        ).message;
         return { isError: true, content: [{ type: "text", text }] };
       }
       const result = await handler(args.data);
@@ -1232,7 +1237,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       if ("diagnostics" in r) return failed("source", { diagnostics: r.diagnostics });
       const format = a.format ?? "svg";
       // `width` sizes an image; on any other format it would do nothing, so it is refused, not ignored.
-      // (On a host with no png the schema has no `width`, so the SDK strips one before this runs.)
+      // (On a host with no png the schema has no `width`, so the registry reports it as ignored.)
       if (a.width !== undefined && format !== "png")
         return failed("arguments", {
           format,
@@ -1959,9 +1964,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       description:
         "Share a plan in the editor (`playground`) or an iframe (`embed`). Both URLs carry the plan after `#`, never sent to a server. " +
         (opts.dxfOrigin !== undefined ? LINK_DXF_SENTENCE : "") +
-        (opts.dxfOrigin
-          ? "Above the host limit: `isError`, E_INPUT_TOO_LARGE, no URLs. "
-          : 'Above 1 MiB of UTF-8: `ok:false`, `error_kind` "arguments", E_INPUT_TOO_LARGE, no URLs. ') +
+        'Above 1 MiB of UTF-8 on stdio or 64 KiB hosted: `ok:false`, E_INPUT_TOO_LARGE and no URLs (`error_kind` "arguments" on stdio, `isError` hosted). ' +
         "A plan that does not compile still gets links, and the page shows its diagnostics; `ok` says whether it compiles, and `errors` counts the errors when it does not. `bytes` is the size of the compressed plan in the URL. " +
         "Use it to show a person the plan; `compile` returns the drawing itself to you. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
@@ -2227,9 +2230,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         "Format like `fmt --json` (width 80, comments and number spellings kept). Returns `formatted`, `changed` and `output_hash` (SHA-256). " +
         "Use it to tidy a plan before you keep it. Use `repair`, `fix` or `finish` to change its content. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
-        (opts.dxfOrigin
-          ? "Above the host limit: `isError`, E_INPUT_TOO_LARGE, no `parsed` or `formatted`. "
-          : 'Over 4 MiB of UTF-8: `ok:false`, `error_kind` "arguments", E_INPUT_TOO_LARGE, no `parsed` or `formatted`. ') +
+        'Over 4 MiB of UTF-8 on stdio or 64 KiB hosted: `ok:false`, E_INPUT_TOO_LARGE, no `parsed` or `formatted` (`error_kind` "arguments" on stdio, `isError` hosted). ' +
         'On formatter refusal, `ok` and `parsed` are false, `error_kind` is "source", `formatted` holds the unchanged input and `diagnostics` explains why. The `refusal` field is "parse" for invalid input or "readback" when formatting would change how the plan is read. Older compilers may omit this field.',
       inputSchema: { source: z.string().describe("ArchLang source.") },
     },
