@@ -32,7 +32,7 @@ import {
   WINDOW_KINDS,
 } from "../grammar/tokens.js";
 import { MAX_HEIGHT } from "../datum.js";
-import { SEGMENT_SELECT_RE } from "./segment-select-text.js";
+import { SEGMENT_SELECT_PATTERNS } from "./segment-select-text.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES } from "../sheet.js";
 import { VERTICAL_KINDS } from "../vertical.js";
 import { ROOM_TYPES } from "./room-type-uses.js";
@@ -550,7 +550,10 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
           segment: { type: "number", description: "Which segment of a multi-segment wall (for against_wall)." },
           segment_select: {
             type: "string",
-            pattern: SEGMENT_SELECT_RE.source,
+            // The exported v1 object promises a string-valued pattern. The two complete
+            // alternatives now enforce the constraint, retaining the published one verbatim.
+            pattern: "" as string,
+            anyOf: SEGMENT_SELECT_PATTERNS.map((re) => ({ pattern: re.source })),
             description:
               "A segment selector as written (for against_wall): `north|south|east|west` or `containing <room>.<edge>`; re-emitted in place of `segment`.",
           },

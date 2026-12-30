@@ -150,6 +150,20 @@ export function exprSpan(e: Expr): Span | undefined {
   return "span" in e ? e.span : undefined;
 }
 
+// Only type errors need these offsets. Keep the public parse tree and the spans
+// used by range checks and editor queries unchanged. Do not retain whole tokens.
+const literalSpans = new WeakMap<Expr, Span>();
+function literal(e: Expr, { start, end }: Token): Expr {
+  literalSpans.set(e, { start, end });
+  return e;
+}
+
+/** Consult the side table only on a failed coercion. Keep the enclosing diagnostic
+ *  span for non-literals, or the expression's own span at a statement boundary. */
+export function typeSpan(e: Expr | undefined, enclosing?: Span): Span | undefined {
+  return e && (literalSpans.get(e) ?? enclosing ?? exprSpan(e));
+}
+
 /** Human-readable type name for diagnostics. */
 export function typeName(v: Value): string {
   return VALUE_TYPES[v.t];
@@ -204,25 +218,29 @@ const containsError = (v: Value) => v === POISON || (v.t === "arr" && v.poisoned
 /** A value `asBool` refuses (the error value included): the truth it stood for is unknown. */
 const notBool = (v: Value): boolean => v.t !== "bool" && v !== BUDGET_SUBSTITUTE;
 
+function typeMismatch(expected: "number" | "boolean", v: Value, span?: Span): Diagnostic {
+  return { severity: "error", message: `Expected a ${expected} but got ${typeName(v)}`, code: "E_TYPE", span };
+}
+
 /** Coerce a Value to a number, diagnosing a mismatch and yielding 0. A non-finite number
  *  is refused here too (defence in depth: producers already yield 0 beside their own
  *  `E_NON_FINITE`, so this fires only for a value that bypassed them). */
-export function asNum(v: Value, onError: (d: Diagnostic) => void, span?: Span): number {
+export function asNum(v: Value, onError: (d: Diagnostic) => void, e?: Expr, span?: Span): number {
   if (v.t === "num") {
     if (Number.isFinite(v.v)) return v.v;
-    nonFinite(onError, span);
+    nonFinite(onError, typeSpan(e, span));
     return 0;
   }
-  onError({ severity: "error", message: `Expected a number but got ${typeName(v)}`, code: "E_TYPE", span });
+  onError(typeMismatch("number", v, typeSpan(e, span)));
   return 0;
 }
 
 /** Coerce a Value to a boolean, diagnosing a mismatch and yielding false. */
-export function asBool(v: Value, onError: (d: Diagnostic) => void, span?: Span): boolean {
+export function asBool(v: Value, onError: (d: Diagnostic) => void, e?: Expr, span?: Span): boolean {
   if (v.t === "bool") return v.v;
   // The stack budget's stand-in is not the user's mistake: it was already diagnosed.
   if (v === BUDGET_SUBSTITUTE || v === POISON) return false;
-  onError({ severity: "error", message: `Expected a boolean but got ${typeName(v)}`, code: "E_TYPE", span });
+  onError(typeMismatch("boolean", v, typeSpan(e, span)));
   return false;
 }
 
@@ -499,7 +517,7 @@ function parseAtom(ts: ExprTokens): Expr {
   const t = ts.peek();
   if (t.type === "number") {
     ts.next();
-    return numberAtom(t.num!, t.value);
+    return literal(numberAtom(t.num!, t.value), t);
   }
   if (t.type === "string") {
     ts.next();
@@ -525,7 +543,7 @@ function parseAtom(ts: ExprTokens): Expr {
   if (t.type === "ident") {
     if (isBooleanLiteral(t.value)) {
       ts.next();
-      return { t: "bool", value: t.value === "true" };
+      return literal({ t: "bool", value: t.value === "true" }, t);
     }
     if (t.value === "if") return parseIfExpr(ts);
     // A name immediately followed by "(" is a function/built-in call.
@@ -616,6 +634,7 @@ function parseIfExpr(ts: ExprTokens): Expr {
 function parseTemplate(token: Token, outer: ExprTokens): Expr {
   const raw = token.raw ?? "";
   const baseOffset = token.start + 1;
+  const failAt = (message: string, start: number, end = start + 1) => outer.fail(message, { ...token, start, end });
   const parts: (string | Expr)[] = [];
   let lit = "";
   let i = 0;
@@ -639,7 +658,7 @@ function parseTemplate(token: Token, outer: ExprTokens): Expr {
         }
         j++;
       }
-      if (depth !== 0) outer.fail('Unterminated "{" interpolation in string');
+      if (depth !== 0) failAt('Unterminated "{" interpolation in string', baseOffset + i);
       if (lit) {
         parts.push(lit);
         lit = "";
@@ -649,22 +668,23 @@ function parseTemplate(token: Token, outer: ExprTokens): Expr {
       // A lexical error with its own code (`E_NON_FINITE`, the literal already replaced by 0)
       // is reported like it is outside a string, at its span in the original source; any other
       // lexical error is fatal for the string.
-      let hard: string | undefined;
-      for (const { code, message, span } of lr.errors) {
-        if (code === undefined) hard ??= message;
-        else if (outer.report) outer.report(code, message, { start: span.start + shift, end: span.end + shift });
-        else outer.fail(message);
+      let hard: (typeof lr.errors)[number] | undefined;
+      for (const err of lr.errors) {
+        const { code, message, span } = err;
+        if (code === undefined || !outer.report) hard ??= err;
+        else outer.report(code, message, { start: span.start + shift, end: span.end + shift });
       }
       // A string holding both a coded and an uncoded error reports both.
-      if (hard !== undefined) outer.fail(hard);
+      if (hard) failAt(hard.message, shift + hard.span.start, shift + hard.span.end);
       const its = tokensOver(lr.tokens, shift, outer);
       const ex = parseExpr(its);
-      if (its.peek().type !== "eof") outer.fail(`Unexpected ${describe(its.peek())} in interpolation`);
+      const next = its.peek();
+      if (next.type !== "eof") outer.fail(`Unexpected ${describe(next)} in interpolation`, next);
       parts.push(ex);
       i = j + 1;
       continue;
     }
-    if (c === "}") outer.fail('Unexpected "}" in string (use \\} for a literal brace)');
+    if (c === "}") failAt('Unexpected "}" in string (use \\} for a literal brace)', baseOffset + i);
     lit += c;
     i++;
   }
@@ -683,13 +703,14 @@ function tokensOver(toks: Token[], shift: number, outer: ExprTokens): ExprTokens
   // A lexed token list always ends with EOF, so the clamped index is present.
   const shifted = (i: number): Token => {
     const t = toks[Math.min(i, toks.length - 1)]!;
-    return { ...t, start: t.start + shift, end: t.end + shift };
+    // The fragment ends just before the closing brace. Point a missing operand at that brace.
+    return { ...t, start: t.start + shift, end: t.end + shift + (t.type === "eof" ? 1 : 0) };
   };
   return {
     peek: (o = 0) => shifted(pos + o),
     next: () => shifted(pos++),
-    fail: (msg) => outer.fail(msg),
-    ...(outer.failExpected ? { failExpected: (msg: string, e: readonly string[]) => outer.failExpected!(msg, e) } : {}),
+    fail: (msg, t = shifted(pos)) => outer.fail(msg, t),
+    failExpected: outer.failExpected,
     report: outer.report,
   };
 }
@@ -1018,8 +1039,9 @@ export function withDatumReader<T>(
 /** Built-in dispatch is injected by {@link setBuiltinDispatch}: `registerBuiltins()` (builtins.ts)
  *  calls it from `ir.ts` before the builtin scope is built, which avoids a static import cycle.
  *  Until set, built-in calls are unknown. */
-let builtinDispatch: ((name: string, args: Value[], onError: (d: Diagnostic) => void, span?: Span) => Value) | null =
-  null;
+let builtinDispatch:
+  | ((name: string, args: Value[], onError: (d: Diagnostic) => void, call: Extract<Expr, { t: "call" }>) => Value)
+  | null = null;
 export function setBuiltinDispatch(fn: typeof builtinDispatch): void {
   builtinDispatch = fn;
 }
@@ -1029,8 +1051,13 @@ export function setBuiltinDispatch(fn: typeof builtinDispatch): void {
 export type EvalReport = ((d: Diagnostic, bodyFile?: string | null) => void) & { sink?: EvalReport };
 
 /** An unconstrained value can itself be a function, e.g. a function argument or alias. */
-type ValueHint = "value" | "num" | "arr" | "bool";
+type ValueHint = "value" | "num" | "arr" | "bool" | ((v: Value) => boolean);
 type HintTarget = ValueHint | "fn" | "assign";
+
+/** The same argument checks serve dispatch and spelling suggestions. */
+export const hasLength = (v: Value) => v.t === "arr" || v.t === "str";
+export const variadic = (name: string): name is "min" | "max" => name === "min" || name === "max";
+export const acceptsArity = (name: string, count: number) => (variadic(name) ? count > 0 : count === 1);
 
 /** Evaluate an expression to a {@link Value}. Errors (unknown ref, type
  *  mismatch, division by zero, bad index, arity, recursion) emit a diagnostic
@@ -1115,10 +1142,10 @@ export function evalExpr(e: Expr, env: Env, onError: EvalReport, depth = 0, want
         const x = evalExpr(e.e, env, onError, depth, e.op === "!" ? "bool" : "num");
         if (x === POISON) return POISON; // error value: passed on
         if (e.op === "!") {
-          const b = asBool(x, onError, e.span);
+          const b = asBool(x, onError, e.e, e.span);
           return notBool(x) ? POISON : { t: "bool", v: !b }; // error value: E_TYPE
         }
-        const v = asNum(x, onError, e.span);
+        const v = asNum(x, onError, e.e, e.span);
         if (x.t !== "num") return POISON; // error value: E_TYPE
         return x.d === undefined
           ? { t: "num", v: e.op === "-" ? -v : v }
@@ -1128,9 +1155,9 @@ export function evalExpr(e: Expr, env: Env, onError: EvalReport, depth = 0, want
         return evalBin(e, env, onError, depth);
       case "range": {
         const lv = evalExpr(e.lo, env, onError, depth, "num");
-        const lo = asNum(lv, onError, e.span);
+        const lo = asNum(lv, onError, e.lo, e.span);
         const hv = evalExpr(e.hi, env, onError, depth, "num");
-        const hi = asNum(hv, onError, e.span);
+        const hi = asNum(hv, onError, e.hi, e.span);
         // error value: E_TYPE, passed on
         if (lv === POISON || hv === POISON || lv.t !== "num" || hv.t !== "num") return POISON;
         const items: Value[] = [];
@@ -1160,7 +1187,7 @@ export function evalExpr(e: Expr, env: Env, onError: EvalReport, depth = 0, want
       case "index": {
         const base = evalExpr(e.base, env, onError, depth, "arr");
         const iv = evalExpr(e.idx, env, onError, depth, "num");
-        const i = asNum(iv, onError, e.span);
+        const i = asNum(iv, onError, e.idx, e.span);
         if (base === BUDGET_SUBSTITUTE) return NUM0;
         if (base === POISON || iv === POISON || iv.t !== "num") return POISON; // error value: E_TYPE, passed on
         if (base.t !== "arr") {
@@ -1168,7 +1195,7 @@ export function evalExpr(e: Expr, env: Env, onError: EvalReport, depth = 0, want
             severity: "error",
             message: `Cannot index a ${typeName(base)} (only arrays)`,
             code: "E_TYPE",
-            span: e.span,
+            span: typeSpan(e.base, e.span),
           });
           return POISON; // error value: E_TYPE
         }
@@ -1190,7 +1217,7 @@ export function evalExpr(e: Expr, env: Env, onError: EvalReport, depth = 0, want
         const cv = evalExpr(e.cond, env, onError, depth, "bool");
         // An error-valued condition chooses no branch: either would be a guess.
         if (cv === POISON) return POISON; // error value: passed on
-        const c = asBool(cv, onError, e.span);
+        const c = asBool(cv, onError, e.cond, e.span);
         return notBool(cv) ? POISON : evalExpr(c ? e.then : e.else, env, onError, depth, want); // error value: E_TYPE
       }
       case "call":
@@ -1210,9 +1237,18 @@ function evalCall(
 ): Value {
   // A loop, not `.map`: each nested call would otherwise cost two extra stack frames, and
   // the stack is what bounds nested evaluation (see `MAX_EVAL_NEST`).
+  // Read a direct binding for its argument types (including aliases and shadows).
+  // A module fallback can run code, so leave that lookup until after the arguments.
+  const bound = env.get(e.callee);
+  const argHint = bound?.t !== "builtin" || bound.name === "str" ? "value" : bound.name === "len" ? hasLength : "num";
   const args: Value[] = [];
-  for (const a of e.args) args.push(evalExpr(a, env, onError, depth));
-  const callee = lookup(env, e.callee);
+  let numeric = true;
+  for (const a of e.args) {
+    const v = evalExpr(a, env, onError, depth, argHint);
+    if (v.t !== "num") numeric = false;
+    args.push(v);
+  }
+  const callee = bound ?? lookup(env, e.callee);
   if (callee?.t === "fn") {
     if (args.length !== callee.params.length) {
       onError({
@@ -1268,9 +1304,9 @@ function evalCall(
         if (d.severity === "error") raised = true;
         onError(d);
       },
-      e.span,
+      e,
     );
-    return raised ? POISON : r; // error value: E_ARITY, E_DOMAIN, E_TYPE, E_UNKNOWN_FN (src/builtins.ts)
+    return raised ? POISON : r; // error value: E_ARITY, E_DOMAIN, E_TYPE (src/builtins.ts)
   }
   if (callee === POISON) return POISON; // error value: passed on
   const known = callee && callee !== BUDGET_SUBSTITUTE;
@@ -1279,7 +1315,15 @@ function evalCall(
     message: known ? `"${e.callee}" is not a function (got ${typeName(callee)})` : `Unknown function "${e.callee}"`,
     code: "E_UNKNOWN_FN",
     span: e.span,
-    hints: nameHints(e.callee, env, "fn"),
+    // Check each candidate in constant time. In particular, aliases of min/max
+    // must not each walk the argument list again.
+    hints: nameHints(e.callee, env, (v) => {
+      if (v.t === "fn") return v.params.length === args.length;
+      if (v.t !== "builtin" || !acceptsArity(v.name, args.length)) return false;
+      if (want !== "value" && want !== (v.name === "str" ? hasLength : "num")) return false;
+      // An earlier error leaves the argument type unknown. Preserve the independent spelling fix.
+      return v.name === "len" ? args[0] === POISON || hasLength(args[0]!) : v.name === "str" || numeric;
+    }),
   });
   return POISON; // error value: E_UNKNOWN_FN
 }
@@ -1339,11 +1383,11 @@ function evalBin(e: Extract<Expr, { t: "bin" }>, env: Env, onError: (d: Diagnost
   // its own; both operands are still evaluated as before, so each root cause is reported.
   if (op === "&&" || op === "||") {
     const lv = evalExpr(e.l, env, onError, depth, "bool");
-    const l = asBool(lv, onError, e.span);
+    const l = asBool(lv, onError, e.l, e.span);
     if (op === "&&" && !l) return notBool(lv) ? POISON : { t: "bool", v: false }; // error value: E_TYPE
     if (op === "||" && l) return { t: "bool", v: true };
     const rv = evalExpr(e.r, env, onError, depth, "bool");
-    const r = asBool(rv, onError, e.span);
+    const r = asBool(rv, onError, e.r, e.span);
     return notBool(lv) || notBool(rv) ? POISON : { t: "bool", v: r }; // error value: E_TYPE
   }
   // Equality works on any matching Value kind.
@@ -1356,9 +1400,9 @@ function evalBin(e: Extract<Expr, { t: "bin" }>, env: Env, onError: (d: Diagnost
   }
   // Remaining operators are numeric (comparisons and arithmetic).
   const lv = evalExpr(e.l, env, onError, depth, "num");
-  const l = asNum(lv, onError, e.span);
+  const l = asNum(lv, onError, e.l, e.span);
   const rv = evalExpr(e.r, env, onError, depth, "num");
-  const r = asNum(rv, onError, e.span);
+  const r = asNum(rv, onError, e.r, e.span);
   // error value: E_TYPE, passed on
   if (lv === POISON || rv === POISON || lv.t !== "num" || rv.t !== "num") return POISON;
   switch (op) {
@@ -1481,7 +1525,9 @@ function nearest(
       const v = candidates.get(c)!;
       if (c === name || isBooleanLiteral(c) || v === POISON || v === BUDGET_SUBSTITUTE) continue;
       const kind = v.t === "builtin" ? "fn" : v.t;
-      if (want === "assign" ? kind === "fn" : want !== "value" && kind !== want) continue;
+      if (typeof want === "function") {
+        if (!want(v)) continue;
+      } else if (want === "assign" ? kind === "fn" : want !== "value" && kind !== want) continue;
     }
     const d = want ? editDistance(name, c, 1) : indelDistance(name.toLowerCase(), c.toLowerCase());
     if (d <= limit) within++;

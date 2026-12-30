@@ -103,10 +103,16 @@ function refuseSharedStdout(io: CliIo, args: Args, command: string): number | un
 }
 
 /** Streamed previews and batch summaries historically omit compile diagnostics. Report
- * lost glyphs without also copying arbitrary source excerpts to these channels. */
-function emitGlyphWarnings(io: CliIo, diagnostics: Diagnostic[], input?: string): void {
+ * render warnings without also copying arbitrary source excerpts to these channels. */
+function emitRenderWarnings(io: CliIo, diagnostics: Diagnostic[], input?: string): void {
   for (const d of diagnostics) {
-    if (d.code !== "W_GLYPH_UNSUPPORTED" && d.code !== "W_CJK_FONT_MISSING") continue;
+    if (
+      d.code !== "W_GLYPH_UNSUPPORTED" &&
+      d.code !== "W_CJK_FONT_MISSING" &&
+      d.code !== "W_DXF_XDATA_TRUNCATED" &&
+      d.code !== "W_PDF_SCALE_REDUCED"
+    )
+      continue;
     if (input !== undefined) io.stderr.write(`${input}: `);
     emitDiagnosticsHuman(io, "", [d]);
   }
@@ -815,7 +821,7 @@ export async function cmdPreview(args: Args, io: CliIo, preread?: string): Promi
 
   if (target === "-") {
     io.stdout.write(r.bytes);
-    if (!args.quiet) emitGlyphWarnings(io, r.diagnostics);
+    if (!args.quiet) emitRenderWarnings(io, r.diagnostics);
     return EXIT.OK;
   }
   try {
@@ -895,7 +901,7 @@ async function cmdPreviewReview(io: CliIo, args: Args, input: string): Promise<n
   }
   if (target === "-") {
     io.stdout.write(bytes);
-    if (!args.quiet) emitGlyphWarnings(io, warnings);
+    if (!args.quiet) emitRenderWarnings(io, warnings);
     return EXIT.OK;
   }
   try {
@@ -994,7 +1000,7 @@ export async function cmdBatch(args: Args, io: CliIo): Promise<number> {
     emitJson(io, { ok: exit === EXIT.OK, results: results.map(perFileJson) }, aggregateKind(results, exit));
   } else if (!args.quiet) {
     for (const r of results) {
-      if (format === "png" || format === "pdf") emitGlyphWarnings(io, r.diagnostics, r.input);
+      if (format === "png" || format === "pdf" || format === "dxf") emitRenderWarnings(io, r.diagnostics, r.input);
       if (r.ok) io.stdout.write(`✓ ${r.input} → ${r.output} (${r.bytes} bytes, ${format.toUpperCase()})\n`);
       else {
         const card = r.output ? `; wrote error card → ${r.output}` : "";

@@ -1678,6 +1678,8 @@ test.describe("the 3D stage (card PG1)", () => {
       await (window as W).__preview3d?.ready;
     });
     const lost = page.locator("#preview3d .p3d-lost");
+    const inspect = page.locator(".inspect-launch");
+    await expect(inspect).toBeEnabled();
     await expect(lost).toBeHidden();
     const end = await current(page);
     // The extension's own forced loss, on the WebGL canvas the replay draws into.
@@ -1701,6 +1703,7 @@ test.describe("the 3D stage (card PG1)", () => {
 
     await lose();
     await expect(lost).toBeVisible();
+    await expect(inspect).toBeDisabled();
     // A mouse here (the touch words are the touch-screen spec's): it says what to do, and is a button.
     await expect(lost).toHaveText("3D preview paused. Click to draw it again.");
     await expect(lost).toHaveRole("button");
@@ -1716,9 +1719,12 @@ test.describe("the 3D stage (card PG1)", () => {
     await expect.poll(() => current(page), { message: "the restore drew a new frame" }).not.toBe(flat);
     expect(await current(page), "the frame it was on: the end frame").toBe(end);
 
+    await expect(inspect).toBeEnabled();
+
     // Lost again, and the browser does not give it back: a press of the message draws it again.
     await lose();
     await expect(lost).toBeVisible();
+    await expect(inspect).toBeDisabled();
     await paintOver();
     await lost.click();
     await expect(lost).toBeHidden();
@@ -1727,6 +1733,9 @@ test.describe("the 3D stage (card PG1)", () => {
       await (window as W).__preview3d?.ready;
     });
     await expect.poll(() => current(page), { message: "the press drew a new frame" }).toBe(end);
+    await expect(inspect).toBeEnabled();
+    await inspect.click();
+    await expect(page.locator(".inspect-dock")).toBeVisible();
   });
 });
 
@@ -2434,6 +2443,31 @@ test.describe("startup chunks", () => {
 
 test.describe("3D inspection", () => {
   test.use({ reducedMotion: "reduce" });
+  test("Inspect is disabled without a model and follows model changes", async ({ page }) => {
+    const noWalls = `plan "Yard" {
+  room id=a at (0,0) size 3000x2000
+}`;
+    await page.goto(`/${await shareHash(noWalls)}&3d&edit`);
+    await waitFor3d(page);
+    const launch = page.locator(".inspect-launch");
+    const dock = page.locator(".inspect-dock");
+    const message = page.locator("#preview3d .p3d-message");
+    await expect(message).toContainText("The plan has no walls");
+    await expect(launch).toBeDisabled();
+    await expect(launch).toHaveCSS("cursor", "default");
+
+    await setEditorSource(page, SIMPLE_PLAN);
+    await expect(launch).toBeEnabled();
+    await launch.click();
+    await expect(dock).toBeVisible();
+
+    await setEditorSource(page, noWalls);
+    await expect(message).toContainText("The plan has no walls");
+    await expect(launch).toBeDisabled();
+    await expect(launch).toHaveAttribute("aria-expanded", "false");
+    await expect(dock).toBeHidden();
+  });
+
   test("Show source selects the room in an unopened CRLF link", async ({ page }) => {
     const room = "room id=a at (0,0) size 3000x2000";
     const src = `plan "J" {\r\n  wall exterior thickness 150 { (0,0) (3000,0) }\r\n  ${room}\r\n}`;

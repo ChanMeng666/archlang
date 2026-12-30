@@ -542,6 +542,9 @@ html:not([data-mode="edit"]) .out-tabs {
   left: 10px;
   display: inline-flex;
   align-items: center;
+  max-width: calc(100% - 20px);
+  overflow-x: auto;
+  scrollbar-width: none;
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--hairline);
@@ -550,6 +553,21 @@ html:not([data-mode="edit"]) .out-tabs {
   backdrop-filter: blur(6px);
   box-shadow: 0 1px 6px rgb(28 36 48 / 0.1);
 }
+/* The two paper covers scroll with the first and last buttons. Each uncovers
+   its fixed edge gradient only while there are more floors in that direction. */
+@media (forced-colors: none) {
+  .lv-group {
+    --lv-cover: linear-gradient(var(--paper-panel) 0 0);
+    --lv-edge: color-mix(in srgb, var(--ink) 20%, transparent);
+    background-image:
+      var(--lv-cover), var(--lv-cover), linear-gradient(to right, var(--lv-edge), transparent),
+      linear-gradient(to left, var(--lv-edge), transparent);
+    background-position: left, right;
+    background-size: 16px 100%;
+    background-repeat: no-repeat;
+    background-attachment: local, local, scroll, scroll;
+  }
+}
 html[data-mode="edit"] .lv-group {
   top: 10px;
 }
@@ -557,6 +575,7 @@ html[data-mode="edit"] .lv-group {
   display: none;
 }
 .lv-btn {
+  flex: none;
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;

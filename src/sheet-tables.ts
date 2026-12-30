@@ -77,7 +77,7 @@ import { dashedPattern } from "./elements/glyph-lib.js";
 import type { RenderSizes, SceneNode } from "./scene.js";
 import type { Theme } from "./theme.js";
 import { FAMILY_OF, FIXTURE_CATEGORIES, fixtureGlyph, hasFixtureGlyph } from "./elements/fixtures-glyphs.js";
-import { fmt2, roundArea } from "./num-format.js";
+import { fmt2, plainDigits, roundArea } from "./num-format.js";
 import { roomAreaMm2 } from "./analyze/rooms.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands } from "./analyze/net-area-memo.js";
 import { r2 } from "./describe/shared.js";
@@ -515,19 +515,20 @@ export interface LegendEntry {
 /** A board row's printed name: `boards 240x7000, joint 1, along y`, the joint left out at 0. */
 function boardsName(b: BoardsLegendField, text: SheetText): string {
   const { width, joint, angle } = b.field;
-  let s = `${text.word(BOARDS_MATERIAL)} ${text.mm(width)}x${text.mm(b.length)}`;
-  if (joint !== 0) s += `, joint ${text.mm(joint)}`;
+  const mm = (n: number) => text.num(fmt2(n));
+  let s = `${text.word(BOARDS_MATERIAL)} ${mm(width)}x${mm(b.length)}`;
+  if (joint !== 0) s += `, joint ${mm(joint)}`;
   s += `, along ${angle === 0 ? "x" : angle === 90 ? "y" : `${text.num(fmt2(angle))}°`}`;
   return s;
 }
 
 /** A hatch spec's printed name: the material, qualified only when it is not the default
  *  scale/angle or is a floor's (so two specs of one material never collapse to the same label). */
-function hatchName(h: HatchSpec, text: SheetText): string {
+function hatchName(h: HatchSpec, text: SheetText, fmt = fmt2): string {
   let s = text.word(h.material);
   if (h.bare) s += ` ${text.word("floor")}`;
-  if (h.scale !== 1) s += ` x${text.num(fmt2(h.scale))}`;
-  if (h.angle !== 0) s += ` @${text.num(fmt2(h.angle))}°`;
+  if (h.scale !== 1) s += ` x${text.num(fmt(h.scale))}`;
+  if (h.angle !== 0) s += ` @${text.num(fmt(h.angle))}°`;
   return s;
 }
 
@@ -597,8 +598,27 @@ export function legendEntries(
   zones: readonly ZoneFillRow[] = [],
 ): LegendEntry[] {
   const out: LegendEntry[] = [];
+  // No two distinct numbers can collapse unless at least one lost digits.
+  let rounded = false;
+  const short = (n: number) => {
+    const s = fmt2(n);
+    if (Number(s) !== n) rounded = true;
+    return s;
+  };
   for (const h of hatches) {
-    out.push({ kind: "material", key: hatchId(h), name: hatchName(h, text), hatch: h });
+    out.push({ kind: "material", key: hatchId(h), name: hatchName(h, text, short), hatch: h });
+  }
+  if (rounded && out.length > 1) {
+    chargeSteps(out.length);
+    // Keep the original key even after expanding the first of three or more matches.
+    const first = new Map<string, LegendEntry>();
+    for (const row of out) {
+      const prior = first.get(row.name);
+      if (prior) {
+        prior.name = hatchName(prior.hatch!, text, plainDigits);
+        row.name = hatchName(row.hatch!, text, plainDigits);
+      } else first.set(row.name, row);
+    }
   }
   // After the patterns: one row per board size, joint and direction.
   for (const b of boards) {
@@ -856,10 +876,11 @@ function legendNameColumn(entries: readonly LegendEntry[]): number {
   return Math.max(LEGEND_NAME, wordsColumn(longest));
 }
 
-/** Is a legend row worded by an authored `sheet text` key? Never a zone's, whose path can spell one (`paving`). */
+/** Measure authored words and expanded hatch labels. A zone path can spell a word key. */
 const legendWorded = (e: LegendEntry, text: SheetText): boolean =>
   e.kind !== "zone" &&
-  text.has(e.kind === "demolished" ? "demolished" : e.kind === "material" ? e.hatch!.material : e.key);
+  (text.has(e.kind === "demolished" ? "demolished" : e.kind === "material" ? e.hatch!.material : e.key) ||
+    (e.kind === "material" && e.name !== hatchName(e.hatch!, text)));
 
 /** Latin characters per NOTES line, and per ROOM(S) cell. */
 export const NOTE_LINE_CHARS = charsIn(NOTES_TEXT);

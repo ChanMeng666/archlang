@@ -467,7 +467,8 @@ describe("what the sheet says", () => {
     }`;
     expect([lost(slab(2500)), lost(slab(2300))]).toEqual([1, 0]);
     expect(rules(slab(2500))).toEqual(["head-at-slab-above"]);
-    expect([lost(slab(2500, 2380)), rules(slab(2500, 2380))]).toEqual([1, ["opening-omitted-at-slab-above"]]);
+    expect([lost(slab(2500, 2380)), rules(slab(2500, 2380))]).toEqual([1, ["head-at-slab-above"]]);
+    expect([lost(slab(2500, 2400)), rules(slab(2500, 2400))]).toEqual([1, ["opening-omitted-at-slab-above"]]);
     // Its three passages write no head and end under the slab with their walls.
     const villa = draw(sourceOf("hillside-villa"), elevation("south"));
     expect(villa.assumptions.filter((a) => a.rule === "head-at-slab-above")).toHaveLength(3);

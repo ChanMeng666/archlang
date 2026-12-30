@@ -42,10 +42,11 @@
  * This module keeps the facts: the {@link CirculationModel} types, {@link computeCirculation}
  * and `roomBottlenecks`. The grid and the walking primitives live in `nav-grid.ts`,
  * re-exported from here. The overlay geometry lives in `circulation-overlay.ts`, which this
- * module re-exports as types only, so nothing that imports the facts loads the overlay. Nothing
- * here charges the step meter.
+ * module re-exports as types only, so nothing that imports the facts loads the overlay.
+ * The step meter prepays the blocked-room indexes, trial searches and floor scans.
  */
 
+import { chargeSteps } from "../expr.js";
 import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js";
 import type { RVertical } from "../vertical.js";
 import type { ArrivingRun } from "../vertical-links.js";
@@ -222,20 +223,24 @@ export interface UnmeasuredRoom {
 export interface BlockedRoom {
   roomId: string;
   /**
-   * The widest way in, in mm — the largest body that DOES reach the room, measured by
-   * {@link CirculationModel.bodyRadiusMm}'s own ruler rather than asserted.
-   *
-   * A sealed room has no widest-path reading, because the widest path never arrives; the
-   * temptation is then to print 0, and 0 is a fabrication whenever a real gap exists. So
-   * the number is MEASURED: re-run the same grid with a smaller body and see which one gets there. The rungs are half a cell apart, so the
-   * answer is a whole cell of width, and it is monotone in an obstacle's depth for the
-   * same reason the reachable reading is — a deeper obstacle can only admit a smaller
-   * body.
+   * Largest tested diameter that reaches the room on the grid, capped by the
+   * connectors actually crossed and rounded to whole millimetres. The radii are
+   * half a cell apart. When only a point gets through, 1 marks that result.
+   * A failed trial gives no upper bound on the physical gap between the obstacles.
    *
    * **0 means what it says**: not even a point-sized body finds a gap at this grid's
    * resolution. That is the only case the diagnostic calls a seal.
    */
   widestWayInMm: number;
+}
+
+const radiusStep = (cell: number): number => Math.max(1, Math.round(cell / 2));
+
+/** For the point marker, the smallest positive diameter tested on this grid. */
+export function failedBodyWidth(width: number, model: CirculationModel): number | undefined {
+  if (width !== 1) return undefined;
+  const step = radiusStep(model.cellSizeMm);
+  return 2 * (model.bodyRadiusMm % step || Math.min(step, model.bodyRadiusMm));
 }
 
 /**
@@ -385,7 +390,7 @@ export function computeCirculation(
    * `void` sealing a room stays out, because the message would then be false about which
    * element to move.
    */
-  const furnitureSealed = (cand: number[]): string[] => {
+  const furnitureSealed = (cand: number[]): string[] | null => {
     if (cand.length === 0) return [];
     const control = buildNav(
       rooms,
@@ -403,7 +408,7 @@ export function computeCirculation(
       stats,
       share.deadEnds,
     );
-    if (control.kind === "none") return [];
+    if (control.kind === "none") return null;
     const reach = reachableFromAny(control.g, control.sources);
     return cand.filter((ri) => control.roomCells[ri]!.some((k) => reach[k])).map((ri) => rooms[ri]!.id);
   };
@@ -411,16 +416,24 @@ export function computeCirculation(
   /**
    * The widest way in to each sealed room — see {@link BlockedRoom.widestWayInMm}.
    * One descending ladder shared by every blocked room, so the cost is bounded by the
-   * ladder (≤ `bodyRadius / (cell/2)` grid builds) rather than multiplied by the rooms,
+   * ladder (at most six grids at the default radius, including a point) rather than multiplied by the rooms,
    * and it is paid only on a plan that has something sealed.
    */
-  const measureWaysIn = (ids: string[], cell: number): BlockedRoom[] => {
+  const measureWaysIn = (ids: string[], cell: number): BlockedRoom[] | null => {
     if (ids.length === 0) return [];
+    chargeSteps(rooms.length + access.rooms.length + ids.length);
     const indexOf = new Map(rooms.map((r, i) => [r.id, i]));
+    // The undiscounted exterior graph is no ceiling for a walk from shaft landings.
+    const caps = access.hasEntrance ? new Map(access.rooms.map((a) => [a.id, a.bottleneckClearWidth])) : undefined;
     const pending = new Set(ids);
     const found = new Map<string, number>();
-    const step = Math.max(1, Math.round(cell / 2));
-    for (let r = bodyRadiusMm - step; r > 0 && pending.size > 0; r -= step) {
+    const step = radiusStep(cell);
+    for (let next = bodyRadiusMm; next > 0 && pending.size > 0; ) {
+      const r = Math.max(0, next - step);
+      next = r;
+      // buildGrid reserves the trial grid itself (including the point trial) before allocation.
+      // Prepay the widest-path search and floor scan on the same extent for all pending rooms.
+      chargeSteps(2 * nav.g.free.length + pending.size);
       const nv = buildNav(
         rooms,
         walls,
@@ -437,18 +450,28 @@ export function computeCirculation(
         stats,
         share.deadEnds,
       );
-      if (nv.kind === "none") break;
-      const reach = reachableFromAny(nv.g, nv.sources);
-      for (const id of ids) {
-        if (!pending.has(id)) continue;
-        const ri = indexOf.get(id);
-        if (ri !== undefined && nv.roomCells[ri]!.some((k) => reach[k])) {
-          found.set(id, 2 * r);
-          pending.delete(id);
-        }
+      if (nv.kind === "none") return null;
+      if (nv.kind === "empty") continue;
+      // A wider door elsewhere might itself be blocked. Read the widths of the entrances
+      // and carved thresholds actually used, just as for a full-size walk.
+      const widest = widestBottleneck(nv.g, nv.sources, nv.sourceClear);
+      for (const id of pending) {
+        const ri = indexOf.get(id)!;
+        let best = 0;
+        for (const k of nv.roomCells[ri]!) best = Math.max(best, widest[k]!);
+        if (best <= 0) continue;
+        const cap = caps?.get(id) ?? Infinity;
+        const width = Math.max(found.get(id) ?? 0, Math.min(2 * r || 1, best, cap));
+        found.set(id, width);
+        // A smaller body could still take a different, wider doorway.
+        if (width >= Math.min(cap, 2 * (r - step))) pending.delete(id);
       }
     }
-    return ids.map((roomId) => ({ roomId, widestWayInMm: found.get(roomId) ?? 0 }));
+    // Keep the exact width for route comparisons. Only the reported value is rounded.
+    return ids.map((roomId) => {
+      const width = found.get(roomId);
+      return { roomId, widestWayInMm: width === undefined ? 0 : Math.max(1, Math.round(width)) };
+    });
   };
 
   /**
@@ -484,16 +507,20 @@ export function computeCirculation(
     return out;
   };
 
+  // A partial search cannot establish that even a point is blocked.
+  const sealed = furnitureSealed(blockedCandidates(nav));
+  if (!sealed) return null;
+  const blocked = measureWaysIn(sealed, nav.g.cell);
+  if (!blocked) return null;
   if (nav.kind === "empty") {
-    const allBlocked = furnitureSealed(blockedCandidates(nav));
-    const unmeasured = classifyUnmeasured(nav, new Set(), new Set(allBlocked));
+    const unmeasured = classifyUnmeasured(nav, new Set(), new Set(sealed));
     return {
       entranceId: nav.entranceId,
       cellSizeMm: nav.cellSizeMm,
       bodyRadiusMm,
       rooms: [],
       routes: [],
-      ...(allBlocked.length > 0 ? { blocked: measureWaysIn(allBlocked, nav.cellSizeMm) } : {}),
+      ...(blocked.length > 0 ? { blocked } : {}),
       ...(unmeasured.length > 0 ? { unmeasured } : {}),
     };
   }
@@ -544,7 +571,6 @@ export function computeCirculation(
     repTies.push(r.ties);
   }
 
-  const blocked = furnitureSealed(blockedCandidates(nav));
   const roomFacts: RoomCirculation[] = [];
   for (let ri = 0; ri < rooms.length; ri++) {
     const a = rep[ri]!;
@@ -610,7 +636,7 @@ export function computeCirculation(
     return { ...route, bottleneckClearWidthMm: clearOf(h), detourRatio };
   });
 
-  const unmeasured = classifyUnmeasured(nav, new Set(roomFacts.map((r) => r.roomId)), new Set(blocked));
+  const unmeasured = classifyUnmeasured(nav, new Set(roomFacts.map((r) => r.roomId)), new Set(sealed));
 
   return {
     entranceId,
@@ -619,7 +645,7 @@ export function computeCirculation(
     rooms: roomFacts,
     routes,
     // Absent rather than empty: a plan with nothing sealed keeps the bytes it had.
-    ...(blocked.length > 0 ? { blocked: measureWaysIn(blocked, cellSizeMm) } : {}),
+    ...(blocked.length > 0 ? { blocked } : {}),
     // Same rule, same reason: a plan whose every room measures emits no key at all.
     ...(unmeasured.length > 0 ? { unmeasured } : {}),
     ...(unsearched ? { ways_around_omitted: "budget" as const } : {}),

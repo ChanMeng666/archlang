@@ -212,6 +212,8 @@ import {
   markPlacement,
   afterDemolition,
   demolishedHostDiagnostic,
+  doorRuns,
+  needsDoorRun,
   hostWallOf,
   refusedRoom,
   registerOpenings,
@@ -1525,7 +1527,7 @@ function resolveBody(
     // keeps the map empty and pays one size test.
     if (v.t === "num" && v.d !== undefined) dimsRead.set(e, v.d);
     else if (dimsRead.size > 0) dimsRead.delete(e);
-    return asNum(v, evalDiag, exprSpan(e));
+    return asNum(v, evalDiag, e);
   });
   /** A coordinate is a length: the square and dimension checks, for every point but a wall's
    *  (which reports its own, against the snapped point). */
@@ -2469,10 +2471,12 @@ function resolveBody(
   //    elements a statement derives (`ElementDef.yieldsElements`) follow it.
   const poisoned = new Set<ResolvedElement>();
   let expected: ExpectedWarning[] | undefined;
+  const bind = doorRuns(walls);
   const resolvedElements = entries
     .filter((e) => !dropped.has(e))
     .flatMap((e) => {
       const el = e.resolved!;
+      if (el.kind === "door" && needsDoorRun(el)) el.host = bind(el.host);
       const def = registry.byKind.get(el.kind);
       if (e.node.expectation) {
         expected ??= [];
@@ -2983,6 +2987,7 @@ function resolveBody(
     const north = ast.north;
     let walls: WallScan | undefined;
     const common = {
+      grid: g,
       snap,
       scan: (read: (plan: ResolvedPlan) => WallScan) => (walls ??= read(ir)),
       ...(extras.level ? { level: extras.level.level } : {}),

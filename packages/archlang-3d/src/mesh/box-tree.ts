@@ -6,10 +6,11 @@
  * one long outline); a tree divides where the things are. What is found is what a plain scan finds, in its order.
  *
  * Nothing here is counted against an allowance. Filing `n` things reads each about log2(n) times, and a question
- * reads the boxes it overlaps and the things in them; `BoxTree` files again at every doubling, twice `n` in all.
+ * reads the boxes it overlaps and the things in them. Ordered queries refile at each doubling. Incremental
+ * intersection queries keep logarithmically many batches so their unfiled tail stays below `SMALL`.
  * Its readers are bounded by what they file: the points of one polygon's rings (`holesApart`, itself not counted,
- * before and after the card), a storey's openings and trim pieces (`openings.ts`) and a storey's floors
- * (`floorOverlaps`), each of which the core's limits on elements and points bound. What they then do with what
+ * before and after the card), a storey's openings and trim pieces (`openings.ts`), accepted void cells (`slab.ts`)
+ * and floors (`floorOverlaps`, `build.ts`). The core limits elements, points and draw units. What they do with what
  * is found (`ringReader`, `overlapArea`) is as uncounted as it was. Only `edge-points.ts` counts its reads, against
  * `MAX_CAP_SPLIT_WORK`, because a question there can read every vertex.
  */
@@ -83,27 +84,44 @@ const overlap = (a: Box, b: Box): boolean => a[0] < b[2] && b[0] < a[2] && a[1] 
 
 /**
  * Things with a box, one added after another, and which of them overlap a box, in the order they came: `BoxIndex` of
- * `plan-index.ts` without an allowance, for a reader that refuses nothing. They are filed again whenever as many have
- * come since the last time as there were then; the newer ones are read one by one.
+ * `plan-index.ts` without an allowance, for a reader that refuses nothing.
  */
 export class BoxTree<T extends { box: Box }> {
   private readonly items: T[] = [];
   private filed = 0;
-  private tree: Filed | undefined;
+  private readonly files: { start: number; tree: Filed }[] = [];
 
   add(item: T): void {
     this.items.push(item);
   }
 
   near(box: Box): T[] {
-    const { items } = this;
-    if (items.length - this.filed >= Math.max(SMALL, this.filed)) {
-      this.tree = fileBoxes(items.length, (i) => (items[i] as T).box);
+    const found: number[] = [];
+    this.search(box, found);
+    return found.map((i) => this.items[i] as T);
+  }
+
+  /** Stop at the first overlap, without building or sorting a list of hits. */
+  intersects(box: Box): boolean {
+    return this.search(box);
+  }
+
+  private search(box: Box, found?: number[]): boolean {
+    const { items, files } = this;
+    if (items.length - this.filed >= (found ? Math.max(SMALL, this.filed) : SMALL)) {
+      // Batch new arrivals. Merge an earlier batch if it is at most twice as large.
+      // Each refile grows it by at least half, and each batch left is over twice the next.
+      let start = this.filed;
+      while (files.length) {
+        const prev = files[files.length - 1]!.start;
+        if (start - prev > 2 * (items.length - start)) break;
+        files.pop();
+        start = prev;
+      }
+      files.push({ start, tree: fileBoxes(items.length - start, (i) => items[start + i]!.box) });
       this.filed = items.length;
     }
-    const found: number[] = [];
-    const t = this.tree;
-    if (t) {
+    for (const { start, tree: t } of files) {
       const stack = [0];
       while (stack.length > 0) {
         const k = stack.pop() as number;
@@ -112,13 +130,19 @@ export class BoxTree<T extends { box: Box }> {
         if (kid > 0) stack.push(kid, kid + 1);
         else
           for (let j = t.from[k] as number; j < (t.to[k] as number); j++) {
-            const i = t.order[j] as number;
-            if (overlap((items[i] as T).box, box)) found.push(i);
+            const i = start + t.order[j]!;
+            if (!overlap(items[i]!.box, box)) continue;
+            if (!found) return true;
+            found.push(i);
           }
       }
-      found.sort((a, b) => a - b);
     }
-    for (let i = this.filed; i < items.length; i++) if (overlap((items[i] as T).box, box)) found.push(i);
-    return found.map((i) => items[i] as T);
+    if (found && files.length) found.sort((a, b) => a - b);
+    for (let i = this.filed; i < items.length; i++) {
+      if (!overlap(items[i]!.box, box)) continue;
+      if (!found) return true;
+      found.push(i);
+    }
+    return false;
   }
 }

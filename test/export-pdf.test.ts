@@ -591,7 +591,7 @@ describe("PDF export", () => {
       expect(dashed.some((q) => near(q.pts[0]!, xy(wall.loops[0]![0]!)))).toBe(true);
     });
 
-    it("draws a dash of no length solid, as the SVG does, where pdfkit would refuse it", async () => {
+    it("omits zero-width axes and keeps both dash patterns at positive width", async () => {
       for (const [body, dashes] of [
         ["theme { lineWeight 0 }\n  axes { x at 0, 4000 }", 0],
         ["axes { x at 0, 4000 }", 2],
@@ -642,6 +642,89 @@ describe("PDF export", () => {
       const scales = ops.slice(0, edge.index).matchAll(/^([\d.]+) 0 0 \1 0 0 cm$/gm);
       const k = [...scales].reduce((product, m) => product * Number(m[1]), 1);
       expect(Math.abs((Number(edge[1]) * k * 25.4) / 72 - 20_000_000 / denom)).toBeLessThan(0.01);
+    });
+
+    it("uses the sheet's not_to_scale wording only in the generated scale row", async () => {
+      for (const [words, stamp] of [
+        ["", "NOT TO SCALE"],
+        ['sheet text { not_to_scale "SIN ESCALA" }', "SIN ESCALA"],
+      ]) {
+        const src = `plan "Large" {
+          paper A0 scale 1:50
+          ${words}
+          title { project "1:50" }
+          wall exterior thickness 200 { (0,0) (260000,0) }
+        }`;
+        const scene = planOf(src);
+        const printed = pdfStrings(await toPdf(scene));
+        expect(printed).toContain(stamp);
+        expect(printed.filter((s) => s === "1:50")).toHaveLength(1);
+        expect(scene.chrome!.titleBlock!.rows.filter((row) => row.v === "1:50")).toHaveLength(2);
+      }
+    });
+
+    it("shrinks a scaled sheet and its drawing together, and warns only past 14,400 pt", async () => {
+      const src = `plan "Large" {
+        paper A0 scale 1:50
+        wall exterior thickness 200 { (0,0) (260000,0) }
+      }`;
+      const { scene, errors } = compile(src);
+      expect(errors).toEqual([]);
+      const s = scene!;
+      const warnings: string[] = [];
+      const render = (scene: Scene) => toPdf(scene, { onDiagnostic: (d) => warnings.push(d.message) });
+      const pdf = await render(s);
+      const [w, h] = mediaBox(pdf);
+      expect(w).toBe(14_400);
+      expect(h).toBeCloseTo((14_400 * 841) / 5230, 3);
+      expect(pageOps(pdf)).toContain("260000 100 l");
+      const scales = [...pageOps(pdf).matchAll(/^(\S+) 0 0 \1 0 0 cm$/gm)];
+      expect(scales.map((m) => Number(m[1]))).toContainEqual(expect.closeTo(14_400 / 261500, 5));
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toMatch(/scale.*1:50/i);
+      expect(pdfStrings(pdf)).not.toContain("1:50");
+      warnings.length = 0;
+      // 200 inches at 1:50 is 254000 model mm.
+      for (const width of [253999, 254000]) {
+        const same = await render({ ...s, width });
+        expect(mediaBox(same)[0]).toBeCloseTo((width * 72) / 25.4 / 50, 4);
+        expect(pdfStrings(same)).toContain("1:50");
+      }
+      expect(warnings).toEqual([]);
+      expect(mediaBox(await render({ ...s, width: s.height, height: 254001 }))[1]).toBe(14400);
+      expect(warnings).toHaveLength(1);
+      const normal = compile(src.replace("1:50", "1:100")).scene!;
+      warnings.length = 0;
+      expect(mediaBox(await render(normal))[0]).toBeLessThan(14400);
+      expect(warnings).toEqual([]);
+    });
+
+    it("leaves zero-width demolition strokes invisible without losing the fills, labels or positive pens", async () => {
+      const source = (w: number) => `plan "P" {
+        theme { lineWeight: ${w} }
+        title { project "Zero" }
+        wall partition thickness 200 status demolish { (0,0) (4000,0) }
+      }`;
+      const scene = planOf(source(0));
+      const node: SceneNode = {
+        layer: "doors",
+        prim: {
+          t: "polygon",
+          pts: [
+            { x: 11, y: 0 },
+            { x: 55, y: 0 },
+            { x: 55, y: 55 },
+          ],
+        },
+        paint: { fill: "#abcdef", stroke: "#123456", width: 0 },
+      };
+      const pdf = await toPdf({ ...scene, nodes: [...scene.nodes, node] });
+      const ops = pageOps(pdf);
+      expect(ops).not.toMatch(/^0 w$/m);
+      expect(ops).not.toMatch(/^[SsBb]\*?$/m);
+      expect(drawnPaths(ops).some((p) => p.paint === "f" && p.pts[0]?.[0] === 11)).toBe(true);
+      expect(pdfStrings(pdf)).toContain("Zero");
+      expect(pageOps(await toPdf(planOf(source(1))))).toContain("[38.4 25.6] 0 d");
     });
 
     it("shrinks a page past 14,400 pt whole, and leaves one at the limit as it was", async () => {

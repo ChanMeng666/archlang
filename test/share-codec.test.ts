@@ -312,11 +312,26 @@ it("opens padded and standard base64 full links without changing short-link stor
   }
 });
 
-it("rejects junk, whitespace and misplaced padding even when Buffer ignores it (RM9.733)", async () => {
+it("opens full links containing ASCII whitespace", async () => {
+  const { z, source, raw } = FIXTURES[1]!;
+  const wrap = (token: string) => `${token.slice(0, 12)}\r\n  ${token.slice(12)}`;
+  expect(await readHash(`#src=${wrap(raw)}&edit`)).toEqual({ src: source });
+  for (const token of [` ${z}`, `${z}\n`, wrap(z), `${z}\t=\f=`]) {
+    expect(decodePlanHash(token)).toBe(source);
+    expect(Buffer.from(fromBase64Url(token))).toEqual(Buffer.from(z, "base64url"));
+    if (HAS_DEFLATE_RAW) {
+      expect(await decodePlanHashWeb(token)).toEqual({ ok: true, source });
+      expect(await readHash(`#z=${token}&edit`)).toEqual({ src: source });
+      expect(await decodePayload(token)).toBe("bad_payload");
+    }
+  }
+});
+
+it("rejects junk and misplaced padding even when Buffer ignores it (RM9.733)", async () => {
   expect(await readHash("#src=")).toEqual({ src: "" });
   expect(() => fromBase64Url("A")).toThrow();
   const { z } = FIXTURES[1]!;
-  for (const bad of [`%${z}`, `${z}.`, ` ${z}`, `${z}\n`, `${z}!`, `${z}=x`, `${z}===`]) {
+  for (const bad of [`%${z}`, `${z}.`, `\u00a0${z}`, `${z}= \nx`, `${z}!`, `${z}=x`, `${z}===`]) {
     // All these mutations survive Node's forgiving base64 decoder with the same deflate stream.
     expect(bad).not.toBe(z);
     expect(Buffer.from(bad, "base64url")).toEqual(Buffer.from(z, "base64url"));

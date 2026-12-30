@@ -4,7 +4,10 @@ import { expect, it } from "vitest";
 import { applyFixes, compile, describe, resolvePlan } from "../src/index.js";
 import { roomNetPerimeter } from "../src/analyze/quantities.js";
 import { arcCurve, netAreaBands, regionBoundary } from "../src/analyze/net-area.js";
-import { fullCircleArc } from "../src/geometry/arc.js";
+import { boxesMeet, curveCrossings, curvesOfLoop, ON_MM } from "../src/analyze/net-area.js";
+import { type EdgeLoop, edgeStart } from "../src/geometry/band.js";
+import { arcFromChord, fullCircleArc } from "../src/geometry/arc.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { rng } from "./helpers/order-shuffle.js";
 
 const plan = (body: string) => `plan "Test" {\n units mm\n ${body}\n}`;
@@ -90,13 +93,59 @@ it("reports a crossing before zero signed area, and describes a retraced arc wit
   expect(message).not.toContain("effective vertices");
 });
 
-it("fits 3000 edges in the step budget when the pairs need no interior cuts", () => {
+it("keeps the original evaluation count for curved rooms", () => {
+  const tail = Array.from({ length: 2233 }, (_, i) => `(${1200 - i},500)`).join(" ");
+  const result = resolvePlan(room(`${half} ${tail}`));
+  expect(result.diagnostics).toEqual([]);
+  expect(evaluationSteps({ ir: result.ir!, levels: result.levels })).toBe(2_510_973);
+});
+
+it("accepts a curved boundary with many corners", () => {
   const tail = Array.from({ length: 2998 }, (_, i) => `(${1500 - i},500)`).join(" ");
   expect(errors(room(`${half} ${tail}`))).toEqual([]);
 });
 
-it("prepays the pair scan even for a long straight return split into collinear pieces", () => {
+it("compiles rooms with curved edges and many corners again", () => {
   const tail = Array.from({ length: 3200 }, (_, i) => `(${1600 - i},500)`).join(" ");
+  const diagonal = tail.replaceAll(/\((-?\d+),500\)/g, (_, x) => `(${x},${2500 + Number(x)})`);
+  const circle = Array.from({ length: 3200 }, (_, i) => {
+    const t = (2 * Math.PI * i) / 3200;
+    return `${i === 1 ? "arc " : ""}(${Math.round(1e5 * Math.cos(t))},${Math.round(1e5 * Math.sin(t))})${i === 1 ? " radius 100000 cw" : ""}`;
+  });
+  for (const path of [...variants(`${half} ${tail}`), `${half} ${diagonal}`, circle.join(" ")])
+    expect(compile(room(path)).errors).toEqual([]);
+});
+
+const run = (n: number, point: (i: number) => string) => Array.from({ length: n }, (_, i) => point(i + 1)).join(" ");
+
+it("compiles a curved room with many corners on adjoining sides", () => {
+  const up = run(3200, (i) => `(1000,${i})`);
+  const across = run(3200, (i) => `(${1000 - i},3200)`);
+  expect(compile(room(`${half} ${up} ${across}`)).errors).toEqual([]);
+});
+
+it("compiles a curved room with many corners around its perimeter", () => {
+  const path = [
+    "(0,0) arc (1,0) radius 1 cw",
+    run(2299, (i) => `(${i + 1},0)`),
+    run(2300, (i) => `(2300,${i})`),
+    run(2300, (i) => `(${2300 - i},2300)`),
+    run(2299, (i) => `(0,${2300 - i})`),
+  ];
+  expect(compile(room(path.join(" "))).errors).toEqual([]);
+});
+
+it("compiles a curved room with many corners on a slant", () => {
+  const tail = run(2246, (i) => (i % 2 ? `(100000,${100000 + i})` : `(0,${i})`));
+  const other = run(2198, (i) => `(${1100 - i},-1500)`);
+  const src = plan(`room polygon (-10,0) arc (0,0) radius 5 cw ${tail} (-10,2246)
+    room polygon (-1000,-2000) arc (1000,-2000) radius 1000 cw ${other}`);
+  expect(compile(src).errors).toEqual([]);
+}, 30_000);
+
+// Keep a bounded-work control.
+it("keeps curved room validation within bounded work", () => {
+  const tail = Array.from({ length: 3200 }, (_, i) => (i % 2 ? "(-500,-500)" : "(500,500)")).join(" ");
   expect(errors(room(`${half} ${tail}`))).toEqual(["E_STEP_LIMIT"]);
 });
 
@@ -137,11 +186,39 @@ function sampledCrossing(sides: Side[], steps: number): boolean {
   return false;
 }
 
+// Reference traversal before the sweep. Keep original indices even at the wraparound joint.
+function allPairs(sides: Side[]): boolean {
+  const edges: EdgeLoop = sides.map(({ a, b, sign, major, radius }) => {
+    const start = { x: a[0], y: a[1] };
+    const end = { x: b[0], y: b[1] };
+    return sign
+      ? { t: "arc", arc: arcFromChord(start, end, radius, sign > 0 ? "cw" : "ccw", major)! }
+      : { t: "line", a: start, b: end };
+  });
+  const curves = curvesOfLoop(edges);
+  for (let i = 0; i < edges.length; i++) {
+    const a = edgeStart(edges[i]!);
+    for (let j = i + 1; j < edges.length; j++) {
+      if (!boxesMeet(curves[i]!.box, curves[j]!.box, ON_MM)) continue;
+      const b = edgeStart(edges[j]!);
+      if (a.x === b.x && a.y === b.y) return true;
+      const joint = j === i + 1 ? b : i === 0 && j === edges.length - 1 ? a : undefined;
+      let hit = false;
+      const cut = (p: typeof a) => {
+        if (!joint || Math.hypot(p.x - joint.x, p.y - joint.y) > ON_MM) hit = true;
+      };
+      curveCrossings(curves[i]!, curves[j]!, cut, cut, ON_MM, true);
+      if (hit) return true;
+    }
+  }
+  return false;
+}
+
 it("agrees with dense polylines for seeded minor, major and mixed rings", () => {
   const random = rng(9741);
   const coord = () => Math.round(random() * 10000);
   let crossed = 0;
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 400; i++) {
     const points = Array.from({ length: 3 + (i % 3) }, (): Point => [coord(), coord()]);
     const sides = points.map((a, j): Side => {
       const b = points[(j + 1) % points.length]!;
@@ -155,13 +232,44 @@ it("agrees with dense polylines for seeded minor, major and mixed rings", () => 
         sign ? `arc (${b}) radius ${radius} ${sign > 0 ? "cw" : "ccw"}${major ? " major" : ""}` : `(${b})`,
       ),
     ].join(" ");
-    const hit = sampledCrossing(sides, 512);
-    expect(sampledCrossing(sides, 256), path).toBe(hit);
+    const hit = allPairs(sides);
+    if (i < 100) {
+      expect(sampledCrossing(sides, 512), path).toBe(hit);
+      expect(sampledCrossing(sides, 256), path).toBe(hit);
+    }
     expect(errors(room(path)), path).toEqual(hit ? [crossing] : []);
     if (hit) crossed++;
   }
   expect(crossed).toBeGreaterThan(20);
-  expect(100 - crossed).toBeGreaterThan(20);
+  expect(400 - crossed).toBeGreaterThan(20);
+});
+
+it.each([false, true])("agrees with the original traversal on seeded rings with tied coordinates (%s)", (cross) => {
+  const random = rng(9816);
+  for (let trial = 0; trial < 3; trial++) {
+    const points: Point[] = [
+      [-1200, 0],
+      [1200, 0],
+    ];
+    for (let x = 1199; x >= -1199; x--) points.push([x, 500 + Math.floor(random() * 4)]);
+    if (cross) points[1100 + trial]![1] = -1300;
+    const sides = points.map(
+      (a, j): Side => ({
+        a,
+        b: points[(j + 1) % points.length]!,
+        radius: 1200,
+        sign: j === 0 ? 1 : 0,
+        major: false,
+      }),
+    );
+    const hit = allPairs(sides);
+    expect(hit).toBe(cross);
+    const path = `(-1200,0) arc (1200,0) radius 1200 cw ${points
+      .slice(2)
+      .map((p) => `(${p})`)
+      .join(" ")}`;
+    expect(errors(room(path))).toEqual(hit ? [crossing] : []);
+  }
 });
 
 const drum = (r: number) => `(${r},0) arc (${-r},0) radius ${r} cw arc (${r},0) radius ${r} cw`;

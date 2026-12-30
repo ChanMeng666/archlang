@@ -59,18 +59,23 @@ import {
   layoutChrome,
   scaleBarLabel,
   type TitleRow,
+  type TitleBlockBox,
+  titleRowStacks,
   titleRowLines,
+  titleRows,
 } from "../chrome-layout.js";
 import { plainText } from "../text-safe.js";
 import { textLines } from "../text-layout.js";
 import { northBearingDeg } from "../algebra/d4.js";
 import { BUNDLED_FONT_FAMILY, type FontPlan, bundledFontPath, glyphDiagnostics, planFonts } from "../backends/font.js";
+import { diag } from "../diag.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { tintUnderPattern } from "../sheet-tables.js";
 import { isGroundSurfacePattern } from "./ground-pattern.js";
 import { hatchId, hatchPattern, type HatchSpec } from "../hatches.js";
 import { fmt2, fmt4, outOfRangeDiagnostic } from "../num-format.js";
-import { effDash, knockoutMasks } from "../backends/svg.js";
+import { effDash, knockoutMasks, renderSvg } from "../backends/svg.js";
+import { SHEET_WORDS } from "../sheet-text.js";
 import { HEADROOM_LAYER } from "../overlays/headroom.js";
 import { WOFLV_TABLE_LAYER } from "../overlays/woflv-table.js";
 
@@ -129,15 +134,16 @@ function loopsPath(loops: PathLoop[]): string {
     .join(" ");
 }
 
+// PDF's zero-width pen is a visible device hairline. SVG omits that stroke.
 const strokeColor = (paint: DashedPaint): string | null =>
-  paint.stroke && paint.stroke !== "none" ? paint.stroke : null;
+  paint.width !== 0 && paint.stroke && paint.stroke !== "none" ? paint.stroke : null;
 
 /** Apply fill/stroke/width/dash to the path currently built on `doc`. */
 function applyPaint(doc: any, paint: DashedPaint, theme: Theme): void {
   const fill = fillColor(paint, theme);
   const stroke = strokeColor(paint);
   const dash = paint.dash;
-  if (paint.width !== undefined) doc.lineWidth(paint.width);
+  if (paint.width !== undefined && paint.width !== 0) doc.lineWidth(paint.width);
   doc.lineJoin(paint.linejoin ?? "miter");
   // PDF's own default mitre limit is 10, SVG's is 4 — so without this an acute wall
   // joint grew a spike in the PDF that the SVG never had.
@@ -309,7 +315,7 @@ function patternCell(markup: string, unit: number): PatternCell {
     const tag = m[1]!;
     const a = attrsOf(m[2]!);
     const filled = a.fill !== undefined && a.fill !== "none";
-    const stroked = a.stroke !== undefined && a.stroke !== "none";
+    const stroked = a.stroke !== undefined && a.stroke !== "none" && Number(a["stroke-width"] ?? 1) !== 0;
     let shape: string;
     switch (tag) {
       case "rect": {
@@ -499,7 +505,7 @@ function drawPatterned(doc: any, node: SceneNode, paint: DashedPaint, theme: The
     doc.fill([entry.pdf, cell.ink]);
     doc.restore();
   }
-  if (paint.stroke && paint.stroke !== "none") {
+  if (strokeColor(paint)) {
     doc.path(ring);
     applyPaint(doc, { ...paint, fill: "none" }, theme);
   }
@@ -527,6 +533,7 @@ export interface PdfOptions {
    * optional `@chanmeng666/archlang-font-cjk` package and it is absent, and
    * `W_GLYPH_UNSUPPORTED` for characters no embedded face can draw. Rendering still
    * succeeds either way; those characters come out as empty boxes.
+   * W_PDF_SCALE_REDUCED reports a paper scale changed to fit the PDF page limit.
    * An unrepresentable page or scale reports E_OUT_OF_RANGE and returns zero bytes.
    */
   onDiagnostic?: (d: Diagnostic) => void;
@@ -657,7 +664,7 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
         paint.fill?.startsWith("url(") === true &&
         (isGroundSurfacePattern(node) ||
           tintUnderPattern(prim.material, { room: theme, outdoor: theme }) !== undefined);
-      if (shows && (!paint.stroke || paint.stroke === "none")) break;
+      if (shows && !strokeColor(paint)) break;
       doc.path(regionPath(prim.t === "region" ? prim.loops : prim.region));
       applyPaint(doc, shows ? { ...paint, fill: "none" } : paint, theme);
       break;
@@ -705,31 +712,69 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
   }
 }
 
-/** Convert a {@link Scene} to a vector PDF. An out-of-range sheet returns an empty
- *  Uint8Array and reports the reason through {@link PdfOptions.onDiagnostic}. */
-export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8Array> {
-  const { width: W, height: H } = scene;
-  // Page size + the plan→page mapping.
-  //
-  //  • No sheet (the historical path): 1 mm is treated as 1 pt, so the page is the
-  //    drawing's own padded extent, shrunk whole only where a side would pass the
-  //    longest page PDF readers open (`MAX_PAGE_PT`).
-  //  • With a sheet: the page is the TRUE paper size in PostScript points and user
-  //    space is scaled by (pt/mm ÷ denominator), so the drawing prints at exactly its
-  //    declared scale — a 1:200 A1 sheet measures 841 × 594 mm in the PDF. Stroke
-  //    widths and font sizes ride the CTM, so they land at their sheet-mm values.
-  // pdfkit writes only numbers strictly between -1e21 and 1e21. A finite
-  // millimetre page may exceed that in points, as may the transform itself.
-  const k = scene.sheet?.page ? PT_PER_MM / scene.sheet.denom : Math.min(1, MAX_PAGE_PT / Math.max(W, H));
-  if (!(Math.max(1, W, H) * k < 1e21)) {
-    opts.onDiagnostic?.(
+// Compare in model millimetres. At exactly 200 inches the product in points
+// can be 14,400.000000000002, which would incorrectly drop a valid scale stamp.
+function reducedSheet(scene: Scene): boolean {
+  return !!scene.sheet?.page && Math.max(scene.width, scene.height) > ((MAX_PAGE_PT * 25.4) / 72) * scene.sheet.denom;
+}
+
+/** Update just the generated scale row, even if the project has the same
+ * text. The original block is still used by the preview and SVG download. */
+function pdfTitleBlock(scene: Scene, block: TitleBlockBox): TitleBlockBox {
+  if (!scene.scale || !reducedSheet(scene)) return block;
+  const index = titleRows(scene.title, undefined).length;
+  const scale = block.rows[index];
+  if (!scale) return block;
+  const row: TitleRow = { k: scale.k, v: scale.notToScale ?? SHEET_WORDS.not_to_scale };
+  if (titleRowStacks(row, SHEET_WORDS.scale, false)) row.stacked = true;
+  const rows = block.rows.slice();
+  rows[index] = row;
+  return { ...block, rows };
+}
+
+/** Letter the raster fallback from the same title block as the vector file. */
+export function pdfPictureSvg(scene: Scene, svg: string): string {
+  const chrome = scene.chrome;
+  if (!chrome?.titleBlock) return svg;
+  const titleBlock = pdfTitleBlock(scene, chrome.titleBlock);
+  return titleBlock === chrome.titleBlock ? svg : renderSvg({ ...scene, chrome: { ...chrome, titleBlock } });
+}
+
+/** Points per model mm, or zero for an unrepresentable page. Both paths shrink
+ * the page and the drawing together, including pens, lettering and patterns. */
+export function pdfPageScale(scene: Scene, report?: PdfOptions["onDiagnostic"]): number {
+  const longest = Math.max(scene.width, scene.height);
+  const fit = MAX_PAGE_PT / longest;
+  if (!scene.sheet?.page) return Math.min(1, fit);
+  const requested = PT_PER_MM / scene.sheet.denom;
+  // Preserve the numeric range check on the requested transform before fitting.
+  if (!(Math.max(1, longest) * requested < 1e21)) {
+    report?.(
       outOfRangeDiagnostic(
         "The paper scale puts the PDF page or its scale outside the PDF number range. Use a coarser scale.",
         undefined,
       ),
     );
-    return new Uint8Array();
+    return 0;
   }
+  if (!reducedSheet(scene)) return requested;
+  report?.(
+    diag(
+      "W_PDF_SCALE_REDUCED",
+      `PDF scale changed from 1:${scene.sheet.denom} to fit the whole drawing within 14,400 pt. Do not measure at the declared scale.`,
+      undefined,
+      { hints: ["Choose a coarser paper scale and export again."] },
+    ),
+  );
+  return fit;
+}
+
+/** Convert a {@link Scene} to a vector PDF. An out-of-range sheet returns an empty
+ *  Uint8Array and reports the reason through {@link PdfOptions.onDiagnostic}. */
+export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8Array> {
+  const { width: W, height: H } = scene;
+  const k = pdfPageScale(scene, opts.onDiagnostic);
+  if (!k) return new Uint8Array();
 
   const host = opts.host;
   let PDFDocument: any = host?.PDFDocument;
@@ -924,8 +969,10 @@ function drawChrome(doc: any, scene: Scene, ctx: TextCtx): void {
     const label = scaleBarLabel(chrome.scaleBar);
     const half = barLen / 2;
     doc.rect(x0, y0, half, hgt).fill(theme.annotation);
-    doc.lineWidth(thin).undash();
-    doc.rect(x0 + half, y0, half, hgt).stroke(theme.annotation);
+    if (thin !== 0) {
+      doc.lineWidth(thin).undash();
+      doc.rect(x0 + half, y0, half, hgt).stroke(theme.annotation);
+    }
     drawText(doc, ctx, { x: x0, y: y0 + hgt + fs }, "0", fs, "start", undefined, theme.annotation);
     drawText(doc, ctx, { x: x0 + barLen, y: y0 + hgt + fs }, label, fs, "middle", undefined, theme.annotation);
   }
@@ -935,15 +982,17 @@ function drawChrome(doc: any, scene: Scene, ctx: TextCtx): void {
 
   // Title block (framed metadata rows).
   if (chrome.titleBlock) {
-    const { x0, y0, w: boxW, h: boxH, rowH, fs, pad, rows } = chrome.titleBlock;
-    doc.lineWidth(thin).undash();
-    doc.rect(x0, y0, boxW, boxH).stroke(theme.annotation);
-    const tb = chrome.titleBlock;
+    const tb = pdfTitleBlock(scene, chrome.titleBlock);
+    const { x0, y0, w: boxW, h: boxH, rowH, fs, pad, rows } = tb;
+    if (thin !== 0) {
+      doc.lineWidth(thin).undash();
+      doc.rect(x0, y0, boxW, boxH).stroke(theme.annotation);
+    }
     rows.forEach((ln: TitleRow, i: number) => {
       const ly = titleRowLines(tb, i);
       drawText(doc, ctx, { x: x0 + pad, y: ly.caption }, ln.k, fs * 0.8, "start", undefined, theme.annotationMuted);
       drawText(doc, ctx, { x: x0 + boxW - pad, y: ly.value }, ln.v, fs, "end", undefined, theme.annotation);
-      if (i > 0) {
+      if (i > 0 && thin !== 0) {
         doc
           .lineWidth(thin * 0.5)
           .moveTo(x0, y0 + rowH * i)
