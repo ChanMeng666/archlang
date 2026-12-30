@@ -627,10 +627,13 @@ suite("RM9.634: adjacent and coincident boundaries", () => {
     for (const sx of [1, -1]) {
       for (const reversed of [false, true]) {
         const at = (x: number, y: number) => `(${sx * x},${y})`;
-        const wall = (a: string, b: string) => `wall partition thickness 100 { ${reversed ? `${b} ${a}` : `${a} ${b}`} }`;
+        const wall = (a: string, b: string) =>
+          `wall partition thickness 100 { ${reversed ? `${b} ${a}` : `${a} ${b}`} }`;
         const [a, b] = [at(-437.5, 4489.922), at(-960, 4110)];
         const [on, back] = sx === 1 ? ["ccw", "cw"] : ["cw", "ccw"];
-        const curve = reversed ? `${b} arc ${a} radius 399.375 ${back} major` : `${a} arc ${b} radius 399.375 ${on} major`;
+        const curve = reversed
+          ? `${b} arc ${a} radius 399.375 ${back} major`
+          : `${a} arc ${b} radius 399.375 ${on} major`;
         const m = measure(
           plan(`${wall(at(-437.5, 8770), a)}
         ${wall(b, at(-960, -640))}
