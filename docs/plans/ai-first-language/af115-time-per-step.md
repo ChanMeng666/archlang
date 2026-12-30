@@ -37,6 +37,12 @@ time. From small to large, elapsed time grew roughly 6–7× while the element c
 9.7× (104 to 1,004). Growth was sublinear over this range, so this row needs no
 separate performance card.
 
+**`STACKED_WALLS/compile`** includes the time spent joining walls but divides by
+estimated drawing units alone. The compiler [meters wall joins](https://github.com/ChanMeng666/archlang/blob/0fe8f452682b016419a080f7b83632ce65ddddff/src/pipeline.ts#L266)
+and enforces [per-storey and whole-plan limits](https://github.com/ChanMeng666/archlang/blob/0fe8f452682b016419a080f7b83632ce65ddddff/src/pipeline.ts#L312-L335).
+As join work grows per drawing unit, the ratio rises because the denominator
+omits those separately counted steps.
+
 ## No count at one or more sizes
 
 - STACKED_WALLS / describe
