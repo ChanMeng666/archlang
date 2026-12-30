@@ -251,6 +251,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Without it the plugins leave layout to the page.
 - The optional `<arch-plan>` credit follows the page text colour. The embed guide now
   shows inline source that stays readable without JavaScript.
+- On a bent or partly blocked wall, `suggest` keeps both jambs of a proposed
+  door beside the room it names. Bathroom doors now fit the shared stretch
+  with the hall or other neighbour. If one wall is blocked, suggestions can
+  use another wall along the same edge, including an unnamed shared wall.
+  Exact decimal fits count. Windows can still use a curved bay, while doors
+  need a straight stretch. Each of up to three entrance choices names the
+  room it opens into. A vertex on a straight shared side no longer hides a
+  possible door, and each reason names the wall the opening attaches to.
+- `suggest` uses bounded work for courtyard and roof checks. When the step
+  budget stops the search, the playground and CLI show a warning and keep
+  completed suggestions. CLI JSON and MCP report `incomplete: true` in that
+  case. Library callers can pass an optional third argument to
+  `suggestTopology(source, options, onIncomplete)` to receive the same notice.
 
 ## [1.83.0] - 2026-12-28
 
