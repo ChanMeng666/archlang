@@ -46,7 +46,7 @@ import type { toIso } from "./view/iso.js";
 import { renderSvgWith } from "./backends/svg-drawing.js";
 import type { SheetRenderers } from "./sheet-renderers.js";
 import { wordSpanOf } from "./id-spans.js";
-import { zoneFillHints } from "./ir/side-tables.js";
+import { uncheckedRoofWindows, zoneFillHints } from "./ir/side-tables.js";
 import { capDiagnostics, MAX_DIAGNOSTICS, offsetToLineCol } from "./diagnostics.js";
 import { createRegistry, BUILTIN_REGISTRY } from "./registry.js";
 import type { Runtime } from "./registry.js";
@@ -202,6 +202,7 @@ export function compileUncachedWithoutErrorCard(
   const themeWord = plan ? unknownThemeDiagnostic(plan, runtime.themes) : undefined;
   if (themeWord) all.push(themeWord);
   const hasError = () => all.some((d) => d.severity === "error");
+  let windowsUnchecked = false;
   let draw: ReturnType<StoreyLayer>["draw"];
   const room: DrawRoom = { units: 0 };
   // The drawing budget, before anything is drawn: estimated over every storey, and only for a
@@ -211,6 +212,7 @@ export function compileUncachedWithoutErrorCard(
     // Only the drawing explains paint. Keep resolve, describe and lint unchanged. Reserve at most
     // the ordinary diagnostic slots and one for the truncation marker across all storeys.
     for (const { ir } of storeys) {
+      if (!site && uncheckedRoofWindows.has(ir)) windowsUnchecked = true;
       const hints = zoneFillHints.get(ir);
       if (!hints) continue;
       for (const [zone, file] of hints) {
@@ -411,6 +413,7 @@ export function compileUncachedWithoutErrorCard(
     diagnostics,
     ast: plan,
     scene,
+    ...(windowsUnchecked ? { windowsUnchecked } : {}),
     ...(pages ? { pages } : {}),
   };
 }

@@ -42,7 +42,7 @@ export function compileDrawing(
   captions?: Captions,
   keeps?: KeepMeasures,
   renderers: SheetRenderers = indoor,
-): CompileResult {
+): CompileResult & { windowsUnchecked?: boolean } {
   return memoised(
     source,
     chunkOptions(opts, ["circulation", "headroom", "woflv"]),

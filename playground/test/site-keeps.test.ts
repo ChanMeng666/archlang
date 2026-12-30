@@ -112,6 +112,46 @@ suite("a compile job without the reader of the site keeps", () => {
     expect(after.size - before.size).toBe(1);
   });
 
+  it("keeps a legal window visible and discloses an unchecked join when the reader fails", async () => {
+    const src = `plan "Two roofs" {
+      units mm
+      roof polygon (0,0) (6000,0) (6000,4000) (0,4000) ridge x pitch 35
+      roof polygon (8000,0) (14000,0) (14000,4000) (8000,4000) ridge x pitch 35
+      roof_window at (3000,1000) width 780 length 1180
+    }`;
+    expect(siteKeepsNow()).toBeUndefined();
+    const original = (globalThis as { Worker?: unknown }).Worker;
+    (globalThis as { Worker?: unknown }).Worker = undefined;
+    try {
+      for (const offline of [true, false]) {
+        const client = createCompileClient(undefined, {
+          siteKeepsFor: () => (offline ? Promise.reject(new Error("offline")) : new Promise<string>(() => {})),
+          siteKeepsWaitMs: 5,
+        });
+        const preview = (await client.run(req(src)))!;
+        expect(preview.errors).toEqual([]);
+        expect(preview.svg).toContain('data-arch-kind="roof_window"');
+        expect(preview.svg).toEqual(core.compile(src, { annotate: true }).svg);
+        expect(siteNotice(preview, preview.whole)).toContain("Roof window joins were not checked");
+      }
+    } finally {
+      (globalThis as { Worker?: unknown }).Worker = original;
+    }
+    const none = runCompileJob(req(src.replace("roof_window at", "# roof_window at")));
+    expect(siteNotice(none, none.whole)).toBeUndefined();
+    const single = runCompileJob(req(src.replace("roof polygon (8000", "# roof polygon (8000")));
+    expect(single.errors).toEqual([]);
+    expect(siteNotice(single, single.whole)).toBeUndefined();
+    // The second roof will only be built after the window comes out.
+    const extension = src.replace("pitch 35\n      roof_window", "pitch 35 status new\n      roof_window");
+    const removed = runCompileJob(req(extension.replace("length 1180", "length 1180 status demolish")));
+    expect(removed.errors).toEqual([]);
+    expect(siteNotice(removed, removed.whole)).toBeUndefined();
+    const kept = runCompileJob(req(extension));
+    expect(kept.errors).toEqual([]);
+    expect(siteNotice(kept, kept.whole)).toContain("Roof window joins were not checked");
+  });
+
   it("draws a provisional survey on a failed load, then checks it on the next request", async () => {
     const src =
       'plan "地形" { site { terrain # survey\n { tri (0,0,0) (1000,0,0) (2000,0,0) } }\n' +
@@ -151,6 +191,20 @@ suite("a compile job without the reader of the site keeps", () => {
     const result = runCompileJob(req(measured));
     expect(result.errors).toEqual([]);
     expect(result.svg).toBe(core.compile(measured, { annotate: true }).svg);
+  });
+
+  it("loads the same reader for roof windows and checks joined faces", async () => {
+    const src = `plan "Wing" {
+      units mm
+      wall id=a exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+      wall id=b exterior thickness 200 { (2000,6000) (6000,6000) (6000,9000) (2000,9000) close }
+      roof overhang 200 wall a ridge x pitch 45 eaves 1000
+      roof overhang 200 wall b ridge y pitch 45 eaves 1000
+      roof_window at (3000,5000) width 800 length 1000
+    }`;
+    expect(await siteKeepsUrlFor(src)).toBe(SITE_KEEPS_URL);
+    expect(runCompileJob(req(src)).diagnostics.map((d) => d.code)).toContain("E_ROOF_WINDOW_FACE");
+    expect(runCompileJob(req(src.replace("(3000,5000)", "(1200,4500)"))).diagnostics).toEqual([]);
   });
 
   it("with the reader loaded, the job's facts are describe()'s", async () => {

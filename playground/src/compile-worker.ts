@@ -42,8 +42,7 @@ import {
   siteKeepsNow,
   soon,
   terrainUnchecked,
-  RETRY_SITE_CHECKS,
-  TERRAIN_NOT_CHECKED,
+  uncheckedNotice,
 } from "./site-keeps.js";
 
 // `lint` is no compile's, embed's or view-mode render's (only edit mode's requests ask for it), so
@@ -295,7 +294,7 @@ export interface CompileResult extends Omit<PlanFacts, "whole"> {
    */
   siteKeepsUnread?: true;
   /** Only present on a provisional drawing. The facts may still rule out an inactive site keep. */
-  unchecked?: { terrain: boolean; lot: boolean };
+  unchecked?: { terrain: boolean; lot: boolean; windows?: boolean };
 }
 
 /** Notices for missing facts live with the job, off the startup path. */
@@ -312,10 +311,10 @@ export function siteNotice(
 ): string | undefined {
   if (!unchecked) return;
   const lot = unchecked.lot && (!facts?.ok || facts.keeps?.some((k) => k.unknown?.includes("not-loaded")));
-  if (!lot && !unchecked.terrain) return;
+  if (!lot && !unchecked.terrain && !unchecked.windows) return;
   const description = facts === undefined ? "The description did not load. " : "";
   const keep = lot ? "The plan's site limits (`keep site`) were not checked. " : "";
-  return description + keep + (unchecked.terrain ? TERRAIN_NOT_CHECKED : RETRY_SITE_CHECKS);
+  return description + keep + uncheckedNotice(unchecked.terrain, unchecked.windows);
 }
 
 /** Only inspect a parsed lot when the reader is missing. A loop body is read once,
@@ -477,9 +476,9 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   if (req.lintProfile !== null && !lintDoor.value)
     throw new Error("runCompileJob: lint has not loaded; await loadLint() first");
   const opts = compileOptionsFor(req);
-  // The reader checks both site keeps and terrain, once loaded (site-keeps.ts).
+  // The reader checks site keeps, terrain and roof window joins, once loaded (site-keeps.ts).
   const site = siteKeepsNow();
-  const { svg, errors, diagnostics, pages, ast, scene } = compile(
+  const { svg, errors, diagnostics, pages, ast, scene, windowsUnchecked } = compile(
     req.source,
     opts,
     site,
@@ -521,7 +520,8 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   if (ok && !site && ast) {
     const terrain = terrainUnchecked(ast, site);
     const lot = !!(ast.site ?? ast.siteWithoutStreet)?.boundary && hasSiteKeep(ast.body);
-    if (terrain || lot) result.unchecked = { terrain, lot };
+    if (terrain || lot || windowsUnchecked)
+      result.unchecked = { terrain, lot, ...(windowsUnchecked ? { windows: true } : {}) };
   }
   // After lint, which reads the Scene the first compile drew.
   if (ok && req.paths && describes) result.paths = drawPaths(req, describes, site);

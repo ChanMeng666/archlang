@@ -560,7 +560,7 @@ function report(
   const winged = stripsPast.some((p) => p.line.winged);
   const past = winged ? roomEdges(stripsPast) : stripsPast;
   const levels = [...new Set(past.map((p) => roofs.levelOf(p.roof)))].sort((a, b) => a - b);
-  const unlined = past.some((p) => p.roof.unlined);
+  const unlined = past.find((p) => p.roof.unlined && !p.line.lined);
   const several = past.length > 1;
   charge(4 * ring.length);
   const strips = (): PlanBox[] => over.flatMap((c) => c.strips);
@@ -612,7 +612,7 @@ function report(
         : "If this storey stands up through the roof below, give this `level` its own `roof`: a storey's own roof is read first.",
       ...(unlined
         ? [
-            winged
+            winged || unlined.roof.dormerLining
               ? "Where a roof declares no ceiling lining above this floor, the line is its outer surface's; a finished lining meets the floor further in."
               : "That roof declares no ceiling lining above this floor, so the line is its outer surface's; a finished lining meets the floor further in.",
           ]
