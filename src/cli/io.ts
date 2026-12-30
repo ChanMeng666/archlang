@@ -6,7 +6,7 @@
  */
 
 import { readFileSync, existsSync, lstatSync, mkdirSync, realpathSync, statSync, type BigIntStats } from "node:fs";
-import { resolve as resolvePath, dirname, isAbsolute, relative, sep } from "node:path";
+import { resolve as resolvePath, basename, dirname, isAbsolute, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { diagnosticFormatter, expectationExample } from "../diagnostics-format.js";
 import { EXPORT_FORMATS, planFromJson, buildManifest, ERROR_CATALOG } from "../index.js";
@@ -540,6 +540,10 @@ function nearestRealAncestor(p: string): string | null {
 
 const isArch = (p: string): boolean => /\.arch$/i.test(p);
 
+// A zero inode carries no identity. Keep full-width device and file numbers
+// for both entry aliases and the index of modules protected from overwrites.
+const fileIdentity = (stat: BigIntStats) => (stat.ino === 0n ? undefined : `${stat.dev}:${stat.ino}`);
+
 interface ModuleFile {
   text: string;
   bytes: Buffer;
@@ -564,7 +568,11 @@ interface ModuleFile {
  * and an existing file beyond a link both read `E_IMPORT_OUTSIDE_ROOT`; only a file missing
  * INSIDE the roots is `E_IMPORT_NOT_FOUND`.
  */
-export function makeNodeWorld(baseDir: string, root?: string): World & { readModule(path: string): ModuleFile | null } {
+export function makeNodeWorld(
+  base: string | ImportBase,
+  root?: string,
+): World & { readModule(path: string): ModuleFile | null } {
+  const { dir: baseDir, entry } = typeof base === "string" ? { dir: base } : base;
   const rootLexical = resolvePath(root ?? importRootFlag ?? process.cwd());
   // The entry file's own directory is always a root too: a plan may import what sits beside or
   // below it wherever it was started from. Each root is held as written and as its real path.
@@ -583,7 +591,7 @@ export function makeNodeWorld(baseDir: string, root?: string): World & { readMod
   });
   const inRoot = (abs: string): boolean => roots.some((r) => isWithin(r.lexical, abs) || isWithin(r.real, abs));
   const inRealRoot = (real: string): boolean => roots.some((r) => isWithin(r.real, real));
-  const attempt = (path: string): ModuleFile | WorldRefusal | null => {
+  const checkedPath = (path: string): string | WorldRefusal | null => {
     // A NUL cannot name a file; refusing it here keeps `fs` from throwing on it.
     if (path.includes("\0")) return null;
     const abs = resolvePath(baseDir, path);
@@ -596,6 +604,28 @@ export function makeNodeWorld(baseDir: string, root?: string): World & { readMod
     }
     if (!inRealRoot(real)) return outside(path);
     if (!isArch(real)) return notArch(path);
+    return real;
+  };
+  const entryPath = entry === undefined ? undefined : resolvePath(baseDir, entry);
+  let identity: string | undefined;
+  const isEntry = (path: string): boolean => {
+    if (entryPath === undefined) return false;
+    // A prospective output may not exist yet. Other aliases must pass the same
+    // root and extension checks as a read before we compare file identities.
+    if (resolvePath(baseDir, path) === entryPath) return true;
+    try {
+      const real = checkedPath(path);
+      if (typeof real !== "string") return false;
+      identity ??= fileIdentity(statSync(entryPath, { bigint: true }));
+      const candidate = statSync(real, { bigint: true });
+      return identity !== undefined && identity === fileIdentity(candidate);
+    } catch {
+      return false;
+    }
+  };
+  const attempt = (path: string): ModuleFile | WorldRefusal | null => {
+    const real = checkedPath(path);
+    if (typeof real !== "string") return real;
     const st = statSync(real, { bigint: true });
     if (!st.isFile()) return null;
     const tooLarge = (): WorldRefusal => ({
@@ -623,6 +653,7 @@ export function makeNodeWorld(baseDir: string, root?: string): World & { readMod
     return r;
   };
   return {
+    ...(entry === undefined ? {} : { entry, isEntry }),
     readModule,
     read: (path) => readModule(path)?.text ?? null,
     refusal: (path: string) => refusals.get(path),
@@ -630,8 +661,17 @@ export function makeNodeWorld(baseDir: string, root?: string): World & { readMod
   };
 }
 
-/** Base dir for import resolution given the input path (cwd for stdin). */
-export const baseDirOf = (io: CliIo, input: string): string => (input === "-" ? io.cwd() : dirname(resolvePath(input)));
+/** Imports are keyed relative to the entry directory. Stdin has no file identity. */
+export interface ImportBase {
+  dir: string;
+  entry?: string;
+}
+
+export function baseDirOf(io: CliIo, input: string): ImportBase {
+  if (input === "-") return { dir: io.cwd() };
+  const path = resolvePath(input);
+  return { dir: dirname(path), entry: basename(path) };
+}
 
 /** Bound the name a human note or a usage error echoes, before quoting or joining it. */
 export const displayName = (name: string): string => (name.length > 80 ? name.slice(0, 80) + "…" : name);
@@ -1158,11 +1198,13 @@ function refuseImportWrite(io: CliIo, args: Args, target: string, error: string,
  * known only after compilation, and any one can be a hard link to a module.
  * The entry itself is not an import, so an in-place edit is still allowed.
  */
-export function outputWorld(baseDir: string) {
-  const original = makeNodeWorld(baseDir);
+export function outputWorld(base: string | ImportBase) {
+  const original = makeNodeWorld(base);
   const imports = new Map<string, string>();
-  const key = (stat: BigIntStats) => `${stat.dev}:${stat.ino}`;
-  const remember = (path: string, stat: BigIntStats) => imports.set(key(stat), path);
+  const remember = (path: string, stat: BigIntStats) => {
+    const key = fileIdentity(stat);
+    if (key !== undefined) imports.set(key, path);
+  };
   const readModule = (path: string) => {
     const file = original.readModule(path);
     if (file) remember(path, file.stat);
@@ -1171,7 +1213,8 @@ export function outputWorld(baseDir: string) {
   const overwrite = (target: string): string | undefined => {
     if (imports.size === 0 || target === "-") return;
     const stat = existingOutput(target);
-    const path = stat && imports.get(key(stat));
+    const key = stat && fileIdentity(stat);
+    const path = key && imports.get(key);
     if (path !== undefined)
       return `Writing ${showImportPath(target)} would overwrite an imported file: ${JSON.stringify(showImportPath(path))}. Choose another output path.`;
     return undefined;
@@ -1199,11 +1242,12 @@ export function writeBackWorld(
   args: Args,
   input: string,
   read: GuardedSource,
-): World & { relocating: boolean; checkImports(): number | undefined } {
+  phase: "input" | "output" = "input",
+): World & { moved: boolean; relocating: boolean; checkImports(): number | undefined } {
   const from = baseDirOf(io, input);
   const original = outputWorld(from);
   const target = args.o ?? input;
-  const unchanged = () => ({ ...original, relocating: false, checkImports: () => undefined });
+  const unchanged = () => ({ ...original, moved: false, relocating: false, checkImports: () => undefined });
   if (target === "-") return unchanged();
   const out = existingOutput(target);
   // Devices and explicit streams have no plan directory to resolve imports from.
@@ -1211,21 +1255,28 @@ export function writeBackWorld(
     return unchanged();
 
   const to = baseDirOf(io, target);
-  const output = to === from ? undefined : makeNodeWorld(to);
+  const relocating = to.dir !== from.dir;
+  const moved = relocating || to.entry !== from.entry;
+  const output = moved ? makeNodeWorld(to) : original;
   let error: string | undefined;
   let checked = false;
   return {
     ...original,
-    relocating: !!output,
+    // The parent is checked under its own name. For a proposed write the
+    // linker's entry and aliases belong to the destination, even on a rename.
+    // Only source-side reads supply module contents to the compiler.
+    ...(phase === "output" ? { entry: output.entry, isEntry: output.isEntry } : {}),
+    moved,
+    relocating,
     read(path: string): string | null {
-      if (!output || checked || error) return original.read(path);
+      if (!relocating || checked || error) return original.read(path);
       const before = original.readModule(path);
       if (!before) return null; // Let the command report the original import diagnostic.
       const after = output.readModule(path);
       const refusal = output.refusal?.(path);
       const destStat =
         after?.stat ??
-        (refusal?.code === "E_IMPORT_OUTSIDE_ROOT" ? matchingCopy(resolvePath(to, path), before.bytes) : undefined);
+        (refusal?.code === "E_IMPORT_OUTSIDE_ROOT" ? matchingCopy(resolvePath(to.dir, path), before.bytes) : undefined);
       let why: string;
       if (!destStat) {
         const detail = refusal
@@ -1239,7 +1290,7 @@ export function writeBackWorld(
       }
       error =
         `For import ${JSON.stringify(showImportPath(path))}, ${why}. ` +
-        `The path resolves to ${showImportPath(resolvePath(from, path))} from the input and ${showImportPath(resolvePath(to, path))} from the destination. ` +
+        `The path resolves to ${showImportPath(resolvePath(from.dir, path))} from the input and ${showImportPath(resolvePath(to.dir, path))} from the destination. ` +
         "Write beside the input or copy the imported files to the destination with the same relative paths. Nothing was written.";
       return before.text;
     },

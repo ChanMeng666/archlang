@@ -582,15 +582,20 @@ function rectSize(n: RoomNode, id: string, ctx: ResolveCtx): { size: { w: number
   const exprs = n.size ?? n.clear!;
   const span = (n.size ? n.sizeSpan : n.clearSpan) ?? n.span;
   const c = { w: evaluateIn(ctx, exprs.w), h: evaluateIn(ctx, exprs.h) };
-  let size = { w: ctx.snap(c.w), h: ctx.snap(c.h) };
-  const bad = size.w <= 0 || size.h <= 0;
-  if (bad)
+  const snapped = (w = c.w, h = c.h) => ({ w: ctx.snap(w), h: ctx.snap(h) });
+  const invalid = ({ w, h }: typeof c): boolean => {
+    if (w > 0 && h > 0) return false;
     ctx.diag({
       severity: "error",
       message: `Room "${id}" must have a positive size`,
       code: "E_ROOM_SIZE",
       span: n.span,
     });
+    return true;
+  };
+  // The tape must be positive, but only the centreline size belongs on the grid.
+  const size = n.size ? snapped() : c;
+  const bad = invalid(size);
   const metres = noteRoomSize(ctx, id, exprs, c, n.size ? "size" : "clear", span);
   if (n.size) {
     if (!metres) noteSnap(ctx, `Room "${id}"`, "size", [c.w, c.h], [size.w, size.h], span);
@@ -598,13 +603,13 @@ function rectSize(n: RoomNode, id: string, ctx: ResolveCtx): { size: { w: number
     if (extra) refuseClear(ctx, id, n.clear ? "it also has a `size`" : "`faces` needs `clear`", extra, true);
     return { size };
   }
-  if (bad) return { size };
+  if (bad) return { size: snapped() };
   const walls = ctx.wallsToCome?.();
   // The plan's one `E_ELEMENT_LIMIT` says why there is no statement to read: not once more for each room (RM9.594).
-  if (!walls && ctx.pastElementLimit) return { size };
+  if (!walls && ctx.pastElementLimit) return { size: snapped() };
   if (!walls) {
     refuseClear(ctx, id, "it needs the wall thicknesses of a `walls from rooms` statement beside it", span);
-    return { size };
+    return { size: snapped() };
   }
   const named = walls.named?.get(id);
   chargeSteps(4 + (named?.size ?? 0) + (n.faces?.length ?? 0));
@@ -642,7 +647,7 @@ function rectSize(n: RoomNode, id: string, ctx: ResolveCtx): { size: { w: number
         `the ${edges[e].as} thickness of \`walls from rooms\` for its ${e} edge is not known before the rooms are placed`,
         span,
       );
-      return { size };
+      return { size: snapped() };
     }
     // One the statement itself refuses (its own report) adds nothing here.
     if (!(t > 0)) edges[e].thickness = 0;
@@ -651,9 +656,10 @@ function rectSize(n: RoomNode, id: string, ctx: ResolveCtx): { size: { w: number
     c.w + (edges.left.thickness + edges.right.thickness) / 2,
     c.h + (edges.top.thickness + edges.bottom.thickness) / 2,
   ] as const;
-  size = { w: ctx.snap(written[0]), h: ctx.snap(written[1]) };
-  noteSnap(ctx, `Room "${id}"`, "centreline size", written, [size.w, size.h], span);
-  return { size, clear: { edges, span } };
+  const centre = snapped(written[0], written[1]);
+  if (invalid(centre)) return { size: centre };
+  noteSnap(ctx, `Room "${id}"`, "centreline size", written, [centre.w, centre.h], span);
+  return { size: centre, clear: { edges, span } };
 }
 
 /** A room's `floor` word held to the patterns; another is `W_UNKNOWN_MATERIAL` and draws none. */

@@ -779,4 +779,49 @@ describe("source imports after -o moves the entry file (RM9.739)", () => {
     expect(image.stderr).toContain("a.arch");
     expect(readFileSync(join(cwd, "a.arch"), "utf8")).toBe(wall);
   });
+
+  it.each(["same directory", "hard link across directories"])(
+    "refuses a nested import back to the proposed entry via %s",
+    async (route) => {
+      const source = FIXABLE.replace("units mm", 'units mm\n  import "a.arch": *');
+      const cwd = project(source);
+      const linked = route === "hard link across directories";
+      const target = linked ? "out/saved.arch" : "saved.arch";
+      const back = linked ? "alias.arch" : target;
+      const leaf = 'plan "Leaf" { component cell() {} }\n';
+      const parent = `plan "Parent" { import "${back}": * }\n`;
+      writeFileSync(join(cwd, "a.arch"), parent);
+      writeFileSync(join(cwd, target), leaf);
+      if (linked) {
+        writeFileSync(join(cwd, "out/a.arch"), parent);
+        writeFileSync(join(cwd, back), leaf);
+        linkSync(join(cwd, target), join(cwd, "out", back));
+      }
+
+      expect((await runArch(["compile", "main.arch", "--json"], { cwd })).status).toBe(0);
+      for (const command of ["repair", "fix", "finish"]) {
+        const r = await runArch([command, "main.arch", "-o", target], { cwd });
+        expect(r.status, command).toBe(2);
+        expect(r.stderr, command).toContain("E_IMPORT_CYCLE");
+        expect(r.stderr, command).not.toContain("✓");
+        if (command !== "repair") {
+          const preview = await runArch([command, "main.arch", "-o", target, "--dry-run", "--json", "--backup"], {
+            cwd,
+          });
+          expect(preview.status).toBe(2);
+          const report = JSON.parse(preview.stdout);
+          expect(report).toMatchObject({ ok: false, wrote: false, target });
+          expect(report.error).toContain("E_IMPORT_CYCLE");
+          expect(report.error).toContain(back);
+          expect(existsSync(join(cwd, target + ".bak"))).toBe(false);
+        }
+        if (command === "repair") {
+          expect(r.stderr).toContain("writing at the destination would produce E_IMPORT_CYCLE");
+          expect(r.stderr).not.toContain("moving ");
+        }
+        expect(readFileSync(join(cwd, target), "utf8"), command).toBe(leaf);
+        expect(readFileSync(join(cwd, "main.arch"), "utf8")).toBe(source);
+      }
+    },
+  );
 });

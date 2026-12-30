@@ -44,8 +44,49 @@ plan "Studio" {
 ```
 ````
 
-A fence with `static` after the language (` ```arch static `) stays a highlighted code block, for
-showing source.
+Use `arch static` to show the source as a highlighted code block. Only a standalone
+`static` flag has this effect. A fence with `arch title="a static view"` now draws
+the plan. Both plugins pass each quoted value to a custom `render` hook as part
+of a single `fence.flags` entry, including its quotes and spaces. For this example
+the array is `['title="a static view"']`.
+
+## Fit drawings on narrow pages
+
+The plugins leave layout to the page by default. In any release of the plugin
+after 0.3.0, the optional `responsive.css` stylesheet scales wide inline drawings
+down without enlarging smaller ones or changing the SVG's physical dimensions.
+It wraps diagnostics and the source of an unregistered `<arch-plan>`. The rules
+target the default `arch-plan` class. If you set `className`, adapt the two
+selectors to your class in your own CSS.
+
+For VitePress with the default theme, create `.vitepress/theme/index.ts` with
+the complete file below. If you already have a theme entry, add only the
+`responsive.css` import and keep your existing export.
+
+```ts
+// .vitepress/theme/index.ts
+import DefaultTheme from "vitepress/theme";
+import "@chanmeng666/archlang-markdown/responsive.css";
+export default DefaultTheme;
+```
+
+In Astro, put the `responsive.css` import in the frontmatter of the shared
+`.astro` layout used by your Markdown pages, between the two `---` lines.
+
+The selectors use `:where()` for zero specificity. When both stylesheets are
+unlayered, a selector such as `.arch-plan svg` wins in either order. Normal
+unlayered declarations take precedence over normal declarations in a cascade
+layer, even if the layered selector is more specific.
+
+If your theme uses `@layer`, import the stylesheet into an earlier layer in
+your CSS entry. Omit the direct `responsive.css` import above. Declare the
+order before the layers are first used, replacing `theme` with your theme's
+layer name.
+
+```css
+@layer archlang, theme;
+@import "@chanmeng666/archlang-markdown/responsive.css" layer(archlang);
+```
 
 ## A plan with several storeys
 
@@ -171,9 +212,30 @@ broken one showed its error line.
 | `onError` | `"show"` | A plan with errors, or a `level` it does not declare: `"show"` puts its errors where the drawing would be, one `CODE line:col message` per line as `<arch-plan>` lists them; `"throw"` fails the build with them and names the page. |
 | `languages` | `["arch"]` | The fence languages to take. |
 | `className` | `"arch-plan"` | The class of the wrapping `<div>`; an error adds `<className>--error`. |
-| `idPrefix` | `"arch-"` | Every drawing uses the same ids, so each plan's ids (and the references to them) get `<idPrefix><n>-`, n its place on the page, and two plans on one page keep their own hatches. `false` leaves them as compiled. |
-| `as` (remark) | `"html"` | `"html"` inserts a raw HTML node; `"image"` an image node (MDX), whose alt text is the plan's name, and the level when the fence gives one. |
-| `render` | none | Render a fence yourself. markdown-it gets `(fence, { highlighted, rendered, level })`. The first `level=` flag wins, whether its value is quoted or bare. For example, `arch level="2" level=1` gives the string `"2"`. With no flag, `level` is `undefined`. Apart from removing surrounding quotes, the hook receives the author's text without validation. Escape it before inserting it into HTML. The remark hook gets `(fence)` and returns an mdast node. Return `undefined` for the default. |
+| `idPrefix` | `"arch-"` | Every drawing uses the same ids, so each plan's ids (and the references to them) get `<idPrefix><n>-`, where n starts at 1 for each markdown-it `env` or remark tree. See [Joining fragments](#joining-fragments). `false` leaves them as compiled. |
+| `as` (remark) | `"html"` | `"html"` inserts a raw HTML node; `"image"` an image node (MDX), whose alt text is the plan's name and the level when the fence gives one. If a custom compiler omits `ast.name`, remark reads the name from the plan header. If neither supplies a name, it uses “Floor plan”. |
+| `render` | none | Render a fence yourself. markdown-it gets `(fence, { highlighted, rendered, level })`. The first `level=` flag wins, whether its value is quoted or bare. For example, `arch level="2" level=1` gives the string `"2"`. With no flag, `level` is `undefined`. The hook receives the text inside matching quotes verbatim, including spaces and tabs, without validation. Escape it before inserting it into HTML. The remark hook gets `(fence)` and returns an mdast node. Return `undefined` for the default. |
+
+## Joining fragments
+
+Two independent renders both start at 1. When you join fragments on one page, give each
+fragment a distinct `idPrefix` so its hatches and accessible names refer to its own SVG.
+For example, use these options with separate markdown-it instances or remark transforms.
+
+```js
+const west = { compile, idPrefix: "west-" };
+const east = { compile, idPrefix: "east-" };
+remarkArch(west)(westTree);
+remarkArch(east)(eastTree);
+```
+
+With markdown-it you can instead share one `env` object across the calls for that page.
+Start a fresh object for the next page.
+
+```js
+const env = {};
+const html = md.render(firstFragment, env) + md.render(secondFragment, env);
+```
 
 ## Licence
 

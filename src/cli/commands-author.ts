@@ -175,6 +175,19 @@ export function cmdFmt(args: Args, io: CliIo): number {
   });
 }
 
+// The linker stops at the entry before readModule can record it for the
+// overwrite check. Keep the cycle diagnostic and explain the refused write.
+function destinationCycle(
+  world: ReturnType<typeof writeBackWorld>,
+  diagnostics: readonly Diagnostic[],
+): string | undefined {
+  if (!world.moved) return;
+  const cycle = diagnostics.find((d) => d.code === "E_IMPORT_CYCLE");
+  if (cycle)
+    return `writing at the destination would produce E_IMPORT_CYCLE — ${cycle.message}. The output would overwrite an imported file. Choose another output path.`;
+  return undefined;
+}
+
 /**
  * `repair` — the explicit source-to-source corrector (ADR 0006). Emits new `.arch`
  * source (furniture pushed out of walls) plus a change log; never edits render output.
@@ -208,18 +221,22 @@ export function cmdRepair(args: Args, io: CliIo): number {
       r.source = text;
     }
     const inputDir = baseDirOf(io, input);
-    const world = writeBackWorld(io, args, input, read);
+    const world = writeBackWorld(io, args, input, read, "output");
     const errors = compile(r.source, { world, noCache: true }).diagnostics.filter((d) => d.severity === "error");
     if (errors.length) {
       if (!fileOutput) io.stdout.write(source);
       if (!args.quiet) {
-        const inputErrors = r.changed ? repairErrors(source, makeNodeWorld(inputDir)).errors : errors;
+        const inputErrors = !r.changed && !world.moved ? errors : repairErrors(source, makeNodeWorld(inputDir)).errors;
         const inputError = inputErrors[0];
         if (inputError) {
           io.stderr.write(`  the input does not compile: ${inputError.code} — ${inputError.message}\n`);
         } else {
-          const step = `moving ${r.changes.map((c) => c.id).join(", ")}`;
-          io.stderr.write(`  ${step} would produce ${errors[0]!.code} — ${errors[0]!.message}\n`);
+          // A renamed entry can close a cycle without any furniture move.
+          const cycle = destinationCycle(world, errors);
+          const step = r.changed ? `moving ${r.changes.map((c) => c.id).join(", ")}` : "writing at the destination";
+          io.stderr.write(
+            cycle ? `  ${cycle}\n` : `  ${step} would produce ${errors[0]!.code} — ${errors[0]!.message}\n`,
+          );
         }
         emitDiagnosticsHuman(io, r.source, errors, args.quiet);
         for (const u of r.unresolved) io.stderr.write(`  ⚠ ${u.id}: ${u.reason}\n`);
@@ -311,7 +328,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     const proven = proveWhileFixes(src, { world }, { compile: compiled, lint: linted });
     if (proven.length === 0) return ds;
     return ds.map((d) => {
-      if (d.code !== "W_WHILE_DEPRECATED" || !d.span) return d;
+      if (d.code !== "W_WHILE_DEPRECATED" || d.file !== undefined || !d.span) return d;
       const p = proven.find((x) => x.span.start === d.span!.start && x.span.end === d.span!.end);
       return p ? { ...d, fixes: [p.fix] } : d;
     });
@@ -393,13 +410,17 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   // of the accepted text only, including for a preview, before any backup.
   let finalDiags = lastDiags;
   let brokenImport = false;
+  let cycle: string | undefined;
   if (current !== source) {
-    const output = writeBackWorld(io, args, input, read);
+    const output = writeBackWorld(io, args, input, read, "output");
     const compiled = compile(current, { noCache: true, world: output });
     // fix can normally write partial progress. A broken import prevents
     // verifying a move, but still belongs in fix's own unresolved list.
+    cycle = destinationCycle(output, compiled.diagnostics);
     brokenImport =
-      output.relocating && compiled.diagnostics.some((d) => d.severity === "error" && d.code?.startsWith("E_IMPORT_"));
+      cycle !== undefined ||
+      (output.relocating &&
+        compiled.diagnostics.some((d) => d.severity === "error" && d.code?.startsWith("E_IMPORT_")));
     if (!brokenImport) {
       const stop = output.checkImports();
       if (stop !== undefined) return stop;
@@ -447,6 +468,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     if (wrote && target !== "-") out.written_hash = sha256Hex(current);
     // The fixed text's own revision (what `diff` produces): `written_hash` when it was written here.
     out.output_hash = sha256Hex(current);
+    if (cycle) out.error = cycle;
     if (unfixedWarnings.length) out.unfixedWarnings = unfixedWarnings;
     emitJson(io, out);
   } else {
@@ -466,7 +488,8 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
         io.stderr.write(
           `✓ ${input} → ${target} (${applied.length} fix${applied.length === 1 ? "" : "es"}, ${passes} pass${passes === 1 ? "" : "es"})\n`,
         );
-      if (brokenImport) io.stderr.write("  nothing written: an import does not resolve\n");
+      if (cycle) io.stderr.write(`  ${cycle}\n`);
+      else if (brokenImport) io.stderr.write("  nothing written: an import does not resolve\n");
       if (unresolved.length) io.stderr.write(`  unresolved: ${unresolved.join(", ")}\n`);
     }
   }
@@ -640,7 +663,7 @@ export function cmdFinish(args: Args, io: CliIo): number {
   const r = finish(source, { world, ...(only ? { only } : {}), ...(args.reissue ? { reissue: true } : {}) });
   // A clean finish leaves -o untouched. Only compare imports for an actual change,
   // including previews, using the compile that supplies the input diagnostics.
-  const output = r.changed ? writeBackWorld(io, args, input, read) : undefined;
+  const output = r.changed ? writeBackWorld(io, args, input, read, "output") : undefined;
   const errors = compile(source, { noCache: true, world: output ?? world }).diagnostics.filter(
     (d) => d.severity === "error",
   );
@@ -651,7 +674,8 @@ export function cmdFinish(args: Args, io: CliIo): number {
   }
 
   const target = args.o ?? (input === "-" ? "-" : input);
-  const wrote = r.changed && !args.dryRun;
+  const cycle = output && destinationCycle(output, errors);
+  const wrote = ok && r.changed && !args.dryRun;
   const diff = r.changed
     ? unifiedDiff(source, r.source, `a/${input === "-" ? "stdin" : input}`, `b/${target === "-" ? "stdout" : target}`)
     : "";
@@ -675,6 +699,7 @@ export function cmdFinish(args: Args, io: CliIo): number {
       wrote,
       target,
     };
+    if (cycle) out.error = cycle;
     if (!ok) out.diagnostics = errors.map((d) => diagnosticToJson(source, d));
     if (backup) out.backup = backup;
     if (diff) out.diff = diff;
@@ -685,6 +710,7 @@ export function cmdFinish(args: Args, io: CliIo): number {
     out.output_hash = sha256Hex(r.source);
     emitJson(io, out);
   } else {
+    if (cycle && !args.quiet) io.stderr.write(`  ${cycle}\n`);
     if (!ok) emitDiagnosticsHuman(io, source, errors, args.quiet);
     if (target === "-" && !args.dryRun) io.stdout.write(r.source);
     if (!args.quiet) {
@@ -695,7 +721,7 @@ export function cmdFinish(args: Args, io: CliIo): number {
       if (backup) io.stderr.write(`  backup: ${backup}\n`);
       if (!r.changed) io.stderr.write("  (no changes)\n");
       else if (args.dryRun) io.stderr.write("  (dry run — nothing written)\n");
-      else if (target !== "-")
+      else if (wrote && target !== "-")
         io.stderr.write(`✓ ${input} → ${target} (${r.changes.length} statement${r.changes.length === 1 ? "" : "s"})\n`);
     }
   }

@@ -44,6 +44,7 @@ import {
   type CliIo,
   type ErrorKind,
   type Format,
+  type ImportBase,
   type OverlayName,
   EXIT,
   asciiCharset,
@@ -543,13 +544,13 @@ export async function renderArtifact(
   source: string,
   format: Format,
   args: Args,
-  context: string | World,
+  context: string | ImportBase | World,
   page: PageSelect = "first",
   view?: ViewName,
   io: CliIo = nodeIo(),
   jsonErrors?: Diagnostic[],
 ): Promise<Rendered> {
-  const world = typeof context === "string" ? makeNodeWorld(context) : context;
+  const world = typeof context === "string" || "dir" in context ? makeNodeWorld(context) : context;
   const options: CompileOptions = {
     width: args.width,
     noCache: true,
