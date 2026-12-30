@@ -85,8 +85,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   their own declaration, including aliases, derived areas and zero.
 - Moving a room no longer changes its net area when the area falls exactly between two
   hundredths. For example, a room with a net area of 6.615 m² now reads 6.62 m² at
-  (2048.1, 2048.1) too. A polygon room whose printed area equals the minimum no longer gets
-  `W_ROOM_TOO_SMALL`, which can change the exit code of `lint --strict`. Identical
+  (2048.1, 2048.1) too. With the default rules, a polygon room whose printed area equals the
+  minimum no longer gets `W_ROOM_TOO_SMALL`, which can change the exit code of
+  `lint --strict`. Identical
   overlapping rooms count once at the same precision as their rows. A courtyard error now
   names a floor opening with a slanted edge.
 - `archlang repair` no longer says it left furniture unchanged after moving or turning it,

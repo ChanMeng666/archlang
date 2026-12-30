@@ -893,9 +893,7 @@ const OUT_HEADING_CHARS = charsIn(COL_OUT_NAME + COL_KIND + COL_OUT_AREA);
  * Admission counts lines of 57 code points ({@link notesRefused}), not the lines drawn.
  * Beyond 200 such lines the plan is refused with `E_DRAWING_LIMIT` (`draw-budget.ts`).
  * The height stays bounded: every nonempty drawn line consumes at least one admitted
- * code point. A continuous run of 11,400 Han letters draws 326 lines (35 per line).
- * A run of 670 joined emoji of 17 code points and 29 UTF-16 units each takes the same
- * 200 admission lines but draws 670 (3.35 times as many), since two need 58 units.
+ * code point. A sheet can draw more lines than this count.
  */
 export const MAX_NOTE_LINES = 200;
 
