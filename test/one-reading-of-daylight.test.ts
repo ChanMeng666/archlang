@@ -217,6 +217,24 @@ window id=w on y at center width 1200`);
     expect(criterion(src, "R12").evidence).toEqual([{ ids: ["w"], fact: "habitable windows face E" }]);
   });
 
+  it("keeps an ambiguous pane and takes E before W in either room order", () => {
+    const a = "room id=a at (0,0) size 3000x3000 uses bedroom";
+    const b = "room id=b at (3000,0) size 1500x1500 uses bedroom";
+    const c = "room id=c at (3000,1500) size 1500x1500 uses bedroom";
+    // At the two corners the page facings are S and N. With north to the left,
+    // a, b and c look S, W and E, so choosing the first or last room would fail.
+    for (const rooms of [
+      [a, b, c],
+      [c, b, a],
+    ]) {
+      const src = plan(`north left
+${rooms.join("\n")}
+wall id=y partition thickness 100 { (3000,0) (3000,3000) }
+window id=w on y at center width 1200`);
+      expect(criterion(src, "R12").evidence).toEqual([{ ids: ["w"], fact: "habitable windows face E" }]);
+    }
+  });
+
   it("uses the rounded face of an odd-width wall and keeps a window beyond it", () => {
     // 533 / 2 rounds out to 267 mm. Only one floor touches the centreline.
     const beside = (x: number) =>
