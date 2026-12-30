@@ -706,6 +706,53 @@ test.describe("wall selection (RM9.692)", () => {
     await expect(page.locator(".pg-wall-mark path").last()).toHaveAttribute("d", "M3000 0L3000 4000");
   });
 
+  test("a real wall lookup leaves the thin room leader clickable inside demolition", async ({ page }) => {
+    let loaded = false;
+    page.on("response", (response) => {
+      if (response.ok() && /\/wall-paths-[^/]+\.js$/.test(response.url())) loaded = true;
+    });
+    await gotoEdit(
+      page,
+      await shareHash(`plan "Leader" {
+  units mm
+  room id=small at (0,0) size 1000x2000 label "Hauswirtschaftsraum" uses storage
+  room id=hall at (0,2000) size 6000x4000 label "Hall" uses circulation
+  wall partition thickness 1200 status demolish { (0,1500) (4000,1500) }
+}`),
+    );
+    // Start outside both rooms so the room card cannot cover the leader.
+    await clickPlan(page, 3000, 1500);
+    await expect(band(page)).toContainText("wall partition");
+    await expect(page.locator(".pg-wall-mark path").last()).toHaveAttribute("d", "M0 1500L4000 1500");
+    expect(loaded).toBe(true);
+
+    const leader = page.locator('.pz-stage line[data-arch-id="small"]');
+    const point = await leader.evaluate((el) => {
+      const line = el as SVGLineElement;
+      const outline = line.ownerSVGElement!.querySelector<SVGPathElement>("#A-WALL path[stroke-dasharray]")!;
+      const screen = line.getScreenCTM()!;
+      const wall = outline.getScreenCTM()!.inverse();
+      const length = line.getTotalLength();
+      // Rounding can miss a subpixel stroke. Sample the middle half, away from the dot and text.
+      for (let i = 16; i <= 48; i++) {
+        const p = line.getPointAtLength((length * i) / 64).matrixTransform(screen);
+        const x = Math.round(p.x);
+        const y = Math.round(p.y);
+        if (
+          document.elementFromPoint(x, y) === line &&
+          outline.isPointInFill(new DOMPoint(x, y).matrixTransform(wall))
+        ) {
+          return { x, y };
+        }
+      }
+      throw new Error("No screen pixel hits the room leader inside the demolition outline");
+    });
+    await page.mouse.click(point.x, point.y);
+    await expect(band(page)).toContainText("room id=small");
+    await expect(leader).toHaveClass(/pg-mark/);
+    await expect(page.locator(".pg-wall-mark")).toHaveCount(0);
+  });
+
   test("a transparent demolition body over timber picks the wall and keeps the room card", async ({ page }) => {
     const wall = "wall partition thickness 200 status demolish { (500,2000) (5400,2000) }";
     await gotoEdit(
