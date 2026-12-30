@@ -2064,7 +2064,9 @@ function noteDependentPlacements(result: RepairResult, { book, world, refusals }
         u.reason += " — its position is left as written";
       } else {
         if (turned.has(at)) return false;
-        u.reason += move ? ` — its turn is unchanged at (${numStr(move.to.x)},${numStr(move.to.y)})` : " — left as written";
+        u.reason += move
+          ? ` — its turn is unchanged at (${numStr(move.to.x)},${numStr(move.to.y)})`
+          : " — left as written";
       }
     }
     (u.reason.startsWith(COLUMN_NOTE) ? onColumn : noted).add(at);
