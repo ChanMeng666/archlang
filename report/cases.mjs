@@ -8,6 +8,15 @@ const gaps = [
   "strip right at (0,0) gap 12.7 height 3048 { room id=a size 2819.4 room id=b size 3048 }",
 ].map((s) => "grid 25.4\n" + s);
 const cases = {
+  V1: [0, 0.1].map(
+    (x) => `component c() {
+ room id=a at (0,0) size 1200x3000 label "A"
+ room id=b right-of a size 1200x3000 label "B"
+ void polygon (100,500) (1600,500) (1600,2500) (1100,2500) (1100,1500) (100,1500)
+ furniture desk at (300,600) size 500x500
+}
+place c() as k at (${x},0)`,
+  ),
   G2: gaps,
   G2w: gaps.map((s) => s + "\nwalls from rooms exterior 203.2 partition 101.6"),
   G1: ["on w at center", "at (1850,1700)"].map(
@@ -42,6 +51,10 @@ for (const [key, pair] of Object.entries(cases)) {
           x: d.rooms?.[1]?.bbox.x,
           floor: c.svg?.match(/<polygon points="[^"]+/g)?.[1],
           walls: d.derived_walls?.map((w) => w.name),
+        }),
+        ...(key === "V1" && {
+          well: d.voids[0],
+          outline: c.svg.match(/<g id="A-FLOR-OVHD".*?<\/g>/s)[0].split("\n")[1],
         }),
         ...(key === "G1" && {
           leaf: c.svg.match(/<g id="A-DOOR".*?<\/g>/s)[0].split("\n")[2],
