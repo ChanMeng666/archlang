@@ -2229,10 +2229,7 @@ class Parser {
       // A numeric bearing starts with a number token. A leading minus is a separate token.
       if (Math.abs(t.num!) > MAX_ANGLE_DEG) {
         this.#report(
-          outOfRangeDiagnostic(
-            `\`north ${fmt3(t.num!)}\` must be 0 to ${fmt3(MAX_ANGLE_DEG)} degrees`,
-            tokenSpan(t),
-          ),
+          outOfRangeDiagnostic(`\`north ${fmt3(t.num!)}\` must be 0 to ${fmt3(MAX_ANGLE_DEG)} degrees`, tokenSpan(t)),
         );
         return "up";
       }
