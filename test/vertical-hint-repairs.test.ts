@@ -53,6 +53,14 @@ it.each(cases)("matches the missing stair or elevator at $box", ({ id, box, acro
   }
 });
 
+it("matches a lone escalator by id and footprint", () => {
+  const run = "escalator id=e at (0,0) size 1000x4200 dir up";
+  repair(stops(run, ""), "W_STAIR_UNMATCHED", (hint) => {
+    expect(hint).toContain("same id `e` and footprint");
+    return stops(run, run);
+  });
+});
+
 it.each(cases)("matches the shaft kind and orientation at $box", ({ id, box, width, run, x, y, across }) => {
   const code = "W_SHAFT_FOOTPRINT_MISMATCH";
   const lower = `stair id=${id} ${box} dir up`;
