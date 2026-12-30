@@ -81,7 +81,9 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
     gap: number,
     relation?: OpeningRelation,
   ) {
-    if (!(width > 0 && width <= MODEL_RANGE_MM)) return null; // The element owns the width diagnostic.
+    if (!(width > 0)) return null; // The element owns the width diagnostic.
+    if (width > MODEL_RANGE_MM)
+      return error("The opening width exceeds the modelling range.", "E_OUT_OF_RANGE", ctx.widthSpan);
     if (gap < 0) return error("The gap to the near jamb cannot be negative.", "E_OPENING_DATUM", gapSpan);
     if (gap > MODEL_RANGE_MM)
       return error("The gap to the near jamb exceeds the modelling range.", "E_OUT_OF_RANGE", gapSpan);
@@ -98,7 +100,7 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
     const walls = standingWalls(ctx.walls);
     const points = wallPoints(walls);
     chargeSteps(8 * points);
-    const all = meetingWalls({ walls } as RelationCtx);
+    const all = meetingWalls({ ...ctx, walls });
     const { segs, voided } = all;
     const standing = segs.filter((s) => !voided.has(s.wallId));
     const input = {
@@ -119,7 +121,7 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
     const hook = "hook" in result ? result.hook : mark;
     const end = direction === 1 ? run.r1 : run.r0;
     const reading = { hook, direction, word, unit, ...written };
-    const centre = hook + direction * (gap + width / 2);
+    const centre = result.ok ? result.centre : hook + direction * (gap + width / 2);
     const reject = (message: string, code = "E_OPENING_DATUM", where = gapSpan) => {
       const d: Diagnostic = { severity: "error", code, message, span: where };
       if (!editable || !ctx.diagWithOpenings) ctx.diag(d);
@@ -173,10 +175,11 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
             move(Math.ceil(centre / grid) * grid);
           } else if (fault) {
             const { fit, junction: j } = fault;
+            if (!tryChargeAdvice(1 + fit.js.length)) return;
             const lo = j ? j.lo - fit.need : fit.R0;
             const hi = j ? j.hi + fit.need : fit.R1;
-            const left = lo - width / 2;
-            const right = hi + width / 2;
+            const left = (j ? lo : fit.R1) - width / 2;
+            const right = (j ? hi : fit.R0) + width / 2;
             move(grid ? Math.floor(left / grid) * grid : left);
             move(grid ? Math.ceil(right / grid) * grid : right);
             if (!hints.length) {
@@ -226,7 +229,12 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
           return null;
         }
         case "span-outside-run": {
-          if (relation) return error("The full opening must fit on its run.", "E_OPENING_NIB", gapSpan);
+          if (relation) {
+            // A far jamb beyond the run can still have a sound near jamb.
+            // Check a smaller width from that same near jamb, including the last nib.
+            fault = judgeLanding(centre, width, bodies, run, !!relation.edge, flush, { ...ctx, walls }).fault ?? null;
+            return reject("The full opening must fit on its run.", "E_OPENING_NIB");
+          }
           const largest = direction * (end - hook) - width;
           return reject(
             largest < 0
