@@ -218,7 +218,7 @@ render Markdown arch fences as image links, drawing the lowest storey by default
 
 | Flag | Does |
 | --- | --- |
-| `--out, -o <out.md\|->` | rewritten Markdown file, or '-' for stdout (default: &lt;name&gt;.out.md). Invalid UTF-8 stops all output before any image is written (invalid-text, exit 2) |
+| `--out, -o <out.md\|->` | rewritten Markdown file, or '-' for stdout (default: &lt;name&gt;.out.md). Invalid UTF-8 returns invalid-text (exit 2) before writing Markdown or images |
 | `--format, -f <svg\|png>` | image format for the blocks (default svg) |
 | `--keep-source` | keep each rendered block's source after its image, folded in a &lt;details&gt; element |
 | `--in-place` | update the file itself: each block stays, folded, under its image (&lt;name&gt;-&lt;n&gt;.&lt;ext&gt;); a rerun changes only images whose plan changed |
@@ -583,7 +583,7 @@ $ archlang complete - --at 0 --json < plan.arch
 
 canonical formatting
 
-**Input:** `<file.arch|->` · **Output:** formatted source (or in place with --write), number literals kept exact; refuses a plan that does not parse: exit 2, source returned verbatim, file untouched, --json ok false, parsed false and the diagnostics
+**Input:** `<file.arch|->` · **Output:** formatted source (or in place with --write), number literals kept exact; refuses a plan that does not parse: exit 2, decoded source returned, file untouched, --json ok false, parsed false and the diagnostics. Invalid UTF-8 produces a warning on stderr when streaming source to stdout
 
 | Flag | Does |
 | --- | --- |
@@ -763,7 +763,7 @@ scale a whole plan by one factor: coordinates and outline lengths are rewritten,
 
 | Flag | Does |
 | --- | --- |
-| `--scale <k>` | the factor, a plain decimal of at most 9 digits from 0.01 to 100 (`0.9` shrinks by a tenth). Rewritten: points, a room's, void's, outdoor surface's or strip's `size`, a room's `clear` (so that the room between its wall centrelines scales), `radius`, `gap`, an opening's or a piece's position along its wall, `axes`, the `site` boundary, and the numbers in each `let` read as one of those. `lets.scaled` lists only top-level declarations with a rewritten number. `lets.follows` lists lengths whose own numbers needed no edit, including aliases, zero and values that round back. Left as written: wall `thickness`, an opening's `width`/`head`/`sill`, furniture, column and stair sizes, risers, every `height`, `grid`, `scale`, `paper`, a position in `%`, and every number of a `keep` |
+| `--scale <k>` | the factor, a plain decimal of at most 9 digits from 0.01 to 100 (`0.9` shrinks by a tenth). Rewritten: points, a room's, void's, outdoor surface's or strip's `size`, a room's `clear` (so that the room between its wall centrelines scales), `radius`, `gap`, an opening's or a piece's position along its wall, `axes`, the `site` boundary, and the numbers in each `let` read as one of those. For top-level `let` names, `lets.scaled` lists declarations with a rewritten number. `lets.follows` lists lengths with no such edit (aliases, zero or unchanged after rounding). Left as written: wall `thickness`, an opening's `width`/`head`/`sill`, furniture, column and stair sizes, risers, every `height`, `grid`, `scale`, `paper`, a position in `%`, and every number of a `keep` |
 | `--out, -o <file\|->` | output file for the scaled source, or '-' for stdout (default: rewrite the input file in place) |
 | `--dry-run` | compute the result but do not write it (the diff preview still prints) |
 | `--backup` | before rewriting a file in place, save the original bytes to &lt;file&gt;.bak |
