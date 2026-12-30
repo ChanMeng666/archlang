@@ -32,11 +32,23 @@ function paste(src: string, text: string, at = src.lastIndexOf("}")): string {
 it("keeps the entrance to a on its short leg instead of projecting onto b (hunt 28 F2)", () => {
   const src = bent(1000);
   const entry = suggestTopology(src).find((s) => s.code === "W_NO_ENTRANCE")!;
-  expect(entry.roomId).toBe("a");
-  const fixed = paste(src, entry.candidates[0]!.insertText);
+  expect(entry.roomId).toBe("b");
+  expect(entry.candidates).toHaveLength(2);
+  const first = checkPaste(src, entry, entry.candidates[0]!.insertText);
+  expect(describe(first).doors[0]!.between).toEqual(["exterior", "b"]);
+  expect(lint(first).map((d) => d.code)).not.toContain("W_DOOR_NEAR_CORNER");
+  expect(lint(first).map((d) => d.code)).not.toContain("W_NO_ENTRANCE");
+  const fixed = checkPaste(src, entry, entry.candidates[1]!.insertText);
+  expect(lint(fixed).map((d) => d.code)).toContain("W_DOOR_NEAR_CORNER");
   expect(compile(fixed).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
   expect(describe(fixed).doors[0]!.between).toEqual(["exterior", "a"]);
   expect(lint(fixed).map((d) => d.code)).not.toContain("W_NO_ENTRANCE");
+
+  const occupied = paste(src, "window on w at 64.286% width 4800");
+  const only = suggestTopology(occupied).find((h) => h.code === "W_NO_ENTRANCE")!;
+  expect(only.roomId).toBe("a");
+  expect(only.candidates.map((c) => c.insertText)).toEqual(["door on w at 7.143% width 900"]);
+  checkPaste(occupied, only, only.candidates[0]!.insertText);
 });
 
 it("checks both jambs, even at a redundant vertex and after printing the station", () => {
@@ -291,7 +303,8 @@ it.each([
 ])("fits the whole bathroom door within the %i mm hall", (width, door) => {
   const src = bathPlan(width, door);
   const h = suggestTopology(src).find((h) => h.code === "W_BATH_VIA_BEDROOM")!;
-  const c = h.candidates[0]!;
+  // In the narrower hall the centred door adds a junction warning.
+  const c = h.candidates[width === 1200 ? 2 : 0]!;
   expect(c.rationale).toContain('to "hall"');
   const fixed = checkPaste(src, h, c.insertText, undefined, 3);
   const added = describe(fixed).doors.at(-1)!;
@@ -301,6 +314,16 @@ it.each([
   if (el.kind !== "door") throw new Error(fixed);
   expect(el.at.x).toBe(width / 2);
   expect(lint(fixed).map((d) => d.code)).not.toContain(h.code);
+  if (width === 1200) {
+    const junctions = (s: string) => lint(s).filter((d) => d.code === "W_OPENING_AT_JUNCTION").length;
+    const original = junctions(src);
+    expect(junctions(fixed)).toBe(original + 1);
+    for (const choice of h.candidates.slice(0, 2)) {
+      const clean = checkPaste(src, h, choice.insertText, undefined, 3);
+      expect(junctions(clean)).toBe(original);
+      expect(lint(clean).map((d) => d.code)).not.toContain(h.code);
+    }
+  }
 });
 
 it("joins adjacent spans of a polygon hall through a vertex but never across a recess", () => {
@@ -311,8 +334,8 @@ it("joins adjacent spans of a polygon hall through a vertex but never across a r
   ]) {
     const src = plan(ring);
     const h = suggestTopology(src).find((s) => s.code === "W_BATH_VIA_BEDROOM")!;
-    expect(h.candidates[0]!.insertText).toBe("door on ph at 15% width 900");
-    checkPaste(src, h, h.candidates[0]!.insertText, undefined, 3);
+    expect(h.candidates[2]!.insertText).toBe("door on ph at 15% width 900");
+    checkPaste(src, h, h.candidates[2]!.insertText, undefined, 3);
   }
   const gap = plan("(0,0) (1200,0) (1200,3000) (700,3000) (700,2400) (500,2400) (500,3000) (0,3000)");
   const h = suggestTopology(gap).find((s) => s.code === "W_BATH_VIA_BEDROOM")!;
@@ -468,10 +491,21 @@ it("tries both halls that give a bathroom a private route", () => {
    door on div at 50% width 900`,
   );
   const h = suggestTopology(src).find((h) => h.code === "W_BATH_VIA_BEDROOM")!;
-  const ways = h.candidates.filter((c) => c.insertText.startsWith("door on ph"));
-  expect(ways.map((c) => describe(checkPaste(src, h, c.insertText, undefined, 4)).doors.at(-1)!.between)).toEqual([
-    ["hall", "bath"],
+  expect(h.candidates.map((c) => c.insertText)).toEqual([
+    "door on ph at 45% width 900",
+    "door on ext at 61.111% width 900",
+    "door on ext at 77.778% width 900",
+  ]);
+  // Occupy one clean alternative. Both halls must still be considered,
+  // with the one that adds a junction warning after the clean choices.
+  const blocked = paste(src, "window on ext at 61.111% width 3500");
+  const again = suggestTopology(blocked).find((s) => s.code === h.code)!;
+  const ways = again.candidates.filter((c) => c.insertText.startsWith("door on ph"));
+  expect(
+    ways.map((c) => describe(checkPaste(blocked, again, c.insertText, undefined, 4)).doors.at(-1)!.between),
+  ).toEqual([
     ["other", "bath"],
+    ["hall", "bath"],
   ]);
 });
 

@@ -1296,8 +1296,8 @@ function suggestStorey(
           (to ? preferred : fallback).push({ ...candidate, rationale });
         }
       }
-      // Preferred (connect-to-circulation) candidates always outrank exterior fallbacks,
-      // regardless of run length — reconnecting to the hall is the real fix.
+      // Within each warning group, prefer a connection to circulation
+      // over exterior fallbacks, regardless of run length.
       const ordered = [...sortRaw(preferred), ...sortRaw(fallback)];
       if (ordered.length > 0) {
         add({
