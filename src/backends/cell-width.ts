@@ -77,7 +77,7 @@ export function cellChars(text: string, limit: number): CellChar[] {
     const cluster = text.slice(i, end);
     const cp = text.codePointAt(i)!;
     const flag = cp >= 0x1f1e6 && cp <= 0x1f1ff && cluster.length >= 4;
-    const emoji = takesEmoji(cp) && /[\ufe0f\u200d\u{1f3fb}-\u{1f3ff}]/u.test(cluster);
+    const emoji = takesEmoji(cp) && /\u200d|[\ufe0f\u{1f3fb}-\u{1f3ff}]/u.test(cluster);
     const spacing = /[\u0903\u093b\u093e-\u0940\u0949-\u094c\u094e\u094f]/.test(cluster.slice(1));
     const cells = isWideCell(cp) || flag || emoji || spacing ? 2 : 1;
     out.push({ text: cluster, cells });
