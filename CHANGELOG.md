@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for Node with esbuild and use `toPdf`, install `pdfkit` beside the bundle: it is no longer bundled in.
 - A room gets its net area where a curved wall ends a hair short of the point at which it touches
   a straight wall's face. The face was not cut there, so the outline stayed open and `net_area_m2` was left out.
+- A brief that allows no halls now rejects even an extra hall allowed by the total room count.
+  With `windows: {max: 0}`, removing the last window satisfies the window check. If the plan
+  cannot be read, the checker marks adjacency and reachability as unmeasured.
 
 ## [1.84.0] - 2026-12-30
 

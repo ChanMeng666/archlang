@@ -124,6 +124,28 @@ it("a zero window maximum stays satisfied after the last window is removed", asy
   ]);
 });
 
+it("a rejected plan leaves adjacency and reachability unmeasured and advisory", async () => {
+  const brief = { adjacency: { requiredEdges: { hall: ["bedroom"] }, source: "brief" }, reachable: true };
+  const paths = ["/adjacency", "/reachable"];
+  for (const source of ['plan "P" { room', 'plan "P" { room at (0,0) size 0x3000 }']) {
+    const { result, scope, feedback } = await validateEverywhere(source, brief);
+    expect(result.diagnostics.some((d) => d.severity === "error")).toBe(true);
+    expect(result).toMatchObject({ ok: false, satisfied: 0, total: 2, subscores: { adjacency: null } });
+    expect(result.assertions.map((a) => [a.pass, a.unread, a.contact])).toEqual([
+      [false, true, undefined],
+      [false, true, undefined],
+    ]);
+    expect(scope.unmeasured).toEqual(paths);
+    expect(scope.unmet).toEqual(paths.map((path) => ({ path, code: "E_INTENT_UNMEASURED", gate: false })));
+    expect(feedback).toEqual(paths.map(() => expect.stringMatching(/^Resolve the plan errors/)));
+  }
+  expect(validateIntent(HALL, brief)).toMatchObject({ ok: true, satisfied: 2, subscores: { adjacency: 1 } });
+  const closed = HALL.replace("  door between hall and bedroom at center width 800\n", "");
+  const miss = validateIntent(closed, brief);
+  expect(miss).toMatchObject({ ok: true, satisfied: 0, subscores: { adjacency: 0 } });
+  expect(miss.violations.map((v) => v.code)).toEqual(["E_INTENT_NOT_ADJACENT", "E_INTENT_UNREACHABLE"]);
+});
+
 describe("scope, apart from the score (AF31)", () => {
   it("an empty brief checks nothing: it still scores 1, but nothing holds and coverage is unknown", () => {
     const { result, scope } = scopeOf(BED, {});
