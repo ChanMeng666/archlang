@@ -19,7 +19,6 @@ import {
   hostedDatumDistance,
   judgeLanding,
   meetingWalls,
-  type nibFault,
   type OnRun,
   type RelationCtx,
   type Run,
@@ -61,7 +60,7 @@ export function jambText(
   width: number,
 ) {
   const g = gapAt(r, c, width);
-  if (g < 0 || g > MODEL_RANGE_MM || r.word.length > 80 || !Number.isFinite(g)) return;
+  if (!(g >= 0 && g <= MODEL_RANGE_MM)) return;
   const factor = r.unit === "cm" ? 10 : r.unit === "m" ? 1000 : 1;
   const value = r.unit && (g / factor) * factor === g ? plainDigits(g / factor) + r.unit : plainDigits(g);
   return `${value} from ${r.face ? "face " : ""}${r.word} to jamb`;
@@ -96,18 +95,20 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
     relation?: OpeningRelation,
   ) {
     if (!(width > 0)) return null; // The element owns the width diagnostic.
-    if (width > MODEL_RANGE_MM)
-      return error("The opening width exceeds the modelling range.", "E_OUT_OF_RANGE", ctx.widthSpan);
-    if (gap < 0) return error("The gap to the near jamb cannot be negative.", "E_OPENING_DATUM", gapSpan);
-    if (gap > MODEL_RANGE_MM)
-      return error("The gap to the near jamb exceeds the modelling range.", "E_OUT_OF_RANGE", gapSpan);
+    if (width > MODEL_RANGE_MM || gap > MODEL_RANGE_MM)
+      return error(
+        "Width or gap exceeds the model range.",
+        "E_OUT_OF_RANGE",
+        width > MODEL_RANGE_MM ? ctx.widthSpan : gapSpan,
+      );
+    if (gap < 0) return error("The gap cannot be negative.", "E_OPENING_DATUM", gapSpan);
     const grid = ctx.grid;
     const tick = (v: number) => (grid && isDecimal(grid) ? decimal(v) : v);
     const snap = (n: number) => tick(onDecimals(snapToGrid(n, grid)));
     const w = snap(width);
     if (grid && w !== width)
       return error(
-        `The grid changes width ${plainDigits(width)} to ${plainDigits(w)} mm. Use a width on the grid.`,
+        `The grid changes width ${plainDigits(width)} to ${plainDigits(w)} mm.`,
         "E_OPENING_DATUM",
         ctx.widthSpan,
       );
@@ -115,32 +116,41 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
     const walls = standingWalls(ctx.walls);
     const points = wallPoints(walls);
     chargeSteps(8 * points);
-    const all = meetingWalls({ ...ctx, walls });
-    const { segs, voided } = all;
-    const standing = segs.filter((s) => !voided.has(s.wallId));
-    const input = {
+    const local = { ...ctx, walls };
+    const { segs, voided } = meetingWalls(local);
+    const result = measureJambs({
       run,
       bodies,
       mark,
       direction,
       gap,
       width,
-      standing,
-      meetings: (host: WallSegment) => standingJunctionSpans(host, segs, voided),
-    };
-    const result = measureJambs({ ...input, from: face ? "face" : "mark" });
+      from: face ? "face" : "mark",
+      standing: segs.filter((s) => !voided.has(s.wallId)),
+      meetings: (host) => standingJunctionSpans(host, segs, voided),
+    });
     const point = (c: number): Point => (run.vertical ? { x: run.c, y: c } : { x: c, y: run.c });
     const axis = run.vertical ? "y" : "x";
     const flush = kind === "opening";
-    const origin = word === "end" || word === "start" ? `this ${word}` : "this room edge";
-    const from = (face ? "face " : "") + (word.length <= 80 ? word : "…");
+    const origin = "word" in pos.from ? word : "room edge";
+    const from = (face ? "face " : "") + word;
+    const markText = word.length <= 80 ? from : "…";
     const hook = "hook" in result ? result.hook : mark;
     const end = direction === 1 ? run.r1 : run.r0;
+    const roundTo = (n: number, round = Math.floor) => (grid ? tick(round(n / grid) * grid) : n);
     const reading = { hook, gap, direction, word, unit, ...written };
-    const raw = result.ok ? result.centre : hook + direction * (gap + width / 2);
+    const raw = hook + direction * (gap + width / 2);
     const centre = isDecimal(hook) && isDecimal(gap) && isDecimal(width) ? tick(raw) : raw;
-    const reject = (message: string, code = "E_OPENING_DATUM", where = gapSpan) => {
-      const d: Diagnostic = { severity: "error", code, message, span: where };
+    // Even when the far jamb falls outside the run, its last nib
+    // limits any smaller width we can offer from this near jamb.
+    const landing =
+      relation && (result.ok || result.reason === "span-outside-run")
+        ? judgeLanding(centre, width, bodies, run, !!relation.edge, flush, local)
+        : undefined;
+    const fault = landing?.fault;
+    const reject = (message: string, code = "E_OPENING_DATUM") => {
+      const offerMark = !result.ok && code === "E_OPENING_DATUM";
+      const d: Diagnostic = { severity: "error", code, message, span: offerMark ? span : gapSpan };
       if (!editable || !ctx.diagWithOpenings) ctx.diag(d);
       else
         ctx.diagWithOpenings(named(d), (others, inInstance) => {
@@ -157,48 +167,49 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
             )
               return;
             const text = jambText({ ...reading, face: useFace }, c, width);
-            if (!text || c - width / 2 < run.r0 - JUNCTION_EPS || c + width / 2 > run.r1 + JUNCTION_EPS) return;
-            const at = point(c);
-            const outs = keepOuts(host, segs, voided, kind === "door", others, panelOf({ ...ctx.leaf, width }));
-            const t = alongHost(host, at);
-            if (t === undefined || !clearAt(t, width / 2, outs)) return;
-            if (relation) {
-              if (!relation.edge && bodies.length !== 1) return;
-              const lo = c - width / 2,
-                hi = c + width / 2;
-              if (
+            const lo = c - width / 2,
+              hi = c + width / 2;
+            if (!text || lo < run.r0 - JUNCTION_EPS || hi > run.r1 + JUNCTION_EPS) return;
+            const t = alongHost(host, point(c));
+            if (
+              t === undefined ||
+              !clearAt(
+                t,
+                width / 2,
+                keepOuts(host, segs, voided, kind === "door", others, panelOf({ ...ctx.leaf, width })),
+              )
+            )
+              return;
+            if (
+              bodies.length > 1 &&
+              (!relation?.edge ||
                 bodies.some(
                   (s) =>
                     s !== host &&
                     Math.max(s.a[axis], s.b[axis]) > lo + JUNCTION_EPS &&
                     Math.min(s.a[axis], s.b[axis]) < hi - JUNCTION_EPS,
-                )
-              )
-                return;
-            }
+                ))
+            )
+              return;
             return `at ${text}`;
           };
           const move = (c: number) => {
-            const text = check(tick(c), width);
+            const text = check(c, width);
             if (text) hints.push(`Try \`${text}\`.`);
           };
-          if (!result.ok && (result.reason === "missing-face" || result.reason === "unsupported-meeting")) {
+          if (offerMark) {
             const text = check(centre, width, false);
-            if (text) hints.push(`If you measured from ${origin.replace("this ", "the ")} itself, write \`${text}\`.`);
+            if (text) hints.push(`From the ${origin} itself, use \`${text}\`.`);
           } else if (code === "E_ATTACH_POS_RANGE") {
-            move(end - (direction * width) / 2);
+            move(tick(end - (direction * width) / 2));
           } else if (grid && snap(centre) !== centre) {
-            move(Math.floor(centre / grid) * grid);
-            move(Math.ceil(centre / grid) * grid);
+            move(roundTo(centre));
+            move(roundTo(centre, Math.ceil));
           } else if (fault) {
             const { fit, junction: j } = fault;
             if (!tryChargeAdvice(1 + fit.js.length)) return;
-            const lo = j ? j.lo - fit.need : fit.R0;
-            const hi = j ? j.hi + fit.need : fit.R1;
-            const left = (j ? lo : fit.R1) - width / 2;
-            const right = (j ? hi : fit.R0) + width / 2;
-            move(grid ? Math.floor(left / grid) * grid : left);
-            move(grid ? Math.ceil(right / grid) * grid : right);
+            move(roundTo((j ? j.lo - fit.need : fit.R1) - width / 2));
+            move(roundTo((j ? j.hi + fit.need : fit.R0) + width / 2, Math.ceil));
             if (!hints.length) {
               const near = hook + direction * gap;
               let cap = direction * ((direction === 1 ? fit.R1 : fit.R0) - near);
@@ -206,7 +217,7 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
                 const distance = direction * ((direction === 1 ? x.lo : x.hi) - near);
                 if (distance > 0) cap = Math.min(cap, distance - (flush ? 0 : fit.need));
               }
-              if (grid) cap = tick(Math.floor(cap / grid) * grid);
+              cap = roundTo(cap);
               const text = cap > 0 && cap < width && check(tick(near + (direction * cap) / 2), cap);
               if (text) hints.push(`At \`${text}\` the widest fit is \`width ${plainDigits(cap)}\`.`);
             }
@@ -215,18 +226,8 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
         });
       return null;
     };
-    let fault: ReturnType<typeof nibFault> = null;
     if (!result.ok) {
       switch (result.reason) {
-        case "missing-face":
-        case "unsupported-meeting":
-          return reject(
-            result.reason === "missing-face"
-              ? `There is no perpendicular wall at ${origin}.`
-              : `The wall at ${origin} does not give a square face.`,
-            "E_OPENING_DATUM",
-            span,
-          );
         case "ambiguous-face": {
           const { min, max } = result;
           const relatedSpans = [min, max].flatMap(({ at, wall }) => {
@@ -241,61 +242,51 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
             code: "E_OPENING_DATUM",
             span,
             relatedSpans,
-            message: `The wall faces are ${plainDigits(min.at - run.r0)} and ${plainDigits(max.at - run.r0)} mm from the start. Measure from the run start if you know the distance from that line.`,
+            message: `The wall faces are ${plainDigits(min.at - run.r0)} and ${plainDigits(max.at - run.r0)} mm from the start. Measure from the start if known.`,
           });
           return null;
         }
         case "span-outside-run": {
-          if (relation) {
-            // A far jamb beyond the run can still have a sound near jamb.
-            // Check a smaller width from that same near jamb, including the last nib.
-            fault = judgeLanding(centre, width, bodies, run, !!relation.edge, flush, { ...ctx, walls }).fault ?? null;
-            return reject(
-              `Width ${plainDigits(width)} does not fit here. The full opening must fit on its run.`,
-              "E_OPENING_NIB",
-            );
-          }
+          if (relation) return reject(`Width ${plainDigits(width)} does not fit.`, "E_OPENING_NIB");
           const largest = direction * (end - hook) - width;
           return reject(
             largest < 0
-              ? "The full opening cannot fit on this wall."
-              : `With width ${plainDigits(width)}, the largest gap from ${from} is ${plainDigits(largest)}.`,
+              ? "The opening does not fit."
+              : `With width ${plainDigits(width)}, the largest gap from ${markText} is ${plainDigits(largest)}.`,
             "E_ATTACH_POS_RANGE",
           );
         }
         case "missing-body":
         case "multiple-bodies":
           return error(
-            "The opening must fit on one wall body.",
+            "The opening must fit on one wall.",
             result.reason === "missing-body" ? "E_OPENING_NO_SHARED_WALL" : "E_OPENING_HOST_AMBIGUOUS",
           );
         default:
-          return error(`There is no single perpendicular wall face at ${origin}.`);
+          return reject(
+            result.reason === "unsupported-meeting"
+              ? `The wall at this ${origin} gives no square face.`
+              : `There is no perpendicular wall at this ${origin}.`,
+          );
       }
     }
-    if (relation) {
-      const j = judgeLanding(centre, width, bodies, run, !!relation.edge, flush, { ...ctx, walls });
-      if (!j.host) return error("The shared run needs a single wall.", "E_OPENING_HOST_AMBIGUOUS");
-      if (j.why === "open") return error("This boundary is already open.", "E_WALL_BETWEEN_OPEN");
-      if (j.why === "partition")
-        return error("An opening on a room edge needs an exterior wall.", "E_OPENING_NO_SHARED_WALL");
-      fault = j.fault ?? null;
+    if (landing) {
+      if (!landing.host) return error("The opening must fit on one wall.", "E_OPENING_HOST_AMBIGUOUS");
+      if (landing.why === "open") return error("This boundary is already open.", "E_WALL_BETWEEN_OPEN");
+      if (landing.why === "partition") return error("This edge needs an exterior wall.", "E_OPENING_NO_SHARED_WALL");
     }
+    const distance = () => `The gap from ${markText} is ${plainDigits(gap)} mm`;
     if (grid && snap(centre) !== centre)
-      return reject(
-        `The requested gap of ${plainDigits(gap)} mm from ${from} would snap to ${plainDigits(gapAt(reading, snap(centre), width))} mm.`,
-      );
+      return reject(`${distance()} and would snap to ${plainDigits(gapAt(reading, snap(centre), width))} mm.`);
     if (fault) {
-      const far =
-        fault.junction && direction * ((direction === 1 ? fault.junction.lo : fault.junction.hi) - centre) > 0;
+      const far = fault.junction && direction * (fault.junction.lo - centre) > 0;
       const why =
         fault.nib === undefined
           ? "A wall stands inside the opening."
           : `That leaves ${plainDigits(fault.nib)} mm at the ${far ? "far" : "near"} jamb. Keep at least ${plainDigits(fault.fit.need)} mm.`;
-      return reject(`The gap from ${from} is ${plainDigits(gap)} mm. ${why}`, "E_OPENING_NIB");
+      return reject(`${distance()}. ${why}`, "E_OPENING_NIB");
     }
-    if (relation && !standsAlone(pos.value))
-      relation._atValue = `${plainDigits(gap)} from ${face ? "face " : ""}${word} to jamb`;
+    if (relation && !standsAlone(pos.value)) relation._atValue = `${plainDigits(gap)} from ${from} to jamb`;
     const { host, faceWallIds, supportWallId } = result;
     return {
       at: point(centre),
@@ -306,19 +297,12 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
   return {
     diag: (d: Diagnostic) => emit(named(d)),
     reference: (d: Diagnostic) =>
-      named(
-        word.length <= 80
-          ? d
-          : { severity: d.severity, code: d.code, span: d.span, message: "Cannot read this room edge." },
-      ),
+      named(word.length <= 80 ? d : { severity: "error", code: d.code, span: d.span, message: "Unknown room edge." }),
     wall(attach: OpeningAttach, segs: readonly WallSegment[], total: number, raw: number) {
       const s = segs[0];
-      if (segs.length !== 1 || !s)
-        return error(
-          "This wall has more than one segment. Name a straight room edge or the two rooms it divides, or measure to the centre.",
-        );
-      const vertical = s.a.x === s.b.x;
-      if (s.arc || (!vertical && s.a.y !== s.b.y)) return error("Measure to the centre on a curved or sloping wall.");
+      const vertical = s && s.a.x === s.b.x;
+      if (segs.length !== 1 || !s || s.arc || (!vertical && s.a.y !== s.b.y))
+        return error("Use one horizontal or vertical segment, a straight room edge, a room pair or the centre.");
       const axis = vertical ? "y" : "x";
       const a = s.a[axis],
         b = s.b[axis];
@@ -326,8 +310,7 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
       const origin = hostedDatumDistance(attach, segs, total, 0, ctx, what);
       if (origin === null) return null;
       const forward = a < b;
-      const backwards = "word" in pos.from && word === "end";
-      return place(run, segs, a + (forward ? origin : -origin), forward !== backwards ? 1 : -1, raw);
+      return place(run, segs, a + (forward ? origin : -origin), forward !== (word === "end") ? 1 : -1, raw);
     },
     run(run: Run, bodies: readonly WallSegment[], placed: OnRun, relation: OpeningRelation) {
       const end = placed.anchor.end;
