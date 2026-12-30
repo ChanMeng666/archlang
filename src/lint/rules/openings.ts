@@ -1313,7 +1313,9 @@ function straddlesRooms(
     const side = i === 0 ? "minus" : "plus";
     const rooms = faces[i].cover.filter((x) => {
       const box = ctx.roomRects.get(x.id);
-      const body = box ? bodies.reduce((a, b) => a + faceLengthInRoom(o.seg, o.el.at, b.lo, b.hi, side, box), 0) : 0;
+      const body = box
+        ? bodies.reduce((a, b) => a + faceLengthInRoom(o.seg, o.el.at, b.lo, b.hi, side, box, ctx.rules.tolMm), 0)
+        : 0;
       return x.mm - body >= need - EPS;
     });
     return rooms.length >= 2;
@@ -1361,7 +1363,7 @@ export const connectorAmbiguous: LintRule = {
       const e = edges.get(c.id);
       if (!e) return;
       if (!e.ambiguous && !e.straddles) return;
-      const faces = connectorFaces(c, ctx.roomRects);
+      const faces = connectorFaces(c, ctx.roomRects, undefined, ctx.rules.tolMm);
       if (!faces || !c.host) return;
       const o = all.find((x) => x.el === c);
       const js = o ? jsOf(o) : [];
