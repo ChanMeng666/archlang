@@ -134,7 +134,7 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "wall",
-    note: "the vertical `height` clause, last before the body and after `material`",
+    note: "the vertical `height` clause, before the body and after `material`",
     src: plan(`  wall id=w1 exterior thickness 200 material brick height 2400 { (0,0) (4000,0) close }`),
   },
   {
@@ -2104,5 +2104,17 @@ describe("reference examples and their boundaries", () => {
     const rule = specText().split("\n4. ")[1]!.split("\n5. ")[0]!;
     expect(rule).toContain("max(t,1)");
     expect(rule).toContain("no walls");
+  });
+
+  it("allows status after wall height and either order of sill and head", () => {
+    const wall = "wall id=w exterior thickness 200 height 2700 status new { (0,0) (4000,0) }";
+    for (const clauses of ["head 2000 sill 800", "sill 800 head 2000"]) {
+      const src = plan(`${wall} window on w at center width 1200 ${clauses}`);
+      expect(errorsOf(src)).toEqual([]);
+      expect(describePlan(src).heights?.walls).toMatchObject([{ height: 2700 }]);
+      expect(describePlan(src).windows).toMatchObject([{ head: 2000, sill: 800 }]);
+    }
+    expect(reference.includes("`height 2700 status new`")).toBe(true);
+    expect(reference.includes("`head 2000 sill 800`")).toBe(true);
   });
 });

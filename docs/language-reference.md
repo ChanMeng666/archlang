@@ -5458,7 +5458,8 @@ The chain is **wall → level → plan → 3000**, innermost wins.
 - `level <n> ["Name"] height <expr> { … }` — in the level's **header**, after the optional
   name. A standalone `height` inside the braces raises `E_PARSE`. Move it to the `level` line,
   as in `level 1 height 2700 { … }`.
-- `wall … thickness <mm> [material …] height <expr> { … }` — last before the wall's body.
+- `wall … thickness <mm> [material …] height <expr> { … }` — before the wall body. Other clauses
+  can follow it, as in `height 2700 status new`.
 
 All three take a full **expression**, exactly as `thickness` does, so `let h = 3200` once and
 `height h` everywhere. None of them is grid-snapped: `grid` snaps plan coordinates so rooms
@@ -5466,10 +5467,11 @@ line up with each other, and a height shares no axis with them.
 
 ### `sill` and `head` on an opening
 
-Both trail every clause the statement already had, and `sill` precedes `head`:
+After placement, these clauses can appear among the other opening clauses. On a window,
+`head 2000 sill 800` and `sill 800 head 2000` mean the same thing.
 
 - `window … [sill <expr>] [head <expr>]`
-- `door … [head <expr>]` — after `open`, if there is one.
+- `door … [head <expr>]`
 - `opening … [head <expr>]`
 
 Only a window takes a `sill`. A cased opening starts at the floor, and so does a door, unless it
