@@ -840,6 +840,52 @@ ${levels.map((l, i) => `  level ${i} { ${l} }`).join("\n")}
     ]);
   });
 
+  const sharedTub = "furniture bathtub id=t at (2000,1500) size 700x1700 rotate 270";
+  const lower = `place c() as u at (0,0)
+    wall id=p partition thickness 100 { (1900,1500) (2800,1500) }
+    wall id=r partition thickness 100 { (2750,1500) (2750,3400) }`;
+  const upper = `place c() as v at (0,0)
+    wall id=p partition thickness 100 { (1900,1500) (2800,1500) }
+    wall id=r partition thickness 100 { (2750,1000) (2750,2360) }
+    wall id=l partition thickness 100 { (1950,2390) (1950,3400) }`;
+
+  it("names the different turns at a shared proposed position, including a turn already written", () => {
+    const src = storeys(sharedTub, lower, upper);
+    const r = repair(src);
+    expect(r.source).toBe(src.replace("rotate 270", "rotate 90"));
+    expect(r.changes.map((c) => [c.level, c.kind, c.toRotate])).toEqual([
+      [0, "rotated", 90],
+      [1, "rotated", 90],
+    ]);
+    expect(r.unresolved.map((u) => [u.level, u.id])).toEqual([
+      [0, "u.t"],
+      [1, "v.t"],
+    ]);
+    for (const u of r.unresolved) {
+      expect(u.reason).toContain("agree on `at (2000, 1550)` but need different turns there");
+      expect(u.reason).toContain("(level 0: `rotate 90`, level 1: `rotate 270`)");
+      expect(u.reason).not.toContain("need different edits");
+    }
+    // Each storey on its own can write exactly the placement the note describes.
+    expect(written(repair(storeys(sharedTub, lower)).source)).toEqual([
+      "furniture bathtub id=t at (2000,1550) size 700x1700 rotate 90",
+    ]);
+    expect(written(repair(storeys(sharedTub, upper)).source)).toEqual([
+      "furniture bathtub id=t at (2000,1550) size 700x1700 rotate 270",
+    ]);
+  });
+
+  it("shows a differing turn even when the first storeys would all keep the same angle", () => {
+    const tub = sharedTub.replace("rotate 270", "rotate 90");
+    const src = storeys(tub, lower, lower, lower, lower, upper);
+    const r = repair(src);
+    expect(r.source).toBe(src);
+    expect(r.unresolved.map((u) => u.level)).toEqual([0, 1, 2, 3, 4]);
+    expect(r.unresolved[0]!.reason).toContain("agree on `at (2000, 1550)` but need different turns there");
+    expect(r.unresolved[0]!.reason).toContain("level 0: `rotate 90`");
+    expect(r.unresolved[0]!.reason).toContain("level 4: `rotate 270`, and 1 more");
+  });
+
   it("says only the position was left when the storeys then agree on a turn", () => {
     const tub = "furniture bathtub id=t at (4150,1500) size 700x1700 rotate 270";
     const r = repair(
