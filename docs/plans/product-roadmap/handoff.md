@@ -21,7 +21,7 @@
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
-| 核心 | 外部用户在先：[RM9.702](cards.md#rm9-702)、[RM9.859](cards.md#rm9-859)、[RM9.852](cards.md#rm9-852)、[RM9.854](cards.md#rm9-854)、[RM9.799](cards.md#rm9-799)、800、[RM9.856](cards.md#rm9-856)、[RM9.703](cards.md#rm9-703)；再 [RM9.704](cards.md#rm9-704) 至 707、712 至 715、773、786、789、793、807、813、820、822；然后 [RM9.827](cards.md#rm9-827) 至 865 中的 `todo`；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/` |
+| 核心 | 外部用户在先：[RM9.702](cards.md#rm9-702)、[RM9.852](cards.md#rm9-852)、[RM9.854](cards.md#rm9-854)、[RM9.799](cards.md#rm9-799)、800、[RM9.856](cards.md#rm9-856)、[RM9.703](cards.md#rm9-703)；再 [RM9.704](cards.md#rm9-704) 至 707、712 至 715、773、793、807、813、820、822；然后 [RM9.827](cards.md#rm9-827) 至 866 中的 `todo`；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/` |
 | 3D | [RM9.844](cards.md#rm9-844)、[RM9.850](cards.md#rm9-850)；[RM9.666](cards.md#rm9-666) 余下；[RM4.1](cards.md#rm4-1) 最后（连 [RM9.838](cards.md#rm9-838)） | `packages/archlang-3d/`、`src/geometry/` |
 | 演练场、MCP 与导出 | [RM9.845](cards.md#rm9-845)（先取，给语法腾空间）、[RM9.847](cards.md#rm9-847)；[RM9.180](cards.md#rm9-180) 余下；[RM4.2](cards.md#rm4-2) 余下 | `playground/`、`packages/mcp-worker/` |
 | 测试 | [RM9.698](cards.md#rm9-698)；[RM9.841](cards.md#rm9-841)、[RM9.857](cards.md#rm9-857)；[RM9.599](cards.md#rm9-599)（与 2.0 一起，[RM-D453](rulings.md#rm-d453)）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
