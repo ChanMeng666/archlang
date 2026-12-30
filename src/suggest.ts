@@ -657,7 +657,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView, out: SearchResult, le
           if (!to && view.ontoRoof?.(c)) continue;
         } else {
           const { touching, reached } = roomsAtOpening(c, roomRects, tol);
-          let id = touching[0] ?? reached[0];
+          let id: string | undefined = touching[0] ?? reached[0];
           if (id === undefined && run.arc) {
             chargeSteps(corners + wallSegs.length);
             id = arcWindowRoom(c, roomRects, tol, wallSegs, chargeSteps) ?? undefined;
