@@ -61,7 +61,7 @@ these instructions to a new visitor.
 3. Append `!` after the closing brace. Check `E_PARSE` and the live message
    “1 error. Showing the previous plan.” Undo once. Require the error to clear
    and the revised drawing labels to return.
-4. Choose **Share → Copy full link**. Open that fragment in another tab and
+4. Choose **Share & export → Copy full link**. Open that fragment in another tab and
    check the changed dimensions. In the original tab undo the size edit.
    Check the original labels and area. Compare the first ten drawing text nodes
    at recovery, reopening and restoration. File identity is a separate check.

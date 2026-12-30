@@ -8,9 +8,10 @@
  * `analyze.ts` re-exports everything here, so existing importers are untouched.
  */
 
+import { pointAt, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import type { RDoor } from "../ir.js";
-import { add, distPointToWallSegment, mul, onWallReach, sub, wallFaceProbes, type WallSegment } from "../geometry.js";
+import { distPointToWallSegment, mul, onWallReach, sub, wallFaceProbes, type WallSegment } from "../geometry.js";
 import { polygonEdges, VERTEX_EPS } from "../geometry/polygon.js";
 import { arcContainsRay, arcLength, arcParamAt, arcPointAt } from "../geometry/arc.js";
 import { lineCircleParams, lineLineParams } from "../geometry/intersect.js";
@@ -139,7 +140,7 @@ export function pathLengthInRoom(path: readonly Point[], box: RoomBox, pay?: (re
       const t1 = cuts[i + 1]!;
       if (t1 <= t0) continue;
       const tm = (t0 + t1) / 2;
-      if (pointInRoomBox({ x: p.x + dx * tm, y: p.y + dy * tm }, box)) total += (t1 - t0) * Math.sqrt(len2);
+      if (pointInRoomBox(pointAt(p.x + dx * tm, p.y + dy * tm), box)) total += (t1 - t0) * Math.sqrt(len2);
     }
   }
   return total;
@@ -156,7 +157,7 @@ export function alongHost(host: NonNullable<AccessConnector["host"]>, at: Point,
   const ux = host.b.x - host.a.x;
   const uy = host.b.y - host.a.y;
   const l = Math.hypot(ux, uy) || 1;
-  return { x: at.x + (ux / l) * along, y: at.y + (uy / l) * along };
+  return pointAt(at.x + (ux / l) * along, at.y + (uy / l) * along);
 }
 
 /**
@@ -303,7 +304,7 @@ export function outwardProbe(
   const onMinus = onFloor(minus);
   const inPlus = c._foot ? landingOnPlus(c.at, c.host, c._foot) : onPlus;
   if (c._foot ? (inPlus ? onMinus : onPlus) : onPlus === onMinus) return null;
-  return inPlus ? { p: minus, n: { x: -n.x, y: -n.y } } : { p: plus, n };
+  return inPlus ? { p: minus, n: pointAt(-n.x, -n.y) } : { p: plus, n };
 }
 
 /** The room a stair's first flight is climbed from: the room at its foot edge, read where
@@ -365,13 +366,14 @@ export function connectorConnection(
   roomRects: Map<string, RoomBox>,
   tol: number,
   policy: AmbiguityPolicy = "probe",
+  pay?: (reads: number) => void,
 ): { between: string[]; ambiguous: boolean; straddles?: string[] } {
   if (c.openRun) return { between: [...c.openRun.between], ambiguous: false };
   if (c._foot) return landingConnection(c, c._foot, roomRects, roomsAtPoint(c.at, roomRects, openingReach(c, tol)));
   // Count contacts at the original tolerance. A third edge within half a thick wall
   // must not send an otherwise decided pair through the ambiguity policy.
   const touching = roomsAtPoint(c.at, roomRects, tol);
-  const faces = connectorFaces(c, roomRects);
+  const faces = connectorFaces(c, roomRects, pay);
   // A connector that is not ON its host — a free `door at` far from every wall is still
   // given the nearest segment — has no faces of its own: it keeps the edge-touch answer and
   // straddles nothing. (The 3+-room policy probes it as it always has.)
@@ -431,7 +433,7 @@ export function firstFloor(
   end: number,
   skip?: RoomBox,
 ): FloorHit {
-  const p = add(at, mul(n, start));
+  const p = translated(at, n, start);
   let hit: FloorHit = { distance: Infinity };
   for (const box of rooms.values()) {
     if (box === skip) continue;
@@ -454,11 +456,11 @@ export function firstFloor(
         } else {
           const arc = e.arc;
           for (const s of lineCircleParams(at, n, arc.center, arc.r))
-            if (arcContainsRay(arc, add(at, mul(n, s)))) take(s);
+            if (arcContainsRay(arc, translated(at, n, s))) take(s);
         }
       }
     }
-    if (d < hit.distance - VERTEX_EPS) hit = { distance: d, box, point: add(at, mul(n, d)) };
+    if (d < hit.distance - VERTEX_EPS) hit = { distance: d, box, point: translated(at, n, d) };
     else if (d < Infinity) hit = { distance: Math.min(d, hit.distance) };
   }
   return hit;

@@ -9,6 +9,7 @@
  * through {@link fmt}; all interpolated text is escaped via {@link xml}.
  */
 
+import { pointAt } from "../algebra/coordinates.js";
 import type { NorthDir, Point } from "../ast.js";
 import type { CompileOptions } from "../types.js";
 import type { LineType, Paint, PathLoop, RenderSizes, Scene, SceneNode } from "../scene.js";
@@ -186,9 +187,9 @@ function serialize(node: SceneNode, sizes: RenderSizes): string {
       // user space of the element that references it, so the region is carried INTO the
       // frame whose origin is `origin` and whose unit is `zoom`, and a transform carries it
       // back — the same ink on the page, the tile anchored and scaled for this region alone.
-      const o = prim.origin ?? { x: 0, y: 0 };
+      const o = prim.origin ?? pointAt(0, 0);
       const z = prim.zoom ?? 1;
-      const local = prim.region.map((loop) => loop.map((p) => ({ x: (p.x - o.x) / z, y: (p.y - o.y) / z })));
+      const local = prim.region.map((loop) => loop.map((p) => pointAt((p.x - o.x) / z, (p.y - o.y) / z)));
       return `<path d="${regionPath(local)}" transform="translate(${fmt(o.x)} ${fmt(o.y)}) scale(${fmt(z)})"${pathPaint(paint, width, dash)}/>`;
     }
     case "arc":
@@ -245,20 +246,20 @@ export function knockoutBox(
   const hw = w / 2 + m;
   const hh = prim.size / 2 + m;
   if (prim.rotate === undefined || prim.rotate === 0) {
-    const c = { x: line.at.x + shift, y: line.at.y };
+    const c = pointAt(line.at.x + shift, line.at.y);
     return [
-      { x: c.x - hw, y: c.y - hh },
-      { x: c.x + hw, y: c.y - hh },
-      { x: c.x + hw, y: c.y + hh },
-      { x: c.x - hw, y: c.y + hh },
+      pointAt(c.x - hw, c.y - hh),
+      pointAt(c.x + hw, c.y - hh),
+      pointAt(c.x + hw, c.y + hh),
+      pointAt(c.x - hw, c.y + hh),
     ];
   }
   const th = (prim.rotate * Math.PI) / 180;
-  const u = { x: Math.cos(th), y: Math.sin(th) };
-  const v = { x: -u.y, y: u.x };
+  const u = pointAt(Math.cos(th), Math.sin(th));
+  const v = pointAt(-u.y, u.x);
   const across = line.at.y - prim.at.y;
-  const c = { x: prim.at.x + u.x * shift + v.x * across, y: prim.at.y + u.y * shift + v.y * across };
-  const at = (a: number, b: number): Point => ({ x: c.x + u.x * a + v.x * b, y: c.y + u.y * a + v.y * b });
+  const c = pointAt(prim.at.x + u.x * shift + v.x * across, prim.at.y + u.y * shift + v.y * across);
+  const at = (a: number, b: number): Point => pointAt(c.x + u.x * a + v.x * b, c.y + u.y * a + v.y * b);
   return [at(-hw, -hh), at(hw, -hh), at(hw, hh), at(-hw, hh)];
 }
 

@@ -266,6 +266,7 @@ function sketch(svg, ink) {
  * @param {{
  *   compile: (source: string, opts?: object) => { svg: string, diagnostics: Array<{ severity: string, code?: string, message: string, hints?: string[], span?: { start: number, end: number } }>, pages?: unknown[] },
  *   lint: (source: string) => Array<{ severity: string, code: string, message: string, hints?: string[], span?: { start: number, end: number } }>,
+ *   lintAfterCompile: (source: string) => Array<{ severity: string, code: string, message: string }>,
  *   resolvePlan: (source: string) => { diagnostics: Array<{ severity: string }> },
  *   diagnosticToJson: (source: string, d: object, opts?: object) => object,
  *   diagnosticRule?: unknown,
@@ -280,7 +281,16 @@ function sketch(svg, ink) {
  * @param {typeof DEMOS} [table] the script (the tests plant broken ones)
  */
 export async function demosPage(repo, core, run, table = DEMOS) {
-  const { compile, lint, resolvePlan, diagnosticToJson, codeActions, extractArchBlocks, buildManifest } = core;
+  const {
+    compile,
+    lint,
+    lintAfterCompile,
+    resolvePlan,
+    diagnosticToJson,
+    codeActions,
+    extractArchBlocks,
+    buildManifest,
+  } = core;
   const failures = [];
   const fail = (why) => failures.push(why);
   const read = (p) => readFileSync(join(repo, p), "utf8").replace(/\r\n/g, "\n");
@@ -347,7 +357,7 @@ export async function demosPage(repo, core, run, table = DEMOS) {
         if (t.tool === "compile") {
           const out = drawn(args.source, `${key}: the ${t.plan} plan`);
           const diagnostics = out.diagnostics.map((x) => diagnosticToJson(args.source, x));
-          const checked = args.strict ? lint(args.source) : [];
+          const checked = args.strict ? lintAfterCompile(args.source) : [];
           if (out.pages) fail(`${key}: the ${t.plan} plan has several storeys; the chat shows one drawing`);
           if (checked.length > 0 || (args.strict && diagnostics.length > 0))
             fail(`${key}: strict compile of the ${t.plan} plan reports ${checked.map((x) => x.code).join(", ")}`);
@@ -388,7 +398,7 @@ export async function demosPage(repo, core, run, table = DEMOS) {
       if (at < 0 || source.indexOf(from, at + 1) >= 0) fail(`${key}: \`${from}\` is not once in ${d.plan}`);
       const typed = source.slice(0, at) + to + source.slice(at + from.length);
       // What the extension publishes (lspDiagnostics): the compile's, then lint's.
-      const problems = [...compile(typed, { noCache: true }).diagnostics, ...lint(typed)];
+      const problems = [...compile(typed, { noCache: true }).diagnostics, ...lintAfterCompile(typed)];
       const problem = problems[0];
       if (problems.length !== 1 || problem.code !== d.code)
         fail(
@@ -404,7 +414,7 @@ export async function demosPage(repo, core, run, table = DEMOS) {
       if (!action) fail(`${key}: ${d.code} offers no quick fix`);
       const fixed = action ? applyEdits(typed, action.edits) : typed;
       if (fixed !== source) fail(`${key}: the quick fix does not give back ${d.plan} as written`);
-      const left = [...compile(fixed, { noCache: true }).diagnostics, ...lint(fixed)];
+      const left = [...compile(fixed, { noCache: true }).diagnostics, ...lintAfterCompile(fixed)];
       if (left.length > 0) fail(`${key}: after the quick fix, ${left.map((p) => p.code).join(", ")} remain`);
       const where = span ? lineCol(typed, span.start) : { line: 1, col: 1 };
       const end = span ? lineCol(typed, span.end) : where;

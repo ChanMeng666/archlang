@@ -28,6 +28,7 @@ import {
   impact,
   intentFromJson,
   lint,
+  lintAfterCompile,
   parse,
   REL_DIRS,
   repair,
@@ -216,7 +217,7 @@ const PAGE_PICTURES = pagePictures(
   {
     compile,
     describe,
-    lint,
+    lintAfterCompile,
     impact,
     applyLetOverride,
     validateIntent,

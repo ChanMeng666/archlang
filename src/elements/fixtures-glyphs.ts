@@ -20,6 +20,8 @@
  * helpers, `glyphs-*.ts` the art by domain and `fixtures-catalog.ts` the semantics.
  */
 
+import type { DrawingFacts } from "../fixture-dimensions.js";
+import { FIXTURE_DRAWING } from "../grammar/fixture-drawing.js";
 import type { SceneNode } from "../scene.js";
 import type { RenderSizes } from "../scene.js";
 import type { Theme } from "../theme.js";
@@ -327,13 +329,16 @@ const DRAW_BY_FAMILY = {
 
 export type CanonicalFamily = keyof typeof DRAW_BY_FAMILY;
 
-// Build the three lookups in legend order without temporary key/value pairs for every word.
+// Build the lookups in legend order without temporary key/value pairs for every word.
 const families: [CanonicalFamily, ...string[]][] = [];
 const familyOf = new Map<string, CanonicalFamily>();
+const drawingByFamily: Record<string, DrawingFacts> = {};
 const familyMaterials: Record<string, FamilyMaterials> = Object.create(null);
 for (const family of Object.keys(DRAW_BY_FAMILY) as CanonicalFamily[]) {
   const [, materials, ...aliases] = DRAW_BY_FAMILY[family];
   const words: [CanonicalFamily, ...string[]] = [family, ...aliases];
+  // The generator and grammar drift test pin one row per family in this order.
+  drawingByFamily[family] = FIXTURE_DRAWING[families.length]!;
   families.push(words);
   familyMaterials[family] = materials;
   for (const word of words) familyOf.set(word, family);
@@ -374,6 +379,13 @@ export const FIXTURE_CATEGORIES: readonly string[] = FIXTURE_FAMILIES.flat();
  * say which of the three is the canonical one.
  */
 export const FAMILY_OF: ReadonlyMap<string, CanonicalFamily> = familyOf;
+
+/** Match the catalogue's lookup for unknown names, including inherited object keys. */
+export const drawingSpec = (category: string): DrawingFacts | null =>
+  drawingByFamily[FAMILY_OF.get(category) ?? category] ?? null;
+export const defaultFootprint = (category: string) => drawingSpec(category)?.footprint ?? null;
+export const orientationMatters = (category: string): boolean => drawingSpec(category)?.oriented === true;
+export const isUnderlay = (category: string): boolean => drawingSpec(category)?.underlay === true;
 
 /**
  * Every canonical family's material (visual-assets V-D2): a property of the FAMILY, never read
