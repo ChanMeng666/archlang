@@ -23,6 +23,7 @@
 
 import type { FurnitureAnchor, Point } from "./ast.js";
 import type { WallLike, WallSegment } from "./geometry.js";
+import { wallReach } from "./analyze/rooms.js";
 import { segmentsOfWall } from "./geometry.js";
 import { VERTEX_EPS } from "./geometry/polygon.js";
 import { type BBox, mergedLength, overlap1d } from "./geometry/rect.js";
@@ -219,7 +220,7 @@ function backingScan(
     if (s.arc) continue;
     const isH = Math.abs(s.a.y - s.b.y) < VERTEX_EPS;
     const isV = Math.abs(s.a.x - s.b.x) < VERTEX_EPS;
-    const reach = s.thickness / 2 > tol ? s.thickness / 2 + VERTEX_EPS : tol;
+    const reach = wallReach(s.thickness, tol);
     let slo: number;
     let shi: number;
     if (e.axis === "h") {

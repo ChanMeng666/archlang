@@ -1070,12 +1070,10 @@ export async function cmdMd(args: Args, io: CliIo): Promise<number> {
   if (args.expectedHash !== undefined || Object.hasOwn(args, "expectedHash"))
     return usageErrorFor(io, "md", "--expected-hash guards the file --in-place rewrites; add --in-place");
 
-  let md: string;
-  try {
-    md = readInput(io, input);
-  } catch {
-    return ioError(io, `cannot read ${input}`, args.json);
-  }
+  // Even stdout mode can write images. Check the whole document before rendering any block.
+  const read = readGuarded(io, args, "md", input);
+  if ("code" in read) return read.code;
+  const md = read.source;
 
   // Output target: default `<name>.out.md` (`-o -` streams it, and cannot be combined
   // with `--json` — rejected above).

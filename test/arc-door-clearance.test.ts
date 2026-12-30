@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { wallIntrusionDepth } from "../src/geometry/wall-intrusion.js";
 import { arcFromChord } from "../src/geometry/arc.js";
 import { doorLandingRect, openingBlock } from "../src/geometry/door-rects.js";
-import { compile, describe, lintWithCoverage, resolvePlan } from "../src/index.js";
+import { compile, describe, finish, lintWithCoverage, repair, resolvePlan } from "../src/index.js";
 
 const bow = "(1800,-2400) arc (-1800,-2400) radius 3000 cw major";
 const reverse = "(-1800,-2400) arc (1800,-2400) radius 3000 ccw major";
@@ -68,7 +68,108 @@ it("turns the landing and the clear stretch with an axial tangent, independent o
   expect(openingBlock(wide, 300, [{ ...box, h: 301 }])).toMatchObject({ stretch: 1199, blocked: true });
 });
 
-const exitWall = `wall id=w exterior thickness 200 { (1800,-2400) arc (-2400,-1800) radius 3000 ccw }
+const frontArc = "wall id=w exterior thickness 200 { (1800,-2400) arc (-2400,-1800) radius 3000 ccw }";
+
+function pairedDoors(x: number, front: "inward" | "outward", side: "a" | "b") {
+  return `${frontArc}
+    door id=front at (0,-3000) width 900 wall w hinge near start swing ${front}
+    wall id=p partition thickness 100 { (${x},-2900) (${x},0) }
+    door id=side at (${x},-2250) width 900 wall p hinge near start swing into ${side}
+    room id=a at (-2500,-3000) size ${2500 + x}x3000 label "Hall"
+    room id=b at (${x},-3000) size 2000x3000 label "Study"`;
+}
+
+it("measures the side leaf across a curved entrance and clears it on the far jamb", () => {
+  // The leaf at y=-2700 is 200 past the inside face. From x=500 to -400 it leaves -450..-400.
+  const body = pairedDoors(500, "outward", "a");
+  const result = read(body);
+  const hit = result.diagnostics.find((d) => d.code === "W_LEAF_ACROSS_DOORWAY");
+  expect(hit?.message).toContain("parks 200 mm in front");
+  expect(hit?.message).toContain("leaves 50 mm of its 900 mm doorway clear");
+  expect(result.coverage!.families.find((f) => f.family === "doors")?.status).toBe("ran");
+  const moved = body.replace("hinge near start swing into a", "hinge near end swing into a");
+  expect(read(moved).diagnostics.some((d) => d.code === "W_LEAF_ACROSS_DOORWAY")).toBe(false);
+});
+
+it("checks the leaf hinged on the curve as well", () => {
+  // At x=450 the hinge is at -sqrt(3000²-450²). The open tip reaches y=-2066, leaving 266 to -1800.
+  const result = read(pairedDoors(600, "inward", "b"));
+  const hit = result.diagnostics.find((d) => d.code === "W_LEAF_ACROSS_DOORWAY");
+  expect(hit?.message).toContain("parks 100 mm in front");
+  expect(hit?.message).toContain("leaves 266 mm of its 900 mm doorway clear");
+});
+
+it("clips a tilted leaf to the actual part in front of the other doorway", () => {
+  // The hinge is (390.581,-2974.466). At x=401 the leaf reaches y=-2453.68
+  // (slope 2999/60), leaving 654 to -1800. At x=399 the remaining 754 is enough.
+  const leaf = (x: number) =>
+    read(pairedDoors(x, "inward", "b").replace("(0,-3000)", "(-60,-2999)")).diagnostics.find(
+      (d) => d.code === "W_LEAF_ACROSS_DOORWAY",
+    );
+  expect(leaf(451)?.message).toContain("leaves 654 mm of its 900 mm doorway clear");
+  expect(leaf(449)).toBeUndefined();
+});
+
+it("declines an overlap repair into an unmeasured approach but allows the same move away from it", () => {
+  // The second box would step up 400 to y=850, just 223 from the opening at y=627.
+  // The face plus landing reaches 350. At x=3900 the box is over 2 m to the side.
+  const boxes = (x: number) =>
+    sourceOf(`wall id=w partition thickness 100 { (100,1200) arc (3700,1200) radius 3000 cw }
+      opening at (1500,627) width 900
+      furniture box at (${x},1350) size 600x500
+      furniture box at (${x},1250) size 600x500`);
+  const near = repair(boxes(1200));
+  expect(near.source).toBe(boxes(1200));
+  expect(near.unresolved.some((u) => u.reason.includes("unmeasured approach"))).toBe(true);
+  const away = repair(boxes(3900));
+  expect(away.source).toContain("(3900,850)");
+  expect(compile(away.source).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+});
+
+it("finds the inside face of a curved room at and between the polygon samples", () => {
+  // C=(0,0), R=2900 on the inside. At x=80 the face is at y≈-2899, beyond the chord.
+  // The box ends at x=-50, leaving 500 or 580 mm to the right jamb.
+  for (const [x, y, gap, clear] of [
+    [0, -3000, 350, 500],
+    [80, -2999, 349, 580],
+  ] as const) {
+    const result = read(`${frontArc}
+      door at (${x},${y}) width 900 wall w
+      room id=r polygon (1740,-2320) arc (-2320,-1740) radius 2900 ccw (0,0) label "Hall"
+      furniture box at (-450,-2550) size 400x300`);
+    const hit = result.diagnostics.find((d) => d.code === "W_EXIT_APPROACH_BLOCKED");
+    expect(hit?.message).toContain(`${gap} mm inside`);
+    expect(hit?.message).toContain(`leaves ${clear} mm of its 900 mm width clear`);
+  }
+});
+
+it("records a missing inside face on a curved exit", () => {
+  // The room begins 40 mm to the right of the normal x=0. Neither probe reaches it.
+  const result = read(`${frontArc}
+    door at (0,-3000) width 900 wall w
+    room id=r at (40,-3000) size 2000x3000 label "Hall"
+    furniture box at (100,-2550) size 200x300`);
+  const doors = result.coverage!.families.find((f) => f.family === "doors");
+  expect(doors?.status).toBe("partial");
+  expect(doors?.skipped?.map((s) => s.reason)).toContain("unsupported-host-geometry");
+});
+
+it("keeps furnished pieces away from an unmeasured opening on a horizontal chord", () => {
+  // C=(1900,3600). At x=1810 the tangent drifts 1300 × 0.03 = 39 mm at the jamb.
+  // The opening and its approaches fit in x=400..3220, y=200..1000.
+  const src = sourceOf(`wall exterior thickness 200 { (0,0) (4800,0) (4800,4000) (0,4000) close }
+    room id=r at (0,0) size 4800x4000 uses office
+    wall id=w partition thickness 100 { (100,1200) arc (3700,1200) radius 3000 cw }
+    opening at (1810,601) width 2600`);
+  const { source } = finish(src, { only: "furnish" });
+  expect(compile(source).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  const placed = resolvePlan(source).ir!.elements.filter((e) => e.kind === "furniture");
+  expect(placed.some((f) => f.category === "desk")).toBe(true);
+  for (const { at, size } of placed)
+    expect(at.x + size.w <= 400 || at.x >= 3220 || at.y + size.h <= 200 || at.y >= 1000).toBe(true);
+});
+
+const exitWall = `${frontArc}
   door at (0,-3000) width 900
   room id=r at (-2000,-3000) size 4000x3000 label "Room"`;
 

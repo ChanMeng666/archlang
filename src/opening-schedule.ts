@@ -13,8 +13,8 @@
  * as `schedule rooms` does); the number is zero-padded to a uniform width.
  *
  * **A tag's position comes from the opening's shape and its host wall** — never a bounding
- * box or a centroid. Each side of the wall is probed one wall thickness off the centreline
- * (`wallFaceProbes`) and asked whether it is floor (the room/void rings, `pointInRoomBox`):
+ * box or a centroid. Each side of the wall is probed just past its face
+ * (`openingSides`) and asked whether it is floor (the room/void boundaries, `onFace`):
  *
  * - A **window** tag's first place is centred on the window, just off the face that HAS floor
  *   — inside the building, clear of the `dims auto` chains (every chain is outside) and of the
@@ -66,15 +66,16 @@ import {
   add,
   distPointToWallSegment,
   doorSwing,
+  emptyBounds,
+  extendBounds,
   mul,
   normal,
   segmentDirAt,
   segmentsOfWall,
   sub,
-  wallFaceProbes,
 } from "./geometry.js";
-import { connectorConnection, EXTERIOR_NODE } from "./analyze/connectors.js";
-import { DEFAULT_TOL, pointInRoomBox, type RoomBox, roomBox } from "./analyze/rooms.js";
+import { connectorConnection, EXTERIOR_NODE, onFace, openingSides } from "./analyze/connectors.js";
+import { DEFAULT_TOL, type RoomBox, roomBox } from "./analyze/rooms.js";
 import { textWidth } from "./text-metrics.js";
 import { primBBox } from "./label-placement.js";
 import { BARN_LAP } from "./elements/door-panels.js";
@@ -85,7 +86,6 @@ import { fmtMm, fmtWidthCm } from "./num-format.js";
 import { chargeSteps, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./expr.js";
 import { RING_READS_PER_STEP } from "./geometry/polygon.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
-import { maxOf, minOf } from "./many.js";
 import { nameOrId } from "./element-name.js";
 
 /** One DOOR & WINDOW SCHEDULE line. Every cell is the string drawn, in English; `sheet-tables.ts`
@@ -148,14 +148,22 @@ export function doorHand(d: RDoor): "left" | "right" | null {
 }
 
 /** The rooms (and voids) whose floors the probes test, in element order. */
-function floorBoxes(elements: readonly ResolvedElement[]): RoomBox[] {
-  return elements.filter((e): e is RRoom | RVoid => e.kind === "room" || e.kind === "void").map(roomBox);
+export function floorBoxes(elements: readonly ResolvedElement[], includeVoids = true): RoomBox[] {
+  return elements
+    .filter((e): e is RRoom | RVoid => e.kind === "room" || (includeVoids && e.kind === "void"))
+    .map(roomBox);
 }
 
-/** Index of the first floor ring holding `p`, or -1 when `p` is on no floor. */
-function floorIndex(p: Point, boxes: readonly RoomBox[]): number {
-  for (let i = 0; i < boxes.length; i++) if (pointInRoomBox(p, boxes[i]!)) return i;
-  return -1;
+/** One-based floor order, with zero for no floor. */
+export function floorSidesAt(host: WallSegment, at: Point, boxes: readonly RoomBox[], beyond?: number) {
+  return openingSides(
+    host,
+    at,
+    (p, exact) => boxes.findIndex((b) => onFace(p, b, exact)) + 1,
+    false,
+    undefined,
+    beyond,
+  );
 }
 
 /** The rooms a ROOM(S) cell is probed against, and how it names the spaces an opening joins. */
@@ -174,30 +182,25 @@ function cellNamer(elements: readonly ResolvedElement[], text: SheetText) {
 export function openingRows(elements: readonly ResolvedElement[], text: SheetText = PLAIN_SHEET_TEXT): OpeningRow[] {
   const { doors, windows } = taggable(elements);
   const { roomRects, named } = cellNamer(elements, text);
-  const rows: OpeningRow[] = doors.map((d, i) => ({
-    tag: tagOf("D", i, doors.length),
-    kind: "door",
-    id: d.id,
-    rooms: named(connectorConnection(d, roomRects, DEFAULT_TOL).between),
-    width: fmtMm(d.width),
-    type: openingType(d),
-    hand: doorHand(d) ?? "-",
-  }));
-  windows.forEach((w, i) => {
-    // The rooms either side, by the doors' own derivation: an exterior window lists its one
-    // room (the outside is not a room it serves), an interior window on a shared wall both.
-    // The first is `describe().windows[].room`, except where three or more rooms meet at the
-    // window and the face probe decides which two it joins.
-    const between = connectorConnection(w, roomRects, DEFAULT_TOL).between.filter((id) => id !== EXTERIOR_NODE);
+  // Both kinds read the same contacts. Only door rows name the exterior.
+  const rows: OpeningRow[] = [];
+  const addRow = (e: RDoor | RWindow, tag: string): void => {
+    const { between } = connectorConnection(e, roomRects, DEFAULT_TOL);
     rows.push({
-      tag: tagOf("W", i, windows.length),
-      kind: "window",
-      id: w.id,
-      rooms: named(between),
-      width: fmtMm(w.width),
-      type: openingType(w),
-      hand: "-",
+      tag,
+      kind: e.kind,
+      id: e.id,
+      rooms: named(e.kind === "door" ? between : between.filter((id) => id !== EXTERIOR_NODE)),
+      width: fmtMm(e.width),
+      type: openingType(e),
+      hand: e.kind === "door" ? (doorHand(e) ?? "-") : "-",
     });
+  };
+  doors.forEach((d, i) => {
+    addRow(d, tagOf("D", i, doors.length));
+  });
+  windows.forEach((w, i) => {
+    addRow(w, tagOf("W", i, windows.length));
   });
   return rows;
 }
@@ -335,6 +338,18 @@ interface Obstacle {
   seen: number;
 }
 
+/** One local frame for the opening, wall band and tag obstacles. */
+function obstacle(
+  at: Point,
+  lo: number,
+  hi: number,
+  plus: number,
+  minus: number,
+  dir: Point = pointAt(1, 0),
+): Obstacle {
+  return { at, dir, n: normal(dir), lo, hi, plus, minus, seen: 0 };
+}
+
 /** The axis-aligned bounds of an obstacle, for the grid. */
 function obstacleBounds(o: Obstacle): { minX: number; minY: number; maxX: number; maxY: number } {
   if (o.arc) {
@@ -342,14 +357,11 @@ function obstacleBounds(o: Obstacle): { minX: number; minY: number; maxX: number
     const c = o.arc.arc!.center;
     return { minX: c.x - r, minY: c.y - r, maxX: c.x + r, maxY: c.y + r };
   }
-  const xs: number[] = [];
-  const ys: number[] = [];
+  const bounds = emptyBounds();
   for (const u of [o.lo, o.hi])
-    for (const v of [o.plus, -o.minus]) {
-      xs.push(o.at.x + o.dir.x * u + o.n.x * v);
-      ys.push(o.at.y + o.dir.y * u + o.n.y * v);
-    }
-  return { minX: minOf(xs), minY: minOf(ys), maxX: maxOf(xs), maxY: maxOf(ys) };
+    for (const v of [o.plus, -o.minus])
+      extendBounds(bounds, o.at.x + o.dir.x * u + o.n.x * v, o.at.y + o.dir.y * u + o.n.y * v);
+  return bounds;
 }
 
 /** An opening's obstacle; `floorSide` is the face with floor (`0` for both or neither). */
@@ -361,12 +373,12 @@ function openingObstacle(o: RDoor | RWindow | ROpening, floorSide: 1 | -1 | 0, g
   const passage = h + gap / 2;
   let lo = -o.width / 2;
   let hi = o.width / 2;
-  let plus = passage;
-  let minus = passage;
+  // A door leaf and a window sill each extend just one face.
+  let projectsPlus = false;
+  let reach = passage;
   if (o.kind === "door") {
     const kind = o.doorKind ?? "hinged";
-    const face: 1 | -1 = o.swing === "in" ? 1 : -1;
-    let reach = 0;
+    projectsPlus = o.swing === "in";
     if (kind === "hinged" || kind === "bifold") reach = h + o.width;
     else if (kind === "garage") reach = h + (o.lift ? o.lift.depth : o.width);
     else if (kind === "double") reach = h + o.width / 2;
@@ -382,17 +394,12 @@ function openingObstacle(o: RDoor | RWindow | ROpening, floorSide: 1 | -1 | 0, g
       if (o.slide === "right") lo -= back;
       else hi += back;
     }
-    if (reach > 0) {
-      if (face === 1) plus = Math.max(plus, reach);
-      else minus = Math.max(minus, reach);
-    }
   } else if (o.kind === "window" && floorSide !== 0) {
-    // The sill nose stands proud of the face with no floor, by `SILL_PROJECTION` of the wall.
-    const sill = h + seg.thickness * SILL_PROJECTION;
-    if (floorSide === 1) minus = Math.max(minus, sill);
-    else plus = Math.max(plus, sill);
+    projectsPlus = floorSide === -1;
+    reach = h + seg.thickness * SILL_PROJECTION;
   }
-  return { at: o.at, dir, n: normal(dir), lo, hi, plus, minus, seen: 0 };
+  const extent = Math.max(passage, reach);
+  return obstacle(o.at, lo, hi, projectsPlus ? extent : passage, projectsPlus ? passage : extent, dir);
 }
 
 /** A straight band `half` either side of `a`→`b` (a wall's poché, a drawn line's stroke). */
@@ -400,16 +407,17 @@ function bandObstacle(a: Point, b: Point, half: number): Obstacle | null {
   const d = sub(b, a);
   const len = Math.hypot(d.x, d.y);
   if (!(len > 0)) return null;
-  const dir = pointAt(d.x / len, d.y / len);
-  return { at: a, dir, n: normal(dir), lo: 0, hi: len, plus: half, minus: half, seen: 0 };
+  return obstacle(a, 0, len, half, half, pointAt(d.x / len, d.y / len));
 }
 
 /** A wall segment's obstacle: its poché band (a curved one by distance, see {@link covers}). */
 function wallObstacle(s: WallSegment): Obstacle | null {
   const half = s.thickness / 2;
-  if (s.arc)
-    return { at: s.a, dir: pointAt(1, 0), n: pointAt(0, 1), lo: 0, hi: 0, plus: 0, minus: 0, arc: s, half, seen: 0 };
-  return bandObstacle(s.a, s.b, half);
+  if (!s.arc) return bandObstacle(s.a, s.b, half);
+  const band = obstacle(s.a, 0, 0, 0, 0);
+  band.arc = s;
+  band.half = half;
+  return band;
 }
 
 /** Does a tag centred at `c`, reaching `ext(u)` along any unit `u` (and `radius` at most),
@@ -557,33 +565,34 @@ function tagCandidates(o: RDoor | RWindow, boxes: readonly RoomBox[], ext: (u: P
   const dir = segmentDirAt(seg, o.at);
   const n = normal(dir);
   const h = seg.thickness / 2;
-  const { plus, minus } = wallFaceProbes(seg, o.at, Math.max(seg.thickness, 1));
-  const fPlus = floorIndex(plus, boxes);
-  const fMinus = floorIndex(minus, boxes);
+  const { plus: fPlus, minus: fMinus } = floorSidesAt(seg, o.at, boxes);
   // Sides as signs of `n`. The floor side: the one with floor, or — floor on both — the one
   // whose room comes first in element order (a fact `place` carries unchanged); `-n` when
   // neither has floor or both are the same room.
-  const hasFloor = (s: 1 | -1): boolean => (s > 0 ? fPlus : fMinus) >= 0;
-  const floorSide: 1 | -1 = fPlus >= 0 && (fMinus < 0 || fPlus < fMinus) ? 1 : -1;
+  const hasFloor = (s: 1 | -1): boolean => (s > 0 ? fPlus : fMinus) > 0;
+  const floorSide: 1 | -1 = fPlus && (!fMinus || fPlus < fMinus) ? 1 : -1;
   // `ring` 1 stands one more tag-depth off the face: the second row a tag tries, on the
   // face it prefers only, after every first-row place is taken.
   const standOff = (s: 1 | -1, ring = 0): Point => {
     const e = ext(mul(n, s));
     return mul(n, s * (h + gap + e + ring * (2 * e + gap)));
   };
-  const beside = (a: 1 | -1): Point => mul(dir, a * (o.width / 2 + gap + ext(dir)));
+  // Compute each jamb anchor once. Both depths and faces use it.
+  const offset = mul(dir, o.width / 2 + gap + ext(dir));
+  const left = sub(o.at, offset);
+  const right = add(o.at, offset);
 
   if (o.kind === "window") {
     const off = standOff(floorSide);
     const off2 = standOff(floorSide, 1);
     return [
       add(o.at, off),
-      add(add(o.at, beside(-1)), off),
-      add(add(o.at, beside(1)), off),
+      add(left, off),
+      add(right, off),
       add(o.at, standOff(floorSide === 1 ? -1 : 1)),
       add(o.at, off2),
-      add(add(o.at, beside(-1)), off2),
-      add(add(o.at, beside(1)), off2),
+      add(left, off2),
+      add(right, off2),
     ];
   }
 
@@ -601,16 +610,19 @@ function tagCandidates(o: RDoor | RWindow, boxes: readonly RoomBox[], ext: (u: P
   }
   // The jamb: the hinge jamb, or for a non-hinged kind the one opposite where its panel
   // parks (`slide`, measured along the traversal exactly as `hinge` is).
-  const along: 1 | -1 = kind === "hinged" ? (o.hinge === "left" ? -1 : 1) : o.slide === "right" ? -1 : 1;
-  const flip: 1 | -1 = along === 1 ? -1 : 1;
-  const other: 1 | -1 = side === 1 ? -1 : 1;
+  const firstLeft = kind === "hinged" ? o.hinge === "left" : o.slide === "right";
+  const first = firstLeft ? left : right;
+  const second = firstLeft ? right : left;
+  const preferred = standOff(side);
+  const other = standOff(side === 1 ? -1 : 1);
+  const deep = standOff(side, 1);
   return [
-    add(add(o.at, beside(along)), standOff(side)),
-    add(add(o.at, beside(flip)), standOff(side)),
-    add(add(o.at, beside(along)), standOff(other)),
-    add(add(o.at, beside(flip)), standOff(other)),
-    add(add(o.at, beside(along)), standOff(side, 1)),
-    add(add(o.at, beside(flip)), standOff(side, 1)),
+    add(first, preferred),
+    add(second, preferred),
+    add(first, other),
+    add(second, other),
+    add(first, deep),
+    add(second, deep),
   ];
 }
 
@@ -693,10 +705,8 @@ export function openingTagFrames(
     const o = e as RDoor | RWindow | ROpening;
     let floorSide: 1 | -1 | 0 = 0;
     if (o.kind === "window" && o.host) {
-      const { plus, minus } = wallFaceProbes(o.host, o.at, Math.max(o.host.thickness, 1));
-      const p = floorIndex(plus, boxes) >= 0;
-      const m = floorIndex(minus, boxes) >= 0;
-      floorSide = p === m ? 0 : p ? 1 : -1;
+      const { plus, minus } = floorSidesAt(o.host, o.at, boxes);
+      floorSide = !!plus === !!minus ? 0 : plus ? 1 : -1;
     }
     const z = openingObstacle(o, floorSide, gap);
     if (z) grid.add(z);
@@ -725,16 +735,7 @@ export function openingTagFrames(
     }
     const b = primBBox(n.prim);
     if (!b) continue;
-    grid.add({
-      at: pointAt(b.x, b.y),
-      dir: pointAt(1, 0),
-      n: pointAt(0, 1),
-      lo: 0,
-      hi: b.w,
-      plus: b.h,
-      minus: 0,
-      seen: 0,
-    });
+    grid.add(obstacle(pointAt(b.x, b.y), 0, b.w, b.h, 0));
   }
 
   const place = (
@@ -761,16 +762,7 @@ export function openingTagFrames(
       candidates.find((p) => tags.clear(p, ext, halfX, halfY, radius)) ??
       candidates[0] ??
       nominal!.at;
-    const box = (): Obstacle => ({
-      at: c,
-      dir: pointAt(1, 0),
-      n: pointAt(0, 1),
-      lo: -halfX,
-      hi: halfX,
-      plus: halfY,
-      minus: halfY,
-      seen: 0,
-    });
+    const box = () => obstacle(c, -halfX, halfX, halfY, halfY);
     grid.add(box());
     tags.add(box());
     return c;

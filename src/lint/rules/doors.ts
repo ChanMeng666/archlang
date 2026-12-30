@@ -10,6 +10,7 @@ import { relationText } from "../../opening-relation.js";
 import { det } from "../../algebra/d4-ops.js";
 import { CLI_NAME } from "../../command-name.js";
 import { type AccessEdge, DEFAULT_CLEAR_ALLOWANCE_MM, EXTERIOR_NODE, pointInRoomBox } from "../../analyze.js";
+import { onFace, openingSides } from "../../analyze/connectors.js";
 import { connectorClearWidth } from "../../analyze/access-graph.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { activeLeafWidth } from "../../analyze/connector-checks.js";
@@ -891,7 +892,7 @@ function storeyDoors(ctx: LintContext): StoreyDoors {
   const across = (a: RDoor, as: readonly DoorSwing[], b: RDoor, bs: readonly DoorSwing[]): boolean => {
     const ea = edgeOf.get(a.id);
     const eb = edgeOf.get(b.id);
-    if (!ea || !eb || !orthogonalHost(a) || !sameStanding(a, b)) return false;
+    if (!ea || !eb || !spanAxis(a, depth) || !sameStanding(a, b)) return false;
     return as.some((s) => {
       const hit = leafOverApproach(s, b, depth);
       return (
@@ -1519,11 +1520,10 @@ export const doorNearCorner: LintRule = {
  * Not `W_SWING_OBSTRUCTED`: that rule compares the two leaves' swept quarter-discs, and a pair
  * whose swings collide is its report, never this one's. This one compares the parked leaf with
  * the other doorway's approach, which no swing test sees (a sliding or pocket door has no
- * swing and still has a doorway). Both doors' hosts must be orthogonal (the zone is axis-aligned,
- * as `W_DOORWAY_BLOCKED`'s landing is): neither a leaf from a door on an angled or curved wall
- * nor an approach to one is measured, and `W_DOORWAY_BLOCKED` already files the coverage skip
- * for such doors. Leaf-less openings are not
- * judged (PS2.11e extends `W_DOORWAY_BLOCKED` to them), and a door on a stair landing is compared only
+ * swing and still has a doorway). Both doors need the same usable local axis as
+ * their own landing. If either lacks one, `W_DOORWAY_BLOCKED` files the coverage skip.
+ * Leaf-less openings are not judged (PS2.11e extends `W_DOORWAY_BLOCKED` to them),
+ * and a door on a stair landing is compared only
  * with the others on it, one at another level being a `landing-door` skip. No fix: which door moves, or which way
  * a leaf turns, is a design decision (ADR 0005).
  */
@@ -1556,7 +1556,7 @@ export const leafAcrossDoorway: LintRule = {
     const out: Diagnostic[] = [];
     for (const { d: a, s: sa } of swings) {
       const ea = edgeOf.get(a.id);
-      if (!ea || !orthogonalHost(a)) continue;
+      if (!ea || !spanAxis(a, depth)) continue;
       for (const bi of approachOf(sa)) {
         const b = doors[bi]!;
         if (b === a || warned.has(`${a.id}|${b.id}`)) continue;
@@ -1646,8 +1646,7 @@ export const leafAcrossDoorway: LintRule = {
  * `b`'s span (jamb to jamb) the leaf's shadow leaves uncovered, `mid` the mid-point of the
  * leaf's run inside the zone (the room probe). The zone is closed on the face and the jambs and
  * open at `depth` (a leaf exactly `depth` from the face stands outside it). `null` for a door
- * with no orthogonal host. The leaf is axis-parallel (its own door's host is orthogonal, which
- * the caller checks), so the clip is an interval intersection: exact, no division.
+ * without a usable local axis. A leaf on a nearly axial curve can still be slightly tilted.
  *
  * @internal Exported for `test/lint-index-superset.test.ts` (the exhaustive predicate).
  */
@@ -1657,8 +1656,9 @@ export function leafOverApproach(
   depth: number,
 ): { depth: number; free: number; mid: Point } | null {
   const seg = b.host;
-  if (!seg || !orthogonalHost(b)) return null;
-  const horiz = seg.a.y === seg.b.y;
+  const axis = spanAxis(b, depth);
+  if (!seg || !axis) return null;
+  const horiz = axis === "x";
   // Into b's frame: u along its wall, w across it (signed, from the centreline).
   const toUW = (p: Point): { u: number; w: number } =>
     horiz ? { u: p.x, w: p.y - b.at.y } : { u: p.y, w: p.x - b.at.x };
@@ -1687,16 +1687,17 @@ export function leafOverApproach(
  * A box holding door `b`'s approach zone on BOTH faces of its wall (the zones
  * {@link leafOverApproach} clips a leaf to: the span jamb to jamb, by `depth` off each face, so
  * within `half + depth` of the centreline), padded by `pad` ({@link ZONE_BOX_PAD_MM}); `null` for a door
- * with no orthogonal host, which no leaf is measured against. A leaf whose box misses it cannot
+ * without a usable local axis, which no leaf is measured against. A leaf whose box misses it cannot
  * stand in either zone. A filter only: the clip decides.
  */
 function approachBox(b: RDoor, depth: number, pad: number): GridBox | null {
   const seg = b.host;
-  if (!seg || !orthogonalHost(b)) return null;
+  const axis = spanAxis(b, depth);
+  if (!seg || !axis) return null;
   const reach = seg.thickness / 2 + depth + pad;
-  const lo = (seg.a.y === seg.b.y ? b.at.x : b.at.y) - b.width / 2 - pad;
+  const lo = (axis === "x" ? b.at.x : b.at.y) - b.width / 2 - pad;
   const hi = lo + b.width + 2 * pad;
-  return seg.a.y === seg.b.y
+  return axis === "x"
     ? { minX: lo, maxX: hi, minY: b.at.y - reach, maxY: b.at.y + reach }
     : { minX: b.at.x - reach, maxX: b.at.x + reach, minY: lo, maxY: hi };
 }
@@ -1731,17 +1732,7 @@ export function leafApproachIndex(
   return (leaf) => query(segmentBox(leaf.hinge, leaf.leafEnd));
 }
 
-/** A door hosted on a straight, axis-aligned wall segment. */
-function orthogonalHost(d: RDoor): boolean {
-  const seg = d.host;
-  if (!seg || seg.arc) return false;
-  return (seg.a.y === seg.b.y) !== (seg.a.x === seg.b.x);
-}
-
-/**
- * The part of the axis-parallel segment (ua,va)→(ub,vb) inside the closed box [u0,u1] × [v0,v1],
- * as its two end points, or `null` when it misses: an interval intersection on each axis.
- */
+/** Clip a parked leaf to a closed approach box, keeping both endpoints on the leaf. */
 function clipToBox(
   ua: number,
   va: number,
@@ -1757,7 +1748,14 @@ function clipToBox(
   const vl = Math.max(Math.min(va, vb), v0);
   const vh = Math.min(Math.max(va, vb), v1);
   if (ul > uh || vl > vh) return null;
-  return [ul, vl, uh, vh];
+  if (ua === ub || va === vb) return [ul, vl, uh, vh];
+  // On a curve the two coordinate intervals can overlap the box at different points.
+  // Intersect their fractions along the leaf before measuring the uncovered width.
+  const du = ub - ua;
+  const dv = vb - va;
+  const start = Math.max(((du > 0 ? ul : uh) - ua) / du, ((dv > 0 ? vl : vh) - va) / dv);
+  const end = Math.min(((du > 0 ? uh : ul) - ua) / du, ((dv > 0 ? vh : vl) - va) / dv);
+  return start > end ? null : [ua + start * du, va + start * dv, ua + end * du, va + end * dv];
 }
 
 /**
@@ -1939,21 +1937,32 @@ function exitStripOf(ctx: LintContext, d: RDoor, roomId: string, push: number, p
   if (!room || !seg) return null;
   // The inside face: the side of the wall whose probe stands on the room's floor.
   const half = seg.thickness / 2;
-  const { plus, minus } = wallFaceProbes(seg, d.at, half + 1);
-  const inPlus = pointInRoomBox(plus, room);
+  let n: Point;
+  let inPlus: boolean;
+  let inMinus: boolean;
+  if (seg.arc) {
+    // Read even a thin wall at its face (tolerance zero). A chord can miss the first
+    // millimetre of room, so use the true floor edges on both the near and far probes.
+    ({ n, plus: inPlus, minus: inMinus } = openingSides(seg, d.at, (p) => onFace(p, room), true, 0));
+  } else {
+    const probes = wallFaceProbes(seg, d.at, half + 1);
+    n = probes.n;
+    inPlus = pointInRoomBox(probes.plus, room);
+    inMinus = pointInRoomBox(probes.minus, room);
+  }
   const kind = d.doorKind ?? "hinged";
   // Swinging `in` puts the leaf on the plus side: the inside is then the pull side.
   const leafed = kind === "hinged" || kind === "double";
   const depth = leafed ? ((d.swing === "in") === inPlus ? pull : push) : Math.max(push, pull);
   const axis = spanAxis(d, depth);
-  if (!axis) {
-    ctx.skip("unsupported-host-geometry");
+  if (!axis || (seg.arc && inPlus === inMinus)) {
+    ctx.skip("unsupported-host-geometry", undefined, undefined, seg);
     return null;
   }
-  if (inPlus === pointInRoomBox(minus, room)) return null;
+  if (inPlus === inMinus) return null;
   const horiz = axis === "x";
   // +1 when the inside lies toward larger coordinates across the wall, else -1.
-  const axisSign = Math.sign(horiz ? plus.y - d.at.y : plus.x - d.at.x) * (inPlus ? 1 : -1);
+  const axisSign = Math.sign(horiz ? n.y : n.x) * (inPlus ? 1 : -1);
   const line = horiz ? d.at.y : d.at.x;
   const face = line + axisSign * half;
   const lo = Math.min(face, face + axisSign * depth);

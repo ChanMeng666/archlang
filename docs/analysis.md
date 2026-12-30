@@ -329,6 +329,24 @@ openings) and walks it from the exterior. For the studio:
 | `mainEntrance` | which entrance is the **front door**: `{ door, basis, candidates }`. **Present only on a storey with more than one entrance.** The candidates are the exterior doors with a leaf that are not a `garage` door, do not open onto an `outdoor balcony`, and do not open into a private room (a bedroom, bath or WC with no living, dining, kitchen, entry, hall or circulation use beside it, so a studio's door stays one); width never decides. In order, each step must single out exactly one door: the one door into an entry, hall or circulation room, of any leaf, but only when every other candidate opens into a service room (utility, storage, garage) (`basis: "entry-room"`); else, with `site`, the one **hinged** door not into a service room whose wall faces `site.street` (`"street"`; a wall at 45° faces no single side, and a street side with only service doors is refused); else the only candidate (`"sole"`). Otherwise the choice is refused, `door: null`: `"tie"` (the candidates are listed) or `"no-candidate"`. A storey a stair or lift arrives on from a storey below that has a candidate of its own names none (`"upper-storey"`) |
 | `rooms[].depthFromMainEntrance` | connectors passed from the main entrance (its room is `1`) **without going outside**; `null` for a room reached only through another door from outside. Present only when `mainEntrance.door` names a door. `depthFromEntrance` is unchanged beside it |
 
+**Rooms drawn to a wall face.** Inch measurements round independently. For example,
+`21in` rounds to 533 mm and `10.5in` to 267 mm. Where half the wall thickness
+exceeds the contact tolerance and ends in half a millimetre, a room edge up to
+that next whole millimetre counts as touching. This applies across the wall.
+It does not extend the ends of the opening or close a 1 mm gap.
+
+This only accounts for rounding a half millimetre up. Moving a wall can
+still change which room gets a window when its coordinates round separately.
+For example, a `16in` wall is 406 mm thick. At `x = 0`, an edge at `8in` is
+203 mm away and touches the face. At `x = 8ft`, an edge at `8ft8in` is
+2642 − 2438 = 204 mm away. The window does not count towards that room.
+
+**After demolition.** Even for a thick `status demolish` wall, the access graph
+samples one former wall thickness from its centreline on both sides. Two different
+rooms must each occupy a side alone and meet the ordinary edge tolerance at
+the centreline (200 mm by default). A door through a standing wall instead
+uses the face test above.
+
 **What if the centre falls exactly on a shared room boundary?** With at most two rooms
 touching the opening centre within the original tolerance, the room covering more of the
 clear span on that face wins. For equal lengths the room declared first wins. For example,
@@ -3093,7 +3111,8 @@ horizontal or vertical. On a curve, the check uses the nearer axis if the tangen
 drifts at most 30 mm from it over half the opening width and the normal drifts at most 30 mm
 over the distance from the wall centre to the far edge of the strip. This approximates the
 curved face, especially for a wide door on a tight bend. A greater slant is reported as
-`unsupported-host-geometry`. For an unmeasured landing, `describe --facts clearances` reports
+`unsupported-host-geometry`. The exit check also reports this skip when it cannot tell which
+side of a curved wall is inside the room. For an unmeasured landing, `describe --facts clearances` reports
 `approach: null` and `unmeasured: "host"`.
 A `column` counts where it stands clear of the walls. A door on a stair landing is read against
 columns only, and a move it is offered keeps it on the landing. What stands in a **reach-in closet**
@@ -3269,7 +3288,7 @@ label, as in every lint message. The reasons:
 | `arrival-budget` | reachability, circulation walk, privacy and stair checks | the search for transfers ran out of steps on this storey. Only direct arrivals are known. See `vertical.transfers_omitted` for the affected levels |
 | `arrival-no-floor` | circulation walk | people arrive on the storey by stairs, lifts or escalators alone, and none has floor in front of the side it is stepped off on (a lift: on any side), so no walk is measured there |
 | `balcony-only-entrance` | privacy checks | every door to the outside opens onto a balcony or terrace, which these rules do not count as a way in (the access graph and the walk do) |
-| `unsupported-host-geometry` | door checks | the wall at the door is too slanted for the landing or exit strip (up to 30 mm of drift on a curve is allowed), or the pocket run has no horizontal or vertical straight wall |
+| `unsupported-host-geometry` | door checks | the wall at the door is too slanted for the landing or exit strip (up to 30 mm of drift on a curve is allowed), the inside face of a curved exit is unclear, or the pocket run has no horizontal or vertical straight wall |
 | `no-kitchen-fixtures` | privacy checks | a bath or WC door onto a room that is a kitchen and also the living room, which holds no sink, hob, oven, fridge, worktop, island or dishwasher, so `W_WET_ROOM_DOOR` cannot tell whether the door opens onto the kitchen |
 | `no-main-entrance` | circulation walk, privacy checks | a storey with more than one way in whose `access.mainEntrance` names no door (`tie`, `no-candidate`, `upper-storey`), so `W_PATH_TOO_NARROW`, `W_ROOM_VIA_PRIVATE` and `W_WET_ROOM_DOOR` judge a route from every exterior door |
 | `non-dwelling` | daylight, privacy checks | the plan reads as non-residential: a room label with "Cafe", "Restaurant", "Retail", "Clinic", "Consulting", "Servery", "Staff room" or "Classroom"; or, on a plan with no bedroom and no living room, a room whose use is `office` or a label with "Lobby", "Reception", "Waiting", "Shop" or "Meeting" (a house's "Reception room" or "Entrance Lobby" stays a dwelling). `W_HABITABLE_NO_WINDOW` does not ask a kitchen for daylight there, and `W_WET_ROOM_DOOR` (all but a door onto a kitchen) and `W_ENTRANCE_INTO_PRIVATE` do not judge: they describe a home. `residential-basic` judges every plan as a dwelling and files none |

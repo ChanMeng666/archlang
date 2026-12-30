@@ -578,7 +578,7 @@ function lintOne(
     rules,
     checks,
     building,
-    (reason, room, cap) =>
+    (reason, room, cap, host) =>
       notes.push({
         rule: current.name,
         family: current.family,
@@ -586,6 +586,7 @@ function lintOne(
         ...(room ? { room } : {}),
         ...(level !== undefined ? { level } : {}),
         ...(cap ? { cap } : {}),
+        ...(host && !host.arc ? { straightHost: true } : {}),
       }),
     work,
     runtime,

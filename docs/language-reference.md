@@ -2653,9 +2653,9 @@ plan "Slide both" {
 **A `garage` door takes `lift` and no other clause**, and each refusal is its own argument. `hinge`
 and `slide` because the leaf travels **up**, not around a jamb and not along the wall.
 `swing` because the panel parks overhead *inside the building*, and which side that is is a
-fact about the plan rather than a choice: the resolver probes one wall thickness off each
-face and asks which side has floor — the same poly-aware rule `swing into <room>` uses, so it
-is right on a courtyard and on a concave room. (When neither side is a room — a garage door in
+fact about the plan. For walls at least 400 mm thick, the resolver looks for floor 1 mm
+past each face. If both sides give the same answer, it checks again one wall thickness
+from the centreline. On thinner walls it uses only that second distance. (When neither side is a room — a garage door in
 a garden wall — the projection falls back to the wall's own `+normal` side.) And `open`
 because a sectional door retracts **vertically, out of the plan's cut plane**: there is no
 intermediate position a plan can draw, so a clause that changed nothing would be silent-error
@@ -2781,11 +2781,13 @@ window [id=<id>] [<kind>] on <wall> at <pos> width <mm> [hinge left|right]
 An opening drawn the way a window block is: both wall faces carried across it,
 **double glazing** (two panes centred in the wall, a quarter of its thickness apart),
 and a **sill** standing proud of the exterior face. Which face is exterior is read off
-the plan, never guessed: one wall thickness off the wall's centreline on each side (half
-a thickness clear of each face), the side with no room floor — and no `void`, which is
-inside the building too — is outside: the same probe a `garage` door makes to find its
-floor side. A window with the inside on both sides (an interior window, or one onto a
-void) or on neither (a free-standing wall) has no outside and draws no sill. The `on <wall> at <pos>` attachment form works exactly as
+the plan. The drawing checks each side separately, one wall thickness from the
+centreline and, on walls at least 400 mm thick, also 1 mm past the face. A room
+or `void` at either point makes that side inside. The near point can find a shallow
+room and the farther point can find one set back from the wall. On a thick wall
+the plan checks the true curved room boundary. Only a window with exactly one
+inside side gets an exterior sill. An interior window or one in a free-standing
+wall draws no sill. The `on <wall> at <pos>` attachment form works exactly as
 for doors. Two windows can run round a corner: see [Openings by relation](#openings-by-relation).
 
 #### Window kinds

@@ -797,7 +797,7 @@ export const liesUnder = (a: string, b: string): boolean => isUnderlay(a) !== is
 
 /** An unmeasured arc is no proof of clear floor. Keep suggestions outside the circle
  *  containing the landing in any orientation, including the wall's half thickness. */
-function inApproach(d: RDoor | ROpening, fr: BBox, depth: number): boolean {
+export function inApproach(d: RDoor | ROpening, fr: BBox, depth: number): boolean {
   const landing = doorLandingRect(d, depth);
   if (landing) return rectsOverlap(landing, fr);
   if (!d.host?.arc) return false;

@@ -90,7 +90,7 @@ import {
   wcWorld,
 } from "./lint/clearance-measure.js";
 import { type BuildingContext, buildLintContext } from "./lint/context.js";
-import { frontBlockers } from "./lint/fixture-paste.js";
+import { frontBlockers, inApproach } from "./lint/fixture-paste.js";
 import { pairReads } from "./lint/pair-steps.js";
 import { floorColumns } from "./lint/standing-columns.js";
 import { wcZoneClear } from "./lint/wc-front-zone.js";
@@ -2007,10 +2007,7 @@ class Site {
       if (q !== behind && q.strip && rectsOverlap(p.rect, q.strip)) return false;
       if (p.strip && rectsOverlap(p.strip, q.rect)) return false;
     }
-    for (const d of this.passages) {
-      const landing = doorLandingRect(d, LANDING_MM);
-      if (landing && rectsOverlap(landing, p.rect) && !this.above(d, p.rect)) return false;
-    }
+    for (const d of this.passages) if (inApproach(d, p.rect, LANDING_MM) && !this.above(d, p.rect)) return false;
     for (const d of this.doors)
       for (const swing of doorLeaves(d))
         if (sectorIntersectsRect(swing, p.rect, SWING_MM) && !this.above(d, p.rect)) return false;
