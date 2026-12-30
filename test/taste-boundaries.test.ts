@@ -68,3 +68,28 @@ it("R16 measures the jamb gap before rounding, including half ticks in a centred
     expect(door(y, 2100, "center", 899.998).score).toBe(0);
   }
 });
+
+it("R12 counts each habitable outlook of a shared window and lists the window once", () => {
+  const a = "room id=a at (0,0) size 3000x3000 uses living";
+  const b = "room id=b at (3000,0) size 3000x3000 uses bedroom";
+  for (const rooms of [
+    [a, b],
+    [b, a],
+  ]) {
+    const source = `plan "Outlook" {
+      ${rooms.join("\n")}
+      wall id=x exterior thickness 200 { (0,0) (0,3000) }
+      wall id=y partition thickness 100 { (3000,0) (3000,3000) }
+      window id=outer on x at 70% width 1200
+      window id=shared on y at 70% width 1200
+      door on y at 20% width 900
+      door on x at 20% width 900
+    }`;
+    const row = criterion(source, "R12");
+    expect(row.score).toBe(1);
+    expect(row.evidence).toEqual([{ ids: ["outer", "shared"], fact: "habitable windows face E, W" }]);
+    expect(taste(source).score).toBe(0.875);
+    // Only the bedroom faces the partition from a habitable room now.
+    expect(criterion(source.replace("uses living", "uses hall"), "R12").score).toBe(0.5);
+  }
+});
