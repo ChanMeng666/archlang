@@ -93,6 +93,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   thicker wall gets the click. Clicking a room label's line or dot inside a dashed
   outline selects the room. If the eight-second limit expires, the playground keeps
   any wall lines and dots already received. Other shapes remain selectable.
+- Write a straight horizontal or vertical wall by its measured edge with `face left` or
+  `face right`. Two matching face endpoints can form a corner even when the walls
+  differ in thickness. A warning points out an unpaired end that sticks out.
 - The install guide links to the source for the playground and both MCP servers. It explains
   when sharing a plan sends it to a server.
 - In the repository only: the editor-host examples pair ten shortcut drafts that pass strict
@@ -169,7 +172,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `W_ROOM_NOT_ENCLOSED` now counts only the parts of a straight bathroom or WC edge
   inside a curved wall. A shallow arc can cover the whole edge. A thick wall counts
-  at its inside face, including at a joined corner or on a concentric curve.
+  at its inside face, including at a joined corner or on a concentric curve (#2642).
   A sloping return covers only as far as its face reaches the room edge.
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
@@ -267,6 +270,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   completed suggestions. CLI JSON and MCP report `incomplete: true` in that
   case. Library callers can pass an optional third argument to
   `suggestTopology(source, options, onIncomplete)` to receive the same notice.
+- Rooms drawn to a thick wall's face now keep their doorways in walking routes,
+  and entrance suggestions, window suggestions and furniture placement take account
+  of openings in that wall.
 
 ### Fixed
 
@@ -288,6 +294,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the unassigned floor check keeps its fixed probe. Net perimeter and wall face
   lengths still use the drawing's snap distance.
 
+- A shallow room beside a thick wall could turn an internal door into an entrance, or a gap
+  behind the room could hide a real entrance. The access graph, glazed door daylight and
+  opening schedule now use the floor just past the wall face. The graph and schedule also
+  keep a single room touched near its end when the other side has a room at the centre.
+- Daylight advice no longer suggests a thick exterior wall when the room lies beyond its
+  end by more than the contact tolerance.
+
 ### Changed
 
 - On a wall drawn by points, `retaining left|right` may precede or follow `status`.
@@ -298,6 +311,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The library exports `lintAfterCompile()`. Use it alongside `compile()` to get lint
   findings without repeating the compiler's off-wall warnings for doors, windows
   and cased openings.
+- Off-wall doors, windows and cased openings prefer a matching wall in a distance tie
+  when the suggestion budget allows. Otherwise the note still points to a nearest wall.
+  Horizontal and sloping walls now share a corner hint. Corner hints also recognise
+  a repeated first point and a straight turn on a wall with an arc elsewhere.
+  Suggested moves check adjoining walls even in a tie.
 
 ## [1.83.0] - 2026-12-28
 

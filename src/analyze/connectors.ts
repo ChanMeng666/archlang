@@ -8,17 +8,39 @@
  * `analyze.ts` re-exports everything here, so existing importers are untouched.
  */
 
-import { pointAt, translated } from "../algebra/coordinates.js";
+import { translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import type { RDoor } from "../ir.js";
-import { distPointToWallSegment, mul, onWallReach, sub, wallFaceProbes, type WallSegment } from "../geometry.js";
+import {
+  distPointToSegment,
+  distPointToWallSegment,
+  emptyBounds,
+  extendBounds,
+  mul,
+  onWallReach,
+  sub,
+  unit,
+  wallFaceProbes,
+  type WallSegment,
+} from "../geometry.js";
 import { polygonEdges, VERTEX_EPS } from "../geometry/polygon.js";
-import { arcContainsRay, arcLength, arcParamAt, arcPointAt } from "../geometry/arc.js";
-import { lineCircleParams, lineLineParams } from "../geometry/intersect.js";
+import {
+  type Arc,
+  arcContainsRay,
+  arcExtremes,
+  arcLength,
+  arcOffset,
+  arcParamAt,
+  arcPointAt,
+  distPointToArc,
+} from "../geometry/arc.js";
+import { cross2, dot2, lineCircleParams, lineLineParams, subArc } from "../geometry/intersect.js";
+import { type Edge, loopWinding } from "../geometry/band.js";
+import { crossPoints } from "../geometry/joinery.js";
 import { roomEdges } from "../geometry/room-ring.js";
 import type { RoomBox } from "./rooms.js";
 import { edgeRoomPoints, edgeRoomProbes } from "../vertical.js";
-import { doorConnections, EXTERIOR_NODE, pointInRoomBox, roomRing, roomsAtPoint } from "./rooms.js";
+import { DEFAULT_TOL, doorConnections, EXTERIOR_NODE, pointInRoomBox, roomRing, roomsAtPoint } from "./rooms.js";
 
 export { EXTERIOR_NODE };
 
@@ -35,11 +57,11 @@ export const DEFAULT_CLEAR_ALLOWANCE_MM = 60;
  * several room edges, so the edge-touch test alone does not say which two rooms it
  * connects.
  *
- *  - `"probe"` asks the connector's HOST WALL: one wall thickness either side of its
- *    centreline ({@link wallFaceProbes}), which room's floor holds the probe point
- *    ({@link pointInRoomBox}, shape-aware)? A probe on no floor gives {@link EXTERIOR_NODE}
- *    when the host is an exterior wall. When both faces resolve, to two different
- *    spaces, the connector joins exactly those. When either face cannot be decided —
+ *  - `"probe"` asks the connector's HOST WALL: which room lies on each side
+ *    of its centreline at the probe point ({@link wallFaceProbes}, {@link pointInRoomBox})?
+ *    A missed probe can still identify one end contact on a thick wall
+ *    ({@link faceConnection}). An empty side of an exterior wall gives {@link EXTERIOR_NODE}.
+ *    When the faces resolve to two different spaces, the connector joins them. When either face cannot be decided —
  *    the probe lies on a room boundary (in two floors at once), or in no floor behind a
  *    non-exterior host — the edge is `ambiguous` and joins nothing. Every surface uses
  *    it: `describe().access`, Plan JSON, circulation, lint reachability,
@@ -86,8 +108,7 @@ export const JAMB_PROBE_INSET_MM = 50;
 /** The angle (radians) between two probes along a curved open run: half a room ring's 7.5° chord. */
 const OPEN_RUN_PROBE_RAD = Math.PI / 48;
 
-/** What one side of a connector's host wall holds, probed one wall thickness from the
- *  host's CENTRELINE ({@link wallFaceProbes}) — half a thickness past that face. Exported
+/** What one side of a connector's host wall holds at {@link faceProbe} distance. Exported
  *  for `W_CONNECTOR_AMBIGUOUS`, which names the rooms on each side from this reading. */
 export interface FaceReading {
   /** Rooms whose floor holds the CENTRE probe (closed bounds), in `roomRects` order. */
@@ -95,6 +116,18 @@ export interface FaceReading {
   /** Every room covering a positive length (mm) of the face's clear span — the path
    *  jamb probe → centre probe → jamb probe — in `roomRects` order. */
   cover: Array<{ id: string; mm: number }>;
+}
+
+/** The crossings split a line or an arc into spans with constant floor membership.
+ * Add to the running length in path order, including across consecutive legs. */
+function coveredLength(cuts: number[], length: number, inside: (t: number) => boolean, total = 0): number {
+  cuts.sort((a, b) => a - b);
+  for (let i = 1; i < cuts.length; i++) {
+    const a = cuts[i - 1]!;
+    const b = cuts[i]!;
+    if (b > a && inside((a + b) / 2)) total += (b - a) * length;
+  }
+  return total;
 }
 
 /**
@@ -108,65 +141,111 @@ export function pathLengthInRoom(path: readonly Point[], box: RoomBox, pay?: (re
   let total = 0;
   for (let k = 0; k + 1 < path.length; k++) {
     const p = path[k]!;
-    const q = path[k + 1]!;
-    const dx = q.x - p.x;
-    const dy = q.y - p.y;
-    const len2 = dx * dx + dy * dy;
+    const leg = sub(path[k + 1]!, p);
+    const len2 = dot2(leg, leg);
     if (len2 === 0) continue;
     pay?.(2 * ring.length);
     const cuts = [0, 1];
     for (const [u, v] of polygonEdges(ring)) {
-      const ex = v.x - u.x;
-      const ey = v.y - u.y;
-      const wx = u.x - p.x;
-      const wy = u.y - p.y;
-      const den = dx * ey - dy * ex;
+      const edge = sub(v, u);
+      const offset = sub(u, p);
+      const den = cross2(leg, edge);
+      const side = cross2(offset, leg);
       if (den !== 0) {
-        const t = (wx * ey - wy * ex) / den;
-        const s = (wx * dy - wy * dx) / den;
+        const t = cross2(offset, edge) / den;
+        const s = side / den;
         if (t > 0 && t < 1 && s >= 0 && s <= 1) cuts.push(t);
-      } else if (wx * dy - wy * dx === 0) {
+      } else if (side === 0) {
         // Collinear with the leg: its two ends are where the floor may start or stop.
         for (const e of [u, v]) {
-          const t = ((e.x - p.x) * dx + (e.y - p.y) * dy) / len2;
+          const t = dot2(sub(e, p), leg) / len2;
           if (t > 0 && t < 1) cuts.push(t);
         }
       }
     }
-    cuts.sort((a, b) => a - b);
     pay?.(cuts.length * ring.length);
-    for (let i = 0; i + 1 < cuts.length; i++) {
-      const t0 = cuts[i]!;
-      const t1 = cuts[i + 1]!;
-      if (t1 <= t0) continue;
-      const tm = (t0 + t1) / 2;
-      if (pointInRoomBox(pointAt(p.x + dx * tm, p.y + dy * tm), box)) total += (t1 - t0) * Math.sqrt(len2);
-    }
+    total = coveredLength(cuts, Math.sqrt(len2), (t) => pointInRoomBox(translated(p, leg, t), box), total);
   }
   return total;
+}
+
+/** Parameter of a station on a wall arc, clipped to its ends. */
+function arcStation(arc: Arc, at: Point, along: number): number {
+  const len = arcLength(arc);
+  return len === 0 ? 0 : Math.min(1, Math.max(0, arcParamAt(arc, at) + along / len));
 }
 
 /** The point `along` mm from `at` along the host run: on the arc itself for a curved host
  *  (clamped to its ends), along the chord direction for a straight one. */
 export function alongHost(host: NonNullable<AccessConnector["host"]>, at: Point, along: number): Point {
-  if (host.arc) {
-    const total = arcLength(host.arc);
-    const t = total === 0 ? 0 : Math.min(1, Math.max(0, arcParamAt(host.arc, at) + along / total));
-    return arcPointAt(host.arc, t);
+  if (host.arc) return arcPointAt(host.arc, arcStation(host.arc, at, along));
+  return translated(at, unit(sub(host.b, host.a)), along);
+}
+
+/** Only an opening on its wall can reach the two faces at the given tolerance. */
+export function thickHost(c: HostedPoint, tol: number) {
+  return c.host && c.host.thickness >= 2 * tol && isOnHost(c) ? c.host : null;
+}
+
+/** A full thickness can skip a shallow room. Take both the distance and the
+ * exact host arc from the same eligibility check, once for both faces. */
+export function faceProbe(c: HostedPoint, tol: number | "beyond") {
+  const host = tol === "beyond" ? null : thickHost(c, tol);
+  return host ? { dist: host.thickness / 2 + 1, arc: host.arc } : { dist: Math.max(c.host!.thickness, 1) };
+}
+
+/** A room's 7.5 degree chords can miss a probe only 1 mm past a curved face. */
+export function faceArc(arc: Arc, at: Point, from: number, to: number, side: "minus" | "plus", dist: number): Arc {
+  const span = subArc(arc, arcStation(arc, at, from), arcStation(arc, at, to));
+  const inward = (side === "plus") === arc.sweep > 0;
+  return arcOffset(span, inward ? -dist : dist);
+}
+
+const floorEdges = (box: RoomBox) => box.edges ?? roomEdges({ at: box, size: box, poly: box.poly });
+
+const edgeDistance = (p: Point, e: Edge) =>
+  e.t === "line" ? distPointToSegment(p, e.a, e.b) : distPointToArc(p, e.arc);
+
+/** Winding counts the interior. A shared boundary belongs to both floors. */
+export function onFace(p: Point, box: RoomBox, exact = true): boolean {
+  return exact && box.edges
+    ? loopWinding(box.edges, p) !== 0 || box.edges.some((e) => edgeDistance(p, e) <= VERTEX_EPS)
+    : pointInRoomBox(p, box);
+}
+
+/** Cut the probe at actual line/circle or circle/circle crossings. An
+ * overlapping room arc contributes its endpoints. No chord sampling. */
+export function arcLengthInRoom(arc: Arc, box: RoomBox, pay?: (reads: number) => void): number {
+  const length = arcLength(arc);
+  if (!length) return 0;
+  // A coincident arc can contribute four endpoints. Pay before building the edge and cut lists.
+  const edges = box.edges?.length ?? box.poly?.length ?? 4;
+  pay?.(5 * edges);
+  const cuts = [0, 1];
+  const probe: Edge = { t: "arc", arc };
+  for (const edge of floorEdges(box)) {
+    for (const p of crossPoints(probe, edge)) {
+      if (edgeDistance(p, edge) > VERTEX_EPS) continue;
+      const t = arcParamAt(arc, p);
+      if (t > 0 && t < 1) cuts.push(t);
+    }
   }
-  const ux = host.b.x - host.a.x;
-  const uy = host.b.y - host.a.y;
-  const l = Math.hypot(ux, uy) || 1;
-  return pointAt(at.x + (ux / l) * along, at.y + (uy / l) * along);
+  // Exact membership can read the boundary again after the winding test.
+  pay?.(cuts.length * (box.edges ? 2 * edges : edges));
+  return coveredLength(cuts, length, (t) => onFace(arcPointAt(arc, t), box));
 }
 
 /**
  * The two sides of a connector's host wall, `[minus, plus]` ({@link wallFaceProbes}),
- * each probed one wall thickness from the host's centreline (half a thickness past the
- * face) at the centre and a little inside both jambs ({@link JAMB_PROBE_INSET_MM}). `null`
- * for a connector with no host.
+ * sampled at the centre and just inside both jambs ({@link JAMB_PROBE_INSET_MM}).
+ * On a thick wall all three stations stand 1 mm past the face. Elsewhere they stand
+ * one wall thickness from the centreline. The `"beyond"` reading keeps that
+ * longer distance for hints and for curved windows whose near faces are both empty.
+ * A proposed opening (the `insertText` from suggest) defaults to that distance
+ * to catch a floor across a gap. Actual connections always pass their tolerance.
+ * It never extends a door's reach. `null` without a host.
  *
- * A room whose bounding box, grown by the host's thickness, misses the probe path's box is
+ * A room whose bounding box, grown by the probe distance, misses the probe path's box is
  * skipped before its shape is asked: a room's box holds its whole floor, so this only
  * FILTERS candidates — every answer still comes from the shape. `pay` is told of the reads of each
  * room, and of each ring, before they are made.
@@ -175,10 +254,11 @@ export function connectorFaces(
   c: Pick<AccessConnector, "at" | "host"> & { width?: number; openRun?: unknown },
   roomRects: Map<string, RoomBox>,
   pay?: (reads: number) => void,
+  tol: number | "beyond" = "insertText" in c ? "beyond" : DEFAULT_TOL,
 ): [FaceReading, FaceReading] | null {
   const host = c.host;
   if (!host) return null;
-  const dist = Math.max(host.thickness, 1);
+  const { dist, arc: curve } = faceProbe(c, c.openRun ? "beyond" : tol);
   const width = c.width ?? 0;
   const half = Math.max(0, width / 2 - Math.min(JAMB_PROBE_INSET_MM, width / 4));
   const centre = wallFaceProbes(host, c.at, dist);
@@ -190,22 +270,20 @@ export function connectorFaces(
     probes.push(i === 0 ? centre : wallFaceProbes(host, alongHost(host, c.at, (half * i) / legs), dist));
   const read = (side: "minus" | "plus"): FaceReading => {
     const mid = centre[side];
+    const arc = curve && faceArc(curve, c.at, -half, half, side, dist);
+    pay?.(2 * roomRects.size + probes.length);
     const path = probes.map((p) => p[side]);
-    let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
-    for (const p of path) {
-      x0 = Math.min(x0, p.x - dist);
-      x1 = Math.max(x1, p.x + dist);
-      y0 = Math.min(y0, p.y - dist);
-      y1 = Math.max(y1, p.y + dist);
-    }
+    const bounds = emptyBounds();
+    for (const p of arc ? arcExtremes(arc) : path) extendBounds(bounds, p.x, p.y);
+    const { minX, maxX, minY, maxY } = bounds;
     const holders: string[] = [];
     const cover: FaceReading["cover"] = [];
-    pay?.(2 * roomRects.size + path.length);
     for (const [id, box] of roomRects) {
-      if (box.x > x1 || box.x + box.w < x0 || box.y > y1 || box.y + box.h < y0) continue;
-      pay?.(roomRing(box).length);
-      if (pointInRoomBox(mid, box)) holders.push(id);
-      const mm = pathLengthInRoom(path, box, pay);
+      if (box.x > maxX + dist || box.x + box.w < minX - dist || box.y > maxY + dist || box.y + box.h < minY - dist)
+        continue;
+      pay?.(arc && box.edges ? 2 * box.edges.length : (box.poly?.length ?? 4));
+      if (onFace(mid, box, !!arc)) holders.push(id);
+      const mm = arc ? arcLengthInRoom(arc, box, pay) : pathLengthInRoom(path, box, pay);
       if (mm > 0) cover.push({ id, mm });
     }
     return { holders, cover };
@@ -223,14 +301,14 @@ export function orderedPair(a: string, b: string, roomRects: Map<string, RoomBox
 /**
  * The two spaces a hosted connector joins, read off its host wall's
  * faces, or `null` when they do not name two different spaces. A face whose centre probe
- * is on one floor names that room. Off the floor it gives {@link EXTERIOR_NODE} behind an
- * exterior host, otherwise no answer. On a shared boundary it gives the room covering
+ * is on one floor names that room. Just past a room end on a thick wall, the only
+ * room covering the clear span counts if it touches at the original tolerance.
+ * An empty side of an exterior host gives {@link EXTERIOR_NODE}. On a shared boundary take the room covering
  * more of that face's clear span — a measured length, ties to `roomRects` order.
  *
  * A face's room counts only when the connector's point `touches` it
- * ({@link EXTERIOR_NODE} always counts). The probe stands half a thickness past the face, so behind a
- * thick wall and a room shallower than that it lands in the room beyond, which the
- * connector does not open into; such a face decides nothing. A run a demolished wall leaves open is read here too
+ * ({@link EXTERIOR_NODE} always counts). Even a probe just past the face can land beyond a
+ * shallow floor. Such a face decides nothing. A run a demolished wall leaves open is read here too
  * (`src/analyze/demolished-runs.ts`), which asks more of it first: one room alone on each face.
  */
 export function faceConnection(
@@ -238,9 +316,10 @@ export function faceConnection(
   hostCategory: string,
   touches: (id: string) => boolean,
   roomRects: Map<string, RoomBox>,
+  endContacts?: readonly string[],
 ): [string, string] | null {
   const off = hostCategory === "exterior" ? EXTERIOR_NODE : undefined;
-  const rooms = faces.map(roomOfFace);
+  const rooms = faces.map((f) => roomOfFace(f, endContacts));
   const [a, b] = [rooms[0] ?? off, rooms[1] ?? off];
   if (a === undefined || b === undefined || a === b) return null;
   if (rooms.some((id) => id !== undefined && !touches(id))) return null;
@@ -256,17 +335,25 @@ export function faceConnection(
 function landingConnection(
   c: Pick<AccessConnector, "at" | "host"> & { width?: number },
   foot: StairFoot,
+  tol: number,
   roomRects: Map<string, RoomBox>,
   touching: readonly string[],
+  pay?: (reads: number) => void,
 ): { between: string[]; ambiguous: boolean; straddles?: string[] } {
   const room = footRoom(foot, roomRects);
-  const faces = connectorFaces(c, roomRects);
+  const faces = connectorFaces(c, roomRects, pay, tol);
   let far: string | undefined;
   let straddles: string[] | undefined;
   if (c.host && faces) {
     const face = faces[landingOnPlus(c.at, c.host, foot) ? 0 : 1];
     const best = roomOfFace(face);
-    if (best !== undefined && touching.includes(best)) far = best;
+    // A landing's far room can touch the true arc between vertices of its chordal ring.
+    if (
+      best !== undefined &&
+      (touching.includes(best) ||
+        (c.host.arc && openingFloors(c, roomRects, tol).some((h) => h.box === roomRects.get(best))))
+    )
+      far = best;
     else if (c.host.category === "exterior") far = EXTERIOR_NODE;
     straddles = straddledRooms([face], roomRects);
   }
@@ -281,30 +368,9 @@ function landingConnection(
 type StairFoot = NonNullable<AccessConnector["_foot"]>;
 
 /** Is the landing a door stands on at the `plus` face of its wall ({@link wallFaceProbes})? */
-function landingOnPlus(at: Point, host: NonNullable<AccessConnector["host"]>, { landing }: StairFoot): boolean {
+export function landingOnPlus(at: Point, host: NonNullable<AccessConnector["host"]>, { landing }: StairFoot): boolean {
   const { n } = wallFaceProbes(host, at, 1);
-  return (landing.x - at.x) * n.x + (landing.y - at.y) * n.y > 0;
-}
-
-/**
- * The point just outside connector `c` and the unit direction outward: one host-wall thickness off
- * the wall's centreline at the connector's centre, on the face with no floor (`onFloor`). A door on a
- * stair landing leaves by the face away from the landing, whether or not a room is drawn under it.
- * `null` when the outward side cannot be told (floor on both faces, or on neither; floor behind a
- * landing door's wall) or `c` has no host. The one answer behind the water, balcony, roof and street
- * probes.
- */
-export function outwardProbe(
-  c: Pick<AccessConnector, "host" | "at" | "_foot">,
-  onFloor: (p: Point) => boolean,
-): { p: Point; n: Point } | null {
-  if (!c.host) return null;
-  const { n, plus, minus } = wallFaceProbes(c.host, c.at, Math.max(c.host.thickness, 1));
-  const onPlus = onFloor(plus);
-  const onMinus = onFloor(minus);
-  const inPlus = c._foot ? landingOnPlus(c.at, c.host, c._foot) : onPlus;
-  if (c._foot ? (inPlus ? onMinus : onPlus) : onPlus === onMinus) return null;
-  return inPlus ? { p: minus, n: pointAt(-n.x, -n.y) } : { p: plus, n };
+  return dot2(sub(landing, at), n) > 0;
 }
 
 /** The room a stair's first flight is climbed from: the room at its foot edge, read where
@@ -316,15 +382,19 @@ export function footRoom(
   roomRects: ReadonlyMap<string, RoomBox>,
 ): string | undefined {
   for (const p of edgeRoomPoints(edgeRoomProbes({ at, size }, edge), walled)) {
-    const hit = [...roomRects].find(([, box]) => pointInRoomBox(p, box));
-    if (hit) return hit[0];
+    for (const [id, box] of roomRects) if (pointInRoomBox(p, box)) return id;
   }
   return undefined;
 }
 
 /** The room a face's centre probe is on, the one covering most of the clear span where a boundary two
- *  floors share is there (ties to `roomRects` order), or `undefined` on no floor. */
-export function roomOfFace(f: FaceReading): string | undefined {
+ *  floors share is there (ties to `roomRects` order). Only a thick-wall connection
+ *  can supply a lone end contact in place of a missing centre. */
+export function roomOfFace(f: FaceReading, endContacts?: readonly string[]): string | undefined {
+  if (!f.holders.length && f.cover.length === 1) {
+    const { id } = f.cover[0]!;
+    return endContacts?.includes(id) ? id : undefined;
+  }
   const mm = (id: string): number => f.cover.find((x) => x.id === id)?.mm ?? 0;
   return f.holders.reduce<string | undefined>((a, b) => (a === undefined || mm(b) > mm(a) ? b : a), undefined);
 }
@@ -369,11 +439,14 @@ export function connectorConnection(
   pay?: (reads: number) => void,
 ): { between: string[]; ambiguous: boolean; straddles?: string[] } {
   if (c.openRun) return { between: [...c.openRun.between], ambiguous: false };
-  if (c._foot) return landingConnection(c, c._foot, roomRects, roomsAtPoint(c.at, roomRects, openingReach(c, tol)));
+  if (c._foot) {
+    const contacts = roomsAtPoint(c.at, roomRects, openingReach(c, tol));
+    return landingConnection(c, c._foot, tol, roomRects, contacts, pay);
+  }
   // Count contacts at the original tolerance. A third edge within half a thick wall
   // must not send an otherwise decided pair through the ambiguity policy.
   const touching = roomsAtPoint(c.at, roomRects, tol);
-  const faces = connectorFaces(c, roomRects, pay);
+  const faces = connectorFaces(c, roomRects, pay, tol);
   // A connector that is not ON its host — a free `door at` far from every wall is still
   // given the nearest segment — has no faces of its own: it keeps the edge-touch answer and
   // straddles nothing. (The 3+-room policy probes it as it always has.)
@@ -392,7 +465,13 @@ export function connectorConnection(
     !split &&
     faces &&
     (many ? policy === "probe" && faces.every((f) => f.holders.length <= 1) : onHost) &&
-    faceConnection(faces, c.host!.category, (id) => many || touching.includes(id) || onNormal(id), roomRects);
+    faceConnection(
+      faces,
+      c.host!.category,
+      (id) => many || touching.includes(id) || onNormal(id),
+      roomRects,
+      hits.length ? touching : undefined,
+    );
   const ambiguous = !pair && !!(many || thickStraddle);
   let between: string[];
   if (pair) between = pair;
@@ -415,8 +494,8 @@ export function isOnHost(c: Pick<AccessConnector, "at" | "host">): boolean {
 /** An opening can reach a room drawn to its host's face. A nearest segment assigned
  *  to a distant free opening gives it no extra reach. Room adjacency keeps its own tolerance. */
 export function openingReach(c: Pick<AccessConnector, "at" | "host">, tol: number): number {
-  const half = (c.host?.thickness ?? 0) / 2;
-  return half > tol && isOnHost(c) ? half : tol;
+  const host = thickHost(c, tol);
+  return host ? host.thickness / 2 : tol;
 }
 
 type HostedPoint = Pick<AccessConnector, "at" | "host">;
@@ -448,8 +527,7 @@ export function firstFloor(
     else {
       // Curved rooms already carry the exact edges. A straight ring
       // and a rectangle use the same closed edge traversal.
-      const edges = box.edges ?? roomEdges({ at: box, size: box, poly: box.poly });
-      for (const e of edges) {
+      for (const e of floorEdges(box)) {
         if (e.t === "line") {
           const t = lineLineParams(at, n, e.a, sub(e.b, e.a));
           if (t && t.u >= 0 && t.u <= 1) take(t.s);
@@ -470,9 +548,10 @@ export function firstFloor(
  *  thin walls and off-host openings. At exactly twice the tolerance
  *  the authored arc can still meet a face between tessellation points. */
 export function openingFloors(c: HostedPoint, rooms: Map<string, RoomBox>, tol: number): FloorHit[] {
-  if (!c.host || c.host.thickness < 2 * tol || !isOnHost(c)) return [];
-  const reach = openingReach(c, tol);
-  const { n } = wallFaceProbes(c.host, c.at, reach);
+  const host = thickHost(c, tol);
+  if (!host) return [];
+  const reach = host.thickness / 2;
+  const { n } = wallFaceProbes(host, c.at, reach);
   const hits = [n, mul(n, -1)].map((dir) => firstFloor(c.at, dir, rooms, tol, reach));
   // An opening entirely inside one floor has not found a new perimeter.
   return hits[0]!.box && hits[0]!.box === hits[1]!.box ? [] : hits;
