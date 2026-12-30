@@ -768,6 +768,15 @@ test("Tab skips the closed Guide sidebar and reaches its controls when visible",
   await page.setViewportSize({ width: 959, height: 600 });
   await expect(menu).toBeFocused();
   await skipClosed();
+
+  await open();
+  await page.keyboard.press("Tab");
+  await expect(link).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/start");
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(".VPSidebar")).toBeHidden();
+  await expect(page.locator(".VPSidebar:focus-within")).toHaveCount(0);
 });
 
 /**
