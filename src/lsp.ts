@@ -616,6 +616,7 @@ function declaredNames(tokens: Token[], offset: number): { names: Declared[]; sc
   let header: { level: boolean; depth: number; arms: number } | undefined;
   let stair = -1; // the id of the last stair statement a door may name a landing of, until one is seen
   let scope = -1;
+  let inactiveDepth = 0;
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i]!;
     if (t.type === "eof") break;
@@ -651,6 +652,9 @@ function declaredNames(tokens: Token[], offset: number): { names: Declared[]; sc
       }
     }
     if (t.type === "lcurly") {
+      // Only a literal false arm is known dead without evaluating the plan.
+      if (!inactiveDepth && isIdentTok(prev, "false") && isIdentTok(tokens[i - 2], "if"))
+        inactiveDepth = stack.length + 1;
       if (header && header.arms > 0) {
         header.arms--;
         stack.push(current);
@@ -660,6 +664,7 @@ function declaredNames(tokens: Token[], offset: number): { names: Declared[]; sc
       }
     } else if (t.type === "rcurly") {
       if (header && stack.length <= header.depth) header = undefined;
+      if (stack.length === inactiveDepth) inactiveDepth = 0;
       stack.pop();
     } else if (isIdentTok(t, "stair") && prev?.type !== "equals") {
       stair = idAt(tokens, i + 1);
@@ -669,7 +674,7 @@ function declaredNames(tokens: Token[], offset: number): { names: Declared[]; sc
       names.push({ name, what: "stair", line, scope: current, at: i });
       stair = -1;
     } else if (
-      (isIdentTok(t, "room") || isIdentTok(t, "wall")) &&
+      ((!inactiveDepth && isIdentTok(t, "room")) || isIdentTok(t, "wall")) &&
       !isIdentTok(prev, "set") &&
       !isIdentTok(prev, "against")
     ) {

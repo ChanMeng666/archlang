@@ -92,4 +92,19 @@ describe("editor regressions (RM9.778)", () => {
       expect(completion(start, start.length).some((i) => i.label === "a")).toBe(false);
     }
   });
+
+  it("F03 excludes rooms in a literal false arm, including nested rooms, without guessing dynamic conditions", () => {
+    const src = `plan "P" {
+  let live = true
+  room id=a at (0,0) size 3000x3000
+  if false { room id=b at (0,0) size 3000x3000 if true { room id=c at (0,0) size 3000x3000 } }
+  else { room id=d at (3000,0) size 3000x3000 }
+  if live { room id=e at (6000,0) size 3000x3000 }
+  furniture bed in a centered
+}`;
+    expect(compile(src).errors).toEqual([]);
+    expect(completion(src, src.indexOf("a centered")).map((i) => i.label)).toEqual(["a", "d", "e"]);
+    const partial = src.slice(0, src.indexOf("a centered"));
+    expect(completion(partial, partial.length).map((i) => i.label)).toEqual(["a", "d", "e"]);
+  });
 });
