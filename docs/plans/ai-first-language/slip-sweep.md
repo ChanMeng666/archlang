@@ -81,7 +81,9 @@ position, spacing or spelling.
 Each row gives a complete clean input. Replace the indicated text once or delete it
 for `∅`. Both versions compile and return no default lint diagnostics. The example
 column identifies a silent draw of the same kind in the full run.
-The small plans isolate the edit and omit unrelated geometry.
+The shortest examples (`drop-statement` and `flip-door`) contain neither rooms
+nor sanitary fixtures. The `change-use` examples below have a room but no
+fixtures, so they cannot expose a conflict between use and fittings.
 
 | Operator | Example | Clean input | Replace | With |
 |---|---|---|---|---|
@@ -97,6 +99,26 @@ The small plans isolate the edit and omit unrelated geometry.
 | change-use | courtyard-family.arch | `plan "P" { room id=r at (0,0) size 4000x4000 uses bedroom walls from rooms exterior 200 partition 100 door on r.top at 1000 from start width 900 window on r.bottom width 900 }` | `bedroom` | `living` |
 | change-use | classroom-block.arch | `plan "P" { room id=r at (0,0) size 4000x4000 uses office walls from rooms exterior 200 partition 100 door on r.top at 1000 from start width 900 window on r.bottom width 900 }` | `office` | `living` |
 | change-use | library.arch | `plan "P" { room id=r at (0,0) size 4000x4000 uses storage walls from rooms exterior 200 partition 100 door on r.top at 1000 from start width 900 window on r.bottom width 900 }` | `storage` | `living` |
+
+### A furnished WC declared as a living room
+
+Change only `uses wc` to `uses living`. Leave the WC and basin in place.
+
+```text
+plan "P" {
+  room id=r at (0,0) size 4000x4000 uses wc
+  walls from rooms exterior 200 partition 100
+  door on r.top at 1000 from start width 900
+  window on r.bottom width 900
+  furniture wc in r anchor right flush size 700x400 rotate 90
+  furniture basin in r anchor top-right flush size 600x450
+}
+```
+
+Both versions compiled with zero diagnostics and passed default lint and strict
+validation on the hosted ArchLang compiler build `1.83.0-0ccc60b4`. `describe`
+classified the same room first as `Bathroom` and then as `LivingRoom`. This is a
+separate reproduction, outside the 305 draws.
 
 ### What silence means
 
