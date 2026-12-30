@@ -692,6 +692,7 @@ test.describe("wall selection (RM9.692)", () => {
     await page.locator(".cm-line").filter({ hasText: "id=aussenflur " }).click();
     await expect(layer.locator(".pg-wall-line")).toHaveAttribute("d", "M360 360L7160 360");
     await expect(layer.locator(".pg-wall-dots")).toHaveAttribute("d", "M360 360h0M7160 360h0");
+    await expect(layer.locator(".pg-wall-body")).toBeVisible();
     const after = await capture();
     const blueMinusRed = (img: PNG) => {
       const i = 4 * (cap.y * img.width + cap.x);

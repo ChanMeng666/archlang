@@ -81,7 +81,8 @@ export function createMarks(
     retryOnClick?: boolean;
     spans?: Set<string>;
     refresh?: () => void;
-    pick?: () => void;
+    joining?: boolean;
+    pick?: (preview: boolean) => void;
   };
   let page: Page | undefined;
   // Undo and storey changes can revisit several stalled requests. Keep only
@@ -115,24 +116,28 @@ export function createMarks(
       onPage = () => resolveLines(job);
       const reply = new Promise<string[]>((accept, reject) => {
         worker ??= new Worker(WALL_WORKER_URL, { type: "module", name: "archlang-walls" });
-        worker.onmessage = ({ data }: MessageEvent<WallReply>) => {
+        const active = worker;
+        active.onmessage = ({ data }: MessageEvent<WallReply>) => {
+          if (worker !== active) return;
           started = true;
           if (data === "ready") return;
-          if ("lines" in data) lines = data.lines;
-          else accept(data.bodies);
+          if ("lines" in data) {
+            lines = data.lines;
+            publish(next, lines, true);
+          } else accept(data.bodies);
         };
-        worker.onerror = reject;
-        worker.onmessageerror = () => {
+        active.onerror = reject;
+        active.onmessageerror = () => {
           started = true;
           reject();
         };
-        worker.postMessage(job);
+        active.postMessage(job);
       });
       const bodies = await Promise.race([reply, deadline]);
       if (next !== page) return;
       if (!lines || bodies.length !== lines.length) return lines ?? [];
-      for (const [i, body] of bodies.entries()) lines[i].body = body;
-      return lines;
+      // A new path list replaces the preview even for the same sheet and span.
+      return lines.map((line, i) => ({ ...line, body: bodies[i] }));
     } catch (error) {
       worker?.terminate();
       worker = undefined;
@@ -155,14 +160,18 @@ export function createMarks(
     }
   };
 
-  const publish = (next: Page, paths: WallPath[]) => {
+  const publish = (next: Page, paths: WallPath[], joining = false) => {
     if (next !== page) return;
+    const wasJoining = next.joining;
+    next.joining = joining;
     next.paths = paths;
-    next.spans = new Set(paths.map((w) => w.span));
+    next.spans ??= new Set(paths.map((w) => w.span));
     const { refresh, pick } = next;
-    next.pick = next.refresh = undefined;
+    next.refresh = undefined;
+    if (!joining) next.pick = undefined;
     refresh?.();
-    pick?.();
+    pick?.(joining);
+    if (wasJoining) paint();
   };
   const resolve = async (next: Page) => {
     const { source, level, files } = next.job;
@@ -199,7 +208,7 @@ export function createMarks(
   let reveal: ((span: string) => void) | undefined;
   /** The outline's widths in screen px (`--pg-k`): the drawing's user units per screen px. */
   const scale = () => {
-    const a = span && stage.querySelector("svg")?.getScreenCTM()?.a;
+    const a = (span || page?.joining) && stage.querySelector("svg")?.getScreenCTM()?.a;
     if (a) viewport.style.setProperty("--pg-k", `${1 / a}`);
   };
   // After each pan or zoom (the stage's `style`); at the end of a glide, a CSS transition whose
@@ -253,7 +262,7 @@ export function createMarks(
     if (source === undefined || !sameSource(source, currentSource())) return;
     const level = wallPage().level;
     const target = request(source, true);
-    const apply = () => {
+    const apply = (preview: boolean) => {
       if (ticket !== selection || level !== wallPage().level) return;
       const drawn = drawnSrc();
       if (drawn === undefined || !sameSource(source, currentSource())) return;
@@ -263,16 +272,29 @@ export function createMarks(
         return;
       }
       const wall = target.paths && wallAt(target.paths, shape);
+      // A mitre or cutout can change the owner. Preview the written run
+      // now, but move the editor only once, after the join or fallback.
+      if (preview) {
+        paintWalls(target.paths, wall ?? null);
+        scale();
+        return;
+      }
       choose(wall ?? (shape.room && spanOf(shape.room)) ?? null);
     };
-    if (target.spans) apply();
-    else target.pick = apply;
+    if (!target.spans || target.joining) target.pick = apply;
+    if (target.spans) apply(!!target.joining);
   };
   return {
     set,
     spanOf,
     pick,
-    cancelPick: () => selection++,
+    cancelPick() {
+      selection++;
+      if (page?.joining && page.pick) {
+        page.pick = undefined;
+        paint();
+      }
+    },
     wallSpans: () => current()?.spans,
     loadWalls(pos, refresh) {
       const { wallRanges } = wallPage();

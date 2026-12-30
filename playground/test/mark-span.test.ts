@@ -515,9 +515,15 @@ describe("wall statements on the drawing (RM9.692)", () => {
       postMessage(job: WallRequest) {
         requests.push(job);
         const answer = this.onmessage;
-        preview = () => answer({ data: { lines: resolveLines(job) } });
+        let sent = false;
+        preview = () => {
+          sent = true;
+          answer({ data: { lines: resolveLines(job) } });
+        };
         reply = () => {
-          const paths = resolvePage(job, (lines) => answer({ data: { lines: structuredClone(lines) } }));
+          const paths = resolvePage(job, (lines) => {
+            if (!sent) answer({ data: { lines: structuredClone(lines) } });
+          });
           answer({ data: { bodies: paths.map((w) => w.body!) } });
         };
       }
@@ -537,7 +543,7 @@ describe("wall statements on the drawing (RM9.692)", () => {
         constructor(readonly d: string) {}
       },
     );
-    // The fixture is a single horizontal run. Test the exact edge independently
+    // The fixtures use a horizontal run and one vertical crossing. Test the exact edge independently
     // of the browser's Path2D hit testing, covered in source-mark.spec.ts.
     const g = {
       lineWidth: 0,
@@ -545,6 +551,7 @@ describe("wall statements on the drawing (RM9.692)", () => {
         return x >= 0 && x <= 4000 && Math.abs(y) <= 100;
       },
       isPointInStroke(path: { d: string }, x: number, y: number) {
+        if (path.d === "M2000 -2000L2000 2000") return Math.abs(x - 2000) <= this.lineWidth / 2 && Math.abs(y) <= 2000;
         const offset = path.d.endsWith("Z") ? 100 : 0;
         return x >= 0 && x <= 4000 && Math.abs(Math.abs(y) - offset) <= this.lineWidth / 2;
       },
@@ -674,13 +681,17 @@ describe("wall statements on the drawing (RM9.692)", () => {
 
   it("keeps the worker's lines and dots at the join deadline, including after undo, without retrying", async () => {
     const { mark, hit, start, span, change, reveal, load, requests, workers, onPage, preview, reply } = wallSession();
-    const refresh = vi.fn();
+    const refresh = vi.fn(() => mark.set(span));
     mark.loadWalls(start, refresh);
     await vi.advanceTimersByTimeAsync(1);
     workers[0].onmessage({ data: "ready" });
+    expect(refresh).not.toHaveBeenCalled();
     preview();
     await vi.advanceTimersByTimeAsync(7_998);
-    expect(refresh).not.toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(document.querySelector(".pg-wall-line")?.getAttribute("d")).toBe("M0 0L4000 0");
+    expect(document.querySelector(".pg-wall-dots")?.getAttribute("d")).toBe("M0 0h0M4000 0h0");
+    expect(document.querySelector(".pg-wall-body")).toBeNull();
     await vi.advanceTimersByTimeAsync(1);
     expect(workers[0].terminate).toHaveBeenCalledOnce();
     expect(refresh).toHaveBeenCalledOnce();
@@ -711,6 +722,62 @@ describe("wall statements on the drawing (RM9.692)", () => {
     expect(load).toHaveBeenCalledTimes(2);
     expect(requests).toHaveLength(2);
     expect(onPage).not.toHaveBeenCalled();
+  });
+
+  it("upgrades the caret preview on the same sheet without a second refresh", async () => {
+    const { mark, start, span, preview, reply, reveal } = wallSession();
+    const refresh = vi.fn(() => mark.set(span));
+    mark.loadWalls(start, refresh);
+    await vi.advanceTimersByTimeAsync(0);
+    preview();
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(document.querySelector(".pg-wall-line")?.getAttribute("d")).toBe("M0 0L4000 0");
+    expect(document.querySelector(".pg-wall-body")).toBeNull();
+    const spans = mark.wallSpans();
+    reply();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mark.wallSpans()).toBe(spans);
+    expect(document.querySelector(".pg-wall-body")?.getAttribute("d")).toBe("M0 -100L4000 -100L4000 100L0 100L0 -100Z");
+    expect(document.querySelectorAll(".pg-wall-mark")).toHaveLength(1);
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(reveal).not.toHaveBeenCalled();
+  });
+
+  it("previews clicks immediately, cancels stale previews and jumps only once after the join", async () => {
+    const { mark, hit, span, preview, reply, reveal } = wallSession();
+    mark.pick(hit);
+    await vi.advanceTimersByTimeAsync(0);
+    preview();
+    expect(document.querySelector(".pg-wall-line")?.getAttribute("d")).toBe("M0 0L4000 0");
+    expect(document.querySelector(".pg-wall-body")).toBeNull();
+    expect(reveal).not.toHaveBeenCalled();
+    mark.cancelPick();
+    expect(document.querySelector(".pg-wall-mark")).toBeNull();
+    mark.pick(hit);
+    expect(document.querySelector(".pg-wall-line")).not.toBeNull();
+    expect(reveal).not.toHaveBeenCalled();
+    reply();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.querySelector(".pg-wall-body")).not.toBeNull();
+    expect(reveal).toHaveBeenCalledExactlyOnceWith(span);
+  });
+
+  it("prefers the thickest hit when only lines exist, preserving order on ties", () => {
+    wallSession();
+    const source = `plan "Cross" { units mm
+      wall partition thickness 100 { (0,0) (4000,0) }
+      wall exterior thickness 200 { (2000,-2000) (2000,2000) }
+    }`;
+    const [thin, thick] = resolveLines({ source, level: null });
+    expect(thin.d).toBe("M0 0L4000 0");
+    expect(thick.d).toBe("M2000 -2000L2000 2000");
+    const at = (x: number) => ({ point: { x, y: 0 } as DOMPoint });
+    expect(wallAt([thin, thick], at(2000))).toBe(thick.span);
+    expect(wallAt([thick, thin], at(2000))).toBe(thick.span);
+    expect(wallAt([thin, thick], at(2100))).toBe(thick.span);
+    expect(wallAt([thin, thick], at(2101))).toBe(thin.span);
+    expect(wallAt([thin, { ...thick, thickness: 100 }], at(2000))).toBe(thin.span);
+    expect(wallAt([{ ...thick, thickness: 100 }, thin], at(2000))).toBe(thick.span);
   });
 
   it("does not resolve on the page if a worker errored after loading", async () => {

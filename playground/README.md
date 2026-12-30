@@ -84,6 +84,9 @@ consumes the built core (`../dist/index.js`). Deployed at
   outline to select that wall, even over a patterned room floor. The room card still opens.
   Doors, windows, furniture and room labels keep their own clicks. A label's line and dot
   select its room even inside the outline. The highlight stays out of downloads.
+  The centreline and dots appear as soon as the coordinates arrive. A click previews
+  the thickest written run under the pointer. The editor waits for the joined faces
+  or the fallback before jumping to the statement.
   Loading the wall module and waiting for its worker share an eight-second limit. A timeout
   during the wall join leaves the centreline and dots available. Click along the written
   run to select it. If the coordinates never arrived, the wall has no highlight. Other

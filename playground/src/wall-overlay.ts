@@ -12,14 +12,16 @@ export function wallAt(paths: WallPath[], { point, demolitionPen }: WallHit): st
   if (!ctx) return null;
   ctx.miterLimit = 4;
   let penHit: string | null = null;
+  let lineHit: WallPath | undefined;
   if (demolitionPen) ctx.lineWidth = demolitionPen;
   for (const wall of paths) {
     if (!!wall.demolish !== (demolitionPen !== undefined)) continue;
     if (wall.body === undefined) {
-      // Only the line-only fallback lacks an ownership polygon. The click
-      // already hit wall ink. Keep its source reachable along the written run.
+      // Before the join or after a timeout, prefer the thickest written
+      // run under the point. Keep the first hit at equal thickness.
+      if (lineHit && lineHit.thickness >= wall.thickness) continue;
       ctx.lineWidth = wall.thickness + (demolitionPen ?? 0);
-      if (ctx.isPointInStroke(new Path2D(wall.d), point.x, point.y)) return wall.span;
+      if (ctx.isPointInStroke(new Path2D(wall.d), point.x, point.y)) lineHit = wall;
       continue;
     }
     if (!wall.body) continue;
@@ -29,7 +31,7 @@ export function wallAt(paths: WallPath[], { point, demolitionPen }: WallHit): st
     // fills. An internal seam has no pen to steal the neighbouring face.
     if (demolitionPen && !penHit && ctx.isPointInStroke(path, point.x, point.y)) penHit = wall.span;
   }
-  return penHit;
+  return lineHit?.span ?? penHit;
 }
 
 /** Paint only the chosen statement, including every placement or derived run.
