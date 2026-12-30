@@ -120,12 +120,23 @@ function contentOf({ comments, bodyStart, imperial, components, theme, ...plan }
   return { ...plan, theme: theme ?? {}, components: [...components.values()] };
 }
 
+// The effective settings on the tree omit overwritten values and unknown
+// attributes. A canonical reprint that loses their warnings must retry with
+// the written settings, even when it reads back to the same tree.
+const warningCodes = (ds: readonly Diagnostic[]) => ds.map((d) => d.code).sort();
+
 /** Internal round-trip check shared by fmt and repair. */
-export function readsBack(original: PlanNode, text: string, repairing = false): boolean {
+export function readsBack(
+  original: PlanNode,
+  text: string,
+  repairing = false,
+  warnings?: readonly Diagnostic[],
+): boolean {
   const { plan, diagnostics } = parse(text);
   return (
     !!plan &&
     !diagnostics.some((d) => d.severity === "error") &&
+    (!warnings || sameTree(warningCodes(warnings), warningCodes(diagnostics), false)) &&
     sameTree(contentOf(original), contentOf(plan), repairing)
   );
 }
@@ -223,14 +234,19 @@ function repairSplices(plan: PlanNode, source: string): string | undefined {
 
 /** Repair splices the original text. Format tries canonical order, then keeps settings
  * in place. Both candidates must parse back to the intended tree. */
-export function checkedPlan(plan: PlanNode, source: string, mode: "fmt" | "repair"): string | undefined {
+export function checkedPlan(
+  plan: PlanNode,
+  source: string,
+  mode: "fmt" | "repair",
+  warnings?: readonly Diagnostic[],
+): string | undefined {
   if (mode === "repair") return repairSplices(plan, source);
   // The printer reads gaps and retained source runs in LF. CR-only input can use
   // the same offsets throughout. Values and comment text still come from the AST.
   const printSource = sourceLineBreak(source) === "\r" ? source.replaceAll("\r", "\n") : source;
   for (const inPlace of [false, true]) {
     const formatted = formatPlan(plan, printSource, inPlace);
-    if (readsBack(plan, formatted)) return formatted;
+    if (readsBack(plan, formatted, false, warnings)) return formatted;
   }
   return undefined;
 }
@@ -275,7 +291,7 @@ function formatWithReadback(source: string, restoreEndings?: typeof sourceReprin
     return { formatted: source, parsed: false, refusal: "parse", diagnostics: [...diagnostics] };
   // Every number `format()` prints is a literal the author wrote, so it prints losslessly:
   // the text reads back as the same double, never rounded to 0.001 mm (M.8).
-  const printed = checkedPlan(plan, source, "fmt");
+  const printed = checkedPlan(plan, source, "fmt", diagnostics);
   const formatted = restoreEndings && printed !== undefined ? restoreEndings(source, printed) : printed;
   if (formatted !== undefined) return { formatted, parsed: true, diagnostics: [] };
   return {

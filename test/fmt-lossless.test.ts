@@ -566,3 +566,34 @@ it("keeps one blank line between wall points with or without a comment", () => {
   expect(wall(points)).toContain("(0, 0)\n\n    arc (3000, 0) radius 2000 cw\n\n    (3000, 3000)\n\n    close");
   expect(wall("\n\n(0,0)\n(3000,0)")).toContain("{ (0, 0) (3000, 0) }");
 });
+
+function codesOf(src: string) {
+  return describePlan(src).diagnostics.map((d) => d.code).sort();
+}
+
+it("retains the written settings behind each parser warning, including duplicates across statements", () => {
+  for (const [settings, warning] of [
+    ["north up north down", "W_SETTING_REPEATED"],
+    ["grid 10 grid 20 grid 30", "W_SETTING_REPEATED"],
+    ['theme { foo: "x" }', "W_UNKNOWN_THEME_KEY"],
+    ['style wall { strok: "x" }', "W_UNKNOWN_STYLE_KEY"],
+    ['title { project "A" project "B" }', "W_SETTING_REPEATED"],
+    ['accTitle "中文" accTitle ""', "W_DUP_ACC_METADATA"],
+    ['theme { foo: "x" foo: "y" font: "abc" }', "W_UNKNOWN_THEME_KEY"],
+  ] as const) {
+    const src = 'plan "P" { ' + settings + " }";
+    const once = formatChecked(src);
+    expect(codesOf(src), src).toContain(warning);
+    expect(once.parsed, src).toBe(true);
+    expect(once.formatted).toContain(settings);
+    expect(codesOf(once.formatted)).toEqual(codesOf(src));
+    expect(formatChecked(once.formatted)).toEqual(once);
+  }
+
+  const src = 'plan "P" { north up let a=1 north down let b=2 north right }';
+  const once = formatChecked(src);
+  expect(once.parsed).toBe(true);
+  expect(once.formatted).toContain("north up\n  let a = 1\n  north down\n  let b = 2\n  north right");
+  expect(codesOf(once.formatted)).toEqual(["W_EMPTY_PLAN", "W_SETTING_REPEATED", "W_SETTING_REPEATED"]);
+  expect(formatChecked(once.formatted)).toEqual(once);
+});
