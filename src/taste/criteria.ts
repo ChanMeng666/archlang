@@ -8,7 +8,7 @@
  * positions and hosts (R16), wall centrelines (R17), furniture footprints (R6), and beside the IR the
  * plan's measured `keep equal` statements (R39, `keepStateOfIr`). None reads an id
  * or a label as meaning (uses come from `describe().rooms[].uses`, which is `roomUses`). Pure,
- * deterministic, integer arithmetic (`./arith.ts`, `../geometry/min-rect.ts`).
+ * deterministic, with integer score arithmetic (`./arith.ts`, `../geometry/min-rect.ts`).
  *
  * A criterion is a COST and a judge. The cost is an upper bound on the judge's work, in the
  * units the judge counts on its {@link Work} counter (one unit per loop step: a room, a window,
@@ -39,7 +39,8 @@ import { keepStateOfIr } from "../ir/side-tables.js";
 import { type KeepResult, planIdOf } from "../keep.js";
 import { definingItems } from "../lint/defining.js";
 import { capFirst, makeNaming, type NameableRoom, sizeWords } from "../naming.js";
-import { polygonLabelPoint, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
+import { distanceBetween } from "../algebra/coordinates.js";
+import { cross3, polygonLabelPoint, rectRing } from "../geometry/polygon.js";
 import { ringWithArcs } from "../geometry/polygon-extra.js";
 import { type CompassLetter, FACINGS, oppositeLetter } from "../site.js";
 import { siteOrientation } from "../site-orientation.js";
@@ -632,28 +633,40 @@ const irRoomsOf = (s: TasteStorey): RRoom[] => s.ir.elements.filter((e): e is RR
 /** How many vertices a room's ring has (a rectangle has four; a circle its tessellation). */
 const ringSize = (r: RRoom): number => r.poly?.length ?? 4;
 
-/** A complete circle can also be written as a closed chain of arcs. Check
- * the solved edges, never the chord vertices. Each judge reserves one
- * read per written edge before this walk. */
+/** Reserve both walks before the judge starts, including a ring rejected at its last join. */
+const circleReads = (room: RRoom): number => 2 * (room.edges?.length ?? 0);
+
+/** Identify a full turn from the authored joins, before tessellation. Rounding a join to
+ * 0.001 mm can move the two solved centres in opposite directions. Short arcs and near
+ * diameters amplify that error, so weight each centre by sin²(sweep) up to a common
+ * factor of r⁴. Two exact semicircles already have the same midpoint. */
 function circleOf(room: RRoom, work: Work): RRoom["circle"] {
   const edges = room.edges;
   if (!edges || edges[0]?.t !== "arc") return room.circle;
   const { center, r, sweep } = edges[0].arc;
   let turn = 0;
+  let weight = 0;
+  let dx = 0;
+  let dy = 0;
   for (const e of edges) {
     work.n++;
     if (e.t !== "arc") return;
     const a = e.arc;
-    if (
-      a.sweep * sweep <= 0 ||
-      Math.abs(a.r - r) > VERTEX_EPS ||
-      Math.abs(a.center.x - center.x) > VERTEX_EPS ||
-      Math.abs(a.center.y - center.y) > VERTEX_EPS
-    )
-      return;
+    if (a.sweep * sweep <= 0 || a.r !== r) return;
     turn += a.sweep;
+    const w = cross3(a.center, a.a, a.b) ** 2;
+    weight += w;
+    dx += (a.center.x - center.x) * w;
+    dy += (a.center.y - center.y) * w;
   }
-  if (Math.abs(Math.abs(turn) - 2 * Math.PI) <= 1e-9) return { c: center, r };
+  if (Math.abs(Math.abs(turn) - 2 * Math.PI) > 1e-3) return;
+  const c = weight === 0 ? center : { x: center.x + dx / weight, y: center.y + dy / weight };
+  for (const e of edges) {
+    work.n++;
+    // A closed loop has one join per edge. Check each against the same circle.
+    if (e.t !== "arc" || Math.abs(distanceBetween(e.arc.a, c) - r) > 0.001) return;
+  }
+  return { c, r };
 }
 
 /** Keep the source point for distances measured relative to a corner (R16). */
@@ -905,7 +918,7 @@ const minRectCriterionCost =
       let k = n + 2 * s.summary.rooms.length + s.ir.elements.length;
       for (const r of irRoomsOf(s)) {
         if (!pick(uses.get(r.id) ?? [])) continue;
-        k += 1 + (r.edges?.length ?? 0) + ringSize(r) + minRectCost(ringSize(r));
+        k += 1 + circleReads(r) + ringSize(r) + minRectCost(ringSize(r));
       }
       return k;
     }, 1);
@@ -1443,7 +1456,7 @@ const R16: TasteCriterionDef = {
     let passes = 0;
     const skips: TasteSkip[] = [];
     const evidence = new EvidenceList();
-    let first: { names: Map<string, string>; room: string; nib: bigint } | null = null;
+    let first: { names: Map<string, string>; room: string; nib: string } | null = null;
     for (const s of storeys) {
       const names = namesOf(s, work, storeys.length > 1);
       const skippedRooms = new Set<string>();
@@ -1521,12 +1534,16 @@ const R16: TasteCriterionDef = {
             continue;
           }
           items++;
-          if (best.nib <= limit) passes++;
-          else first ??= { names, room: side, nib: best.nib };
+          // Keep whole millimetres unless rounding would make a missed limit look met.
+          const missed = best.nib > limit;
+          const places = missed && (best.nib + 500n) / 1000n === (limit + 500n) / 1000n ? 3 : 0;
+          const nib = fmtRatio(best.nib, 1000n, places);
+          if (missed) first ??= { names, room: side, nib };
+          else passes++;
           evidence.add(
             s,
             [d.id, side],
-            `jamb ${fmtRatio(best.nib, 1000n, 3)} mm from the room's nearest corner (a corner door at most ${fmtRatio(limit, 1000n, 3)} mm)`,
+            `jamb ${nib} mm from the room's nearest corner (a corner door at most ${fmtRatio(limit, 1000n, places)} mm)`,
           );
         }
       }
@@ -1534,7 +1551,7 @@ const R16: TasteCriterionDef = {
     if (items === 0) return skipped("R16", "too-few-items", skips);
     const p = ramp({ num: BigInt(passes), den: BigInt(items) }, { num: 0n, den: 1n }, { num: 1n, den: 1n });
     const message = first
-      ? `A door into ${first.names.get(first.room)} stands ${fmtRatio(first.nib, 1000n, 3)} mm from the room's nearest corner: ` +
+      ? `A door into ${first.names.get(first.room)} stands ${first.nib} mm from the room's nearest corner: ` +
         `${passes} of ${plural(items, "door")} into a room under 15 m² ${passes === 1 || items === 1 ? "sits" : "sit"} at a corner.`
       : `Every door into a room under 15 m² (${plural(items, "door")}) sits at a corner, leaving the walls whole.`;
     return {
@@ -1592,7 +1609,7 @@ const R17: TasteCriterionDef = {
       let edges = 0;
       for (const r of irRoomsOf(s)) {
         verts += ringSize(r);
-        edges += r.edges?.length ?? 0;
+        edges += circleReads(r);
       }
       const segs = s.ir.walls.reduce((k, w) => k + w.points.length, 0);
       const l = verts + segs;
@@ -1889,7 +1906,7 @@ const R20: TasteCriterionDef = {
       const rooms = irRoomsOf(s).filter((r) => ids.has(r.id));
       if (rooms.length === 0) continue;
       for (const r of rooms)
-        n += (r.edges?.length ?? 0) + floorReads(ringSize(r), r.circle ? "circle" : r.poly ? "polygon" : "rect");
+        n += circleReads(r) + floorReads(ringSize(r), r.circle ? "circle" : r.poly ? "polygon" : "rect");
       wet.push({
         level: s.level ?? 0,
         rooms: rooms.length,

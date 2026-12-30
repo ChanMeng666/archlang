@@ -1,9 +1,9 @@
 /**
- * The taste layer's exact arithmetic (ADR 0032; design §2.3). Every value that reaches a pinned
- * byte is decided in integers: counts are plain integers, lengths are lattice integers (the
- * 0.001 mm lattice, below 2³⁶ within `MODEL_RANGE_MM`), and every product, ramp and mean is a
- * `BigInt` rational rounded half up in integers to a PERMYRIAD (a score in [0, 1] times 10,000).
- * No transcendental call, no float division upstream of a score.
+ * Taste arithmetic (ADR 0032, design §2.3). Measure geometric gaps in floating point,
+ * including half an opening, before rounding to the 0.001 mm lattice. Arc joins may lie
+ * within 0.001 mm of a common circle and its total sweep within 0.001 rad of a full turn.
+ * Counts and lattice lengths are integers. Ramps and means use `BigInt` ratios rounded
+ * half up to a permyriad (a score in [0, 1] times 10,000).
  */
 
 /** The largest permyriad: a score of 1. */

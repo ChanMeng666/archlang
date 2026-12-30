@@ -50,6 +50,8 @@ it("uses drawing precision for the parking bay, clear depth and vehicle opening"
     const findings = lint(source);
     return findings.filter((d) => d.code?.startsWith("W_GARAGE")).map((d) => d.code);
   };
+  const bay = lint('plan "Bay" { grid 0 room at (0,0) size 2650.6x6200 uses garage }');
+  expect(bay.find((d) => d.code === "W_GARAGE_TOO_NARROW")?.message).toMatch(/2650 mm across.*50 mm short/);
   expect(codes(-0.0004)).toEqual([]);
   expect(codes(-0.001)).toEqual(["W_GARAGE_TOO_NARROW", "W_GARAGE_TOO_NARROW", "W_GARAGE_OPENING_UNDERSIZED"]);
 });
@@ -74,6 +76,13 @@ it("R16 measures the jamb gap before rounding, including half ticks in a centred
   }`,
       "R16",
     );
+  const near = door(0, 3000, "1050.001 from start", 900);
+  expect(near.message).toContain("stands 600.001 mm");
+  expect(near.evidence[0]?.fact).toContain("jamb 600.001 mm");
+  const ordinary = door(0, 3000, "1050.6 from start", 900);
+  expect(ordinary.message).toContain("stands 601 mm");
+  expect(ordinary.evidence[0]?.fact).toContain("jamb 601 mm");
+  expect(door(0, 3000, "1049.9 from start", 900).evidence[0]?.fact).toContain("jamb 600 mm");
   for (const y of [0, 0.0006, -2200.4]) {
     for (const end of ["start", "end"]) {
       expect(door(y, 3000, `1050.0006 from ${end}`, 900).score).toBe(0);
@@ -130,6 +139,35 @@ it("recognises a complete turn with one centre and radius, in either direction",
     "polygon (0,3000) arc (6000,3000) radius 3000 cw arc (0,3000) radius 3000.001 cw",
   ])
     expect(criterion(plan(shape), "R18").assessable).toBe(true);
+});
+
+it("R18 and R20 recognise 120° and 45° arcs with joins written to 0.001 mm", () => {
+  const thirds =
+    "polygon (6000,3000) arc (1500,5598.076) radius 3000 cw arc (1500,401.924) radius 3000 cw arc (6000,3000) radius 3000 cw";
+  const eighths = `polygon (6000,3000)
+    arc (5121.32,5121.32) radius 3000 cw arc (3000,6000) radius 3000 cw
+    arc (878.68,5121.32) radius 3000 cw arc (0,3000) radius 3000 cw
+    arc (878.68,878.68) radius 3000 cw arc (3000,0) radius 3000 cw
+    arc (5121.32,878.68) radius 3000 cw arc (6000,3000) radius 3000 cw`;
+  const bed = (shape: string) => `plan "P" { grid 0 room id=a ${shape} uses bedroom }`;
+  for (const shape of [thirds, eighths]) {
+    expect(criterion(bed(shape), "R18").assessable).toBe(false);
+    expect(taste(bed(shape)).score).toBe(0.5);
+    for (const [x, y, count] of [
+      [8980, 3390, 2],
+      [3000, 8998.999, 2],
+      [3000, 8999, 0],
+    ] as const) {
+      const wet = `plan "Wet" { grid 0
+        level 0 { room id=a ${shape} uses bath }
+        level 1 { room id=b circle at (${x},${y}) radius 3000 uses bath }
+      }`;
+      expect(criterion(wet, "R20").measured).toEqual({ num: count, den: 2 });
+      for (const row of tasteWork(wet)) expect(row.work, row.id).toBeLessThanOrEqual(row.cost);
+    }
+  }
+  // Equal radii and a near-full turn alone do not put the displaced join on the circle.
+  expect(criterion(bed(eighths.replace("5121.32,5121.32", "5121.325,5121.32")), "R18").assessable).toBe(true);
 });
 
 it("R20 compares round floors by centre distance with a strict 1 mm margin", () => {
@@ -198,6 +236,31 @@ it("counts rooms against the raw target even when their scores round to one", ()
     expect(row.message).toContain(`just ${direction}`);
     expect(criterion(exact, id).measured).toEqual({ num: 1, den: 1 });
   }
+});
+
+it("R17 does not claim every level meets the target when the mean rounds to one", () => {
+  // With only halls R17 counts every room. The 100 pairs use 300 x axes and two y axes.
+  // The last room fills a gap.
+  // 302/201 exceeds 1.5, scoring 9975. With 49 perfect levels the mean is 9999.5.
+  const grid = `for i in 0..2 {
+    room at (i*3000,0) size 3000x3000 uses hall
+    room at (i*3000,3000) size 3000x3000 uses hall
+  }`;
+  const source = `plan "Axes" {
+    level 0 {
+      for i in 0..100 {
+        room at (i*9000,0) size 3000x3000 uses hall
+        room at (i*9000+3000,0) size 3000x3000 uses hall
+      }
+      room at (6000,0) size 3000x3000 uses hall
+    }
+    ${Array.from({ length: 49 }, (_, i) => `level ${i + 1} { ${grid} }`).join("\n")}
+  }`;
+  const row = criterion(source, "R17");
+  expect(row.score).toBe(1);
+  expect(row.measured).toEqual({ num: 302 + 49 * 6, den: 201 + 49 * 4 });
+  expect(row.message).toContain("distinct axes per room on level 0");
+  expect(criterion(`plan "Grid" { ${grid} }`, "R17").message).toContain("1.5 axes per room at most");
 });
 
 it("R9 names a room missing its own target when two uses have the same aspect", () => {
