@@ -320,11 +320,12 @@ export class PointInterner {
  * area does not depend on the tessellation step.
  */
 export function loopArea(loop: EdgeLoop): number {
-  return loopAreaFrom(loop, 0, 0);
+  if (!loop.length) return 0;
+  const origin = edgeStart(loop[0]!);
+  return loopAreaFrom(loop, origin.x, origin.y);
 }
 
-/** A local origin keeps small products accurate on distant room rings.
- * Other readers retain their world-coordinate arithmetic. */
+/** A local origin keeps small products accurate on distant rings. */
 export function loopAreaFrom(loop: EdgeLoop, x: number, y: number): number {
   let shoelace = 0;
   let bulge = 0;

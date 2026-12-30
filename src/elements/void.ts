@@ -81,6 +81,7 @@ import { weightWidth } from "../scene.js";
 import type { RVoid } from "../ir.js";
 import { rectCorners } from "../geometry.js";
 import { effectiveVertices, polygonBounds, polygonSelfIntersects, polygonSignedArea2 } from "../geometry/polygon.js";
+import { echoName } from "../element-name.js";
 import { fmtSource } from "../num-format.js";
 import { chargeSteps } from "../expr.js";
 import { rectilinear, ringParts, sortSteps } from "../room-tiling.js";
@@ -332,15 +333,17 @@ export const voidEl: ElementDef = {
       const b = polygonBounds(ring);
       const refused: RVoid = { kind: "void", id, at: pointAt(b.x, b.y), size: { w: 0, h: 0 }, span: n.span };
       const polyDiag = (why: string): RVoid => {
-        ctx.diag({ severity: "error", message: `Void "${id}" ${why}`, code: "E_VOID_POLY", span: n.span });
+        ctx.diag({ severity: "error", message: `Void "${echoName(id)}" ${why}`, code: "E_VOID_POLY", span: n.span });
         return refused;
       };
+      // Retain a slanted ring for the courtyard refusal. It still covers no floor.
+      if (effective.length >= 3 && !rectilinear(effective)) refused.poly = ring;
       if (effective.length < 4) {
         return polyDiag(
           `is a degenerate ring — ${effective.length} effective vertices after removing duplicate and collinear points (4 are needed)`,
         );
       }
-      if (!rectilinear(effective)) {
+      if (refused.poly) {
         return polyDiag(
           "has a slanted edge — a void ring runs only horizontally and vertically (an L, a U), because the walking grid and the stair and furniture checks read a hole as rectangles",
         );

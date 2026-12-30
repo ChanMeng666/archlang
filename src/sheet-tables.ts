@@ -66,10 +66,9 @@ import { ROUTE_KINDS, type RouteKind } from "./ast.js";
 import { ROUTE_STYLES } from "./elements/route.js";
 import { groundMaterialsUsed, outdoorAreaMm2 } from "./elements/outdoor.js";
 import { FAMILY_OF, FIXTURE_CATEGORIES, hasFixtureGlyph } from "./elements/fixtures-glyphs.js";
-import { fmt2, plainDigits, roundArea } from "./num-format.js";
+import { fmt2, plainDigits, roundArea, roundHundredths } from "./num-format.js";
 import { roomAreaMm2 } from "./analyze/rooms.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands } from "./analyze/net-area-memo.js";
-import { r2 } from "./describe/shared.js";
 import { openingCount, openingTypeRows, type OpeningRow } from "./opening-schedule.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { drawsCoreBand } from "./elements/wall-core-band.js";
@@ -379,7 +378,7 @@ const listedOutdoor = (e: { kind: string }): e is ROutdoor =>
   e.kind === "outdoor" && ((e as ROutdoor)._idAuthored === true || (e as ROutdoor).label !== undefined);
 
 /** A sum of rounded rows, rounded again: the figure a reader can add up from the drawn cells. */
-const rowSum = (rows: readonly OutdoorScheduleRow[]): number => r2(rows.reduce((s, r) => s + r.area_m2, 0));
+const rowSum = (rows: readonly OutdoorScheduleRow[]): number => roundHundredths(rows.reduce((s, r) => s + r.area_m2, 0));
 
 /**
  * The work {@link outdoorSchedule} does on a storey, as a step count: a pass over the elements, the

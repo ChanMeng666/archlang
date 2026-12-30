@@ -127,7 +127,7 @@ import { doorSummaries, openingSummaries, windowSummaries } from "./describe/ope
 import { copyFurnitureRows, furnitureSummaries } from "./describe/furniture.js";
 import { MAX_LINT_PLAN_STEPS, type PlanSteps, type StepStop } from "./lint/plan-steps.js";
 import { storeyAllowance } from "./lint/storey-allowance.js";
-import { roundArea } from "./num-format.js";
+import { roundArea, roundHundredths } from "./num-format.js";
 import { r2 } from "./describe/shared.js";
 import { r3 } from "./describe/shared-rows.js";
 import { barriersOf } from "./wall-band.js";
@@ -992,7 +992,7 @@ function summarizeStorey(
     // Never a sum over a subset: one omitted room omits the total.
     ...(netFloor !== undefined ? { net_floor_area_m2: netFloor } : {}),
     // Outdoor area keeps the sum of the rounded surface rows. Spread, so a plan with no ground has no key at all.
-    ...(outdoor.length > 0 ? { outdoor_area_m2: r2(outdoor.reduce((s, o) => s + o.area_m2, 0)) } : {}),
+    ...(outdoor.length > 0 ? { outdoor_area_m2: roundHundredths(outdoor.reduce((s, o) => s + o.area_m2, 0)) } : {}),
   };
 
   // Reuse the sheet's grouping and row rounding. The all-surfaces total above includes unlisted ground.
@@ -1352,7 +1352,9 @@ function withAllLevelsGrossArea(
         },
       }
     : {
-        gross_internal_area_all_levels_m2: r2(storeys.reduce((n, s) => n + (s.t.gross_internal_area_m2 ?? 0), 0)),
+        gross_internal_area_all_levels_m2: roundHundredths(
+          storeys.reduce((n, s) => n + (s.t.gross_internal_area_m2 ?? 0), 0),
+        ),
         ...(left.length > 0 ? { gross_internal_area_all_levels_leaves_out: left } : {}),
       };
   // RM9.2: the building's floor area, after its gross internal area, on two or more storeys only.

@@ -805,8 +805,8 @@ export function linkRings(
         .join(", ");
       const remedy = !covers
         ? "an `around` wall is one ring, so it cannot also go round a hole"
-        : excluded
-          ? `outdoor surface "${echoName(excluded)}" has a slanted edge, so it does not count; cover the whole hole with surfaces whose edges are all horizontal or vertical`
+        : excluded?.id
+          ? `${excluded.kind === "void" ? "void" : "outdoor surface"} "${echoName(excluded.id)}" has a slanted edge, so it does not count; cover the whole hole with surfaces whose edges are all horizontal or vertical`
           : "a hole must be covered exactly by `outdoor` surfaces (a courtyard) or by a `void`";
       notTiling.push(
         `the rooms enclose a hole ${box}${verdict ? ` that is ${verdict}` : ""} (bounded by ${by}); ${remedy}`,
@@ -1167,7 +1167,7 @@ function ringBounds(ring: readonly Point[]) {
  * hole must be covered, by one kind only, and every cover must lie wholly inside the hole or
  * wholly outside it. A non-rectilinear cover covers no cell exactly and is left out.
  */
-function holeCover(ring: readonly Point[], hb: TileRect, covers: readonly TileCover[]): [string, string?] {
+function holeCover(ring: readonly Point[], hb: TileRect, covers: readonly TileCover[]): [string, TileCover?] {
   chargeSteps(1);
   const slanted: TileCover[] = [];
   // Process the hole first. The leading step above pays for its slot.
@@ -1176,7 +1176,7 @@ function holeCover(ring: readonly Point[], hb: TileRect, covers: readonly TileCo
     // A slot in just one list, plus testing, bounds and both axes.
     chargeSteps(1 + 4 * (c.poly?.length ?? 0));
     if (c.poly && !rectilinear(c.poly)) {
-      if (c.kind === "outdoor") slanted.push(c);
+      slanted.push(c);
       continue;
     }
     const b = c.rect ?? ringBounds(c.poly!);
@@ -1186,13 +1186,13 @@ function holeCover(ring: readonly Point[], hb: TileRect, covers: readonly TileCo
   // Only explain a failed cover. Name one actual overlap, never a surface
   // just touching the hole or a diagonal across an unrelated corner of its box.
   let kinds = 0;
-  const gap = (): [string, string?] => [
+  const gap = (): [string, TileCover?] => [
     kinds ? "partly covered" : "uncovered",
     slanted.find((c) => {
       // Pay for the box test. polygonsOverlap charges the remaining edge reads.
       chargeSteps(ring.length + c.poly!.length);
       return polygonsOverlap(ring, c.poly!, 0);
-    })?.id,
+    }),
   ];
   if (near.length === 1) return gap();
   // A cut has one entry, irrespective of how many covers touch it.
