@@ -25,7 +25,7 @@ import { fileURLToPath } from "node:url";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { type CatalogEntry, ERROR_CATALOG, ERROR_CODES } from "../src/error-catalog.js";
 import { FIX_PRODUCERS } from "../src/fixable-codes.js";
-import { compile, type Diagnostic, lint } from "../src/index.js";
+import { compile, type Diagnostic, lintAfterCompile } from "../src/index.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -55,7 +55,7 @@ interface Seen {
 function diagnosticsOf(file: string): Diagnostic[] {
   const source = readFileSync(file, "utf8");
   const world = makeNodeWorld(dirname(file), ROOT);
-  const all = [...compile(source, { world, noCache: true }).diagnostics, ...lint(source, { world })];
+  const all = [...compile(source, { world, noCache: true }).diagnostics, ...lintAfterCompile(source, { world })];
   const seen = new Set<string>();
   return all.filter((d) => {
     const key = `${d.code}@${d.span ? `${d.span.start}-${d.span.end}` : "-"}@${d.message}`;

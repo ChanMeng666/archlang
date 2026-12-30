@@ -49,11 +49,12 @@ export function arcWindowRoom(
   roomRects: Map<string, RoomBox>,
   tol: number,
   segs: readonly WallSegment[],
+  pay?: (reads: number) => void,
 ): string | null {
   const host = w.host;
   const arc = host.arc;
   if (!arc) return null;
-  const faces = connectorFaces(w, roomRects);
+  const faces = connectorFaces(w, roomRects, pay);
   if (faces) {
     const a = roomOfFace(faces[0]) ?? null;
     const b = roomOfFace(faces[1]) ?? null;

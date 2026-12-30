@@ -371,7 +371,8 @@ function storeyReader(
   carried: ReturnType<typeof carrier>,
 ): (door: RDoor) => LiftHeadroom {
   const ir = storeys[i]!;
-  const clear = level(ceilingOf(ir)?.clearHeight, "clear");
+  const ceiling = ceilingOf(ir);
+  const clear = level(ceiling?.clearHeight, "clear");
   let own: ReturnType<typeof ownFaces> | undefined;
   let layers: ReturnType<typeof layersDown> | undefined;
 
@@ -448,6 +449,8 @@ function storeyReader(
     if (top === "none") top = plain(door, floor);
     if (top === "part") return { headroom_omitted: "partly-covered" };
     if (top && roomAbove(storeys[i + 1], floor)) {
+      // With no space below the slab, the storey height is not a usable fallback.
+      if (ceiling?.omitted === "slab-above-too-thick") return { headroom_omitted: "no-height" };
       const slab = clear ?? level(ir._heightWritten ? ir.storeyHeight : undefined, "wall");
       // Its floor is above, at a height nobody wrote.
       top = slab && lower(top, slab);
