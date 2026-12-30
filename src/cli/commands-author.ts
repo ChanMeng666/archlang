@@ -209,18 +209,21 @@ export function cmdRepair(args: Args, io: CliIo): number {
     // Compile in the output file's import context: relocating even an unchanged
     // plan can break a relative import. JSON above is a report and writes no plan.
     const outputDir = fileOutput ? baseDirOf(io, target) : inputDir;
-    const world = outputDir === inputDir ? inputWorld : makeNodeWorld(outputDir);
+    const relocated = inputDir.dir !== outputDir.dir;
+    const moved = relocated || inputDir.entry !== outputDir.entry;
+    const world = moved ? makeNodeWorld(outputDir) : inputWorld;
     const errors = compile(text, { world, noCache: true }).diagnostics.filter((d) => d.severity === "error");
     if (errors.length) {
       if (!fileOutput) io.stdout.write(source);
       if (!args.quiet) {
-        const inputErrors = !r.changed && inputDir === outputDir ? errors : repairErrors(source, inputWorld).errors;
+        const inputErrors = !r.changed && !moved ? errors : repairErrors(source, inputWorld).errors;
         const inputError = inputErrors[0];
         if (inputError) {
           io.stderr.write(`  the input does not compile: ${inputError.code} — ${inputError.message}\n`);
         } else {
+          // Even without a furniture move the new name can turn an import into a cycle.
           const step =
-            inputDir !== outputDir ? "writing at the destination" : `moving ${r.changes.map((c) => c.id).join(", ")}`;
+            relocated || !r.changed ? "writing at the destination" : `moving ${r.changes.map((c) => c.id).join(", ")}`;
           io.stderr.write(`  ${step} would produce ${errors[0]!.code} — ${errors[0]!.message}\n`);
         }
         emitDiagnosticsHuman(io, text, errors, args.quiet);
@@ -311,7 +314,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     const proven = proveWhileFixes(src, { world }, { compile: compiled, lint: linted });
     if (proven.length === 0) return ds;
     return ds.map((d) => {
-      if (d.code !== "W_WHILE_DEPRECATED" || !d.span) return d;
+      if (d.code !== "W_WHILE_DEPRECATED" || d.file !== undefined || !d.span) return d;
       const p = proven.find((x) => x.span.start === d.span!.start && x.span.end === d.span!.end);
       return p ? { ...d, fixes: [p.fix] } : d;
     });
@@ -483,7 +486,7 @@ function fixRefactor(
   const { source } = read;
   const r =
     request.kind === "relative-room"
-      ? relativeRoom(source, request.name, { world }, sha256Hex(source) === read.hash)
+      ? relativeRoom(source, request.name, { world }, read.lossless)
       : refactor(source, request, { world });
   const label = args.refactor ?? "";
 

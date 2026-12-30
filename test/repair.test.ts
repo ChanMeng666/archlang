@@ -215,6 +215,23 @@ describe("arch repair", () => {
     furniture id=b widget at (400,200) size 1100x600 in r0
   }`;
 
+  it("reports a local cycle even though a clear position exists farther along the wall", () => {
+    const plan = (x: number) => `plan "P" {
+      wall partition thickness 200 { (0,0) (0,3000) }
+      furniture box at (600,800) size 1000x800
+      furniture id=b box at (${x},800) size 600x800
+    }`;
+    const stuck = repair(plan(0));
+    expect(stuck.changed).toBe(false);
+    expect(stuck.source).toBe(plan(0));
+    expect(stuck.unresolved.find((u) => u.id === "b")?.reason).toBe(
+      "repair cycles between 2 positions ((0,800) ↔ (100,800)). These moves do not resolve the conflict. Move the piece manually.",
+    );
+    expect(compile(plan(2000)).errors).toEqual([]);
+    expect(lint(plan(2000))).toEqual([]);
+    expect(repair(plan(2000)).unresolved).toEqual([]);
+  });
+
   it("settles a piece with no on-grid seat between two walls instead of ping-ponging", () => {
     const r1 = repair(SQUEEZE);
     expect(repair(r1.source).source).toBe(r1.source);

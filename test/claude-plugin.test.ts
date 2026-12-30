@@ -10,9 +10,22 @@
  * image, only from a Verified organization, so the folder starts no local server and holds only those
  * types; the Cursor plugin (its rule, its local server) is its own folder, `plugins/archlang-cursor/`.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+// @ts-expect-error — a zero-dep .mjs script with no type declarations.
+import { scanPluginDir } from "../scripts/check-no-npx-in-plugin.mjs";
 import { BUNDLED_ROOT_FILES, HOSTED_MCP_URL } from "../scripts/gen-agent-manifests.js";
 
 const read = (p: string) => JSON.parse(readFileSync(resolve(p), "utf8"));
@@ -165,4 +178,97 @@ describe("plugin folder", () => {
   it("is not shipped in the npm package (the plugin installs from git, not npm)", () => {
     expect(read("package.json").files).not.toContain("plugins");
   });
+});
+
+describe("check-no-npx-in-plugin", () => {
+  const tempDirs: string[] = [];
+
+  function makeTempPlugin(files: Record<string, string | Buffer>): string {
+    const dir = mkdtempSync(join(tmpdir(), "archlang-npx-scan-"));
+    tempDirs.push(dir);
+    for (const [relPath, content] of Object.entries(files)) {
+      const full = join(dir, relPath);
+      mkdirSync(join(full, ".."), { recursive: true });
+      writeFileSync(full, content);
+    }
+    return dir;
+  }
+
+  afterEach(() => {
+    while (tempDirs.length > 0) {
+      rmSync(tempDirs.pop()!, { recursive: true, force: true });
+    }
+  });
+
+  it("scans dot-directories such as .claude-plugin", () => {
+    const dir = makeTempPlugin({
+      ".claude-plugin/plugin.json": '{"note": "run npx -y foo"}\n',
+      ".hidden/nested/guide.md": "Use uvx some-tool\r\nto run it.\r\n",
+    });
+
+    const results = scanPluginDir(dir) as Array<{ file: string; findings: Array<{ line: number; text: string }> }>;
+    expect(results).toEqual([
+      {
+        file: join(dir, ".claude-plugin/plugin.json"),
+        findings: [{ line: 1, text: '{"note": "run npx -y foo"}' }],
+      },
+      {
+        file: join(dir, ".hidden/nested/guide.md"),
+        findings: [{ line: 1, text: "Use uvx some-tool" }],
+      },
+    ]);
+  });
+
+  it("skips node_modules and .git directories", () => {
+    const dir = makeTempPlugin({
+      "node_modules/pkg/index.md": "npx ignored\n",
+      ".git/config.txt": "uvx ignored\n",
+      "README.md": "Safe installed archlang command.\n",
+    });
+
+    expect(scanPluginDir(dir)).toEqual([]);
+  });
+
+  it("skips binary assets and files outside the text extension allow-list", () => {
+    const dir = makeTempPlugin({
+      ".claude-plugin/icon.png": Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, ...Buffer.from("npx -y bad")]),
+      "assets/logo.webp": Buffer.from("uvx bad\x00data"),
+      "assets/payload.bin": Buffer.from("npx bad\x00binary"),
+      "skills/sample/SKILL.md": "Call npx here\n",
+    });
+
+    expect(scanPluginDir(dir)).toEqual([
+      {
+        file: join(dir, "skills/sample/SKILL.md"),
+        findings: [{ line: 1, text: "Call npx here" }],
+      },
+    ]);
+  });
+
+  it("scans every allow-listed text extension", () => {
+    const dir = makeTempPlugin({
+      "a.md": "npx one\n",
+      "b.txt": "uvx two\n",
+      "c.json": '{"cmd": "NPX three"}\n',
+      "d.yaml": "hint: UVX four\n",
+      "e.yml": "hint: npx five\n",
+    });
+
+    const results = scanPluginDir(dir) as Array<{ file: string; findings: Array<{ line: number; text: string }> }>;
+    expect(results.map((r) => r.file).sort()).toEqual([
+      join(dir, "a.md"),
+      join(dir, "b.txt"),
+      join(dir, "c.json"),
+      join(dir, "d.yaml"),
+      join(dir, "e.yml"),
+    ]);
+  });
+
+  it("reports no findings in the real plugins/archlang folder and exits cleanly via CLI", () => {
+    expect(scanPluginDir(resolve("plugins/archlang"))).toEqual([]);
+    const out = execFileSync(process.execPath, [resolve("scripts/check-no-npx-in-plugin.mjs")], {
+      encoding: "utf8",
+    });
+    expect(out.trim()).toBe("check-no-npx-in-plugin: OK");
+  }, 30_000);
 });

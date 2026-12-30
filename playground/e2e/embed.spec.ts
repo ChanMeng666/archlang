@@ -229,12 +229,10 @@ test.describe("embed page", () => {
   });
 
   test("an undecodable #z= payload falls back to the built-in demo plan", { tag: "@prod" }, async ({ page }) => {
-    // ACTUAL behaviour, pinned: `srcFromHash` returns null and `init()` falls back
-    // to its own one-room default, which compiles — so `#embedErr` stays HIDDEN.
-    // The error strip reports COMPILE failures, not link failures. A stale or
-    // truncated link therefore shows a plan, never a blank iframe.
+    // A failed link gets its own notice. The fallback still compiles without a drawing error.
     await page.goto("/embed.html#z=!!!not-a-valid-payload!!!");
     await waitForPlan(page);
+    await expect(page.locator(".shared-notice-text")).toHaveText("This link could not be read.");
     await expect(page.locator("#embedErr")).toBeHidden();
     await expect(page.locator(".pz-stage svg")).toContainText("Room");
   });
