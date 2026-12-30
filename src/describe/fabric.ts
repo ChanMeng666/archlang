@@ -10,6 +10,7 @@ import type { resolvePlan } from "../resolve-full.js";
 import { keepHalfOf } from "../keep-summary.js";
 import { derivedRingsOf, diffWallNameOf } from "../wall-phrase-diff.js";
 import type { RDoor, RWindow, ROpening, RWall as RWallFact } from "../ir.js";
+import { hasClosingSegment } from "../geometry.js";
 import type { Point } from "../ast.js";
 
 /**
@@ -28,12 +29,8 @@ export interface DiffWallFact {
   auto?: true;
   /** The `place`d instance it was made in. */
   instance?: string;
-  category: string;
-  thickness: number;
-  closed: boolean;
-  points: Point[];
-  /** Per segment index: the arc's radius and signed sweep, absent for a straight run. */
-  arcs: Array<{ r: number; sweep: number } | undefined>;
+  /** The resolved wall, read only. Share its geometry with the quantity reader. */
+  wall: RWallFact;
   /** The rooms the wall stands by, by relation: a derived partition's or a pairwise wall's
    *  pair, an `around` list, or `"rooms"` for a derived ring (it follows the room union). */
   follows?: string[] | "rooms";
@@ -59,7 +56,7 @@ export interface DiffFabric {
 
 function sameSegment(w: RWallFact, a: Point, b: Point): boolean {
   const n = w.points.length;
-  const last = w.closed ? n : n - 1;
+  const last = hasClosingSegment(w) ? n : n - 1;
   for (let k = 0; k < last; k++) {
     const p = w.points[k]!;
     const q = w.points[(k + 1) % n]!;
@@ -101,11 +98,7 @@ export function diffFabricOf(ir: ReturnType<typeof resolvePlan>["ir"]): DiffFabr
       name: diffWallNameOf(w, rings),
       ...(w._derived ? {} : { id: w.id, ...(w._idAuthored ? {} : { auto: true as const }) }),
       ...(w._instance !== undefined ? { instance: w._instance } : {}),
-      category: w.category,
-      thickness: w.thickness,
-      closed: w.closed,
-      points: w.points.map((p) => ({ x: p.x, y: p.y })),
-      arcs: (w.arcs ?? []).map((a) => (a ? { r: a.r, sweep: a.sweep } : undefined)),
+      wall: w,
       ...(follows !== undefined ? { follows } : {}),
     });
   }
