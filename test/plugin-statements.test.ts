@@ -366,5 +366,5 @@ it("bounded work 2", () => {
     },
   };
   const plugins = [plugin];
-  expect(compile(plan(post), { plugins }).errors.map((d) => d.code)).toContain("E_PARSE");
+  expect(compile(plan(post), { plugins }).diagnostics).toMatchObject([{ severity: "error", code: "E_PARSE" }]);
 });

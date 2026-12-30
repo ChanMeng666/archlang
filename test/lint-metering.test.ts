@@ -208,7 +208,9 @@ it("bounded work 2", () => {
   const ctx = buildLintContext(ir!, DEFAULT_RULESET, []);
   expect(openingOverlap.check(ctx, storeyAllowance(budget))).toEqual([]);
   const spent = MAX_EVAL_STEPS - budget.left;
-  expect(spent).toBeGreaterThan(4000);
+  const pairs = (windows.length * (windows.length - 1)) / 2;
+  const across = (windows.length * (windows.length - 4)) / 2;
+  expect(spent).toBeGreaterThanOrEqual(pairs + across);
   expect(spent).toBeLessThan(5000);
 });
 

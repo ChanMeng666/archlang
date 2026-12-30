@@ -50,6 +50,7 @@ function walk(
   depth = 0,
 ): void {
   if (plugin) {
+    if (!Array.isArray(body)) throw new TypeError();
     pass.left -= body.length;
     if (depth > MAX_NEST_DEPTH || pass.left < 0) throw new RangeError();
   }
