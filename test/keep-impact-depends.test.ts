@@ -4,7 +4,7 @@
  *
  * - The widening drill's `impact --set AW=4500` reproduces design §9 exactly, human and JSON, and
  *   reports the broken hard keep once (under `keeps`, never also under `diagnostics`).
- * - Matching by (storey, text, occurrence index): a `for`-generated keep, a keep an `if` adds or
+ * - Matching by storey, instance, text and limit: a `for`-generated keep, a keep an `if` adds or
  *   removes, and a level-2 keep held and broken (targets read on their own storey).
  * - `depends.keeps` for the drill, the implied/conflict/redundant cases of §5, and R5's snapping
  *   rule; then a soundness law: a keep the source alone implies always holds, and one the
@@ -220,7 +220,7 @@ suite("keep · impact: the widening drill (design §9), through the CLI", () => 
 
 // ---- matching (R15) -----------------------------------------------------------------------
 
-suite("keep · impact matches by (storey, text, occurrence index)", () => {
+suite("keep · impact pairs repeated text within its storey and instance", () => {
   it("a `for`-generated keep: each pass is its own keep, told apart by order", () => {
     const src = plan(
       [
@@ -377,6 +377,42 @@ suite("keep · impact distinguishes the requirement from the measurement", () =>
     const wider = impact(src, clear("2.9m", "hard", 2900));
     expect(wider.keeps!.healed[0]).not.toHaveProperty("limit_mm");
     expect(wider.summary).toContain("  keep min clear main w (hard): residual -100 → 0 mm");
+  });
+
+  it("reports a lower minimum when a narrower room still misses by exactly 100 mm", () => {
+    const r = impact(clear("2900"), clear("2800", "hard", 2700));
+    expect(r.keeps).toMatchObject({
+      broke: [
+        { residual_mm: { before: -100, after: -100 }, limit_mm: { before: 2900, after: 2800 }, changed: ["main"] },
+      ],
+      healed: [],
+      unchanged_count: 0,
+    });
+    expect(r.summary).toContain("  keep min clear main w (hard): residual -100 → -100 mm; limit 2900 → 2800 mm");
+  });
+
+  it("pairs equal limits first across a reordered loop and reports only the unmatched change", () => {
+    const loop = (start: number, step: number, count = 3) =>
+      plan(`  let start = ${start}
+  let step = ${step}
+  room id=main at (0,0) size 2800x4000
+  for i in 0..${count} { keep min clear main start + i * step soft }`);
+    const ascending = loop(2700, 100);
+    const reversed = impact(ascending, loop(2900, -100));
+    expect(reversed.keeps).toEqual({ broke: [], held: [], healed: [], added: [], removed: [], unchanged_count: 3 });
+
+    // The first new pass needs a changed limit. Reserve the later exact matches before filling it.
+    const changed = impact(ascending, loop(3000, -100));
+    expect(changed.keeps).toMatchObject({
+      broke: [{ occurrence: 1, limit_mm: { before: 2700, after: 3000 }, residual_mm: { before: 100, after: -200 } }],
+      unchanged_count: 2,
+    });
+    const shorter = impact(loop(2700, 0), loop(2700, 0, 2));
+    expect(shorter.keeps).toMatchObject({
+      removed: [{ occurrence: 3, residual_mm: { before: 100 } }],
+      unchanged_count: 2,
+    });
+    expect(shorter.keeps!.removed[0]).not.toHaveProperty("limit_mm");
   });
 
   it("--against prints the evaluated requirement of each for pass, in order", async () => {

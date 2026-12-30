@@ -2413,8 +2413,12 @@ For example, suppose a room has 2800 mm of clear space and `keep min clear main 
 reads `let w = 2900`. Changing only `w` to 2800 meets the new minimum. The `--against`
 summary under `Keeps healed` reads `residual -100 → 0 mm; limit 2900 → 2800 mm`.
 Gaining the same 100 mm by widening the room leaves the limit unchanged, so the line ends
-at `residual -100 → 0 mm` and the JSON omits `limit_mm`. For a site ratio the limit uses
-the residual's `unit: "ratio"`. For several setbacks, read each change under `sides`.
+at `residual -100 → 0 mm` and the JSON omits `limit_mm`. If the room also narrows to 2700 mm,
+the row goes under `Keeps broke` with the same −100 mm on both sides and both limits. A changed
+limit also appears under `Keeps held` when both versions pass with equal margins. Changing a
+literal directly in the `keep` instead changes its text and gives a removal and an addition.
+For a site ratio the limit uses the residual's `unit: "ratio"`. For several setbacks, read each
+change under `sides`.
 
 `coverage.storeys` gives each side's `level` numbers, lowest first (`[null]` for a plan without
 `level` blocks, `null` for a side that does not resolve). Each part then has a `status`:

@@ -58,14 +58,14 @@
  * internal names (`a|b`, `exterior`, `a|b:open`) never leave this module.
  *
  * - **keeps** (ADR 0033; PS4.3 design §6, R15), present only when either side declares a
- *   `keep`: each keep matched across the sides by (storey, instance, its text as `arch fmt` prints it,
- *   occurrence index), span-blind, so a `for` loop's repeats are told apart by order and a
- *   `--set` never re-keys one. `broke`: broken after, and held before, its residual moved, or
- *   its grade changed to or from hard. `healed`: held after, broken before. A changed numeric
- *   requirement is shown alongside the residual. `held`: held on both sides while a target it names
- *   changed, its grade changed or its residual moved (a `min clear` margin); a keep on one side only is `added` or
- *   `removed` with the one residual it has; everything else counts in `unchanged_count`. A
- *   target's change is read on the keep's own storey (every storey, unlike `changed[]` and
+ *   `keep`: match by storey, instance and formatted text. Pair repeats with equal evaluated limits
+ *   first, then pair the rest in source order. A keep that starts holding is `healed`. A failing
+ *   keep is `broke` if it held before, its residual or limit changed, or its grade changed to or
+ *   from hard. A keep that holds on both sides is `held` if its grade, a target it names, its
+ *   residual or its limit changed. A changed limit is shown even when the measured value moved
+ *   by the same amount. A keep on one side only is `added` or `removed` with the one residual it
+ *   has. Everything else counts in `unchanged_count`. A target's change is read on the
+ *   keep's own storey (every storey, unlike `changed[]` and
  *   `held[]` below, which are the lowest storey's): its resolved
  *   element, label aside, differs between the sides; a `stacked` keep reads every level it lists.
  *
@@ -458,8 +458,8 @@ export interface KeepImpact {
   grade: KeepResult["grade"] | { before: KeepResult["grade"]; after: KeepResult["grade"] };
   /** Its storey, on a multi-storey plan (absent for a `stacked` keep, which spans storeys). */
   level?: number;
-  /** Which keep of this text on its storey it is, from 1 in source order (a `for` loop's repeats
-   *  are told apart by it; the match key with the storey and the text). */
+  /** Position among keeps of this text on its storey and instance, from 1 in source order.
+   *  Taken from the after side, or the before side for a removal. */
   occurrence: number;
   /** The `place`d instance it was checked in, when a component's body wrote it. */
   instance?: string;
@@ -514,8 +514,9 @@ export interface ImpactStoreyChanges {
 
 /** `ImpactReport.keeps`. */
 export interface ImpactKeeps {
-  /** Includes a still-broken keep whose grade changed to or from hard. */
+  /** Includes a still-broken keep whose limit changed or whose grade changed to or from hard. */
   broke: KeepImpact[];
+  /** Includes a keep that holds on both sides under different limits, even at the same residual. */
   held: KeepImpact[];
   /** Did not hold before and holds now, possibly under a changed requirement (`limit_mm`). */
   healed: KeepImpact[];
@@ -2786,30 +2787,48 @@ function limitChange(before: number | undefined, after: number | undefined): Pic
 }
 
 /**
- * The `keeps` section: match by (storey, instance, text, occurrence index), classify, and name the
+ * The `keeps` section: match by storey, instance and text, classify, and name the
  * targets that changed. Linear in the keeps and their targets, plus one pass over each storey's
  * elements the first time a keep on it is read.
  *
  * A change to or from hard must never let a `W_KEEP_VIOLATED` appear or vanish unreported.
  * Show both grades even when the residual stands still. Only a keep that now holds can
- * heal. Changed limits explain the verdict without changing its classification.
+ * heal. A limit change alone is enough to report a held or still-broken keep.
  */
 function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
-  const keyed = (
-    rs: readonly KeepResult[] | undefined,
-  ): Array<{ key: string; base: string; n: number; r: KeepResult }> => {
+  type Entry = { base: string; n: number; r: KeepResult; limit: number | string | undefined; match?: Entry };
+  const keyed = (rs: readonly KeepResult[] | undefined): Entry[] => {
     const seen = new Map<string, number>();
     return (rs ?? []).map((r) => {
       const base = `${r.level ?? ""}\u0000${r.instance ?? ""}\u0000${r.keep}`;
       const n = seen.get(base) ?? 0;
       seen.set(base, n + 1);
-      return { key: `${base}\u0000${n}`, base, n, r };
+      // Equal text fixes the form and the order of the (at most three) written setback sides.
+      const limit = r.sides?.map((s) => s.requiredH).join(",") ?? r.ratio?.limit ?? r.value;
+      return { base, n, r, limit };
     });
   };
   const a = keyed(A.keeps);
   const b = keyed(B.keeps);
-  const before = new Map(a.map((x) => [x.key, x.r]));
-  const afterKeys = new Set(b.map((x) => x.key));
+  // Reserve equal limits before pairing the rest. Push backwards so pop takes the earliest
+  // unused occurrence, including when a loop repeats the same value many times.
+  const pairBy = (key: (x: Entry) => string) => {
+    const spare = new Map<string, Entry[]>();
+    for (let i = a.length - 1; i >= 0; i--) {
+      const x = a[i]!;
+      if (!x.match) getOrPut(spare, key(x), () => []).push(x);
+    }
+    for (const x of b) {
+      if (x.match) continue;
+      const y = spare.get(key(x))?.pop();
+      if (y) {
+        x.match = y;
+        y.match = x;
+      }
+    }
+  };
+  pairBy((x) => `${x.base}\u0000${x.limit}`);
+  pairBy((x) => x.base);
   const readA = targetReader(A);
   const readB = targetReader(B);
   /** The targets of `r` whose element differs between the sides, on the storeys it reads. */
@@ -2828,7 +2847,7 @@ function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
     return out;
   };
   const row = (
-    x: { base: string; n: number; r: KeepResult },
+    x: Entry,
     grade: KeepImpact["grade"],
     residual: KeepImpact["residual_mm"],
     p?: KeepResult,
@@ -2885,15 +2904,15 @@ function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
   };
   const out: ImpactKeeps = { broke: [], held: [], healed: [], added: [], removed: [], unchanged_count: 0 };
   for (const x of b) {
-    const { key, r } = x;
-    const p = before.get(key);
-    if (!p) {
+    const { match, r } = x;
+    if (!match) {
       out.added.push(row(x, r.grade, residualOf(undefined, r), undefined, r));
       continue;
     }
+    const p = match.r;
     const residual = residualOf(p, r);
-    // A site keep moved when any side's residual did, or what it could not read changed.
-    const moved = p.h !== r.h || siteState(p) !== siteState(r);
+    // Limits and measurements can move together, leaving every residual unchanged.
+    const moved = match.limit !== x.limit || p.h !== r.h || siteState(p) !== siteState(r);
     const flipped = p.grade !== r.grade;
     const grade: KeepImpact["grade"] = flipped ? { before: p.grade, after: r.grade } : r.grade;
     const hardFlip = flipped && (p.grade === "hard" || r.grade === "hard");
@@ -2905,8 +2924,7 @@ function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
       else out.unchanged_count++;
     } else out.unchanged_count++;
   }
-  for (const x of a)
-    if (!afterKeys.has(x.key)) out.removed.push(row(x, x.r.grade, residualOf(x.r, undefined), x.r, undefined));
+  for (const x of a) if (!x.match) out.removed.push(row(x, x.r.grade, residualOf(x.r, undefined), x.r, undefined));
   return out;
 }
 

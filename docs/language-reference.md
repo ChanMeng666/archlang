@@ -5033,12 +5033,17 @@ by level then the plan's: the statement, form, grade, targets, `holds`, `residua
 
 `archlang impact` (`--set NAME=value` or `--against old.arch`) adds a `keeps` section after
 `diagnostics` when both versions resolve and either declares a keep. It matches each keep by
-storey, placed instance, text and occurrence (so a `for` loop's repeats pair in order).
+storey, placed instance and formatted text. For repeats such as a `for` loop, equal evaluated
+limits pair first, then the remaining occurrences pair in source order. Changing a number
+written directly in the `keep` changes its text, so the old keep is `removed` and the new
+one is `added`.
+
 A newly failing keep goes under `broke`. One that still fails appears there when its
-residual changes or its grade changes to or from `hard`. A keep goes under `healed` only
-if it failed before and holds now. One that holds on both sides goes under `held` when
-its grade, a target it names or its residual changes. A keep present on one side only is
-`added` or `removed`. The rest count in `unchanged_count`.
+residual or limit changes or its grade changes to or from `hard`. A keep goes under `healed`
+only if it failed before and holds now. One that holds on both sides goes under `held` when
+its grade, a target it names, its residual or its limit changes. A limit change appears even
+when the measurement moves by the same amount and the residual stays the same. A keep present
+on one side only is `added` or `removed`. The rest count in `unchanged_count`.
 
 Each row gives the residual on each side where it was measured, the targets whose position
 or size changed on the keep's storey, its `occurrence` and its span. A `site coverage` or
