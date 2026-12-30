@@ -1,6 +1,7 @@
 /** Small clearances on curved boundaries, measured independently in the source frame. */
 import { expect, it } from "vitest";
-import { describe, lint } from "../src/index.js";
+import { wallFaceLengths } from "../src/analyze/quantities.js";
+import { describe, lint, resolvePlan } from "../src/index.js";
 
 const plan = (body: string) => `plan "Arc" {\n units mm\n ${body}\n}`;
 
@@ -121,4 +122,44 @@ wall partition thickness 200 { (${sign * 4000},${y}) (${-sign * 4000},${y}) }`))
       }
     }
   }
+});
+
+it("credits both exposed concentric faces to their own walls up to contact", () => {
+  for (const gap of [0, 0.0000005, 0.00005, 0.001, 0.014, 0.015, 0.016]) {
+    const r = 3100 + gap;
+    for (const dir of ["cw", "ccw"]) {
+      const drum = (radius: number) =>
+        `(${radius},0) arc (${-radius},0) radius ${radius} ${dir} arc (${radius},0) radius ${radius} ${dir}`;
+      const a = `wall exterior thickness 200 { ${drum(2900)} }`;
+      const b = `wall partition thickness 200 { ${drum(r)} }`;
+      for (const body of [`${a}\n${b}`, `${b}\n${a}`]) {
+        for (const src of variants(body)) {
+          // At zero gap the interface is internal. Otherwise each band has
+          // two circumferences, whose radii sum to twice its centre radius.
+          const walls = quantities(src).walls;
+          expect
+            .soft(
+              walls.map((w) => w.length_face_mm),
+              src,
+            )
+            .toEqual([Math.round(2 * Math.PI * (gap ? 5800 : 2800)), Math.round(2 * Math.PI * (gap ? 2 * r : 3200))]);
+        }
+      }
+    }
+  }
+});
+
+it("prepays the wall outline probes and comparisons before assigning any lengths", () => {
+  const src = plan(`wall exterior thickness 200 { (2900,0) arc (-2900,0) radius 2900 cw arc (2900,0) radius 2900 cw }
+wall partition thickness 200 { (3100.00005,0) arc (-3100.00005,0) radius 3100.00005 cw arc (3100.00005,0) radius 3100.00005 cw }`);
+  const { ir } = resolvePlan(src);
+  const charges: number[] = [];
+  const result = wallFaceLengths(ir!.walls, (cost) => {
+    charges.push(cost);
+    return cost < 240;
+  });
+  // Eight edges, no cuts. Per piece, two probes of two bands and eight
+  // edges, two interval checks and eight neighbour visits.
+  expect(charges).toEqual([28, 8 * (2 * (2 + 8) + 2 + 8)]);
+  expect(result).toEqual({ ok: false, reason: "plan-budget" });
 });

@@ -423,7 +423,7 @@ export function gridLine(c: Curve): boolean {
 }
 
 /** Allow arithmetic noise on a shared support, well below the split and drawing tolerances. */
-const SAME_MM = 1e-8;
+export const SAME_MM = 1e-8;
 const closePoint = (a: Point, b: Point, tolerance = SAME_MM) => Math.hypot(a.x - b.x, a.y - b.y) <= tolerance;
 
 function sameSupport(a: Curve, b: Curve, arcMm = SAME_MM): boolean {
@@ -607,7 +607,12 @@ function joinedLine(a: Curve, b: Curve): Curve | undefined {
  * {@link regionBoundary}), so a caller can count the pieces ({@link pieceCount}) and charge the
  * walk over them before it runs. Quadratic in `curves.length`; the caller caps that.
  */
-export function splitCurves(curves: readonly Curve[], degrees?: Uint32Array, merge?: LineUnion): Split[][] {
+export function splitCurves(
+  curves: readonly Curve[],
+  degrees?: Uint32Array,
+  merge?: LineUnion,
+  arcMm = ON_MM,
+): Split[][] {
   const splits: Split[][] = curves.map(() => []);
   for (let i = 0; i < curves.length; i++) {
     // Fold each overlapping run into its later index. That index will
@@ -632,7 +637,7 @@ export function splitCurves(curves: readonly Curve[], degrees?: Uint32Array, mer
         degrees[j]!++;
       }
       if (!boxesMeet(curves[i]!.box, curves[j]!.box, ON_MM)) continue;
-      curveCrossings(curves[i]!, curves[j]!, splits[i]!, splits[j]!, ON_MM, degrees !== undefined);
+      curveCrossings(curves[i]!, curves[j]!, splits[i]!, splits[j]!, arcMm, degrees !== undefined);
     }
   }
   return splits;
@@ -668,7 +673,7 @@ export function regionBoundary(
   measure?:
     | { pieces: number; neighbours: Curve[][] | undefined; gross: number; roomBox: GridBox }
     | { pieces: number; scan: boolean },
-  perimeter?: { arcChecks: number; neighbours: readonly Curve[] | undefined },
+  perimeter?: { arcMm?: number; arcChecks: number; neighbours: readonly Curve[] | undefined },
 ): number {
   // The finer buckets separate even adjacent micron-grid intervals without changing
   // the interner used to build or draw the wall bands.
@@ -677,7 +682,7 @@ export function regionBoundary(
   const adaptive = net?.neighbours;
   // Floor and perimeter must recognise the same circles as curveCrossings when
   // choosing the probe distance and when counting a shared interval.
-  const arcMm = net ? SAME_MM : ON_MM;
+  const arcMm = net ? SAME_MM : (perimeter?.arcMm ?? ON_MM);
   const arcChecks = perimeter?.arcChecks ?? 0;
   let comparisons = measure?.pieces ?? arcChecks;
   const seen = new PointInterner(measure ? 100 : 1);

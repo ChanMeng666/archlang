@@ -53,9 +53,10 @@ import {
   type NetAreaBand,
   netAreaPairWork,
   netAreaProbeWork,
-  pieceCount,
+  type Split,
   regionBoundary,
   roomRegion,
+  SAME_MM,
   splitCurves,
 } from "./net-area.js";
 
@@ -150,6 +151,39 @@ function inBands(bands: readonly NetAreaBand[], p: Point): boolean {
   );
 }
 
+/** The two length readers share one probe policy. Straight-only outlines
+ * retain their original point keys, fixed probes and charge. */
+function outlineWork(curves: readonly Curve[], splits: readonly Split[][], clip: boolean) {
+  // A line in a curved outline can have the same snapped endpoints and
+  // midpoint as a nearby wall face too. Allow two comparisons per piece
+  // so a repeated wall can match behind the room edge in the same bucket.
+  let pieces = 0;
+  let centre: Point | undefined;
+  let adaptive = false;
+  for (let i = 0; i < curves.length; i++) {
+    const count = splits[i]!.length + 1;
+    pieces += count;
+    const curve = curves[i]!;
+    if (curve.t === "line") {
+      adaptive = true;
+      continue;
+    }
+    // Concentric arcs with micron-grid radii either coincide or are at
+    // least 0.001 mm apart. The fixed 0.0001 mm probe cannot span that gap.
+    const { center, r: radius } = curve.arc;
+    centre ??= center;
+    if (center.x !== centre.x || center.y !== centre.y || !Number.isInteger(radius * 1000)) adaptive = true;
+  }
+  const arcChecks = centre ? 2 * pieces : 0;
+  // A fixed probe can cross a second arc and count the same face twice.
+  // Also adapt the lines it cuts, or a tiny covered end can survive the
+  // walk and open the floor ring. Without walls there is no clipping, so
+  // keep the original probes even when the ring visitor requests a walk.
+  const neighbours = centre && adaptive && clip ? curves : undefined;
+  const visits = neighbours ? pieces * neighbours.length : 0;
+  return { pieces, arcChecks, neighbours, visits };
+}
+
 /**
  * Each wall's share of the storey's wall-solid outline (mm), by index into `walls`, or why it is
  * omitted. See the module header for the definition.
@@ -183,12 +217,15 @@ export function wallFaceLengths(
   // The caller's total (the storey's net-area meter, RM1.3d) is offered each count before the
   // work it pays for, as a room's net perimeter offers them: the split's pair tests, then the walk.
   if (admit && !admit(netAreaPairWork(curves.length))) return { ok: false, reason: "plan-budget" };
-  const splits = splitCurves(curves);
+  // Distinct wall radii can leave a real gap even inside the room-to-wall
+  // alignment tolerance. Split and test the same supports throughout.
+  const splits = splitCurves(curves, undefined, undefined, SAME_MM);
   // Every probe may ask every band (its box, then its edges); charged before the walk.
-  const work = netAreaProbeWork(pieceCount(splits), probe, 0);
+  const outline = outlineWork(curves, splits, true);
+  const work = netAreaProbeWork(outline.pieces, probe, 0) + outline.arcChecks + outline.visits;
   if (work > MAX_NET_PROBE_WORK) return { ok: false, reason: "too-much-work" };
   if (admit && !admit(work)) return { ok: false, reason: "plan-budget" };
-  regionBoundary(
+  const area = regionBoundary(
     curves,
     (p) => inBands(bands, p),
     { x: 0, y: 0 },
@@ -196,7 +233,11 @@ export function wallFaceLengths(
       byWall[owner[piece.curve]!]! += piece.length;
     },
     splits,
+    undefined,
+    { ...outline, arcMm: SAME_MM },
   );
+  // A crowded bucket can exhaust the comparison pool during the walk.
+  if (!Number.isFinite(area)) return { ok: false, reason: "too-much-work" };
   return { ok: true, byWall };
 }
 
@@ -228,34 +269,9 @@ export function roomNetPerimeter(
   if (admit && !admit(netAreaPairWork(curves.length))) return undefined;
   const splits = splitCurves(curves);
   const bandEdges = near.reduce((n, b) => n + b.loops.reduce((m, l) => m + l.length, 0), 0);
-  // A line in a curved outline can have the same snapped endpoints and
-  // midpoint as a nearby wall face too. Allow two comparisons per piece
-  // so a repeated wall can match behind the room edge in the same bucket.
-  let pieces = 0;
-  let centre: Point | undefined;
-  let adaptive = false;
-  for (let i = 0; i < curves.length; i++) {
-    const count = splits[i]!.length + 1;
-    pieces += count;
-    const curve = curves[i]!;
-    if (curve.t === "line") {
-      adaptive = true;
-      continue;
-    }
-    // Concentric arcs with micron-grid radii either coincide or are at
-    // least 0.001 mm apart. The fixed 0.0001 mm probe cannot span that gap.
-    const { center, r: radius } = curve.arc;
-    centre ??= center;
-    if (center.x !== centre.x || center.y !== centre.y || !Number.isInteger(radius * 1000)) adaptive = true;
-  }
-  const arcChecks = centre ? 2 * pieces : 0;
-  const work = netAreaProbeWork(pieces, near.length + bandEdges, region.insideCost) + arcChecks;
-  // A fixed probe can cross a second arc and count the same face twice.
-  // Also adapt the lines it cuts, or a tiny covered end can survive the
-  // walk and open the floor ring. Without walls there is no clipping, so
-  // keep the original probes even when the ring visitor requests a walk.
-  const neighbours = centre && adaptive && near.length ? curves : undefined;
-  const visits = neighbours ? pieces * neighbours.length : 0;
+  const outline = outlineWork(curves, splits, near.length > 0);
+  const { pieces, visits } = outline;
+  const work = netAreaProbeWork(pieces, near.length + bandEdges, region.insideCost) + outline.arcChecks;
   if (work + visits > MAX_NET_PROBE_WORK) return undefined;
   if (admit && !admit(work)) return undefined;
   if (visits && admit && !admit(visits)) return undefined;
@@ -271,7 +287,7 @@ export function roomNetPerimeter(
     },
     splits,
     undefined,
-    { arcChecks, neighbours },
+    outline,
   );
   // An exhausted comparison pool stops the walk. Never publish a partial length.
   return Number.isFinite(area) && Number.isFinite(len) ? len : undefined;

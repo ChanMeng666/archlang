@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for Node with esbuild and use `toPdf`, install `pdfkit` beside the bundle: it is no longer bundled in.
 - A room gets its net area where a curved wall ends a hair short of the point at which it touches
   a straight wall's face. The face was not cut there, so the outline stayed open and `net_area_m2` was left out.
+- Curved rooms now keep both sides of a narrow floor strip in the net perimeter, and takeoffs
+  count both facing curved walls across a small gap. Two curved walls that nearly meet at a
+  tangent can now yield a net area. A round room against a curved wall no longer hides the
+  warning about unassigned floor beyond it.
 
 ## [1.84.0] - 2026-12-30
 
