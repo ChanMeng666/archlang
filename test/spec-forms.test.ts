@@ -2117,4 +2117,10 @@ describe("reference examples and their boundaries", () => {
     expect(reference.includes("`height 2700 status new`")).toBe(true);
     expect(reference.includes("`head 2000 sill 800`")).toBe(true);
   });
+
+  it("excludes zero from the storey height range and includes its upper endpoint", () => {
+    const codes = (h: number) => errorsOf(plan(`height ${h} ${ROOM}`)).map((d) => d.code);
+    expect([0, 1, 100000, 100001].map(codes)).toEqual([["E_HEIGHT_RANGE"], [], [], ["E_HEIGHT_RANGE"]]);
+    expect(SETTING_GRAMMAR.height).toContain("(0,100000]");
+  });
 });
