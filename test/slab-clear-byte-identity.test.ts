@@ -72,6 +72,7 @@ import { join } from "node:path";
 import { describeWithRowSums } from "./helpers/room-union-law.js";
 import { af7StrippedApi } from "./helpers/af7-notes.js";
 import { describe as suite, expect, it } from "vitest";
+import { type ByteRow, expectByteRows } from "./helpers/byte-rows.js";
 import { compile, describe, lint } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { clearResolveCache } from "../src/ir.js";
@@ -299,14 +300,16 @@ suite("slab, clear and section: the byte-identity law", () => {
   });
 
   it("AF7: each re-measured row moved by its added related notes alone (strip==old)", () => {
+    const rows: ByteRow[] = [];
     for (const [name, digest, beforeUnion] of AF7_MAIN) {
       const row = ROWS.find((r) => r.name === name)!;
-      expect(stairLawDigest(af7StrippedApi(API), row.src, worldOf(row.dir)), name).toBe(digest);
+      rows.push([name, digest, stairLawDigest(af7StrippedApi(API), row.src, worldOf(row.dir))]);
       if (beforeUnion) {
         const historical = af7StrippedApi({ ...API, describe: describeWithRowSums });
-        expect(stairLawDigest(historical, row.src, worldOf(row.dir)), name).toBe(beforeUnion);
+        rows.push([`${name} (before union)`, beforeUnion, stairLawDigest(historical, row.src, worldOf(row.dir))]);
       }
     }
+    expectByteRows(rows);
   });
 
   // One law per form: every row that does not write the form is byte-identical to `21d3e0f4`.

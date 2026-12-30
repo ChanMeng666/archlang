@@ -1,10 +1,10 @@
 /**
- * First-visit tip pointing at draggable numbers (card RM9.238): the half of RM9.232 that never
- * shipped. The built-in plan has no top-level `let`, so the knobs panel is empty on a plain visit;
- * this quiet chip (not the stage `#status` notice) says so once and offers Resizable Flat, whose
- * three knobs are the interactive handle. Spent in localStorage; a shared link, a saved draft, or
- * `&edit` never shows it. Mounted from main.ts on a dynamic import (plain visits never call
- * `start()` until the first compile). No compiler.
+ * First-visit knobs tip (RM9.238). Use only theme colour tokens for the tip.
+ * It is separate from the stage's `#status` notice. Keep its styles inline in
+ * index.html to stay off compilerPath. chrome.css hides it before paint on repeat visits.
+ * The built-in plan has no top-level `let`. Try opens Resizable Flat with three knobs.
+ * Shared links, saved drafts and edit mode skip the tip. main.ts loads this module
+ * independently of the first compile so Try and Dismiss work on a plain visit.
  */
 import { KEYS, readStr, writeStr } from "./storage.js";
 
@@ -35,35 +35,32 @@ export interface KnobsTipOpts {
 
 /** Mount the tip: show once when eligible and not yet spent; otherwise hide the static chip. */
 export function mountKnobsTip({ el, openPlan, eligible }: KnobsTipOpts): KnobsTip {
-  const spent = () => readStr(KEYS.knobsTip) !== null;
   let on = false;
-
-  function hide() {
-    on = false;
-    el?.setAttribute("hidden", "");
-  }
 
   function dismiss() {
     writeStr(KEYS.knobsTip, "1");
-    hide();
+    on = false;
+    if (el) el.hidden = true;
   }
 
   if (!el) return { dismiss, visible: () => false };
 
-  const tryBtn = el.querySelector<HTMLButtonElement>("#knobsTipTry");
-  const dismissBtn = el.querySelector<HTMLButtonElement>("#knobsTipDismiss");
-  tryBtn?.addEventListener("click", () => {
+  el.querySelector("#knobsTipTry")?.addEventListener("click", () => {
     dismiss();
     openPlan(KNOBS_TIP_PLAN);
   });
-  dismissBtn?.addEventListener("click", () => dismiss());
+  el.querySelector("#knobsTipDismiss")?.addEventListener("click", dismiss);
 
-  if (eligible && !spent()) {
-    on = true;
-    el.removeAttribute("hidden");
-  } else {
-    hide();
+  on = eligible && readStr(KEYS.knobsTip) === null;
+  el.hidden = !on;
+  if (on) {
+    // Keep the tip still when a pointer press transfers focus to Dismiss.
+    // The toolbar may already have focus when this lazy module arrives.
+    const toolbar = el.parentElement?.querySelector(".pz-toolbar");
+    const raise = () => el.classList.add("raised");
+    if (toolbar?.matches(":focus-within")) raise();
+    else toolbar?.addEventListener("focusin", raise, { once: true });
   }
 
-  return { dismiss, visible: () => on && !el.hasAttribute("hidden") };
+  return { dismiss, visible: () => on && !el.hidden };
 }

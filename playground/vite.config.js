@@ -206,6 +206,7 @@ export default defineConfig({
       // The review sheet (`arch preview --review`), for the Checks overlay: its own built file,
       // listed before the bare name, which would otherwise match it as a prefix.
       "archlang/review": resolve(__dirname, "../dist/cli/review.js"),
+      "archlang/inspect-path": resolve(__dirname, "../dist/inspect-path.js"),
       // The share-link decoder (`@chanmeng666/archlang/share`), likewise before the bare name.
       "archlang/share": resolve(__dirname, "../dist/share.js"),
       // The diagnostic catalogue (messages, causes, examples), for the edit-mode diagnostics panel

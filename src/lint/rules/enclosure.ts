@@ -90,6 +90,7 @@ import { chargeSteps, MAX_EVAL_STEPS } from "../../expr.js";
 import {
   distPointToSegment,
   distPointToWallSegment,
+  hasClosingSegment,
   segmentLength,
   segmentPointAlong,
   segmentsOfWall,
@@ -588,7 +589,7 @@ function closingHint(s: OpenStretch, walls: ReadonlyMap<string, RWall>, stmt: st
     if (Math.abs(across(seg.a)) - seg.thickness / 2 - WALL_BODY_SLACK_MM > s.run.sep / 2) continue;
     onLine = true;
     const w = walls.get(seg.wallId);
-    if (!w || w.closed || w._derived || w._relation) continue;
+    if (!w || hasClosingSegment(w) || w._derived || w._relation) continue;
     for (const first of [true, false]) {
       if (seg.index !== (first ? 0 : w.points.length - 2)) continue;
       const end = first ? seg.a : seg.b;

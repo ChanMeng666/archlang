@@ -18,6 +18,7 @@ imports `archlang-3d` or `three`.
 | --- | --- | --- |
 | `playground/src/glb-export.ts` | `../../packages/archlang-3d/src/glb/write.js` | writeGlb is exported only from archlang-3d's Node entry, but the writer is browser-agnostic; read from source |
 | `playground/tsconfig.json` | `paths archlang` | mirrors the Vite alias: a root node_modules/archlang symlink points at the vscode extension |
+| `playground/tsconfig.json` | `paths archlang/inspect-path` | types for the private 3D measurements entry come from source because it has no declaration file |
 | `playground/tsconfig.json` | `paths archlang/review` | types for the review sheet come from src/: the build emits no declaration for dist/cli/review.js |
 | `playground/tsconfig.json` | `paths archlang/share` | the share-link subpath read from src/share.ts: Playwright resolves tsconfig paths at run time for the specs that import share.ts in Node, where a .d.ts would load as an empty module |
 | `playground/tsconfig.json` | `paths archlang/error-catalog` | types for the diagnostic catalogue come from src/: the build emits no declaration for dist/error-catalog.js |
@@ -29,6 +30,7 @@ imports `archlang-3d` or `three`.
 | `playground/tsconfig.json` | `paths @chanmeng666/archlang-3d` | mirrors the Vite alias: archlang-3d is read from source, its published exports name a dist/ that may not be built |
 | `playground/tsconfig.json` | `paths @chanmeng666/archlang-3d/browser` | the browser entry is a second exports subpath of archlang-3d whose dist/ may not be built; without this mapping tsc cannot resolve what the Vite alias serves |
 | `playground/vite.config.js` | `alias archlang` | the playground consumes the built core (dist/index.js), keeping one import path |
+| `playground/vite.config.js` | `alias archlang/inspect-path` | the 3D inspector imports dist/inspect-path.js independently of the Checks overlay |
 | `playground/vite.config.js` | `alias archlang/review` | Checks overlay reads the review sheet, a CLI file with no export; listed before the bare name (prefix match) |
 | `playground/vite.config.js` | `alias archlang/share` | the share-link decoder, the core's ./share export, built (dist/share.js); listed before the bare name (prefix match) |
 | `playground/vite.config.js` | `alias archlang/error-catalog` | the edit-mode diagnostics panel reads the catalogue from its own built file with no export (dist/error-catalog.js), so it stays out of the compiler chunk; listed before the bare name (prefix match) |
@@ -85,6 +87,7 @@ imports `archlang-3d` or `three`.
 | `vitest.config.ts` | `alias archlang/keep-measures-path` | the playground's keep measures door imports its build entry by name; to src/keep-measures-path.ts, listed before the bare name (prefix match) |
 | `vitest.config.ts` | `alias archlang/describe-path` | the playground's describe door imports its build entry by name; to src/describe-path.ts, listed before the bare name (prefix match) |
 | `vitest.config.ts` | `alias archlang/pdf-path` | the playground's PDF door imports its build entry by name; to src/pdf-path.ts, listed before the bare name (prefix match) |
+| `vitest.config.ts` | `alias archlang/inspect-path` | tests read the 3D inspector measurements from src/inspect-path.ts without a build |
 | `vitest.config.ts` | `alias archlang/review` | the playground's Checks panel imports the review sheet by name; to src/cli/review.ts, listed before the bare name (prefix match) |
 | `vitest.config.ts` | `alias @chanmeng666/archlang` | the MCP shim and archlang-3d import the core by its published name; this runs their tests against src/ |
 | `vitest.config.ts` | `alias @chanmeng666/archlang/link` | the Node-only subpath, listed before the bare name since an alias also matches name/...; to src/cli/link.ts |

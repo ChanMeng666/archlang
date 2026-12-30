@@ -355,10 +355,10 @@ export const voidEl: ElementDef = {
       out.poly = ring;
       out.parts = piecesOfRing(effective)!;
       if (n.rail) {
-        const sides = n.rail.filter((w) => typeof w === "string" && w !== "all" && w !== "none");
+        const hasSide = n.rail.some((w) => typeof w === "string" && w !== "all" && w !== "none");
         const nums = n.rail.filter((w): w is number => typeof w === "number");
         const bad = nums.filter((k) => !Number.isInteger(k) || k < 0 || k >= ring.length);
-        if (sides.length > 0) {
+        if (hasSide) {
           railDiag(
             `is a ring — write edge numbers 0 to ${ring.length - 1} (edge n runs from point n to point n+1) or \`all\``,
           );
@@ -388,8 +388,7 @@ export const voidEl: ElementDef = {
     if (size.w <= 0 || size.h <= 0) diag("E_VOID_SIZE", "must have a positive size");
     const out: RVoid = { kind: "void", id, at, size, span: n.span };
     if (n.rail) {
-      const nums = n.rail.filter((w) => typeof w === "number");
-      if (nums.length > 0) {
+      if (n.rail.some((w) => typeof w === "number")) {
         railDiag(`is a rectangle — write \`rail ${RAIL_SIDES.join("|")}\`, or \`all\``);
       } else out.rail = railSides(n.rail as RailEdge[]);
     }
@@ -403,7 +402,7 @@ export const voidEl: ElementDef = {
     // void draws.
     // A refused ring is kept only to explain a courtyard gap. Even its
     // bounding-box origin may lie outside the model.
-    if (v.poly) return v.parts ? v.poly.map((p) => ({ ...p })) : [];
+    if (v.poly) return v.parts ? v.poly : [];
     return rectCorners(v.at.x, v.at.y, v.size.w, v.size.h);
   },
 
