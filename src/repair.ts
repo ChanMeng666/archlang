@@ -1458,8 +1458,11 @@ function firstNewPinch(
   return null;
 }
 
+/** A shared statement can be refused in one round and edited in another. */
+type NoteReason = string | { reason: string; refused: RepairChange };
+
 /** Pieces held where the input has them, keyed `${level}|${resolved id}` → the note. */
-type Pins = Map<string, string>;
+type Pins = Map<string, NoteReason>;
 
 /** One hard conflict: the resolved ids it involves, and how to say a move would cause it. */
 export interface HardConflict {
@@ -1947,6 +1950,8 @@ type SpanBook = Map<string, Span>;
 interface RepairContext {
   world: World;
   book: SpanBook;
+  /** Only storey disagreements, kept apart from other notes on the same piece. */
+  refusals: WeakMap<RepairNote, RepairChange>;
 }
 
 /**
@@ -1992,7 +1997,7 @@ export function repair(source: string, world?: World): RepairResult;
 export function repair(source: string, worldOrIndex: World | number = NULL_WORLD): RepairResult {
   // Array.map supplies the index as the second argument to a unary callback.
   const world = typeof worldOrIndex === "number" ? NULL_WORLD : worldOrIndex;
-  return inDoubles(() => repaired(source, { world, book: new Map() }));
+  return inDoubles(() => repaired(source, { world, book: new Map(), refusals: new WeakMap() }));
 }
 
 function repaired(source: string, ctx: RepairContext): RepairResult {
@@ -2029,17 +2034,44 @@ const PLACEMENT_WARNINGS = new Set([
   "W_SEAT_FACING_WALL",
 ]);
 
-/** Report a fixed wall/edge placement when lint still flags that statement (including
- * clearance rules outside the mover), and a facing piece left behind by a moved target. */
-function noteDependentPlacements(result: RepairResult, { book, world }: RepairContext): void {
+/** Reconcile shared refusals with the final edits before checking for missing notes
+ * on fixed wall/edge placements and facing pieces left behind by a moved target. */
+function noteDependentPlacements(result: RepairResult, { book, world, refusals }: RepairContext): void {
   const { ir, levels } = resolvePlan(result.source, { world });
   if (!ir) return;
   const key = (level?: number, span?: Span) => `${level ?? ""}|${span?.start}|${span?.end}`;
-  const moved = new Set(result.changes.filter((c) => c.kind === "moved").map((c) => key(c.level, c.span)));
+  const moved = new Map<string, RepairChange>();
+  const turned = new Set<string>();
+  for (const c of result.changes) {
+    const at = key(c.level, c.span);
+    if (c.kind === "moved") moved.set(at, c);
+    else turned.add(at);
+  }
   // A note of a column says nothing of the piece's other faults.
   const onColumn = new Set<string>();
   const noted = new Set<string>();
-  for (const u of result.unresolved) (u.reason.startsWith(COLUMN_NOTE) ? onColumn : noted).add(key(u.level, u.span));
+  // A pin describes just one run. Only the net change across both orbits tells us
+  // whether the caller's position or turn really stayed as written.
+  result.unresolved = result.unresolved.filter((u) => {
+    const at = key(u.level, u.span);
+    const refused = refusals.get(u);
+    if (refused) {
+      const move = moved.get(at);
+      if (refused.kind === "moved") {
+        if (move) return false;
+        if (turned.has(at))
+          u.reason = `proposed move: ${refused.reason} — the storeys need different edits; ${SHARED_ADVICE}`;
+        u.reason += " — its position is left as written";
+      } else {
+        if (turned.has(at)) return false;
+        u.reason += move
+          ? ` — its turn is unchanged at (${numStr(move.to.x)},${numStr(move.to.y)})`
+          : " — left as written";
+      }
+    }
+    (u.reason.startsWith(COLUMN_NOTE) ? onColumn : noted).add(at);
+    return true;
+  });
   let diagnostics: Diagnostic[] | undefined;
   const findings = () => (diagnostics ??= lint(result.source, { world }));
   let warnings: Map<string, ReturnType<typeof lint>> | undefined;
@@ -2314,7 +2346,7 @@ function cycleNotes(members: string[], { book, world }: RepairContext): RepairNo
  */
 function repairPass(
   source: string,
-  { book, world }: RepairContext,
+  { book, world, refusals }: RepairContext,
   record: boolean,
   pins: Pins,
   /** Filled with the pieces whose move did not stand: off a stair, or one that not every storey
@@ -2328,12 +2360,15 @@ function repairPass(
    * within a LEVEL, so on a multi-storey plan the same `wc` id exists on every floor and a
    * globally-keyed dedup would silence the upper storeys' notes.
    */
-  const note = (id: string, reason: string, span?: Span, level?: number, seenIds?: Set<string>): void => {
+  const note = (id: string, why: NoteReason, span?: Span, level?: number, seenIds?: Set<string>): void => {
+    const reason = typeof why === "string" ? why : why.reason;
     const key = `${level ?? ""}|${id}|${reason}`;
     seenIds?.add(id);
     if (!noted.has(key)) {
       noted.add(key);
-      unresolved.push({ id, reason, ...(span ? { span } : {}), ...(level !== undefined ? { level } : {}) });
+      const entry = { id, reason, ...(span ? { span } : {}), ...(level !== undefined ? { level } : {}) };
+      if (typeof why !== "string") refusals.set(entry, why.refused);
+      unresolved.push(entry);
     }
   };
 
@@ -2565,6 +2600,7 @@ function editWords(e: FurnitureEdit): string {
 
 /** How many storeys a note on a refused shared edit spells out. */
 const STOREYS_NAMED = 4;
+const SHARED_ADVICE = "give each storey its own statement, or edit it by hand";
 
 /**
  * Settle the statements several storeys draw. Each storey worked out its own edit from the text as
@@ -2578,7 +2614,7 @@ const STOREYS_NAMED = 4;
 function agreeStoreys(
   edits: readonly FurnitureEdit[],
   drawnBy: DrawnBy,
-  note: (id: string, reason: string, span?: Span, level?: number) => void,
+  note: (id: string, reason: NoteReason, span?: Span, level?: number) => void,
   held: Pins,
 ): FurnitureEdit[] {
   const byNode = new Map<FurnitureNode, FurnitureEdit[]>();
@@ -2604,14 +2640,16 @@ function agreeStoreys(
     const wants = new Map(asked.map((e) => [e.changes[0]!.level, editWords(e)]));
     const named = levels.slice(0, STOREYS_NAMED).map((l) => `level ${l}: ${wants.get(l) ?? "no edit"}`);
     if (levels.length > STOREYS_NAMED) named.push(`and ${levels.length - STOREYS_NAMED} more`);
-    const why = `one statement draws it on ${levels.length} storeys, which need different edits (${named.join(", ")}); give each storey its own statement, or edit it by hand`;
+    const why = `one statement draws it on ${levels.length} storeys, which need different edits (${named.join(", ")}); ${SHARED_ADVICE}`;
     for (const e of asked) {
-      const { id, span, level } = e.changes[0]!;
+      // A move pins only the position. A turn still needed at that position
+      // gets its own verdict when checkedRun repeats with the pin in place.
+      const refused = e.changes.find((c) => c.kind === "moved") ?? e.changes[0]!;
+      const { id, span, level } = refused;
       const said = e.changes.map((c) => `proposed ${c.kind === "moved" ? "move" : "turn"}: ${c.reason}`);
-      const reason = `${said.join("; ")} — ${why}`;
-      note(id, `${reason} — left as written`, span, level);
-      if (e.changes.some((c) => c.kind === "moved"))
-        held.set(`${level ?? ""}|${e.ref}`, `${reason} — its position is left as written`);
+      const decline = { reason: `${said.join("; ")} — ${why}`, refused };
+      note(id, decline, span, level);
+      if (refused.kind === "moved") held.set(`${level ?? ""}|${e.ref}`, decline);
     }
   }
   return out;
@@ -2701,7 +2739,7 @@ function repairStorey(
   /** What each statement draws, over every storey ({@link drawnByStatement}). */
   drawnBy: DrawnBy,
   level: number | undefined,
-  note: (id: string, reason: string, span?: Span) => void,
+  note: (id: string, reason: NoteReason, span?: Span) => void,
   notedIds: Set<string>,
   book: SpanBook,
   record: boolean,

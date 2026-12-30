@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for Node with esbuild and use `toPdf`, install `pdfkit` beside the bundle: it is no longer bundled in.
 - A room gets its net area where a curved wall ends a hair short of the point at which it touches
   a straight wall's face. The face was not cut there, so the outline stayed open and `net_area_m2` was left out.
+- When several floors share a furniture layout, `archlang repair` no longer says it left a piece
+  unchanged after moving or turning it. It still reports problems that remain, such as a column in the way.
 
 ## [1.84.0] - 2026-12-30
 
