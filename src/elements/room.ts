@@ -280,7 +280,7 @@ export function roomStampPrim(
  * radius, a polygon's crossing count); the advisory itself must read identically, since
  * an agent keys off the code and a human off the sentence.
  */
-function labelOutsideDiag(id: string, labelAt: Point, span: Span | undefined): Diagnostic {
+export function labelOutsideDiag(id: string, labelAt: Point, span: Span | undefined): Diagnostic {
   return {
     severity: "warning",
     message: `Room "${id}" pins its label at (${fmtMessage(labelAt.x)}, ${fmtMessage(labelAt.y)}), which is outside the room`,
@@ -663,7 +663,7 @@ function rectSize(n: RoomNode, id: string, ctx: ResolveCtx): { size: { w: number
 }
 
 /** A room's `floor` word held to the patterns; another is `W_UNKNOWN_MATERIAL` and draws none. */
-function floorOf(n: RoomNode, ctx: ResolveCtx): Pick<RRoom, "floor" | "boards"> {
+export function floorOf(n: RoomNode, ctx: ResolveCtx): Pick<RRoom, "floor" | "boards"> {
   if (n.floor === undefined) return {};
   if (n.floor.boards !== undefined) {
     const boards = boardsOf(n.floor.boards, ctx);
@@ -740,7 +740,7 @@ function boardsOf(b: FloorBoards, ctx: ResolveCtx): RBoards | undefined {
  * no boards. The count is the ring's extent across the boards over the pitch, so a relational room,
  * whose corner is not yet known, is counted the same. Returns the room it was given.
  */
-function boardsWithinBound(room: RRoom, n: RoomNode, ctx: ResolveCtx): RRoom {
+export function boardsWithinBound(room: RRoom, n: RoomNode, ctx: ResolveCtx): RRoom {
   const b = room.boards;
   if (b === undefined) return room;
   const pitch = b.width + b.joint;
@@ -833,6 +833,33 @@ export const room: ElementDef = {
       const r = parseSnapLength(ctx);
       const node: RoomNode = { kind: "room", id, circle: { c, r }, line: kw.line };
       parseTail(ctx, node, kw.start);
+      return node;
+    }
+    const from = ctx.peek();
+    if (
+      from.type === "ident" &&
+      from.value === "from" &&
+      ctx.peek(-1).line === from.line &&
+      ctx.peek(1).line === from.line &&
+      ctx.peek(2).line === from.line &&
+      ctx.peek(1).value === "walls" &&
+      ctx.peek(2).value === "at"
+    ) {
+      ctx.next();
+      ctx.eatKeyword("walls");
+      const clause = ctx.spanFrom(from.start);
+      ctx.eatKeyword("at");
+      const start = ctx.peek().start;
+      const point = ctx.parsePoint();
+      const node: RoomNode = {
+        kind: "room",
+        id,
+        seed: { point, span: ctx.spanFrom(start), clauseSpan: clause },
+        line: kw.line,
+      };
+      parseTail(ctx, node, kw.start);
+      if (node.clear || node.faces || (ctx.isKeyword("at") && ctx.peek().line === ctx.peek(-1).line))
+        ctx.fail("A room from walls takes only one shape", from);
       return node;
     }
     if (ctx.isKeyword("at")) {

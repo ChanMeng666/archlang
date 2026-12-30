@@ -152,6 +152,26 @@ suite("a compile job without the reader of the site keeps", () => {
     expect(siteNotice(kept, kept.whole)).toContain("Roof window joins were not checked");
   });
 
+  it("has no bundled room request hidden behind an import", () => {
+    const libs = Object.entries(BUNDLED_LIBS);
+    expect(libs.length).toBeGreaterThan(0);
+    for (const [path, source] of libs) {
+      const plan = core.parse(source).plan;
+      expect(plan, path).toBeTruthy();
+      expect(
+        JSON.stringify(plan, (_, v: unknown) => (v instanceof Map ? [...v] : v)),
+        path,
+      ).not.toContain('"seed":');
+    }
+  });
+
+  it("does not cache an unavailable enclosure as a room", async () => {
+    const src = PLAN("room id=r from   walls at (8000,9000)");
+    expect(siteKeepsNow()).toBeUndefined();
+    expect(runCompileJob(req(src)).diagnostics.map((d) => d.code)).toContain("E_ROOM_WALL_SHAPE");
+    expect(core.compile(src).errors).toEqual([]);
+  });
+
   it("draws a provisional survey on a failed load, then checks it on the next request", async () => {
     const src =
       'plan "地形" { site { terrain # survey\n { tri (0,0,0) (1000,0,0) (2000,0,0) } }\n' +
@@ -205,6 +225,15 @@ suite("a compile job without the reader of the site keeps", () => {
     expect(await siteKeepsUrlFor(src)).toBe(SITE_KEEPS_URL);
     expect(runCompileJob(req(src)).diagnostics.map((d) => d.code)).toContain("E_ROOF_WINDOW_FACE");
     expect(runCompileJob(req(src.replace("(3000,5000)", "(1200,4500)"))).diagnostics).toEqual([]);
+  });
+
+  it("loads the enclosure reader on the phrase and rechecks the same text", async () => {
+    const src = PLAN("room id=r from   walls at (8000,9000)");
+    expect(await siteKeepsUrlFor(src)).toBe(SITE_KEEPS_URL);
+    const out = runCompileJob(req(src));
+    expect(out.errors).toEqual([]);
+    expect(out.whole?.rooms).toMatchObject([{ id: "r", area_m2: 120, net_area_m2: 115.64 }]);
+    expect(out.svg).toBe(core.compile(src, { annotate: true }).svg);
   });
 
   it("with the reader loaded, the job's facts are describe()'s", async () => {

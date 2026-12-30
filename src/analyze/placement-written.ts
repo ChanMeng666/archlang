@@ -277,7 +277,7 @@ function partsOf(s: Statement): Parts | undefined {
           ...(s.rel.align !== undefined ? { align: s.rel.align } : {}),
         };
       }
-      pts(exprs, s.at);
+      pts(exprs, s.seed?.point ?? s.at);
       ptList(exprs, s.polygon ?? []);
       arcList(exprs, s.arcs);
       pts(exprs, s.circle?.c);
@@ -856,7 +856,7 @@ function hintsOf(ir: ResolvedPlan, index: ProvenanceIndex, fits: (steps: number)
   for (const r of rooms) {
     if (!rectangle(r) || r._idAuthored !== true || !SPELLABLE.test(r.id) || r._file !== undefined) continue;
     const at = index.site(r.span, undefined);
-    if (!at?.plain || at.stmt.kind !== "room") continue;
+    if (!at?.plain || at.stmt.kind !== "room" || at.stmt.seed) continue;
     const far = reachOf(r);
     for (const dir of REL_DIRS)
       for (let a = 0; a < 3; a++) {

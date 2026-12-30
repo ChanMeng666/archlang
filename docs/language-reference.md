@@ -1781,6 +1781,7 @@ it always did, so each draws, describes and lints byte for byte as its `on <wall
 
 ```
 room [id=<id>] at (x,y) size <w>x<h> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
+room [id=<id>] from walls at (x,y) [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
 room [id=<id>] <right-of|left-of|below|above> <ref> [align <edge>] [gap <mm>] size <w>x<h> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
 room [id=<id>] polygon (x,y) (x,y) (x,y) … [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
 room [id=<id>] circle at (cx,cy) radius <mm> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
@@ -1789,6 +1790,52 @@ room [id=<id>] circle at (cx,cy) radius <mm> [label "<text>" [at (x,y)]] [uses <
 A rectangle — or [any simple polygon](#polygonal-rooms-v123), or a
 [circle](#circular-rooms-v124). The compiler prints the `label` and the **computed area**
 (m²). Rooms describe space; walls are drawn separately.
+
+**Find a room inside existing walls.** Draw the walls once. Put one point
+on the floor of each room you want to name. Keep `from walls at` together
+on the room line. Move the point anywhere on the same floor and the outline
+stays put.
+
+```arch
+plan "Two rooms" {
+  units mm
+  wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  wall id=divider partition thickness 200 { (3000,0) (3000,4000) }
+  room id=hall from walls at (1000,1000) label "Hall"
+  room id=study from walls at (5000,1000) label "Study"
+  door on divider at 2000 width 800
+}
+```
+
+Remove the divider and its door. The two points now share one floor.
+`E_ROOM_SEED_DUPLICATE` marks the study point, points back to the hall
+point and suggests checking for a missing divider. With just one point
+you get one larger room, so **place one point per intended room**.
+An enclosed space without a point creates no room.
+
+- Keep the point clear of the walls, even after grid snapping. A point on
+  the inside edge or in a doorway gives `E_ROOM_SEED_WALL`. Doors, windows
+  and openings still separate the floors. Demolished walls do not.
+  A gap to the outside gives `E_ROOM_NOT_ENCLOSED`.
+- Use straight horizontal and vertical walls throughout this storey.
+  Leave courtyards unmarked or draw them as `outdoor`. A point on outdoor
+  ground or in a void gives `E_ROOM_SEED_OUTSIDE`. A room wrapping around
+  a courtyard, a sloping or curved wall, or an outline the walls cannot
+  establish gives `E_ROOM_WALL_SHAPE`. Draw such a room explicitly.
+  A placed component needs its own enclosing walls.
+- Write the walls with points. In the same group, leave out `walls from rooms`,
+  `wall … between` and `wall … around`. A wall cannot read the room it
+  helps define (`E_ROOM_WALL_DEPENDENCY`). Once the walls are known, a
+  door or window can use the room's measurements. The point can use a
+  `let` or a loop variable. Give the room no second shape, size or placement.
+- The outline runs along the middle of the walls. Here each room measures
+  3 × 4 m and has 2.8 × 3.8 m of clear floor. `describe` reports 12 m²
+  for the outline and 10.64 m² net. Change a wall to resize a room.
+  `edit` has no written width to change. Plan JSON keeps the measured
+  rectangle or polygon and drops the instruction to find it again.
+- One calculation admits up to 2,000 edges across the walls' outlines,
+  middle lines and any joins (`E_ROOM_WALL_LIMIT`). The shared step limit
+  still applies, especially where many walls cross.
 
 **`floor` draws a finish.** `floor tile`, `floor paving`, `floor deck`, `floor concrete`, `floor timber`,
 `floor carpeting` or `floor stone` lays a hatch over the room, on its own ring, under everything else in it:

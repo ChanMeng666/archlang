@@ -69,6 +69,18 @@ use no new form must resolve to the same `ResolvedPlan`; the byte-identity sweep
 `describe()`, `lint()` and `compile().diagnostics` is the gate for the resolve-order change
 and is pinned before any form lands.
 
+*Amended 2026-12-29:* rooms remain primary by default. Only an explicit
+`room … from walls at (x,y)` defers a room until after wall resolution.
+Reserve its slot but exclude it from placement, wall inputs and wall
+derivation. Freeze the ordinary room datums and grid axes as before.
+Resolve explicit point walls against that table, then find the rooms
+requested by interior points. Freeze a second table including their
+datums for openings and later readers. Never feed that table back into
+walls. Each point claims one bounded floor component. If a missing
+divider leaves two points in one component, report an error at the
+second point and refer to the first. A component without a point
+creates no room.
+
 ### 2. Room-edge datums
 
 A rectangular room `r` exposes `r.top`, `r.bottom`, `r.left`, `r.right` (edge lines, in the frame the

@@ -1026,6 +1026,23 @@ export function completion(
   }
 
   const items: CompletionItem[] = [];
+  const head =
+    isIdentTok(tokens[anchor]) && tokens[anchor - 1]?.type === "equals" && isIdentTok(tokens[anchor - 2], "id")
+      ? anchor - 3
+      : anchor;
+  if (
+    !text &&
+    isIdentTok(tokens[head], "room") &&
+    tokens[head - 1]?.type !== "equals" &&
+    !source.slice(tokens[anchor]!.end, offset).includes(sourceLineBreak(source))
+  ) {
+    items.push({
+      label: "from walls at",
+      insertText: "from walls at (1000, 1000)",
+      kind: "keyword",
+      doc: "Put a point inside a room enclosed by horizontal and vertical walls.",
+    });
+  }
   const dims = (i: number) => isIdentTok(tokens[i], "dims") && tokens[i - 1]?.type !== "equals";
   if (!text && dims(anchor)) items.push({ label: "auto", kind: "keyword" });
   if (!text && dims(anchor - 1) && isIdentTok(tokens[anchor], "auto"))
