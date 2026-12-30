@@ -199,7 +199,10 @@ wall id=w exterior thickness 200 { (6000,3000) arc (0,3000) radius 3000 }
 room id=r at (${3000 + dx},${dy}) size 2000x2000
 door on w at 50% width 800 swing into r
 }`);
-    expect(result.diagnostics.map((d) => d.code), `${dx},${dy}`).toEqual(adjacent ? [] : ["W_SWING_ROOM_NOT_ADJACENT"]);
+    expect(
+      result.diagnostics.map((d) => d.code),
+      `${dx},${dy}`,
+    ).toEqual(adjacent ? [] : ["W_SWING_ROOM_NOT_ADJACENT"]);
     expect(result.ir!.elements.find((e) => e.kind === "door")).toMatchObject({
       at: { x: 3000, y: 0 },
       swing: adjacent ? "out" : "in",
