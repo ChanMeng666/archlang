@@ -42,6 +42,8 @@ if a missing package will make the export fail. As before, copy the font directo
   contributes an element to the floor. Adding blank lines in one file no longer moves its warnings
   past those of another file. The sheet shows close-ups of the first 24 flagged openings and pieces
   of furniture, so the new order can change which ones appear.
+- In the repository only: `check:quick` checks the public reader table on edits to `src/index.ts`
+  and names walkability and dimension regression tests left to CI on its last line.
 
 ## [1.84.0] - 2026-12-30
 
