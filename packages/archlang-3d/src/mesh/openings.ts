@@ -41,7 +41,7 @@
  */
 import type { Assumption, Level, Opening, Polygon, Pt } from "../scene3d/types.js";
 import { overlapArea } from "../scene3d/overlap.js";
-import { type CutSector, cutSector, sectorBand, where } from "./extrude.js";
+import { type CutSector, cutSector, insideCut, sectorBand, where } from "./extrude.js";
 import { BoxTree } from "./box-tree.js";
 import { LEAF_MM } from "./door-leaf.js";
 import type { Shell } from "./types.js";
@@ -118,7 +118,10 @@ function toFrame(o: Opening, p: Pt): [number, number] {
  * along the wall) is the line through those two corners, as the core stops the window's every line
  * on it (`cornerMitre`). `null` when the cut is not the four corners of a straight host.
  */
-function cutEnds(o: Opening, w: number): { mitred: [boolean, boolean]; u: (end: 0 | 1, v: number) => number } | null {
+export function cutEnds(
+  o: Opening,
+  w: number,
+): { mitred: [boolean, boolean]; u: (end: 0 | 1, v: number) => number } | null {
   if (o.cut.length !== 4) return null;
   const pts = o.cut.map((p) => toFrame(o, p)).sort((a, b) => a[0] - b[0]);
   const ends = [pts.slice(0, 2), pts.slice(2)] as [Array<[number, number]>, Array<[number, number]>];
@@ -342,10 +345,18 @@ function fixedObstacles(
     const fb = jambFrame(b);
     const hb = (thick.get(b.host) ?? 0) / 2 + reach;
     if (!fb) continue;
-    const band = fb.quad(0, fb.w, -hb, hb);
+    // A corner partner touches this cut on the mitre. Only a free jamb has a clearance past it.
+    const ends =
+      b.kind === "window" &&
+      b.jambForm !== "parallel" &&
+      b.cut.length === 4 &&
+      !cutSector(b.cut, b.jambs, b.centre, b.jambForm, b.hostCircle)
+        ? cutEnds(b, fb.w)
+        : null;
+    const band = jambBand(fb, -hb, hb, 0, ends);
     site.add("opening", `opening ${b.id}`, { poly: band, z0: b.sill, z1: b.head }, b.id);
     site.add("doorway", `opening ${b.id}`, { poly: band, z0: -UP, z1: UP }, b.id);
-    site.add("jamb", `opening ${b.id}`, { poly: fb.quad(-MM, fb.w + MM, -hb, hb), z0: -UP, z1: UP }, b.id);
+    site.add("jamb", `opening ${b.id}`, { poly: jambBand(fb, -hb, hb, MM, ends), z0: -UP, z1: UP }, b.id);
   }
   return site;
 }
@@ -610,18 +621,43 @@ interface DoorPlan {
   p: number;
 }
 
+/** Between two linear ends. A narrow return can run out before a projecting
+ * board or the clearance past the wall face does. Stop at the tip in that case. */
+function bandBetween(
+  f: JambFrame,
+  v0: number,
+  v1: number,
+  start: (v: number) => number,
+  end: (v: number) => number,
+): Polygon {
+  const [a, b, c, d] = [start(v0), end(v0), end(v1), start(v1)];
+  const w0 = b - a;
+  const w1 = c - d;
+  if (w0 > 0 !== w1 > 0) {
+    const v = v0 + ((v1 - v0) * w0) / (w0 - w1);
+    const tip = f.at(start(v), v);
+    return { outer: w0 > 0 ? [f.at(a, v0), f.at(b, v0), tip] : [tip, f.at(c, v1), f.at(d, v1)] };
+  }
+  return { outer: [f.at(a, v0), f.at(b, v0), f.at(c, v1), f.at(d, v1)] };
+}
+
+/** Extend only a free end by `past`. A corner end follows the cut at each depth. */
+function jambBand(f: JambFrame, v0: number, v1: number, past: number, ends?: ReturnType<typeof cutEnds>): Polygon {
+  return bandBetween(
+    f,
+    v0,
+    v1,
+    (v) => (ends?.mitred[0] ? ends.u(0, v) : -past),
+    (v) => (ends?.mitred[1] ? ends.u(1, v) : f.w + past),
+  );
+}
+
 /** A leg or horn can meet its room at just the inside corner. Ask which rooms
  * screen a carried roof over the opening and both ends together.
  * A mitred end stops at the mitre. Heights still use each piece's own footprint. */
 function trimBand(f: JambFrame, half: number, past: number, ends?: ReturnType<typeof cutEnds>): () => Polygon {
   let band: Polygon | undefined;
-  return () => {
-    if (band) return band;
-    const start = (v: number) => f.at(ends?.mitred[0] ? ends.u(0, v) : -past, v);
-    const end = (v: number) => f.at(ends?.mitred[1] ? ends.u(1, v) : f.w + past, v);
-    band = { outer: [start(-half), end(-half), end(half), start(half)] };
-    return band;
-  };
+  return () => (band ??= jambBand(f, -half, half, past, ends));
 }
 
 /** A window's sill or board, as planned: its span between the jambs, and its horn past each. */
@@ -1176,10 +1212,17 @@ function planWindow(
         }
         const m0 = ends?.mitred[0] ?? false;
         const m1 = ends?.mitred[1] ?? false;
-        if (!m0) shells.push(prism(f.quad(0, rl, v0, v1), base, zh));
-        if (!m1) shells.push(prism(f.quad(f.w - rl, f.w, v0, v1), base, zh));
+        // Clip both head and free jamb. On a short return even the jamb can reach the mitre.
+        const band = m0 || m1 ? jambBand(f, v0, v1, 0, ends) : null;
+        const line = (a: number, b: number, z: number) => {
+          const strip = f.quad(a, b, v0, v1);
+          const poly = band ? insideCut(strip, band.outer) : strip;
+          if (poly) shells.push(prism(poly, z, zh));
+        };
+        if (!m0) line(0, rl, base);
+        if (!m1) line(f.w - rl, f.w, base);
         const [a, b] = [m0 ? 0 : rl, m1 ? f.w : f.w - rl];
-        if (withHead && b > a) shells.push(prism(f.quad(a, b, v0, v1), zh - rl, zh));
+        if (withHead && b > a) line(a, b, zh - rl);
       }
     }
     // The reveal comes first among the window's parts and rows.
@@ -1232,7 +1275,7 @@ function planWindow(
   /** A slab on side `s` from the frame's face to `reach` past the wall's, its ends at `u0`/`u1`. */
   const quadAt = (s: 1 | -1, reach: number, u0: (v: number) => number, u1: (v: number) => number): Polygon => {
     const [va, vb] = s > 0 ? [ff, half + reach] : [-half - reach, -ff];
-    return { outer: [f.at(u0(va), va), f.at(u1(va), va), f.at(u1(vb), vb), f.at(u0(vb), vb)] };
+    return bandBetween(f, va, vb, u0, u1);
   };
   const jamb0 = (v: number): number => (ends?.mitred[0] ? ends.u(0, v) : 0);
   const jamb1 = (v: number): number => (ends?.mitred[1] ? ends.u(1, v) : f.w);

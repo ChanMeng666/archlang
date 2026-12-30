@@ -228,12 +228,16 @@ export function roomsMatchingConcept(concept: string, rooms: readonly RoomSummar
 /** Concepts whose labels mark a room as circulation for the policy-B room-count band. */
 const CIRCULATION_CONCEPTS = ["hall", "corridor"] as const;
 
+/** The label test shared by a brief's circulation names and the drawn rooms. */
+export function isCirculationLabel(label: string): boolean {
+  return CIRCULATION_CONCEPTS.some((key) => CONCEPTS[key]?.labels.some((syn) => synonymMatchesLabel(syn, label)));
+}
+
 /** Whether a room is circulation: `room_type === "Entrance"`, OR `uses` includes
  *  `"hall"`, OR its normalized label matches the hall/corridor concept labels. This is
  *  the classifier behind the policy-B "one surplus circulation room" room-count band. */
 export function isCirculationRoom(room: RoomSummary): boolean {
   if (room.room_type === "Entrance") return true;
   if (room.uses.includes("hall")) return true;
-  const label = room.label ?? "";
-  return CIRCULATION_CONCEPTS.some((key) => CONCEPTS[key]?.labels.some((syn) => synonymMatchesLabel(syn, label)));
+  return isCirculationLabel(room.label ?? "");
 }

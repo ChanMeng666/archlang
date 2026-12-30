@@ -167,6 +167,14 @@ function signatureNodes(decl: ts.Declaration): ts.Node[] {
 }
 
 describe("the public type surface is closed", () => {
+  it("accepts formatChecked as a map callback and with explicit options", () => {
+    const source = 'plan "P" {\r\n}\r\n';
+    const [mapped] = [source].map(core.formatChecked);
+    expect(mapped?.formatted).toContain("\n");
+    expect(mapped?.formatted).not.toContain("\r");
+    expect(core.formatChecked(source, { preserveLineEndings: true }).formatted).toContain("\r\n");
+  });
+
   const program = ts.createProgram(
     [INDEX, DESCRIBE, ...SEAM_VALUES.map(([, m]) => resolve(SRC, m))],
     compilerOptions(),

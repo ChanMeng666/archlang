@@ -18,7 +18,7 @@ import { atLeastArea, type Dim, dimName, mayBe } from "../dimension.js";
 import { chargeSteps, type Expr, exprSpan } from "../expr.js";
 import { recordWordSpan, wordSpanOf } from "../id-spans.js";
 import type { ParseCtx, ResolveCtx } from "../registry.js";
-import { fmt3, fmtWritten, MODEL_RANGE_MM, snapToGrid } from "../num-format.js";
+import { fmt3, fmtWritten, MODEL_RANGE_MM } from "../num-format.js";
 
 /** A value a message may quote: finite and inside the modelling range. */
 const quotable = (v: number): boolean => Number.isFinite(v) && Math.abs(v) <= MODEL_RANGE_MM;
@@ -308,7 +308,7 @@ export function noteSnap(
   if (subject === undefined) return true;
   const point = owner?.snapClause === "at" || typeof owner?.snapClause === "number";
   // Quoted without float noise only where the shorter form snaps where the value does (RM9.4).
-  const a = written.map((v) => fmtWritten(v, (x) => snapToGrid(x, ctx.grid)));
+  const a = written.map((v) => fmtWritten(v, ctx.grid));
   const show = (xs: string[]): string => (point ? `(${xs.join(", ")})` : xs.join(" x "));
   const g = fmt3(ctx.grid);
   ctx.diag({

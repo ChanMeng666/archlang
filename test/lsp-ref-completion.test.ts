@@ -30,8 +30,11 @@ describe("RM9.53 — reference completion", () => {
     expect(labelsAfter("  door between ")).toEqual(ROOMS);
   });
 
-  it("`door between living and ` offers the room ids again", () => {
-    expect(labelsAfter("  door between living and ")).toEqual(ROOMS);
+  it("K04 excludes only the first room from the second slot of a pair", () => {
+    expect(labelsAfter("  door between living and ")).toEqual(["hall", "bed"]);
+    expect(labelsAfter("  wall partition thickness 100 between hall and ")).toEqual(["living", "bed"]);
+    expect(labelsAfter("  door between unknown and ")).toEqual(ROOMS);
+    expect(labelsAfter("  door between living and h")).toEqual(["hall", "bed"]);
   });
 
   it("mid-word, the slot list still stands (the client filters by the typed prefix)", () => {

@@ -21,6 +21,7 @@
 
 import type { Diagnostic } from "./diagnostics.js";
 import {
+  derivedWallKey,
   type ImpactChange,
   type ImpactOptions,
   impactOf,
@@ -101,8 +102,10 @@ function countsOf(ir: ResolvedPlan): Record<DiffGroupName, number> {
     n[groupOf(e.kind)]++;
   }
   for (const w of ir.walls) {
-    if (seen.has(w.id)) continue;
-    seen.add(w.id);
+    // A room named "exterior" and the derived shell both count.
+    const key = w._derived ? derivedWallKey(w.id) : w.id;
+    if (seen.has(key)) continue;
+    seen.add(key);
     n.walls++;
   }
   return n;

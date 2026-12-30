@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**201 errors** · **145 warnings**
+**201 errors** · **148 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -232,6 +232,7 @@ Errors can never be expected.
 | [`W_BEDROOM_NO_WINDOW`](#w_bedroom_no_window) | warning | Bedroom has no window. |
 | [`W_BED_HEAD_AT_WINDOW`](#w_bed_head_at_window) | warning | The head of a bed is against a window. |
 | [`W_BED_UNDERSIZED`](#w_bed_undersized) | warning | A bed is drawn smaller than the smallest standard bed. |
+| [`W_BOOLEAN_NAME_DEPRECATED`](#w_boolean_name_deprecated) | warning | Using `true` or `false` as a name is deprecated. |
 | [`W_BOUNDARY_NO_WALL`](#w_boundary_no_wall) | warning | Two rooms meet with no wall between them. |
 | [`W_CIRCUITOUS_PATH`](#w_circuitous_path) | warning | A room is reached by a very roundabout path. |
 | [`W_CJK_FONT_MISSING`](#w_cjk_font_missing) | warning | PDF or PNG text needs glyphs from the missing optional CJK font package. |
@@ -254,6 +255,7 @@ Errors can never be expected.
 | [`W_DOOR_ONTO_VOID`](#w_door_onto_void) | warning | A door or cased opening leads straight onto a void in the same floor. |
 | [`W_DRAWING_OVERFLOW`](#w_drawing_overflow) | warning | The whole drawing does not fit the declared paper, though the building, if the plan has one, does. |
 | [`W_DUP_ACC_METADATA`](#w_dup_acc_metadata) | warning | Duplicate `accTitle`/`accDescr`. |
+| [`W_DXF_XDATA_TRUNCATED`](#w_dxf_xdata_truncated) | warning | DXF shortened room metadata or omitted the room outlines. |
 | [`W_EMPTY_PLAN`](#w_empty_plan) | warning | Empty plan. |
 | [`W_ENTRANCE_INTO_PRIVATE`](#w_entrance_into_private) | warning | The way in from outside opens into a bedroom, bathroom or WC. |
 | [`W_EXIT_APPROACH_BLOCKED`](#w_exit_approach_blocked) | warning | Furniture stands in the clear floor inside an exterior exit. |
@@ -307,6 +309,7 @@ Errors can never be expected.
 | [`W_OPENING_PAST_WALL_END`](#w_opening_past_wall_end) | warning | An opening runs past the free end of its wall. |
 | [`W_OUTDOOR_OVERLAPS_ROOM`](#w_outdoor_overlaps_room) | warning | A ground surface is laid over a room's floor. |
 | [`W_PATH_TOO_NARROW`](#w_path_too_narrow) | warning | The walk to a room squeezes below a passable width. |
+| [`W_PDF_SCALE_REDUCED`](#w_pdf_scale_reduced) | warning | The PDF page would exceed 14,400 points at the declared scale. |
 | [`W_POCKET_RUN`](#w_pocket_run) | warning | A pocket door has no wall to slide into. |
 | [`W_REASSIGN_DEPRECATED`](#w_reassign_deprecated) | warning | Reassignment (`NAME = expr`) is deprecated and will be removed in a future major version. |
 | [`W_ROOF_CONFLICT`](#w_roof_conflict) | warning | Two roofs give different heights over the same wall ring or outline. |
@@ -326,7 +329,7 @@ Errors can never be expected.
 | [`W_ROOM_UNREACHABLE`](#w_room_unreachable) | warning | Room cannot be reached from the entrance. |
 | [`W_ROOM_VIA_PRIVATE`](#w_room_via_private) | warning | Every route to a room passes through one particular bedroom, bathroom or WC. |
 | [`W_ROUTE_ZERO_LENGTH`](#w_route_zero_length) | warning | A route repeats a point, or has no length at all. |
-| [`W_SANITIZED_CONFIG`](#w_sanitized_config) | warning | A disallowed config value was stripped. |
+| [`W_SANITIZED_CONFIG`](#w_sanitized_config) | warning | A disallowed config value or cyclic reference was removed. |
 | [`W_SCALE_OVERFLOW`](#w_scale_overflow) | warning | The drawing does not fit the declared paper at the declared scale. |
 | [`W_SCALE_WITHOUT_PAPER`](#w_scale_without_paper) | warning | The declared scale has no paper size. |
 | [`W_SEAT_DRAWN_TWICE`](#w_seat_drawn_twice) | warning | A chair or stool stands on a seat another piece already draws. |
@@ -2019,7 +2022,7 @@ level 1 { }   # fixed: at plan level
 
 *error* — An element `archlang impact --lock` names changed between the two versions.
 
-**Cause.** `--lock <id,…>` names elements that must stay as they were. An element is changed when, on the lowest storey, it moved (an opening also when it slid along an unchanged wall), resized, was re-hosted (another wall, relation or joined spaces), was re-thickened, changed its door swing or any other resolved field, vanished or appeared. A relabel is not a change. Each violation carries the element's span on both sides. Raised by `impact()`, never by `compile()`.
+**Cause.** `--lock <id,…>` names elements that must stay as they were. An element is changed when, on the lowest storey, it moved (an opening also when it slid along an unchanged wall), resized, was re-hosted (another wall or different joined spaces), changed its placement rule, was re-thickened, changed its door swing or any other resolved field, vanished or appeared. A relabel is not a change. Each violation carries the element's span on both sides. Raised by `impact()`, never by `compile()`.
 
 **Fix.** Put the locked element back as it was in the older file, or drop it from `--lock` if the change is intended.
 
@@ -4305,6 +4308,26 @@ room id=b at (0,0) size 3000x3000 label "Bedroom"
 furniture bed at (200,200) size 900x1900   # fixed: a UK single
 ```
 
+## W_BOOLEAN_NAME_DEPRECATED
+
+*warning* — Using `true` or `false` as a name is deprecated.
+
+**Expect.** This warning cannot be expected.
+
+**Cause.** In an expression, `true` or `false` on its own is a boolean literal. A qualified reference such as `true.r.right` still works. ArchLang 2.0 will reject these names for `let`, components, parameters, loop variables and `as` aliases. Room IDs are unaffected.
+
+**Fix.** Rename the declaration and its references before 2.0. Leave boolean literals unchanged.
+
+```arch static
+let true = 1   # warning: true is a boolean literal
+```
+
+**Fixed.**
+
+```arch static
+let flag = 1   # fixed: use a distinct name
+```
+
 ## W_BOUNDARY_NO_WALL
 
 *warning* — Two rooms meet with no wall between them.
@@ -4543,9 +4566,9 @@ dim (0,6000)->(7000,6000) offset -500 text "7000"   # warning: the -500 offset p
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** The endpoint-projection forms push each endpoint onto the FACE of the wall the measurement runs into, found as the nearest wall segment perpendicular to the dimension's own direction. One (or both) endpoints has no such wall within tolerance — the point is off the wall centerline, the wall is angled, or the plan has no wall there — so there is no face to project onto and the written point is measured as-is.
+**Cause.** An endpoint already on the requested face stays there. Otherwise the nearest perpendicular wall in reach that crosses the measurement line takes priority. Each end counts for another half wall thickness at a corner. If none crosses, a nearby perpendicular wall end can still supply the face. A fully open `open between` boundary has no face. Without a wall the dimension uses the written point and warns.
 
-**Fix.** Put the endpoint on the centerline of the wall the dimension runs into (the room-rectangle corner coordinate), or drop the `faces`/`clear` keyword and write the face coordinate yourself.
+**Fix.** Drop `faces` or `clear` and write both endpoints directly. For a straight wall across the line, you can instead put the endpoint on its centreline.
 
 ```arch static
 wall exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }
@@ -4822,6 +4845,32 @@ accTitle "B"   # warning: "A" is discarded
 
 ```arch static
 accTitle "A"   # fixed: one title
+```
+
+## W_DXF_XDATA_TRUNCATED
+
+*warning* — DXF shortened room metadata or omitted the room outlines.
+
+**Expect.** This warning cannot be expected.
+
+**Cause.** A room outline has up to 16 KiB of extended data including record overhead. The exporter fits the id first, then the label. If all outlines together exceed the export work limit, the entire A-AREA layer is omitted.
+
+**Fix.** Shorten the room ids or labels, or use `archlang describe` for the full names.
+
+```arch static
+let row = "室室室室室室室室室室"
+let block = "{row}{row}{row}{row}{row}{row}{row}{row}{row}{row}"
+let part = "{block}{block}{block}{block}{block}{block}{block}{block}{block}{block}"
+room id=a at (0,0) size 4000x3000 label "{part}{part}{part}"   # compile -f dxf
+```
+
+**Fixed.**
+
+```arch static
+let row = "室室室室室室室室室室"
+let block = "{row}{row}{row}{row}{row}{row}{row}{row}{row}{row}"
+let part = "{block}{block}{block}{block}{block}{block}{block}{block}{block}{block}"
+room id=a at (0,0) size 4000x3000 label "{part}"   # compile -f dxf
 ```
 
 ## W_EMPTY_PLAN
@@ -6065,6 +6114,28 @@ door at (4000,1500) width 600
 furniture cabinet at (3600,300) size 700x1200   # lint: the way through squeezes below 700 mm
 ```
 
+## W_PDF_SCALE_REDUCED
+
+*warning* — The PDF page would exceed 14,400 points at the declared scale.
+
+**Expect.** This warning cannot be expected.
+
+**Cause.** The PDF shrinks the whole sheet uniformly to keep it readable. The drawing no longer prints at the declared scale.
+
+**Fix.** Choose a coarser paper scale and export again.
+
+```arch static
+paper A0 scale 1:50
+wall exterior thickness 200 { (0,0) (260000,0) }   # compile -f pdf
+```
+
+**Fixed.**
+
+```arch static
+paper A0 scale 1:500
+wall exterior thickness 200 { (0,0) (260000,0) }   # compile -f pdf
+```
+
 ## W_POCKET_RUN
 
 *warning* — A pocket door has no wall to slide into.
@@ -6512,13 +6583,13 @@ route id=walk ped (0,0) (4000,0) (4000,3000)   # fixed: each corner once
 
 ## W_SANITIZED_CONFIG
 
-*warning* — A disallowed config value was stripped.
+*warning* — A disallowed config value or cyclic reference was removed.
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** A theme/style value contained markup or a CSS `url(…)` / `image-set(…)` and was blanked for safety.
+**Cause.** A theme/style value contained markup or a CSS `url(…)` / `image-set(…)`, or a config reference led back to an enclosing object.
 
-**Fix.** Use a plain colour/string value (no `<`, `>`, `url(…)` or `image-set(…)`).
+**Fix.** Remove cyclic references and use plain colours or strings without `<`, `>`, `url(…)` or `image-set(…)`.
 
 ```arch static
 theme { wall: "<script>" }   # warning: stripped

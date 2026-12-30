@@ -119,7 +119,8 @@ export function buildingContexts(
   // the same tolerance `grounded` uses, so lint and `describe().vertical` agree.
   const roomReach = ground.roomReach;
   const reach = verticalReach(inputs, grounded, roomReach);
-  const runs = arrivalRuns(inputs, grounded, roomReach);
+  const incomplete = new Set<number>();
+  const runs = arrivalRuns(inputs, grounded, roomReach, incomplete);
   const arrivedIn = roomsArrivedIn(connections, reach.arrivalRooms, runs);
   const fromBelow = levelsEnteredFromBelow(inputs, connections, (n) => {
     const ir = irOf.get(n);
@@ -163,6 +164,7 @@ export function buildingContexts(
       storeyCount: levels.length,
       verticalPeerIds: peerIds,
       arrivalRooms: arrivedIn.get(l.level) ?? [],
+      ...(incomplete.has(l.level) ? { arrivalsIncomplete: true } : {}),
       shaftRooms: reach.arrivalRooms.get(l.level) ?? [],
       ...(reach.landedRooms?.has(l.level) ? { landedRooms: reach.landedRooms.get(l.level)! } : {}),
       roofLit: roofLit[i]!,

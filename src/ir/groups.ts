@@ -5,8 +5,8 @@
  * demolition (`status demolish`) and opening registration.
  *
  * Invariant: an instance sees its descendants and never its parent or siblings (ADR 0016 §3), and
- * an opening finds its wall by id, never by coordinates. Step meter: nothing here calls
- * `chargeSteps`. {@link chargeDerivedElements} charges the element budget instead
+ * an opening finds its wall by id, never by coordinates. The step meter pays for the wall
+ * index and segment lists when a door reaches a joint. {@link chargeDerivedElements} charges the element budget
  * (`MAX_ELEMENTS`, `E_ELEMENT_LIMIT`), before anything is derived.
  */
 
@@ -19,12 +19,12 @@ import type { Registry } from "../registry.js";
 import type { WallSegment } from "../geometry.js";
 import type { Standing } from "../host-spot.js";
 import { distPointToWallSegment, onWallReach, segmentsOfWall } from "../geometry.js";
-import { ON_LINE_MM, openingOnLine, standingPoint } from "../geometry/band.js";
+import { bindDoorRun, ON_LINE_MM, openingOnLine, standingPoint } from "../geometry/band.js";
 import type { RWall, RRoom, RDoor, RWindow, ROpening, ResolvedElement, ResolvedPlan } from "./types.js";
 import type { Entry, ElementBudget } from "./expand.js";
 import { MAX_ELEMENTS, stampProvenance } from "./expand.js";
 import { carryPrefix, isPluginElement, thawed, yieldedWalls } from "./side-tables.js";
-import { elementFrames } from "../expr.js";
+import { chargeSteps, elementFrames } from "../expr.js";
 import { pushAll } from "../many.js";
 import { idSpanOf, type IdDecl } from "../id-spans.js";
 
@@ -490,6 +490,7 @@ export function afterDemolition(
     e.kind === "opening" && e._derived !== undefined && !!e.host && hostWallOf(e.host, walls)?.status === "demolish";
   const standingWalls = walls.filter((w) => !demolished(w));
   // The standing walls that take a re-hosted opening, as copies with the opening appended.
+  const bind = doorRuns(standingWalls);
   const copies = new Map<RWall, RWall>();
   const moved = new Map<ResolvedElement, ResolvedElement>();
   for (const [el, seg] of rehosted) {
@@ -503,7 +504,10 @@ export function afterDemolition(
     const { _written: _, jambs: _old, ...rest } = o;
     const form = seg.arc ? { jambs: o.kind === "window" ? "radial" : "parallel" } : {};
     const place = on ? { at: on, _written: written } : { at: written };
-    const stands = carryPrefix(o, { ...rest, ...place, ...form, host: seg } as RDoor | RWindow | ROpening);
+    const stands = carryPrefix(o, { ...rest, ...place, ...form, host: o.kind === "door" ? bind(seg) : seg } as
+      | RDoor
+      | RWindow
+      | ROpening);
     copy.openings.push({
       at: place.at,
       width: o.width,
@@ -545,6 +549,41 @@ export function demolishedHostDiagnostic(el: RDoor | RWindow | ROpening, host: R
     hints: [
       `The ${el.kind} is "${el.id}" and the wall "${host.id}". Remove the ${el.kind} (it goes with the wall), host it on a wall that stays, or keep the wall (\`status existing\`).`,
     ],
+  };
+}
+
+/** Keep the write in resolveBody and the copy in stampable under the same condition. */
+export function needsDoorRun(door: RDoor): door is RDoor & { host: WallSegment } {
+  return !!door.host?.arcWall && (!door.doorKind || door.doorKind === "hinged" || door.doorKind === "double");
+}
+
+/** Bind doors on walls with curves, after frames have been applied and before
+ * the range check reads their leaves. Flatten each such wall at most once. */
+export function doorRuns(walls: readonly RWall[]) {
+  let byId: Map<string, RWall> | undefined;
+  const runs = new Map<RWall, WallSegment[]>();
+  const segments = (host: WallSegment): readonly WallSegment[] => {
+    if (!byId) {
+      chargeSteps(walls.length);
+      byId = new Map(walls.map((w) => [w.id, w]));
+    }
+    const wall = byId.get(host.wallId);
+    if (!wall || wall.points.length < 3) return [];
+    let run = runs.get(wall);
+    if (!run) {
+      chargeSteps(wall.points.length);
+      run = segmentsOfWall(wall);
+      runs.set(wall, run);
+    }
+    return run;
+  };
+  return (host: WallSegment): WallSegment => {
+    if (!host.arcWall) return host;
+    // WallGrid shares segments across openings. Keep the cut reader local to
+    // this door, including for probes with a different position or width.
+    const own = { ...host };
+    bindDoorRun(own, segments);
+    return own;
   };
 }
 

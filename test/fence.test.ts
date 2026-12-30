@@ -401,3 +401,29 @@ describe("fence — `arch fmt` round-trips every spelling", () => {
     expect(format(plan(`  fence { (0,0) (9000,0) }`))).toContain(`fence ${FENCE_STYLES[0]} {`);
   });
 });
+
+it("keeps the middle picket after translating a 900 mm fence", () => {
+  for (const [start, end, middle] of [
+    ["0.1", "900.1", "450.1"],
+    ["124.1", "1024.1", "574.1"],
+  ]) {
+    const c = compile(plan(`fence { (${start},0) (${end},0) }`));
+    expect(c.diagnostics).toEqual([]);
+    expect([...c.svg!.matchAll(/<line x1="([^"]+)" y1="-[^"]+" x2="\1"/g)].map((m) => m[1])).toEqual([
+      start,
+      middle,
+      end,
+    ]);
+  }
+});
+
+it("keeps four rail posts on a translated 3000 mm balcony edge", () => {
+  const c = compile(plan("outdoor balcony at (1096.4,0) size 3000x1200 rail top"));
+  expect(c.diagnostics).toEqual([]);
+  expect([...c.svg!.matchAll(/<line x1="([^"]+)" y1="0" x2="\1"/g)].map((m) => m[1])).toEqual([
+    "1096.4",
+    "2096.4",
+    "3096.4",
+    "4096.4",
+  ]);
+});

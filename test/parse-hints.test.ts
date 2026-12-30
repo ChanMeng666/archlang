@@ -5,7 +5,20 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { compile, describe as describePlan, makeVirtualWorld, resolve } from "../src/index.js";
+import {
+  compile,
+  describe as describePlan,
+  formatChecked,
+  makeVirtualWorld,
+  planFromJson,
+  planToJson,
+  rename,
+  renameOutcome,
+  resolve,
+  resolvePlan,
+  takeoffSummary,
+} from "../src/index.js";
+import { MAX_DIAGNOSTICS } from "../src/diagnostics.js";
 import { SITE_FIELDS } from "../src/ast.js";
 import { parse } from "../src/parser.js";
 
@@ -297,7 +310,7 @@ describe("declaration names and parameter scopes (RM9.632)", () => {
     expect(describePlan(plain, { world }).rooms[0]?.bbox.w).toBe(2000);
   });
 
-  it("reserves boolean literals in bindings and aliases, but keeps element ids and case variants", () => {
+  it("warns once on each boolean name and keeps element ids and case variants", () => {
     for (const word of ["true", "false"]) {
       for (const body of [
         `let ${word} = false if true {}`,
@@ -312,10 +325,21 @@ describe("declaration names and parameter scopes (RM9.632)", () => {
       ]) {
         const src = plan(body);
         const start = src.indexOf(word);
-        expect(parse(src).diagnostics, body).toMatchObject([
-          { code: "E_PARSE", span: { start, end: start + word.length } },
+        const { diagnostics } = parse(src);
+        expect(diagnostics, body).toMatchObject([
+          {
+            severity: "warning",
+            code: "W_BOOLEAN_NAME_DEPRECATED",
+            span: { start, end: start + word.length },
+          },
         ]);
-        expect(parse(plan(body.replaceAll(word, "flag"))).diagnostics).toEqual([]);
+        expect(diagnostics[0]!.message).toBe(
+          `On its own, "${word}" is a boolean literal in expressions. Rename this declaration and its references before ArchLang 2.0, which will reject this name.`,
+        );
+        expect(diagnostics[0]!.fixes).toBeUndefined();
+        const fixed = src.slice(0, start) + "flag" + src.slice(start + word.length);
+        expect(parse(fixed).diagnostics).toEqual([]);
+        expect(compile(fixed, { world }).errors).toEqual([]);
       }
       const typo = word.slice(0, -1);
       const { diagnostics } = compile(plan(`let ${word}=1000 room at (0,0) size ${typo} x 2000`));
@@ -323,9 +347,113 @@ describe("declaration names and parameter scopes (RM9.632)", () => {
       const imported = compile(plan(`import "unit.arch": C as ${word}\n${typo}()`), { world });
       expect(imported.diagnostics.flatMap((d) => d.hints ?? [])).not.toContain(`did you mean "${word}"?`);
       const src = plan(`let True = true if True { room id=${word} at (0,0) size 1mx1m }`);
-      expect(compile(src).errors).toEqual([]);
+      expect(compile(src).diagnostics).toEqual([]);
       expect(describePlan(src).rooms[0]?.id).toBe(word);
     }
+  });
+
+  it.each(["true", "false"])("keeps a placed %s alias through formatting and Plan JSON", (word) => {
+    const src = plan(
+      `component C() { room id=r at (0,0) size 3mx4m }\nplace C() as ${word} at (0,0)\nroom id=b right-of ${word}.r size 2mx3m`,
+    );
+    const { parsed, formatted } = formatChecked(src);
+    expect(parsed).toBe(true);
+    expect(formatChecked(formatted).formatted).toBe(formatted);
+    const { json } = planToJson(src);
+    expect(json?.instances).toMatchObject([{ name: word, component: "C" }]);
+    const { source } = planFromJson(json!);
+    expect(source).toBeDefined();
+    for (const text of [src, formatted, source!]) {
+      const result = compile(text);
+      expect(result.svg).toBeTruthy();
+      expect(result.diagnostics).toMatchObject([{ severity: "warning", code: "W_BOOLEAN_NAME_DEPRECATED" }]);
+      expect(describePlan(text)).toMatchObject({
+        ok: true,
+        diagnostics: [{ severity: "warning", code: "W_BOOLEAN_NAME_DEPRECATED" }],
+        rooms: [{ id: `${word}.r` }, { id: "b", bbox: { x: 3000 } }],
+      });
+    }
+    expect(compile(src.replaceAll(word, "wing")).diagnostics).toEqual([]);
+  });
+
+  it("places a whole file by calling its true alias", () => {
+    const opts = { world: makeVirtualWorld({ "x.arch": 'plan "X" { room id=r at (0,0) size 3mx4m }' }) };
+    const src = plan('import "x.arch" as true\ntrue()');
+    const start = src.indexOf("true");
+    expect(describePlan(src, opts)).toMatchObject({
+      ok: true,
+      diagnostics: [{ severity: "warning", code: "W_BOOLEAN_NAME_DEPRECATED", span: { start, end: start + 4 } }],
+      rooms: [{ id: "r", bbox: { x: 0, y: 0, w: 3000, h: 4000 } }],
+    });
+  });
+
+  it("reads true.r.right in an expression and warns only at the declaration across APIs", () => {
+    const src = plan(
+      "component C() { room id=r at (0,0) size 3mx4m }\nplace C() as true at (0,0)\ncolumn at (true.r.right,0) size 100x100",
+    );
+    const start = src.indexOf("true");
+    const resolved = resolvePlan(src);
+    expect(resolved.ir?.elements.find((e) => e.kind === "column")).toMatchObject({ at: { x: 3000, y: 0 } });
+    for (const result of [resolved, compile(src), describePlan(src), takeoffSummary(src)]) {
+      expect(result.diagnostics).toMatchObject([
+        { severity: "warning", code: "W_BOOLEAN_NAME_DEPRECATED", span: { start, end: start + 4 } },
+      ]);
+    }
+    expect(compile(src.replaceAll("true", "wing")).diagnostics).toEqual([]);
+  });
+
+  it("keeps literal reads and renames only the binding, even in a loop", () => {
+    const src = plan("for i in 0..3 { let true = false if true { room at (i*2m,0) size 1mx1m } }");
+    const start = src.indexOf("true");
+    const span = { start, end: start + 4 };
+    expect(compile(src).diagnostics).toMatchObject([{ code: "W_BOOLEAN_NAME_DEPRECATED", span }]);
+    expect(describePlan(src).rooms.map((r) => r.bbox.x)).toEqual([0, 2000, 4000]);
+    const edits = [{ span, newText: "flag" }];
+    expect(rename(src, start, "flag")).toEqual(edits);
+    expect(renameOutcome(src, start, "flag")).toEqual({ edits });
+    const fixed = src.slice(0, start) + edits[0]!.newText + src.slice(span.end);
+    expect(compile(fixed).diagnostics).toEqual([]);
+    expect(describePlan(fixed).rooms).toHaveLength(3);
+  });
+
+  it("reports a module declaration once across imports and placements", () => {
+    const lib = 'plan "U" { component C(false) { room id=r at (0,0) size 1mx1m } }';
+    const opts = { world: makeVirtualWorld({ "u.arch": lib }) };
+    const src = plan(
+      'import "u.arch": C as a\nimport "u.arch": C as b\nplace a(1) as p at (0,0)\nplace b(2) as q at (2m,0)',
+    );
+    const start = lib.indexOf("false");
+    const diagnostics = [
+      { severity: "warning", code: "W_BOOLEAN_NAME_DEPRECATED", file: "u.arch", span: { start, end: start + 5 } },
+    ];
+    expect(describePlan(src, opts)).toMatchObject({ diagnostics, rooms: [{ id: "p.r" }, { id: "q.r" }] });
+    expect(compile(src, opts).diagnostics).toMatchObject(diagnostics);
+  });
+
+  it("keeps the summary's other warnings and the compiler's diagnostic cap", () => {
+    const src = plan(
+      `grid 100 grid 50\n${"if false { let true = 1 }\n".repeat(MAX_DIAGNOSTICS + 1)}room at (0,0) size 1mx1m`,
+    );
+    const { diagnostics, errors } = compile(src);
+    expect(errors).toEqual([]);
+    const expected = [
+      "W_SETTING_REPEATED",
+      ...Array(MAX_DIAGNOSTICS - 1).fill("W_BOOLEAN_NAME_DEPRECATED"),
+      "W_DIAGNOSTIC_LIMIT",
+    ];
+    expect(diagnostics.map((d) => d.code)).toEqual(expected);
+    expect(describePlan(src).diagnostics.map((d) => d.code)).toEqual(expected);
+  });
+
+  it("suggests an unambiguous name for a dotted local ending in a literal", () => {
+    const src = plan("let axis.true = 1000 room at (0,0) size axis_true x 2000");
+    const { diagnostics } = parse(src);
+    expect(diagnostics).toMatchObject([
+      { code: "E_DOTTED_DECL", hints: ['Use "axis_true" directly as a local name without dots.'] },
+    ]);
+    const fixed = src.replaceAll("axis.true", diagnostics[0]!.hints![0]!.split('"')[1]!);
+    expect(compile(fixed).diagnostics).toEqual([]);
+    expect(describePlan(fixed).rooms[0]?.bbox.w).toBe(1000);
   });
 
   it("skips boolean spellings before ranking component names and keeps the next usable hint", () => {

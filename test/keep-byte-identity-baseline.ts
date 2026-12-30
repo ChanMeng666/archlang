@@ -10,7 +10,13 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.718 review on 1286b3c44 with #2644 and main d65450132. W_HABITABLE_NO_WINDOW hint and JSON fix wording only. Substitution restores all 23 previous digests. All 357 step counts match.
+ * Taken: RM9.737 C2 on 558e8739a with main 74fc16e34. Omit the two centreline spans per round wall in the four radius-over-label and radius-over-piece plans. Their steps stay the same. The bed-head-at-window pair (RM9.347) joins the table without keeps.
+ * Before that: RM9.755 on 316eb88d2 with main 74fc16e34, merged tree 31aa2ff284ff1a760b592bb78a484a2932d2d20e. Original 357 inputs. The walk starts on the first free floor.
+ * 2026-10-26-rerun-armA/6-clinic.arch. The waiting room walk starts beside the sofa.
+ * Previous digest f283676bfb16dfba72a553d58ea3dd99cad5a4eff2d5a65a28a60f157e47afd0.
+ * 2026-10-27-rerun-arm2/6-clinic.arch. The desk and sofa block the front, so the walk uses the rear.
+ * Previous digest 5175998740fbf9d9e9f7a34610288818b42de00660a4768e3cc3a419c713f3eb.
+ * Before that: RM9.718 review on 1286b3c44 with #2644 and main d65450132. W_HABITABLE_NO_WINDOW hint and JSON fix wording only. Substitution restores all 23 previous digests. All 357 step counts match.
  * Before that: RM9.718 on c2f169832, original 357 plans. Only W_HABITABLE_NO_WINDOW guidance changed in 23 rows. Restoring its hint and JSON fix recovers each prior digest. All step counts match.
  * Before that: RM9.667 on 7a343bc31, original 357 plans: 38 rows round deducted stamps once. Two overlap messages quote a changed stamp. Substituting the prior text restores every digest. Steps unchanged.
  * Before that: RM9.651 on 1474ba151, original 357 plans: half-up rounding from measured mm² changes net room figures in five inputs and their printed sums. No evaluation steps change.
@@ -468,7 +474,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/garden-house.arch",
-    "5598318016e1d19b948f56f3ef67150e02c453ad03e6398eb9710327cc0a2466",
+    "192efc769f6530ffee1a391cbb4c59e3427eeab217803073035c6e83b0b3836c",
     3948,
   ],
   [
@@ -774,12 +780,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
     // The figure drops ", so the two overprint each other on the drawing".
     // The leader drops ", so they overprint each other on the drawing".
     // RM9.630: parallel jambs on the curved doorway (was 7fda7a8e).
-    "47ab1df9917345d24a90b71d475ba9b247201e9aa278a2b694640389e452ffa2",
+    "af0f4248d2c0b317af7af66446e7447dccc5c80fc044670ad99cc38d30a2dd0a",
     68,
   ],
   [
     "test/defect-corpus/annotation-collisions/radius-over-label.clean.arch",
-    "073d2943bbacebe58c8c1511562e2ebb5defc02a03be0a5451bbe7951089a6af",
+    "af65d7ce12335489ef80bf4c06462ae02d4cade902e917e6085a58aaa79a82f6",
     68,
   ],
   [
@@ -788,12 +794,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
     // "that `dims auto overall` draws from the arc's centre" with "mm" after R3000
     // and drops ", so the two overprint each other on the drawing".
     // RM9.630: parallel jambs on the curved doorway (was 8eb1cd7f).
-    "ead557bde1d8332562443de15e3f5ae6d3b43859ec104313013b999e7cbd66ec",
+    "7d4205e3f7788340a249288995c1fc50beb9df23231e01822efd0739d4263249",
     82,
   ],
   [
     "test/defect-corpus/annotation-collisions/radius-over-piece.clean.arch",
-    "9bc754e3f25e071fb9a29ee4dc5ed679b774a9c6cd4ec2d6816ce6b669ba7e77",
+    "1ba0e39b55708bd9e4504b74d025f357206c16ff2d06c863137d60b5d85c82fb",
     82,
   ],
   [
@@ -975,6 +981,16 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
     "test/defect-corpus/clearances/bed-blocks-alcove.clean.arch",
     "775d893cd88a614d20fa4c1f1220434126a219e528b67ebc1a055c4b27f8bb64",
     151,
+  ],
+  [
+    "test/defect-corpus/clearances/bed-head-at-window.arch",
+    "4062c4684ed1da37da9096096f4c2ce1b0f130d795cbaddcc68274c6b6e89c3d",
+    83,
+  ],
+  [
+    "test/defect-corpus/clearances/bed-head-at-window.clean.arch",
+    "9cc1f40fe0c06564fa004a569b538879dcb118b5782ab1862ba0afaca36cbc97",
+    83,
   ],
   [
     "test/defect-corpus/clearances/bed-undersized.arch",
@@ -2005,7 +2021,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armA/6-clinic.arch",
-    "f283676bfb16dfba72a553d58ea3dd99cad5a4eff2d5a65a28a60f157e47afd0",
+    "b1a1264d6c36cfdd923769d7ac9fa7cd7e33a67210d4160a1ee426f9b91ee8a4",
     1936,
   ],
   [
@@ -2162,7 +2178,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm2/6-clinic.arch",
-    "5175998740fbf9d9e9f7a34610288818b42de00660a4768e3cc3a419c713f3eb",
+    "455765d5f07137a01d2ecd75abaf27037ec550a2c859fa94a25bdf4beb0c34ba",
     2033,
   ],
   [

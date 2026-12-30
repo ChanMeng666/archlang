@@ -78,6 +78,7 @@ export function inspectionDock(
   settle: () => void,
 ) {
   const launch = button("Inspect", () => (active ? close(true) : open()), "p3d-btn inspect-launch");
+  launch.disabled = true;
   launch.title = "Inspect elements, measure and cut the building";
   launch.setAttribute("aria-expanded", "false");
   launch.setAttribute("aria-controls", "inspect-dock");
@@ -671,6 +672,7 @@ export function inspectionDock(
       findings = undefined;
       failed = loading = false;
       binding = model;
+      launch.disabled = !model;
       if (reopen) open(restoreFocus);
     },
     locate(sourceText: string, offset: number) {

@@ -63,7 +63,7 @@ import { parse } from "archlang";
 import { catalogue } from "./inspect-data.js";
 import { inspectionDock, type InspectLinks } from "./inspect3d.js";
 import { compile } from "./compiler.js";
-import { KEEP_MEASURES } from "./keep-measures-core.js";
+import { KEEP_MEASURES, SHEET_RENDERERS } from "./keep-measures-core.js";
 import { describe, describeLevel } from "./describe-core.js";
 import { meshWarnings, storeysOf, viewMesh } from "@chanmeng666/archlang-3d";
 import {
@@ -738,7 +738,7 @@ export function mountPreview3d(
         refuse(r.refusal.message);
         return false;
       }
-      const drawn: Drawn = given ?? compile(source, world, siteKeepsNow(), undefined, KEEP_MEASURES);
+      const drawn: Drawn = given ?? compile(source, world, siteKeepsNow(), undefined, KEEP_MEASURES, SHEET_RENDERERS);
       if (drawn.errors.length > 0 || !drawn.svg) {
         refuse(drawn.errors[0]?.message ?? "the core did not draw the plan.");
         return false;
@@ -944,6 +944,7 @@ export function mountPreview3d(
       lostBtn.textContent = touchScreen() ? LOST_TEXT : LOST_TEXT_MOUSE;
       lostBtn.hidden = false;
       stage.dataset.lost = "";
+      dock.bind(); // The new replay will bind Inspect again when it can draw.
       // We always remount on recovery. Detach Three's listeners and release the
       // old buffers now, before a restored context can receive their deletes.
       h.dispose();

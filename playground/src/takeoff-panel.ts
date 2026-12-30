@@ -13,6 +13,7 @@
 import { describeLevel, MAX_WASTE_PCT, type SceneSummary, takeoffCsv, takeoffSummary } from "archlang";
 import { escapeHtml } from "./escape.js";
 import { worldFor } from "./lib-world.js";
+import { roomName } from "./room-facts.js";
 
 /** One storey's block, as `describe` reports it. */
 type Quantities = NonNullable<SceneSummary["quantities"]>;
@@ -174,7 +175,7 @@ export function mountTakeoff(el: HTMLElement, deps: TakeoffDeps): TakeoffPanel {
     storey.textContent = shown
       ? `Level ${shown.level}${shown.name ? ` (${shown.name})` : ""}. The CSV holds every storey.`
       : "";
-    const labelOf = new Map((s.rooms ?? []).map((r) => [r.id, String(r.label ?? r.id)]));
+    const labelOf = new Map((s.rooms ?? []).map((r) => [r.id, roomName(r)]));
     output.innerHTML = quantitiesHtml(s.quantities!, labelOf);
   };
 

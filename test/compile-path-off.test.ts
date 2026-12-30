@@ -72,6 +72,10 @@ const CIRCULATION_ONLY = [
   "src/overlays/circulation.ts",
 ];
 const FULL_COMPILE_ONLY = [
+  // A sheet with a schedule, legend or notes gets its renderer with the measures.
+  "src/sheet-table-nodes.ts",
+  "src/sheet-renderers.ts",
+  "src/backends/svg.ts",
   "src/fixtures-catalog.ts",
   ...CIRCULATION_ONLY,
   // The checks of a plugin's results: the playground hands no plugins (RM9.598).

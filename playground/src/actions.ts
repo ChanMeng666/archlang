@@ -7,7 +7,7 @@
  */
 import type { Scene } from "archlang";
 import { compile } from "./compiler.js";
-import { KEEP_MEASURES } from "./keep-measures-core.js";
+import { KEEP_MEASURES, SHEET_RENDERERS } from "./keep-measures-core.js";
 import { copyText, TextNotReady } from "./copy-text.js";
 import { worldFor } from "./lib-world.js";
 import { siteKeepsNow, terrainUnchecked } from "./site-keeps.js";
@@ -403,7 +403,7 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
     const world = worldFor(source);
     const site = siteKeepsNow();
-    const { diagnostics, ast } = compile(source, world, site, undefined, KEEP_MEASURES);
+    const { diagnostics, ast } = compile(source, world, site, undefined, KEEP_MEASURES, SHEET_RENDERERS);
     if (terrainUnchecked(ast, site)) return undefined;
     const prompt = ({ describe, llmPromptText }: Describes, texts: FixText | undefined) =>
       llmPromptText({
@@ -647,7 +647,8 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
         const scene = getScene();
         if (!scene) return;
         const { toDxf } = await preparing("DXF", loadActionsCore);
-        saveBlob(new Blob([toDxf(scene, { roomAreas: true })], { type: "application/dxf" }), "dxf", level);
+        const dxf = toDxf(scene, { roomAreas: true, onDiagnostic: (d) => flash(d.message) });
+        saveBlob(new Blob([dxf], { type: "application/dxf" }), "dxf", level);
       } else if (format === "txt") {
         // The zero-dep ASCII plan — the same bytes `arch compile -f txt` emits.
         const scene = getScene();

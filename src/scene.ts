@@ -18,7 +18,7 @@
  *
  * A hatch prim's `origin`/`zoom` re-frame one region's tile and are honoured by SVG (and so PNG),
  * DXF (the pattern's origin and scale) and PDF (its tiling pattern's frame); the legend's ground
- * swatches set them (`hatches.ts` `groundSwatchFrame`, `sheet-tables.ts`).
+ * swatches set them (`groundSwatchFrame` in `sheet-table-nodes.ts`).
  */
 
 import type { NorthDir, Point, TitleNode } from "./ast.js";
@@ -336,6 +336,8 @@ export interface SceneNode {
   paint: Paint;
   lineWeight?: LineWeight;
   lineType?: LineType;
+  /** Named CAD equivalent when the drawing has a custom dash pitch. */
+  cadLineType?: LineType;
   layerName?: string;
   /** Drawn by an opt-in overlay on a layer the plan itself also draws on (a gable's ridge on `A-ROOF`):
    *  the DXF and the PDF write it after everything else, so it renumbers and moves nothing (RM-D241). */

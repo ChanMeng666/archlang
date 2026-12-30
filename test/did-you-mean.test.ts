@@ -91,6 +91,89 @@ suite("function hints name only callables (RM9.635)", () => {
   });
 });
 
+suite("call-site spelling (RM9.746 F9)", () => {
+  it("keeps the function hint when its argument also needs a correction", () => {
+    const src = plan("let items=[1,2]", "let n=lenn(itmes)");
+    const ds = compile(src).diagnostics.filter((d) => d.severity === "error");
+    expect(ds.map((d) => [d.code, d.hints])).toEqual([
+      ["E_UNKNOWN_REF", ['did you mean "items"?']],
+      ["E_UNKNOWN_FN", ['did you mean "len"?']],
+    ]);
+    const suggestion = (d: Diagnostic) => d.hints![0]!.split('"')[1]!;
+    const fixed = src.replace("lenn", suggestion(ds[1]!)).replace("itmes", suggestion(ds[0]!));
+    expect(compile(fixed).errors).toEqual([]);
+    expect(compile(fixed.replace("[1,2]", '"中"')).errors).toEqual([]);
+  });
+
+  it.each([
+    ["sqrt(sttr(1))", "", "E_UNKNOWN_FN"],
+    ["sqr(4,9)", "", "E_UNKNOWN_FN"],
+    ["mx()", "", "E_UNKNOWN_FN"],
+    ["nearx(1)", "let near(a,b)=a", "E_UNKNOWN_FN"],
+    ["len(xx)", "let x=1", "E_UNKNOWN_REF"],
+    ["count(xx)", "let count=len let x=false", "E_UNKNOWN_REF"],
+    ["sqrt(xx)", 'let x="4"', "E_UNKNOWN_REF"],
+    ["max(1,xx)", "let x=[1]", "E_UNKNOWN_REF"],
+    ["longMaxx(1,false)", "let longMax=max", "E_UNKNOWN_FN"],
+    ["longLenn(1)", "let longLen=len", "E_UNKNOWN_FN"],
+  ])("offers no incompatible replacement in %s", (call, binding, code) => {
+    const ds = compile(plan(binding, `let z=${call}`)).diagnostics.filter((d) => d.severity === "error");
+    expect(ds.map((d) => d.code)).toEqual([code]);
+    expect(ds[0]!.hints).toBeUndefined();
+  });
+
+  it.each([
+    ["let near(a,b)=a let nears(x)=x", "nearx(1)", "nearx", "nears"],
+    ["let near()=1", "nearx()", "nearx", "near"],
+    ["", "mx(1,2)", "mx", "max"],
+    ["", "len(sqr(1))", "sqr", "str"],
+    ["", "sqr(1)", "sqr", "sqrt"],
+    ["let x=1 let xxv=[1]", "len(xx)", "xx", "xxv"],
+    ['let x="1" let count=len', "count(xx)", "xx", "x"],
+    ["let x=1 let len(a)=a", "len(xx)", "xx", "x"],
+    ["let x=true", "str(xx)", "xx", "x"],
+    ['let x="1" let xxv=1', "sqrt(xx)", "xx", "xxv"],
+  ])("recompiles the suggestion for %s / %s", (binding, call, typo, name) => {
+    for (const value of ["1", "9"]) {
+      const src = plan(binding, `let z=${call}`).replaceAll("1", value);
+      const ds = compile(src).diagnostics.filter((d) => d.severity === "error");
+      expect(ds).toHaveLength(1);
+      expect(ds[0]!.hints).toEqual([`did you mean "${name}"?`]);
+      const replacement = ds[0]!.hints![0]!.split('"')[1]!;
+      const at = src.lastIndexOf(typo);
+      expect(compile(src.slice(0, at) + replacement + src.slice(at + typo.length)).errors).toEqual([]);
+    }
+  });
+
+  it.each([
+    ["min", "7,2", "2"],
+    ["max", "2,7", "7"],
+    ["abs", "-4", "4"],
+    ["sqrt", "25", "5"],
+    ["floor", "3.8", "3"],
+    ["ceil", "3.2", "4"],
+    ["round", "2.5", "3"],
+    ["len", '"中🏠"', "3"],
+    ["str", "12", '"12"'],
+  ])("a misspelt alias of %s accepts exactly the tested arities of the real call", (name, args, expected) => {
+    const binding = `let helper=${name}`;
+    const bad = name === "min" || name === "max" ? "" : "1,2";
+    const miss = compile(plan(binding, `let z=helperr(${bad})`)).diagnostics.filter((d) => d.code === "E_UNKNOWN_FN");
+    expect(miss.map((d) => d.hints)).toEqual([undefined]);
+    const call = plan(binding, `let z=helper(${bad})`);
+    const message = bad ? `"${name}" expects 1 argument(s) but got 2` : `"${name}" needs at least 1 argument`;
+    expect(
+      compile(call)
+        .diagnostics.filter((d) => d.code === "E_ARITY")
+        .map((d) => d.message),
+    ).toEqual([message]);
+    const src = plan(binding, `if helperr(${args}) != ${expected} { let fail=1/0 }`);
+    const hint = compile(src).diagnostics.find((d) => d.code === "E_UNKNOWN_FN")?.hints?.[0];
+    expect(hint).toBe('did you mean "helper"?');
+    expect(compile(src.replace("helperr", hint!.split('"')[1]!)).errors).toEqual([]);
+  });
+});
+
 /** Each diagnostic carrying a spelling fix, as the text its span and its one edit cover. */
 function spelt(src: string): { code: string; span: string; hint: string | undefined; fix: [string, string, string] }[] {
   return compile(src, { noCache: true })

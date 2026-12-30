@@ -6,7 +6,7 @@
 import { resolvePlan } from "../resolve-full.js";
 import { type DescribeOptions, MAX_WASTE_PCT, type SceneSummary, summarizeResolved } from "../describe.js";
 import { optInFacts } from "../describe/opt-in-facts.js";
-import { fmt2 } from "../num-format.js";
+import { fmt2, plainDigits } from "../num-format.js";
 import { WALL_STATUSES, type WallStatus } from "../grammar/tokens.js";
 import type { ResolvedPlan, RWall } from "../ir.js";
 import { type QuantityFacts, quantityFacts, wallQuantities, type WallQuantity } from "./quantities.js";
@@ -88,9 +88,11 @@ function takeoffRows(q: QuantityFacts, level: number | undefined): TakeoffRow[] 
   return rows;
 }
 
-/** A figure as text, through the one number formatter; an absent figure is an empty cell. */
-export const cell = (v: number | string | undefined): string =>
-  v === undefined ? "" : typeof v === "number" ? fmt2(v) : v;
+/** Keep the numeric waste percentage in full, even when the total rounds at a near tie. */
+export function cell(v: number | string | undefined, field?: string): string {
+  if (typeof v !== "number") return v ?? "";
+  return field === "waste_pct" ? plainDigits(v) : fmt2(v);
+}
 
 /** RFC 4180: quote a field holding a comma, a quote or a line break. */
 const csvField = (s: string): string => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
@@ -134,7 +136,15 @@ export function takeoffCsv(
   const lines = [`level,section,item,width_mm,field,value${split ? ",status" : ""}`];
   for (const r of rows)
     lines.push(
-      [cell(r.level), r.section, r.item, cell(r.width_mm), r.field, cell(r.value), ...(split ? [cell(r.status)] : [])]
+      [
+        cell(r.level),
+        r.section,
+        r.item,
+        cell(r.width_mm),
+        r.field,
+        cell(r.value, r.field),
+        ...(split ? [cell(r.status)] : []),
+      ]
         .map((s) => csvField(s))
         .join(","),
     );

@@ -199,7 +199,10 @@ table fewer.
   the whole sheet in plan millimetres, with the drawing centred on it and the scale bar
   and title block moved to the sheet's bottom corners. An explicit `--width` still wins.
 - **PDF** — the page is the true ISO size in PostScript points, so `-f pdf` prints 1:200
-  on a real A1.
+  on a real A1. If the drawing makes either side exceed 14,400 pt, the PDF shrinks
+  the whole page uniformly and reports `W_PDF_SCALE_REDUCED`. The scale row reads
+  `NOT TO SCALE` or the value of `not_to_scale` in your `sheet text` block.
+  Choose a coarser scale to print at the declared ratio.
 - **`describe()`** — gains a [`sheet`](analysis.md#the-sheet) block. It is absent for a
   plan with no `paper`.
 
@@ -573,9 +576,14 @@ room at (0, 0) size W x H
   (no forward references).
 - Re-defining a name in the same scope is an error. An inner scope (a component
   body or a control-flow block) may **shadow** an outer name.
-- `true` and `false` are boolean literals. Both are reserved in `let` and component
-  names, function and component parameters, `for` variables and `as` aliases for
-  imports and placed components. Room IDs can still use either spelling.
+- In an expression, `true` or `false` on its own is a boolean literal. A qualified
+  reference such as `true.r.right` still works after `place C() as true at (0,0)`.
+  ArchLang 2.0 will reject either spelling as a `let` or component name, a function
+  or component parameter, a `for` variable or an `as` alias for an import or placed
+  component. Older plans still compile with `W_BOOLEAN_NAME_DEPRECATED` at each
+  declaration. Before 2.0, rename the declaration and its references (for example,
+  `as true` and `true.r.right` become `as wing` and `wing.r.right`). Leave boolean
+  literals unchanged. Room IDs can still use either spelling.
 - An unknown name may get a `did you mean …?` hint.
 
 **Reassignment (deprecated).** Once a name is bound, `name = <expr>` updates it
@@ -1522,10 +1530,11 @@ takes one clause, and every refusal of a clause points at it.
   open, one with a narrower `width` that stops short of it, or one carrying another opening), that
   wall ends flush on the point, across its own width. Two walls left meet as walls do, and a wall
   written by hand, or the ring, touching the point keeps the square.
-- The opening is an ordinary opening: it joins the two rooms in the access graph, appears in
-  `describe --json`'s `openings[]` and in `schedule openings`, and counts toward the drawing and
-  element budgets. Its id is `<A>|<B>:open` (the rooms in source order), which no identifier can
-  spell and no lint hint or fix quotes, unless the clause gives one with `id=`. Plan JSON
+- The opening joins the two rooms in the access graph, appears in `describe --json`'s
+  `openings[]` and counts toward the drawing and element budgets. It has no row in
+  `schedule openings`, which lists only doors and windows. Its id is `<A>|<B>:open` (the rooms
+  in source order), which no identifier can spell and no lint hint or fix quotes, unless
+  the clause gives one with `id=`. Plan JSON
   carries the clauses in `walls_from_rooms.open[]`/`between[]`, never the opening as an
   `openings[]` row.
 - Nothing else may stand in the opening: an authored wall lying on the open edge, or a door,
@@ -2321,10 +2330,15 @@ wall with several arcs and you must add `segment <n>`; anything unresolvable is
 with [`E_SEGMENT_SELECT`](error-codes.md).
 
 `dims auto` synthesizes one `R` leader per distinct arc (deduplicated by centre and radius,
-so a circle written as two semicircles gets one call-out) and one `φ` per circular room,
-while the linear chains stay on the straight facades — a curved facade carries no chain and
-no tick. The `φ` call-out sits **on** the diameter, through the centre, which is where a
-room name would otherwise be: move the *name* with `label "…" at (x,y)`, since the compiler
+so a circle written as two semicircles gets one call-out) and one `φ` per circular room.
+The exception is `dims auto walls`, which adds neither radii nor diameters.
+A circular room contributes no partition ticks. If every wall segment is an arc,
+an overall span is omitted when an end reaches the curved wall, including either
+face and the 0.5 mm tick tolerance.
+A straight room edge reaching that end takes precedence. A curved partition inside
+a rectangular room leaves both overall spans intact.
+The `φ` call-out sits **on** the diameter, through the centre,
+where a room name would otherwise be. Move the *name* with `label "…" at (x,y)`, since the compiler
 never relocates a dimension to make room for a label. A `dim radius` or `dim diameter` you wrote
 yourself that says the same as the automatic one, at the same place, is drawn once. Arc-length dimensions are not
 implemented.
@@ -3038,11 +3052,12 @@ plan "Faces" {
 }
 ```
 
-The wall is found as the nearest wall segment *perpendicular to the dimension's
-own direction* (at a corner, only the wall the measurement runs into can bound
-it). The projection is closed-form and idempotent — an endpoint already on the
-outer face stays put — and an endpoint with no wall across the axis keeps its
-written coordinate and raises the advisory `W_DIM_NO_WALL`.
+Each endpoint uses the nearest perpendicular wall in reach that crosses the
+measurement line. At a corner, each end of a wall counts for another half of its
+thickness along the wall. If no such wall crosses the line, a nearby perpendicular
+wall end can still supply the face. A point already on the requested face stays put.
+A boundary fully opened by `open between` supplies no face. An endpoint without
+a wall keeps its written coordinate and raises `W_DIM_NO_WALL`.
 
 #### Automatic dimension chains
 
@@ -3054,12 +3069,12 @@ stepping outward from the wall.
 | Chain | Slot | Ticks |
 |-------|------|-------|
 | openings | innermost | every opening edge on that facade, between the two outer corners — so the chain reads corner · pier · opening · pier · corner |
-| axis | middle | the declared [positioning axes](#positioning-axes-定位轴线) on that direction, when the plan has any — the GB/T axis chain proper. Otherwise the sorted unique room-boundary coordinates on that axis (the partition axes — the classic `4000 · 3000` room chain) |
+| axis | middle | the [positioning axes](#positioning-axes-定位轴线) within the building span, when the plan declares axes in that direction — the GB/T axis chain proper. Otherwise the sorted unique room-boundary coordinates on that axis (the partition axes — the classic `4000 · 3000` room chain) |
 | overall | outermost | one span, outer face to outer face |
 
 `dims auto rooms` emits just the axis chain, `dims auto overall` just the overall
 span, and `dims auto all` all three (plus the wall thicknesses, below). The
-bottom and left facades are always dimensioned; the top and right are added when
+bottom and left facades carry the applicable chains. The top and right are added when
 `all` finds openings of their own to chain there. A chain with fewer than two
 distinct ticks is skipped, and no chain is ever drawn inside the building.
 Dimensioning leaves the room geometry and areas unchanged.
@@ -3158,8 +3173,9 @@ stands between two thicknesses.
 A boundary that `open between` opens over its whole clear span is a wall only in
 the data: the drawing shows none there, so it gets no tick on a walls chain and
 never carries a thickness call-out. The `rooms` and `all` chains measure the rooms,
-so they still tick the line between the two, unless axes are declared in that direction (the chain then ticks the axes). One opened by a `width` keeps wall on
-the run, and is dimensioned like any other.
+so they still tick the line between the two, unless axes are declared in that direction
+(the chain then ticks the axes). A `width` narrower than the clear span leaves wall on
+the run and keeps its faces available for dimensions.
 
 A facade is read from its **outline**, not from one wall line. On a stepped facade,
 openings on every leg that is outermost at the opening's position join the same
@@ -3929,11 +3945,19 @@ Three behaviours that are invisible from the syntax:
 - **It does not reduce the room's area.** That number is the floor area of the *room*, and it
   is what `describe()`, `schedule rooms` and the drawn area label all report; deducting a well
   from it would leave the drawing and the table disagreeing about a figure neither measures.
-  `describe --json` lists every void under `voids[]` with `id`, `at`, `size` and the room it
-  falls in, which is where a net figure comes from.
-- **The room it belongs to is found from the room's FLOOR, not its bounding box.** A void in
-  the notch of a U-shaped `room polygon` is inside that room's box and outside its floor, and
-  is reported as belonging to no room (`"room": null`).
+  `describe --json` lists every void under `voids[]` with `id`, `at`, `size` and `room`.
+  For a net figure, deduct only the area of the opening on each room's floor.
+- **The room with the largest overlap wins.** For a rectangle or a polygon, `room` names
+  the room sharing the most floor area with the whole opening. A rectangle can belong
+  to a room even when its centre lies outside every room. Touching an edge alone does
+  not count. A void that just fits the notch of a U-shaped `room polygon` has
+  `"room": null` if it overlaps no other floor.
+
+The area margin is a strip 0.000001 mm wide along the longer side of the void's bounding
+box. A room's total overlap must exceed that margin to count. Among rooms within that
+margin of the largest share, the room whose id sorts first wins. If measurement stops,
+`room` is `null` and `room_omitted` names the work limit reached (`budget` for the storey
+or `plan-budget` for the whole plan).
 
 A non-positive extent is [`E_VOID_SIZE`](error-codes.md#e_void_size). Inside a `component` it
 is allowed and transforms exactly, like a `column`.
@@ -3952,8 +3976,8 @@ its bounding box stays clear of the bounding boxes of earlier cuts. Otherwise it
 separately. For each cell that overlaps the floor but cannot be cut, `archlang3d build --json`
 reports `void-not-cut-non-rect` in `assumptions`.
 
-`describe --json` adds the ring as `polygon` and its exact `area_m2`, and gives the room that
-holds most of the void. A slanted edge, a crossing ring or fewer than four corners is
+For a polygon void, `describe --json` adds the ring as `polygon` and its exact `area_m2`.
+A slanted edge, a crossing ring or fewer than four corners is
 [`E_VOID_POLY`](error-codes.md#e_void_poly): split a slanted hole into rectangle voids.
 `keep stacked` refuses a polygon void, as it refuses a polygon room.
 
@@ -4031,7 +4055,8 @@ over a flat tint** (a `balcony`: tint and railing, no hatch).
 
 Three CAD layers, not one, because a CAD user freezes by trade: planting is the landscape
 architect's, hard landscape is the site's, and a balcony is part of the building's floor
-plate rather than of the site at all.
+plate rather than of the site at all. In SVG, one layer can span several groups such
+as `L-SITE` and `L-SITE-2`, all with the same `inkscape:label` (`L-SITE`).
 
 **The hatches are scale-aware.** Every pattern dimension steps off the drawing's reference
 dimension, so a pattern is the same size *on the sheet* at 1:50 and at 1:200 — which is
@@ -4534,8 +4559,11 @@ inserting an axis in the middle renumbers everything after it:
   move.
 - `describe()` reports them as facts (`axes.x` / `axes.y`, in label order — see
   [Analysis](analysis.md)). No axis becomes an element or gets an id.
-- An axis may stand past the building: its line, bubble and label are drawn at its position,
-  and the page grows to hold them. On a `paper` sheet, auto-fit still measures only the
+- An axis beyond the building still gets its line, bubble and label. The page grows to
+  hold them. The chain skips axes more than 0.5 mm beyond either end of its span.
+  For a room from x = 0 to 4000 mm, `axes { x at -500, 4500 }` draws both axes
+  but leaves no horizontal interval to dimension.
+  On a `paper` sheet, auto-fit still measures only the
   building; when such an axis takes the drawing of a storey that draws something besides its
   axes past the paper, [`W_DRAWING_OVERFLOW`](error-codes.md#w_drawing_overflow) reports the
   overrun.
@@ -4753,6 +4781,9 @@ a reader cannot read off the plan unaided:
 - last, one row per **zone** whose `fill` colours a ground surface, its swatch that colour and its
   name the zone's label ([zone colours](#colouring-a-zones-ground-surfaces)).
 
+If rounding would give two hatch rows the same name, the legend prints their scale and angle
+values in full.
+
 Furniture and fixtures get no row: a bed or a basin reads on a plan without a key, and listing
 each one filled half the sheet of a furnished plan. **`legend all`** lists them too: one row per
 **fixture category** actually placed that has a plan symbol (`wc`, `basin`, `shower`, …), its
@@ -4871,7 +4902,7 @@ authored window kind or `glazed_sliding` stands alone in the legend, where the E
 |---|---|---|
 | `project` `drawn_by` `date` `number` `revision` | `PROJECT` `DRAWN BY` `DATE` `DRAWING NO.` `REVISION` | Title block captions |
 | `scale` `level` | `SCALE` `LEVEL` | Title block captions the sheet stamps itself |
-| `not_to_scale` | `NOT TO SCALE` | Scale value without `paper` |
+| `not_to_scale` | `NOT TO SCALE` | Scale value without `paper` or on a reduced PDF sheet |
 | `room_schedule` `no` `name` `area` `net_area` | `ROOM SCHEDULE` `NO.` `NAME` `AREA (CENTRELINE, m²)` `NET AREA (m²)` | The room schedule's caption and headings |
 | `subtotal` `total` `no_zone` | `SUBTOTAL` `TOTAL` `(no zone)` | Its closing rows, and the heading over rooms in no `zone` |
 | `woflv_areas` `woflv_from_2` `woflv_1_to_2` `woflv_under_1` `woflv_counted` | `WoFlV AREAS (m²)` `FROM 2 m` `1–2 m` `UNDER 1 m` `COUNTED (WoFlV)` | The caption and area headings of the living-area table drawn with `--overlay woflv`. It shares `name`, `total` and `decimal` with the room schedule. |
@@ -5056,6 +5087,7 @@ margin.
 `lot-edge-between-sides` (an edge exactly 45° off, or within the tolerance under a bearing),
 `no-lot-edge-on-side`, `storey-omitted`, `exterior-walls-enclose-nothing`,
 `ring-inside-building-unread`,
+`zero-lot-area` (the lot has no area on the 0.000001 mm grid used for coverage and floor area ratios),
 `open-exterior-wall`, `no-building`, `too-much-work` (a storey of more than 500 exterior wall segments, or outlines past
 the count this check reads). It is reported broken only when what was measured already breaks it:
 a storey left out can only add cover and floor, and can only stand nearer. A row with `unknown`
@@ -5120,7 +5152,7 @@ the corresponding entry in `sides`.
 **Locks, without syntax.** `archlang impact new.arch --against old.arch --lock shell,entry,w1`
 names elements that must not change between the two versions; it adds nothing to the language.
 Each locked element that moved (an opening also when it slid along an unchanged wall), resized,
-was re-hosted, re-thickened, changed its door swing or another resolved field, vanished or
+was re-hosted, re-thickened, changed its placement rule, door swing or another resolved field, vanished or
 appeared is an `E_LOCKED_ELEMENT_CHANGED` under `lock.violations` (`--json`), with its span on
 each side it exists on, and the command exits 2. A new `label` on a room, a furniture piece, an
 `outdoor` surface or a `route` is not a change, and does not hide one: a locked room that gets a new
@@ -6238,8 +6270,10 @@ The returned `PlanDiff` reports:
   other direction (a circle: its centre); it is never read off the bbox.
 - **`openings`** — doors, windows, and openings `added` / `removed` / `resized` (before/after
   clear width in mm, and what they sit `between`), or `rehosted` when the width held but the
-  host changed (the wall it stands in, or its `between A and B` / `on <room>.<edge>`
-  placement) or the spaces it joins changed. `hostBefore`/`hostAfter` name the wall as a
+  wall or the spaces it joins changed. A different placement rule on the same wall between
+  the same spaces gives `changed`, even if the centre stays put. Such a row carries
+  `placementChanged: true` and keeps that flag on a simultaneous `resized` row.
+  `hostBefore`/`hostAfter` name the wall as a
   person would (`wall "p"`, `the partition between "a" and "b"`,
   `the exterior wall derived from the rooms`, `no wall`), `relationBefore`/`relationAfter`
   quote a relational placement as written, and `betweenBefore` gives the spaces before. They pair by
@@ -6304,8 +6338,10 @@ The returned `PlanDiff` reports:
   [circulation](#circulation) model.
 - **`totals`** — floor area and room count before and after.
 - **`summary`** — human-readable one-line sentences describing each change above: rooms,
-  then openings (a re-hosted opening's `… re-hosted: …` and `… joins … → …` lines follow its
-  own entry), then furniture, then walls (`Moved the partition between "a" and "b" 500 mm
+  then openings. A new placement rule on the same wall between the same spaces gives
+  `… placement rule changed: …`. A change of wall or joined spaces gives
+  `… re-hosted: …` or `… joins … → …`. These lines follow any width change.
+  Next come furniture, then walls (`Moved the partition between "a" and "b" 500 mm
   right, following Bed`), then roofs and roof windows (`Roof roof_1 on level 2: resized (98.4 m² →
   85.0 m²; top edge +1340 mm)`), then the trailing `Walk to …` block.
 
@@ -6423,7 +6459,11 @@ for you.
 room on the non-plotting layer `A-AREA`. Measure this layer alone for centreline areas. The
 drawing keeps its separate `A-FLOR` lines. Curves use DXF bulges. Join the group 1000 strings
 in each entity's `ARCHLANG` XDATA in order and parse the JSON pair `[id, label]`. An unnamed
-room has an empty label. Library callers can opt in on the original scene from `compile` or
+room has an empty label. The 16 KiB limit includes the application and string records.
+Long values are shortened at a character boundary, keeping the id first. The CLI and
+Playground report how many ids and labels were shortened. Pass `onDiagnostic` to
+`toDxf` to receive the same warning (`W_DXF_XDATA_TRUNCATED`). Use `describe` for full values.
+Library callers can opt in on the original scene from `compile` or
 `toScene`. The one-argument call keeps the original drawing, and copied or deserialized scenes
 lack the room geometry. A measurement that exceeds the work limit omits the area layer.
 

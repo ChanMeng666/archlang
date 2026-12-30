@@ -213,13 +213,37 @@ for (const el of fadeViews) {
       if (e.target === el) el.classList.remove("pg-fade-in");
     });
 }
-for (const tab of tabs) {
+for (const [i, tab] of tabs.entries()) {
+  tab.tabIndex = tab.classList.contains("active") ? 0 : -1;
+  tab.addEventListener("keydown", (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    // Leave from the one tab stop, even after arrowing past it in either direction.
+    if (e.key === "Tab" && tab.tabIndex < 0) {
+      tabs.find((t) => t.tabIndex === 0)?.focus({ preventScroll: true });
+      return;
+    }
+    const next =
+      e.key === "ArrowRight"
+        ? tabs[(i + 1) % tabs.length]
+        : e.key === "ArrowLeft"
+          ? tabs.at(i - 1)
+          : e.key === "Home"
+            ? tabs[0]
+            : e.key === "End"
+              ? tabs.at(-1)
+              : undefined;
+    if (!next) return;
+    e.preventDefault();
+    // Let the native buttons activate on Enter or Space. Passing 3D must not load it.
+    next.focus();
+  });
   tab.addEventListener("click", () => {
     const from = activeTab();
     for (const t of tabs) {
       const on = t === tab;
       t.classList.toggle("active", on);
       t.setAttribute("aria-selected", String(on));
+      t.tabIndex = on ? 0 : -1;
     }
     for (const [name, el] of Object.entries(views)) el.classList.toggle("active", name === tab.dataset.tab);
     fadeIn(from !== tab.dataset.tab ? views[tab.dataset.tab ?? ""] : undefined, from);

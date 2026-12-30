@@ -257,6 +257,10 @@ export interface FormatResult {
  * The default reprint uses LF. Set `preserveLineEndings` to retain CR or CRLF
  * and to match mixed LF and CRLF lines on a best-effort basis.
  */
+export function formatChecked(source: string): FormatResult;
+/** Format with parse and readback diagnostics. Output uses LF by default.
+ * Set `preserveLineEndings` to retain CR or CRLF and match mixed endings on a best-effort basis. */
+export function formatChecked(source: string, options?: { preserveLineEndings?: boolean }): FormatResult;
 export function formatChecked(source: string, options?: { preserveLineEndings?: boolean }): FormatResult {
   return formatWithReadback(source, options?.preserveLineEndings ? sourceReprint : undefined);
 }
