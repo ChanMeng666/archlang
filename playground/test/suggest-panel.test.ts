@@ -7,7 +7,7 @@ it("shows budget stops with or without completed choices and clears the notice o
   renderSuggest(panel, { suggestions: [], incomplete: true });
   expect(panel.hidden).toBe(false);
   expect(panel.innerHTML).toContain("Search incomplete");
-  expect(panel.innerHTML).not.toContain("Nothing to suggest");
+  expect(panel.innerHTML).not.toContain("No suitable opening was found");
   const insertText = "door on shell at 50% width 900";
   renderSuggest(panel, {
     incomplete: true,
