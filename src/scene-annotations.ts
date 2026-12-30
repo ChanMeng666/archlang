@@ -213,6 +213,6 @@ export function accessibleSvg(scene: Scene, accessible: CompileOptions["accessib
   return {
     prefix,
     attrs: ` role="img" aria-labelledby="${titleId} ${descId}"`,
-    text: `<title id="${titleId}">${xml(scene.name)}</title><desc id="${descId}">${xml(scene.caption ?? "")}</desc>`,
+    text: `<title id="${titleId}">${xml(scene.name)}</title>\n<desc id="${descId}">${xml(scene.caption ?? "")}</desc>`,
   };
 }
