@@ -191,7 +191,7 @@ export function review(readHost, delivery, { separate = true } = {}) {
   if (bad) return { ...bad, next: source };
   if (typeof source !== "string" || source.length > 65536)
     return { ...refuse("unverified", "parent.source"), next: source };
-  if (digest(source) !== order.parent) return { ...refuse("wrong-parent", "parent"), next: source };
+  if (digest(source) !== order.parent) return { ...refuse("changed-draft", "parent"), next: source };
   const check = separate ? handTo : receive;
   const { draft, ...report } = check(delivery, order, now);
   const { source: next, order: latest, now: atCommit } = readHost();

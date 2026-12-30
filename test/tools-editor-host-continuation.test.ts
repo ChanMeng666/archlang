@@ -195,6 +195,16 @@ it("does not borrow missing terms, a confirmation or permission from the sender"
   });
 });
 
+it("keeps the newer host text when its own order already names a different parent", () => {
+  const source = `${parent}\n`;
+  expect(review(() => ({ ...host, source }), good)).toEqual({
+    answer: "refused",
+    reason: { code: "changed-draft", field: "parent" },
+    checks: {},
+    next: source,
+  });
+}, 90_000);
+
 it("rechecks the exact source, terms and expiry at adoption and keeps the current text", () => {
   for (const [code, change] of [
     ["changed-draft", { source: `${parent}\n` }],
