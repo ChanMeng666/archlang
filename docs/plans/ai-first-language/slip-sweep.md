@@ -2,10 +2,17 @@
 
 Of 305 single edits, 179 produced a diagnostic. The first diagnostic covered the edit
 82 times, including seven cascades. The mutually exclusive counts are **75 hits, 41
-elsewhere, 63 cascades and 126 silent edits**. The default dry run restored the original
-bytes in zero cases. In a separate control, moving a window from 95% to 101% on a
-10 m run let the fixer recover 95% exactly. Starting at 90% produced the same repair
-but failed the byte comparison.
+elsewhere, 63 cascades and 126 silent edits**.
+
+Three results depend on the sites sampled. `drop-clause` removed only room labels
+(53/53 silent), `mm-div-1000` changed only wall thicknesses (34/34 diagnosed) and
+`past-wall` tried only 101% (8/8 diagnosed). The latter two each produced one
+cascade. Excluding these three operators leaves **210 edits, with 35 hits, 41
+elsewhere, 61 cascades and 73 silent edits**.
+
+The default dry run restored the original bytes in zero cases. In a separate control,
+moving a window from 95% to 101% on a 10 m run let the fixer recover 95% exactly.
+Starting at 90% produced the same repair but failed the byte comparison.
 
 ## Reproduce the measurement
 
