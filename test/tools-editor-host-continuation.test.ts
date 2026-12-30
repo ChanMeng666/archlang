@@ -3,7 +3,8 @@ import { cpSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { build } from "esbuild";
 import { beforeAll, expect, it } from "vitest";
-import { describe, impact, lint } from "../src/index.js";
+import { MAX_DIAGNOSTICS } from "../src/diagnostics.js";
+import { compile, describe, impact, lint } from "../src/index.js";
 import { settleWorkerRpc } from "./helpers/event-loop.js";
 import { mkTmp } from "./helpers/tmp.js";
 // @ts-expect-error plain repository example outside the TypeScript program
@@ -191,6 +192,19 @@ it("attributes the entrance swing warning to entry and still verifies inside", (
     answer: "refused",
     reason: { code: "unverified", field: "after.entry.swingInto" },
     checks: { after: { "inside.swingInto": { measured: "bedroom", ok: true } } },
+    next: parent,
+  });
+}, 10_000);
+
+it("cannot clear the swing check from a truncated list of warnings", () => {
+  const draft = moved.replace("  grid 1\n", "  grid 1\n".repeat(MAX_DIAGNOSTICS + 2));
+  const { diagnostics, errors } = compile(draft);
+  expect(errors).toEqual([]);
+  expect(diagnostics.at(-1)?.code).toBe("W_DIAGNOSTIC_LIMIT");
+  expect(local({ ...good, draft })).toMatchObject({
+    answer: "refused",
+    reason: { code: "unverified", field: "after.inside.swingInto" },
+    checks: { after: { "inside.swingInto": { measured: null, ok: false } } },
     next: parent,
   });
 }, 10_000);
