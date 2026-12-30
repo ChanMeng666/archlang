@@ -532,6 +532,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Attic headroom uses a dormer's finished lining where it rises above the floor, even if
   the main roof has no ceiling. Stairs and garage door lifts under that lining also report
   finished heights. The rest of the roof still gives an upper limit.
+- A window head above a dormer's finished ceiling now triggers `W_OPENING_ABOVE_LINING`
+  even when the main roof has no ceiling.
 
 ## [1.83.0] - 2026-12-28
 

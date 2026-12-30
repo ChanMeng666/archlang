@@ -83,7 +83,7 @@ export interface FloorLine {
   runs: [number, number][];
   /** The line of a wall dormer's own surface; the main roof's is a line of its own. */
   dormer?: true;
-  /** A finished dormer patch on an otherwise bare roof meets the floor here. */
+  /** A finished patch meets the floor here, including a dormer on an otherwise bare roof. */
   lined?: true;
   /** A line of {@link withWings}: other lines end its runs, or bound the floor past it. */
   winged?: true;
@@ -741,15 +741,19 @@ function floorLines(
 ): FloorLine[] {
   const past = under.flatMap(sidesOf);
   const out: FloorLine[] = [];
-  for (const [s, of] of faces.flatMap((f) => sidesOf(f.face.ring).map((side) => [side, f.of] as const))) {
+  for (const [s, { of, face }] of faces.flatMap((f) => sidesOf(f.face.ring).map((side) => [side, f] as const))) {
+    // Collinear stretches can belong to different finishes. Keep them separate.
+    const lined = linedPatch(face) || undefined;
     charge(2 * (past.length + edge.length + out.length));
     for (const t of of === main ? [...past, ...edge] : past) {
       if (t.axis !== s.axis || t.up === s.up || Math.abs(t.at - s.at) > LEVEL) continue;
       const run: [number, number] = [Math.max(s.run[0], t.run[0]), Math.min(s.run[1], t.run[1])];
       if (run[1] - run[0] <= LEVEL) continue;
-      const line = out.find((l) => l.axis === s.axis && l.up === s.up && Math.abs(l.at - s.at) <= LEVEL);
+      const line = out.find(
+        (l) => l.lined === lined && l.axis === s.axis && l.up === s.up && Math.abs(l.at - s.at) <= LEVEL,
+      );
       if (line) line.runs.push(run);
-      else out.push({ axis: s.axis, at: s.at, up: s.up, runs: [run] });
+      else out.push({ axis: s.axis, at: s.at, up: s.up, runs: [run], ...(lined ? { lined } : {}) });
     }
   }
   for (const line of out) {
@@ -909,7 +913,7 @@ function wingedOf(c: CarriedRoof, { faces, open, lines }: JoinedRoof): CarriedRo
   const out: FloorLine[] = [];
   const strips = new Map<string, PlanBox>();
   const keep = (b: PlanBox): unknown => strips.set(b.join(), b);
-  for (const { axis, at, up, runs: whole } of lines) {
+  for (const { axis, at, up, runs: whole, lined } of lines) {
     const dormer = c.lines.some((l) => l.dormer && l.axis === axis && l.up === up && Math.abs(l.at - at) <= LEVEL);
     const by = new Map<number | undefined, FloorLine>();
     for (const [from, to] of whole) {
@@ -938,6 +942,7 @@ function wingedOf(c: CarriedRoof, { faces, open, lines }: JoinedRoof): CarriedRo
             up,
             runs: [],
             winged: true,
+            ...(lined ? { lined } : {}),
             ...(dormer ? { dormer } : {}),
             ...(far === undefined ? {} : { far }),
           };

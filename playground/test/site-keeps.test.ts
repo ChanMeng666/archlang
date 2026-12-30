@@ -142,6 +142,14 @@ suite("a compile job without the reader of the site keeps", () => {
     const single = runCompileJob(req(src.replace("roof polygon (8000", "# roof polygon (8000")));
     expect(single.errors).toEqual([]);
     expect(siteNotice(single, single.whole)).toBeUndefined();
+    // The second roof will only be built after the window comes out.
+    const extension = src.replace("pitch 35\n      roof_window", "pitch 35 status new\n      roof_window");
+    const removed = runCompileJob(req(extension.replace("length 1180", "length 1180 status demolish")));
+    expect(removed.errors).toEqual([]);
+    expect(siteNotice(removed, removed.whole)).toBeUndefined();
+    const kept = runCompileJob(req(extension));
+    expect(kept.errors).toEqual([]);
+    expect(siteNotice(kept, kept.whole)).toContain("Roof window joins were not checked");
   });
 
   it("draws a provisional survey on a failed load, then checks it on the next request", async () => {

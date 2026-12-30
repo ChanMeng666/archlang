@@ -1030,7 +1030,8 @@ export function wingEnds(
   return { alone, unsettled };
 }
 
-/** {@link roofValleys} under the caller's step meter: `roofs` are the storey's standing roofs, in source order. */
+/** {@link roofValleys} under the caller's step meter. The roofs stand together in source order,
+ * before the work for a removed window and after it for other windows. */
 function meetRoofs(roofs: readonly RRoof[], walls: readonly RWall[]): Joined {
   const { alone, unsettled } = wingEnds(roofs, walls);
   const out: Joined = { meetings: [], surfaces: new Map(), sides: new Map(), whole: new Map(), unsettled };
@@ -1206,14 +1207,33 @@ export function checkRoofWindows(
   walls: readonly RWall[],
   refuse: (w: RRoofWindow, why: string) => void,
 ): void {
-  chargeSteps(2 * elements.length + walls.length);
-  const roofs = elements.filter(standingRoof);
-  // wingEnds charges each row of candidate pairs before it starts. Canopies never enter that loop.
-  const { meetings, surfaces } = meetRoofs(roofs, walls);
-  if (!meetings.length) return;
+  // A removed window belongs to the old roof layout. Select the roofs before
+  // cutting the faces: ignoring a new wing's seam would leave its notch behind.
+  // Resolve each layout only on its first window. wingEnds charges each row of pairs.
+  let old: Joined | undefined, standing: Joined | undefined;
+  const joins = (removed: boolean) => {
+    const cached = removed ? old : standing;
+    if (cached) return cached;
+    const exclude = removed ? "new" : "demolish";
+    chargeSteps(elements.length + walls.length);
+    let changed = false;
+    const roofs = elements.filter((e): e is RRoof => {
+      if (e.kind !== "roof") return false;
+      if (e.status === "new" || e.status === "demolish") changed = true;
+      return e.status !== exclude;
+    });
+    const joined = meetRoofs(roofs, walls);
+    // Replacing just a window does not require a second pass over the roof pairs.
+    if (removed || !changed) old = joined;
+    if (!removed || !changed) standing = joined;
+    return joined;
+  };
+  chargeSteps(elements.length);
   for (const w of elements) {
     if (w.kind !== "roof_window" || !w.roof || w.footprint.length !== 4) continue;
     elementSite(w);
+    const { meetings, surfaces } = joins(w.status === "demolish");
+    if (!meetings.length) continue;
     chargeSteps(1 + meetings.length);
     const pair = meetings.find(({ main, wing }) => w.roof === main.id || w.roof === wing.id);
     if (!pair) continue;

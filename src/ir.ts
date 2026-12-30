@@ -2473,8 +2473,9 @@ function resolveBody(
   //    elements a statement derives (`ElementDef.yieldsElements`) follow it.
   const poisoned = new Set<ResolvedElement>();
   let expected: ExpectedWarning[] | undefined;
-  let windowInRoof: RRoofWindow | undefined;
-  let roofs = 0;
+  let oldWindow: RRoofWindow | undefined, standingWindow: RRoofWindow | undefined;
+  let oldRoofs = 0,
+    standingRoofs = 0;
   const bind = doorRuns(walls);
   const resolvedElements = entries
     .filter((e) => !dropped.has(e))
@@ -2487,8 +2488,14 @@ function resolveBody(
         expected.push({ element: el, prefix: e.node.expectation });
         prefixedElements.add(el);
       }
-      if (el.kind === "roof_window" && el.roof) windowInRoof ??= el;
-      if (el.kind === "roof" && el.surfaces && el.status !== "demolish") roofs++;
+      if (el.kind === "roof_window" && el.roof) {
+        if (el.status === "demolish") oldWindow ??= el;
+        else standingWindow ??= el;
+      }
+      if (el.kind === "roof" && el.surfaces) {
+        if (el.status !== "new") oldRoofs++;
+        if (el.status !== "demolish") standingRoofs++;
+      }
       const kids = def?.yieldsElements?.(el) ?? [];
       if (plugins && !plugins.children(def, el, e, kids, poisoned)) return [];
       return kids.length === 0 ? [el] : [el, ...kids];
@@ -2680,7 +2687,8 @@ function resolveBody(
   // Only now do we know which roofs meet, including across placed groups. The paper probe
   // measures extents only. Mark even an unavailable geometry reader in both memo keys.
   let uncheckedWindows = false;
-  if (windowInRoof && roofs > 1 && !extras.probe) {
+  const windowInRoof = (oldRoofs > 1 && oldWindow) || (standingRoofs > 1 && standingWindow);
+  if (windowInRoof && !extras.probe) {
     elementSite(windowInRoof);
     const reader = terrainReader(extras.siteReader);
     if (!reader) uncheckedWindows = true;

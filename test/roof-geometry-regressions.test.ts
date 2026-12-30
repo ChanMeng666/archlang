@@ -266,6 +266,42 @@ it("recognises parallel fractional wall runs without accepting a tilted hip", ()
 
 const buried = wing.replace("at (3000,5000) width 800 length 1000", "id=sky at (3000,5400) width 400 length 400");
 
+const extension = `plan "Extension" {
+  units mm
+  wall id=a exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+  wall id=b exterior thickness 200 status new { (2000,6000) (6000,6000) (6000,9000) (2000,9000) close }
+  roof overhang 200 wall a ridge x pitch 45 eaves 1000
+  roof overhang 200 wall b ridge y pitch 45 eaves 1000 status new
+  roof_window at (3000,5400) width 400 length 400 status demolish
+}`;
+
+// Roof overhangs need a supporting wall that stays, even when the roof comes out.
+const removeWingRoof = (src: string) =>
+  src.replace("200 status new", "200 status existing").replace("1000 status new", "1000 status demolish");
+
+it.each(TURNS)("checks a removed window against the roofs present before the extension, %s", (_, turn) => {
+  const src = turnedPlan(extension, turn);
+  const preview = compile(src, { annotate: true });
+  expect(preview.errors).toEqual([]);
+  expect(preview.svg).toContain('data-arch-kind="roof_window"');
+  expect(errors(src.replaceAll("status new", "status existing"))).toEqual(["E_ROOF_WINDOW_FACE"]);
+  expect(errors(removeWingRoof(src))).toEqual(["E_ROOF_WINDOW_FACE"]);
+});
+
+it("keeps the two roof layouts separate when both window phases are present", () => {
+  const both = extension
+    .replace("roof_window at", "roof_window id=old at")
+    .replace("\n}", "\n  roof_window id=next at (3000,5400) width 400 length 400 status new\n}");
+  for (const [src, blocked] of [
+    [both, "next"],
+    [removeWingRoof(both), "old"],
+  ] as const) {
+    const said = resolvePlan(src).diagnostics.filter((d) => d.severity === "error");
+    expect(said.map((d) => d.code)).toEqual(["E_ROOF_WINDOW_FACE"]);
+    expect(said[0]!.message).toContain(`"${blocked}"`);
+  }
+});
+
 it.each(TURNS)("requires an exposed host face, even between the seams, %s", (_, turn) => {
   // 1700 mm on the main roof, 2100 on the wing. The nearest valley is 400 mm away along x.
   expect(errors(turnedPlan(buried, turn))).toEqual(["E_ROOF_WINDOW_FACE"]);
@@ -360,6 +396,47 @@ it("reports the finished surface over a lifted door panel", () => {
   expect(lift.unlined).toBeUndefined();
   const bare = describe(src.replace(" ceiling 3400", ""));
   expect(bare.levels![1]!.doors[0]!.lift).toMatchObject({ headroom_to: "roof", unlined: true });
+});
+
+it("identifies the dormer lining at the floor even after joining a wing", () => {
+  const src = `plan "Attic" {
+    units mm
+    level 1 height 2500 {
+      wall id=a exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+      wall id=b exterior thickness 200 { (2000,6000) (6000,6000) (6000,9000) (2000,9000) close }
+      roof overhang 200 wall a ridge x pitch 45 eaves 1500 dormer up 2500 5500 eaves 2600 pitch 10 ceiling 2400
+      roof overhang 200 wall b ridge y pitch 45 eaves 1500
+    }
+    level 2 { room id=r at (3000,200) size 2000x1400 label "R" }
+  }`;
+  const past = (plan: string) => {
+    expect(errors(plan)).toEqual([]);
+    const found = lint(plan).filter((d) => d.code === "W_ROOM_PAST_ROOF");
+    expect(found).toHaveLength(1);
+    return found[0]!.message;
+  };
+  const finish = "the roof's lining of level 1 meets this floor";
+  expect(past(src.replace("roof overhang 200 wall b", "# roof overhang 200 wall b"))).toContain(finish);
+  expect(past(src)).toContain(finish);
+  expect(past(src.replace("(3000,200)", "(200,200)"))).toContain("the roof of level 1 meets this floor");
+});
+
+it("checks the opening head against a dormer lining on a bare main roof", () => {
+  const src = attic(3000).replace(
+    "room id=r",
+    `wall id=w exterior thickness 200 { (0,200) (8000,200) }
+    window id=win at (4000,200) width 1600 wall w sill 100 head 950
+    room id=r`,
+  );
+  const above = (plan: string) => {
+    expect(errors(plan)).toEqual([]);
+    return lint(plan).filter((d) => d.code === "W_OPENING_ABOVE_LINING" || d.code === "W_OPENING_ABOVE_ROOF");
+  };
+  const found = above(src);
+  expect(found.map((d) => d.code)).toEqual(["W_OPENING_ABOVE_LINING"]);
+  expect(found[0]!.message).toContain("the sloped ceiling of level 1");
+  expect(above(src.replace("head 950", "head 900"))).toEqual([]);
+  expect(above(src.replace(" ceiling 3400", ""))).toEqual([]);
 });
 
 it("does not claim a dormer lining when no lining is declared", () => {
