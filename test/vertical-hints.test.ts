@@ -200,3 +200,26 @@ it.each(["udd", "uud", "ddd", "uuu"].map((dirs) => ({ dirs, x: 1200 + Math.floor
     }
   },
 );
+
+it.each([
+  ["uuu", "011", null],
+  ["ddd", "001", null],
+  ["uud", "011", null],
+  ["uuu", "001", 3],
+  ["ddd", "011", 2],
+] as const)("compares only ends of the same leg on a %s return with mirrors %s", (dirs, mirrors, level) => {
+  const stops = Array.from(
+    dirs,
+    (d, i) =>
+      `level ${i + 1} { place ${d === "u" ? "rise" : "drop"}() as a at (1000,${mirrors[i] === "1" ? "5200) mirror y" : "1000)"} }`,
+  );
+  const source = `plan "Return" {
+    component rise() { escalator id=e at (0,0) size 1000x4200 dir up }
+    component drop() { escalator id=e at (0,0) size 1000x4200 dir down }
+    ${stops.join("\n")}
+  }`;
+  expect(compile(source).errors).toEqual([]);
+  expect(lint(source).map((w) => [w.level, w.code])).toEqual(
+    level === null ? [] : [[level, "W_SHAFT_FOOTPRINT_MISMATCH"]],
+  );
+});

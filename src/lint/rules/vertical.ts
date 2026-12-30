@@ -172,8 +172,8 @@ export const stairDirMismatch: LintRule = {
  *
  * Two stops that draw one climb, `up` below and `down` here, must also climb it toward the same end of that footprint
  * (RM9.568): a component mirrored or turned on one storey alone keeps the footprint and swaps its ends. A stair that
- * goes on `up` draws the next climb, which may well run the other way. A one-way escalator
- * draws the same direction at both stops and still has only one high end.
+ * goes on `up` draws the next climb, which may well run the other way. For a one-way escalator
+ * compare matching arrows only on the last leg in the direction of travel.
  *
  * **A block stair is the same block on both stops:** the same pieces in the same climbing order,
  * each where the other is, at the same width, because the author copies the block and changes only
@@ -207,7 +207,8 @@ export const shaftFootprintMismatch: LintRule = {
     for (const v of verticals) {
       if (seen.has(v.id)) continue; // the first run of an id per storey, as identity reads it
       seen.add(v.id);
-      const below = building.shaftNeighbours?.get(v.id)?.below;
+      const near = building.shaftNeighbours?.get(v.id);
+      const below = near?.below;
       if (!below) continue;
       const a = rect(v);
       const b = rect(below.run);
@@ -247,7 +248,14 @@ export const shaftFootprintMismatch: LintRule = {
         why = `the footprints overlap by ${pct(overlap / smaller)} of the smaller, under half`;
       else {
         const [there, here] = [headEdge(below.run), headEdge(v)];
-        const oneWay = v.kind === "escalator" && v.dir === dirOf(below.run);
+        // An intermediate stop draws the next leg in its direction of travel.
+        // Only at the terminal stop do matching arrows depict the same leg.
+        const oneWay =
+          v.kind === "escalator" &&
+          v.dir === dirOf(below.run) &&
+          (v.dir === "up"
+            ? !near.above
+            : !building.storeyAt?.(below.level)?.building.shaftNeighbours?.get(v.id)?.below);
         if ((oneWay || (dirOf(v) === "down" && dirOf(below.run) === "up")) && there !== here) {
           defect = `climbs the other way from the run it continues from level ${below.level}`;
           why = `its top step is at the ${there} end of the footprint there and at the ${here} end here`;
