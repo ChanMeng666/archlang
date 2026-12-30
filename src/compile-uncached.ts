@@ -57,14 +57,18 @@ export function compileUncached(
     opts,
     SHEET_RENDERERS,
     work,
-    layer,
+    read
+      ? (storeys, span, resolved, plan) => {
+          read(resolved, plan);
+          return layer?.(storeys, span);
+        }
+      : layer,
     toIso,
     circulationWalks,
     IN_WORDS,
     siteKeepReader,
     EDIT_ADVICE,
     KEEP_MEASURES,
-    read,
     PLUGIN_CHECKS,
   );
   if (result.errors.length > 0 && opts.onError === "svg") {

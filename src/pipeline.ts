@@ -164,15 +164,16 @@ export function compileUncachedWithoutErrorCard(
   opts: CompileOptions,
   { sheetTableNodes, startGroundOrder }: SheetRenderers,
   work?: CompileWork,
-  layer?: StoreyLayer,
+  // A pre-draw reader can reuse the same resolution for an edit check without adding a layer.
+  layer?: (
+    ...args: [...Parameters<StoreyLayer>, resolved: PlanResolution, plan: PlanNode]
+  ) => ReturnType<StoreyLayer> | undefined,
   iso?: typeof toIso,
   walks?: CirculationWalks,
   words?: Captions,
   site?: SiteKeepReader,
   advice?: EditAdvice,
   keeps?: KeepMeasures,
-  // An edit check can read the linked plan and its resolution before drawing.
-  read?: (resolved: PlanResolution, plan: PlanNode) => void,
   checks?: PluginChecks,
 ): CompileResult {
   // Per-call registry (built-ins + plugins) and runtime — fresh each compile, no
@@ -246,8 +247,7 @@ export function compileUncachedWithoutErrorCard(
         });
       }
     }
-    read?.(resolved, linked!.plan);
-    const extra = layer?.(storeys, plan.headerSpan);
+    const extra = layer?.(storeys, plan.headerSpan, resolved, linked!.plan);
     const over = drawBudgetDiagnostic(storeys, registry, plan.headerSpan, extra?.units, room);
     if (over) all.push(over);
     else if (extra) {
