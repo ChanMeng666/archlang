@@ -16,8 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `room … floor_offset <mm>` sets a room's finished floor relative to its storey
   (positive up). `describe().heights.rooms[]` reports each room's offset, elevation
-  and clear height. A change of level draws as a thin line; `--overlay floor-levels`
-  prints the numeric tags (#2693).
+  and clear height. The plan draws nothing new for it (#2693).
 - `archlang lint` shows one `expect` example for the first listed warning whose element
   can still take that prefix. You can paste it directly before the element, even on the same line.
   `archlang explain` and the error catalogue show which elements accept each code.

@@ -36,7 +36,7 @@ export function compileDrawing(
 ): CompileResult {
   return memoised(
     source,
-    chunkOptions(opts, ["circulation", "headroom", "woflv", "floor-levels"]),
+    chunkOptions(opts, ["circulation", "headroom", "woflv"]),
     (s, o) =>
       compileUncachedWithoutErrorCard(
         s,

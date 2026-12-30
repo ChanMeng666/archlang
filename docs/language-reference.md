@@ -1783,9 +1783,8 @@ The storey's `elevation`, the datum, `site { ground }` and `terrain` never set i
 at least the storey height, or one that leaves no clear height, is `E_ROOM_FLOOR_OFFSET`. Overlapping
 rooms at different offsets are `E_ROOM_FLOOR_OFFSET_OVERLAP`. Writing the clause opens
 `describe().heights` and adds `heights.rooms[]` (`id`, `floor_offset`, `elevation`, and
-`clear_height` when known). The default plan draws a thin change-of-level line and prints no
-number (ADR 0021). `--overlay floor-levels` prints `+0.30`, `−0.30` or `±0.00` on each room.
-Plan JSON carries the written value as `rooms[].floor_offset`.
+`clear_height` when known). The plan draws nothing new for the clause: no change-of-level
+line and no level tag (ADR 0021). Plan JSON carries the written value as `rooms[].floor_offset`.
 
 **Where the name goes.** By default at the room's own centre — the rectangle's, the
 circle's, or [a polygon's area centroid](#polygonal-rooms-v123) — and a name that would

@@ -95,29 +95,12 @@ suite("`floor_offset` facts, print and Plan JSON", () => {
   });
 });
 
-suite("`floor_offset` drawing and overlay", () => {
-  it("draws a change-of-level line and prints no number by default", () => {
+suite("`floor_offset` draws nothing new", () => {
+  it("leaves the plan byte-identical to the same rooms without the clause", () => {
     const withOff = compile(HOUSE, { noCache: true });
     expect(withOff.errors).toEqual([]);
-    expect(withOff.svg).not.toMatch(/\+0\.30|±0\.00/);
     const plain = compile(HOUSE.replace(/ floor_offset -?\d+/g, ""), { noCache: true });
-    expect(withOff.svg).not.toBe(plain.svg);
-  });
-
-  it("prints level tags only under --overlay floor-levels", () => {
-    const tagged = compile(HOUSE, { noCache: true, overlays: ["floor-levels"] });
-    expect(tagged.svg).toContain("+0.30");
-    expect(tagged.svg).toContain("+0.28");
-    expect(tagged.svg).toContain("±0.00");
-    const untagged = compile(HOUSE, { noCache: true });
-    expect(untagged.svg).not.toContain("+0.30");
-  });
-
-  it("leaves a plan without the clause byte-identical with the overlay on or off", () => {
-    const src = plan(`  room id=a at (0,0) size 4000x3000\n  walls from rooms exterior 200 partition 100`);
-    const a = compile(src, { noCache: true }).svg;
-    const b = compile(src, { noCache: true, overlays: ["floor-levels"] }).svg;
-    expect(b).toBe(a);
+    expect(withOff.svg).toBe(plain.svg);
   });
 });
 
