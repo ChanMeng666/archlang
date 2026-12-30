@@ -5081,18 +5081,33 @@ by level then the plan's: the statement, form, grade, targets, `holds`, `residua
 `keeps` before `next`. Both keys are present only when the plan declares a keep.
 
 `archlang impact` (`--set NAME=value` or `--against old.arch`) adds a `keeps` section after
-`diagnostics` when either side declares a keep: each keep is matched across the two versions by
-its storey, its text and its place among keeps of the same text (so a keep a `for` loop repeats
-is told apart by order), and listed under `broke` (broken after, and held before or its residual
-moved), `healed`, `held` (held on both sides while its grade, a target it names or its residual
-changed), `added` or `removed`, with its residual before and after (for a `site coverage` or `site far` keep the ratio's, marked
-`unit: "ratio"`; a site keep also carries `unknown`, `omitted` and `outside_lot` for each side they
-apply to, a setback every side's residual under `sides`, and a side that measured nothing has no
-residual and prints `not measured` with the reason), the targets whose position or
-size changed on its own storey, its `occurrence` among keeps of its text and its span; the rest
-count in `unchanged_count`. A keep whose grade an edit changed carries `grade: { before, after }`,
-and counts as `broke` when it is a broken hard keep after, or `healed` when it was one before. A broken hard keep is reported there once:
-its `W_KEEP_VIOLATED` is not also counted under `diagnostics`.
+`diagnostics` when both versions resolve and either declares a keep. It matches each keep by
+storey, placed instance and formatted text. For repeats such as a `for` loop, equal evaluated
+limits pair first, then the remaining occurrences pair in source order. Changing a number
+written directly in the `keep` changes its text, so the old keep is `removed` and the new
+one is `added`.
+
+A newly failing keep goes under `broke`. One that still fails appears there when its
+residual or limit changes or its grade changes to or from `hard`. A keep goes under `healed`
+only if it failed before and holds now. One that holds on both sides goes under `held` when
+its grade, a target it names, its residual or its limit changes. A limit change appears even
+when the measurement moves by the same amount and the residual stays the same. A keep present
+on one side only is `added` or `removed`. The rest count in `unchanged_count`.
+
+Each row gives the residual on each side where it was measured, the targets whose position
+or size changed on the keep's storey, its `occurrence` and its span. A `site coverage` or
+`site far` keep marks its residual with `unit: "ratio"`. A site keep also carries `unknown`,
+`omitted` and `outside_lot` for each side they apply to, and a setback lists each side's
+residual under `sides`. A side that measured nothing has no residual and prints
+`not measured` with the reason.
+
+A grade change appears as `grade: { before, after }`. A still-failing keep that went from
+`hard` to `soft` therefore appears under `broke` even when its residual stayed the same.
+This accounts for the disappearing `W_KEEP_VIOLATED` once, outside `diagnostics`.
+When the same keep text evaluates to a different requirement, its row adds
+`limit_mm: { before, after }` and the summary prints both values. The units match the residual
+(coverage as a fraction of 1). A setback with several sides gives each changed limit under
+the corresponding entry in `sides`.
 
 **Locks, without syntax.** `archlang impact new.arch --against old.arch --lock shell,entry,w1`
 names elements that must not change between the two versions; it adds nothing to the language.

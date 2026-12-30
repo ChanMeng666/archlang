@@ -331,6 +331,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   line endings or a literal carriage return in a name. If the corrected plan
   fails to compile, the preview returns `ok: false` and exits with status 2.
 
+### Fixed
+
+- `archlang impact` now lists a still-failing `keep` under `broke` when its grade changes from
+  `hard` to `soft` or `advisory`, and shows both limits when a matched requirement changes.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
