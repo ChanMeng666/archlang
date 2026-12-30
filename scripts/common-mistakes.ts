@@ -83,6 +83,16 @@ export const swing = (x: number, kind = "hinge left swing in") => `plan "Door" {
   furniture box at (${x},3500) size 500x300
 }`;
 
+/** The box clears the partition door's approach but lies in the sweep of the left-hinged leaf. */
+export const swingOnly = (kind: string) => `plan "Swing only" {
+  room id=a at (0,0) size 4000x4000
+  room id=b at (4000,0) size 4000x4000
+  walls from rooms exterior 200 partition 100
+  door on a.bottom at center width 900
+  door between a and b at center width 900 ${kind}
+  furniture box at (4600,1400) size 500x300
+}`;
+
 const keep = (x: number) => `plan "Keep" {
   room id=r at (${x},0) size 4000x4000
   walls from rooms exterior 200 partition 100

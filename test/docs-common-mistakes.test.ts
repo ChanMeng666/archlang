@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkRows, imperial, PAGE, pairs, revision, swing } from "../scripts/common-mistakes.js";
+import { checkRows, imperial, PAGE, pairs, revision, swing, swingOnly } from "../scripts/common-mistakes.js";
 import { compile } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
 import { withTmpDir } from "./helpers/tmp.js";
@@ -127,6 +127,24 @@ describe(PAGE, () => {
     const bad = await validate(imperial("24ft"), 2);
     expect(bad.diagnostics[0].hints[0]).toMatch(/y 7316.*y 7315/);
     await validate(imperial("b.bottom"), 0);
+  });
+
+  it("clears a swing obstruction alone with either suggested change or a door without a swing", async () => {
+    expect(page).toContain("If `W_SWING_OBSTRUCTED` is the only warning");
+    const bad = await json(0, ["lint", "-"], swingOnly("hinge left swing out"));
+    expect(bad.diagnostics).toMatchObject([
+      {
+        code: "W_SWING_OBSTRUCTED",
+        hints: expect.arrayContaining([
+          expect.stringContaining("`hinge right`"),
+          expect.stringContaining("`swing in`"),
+        ]),
+      },
+    ]);
+    for (const kind of ["hinge right swing out", "hinge left swing in", "sliding", "pocket"]) {
+      const fixed = await validate(swingOnly(kind), 0);
+      expect(fixed.diagnostics, kind).toEqual([]);
+    }
   });
 
   it("distinguishes a blocked approach from a blocked swing", async () => {
