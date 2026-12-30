@@ -27,7 +27,7 @@
  * the twin, and require: no new error, byte-identical SVG per page, deep-equal
  * `describe()` MODULO its own `diagnostics` — compared separately as a
  * `{code,severity,message}` multiset, exactly like lint/compile diagnostics, so a
- * warning ON the run does not fail the proof over a byte span that legitimately
+ * warning ON the run does not fail the proof over a UTF-16 span that legitimately
  * shifted — and a token-count gate (the loop must be genuinely shorter, by the
  * lexer's own count) before it is offered. Pure and synchronous — no I/O, no
  * mutation of the parsed `PlanNode`.
@@ -43,7 +43,7 @@
  * — compiling, describing and linting the twin — is not. `detectCandidates`
  * therefore never proves; {@link reroll} proves every candidate it found,
  * while `rerollInRange` (used by `refactorActions`) filters candidates to those
- * touching a byte range FIRST and proves only the survivors. The ORIGINAL
+ * touching a UTF-16 range FIRST and proves only the survivors. The ORIGINAL
  * source's own compile (`getBaseline`, with the describe/lint `describedBaseline` and
  * `analysedBaseline` add on demand) is memoized in a single
  * slot keyed by source text (+ `world`/`plugins` identity), so repeat requests
@@ -88,7 +88,7 @@ import { countAnalysisSteps, countAnalysisWithin } from "./analysis-steps.js";
 
 /** One offered `for` loop, replacing a run of `count` consecutive statements. */
 export interface RerollSuggestion {
-  /** Byte span of the run being replaced (first statement's start to the last's end). */
+  /** UTF-16 span of the run being replaced (first statement's start to the last's end). */
   span: Span;
   /** The `for … { … }` source text to splice in, printed at the run's own nesting depth. */
   replacement: string;
@@ -121,14 +121,14 @@ const PRINT_WIDTH = 80;
 const BLOCK_KINDS = new Set<Statement["kind"]>(["for", "if", "while", "level", "zone"]);
 const LOOP_VAR_CANDIDATES = ["i", "j", "k", "n", "idx"];
 
-/** Do two byte spans touch (share ≥1 byte, or a shared endpoint)? Mirrors
+/** Do two UTF-16 spans touch (share ≥1 code unit, or a shared endpoint)? Mirrors
  *  `lsp.ts`'s own `spansTouch` — duplicated rather than imported (`lsp.ts`
  *  already imports THIS module; importing it back would be a cycle). */
 const spansTouch = (a: Span, b: Span): boolean => a.start <= b.end && a.end >= b.start;
 
 // ---- generic, span-blind structural diff over a run of statements --------
 
-/** Any key never compared for equality: byte spans (and their many `…Span`
+/** Any key never compared for equality: UTF-16 spans (and their many `…Span`
  *  siblings) and the source LINE number — everything the parser records for
  *  diagnostics, none of it semantic to what a statement DRAWS. */
 function skipKey(k: string): boolean {
@@ -343,7 +343,7 @@ const tokenCount = (text: string): number => lex(text).tokens.filter((t) => t.ty
 
 // ---- comment-loss guard (MAJOR 2) -----------------------------------------
 
-/** Does any `#` comment fall inside `[start, end)`, or trail the byte AT
+/** Does any `#` comment fall inside `[start, end)`, or trail the code unit AT
  *  `end` (same source line, so it visually trails the run's last statement)?
  *  The formatter (`format.ts`) preserves every comment by weaving it back in
  *  by position; a refactor that deletes one by silently overwriting its span
@@ -397,7 +397,7 @@ const sameMultiset = (a: string[], b: string[]): boolean => a.length === b.lengt
 
 /** Split a `describe()` result into its diagnostics (own multiset comparison)
  *  and the rest of the facts (deep-equal, diagnostics removed so a warning's
- *  byte SPAN shifting because the run's length changed never fails the proof
+ *  UTF-16 SPAN shifting because the run's length changed never fails the proof
  *  over bytes nothing downstream reads a diagnostic's span to redraw). */
 function describeFacts(s: SceneSummary): DescribeFacts {
   const { diagnostics: _diagnostics, ...rest } = s;

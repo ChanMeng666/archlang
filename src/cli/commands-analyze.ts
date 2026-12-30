@@ -62,7 +62,7 @@ import type { QuantityFacts } from "../index.js";
 import { diagnosticsSummary, plural, validateSummary } from "./summary.js";
 import type { KeepResult } from "../keep.js";
 import { keepValidateRow } from "../keep-validate.js";
-import { ambiguousRoomLine } from "../next.js";
+import { ambiguousRoomLine, selfConnectionLine } from "../next.js";
 import {
   AUTHORING_STAGES,
   type AuthoringStage,
@@ -170,18 +170,22 @@ function narrowToZones(s: SceneSummary, paths: string[]): SceneSummary {
 }
 
 export function cmdDescribe(args: Args, io: CliIo): number {
-  // Both narrowing flags are validated BEFORE any work: a typo'd room id or key is a
+  // Narrowing flags are validated BEFORE any work: a typo'd room id or key is a
   // usage error (exit 3), not a silently empty result.
   const selected = args.select === undefined ? null : csv(args.select);
+  if (selected?.length === 0) return usageError(io, "--select needs at least one field");
   const badKey = unknownDescribeKey(selected ?? []);
   if (badKey) {
     const hint = badKey.suggestion === undefined ? "" : ` (did you mean "${badKey.suggestion}"?)`;
     return usageError(io, `unknown --select key "${badKey.key}"${hint} (available: ${echoList(badKey.available)})`);
   }
   const wantRooms = args.room === undefined ? null : csv(args.room);
+  if (wantRooms?.length === 0) return usageError(io, "--room needs at least one room id");
   const wantZones = args.zone === undefined ? null : csv(args.zone);
+  if (wantZones?.length === 0) return usageError(io, "--zone needs at least one zone");
   // `--facts` names opt-in derived facts; like `--select`, an unknown name is a usage error.
   const facts = args.facts === undefined ? [] : csv(args.facts);
+  if (args.facts !== undefined && !facts.length) return usageError(io, "--facts needs at least one fact");
   const given = new Set<string>();
   for (const f of facts) {
     if (!(DESCRIBE_FACTS as readonly string[]).includes(f)) {
@@ -627,6 +631,7 @@ function parseDiagFilter(io: CliIo, args: Args): DiagFilter | CheckError {
   const f: DiagFilter = {};
   if (args.code !== undefined) {
     const codes = csv(args.code).map((c) => c.toUpperCase());
+    if (!codes.length) return { exit: usageError(io, "--code needs at least one diagnostic code") };
     for (const c of codes) {
       if (!ERROR_CODES.includes(c)) {
         return {
@@ -1126,16 +1131,7 @@ function reportWithChecks(
       hidden_expected: hidden,
       ...(stages.coverage ? { coverage: stages.coverage } : {}),
     };
-    if (graph) {
-      o.graph = {
-        ok: graph.ok,
-        missing_rooms: graph.missing_rooms,
-        ...(graph.ambiguous_rooms ? { ambiguous_rooms: graph.ambiguous_rooms } : {}),
-        missing_connections: graph.missing_connections,
-        extra_connections: graph.extra_connections,
-        ...(graph.unread_connections ? { unread_connections: graph.unread_connections } : {}),
-      };
-    }
+    if (graph) o.graph = graph;
     if (intentResult) {
       const block: Record<string, unknown> = {
         ok: intentResult.ok,
@@ -1167,6 +1163,7 @@ function reportWithChecks(
       const skipped = stages.coverage && coverageLine({ unclassifiedRooms: [], ...stages.coverage });
       if (skipped) io.stderr.write(`  ${skipped}\n`);
       if (graph) {
+        for (const id of graph.self_connections ?? []) io.stderr.write(`  ${selfConnectionLine(id)}\n`);
         for (const rm of graph.missing_rooms) io.stderr.write(`  graph: room "${rm}" not found in plan\n`);
         for (const r of graph.ambiguous_rooms ?? []) io.stderr.write(`  ${ambiguousRoomLine(r)}\n`);
         for (const [a, b] of graph.missing_connections) io.stderr.write(`  graph: missing connection ${a} — ${b}\n`);

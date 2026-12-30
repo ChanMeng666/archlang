@@ -6,7 +6,7 @@
  * But the guard could never fire for a LINT fix: resolve-raised diagnostics get provenance
  * from `stampProvenance`, and lint runs *after* resolve, over a `ResolvedElement` that
  * carried no file at all. So every lint fix was minted with no `file`, and `applyFixes`
- * happily wrote a module's byte offsets into the middle of the importer's source.
+ * happily wrote a module's UTF-16 offsets into the middle of the importer's source.
  *
  * The first test in this file is that corruption, reproduced on an UNMODIFIED
  * `W_DIM_INSIDE`. The rest pin the fix's two halves: the diagnostic and its suggestions

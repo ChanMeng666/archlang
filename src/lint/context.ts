@@ -344,7 +344,7 @@ export interface LintContext {
    *  is not a room (an outdoor surface, a stair). */
   placeAt(p: { x: number; y: number }): string;
   /**
-   * The location half of a diagnostic raised ON an element: its byte `span` **and the
+   * The location half of a diagnostic raised ON an element: its UTF-16 `span` **and the
    * file that span is measured in**.
    *
    * It takes the element rather than `el.span` on purpose — it is the ONE seam where a
@@ -379,9 +379,10 @@ export interface LintContext {
    * for a plan-level skip. The family is the rule's own {@link LintRule.family}, attached by
    * the fold. It records only: what a rule returns never depends on it, and a context built
    * outside `lint()` (tests, `furnish`) drops every note. `cap` names the counted cap behind an
-   * `enclosure-budget` skip, so the report's words can say which one tripped.
+   * `enclosure-budget` skip, so the report's words can say which one tripped. An unsupported
+   * doorway's host distinguishes a slanted straight wall from a local check on a curve.
    */
-  skip(reason: LintSkipReason, room?: RRoom, cap?: EnclosureBudgetCap): void;
+  skip: SkipSink;
   /**
    * The run's work counters ({@link LintWork}, `src/lint/work.ts`): a rule adds the geometric
    * tests it makes. An out-parameter only: what a rule returns never depends on it. A context
@@ -491,7 +492,7 @@ export interface LintRule {
 }
 
 /** Where {@link LintContext.skip} sends a note; the default drops it. */
-export type SkipSink = (reason: LintSkipReason, room?: RRoom, cap?: EnclosureBudgetCap) => void;
+export type SkipSink = (reason: LintSkipReason, room?: RRoom, cap?: EnclosureBudgetCap, host?: WallSegment) => void;
 const DROP_SKIP: SkipSink = () => {};
 
 export function buildLintContext(

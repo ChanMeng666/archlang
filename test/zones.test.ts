@@ -76,7 +76,7 @@ suite("zone — byte identity (a zone draws nothing and moves nothing)", () => {
     expect(z.totals).toEqual(p.totals);
     expect(z.access).toEqual(p.access);
     expect(z.freedom).toEqual(p.freedom);
-    // Diagnostics carry byte spans, which necessarily move when the source gains wrapper
+    // Diagnostics carry UTF-16 spans, which necessarily move when the source gains wrapper
     // lines — so what must match is WHICH problems are raised, about which elements.
     const shape = (ds: { code?: string; severity: string; message: string }[]) =>
       ds.map((d) => `${d.severity}/${d.code ?? ""}/${d.message}`);

@@ -161,13 +161,11 @@ const NOT_REPRODUCED: ReadonlyMap<string, string> = new Map([
   ["W_BATH_VIA_BEDROOM", FRAGMENT],
   ["W_CIRCUITOUS_PATH", FRAGMENT],
   ["W_DIM_INSIDE", FRAGMENT],
-  ["W_DOOR_OFF_WALL", FRAGMENT],
   ["W_DOORWAY_BLOCKED", FRAGMENT],
   ["W_FIXTURE_BACK_TO_ROOM", FRAGMENT],
   ["W_FIXTURE_WRONG_ROOM", FRAGMENT],
   ["W_FURNITURE_WALL_COLLISION", FRAGMENT],
   ["W_NO_ENTRANCE", FRAGMENT],
-  ["W_OPENING_OFF_WALL", FRAGMENT],
   ["W_PATH_TOO_NARROW", FRAGMENT],
   ["W_ROOM_NO_CLEAR_PATH", FRAGMENT],
   ["W_ROOM_NOT_ENCLOSED", FRAGMENT],
@@ -175,7 +173,6 @@ const NOT_REPRODUCED: ReadonlyMap<string, string> = new Map([
   ["W_ROOM_UNREACHABLE", FRAGMENT],
   ["W_SCALE_OVERFLOW", FRAGMENT],
   ["W_SWING_OBSTRUCTED", FRAGMENT],
-  ["W_WINDOW_OFF_WALL", FRAGMENT],
 
   ["W_DIAGNOSTIC_LIMIT", FLOOD],
   ["W_LABEL_LIMIT", LABEL_CROWD],
@@ -234,6 +231,33 @@ suite("error catalog — examples in context", () => {
       .diagnostics.filter((d) => d.severity === "error")
       .map((d) => d.code);
 
+  it("names the right windowless-room warning for each use", () => {
+    for (const use of ["living", "dining", "bedroom"]) {
+      const src = wrap(`site { street north } room id=a at (0,0) size 4000x4000 uses ${use}
+        walls from rooms exterior 200 partition 100 door on a.left at center width 900 swing outward`);
+      const code = use === "bedroom" ? "W_BEDROOM_NO_WINDOW" : "W_HABITABLE_NO_WINDOW";
+      expect(lint(src).map((d) => d.code)).toEqual([code]);
+      expect(ERROR_CATALOG.W_ROOM_NOT_EQUATOR_FACING!.cause).toContain(code);
+      const fixed = src.slice(0, src.lastIndexOf("}")) + "window on a.bottom at center width 1200 }";
+      expect(compile(fixed).errors).toEqual([]);
+      expect(lint(fixed)).toEqual([]);
+    }
+  });
+
+  it("requires a garage door head only for standard and high lift", () => {
+    const door = "wall id=w exterior thickness 200 { (0,0) (4000,0) } door garage on w at center width 2400 lift ";
+    expect(errorCodes(door + "vertical")).toEqual([]);
+    expect(describe(wrap(door + "vertical")).doors[0]?.lift?.overhead_depth_mm).toBe(0);
+    for (const kind of ["standard", "high 300"]) {
+      expect(errorCodes(door + kind)).toEqual(["E_DOOR_LIFT"]);
+      expect(compile(wrap(door + kind)).diagnostics[0]?.hints?.[0]).toContain("`lift vertical`");
+      expect(errorCodes(door + kind + " head 2400")).toEqual([]);
+    }
+    expect(ERROR_CATALOG.E_DOOR_LIFT!.message).toContain("`lift vertical`");
+    expect(ERROR_CATALOG.E_DOOR_LIFT!.message).toContain("and `lift high` a length below it");
+    expect(errorCodes(door + "high 2400 head 2400")).toEqual(["E_DOOR_LIFT"]);
+  });
+
   it("the suggested package spec resolves the named file and binds its component", () => {
     const entry = ERROR_CATALOG.E_IMPORT_BAD_SPEC!;
     expect(errorCodes(entry.example)).toEqual([entry.code]);
@@ -254,13 +278,14 @@ suite("error catalog — examples in context", () => {
     const intent: Intent = bath
       ? { adjacency: { requiredEdges: { hall: ["bathroom"] }, source: "hall door to bathroom" } }
       : { reachable: true };
-    const body = `room id=hall at (0,0) size 3000x4000 label "Hall" uses hall
-      room id=${room} at (3000,0) size 3000x4000 ${bath ? 'label "Bathroom" uses bath' : 'label "Store" uses storage'}
+    const body = `room id=${bath ? "a" : "hall"} at (0,0) size 3000x4000 label "Hall" uses hall
+      room id=${bath ? "b" : room} at (3000,0) size 3000x4000 ${bath ? 'label "Bathroom" uses bath' : 'label "Store" uses storage'}
       wall id=front exterior thickness 200 { (0,0) (3000,0) }
       door on front at 50% width 900
       wall id=wall_hall_${room} partition thickness 100 { (3000,0) (3000,4000) }`;
     expect(compile(wrap(body)).diagnostics).toEqual([]);
     expect(validateIntent(wrap(body), intent).violations.map((v) => v.code)).toEqual([code]);
+    if (bath) expect(ERROR_CATALOG[code]!.example).toBe("door between a and b at center width 800");
     const repaired = wrap(`${body}\n${ERROR_CATALOG[code]!.example}`);
     expect(compile(repaired).diagnostics).toEqual([]);
     expect(validateIntent(repaired, intent).violations).toEqual([]);

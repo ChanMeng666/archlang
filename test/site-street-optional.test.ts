@@ -59,7 +59,7 @@ const diagnosticsOf = (src: string) => compile(src, { noCache: true }).diagnosti
 const codesOf = (src: string): string[] => diagnosticsOf(src).map((d) => d.code ?? "");
 const lintCodes = (src: string): string[] => lint(src).map((d) => d.code ?? "");
 const equatorWarnings = (src: string) => lint(src).filter((d) => d.code === "W_ROOM_NOT_EQUATOR_FACING");
-/** A diagnostic list without its byte spans, which move with the settings line. */
+/** A diagnostic list without its UTF-16 spans, which move with the settings line. */
 const words = (ds: { code?: string; message: string; hints?: string[] }[]): string =>
   JSON.stringify(ds.map((d) => ({ code: d.code, message: d.message, hints: d.hints })));
 

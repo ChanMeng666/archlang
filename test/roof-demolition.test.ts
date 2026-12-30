@@ -23,7 +23,7 @@ const attic = (roofs: string) => `plan "Remodel" {
 }
 `;
 
-// Leave byte positions alone so findings, related spans and edits can be compared in full.
+// Leave UTF-16 positions alone so findings, related spans and edits can be compared in full.
 const withoutOld = (src: string) => src.replace(/roof [^\n]*status demolish/g, (s) => " ".repeat(s.length));
 
 function read(source: string, frame?: readonly [0 | 90, boolean]) {

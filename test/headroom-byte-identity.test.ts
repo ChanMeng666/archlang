@@ -68,7 +68,7 @@ const BASELINE: [string, string][] = [
   ["39a09c0d56f1bbc0a9b90f661a04f90352bc339ccbe5b278e1455e50c48dfa75", "examples/garden-loft.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 059c664d). RM9.438: example source edited (was 14b30258)
 
   // RM9.630: parallel jambs on curved doorways (was 5a455658).
-  ["41d5546cec434c4706b75742338b60b235dc68ad2467068a34b6bb0702b5c946", "examples/hexagon-pavilion.arch"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 9d45efcd). RM9.510: a free wall end stops on its last point (was 07ab7d29). RM9.367: remove duplicate φ6000 (was 9c421fb0)
+  ["cd0be840f9767425e07556164e766239728645aff60b4e30ddc7a8e040eff985", "examples/hexagon-pavilion.arch"], // RM9.789: `clearances` measures a curved door at the door, or says it cannot (was 41d5546c). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 9d45efcd). RM9.510: a free wall end stops on its last point (was 07ab7d29). RM9.367: remove duplicate φ6000 (was 9c421fb0)
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 87c812dd). RM9.299: dishwasher, dryer, fridge redrawn (was 11d02fc0)
   ["5853b8e13ddfca857cbba9b55d0e09b34d8171e7cfba180d2ff6102f7462243a", "examples/hillside-villa.arch"],
@@ -84,7 +84,7 @@ const BASELINE: [string, string][] = [
 
   // RM9.299: fridge redrawn (was 90d1377d)
   // RM9.630: parallel jambs on curved doorways (was 98bf2104).
-  ["98bb83e7370e52034a04bf43e81f01620cdbc8b0a55bf51772fe1165a6d7503c", "examples/library.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 515142ca). RM9.367: remove duplicate R8000 and φ16000 (was 220417b4)
+  ["f6bdb0ac9f170bdec7b5b3052d3b2d141b18b9b0e8ab2e51e59dc322111552c6", "examples/library.arch"], // RM9.789: `clearances` measures a curved door at the door, or says it cannot (was 98bb83e7). RM9.621: the wall-thickness figures leave the floor for one line of words (was 515142ca). RM9.367: remove duplicate R8000 and φ16000 (was 220417b4)
 
   ["7ca85f3c29577507f88f2fc2bc01491d3f0af878155ee392d5d0042896cde557", "examples/materials.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 1edaa9d2). RM9.424: the corner of two walls is mitred (was c2398a6f); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 90ec665d)
 

@@ -4,12 +4,13 @@
  * `read_me` tool, the MCP App viewer that `compile` links to, `/svg/` image URLs and `/dxf/` file
  * downloads, which its `link` names.
  *
- * Built fresh for every request: the Worker is stateless (no sessions, no sign-in), so nothing
- * outlives the request that created it.
+ * Built fresh for every request: the Worker is stateless (no sessions, no sign-in), so handlers
+ * and request state stay local to the request. Only the registry’s schemas are shared.
  */
 // The constants only: `./server` imports nothing at run time, where the package root would bundle
 // the View's SDK client into the Worker.
 import { RESOURCE_MIME_TYPE, RESOURCE_URI_META_KEY } from "@modelcontextprotocol/ext-apps/server";
+import { SHARE_INFLATE_CAP_BYTES } from "@chanmeng666/archlang/share";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   INSTRUCTIONS,
@@ -53,8 +54,8 @@ export const VIEWER_URI = "ui://archlang/viewer";
 /**
  * Why this server has no `format:"png"`: there is no renderer in a Worker. `compile`'s schema here
  * offers no png and no `width` (`registerTools`' `pngUnavailable`), so a host never sees png as an
- * option and the SDK refuses a png call before the handler runs. This sentence is the line the
- * capabilities resource gives the hosted server.
+ * option. The registry refuses a png call before the handler runs. The capabilities resource
+ * gives the hosted server this explanation.
  */
 export const PNG_HOSTED =
   'format "png" is unavailable on the hosted server, which has no image renderer: use format "svg", or GET /svg/<payload> on the hosted server for an image URL.';
@@ -112,7 +113,7 @@ export function createHostedServer(origin: string, assets: HostedAssets): McpSer
   const server = new McpServer({ name: "archlang", version: assets.version }, { instructions: INSTRUCTIONS });
 
   registerTools(server, {
-    loadLinks: () => import("@chanmeng666/archlang/link"),
+    loadLinks: async () => ({ ...(await import("@chanmeng666/archlang/link")), SHARE_INFLATE_CAP_BYTES }),
     pngUnavailable: true,
     dxfOrigin: origin,
     argumentCapBytes: SOURCE_CAP_BYTES,

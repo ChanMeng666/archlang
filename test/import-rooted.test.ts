@@ -230,6 +230,13 @@ describe("the CLI: default root is the working directory; --import-root is a dec
     expect(r.status, r.out).toBe(0);
   });
 
+  it("--import-root keeps the entry directory as a second root", async () => {
+    const r = await cli(ROOT, "describe", "plans/beside.arch", "--json", "--import-root", "lib");
+    expect(r.status, r.out).toBe(0);
+    const help = await cli(ROOT, "describe", "--help");
+    expect(help.out).toContain("entry directory");
+  });
+
   it("--import-root naming no directory is a usage error (exit 3)", async () => {
     const r = await cli(ROOT, "compile", "plans/sibling.arch", "--import-root", join(TMP, "nope"));
     expect(r.status).toBe(3);

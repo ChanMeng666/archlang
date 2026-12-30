@@ -13,7 +13,7 @@
  */
 
 import type { Point } from "../ast.js";
-import { type Arc, arcAngleOffset, arcLength, jambHalf } from "./arc.js";
+import { type Arc, arcAngleOffset, arcLength, type JambForm, jambHalf } from "./arc.js";
 import { lineCircleParams, lineLineParams } from "./intersect.js";
 import { polygonEdges, rectRing, VERTEX_EPS } from "./polygon.js";
 import { arcBandIntrusion } from "./arc-band.js";
@@ -24,6 +24,26 @@ import { type BBox, overlap1d } from "./rect.js";
 import { maxOf, minOf } from "../many.js";
 
 type Pay = (steps: number) => void;
+type Cut = { at: Point; width: number; jambs?: JambForm };
+
+/**
+ * An opening can straddle the end of the sweep, including the seam of a circle.
+ * Measure on the supporting circle, then keep whichever copies meet this arc.
+ * Leave the stations unclipped: their midpoint locates the parallel jambs.
+ */
+function cutsOnArc(arc: Arc, thickness: number) {
+  const circle = { ...arc, sweep: Math.sign(arc.sweep) * 2 * Math.PI };
+  const turn = arcLength(circle);
+  const length = arcLength(arc);
+  return ({ at, width, jambs }: Cut, keep: (lo: number, hi: number) => void): void => {
+    const cut = arcOpeningVoid(circle, at, width, thickness, jambs, true);
+    if (!cut) return;
+    const [lo, hi] = cut;
+    if (lo < length && hi > 0) keep(lo, hi);
+    if (lo < 0 && lo + turn < length) keep(lo + turn, hi + turn);
+    if (hi > turn) keep(lo - turn, hi - turn);
+  };
+}
 
 /* ---------------------------------------------------------------------------
  * The wall's own frame — what makes the intrusion measurement angle-exact.
@@ -114,14 +134,9 @@ function rectSpan(r: BBox, u: Vec): [number, number] {
  * angled wall they are what stops a piece that crosses the wall's LINE somewhere and its
  * RUN somewhere else from reading as a collision.
  */
-export function wallIntrusionDepth(
-  fr: BBox,
-  s: WallSegment,
-  openings: Array<{ at: { x: number; y: number }; width: number; jambs?: import("./arc.js").JambForm }>,
-  pay?: Pay,
-): number {
+export function wallIntrusionDepth(fr: BBox, s: WallSegment, openings: Cut[], pay?: Pay): number {
   pay?.(1);
-  if (s.arc) return arcIntrusionDepth(fr, s.arc, s.thickness, openings, pay);
+  if (s.arc) return depthInArc(fr, s.arc, s.thickness, openings, pay);
   const f = segmentFrame(s);
   if (!f) return 0;
   const half = s.thickness / 2;
@@ -144,39 +159,34 @@ export function wallIntrusionDepth(
   return solidRemains(lo, hi, voids, pay) ? band : 0;
 }
 
+type Limit = number | { base: Point; dir: Vec; u: number; half: number };
+type Span = { end: number; limit: Limit };
+
 /**
- * {@link wallIntrusionDepth} for a curved segment: the radial overlap with the annular
- * band, kept only where the arc length the piece covers still has solid left after the
- * openings hosted on that curve are subtracted.
- *
- * Radial jambs have a constant angular span. Parallel jambs are a strip of
- * constant width, so subtract it only over the actual rectangle/band overlap.
+ * Depth of the cut along each ray through the wall. Both fixture screening and
+ * intrusion read the resulting solid, from radius(station, limit) to outer.
+ * Furniture needs only the runs subtended by its footprint.
  */
-function arcIntrusionDepth(
-  fr: BBox,
+export function arcIntrusionDepth(
   arc: Arc,
   thickness: number,
-  openings: Array<{ at: { x: number; y: number }; width: number; jambs?: import("./arc.js").JambForm }>,
+  openings: readonly Cut[],
   pay?: Pay,
-): number {
-  const hit = arcBandIntrusion(fr, arc, thickness);
-  if (!hit) return 0;
+  runs?: readonly [number, number][],
+) {
   pay?.(openings.length);
   const voids: Array<[number, number]> = [];
   const parallel: Array<{ at: Point; width: number; lo: number; hi: number }> = [];
+  const visit = cutsOnArc(arc, thickness);
   for (const o of openings) {
-    const v = arcOpeningVoid(arc, o.at, o.width, thickness, o.jambs, true);
-    if (!v) continue;
-    if (o.jambs !== "parallel") voids.push(v);
-    else if (hit.runs.some(([lo, hi]) => v[0] < hi && v[1] > lo))
-      parallel.push({ at: o.at, width: o.width, lo: v[0], hi: v[1] });
+    visit(o, (lo, hi) => {
+      if (runs && !runs.some(([a, b]) => lo < b && hi > a)) return;
+      pay?.(1);
+      if (o.jambs !== "parallel") voids.push([lo, hi]);
+      else parallel.push({ at: o.at, width: o.width, lo, hi });
+    });
   }
-  if (parallel.length === 0) {
-    for (const [lo, hi] of hit.runs) {
-      if (hi - lo > 1 && solidRemains(lo, hi, voids, pay)) return hit.depth;
-    }
-    return 0;
-  }
+  const cuts = parallel.length + voids.length;
 
   // A parallel opening removes a prefix of each ray in the band. The
   // first solid radius follows the inner circle, a jamb line or the outer
@@ -187,8 +197,6 @@ function arcIntrusionDepth(
   const sign = Math.sign(arc.sweep);
   const station = (p: Point) => arcAngleOffset(arc, p) * r;
   const length = arcLength(arc);
-  type Limit = number | { base: Point; dir: Vec; u: number; half: number };
-  type Span = { end: number; limit: Limit };
   const radius = (s: number, limit: Limit) =>
     typeof limit === "number" ? limit : limit.half / Math.sin(Math.abs(s - limit.u) / r);
 
@@ -259,10 +267,31 @@ function arcIntrusionDepth(
     return spans;
   }
 
+  if (!cuts) pay?.(1);
+  const spans: Span[] = cuts ? profile(0, cuts) : [{ end: length, limit: inner }];
+  return { spans, cuts, inner, outer, length, station, radius };
+}
+
+/** The deepest continuous remainder in the rectangle, after all jambs are cut. */
+function depthInArc(fr: BBox, arc: Arc, thickness: number, openings: Cut[], pay?: Pay): number {
+  const hit = arcBandIntrusion(fr, arc, thickness);
+  if (!hit) return 0;
+  const { spans, cuts, inner, outer, length, station, radius } = arcIntrusionDepth(
+    arc,
+    thickness,
+    openings,
+    pay,
+    hit.runs,
+  );
+  if (!cuts && hit.runs.length === 1) {
+    const [lo, hi] = hit.runs[0]!;
+    return hi - lo > 1 ? hit.depth : 0;
+  }
+  const { center, r } = arc;
+  const sign = Math.sign(arc.sweep);
   // Split at every change of boundary and at the perpendiculars to the
   // box edges. Between stops both radii are monotone. The midpoint tells
   // whether there is solid and the two endpoints give its exact extrema.
-  const spans = profile(0, parallel.length + voids.length);
   pay?.(4 + 1 + 4 + 4 + 16 + spans.length);
   const edges = polygonEdges(rectRing(fr));
   const stops = [0];
@@ -310,14 +339,12 @@ function arcIntrusionDepth(
   };
 
   // Keep the 1 mm gate on continuous runs, never on individual cells.
-  let nearest = outer;
-  let farthest = inner;
+  // Each solid run owns its extrema. A near edge on one side of a doorway
+  // and a far edge on the other do not make a single deeper intrusion.
+  let deepest = 0;
   let from = 0;
   const finish = (end: number) => {
-    if (end - from > 1) {
-      nearest = Math.min(nearest, low);
-      farthest = Math.max(farthest, high);
-    }
+    if (end - from > 1) deepest = Math.max(deepest, high - low);
     low = outer;
     high = inner;
   };
@@ -338,7 +365,7 @@ function arcIntrusionDepth(
     }
   }
   finish(length);
-  return Math.max(0, farthest - nearest);
+  return deepest;
 }
 
 /**

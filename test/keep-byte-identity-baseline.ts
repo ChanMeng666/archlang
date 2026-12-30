@@ -10,7 +10,9 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.737 C2 on 558e8739a with main 74fc16e34. Omit the two centreline spans per round wall in the four radius-over-label and radius-over-piece plans. Their steps stay the same. The bed-head-at-window pair (RM9.347) joins the table without keeps.
+ * Taken: RM9.781, original 359 inputs. Only test/defect-corpus/stair-safety/shaft-footprint-mismatch.arch moves (was 88004847).
+ * The W_SHAFT_FOOTPRINT_MISMATCH remedy in validate --json was wrong and is corrected. SVG, describe(), lint() and the step count stay.
+ * Before that: RM9.737 C2 on 558e8739a with main 74fc16e34. Omit the two centreline spans per round wall in the four radius-over-label and radius-over-piece plans. Their steps stay the same. The bed-head-at-window pair (RM9.347) joins the table without keeps.
  * Before that: RM9.755 on 316eb88d2 with main 74fc16e34, merged tree 31aa2ff284ff1a760b592bb78a484a2932d2d20e. Original 357 inputs. The walk starts on the first free floor.
  * 2026-10-26-rerun-armA/6-clinic.arch. The waiting room walk starts beside the sofa.
  * Previous digest f283676bfb16dfba72a553d58ea3dd99cad5a4eff2d5a65a28a60f157e47afd0.
@@ -1714,7 +1716,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/stair-safety/shaft-footprint-mismatch.arch",
-    "88004847e72e49c0904625300e4252e503a41a924b1ad1e9fcc946bf05625573",
+    "b3b180e2e321412f8172fe99a468cdae1aebdb94d780e20c69a831642a457188",
     199,
   ],
   [

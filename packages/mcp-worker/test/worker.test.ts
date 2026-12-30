@@ -4,6 +4,9 @@
  * built bundle and `wrangler dev` are exercised by `scripts/smoke.mjs --site mcp`; this suite pins
  * the contract without a build.
  */
+import { createInterface } from "node:readline";
+import { PassThrough } from "node:stream";
+import { createServer, stdioTransport } from "../../mcp/src/server.js";
 import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -259,15 +262,13 @@ describe("hosted MCP over Streamable HTTP", () => {
     }
   });
 
-  it("a `width` sent to the hosted compile is stripped by the schema and ignored, where stdio refuses it", async () => {
-    // The hosted schema has no `width`; the SDK's object schema strips an unknown key, so the
-    // handler never sees it and the call answers as if it were absent. The stdio server, whose
-    // schema has `width`, refuses it on any format but png.
+  it("hosted compile reports an ignored width, where stdio refuses it", async () => {
+    // The hosted schema has no `width`. Only stdio can use it, on PNG.
     const hosted = toolText(
       await rpc("tools/call", { name: "compile", arguments: { source: TINY, format: "txt", width: 800 } }),
     );
     const plain = toolText(await rpc("tools/call", { name: "compile", arguments: { source: TINY, format: "txt" } }));
-    expect(hosted).toEqual(plain);
+    expect(hosted).toEqual({ ...plain, ignored_arguments: ["width"] });
     expect(hosted.ok).toBe(true);
     const stdio = await (await connect()).callTool({
       name: "compile",
@@ -1753,4 +1754,69 @@ describe("the hosted wording of the shell fixes: no npx where there is no shell"
       expect(JSON.stringify(out.entry), code).not.toMatch(NPX);
     }
   }, 60_000);
+});
+
+it("checks the advertised keys through stdio and the local Worker before a constraint can disappear", async () => {
+  const stdin = new PassThrough();
+  const stdout = new PassThrough();
+  const server = createServer();
+  await server.connect(stdioTransport(stdin, stdout));
+  const lines = createInterface({ input: stdout })[Symbol.asyncIterator]();
+  const stdio = async (method: string, params: object) => {
+    stdin.write(JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }) + "\n");
+    const reply = JSON.parse((await lines.next()).value);
+    expect(reply.error).toBeUndefined();
+    return reply.result;
+  };
+  const source = `plan "P" {
+    units mm
+    north up
+    room id=b at (4000,0) size 4000x3000 label "Bedroom"
+    room id=s at (0,0) size 4000x3000 label "Study"
+    walls from rooms exterior 200 partition 100
+    door between b and s at center width 900 swing into b
+    door on s.bottom at center width 900 swing into s
+    window on b.top at center width 1200
+  }`;
+  try {
+    for (const send of [stdio, rpc]) {
+      const { tools } = await send("tools/list", {});
+      const keys = (name: string) =>
+        Object.keys(tools.find((t: { name: string }) => t.name === name).inputSchema.properties);
+      expect(keys("validate")).toContain("intent");
+      expect(keys("validate")).not.toContain("intents");
+      expect(keys("describe")).not.toContain("facts");
+      const call = async (args: object, name = "validate", meta = {}) =>
+        toolText(await send("tools/call", { name, arguments: { source, ...args }, ...meta }));
+      const plain = await call({});
+      expect(plain).toMatchObject({ ok: true });
+      expect(plain).not.toHaveProperty("intent");
+      expect(plain).not.toHaveProperty("ignored_arguments");
+      expect(await call({}, "validate", { _meta: { progressToken: 3 } })).toEqual(plain);
+      expect(await call({ intents: { rooms: 99 } })).toMatchObject({
+        ok: false,
+        error_kind: "arguments",
+        error: expect.stringContaining("`intent`"),
+      });
+      for (const rooms of [99, 2]) {
+        const ok = rooms === 2;
+        expect(await call({ intent: { rooms } })).toMatchObject({ ok, intent: { total: 1, ok } });
+      }
+      expect(await call({ intent: { roomz: 2 } })).toMatchObject({
+        error_kind: "arguments",
+        intentErrors: [expect.stringContaining("roomz")],
+      });
+      const facts = await call({ facts: "walls" }, "describe");
+      expect(facts).toMatchObject({ ok: true, ignored_arguments: ["facts"] });
+      expect(facts).not.toHaveProperty("walls");
+      expect(await call({ unexpected_key: "never echo this" })).toEqual({
+        ...plain,
+        ignored_arguments: ["unexpected_key"],
+      });
+    }
+  } finally {
+    await server.close();
+    stdin.end();
+    stdout.end();
+  }
 });

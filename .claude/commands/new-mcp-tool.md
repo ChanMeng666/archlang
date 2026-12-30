@@ -10,15 +10,17 @@ wraps, if any, lands first (`.claude/commands/release-check.md`).
 
 ## Steps, in dependency order
 
-1. **The tool**: a `server.registerTool(name, { title, annotations: TOOL_ANNOTATIONS, description,
-   inputSchema }, handler)` in `registerTools` (`packages/mcp/src/tools.ts`), next to its siblings. Wrap
-   a handler that takes a plan in `hashingSource` (it reports `source_hash`), compile with
-   `compile(source, { noCache: true })`, return `json({ ok, … })`, and make bad arguments an error
-   result, never a throw: `failed(kind, { … })` (`ErrorKind`: `arguments`, `source`, `environment`,
-   `internal`), and wrap the handler in `guarded` so an exception is an `internal` failure. Arguments
-   are zod, described, and optional unless the tool cannot run without them. The stdio shim and the
-   Worker both call `registerTools`: register once. Red without a description: `packages/mcp/test/instructions.test.ts` (no ADR numbers, no
-   repo file names, no bare `arch <cmd>` in a description).
+1. **The tool**. Call `register(name, { title, annotations: { ...TOOL_ANNOTATIONS, title },
+   description, inputSchema }, handler)` in `registerTools` (`packages/mcp/src/tools.ts`).
+   Pass a raw Zod shape with descriptions. Mark an argument optional unless the call needs it.
+   The shared registration checks top-level names before stripping unused fields. Keep the shape
+   independent of request data. If a host needs a different shape, give it a separate schema
+   cache key and test both variants in `packages/mcp/test/registration.test.ts`.
+   Wrap plan handlers in `hashingGuarded` for `source_hash` and the input checks, and other
+   handlers in `guarded`. Compile with `compile(source, { noCache: true })`. Return `json({ ok, … })`
+   or `failed(kind, { … })` with `arguments`, `source`, `environment` or `internal`. Register once
+   for stdio and the Worker. Check descriptions with `packages/mcp/test/instructions.test.ts`
+   (no ADR numbers, repo file names or bare `arch <cmd>`).
 2. **The handshake**: when the tool belongs in the author loop, add it to `INSTRUCTIONS`
    (`packages/mcp/src/tools.ts`) at the position `skills/archlang/SKILL.md`'s loop gives it. Red when the
    order disagrees: `instructions.test.ts`.

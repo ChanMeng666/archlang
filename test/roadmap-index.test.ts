@@ -99,6 +99,15 @@ describe("cards.md headings", () => {
     ).toMatchObject({ id: "ZZ9.1", status: "todo", depends: "依赖 RM9.8" });
   });
 
+  it("links dependency fragments back to cards.md and preserves qualified links", () => {
+    const deps = "依赖 [A](#a), [B](#b), [C](cards.md#c), [D](rulings.md#d)";
+    const parsed = parseCards(card(`### ZZ9.1 · A thing — \`todo\` · ${deps}`));
+    expect(renderCardsIndex(parsed)).toContain(
+      "依赖 [A](cards.md#a), [B](cards.md#b), [C](cards.md#c), [D](rulings.md#d)",
+    );
+    expect(parsed.cards[0]?.depends).toBe(deps);
+  });
+
   it("links retained anchors, accepts older unanchored records and guards closed ids against reuse", () => {
     const record = "- ZZ1 · Old → done (lab)";
     const src = `<a id="zz1"></a>\n\n${record}\n- ZZ2 · Earlier → done (lab)`;

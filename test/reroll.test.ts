@@ -473,7 +473,7 @@ describe("reroll — the proof obligation rejects a WRONG replacement (MAJOR 4, 
       "wall exterior thickness 200 material bogus_unknown_material_xyz",
     );
     expect(compile(sourceWithBadMaterial, OPTS).svg).toBe(compile(SRC, OPTS).svg);
-    // The material insertion sits BEFORE the run, so the run's own byte span
+    // The material insertion sits BEFORE the run, so the run's own UTF-16 span
     // shifted in this source — recompute it (never reuse SPAN across a source
     // edit that lands earlier in the file than the run). BASELINE (computed
     // from SRC, the TRUE original with no bad material) still applies: the
@@ -503,7 +503,7 @@ describe("reroll — the proof obligation rejects a WRONG replacement (MAJOR 4, 
     const sourceWithChangedSill = srcWithWindow.replace("sill 900", "sill 1200");
     expect(compile(sourceWithChangedSill, OPTS).svg).toBe(compile(srcWithWindow, OPTS).svg);
     expect(diagPairs(lint(sourceWithChangedSill, OPTS))).toEqual(diagPairs(lint(srcWithWindow, OPTS)));
-    // The sill edit sits BEFORE the run, so the run's own byte span shifted in
+    // The sill edit sits BEFORE the run, so the run's own UTF-16 span shifted in
     // this source ("sill 900" -> "sill 1200" is one byte longer) — recompute
     // it here rather than reusing an offset from `srcWithWindow`.
     const s2 = sourceWithChangedSill.indexOf("column at (0, 2000)");

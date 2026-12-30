@@ -301,8 +301,8 @@ export const ALLOW_NO_KIND: ReadonlySet<string> = new Set([
   ...ALLOW_WORDS,
 ]);
 
-/** Words that will mean more than a kind after `allow` (RM9.826): refused until they do. */
-export const ALLOW_KEPT: ReadonlySet<string> = new Set(["any", "door"]);
+/** A zone may admit a furniture kind. Door swings, walls and columns always count. */
+export const ALLOW_KEPT: ReadonlySet<string> = new Set(["any", "door", "wall", "column"]);
 
 /** The hint for a call of an unknown component named like one of {@link EXPRESSION_CLAUSE_EXAMPLES} or {@link ROOF_CLAUSE_EXAMPLES}. */
 export function clauseWordCallHint(name: string): string | undefined {

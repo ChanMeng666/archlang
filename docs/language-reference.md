@@ -514,10 +514,12 @@ The settings that scale a drawn length are held too, so the drawing they produce
 inside the range. A wall's hatch `scale` and a theme `lineWeight` are held by what they draw
 on THIS drawing: the pattern tile (the hatch module, a fraction of the drawing's size, × the
 scale) and the heaviest pen (likewise × the weight) must stay inside the range, so a coarse
-`scale 10` on a house is fine and only a tile or pen past 33.5 km is refused. A `north`
-bearing or hatch `angle` must lie within ±33,554,432 degrees, and on a `paper` plan the
-`scale` denominator at most the one that keeps the sheet inside the range (1:28220 on A0,
-1:112977 on A4). Each is `E_OUT_OF_RANGE` at the value. A `lineWeight` passed through
+`scale 10` on a house is fine and only a tile or pen past 33.5 km is refused. A numeric `north`
+bearing runs from 0 to 33,554,432 degrees inclusive. A minus sign (`north -30`) gives `E_PARSE`
+before the range check. A hatch `angle` can range from −33,554,432 to 33,554,432 degrees.
+On a `paper` plan the
+`scale` denominator must be at most the one that keeps the sheet inside the range (1:28220 on A0,
+1:112977 on A4). Exceeding a bound gives `E_OUT_OF_RANGE` at the value. A `lineWeight` passed through
 `compile()`'s options (`theme`, or a registered theme the plan selects) is held to the same
 rule and reported at the `plan "…"` header, since it has no source span. A plan-level setting
 out of range is reported once for the plan, not once per storey page. The bounds are
@@ -1634,7 +1636,8 @@ trip keeps the geometry and drops the relation, as it does for an opening placed
 
 ```
 door|opening [id=<name>] … between <A> and <B> at <pos> width <mm> …
-door|window|opening [id=<name>] … on <room>.<edge> [at <pos>] width <mm> …
+door|opening [id=<name>] … on <room>.<edge> at <pos> width <mm> …
+window [id=<name>] … on <room>.<edge> [at <pos>] width <mm> …
 window [id=<name>] … on <room>.<edge> at corner <room>.<edge> width <mm> …
 <pos>  :=  center  |  <mm> from start|end  |  <mm> from <room>.<edge>  |  axis <label>
         |  <mm> from [face] (start|end|<room>.<edge>) to jamb
@@ -2860,14 +2863,18 @@ opening on w_part at 50% width 900                            # centred on the p
 ### Furniture
 
 ```
-furniture <kind> [id=<id>] at (x,y) size <w>x<h> [label "<text>"] [rotate 0|90|180|270] [in <room>]
+furniture <kind> [id=<id>] at (x,y) [size <w>x<h>] [label "<text>"] [rotate <degrees>] [in <room>]
 furniture <kind> [id=<id>] against wall <ref> [segment <n>|<selector>] [offset <mm>] [side left|right] [size <along>x<depth>] [label "<text>"] [in <room>]
 furniture <kind> [id=<id>] in <room> centered [size <w>x<h>] [label …] [rotate …]
 furniture <kind> [id=<id>] in <room> anchor <a> [flush] [inset <mm>] [size <w>x<h>] [label …] [rotate …]
 furniture <kind> [id=<id>] against <room>.<edge> [offset <mm>] [size <along>x<depth>] [label …]
-… [rotate 0|90|180|270 | facing <id>] [mirror] [clear front <mm> [<allow>]…] [clear sides <mm> [<allow>]…] [in <room>]
+… [rotate <degrees> | facing <id>] [mirror] [clear front <mm> [<allow>]…] [clear sides <mm> [<allow>]…] [in <room>]
 <allow> = allow <kind> [within <mm>]
 ```
+
+**`rotate` takes any multiple of 90 degrees.** Angles wrap at 360. For example, `rotate -90`
+gives the same turn as `rotate 270`, and `rotate 450` gives the same turn as `rotate 90`.
+Other angles raise [`E_FURN_ROTATE`](error-codes.md#e_furn_rotate).
 
 **`side left|right` after `against wall` is not your left or right.** On a wall drawn left to right
 on the page, `side left` puts the piece below the wall and `side right` above it. Facing along the
@@ -2875,7 +2882,10 @@ wall from its first point to its next, `side left` is on your right as the plan 
 door's `swing in` opens to and `retaining right` marks. On a closed wall whose points run clockwise on
 the page, `side left` is inside. With `in <room>` instead of `side`, the room picks the face.
 
-A piece of furniture or a built-in fixture. Every **catalogued** kind draws a real
+Omit `size` only for a kind with a catalogued footprint, even at an absolute point.
+For example, `furniture wc at (0,0)` uses 400 × 700 mm. A sofa needs a size.
+
+Every **catalogued** kind draws a real
 plan symbol — a WC with a cistern, a bed with a headboard, a wardrobe with its hanging
 rail and hangers — and ignores any `label`. Any other kind falls back to a schematic
 **labelled rectangle**, which is the escape hatch for something ArchLang has no
@@ -2980,7 +2990,8 @@ checks the rest in closed form; it never searches for a layout.
   the allowed piece beside it must end inside that distance. Walls, columns and door swings always count, and
   a `clear front` with an `allow` does not silence `W_FURN_CLEARANCE` at any depth. Both words are read only on the line of the
   word before them, and not before `=` or `(`, so write `within 600`, not `within (600)`. A clause word is no kind (`at` and
-  `mirror` included), and `allow any` and `allow door` are refused ([`E_FURN_CLEAR`](error-codes.md)).
+  `mirror` included). The resolver refuses `allow any`, `allow door`, `allow wall` and `allow column`
+  ([`E_FURN_CLEAR`](error-codes.md)).
 
 Each clause shows in `describe()` only when written (`relation`, `facing`, `clear`). Undeclared,
 lint still reports a chair at a table or desk in the same room drawn with its back to it
@@ -3479,8 +3490,10 @@ it is [`W_STAIR_DIR_MISMATCH`](error-codes.md#w_stair_dir_mismatch).
 A turning stair joins storeys the same way, by its id, and each stop draws the same block: the same
 flights and landings in the same order, at the same `width`. Change one piece on one storey and
 [`W_SHAFT_FOOTPRINT_MISMATCH`](error-codes.md#w_shaft_footprint_mismatch) names it. It also names a straight
-flight that a `place` mirrors on one storey only, so its two stops disagree on which end is up. A straight
-flight over or under a block is always that warning; if it really is two stairs, give them two ids.
+flight that a `place` mirrors on one storey only, so its two stops disagree on which end is up.
+On a one-way escalator, the two stops of the last leg must also agree on the high end. These are the
+top two stops for `dir up` and the bottom two for `dir down`. An intermediate flight can turn back.
+A straight flight over or under a block always raises this warning. If it is two stairs, give them two ids.
 Where a block climbs on from a storey you arrive at the head of its last flight and board the foot
 of its first, and those two ends can stand in two rooms.
 
@@ -5491,8 +5504,8 @@ plan "Heights" {
 | maximum | `100000` | A cap so a typo is refused rather than accepted. Anything taller is `E_HEIGHT_RANGE`. |
 
 Read them from the compiler rather than copying them: `archlang manifest --json` publishes them
-under `datum`. **A plan that authors no height reports none** (see the gate below), so the
-manifest is the only place to learn what the compiler would have used.
+under `datum`. A reported height can be a default. For example, `site { ground -100 }` alone
+makes `describe` report a storey height of 3000 mm.
 
 ### The three places `height` may be written
 
@@ -5500,8 +5513,10 @@ The chain is **wall → level → plan → 3000**, innermost wins.
 
 - `height <expr>` as a **plan setting**, beside `units`/`grid`/`paper`/`scale`.
 - `level <n> ["Name"] height <expr> { … }` — in the level's **header**, after the optional
-  name. It cannot go in the body: a plan-level setting sitting there is `E_LEVEL_MIX`.
-- `wall … thickness <mm> [material …] height <expr> { … }` — last before the wall's body.
+  name. A standalone `height` inside the braces raises `E_PARSE`. Move it to the `level` line,
+  as in `level 1 height 2700 { … }`.
+- `wall … thickness <mm> [material …] height <expr> { … }` — before the wall body. Other clauses
+  can follow it, as in `height 2700 status new`.
 
 All three take a full **expression**, exactly as `thickness` does, so `let h = 3200` once and
 `height h` everywhere. None of them is grid-snapped: `grid` snaps plan coordinates so rooms
@@ -5509,10 +5524,11 @@ line up with each other, and a height shares no axis with them.
 
 ### `sill` and `head` on an opening
 
-Both trail every clause the statement already had, and `sill` precedes `head`:
+After placement, these clauses can appear among the other opening clauses. On a window,
+`head 2000 sill 800` and `sill 800 head 2000` mean the same thing.
 
 - `window … [sill <expr>] [head <expr>]`
-- `door … [head <expr>]` — after `open`, if there is one.
+- `door … [head <expr>]`
 - `opening … [head <expr>]`
 
 Only a window takes a `sill`. A cased opening starts at the floor, and so does a door, unless it
@@ -5706,15 +5722,14 @@ with y pointing up the page. It is not reported when the plan already has a pars
 error, as that error may have dropped or moved the walls it would judge; an error only `compile()` adds, such as a pen from its options, leaves it. Reading the
 ground is charged to the step budget like the checks.
 
-### The gate: heights are reported only when you write one
+### When heights appear
 
-`describe --json` and Plan JSON emit height keys **only when the source authored at least one
-`height`, `sill` or `head` clause** — anywhere in the plan: a wall, a storey, an opening, an
-imported module. This is the `doors[].kind` rule (present only when it is not the default)
-applied to a whole block, and it is what makes the byte-identity law total: every plan written
-before this layer describes exactly as it did.
+`describe --json` can report a `heights` block even when every wall uses the default height.
+A `slab`, `clear`, `datum level` or a site's `ground`, `datum` or `terrain` is enough.
+These alone leave out the opening heights and the vertical height fields in Plan JSON.
 
-When the gate is open, `describe --json` gains:
+Write a plan, storey or wall `height`, or an opening's `sill` or `head`, anywhere in the plan
+(including an imported module) and `describe --json` reports both on every storey:
 
 - a top-level `heights` block — `storey_height`, `elevation`, and `walls[]` with each wall's
   resolved height (walls have no summary array of their own, so the datum lives here);
@@ -6676,7 +6691,7 @@ With `level` blocks there is one `plan.L<n>.json` per storey, and `facts.json` h
 | To find | Read |
 |---|---|
 | Metres, Z up | X = `x` / 1000, Y = -`y` / 1000, Z = (`heights.elevation` + height above that floor) / 1000 |
-| Heights | `heights` in `facts.json`, with every wall's height in `heights.walls[]`. It is there once the plan writes any height, even only a `slab`, so a number in it can be a default |
+| Heights | `heights` in `facts.json`, with every wall's height in `heights.walls[]`. A `height`, `sill` or `head` anywhere in the plan adds this block and opening heights. A storey's `slab` or `clear`, `datum level` or a site's `ground`, `datum` or `terrain` can also add the block alone. Some values can be defaults |
 | The wall an opening is in | `hostWallId` of the opening's `id` in [`depends.elements[]`](analysis.md#dependencies--what-each-element-derives-from): an `id` in `walls[]` or a derived wall's name. `openings[].wall` is only a category. On a very large plan a row can lack it and say `omitted: "budget"` |
 | The hole | half of `width` each way from `x`, `y`, along that wall |
 | A hinged door's leaf (no `door_kind`) | walk along the wall: `hinge: "left"` is the side of the hole you reach first, `right` the second. `swing: "in"` opens to your right as the page shows it, `out` to your left |
@@ -6759,12 +6774,11 @@ text = units[2 * start : 2 * end].decode("utf-16-le", "surrogatepass")
 `formatDiagnostic(source, d)` (also exported) renders a caret-framed snippet:
 
 ```text
-error[E_ROOM_SIZE]: room "bed" must have a positive size
-  --> 1:27
-   |
- 1 | room id=bed at (0,0) size 0x4000
-   |                           ^^^^^^
-   = help: did you mean 3000x4000?
+error[E_ROOM_SIZE]: Room "a" must have a positive size
+  --> 2:1
+  |
+2 | room id=a at (0,0) size 0x4000
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ```
 
 `offsetToLineCol(source, offset)` converts an offset in the same units to a 1-based

@@ -75,4 +75,4 @@ export const pngUnavailable = (inBundle: boolean = IN_MCPB_BUNDLE): string =>
 export const compilePngSentence = (inBundle: boolean = IN_MCPB_BUNDLE): string =>
   inBundle
     ? PNG_NOT_IN_BUNDLE
-    : `format "png" returns the usual result as text, then the drawing (the lowest storey, or \`level\`) as image content, as wide as \`width\` says; it needs the optional renderer ${PNG_RENDERER}, and without it the call returns ok:false with an error saying how to install it.`;
+    : `format "png" returns text (\`levels\` for multiple storeys) and one image (lowest or \`level\`, sized by \`width\`). Only that page gets render warnings; it needs the optional renderer ${PNG_RENDERER}, and without it the call returns ok:false with an error saying how to install it.`;

@@ -291,8 +291,7 @@ export function resolvedToJson(
     };
   });
 
-  // The vertical datum's gate — one boolean, the same one `describe()` reads, so
-  // the two surfaces can never disagree about whether this plan has heights.
+  // Same gate as opening heights in `describe()`. A ground level alone only opens its summary block.
   const heights = ir._heightsAuthored;
 
   // Authored walls only: a derived wall is exported as the statement that derives it.

@@ -99,7 +99,7 @@ matter — run it yourself for the full object):
 | `windows[].facing` | the **true compass** direction the window's wall faces (`N`/`S`/`E`/`W`), read against the plan's [`north`](language-reference.md#plan-level-settings) setting. Under the default `north up` the top of the drawing is north, so a top-edge window faces `N`; under `north right` compass north points at the page's right edge, so a right-edge window faces `N` and a top-edge one faces `W`. A `north <deg>` bearing snaps to the nearest cardinal (an exact 45° tie rounds clockwise) |
 | `windows[].facingPage` | the same direction **before** `north` is applied — `N` = toward the top of the drawing. **Present only when the declared `north` actually turns the answer**, so a plan on the default `north up` is unchanged |
 | `windows[].sill_default` | `true` when the window's statement writes no `sill`, so its `sill` is the 900 mm default and not the plan's own number. **Present only then, and only where `sill` is** (the plan writes a height somewhere); a written `sill 900` does not have it, nor a `sill` whose number comes from a `let` or a component's parameter |
-| `furniture[].clear` | the `clear front` and `clear sides` depths the piece declares: `{ front?, sides? }`, each `{ declared, measured }` in mm, where `measured` is the depth found free of furniture, walls, door swings and columns, at most `declared` (for `sides`, the narrower side). **Present only on a piece that declares one.** `allowed` lists the ids of the pieces that the zone's `allow` let stand nearer than `measured`, in source order, and is present only when there is one. `columns_omitted` is present only when the columns were not read: `"budget"` means that would exceed the storey's 5,000,000 steps, `"plan-budget"` the 16,041,000 shared across all storeys, lowest first. `measured` is then the depth to everything else, and a column may stand nearer. If the furniture, wall or swing checks stop, the affected zone has `front_omitted` or `sides_omitted` in place of its depth. Each keeps `{ declared, reason }` with the same two budget reasons. A partial search gives no measured depth |
+| `furniture[].clear` | the `clear front` and `clear sides` depths the piece declares: `{ front?, sides? }`, each `{ declared, measured }` in mm, where `measured` is the depth found free of furniture, walls, door swings and columns, at most `declared` (for `sides`, the narrower side). **Present only on a piece that declares one.** For each zone, `allowed` lists the first 50 ids of pieces that `allow` let stand nearer than `measured`, once each in source order. If any qualifying ids are left out, `allowed_omitted` counts them. The list has bounded work independent of the depth measurement. `columns_omitted` is present only when the columns were not read: `"budget"` means that would exceed the storey's 5,000,000 steps, `"plan-budget"` the 16,041,000 shared across all storeys, lowest first. `measured` is then the depth to everything else, and a column may stand nearer. If the furniture, wall or swing checks stop, the affected zone has `front_omitted` or `sides_omitted` in place of its depth. Each keeps `{ declared, reason }` with the same two budget reasons. A partial search gives no measured depth |
 | `voids` | the holes in this storey's floor plate — one `{ id, at, size, room }` per [`void`](language-reference.md#void--a-hole-in-the-floor-v129). **Present only when the storey declares one.** `room` names the room sharing the most floor area with the hole. Ties go to the room whose id sorts first. The tie margin is the area of a strip 0.000001 mm wide along the longer side of the hole's bounding box. Only rooms whose total overlap exceeds this margin count. If none do, `room` is `null`. If measurement stops, `room` is `null` and `room_omitted` gives the reason (`budget` for this storey or `plan-budget` across storeys). A polygon hole adds its ring as `polygon` and its area in m² as `area_m2`. Its `at` and `size` describe the bounding box. Room areas include the floor occupied by holes. A void with a `rail` clause reports `rail`: the railed sides of a rectangle, or a ring's railed edge numbers (`[]` for `rail none`) |
 | `outdoor` | the [ground surfaces](language-reference.md#outdoor--ground-outside-the-building-v131) outside the building — one `{ id, kind, label?, area_m2, bbox, rail?, steps? }` per `outdoor`. **Present only when the storey declares one.** `area_m2` is the exact **shoelace** area for the `polygon` spelling, never the `bbox`. `rail` is present on a `balcony` and absent on every other kind — an empty array there means "no railing", which is a different fact from the key being missing. `steps` is present only when the surface writes the clause: `{ dir, side, risers, treads, going, bbox }`, with the steps' own footprint, which is outside the surface's `bbox` and not in its area; then, where their height is known, `drop`, `drop_from`, `riser`, `foot_level` and `foot_above_ground` (else `drop_omitted`), as [Entrance steps](language-reference.md#entrance-steps) says. Ground surfaces stay outside floor area. The optional [outdoor schedule](#the-outdoor-schedule--named-ground-as-data) lists the named ones. |
 | `fences` | the [fence runs](language-reference.md#fence--a-boundary-line-on-the-ground-v131) — one `{ id, style, length_mm, closed }` each. **Present only when the storey declares one.** A fence is not a wall: it is absent from `walls`, from `access` and from `input_graph`, and it hosts no opening |
@@ -132,7 +132,13 @@ archlang describe plan.arch --select rooms,totals --json
 archlang describe plan.arch --room r_bath,r_hall --json
 ```
 
-The accessible SVG uses the area-qualified caption for its `<desc>`, with each id said in words
+For `describe --room`, `--zone`, `--select`, `--facts`, `lint --code` and `validate --code`,
+at least one name must remain after splitting on commas and trimming spaces. For example,
+`--room ","` and `--select " "` are usage errors (exit 3). Omit a filter to leave the
+result unfiltered. In MCP, `describe` reports the number of fixture schedule rows the
+room filter removed in `scope.omitted.schedule_fixtures` when it returns that list.
+
+Use `--accessible` only for SVG output. The accessible SVG uses the area-qualified caption for its `<desc>`, with each id said in words
 (`entrance via the door to Hall`; an unnamed room is `Room 1`), because that sentence is read aloud. An authored
 `accDescr` overrides it on the sheet. The library reports the derived caption and
 exposes authored text separately in `accTitle` and `accDescr`.
@@ -278,6 +284,11 @@ even on one storey, the check fails (exit 2). The CLI and MCP `validate` list th
 ambiguous label once, using the first spelling in the graph. For example, if rooms `a` and `b`
 are both labelled `Den`, write `a` or `b` in the graph. Only an id that repeats across
 [storeys](#vertical-circulation--the-building-graph-v121) needs a level prefix.
+
+A requested connection has to join two different rooms. If room `a` has the unique
+label `Den`, both `{"a":["a"]}` and `{"a":["Den"]}` fail validation (exit 2).
+The CLI and MCP list the resolved room id once in `graph.self_connections`.
+Remove the connection, or replace one end with the id of the intended neighbour.
 
 `describe().access` models the building as a **graph of connectors** (doors and
 openings) and walks it from the exterior. For the studio:
@@ -1595,7 +1606,7 @@ The definitions:
   walls' edges coincide (a cap flush with another wall's face), to the wall written first.
 - **`face_area_before_openings_m2`** is, per wall, its share of `length_face_mm` times its own
   resolved height, summed per category; no opening is deducted. Reported only when the plan
-  writes a `height`, `sill` or `head` clause somewhere (the `heights` gate), so a plan that
+  writes a `height`, `sill` or `head` clause somewhere (the same rule as for opening heights), so a plan that
   authors none never reports an area from a default height.
 - **`perimeter_centreline_mm`** is the perimeter of the room's own shape: a rectangle's four
   sides, a `room polygon`'s ring, a `room circle`'s circumference.
@@ -2071,7 +2082,8 @@ The jambs stand 1025 in from the outer wall faces, where the roof is 3000 + 1025
 - The eaves of the building next door are not above the panel: past the walls it follows, and those of a wing that
   runs into it, a `roof overhang` is left out where another building's roof or outline covers the floor. Where none does,
   as over a garage drawn under the main roof's deep eaves, the eaves are what is above.
-- Where a room of the storey above stands over the area, a roof or lining written on this storey is read no higher
+- Where a room on the storey above has floor left over any part of the panel after cutting out its `void`s,
+  a roof or lining written on this storey is read no higher
   than the storey's `clear_height`, or its written `height` without one (`headroom_to: "wall"`). With neither
   written there is no figure (`no-height`). The same applies when the slab above leaves no clear height
   (`heights.clear_height_omitted` is `slab-above-too-thick`).
@@ -3106,6 +3118,14 @@ ruling RM-D150).
 (300 mm) past each face of the wall, for a door and for a leaf-less `opening` alike (a counter
 across an opening is a servery hatch and does not count). For a cased opening wider than
 1200 mm, the rule needs one continuous 1200 mm stretch clear to that depth.
+The landing and the inside exit strip follow the wall at the door. Straight walls must be
+horizontal or vertical. On a curve, the check uses the nearer axis if the tangent at the door
+drifts at most 30 mm from it over half the opening width and the normal drifts at most 30 mm
+over the distance from the wall centre to the far edge of the strip. This approximates the
+curved face, especially for a wide door on a tight bend. A greater slant is reported as
+`unsupported-host-geometry`. The exit check also reports this skip when it cannot tell which
+side of a curved wall is inside the room. For an unmeasured landing, `describe --facts clearances` reports
+`approach: null` and `unmeasured: "host"`.
 A `column` counts where it stands clear of the walls. A door on a stair landing is read against
 columns only, and a move it is offered keeps it on the landing. What stands in a **reach-in closet**
 does not count, since it is reached from the room outside, not walked in to: a rectangular room whose only use is `storage`, with straight walls at least 2100 mm high on all four
@@ -3280,7 +3300,7 @@ label, as in every lint message. The reasons:
 | `arrival-budget` | reachability, circulation walk, privacy and stair checks | the search for transfers ran out of steps on this storey. Only direct arrivals are known. See `vertical.transfers_omitted` for the affected levels |
 | `arrival-no-floor` | circulation walk | people arrive on the storey by stairs, lifts or escalators alone, and none has floor in front of the side it is stepped off on (a lift: on any side), so no walk is measured there |
 | `balcony-only-entrance` | privacy checks | every door to the outside opens onto a balcony or terrace, which these rules do not count as a way in (the access graph and the walk do) |
-| `unsupported-host-geometry` | door checks | a door on an angled or curved wall, which the doorway-landing and pocket-run checks do not measure |
+| `unsupported-host-geometry` | door checks | the wall at the door is too slanted for the landing or exit strip (up to 30 mm of drift on a curve is allowed), the inside face of a curved exit is unclear, or the pocket run has no horizontal or vertical straight wall |
 | `no-kitchen-fixtures` | privacy checks | a bath or WC door onto a room that is a kitchen and also the living room, which holds no sink, hob, oven, fridge, worktop, island or dishwasher, so `W_WET_ROOM_DOOR` cannot tell whether the door opens onto the kitchen |
 | `no-main-entrance` | circulation walk, privacy checks | a storey with more than one way in whose `access.mainEntrance` names no door (`tie`, `no-candidate`, `upper-storey`), so `W_PATH_TOO_NARROW`, `W_ROOM_VIA_PRIVATE` and `W_WET_ROOM_DOOR` judge a route from every exterior door |
 | `non-dwelling` | daylight, privacy checks | the plan reads as non-residential: a room label with "Cafe", "Restaurant", "Retail", "Clinic", "Consulting", "Servery", "Staff room" or "Classroom"; or, on a plan with no bedroom and no living room, a room whose use is `office` or a label with "Lobby", "Reception", "Waiting", "Shop" or "Meeting" (a house's "Reception room" or "Entrance Lobby" stays a dwelling). `W_HABITABLE_NO_WINDOW` does not ask a kitchen for daylight there, and `W_WET_ROOM_DOOR` (all but a door onto a kitchen) and `W_ENTRANCE_INTO_PRIVATE` do not judge: they describe a home. `residential-basic` judges every plan as a dwelling and files none |

@@ -66,10 +66,10 @@ export const IMPORT_ENTRIES = defineEntries({
     'import "lib/missing.arch": a   # error',
   ),
   E_IMPORT_OUTSIDE_ROOT: e(
-    "An imported module lies outside the import root.",
-    "The `archlang` CLI reads an `import` only from inside its import root (the directory it was started in, or the directory `--import-root <dir>` names) or from under the compiled plan's own directory. The path is resolved with symbolic links and junctions followed, so a `..`, an absolute path, a drive letter or a link cannot leave the root. A library beside or below the plan, or in a sibling directory under the root, still imports; one above both does not.",
+    "An imported module lies outside both the import root and the entry directory.",
+    "The `archlang` CLI reads an `import` only from inside its import root (the directory it was started in, or the directory `--import-root <dir>` names) or from under the compiled plan's own directory. The path is resolved with symbolic links and junctions followed, so a `..`, an absolute path, a drive letter or a link must still resolve under one of the two roots. A library beside or below the plan, or in a sibling directory under the root, still imports; one above both does not.",
     "Run `archlang` from a directory that contains both the plan and the library, or pass `--import-root <dir>` naming a directory that contains them.",
-    'import "lib.arch" as lib   # error when lib.arch resolves outside the import root (e.g. through a link)',
+    'import "lib.arch" as lib   # error when lib.arch resolves outside both roots (e.g. through a link)',
   ),
   E_IMPORT_PARSE: e(
     "Imported module has a parse error.",

@@ -1,4 +1,4 @@
-/** lexer — byte-offset spans; offsetToLineCol; formatDiagnostic — codespan frames; parser — error recovery + multi-error collection; compile — warnings never block… */
+/** lexer — UTF-16 offset spans; offsetToLineCol; formatDiagnostic — codespan frames; parser — error recovery + multi-error collection; compile — warnings never block… */
 
 import { describe, expect, it } from "vitest";
 import { compile } from "../src/index.js";
@@ -7,7 +7,7 @@ import { offsetToLineCol } from "../src/diagnostics.js";
 import { formatDiagnostic } from "../src/diagnostics-format.js";
 import type { Diagnostic } from "../src/diagnostics.js";
 
-describe("lexer — byte-offset spans", () => {
+describe("lexer — UTF-16 offset spans", () => {
   it("token spans index back to their exact source substring", () => {
     const src = "wall exterior thickness 200";
     const { tokens } = lex(src);
@@ -89,7 +89,7 @@ describe("formatDiagnostic — codespan frames", () => {
       file: "lib/m.arch",
       hints: ['Use "for i in A..B { … }" for a counted loop.'],
     };
-    // `source` is the IMPORTER's text — offsets 10..20 in it are unrelated bytes, which is
+    // `source` is the IMPORTER's text — UTF-16 offsets 10..20 in it cover unrelated text, which is
     // exactly why a `file`-carrying diagnostic must never be indexed into it.
     const text = formatDiagnostic('plan "main" { units mm }', d);
     expect(text).toContain("--> lib/m.arch [10..20]");

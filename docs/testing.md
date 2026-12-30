@@ -233,7 +233,7 @@ failure, give `node -p "process.version + ' zlib ' + process.versions.zlib + ' s
 `npm -v`, the platform and the failed assertion.
 
 **Re-measuring a byte-identity digest.** A prose edit to an example can move its digest without a
-compiler change: a diagnostic's `span` shifts by the bytes added above it. Diff the `lint()` payloads
+compiler change: a diagnostic's `span` shifts by the UTF-16 code units added above it. Diff the `lint()` payloads
 field by field — if only `span`s moved, uniformly, and the SVG did not, re-measure and record the
 reason in the row's comment and the commit message (`test/byte-identity-baseline.ts` § "The evidence a
 re-measure needs"; the file's header keeps only the rules). Anything else is a compiler change and must be explained. Copy

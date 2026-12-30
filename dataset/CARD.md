@@ -102,7 +102,7 @@ imports nothing from the project's evaluation harness.
 
 Each entry in `diagnostics` is the project's `DiagnosticJson` projection: `code` (a stable
 `E_*`/`W_*` code), `severity`, `message`, and — when the diagnostic bears a span — `line`, `col`,
-`span` (`[start, end)` byte range), an optional catalogued `fix` string, and optional `hints`.
+`span` (`[start, end)` UTF-16 range), an optional catalogued `fix` string, and optional `hints`.
 
 `steps` is an ordered list of two kinds:
 

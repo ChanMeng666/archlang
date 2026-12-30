@@ -67,7 +67,7 @@ const mounted = ref(false);
 // the VS Code grammar and the playground use, coloured once in style.css.
 const highlightedTyped = computed(() => highlightArch(typed.value));
 
-// Byte index just past each newline: a compile per completed line keeps every intermediate
+// UTF-16 index just past each newline: a compile per completed line keeps every intermediate
 // drawing valid and holds compiles to one per frame.
 const lineEnds: number[] = (() => {
   const ends: number[] = [];

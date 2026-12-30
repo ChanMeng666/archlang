@@ -23,7 +23,7 @@ const api: LawApi = {
 };
 
 // Measured with this helper on src/ at 9ab95f778 and f405442b7. Each spends 74 steps and has
-// one W_REASSIGN_DEPRECATED at the same byte offsets for either separator.
+// one W_REASSIGN_DEPRECATED at the same UTF-16 offsets for either separator.
 it.each([" ", "\n"])("preserves every byte when face follows %j", (join) => {
   const src = oldNames(join);
   expect(compile(src).errors).toEqual([]);

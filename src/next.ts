@@ -262,8 +262,15 @@ export function ambiguousRoomLine(r: AmbiguousRoom): string {
   return `graph: "${r.name}" matches ${r.write.length} rooms. Write ${r.write.slice(0, last).join(", ")} or ${r.write[last]}`;
 }
 
+/** A self-connection is impossible, even when the request used two names. */
+export function selfConnectionLine(room: string): string {
+  return `graph: room "${room}" cannot connect to itself`;
+}
+
 /** The first line `validate --graph` prints for a mismatch, in the same words; `null` if none. */
 function fromGraph(g: GraphCheck): NextItem | null {
+  const self = g.self_connections?.[0];
+  if (self !== undefined) return { tier: "intent", code: null, message: selfConnectionLine(self) };
   const room = g.missing_rooms[0];
   const unclear = g.ambiguous_rooms?.[0];
   const missing = g.missing_connections[0];

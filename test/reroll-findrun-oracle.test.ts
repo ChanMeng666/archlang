@@ -43,7 +43,7 @@ const BLOCK_KINDS = new Set<Statement["kind"]>(["for", "if", "while", "level", "
 
 // ---- generic, span-blind structural diff over a run of statements --------
 
-/** Any key never compared for equality: byte spans (and their many `…Span`
+/** Any key never compared for equality: UTF-16 spans (and their many `…Span`
  *  siblings) and the source LINE number — everything the parser records for
  *  diagnostics, none of it semantic to what a statement DRAWS. */
 function skipKey(k: string): boolean {

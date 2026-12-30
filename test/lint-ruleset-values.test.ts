@@ -7,7 +7,7 @@
  * check nothing, so `lint(src, { ruleset: { doorwayLandingMm: NaN } })`, or `undefined` spread over
  * the default, reached the rules and the grid index. `validateRuleset` (`src/lint/ruleset-values.ts`)
  * holds every field whose DEFAULT is a number or `null`, and the three per-use tables entry by
- * entry, and `lintRun` (`src/lint.ts`) returns its errors alone, in dotted-key order, at byte 0,
+ * entry, and `lintRun` (`src/lint.ts`) returns its errors alone, in dotted-key order, at UTF-16 offset 0,
  * with no coverage, without resolving the plan. A message names the key and what is wrong with
  * the value, never the value itself.
  */

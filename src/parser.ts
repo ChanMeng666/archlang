@@ -215,6 +215,10 @@ interface BodyForm {
  */
 const STRAY_CLAUSE_HINTS: ReadonlyMap<string, string> = new Map([
   [
+    "height",
+    "`height <mm>` at plan level or `level <n> height <mm> { … }`. Use `height` before `{` for a wall, `head` for a door or opening, `sill` and `head` for a window.",
+  ],
+  [
     "offset",
     "`offset` is not a statement: it is a clause of `furniture … against wall <id> offset <mm>` or " +
       "`furniture … against <room>.<edge> offset <mm>` (mm along the wall to the piece's centre) and " +
@@ -712,7 +716,7 @@ class Parser {
 
   /**
    * Recover after a statement error: skip to the next statement start or block
-   * end. `failStart` is the byte offset where the failed statement began; we
+   * end. `failStart` is the UTF-16 offset where the failed statement began; we
    * only stop at a statement-start keyword *past* it, which both (a) preserves a
    * next-statement keyword the expression recovery guard refused to consume, and
    * (b) guarantees forward progress (the failing token itself is always skipped),
@@ -1312,7 +1316,7 @@ class Parser {
     const name = this.#isType("string") ? this.#eatString() : undefined;
     // `level 2 ["Name"] height <expr> { … }` — the storey's floor-to-floor height, in the
     // HEADER and after the optional name. It cannot go in the body: the body is an
-    // ordinary statement list and a plan-level setting sitting there is `E_LEVEL_MIX`.
+    // ordinary statement list, where a standalone `height` is `E_PARSE`.
     const height = this.#headerClause("height");
     // `slab <expr>` then `clear <expr>` (MF-D1, RM-D17), in that order after `height`. Both are
     // read only here, in the header before its `{`, so `slab` is no reserved word.
@@ -2183,13 +2187,10 @@ class Parser {
     const t = this.#peek();
     if (t.type === "number") {
       this.#next();
-      // Past MAX_ANGLE_DEG a bearing's `deg × π` overflows and the north arrow draws `NaN`.
+      // A numeric bearing starts with a number token. A leading minus is a separate token.
       if (Math.abs(t.num!) > MAX_ANGLE_DEG) {
         this.#report(
-          outOfRangeDiagnostic(
-            `\`north ${fmt3(t.num!)}\` is a bearing of ${fmt3(t.num!)} degrees, outside ±${fmt3(MAX_ANGLE_DEG)} (2^25, so its sine and cosine stay finite)`,
-            tokenSpan(t),
-          ),
+          outOfRangeDiagnostic(`\`north ${fmt3(t.num!)}\` must be 0 to ${fmt3(MAX_ANGLE_DEG)}`, tokenSpan(t)),
         );
         return "up";
       }

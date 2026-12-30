@@ -216,7 +216,7 @@ export interface Args {
   view?: string;
   /** `--theme <name>`: (compile/watch/batch/md/preview) draw with this named colour theme (`CompileOptions.theme`). */
   theme?: string;
-  /** `--import-root <dir>`: the directory an `import` may read from (default: the working directory). */
+  /** `--import-root <dir>`: the import root (default: working directory) alongside the entry directory. */
   importRoot?: string;
   /** `--template <name>`: (new) the shipped plan to write. */
   template?: string;
@@ -1007,6 +1007,12 @@ export function resolveTheme(
  * Returns the exit code to stop with, or `undefined` to go on.
  */
 export function refuseJsonDrawingFlags(io: CliIo, args: Args, format: Format, command: string): number | undefined {
+  if (args.accessible && format !== "svg" && format !== "json")
+    return usageErrorFor(
+      io,
+      command,
+      `--accessible cannot be combined with -f ${format} — it adds SVG metadata (drop it or use -f svg)`,
+    );
   // `--annotate` stamps attributes onto SVG elements. Text already compiles with it (the flag
   // moves nothing there); a pdf, png or dxf has nowhere to carry them, so the flag would do nothing.
   if (args.annotate && format !== "json" && format !== "svg" && format !== "txt")

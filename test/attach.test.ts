@@ -222,7 +222,7 @@ describe("S.2 — an attachment position is an expression", () => {
  *
  * The two failures that motivated the attachment slot came back with no
  * `E_*` at all. Both now compile, so what is audited here is what REMAINS refusable, and
- * the requirement is the project's standing one: a byte span and a code the catalog
+ * the requirement is the project's standing one: a UTF-16 span and a code the catalog
  * documents. `E_PARSE` is that code for a SHAPE refusal (see `src/error-catalog.ts`);
  * everything else is a semantic code the evaluator or the range check already raised.
  */
