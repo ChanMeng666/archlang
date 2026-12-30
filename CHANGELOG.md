@@ -22,17 +22,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of furniture, so the new order can change which ones appear.
 - In the playground, completing a room name after `against` or `on` keeps the chosen side, such as
   `.top`. Choosing a wall or replacing a dotted name in a label expression removes the old side.
-
-### Internal
-
-- `check:quick` checks the public reader table on edits to `src/index.ts`
-  and names walkability and dimension regression tests left to CI on its last line.
-- Nightly tests run in parallel shards with combined Windows and Node 22 reports.
-- The offline candidate comparison records failed attempts and resumes with the remaining budget.
-- An [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
-
-### Fixed
-
 - On invalid UTF-8, `archlang md` with the default output or `-o` now exits 2 instead of 0
   before writing Markdown or images. For a selected non-UTF-8 file, `arch-render` warns
   and skips it if it has no `arch` block. With an `arch` block the job fails even with error
@@ -46,6 +35,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The scale report lists a `let` as scaled only when a number in its declaration changed.
   `lets.follows` lists lengths that needed no edit in their own declaration, including aliases
   and zero.
+
+### Internal
+
+- `check:quick` checks the public reader table on edits to `src/index.ts`
+  and names walkability and dimension regression tests left to CI on its last line.
+- Nightly tests run in parallel shards with combined Windows and Node 22 reports.
+- The offline candidate comparison records failed attempts and resumes with the remaining budget.
+- An [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
 
 ## [1.84.1] - 2026-12-30
 
