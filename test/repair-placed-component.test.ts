@@ -733,6 +733,56 @@ ${levels.map((l, i) => `  level ${i} { ${l} }`).join("\n")}
     expect(r.unresolved[0]!.reason).toContain("(level 0: `at (2100, 1000)`, level 1: no edit)");
   });
 
+  // RM9.794, fast-check seed 919702891. A later pass wants yet another move on level 1.
+  const mirrored = `plan "P" {
+  units mm
+  component body() {
+    wall id=w_shell exterior thickness 100 { (0,0) (4000,0) (4000,2000) (0,2000) close }
+    wall id=w_v1 partition thickness 80 { (2000,0) (2000,2000) }
+    room id=r0 at (0,0) size 2000x2000
+    room id=r1 at (2000,0) size 2000x2000
+    furniture id=f0 wc at (1632,0) size 800x600
+    furniture id=f1 wc in r1 centered size 1200x1000
+    furniture id=f2 wc at (1275,800) size 1500x400
+  }
+  level 0 {
+    place body() as g at (0,0)
+    wall id=own partition thickness 100 { (100,0) (100,4000) }
+  }
+  level 1 { place body() as h at (0,0) mirror x }
+}
+`;
+
+  it("reports the move and turn that reached the mirrored storey without also refusing the move", () => {
+    const r = repair(mirrored);
+    expect(r.source).toBe(
+      mirrored
+        .replace("in r1 centered size 1200x1000", "at (2750, 500) size 1200x1000 rotate 90 in r1")
+        .replace("at (1275,800) size 1500x400", "at (2040,800) size 1500x400 rotate 270"),
+    );
+    expect(r.changes.filter((c) => c.level === 1 && c.id === "h.f1")).toMatchObject([
+      { kind: "moved", from: { x: -3600, y: 500 }, to: { x: -3950, y: 500 } },
+      { kind: "rotated", fromRotate: 0, toRotate: 270 },
+    ]);
+    expectTrue(r, 1);
+    expect(r.unresolved.map((u) => [u.level, u.id])).toEqual([
+      [0, "g.f0"],
+      [0, "g.f2"],
+      [1, "h.f0"],
+      [1, "h.f2"],
+    ]);
+  });
+
+  it("keeps a separate column conflict at the repaired position on its own storey", () => {
+    const src = mirrored.replace("mirror x }", "mirror x\n    column id=post at (-3320,600) size 200x200\n  }");
+    const r = repair(src);
+    expect(furniture(r.source, 1).find((f) => f.id === "h.f1")?.at.x).toBe(-3950);
+    expect(r.unresolved.filter((u) => u.id === "h.f1")).toMatchObject([
+      { level: 1, reason: expect.stringContaining('overlaps column "post"') },
+    ]);
+    expect(r.unresolved.some((u) => u.id === "g.f1")).toBe(false);
+  });
+
   it("says only the position was left when the storeys then agree on a turn", () => {
     const tub = "furniture bathtub id=t at (4150,1500) size 700x1700 rotate 270";
     const r = repair(
@@ -751,6 +801,8 @@ ${levels.map((l, i) => `  level ${i} { ${l} }`).join("\n")}
     expect(said.map((u) => u.level)).toEqual([0]);
     expect(said[0]!.reason).toMatch(/^proposed move: pushed clear of wall "p"/);
     expect(said[0]!.reason).toMatch(/— its position is left as written$/);
+    expect(said[0]!.reason).not.toContain("proposed turn:");
+    expect(said[0]!.reason).not.toContain("rotate 90");
   });
 
   it("leaves it alone when one of them draws it twice", () => {
