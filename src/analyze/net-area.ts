@@ -376,7 +376,12 @@ export function curveCrossings(
     if (s < -T_EPS || s > 1 + T_EPS) continue;
     const p = { x: ln.a.x + d.x * s, y: ln.a.y + d.y * s };
     const u = paramOn(ar, p);
-    if (u === null) continue;
+    if (u === null) {
+      // An arc written to rounded points can end a few hundred-thousandths of a millimetre short
+      // of the foot, and still end on the line: its band's edge stops there, so cut the line there.
+      if (tangent) overlapEnds(ln, ar, tl, ta, true);
+      continue;
+    }
     addT(tl, s, p);
     addT(ta, u, p);
   }

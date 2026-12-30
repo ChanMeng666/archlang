@@ -8889,13 +8889,15 @@ RM9.741 之后，两个角加弧边也能围成房间，两处还照三个角说
 
 <a id="rm9-796"></a>
 
-### RM9.796 · 设计稿：同一层里各房间的地面可以高低不同（外部用户，issue 2693） — `todo` · 未估 · 依赖无；`[语法]`
+### RM9.796 · 设计稿：同一层里各房间的地面可以高低不同（外部用户，issue 2693） — `done`（[#2733](https://github.com/ChanMeng666/archlang/pull/2733)） · 依赖无；`[语法]`
 
-[报告者](https://github.com/ChanMeng666/archlang/issues/2693)的房子建在坡地上，底层有一部分高出约 30 cm，仍是一层。今天写不出来：`outdoor … steps` 只管室外，`level` 会拆成两张图，`stair` 连的是两层。他提出 `room … floor_offset <mm>`，以及门洞上的 `steps risers <n> going <mm>`，并愿意自己写。[已答](https://github.com/ChanMeng666/archlang/issues/2693#issuecomment-8205596062)：先出设计稿，他愿意就由他写，到 2027-01-06 没有动静由我们写。
+luhtfiimanal 写的[设计稿](design/room-floor-offset.md)已定稿，评审改动列在稿末。写法是 `room … floor_offset <mm>` 与通道上的 `steps risers <n> going <mm>`（2 到 64 级）；第一版的平面图不画任何新东西（[RM-D475](rulings.md#rm-d475)）。实施分三步，由他先做：
 
-- 所有者同意加一种可选的写法，具体词句由稿子和评审定（[RM-D475](rulings.md#rm-d475)）；第一版的平面图不画高差线，不印标高数字。
-- 稿里要写清：一级台阶（室外的 `steps` 只收 2 到 64 级）；两边地面不同时，墙高、窗的 `sill` 与 `head` 从哪里量；手算五例（他的房子、下沉客厅、低 20 mm 的卫生间、一间房挨着两种地面、楼梯落在抬高的房间里）；`spec.llm.md` 要加的原文和腾出的地方。
-- 只出稿。稿子合入后再按他建议的三步开实施卡。
+1. 房间的写法、检查与 `describe()` 里的事实；定下两个房间重叠时以哪个地面为准。
+2. 通道上的台阶、通行图与 lint。
+3. 3D。
+
+核心包的下载大小有上限，每一步合入前按当天的 `main` 量 `size:embed`。
 
 <a id="rm9-797"></a>
 
@@ -9169,6 +9171,50 @@ plan "P" {
 **要做。** 一，把函数放进解析器自己的 `diagWithOpenings` 里传，不挂在上下文上。二，先核实，值得就让两边同样计步，否则写进注释。三，把 `EDIT_ADVICE` 与 `KEEP_MEASURES` 分成两个入口，量出省了多少。
 
 **验收。** 一有测试（包一层 `door` 的插件仍给出修复），三个体积数不升。
+
+<a id="rm9-823"></a>
+
+### RM9.823 · 普通的 Vite 应用加载不了核心包（外部用户，issue 2728） — `done`（[#2732](https://github.com/ChanMeng666/archlang/pull/2732)） · P1 · 依赖无
+
+LB-Mike 报告并修好：三个可选包的名字改为常量，集中在 `src/optional-import.ts`，构建产物里的 `import()` 不再带普通字符串。他用 Vite 8 与 6 的新项目实测，开发与构建都能出图；`test/optional-import-bundlers.test.ts` 守着构建产物。用 esbuild 把核心包打进 Node 应用的人，今后要另装 `pdfkit` 才能导出 PDF，已写进更新说明。随 1.84.0 之后的版本发布。
+
+<a id="rm9-824"></a>
+
+### RM9.824 · 线与弧几乎相切时，另外三种情形的净面积（PR 2730 的余项） — `todo` · P3 · 未估 · 依赖无
+
+**现状。** LB-Mike 在 [#2730](https://github.com/ChanMeng666/archlang/pull/2730) 修好了弧端差一点到切点的情形。审查只读代码，指出 `src/analyze/net-area.ts` 的 `curveCrossings` 还有三种没有同样的处理，预计读数会缺，不会错；都没有实测。
+
+1. 线的端点差一点到切点，被 `s` 的范围检查先跳过。
+2. 弧与线浅浅相交而不相切，弧端差一点到交点。
+3. 两段弧相切，端点差一点到切点。
+
+**要做。** 先各写一个最小平面图，量出 `net_area_m2` 在不在；在的那几种关掉，写明量过。缺的才修，尽量沿用 `overlapEnds`。
+
+**验收。** 正、反、镜像三种写法读数相同，并与 `test/helpers/net-area-oracle.ts` 相符；全语料输出不变。
+
+<a id="rm9-825"></a>
+
+### RM9.825 · 夜间检查的四项测试拆开并行跑 — `todo` · P1 · 未估 · 依赖无
+
+**现状。** 发版前要看最新一次夜间检查，四项 `Test …` 必须全过。`nightly.yml` 的 `full-matrix` 每个平台只用一台机器跑完整套测试，2026-12-25 至 12-29 各项用时 51 至 98 分钟。`ci.yml` 把同一套测试每个平台拆成 7 份，1.84.0 的发版 PR 约 20 分钟跑完全部平台。1.84.0 的 PR 全绿之后，只剩这一项在等。
+
+**要做。** `full-matrix` 按 `ci.yml` 的办法分片，每个平台另有一份跑 `check:drift`。测试、平台、Node 版本一个不少，`fail-fast: false` 不变。接近时限的测试报告与用时报告改为各片合并后再写。`report` 的 `needs`、发版清单里按 `Test ` 开头认名字的那条命令一并核对，任何一片红都要认得出来。同时运行的任务有上限，先算好占几个，不挤掉白天的 PR。
+
+**验收。** 手动触发一次：各平台跑到的测试文件总数与拆分前相同，两份报告齐全，四项测试 25 分钟内全部结束。故意弄红一片，整次运行与发版前的检查都判为红。
+
+<a id="rm9-826"></a>
+
+### RM9.826 · 床边净空：只管一侧，并允许床头柜（外部用户，issue 2731） — `todo` · P1 · 未估 · 依赖无
+
+**现状。** LB-Mike 提议，已在 1.84.0 的候选版上核实。床两侧写 `clear sides 750` 又放了床头柜，`W_FURN_CLEAR_SIDES` 只报床头柜挡 750 mm，真正离床太近的衣柜一字不提；这条警告又不许写 `expect`。单人床靠墙角时，也没法只要求敞开的那一侧。
+
+**要做。** 先出设计稿，[已请他写](https://github.com/ChanMeng666/archlang/issues/2731#issuecomment-8219196153)；到 2027-01-06 没有动静就由我们写。三部分分开定：
+
+1. `allow <kind> [within <mm>]`：先做。只收种类，还是也收 id？管不管 `clear front`？
+2. `clear left <mm>`、`clear right <mm>`：边是家具自己的边，不同于 [ADR 0029](../../adr/0029-furniture-relations.md) 不收的 `left of`。写清 `rotate`、`facing`、`mirror` 之后各指哪边，以及与 `clear sides` 同写时怎样。
+3. `reason "<text>"`：与 `expect … reason` 同样处理。
+
+**验收。** 设计稿定稿后另开实现卡。没用新写法的平面图，SVG、`describe()`、`lint()` 逐字节不变。
 
 ## 社区作品
 
