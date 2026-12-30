@@ -202,7 +202,7 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
       try {
         await pending;
       } catch (err) {
-        flash(reason(err));
+        flash(String(reason(err)));
         return;
       }
       if (src !== getSource()) {

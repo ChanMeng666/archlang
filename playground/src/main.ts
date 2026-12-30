@@ -1467,6 +1467,8 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   framing = refit && result.onPaper ? { seq: req.seq, source } : undefined;
   if (checksOn) checks?.shown();
   lastSvg = pageSvg;
+  // Optional prefetch only after the first drawing has reached the stage.
+  if (!lastGood && !req.openingUrl) void openingUrlFor().catch(() => {});
   lastGood = { req, level: activeLevel, warnings, unchecked: result.unchecked, siteWarning };
   // The knobs read the parse's top-level statements and grid, which is all `knobPlan` carries.
   // The facts of the one-storey plan built into the page are there already.
@@ -2021,7 +2023,10 @@ async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
     openingsReady,
     async onOpeningReady(seq, source) {
       if (inFlight?.seq === seq) await inFlight.done;
-      if (seq === renderSeq && source === currentSource()) void render(source);
+      if (seq !== renderSeq || source !== currentSource()) return;
+      const mine = docRenders;
+      await render(source);
+      if (debounce !== undefined && mine === docRenders && analysis?.source === source) saveDoc(source);
     },
     // A source that writes `keep site` or a terrain waits for the reader of it too (site-keeps-page.ts).
     siteKeepsFor: siteKeepsUrlFor,
@@ -2106,7 +2111,6 @@ async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
   delete root.dataset.bootFailed;
   // The drawing is on screen: what only a copied prompt reads may load now (card RM9.447).
   warmFixTextWhenIdle();
-  if (lastGood || adoptedBuiltIn) void openingUrlFor().catch(() => {});
 }
 
 /**

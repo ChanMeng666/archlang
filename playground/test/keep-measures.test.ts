@@ -18,7 +18,13 @@ import {
 } from "../src/keep-measures-page.js";
 import { siteKeepsNow } from "../src/site-keeps.js";
 import { loadOpenings, jambText } from "../src/opening-reader.js";
-import { needsOpenings, openingsReady, openingUrlFor, siteKeepsUrlFor, writesSiteKeep } from "../src/site-keeps-page.js";
+import {
+  needsOpenings,
+  openingsReady,
+  openingUrlFor,
+  siteKeepsUrlFor,
+  writesSiteKeep,
+} from "../src/site-keeps-page.js";
 
 const SRC = new URL("../src/", import.meta.url);
 /** A module's text without its comment lines. */
@@ -181,12 +187,7 @@ suite("selecting the opening reader before compilation", () => {
       expect(needsOpenings(plan)).toBe(true);
       expect(needsOpenings('import "lib/tape.arch" as t', { "lib/tape.arch": plan })).toBe(true);
     }
-    for (const text of [
-      PLAN,
-      "keep equal width w1 w2",
-      "wall face left {",
-      "from face end to jam",
-    ])
+    for (const text of [PLAN, "keep equal width w1 w2", "wall face left {", "from face end to jam"])
       expect(needsOpenings(text), text).toBe(false);
     const escaped = source.replace("厨房", 'A \\"# B');
     for (const quoted of [source, escaped]) {
@@ -210,7 +211,12 @@ suite("selecting the opening reader before compilation", () => {
   });
 
   it("does not skip damaged sources where the lexer retains the placement", () => {
-    const damaged = ['6" from end to jamb', "600 from end to\u00a0jamb", "600 from end to\u3000jamb", "600 from end;to jamb"];
+    const damaged = [
+      '6" from end to jamb',
+      "600 from end to\u00a0jamb",
+      "600 from end to\u3000jamb",
+      "600 from end;to jamb",
+    ];
     let found = 0;
     for (const placement of damaged) {
       const text = source.replace("600 from face end to jamb", placement);
@@ -240,7 +246,9 @@ suite("selecting the opening reader before compilation", () => {
     const late = new Promise<string>((resolve) => {
       release = resolve;
     });
-    const waiting = createCompileClient(undefined, { openingsReady: (text) => (needsOpenings(text) ? late : undefined) });
+    const waiting = createCompileClient(undefined, {
+      openingsReady: (text) => (needsOpenings(text) ? late : undefined),
+    });
     const older = waiting.run(req(1));
     const newer = await waiting.run(req(2, PLAN));
     expect(newer?.diagnostics.map((d) => d.code)).toContain("W_KEEP_VIOLATED");
