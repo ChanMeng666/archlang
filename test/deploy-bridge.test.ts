@@ -954,7 +954,9 @@ describe("the deploy workflow", () => {
       const { first, next, fork, check } = fixture();
       check(next, [job(first)], "run=true");
       check(next, [job(fork)], "run=true");
-      expect(check(first, [job(next)], "run=false").summary).toContain(`${next} remains live`);
+      expect(check(first, [job(next)], "run=false").summary).toBe(
+        `MCP commit ${first} was not uploaded. The last recorded MCP upload was its descendant ${next}.`,
+      );
     });
 
     it("checks retries and requested redeploys even though both bypass the bundle diff", () => {
@@ -971,7 +973,9 @@ describe("the deploy workflow", () => {
       const recent = [job(first, 10), job(first, 35, "skipped"), job(first, 40, "failure")];
       // The upload succeeded, then smoke failed. A later site-only retry did not replace it.
       const earlier = [{ ...job(tip, 20), conclusion: "failure" }];
-      expect(check(next, recent, "run=false", { earlier }).summary).toContain(`${tip} remains live`);
+      expect(check(next, recent, "run=false", { earlier }).summary).toBe(
+        `MCP commit ${next} was not uploaded. The last recorded MCP upload was its descendant ${tip}.`,
+      );
       check(next, [job(tip, 10), job(first, 25)], "run=true", { earlier: [job(tip, 20)] });
     });
 
@@ -979,15 +983,16 @@ describe("the deploy workflow", () => {
       const { first, next, check } = fixture();
       // The eleventh run was updated at second 32. Only a later upload can rule it out.
       const uncertain = check(first, [job(next, 32)], "run=true", { extraRuns: 9 });
-      expect(uncertain.log).toContain("upload unknown");
+      expect(uncertain.log).toContain("::warning::Last successful MCP upload unknown");
       expect(uncertain.lookups).toHaveLength(10);
       expect(check(first, [job(next, 33)], "run=false", { extraRuns: 9 }).lookups).toHaveLength(10);
     });
 
     it("explains unknown history, but fails on API and comparison errors", () => {
       const { first, next, check } = fixture();
-      expect(check(first, [], "run=true").log).toContain("Last successful MCP upload unknown");
-      expect(check(first, [job(next), job(first)], "run=true").log).toContain("upload unknown");
+      const warning = `::warning::Last successful MCP upload unknown in bounded history. Proceeding with ${first}.`;
+      expect(check(first, [], "run=true").log).toContain(warning);
+      expect(check(first, [job(next), job(first)], "run=true").log).toContain(warning);
       check(first, [], "error", { fail: "runs" });
       check(first, [], "error", { fail: "jobs" });
       expect(check(first, [job("a".repeat(40))], "error").log).toContain("::error::Could not compare");

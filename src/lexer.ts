@@ -423,14 +423,21 @@ export function lexImpl(src: string, fragment = false): LexResult {
         imperial &&
         slash?.type === "slash" &&
         slash.end === startIdx &&
-        numer?.type === "number" &&
+        numer?.num !== undefined &&
         numer.end === slash.start &&
-        /^[0-9.]+$/.test(numer.value)
+        /(?:^|x)[0-9.]+$/.test(numer.value)
       ) {
-        swallowWord();
         errors.length = errorsBefore; // the fraction is ONE refusal, whatever its tail did
-        report({ message: IMPERIAL_MESSAGE, span: { start: numer.start, end: i }, code: "E_IMPERIAL_FORM" });
+        // In 1mx1/2in the numerator is already the height of a single WxH token.
+        refuseImperial(numer.start + numer.value.lastIndexOf("x") + 1);
         tokens.length -= 2;
+        if (numer.type === "dimension") {
+          push("dimension", src.slice(numer.start, i), numer.line, numer.col, numer.start, {
+            num: numer.num!,
+            num2: 0,
+          });
+          continue;
+        }
         first = 0;
         from = numer.start;
         fromLine = numer.line;

@@ -19,6 +19,14 @@ export function saveBlob(blob: Blob, ext: string, level: number | null = null): 
   URL.revokeObjectURL(a.href);
 }
 
+/** The file offered in place of an oversized share link. Keep the exact source from that click. */
+export function sourceDownload(source: string) {
+  return {
+    label: "Download .arch",
+    run: () => saveBlob(new Blob([source], { type: "text/plain;charset=utf-8" }), "arch"),
+  };
+}
+
 /** Longest raster edge (px). Bounds output so a large plan can't exceed the
  *  browser's max canvas area (which silently makes `toBlob` return null). */
 export const MAX_RASTER_EDGE = 4000;
