@@ -2193,17 +2193,34 @@ function clearOfWalls(segs: readonly WallSegment[], openings: readonly (RDoor | 
     list.push(o);
     cuts.set(k, list);
   }
+  // Sort each straight run once so even a very short solid interval beside
+  // a passage counts. The lint helper allows 1 mm along a segment.
+  for (const holes of cuts.values()) {
+    if (!take(holes.length * (1 + Math.ceil(Math.log2(holes.length))))) return () => false;
+    const host = holes[0]!.host!;
+    const axis = host.a.x === host.b.x ? "y" : "x";
+    holes.sort((a, b) => a.at[axis] - a.width / 2 - (b.at[axis] - b.width / 2));
+  }
   const bodies = segs.map((s) => ({ s, band: wallBand(s)[0], holes: cuts.get(key(s)) ?? [] }));
   return (r) => {
     if (!take(bodies.length)) return false;
     try {
       for (const { s, band, holes } of bodies) {
-        if (band) {
-          const { ox, oy } = rectOverlapAmounts(band, r);
-          if (ox <= 0 || oy <= 0) continue;
-          if (!holes.length) return false;
+        if (!band) {
+          if (wallIntrusionDepth(r, s, holes, pay) > 0) return false;
+          continue;
         }
-        if (wallIntrusionDepth(r, s, holes, pay) > 0) return false;
+        const { ox, oy } = rectOverlapAmounts(band, r);
+        if (ox <= 0 || oy <= 0) continue;
+        if (!holes.length || !take(holes.length)) return false;
+        const axis = s.a.x === s.b.x ? "y" : "x";
+        let lo = Math.max(band[axis], r[axis]);
+        const hi = lo + (axis === "x" ? ox : oy);
+        for (const o of holes) {
+          if (o.at[axis] - o.width / 2 > lo) break;
+          lo = Math.max(lo, o.at[axis] + o.width / 2);
+        }
+        if (lo < hi) return false;
       }
     } catch (e) {
       if (e !== short) throw e;

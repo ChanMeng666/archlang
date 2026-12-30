@@ -73,6 +73,16 @@ it("allows contact at an open wall end and rejects a small overlap", () => {
   expect(table(601)).toContain("1500x1800");
 });
 
+it("keeps a millimetre of solid at the end of a wall with a distant opening", () => {
+  const source = plan(dining, partition(30, "(0,1500) (601,1500)"), "opening on w at 200 width 200");
+  expect(furnish(source).changes[0]?.text).toContain("1500x1800");
+});
+
+it("does not put back a demolished partition", () => {
+  const source = plan(dining, partition(30).replace("30 {", "30 status demolish {"));
+  expect(furnish(source).changes[0]?.text).toContain("1800x1500");
+});
+
 it("keeps the same room id independent on two floors", () => {
   const result = furnish(plan("level 0 {", dining, "}", "level 1 {", dining, partition(30), "}"));
   expect(result.changes.map((c) => c.level)).toEqual([0]);
