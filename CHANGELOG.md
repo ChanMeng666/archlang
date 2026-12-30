@@ -83,6 +83,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with a net area of 6.615 m² now reads 6.62 m² at (2048.1, 2048.1) too. Identical
   overlapping rooms count once at the same precision as their rows. A courtyard
   error now names a floor opening with a slanted edge.
+- `archlang repair` no longer says it left furniture unchanged after moving or turning it,
+  even when floors share a layout. It checks the final placement for problems such as a fixture
+  still too far from a wall.
 
 ### Internal
 
