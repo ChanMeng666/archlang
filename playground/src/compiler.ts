@@ -20,8 +20,8 @@
  * Nor does its `compile` carry what measures a plan's keeps (card RM9.627): that is its fifth argument,
  * `KEEP_MEASURES` (keep-measures-core.ts). Every caller on the main page hands it in, so its results are the
  * ones `compile()` gives; the embed hands it in once a source that writes a keep has loaded it
- * (keep-measures-page.ts). The last argument draws a sheet's tables. It comes from the same
- * chunk, also loaded for a schedule, legend or notes. playground/test/keep-measures.test.ts
+ * (keep-measures-page.ts). The last argument draws a sheet's tables and orders its ground layers. It comes from the same
+ * chunk, also loaded for tables, outdoor layers and imports. playground/test/keep-measures.test.ts
  * holds the callers to both.
  */
 export {

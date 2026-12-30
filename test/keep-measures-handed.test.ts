@@ -1,6 +1,6 @@
 /**
  * What measures a plan's keeps is handed to the resolver (`KEEP_MEASURES`, `src/keep-measure.ts`; card RM9.627), so
- * the playground's compiler chunk carries none of it and the embed page loads it only for a source that writes a keep.
+ * the playground's compiler chunk carries none of it and the embed page loads it for keeps, tables, outdoor layers and imports.
  *
  * Held here: handed it, `compileDrawing` is `compile()`, byte for byte; handed none, the drawing is the same and no
  * keep is ever said to hold or to be broken, a `hard` one is reported as not checked; the two never share a
@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { describe as suite, expect, it } from "vitest";
+import { SHEET_RENDERERS } from "../src/sheet-renderers.js";
 import { compileDrawing } from "../src/compile-drawing.js";
 import { clearCache, compile, describe } from "../src/index.js";
 import { KEEP_MEASURES } from "../src/keep-measure.js";
@@ -120,7 +121,7 @@ suite("the measures of a plan's keeps, handed in", () => {
       const src = readFileSync(file, "utf8");
       const opts = { noCache: true, world: worldFor(dirname(file)) };
       const whole = compile(src, opts);
-      const bare = compileDrawing(src, opts);
+      const bare = compileDrawing(src, opts, undefined, undefined, undefined, SHEET_RENDERERS);
       const writes = /^\s*keep\b/m.test(src);
       // A plan only a keep's error refuses is drawn without the measures (the test above).
       if (!whole.diagnostics.some((d) => /^E_KEEP_(?:TARGET|MEASURE)$/.test(d.code ?? ""))) {

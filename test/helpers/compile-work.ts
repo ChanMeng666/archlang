@@ -1,7 +1,7 @@
 /**
  * The drawing's work counters of one compile, for the pinned work-count table.
  */
-import { sheetTableNodes } from "../../src/sheet-table-nodes.js";
+import { SHEET_RENDERERS } from "../../src/sheet-renderers.js";
 import { KEEP_MEASURES } from "../../src/keep-measure.js";
 import type { SiteKeepReader } from "../../src/keep.js";
 import { type CompileWork, newCompileWork } from "../../src/compile-work.js";
@@ -25,7 +25,7 @@ export function compileWork(source: string, opts: CompileOptions = {}, site?: Si
   compileUncachedWithoutErrorCard(
     source,
     opts,
-    sheetTableNodes,
+    SHEET_RENDERERS,
     work,
     undefined,
     undefined,

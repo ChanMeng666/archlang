@@ -43,7 +43,8 @@ import {
 } from "./draw-meter.js";
 import type { PlanNode } from "./ast.js";
 import type { toIso } from "./view/iso.js";
-import { renderSvg } from "./backends/svg.js";
+import { renderSvgWith } from "./backends/svg-drawing.js";
+import type { SheetRenderers } from "./sheet-renderers.js";
 import { wordSpanOf } from "./id-spans.js";
 import { zoneFillHints } from "./ir/side-tables.js";
 import { capDiagnostics, MAX_DIAGNOSTICS, offsetToLineCol } from "./diagnostics.js";
@@ -160,7 +161,7 @@ export type StoreyLayer = (
 export function compileUncachedWithoutErrorCard(
   source: string,
   opts: CompileOptions,
-  sheetTableNodes: typeof import("./sheet-table-nodes.js").sheetTableNodes,
+  { sheetTableNodes, startGroundOrder }: SheetRenderers,
   work?: CompileWork,
   layer?: StoreyLayer,
   iso?: typeof toIso,
@@ -264,7 +265,7 @@ export function compileUncachedWithoutErrorCard(
       room,
       (warning) => all.push(warning),
     );
-    return layerError ? "" : renderSvg(page, opts, orderRoom);
+    return layerError ? "" : renderSvgWith(startGroundOrder, page, opts, orderRoom);
   }
   // The drawing's meter counts each storey against its own caps (`src/draw-meter.ts`).
   const metered = meterDraw(() => {
@@ -280,7 +281,7 @@ export function compileUncachedWithoutErrorCard(
         opts,
         runtime,
       );
-      svg = renderSvg(scene, opts);
+      svg = renderSvgWith(startGroundOrder, scene, opts);
     } else if (resolved.levels.length > 0) {
       // The circulation overlay walks a storey a shaft reaches from the runs that arrive on it, as
       // `describe()` does (M.4): a building fact, read only when that overlay is asked for.

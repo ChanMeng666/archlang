@@ -9,13 +9,7 @@ import { BUNDLED_LIBS } from "../src/bundled-libs.js";
 import { compile } from "../src/compiler.js";
 import { type CompileRequest, runCompileJob } from "../src/compile-worker.js";
 import { KEEP_MEASURES } from "../src/keep-measures-core.js";
-import {
-  keepMeasuresFor,
-  keepMeasuresNow,
-  keepsUnchecked,
-  writesKeep,
-  writesTable,
-} from "../src/keep-measures-page.js";
+import { keepMeasuresFor, keepMeasuresNow, keepsUnchecked, writesKeep } from "../src/keep-measures-page.js";
 import { siteKeepsNow } from "../src/site-keeps.js";
 import { siteKeepsUrlFor, writesSiteKeep } from "../src/site-keeps-page.js";
 
@@ -55,8 +49,8 @@ suite("the measures of a plan's keeps, in the playground", () => {
       for (const call of found)
         expect(call, f).toMatch(
           f === "embed.ts"
-            ? /keepMeasuresNow\(\),\s*sheetTableNodesNow\(\),?\s*\)$/
-            : /KEEP_MEASURES,\s*sheetTableNodes,?\s*\)$/,
+            ? /keepMeasuresNow\(\),\s*sheetRenderersNow\(\),?\s*\)$/
+            : /KEEP_MEASURES,\s*SHEET_RENDERERS,?\s*\)$/,
         );
     }
   });
@@ -104,7 +98,7 @@ suite("the measures of a plan's keeps, in the playground", () => {
     expect(keepsUnchecked(PLAN)).toBe(true);
   });
 
-  it("the embed asks for them for a source that writes a keep, and for no other", async () => {
+  it("the embed asks for the measures for a keep and shares the load with sheet renderers", async () => {
     expect(keepMeasuresFor('plan "P" {\n  room at (0,0) size 3000x3000 label "Keeper"\n}\n')).toBeUndefined();
     expect(keepMeasuresNow()).toBeUndefined();
     expect(compile(PLAN, {}, undefined, undefined, keepMeasuresNow()).diagnostics[0]!.message).toMatch(
@@ -115,6 +109,7 @@ suite("the measures of a plan's keeps, in the playground", () => {
     const load = keepMeasuresFor(PLAN);
     expect(load).toBeInstanceOf(Promise);
     expect(keepMeasuresFor(PLAN)).toBe(load);
+    expect(keepMeasuresFor('plan "N" { notes "Notes" }')).toBe(load);
     expect(await load).toBe(KEEP_MEASURES);
     expect(keepMeasuresNow()).toBe(KEEP_MEASURES);
     expect(keepMeasuresFor(PLAN)).toBeUndefined();
@@ -122,21 +117,6 @@ suite("the measures of a plan's keeps, in the playground", () => {
     expect(JSON.stringify(compile(PLAN, {}, undefined, undefined, keepMeasuresNow()).diagnostics)).toBe(
       JSON.stringify(core.compile(PLAN).diagnostics),
     );
-  });
-
-  it("recognises the plan settings that can draw a table, even against a number", () => {
-    for (const setting of [
-      "schedule rooms",
-      "schedule outdoor",
-      "schedule fixtures",
-      "schedule openings",
-      "legend all",
-      'notes "中文"',
-    ]) {
-      expect(writesTable(setting)).toBe(true);
-      expect(writesTable("50" + setting)).toBe(true);
-    }
-    expect(writesTable(PLAN)).toBe(false);
   });
 
   it("the embed reaches them by a dynamic import alone", () => {

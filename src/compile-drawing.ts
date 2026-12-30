@@ -9,6 +9,7 @@ import { compileUncachedWithoutErrorCard } from "./pipeline.js";
 import { idToken } from "./identity.js";
 import type { Captions } from "./describe/caption.js";
 import { memoisedBySiteKeeps, type SiteKeepReader } from "./keep.js";
+import type { SheetRenderers } from "./sheet-renderers.js";
 import type { KeepMeasures } from "./keep-measure.js";
 import type { CompileOptions, CompileResult } from "./types.js";
 
@@ -16,10 +17,12 @@ import type { CompileOptions, CompileResult } from "./types.js";
 const cache = new Map<string, CompileResult>();
 const CACHE_MAX = 64;
 
-// Only a table-free embed can omit this dependency. Never cache or show a partial sheet.
-function missingTableRenderer(): never {
-  throw new Error("compileDrawing requires the sheet renderer for a table");
+// Only an indoor drawing without a table can omit the renderers. A missing
+// dependency must not turn a partial drawing into a result or a memo hit.
+function unavailable(): never {
+  throw new Error("compileDrawing requires the sheet renderers for this plan");
 }
+const indoor: SheetRenderers = { sheetTableNodes: unavailable, startGroundOrder: unavailable };
 
 /**
  * `compileWithoutErrorCard` (`src/compile-memo.ts`, which says what each argument does), but for `keeps`
@@ -27,8 +30,8 @@ function missingTableRenderer(): never {
  * same, a keep moves nothing; but each `hard` keep is reported as not checked, and an error only the
  * measure finds (a keep naming no element, `E_KEEP_TARGET`; one that cannot be measured, `E_KEEP_MEASURE`) is
  * not raised. So a page compiles a source that writes a keep with `compileWithoutErrorCard`, once it has it.
- * A result with no measures has a memo key of its own. Pass the sheet renderer for any plan
- * that may have a table. It only runs for a laid-out table, and can never change a memo hit.
+ * A result with no measures has a memo key of its own. Pass the sheet renderers for
+ * any plan that may draw a table or an outdoor layer.
  *
  * @internal
  */
@@ -38,7 +41,7 @@ export function compileDrawing(
   site?: SiteKeepReader,
   captions?: Captions,
   keeps?: KeepMeasures,
-  sheetTableNodes: typeof import("./sheet-table-nodes.js").sheetTableNodes = missingTableRenderer,
+  renderers: SheetRenderers = indoor,
 ): CompileResult {
   return memoised(
     source,
@@ -47,7 +50,7 @@ export function compileDrawing(
       compileUncachedWithoutErrorCard(
         s,
         o,
-        sheetTableNodes,
+        renderers,
         undefined,
         undefined,
         undefined,

@@ -15,7 +15,7 @@ import { balconyWays, spokenCaption } from "../../test/helpers/spoken-caption.js
 import { worldFor } from "../../test/helpers/world.js";
 import { compile } from "../src/compiler.js";
 import { captions } from "../src/describe-core.js";
-import { KEEP_MEASURES } from "../src/keep-measures-core.js";
+import { KEEP_MEASURES, SHEET_RENDERERS } from "../src/keep-measures-core.js";
 
 it("every accessible corpus drawing carries the area-qualified caption or its authored override", async () => {
   await settleWorkerRpc();
@@ -31,6 +31,7 @@ it("every accessible corpus drawing carries the area-qualified caption or its au
       undefined,
       captions,
       KEEP_MEASURES,
+      SHEET_RENDERERS,
     );
     // The corpus includes broken examples and fragments. Only a plan that draws has a description.
     if (drawing.errors.length) {

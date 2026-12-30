@@ -8,7 +8,7 @@
  * `src/compile-drawing.ts`, which the embed page's compile shares (card RM9.627). `clearCache()`
  * (`src/index.ts`) empties it through `clearCompileCache()`.
  */
-import { sheetTableNodes } from "./sheet-table-nodes.js";
+import { SHEET_RENDERERS } from "./sheet-renderers.js";
 import { compileDrawing } from "./compile-drawing.js";
 import type { Captions } from "./describe/caption.js";
 import type { SiteKeepReader } from "./keep.js";
@@ -46,5 +46,5 @@ export function compileWithoutErrorCard(
   site?: SiteKeepReader,
   captions?: Captions,
 ): CompileResult {
-  return compileDrawing(source, opts, site, captions, KEEP_MEASURES, sheetTableNodes);
+  return compileDrawing(source, opts, site, captions, KEEP_MEASURES, SHEET_RENDERERS);
 }

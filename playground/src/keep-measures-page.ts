@@ -1,6 +1,6 @@
 /**
  * The embed page's load of what measures a plan's keeps (keep-measures-core.ts, card RM9.627), the first time a
- * source writes one or needs the sheet table renderer in the same chunk. The main page has both with
+ * source writes one or needs the sheet or ground renderer in the same chunk. The main page has both with
  * its compiler and does not use this module.
  */
 import { lex } from "./compiler.js";
@@ -19,28 +19,32 @@ export const writesKeep = (source: string): boolean => /(?:\b|\d)keep\b/.test(so
 
 // These three plan settings alone create tables. A setting can touch a number.
 // A word in a string or comment can only start the load early.
-export const writesTable = (source: string): boolean => /(?:schedule|legend|notes)\b/.test(source);
+// Ground layers also include fences and retaining bands. An imported component
+// may draw any of them without spelling its keywords in the importing plan.
+export const needsSheetRenderers = (source: string): boolean =>
+  /(?:schedule|legend|notes|outdoor|fence|retaining|import)\b/.test(source);
 
 let loaded: Tools | undefined;
 let loading: Promise<KeepMeasures> | undefined;
 
-/** The measures, once a source that writes a keep has loaded them. */
+/** The measures, once the shared chunk has loaded. */
 export const keepMeasuresNow = (): KeepMeasures | undefined => loaded?.KEEP_MEASURES;
 
-// A timeout can leave a keep unchecked, but must never produce a sheet missing a table.
-export const TABLES_PENDING = Symbol();
+// A timeout can leave a keep unchecked, but must never produce a partial drawing.
+export const DRAWING_PENDING = Symbol();
 function unavailable(): never {
-  throw TABLES_PENDING;
+  throw DRAWING_PENDING;
 }
-export const sheetTableNodesNow = (): Tools["sheetTableNodes"] => loaded?.sheetTableNodes ?? unavailable;
+const pending = { sheetTableNodes: unavailable, startGroundOrder: unavailable };
+export const sheetRenderersNow = (): Tools["SHEET_RENDERERS"] => loaded?.SHEET_RENDERERS ?? pending;
 
 /**
- * A promise of the measures for a source that writes a keep or a table, until they have loaded; undefined for any other
+ * A promise of the measures for a source that writes a keep, a table or an outdoor layer, until they have loaded; undefined for any other
  * source, and from then on. A failed load is forgotten, so the next call asks again: the caller compiles without
  * them meanwhile, and the core reports each `hard` keep as not checked, never as holding.
  */
 export function keepMeasuresFor(source: string): Promise<KeepMeasures> | undefined {
-  if (loaded || !(writesKeep(source) || writesTable(source))) return undefined;
+  if (loaded || !(writesKeep(source) || needsSheetRenderers(source))) return undefined;
   loading ??= import("./keep-measures-core.js").then(
     (m) => {
       loaded = m;
