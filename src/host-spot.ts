@@ -7,8 +7,8 @@
  * (`W_SWING_OBSTRUCTED`, `W_SWING_ROOM_NOT_ADJACENT`, `W_LEAF_ACROSS_DOORWAY`), and what stands before the
  * opening, a piece of furniture or a column. `lint` may still report either at a place found here.
  */
-import { determinant, difference, innerProduct, pointAt } from "./geometry/coordinates.js";
 import type { Point } from "./ast.js";
+import { determinant, difference, innerProduct, pointAt } from "./geometry/coordinates.js";
 import { doorSwing, segmentLength, segmentPointAlong, type WallSegment } from "./geometry.js";
 import type { RDoor, ROpening, RWindow } from "./ir/types.js";
 import { isDoubleDoorPair } from "./geometry/swing-pair.js";

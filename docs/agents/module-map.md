@@ -273,6 +273,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `editor-setup.ts` | CodeMirror 6 editor construction for the playground: the ArchLang language support, compiler-backed autocompletion and linting, history, and the doc-change listener that drives the live recompile. Pure builder — no app state. | none |
 | `embed-dialog.ts` | The Embed dialog (Share → Embed): a chunk of its own, loaded on the press (actions.ts `showEmbed`), so a first use loads none of it. | none |
 | `embed-params.ts` | The chrome-less embed page's pure decisions, split out of `embed.ts` so they can be unit-tested in Node. | none |
+| `embed-share.ts` | Only the embed page fetches a stored `#s=` plan. Keep that request off the main page's startup path. A visit to `/s/<id>` on the main page already lands on the full `#z=` form. | none |
 | `embed-snippets.ts` | The snippets the Embed dialog offers, built from the playground's base URL and a `#z=` share hash. Pure so it can be unit-tested; the dialog lives in embed-dialog.ts. | none |
 | `embed.ts` | Chrome-less embed page. Renders an ArchLang plan from the URL hash — the same `#z=` share codec the main playground writes — so a floor plan can be dropped into any blog / Confluence / GitHub-Pages via a single <iframe>. Client-side only… | none |
 | `error-card.ts` | The error card the embed shows for a plan that is broken on first load (embed.ts), behind one dynamic import, so the embed path does not carry the card's renderer and the catalogue's fix column it prints (card 3.19, `embedPathBudget` in… | none |
@@ -336,9 +337,10 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `room-index.ts` | The rooms from the keyboard (card PG.1): a "Rooms" control in the drawing's bottom-right corner that lists the storey's rooms, each a button that opens the room's facts card (room-card.ts), the same card a click on the room opens. The… | none |
 | `samples.ts` | Playground-only sample plans: plans the gallery offers that are NOT shipped examples. | none |
 | `save-data.ts` | Whether the browser asks to spare data (Save-Data, or a 2g connection): the playground then fetches nothing ahead of a use (ruling MP-D4). The one copy of the rule: main.ts's idle import and the header actions' warm-up (actions.ts, card… | none |
+| `share-attribution.ts` | The shared-plan notice — the one piece of UI that exists because a `#z=` link is THIRD-PARTY CONTENT. | none |
 | `share-write.ts` | What writes a share link: the `#z=` encoder, the short-link request and the hash's mode flags. The reading side is `share.ts`, which the embed page loads; it never loads this file (card RM9.598). | none |
 | `share.ts` | URL-hash share codec — the single source of truth for round-tripping a plan's source through the address bar with no backend. Shared by the main playground (`main.js`) and the chrome-less embed page (`embed.js`) so a `#z=` link works… | none |
-| `shared-notice.ts` | The shared-plan notice — the one piece of UI that exists because a `#z=` link is THIRD-PARTY CONTENT. | none |
+| `shared-notice.ts` | Build the notice element: a `role="status"` strip with the sentence and a dismiss button that removes it. No persistence or focus change. A status region is announced without moving the caret out of the editor. | none |
 | `shell.ts` | The header's own behaviour: the Source toggle, the two menus, Share and More (⋯), and the Make-your-own dialog. Part of the startup chunk, so it holds no compiler, no editor and no doors (the sheet's body is make-own.ts, loaded on its… | none |
 | `site-keeps-core.ts` | What measures a plan's site keeps and terrain (the core's `siteKeepReader`), behind a door of its own: no compile, describe or embed carries it (`src/site-keeps-path.ts`), so the page loads this chunk the first time a source writes `keep… | none |
 | `site-keeps-page.ts` | The page's load of the site keeps' reader (site-keeps-core.ts), the first time a source writes `keep site` or a terrain: as libs.ts loads the bundled library modules for a source that may import. Page only: it holds a literal `import()`… | none |
@@ -455,6 +457,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `fix-producers.ts` | Fix producers — the functions that attach {@link FixSuggestion}s to specific diagnostics at their raise site (T2c). | none |
 | `fixable-codes.ts` | The codes `fix` can resolve: a table of the fix producers, held to their source by a test. One row per producer names the codes it attaches a span edit to, the applicability its edit can carry and the stage that raises it (card AF8, after… | none |
 | `fixture-backing.ts` | Which edges of a piece a wall backs, for `lint()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
+| `fixture-dimensions.ts` | The worktop (mm) a cook lands a pan on beside a cooking surface: 12 in (305 mm), the lesser of the two landing figures of the NKBA Kitchen Planning Guidelines, guideline 17 (12 in one side, 15 in the other). Single source of truth: the… | none |
 | `fixture-layers.ts` | The furniture a walk goes round. Apart because the playground takes whole files (`src/compile-path.ts`), and only a drawing with an overlay reads this. | none |
 | `fixture-orientation.ts` | Which way does a fixture face, and which of a rectangle's edges have a wall behind them. | none |
 | `fixture-schedule.ts` | The per-storey FIXTURE SCHEDULE. Read the three furniture facts that describe() reports, before drawing or measuring the sheet. No spatial search or clearance measurements. The step meter charges both scans, the expanded key lengths and… | charges the step meter |
@@ -694,6 +697,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `roof-valleys.ts` | Where a wing's roof meets the main roof of the same storey (card RM9.314; the design is § 5 of `docs/plans/product-roadmap/design/rm9.78-combined-roofs.md`): two valley lines, each the line in which two DECLARED planes have the same… | none |
 | `room-bottlenecks.ts` | The narrowest place on the way across each room, for `lint()`. Apart because the playground's compiler and describe chunks take whole files (`src/compile-path.ts`, `src/describe-path.ts`), and neither reads this. | none |
 | `room-holding-most.ts` | Which room a void or a shaft is in, for `describe()` and `lint()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no drawing reads this. | none |
+| `room-index.ts` | Source-ordered candidates for the room and doorway checks. The caller still tests the shape. | charges the step meter |
 | `room-kind-checks.ts` | The room kinds only `lint()` asks about. Apart because the playground's compiler and describe chunks take whole files (`src/compile-path.ts`, `src/describe-path.ts`), and neither reads this. | none |
 | `room-kinds.ts` | What a room is used for and which rooms touch, for `lint()` and `describe()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `room-schedule.ts` | The room schedule as a library caller asks for it. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
@@ -890,6 +894,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `band.ts` | The **band** of a wall: its two faces, its corners and its caps, as exact edge loops. | none |
 | `box-tree.ts` | A packed tree of boxes, for small queries over long thin boxes that stand close together, such as the walls of a storey asked what touches a wall end. A uniform grid (`./grid-index.ts`) sets one cell for every box, so thousands of long… | none |
 | `clipper.ts` | Optional {@link GeometryBackend} adapter over `clipper2-wasm`. | none |
+| `coordinates.ts` | Shared point and rectangle constructions in model coordinates. | none |
 | `corners.ts` | **Two-end corners**: where exactly two straight wall ends meet, each end's face is the one a bent wall would have there, so two separate walls draw, and measure, the corner of one (ADR 0027 §1). | charges the step meter |
 | `dim-side.ts` | Which side of the building a dimension line reads on, for `lint()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `door-rects.ts` | The floor a door or doorway needs, for `lint()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
@@ -921,6 +926,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `fixture-drawing.ts` | Drawing facts in legend order. Generated by scripts/gen-grammars.ts. | none |
 | `fixture-names.ts` | Canonical fixture names for the error catalogue. Generated by scripts/gen-grammars.ts. | none |
 | `lexical-rules.ts` | The lexical fragments the generated grammars are written from (`scripts/gen-grammars.ts`, `scripts/gen-gbnf.ts`). Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and the lexer reads none of them. | none |
 | `tokens.ts` | The single source of truth for ArchLang's lexical grammar. | none |

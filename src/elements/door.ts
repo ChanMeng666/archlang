@@ -34,6 +34,7 @@ import {
 } from "../geometry.js";
 import { settledPoint, standingPoint } from "../geometry/band.js";
 import { pointInPolygon, pointOnPolygonEdge } from "../geometry/polygon.js";
+import { roomRing } from "../geometry/room-ring.js";
 import type { DoorClauseName, DoorKind, DoorSwingDir } from "../grammar/tokens.js";
 import type { DoorSwingBuilding } from "../grammar/tokens.js";
 import {
@@ -111,15 +112,9 @@ function enumDefault<T extends string>(
  * - **Does the room border this wall?** — the door point must lie on the room's
  *   perimeter. A rectangle's perimeter is its four sides; a `polygon`/`circle` room's
  *   is its ring ({@link RRoom.poly}, which a circle also carries).
- * - **Which side is the room on?** — a probe one wall thickness off each face; the
- *   room is on the side whose probe lands on the floor. For a rectangle that is the
- *   historical centre-of-the-rectangle answer, byte for byte, because the rectangle's
- *   centre is always on the inward side of every one of its own edges. For a concave
- *   ring it is not: an L's bounding-box centre sits in the notch, which is not floor,
- *   so a bbox-derived side is a coin flip. A probe is local and exact.
- *
- * Neither probe landing on the floor (or both) means the door is not on a face of this
- * room after all — the same "does not border its wall" answer, reported the same way.
+ * - **Which side is the room on?** On an arc or for a room with a ring, probe one
+ *   wall thickness each way along the normal at the door. A rectangle can also
+ *   use its centre when both probes agree. Straight rectangles keep the centre test.
  */
 function swingInto(
   roomId: string,
@@ -143,24 +138,25 @@ function swingInto(
   if (!room || !host || room._unplaced) return notAdjacent();
   // The room borders the wall if the door position sits on the room's perimeter.
   const tol = onWallReach(host.thickness);
-  // —— Ring path: a `polygon` or `circle` room (a circle carries the 48-gon in `poly`). ——
-  if (room.poly) {
-    const ring = room.poly;
+  if (room.poly || host.arc) {
+    const ring = roomRing(room);
     if (!pointOnPolygonEdge(at, ring, tol)) return notAdjacent();
     // One wall thickness clears the solid on either face, so a probe that lands on the
     // floor is genuinely inside the room rather than inside the wall. The normal is the
     // TANGENT's (the one `doorSwing` sweeps the leaf toward), not the chord's: on a major
     // arc the two point to opposite faces, and `in` must mean the side the leaf is drawn on.
-    const { plus, minus } = wallFaceProbes(host, at, Math.max(host.thickness, 1));
+    const { n, plus, minus } = wallFaceProbes(host, at, Math.max(host.thickness, 1));
     const inPos = pointInPolygon(plus.x, plus.y, ring);
     const inNeg = pointInPolygon(minus.x, minus.y, ring);
-    if (inPos === inNeg) return notAdjacent();
-    return inPos ? "in" : "out";
+    if (inPos !== inNeg) return inPos ? "in" : "out";
+    if (room.poly) return notAdjacent();
+    // The adjacency tolerance reaches farther than either probe. On a
+    // rectangle the centre breaks the tie along the same local normal.
+    const side = (room.at.x + room.size.w / 2 - at.x) * n.x + (room.at.y + room.size.h / 2 - at.y) * n.y;
+    if (side === 0) return notAdjacent();
+    return side > 0 ? "in" : "out";
   }
-  // —— Rectangle path: UNCHANGED, byte-identical. ——
-  // Not `wallFaceProbes`: a box-CENTRE dot product against the CHORD normal. Right on a straight host,
-  // where chord and tangent coincide; NOT on an arc host, where it can pick the face opposite the one
-  // `doorSwing` draws the leaf toward (near a major arc's ends — `docs/backlog.md` P.2).
+  // A rectangle on a straight host keeps the original perimeter and centre tests.
   const n = normal(unit(sub(host.b, host.a)));
   const { x, y } = room.at;
   const x1 = x + room.size.w;
