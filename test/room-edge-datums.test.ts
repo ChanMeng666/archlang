@@ -147,6 +147,13 @@ suite("compound keywords as room ids (RM9.746 F8)", () => {
     },
   );
 
+  it("reads a long dotted tail after a compound as one name", () => {
+    const name = "top-left" + ".a".repeat(30_000);
+    const { tokens, errors } = lex(name);
+    expect(errors).toEqual([]);
+    expect(tokens.map((t) => t.value)).toEqual([name, ""]);
+  });
+
   it("keeps subtraction, longer words, stray dots and dotted declarations distinct", () => {
     expect(lex("axis.3").tokens.map((t) => t.value)).toEqual(["axis.3", ""]);
     expect(lex("a-b.cx top-left2.cx right-ofx").tokens.map((t) => t.value)).toEqual([
