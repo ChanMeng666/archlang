@@ -33,7 +33,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   MODULE_CAP_BYTES as MODULE_CAP_3D,
   makeNodeWorld as world3d,
@@ -529,4 +529,28 @@ it("numbers review marks by first expansion of each file, then by source within 
   if ("kind" in result) throw new Error(result.kind);
   const disconnected = result.sheet.marks.filter((m) => m.code === "W_ROOM_DISCONNECTED");
   expect(disconnected.map((m) => m.ringed[0]?.id)).toEqual(["right.r", "left.r"]);
+});
+
+it("matches an overlap note to its own file when the diagnostic has no private owner", () => {
+  const name = "x".repeat(250);
+  const room = (id: string, x: number) => `room id=${id} at (${x},0) size 4000x3000 label "${name}${id}"`;
+  const source = `plan "P" {\n${room("a", 0)}\n${room("b", 3000)}\nimport "c.arch" as c\nplace c() as t at (9000,0)\n}`;
+  const world = core.makeVirtualWorld({ "c.arch": `plan "C" {\n${room("c", 0)}\n}` });
+  const plain = core.compile(source, { world, noCache: true });
+  const note = plain.diagnostics.find((d) => d.code === "W_ROOM_OVERLAP")?.relatedSpans?.[0];
+  expect(note?.span).toEqual({ start: 11, end: 11 + room("c", 0).length });
+  // Re-read the real diagnostics without the WeakMap keyed by the original span objects.
+  const spy = vi
+    .spyOn(core, "compile")
+    .mockReturnValueOnce({ ...plain, diagnostics: structuredClone(plain.diagnostics) });
+  try {
+    const result = reviewSheetAndWarnings(source, { world });
+    if ("kind" in result) throw new Error(result.kind);
+    const imported = result.sheet.marks.find((m) => m.file === "c.arch");
+    expect(imported?.span).toEqual([11, 11 + room("c", 0).length]);
+    const overlap = result.sheet.marks.find((m) => m.code === "W_ROOM_OVERLAP");
+    expect(overlap?.ringed.map((r) => r.id)).toEqual(["b", "a"]);
+  } finally {
+    spy.mockRestore();
+  }
 });

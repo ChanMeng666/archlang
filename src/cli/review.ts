@@ -517,9 +517,12 @@ export function reviewSheetAndWarnings(
       }
       // Two long names alike as far as they are quoted are told apart by place, in words: the other room
       // is then the one the warning's note points at.
-      const near = d.relatedSpans?.[0]?.span;
+      const near = d.relatedSpans?.[0];
       if (!m && near && "element" in a && isCut(a.element as RRoom)) {
-        const noted = rooms.filter((r) => r.span?.start === near.start && r.span.end === near.end && r.id !== held);
+        const noted = rooms.filter(
+          (r) =>
+            r._file === near.file && r.span?.start === near.span.start && r.span.end === near.span.end && r.id !== held,
+        );
         if (noted.length === 1) ringFor(noted[0]!, mark);
       }
       if (mark.ringed.length > 1) delete mark.unringed;
