@@ -32,8 +32,7 @@
  * touch along x. A void is compared with the stairs of its storey and the one below.
  */
 
-import { percentOf } from "../attach.js";
-import { segmentLength, segmentPointAlong, segmentsOfWall, type WallSegment } from "../geometry.js";
+import { unsnappedOpeningAt } from "../opening-relation.js";
 import { polygonLabelPoint } from "../geometry/polygon.js";
 import { resolvePlan } from "../index.js";
 import type { ResolvedElement, ResolvedPlan, RWall } from "../ir/types.js";
@@ -468,27 +467,14 @@ export function compareScaled(
   let sourceTokens: readonly Token[] | undefined;
   const points = new Map<number, Partial<Pt>>();
 
-  // Resolve each literal attachment to the point BEFORE resolveAttachment snaps it.
-  // The host gives the segment index. Cache the run lengths once per wall, including arcs.
-  const runs = new Map<RWall, { starts: number[]; total: number }>();
-  const onWall = (wall: RWall, host: WallSegment, value: number, unit: "mm" | "percent" | "end"): Pt => {
-    let run = runs.get(wall);
-    if (!run) {
-      run = { starts: [], total: 0 };
-      for (const segment of segmentsOfWall(wall)) {
-        run.starts.push(run.total);
-        run.total += segmentLength(segment);
-      }
-      runs.set(wall, run);
-    }
-    const distance = unit === "percent" ? percentOf(run.total, value) : unit === "end" ? run.total - value : value;
-    return segmentPointAlong(host, distance - run.starts[host.index]!);
-  };
-
   type Written = Partial<Pt> | number | undefined;
-  /** A literal distance, or the literal axes of a point. Component statements use their own frame. */
-  const writtenAt = (el: ResolvedElement, after?: string, wall?: RWall): Written => {
+  /** Literal axes of a point. Component statements use their own frame. */
+  const writtenAt = (el: ResolvedElement, after?: string): Written => {
     if (!el.span || el._instance !== undefined || grid <= 0) return undefined;
+    if ("host" in el) {
+      const evaluated = unsnappedOpeningAt(el._written ?? el.at);
+      if (evaluated) return evaluated;
+    }
     sourceTokens ??= lex(before).tokens;
     const tokens = sourceTokens;
     const stop = el.span.end;
@@ -502,30 +488,18 @@ export function compareScaled(
     let open = after === undefined;
     // The lexer has already converted metric suffixes to mm. Require a delimiter so
     // the first operand of an expression never counts as a literal coordinate.
-    const plain = (i: number, end?: "comma" | "rparen") => {
+    const plain = (i: number, end: "comma" | "rparen"): number | undefined => {
       const sign = tokens[i]?.type;
       if (sign === "minus" || sign === "plus") i++;
       const n = tokens[i];
-      if (n?.type !== "number" || n.num === undefined) return undefined;
-      const next = tokens[i + 1];
-      if (end ? next?.type !== end : next && next.start < stop && next.type !== "ident" && next.type !== "percent")
-        return undefined;
-      return { value: sign === "minus" ? -n.num : n.num, next, following: tokens[i + 2] };
+      if (n?.type !== "number" || n.num === undefined || tokens[i + 1]?.type !== end) return undefined;
+      return sign === "minus" ? -n.num : n.num;
     };
     for (let t = lo; t + 1 < tokens.length && tokens[t]!.start < el.span.end; t++) {
       const tok = tokens[t]!;
       if (tok.type === "ident" && tok.value === after) open = true;
       if (!open || tok.type !== "ident" || tok.value !== "at") continue;
-      if (tokens[t + 1]!.type !== "lparen") {
-        const literal = plain(t + 1);
-        if (!literal) return undefined;
-        const { value, next, following } = literal;
-        const percent = next?.type === "percent";
-        if (!wall || !("host" in el) || !el.host || el._relation) return percent ? undefined : value;
-        const from = next?.value === "from" ? following?.value : undefined;
-        if (from && from !== "start" && from !== "end") return value;
-        return onWall(wall, el.host, value, percent ? "percent" : from === "end" ? "end" : "mm");
-      }
+      if (tokens[t + 1]!.type !== "lparen") return undefined;
       // Find the outer comma once per written point, even inside a loop. A call in
       // the first coordinate can have commas of its own and a literal beside it.
       const cached = points.get(t);
@@ -534,8 +508,8 @@ export function compareScaled(
       for (let i = t + 2, depth = 0; i < tokens.length && tokens[i]!.start < stop; i++) {
         const type = tokens[i]!.type;
         if (type === "comma" && depth === 0) {
-          point.x = plain(t + 2, "comma")?.value;
-          point.y = plain(i + 1, "rparen")?.value;
+          point.x = plain(t + 2, "comma");
+          point.y = plain(i + 1, "rparen");
           break;
         }
         if (type === "lparen" || type === "lbracket") depth++;
@@ -863,7 +837,7 @@ export function compareScaled(
           if (el.kind === "window" && el._corner) count("a window at a corner");
           else {
             // The middle of the opening, on its wall.
-            const written = writtenAt(el, undefined, el.host ? wallsWas.get(el.host.wallId) : undefined);
+            const written = writtenAt(el);
             placed(el.at.x, to.at.x, 0, "its middle", written);
             placed(el.at.y, to.at.y, 1, "its middle", written);
           }

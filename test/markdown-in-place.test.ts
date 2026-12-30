@@ -310,6 +310,15 @@ describe("CLI — md --in-place (EMB.15)", () => {
     expect(readFileSync(doc, "utf8")).toBe(text);
   }, 60_000);
 
+  it("joins extracted source with LF and keeps CRLF after the image in ordinary md output", async () => {
+    const text = 'Before\r\n~~~arch\r\nplan "House" {\r\nroom id=a at (0,0) size 4000x3000\r\n}\r\n~~~\r\nAfter\r\n';
+    expect(extractArchBlocks(text)[0]!.source).toBe('plan "House" {\nroom id=a at (0,0) size 4000x3000\n}');
+    const { dir, doc } = docDir("d.md", text);
+    expect((await runArch(["md", doc, "--quiet"])).status).toBe(0);
+    expect(readFileSync(join(dir, "d.out.md"), "utf8")).toBe("Before\r\n![Floor plan 1](d.out-1.svg)\r\nAfter\r\n");
+    expect(readFileSync(doc, "utf8")).toBe(text);
+  });
+
   it("without --in-place the input file is untouched and <name>.out.md is what it was", async () => {
     const text = `# doc\n\n\`\`\`arch\n${PLAN("Hall")}\n\`\`\`\n`;
     const { dir, doc } = docDir("doc.md", text);

@@ -344,6 +344,45 @@ describe("arch transform --scale: off-grid coordinates", () => {
     expect(compareScaled(column("140mm", "140 - 40"), column("280", "200"), 2)).toMatchObject({ ok: true });
   });
 
+  it("uses each evaluated distance along a wall before grid snapping", async () => {
+    for (const end of [1, 2]) {
+      const src = plan(
+        `  grid 100 wall id=w exterior thickness 200 { (0,0) (4000,0) } for i in 0..${end} { window on w at 1140 + i * 1000 width 800 }`,
+      );
+      const { status, out } = await run(src, "--scale", "2");
+      expect(status, out.error).toBe(0);
+      expect(out.geometry).toMatchObject({ max_error_mm: 100, off_grid_tolerance_mm: 150 });
+      const windows = resolvePlan(out.source).ir!.elements.filter((e) => e.kind === "window");
+      expect(windows.map((w) => w.at.x)).toEqual([2300, 4300].slice(0, end));
+    }
+  });
+
+  it("keeps separate allowances for two instances of the same window statement", () => {
+    const pair = (length: number, x: number, step: number) =>
+      plan(
+        `  grid 100 wall id=w exterior thickness 200 { (0,0) (${length},0) } for i in 0..2 { window on w at ${x} + i * ${step} width 800 }`,
+      );
+    const before = pair(4000, 1140, 1060);
+    // Only the first value (1140) is off grid. The second is exactly 2200.
+    expect(compareScaled(before, pair(8000, 2280, 2120), 2)).toMatchObject({ ok: true, max_error_mm: 100 });
+    expect(compareScaled(before, pair(8000, 2280, 2220), 2)).toMatchObject({
+      ok: false,
+      reason: "not-uniform",
+      error: expect.stringContaining("at x = 4500"),
+    });
+  });
+
+  it("gives no extra allowance when the whole sum lands on the grid", () => {
+    const at = (length: number, position: string) =>
+      plan(`  grid 100 wall id=w exterior thickness 200 { (0,0) (${length},0) } window on w at ${position} width 800`);
+    expect(compareScaled(at(4000, "1140 + 60"), at(8000, "2500"), 2)).toMatchObject({
+      ok: false,
+      reason: "not-uniform",
+      error: expect.stringContaining("at x = 2500"),
+    });
+    expect(compareScaled(at(4000, "1100 + 40"), at(8000, "2280"), 2)).toMatchObject({ ok: true, max_error_mm: 100 });
+  });
+
   it("checks where a percentage lands on its wall, not the digits before the percent sign", () => {
     const onWall = (length: number, at: string) =>
       plan(`  grid 100 wall id=w exterior thickness 200 { (0,0) (${length},0) } window id=d on w at ${at} width 800`);

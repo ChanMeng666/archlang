@@ -26,6 +26,7 @@ import { DEFAULT_MATERIAL, FLOOR_MATERIALS } from "../hatches.js";
 import { TURNS } from "../furniture-facing.js";
 import { isLexWord } from "../lex-word.js";
 import { isEdgeName } from "../attach.js";
+import { emptyBounds, extendBounds } from "../geometry.js";
 import { EDGE_WORDS } from "../room-datums.js";
 import { capDiagnostics, type Diagnostic, MAX_DIAGNOSTICS } from "../diagnostics.js";
 import type { DoorEnumClause, DoorKind, WindowKind } from "../grammar/tokens.js";
@@ -67,8 +68,10 @@ export const printed = (key: string): string =>
 /** One line per reason, irrespective of how many rows have the same unused field. */
 const IGNORED = {
   grid: "Negative `grid` ignored. Remove it or supply a positive spacing.",
-  boxWidth: "`width` ignored because `polygon` sets the shape. Remove the partial bounding box.",
-  boxHeight: "`height` ignored because `polygon` sets the shape. Remove the partial bounding box.",
+  boxX: "`x` ignored because `polygon` sets the shape. Remove the bounding box or use the polygon's bounds.",
+  boxY: "`y` ignored because `polygon` sets the shape. Remove the bounding box or use the polygon's bounds.",
+  boxWidth: "`width` ignored because `polygon` sets the shape. Remove the bounding box or use the polygon's bounds.",
+  boxHeight: "`height` ignored because `polygon` sets the shape. Remove the bounding box or use the polygon's bounds.",
   room_type: "`room_type` ignored because it disagrees with `uses`. Remove it or change the uses.",
   material_scale: "`material_scale` ignored without a hatch. Remove it or choose a patterned material.",
   material_angle: "`material_angle` ignored without a hatch. Remove it or choose a patterned material.",
@@ -542,13 +545,27 @@ function validateWallArc(a: unknown, path: string, first: boolean, val: Validato
   if (a.major !== undefined && typeof a.major !== "boolean") val.err(`${path}/major`, "expected a boolean");
 }
 
-/** Rooms and outdoor surfaces publish a complete extent beside a polygon, never a partial rectangle. */
-function checkPolygonBox(row: Record<string, unknown>, path: string, val: Validator): void {
-  if (isNum(row.x) && isNum(row.y) && isNum(row.width) && isNum(row.height)) return;
-  if (isNum(row.x)) val.ignore(`${path}/x`, "x");
-  if (isNum(row.y)) val.ignore(`${path}/y`, "y");
-  if (isNum(row.width)) val.ignore(`${path}/width`, "boxWidth");
-  if (isNum(row.height)) val.ignore(`${path}/height`, "boxHeight");
+/** Check the reported extent while validating the ring. An arc can extend past both endpoints. */
+function validatePolygon(
+  row: Record<string, unknown>,
+  ring: unknown[],
+  path: string,
+  val: Validator,
+  curved = false,
+): void {
+  const bounds = emptyBounds();
+  ring.forEach((value, i) => {
+    const p = reqPoint(value, `${path}/polygon/${i}`, val);
+    if (p && !curved) extendBounds(bounds, p.x, p.y);
+  });
+  const complete = isNum(row.x) && isNum(row.y) && isNum(row.width) && isNum(row.height);
+  // The ends and the reported span can be rounded independently to thousandths of a millimetre.
+  const unused = (value: unknown, expected: number) =>
+    isNum(value) && (!complete || (!curved && Math.abs(value - expected) > 0.0015));
+  if (unused(row.x, bounds.minX)) val.ignore(`${path}/x`, "boxX");
+  if (unused(row.y, bounds.minY)) val.ignore(`${path}/y`, "boxY");
+  if (unused(row.width, bounds.maxX - bounds.minX)) val.ignore(`${path}/width`, "boxWidth");
+  if (unused(row.height, bounds.maxY - bounds.minY)) val.ignore(`${path}/height`, "boxHeight");
 }
 
 function validateRoom(r: unknown, path: string, val: Validator): void {
@@ -559,14 +576,13 @@ function validateRoom(r: unknown, path: string, val: Validator): void {
   // A polygon room carries its ring instead of a rectangle; a rect room still needs all
   // four numbers. Exactly one of the two forms must be usable.
   if (r.polygon !== undefined) {
-    checkPolygonBox(r, path, val);
     if (!Array.isArray(r.polygon)) val.err(`${path}/polygon`, "expected an array of points");
     else {
       // A ring with an `arcs` entry (card ARC2) needs two vertices: one arc and its closing chord.
       const curved = Array.isArray(r.arcs) && r.arcs.some((x) => x !== null);
       if (r.polygon.length < (curved ? 2 : 3))
         val.err(`${path}/polygon`, "a polygon room needs at least three vertices (two with an arc in `arcs`)");
-      r.polygon.forEach((pt, i) => void reqPoint(pt, `${path}/polygon/${i}`, val));
+      validatePolygon(r, r.polygon, path, val, curved);
     }
     // One entry per edge, null where straight; on a ring every edge has a vertex to curve from.
     if (r.arcs !== undefined) {
@@ -642,11 +658,10 @@ function validateOutdoor(o: unknown, path: string, val: Validator): void {
   if (!(isStr(o.kind) && (OUTDOOR_KINDS as readonly string[]).includes(o.kind)))
     val.err(`${path}/kind`, `expected ${enumList(OUTDOOR_KINDS)}`);
   if (o.polygon !== undefined) {
-    checkPolygonBox(o, path, val);
     if (!Array.isArray(o.polygon)) val.err(`${path}/polygon`, "expected an array of points");
     else {
       if (o.polygon.length < 3) val.err(`${path}/polygon`, "an outdoor polygon needs at least three vertices");
-      o.polygon.forEach((pt, i) => void reqPoint(pt, `${path}/polygon/${i}`, val));
+      validatePolygon(o, o.polygon, path, val);
     }
   } else {
     for (const key of ["x", "y", "width", "height"]) if (!isNum(o[key])) val.err(`${path}/${key}`, "expected a number");
@@ -874,13 +889,13 @@ function validateOpening(o: unknown, path: string, val: Validator, inComponent: 
     val.err(`${path}/mirror`, "only a door has a `mirror` — a window and a cased opening are never reflected");
   else refuseMirror(o.mirror, path, "a door reflected by a `place` frame", "per-door", val);
   const hasXY = isNum(o.x) && isNum(o.y);
-  const hasOn =
-    isObj(o.on) && isStr((o.on as Record<string, unknown>).wall) && isStr((o.on as Record<string, unknown>).at);
+  const onWall = isObj(o.on) && isStr(o.on.wall) && isStr(o.on.at) ? o.on.wall : undefined;
+  const hasOn = onWall !== undefined;
   const hasRel = o.relation !== undefined && validateRelation(o.relation, `${path}/relation`, o.kind, val);
   if (!hasXY && !hasOn && !hasRel)
     val.err(path, "needs either numeric x and y, an `on` { wall, at } attachment, or a `relation`");
   if (hasRel && hasOn) val.ignore(`${path}/on`, "on");
-  if ((hasRel || hasOn) && isStr(o.wall)) val.ignore(`${path}/wall`, "wall");
+  if (isStr(o.wall) && (hasRel || (hasOn && o.wall !== onWall))) val.ignore(`${path}/wall`, "wall");
   // Only a relation travels with the complete point it resolved to. An `on` is input-only.
   if ((hasOn || hasRel) && !(hasRel && hasXY)) {
     if (isNum(o.x)) val.ignore(`${path}/x`, "x");

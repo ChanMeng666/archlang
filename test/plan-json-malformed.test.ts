@@ -662,10 +662,29 @@ describe("Plan JSON fields read before emission", () => {
     for (const [field, n] of Object.entries(bounds)) ignored(doc({ [field]: n }), doc({}), [`/${key}/0/${field}`]);
   });
 
+  it("warns only for the changed fields of an exported L-shaped room's extent", () => {
+    const src = 'plan "L" { room id=r polygon (0,0) (4000,0) (4000,1000) (2000,1000) (2000,3000) (0,3000) }';
+    const json = planToJson(src).json!;
+    const room = json.rooms[0]!;
+    expect(room).toMatchObject({ x: 0, y: 0, width: 4000, height: 3000 });
+    const doc = (extra: object) => ({ ...json, rooms: [{ ...room, ...extra }] });
+    for (const key of ["x", "y", "width", "height"] as const)
+      ignored(doc({ [key]: room[key] + 1000 }), json, [`/rooms/0/${key}`]);
+    ignored(doc({ x: -1, height: 2999, arcs: Array(6).fill(null) }), json, ["/rooms/0/x", "/rooms/0/height"]);
+    read(doc({ width: 4000.0005 }));
+    // A curved edge can reach beyond its vertices. The export includes its true extremes.
+    const bay = readFileSync("test/floor-unassigned/bay-bungalow-arc-living.arch", "utf8");
+    const curved = planToJson(bay).json!;
+    const arc = curved.rooms.find((r) => r.arcs?.some(Boolean))!;
+    expect(arc).toBeDefined();
+    read({ ...curved, rooms: curved.rooms.map((r) => (r === arc ? { ...r, width: r.width + 1000 } : r)) });
+  });
+
   it("reports conflicting opening attachments and room classifications", () => {
     const door = { kind: "door", width: 900, on: { wall: "w", at: "1000" } };
     const attached = { ...wall({ id: "w" }), openings: [door] };
-    ignored({ ...attached, openings: [{ ...door, x: 20, y: 30, wall: "w" }] }, attached, [
+    read({ ...attached, openings: [{ ...door, wall: "w" }] });
+    ignored({ ...attached, openings: [{ ...door, x: 20, y: 30, wall: "other" }] }, attached, [
       "/openings/0/wall",
       "/openings/0/x",
       "/openings/0/y",

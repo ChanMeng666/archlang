@@ -41,6 +41,7 @@ import {
   wallPoints,
   placeBetween,
   placeOnEdge,
+  snapOpeningAt,
   type RelationCtx,
 } from "./opening-relation.js";
 
@@ -612,7 +613,7 @@ export function resolveAttachment(
     const segLen = segmentLength(seg);
     if (dist <= acc + segLen || k === segs.length - 1) {
       const along = dist - acc;
-      return { at: snapPt(segmentPointAlong(seg, along)), host: seg };
+      return { at: snapOpeningAt(p, segmentPointAlong(seg, along), snapPt), host: seg };
     }
     acc += segLen;
   }

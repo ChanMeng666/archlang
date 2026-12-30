@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import {
   type Diagnostic,
   describe as describePlan,
+  format,
   lint,
   planJsonToArch,
   planToJson,
@@ -89,6 +90,11 @@ async function roundTrip(name: string): Promise<Outcome[]> {
     const wantFacts = p.level === undefined ? directFacts : directFacts.levels!.find((l) => l.level === p.level)!;
     const wantLint = p.level === undefined ? directLint : directLint.filter((d) => d.level === p.level);
     const conv = sourceFromJson(p.bytes as string);
+    const notes = "error" in conv ? conv.error : conv.notes;
+    expect(
+      notes.filter((d) => d.code === "W_JSON_IGNORED_FIELD"),
+      name,
+    ).toEqual([]);
     if ("error" in conv) {
       out.push({ level: p.level, kind: "refused", codes: [...new Set(conv.error.map((d) => d.code ?? ""))] });
       continue;
@@ -155,6 +161,12 @@ describe("compile -f json → compile --from-json (the whole corpus)", () => {
 });
 
 describe("compile -f json writes the existing projection", () => {
+  it("treats north hidden alone as an authored up direction, just as fmt does", () => {
+    const source = 'plan "P" { north hidden column id=c at (0,0) size 200x200 }';
+    expect(format(source)).toContain("north up hidden");
+    expect(planToJson(source).json?.north).toBe("up");
+  });
+
   it("keeps an explicit north up on every page without answering for an old document", async () => {
     const column = "column id=c at (0,0) size 300x300";
     const src = `plan "P" { north up ${column} }`;

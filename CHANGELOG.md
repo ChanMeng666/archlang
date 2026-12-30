@@ -254,9 +254,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Plan JSON keeps an explicit `north up` so drafting does not ask again. Importing
   JSON now warns when a field has no effect, such as a swing on a window or hatch
   settings on a solid wall. `md --in-place` recognises CR, LF and CRLF and keeps
-  the original line endings. `transform --scale` now checks off-grid positions
-  per coordinate, including negative values, metric units and doors or windows
-  placed by point. It also keeps fractional grids such as 0.5 mm and 2.5 mm.
+  the original line endings. In CRLF documents, `extractArchBlocks()` now joins
+  the lines of each block's `source` with LF. Ordinary `md` output keeps the
+  CRLF after each replacement image. `transform --scale` checks each coordinate
+  separately, including negative values, metric units and openings placed by
+  point. For distances along a wall, it checks the position before grid snapping,
+  even when a loop or an expression sets the distance. It also keeps fractional
+  grids such as 0.5 mm and 2.5 mm.
 
 ## [1.83.0] - 2026-12-28
 
