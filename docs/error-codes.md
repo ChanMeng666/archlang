@@ -166,7 +166,7 @@ Errors can never be expected.
 | [`E_ROOM_CLEAR`](#e_room_clear) | error | A room's clear size cannot be used here. |
 | [`E_ROOM_CLEAR_EDGE`](#e_room_clear_edge) | error | A room's clear size was worked from a wall that is not the one on that edge. |
 | [`E_ROOM_NOT_RECTANGLE`](#e_room_not_rectangle) | error | A room-edge datum meets a circle, a slanted polygon, a polygon side of several runs or a polygon's centre; a `wall … between`/`wall … around` meets a polygon or circle room; or `walls from rooms` or a door or opening placed `between` two rooms meets a circle or a polygon with a slanted edge. |
-| [`E_ROOM_POLY_DEGENERATE`](#e_room_poly_degenerate) | error | Polygon room has fewer than three effective vertices. |
+| [`E_ROOM_POLY_DEGENERATE`](#e_room_poly_degenerate) | error | The room polygon encloses no area. |
 | [`E_ROOM_POLY_SELF_INTERSECT`](#e_room_poly_self_intersect) | error | Polygon room intersects itself. |
 | [`E_ROOM_RADIUS`](#e_room_radius) | error | Circular room needs a positive radius. |
 | [`E_ROOM_SIZE`](#e_room_size) | error | Room must have a positive size. |
@@ -2998,20 +2998,22 @@ wall interior thickness 100 { (3000, 0) (3000, 4000) }   # fixed: a number, not 
 
 ## E_ROOM_POLY_DEGENERATE
 
-*error* — Polygon room has fewer than three effective vertices.
+*error* — The room polygon encloses no area.
 
-**Cause.** After removing duplicate and straight-through (collinear) points, the ring encloses no area — so it has no floor, no centroid and no containment test.
+**Cause.** Duplicate points and points along a straight edge do not count as corners. An arc that retraces the first arc leaves no floor between them.
 
-**Fix.** Give the room at least three vertices that actually turn a corner.
+**Fix.** With straight edges, use at least three corners. With an arc, use at least two vertices and enclose nonzero area.
 
 ```arch static
-room polygon (0,0) (4000,0) (8000,0)   # error: all three are collinear
+room polygon (2000,0) (6000,0) (8000,0)   # error: all three points lie on one line
+room polygon (-1000,0) arc (1000,0) radius 1000 cw arc (-1000,0) radius 1000 ccw   # error: the second arc retraces the first
 ```
 
 **Fixed.**
 
 ```arch static
-room polygon (0,0) (4000,0) (4000,3000)   # fixed: the third point turns a corner
+room polygon (2000,0) (6000,0) (6000,3000)   # fixed: move the third point off the line
+room polygon (-1000,0) arc (1000,0) radius 1000 cw arc (-1000,0) radius 1000 cw   # fixed: continue clockwise to complete the circle
 ```
 
 ## E_ROOM_POLY_SELF_INTERSECT
