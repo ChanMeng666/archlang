@@ -659,3 +659,21 @@ it("normalizes all CRs at the end of a comment inside retained text", () => {
     expect(formatChecked(kept.formatted, { preserveLineEndings: true })).toEqual(kept);
   }
 });
+
+it("keeps one gap between strip rooms with or without a comment", () => {
+  for (const eol of ["\n", "\r\n", "\r"]) {
+    for (const suffix of ["", " # divider"]) {
+      const src = [
+        'plan "P" { strip right at (0,0) gap 100 height 3000 {',
+        "room id=a size 3000" + suffix,
+        "  ",
+        "",
+        "room id=b size 2000 } }",
+      ].join(eol);
+      const once = formatChecked(src);
+      expect(once.parsed).toBe(true);
+      expect(once.formatted).toContain("size 3000" + (suffix ? "  # divider" : "") + "\n\n    room id=b size 2000");
+      expect(formatChecked(once.formatted)).toEqual(once);
+    }
+  }
+});

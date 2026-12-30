@@ -448,9 +448,13 @@ function stairDoc(s: StairNode, comments: Comment[], source: string): Doc {
   return concat([stairHeadStr(s), " ", slotsDoc(slots, s.span!, comments, source)]);
 }
 
-/** A `strip` with comments inside it; `undefined` with none, so its plain printing stands. */
+/** Weave a `strip` with comments or a blank between rooms, as for wall points. */
 function stripDoc(s: StripNode, comments: Comment[], source: string): Doc | undefined {
-  if (commentsIn(s.span!, comments).length === 0) return undefined;
+  if (
+    !hasComment(s.span!, comments) &&
+    !s.rooms.some((r, i) => i > 0 && gapHasBlank(s.rooms[i - 1]!.span!.end, r.span!.start, source))
+  )
+    return undefined;
   const slots = s.rooms.map((r) => ({ start: r.span!.start, end: r.span!.end, block: false, doc: stripRoomStr(r) }));
   return concat([stripHeadStr(s), " ", slotsDoc(slots, s.span!, comments, source)]);
 }
