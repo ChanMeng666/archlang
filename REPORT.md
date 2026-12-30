@@ -87,6 +87,21 @@ Run `node report/types.mjs`. The in-memory consumer imports each corresponding d
 
 Array.map supplies a numeric index as argument two. The old unary callable can ignore that argument. The new optional object parameter rules out the callback assignment. A unary overload alongside the new signature would allow both documented call forms and preserve the old assignment. See docs/language-reference.md 72–73 for the LF default and docs/testing.md 209 for the release compatibility policy. Unreleased 46–52 covers the option but misses this source incompatibility. The repository's own type variance comparison reports zero findings here. The consumer demonstrates the gap. Location is `src/format.ts:178`, `formatChecked`. No matching card or hunt 34–41 finding. Callers can use `.map(s => formatChecked(s))` today.
 
+### F1 · P3 · Thick-wall backing changes the default fix without a release note
+
+```arch
+plan "P" {
+  wall partition thickness 900 { (0,0) (3000,0) }
+  furniture wc at (1000,-1050) size 400x600
+}
+```
+
+Run `node report/fixtures.mjs`, or `lint - --strict --json` and `fix - --dry-run --json` on both CLIs. The old lint code is W_FIXTURE_FLOATING with no applied edit. The candidate returns W_FIXTURE_BACK_TO_ROOM and a machine-applicable `rotate 180`. Lint after that change is empty. Moving the piece to y=450 changes strict lint **2 → 0** with no rotation needed. At y=−1051 both still report floating.
+
+The wall occupies −450 to +450. At −1050 the WC ends at −450. Its bottom touches the wall, so the turn is correct per docs/error-codes.md 5028, which places the unrotated back at the top. At +450 the top already touches. The issue is the missing warning and automatic-edit migration note. Unreleased 173–178 is about wet-room enclosure. Lines 273–275 cover openings. This case has no room and no opening. The effect reaches an ordinary `fix`, even without `--unsafe`. See `backingScan` in src/fixture-orientation.ts, `fixtureFloating` and `fixtureBackToRoom` in src/lint/rules/furniture.ts. Related implementation e5fcaa755 came from RM9.761, whose card describes enclosure. RM9.545 covers curved walls. No matching omission in 34–41.
+
+This affects 21 generated inputs, all `wet-` with suffixes 009, 012, 019, 020, 033, 037, 046, 050, 055, 063, 068, 071, 082, 092, 094, 109, 112, 119, 137, 139 and 140. Their 900 mm walls also have a 50 mm collision. Rotating fixes orientation only. The small case above removes that confounder.
+
 ### T2 · P3 · Public declaration additions missing from the release notes
 
 Run `node report/types.mjs` on the two declaration trees. The following optional members were absent in npm. They appear in the corresponding public interfaces, so a consumer using `keyof` sees them. No plan is required. For example, `const key: keyof AssertionResult = "excessRooms"` becomes valid.
@@ -114,3 +129,11 @@ Beyond T1 and T2, the changes are expected. `FormatResult.lineEndingConflict` fo
 - For lint, validate and compile, one expected warning keeps strict exit 0. With `--hide-expected`, all three change from unknown flag (3) to 0, `hidden_expected:1` and empty diagnostics. Expected under 19–24.
 - `fmt - --json` preserves CRLF instead of emitting LF. With a CR-only source and a backslash followed by CR inside the quoted plan name, **0 → 2**, `refusal:"readback"`, `changed:false`. A literal CR in the old reprint would split the string. Expected under 46–52.
 - Unconfirmed as a new defect. Serializing and parsing a result before `feedbackForResult` loses the new excess metadata and predicate identity. The limit control gets advice to add a bedroom even on the candidate. The serialized path already gave that answer in npm. Docs/intent.md 536–537 describes feeding the result directly to the function. Both releases also say “no room” for “needed 2, found 1” (noRoom).
+
+## Duplicate with a remaining release-note gap
+
+**D1 · P3**. Hunt 38 M4 and RM9.786 M4 already identify the broken example. The implementation has improved. `node report/fixtures.mjs` runs `explain E_INTENT_NOT_ADJACENT` and checks the examples. With two adjoining 3000 × 3000 rooms a and b and walls from rooms, the old `door between a and b` gives E_PARSE, exit 2. The new `door between a and b at center width 800` and its opening variant both give exit 0 in both builds. The shared clear run is 3000 − 2 × 100 = 2800 mm. See src/error-catalog/intent.ts, E_INTENT_NOT_ADJACENT, and src/cli/commands-meta.ts, cmdExplain. Unreleased 186–189 describes a window example, leaving the door and cased opening corrections unmentioned. Counted once as a documentation omission. No further duplicate in the other seven reports.
+
+## Core sweep checkpoint
+
+The core pass finished on 3,992 inputs, including 720 tracked .arch files, 823 Markdown examples, 649 extra plan-wrapped fragments and 1,800 distinct seeded plans. All 1,800 generated plans compile on both builds. Across this pass the old build accepted 3,087 inputs and the candidate 3,095. **No new compile failures**, no previously passing brief failed and no emitted Plan JSON page failed to compile after the round trip. The targeted error rows are separate. See `report/inputs.mjs` for the xorshift32 seed 0x43ad2026 and `node report/run.mjs core wet-009` for a detailed pair.
