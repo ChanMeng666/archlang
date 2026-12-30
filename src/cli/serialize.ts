@@ -139,7 +139,7 @@ async function serialize(
     case "svg":
       return svg;
     case "dxf":
-      return toDxf(scene, { roomAreas: true });
+      return toDxf(scene, { roomAreas: true, onDiagnostic });
     case "txt":
       return renderAscii(scene, { cols: args.cols, charset: asciiCharset(args) });
     case "pdf":

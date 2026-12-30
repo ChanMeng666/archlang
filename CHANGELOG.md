@@ -357,6 +357,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The SVG north arrow keeps bearings such as 44.999° instead of rounding them to 45°.
 - The reference explains where polygon labels start, how a two-point fence with
   `close` is measured and why a curved room can miss a thin outdoor overlap.
+- Doors crossing a joint between curves or between a curve and a straight wall
+  now swing from the cut jambs. DXF keeps circulation paths dashed. The CLI
+  and library (`toDxf` with `onDiagnostic`) report truncated room metadata.
+  PDF skips zero-width strokes and warns when it reduces a sheet's scale to keep
+  both sides within 14,400 points. The scale row uses the sheet's wording for
+  `not_to_scale`, including when the PDF is saved as a picture.
+  Improved input validation.
 
 ## [1.83.0] - 2026-12-28
 
