@@ -45,6 +45,24 @@ test.describe("embed page", () => {
     await expect(page.locator("#embedErr")).toContainText("Terrain checks did not load");
   });
 
+  test("a failed join check keeps the embedded drawing and labels roof windows as unchecked", async ({ page }) => {
+    const src = `plan "Two roofs" {
+      units mm
+      room at (0,0) size 6000x4000 label "Study"
+      roof polygon (0,0) (6000,0) (6000,4000) (0,4000) ridge x pitch 35
+      roof polygon (8000,0) (14000,0) (14000,4000) (8000,4000) ridge x pitch 35
+      roof_window at (3000,1000) width 780 length 1180
+    }`;
+    await page.route(reader, (route) => route.abort());
+    await page.goto(`/embed.html${await embedHash(src)}`);
+    await waitForPlan(page);
+    await expect(page.locator(".pz-stage svg")).toContainText("Study");
+    await expect(page.locator("#embedErr")).toBeVisible();
+    await expect(page.locator("#embedErr")).toHaveText(
+      "Roof window joins were not checked. Reload the page to try again.",
+    );
+  });
+
   test("a loaded terrain reader checks the embedded survey", async ({ page }) => {
     const loaded = page.waitForResponse(reader);
     await page.goto(`/embed.html${await embedHash(survey)}`);
@@ -243,9 +261,9 @@ test.describe("embed page", () => {
     await expect(page.locator(".embed-editor")).toBeVisible();
   });
 
-  // Card RM9.627: what checks a plan's keeps is a chunk of its own, loaded for a plan that writes one.
-  const keepPlan = (keep: string, width = 6000) =>
-    SIMPLE_PLAN.replace(/6000/g, `${width}`).replace(/\}\s*$/, `  ${keep}\n}`);
+  // The embed loads keep checks, sheet tables and outdoor ordering in the same chunk.
+  const withStatement = (statement: string, width = 6000) =>
+    SIMPLE_PLAN.replace(/6000/g, `${width}`).replace(/\}\s*$/, `  ${statement}\n}`);
   const GOOD_KEEP = "keep fixed main.left at 0";
   const BAD_KEEP = "keep fixed nobody.left at 0";
   const NOT_CHECKED = "This plan's keeps were not checked.";
@@ -263,9 +281,47 @@ test.describe("embed page", () => {
     return release;
   };
 
+  const DRAWING_NOTICE = "Part of this drawing hasn't loaded yet. Reload the page to try again.";
+
+  test("an interrupted outdoor drawing loads in full after a reload", async ({ page }) => {
+    const lawn = withStatement("outdoor lawn at (6500,0) size 3000x2000");
+    await page.route(KEEP_CHUNK, (route) => route.abort());
+    await page.goto(`/embed.html${await embedHash(lawn)}`);
+    const notice = page.locator("#embedErr");
+    await expect(notice).toBeVisible();
+    await expect(notice).toHaveText(DRAWING_NOTICE);
+    await expect(page.locator(".pz-stage svg")).toHaveCount(0);
+
+    await page.unroute(KEEP_CHUNK);
+    await page.reload();
+    await expect(page.locator(".pz-stage svg #L-PLNT")).toHaveCount(1);
+    await expect(notice).toBeHidden();
+  });
+
+  test("late notes replace the previous drawing and clear its notice", async ({ page }) => {
+    const release = await holdKeepChunk(page);
+    await page.goto(`/embed.html${await embedHash(SIMPLE_PLAN, "editable=1")}`);
+    await waitForPlan(page);
+    const stage = page.locator(".pz-stage");
+    const previous = await stage.innerHTML();
+    const notice = page.locator("#embedErr");
+    const requested = page.waitForRequest(KEEP_CHUNK);
+    await page.locator("#embedSrc").fill(withStatement('notes "Check the sill height"', 9000));
+    await requested;
+    try {
+      await expect(notice).toHaveText(`${DRAWING_NOTICE} Showing the previous plan.`, { timeout: 10_000 });
+      await expect(notice).toBeVisible();
+      expect(await stage.innerHTML()).toBe(previous);
+    } finally {
+      release();
+    }
+    await expect(stage.locator("svg")).toContainText("Check the sill height");
+    await expect(notice).toBeHidden();
+  });
+
   test("a keep whose check cannot load is said to be unchecked, a bad one included", async ({ page }) => {
     await page.route(KEEP_CHUNK, (route) => route.abort());
-    await page.goto(`/embed.html${await embedHash(keepPlan(BAD_KEEP))}`);
+    await page.goto(`/embed.html${await embedHash(withStatement(BAD_KEEP))}`);
     await waitForPlan(page);
     await expect(page.locator("#embedErr")).toHaveText(NOT_CHECKED);
     await expect(page.locator(".pz-stage svg")).toContainText("Main");
@@ -273,7 +329,7 @@ test.describe("embed page", () => {
 
   test("a bad keep whose check comes late ends on the error card", async ({ page }) => {
     const release = await holdKeepChunk(page);
-    await page.goto(`/embed.html${await embedHash(keepPlan(BAD_KEEP))}`);
+    await page.goto(`/embed.html${await embedHash(withStatement(BAD_KEEP))}`);
     await expect(page.locator("#embedErr")).toHaveText(NOT_CHECKED);
     await expect(page.locator(".pz-stage svg")).toContainText("Main");
     release();
@@ -284,7 +340,7 @@ test.describe("embed page", () => {
 
   test("a good keep whose check comes late loses the notice and keeps the drawing and the view", async ({ page }) => {
     const release = await holdKeepChunk(page);
-    await page.goto(`/embed.html${await embedHash(keepPlan(GOOD_KEEP))}`);
+    await page.goto(`/embed.html${await embedHash(withStatement(GOOD_KEEP))}`);
     await expect(page.locator("#embedErr")).toHaveText(NOT_CHECKED);
     const stage = page.locator(".pz-stage");
     const fitted = await stage.evaluate((el) => el.style.transform);
@@ -309,7 +365,7 @@ test.describe("embed page", () => {
   test("a source typed while a keep's check is awaited is the one that stays", async ({ page }) => {
     const release = await holdKeepChunk(page);
     const asked = page.waitForRequest(KEEP_CHUNK);
-    await page.goto(`/embed.html${await embedHash(keepPlan(BAD_KEEP), "editable=1")}`);
+    await page.goto(`/embed.html${await embedHash(withStatement(BAD_KEEP), "editable=1")}`);
     await asked;
     await page.locator("#embedSrc").fill(SIMPLE_PLAN.replace(/6000/g, "9000"));
     await waitForPlan(page);
@@ -328,7 +384,7 @@ test.describe("embed page", () => {
     await page.goto(`/embed.html${await embedHash(SIMPLE_PLAN, "editable=1")}`);
     await waitForPlan(page);
     const good = await page.locator(".pz-stage").innerHTML();
-    await page.locator("#embedSrc").fill(keepPlan(BAD_KEEP, 9000));
+    await page.locator("#embedSrc").fill(withStatement(BAD_KEEP, 9000));
     await expect(page.locator("#embedErr")).toHaveText(NOT_CHECKED);
     expect(await page.locator(".pz-stage").innerHTML()).not.toBe(good);
     release();

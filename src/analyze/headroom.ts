@@ -78,6 +78,7 @@ import {
   type RoofLayers,
   settledOver,
   underOf,
+  underDormerLining,
 } from "./carried-roof.js";
 import { area, edges } from "./charged-slabs.js";
 import { headroomCap, type HeadroomCap } from "./headroom-cap.js";
@@ -1030,8 +1031,10 @@ function measureRoom(room: RRoom, st: Storey, over: readonly CarriedRoof[]): Hea
 }
 
 /** Which surface `over` gives: unlined when any of it is a roof's outer one. */
-const carriedAs = (over: readonly CarriedRoof[]): Pick<HeadroomMeasure, "carried"> =>
-  over.length > 0 ? { carried: over.some((c) => c.unlined) ? "unlined" : "lined" } : {};
+const carriedAs = (over: readonly CarriedRoof[], room?: readonly Point[]): Pick<HeadroomMeasure, "carried"> =>
+  over.length > 0
+    ? { carried: over.some((c) => c.unlined && (!room || !underDormerLining(c, room))) ? "unlined" : "lined" }
+    : {};
 
 /**
  * Whether a carried roof reaches a room left unread by a spent budget: by the box round all of them, read once,
@@ -1095,7 +1098,8 @@ export function measureHeadroom(
           try {
             if (!read) layers = onto(i);
             read = true;
-            const { over, outlines, hidden, notCarried } = layers ? settledOver(layers, roomRing(room)) : { over: [] };
+            const ring = layers && roomRing(room);
+            const { over, outlines, hidden, notCarried } = layers && ring ? settledOver(layers, ring) : { over: [] };
             // Keep the carried roof for the ridge and WoFlV table even when there are no bands.
             let m: HeadroomMeasure;
             if (cap === "slab-above-too-thick") {
@@ -1112,7 +1116,7 @@ export function measureHeadroom(
               continue;
             }
             const outlined = outlines && missing ? { omitted: "roof-outline" as const, outlines, hidden } : {};
-            out.push({ ...m, ...outlined, ...carriedAs(over), ...(over.length > 0 ? { under: over } : {}) });
+            out.push({ ...m, ...outlined, ...carriedAs(over, ring), ...(over.length > 0 ? { under: over } : {}) });
             continue;
           } catch (signal) {
             if (!(signal instanceof StepLimitSignal)) throw signal;

@@ -2,6 +2,7 @@
  * The drawing's work counters of one compile, for the pinned work-count table.
  */
 import { SHEET_RENDERERS } from "../../src/sheet-renderers.js";
+import { EDIT_ADVICE } from "../../src/publish-fixes.js";
 import { KEEP_MEASURES } from "../../src/keep-measure.js";
 import type { SiteKeepReader } from "../../src/keep.js";
 import { type CompileWork, newCompileWork } from "../../src/compile-work.js";
@@ -32,6 +33,7 @@ export function compileWork(source: string, opts: CompileOptions = {}, site?: Si
     undefined,
     undefined,
     site,
+    EDIT_ADVICE,
     KEEP_MEASURES,
   );
   return work;

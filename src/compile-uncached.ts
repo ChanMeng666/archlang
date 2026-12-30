@@ -17,6 +17,7 @@ import type { CompileWork } from "./compile-work.js";
 import { compileUncachedWithoutErrorCard, type StoreyLayer } from "./pipeline.js";
 import type { CompileOptions, CompileResult } from "./types.js";
 import { siteKeepReader } from "./keep-site.js";
+import { EDIT_ADVICE } from "./publish-fixes.js";
 import { KEEP_MEASURES } from "./keep-measure.js";
 import { PLUGIN_CHECKS } from "./plugin-shape-check.js";
 import { toIso } from "./view/iso.js";
@@ -56,6 +57,7 @@ export function compileUncached(source: string, opts: CompileOptions, work?: Com
     circulationWalks,
     IN_WORDS,
     siteKeepReader,
+    EDIT_ADVICE,
     KEEP_MEASURES,
     PLUGIN_CHECKS,
   );

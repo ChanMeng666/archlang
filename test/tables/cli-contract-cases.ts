@@ -13,7 +13,7 @@ import { sha256Hex as sha256 } from "../../src/cli/source-hash.js";
 
 export type Run = (args: string[]) => Promise<{ status: number | null; stdout: string; stderr: string }>;
 
-export const SCENARIOS = ["ok", "user", "usage", "strict"] as const;
+export const SCENARIOS = ["ok", "user", "usage", "strict", "rollback"] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
 /** A command's argv builders; `d` is the scratch directory {@link setup} filled. */
@@ -222,6 +222,10 @@ export const CASES: Record<string, Case> = {
 export function setup(d: string): void {
   mkdirSync(d, { recursive: true });
   writeFileSync(join(d, "bad.arch"), BAD_PLAN);
+  writeFileSync(
+    join(d, "cycle.arch"),
+    'plan "P" {\nroom id=hall right-of bedrom size 3000x3000\nroom id=bedroom right-of hall size 3000x3000\n}',
+  );
   writeFileSync(join(d, "edit.arch"), EDIT_PLAN);
   writeFileSync(join(d, "bad.json"), "{ nope");
   writeFileSync(join(d, "empty.arch"), 'plan "Empty" {}');
@@ -259,6 +263,8 @@ export async function observe(run: Run, d: string, cmd: string, scenario: Scenar
   if (scenario === "usage") argv = usageArgv(cmd);
   else if (scenario === "strict") {
     if (cmd === "compile") argv = ["compile", join(d, "empty.arch"), "--strict", "--json"];
+  } else if (scenario === "rollback") {
+    if (cmd === "fix") argv = ["fix", join(d, "cycle.arch"), "--unsafe", "--dry-run", "--json"];
   } else if (c?.skip) argv = undefined;
   else if (scenario === "ok") argv = c?.ok?.(d);
   else argv = c?.user && "argv" in c.user ? c.user.argv(d) : undefined;

@@ -7,10 +7,10 @@
  */
 import type { Scene } from "archlang";
 import { compile } from "./compiler.js";
-import { KEEP_MEASURES, SHEET_RENDERERS } from "./keep-measures-core.js";
+import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "./keep-measures-core.js";
 import { copyText, TextNotReady } from "./copy-text.js";
 import { worldFor } from "./lib-world.js";
-import { siteKeepsNow, terrainUnchecked } from "./site-keeps.js";
+import { siteKeepsNow, terrainUnchecked, uncheckedNotice } from "./site-keeps.js";
 import { exampleNameForText } from "./examples.js";
 import { buildChatPrompt, CHAT_HOSTS, type ChatHost, chatHostUrl, isChatHost } from "./llm-prompt.js";
 import { createShortLink, encodeSrc, fitsFullLink, set3dFlag, shareableHref, updateHash } from "./share-write.js";
@@ -396,15 +396,27 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
   /**
    * The full paste-ready prompt (source + facts + diagnostics) for the current plan: the text, or,
    * while `describe()`, or the fix texts of a plan with diagnostics, are not in yet, a promise of it.
-   * A survey that could not be checked cannot supply a complete prompt.
+   * An unchecked survey or roof window join cannot supply a complete prompt.
    */
   function llmPrompt(): string | Promise<string> | undefined {
     const source = getSource();
     // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
     const world = worldFor(source);
     const site = siteKeepsNow();
-    const { diagnostics, ast } = compile(source, world, site, undefined, KEEP_MEASURES, SHEET_RENDERERS);
-    if (terrainUnchecked(ast, site)) return undefined;
+    const { diagnostics, ast, windowsUnchecked } = compile(
+      source,
+      world,
+      site,
+      undefined,
+      KEEP_MEASURES,
+      SHEET_RENDERERS,
+      EDIT_ADVICE,
+    );
+    const terrain = terrainUnchecked(ast, site);
+    if (terrain || windowsUnchecked) {
+      flash("Couldn't copy the prompt. " + uncheckedNotice(terrain, windowsUnchecked));
+      return undefined;
+    }
     const prompt = ({ describe, llmPromptText }: Describes, texts: FixText | undefined) =>
       llmPromptText({
         source,
@@ -427,10 +439,7 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
   async function copyPrompt(): Promise<boolean> {
     try {
       const prompt = llmPrompt();
-      if (prompt === undefined) {
-        flash("Couldn't copy the prompt because terrain checks did not load. Reload the page to try again.");
-        return false;
-      }
+      if (prompt === undefined) return false;
       const copied = copyText(prompt);
       if (typeof prompt === "string") await copied;
       else {

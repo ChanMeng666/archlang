@@ -107,6 +107,12 @@ export const READERS: Readonly<Record<string, Reader>> = {
   renderErrorSvg: (s) => core.renderErrorSvg(s, everything(s)),
   nextDiagnostic: (s) => core.nextDiagnostic({ diagnostics: core.compile(s).diagnostics, lint: core.lint(s) }),
   applyFixes: (s) => core.applyFixes(s, allFixes(s)),
+  fixPassRejection: (s) => {
+    const pass = core.applyFixes(s, allFixes(s));
+    const after = core.compile(pass.output).diagnostics;
+    // Keeping the pass is the usual answer. A null would read as no answer at all.
+    return { rejection: core.fixPassRejection(s, pass.applied, core.compile(s).diagnostics, after) ?? "keep the pass" };
+  },
   rankFixes: (s) => core.rankFixes(allFixes(s)),
   explainUnfixed: (s) => core.explainUnfixed(everything(s), { declined: new Map() }),
   // The editor's questions, asked at offsets all over the source.

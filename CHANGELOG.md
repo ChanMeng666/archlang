@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A roof with unequal wall thicknesses checks a sloping ceiling against each roof plane.
+  A closed wall ring now rejects a ceiling where the inner faces meet or cross.
+- A roof window covered by a joining roof or crossing a valley, ridge or dormer side now
+  reports `E_ROOF_WINDOW_FACE`. Touching the valley is allowed. If the join check cannot
+  load, the playground and embed show the drawing with a notice.
+- A fractional translation can no longer lose a polygonal gable's ridge through round-off
+  in the parallel-edge test.
+- Attic headroom uses a dormer's finished lining where it rises above the floor, even if
+  the main roof has no ceiling. Stairs and garage door lifts under that lining also report
+  finished heights. The rest of the roof still gives an upper limit.
+- A window head above a dormer's finished ceiling now triggers `W_OPENING_ABOVE_LINING`
+  even when the main roof has no ceiling.
+- `fix` keeps a valid door height when moving a door onto its named wall. It
+  skips radius fixes that would force a narrower doorway or put a sliding
+  door on a curve. Automatic edits protect comments and keep the next
+  statement separate. The CLI and MCP return `stopReason` when a pass
+  rolls back. The new `fixPassRejection` export lets other tools check a
+  pass against the same rules. Patch previews mark missing final newlines.
+  Both `fix - --json` and `finish - --json` report no write.
+
 ## [1.84.0] - 2026-12-30
 
 **When upgrading** — Plain `archlang fix` can now turn a bathroom fixture

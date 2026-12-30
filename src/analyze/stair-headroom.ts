@@ -69,6 +69,7 @@ import {
   runsPast,
   settledOver,
   SLIVER,
+  underDormerLining,
   withOwnRoofs,
 } from "./carried-roof.js";
 import { charge } from "./ring-charge.js";
@@ -564,8 +565,12 @@ export function readStairUnderRoof(
   const landsAlong = landed[slope] < span[slope] || landed[slope + 2]! > span[slope + 2]!;
   // A straight stair across the slope has its landings beside it: only the walls at its sides can stop those.
   const beside = landed[along + 2]! - landed[along]! <= breadth;
+  // The keys cover both the head and the flight. A stair crossing onto
+  // the bare roof still gives an upper bound. Keep the shared record intact.
+  if (c.dormerLining) charge(4 * pieces.length + past.length);
+  const finished = c.dormerLining && pieces.every((p) => underDormerLining(c, ringOf(p)));
   return {
-    roof: c,
+    roof: finished ? { ...c, unlined: false } : c,
     head: Math.min(headUnderRoof, cap),
     headUnderRoof,
     highest,

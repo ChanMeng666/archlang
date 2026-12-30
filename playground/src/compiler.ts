@@ -9,20 +9,18 @@
  *
  * Its `compile` is the core's `compileDrawing` (cards 3.19, RM9.627): `compile()` without
  * `onError: "svg"`'s error card, so the compiler chunk carries neither the card's renderer nor the
- * catalogue's fix column it prints. For every call that does not ask for the card it is `compile()`;
- * no playground module imports the other one (playground/test/core-files.test.ts), and the embed,
+ * catalogue's fix column it prints.
+ * No playground module imports the other one (playground/test/core-files.test.ts), and the embed,
  * the one page that shows the card, draws it on a broken plan with `renderErrorSvg`, which that
  * plan loads (error-card.ts). It is read from the build entry itself (`archlang/compile-path`,
  * vite.config.js), since `dist/index.js` does not export it. `describe()` is not one either (card
  * RM9.285): the embed never runs it, so it has its own door (describe-core.ts) and chunk, and no
  * module on the embed path may import that door.
  *
- * Nor does its `compile` carry what measures a plan's keeps (card RM9.627): that is its fifth argument,
- * `KEEP_MEASURES` (keep-measures-core.ts). Every caller on the main page hands it in, so its results are the
- * ones `compile()` gives; the embed hands it in once a source that writes a keep has loaded it
- * (keep-measures-page.ts). The last argument draws a sheet's tables and orders its ground layers. It comes from the same
- * chunk, also loaded for tables, outdoor layers and imports. playground/test/keep-measures.test.ts
- * holds the callers to both.
+ * The main page supplies KEEP_MEASURES, SHEET_RENDERERS and EDIT_ADVICE (keep-measures-core.ts), so its
+ * results are the ones `compile()` gives. The embed supplies the measures and the sheet renderers once a
+ * source that needs them has loaded them (keep-measures-page.ts). It only displays messages and
+ * catalogued remedies, so it passes no edit advice. playground/test/keep-measures.test.ts checks every call.
  */
 export {
   compileDrawing as compile,

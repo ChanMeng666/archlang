@@ -21,7 +21,6 @@ import { actOnQuarterTurn, inverse } from "../../algebra/d4-ops.js";
 import { symbolFrame } from "../../elements/fixture-families.js";
 import { defaultFootprint, fixtureSpec } from "../../fixtures-catalog.js";
 import { backsOntoWall } from "../../fixtures-catalog-facts.js";
-import { numericEdit } from "../../id-spans.js";
 import { fmt2 } from "../../num-format.js";
 import type { RFurniture } from "../../ir.js";
 import type { LintContext, LintRule } from "../context.js";
@@ -147,7 +146,7 @@ export const footprintTransposed: LintRule = {
                   title: `swap the size to \`${swap.text}\`, the ${f.category}'s catalogue footprint the right way round`,
                   applicability: "maybe-incorrect" as const,
                   fixId: "footprint-transposed",
-                  edits: [numericEdit(swap.span, swap.text)],
+                  edits: [{ span: swap.span, newText: swap.text }],
                 },
               ],
             }

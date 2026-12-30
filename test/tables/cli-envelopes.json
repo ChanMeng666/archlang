@@ -1,5 +1,5 @@
 {
-  "_reason": "RM9.632 on e7050558f adds refusal to fmt user for parse and readback failures",
+  "_reason": "RM9.771 on 7623718e2 records stopReason when fix rolls back a pass",
   "rows": {
     "compile ok": ["bytes", "diagnostics", "format", "ok", "output", "summary"],
     "compile user": ["diagnostics", "error_kind", "format", "ok"],
@@ -109,6 +109,19 @@
       "passes",
       "skipped",
       "source_hash",
+      "target",
+      "unresolved",
+      "wrote"
+    ],
+    "fix rollback": [
+      "applied",
+      "error_kind",
+      "ok",
+      "output_hash",
+      "passes",
+      "skipped",
+      "source_hash",
+      "stopReason",
       "target",
       "unresolved",
       "wrote"

@@ -60,7 +60,7 @@ import {
   type WallSegment,
 } from "./geometry.js";
 import { collinearOverlapLength, effectiveVertices, polygonEdges, VERTEX_EPS } from "./geometry/polygon.js";
-import { printedAttachment } from "./attach.js";
+import { printedAttachment } from "./attach-pos-fix.js";
 import { chargeSteps, withStepMeter } from "./expr.js";
 import { arcOpeningVoid } from "./geometry/arc-opening.js";
 import { alongHost } from "./host-spot.js";

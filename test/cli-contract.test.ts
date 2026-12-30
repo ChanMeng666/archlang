@@ -94,6 +94,13 @@ describe.each(COMMANDS)("%s", (cmd) => {
   });
 });
 
+it("records why fix rolled back a pass", async () => {
+  const o = (await observe(runArch, dir, "fix", "rollback"))!;
+  expect(o.status).toBe(EXIT.USER);
+  expect(JSON.parse(o.stdout)).toMatchObject({ passes: 0, stopReason: expect.stringContaining("E_LAYOUT_CYCLE") });
+  expectEnvelope(o.key, o.keys);
+});
+
 it("records the strict compile failure alongside ordinary source failures", async () => {
   const o = (await observe(runArch, dir, "compile", "strict"))!;
   expect(o.status).toBe(EXIT.USER);

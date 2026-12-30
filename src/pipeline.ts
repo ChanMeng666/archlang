@@ -46,12 +46,13 @@ import type { toIso } from "./view/iso.js";
 import { renderSvgWith } from "./backends/svg-drawing.js";
 import type { SheetRenderers } from "./sheet-renderers.js";
 import { wordSpanOf } from "./id-spans.js";
-import { zoneFillHints } from "./ir/side-tables.js";
+import { uncheckedRoofWindows, zoneFillHints } from "./ir/side-tables.js";
 import { capDiagnostics, MAX_DIAGNOSTICS, offsetToLineCol } from "./diagnostics.js";
 import { createRegistry, BUILTIN_REGISTRY } from "./registry.js";
 import type { Runtime } from "./registry.js";
 import { NULL_WORLD } from "./world.js";
-import { link } from "./import.js";
+import { coversComment, link } from "./import.js";
+import type { EditAdvice } from "./publish-fixes.js";
 import type { Scene } from "./scene.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import type { CompileError, CompileOptions, CompilePage, CompileResult } from "./types.js";
@@ -149,7 +150,8 @@ export type StoreyLayer = (
  * given, writes the caption of an accessible drawing and names its `dims auto` figures, and without it an accessible drawing has an
  * empty `<desc>` (`src/describe/caption.ts`); `site`, when
  * given, measures the plan's site keeps (`siteKeepReader`, `src/keep-site.ts`), and without it each is
- * reported as not checked, never as holding (`evaluateSiteKeeps`, `src/keep.ts`); `keeps`
+ * reported as not checked, never as holding (`evaluateSiteKeeps`, `src/keep.ts`). An editor or API
+ * supplies `advice` for position searches and final edit checks. The read-only embed omits it. `keeps`
  * (`KEEP_MEASURES`, `src/keep-measure.ts`) does the same for every other keep; `checks`
  * (`PLUGIN_CHECKS`, `src/plugin-shape-check.ts`) holds a plugin's results to their shape, and a caller that
  * hands none drops `opts.plugins` first (`chunkOptions`, `src/compile-drawing.ts`). `opts.onError` is not read here: a plan with an error has
@@ -168,6 +170,7 @@ export function compileUncachedWithoutErrorCard(
   walks?: CirculationWalks,
   words?: Captions,
   site?: SiteKeepReader,
+  advice?: EditAdvice,
   keeps?: KeepMeasures,
   checks?: PluginChecks,
 ): CompileResult {
@@ -185,7 +188,9 @@ export function compileUncachedWithoutErrorCard(
   // resolve (AST→IR, the single place semantics live) → render. `resolveAll` is the
   // level-aware resolve: one ResolvedPlan per `level` block (none → one plan, as before).
   const linked = plan ? link(plan, world, registry) : null;
-  const resolved = linked ? resolveAllWith(site, linked.plan, registry, world, keeps, checks) : null;
+  const resolved = linked
+    ? resolveAllWith(site, linked.plan, registry, world, advice?.attachPosFix, keeps, checks)
+    : null;
   // A terrain no wall stands on yields to an error the stages report (parse, import, resolve; RM9.112,
   // RM9.124 (1)): any of them may have dropped the wall that stands on it, and they are the errors
   // `resolvePlan()` sees too. The errors only `compile()` adds below, from its options and budgets (a
@@ -202,6 +207,7 @@ export function compileUncachedWithoutErrorCard(
   const themeWord = plan ? unknownThemeDiagnostic(plan, runtime.themes) : undefined;
   if (themeWord) all.push(themeWord);
   const hasError = () => all.some((d) => d.severity === "error");
+  let windowsUnchecked = false;
   let draw: ReturnType<StoreyLayer>["draw"];
   const room: DrawRoom = { units: 0 };
   // The drawing budget, before anything is drawn: estimated over every storey, and only for a
@@ -211,6 +217,7 @@ export function compileUncachedWithoutErrorCard(
     // Only the drawing explains paint. Keep resolve, describe and lint unchanged. Reserve at most
     // the ordinary diagnostic slots and one for the truncation marker across all storeys.
     for (const { ir } of storeys) {
+      if (!site && uncheckedRoofWindows.has(ir)) windowsUnchecked = true;
       const hints = zoneFillHints.get(ir);
       if (!hints) continue;
       for (const [zone, file] of hints) {
@@ -380,11 +387,18 @@ export function compileUncachedWithoutErrorCard(
   // A truncated error still blocks rendering above and yields E_DIAGNOSTIC_LIMIT here; the layer's own
   // error is always kept.
   const diagnostics = capDiagnostics(all, source.length, false, layerError);
+  advice?.publishFixes(source, linked?.plan, diagnostics);
   // Preserve report order, then resolve each file's spans together so they share one line table.
   const errors: CompileError[] = [];
   const warnings: CompileError[] = [];
   const byFile = new Map<string | undefined, [CompileError, Span | undefined][]>();
-  for (const { message, span, file, severity } of diagnostics) {
+  for (const [i, d] of diagnostics.entries()) {
+    // Never mutate a report cached by the parser or resolver.
+    if (!advice && d.fixes && needsEditAdvice(source, plan, d)) {
+      const { fixes: _unused, ...report } = d;
+      diagnostics[i] = report;
+    }
+    const { message, span, file, severity } = d;
     const out: CompileError = { message };
     (severity === "error" ? errors : warnings).push(out);
     let group = byFile.get(file);
@@ -411,6 +425,22 @@ export function compileUncachedWithoutErrorCard(
     diagnostics,
     ast: plan,
     scene,
+    ...(windowsUnchecked ? { windowsUnchecked } : {}),
     ...(pages ? { pages } : {}),
   };
+}
+
+/** Preserve self-contained edits in an embed. Without the editor's checks a
+ * module offset, a token seam, a comment or a shared arc needs review. */
+function needsEditAdvice(source: string, plan: PlanNode | undefined, d: Diagnostic): boolean {
+  if (d.code === "E_ARC_RADIUS") return true;
+  for (const fix of d.fixes ?? []) {
+    if (fix.file !== undefined) return true;
+    for (const edit of fix.edits) {
+      const { start, end } = edit.span;
+      if (/\w/.test(source.charAt(start - 1) + source.charAt(end))) return true;
+      if (plan?.comments && coversComment(plan.comments, edit)) return true;
+    }
+  }
+  return false;
 }

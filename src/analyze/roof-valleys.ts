@@ -7,7 +7,8 @@
  * (`src/lint/rules/opening-head.ts`), the drawn ridge (`src/overlays/headroom.ts`), the storeys above (`./carried-roof.ts`,
  * through {@link wingEnds} and {@link joinCarried}) and, through
  * {@link roofValleys}, a reader outside the core. `RRoof.surfaces` stays as it was declared: the record of a roof carried
- * onto the storey above, a roof window and `W_ROOF_CONFLICT` read the declared planes.
+ * onto the storey above and `W_ROOF_CONFLICT` read the declared planes. A roof window finds its host
+ * on those planes, then checks the exposed face after placement, including any valley, ridge or dormer side.
  *
  * Which pairs (all of it, or the pair is read as declared):
  *  - two standing `roof overhang`s with planes, whose wall rings share more than 1 mm of centreline and no area;
@@ -47,7 +48,8 @@ import type { Point } from "../ast.js";
 import { faceOrder } from "../elements/roof.js";
 import { standingRoof } from "../elements/standing-roof.js";
 import { dormered, wayIn } from "../elements/roof-dormer-exterior.js";
-import { withStepMeter } from "../expr.js";
+import { insideFace } from "../elements/roof-window.js";
+import { chargeSteps, elementSite, withStepMeter } from "../expr.js";
 import {
   clipHalfPlane,
   clipToConvex,
@@ -59,7 +61,7 @@ import {
 } from "../geometry/polygon.js";
 import { planeOf, zAt } from "../geometry/roof-plane.js";
 import { atDblDig } from "../num-format.js";
-import type { ResolvedPlan, RRoof, RRoofDormer, RRoofSurface, RWall } from "../ir.js";
+import type { ResolvedElement, ResolvedPlan, RRoof, RRoofDormer, RRoofSurface, RRoofWindow, RWall } from "../ir.js";
 import { charge } from "./ring-charge.js";
 import { type CutEnd, dormersAtWings } from "./dormer-at-wing.js";
 import { maxOf, minOf, pushAll } from "../many.js";
@@ -1028,7 +1030,8 @@ export function wingEnds(
   return { alone, unsettled };
 }
 
-/** {@link roofValleys} under the caller's step meter: `roofs` are the storey's standing roofs, in source order. */
+/** {@link roofValleys} under the caller's step meter. The roofs stand together in source order,
+ * before the work for a removed window and after it for other windows. */
 function meetRoofs(roofs: readonly RRoof[], walls: readonly RWall[]): Joined {
   const { alone, unsettled } = wingEnds(roofs, walls);
   const out: Joined = { meetings: [], surfaces: new Map(), sides: new Map(), whole: new Map(), unsettled };
@@ -1195,6 +1198,90 @@ export function joinRoofs(roofs: readonly RRoof[], walls: readonly RWall[]): Joi
   const out = meetRoofs(roofs, walls);
   for (const r of roofs) if (r.dormers) out.surfaces.set(r, withDormers(r, out.surfaces.get(r)));
   return out;
+}
+
+/** Check the finished storey once, on the resolver's meter. The public roofValleys
+ * starts a fresh meter and can return an empty result on exhaustion. Neither is right here. */
+export function checkRoofWindows(
+  elements: readonly ResolvedElement[],
+  walls: readonly RWall[],
+  refuse: (w: RRoofWindow, why: string) => void,
+): void {
+  // A removed window belongs to the old roof layout. Select the roofs before
+  // cutting the faces: ignoring a new wing's seam would leave its notch behind.
+  // Resolve each layout only on its first window. wingEnds charges each row of pairs.
+  let old: Joined | undefined, standing: Joined | undefined;
+  const joins = (removed: boolean) => {
+    const cached = removed ? old : standing;
+    if (cached) return cached;
+    const exclude = removed ? "new" : "demolish";
+    chargeSteps(elements.length + walls.length);
+    let changed = false;
+    const roofs = elements.filter((e): e is RRoof => {
+      if (e.kind !== "roof") return false;
+      if (e.status === "new" || e.status === "demolish") changed = true;
+      return e.status !== exclude;
+    });
+    const joined = meetRoofs(roofs, walls);
+    // Replacing just a window does not require a second pass over the roof pairs.
+    if (removed || !changed) old = joined;
+    if (!removed || !changed) standing = joined;
+    return joined;
+  };
+  chargeSteps(elements.length);
+  for (const w of elements) {
+    if (w.kind !== "roof_window" || !w.roof || w.footprint.length !== 4) continue;
+    elementSite(w);
+    const { meetings, surfaces } = joins(w.status === "demolish");
+    if (!meetings.length) continue;
+    chargeSteps(1 + meetings.length);
+    const pair = meetings.find(({ main, wing }) => w.roof === main.id || w.roof === wing.id);
+    if (!pair) continue;
+    const host = pair.main.id === w.roof ? pair.main : pair.wing;
+    // The declared face already fits. After a join its remaining part can have
+    // a notch or disappear under a wing, even with no seam inside the window.
+    const [a, b, c] = w.footprint;
+    const dx = b!.x - a!.x,
+      dy = b!.y - a!.y;
+    const width = Math.hypot(dx, dy);
+    const depth = Math.hypot(c!.x - b!.x, c!.y - b!.y);
+    if (!width || !depth) continue;
+    const u = { x: dx / width, y: dy / width };
+    const v = { x: -u.y, y: u.x };
+    const meets = (r: RRoof, mode: "fits" | "overlaps") => {
+      const faces = surfaces.get(r)!;
+      chargeSteps(faces.length);
+      return faces.some(({ kind, ring }) => {
+        if (kind !== "roof") return false;
+        // Point on an edge, ray crossings and the open footprint each
+        // read both ends of every edge at most once.
+        charge(6 * ring.length);
+        const centre = pointInPolygon(w.at.x, w.at.y, ring);
+        if (mode === "fits" && !centre) return false;
+        const clear = insideFace(ring, w.at, u, v, width / 2, depth / 2);
+        return mode === "fits" ? clear : centre || !clear;
+      });
+    };
+    if (meets(host, "fits")) continue;
+    // Several wings can cut the same face. Name the one over the opening.
+    let other = pair;
+    if (meetings.length > 1) {
+      chargeSteps(meetings.length);
+      other =
+        meetings.find((m) =>
+          m.main === host ? meets(m.wing, "overlaps") : m.wing === host && meets(m.main, "overlaps"),
+        ) ?? pair;
+    }
+    const { main, wing } = other;
+    refuse(
+      w,
+      `Roof window "${w.id}" does not fit in one exposed face where roofs "${main.id}" and "${wing.id}" meet. Move it clear of the valley, ridge or dormer side.`,
+    );
+    // Preserve the authored dimensions for diagnostics, as resolveRoofWindow does.
+    w.roof = "";
+    w.footprint = [];
+    w.sill = w.head = 0;
+  }
 }
 
 /** The roofs that stay, in source order. */

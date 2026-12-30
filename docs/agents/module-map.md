@@ -343,7 +343,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `shared-notice.ts` | Build the notice element: a `role="status"` strip with the sentence and a dismiss button that removes it. No persistence or focus change. A status region is announced without moving the caret out of the editor. | none |
 | `shell.ts` | The header's own behaviour: the Source toggle, the two menus, Share and More (⋯), and the Make-your-own dialog. Part of the startup chunk, so it holds no compiler, no editor and no doors (the sheet's body is make-own.ts, loaded on its… | none |
 | `site-keeps-core.ts` | What measures a plan's site keeps and terrain (the core's `siteKeepReader`), behind a door of its own: no compile, describe or embed carries it (`src/site-keeps-path.ts`), so the page loads this chunk the first time a source writes `keep… | none |
-| `site-keeps-page.ts` | The page's load of the site keeps' reader (site-keeps-core.ts), the first time a source writes `keep site`, terrain or a measured wall face: as libs.ts loads the bundled library modules for a source that may import. Page only: it holds a… | none |
+| `site-keeps-page.ts` | The page's load of the site keeps' reader (site-keeps-core.ts), the first time a source writes `keep site`, terrain, a measured wall face or a roof window: as libs.ts loads the bundled library modules for a source that may import. Page… | none |
 | `site-keeps.ts` | The reader of a plan's `keep site …` once it has loaded, for every compile and describe the playground runs: `compile(source, opts, siteKeepsNow())`. The compiler and describe chunks carry no reader (`src/site-keeps-path.ts`); a call… | none |
 | `snapshots.ts` | Saved snapshots — a lightweight, vanilla "history" for the playground. | none |
 | `social-png.ts` | "Image to share" (Share → Export, card EMB.4): a PNG of the drawing on screen, made for posting, with one small credit line under the drawing that the user sees before saving and can turn off. | none |
@@ -393,6 +393,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `any-catalog-fix.ts` | The catalogued remediation for any catalogue code (card NR.10): {@link catalogFix}'s table, the codes `compile()` raises, then the intent violations' (`E_INTENT_*`, which only `validateIntent` raises). The two generated tables are… | none |
 | `area-reading.ts` | Choose the precision of an area quoted against a limit in lint and intent messages. | none |
 | `ast.ts` | Abstract syntax tree for an ArchLang `plan`. All distances are in millimetres. | none |
+| `attach-pos-fix.ts` | Only a caller offering edits needs to search the run and verify a printed position. | none |
 | `attach.ts` | Opening attachment (`door\|window\|opening … on <wall> at <pos>`). | none |
 | `axes.ts` | **Positioning axes** (定位轴线) — GB/T 50001's structural datum grid. | none |
 | `builtins.ts` | The global scope binds each name in BUILTIN_NAMES to a `builtin` value. Its original name survives aliasing. Dispatch checks the arity and argument types, reports errors and returns a safe default on failure. | none |
@@ -454,6 +455,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `first-use-path.ts` | A build entry, not a package export (card EB.2), the second of the playground's four (the first is `src/compile-path.ts`, the third `src/actions-path.ts`, the fourth `src/lint-path.ts`): the core values the header actions read after a… | none |
 | `fix-apply.ts` | Deterministic, pure application of {@link FixSuggestion}s to source text. | none |
 | `fix-explain.ts` | Why a `fix` run that applied nothing left each warning as it is: the CLI's and MCP's `unfixedWarnings`. | none |
+| `fix-pass.ts` | Rollback policy shared by the CLI and the MCP fix tool. | none |
 | `fix-producers.ts` | Fix producers — the functions that attach {@link FixSuggestion}s to specific diagnostics at their raise site (T2c). | none |
 | `fixable-codes.ts` | The codes `fix` can resolve: a table of the fix producers, held to their source by a test. One row per producer names the codes it attaches a span edit to, the applicability its edit can carry and the stage that raises it (card AF8, after… | none |
 | `fixture-backing.ts` | Which edges of a piece a wall backs, for `lint()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
@@ -542,6 +544,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `plan-units.ts` | Where a length changes unit. In: {@link planLen} takes a millimetre length into a plan's unit, on the unit's lattice; {@link planTol} and {@link planTol2} take a rounding allowance, unrounded. Out: {@link mmOf} and {@link mm2Of} take a… | none |
 | `plugin-shape-check.ts` | The resolved shape a plugin's result must have when it names a built-in kind (RM9.287, RM-D331). | none |
 | `plugin-shape.ts` | What the core itself asks of a plugin's resolved element: whether a `column` has the built-in's rectangle, and the value tests that reads. The full check of a plugin's result (`E_PLUGIN_SHAPE`) is `plugin-shape-check.ts`, which no drawing… | none |
+| `publish-fixes.ts` | The checks on a finished report, before an editor or API can publish the edits. The embed needs only the drawing and error messages, so these stay off its path. | none |
 | `pure.ts` | `pure(() => value)` returns `value`, built once at module load exactly as written. It marks a top-level constant whose initializer has no effect outside the value it builds, but whose shape a bundler cannot prove that of: a spread… | none |
 | `refactor.ts` | Named refactorings that keep what a plan means (card AF16): a rewrite of the text that is kept only when the drawing, `describe()`, `lint()` and the compiler's diagnostics come out the same. | charges the step meter |
 | `registry-register.ts` | Adding a plugin's elements, themes, hatches and back ends to a registry. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
@@ -581,7 +584,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `sheet.ts` | **Paper size + operative drawing scale** — the sheet layer. | none |
 | `site-block.ts` | The one `site` block a plan holds, with a `street` (`site`) or without one (`siteWithoutStreet`, RM-D144). A leaf with type-only imports, so the parser, the resolver and every reader of the block's `boundary`/`ground`/`span` share it… | none |
 | `site-boundary.ts` | The lot line a `site { boundary … }` draws. Apart from `src/site.ts` (card RM9.500), the orientation facts no drawing reads. | none |
-| `site-keeps-path.ts` | A build entry, not a package export, the sixth of the playground's (after `src/compile-path.ts`, `src/first-use-path.ts`, `src/actions-path.ts`, `src/lint-path.ts` and `src/describe-path.ts`): `siteKeepReader`, what measures a plan's… | none |
+| `site-keeps-path.ts` | A build entry, not a package export, the sixth of the playground's (after `src/compile-path.ts`, `src/first-use-path.ts`, `src/actions-path.ts`, `src/lint-path.ts` and `src/describe-path.ts`): `siteKeepReader`, which checks site keeps… | none |
 | `site-orientation.ts` | The equator side the orientation rules read of a `site`. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `site.ts` | The orientation layer: the `site` block's derived direction NAMES, and the one page→compass conversion every consumer of a facing reads. | none |
 | `spec-reference.ts` | The language reference by topic (card AF43): one part of `spec.llm.md` at a time, so an agent that needs the door line does not read the whole page. `archlang context --for door,furniture`, the MCP `reference` tool and the… | none |
@@ -700,7 +703,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `reach-from.ts` | Which rooms a walk reaches over the access graph. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no drawing reads this. | none |
 | `region-boundary.ts` | Probe allowances for shared and unassigned floor, wall faces and courts. | none |
 | `ring-charge.ts` | The charge for ring reads, apart from the slab reads it is made for (`src/analyze/charged-slabs.ts`): the open runs of a demolished wall charge by it on every compile, which reads no slab. Pure; charges the step meter. | charges the step meter |
-| `roof-valleys.ts` | Where a wing's roof meets the main roof of the same storey (card RM9.314; the design is § 5 of `docs/plans/product-roadmap/design/rm9.78-combined-roofs.md`): two valley lines, each the line in which two DECLARED planes have the same… | none |
+| `roof-valleys.ts` | Where a wing's roof meets the main roof of the same storey (card RM9.314; the design is § 5 of `docs/plans/product-roadmap/design/rm9.78-combined-roofs.md`): two valley lines, each the line in which two DECLARED planes have the same… | charges the step meter |
 | `room-bottlenecks.ts` | The narrowest place on the way across each room, for `lint()`. Apart because the playground's compiler and describe chunks take whole files (`src/compile-path.ts`, `src/describe-path.ts`), and neither reads this. | none |
 | `room-holding-most.ts` | Which room a void or a shaft is in, for `describe()` and `lint()`. The step meter pays for the room and piece lists, clipping, area scans and sorting before each runs. Apart because the playground's compiler chunk takes whole files… | charges the step meter |
 | `room-index.ts` | Source-ordered candidates for the room and doorway checks. The caller still tests the shape. | charges the step meter |

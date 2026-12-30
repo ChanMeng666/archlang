@@ -8414,7 +8414,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 
 <a id="rm9-749"></a>
 
-### RM9.749 · 屋顶：合法坡度被拒，天窗跨在屋谷上，内墙重叠仍出吊顶 — `todo` · 未估 · 依赖无
+### RM9.749 · 屋顶：合法坡度被拒，天窗跨在屋谷上，内墙重叠仍出吊顶 — `done`（#2727） · 未估 · 依赖无
 
 复现见[找错第 21 轮](https://github.com/ChanMeng666/archlang/blob/30d8f5a68/REPORT.md)。
 
@@ -8626,7 +8626,7 @@ RM9.700 加的 `W_WALL_FACE_OVERRUN` 检查墙端有没有越过另一道墙的�
 
 <a id="rm9-771"></a>
 
-### RM9.771 · 机器修复：不许缩短合法的门，不许带来新的错误，不许丢注释 — `todo` · 未估 · 依赖无
+### RM9.771 · 机器修复：不许缩短合法的门，不许带来新的错误，不许丢注释 — `done`（#2727） · 未估 · 依赖无
 
 复现见[找错第 41 轮](https://github.com/ChanMeng666/archlang/blob/c460a2685/REPORT.md)。
 
@@ -9125,11 +9125,11 @@ plan "P" {
 
 ### RM9.818 · 两张最慢的测试压到各自时限的一半以下 — `todo` · 未估 · 依赖无
 
-**现状。** `test/tools-stair-elevations.test.ts` 在云端容器里跑 13 至 15 秒，时限 15 秒，几乎每个会话的 `check:quick` 都因此多跑一轮。`test/stair-climb.test.ts`、`test/import-closure.test.ts` 偶尔也这样。
+**现状。** `test/tools-stair-elevations.test.ts` 在云端容器里跑 13 至 15 秒，时限 15 秒，几乎每个会话的 `check:quick` 都因此多跑一轮。`test/stair-climb.test.ts`、`test/import-closure.test.ts` 偶尔也这样。Windows 上 `packages/mcp/test/tools.test.ts` 里的 `ast returns the CLI's span-bearing tree` 到过 30 秒时限，main 因此红过一次（2026-12-30，重跑即绿），一起看。
 
 **要做。** 减少测试自己的重复工作（重复编译同一张图、重复起进程）。不放宽时限，不减少被检查的东西，逐条列出改前改后断言数。
 
-**验收。** 三个文件在四核容器里各自低于时限的一半，连跑五次。
+**验收。** 四个文件在四核容器里各自低于时限的一半，连跑五次。
 
 <a id="rm9-819"></a>
 
@@ -9159,6 +9159,16 @@ plan "P" {
 2. RM9.778 修过的改名规则，演练场里没有对应的测试。
 
 **验收。** 两条各有一条在改动前会红的测试。首次加载的体积写进 PR，上限不动。
+
+<a id="rm9-822"></a>
+
+### RM9.822 · 修复建议拆出画图路径后的三处小余项 — `todo` · 未估 · 依赖 RM9.771
+
+**现状。** RM9.771 的评审留下三点。一是自己搭解析上下文的插件（只列 `ResolveCtx` 写明的成员）拿不到「把门移到墙内」这条修复，因为 `attachPosFix` 是没写进类型的属性。二是步数接近上限的图，嵌入页与 `compile()` 说的话可能不同，两边都不出图。三是带 `keep` 的嵌入页会顺带下载编辑器才用的代码。
+
+**要做。** 一，把函数放进解析器自己的 `diagWithOpenings` 里传，不挂在上下文上。二，先核实，值得就让两边同样计步，否则写进注释。三，把 `EDIT_ADVICE` 与 `KEEP_MEASURES` 分成两个入口，量出省了多少。
+
+**验收。** 一有测试（包一层 `door` 的插件仍给出修复），三个体积数不升。
 
 ## 社区作品
 

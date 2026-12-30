@@ -11,6 +11,7 @@
  */
 
 import type { AstElement, DoorNode, FurnitureNode, OpeningNode, WindowNode } from "../ast.js";
+import { noteDoorway } from "../attach.js";
 import type { Frame } from "../frame.js";
 import { composeFrame, makeTransformCtx, nsId, type TransformRefusal } from "../frame.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
@@ -631,6 +632,10 @@ export function registerOpenings(elements: ResolvedElement[], walls: RWall[]): v
       // Wall lowering reads the position, width, segment and jamb form. The
       // owner and vertical extents also let a 2.5D slice identify the void.
       let wall = wallOfSegment(el.host);
+      // A room edge or shared run can only stand on a straight segment.
+      if (wall && el._placement === "relational") noteDoorway(wall.points, Infinity);
+      else if (wall && el.kind !== "window")
+        noteDoorway(wall.points, el.width, el.kind === "door" ? el.doorKind : undefined);
       if (wall && !Object.isExtensible(wall.openings)) {
         // A plugin froze the list (RM9.311): the wall, or its copy when it is frozen too, takes a new one.
         const own = carryPrefix(wall, thawed(wall));

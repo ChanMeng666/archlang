@@ -15,7 +15,7 @@
 
 import type { ComponentDef, ImportNode, PlanNode, Statement } from "./ast.js";
 import { LEVEL_SHARED_KINDS } from "./ast.js";
-import type { Diagnostic } from "./diagnostics.js";
+import type { Diagnostic, FixEdit } from "./diagnostics.js";
 import type { Registry } from "./registry.js";
 import type { World } from "./world.js";
 import { offsetToLineCol } from "./diagnostics.js";
@@ -212,10 +212,28 @@ function reportMarksLeftOut(
   }
 }
 
+/** Source trivia belongs to the file that provided the statement. Keep the
+ * linker's existing index beside the linked plan, off the memoised parse tree. */
+export const modulesOf = new WeakMap<PlanNode, ReadonlyMap<string, Module | null>>();
+
+/** Look up an overlapping lexer comment. A quoted # is ordinary text. */
+export function coversComment(comments: NonNullable<PlanNode["comments"]>, { span: { start, end } }: FixEdit): boolean {
+  if (start === end) return false;
+  let lo = 0;
+  let hi = comments.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (comments[mid]!.span.end <= start) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo < comments.length && comments[lo]!.span.start < end;
+}
+
 /** One loaded module: the components it exports, plus the whole-file body it *is*. */
 interface Module {
   /** The source actually parsed, for legacy diagnostic positions without another World read. */
   src: string;
+  comments?: PlanNode["comments"];
   comps: CompMap;
   /** The module's own top-level statements — the body of its implicit whole-file component. */
   body: Statement[];
@@ -344,6 +362,7 @@ function* loadModule(
   stack.delete(path);
   const mod: Module = {
     src,
+    comments: plan?.comments,
     comps,
     body: plan?.body ?? [],
     imperial: plan?.imperial,
@@ -453,5 +472,7 @@ export function link(
   // The imperial literals of every module loaded count with the plan's own (UF.13).
   let imperial = plan.imperial ?? 0;
   for (const m of cache.values()) imperial += m?.imperial ?? 0;
-  return { plan: { ...plan, components: merged, ...(imperial ? { imperial } : {}) }, diagnostics, modules: cache };
+  const linked = { ...plan, components: merged, ...(imperial ? { imperial } : {}) };
+  modulesOf.set(linked, cache);
+  return { plan: linked, diagnostics, modules: cache };
 }

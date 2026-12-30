@@ -176,6 +176,9 @@ export interface ResolveCtx {
       inInstance: boolean,
     ) => { fixes?: FixSuggestion[]; hints?: string[]; stands?: Standing } | undefined,
   ): void;
+  /** Report now, but decide whether to offer a fix only after all parent
+   * openings have registered on the placed walls. Absent: report without a fix. */
+  diagAfterHosting?(d: Diagnostic, answer: () => Pick<Diagnostic, "fixes"> | undefined): void;
   /**
    * Record `d`, an error already reported with which a wall-deriving statement (`walls from rooms`)
    * refused to derive any wall from `rooms` (RM9.4), as the root of what follows from it in this

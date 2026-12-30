@@ -12,4 +12,6 @@
  */
 // The same page and worker always load both renderers. An embed requests it only on demand.
 export { SHEET_RENDERERS } from "./sheet-renderers.js";
+// What publishes verified edits, for the editor alone. The embed takes the other two and never reads this one.
+export { EDIT_ADVICE } from "./publish-fixes.js";
 export { KEEP_MEASURES } from "./keep-measure.js";

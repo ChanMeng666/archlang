@@ -420,7 +420,7 @@ export function jambHalf(arc: Arc, width: number, form?: JambForm, rho = arc.r):
   return form === "parallel" ? Math.asin(Math.min(1, width / (2 * rho))) : Math.min(Math.PI, width / 2 / arc.r);
 }
 
-export const jambsFit = (arc: Arc, width: number, thickness: number, form?: JambForm): boolean =>
+export const jambsFit = (arc: Pick<Arc, "r">, width: number, thickness: number, form?: JambForm): boolean =>
   form !== "parallel" || width < 2 * arc.r - thickness;
 
 /** {@link ArcOpeningSpan} of an opening `width` wide at `at` on a wall along `arc`. */

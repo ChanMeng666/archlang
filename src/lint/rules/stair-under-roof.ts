@@ -90,6 +90,7 @@ const UNLINED_BUT_WING =
   "That roof declares no ceiling lining above this floor, so its own height is read to its outer surface: the clear height under it is less by the roof's build-up. Where a wing's roof with a lining runs into it, the height is to that finished lining, with nothing to take off.";
 
 function pastRoof(ctx: LintContext, v: RStair, r: StairUnderRoof, level: string): Diagnostic {
+  const unlined = r.roof.dormerLining ? r.past.some((line) => !line.lined) : r.roof.unlined;
   const several = r.past.length > 1;
   const stair = stairName(v, ctx);
   // Each opening names what goes past, and only that: a stair whose void alone runs past the line arrives
@@ -114,14 +115,16 @@ function pastRoof(ctx: LintContext, v: RStair, r: StairUnderRoof, level: string)
     code: "W_STAIR_PAST_ROOF",
     ...ctx.at(v),
     message:
-      `${opening}: the ${r.roof.unlined ? "roof" : "roof's lining"}${level} ` +
+      `${opening}: the ${unlined ? "roof" : "roof's lining"}${level} ` +
       `meets this floor on ${several ? "the lines" : "the line"} ${listOf(r.past.map(lineWords))}, and ${which}, ` +
       (r.remoteVoid ? "where this roof gives no headroom." : "where there is no headroom at all."),
     hints: [
       `Move \`${v.id}\` and its void on every storey it is drawn on to where the roof is above this floor${r.roof.from === r.roof.onto ? "." : ", or give this `level` its own `roof` over the stair: a storey's own roof is read first."}`,
-      ...(r.roof.unlined
+      ...(unlined
         ? [
-            "That roof declares no ceiling lining above this floor, so the line is its outer surface's; a finished lining meets the floor further in.",
+            r.roof.dormerLining
+              ? "Where the bare main roof meets the floor, a finished lining would meet it further in."
+              : "That roof declares no ceiling lining above this floor, so the line is its outer surface's; a finished lining meets the floor further in.",
           ]
         : []),
     ],
@@ -148,7 +151,12 @@ function sidesDiffer({ surfaces = [] }: RRoof, read: "roof" | "ceiling"): boolea
  * How to raise the surface read. A lining is shaped by all it writes, and which of those is enough turns on where the
  * head's edge falls under it, so each is named and none is said to be enough alone. The roof's `eaves` never move it.
  */
-export function raiseWords({ roof, unlined }: Pick<CarriedRoof, "roof" | "unlined">): string {
+export function raiseWords({
+  roof,
+  unlined,
+  dormerLining,
+}: Pick<CarriedRoof, "roof" | "unlined" | "dormerLining">): string {
+  if (dormerLining && !unlined) return "raise the dormer's `ceiling` where its roof allows";
   const lining = (roof.surfaces ?? []).filter((s) => s.kind === "ceiling");
   const own = sidesDiffer(roof, unlined ? "roof" : "ceiling") ? ", a side's own where it writes one" : "";
   if (unlined)
@@ -309,7 +317,15 @@ function headroomLow(
               ? `Moving \`${v.id}\` under this ${roof} does not help the way it climbs, as ${cramped ? noLanding : `it would go out ${obstacle} before its head is where that is ${plainDigits(limit)} mm high`}: ${raiseWords(r.roof)}${orOwn}; ${LIMIT_IS}.`
               : `Move \`${v.id}\` on every storey it is drawn on so its head arrives where the roof is higher${r.across === 0 || r.landsAlong ? floor : ""}${opening}${orOwn}; ${LIMIT_IS}.`,
       LOFT,
-      ...(unlined ? [r.wingLined ? UNLINED_BUT_WING : UNLINED] : []),
+      ...(unlined
+        ? [
+            r.roof.dormerLining
+              ? "Only the outer roof gives an upper limit. Where a dormer's lining rises above this floor, the height is to that lining."
+              : r.wingLined
+                ? UNLINED_BUT_WING
+                : UNLINED,
+          ]
+        : []),
     ],
   });
 }
