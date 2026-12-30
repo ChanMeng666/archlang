@@ -11,6 +11,7 @@
 import { determinant, innerProduct, pointAt, translated } from "../algebra/coordinates.js";
 import type {
   FurnitureAgainstEdge,
+  FurnitureAllow,
   FurnitureAnchor,
   FurnitureClear,
   FurnitureNode,
@@ -23,7 +24,7 @@ import { evaluateIn } from "../evaluator.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
 import type { CadPart, CadTurn, RenderSizes, SceneNode, ScenePrim } from "../scene.js";
 import { inkExtent, textExtent } from "../text-layout.js";
-import type { FurnitureAuthored, ResolvedElement, RFurniture, RRoom, RWall } from "../ir.js";
+import type { FurnitureAuthored, RClearAllow, ResolvedElement, RFurniture, RRoom, RWall } from "../ir.js";
 import {
   rectCorners,
   segmentLength,
@@ -42,6 +43,7 @@ import { clipHalfPlane, pointInPolygon } from "../geometry/polygon.js";
 import {
   defaultFootprint,
   drawingSpec,
+  FAMILY_OF,
   FIXTURE_CATEGORIES,
   fixtureGlyph,
   orientationMatters,
@@ -73,7 +75,15 @@ import {
 } from "../fixture-orientation.js";
 import { mod360 } from "../algebra/d4.js";
 import { DEFAULT_THEME } from "../theme.js";
-import { failNear, idAfterKind, parseIdWithSpan, readClauses } from "../clause-order.js";
+import {
+  ALLOW_KEPT,
+  ALLOW_NO_KIND,
+  failNear,
+  idAfterKind,
+  isClause,
+  parseIdWithSpan,
+  readClauses,
+} from "../clause-order.js";
 import { maxOf, minOf } from "../many.js";
 
 /** Canonical pens for counting a glyph's primitives: a count never depends on the pens, so
@@ -292,7 +302,7 @@ export const furniture: ElementDef = {
       },
       {
         // `clear front <mm>` / `clear sides <mm>` (ADR 0029 §4): declarations, each at most once,
-        // a repeat recorded for resolve (`dupSpan`).
+        // a repeat recorded for resolve (`dupSpan`). `allow <kind> [within <mm>]` belongs to the zone it follows.
         word: "clear",
         rank: 4,
         repeats: true,
@@ -303,14 +313,17 @@ export const furniture: ElementDef = {
             failNear(ctx, `Expected \`front\` or \`sides\` after \`clear\` but found "${z.value}"`, CLEAR_ZONES, z);
           const v = ctx.parseExpr();
           const span = { start: kw.start, end: ctx.peek(-1).end };
+          const allow = eatAllows(ctx);
           const c: FurnitureClear = clear ?? {};
           if (c[z.value] !== undefined) c.dupSpan ??= span;
           else if (z.value === "front") {
             c.front = v;
             c.frontSpan = span;
+            if (allow.length > 0) c.frontAllow = allow;
           } else {
             c.sides = v;
             c.sidesSpan = span;
+            if (allow.length > 0) c.sidesAllow = allow;
           }
           clear = c;
         },
@@ -330,6 +343,9 @@ export const furniture: ElementDef = {
         },
       },
     ]);
+    // A word that begins no statement here, so nothing that parsed is refused.
+    if (isClause(ctx, "allow") && !ctx.isStatementStart("allow"))
+      ctx.fail("`allow` follows a `clear front <mm>` or `clear sides <mm>`, on the same line");
     const node: FurnitureNode = {
       kind: "furniture",
       id,
@@ -1335,20 +1351,80 @@ function placeInRing(
   return backed.length === 1 ? { at, rotate: rotateForBackEdge(backed[0]!), ...sized } : { at, ...sized };
 }
 
+/** `[allow <kind> [within <mm>]]…` after a `clear` zone's depth. Each word is read only on the line of the
+ *  token before it and never before `=` or `(` ({@link isClause}), so a statement that begins with it stays one. */
+function eatAllows(ctx: ParseCtx): FurnitureAllow[] {
+  const out: FurnitureAllow[] = [];
+  while (isClause(ctx, "allow")) {
+    const kw = ctx.next();
+    const t = ctx.peek();
+    if (t.type !== "ident" || t.line !== kw.line || ALLOW_NO_KIND.has(t.value))
+      ctx.fail("Expected a kind of furniture after `allow`, e.g. `allow bedside_table`");
+    ctx.next();
+    const a: FurnitureAllow = { kind: t.value, span: { start: kw.start, end: t.end } };
+    if (isClause(ctx, "within")) {
+      ctx.next();
+      a.within = ctx.parseExpr();
+      a.span = { start: kw.start, end: ctx.peek(-1).end };
+    }
+    out.push(a);
+  }
+  return out;
+}
+
+/** The `allow` clauses of one zone, evaluated: a kind each once by family, `within` positive and on `sides` only. */
+function resolveAllows(
+  zone: "front" | "sides",
+  list: readonly FurnitureAllow[],
+  ctx: ResolveCtx,
+  refuse: (message: string, span: Span) => void,
+): RClearAllow[] {
+  chargeSteps(list.length);
+  const out: RClearAllow[] = [];
+  const seen = new Map<string, string>();
+  for (const a of list) {
+    // Evaluated first, so an undefined name in it is reported whatever else is wrong.
+    const within = a.within === undefined ? undefined : evaluateIn(ctx, a.within);
+    const family = FAMILY_OF.get(a.kind) ?? a.kind;
+    const before = seen.get(family);
+    if (ALLOW_KEPT.has(a.kind))
+      refuse(`cannot \`allow ${a.kind}\`: name one kind of furniture, e.g. \`allow bedside_table\``, a.span);
+    else if (before !== undefined)
+      refuse(
+        before === a.kind
+          ? `allows "${a.kind}" twice in \`clear ${zone}\`; keep one`
+          : `allows "${before}" and "${a.kind}" in \`clear ${zone}\`, which are the same kind; keep one`,
+        a.span,
+      );
+    else if (within !== undefined && zone === "front")
+      refuse("has `within` on `clear front`, which starts where the piece ends; drop it", a.span);
+    else if (within !== undefined && (!Number.isFinite(within) || within <= 0 || within > MODEL_RANGE_MM))
+      refuse(`needs a positive distance in mm after \`within\`, at most ${MODEL_RANGE_MM}`, a.span);
+    else {
+      seen.set(family, a.kind);
+      out.push({ kind: a.kind, ...(within !== undefined ? { within } : {}) });
+    }
+  }
+  return out;
+}
+
 /** `clear front|sides <mm>` evaluated (ADR 0029 §4): positive, finite, in range, each once. */
-function resolveClear(id: string, c: FurnitureClear, ctx: ResolveCtx): { front?: number; sides?: number } | undefined {
+function resolveClear(id: string, c: FurnitureClear, ctx: ResolveCtx): RFurniture["_clear"] {
   const refuse = (message: string, span: Span | undefined): void =>
     ctx.diag({ severity: "error", code: "E_FURN_CLEAR", message: `Furniture "${id}" ${message}`, span });
   if (c.dupSpan) refuse("writes the same `clear` zone twice; keep one", c.dupSpan);
-  const out: { front?: number; sides?: number } = {};
+  const out: NonNullable<RFurniture["_clear"]> = {};
   const take = (zone: "front" | "sides", e: FurnitureClear["front"], span: Span | undefined): void => {
     if (e === undefined) return;
     const v = evaluateIn(ctx, e);
+    const written = c[`${zone}Allow`];
+    const allow = written ? resolveAllows(zone, written, ctx, refuse) : [];
     if (!Number.isFinite(v) || v <= 0 || v > MODEL_RANGE_MM) {
       refuse(`\`clear ${zone}\` needs a positive depth in mm, at most ${MODEL_RANGE_MM}`, span);
       return;
     }
     out[zone] = v;
+    if (allow.length > 0) out[`${zone}Allow`] = allow;
   };
   take("front", c.front, c.frontSpan);
   take("sides", c.sides, c.sidesSpan);

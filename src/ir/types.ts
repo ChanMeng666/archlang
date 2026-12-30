@@ -721,13 +721,19 @@ export interface RFurniture extends RBase {
   _facing?: string;
   /** The `facing` clause's byte span, for the settle pass's refusals. */
   _facingSpan?: Span;
-  /** `clear front|sides <mm>` (ADR 0029 §4), evaluated. Present only when declared. */
-  _clear?: { front?: number; sides?: number };
+  /** `clear front|sides <mm> [allow <kind> [within <mm>]]…` (ADR 0029 §4), evaluated. Present only when declared. */
+  _clear?: { front?: number; sides?: number; frontAllow?: readonly RClearAllow[]; sidesAllow?: readonly RClearAllow[] };
   /** The author wrote this piece's `id=` (set only then). Read by lint's seat hint. Internal. */
   _idAuthored?: true;
   /** `against wall <id|category>`: the id of the one wall it resolved to, namespaced by a
    *  `place` frame as the piece's own id is. Read only by `describe --facts depends`. Internal. */
   _againstWall?: string;
+}
+/** One `allow` of a declared clear zone, evaluated: the kind as written, matched by catalogue family. */
+export interface RClearAllow {
+  kind: string;
+  /** Measured from the piece's back edge towards its front; absent when an allowed piece may stand anywhere. */
+  within?: number;
 }
 /** A resolved `section` mark (RM6.1): its cut line, measured verbatim like a `dim`'s ends. */
 export interface RSection extends RBase {

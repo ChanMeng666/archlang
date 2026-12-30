@@ -11,7 +11,7 @@ import type { RColumn, RDoor, RFurniture, RWall as RWallFact } from "../ir.js";
 import { type DeclaredWorld, clearWorldOf, measureClear } from "../furniture-relation.js";
 import type { PlanSteps } from "../lint/plan-steps.js";
 import { type StoreyAllowance, pairAllowance, storeyAllowance } from "../lint/storey-allowance.js";
-import type { FurnitureSummary } from "./types.js";
+import type { ClearFact, FurnitureSummary } from "./types.js";
 import { instanceOf } from "./shared-rows.js";
 
 /** One summary per piece, in element order; `walls`, `doorEls` and `columns` are the obstacles of the `clear` world. */
@@ -47,18 +47,23 @@ export function copyFurnitureRows(rows: readonly FurnitureSummary[]): FurnitureS
     if (!row.clear) return { ...row };
     const { front, sides, front_omitted, sides_omitted } = row.clear;
     const clear: NonNullable<FurnitureSummary["clear"]> = {};
-    if (front) clear.front = { ...front };
-    if (sides) clear.sides = { ...sides };
+    if (front) clear.front = copyFact(front);
+    if (sides) clear.sides = copyFact(sides);
     if (front_omitted) clear.front_omitted = { ...front_omitted };
     if (sides_omitted) clear.sides_omitted = { ...sides_omitted };
     return { ...row, clear };
   });
 }
 
+const copyFact = (fact: ClearFact): ClearFact => ({
+  ...fact,
+  ...(fact.allowed ? { allowed: [...fact.allowed] } : {}),
+});
+
 /** The declared clear zones of one piece, each with its measured free depth (ADR 0029 §4). */
 function clearFacts(
   f: RFurniture,
-  c: { front?: number; sides?: number },
+  c: NonNullable<RFurniture["_clear"]>,
   world: DeclaredWorld,
   allowance: StoreyAllowance,
   pairs: StoreyAllowance,
@@ -72,8 +77,13 @@ function clearFacts(
       out[`${zone}_omitted`] = { declared, reason: pairs.stop! };
       continue;
     }
-    const { measured, columnsOmitted } = depth;
-    out[zone] = { declared, measured, ...(columnsOmitted ? { columns_omitted: columnsOmitted } : {}) };
+    const { measured, allowed, columnsOmitted } = depth;
+    out[zone] = {
+      declared,
+      measured,
+      ...(allowed ? { allowed: allowed.map((p) => p.id) } : {}),
+      ...(columnsOmitted ? { columns_omitted: columnsOmitted } : {}),
+    };
   }
   return out;
 }

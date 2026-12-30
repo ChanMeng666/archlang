@@ -23,6 +23,7 @@ import {
   facingTurn,
   frontRayHit,
   measureClear,
+  passedWithin,
 } from "../../furniture-relation.js";
 import type { RFurniture } from "../../ir.js";
 import { furnitureNames, prefixedElements } from "../../ir/side-tables.js";
@@ -97,12 +98,17 @@ export const furnClearDeclared: LintRule = {
         if (!m) break zones;
         if (m.measured >= declared || m.by === null) continue;
         const o = obstaclePhrase(m.by, ctx);
+        const past = m.by.kind === "furniture" ? passedWithin(f, zone, m.by.piece) : undefined;
+        const why =
+          past !== undefined && m.by.kind === "furniture"
+            ? ` \`${m.by.piece.category}\` is allowed there, but this one passes \`within ${mm(past)}\`.`
+            : "";
         const where = zone === "front" ? "in front" : "at each side";
         out.push({
           severity: "warning",
           ...(zone === "front" ? { code: "W_FURN_CLEAR_FRONT" } : { code: "W_FURN_CLEAR_SIDES" }),
           ...at(f),
-          message: `The ${pieceName(f)}${inRoomPhrase(f, ctx)} needs ${mm(declared)} mm clear ${where}, but ${o.prose} leaves ${mm(m.measured)} mm (${mm(declared - m.measured)} mm short).`,
+          message: `The ${pieceName(f)}${inRoomPhrase(f, ctx)} needs ${mm(declared)} mm clear ${where}, but ${o.prose} leaves ${mm(m.measured)} mm (${mm(declared - m.measured)} mm short).${why}`,
           hints: [
             // Whether a column can move is not in the plan, so only the piece is offered.
             `Move ${m.by.kind === "column" ? `"${f.id}" ${mm(declared - m.measured)} mm further from ${o.hint}` : `${o.hint} or "${f.id}" ${mm(declared - m.measured)} mm apart`}, or lower \`clear ${zone}\` on "${f.id}" if less will do.`,

@@ -1886,6 +1886,8 @@ the block. A name that fits on one line is drawn exactly as before. Only the dra
 name in `describe()`, `lint()`, diagnostics, the room schedule and `annotate`'s
 `data-arch-label` is the one-line string you wrote. Fit is judged at the label size, so a name
 that wraps on a display drawing may fit on one line on a sheet, whose text is smaller.
+A separate accent on a letter takes no extra width. For example, typing an acute accent
+after an `e` gives the same line breaks and label size as typing `é`. The drawing keeps your spelling.
 
 **A label that still does not fit shrinks.** A room's label stands clear when neither its name
 nor its area figure lies over a wall, a door's swing or a furniture, fixture or stair symbol, or
@@ -2653,9 +2655,9 @@ plan "Slide both" {
 **A `garage` door takes `lift` and no other clause**, and each refusal is its own argument. `hinge`
 and `slide` because the leaf travels **up**, not around a jamb and not along the wall.
 `swing` because the panel parks overhead *inside the building*, and which side that is is a
-fact about the plan rather than a choice: the resolver probes one wall thickness off each
-face and asks which side has floor — the same poly-aware rule `swing into <room>` uses, so it
-is right on a courtyard and on a concave room. (When neither side is a room — a garage door in
+fact about the plan. For walls at least 400 mm thick, the resolver looks for floor 1 mm
+past each face. If both sides give the same answer, it checks again one wall thickness
+from the centreline. On thinner walls it uses only that second distance. (When neither side is a room — a garage door in
 a garden wall — the projection falls back to the wall's own `+normal` side.) And `open`
 because a sectional door retracts **vertically, out of the plan's cut plane**: there is no
 intermediate position a plan can draw, so a clause that changed nothing would be silent-error
@@ -2781,11 +2783,13 @@ window [id=<id>] [<kind>] on <wall> at <pos> width <mm> [hinge left|right]
 An opening drawn the way a window block is: both wall faces carried across it,
 **double glazing** (two panes centred in the wall, a quarter of its thickness apart),
 and a **sill** standing proud of the exterior face. Which face is exterior is read off
-the plan, never guessed: one wall thickness off the wall's centreline on each side (half
-a thickness clear of each face), the side with no room floor — and no `void`, which is
-inside the building too — is outside: the same probe a `garage` door makes to find its
-floor side. A window with the inside on both sides (an interior window, or one onto a
-void) or on neither (a free-standing wall) has no outside and draws no sill. The `on <wall> at <pos>` attachment form works exactly as
+the plan. The drawing checks each side separately, one wall thickness from the
+centreline and, on walls at least 400 mm thick, also 1 mm past the face. A room
+or `void` at either point makes that side inside. The near point can find a shallow
+room and the farther point can find one set back from the wall. On a thick wall
+the plan checks the true curved room boundary. Only a window with exactly one
+inside side gets an exterior sill. An interior window or one in a free-standing
+wall draws no sill. The `on <wall> at <pos>` attachment form works exactly as
 for doors. Two windows can run round a corner: see [Openings by relation](#openings-by-relation).
 
 #### Window kinds
@@ -2861,7 +2865,8 @@ furniture <kind> [id=<id>] against wall <ref> [segment <n>|<selector>] [offset <
 furniture <kind> [id=<id>] in <room> centered [size <w>x<h>] [label …] [rotate …]
 furniture <kind> [id=<id>] in <room> anchor <a> [flush] [inset <mm>] [size <w>x<h>] [label …] [rotate …]
 furniture <kind> [id=<id>] against <room>.<edge> [offset <mm>] [size <along>x<depth>] [label …]
-… [rotate 0|90|180|270 | facing <id>] [mirror] [clear front <mm>] [clear sides <mm>] [in <room>]
+… [rotate 0|90|180|270 | facing <id>] [mirror] [clear front <mm> [<allow>]…] [clear sides <mm> [<allow>]…] [in <room>]
+<allow> = allow <kind> [within <mm>]
 ```
 
 **`side left|right` after `against wall` is not your left or right.** On a wall drawn left to right
@@ -2969,6 +2974,13 @@ checks the rest in closed form; it never searches for a layout.
   warns when a solid piece, a wall body, a door swing or a column stands inside it
   (`W_FURN_CLEAR_FRONT`, `W_FURN_CLEAR_SIDES`). Nothing has a default, and a catalogued
   clearance is a floor: a `clear front` shallower than it does not silence `W_FURN_CLEARANCE`.
+- `allow <kind> [within <mm>]`, after a zone's depth, names a kind of piece that is no obstacle in that
+  zone: `clear sides 750 allow bedside_table within 600`. Repeat it for another kind. Kinds match by
+  family. `within`, on `sides` only, is measured from the piece's back edge towards its front: the part of
+  the allowed piece beside it must end inside that distance. Walls, columns and door swings always count, and
+  a `clear front` with an `allow` does not silence `W_FURN_CLEARANCE` at any depth. Both words are read only on the line of the
+  word before them, and not before `=` or `(`, so write `within 600`, not `within (600)`. A clause word is no kind (`at` and
+  `mirror` included), and `allow any` and `allow door` are refused ([`E_FURN_CLEAR`](error-codes.md)).
 
 Each clause shows in `describe()` only when written (`relation`, `facing`, `clear`). Undeclared,
 lint still reports a chair at a table or desk in the same room drawn with its back to it
@@ -4798,6 +4810,11 @@ column is a fixed width: a note wraps onto further unnumbered lines at its space
 always breaks; a run with no space, such as a Chinese sentence, breaks where the line is full), so long text makes the table taller, never wider, and the sheet fit counts
 every wrapped line. Notes past 200 lines of 57 characters are refused with `E_DRAWING_LIMIT`. A line holds
 about 35 Chinese characters, but that limit counts them like letters, so such notes can draw more lines.
+A line break keeps a letter with its marks and a joined emoji together. The fixed set covers
+common accents, Hebrew points, Arabic, Thai and Devanagari vowel marks, kana voicing marks,
+Hangul syllables, flags and common emoji joined with skin tones or a zero-width joiner.
+It handles up to four trailing marks and seven emoji joins per cluster. Other scripts,
+conjuncts and longer sequences can still break.
 
 **`legend`** draws a legend derived closed-form from the drawing. It lists the conventions
 a reader cannot read off the plan unaided:
@@ -6558,7 +6575,15 @@ with. The pattern is the standard one of its name, so it can differ from the SVG
 
 The **TXT** backend draws the plan as an ASCII/Unicode grid — no image, no binary, no
 dependency. It exists so a text-only agent (or a terminal) can *see* the layout at a
-glance; tune it with `--cols <n>` and `--charset unicode|ascii`.
+glance. Tune it with `--cols <n>` and `--charset unicode|ascii`. A nonspacing mark on a letter
+takes no extra cell. A spacing vowel in Devanagari or Thai still takes a cell.
+A joined emoji such as 👩‍💻 takes two cells in terminals that draw it as one.
+TXT removes direction controls from the name before measuring it. If the printed name
+contains right-to-left text such as Hebrew or Arabic, including Arabic-Indic digits, TXT puts
+U+2068 FIRST STRONG ISOLATE before the name and U+2069 POP DIRECTIONAL ISOLATE after it.
+These invisible characters occupy no grid cells. They keep neighbouring names on their own
+sides of the wall in a left-to-right web `<pre>`. Latin and CJK names alone add no isolates.
+Very old terminals may show the isolates as squares.
 
 For a quick **viewable** raster, `archlang preview p.arch -o p.png` renders PNG at a
 sensible on-screen width (~1600 px) instead of the high-resolution native size — and

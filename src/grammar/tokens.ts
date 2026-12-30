@@ -24,6 +24,12 @@ export const TITLE_FIELDS = ["project", "drawn_by", "date", "number", "revision"
 export type TitleField = (typeof TITLE_FIELDS)[number];
 
 /**
+ * The words read after a furniture `clear <zone> <mm>`, by `isClause`: `allow <kind>`, then `within <mm>`.
+ * They belong to that zone, so they are no clauses of the statement and stand nowhere else.
+ */
+export const ALLOW_WORDS = ["allow", "within"] as const;
+
+/**
  * A roof's own clauses, in their one written order: read only on a `roof` statement's line, so the parser
  * offers one as a did-you-mean only on such a line. `verge` follows the `overhang`, the others the outline.
  */
@@ -165,6 +171,9 @@ export const ATTRIBUTE_KEYWORDS = [
   "around",
   // `furniture … facing <id>` (ADR 0029 §3): the quarter-turn is derived from the target.
   "facing",
+  // `furniture … clear <zone> <mm> allow <kind> [within <mm>]` (ADR 0029 §4): read only after a zone's
+  // depth, on its line, so contextual: `let allow = 1` and `room id=within` keep parsing.
+  ...ALLOW_WORDS,
   // `segment containing <room>.<edge>` (plan card PS3.5): a segment selector. The compass
   // selector words (`segment north`) are already here or in `enum`.
   "containing",
@@ -758,6 +767,7 @@ export const UNRESERVED_KEYWORDS: readonly string[] = [
   "sheet",
   "status",
   "turn",
+  ...ALLOW_WORDS,
   ...ROOF_CLAUSE_WORDS,
   ...OUTDOOR_STEPS_WORDS,
 ];

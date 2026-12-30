@@ -95,6 +95,29 @@ function needsUtf8(command: string, args: Args, input: string): boolean {
   }
 }
 
+/** A relative-room preview needs valid byte positions just as a write does. */
+export function invalidText(
+  io: CliIo,
+  args: Args,
+  input: string,
+  hash: string,
+  more?: Record<string, unknown>,
+): number {
+  const error = "the text is not valid UTF-8, so nothing was written";
+  if (args.json)
+    emitJson(io, {
+      ok: false,
+      wrote: false,
+      reason: "invalid-text",
+      error,
+      ...(args.refactor ? { message: error, refactor: args.refactor, lossless: false } : {}),
+      ...more,
+      source_hash: hash,
+    });
+  else if (!args.quiet) io.stderr.write(`✗ ${input} (invalid-text): ${error}\n`);
+  return EXIT.USER;
+}
+
 /** The first 12 hex digits, for a message; the JSON carries the whole hash. */
 const short = (hash: string): string => `${hash.slice(0, 12)}…`;
 
@@ -191,19 +214,8 @@ export function readGuarded(
   // Only that case needs a round trip. Buffer keeps a leading BOM in the text.
   const lossless = !source.includes("\uFFFD") || bytes.equals(Buffer.from(source));
   if (!lossless && needsUtf8(command, args, input)) {
-    const error = "the text is not valid UTF-8, so nothing was written";
-    if (args.json)
-      emitJson(io, {
-        ok: false,
-        wrote: false,
-        reason: "invalid-text",
-        error,
-        ...(args.refactor ? { message: error } : {}),
-        ...(command === "transform" ? { scale: args.factor } : {}),
-        source_hash: hash,
-      });
-    else if (!args.quiet) io.stderr.write(`✗ ${input} (invalid-text): ${error}\n`);
-    return { code: EXIT.USER };
+    const details = command === "transform" ? { scale: args.factor } : undefined;
+    return { code: invalidText(io, args, input, hash, details) };
   }
   const recheck = (): number | undefined => {
     if (expected === undefined || input === "-") return undefined;

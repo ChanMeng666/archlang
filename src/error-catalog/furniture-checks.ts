@@ -65,14 +65,14 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
   ),
   W_FURN_CLEAR_FRONT: w(
     "A declared `clear front` is not free.",
-    "The piece declares `clear front <mm>` (ADR 0029 §4) and something stands inside that depth in front of it: a solid piece of furniture, a wall body, a hinged door's swing or a `column`. The warning states the declared depth, the depth measured free and what stands there. Only a piece that declares the zone is judged, never by a catalogue default. An obstacle that only touches the zone at a point or along a line leaves it clear. A catalogued clearance is a floor: a shallower declared `clear front` does not silence `W_FURN_CLEARANCE`, and both are measured.",
+    "The piece declares `clear front <mm>` (ADR 0029 §4) and something stands inside that depth in front of it: a solid piece of furniture, a wall body, a hinged door's swing or a `column`. The warning states the declared depth, the depth measured free and what stands there. Only a piece that declares the zone is judged, never by a catalogue default. An obstacle that only touches the zone at a point or along a line leaves it clear. A catalogued clearance is a floor: a shallower declared `clear front` does not silence `W_FURN_CLEARANCE`, and both are measured. A piece of a kind the zone names with `allow <kind>` does not count; a `clear front` with an `allow` leaves `W_FURN_CLEARANCE` running at any depth.",
     "Move the obstruction or the piece apart by the shortfall the warning quotes, or lower the declared depth if less will do.",
     "furniture wardrobe at (0,0) size 1800x600 clear front 600\nfurniture bed at (0,900) size 1500x2000   # lint: the bed leaves 300 mm",
     "furniture wardrobe at (0,0) size 1800x600 clear front 600\nfurniture bed at (0,1200) size 1500x2000   # fixed: the bed leaves 600 mm",
   ),
   W_FURN_CLEAR_SIDES: w(
     "A declared `clear sides` is not free.",
-    "The piece declares `clear sides <mm>` (ADR 0029 §4): that depth must be free along both edges beside its back (a bed's long sides). A solid piece, a wall body, a door swing or a `column` stands inside it on at least one side. The warning names the narrower side's free depth.",
+    "The piece declares `clear sides <mm>` (ADR 0029 §4): that depth must be free along both edges beside its back (a bed's long sides). A solid piece, a wall body, a door swing or a `column` stands inside it on at least one side. The warning names the narrower side's free depth. A piece of a kind the zone names with `allow <kind> [within <mm>]` does not count (`within` is measured from the declaring piece's back edge); everything else still does.",
     "Move the obstruction or the piece apart by the shortfall, or declare only the zones the piece needs.",
     "furniture bed at (0,0) size 1500x2000 clear sides 500\nfurniture wardrobe at (1700,0) size 600x1800   # lint: 200 mm on the right side",
     "furniture bed at (0,0) size 1500x2000 clear sides 500\nfurniture wardrobe at (2000,0) size 600x1800   # fixed: 500 mm on the right side",
