@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   expressions and block headers, and comments after the plan stay outside it. A blank line between
   wall points or rooms in a `strip` is preserved. Repeated settings and misspelled theme or style
   keys that caused warnings stay visible.
+- Tab skips the closed sidebar on narrow documentation pages. At 200% zoom on a laptop, the
+  playground's first-visit tip leaves the drawing tools and their keyboard focus outlines visible.
 
 ### Internal
 
