@@ -406,7 +406,7 @@ function slotOf(s: Statement, comments: Comment[], source: string): Slot {
   // spans before flattening a leaf or moving a condition into a block.
   // A point-list wall handles its head and points separately below.
   const { start, end } = s.span!;
-  if ((s.kind !== "wall" || s.relation) && hasComment(s.span!, comments)) {
+  if (s.kind !== "level" && (s.kind !== "wall" || s.relation) && hasComment(s.span!, comments)) {
     if (s.kind === "let" || s.kind === "assign") return { ...verbatim(start, end, source), statement: s };
     for (const expr of statementExprs(s)) {
       const span = exprSpan(expr);
@@ -425,21 +425,36 @@ function slotOf(s: Statement, comments: Comment[], source: string): Slot {
 }
 
 /** Build the `{ … }` Doc for a block body, weaving in its inner comments. */
-function blockDoc(stmts: Statement[], span: { start: number; end: number }, comments: Comment[], source: string): Doc {
+function blockDoc(stmts: Statement[], span: Range, comments: Comment[], source: string, head?: string): Doc {
   return slotsDoc(
     stmts.flatMap((s) => slotsOf(s, comments, source)),
     span,
     comments,
     source,
+    head,
   );
 }
 
 /** The `{ … }` Doc of `slots`, weaving in the comments inside `span`. */
-function slotsDoc(slots: Slot[], span: { start: number; end: number }, comments: Comment[], source: string): Doc {
-  const inner = commentsIn(span, comments);
-  const lines = weaveSlots(slots, inner, source);
-  if (lines.length === 0) return "{ }";
-  return concat(["{", indent(concat([hardline, join(hardline, lines)])), hardline, "}"]);
+function slotsDoc(slots: Slot[], span: Range, comments: Comment[], source: string, head?: string, open?: number): Doc {
+  let prefix: Doc = head ?? "";
+  // A comment before the opening brace belongs to the header. Look for
+  // the matching brace only when a comment precedes the first item.
+  if (head && hasComment({ start: span.start, end: slots[0]?.start ?? span.end }, comments)) {
+    if (open === undefined) {
+      const tokens = tokensIn(span, comments, source);
+      open = tokens[lastBlockOpen(tokens)]?.start;
+    }
+    if (open !== undefined && hasComment({ start: span.start, end: open }, comments)) {
+      prefix = verbatim(span.start, open, source, true).doc;
+      span = { start: open, end: span.end };
+    }
+  }
+  const lines = weaveSlots(slots, commentsIn(span, comments), source);
+  return concat([
+    prefix,
+    lines.length ? concat(["{", indent(concat([hardline, join(hardline, lines)])), hardline, "}"]) : "{ }",
+  ]);
 }
 
 /** A block `stair`: printed here rather than by the leaf printer so its comments stay inside it. */
@@ -528,13 +543,16 @@ function statementDoc(s: Statement, comments: Comment[], source: string): Doc {
       // `level <n> ["Name"] { … }` — a storey. Formatted like any other block so the
       // multi-storey shape survives `fmt` untouched (dropping it would silently merge two
       // floors into one drawing).
-      return concat([
+      return blockDoc(
+        s.body,
+        s.span!,
+        comments,
+        source,
         `level ${numStr(s.level)}${s.name !== undefined ? ` ${quote(s.name)}` : ""}` +
           `${s.height !== undefined ? ` height ${exprStr(s.height)}` : ""}` +
           `${s.slab !== undefined ? ` slab ${exprStr(s.slab)}` : ""}` +
           `${s.clear !== undefined ? ` clear ${exprStr(s.clear)}` : ""} `,
-        blockDoc(s.body, s.span!, comments, source),
-      ]);
+      );
     case "zone":
       // `zone <id> ["Label"] [fill "#rrggbb"] { … }` — a wing/department grouping. Formatted like any other
       // block: dropping the wrapper would silently erase the plan's declared grouping
@@ -732,7 +750,7 @@ interface Slot {
 }
 
 /** A raw slot owns its comments. Like printed Docs it uses LF internally. */
-function verbatim(start: number, end: number, source: string): Slot {
+function verbatim(start: number, end: number, source: string, reindent = false): Slot {
   const lines = source.slice(start, end).split("\n");
   // The lexer drops every CR before LF. Strip interleaved trailing blanks
   // too, since the Doc printer would otherwise expose another CR on pass two.
@@ -742,7 +760,13 @@ function verbatim(start: number, end: number, source: string): Slot {
     while (line[n - 1] === "\r" || line[n - 1] === " " || line[n - 1] === "\t") n--;
     lines[i] = line.slice(0, n);
   }
-  return { start, end, block: true, doc: lines.join("\n") };
+  const doc = reindent
+    ? join(
+        hardline,
+        lines.map((line) => line.trimStart()),
+      )
+    : lines.join("\n");
+  return { start, end, block: true, doc };
 }
 
 const sameLine = (a: number, b: number, src: string): boolean =>

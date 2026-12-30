@@ -677,3 +677,13 @@ it("keeps one gap between strip rooms with or without a comment", () => {
     }
   }
 });
+
+it("retains just the commented level header and formats the rooms below it", () => {
+  const src = 'plan "P" { level 1 height 2700 + # slab\n    300 {room at (0,0) size 3000x2000} }';
+  const once = formatChecked(src);
+  expect(once.parsed).toBe(true);
+  expect(once.formatted).toBe(
+    'plan "P" {\n  units mm\n\n  level 1 height 2700 + # slab\n  300 {\n    room at (0, 0) size 3000x2000\n  }\n}\n',
+  );
+  expect(formatChecked(once.formatted)).toEqual(once);
+});
