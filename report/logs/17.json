@@ -1,0 +1,72 @@
+{
+  "category": "Clinic",
+  "brief": "Lay out a 3.6 m square sample lab with an adjoining cold store 2.4 m wide. Fit a freezer, high window and a wash basin.",
+  "attempts": [
+    {
+      "exit": 2,
+      "stderr": "",
+      "diagnostics": [
+        {
+          "code": "W_POCKET_RUN",
+          "severity": "warning",
+          "message": "Pocket door has nowhere to slide — it needs 950 mm of clear wall past the right jamb but only 350 mm is available on the partition between \"Lab\" and \"Cold\" (600 mm short).",
+          "line": 6,
+          "col": 1,
+          "span": [
+            203,
+            273
+          ],
+          "fix": "Reverse the slide (`slide left` ↔ `slide right`) — a machine-applicable fix, emitted only after the reverse run is recomputed and proved to satisfy (never for a `slide both` pair, which needs both sides); move the door along its wall so the pocket lands on solid wall; or lengthen the wall. Narrowing the door is deliberately NOT offered as a fix: rewriting the author's stated width to satisfy a checker is the constraint-laundering pattern this project rules out, and it would also walk into `W_DOOR_CLEARANCE`.",
+          "hints": [
+            "Slide it the other way — `slide left` (that run is long enough).",
+            "Or move the door along its wall (`on <wall> at <pos>`) so the pocket lands on solid wall.",
+            "Or lengthen the wall past the jamb by the shortfall.",
+            "Narrowing the door is not offered as a fix: it rewrites the width you asked for to satisfy the check, and would head toward `W_DOOR_CLEARANCE`."
+          ],
+          "fixes": [
+            {
+              "title": "slide it the other way — `slide left` (that run is long enough)",
+              "applicability": "machine-applicable",
+              "edits": [
+                {
+                  "span": [
+                    262,
+                    273
+                  ],
+                  "newText": "slide left"
+                }
+              ],
+              "fixId": "pocket-run"
+            }
+          ],
+          "rule": {
+            "profile": null,
+            "key": "pocketRunClearanceMm",
+            "value": 50,
+            "units": "mm",
+            "from": "default",
+            "verification": "convention",
+            "document": null,
+            "clause": null,
+            "edition": null
+          }
+        }
+      ]
+    },
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "lab",
+      12.96
+    ],
+    [
+      "cold",
+      8.64
+    ]
+  ]
+}

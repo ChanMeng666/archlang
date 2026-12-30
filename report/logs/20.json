@@ -1,0 +1,38 @@
+{
+  "category": "Shop",
+  "brief": "Fit a bicycle repair shop with a 3 m wide overhead delivery door using standard lift, a side entry and a rack.",
+  "attempts": [
+    {
+      "exit": 2,
+      "stderr": "",
+      "diagnostics": [
+        {
+          "code": "E_DOOR_LIFT",
+          "severity": "error",
+          "message": "Door \"door_1\" has `lift standard`, but writes no `head`, and the panel's depth into the room comes from it",
+          "line": 4,
+          "col": 52,
+          "span": [
+            167,
+            180
+          ],
+          "fix": "Write the door's `head` in millimetres; for `lift high`, a length more than 0 and less than it, or the word the length already means: `lift standard` or `lift vertical`.",
+          "hints": [
+            "Write the door's `head <mm>`, the height of its opening."
+          ]
+        }
+      ]
+    },
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "service",
+      46.5
+    ]
+  ]
+}

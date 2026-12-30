@@ -1,0 +1,55 @@
+{
+  "category": "Shop",
+  "brief": "Fit a tailor shop and a curtained fitting room along its west side. Leave a cased portal and put a mirror in the booth.",
+  "attempts": [
+    {
+      "exit": 2,
+      "stderr": "",
+      "diagnostics": [
+        {
+          "code": "E_OPENING_DATUM",
+          "severity": "error",
+          "message": "Opening \"opening_1\" has no position: a cased opening is held to an end of the shared edge or to a room edge, never centred by default; write `at <mm> from start|end`, `at <mm> from <room>.<edge>`, `at axis <label>` or `at center`",
+          "line": 6,
+          "col": 9,
+          "span": [
+            239,
+            262
+          ],
+          "fix": "Write a position the run can read: `at 600 from start`, `at 600 from end`, `at center`, or an edge through one end of the run (`from a.top` on a vertical run). On a pair that shares several edges only the edge will do: write the position the hint quotes. For arithmetic on an axis, write `at axis <label>` to stand on it, or the distance along the wall the hint quotes. A fix can add an end to a bare offset or replace a parallel edge (maybe-incorrect). Edit any placeholders.",
+          "fixes": [
+            {
+              "title": "give it a position",
+              "applicability": "has-placeholders",
+              "edits": [
+                {
+                  "span": [
+                    262,
+                    262
+                  ],
+                  "newText": " at <mm> from start"
+                }
+              ],
+              "fixId": "opening-datum"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "sales",
+      26
+    ],
+    [
+      "booth",
+      5.52
+    ]
+  ]
+}

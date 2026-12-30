@@ -1,0 +1,79 @@
+{
+  "category": "Shop",
+  "brief": "Make a small bakery with two front show windows flanking a central 1.8 m opening with paired leaves. Include a sales counter.",
+  "attempts": [
+    {
+      "exit": 2,
+      "stderr": "",
+      "diagnostics": [
+        {
+          "code": "E_OPENING_DATUM",
+          "severity": "error",
+          "message": "Window \"window_1\" is placed `at 20%`, which names no datum: along an edge write `at <mm> from start|end`, `at <mm> from <room>.<edge>`, `at axis <label>` or `at center`",
+          "line": 5,
+          "col": 14,
+          "span": [
+            188,
+            209
+          ],
+          "fix": "Write a position the run can read: `at 600 from start`, `at 600 from end`, `at center`, or an edge through one end of the run (`from a.top` on a vertical run). On a pair that shares several edges only the edge will do: write the position the hint quotes. For arithmetic on an axis, write `at axis <label>` to stand on it, or the distance along the wall the hint quotes. A fix can add an end to a bare offset or replace a parallel edge (maybe-incorrect). Edit any placeholders.",
+          "fixes": [
+            {
+              "title": "write it in mm from an end of the run",
+              "applicability": "has-placeholders",
+              "edits": [
+                {
+                  "span": [
+                    203,
+                    209
+                  ],
+                  "newText": "at <mm> from <start or end>"
+                }
+              ],
+              "fixId": "opening-datum"
+            }
+          ]
+        },
+        {
+          "code": "E_OPENING_DATUM",
+          "severity": "error",
+          "message": "Window \"window_2\" is placed `at 80%`, which names no datum: along an edge write `at <mm> from start|end`, `at <mm> from <room>.<edge>`, `at axis <label>` or `at center`",
+          "line": 6,
+          "col": 14,
+          "span": [
+            234,
+            255
+          ],
+          "fix": "Write a position the run can read: `at 600 from start`, `at 600 from end`, `at center`, or an edge through one end of the run (`from a.top` on a vertical run). On a pair that shares several edges only the edge will do: write the position the hint quotes. For arithmetic on an axis, write `at axis <label>` to stand on it, or the distance along the wall the hint quotes. A fix can add an end to a bare offset or replace a parallel edge (maybe-incorrect). Edit any placeholders.",
+          "fixes": [
+            {
+              "title": "write it in mm from an end of the run",
+              "applicability": "has-placeholders",
+              "edits": [
+                {
+                  "span": [
+                    249,
+                    255
+                  ],
+                  "newText": "at <mm> from <start or end>"
+                }
+              ],
+              "fixId": "opening-datum"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "bake",
+      33.32
+    ]
+  ]
+}

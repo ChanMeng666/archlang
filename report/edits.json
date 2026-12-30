@@ -1,4 +1,103 @@
 {
+  "13": [
+    [
+      {
+        "E_PARSE": "Partial. The list rules out this use, but S74 ends in an ellipsis. Chose a label from S74.",
+        "E_UNKNOWN_REF": "No. Restored the room via its invalid use, without declaring a let (H1).",
+        "E_PLACE_REF": "Yes. The hint says to fix the named room first. K245 refers to an existing room."
+      },
+      [
+        [
+          "uses clinic",
+          "label \"Examination\""
+        ]
+      ]
+    ],
+    [
+      {
+        "W_LEAF_TOO_WIDE": "Yes. Chose the suggested sliding family at the same width, removing swing per S75 and K354."
+      },
+      [
+        [
+          "door between wait and exam at center width 1400 swing into exam",
+          "door sliding between wait and exam at center width 1400"
+        ]
+      ]
+    ]
+  ],
+  "17": [
+    [
+      {
+        "W_POCKET_RUN": "Yes. Reversed the slide as advised. S75 omits the 50 mm in 950 − 900."
+      },
+      [
+        [
+          "slide right",
+          "slide left"
+        ]
+      ]
+    ]
+  ],
+  "19": [
+    [
+      {
+        "E_PARSE": "Partial. The list rules out this use, but S74 ends in an ellipsis. Chose a label from S74.",
+        "E_UNKNOWN_REF": "No. Restored the room via its invalid use, without declaring a let (H1).",
+        "E_DATUM_UNPLACED": "Partial. Prep depends on the invalid sales room. S74 lists relative placement.",
+        "E_LAYOUT_REF": "No. The id is already correct. Fixed the use on the referenced room (S74).",
+        "E_WALLS_FROM_NO_ROOMS": "No. Two rooms are already present. Correcting the use restored both (S88)."
+      },
+      [
+        [
+          "uses shop",
+          "label \"Shop\""
+        ]
+      ]
+    ]
+  ],
+  "20": [
+    [
+      {
+        "E_DOOR_LIFT": "Yes. Added the required head (S75). K364–365 says a garage takes no clause."
+      },
+      [
+        [
+          "lift standard",
+          "lift standard head 2400"
+        ]
+      ]
+    ]
+  ],
+  "21": [
+    [
+      {
+        "E_OPENING_DATUM": "Partial. The fix supplies the syntax but no conversion. 6800 × 0.2 = 1360 from each end. K234–236 is for named walls, see S75."
+      },
+      [
+        [
+          "20%",
+          "1360 from start"
+        ],
+        [
+          "80%",
+          "1360 from end"
+        ]
+      ]
+    ]
+  ],
+  "24": [
+    [
+      {
+        "E_OPENING_DATUM": "Yes. Added at center. S77 inherits the door placement. K218 stresses only doors."
+      },
+      [
+        [
+          "and booth width",
+          "and booth at center width"
+        ]
+      ]
+    ]
+  ],
   "01": [
     [
       {

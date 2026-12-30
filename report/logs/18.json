@@ -1,0 +1,29 @@
+{
+  "category": "Clinic",
+  "brief": "Draw a dental foyer with two rooms beyond a 2.2 m access corridor. Keep every room reachable without crossing the other surgery.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "a",
+      24.3
+    ],
+    [
+      "hall",
+      11.88
+    ],
+    [
+      "b",
+      25.92
+    ],
+    [
+      "foyer",
+      6.82
+    ]
+  ]
+}

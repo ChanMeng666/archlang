@@ -1,0 +1,21 @@
+{
+  "category": "Shop",
+  "brief": "Lay out a bookstore with a front aisle and a reading room on the right. Back three shelves against the north wall and leave a 2 m passage.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "books",
+      38.88
+    ],
+    [
+      "read",
+      21.6
+    ]
+  ]
+}

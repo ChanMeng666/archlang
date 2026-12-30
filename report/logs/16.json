@@ -1,0 +1,17 @@
+{
+  "category": "Clinic",
+  "brief": "Give a physio studio two treadmills facing its south glazing, a west entrance and a 3.1 m clear ceiling.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "gym",
+      41.76
+    ]
+  ]
+}

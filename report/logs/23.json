@@ -1,0 +1,21 @@
+{
+  "category": "Shop",
+  "brief": "Create two mirror-image 4 by 6 m kiosks across an outdoor gap of 2 m. Each gets an entrance, a window and its own counter.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "a.stall",
+      24
+    ],
+    [
+      "b.stall",
+      24
+    ]
+  ]
+}

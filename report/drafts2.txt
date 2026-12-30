@@ -1,0 +1,115 @@
+# 13 Clinic | Connect a waiting room to an examination room to the north. Include a patient bed, basin and a 1.4 m wide patient transfer door.
+room id=wait at (0,4600) size 5200x4000 label "Waiting"
+room id=exam above wait size 5200x4600 uses clinic
+walls from rooms exterior 200 partition 125
+door on wait.bottom at center width 1100
+door between wait and exam at center width 1400 swing into exam
+window on exam.top width 1700
+furniture hospital_bed in exam anchor right flush
+furniture basin against exam.left
+# 14 Clinic | Make a private consultation room with side access to an accessible toilet. Add a wall mirror and basin.
+room id=visit at (0,0) size 4500x4200 label "Consult"
+room id=aux right-of visit align bottom size 3000x2800 uses wc
+walls from rooms exterior 180 partition 120
+door on visit.top at center width 1000
+door sliding between visit and aux at center width 950
+window on visit.left width 1500
+furniture wc in aux anchor right flush
+furniture basin against aux.top
+furniture mirror against aux.top
+# 15 Clinic | Fit a nurse station and two equal observation bays on its east. Each bay needs a bed and an external window.
+room id=desk at (0,0) size 4000x8400 label "Nursing"
+room id=a right-of desk size 5200x4200 label "Bay A"
+room id=b below a size 5200x4200 label "Bay B"
+walls from rooms exterior 200 partition 100
+door on desk.left at center width 1100
+door sliding between desk and a at center width 1300
+door sliding between desk and b at center width 1300
+window on a.right width 1800
+window on b.right width 1800
+furniture hospital_bed against a.top
+furniture hospital_bed against b.bottom
+keep equal depth a b
+# 16 Clinic | Give a physio studio two treadmills facing its south glazing, a west entrance and a 3.1 m clear ceiling.
+height 3500 clear 3100
+room id=gym at (0,0) size 7200x5800 label "Physio"
+walls from rooms exterior 200 partition 100
+door on gym.left at center width 1000
+window on gym.bottom width 4000 sill 400 head 2700
+furniture treadmill against gym.top offset 1800
+furniture treadmill against gym.top offset 5400
+# 17 Clinic | Lay out a 3.6 m square sample lab with an adjoining cold store 2.4 m wide. Fit a freezer, high window and a wash basin.
+room id=lab at (0,0) size 3600x3600 label "Lab"
+room id=cold right-of lab size 2400x3600 label "Cold"
+walls from rooms exterior 220 partition 150
+door on lab.bottom at center width 1000
+door pocket between lab and cold at 800 from end width 900 slide right
+window on lab.top width 1800 sill 1800 head 2400
+furniture chest_freezer against cold.right
+furniture basin in lab anchor left flush
+# 18 Clinic | Draw a dental foyer with two rooms beyond a 2.2 m access corridor. Keep every room reachable without crossing the other surgery.
+strip down at (0,0) gap 0 width 5400 {
+ room id=a size 4500 label "Surgery A"
+ room id=hall size 2200 uses circulation
+ room id=b size 4800 label "Surgery B"
+}
+room id=foyer left-of hall size 3100x2200 uses entry
+walls from rooms exterior 200 partition 100 { open between foyer and hall }
+door on foyer.left at center width 1000
+door between hall and a at center width 900 swing into a
+door between hall and b at center width 900 swing into b
+window on a.top width 1200
+window on b.bottom width 1500
+# 19 Shop | Design a florist with a 2.4 m sliding glass storefront and a rear preparation room. Include a display case and a preparation counter.
+room id=sales at (0,0) size 6100x5000 uses shop
+room id=prep above sales size 6100x3000 label "Prep"
+walls from rooms exterior 220 partition 100
+door glazed_sliding on sales.bottom at center width 2400
+door between sales and prep at center width 900
+window fixed on sales.left width 3000
+furniture display_cabinet against sales.right
+furniture counter against prep.top
+# 20 Shop | Fit a bicycle repair shop with a 3 m wide overhead delivery door using standard lift, a side entry and a rack.
+room id=service at (0,0) size 7500x6200 label "Repair"
+walls from rooms exterior 200 partition 100
+door garage on service.bottom at center width 3000 lift standard
+door on service.left at center width 900
+window on service.top width 2100
+furniture bike_rack in service anchor right flush
+# 21 Shop | Make a small bakery with two front show windows flanking a central 1.8 m opening with paired leaves. Include a sales counter.
+room id=bake at (0,0) size 6800x4900 label "Bakery"
+walls from rooms exterior 200 partition 100
+door double on bake.bottom at center width 1800 swing outward
+window fixed on bake.bottom at 20% width 2000
+window fixed on bake.bottom at 80% width 2000
+furniture bar_counter against bake.top
+schedule openings sizes
+# 22 Shop | Lay out a bookstore with a front aisle and a reading room on the right. Back three shelves against the north wall and leave a 2 m passage.
+room id=books at (0,0) size 7200x5400 label "Books"
+room id=read right-of books size 4000x5400 label "Read"
+walls from rooms exterior 200 partition 100 { open between books and read width 2000 }
+door on books.bottom at center width 1100
+window on read.right width 2200
+for i in 0..3 {
+ furniture bookshelf against books.top offset 1200 + i * 2400
+}
+# 23 Shop | Create two mirror-image 4 by 6 m kiosks across an outdoor gap of 2 m. Each gets an entrance, a window and its own counter.
+component kiosk() {
+ room id=stall at (0,0) size 4000x6000 label "Kiosk"
+ walls from rooms exterior 200 partition 100
+ door on stall.bottom at center width 950
+ window on stall.left width 1700
+ furniture counter against stall.top
+}
+place kiosk() as a at (0,0)
+place kiosk() as b at (10000,0) mirror x
+outdoor paving at (4100,0) size 1800x6000
+# 24 Shop | Fit a tailor shop and a curtained fitting room along its west side. Leave a cased portal and put a mirror in the booth.
+room id=sales at (2300,0) size 5200x5000 label "Tailor"
+room id=booth left-of sales align bottom size 2300x2400 label "Fitting"
+walls from rooms exterior 180 partition 100
+door on sales.bottom at center width 1000
+opening between sales and booth width 1000
+window on sales.right width 2000
+furniture mirror against booth.left
+notes "Curtain at fitting room"

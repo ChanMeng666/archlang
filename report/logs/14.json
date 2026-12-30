@@ -1,0 +1,21 @@
+{
+  "category": "Clinic",
+  "brief": "Make a private consultation room with side access to an accessible toilet. Add a wall mirror and basin.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "visit",
+      18.9
+    ],
+    [
+      "aux",
+      8.4
+    ]
+  ]
+}

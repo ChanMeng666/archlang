@@ -1,0 +1,25 @@
+{
+  "category": "Clinic",
+  "brief": "Fit a nurse station and two equal observation bays on its east. Each bay needs a bed and an external window.",
+  "attempts": [
+    {
+      "exit": 0,
+      "stderr": "",
+      "diagnostics": []
+    }
+  ],
+  "rooms": [
+    [
+      "desk",
+      33.6
+    ],
+    [
+      "a",
+      21.84
+    ],
+    [
+      "b",
+      21.84
+    ]
+  ]
+}
