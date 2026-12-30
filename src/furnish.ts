@@ -76,7 +76,8 @@ import { doorLeaves, normal, segmentsOfWall, sub, unit, type WallSegment } from 
 import { sectorIntersectsRect } from "./geometry/swing-overlap.js";
 import { distToPolygonEdge, pointInPolygon, polygonsOverlap, rectRing } from "./geometry/polygon.js";
 import { roomRing } from "./geometry/room-ring.js";
-import { type BBox, rectsOverlap } from "./geometry/rect.js";
+import { wallIntrusionDepth } from "./geometry/wall-intrusion.js";
+import { type BBox, rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
 import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "./geometry/door-rects.js";
 import type { RColumn, RDoor, RFurniture, ROpening, ResolvedLevel, ResolvedPlan, RRoom, RWall, RWindow } from "./ir.js";
 import { lex } from "./lexer.js";
@@ -627,6 +628,7 @@ export function furnishStage(
     /** Is `r` on the floor under the stair landing the door stands on (RM9.491)? */
     const above = (d: RDoor | ROpening, r: BBox): boolean => aboveAt(d, r, lintCtx.verticals);
     const passages = [...doors, ...openings];
+    const offWalls = clearOfWalls(segs, [...passages, ...windows]);
     const { parts } = floorColumns(lintCtx);
     const take = ownAllowance();
     /** Is the piece off every column, and its front not closed by one, as `W_FURNITURE_OVERLAP` and
@@ -680,6 +682,7 @@ export function furnishStage(
           doors,
           above,
           offColumns,
+          offWalls,
           exits.filter((x) => x.room === room.id),
           stairs,
           gaps,
@@ -1565,8 +1568,6 @@ class Site {
   private readonly floors: readonly BBox[];
   /** A polygon's ring; absent on a rectangle, whose path reads none of the members below. */
   private readonly ring: readonly Point[] | undefined;
-  /** The bands of the straight walls of the storey, which a piece on a polygon's floor keeps off. */
-  private readonly bands: readonly BBox[];
   /** The inner face of the wall behind a polygon's run, as `flush` resolves it. */
   private readonly faceOf: (run: EdgeLine, edge: RectEdge) => number | null;
   /** How many of the four edges have a wall behind them. */
@@ -1589,6 +1590,7 @@ class Site {
     private readonly above: (d: RDoor | ROpening, r: BBox) => boolean,
     /** Is a piece off the storey's columns, and its front open past them? */
     private readonly offColumns: (p: Placed) => boolean,
+    private readonly offWalls: (rect: BBox) => boolean,
     /** The clear floor inside this room's exterior exits. */
     private readonly exits: readonly ExitApproachStrip[],
     /** The flights and landings on this storey. */
@@ -1612,7 +1614,6 @@ class Site {
     const scanned = ring ? walls.filter((w) => w.status !== "demolish") : walls;
     const scannedSegs = ring ? scanned.flatMap((w) => segmentsOfWall(w)) : segs;
     this.faceOf = (run, edge) => innerFaceOfRoomEdge(runRect(run), edge, scanned, FIXTURE_WALL_TOL_MM, scannedSegs);
-    this.bands = ring ? scannedSegs.flatMap(wallBand) : [];
     const sides: Readonly<Record<RectEdge, EdgeLine[]>> | null = ring
       ? {
           top: extremeRuns(ring, "top"),
@@ -2041,18 +2042,19 @@ class Site {
    *  asks is left with every piece placed (counting a rug, which the rule does not: stricter). */
   private fits(p: Placed, placed: readonly Placed[]): boolean {
     const c = this.clear;
-    const { ring, bands } = this;
+    const { ring } = this;
     // The run scan checked the actual face over this piece. A thicker wall farther along the
     // same edge must not push the piece off that face.
     const back = p.onRoomEdge ? p.edge : null;
     const inside = (r: BBox): boolean =>
       ring
-        ? rectInRing(r, ring) && !bands.some((b) => rectsOverlap(b, r))
+        ? rectInRing(r, ring)
         : (back === "left" || r.x >= c.x0 - EPS) &&
           (back === "top" || r.y >= c.y0 - EPS) &&
           (back === "right" || r.x + r.w <= c.x1 + EPS) &&
           (back === "bottom" || r.y + r.h <= c.y1 + EPS);
     if (p.rect.w <= 0 || p.rect.h <= 0 || !inside(p.rect) || (p.strip && !inside(p.strip))) return false;
+    if (!this.offWalls(p.rect) || (p.strip && !this.offWalls(p.strip))) return false;
     const taken = (z: BBox): boolean => rectsOverlap(z, p.rect) || (p.strip !== null && rectsOverlap(z, p.strip));
     if (this.stairs.some(taken) || this.gaps.some(taken) || !this.offColumns(p)) return false;
     const behind = p.item.place === "front" ? placed[placed.length - 1] : undefined;
@@ -2085,6 +2087,50 @@ class Site {
     }
     return this.zone === null || wcZoneClear(pieceOf(p), placed.map(pieceOf), this.zone);
   }
+}
+
+/**
+ * The clear floor excludes the whole wall thickness, even below the collision
+ * rule's reporting tolerance. Only openings hosted on this segment can cut it.
+ * Share the index and allowance across all the storey's proposals and retries.
+ */
+function clearOfWalls(
+  segs: readonly WallSegment[],
+  openings: readonly (RDoor | ROpening | RWindow)[],
+): (r: BBox) => boolean {
+  const take = ownAllowance();
+  const short = new Error("wall allowance");
+  const pay = (n: number): void => {
+    if (!take(n)) throw short;
+  };
+  if (!take(segs.length + openings.length)) return () => false;
+  const key = (s: WallSegment) => `${s.wallId}|${s.index}`;
+  const cuts = new Map<string, (RDoor | ROpening | RWindow)[]>();
+  for (const o of openings) {
+    if (!o.host) continue;
+    const k = key(o.host);
+    const list = cuts.get(k) ?? [];
+    list.push(o);
+    cuts.set(k, list);
+  }
+  const bodies = segs.map((s) => ({ s, band: wallBand(s)[0], holes: cuts.get(key(s)) ?? [] }));
+  return (r) => {
+    if (!take(bodies.length)) return false;
+    try {
+      for (const { s, band, holes } of bodies) {
+        if (band) {
+          const { ox, oy } = rectOverlapAmounts(band, r);
+          if (ox <= 0 || oy <= 0) continue;
+          if (!holes.length) return false;
+        }
+        if (wallIntrusionDepth(r, s, holes, pay) > 0) return false;
+      }
+    } catch (e) {
+      if (e !== short) throw e;
+      return false;
+    }
+    return true;
+  };
 }
 
 /** The band of a straight axis-aligned wall segment, as a rectangle; none for any other. */

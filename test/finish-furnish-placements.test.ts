@@ -38,3 +38,32 @@ it("allows a table that leaves the same narrow doorway usable", () => {
   expect(result.source).toContain("furniture dining_table");
   expect(describe(result.source)?.circulation?.rooms.find((r) => r.roomId === "s")?.bottleneckClearWidthMm).toBe(690);
 });
+
+const dining = room("3000x3000", "dining");
+const partition = (thickness: number, ends = "(300,1500) (2700,1500)") =>
+  `wall id=w partition thickness ${thickness} { ${ends} }`;
+
+it.each([1, 29, 30, 31])("keeps a dining table off a %i mm partition", (thickness) => {
+  const source = plan(dining, partition(thickness));
+  expect(furnish(source).source).toBe(source);
+});
+
+it.each(["(1500,2700) (1500,300)", "(2700,1500) (300,1500)", "(300,300) (2700,2700)"])(
+  "uses the actual wall segment %s in either direction",
+  (ends) => {
+    const source = plan(dining, partition(30, ends));
+    expect(furnish(source).source).toBe(source);
+  },
+);
+
+it("allows contact at an open wall end and rejects a small overlap", () => {
+  const table = (end: number) => furnish(plan(dining, partition(30, `(0,1500) (${end},1500)`))).changes[0]?.text;
+  expect(table(600)).toContain("1800x1500");
+  expect(table(601)).toContain("1500x1800");
+});
+
+it("keeps the same room id independent on two floors", () => {
+  const result = furnish(plan("level 0 {", dining, "}", "level 1 {", dining, partition(30), "}"));
+  expect(result.changes.map((c) => c.level)).toEqual([0]);
+  expect(result.unresolved).toContainEqual(expect.objectContaining({ room: "r", level: 1 }));
+});
