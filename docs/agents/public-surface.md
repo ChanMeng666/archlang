@@ -1050,7 +1050,7 @@ Totals: 818 exports (269 values, 549 types), 483 flagged (63 values).
 | `definition` | value | `editors`, `test` |
 | `hover` | value | `editors`, `test` |
 | `refactorActions` | value | `editors`, `test` |
-| `rename` | value | `editors`, `playground`, `test` |
+| `rename` | value | `editors`, `test` |
 | `renameOutcome` | value | `editors`, `test` |
 | `signatureHelp` | value | `editors`, `test` |
 
