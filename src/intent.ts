@@ -35,7 +35,7 @@ import type { GrossAreaReason } from "./analyze/gross-area.js";
 import { fullCircleArc } from "./geometry/arc.js";
 import { polygonLabelPoint } from "./geometry/polygon.js";
 import { ringWithArcs } from "./geometry/polygon-extra.js";
-import { isCirculationRoom, roomsMatchingConcept } from "./intent-concepts.js";
+import { isCirculationLabel, isCirculationRoom, roomsMatchingConcept } from "./intent-concepts.js";
 import {
   entryQualifier,
   type InfeasibilityProof,
@@ -407,9 +407,6 @@ export interface IntentCheckResult {
 // compileIntent — lower an Intent to the flat predicate list.
 // ---------------------------------------------------------------------------
 
-/** Concepts that count as circulation for the policy-B room-count band. */
-const CIRCULATION_CONCEPTS = new Set(["hall", "corridor"]);
-
 /** Lower an {@link Intent} to predicates AND a parallel array of JSON-pointer-ish paths
  *  (paths[i] blames predicates[i] to the originating Intent field). Kept internal so the
  *  exported {@link compileIntent} can return the bare `Predicate[]` (its object shapes are
@@ -426,7 +423,7 @@ function compileWithPaths(e: Intent): { predicates: Predicate[]; paths: string[]
     // Expected circulation = the min counts of any circulation concepts the brief names.
     let expectedCirc = 0;
     for (const inc of e.roomsInclude ?? []) {
-      if (CIRCULATION_CONCEPTS.has(inc.concept)) expectedCirc += minimumRooms(inc.count);
+      if (isCirculationLabel(inc.concept)) expectedCirc += minimumRooms(inc.count);
     }
     push({ kind: "room-count", exact: e.rooms, expectedCirc, gate: true }, "/rooms");
   }
@@ -1217,7 +1214,8 @@ function matchedRooms(
   };
 }
 
-const roomExcessText = (n: number): string => `${n} ${n === 1 ? "room" : "rooms"} too many`;
+const roomCountText = (n: number): string => `${n} ${n === 1 ? "room" : "rooms"}`;
+const roomExcessText = (n: number): string => `${roomCountText(n)} too many`;
 
 /** A `room-exists` check over the rooms {@link assignRooms} credited to this predicate
  *  (rubric §2 one-room-one-concept — a single "WC" room can't clear both a `bathroom` and
@@ -1227,14 +1225,18 @@ function checkRoomExists(
   assigned: readonly RoomSummary[],
 ): AssertionResult {
   const n = assigned.length;
-  const pass = missRooms(p, n) === 0;
+  if (missRooms(p, n) === 0)
+    return { predicate: p, pass: true, detail: `label: concept "${p.concept}" ok (found ${n})` };
   const want = p.max !== undefined ? `${p.min}–${p.max}` : `${p.min}`;
   const excess = n - (p.max ?? n);
-  const issue = excess > 0 ? roomExcessText(excess) : "no room";
-  const detail = pass
-    ? `label: concept "${p.concept}" ok (found ${n})`
-    : `label: ${issue} matching concept "${p.concept}" (needed ${want}, found ${n})`;
-  return withRoomExcess({ predicate: p, pass, detail }, excess);
+  const issue =
+    excess > 0
+      ? `${roomExcessText(excess)} matching`
+      : n === 0
+        ? "no room matching"
+        : `${roomCountText(p.min - n)} short for`;
+  const detail = `label: ${issue} concept "${p.concept}" (needed ${want}, found ${n})`;
+  return withRoomExcess({ predicate: p, pass: false, detail }, excess);
 }
 
 // Keep the exact assignment beside the assertion, like contact. Two entries with
@@ -2216,15 +2218,24 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
       );
     case "E_INTENT_ROOM_MISSING": {
       if (a?.excessRooms && p.kind === "room-exists") return `${fact}. Reduce the matching count to ${p.max}.`;
+      if (p.kind === "room-exists" && p.min > 1)
+        return `Add enough rooms matching "${p.concept}" to reach ${p.min} (${fact}).`;
       const concept = p.kind === "room-exists" ? p.concept : "";
       return `Add a room for "${concept}" — a \`room\` whose label, \`uses\`, or type matches the concept (${fact}).`;
     }
     case "E_INTENT_ROOM_COUNT":
-      if (a?.excessRooms && p.kind === "room-count")
+      if (a?.excessRooms && p.kind === "room-count") {
+        const minimum = result.assertions.reduce(
+          (n, { predicate: q }) => n + (q.kind === "room-exists" ? q.min : 0),
+          0,
+        );
+        if (minimum > p.exact)
+          return `${roomExcessText(a.excessRooms)} (${fact}). The required rooms exceed the total. Raise "rooms" or lower the required counts in "roomsInclude".`;
         return (
           `${roomExcessText(a.excessRooms)} (${fact}). Reduce the count to ${p.exact} plus any allowed circulation rooms. ` +
           "You can keep up to one extra hall or corridor per storey beyond those requested (policy B)."
         );
+      }
       return `Room count is off (${fact}). Add or remove rooms to hit the target; one extra circulation room (a hall/corridor) is allowed (policy B).`;
     case "E_INTENT_ROOM_AREA": {
       const concept = p.kind === "room-area" ? p.concept : "";

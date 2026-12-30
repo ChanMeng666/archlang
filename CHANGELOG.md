@@ -494,6 +494,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   list their levels in `vertical.transfers_omitted` and report `arrival-budget` in lint
   coverage. TypeScript users with exhaustive checks on `LintSkipReason` need this case.
 
+### Fixed
+
+- A brief that counted a required `landing`, `vestibule` or `entrance` as an extra
+  circulation room used to pass. Now `validate --intent` reports
+  `E_INTENT_ROOM_COUNT` and exits with code 2. Include the required rooms in
+  `rooms` or lower the minimum in `roomsInclude`. When the plan has some of the
+  requested rooms, the message now says how many are still missing.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
