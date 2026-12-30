@@ -146,8 +146,19 @@ jobs:
           refusal='{"reason":"invalid-text","error":"the text is not valid UTF-8"}'
           warning=$(node "$report" selftest-tmp/README.md 2 <<< "$refusal" 2>&1)
           grep -Fq '::warning::arch-render: selftest-tmp/README.md: invalid-text' <<< "$warning"
-          if error=$(node "$report" selftest-tmp/plan.md 2 <<< "$refusal" 2>&1); then exit 1; fi
-          grep -Fq '::error::arch-render: selftest-tmp/plan.md: invalid-text: the text is not valid UTF-8' <<< "$error"
+          error=$(node "$report" selftest-tmp/plan.md 2 <<< "$refusal")
+          test "$error" = '0 0 ::error::arch-render: selftest-tmp/plan.md: invalid-text: the text is not valid UTF-8'
+
+      - name: Report the first image error with the file name
+        run: |
+          report=.github/actions/arch-render/report.mjs
+          images='{"images":[{"ok":true},{"ok":false,"error":"no storey 7"},{"ok":false,"error":"second error"}]}'
+          summary=$(INPUT_ERROR_SVG=false node "$report" "fixture 1#.md" 2 <<< "$images")
+          read -r rendered failed error <<< "$summary"
+          test "$rendered" = 1
+          test "$failed" = 2
+          test "$error" = '::error::arch-render: fixture 1#.md: no storey 7'
+          test "$(INPUT_ERROR_SVG=true node "$report" "fixture 1#.md" 2 <<< "$images")" = '1 2'
 
       - name: Add two matches including a newline in the last name
         shell: bash
