@@ -359,6 +359,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `close` is measured and why a curved room can miss a thin outdoor overlap.
 - `finish`, `fix` and `repair` refuse to write a plan to another directory with `-o`
   if an imported file would be missing or have different contents there.
+- `dim faces` and `dim clear` prefer walls that cross the measurement line and keep
+  endpoints already on the requested face. They ignore fully open `open between`
+  boundaries and warn with `W_DIM_NO_WALL` if an endpoint has no wall to measure to.
+- Round rooms no longer add partition ticks along the circle. With only curved walls,
+  automatic dimensions skip overall spans that end on a curved wall, including its
+  inner face. Spans between straight room edges and the curve call-outs remain.
 
 ### Added
 

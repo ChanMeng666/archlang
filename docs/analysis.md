@@ -595,9 +595,10 @@ derived from sorted position (never authored), so they are exactly what the bubb
 show and what a reviewer will cite ("the wall on axis ②").
 
 This is the read an agent wants before nudging a coordinate: the axes are the
-coordinates that are *meant* to be structural, and with `dims auto rooms|all` they are
-also the ticks of the middle dimension chain — so moving a room boundary that sits on
-an axis changes a dimension a human is reading off the grid.
+coordinates that are *meant* to be structural. With `dims auto rooms|all`, the axes
+within the building span supply the ticks of the middle dimension chain.
+[Axes beyond that span](language-reference.md#positioning-axes-定位轴线) still appear
+in the summary and on the drawing.
 
 ## The room schedule — the drawn table, as data
 

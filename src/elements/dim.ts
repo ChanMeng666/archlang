@@ -314,9 +314,7 @@ export const dim: ElementDef = {
           code: "W_DIM_NO_WALL",
           message: `${which} of this \`dim ${n.ref}\` has no wall across the measurement axis — the written point is measured as-is.`,
           hints: [
-            "Put the endpoint on the centerline of the wall the measurement runs into, or drop the `" +
-              n.ref +
-              "` keyword.",
+            `Drop \`${n.ref}\` and write both endpoints directly. A fully open \`open between\` boundary has no face.`,
           ],
           ...(n.span ? { span: n.span } : {}),
         });

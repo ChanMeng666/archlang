@@ -4543,9 +4543,9 @@ dim (0,6000)->(7000,6000) offset -500 text "7000"   # warning: the -500 offset p
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** The endpoint-projection forms push each endpoint onto the FACE of the wall the measurement runs into, found as the nearest wall segment perpendicular to the dimension's own direction. One (or both) endpoints has no such wall within tolerance — the point is off the wall centerline, the wall is angled, or the plan has no wall there — so there is no face to project onto and the written point is measured as-is.
+**Cause.** An endpoint already on the requested face stays there. Otherwise the nearest perpendicular wall in reach that crosses the measurement line takes priority. Each end counts for another half wall thickness at a corner. If none crosses, a nearby perpendicular wall end can still supply the face. A fully open `open between` boundary has no face. Without a wall the dimension uses the written point and warns.
 
-**Fix.** Put the endpoint on the centerline of the wall the dimension runs into (the room-rectangle corner coordinate), or drop the `faces`/`clear` keyword and write the face coordinate yourself.
+**Fix.** Drop `faces` or `clear` and write both endpoints directly. For a straight wall across the line, you can instead put the endpoint on its centreline.
 
 ```arch static
 wall exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }

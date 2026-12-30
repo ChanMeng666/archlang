@@ -775,20 +775,26 @@ export function outerFaceBounds(
   return b;
 }
 
+/** A derived boundary voided over its whole clear span has no face to measure. */
+export type BoundaryWall = { id: string; _derived?: { open?: { whole?: true } } };
+export const isOpenBoundary = (w: BoundaryWall): boolean => w._derived?.open?.whole === true;
+
 /**
  * Push `p` along the unit direction `u` onto a wall FACE: `"faces"` lands on the
  * far (outer) face of the nearest wall crossing `p` in that direction, `"clear"`
  * on the near (inner) one. Only segments **perpendicular to `u`** are candidates —
  * at a building corner two walls are equidistant and only the one the measurement
  * runs into can bound it — and the nearest of those must be within the same
- * tolerance band {@link hostInfoForWalls} uses.
+ * tolerance band {@link hostInfoForWalls} uses. Prefer a segment spanning the
+ * measurement line, including half a thickness at each corner. Keep the old
+ * nearest-end fallback when no such segment is in reach.
  *
  * Closed-form and idempotent: a point already on the outer face projects to
  * itself. Returns `null` when no perpendicular wall is near enough, so the caller
  * can keep the raw point and warn (`W_DIM_NO_WALL`).
  */
 export function projectToWallFace(
-  walls: readonly WallLike[],
+  walls: readonly (WallLike & BoundaryWall)[],
   p: Point,
   u: Vec,
   mode: "faces" | "clear",
@@ -796,7 +802,12 @@ export function projectToWallFace(
   const EPS = 1e-9;
   let best: WallSegment | null = null;
   let bestDist = Infinity;
+  let crossing = false;
+  // Signed distance along u to the requested face, including the offset from the centreline.
+  const shift = (s: WallSegment) =>
+    (s.a.x - p.x) * u.x + (s.a.y - p.y) * u.y + (mode === "faces" ? 0.5 : -0.5) * s.thickness;
   for (const w of walls) {
+    if (isOpenBoundary(w)) continue;
     for (const s of segmentsOfWall(w)) {
       // A curved edge has no single face coordinate along a measurement axis, so it
       // never bounds a `dim faces|clear`; the caller warns (`W_DIM_NO_WALL`) instead of
@@ -807,7 +818,14 @@ export function projectToWallFace(
       const dir = unit(d);
       if (Math.abs(dir.x * u.x + dir.y * u.y) > 1e-6) continue; // not perpendicular to u
       const dist = distPointToSegment(p, s.a, s.b);
-      if (dist < bestDist) {
+      const half = s.thickness / 2;
+      const spans =
+        dist <= onWallReach(s.thickness) &&
+        (p.x - s.a.x) * dir.x + (p.y - s.a.y) * dir.y >= -half &&
+        (p.x - s.b.x) * dir.x + (p.y - s.b.y) * dir.y <= half;
+      if (spans && Math.abs(shift(s)) <= EPS) return { at: p, seg: s };
+      if (spans === crossing ? dist < bestDist : spans) {
+        crossing = spans;
         bestDist = dist;
         best = s;
       }
@@ -815,8 +833,5 @@ export function projectToWallFace(
   }
   if (!best) return null;
   if (bestDist > onWallReach(best.thickness)) return null;
-  // Signed distance from p to the segment's line, measured along u.
-  const along = (best.a.x - p.x) * u.x + (best.a.y - p.y) * u.y;
-  const half = best.thickness / 2;
-  return { at: add(p, mul(u, mode === "faces" ? along + half : along - half)), seg: best };
+  return { at: add(p, mul(u, shift(best))), seg: best };
 }

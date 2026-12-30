@@ -1522,10 +1522,11 @@ takes one clause, and every refusal of a clause points at it.
   open, one with a narrower `width` that stops short of it, or one carrying another opening), that
   wall ends flush on the point, across its own width. Two walls left meet as walls do, and a wall
   written by hand, or the ring, touching the point keeps the square.
-- The opening is an ordinary opening: it joins the two rooms in the access graph, appears in
-  `describe --json`'s `openings[]` and in `schedule openings`, and counts toward the drawing and
-  element budgets. Its id is `<A>|<B>:open` (the rooms in source order), which no identifier can
-  spell and no lint hint or fix quotes, unless the clause gives one with `id=`. Plan JSON
+- The opening joins the two rooms in the access graph, appears in `describe --json`'s
+  `openings[]` and counts toward the drawing and element budgets. It has no row in
+  `schedule openings`, which lists only doors and windows. Its id is `<A>|<B>:open` (the rooms
+  in source order), which no identifier can spell and no lint hint or fix quotes, unless
+  the clause gives one with `id=`. Plan JSON
   carries the clauses in `walls_from_rooms.open[]`/`between[]`, never the opening as an
   `openings[]` row.
 - Nothing else may stand in the opening: an authored wall lying on the open edge, or a door,
@@ -2321,10 +2322,15 @@ wall with several arcs and you must add `segment <n>`; anything unresolvable is
 with [`E_SEGMENT_SELECT`](error-codes.md).
 
 `dims auto` synthesizes one `R` leader per distinct arc (deduplicated by centre and radius,
-so a circle written as two semicircles gets one call-out) and one `φ` per circular room,
-while the linear chains stay on the straight facades — a curved facade carries no chain and
-no tick. The `φ` call-out sits **on** the diameter, through the centre, which is where a
-room name would otherwise be: move the *name* with `label "…" at (x,y)`, since the compiler
+so a circle written as two semicircles gets one call-out) and one `φ` per circular room.
+The exception is `dims auto walls`, which adds neither radii nor diameters.
+A circular room contributes no partition ticks. If every wall segment is an arc,
+an overall span is omitted when an end reaches the curved wall, including either
+face and the 0.5 mm tick tolerance.
+A straight room edge reaching that end takes precedence. A curved partition inside
+a rectangular room leaves both overall spans intact.
+The `φ` call-out sits **on** the diameter, through the centre,
+where a room name would otherwise be. Move the *name* with `label "…" at (x,y)`, since the compiler
 never relocates a dimension to make room for a label. A `dim radius` or `dim diameter` you wrote
 yourself that says the same as the automatic one, at the same place, is drawn once. Arc-length dimensions are not
 implemented.
@@ -3038,11 +3044,12 @@ plan "Faces" {
 }
 ```
 
-The wall is found as the nearest wall segment *perpendicular to the dimension's
-own direction* (at a corner, only the wall the measurement runs into can bound
-it). The projection is closed-form and idempotent — an endpoint already on the
-outer face stays put — and an endpoint with no wall across the axis keeps its
-written coordinate and raises the advisory `W_DIM_NO_WALL`.
+Each endpoint uses the nearest perpendicular wall in reach that crosses the
+measurement line. At a corner, each end of a wall counts for another half of its
+thickness along the wall. If no such wall crosses the line, a nearby perpendicular
+wall end can still supply the face. A point already on the requested face stays put.
+A boundary fully opened by `open between` supplies no face. An endpoint without
+a wall keeps its written coordinate and raises `W_DIM_NO_WALL`.
 
 #### Automatic dimension chains
 
@@ -3054,12 +3061,12 @@ stepping outward from the wall.
 | Chain | Slot | Ticks |
 |-------|------|-------|
 | openings | innermost | every opening edge on that facade, between the two outer corners — so the chain reads corner · pier · opening · pier · corner |
-| axis | middle | the declared [positioning axes](#positioning-axes-定位轴线) on that direction, when the plan has any — the GB/T axis chain proper. Otherwise the sorted unique room-boundary coordinates on that axis (the partition axes — the classic `4000 · 3000` room chain) |
+| axis | middle | the [positioning axes](#positioning-axes-定位轴线) within the building span, when the plan declares axes in that direction — the GB/T axis chain proper. Otherwise the sorted unique room-boundary coordinates on that axis (the partition axes — the classic `4000 · 3000` room chain) |
 | overall | outermost | one span, outer face to outer face |
 
 `dims auto rooms` emits just the axis chain, `dims auto overall` just the overall
 span, and `dims auto all` all three (plus the wall thicknesses, below). The
-bottom and left facades are always dimensioned; the top and right are added when
+bottom and left facades carry the applicable chains. The top and right are added when
 `all` finds openings of their own to chain there. A chain with fewer than two
 distinct ticks is skipped, and no chain is ever drawn inside the building.
 Dimensioning leaves the room geometry and areas unchanged.
@@ -3158,8 +3165,9 @@ stands between two thicknesses.
 A boundary that `open between` opens over its whole clear span is a wall only in
 the data: the drawing shows none there, so it gets no tick on a walls chain and
 never carries a thickness call-out. The `rooms` and `all` chains measure the rooms,
-so they still tick the line between the two, unless axes are declared in that direction (the chain then ticks the axes). One opened by a `width` keeps wall on
-the run, and is dimensioned like any other.
+so they still tick the line between the two, unless axes are declared in that direction
+(the chain then ticks the axes). A `width` narrower than the clear span leaves wall on
+the run and keeps its faces available for dimensions.
 
 A facade is read from its **outline**, not from one wall line. On a stepped facade,
 openings on every leg that is outermost at the opening's position join the same
@@ -4534,8 +4542,11 @@ inserting an axis in the middle renumbers everything after it:
   move.
 - `describe()` reports them as facts (`axes.x` / `axes.y`, in label order — see
   [Analysis](analysis.md)). No axis becomes an element or gets an id.
-- An axis may stand past the building: its line, bubble and label are drawn at its position,
-  and the page grows to hold them. On a `paper` sheet, auto-fit still measures only the
+- An axis beyond the building still gets its line, bubble and label. The page grows to
+  hold them. The chain skips axes more than 0.5 mm beyond either end of its span.
+  For a room from x = 0 to 4000 mm, `axes { x at -500, 4500 }` draws both axes
+  but leaves no horizontal interval to dimension.
+  On a `paper` sheet, auto-fit still measures only the
   building; when such an axis takes the drawing of a storey that draws something besides its
   axes past the paper, [`W_DRAWING_OVERFLOW`](error-codes.md#w_drawing_overflow) reports the
   overrun.
