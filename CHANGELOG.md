@@ -357,6 +357,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The SVG north arrow keeps bearings such as 44.999° instead of rounding them to 45°.
 - The reference explains where polygon labels start, how a two-point fence with
   `close` is measured and why a curved room can miss a thin outdoor overlap.
+- `finish`, `fix` and `repair` refuse to write a plan to another directory with `-o`
+  if an imported file would be missing or have different contents there.
 
 ### Added
 
