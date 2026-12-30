@@ -422,6 +422,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A lot with no area at this precision is now reported as unmeasured.
 - `keep fixed` now reports a 0.0005 mm difference at a rectangular room's right
   or bottom edge as 0.001 mm even when the room starts at a fractional coordinate.
+- In the 3D preview, separate floor openings stay open in either order, even when
+  one fits into the bend of an L-shaped opening. Short windows keep their glass
+  under the slab above. Paired corner windows share the wall below and above them.
+  Their linings and sills meet on the diagonal. Curved window frames fit thin walls.
+  Furniture follows a raised floor, including when placed by coordinates. Outdoor
+  mounting heights use the ground at each piece.
 
 ## [1.83.0] - 2026-12-28
 
