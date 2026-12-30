@@ -997,6 +997,7 @@ export function completion(
   registry: Registry = BUILTIN_REGISTRY,
   onWord?: (start: number, end: number) => void,
 ): CompletionItem[] {
+  offset = Math.min(offset, source.length);
   const { tokens, comments } = lex(source);
   if (comments.some((c) => offset > c.span.start && offset <= c.span.end)) return [];
   const text = textAt(tokens, offset);

@@ -43,3 +43,15 @@ it("counts fixture schedule rows omitted by room, including unassigned fixtures"
     });
   }
 });
+
+it("keeps comment and fixture completion context past the last UTF-16 offset", async () => {
+  const client = await connect();
+  for (const source of ["#x", room + " # 庭🌲", 'plan "P" { furniture b']) {
+    const items = async (at: number) => (await call(client, "complete", { source, at })).items;
+    const end = await items(source.length);
+    if (source.includes("#")) expect(end).toEqual([]);
+    else expect(end).toContainEqual(expect.objectContaining({ label: "wc" }));
+    expect(await items(source.length + 1)).toEqual(end);
+    expect(await items(60000)).toEqual(end);
+  }
+});
