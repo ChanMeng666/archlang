@@ -28,6 +28,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of furniture, so the new order can change which ones appear.
 - In the playground, completing a room name after `against` or `on` keeps the chosen side, such as
   `.top`. Choosing a wall or replacing a dotted name in a label expression removes the old side.
+- `arch fmt` now sorts and indents settings even when they have comments. A note directly above a
+  setting moves with it. Leave a blank line after the note to keep it in place. Comments stay with
+  expressions and block headers, and comments after the plan stay outside it. A blank line between
+  wall points or rooms in a `strip` is preserved. Repeated settings and misspelled theme or style
+  keys that caused warnings stay visible.
+- Tab skips the closed sidebar on narrow documentation pages. At 200% zoom on a laptop, the
+  playground's first-visit tip leaves the drawing tools and their keyboard focus outlines visible.
+- A two-point wall with `close` now counts once in plan comparisons and the 3D inspector,
+  even on a curve. Adding or removing just `close` no longer shows a change in `diff` or
+  breaks a lock in `impact`. For these walls, stair headroom warnings now use the correct
+  maximum roof height over the floor, `W_BOUNDARY_NO_WALL` can suggest extending the wall,
+  and `preview --review` traces its outline without a return edge. The 3D inspector uses
+  the width of the stair shown, even when the storey below has a stair with the same ID.
+  It rounds authored dimensions, distances and section cut labels like the opening schedule.
+  The playground counts lines like the compiler when a file mixes line endings.
+- When warnings distinguish rooms by size, a two-corner room with a shallow arc now gets its
+  floor area in square metres. A warning about a fixed partition beside the arc now names the
+  adjoining room correctly. Pinned labels are checked against the curve, and the GeoJSON example
+  keeps the room. `archlang explain E_ROOM_POLY_DEGENERATE` shows how two arcs can enclose a room.
+- Curved rooms now count both sides of a narrow strip of floor and count a shared straight edge
+  only once. A room can report its net area where two curved walls nearly meet at a tangent.
+  The unassigned floor warning accounts for a round room touching a wall. Wall quantities count
+  both exposed faces across a narrow gap between curved walls. On very large storeys with curved
+  walls, face lengths may be omitted.
 
 ### Internal
 
@@ -36,6 +60,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nightly tests run in parallel shards with combined Windows and Node 22 reports.
 - The offline candidate comparison records failed attempts and resumes with the remaining budget.
 - An [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
+- In the repository only: 3D stair, import and MCP tests reuse work, and digest failures list old and new values.
+
+### Added
+
+- Place a door, window or cased opening by the gap to its nearest edge (#2613).
+  For example, `at 600 from face end to jamb` keeps a 600 mm gap from the wall face
+  at the far end even when you change the opening's width.
 
 ## [1.84.1] - 2026-12-30
 

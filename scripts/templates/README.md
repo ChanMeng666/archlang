@@ -55,7 +55,7 @@ More plans from `examples/showcase/`:
 ## Why text
 
 - **Exact.** Areas and reachability are computed, not estimated; the same text gives the same drawing, byte for byte.
-- **Draw from a tape measurement.** On a horizontal or vertical wall, [`face left` or `face right`](https://archlang.uk/reference#wall) holds the measured edge as you change the thickness.
+- **Draw from a tape measurement.** On a horizontal or vertical wall, [`face left` or `face right`](https://archlang.uk/reference#wall) holds the measured edge as you change the thickness. Use [`at 600 from face end to jamb`](https://archlang.uk/reference#openings-by-relation) to hold the near edge of a window as its width changes.
 - **Start with measured walls.** Put one point in each room with [`room id=hall from walls at (1000,1000)`](https://archlang.uk/reference#room). ArchLang finds the outline between horizontal and vertical walls and flags two points that share one floor.
 - **Change one line, see what moved.** Edit a number and just what depends on it moves; `impact --lock` proves the rest didn't.
 - **It checks itself.** An unreachable room or an opening off its wall comes back as a message with a code and a fix your AI can apply; checks other than reachability and area are advisory. [The checks →](https://archlang.uk/analysis) · [Error codes →](https://archlang.uk/errors)

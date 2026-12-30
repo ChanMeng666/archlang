@@ -222,7 +222,7 @@ function isAttachPosText(s: string): boolean {
   return st.kind === "opening" && st.attach?.span?.end === ATTACH_PROBE_HEAD.length + s.length;
 }
 const POS_SHAPE =
-  'expected a position as written after `at`: "40%", "1200", "center", "<mm> from start|end|<room>.<edge>" or "axis <label>"';
+  'expected a position as written after `at`: "40%", "1200", "center", "<mm> from start|end|<room>.<edge>", "<mm> from [face] start|end|<room>.<edge> to jamb" or "axis <label>"';
 
 /** An optional number the emitter prints: finite when present (JSON cannot carry NaN, a caller can). */
 function optNum(v: unknown, path: string, val: Validator): void {

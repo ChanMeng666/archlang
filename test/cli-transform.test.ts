@@ -325,6 +325,42 @@ describe("arch transform --scale: names and expressions", () => {
     expect(r.source).toContain("let A0 = 500\n  let A1 = A0 / 2 + 5\n");
   });
 
+  it.each(["2", "1.001"])("refuses near-jamb offsets before rewriting at scale %s", async (factor) => {
+    const rooms =
+      "room id=a at (0,0) size 4000x3600 room id=b right-of a size 4000x3600 walls from rooms exterior 200 partition 100";
+    for (const face of ["", "face "]) {
+      const win = `window on a.top at 600 from ${face}end to jamb width 1200`;
+      for (const body of [
+        `wall id=w exterior thickness 200 { (0,0) (4000,0) } wall partition thickness 100 { (4000,0) (4000,3000) }\n${win.replace("a.top", "w")}`,
+        `${rooms}\n${win}`,
+        `${rooms}\nopening between a and b at 800 from ${face}a.top to jamb width 800`,
+        `component flat() { ${rooms}\ndoor between a and b at 800 from ${face}start to jamb width 800 } place flat() as f at (0,0)`,
+      ]) {
+        const source = plan(body);
+        expect(compile(source).errors).toEqual([]);
+        writeFileSync(file, source);
+        for (const flags of [["--dry-run"], []]) {
+          const r = await runArch(["transform", file, "--scale", factor, "--json", ...flags]);
+          expect(r.status).toBe(2);
+          const out = json(r.stdout);
+          expect(out).toMatchObject({ ok: false, wrote: false, reason: "unsupported", line: 4 });
+          expect(out.error).toMatch(/gap.*width.*wall thickness.*centre/);
+          expect(out.source).toBeUndefined();
+          expect(readFileSync(file, "utf8")).toBe(source);
+        }
+      }
+    }
+  });
+
+  it("scales the centre of id=jamb, keeping the fixed width and wall thickness", () => {
+    const body =
+      "room id=a at (0,0) size 4000x3600 room id=b right-of a size 4000x3600 walls from rooms exterior 200 partition 100\nwindow id=jamb on a.top at 1250 from end width 1200";
+    const src = plan(scaled(body, "2"));
+    const centre = (s: string) => compile(s).scene!.walls!.flatMap((w) => w.openings)[0]!.at.x;
+    expect(centre(src)).toBe(5500);
+    expect(centre(src.replace("2500 from end", "1200 from face end to jamb"))).toBe(6150);
+  });
+
   it("explains why a fixed thickness prevents scaling measured faces, even within the check tolerance", () => {
     const wall = "wall exterior thickness 720 face left { (0,0) (7520,0) }";
     for (const factor of ["2", "1.001"]) {
