@@ -131,15 +131,16 @@ function loopsPath(loops: PathLoop[]): string {
     .join(" ");
 }
 
+// PDF's zero-width pen is a visible device hairline. SVG omits that stroke.
 const strokeColor = (paint: DashedPaint): string | null =>
-  paint.stroke && paint.stroke !== "none" ? paint.stroke : null;
+  paint.width !== 0 && paint.stroke && paint.stroke !== "none" ? paint.stroke : null;
 
 /** Apply fill/stroke/width/dash to the path currently built on `doc`. */
 function applyPaint(doc: any, paint: DashedPaint, theme: Theme): void {
   const fill = fillColor(paint, theme);
   const stroke = strokeColor(paint);
   const dash = paint.dash;
-  if (paint.width !== undefined) doc.lineWidth(paint.width);
+  if (paint.width !== undefined && paint.width !== 0) doc.lineWidth(paint.width);
   doc.lineJoin(paint.linejoin ?? "miter");
   // PDF's own default mitre limit is 10, SVG's is 4 — so without this an acute wall
   // joint grew a spike in the PDF that the SVG never had.
@@ -311,7 +312,7 @@ function patternCell(markup: string, unit: number): PatternCell {
     const tag = m[1]!;
     const a = attrsOf(m[2]!);
     const filled = a.fill !== undefined && a.fill !== "none";
-    const stroked = a.stroke !== undefined && a.stroke !== "none";
+    const stroked = a.stroke !== undefined && a.stroke !== "none" && Number(a["stroke-width"] ?? 1) !== 0;
     let shape: string;
     switch (tag) {
       case "rect": {
@@ -501,7 +502,7 @@ function drawPatterned(doc: any, node: SceneNode, paint: DashedPaint, theme: The
     doc.fill([entry.pdf, cell.ink]);
     doc.restore();
   }
-  if (paint.stroke && paint.stroke !== "none") {
+  if (strokeColor(paint)) {
     doc.path(ring);
     applyPaint(doc, { ...paint, fill: "none" }, theme);
   }
@@ -660,7 +661,7 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
         paint.fill?.startsWith("url(") === true &&
         (isGroundSurfacePattern(node) ||
           tintUnderPattern(prim.material, { room: theme, outdoor: theme }) !== undefined);
-      if (shows && (!paint.stroke || paint.stroke === "none")) break;
+      if (shows && !strokeColor(paint)) break;
       doc.path(regionPath(prim.t === "region" ? prim.loops : prim.region));
       applyPaint(doc, shows ? { ...paint, fill: "none" } : paint, theme);
       break;
@@ -943,8 +944,10 @@ function drawChrome(doc: any, scene: Scene, ctx: TextCtx): void {
     const label = scaleBarLabel(chrome.scaleBar);
     const half = barLen / 2;
     doc.rect(x0, y0, half, hgt).fill(theme.annotation);
-    doc.lineWidth(thin).undash();
-    doc.rect(x0 + half, y0, half, hgt).stroke(theme.annotation);
+    if (thin !== 0) {
+      doc.lineWidth(thin).undash();
+      doc.rect(x0 + half, y0, half, hgt).stroke(theme.annotation);
+    }
     drawText(doc, ctx, { x: x0, y: y0 + hgt + fs }, "0", fs, "start", undefined, theme.annotation);
     drawText(doc, ctx, { x: x0 + barLen, y: y0 + hgt + fs }, label, fs, "middle", undefined, theme.annotation);
   }
@@ -955,8 +958,10 @@ function drawChrome(doc: any, scene: Scene, ctx: TextCtx): void {
   // Title block (framed metadata rows).
   if (chrome.titleBlock) {
     const { x0, y0, w: boxW, h: boxH, rowH, fs, pad, rows } = chrome.titleBlock;
-    doc.lineWidth(thin).undash();
-    doc.rect(x0, y0, boxW, boxH).stroke(theme.annotation);
+    if (thin !== 0) {
+      doc.lineWidth(thin).undash();
+      doc.rect(x0, y0, boxW, boxH).stroke(theme.annotation);
+    }
     const tb = chrome.titleBlock;
     // Only the generated scale row changes. A project or revision may have the same text.
     const scaleRow = scene.scale && reducedSheet(scene) ? titleRows(scene.title, undefined).length : -1;
@@ -973,7 +978,7 @@ function drawChrome(doc: any, scene: Scene, ctx: TextCtx): void {
         undefined,
         theme.annotation,
       );
-      if (i > 0) {
+      if (i > 0 && thin !== 0) {
         doc
           .lineWidth(thin * 0.5)
           .moveTo(x0, y0 + rowH * i)

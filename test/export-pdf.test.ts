@@ -591,7 +591,7 @@ describe("PDF export", () => {
       expect(dashed.some((q) => near(q.pts[0]!, xy(wall.loops[0]![0]!)))).toBe(true);
     });
 
-    it("draws a dash of no length solid, as the SVG does, where pdfkit would refuse it", async () => {
+    it("omits zero-width axes and keeps both dash patterns at positive width", async () => {
       for (const [body, dashes] of [
         ["theme { lineWeight 0 }\n  axes { x at 0, 4000 }", 0],
         ["axes { x at 0, 4000 }", 2],
@@ -678,6 +678,34 @@ describe("PDF export", () => {
       warnings.length = 0;
       expect(mediaBox(await render(normal))[0]).toBeLessThan(14400);
       expect(warnings).toEqual([]);
+    });
+
+    it("leaves zero-width demolition strokes invisible without losing the fills, labels or positive pens", async () => {
+      const source = (w: number) => `plan "P" {
+        theme { lineWeight: ${w} }
+        title { project "Zero" }
+        wall partition thickness 200 status demolish { (0,0) (4000,0) }
+      }`;
+      const scene = planOf(source(0));
+      const node: SceneNode = {
+        layer: "doors",
+        prim: {
+          t: "polygon",
+          pts: [
+            { x: 11, y: 0 },
+            { x: 55, y: 0 },
+            { x: 55, y: 55 },
+          ],
+        },
+        paint: { fill: "#abcdef", stroke: "#123456", width: 0 },
+      };
+      const pdf = await toPdf({ ...scene, nodes: [...scene.nodes, node] });
+      const ops = pageOps(pdf);
+      expect(ops).not.toMatch(/^0 w$/m);
+      expect(ops).not.toMatch(/^[SsBb]\*?$/m);
+      expect(drawnPaths(ops).some((p) => p.paint === "f" && p.pts[0]?.[0] === 11)).toBe(true);
+      expect(pdfStrings(pdf)).toContain("Zero");
+      expect(pageOps(await toPdf(planOf(source(1))))).toContain("[38.4 25.6] 0 d");
     });
 
     it("shrinks a page past 14,400 pt whole, and leaves one at the limit as it was", async () => {
