@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.84.0] - 2026-12-30
 
+**When upgrading** — Plain `archlang fix` can now turn a bathroom fixture
+180° if its back faces into the room beside a thick wall. For example, a WC
+against a 900 mm wall can now trigger `W_FIXTURE_BACK_TO_ROOM` in place of
+`W_FIXTURE_FLOATING`. Preview the rotation with `archlang fix plan.arch --dry-run`.
+
 ### Added
 
 - Write a horizontal or vertical wall by its measured edge with `face left` or
@@ -16,11 +21,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   For `E_WALL_FACE`, use two distinct points on one axis. For `E_WALL_FACE_GRID`,
   choose a grid that divides half the thickness. For `E_WALL_FACE_CORNER`, check
   the shared point and sides. `W_WALL_FACE_OVERRUN` marks a projecting unpaired end.
-- The language manifest lists `face` as an attribute, `WallNode.face` records its
-  side and source span, and parser extensions can use `ParseCtx.failCode` to name a diagnostic.
+- The language manifest lists `face` as an attribute and `WallNode.face` records
+  its side and source span.
   In the TypeScript declarations, room datums can include the resolved `size`,
   room boxes can carry curved `edges`, and array values can mark a failed item
   with `poisoned: true`.
+- Parser extensions can use the optional `ParseCtx.failCode(code, msg)` to
+  report a specific diagnostic. Three optional properties on intent results
+  are non-enumerable and omitted from JSON — `AssertionResult.excessRooms`,
+  `AssertionResult.cutOffStorey` and `IntentViolation.floorAssumption`.
 - With `schedule outdoor`, read the printed figures with
   `archlang describe plan.arch --json --select schedule_outdoor_totals`.
   The optional field on `SceneSummary` and `LevelSummary` has a draft schema,
@@ -79,6 +88,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Doors, windows and passages now reach rooms drawn to a thick wall's face,
   including shallow rooms and end contacts. Access, walking routes, daylight,
   schedules, opening suggestions and furniture placement use those contacts.
+  A window on that face now counts towards a brief's window limit. If the
+  limit is zero, remove the window or revise the brief.
   Daylight advice avoids walls beyond the room and explains glazed sliding
   doors and which room a roof window lights.
 - At a straight, axis-aligned passage, walks and `clearances` use the longest
@@ -158,11 +169,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   On unresolved plans, room counts including zero give `E_INTENT_UNMEASURED`,
   add `/rooms` to `scope.unmeasured` and score zero in `subscores.rooms`.
   Room concepts, areas, windows and fixtures also remain unmeasured.
-- A maximum of zero accepts no matching rooms. Brief feedback counts surplus
-  rooms, includes opening widths and suggests access to an isolated storey first.
-  Library callers can read optional `AssertionResult.excessRooms`,
-  `AssertionResult.cutOffStorey` and `IntentViolation.floorAssumption` without
-  changing JSON. For repeated furniture moves, `repair` suggests moving the piece manually.
+- A maximum of zero accepts no matching rooms. Brief feedback identifies surplus
+  rooms, gives a width in the window example and suggests access to an isolated
+  storey first. The door and cased opening examples in
+  `archlang explain E_INTENT_NOT_ADJACENT` now compile when you substitute the
+  IDs of two rooms sharing a long enough wall.
+- For repeated furniture moves, `repair` suggests moving the piece manually.
 - Save as valid UTF-8 before writing with `fmt`, `fix`, `finish`, `repair` or
   `reroll`. These commands refuse lossy writes with exit 2. Like `transform`,
   `md --in-place` now exits 2 for invalid UTF-8, previously 1. JSON refusals
