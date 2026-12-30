@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The intent guide shows how the bounded search can miss a better room assignment and
   report fewer satisfied checks than version 1.82.0 for the same failing brief.
+- In the playground, the **Share** menu is now called **Share & export**. Its first
+  action, **Download PNG**, saves the current drawing without adding a credit line.
 
 ### Added
 
@@ -83,13 +85,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- In the playground, put the caret on a `wall` statement to highlight its full run or on
-  `walls from rooms` to highlight the walls it produces on this storey. Click a wall to
-  find its statement in **Source**, including inside a dashed demolition outline. At a
-  crossing the first local wall on the clicked layer in drawing order wins. Clicking
-  a room label's line or dot inside a dashed outline selects the room. If loading
-  and finding the walls together take eight seconds, the playground skips the wall
-  highlight. Other shapes remain selectable.
+- In the playground, put the caret on a `wall` statement to highlight its share of the
+  drawing, including joined ends, mitres and remodelled door openings (#2607). A thin
+  line and dots show the written coordinates. On `walls from rooms`, the highlight
+  covers the walls it produces on this storey. Click a wall to find its statement
+  in **Source**, including inside a dashed demolition outline. At a crossing the
+  thicker wall gets the click. Clicking a room label's line or dot inside a dashed
+  outline selects the room. If the eight-second limit expires, the playground keeps
+  any wall lines and dots already received. Other shapes remain selectable.
+- Write a straight horizontal or vertical wall by its measured edge with `face left` or
+  `face right`. Two matching face endpoints can form a corner even when the walls
+  differ in thickness. A warning points out an unpaired end that sticks out.
 - The install guide links to the source for the playground and both MCP servers. It explains
   when sharing a plan sends it to a server.
 - In the repository only: the editor-host examples pair ten shortcut drafts that pass strict
@@ -166,7 +172,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `W_ROOM_NOT_ENCLOSED` now counts only the parts of a straight bathroom or WC edge
   inside a curved wall. A shallow arc can cover the whole edge. A thick wall counts
-  at its inside face, including at a joined corner or on a concentric curve.
+  at its inside face, including at a joined corner or on a concentric curve (#2642).
   A sloping return covers only as far as its face reaches the room edge.
   Gaps on either side of an extra vertex on a straight edge now add up, so two
   250 mm gaps there give a warning of about 500 mm.
@@ -251,6 +257,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Without it the plugins leave layout to the page.
 - The optional `<arch-plan>` credit follows the page text colour. The embed guide now
   shows inline source that stays readable without JavaScript.
+- On a bent or partly blocked wall, `suggest` keeps both jambs of a proposed
+  door beside the room it names. Bathroom doors now fit the shared stretch
+  with the hall or other neighbour. If one wall is blocked, suggestions can
+  use another wall along the same edge, including an unnamed shared wall.
+  Exact decimal fits count. Windows can still use a curved bay, while doors
+  need a straight stretch. Each of up to three entrance choices names the
+  room it opens into. A vertex on a straight shared side no longer hides a
+  possible door, and each reason names the wall the opening attaches to.
+- `suggest` uses bounded work for courtyard and roof checks. When the step
+  budget stops the search, the playground and CLI show a warning and keep
+  completed suggestions. CLI JSON and MCP report `incomplete: true` in that
+  case. Library callers can pass an optional third argument to
+  `suggestTopology(source, options, onIncomplete)` to receive the same notice.
+- Rooms drawn to a thick wall's face now keep their doorways in walking routes,
+  and entrance suggestions, window suggestions and furniture placement take account
+  of openings in that wall.
+
+### Fixed
+
+- At a cased opening in a straight, axis-aligned wall, the `clearances` fact and the walk now
+  limit the width to the longest span left by columns in the opening or within 1 mm of either face.
+
+- `W_SEAT_DRAWN_TWICE` withholds a deletion that could give a later chair the id of a column
+  or of an `open` clause in `walls from rooms`.
+
+- Standalone `lint()` and `archlang lint` now report a window or cased opening with no host
+  when the compiler warns that it is off the wall. If your code joins `compile()` diagnostics
+  with `lint()`, keep only the compiler's copy for windows and cased openings as for doors.
+
+- Where the slab above a garage door's open panel leaves no clear height, `describe()` now
+  reports `headroom_omitted: "no-height"` for `lift` instead of measuring to the storey height.
+
+- Measurements of shared and unassigned floor can now shorten their probes to
+  distinguish nearby edges. When too many crossings prevent that extra scan,
+  the unassigned floor check keeps its fixed probe. Net perimeter and wall face
+  lengths still use the drawing's snap distance.
+
+- A shallow room beside a thick wall could turn an internal door into an entrance, or a gap
+  behind the room could hide a real entrance. The access graph, glazed door daylight and
+  opening schedule now use the floor just past the wall face. The graph and schedule also
+  keep a single room touched near its end when the other side has a room at the centre.
+- Daylight advice no longer suggests a thick exterior wall when the room lies beyond its
+  end by more than the contact tolerance.
+
+### Changed
+
+- On a wall drawn by points, `retaining left|right` may precede or follow `status`.
+  `fmt` continues to put `status` first and the parser reports duplicate clauses.
+
+### Added
+
+- The library exports `lintAfterCompile()`. Use it alongside `compile()` to get lint
+  findings without repeating the compiler's off-wall warnings for doors, windows
+  and cased openings.
+- Off-wall doors, windows and cased openings prefer a matching wall in a distance tie
+  when the suggestion budget allows. Otherwise the note still points to a nearest wall.
+  Horizontal and sloping walls now share a corner hint. Corner hints also recognise
+  a repeated first point and a straight turn on a wall with an arc elsewhere.
+  Suggested moves check adjoining walls even in a tie.
+
 - In SVG and PNG plans, a distant deck no longer puts grass over a pond or hides
   a fence. Outdoor labels, step directions, balcony rails and retaining-wall soil
   bands stay above the ground that would cover them. Raised fences stay below
