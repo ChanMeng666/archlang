@@ -45,6 +45,7 @@
  */
 
 import type { Point } from "../ast.js";
+import { areaRoundoff } from "../num-format.js";
 import { type Arc, arcAngleOffset, arcPointAt, distPointToArc } from "../geometry/arc.js";
 import {
   type BandWall,
@@ -765,7 +766,7 @@ export function regionBoundary(
     // contributions together against the nearest half step.
     const value = net.gross - area;
     const tie = (Math.floor(value / 10_000) + 0.5) * 10_000;
-    if (Math.abs(value - tie) <= uncertainty) return Number.NaN;
+    if (Math.abs(value - tie) <= uncertainty + areaRoundoff(tie)) return Number.NaN;
   }
   // A closed boundary has zero total displacement, even with holes or multiple
   // components. Reject a missed or duplicated segment even if the area looks plausible.

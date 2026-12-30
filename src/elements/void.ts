@@ -81,6 +81,7 @@ import { weightWidth } from "../scene.js";
 import type { RVoid } from "../ir.js";
 import { rectCorners } from "../geometry.js";
 import { effectiveVertices, polygonBounds, polygonSelfIntersects, polygonSignedArea2 } from "../geometry/polygon.js";
+import { echoName } from "../element-name.js";
 import { fmtSource } from "../num-format.js";
 import { chargeSteps } from "../expr.js";
 import { rectilinear, ringParts, sortSteps } from "../room-tiling.js";
@@ -112,8 +113,7 @@ export function voidPieces(v: RVoid): RVoid[] {
  * consecutive corner y's; each slab is then cut at every corner x inside it. Charged per cell
  * before it is allocated.
  */
-function piecesOfRing(ring: readonly Point[]): RVoid["parts"] {
-  const eff = effectiveVertices(ring);
+function piecesOfRing(eff: readonly Point[]): RVoid["parts"] {
   const slabs = ringParts(eff);
   if (!slabs) return undefined;
   chargeSteps(sortSteps(eff.length) + eff.length);
@@ -323,24 +323,27 @@ export const voidEl: ElementDef = {
     // Each instance scans the written list before deduplication. Only ring numbers are sorted.
     if (n.rail) chargeSteps(n.rail.length);
     const id = ctx.id;
-    const railDiag = (message: string): void =>
-      ctx.diag({ severity: "error", message, code: "E_VOID_RAIL", span: n.railSpan ?? n.span });
+    const diag = (code: "E_VOID_POLY" | "E_VOID_RAIL" | "E_VOID_SIZE", why: string, span = n.span): void =>
+      ctx.diag({ severity: "error", message: `Void "${echoName(id)}" ${why}`, code, span });
+    const railDiag = (why: string): void => diag("E_VOID_RAIL", why, n.railSpan);
 
     if (n.polygon) {
       const ring = n.polygon.map((p) => ctx.snapPt(ctx.evalPt(p)));
       const effective = effectiveVertices(ring);
       const b = polygonBounds(ring);
-      const refused: RVoid = { kind: "void", id, at: pointAt(b.x, b.y), size: { w: 0, h: 0 }, span: n.span };
+      const out: RVoid = { kind: "void", id, at: pointAt(b.x, b.y), size: { w: 0, h: 0 }, span: n.span };
       const polyDiag = (why: string): RVoid => {
-        ctx.diag({ severity: "error", message: `Void "${id}" ${why}`, code: "E_VOID_POLY", span: n.span });
-        return refused;
+        diag("E_VOID_POLY", why);
+        return out;
       };
+      // Retain a slanted ring for the courtyard refusal. It still covers no floor.
+      if (effective.length >= 3 && !rectilinear(effective)) out.poly = ring;
       if (effective.length < 4) {
         return polyDiag(
           `is a degenerate ring — ${effective.length} effective vertices after removing duplicate and collinear points (4 are needed)`,
         );
       }
-      if (!rectilinear(effective)) {
+      if (out.poly) {
         return polyDiag(
           "has a slanted edge — a void ring runs only horizontally and vertically (an L, a U), because the walking grid and the stair and furniture checks read a hole as rectangles",
         );
@@ -348,27 +351,20 @@ export const voidEl: ElementDef = {
       if (polygonSelfIntersects(effective)) {
         return polyDiag("has a self-intersecting ring — its edges cross, so it encloses no single hole");
       }
-      const parts = piecesOfRing(ring)!;
-      const out: RVoid = {
-        kind: "void",
-        id,
-        at: pointAt(b.x, b.y),
-        size: { w: b.w, h: b.h },
-        poly: ring,
-        parts,
-        span: n.span,
-      };
+      out.size = { w: b.w, h: b.h };
+      out.poly = ring;
+      out.parts = piecesOfRing(effective)!;
       if (n.rail) {
         const sides = n.rail.filter((w) => typeof w === "string" && w !== "all" && w !== "none");
         const nums = n.rail.filter((w): w is number => typeof w === "number");
         const bad = nums.filter((k) => !Number.isInteger(k) || k < 0 || k >= ring.length);
         if (sides.length > 0) {
           railDiag(
-            `Void "${id}" is a ring, whose edges have no side names — write their numbers (edge n runs from point n to point n+1, 0 to ${ring.length - 1}), or \`all\``,
+            `is a ring — write edge numbers 0 to ${ring.length - 1} (edge n runs from point n to point n+1) or \`all\``,
           );
         } else if (bad.length > 0) {
           railDiag(
-            `Void "${id}" has ${ring.length} edges, numbered 0 to ${ring.length - 1} (edge n runs from point n to point n+1): ${bad.map(fmtSource).join(", ")} names none of them`,
+            `has ${ring.length} edges, numbered 0 to ${ring.length - 1} (edge n runs from point n to point n+1): ${bad.map(fmtSource).join(", ")} names none of them`,
           );
         } else if (n.rail.includes("none")) out.railEdges = [];
         else if (n.rail.includes("all")) out.railEdges = ring.map((_, i) => i);
@@ -389,21 +385,12 @@ export const voidEl: ElementDef = {
 
     const at = ctx.snapPt(ctx.evalPt(n.at!));
     const size = { w: ctx.snap(evaluateIn(ctx, n.size!.w)), h: ctx.snap(evaluateIn(ctx, n.size!.h)) };
-    if (size.w <= 0 || size.h <= 0) {
-      ctx.diag({
-        severity: "error",
-        message: `Void "${id}" must have a positive size`,
-        code: "E_VOID_SIZE",
-        span: n.span,
-      });
-    }
+    if (size.w <= 0 || size.h <= 0) diag("E_VOID_SIZE", "must have a positive size");
     const out: RVoid = { kind: "void", id, at, size, span: n.span };
     if (n.rail) {
       const nums = n.rail.filter((w) => typeof w === "number");
       if (nums.length > 0) {
-        railDiag(
-          `Void "${id}" is a rectangle, whose edges are named, not numbered — write \`rail ${RAIL_SIDES.join("|")}\`, or \`all\``,
-        );
+        railDiag(`is a rectangle — write \`rail ${RAIL_SIDES.join("|")}\`, or \`all\``);
       } else out.rail = railSides(n.rail as RailEdge[]);
     }
     return out;
@@ -414,7 +401,9 @@ export const voidEl: ElementDef = {
     // The railing's ink lies inside the outline (it runs on the hole's side of each edge, at most
     // a quarter of the way to the outline facing that edge), so the outline bounds everything the
     // void draws.
-    if (v.poly) return v.poly.map((p) => ({ ...p }));
+    // A refused ring is kept only to explain a courtyard gap. Even its
+    // bounding-box origin may lie outside the model.
+    if (v.poly) return v.parts ? v.poly.map((p) => ({ ...p })) : [];
     return rectCorners(v.at.x, v.at.y, v.size.w, v.size.h);
   },
 
@@ -477,7 +466,7 @@ export const voidEl: ElementDef = {
       // The ring rides through vertex by vertex, so edge `n` stays the edge from point `n`; the
       // pieces are cut again from the carried ring, so a placed void equals one written in place.
       out.poly = el.poly.map((p) => t.point(p));
-      out.parts = piecesOfRing(out.poly) ?? el.parts?.map((p) => t.rect(p.at, p.size));
+      if (el.parts) out.parts = piecesOfRing(effectiveVertices(out.poly)) ?? el.parts.map((p) => t.rect(p.at, p.size));
     }
     // A side name is a page fact and a frame turns the page: carried by its outward normal,
     // as a balcony's rail and a door's swing are, then put back in canonical order.

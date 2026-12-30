@@ -27,6 +27,7 @@ import { pointInPolygon, RING_READS_PER_STEP } from "../geometry/polygon.js";
 import { piecesOf, type RVertical } from "../vertical.js";
 import { connectorConnection, footRoom } from "./connectors.js";
 import { onPerimeter } from "./connector-facts.js";
+import { roundArea } from "../num-format.js";
 import { neighbours4 } from "./grid.js";
 
 export interface RoomClearance {
@@ -267,7 +268,8 @@ export function computeRoomClearances(
     }
     const cellW = rb.w / nx;
     const cellH = rb.h / ny;
-    const area1 = (cellW * cellH) / 1_000_000;
+    const cellMm2 = cellW * cellH;
+    const area1 = cellMm2 / 1_000_000;
 
     // free[iy*nx+ix] — true when the cell centre is clear of every furniture footprint.
     // Every cell starts free and each piece then clears the cells inside its own bbox
@@ -448,8 +450,8 @@ export function computeRoomClearances(
     return {
       roomId: r.id,
       hasConnector: true,
-      reachableClearAreaM2: Math.round(reached * area1 * 100) / 100,
-      totalClearAreaM2: Math.round(totalFree * area1 * 100) / 100,
+      reachableClearAreaM2: roundArea(reached * cellMm2),
+      totalClearAreaM2: roundArea(totalFree * cellMm2),
     };
   });
 }

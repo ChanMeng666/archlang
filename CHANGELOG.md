@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of furniture, so the new order can change which ones appear.
 - In the playground, completing a room name after `against` or `on` keeps the chosen side, such as
   `.top`. Choosing a wall or replacing a dotted name in a label expression removes the old side.
+- The same room now shows the same net area wherever you place it. For example, a room
+  with a net area of 6.615 m² now reads 6.62 m² at (2048.1, 2048.1) too. Identical
+  overlapping rooms count once at the same precision as their rows. A courtyard
+  error now names a floor opening with a slanted edge.
 
 ### Internal
 

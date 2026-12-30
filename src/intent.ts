@@ -33,7 +33,7 @@ import type { DescribeOptions, RoomSummary, SceneSummary } from "./describe.js";
 import { buildingLight, type StoreyLight } from "./analyze/storey-light.js";
 import type { GrossAreaReason } from "./analyze/gross-area.js";
 import { fullCircleArc } from "./geometry/arc.js";
-import { polygonLabelPoint } from "./geometry/polygon.js";
+import { polygonLabelPoint, polygonSignedArea2 } from "./geometry/polygon.js";
 import { ringWithArcs } from "./geometry/polygon-extra.js";
 import { isCirculationLabel, isCirculationRoom, roomsMatchingConcept } from "./intent-concepts.js";
 import {
@@ -55,6 +55,7 @@ import {
   plainDigits,
   roundAway,
   roundArea,
+  roundHundredths,
 } from "./num-format.js";
 import { chargeSteps, currentSteps, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./expr.js";
 import { type ClearReading, storeyClearSpans } from "./clear-spans.js";
@@ -608,7 +609,7 @@ const allRooms = (summary: SceneSummary): RoomSummary[] => storeysOf(summary).fl
 function totalFloorArea(summary: SceneSummary): number {
   const storeys = storeysOf(summary);
   if (storeys.length === 1) return storeys[0]!.totals.floor_area_m2;
-  return r2(storeys.reduce((n, s) => n + s.totals.floor_area_m2, 0));
+  return roundHundredths(storeys.reduce((n, s) => n + s.totals.floor_area_m2, 0));
 }
 
 /*
@@ -647,15 +648,9 @@ function straightAreaMm2(r: RoomSummary): Dec {
 }
 
 /** An arc-edged ring in mm² (card ARC2). Add each circular segment `(r²/2)(sweep − sin sweep)`
- *  to the world-coordinate shoelace. Circular segments are floating-point measurements. */
+ *  to the shoelace relative to the first vertex. Circular segments are floating-point measurements. */
 function arcRingAreaMm2(r: RoomSummary): number {
-  const ring = r.floor_polygon;
-  let s = 0;
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i]!;
-    const b = ring[(i + 1) % ring.length]!;
-    s += a.x * b.y - b.x * a.y;
-  }
+  const s = polygonSignedArea2(r.floor_polygon);
   let bulge = 0;
   for (const a of r.floor_arcs ?? []) bulge += (a.r * a.r * (a.sweep - Math.sin(a.sweep))) / 2;
   return Math.abs(s / 2 + bulge);
@@ -756,7 +751,8 @@ function exactTotalFloorArea(summary: SceneSummary): number {
   for (const s of storeysOf(summary)) {
     chargeSteps(s.rooms.length);
     // `describe()` prints a storey's total as its rooms' printed areas summed, in this order.
-    if (r2(s.rooms.reduce((n, r) => n + r.area_m2, 0)) !== s.totals.floor_area_m2) return totalFloorArea(summary);
+    if (roundHundredths(s.rooms.reduce((n, r) => n + r.area_m2, 0)) !== s.totals.floor_area_m2)
+      return totalFloorArea(summary);
     for (const r of s.rooms) {
       const x = exactRoomMm2(r);
       if (x === undefined) return totalFloorArea(summary);
@@ -3122,7 +3118,7 @@ export function intentScope(
       const nets = storeys.map((st) => st.totals.net_floor_area_m2);
       const net =
         summary.ok && !a.unread && nets.every((n) => n !== undefined)
-          ? r2(nets.reduce((t, n) => t! + n!, 0)!)
+          ? roundHundredths(nets.reduce((t, n) => t! + n!, 0)!)
           : undefined;
       base.net_total = {
         ...(net !== undefined ? { net_m2: net } : {}),
