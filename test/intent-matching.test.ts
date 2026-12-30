@@ -72,6 +72,11 @@ suite("policy B reserves distinct rooms for the requested minimum counts", () =>
     expect(checkPredicates(preds, describe(src)).map((a) => a.pass)).toEqual([false, true]);
     expect(judge(src, [required], 1)).toBe("2/2 ok holds");
     expect(judge(src, [{ ...required, count: { min: 0 } }], 0)).toBe("2/2 ok holds");
+
+    const extra = plan(landing + " uses hall", "room id=b at (2000,0) size 3000x3000 uses bedroom");
+    const r2 = validateIntent(extra, { ...brief, rooms: 1 });
+    expect(r2.violations.map((v) => v.code)).toEqual(["E_INTENT_ROOM_COUNT"]);
+    expect(r2.assertions[0]?.detail).toBe("rooms: expected 1, got 2 (surplus is not a circulation room)");
   });
 
   it("a label alone counts, with a real spare allowed beyond the minimum on another storey", () => {
@@ -398,13 +403,14 @@ suite("no order changes a verdict", () => {
 });
 
 suite("against every assignment", () => {
-  it("passes what some assignment passes, loses nothing, and reads the same in any order", () => {
-    const seen = compare(684, 70);
+  it.each([0, 35])("passes what some assignment passes, loses nothing and is order independent (offset %i)", (from) => {
+    const seen = compare(684, 35, from);
+    expect(seen.passing + seen.failing).toBe(35);
     expect(seen.wrong).toEqual([]);
-    expect(seen.fewer).toBeLessThanOrEqual(0);
-    expect(seen.passing).toBeGreaterThan(20);
-    expect(seen.failing).toBeGreaterThan(20);
-    expect(seen.gained).toBeGreaterThan(3);
+    expect(seen.fewer).toBe(0);
+    expect(seen.passing).toBeGreaterThan(10);
+    expect(seen.failing).toBeGreaterThan(10);
+    expect(seen.gained).toBeGreaterThanOrEqual(2);
   });
 });
 

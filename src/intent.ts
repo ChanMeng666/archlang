@@ -980,8 +980,10 @@ function checkOne(
               ? " (surplus is a circulation room — policy B)"
               : ` (surplus is ${surplus} circulation rooms — policy B)`;
         } else {
+          // When the halls alone exceed the total, the extra room can itself be
+          // circulation. What failed is that the brief already requires it.
           note =
-            halls.length >= surplus
+            halls.length > p.exact
               ? " (not enough circulation rooms beyond those required)"
               : " (surplus is not a circulation room)";
         }
