@@ -39,6 +39,7 @@ import { needsDoorRun } from "./ir/groups.js";
 import { checkedWalls, frozenPluginElements, isPluginElement, stampDerived, thawed } from "./ir/side-tables.js";
 import type { ResolvedElement } from "./ir/types.js";
 import { readsFrom } from "./analyze/statement-names.js";
+import { isPluginStatement } from "./parser.js";
 import { statementReads } from "./cursor-reads.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { chargeSteps, currentStepSite, stepSite } from "./expr.js";
@@ -572,7 +573,7 @@ function forPlan({ registry, dropped, refusedIds, quietIds, planId, report, acti
     for (const id of refusedIds.keys()) present.add(id);
     return (e: Entry, inst: string | undefined): string[] | undefined => {
       const plugin = pluginDefOf(registry, e.node.kind);
-      if (!plugin) return undefined;
+      if (!plugin) return isPluginStatement(e.node) && !statementReads(e.node) ? [] : undefined;
       const reads = readsFrom(e.node, statementReads(e.node, plugin), plugin);
       const ids = [...(reads?.ids ?? [])].map((id) => (inst ? `${inst}.${id}` : id));
       // A declaration naming even one missing element or wall proves nothing.
