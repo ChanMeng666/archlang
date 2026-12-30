@@ -34,6 +34,7 @@ src/error-catalog-fixes.ts
 src/error-catalog-fixes-intent.ts
 src/expectation-targets.ts
 src/grammar/fixture-names.ts
+src/grammar/fixture-drawing.ts
 packages/mcp/capabilities.md
 packages/mcp/src/playground-libs.json
 packages/mcp-worker/http-contract.openapi.json
