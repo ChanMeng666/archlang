@@ -88,10 +88,11 @@
  * tool check (vitest reads a path as a substring, so the other files it matches are excluded and the run is compared with
  * its own report afterwards): to show that a new test is red without its fix, or to run a file the plan named and left out. It is
  * NOT the gate, so it says so and its last line is `check:quick --only EXIT=<code>`, never the gate's.
- * Every exit from the moment the script runs ends with `check:quick EXIT=<code>`
- * after all it printed, a thrown error's trace included (`EXIT=1`, or `EXIT=2` if a refusal was already
- * recorded). A run killed by a signal (Ctrl+C, a timeout) or one whose imports fail to load prints no
- * such line: read that as a failed run.
+ * The gate's last line ends with `check:quick EXIT=<code>`. It can start with `NOT run here. CI will run`
+ * and the names of reachable regression tests left out of the plan, including with `--list`.
+ * A thrown error's trace comes first (`EXIT=1`, or `EXIT=2` if a refusal was already recorded).
+ * A run killed by a signal (Ctrl+C, a timeout) or one whose imports fail to load prints no such line.
+ * Read that as a failed run.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { biomeSteps } from "./biome-steps.mjs";
