@@ -31,6 +31,11 @@ export const ALLOW: readonly Seam[] = [
   },
   {
     file: "playground/tsconfig.json",
+    specifier: "paths archlang/inspect-path",
+    why: "types for the private 3D measurements entry come from source because it has no declaration file",
+  },
+  {
+    file: "playground/tsconfig.json",
     specifier: "paths archlang/review",
     why: "types for the review sheet come from src/: the build emits no declaration for dist/cli/review.js",
   },
@@ -83,6 +88,11 @@ export const ALLOW: readonly Seam[] = [
     file: "playground/vite.config.js",
     specifier: "alias archlang",
     why: "the playground consumes the built core (dist/index.js), keeping one import path",
+  },
+  {
+    file: "playground/vite.config.js",
+    specifier: "alias archlang/inspect-path",
+    why: "the 3D inspector imports dist/inspect-path.js independently of the Checks overlay",
   },
   {
     file: "playground/vite.config.js",
@@ -365,6 +375,11 @@ export const ALLOW: readonly Seam[] = [
     file: "vitest.config.ts",
     specifier: "alias archlang/pdf-path",
     why: "the playground's PDF door imports its build entry by name; to src/pdf-path.ts, listed before the bare name (prefix match)",
+  },
+  {
+    file: "vitest.config.ts",
+    specifier: "alias archlang/inspect-path",
+    why: "tests read the 3D inspector measurements from src/inspect-path.ts without a build",
   },
   {
     file: "vitest.config.ts",

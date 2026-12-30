@@ -189,6 +189,24 @@ describe("one door through both walls", () => {
     expect(span(checked(scene))).toEqual([1084615, 2350000]);
   });
 
+  it.each(["straight", "curved"])("ignores close on a two-point %s upper wall at a landing door", (shape) => {
+    const upper = CORE("down");
+    const shell = upper.split("\n")[0]!;
+    const scene = (end: string) => {
+      // The curved wall's chord runs through both jambs. Only the straight wall n can take the opening.
+      const wall =
+        shape === "straight"
+          ? `wall id=n exterior thickness 300 { (4000,150) (11000,150)${end} }`
+          : `wall id=b exterior thickness 300 { (4000,150) arc (11000,150) radius 3500 cw${end} }\n    ${shell}`;
+      return sceneOf(house(DOOR).replace(upper, upper.replace(shell, wall)));
+    };
+    const closed = scene(" close");
+    // Preserve the source spans as well as the geometry.
+    expect(closed).toEqual(scene(" ".repeat(" close".length)));
+    expect(closed.levels[1]!.openings).toMatchObject([{ host: "n", source: { id: "front" }, sill: 0, head: 834615 }]);
+    expect(rows(closed.meta.assumptions)).toEqual([]);
+  });
+
   it("cuts a thinner wall flush outside or a run split at the door centre", () => {
     const upper = CORE("down");
     for (const [wall, y] of [

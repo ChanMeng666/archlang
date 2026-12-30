@@ -16,6 +16,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { expectByteRows } from "./helpers/byte-rows.js";
 import { compile, describe as describePlan, lint, renderAscii, resolvePlan, toDxf as writeDxf } from "../src/index.js";
 import { clearResolveCache } from "../src/ir.js";
 import { evaluationSteps } from "../src/ir/side-table-reads.js";
@@ -340,12 +341,13 @@ describe("RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone",
   it("RM9.536: with its change undone every row of the WoFlV table's DXF law holds the digest it had before", () => {
     const rows = new Map(woflvLawRows(ROOT).map((r) => [r.name, r]));
     expect(DXF_BEFORE_RM9_536.map(([name]) => name)).toEqual([...rows.keys()]);
-    const moved = DXF_BEFORE_RM9_536.filter(([name, digest]) => {
-      const { src, dir } = rows.get(name)!;
-      const api = { compile: beforeAreaRounding(name), toDxf };
-      return dxfDigest(api, src, dir ? makeNodeWorld(dir) : undefined) !== digest;
-    });
-    expect(moved).toEqual([]);
+    expectByteRows(
+      DXF_BEFORE_RM9_536.map(([name, digest]) => {
+        const { src, dir } = rows.get(name)!;
+        const api = { compile: beforeAreaRounding(name), toDxf };
+        return [name, digest, dxfDigest(api, src, dir ? makeNodeWorld(dir) : undefined)];
+      }),
+    );
   }, 60_000);
 
   it("RM4.2 (J18): with the opening blocks left in, the rows that miss their digest are the rows that hold a cased opening", () => {
@@ -429,15 +431,16 @@ describe("RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone",
 
   it("the arc-openings straight-host law: every row's digest is the pinned one with the layer undone", () => {
     expect(STRAIGHT_ROWS).toHaveLength(BEFORE.arc.length);
-    STRAIGHT_ROWS.forEach((row, i) => {
-      expect(
+    expectByteRows(
+      STRAIGHT_ROWS.map((row, i) => [
+        row.name,
+        BEFORE.arc[i],
         arcOpeningsLawDigest(
           arcApi((s) => undone(toDxf(s))),
           row.src,
         ),
-        row.name,
-      ).toBe(BEFORE.arc[i]);
-    });
+      ]),
+    );
   });
 
   it("a file with one more change does not reproduce the old digest: the undo is not a licence", () => {

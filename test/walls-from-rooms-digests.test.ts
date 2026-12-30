@@ -13,6 +13,7 @@
 
 // Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
 import { describe as suite, expect, it } from "vitest";
+import { type ByteRow, expectByteRows } from "./helpers/byte-rows.js";
 import { compile, describe, lint } from "../src/index.js";
 import { af7StrippedApi } from "./helpers/af7-notes.js";
 import { allStoreysDigestWithDiagnostics, type CompilerApi } from "./helpers/byte-identity-digest.js";
@@ -57,10 +58,12 @@ suite("walls from rooms: digest table", () => {
     expect(DIGESTS.map((d) => d[0])).toEqual(WALLS_FROM_ROOMS_PLANS.map((p) => p[0]));
   });
   it("AF7: each re-measured row moved by its added related notes alone (strip==old)", () => {
+    const rows: ByteRow[] = [];
     for (const [name, digest] of AF7_MAIN) {
       const src = WALLS_FROM_ROOMS_PLANS.find((p) => p[0] === name)![1];
-      expect(allStoreysDigestWithDiagnostics(af7StrippedApi(API), src), name).toBe(digest);
+      rows.push([name, digest, allStoreysDigestWithDiagnostics(af7StrippedApi(API), src)]);
     }
+    expectByteRows(rows);
   });
   for (const [name, digest] of DIGESTS) {
     it(name, () => {
