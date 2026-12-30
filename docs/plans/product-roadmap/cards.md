@@ -2104,7 +2104,7 @@ AF64 比两端解释，本卡查一个长期运行的宿主内前次调用的影
 
 <a id="af119"></a>
 
-### AF119 · `src/` 里每个递归写明上界，新增的没登记就红 — `todo` · P2 · 1.5 日 · opus · 依赖无
+### AF119 · `src/` 里每个递归写明上界，新增的没登记就红 — `done`（#2692） · P2 · 1.5 日 · opus · 依赖无
 
 **内容**　加 `scripts/recursion-audit.mjs` 和测试。用 TypeScript 编译器 API（`mutants.mjs` 已用）在 `src/` 内按名字解析建调用图，找出直接递归与互相递归的环。每个环在 `test/recursion.allow.json` 里登记一行：环上的函数，深度由什么界住（求值器的栈计量、输入嵌套上限、几何的固定层数），守住它的测试。环里多出或少了函数，登记行不再匹配，测试失败。
 
@@ -3428,11 +3428,13 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 - RM9.179 · CLI `reroll --json` 在有错误的方案上也答 `ok:true` → done （#1711，列车 #1713；不加 `error_kind`，同 `fmt`；余项 RM9.197）
 
 <a id="rm9-180"></a>
-### RM9.180 · 托管 `reroll` 的 `cpu_ms` 在 Cloudflare 上没量，README 的 `reroll` 行缺 `complete` — `todo`（#2415 合了一部分） · 0.5 日 · sonnet · 依赖无
+### RM9.180 · 托管 `reroll` 的 `cpu_ms` 在 Cloudflare 上没量，README 的 `reroll` 行缺 `complete` — `todo`（#2415 合了一部分，普通示例已量） · 0.5 日 · sonnet · 依赖无
 
 车道：本地核心（部署之后）。类别：MCP。观察：RM9.154 的 4 s 目标是本地实测，托管 `cpu_ms` 5000 没在 Cloudflare 上量过；`packages/mcp/README.md` 的 `reroll` 行没写 `complete`。要做：部署后用 `measure-cpu.mjs` 量单层各形状与最大语料；补 README 一行。证明：读数记在卡里；超出则回到 RM9.151。
 
-**余下（#2415）。** README 一行已补。等下一次部署后用 `measure-cpu.mjs` 读托管 `reroll`；同时读 `/dxf/`（RM9.39）和托管 `fix`（RM9.537）的平台用时。
+README 一行随 #2415 补上。**读数（2026-12-30，托管服务，五张示例图各 3 次，从客户端量，含网络）：** `reroll` 中位 121 ms，最慢 1,861 ms（`library.arch`）；`fix` 中位 120 ms，最慢 886 ms；`/dxf/` 第一次 25 至 189 ms，之后 15 至 34 ms。这几次都在 4 s 目标之内，只说明这五张图。
+
+**余下。** 用 `measure-cpu.mjs` 量单层各形状与最大语料（[RM-D255](rulings.md#rm-d255) 记过的最坏情形在这里），同时读 `/dxf/` 的大图（RM9.39）和托管 `fix`（RM9.537）的平台用时。
 
 <a id="rm9-181"></a>
 ### RM9.181 · `reroll` 的基线 `lint()` 没有自己的"画得下"检查，方案自身的分析不计步，CHANGELOG 耗时互相矛盾 — `done`（#2209） · 0.5–1 日 · opus · 依赖无
@@ -7733,7 +7735,7 @@ Node 22 的七组相差 85 秒，因为 `test/.durations.json` 缺 233 个文件
 ### RM9.689 · 按需求核对房间的余项（RM9.684） — `done`（#2621） · 未估 · 依赖 RM9.684
 
 - 原来就不通过的需求单，满足的条数可能比以前少。反例已找到，算法不改：改回去，结果又会随房间的书写次序变。`docs/intent.md` 写明了这个局限。
-- `eval/rubric.md` 第 79 行仍写「贪心分配」，与现在的做法不符。这份文件已冻结，由所有者决定改不改，不影响任何结果。
+- `eval/rubric.md` 第 79 行写的「贪心分配」与现在的做法不符。所有者同意后已改成「bounded matching」（[RM-D475](rulings.md#rm-d475)），规则不变，不影响任何结果。
 
 <a id="rm9-690"></a>
 
@@ -8723,6 +8725,39 @@ RM9.741 之后，两个角加弧边也能围成房间，两处还照三个角说
 - `src/naming.ts` 的 `nameableOf` 只看角的个数，把 `polygon (0,0) arc (6000,400) radius 100000 cw` 当成矩形，说成 6 × 0.4 m，而 `area_m2` 是 0.18。改按有没有弧边判断；同类判断（`poly.length >= 3`）在全仓查一遍。
 - 语料的输出逐字节不变。
 
+<a id="rm9-796"></a>
+
+### RM9.796 · 设计稿：同一层里各房间的地面可以高低不同（外部用户，issue 2693） — `todo` · 未估 · 依赖无；`[语法]`
+
+[报告者](https://github.com/ChanMeng666/archlang/issues/2693)的房子建在坡地上，底层有一部分高出约 30 cm，仍是一层。今天写不出来：`outdoor … steps` 只管室外，`level` 会拆成两张图，`stair` 连的是两层。他提出 `room … floor_offset <mm>`，以及门洞上的 `steps risers <n> going <mm>`，并愿意自己写。[已答](https://github.com/ChanMeng666/archlang/issues/2693#issuecomment-8205596062)：先出设计稿，他愿意就由他写，到 2027-01-06 没有动静由我们写。
+
+- 所有者同意加一种可选的写法，具体词句由稿子和评审定（[RM-D475](rulings.md#rm-d475)）；第一版的平面图不画高差线，不印标高数字。
+- 稿里要写清：一级台阶（室外的 `steps` 只收 2 到 64 级）；两边地面不同时，墙高、窗的 `sill` 与 `head` 从哪里量；手算五例（他的房子、下沉客厅、低 20 mm 的卫生间、一间房挨着两种地面、楼梯落在抬高的房间里）；`spec.llm.md` 要加的原文和腾出的地方。
+- 只出稿。稿子合入后再按他建议的三步开实施卡。
+
+<a id="rm9-797"></a>
+
+### RM9.797 · 近边写法第一步：在一段直墙上量到洞口近边的纯函数（外部用户，issue 2613） — `todo` · 未估 · 依赖无
+
+按[设计稿](design/opening-by-near-edge.md) § Independently mergeable cards 的 A。只加纯函数和测试，不加语法，不接进编译，所以三个体积数字不变。稿中 A 行列出的每一种情形各一条测试；去掉换算到墙面的那一步，中线对照必须失败。
+
+<a id="rm9-798"></a>
+
+### RM9.798 · `[语法]` 近边写法第二步：`at <长度> from … to jamb`（外部用户，issue 2613） — `todo` · 未估 · 依赖 RM9.797
+
+稿中的 B 与 B (continued)：[ADR 0028](../../adr/0028-rooms-primary-derived-walls.md) § 5 的修订（所有者已同意，[RM-D475](rulings.md#rm-d475)）随本卡的 PR 落地，最后一段留给 RM9.799。写法可选，已有的图逐字节不变。`spec.llm.md` 先按稿里两处删减腾位，上限不抬；体积不够就等瘦身卡。不必等 RM9.700：先合入时，在本卡里钉住「不加载」的几种情形，RM9.700 接入时再收窄（见稿）。
+
+<a id="rm9-799"></a>
+
+### RM9.799 · `[语法]` 近边写法第三步：从已放好的门窗量起（外部用户，issue 2613） — `todo` · 未估 · 依赖 RM9.798
+
+稿中的 C：第二行语法和 ADR 的最后一段。放置次序表的每一格各测两种书写次序。
+
+<a id="rm9-800"></a>
+
+### RM9.800 · 近边写法第四步：把实测的那所房子钉成测试（外部用户，issue 2613） — `todo` · 未估 · 依赖 RM9.798、RM9.700
+
+稿中的 D：两种外墙写法与两种厨房读法，都和写明中点的对照图比。合入并发版后在 issue 2613 告诉报告者。
 
 ## 社区作品
 
