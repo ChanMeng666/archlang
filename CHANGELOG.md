@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A screen reader could give two drawings on one page the same name when one prefix, such as
+  `L1-a`, matched the prefix for level 1 of a combined drawing with prefix `a`.
+  With `--accessible --combine-levels`, storey IDs now include the drawing prefix. The default
+  `L1-poche` becomes `L1.arch.poche`. If your styles or scripts use these IDs, look them up
+  with `getElementById` or use `CSS.escape` on the ID when building a CSS selector because
+  the dots have special meaning in CSS. With `--accessible --annotate`, each room button
+  also reads the clear dimensions printed by `dims auto rooms clear`.
+- In plans with imports, `preview --review` now groups warning numbers by the order each file first
+  contributes an element to the floor. Adding blank lines in one file no longer moves its warnings
+  past those of another file. The sheet shows close-ups of the first 24 flagged openings and pieces
+  of furniture, so the new order can change which ones appear.
+- In the playground, completing a room name after `against` or `on` keeps the chosen side, such as
+  `.top`. Choosing a wall or replacing a dotted name in a label expression removes the old side.
 - A two-point wall with `close` now counts once in plan comparisons and the 3D inspector,
   even on a curve. Adding or removing just `close` no longer shows a change in `diff` or
   breaks a lock in `impact`. For these walls, stair headroom warnings now use the correct
@@ -16,6 +29,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `preview --review` traces its outline without a return edge. The 3D inspector rounds
   written dimensions, distances and section cut labels like the opening schedule. The
   playground counts lines like the compiler when a file mixes line endings.
+
+### Internal
+
+- `check:quick` checks the public reader table on edits to `src/index.ts`
+  and names walkability and dimension regression tests left to CI on its last line.
+- Nightly tests run in parallel shards with combined Windows and Node 22 reports.
+- The offline candidate comparison records failed attempts and resumes with the remaining budget.
+- An [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
 
 ## [1.84.1] - 2026-12-30
 
