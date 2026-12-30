@@ -1837,6 +1837,21 @@ An enclosed space without a point creates no room.
   middle lines and any joins (`E_ROOM_WALL_LIMIT`). The shared step limit
   still applies, especially where many walls cross.
 
+When measuring an existing house, write each measured wall face with
+`face left` or `face right` and put the `from walls at` point inside the room.
+
+```arch
+plan "Measured room" {
+  units mm
+  wall id=top exterior thickness 200 face left  { (0,0) (6000,0) }
+  wall exterior thickness 200 face left  { (6000,0) (6000,4000) }
+  wall exterior thickness 200 face right { (0,4000) (6000,4000) }
+  wall exterior thickness 200 face right { (0,0) (0,4000) }
+  room id=hall from walls at (1000,1000)
+  door on top at 2900 width 900
+}
+```
+
 **`floor` draws a finish.** `floor tile`, `floor paving`, `floor deck`, `floor concrete`, `floor timber`,
 `floor carpeting` or `floor stone` lays a hatch over the room, on its own ring, under everything else in it:
 
