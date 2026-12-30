@@ -263,7 +263,9 @@ suite("a compile job without the reader of the site keeps", () => {
   it("loads the enclosure reader on the phrase and rechecks the same text", async () => {
     const src = PLAN("room id=r from   walls at (8000,9000)");
     expect(await siteKeepsUrlFor(src)).toBe(SITE_KEEPS_URL);
-    expect(siteKeepsUrlFor(src.replace("from   walls", "from # survey\n walls"))).toBe(SITE_KEEPS_URL);
+    const titled = src.replaceAll("\n", " ").replace('plan "S"', 'plan "Survey #1"');
+    expect(core.compile(titled).errors).toEqual([]);
+    expect(siteKeepsUrlFor(titled)).toBe(SITE_KEEPS_URL);
     const out = runCompileJob(req(src));
     expect(out.errors).toEqual([]);
     expect(out.whole?.rooms).toMatchObject([{ id: "r", area_m2: 120, net_area_m2: 115.64 }]);
