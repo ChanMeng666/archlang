@@ -39,12 +39,12 @@
  * `chargeSteps` before each pass, with the pass's own count: a storey's walls, its free ends'
  * stations × segments, the pairs of its exterior segments and the joinery's contacts, the
  * outline's nesting tests (`TreeMeter`, `src/analyze/exterior-tree.ts`); then once for the plan
- * the outside-lot pieces and the union's two passes, and per setback its lot edges × outline
- * edges. A storey past {@link MAX_SITE_SHELL_SEGMENTS}, or a pass past
+ * the outside-lot pieces, the union's two passes and one step per lot vertex for the first
+ * measured ratio, and per setback its lot edges × outline edges. A storey past {@link MAX_SITE_SHELL_SEGMENTS}, or a pass past
  * {@link MAX_KEEP_SITE_TESTS}, is not read (`too-much-work`). The storeys' outlines, the
  * outside-lot reading, lot area and union are made once, however many site keeps the plan writes.
- * A ratio pays once per lot edge for the integer area, plus one step per outline edge for
- * a single footprint or per storey for FAR. Union pieces use their prepaid pass above.
+ * The integer comparison adds one step per outline edge for a single footprint or per
+ * storey for FAR. Union pieces use their prepaid pass above.
  */
 
 import { readTerrain, terrainMissesPlan } from "./terrain.js";
@@ -305,6 +305,9 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
     return shared;
   };
 
+  /** Coverage and FAR share one denominator. Setbacks and unknown ratios need none. */
+  let lotReading: { mm2: number; twice: bigint } | undefined;
+
   /** Whether any building stands partly outside the lot: one reading for every keep. */
   let outside: boolean | "too-much-work" | undefined;
   const outsideOf = (known: readonly { loops: EdgeLoop[] }[]): boolean | "too-much-work" => {
@@ -321,8 +324,6 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
     return outside;
   };
 
-  // Share the lot reading across both ratios. Keep the original mm² for hints.
-  let lotReading: { mm2: number; twice: bigint } | undefined;
   const coverageGrid = new SiteArea();
 
   /** The ground the storeys cover together: one union for every `site coverage` of the plan. */
@@ -449,12 +450,7 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
       const grid = coverage ? coverageGrid : new SiteArea();
       let area: number | "too-much-work" | undefined;
       if (known.length > 0) {
-        if (!lotReading) {
-          chargeSteps(ring.length);
-          lotReading = { mm2: lotArea(ring), twice: twiceGridArea(ring) };
-        }
-        if (!lotReading.twice) note("zero-lot-area");
-        else if (coverage) area = coveredOf(known);
+        if (coverage) area = coveredOf(known);
         else {
           // One pass for the displayed area and one for the integer comparison.
           chargeSteps(2 * known.reduce((n, f) => n + f.edges, 0));
@@ -462,8 +458,15 @@ const measureSiteKeeps: MeasureSiteKeeps = (storeys, frame, ring) => {
         }
       }
       if (area === "too-much-work") note("too-much-work");
-      if (typeof area !== "number" || !lotReading) res.unmeasured = true;
-      else {
+      if (typeof area === "number" && !lotReading) {
+        chargeSteps(ring.length);
+        // Keep the lot area for the hint and the integer denominator for both decisions.
+        lotReading = { mm2: lotArea(ring), twice: twiceGridArea(ring) };
+      }
+      if (typeof area !== "number" || !lotReading?.twice) {
+        if (typeof area === "number") note("zero-lot-area");
+        res.unmeasured = true;
+      } else {
         const { mm2: lotMm2, twice } = lotReading;
         const measured = ratioQ(grid.curved ? decimalPair(area, Number(twice) / 2e12) : [grid.twice, twice]);
         res.h = Number(limit - measured);

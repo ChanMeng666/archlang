@@ -10,7 +10,8 @@
  * describes as the same plan with them blanked). The weak law is `./keep-site-byte-identity.test.ts`.
  */
 import { resolveAll } from "../src/resolve-full.js";
-import { describe as suite, expect, it } from "vitest";
+import { describe as suite, expect, it, vi } from "vitest";
+import * as siteMetrics from "../src/analyze/site-metrics.js";
 import { compile, describe, format, impact, lint } from "../src/index.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { evaluationSteps } from "../src/ir/side-table-reads.js";
@@ -418,6 +419,23 @@ suite("keep site coverage and far", () => {
         expect(result.keeps![6]!.keep).toBe("site coverage max 0.00015%");
         expect(codes(result.diagnostics)).toEqual(expected.filter((r) => !r.holds).map(() => "W_KEEP_VIOLATED"));
       }
+    }
+  });
+
+  it("measures the lot once for coverage and FAR together, only when a ratio is measured", () => {
+    const area = vi.spyOn(siteMetrics, "lotArea");
+    try {
+      const far = "  keep site far max 1";
+      const coverage = "  keep site coverage max 40%";
+      stepsOf(plan(LOT, HOUSE, "  keep site setback front 1m"));
+      stepsOf(plan(LOT, far));
+      expect(area).not.toHaveBeenCalled();
+      stepsOf(plan(LOT, HOUSE, far, coverage, far, coverage));
+      expect(area).toHaveBeenCalledTimes(1);
+      stepsOf(plan(LOT, HOUSE, coverage, far));
+      expect(area).toHaveBeenCalledTimes(2);
+    } finally {
+      area.mockRestore();
     }
   });
 
@@ -1226,12 +1244,36 @@ suite("keep site: budget", () => {
   };
   const BIG = "  site { street south boundary (0,0) (40000,0) (40000,40000) (0,40000) }";
 
-  it("a grid of exterior walls pays for its nesting tests before they run, by count", () => {
+  // Check both budgets on the same straight-edged plans. Count the actual extra
+  // outline visits, without changing the meter. A clipped union reads its pieces
+  // in the existing pass, so those lines belong to the shared work.
+  const sharedStepsOf = (src: string): number => {
+    const union = vi.spyOn(siteMetrics, "unionArea");
+    const lines = vi.spyOn(siteMetrics.SiteArea.prototype, "line");
+    try {
+      const total = stepsOf(src);
+      const clipped = union.mock.calls.find(([regions]) => regions.length > 1)?.[3];
+      return total - lines.mock.contexts.filter((grid) => grid !== clipped).length;
+    } finally {
+      lines.mockRestore();
+      union.mockRestore();
+    }
+  };
+  const budgets = [
+    ["shared", sharedStepsOf],
+    ["total", stepsOf],
+  ] as const;
+
+  it.each(budgets)("a grid of exterior walls pays for its nesting tests before they run, %s steps", (work, stepsOf) => {
     // 8 × 8: 18 walls, 65 loops. Counted, never timed.
     const bare = stepsOf(plan(BIG, grid(8)));
     const one1 = stepsOf(plan(BIG, grid(8), "  keep site coverage max 90%"));
-    // The lot and the single outer outline each pay four steps for the grid reading.
-    expect(one1 - bare).toBe(23125 + 4 + 4);
+    if (work === "shared") {
+      expect(one1 - bare).toBe(23125 + 4); // One step per lot vertex, once.
+    } else {
+      // The lot and the single outer outline each pay four steps for the grid reading.
+      expect(one1 - bare).toBe(23125 + 4 + 4);
+    }
     expect(one(plan(BIG, grid(8), "  keep site coverage max 90%"))).toMatchObject({ holds: true, measured: 0.041006 });
     // Every further site keep reads the same outlines, outside-lot reading and union.
     const four = stepsOf(
@@ -1244,8 +1286,12 @@ suite("keep site: budget", () => {
         "  keep site setback front 1m",
       ),
     );
-    // FAR pays four outline edges again. The lot and coverage are shared.
-    expect(four - one1).toBe(66 + 4);
+    if (work === "shared") {
+      expect(four - one1).toBe(66);
+    } else {
+      // FAR pays four outline edges again. The lot and coverage are shared.
+      expect(four - one1).toBe(66 + 4);
+    }
   });
 
   it("a 32 × 32 grid is past the nesting cap: refused by count, with nothing nested", () => {
@@ -1262,7 +1308,7 @@ suite("keep site: budget", () => {
     expect(extra).toBe(82005);
   });
 
-  it("three large storeys: one union for every coverage keep, counted", () => {
+  it.each(budgets)("three large storeys: one union for every coverage keep, %s steps", (work, stepsOf) => {
     const storey = (n: number, dx: number): string => {
       const r: string[] = [];
       for (let i = 0; i < 36; i++) {
@@ -1287,7 +1333,11 @@ suite("keep site: budget", () => {
     // The lot pays four edges. Clipped union pieces use the existing prepaid pass.
     expect(cover - bare).toBe(659578 + 4);
     // The setback's own pass, the far's edges and three more statements: no second union.
-    expect(stepsOf(all) - bare).toBe(661810 + 4 + 3 * 36 * 4);
+    if (work === "shared") {
+      expect(stepsOf(all) - bare).toBe(661810 + 4);
+    } else {
+      expect(stepsOf(all) - bare).toBe(661810 + 4 + 3 * 36 * 4);
+    }
     expect(keepsOf(all).map((k) => [k.holds, k.measured])).toEqual([
       [true, undefined],
       [true, 0.1512],

@@ -769,7 +769,9 @@ export function resolveLevelsImpl(
   let terrainSound = false;
   // A report about a root keep is the plan's, not the storey's that happened to expand it.
   const inRootKeep = (d: Diagnostic): boolean =>
-    d.span !== undefined && rootKeepSpans.some((sp) => d.span!.start >= sp.start && d.span!.end <= sp.end);
+    d.file === undefined &&
+    d.span !== undefined &&
+    rootKeepSpans.some((sp) => d.span!.start >= sp.start && d.span!.end <= sp.end);
   const levels: ResolvedLevel[] = blocks.map((b, i) => {
     if (stopped) return unresolvedLevel(ast, b, stampOf(b), registry);
     const extras: ResolveExtras = {
@@ -1642,6 +1644,9 @@ function resolveBody(
     },
     isOnWall: (at, ref) => hostInfo(at, ref).onWall,
     sameFile: (file) => file === activeEntry?.file,
+    get file() {
+      return activeEntry?.file;
+    },
     sharedStatement: () => {
       const node = activeEntry?.node;
       if (!node) return false;

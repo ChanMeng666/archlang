@@ -88,7 +88,7 @@ export function classifyLot(ring: readonly Point[], street: Point, tolerance = 0
 }
 
 /** The lot's area in mm², the ring's exact shoelace. */
-export const lotArea = (ring: readonly Point[]): number => Math.abs(polygonSignedArea2(ring)) / 2;
+export { measuredRingAreaMm2 as lotArea } from "../geometry/room-ring.js";
 
 /** The edges of some outlines, the count the passes here are charged by. */
 export const edgeCount = (loops: readonly EdgeLoop[]): number => loops.reduce((n, l) => n + l.length, 0);
