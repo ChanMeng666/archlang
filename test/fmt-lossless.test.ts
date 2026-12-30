@@ -805,3 +805,42 @@ it("coalesces the gaps on both sides of an omitted setting", () => {
   expect(once.formatted).toBe('plan "P" {\n  units mm\n  # first\n\n  # second\n\n  north up\n}\n');
   expect(formatChecked(once.formatted)).toEqual(once);
 });
+
+describe.each(["    ", "\t", ""])("reindenting retained settings with input indent %j", (pad) => {
+  const check = (lines: string[], expected: string) => {
+    const src = ['plan "P" {', ...lines.map((line) => pad + line), "}"].join("\n");
+    const once = formatChecked(src);
+    expect(once.parsed, src).toBe(true);
+    expect(once.formatted, src).toBe(expected);
+    expect(formatChecked(once.formatted), src).toEqual(once);
+  };
+
+  it("indents the fields of a commented site", () => {
+    check(
+      ["site {", "street south  # road", "hemisphere north", "}"],
+      'plan "P" {\n  units mm\n  site {\n    street south  # road\n    hemisphere north\n  }\n}\n',
+    );
+  });
+
+  it("indents a commented theme without counting braces in strings or comments", () => {
+    check(
+      ["theme {", 'font: "sans{"  # {{', "# }", "}"],
+      'plan "P" {\n  units mm\n\n  theme {\n    font: "sans{"  # {{\n    # }\n  }\n}\n',
+    );
+  });
+
+  it("indents an unknown theme key on the in-place retry", () => {
+    check(["theme {", 'foo: "x"', "}"], 'plan "P" {\n  theme {\n    foo: "x"\n  }\n}\n');
+  });
+});
+
+it("indents nested terrain and a style on a repeated-setting retry", () => {
+  const src =
+    'plan "P" {\nnorth up\nsite {\nterrain {\ntri (0,0,0) (1000,0,0) (0,1000,0)  # tile\n}\n}\nstyle wall {\nstroke: "#123456"  # ink\n}\nnorth down\n}';
+  const once = formatChecked(src);
+  expect(once.parsed).toBe(true);
+  expect(once.formatted).toBe(
+    'plan "P" {\n  north up\n  site {\n    terrain {\n      tri (0,0,0) (1000,0,0) (0,1000,0)  # tile\n    }\n  }\n  style wall {\n    stroke: "#123456"  # ink\n  }\n  north down\n}\n',
+  );
+  expect(formatChecked(once.formatted)).toEqual(once);
+});
