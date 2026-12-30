@@ -1042,7 +1042,11 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         flag: "--backup",
         description: "before rewriting a file in place, save the original bytes to <file>.bak",
       },
-      { flag: "--force", description: "keep a pass even if it raises the error count" },
+      {
+        flag: "--force",
+        description:
+          "keep a pass even if it raises the error count, adds an error code on an edited element or breaks a hard keep",
+      },
       {
         flag: "--refactor",
         arg: "<name>",
@@ -1056,7 +1060,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch|->",
     output:
-      "fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json). With --refactor, --json is { ok, refactor, kind, name, replaced, pages, mentions?, wrapped?, wrote, target, backup?, diff, source_hash, written_hash?, output_hash }, and a refusal has ok false with reason, message, refactor, wrote (false), source_hash and error_kind, plus line, word, occurrences, side, diagnostics or difference where they apply",
+      "fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json). When a pass is rolled back, --json reports why in stopReason. With --refactor, --json is { ok, refactor, kind, name, replaced, pages, mentions?, wrapped?, wrote, target, backup?, diff, source_hash, written_hash?, output_hash }, and a refusal has ok false with reason, message, refactor, wrote (false), source_hash and error_kind, plus line, word, occurrences, side, diagnostics or difference where they apply",
     examples: [
       {
         cmd: "archlang fix plan.arch --dry-run",

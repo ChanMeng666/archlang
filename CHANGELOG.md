@@ -534,6 +534,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   finished heights. The rest of the roof still gives an upper limit.
 - A window head above a dormer's finished ceiling now triggers `W_OPENING_ABOVE_LINING`
   even when the main roof has no ceiling.
+- `fix` keeps a valid door height when moving a door onto its named wall. It
+  skips radius fixes that would force a narrower doorway or put a sliding
+  door on a curve. Automatic edits protect comments and keep the next
+  statement separate. The CLI and MCP return `stopReason` when a pass
+  rolls back. The new `fixPassRejection` export lets other tools check a
+  pass against the same rules. Patch previews mark missing final newlines.
+  Both `fix - --json` and `finish - --json` report no write.
 
 ## [1.83.0] - 2026-12-28
 

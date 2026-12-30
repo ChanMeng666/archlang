@@ -12,4 +12,7 @@
  */
 // The same page and worker always load both renderers. An embed requests it only on demand.
 export { SHEET_RENDERERS } from "./sheet-renderers.js";
+// The editor loads this entry with its first compile. Its second, independent
+// service publishes edits. A plain embed needs neither.
+export { EDIT_ADVICE } from "./publish-fixes.js";
 export { KEEP_MEASURES } from "./keep-measure.js";

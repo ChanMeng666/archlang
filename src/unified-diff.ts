@@ -51,7 +51,9 @@ function opsOf(a: string[], b: string[]): Op[] {
  * Unified diff between `aText` and `bText`, with `context` lines of surrounding context
  * (default 3). Returns `""` when the two are identical. Trailing-newline handling: the
  * text is split on `\n` and a trailing empty element (from a final newline) is dropped so
- * line counts read naturally.
+ * line counts read naturally. Include the missing-LF marker in the last line
+ * before LCS so a change to the terminator alone is visible, and an unchanged
+ * unterminated context line gets exactly one marker without affecting counts.
  */
 export function unifiedDiff(
   aText: string,
@@ -63,7 +65,8 @@ export function unifiedDiff(
   if (aText === bText) return "";
   const split = (t: string): string[] => {
     const lines = t.split("\n");
-    if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+    if (lines.at(-1) === "") lines.pop();
+    else lines[lines.length - 1] += "\n\\ No newline at end of file";
     return lines;
   };
   const a = split(aText);

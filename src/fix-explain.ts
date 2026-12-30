@@ -1,5 +1,6 @@
 /** Why a `fix` run that applied nothing left each warning as it is: the CLI's and MCP's `unfixedWarnings`. */
 import type { Diagnostic, FixSuggestion, Span } from "./diagnostics.js";
+import { COMMENT_LOSS } from "./publish-fixes.js";
 import { rankFixes } from "./fix-apply.js";
 
 /** One warning a zero-fix `fix` run left, and why no automatic edit was made. */
@@ -27,7 +28,8 @@ export function explainUnfixed(
     .map((d) => {
       const [fix] = rankFixes(d.fixes ?? []);
       let reason: string;
-      if (!fix)
+      if (!fix && d.hints?.includes(COMMENT_LOSS)) reason = COMMENT_LOSS;
+      else if (!fix)
         reason = d.hints?.length ? `hint only: ${d.hints.join(" ")}` : "no automatic edit; needs an author decision";
       else if (opts.declined.has(fix)) reason = opts.declined.get(fix)!;
       else if (fix.applicability === "maybe-incorrect" && !opts.unsafe)

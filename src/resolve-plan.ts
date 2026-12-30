@@ -4,6 +4,7 @@
  */
 import { parse, type ParseResult } from "./parser.js";
 import { link } from "./import.js";
+import { EDIT_ADVICE, publishFixes } from "./publish-fixes.js";
 import { resolveAllWith, type PlanResolution, type ResolvedLevel, type ResolvedPlan } from "./ir.js";
 import type { SiteKeepReader } from "./keep.js";
 import { KEEP_MEASURES } from "./keep-measure.js";
@@ -41,7 +42,7 @@ export function resolvePlanWith(
 ): { ir: ResolvedPlan | null; diagnostics: Diagnostic[]; levels: ResolvedLevel[]; plan?: PlanNode } {
   const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
   return resolveParsed(source, parse(source, registry), registry, opts.world ?? NULL_WORLD, (a, r, w) =>
-    resolveAllWith(site, a, r, w, KEEP_MEASURES, PLUGIN_CHECKS),
+    resolveAllWith(site, a, r, w, EDIT_ADVICE.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS),
   );
 }
 
@@ -63,6 +64,7 @@ export function resolveParsed(
     source.length,
   );
 
+  publishFixes(source, linked?.plan, diagnostics);
   const hasError = diagnostics.some((d) => d.severity === "error");
   const ok = resolved !== null && !hasError;
   // The linked plan rides along only for a read that walks the source (`describe --facts

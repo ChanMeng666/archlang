@@ -124,7 +124,7 @@ export const opening: ElementDef = {
     // default is a lookup (see `CASED_OPENING_HEAD`, which is only what this evaluates to
     // in a default storey).
     const heights = (host: ReturnType<typeof ctx.hostSegment>): { head: number; _head?: number } => {
-      const full = hostWallHeight(host, ctx.walls, ctx.storeyHeight);
+      const full = lead?.unplaced?.wall?.height ?? hostWallHeight(host, ctx.walls, ctx.storeyHeight);
       const { sill: _, ...heads } = resolveOpeningHeights(
         ctx,
         `Opening "${id}"`,
@@ -132,6 +132,8 @@ export const opening: ElementDef = {
         { sill: 0, head: full },
         host,
         n.span,
+        false,
+        lead?.unplaced,
       );
       return heads;
     };

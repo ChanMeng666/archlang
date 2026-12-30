@@ -803,6 +803,7 @@ export const door: ElementDef = {
       host,
       n.span,
       n.landing !== undefined,
+      lead?.unplaced,
     );
     const lift = allowed.lift ? resolveLift(n, heads._head, id, ctx) : undefined;
     const door: RDoor = {

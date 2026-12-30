@@ -49,7 +49,7 @@ import {
 import type { BBox } from "../../geometry/rect.js";
 import { roomRing } from "../../geometry/room-ring.js";
 import { ringArea2 } from "../../geometry/slab-area.js";
-import { numericEdit, wordSpanOf } from "../../id-spans.js";
+import { wordSpanOf } from "../../id-spans.js";
 import type { RRoom } from "../../ir.js";
 import { capFirst } from "../../naming.js";
 import { fmt2, fmt3, snapToGrid } from "../../num-format.js";
@@ -374,7 +374,7 @@ function editsOf(ctx: LintContext, room: RRoom, node: RoomNode, past: readonly P
   const [a, b] = cutBack([room.at, { x: room.at.x + w, y: room.at.y + h }], past) as [Point, Point];
   const text = print(b.x - a.x, b.y - a.y);
   if (!text || !move(at, room.at, a)) return undefined;
-  return [...edits, numericEdit(sizeSpan, text.join("x"))];
+  return [...edits, { span: sizeSpan, newText: text.join("x") }];
 }
 
 const listOf = (xs: readonly string[]): string =>

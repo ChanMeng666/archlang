@@ -11,22 +11,7 @@
  * charged, and no `compile()` collects.
  */
 
-import type { FixEdit, Span } from "./diagnostics.js";
-
-// Parentheses and unary signs can touch the keyword. Replacing the expression
-// with digits then needs a separator, even though its span excludes the word.
-const ADJACENT_NUMBERS = new WeakSet<Span>();
-
-/** Remember the token boundary without putting parser metadata in the AST. */
-export function numericSpan(keyword: Span, value: Span): Span {
-  if (keyword.end === value.start) ADJACENT_NUMBERS.add(value);
-  return value;
-}
-
-/** Replace a number or dimension, keeping the keyword a separate token. */
-export function numericEdit(span: Span, text: string): FixEdit {
-  return { span, newText: ADJACENT_NUMBERS.has(span) ? ` ${text}` : text };
-}
+import type { Span } from "./diagnostics.js";
 
 /**
  * The byte span of each element statement's `id=<name>` NAME, kept beside the AST rather than

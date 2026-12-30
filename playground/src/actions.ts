@@ -7,7 +7,7 @@
  */
 import type { Scene } from "archlang";
 import { compile } from "./compiler.js";
-import { KEEP_MEASURES, SHEET_RENDERERS } from "./keep-measures-core.js";
+import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "./keep-measures-core.js";
 import { copyText, TextNotReady } from "./copy-text.js";
 import { worldFor } from "./lib-world.js";
 import { siteKeepsNow, terrainUnchecked, uncheckedNotice } from "./site-keeps.js";
@@ -410,6 +410,7 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
       undefined,
       KEEP_MEASURES,
       SHEET_RENDERERS,
+      EDIT_ADVICE,
     );
     const terrain = terrainUnchecked(ast, site);
     if (terrain || windowsUnchecked) {

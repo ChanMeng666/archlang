@@ -6,6 +6,7 @@
 import type { Point, RoofNode } from "./ast.js";
 import type { RWall, RoofWallRing } from "./ir/types.js";
 import type { ResolveCtx, TransformCtx } from "./registry.js";
+import { noteDoorway } from "./attach.js";
 import { chargeSteps } from "./expr.js";
 import { wallHasArc } from "./geometry.js";
 import { polygonSelfIntersects } from "./geometry/polygon.js";
@@ -115,6 +116,7 @@ export function listedRing(refs: NonNullable<RoofNode["walls"]> | RWall[], ctx?:
     if (!w) return fail(i, `${name} is missing on this storey.`);
     if (!openExterior(w)) return fail(i, `${name} must be a standing open exterior wall.`);
     chargeSteps(w.points.length);
+    if (ctx) noteDoorway(w.points, Infinity);
     if (wallHasArc(w)) return fail(i, `${name} has an arc. Use \`roof polygon …\`.`, "E_ROOF_CURVED");
     seen.set(id, i);
     walls.push(w);

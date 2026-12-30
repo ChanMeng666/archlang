@@ -623,7 +623,16 @@ export const windowEl: ElementDef = {
     const heights = (
       host: ReturnType<typeof ctx.hostSegment>,
     ): { sill: number; head: number; _head?: number; _sillAuthored?: true } => ({
-      ...resolveOpeningHeights(ctx, `Window "${id}"`, n, { sill: WINDOW_SILL, head: WINDOW_HEAD }, host, n.span),
+      ...resolveOpeningHeights(
+        ctx,
+        `Window "${id}"`,
+        n,
+        { sill: WINDOW_SILL, head: WINDOW_HEAD },
+        host,
+        n.span,
+        false,
+        lead?.unplaced,
+      ),
       ...(n.sill !== undefined ? { _sillAuthored: true as const } : {}),
     });
     const lead = resolveOpeningLead(n, "window", width, ctx, `Window "${id}"`);

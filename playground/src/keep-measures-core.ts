@@ -5,4 +5,4 @@
  * page imports it dynamically, for a source with a keep, table, outdoor layer or import (keep-measures-page.ts).
  * Read from the build entry itself (`archlang/keep-measures-path`, vite.config.js).
  */
-export { KEEP_MEASURES, SHEET_RENDERERS } from "archlang/keep-measures-path";
+export { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "archlang/keep-measures-path";

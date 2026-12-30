@@ -10,6 +10,7 @@ import { idToken } from "./identity.js";
 import type { Captions } from "./describe/caption.js";
 import { memoisedBySiteKeeps, type SiteKeepReader } from "./keep.js";
 import type { SheetRenderers } from "./sheet-renderers.js";
+import type { EditAdvice } from "./publish-fixes.js";
 import type { KeepMeasures } from "./keep-measure.js";
 import type { CompileOptions, CompileResult } from "./types.js";
 
@@ -32,6 +33,8 @@ const indoor: SheetRenderers = { sheetTableNodes: unavailable, startGroundOrder:
  * not raised. So a page compiles a source that writes a keep with `compileWithoutErrorCard`, once it has it.
  * A result with no measures has a memo key of its own. Pass the sheet renderers for
  * any plan that may draw a table or an outdoor layer.
+ * The embed displays only messages, and omits `advice`. Every caller showing
+ * edits supplies EDIT_ADVICE. These choices are part of the memo key.
  *
  * @internal
  */
@@ -42,6 +45,7 @@ export function compileDrawing(
   captions?: Captions,
   keeps?: KeepMeasures,
   renderers: SheetRenderers = indoor,
+  advice?: EditAdvice,
 ): CompileResult & { windowsUnchecked?: boolean } {
   return memoised(
     source,
@@ -57,9 +61,10 @@ export function compileDrawing(
         undefined,
         captions,
         site,
+        advice,
         keeps,
       ),
-    keeps ? unspoken(opts, captions) : `unmeasured ${unspoken(opts, captions)}`,
+    (advice ? "" : "preview ") + (keeps ? "" : "unmeasured ") + unspoken(opts, captions),
     site,
   );
 }
