@@ -5,6 +5,7 @@
  * so it stands outside `src/lint/`, as `src/opening-junctions.ts` does.
  */
 
+import { determinant, innerProduct, pointAt } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import type { WallSegment } from "./geometry.js";
 import { type Arc, arcTangentAt } from "./geometry/arc.js";
@@ -21,18 +22,18 @@ const COLLINEAR_TURN_RAD = (5 * Math.PI) / 180;
 function tangentInto(seg: { a: Point; b: Point; arc?: Arc }, end: "a" | "b"): Point | null {
   if (seg.arc) {
     const t = arcTangentAt(seg.arc, seg.arc[end]);
-    return end === "a" ? t : { x: -t.x, y: -t.y };
+    return end === "a" ? t : pointAt(-t.x, -t.y);
   }
   const vx = seg.b.x - seg.a.x;
   const vy = seg.b.y - seg.a.y;
   const l = Math.hypot(vx, vy);
   if (!(l > 0)) return null;
   const s = end === "a" ? 1 : -1;
-  return { x: (s * vx) / l, y: (s * vy) / l };
+  return pointAt((s * vx) / l, (s * vy) / l);
 }
 
 /** Unsigned angle (rad) between two unit vectors, via `atan2` so it stays exact near 0. */
-const angleBetween = (u: Point, v: Point): number => Math.abs(Math.atan2(u.x * v.y - u.y * v.x, u.x * v.x + u.y * v.y));
+const angleBetween = (u: Point, v: Point): number => Math.abs(Math.atan2(determinant(u, v), innerProduct(u, v)));
 
 /**
  * Does the wall TURN at this end of `seg` — i.e. does its run stop here and set off in
@@ -62,7 +63,7 @@ export function isCorner(
   if (!into) return false;
   const p = seg[end];
   // The direction a run continuing straight on would leave `p` in.
-  const straight = { x: -into.x, y: -into.y };
+  const straight = pointAt(-into.x, -into.y);
   const tol = Math.max(1, seg.thickness / 2);
   let turns = false;
   for (const s of all) {

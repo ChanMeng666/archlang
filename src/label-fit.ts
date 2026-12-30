@@ -126,6 +126,7 @@
  * A label too big for its room's whole extent costs a handful of reads, not a search.
  */
 
+import { difference, pointAt, rectangle } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import { type DoorSwing, tangentDoorLeaves } from "./geometry.js";
 import { CELL_WALK_READS, GridIndex } from "./geometry/grid-index.js";
@@ -143,7 +144,7 @@ import {
 import type { BBox } from "./geometry/rect.js";
 import type { CompileWork } from "./compile-work.js";
 import type { RDim, RDoor, ResolvedElement, ResolvedPlan, RFurniture, RRoom } from "./ir.js";
-import { isUnderlay } from "./fixtures-catalog.js";
+import { isUnderlay } from "./elements/fixtures-glyphs.js";
 import { chainStrokes, type DimStroke } from "./elements/dim.js";
 import {
   type ChainLines,
@@ -284,7 +285,7 @@ export function sectorOf(s: DoorSwing): Point[] {
   const ring: Point[] = [s.hinge];
   for (let i = 0; i <= ARC_STEPS; i++) {
     const a = a0 + (d * i) / ARC_STEPS;
-    ring.push({ x: s.hinge.x + s.radius * Math.cos(a), y: s.hinge.y + s.radius * Math.sin(a) });
+    ring.push(pointAt(s.hinge.x + s.radius * Math.cos(a), s.hinge.y + s.radius * Math.sin(a)));
   }
   return ring;
 }
@@ -301,7 +302,7 @@ export function shapesOf(prim: ScenePrim): Point[][] {
       const ring: Point[] = [];
       for (let i = 0; i < n; i++) {
         const a = (2 * Math.PI * i) / n;
-        ring.push({ x: prim.center.x + prim.r * Math.cos(a), y: prim.center.y + prim.r * Math.sin(a) });
+        ring.push(pointAt(prim.center.x + prim.r * Math.cos(a), prim.center.y + prim.r * Math.sin(a)));
       }
       return [ring];
     }
@@ -319,7 +320,7 @@ export function shapesOf(prim: ScenePrim): Point[][] {
               while (d < -Math.PI) d += 2 * Math.PI;
               for (let i = 1; i < ARC_STEPS; i++) {
                 const a = a0 + (d * i) / ARC_STEPS;
-                ring.push({ x: e.center.x + e.r * Math.cos(a), y: e.center.y + e.r * Math.sin(a) });
+                ring.push(pointAt(e.center.x + e.r * Math.cos(a), e.center.y + e.r * Math.sin(a)));
               }
             }
             ring.push(e.to);
@@ -391,13 +392,10 @@ function labelGeometry(name: TextPrim, area: TextPrim) {
   const size = name.size;
   const pitch = name.block?.pitch ?? 0;
   const mid = name.block ? (name.block.lines.length - 1) / 2 : 0;
-  const nameAt = (p: Point): Point => ({ x: p.x, y: p.y - size * LABEL_NAME_RISE });
-  const areaAt = (p: Point): Point => ({
-    x: p.x,
-    y: p.y + size * LABEL_AREA_DROP + mid * pitch + stampDrop(area),
-  });
-  const nameBoxes = boxesOf(name, { x: 0, y: 0 });
-  const areaBoxes = boxesOf(area, { x: 0, y: 0 });
+  const nameAt = (p: Point): Point => pointAt(p.x, p.y - size * LABEL_NAME_RISE);
+  const areaAt = (p: Point): Point => pointAt(p.x, p.y + size * LABEL_AREA_DROP + mid * pitch + stampDrop(area));
+  const nameBoxes = boxesOf(name, pointAt(0, 0));
+  const areaBoxes = boxesOf(area, pointAt(0, 0));
   return { namePrim: name, areaPrim: area, nameAt, areaAt, nameBoxes, areaBoxes };
 }
 
@@ -421,12 +419,7 @@ interface TextBoxes {
   estimate: BBox;
 }
 
-const centred = ({ w, h }: { w: number; h: number }, at: Point): BBox => ({
-  x: at.x - w / 2,
-  y: at.y - h / 2,
-  w,
-  h,
-});
+const centred = ({ w, h }: { w: number; h: number }, at: Point): BBox => rectangle(at.x - w / 2, at.y - h / 2, w, h);
 
 /** Where a text's boxes stand with its anchor at `at` (a room's text is never turned). */
 function boxesOf(prim: TextPrim, at: Point): TextBoxes {
@@ -434,7 +427,7 @@ function boxesOf(prim: TextPrim, at: Point): TextBoxes {
   return { ink: centred(ink, at), estimate: centred(symbolExtent(prim, ink.w), at) };
 }
 
-const shifted = (b: BBox, at: Point): BBox => ({ x: at.x + b.x, y: at.y + b.y, w: b.w, h: b.h });
+const shifted = (b: BBox, at: Point): BBox => rectangle(at.x + b.x, at.y + b.y, b.w, b.h);
 
 const moved = (t: TextBoxes, at: Point): TextBoxes => ({ ink: shifted(t.ink, at), estimate: shifted(t.estimate, at) });
 
@@ -523,7 +516,7 @@ function extentOf(shapes: readonly Point[][]): BBox {
       maxY = Math.max(maxY, p.y);
     }
   }
-  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+  return rectangle(minX, minY, maxX - minX, maxY - minY);
 }
 
 /** A candidate and how far from the anchor it ranks. */
@@ -550,7 +543,7 @@ function placesFor(g: LabelGroup): Place[] {
   const out: Place[] = [{ p: g.anchor, rank: 0 }];
   for (const fy of FRACTIONS) {
     for (const fx of FRACTIONS) {
-      const p = { x: bb.x + bb.w * fx, y: bb.y + bb.h * fy };
+      const p = pointAt(bb.x + bb.w * fx, bb.y + bb.h * fy);
       if (pointInPolygon(p.x, p.y, g.ring)) out.push({ p, rank: offCentre(fx) ** 2 + offCentre(fy) ** 2 });
     }
   }
@@ -711,7 +704,7 @@ export function fitLabels(
     const nameNode = nodes[misfit.nameAt]!;
     const areaNode = nodes[misfit.areaAt]!;
     const bb = polygonBounds(g.ring);
-    const here = { x: name.at.x, y: name.at.y + sizes.roomFont * LABEL_NAME_RISE };
+    const here = pointAt(name.at.x, name.at.y + sizes.roomFont * LABEL_NAME_RISE);
     const places = placesFor(g);
     const { oneLine, wrapped } = labelForms(name);
 
@@ -958,7 +951,7 @@ export function fitLabels(
       if (box) drawnTexts.push({ box, owner: ownerOf[i]!, stale: false });
     }
     const textGrid = new GridIndex<DrawnText>(
-      meanExtent(drawnTexts.length > 0 ? drawnTexts.map((d) => d.box) : [{ x: 0, y: 0, w: 1, h: 1 }]),
+      meanExtent(drawnTexts.length > 0 ? drawnTexts.map((d) => d.box) : [rectangle(0, 0, 1, 1)]),
     );
     for (const d of drawnTexts) textGrid.insert(gridBox(d.box), d);
     /** `b` overlaps a drawn text of any group but `own`'s, or a leader drawn so far. */
@@ -1002,7 +995,7 @@ export function fitLabels(
       work += (2 * reach + 1) ** 2;
       const out: { p: Point; i: number; j: number }[] = [];
       for (let j = -reach; j <= reach; j++)
-        for (let i = -reach; i <= reach; i++) out.push({ p: { x: A.x + i * pitch, y: A.y + j * pitch }, i, j });
+        for (let i = -reach; i <= reach; i++) out.push({ p: pointAt(A.x + i * pitch, A.y + j * pitch), i, j });
       return out;
     };
     const key = (i: number, j: number) => [i * i + j * j, Math.max(Math.abs(i), Math.abs(j))] as const;
@@ -1049,14 +1042,14 @@ export function fitLabels(
       // Its floor, the boxes it meets and the symbols' shapes are read in the dot's own frame, against
       // {@link DOT_SLACK}.
       const r = pitch * LEADER_DOT;
-      const discHere: BBox = { x: -r, y: -r, w: 2 * r, h: 2 * r };
+      const discHere: BBox = rectangle(-r, -r, 2 * r, 2 * r);
       const discRing = rectRing(discHere);
       const slack = discHere.w * discHere.h * DOT_SLACK;
       let dot: Point = g.anchor;
       for (const { p, host } of places) {
         if (host.gi !== gi) continue;
-        const disc: BBox = { x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r };
-        const here = (ring: readonly Point[]): Point[] => ring.map((q) => ({ x: q.x - p.x, y: q.y - p.y }));
+        const disc: BBox = rectangle(p.x - r, p.y - r, 2 * r, 2 * r);
+        const here = (ring: readonly Point[]): Point[] => ring.map((q) => difference(q, p));
         const meets = (b: BBox): boolean => overlapArea(discHere, { ...b, x: b.x - p.x, y: b.y - p.y }) > slack;
         if (rectAreaOutside(discHere, here(g.ring)) > slack) continue;
         let clear = true;
@@ -1288,7 +1281,7 @@ function exitPoint(r: BBox, t: Point): Point | null {
   const kx = dx === 0 ? Infinity : r.w / 2 / Math.abs(dx);
   const ky = dy === 0 ? Infinity : r.h / 2 / Math.abs(dy);
   const k = Math.min(kx, ky);
-  return { x: cx + dx * k, y: cy + dy * k };
+  return pointAt(cx + dx * k, cy + dy * k);
 }
 
 /** The segment from `a` to `b` passes through the inside of `r` (Liang–Barsky). */
@@ -1347,7 +1340,7 @@ function segmentPieces(
       if (t > 0 && t < 1 && u >= 0 && u <= 1) ts.push(t);
     }
   ts.sort((p, q) => p - q);
-  const at = (t: number): Point => ({ x: a.x + dx * t, y: a.y + dy * t });
+  const at = (t: number): Point => pointAt(a.x + dx * t, a.y + dy * t);
   const out: { from: Point; to: Point; mid: Point }[] = [];
   for (let k = 1; k < ts.length; k++) {
     if (!(ts[k]! > ts[k - 1]!)) continue;
@@ -1418,7 +1411,7 @@ export function segmentRunsInto(
   for (let k = 1; k < ts.length; k++) {
     if (!(ts[k]! > ts[k - 1]!)) continue;
     const t = (ts[k - 1]! + ts[k]!) / 2;
-    if (strictlyInside({ x: a.x + dx * t, y: a.y + dy * t }, ring)) return true;
+    if (strictlyInside(pointAt(a.x + dx * t, a.y + dy * t), ring)) return true;
   }
   return false;
 }
@@ -1521,12 +1514,8 @@ export function edgeLines(
  */
 function strokeLines(spans: readonly DimStroke[][], work?: CompileWork): ChainLines | undefined {
   if (spans.length === 0) return undefined;
-  const extent = ({ a, b }: DimStroke): BBox => ({
-    x: Math.min(a.x, b.x),
-    y: Math.min(a.y, b.y),
-    w: Math.abs(b.x - a.x),
-    h: Math.abs(b.y - a.y),
-  });
+  const extent = ({ a, b }: DimStroke): BBox =>
+    rectangle(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
   const read = spans.map((strokes) => {
     const box = emptyBox();
     for (const st of strokes) {
@@ -1537,7 +1526,7 @@ function strokeLines(spans: readonly DimStroke[][], work?: CompileWork): ChainLi
     return { strokes, box, near: { line: extents[0]!, strokes: extents } };
   });
   const index = new GridIndex<number>(
-    meanExtent(read.map(({ box: b }) => ({ x: b.minX, y: b.minY, w: b.maxX - b.minX, h: b.maxY - b.minY }))),
+    meanExtent(read.map(({ box: b }) => rectangle(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY))),
   );
   for (let i = 0; i < read.length; i++) index.insert(read[i]!.box, i);
   const apart = (a: Box, b: Box): boolean => a.maxX < b.minX || b.maxX < a.minX || a.maxY < b.minY || b.maxY < a.minY;
