@@ -39,7 +39,7 @@ import { checkedWalls, frozenPluginElements, isPluginElement, stampDerived, thaw
 import type { ResolvedElement } from "./ir/types.js";
 import { readsFrom } from "./analyze/statement-names.js";
 import { statementReads } from "./cursor-reads.js";
-import type { Diagnostic } from "./diagnostics.js";
+import type { Diagnostic, Span } from "./diagnostics.js";
 import { chargeSteps, currentStepSite, stepSite } from "./expr.js";
 import { type Frame, type TransformRefusal, tryTransformElement } from "./frame.js";
 import { BUILTIN_REGISTRY, pluginDefOf, type ElementDef, type Registry } from "./registry.js";
@@ -461,6 +461,20 @@ function forPlan({ registry, dropped, refusedIds, quietIds, planId, report, acti
     return out;
   };
 
+  /** Registry copies and render wrappers still use the built-in axis conversion. */
+  function refuseFace(e: Entry, span: Span): boolean {
+    if (pluginDefOf(registry, "wall") === undefined) return false;
+    dropped.add(e);
+    refusedIds.set(planId(e), "wall");
+    report({
+      severity: "error",
+      code: "E_WALL_FACE",
+      message: "A measured face requires the built-in wall resolver. Write the centreline instead.",
+      span,
+    });
+    return true;
+  }
+
   /** One lazy wall list per kind and group, shared by aliases that settle before hosting. */
   const forKind = (def: ElementDef, early: () => boolean, group: () => readonly ResolvedElement[]) => {
     let wallInputs: readonly ResolvedElement[] | undefined;
@@ -593,7 +607,18 @@ function forPlan({ registry, dropped, refusedIds, quietIds, planId, report, acti
       if (more > 0)
         d.message += `. The same goes for ${more} more ${more === 1 ? "element" : "elements"} of this statement`;
   }
-  return { forKind, carry, carried, children, settled, finish, transformRefusal, declaredReads, filterReads };
+  return {
+    forKind,
+    refuseFace,
+    carry,
+    carried,
+    children,
+    settled,
+    finish,
+    transformRefusal,
+    declaredReads,
+    filterReads,
+  };
 }
 
 /** Handed in at all entry points that accept plugins (`ResolveExtras.pluginChecks`, `src/ir.ts`). */

@@ -8,6 +8,7 @@ import {
   asNum,
   asStr,
   evalExpr,
+  numberSpelling,
   POISON,
   parseExpr,
   typeName,
@@ -79,6 +80,24 @@ describe("expressions", () => {
     const { svg, diagnostics } = compile(`plan "E" { room id=r at (0,0) size (10/0) x 1000 }`, { noCache: true });
     expect(svg).toBe("");
     expect(diagnostics.some((d) => d.code === "E_DIV_ZERO")).toBe(true);
+  });
+
+  it("preserves numberSpelling without changing the public number node", () => {
+    const e = parseExpr(tokens("4.00m"));
+    expect(numberSpelling(e)).toBe("4.00m");
+    expect(e).toStrictEqual({ t: "num", value: 4000, unit: true });
+    expect(numberSpelling(parseExpr(tokens("4000")))).toBeUndefined();
+  });
+
+  it.each(["4.00mx3000.0", "4.00m x 3000.0"])("keeps the spelling and unit of each side of %s", (size) => {
+    const { plan, diagnostics } = parse(`plan "E" { room at (0,0) size ${size} }`);
+    expect(diagnostics).toEqual([]);
+    const stmt = plan!.body[0]!;
+    if (stmt.kind !== "room" || !stmt.size) throw new Error("Expected a sized room");
+    const { w, h } = stmt.size;
+    expect([numberSpelling(w), numberSpelling(h)]).toEqual(["4.00m", "3000.0"]);
+    expect(w).toStrictEqual({ t: "num", value: 4000, unit: true });
+    expect(h).toStrictEqual({ t: "num", value: 3000 });
   });
 
   it("still accepts the literal WxH dimension form (back-compat)", () => {

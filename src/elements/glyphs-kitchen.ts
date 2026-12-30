@@ -48,8 +48,9 @@
  * 1×1 rect, and the fuzz asks with 10000×10) without throwing or producing a NaN.
  */
 
+import { pointAt, rectangle } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
-import { HOB_LANDING_MM } from "../fixtures-catalog.js";
+import { HOB_LANDING_MM } from "../fixture-dimensions.js";
 import { weightWidth } from "../scene.js";
 import type { SceneNode } from "../scene.js";
 import type { GlyphCtx, GlyphWeight, Rect } from "./glyph-lib.js";
@@ -63,7 +64,6 @@ import {
   insetRect,
   insetRectSides,
   rectPoly,
-  roundedRectPath,
   shortSide,
 } from "./glyph-lib.js";
 
@@ -88,7 +88,7 @@ const MAX_DIVISIONS = 64;
 
 /** A straight run across the full width of `r` at height `y`. */
 function across(g: GlyphCtx, r: Rect, y: number, weight: GlyphWeight = "extraThin", dashed = false): void {
-  g.seg({ x: r.x, y }, { x: r.x + r.w, y }, weight, dashed);
+  g.seg(pointAt(r.x, y), pointAt(r.x + r.w, y), weight, dashed);
 }
 
 /**
@@ -130,7 +130,7 @@ function drawBurners(g: GlyphCtx, area: Rect, double: boolean): void {
     [1.5, 1.5, 0.29],
   ];
   for (const [i, j, k] of burners) {
-    const c: Point = { x: area.x + cw * i, y: area.y + ch * j };
+    const c: Point = pointAt(area.x + cw * i, area.y + ch * j);
     g.ring(c, m * k, "extraThin");
     if (double) g.ring(c, m * k * 0.55, "extraThin");
   }
@@ -145,7 +145,7 @@ function drawBurners(g: GlyphCtx, area: Rect, double: boolean): void {
  */
 function sinkBowl(g: GlyphCtx, bowl: Rect): void {
   const m = shortSide(bowl);
-  g.path(roundedRectPath(bowl, m * 0.1), g.basin);
+  g.rounded(bowl, m * 0.1, g.basin);
   g.dot(centerOf(bowl), m * 0.065, g.basin, "extraThin");
 }
 
@@ -211,12 +211,12 @@ export function drawKitchenSink(r: Rect, g: GlyphCtx): SceneNode[] {
   const x0 = r.x + (r.w - total) / 2;
   const bx0 = x0 + (drainer ? dw + gap : 0);
 
-  for (let k = 0; k < bowls; k++) sinkBowl(g, { x: bx0 + k * (bw + gap), y: top, w: bw, h: bh });
+  for (let k = 0; k < bowls; k++) sinkBowl(g, rectangle(bx0 + k * (bw + gap), top, bw, bh));
 
   if (drainer) {
     for (const x of [x0, x0 + total - dw]) {
-      const board: Rect = { x, y: top, w: dw, h: bh };
-      g.path(roundedRectPath(board, shortSide(board) * 0.08), "none", "extraThin");
+      const board: Rect = rectangle(x, top, dw, bh);
+      g.roundedDetail(board, shortSide(board) * 0.08);
       for (let k = 1; k <= 4; k++) {
         const y = board.y + (bh * k) / 5;
         g.horizontal(y, board.x + dw * 0.12, board.x + dw * 0.88);
@@ -224,7 +224,7 @@ export function drawKitchenSink(r: Rect, g: GlyphCtx): SceneNode[] {
     }
   }
 
-  const base = { x: r.x + r.w / 2, y: r.y + r.h * 0.105 };
+  const base = pointAt(r.x + r.w / 2, r.y + r.h * 0.105);
   tap(g, base, s * 0.035, bowls === 1 ? top + bh * 0.2 : r.y + r.h * 0.19);
   return g.nodes;
 }
@@ -275,10 +275,10 @@ export function drawCounter(r: Rect, g: GlyphCtx): SceneNode[] {
 export function drawStove(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
   g.poly(rectPoly(r), g.body);
-  const plate: Rect = { x: r.x + s * 0.06, y: r.y + s * 0.06, w: r.w - s * 0.12, h: r.h * 0.74 - s * 0.06 };
-  g.path(roundedRectPath(plate, s * 0.025), "none", "extraThin");
+  const plate: Rect = rectangle(r.x + s * 0.06, r.y + s * 0.06, r.w - s * 0.12, r.h * 0.74 - s * 0.06);
+  g.roundedDetail(plate, s * 0.025);
   drawBurners(g, insetRect(plate, 0.03), true);
-  for (const f of [0.2, 0.4, 0.6, 0.8]) g.dot({ x: r.x + r.w * f, y: r.y + r.h * 0.895 }, s * 0.03);
+  for (const f of [0.2, 0.4, 0.6, 0.8]) g.dot(pointAt(r.x + r.w * f, r.y + r.h * 0.895), s * 0.03);
   return g.nodes;
 }
 
@@ -301,22 +301,17 @@ export function drawStove(r: Rect, g: GlyphCtx): SceneNode[] {
  */
 export function drawFridge(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
-  g.path(roundedRectPath(r, s * 0.02), g.body);
+  g.rounded(r, s * 0.02);
   const faceY = r.y + r.h * 0.86;
   across(g, r, faceY);
   const wide = r.w * 10 >= r.h * 14;
   if (wide) {
     const x = r.x + r.w * 0.3;
-    g.seg({ x, y: faceY }, { x, y: r.y + r.h });
+    g.seg(pointAt(x, faceY), pointAt(x, r.y + r.h));
   }
   // Leave room for the two strokes of the recess and for white on both sides.
-  const pull = {
-    x: r.x + r.w * (wide ? 0.66 : 0.5) - 0.24 * s,
-    y: r.y + r.h * 0.93 - 0.022 * s,
-    w: 0.48 * s,
-    h: 0.044 * s,
-  };
-  g.path(roundedRectPath(pull, pull.h / 2), g.blank, "extraThin");
+  const pull = rectangle(r.x + r.w * (wide ? 0.66 : 0.5) - 0.24 * s, r.y + r.h * 0.93 - 0.022 * s, 0.48 * s, 0.044 * s);
+  g.roundedDetail(pull, pull.h / 2, g.blank);
   for (const i of [-2, -1, 0, 1, 2]) {
     const x = r.x + r.w / 2 + i * s * 0.1;
     g.vertical(x, r.y + s * 0.085, r.y + s * 0.215);
@@ -352,20 +347,20 @@ export function drawFridge(r: Rect, g: GlyphCtx): SceneNode[] {
 export function drawOven(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
   const range = r.w * 10 >= r.h * 16;
-  g.path(roundedRectPath(r, s * 0.02), g.body);
+  g.rounded(r, s * 0.02);
 
   if (range) {
-    drawBurners(g, { x: r.x + r.w * 0.1, y: r.y + s * 0.08, w: r.w * 0.8, h: r.h * 0.4 }, false);
+    drawBurners(g, rectangle(r.x + r.w * 0.1, r.y + s * 0.08, r.w * 0.8, r.h * 0.4), false);
   }
 
   const knobR = Math.min(s * 0.028, r.w * 0.04, r.h * 0.04);
   const knobY = range ? r.y + r.h * 0.57 : r.y + s * 0.1;
-  for (const f of [0.34, 0.5, 0.66]) g.dot({ x: r.x + r.w * f, y: knobY }, knobR);
+  for (const f of [0.34, 0.5, 0.66]) g.dot(pointAt(r.x + r.w * f, knobY), knobR);
 
   const win = range ? insetRectSides(r, 0.14, 0.14, 0.64, 0.16) : insetRectSides(r, 0.14, 0.14, 0.3, 0.2);
-  g.path(roundedRectPath(win, shortSide(win) * 0.1), g.basin, "extraThin");
+  g.roundedDetail(win, shortSide(win) * 0.1, g.basin);
   const barY = r.y + r.h * 0.93;
-  g.seg({ x: r.x + r.w * 0.2, y: barY }, { x: r.x + r.w * 0.8, y: barY });
+  g.seg(pointAt(r.x + r.w * 0.2, barY), pointAt(r.x + r.w * 0.8, barY));
   return g.nodes;
 }
 
@@ -387,9 +382,9 @@ export function drawOven(r: Rect, g: GlyphCtx): SceneNode[] {
  */
 export function drawDishwasher(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
-  g.path(roundedRectPath(r, s * 0.02), g.body);
-  const panel: Rect = { x: r.x + s * 0.08, y: r.y + s * 0.08, w: r.w - s * 0.16, h: r.h * 0.78 - s * 0.08 };
-  g.path(roundedRectPath(panel, s * 0.02), g.basin, "extraThin");
+  g.rounded(r, s * 0.02);
+  const panel: Rect = rectangle(r.x + s * 0.08, r.y + s * 0.08, r.w - s * 0.16, r.h * 0.78 - s * 0.08);
+  g.roundedDetail(panel, s * 0.02, g.basin);
   const cx = r.x + r.w / 2;
   for (const offset of [-0.27, -0.09, 0.09, 0.27]) {
     const x = cx + offset * s;
@@ -400,8 +395,8 @@ export function drawDishwasher(r: Rect, g: GlyphCtx): SceneNode[] {
     g.horizontal(y, cx - s * 0.35, cx + s * 0.35);
   }
   across(g, r, r.y + r.h * 0.83);
-  const pull = { x: r.x + r.w * 0.28, y: r.y + r.h * 0.88, w: r.w * 0.44, h: r.h * 0.07 };
-  g.path(roundedRectPath(pull, s * 0.035), g.blank, "extraThin");
+  const pull = rectangle(r.x + r.w * 0.28, r.y + r.h * 0.88, r.w * 0.44, r.h * 0.07);
+  g.roundedDetail(pull, s * 0.035, g.blank);
   return g.nodes;
 }
 
@@ -442,16 +437,16 @@ export function drawDishwasher(r: Rect, g: GlyphCtx): SceneNode[] {
  */
 export function drawIsland(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
-  g.path(roundedRectPath(r, s * 0.015), g.body);
+  g.rounded(r, s * 0.015);
   across(g, r, r.y + r.h * 0.76);
   const plate = islandHobPlate(r);
   if (plate !== null) {
-    g.path(roundedRectPath(plate, s * 0.02), "none", "extraThin");
+    g.roundedDetail(plate, s * 0.02);
     drawBurners(g, insetRect(plate, 0.06), true);
   } else {
-    const bowl: Rect = { x: r.x + r.w * 0.1, y: r.y + r.h * 0.22, w: r.w * 0.38, h: r.h * 0.46 };
+    const bowl: Rect = rectangle(r.x + r.w * 0.1, r.y + r.h * 0.22, r.w * 0.38, r.h * 0.46);
     sinkBowl(g, bowl);
-    tap(g, { x: bowl.x + bowl.w / 2, y: r.y + r.h * 0.1 }, s * 0.03, bowl.y + bowl.h * 0.15);
+    tap(g, pointAt(bowl.x + bowl.w / 2, r.y + r.h * 0.1), s * 0.03, bowl.y + bowl.h * 0.15);
   }
   return g.nodes;
 }
@@ -468,7 +463,7 @@ export function islandHobPlate(r: Rect): Rect | null {
   if (islandFitting(r) !== "stove") return null;
   const ah = r.h * 0.6;
   const pw = Math.min(r.w * 0.34, ah * 1.15);
-  return { x: r.x + hobEndGap(r.w, pw), y: r.y + r.h * 0.08, w: pw, h: ah };
+  return rectangle(r.x + hobEndGap(r.w, pw), r.y + r.h * 0.08, pw, ah);
 }
 
 /**
@@ -537,8 +532,8 @@ export function drawUpperCabinet(r: Rect, g: GlyphCtx): SceneNode[] {
  */
 function controlStrip(g: GlyphCtx, r: Rect): Rect {
   const s = shortSide(r);
-  const strip: Rect = { x: r.x + s * 0.07, y: r.y + s * 0.07, w: r.w - s * 0.14, h: r.h * 0.14 };
-  g.path(roundedRectPath(strip, s * 0.02), g.blank, "extraThin");
+  const strip: Rect = rectangle(r.x + s * 0.07, r.y + s * 0.07, r.w - s * 0.14, r.h * 0.14);
+  g.roundedDetail(strip, s * 0.02, g.blank);
   return strip;
 }
 
@@ -561,16 +556,16 @@ function controlStrip(g: GlyphCtx, r: Rect): Rect {
  */
 export function drawWasher(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
-  g.path(roundedRectPath(r, s * 0.02), g.body);
+  g.rounded(r, s * 0.02);
 
   const strip = controlStrip(g, r);
   const sy = strip.y + strip.h / 2;
   const dialR = Math.min(strip.h * 0.3, s * 0.04);
-  g.ring({ x: r.x + r.w * 0.78, y: sy }, dialR, "extraThin");
-  g.dot({ x: r.x + r.w * 0.28, y: sy }, dialR * 0.45);
+  g.ring(pointAt(r.x + r.w * 0.78, sy), dialR, "extraThin");
+  g.dot(pointAt(r.x + r.w * 0.28, sy), dialR * 0.45);
 
   const drum = Math.min(s * 0.31, r.h * 0.34, r.w * 0.45);
-  const c: Point = { x: r.x + r.w / 2, y: r.y + r.h * 0.6 };
+  const c: Point = pointAt(r.x + r.w / 2, r.y + r.h * 0.6);
   g.ring(c, drum);
   g.dot(c, drum * 0.62, g.basin, "extraThin");
   return g.nodes;
@@ -589,13 +584,13 @@ export function drawWasher(r: Rect, g: GlyphCtx): SceneNode[] {
  */
 export function drawDryer(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
-  g.path(roundedRectPath(r, s * 0.02), g.body);
+  g.rounded(r, s * 0.02);
 
   const strip = controlStrip(g, r);
-  g.ring({ x: r.x + r.w / 2, y: strip.y + strip.h / 2 }, s * 0.04, "extraThin");
+  g.ring(pointAt(r.x + r.w / 2, strip.y + strip.h / 2), s * 0.04, "extraThin");
 
   const drum = s * 0.29;
-  const c: Point = { x: r.x + r.w / 2, y: r.y + r.h * 0.55 };
+  const c: Point = pointAt(r.x + r.w / 2, r.y + r.h * 0.55);
   g.ring(c, drum);
   // Three horizontal slots shorten towards the lower edge of the drum.
   for (const [drop, half] of [
@@ -608,11 +603,7 @@ export function drawDryer(r: Rect, g: GlyphCtx): SceneNode[] {
   }
   const slotW = r.w * 0.3;
   const slotH = s * 0.04;
-  g.path(
-    roundedRectPath({ x: r.x + (r.w - slotW) / 2, y: r.y + r.h * 0.93 - slotH / 2, w: slotW, h: slotH }, slotH / 2),
-    "none",
-    "extraThin",
-  );
+  g.roundedDetail(rectangle(r.x + (r.w - slotW) / 2, r.y + r.h * 0.93 - slotH / 2, slotW, slotH), slotH / 2);
   return g.nodes;
 }
 
@@ -641,7 +632,7 @@ export function drawLaundrySink(r: Rect, g: GlyphCtx): SceneNode[] {
     const y = bowl.y + f * bowl.h;
     g.horizontal(y, bowl.x + bowl.w * 0.14, bowl.x + bowl.w * 0.86);
   }
-  tap(g, { x: cx, y: r.y + r.h * 0.11 }, s * 0.035, bowl.y + shortSide(bowl) * 0.12);
+  tap(g, pointAt(cx, r.y + r.h * 0.11), s * 0.035, bowl.y + shortSide(bowl) * 0.12);
   return g.nodes;
 }
 
@@ -672,7 +663,7 @@ export function drawLaundrySink(r: Rect, g: GlyphCtx): SceneNode[] {
 export function drawWaterHeater(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
   const rad = s * 0.4;
-  const c: Point = { x: r.x + r.w / 2, y: r.y + r.h - s * 0.5 };
+  const c: Point = pointAt(r.x + r.w / 2, r.y + r.h - s * 0.5);
   g.dot(c, rad, g.body, "thin");
   g.ring(c, rad * 0.8, "extraThin");
   for (const f of [-0.3, 0.3]) {
@@ -713,8 +704,8 @@ export function drawRangeHood(r: Rect, g: GlyphCtx): SceneNode[] {
     const a = (i * Math.PI) / 2 + Math.PI / 4;
     const [ca, sa] = [Math.cos(a), Math.sin(a)];
     g.seg(
-      { x: c.x + rad * 0.22 * ca, y: c.y + rad * 0.22 * sa },
-      { x: c.x + rad * ca, y: c.y + rad * sa },
+      pointAt(c.x + rad * 0.22 * ca, c.y + rad * 0.22 * sa),
+      pointAt(c.x + rad * ca, c.y + rad * sa),
       "extraThin",
       true,
     );
@@ -745,15 +736,15 @@ export function drawRangeHood(r: Rect, g: GlyphCtx): SceneNode[] {
  */
 export function drawMicrowave(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
-  g.path(roundedRectPath(r, s * 0.03), g.body);
+  g.rounded(r, s * 0.03);
   const frame = insetRectSides(r, 0.07, 0.28, 0.1, 0.1);
-  g.path(roundedRectPath(frame, shortSide(frame) * 0.05), "none", "extraThin");
+  g.roundedDetail(frame, shortSide(frame) * 0.05);
   const win = insetRect(frame, 0.1);
-  g.path(roundedRectPath(win, shortSide(win) * 0.08), g.basin, "extraThin");
+  g.roundedDetail(win, shortSide(win) * 0.08, g.basin);
   const keypad = insetRectSides(r, 0.77, 0.07, 0.1, 0.1);
-  g.path(roundedRectPath(keypad, shortSide(keypad) * 0.1), "none", "extraThin");
+  g.roundedDetail(keypad, shortSide(keypad) * 0.1);
   const btnR = Math.min(s * 0.035, keypad.w * 0.25, r.h * 0.06);
-  for (const k of [-1, 0, 1]) g.dot({ x: keypad.x + keypad.w / 2, y: r.y + r.h / 2 + k * s * 0.17 }, btnR);
+  for (const k of [-1, 0, 1]) g.dot(pointAt(keypad.x + keypad.w / 2, r.y + r.h / 2 + k * s * 0.17), btnR);
   return g.nodes;
 }
 
@@ -786,7 +777,7 @@ export function drawMicrowave(r: Rect, g: GlyphCtx): SceneNode[] {
  * Mirror-symmetric about the centre line. Prim count: `2 + stools`, at most 10.
  */
 export function drawBarCounter(r: Rect, g: GlyphCtx): SceneNode[] {
-  const top: Rect = { x: r.x, y: r.y, w: r.w, h: r.h * 0.62 };
+  const top: Rect = rectangle(r.x, r.y, r.w, r.h * 0.62);
   g.poly(rectPoly(top), g.body);
   across(g, r, r.y + r.h * 0.42);
   for (const st of barStools(r)) g.dot(st.c, st.r, g.basin, "thin");
@@ -805,7 +796,7 @@ export function barStools(r: Rect): { c: Point; r: number }[] {
   const seat = Math.min(s * 0.14, (r.w * 0.4) / stools);
   const cy = r.y + r.h - s * 0.2;
   const out: { c: Point; r: number }[] = [];
-  for (let k = 0; k < stools; k++) out.push({ c: { x: r.x + (r.w * (k + 0.5)) / stools, y: cy }, r: seat });
+  for (let k = 0; k < stools; k++) out.push({ c: pointAt(r.x + (r.w * (k + 0.5)) / stools, cy), r: seat });
   return out;
 }
 
@@ -831,8 +822,8 @@ export function drawPantry(r: Rect, g: GlyphCtx): SceneNode[] {
   g.poly(rectPoly(r), g.body);
   const frontY = r.y + r.h * 0.88;
   g.horizontal(frontY, r.x, r.x + r.w);
-  g.seg({ x: r.x, y: r.y }, { x: r.x + r.w, y: frontY }, "extraThin");
-  g.seg({ x: r.x + r.w, y: r.y }, { x: r.x, y: frontY }, "extraThin");
+  g.seg(pointAt(r.x, r.y), pointAt(r.x + r.w, frontY), "extraThin");
+  g.seg(pointAt(r.x + r.w, r.y), pointAt(r.x, frontY), "extraThin");
   const doors = clampCount(r.w / (r.h * 0.9), 1, 4);
   for (let i = 1; i < doors; i++) {
     const x = r.x + (r.w * i) / doors;
@@ -880,10 +871,10 @@ export function drawWallAc(r: Rect, g: GlyphCtx): SceneNode[] {
  */
 export function drawCondenser(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
-  g.path(roundedRectPath(r, s * 0.04), g.body);
+  g.rounded(r, s * 0.04);
   across(g, r, r.y + r.h * 0.12);
   const c = centerOf(r);
-  const fan = { x: c.x, y: r.y + r.h * 0.56 };
+  const fan = pointAt(c.x, r.y + r.h * 0.56);
   const rad = Math.min(r.w * 0.4, r.h * 0.38);
   g.ring(fan, rad, "extraThin");
   const gap = r.w / 2 - rad;
@@ -893,7 +884,7 @@ export function drawCondenser(r: Rect, g: GlyphCtx): SceneNode[] {
   const vents = clampCount(Math.floor(gap / 30) - 1, 0, 3);
   for (const sx of [-1, 1]) {
     for (const sy of [-1, 1]) {
-      const at = (d: number) => ({ x: fan.x + sx * d * rad, y: fan.y + sy * d * rad });
+      const at = (d: number) => pointAt(fan.x + sx * d * rad, fan.y + sy * d * rad);
       const a = at(0.1);
       const b = at(0.59);
       const bow = rad * 0.15;
@@ -916,14 +907,14 @@ export function drawCondenser(r: Rect, g: GlyphCtx): SceneNode[] {
  */
 export function drawChestFreezer(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
-  g.path(roundedRectPath(r, s * 0.05), g.body);
-  g.path(roundedRectPath(insetRect(r, 0.05), s * 0.03), g.body, "extraThin");
+  g.rounded(r, s * 0.05);
+  g.roundedDetail(insetRect(r, 0.05), s * 0.03, g.body);
   across(g, r, r.y + r.h * 0.12);
   const hw = Math.min(r.w * 0.16, s * 0.3);
   const hh = Math.min(r.h * 0.025, s * 0.025);
   const c = centerOf(r);
   const hy = r.y + r.h * 0.9;
-  g.path(roundedRectPath({ x: c.x - hw, y: hy - hh, w: 2 * hw, h: 2 * hh }, hh), g.blank, "extraThin");
+  g.roundedDetail(rectangle(c.x - hw, hy - hh, 2 * hw, 2 * hh), hh, g.blank);
   return g.nodes;
 }
 
@@ -934,11 +925,11 @@ export function drawChestFreezer(r: Rect, g: GlyphCtx): SceneNode[] {
  * Prim count: 6.
  */
 export function drawWineFridge(r: Rect, g: GlyphCtx): SceneNode[] {
-  g.path(roundedRectPath(r, shortSide(r) * 0.02), g.body);
-  g.poly(rectPoly({ x: r.x, y: r.y + r.h * 0.86, w: r.w, h: r.h * 0.12 }), g.basin, "extraThin");
+  g.rounded(r, shortSide(r) * 0.02);
+  g.poly(rectPoly(rectangle(r.x, r.y + r.h * 0.86, r.w, r.h * 0.12)), g.basin, "extraThin");
   const c = centerOf(r);
   const hw = r.w * 0.3;
-  g.seg({ x: c.x - hw, y: r.y + r.h * 0.92 }, { x: c.x + hw, y: r.y + r.h * 0.92 }, "thin");
+  g.seg(pointAt(c.x - hw, r.y + r.h * 0.92), pointAt(c.x + hw, r.y + r.h * 0.92), "thin");
   for (const f of [0.28, 0.48, 0.68]) across(g, r, r.y + r.h * f, "extraThin", true);
   return g.nodes;
 }

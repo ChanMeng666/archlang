@@ -1082,7 +1082,7 @@ describe("rewriting", () => {
     const fixed = repair(input);
     expect(fixed.changed).toBe(true);
     expect(misses(fixed.source)).toHaveLength(1);
-    expect(fixed.source).toContain('reason "sofa"\n  furniture sofa');
+    expect(fixed.source).toBe(input.replace("(3200,1000)", "(2950,1000)"));
   });
   it("keeps a fixed alias prefix and declines a deletion that would retarget", () => {
     const src = plan('expect W_ALIAS_MATCH reason "nick" room at (0,0) size 4000x3000 label "Powder"');

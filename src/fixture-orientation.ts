@@ -24,6 +24,7 @@
 import type { FurnitureAnchor, Point } from "./ast.js";
 import type { WallLike, WallSegment } from "./geometry.js";
 import { segmentsOfWall } from "./geometry.js";
+import { VERTEX_EPS } from "./geometry/polygon.js";
 import { type BBox, mergedLength, overlap1d } from "./geometry/rect.js";
 import { BACK_EDGE_DEG, backEdgeOfDeg, degOfBackEdge } from "./algebra/d4.js";
 import { type EdgeLine, extremeRuns, runsText } from "./room-tiling.js";
@@ -42,8 +43,8 @@ export type EdgeBacking = Readonly<Record<RectEdge, WallSegment | null>>;
  * How close (mm) a wall-requiring fixture's edge must be to a wall centerline to
  * count as backed by it. Single source of truth: the lint ruleset's
  * `fixtureWallTolMm` default *is* this constant, so what resolve derives and what
- * lint flags can never drift apart. Comfortably more than a wall's half-thickness
- * (a fixture backs onto the *face*) plus a small installation setback.
+ * lint flags can never drift apart. On a thicker wall the backing extends to its
+ * face even when the centerline is farther away.
  */
 export const FIXTURE_WALL_TOL_MM = 300;
 
@@ -186,7 +187,7 @@ function edgeRun(rect: BBox, edge: RectEdge): { axis: "h" | "v"; fixed: number; 
 
 /**
  * One scan of the wall segments that back one edge of `rect`: every straight segment
- * collinear with that edge (within `tol` of its centerline) that overlaps its run, plus
+ * parallel to that edge and within `tol` or half its thickness, overlapping its run, plus
  * the one covering the most of it. `null` when the edge's merged wall coverage is under
  * half its length, or the edge is degenerate.
  *
@@ -216,16 +217,17 @@ function backingScan(
     // reads as unwalled — which is what makes `W_FIXTURE_BACK_TO_ROOM` decline to derive
     // a rotation from a curve instead of asserting a wrong one.
     if (s.arc) continue;
-    const isH = Math.abs(s.a.y - s.b.y) < 1e-6;
-    const isV = Math.abs(s.a.x - s.b.x) < 1e-6;
+    const isH = Math.abs(s.a.y - s.b.y) < VERTEX_EPS;
+    const isV = Math.abs(s.a.x - s.b.x) < VERTEX_EPS;
+    const reach = s.thickness / 2 > tol ? s.thickness / 2 + VERTEX_EPS : tol;
     let slo: number;
     let shi: number;
     if (e.axis === "h") {
-      if (!isH || Math.abs((s.a.y + s.b.y) / 2 - e.fixed) > tol) continue;
+      if (!isH || Math.abs((s.a.y + s.b.y) / 2 - e.fixed) > reach) continue;
       slo = Math.min(s.a.x, s.b.x);
       shi = Math.max(s.a.x, s.b.x);
     } else {
-      if (!isV || Math.abs((s.a.x + s.b.x) / 2 - e.fixed) > tol) continue;
+      if (!isV || Math.abs((s.a.x + s.b.x) / 2 - e.fixed) > reach) continue;
       slo = Math.min(s.a.y, s.b.y);
       shi = Math.max(s.a.y, s.b.y);
     }
@@ -241,13 +243,12 @@ function backingScan(
 
 /**
  * The wall segment backing one edge of `rect` — the segment collinear with that
- * edge (within `tol` of its centerline) that covers the most of it — or `null`
+ * edge (within `tol` or touching its body) that covers the most of it — or `null`
  * when the edge's merged wall coverage is under half its length (or the edge is
  * degenerate). `rect` is any room or fixture rectangle.
  *
- * The half-length threshold and the tolerance idiom are exactly the ones
- * {@link import("./analyze.js").isAgainstWall} has always used (it is now this
- * function over the four edges), so no lint verdict changes. On an exact coverage
+ * {@link import("./analyze.js").isAgainstWall} checks all four edges with the
+ * same half-length threshold and wall reach. On an exact coverage
  * tie the first segment in `segs` order wins, keeping the result deterministic —
  * callers use the segment to answer "which wall?", never to measure. To MEASURE the
  * face, use {@link innerFaceOfRoomEdge}, which reads every backing segment rather
@@ -270,8 +271,8 @@ export function backingWallForRoomEdge(
  * that edge's fixed axis (`y` for `top`/`bottom`, `x` for `left`/`right`), or `null`
  * when the edge has no wall behind it.
  *
- * A room rectangle's edges are wall CENTERLINES, so the solid reaches half a
- * thickness into the room. The face is that centerline pushed `thickness / 2` in the
+ * A room edge can lie anywhere from the wall centerline to its face. The face
+ * is that centerline pushed `thickness / 2` in the
  * direction the room lies — `+` for `top`/`left`, `−` for `bottom`/`right`, read off
  * the edge alone (the room is always on the inward side of its own edge). Taken from
  * each backing segment's own centerline rather than the rect edge, so the answer is the

@@ -502,12 +502,22 @@ function eatType(ts: ExprTokens, type: TokenType): Token {
   return ts.next();
 }
 
+// Preserve spelling for source edits without adding fields to the public AST.
+// A generated literal has no entry. The common integer spelling needs none.
+const spellings = new WeakMap<Expr, string>();
+export const numberSpelling = (e: Expr): string | undefined => spellings.get(e);
+
+export function numberAtom(value: number, text: string): Expr & { t: "num" } {
+  const e: Expr = /[a-z]/.test(text) ? { t: "num", value, unit: true } : { t: "num", value };
+  if (text !== String(value)) spellings.set(e, text);
+  return e;
+}
+
 function parseAtom(ts: ExprTokens): Expr {
   const t = ts.peek();
   if (t.type === "number") {
     ts.next();
-    // A number token holding a letter was written with a unit (`4m`, `12ft`, `5ft6in`).
-    return literal(/[a-z]/.test(t.value) ? { t: "num", value: t.num!, unit: true } : { t: "num", value: t.num! }, t);
+    return literal(numberAtom(t.num!, t.value), t);
   }
   if (t.type === "string") {
     ts.next();

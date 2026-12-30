@@ -25,6 +25,23 @@ const shell = (door: string): string => `plan "P" {
 }`;
 
 describe("off-wall opening fix (W_*_OFF_WALL → attachment form)", () => {
+  it.each(["door", "window", "opening"])("attaches a %s without reprinting the other clauses (RM9.770)", (kind) => {
+    const wall = "wall id=w exterior thickness 200 { (0,0) (4000,0) }";
+    for (const [width, mm] of [
+      ["1/0.00125", 800],
+      ["(1 / 0.00100)", 1000],
+    ] as const) {
+      const src = `plan "P" { ${wall} ${kind} at (1500,500) head 2100.00004 wall w  width ${width} }`;
+      const d = compile(src).diagnostics.find((d) => d.code?.endsWith("_OFF_WALL"))!;
+      const { output, applied } = applyFixes(src, d.fixes!);
+      expect(applied).toHaveLength(1);
+      expect(output).toBe(src.replace("at (1500,500)", "on w at 37.5%").replace(" wall w ", " "));
+      expect(compile(output).diagnostics).toEqual([]);
+      expect(resolvePlan(output).ir!.elements.find((e) => e.kind === kind)).toMatchObject({ width: mm });
+      if (kind === "door") expect(describePlan(output).doors[0]!.width).toBe(mm);
+    }
+  });
+
   it("rewrites a floating door onto its nearest wall (machine-applicable) and the applied plan hosts it", () => {
     const src = shell("door id=d at (2500,9000) width 900 wall exterior hinge left swing in");
     const diag = compile(src).diagnostics.find((d) => d.code === "W_DOOR_OFF_WALL");
@@ -491,7 +508,7 @@ describe("off-wall placements (RM9.637)", () => {
       const src = plan(arc, `${kind} at (1000,-1500) # keep me${eol} width 800`);
       // The default pass must retain every byte. The explicit opt-in
       // still has to give a valid attachment and clear the warning.
-      paste(src, `${kind} on w at 25% width 800`, true);
+      paste(src, `${kind} on w at 25% # keep me${eol} width 800`, true);
     }
     const out = paste(plan(arc, `${kind} at (1000,-1500) width 800 # keep me`), `${kind} on w at 25% width 800`);
     expect(out).toContain("width 800 # keep me");
