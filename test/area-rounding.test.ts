@@ -479,7 +479,7 @@ it("prints the same half after deducting a 100 mm wall in all eight orientations
       }
       place wing() as left at (${at},${at})${frame}`);
   for (const frame of FRAMES) {
-    for (const at of [0, 2048.1]) {
+    for (const at of [0, 2048.1, -33_000_000.1, 33_000_000.1]) {
       const d = describe(triangle(frame, 100, at), { facts: ["quantities"] });
       expect(d.ok).toBe(true);
       expect(d.rooms[0]?.net_area_m2, frame).toBe(6.62);
@@ -488,6 +488,8 @@ it("prints the same half after deducting a 100 mm wall in all eight orientations
       expect(d.quantities?.floor_area_net_m2).toBe(6.62);
     }
   }
+  // A real 0.0001 mm² shortfall remains visible at the half.
+  expect(describe(plan("grid 0 room at (0,0) size 1000x6614.9999999")).rooms[0]?.area_m2).toBe(6.61);
   expect(describe(triangle("", 100.001, 2048.1)).rooms[0]?.net_area_m2).toBe(6.61);
   expect(describe(triangle("", 99.999, 2048.1)).rooms[0]?.net_area_m2).toBe(6.62);
 });

@@ -75,9 +75,10 @@ This avoids computing the same crossing twice, since a shallow intersection ampl
 the support error by the reciprocal of the sine of the angle. Original incident edges
 still cut the joined line. For grid segments and circular arcs, point keys find candidates
 and the support and interval must agree. A tangency within arithmetic noise gives a single
-cut at the perpendicular foot or on the line of centres. Straight polygon rooms whose coordinates all lie less than 0.000001 mm
-from the 0.0001 mm grid use integer shoelace products on that grid. Other straight polygon
-rooms and arc-edged rooms use shoelace products relative to the first vertex.
+cut at the perpendicular foot or on the line of centres. Straight polygon rooms use integer
+shoelace products on the 0.0001 mm grid when every coordinate lies less than 0.000001 mm
+from a grid point. Off that grid and in arc-edged rooms, the products are relative to
+the first vertex.
 
 On an axis-aligned micron grid the two probes stay clear of distinct edges. Otherwise
 each offset is at most half the distance to the nearest distinct edge. When floating point

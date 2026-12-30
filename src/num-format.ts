@@ -83,10 +83,11 @@ export const fmtMm = (mm: number): string => String(roundHundredths(mm));
  * 9,075,000 / 10,000 is exactly 907.5, while 9.075 * 100 falls just below it.
  */
 export function roundArea(mm2: number, scale: 10 | 100 | 1_000_000 = 100): number {
-  // Integrals and differences of decimal coordinates can miss an exact half
-  // in the last binary digits. Remove that noise only for printed figures.
-  // Whole-mm² limits must still see the original measurement.
-  return roundAway((scale === 1_000_000 ? mm2 : atDblDig(mm2)) / (1_000_000 / scale)) / scale;
+  // A 4.4 m edge near MODEL_RANGE_MM can lose about 0.00002 mm² in
+  // a translated integral. Keep eight places below the printed hundredth
+  // (0.0001 mm²) before testing the half. Never move a whole-mm² limit.
+  const measured = scale === 1_000_000 ? mm2 : Number(mm2.toFixed(4));
+  return roundAway(measured / (1_000_000 / scale)) / scale;
 }
 
 /** A finite number as an exact decimal: `units / 10^scale`. */
