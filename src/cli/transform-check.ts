@@ -463,17 +463,16 @@ export function compareScaled(
   };
   let worst = 0;
   let compared = 0;
-  let tokens: readonly Token[] | undefined;
+  let sourceTokens: readonly Token[] | undefined;
+  const points = new Map<number, Partial<Pt>>();
 
-  /**
-   * What the statement of `el` wrote after its `at` (after the word `after` when given, e.g. a `label`'s):
-   * a point of two plain numbers, or one plain number (a distance along a wall). Nothing for an
-   * expression, and nothing for an element of a component, whose statement is in the component's own
-   * coordinates.
-   */
-  const writtenAt = (el: ResolvedElement, after?: string): Pt | number | undefined => {
-    if (!el.span || el._instance !== undefined) return undefined;
-    tokens ??= lex(before).tokens;
+  type Written = Partial<Pt> | number | undefined;
+  /** A literal distance, or the literal axes of a point. Component statements use their own frame. */
+  const writtenAt = (el: ResolvedElement, after?: string): Written => {
+    if (!el.span || el._instance !== undefined || grid <= 0) return undefined;
+    sourceTokens ??= lex(before).tokens;
+    const tokens = sourceTokens;
+    const stop = el.span.end;
     let lo = 0;
     let hi = tokens.length;
     while (lo < hi) {
@@ -482,23 +481,50 @@ export function compareScaled(
       else hi = mid;
     }
     let open = after === undefined;
-    const plain = (n: Token | undefined): number | undefined =>
-      n?.type === "number" && /^\d+(\.\d+)?$/.test(n.value) ? Number(n.value) : undefined;
+    // The lexer has already converted metric suffixes to mm. Check the delimiter too:
+    // neither a percentage nor the first operand of a sum is a written distance.
+    const plain = (i: number, end?: "comma" | "rparen"): number | undefined => {
+      const sign = tokens[i]?.type;
+      if (sign === "minus" || sign === "plus") i++;
+      const n = tokens[i];
+      if (n?.type !== "number" || n.num === undefined) return undefined;
+      const next = tokens[i + 1];
+      if (end ? next?.type !== end : next && next.start < stop && next.type !== "ident") return undefined;
+      return sign === "minus" ? -n.num : n.num;
+    };
     for (let t = lo; t + 1 < tokens.length && tokens[t]!.start < el.span.end; t++) {
       const tok = tokens[t]!;
       if (tok.type === "ident" && tok.value === after) open = true;
       if (!open || tok.type !== "ident" || tok.value !== "at") continue;
-      if (tokens[t + 1]!.type !== "lparen") return plain(tokens[t + 1]);
-      const [x, y] = [plain(tokens[t + 2]), plain(tokens[t + 4])];
-      return x !== undefined && y !== undefined && tokens[t + 3]?.type === "comma" && tokens[t + 5]?.type === "rparen"
-        ? { x, y }
-        : undefined;
+      if (tokens[t + 1]!.type !== "lparen") return plain(t + 1);
+      // Find the outer comma once per written point, even inside a loop. A call in
+      // the first coordinate can have commas of its own and a literal beside it.
+      const cached = points.get(t);
+      if (cached) return cached;
+      const point: Partial<Pt> = {};
+      for (let i = t + 2, depth = 0; i < tokens.length && tokens[i]!.start < stop; i++) {
+        const type = tokens[i]!.type;
+        if (type === "comma" && depth === 0) {
+          point.x = plain(t + 2, "comma");
+          point.y = plain(i + 1, "rparen");
+          break;
+        }
+        if (type === "lparen" || type === "lbracket") depth++;
+        if (type === "rparen" || type === "rbracket") {
+          if (depth === 0) break;
+          depth--;
+        }
+      }
+      points.set(t, point);
+      return point;
     }
     return undefined;
   };
   /** Whether the statement wrote a place off the grid: then the compiler had moved the old one onto it. */
-  const wroteOffGrid = (written: Pt | number | undefined, axis: 0 | 1): boolean =>
-    written !== undefined && !onGrid(typeof written === "number" ? written : axis === 0 ? written.x : written.y);
+  const wroteOffGrid = (written: Written, axis: 0 | 1): boolean => {
+    const value = typeof written === "number" ? written : axis === 0 ? written?.x : written?.y;
+    return value !== undefined && !onGrid(value);
+  };
 
   try {
     // What every coordinate that was `c` on an axis becomes, over all storeys.
@@ -691,7 +717,7 @@ export function compareScaled(
           moved: number,
           axis: 0 | 1,
           what: string,
-          written: Pt | number | undefined,
+          written: Written,
         ): void => {
           c.scales(at, moved, axis, what, false, wroteOffGrid(written, axis) ? offGridTolerance : tolerance);
         };
@@ -815,8 +841,8 @@ export function compareScaled(
           else {
             // The middle of the opening, on its wall.
             const written = writtenAt(el);
-            placed(el.at.x, to.at.x, 0, "its middle", typeof written === "number" ? written : undefined);
-            placed(el.at.y, to.at.y, 1, "its middle", typeof written === "number" ? written : undefined);
+            placed(el.at.x, to.at.x, 0, "its middle", written);
+            placed(el.at.y, to.at.y, 1, "its middle", written);
           }
         } else if (el.kind === "furniture" && to.kind === "furniture") {
           const mode = el._authored?.mode;

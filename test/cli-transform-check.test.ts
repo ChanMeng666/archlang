@@ -308,6 +308,46 @@ describe("arch transform --scale: the text around the numbers", () => {
   });
 });
 
+describe("arch transform --scale: off-grid coordinates", () => {
+  const column = (x: string, y: string) => plan(`  grid 100 column id=c at (${x},${y}) size 200x200`);
+
+  it("uses millimetres and the sign of each literal independently", () => {
+    for (const x of ["140", "140mm", "14cm", "0.14m", "-140", "-0.14m"]) {
+      const before = column(x, "-100mm");
+      const draft = scaleSource(before, "2");
+      expect(draft.ok, x).toBe(true);
+      if (!draft.ok) throw new Error(draft.error);
+      expect(compareScaled(before, draft.source, 2), x).toMatchObject({
+        ok: true, max_error_mm: 100, tolerance_mm: 50, off_grid_tolerance_mm: 150,
+      });
+    }
+    // The other coordinate is on the grid. Deliberately move it one full grid step too far.
+    expect(compareScaled(column("140mm", "-100"), column("280", "-300"), 2)).toMatchObject({
+      ok: false, reason: "not-uniform", error: expect.stringContaining("at y = -300"),
+    });
+    expect(compareScaled(column("100", "-140"), column("300", "-280"), 2)).toMatchObject({
+      ok: false, reason: "not-uniform", error: expect.stringContaining("at x = 300"),
+    });
+  });
+
+  it("never mistakes part of an expression for the coordinate beside a literal", () => {
+    const before = column("min(140,100)", "-14cm");
+    expect(compareScaled(before, column("200", "-280"), 2)).toMatchObject({ ok: true, max_error_mm: 100 });
+    expect(compareScaled(before, column("300", "-280"), 2)).toMatchObject({ ok: false, reason: "not-uniform" });
+    expect(compareScaled(column("140mm", "140 - 40"), column("280", "200"), 2)).toMatchObject({ ok: true });
+  });
+
+  it.each(["door", "window", "opening"])("accepts both point and distance placements of a %s", async (kind) => {
+    for (const at of ["at (1140,0)", "at (1.14m,0)", "on w at 114cm"]) {
+      const body = `  grid 100 wall id=w exterior thickness 200 { (0,0) (4000,0) } ${kind} id=d ${at} width 800`;
+      const { status, out } = await run(plan(body), "--scale", "2");
+      expect(status, at).toBe(0);
+      expect(out.geometry).toMatchObject({ max_error_mm: 100, off_grid_tolerance_mm: 150 });
+      expect(out.source).toContain(at === "on w at 114cm" ? "on w at 228cm" : at.includes("m") ? "(2.28m,0)" : "(2280,0)");
+    }
+  });
+});
+
 describe("arch transform --scale: the factor", () => {
   for (const bad of ["1e1", "0x2", "+2", "1.", "0.9mm"])
     it(`refuses --scale ${bad}`, async () => {
