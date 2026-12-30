@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   may stand in the zone. A bed with `clear sides 750 allow bedside_table within 600` keeps its bedside tables, and lint
   names the wardrobe that is really too close (#2731). `describe()` lists what was let in as `allowed`, and Plan
   JSON carries it as `clear_allow`.
+- The core exports `spelling`, which suggests a name from a list of choices. A connection back to the same room is
+  listed in `graph.self_connections`.
 
 ### Fixed
 
@@ -121,11 +123,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `lint --code` and `validate --code`.
   - Use `--accessible` only with SVG in `compile`, `watch`, `batch` and `md`. Drop the flag for
     text, PNG, PDF or DXF. In MCP `compile`, omit `accessible: true` for `txt` and `png`.
-
-  Room filters count omitted fixture schedule rows. Completions past the end use the final
-  cursor position. MCP identifies the storey in PNG warnings, omits local paths from tool
-  errors and clarifies PNG pages, topic hints and input limits. The core now exports
-  `spelling` to suggest a name from a list of choices.
+- Completions past the end use the final cursor position. In MCP, room filters count omitted fixture
+  schedule rows, PNG warnings name the storey, and tool errors omit local paths. PNG pages, topic
+  hints and input limits are explained more clearly.
 - Stair warnings now point to the nearest drop, name both openings when two cut the landing, and
   include the upper flight's written riser count in a redraw. Escalator warnings identify the blocked
   leg and flag reversed ends on a one-way run. Shaft hints distinguish different kinds and directions,
