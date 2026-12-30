@@ -1,8 +1,10 @@
 /** Small clearances on curved boundaries, measured independently in the source frame. */
 import { expect, it } from "vitest";
-import { roomRegion } from "../src/analyze/net-area.js";
+import { arcCurve } from "../src/analyze/net-area.js";
+import { wallFaceLengths } from "../src/analyze/quantities.js";
 import { floorBoundary } from "../src/analyze/region-boundary.js";
-import { describe, lint } from "../src/index.js";
+import { fullCircleArc } from "../src/geometry/arc.js";
+import { describe, lint, resolvePlan } from "../src/index.js";
 
 const plan = (body: string) => `plan "Arc" {\n units mm\n ${body}\n}`;
 
@@ -43,7 +45,7 @@ it("reports the empty floor beyond a circular room touching the round end of a h
   }
 });
 
-it("does not report the entire hall as empty when a round room touches a straight wall", () => {
+it("measures the empty part of a hall when a round room touches a straight wall", () => {
   const hall = `wall exterior thickness 200 { (5000,0) (11000,0) (11000,6000) (5000,6000) close }
 door id=d at (8000,6000) width 900 wall exterior
 room id=r circle at (6100,2000.9) radius 1000`;
@@ -54,22 +56,27 @@ room id=r circle at (6100,2000.9) radius 1000`;
       .filter((d) => d.code === "W_FLOOR_UNASSIGNED")
       .map((d) => Number(d.message.split(" m²")[0]));
   };
-  // Without a distinct pair of sides at the tangent, omit the reading.
-  expect(read(plan(hall))).toEqual([]);
-  for (const src of variants(hall)) expect([[], [empty]], src).toContainEqual(read(src));
+  // Splitting at the foot keeps the circle's only contact off its midpoint.
+  for (const src of variants(hall)) expect(read(src), src).toEqual([empty]);
   expect(read(plan(hall.replace("2000.9", "2000")))).toEqual([empty]);
 });
 
-it("retries a collapsed probe when measuring the disk inside its tangent box", () => {
-  const at = { x: 5100, y: 100 };
-  const size = { w: 5800, h: 5800 };
-  const box = roomRegion({ at, size, poly: [at, { x: 5100, y: 5900 }, { x: 10900, y: 5900 }, { x: 10900, y: 100 }] });
-  const disk = roomRegion({ at, size, circle: { c: { x: 6100, y: 2000.9 }, r: 1000 } });
-  const curves = [...box.curves, ...disk.curves];
-  // Same tangent as the hall. For the intersection the fixed probes
-  // straddle the disk, so the whole circumference contributes.
-  expect(floorBoundary(curves, (p) => box.inside(p) && disk.inside(p), at)).toBeCloseTo(Math.PI * 1000 ** 2, 5);
-  expect(floorBoundary(curves, (p) => box.inside(p) && !disk.inside(p), at)).toBeNaN();
+it("retries a collapsed probe and withholds the area if both sides still agree", () => {
+  // Internally tangent circles. The outer arc starts at contact and
+  // the inner one passes through it halfway along its sweep. Rounding
+  // leaves the two centres just too close for a circle-circle cut.
+  const contact = { x: 1000.03, y: 2000 };
+  const outer = fullCircleArc({ x: contact.x + 2900, y: contact.y }, 2900);
+  const inner = fullCircleArc({ x: contact.x + 1000, y: contact.y }, 1000);
+  const curves = [arcCurve({ ...outer, start: Math.PI, a: contact, b: contact }), arcCurve(inner)];
+  const inside = (p: typeof contact, disk: typeof inner) =>
+    Math.hypot(p.x - disk.center.x, p.y - disk.center.y) < disk.r;
+  const area = (intersection: boolean) =>
+    floorBoundary(curves, (p) => inside(p, outer) && inside(p, inner) === intersection, contact);
+  // Fixed probes straddle the intersection. Neither lies in the
+  // difference, so returning the full outer disk there would be wrong.
+  expect(area(true)).toBeCloseTo(Math.PI * inner.r ** 2, 5);
+  expect(area(false)).toBeNaN();
 });
 
 it("measures a joint just short of tangency and a shallow crossing at an arc end", () => {
@@ -182,4 +189,100 @@ wall partition thickness 200 { (${sign * 4000},${y}) (${-sign * 4000},${y}) }`))
       }
     }
   }
+});
+
+it.each([0, 0.0000005, 0.00005, 0.001, 0.014, 0.015, 0.016])(
+  "credits concentric faces to their own walls at a %s mm gap",
+  (gap) => {
+    const r = 3100 + gap;
+    for (const dir of ["cw", "ccw"]) {
+      const drum = (radius: number) =>
+        `(${radius},0) arc (${-radius},0) radius ${radius} ${dir} arc (${radius},0) radius ${radius} ${dir}`;
+      const a = `wall exterior thickness 200 { ${drum(2900)} }`;
+      const b = `wall partition thickness 200 { ${drum(r)} }`;
+      for (const body of [`${a}\n${b}`, `${b}\n${a}`]) {
+        for (const src of variants(body)) {
+          // At zero gap the interface is internal. Otherwise each band has
+          // two circumferences, whose radii sum to twice its centre radius.
+          const walls = quantities(src).walls;
+          expect
+            .soft(
+              walls.map((w) => w.length_face_mm),
+              src,
+            )
+            .toEqual([Math.round(2 * Math.PI * (gap ? 5800 : 2800)), Math.round(2 * Math.PI * (gap ? 2 * r : 3200))]);
+        }
+      }
+    }
+  },
+);
+
+it("credits a shared straight face once despite different cuts from a tangent arc", () => {
+  // The shorter wall lies within the longer band. The two joined ends
+  // extend the long run by half a thickness each. Only its outline and
+  // the two separate circular bands are exposed.
+  for (const short of ["(0,100) (0,5900)", "(0,5900) (0,100)"]) {
+    const body = `wall exterior thickness 200 { (0,0) (0,6000) }
+${circles}
+wall exterior thickness 200 { ${short} }`;
+    for (const src of variants(body)) {
+      const { ir } = resolvePlan(src);
+      const result = wallFaceLengths(ir!.walls);
+      expect
+        .soft(result.ok && result.byWall.map(Math.round), src)
+        .toEqual([2 * (6200 + 200), Math.round(4000 * Math.PI), Math.round(2000 * Math.PI), 0]);
+      expect.soft(quantities(src).walls[0]!.length_face_mm, src).toBe(12800);
+    }
+  }
+});
+
+it("checks bounded work for curved wall faces before charging a storey", () => {
+  const src = plan(`for i in 0..600 {
+    wall partition thickness 80 { (i*1200,0) arc (i*1200+800,0) radius 400 cw }
+  }`);
+  const { ir } = resolvePlan(src);
+  const charges: number[] = [];
+  const result = wallFaceLengths(ir!.walls, (cost) => {
+    charges.push(cost);
+    return false;
+  });
+  expect(result).toEqual({ ok: false, reason: "too-much-work" });
+  expect(charges).toEqual([]);
+});
+
+it("prepays the wall outline probes and comparisons before assigning any lengths", () => {
+  const src = plan(`wall exterior thickness 200 { (2900,0) arc (-2900,0) radius 2900 cw arc (2900,0) radius 2900 cw }
+wall partition thickness 200 { (3100.00005,0) arc (-3100.00005,0) radius 3100.00005 cw arc (3100.00005,0) radius 3100.00005 cw }`);
+  const { ir } = resolvePlan(src);
+  const charges: number[] = [];
+  const result = wallFaceLengths(ir!.walls, (cost) => {
+    charges.push(cost);
+    return cost < 240;
+  });
+  // Eight edges, no cuts. Per piece, two probes of two bands and eight
+  // edges, two interval checks and eight neighbour visits.
+  expect(charges).toEqual([28, 8 * (2 * (2 + 8) + 2 + 8)]);
+  expect(result).toEqual({ ok: false, reason: "plan-budget" });
+});
+
+it("uses the original point keys for whole-mm lines around a concentric wall without a distance scan", () => {
+  const src = plan(`wall exterior thickness 200 { (2900,0) arc (-2900,0) radius 2900 cw arc (2900,0) radius 2900 cw }
+wall partition thickness 200 { (4000,0) (6000,0) }`);
+  const { ir } = resolvePlan(src);
+  const charges: number[] = [];
+  const result = wallFaceLengths(ir!.walls, (cost) => charges.push(cost) <= 2);
+  // No intersections. Four arcs need interval checks and the four
+  // axis-aligned lines can use their point keys alone.
+  expect(charges).toEqual([28, 8 * 2 * (2 + 8) + 2 * 4]);
+  expect(result.ok && result.byWall.map(Math.round)).toEqual([Math.round(11600 * Math.PI), 4400]);
+});
+
+it("still probes a cap when only the circle centre is off the grid", () => {
+  const src = plan(`room id=r circle at (0,0.00005) radius 3000
+wall partition thickness 200 { (-4000,2900) (4000,2900) }`);
+  const a = Math.acos(2799.99995 / 3000);
+  const b = Math.acos(2999.99995 / 3000);
+  expect(quantities(src).rooms[0]!.perimeter_net_mm).toBe(
+    Math.round(6000 * (Math.PI - a + b + Math.sin(a) + Math.sin(b))),
+  );
 });

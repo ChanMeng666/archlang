@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Curved rooms now count both sides of a narrow strip of floor and count a shared straight edge
+  only once. A room can report its net area where two curved walls nearly meet at a tangent.
+  The unassigned floor warning accounts for a round room touching a wall. Wall quantities count
+  both exposed faces across a narrow gap between curved walls. On very large storeys with curved
+  walls, face lengths may be omitted.
+
 ## [1.84.1] - 2026-12-30
 
 **Bundling for Node with esbuild** — Install `pdfkit` beside the bundle for `toPdf` and

@@ -54,11 +54,10 @@ import {
   type NetAreaBand,
   netAreaPairWork,
   netAreaProbeWork,
-  ON_MM,
-  pieceCount,
   type Split,
   regionBoundary,
   roomRegion,
+  SAME_MM,
   splitCurves,
 } from "./net-area.js";
 
@@ -225,16 +224,21 @@ export function wallFaceLengths(
   // split is made and nothing is asked of the caller, so the storey is refused for its own work and
   // not for a total others spent (RM1.3f).
   const probe = bands.length + curves.length;
-  if (netAreaProbeWork(curves.length, probe, 0) > MAX_NET_PROBE_WORK) return { ok: false, reason: "too-much-work" };
+  const policy = outlinePolicy(curves, true);
+  const workFor = (o: ReturnType<typeof outlineWork>) => netAreaProbeWork(o.pieces, probe, 0) + o.arcChecks + o.visits;
+  if (workFor(outlineWork(curves, policy)) > MAX_NET_PROBE_WORK) return { ok: false, reason: "too-much-work" };
   // The caller's total (the storey's net-area meter, RM1.3d) is offered each count before the
   // work it pays for, as a room's net perimeter offers them: the split's pair tests, then the walk.
   if (admit && !admit(netAreaPairWork(curves.length))) return { ok: false, reason: "plan-budget" };
-  const splits = splitCurves(curves);
+  // Distinct wall radii can leave a real gap even inside the room-to-wall
+  // alignment tolerance. Split and test the same supports throughout.
+  const splits = splitCurves(curves, undefined, undefined, SAME_MM);
   // Every probe may ask every band (its box, then its edges); charged before the walk.
-  const work = netAreaProbeWork(pieceCount(splits), probe, 0);
+  const outline = outlineWork(curves, policy, splits);
+  const work = workFor(outline);
   if (work > MAX_NET_PROBE_WORK) return { ok: false, reason: "too-much-work" };
   if (admit && !admit(work)) return { ok: false, reason: "plan-budget" };
-  regionBoundary(
+  const area = regionBoundary(
     curves,
     (p) => inBands(bands, p),
     { x: 0, y: 0 },
@@ -242,7 +246,11 @@ export function wallFaceLengths(
       byWall[owner[piece.curve]!]! += piece.length;
     },
     splits,
+    undefined,
+    { ...outline, arcMm: SAME_MM },
   );
+  // A crowded bucket can exhaust the comparison pool during the walk.
+  if (!Number.isFinite(area)) return { ok: false, reason: "too-much-work" };
   return { ok: true, byWall };
 }
 
@@ -272,7 +280,7 @@ export function roomNetPerimeter(
   const curves: Curve[] = [...region.curves, ...near.flatMap((b) => b.loops.flatMap(curvesOfLoop))];
   if (curves.length > MAX_NET_CURVES) return undefined;
   if (admit && !admit(netAreaPairWork(curves.length))) return undefined;
-  const splits = splitCurves(curves, undefined, undefined, ON_MM);
+  const splits = splitCurves(curves);
   const bandEdges = near.reduce((n, b) => n + b.loops.reduce((m, l) => m + l.length, 0), 0);
   const outline = outlineWork(curves, outlinePolicy(curves, near.length > 0), splits);
   const { pieces, visits } = outline;

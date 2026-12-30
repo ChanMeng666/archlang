@@ -44,6 +44,7 @@
  * 0.01 m² the figure is printed to).
  */
 
+import { distanceBetween } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import { type Arc, arcAngleOffset, arcPointAt, distPointToArc } from "../geometry/arc.js";
 import {
@@ -286,7 +287,7 @@ function paramOn(c: Curve, p: Point): number | null {
     return perpDist <= ON_MM ? Math.min(1, Math.max(0, s)) : null;
   }
   const arc = c.arc;
-  if (Math.abs(Math.hypot(p.x - arc.center.x, p.y - arc.center.y) - arc.r) > ON_MM) return null;
+  if (Math.abs(distanceBetween(p, arc.center) - arc.r) > ON_MM) return null;
   const t = arcAngleOffset(arc, p) / Math.abs(arc.sweep);
   const slack = ON_MM / (arc.r * Math.abs(arc.sweep));
   if (t <= 1 + slack) return Math.min(1, t);
@@ -427,8 +428,8 @@ export function gridLine(c: Curve): boolean {
 }
 
 /** Allow arithmetic noise on a shared support, well below the split and drawing tolerances. */
-const SAME_MM = 1e-8;
-const closePoint = (a: Point, b: Point, tolerance = SAME_MM) => Math.hypot(a.x - b.x, a.y - b.y) <= tolerance;
+export const SAME_MM = 1e-8;
+const closePoint = (a: Point, b: Point, tolerance = SAME_MM) => distanceBetween(a, b) <= tolerance;
 
 function sameSupport(a: Curve, b: Curve, arcMm = SAME_MM): boolean {
   if (a.t === "arc" || b.t === "arc")
@@ -440,8 +441,8 @@ function sameSupport(a: Curve, b: Curve, arcMm = SAME_MM): boolean {
     );
   // Project the shorter segment onto the longer line. Extending a short cap's
   // direction to a distant wall end amplifies a few ulps at a T junction.
-  const la = Math.hypot(a.b.x - a.a.x, a.b.y - a.a.y);
-  const lb = Math.hypot(b.b.x - b.a.x, b.b.y - b.a.y);
+  const la = distanceBetween(a.b, a.a);
+  const lb = distanceBetween(b.b, b.a);
   const on = (x: typeof a, y: typeof b, length: number) =>
     Math.abs(cross3(x.a, x.b, y.a)) <= SAME_MM * length && Math.abs(cross3(x.a, x.b, y.b)) <= SAME_MM * length;
   return (la < lb || on(a, b, la)) && (lb < la || on(b, a, lb));
@@ -527,7 +528,7 @@ export function roomRegion(r: NetAreaRoom): RoomRegion {
     const { c, r: rad } = r.circle;
     return {
       curves,
-      inside: (p) => Math.hypot(p.x - c.x, p.y - c.y) < rad,
+      inside: (p) => distanceBetween(p, c) < rad,
       insideCost: 1,
       box: roomExtent(r),
       gross,
@@ -615,7 +616,7 @@ export function splitCurves(
   curves: readonly Curve[],
   degrees?: Uint32Array,
   merge?: LineUnion,
-  outlineMm?: number,
+  arcMm = ON_MM,
 ): Split[][] {
   const splits: Split[][] = curves.map(() => []);
   for (let i = 0; i < curves.length; i++) {
@@ -640,14 +641,13 @@ export function splitCurves(
         degrees[i]!++;
         degrees[j]!++;
       }
-      if (!boxesMeet(curves[i]!.box, curves[j]!.box, ON_MM)) continue;
-      // Two copies of a shared line can otherwise get zero and two
-      // cuts at the same tangent. Lengths need the perpendicular foot
-      // too, without changing line-line or arc-arc intersection rules.
       const a = curves[i]!;
       const b = curves[j]!;
-      const exact = degrees !== undefined || (outlineMm !== undefined && a.t !== b.t);
-      curveCrossings(a, b, splits[i]!, splits[j]!, outlineMm, exact);
+      if (!boxesMeet(a.box, b.box, ON_MM)) continue;
+      // Every boundary walk needs the same perpendicular foot at a
+      // line-arc tangent. Otherwise two copies of one line can get
+      // zero and two cuts, or an entire circle can miss its only cut.
+      curveCrossings(a, b, splits[i]!, splits[j]!, arcMm, !!degrees || a.t !== b.t);
     }
   }
   return splits;
@@ -683,7 +683,7 @@ export function regionBoundary(
   measure?:
     | { pieces: number; neighbours: Curve[][] | undefined; gross: number; roomBox: GridBox }
     | { pieces: number; scan: boolean },
-  perimeter?: { arcChecks: number; neighbours: readonly Curve[] | undefined },
+  perimeter?: { arcMm?: number; arcChecks: number; neighbours: readonly Curve[] | undefined },
 ): number {
   // The finer buckets separate even adjacent micron-grid intervals without changing
   // the interner used to build or draw the wall bands.
@@ -692,7 +692,7 @@ export function regionBoundary(
   const adaptive = net?.neighbours;
   // Floor and perimeter must recognise the same circles as curveCrossings when
   // choosing the probe distance and when counting a shared interval.
-  const arcMm = net ? SAME_MM : ON_MM;
+  const arcMm = perimeter?.arcMm ?? (net ? SAME_MM : ON_MM);
   const arcChecks = perimeter?.arcChecks ?? 0;
   let comparisons = measure?.pieces ?? arcChecks;
   const seen = new PointInterner(measure ? 100 : 1);
@@ -774,16 +774,16 @@ export function regionBoundary(
           } else counted.set(key, [candidate]);
         } else counted.set(key, null);
       }
-      const v = curveIntegral(c, t0, t1, p0, p1, origin);
-      area += plus ? v : -v;
+      const side = plus ? 1 : -1;
+      const signed = side * curveIntegral(c, t0, t1, p0, p1, origin);
+      area += signed;
       if (adaptive) {
-        dx += plus ? p1.x - p0.x : p0.x - p1.x;
-        dy += plus ? p1.y - p0.y : p0.y - p1.y;
+        dx += side * (p1.x - p0.x);
+        dy += side * (p1.y - p0.y);
       }
       if (onPiece) {
-        const length =
-          c.t === "line" ? Math.hypot(p1.x - p0.x, p1.y - p0.y) : Math.abs(c.arc.r * c.arc.sweep * (t1 - t0));
-        onPiece({ curve: i, mid: m, side: plus ? 1 : -1, length, t0, t1, p0, p1, signed: plus ? v : -v });
+        const length = c.t === "line" ? distanceBetween(p1, p0) : Math.abs(c.arc.r * c.arc.sweep * (t1 - t0));
+        onPiece({ curve: i, mid: m, side, length, t0, t1, p0, p1, signed });
       }
     }
   }
