@@ -113,6 +113,42 @@ suite("the worked example", () => {
   });
 });
 
+suite("room arcs", () => {
+  it.each(["(0,0) arc (6000,400) radius 100000 cw", "(0,0) (6000,400) arc (0,0) radius 100000 ccw"])(
+    "keeps the segment enclosed by %s and its chord",
+    (path) => {
+      const plan = planToJson(`plan "P" { room id=bay polygon ${path} }`).json;
+      expect(plan?.rooms[0]?.floor_polygon).toHaveLength(2);
+      const { features } = toGeoJson(plan);
+      expect(features).toHaveLength(1);
+      expect(features[0]).toMatchObject({ properties: { layer: "room", id: "bay" }, geometry: { type: "Polygon" } });
+      const ring = positions(features[0]!.geometry);
+      expect(ring).toHaveLength(10);
+      expect(ring[0]).toEqual(ring.at(-1));
+      expect(ring).toContainEqual([0, 0]);
+      expect(ring).toContainEqual([6, -0.4]);
+      // In metres with y up, the arc bows over 4 cm above the chord y = -x / 15.
+      expect(ring.some(([x, y]) => y + x / 15 > 0.04)).toBe(true);
+      expect(shoelace(ring)).toBeCloseTo(0.18, 2);
+    },
+  );
+
+  it("follows both arcs of a two-corner circle", () => {
+    const plan = planToJson(
+      'plan "P" { room polygon (-1000,0) arc (1000,0) radius 1000 cw arc (-1000,0) radius 1000 cw }',
+    );
+    const ring = positions(toGeoJson(plan.json).features[0]!.geometry);
+    expect(ring).toHaveLength(49);
+    expect(
+      ring
+        .filter(([x]) => x === 0)
+        .map(([, y]) => y)
+        .sort(),
+    ).toEqual([-1, 1]);
+    expect(shoelace(ring)).toBeCloseTo(24 * Math.sin(Math.PI / 24), 5);
+  });
+});
+
 suite("the arc rule is the core's", () => {
   const CASES: Array<[string, boolean]> = [
     ["cw", false],

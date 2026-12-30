@@ -440,6 +440,7 @@ describe("review wall rings (RM9.673)", () => {
     const { box, paths } = wall(`(0,0) arc (4000,0) radius 2500 ${dir}`);
     const path = `M0 0A2500 2500 0 0 ${dir === "cw" ? 1 : 0} 4000 0`;
     expect(paths).toEqual([path, path]);
+    expect(wall(`(0,0) arc (4000,0) radius 2500 ${dir} close`).paths).toEqual([path, path]);
     // Half-chord 2000, centre offset 1500, sagitta 1000. The pad is the same on both axes.
     expect(box.h - (box.w - 4000)).toBeCloseTo(1000, 1);
     expect(box.y - box.x).toBeCloseTo(dir === "cw" ? -1000 : 0, 1);
