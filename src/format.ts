@@ -175,6 +175,8 @@ export interface FormatResult {
  * The default reprint uses LF. Set `preserveLineEndings` to retain CR or CRLF
  * and to match mixed LF and CRLF lines on a best-effort basis.
  */
+export function formatChecked(source: string): FormatResult;
+export function formatChecked(source: string, options?: { preserveLineEndings?: boolean }): FormatResult;
 export function formatChecked(source: string, options?: { preserveLineEndings?: boolean }): FormatResult {
   return formatWithReadback(source, options?.preserveLineEndings ? sourceReprint : undefined);
 }
