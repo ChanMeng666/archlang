@@ -385,6 +385,21 @@ describe("the taste criteria", () => {
     expect(roof.score).toBe(0);
     expect(roof.message).toBe("The habitable rooms have windows in the roof only: the dwelling has no aspect.");
   });
+  it("R12 distinguishes a roof window and an indoor pane from a room with no outside view", () => {
+    const src = plan(`wall id=shell exterior thickness 300 { (0,0) (8000,0) (8000,4000) (0,4000) close }
+room id=a at (0,0) size 4000x4000 uses bedroom
+room id=b at (4000,0) size 4000x4000 uses bedroom
+wall id=p partition thickness 100 { (4000,0) (4000,4000) }
+window on p at center width 1200
+${ROOF}
+${roofWindow(2000)}`);
+    expect(criterion(src, "R12")).toMatchObject({
+      score: 0,
+      measured: { num: 0, den: 1 },
+      message: "Only windows in the roof face outside: the dwelling has no aspect.",
+      evidence: [{ ids: [], fact: "only roof windows face outside" }],
+    });
+  });
   it("a criterion's cost still bounds its work with many roof windows over one room", () => {
     const many = Array.from({ length: 300 }, (_, i) => `roof_window at (${400 + i * 14},1000) width 10 length 10`);
     for (const { id, cost, work } of tasteWork(plan(`${SHELL}\n${glazed("top")}\n${ROOF}\n${many.join("\n")}`)))

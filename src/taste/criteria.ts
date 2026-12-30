@@ -1259,7 +1259,7 @@ const R12: TasteCriterionDef = {
     const all = new Set<CompassLetter>();
     let first: TasteStorey | undefined;
     let indoorWindow: TasteStorey | undefined;
-    let roofLit = false;
+    let roofLit: TasteStorey | undefined;
     // Read off the IR, not `describe().site`: a `hemisphere` written without a `street` (RM-D144)
     // orients the plan for this criterion too, though `describe()` names no direction for it.
     let site: { equator_side: CompassLetter } | undefined;
@@ -1300,7 +1300,7 @@ const R12: TasteCriterionDef = {
       for (const [room, { doors, roof }] of s.light.other) {
         work.n += doors.length + roof.length;
         if (!habitable.has(room)) continue;
-        if (roof.length > 0) roofLit = true;
+        if (roof.length > 0) roofLit ??= s;
         for (const { el, facing } of doors) {
           if (ids.length < MAX_EVIDENCE) ids.push(el.id);
           facings.add(facing);
@@ -1324,18 +1324,25 @@ const R12: TasteCriterionDef = {
     // with no site.
     const pole = site ? oppositeLetter(site.equator_side) : null;
     const p = sorted.length === 0 ? 0 : sorted.length >= 2 ? ONE : sorted[0] === pole ? 0 : ONE / 2;
+    const roofAndIndoor = indoorWindow && roofLit;
     if (!sorted.length) {
-      const fact = indoorWindow ? "no habitable window faces outside" : "habitable windows face nothing";
-      evidence.add(indoorWindow ?? first, [], fact + (pole ? `; the pole side is ${pole}` : ""));
+      const fact = roofAndIndoor
+        ? "only roof windows face outside"
+        : indoorWindow
+          ? "no habitable window faces outside"
+          : "habitable windows face nothing";
+      evidence.add(roofAndIndoor ?? indoorWindow ?? first, [], fact + (pole ? `; the pole side is ${pole}` : ""));
     }
     const single = indoorWindow ? "The dwelling looks out only to the" : "Every habitable window faces";
     const message =
       sorted.length === 0
-        ? indoorWindow
-          ? "No habitable room has a window facing outside: the dwelling has no aspect."
-          : roofLit
-            ? "The habitable rooms have windows in the roof only: the dwelling has no aspect."
-            : "No habitable room has a window: the dwelling has no aspect."
+        ? roofAndIndoor
+          ? "Only windows in the roof face outside: the dwelling has no aspect."
+          : indoorWindow
+            ? "No habitable room has a window facing outside: the dwelling has no aspect."
+            : roofLit
+              ? "The habitable rooms have windows in the roof only: the dwelling has no aspect."
+              : "No habitable room has a window: the dwelling has no aspect."
         : sorted.length >= 2
           ? `The habitable rooms look out on ${sorted.length} sides (${sorted.join(", ")}): a dual-aspect dwelling.`
           : sorted[0] === pole
