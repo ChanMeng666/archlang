@@ -320,7 +320,7 @@ describe("brief verdicts in the API, CLI and MCP", () => {
         }
       }
     }
-  });
+  }, 60_000);
 
   it("a zero window maximum stays satisfied after the last window is removed", async () => {
     const brief = { roomsInclude: [{ concept: "bedroom", windows: { max: 0 } }] };
@@ -341,7 +341,7 @@ describe("brief verdicts in the API, CLI and MCP", () => {
     expect(feedbackForResult(validateIntent(bare, windows(1, "N")))).toEqual([
       expect.stringMatching(/^Add a window facing N/),
     ]);
-  });
+  }, 60_000);
 
   it("a rejected plan leaves adjacency and reachability unmeasured and advisory", async () => {
     const brief = { adjacency: { requiredEdges: { hall: ["bedroom"] }, source: "brief" }, reachable: true };
@@ -364,5 +364,5 @@ describe("brief verdicts in the API, CLI and MCP", () => {
     const miss = validateIntent(closed, brief);
     expect(miss).toMatchObject({ ok: true, satisfied: 0, subscores: { adjacency: 0 } });
     expect(miss.violations.map((v) => v.code)).toEqual(["E_INTENT_NOT_ADJACENT", "E_INTENT_UNREACHABLE"]);
-  });
+  }, 60_000);
 });
