@@ -2,11 +2,23 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { ubuntu22, windows22 } from "./nightly-matrix.mjs";
+import { platforms, ubuntu22, windows22 } from "./nightly-matrix.mjs";
 import { defaultLimitReport, nearLimitReport } from "./slow-tests-reporter.mjs";
 
+// Vitest's Test Files total in run mode includes skipped files and failed collections.
+// Record it independently of the two timing reporters, which can omit rows.
+export default class NightlyFilesReporter {
+  onFinished(files = []) {
+    try {
+      writeFileSync(process.env.TEST_FILES_OUT, JSON.stringify(files.length));
+    } catch (err) {
+      console.warn(`Could not write the shard file count: ${err.message}`);
+    }
+  }
+}
+
 export function mergeReports(dir) {
-  const summary = [];
+  const summary = ["## Test files by platform\n\n"];
   function collect(prefix, { total }, accept) {
     const missing = [];
     for (let shard = 1; shard <= total; shard++) {
@@ -19,12 +31,22 @@ export function mergeReports(dir) {
       }
     }
     const gaps = missing.length ? ` (partial, missing shards: ${missing.join(", ")})` : "";
-    summary.push(`- ${prefix}: ${total - missing.length}/${total} shards${gaps}\n`);
-    return missing.length === 0;
+    return { complete: missing.length === 0, status: `${total - missing.length}/${total} shards${gaps}` };
+  }
+
+  for (const platform of platforms) {
+    const { os, node } = platform;
+    let files = 0;
+    const counts = collect(`test-files-${os}-${node}`, platform, (count) => {
+      if (!Number.isSafeInteger(count) || count < 0 || !Number.isSafeInteger(files + count))
+        throw new Error("invalid file count");
+      files += count;
+    });
+    summary.push(`- ${os} / Node ${node}: ${files} files, ${counts.status}\n`);
   }
 
   const durations = new Map();
-  const complete = collect("test-durations", ubuntu22, (part) => {
+  const { complete, status } = collect("test-durations", ubuntu22, (part) => {
     const rows = Object.entries(part);
     if (rows.length === 0 || Array.isArray(part)) throw new Error("empty or invalid map");
     for (const [file, seconds] of rows) {
@@ -34,13 +56,15 @@ export function mergeReports(dir) {
     for (const [file, seconds] of rows) durations.set(file, seconds);
   });
   summary.push(
-    `- Ubuntu Node 22: ${durations.size} files. ${complete ? "See test-durations.json." : "Map withheld."}\n`,
+    "\n## Shard reports\n\n",
+    `- test-durations: ${status}\n`,
+    `- Ubuntu Node 22: ${durations.size} timings. ${complete ? "See test-durations.json." : "Map withheld."}\n`,
   );
 
   const near = [];
   const byDefault = [];
   const valid = (row) => typeof row?.file === "string" && typeof row.test === "string" && Number.isFinite(row.ms);
-  collect("near-limit", windows22, (part) => {
+  const windows = collect("near-limit", windows22, (part) => {
     if (
       !Array.isArray(part.near) ||
       !part.near.every((row) => valid(row) && Number.isFinite(row.limit) && row.limit > 0) ||
@@ -51,7 +75,12 @@ export function mergeReports(dir) {
     for (const row of part.near) near.push(row);
     for (const row of part.byDefault) byDefault.push(row);
   });
-  summary.push("\n## Windows Node 22\n\n", nearLimitReport(near), defaultLimitReport(byDefault));
+  summary.push(
+    `- near-limit: ${windows.status}\n`,
+    "\n## Windows Node 22\n\n",
+    nearLimitReport(near),
+    defaultLimitReport(byDefault),
+  );
   const table = complete
     ? Object.fromEntries([...durations].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
     : undefined;

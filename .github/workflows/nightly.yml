@@ -271,24 +271,27 @@ jobs:
       - run: npm ci
 
       # Keep Vitest's Actions annotations when naming a reporter. All platforms run the
-      # same unfiltered suite. Only Windows and Ubuntu 22 produce parts for the verdict.
+      # same unfiltered suite. Count files on every shard, including those without timing data.
       - name: Run test shard
         env:
+          TEST_FILES_OUT: ${{ runner.temp }}/test-files-${{ matrix.os }}-${{ matrix.node }}-${{ matrix.shard }}.json
           TEST_DURATIONS_OUT: ${{ runner.temp }}/test-durations-${{ matrix.shard }}.json
           NEAR_LIMIT_OUT: ${{ runner.temp }}/near-limit-${{ matrix.shard }}.json
         run: >-
           npx vitest run --shard=${{ matrix.shard }}/${{ matrix.total }}
-          --reporter=default --reporter=github-actions
+          --reporter=default --reporter=github-actions --reporter=./scripts/nightly-reports.mjs
           ${{ matrix.os == 'windows-latest' && '--reporter=./scripts/slow-tests-reporter.mjs' ||
               matrix.node == 22 && '--reporter=./test/durations-reporter.ts' || '' }}
 
       - name: Upload the shard report
-        if: ${{ always() && matrix.node == 22 }}
+        if: always()
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nightly-part-${{ matrix.os }}-${{ matrix.shard }}
-          path: ${{ runner.temp }}/${{ matrix.os == 'windows-latest' && 'near-limit' || 'test-durations' }}-${{ matrix.shard }}.json
+          name: nightly-part-${{ matrix.os }}-${{ matrix.node }}-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/test-files-${{ matrix.os }}-${{ matrix.node }}-${{ matrix.shard }}.json
+            ${{ runner.temp }}/${{ matrix.os == 'windows-latest' && 'near-limit' || 'test-durations' }}-${{ matrix.shard }}.json
           retention-days: 1
           overwrite: true
           if-no-files-found: warn
@@ -319,7 +322,7 @@ jobs:
           path: nightly-parts
           merge-multiple: true
 
-      - name: Merge Windows near-limit tests and Ubuntu Node 22 durations
+      - name: Summarize test file counts, Windows near-limit tests and Ubuntu Node 22 durations
         continue-on-error: true
         run: node scripts/nightly-reports.mjs
 

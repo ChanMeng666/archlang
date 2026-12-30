@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 // @ts-expect-error — zero-dependency .mjs scripts without type declarations.
 import { failures } from "../scripts/nightly-matrix.mjs";
 // @ts-expect-error — zero-dependency .mjs script without type declarations.
-import { mergeReports } from "../scripts/nightly-reports.mjs";
+import NightlyFilesReporter, { mergeReports } from "../scripts/nightly-reports.mjs";
 // @ts-expect-error — zero-dependency .mjs script without type declarations.
 import SlowTestsReporter from "../scripts/slow-tests-reporter.mjs";
 import DurationsReporter, { durationsOf, type FileTiming, fileSeconds } from "./durations-reporter.js";
@@ -270,10 +270,15 @@ describe("nightly.yml's full matrix", () => {
   it("keeps artifacts advisory and waits for the entire test matrix, even after a failure", () => {
     const steps = shard.split("\n      - ");
     const upload = steps.find((s) => s.startsWith("name: Upload the shard report"));
-    expect(upload).toContain(`if: ${expression("always() && matrix.node == 22")}`);
-    expect(upload).toContain(`name: nightly-part-${os}-${index}`);
+    const count = `${expression("runner.temp")}/test-files-${os}-${node}-${index}.json`;
+    expect(shard).toContain(`TEST_FILES_OUT: ${count}`);
+    expect(shard).toContain("--reporter=default --reporter=github-actions --reporter=./scripts/nightly-reports.mjs");
+    expect(upload).toContain("if: always()");
+    expect(upload).toContain(`name: nightly-part-${os}-${node}-${index}`);
     const prefix = expression("matrix.os == 'windows-latest' && 'near-limit' || 'test-durations'");
-    expect(upload).toContain(`path: ${expression("runner.temp")}/${prefix}-${index}.json`);
+    expect(upload).toContain(
+      `path: |\n            ${count}\n            ${expression("runner.temp")}/${prefix}-${index}.json`,
+    );
     expect(steps.filter((s) => s.includes("continue-on-error"))).toEqual([upload]);
     expect(upload).toContain("continue-on-error: true");
     expect(shard).toContain(`NEAR_LIMIT_OUT: ${expression("runner.temp")}/near-limit-${index}.json`);
@@ -349,7 +354,7 @@ describe("nightly.yml's full matrix", () => {
     expect(red.stderr).toContain(`${jobs[0]!.name}: failure`);
   }, 5_000);
 
-  it("merges four disjoint maps and sorts Windows rows globally at both original thresholds", async () => {
+  it("totals all four platforms, merges four timing maps and sorts Windows rows at both original thresholds", async () => {
     await withTmpDir((dir) => {
       const parts = join(dir, "nightly-parts");
       mkdirSync(parts);
@@ -359,6 +364,12 @@ describe("nightly.yml's full matrix", () => {
       try {
         vi.stubEnv("SLOW_TESTS_OUT", "");
         vi.stubEnv("NEAR_LIMIT_SUMMARY", "");
+        // Distinct counts on all four platforms, independent of timings or test cases per file.
+        for (const { os, node, shard } of expected) {
+          vi.stubEnv("TEST_FILES_OUT", join(parts, `test-files-${os}-${node}-${shard}.json`));
+          const files = Array.from({ length: node + shard }, () => ({ tasks: [] }));
+          new NightlyFilesReporter().onFinished(files);
+        }
         for (const i of ubuntu) {
           const path = `test/${i}.test.ts`;
           const filepath = join(dir, path);
@@ -371,12 +382,12 @@ describe("nightly.yml's full matrix", () => {
         for (const i of windows) {
           const filepath = join(dir, `test/${i}.test.ts`);
           vi.stubEnv("NEAR_LIMIT_OUT", file(i));
-          const windows = new SlowTestsReporter();
-          windows.onInit({ config: { root: dir, testTimeout: 5000 } });
+          const reporter = new SlowTestsReporter();
+          reporter.onInit({ config: { root: dir, testTimeout: 5000 } });
           const ms = [6999, 7000, 9000, 2500, 2501, 3200][i - 1];
           const limit = i <= 3 ? { timeout: 10_000 } : { timeout: 5000 };
           const task = { name: "case", type: "test", ...limit, result: { duration: ms } };
-          windows.onFinished([{ filepath, tasks: [task] }]);
+          reporter.onFinished([{ filepath, tasks: [task] }]);
         }
         execFileSync(process.execPath, [resolve(ROOT, "scripts/nightly-reports.mjs")], {
           cwd: dir,
@@ -384,6 +395,11 @@ describe("nightly.yml's full matrix", () => {
         });
         expect(JSON.parse(readFileSync(join(dir, "test-durations.json"), "utf8"))).toEqual(durations);
         const report = readFileSync(summary, "utf8");
+        expect(report).toContain("ubuntu-latest / Node 18: 82 files, 4/4 shards");
+        expect(report).toContain("ubuntu-latest / Node 20: 90 files, 4/4 shards");
+        expect(report).toContain("ubuntu-latest / Node 22: 98 files, 4/4 shards");
+        expect(report).toContain("windows-latest / Node 22: 153 files, 6/6 shards");
+        expect(report).not.toContain("partial");
         expect(report).toContain("test-durations: 4/4 shards");
         expect(report).toContain("near-limit: 6/6 shards");
         expect(report).toContain("70 % or more of their own limit: 2");
@@ -405,7 +421,16 @@ describe("nightly.yml's full matrix", () => {
         for (const i of windows) {
           if (i !== 4) writeFileSync(join(dir, `near-limit-${i}.json`), JSON.stringify({ near: [], byDefault: [] }));
         }
+        writeFileSync(join(dir, "test-files-ubuntu-latest-18-1.json"), "123");
+        writeFileSync(join(dir, "test-files-ubuntu-latest-18-2.json"), "-1");
+        writeFileSync(join(dir, "test-files-ubuntu-latest-18-4.json"), "122");
         const partial = mergeReports(dir);
+        expect(partial.summary).toContain(
+          "ubuntu-latest / Node 18: 245 files, 2/4 shards (partial, missing shards: 2, 3)",
+        );
+        expect(partial.summary).toContain(
+          "windows-latest / Node 22: 0 files, 0/6 shards (partial, missing shards: 1, 2, 3, 4, 5, 6)",
+        );
         expect(partial.summary).toContain("test-durations: 2/4 shards (partial, missing shards: 2, 4)");
         expect(partial.summary).toContain("near-limit: 5/6 shards (partial, missing shards: 4)");
         expect(partial.table).toBeUndefined();
