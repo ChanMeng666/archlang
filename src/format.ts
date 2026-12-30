@@ -329,13 +329,18 @@ const commentsIn = (span: Range, comments: readonly Comment[]): Comment[] =>
 /** A plan's tokens, by its comment list: `lex`'s own memo hashes the whole source on every read. */
 const TOKENS = new WeakMap<readonly Comment[], readonly Token[]>();
 
-/** The tokens of `source` inside `span`; `comments` is the plan's whole list. */
-function tokensIn(span: Range, comments: readonly Comment[], source: string): Token[] {
+function planTokens(comments: readonly Comment[], source: string): readonly Token[] {
   let tokens = TOKENS.get(comments);
   if (!tokens) {
     tokens = lex(source).tokens;
     TOKENS.set(comments, tokens);
   }
+  return tokens;
+}
+
+/** The tokens of `source` inside `span`; `comments` is the plan's whole list. */
+function tokensIn(span: Range, comments: readonly Comment[], source: string): Token[] {
+  const tokens = planTokens(comments, source);
   return tokens.slice(
     firstAfter(tokens, (t) => t.start, span.start - 1),
     firstAfter(tokens, (t) => t.start, span.end - 1),
@@ -727,7 +732,7 @@ function weaveSlots(slots: Slot[], comments: Comment[], source: string): Doc[] {
     if (before && c.span.start < before.end) {
       if (before.block) continue; // handled by recursion or retained text
       // A standalone comment between clauses still splits the following gap.
-    } else if (before && sameLine(before.end, c.span.start, source)) {
+    } else if (before && !trailing.has(next - 1) && sameLine(before.end, c.span.start, source)) {
       add(trailing, next - 1, c);
       continue;
     }
@@ -902,7 +907,10 @@ export function formatPlan(plan: PlanNode, source: string, inPlace = false): str
   slots.sort((a, b) => a.start - b.start);
 
   const bodyStart = plan.bodyStart ?? 0;
-  const bodyComments = comments.filter((c) => c.span.start >= bodyStart);
+  // A successful parse ends in the closing brace and EOF. A brace in
+  // comment text cannot be the boundary between body and file footer.
+  const bodyEnd = bodyStart && comments.length ? planTokens(comments, source).at(-2)!.end : source.length;
+  const bodyComments = comments.filter((c) => c.span.start >= bodyStart && c.span.start < bodyEnd);
   const retained =
     inPlace || (bodyStart && bodyComments.length) ? withSettingsInPlace(slots, plan, source, inPlace) : undefined;
   const itemLines = weaveSlots(retained ?? slots, bodyComments, source);
@@ -930,7 +938,9 @@ export function formatPlan(plan: PlanNode, source: string, inPlace = false): str
     head.push(hardline);
   head.push(`plan ${quote(plan.name)} {`);
   head.push(indent(concat([hardline, join(hardline, bodyParts)])));
-  head.push(hardline, "}", hardline);
+  const close = { start: bodyEnd - 1, end: bodyEnd, block: true, doc: "}" };
+  const footer = comments.filter((c) => c.span.start >= bodyEnd);
+  head.push(hardline, join(hardline, weaveSlots([close], footer, source)), hardline);
   // A byte-order mark the source opens with is kept where it was (the lexer skips it, `BOM` in
   // `src/lexer.ts`), so a reprint neither drops it from a file nor adds one.
   return (source.startsWith(BOM) ? BOM : "") + printDoc(concat(head), PRINT_WIDTH);

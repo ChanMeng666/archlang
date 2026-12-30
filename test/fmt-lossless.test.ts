@@ -531,3 +531,22 @@ it("keeps a trailing comment on each kind of setting, including those without AS
   expect(format('plan "P" { let a=1 north up # N\n}')).toContain("north up  # N\n");
   expect(format('plan "P" { let a=1 north up }')).toContain("north up\n\n  let a = 1");
 });
+
+it("keeps a file footer outside the closing brace, with its own line breaks", () => {
+  for (const eol of ["\n", "\r\n", "\r"]) {
+    for (const [footer, suffix] of [
+      [" # end", "}  # end\n"],
+      ["\n# second\n# } third", "}\n# second\n# } third\n"],
+      [" # end\n\n\n# last\n# 尾", "}  # end\n\n# last\n# 尾\n"],
+    ] as const) {
+      const src = ('plan "P" {}' + footer + "\n").replaceAll("\n", eol);
+      const once = formatChecked(src, { preserveLineEndings: true });
+      expect(once.parsed).toBe(true);
+      expect(once.formatted.endsWith(suffix.replaceAll("\n", eol)), src).toBe(true);
+      expect(commentOwners(once.formatted)).toEqual(commentOwners(src));
+      expect(formatChecked(once.formatted, { preserveLineEndings: true })).toEqual(once);
+    }
+  }
+  const src = 'plan "P" { level 0 { # inside\n} # level\n} # file';
+  expect(format(src)).toContain("    # inside\n  }  # level\n}  # file\n");
+});
