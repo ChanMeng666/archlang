@@ -1,6 +1,6 @@
 /** Follow each packed README to the same editable window check in a clean offline install (AF109). */
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { links } from "../site-shared/doors.json";
@@ -91,18 +91,31 @@ describe.skipIf(!existsSync("dist/index.js"))("first check from packed README fi
   }, 25_000);
 
   function install(pkg: Pack) {
-    const cwd = mkTmp();
+    // Without npm init, npm would install in this parent project.
+    const parent = mkTmp();
+    const manifest = join(parent, "package.json");
+    const original = '{"name":"parent","private":true}\n';
+    writeFileSync(manifest, original);
+    const cwd = join(parent, "example");
+    mkdirSync(cwd);
+    npm(cwd, ["init", "-y"], root);
+    expect(existsSync(join(cwd, "package.json"))).toBe(true);
+
     // Disable automatic peer installation for the missing-core control. No shell metacharacters
     // or temporary paths go to npm.cmd on Windows.
     copyFileSync(join(root, pkg.filename), join(cwd, "local.tgz"));
     const flags = pkg === web ? ["--legacy-peer-deps"] : [];
-    npm(cwd, ["install", "--prefix=.", "./local.tgz", "--omit=optional", "--no-audit", "--no-fund", ...flags], root);
+    npm(cwd, ["install", "./local.tgz", "--omit=optional", "--no-audit", "--no-fund", ...flags], root);
+    expect(readFileSync(manifest, "utf8")).toBe(original);
+    expect(existsSync(join(parent, "node_modules"))).toBe(false);
     return cwd;
   }
 
   // One clean installation for all three routes. Each must find it by its full name, and
   // the missing-peer case below runs in a separate directory.
   beforeAll(() => {
+    // Run the printed steps with the packed core in place of the registry name.
+    expect(previews.web.replaceAll("\r\n", "\n")).toContain(`\nnpm init -y\nnpm install ${core.name}\n`);
     project = install(core);
   }, 25_000);
 
