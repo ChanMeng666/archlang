@@ -169,3 +169,18 @@ describe("the landing and the floor under it", () => {
     expect(on(body(3000).replace("(1200,1100)", "(4000,1100)"))).toEqual([]);
   });
 });
+
+it("bounded work", () => {
+  const n = 56;
+  const body = `wall id=w partition thickness 100 { (0,0) (5000,0) }
+    for i in 0..${n} { door on w at 1500+i width 900 }`;
+  const expected = (n * (n - 1)) / 2;
+  const full = ruleOnFirst(body, "opening-overlap", MAX_LINT_PLAN_STEPS);
+  expect(full.found).toHaveLength(expected);
+  expect(full.skips).toEqual([]);
+  const cut = ruleOnFirst(body, "opening-overlap", 0);
+  expect(cut.skips).toEqual(["plan-budget"]);
+  expect(cut.found.length).toBeGreaterThan(0);
+  expect(cut.found.length).toBeLessThan(expected);
+  expect(cut.found.map((d) => d.message)).toEqual(full.found.slice(0, cut.found.length).map((d) => d.message));
+});

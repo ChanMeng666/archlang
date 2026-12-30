@@ -211,6 +211,7 @@ export type LintSkipReason =
   /** Comparing the storey's pieces with one another or with its walls and polygon rooms passed the step
    *  budget (`pairAllowance`, `src/lint/storey-allowance.ts`): the pieces the rule had not reached are not judged. */
   | "furniture-budget"
+  | "opening-budget"
   /** Reading which rooms the storey's demolished walls leave joined passed the step budget
    *  (`src/analyze/demolished-runs.ts`; RM9.543): no rule reports how a room is reached there. */
   | "open-run-budget"
@@ -324,6 +325,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "curved-front-wall": "a curved wall crosses the space in front of a sink, basin or WC",
   "unsized-column": "a column drawn by a plugin has no size to measure to",
   "front-budget": "too many fixtures, columns and walls on the storey to read what stands in front of each",
+  "opening-budget": "the step limit stopped the opening checks on this storey",
   "furniture-budget":
     "too much furniture, or too many walls and doors round it, to compare it all on this storey, so the pieces not yet reached are not judged, or a reach-in closet is judged as a room to walk into",
   "plan-budget":
