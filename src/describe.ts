@@ -128,7 +128,7 @@ import { copyFurnitureRows, furnitureSummaries } from "./describe/furniture.js";
 import { MAX_LINT_PLAN_STEPS, type PlanSteps, type StepStop } from "./lint/plan-steps.js";
 import { storeyAllowance } from "./lint/storey-allowance.js";
 import { roundArea, roundHundredths } from "./num-format.js";
-import { r2 } from "./describe/shared.js";
+import { outdoorAreaTotal, r2 } from "./describe/shared.js";
 import { r3 } from "./describe/shared-rows.js";
 import { barriersOf } from "./wall-band.js";
 import { blockStairFacts, buildVerticalReport, shaftArrivalSeeds } from "./describe/verticals.js";
@@ -994,7 +994,7 @@ function summarizeStorey(
     // Never a sum over a subset: one omitted room omits the total.
     ...(netFloor !== undefined ? { net_floor_area_m2: netFloor } : {}),
     // Outdoor area keeps the sum of the rounded surface rows. Spread, so a plan with no ground has no key at all.
-    ...(outdoor.length > 0 ? { outdoor_area_m2: roundHundredths(outdoor.reduce((s, o) => s + o.area_m2, 0)) } : {}),
+    ...(outdoor.length > 0 ? { outdoor_area_m2: outdoorAreaTotal(outdoor) } : {}),
   };
 
   // Reuse the sheet's grouping and row rounding. The all-surfaces total above includes unlisted ground.
