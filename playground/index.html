@@ -39,7 +39,6 @@
           } catch (e) {}
         }
         if (other) root.classList.add("pg-other");
-        // Hide a spent tip before paint.
         try {
           if (localStorage.getItem("archlang.pg.knobsTip") !== null) root.classList.add("pg-knobs-tip-spent");
         } catch (e) {}
@@ -123,7 +122,6 @@
         ]
       }
     </script>
-    <!-- Keep the tip off compilerPath. chrome.css handles visibility. -->
     <style>
       .knobs-tip {
         position: absolute;
@@ -149,38 +147,36 @@
       .knobs-tip-text {
         flex: 1 1 12rem;
       }
-      .knobs-tip #knobsTipTry {
+      .knobs-tip button {
+        height: 28px;
+        border-radius: 3px;
+        cursor: pointer;
+      }
+      #knobsTipTry {
         font-family: var(--font-display);
         font-variation-settings: "wdth" 88, "wght" 600;
         font-size: 11px;
         letter-spacing: 0.04em;
         text-transform: uppercase;
-        height: 28px;
         padding: 0 10px;
         border: 1px solid var(--hairline);
-        border-radius: 3px;
         background: var(--ink);
         color: var(--paper);
-        cursor: pointer;
       }
-      .knobs-tip #knobsTipTry:hover {
+      #knobsTipTry:hover {
         background: var(--redline-ink);
         border-color: var(--redline-ink);
       }
-      .knobs-tip #knobsTipTry:focus-visible,
-      .knobs-tip-x:focus-visible {
+      .knobs-tip button:focus-visible {
         outline: 2px solid var(--redline-ink);
         outline-offset: 1px;
       }
       .knobs-tip-x {
         width: 28px;
-        height: 28px;
         padding: 0;
         border: 0;
-        border-radius: 3px;
         background: transparent;
         color: var(--ink-muted);
-        cursor: pointer;
         font-size: 16px;
         line-height: 1;
       }
@@ -194,14 +190,16 @@
           inset: auto 336px 8px 8px;
           max-width: none;
         }
-        .knobs-tip #knobsTipTry {
-          min-height: 44px;
+        .knobs-tip button {
+          height: 44px;
+        }
+        #knobsTipTry {
           font-size: 12px;
           padding: 0 14px;
         }
         .knobs-tip-x {
           width: 44px;
-          height: 44px;
+          flex: none;
         }
       }
       @media (width < 600px) {
@@ -212,11 +210,23 @@
           padding-block: 4px;
         }
       }
-      @media (width < 448px), (width < 600px) and (orientation: portrait) {
+      @media (width < 448px), (width < 600px) and (orientation: portrait), (width < 600px) and (height < 320px) {
         /* Keep the phone's initial layout until focus enters the toolbar. */
         .knobs-tip:not(.raised) {
           bottom: 8px;
           padding-block: 8px;
+        }
+      }
+      @media (410px <= width < 600px) and (height < 320px) {
+        /* The gap above the toolbar also holds Plan / 3D on the left and Walk on the right. */
+        .knobs-tip.raised {
+          inset: auto 68px 64px 120px;
+          flex-wrap: nowrap;
+          padding: 2px 4px;
+          gap: 4px;
+        }
+        #knobsTipTry {
+          padding: 0 4px;
         }
       }
     </style>
@@ -443,7 +453,6 @@
         </div>
         <div id="preview" class="tabview active" role="tabpanel" aria-labelledby="tab-preview">
           <div class="pz-viewport">
-            <!-- First visit (RM9.238), mounted by knobs-tip.ts. -->
             <p class="knobs-tip" id="knobsTip" role="status">
               <span class="knobs-tip-text">Drag a number under Knobs to redraw the plan.</span>
               <button type="button" id="knobsTipTry">Try Resizable Flat</button>

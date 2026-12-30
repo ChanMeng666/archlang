@@ -31,6 +31,31 @@ const viewBoxWidth = (page: Page) =>
 /** The page's `#z=` hash, decoded by the playground's own codec. */
 const hashSource = async (page: Page) => srcFromHash(await page.evaluate(() => location.hash));
 
+async function tabThroughTools(page: Page) {
+  const tools = page.locator(".pz-toolbar button:visible");
+  await expect(tools).toHaveCount(6);
+  await page.locator("#knobsTipDismiss").focus();
+  for (const button of await tools.all()) {
+    await page.keyboard.press("Tab");
+    const [state] = await Promise.all([
+      button.evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        const t = document.getElementById("knobsTip")!.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+        return {
+          title: el.getAttribute("title"),
+          focused: document.activeElement === el && el.matches(":focus-visible"),
+          clear: t.right <= b.left - ring || t.bottom <= b.top - ring,
+          onTop: el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)),
+        };
+      }),
+      expect(button).toBeInViewport({ ratio: 1 }),
+    ]);
+    expect(state, state.title ?? "toolbar button").toMatchObject({ focused: true, clear: true, onTop: true });
+  }
+}
+
 test.describe("knobs", () => {
   test("absent for a plan without top-level number lets (the default plan)", async ({ page }) => {
     await page.goto("/");
@@ -63,7 +88,6 @@ test.describe("knobs", () => {
     const tip = page.locator("#knobsTip");
     const toolbar = page.locator(".pz-toolbar");
     const buttons = toolbar.locator("button:visible");
-    await expect(buttons).toHaveCount(6);
     await expect(tip).toBeInViewport({ ratio: 1 });
     const clear = await toolbar.evaluate((bar) => {
       const t = document.getElementById("knobsTip")!.getBoundingClientRect();
@@ -72,24 +96,7 @@ test.describe("knobs", () => {
     });
     expect(clear, "the toolbar is visible even before tabbing").toBe(true);
 
-    await page.locator("#knobsTipDismiss").focus();
-    for (const button of await buttons.all()) {
-      await page.keyboard.press("Tab");
-      await expect(button).toBeFocused();
-      await expect(button).toBeInViewport({ ratio: 1 });
-      const exposed = await button.evaluate((el) => {
-        const b = el.getBoundingClientRect();
-        const t = document.getElementById("knobsTip")!.getBoundingClientRect();
-        const style = getComputedStyle(el);
-        const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
-        return (
-          el.matches(":focus-visible") &&
-          (t.right <= b.left - ring || t.bottom <= b.top - ring) &&
-          el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2))
-        );
-      });
-      expect(exposed, (await button.getAttribute("title")) ?? "toolbar button").toBe(true);
-    }
+    await tabThroughTools(page);
     await expect(tip).toBeVisible();
 
     // A short landscape viewport has room for one row above the toolbar.
@@ -119,6 +126,26 @@ test.describe("knobs", () => {
     await page.mouse.down();
     await page.mouse.up();
     await expect(page.locator("#knobsTip")).toBeHidden();
+  });
+
+  test("the tip clears Walk and focused tools on a short screen", async ({ page }) => {
+    await page.setViewportSize({ width: 512, height: 260 });
+    await page.goto("/");
+    await waitForPlan(page);
+    const tip = page.locator("#knobsTip");
+    const dismiss = page.locator("#knobsTipDismiss");
+    const dismissOnTop = () =>
+      dismiss.evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) === el;
+      });
+    await expect(tip).toBeInViewport({ ratio: 1 });
+    expect(await dismissOnTop()).toBe(true);
+    await tabThroughTools(page);
+    await expect(tip).toBeInViewport({ ratio: 1 });
+    expect(await dismissOnTop()).toBe(true);
+    await dismiss.click();
+    await expect(tip).toBeHidden();
   });
 
   test("parametric gets a slider per plain-number let, each with its label", async ({ page }) => {
