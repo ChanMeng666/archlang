@@ -125,7 +125,7 @@ async function compare(source: string, second = false, removed = 1) {
   const { scene, mesh, storeys } = built(source);
   const want = built(control);
   // Only the control changes names. Compare every byte of the GLB with those names,
-  // including node extras. Keep the scene's original ids and all its byte spans.
+  // including node extras. Keep the scene's original ids and all its UTF-16 spans.
   const named = (value: unknown) => {
     const json = JSON.stringify(value);
     return second ? json.replaceAll("roof_1", "roof_2") : json;

@@ -31,7 +31,7 @@ const lf = (s: string) => s.replace(/\r\n?/g, "\n");
 const read = (rel: string) => lf(readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8"));
 const KIT = read("examples/showcase/kit-of-parts.arch");
 const TWIN = read("examples/showcase/kit-of-parts.inline.arch");
-/** The annotated drawing without its click-to-source spans, which are byte offsets into each source. */
+/** The annotated drawing without its click-to-source spans, which are UTF-16 offsets into each source. */
 const unspanned = (svg: string) => svg.replace(/ data-span="\d+:\d+"/g, "");
 const codes = (diags: readonly { code?: string; severity: string }[]) =>
   diags.filter((d) => d.severity === "error").map((d) => d.code);

@@ -131,6 +131,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   leg and flag reversed ends on a one-way run. Shaft hints distinguish different kinds and directions,
   and no longer ask for a direction on an elevator. A garage door's headroom accounts for openings
   in the floor above.
+- The reference and command help now explain when heights appear, how to place openings
+  and furniture, where imports can come from, and how to read source positions in UTF-16
+  code units. The `height` hint covers plans, storeys, walls, doors, windows and cased
+  openings. The `north` message gives the range. We corrected the messages for `E_FURN_ROTATE` and
+  `E_DOOR_LIFT`, the explanations for `E_INTENT_NOT_ADJACENT` and `E_IMPORT_OUTSIDE_ROOT`,
+  and the furniture syntax (`rotate <deg>`).
 
 ### Internal
 

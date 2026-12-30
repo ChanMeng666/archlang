@@ -51,7 +51,7 @@ const errorCodes = (src: string) =>
     .diagnostics.filter((d) => d.severity === "error")
     .map((d) => d.code);
 
-/** `src` with every roof's plane clause blanked to spaces of the same length: the legacy roof, every byte offset kept. */
+/** `src` with every roof's plane clause blanked to spaces of the same length: the legacy roof, every UTF-16 offset kept. */
 const blanked = (src: string) => src.replace(/ (ridge|rise) [^\n#]*/g, (m) => " ".repeat(m.length));
 
 describe("roof planes draw nothing and move neither describe() nor lint()", () => {

@@ -10,7 +10,7 @@ import { describe, formatDiagnostic } from "@chanmeng666/archlang";
 /**
  * Per-use room counts and areas for one plan, over every storey. A room with several uses counts
  * toward each, so the rows can add up to more than the plan's total. A plan that does not compile
- * gives `ok: false` and its error diagnostics (each with a code and a byte span), never a thrown
+ * gives `ok: false` and its error diagnostics (each with a code and a UTF-16 span), never a thrown
  * error.
  */
 export function roomStats(source) {

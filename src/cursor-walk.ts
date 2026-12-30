@@ -77,7 +77,7 @@ function deepestExpr(e: Expr, offset: number): Expr | undefined {
   return inSpan(exprSpan(e), offset) ? e : undefined;
 }
 
-/** What the cursor found at a byte offset. */
+/** What the cursor found at a UTF-16 offset. */
 export interface CursorHit {
   /** The innermost statement enclosing the offset (may be an `error` node). */
   stmt?: Statement;

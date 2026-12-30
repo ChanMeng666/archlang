@@ -1,5 +1,5 @@
 /**
- * The byte span of an element statement's `id=<name>` name, and of the one word a did-you-mean
+ * The UTF-16 span of an element statement's `id=<name>` name, and of the one word a did-you-mean
  * fix rewrites (AF2), kept beside the AST. A leaf: the parser records spans here and the resolver
  * reads them, so reading one never loads the parser. Kept here for the same reason: the clause a call on a
  * roof's line may have been meant as ({@link roofClauseOf}).
@@ -14,7 +14,7 @@
 import type { Span } from "./diagnostics.js";
 
 /**
- * The byte span of each element statement's `id=<name>` NAME, kept beside the AST rather than
+ * The UTF-16 span of each element statement's `id=<name>` NAME, kept beside the AST rather than
  * in it, so the AST (and every projection of it, `arch ast --json` included) is unchanged. Read
  * by a diagnostic that is about the id itself (`E_WALL_ID_RESERVED`).
  */
@@ -67,7 +67,7 @@ export function recordRoofClause(call: object, clause: string): void {
 // ---- the reference index of room and wall ids (RM9.53) --------------------------------
 
 /**
- * The byte span of a reference a statement holds as a bare string (`swing into <room>`,
+ * The UTF-16 span of a reference a statement holds as a bare string (`swing into <room>`,
  * `in <room>`, the `wall <id>` clause, `dim radius <wall>`), keyed by the object that holds it
  * and the field's name. Beside the AST, as the other spans here are.
  */
@@ -118,7 +118,7 @@ export interface IdDecl {
   local: string;
 }
 
-/** One successful lookup of an element by id: the name looked up, and the bytes that wrote it. */
+/** One successful lookup of an element by id: the name looked up, and its source range. */
 export interface IdUse {
   /** The kind the lookup reads (`swing into` a room, `on` a wall); `""` when it reads any element. */
   kind: "room" | "wall" | "";

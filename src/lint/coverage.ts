@@ -128,7 +128,7 @@ export type LintSkipReason =
   /** A curved wall stands near a WC's side, which `W_WC_SIDE_CLEARANCE` does not measure
    *  (PS2.11a): that WC is not judged. */
   | "curved-wc-wall"
-  /** The plan authors no height anywhere (`describe().heights` is absent), so a flight's run is
+  /** The plan writes no storey or wall height, sill or head, so a flight's run is
    *  not judged against a storey height the author never stated (`W_STAIR_TOO_STEEP`, PS2.11e). */
   | "no-storey-height"
   /** A curved wall stands near a stair's landing, which `W_STAIR_NO_LANDING` and

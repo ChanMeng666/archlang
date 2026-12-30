@@ -54,7 +54,7 @@ export interface IdSymbol {
   kind: string;
   /** The `id=<name>` name's span. */
   decl: Span;
-  /** The id's bytes in each reference, in source order, without the declaration. */
+  /** The id's source range in each reference, in source order, without the declaration. */
   uses: Span[];
   /** Why a rename of this id is refused, when one of its uses cannot be edited. */
   blocked?: string;

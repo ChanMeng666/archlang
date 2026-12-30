@@ -41,7 +41,7 @@
  *   (`contacts_truncated: true`, and a line under Held): `held` may then be incomplete.
  * - **diagnostics**: `broke` (on the after side only) and `healed` (on the before side only), and
  *   `unchanged_count`. A diagnostic's element is the one recorded as it was raised, read among the elements of the
- *   statement that contains its span, in its own file and storey (`src/diagnostic-element.ts`; byte offsets move when `--set`
+ *   statement that contains its span, in its own file and storey (`src/diagnostic-element.ts`; UTF-16 offsets move when `--set`
  *   changes the length of a value, so spans themselves never key); when the statement made several and
  *   nothing tells which, `among` lists them. The two sides are paired in passes ({@link diagnosticDelta}):
  *   by channel, code, storey and element. Grid snaps also distinguish the clause. Polygon vertices
@@ -496,7 +496,7 @@ export interface KeepImpact {
   /** `changed` is empty because its names did not fit in the step budget, as on
    *  {@link ImpactChange.why_omitted}: at least one target changed. */
   changed_omitted?: "budget";
-  /** Its byte span on the after side (the before side's when removed). */
+  /** Its UTF-16 span on the after side (the before side's when removed). */
   span?: [number, number];
 }
 

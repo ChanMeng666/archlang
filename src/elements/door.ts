@@ -338,10 +338,7 @@ function resolveLift(n: DoorNode, head: number | undefined, id: string, ctx: Res
     );
   if (n.head === undefined) {
     if (kind === "vertical") return { kind, depth: 0 };
-    return refuse(
-      "but writes no `head`, and the panel's depth into the room comes from it",
-      "Write the door's `head <mm>`, the height of its opening.",
-    );
+    return refuse("but no `head`", "Write `head <mm>` or `lift vertical`.");
   }
   // A refused `head` has its own error.
   if (head === undefined) return undefined;
@@ -448,7 +445,7 @@ export const door: ElementDef = {
     const lift: Pick<DoorNode, "lift" | "liftHigh" | "liftSpan"> = {};
     const landing: Pick<DoorNode, "landing"> = {};
     const heights: OpeningHeightClauses = {};
-    // `slide left|right` — which way the panel travels. Its byte span (or the zero-width point
+    // `slide left|right` — which way the panel travels. Its UTF-16 span (or the zero-width point
     // where one could be inserted: the end of the placement or of `width`, `wall`, `hinge` or
     // `swing`, whichever is latest) is recorded so `W_POCKET_RUN`'s reverse-slide fix can
     // rewrite exactly that clause. Same shape as `FurnitureNode.rotateSpan`, with one

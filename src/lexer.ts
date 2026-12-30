@@ -59,9 +59,9 @@ export interface Token {
   raw?: string;
   line: number;
   col: number;
-  /** Byte offset of the token's first character into the source. */
+  /** UTF-16 offset of the token's first character into the source. */
   start: number;
-  /** Byte offset just past the token's last character. */
+  /** UTF-16 offset just past the token's last character. */
   end: number;
 }
 
@@ -74,7 +74,7 @@ export function describeToken(t: Token): string {
 
 /** A piece of trivia: a line comment, kept so the formatter is non-destructive. */
 export interface Comment {
-  /** Byte span covering the comment including its leading `#` (excludes the newline). */
+  /** UTF-16 span covering the comment including its leading `#` (excludes the newline). */
   span: { start: number; end: number };
   /** The comment text including the leading `#`. */
   text: string;

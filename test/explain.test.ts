@@ -105,7 +105,7 @@ describe("no diagnostic the compiler emits is uncoded", () => {
     ["W_EMPTY_PLAN", "the subject is the plan itself — there is no statement to underline, because there are none"],
   ]);
 
-  it("every diagnostic carries a catalogued code, and a byte span unless it is whole-plan", () => {
+  it("every diagnostic carries a catalogued code, and a UTF-16 span unless it is whole-plan", () => {
     const bad: string[] = [];
     let seen = 0;
     for (const [label, src] of SOURCES) {

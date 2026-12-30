@@ -8,7 +8,7 @@
 import { defineEntries, e, w } from "./entry.js";
 
 const cornerHint =
-  "The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.";
+  "The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.";
 
 const onWall =
   "Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is.";
@@ -57,9 +57,9 @@ export const OPENINGS_ENTRIES = defineEntries({
     "wall id=w1 exterior thickness 200 { (0,0) (4000,0) }\ndoor sliding on w1 at 50% width 1200 open 1   # fixed: within [0,1]",
   ),
   E_DOOR_LIFT: e(
-    "A garage door's `lift` needs a `head`, and `lift high` a length below it.",
+    "Garage doors with `lift standard` or `lift high` need a `head`, and `lift high` a length below it. `lift vertical` needs neither.",
     "`lift standard|high <mm>|vertical` says where a `garage` door's panel goes when it opens, and the plan draws how far it reaches into the room: the `head` for `standard`, the `head` less the length for `high`. Either is refused on a door that writes no `head`, because the default head is an assumption and a depth drawn from it would look measured. The length after `high` counts from the head of the opening up to where the panel turns level, so it must be more than 0 (at 0 the panel turns at the head: `lift standard`) and less than the `head` (from there on nothing is left to turn level: `lift vertical`). `lift vertical` reaches nowhere into the room and needs no `head`.",
-    "Write the door's `head` in millimetres; for `lift high`, a length more than 0 and less than it, or the word the length already means: `lift standard` or `lift vertical`.",
+    "For `lift standard` or `lift high`, write `head` in mm. The `high` length must be positive and below the head. Use `lift vertical` for no overhead panel.",
     "wall id=w exterior thickness 240 { (0,0) (6000,0) }\ndoor garage on w at 50% width 3500 lift standard   # error: no head",
     "height 4000\nwall id=w exterior thickness 240 { (0,0) (6000,0) }\ndoor garage on w at 50% width 3500 lift standard head 3500   # fixed: the panel is 3500 deep",
   ),
@@ -193,19 +193,22 @@ export const OPENINGS_ENTRIES = defineEntries({
     "Door does not lie on any wall.",
     `A door's position is outside the reach of the nearest matching wall, or no wall matches its reference. ${cornerHint}`,
     `Move the door onto a wall. ${onWall}`,
-    "door at (9999,9999) width 900   # warning: not on a wall",
+    "wall id=w exterior thickness 200 { (0,0) (4000,0) }\ndoor at (2000,500) width 900 wall w",
+    "wall id=w exterior thickness 200 { (0,0) (4000,0) }\ndoor on w at center width 900",
   ),
   W_WINDOW_OFF_WALL: w(
     "Window does not lie on any wall.",
     `A window's position is outside the reach of the nearest matching wall, or no wall matches its reference. ${cornerHint}`,
     `Move the window onto a wall. ${onWall}`,
-    "window at (9999,9999) width 1200   # warning: not on a wall",
+    "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nwindow at (2000,500) width 1200 wall w",
+    "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nwindow on w at center width 1200",
   ),
   W_OPENING_OFF_WALL: w(
     "Opening does not lie on any wall.",
     `A cased opening's position is outside the reach of the nearest matching wall, or no wall matches its reference. ${cornerHint}`,
     `Move the opening onto a wall. ${onWall}`,
-    "opening at (9999,9999) width 1000   # warning: not on a wall",
+    "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nopening at (2000,500) width 1000 wall w",
+    "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nopening on w at center width 1000",
   ),
   W_OPENING_AT_JUNCTION: w(
     "An opening runs into a wall junction, or leaves too short a nib of wall beside a jamb.",

@@ -16,7 +16,7 @@ abstract: >-
   A declarative language that compiles floor-plan source to professional SVG, DXF, PDF, PNG
   and ASCII drawings. The compiler is pure, synchronous, deterministic and has no runtime
   dependencies, and its diagnostic surface is designed as a protocol for language-model
-  authors: catalogued codes carrying byte spans, machine-applicable fixes with declared
+  authors: catalogued codes carrying UTF-16 spans, machine-applicable fixes with declared
   applicability tiers, and a semantic description channel that lets a text-only agent verify
   what it drew without rasterising anything.
 type: software

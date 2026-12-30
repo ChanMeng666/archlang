@@ -57,7 +57,7 @@ import {
 type Core = typeof import("@chanmeng666/archlang", { with: { "resolution-mode": "import" }});
 type CoreCompletionKind = import("@chanmeng666/archlang", { with: { "resolution-mode": "import" }}).CompletionKind;
 
-/** A byte span in the source (the core's `Span`). */
+/** A UTF-16 span in the source (the core's `Span`). */
 export type Span = import("@chanmeng666/archlang", { with: { "resolution-mode": "import" }}).Span;
 /** The slice of `@chanmeng666/archlang` this adapter uses: services and room-edge vocabulary. */
 export type CoreLsp = Pick<
@@ -118,7 +118,7 @@ const diagnosticKey = (code: string | undefined, start: number, end: number): st
  *
  * A component's body statements carry spans into the module they were WRITTEN
  * in, so a diagnostic raised inside an `import`ed component — and every
- * `fixes[].edits[].span` on it — addresses bytes of that module, not of the
+ * `fixes[].edits[].span` on it — indexes the text of that module, not of the
  * document the editor has open. The core's `applyFixes` refuses such a fix for
  * exactly this reason (before v1.22 it did not, and an imported component's
  * off-wall-door fix rewrote the middle of the importer's `wall` statement); the

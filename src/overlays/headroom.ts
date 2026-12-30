@@ -289,7 +289,7 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
               ...(m.omitted === "no-lining" ? [NO_LINING_HINT, ...(clear !== undefined ? [flatHint(clear)] : [])] : []),
             ],
         ...(related.length > 0 ? { relatedSpans: related } : {}),
-        // A room placed from an imported file: its span is in that file's bytes, so the file is named.
+        // A room placed from an imported file: its span indexes that file's text, so the file is named.
         ...(room.span ? { span: room.span } : {}),
         ...(room._file !== undefined ? { file: room._file } : {}),
         ...(level !== undefined ? { level } : {}),

@@ -143,7 +143,7 @@ describe("lint tool", () => {
     const first = (out.diagnostics as Array<Record<string, unknown>>)[0]!;
     expect(first.severity).toBe("warning");
     // diagnosticToJson's projection is the whole point of the shim's `toJson` —
-    // a host gets line/col, not a raw byte span it would have to resolve itself.
+    // a host gets line/col, not a raw UTF-16 span it would have to resolve itself.
     expect(typeof first.line).toBe("number");
     expect(typeof first.col).toBe("number");
   });

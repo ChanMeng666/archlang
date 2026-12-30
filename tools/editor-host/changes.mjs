@@ -82,8 +82,8 @@ export const NOTES = Object.freeze({
 
 /** Why an `unpairable` diagnostic cannot be tied to one object. */
 export const UNPAIRABLE_CAUSES = Object.freeze({
-  "no-element": "it names no element (a plan-level diagnostic, with no byte span)",
-  "same-span": "its draft returns it more than once at the same code, byte span and storey",
+  "no-element": "it names no element (a plan-level diagnostic, with no UTF-16 span)",
+  "same-span": "its draft returns it more than once at the same code, UTF-16 span and storey",
   "shared-statement":
     "its statement makes several elements (a `for` loop's body, or `walls from rooms`), walls included, listed by id",
   renumbered:
@@ -185,7 +185,7 @@ function cutShort(draft, unchecked) {
   return notes;
 }
 
-/** Diagnostics one draft returns more than once at the same code, byte span, storey and file. */
+/** Diagnostics one draft returns more than once at the same code, UTF-16 span, storey and file. */
 function sameSpan(draft, diagnostics) {
   const seen = new Map();
   for (const d of diagnostics) {

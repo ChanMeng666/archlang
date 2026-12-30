@@ -200,7 +200,7 @@ export interface RepairChange {
    * happened, this says *where in the source* it happened.
    */
   via?: "at" | "inset" | "placement" | "rotate";
-  /** Byte span of the furniture statement in the ORIGINAL source. */
+  /** UTF-16 span of the furniture statement in the ORIGINAL source. */
   span?: Span;
   /** Human summary of every fix applied to this piece, in order. */
   reason: string;
@@ -213,7 +213,7 @@ export interface RepairChange {
 export interface RepairNote {
   id: string;
   reason: string;
-  /** Byte span of the furniture statement the note is about, when there is one. */
+  /** UTF-16 span of the furniture statement the note is about, when there is one. */
   span?: Span;
   /** The storey the note is about (multi-storey plans only) — see {@link RepairChange.level}. */
   level?: number;
@@ -1191,7 +1191,7 @@ function collectSites(plan: PlanNode): Site[] {
 
 const spanKey = (s: Span | undefined): string => (s ? `${s.start}:${s.end}` : "");
 
-/** Key linking a furniture statement to its resolved instances. The byte span alone
+/** Key linking a furniture statement to its resolved instances. The UTF-16 span alone
  *  could collide with a node linked in from another module (whose offsets are that
  *  file's), so the category joins it. */
 const instKey = (span: Span | undefined, category: string): string => `${spanKey(span)}|${category}`;
@@ -1943,7 +1943,7 @@ const MAX_ROUNDS = 24;
 const MAX_REPAIR_CHECKS_PER_PASS = 16;
 
 /**
- * Byte spans of the **original** source's furniture statements, keyed `${level}|${id}`.
+ * UTF-16 spans of the **original** source's furniture statements, keyed `${level}|${id}`.
  *
  * The first round fills it and every later round reads it: a later round parses a
  * re-*printed* source, so its own offsets index that intermediate text, not the source
@@ -2938,7 +2938,7 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
  * (statements belonging to another level resolve to nothing here and are left untouched).
  * `note` is already bound to this storey, and `notedIds` tracks the ids it reported so the
  * postcondition sweep below does not double-report them. `book`/`record` carry the
- * caller's own byte spans across rounds — see {@link SpanBook}.
+ * caller's own UTF-16 spans across rounds — see {@link SpanBook}.
  */
 function repairStorey(
   ir: ResolvedPlan,

@@ -50,7 +50,7 @@ describe("metric unit suffixes — folding", () => {
     expect(foldOne(".5m")).toBe(500); // leading-dot literal
   });
 
-  it("carries the suffix into the token's value + byte span", () => {
+  it("carries the suffix into the token's value + UTF-16 span", () => {
     const [t] = nums("1.2m");
     expect(t).toMatchObject({ type: "number", value: "1.2m", num: 1200 });
     const tok = lex("1.2m").tokens[0]!;

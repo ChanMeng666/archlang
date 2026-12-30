@@ -299,12 +299,9 @@ export interface OpeningSummary {
  * sensor height, a section, an extruded preview — and for an agent that has just authored
  * a 2200 mm parapet and has no other way to confirm it landed.
  *
- * The block is present **only when the source authored at least one `height`, `sill` or
- * `head` clause**, anywhere in the plan: a wall, a storey, an opening, an imported module —
- * or a `slab`, a `clear`, a `datum level` or a site's `ground` or `datum`, which open this block and
- * nothing else. That is the `doors[].kind` rule (present only when it is not the default) applied to a
- * whole block, and it is what makes the byte-identity law total — every plan written
- * before this layer existed describes exactly as it did.
+ * A plan, level or wall `height`, an opening's `sill` or `head`, a `slab`, `clear`,
+ * `datum level` or a site's `ground`, `datum` or `terrain` opens this block.
+ * Only the first three keywords (`height`, `sill`, `head`) enable opening heights.
  *
  * ## Why the walls are here rather than on a `walls[]` array
  *
@@ -1030,10 +1027,7 @@ export interface SceneSummary {
   sections?: SectionSummary[];
   /**
    * The storey's vertical datum — storey height, elevation, and every wall's
-   * height. **Absent unless the plan authored a height, sill or head somewhere**, which
-   * is what keeps every summary written before this layer byte-identical. See
-   * {@link HeightFacts}; the opening heights ride on `doors[]`/`windows[]`/`openings[]`
-   * under the same gate.
+   * height. See {@link HeightFacts} for when this block and the opening heights appear.
    */
   heights?: HeightFacts;
   /**
@@ -1320,7 +1314,7 @@ export interface SceneSummary {
    * (`facts: ["woflv"]`). See {@link WoflvFacts}.
    */
   woflv?: WoflvFacts;
-  /** All problems from parse/link/resolve, with byte spans and codes. */
+  /** All problems from parse/link/resolve, with UTF-16 spans and codes. */
   diagnostics: Diagnostic[];
   /**
    * The plan's `keep` invariants (ADR 0033), each measured against the resolved plan: one row

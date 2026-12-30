@@ -665,11 +665,8 @@ function summarizeStorey(
 
   // Which rooms' perimeters does this opening sit on? (≤2 for a door, 1 for a window.)
   // Shared with the lint connectivity rules — see analyze.ts.
-  // The vertical datum's gate. ONE boolean decides whether any height key appears
-  // anywhere in this summary — every `...(heights ? …)` below reads this and nothing else,
-  // so there is no second rule to disagree with the first. It is whole-PLAN (see
-  // `ResolvedPlan._heightsAuthored`), which is why a building whose upper floor alone
-  // declares a height reports heights on every page.
+  // Opening heights are enabled across the plan, even if only an upper floor declares one.
+  // The summary block has additional triggers below.
   const heights = ir._heightsAuthored;
   // The storey's `slab` and clear height (MF-D1, RM-D17) open the `heights` block too, and nothing
   // else: the openings' `head`/`sill`, lint, Plan JSON and the quantities keep reading
