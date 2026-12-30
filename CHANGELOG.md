@@ -369,6 +369,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The 3D and web component READMEs now point to the core package's window width check
   and show how to edit the example so both minimums pass.
+- In the repository only: `scripts/time-per-step.mjs` compares time per unit of work
+  across three sizes of each plan family and reports ratios by stage.
 
 ## [1.83.0] - 2026-12-28
 

@@ -946,6 +946,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/thick-wall-openings.test.ts` — A hosted opening reaches the room drawn to its wall face (RM9.691, #2608). Imports `src/analyze.ts`, `src/analyze/occupancy.ts`, `src/analyze/storey-light.ts`, `src/describe/openings.ts`, `src/index.ts`, `src/ir.ts`, `src/lint/context.ts`, `src/lint/rules/room-contents.ts`, `src/lint/rules/site.ts`, `src/lint/ruleset.ts`, `src/resolve-full.ts`, `src/site.ts`.
 - `test/thick-wall-rooms.test.ts` — Thick walls at room faces in enclosure, access, placement and advice (RM9.761). Imports `src/fixture-orientation.ts`, `src/index.ts`.
 - `test/thickness-note.test.ts` — The words of the `dims auto` wall-thickness line (card RM9.621): which walls it lists, in what order. Imports `src/sheet-text.ts`, `src/thickness-note.ts`.
+- `test/time-per-step.test.ts` — AF115 compares per-unit growth within each family and stage using a fake clock. Imports `test/fixtures/time-per-step.ts`.
 - `test/title-block-rows.test.ts` — Card SR7.74d: a title block's caption and value do not print over each other for a value the block accepts, when each character draws no wider than the stacking test prices it. Imports `src/ast.ts`, `src/chrome-layout.ts`, `src/index.ts`, `src/sheet-text.ts`, `src/text-metrics.ts`, `src/title-fit.ts`.
 - `test/tmp-helper.test.ts` — `test/helpers/tmp.ts` hands out temp directories in their long, canonical form, and `importSource` loads a module from any of them under Vite. Imports `test/helpers/tmp.ts`.
 - `test/tools-area-transfer.test.ts` — The offline shared-wall replay measures strips between actual faces and counts each storey's floor once. Imports `src/index.ts`.
@@ -1061,6 +1062,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/corpus-digests/stair.ts` — imports `test/helpers/digest-table.ts`, `test/tables/walls-from-rooms-plans.ts`.
 - `test/corpus-digests/whole.ts` — imports `test/helpers/digest-table.ts`.
 - `test/durations-reporter.ts` — imports `test/sequencer.ts`.
+- `test/fixtures/time-per-step.ts` — imports `src/analysis-steps.ts`.
 - `test/helpers/analysis-meter-law.ts` — imports `test/helpers/byte-identity-payload.ts`, `test/helpers/corpus.ts`, `test/helpers/digest.ts`, `test/helpers/world.ts`.
 - `test/helpers/arbitrary-joinery.ts` — imports `src/ast.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`, `src/geometry/joinery.ts`.
 - `test/helpers/arbitrary-plan.ts` — imports `src/ast.ts`, `src/datum.ts`, `src/fixtures-catalog.ts`, `src/grammar/tokens.ts`.
