@@ -8,6 +8,7 @@
  * reaches neither; esbuild splits shared code by the files each entry reaches, not by the
  * functions it calls.
  */
+import { sheetTableNodes } from "./sheet-table-nodes.js";
 import { renderCompileErrorSvg } from "./backends/error-svg.js";
 import { circulationWalks } from "./overlays/circulation.js";
 import { headroomLayer } from "./overlays/headroom.js";
@@ -48,6 +49,7 @@ export function compileUncached(source: string, opts: CompileOptions, work?: Com
   const result = compileUncachedWithoutErrorCard(
     source,
     opts,
+    sheetTableNodes,
     work,
     layer,
     toIso,

@@ -34,7 +34,7 @@
  */
 import type { CompileOptions, Diagnostic, LintOptions, PlanNode, Scene, SceneSummary, Statement } from "archlang";
 import { compile, makeVirtualWorld, THEMES } from "./compiler.js";
-import { KEEP_MEASURES } from "./keep-measures-core.js";
+import { KEEP_MEASURES, sheetTableNodes } from "./keep-measures-core.js";
 import {
   SITE_KEEPS_WAIT_MS,
   SITE_KEEPS_KEY,
@@ -485,6 +485,7 @@ export function runCompileJob(req: CompileRequest): CompileResult {
     site,
     describeDoor.value?.captions,
     KEEP_MEASURES,
+    sheetTableNodes,
   );
   const ok = errors.length === 0;
   const world = worldOptionsFor(req);
@@ -529,7 +530,7 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   // (playground/test/compile-worker.test.ts proves it over the examples).
   if (req.lintProfile !== null)
     result.gutter = req.theme
-      ? compile(req.source, { noCache: true, ...world }, site, undefined, KEEP_MEASURES).diagnostics
+      ? compile(req.source, { noCache: true, ...world }, site, undefined, KEEP_MEASURES, sheetTableNodes).diagnostics
       : result.diagnostics;
   if (ok && ast)
     result.knobPlan = {
@@ -553,6 +554,7 @@ export function sceneFor(
     siteKeepsNow(),
     describeDoor.value?.captions,
     KEEP_MEASURES,
+    sheetTableNodes,
   );
   const page = level === null ? undefined : pages?.find((p) => p.level === level);
   return (page ? page.scene : scene) ?? null;
@@ -575,6 +577,7 @@ export function drawingFrames(
     siteKeepsNow(),
     undefined,
     KEEP_MEASURES,
+    sheetTableNodes,
   );
   if (errors.length > 0 || !svg) return null;
   const viewBoxOf = (s: string) => /^<svg\b[^>]*\sviewBox="([^"]+)"/.exec(s)?.[1];

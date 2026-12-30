@@ -16,13 +16,19 @@ import type { CompileOptions, CompileResult } from "./types.js";
 const cache = new Map<string, CompileResult>();
 const CACHE_MAX = 64;
 
+// Only a table-free embed can omit this dependency. Never cache or show a partial sheet.
+function missingTableRenderer(): never {
+  throw new Error("compileDrawing requires the sheet renderer for a table");
+}
+
 /**
  * `compileWithoutErrorCard` (`src/compile-memo.ts`, which says what each argument does), but for `keeps`
  * (`KEEP_MEASURES`, `src/keep-measure.ts`): with none, the plan's keeps are not measured. The drawing is the
  * same, a keep moves nothing; but each `hard` keep is reported as not checked, and an error only the
  * measure finds (a keep naming no element, `E_KEEP_TARGET`; one that cannot be measured, `E_KEEP_MEASURE`) is
  * not raised. So a page compiles a source that writes a keep with `compileWithoutErrorCard`, once it has it.
- * A result with no measures has a memo key of its own.
+ * A result with no measures has a memo key of its own. Pass the sheet renderer for any plan
+ * that may have a table. It only runs for a laid-out table, and can never change a memo hit.
  *
  * @internal
  */
@@ -32,11 +38,24 @@ export function compileDrawing(
   site?: SiteKeepReader,
   captions?: Captions,
   keeps?: KeepMeasures,
+  sheetTableNodes: typeof import("./sheet-table-nodes.js").sheetTableNodes = missingTableRenderer,
 ): CompileResult {
   return memoised(
     source,
     chunkOptions(opts, ["circulation", "headroom", "woflv"]),
-    (s, o) => compileUncachedWithoutErrorCard(s, o, undefined, undefined, undefined, undefined, captions, site, keeps),
+    (s, o) =>
+      compileUncachedWithoutErrorCard(
+        s,
+        o,
+        sheetTableNodes,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        captions,
+        site,
+        keeps,
+      ),
     keeps ? unspoken(opts, captions) : `unmeasured ${unspoken(opts, captions)}`,
     site,
   );

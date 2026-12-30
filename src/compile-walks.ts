@@ -5,6 +5,7 @@
  *
  * @internal Not part of the package surface (`src/index.ts` does not export it).
  */
+import { sheetTableNodes } from "./sheet-table-nodes.js";
 import { chunkOptions, memoised } from "./compile-memo.js";
 import { captionsIn } from "./describe/caption.js";
 import { SPOKEN } from "./describe/spoken.js";
@@ -29,6 +30,7 @@ export function compileWithWalks(source: string, opts: CompileOptions = {}, site
       compileUncachedWithoutErrorCard(
         src,
         o,
+        sheetTableNodes,
         undefined,
         undefined,
         undefined,

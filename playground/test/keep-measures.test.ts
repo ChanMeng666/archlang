@@ -9,7 +9,13 @@ import { BUNDLED_LIBS } from "../src/bundled-libs.js";
 import { compile } from "../src/compiler.js";
 import { type CompileRequest, runCompileJob } from "../src/compile-worker.js";
 import { KEEP_MEASURES } from "../src/keep-measures-core.js";
-import { keepMeasuresFor, keepMeasuresNow, keepsUnchecked, writesKeep } from "../src/keep-measures-page.js";
+import {
+  keepMeasuresFor,
+  keepMeasuresNow,
+  keepsUnchecked,
+  writesKeep,
+  writesTable,
+} from "../src/keep-measures-page.js";
 import { siteKeepsNow } from "../src/site-keeps.js";
 import { siteKeepsUrlFor, writesSiteKeep } from "../src/site-keeps-page.js";
 
@@ -47,7 +53,11 @@ suite("the measures of a plan's keeps, in the playground", () => {
       const found = calls(code(f));
       expect(found.length, f).toBeGreaterThan(0);
       for (const call of found)
-        expect(call, f).toMatch(f === "embed.ts" ? /keepMeasuresNow\(\),?\s*\)$/ : /KEEP_MEASURES,?\s*\)$/);
+        expect(call, f).toMatch(
+          f === "embed.ts"
+            ? /keepMeasuresNow\(\),\s*sheetTableNodesNow\(\),?\s*\)$/
+            : /KEEP_MEASURES,\s*sheetTableNodes,?\s*\)$/,
+        );
     }
   });
 
@@ -112,6 +122,21 @@ suite("the measures of a plan's keeps, in the playground", () => {
     expect(JSON.stringify(compile(PLAN, {}, undefined, undefined, keepMeasuresNow()).diagnostics)).toBe(
       JSON.stringify(core.compile(PLAN).diagnostics),
     );
+  });
+
+  it("recognises the plan settings that can draw a table, even against a number", () => {
+    for (const setting of [
+      "schedule rooms",
+      "schedule outdoor",
+      "schedule fixtures",
+      "schedule openings",
+      "legend all",
+      'notes "中文"',
+    ]) {
+      expect(writesTable(setting)).toBe(true);
+      expect(writesTable("50" + setting)).toBe(true);
+    }
+    expect(writesTable(PLAN)).toBe(false);
   });
 
   it("the embed reaches them by a dynamic import alone", () => {

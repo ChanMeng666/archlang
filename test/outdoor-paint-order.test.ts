@@ -1,5 +1,6 @@
 /** Outdoor fills and fences keep their paint order across SVG layer groups (RM9.735). */
 
+import { sheetTableNodes } from "../src/sheet-table-nodes.js";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { compile, describe } from "../src/index.js";
@@ -348,7 +349,7 @@ ${body}
 it("keeps both pages when the drawing budget leaves no room to reorder", () => {
   const body = `${yard}\noutdoor water at (0,0) size 3000x2000`;
   const source = plan(`level 0 {\n${body}\n}\nlevel 1 {\n${body}\n}`);
-  const result = compileUncachedWithoutErrorCard(source, {}, undefined, () => ({
+  const result = compileUncachedWithoutErrorCard(source, {}, sheetTableNodes, undefined, () => ({
     units: MAX_DRAW_UNITS - 6 * 9, // Reserve everything except the six rectangles.
     diagnostics: [],
   }));
@@ -424,6 +425,7 @@ it.skipIf(!raster)("keeps the compiled page's fallback order when rasterizing th
   const result = compileUncachedWithoutErrorCard(
     plan(`${yard}\noutdoor water at (0,0) size 3000x2000`),
     {},
+    sheetTableNodes,
     undefined,
     () => ({
       units: MAX_DRAW_UNITS - 3 * 9,

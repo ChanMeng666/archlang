@@ -16,7 +16,14 @@ import { embedCompileOptions, embedRenders, hashParam, isEditable, renderDecisio
 import { createPanZoom } from "./pan-zoom.js";
 import { worldFor } from "./lib-world.js";
 import { libFilesFor, libFilesNow } from "./libs.js";
-import { KEEPS_NOT_CHECKED, keepMeasuresFor, keepMeasuresNow, keepsUnchecked } from "./keep-measures-page.js";
+import {
+  KEEPS_NOT_CHECKED,
+  keepMeasuresFor,
+  keepMeasuresNow,
+  keepsUnchecked,
+  sheetTableNodesNow,
+  TABLES_PENDING,
+} from "./keep-measures-page.js";
 import { siteKeepsNow, soon, terrainUnchecked, TERRAIN_NOT_CHECKED } from "./site-keeps.js";
 import { siteKeepsUrlFor } from "./site-keeps-page.js";
 import { readShared, SHARED_PLAN_NOTICE_SHORT, shareIdFromHash } from "./embed-share.js";
@@ -73,13 +80,23 @@ function render(source: string, refit: boolean): void {
   // (site-keeps-page.ts). So is one that writes any other keep, with what measures it (keep-measures-page.ts).
   // If either load fails the strip names the checks still missing from the preview.
   const site = siteKeepsNow();
-  const { svg, errors, diagnostics, ast } = compile(
-    source,
-    { ...opts, ...worldFor(source) },
-    site,
-    undefined,
-    keepMeasuresNow(),
-  );
+  let result: ReturnType<typeof compile>;
+  try {
+    result = compile(
+      source,
+      { ...opts, ...worldFor(source) },
+      site,
+      undefined,
+      keepMeasuresNow(),
+      sheetTableNodesNow(),
+    );
+  } catch (error) {
+    if (error !== TABLES_PENDING) throw error;
+    errEl.hidden = false;
+    errEl.textContent = "The compiler failed on this plan — try again or reload";
+    return;
+  }
+  const { svg, errors, diagnostics, ast } = result;
   let notice = keepsUnchecked(source) ? KEEPS_NOT_CHECKED : "";
   if (terrainUnchecked(ast, site)) notice = notice ? `${notice} ${TERRAIN_NOT_CHECKED}` : TERRAIN_NOT_CHECKED;
   const decision = renderDecision(hasGoodRender, errors, notice || null);
