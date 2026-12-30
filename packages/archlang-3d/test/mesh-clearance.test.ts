@@ -146,3 +146,29 @@ it("keeps curved frame and pane within both wall faces in either direction", () 
     }
   }
 });
+
+it("stands furniture on its room's finish, including successive overlap lifts", () => {
+  for (const [x, step] of [
+    [2999, 0.5],
+    [3000, 0],
+  ] as const) {
+    const { shells, ledger } = built(`plan "Floors" {
+      wall id=w exterior thickness 200 { (0,0) (9000,0) }
+      room id=a at (0,0) size 3000x4000 label ""
+      room id=b at (${x},0) size 3000x4000 label "卧室"
+      room id=c at (${2 * x},0) size 3000x4000 label "卧室"
+      furniture id=f bed in b centered size 1000x2000
+      furniture id=g bed in c centered size 1000x2000
+    }`);
+    for (const [room, id, lift] of [
+      ["b", "f", step],
+      ["c", "g", step * 2],
+    ] as const) {
+      expect(heights(shells("floor", room))).toEqual([lift, 5 + lift]);
+      const bed = shells("furniture", id);
+      expect(heights(bed)[0]).toBe(5 + lift);
+      expect(bed.map((s) => heights([s]))).toContainEqual([5 + lift, 95 + lift]);
+    }
+    expect(ledger.filter((a) => a.rule === "furniture-on-ground")).toEqual([]);
+  }
+});

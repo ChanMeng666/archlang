@@ -1706,7 +1706,9 @@ function levelNodes(
   // Floors: each room less the voids that fall in it.
   /** What an outdoor surface on a floor finds of it: the room, less what a carried roof took. */
   const finishes = new Map<Level["floors"][number], readonly Polygon[]>();
+  const floorLifts = new Map<string, number>();
   lv.floors.forEach((f, i) => {
+    if (f.lift) floorLifts.set(f.id, f.lift);
     let pieces = f.polygon.holes?.length ? [f.polygon] : lessVoids(f.polygon.outer, lv.voids, `floor:${f.id}`, ledger);
     if (laid.clearDoors) pieces = laid.clearDoors(pieces, ledger);
     const z0 = e + (f.lift ?? 0);
@@ -3208,9 +3210,11 @@ function levelNodes(
             ],
           })),
         };
-  /** How far a piece of furniture outdoors goes to the ground, whole (card RM9.427); one hung on a wall goes with it. */
+  /** Offset from the storey finish, shared by trim clearance and placement. A room takes
+   * its own lift. Outdoors a hung piece goes with its wall (card RM9.427). */
   const pieceOn = (f: Level["furniture"][number]): number => {
-    if (!ground || f.room) return 0;
+    if (f.room) return floorLifts.get(f.room) ?? 0;
+    if (!ground) return 0;
     if (f.asset.startsWith("t0:") && isHung(f.asset.slice(3))) return hungOn(lv.walls, walls, f, atSlab);
     return ground.at(f.centre) ? ground.zAt(f.centre) - e : 0;
   };
@@ -3555,7 +3559,7 @@ function levelNodes(
     if (!f.room && ground?.past(f.centre))
       ledger.push(outsideTerrain("furniture", f.id, lv.level, ground.zAt(f.centre), !ground.at(f.centre)));
     const parts = down === 0 ? fitted[i] : shifted(fitted[i] ?? null, down);
-    if (down !== 0)
+    if (!f.room && down !== 0)
       ledger.push({
         kind: "furniture",
         id: f.id,
