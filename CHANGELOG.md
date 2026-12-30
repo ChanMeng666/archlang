@@ -26,9 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   even on a curve. Adding or removing just `close` no longer shows a change in `diff` or
   breaks a lock in `impact`. For these walls, stair headroom warnings now use the correct
   maximum roof height over the floor, `W_BOUNDARY_NO_WALL` can suggest extending the wall,
-  and `preview --review` traces its outline without a return edge. The 3D inspector rounds
-  written dimensions, distances and section cut labels like the opening schedule. The
-  playground counts lines like the compiler when a file mixes line endings.
+  and `preview --review` traces its outline without a return edge. The 3D inspector uses
+  the width of the stair shown, even when the storey below has a stair with the same ID.
+  It rounds authored dimensions, distances and section cut labels like the opening schedule.
+  The playground counts lines like the compiler when a file mixes line endings.
 
 ### Internal
 
