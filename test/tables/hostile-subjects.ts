@@ -107,6 +107,12 @@ export const READERS: Readonly<Record<string, Reader>> = {
   renderErrorSvg: (s) => core.renderErrorSvg(s, everything(s)),
   nextDiagnostic: (s) => core.nextDiagnostic({ diagnostics: core.compile(s).diagnostics, lint: core.lint(s) }),
   applyFixes: (s) => core.applyFixes(s, allFixes(s)),
+  fixPassRejection: (s) => {
+    const pass = core.applyFixes(s, allFixes(s));
+    const after = core.compile(pass.output).diagnostics;
+    // No rejection is the usual answer, so it is written out.
+    return { rejection: core.fixPassRejection(s, pass.applied, core.compile(s).diagnostics, after) ?? null };
+  },
   rankFixes: (s) => core.rankFixes(allFixes(s)),
   explainUnfixed: (s) => core.explainUnfixed(everything(s), { declined: new Map() }),
   // The editor's questions, asked at offsets all over the source.
