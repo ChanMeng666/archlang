@@ -31,8 +31,8 @@ import type {
   TitleNode,
   WallNode,
 } from "./ast.js";
-import { eachStatement } from "./cursor-walk.js";
-import { chargeSteps, withStepMeter } from "./expr.js";
+import { eachStatement, statementExprs } from "./cursor-walk.js";
+import { chargeSteps, exprSpan, withStepMeter } from "./expr.js";
 import { refSpanOf } from "./id-spans.js";
 import { TITLE_FIELD_KEY } from "./ast.js";
 import { KEEP_GRADES, TITLE_FIELDS } from "./grammar/tokens.js";
@@ -244,7 +244,10 @@ export function checkedPlan(
   // The printer reads gaps and retained source runs in LF. CR-only input can use
   // the same offsets throughout. Values and comment text still come from the AST.
   const printSource = sourceLineBreak(source) === "\r" ? source.replaceAll("\r", "\n") : source;
-  for (const inPlace of [false, true]) {
+  // Once the diagnostic list is capped, settings beyond it can disappear
+  // without changing any reported code. Start with the written settings.
+  const capped = warnings?.some((d) => d.code === "W_DIAGNOSTIC_LIMIT");
+  for (const inPlace of capped ? [true] : [false, true]) {
     const formatted = formatPlan(plan, printSource, inPlace);
     if (readsBack(plan, formatted, false, warnings)) return formatted;
   }
@@ -335,6 +338,11 @@ function firstAfter<T>(sorted: readonly T[], at: (x: T) => number, offset: numbe
   return lo;
 }
 
+function hasComment(span: Range, comments: readonly Comment[]): boolean {
+  const c = comments[firstAfter(comments, (t) => t.span.start, span.start)];
+  return c !== undefined && c.span.start < span.end;
+}
+
 /** The comments written inside `span`, found without reading the others. */
 const commentsIn = (span: Range, comments: readonly Comment[]): Comment[] =>
   comments.slice(
@@ -394,6 +402,17 @@ function slotOf(s: Statement, comments: Comment[], source: string): Slot {
   // their operands. Keep the complete statement, including internal comments.
   if (s.span && ((s.kind === "fence" && s.arcSpan) || (s.kind === "furniture" && s.clear?.dupSpan)))
     return verbatim(s.span.start, s.span.end, source);
+  // A standalone comment can split an expression too. Check the parser's
+  // spans before flattening a leaf or moving a condition into a block.
+  // A point-list wall handles its head and points separately below.
+  const { start, end } = s.span!;
+  if ((s.kind !== "wall" || s.relation) && hasComment(s.span!, comments)) {
+    if (s.kind === "let" || s.kind === "assign") return { ...verbatim(start, end, source), statement: s };
+    for (const expr of statementExprs(s)) {
+      const span = exprSpan(expr);
+      if (span && hasComment(span, comments)) return { ...verbatim(start, end, source), statement: s };
+    }
+  }
   const woven =
     s.kind === "wall"
       ? wallDoc(s, comments, source)
@@ -402,7 +421,6 @@ function slotOf(s: Statement, comments: Comment[], source: string): Slot {
         : BLOCK_KINDS.has(s.kind) || (s.kind === "stair" && s.pieces !== undefined)
           ? statementDoc(s, comments, source)
           : undefined;
-  const { start, end } = s.span!;
   return { start, end, statement: s, block: woven !== undefined, doc: woven ?? statementDoc(s, comments, source) };
 }
 
@@ -444,7 +462,7 @@ function stripDoc(s: StripNode, comments: Comment[], source: string): Doc | unde
  */
 function wallDoc(s: WallNode, comments: Comment[], source: string): Doc | undefined {
   if (s.relation) return undefined;
-  const commented = commentsIn(s.span!, comments).length > 0;
+  const commented = hasComment(s.span!, comments);
   if (!commented && !gapHasBlank(s.span!.start, s.span!.end, source)) return undefined;
   const arcs = (s.arcs ?? []).flatMap((a) => (a?.span ? [a.span] : []));
   const tokens = tokensIn(s.span!, comments, source);
@@ -452,7 +470,9 @@ function wallDoc(s: WallNode, comments: Comment[], source: string): Doc | undefi
   let depth = 0;
   let k = 0;
   // The last block: a clause before the points may hold an `if` expression's.
-  for (let i = lastBlockOpen(tokens) + 1; i < tokens.length; i++) {
+  const open = lastBlockOpen(tokens);
+  if (open < 0) return undefined;
+  for (let i = open + 1; i < tokens.length; i++) {
     const t = tokens[i]!;
     while (k < arcs.length && t.start >= arcs[k]!.end) k++;
     if (k < arcs.length && t.start >= arcs[k]!.start) {
@@ -469,7 +489,11 @@ function wallDoc(s: WallNode, comments: Comment[], source: string): Doc | undefi
   const docs = wallPointStrs(s);
   if (docs.length !== at.length) return undefined;
   const slots = docs.map((doc, i) => ({ ...at[i]!, block: false, doc }));
-  return concat([wallHeadStr(s), " ", slotsDoc(slots, s.span!, comments, source)]);
+  const start = tokens[open]!.start;
+  const head = hasComment({ start: s.span!.start, end: start }, comments)
+    ? verbatim(s.span!.start, start, source).doc
+    : wallHeadStr(s) + " ";
+  return concat([head, slotsDoc(slots, { start, end: s.span!.end }, comments, source)]);
 }
 
 /**
@@ -739,12 +763,11 @@ function weaveSlots(slots: Slot[], comments: Comment[], source: string): Doc[] {
     // The slots are in source order and never overlap, and neither do the comments.
     while (next < slots.length && slots[next]!.start <= c.span.start) {
       const slot = slots[next]!;
-      // Leaf printers return one string without token offsets. A binding or
+      // Leaf printers return one string without token offsets. A point or
       // an inline comment needs its original tokens. Decide for the entire
       // leaf before placing even its first standalone comment.
       if (!slot.block && c.span.start < slot.end) {
-        const kind = slot.statement?.kind;
-        if (kind === "let" || kind === "assign" || commentsIn(slot, comments).some((t) => inline(t, source)))
+        if (!slot.statement || commentsIn(slot, comments).some((t) => inline(t, source)))
           slots[next] = { ...slot, ...verbatim(slot.start, slot.end, source) };
       }
       next++;

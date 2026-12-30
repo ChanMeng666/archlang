@@ -479,6 +479,10 @@ it("keeps comments inside the expression they follow, even between two bindings 
     "let a=1 let b=2 + # B\n3 * # factor\n4 # done\nlet c=5",
     "for i in 0..2 { let a=1 let b=(2 +\n# inside\n3) }",
     "let a=1 room at (0,0)\n# size\nsize 3000 + # extra\n10 x 2000",
+    "let a=1 room at (1 +\n# x\n2,0) size 2000x3000",
+    "let a=1 if 1 + # condition\n1 > 0 { let x=0 }",
+    "let a=1 wall w thickness 90 + # extra\n10 { (0,0) (3000,0) }",
+    "let a=1 wall w thickness 100 { (0,0) (3000 +\n# tip\n10,0) }",
     "let a=1 wall w thickness 100 { (0,0) (3000 + # tip\n10,0) }",
   ]) {
     const src = 'plan "P" { ' + body + "\n}";
@@ -517,7 +521,7 @@ it("keeps a trailing comment on each kind of setting, including those without AS
     "theme blueprint",
     'theme { font: "sans" }',
     'style wall { stroke: "#123456" }',
-    "grid 10 north up # first\nnotes \"last\"",
+    'grid 10 north up # first\nnotes "last"',
     "height 2500 + # extra\n500",
   ]) {
     const tail = setting.startsWith("datum") ? "level 0 {}" : "";
@@ -568,7 +572,9 @@ it("keeps one blank line between wall points with or without a comment", () => {
 });
 
 function codesOf(src: string) {
-  return describePlan(src).diagnostics.map((d) => d.code).sort();
+  return describePlan(src)
+    .diagnostics.map((d) => d.code)
+    .sort();
 }
 
 it("retains the written settings behind each parser warning, including duplicates across statements", () => {
@@ -596,4 +602,47 @@ it("retains the written settings behind each parser warning, including duplicate
   expect(once.formatted).toContain("north up\n  let a = 1\n  north down\n  let b = 2\n  north right");
   expect(codesOf(once.formatted)).toEqual(["W_EMPTY_PLAN", "W_SETTING_REPEATED", "W_SETTING_REPEATED"]);
   expect(formatChecked(once.formatted)).toEqual(once);
+});
+
+it("preserves settings beyond the parser warning limit", () => {
+  const setting = 'theme { foo: "x" }';
+  const src = 'plan "P" { ' + "let true=1 ".repeat(510) + setting + " }";
+  expect(parse(src).diagnostics.at(-1)?.code).toBe("W_DIAGNOSTIC_LIMIT");
+  const once = formatChecked(src);
+  expect(once.parsed).toBe(true);
+  expect(once.formatted.includes(setting)).toBe(true);
+  expect(formatChecked(once.formatted)).toEqual(once);
+});
+
+it("preserves comment owners and diagnostic multiplicity on seeded combinations of settings and gaps", () => {
+  const random = lcg(0x3700abcd);
+  const seen = new Set<string | undefined>();
+  for (let i = 0; i < 64; i++) {
+    const pick = (choices: string[]) => choices[Math.floor(random() * choices.length)]!;
+    const gap = (label: string) => pick([" ", "\n\n", " # " + label + "\n", " # " + label + "\n\n\n"]);
+    const n = 100 + Math.floor(random() * 900);
+    const settings = [
+      "north " + pick(["up", "right", "down"]),
+      pick(["grid 50", "north left", "north up north down"]),
+      "theme { " + pick(["font", "foont", "foo"]) + ': "中文" }',
+      "style wall { " + pick(["stroke", "strok"]) + ': "#123456" }',
+    ];
+    const lines = [
+      "let a=" + n,
+      settings.splice(Math.floor(random() * settings.length), 1)[0]!,
+      "let b=a +" + gap("sum") + n,
+      ...settings,
+      "wall w thickness 100 { (0,0)" + gap("point") + "(3000,0) }",
+    ];
+    const src = 'plan "P" { ' + lines.map((s, j) => s + gap(String(j))).join("") + "}" + gap("file");
+    const once = formatChecked(src);
+    expect(once.parsed, src).toBe(true);
+    expect(formatChecked(once.formatted), src).toEqual(once);
+    expect(commentOwners(once.formatted), src).toEqual(commentOwners(src));
+    const before = codesOf(src);
+    expect(codesOf(once.formatted), src).toEqual(before);
+    for (const code of before) seen.add(code);
+  }
+  for (const code of ["W_SETTING_REPEATED", "W_UNKNOWN_THEME_KEY", "W_UNKNOWN_STYLE_KEY"])
+    expect(seen.has(code)).toBe(true);
 });
