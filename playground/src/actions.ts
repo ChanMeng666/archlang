@@ -11,7 +11,7 @@ import { KEEP_MEASURES } from "./keep-measures-core.js";
 import { copyText, TextNotReady } from "./copy-text.js";
 import { worldFor } from "./lib-world.js";
 import { siteKeepsNow, terrainUnchecked } from "./site-keeps.js";
-import { exampleNameFor } from "./examples.js";
+import { exampleNameForText } from "./examples.js";
 import { buildChatPrompt, CHAT_HOSTS, type ChatHost, chatHostUrl, isChatHost } from "./llm-prompt.js";
 import { createShortLink, encodeSrc, fitsFullLink, set3dFlag, shareableHref, updateHash } from "./share-write.js";
 import { closeMenu as closeMenuAnimated } from "./menu-motion.js";
@@ -83,6 +83,7 @@ function closeMenu(menu: HTMLDetailsElement | null): void {
 type Describes = typeof import("./describe-core.js");
 
 interface ActionsCtx {
+  builtIns: Readonly<Record<string, string>> | undefined;
   getSource: () => string;
   loadSource: (src: string, refit?: boolean) => void;
   flash: (msg: string, opts?: FlashOpts) => void;
@@ -576,12 +577,16 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
   async function showEmbed() {
     const src = sourceForLink();
     if (src === null) return;
-    const example = exampleNameFor(src);
+    const theme = getThemeOverride();
+    const level = getLevel();
     // The gallery drawing is the source's own theme; under a View override it would
     // not be the picture on screen, so that case gets the plain link.
-    const drawn = example && !getThemeOverride() ? { example, level: getLevel() } : undefined;
     try {
-      const { openEmbedDialog } = await import("./embed-dialog.js");
+      const [{ openEmbedDialog }, example] = await Promise.all([
+        import("./embed-dialog.js"),
+        exampleNameForText(src, ctx.builtIns, "edit"),
+      ]);
+      const drawn = example && !theme ? { example, level } : undefined;
       const hash = await encodeSrc(src);
       countEvent({ e: "share", fmt: "embed" });
       const returnTo = els.shareMenu?.querySelector<HTMLElement>("summary") ?? null;
