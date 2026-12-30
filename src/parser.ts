@@ -216,7 +216,7 @@ interface BodyForm {
 const STRAY_CLAUSE_HINTS: ReadonlyMap<string, string> = new Map([
   [
     "height",
-    "Storey: on the `level` line, `level <n> height <mm> { … }`. Put wall `height` before `{`. Use `head` for a door or window, `sill` for a window.",
+    "Use `level <n> height <mm> { … }` for a storey, `height` before `{` for a wall, `head` for a door, `sill` and `head` for a window.",
   ],
   [
     "offset",

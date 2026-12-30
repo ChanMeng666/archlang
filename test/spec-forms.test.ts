@@ -2040,7 +2040,10 @@ describe("reference examples and their boundaries", () => {
 
   it("keeps the storey number when moving height to the level header", () => {
     expect(SETTING_GRAMMAR.height).toContain("body: E_PARSE");
-    for (const [level, height] of [[1, 2700], [2, 3200]] as const) {
+    for (const [level, height] of [
+      [1, 2700],
+      [2, 3200],
+    ] as const) {
       const [error] = errorsOf(plan(`level ${level} { height ${height} ${ROOM} }`));
       expect(error?.code).toBe("E_PARSE");
       const header = error?.hints?.[0]?.split("`").find((s) => s.startsWith("level "));
@@ -2070,11 +2073,9 @@ describe("reference examples and their boundaries", () => {
       expect(errors, body).toMatchObject([{ code: "E_PARSE" }]);
       const hint = errors[0]!.hints?.[0];
       expect(hint).toContain("level <n> height <mm> { … }");
-      expect(hint).toContain("wall");
-      expect(hint).toContain("window");
-      expect(hint).toContain("door");
-      expect(hint).toContain("`sill`");
-      expect(hint).toContain("`head`");
+      expect(hint).toContain("`height` before `{` for a wall");
+      expect(hint).toContain("`head` for a door");
+      expect(hint).toContain("`sill` and `head` for a window");
       expect(hint).not.toContain("level 1");
     }
     for (const body of [
