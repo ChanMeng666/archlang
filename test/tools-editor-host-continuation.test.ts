@@ -15,7 +15,7 @@ import { digest } from "../tools/editor-host/handoff.mjs";
 
 // Keep Node's real launcher. A one-shot preload lets a receiver stop before it reads
 // the delivery, without giving deliveries or the example an option to run arbitrary code.
-const child = vi.hoisted(() => ({ pid: 0, preload: "", timeout: 0 }));
+const child = vi.hoisted(() => ({ pid: 0, preload: "", observedTimeoutMs: 0 }));
 vi.mock("node:child_process", async (original) => {
   const real = await original<typeof import("node:child_process")>();
   return {
@@ -25,7 +25,7 @@ vi.mock("node:child_process", async (original) => {
       child.preload = "";
       const run = real.spawnSync(file, [...probe, ...args], options);
       child.pid = run.pid;
-      child.timeout = options.timeout ?? 0;
+      child.observedTimeoutMs = options.timeout ?? 0;
       return run;
     },
   };
@@ -124,7 +124,7 @@ it("runs the receiver in another process without inheriting the host environment
     expect(handOver(() => host, good)).toMatchObject({ answer: "next-draft", next: moved });
     expect(child.pid).toBeGreaterThan(0);
     expect(child.pid).not.toBe(process.pid);
-    expect(child.timeout).toBe(60_000);
+    expect(child.observedTimeoutMs).toBe(60_000);
   } finally {
     vi.unstubAllEnvs();
   }
