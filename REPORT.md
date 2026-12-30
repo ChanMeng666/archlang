@@ -8,7 +8,7 @@ I compared symptoms and causes with [cards.md](docs/plans/product-roadmap/cards.
 
 ## Replay
 
-Run `node report/cases.mjs` from the root. The six targeted groups contain fifteen drawings, eight with a confirmed error. These are fixed inputs with no random sampling. Each block below is the body of `plan "P" { … }`. The script prints a complete input with a second argument A, B or C. CLI cross-check for G1, with the same substitution available for each id:
+Run `node report/cases.mjs` from the root. The seven targeted groups contain seventeen drawings, nine with a confirmed error. These are fixed inputs with no random sampling. Each block below is the body of `plan "P" { … }`. The script prints a complete input with a second argument A, B or C. CLI cross-check for G1, with the same substitution available for each id:
 
 ```sh
 for side in A B; do
@@ -117,3 +117,20 @@ Both compile cleanly. The SVG hole moves as requested (first point 100,500 → 1
 **Trace.** `src/elements/void.ts` → `transform` recuts the ring with `piecesOfRing`. `src/analyze/room-holding-most.ts` → `roomHoldingMost` gives each whole cell to the room containing its centre. It compares 1,000,000 to 1,000,000 before moving, so the lower id wins. Afterwards (1100.1 − 100.1) × 1000 evaluates to 999999.9999999999 while the two right cells still total 1000000. `src/describe.ts` → `summarizeStorey/ownerOfRing` and `src/lint/rules/floor-gaps.ts` → `furnitureOnVoid.check` use the same vote.
 
 **Duplicate check.** No match in 34–41. Hunt 39 S1 / RM9.782 concerns two holes in a 3D slab. RM1.5a CRF2/CRF3 addressed input order and coordinate wording. Neither input changes declaration order. RM9.785 concerns net floor rounding, not void ownership.
+
+### P3 · F1 · A 124 mm translation removes a fence post from the drawing
+
+Run `node report/cases.mjs F1`. Each line below is a separate plan body.
+
+```arch
+fence { (0.1,0) (900.1,0) }
+fence { (124.1,0) (1024.1,0) }
+```
+
+The SVG vertical post marks are at x = [0.1, 450.1, 900.1] and [124.1, 1024.1]. Both runs have `fences[0].length_mm = 900`, `style = "picket"` and no compile or lint diagnostics. This changes a drawing convention only.
+
+**Expected.** B must also have a mark at 574.1. Both lengths are exactly 900 mm. The [fence reference](docs/language-reference.md#fence--a-boundary-line-on-the-ground-v131) says “two identical fences draw identically wherever they sit on the sheet” (4245–4248).
+
+**Trace.** `src/algebra/coordinates.ts` → `distanceBetween` subtracts 1024.1 − 124.1 as 899.9999999999999. In `src/elements/fence.ts`, `fence.render` uses `postCount`, rounding length / 600 to one interval instead of two at 1.5.
+
+**Duplicate check.** No matching card or report in 34–41. RM9.735 F6 concerns occlusion by a second layer. There is only one element here.

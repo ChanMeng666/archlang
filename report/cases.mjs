@@ -8,6 +8,7 @@ const gaps = [
   "strip right at (0,0) gap 12.7 height 3048 { room id=a size 2819.4 room id=b size 3048 }",
 ].map((s) => "grid 25.4\n" + s);
 const cases = {
+  F1: ["fence { (0.1,0) (900.1,0) }", "fence { (124.1,0) (1024.1,0) }"],
   S1: ["against wall w segment north side left", "against wall w segment 0 side left", "at (1900,100)"].map(
     (
       z,
@@ -73,6 +74,10 @@ for (const [key, pair] of Object.entries(cases)) {
             .split("\n")[1]
             .slice(0, 40),
           errors: c.diagnostics.map((x) => x.message),
+        }),
+        ...(key === "F1" && {
+          fence: d.fences[0],
+          posts: [...c.svg.matchAll(/<line x1="([^"]+)" y1="-[^"]+" x2="\1"/g)].map((m) => m[1]),
         }),
         ...(key === "G1" && {
           leaf: c.svg.match(/<g id="A-DOOR".*?<\/g>/s)[0].split("\n")[2],
