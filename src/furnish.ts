@@ -51,7 +51,8 @@
 
 import { resolvePlan } from "./resolve-full.js";
 import type { FurnitureAnchor, LevelNode, PlanNode, Point, Statement, UseKind, VerticalDir } from "./ast.js";
-import { type AnalyzeOptions, ROOM_CONTAINMENT_SLACK_MM, roomAreaMm2 } from "./analyze.js";
+import { type AnalyzeOptions, EXTERIOR_NODE, ROOM_CONTAINMENT_SLACK_MM, roomAreaMm2 } from "./analyze.js";
+import { computeCirculation, walkedFromShafts, type NavCache } from "./analyze/circulation.js";
 import { openingOnEdge } from "./analyze/connector-checks.js";
 import { roomUses } from "./analyze/room-uses.js";
 import { sourceLineAt, type Span } from "./diagnostics.js";
@@ -66,16 +67,24 @@ import {
   type RectEdge,
   rotateForBackEdge,
 } from "./fixture-orientation.js";
-import { ownAllowance, type TakeSteps } from "./analyze/column-parts.js";
+import { ownAllowance, type TakeSteps, walkSolids } from "./analyze/column-parts.js";
 import { intoColumn } from "./analyze/column-inside.js";
 import { defaultFootprint } from "./fixtures-catalog.js";
 import { frontClearanceMm } from "./fixtures-catalog-facts.js";
 import { FURNISH_TABLE, type FurnishItem, familyOf, servedBy, servedByPiece } from "./furnish-table.js";
-import { doorLeaves, normal, segmentsOfWall, sub, unit, type WallSegment } from "./geometry.js";
+import { doorLeaves, normal, segBox, segmentsOfWall, sub, unit, type WallSegment } from "./geometry.js";
 import { sectorIntersectsRect } from "./geometry/swing-overlap.js";
-import { distToPolygonEdge, pointInPolygon, polygonsOverlap, rectRing } from "./geometry/polygon.js";
+import { costedOverlapIndex } from "./geometry/grid-index.js";
+import {
+  distToPolygonEdge,
+  pointInPolygon,
+  polygonsOverlap,
+  rectRing,
+  RING_READS_PER_STEP,
+} from "./geometry/polygon.js";
 import { roomRing } from "./geometry/room-ring.js";
-import { type BBox, rectsOverlap } from "./geometry/rect.js";
+import { wallIntrusionDepth } from "./geometry/wall-intrusion.js";
+import { type BBox, rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
 import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "./geometry/door-rects.js";
 import type { RColumn, RDoor, RFurniture, ROpening, ResolvedLevel, ResolvedPlan, RRoom, RWall, RWindow } from "./ir.js";
 import { lex } from "./lexer.js";
@@ -93,6 +102,8 @@ import { type BuildingContext, buildLintContext } from "./lint/context.js";
 import { frontBlockers } from "./lint/fixture-paste.js";
 import { pairReads } from "./lint/pair-steps.js";
 import { floorColumns } from "./lint/standing-columns.js";
+import { pasteFailureWhy } from "./lint/rules/per-room.js";
+import { pairAllowance } from "./lint/storey-allowance.js";
 import { wcZoneClear } from "./lint/wc-front-zone.js";
 import type { ClearWorld } from "./furniture-relation.js";
 import { definingItems, pasteSet, useNoun } from "./lint/defining.js";
@@ -108,7 +119,7 @@ import { sourceConflicts } from "./repair.js";
 import { type EdgeLine, extremeRuns, rectilinear, rectInRing, ringParts, runRect } from "./room-tiling.js";
 import { piecesOf, verticalsOf } from "./vertical.js";
 import { kindsWith } from "./elements/facets.js";
-import { maxOf, pushAll } from "./many.js";
+import { maxOf, minOf, pushAll } from "./many.js";
 import { nameOrId } from "./element-name.js";
 
 // ---------------------------------------------------------------------------
@@ -305,6 +316,96 @@ export function gainedCodes(before: FurnishCodes, after: FurnishCodes): string[]
   return [...out].sort();
 }
 
+const NARROW = "W_PATH_TOO_NARROW";
+const hasNarrowWalk = (reading: FurnishCodes): boolean =>
+  reading.codes.has(NARROW) || [...(reading.profiles?.values() ?? [])].some((p) => p.has(NARROW));
+
+interface Walk {
+  blocked: boolean;
+  width: number;
+}
+const pathMinimum = maxOf(RULESETS.map((r) => r.minPathClearWidthMm));
+
+/**
+ * Record widths up to the strictest gated minimum. A walk that stops is
+ * always worse than one that reaches the room, even at the same width.
+ * Keep ids independent of names and of source spans shifted by insertion.
+ */
+function walkGrades(source: string, env: AnalyzeOptions): Map<string, Walk> | null {
+  const { ir, levels } = resolvePlan(source, env);
+  if (!ir) return null;
+  const take = ownAllowance();
+  const grades = new Map<string, Walk>();
+  const open = (mm: number): Walk => ({ blocked: false, width: Math.min(mm, pathMinimum) });
+  for (const st of storeysOf(ir, levels)) {
+    const ctx = buildLintContext(st.ir, DEFAULT_RULESET, LINT_RULES, st.building);
+    const arrivals = ctx.building.arrivalShafts;
+    // As in lint's walkOf, read standing columns once for both views.
+    const allowance = pairAllowance(ctx.building.planSteps);
+    const { solids } = walkSolids(ctx.furniture, ctx.columns, { ...ctx, walls: st.ir.walls }, (n) => allowance.take(n));
+    const navCache: NavCache = {};
+    const walk = ctx.walkAccess();
+    const all = ctx.arrivalAccess();
+    // Match pathTooNarrow's own-door view. The arrival graph already
+    // excludes balcony and roof doors that do not serve as entrances.
+    const own = new Set<string>();
+    const kept = ctx.walkWays();
+    if (kept) {
+      if (!take(all.entrances.length + all.edges.length)) return null;
+      const arrivals = new Set(all.entrances);
+      for (const e of all.edges)
+        if (arrivals.has(e.doorId) && !kept.has(e.doorId))
+          own.add(e.between[0] === EXTERIOR_NODE ? e.between[1] : e.between[0]);
+    }
+    for (const access of own.size ? [walk, all] : [walk]) {
+      const main = access === walk;
+      const model = computeCirculation(
+        ctx.rooms,
+        st.ir.walls,
+        ctx.doors,
+        ctx.openings,
+        solids,
+        walkedFromShafts(access, arrivals, ctx.rooms, st.ir),
+        ctx.rules.tolMm,
+        undefined,
+        ctx.verticals,
+        ctx.voids,
+        arrivals,
+        { navCache, routes: main },
+        ctx.openRuns,
+      );
+      if (!model) continue;
+      if (!take(model.rooms.length + (model.blocked?.length ?? 0) + model.routes.length)) return null;
+      const key = `${st.level ?? ""}|${main}|`;
+      // For a room with its own entrance, only losing the main walk
+      // matters in this view. Measure its usable width from all arrivals.
+      for (const r of model.rooms) {
+        const back = own.has(r.roomId);
+        if (main || back) grades.set(key + r.roomId, open(main && back ? pathMinimum : r.bottleneckClearWidthMm));
+      }
+      for (const b of model.blocked ?? [])
+        if (main || own.has(b.roomId)) grades.set(key + b.roomId, { blocked: true, width: b.widestWayInMm });
+      if (!model.routes.length) continue;
+      // A bedroom needs a route to its nearest bathroom. Which bathroom
+      // that is can change as furniture moves the start of the walk.
+      if (!take(ctx.rooms.length)) return null;
+      const bedrooms = new Set<string>();
+      const baths = new Set<string>();
+      for (const room of ctx.rooms) {
+        const uses = roomUses(room);
+        if (uses.has("bedroom")) bedrooms.add(room.id);
+        if (uses.has("bath") || uses.has("wc")) baths.add(room.id);
+      }
+      for (const r of model.routes) {
+        const { fromRoomId: from, toRoomId: to } = r;
+        const dest = bedrooms.has(from) && baths.has(to) ? "" : to;
+        grades.set(`${key}${from}|${dest}`, open(r.bottleneckClearWidthMm));
+      }
+    }
+  }
+  return grades;
+}
+
 export interface FurnishStageResult extends FinishResult {
   /** The compile checks this run made — at most {@link furnishCheckBound}. */
   checks: number;
@@ -462,6 +563,7 @@ export function furnishStage(
   let checks = 0;
   /** The codes the last {@link refusal} measured, for an upgrade to compare with ({@link upgradeOf}). */
   let measured: FurnishCodes = before;
+  let walks: Map<string, Walk> | null = null;
   /** null when `candidate` is no worse than the plan so far; otherwise what it would add. */
   const refusal = (candidate: string): string[] | null => {
     checks++;
@@ -472,6 +574,16 @@ export function furnishStage(
     );
     if (gained.length > 0) return gained;
     if (after.errors) return ["E_PARSE"];
+    if (hasNarrowWalk(before) && hasNarrowWalk(after)) {
+      walks ??= walkGrades(render([]), env);
+      const now = walkGrades(candidate, env);
+      if (!walks || !now) return [NARROW];
+      for (const [route, grade] of now) {
+        const prior = walks.get(route);
+        if (!prior) continue;
+        if (prior.blocked !== grade.blocked ? grade.blocked : grade.width < prior.width) return [NARROW];
+      }
+    }
     for (const k of sourceConflicts(candidate, env).conflicts.keys())
       if (!conflicts.has(k)) return [CONFLICT_CODE[k.split("|")[1] ?? ""] ?? "W_FURNITURE_OVERLAP"];
     return null;
@@ -484,6 +596,7 @@ export function furnishStage(
     const out = render(texts);
     const was = before;
     before = codesOf(out);
+    walks = null;
     const gained = gainedCodes(was, before);
     if (gained.includes(BED_HEAD_ADVICE))
       note(
@@ -564,6 +677,7 @@ export function furnishStage(
     /** Is `r` on the floor under the stair landing the door stands on (RM9.491)? */
     const above = (d: RDoor | ROpening, r: BBox): boolean => aboveAt(d, r, lintCtx.verticals);
     const passages = [...doors, ...openings];
+    const wallsFor = clearOfWalls(segs, passages);
     const { parts } = floorColumns(lintCtx);
     const take = ownAllowance();
     /** Is the piece off every column, and its front not closed by one, as `W_FURNITURE_OVERLAP` and
@@ -605,7 +719,16 @@ export function furnishStage(
       }
       // A relational room (`right-of a …`) is furnished as an absolute one is: rooms are placed
       // before any furniture resolves (ADR 0028 §1), so `in <room> anchor` reads its final box.
-      const groups = groupsFor(uses);
+      const offWalls = wallsFor(room);
+      const clearPiece = (p: Placed): boolean => offWalls(p.rect) && (!p.strip || offWalls(p.strip));
+      const reportedUses = new Set<UseKind>();
+      const groups = groupsFor(uses, (use, missing) => {
+        reportedUses.add(use);
+        note(
+          room,
+          `the ${use} pieces were left out of ${said(room)} — ${code(missing)} did not reach the search because earlier uses took the ${MAX_PIECES_PER_ROOM} slots in the initial proposal`,
+        );
+      });
       /** Read the room for a proposal. An upgrade also keeps every WC's access zone clear. */
       const siteOf = (zone: ClearWorld | null, original = false): Site =>
         new Site(
@@ -617,6 +740,7 @@ export function furnishStage(
           doors,
           above,
           offColumns,
+          clearPiece,
           exits.filter((x) => x.room === room.id),
           stairs,
           gaps,
@@ -627,6 +751,8 @@ export function furnishStage(
         );
       const site = siteOf(null);
       let budget = MAX_PIECE_CHECKS_PER_ROOM;
+      const start = checks;
+      let setReport = "";
       /**
        * A wet room the piece-by-piece run is about to leave empty: try its pieces as whole sets
        * ({@link wetSet}) before saying so, and keep the first set the gate accepts. Only a room
@@ -635,58 +761,114 @@ export function furnishStage(
        */
       const together = (): boolean => {
         if (!uses.every((u) => u === "bath" || u === "wc")) return false;
-        const set = wetSet(site, groups, wcSrc, (texts) => refusal(render(texts)) === null);
-        if (set === null) return false;
+        const end = Math.min(start + perRoom, checks + MAX_SET_CHECKS_PER_ROOM);
+        const failures = new Set<string>();
+        let tried = 0;
+        const set = wetSet(
+          site,
+          groups,
+          wcSrc,
+          () => checks < end,
+          (texts) => {
+            tried++;
+            const codes = refusal(render(texts));
+            if (!codes) return true;
+            for (const code of codes) failures.add(code);
+            return false;
+          },
+        );
+        if (!set) {
+          if (tried)
+            setReport = `. The checks also rejected ${counted(tried, "complete wet-room set")} (${[...failures].join(", ")})`;
+          return false;
+        }
         accept(room, uses, set);
         return true;
       };
-      const nowhere = (item: FurnishItem, use: UseKind): string =>
-        site.walled === 0 && item.place !== "centre"
-          ? `${said(room)} has no wall behind any of its edges to stand the required \`${item.category}\` against`
+
+      const nowhere = ({ item, use, blocked }: Dropped): string => {
+        const backing =
+          site.hasUnnamed && item.place === "wall" && hasRun(use)
+            ? ". Each piece needs solid wall of one thickness across its full width, clear of any `open between`"
+            : "";
+        if (blocked.run) {
+          const { count, followers, short } = blocked.run;
+          const prefix = `furnish found ${positions(count)} for the \`${item.category}\` in ${said(room)}`;
+          const run = `the full run with ${code(followers)}`;
+          return short
+            ? `${prefix}, but ${run} would not fit side by side on the selected walls${backing}`
+            : `${prefix}, but could not place ${run} at those positions${obstacles(blocked)}${backing}`;
+        }
+        const details = obstacles(blocked);
+        if (details) return `furnish could not place the required \`${item.category}\` in ${said(room)}${details}`;
+        return site.walled === 0 && item.place !== "centre"
+          ? `${said(room)} has no wall selected for the required \`${item.category}\`. Furnish looks for straight walls covering at least half of a usable room edge`
           : `no position for the ${item.category === "counter" ? `worktop (\`counter\`, ${(item.sizes ?? []).map(([a]) => a).join(", ")} mm along)` : `required \`${item.category}\``} in ${said(room)} clears its walls, its doors${site.nearStair ? ", its stair" : ""}${site.nearGap ? ", the voids and shafts on its floor" : ""} and the pieces before it${
-              site.hasUnnamed && item.place === "wall" && hasRun(use)
-                ? `. The ${use} run needs space for the pieces side by side. Each piece needs solid wall of one thickness across its full width, clear of any \`open between\``
-                : ""
+              backing ? `. The ${use} run needs space for the pieces side by side${backing}` : ""
             }`;
-      /** The uses left out of a room that was furnished: each is reported, never scattered. */
-      const leftOut = (dropped: readonly Dropped[]): void => {
-        for (const d of dropped)
-          note(
-            room,
-            d.codes
-              ? `the ${d.use} pieces were left out of ${said(room)} — they would raise ${d.codes.join(", ")}, which the plan does not have now (the required \`${d.item.category}\` has no position that avoids it)`
-              : `the ${d.use} pieces were left out of ${said(room)} — ${nowhere(d.item, d.use)}`,
-            d.codes ?? undefined,
+      };
+      /** Keep the failed item's own geometry or checks, even when the room is empty. */
+      const leftOut = (dropped: readonly Dropped[], kept: readonly Placed[]): void => {
+        const empty = kept.length === 0;
+        for (const d of dropped) {
+          reportedUses.add(d.use);
+          const why = d.codes || d.exhausted ? trials(d) : nowhere(d);
+          const where =
+            empty && uses.length === 1 && !d.codes && !d.exhausted
+              ? ""
+              : `the ${d.use} pieces were left out of ${said(room)} — `;
+          note(room, where + why + setReport + (empty ? " — the room was left empty" : ""), d.codes ?? undefined);
+        }
+        // A shared requirement (bath and WC) enters the union just once. Its
+        // other use may have no separate group or candidate failure to report.
+        for (const use of uses) {
+          if (reportedUses.has(use)) continue;
+          const missing = (FURNISH_TABLE[use] ?? []).filter(
+            (i) => i.required && !kept.some((p) => p.item.category === i.category),
           );
+          if (missing.length)
+            note(
+              room,
+              `the ${use} use of ${said(room)} still needs ${code(missing.map((i) => i.category))} shared with another use`,
+            );
+        }
       };
 
-      /**
-       * Accept `placed`, judging each use it furnishes by the pieces that define it
-       * (`definingItems`, the reading `W_ROOM_MISSING_DEFINING` lints). The gate does not count
-       * that code (see {@link JUDGED_BY_PIECES}); it is judged here, per use, on the finished
-       * set. A defining piece the stage's candidates have no position for is tried with the lint's
-       * own placement search ({@link hinted}); a use whose defining piece neither search places is
-       * left out whole, and what remains is checked once more before it is kept.
-       */
       /**
        * One defining piece placed by the lint's own search (`pasteSet`, the statement the
        * `W_ROOM_MISSING_DEFINING` hint quotes), measured on the plan with `placed` written, and
        * kept only when the gate accepts it. A statement in the `at (x,y)` form (a polygon room's)
-       * is not taken: the stage never writes one. One resolve and one compile check, charged to
-       * the room's budget.
+       * is not taken: the stage never writes one. Charge the compile check to
+       * the room's budget and verify the resolved footprint before accepting it.
+       * An empty reason means the search itself had no position to offer.
        */
-      const hinted = (room: RRoom, placed: Placed[], use: UseKind, item: FurnishItem): Placed | null => {
-        if (budget === 0) return null;
+      const hinted = (placed: Placed[], use: UseKind, item: FurnishItem): Placed | string => {
+        if (budget === 0) return "the room's check budget ran out before checking a hint";
         const src = render(placed.map((p) => p.text));
         const now = resolvePlan(src, env);
         const ir = st.level === undefined ? now.ir : now.levels.find((l) => l.level === st.level)?.ir;
         const here = ir?.elements.find((e): e is RRoom => e.kind === "room" && e.id === room.id);
-        if (!ir || !here) return null;
-        const paste = pasteSet(buildLintContext(ir, DEFAULT_RULESET, LINT_RULES, st.building), here, [item]);
-        const text = "stmts" in paste ? paste.stmts[0] : undefined;
-        if (text === undefined || text.includes(" at (")) return null;
+        if (!ir || !here) return "the hint could not be checked on this floor";
+        const ctx = buildLintContext(ir, DEFAULT_RULESET, LINT_RULES, st.building);
+        const paste = pasteSet(ctx, here, [item]);
+        if ("failure" in paste) {
+          if (paste.failure === "no-room" || paste.failure === "no-wall") return "";
+          if (paste.failure === "unverified") return "the search reached its limit before it could verify the hint";
+          return pasteFailureWhy(ctx, paste.failure, item.category);
+        }
+        const text = paste.stmts[0];
+        if (!text) return "the hint supplied no placement";
+        if (text.includes(" at (")) return "the hint used absolute coordinates, which furnish does not write";
         budget--;
-        if (refusal(render([...placed.map((p) => p.text), text])) !== null) return null;
+        const candidate = render([...placed.map((p) => p.text), text]);
+        const codes = refusal(candidate);
+        if (codes) return `the hint failed its checks (${codes.join(", ")})`;
+        // The hint comes from lint's search, outside Site.fits. Read the actual
+        // footprint on this floor before accepting its more permissive placement.
+        const result = resolvePlan(candidate, env);
+        const floor = st.level === undefined ? result.ir : result.levels.find((l) => l.level === st.level)?.ir;
+        if (!floor || floor.elements.some((e) => e.kind === "furniture" && e.room === room.id && !offWalls(footOf(e))))
+          return "the hint did not pass the floor and wall checks";
         // Only `text` and `use` are read from here on (accept, and the next settle question);
         // the geometry fields describe no candidate of the stage's own and are left empty.
         return {
@@ -704,10 +886,19 @@ export function furnishStage(
         };
       };
 
-      const settle = (room: RRoom, uses: UseKind[], placed: Placed[], leftOutNotes: () => void): void => {
+      /**
+       * Accept `placed`, judging each use it furnishes by the pieces that define it
+       * (`definingItems`, the reading `W_ROOM_MISSING_DEFINING` lints). The gate does not count
+       * that code (see {@link JUDGED_BY_PIECES}); it is judged here, per use, on the finished
+       * set. A defining piece the stage's candidates have no position for is tried with the lint's
+       * own placement search ({@link hinted}); a use whose defining piece neither search places is
+       * left out whole, and what remains is checked once more before it is kept.
+       */
+      const settle = ({ pieces: placed, dropped, optional }: Proposal): void => {
         const families = new Set(placed.flatMap((p) => servedBy(p.text.split(" ")[1] ?? "")));
         const holds = (i: FurnishItem): boolean => [i.category, ...(i.or ?? [])].some((w) => families.has(familyOf(w)));
-        const lacking: Array<{ use: UseKind; item: FurnishItem }> = [];
+        type Missing = { use: UseKind; item: FurnishItem; hint: string };
+        const lacking: Missing[] = [];
         // A defining piece the stage did not place: its own candidates (corners and wall middles,
         // beside the run it already placed) had no position the gate accepts, or its bounded tries
         // never reached one. Ask the lint's placement search, the one the rule's hint quotes,
@@ -716,34 +907,53 @@ export function furnishStage(
         for (const use of [...new Set(placed.map((p) => p.use))])
           for (const item of definingItems(use))
             if (!holds(item)) {
-              const extra = hinted(room, placed, use, item);
-              if (extra) placed = [...placed, extra];
-              else lacking.push({ use, item });
+              const extra = hinted(placed, use, item);
+              if (typeof extra === "string") lacking.push({ use, item, hint: extra });
+              else placed = [...placed, extra];
             }
         if (lacking.length === 0) {
           accept(room, uses, placed);
-          leftOutNotes();
+          leftOut(dropped, placed);
           return;
         }
         const out = new Set(lacking.map((l) => l.use));
         const remaining = placed.filter((p) => !out.has(p.use));
         const words = (i: FurnishItem): string => [i.category, ...(i.or ?? [])].map((w) => `\`${w}\``).join(" or ");
-        const why = (l: { use: UseKind; item: FurnishItem }): string =>
-          `furnish found no position for its ${words(l.item)}, the piece that defines a ${useNoun(l.use)} (\`${JUDGED_BY_PIECES}\`)`;
-        let keep = remaining.length > 0 && budget > 0;
-        if (keep) {
-          budget--;
-          keep = refusal(render(remaining.map((p) => p.text))) === null;
+        const why = (l: Missing): string => {
+          const attempt = optional.find((d) => d.use === l.use && d.item === l.item);
+          const name = words(l.item);
+          const definition = `the piece that defines a ${useNoun(l.use)} (\`${JUDGED_BY_PIECES}\`)`;
+          const details = attempt ? obstacles(attempt.blocked) : "";
+          if (!attempt?.tried && !l.hint && !setReport && !details)
+            return `furnish found no position for its ${name}, ${definition}`;
+          const rejected = attempt?.codes ? `. The checks found problems (${attempt.codes.join(", ")})` : "";
+          const hint = l.hint ? ` — ${l.hint}` : "";
+          const action = attempt?.tried ? `tried ${positions(attempt.tried)} separately for` : "could not place";
+          return `furnish ${action} ${name}, ${definition}${rejected}${hint}${details}${setReport}`;
+        };
+        const check = remaining.length > 0 && budget > 0;
+        if (check) budget--;
+        const keep = check && refusal(render(remaining.map((p) => p.text))) === null;
+        if (!keep && together()) return;
+        if (keep) accept(room, uses, remaining);
+        for (const l of lacking) {
+          reportedUses.add(l.use);
+          note(
+            room,
+            uses.length === 1
+              ? `${said(room)} was left empty — ${why(l)}`
+              : `the ${l.use} pieces were left out of ${said(room)} — ${why(l)}`,
+            [JUDGED_BY_PIECES],
+          );
         }
         if (!keep) {
-          if (together()) return;
-          note(room, `${said(room)} was left empty — ${lacking.map(why).join("; ")}`, [JUDGED_BY_PIECES]);
-          return;
+          for (const use of new Set(remaining.map((p) => p.use))) {
+            reportedUses.add(use);
+            const why = check ? "the remaining layout failed its checks" : "the room's check budget ran out";
+            note(room, `the ${use} pieces were left out of ${said(room)} — ${why}`);
+          }
         }
-        accept(room, uses, remaining);
-        leftOutNotes();
-        for (const l of lacking)
-          note(room, `the ${l.use} pieces were left out of ${said(room)} — ${why(l)}`, [JUDGED_BY_PIECES]);
+        leftOut(dropped, keep ? remaining : []);
       };
 
       /**
@@ -792,7 +1002,10 @@ export function furnishStage(
           const now = count(got);
           const most = MAX_PIECES_PER_ROOM + (landless && landed ? 1 : 0);
           if (got.length > most || [...held1].some(([w, n]) => (now.get(w) ?? 0) < n)) return null;
-          return { got, landed };
+          // Reject the whole upgrade before checking it. Moving one piece
+          // around a wall here would let a different layout jump ahead of
+          // the hob-first fallback even when the latter is already clear.
+          return got.every(clearPiece) ? { got, landed } : null;
         };
         // With `trim`, a layout offers no optional piece `first` lacks (the gate left it out), the
         // hob's second worktop excepted.
@@ -889,53 +1102,66 @@ export function furnishStage(
       // Keep proposals local until we know which one to settle. Both searches draw from
       // the same room budget and measure against the same previously accepted rooms.
       const landless = (codes: FurnishCodes): boolean => gainedCodes(before, codes).includes(NAMED_NOT_GATED);
-      const propose = (
-        site: Site,
-      ): { pieces: Placed[]; dropped: Dropped[]; blocking?: string[]; landless?: boolean } => {
+      const propose = (site: Site): Proposal => {
         // First proposal: use by use, the first candidate of every piece that clears the room's
         // geometry. A use whose required piece has no position is left out whole.
         const first: Placed[] = [];
         const absent: Dropped[] = [];
+        const optional: Dropped[] = [];
         for (const g of groups) {
           const mine: Placed[] = [];
-          let missing: FurnishItem | null = null;
+          let missing: Dropped | null = null;
           for (const [i, item] of g.items.entries()) {
-            const [c] = site.candidates(item, g.use, [...first, ...mine], followers(g.items, i));
-            if (c) mine.push(c);
-            else if (item.required) {
-              missing = item;
+            const blocked: Blockers = {};
+            const [c] = site.candidates(item, g.use, [...first, ...mine], followers(g.items, i), [], blocked);
+            if (c) {
+              mine.push(c);
+              continue;
+            }
+            const failure = { use: g.use, item, blocked, codes: null };
+            if (item.required) {
+              missing = failure;
               break;
             }
+            optional.push(failure);
           }
-          if (missing) absent.push({ use: g.use, item: missing, codes: null });
+          if (missing) absent.push(missing);
           else pushAll(first, mine);
         }
-        if (first.length === 0) return { pieces: first, dropped: absent };
+        if (first.length === 0) return { pieces: first, dropped: absent, optional };
         budget--;
-        let blocking = refusal(render(first.map((p) => p.text)));
+        const blocking = refusal(render(first.map((p) => p.text)));
         if (blocking === null) {
           // A refused upgrade changes measured. Compare the proposal we actually keep.
           const accepted = measured;
           const upgraded = upgradeOf(site, first, accepted, landless(accepted));
-          return { pieces: upgraded ?? first, dropped: absent, landless: landless(upgraded ? measured : accepted) };
+          return {
+            pieces: upgraded ?? first,
+            dropped: absent,
+            optional,
+            landless: landless(upgraded ? measured : accepted),
+          };
         }
 
         // Refused: place the pieces one at a time, each kept only when the plan stays no worse.
         // A use whose required piece is refused is left out whole.
         const kept: Placed[] = [];
         const dropped: Dropped[] = [];
+        optional.length = 0;
         // The codes of the last set the gate took, and how many pieces it held (CV11, below).
         let took: { codes: FurnishCodes; pieces: number } | null = null;
         for (const g of groups) {
           const mine: Placed[] = [];
-          let failed: FurnishItem | null = null;
-          let why: string[] | null = null;
+          let failed: Dropped | null = null;
           for (const [i, item] of g.items.entries()) {
             let ok = false;
-            let tries = MAX_CHECKS_PER_PIECE;
-            for (const c of site.candidates(item, g.use, [...kept, ...mine], followers(g.items, i))) {
-              if (tries === 0 || budget === 0) break;
-              tries--;
+            let tried = 0;
+            const rejected = new Set<string>();
+            const blocked: Blockers = {};
+            const candidates = site.candidates(item, g.use, [...kept, ...mine], followers(g.items, i), [], blocked);
+            for (const c of candidates) {
+              if (tried === MAX_CHECKS_PER_PIECE || budget === 0) break;
+              tried++;
               budget--;
               const refused = refusal(render([...kept, ...mine, c].map((p) => p.text)));
               if (refused === null) {
@@ -944,18 +1170,28 @@ export function furnishStage(
                 ok = true;
                 break;
               }
-              why = refused;
-              blocking = refused;
+              for (const code of refused) rejected.add(code);
             }
-            if (!ok && item.required) {
-              failed = item;
-              break;
+            if (!ok) {
+              const attempt = {
+                use: g.use,
+                item,
+                tried,
+                blocked,
+                codes: rejected.size ? [...rejected] : null,
+                exhausted: budget === 0 && candidates.length > 0,
+              };
+              if (item.required) {
+                failed = attempt;
+                break;
+              }
+              optional.push(attempt);
             }
           }
-          if (failed) dropped.push({ use: g.use, item: failed, codes: why });
+          if (failed) dropped.push(failed);
           else pushAll(kept, mine);
         }
-        if (kept.length === 0) return { pieces: kept, dropped, blocking };
+        if (kept.length === 0) return { pieces: kept, dropped, optional };
         // CV11: the pieces the gate took one at a time leave a hob with no landing (they raise
         // `W_HOB_NO_LANDING`): the room is laid out again as a first proposal the gate took is
         // ({@link upgradeOf}, the hob's run first included), against the codes of the set kept. Those
@@ -970,6 +1206,7 @@ export function furnishStage(
         return {
           pieces: upgraded ?? kept,
           dropped,
+          optional,
           landless: codes ? landless(upgraded ? measured : codes) : undefined,
         };
       };
@@ -990,20 +1227,8 @@ export function furnishStage(
         const lostLanding = was > 0 && previous.landless === false && result.landless !== false;
         if (now < was || lostLanding || lostSeatOrTable) result = previous;
       }
-      const { pieces, dropped, blocking } = result;
-      if (pieces.length > 0) {
-        settle(room, uses, pieces, () => leftOut(dropped));
-        return;
-      }
-      if (together()) return;
-      if (blocking) {
-        const failed = dropped[0]?.item;
-        note(
-          room,
-          `furnishing ${said(room)} would raise ${blocking.join(", ")}, which the plan does not have now${failed ? ` (the required \`${failed.category}\` has no position that avoids it)` : ""} — the room was left empty`,
-          blocking,
-        );
-      } else if (dropped[0]) note(room, `${nowhere(dropped[0].item, dropped[0].use)} — the room was left empty`);
+      if (result.pieces.length > 0) settle(result);
+      else if (!together()) leftOut(result.dropped, []);
     };
     for (const room of todo) turns.push({ room, block, judge, on: -1, furnished: false });
   }
@@ -1019,17 +1244,15 @@ export function furnishStage(
    * lines inserted exactly where a second run inserts its own ({@link insertionPoint}: after the last
    * `furniture` statement), so a second run judges each the same way and changes nothing.
    *
-   * A round is begun only when what is left of {@link furnishCheckBound} pays a whole judgement
-   * ({@link MAX_CHECKS_PER_ROOM}) for every room it judges, so the run keeps its bound. The bound's
-   * leading 1 is the plan's own measure at the start, which `checks` does not count, so the rounds
-   * share the other `rooms × MAX_CHECKS_PER_ROOM`. A run that cannot pay ends with rooms judged on an
-   * older plan, and `finish`'s self-check then returns the source untouched, as it did before the
-   * rounds existed.
+   * ADR 0025 §6 pays for 13 piece checks and four sets per room. A separate
+   * upgrade check also spends one of those 17 slots. Reserve a whole judgement
+   * for every room a round would revisit. The initial measure is outside checks.
    */
-  const paid = furnishCheckBound(rooms) - 1;
+  const perRoom = MAX_PIECE_CHECKS_PER_ROOM + MAX_SET_CHECKS_PER_ROOM;
+  const paid = rooms * perRoom;
   for (
     let stale = turns;
-    stale.length > 0 && checks + stale.length * MAX_CHECKS_PER_ROOM <= paid;
+    stale.length > 0 && checks + stale.length * perRoom <= paid;
     stale = turns.filter((t) => !t.furnished && t.on < accepted)
   ) {
     for (const t of stale) {
@@ -1109,12 +1332,52 @@ function floorGaps(st: Storey): BBox[] {
   return floorGapsOf(st.ir.elements).map((g) => g.rect);
 }
 
-/** A use left out of a room: the required piece that had no position, and the codes that refused it. */
+const counted = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+const positions = (n: number) => counted(n, "position");
+
+/** Evidence from just one candidate list, before the compile checks. */
+interface Blockers {
+  columns?: number;
+  walls?: number;
+  windows?: number;
+  run?: { count: number; followers: string[]; short: boolean };
+}
+
+const obstacles = (blocked: Blockers): string => {
+  const hits: string[] = [];
+  if (blocked.columns) hits.push(`${positions(blocked.columns)} blocked by a column`);
+  if (blocked.walls) hits.push(`${positions(blocked.walls)} too close to a wall`);
+  if (blocked.windows) hits.push(`${positions(blocked.windows)} at a window`);
+  return hits.length ? `. The search ruled out candidates including ${hits.join(" and ")}` : "";
+};
+
+/** Evidence stays with the proposal actually selected on a mixed wall. */
+interface Proposal {
+  pieces: Placed[];
+  dropped: Dropped[];
+  optional: Dropped[];
+  landless?: boolean;
+}
+
+/** The search for one piece that was left out. An optional piece can still define its use. */
 interface Dropped {
+  blocked: Blockers;
   use: UseKind;
   item: FurnishItem;
   codes: string[] | null;
+  /** Individual position checks, excluding the joint proposal and wet sets. */
+  tried?: number;
+  exhausted?: boolean;
 }
+
+const trials = (d: Dropped): string => {
+  const n = d.tried ?? 0;
+  const piece = `the required \`${d.item.category}\``;
+  if (!n && d.exhausted) return `the room's check budget ran out before testing ${piece} separately`;
+  const problem = d.codes?.includes(NARROW) ? "new or worse problems" : "additional problems";
+  const why = `furnish tried ${positions(n)} for ${piece} separately. The checks found ${problem} (${d.codes?.join(", ")})`;
+  return d.exhausted ? `${why}. The room's check budget ran out` : why;
+};
 
 /**
  * A room's uses that have a row in the table: the uses with a wall run first, so the run
@@ -1142,17 +1405,26 @@ function usesOf(room: RRoom): UseKind[] {
 }
 
 /** The pieces a set of uses asks for, use by use: the union, each catalogue word once, capped. */
-function groupsFor(uses: readonly UseKind[]): Array<{ use: UseKind; items: FurnishItem[] }> {
+function groupsFor(
+  uses: readonly UseKind[],
+  capped: (use: UseKind, missing: string[]) => void,
+): Array<{ use: UseKind; items: FurnishItem[] }> {
   const seen = new Set<string>();
   const out: Array<{ use: UseKind; items: FurnishItem[] }> = [];
   for (const use of uses) {
     const items: FurnishItem[] = [];
+    const missing: string[] = [];
     for (const item of FURNISH_TABLE[use] ?? []) {
-      if (seen.has(item.category) || seen.size >= MAX_PIECES_PER_ROOM) continue;
+      if (seen.has(item.category)) continue;
+      if (seen.size >= MAX_PIECES_PER_ROOM) {
+        if (item.required) missing.push(item.category);
+        continue;
+      }
       seen.add(item.category);
       items.push(item);
     }
-    if (items.length > 0) out.push({ use, items });
+    if (missing.length) capped(use, missing);
+    else if (items.length > 0) out.push({ use, items });
   }
   return out;
 }
@@ -1273,6 +1545,7 @@ function wetSet(
   site: Site,
   groups: ReadonlyArray<{ use: UseKind; items: FurnishItem[] }>,
   wcSrc: WcWorldSource,
+  canCheck: () => boolean,
   accepts: (texts: string[]) => boolean,
 ): Placed[] | null {
   const items = groups.flatMap((g) => g.items.map((item) => ({ item, use: g.use })));
@@ -1297,13 +1570,11 @@ function wetSet(
     }
     return null;
   };
-  let checks = MAX_SET_CHECKS_PER_ROOM;
   for (const pan of positions(head.item, head.use, [])) {
-    if (checks === 0) break;
+    if (!canCheck()) break;
     if (!wcSidesClear([pan], wcSrc)) continue;
     const set = complete(1, [pan]);
     if (set === null) continue;
-    checks--;
     if (accepts(set.map((p) => p.text))) return set;
   }
   return null;
@@ -1502,8 +1773,6 @@ class Site {
   private readonly floors: readonly BBox[];
   /** A polygon's ring; absent on a rectangle, whose path reads none of the members below. */
   private readonly ring: readonly Point[] | undefined;
-  /** The bands of the straight walls of the storey, which a piece on a polygon's floor keeps off. */
-  private readonly bands: readonly BBox[];
   /** The inner face of the wall behind a polygon's run, as `flush` resolves it. */
   private readonly faceOf: (run: EdgeLine, edge: RectEdge) => number | null;
   /** How many of the four edges have a wall behind them. */
@@ -1526,6 +1795,7 @@ class Site {
     private readonly above: (d: RDoor | ROpening, r: BBox) => boolean,
     /** Is a piece off the storey's columns, and its front open past them? */
     private readonly offColumns: (p: Placed) => boolean,
+    private readonly clearPiece: (p: Placed) => boolean,
     /** The clear floor inside this room's exterior exits. */
     private readonly exits: readonly ExitApproachStrip[],
     /** The flights and landings on this storey. */
@@ -1549,7 +1819,6 @@ class Site {
     const scanned = ring ? walls.filter((w) => w.status !== "demolish") : walls;
     const scannedSegs = ring ? scanned.flatMap((w) => segmentsOfWall(w)) : segs;
     this.faceOf = (run, edge) => innerFaceOfRoomEdge(runRect(run), edge, scanned, FIXTURE_WALL_TOL_MM, scannedSegs);
-    this.bands = ring ? scannedSegs.flatMap(wallBand) : [];
     const sides: Readonly<Record<RectEdge, EdgeLine[]>> | null = ring
       ? {
           top: extremeRuns(ring, "top"),
@@ -1675,6 +1944,7 @@ class Site {
     after: readonly FurnishItem[] = [],
     /** Pieces a position is preferred for: those where each of them can then join come first. */
     prefer: readonly FurnishItem[] = [],
+    blocked?: Blockers,
   ): Placed[] {
     const out: Placed[] = [];
     const run = !this.original && hasRun(use);
@@ -1686,9 +1956,10 @@ class Site {
         const offer = (made: Unowned | null, windowOn: boolean): void => {
           if (!made) return;
           const p: Placed = { ...made, use };
-          if (!this.fits(p, placed)) return;
+          if (!this.fits(p, placed, blocked)) return;
           if (!(windowOn && this.glazed(p))) here.push(p);
           else if (!detail.tall && !isCookingSurface(category)) late.push(p);
+          else if (blocked) blocked.windows = (blocked.windows ?? 0) + 1;
         };
         if (item.place === "centre") {
           const wide = this.clear.x1 - this.clear.x0 >= this.clear.y1 - this.clear.y0;
@@ -1765,13 +2036,22 @@ class Site {
     const follows = (c: Placed, list: readonly FurnishItem[]): boolean => {
       const row = [...placed, c];
       for (const f of list) {
-        const [n] = this.candidates(f, use, row);
+        const [n] = this.candidates(f, use, row, [], [], list === after ? blocked : undefined);
         if (!n) return false;
         row.push(n);
       }
       return true;
     };
     const kept = out.filter((c) => follows(c, after));
+    if (blocked && out.length && !kept.length) {
+      // A failed continuation can be a door, window or obstruction. Only
+      // blame length if even the smallest footprints exceed every edge.
+      const along = (i: FurnishItem) =>
+        minOf([i.category, ...(i.or ?? [])].flatMap((w) => footprints(w, i).map(([width]) => width)));
+      const needed = after.reduce((n, i) => n + along(i), along(item));
+      const short = this.edges.every((e) => e.hi - e.lo + EPS < needed);
+      blocked.run = { count: out.length, followers: after.map((i) => i.category), short };
+    }
     const yes = prefer.length === 0 ? kept : kept.filter((c) => follows(c, prefer));
     return yes.length === kept.length ? kept : [...yes, ...kept.filter((c) => !yes.includes(c))];
   }
@@ -1976,22 +2256,31 @@ class Site {
    *  and landing (its front strip as well: that is floor it is used from), and clear of `placed`?
    *  Inside an exterior exit it may stand only where the clear stretch `W_EXIT_APPROACH_BLOCKED`
    *  asks is left with every piece placed (counting a rug, which the rule does not: stricter). */
-  private fits(p: Placed, placed: readonly Placed[]): boolean {
+  private fits(p: Placed, placed: readonly Placed[], blocked?: Blockers): boolean {
     const c = this.clear;
-    const { ring, bands } = this;
+    const { ring } = this;
     // The run scan checked the actual face over this piece. A thicker wall farther along the
     // same edge must not push the piece off that face.
     const back = p.onRoomEdge ? p.edge : null;
     const inside = (r: BBox): boolean =>
       ring
-        ? rectInRing(r, ring) && !bands.some((b) => rectsOverlap(b, r))
+        ? rectInRing(r, ring)
         : (back === "left" || r.x >= c.x0 - EPS) &&
           (back === "top" || r.y >= c.y0 - EPS) &&
           (back === "right" || r.x + r.w <= c.x1 + EPS) &&
           (back === "bottom" || r.y + r.h <= c.y1 + EPS);
     if (p.rect.w <= 0 || p.rect.h <= 0 || !inside(p.rect) || (p.strip && !inside(p.strip))) return false;
+    // Upgrades compare whole layouts in their established order (see complete).
+    if (this.zone === null && !this.clearPiece(p)) {
+      if (blocked) blocked.walls = (blocked.walls ?? 0) + 1;
+      return false;
+    }
     const taken = (z: BBox): boolean => rectsOverlap(z, p.rect) || (p.strip !== null && rectsOverlap(z, p.strip));
-    if (this.stairs.some(taken) || this.gaps.some(taken) || !this.offColumns(p)) return false;
+    if (this.stairs.some(taken) || this.gaps.some(taken)) return false;
+    if (!this.offColumns(p)) {
+      if (blocked) blocked.columns = (blocked.columns ?? 0) + 1;
+      return false;
+    }
     const behind = p.item.place === "front" ? placed[placed.length - 1] : undefined;
     for (const q of placed) {
       // The general 1 mm collision tolerance cannot make a short run fit.
@@ -2024,15 +2313,114 @@ class Site {
   }
 }
 
+/**
+ * The clear floor excludes the whole wall thickness, even below the collision
+ * rule's reporting tolerance. Cut only floor-level doors and cased openings
+ * on their host segment. Even floor-length glazing is not a passage.
+ * Share the index and allowance across all the storey's proposals and retries.
+ */
+function clearOfWalls(
+  segs: readonly WallSegment[],
+  openings: readonly (RDoor | ROpening)[],
+): (room: RRoom) => (r: BBox) => boolean {
+  // When the allowance runs out, defer to the ordinary compile and lint
+  // checks. They can miss a partition up to 30 mm thick or the solid wall
+  // below a window. An unchecked candidate is not a known wall collision.
+  const defer = () => true;
+  if (!segs.length) return () => defer;
+  const take = ownAllowance();
+  const short = new Error("wall allowance");
+  const pay = (n: number): void => {
+    if (!take(n)) throw short;
+  };
+  if (!take(segs.length + openings.length)) return () => defer;
+  const key = (s: WallSegment) => `${s.wallId}|${s.index}`;
+  const cuts = new Map<string, (RDoor | ROpening)[]>();
+  for (const o of openings) {
+    if (!o.host || (o.kind === "door" && o.sill)) continue;
+    const k = key(o.host);
+    const list = cuts.get(k) ?? [];
+    list.push(o);
+    cuts.set(k, list);
+  }
+  // Sort each straight run once so even a very short solid interval beside
+  // a passage counts. The lint helper allows 1 mm along a segment.
+  for (const holes of cuts.values()) {
+    if (holes.length < 2) continue;
+    if (!take(holes.length * (1 + Math.ceil(Math.log2(holes.length))))) return () => defer;
+    const host = holes[0]!.host!;
+    const axis = host.a.x === host.b.x ? "y" : "x";
+    holes.sort((a, b) => a.at[axis] - a.width / 2 - (b.at[axis] - b.width / 2));
+  }
+  // Most segments have no cut. Share their empty list across all candidates.
+  const uncut: (RDoor | ROpening)[] = [];
+  const bodies = segs.map((s) => ({ s, band: wallBand(s), holes: cuts.get(key(s)) ?? uncut }));
+  const index = () =>
+    costedOverlapIndex(
+      segs.map((s) => {
+        const b = segBox(s);
+        const h = s.thickness / 2;
+        return { minX: b.minX - h, minY: b.minY - h, maxX: b.maxX + h, maxY: b.maxY + h };
+      }),
+      (reads) => pay(Math.ceil(reads / RING_READS_PER_STEP)),
+    );
+  let near: ReturnType<typeof index>;
+  try {
+    pay(segs.length);
+    near = index();
+  } catch (e) {
+    if (e !== short) throw e;
+    return () => defer;
+  }
+  return (room) => {
+    let local: number[];
+    try {
+      const { at, size } = room;
+      local = near({ minX: at.x, minY: at.y, maxX: at.x + size.w, maxY: at.y + size.h });
+    } catch (e) {
+      if (e !== short) throw e;
+      return defer;
+    }
+    return (r) => {
+      if (!take(local.length)) return defer();
+      try {
+        for (const i of local) {
+          const { s, band, holes } = bodies[i]!;
+          if (!band) {
+            if (wallIntrusionDepth(r, s, holes, pay) > EPS) return false;
+            continue;
+          }
+          const { ox, oy } = rectOverlapAmounts(band, r);
+          // against() rounds its offset to the nearest millimetre. The
+          // same half-millimetre contact allowance applies to pasted hints.
+          if (ox <= EPS || oy <= EPS) continue;
+          if (!holes.length) return false;
+          if (!take(holes.length)) return defer();
+          const axis = s.a.x === s.b.x ? "y" : "x";
+          let lo = Math.max(band[axis], r[axis]);
+          const hi = lo + (axis === "x" ? ox : oy);
+          for (const o of holes) {
+            if (o.at[axis] - o.width / 2 > lo + EPS) break;
+            lo = Math.max(lo, o.at[axis] + o.width / 2);
+          }
+          if (hi - lo > EPS) return false;
+        }
+      } catch (e) {
+        if (e !== short) throw e;
+        return defer();
+      }
+      return true;
+    };
+  };
+}
+
 /** The band of a straight axis-aligned wall segment, as a rectangle; none for any other. */
-function wallBand(s: WallSegment): BBox[] {
-  if (s.arc) return [];
-  const half = s.thickness / 2;
-  if (s.a.y === s.b.y)
-    return [{ x: Math.min(s.a.x, s.b.x), y: s.a.y - half, w: Math.abs(s.b.x - s.a.x), h: s.thickness }];
-  if (s.a.x === s.b.x)
-    return [{ x: s.a.x - half, y: Math.min(s.a.y, s.b.y), w: s.thickness, h: Math.abs(s.b.y - s.a.y) }];
-  return [];
+function wallBand(s: WallSegment): BBox | null {
+  if (s.arc) return null;
+  const { a, b, thickness } = s;
+  if (a.y === b.y) return { x: Math.min(a.x, b.x), y: a.y - thickness / 2, w: Math.abs(b.x - a.x), h: thickness };
+  if (a.x === b.x) return { x: a.x - thickness / 2, y: Math.min(a.y, b.y), w: thickness, h: Math.abs(b.y - a.y) };
+  return null;
 }
 
 /**

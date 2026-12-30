@@ -22,7 +22,7 @@ import { eachExpr, statementBodies } from "./cursor-walk.js";
 import type { Span } from "./diagnostics.js";
 import { type Expr, exprSpan } from "./expr.js";
 import type { Token } from "./lexer.js";
-import { blockBodySpan } from "./parser.js";
+import { blockBodySpan, isPluginStatement } from "./parser.js";
 
 export interface Binding {
   name: string;
@@ -383,7 +383,7 @@ export function unread(plan: PlanNode, source: string, tokens: Token[], sites: n
       const holds = k > 0 && sites[k - 1]! >= sp.start;
       const bodies = "kind" in s ? statementBodies(s) : [s.body];
       let read = holds || next;
-      if (holds) for (const b of [...bodies].reverse()) walk(b);
+      if (holds && !("kind" in s && isPluginStatement(s))) for (const b of [...bodies].reverse()) walk(b);
       while (k > 0 && sites[k - 1]! > sp.start) k--;
       kept = sites[k - 1] === sp.start;
       if (holds && !next && !kept && bodies.length === 0 && (s as Statement).kind !== "let") {
