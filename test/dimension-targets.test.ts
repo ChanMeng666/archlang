@@ -159,6 +159,16 @@ it("keeps both room spans with a curved partition inside or a detached arc outsi
   }
 });
 
+it("keeps the straight chord of an arc room after a fractional translation", () => {
+  for (const chord of ["(0,5000) arc (10000.2,5000)", "(-4999.9,5000) arc (5000.3,5000)"]) {
+    const edge = `${chord} radius 5100 cw`;
+    const plan = drawing(`dims auto overall
+      wall exterior thickness 200 { ${edge} }
+      room polygon ${edge}`);
+    expect(plan.figures).toEqual(["10000.2", "R5100"]);
+  }
+});
+
 it("checks each overall span separately where a half-annulus meets a round wall", () => {
   for (const frame of ["", "rotate 90", "mirror x", "rotate 270 mirror y"]) {
     const figures = (rooms: string) =>

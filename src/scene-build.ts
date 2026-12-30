@@ -421,16 +421,18 @@ function arcBoundsSpan(g: SideGeom, across: SideGeom, rooms: readonly RRoom[]): 
   const along = g.axis === "h" ? "x" : "y";
   const cross = along === "x" ? "y" : "x";
   const onArc = (at: number) => {
+    // Reconstructing the far end as origin + size can round a translated corner.
+    const atEnd = (v: number) => Math.abs(v - at) <= 1e-9;
     for (const r of rooms) {
       if (r.circle) continue;
       if (r.edges) {
         if (
           r.edges.some(
-            (e) => e.t === "line" && (e.a[along] === at || e.b[along] === at) && (e.a.x !== e.b.x || e.a.y !== e.b.y),
+            (e) => e.t === "line" && (atEnd(e.a[along]) || atEnd(e.b[along])) && (e.a.x !== e.b.x || e.a.y !== e.b.y),
           )
         )
           return false;
-      } else if (r.at[along] === at || r.at[along] + (along === "x" ? r.size.w : r.size.h) === at) return false;
+      } else if (atEnd(r.at[along]) || atEnd(r.at[along] + (along === "x" ? r.size.w : r.size.h))) return false;
     }
     return g.profile.curves.some(({ arc, half }) =>
       arcExtremes(arc).some(
