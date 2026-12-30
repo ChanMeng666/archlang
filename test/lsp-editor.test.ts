@@ -125,4 +125,23 @@ describe("editor regressions (RM9.778)", () => {
     expect(completion(src, src.lastIndexOf("{n") + 1).map((i) => i.label)).toContain("n");
     expect(completion(src, src.indexOf("#x")).map((i) => i.label)).toContain("n");
   });
+
+  it("F12 documents strip and zone at statement heads and keeps strip at plan level", () => {
+    for (const statement of [
+      "strip right at (0,0) gap 0 height 3000 { room size 3000 }",
+      "zone z { room at (0,0) size 3000x3000 }",
+    ]) {
+      const word = statement.split(" ")[0]!;
+      const src = `plan "P" { ${statement} }`;
+      expect(compile(src).errors).toEqual([]);
+      const item = completion(src, 11).find((i) => i.label === word);
+      expect(item?.kind).toBe("keyword");
+      expect(item?.doc).toContain(word);
+      expect(hover(src, 11)?.contents).toContain(item!.doc!);
+    }
+    const nested = 'plan "P" { level 1 { ';
+    const labels = completion(nested, nested.length).map((i) => i.label);
+    expect(labels).toContain("zone");
+    expect(labels).not.toContain("strip");
+  });
 });

@@ -57,6 +57,7 @@ const SETTING_KW: Record<string, string> = {
   units: "Drawing units (only `mm`).",
   grid: "Snap module in mm; 0 disables snapping.",
   height: "The building's default floor-to-floor storey height in mm. A `level` may override it.",
+  strip: "Lay out a row of rooms, e.g. `strip right at (0,0) gap 0 height 3000 { room size 3000 }`.",
   level: "One storey, with its own complete drawing of walls, rooms, dimension chains, axes, schedule and title block.",
   scale: "Drawing scale, e.g. `scale 1:50`.",
   north: "North orientation: up | down | left | right | <degrees>.",
@@ -74,6 +75,7 @@ const SETTING_KW: Record<string, string> = {
   import: 'Import components from a module: `import "lib.arch": a, b`.',
 };
 const CONTROL_KW: Record<string, string> = {
+  zone: 'Group statements in `zone wing "Wing" { … }`. Use `fill "#b9d9fa"` before the body for outdoor surfaces.',
   for: "Expand a body once per item: `for x in <array|range> { … }`.",
   if: "Conditionally expand a body: `if <cond> { … } else { … }`.",
   while: "Expand a body while a condition holds (bounded).",
@@ -309,12 +311,12 @@ export function hover(source: string, offset: number, registry: Registry = BUILT
       lines.push(`- \`${p.name}\` — ${p.doc}${p.default ? ` (default ${p.default})` : ""}`);
     return { contents: lines.join("\n\n"), span };
   }
-  if (word === "in" || word === "height" || word === "level") {
+  if (word === "in" || word === "height" || word === "level" || word === "strip" || word === "zone") {
     const { stmt } = nodeAt(a.plan, tok.start);
     // A plan setting is outside the statement list. A wall's height and an id named
     // `level` are not plan keywords.
     if (word === "height" && stmt && (stmt.kind !== "error" || stmt.span?.start !== tok.start)) return null;
-    if (word === "level" && stmt?.span?.start !== tok.start) return null;
+    if ((word === "level" || word === "strip" || word === "zone") && stmt?.span?.start !== tok.start) return null;
     let start = stmt?.span ? tokenFrom(a.tokens, stmt.span.start) : -1;
     // Recovery at an invalid zone header can absorb the indented body.
     if (word === "in" && stmt?.kind === "error" && isIdentTok(a.tokens[start], "zone"))
@@ -983,6 +985,7 @@ export function completion(
   const nested = block && (block.component || block.path.some((s) => statementBodies(s).length > 0));
   for (const kw of Object.keys(SETTING_KW)) {
     if ((kw === "height" || kw === "level") && nested) continue;
+    if (kw === "strip" && scope?.nested) continue;
     items.push({ label: kw, kind: "keyword", doc: SETTING_KW[kw] });
   }
   for (const kw of Object.keys(CONTROL_KW)) items.push({ label: kw, kind: "keyword", doc: CONTROL_KW[kw] });
