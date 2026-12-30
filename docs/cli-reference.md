@@ -610,7 +610,7 @@ explicit source-to-source corrector (furniture out of walls) + change log
 
 | Flag | Does |
 | --- | --- |
-| `--out, -o <file\|->` | output file for the corrected source, or '-' for stdout (default: stdout) |
+| `--out, -o <file\|->` | output file for the corrected source, or '-' for stdout (default: stdout). Invalid UTF-8 produces a warning on stderr when streaming source to stdout |
 | `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
 | `--json` | structured result on stdout, messages on stderr. Previews report `lossless: false` if decoding replaced invalid UTF-8 |
@@ -634,7 +634,7 @@ apply the machine-applicable fix suggestions on a plan's diagnostics (bounded fi
 
 | Flag | Does |
 | --- | --- |
-| `--out, -o <file\|->` | output file for the fixed source, or '-' for stdout (default: rewrite the input file in place) |
+| `--out, -o <file\|->` | output file for the fixed source, or '-' for stdout (default: rewrite the input file in place). Invalid UTF-8 produces a warning on stderr when streaming source to stdout |
 | `--unsafe` | also apply `maybe-incorrect` fixes (default: machine-applicable only) |
 | `--dry-run` | compute the result but do not write it (the diff preview still prints) |
 | `--backup` | before rewriting a file in place, save the original bytes to &lt;file&gt;.bak |
@@ -681,7 +681,7 @@ furnish the rooms that hold no furniture, then add the sheet statements a plan l
 
 | Flag | Does |
 | --- | --- |
-| `--out, -o <file\|->` | output file for the finished source, or '-' for stdout (default: rewrite the input file in place) |
+| `--out, -o <file\|->` | output file for the finished source, or '-' for stdout (default: rewrite the input file in place). Invalid UTF-8 produces a warning on stderr when streaming source to stdout |
 | `--only <sheet\|furnish>` | run only this stage (available: sheet, furnish; default: furnish, then sheet) |
 | `--reissue` | allow `paper` and `scale` (nothing else) to be replaced when the drawing does not fit the authored sheet |
 | `--dry-run` | compute the result but do not write it (the diff preview still prints) |
@@ -914,7 +914,7 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 | Flag | Does |
 | --- | --- |
 | `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 237 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 237 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 63 KB; errors = the diagnostic catalog, 109 KB) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 237 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 64 KB; errors = the diagnostic catalog, 109 KB) |
 | `--for <topic,…>` | print up to 8 comma-separated spec topics by section (rules, start, structure, clauses, scripting, keywords, cli, examples) or element keyword (door, furniture, …). Openings, furniture, stairs and storeys include typed signatures. For rules,start alone, plain text adds a final score --taste tip. JSON omits it. Unknown names list all topics and suggest close matches. |
 | `--json` | structured result on stdout, messages on stderr |
 

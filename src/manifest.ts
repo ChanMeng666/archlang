@@ -148,6 +148,7 @@ const PREVIEW_JSON_FLAG: ManifestFlag = {
   ...JSON_FLAG,
   description: `${JSON_FLAG.description}. Previews report \`lossless: false\` if decoding replaced invalid UTF-8`,
 };
+const STREAM_WARNING = "Invalid UTF-8 produces a warning on stderr when streaming source to stdout";
 const QUIET_FLAG: ManifestFlag = { flag: "--quiet", alias: "-q", description: "suppress human messages on stderr" };
 /**
  * The write-back revision guard every command that rewrites a `.arch` file takes
@@ -1012,8 +1013,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       QUIET_FLAG,
     ],
     input: "<file.arch|->",
-    output:
-      "formatted source (or in place with --write), number literals kept exact; refuses a plan that does not parse: exit 2, decoded source returned, file untouched, --json ok false, parsed false and the diagnostics. Invalid UTF-8 produces a warning on stderr when streaming source to stdout",
+    output: `formatted source (or in place with --write), number literals kept exact; refuses a plan that does not parse: exit 2, decoded source returned, file untouched, --json ok false, parsed false and the diagnostics. ${STREAM_WARNING}`,
     examples: [
       { cmd: "archlang fmt plan.arch --json", note: "canonical source plus a `changed` flag, nothing written" },
       { cmd: "archlang fmt plan.arch --write", note: "rewrite the file in canonical form" },
@@ -1025,7 +1025,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     flags: [
       {
         ...OUT_FLAG,
-        description: "output file for the corrected source, or '-' for stdout (default: stdout)",
+        description: `output file for the corrected source, or '-' for stdout (default: stdout). ${STREAM_WARNING}`,
       },
       EXPECTED_HASH_FLAG,
       IMPORT_ROOT_FLAG,
@@ -1049,7 +1049,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     flags: [
       {
         ...OUT_FLAG,
-        description: "output file for the fixed source, or '-' for stdout (default: rewrite the input file in place)",
+        description: `output file for the fixed source, or '-' for stdout (default: rewrite the input file in place). ${STREAM_WARNING}`,
       },
       { flag: "--unsafe", description: "also apply `maybe-incorrect` fixes (default: machine-applicable only)" },
       { flag: "--dry-run", description: "compute the result but do not write it (the diff preview still prints)" },
@@ -1118,8 +1118,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     flags: [
       {
         ...OUT_FLAG,
-        description:
-          "output file for the finished source, or '-' for stdout (default: rewrite the input file in place)",
+        description: `output file for the finished source, or '-' for stdout (default: rewrite the input file in place). ${STREAM_WARNING}`,
       },
       {
         flag: "--only",
