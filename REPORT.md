@@ -21,7 +21,7 @@ The last argument selects a row and prints exact inputs and diagnostics. Each ro
 
 ## First pass over error gates
 
-32 small controls. There are 12 new compile failures and one additional new validation failure. Each 0 → 2 appears individually below. The first nine are the known compatibility issue. They reproduce an announced restriction even where the old drawing was usable. Counting them as new independent defects would duplicate RM9.745 F1. No other loss of a correct plan was established in these controls.
+33 small controls. There are 12 new compile failures and one additional new validation failure. Each 0 → 2 appears individually below. The first nine are the known compatibility issue. They reproduce an announced restriction even where the old drawing was usable. Counting them as new independent defects would duplicate RM9.745 F1. No other loss of a correct plan was established in these controls.
 
 | Row | Body inside `plan "P" { … }` | Candidate error, exit 2 | Unreleased and verdict |
 |---|---|---|---|
@@ -59,3 +59,34 @@ For the known group, the old error list is empty. The new message is `"true" is 
 | id, shadow, constant | Room ID true and shadowed max pass both. Assignment to false already fails both with E_ASSIGN_UNDEF. | 196–200 |
 
 Deduplication uses `docs/plans/product-roadmap/cards.md` and the REPORT.md files at hunt-34 through hunt-41, respectively 48d00c5b6, 3fd17c3c5, 124bd1a8a, 8c671aedd, 8d6066a0a, 498092189, 31c462ac3, c460a2685. Related solved work includes RM9.711, RM9.740, RM9.741 and RM9.745 F1/F2/F5/F7/F10.
+
+## Confirmed issues after deduplication
+
+### T1 · P2 · A previously valid TypeScript call no longer builds
+
+```ts
+import { formatChecked } from "@chanmeng666/archlang";
+['plan "P" {}'].map(formatChecked);
+```
+
+Run `node report/types.mjs`. The in-memory consumer imports each corresponding dist/index.js with the same NodeNext resolution, strict mode and no emit. The reference prints `consumer []`. The candidate produces **TS2345**. The relevant text is `Types of parameters 'options' and 'index' are incompatible. Type 'number' has no properties in common with type '{ preserveLineEndings?: boolean | undefined; }'.`
+
+Array.map supplies a numeric index as argument two. The old unary callable can ignore that argument. The new optional object parameter rules out the callback assignment. A unary overload alongside the new signature would allow both documented call forms and preserve the old assignment. See docs/language-reference.md 72–73 for the LF default and docs/testing.md 209 for the release compatibility policy. Unreleased 46–52 covers the option but misses this source incompatibility. The repository's own type variance comparison reports zero findings here. The consumer demonstrates the gap. Location is `src/format.ts:178`, `formatChecked`. No matching card or hunt 34–41 finding. Callers can use `.map(s => formatChecked(s))` today.
+
+### T2 · P3 · Public declaration additions missing from the release notes
+
+Run `node report/types.mjs` on the two declaration trees. The following optional members were absent in npm. They appear in the corresponding public interfaces, so a consumer using `keyof` sees them. No plan is required. For example, `const key: keyof AssertionResult = "excessRooms"` becomes valid.
+
+| Added member | Implementation | Nearest Unreleased lines |
+|---|---|---|
+| `ParseCtx.failCode?(code: string, msg: string): never` | src/registry.ts and src/parser.ts, parser context and `#fail` | 96–98 cover measured walls only |
+| `AssertionResult.excessRooms?: number`, `cutOffStorey?: true` | src/intent.ts, `withRoomExcess` and the reachability check | 186–189 describe advice |
+| `IntentViolation.floorAssumption?: string` | src/intent.ts, capacity proof and `feedbackForViolation` | 179–181 describe the assumption |
+
+Expected under this audit's release-note rule is a public API note distinguishing an optional plugin hook and three **non-enumerable** metadata fields from JSON keys. For example, validating one bedroom against a limit of zero yields `assertions[0].excessRooms === 1` only on the candidate. Both JSON objects omit the property. No removal or runtime failure inferred. No matching public-type omission in the cards or hunts 34–41.
+
+## Public type inventory
+
+The TypeScript AST comparison removes comments, includes support declarations and compares every exported binding in all three package entry points. Root exports 816 → 817. The only added root export is `lintAfterCompile` (311–313). No removed name. Share 15 → 15 and link 9 → 9 have identical declarations. All three pairs returned `[]` from `compareTypeSurfaces`.
+
+Beyond T1 and T2, the changes are expected. `FormatResult.lineEndingConflict` follows 46–52. `WallNode.face` and the keyword table implement 96–98. `World.entry/isEntry` and `ResolveCtx.file` follow 119–125. `SceneSummary.schedule_outdoor_totals` follows 153–156. Three description literals under `INTENT_JSON_SCHEMA` explain the maximum-only count at 186–187. `suggestTopology` adds its optional callback at 268–272. Supporting declarations carry array error state (`Value`, 204–205), rectangle sizes (`RoomDatums`, 242–246) and analytic edges (`RoomBox` and `RoomShape`, 173–176).
