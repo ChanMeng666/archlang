@@ -11,6 +11,7 @@ import {
   feedbackForResult,
   type Intent,
   intentFromJson,
+  intentScope,
   isKnownConcept,
   roomsMatchingConcept,
   validateIntent,
@@ -165,6 +166,90 @@ describe("validateIntent — per-kind gating", () => {
     expect(dark.ok).toBe(false);
     const v = dark.violations.find((x) => x.code === "E_INTENT_NO_WINDOW");
     expect(v?.gate).toBe(true);
+  });
+});
+
+describe("policy B counts circulation concepts before assigning rooms", () => {
+  const landing = 'room id=a at (0,0) size 2000x3000 label "Landing"';
+  const required = { concept: "landing" };
+
+  it("reports a required landing above the total and accepts either correction", () => {
+    const src = `plan "P" {
+      ${landing} uses hall
+      walls from rooms exterior 200 partition 100
+      door on a.bottom at center width 900
+    }`;
+    const brief = { rooms: 0, roomsInclude: [required] };
+    const r = validateIntent(src, brief);
+    expect(r).toMatchObject({
+      ok: false,
+      satisfied: 1,
+      total: 2,
+      violations: [{ code: "E_INTENT_ROOM_COUNT", gate: true }],
+    });
+    expect(intentScope(src, brief, r).holds).toBe(false);
+    expect(feedbackForResult(r)[0]).toContain('Raise "rooms" or lower the required counts');
+    expect(validateIntent(src, { ...brief, rooms: 1 }).ok).toBe(true);
+    expect(validateIntent(src, { rooms: 0, roomsInclude: [{ ...required, count: { min: 0 } }] }).ok).toBe(true);
+  });
+
+  it("treats landing like hall when the other room is a bedroom", () => {
+    const src = `plan "P" {
+      ${landing} uses hall
+      room id=b at (2000,0) size 3000x3000 uses bedroom
+    }`;
+    for (const concept of ["landing", "hall"]) {
+      const r = validateIntent(src, { rooms: 1, roomsInclude: [{ concept }] });
+      expect(r.assertions.map((a) => a.pass)).toEqual([false, true]);
+      expect(r.violations.map((v) => v.code)).toEqual(["E_INTENT_ROOM_COUNT"]);
+    }
+  });
+
+  it.each([
+    "hall",
+    "hallway",
+    "entry",
+    "entrance",
+    "entrance hall",
+    "foyer",
+    "vestibule",
+    "corridor",
+    "passage",
+    "landing",
+    "circulation",
+  ])("recognizes %s in both a brief and a label without uses", (concept) => {
+    const summary = describePlan(`plan "P" { room at (0,0) size 2000x3000 label "${concept}" }`);
+    const preds = compileIntent({ rooms: 0, roomsInclude: [{ concept }] });
+    expect(preds[0]).toMatchObject({ kind: "room-count", expectedCirc: 1 });
+    expect(checkPredicates(preds, summary).map((a) => a.pass)).toEqual([false, true]);
+    expect(checkPredicates(compileIntent({ rooms: 0 }), summary)[0]?.pass).toBe(true);
+  });
+
+  it("uses the minimum of a range across two storeys with one landing each", () => {
+    const src = `plan "P" {
+      level 0 { ${landing} }
+      level 1 { ${landing} }
+    }`;
+    const check = (rooms: number, min: number) =>
+      validateIntent(src, { rooms, roomsInclude: [{ ...required, count: { min, max: 2 } }] });
+    expect(check(1, 1).ok).toBe(true);
+    expect(check(1, 2).assertions.map((a) => a.pass)).toEqual([false, true]);
+    expect(check(0, 1).assertions.map((a) => a.pass)).toEqual([false, true]);
+    expect(check(0, 0).ok).toBe(true);
+    const both = validateIntent(src, { rooms: 1, roomsInclude: [required, { concept: "hall" }] });
+    expect(both.assertions.map((a) => a.pass)).toEqual([false, true, true]);
+  });
+
+  it("a kitchen that also serves as a hall still counts as circulation on the plan only", () => {
+    const src = `plan "P" {
+      room id=k at (0,0) size 2000x3000 uses kitchen hall
+      room id=b at (2000,0) size 3000x3000 uses bedroom
+    }`;
+    const brief = { rooms: 1, roomsInclude: [{ concept: "kitchen" }] };
+    expect(compileIntent(brief)[0]).toMatchObject({ expectedCirc: 0 });
+    const r = validateIntent(src, brief);
+    expect(r).toMatchObject({ ok: true, satisfied: 2, total: 2 });
+    expect(intentScope(src, brief, r).holds).toBe(true);
   });
 });
 

@@ -8,13 +8,9 @@ export const room = (id: string, x: number, width: number, label: string): strin
   `room id=${id} at (${x},0) size ${width}x4000 label "${label}"`;
 
 /** What each entry of a brief gets, in the brief's order: its checks, then its rooms' net reading. */
-export function verdicts(
-  src: string,
-  roomsInclude: Entry[],
-  rooms?: number,
-  result = validateIntent(src, { rooms, roomsInclude }),
-): string[][] {
+export function verdicts(src: string, roomsInclude: Entry[], rooms?: number): string[][] {
   const brief = { ...(rooms === undefined ? {} : { rooms }), roomsInclude };
+  const result = validateIntent(src, brief);
   const { bases } = intentScope(src, brief, result);
   const out: string[][] = roomsInclude.map(() => []);
   let k = -1;
@@ -137,12 +133,10 @@ function grade(
 /** Every assignment of rooms to matching entries, with up to `spares` halls left out: the best grade. */
 function best(drawn: Drawn[], entries: Entry[], spares: number) {
   let top: ReturnType<typeof grade> | undefined;
-  let filledWithSpare = -1;
   const owners: number[] = [];
   const go = (r: number, left: number): void => {
     if (r === drawn.length) {
       const g = grade(drawn, entries, owners);
-      if (left === 0) filledWithSpare = Math.max(filledWithSpare, g.filled);
       if (!top || (g.filled - top.filled || g.met - top.met || g.net - top.net) > 0) top = g;
       return;
     }
@@ -156,16 +150,16 @@ function best(drawn: Drawn[], entries: Entry[], spares: number) {
     }
   };
   go(0, spares);
-  return { ...top!, canSpare: filledWithSpare === top!.filled };
+  return top!;
 }
 
 /**
- * Judge `briefs` seeded briefs starting at `from`, with rooms and entries reordered, and
+ * Judge `briefs` seeded briefs over small seeded plans three times, with rooms and entries reordered, and
  * compare with every assignment and with the previous one. `wrong` holds the first few briefs that differ.
  * `fewer` counts briefs no assignment passes where a better miss exists: the design's known gap, as no
  * bounded method finds the best miss every time.
  */
-export function compare(seed: number, briefs: number, from = 0) {
+export function compare(seed: number, briefs: number) {
   const pick = seeded(seed);
   const shuffled = <T>(xs: T[]): T[] =>
     xs
@@ -173,7 +167,7 @@ export function compare(seed: number, briefs: number, from = 0) {
       .sort((a, b) => a[0] - b[0])
       .map((x) => x[1]);
   const seen = { passing: 0, failing: 0, gained: 0, fewer: 0, wrong: [] as string[] };
-  for (let i = 0; i < from + briefs; i++) {
+  for (let i = 0; i < briefs; i++) {
     let x = 0;
     const lines: string[] = [];
     const items: string[] = [];
@@ -196,14 +190,8 @@ export function compare(seed: number, briefs: number, from = 0) {
     });
     const draw = (order: string[]) =>
       `plan "P" {\n${[...order, "walls from rooms exterior 200 partition 100", ...items].join("\n")}\n}`;
-    // Reproduce the seed up to this batch without measuring the previous batches.
-    // No random draw depends on the geometry or the measured areas.
-    const src = draw(lines);
-    if (i >= from) {
-      const summary = describe(src);
-      if (!summary.ok) throw new Error(src);
-      for (const r of summary.rooms) drawn.find((d) => d.id === r.id)!.net = r.net_area_m2!;
-    }
+    const summary = describe(draw(lines));
+    for (const r of summary.rooms) drawn.find((d) => d.id === r.id)!.net = r.net_area_m2!;
 
     const entries = shuffled(drawn)
       .slice(0, 1 + pick(drawn.length))
@@ -219,26 +207,24 @@ export function compare(seed: number, briefs: number, from = 0) {
         return e;
       });
     const rooms = pick(2) ? drawn.length - pick(2) : undefined;
-    const drawnOrder = shuffled(entries.map((_, k) => k));
-    const reordered = draw(shuffled(lines));
-    if (i < from) continue;
 
-    // Enumerate the choices with and without a spare. Setting one hall aside must
-    // leave just as many requested slots filled. An unmatched hall is already spare.
-    const free = drawn.some((r) => isHall(r.label) && !entries.some((e) => r.concepts.includes(e.concept)));
-    const spares = rooms !== undefined && rooms < drawn.length && !free ? 1 : 0;
-    const possible = best(drawn, entries, spares);
-    const counted = possible.canSpare;
-    const top = counted ? possible : best(drawn, entries, 0);
+    // Policy B: one hall more than the brief names is excused, and a hall no entry matches is that hall.
+    const named = entries.reduce((n, e) => n + (e.concept === "hall" ? (e.count?.min ?? 1) : 0), 0);
+    const halls = drawn.filter((r) => isHall(r.label));
+    const counted = rooms === undefined || rooms === drawn.length || halls.length > named;
+    const free = halls.some((r) => !entries.some((e) => r.concepts.includes(e.concept)));
+    const spares = rooms !== undefined && rooms < drawn.length && counted && !free ? 1 : 0;
+
+    const top = best(drawn, entries, spares);
     const was = grade(drawn, entries, previousOwners(drawn, entries));
-    const result = validateIntent(src, { rooms, roomsInclude: entries });
-    const got = verdicts(src, entries, rooms, result);
+    const got = verdicts(draw(lines), entries, rooms);
     const met = got.flat().filter((l) => l.startsWith("true")).length;
     const say = (what: string) =>
       seen.wrong.length < 3 && seen.wrong.push(`${what}\n${draw(lines)}\n${JSON.stringify({ rooms, entries })}`);
     if (met > top.met) say(`${met} checks met, ${top.met} possible of ${top.asked}`);
     if (met < top.met) seen.fewer++;
-    if (result.ok !== (counted && top.met === top.asked)) say("ok differs");
+    if (validateIntent(draw(lines), { rooms, roomsInclude: entries }).ok !== (counted && top.met === top.asked))
+      say("ok differs");
     if (was.met === was.asked && met < top.asked) say("lost");
     if (was.met < was.asked && met === top.asked) seen.gained++;
     if (met === top.asked) seen.passing++;
@@ -246,12 +232,13 @@ export function compare(seed: number, briefs: number, from = 0) {
 
     // Entries that ask the same are interchangeable: the first of them in the brief gets the first rooms.
     const text = entries.map((e) => JSON.stringify(e));
+    const drawnOrder = shuffled(entries.map((_, k) => k));
     const order = drawnOrder.map((k, at) => {
       const nth = drawnOrder.slice(0, at).filter((j) => text[j] === text[k]).length;
       return text.flatMap((t, j) => (t === text[k] ? [j] : []))[nth]!;
     });
     const again = verdicts(
-      reordered,
+      draw(shuffled(lines)),
       order.map((k) => entries[k]!),
       rooms,
     );

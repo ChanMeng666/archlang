@@ -360,9 +360,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A hall or landing needed to meet the brief’s minimum room counts can no longer
-  excuse an extra room, even when you ask for it by name. If the plan has some
-  of the requested rooms, the check now says how many are still missing.
+- A brief that counted a required `landing`, `vestibule` or `entrance` as an extra
+  circulation room used to pass. Now `validate --intent` reports
+  `E_INTENT_ROOM_COUNT` and exits with code 2. Include the required rooms in
+  `rooms` or lower the minimum in `roomsInclude`. When the plan has some of the
+  requested rooms, the message now says how many are still missing.
 
 ## [1.83.0] - 2026-12-28
 

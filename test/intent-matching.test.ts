@@ -6,7 +6,6 @@ import {
   checkPredicates,
   compileIntent,
   describe,
-  feedbackForResult,
   type Intent,
   intentScope,
   validateIntent,
@@ -47,68 +46,6 @@ const hall = { concept: "hall" };
 const window1 = { windows: { min: 1 } };
 const bed1 = { fixtures: [{ category: "bed", min: 1 }] };
 const atLeast12 = { areaM2: { min: 12, source } };
-
-suite("policy B reserves distinct rooms for the requested minimum counts", () => {
-  const landing = 'room id=a at (0,0) size 2000x3000 label "Landing"';
-  const required = { concept: "landing" };
-
-  it("a required landing cannot also excuse the surplus", () => {
-    const src = plan(landing + " uses hall", walls, "door on a.bottom at center width 900");
-    const brief = { rooms: 0, roomsInclude: [required] };
-    const r = validateIntent(src, brief);
-    expect([r.ok, r.satisfied, r.total, r.satisfied / r.total, intentScope(src, brief, r).holds]).toEqual([
-      false,
-      1,
-      2,
-      0.5,
-      false,
-    ]);
-    expect(r.violations).toMatchObject([
-      { code: "E_INTENT_ROOM_COUNT", gate: true, message: expect.stringContaining("beyond those required") },
-    ]);
-    expect(feedbackForResult(r)[0]).toContain('Raise "rooms" or lower the required counts');
-    const preds = compileIntent(brief);
-    expect(preds[0]).toMatchObject({ expectedCirc: 1 });
-    expect(checkPredicates(preds, describe(src)).map((a) => a.pass)).toEqual([false, true]);
-    expect(judge(src, [required], 1)).toBe("2/2 ok holds");
-    expect(judge(src, [{ ...required, count: { min: 0 } }], 0)).toBe("2/2 ok holds");
-
-    const extra = plan(landing + " uses hall", "room id=b at (2000,0) size 3000x3000 uses bedroom");
-    const r2 = validateIntent(extra, { ...brief, rooms: 1 });
-    expect(r2.violations.map((v) => v.code)).toEqual(["E_INTENT_ROOM_COUNT"]);
-    expect(r2.assertions[0]?.detail).toBe("rooms: expected 1, got 2 (surplus is not a circulation room)");
-  });
-
-  it("a label alone counts, with a real spare allowed beyond the minimum on another storey", () => {
-    const src = plan("level 0 {", landing, "}", "level 1 {", landing, "}");
-    const ask = (min: number) => [{ ...required, count: { min, max: 2 } }];
-    expect(judge(src, ask(1), 1)).toBe("2/2 ok holds");
-    expect(judge(src, ask(2), 1)).toBe("1/2 miss");
-    expect(judge(src, ask(1), 0)).toBe("1/2 miss");
-    expect(judge(src, [hall, required], 1)).toBe("2/3 miss");
-    expect(judge(src, [hall, required], 2)).toBe("3/3 ok holds");
-  });
-
-  it("two aliases competing for one landing cannot reserve a second, unrelated hall", () => {
-    const src = plan(landing, 'room id=b at (2000,0) size 2000x3000 label "" uses hall');
-    const aliases = [required, { concept: "a" }];
-    expect(judge(src, aliases, 1)).toBe("2/3 miss");
-    const r = validateIntent(src, { rooms: 1, roomsInclude: aliases });
-    expect(r.violations.map((v) => v.code)).toEqual(["E_INTENT_ROOM_MISSING"]);
-    expect(judge(src, [required], 1)).toBe("2/2 ok holds");
-  });
-
-  it("can move a claim off a mixed-use hall, but only to a distinct alternative", () => {
-    const mixed = "room id=h at (0,0) size 2000x3000 uses kitchen hall";
-    const kitchen = { concept: "kitchen" };
-    const other = room("b", 2000, 3000, "Kitchen");
-    for (const src of [plan(mixed, other), plan(other, mixed)]) {
-      expect(judge(src, [kitchen], 1)).toBe("2/2 ok holds");
-      expect(judge(src, [kitchen, { concept: "b" }], 1)).toBe("2/3 miss");
-    }
-    expect(judge(plan(mixed), [kitchen], 0)).toBe("1/2 miss");
-  });
-});
 
 suite("the twelve cases of the design, in both orders", () => {
   const twoBeds = row(["a", 3200, "Bedroom"], ["b", 3500, "Bedroom"]);
@@ -169,7 +106,7 @@ suite("the twelve cases of the design, in both orders", () => {
         walls,
       ),
       [{ concept: "过厅" }],
-      "1/2 miss",
+      "2/2 ok holds",
       1,
     ],
     [
@@ -233,14 +170,15 @@ suite("the twelve cases of the design, in both orders", () => {
   });
 });
 
-// RM9.811 changes case 8 above and the corresponding label and id checks below.
+// The briefs that sent back RM9.671's three attempts. The strict hall rule two of them assumed was not adopted.
 suite("the briefs RM9.671 failed on", () => {
   const a = room("a", 0, 3000, "Bedroom");
   const b = room("b", 3000, 3500, "Bedroom");
 
-  it("reserves a required hall whether named by label, id or use", () => {
+  it("a hall required by label, id or use still counts as the hall the room count excuses", () => {
     const src = plan('room id=a at (0,0) size 2000x4000 label "过厅" uses hall', room("b", 2000, 3000, "Bedroom"));
-    for (const concept of ["过厅", "a", "hall"]) expect(judge(src, [{ concept }], 1)).toBe("1/2 miss");
+    for (const concept of ["过厅", "a", "hall"])
+      expect(judge(src, [{ concept }], 1)).toBe(concept === "hall" ? "1/2 miss" : "2/2 ok holds");
     expect(judge(src, [bedroom], 1)).toBe("2/2 ok holds");
   });
 
@@ -403,14 +341,13 @@ suite("no order changes a verdict", () => {
 });
 
 suite("against every assignment", () => {
-  it.each([0, 35])("passes what some assignment passes, loses nothing and is order independent (offset %i)", (from) => {
-    const seen = compare(684, 35, from);
-    expect(seen.passing + seen.failing).toBe(35);
+  it("passes what some assignment passes, loses nothing, and reads the same in any order", () => {
+    const seen = compare(684, 70);
     expect(seen.wrong).toEqual([]);
-    expect(seen.fewer).toBe(0);
-    expect(seen.passing).toBeGreaterThan(10);
-    expect(seen.failing).toBeGreaterThan(10);
-    expect(seen.gained).toBeGreaterThanOrEqual(2);
+    expect(seen.fewer).toBeLessThanOrEqual(0);
+    expect(seen.passing).toBeGreaterThan(20);
+    expect(seen.failing).toBeGreaterThan(20);
+    expect(seen.gained).toBeGreaterThan(3);
   });
 });
 

@@ -100,8 +100,7 @@ export function readEntries(preds: readonly Predicate[], rooms: readonly RoomSum
 }
 
 /** Hand out rooms by concept alone, under rubric §2's one-room-one-concept rule. Returns, per room,
- *  the position in `entries` of the entry that claims it, or -1. Policy B can also ask whether
- *  the minimum counts can still be filled with some circulation rooms set aside.
+ *  the position in `entries` of the entry that claims it, or -1.
  *
  *  Two phases, both deterministic:
  *
@@ -121,7 +120,10 @@ export function readEntries(preds: readonly Predicate[], rooms: readonly RoomSum
  *  differ only when greedy would let a concept swallow a room a later concept needs (rooms
  *  `uses storage` and `uses utility` share a room_type, so greedy lets `storage` claim
  *  both, starving `utility`). */
-export function claimByConcept(entries: readonly { need: RoomNeed; matches: readonly number[] }[], roomCount: number) {
+export function claimByConcept(
+  entries: readonly { need: RoomNeed; matches: readonly number[] }[],
+  roomCount: number,
+): number[] {
   // The first entry that matches each room — its greedy owner.
   const firstOwner = new Array<number>(roomCount).fill(-1);
   entries.forEach((e, k) => {
@@ -142,22 +144,22 @@ export function claimByConcept(entries: readonly { need: RoomNeed; matches: read
     for (let n = 0; n < slots; n++) slotOwner.push(k);
   });
   const roomSlot = new Array<number>(roomCount).fill(-1); // room → matched slot
-  const tryAugment = (slot: number, seen: boolean[], slots = roomSlot, spares?: number[]): boolean => {
-    const cands = spares ?? prefs[slotOwner[slot]!]!;
+  const tryAugment = (slot: number, seen: boolean[]): boolean => {
+    const cands = prefs[slotOwner[slot] as number] as number[];
     chargeSteps(2 * cands.length);
     // A free room first, so a claim is only moved when no free room will do.
     for (const ri of cands) {
-      if (!seen[ri] && slots[ri] === -1) {
-        slots[ri] = slot;
+      if (!seen[ri] && roomSlot[ri] === -1) {
+        roomSlot[ri] = slot;
         return true;
       }
     }
     for (const ri of cands) {
       if (seen[ri]) continue;
       seen[ri] = true;
-      const held = slots[ri]!;
-      if (held >= 0 && tryAugment(held, seen, slots)) {
-        slots[ri] = slot;
+      const held = roomSlot[ri] as number;
+      if (held === -1 || tryAugment(held, seen)) {
+        roomSlot[ri] = slot;
         return true;
       }
     }
@@ -168,22 +170,8 @@ export function claimByConcept(entries: readonly { need: RoomNeed; matches: read
     tryAugment(slot, new Array<boolean>(roomCount).fill(false));
   }
 
-  // Try surplus slots last, before leftovers. An augmenting path may move any earlier
-  // claim but cannot drop one. All surplus slots have the same candidates, so a hall
-  // already set aside (-2) never needs to move. Keep the actual claims untouched.
-  const canSpare = (halls: number[], count: number): boolean => {
-    chargeSteps(roomCount);
-    const slots = roomSlot.slice();
-    for (let i = 0; i < count; i++) {
-      chargeSteps(roomCount + 1);
-      if (!tryAugment(-2, new Array<boolean>(roomCount).fill(false), slots, halls)) return false;
-    }
-    return true;
-  };
-
   // Phase 2 — each room's claimant: its matched slot's entry, else its first owner.
-  const owners = roomSlot.map((slot, ri) => (slot !== -1 ? slotOwner[slot]! : firstOwner[ri]!));
-  return { owners, canSpare };
+  return roomSlot.map((slot, ri) => (slot !== -1 ? (slotOwner[slot] as number) : (firstOwner[ri] as number)));
 }
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
