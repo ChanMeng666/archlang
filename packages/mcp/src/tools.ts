@@ -52,6 +52,7 @@ import {
 } from "@chanmeng666/archlang";
 import * as coreNamespace from "@chanmeng666/archlang";
 import { type McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { webcrypto } from "node:crypto";
 import { z } from "zod";
 import { canonicalJson } from "./canonical-json.js";
@@ -1026,8 +1027,80 @@ export const TOOL_ANNOTATIONS = {
  */
 export const ACC_ID_PREFIX_MAX = 64;
 
+const closestName = (coreNamespace as { closestName?: (name: string, keys: string[]) => string | null }).closestName;
+
+/** Read the names before stripping unknown fields. An omitted required argument may itself be the typo.
+ * The listed input schema and the value passed to the handler both come from the original shape. */
+function registerCalls(server: McpServer) {
+  return <S extends z.ZodRawShape>(
+    name: string,
+    config: Omit<Parameters<McpServer["registerTool"]>[1], "inputSchema"> & { inputSchema: S },
+    handler: (args: z.output<z.ZodObject<S>>) => Promise<CallToolResult>,
+  ) => {
+    const shape = config.inputSchema;
+    const keys = Object.keys(shape);
+    const longest = Math.max(...keys.map((k) => k.length));
+    const declared = z.object(shape);
+    // The SDK accepts only objects for tools/list. Accept the wire object here and validate its
+    // values below, after checking names. Leave additionalProperties unspecified as before.
+    const inputSchema = z.looseObject({}).meta({
+      ...z.toJSONSchema(declared, { target: "draft-7", io: "input" }),
+      additionalProperties: undefined,
+    });
+    server.registerTool(name, { ...config, inputSchema }, async (raw) => {
+      const ignored: string[] = [];
+      let omitted = 0;
+      for (const key in raw) {
+        if (!Object.hasOwn(raw, key) || Object.hasOwn(shape, key)) continue;
+        // Even deleting every surplus character would exceed closest's distance cutoff.
+        const hint = key.length > 2 * longest ? null : closestName?.(key, keys);
+        if (hint !== null) {
+          const error =
+            hint === undefined
+              ? "Checking unknown arguments requires a newer @chanmeng666/archlang"
+              : `unknown argument "${echoName(key)}" for ${name} — did you mean \`${hint}\`?`;
+          const result = failedCompact(hint === undefined ? "environment" : "arguments", {
+            ...(name === "edit" ? { written: false, reason: "unknown-argument" } : {}),
+            error,
+            diagnostics: [],
+          });
+          const input = {
+            ...(Object.hasOwn(shape, "source") && typeof raw.source === "string" ? { source: raw.source } : {}),
+            ...(Object.hasOwn(shape, "plan_json") ? { plan_json: raw.plan_json } : {}),
+          };
+          return withHashFields({ ...result, ...(config._meta ? { _meta: config._meta } : {}) }, input);
+        }
+        if (ignored.length < ECHO_LIST_MAX) ignored.push(echoName(key));
+        else omitted++;
+      }
+      const args = declared.safeParse(raw);
+      if (!args.success) {
+        const text = `Input validation error: Invalid arguments for tool ${name}: ${args.error.message}`;
+        return { isError: true, content: [{ type: "text", text }] };
+      }
+      const result = await handler(args.data);
+      const first = result.content[0];
+      if (!ignored.length || first?.type !== "text") return result;
+      const extra = { ignored_arguments: ignored, ...(omitted ? { ignored_arguments_omitted: omitted } : {}) };
+      const payload = JSON.parse(first.text);
+      const report = { ...extra, ...payload };
+      if (name === "edit" && jsonBytesOver(report, EDIT_RESPONSE_CAP_BYTES))
+        return failedCompact("arguments", {
+          ...extra,
+          written: false,
+          reason: payload.reason ?? "reply-too-large",
+          error: `the reply is over the ${EDIT_RESPONSE_CAP_BYTES}-byte limit on an edit result: split the plan`,
+          source_hash: payload.source_hash,
+        });
+      const text = JSON.stringify(report, null, first.text.includes("\n") ? 2 : undefined);
+      return { ...result, content: [{ ...first, text }, ...result.content.slice(1)] };
+    });
+  };
+}
+
 /** Register every ArchLang tool on `server`. */
 export function registerTools(server: McpServer, opts: ToolOptions): void {
+  const register = registerCalls(server);
   // One for the server's life, so that the calls of a batch share it.
   const whileProofs: WhileProofBudget | undefined =
     opts.whileProofWork === undefined ? undefined : { left: opts.whileProofWork, untried: [] };
@@ -1121,7 +1194,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
   // key order otherwise (assigning an existing key keeps its place). Every argument it accepts is
   // one the full shape accepts, so the handler, typed by the full shape, reads `width` and a png
   // `format` as absent there: the SDK refuses a png `format` against this schema before the
-  // handler runs, and strips a `width` (an unknown key) so the handler never sees one.
+  // handler runs, and the registry reports `width` as ignored there.
   const { width: _pngWidth, ...withoutWidth } = compileInput;
   const noPngInput = {
     ...withoutWidth,
@@ -1135,7 +1208,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     ? 'a plain-text ASCII plan ("txt") or Plan JSON ("json")'
     : 'a plain-text ASCII plan ("txt"), Plan JSON ("json") or an image ("png")';
 
-  server.registerTool(
+  register(
     "compile",
     {
       title: "Compile a floor plan to a drawing",
@@ -1349,7 +1422,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     }),
   );
 
-  server.registerTool(
+  register(
     "describe",
     {
       title: "Describe a plan (facts, no render)",
@@ -1394,7 +1467,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     }),
   );
 
-  server.registerTool(
+  register(
     "lint",
     {
       title: "Lint architectural soundness",
@@ -1430,7 +1503,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     }),
   );
 
-  server.registerTool(
+  register(
     "validate",
     {
       title: "Validate (parse + resolve + lint)",
@@ -1556,7 +1629,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     }),
   );
 
-  server.registerTool(
+  register(
     "score",
     {
       title: "Score a plan against a brief (intent meter)",
@@ -1594,7 +1667,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     }),
   );
 
-  server.registerTool(
+  register(
     "repair",
     {
       title: "Repair furniture placement",
@@ -1616,7 +1689,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     }),
   );
 
-  server.registerTool(
+  register(
     "fix",
     {
       title: "Apply machine-applicable diagnostic fixes",
@@ -1747,7 +1820,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     }),
   );
 
-  server.registerTool(
+  register(
     "finish",
     {
       title: "Finish the drawing",
@@ -1778,7 +1851,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     }),
   );
 
-  server.registerTool(
+  register(
     "suggest",
     {
       title: "Suggest topology fixes (advisory)",
@@ -1802,7 +1875,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     }),
   );
 
-  server.registerTool(
+  register(
     "complete",
     {
       title: "Completions at a source offset",
@@ -1820,7 +1893,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     hashingGuarded(async ({ source, at }) => json({ ok: true, items: completion(source, at) })),
   );
 
-  server.registerTool(
+  register(
     "explain",
     {
       title: "Explain a diagnostic code",
@@ -1846,7 +1919,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     }),
   );
 
-  server.registerTool(
+  register(
     "reference",
     {
       title: "Read the language spec by topic",
@@ -1878,7 +1951,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     }),
   );
 
-  server.registerTool(
+  register(
     "link",
     {
       title: "Share link to the rendered plan",
@@ -1886,7 +1959,9 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       description:
         "Share a plan in the editor (`playground`) or an iframe (`embed`). Both URLs carry the plan after `#`, never sent to a server. " +
         (opts.dxfOrigin !== undefined ? LINK_DXF_SENTENCE : "") +
-        'Above 1 MiB of UTF-8 (or a lower host limit): `ok:false`, `error_kind` "arguments", E_INPUT_TOO_LARGE, no URLs. ' +
+        (opts.dxfOrigin
+          ? "Above the host limit: `isError`, E_INPUT_TOO_LARGE, no URLs. "
+          : 'Above 1 MiB of UTF-8: `ok:false`, `error_kind` "arguments", E_INPUT_TOO_LARGE, no URLs. ') +
         "A plan that does not compile still gets links, and the page shows its diagnostics; `ok` says whether it compiles, and `errors` counts the errors when it does not. `bytes` is the size of the compressed plan in the URL. " +
         "Use it to show a person the plan; `compile` returns the drawing itself to you. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
@@ -1929,7 +2004,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       return json({ ...result, dxf: dxfDownload(opts.dxfOrigin, result.embed, compiled.pages) });
     }),
   );
-  server.registerTool(
+  register(
     "impact",
     {
       title: "What an edit changes, before you keep it",
@@ -2038,7 +2113,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       return failedCompact("arguments", { ...fields, unresolved: [{ argument: "set", diagnostics: broken }] });
     }),
   );
-  server.registerTool(
+  register(
     "edit",
     {
       title: "Change one room's width, checked",
@@ -2116,7 +2191,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       { written: false, reason: "source-too-large" },
     ),
   );
-  server.registerTool(
+  register(
     "reroll",
     {
       title: "Offer loops for repeated statements",
@@ -2143,7 +2218,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       return json({ ok: true, complete: checked.complete, suggestions: checked.suggestions });
     }),
   );
-  server.registerTool(
+  register(
     "fmt",
     {
       title: "Format a plan canonically",
@@ -2152,7 +2227,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         "Format like `fmt --json` (width 80, comments and number spellings kept). Returns `formatted`, `changed` and `output_hash` (SHA-256). " +
         "Use it to tidy a plan before you keep it. Use `repair`, `fix` or `finish` to change its content. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
-        'Over the source limit (4 MiB on stdio), `ok:false`, `error_kind` "arguments", E_INPUT_TOO_LARGE, no `parsed` or `formatted`. On formatter refusal, `ok` and `parsed` are false, `error_kind` is "source", `formatted` holds the unchanged input and `diagnostics` explains why. The `refusal` field is "parse" for invalid input or "readback" when formatting would change how the plan is read. Older compilers may omit this field.',
+        (opts.dxfOrigin
+          ? "Above the host limit: `isError`, E_INPUT_TOO_LARGE, no `parsed` or `formatted`. "
+          : 'Over 4 MiB of UTF-8: `ok:false`, `error_kind` "arguments", E_INPUT_TOO_LARGE, no `parsed` or `formatted`. ') +
+        'On formatter refusal, `ok` and `parsed` are false, `error_kind` is "source", `formatted` holds the unchanged input and `diagnostics` explains why. The `refusal` field is "parse" for invalid input or "readback" when formatting would change how the plan is read. Older compilers may omit this field.',
       inputSchema: { source: z.string().describe("ArchLang source.") },
     },
     hashingGuarded(async ({ source }) => {
@@ -2172,7 +2250,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       return parsed ? json({ ok: true, ...body }) : failed("source", body);
     }),
   );
-  server.registerTool(
+  register(
     "ast",
     {
       title: "The plan's syntax tree",
