@@ -623,7 +623,9 @@ A rectangle names its sides instead, as a balcony does: `void at (5000,2000) siz
 
 ## Playground knobs
 
-In the [playground](https://playground.archlang.uk/), every top-level `let` whose value is a positive number literal gets a slider, from 40 % below to 40 % above the written value, on the plan's grid. Moving it rewrites that number and no other byte of the source, and the drawing follows the drag. A value that does not compile snaps back. `examples/knob-flat.arch` is written for it: three `let`s size the whole flat, the rooms are placed by relation and the walls come from the rooms, so every combination of the three compiles with no error and no lint finding.
+In the [playground](https://playground.archlang.uk/), a top-level `let` can get a slider for a positive number literal, bare or in mm, cm or m. Declare it once and leave it unassigned. The range is roughly 40% each way, rounded to whole steps. Lengths step by the grid (50 mm by default) and need room for a positive value on each side. Bare integers below 20 or with a count name (`N`, `NUM` or a name containing `count`) step by one and stay at least one.
+
+For example, `grid 100 let D = 100 let N = 2 let W = 3000` gives no slider for `D`, a count from 1 to 3 for `N` and a length from 1800 to 4200 for `W`. Dragging changes only that number. A value that does not compile snaps back. `examples/knob-flat.arch` is written for it: three `let`s size the whole flat, the rooms are placed by relation and the walls come from the rooms, so every combination of the three compiles with no error and no lint finding.
 
 ```arch
 plan "Knob room" {
