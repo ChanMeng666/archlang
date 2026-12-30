@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import assert from "node:assert/strict";
+import { plans, render } from "./plans.mjs";
 import { measure } from "./checks.mjs";
 
 const read = (path) => readFileSync(path, "utf8");
@@ -10,7 +12,12 @@ const tracked = (pattern) =>
     .filter((p) => p && p !== "REPORT.md" && !p.startsWith("report/"));
 
 function* inputs(batch) {
-  if (batch === "repo" || batch === "docs") {
+  if (batch === "plans") {
+    assert.equal(plans.length, 80);
+    assert.equal(new Set(plans.map((p) => p.id)).size, 80);
+    assert.equal(new Set(plans.map((p) => render(p).split("\n").slice(1).join("\n"))).size, 80);
+    for (const p of plans) yield [p.id, render(p)];
+  } else if (batch === "repo" || batch === "docs") {
     const files = new Map(tracked("*.arch").map((p) => [p, read(p)]));
     const world = (p) => ({ world: { read: (name) => files.get(join(dirname(p), name)) ?? null } });
     if (batch === "repo") {
@@ -37,7 +44,7 @@ function* inputs(batch) {
           yield [split + "/" + key + "/" + (i + 1), row[key]];
       }
     }
-  } else throw Error("Use repo, docs or data");
+  } else throw Error("Use repo, docs, data or plans");
 }
 
 const [batch, mode] = process.argv.slice(2);
@@ -53,6 +60,10 @@ if (mode === "verify") {
 }
 for (const [path, source, options] of inputs(batch)) {
   const { hits, errors, inferred, storeys } = measure(source, options);
+  if (batch === "plans" && !storeys) {
+    console.error(path, errors);
+    process.exitCode = 1;
+  }
   const group = batch === "repo" ? path.split("/")[0] : batch === "data" ? path.split("/")[1] : batch;
   stats[group] ??= { inputs: 0, resolved: 0, storeys: 0, inferred: 0, 791: 0, 792: 0 };
   const s = stats[group];

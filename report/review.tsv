@@ -6,3 +6,56 @@ repo	test/review-sheet/p3-place.arch|791|-|p1.room	TP	wrong use	The first closed
 repo	test/review-sheet/p3-place.arch|791|-|p2.room	TP	wrong use	The second instance repeats the storage declaration and pan inside a separate enclosure. One component edit addresses both instances.
 docs	docs/plans/product-roadmap/cards.md#L8855|791|0|g.r1	FP	geometry reproducer	RM9.794 deliberately uses overlapping pans straddling a partition to reproduce movement bookkeeping. The untyped ground-floor box has no intended programme.
 docs	docs/plans/product-roadmap/cards.md#L8855|791|1|h.r1	FP	geometry reproducer	The mirrored body exists to trace the second-storey repair of h.f1. Assigning a wet use changes the reproduction without fixing the reported inconsistency.
+plans	S01|791|-|r1	FP	open suite	A freestanding tub shares the sleeping floor. The pair of bedside pieces and absence of a division support bedroom use.
+plans	S02|791|-|r1	FP	open suite	A privacy screen gives the shower visual cover inside the loft. It does not make a separate bathroom.
+plans	S04|791|-|r2	TP	wrong use	The partition isolates a shower, pan and basin. There is no closet equipment to support storage.
+plans	S05|791|-|r1	FP	open suite	The owner deliberately put a bath beside the dressing area in the bedroom.
+plans	S07|792|-|-	TP	omitted schedule	The finished bedroom and wet cell have a divider and access but neither space survived export.
+plans	S08|791|-|r2	TP	wrong use	An explicit bedroom tag overrides the WC label on a dedicated pan and basin cell.
+plans	S10|791|-|r1	FP	open suite	The tub is inside a single circular sleeping pavilion with no separate wet space.
+plans	D01|791|-|r2	TP	missing use	The two showers are in their own bay across the dorm partition. Bay supplies no use.
+plans	D02|791|-|r1	FP	open suite	This one-person bedsit intentionally fits an open shower next to the sleeping and study area.
+plans	D03|792|-|-	TP	omitted schedule	The delivered bunk and desk layout needs the missing dorm room to check occupancy-related placement.
+plans	D04|791|-|r1	TP	wrong use	The stalls and wash basin make a communal toilet block. Hall and circulation describe neither function.
+plans	D07|791|-|r1	FP	mixed utility	The dorm laundry doubles as a rinse point. Washer and dryer justify the current primary use.
+plans	D08|792|-|-	FP	early study	This is a bed spacing option before rooms and doors have been settled.
+plans	D09|791|-|r1	TP	wrong use	The east shower and basin have a dedicated enclosure. Storage is a stale use.
+plans	D09|791|-|r2	TP	wrong use	The second bay holds a WC and basin with no office furniture. The office tag was copied.
+plans	P01|791|-|r1	TP	missing use	Zone A identifies a bank of three public stalls but provides no wet classification.
+plans	P03|791|-|r1	FP	mixed utility	The companion toilet is secondary to feeding and changing in a single care room with seat and bench.
+plans	P04|791|-|r1	TP	wrong use	The accessible toilet has a pan and basin. Its explicit entry tag overrides its name.
+plans	P06|792|-|-	TP	omitted schedule	The station toilet block is at handoff with stalls and wash point. It needs the overall WC record.
+plans	P08|792|-|-	TP	omitted schedule	Both finished banks are missing despite a central divider and separate fixtures. Restore both rooms.
+plans	C02|791|-|r1	FP	special equipment	The drench tray is for decontamination inside the treatment bay. Bathroom checks would misread the bed area.
+plans	C03|791|-|r2	TP	wrong use	The separate patient lavatory contains only a pan and basin. No equipment is stored here.
+plans	C04|791|-|r1	FP	special equipment	The delivery tub is treatment equipment alongside a clinical bed in the same room.
+plans	C06|791|-|r1	TP	missing use	Staff only controls access and leaves this dedicated WC and basin unclassified.
+plans	C07|792|-|-	TP	omitted schedule	The delivered reception and exam areas lost both room rectangles at export.
+plans	C08|792|-|-	FP	detail	The drawing is for bed and desk approval. Its walls only give the equipment clearances context.
+plans	G01|791|-|r1	FP	mixed utility	Open shower row serves lockers and bench in a common changing area. No shower room is partitioned.
+plans	G02|791|-|r1	FP	mixed utility	Locker storage and a screened rinse point share one floor. The screen does not enclose a second room.
+plans	G03|791|-|r2	TP	wrong use	The partition separates the shower bank from actual lockers. Store describes the wrong side.
+plans	G05|792|-|-	FP	early study	This locker layout tests bench spacing before circulation and room boundaries are agreed.
+plans	G06|792|-|-	TP	omitted schedule	An issued gym and changing suite has both equipment groups installed but neither room declared.
+plans	G07|791|-|r1	TP	wrong use	This two-pan bay with a basin has a passage tag and no through route.
+plans	K03|791|-|r1	FP	special equipment	The kitchen needs an emergency shower for chemical exposure. The cooking line establishes its principal function.
+plans	K04|791|-|r2	TP	wrong use	The staff pan and basin are behind a wall from the prep line. The copied kitchen use belongs next door.
+plans	K06|792|-|-	TP	omitted schedule	The final catering layout needs a kitchen record for the installed worktop and appliance run.
+plans	K07|792|-|-	FP	detail	The supplier is showing appliance order against a sample wall enclosure, without a building programme.
+plans	E01|792|-|-	FP	early study	A sofa is a scale reference in a massing study with no room commitments.
+plans	E02|792|-|-	FP	early study	Four wall runs close the desk test area. Its purpose is to compare workstation pitches.
+plans	E03|792|-|-	FP	early study	The door is part of a swing study and the table indicates clearance. There is no room schedule yet.
+plans	E06|792|-|-	FP	early study	The temporary landing outline only tests whether a bench fits.
+plans	E07|792|-|-	FP	early study	The partition is provisional. Both furnishing groups are blocking alternatives before allocation.
+plans	E08|792|-|-	FP	early study	The concave shell and two seats test a possible lounge footprint before programming.
+plans	F05|792|-|-	FP	detail	The four returns bound a fixture installation detail. A building room declaration is out of scope.
+plans	M01|792|1|-	TP	omitted schedule	The exported upstairs flat needs its own room. The ground-floor den does not cover it.
+plans	M02|791|1|r1	TP	wrong use	The upper store contains a shower and basin alone. The den one floor below is unrelated.
+plans	M03|792|0|-	TP	omitted schedule	The finished lower lounge has no declared space on level zero.
+plans	M03|792|1|-	TP	omitted schedule	The study above the lounge also lost its own record even though the footprint repeats.
+plans	M05|792|-1|-	FP	survey	The basement outline records vehicle sweep only. A garage schedule is outside this survey.
+plans	M07|792|2|-	FP	early study	Level two tests a possible desk layout above two settled floors. It is still provisional.
+plans	M08|791|0|r1	TP	wrong use	The lower lobby tag conceals a pan and basin in a dedicated toilet.
+plans	M08|792|1|-	TP	omitted schedule	The upstairs bed and wardrobe belong to a finished space omitted from the room export.
+plans	M09|792|-1|-	FP	survey	The basement laundry equipment locations are being surveyed independently of room use.
+plans	M09|792|0|-	FP	survey	The plant bay records the existing service sink and shelving only.

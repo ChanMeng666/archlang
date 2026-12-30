@@ -36,3 +36,16 @@ Eleven sources returned no IR with the stock registry. These are unassessed. The
 | Lazy lint chunk alone |210,765|382,875|+172,110|
 
 **No measured embed growth.** Only the embed entry changed size (2,792 → 2,729). Treat this as bundler variation, not a saving. The prototype leaves 1,448 B under 318,000 B. The lazy chunk cost is real in this build. It includes re-bundling effects from reaching the public analysis and joinery APIs through the package entry. This is one chunk, not a net editor download measurement. Reuse lint's existing context in production and measure again with catalog entries and registrations. No product code, budget or output file was edited.
+
+## Eighty authored plans
+
+`node report/scan.mjs plans verify` checks 80 distinct bodies, all resolved, 90 storeys. [Source and briefs](report/plans.mjs) expand deterministic wall, room and fixture statements. IDs S01–10 cover open primary suites, D01–09 dorms, P01–09 public toilets, C01–09 clinics, G01–09 changing rooms, K01–09 commercial kitchens, E01–09 early studies, F01–07 details and M01–09 multiple levels. These are deliberately difficult cases with controls, so the rates do not predict production prevalence.
+
+| Check | Hits | Genuine | False alarms | Most frequent false alarms |
+|---|---:|---:|---:|---|
+| RM9.791 |27|15|12|Open suites 5, mixed utility 4, special equipment 3|
+| RM9.792 |26|11|15|Early studies 9, details 3, surveys 3|
+
+I read each hit against the brief and placed equipment. A dedicated wet cell misclassified or left without any effective use is a defect. A deliberately open or clinical use can be legitimate even if another author might also add a wet tag. Missing space records matter at handoff. Preliminary studies, supplier details and surveys need no room programme. [All individual decisions](report/review.tsv) are keyed by source, rule, level and room. A dash denotes the implicit storey or a storey-wide finding. Intent is judging evidence only. Neither check reads the brief.
+
+The concave notch, circular floor, separate wall runs, door cuts, open shell, empty shell, outside furniture, loose symbols, same IDs on different floors and two empty storeys exercise the geometry and counting policy. F06 deliberately leaves one half blank. A single declared room defeats RM9.792 by design.
