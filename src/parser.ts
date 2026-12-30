@@ -205,7 +205,7 @@ interface BodyScope {
  * as for `level`, so a parse error's `expected` leaves it out there.
  */
 interface BodyForm {
-  read(start: number, t: Token, components: Map<string, ComponentDef>, selfName?: string): Statement;
+  read(t: Token, components: Map<string, ComponentDef>, selfName?: string): Statement;
   opens: boolean;
 }
 
@@ -398,12 +398,12 @@ class Parser {
 
   constructor(
     private toks: Token[],
-    private readonly registry: Registry = BUILTIN_REGISTRY,
+    private readonly registry: Registry,
     /** The source the tokens came from — read only by {@link synchronize}, for the
      *  leading whitespace of a line (a token's `col` cannot tell a tab from a space). */
-    private readonly src = "",
+    private readonly src: string,
     /** Whether to record what the parser looks for at each token (AF4, {@link probe}). */
-    private readonly recording = false,
+    private readonly recording: boolean,
   ) {
     // A contextual element keyword (`section`) is no statement start: `room id=section` keeps parsing.
     const reserved = [...registry.byKeyword.values()].filter((d) => !d.contextual).map((d) => d.keyword);
@@ -2857,8 +2857,8 @@ class Parser {
    * registry element of the same name.
    */
   readonly #bodyForms: ReadonlyMap<string, BodyForm> = new Map<string, BodyForm>([
-    ["accTitle", { opens: false, read: (start, t) => this.#refuseAcc(start, t) }],
-    ["accDescr", { opens: false, read: (start, t) => this.#refuseAcc(start, t) }],
+    ["accTitle", { opens: false, read: (t) => this.#refuseAcc(t) }],
+    ["accDescr", { opens: false, read: (t) => this.#refuseAcc(t) }],
     // `level` partitions the WHOLE plan into storeys, so it is a plan-level block only.
     // Reaching here means one appeared inside another level, a control-flow body, a strip,
     // or a component: consume it for clean recovery and report E_LEVEL_NEST.
@@ -2866,10 +2866,10 @@ class Parser {
       "level",
       {
         opens: false,
-        read: (start, t, components) => {
+        read: (t, components) => {
           this.#parseLevel(components);
           const msg = `"level" is only allowed at plan level, not inside a block, component, or another level`;
-          return this.#refused(start, t, { message: msg, code: "E_LEVEL_NEST" });
+          return this.#refused(t, msg, "E_LEVEL_NEST");
         },
       },
     ],
@@ -2879,10 +2879,10 @@ class Parser {
       "strip",
       {
         opens: false,
-        read: (start, t) => {
+        read: (t) => {
           this.#parseStrip();
           const msg = `"strip" is only allowed at plan level, not inside a block, component, or another strip`;
-          return this.#refused(start, t, { message: msg, code: "E_STRIP_NEST" });
+          return this.#refused(t, msg, "E_STRIP_NEST");
         },
       },
     ],
@@ -2890,17 +2890,17 @@ class Parser {
     // a control-flow body or a component — because it is a pure metadata wrapper with no
     // geometric semantics. Handled here (not in `parsePlan`'s switch) so all of those
     // positions get it from one place. `place` rides the same seam.
-    ["zone", { opens: true, read: (_s, _t, c, self) => this.#parseZone(c, self) }],
+    ["zone", { opens: true, read: (_t, c, self) => this.#parseZone(c, self) }],
     ["place", { opens: true, read: () => this.#parsePlace() }],
-    ["for", { opens: true, read: (_s, _t, c, self) => this.#parseFor(c, self) }],
-    ["if", { opens: true, read: (_s, _t, c, self) => this.#parseIf(c, self) }],
-    ["while", { opens: true, read: (_s, _t, c, self) => this.#parseWhile(c, self) }],
+    ["for", { opens: true, read: (_t, c, self) => this.#parseFor(c, self) }],
+    ["if", { opens: true, read: (_t, c, self) => this.#parseIf(c, self) }],
+    ["while", { opens: true, read: (_t, c, self) => this.#parseWhile(c, self) }],
     ["set", { opens: true, read: () => this.#parseSet() }],
     [
       "keep",
       {
         opens: true,
-        read: (start, t, _c, self) => {
+        read: (t, _c, self) => {
           const keep = this.#parseKeep();
           if (self === undefined || keep.kind !== "keep") return keep;
           // Every other form is checked once in each instance, in its own frame (PS4.8).
@@ -2910,7 +2910,7 @@ class Parser {
             severity: "error",
             message: msg,
             code: "E_KEEP_PLACEMENT",
-            span: this.#spanFrom(start),
+            span: this.#spanFrom(t.start),
             hints: ["move the keep to the plan's root"],
           });
           return { kind: "error", id: "", line: t.line, message: msg };
@@ -2921,8 +2921,8 @@ class Parser {
   ]);
 
   /** Report the consumed statement and keep its place in the body for recovery. */
-  #refused(start: number, t: Token, { message, code }: { message: string; code: string }): Statement {
-    this.#report({ severity: "error", message, code, span: this.#spanFrom(start) });
+  #refused(t: Token, message: string, code = "E_PARSE"): Statement {
+    this.#report({ severity: "error", message, code, span: this.#spanFrom(t.start) });
     return { kind: "error", id: "", line: t.line, message };
   }
 
@@ -2930,11 +2930,11 @@ class Parser {
    *  component or control-flow block: consume it (with its string arg, if present) and report a
    *  catalogued error so recovery is clean and the message is specific rather than a generic
    *  "unknown statement". */
-  #refuseAcc(start: number, t: Token): Statement {
+  #refuseAcc(t: Token): Statement {
     this.#next();
     if (this.#isType("string")) this.#next();
     const msg = `"${t.value}" is only allowed at plan level, not inside a block or component`;
-    return this.#refused(start, t, { message: msg, code: "E_ACC_PLACEMENT" });
+    return this.#refused(t, msg, "E_ACC_PLACEMENT");
   }
 
   /**
@@ -2952,7 +2952,7 @@ class Parser {
    * `roof` is. The gate already read the statement as this element, so a malformed one is refused
    * for where it stands too (its shape is moot there), consumed to where the next statement starts.
    */
-  #refuseElement(def: ElementDef, start: number, t: Token): Statement {
+  #refuseElement(def: ElementDef, t: Token): Statement {
     if (def.planLevelOnly === undefined) {
       def.parse(this.#ctx);
       // A roof window sits in a roof's declared plane, and a roof is refused here, so it is too (RM9.146).
@@ -2962,18 +2962,18 @@ class Parser {
             "it sits in a roof's declared plane, and a component has no roof"
           : `"roof" is only allowed at plan level (or inside a \`level\` block), not inside a component — ` +
             `an overhang is offset from the BUILDING's wall ring, which a component does not have`;
-      return this.#refused(start, t, { message: msg, code: "E_ROOF_PLACEMENT" });
+      return this.#refused(t, msg, "E_ROOF_PLACEMENT");
     }
     try {
       def.parse(this.#ctx);
     } catch (e) {
       if (!(e instanceof ParseError)) throw e;
-      this.#synchronize(start);
+      this.#synchronize(t.start);
     }
     const msg =
       `"${def.keyword}" is a plan-level statement: write it outside any \`level\`, \`zone\`, ` +
       `\`component\` or block, once for the whole plan`;
-    return this.#refused(start, t, { message: msg, code: def.planLevelOnly.code });
+    return this.#refused(t, msg, def.planLevelOnly.code);
   }
 
   #parseExpectation() {
@@ -3024,7 +3024,6 @@ class Parser {
 
   /** Every return, including a placement refusal, gets its consumed range from the caller. */
   #readBodyStatement(t: Token, components: Map<string, ComponentDef>, selfName?: string): Statement {
-    const start = t.start;
     const scope: BodyScope = { block: this.#blockDepth > 0, component: selfName !== undefined };
     if (t.type !== "ident")
       this.#fail(`Expected a statement but found ${describe(t)}`, t, { expected: this.#statementExpected(scope) });
@@ -3035,7 +3034,7 @@ class Parser {
       while (!this.#isType("rcurly") && !this.#isType("eof")) this.#next();
       if (this.#isType("rcurly")) this.#next();
       const msg = "`sheet text` is a plan-level statement: write it once, outside any `level`, `component` or block";
-      return this.#refused(start, t, { message: msg, code: "E_PARSE" });
+      return this.#refused(t, msg);
     }
     // `show route <kind>` switches the whole sheet's drawing (RM9.79), so it is plan-level only, as
     // `sheet text` is: inside a `level`, a component or a block it is read and refused.
@@ -3054,52 +3053,46 @@ class Parser {
         this.#next();
       }
       const msg = "`show route` is a plan-level statement: write it outside any `level`, `component` or block";
-      return this.#refused(start, t, { message: msg, code: "E_PARSE" });
+      return this.#refused(t, msg);
     }
     // `datum level <n>` names a storey of the whole building (BW11), so it is plan-level only, as
     // `sheet text` is: inside a `level`, a component or a block it is read and refused.
     if (this.#atDatum()) {
       this.#datumLevelNumber();
       const msg = "`datum level` is a plan-level statement: write it once, beside the `level` blocks, not inside one";
-      return this.#refused(start, t, { message: msg, code: "E_PARSE" });
+      return this.#refused(t, msg);
     }
     // A fixed word (`for`, `zone`, `keep`, and the plan-level ones a block refuses): its handler
     // reads it, or refuses it where it stands (AF4, {@link bodyForms}).
     const form = this.#bodyForms.get(t.value);
-    let node: Statement;
-    if (form) {
-      node = form.read(start, t, components, selfName);
-    } else {
-      const def = this.#elementAt(t.value);
-      if (def && !this.#elementOpens(def, scope)) return this.#refuseElement(def, start, t);
-      if (def) {
-        this.#lastIdSpan = undefined;
-        const outerRefs = takeRefSpans();
-        node = def.parse(this.#ctx);
-        commitRefSpans(node, outerRefs, this.src);
-        if (this.#lastIdSpan && (node as { id?: string }).id) recordIdSpan(node, this.#lastIdSpan);
-        if (def.parse !== BUILTIN_REGISTRY.byKeyword.get(t.value)?.parse) pluginStatements.add(node);
-      }
-      // An ident immediately followed by "=" is an assignment.
-      else if (this.#peek(1).type === "equals") node = this.#parseAssign();
-      // Any ident followed by "(" is a component call. The component may be
-      // defined later, recursively (`selfName`), or brought in by an `import`
-      // (added at link time, after parse) — so an unknown name is validated at
-      // expand (E_UNKNOWN_COMPONENT), not here. `components`/`selfName` retained
-      // for clarity of intent.
-      else if (this.#peek(1).type === "lparen") node = this.#parseInstance();
-      else {
-        const stray = STRAY_CLAUSE_HINTS.get(t.value);
-        // After a `uses` list on its line, a use is what the room would still have read (AF2, AF4).
-        const expected = [...this.#statementExpected(scope), ...(this.#afterUses(t, true) ? USE_KINDS : [])];
-        this.#fail(`Unknown statement "${t.value}"`, t, {
-          near: stray === undefined ? this.#wordsAt(t, scope) : undefined,
-          hint: stray,
-          expected,
-        });
-      }
+    if (form) return form.read(t, components, selfName);
+    const def = this.#elementAt(t.value);
+    if (def && !this.#elementOpens(def, scope)) return this.#refuseElement(def, t);
+    if (def) {
+      this.#lastIdSpan = undefined;
+      const outerRefs = takeRefSpans();
+      const node = def.parse(this.#ctx);
+      commitRefSpans(node, outerRefs, this.src);
+      if (this.#lastIdSpan && (node as { id?: string }).id) recordIdSpan(node, this.#lastIdSpan);
+      if (def.parse !== BUILTIN_REGISTRY.byKeyword.get(t.value)?.parse) pluginStatements.add(node);
+      return node;
     }
-    return node;
+    // An ident immediately followed by "=" is an assignment.
+    if (this.#peek(1).type === "equals") return this.#parseAssign();
+    // Any ident followed by "(" is a component call. The component may be
+    // defined later, recursively (`selfName`), or brought in by an `import`
+    // (added at link time, after parse) — so an unknown name is validated at
+    // expand (E_UNKNOWN_COMPONENT), not here. `components`/`selfName` retained
+    // for clarity of intent.
+    if (this.#peek(1).type === "lparen") return this.#parseInstance();
+    const stray = STRAY_CLAUSE_HINTS.get(t.value);
+    // After a `uses` list on its line, a use is what the room would still have read (AF2, AF4).
+    const expected = [...this.#statementExpected(scope), ...(this.#afterUses(t, true) ? USE_KINDS : [])];
+    this.#fail(`Unknown statement "${t.value}"`, t, {
+      near: stray === undefined ? this.#wordsAt(t, scope) : undefined,
+      hint: stray,
+      expected,
+    });
   }
 
   /** Parse a `{ … }` block of body statements (with per-statement recovery). */
