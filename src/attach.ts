@@ -295,9 +295,10 @@ export function parseAttachTarget(
     ctx.eatKeyword("and");
     return { between: { a, b: name(), ...position(start, true) } };
   }
-  ctx.eatKeyword("at");
+  const lead = ctx.eatKeyword("at");
   const start = ctx.peek().start;
   const at = ctx.parsePoint();
+  pendRefSpan("atClause", ctx.spanFrom(lead.start));
   return { at, atSpan: ctx.spanFrom(start) };
 }
 
@@ -322,9 +323,10 @@ export function wallClause(ctx: ParseCtx, rank: number, set: (ref: string) => vo
     // `at` has already left the statement's shape to the statement.
     startsStatement: () => ctx.peek(1).type !== "ident",
     read(keep) {
-      ctx.next();
+      const keyword = ctx.next();
       const ref = ctx.eatIdent();
       if (!keep) return;
+      pendRefSpan("wallClause", ctx.spanFrom(keyword.start));
       pendRefSpan("wall", ref);
       set(ref.value);
     },

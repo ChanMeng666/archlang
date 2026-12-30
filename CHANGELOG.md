@@ -316,6 +316,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Horizontal and sloping walls now share a corner hint. Corner hints also recognise
   a repeated first point and a straight turn on a wall with an arc elsewhere.
   Suggested moves check adjoining walls even in a tie.
+- `repair` and `fix` keep the precision of numbers you wrote. Moving a bed no longer
+  makes a room guarded by `if 0.0004 > 0` disappear. Attaching a door to a wall
+  keeps its width expression, and a small head height is written without an exponent.
+  `repair` keeps your indentation, comments and line endings. `reroll` rounds the
+  step it calculates, so `200.2` stays readable. `describe()` now shows the full
+  precision of numbers in `keep` rules, even when it rounds the reported difference.
+- `repair` now moves furniture out of a door's swing even without a grid,
+  with bounded work on fine grids. It checks for remaining obstructions
+  on the first run. The CLI and playground can repair local furniture
+  in plans with imports. Library callers can pass an optional `World` to
+  `repair(source, world)`. Imported files stay untouched. The source and hash
+  in `repair --json` now match the bytes written to disk, even with mixed
+  line endings or a literal carriage return in a name. If the corrected plan
+  fails to compile, the preview returns `ok: false` and exits with status 2.
 
 ## [1.83.0] - 2026-12-28
 
