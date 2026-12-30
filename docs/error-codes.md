@@ -87,7 +87,7 @@ Errors can never be expected.
 | [`E_INSTANCE_NO_TRANSFORM`](#e_instance_no_transform) | error | A plugin element inside a `place`d component has no `transform()`. |
 | [`E_INTENT_FIXTURE_COUNT`](#e_intent_fixture_count) | error | A room the brief counts fixtures in holds too many or too few. |
 | [`E_INTENT_GROSS_AREA`](#e_intent_gross_area) | error | The plan's gross internal area is outside the brief's band. |
-| [`E_INTENT_INFEASIBLE`](#e_intent_infeasible) | error | The brief's numbers cannot all hold, whatever the plan. |
+| [`E_INTENT_INFEASIBLE`](#e_intent_infeasible) | error | The brief's area limits conflict under the plan's floor accounting. |
 | [`E_INTENT_NOT_ADJACENT`](#e_intent_not_adjacent) | error | Two rooms the brief wants adjacent share no interior door. |
 | [`E_INTENT_NO_DOOR`](#e_intent_no_door) | error | The plan has no modeled entrance, so `reachable` cannot hold. |
 | [`E_INTENT_NO_SITE`](#e_intent_no_site) | error | An intent asserts a SYMBOLIC window facing against a plan with no `site`. |
@@ -95,7 +95,7 @@ Errors can never be expected.
 | [`E_INTENT_ROOM_AREA`](#e_intent_room_area) | error | A named room's floor area is outside the brief's band. |
 | [`E_INTENT_ROOM_COUNT`](#e_intent_room_count) | error | The plan's room count does not match the brief. |
 | [`E_INTENT_ROOM_DIMENSION`](#e_intent_room_dimension) | error | A room's width, depth, exact size or clear span misses the brief. |
-| [`E_INTENT_ROOM_MISSING`](#e_intent_room_missing) | error | A room the brief names is absent from the plan. |
+| [`E_INTENT_ROOM_MISSING`](#e_intent_room_missing) | error | Too few or too many rooms match a concept in the brief. |
 | [`E_INTENT_TOTAL_AREA`](#e_intent_total_area) | error | The plan's total floor area is outside the brief's band. |
 | [`E_INTENT_UNMEASURED`](#e_intent_unmeasured) | error | A brief-bound measure has no value on this plan. |
 | [`E_INTENT_UNREACHABLE`](#e_intent_unreachable) | error | A room cannot be reached from the entrance through modeled doors. |
@@ -131,7 +131,7 @@ Errors can never be expected.
 | [`E_OUTDOOR_RAIL`](#e_outdoor_rail) | error | A `rail` clause on something that is not a balcony, or an unknown edge word. |
 | [`E_OUTDOOR_SIZE`](#e_outdoor_size) | error | An outdoor surface must have a positive size. |
 | [`E_OUTDOOR_STEPS`](#e_outdoor_steps) | error | A surface's `steps` clause cannot be drawn. |
-| [`E_OUT_OF_RANGE`](#e_out_of_range) | error | A coordinate, length or drawing setting is outside the modelling range. |
+| [`E_OUT_OF_RANGE`](#e_out_of_range) | error | A coordinate, dimension or setting exceeds the modelling range, or a range cannot step by one. |
 | [`E_PARSE`](#e_parse) | error | The source could not be read: its SHAPE is wrong. |
 | [`E_PARTITION_TOO_SHORT`](#e_partition_too_short) | error | `walls from rooms`, or a `wall … between`, meets a shared edge shorter than the wall's thickness. |
 | [`E_PLACE_POLY`](#e_place_poly) | error | A placement clause aimed at a polygon room that has no one edge or corner to stand on. |
@@ -1508,11 +1508,11 @@ furniture wc against r_bath.top offset 1400 in r_bath
 
 ## E_INTENT_INFEASIBLE
 
-*error* — The brief's numbers cannot all hold, whatever the plan.
+*error* — The brief's area limits conflict under the plan's floor accounting.
 
-**Cause.** Before any plan is judged, `validateIntent` adds up the intent contract's own numbers: the per-room area floors of concepts no single room can serve together (each times its `count.min`) against the `totalAreaM2` ceiling, or a floor above a ceiling on the same rooms. When the sum provably passes the ceiling, no plan can pass every gating assertion, and the message states the sum term by term. It is reported only with that arithmetic: a contract it cannot prove impossible gets no such error. The band misses it causes are still listed after it.
+**Cause.** Adding room areas assumes non-overlapping rooms. Adding minima across entries also assumes counting each room for one entry, even if its label matches several. With a reported overlap, only one room's minimum can prove a conflict with the total cap. A floor above a ceiling on the same scope also conflicts.
 
-**Fix.** Relax one of the numbers the message names (ask whoever wrote the brief which one gives); no edit to the plan clears it. Gating tier: listed first, and the plan already fails `validateIntent`'s `ok`.
+**Fix.** Ask the brief's author which limit can change. Sums assume non-overlapping rooms. Across entries they also assume counting each room for one entry.
 
 ```arch static
 # intent: 3 bedrooms of at least 12 m², a living room of at least 10 m², at most 40 m² in all
@@ -1525,7 +1525,7 @@ furniture wc against r_bath.top offset 1400 in r_bath
 
 **Cause.** An intent `adjacency` edge names two concepts (e.g. hall ↔ bathroom) that are not joined by an interior door or cased opening in the plan's modeled connectivity.
 
-**Fix.** If the two rooms share a wall, add a `door` (or `opening`) on it, e.g. `door between <a> and <b>`. If they share none (a room between them, or only a corner), no door can join them: move or resize one first, or accept the way through the room between; `validate --intent --feedback` says which, from the rooms' own geometry. Advisory tier: this is scored and reported by `validateIntent` but does NOT fail `ok` (gate: false) — one-shot topology is what the loop tools address.
+**Fix.** On a long enough shared wall, try `door between <a> and <b> at center width 800` or `opening between <a> and <b> at center width 800`. If they share none (a room between them, or only a corner), no door can join them: move or resize one first, or accept the way through the room between; `validate --intent --feedback` says which, from the rooms' own geometry. Advisory tier: this is scored and reported by `validateIntent` but does NOT fail `ok` (gate: false) — one-shot topology is what the loop tools address.
 
 ```arch static
 door on wall_hall_bath at 50% width 800   # connect the hall to the bathroom
@@ -1608,11 +1608,11 @@ room id=bed1 at (0,0) size 2900x3600 label "Bedroom 1"   # brief: "bedroom at le
 
 ## E_INTENT_ROOM_MISSING
 
-*error* — A room the brief names is absent from the plan.
+*error* — Too few or too many rooms match a concept in the brief.
 
-**Cause.** An intent `roomsInclude[]` concept (e.g. "bathroom") matched no room by label, `room_type`, or `uses` — the plan is missing a room the brief asked for.
+**Cause.** The number of rooms credited to a `roomsInclude[]` entry falls outside its count limits.
 
-**Fix.** Add a `room` whose label, `uses`, or type matches the concept. Gating tier: this failure fails `validateIntent`'s `ok`.
+**Fix.** Add a matching room for a shortfall. For a surplus, reduce the matching count to the maximum. This is a gating check.
 
 ```arch static
 room at (0,0) size 2000x2000 label "Bathroom" uses bath   # supply the missing room
@@ -1634,9 +1634,9 @@ room at (0,0) size 2000x2000 label "Bathroom" uses bath   # supply the missing r
 
 *error* — A brief-bound measure has no value on this plan.
 
-**Cause.** An intent `grossInternalAreaM2` or `roomDimensions[]` assertion cannot be measured: the room selector names no room or more than one, the room is not an axis-aligned rectangle, a clear span has a polygon room, missing sides or skipped walls, the plan did not resolve, or the plan has no gross internal area (no closed exterior wall ring, an exterior wall dividing the shell, a ring nested in a courtyard, or a counted cap; `describe().totals.gross_internal_area_omitted` names which). The question is unanswerable, not answered no.
+**Cause.** An unresolved plan has no room count, room areas, window or fixture counts, or total floor area. A `grossInternalAreaM2` or `roomDimensions[]` assertion can also lack a value: the room selector names no room or more than one, the room is not an axis-aligned rectangle, a clear span has a polygon room, missing sides or skipped walls, the plan did not resolve, or the plan has no gross internal area (no closed exterior wall ring, an exterior wall dividing the shell, a ring nested in a courtyard, or a counted cap; `describe().totals.gross_internal_area_omitted` names which). The question is unanswerable, not answered no.
 
-**Fix.** Bind the room by its id or a unique label, give it a rectangular `size` with four spanning walls and no skipped segments for a clear span, or close the shell with one `exterior` wall ring (`walls from rooms` derives one). Gating tier: this failure fails `validateIntent`'s `ok` — a refusal, never a silent pass.
+**Fix.** Resolve plan errors first. For a missing dimension or gross area, bind the room by its id or a unique label, give it a rectangular `size` with four spanning walls and no skipped segments for a clear span, or close the shell with one `exterior` wall ring (`walls from rooms` derives one). Gating tier: this failure fails `validateIntent`'s `ok` — a refusal, never a silent pass.
 
 ```arch static
 wall id=n exterior thickness 200 { (0,0) (9000,0) (9000,7000) }   # an open run encloses nothing: gross internal area unmeasured
@@ -1648,7 +1648,7 @@ wall id=n exterior thickness 200 { (0,0) (9000,0) (9000,7000) }   # an open run 
 
 **Cause.** An intent asserts `reachable: true` and the plan HAS an entrance, but one or more rooms are cut off — no chain of modeled doors reaches them from the exterior — or, on a multi-storey plan, a whole storey has no way in: no exterior door of its own and no stair, lift or escalator from a room you can reach.
 
-**Fix.** Add interior doors so every room connects back to the entrance. Advisory tier: reported and scored by `validateIntent` but does NOT fail `ok` (gate: false).
+**Fix.** Give a cut-off storey an exterior door or a stair, lift or escalator from a reachable room first. Then connect rooms with interior doors. Advisory only (gate: false).
 
 ```arch static
 door on wall_hall_store at 50% width 800   # connect the isolated room
@@ -2321,11 +2321,11 @@ outdoor paving at (0,0) size 1200x1500 steps down left risers 2 going 300   # fi
 
 ## E_OUT_OF_RANGE
 
-*error* — A coordinate, length or drawing setting is outside the modelling range.
+*error* — A coordinate, dimension or setting exceeds the modelling range, or a range cannot step by one.
 
-**Cause.** Each element's bounds (the points it reports for the page: a rectangle's corners, a ring's vertices, a wall's faces) and the coordinates and lengths those do not carry (an opening's centre and width, a wall's thickness and arc radii, a dimension's offset, a room's label anchor), every `axes` position, every `site` boundary vertex and the `grid` must lie within ±33,554,432 mm (2^25 mm, about 33.5 km), the range inside which the geometry's integer predicates are exact. A finite value past it is not a building. The settings that scale a drawn length are held too: a wall's hatch `scale` and a theme `lineWeight` by what they DRAW on this drawing (the pattern tile and the heaviest pen, which grow with the drawing's size, must stay inside the range, so a coarse `scale 10` on a house is fine), a `north` bearing or hatch `angle` within ±33,554,432 degrees, and on a `paper` plan a `scale` denominator small enough that the sheet stays inside the range. An element is checked once its `place` frames and relational placement are applied; it is reported once (its other diagnostics are withdrawn, and an opening in a dropped wall goes with it) and dropped from the plan, so nothing downstream draws or measures it.
+**Cause.** Each element's bounds (the points it reports for the page: a rectangle's corners, a ring's vertices, a wall's faces) and the coordinates and lengths those do not carry (an opening's centre and width, a wall's thickness and arc radii, a dimension's offset, a room's label anchor), every `axes` position, every `site` boundary vertex and the `grid` must lie within ±33,554,432 mm (2^25 mm, about 33.5 km), the range inside which the geometry's integer predicates are exact. A finite value past it is not a building. The settings that scale a drawn length are held too: a wall's hatch `scale` and a theme `lineWeight` by what they DRAW on this drawing (the pattern tile and the heaviest pen, which grow with the drawing's size, must stay inside the range, so a coarse `scale 10` on a house is fine), a `north` bearing or hatch `angle` within ±33,554,432 degrees, and on a `paper` plan a `scale` denominator small enough that the sheet stays inside the range. An element is checked once its `place` frames and relational placement are applied; it is reported once (its other diagnostics are withdrawn, and an opening in a dropped wall goes with it) and dropped from the plan, so nothing downstream draws or measures it. In `lo..hi`, stepping from below −2^53 or from 2^53 and above would repeat a value or skip an integer. The evaluator rejects the range.
 
-**Fix.** Use a realistic dimension. A plan is measured in millimetres (a 30 m wall is `30000`, or `30m`), so a value in the millions is usually a unit slip; a site larger than about 33 km is several plans, not one.
+**Fix.** For dimensions and coordinates, check the units. A 30 m wall is `30000` or `30m`. Split sites larger than about 33 km into several plans. For `lo..hi`, use offsets from zero such as `0..2`.
 
 ```arch static
 stair id=s at (0,0) size 1000000000000x3000 dir up   # error: a 1e12 mm flight
@@ -2527,9 +2527,9 @@ wall exterior thickness 300 retaining right { (0,0) (6000,0) }   # fixed: earth 
 
 *error* — `roof overhang` cannot tell which wall ring to follow.
 
-**Cause.** Without a `wall` selector the roof follows one closed `exterior` wall on its storey. There are several or none. Walls marked `status demolish` and courtyard rings derived by `walls from rooms` do not count. Even when separate walls meet in a loop, the roof needs their ids in order. Give each wall an `id=` if it has none.
+**Cause.** Without a `wall` selector the roof follows one closed `exterior` wall on its storey. There are several or none. Walls marked `status demolish` and courtyard rings derived by `walls from rooms` do not count. A loop of separate walls needs explicit wall ids.
 
-**Fix.** After `overhang <mm>` and any `verge <mm>`, insert `wall <id>` for one closed wall. If two or more open exterior walls form a loop, list them in order with `wall (wn,we,ws,ww)` instead. You can also draw a `roof polygon (x,y) (x,y) (x,y) …`.
+**Fix.** After `overhang <mm>` and any `verge <mm>`, insert `wall <id>` for one closed wall. For a loop of open exterior walls, first give each unnamed wall a unique `id=` and recompile. List the ids in order with `wall (wn,we,ws,ww)` instead. You can also draw a `roof polygon (x,y) (x,y) (x,y) …`.
 
 ```arch static
 plan "H" {
@@ -5168,7 +5168,7 @@ furniture fridge at (3000,100) size 600x650   # fixed: beside the window
 
 **Expect.** Write `expect W_FURNITURE_WALL_COLLISION reason "Explain why"` before the flagged standalone furniture.
 
-**Cause.** A furniture/fixture rectangle intrudes into a wall's solid (it crosses the wall's thickness band rather than sitting flush against its face), so it would physically pass through the wall — a coordinate or size mistake. A piece merely touching the wall face is fine. Measured in the wall's own frame, so a wall at any angle is checked; a CURVED wall edge (`arc`) is not checked at all.
+**Cause.** A piece of furniture or a fixture extends into a wall. Touching the wall face is fine. The check covers straight walls at any angle and curved edges (`arc`). On a curve it measures depth radially and excludes the space between parallel door jambs throughout the wall thickness.
 
 **Fix.** The message names the wall the piece crosses by its kind and the line it runs on, and how far into its thickness; the hint names it by id. For a piece placed `against wall <id>`, `offset` is the distance along that wall to the piece's CENTRE, not its edge (omitted, it is the segment's midpoint): a 600 mm fridge at `offset 4100` spans 3800–4400 along the wall, so it crosses a 100 mm partition standing at 4000; the hint gives the `offset` that clears it. Otherwise move or resize the piece so it sits fully inside the room, against the wall face rather than through it, or place it with `against wall <id>` or `in <room> anchor <edge> flush`.
 
@@ -5342,9 +5342,9 @@ room at (0,0) size 2800x3000   # fixed: on the grid
 
 **Expect.** Write `expect W_HABITABLE_NO_WINDOW reason "Explain why"` before the flagged standalone room.
 
-**Cause.** A room whose use is `living`, `dining` or `kitchen` (its `uses`, or its label when it has none: "Living", "Living Room" and "Kitchen / Living" all classify) has no window on any of its walls. A room people live in needs daylight. The window test is the one `W_BEDROOM_NO_WINDOW` uses, a window centred on the room's own perimeter, which is also how `describe().windows[].room` attributes a window, so lint and describe agree. A `glazed_sliding` door to the outside, a terrace or a balcony counts as a window, and so does a `roof_window` whose centre is over the room (a loft room, not the one below it, under a roof the storey below writes; not one with `status demolish`). A window on a curved wall edge is on no room's straight edge, so it is attributed from the shape instead: to the room whose floor lies one wall thickness behind it, or, for a bay drawn outside a room that stops at the curve's chord, to the room the chord bounds when no wall closes the bay off. Where neither finds a room, describe reports its `room` as null, and a room bounded by a curved wall edge that carries such a window is skipped rather than reported, because whether that window lights it is not known. A bedroom is never reported by this code (that is `W_BEDROOM_NO_WINDOW`), and a bath, WC, hall or room with no classified use is never asked. A room whose only such use is `kitchen` is asked only on a plan that reads as a dwelling: on one that reads as non-residential (a café, restaurant or clinic label; or, with no bedroom or living room, a room whose use is `office` or a shop, lobby, reception, waiting or meeting label) an office kitchenette has no daylight duty, so it is declared to the lint coverage report (`non-dwelling`) instead; the `residential-basic` profile asks it on every plan. The hint names the `exterior` walls that run along an outside edge of the room (one with no room beyond it), or says that none does.
+**Cause.** A room whose use is `living`, `dining` or `kitchen` (its `uses`, or its label when it has none: "Living", "Living Room" and "Kitchen / Living" all classify) has no window on any of its walls. A room people live in needs daylight. The window test is the one `W_BEDROOM_NO_WINDOW` uses, a window centred on the room's own perimeter, which is also how `describe().windows[].room` attributes a window, so lint and describe agree. A plain `door` (no `kind` in `describe`) and a solid `sliding` door do not count. A `glazed_sliding` door counts when it opens outside, onto a terrace or onto a balcony. If `between` lists another room id, check its `uses` and label in the source. A hall or an enclosed winter garden counts as indoors. For a `roof_window`, check `roof_windows[].roof` and `at`. Its whole footprint must fit on one pitched roof face. Look for the highest storey with a room directly under its centre. That room gets the light even if a lower storey declares the roof. Lint ignores a `roof_window` marked `status demolish`. A window on a curved wall edge is on no room's straight edge, so it is attributed from the shape instead: to the room whose floor lies one wall thickness behind it, or, for a bay drawn outside a room that stops at the curve's chord, to the room the chord bounds when no wall closes the bay off. Where neither finds a room, describe reports its `room` as null, and a room bounded by a curved wall edge that carries such a window is skipped rather than reported, because whether that window lights it is not known. A bedroom is never reported by this code (that is `W_BEDROOM_NO_WINDOW`), and a bath, WC, hall or room with no classified use is never asked. A room whose only such use is `kitchen` is asked only on a plan that reads as a dwelling: on one that reads as non-residential (a café, restaurant or clinic label; or, with no bedroom or living room, a room whose use is `office` or a shop, lobby, reception, waiting or meeting label) an office kitchenette has no daylight duty, so it is declared to the lint coverage report (`non-dwelling`) instead; the `residential-basic` profile asks it on every plan. The hint names the `exterior` walls that run along an outside edge of the room (one with no room beyond it), or says that none does.
 
-**Fix.** Add a `window` on an exterior wall of the room; the hint names those walls. Accept the warning if the room is lit in a way the plan cannot draw, such as a roof light or a light well. There is no machine fix: where a window goes on a facade is a design decision.
+**Fix.** Add a `window` on an exterior wall of the room; the hint names those walls. A glass sliding door counts when it is written `door glazed_sliding` and leads outside, to a terrace or to a balcony; plain `sliding` is a solid panel. A `roof_window` counts when it lies on one roof slope above this room and no room on a higher storey lies between. Accept the warning if a light well or a light in a flat roof lights the room. There is no machine fix: where a window goes on a facade is a design decision. Compare the source with `doors[].kind` (door type) and `between` (both sides) in `archlang describe plan.arch --json`.
 
 ```arch static
 room id=liv at (0,0) size 4000x4000 label "Living"   # lint: no window on its walls

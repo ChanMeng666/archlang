@@ -175,7 +175,10 @@ export const habitableNoWindow: LintRule = {
         code: "W_HABITABLE_NO_WINDOW",
         ...ctx.at(r),
         message: `${withArea(capFirst(ctx.nameOf(r, kind[1].toLowerCase())), `${fmt2(areaM2(r))} m²`)} has no window on any of its walls; a room people live in needs daylight.`,
-        hints: [where, "Accept it if the room is lit in a way the plan cannot draw (a roof light, a light well)."],
+        hints: [
+          where,
+          "A glass sliding door counts when it is written `door glazed_sliding` and leads outside, to a terrace or to a balcony; plain `sliding` is a solid panel. A `roof_window` counts when it lies on one roof slope above this room and no room on a higher storey lies between. Accept the warning if a light well or a light in a flat roof lights the room.",
+        ],
       });
     }
     return out;

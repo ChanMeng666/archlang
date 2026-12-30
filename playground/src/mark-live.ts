@@ -6,17 +6,23 @@
  */
 import type { PlanHit } from "./interact.js";
 import { libFilesNow } from "./libs.js";
-import { hasImport, sameSource } from "./mark-span.js";
+import { sameSource } from "./mark-span.js";
 import { wallAt, wallOverlay } from "./wall-overlay.js";
 import type { WallPath, WallRequest } from "./wall-paths.js";
 
 /** A drawing with imports needs the compiler's per-shape check as well as the usual text match. */
-export const marksIndex = (drawn: string | undefined, doc: string, local?: Map<string, string>): boolean =>
-  drawn === doc && (local !== undefined || !hasImport(doc));
+export const marksIndex = (
+  drawn: string | undefined,
+  doc: string,
+  hasImports: boolean,
+  local?: Map<string, string>,
+): boolean => drawn === doc && (local !== undefined || !hasImports);
 
 export interface MarkCtx {
   /** The text the drawing on screen was drawn from, when known. */
   drawnSrc: () => string | undefined;
+  /** The drawing's own parse decides this, including before the first live render. */
+  hasImports: () => boolean;
   /** Local ids and spans on the storey being shown, when the plan imports. */
   localSpans: () => Map<string, string> | undefined;
   /** The visible storey and, in edit mode, candidate ranges from the local parse. */
@@ -59,7 +65,7 @@ export const marks = (ctx: MarkCtx): Marks => (one ??= createMarks(ctx));
 export { sameSource };
 
 export function createMarks(
-  { drawnSrc, currentSource, localSpans, wallPage }: MarkCtx,
+  { drawnSrc, currentSource, hasImports, localSpans, wallPage }: MarkCtx,
   loadWallPaths = () => import("./wall-paths.js"),
 ): Marks {
   // The pan/zoom stage that holds the drawing, and its viewport (index.html).
@@ -181,10 +187,7 @@ export function createMarks(
     const s = shape.getAttribute("data-span");
     const local = localSpans();
     if (!s) return null;
-    if (!local) {
-      const drawn = drawnSrc();
-      return drawn !== undefined && !hasImport(drawn) ? s : null;
-    }
+    if (!local) return drawnSrc() !== undefined && !hasImports() ? s : null;
     const id = shape.getAttribute("data-arch-id");
     return id && local.get(id) === `${shape.getAttribute("data-arch-kind")}:${s}` ? s : null;
   };
@@ -194,7 +197,7 @@ export function createMarks(
       src = undefined;
     }
     for (const el of stage.querySelectorAll(".pg-mark")) el.classList.remove("pg-mark");
-    const live = span !== null && marksIndex(drawnSrc(), src!, localSpans());
+    const live = span !== null && marksIndex(drawnSrc(), src!, hasImports(), localSpans());
     paintWalls(current()?.paths, live ? span : null);
     if (live) {
       for (const el of stage.querySelectorAll(`[data-span="${span}"]`)) {
@@ -261,6 +264,6 @@ export function createMarks(
     },
     paint,
     held: () => (span !== null && src !== undefined ? { span, src } : undefined),
-    drawing: (text) => (marksIndex(drawnSrc(), text, localSpans()) ? stage.querySelector("svg") : null),
+    drawing: (text) => (marksIndex(drawnSrc(), text, hasImports(), localSpans()) ? stage.querySelector("svg") : null),
   };
 }

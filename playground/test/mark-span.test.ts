@@ -5,15 +5,7 @@ import { loadLint, runCompileJob } from "../src/compile-worker.js";
 import { wallAt, wallOverlay } from "../src/wall-overlay.js";
 import { resolvePage, wallPaths, WALL_WORKER_URL, type WallRequest } from "../src/wall-paths.js";
 import { createMarks, marksIndex } from "../src/mark-live.js";
-import {
-  type CaretLine,
-  codeOf,
-  commentStart,
-  hasImport,
-  spanAtCaret,
-  spanInText,
-  spanRange,
-} from "../src/mark-span.js";
+import { type CaretLine, commentStart, editorSelection, spanAtCaret, spanInText, spanRange } from "../src/mark-span.js";
 
 /**
  * Card RM9.64: the statement a caret names, out of the drawing's `data-span`s. The plans compile
@@ -185,53 +177,64 @@ describe("storeys: one statement, one storey", () => {
 });
 
 describe("marksIndex: when the drawing's spans index the editor's text", () => {
+  function drawing(source: string) {
+    const files = { "lib/a.arch": 'plan "Kit" { component sofa() { column id=p at (0,0) size 100x100 } }' };
+    const result = runCompileJob({
+      source,
+      files,
+      seq: 1,
+      theme: "",
+      accessible: false,
+      paths: false,
+      lintProfile: null,
+    });
+    expect(result.errors).toEqual([]);
+    return structuredClone(result);
+  }
+
   it("only for the very text the drawing was drawn from", () => {
-    expect(marksIndex(PLAN, PLAN)).toBe(true);
-    expect(marksIndex(PLAN, `${PLAN} `)).toBe(false); // an edit not drawn yet, or one that did not compile
-    expect(marksIndex(undefined, PLAN)).toBe(false); // nothing drawn yet
+    const { hasImports } = drawing(PLAN);
+    expect(marksIndex(PLAN, PLAN, hasImports)).toBe(true);
+    expect(marksIndex(PLAN, `${PLAN} `, hasImports)).toBe(false); // an edit not drawn yet
+    expect(marksIndex(undefined, PLAN, hasImports)).toBe(false); // nothing drawn yet
   });
 
-  it("never for a plan that imports: its components' spans index their library file", () => {
-    const imports = PLAN.replace("grid 100", 'grid 100\n  import "lib/furniture.arch": bed');
-    expect(marksIndex(imports, imports)).toBe(false);
+  it.each([
+    'plan "P" {\n  import "lib/a.arch": sofa\n}',
+    'plan "P" {\r\n  import "lib/a.arch": *\r\n}',
+    'plan "I" { room id=import at (0,0) size 3000x2000 import # kit\r\n "lib/a.arch" as house }',
+  ])("requires a storey's own span map for an import in %s", (source) => {
+    const { hasImports, localSpans } = drawing(source);
+    expect(hasImports).toBe(true);
+    expect(marksIndex(source, source, hasImports)).toBe(false);
+    expect(marksIndex(source, source, hasImports, localSpans?.get(null))).toBe(true);
   });
 
-  it("does for a plan whose comment or label only says import: the keyword as code, as the lexer reads it", () => {
-    const says = PLAN.replace(
-      "grid 100",
-      'grid 100 # import the sofa later\n  room id=imp at (0,0) size 1x1 label "import"',
-    );
-    expect(says).toContain("import");
-    expect(marksIndex(says, says)).toBe(true);
-  });
-});
-
-describe("hasImport and codeOf: code as the lexer reads it", () => {
-  it("finds the keyword as code, never in a comment, a string or a longer name", () => {
-    expect(hasImport('plan "P" {\n  import "lib/a.arch": sofa\n}')).toBe(true);
-    expect(hasImport('plan "P" {\r\n  import "lib/a.arch": *\r\n}')).toBe(true);
-    expect(hasImport('  # import "lib/a.arch": sofa')).toBe(false);
-    expect(hasImport('  room id=a label "import \\"x\\" # import"')).toBe(false);
-    expect(hasImport("  room id=my_import at (0,0) size 1x1")).toBe(false);
-  });
-  it("scans a text once: every caret move asks again of the same text", () => {
-    const text = `${PLAN}\n  # scanned once`;
-    const split = vi.spyOn(String.prototype, "split");
-    try {
-      expect(hasImport(text)).toBe(false);
-      expect(hasImport(text)).toBe(false);
-      expect(split.mock.contexts.filter((self) => String(self) === text)).toHaveLength(1);
-    } finally {
-      split.mockRestore();
-    }
-  });
-  it("blanks a string's contents, escapes too, and cuts the comment", () => {
-    // The string holds 15 units (`a # b `, the escape `\"`, ` import`): all blanked.
-    expect(codeOf('  label "a # b \\" import" # c')).toBe(`  label "${" ".repeat(15)}" `);
+  it.each([
+    "room id=import at (0,0) size 3000x2000",
+    "let import = 3000\n  room id=a at (0,0) size import x 2000",
+    'zone import "西" { room id=a at (0,0) size 3000x2000 }',
+    'room id=my_import at (0,0) size 3000x2000 label "import \\"x\\" # import" # import "lib/a.arch": sofa',
+  ])("keeps local shapes navigable when import is a name or text in %s", (body) => {
+    const source = `plan "I" {\n  ${body}\n}`;
+    const { hasImports, localSpans } = drawing(source);
+    expect(hasImports).toBe(false);
+    expect(localSpans).toBeUndefined();
+    expect(marksIndex(source, source, hasImports)).toBe(true);
   });
 });
 
 describe("spanInText: a span of the drawn text, in the editor's positions", () => {
+  it("opens 3D selections in the LF document, counting CRLF before and inside a span", () => {
+    const room = "room id=a at (0,0) size 3000x2000";
+    const lf = `plan "J" {\n  wall exterior thickness 150 { (0,0) (3000,0) }\n  ${room}\n}`;
+    const crlf = lf.replaceAll("\n", "\r\n");
+    expect(editorSelection(crlf, [64, 97])).toEqual({ text: lf, span: [62, 95] });
+    expect(editorSelection(lf, [62, 95])).toEqual({ text: lf, span: [62, 95] });
+    const mixed = "家🏠\r\nwall\r\n{}\r";
+    expect(editorSelection(mixed, [5, 13])).toEqual({ text: "家🏠\nwall\n{}\n", span: [4, 11] });
+  });
+
   // A `#z=` link keeps `\r\n`; CodeMirror holds every line break as `\n`.
   const CRLF = PLAN.replace(/\n/g, "\r\n");
   const LF = CRLF.replace(/\r\n?/g, "\n");
@@ -501,6 +504,7 @@ describe("wall statements on the drawing (RM9.692)", () => {
       {
         drawnSrc: () => doc,
         currentSource: () => doc,
+        hasImports: () => false,
         localSpans: () => undefined,
         wallPage: () => ({ level, wallRanges: new Uint32Array([start, start + stmt.length]) }),
       },

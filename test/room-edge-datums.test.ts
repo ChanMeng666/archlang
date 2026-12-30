@@ -150,6 +150,7 @@ suite("frames: local words inside a component, world words from the root", () =>
 
   it("the root reads the turned and mirrored rooms in world words", () => {
     expect(tables.get("")!.rooms.get("west.main")).toEqual({
+      size: { w: 3000, h: 4000 },
       top: 0,
       bottom: 4000,
       left: -3000,
@@ -159,6 +160,7 @@ suite("frames: local words inside a component, world words from the root", () =>
     });
     // `mirror x` swaps left and right: the local left edge (x 0) is the world RIGHT edge.
     expect(tables.get("")!.rooms.get("east.main")).toEqual({
+      size: { w: 4000, h: 3000 },
       top: 0,
       bottom: 3000,
       left: 6000,
@@ -173,6 +175,7 @@ suite("frames: local words inside a component, world words from the root", () =>
   it("each instance reads its own rooms in its own frame", () => {
     for (const p of ["west", "east"]) {
       expect(tables.get(p)!.rooms.get("main")).toEqual({
+        size: { w: 4000, h: 3000 },
         top: 0,
         bottom: 3000,
         left: 0,
