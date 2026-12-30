@@ -15,8 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A room gets its net area where a curved wall ends a hair short of the point at which it touches
   a straight wall's face. The face was not cut there, so the outline stayed open and `net_area_m2` was left out.
 - `score --taste` may give a lower score when a window looks into a corridor or another indoor
-  room. It no longer counts that window as a side the home faces. Windows onto open courtyards
-  still count.
+  room. It no longer counts that window as a side the home faces. A window onto a courtyard
+  still counts if you leave a gap between rooms for the courtyard. If you draw it as a room,
+  omit `uses` and end its name with a recognised English word such as `Courtyard`, `Terrace`
+  or `Balcony` for it to count as open air.
 
 ## [1.84.0] - 2026-12-30
 

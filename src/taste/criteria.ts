@@ -1232,7 +1232,8 @@ function indoorPane(
 
 /**
  * R12 · dwelling aspect. Pool the windows and glazed doors that look outside
- * (including into an open courtyard) from habitable rooms across storeys.
+ * from habitable rooms across storeys. A court can be an empty space or a
+ * room recognised as open air by isOpenAirForHeadroom (no explicit uses).
  * Exclude a window only when both ends are known to be indoors. Count a
  * shared pane once, taking the first habitable facing in compass order.
  * A roof window looks out on no side. 0 → 0; 1 → 0.5, or 0 when the plan declares `site` and that
