@@ -100,7 +100,7 @@ function isMirrorClause(ctx: ParseCtx): boolean {
   return after !== "equals" && after !== "lparen";
 }
 
-/** Consume an optional `flush` modifier, recording its own byte span (so the
+/** Consume an optional `flush` modifier, recording its own UTF-16 span (so the
  *  "flush on a centred piece" diagnostic can point at the word, not the statement).
  *  Returns a spreadable partial so an absent `flush` adds no keys at all. */
 function eatFlushOpt(ctx: ParseCtx): { flush?: true; flushSpan?: Span } {
@@ -346,7 +346,7 @@ export const furniture: ElementDef = {
     };
     if (label !== undefined) node.label = label;
     Object.assign(node, turn);
-    // `rotate <degrees>` quarter-turns the drawn symbol. Its byte span, or the zero-width
+    // `rotate <degrees>` quarter-turns the drawn symbol. Its UTF-16 span, or the zero-width
     // point where one could be inserted (the end of the placement, `size` or `label`, whichever
     // is later), is recorded on the node so an orientation fix can rewrite the clause; see
     // FurnitureNode.rotateSpan.

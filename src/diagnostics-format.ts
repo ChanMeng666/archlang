@@ -136,7 +136,7 @@ export function strictDiagnostics(diags: Diagnostic[], strict?: boolean): Diagno
  * A diagnostic carrying `file` is measured in ANOTHER module's source (an imported
  * component's body — see {@link Diagnostic.file}), so `source` — the string this
  * function was handed — cannot be indexed for line/col or a source excerpt without
- * confidently pointing at the wrong bytes. That case prints `--> <file> [start..end]`
+ * confidently pointing at the wrong text. That case prints `--> <file> [start..end]`
  * instead, no excerpt, matching the JSON projection's rule
  * ({@link import("./diagnostic-json.js").diagnosticToJson}: `file` present means no
  * `line`/`col`).

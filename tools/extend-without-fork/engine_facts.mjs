@@ -135,7 +135,7 @@ function storeyFacts(level, name, summary, ir) {
 
 /**
  * Every storey's facts for one plan. A plan that does not compile gives `ok: false` and its error
- * diagnostics (each with a code and a byte span), never a thrown error.
+ * diagnostics (each with a code and a UTF-16 span), never a thrown error.
  */
 export function engineFacts(source, options = {}) {
   // `options.world` reads the files an `import` names, as `compile()` takes it; without it a plan

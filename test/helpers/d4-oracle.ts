@@ -669,9 +669,9 @@ export function stable(v: unknown): string {
 
 /**
  * A span, made comparable across the two wrappers. A span into an imported module (`file`
- * set) is compared as raw byte offsets — both sides index the SAME file. A span into the
+ * set) is compared as raw UTF-16 offsets — both sides index the SAME file. A span into the
  * WRAPPER itself (no `file`) is compared as line/column, because the co-rotated variant
- * rewrites the `north` line and every later byte offset shifts with it.
+ * rewrites the `north` line and every later UTF-16 offset shifts with it.
  */
 export function normSpan(span: Span | undefined, file: string | undefined, src: string): string | null {
   if (!span) return null;
@@ -895,7 +895,7 @@ export function summaryFacts(
 }
 
 /**
- * The byte spans of the wrapper's own `paper` and `scale` statements — read off the
+ * The UTF-16 spans of the wrapper's own `paper` and `scale` statements — read off the
  * wrapper's parsed AST, not a retyped code list: a diagnostic anchored there is a verdict
  * about the SHEET (fit/overflow), which is the one legitimately orientation-dependent
  * thing a plan-level setting measures.
@@ -1744,11 +1744,11 @@ function t0View(obs: Observation, side: "P" | "P0", rel: string): Record<string,
 
 /** What one side of a T0 comparison has by construction, so it can be taken out. */
 interface T0Side {
-  /** The byte spans of THIS side's own `paper`/`scale` statements (a sheet verdict's anchor). */
+  /** The UTF-16 spans of THIS side's own `paper`/`scale` statements (a sheet verdict's anchor). */
   sheet: ReadonlySet<string>;
   /** A diagnostic this side has by construction and the other cannot. */
   drop?: (d: Diagnostic) => boolean;
-  /** Carry a byte offset into THIS side's root source to the other side's (identity when absent). */
+  /** Carry a UTF-16 offset into THIS side's root source to the other side's (identity when absent). */
   offset?: (o: number) => number;
   /** Strip the instance prefix (the placed side). */
   unprefix: boolean;
@@ -2029,10 +2029,10 @@ function storeyCuts(src: string): StoreyCut[] {
     });
 }
 
-/** A per-storey wrapper and the map from its byte offsets back to the source's. */
+/** A per-storey wrapper and the map from its UTF-16 offsets back to the source's. */
 export interface StoreyWrapper {
   src: string;
-  /** A byte offset into {@link src} carried to the same byte of the source it was cut from
+  /** A UTF-16 offset into {@link src} carried to the same code unit of the source it was cut from
    *  (a relocated `roof` statement's start and end to its own statement's in the source). */
   toSource(offset: number): number;
 }
@@ -2050,7 +2050,7 @@ export interface StoreyWrapper {
  * IMPORTED component does not see its module's plan-global `let`s (`townhouse`'s storeys
  * are written in `W`, `D`, `SPINE`…), while an inline one sees the root's. So the storeys
  * are inline, and both sides are the SAME text up to the closing `level` lines: every span
- * inside a storey is the same byte offset in P₀ and in gP, and {@link StoreyWrapper.toSource}
+ * inside a storey is the same UTF-16 offset in P₀ and in gP, and {@link StoreyWrapper.toSource}
  * maps it onto the source P for T0.
  *
  * `north`, when given, replaces the value of the plan's one `north` line (the co-rotated

@@ -21,7 +21,7 @@ import { compile as publicCompile, lint as publicLint } from "@chanmeng666/archl
 export const STATES = Object.freeze(["cannot-draw", "unchecked", "needs-attention", "clean"]);
 
 /**
- * A diagnostic as the host keeps it: the whole object as returned (code, severity, byte span, and
+ * A diagnostic as the host keeps it: the whole object as returned (code, severity, UTF-16 span, and
  * `level`, `file`, `relatedSpans`, `hints` and `fixes` when present), tagged with the step that
  * returned it.
  */

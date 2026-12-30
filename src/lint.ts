@@ -6,7 +6,7 @@
  * entered, bedrooms have a window, rooms aren't implausibly tiny, doors are wide
  * enough to pass, and the building has an entrance. These are exactly the mistakes a
  * model makes when it invents coordinates, and they ship as the same errors-as-data
- * the rest of ArchLang uses (a `W_*` code + byte span + a catalog `fix`), so an agent
+ * the rest of ArchLang uses (a `W_*` code + UTF-16 span + a catalog `fix`), so an agent
  * self-corrects from them with no extra plumbing.
  *
  * Pure and deterministic. Each rule is its own module in `lint/rules/` checking a
@@ -430,7 +430,7 @@ export interface LintedStorey {
   level?: number;
 }
 
-/** The identity of a SOURCE statement: file plus byte span (two modules' offsets are not
+/** The identity of a SOURCE statement: file plus UTF-16 span (two modules' offsets are not
  *  comparable, so the file is part of it — the key `dimInside`/`dimOverlap` dedupe on). */
 const statementKey = (file: string | undefined, span: Span): string => `${file ?? ""}:${span.start}:${span.end}`;
 

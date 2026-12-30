@@ -101,7 +101,7 @@ const pick = (o: unknown, keys: readonly string[]): Json => {
 
 /**
  * What the page keeps of a command's `--json` output; the page says so in prose. Diagnostics keep
- * their code, message and position; the byte `span`, the long `fix` text, the `hints` and the
+ * their code, message and position; the UTF-16 `span`, the long `fix` text, the `hints` and the
  * `coverage` block are left out, except a rule family that ran in part (`coverage_partial`).
  * `impact` keeps its top-level `ok`, the broken keeps and the lock.
  */

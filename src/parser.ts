@@ -738,7 +738,7 @@ class Parser {
 
   /**
    * Recover after a statement error: skip to the next statement start or block
-   * end. `failStart` is the byte offset where the failed statement began; we
+   * end. `failStart` is the UTF-16 offset where the failed statement began; we
    * only stop at a statement-start keyword *past* it, which both (a) preserves a
    * next-statement keyword the expression recovery guard refused to consume, and
    * (b) guarantees forward progress (the failing token itself is always skipped),

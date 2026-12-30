@@ -11,7 +11,7 @@ A fact about one module lives in that module's header, not here. The workspace s
 
 ```
 source (.arch)
-  └─ src/lexer.ts        → Token[] (byte spans)
+  └─ src/lexer.ts        → Token[] (UTF-16 spans)
   └─ src/parser.ts       → PlanNode (src/ast.ts); recovers, never throws (recovery is guided by
                          the failed statement's indentation); memoised by content
   └─ src/import.ts       links `import`s through the World seam (the one I/O phase)
@@ -43,7 +43,7 @@ source (.arch)
   else receives its environment through the `World` seam (`src/world.ts`).
 - **Numbers print through `src/num-format.ts`** (`fmt2`/`fmt3`/`fmt4`); output is byte-pinned.
 - **The memoised parse-stage `PlanNode` is shared** — anything downstream clones before mutating.
-- **Errors are returned, never thrown**, for user-source problems: push a `Diagnostic` with a byte
+- **Errors are returned, never thrown**, for user-source problems: push a `Diagnostic` with a UTF-16
   `span` and an `E_*`/`W_*` code catalogued in its family file, `src/error-catalog/<family>.ts`
   (`src/error-catalog.ts` merges them); a new site writes `diag(code, …)` (`src/diagnostics.ts`).
 - **Adding an element = one module** in `src/elements/` exporting an `ElementDef`, registered in

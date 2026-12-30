@@ -1,4 +1,4 @@
-/** lexer — byte-offset spans; offsetToLineCol; formatDiagnostic — codespan frames; parser — error recovery + multi-error collection; compile — warnings never block… */
+/** lexer — UTF-16 offset spans; offsetToLineCol; formatDiagnostic — codespan frames; parser — error recovery + multi-error collection; compile — warnings never block… */
 
 import { describe, expect, it } from "vitest";
 import { compile } from "../src/index.js";
@@ -7,7 +7,7 @@ import { offsetToLineCol } from "../src/diagnostics.js";
 import { formatDiagnostic } from "../src/diagnostics-format.js";
 import type { Diagnostic } from "../src/diagnostics.js";
 
-describe("lexer — byte-offset spans", () => {
+describe("lexer — UTF-16 offset spans", () => {
   it("token spans index back to their exact source substring", () => {
     const src = "wall exterior thickness 200";
     const { tokens } = lex(src);

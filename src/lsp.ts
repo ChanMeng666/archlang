@@ -4,7 +4,7 @@
  * Every function takes `(source, offset, registry?)` and returns plain data —
  * no `vscode-languageserver` types — so it is zero-dependency, isomorphic, and
  * unit-testable. The VS Code server (`editors/vscode/src/server.ts`) is a thin
- * adapter that converts byte offsets ↔ LSP ranges and these results ↔ LSP types.
+ * adapter that converts UTF-16 offsets ↔ LSP ranges and these results ↔ LSP types.
  *
  * It is built on `parse()` + `lex()` (both memoized), the AST cursor
  * ({@link import("./cursor.js")}), the registry's parameter schemas (`src/element-docs.ts`), and the
@@ -1303,14 +1303,14 @@ export interface CodeAction {
   isPreferred: boolean;
 }
 
-/** Do a diagnostic span and a request range touch (share ≥1 byte, or a shared endpoint)? */
+/** Do a diagnostic span and a request range touch (share ≥1 code unit, or a shared endpoint)? */
 const spansTouch = (a: Span, b: Span): boolean => a.start <= b.end && a.end >= b.start;
 
 /**
  * Quickfix code actions for the diagnostics overlapping `range` — one action per
  * {@link import("./diagnostics.js").FixSuggestion} on those diagnostics. Pure: it
  * re-resolves the source (the fixes are attached during resolve) and projects each
- * suggestion's edits (already in original-source byte coordinates) to
+ * suggestion's edits (already in original-source UTF-16 offsets) to
  * {@link TextEdit}s. `isPreferred` is set only when exactly one machine-applicable
  * action is produced, so the editor never auto-elevates an ambiguous choice.
  * Editors can include trusted lint diagnostics for this exact source. Both sets

@@ -595,7 +595,7 @@ export function renderSvgWith(
       let el = serialize(node, sizes);
       const mask = knockout?.maskOf.get(node);
       if (mask !== undefined) el = el.replace(/\/>$/, ` mask="url(#${mask})"/>`);
-      // Opt-in editor affordance: stamp the source byte-span onto the element so a
+      // Opt-in editor affordance: stamp the UTF-16 source span onto the element so a
       // tool can map a clicked primitive back to its source (ADR 0007). Off by
       // default → shipped SVGs are byte-identical to the un-annotated output.
       if (opts.annotate) {

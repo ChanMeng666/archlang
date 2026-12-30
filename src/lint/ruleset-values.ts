@@ -105,7 +105,7 @@ const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0
  * rules read it (`src/lint/rules/per-room.ts`), and passes. The non-numeric fields and keys the
  * defaults do not have are not read. Gated by the DEFAULT's type, never the value's, so a field
  * added later is held without being listed here. The errors are in code-unit order of their
- * dotted keys, so the caller's key order never moves them, each at byte 0 (`{ start: 0, end: 0 }`):
+ * dotted keys, so the caller's key order never moves them, each at source offset 0 (`{ start: 0, end: 0 }`):
  * the fault is the caller's option, not the source. Empty when every value is valid. Pure.
  */
 export function validateRuleset(rules: LintRuleset): Diagnostic[] {
@@ -153,7 +153,7 @@ const PROFILE_ECHO_CHARS = 64;
 
 /**
  * The `E_UNKNOWN_PROFILE` error of a `profile` option that names no built-in profile
- * ({@link LINT_PROFILE_NAMES}), at byte 0, since the fault is the caller's option and not the
+ * ({@link LINT_PROFILE_NAMES}), at source offset 0, since the fault is the caller's option and not the
  * source; empty for a built-in name, and for no profile (`undefined`, `null` or `""`, the
  * playground's "Default"). Asked of the list of names, never of the profile object's keys, so
  * `"constructor"` is unknown too. A value that is not a string is named by its type, and a plain

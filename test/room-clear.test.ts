@@ -3,7 +3,7 @@
  *
  * The form is input only. Every equivalence below compares a `clear` plan with the plan its
  * author would have worked out by hand, the same text with `size <W>x<H>` in its place, padded
- * so the two sources are the same length and every byte span agrees; then the SVG, `describe()`,
+ * so the two sources are the same length and every UTF-16 span agrees; then the SVG, `describe()`,
  * `lint()` and `compile().diagnostics` must be the same bytes.
  */
 

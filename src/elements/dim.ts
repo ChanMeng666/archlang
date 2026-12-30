@@ -88,7 +88,7 @@ function emitSwapped(n: DimNode): string {
 }
 
 /**
- * Consume the optional `offset <expr>` clause and record the byte span it occupies —
+ * Consume the optional `offset <expr>` clause and record the UTF-16 span it occupies —
  * the authored run, or the **zero-width** point where one can be inserted, which is
  * HERE (the grammar puts the optional trailing `text "…"` last). Shared by both parse
  * branches so the curve call-out records it identically. The span exists only so

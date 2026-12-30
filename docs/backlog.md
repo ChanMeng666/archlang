@@ -2636,7 +2636,7 @@ reports a Format refusal before checking for unchanged output (`playground/e2e/a
 
 `validate` on a BOM-prefixed plan gives `E_PARSE: Unexpected character "\uFEFF"` (seen in the MCP hash-parity
 test). Editors on Windows write one; an agent reading such a file gets a parse error on line 1. One way: the
-lexer skips a leading U+FEFF (spans stay byte offsets of the original). **Gate:** a BOM plan compiles to the
+lexer skips a leading U+FEFF (spans keep the original UTF-16 offsets). **Gate:** a BOM plan compiles to the
 same SVG as the plan without it. Done by #1656 (RM9.168): the lexer skips a U+FEFF at the start of a whole
 source; the next `backlog:archive` run moves this entry.
 

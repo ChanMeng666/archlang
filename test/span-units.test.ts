@@ -70,6 +70,11 @@ describe("spans count UTF-16 code units", () => {
   });
 
   it("annotate's data-span", () => {
+    const flags = readFileSync("docs/cli-reference.md", "utf8")
+      .split("\n")
+      .filter((s) => s.startsWith("| `--annotate`"));
+    expect(flags.length).toBeGreaterThan(0);
+    for (const row of flags) expect(row).toContain("UTF-16 code units");
     const src = plan(`  ${ROOM}\n  ${DOOR}\n`);
     const { svg } = compile(src, { annotate: true, noCache: true });
     const spans = [...svg.matchAll(/data-span="(\d+):(\d+)"/g)].map((m) => src.slice(Number(m[1]), Number(m[2])));
@@ -225,7 +230,14 @@ describe("the pages say so", () => {
     // sentence that comes to must say "UTF-8 byte span", which is let through.
     const wrong = /(?<!UTF-8\s)\bbyte[-\s]+`?(?:offset|span)/gi;
     expect("a byte\nspan, its byte `span`, byte-offset spans, a UTF-8 byte span".match(wrong)).toHaveLength(3);
-    for (const page of [reference, extend, read("docs/says-no.md"), read("docs-site/mcp.md")])
+    for (const page of [
+      reference,
+      extend,
+      read("docs/says-no.md"),
+      read("docs-site/mcp.md"),
+      read("tools/editor-host/README.md"),
+      read("tools/extend-without-fork/README.md"),
+    ])
       expect(page.match(wrong) ?? []).toEqual([]);
   });
 });

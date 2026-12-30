@@ -302,8 +302,8 @@ See `examples/museum-wing.arch` + `examples/museum-wings.arch`.
 
 ## Self-correct with data, not guesswork
 
-`archlang compile --json` returns every problem as a `Diagnostic` with a byte span, `line`/`col`, a
-catalogued `E_*`/`W_*` code, and a prose `fix`. Where the correction is a mechanical text edit, the
+`archlang compile --json` returns every problem as a `Diagnostic` with a UTF-16 span, `line`/`col`, a
+catalogued `E_*`/`W_*` code, and a prose `fix`. For mechanical edits, the
 diagnostic also carries **machine-applicable `fixes`**:
 
 - **`archlang fix`** applies them in a bounded, self-checking fixpoint — **only `machine-applicable` by

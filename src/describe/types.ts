@@ -1310,7 +1310,7 @@ export interface SceneSummary {
    * (`facts: ["woflv"]`). See {@link WoflvFacts}.
    */
   woflv?: WoflvFacts;
-  /** All problems from parse/link/resolve, with byte spans and codes. */
+  /** All problems from parse/link/resolve, with UTF-16 spans and codes. */
   diagnostics: Diagnostic[];
   /**
    * The plan's `keep` invariants (ADR 0033), each measured against the resolved plan: one row

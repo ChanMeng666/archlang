@@ -36,7 +36,7 @@ import { PLAN_JSON_SCOPE } from "./tables/plan-json-scope.js";
  *   result (the `by-result` rows of the table), so only what that leaves standing is compared: the
  *   totals of each family and the set of elements it names. The positions themselves are held by
  *   the SVG bytes and every other fact.
- * - a `lint()` diagnostic's `span` and the `span` of each fix edit: byte offsets into the source
+ * - a `lint()` diagnostic's `span` and the `span` of each fix edit: UTF-16 offsets into the source
  *   text, and the way back's text is the canonical emission, not the author's. Everything else
  *   (code, severity, message, hints, each fix's `title`, `applicability` and every edit's
  *   `newText`, and the order) is compared.

@@ -693,7 +693,7 @@ The playground, the MCP servers and the `<arch-plan>` element read no files, so 
 
 ## The diagnostic limit
 
-`compile()` and `describe()` report at most 500 diagnostics, then one `E_DIAGNOSTIC_LIMIT` or `W_DIAGNOSTIC_LIMIT` at the byte past the last one kept; the lexer and parser stop collecting there. The limit is the error when any diagnostic, kept or dropped, is an error, so a plan that only floods warnings still draws. A code that stopped the work, such as `E_STEP_LIMIT` or `E_DRAWING_LIMIT`, is never dropped. A plan with 500 or fewer diagnostics is reported exactly as before.
+`compile()` and `describe()` report at most 500 diagnostics, then one `E_DIAGNOSTIC_LIMIT` or `W_DIAGNOSTIC_LIMIT` at the end of the last ordinary diagnostic kept, in UTF-16 code units (end of source without a local span); the lexer and parser stop collecting there. The limit is the error when any diagnostic, kept or dropped, is an error, so a plan that only floods warnings still draws. A code that stopped the work, such as `E_STEP_LIMIT` or `E_DRAWING_LIMIT`, is never dropped. A plan with 500 or fewer diagnostics is reported exactly as before.
 
 ## Impact on a broken plan
 

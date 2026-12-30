@@ -344,7 +344,7 @@ export interface LintContext {
    *  is not a room (an outdoor surface, a stair). */
   placeAt(p: { x: number; y: number }): string;
   /**
-   * The location half of a diagnostic raised ON an element: its byte `span` **and the
+   * The location half of a diagnostic raised ON an element: its UTF-16 `span` **and the
    * file that span is measured in**.
    *
    * It takes the element rather than `el.span` on purpose — it is the ONE seam where a

@@ -47,7 +47,7 @@ designed to be **XSS-safe**:
   `$&`, `$'`, `` $` `` and `$1` in the value as substitution patterns — a label of `$'`
   splicing the rest of the element, raw quotes and all, back inside its own attribute.
   The splice is a **function** replacement, which performs no substitution. **No
-  published version was exploitable**: every earlier stamped value was a byte offset or a
+  published version was exploitable**: every earlier stamped value was a UTF-16 offset or a
   lexer-restricted identifier, and `data-arch-label` (v1.36.0) is the first that can be
   arbitrary author text — so the hazard was found and fixed in the same release that
   created it, by `test/escape-fuzz.test.ts`, and no advisory was warranted. Any future

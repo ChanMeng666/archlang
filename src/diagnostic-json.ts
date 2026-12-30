@@ -2,7 +2,7 @@
  * Agent-facing JSON projection of a {@link Diagnostic}.
  *
  * `diagnosticToJson` is the **canonical** shape emitted by the CLI's `--json`
- * output for every diagnostic: it resolves the byte `span` to 1-based
+ * output for every diagnostic: it resolves the UTF-16 `span` to 1-based
  * `line`/`col` (via {@link offsetToLineCol}) and attaches the catalogued `fix`
  * (the catalogue's fix column, generated from `ERROR_CATALOG` as two tables: every code `compile()`
  * can raise, and the intent violations' `E_INTENT_*`, which only `validateIntent` raises; this reads

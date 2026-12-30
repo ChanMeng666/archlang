@@ -43,7 +43,7 @@ the GitHub proxy): `docs/agents/cloud.md`.
   width on purpose; changing them changes their seed value. Carve far seeds are not stamped.
 - **A diagnostic's `span` may point into an imported module**; `Diagnostic.file` then names it and
   `applyFixes` skips any fix carrying `file`. Any new consumer of `diagnostics[].fixes` must honour
-  `file`, or it splices a module's byte offsets into the importer.
+  `file`, or it splices a module's UTF-16 offsets into the importer.
 - **`place`: never pre-transform a resolver's input.** Every derived rule is stated in plan terms
   (`anchor top-left`, `side left`, `hinge left`, `right-of`), so an instance resolves in its own
   frame and `transformElement` carries the result. A new handed or oriented fact adds its flip in the

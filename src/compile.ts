@@ -20,7 +20,7 @@ import type { CompileOptions, CompileResult } from "./types.js";
  * Pure, synchronous, and isomorphic (Node + browser): the same `source` always
  * yields byte-identical output. The result is append-only — `{ svg, errors,
  * warnings, diagnostics, ast, scene }` — and never throws on a user-source
- * problem; errors are returned as {@link CompileResult.diagnostics} (with byte
+ * problem; errors are returned as {@link CompileResult.diagnostics} (with UTF-16
  * spans) and reflected in `errors`, with `svg` left `""` when any error is
  * present. Results are memoized by `source` + extension identity unless
  * `opts.noCache` is set.
