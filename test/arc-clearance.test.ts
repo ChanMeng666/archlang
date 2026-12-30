@@ -124,8 +124,9 @@ wall partition thickness 200 { (${sign * 4000},${y}) (${-sign * 4000},${y}) }`))
   }
 });
 
-it("credits both exposed concentric faces to their own walls up to contact", () => {
-  for (const gap of [0, 0.0000005, 0.00005, 0.001, 0.014, 0.015, 0.016]) {
+it.each([0, 0.0000005, 0.00005, 0.001, 0.014, 0.015, 0.016])(
+  "credits concentric faces to their own walls at a %s mm gap",
+  (gap) => {
     const r = 3100 + gap;
     for (const dir of ["cw", "ccw"]) {
       const drum = (radius: number) =>
@@ -146,8 +147,8 @@ it("credits both exposed concentric faces to their own walls up to contact", () 
         }
       }
     }
-  }
-});
+  },
+);
 
 it("prepays the wall outline probes and comparisons before assigning any lengths", () => {
   const src = plan(`wall exterior thickness 200 { (2900,0) arc (-2900,0) radius 2900 cw arc (2900,0) radius 2900 cw }
