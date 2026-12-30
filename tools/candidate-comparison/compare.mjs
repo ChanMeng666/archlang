@@ -50,6 +50,7 @@ export function search(
       }
     }
     const accepted = [...new Set(rows.filter(eligible).map((r) => r.id))];
+    const unresolved = [...new Set(rows.filter((r) => !r.reasons.length && r.unknown.length).map((r) => r.id))];
     const stop =
       rows.length < limit
         ? "cancelled"
@@ -57,11 +58,11 @@ export function search(
           ? "budget-stop"
           : accepted.length
             ? "exhausted"
-            : rows.some((r) => !r.reasons.length && r.unknown.length)
+            : unresolved.length
               ? "unknown"
               : "no-solution";
     elapsedMs += performance.now() - start;
-    const report = { budget, total, candidates: rows.length, recomputed, accepted, stop, rows, elapsedMs };
+    const report = { budget, total, candidates: rows.length, recomputed, accepted, unresolved, stop, rows, elapsedMs };
     if (stop !== "cancelled") return report;
     let resumed = false;
     return {

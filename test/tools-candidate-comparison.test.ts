@@ -214,6 +214,7 @@ it("even a second bed and zero warnings cannot replace the named bed", () => {
     search({ inputs, exact: (row: object) => row }, budget).stop;
   expect(stop([get("unmeasured")])).toBe("unknown");
   expect(stop([blocked])).toBe("no-solution");
+  expect(search({ inputs: [blocked], exact: (row: object) => row }).unresolved).toEqual([]);
   expect(stop([blocked, get("drop-bed")])).toBe("no-solution");
   expect(stop([blocked, get("unmeasured")])).toBe("unknown");
   expect(stop([blocked, get("keep")])).toBe("exhausted");
@@ -304,6 +305,8 @@ it("keeps the spent prefix, failures and fixed order across cancellation", () =>
   expect(second).toMatchObject({ stop: "cancelled", nextIndex: 2, recomputed: 1, accepted: [] });
   expect(second.rows[1]).toMatchObject({ id: 2, failedAt: "exact", unknown: ["measurement unavailable"] });
   expect(first.rows).toHaveLength(1);
+  expect(first.unresolved).toEqual([1]);
+  expect(second.unresolved).toEqual([1, 2]);
   expect(first.resume).toThrow("Already resumed");
   const final = second.resume();
   expect(final).toMatchObject({
@@ -428,7 +431,13 @@ it("leaves a broken draft at the feasible point unresolved", () => {
 // Four unreadable drafts give zero verdicts even after spending all four slots.
 it("reports unknown when every door edit is invalid", () => {
   const result = search({ ...doorPositions(), generate: () => 'plan "Invalid" {' });
-  expect(result).toMatchObject({ candidates: 4, recomputed: 4, accepted: [], stop: "unknown" });
+  expect(result).toMatchObject({
+    candidates: 4,
+    recomputed: 4,
+    accepted: [],
+    unresolved: [500, 1100, 4500, 8300],
+    stop: "unknown",
+  });
 });
 
 // An 8000 mm head exceeds the wall height. Only the appended door is on trial.
@@ -446,4 +455,16 @@ it("attributes an opening error to the appended door by its source span", () => 
     stop: "unknown",
     rows: [{ diagnostics: ["E_OPENING_ABOVE_WALL"], reasons: [], unknown: ["draft does not compile"] }],
   });
+});
+
+// Two visits exhaust the list. Only the second has a verdict.
+it("lists the failed check even when the next point passes", () => {
+  const result = search({
+    inputs: [{ id: 500 }, { id: 8300 }],
+    exact({ id }: { id: number }) {
+      if (id === 500) throw new Error("no reading");
+      return { reasons: [], unknown: [] };
+    },
+  });
+  expect(result).toMatchObject({ stop: "exhausted", accepted: [8300], unresolved: [500] });
 });
