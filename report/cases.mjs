@@ -1,7 +1,15 @@
 import { compile, describe, lint } from "../dist/index.js";
 
-// Deterministic, literal pairs. Pass an id and A or B for source only.
+// Deterministic, literal pairs. Pass an id and A, B or C for source only.
+const a = "room id=a at (0,0) size 2819.4x3048";
+const gaps = [
+  `${a}\nroom id=b right-of a gap 12.7 size 3048x3048`,
+  `${a}\nroom id=b at (2832.1,0) size 3048x3048`,
+  "strip right at (0,0) gap 12.7 height 3048 { room id=a size 2819.4 room id=b size 3048 }",
+].map((s) => "grid 25.4\n" + s);
 const cases = {
+  G2: gaps,
+  G2w: gaps.map((s) => s + "\nwalls from rooms exterior 203.2 partition 101.6"),
   G1: ["on w at center", "at (1850,1700)"].map(
     (pos) => `grid 100
 wall id=w exterior thickness 200 { (0,0) (3700,3400) }
@@ -14,7 +22,7 @@ if (id && !Object.hasOwn(cases, id)) throw Error("Unknown case");
 for (const [key, pair] of Object.entries(cases)) {
   if (id && id !== key) continue;
   for (const [index, body] of pair.entries()) {
-    const tag = index === 0 ? "A" : "B";
+    const tag = "ABC"[index];
     const source = `plan "P" {\n${body}\n}`;
     if (side) {
       if (side === tag) console.log(source);
@@ -29,6 +37,12 @@ for (const [key, pair] of Object.entries(cases)) {
       JSON.stringify({
         compile: c.diagnostics.map((v) => v.code),
         lint: l.map((v) => v.code),
+        ...(key.startsWith("G2") && {
+          ok: d.ok,
+          x: d.rooms?.[1]?.bbox.x,
+          floor: c.svg?.match(/<polygon points="[^"]+/g)?.[1],
+          walls: d.derived_walls?.map((w) => w.name),
+        }),
         ...(key === "G1" && {
           leaf: c.svg.match(/<g id="A-DOOR".*?<\/g>/s)[0].split("\n")[2],
           counts: [d.totals.doors, d.totals.windows],

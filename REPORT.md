@@ -8,7 +8,7 @@ I compared symptoms and causes with [cards.md](docs/plans/product-roadmap/cards.
 
 ## Replay
 
-Run `node report/cases.mjs` from the root. The first batch has one failing pair (two drawings, one wrong). These are fixed inputs with no random sampling. Each block below is the body of `plan "P" { … }`. The script prints either complete input with a second argument A or B. CLI cross-check for G1, with the same substitution available for each id:
+Run `node report/cases.mjs` from the root. The first two batches cover eight drawings in three groups, five drawn incorrectly. These are fixed inputs with no random sampling. Each block below is the body of `plan "P" { … }`. The script prints a complete input with a second argument A, B or C. CLI cross-check for G1, with the same substitution available for each id:
 
 ```sh
 for side in A B; do
@@ -43,3 +43,29 @@ window on w at 3400 width 700
 **Trace.** In `src/attach.ts` → `resolveAttachment`, `src/geometry.ts` → `segmentPointAlong` and `unit` compute (3700 / length) × (length / 2) = 1849.9999999999998. `src/num-format.ts` → `snapToGrid` correctly rounds that smaller input down. `src/lint/rules/openings.ts` → `openingOverlap.check` then measures the wrong pier.
 
 **Duplicate check.** No match in 34–41 or the cards. RM9.520 covers inconsistent consumers after projection. Here the cut and symbol agree on the wrong grid point before projection. Hunt 38 M3/M6 concern off-wall diagnostics and hunt 34 G1 an arc joint. Neither occurs here.
+
+### P1 · G2 · A half-inch gap disappears and two separate rooms become one tiled floor
+
+Run `node report/cases.mjs G2` and `node report/cases.mjs G2w`. For the CLI use the loop above with `node dist/cli.js` in place of `npm run -s cli --`, the corresponding id, and sides A B C.
+
+```arch
+grid 25.4
+room id=a at (0,0) size 2819.4x3048
+room id=b right-of a gap 12.7 size 3048x3048
+```
+
+B replaces `right-of a gap 12.7` with `at (2832.1,0)`. C replaces both rooms with `strip right at (0,0) gap 12.7 height 3048 { room id=a size 2819.4 room id=b size 3048 }`. G2w appends `walls from rooms exterior 203.2 partition 101.6` to each.
+
+| Observed | A and C | B |
+|---|---|---|
+| G2 SVG second floor polygon starts at | 2819.4,0 | 2844.8,0 |
+| G2 describe rooms[1].bbox.x | 2819.3999999999996 | 2844.7999999999997 |
+| G2 lint | W_ROOM_DISCONNECTED ×2, W_NO_ENTRANCE, W_BOUNDARY_NO_WALL | same |
+| G2w compile and describe | ok, derived walls `exterior` and `a\|b` | E_ROOMS_NOT_TILING, ok false |
+| G2w lint | W_ROOM_DISCONNECTED ×2, W_NO_ENTRANCE | [] on refused plan |
+
+**Expected B in both tests.** The [reference](docs/language-reference.md) calls relative placement “deterministic sugar over absolute coordinates” (1877–1882). A strip stands against the previous snapped edge “exactly as if it were written `right-of`” (2293–2303). Room A spans exactly 111 grid steps. Add 0.5 and round away from zero (line 83). Room B starts at step 112, 2844.8 mm. The open strip is a full 25.4 mm wide after snapping. “The rooms must tile one connected floor, exactly” (1382–1394). Generating a shared partition is a false acceptance.
+
+**Trace.** `src/num-format.ts` → `snapToGrid` returns 111 × 25.4 as 2819.3999999999996. `src/rel-place.ts` → `relativeAt` adds the gap to get 2832.0999999999995. Both `src/layout.ts` → `place` and `src/ir/expand.ts` → `stripRooms` snap this below the tie. Unlike G1, this needs no wall or unit vector.
+
+**Duplicate check.** No matching case in 34–41. RM9.562 fixed use of the previous unsnapped extent. Both paths now use its snapped value and both fail. RM9.616 concerns exact decimal tiling refusal after subtraction, while the displacement here already exists without tiling. RM9.762 concerns keep and area thresholds.
