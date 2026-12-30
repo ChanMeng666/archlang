@@ -329,7 +329,7 @@ const BASELINE: [string, string][] = [
   ["examples/gallery-l.arch", "c4a6387037c8ffbf163c914270b6f0d782ec0b87bedf3e8d93299c79850c8cda"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was aa844599)
 
   // RM9.667: round deducted stamps once (was 5948c564).
-  ["examples/garden-house.arch", "a62791c59319d8b163915bccc8becfef16f93f5b1c4432a260b39fcd1974f0dd"], // RM1.5b: a printed negative half rounds away from zero (was 4f274d93)
+  ["examples/garden-house.arch", "eaaec18276813ac81f4e9ef8c6973dd584c3a5910d2e1c7a366ba7f8a6cc59da"], // RM9.735: pool fence over lawn (was a62791c5). RM1.5b: a printed negative half rounds away from zero (was 4f274d93)
 
   ["examples/garden-loft.arch", "87be3e2caf9f61f306e3199ed78200e68580f68005ee545225d36a812a56657f"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 19dbd5f0)
 
@@ -458,7 +458,7 @@ const BASELINE: [string, string][] = [
 
   ["examples/showcase/riverside-house.arch", "12b7a314082521d4e962eb6147fa04fe183a8026b5c3610a0bad563d5abf0a7e"], // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 45c0cf1c). RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was f1fc41f4)
 
-  ["examples/showcase/row-houses.arch", "adb14080f35733fcd45ecd527fd39441e6de61159d59703c13f7181d3d7a3471"], // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 6caf14b6). RM9.516: a default sill is marked `sill_default` (was 50db4aeb). RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 9206a924).
+  ["examples/showcase/row-houses.arch", "27f3df555d1ddca91e161aea98584e988ed841b3e884d08b50462410fd0b5e7f"], // RM9.735: row-house fences over lawns (was adb14080). RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 6caf14b6). RM9.516: a default sill is marked `sill_default` (was 50db4aeb). RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 9206a924).
 
   ["examples/showcase/studio-office.arch", "736dc9fa6d5bccd64b67b21ed607d9ed3e12671b65e386ff7c57ef118146642a"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was dc70e2df). RM9.516: a default sill is marked `sill_default` (was 213a1358)
 

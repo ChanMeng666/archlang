@@ -468,7 +468,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/garden-house.arch",
-    "5598318016e1d19b948f56f3ef67150e02c453ad03e6398eb9710327cc0a2466",
+    "192efc769f6530ffee1a391cbb4c59e3427eeab217803073035c6e83b0b3836c",
     3948,
   ],
   [
