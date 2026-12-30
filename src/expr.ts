@@ -1317,7 +1317,8 @@ function evalCall(
       if (v.t === "fn") return v.params.length === args.length;
       if (v.t !== "builtin" || !acceptsArity(v.name, args.length)) return false;
       if (want !== "value" && want !== (v.name === "str" ? hasLength : "num")) return false;
-      return v.name === "len" ? hasLength(args[0]!) : v.name === "str" || numeric;
+      // An earlier error leaves the argument type unknown. Preserve the independent spelling fix.
+      return v.name === "len" ? args[0] === POISON || hasLength(args[0]!) : v.name === "str" || numeric;
     }),
   });
   return POISON; // error value: E_UNKNOWN_FN

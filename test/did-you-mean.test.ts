@@ -92,7 +92,21 @@ suite("function hints name only callables (RM9.635)", () => {
 });
 
 suite("call-site spelling (RM9.746 F9)", () => {
+  it("keeps the function hint when its argument also needs a correction", () => {
+    const src = plan("let items=[1,2]", "let n=lenn(itmes)");
+    const ds = compile(src).diagnostics.filter((d) => d.severity === "error");
+    expect(ds.map((d) => [d.code, d.hints])).toEqual([
+      ["E_UNKNOWN_REF", ['did you mean "items"?']],
+      ["E_UNKNOWN_FN", ['did you mean "len"?']],
+    ]);
+    const suggestion = (d: Diagnostic) => d.hints![0]!.split('"')[1]!;
+    const fixed = src.replace("lenn", suggestion(ds[1]!)).replace("itmes", suggestion(ds[0]!));
+    expect(compile(fixed).errors).toEqual([]);
+    expect(compile(fixed.replace("[1,2]", '"中"')).errors).toEqual([]);
+  });
+
   it.each([
+    ["sqrt(sttr(1))", "", "E_UNKNOWN_FN"],
     ["sqr(4,9)", "", "E_UNKNOWN_FN"],
     ["mx()", "", "E_UNKNOWN_FN"],
     ["nearx(1)", "let near(a,b)=a", "E_UNKNOWN_FN"],
@@ -112,6 +126,7 @@ suite("call-site spelling (RM9.746 F9)", () => {
     ["let near(a,b)=a let nears(x)=x", "nearx(1)", "nearx", "nears"],
     ["let near()=1", "nearx()", "nearx", "near"],
     ["", "mx(1,2)", "mx", "max"],
+    ["", "len(sqr(1))", "sqr", "str"],
     ["", "sqr(1)", "sqr", "sqrt"],
     ["let x=1 let xxv=[1]", "len(xx)", "xx", "xxv"],
     ['let x="1" let count=len', "count(xx)", "xx", "x"],
