@@ -252,8 +252,11 @@ ${bed("b3", "right-of b2")}`);
 /**
  * The byte law for a plan with no `level` blocks. No example carries an intent, so each is held
  * to intents written to reach every read this change touches, in both verdicts. Each digest is
- * SHA-256 of the whole `validateIntent` result, diagnostics included, taken with this test's own
- * body on `main` before the change (62c0d10d). `accessible` has no row only because a digest
+ * SHA-256 of the whole `validateIntent` result, diagnostics included. RM9.766 re-took the 30
+ * digests with this test's body on main (7ffb40abf9f1c4e2e857113fe065d91d1c29b5d3).
+ * The bathroom probe spells out both zero bounds because that version reads a lone window
+ * maximum of zero as the impossible range 1–0. This keeps the single-storey check independent
+ * of the corrected default. `accessible` has no row only because a digest
  * keyed by that word trips gitleaks (`docs/agents/gotchas.md`). A new example needs no row. An
  * edit to a listed example can move its row, as it moves every corpus digest: explain the move,
  * then re-take it.
@@ -264,7 +267,7 @@ suite("a single-storey plan is judged byte for byte as before (#365)", () => {
       rooms: 4,
       roomsInclude: [
         { concept: "bedroom", count: { min: 1, max: 2 }, windows: { min: 1, facing: "S" } },
-        { concept: "bathroom", areaM2: { min: 3, max: 9, source: "brief" }, windows: { max: 0 } },
+        { concept: "bathroom", areaM2: { min: 3, max: 9, source: "brief" }, windows: { min: 0, max: 0 } },
         { concept: "hall" },
         { concept: "r1" },
       ],
@@ -288,38 +291,38 @@ suite("a single-storey plan is judged byte for byte as before (#365)", () => {
   };
 
   const BASELINE: Record<string, string> = {
-    aquarium: "4306761d7dbfc15658825f532a2ac5162be46c73b0c39db8793b670a04acfcc5",
-    attached: "359f0deb53753537a89c9ffdd03551bd9a1f0ff8662303425c4c39a318bf93c8",
-    bungalow: "450689946fb084c856f2f5169b1cf7aa4050287cb437e617a8f332e5a50ccf31",
-    "classroom-block": "da0a113fd2ebc2eea0703e8ed11600104be2f8ffd24e8fadd472ca07d8cf61e1",
-    clinic: "c2f5da737a0abfb97fc44f7c0d6b0bb0a8e5b3c0d4d36e7265bed3cb2511363c",
-    "corner-cafe": "e3de3e7eaa0539600bbea82092d9c9f89b9803494267f348ee5e2a2fc02662b1",
+    aquarium: "5c8123a40c1ddc65a56f0900b34a31c420c7bfd1fc28f2166584156375f619a2",
+    attached: "76aaf7a15fb8b11e90182493b5f5143393c23d8bbe37fbf7a9a987816e3d965d",
+    bungalow: "e1e230b3c573ad7601d1aafef1a6c4228fa328f44e86d0152a52af848db647ca",
+    "classroom-block": "c4026f20f08bce07415e1764b8941ce1814e91ec9434e7a3cbadfe52fc220bbd",
+    clinic: "42efccbd31177c7242442c84ef24118c2696ae2b0ae0f9fc6ab77eb481644d2f",
+    "corner-cafe": "b0d7f9710e42fb8ab173c036ccb7f1ebbeb0904ddc7c6837dfe730aae9da1a5f",
     // RM9.763 reports how many matching rooms exceed the maximum.
-    "courtyard-house": "0364e5ff93d53058b2ad2f5f77d57417c93854778842229667f8d9cd4caef400",
-    "furnished-flat": "99638db1ec24f4cb876f4846605f0856f33330b694373f4d9050bb1978ec1007",
-    "gallery-l": "330ae8a0f72e6082aa6f13252626067d9953aaaa17cd289e4d5eecf16770dde1",
-    "garden-loft": "381c98c7a72bff9b72b1bb4bc386fec85b1ca6dde9df345bc31acd02b3bca9da",
-    "hexagon-pavilion": "fb1fa57cf07b976c70953b3f402ba1d57e13fdcf5753fa011fc6aa6f15bd2b68",
-    imports: "e8bf012b08d69a1521d15d2a1266bb24749e8b93a43d7dcbb096b1b2a88df08b",
-    "laneway-house": "9c786524a99f63ce59d3d9cd746b907934b2ec0022eae229d83bd0d9f412d4f0",
-    library: "e3a40c55732cb798b09cc0b731d781651d9be27561d5c25810d81c4246627bc9",
-    materials: "8513b5a74241f2bed595f140891df81051285506bbeb8b35aa69d6cd0c613b15",
-    "museum-wing": "fbc7e26dd927c64aaf0f5c5cf7f35635e13867be21600cfe1da35ee84a2e3acc",
-    "museum-wings": "edc314f147e74e97704ff99e2c36b5eb15ce4150052dc46d3e55bc8a5b75121e",
-    museum: "81cae38198ba6537fe2a9c32919326a11bdd61e43d75843f09194cc46986de14",
-    "one-room": "8279c25596f877350b94754d53a59c88e1aab3e6d3a1e5afcfadc8cd6f855fde",
-    parametric: "0b87412ecdfc4a8431527ab7d1fc5367c42e96afda5a0d257a4b474401389f63",
-    "practice-office": "6f7566a4a40c86ddee9415224ef172dc06868a1696a890ae7c8d79d86ca7c0dd",
-    relational: "e4b9236ac8091b058c5acb7bbdf5f3d046b4f8ae5194e11cb129bf4c0cb8bdcb",
-    remodel: "b8e496216ab2f8dc2436f184f91da6d8f36543d009a38d5dbf619f4e39e1f976",
-    "sheet-notes": "ff97b591c3e15bb792819d58166a194272cfcd52ddc542204bf2db37074c9148",
-    studio: "81c8607a83c919e8b6f2c67993e6c6a187331eccfdd5450ed24448bb3d5c21be",
+    "courtyard-house": "7409548aeb59a4d4b6f9a3da2d0b67010af522dc8613ac7c9971cb40dd1db84f",
+    "furnished-flat": "e93d1282bf7f7ec5f67d6e2769b21e4b00008d84fcd0640d4712bb1cf88d6cdd",
+    "gallery-l": "600e55220e8f85a3b00339e12a80a827346ce634996d44dbf130beb3e6d3ac4b",
+    "garden-loft": "827a39fd5bd48bcaada216c1201ed1575fe7c6bbd481ff8acf9c4b1b42c1ad54",
+    "hexagon-pavilion": "50edf40bc8cf07eabee102b2abbfd412937b6d03b8368e65bf4f43ee285d9bf8",
+    imports: "1d80812388a7584f10d2ee0d201de63ce895cb98233c038a15af63c3ae68a209",
+    "laneway-house": "88029261aff3d0f4feedc2071137f091e257e920ea44649f5ec2ed0623482459",
+    library: "a12583aa9ec5cd67cf8e1fe94cc3438d642a8fe5bf6b804fb8d24de263595071",
+    materials: "e73b02000c9cf13c9531afb7d4dcb11310f0d52f62f9bdb603e455f00a41a1f9",
+    "museum-wing": "acd87aa3e5c8fcde95dbd973e27a47194284c4c332c0999f93f769baff3b1103",
+    "museum-wings": "d0bd0f79ab9cf5572002fd1209c67d296f757c8e167f94f1a0a5d1e2d4d77bf5",
+    museum: "6cec0e543ef39b05f20b5d74183e30cd1fa457b8248707f4032059a0f1ae0b0a",
+    "one-room": "3e2e167c2973bb7a2e298514f6ca0631e472e069365ab83af8215a99077429f8",
+    parametric: "b525f34d9c3133cf838756f5bc00d4302592f51fccff6c35e9c2b47fcc75affb",
+    "practice-office": "4712ea193af6046d1e3a6b6425636f960af7a591c5bc96210f6c3306f9aeee31",
+    relational: "2707e9c1edd4c04409bbc1d1be7f90e16619c0e130da034ffcbb320ac5eee94e",
+    remodel: "36d87593d324027e7fc21026488b919a3dd3660dbb9905291edcf60bb749c0bd",
+    "sheet-notes": "3369f8d53226273e4d8ce314b9649220a6c2a2f3f118f7ae290fd9b67e86d9bf",
+    studio: "fb76123fdeb2fafce21acbad4a74bc1c3c75f2578c8f5ce2666c94800873a728",
     // RM9.763 reports how many matching rooms exceed the maximum.
-    "terrace-row": "9c78f79a23034ae2f816a62cc01f05b303a4352b910279584d32a9499e7c4fc5",
-    themed: "c94bceaa72367882111af9fe1075282cd751167bb6c392fec580379549833392",
-    "tiny-house": "537818f0aecf557850a4f9a83b8f2f60e5df49ee8594c1a713958671c38d4625",
-    "transit-hall": "b3ec3dc7475cc903c3393515a46886aeaf48ef90951607650ce41760c1a53587",
-    "two-bed": "26c529234c070ca4d157c4196ffa8c7a0716bcf9cef0cd28cbf341888564c849",
+    "terrace-row": "1656045dc7f28b4b3c7361550395fc6243b09825d184adb612f9d2fb19c22279",
+    themed: "3b9b75a70d816185ff1a7a339baca6058adeab2fb1542c710e850f3e717d5f3b",
+    "tiny-house": "b782d47dcbb35828df9d22301ce013e6983c65cf3743d617720f8bf11f23180b",
+    "transit-hall": "06c0aff66b7d5df56d055e2fd49ef54a59694088ee336b2ce2d1dcd2d536a14a",
+    "two-bed": "04fe668bf46d8f5cd0f7e5b4d93c36232ea3a8ff5a8eb4a8eaa65fe19cacbbc4",
   };
 
   it("holds over the examples with no `level` blocks", () => {
