@@ -1,0 +1,9 @@
+{
+  "level": 1,
+  "id": "w",
+  "mode": { "value": "turn", "source": "Trial A, side-hung operation" },
+  "face": { "value": "right", "source": "Trial A, towards positive plan y" },
+  "angleDeg": { "value": 45, "source": "Trial A, angle from closed" },
+  "sashMm": { "value": 1000, "source": "Trial A, pivot to free edge" },
+  "centrelineInsetMm": { "value": 50, "source": "Trial A, axis on the wall centreline, 50 mm from the hinged jamb" }
+}

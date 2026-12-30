@@ -120,6 +120,61 @@ room at (0,0) size 3650 x ${depth}
 room at (3650,0) size 4000 x ${depth}`;
 const joined = "opening on p at 900 width 1600\nopening on p at 2575 width 1750";
 
+it("speaks the two printed clear lengths once on the room button that owns them", () => {
+  const buttons = (svg: string) =>
+    Array.from(svg.matchAll(/data-arch-kind="room"[^>]*role="button"[^>]*aria-label="([^"]*)"/g), (m) => m[1]);
+  const read = (src: string) => {
+    const c = compile(src, { accessible: true, annotate: true });
+    expect(c.errors).toEqual([]);
+    return c;
+  };
+  const hall = plan('room id=r at (0,0) size 4000x2000 label "Hall" walls from rooms exterior 200 partition 100');
+  const { svg } = read(hall);
+  expect(buttons(svg)).toEqual(["Room Hall, clear size 3800 millimetres by 1800 millimetres"]);
+  expect(svg.match(/3800 millimetres/g)).toHaveLength(1);
+  expect(svg.split("\n").find((line) => line.includes("3800 × 1800 mm"))).toContain('aria-hidden="true"');
+  expect(svg).toContain('aria-label="Dimension 4000 millimetres"');
+  expect(svg).toContain('aria-label="Dimension 2000 millimetres"');
+  expect(buttons(read(axis(hall)).svg)).toEqual(["Room Hall"]);
+  expect(buttons(read(bedroom.replace("close", "")).svg)).toEqual(["Room Bedroom 1"]);
+  expect(buttons(read(plan(shared(joined))).svg)).toEqual(["Room 1", "Room 2"]);
+  for (const opts of [{}, { annotate: true }, { accessible: true }]) {
+    const plain = compile(hall, opts);
+    expect(plain.errors).toEqual([]);
+    expect(plain.svg).toContain("3800 × 1800 mm");
+    expect(plain.svg).not.toContain("3800 millimetres");
+    // An annotated Scene carries the words before the SVG renderer decides whether to expose them.
+    const spoken = plain.scene!.nodes.filter((n) => n.clearSizeSpoken !== undefined);
+    expect(spoken).toMatchObject(
+      opts.annotate
+        ? [{ elementId: "r", elementPrimary: true, clearSizeSpoken: "clear size 3800 millimetres by 1800 millimetres" }]
+        : [],
+    );
+  }
+  const decimal = hall
+    .replace("Hall", "")
+    .replace("200 partition", "199.5 partition")
+    .replace("dims auto", 'grid 0 sheet text { decimal "," } dims auto');
+  const empty = read(decimal).svg;
+  expect(empty).toContain("3800,5 × 1800,5 mm");
+  expect(buttons(empty)).toEqual(["Room 1, clear size 3800.5 millimetres by 1800.5 millimetres"]);
+  const levels = read(
+    plan(`component wing() { ${pair} }
+    level 1 { place wing() as e at (0,0) rotate 90 }
+    level 2 { place wing() as w at (13000,0) mirror x }`),
+  );
+  expect(levels.pages!.map((p) => buttons(p.svg))).toEqual([
+    [
+      "Room 卧室, clear size 3350 millimetres by 3500 millimetres",
+      "Room 卧室, clear size 3350 millimetres by 3850 millimetres",
+    ],
+    [
+      "Room 卧室, clear size 3500 millimetres by 3350 millimetres",
+      "Room 卧室, clear size 3850 millimetres by 3350 millimetres",
+    ],
+  ]);
+});
+
 function unavailable(src: string, count: number) {
   const c = draw(src);
   expect(c.diagnostics.map((d) => d.code)).toEqual(["W_DIM_ROOM_CLEAR"]);

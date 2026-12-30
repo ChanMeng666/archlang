@@ -98,6 +98,9 @@ function entranceClause(graph: AccessGraph, inp: SpokenInputs, names: readonly s
   return `entrance${total === 1 ? "" : "s"} via ${said.join(", ")}${rest > 0 ? `, and ${rest} more` : ""}`;
 }
 
+/** A numeric length, whether printed with a decimal comma or taken directly from the room stamp. */
+const spokenLength = (n: string) => `${n.replace(",", ".")} millimetres`;
+
 /**
  * What a `dims auto` figure says aloud (backlog A.1): `Dimension 3400 millimetres`, a curved wall's
  * `R6000` as `Radius 6000 millimetres`, a round room's `φ12000` as `Diameter 12000 millimetres`.
@@ -116,7 +119,7 @@ export function dimSpoken(figure: string): string {
       : ["Dimension", figure];
   // A plain decimal number as a sheet prints one: digits, with at most one decimal mark between
   // them, a point or the comma a sheet's `decimal` setting writes.
-  return /^\d+(?:[.,]\d+)?$/.test(n) ? `${word} ${n.replace(",", ".")} millimetres` : `Dimension ${figure}`;
+  return /^\d+(?:[.,]\d+)?$/.test(n) ? `${word} ${spokenLength(n)}` : `Dimension ${figure}`;
 }
 
 /** The words `compile()` and the public `toScene` hand the drawing. */
@@ -124,6 +127,11 @@ export const SPOKEN: Spoken = {
   caption(graph, inp) {
     const names = roomNames(inp.rooms);
     return { names, entrances: entranceClause(graph, inp, names) };
+  },
+  clear(el) {
+    if (el.kind !== "room" || !el._clearSize) return;
+    const [x, y] = el._clearSize;
+    return { clearSizeSpoken: `clear size ${spokenLength(x)} by ${spokenLength(y)}` };
   },
   // One pass over the nodes `dims auto` drew: each is visited once, and the drawing budget
   // (`MAX_DRAW_UNITS`) already bounds how many there are.
