@@ -8,6 +8,7 @@ import type { ComponentDef, PlanNode, Statement } from "./ast.js";
 import type { StatementIndex } from "./analyze/depends.js";
 import { statementBodies } from "./cursor-walk.js";
 import type { RoofDiff } from "./diff-roofs.js";
+import { matchingVertex, sameCoordinate } from "./diff-shape.js";
 import { BUILTIN_NAMES } from "./builtins.js";
 import { moduleBindings } from "./import.js";
 import { chargeSteps, type Expr, MAX_NEST_DEPTH, StepLimitSignal, withStepMeter } from "./expr.js";
@@ -67,7 +68,7 @@ function stripped(v: unknown, plugin = false, other?: unknown): unknown {
 }
 export const keyOf = (v: unknown, plugin = false): string => JSON.stringify(stripped(v, plugin)) ?? "";
 
-export const sameCoordinate = (a: number, b: number): boolean => Math.abs(b - a) < 1e-6;
+export { sameCoordinate };
 
 /** A tolerance is not transitive. Keep exact keys for indexing candidates and for plugins.
  *  Compare paired core fingerprints against each other, never against a rounding grid:
@@ -76,7 +77,22 @@ export function sameFingerprint(a: string, b: string, plugin = false): boolean {
   if (a === b) return true;
   if (plugin || !a.includes('"x":') || !b.includes('"x":')) return false;
   chargeSteps(a.length + b.length);
-  return JSON.stringify(stripped(JSON.parse(a), false, JSON.parse(b))) === b;
+  const left = JSON.parse(a);
+  const right = JSON.parse(b);
+  if (
+    left.kind === "room" &&
+    right.kind === "room" &&
+    !left.circle &&
+    !right.circle &&
+    left.poly?.length &&
+    right.poly?.length
+  ) {
+    if (left.poly.length !== right.poly.length) return false;
+    const start = matchingVertex(left.poly, right.poly[0]);
+    if (start < 0) return false;
+    if (start > 0) left.poly = left.poly.slice(start).concat(left.poly.slice(0, start));
+  }
+  return JSON.stringify(stripped(left, false, right)) === b;
 }
 
 /**

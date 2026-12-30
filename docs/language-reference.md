@@ -6233,8 +6233,10 @@ The returned `PlanDiff` reports:
   [circulation](#circulation) model.
 - **`totals`** — floor area and room count before and after.
 - **`summary`** — human-readable one-line sentences describing each change above: rooms,
-  then openings (a re-hosted opening's `… re-hosted: …` and `… joins … → …` lines follow its
-  own entry), then furniture, then walls (`Moved the partition between "a" and "b" 500 mm
+  then openings. A new placement rule on the same wall between the same spaces gives
+  `… placement rule changed: …`. A change of wall or joined spaces gives
+  `… re-hosted: …` or `… joins … → …`. These lines follow any width change.
+  Next come furniture, then walls (`Moved the partition between "a" and "b" 500 mm
   right, following Bed`), then roofs and roof windows (`Roof roof_1 on level 2: resized (98.4 m² →
   85.0 m²; top edge +1340 mm)`), then the trailing `Walk to …` block.
 

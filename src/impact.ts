@@ -1896,9 +1896,17 @@ function buildChanges(
       out.push({ via: "param", key: p.key });
     const kind = B.kind.get(key) ?? A.kind.get(key);
     const o = kind ? openingById.get(`${kind}\u0000${key}`) : undefined;
-    if (o?.betweenBefore !== undefined)
-      for (const r of [...new Set([...o.betweenBefore, ...(o.between ?? [])])].sort(cmp))
+    if (o?.betweenBefore !== undefined) {
+      // A lost room can have the survivor's new number. Follow the same private keys
+      // as the rows, leaving the displayed before id in A.name.
+      chargeSteps(o.betweenBefore.length + (o.between?.length ?? 0));
+      const before = o.betweenBefore.map((r) => {
+        const to = areas.renames?.rooms.get(r);
+        return to === null && displayIds.has(removedKey(r)) ? removedKey(r) : (to ?? r);
+      });
+      for (const r of [...new Set([...before, ...(o.between ?? [])])].sort(cmp))
         if (r !== EXTERIOR_NODE) out.push({ via: "joins", key: r });
+    }
     return out;
   };
   const editedMemo = new Map<string, boolean>();

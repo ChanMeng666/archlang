@@ -253,9 +253,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   number. Columns also follow confirmed automatic id matches. Arithmetic noise below 0.000001 mm
   on each axis no longer makes a stationary column fail a lock.
 - A door that slides as its width changes reports both changes in one row, including in
-  `edit` and lock reports. Switching placement rules on the same wall between the same spaces
-  still fails a lock. `diffPlans().openings` now reports `changed` for that case and sets
-  `placementChanged: true` even when a width change makes the row `resized`.
+  `edit` and lock reports. A simultaneous change of placement rule and swing now gives
+  both details in the lock violation.
+
+### Changed
+
+- Switching placement rules on the same wall between the same spaces still fails a lock.
+  With unchanged width, the JSON change value in `impact`, `diff` and lock violations
+  changes from `rehosted` to `changed` for this case. `diffPlans().openings` makes the same
+  change and sets `placementChanged: true` even when a width change makes the row `resized`.
 
 ## [1.83.0] - 2026-12-28
 

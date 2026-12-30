@@ -390,20 +390,30 @@ function centrelineKey(w: DiffWallFact): string {
  * added. An authored wall with no `id=` is only numbered: {@link renumberedWalls}. A wall whose id
  * is written pairs by it alone. Linear in the walls' points.
  */
-function renamedWalls(before: readonly DiffWallFact[], after: readonly DiffWallFact[]): Map<string, string> {
-  const alone = (ws: readonly DiffWallFact[], others: readonly DiffWallFact[]): Map<string, string | null> => {
+function renamedWalls(
+  before: readonly DiffWallFact[],
+  after: readonly DiffWallFact[],
+  numbered: ReadonlyMap<string, string | null>,
+): Map<string, string> {
+  // Reserve both ends of a confirmed pairing before considering centreline matches.
+  const alone = (
+    ws: readonly DiffWallFact[],
+    others: readonly DiffWallFact[],
+    paired: ReadonlySet<string | null> | ReadonlyMap<string, string | null>,
+  ): Map<string, string | null> => {
     const named = new Set(others.map((w) => w.key));
     const out = new Map<string, string | null>();
     for (const w of ws) {
-      if (w.id !== undefined || named.has(w.key)) continue;
+      if (w.id !== undefined || named.has(w.key) || paired.has(w.key)) continue;
       const k = centrelineKey(w);
       out.set(k, out.has(k) ? null : w.key);
     }
     return out;
   };
-  const b = alone(after, before);
+  chargeSteps(numbered.size);
+  const b = alone(after, before, new Set(numbered.values()));
   const out = new Map<string, string>();
-  for (const [k, from] of alone(before, after)) {
+  for (const [k, from] of alone(before, after, numbered)) {
     const to = b.get(k);
     if (from !== null && to) out.set(from, to);
   }
@@ -418,7 +428,11 @@ function renamedWalls(before: readonly DiffWallFact[], after: readonly DiffWallF
  * by its own pitch while it grew overlaps in part, and keeps pairing by number. A wall whose written
  * id one of them took (`id=partition_1` deleted) is gone too. Linear in the points.
  */
-function renumberedWalls(before: readonly DiffWallFact[], after: readonly DiffWallFact[]): Map<string, string | null> {
+function renumberedWalls(
+  before: readonly DiffWallFact[],
+  after: readonly DiffWallFact[],
+  shiftedRooms?: ReadonlyMap<string, string | null>,
+): Map<string, string | null> {
   const groups = new Map<string, [DiffWallFact[], DiffWallFact[]]>();
   for (const [k, ws] of [before, after].entries())
     for (const w of ws) {
@@ -452,9 +466,46 @@ function renumberedWalls(before: readonly DiffWallFact[], after: readonly DiffWa
     for (const w of a) out.set(w.key, now.get(at(w))?.key ?? null);
   }
   renumberedRings(before, after, out);
+  if (shiftedRooms) renumberedPartitions(before, after, shiftedRooms, out);
   const taken = new Set(out.values());
   for (const w of before) if (!out.has(w.key) && taken.has(w.key)) out.set(w.key, null);
   return out;
+}
+
+/** A partition belongs to the unordered pair of rooms, even if another pair now
+ *  has its old numbers. Keep the suffix distinguishing runs, splits and duplicate ids.
+ *  Read the room ids from follows, since a component qualifies both ids there. */
+function renumberedPartitions(
+  before: readonly DiffWallFact[],
+  after: readonly DiffWallFact[],
+  rooms: ReadonlyMap<string, string | null>,
+  out: Map<string, string | null>,
+): void {
+  const pair = (w: DiffWallFact, translate: boolean): string | undefined => {
+    if (w.id !== undefined || !Array.isArray(w.follows)) return undefined;
+    const [a, b] = w.follows;
+    const x = translate ? rooms.get(a!) : a;
+    const y = translate ? rooms.get(b!) : b;
+    if (x == null || y == null) return undefined;
+    return JSON.stringify([w.instance, x < y ? x : y, x < y ? y : x, w.key.match(/[#~@].*$/)?.[0]]);
+  };
+  chargeSteps(before.length + 2 * after.length);
+  const byPair = new Map<string, string>();
+  const keys = new Set<string>();
+  for (const w of after) {
+    const k = pair(w, false);
+    if (k !== undefined) {
+      byPair.set(k, w.key);
+      keys.add(w.key);
+    }
+  }
+  for (const w of before) {
+    if (w.id !== undefined || !Array.isArray(w.follows)) continue;
+    const k = pair(w, true);
+    const to = k === undefined ? undefined : byPair.get(k);
+    if (to !== undefined && to !== w.key) out.set(w.key, to);
+    else if (to === undefined && keys.has(w.key)) out.set(w.key, null);
+  }
 }
 
 /**
@@ -600,7 +651,8 @@ function diffWalls(
   after: readonly DiffWallFact[],
   changedRooms: ReadonlyMap<string, string>,
   geometricRooms: ReadonlySet<string>,
-  renames: ReadonlyMap<string, string>,
+  wallAfter: HostSides["wallAfter"],
+  byLine: ReadonlyMap<string, string>,
   rowOf?: Map<string, WallChange>,
 ): WallChange[] {
   const out: WallChange[] = [];
@@ -623,7 +675,7 @@ function diffWalls(
     return ids.length > 0 ? ids : undefined;
   };
   for (const a of before) {
-    const key = renames.get(a.key) ?? a.key;
+    const key = wallAfter(a.key);
     const b = afterByKey.get(key);
     if (!b) {
       push(a, { ...head(a), change: "removed", lengthBeforeMm: wallLength(a), thicknessBeforeMm: a.thickness });
@@ -632,8 +684,9 @@ function diffWalls(
     afterByKey.delete(key);
     const thick =
       a.thickness !== b.thickness ? { thicknessBeforeMm: a.thickness, thicknessAfterMm: b.thickness } : undefined;
-    // A renamed wall pairs by its centreline alone, which either end may start.
-    const off = key === a.key ? wallOffset(a, b) : { dx: 0, dy: 0 };
+    // A centreline match may start at either end. A room-paired partition can actually move.
+    const pairedPartition = Array.isArray(a.follows) && !byLine.has(a.key);
+    const off = key === a.key || pairedPartition ? wallOffset(a, b) : { dx: 0, dy: 0 };
     const follows = followsOf(b);
     const tail = { ...(thick ?? {}), ...(follows ? { follows } : {}) };
     if (off && !isMove(off)) {
@@ -928,13 +981,17 @@ function diffStorey(
   const pairedAfter = new Map<string, string | null>();
   // A before room with no partner maps to a name no after-side room can carry, so a door
   // into a removed room never reads as joining an added one that reused its id.
-  for (const [a, b] of pairs) if (a) pairedAfter.set(a.id, b?.id ?? null);
-  const renumbered = renumberedWalls(fabricBefore.walls, fabricAfter.walls);
-  const renames = renamedWalls(fabricBefore.walls, fabricAfter.walls);
-  for (const [from, to] of renumbered) renames.set(from, to ?? goneWall(from));
+  let shifted = false;
+  for (const [a, b] of pairs) {
+    if (!a) continue;
+    pairedAfter.set(a.id, b?.id ?? null);
+    if (b && a.id !== b.id) shifted = true;
+  }
+  const renumbered = renumberedWalls(fabricBefore.walls, fabricAfter.walls, shifted ? pairedAfter : undefined);
+  const byLine = renamedWalls(fabricBefore.walls, fabricAfter.walls, renumbered);
   const hosts: HostSides = {
     spaces: { before: spacesOf(before), after: spacesOf(after) },
-    wallAfter: (key) => renames.get(key) ?? key,
+    wallAfter: (key) => renumbered.get(key) ?? (renumbered.has(key) ? goneWall(key) : (byLine.get(key) ?? key)),
     roomAfter: (id) => pairedAfter.get(id) ?? (pairedAfter.has(id) ? `${id} (removed)` : id),
     before: fabricBefore.hosts,
     after: fabricAfter.hosts,
@@ -964,7 +1021,15 @@ function diffStorey(
     changedRooms.set(r.id, nameOrId(r));
     if (r.change === "moved" || r.change === "resized" || r.change === "reshaped") geometricRooms.add(r.id);
   }
-  base.walls = diffWalls(fabricBefore.walls, fabricAfter.walls, changedRooms, geometricRooms, renames, areas?.wallRows);
+  base.walls = diffWalls(
+    fabricBefore.walls,
+    fabricAfter.walls,
+    changedRooms,
+    geometricRooms,
+    hosts.wallAfter,
+    byLine,
+    areas?.wallRows,
+  );
   return { pairs, changedRooms };
 }
 

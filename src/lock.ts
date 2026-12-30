@@ -254,7 +254,7 @@ function compareLocks(
         ? "appeared"
         : c.change === "removed"
           ? "vanished"
-          : c.change === "changed" && swung
+          : c.change === "changed" && c.detail === "changed" && swung
             ? "swing"
             : (c.change as LockViolation["change"]);
     const detail =
