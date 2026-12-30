@@ -321,7 +321,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   under the slab above. Paired corner windows share the wall below and above them.
   Their linings and sills meet on the diagonal. Curved window frames fit thin walls.
   Furniture follows a raised floor, including when placed by coordinates. Outdoor
-  mounting heights use the ground at each piece. In the repository only: bounded work.
+  mounting heights use the ground at each piece.
 
 ## [1.83.0] - 2026-12-28
 
