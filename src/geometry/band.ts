@@ -63,6 +63,7 @@
  * cycle; see the orientation law on {@link wallBand} for why the direction is normalised.
  */
 
+import { distanceBetween, midpointOf, pointAt, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import type { Arc, ArcOpeningSpan } from "./arc.js";
 import { wallEndsOf } from "../ir/side-tables.js";
@@ -126,12 +127,12 @@ export const edgeEnd = (e: Edge): Point => (e.t === "line" ? e.b : e.arc.b);
 
 /** Run length of an edge: arc length for a curve, never its chord. */
 export const edgeLength = (e: Edge): number =>
-  e.t === "arc" ? Math.abs(e.arc.r * e.arc.sweep) : Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y);
+  e.t === "arc" ? Math.abs(e.arc.r * e.arc.sweep) : distanceBetween(e.b, e.a);
 
 /** The point halfway ALONG an edge (by arc length for a curve, not by chord). */
 export function edgeMid(e: Edge): Point {
   if (e.t === "arc") return arcPointAt(e.arc, 0.5);
-  return { x: (e.a.x + e.b.x) / 2, y: (e.a.y + e.b.y) / 2 };
+  return midpointOf(e.a, e.b);
 }
 
 /** Unit direction of travel at `p` along an edge — the chord for a line, the tangent for an arc. */
@@ -237,7 +238,7 @@ export class PointInterner {
   }
 
   key(p: Point): string {
-    return this.precision === 1 ? pointKey(p) : pointKey({ x: p.x * this.precision, y: p.y * this.precision });
+    return this.precision === 1 ? pointKey(p) : pointKey(pointAt(p.x * this.precision, p.y * this.precision));
   }
 
   /**
@@ -277,14 +278,14 @@ export class PointInterner {
         const list = col.get(cy + dy);
         if (!list) continue;
         for (const c of list) {
-          if (Math.hypot(c.p.x - p.x, c.p.y - p.y) > this.fuse) continue;
+          if (distanceBetween(c.p, p) > this.fuse) continue;
           if (!best || c.ord < best.ord) best = c;
         }
       }
     }
     if (best) return best.p;
     // Normalise -0 on the way in so a stored point never carries one.
-    const canon: Point = { x: p.x === 0 ? 0 : p.x, y: p.y === 0 ? 0 : p.y };
+    const canon: Point = pointAt(p.x === 0 ? 0 : p.x, p.y === 0 ? 0 : p.y);
     let col = this.cells.get(cx);
     if (!col) {
       col = new Map();
@@ -494,8 +495,8 @@ export function offsetFace(seg: { a: Point; b: Point; arc?: Arc }, sigma: 1 | -1
   const n = perp(d);
   return {
     t: "line",
-    a: { x: seg.a.x + sigma * h * n.x, y: seg.a.y + sigma * h * n.y },
-    b: { x: seg.b.x + sigma * h * n.x, y: seg.b.y + sigma * h * n.y },
+    a: pointAt(seg.a.x + sigma * h * n.x, seg.a.y + sigma * h * n.y),
+    b: pointAt(seg.b.x + sigma * h * n.x, seg.b.y + sigma * h * n.y),
     d,
   };
 }
@@ -507,16 +508,14 @@ function faceMeetCandidates(prev: Face, next: Face): Point[] {
     return m ? [m] : [];
   }
   if (prev.t === "line" && next.t === "arc") {
-    return lineCircleParams(prev.a, prev.d, next.arc.center, next.arc.r).map((s) => ({
-      x: prev.a.x + s * prev.d.x,
-      y: prev.a.y + s * prev.d.y,
-    }));
+    return lineCircleParams(prev.a, prev.d, next.arc.center, next.arc.r).map((s) =>
+      pointAt(prev.a.x + s * prev.d.x, prev.a.y + s * prev.d.y),
+    );
   }
   if (prev.t === "arc" && next.t === "line") {
-    return lineCircleParams(next.a, next.d, prev.arc.center, prev.arc.r).map((s) => ({
-      x: next.a.x + s * next.d.x,
-      y: next.a.y + s * next.d.y,
-    }));
+    return lineCircleParams(next.a, next.d, prev.arc.center, prev.arc.r).map((s) =>
+      pointAt(next.a.x + s * next.d.x, next.a.y + s * next.d.y),
+    );
   }
   if (prev.t === "arc" && next.t === "arc") {
     return circleCircle(prev.arc.center, prev.arc.r, next.arc.center, next.arc.r);
@@ -555,9 +554,9 @@ function joinAt(faces: Face[], i: number, j: number, V: Point, h: number, any = 
   const candidates = faceMeetCandidates(prev, next);
   if (candidates.length === 0) return false;
   let M = candidates[0]!;
-  let best = Math.hypot(M.x - V.x, M.y - V.y);
+  let best = distanceBetween(M, V);
   for (const c of candidates.slice(1)) {
-    const d = Math.hypot(c.x - V.x, c.y - V.y);
+    const d = distanceBetween(c, V);
     if (d < best) {
       best = d;
       M = c;
@@ -756,7 +755,7 @@ function through(a: Point, via: readonly Point[] | undefined, b: Point): Edge[] 
 }
 
 /** Push a point `d` mm along `t` (the square cap at an open end). */
-const along = (p: Point, t: Vec2, d: number): Point => ({ x: p.x + t.x * d, y: p.y + t.y * d });
+const along = (p: Point, t: Vec2, d: number): Point => translated(p, t, d);
 
 /** If both spans of the centreline are smaller than the thickness, even a disc of
  *  half the thickness cannot fit inside the ring. Include the bulge of every arc. */
@@ -1007,13 +1006,13 @@ export function openingOnLine(at: Point, host: { a: Point; b: Point; arc?: Arc }
     const dy = at.y - arc.center.y;
     const d = Math.hypot(dx, dy);
     if (!(d > 0) || Math.abs(d - arc.r) <= ON_LINE_MM) return null;
-    return { x: arc.center.x + (dx * arc.r) / d, y: arc.center.y + (dy * arc.r) / d };
+    return pointAt(arc.center.x + (dx * arc.r) / d, arc.center.y + (dy * arc.r) / d);
   }
   const dir = unit2(sub2(host.b, host.a));
   if (dir.x === 0 && dir.y === 0) return null;
   const n = perp(dir);
   const off = (at.x - host.a.x) * n.x + (at.y - host.a.y) * n.y;
-  return Math.abs(off) > ON_LINE_MM ? { x: at.x - n.x * off, y: at.y - n.y * off } : null;
+  return Math.abs(off) > ON_LINE_MM ? pointAt(at.x - n.x * off, at.y - n.y * off) : null;
 }
 
 /**
@@ -1148,7 +1147,7 @@ type CutHost = Pick<ArcOpeningSpan, "center" | "r" | "dir" | "thc" | "half"> & {
 
 /** The point `turn` ahead of the opening's centre on the host's face at `r`. */
 const onFace = ({ center, thc, d }: CutHost, turn: number, r: number): Point =>
-  d ? { x: center.x + d.x * turn + d.y * r, y: center.y + d.y * turn - d.x * r } : polarPoint(center, thc + turn, r);
+  d ? pointAt(center.x + d.x * turn + d.y * r, center.y + d.y * turn - d.x * r) : polarPoint(center, thc + turn, r);
 
 // Do not index the walls, flatten the run or spend steps on doors which
 // stop short of a joint. Trials at a different width can still get there.
@@ -1362,9 +1361,9 @@ function pastEnd(
   if (!band.plus?.length || !band.minus?.length) return fallback;
   // Parallel jambs translate the centre normal along the tangent. Radial ones rotate it.
   const line = straight
-    ? { x: straight.y, y: -straight.x }
-    : polarPoint({ x: 0, y: 0 }, offset ? thc : thc + dir * half, 1);
-  const origin = { x: center.x - dir * offset * line.y, y: center.y + dir * offset * line.x };
+    ? pointAt(straight.y, -straight.x)
+    : polarPoint(pointAt(0, 0), offset ? thc : thc + dir * half, 1);
+  const origin = pointAt(center.x - dir * offset * line.y, center.y + dir * offset * line.x);
   let other = false; // does a jamb stand past a joint with a straight run, or an arc of another circle?
   const follow = (faces: readonly Face[]): CutFace | null => {
     let last = faceEnd(faces[0]!);
@@ -1383,7 +1382,7 @@ function pastEnd(
       /** How squarely the wall runs through the jamb at `p`, 1 being straight through it. */
       const ahead = (p: Point): number => dir * cross2(line, arc ? arcTangentAt(arc, p) : way);
       bent ||= !arc;
-      other ||= straight ? !!arc : !arc || Math.hypot(arc.center.x - center.x, arc.center.y - center.y) > ON_LINE_MM;
+      other ||= straight ? !!arc : !arc || distanceBetween(arc.center, center) > ON_LINE_MM;
       joined &&= pointKey(last) === pointKey(a);
       // Turned back, or a corner the band keeps both faces whole at: they cross there, and so would the cut.
       if (bent && (ahead(a) <= 0 || !joined)) return null;

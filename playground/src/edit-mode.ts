@@ -329,9 +329,15 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   // ---- Suggest (advisory topology) ----
   // Never edits the plan: it lists candidate `door`/`window` statements and lets you
   // insert one (ADR 0005 — facts and options, not an invisible architect).
+  function suggestionsFor(src: string) {
+    let incomplete = false;
+    const suggestions = suggestTopology(src, worldFor(src), () => {
+      incomplete = true;
+    });
+    return { suggestions, incomplete };
+  }
   suggestBtn?.addEventListener("click", () => {
-    if (!suggestPanel) return;
-    renderSuggest(suggestPanel, suggestTopology(currentSource(), worldFor(currentSource())));
+    if (suggestPanel) renderSuggest(suggestPanel, suggestionsFor(currentSource()));
   });
   suggestPanel?.addEventListener("click", (e) => {
     const btn = (e.target as Element | null)?.closest<HTMLElement>(".sug-insert");
@@ -344,20 +350,19 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     // the insert is refused.
     const src = currentSource();
     const level = btn?.dataset.level === undefined ? undefined : Number(btn.dataset.level);
-    const now = suggestTopology(src, worldFor(src)).find(
-      (s) => s.level === level && s.candidates.some((c) => c.insertText === stmt),
-    );
+    const result = suggestionsFor(src);
+    const now = result.suggestions.find((s) => s.level === level && s.candidates.some((c) => c.insertText === stmt));
     const close = now?.insertAt ?? (level === undefined && now ? src.lastIndexOf("}") : -1);
     if (!now || close < 0 || src[close] !== "}") {
       // The suggestions on screen are of an older plan: draw this plan's, then say so.
-      if (suggestPanel) renderSuggest(suggestPanel, suggestTopology(src, worldFor(src)));
+      if (suggestPanel) renderSuggest(suggestPanel, result);
       flash("The plan changed — suggestions updated");
       return;
     }
     const next = `${src.slice(0, close)}  ${stmt}\n${src.slice(close)}`;
     loadSource(next, false);
     // The suggestions are the plan's, so they are drawn again for the plan the insert made.
-    if (suggestPanel) renderSuggest(suggestPanel, suggestTopology(next, worldFor(next)));
+    if (suggestPanel) renderSuggest(suggestPanel, suggestionsFor(next));
     flash(undoable("Statement inserted"));
   });
 

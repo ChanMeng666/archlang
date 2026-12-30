@@ -5,6 +5,7 @@
  * Moved here verbatim from the lint rule; pure, no lint context.
  */
 
+import { determinant, difference, distanceBetween, innerProduct, pointAt, translated } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import { segmentLength, type WallSegment } from "./geometry.js";
 import { type Arc, arcTangentAt } from "./geometry/arc.js";
@@ -67,12 +68,9 @@ export interface JunctionSpan {
   meets?: Point;
 }
 
-const dot = (a: Point, b: Point): number => a.x * b.x + a.y * b.y;
-const cross = (a: Point, b: Point): number => a.x * b.y - a.y * b.x;
-const sub = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
 const unitOf = (v: Point): Point | null => {
   const l = Math.hypot(v.x, v.y);
-  return l > 0 ? { x: v.x / l, y: v.y / l } : null;
+  return l > 0 ? pointAt(v.x / l, v.y / l) : null;
 };
 
 /** One segment of one wall: the same wall id and segment index. */
@@ -82,16 +80,16 @@ export const sameSeg = (p: WallSegment, q: WallSegment): boolean => p.wallId ===
  *  the tangent ray from whichever end lies within the host's body. */
 function straightOf(s: WallSegment, host: WallSegment, n: Point): Array<{ a: Point; d: Point; len: number }> {
   if (!s.arc) {
-    const d = unitOf(sub(s.b, s.a));
-    return d ? [{ a: s.a, d, len: Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y) }] : [];
+    const d = unitOf(difference(s.b, s.a));
+    return d ? [{ a: s.a, d, len: distanceBetween(s.b, s.a) }] : [];
   }
   const out: Array<{ a: Point; d: Point; len: number }> = [];
   for (const end of ["a", "b"] as const) {
     const e = s[end];
-    const f = dot(sub(e, host.a), n);
+    const f = innerProduct(difference(e, host.a), n);
     if (Math.abs(f) > host.thickness / 2 + MEET_TOL_MM) continue;
     const t = arcTangentAt(s.arc, e);
-    const d = end === "a" ? t : { x: -t.x, y: -t.y };
+    const d = end === "a" ? t : pointAt(-t.x, -t.y);
     out.push({ a: e, d, len: 2 * Math.max(host.thickness, s.thickness) });
   }
   return out;
@@ -116,7 +114,7 @@ function clearBetween(
   const t = arcTangentAt(s.arc, a);
   const off = (f(a) + f(b)) / 2 - fc;
   const bow =
-    Math.abs(off) > MEET_TOL_MM ? (Math.abs(sweep) > Math.PI ? -off : off) : f({ x: a.x + t.x, y: a.y + t.y }) - f(a);
+    Math.abs(off) > MEET_TOL_MM ? (Math.abs(sweep) > Math.PI ? -off : off) : f(pointAt(a.x + t.x, a.y + t.y)) - f(a);
   const d = (bow > 0 ? halfHost : -halfHost) - fc;
   const inner = r - s.thickness / 2;
   // The curve's inner side must pass the face, not only its line reach it.
@@ -154,9 +152,11 @@ export function junctionSpans(host: WallSegment, all: readonly WallSegment[]): J
         if (sameSeg(s, host)) continue;
         for (const oe of ["a", "b"] as const) {
           if (Math.hypot(s[oe].x - p.x, s[oe].y - p.y) > tol) continue;
-          const dir = s.arc ? arcTangentAt(s.arc, s[oe]) : unitOf(oe === "a" ? sub(s.b, s.a) : sub(s.a, s.b));
+          const dir = s.arc
+            ? arcTangentAt(s.arc, s[oe])
+            : unitOf(oe === "a" ? difference(s.b, s.a) : difference(s.a, s.b));
           if (!dir) continue;
-          const sin = Math.abs(cross(t, dir));
+          const sin = Math.abs(determinant(t, dir));
           if (sin < PARALLEL_SIN) continue; // the wall carries on along the curve
           const half = s.thickness / (2 * sin);
           const at = end === "a" ? 0 : len;
@@ -166,28 +166,28 @@ export function junctionSpans(host: WallSegment, all: readonly WallSegment[]): J
     }
     return out;
   }
-  const u = unitOf(sub(host.b, host.a));
+  const u = unitOf(difference(host.b, host.a));
   if (!u) return out;
-  const n = { x: -u.y, y: u.x };
+  const n = pointAt(-u.y, u.x);
   const th = host.thickness;
-  const f = (p: Point): number => dot(sub(p, host.a), n);
-  const along = (p: Point): number => dot(sub(p, host.a), u);
+  const f = (p: Point): number => innerProduct(difference(p, host.a), n);
+  const along = (p: Point): number => innerProduct(difference(p, host.a), u);
   for (const s of all) {
     if (sameSeg(s, host)) continue;
     const feet: Array<{ lo: number; hi: number; meets: Point }> = [];
     for (const line of straightOf(s, host, n)) {
-      const sin = cross(u, line.d); // = n · d
+      const sin = determinant(u, line.d); // = n · d
       if (Math.abs(sin) < PARALLEL_SIN) continue;
-      const m = { x: -line.d.y, y: line.d.x };
+      const m = pointAt(-line.d.y, line.d.x);
       let lo = Infinity;
       let hi = -Infinity;
       for (const c of [-th / 2, th / 2]) {
         const t = (c - f(line.a)) / sin;
         if (t < -MEET_TOL_MM || t > line.len + MEET_TOL_MM) continue; // does not reach this face
         for (const side of [-1, 1]) {
-          const q = { x: line.a.x + (m.x * side * s.thickness) / 2, y: line.a.y + (m.y * side * s.thickness) / 2 };
+          const q = pointAt(line.a.x + (m.x * side * s.thickness) / 2, line.a.y + (m.y * side * s.thickness) / 2);
           const tq = (c - f(q)) / sin;
-          const x = along({ x: q.x + line.d.x * tq, y: q.y + line.d.y * tq });
+          const x = along(translated(q, line.d, tq));
           lo = Math.min(lo, x);
           hi = Math.max(hi, x);
         }
@@ -229,12 +229,16 @@ export function openBoundaryIds(
 function carriedOn(host: WallSegment, end: "a" | "b", all: readonly WallSegment[], open: ReadonlySet<string>): boolean {
   if (host.arc) return false;
   const p = host[end];
-  const u = unitOf(end === "a" ? sub(host.a, host.b) : sub(host.b, host.a));
+  const u = unitOf(end === "a" ? difference(host.a, host.b) : difference(host.b, host.a));
   if (!u) return false;
   return all.some((s) => {
     if (s.arc || sameSeg(s, host) || open.has(s.wallId)) return false;
-    if (Math.abs(cross(u, sub(s.a, p))) > MEET_TOL_MM || Math.abs(cross(u, sub(s.b, p))) > MEET_TOL_MM) return false;
-    const [q, r] = [dot(sub(s.a, p), u), dot(sub(s.b, p), u)];
+    if (
+      Math.abs(determinant(u, difference(s.a, p))) > MEET_TOL_MM ||
+      Math.abs(determinant(u, difference(s.b, p))) > MEET_TOL_MM
+    )
+      return false;
+    const [q, r] = [innerProduct(difference(s.a, p), u), innerProduct(difference(s.b, p), u)];
     return Math.min(q, r) <= MEET_TOL_MM && Math.max(q, r) > MEET_TOL_MM;
   });
 }

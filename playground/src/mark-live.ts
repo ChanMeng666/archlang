@@ -8,7 +8,7 @@ import type { PlanHit } from "./interact.js";
 import { libFilesNow } from "./libs.js";
 import { sameSource } from "./mark-span.js";
 import { wallAt, wallOverlay } from "./wall-overlay.js";
-import type { WallPath, WallRequest } from "./wall-paths.js";
+import type { WallPath, WallReply, WallRequest } from "./wall-paths.js";
 
 /** A drawing with imports needs the compiler's per-shape check as well as the usual text match. */
 export const marksIndex = (
@@ -76,32 +76,31 @@ export function createMarks(
   // across edits, but never draw an old centreline on changed text or a
   // different storey: even an identical source range can now be elsewhere.
   type Page = {
-    source: string;
-    level: number | null;
+    job: WallRequest;
     paths?: WallPath[];
-    failure?: "timeout" | "retry-on-click";
+    retryOnClick?: boolean;
     spans?: Set<string>;
     refresh?: () => void;
-    pick?: () => void;
+    joining?: boolean;
+    pick?: (preview: boolean) => void;
   };
   let page: Page | undefined;
-  // Undo can return to a timed-out request after a newer page has replaced it.
-  // Remember just the latest job, without callbacks, paths or DOM nodes.
-  let lastTimeout: WallRequest | undefined;
-  const current = () =>
-    page && page.source === drawnSrc() && (page.failure || page.level === wallPage().level) ? page : undefined;
+  // Undo and storey changes can revisit several stalled requests. Keep only
+  // their inputs and any lines received, never joined fills or UI callbacks.
+  const timeoutLimit = 4;
+  const timeouts: { job: WallRequest; lines: WallPath[] }[] = [];
+  const current = () => {
+    const job = page?.job;
+    return job && job.source === drawnSrc() && job.level === wallPage().level && job.files === libFilesNow(job.source)
+      ? page
+      : undefined;
+  };
   let worker: Worker | undefined;
   let busy = false;
 
   const timedOut = Symbol("wall deadline");
-  const readPaths = async (next: Page): Promise<WallPath[] | Page["failure"]> => {
-    // Knob values are written into source. The library map is immutable.
-    const { source, level } = next;
-    const job: WallRequest = { source, level, files: libFilesNow(source) };
-    if (lastTimeout?.source === source && lastTimeout.level === level && lastTimeout.files === job.files) {
-      return "timeout";
-    }
-
+  const readPaths = async (next: Page): Promise<WallPath[] | undefined> => {
+    const { job } = next;
     // One deadline for loading the module and waiting for the worker. Racing
     // the import itself prevents a late load from ever starting a stale job.
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -109,50 +108,88 @@ export function createMarks(
       timer = setTimeout(() => reject(timedOut), 8_000);
     });
     let onPage: (() => WallPath[]) | undefined;
+    let lines: WallPath[] | undefined;
+    let started = worker !== undefined;
     try {
-      const { WALL_WORKER_URL, resolvePage } = await Promise.race([loadWallPaths(), deadline]);
+      const { WALL_WORKER_URL, resolveLines } = await Promise.race([loadWallPaths(), deadline]);
       if (next !== page) return;
-      onPage = () => resolvePage(job);
-      const reply = new Promise<WallPath[]>((accept, reject) => {
+      onPage = () => resolveLines(job);
+      const reply = new Promise<string[]>((accept, reject) => {
         worker ??= new Worker(WALL_WORKER_URL, { type: "module", name: "archlang-walls" });
-        worker.onmessage = (e: MessageEvent<WallPath[]>) => accept(e.data);
-        worker.onerror = worker.onmessageerror = reject;
-        worker.postMessage(job);
+        const active = worker;
+        active.onmessage = ({ data }: MessageEvent<WallReply>) => {
+          if (worker !== active) return;
+          started = true;
+          if (data === "ready") return;
+          if ("lines" in data) {
+            lines = data.lines;
+            publish(next, lines, true);
+          } else accept(data.bodies);
+        };
+        active.onerror = reject;
+        active.onmessageerror = () => {
+          started = true;
+          reject();
+        };
+        active.postMessage(job);
       });
-      return await Promise.race([reply, deadline]);
+      const bodies = await Promise.race([reply, deadline]);
+      if (next !== page) return;
+      if (!lines || bodies.length !== lines.length) return lines ?? [];
+      // A new path list replaces the preview even for the same sheet and span.
+      return lines.map((line, i) => ({ ...line, body: bodies[i] }));
     } catch (error) {
       worker?.terminate();
       worker = undefined;
       if (error === timedOut) {
-        lastTimeout = job;
-        return "timeout";
+        if (timeouts.length === timeoutLimit) timeouts.shift();
+        const saved = lines ?? [];
+        timeouts.push({ job, lines: saved });
+        return saved;
       }
       // A failed import leaves no resolver. Only an explicit pick retries it.
-      if (!onPage) return "retry-on-click";
-      // A worker that cannot start or reply still has a usable page module.
-      if (next === page) return onPage();
+      if (!onPage) {
+        next.retryOnClick = true;
+        return [];
+      }
+      // A running worker never hands work back to the UI. A worker that
+      // could not load at all permits only the centreline pass on the page.
+      if (next === page) return started ? (lines ?? []) : onPage();
     } finally {
       clearTimeout(timer);
     }
   };
 
+  const publish = (next: Page, paths: WallPath[], joining = false) => {
+    if (next !== page) return;
+    const wasJoining = next.joining;
+    next.joining = joining;
+    next.paths = paths;
+    next.spans ??= new Set(paths.map((w) => w.span));
+    const { refresh, pick } = next;
+    next.refresh = undefined;
+    if (!joining) next.pick = undefined;
+    refresh?.();
+    pick?.(joining);
+    if (wasJoining) paint();
+  };
   const resolve = async (next: Page) => {
+    const { source, level, files } = next.job;
+    const cached = timeouts.find(({ job }) => job.source === source && job.level === level && job.files === files);
+    if (cached) {
+      // Let the caller attach its refresh or pick. A cached page need not
+      // wait for another storey's worker to finish.
+      await Promise.resolve();
+      publish(next, cached.lines);
+      return;
+    }
+    if (busy) return;
     busy = true;
     try {
-      const result = await readPaths(next);
-      const target = page;
-      if (!target || result === undefined || target.source !== next.source) return;
-      if (Array.isArray(result)) {
-        if (target !== next) return;
-        target.paths = result;
-      } else target.failure = result;
-      target.spans = new Set(target.paths?.map((w) => w.span));
-      const { refresh, pick } = target;
-      target.pick = target.refresh = undefined;
-      refresh?.();
-      pick?.();
+      const paths = await readPaths(next);
+      if (paths) publish(next, paths);
     } catch {
-      if (next === page && !page.failure) page = undefined;
+      if (next === page) page = undefined;
     } finally {
       busy = false;
       if (page && page !== next && !page.spans) void resolve(page);
@@ -160,9 +197,9 @@ export function createMarks(
   };
   const request = (source: string, click = false): Page => {
     const existing = current();
-    if (existing && !(click && existing.failure === "retry-on-click")) return existing;
-    page = { source, level: wallPage().level };
-    if (!busy) void resolve(page);
+    if (existing && !(click && existing.retryOnClick)) return existing;
+    page = { job: { source, level: wallPage().level, files: libFilesNow(source) } };
+    void resolve(page);
     return page;
   };
   let selection = 0;
@@ -171,7 +208,7 @@ export function createMarks(
   let reveal: ((span: string) => void) | undefined;
   /** The outline's widths in screen px (`--pg-k`): the drawing's user units per screen px. */
   const scale = () => {
-    const a = span && stage.querySelector("svg")?.getScreenCTM()?.a;
+    const a = (span || page?.joining) && stage.querySelector("svg")?.getScreenCTM()?.a;
     if (a) viewport.style.setProperty("--pg-k", `${1 / a}`);
   };
   // After each pan or zoom (the stage's `style`); at the end of a glide, a CSS transition whose
@@ -225,7 +262,7 @@ export function createMarks(
     if (source === undefined || !sameSource(source, currentSource())) return;
     const level = wallPage().level;
     const target = request(source, true);
-    const apply = () => {
+    const apply = (preview: boolean) => {
       if (ticket !== selection || level !== wallPage().level) return;
       const drawn = drawnSrc();
       if (drawn === undefined || !sameSource(source, currentSource())) return;
@@ -235,16 +272,29 @@ export function createMarks(
         return;
       }
       const wall = target.paths && wallAt(target.paths, shape);
+      // A mitre or cutout can change the owner. Preview the written run
+      // now, but move the editor only once, after the join or fallback.
+      if (preview) {
+        paintWalls(target.paths, wall ?? null);
+        scale();
+        return;
+      }
       choose(wall ?? (shape.room && spanOf(shape.room)) ?? null);
     };
-    if (target.spans) apply();
-    else target.pick = apply;
+    if (!target.spans || target.joining) target.pick = apply;
+    if (target.spans) apply(!!target.joining);
   };
   return {
     set,
     spanOf,
     pick,
-    cancelPick: () => selection++,
+    cancelPick() {
+      selection++;
+      if (page?.joining && page.pick) {
+        page.pick = undefined;
+        paint();
+      }
+    },
     wallSpans: () => current()?.spans,
     loadWalls(pos, refresh) {
       const { wallRanges } = wallPage();
