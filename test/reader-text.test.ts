@@ -23,7 +23,7 @@ const accessible = { accessible: true, annotate: true };
 const words = playgroundCaptions();
 const preview = (source: string) => compileDrawing(source, accessible, undefined, words, KEEP_MEASURES);
 const overlap = "W_ANNOTATION_OVERLAP";
-const blocked = ["W_SWING_OBSTRUCTED", "W_DOORWAY_BLOCKED"];
+const blocked = ["W_SWING_OBSTRUCTED", "W_DOORWAY_BLOCKED", "W_PATH_TOO_NARROW"];
 const collisions = [overlap, overlap, overlap, overlap];
 // Room and overall spans on two sides, plus three spans along the wall with the door.
 const lengths = ["4000", "4200", "3000", "3200", "650", "900", "2650", "4000", "4200"];
@@ -35,7 +35,7 @@ suite("a section mark across two dimensions and a desk in a doorway", () => {
     const ds = lint(dense);
     expect(ds.map((d) => d.code)).toEqual([...blocked, ...collisions]);
     expect(ds.map((d) => d.message).join("\n")).not.toMatch(/_key|dims auto/);
-    const marks = ds.slice(2);
+    const marks = ds.slice(blocked.length);
     expect(marks.map((d) => d.message)).toEqual([
       'The figure 3000 mm is printed over the mark of section "CutKey".',
       'The figure 3200 mm is printed over the mark of section "CutKey".',
@@ -114,7 +114,9 @@ suite("a section mark across two dimensions and a desk in a doorway", () => {
       const c = preview(src);
       expect(c.errors).toEqual([]);
       expect(c.diagnostics.map((d) => d.code)).toEqual(["W_KEEP_VIOLATED"]);
-      expect(lint(src).map((d) => d.code)).toEqual(codes);
+      const ds = lint(src);
+      expect(ds.map((d) => d.code)).toEqual(codes);
+      expect(ds.map((d) => d.message).join("\n")).not.toMatch(/_key|dims auto/);
       expect(dimensions(c.svg)).toEqual(lengths.map((n) => [`Dimension ${n} millimetres`, n]));
     }
   });
