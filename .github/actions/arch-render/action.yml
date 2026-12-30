@@ -172,7 +172,7 @@ runs:
 
         total_rendered=0
         total_failed=0
-        fatal=0
+        declare -a errors=()
         declare -a touched=()
 
         for index in "${!files[@]}"; do
@@ -195,19 +195,12 @@ runs:
 
           # Only a block report can mean exit 2 produced error cards. A file
           # refusal (e.g. invalid UTF-8) has an error instead of images.
-          if ! counts=$(printf '%s' "$out" | node "$GITHUB_ACTION_PATH/report.mjs" "$f" "$code"); then
-            fatal=1
-            continue
-          fi
-          if [ "$counts" = skip ]; then continue; fi
-          case "$code" in
-            0) ;;
-            2) [ "${INPUT_ERROR_SVG}" = "true" ] || fatal=1 ;;
-            *) fatal=1 ;;
-          esac
-
-          total_rendered=$((total_rendered + ${counts%% *}))
-          total_failed=$((total_failed + ${counts##* }))
+          summary=$(printf '%s' "$out" | node "$GITHUB_ACTION_PATH/report.mjs" "$f" "$code")
+          if [ "$summary" = skip ]; then continue; fi
+          read -r rendered failed error <<< "$summary"
+          if [ -n "$error" ]; then errors+=("$error"); fi
+          total_rendered=$((total_rendered + rendered))
+          total_failed=$((total_failed + failed))
           if [ "${INPUT_IN_PLACE}" = "true" ]; then
             # The files this run changed: the Markdown when its text changed, and each image
             # whose bytes changed (`changed`, `updated_images` in the --json result).
@@ -229,7 +222,7 @@ runs:
         # In-place with commit: commit only the files this run changed, and only when there
         # are any, so a push that did not change a plan makes no commit.
         # Not when the job is about to fail: a broken run commits nothing.
-        if [ "${INPUT_IN_PLACE}" = "true" ] && [ "${INPUT_COMMIT}" = "true" ] && [ ${#touched[@]} -gt 0 ] && [ "${fatal}" -eq 0 ]; then
+        if [ "${INPUT_IN_PLACE}" = "true" ] && [ "${INPUT_COMMIT}" = "true" ] && [ ${#touched[@]} -gt 0 ] && [ ${#errors[@]} -eq 0 ]; then
           if ! git symbolic-ref -q HEAD > /dev/null; then
             echo "::error::arch-render: commit needs a branch checkout, and HEAD is detached (a pull_request event?). Run it on push, or set commit: \"false\"."
             exit 1
@@ -246,7 +239,7 @@ runs:
           fi
         fi
 
-        if [ "${fatal}" -ne 0 ]; then
-          echo "::error::arch-render: one or more Markdown files failed to render."
+        if [ ${#errors[@]} -gt 0 ]; then
+          printf '%s\n' "${errors[@]}"
           exit 1
         fi

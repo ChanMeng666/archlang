@@ -32,6 +32,8 @@ function annotation(kind, detail) {
   return `::${kind}::arch-render: ${message}`;
 }
 
+// stdout is either "skip" or the two counts followed by an optional failure
+// annotation. The action prints the failures after the aggregate counts.
 let report;
 try {
   report = JSON.parse(readFileSync(0, "utf8"));
@@ -45,10 +47,24 @@ if (!Array.isArray(report?.images)) {
     console.log("skip");
   } else {
     const detail = report?.error || `missing image report (exit ${code})`;
-    console.error(annotation("error", invalid ? `invalid-text: ${detail}` : detail));
-    process.exitCode = 1;
+    console.log("0 0", annotation("error", invalid ? `invalid-text: ${detail}` : detail));
   }
 } else {
-  const ok = report.images.filter((image) => image.ok).length;
-  console.log(ok, report.images.length - ok);
+  let ok = 0;
+  let firstError;
+  let failed;
+  for (const image of report.images) {
+    if (image.ok) ok++;
+    else failed ??= image;
+    if (!firstError && image.error) firstError = image.error;
+  }
+  const counts = `${ok} ${report.images.length - ok}`;
+  if (code === "0" || (code === "2" && process.env.INPUT_ERROR_SVG === "true")) {
+    console.log(counts);
+  } else {
+    // Compilation failures can carry diagnostics alone.
+    const diagnostic = failed?.diagnostics?.find((d) => d.severity === "error");
+    const detail = firstError || diagnostic?.message || report.error || `rendering failed (exit ${code})`;
+    console.log(counts, annotation("error", detail));
+  }
 }
