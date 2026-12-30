@@ -223,8 +223,8 @@ export const LANGUAGE_ENTRIES = defineEntries({
   ),
   W_BOOLEAN_NAME_DEPRECATED: w(
     "Using `true` or `false` as a name is deprecated.",
-    "An expression reads `true` and `false` as boolean literals, even when a declaration uses that name. ArchLang 2.0 will reject these names for `let`, components, parameters, loop variables and `as` aliases. Room IDs are unaffected.",
-    "Rename the declaration and its references. Leave boolean literals unchanged.",
+    "In an expression, `true` or `false` on its own is a boolean literal. A qualified reference such as `true.r.right` still works. ArchLang 2.0 will reject these names for `let`, components, parameters, loop variables and `as` aliases. Room IDs are unaffected.",
+    "Rename the declaration and its references before 2.0. Leave boolean literals unchanged.",
     "let true = 1   # warning: true is a boolean literal",
     "let flag = 1   # fixed: use a distinct name",
   ),

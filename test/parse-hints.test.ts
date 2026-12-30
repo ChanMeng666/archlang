@@ -15,6 +15,8 @@ import {
   rename,
   renameOutcome,
   resolve,
+  resolvePlan,
+  takeoffSummary,
 } from "../src/index.js";
 import { MAX_DIAGNOSTICS } from "../src/diagnostics.js";
 import { SITE_FIELDS } from "../src/ast.js";
@@ -331,8 +333,9 @@ describe("declaration names and parameter scopes (RM9.632)", () => {
             span: { start, end: start + word.length },
           },
         ]);
-        expect(diagnostics[0]!.message).toContain(`"${word}" is a boolean literal`);
-        expect(diagnostics[0]!.message).toContain("2.0");
+        expect(diagnostics[0]!.message).toBe(
+          `On its own, "${word}" is a boolean literal in expressions. Rename this declaration and its references before ArchLang 2.0, which will reject this name.`,
+        );
         expect(diagnostics[0]!.fixes).toBeUndefined();
         const fixed = src.slice(0, start) + "flag" + src.slice(start + word.length);
         expect(parse(fixed).diagnostics).toEqual([]);
@@ -366,11 +369,37 @@ describe("declaration names and parameter scopes (RM9.632)", () => {
       expect(result.diagnostics).toMatchObject([{ severity: "warning", code: "W_BOOLEAN_NAME_DEPRECATED" }]);
       expect(describePlan(text)).toMatchObject({
         ok: true,
-        diagnostics: [],
+        diagnostics: [{ severity: "warning", code: "W_BOOLEAN_NAME_DEPRECATED" }],
         rooms: [{ id: `${word}.r` }, { id: "b", bbox: { x: 3000 } }],
       });
     }
     expect(compile(src.replaceAll(word, "wing")).diagnostics).toEqual([]);
+  });
+
+  it("places a whole file by calling its true alias", () => {
+    const opts = { world: makeVirtualWorld({ "x.arch": 'plan "X" { room id=r at (0,0) size 3mx4m }' }) };
+    const src = plan('import "x.arch" as true\ntrue()');
+    const start = src.indexOf("true");
+    expect(describePlan(src, opts)).toMatchObject({
+      ok: true,
+      diagnostics: [{ severity: "warning", code: "W_BOOLEAN_NAME_DEPRECATED", span: { start, end: start + 4 } }],
+      rooms: [{ id: "r", bbox: { x: 0, y: 0, w: 3000, h: 4000 } }],
+    });
+  });
+
+  it("reads true.r.right in an expression and warns only at the declaration across APIs", () => {
+    const src = plan(
+      "component C() { room id=r at (0,0) size 3mx4m }\nplace C() as true at (0,0)\ncolumn at (true.r.right,0) size 100x100",
+    );
+    const start = src.indexOf("true");
+    const resolved = resolvePlan(src);
+    expect(resolved.ir?.elements.find((e) => e.kind === "column")).toMatchObject({ at: { x: 3000, y: 0 } });
+    for (const result of [resolved, compile(src), describePlan(src), takeoffSummary(src)]) {
+      expect(result.diagnostics).toMatchObject([
+        { severity: "warning", code: "W_BOOLEAN_NAME_DEPRECATED", span: { start, end: start + 4 } },
+      ]);
+    }
+    expect(compile(src.replaceAll("true", "wing")).diagnostics).toEqual([]);
   });
 
   it("keeps literal reads and renames only the binding, even in a loop", () => {
@@ -394,10 +423,11 @@ describe("declaration names and parameter scopes (RM9.632)", () => {
       'import "u.arch": C as a\nimport "u.arch": C as b\nplace a(1) as p at (0,0)\nplace b(2) as q at (2m,0)',
     );
     const start = lib.indexOf("false");
-    expect(describePlan(src, opts)).toMatchObject({ diagnostics: [], rooms: [{ id: "p.r" }, { id: "q.r" }] });
-    expect(compile(src, opts).diagnostics).toMatchObject([
-      { code: "W_BOOLEAN_NAME_DEPRECATED", file: "u.arch", span: { start, end: start + 5 } },
-    ]);
+    const diagnostics = [
+      { severity: "warning", code: "W_BOOLEAN_NAME_DEPRECATED", file: "u.arch", span: { start, end: start + 5 } },
+    ];
+    expect(describePlan(src, opts)).toMatchObject({ diagnostics, rooms: [{ id: "p.r" }, { id: "q.r" }] });
+    expect(compile(src, opts).diagnostics).toMatchObject(diagnostics);
   });
 
   it("keeps the summary's other warnings and the compiler's diagnostic cap", () => {
@@ -406,9 +436,13 @@ describe("declaration names and parameter scopes (RM9.632)", () => {
     );
     const { diagnostics, errors } = compile(src);
     expect(errors).toEqual([]);
-    expect(diagnostics).toHaveLength(MAX_DIAGNOSTICS + 1);
-    expect(diagnostics.at(-1)?.code).toBe("W_DIAGNOSTIC_LIMIT");
-    expect(describePlan(src).diagnostics.map((d) => d.code)).toEqual(["W_SETTING_REPEATED"]);
+    const expected = [
+      "W_SETTING_REPEATED",
+      ...Array(MAX_DIAGNOSTICS - 1).fill("W_BOOLEAN_NAME_DEPRECATED"),
+      "W_DIAGNOSTIC_LIMIT",
+    ];
+    expect(diagnostics.map((d) => d.code)).toEqual(expected);
+    expect(describePlan(src).diagnostics.map((d) => d.code)).toEqual(expected);
   });
 
   it("suggests an unambiguous name for a dotted local ending in a literal", () => {
