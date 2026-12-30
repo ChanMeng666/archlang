@@ -470,6 +470,11 @@ two sources on the pipe. The host reads again before adopting the checked text. 
 parent, even one extra newline, changed terms or an expired order leave the host's current text
 in `next`. A refusal names the field in `reason.field`. Nothing writes a file or grants permission.
 
+The receiver has 60 seconds to reply. A timeout, a nonzero exit, or empty or unreadable
+output gives `refused` with `no-answer` and keeps the current source in `next`.
+`reason.found` reports the error (such as `ETIMEDOUT`), exit code, signal or output problem.
+`reason.stderr` carries the receiver's error output.
+
 A lock on the whole of `inside` would reject the move itself. Instead the receiver reads the
 partition and door centres from `resolvePlan()`, the connection from `describe()` and the open
 leaf from `doorSwing()`. It checks which of these two rectangular rooms lies west of the wall.

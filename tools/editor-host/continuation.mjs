@@ -184,11 +184,24 @@ function handTo(delivery, order, now) {
       input: JSON.stringify(delivery),
       env: process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {},
       encoding: "utf8",
-      timeout: 15_000,
+      timeout: 60_000,
     },
   );
-  if (run.status !== 0 || !run.stdout) return refuse("no-answer", "receiver");
-  return JSON.parse(run.stdout);
+  // A child exiting before it reads the pipe can also leave EPIPE. Prefer its exit code.
+  let found = run.status === null ? (run.error?.code ?? run.signal) : `exit ${run.status}`;
+  if (run.status === 0 && !run.error) {
+    try {
+      const row = JSON.parse(run.stdout);
+      if (row?.answer === "refused" && row.reason?.code && row.reason.field) return row;
+      if (row?.answer === "next-draft" && row.checks?.parent === order.parent && typeof row.draft === "string")
+        return row;
+    } catch {
+      // Report malformed or empty output below, just like a missing answer.
+    }
+    found = run.stdout.trim() ? "unreadable output" : "no output";
+  }
+  const result = refuse("no-answer", "receiver");
+  return { ...result, reason: { ...result.reason, found, stderr: run.stderr || "" } };
 }
 
 /** Only the host can adopt text. Read its current source and terms again at that point. */
