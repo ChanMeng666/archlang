@@ -2120,6 +2120,24 @@ describe("reference examples and their boundaries", () => {
     expect(reference).toContain("`site { ground -100 }`");
   });
 
+  it("distinguishes the heights summary from the stair checks", () => {
+    const stair = "stair id=s at (200,200) size 1000x2000 dir up";
+    for (const [setting, judged] of [
+      ["site { ground -100 }", false],
+      ["height 3000", true],
+      [`${BOX} window on w1 at 2000 width 900 sill 700`, true],
+    ] as const) {
+      const src = plan(`${setting} ${stair}`);
+      expect(errorsOf(src)).toEqual([]);
+      expect(describePlan(src).heights?.storey_height).toBe(3000);
+      expect(lint(src).some((d) => d.code === "W_STAIR_TOO_STEEP")).toBe(judged);
+    }
+    for (const code of ["W_STAIR_TOO_STEEP", "W_STAIR_RISER_TOO_HIGH"] as const) {
+      expect(ERROR_CATALOG[code]!.cause).toContain("`height`, `sill` or `head`");
+    }
+    expect(reference.split("| Heights | `heights` in `facts.json`")[1]?.split("\n")[0]).toContain("`ground`");
+  });
+
   it("makes the position optional only for a window on a room edge", () => {
     const grammar = reference.split("\n").filter((s) => s.includes("on <room>.<edge>") && s.includes("<pos>"));
     expect(grammar).toEqual(

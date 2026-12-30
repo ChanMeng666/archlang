@@ -363,7 +363,8 @@ export interface LintRuleset {
    * (plan-soundness PS2.11e). With {@link stairMinGoingMm} and {@link stairMaxPitchRatio} it
    * fixes the shortest run that climbs a storey: the fewest risers no higher than this, each
    * going at least the least going and, where a pitch is set, at least the riser over that
-   * ratio. Judged only where the plan authors a height (`describe().heights`).
+   * ratio. Requires `height`, `sill` or `head` somewhere in the plan. A `describe().heights`
+   * summary alone does not enable this check.
    *
    * **Default 220 with a 220 going and no pitch cap: the most generous figures any cited code
    * gives,** Approved Document K (2013) Table 1.1's private stair (rise 150–220, going 220–300)
@@ -386,7 +387,8 @@ export interface LintRuleset {
    * The highest riser (mm) a stair's drawn treads may imply (`W_STAIR_RISER_TOO_HIGH`, product
    * roadmap RM1.2a, backlog ST.1): the storey height over the risers the drawing gives it, one per
    * tread each flight draws plus one at each flight's head (the treads the plan draws and the 3D
-   * preview builds). Judged only where the plan authors a height. `null` turns the rule off.
+   * preview builds). This stair check requires `height`, `sill` or `head` somewhere in the plan.
+   * `null` turns the rule off.
    *
    * **Default 220, set by no profile:** Approved Document K (2013) Table 1.1, a private stair's
    * rise at most 220 mm [V]. Only a `V` or `S-full` figure may judge it, and the residential-advisory
