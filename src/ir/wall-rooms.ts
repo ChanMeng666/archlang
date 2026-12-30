@@ -39,9 +39,12 @@ type Local = ReturnType<typeof localWallRooms>;
 
 const site = (e: Request) => stepSite(e.node.seed.span, e.file, e.frame);
 const problem = (e: Entry, d: Diagnostic) => stampProvenance(d, e.frame, e.file);
-function dependency(e: Request, span?: Span): Diagnostic {
+function dependency(e: Request, span?: Span, relation?: "between" | "around"): Diagnostic {
   chargeSteps(256);
-  return diag("E_ROOM_WALL_DEPENDENCY", "This room is known only after the walls have been resolved.", span, {
+  const message = relation
+    ? `Wall ${relation} does not support rooms measured from walls.`
+    : "This room is known only after the walls have been resolved.";
+  return diag("E_ROOM_WALL_DEPENDENCY", message, span, {
     relatedSpans: [{ span: e.node.seed.clauseSpan, message: "Room requested here", file: e.file }],
     hints: ["Give the wall explicit points or give the room an independent shape."],
   });
@@ -302,7 +305,7 @@ export function wallRooms(entries: Entry[], origins: Map<ResolvedElement, Entry>
           chargeSteps(ref.id.length);
           const target = pending.get(ref.id);
           if (!target) continue;
-          fail(e, dependency(target, ref.span));
+          fail(e, dependency(target, ref.span, rel.kind));
           // Its omitted room would otherwise be reported as unknown.
           e.poisoned = true;
           break;
