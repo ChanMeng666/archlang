@@ -992,12 +992,8 @@ function solve(
  * The caller owns source spans and the step site. A standalone call gets
  * the same hard limit as a resolution, never a fresh budget inside one.
  *
- * Two independent reads are always charged in full. For n straight walls without extra
- * links, run and edge pairs alone cost C(n,2) + C(5n,2) = 13n² - 3n
- * per read (26n + 10 more for the next wall). Cuts, walks and queries
- * depend on the layout. In the disjoint-square test with one seed per
- * square, local + supplied ends exceed the meter at 400 walls. The 2,000-edge admission limit cannot guarantee two
- * reads in the shared 5,000,000 steps, even before other resolver work.
+ * Each independent read pays for its pairs, cuts, walks and queries
+ * against the shared step budget. The edge limit applies to each read.
  */
 export function roomsFromWalls(walls: readonly EndWall[], seeds: readonly Point[], ends?: Ends): RoomsFromWalls {
   if (currentStepSite()) return solve(walls, seeds, ends);
