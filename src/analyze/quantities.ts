@@ -47,13 +47,16 @@ import {
   boxesMeet,
   type Curve,
   curvesOfLoop,
+  gridLine,
   MAX_NET_CURVES,
   MAX_NET_PROBE_WORK,
   type NetAreaAdmit,
   type NetAreaBand,
   netAreaPairWork,
   netAreaProbeWork,
+  ON_MM,
   pieceCount,
+  type Split,
   regionBoundary,
   roomRegion,
   splitCurves,
@@ -150,6 +153,49 @@ function inBands(bands: readonly NetAreaBand[], p: Point): boolean {
   );
 }
 
+/** Choose probes before splitting. A single centre and grid radii keep
+ * distinct circular supports farther apart than the fixed probe. */
+function outlinePolicy(curves: readonly Curve[], clip: boolean) {
+  let arcs = 0;
+  let centre: Point | undefined;
+  let adaptive = false;
+  for (const curve of curves) {
+    if (curve.t === "line") {
+      // Coarse keys suffice on whole-mm axes. Closer parallel lines
+      // can share a key, so compare their supports in the adaptive walk.
+      if (!gridLine(curve) || !Number.isInteger(curve.a.x === curve.b.x ? curve.a.x : curve.a.y)) adaptive = true;
+      continue;
+    }
+    arcs++;
+    const { center, r: radius } = curve.arc;
+    centre ??= center;
+    if (center.x !== centre.x || center.y !== centre.y || !Number.isInteger(radius * 1000)) adaptive = true;
+  }
+  // A grid line can shave a sub-micron cap from an off-grid disk.
+  if (centre && arcs < curves.length && (!Number.isInteger(centre.x * 1000) || !Number.isInteger(centre.y * 1000)))
+    adaptive = true;
+  const neighbours = centre && adaptive && clip ? curves : undefined;
+  return { arcs, neighbours };
+}
+
+/** With no splits yet, each curve contributes at least one piece. */
+function outlineWork(curves: readonly Curve[], policy: ReturnType<typeof outlinePolicy>, splits?: readonly Split[][]) {
+  const { neighbours } = policy;
+  let pieces = curves.length;
+  let arcs = policy.arcs;
+  if (splits) {
+    for (let i = 0; i < curves.length; i++) {
+      pieces += splits[i]!.length;
+      if (curves[i]!.t === "arc") arcs += splits[i]!.length;
+    }
+  }
+  // Two comparisons per candidate allow a repeated wall to match
+  // behind a nearby room edge in the same bucket.
+  const arcChecks = 2 * (neighbours ? pieces : arcs);
+  const visits = neighbours ? pieces * neighbours.length : 0;
+  return { pieces, arcChecks, neighbours, visits };
+}
+
 /**
  * Each wall's share of the storey's wall-solid outline (mm), by index into `walls`, or why it is
  * omitted. See the module header for the definition.
@@ -226,34 +272,11 @@ export function roomNetPerimeter(
   const curves: Curve[] = [...region.curves, ...near.flatMap((b) => b.loops.flatMap(curvesOfLoop))];
   if (curves.length > MAX_NET_CURVES) return undefined;
   if (admit && !admit(netAreaPairWork(curves.length))) return undefined;
-  const splits = splitCurves(curves);
+  const splits = splitCurves(curves, undefined, undefined, ON_MM);
   const bandEdges = near.reduce((n, b) => n + b.loops.reduce((m, l) => m + l.length, 0), 0);
-  // Snapped points alone cannot distinguish nearby circles. Pay for the
-  // same interval checks as net area, two per arc piece so repeated walls can
-  // match behind a nearby room arc in the same bucket.
-  let pieces = 0;
-  let arcChecks = 0;
-  let centre: Point | undefined;
-  let adaptive = false;
-  for (let i = 0; i < curves.length; i++) {
-    const count = splits[i]!.length + 1;
-    pieces += count;
-    const curve = curves[i]!;
-    if (curve.t !== "arc") continue;
-    arcChecks += 2 * count;
-    // Concentric arcs with micron-grid radii either coincide or are at
-    // least 0.001 mm apart. The fixed 0.0001 mm probe cannot span that gap.
-    const { center, r: radius } = curve.arc;
-    centre ??= center;
-    if (center.x !== centre.x || center.y !== centre.y || !Number.isInteger(radius * 1000)) adaptive = true;
-  }
-  const work = netAreaProbeWork(pieces, near.length + bandEdges, region.insideCost) + arcChecks;
-  // A fixed probe can cross a second arc and count the same face twice.
-  // Also adapt the lines it cuts, or a tiny covered end can survive the
-  // walk and open the floor ring. Without walls there is no clipping, so
-  // keep the original probes even when the ring visitor requests a walk.
-  const neighbours = adaptive && near.length ? curves : undefined;
-  const visits = neighbours ? pieces * neighbours.length : 0;
+  const outline = outlineWork(curves, outlinePolicy(curves, near.length > 0), splits);
+  const { pieces, visits } = outline;
+  const work = netAreaProbeWork(pieces, near.length + bandEdges, region.insideCost) + outline.arcChecks;
   if (work + visits > MAX_NET_PROBE_WORK) return undefined;
   if (admit && !admit(work)) return undefined;
   if (visits && admit && !admit(visits)) return undefined;
@@ -269,7 +292,7 @@ export function roomNetPerimeter(
     },
     splits,
     undefined,
-    { arcChecks, neighbours },
+    outline,
   );
   // An exhausted comparison pool stops the walk. Never publish a partial length.
   return Number.isFinite(area) && Number.isFinite(len) ? len : undefined;

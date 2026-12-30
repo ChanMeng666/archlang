@@ -611,7 +611,12 @@ function joinedLine(a: Curve, b: Curve): Curve | undefined {
  * {@link regionBoundary}), so a caller can count the pieces ({@link pieceCount}) and charge the
  * walk over them before it runs. Quadratic in `curves.length`; the caller caps that.
  */
-export function splitCurves(curves: readonly Curve[], degrees?: Uint32Array, merge?: LineUnion): Split[][] {
+export function splitCurves(
+  curves: readonly Curve[],
+  degrees?: Uint32Array,
+  merge?: LineUnion,
+  outlineMm?: number,
+): Split[][] {
   const splits: Split[][] = curves.map(() => []);
   for (let i = 0; i < curves.length; i++) {
     // Fold each overlapping run into its later index. That index will
@@ -636,7 +641,13 @@ export function splitCurves(curves: readonly Curve[], degrees?: Uint32Array, mer
         degrees[j]!++;
       }
       if (!boxesMeet(curves[i]!.box, curves[j]!.box, ON_MM)) continue;
-      curveCrossings(curves[i]!, curves[j]!, splits[i]!, splits[j]!, ON_MM, degrees !== undefined);
+      // Two copies of a shared line can otherwise get zero and two
+      // cuts at the same tangent. Lengths need the perpendicular foot
+      // too, without changing line-line or arc-arc intersection rules.
+      const a = curves[i]!;
+      const b = curves[j]!;
+      const exact = degrees !== undefined || (outlineMm !== undefined && a.t !== b.t);
+      curveCrossings(a, b, splits[i]!, splits[j]!, outlineMm, exact);
     }
   }
   return splits;
@@ -659,8 +670,8 @@ export function pieceCount(splits: readonly (readonly Split[])[]): number {
  *
  * The caller bounds the pairwise split and the walk separately. Net area prepays
  * adaptive distances and interval comparisons. When clipping with arcs,
- * net perimeter adapts the arcs and the short lines they can cut off,
- * keeping the original point keys for lines. Floor comparisons pay for
+ * net perimeter keeps the original point keys for lines but checks
+ * their supports before dropping a duplicate. Floor comparisons pay for
  * one interval check per piece and can request a full distance scan.
  */
 export function regionBoundary(
@@ -743,14 +754,22 @@ export function regionBoundary(
         const key = `${c.t}|${ids[0]}|${ids[1]}|${keyOf(seen.get(m))}`;
         const bucket = counted.get(key);
         if (bucket === null) continue;
-        if (measure || (arcChecks && c.t === "arc")) {
+        if (measure || neighbours || (arcChecks && c.t === "arc")) {
           const candidate = { curve: c, p0, p1, mid: m };
           if (bucket) {
             // The prepaid pool covers the whole walk. A crowded bucket may
             // spend the unused share of other pieces, never more than the pool.
             if (bucket.length > comparisons) return Number.NaN;
             comparisons -= bucket.length;
-            if (bucket.some((piece) => sameInterval(piece, candidate, arcMm))) continue;
+            // A tangent can split the same line at slightly different
+            // positions. The drawing keys already matched both ends and
+            // the midpoint. Only distinct supports need separate credit.
+            if (
+              bucket.some((piece) =>
+                perimeter && c.t === "line" ? sameSupport(piece.curve, c) : sameInterval(piece, candidate, arcMm),
+              )
+            )
+              continue;
             bucket.push(candidate);
           } else counted.set(key, [candidate]);
         } else counted.set(key, null);
