@@ -123,12 +123,11 @@ export function strictDiagnostics(diags: Diagnostic[], strict?: boolean): Diagno
  * Render a diagnostic as a framed source snippet:
  *
  * ```text
- * error[E_ROOM_SIZE]: room "bed" must have a positive size
- *   --> 4:30
- *    |
- *  4 | room id=bed at (0,0) size 0x4000
- *    |                           ^^^^^^ width is 0
- *    = help: did you mean 3000x4000?
+ * error[E_ROOM_SIZE]: Room "a" must have a positive size
+ *   --> 2:1
+ *   |
+ * 2 | room id=a at (0,0) size 0x4000
+ *   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
  * ```
  *
  * With no `span`, only the header line is produced.

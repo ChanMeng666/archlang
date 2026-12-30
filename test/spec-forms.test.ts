@@ -47,7 +47,14 @@
 
 import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { compile, describe as describePlan, lint, resolvedToJson, ERROR_CATALOG } from "../src/index.js";
+import {
+  compile,
+  describe as describePlan,
+  lint,
+  resolvedToJson,
+  formatDiagnostic,
+  ERROR_CATALOG,
+} from "../src/index.js";
 import {
   assertScriptingKeywordsTaught,
   clauseAtoms,
@@ -2134,5 +2141,13 @@ describe("reference examples and their boundaries", () => {
       ["E_OUT_OF_RANGE"],
     ]);
     expect(reference).toContain("`north -30`");
+  });
+
+  it("shows the compiler's actual room size diagnostic", () => {
+    const src = 'plan "P" {\nroom id=a at (0,0) size 0x4000\n}';
+    const [error] = errorsOf(src);
+    expect(error?.code).toBe("E_ROOM_SIZE");
+    const frame = reference.split("`formatDiagnostic(source, d)`")[1]!.split("```text\n")[1]!.split("\n```")[0];
+    expect(frame).toBe(formatDiagnostic(src, error!));
   });
 });

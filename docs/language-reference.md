@@ -6711,12 +6711,11 @@ text = units[2 * start : 2 * end].decode("utf-16-le", "surrogatepass")
 `formatDiagnostic(source, d)` (also exported) renders a caret-framed snippet:
 
 ```text
-error[E_ROOM_SIZE]: room "bed" must have a positive size
-  --> 1:27
-   |
- 1 | room id=bed at (0,0) size 0x4000
-   |                           ^^^^^^
-   = help: did you mean 3000x4000?
+error[E_ROOM_SIZE]: Room "a" must have a positive size
+  --> 2:1
+  |
+2 | room id=a at (0,0) size 0x4000
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ```
 
 `offsetToLineCol(source, offset)` converts an offset in the same units to a 1-based
