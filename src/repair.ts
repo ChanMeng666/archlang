@@ -1464,7 +1464,6 @@ interface Refusal {
   refused: RepairChange["kind"];
   /** The remaining disagreement when just one part of a shared edit stands. */
   afterTurn?: string;
-  afterMove?: string;
 }
 type NoteReason = string | Refusal;
 const heldPosition = (reason: string): Refusal => ({ reason, refused: "moved" });
@@ -2048,16 +2047,21 @@ function noteDependentPlacements(result: RepairResult, { book, world, refusals }
   const { ir, levels } = resolvePlan(result.source, { world });
   if (!ir) return;
   const key = (level?: number, span?: Span) => `${level ?? ""}|${span?.start}|${span?.end}`;
-  const moved = new Map<string, RepairChange>();
+  const moved = new Set<string>();
   const turned = new Set<string>();
   for (const c of result.changes) {
     const at = key(c.level, c.span);
-    if (c.kind === "moved") moved.set(at, c);
+    if (c.kind === "moved") moved.add(at);
     else turned.add(at);
   }
   // A note of a column says nothing of the piece's other faults.
   const onColumn = new Set<string>();
-  const noted = new Map<string, string>();
+  const noted = new Map<string, Set<string>>();
+  const remember = (at: string, reason: string): void => {
+    const reasons = noted.get(at);
+    if (reasons) reasons.add(reason);
+    else noted.set(at, new Set([reason]));
+  };
   const recheck = new Map<string, RepairNote>();
   // A pin describes just one run. Only the net change across both orbits tells us
   // whether the caller's position or turn really stayed as written.
@@ -2065,20 +2069,16 @@ function noteDependentPlacements(result: RepairResult, { book, world, refusals }
     const at = key(u.level, u.span);
     const pin = refusals.get(u);
     if (pin) {
-      const move = moved.get(at);
       const turn = turned.has(at);
-      const superseded = pin.refused === "moved" ? move !== undefined : turn;
-      if (superseded || (move && !pin.afterMove)) {
+      if (moved.has(at) || (turn && pin.refused === "rotated")) {
         // This note may have been the only reason the postcondition skipped the piece.
         recheck.set(at, u);
         return false;
       }
       if (turn && pin.afterTurn) u.reason = pin.afterTurn;
-      if (move && pin.afterMove)
-        u.reason = `${pin.afterMove} — its turn is unchanged at (${numStr(move.to.x)},${numStr(move.to.y)})`;
     }
     if (u.reason.startsWith(COLUMN_NOTE)) onColumn.add(at);
-    else noted.set(at, u.reason);
+    else remember(at, u.reason);
     return true;
   });
   let diagnostics: Diagnostic[] | undefined;
@@ -2110,9 +2110,9 @@ function noteDependentPlacements(result: RepairResult, { book, world, refusals }
           }
           reason = checks.problem(checks.occupants[ord]!);
         } else reason = "the final placement check reached its work limit — check the placement manually";
-        if (reason !== null && noted.get(at) !== reason) {
+        if (reason !== null && !noted.get(at)?.has(reason)) {
           result.unresolved.push({ ...removed, reason });
-          noted.set(at, reason);
+          remember(at, reason);
         }
         recheck.delete(at);
       }
@@ -2671,17 +2671,32 @@ function agreeStoreys(
       continue;
     }
     const wants = new Map(asked.map((e) => [e.changes[0]!.level, e]));
+    // A turn accepted at the original position says nothing about the turn
+    // each storey would need at the proposed position. Compare all storeys
+    // before shortening the list, and keep an example of the disagreement.
+    const position = editWords(first, true);
+    const differentPosition = levels.findIndex((l) => {
+      const edit = wants.get(l);
+      return (edit ? editWords(edit, true) : "") !== position;
+    });
+    const differentAngle =
+      position && differentPosition < 0 ? levels.findIndex((l) => wants.get(l)!.angle !== first.angle) : -1;
+    const shown = levels.slice(0, STOREYS_NAMED);
+    const other = Math.max(differentPosition, differentAngle);
+    if (other >= STOREYS_NAMED) shown[STOREYS_NAMED - 1] = levels[other];
     const disagreement = (positionOnly: boolean): string => {
-      const named = levels.slice(0, STOREYS_NAMED).map((l) => {
+      const named = shown.map((l) => {
         const edit = wants.get(l);
-        const words = edit && editWords(edit, positionOnly);
+        const words =
+          edit && (differentAngle >= 0 ? `\`rotate ${numStr(edit.angle)}\`` : editWords(edit, positionOnly));
         return `level ${l}: ${words || "no edit"}`;
       });
       if (levels.length > STOREYS_NAMED) named.push(`and ${levels.length - STOREYS_NAMED} more`);
-      return `one statement draws it on ${levels.length} storeys, which need different edits (${named.join(", ")}); ${SHARED_ADVICE}`;
+      const why = differentAngle >= 0 ? `agree on ${position} but need different turns there` : "need different edits";
+      return `one statement draws it on ${levels.length} storeys, which ${why} (${named.join(", ")}); ${SHARED_ADVICE}`;
     };
     const why = disagreement(false);
-    let positions: string | undefined;
+    let positions = differentAngle >= 0 ? why : undefined;
     for (const e of asked) {
       // A move pins only the position. A turn still needed at that position
       // gets its own verdict when checkedRun repeats with the pin in place.
@@ -2697,7 +2712,7 @@ function agreeStoreys(
         note(id, pin, span, level);
         held.set(`${level ?? ""}|${e.ref}`, pin);
       } else {
-        note(id, { reason: `${proposal} — left as written`, refused: "rotated", afterMove: proposal }, span, level);
+        note(id, { reason: `${proposal} — left as written`, refused: "rotated" }, span, level);
       }
     }
   }
@@ -2713,6 +2728,8 @@ interface FurnitureEdit {
   node: FurnitureNode;
   /** The resolved id of the piece the edit was worked out for. */
   ref: string;
+  /** Proposed direction in the statement's frame, even if no rotate clause changed. */
+  angle: number;
   before: ReturnType<typeof placementOf>;
   after: ReturnType<typeof placementOf>;
   changes: RepairChange[];
@@ -3464,7 +3481,14 @@ function repairStorey(
     const after = placementOf(p.f);
     // Every storey reads a shared statement as written; `agreeStoreys` applies what they agree on.
     if ((drawnBy.get(instKey(p.f.span, p.f.category))?.levels.length ?? 0) > 1) Object.assign(p.f, before);
-    edits.push({ node: p.f, ref: irFurniture[p.ord]!.id, before, after, changes });
+    edits.push({
+      node: p.f,
+      ref: irFurniture[p.ord]!.id,
+      angle: ownDeg(p.own, p.turn?.to ?? p.rotate),
+      before,
+      after,
+      changes,
+    });
   }
 
   // ---- the postcondition: nothing flagged is left silent ----------------------
