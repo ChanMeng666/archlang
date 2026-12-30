@@ -860,52 +860,141 @@ function northStr(n: PlanNode["north"]): string {
   return typeof n === "object" ? numStr(n.deg) : n;
 }
 
-/** The gaps between imports, components and body statements contain the
- * original settings. Walk the tokens once to recover each run, leaving its internal
- * comments in the verbatim text and its leading and trailing comments to weaveSlots.
- * This also preserves repeated settings whose individual spans the AST no longer has. */
-function withSettingsInPlace(slots: Slot[], plan: PlanNode, source: string, force: boolean): Slot[] | undefined {
-  const comments = plan.comments!;
-  const tokens = tokensIn({ start: plan.bodyStart!, end: source.length }, comments, source);
-  const result: Slot[] = [];
-  let retain = force;
+/** Settings occupy the gaps between the plan's span-bearing statements.
+ * Scan the tokens once. A readback retry can keep whole runs in place
+ * even for overwritten writes that have no remaining AST node. */
+function settingRuns(slots: Slot[], plan: PlanNode, source: string): Token[][] {
+  const tokens = tokensIn({ start: plan.bodyStart!, end: source.length }, plan.comments!, source);
+  const runs: Token[][] = [];
   let i = 0;
   const gapBefore = (limit: number): void => {
     const first = i;
     while (i < tokens.length && tokens[i]!.start < limit) i++;
-    if (first === i) return;
-    const start = tokens[first]!.start;
-    const end = tokens[i - 1]!.end;
-    // A setting may have no span, no canonical line (grid 0), or several
-    // lines (notes). Keep the written run if it owns a comment. A standalone
-    // comment after the run still leads the next statement.
-    const c = comments[firstAfter(comments, (t) => t.span.start, start)];
-    if (c && c.span.start < limit && (c.span.start < end || sameLine(end, c.span.start, source))) retain = true;
-    result.push(verbatim(start, end, source));
+    if (first < i) runs.push(tokens.slice(first, i));
   };
   for (const slot of slots) {
     gapBefore(slot.start);
-    result.push(slot);
     while (i < tokens.length && tokens[i]!.start < slot.end) i++;
   }
-  gapBefore(tokens.at(-1)!.start); // up to the plan's closing brace
-  return retain ? result : undefined;
+  gapBefore(tokens.at(-1)!.start);
+  return runs;
+}
+
+type Rows = Map<string, Doc | undefined>;
+
+/** Match each written setting to its canonical row before hoisting.
+ * Only an interior comment needs the setting's own tokens. A merged or
+ * overwritten setting without a unique row can still use the in-place path. */
+function attachSettings(
+  runs: Token[][],
+  plan: PlanNode,
+  source: string,
+  comments: Comment[],
+  settings: Rows,
+  sections: Rows,
+): Comment[] | undefined {
+  const words = new Set([...settings.keys(), ...sections.keys()].map((key) => key.split(" ", 1)[0]));
+  const taken = new Set<Comment>();
+  const seen = new Set<string>();
+  let note = 0;
+  for (const run of runs) {
+    let i = 0;
+    while (i < run.length) {
+      const first = i;
+      const { start, value: word } = run[i++]!;
+      // A height expression may itself mention any setting. A theme
+      // name or style kind is a value even if it spells a keyword.
+      if (word === "height" && plan.heightSpan?.start === start) {
+        const end = (plan.clearSpan ?? plan.heightSpan).end;
+        while (i < run.length && run[i]!.start < end) i++;
+      } else {
+        if ((word === "theme" || word === "style") && run[i]?.type === "ident") i++;
+        let depth = 0;
+        while (i < run.length) {
+          const token = run[i]!;
+          if (!depth && token.type === "ident" && words.has(token.value)) break;
+          if (token.type === "lcurly") depth++;
+          if (token.type === "rcurly") depth--;
+          i++;
+        }
+      }
+      const last = run[i - 1]!;
+      const end = last.end;
+      const arg = run[first + 1]?.value;
+      let key = word;
+      if (word === "schedule" || word === "style" || (word === "theme" && arg === "from")) key += " " + arg;
+      if (word === "show") key += " " + last.value;
+      if (word === "notes") {
+        key += " " + note;
+        note += i - first - 1;
+      }
+      const rows = settings.has(key) ? settings : sections;
+      if (!rows.has(key) || seen.has(key)) return undefined;
+      seen.add(key);
+      const at = firstAfter(comments, (c) => c.span.start, start);
+      let after = at;
+      while (after < comments.length && comments[after]!.span.start < end) taken.add(comments[after++]!);
+      const tail = comments[after];
+      let next = end;
+      while (source[next] === " " || source[next] === "\t") next++;
+      const trailing = tail?.span.start === next;
+      const leading: Doc[] = [];
+      if (first > 0) {
+        let before = start;
+        for (let j = at - 1; j >= 0; j--) {
+          const c = comments[j]!;
+          if (c.span.start < run[first - 1]!.end || inline(c, source) || gapHasBlank(c.span.end, before, source)) break;
+          leading.push(c.text);
+          taken.add(c);
+          before = c.span.start;
+        }
+      }
+      if (!leading.length && at === after && !trailing) continue;
+      let doc = rows.get(key);
+      if (at !== after) {
+        doc = verbatim(start, end, source, true).doc;
+        if (word === "notes") for (let j = 1; j < i - first - 1; j++) rows.delete("notes " + (note - j));
+      } else {
+        // Preserve the final token of a short form when a comment follows it.
+        if (word === "grid" && !doc) doc = "grid 0";
+        if (word === "paper" && i - first === 2 && trailing) doc = "paper " + last.value;
+        if (word === "dims" && i - first === 2 && trailing) doc = "dims auto";
+        if (word === "notes" && i - first > 2) {
+          const notes: Doc[] = [doc!];
+          for (let j = note - (i - first - 2); j < note; j++) {
+            notes.push(rows.get("notes " + j)!);
+            rows.delete("notes " + j);
+          }
+          doc = join(hardline, notes);
+        }
+      }
+      if (!doc) return undefined;
+      if (leading.length) doc = join(hardline, [...leading.reverse(), doc]);
+      if (trailing) {
+        taken.add(tail);
+        doc = concat([doc, "  ", tail.text]);
+      }
+      rows.set(key, doc);
+    }
+  }
+  return comments.filter((c) => !taken.has(c));
 }
 
 export function formatPlan(plan: PlanNode, source: string, inPlace = false): string {
   const comments = plan.comments ?? [];
 
   // Header settings, in canonical order (no spans → emitted at the top).
-  const settings: Doc[] = ["units mm"];
-  if (plan.grid !== 0) settings.push(`grid ${numStr(plan.grid)}`);
+  const settings: Rows = new Map();
+  settings.set("units", "units mm");
+  settings.set("grid", plan.grid !== 0 ? `grid ${numStr(plan.grid)}` : undefined);
   // `paper` precedes `scale`: it is what makes the scale operative (src/sheet.ts), so
   // it reads as the sheet declaration the scale hangs off. Orientation is always
   // emitted — the default is a real choice a reader should not have to remember.
-  if (plan.paper) settings.push(`paper ${plan.paper.size} ${plan.paper.orientation}`);
+  if (plan.paper) settings.set("paper", `paper ${plan.paper.size} ${plan.paper.orientation}`);
   const hide = plan.hide;
   const hidden = (mark: keyof NonNullable<typeof hide>): string => (hide?.[mark] ? " hidden" : "");
-  if (plan.scale) settings.push(`scale ${plan.scale}${hidden("scale")}`);
-  else if (hide?.scale) settings.push("scale hidden");
+  if (plan.scale) settings.set("scale", `scale ${plan.scale}${hidden("scale")}`);
+  else if (hide?.scale) settings.set("scale", "scale hidden");
   // The plan-level storey height reads as a rider on the sheet settings — it is
   // the drawing's other dimension — so it sits after `scale` and before `north`. Emitted
   // only when authored: a plan with no `height` must format back to a plan with no
@@ -919,43 +1008,47 @@ export function formatPlan(plan: PlanNode, source: string, inPlace = false): str
   // block and the `site` lot line. A plan-level `let` is therefore in scope regardless of
   // source order, before and after formatting alike.
   if (plan.height !== undefined)
-    settings.push(`height ${exprStr(plan.height)}${plan.clear !== undefined ? ` clear ${exprStr(plan.clear)}` : ""}`);
+    settings.set(
+      "height",
+      `height ${exprStr(plan.height)}${plan.clear !== undefined ? ` clear ${exprStr(plan.clear)}` : ""}`,
+    );
   // `datum level <n>` (BW11) rides on the storey height: both are the building's vertical frame.
-  if (plan.datum) settings.push(`datum level ${numStr(plan.datum.level)}`);
+  if (plan.datum) settings.set("datum", `datum level ${numStr(plan.datum.level)}`);
   // A source that writes no `north` keeps writing none (RM1.2d): printing the default would answer,
   // unasked, the question the drafting lint's north hint puts to the author. A plan built rather than
   // parsed has no span to tell by, so it prints its `north` as it always did; only the parser records
   // where a header's `{` ended (`bodyStart`), which is never 0.
   if (plan.northSpan || !plan.bodyStart || plan.north !== "up")
-    settings.push(`north ${northStr(plan.north)}${hidden("north")}`);
+    settings.set("north", `north ${northStr(plan.north)}${hidden("north")}`);
   // `site` reads as a rider on the north declaration — it is the other half of "which way
   // does this building point" — so it sits immediately after it. `hemisphere` is always
   // emitted, like `paper`'s orientation: the default is a real choice a reader should not
   // have to remember.
   const site = siteBlock(plan);
-  if (site) settings.push(siteDoc(site));
-  if (plan.autoDims) settings.push(`dims auto ${plan.autoDims}`);
-  if (plan.schedule) settings.push(`schedule ${plan.schedule}${plan.scheduleNet ? " net" : ""}`);
-  if (plan.openingSchedule) settings.push(plan.openingScheduleSizes ? "schedule openings sizes" : "schedule openings");
-  if (plan.outdoorSchedule) settings.push("schedule outdoor");
-  if (plan.fixtureSchedule) settings.push("schedule fixtures");
-  if (plan.legend) settings.push(plan.legendAll ? "legend all" : "legend");
+  if (site) settings.set("site", siteDoc(site));
+  if (plan.autoDims) settings.set("dims", `dims auto ${plan.autoDims}`);
+  if (plan.schedule) settings.set("schedule rooms", `schedule ${plan.schedule}${plan.scheduleNet ? " net" : ""}`);
+  if (plan.openingSchedule)
+    settings.set("schedule openings", plan.openingScheduleSizes ? "schedule openings sizes" : "schedule openings");
+  if (plan.outdoorSchedule) settings.set("schedule outdoor", "schedule outdoor");
+  if (plan.fixtureSchedule) settings.set("schedule fixtures", "schedule fixtures");
+  if (plan.legend) settings.set("legend", plan.legendAll ? "legend all" : "legend");
   // One line per shown route kind, in the order first written (RM9.79).
-  for (const k of plan.showRoutes ?? []) settings.push(`show route ${k}`);
-  if (hide?.title) settings.push("title hidden");
+  for (const k of plan.showRoutes ?? []) settings.set("show " + k, `show route ${k}`);
+  if (hide?.title) settings.set("title", "title hidden");
   // One `notes` line per note, in source order — repeated statements append, so this is a
   // fixed point whether the author wrote one statement or several.
-  for (const n of plan.notes ?? []) settings.push(`notes ${quote(n)}`);
-  if (plan.accTitle !== undefined) settings.push(`accTitle ${quote(plan.accTitle)}`);
-  if (plan.accDescr !== undefined) settings.push(`accDescr ${quote(plan.accDescr)}`);
+  for (const [index, n] of (plan.notes ?? []).entries()) settings.set("notes " + index, `notes ${quote(n)}`);
+  if (plan.accTitle !== undefined) settings.set("accTitle", `accTitle ${quote(plan.accTitle)}`);
+  if (plan.accDescr !== undefined) settings.set("accDescr", `accDescr ${quote(plan.accDescr)}`);
 
   // Theme + per-element styles (hoisted under the settings).
-  const sections: Doc[] = [];
-  if (plan.themeFrom !== undefined) sections.push(`theme from ${quote(plan.themeFrom)}`);
+  const sections: Rows = new Map();
+  if (plan.themeFrom !== undefined) sections.set("theme from", `theme from ${quote(plan.themeFrom)}`);
   const theme = themeDoc(plan);
-  if (theme) sections.push(theme);
+  sections.set("theme", theme);
   for (const [kind, st] of Object.entries(plan.styles ?? {}))
-    sections.push(styleDoc(kind, st as Record<string, unknown>));
+    sections.set("style " + kind, styleDoc(kind, st as Record<string, unknown>));
 
   // Everything that carries a span — imports, components, body, title — emitted
   // in true source order, with comments and blank lines woven in.
@@ -997,14 +1090,24 @@ export function formatPlan(plan: PlanNode, source: string, inPlace = false): str
     first && sameLine(bodyStart, first.span.start, source) && source.slice(bodyStart, first.span.start).trim() === ""
       ? bodyComments.shift()
       : undefined;
-  const retained =
-    inPlace || (bodyStart && bodyComments.length) ? withSettingsInPlace(slots, plan, source, inPlace) : undefined;
-  const itemLines = weaveSlots(retained ?? slots, bodyComments, source);
-
-  const bodyParts: Doc[] = retained ? [] : [...settings];
-  for (const sd of retained ? [] : sections) {
-    bodyParts.push("");
-    bodyParts.push(sd);
+  let remaining: Comment[] | undefined = bodyComments;
+  if (inPlace || (bodyStart && bodyComments.length)) {
+    const runs = settingRuns(slots, plan, source);
+    remaining = inPlace ? undefined : attachSettings(runs, plan, source, bodyComments, settings, sections);
+    if (!remaining) {
+      for (const run of runs) slots.push(verbatim(run[0]!.start, run.at(-1)!.end, source, true));
+      slots.sort((a, b) => a.start - b.start);
+    }
+  }
+  const itemLines = weaveSlots(slots, remaining ?? bodyComments, source);
+  const bodyParts: Doc[] = [];
+  if (remaining) {
+    for (const row of settings.values()) if (row) bodyParts.push(row);
+    for (const sd of sections.values()) {
+      if (!sd) continue;
+      bodyParts.push("");
+      bodyParts.push(sd);
+    }
   }
   if (itemLines.length) {
     if (bodyParts.length) bodyParts.push("");

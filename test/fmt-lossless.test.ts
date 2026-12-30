@@ -647,13 +647,24 @@ it("preserves comment owners and diagnostic multiplicity on seeded combinations 
       "for j in 0..1 {" + opening("loop") + nested + " }",
       "wall w thickness 100 { (0,0)" + gap("point") + "(3000,0) }",
     ];
-    const src =
-      'plan "P" {' + pick([" ", " # plan\n"]) + lines.map((s, j) => s + gap(String(j))).join("") + "}" + gap("file");
+    const header = 'plan "P" {' + pick([" ", " # plan\n"]);
+    const written = lines.map((s, j) => s + gap(String(j)));
+    const footer = "}" + gap("file");
+    const src = header + written.join("") + footer;
     const once = formatChecked(src);
     expect(once.parsed, src).toBe(true);
     expect(formatChecked(once.formatted), src).toEqual(once);
-    expect(commentOwners(once.formatted), src).toEqual(commentOwners(src));
     const before = codesOf(src);
+    // Predict the exact order independently from the generated statements.
+    // The readback retry for repeated or unknown settings keeps source order.
+    const order = ["grid", "north", "theme", "style", "let a", "let b", "for", "wall"];
+    const expected = before.some(
+      (code) => code === "W_SETTING_REPEATED" || code === "W_UNKNOWN_THEME_KEY" || code === "W_UNKNOWN_STYLE_KEY",
+    )
+      ? src
+      : header + order.map((prefix) => written.find((line) => line.startsWith(prefix))!).join("") + footer;
+    expect(commentOwners(once.formatted), src).toEqual(commentOwners(expected));
+    expect(commentOwners(expected), src).toHaveLength(commentOwners(src).length);
     expect(codesOf(once.formatted), src).toEqual(before);
     for (const code of before) seen.add(code);
   }
@@ -723,4 +734,31 @@ it("keeps opening and header comments on their own side of the brace", () => {
   }
   const src = 'plan "P" { # N\ngrid 50 let a=1 }';
   expect(format(src)).toBe('plan "P" {  # N\n  units mm\n  grid 50\n\n  let a = 1\n}\n');
+});
+
+it.each(["    ", "\t", ""])("formats every setting around a comment with input indent %j", (indent) => {
+  const src = [
+    'plan "P" {',
+    ...["units   mm", "# half metres", "grid   50", "north   up", "room at (0,0) size 3000x2000"].map(
+      (line) => indent + line,
+    ),
+    "}",
+  ].join("\n");
+  const once = formatChecked(src);
+  expect(once.parsed).toBe(true);
+  expect(once.formatted).toBe(
+    'plan "P" {\n  units mm\n  # half metres\n  grid 50\n  north up\n\n  room at (0, 0) size 3000x2000\n}\n',
+  );
+  expect(formatChecked(once.formatted)).toEqual(once);
+});
+
+it("orders and prints settings around a single retained setting", () => {
+  const src =
+    'plan "P" { let a=1 north    up # N\nheight   2700 + # slab\n\t   300 grid  50 # G\nsite {street south} # S\n}';
+  const once = formatChecked(src);
+  expect(once.parsed).toBe(true);
+  expect(once.formatted).toBe(
+    'plan "P" {\n  units mm\n  grid 50  # G\n  height   2700 + # slab\n  300\n  north up  # N\n  site {\n    street south\n    hemisphere north\n  }  # S\n\n  let a = 1\n}\n',
+  );
+  expect(formatChecked(once.formatted)).toEqual(once);
 });
