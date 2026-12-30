@@ -32,8 +32,8 @@ const dottedName = /^(?:[A-Za-z_]\w*\.)?\w*$/;
 
 // The outer alignments of each room axis are its sides. This table already crosses
 // the compiler chunk boundary. Exporting ROOM_EDGES there grows the embed path.
-const sides = Object.values(AXIS_ALIGNS).flatMap(([first, , last]) => [first, last]);
-const edges = new Set<string>([...sides, ...COMPASS_DIRECTIONS]);
+export const ROOM_SIDES = Object.values(AXIS_ALIGNS).flatMap(([first, , last]) => [first, last]);
+const edges = new Set<string>([...ROOM_SIDES, ...COMPASS_DIRECTIONS]);
 const isRoom = (item: CompletionItem) => item.detail?.startsWith("room · ");
 
 // Inside a label expression the core reports only the part under the caret.
@@ -45,6 +45,11 @@ function wholeWord(doc: string, start: number, end: number) {
   while (left > 0 && /[\w.]/.test(doc[left - 1])) left--;
   while (right < doc.length && /[\w.]/.test(doc[right])) right++;
   const { tokens } = lex(doc.slice(left, right), true);
+  // At {bay.|} the core has no word and the lexer stops just before the dot.
+  if (start === end) {
+    const id = tokens.find((t) => t.type === "ident" && left + t.end === start - 1);
+    return id ? { start: left + id.start, end } : { start, end };
+  }
   const id = tokens.find((t) => t.type === "ident" && left + t.start <= start && left + t.end >= end);
   return id ? { start: left + id.start, end: left + id.end } : { start, end };
 }
@@ -90,33 +95,48 @@ export function archCompletionSource(ctx: CompletionContext): CompletionResult |
   try {
     const doc = ctx.state.doc.toString();
     items = archComplete(doc, ctx.pos, undefined, (start, end) => {
-      ({ start: from, end: wordEnd } = wholeWord(doc, start, end));
-      word = doc.slice(from, wordEnd);
-      dotted = word.includes(".");
-      if ((from < ctx.pos && ctx.state.selection.main.empty) || dotted) to = wordEnd;
+      from = start;
+      wordEnd = end;
     });
+    if (!items.length) return null;
+    if (from < wordEnd || (doc[ctx.pos - 1] === "." && doc[ctx.pos] !== ".")) {
+      ({ start: from, end: wordEnd } = wholeWord(doc, from, wordEnd));
+    }
+    word = doc.slice(from, wordEnd);
+    dotted = word.includes(".");
+    if ((from < ctx.pos && ctx.state.selection.main.empty) || dotted) to = wordEnd;
     if (dotted && items.some(isRoom)) suffix = roomEdge(doc, from, word);
   } catch {
     return null; // completion is advisory — never break typing on a parse hiccup
   }
-  if (!items || items.length === 0 || (from === ctx.pos && !ctx.explicit)) return null;
+  if (from === ctx.pos && !ctx.explicit) return null;
   if (items.length === 1 && items[0]?.insertText) to = wordEnd;
-  // CodeMirror shares one range across all options. Before the dot, stop there for
-  // rooms and extend the edit for a wall. Inside the edge, put it back only for rooms.
-  const split = suffix !== "" && ctx.pos <= wordEnd - suffix.length && ctx.state.selection.main.empty;
-  if (split) to -= suffix.length;
-  const replaceWhole: Completion["apply"] = (view, item, start, end) => {
-    view.dispatch({
-      ...insertCompletionText(view.state, item.label, start, end + suffix.length),
-      annotations: pickedCompletion.of(item),
-    });
-  };
-  function applyFor(item: CompletionItem) {
-    if (!suffix || item.insertText) return item.insertText;
-    if (isRoom(item)) return split ? undefined : item.label + suffix;
-    return split ? replaceWhole : undefined;
-  }
   const dottedOptions = items.some((item) => item.label.includes("."));
+  const beforeDot = dotted && ctx.pos <= from + word.indexOf(".");
+  // A bare id cannot complete an edge. Leave Enter to the editor while typing it.
+  if (!ctx.explicit && dotted && !beforeDot && !dottedOptions) return null;
+
+  // CodeMirror filters on [from, to]. For automatic queries before a dot, match
+  // just the typed prefix. Extend the edit past the caret only on acceptance.
+  const split = suffix !== "" && ctx.pos <= wordEnd - suffix.length && ctx.state.selection.main.empty;
+  const roomEnd = split ? wordEnd - suffix.length : wordEnd;
+  if (dotted) to = !ctx.explicit && beforeDot ? ctx.pos : roomEnd;
+  function extendBy(extra: number): Completion["apply"] {
+    if (!extra) return undefined;
+    return (view, item, start, end) => {
+      view.dispatch({
+        ...insertCompletionText(view.state, item.label, start, end + extra),
+        annotations: pickedCompletion.of(item),
+      });
+    };
+  }
+  const replaceRoom = extendBy(roomEnd - to);
+  const replaceWhole = extendBy(wordEnd - to);
+  function applyFor(item: CompletionItem) {
+    if (!dotted || item.insertText) return item.insertText;
+    if (suffix && isRoom(item)) return split ? replaceRoom : item.label + suffix;
+    return replaceWhole;
+  }
   return {
     from,
     to,
@@ -127,8 +147,9 @@ export function archCompletionSource(ctx: CompletionContext): CompletionResult |
       detail: i.detail,
       info: i.doc,
     })),
-    // A dotted reference would filter out bare ids. Requery when a side changes.
-    ...(dotted && !dottedOptions ? { filter: false } : { validFor: dottedOptions ? dottedName : validFor }),
+    // Ctrl+Space can replace even a mismatched name. Requery when a side changes.
+    filter: !ctx.explicit || !dotted || dottedOptions,
+    validFor: dottedOptions ? dottedName : dotted ? undefined : validFor,
   };
 }
 

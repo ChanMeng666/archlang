@@ -1,9 +1,13 @@
 import { CompletionContext, insertCompletionText } from "@codemirror/autocomplete";
 import { EditorState, type TransactionSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
+import * as core from "archlang";
 import { COMPASS_DIRECTIONS, COMPLETION_KINDS, compile, completion, ROOM_EDGES } from "archlang";
 import { describe, expect, it } from "vitest";
-import { archCompletion, archCompletionSource, KIND_TO_CM } from "../src/arch-completion.js";
+import { TextEdit } from "vscode-languageserver-protocol";
+import { TextDocument } from "vscode-languageserver-textdocument";
+import { createHandlers } from "../../editors/vscode/src/handlers.js";
+import { archCompletion, archCompletionSource, KIND_TO_CM, ROOM_SIDES } from "../src/arch-completion.js";
 
 const DOC = `plan "X" {\n  units mm\n  let width = 4000\n  room at (0,0) size 4000x3000 label "R"\n  ro\n}`;
 const AFTER_RO = DOC.indexOf("\n  ro\n") + 5; // caret just past the "ro" prefix
@@ -165,8 +169,8 @@ describe("archCompletionSource", () => {
       const stair = "stair id=s1 at (0,0) size 1000x3000 dir up\n  landing at (0,0) size 1000x1000";
       const text = `plan "X" {\n  ${stair}\n  door id=d at (0,0) width 900 on ${typed}\n}`;
       const doc = text.replaceAll("|", "");
-      const result = archCompletionSource(stubContext({ doc, pos: text.indexOf("|") }))!;
-      expect(doc.slice(result.from, result.to)).toBe(typed.replaceAll("|", ""));
+      const state = EditorState.create({ doc, selection: { anchor: text.indexOf("|") } });
+      expect(accept(state, "s1.landing", false)).toBe(doc.replace(typed.replaceAll("|", ""), "s1.landing"));
     },
   );
 
@@ -187,9 +191,9 @@ describe("archCompletionSource", () => {
   });
 
   // CodeMirror requests completions at selection.from, even for a backwards selection.
-  function accept(state: EditorState, label: string) {
+  function accept(state: EditorState, label: string, explicit = true) {
     const pos = state.selection.main.from;
-    const result = archCompletionSource(new CompletionContext(state, pos, true))!;
+    const result = archCompletionSource(new CompletionContext(state, pos, explicit))!;
     const item = result.options.find((o) => o.label === label)!;
     const to = result.to ?? pos;
     if (typeof item.apply === "function") {
@@ -203,6 +207,18 @@ describe("archCompletionSource", () => {
       return view.state.doc.toString();
     }
     return state.update(insertCompletionText(state, item.apply ?? item.label, result.from, to)).state.doc.toString();
+  }
+
+  // Only tests can cross the workspace boundary. Run the same edits through
+  // both adapters and compare each completed document with the intended text.
+  const handlers = createHandlers(core);
+  function expectBoth(state: EditorState, label: string, expected: string) {
+    expect(accept(state, label)).toBe(expected);
+    const doc = TextDocument.create("file:///edges.arch", "arch", 1, state.doc.toString());
+    const pos = doc.positionAt(state.selection.main.from);
+    const edit = handlers.completion(doc, pos).find((item) => item.label === label)?.textEdit;
+    if (!TextEdit.is(edit)) throw new Error(`Expected a VS Code text edit for ${label}`);
+    expect(TextDocument.applyEdits(doc, [edit])).toBe(expected);
   }
 
   it.each([
@@ -219,19 +235,35 @@ describe("archCompletionSource", () => {
       const pos = start + delta;
       const state = EditorState.create({ doc, selection: { anchor: pos } });
       const result = archCompletionSource(new CompletionContext(state, pos, true))!;
-      const fixed = accept(state, "bay");
-      expect(fixed).toBe(doc.replace("bax.top", "bay.top"));
+      const fixed = doc.replace("bax.top", "bay.top");
+      expectBoth(state, "bay", fixed);
       expect(compile(fixed).diagnostics).toEqual([]);
       expect(doc.slice(result.from, result.to)).toBe(delta <= 3 ? "bax" : "bax.top");
-      // CodeMirror otherwise filters "bay" out against the old text, including its edge.
-      expect(result.filter).toBe(false);
       expect(result.validFor).toBeUndefined();
       if (lead === "door on ") {
-        const wall = accept(state, "n");
-        expect(wall).toBe(doc.replace("bax.top", "n"));
+        const wall = doc.replace("bax.top", "n");
+        expectBoth(state, "n", wall);
         expect(compile(wall).diagnostics).toEqual([]);
       }
     }
+  });
+
+  it.each(["furniture bed against bay.top", "door on bay.top", "furniture bed against bay."])(
+    "leaves Enter alone after the dot in %s",
+    (line) => {
+      const doc = `plan "P" { room id=bay at (0,0) size 3000x3000 ${line}
+}`;
+      const pos = doc.indexOf("\n");
+      expect(archCompletionSource(stubContext({ doc, pos, explicit: false }))).toBeNull();
+      expect(archCompletionSource(stubContext({ doc, pos, explicit: true }))?.options.map((o) => o.label)).toContain(
+        "bay",
+      );
+    },
+  );
+
+  it("derives exactly the core room edges from the outer axis alignments", () => {
+    // The axes are listed vertically first, the core edges horizontally first.
+    expect([...ROOM_SIDES].sort()).toEqual([...ROOM_EDGES].sort());
   });
 
   it("keeps only real sides of an upper-storey room and rechecks the popup after a dot", () => {
@@ -245,12 +277,12 @@ describe("archCompletionSource", () => {
     const start = plan("bax").indexOf("bax");
     const state = (ref: string) => EditorState.create({ doc: plan(ref), selection: { anchor: start + 2 } });
     for (const side of [...ROOM_EDGES, ...COMPASS_DIRECTIONS]) {
-      const fixed = accept(state(`bax.${side}`), "bay");
-      expect(fixed).toBe(plan(`bay.${side}`));
+      const fixed = plan(`bay.${side}`);
+      expectBoth(state(`bax.${side}`), "bay", fixed);
       expect(compile(fixed).errors).toEqual([]);
     }
     for (const stale of ["topper", "cx", "center", "middle", "landing", "x".repeat(60_000)]) {
-      expect(accept(state(`bax.${stale}`), "bay")).toBe(plan("bay"));
+      expectBoth(state(`bax.${stale}`), "bay", plan("bay"));
     }
     const plain = archCompletionSource(new CompletionContext(state("bax"), start + 2, true))!;
     expect((plain.validFor as RegExp).test("ba.top")).toBe(false);
@@ -261,10 +293,28 @@ describe("archCompletionSource", () => {
     const start = doc.indexOf("bay.top");
     for (const delta of [2, 3, 4, 7]) {
       const state = EditorState.create({ doc, selection: { anchor: start + delta } });
-      const fixed = accept(state, "n");
-      expect(fixed).toBe(doc.replace("bay.top", "n"));
+      const fixed = doc.replace("bay.top", "n");
+      expectBoth(state, "n", fixed);
       expect(compile(fixed).errors).toEqual([]);
     }
+  });
+
+  it("replaces an unfinished dotted name after the dot inside a label", () => {
+    const doc = 'plan "P" { let n = 1 room id=bay at (0,0) size 3000x3000 label "房 {bay.}" }';
+    const pos = doc.indexOf(".}") + 1;
+    const state = EditorState.create({ doc, selection: { anchor: pos } });
+    const fixed = doc.replace("{bay.}", "{n}");
+    expectBoth(state, "n", fixed);
+    expect(compile(fixed).diagnostics).toEqual([]);
+    expect(archCompletionSource(new CompletionContext(state, pos, false))).toBeNull();
+  });
+
+  it("inserts after a range without consuming its lower bound", () => {
+    const doc = 'plan "P" { let n = 1 for i in n.. { room at (0,0) size 3000x3000 } }';
+    const state = EditorState.create({ doc, selection: { anchor: doc.indexOf("..") + 2 } });
+    const fixed = accept(state, "n");
+    expect(fixed).toBe(doc.replace("n..", "n..n"));
+    expect(compile(fixed).errors).toEqual([]);
   });
 
   it("drops an edge in a room-only slot even when the comment ends in on", () => {
@@ -276,8 +326,8 @@ describe("archCompletionSource", () => {
         b.top at center width 900
     }`;
     const state = EditorState.create({ doc, selection: { anchor: doc.indexOf("b.top") } });
-    const fixed = accept(state, "b");
-    expect(fixed).toBe(doc.replace("b.top", "b"));
+    const fixed = doc.replace("b.top", "b");
+    expectBoth(state, "b", fixed);
     expect(compile(fixed).errors).toEqual([]);
   });
 
