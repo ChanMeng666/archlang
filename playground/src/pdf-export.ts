@@ -10,7 +10,7 @@
  * picture of it (`picturePdf`), lettered by the browser's fonts, with the note the status shows.
  */
 import type { Scene } from "archlang";
-import { toPdf } from "archlang/pdf-path";
+import { pdfPictureSvg, toPdf } from "archlang/pdf-path";
 import PDFDocument from "pdfkit";
 import { PDF_PICTURE_NOTE, paperSizeMm, picturePageSize } from "./picture-pdf.js";
 import { svgToCanvas } from "./raster-export.js";
@@ -94,7 +94,7 @@ export async function planPdf(scene: Scene, svg: string): Promise<{ bytes: Uint8
   if (undrawn === 0) return { bytes, note };
   // The page carries one face, and some of this text is not in it (a CJK label). Vector, it would be
   // empty boxes: save a picture instead, lettered by the browser's fonts.
-  const canvas = await svgToCanvas(svg);
+  const canvas = await svgToCanvas(pdfPictureSvg(scene, svg));
   const page = picturePageSize(paperSizeMm(svg), canvas);
   return {
     bytes: await picturePdf(canvas.toDataURL("image/png"), page.width, page.height),

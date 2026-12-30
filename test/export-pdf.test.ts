@@ -644,6 +644,25 @@ describe("PDF export", () => {
       expect(Math.abs((Number(edge[1]) * k * 25.4) / 72 - 20_000_000 / denom)).toBeLessThan(0.01);
     });
 
+    it("uses the sheet's not_to_scale wording only in the generated scale row", async () => {
+      for (const [words, stamp] of [
+        ["", "NOT TO SCALE"],
+        ['sheet text { not_to_scale "SIN ESCALA" }', "SIN ESCALA"],
+      ]) {
+        const src = `plan "Large" {
+          paper A0 scale 1:50
+          ${words}
+          title { project "1:50" }
+          wall exterior thickness 200 { (0,0) (260000,0) }
+        }`;
+        const scene = planOf(src);
+        const printed = pdfStrings(await toPdf(scene));
+        expect(printed).toContain(stamp);
+        expect(printed.filter((s) => s === "1:50")).toHaveLength(1);
+        expect(scene.chrome!.titleBlock!.rows.filter((row) => row.v === "1:50")).toHaveLength(2);
+      }
+    });
+
     it("shrinks a scaled sheet and its drawing together, and warns only past 14,400 pt", async () => {
       const src = `plan "Large" {
         paper A0 scale 1:50

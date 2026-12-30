@@ -298,10 +298,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The library exports `lintAfterCompile()`. Use it alongside `compile()` to get lint
   findings without repeating the compiler's off-wall warnings for doors, windows
   and cased openings.
-- Doors crossing a curved-to-straight wall joint now swing from the cut jambs.
-  DXF keeps circulation paths dashed and reports truncated room metadata.
+- Doors crossing a joint between curves or between a curve and a straight wall
+  now swing from the cut jambs. DXF keeps circulation paths dashed. The CLI
+  and library (`toDxf` with `onDiagnostic`) report truncated room metadata.
   PDF skips zero-width strokes and warns when it reduces a sheet's scale to keep
-  both sides within 14,400 points.
+  both sides within 14,400 points. The scale row uses the sheet's wording for
+  `not_to_scale`, including when the PDF is saved as a picture.
 
 ## [1.83.0] - 2026-12-28
 

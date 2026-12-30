@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import * as raster from "../src/raster-export.js";
 import { describe, expect, it, vi } from "vitest";
 import { compile } from "archlang";
 import { planPdf } from "../src/pdf-export.js";
@@ -6,10 +8,44 @@ import { MAX_RASTER_EDGE, rasterSize } from "../src/raster-export.js";
 
 const svgWith = (vb: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}"><g/></svg>`;
 
+// Both PDF cases share the download module's cached font, in either test order.
+const fontResponse = async () =>
+  new Response(new Uint8Array(readFileSync(new URL("../../assets/fonts/Roboto-Regular.ttf", import.meta.url))));
+
+it("changes just the scale stamp before drawing a reduced PDF as a picture", async () => {
+  const source = (scale: number) => `plan "Picture" {
+    paper A0 scale 1:${scale}
+    sheet text { not_to_scale "SIN ESCALA" }
+    title { project "1:50" }
+    wall exterior thickness 200 { (0,0) (260000,0) }
+    room at (0,0) size 3000x3000 label "厨房"
+  }`;
+  const stop = new Error("reached the canvas");
+  const canvas = vi.spyOn(raster, "svgToCanvas").mockRejectedValue(stop);
+  vi.stubGlobal("fetch", fontResponse);
+  try {
+    const large = compile(source(50));
+    expect(large.errors).toEqual([]);
+    expect(large.svg.match(/>1:50<\/text>/g)).toHaveLength(2);
+    await expect(planPdf(structuredClone(large.scene!), large.svg)).rejects.toBe(stop);
+    const picture = canvas.mock.calls[0]![0];
+    expect(picture).toContain(">SIN ESCALA</text>");
+    expect(picture.match(/>1:50<\/text>/g)).toHaveLength(1);
+    expect(picture).toContain("厨房");
+    const fits = compile(source(100));
+    expect(fits.errors).toEqual([]);
+    await expect(planPdf(structuredClone(fits.scene!), fits.svg)).rejects.toBe(stop);
+    expect(canvas.mock.calls[1]![0]).toBe(fits.svg);
+  } finally {
+    canvas.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
 it("shows an out-of-range PDF error without trying the missing-glyph picture fallback", async () => {
   const { scene, svg } = compile(`plan "T" { paper A4 scale 1${"0".repeat(308)}:1 column at (0,0) size 1x1 }`);
   // The page is refused before pdfkit reads the font.
-  vi.stubGlobal("fetch", async () => new Response(new Uint8Array()));
+  vi.stubGlobal("fetch", fontResponse);
   try {
     await expect(planPdf(scene!, svg)).rejects.toThrow("E_OUT_OF_RANGE");
   } finally {

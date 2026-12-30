@@ -199,7 +199,8 @@ table fewer.
   and title block moved to the sheet's bottom corners. An explicit `--width` still wins.
 - **PDF** — the page is the true ISO size in PostScript points, so `-f pdf` prints 1:200
   on a real A1. If the drawing makes either side exceed 14,400 pt, the PDF shrinks
-  the whole page uniformly, marks the scale row `NTS` and reports `W_PDF_SCALE_REDUCED`.
+  the whole page uniformly and reports `W_PDF_SCALE_REDUCED`. The scale row reads
+  `NOT TO SCALE` or the value of `not_to_scale` in your `sheet text` block.
   Choose a coarser scale to print at the declared ratio.
 - **`describe()`** — gains a [`sheet`](analysis.md#the-sheet) block. It is absent for a
   plan with no `paper`.
@@ -4817,7 +4818,7 @@ authored window kind or `glazed_sliding` stands alone in the legend, where the E
 |---|---|---|
 | `project` `drawn_by` `date` `number` `revision` | `PROJECT` `DRAWN BY` `DATE` `DRAWING NO.` `REVISION` | Title block captions |
 | `scale` `level` | `SCALE` `LEVEL` | Title block captions the sheet stamps itself |
-| `not_to_scale` | `NOT TO SCALE` | Scale value without `paper` |
+| `not_to_scale` | `NOT TO SCALE` | Scale value without `paper` or on a reduced PDF sheet |
 | `room_schedule` `no` `name` `area` `net_area` | `ROOM SCHEDULE` `NO.` `NAME` `AREA (CENTRELINE, m²)` `NET AREA (m²)` | The room schedule's caption and headings |
 | `subtotal` `total` `no_zone` | `SUBTOTAL` `TOTAL` `(no zone)` | Its closing rows, and the heading over rooms in no `zone` |
 | `woflv_areas` `woflv_from_2` `woflv_1_to_2` `woflv_under_1` `woflv_counted` | `WoFlV AREAS (m²)` `FROM 2 m` `1–2 m` `UNDER 1 m` `COUNTED (WoFlV)` | The caption and area headings of the living-area table drawn with `--overlay woflv`. It shares `name`, `total` and `decimal` with the room schedule. |

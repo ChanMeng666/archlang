@@ -1156,11 +1156,10 @@ interface DoorRun {
   segments(host: WallSegment): readonly WallSegment[];
 }
 
-/** Give a door the same two finite jambs as cutThrough. Follow at most the cut's
+/** Give each door its own reader for the two finite jambs of cutThrough. Follow at most the cut's
  * bounded neighbourhood, including for a proposed move or width. Cache the first
  * (resolved) position only, so lint trials cannot grow the cache or displace it. */
 export function bindDoorRun(host: WallSegment, segments: DoorRun["segments"]): void {
-  if (mixedJambs.has(host)) return;
   const run = { host, segments };
   let saved: { x: number; y: number; width: number; form?: JambForm; result: [Point, Point] | null } | undefined;
   mixedJambs.set(host, (at, width, form) => {
@@ -1189,13 +1188,14 @@ function mixedCut(run: DoorRun, at: Point, width: number, form?: JambForm): [Poi
     const dir = span.dir * step;
     // On the original radius retain the centreline intersection, not the
     // midpoint of the two concentric faces (different for parallel jambs).
-    if (!outer.bent && !inner.bent) return onFace(span, dir * (arc ? jambHalf(arc, width, form) : half), span.r);
+    if (!outer.tail.length && !inner.tail.length)
+      return onFace(span, dir * (arc ? jambHalf(arc, width, form) : half), span.r);
     mixed = true;
     const end = (f: CutFace, r: number) =>
       f.tail.length ? edgeEnd(f.tail[f.tail.length - 1]!) : onFace(span, dir * f.turn, r);
     const a = end(outer, span.r + h);
     const b = end(inner, span.r - h);
-    // Coming from the straight side the jamb can end on an arc. Intersect
+    // A jamb crossing from a line or a different circle can end on an arc. Intersect
     // that centreline with the finite jamb. At a mitre the two faces can
     // belong to different segments, in which case use the reveal midpoint.
     const axis = outer.axis;
@@ -1352,7 +1352,7 @@ function pastEnd(
   }
   if (mixed) {
     if (!measuring) chargeDraw(0, FOLLOW_WORK * run.length);
-  } else if (straight || measuring) return fallback;
+  } else if (straight) return fallback;
 
   const band: BandFaces = {};
   const points = [run[0]!.a, ...run.map((s) => s.b)];

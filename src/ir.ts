@@ -2455,7 +2455,7 @@ function resolveBody(
     .flatMap((e) => {
       const el = e.resolved!;
       if (el.kind === "door" && el.host && (!el.doorKind || el.doorKind === "hinged" || el.doorKind === "double"))
-        bind(el.host);
+        el.host = bind(el.host);
       const def = registry.byKind.get(el.kind);
       if (e.node.expectation) {
         expected ??= [];

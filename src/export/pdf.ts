@@ -59,6 +59,8 @@ import {
   layoutChrome,
   scaleBarLabel,
   type TitleRow,
+  type TitleBlockBox,
+  titleRowStacks,
   titleRowLines,
   titleRows,
 } from "../chrome-layout.js";
@@ -72,7 +74,8 @@ import { tintUnderPattern } from "../sheet-tables.js";
 import { isGroundSurfacePattern } from "./ground-pattern.js";
 import { hatchId, hatchPattern, type HatchSpec } from "../hatches.js";
 import { fmt2, fmt4, outOfRangeDiagnostic } from "../num-format.js";
-import { effDash, knockoutMasks } from "../backends/svg.js";
+import { effDash, knockoutMasks, renderSvg } from "../backends/svg.js";
+import { SHEET_WORDS } from "../sheet-text.js";
 import { HEADROOM_LAYER } from "../overlays/headroom.js";
 import { WOFLV_TABLE_LAYER } from "../overlays/woflv-table.js";
 
@@ -715,6 +718,28 @@ function reducedSheet(scene: Scene): boolean {
   return !!scene.sheet?.page && Math.max(scene.width, scene.height) > ((MAX_PAGE_PT * 25.4) / 72) * scene.sheet.denom;
 }
 
+/** Update just the generated scale row, even if the project has the same
+ * text. The original block is still used by the preview and SVG download. */
+function pdfTitleBlock(scene: Scene, block: TitleBlockBox): TitleBlockBox {
+  if (!scene.scale || !reducedSheet(scene)) return block;
+  const index = titleRows(scene.title, undefined).length;
+  const scale = block.rows[index];
+  if (!scale) return block;
+  const row: TitleRow = { k: scale.k, v: scale.notToScale ?? SHEET_WORDS.not_to_scale };
+  if (titleRowStacks(row, SHEET_WORDS.scale, false)) row.stacked = true;
+  const rows = block.rows.slice();
+  rows[index] = row;
+  return { ...block, rows };
+}
+
+/** Letter the raster fallback from the same title block as the vector file. */
+export function pdfPictureSvg(scene: Scene, svg: string): string {
+  const chrome = scene.chrome;
+  if (!chrome?.titleBlock) return svg;
+  const titleBlock = pdfTitleBlock(scene, chrome.titleBlock);
+  return titleBlock === chrome.titleBlock ? svg : renderSvg({ ...scene, chrome: { ...chrome, titleBlock } });
+}
+
 /** Points per model mm, or zero for an unrepresentable page. Both paths shrink
  * the page and the drawing together, including pens, lettering and patterns. */
 export function pdfPageScale(scene: Scene, report?: PdfOptions["onDiagnostic"]): number {
@@ -957,27 +982,16 @@ function drawChrome(doc: any, scene: Scene, ctx: TextCtx): void {
 
   // Title block (framed metadata rows).
   if (chrome.titleBlock) {
-    const { x0, y0, w: boxW, h: boxH, rowH, fs, pad, rows } = chrome.titleBlock;
+    const tb = pdfTitleBlock(scene, chrome.titleBlock);
+    const { x0, y0, w: boxW, h: boxH, rowH, fs, pad, rows } = tb;
     if (thin !== 0) {
       doc.lineWidth(thin).undash();
       doc.rect(x0, y0, boxW, boxH).stroke(theme.annotation);
     }
-    const tb = chrome.titleBlock;
-    // Only the generated scale row changes. A project or revision may have the same text.
-    const scaleRow = scene.scale && reducedSheet(scene) ? titleRows(scene.title, undefined).length : -1;
     rows.forEach((ln: TitleRow, i: number) => {
       const ly = titleRowLines(tb, i);
       drawText(doc, ctx, { x: x0 + pad, y: ly.caption }, ln.k, fs * 0.8, "start", undefined, theme.annotationMuted);
-      drawText(
-        doc,
-        ctx,
-        { x: x0 + boxW - pad, y: ly.value },
-        i === scaleRow ? "NTS" : ln.v,
-        fs,
-        "end",
-        undefined,
-        theme.annotation,
-      );
+      drawText(doc, ctx, { x: x0 + boxW - pad, y: ly.value }, ln.v, fs, "end", undefined, theme.annotation);
       if (i > 0 && thin !== 0) {
         doc
           .lineWidth(thin * 0.5)

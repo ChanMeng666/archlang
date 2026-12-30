@@ -92,3 +92,58 @@ it("carries both jambs through two separate instance frames on an upper storey",
   expect(arcs[1]!.center.x).toBeCloseTo(9400, 8);
   expect(arcs[1]!.center.y).toBeCloseTo(0, 8);
 });
+
+// Both jamb lines are parallel to the normal at (0,-2900). Intersect
+// x = +/-700 with each circle independently of the cutter.
+it.each([
+  ["opposite curvature", "(2900,-5800) radius 2900 ccw", -5800 + Math.sqrt(2900 ** 2 - 700 ** 2)],
+  ["different radius", "(6000,3100) radius 6000 cw", 3100 - Math.sqrt(6000 ** 2 - 700 ** 2)],
+  ["one circle", "(2900,0) radius 2900 cw", -Math.sqrt(2900 ** 2 - 700 ** 2)],
+] as const)("hangs both leaves on their own arc with %s", (_, next, y) => {
+  const source = (kind: string, side = "") => `plan "Pair" {
+    wall id=w exterior thickness 100 { (-2900,0) arc (0,-2900) radius 2900 cw arc ${next} }
+    door ${kind} at (0,-2900) width 1400 wall w ${side}
+  }`;
+  const pair = leaves(source("double")).leaves;
+  expect(pair).toHaveLength(2);
+  const left = { x: -700, y: -Math.sqrt(2900 ** 2 - 700 ** 2) };
+  const right = { x: 700, y };
+  for (const [k, side, hinge, far] of [
+    [0, "left", left, right],
+    [1, "right", right, left],
+  ] as const) {
+    const single = leaves(source("", "hinge " + side)).leaves[0]!;
+    for (const leaf of [pair[k]!, single]) {
+      expect(leaf.hinge.x).toBeCloseTo(hinge.x, 7);
+      expect(leaf.hinge.y).toBeCloseTo(hinge.y, 7);
+    }
+    expect(single.farJamb.x).toBeCloseTo(far.x, 7);
+    expect(single.farJamb.y).toBeCloseTo(far.y, 7);
+    expect(pair[k]!.farJamb.x).toBeCloseTo(0, 7);
+    expect(pair[k]!.farJamb.y).toBeCloseTo((left.y + right.y) / 2, 7);
+  }
+});
+
+it("meets the third circle through the short arc of a tight inside corner", () => {
+  const src = `plan "P" {
+    units mm
+    grid 0
+    wall id=w exterior thickness 300 {
+      (-2900,0) arc (0,-2900) radius 2900 cw arc (51.96,-2870) radius 400 cw arc (2000,-1500) radius 3000 cw
+    }
+    door id=o on w at 4400 width 900
+  }`;
+  const { farJamb: p } = leaves(src).leaves[0]!;
+  // The last centre is one perpendicular from the chord midpoint.
+  const dx = 2000 - 51.96;
+  const dy = -1500 + 2870;
+  const chord = Math.hypot(dx, dy);
+  const k = Math.sqrt(3000 ** 2 - (chord / 2) ** 2) / chord;
+  const cx = 51.96 + dx / 2 - k * dy;
+  const cy = -2870 + dy / 2 + k * dx;
+  expect(Math.hypot(p.x - cx, p.y - cy)).toBeCloseTo(3000, 7);
+  // The far reveal is half a width along the tangent at station 4400.
+  const a = 4400 / 2900;
+  expect(p.x * Math.sin(a) - p.y * Math.cos(a)).toBeCloseTo(450, 7);
+  expect(p.y).toBeLessThan(cy);
+});
