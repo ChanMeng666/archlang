@@ -20,6 +20,7 @@
  * relocation stopped is never offered to the memo.
  */
 
+import { sheetTableNodes } from "../src/sheet-table-nodes.js";
 import { resolveAll, resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -295,7 +296,7 @@ const whole = (src: string, total: readonly number[] = [0, 0]) => {
     () => {
       for (const l of res.levels) {
         drawStorey(l.level);
-        drawScene(l.ir, {}, BUILTIN_RUNTIME, undefined);
+        drawScene(l.ir, {}, BUILTIN_RUNTIME, undefined, sheetTableNodes);
       }
     },
     [0, 0],
@@ -308,7 +309,7 @@ function* measureStoreys(src: string, start: readonly number[] = [0, 0], world: 
   const res = resolveAll(parse(src, BUILTIN_REGISTRY).plan!, BUILTIN_REGISTRY, world);
   for (const ir of res.levels.length > 0 ? res.levels.map((l) => l.ir) : [res.ir]) {
     yield meterDraw(() => {
-      drawScene(ir, {}, BUILTIN_RUNTIME, undefined);
+      drawScene(ir, {}, BUILTIN_RUNTIME, undefined, sheetTableNodes);
     }, start);
   }
 }
@@ -866,7 +867,7 @@ suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
   const draw = (src: string, start: number, hold: boolean) =>
     meterDraw(
       () => {
-        drawScene(ir(src), {}, BUILTIN_RUNTIME, undefined);
+        drawScene(ir(src), {}, BUILTIN_RUNTIME, undefined, sheetTableNodes);
       },
       [0, 0, 0, start],
       undefined,
@@ -963,7 +964,7 @@ suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
     let stopped = false;
     const m = meterDraw(
       () => {
-        nodes = drawScene(ir(src), {}, BUILTIN_RUNTIME, undefined).nodes;
+        nodes = drawScene(ir(src), {}, BUILTIN_RUNTIME, undefined, sheetTableNodes).nodes;
         stopped = labelsStopped();
       },
       [0, 0, 0, start],
@@ -1051,7 +1052,7 @@ suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
     const atRun = (left: number) =>
       meterDraw(
         () => {
-          drawScene(ir(src), {}, BUILTIN_RUNTIME, undefined);
+          drawScene(ir(src), {}, BUILTIN_RUNTIME, undefined, sheetTableNodes);
         },
         undefined,
         [0, 0, 0, MAX_LABEL_WORK_TOTAL - left],

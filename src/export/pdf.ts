@@ -30,7 +30,7 @@
  * and every legend swatch, re-framed as the SVG frames it (card RM9.114 (2): at 1:500 the flat
  * stand-in made the paving, poché and tarmac swatches one colour). Every other pattern (the walls'
  * poché) keeps a flat stand-in: `fillColor` collapses the `url(#…)` ref to {@link Theme.pocheBase},
- * except where `tintUnderPattern` (`src/sheet-tables.ts`) names a colour underneath, which then
+ * except where `tintUnderPattern` (`src/sheet-table-nodes.ts`) names a colour underneath, which then
  * shows with no fill over it.
  * The `wallFill` layer is exactly one `hatch` primitive, so a switch with no `hatch`
  * case draws every wall hollow; the `default` below is an exhaustiveness guard so a
@@ -70,7 +70,7 @@ import { northBearingDeg } from "../algebra/d4.js";
 import { BUNDLED_FONT_FAMILY, type FontPlan, bundledFontPath, glyphDiagnostics, planFonts } from "../backends/font.js";
 import { diag } from "../diag.js";
 import type { Diagnostic } from "../diagnostics.js";
-import { tintUnderPattern } from "../sheet-tables.js";
+import { tintUnderPattern } from "../sheet-table-nodes.js";
 import { isGroundSurfacePattern } from "./ground-pattern.js";
 import { hatchId, hatchPattern, type HatchSpec } from "../hatches.js";
 import { fmt2, fmt4, outOfRangeDiagnostic } from "../num-format.js";

@@ -111,17 +111,6 @@ function orientedRect(c: Point, along: Point, halfLen: number, halfThick: number
   return [translated(sub(c, a), b, -1), translated(add(c, a), b, -1), add(add(c, a), b), add(sub(c, a), b)];
 }
 
-/** A `glazed_sliding` door's symbol in a legend swatch, on a wall as deep as the box. */
-export function doorSwatch(
-  box: { x: number; y: number; w: number; h: number },
-  theme: Theme,
-  sizes: RenderSizes,
-): SceneNode[] {
-  const at = pointAt(box.x + box.w / 2, box.y + box.h / 2);
-  const dr = { at, width: box.w, doorKind: "glazed_sliding", slide: "right" } as RDoor;
-  return renderDoorPanels(dr, { theme, sizes, dir: pointAt(1, 0), thickness: box.h });
-}
-
 /**
  * How far a `barn` panel is longer than its leaf at each end, as a share of the leaf: fully open, a panel
  * ends this much past its track. A `slide both` leaf has both ends' overlap at its jamb (`lap`).

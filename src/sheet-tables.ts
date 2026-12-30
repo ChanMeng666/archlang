@@ -20,11 +20,11 @@
  * - **The opt-in is authored.** The compiler never decides a sheet wants a schedule.
  *
  * Everything is emitted as ordinary Scene primitives on the `annotations` pass, so all
- * four backends (SVG, PNG, PDF, DXF) draw the tables from the one implementation here
+ * four backends (SVG, PNG, PDF, DXF) draw the tables from the one implementation in `sheet-table-nodes.ts`
  * rather than each re-deriving the geometry the way the title block still is. The ASCII
  * backend reads only the fabric layers, so `-f txt` stays chrome-free.
  *
- * Pure and deterministic: sizes all step off {@link RenderSizes}, so a future
+ * Pure and deterministic: sizes all step off `RenderSizes`, so a future
  * paper/scale-driven `sizes` flows through unchanged, and numbers route through
  * {@link fmt2}. Text is drawn in ASCII + `m²` only — the PNG backend rasterizes with a
  * bundled Roboto that carries no CJK, the same portability constraint that keeps the axis
@@ -33,7 +33,6 @@
  * {@link roomScheduleFromAreas}, which `describe()` also reads: the rows stay the plan's facts.
  */
 
-import { pointAt } from "./algebra/coordinates.js";
 import { chargeSteps, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./expr.js";
 import {
   inZone,
@@ -48,45 +47,33 @@ import {
 import type { ResolvedElement } from "./ir/types.js";
 import type { FixtureSchedule } from "./fixture-schedule.js";
 import { plainText } from "./text-safe.js";
-import { OUTDOOR_KINDS, type OutdoorKind, type Point } from "./ast.js";
+import { OUTDOOR_KINDS, type OutdoorKind } from "./ast.js";
 import type { Bounds } from "./geometry.js";
 import type { BandWall } from "./geometry/band.js";
 import type { BoardsLegendField, HatchSpec } from "./hatches.js";
 import {
   BOARDS_MATERIAL,
   boardsLegendFields,
-  boardsPatternId,
   floorMaterialsUsed,
-  groundSwatchFrame,
   hatchedWalls,
   hatchesUsed,
   hatchId,
-  NEW_WORK_FILL,
 } from "./hatches.js";
 import type { ROutdoor, RFurniture, RRoom } from "./ir.js";
 import type { ZoneFillRow, ZoneFills } from "./zone-fill.js";
 import { LOAD_BEARING, WINDOW_KINDS, type WindowKind } from "./grammar/tokens.js";
 import { ROUTE_KINDS, type RouteKind } from "./ast.js";
-import { ROUTE_STYLES, routeSegmentNodes, swatchArrow } from "./elements/route.js";
-import { groundMaterialsUsed, groundTintUnder, outdoorAreaMm2 } from "./elements/outdoor.js";
-import { floorWash } from "./elements/room.js";
-import { doorSwatch } from "./elements/door-panels.js";
-import { windowSwatch } from "./elements/window.js";
-import { weightWidth } from "./scene.js";
-import { dashedPattern } from "./elements/glyph-lib.js";
-import type { RenderSizes, SceneNode } from "./scene.js";
-import type { Theme } from "./theme.js";
-import { FAMILY_OF, FIXTURE_CATEGORIES, fixtureGlyph, hasFixtureGlyph } from "./elements/fixtures-glyphs.js";
+import { ROUTE_STYLES } from "./elements/route.js";
+import { groundMaterialsUsed, outdoorAreaMm2 } from "./elements/outdoor.js";
+import { FAMILY_OF, FIXTURE_CATEGORIES, hasFixtureGlyph } from "./elements/fixtures-glyphs.js";
 import { fmt2, plainDigits, roundArea } from "./num-format.js";
 import { roomAreaMm2 } from "./analyze/rooms.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands } from "./analyze/net-area-memo.js";
 import { r2 } from "./describe/shared.js";
 import { openingCount, openingTypeRows, type OpeningRow } from "./opening-schedule.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
-import { CORE_RATIO, drawsCoreBand } from "./elements/wall-core-band.js";
+import { drawsCoreBand } from "./elements/wall-core-band.js";
 import { cellCount, fitEnd, hasWide, inkWidth, JOINS, textWidth } from "./text-metrics.js";
-import { rectRing } from "./geometry/polygon.js";
-import { pushAll } from "./many.js";
 import { nameOrId, writtenLabel } from "./element-name.js";
 
 // ---- schedule data -----------------------------------------------------------
@@ -539,7 +526,7 @@ function hatchName(h: HatchSpec, text: SheetText, fmt = fmt2): string {
  *    (key-sorted) `hatches` order, so the swatch can reuse the very `<pattern>` the walls
  *    are filled with. A plan with one poché gets one row.
  * 2. **Fixtures** — one row per distinct furniture category present that
- *    {@link fixtureGlyph} draws a dedicated symbol for, in {@link FIXTURE_CATEGORIES}
+ *    `fixtureGlyph` draws a dedicated symbol for, in {@link FIXTURE_CATEGORIES}
  *    (catalog) order — NOT source order, so the legend reads as a stable reference list
  *    while the schedule reads as the plan. A category with no symbol draws a plain
  *    labelled rectangle in the plan, which needs no legend row, so it gets none; a plan
@@ -795,6 +782,19 @@ export interface RoomCellNames {
   exteriorCells?: readonly string[];
 }
 
+/**
+ * An area cell: always two decimal places, so the column reads as a column
+ * (`12.00`, not `12`). Deterministic — the input is the row's already rounded
+ * number, so fixing it to the same 2dp cannot drift (the idiom the in-plan area label
+ * uses at 1dp). {@link fmt2} stays the formatter for every *geometric* number here. An
+ * omitted net area (see `analyze/net-area.ts`) draws `-`, the table's ASCII "no value"
+ * (the DOOR & WINDOW SCHEDULE's HAND column uses the same mark).
+ */
+export const cellOf =
+  (text: SheetText) =>
+  (m2: number | undefined): string =>
+    m2 === undefined ? "-" : text.num(m2.toFixed(2));
+
 /** Table metrics as fractions of the drawing's reference dimension (see `RenderSizes`). */
 export const ROW_H = 0.034;
 /** Body font — the title block's, so the two blocks read as one sheet. */
@@ -814,8 +814,6 @@ export const COL_NET = 0.14;
  * widening a value column never moves the NO. and NAME cells.
  */
 const PAD_AREA_W = 0.105;
-/** Index of the ROOM SCHEDULE's first value column (AREA); NET AREA follows it. */
-const AREA_COL = 2;
 const LEGEND_SWATCH = 0.05;
 export const LEGEND_NAME = 0.22;
 /** DOOR & WINDOW SCHEDULE columns, every one a FIXED width: authored text (a room's name)
@@ -1541,562 +1539,4 @@ export function translateSheetTables(t: SheetTables, dx: number, dy: number): Sh
     bottom: t.bottom + dy,
     right: t.right + dx,
   };
-}
-
-// ---- lowering to Scene nodes -------------------------------------------------
-
-/** A table cell's text anchor x within `[x0, x0+w]` for the given alignment. */
-export function anchorX(x0: number, w: number, pad: number, align: TableColumn["align"]): number {
-  if (align === "start") return x0 + pad;
-  if (align === "end") return x0 + w - pad;
-  return x0 + w / 2;
-}
-
-/** Scene-node helpers bound to one table's paint, so both tables draw identically. */
-type Drawer = ReturnType<typeof drawer>;
-export function drawer(theme: Theme, sizes: RenderSizes, out: SceneNode[]) {
-  const ink = theme.annotation;
-  const muted = theme.annotationMuted;
-  return {
-    /** The table frame (a closed loop — one DXF polyline, one SVG polygon), filled when given a `fill`. */
-    frame(x0: number, y0: number, w: number, h: number, fill = "none"): void {
-      out.push({
-        layer: "annotations",
-        prim: {
-          t: "polygon",
-          pts: rectRing({ x: x0, y: y0, w: w, h: h }),
-        },
-        paint: { fill, stroke: ink, width: sizes.thin },
-        lineWeight: "thin",
-      });
-    },
-    rule(a: Point, b: Point, hairline = false): void {
-      out.push({
-        layer: "annotations",
-        prim: { t: "line", a, b },
-        paint: { stroke: ink, width: weightWidth(hairline ? "extraThin" : "thin", sizes) },
-        lineWeight: hairline ? "extraThin" : "thin",
-      });
-    },
-    text(
-      at: Point,
-      value: string,
-      size: number,
-      anchor: "start" | "middle" | "end",
-      opts: { weight?: number; muted?: boolean } = {},
-    ): void {
-      out.push({
-        layer: "annotations",
-        prim: {
-          t: "text",
-          at,
-          value,
-          size,
-          anchor,
-          baseline: "central",
-          ...(opts.weight !== undefined ? { weight: opts.weight } : {}),
-        },
-        paint: { fill: opts.muted ? muted : ink },
-      });
-    },
-  };
-}
-
-/** Weight for a caption / heading / total row (matching the room-name label weight). */
-export const BOLD = 600;
-
-/**
- * An area cell: always two decimal places, so the column reads as a column
- * (`12.00`, not `12`). Deterministic — the input is the row's already rounded
- * number, so fixing it to the same 2dp cannot drift (the idiom the in-plan area label
- * uses at 1dp). {@link fmt2} stays the formatter for every *geometric* number here. An
- * omitted net area (see `analyze/net-area.ts`) draws `-`, the table's ASCII "no value"
- * (the DOOR & WINDOW SCHEDULE's HAND column uses the same mark).
- */
-export const cellOf =
-  (text: SheetText) =>
-  (m2: number | undefined): string =>
-    m2 === undefined ? "-" : text.num(m2.toFixed(2));
-
-/**
- * Left edge of the schedule's column `i`: `x0` plus the widths up to and including `i`, less
- * column `i`'s own — the float order the table used for its one AREA column when that was the
- * last, kept so the TOTAL and SUBTOTAL cells sit exactly on their column's data cells.
- */
-const colLeft = (t: ScheduleTableBox, i: number): number =>
-  t.x0 + t.cols.slice(0, i + 1).reduce((s, c) => s + c.w, 0) - t.cols[i]!.w;
-
-type ColumnTable = TableBox & { cols: TableColumn[] };
-
-/** A rule across the table at `y`. */
-const across = ({ x0, w }: TableBox, d: Drawer, y: number, hairline = false): void =>
-  d.rule(pointAt(x0, y), pointAt(x0 + w, y), hairline);
-
-/** A table begun: its frame, its caption merged across the first row, and the rule under it. */
-function opened(t: TableBox, d: Drawer): Drawer {
-  const { x0, y0, w, h, rowH, fs, pad } = t;
-  d.frame(x0, y0, w, h);
-  d.text(pointAt(x0 + pad, y0 + rowH * 0.5), t.caption, fs, "start", { weight: BOLD });
-  across(t, d, y0 + rowH);
-  return d;
-}
-
-/** A schedule's column headings and the rule under them. With `end`, each column but the first has its
- *  rule too, drawn after its heading, from the caption down to `end` of its index. */
-function headingNodes(t: ColumnTable, d: Drawer, end?: (i: number) => number): void {
-  const { x0, y0, rowH } = t;
-  let x = x0;
-  t.cols.forEach((c, i) => {
-    const at = pointAt(anchorX(x, c.w, t.pad, c.align), y0 + rowH * 1.5);
-    d.text(at, c.heading, t.fs * 0.8, c.align, { weight: BOLD, muted: true });
-    if (end && i > 0) d.rule(pointAt(x, y0 + rowH), pointAt(x, end(i)), true);
-    x += c.w;
-  });
-  across(t, d, y0 + rowH * 2);
-}
-
-/** A data row's cells, one a column, on the centre line `y`. */
-function cellNodes(t: ColumnTable, d: Drawer, y: number, cells: readonly string[]): void {
-  let x = t.x0;
-  t.cols.forEach((c, i) => {
-    d.text(pointAt(anchorX(x, c.w, t.pad, c.align), y), cells[i]!, t.fs, c.align);
-    x += c.w;
-  });
-}
-
-/** A room's cells, left to right. */
-const roomCells = (r: ScheduleRow, text: SheetText): string[] => [
-  r.no,
-  r.name,
-  cellOf(text)(r.area_m2),
-  cellOf(text)(r.net_area_m2),
-];
-
-/**
- * A SUBTOTAL or TOTAL row on the centre line `y`: its word spans the NO. + NAME columns, the values
- * sit under AREA and NET AREA.
- */
-function totalNodes(
-  t: ScheduleTableBox,
-  d: Drawer,
-  text: SheetText,
-  key: string,
-  y: number,
-  values: readonly (number | undefined)[],
-  opts: { weight: number; muted?: boolean } = { weight: BOLD },
-): void {
-  d.text(pointAt(t.x0 + t.pad, y), text.word(key), t.fs, "start", opts);
-  values.forEach((m2, k) => {
-    const col = t.cols[AREA_COL + k]!;
-    const x = anchorX(colLeft(t, AREA_COL + k), col.w, t.pad, col.align);
-    d.text({ x, y }, cellOf(text)(m2), t.fs, col.align, opts);
-  });
-}
-
-/**
- * The ROOM SCHEDULE table's primitives.
- *
- * Two shapes, one number set. With no zone groups this is the flat table, emitted exactly
- * as it always was (the ungrouped path below is untouched, which is what makes an unzoned
- * plan byte-identical); with groups it delegates to {@link groupedScheduleNodes}, whose
- * merged heading rows need column rules segmented per block rather than run full height.
- */
-function scheduleNodes(t: ScheduleTableBox, theme: Theme, sizes: RenderSizes, text: SheetText, out: SceneNode[]): void {
-  if (t.groups.length > 0) {
-    groupedScheduleNodes(t, theme, sizes, text, out);
-    return;
-  }
-  const d = opened(t, drawer(theme, sizes, out));
-  const { y0, h, rowH } = t;
-
-  // Row 0 caption (merged across all columns), row 1 the column headings.
-  const rowMid = (i: number): number => y0 + rowH * (i + 0.5);
-
-  // The TOTAL row is the last one; the merged caption row is the first. Column rules run
-  // between the two so neither merged cell is cut in half — except the rules bounding the
-  // AREA and NET AREA columns, which carry the totals' values and so run to the frame.
-  const totalTop = y0 + h - rowH;
-  headingNodes(t, d, (i) => (i >= AREA_COL ? y0 + h : totalTop));
-
-  t.rows.forEach((r, i) => {
-    cellNodes(t, d, rowMid(2 + i), roomCells(r, text));
-    if (i > 0) across(t, d, y0 + rowH * (2 + i), true);
-  });
-
-  // TOTAL closes the table: the same numbers as `describe().totals.floor_area_m2` and
-  // `.net_floor_area_m2`.
-  across(t, d, totalTop);
-  totalNodes(t, d, text, "total", totalTop + rowH / 2, [t.total_m2, t.net_total_m2]);
-}
-
-/**
- * The ZONE-GROUPED ROOM SCHEDULE: the same table, with each zone's rooms under a
- * merged heading row and closed by a SUBTOTAL row, before the TOTAL that closes the table.
- *
- * The subtotals **partition** the rooms (each room sits under its innermost zone exactly
- * once). Floor shared across wings counts once in the TOTAL.
- * Column rules are drawn per data block rather than full height, so no merged cell (the
- * caption, a group heading, a subtotal label) is ever cut in half.
- */
-function groupedScheduleNodes(
-  t: ScheduleTableBox,
-  theme: Theme,
-  sizes: RenderSizes,
-  text: SheetText,
-  out: SceneNode[],
-): void {
-  const d = opened(t, drawer(theme, sizes, out));
-  const { x0, y0, h, rowH, fs, pad } = t;
-
-  const rowTop = (i: number): number => y0 + rowH * i;
-  const rowMid = (i: number): number => y0 + rowH * (i + 0.5);
-
-  // Rows 0/1: the merged caption and the column headings (identical to the flat table).
-  headingNodes(t, d);
-
-  // One block per group: heading, its rows, its subtotal.
-  let row = 2;
-  let firstRow = 0;
-  for (const g of t.groups) {
-    if (row > 2) across(t, d, rowTop(row));
-    const heading = g.path === undefined ? text.word("no_zone") : g.name;
-    d.text(pointAt(x0 + pad, rowMid(row)), heading, fs, "start", { weight: BOLD, muted: true });
-    row++;
-
-    const dataTop = rowTop(row);
-    for (let i = 0; i < g.count; i++) {
-      const r = t.rows[firstRow + i]!;
-      if (i > 0) across(t, d, rowTop(row), true);
-      cellNodes(t, d, rowMid(row), roomCells(r, text));
-      row++;
-    }
-    firstRow += g.count;
-
-    // Column rules span only this block's data rows, so the merged heading/subtotal
-    // rows above and below stay whole.
-    const dataBottom = rowTop(row);
-    let vx = x0;
-    t.cols.forEach((c, i) => {
-      if (i > 0) d.rule(pointAt(vx, dataTop), pointAt(vx, dataBottom), true);
-      vx += c.w;
-    });
-
-    across(t, d, dataBottom, true);
-    const sums = [g.subtotal_m2, g.net_subtotal_m2];
-    totalNodes(t, d, text, "subtotal", rowMid(row), sums, { weight: BOLD, muted: true });
-    row++;
-  }
-
-  // TOTAL closes the table — the same numbers as `describe().totals.floor_area_m2` and
-  // `.net_floor_area_m2`, including floor shared between different groups.
-  const totalTop = y0 + h - rowH;
-  across(t, d, totalTop);
-  totalNodes(t, d, text, "total", totalTop + rowH / 2, [t.total_m2, t.net_total_m2]);
-}
-
-/**
- * The themes the elements a legend swatch stands for are drawn in: a `style room { … }` or
- * `style outdoor { … }` block gives rooms or grounds a theme of their own (`scene-build.ts`), and a
- * swatch's tint is read with the very theme its element is painted with.
- */
-export interface SwatchThemes {
-  room: Theme;
-  outdoor: Theme;
-}
-
-/**
- * The colour a flat stand-in for the pattern `material` shows instead of the pattern (card RM8.7b),
- * or `undefined` to draw it as before. Read from the element that paints the colour under the
- * pattern, never from a table here: a room's real wash (`floorWash`: under `rendered`, the three
- * floor-only words) or a ground's tint where its kind keeps it (`groundTintUnder`: `sand` and
- * `soil`, under every theme). The legend swatch is drawn on that colour, in every backend. The PDF
- * (`src/export/pdf.ts`) draws every `floor`-pass pattern and every legend swatch as the SVG's own;
- * where it falls back to a flat stand-in (a pattern it cannot read back) it reads this too, and draws
- * no fill for the pattern rather than flattening it to `pocheBase` over the colour.
- */
-export function tintUnderPattern(material: string, themes: SwatchThemes): string | undefined {
-  return floorWash(themes.room, material) ?? groundTintUnder(themes.outdoor, material);
-}
-
-/**
- * The swatch box of the LEGEND's row `i` (0 = the first entry, under the caption): inset inside the
- * swatch column so adjacent rows never touch. Every swatch draws inside it.
- */
-export function legendSwatchBox(t: LegendTableBox, i: number): { x: number; y: number; w: number; h: number } {
-  const { x0, y0, rowH, pad, swatchW } = t;
-  const inset = rowH * 0.2;
-  const top = y0 + rowH * (1 + i);
-  return { x: x0 + pad, y: top + inset, w: swatchW - pad * 2, h: rowH - inset * 2 };
-}
-
-/** The LEGEND table's primitives — each row a real swatch beside its name. */
-function legendNodes(
-  t: LegendTableBox,
-  theme: Theme,
-  sizes: RenderSizes,
-  out: SceneNode[],
-  themes: SwatchThemes,
-): void {
-  const d = opened(t, drawer(theme, sizes, out));
-  const { x0, y0, rowH, fs, pad, swatchW } = t;
-  const retagged = (glyph: readonly SceneNode[]): void => {
-    pushAll(
-      out,
-      glyph.map((n) => ({ ...n, layer: "annotations" as const })),
-    );
-  };
-
-  t.entries.forEach((e, i) => {
-    const top = y0 + rowH * (1 + i);
-    if (i > 0) across(t, d, top, true);
-    const box = legendSwatchBox(t, i);
-    const loop: Point[] = rectRing(box);
-    if (e.kind === "material" && e.hatch) {
-      // Fill with the very pattern the walls use (the id is already in `scene.hatches`,
-      // so the SVG `<defs>` carries it and the DXF gets a real HATCH entity).
-      const hp = e.hatch;
-      // A GROUND pattern's tile is bigger than the swatch, so the swatch re-frames it to show
-      // the pattern's own marks (`groundSwatchFrame`); a wall material keeps the drawing's
-      // anchoring, byte for byte.
-      const frame = groundSwatchFrame(hp, sizes.hatchGap, pointAt(box.x + box.w / 2, box.y + box.h / 2));
-      // Under the pattern, the colour its element is drawn on (`tintUnderPattern`): the swatch's
-      // frame takes it as its fill and is drawn first, so the swatch stays one loop in a DXF.
-      const tint = tintUnderPattern(hp.material, themes);
-      if (tint !== undefined) d.frame(box.x, box.y, box.w, box.h, tint);
-      out.push({
-        layer: "annotations",
-        prim: {
-          t: "hatch",
-          region: [loop],
-          material: hp.material,
-          scale: hp.scale,
-          angle: hp.angle,
-          ...(frame ? { origin: frame.origin, zoom: frame.zoom } : {}),
-        },
-        paint: { fill: `url(#${hatchId(hp)})`, fillRule: "nonzero" },
-      });
-      if (tint === undefined) d.frame(box.x, box.y, box.w, box.h);
-    } else if (e.kind === "boards" && e.boards) {
-      // The seams of the pattern a room of this field draws with, re-framed (as a ground swatch is)
-      // so a board is centred in the swatch and three boards span it, never magnified: no second
-      // pattern is made. The frame's origin `o` and zoom `z` put the field's origin on the centre.
-      const f = e.boards.field;
-      const z = Math.min(1, box.w / (3 * (f.width + f.joint)));
-      out.push({
-        layer: "annotations",
-        prim: {
-          t: "hatch",
-          region: [loop],
-          material: BOARDS_MATERIAL,
-          scale: 1,
-          angle: f.angle,
-          origin: pointAt(box.x + box.w / 2 - z * f.origin.x, box.y + box.h / 2 - z * f.origin.y),
-          ...(z !== 1 ? { zoom: z } : {}),
-          boards: f,
-        },
-        paint: { fill: `url(#${boardsPatternId(f)})`, fillRule: "nonzero" },
-      });
-      d.frame(box.x, box.y, box.w, box.h);
-    } else if (e.kind === "fixture" && e.category) {
-      // The real plan symbol, drawn into the swatch box and re-tagged onto the annotation
-      // pass — so the legend can never drift from what the drawing actually paints.
-      const glyph = fixtureGlyph(e.category, box, theme, sizes);
-      if (glyph) retagged(glyph);
-      else d.frame(box.x, box.y, box.w, box.h);
-    } else if (e.kind === "opening") {
-      // As a fixture's: the drawing's own symbol, re-tagged onto the annotation pass.
-      const glyph = e.windowKind ? windowSwatch(e.windowKind, box, theme, sizes) : doorSwatch(box, theme, sizes);
-      retagged(glyph);
-    } else if (e.kind === "route" && e.routeKind) {
-      // The route's own line across the swatch, as `route.render` draws a segment: the pen, the
-      // dash, and for a kind that carries one an arrowhead, sized down to fit the swatch
-      // (`swatchArrow`). On the annotation layer, like the table.
-      const y = box.y + box.h / 2;
-      const arrow = swatchArrow(sizes, box.w, box.h);
-      pushAll(out, routeSegmentNodes(e.routeKind, pointAt(box.x, y), pointAt(box.x + box.w, y), theme, sizes, arrow));
-    } else if (e.kind === "roof_window") {
-      // The footprint the plan draws (`roof-window.ts`): a thin dashed rectangle in the roof's ink,
-      // set in from the swatch's edges.
-      const ix = box.w / 4;
-      const iy = box.h / 6;
-      out.push({
-        layer: "annotations",
-        prim: {
-          t: "polygon",
-          pts: [
-            pointAt(box.x + ix, box.y + iy),
-            pointAt(box.x + box.w - ix, box.y + iy),
-            pointAt(box.x + box.w - ix, box.y + box.h - iy),
-            pointAt(box.x + ix, box.y + box.h - iy),
-          ],
-        },
-        lineType: "dashed",
-        lineWeight: "thin",
-        paint: {
-          fill: "none",
-          stroke: theme.annotationMuted,
-          width: weightWidth("thin", sizes),
-          dash: dashedPattern(sizes),
-        },
-      });
-    } else if (e.kind === "demolished") {
-      // A wall drawn as the plan draws a demolished one: its outline in the wall pen, dashed,
-      // with no poché (`toScene`'s second `lowerWallSet` call).
-      out.push({
-        layer: "annotations",
-        prim: { t: "polygon", pts: loop },
-        paint: { fill: "none", stroke: e.pen ?? theme.wallStroke, width: sizes.wallStroke },
-        lineType: "dashed",
-      });
-    } else if (e.kind === "load_bearing") {
-      // A wall as the plan draws an annotated one: its outline, and the core band along its middle.
-      const half = (box.h * CORE_RATIO) / 2;
-      const mid = box.y + box.h / 2;
-      d.frame(box.x, box.y, box.w, box.h);
-      out.push({
-        layer: "annotations",
-        prim: {
-          t: "polygon",
-          pts: [
-            pointAt(box.x, mid - half),
-            pointAt(box.x + box.w, mid - half),
-            pointAt(box.x + box.w, mid + half),
-            pointAt(box.x, mid + half),
-          ],
-        },
-        paint: { fill: e.pen ?? theme.wallStroke },
-      });
-    } else if (e.kind === "new") {
-      // A wall drawn as the plan draws a new one: filled solid in the wall pen, outlined in it
-      // (`lowerWallSet`'s new-work fill); in a DXF, a SOLID HATCH on the annotation layer.
-      out.push({
-        layer: "annotations",
-        prim: { t: "hatch", region: [loop], material: NEW_WORK_FILL.material, scale: 1, angle: 0 },
-        paint: { fill: e.pen ?? theme.wallStroke, fillRule: "nonzero" },
-      });
-      d.frame(box.x, box.y, box.w, box.h);
-    } else if (e.kind === "zone") {
-      // The colour alone: the pattern over it on the plan has a row of its own.
-      d.frame(box.x, box.y, box.w, box.h, e.fill);
-    }
-    d.text(pointAt(x0 + swatchW + pad, top + rowH * 0.5), e.name, fs, "start");
-  });
-}
-
-/**
- * The DOOR & WINDOW SCHEDULE's primitives: frame, caption, column headings, then one row per
- * tagged opening. Column rules run from the headings to the frame (no merged row below them).
- * At most `13 + 6 × rows` primitives — the drawing budget's count.
- */
-function openingTableNodes(t: OpeningTableBox, theme: Theme, sizes: RenderSizes, out: SceneNode[]): void {
-  const d = opened(t, drawer(theme, sizes, out));
-  const { y0, h, rowH } = t;
-  const rowMid = (i: number): number => y0 + rowH * (i + 0.5);
-  headingNodes(t, d, () => y0 + h);
-  t.rows.forEach((r, i) => {
-    cellNodes(t, d, rowMid(2 + i), [r.tag, r.rooms, r.width, r.type, r.hand]);
-    if (i > 0) across(t, d, y0 + rowH * (2 + i), true);
-  });
-}
-
-/**
- * The outdoor and fixture schedules share a last-column total. Column rules run per block so no
- * merged cell (the caption, a zone heading, a SUBTOTAL or the TOTAL label) is cut; the AREA rule runs on
- * through each SUBTOTAL and the TOTAL, whose values sit under it. At most `15 + 4 × rows + 7 × groups`
- * primitives for outdoor, 18 + 5 per row for fixtures (one extra column and no groups).
- */
-function blockTableNodes(
-  t: OutdoorTableBox,
-  theme: Theme,
-  sizes: RenderSizes,
-  text: SheetText,
-  out: SceneNode[],
-): void {
-  const d = opened(t, drawer(theme, sizes, out));
-  const { x0, y0, h, rowH, fs, pad } = t;
-  const rowTop = (i: number): number => y0 + rowH * i;
-  const rowMid = (i: number): number => y0 + rowH * (i + 0.5);
-  const lefts: number[] = [];
-  let cx = x0;
-  for (const c of t.cols) {
-    lefts.push(cx);
-    d.text(pointAt(anchorX(cx, c.w, pad, c.align), rowMid(1)), c.heading, fs * 0.8, c.align, {
-      weight: BOLD,
-      muted: true,
-    });
-    cx += c.w;
-  }
-  for (let i = 1; i < lefts.length; i++) d.rule(pointAt(lefts[i]!, rowTop(1)), pointAt(lefts[i]!, rowTop(2)), true);
-  across(t, d, rowTop(2));
-
-  const areaCol = t.cols.length - 1;
-  const area = t.cols[areaCol]!;
-  const areaX = anchorX(lefts[areaCol]!, area.w, pad, area.align);
-  let row = 2;
-  t.blocks.forEach((b, bi) => {
-    if (bi > 0) across(t, d, rowTop(row));
-    if (b.heading !== undefined) {
-      d.text(pointAt(x0 + pad, rowMid(row)), b.heading, fs, "start", { weight: BOLD, muted: true });
-      row++;
-    }
-    const dataTop = rowTop(row);
-    b.cells.forEach((cells, i) => {
-      if (i > 0) across(t, d, rowTop(row), true);
-      cellNodes(t, d, rowMid(row), cells);
-      row++;
-    });
-    const dataBottom = rowTop(row);
-    if (b.cells.length > 0) {
-      for (let i = 1; i < areaCol; i++) d.rule(pointAt(lefts[i]!, dataTop), pointAt(lefts[i]!, dataBottom), true);
-      const areaBottom = b.subtotal !== undefined ? rowTop(row + 1) : dataBottom;
-      d.rule(pointAt(lefts[areaCol]!, dataTop), pointAt(lefts[areaCol]!, areaBottom), true);
-    }
-    if (b.subtotal !== undefined) {
-      across(t, d, dataBottom, true);
-      d.text(pointAt(x0 + pad, rowMid(row)), text.word("subtotal"), fs, "start", { weight: BOLD, muted: true });
-      d.text(pointAt(areaX, rowMid(row)), b.subtotal, fs, area.align, { weight: BOLD, muted: true });
-      row++;
-    }
-  });
-
-  // TOTAL closes the table: the label over NAME and KIND, the sum under AREA.
-  const totalTop = y0 + h - rowH;
-  across(t, d, totalTop);
-  d.rule(pointAt(lefts[areaCol]!, totalTop), pointAt(lefts[areaCol]!, y0 + h), true);
-  d.text(pointAt(x0 + pad, totalTop + rowH / 2), text.word("total"), fs, "start", { weight: BOLD });
-  d.text(pointAt(areaX, totalTop + rowH / 2), t.total, fs, area.align, { weight: BOLD });
-}
-
-/** The NOTES table's primitives: frame, caption, a rule, then each line's number and text.
- *  At most `3 + 2 × lines`. */
-function notesNodes(t: NotesTableBox, theme: Theme, sizes: RenderSizes, out: SceneNode[]): void {
-  const d = opened(t, drawer(theme, sizes, out));
-  const { x0, y0, rowH, fs, pad, noW } = t;
-  t.lines.forEach((l, i) => {
-    const y = y0 + rowH * (1.5 + i);
-    if (l.no !== "") d.text(pointAt(x0 + noW - pad, y), l.no, fs, "end");
-    d.text(pointAt(x0 + noW, y), l.text, fs, "start");
-  });
-}
-
-/**
- * Lower the laid-out tables to Scene primitives on the `annotations` pass (the last pass,
- * so a table always reads on top). Every backend that walks `RENDER_PASSES` gets them for
- * free; nothing is emitted when no table is present. Emitted left to right, as laid out.
- */
-export function sheetTableNodes(
-  t: SheetTables,
-  theme: Theme,
-  sizes: RenderSizes,
-  text: SheetText = PLAIN_SHEET_TEXT,
-  swatchThemes: SwatchThemes = { room: theme, outdoor: theme },
-): SceneNode[] {
-  const out: SceneNode[] = [];
-  if (t.schedule) scheduleNodes(t.schedule, theme, sizes, text, out);
-  if (t.openings) openingTableNodes(t.openings, theme, sizes, out);
-  if (t.outdoor) blockTableNodes(t.outdoor, theme, sizes, text, out);
-  if (t.fixtures) blockTableNodes(t.fixtures, theme, sizes, text, out);
-  if (t.legend) legendNodes(t.legend, theme, sizes, out, swatchThemes);
-  if (t.notes) notesNodes(t.notes, theme, sizes, out);
-  return out;
 }

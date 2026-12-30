@@ -33,6 +33,9 @@
  * Nor is what measures a plan's keeps (card RM9.627, `src/keep-measure.ts`): `compileDrawing` takes it as an
  * argument, and it is `src/keep-measures-path.ts`'s. Nothing this entry reaches may import it.
  *
+ * The table renderer and outdoor ordering travel alongside the measures. The page and worker supply both.
+ * The embed loads them for tables and outdoor layers. The library passes them synchronously.
+ *
  * `lex` reads a keep off the words of a source, for the embed's notice that it was not checked
  * (`playground/src/keep-measures-page.ts`). A compile runs it, so it adds no code either.
  *

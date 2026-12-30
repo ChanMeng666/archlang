@@ -48,20 +48,8 @@ import type { StoreyLayer } from "../pipeline.js";
 import { primBBox } from "../label-placement.js";
 import type { Scene, SceneNode } from "../scene.js";
 import { SHEET_WORDS, type SheetText, sheetText } from "../sheet-text.js";
-import {
-  anchorX,
-  BOLD,
-  cellOf,
-  charsIn,
-  clip,
-  COL_NAME,
-  COL_NET,
-  drawer,
-  FONT,
-  ROW_H,
-  TABLE_GAP,
-  type TableColumn,
-} from "../sheet-tables.js";
+import { anchorX, BOLD, drawer } from "../sheet-table-nodes.js";
+import { cellOf, charsIn, clip, COL_NAME, COL_NET, FONT, ROW_H, TABLE_GAP, type TableColumn } from "../sheet-tables.js";
 import { inkWidth } from "../text-metrics.js";
 import { maxOf } from "../many.js";
 import { nameOrId } from "../element-name.js";

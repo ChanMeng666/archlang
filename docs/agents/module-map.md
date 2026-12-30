@@ -293,7 +293,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `intent-panel.ts` | Intent, the Checks tab's last section — the v1.14 intent channel, in the browser. | none |
 | `interact.ts` | Preview interactions on top of the SVG: - hover a room → tooltip with its name, area and size (C2, room-facts.ts `roomTip`), hit-tested against describe()'s room shapes (`floor_circle`, `floor_polygon`); - click a room → its facts card… | none |
 | `keep-measures-core.ts` | What measures a plan's keeps but the site's (the core's `KEEP_MEASURES`), behind a door of its own (card RM9.627): the compiler door's `compile` takes it as an argument and carries none of it. The main page's callers, the compile job… | none |
-| `keep-measures-page.ts` | The embed page's load of what measures a plan's keeps (keep-measures-core.ts, card RM9.627), the first time a source writes one. A keep moves nothing, so a plan without one draws the same with or without it, and the page loads nothing for… | none |
+| `keep-measures-page.ts` | The embed page's load of what measures a plan's keeps (keep-measures-core.ts, card RM9.627), the first time a source writes one or needs the sheet or ground renderer in the same chunk. The main page has both with its compiler and does not… | none |
 | `knob-delta.ts` | What a knob changed, in areas (card RM9.49): the readout under the knobs, and the check on a value typed beside a slider. | none |
 | `knob-extras.ts` | The knobs panel's exact-value input and area readout (card RM9.49), loaded on its own, off the page's startup path (index chunk, which holds knobs-panel.ts, carries only the hooks). The panel asks for it whenever it builds its rows, which… | none |
 | `knobs-panel.ts` | The Knobs panel: one slider per knob of the plan on screen (knobs.ts), in the drawing's lower-left corner (a bottom sheet on a phone). A native `<details>`, so it folds with a click or the keyboard; each slider is a native `<input… | none |
@@ -573,7 +573,9 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `segment-select.ts` | Segment selectors (plan card PS3.5): `segment north\|south\|east\|west` and `segment containing <room>.<edge>`, written wherever `segment <n>` is. A selector is an ALIAS: it resolves to the one segment index the number would name, and from… | charges the step meter |
 | `setting-slots.ts` | The settings a plan may write once, by slot. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `share.ts` | `@chanmeng666/archlang/share`: the browser-safe half of the playground's `#z=` share link, `#z=<base64url(deflate-raw(utf8))>`, for every consumer with no `zlib` (the playground page and its short-link Worker, the hosted MCP Worker, the… | none |
+| `sheet-renderers.ts` | The sheet and site drawing functions an indoor plan without tables never calls. | none |
 | `sheet-spec.ts` | The sheet a `paper` and `scale` give, for a library caller. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
+| `sheet-table-nodes.ts` | Draw a sheet's laid-out tables. The resolver still measures them in sheet-tables.ts. Keeping the primitives here lets a drawing with no tables leave their renderer unloaded. | none |
 | `sheet-tables.ts` | **Sheet tables** — the ROOM SCHEDULE and the derived LEGEND, and beside them the DOOR & WINDOW SCHEDULE (`schedule openings`, rows from `opening-schedule.ts`), the OUTDOOR SCHEDULE (`schedule outdoor`), FIXTURE SCHEDULE (`schedule… | charges the step meter |
 | `sheet-text.ts` | **`sheet text { … }`** — the words a sheet draws, and the decimal mark of its numbers, as the plan writes them (issue #403). | none |
 | `sheet.ts` | **Paper size + operative drawing scale** — the sheet layer. | none |
@@ -742,7 +744,8 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `font.ts` | The fonts every Node-only backend embeds, resolved once. | none |
 | `png-defaults.ts` | The page width, in pixels, of a PNG meant to be LOOKED AT (on a screen, or by a model's vision) when the caller names none. The native render is thousands of pixels wide; this keeps the image legible and small. `archlang preview` and the… | none |
 | `png.ts` | PNG backend — a **deterministic raster** serializer of the {@link Scene}. | none |
-| `svg.ts` | SVG backend — a pure serializer of the {@link Scene}. | none |
+| `svg-drawing.ts` | SVG backend — a pure serializer of the {@link Scene}. | none |
+| `svg.ts` | SVG serialization with outdoor ordering for the package, PNG and PDF. The page takes the same planner from its optional drawing tools. | none |
 
 ## `src/cli/`
 
