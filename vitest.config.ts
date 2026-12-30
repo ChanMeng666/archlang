@@ -30,6 +30,7 @@ export default defineConfig({
       "archlang/pdf-path": resolve(__dirname, "src/pdf-path.ts"),
       // The Checks panel's review sheet (dist/cli/review.js in the playground's build), likewise.
       "archlang/review": resolve(__dirname, "src/cli/review.ts"),
+      "archlang/inspect-path": resolve(__dirname, "src/inspect-path.ts"),
       archlang: resolve(__dirname, "src/index.ts"),
       // The Node-only subpath, listed BEFORE the bare name: an alias also matches `name/…`, so
       // the bare entry would otherwise rewrite this one to `src/index.ts/link`.

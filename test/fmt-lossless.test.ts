@@ -463,3 +463,458 @@ describe("repair verifies the edited tree before accepting its print (RM9.632)",
     expect(describePlan(fixed.source).keeps).toMatchObject([{ targets: ["r", "b", "show", "route", "ped"] }]);
   });
 });
+
+/** RM9.774. Locate the token before each marker independently of the printer's statement spans.
+ * Existing exceptions put comments inside an `expect … reason` prefix above it, comments between
+ * positions in an `axes` row above the row, and standalone comments between clauses of a statement
+ * such as `room` after the statement. */
+function commentOwners(source: string): string[] {
+  const { comments, tokens } = lex(source);
+  return comments.map((c) => {
+    const token = tokens.filter((t) => t.end <= c.span.start).at(-1);
+    return `${c.text.trimEnd()} after ${token?.type} ${token?.value}`;
+  });
+}
+
+it("keeps comments inside the expression they follow, even between two bindings on one line", () => {
+  for (const body of [
+    "let a=1 let b=2 + # B\n3",
+    "let a=1 let b=2 + # B\n3 * # factor\n4 # done\nlet c=5",
+    "for i in 0..2 { let a=1 let b=(2 +\n# inside\n3) }",
+    "let a=1 room at (0,0)\n# size\nsize 3000 + # extra\n10 x 2000",
+    "let a=1 room at (1 +\n# x\n2,0) size 2000x3000",
+    "let a=1 if 1 + # condition\n1 > 0 { let x=0 }",
+    "let a=1 wall w thickness 90 + # extra\n10 { (0,0) (3000,0) }",
+    "let a=1 wall w thickness 100 { (0,0) (3000 +\n# tip\n10,0) }",
+    "let a=1 wall w thickness 100 { (0,0) (3000 + # tip\n10,0) }",
+  ]) {
+    const src = 'plan "P" { ' + body + "\n}";
+    const once = formatChecked(src);
+    expect(once.parsed, src).toBe(true);
+    expect(once.formatted).toContain("let a = 1\n");
+    expect(commentOwners(once.formatted), src).toEqual(commentOwners(src));
+    expect(formatChecked(once.formatted)).toEqual(once);
+  }
+});
+
+it("keeps a trailing comment on each kind of setting, including those without AST spans", () => {
+  for (const setting of [
+    "north up",
+    "north hidden",
+    "units mm",
+    "grid 0",
+    "paper A4",
+    "scale 1:100",
+    "scale hidden",
+    "height 3000 clear 2500",
+    "datum level 0",
+    "site { street south }",
+    "dims auto",
+    "schedule rooms net",
+    "schedule openings sizes",
+    "schedule outdoor",
+    "schedule fixtures",
+    "legend all",
+    "show route ped",
+    "title hidden",
+    'notes "一" "二"',
+    'accTitle "标题"',
+    'accDescr "描述"',
+    'theme from "#123456"',
+    "theme blueprint",
+    'theme { font: "sans" }',
+    'style wall { stroke: "#123456" }',
+    'grid 10 north up # first\nnotes "last"',
+    "height 2500 + # extra\n500",
+  ]) {
+    const tail = setting.startsWith("datum") ? "level 0 {}" : "";
+    const src = 'plan "P" { let a=1 ' + setting + " # N\n" + tail + "}";
+    const once = formatChecked(src);
+    expect(once.parsed, src).toBe(true);
+    expect(commentOwners(once.formatted), src).toEqual(commentOwners(src));
+    expect(once.formatted).toContain("let a = 1\n");
+    expect(formatChecked(once.formatted), src).toEqual(once);
+  }
+  expect(format('plan "P" { let a=1 north up # N\n}')).toContain("north up  # N\n");
+  expect(format('plan "P" { let a=1 north up }')).toContain("north up\n\n  let a = 1");
+});
+
+it("keeps a file footer outside the closing brace, with its own line breaks", () => {
+  for (const eol of ["\n", "\r\n", "\r"]) {
+    for (const [footer, suffix] of [
+      [" # end", "}  # end\n"],
+      ["\n# second\n# } third", "}\n# second\n# } third\n"],
+      [" # end\n\n\n# last\n# 尾", "}  # end\n\n# last\n# 尾\n"],
+    ] as const) {
+      const src = ('plan "P" {}' + footer + "\n").replaceAll("\n", eol);
+      const once = formatChecked(src, { preserveLineEndings: true });
+      expect(once.parsed).toBe(true);
+      expect(once.formatted.endsWith(suffix.replaceAll("\n", eol)), src).toBe(true);
+      expect(commentOwners(once.formatted)).toEqual(commentOwners(src));
+      expect(formatChecked(once.formatted, { preserveLineEndings: true })).toEqual(once);
+    }
+  }
+  const src = 'plan "P" { level 0 { # inside\n} # level\n} # file';
+  expect(format(src)).toContain("    # inside\n  }  # level\n}  # file\n");
+});
+
+it("keeps one blank line between wall points with or without a comment", () => {
+  for (const eol of ["\n", "\r\n", "\r"]) {
+    for (const suffix of ["", " # corner"]) {
+      const src = ('plan "P" { wall w thickness 100 { (0,0)' + suffix + "\n \n\t\n(3000,0) } }").replaceAll("\n", eol);
+      const once = formatChecked(src);
+      expect(once.parsed).toBe(true);
+      expect(once.formatted).toContain("(0, 0)" + (suffix ? "  # corner" : "") + "\n\n    (3000, 0)");
+      expect(formatChecked(once.formatted)).toEqual(once);
+    }
+  }
+  const points = "(0,0)\n\narc (3000,0) radius 2000 cw\n\n(3000,3000)\n\nclose";
+  const wall = (s: string) => format('plan "P" { wall w thickness 100 { ' + s + " } }");
+  expect(wall(points)).toContain("(0, 0)\n\n    arc (3000, 0) radius 2000 cw\n\n    (3000, 3000)\n\n    close");
+  expect(wall("\n\n(0,0)\n(3000,0)")).toContain("{ (0, 0) (3000, 0) }");
+});
+
+function codesOf(src: string) {
+  return describePlan(src)
+    .diagnostics.map((d) => d.code)
+    .sort();
+}
+
+it("retains the written settings behind each parser warning, including duplicates across statements", () => {
+  for (const [settings, warning] of [
+    ["north up north down", "W_SETTING_REPEATED"],
+    ["grid 10 grid 20 grid 30", "W_SETTING_REPEATED"],
+    ['theme { foo: "x" }', "W_UNKNOWN_THEME_KEY"],
+    ['style wall { strok: "x" }', "W_UNKNOWN_STYLE_KEY"],
+    ['title { project "A" project "B" }', "W_SETTING_REPEATED"],
+    ['accTitle "中文" accTitle ""', "W_DUP_ACC_METADATA"],
+    ['theme { foo: "x" foo: "y" font: "abc" }', "W_UNKNOWN_THEME_KEY"],
+  ] as const) {
+    const src = 'plan "P" { ' + settings + " }";
+    const once = formatChecked(src);
+    expect(codesOf(src), src).toContain(warning);
+    expect(once.parsed, src).toBe(true);
+    expect(once.formatted).toContain(settings);
+    expect(codesOf(once.formatted)).toEqual(codesOf(src));
+    expect(formatChecked(once.formatted)).toEqual(once);
+  }
+
+  const src = 'plan "P" { north up let a=1 north down let b=2 north right }';
+  const once = formatChecked(src);
+  expect(once.parsed).toBe(true);
+  expect(once.formatted).toContain("north up\n  let a = 1\n  north down\n  let b = 2\n  north right");
+  expect(codesOf(once.formatted)).toEqual(["W_EMPTY_PLAN", "W_SETTING_REPEATED", "W_SETTING_REPEATED"]);
+  expect(formatChecked(once.formatted)).toEqual(once);
+});
+
+it("preserves settings beyond the parser warning limit", () => {
+  const setting = 'theme { foo: "x" }';
+  const src = 'plan "P" { ' + "let true=1 ".repeat(510) + setting + " }";
+  expect(parse(src).diagnostics.at(-1)?.code).toBe("W_DIAGNOSTIC_LIMIT");
+  const once = formatChecked(src);
+  expect(once.parsed).toBe(true);
+  expect(once.formatted.includes(setting)).toBe(true);
+  expect(formatChecked(once.formatted)).toEqual(once);
+});
+
+it("preserves comment owners and diagnostic multiplicity on seeded combinations of settings and gaps", () => {
+  const random = lcg(0x3700abcd);
+  const seen = new Set<string | undefined>();
+  const openings = new Set<string>();
+  for (let i = 0; i < 96; i++) {
+    const pick = (choices: string[]) => choices[Math.floor(random() * choices.length)]!;
+    const gap = (label: string) =>
+      pick([
+        " ",
+        "\n\n",
+        " # " + label + "\n",
+        " # " + label + "\n\n\n",
+        "\n# " + label + "\n",
+        "\n\n# " + label + "\n\n",
+      ]);
+    const n = 100 + Math.floor(random() * 900);
+    const settings = [
+      "north " + pick(["up", "right", "down"]),
+      pick(["grid 50", "north left", "north up north down"]),
+      "theme { " + pick(["font", "foont", "foo"]) + ': "中文" }',
+      "style wall { " + pick(["stroke", "strok"]) + ': "#123456" }',
+    ];
+    // Standalone comments and comments following an opening brace also
+    // exercise the nested block printers. The separate RM9.525 test covers
+    // the else separator, whose comments deliberately lead the second body.
+    const opening = (label: string) => pick([" ", " # " + label + "\n", "\n# " + label + "\n\n"]);
+    const nested =
+      pick(["if true", "while false", "for k in 0..2"]) +
+      pick([" ", " # condition\n"]) +
+      "{" +
+      opening("nested") +
+      "let z=" +
+      n +
+      "\n# done\n}";
+    const body = [
+      "let a=" + n,
+      "let b=a +" + gap("sum") + n,
+      "for j in 0..1 {" + opening("loop") + nested + " }",
+      "wall w thickness 100 { (0,0)" + gap("point") + "(3000,0) }",
+    ];
+    // Keep the interleaved plans and add opening runs in canonical order,
+    // with and without explicit units and with a multi-row notes statement.
+    const headerFirst = i >= 64;
+    const lines = headerFirst
+      ? [
+          ...(i % 2 ? ["units mm"] : []),
+          "grid 50",
+          settings[0]!,
+          'notes "A" "B"',
+          'accTitle "T"',
+          ...settings.slice(2),
+          ...body,
+        ]
+      : [
+          body[0]!,
+          settings.splice(Math.floor(random() * settings.length), 1)[0]!,
+          body[1]!,
+          ...settings,
+          ...body.slice(2),
+        ];
+    openings.add(lines[0]!.split(" ")[0]!);
+    const header = 'plan "P" {' + pick([" ", " # plan\n"]);
+    const gaps = lines.map((_, j) => gap(String(j)));
+    const footer = "}" + gap("file");
+    const src = header + lines.map((line, j) => line + gaps[j]).join("") + footer;
+    const once = formatChecked(src);
+    expect(once.parsed, src).toBe(true);
+    expect(formatChecked(once.formatted), src).toEqual(once);
+    const before = codesOf(src);
+    // The opening runs already have canonical order. The readback retry
+    // for repeated or unknown settings also preserves the original order.
+    let expected = src;
+    if (
+      !headerFirst &&
+      !before.some(
+        (code) => code === "W_SETTING_REPEATED" || code === "W_UNKNOWN_THEME_KEY" || code === "W_UNKNOWN_STYLE_KEY",
+      )
+    ) {
+      // Move just the generated setting and its attached comments. A
+      // detached comment stays in its original gap between body statements.
+      const pieces = lines.slice();
+      const top = ["grid", "north", "theme", "style"].map((word) => {
+        const j = lines.findIndex((line) => line.startsWith(word + " "));
+        expect(j, src).toBeGreaterThan(0);
+        const leading = gaps[j - 1]!.startsWith("\n#") ? gaps.splice(j - 1, 1, " ")[0]! : "";
+        const trailing = gaps[j]!.startsWith(" #") ? gaps.splice(j, 1, " ")[0]! : "";
+        pieces[j] = "";
+        return leading + lines[j] + trailing;
+      });
+      expected = header + "units mm\n" + top.join("\n") + "\n" + pieces.map((s, j) => s + gaps[j]).join("") + footer;
+    }
+    expect(commentOwners(once.formatted), src).toEqual(commentOwners(expected));
+    expect(commentOwners(expected), src).toHaveLength(commentOwners(src).length);
+    expect(codesOf(once.formatted), src).toEqual(before);
+    for (const code of before) seen.add(code);
+  }
+  expect(openings).toEqual(new Set(["let", "units", "grid"]));
+  for (const code of ["W_SETTING_REPEATED", "W_UNKNOWN_THEME_KEY", "W_UNKNOWN_STYLE_KEY"])
+    expect(seen.has(code)).toBe(true);
+});
+
+it("normalizes all CRs at the end of a comment inside retained text", () => {
+  for (const eol of ["\r\r\n", "\r\r\r\n", "\r \r\n"]) {
+    const src = 'plan "P" { let b=2 + # B' + eol + "3 }";
+    const once = formatChecked(src);
+    expect(once.parsed).toBe(true);
+    expect(once.formatted).toContain("+ # B\n");
+    expect(formatChecked(once.formatted)).toEqual(once);
+    const kept = formatChecked(src, { preserveLineEndings: true });
+    expect(kept.formatted).toContain("+ # B\r\n");
+    expect(formatChecked(kept.formatted, { preserveLineEndings: true })).toEqual(kept);
+  }
+});
+
+it("keeps one gap between strip rooms with or without a comment", () => {
+  for (const eol of ["\n", "\r\n", "\r"]) {
+    for (const suffix of ["", " # divider"]) {
+      const src = [
+        'plan "P" { strip right at (0,0) gap 100 height 3000 {',
+        "room id=a size 3000" + suffix,
+        "  ",
+        "",
+        "room id=b size 2000 } }",
+      ].join(eol);
+      const once = formatChecked(src);
+      expect(once.parsed).toBe(true);
+      expect(once.formatted).toContain("size 3000" + (suffix ? "  # divider" : "") + "\n\n    room id=b size 2000");
+      expect(formatChecked(once.formatted)).toEqual(once);
+    }
+  }
+});
+
+it("retains just the commented level header and formats the rooms below it", () => {
+  const src = 'plan "P" { level 1 height 2700 + # slab\n    300 {room at (0,0) size 3000x2000} }';
+  const once = formatChecked(src);
+  expect(once.parsed).toBe(true);
+  expect(once.formatted).toBe(
+    'plan "P" {\n  units mm\n\n  level 1 height 2700 + # slab\n  300 {\n    room at (0, 0) size 3000x2000\n  }\n}\n',
+  );
+  expect(formatChecked(once.formatted)).toEqual(once);
+});
+
+it("keeps opening and header comments on their own side of the brace", () => {
+  for (const [header, item] of [
+    ['level 1 "Ground"', "let x=2"],
+    ["for i in 0..2", "let x=2"],
+    ["while false", "let x=2"],
+    ["if true", "let x=2"],
+    ["zone west", "room at (0,0) size 3000x2000"],
+    ["component Hall()", "let x=2"],
+    ["strip right at (0,0) gap 100 height 3000", "room id=a size 3000"],
+    ["stair id=s dir up width 1000", "flight at (0,0) size 1000x1540"],
+    ["wall w thickness 100", "(0,0) (3000,0)"],
+  ] as const) {
+    const src = 'plan "P" { ' + header + " # existing\n{ # open\n" + item + " } }";
+    const once = formatChecked(src);
+    expect(once.parsed, src).toBe(true);
+    expect(commentOwners(once.formatted), src).toEqual(commentOwners(src));
+    expect(once.formatted, src).toContain(header + " # existing\n  {");
+    expect(formatChecked(once.formatted), src).toEqual(once);
+  }
+  const src = 'plan "P" { # N\ngrid 50 let a=1 }';
+  expect(format(src)).toBe('plan "P" {  # N\n  units mm\n  grid 50\n\n  let a = 1\n}\n');
+});
+
+it.each(["    ", "\t", ""])("formats every setting around a comment with input indent %j", (indent) => {
+  const src = [
+    'plan "P" {',
+    ...["units   mm", "# half metres", "grid   50", "north   up", "room at (0,0) size 3000x2000"].map(
+      (line) => indent + line,
+    ),
+    "}",
+  ].join("\n");
+  const once = formatChecked(src);
+  expect(once.parsed).toBe(true);
+  expect(once.formatted).toBe(
+    'plan "P" {\n  units mm\n  # half metres\n  grid 50\n  north up\n\n  room at (0, 0) size 3000x2000\n}\n',
+  );
+  expect(formatChecked(once.formatted)).toEqual(once);
+});
+
+it("orders and prints settings around a single retained setting", () => {
+  const src =
+    'plan "P" { let a=1 north    up # N\nheight   2700 + # slab\n\t   300 grid  50 # G\nsite {street south} # S\n}';
+  const once = formatChecked(src);
+  expect(once.parsed).toBe(true);
+  expect(once.formatted).toBe(
+    'plan "P" {\n  units mm\n  grid 50  # G\n  height   2700 + # slab\n  300\n  north up  # N\n  site {\n    street south\n    hemisphere north\n  }  # S\n\n  let a = 1\n}\n',
+  );
+  expect(formatChecked(once.formatted)).toEqual(once);
+});
+
+it("moves an adjacent note with its setting and leaves detached notes in place", () => {
+  const room = "room at (0,0) size 3000x2000";
+  const main = "\n\n  let a = 1\n";
+  const site = "  site {\n    street south\n    hemisphere north\n  }";
+  const header = 'plan "P" {\n  units mm\n';
+  for (const [prefix, expected] of [
+    ["# street is south\n", header + "  # street is south\n" + site + main],
+    ["# file note\n\n", header + site + main + "  # file note\n\n"],
+    ["# file note\n\n# site\n# facing\n", header + "  # site\n  # facing\n" + site + main + "  # file note\n\n"],
+  ] as const) {
+    const src = 'plan "P" { let a=1\n' + prefix + "site { street south }\n" + room + " }";
+    const once = formatChecked(src);
+    expect(once.parsed, src).toBe(true);
+    expect(once.formatted, src).toBe(expected + "  room at (0, 0) size 3000x2000\n}\n");
+    expect(formatChecked(once.formatted), src).toEqual(once);
+  }
+});
+
+it("leaves a detached note between header rows", () => {
+  const src = 'plan "P" {\n  units mm\n  # file note\n\n  grid 50\n  north up\n\n  let a = 1\n}\n';
+  expect(formatChecked(src)).toMatchObject({ parsed: true, formatted: src });
+});
+
+it("keeps a file note when its following default setting prints no row", () => {
+  for (const setting of ["grid 0", "theme {}"]) {
+    for (const body of ["", "let a=1"]) {
+      const src = 'plan "P" { units mm\n# file note\n\n' + setting + "\n" + body + " }";
+      const once = formatChecked(src);
+      expect(once.parsed, src).toBe(true);
+      expect(commentOwners(once.formatted), src).toEqual(commentOwners(src));
+      expect(formatChecked(once.formatted), src).toEqual(once);
+    }
+  }
+});
+
+it("coalesces the gaps on both sides of an omitted setting", () => {
+  const src = 'plan "P" { units mm\n# first\n\ngrid 0\n\n# second\n\nnorth up }';
+  const once = formatChecked(src);
+  expect(once.parsed).toBe(true);
+  expect(once.formatted).toBe('plan "P" {\n  units mm\n  # first\n\n  # second\n\n  north up\n}\n');
+  expect(formatChecked(once.formatted)).toEqual(once);
+});
+
+describe.each(["    ", "\t", ""])("reindenting retained settings with input indent %j", (pad) => {
+  const check = (lines: string[], expected: string) => {
+    const src = ['plan "P" {', ...lines.map((line) => pad + line), "}"].join("\n");
+    const once = formatChecked(src);
+    expect(once.parsed, src).toBe(true);
+    expect(once.formatted, src).toBe(expected);
+    expect(formatChecked(once.formatted), src).toEqual(once);
+  };
+
+  it("indents the fields of a commented site", () => {
+    check(
+      ["site {", "street south  # road", "hemisphere north", "}"],
+      'plan "P" {\n  units mm\n  site {\n    street south  # road\n    hemisphere north\n  }\n}\n',
+    );
+  });
+
+  it("indents a commented theme without counting braces in strings or comments", () => {
+    check(
+      ["theme {", 'font: "sans{"  # {{', "# }", "}"],
+      'plan "P" {\n  units mm\n\n  theme {\n    font: "sans{"  # {{\n    # }\n  }\n}\n',
+    );
+  });
+
+  it("indents an unknown theme key on the in-place retry", () => {
+    check(["theme {", 'foo: "x"', "}"], 'plan "P" {\n  theme {\n    foo: "x"\n  }\n}\n');
+  });
+});
+
+it("indents nested terrain and a style on a repeated-setting retry", () => {
+  const src =
+    'plan "P" {\nnorth up\nsite {\nterrain {\ntri (0,0,0) (1000,0,0) (0,1000,0)  # tile\n}\n}\nstyle wall {\nstroke: "#123456"  # ink\n}\nnorth down\n}';
+  const once = formatChecked(src);
+  expect(once.parsed).toBe(true);
+  expect(once.formatted).toBe(
+    'plan "P" {\n  north up\n  site {\n    terrain {\n      tri (0,0,0) (1000,0,0) (0,1000,0)  # tile\n    }\n  }\n  style wall {\n    stroke: "#123456"  # ink\n  }\n  north down\n}\n',
+  );
+  expect(formatChecked(once.formatted)).toEqual(once);
+});
+
+it.each([
+  [
+    'plan "P" {\ngrid 50\n\n# drafting\n\nnorth up\n}',
+    'plan "P" {\n  units mm\n  grid 50\n\n  # drafting\n\n  north up\n}\n',
+  ],
+  [
+    'plan "P" {\nunits mm\nnotes "A" "B"\n# legal\n\naccTitle "T"\n}',
+    'plan "P" {\n  units mm\n  notes "A"\n  notes "B"\n  # legal\n\n  accTitle "T"\n}\n',
+  ],
+  [
+    'plan "P" {\nunits mm\nnotes "A" "B"\n# legal\naccTitle "T"\n}',
+    'plan "P" {\n  units mm\n  notes "A"\n  notes "B"\n  # legal\n  accTitle "T"\n}\n',
+  ],
+  [
+    'plan "P" {\n# file\n\ngrid 50\n# drafting\n\nnotes "A" "B"\n# legal\n\naccTitle "T"\n}',
+    'plan "P" {\n  # file\n\n  units mm\n  grid 50\n  # drafting\n\n  notes "A"\n  notes "B"\n  # legal\n\n  accTitle "T"\n}\n',
+  ],
+  [
+    'plan "P" {\nnotes "A" "B" # both\n# legal\n\naccTitle "T"\n}',
+    'plan "P" {\n  units mm\n  notes "A"\n  notes "B"  # both\n  # legal\n\n  accTitle "T"\n}\n',
+  ],
+])("counts printed header rows around file notes in %j", (src, expected) => {
+  const once = formatChecked(src);
+  expect(once.parsed).toBe(true);
+  expect(once.formatted).toBe(expected);
+  expect(formatChecked(once.formatted)).toEqual(once);
+});

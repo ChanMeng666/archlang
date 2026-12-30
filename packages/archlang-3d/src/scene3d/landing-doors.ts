@@ -46,7 +46,7 @@ function alignedRun(w: RWall, o: Opening, thickness: number): number | undefined
   let prefix = true;
   let first: number | undefined;
   let start: number | undefined;
-  for (let i = 0; i < (w.closed ? n : n - 1); i++) {
+  for (let i = 0; i < (w.closed && n > 2 ? n : n - 1); i++) {
     const a = w.points[i]!;
     const b = w.points[(i + 1) % n]!;
     const line = um(a[across]);

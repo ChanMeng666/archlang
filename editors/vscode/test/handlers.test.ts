@@ -152,8 +152,8 @@ describe("formatting", () => {
         "",
         "  # middle",
         "  column at (800, 800) size 200x200",
-        "  # last",
         "}",
+        "# last",
         "",
       ].join(eol),
     );
@@ -195,7 +195,7 @@ describe("formatting", () => {
     const edits = h.formatting(text);
     expect(edits).toHaveLength(1);
     const formatted = edits[0]!.newText;
-    expect(formatted).toContain("north up\r\ngrid 50\r\n  rotate(90)");
+    expect(formatted).toContain("north up\r\n  grid 50\r\n  rotate(90)");
     expect(formatted.replaceAll("\r\n", "")).not.toMatch(/[\r\n]/);
     expect(h.formatting(formatted)).toEqual([]);
     const svg = archlang.compile(text).svg;
