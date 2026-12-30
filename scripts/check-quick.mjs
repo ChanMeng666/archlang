@@ -60,6 +60,8 @@
  *      Together they have 80 recorded seconds. The surface and four regression checks always run when
  *      triggered. The rest fit cheapest first, with each omission named at the end.
  *      The offline tool checks use spare named-test and sample budgets after these picks, counting a suite only once.
+ *      An edit to src/index.ts always selects the public reader inventory. Walkability and dimension
+ *      regressions left to CI are named on the exit line, including in --list.
  *      All of it is in `scripts/gate-select.mjs`.
  *      A changed module that decides the core's geometry also runs the 3D package's tests that hold a pinned value
  *      (`pins3d`; within 100 recorded seconds, the ones left out named at the end; RM9.602), and so does a changed module
@@ -127,6 +129,7 @@ import { checkQuickWorkspaces } from "./workspaces.mjs";
 // Print them once on exit, even if the rest of preflight could not finish.
 const problems = [];
 let assets;
+let unrunRegressions = [];
 
 // The last line of every run, written synchronously so it follows everything a step printed. A thrown error
 // prints its trace first (Node's own report would come after the exit handlers).
@@ -139,7 +142,8 @@ const ONLY = process.argv.includes("--only");
 process.on("exit", (code) => {
   if (problems.length > 0) writeSync(2, `${problems.join("\n")}\n`);
   if (assets) writeSync(1, `check:quick: ${assets}\n`);
-  writeSync(1, `check:quick${ONLY ? " --only" : ""} EXIT=${code}\n`);
+  const note = unrunRegressions.length ? `NOT run here. CI will run ${unrunRegressions.join(", ")}. ` : "";
+  writeSync(1, `${note}check:quick${ONLY ? " --only" : ""} EXIT=${code}\n`);
 });
 
 // fileURLToPath decodes %20 etc., so a checkout under a path with spaces resolves correctly.
@@ -510,6 +514,7 @@ if (!flag("--no-tests")) {
     pinSecs: PIN_SECS,
   });
   const { own, authored, woken, guards, guardPick, extras, picked, first, total, unrun, unrun3d, unrunSamples } = plan;
+  unrunRegressions = plan.unrunRegressions;
   const { run, skipped, cut } = plan.tools;
   guardNotes.push(
     `offline tool checks: ${run.length} selected, ${skipped} skipped (unrelated), ${cut.length} left to CI`,

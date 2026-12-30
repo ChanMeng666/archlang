@@ -101,6 +101,13 @@ beforeAll(() => {
 const nearest = (changed: string[]) => nearestTests(ROOT, changed, [], inputs);
 type Pick = { file: string; secs?: number; why?: string; rule?: string };
 const files_ = (l: Pick[]): string[] => l.map((g) => g.file);
+const integrationFiles = {
+  api: "test/hostile-inputs-api-1.test.ts",
+  reader: "test/reader-text.test.ts",
+  author: "test/dataset-model-authoring.test.ts",
+  corpus: "test/equivariance-corpus.test.ts",
+  law: "test/room-clear-byte-identity.test.ts",
+};
 
 describe("driftWanted", () => {
   let artifacts: Set<string>;
@@ -705,6 +712,31 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
       rmSync(dir, { recursive: true, force: true });
     }
   }, 60_000);
+
+  it("names only the missed regressions on the exit line of both the plan and the run", () => {
+    const { dir, git, write, run, calls } = repo();
+    try {
+      const { api, reader, author, corpus, law } = integrationFiles;
+      for (const file of [api, reader, author, corpus, law, "src/elements/dim.ts", "src/index.ts"]) write(file, "");
+      write("test/.durations.json", JSON.stringify({ [author]: 61 }));
+      git("add", "-A");
+      git("commit", "-qm", "checks");
+      write("src/index.ts", "export function newReader() {}");
+      write("src/elements/dim.ts", "export const dim = 1;");
+      write(law, "// authored");
+      const last = `NOT run here. CI will run ${corpus}, ${author}. check:quick EXIT=0`;
+      for (const flags of [["--list"], []]) {
+        const r = run("--base", "HEAD", "--max", "0", "--no-drift", ...flags);
+        expect(r.status, r.stderr).toBe(0);
+        expect(r.stdout.trimEnd().split("\n").at(-1)).toBe(last);
+      }
+      const ran = calls().filter((line) => line.includes("vitest"));
+      for (const file of [api, reader, law]) expect(ran.filter((line) => line.includes(file)), file).toHaveLength(1);
+      for (const file of [corpus, author]) expect(ran.join(" ")).not.toContain(file);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 10_000);
 
   it("ranks importers of deleted and renamed files, never a deleted test or a replaced module", () => {
     const { dir, git, write, run } = repo();
@@ -2120,6 +2152,85 @@ describe("planTests: what the gate runs for a change set", () => {
       picked: string[];
       total: number;
     };
+
+  describe("integration regressions (RM9.817)", () => {
+    const { api, reader, author, corpus, law } = integrationFiles;
+
+    it("replays RM9.755 and accounts for all four suites beyond the ordinary slots", () => {
+      // git diff --name-only bba2df36a c74749067. CI checkouts need no branch history.
+      const added = "test/walk-thresholds.test.ts";
+      // Keep the diff as data. Quoted doc paths would make this test a reader in nearestTests.
+      const changed = `CHANGELOG.md
+docs/agents/module-map.md
+docs/analysis.md
+src/analyze/circulation.ts
+src/analyze/egress-walk.ts
+src/analyze/nav-grid.ts
+src/analyze/storey-walk.ts
+src/diff.ts
+src/lint/rules/circulation-facts.ts
+test/INDEX.md
+test/corpus-digests/whole.ts
+test/door-landing-byte-identity.test.ts
+test/keep-byte-identity-baseline.ts
+test/legend-all-byte-identity.test.ts
+test/load-bearing-byte-identity.test.ts
+test/main-entrance.test.ts
+${added}`.split("\n");
+      const p = planTests({ ROOT, files, inputs, changed, added, related: nearest(changed) });
+      expect(p.picked).toEqual(expect.arrayContaining([added, reader, author]));
+      for (const file of [corpus, law])
+        expect([...p.picked, ...p.unrunRegressions].filter((f) => f === file), file).toHaveLength(1);
+    }, 10_000);
+
+    it("keeps every pre-RM9.817 pick for the same edits and spends only spare hand-written seconds", () => {
+      const index = "test/index-values.test.ts";
+      const own = "test/dim-stagger.test.ts";
+      const snap = "test/snapshot.test.ts";
+      const near = "test/doors.test.ts";
+      const related = [near, own, snap, index, api, reader, author, corpus, law];
+      const pick = (handSecs: number) =>
+        planTests({
+          ROOT,
+          inputs,
+          changed: ["src/elements/dim.ts", "src/index.ts"],
+          files: [...ALWAYS_GUARDS, ...related],
+          related,
+          max: 1,
+          pinSecs: 0,
+          handSecs,
+          durations: { [own]: 3, [snap]: 3.1, [api]: 99, [reader]: 2.3, [author]: 2.1, [corpus]: 70, [law]: 70 },
+        });
+
+      // Complete selection from c2530c28c on this inventory at both 7.4 and 7.5 seconds.
+      const before = new Set([...ALWAYS_GUARDS, index, own, snap, near]);
+      for (const [seconds, added, cut] of [
+        [7.4, [api, author], [corpus, law, reader]],
+        [7.5, [api, author, reader], [corpus, law]],
+      ] as const) {
+        const after = pick(seconds);
+        expect([...before].filter((f) => !after.picked.includes(f))).toEqual([]);
+        expect(after.picked.filter((f: string) => !before.has(f))).toEqual(added);
+        expect(new Set(after.picked).size).toBe(after.picked.length);
+        expect(after.unrunRegressions).toEqual(cut);
+        expect(files_(after.unrun)).not.toContain(api);
+      }
+      const none = pick(0);
+      expect(none.picked).toContain(api);
+      expect(none.unrunRegressions).toEqual([corpus, law, author, reader]);
+    });
+
+    it("skips unrelated paths and removed suites and never lists a selected test as deferred", () => {
+      const inventory = [...ALWAYS_GUARDS, api, reader, corpus, law];
+      const pick = (changed: string[], gone: string[] = []) =>
+        planTests({ ROOT, files: inventory, inputs, changed, gone, related: [law], max: 1, handSecs: 0 });
+      const other = pick(["packages/example/src/index.ts", "test/dim.test.ts"]);
+      expect(other.picked).toEqual([...ALWAYS_GUARDS, law]);
+      expect(other.unrunRegressions).toEqual([]);
+      const gone = pick(["src/error-catalog/drafting.ts"], [corpus]);
+      expect(gone.unrunRegressions).toEqual([reader]);
+    });
+  });
 
   it("names the 3D refresh for comment-only source and library edits until the hashes match", async () => {
     await withTmpDir((dir) => {
