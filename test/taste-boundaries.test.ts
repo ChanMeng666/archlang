@@ -142,3 +142,20 @@ it("R20 compares round floors by centre distance with a strict 1 mm margin", () 
   stack(3000, 4000, 2001.001);
   stack(0, 0, 1000);
 });
+
+it("subtracts default warnings once per occurrence at a shared loop span", () => {
+  const loop = 'plan "Loop" { for i in 1..3 { room at (i*4000,0) size (i*1200) x 2400 uses bedroom } }';
+  const flat =
+    'plan "Flat" { room at (4000,0) size 1200x2400 uses bedroom room at (8000,0) size 2400x2400 uses bedroom }';
+  const code = "W_ROOM_TOO_SMALL";
+  for (const profile of ["uk-residential-advisory", "us-residential-advisory"]) {
+    for (const source of [loop, flat]) {
+      // 2.88 m² misses both floors. 5.76 m² clears 4 m² but misses 6.5 and 7.5.
+      expect(lint(source).filter((d) => d.code === code)).toHaveLength(1);
+      expect(lint(source, { profile }).filter((d) => d.code === code)).toHaveLength(2);
+      expect(taste(source, { profile }).advisory).toContainEqual({ code, warnings: 1 });
+    }
+    const small = loop.replace("(i*1200)", "1200");
+    expect(taste(small, { profile }).advisory).toEqual([{ code: "W_ROOM_TOO_NARROW", warnings: 2 }]);
+  }
+});

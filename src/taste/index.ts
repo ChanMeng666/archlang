@@ -170,8 +170,18 @@ function scoreFromReports(
   const draftingCodes: string[] = [];
   let validityWarnings = 0;
   let draftingWarnings = 0;
+  const selected = linted.profiles.get(profileName);
+  const defaults: WarningCounts = new Map();
   for (const d of linted.diagnostics) {
     if (d.severity !== "warning" || d.code === undefined) continue;
+    // One count per default warning in the existing validity pass. Index by
+    // file separately so a long module path is never copied into every key.
+    if (selected?.length && d.code !== "W_EXPECT_UNFULFILLED") {
+      let counts = defaults.get(d.file);
+      if (!counts) defaults.set(d.file, (counts = new Map()));
+      const key = warningKey(d);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
     if (linted.layers[d.code] === "drafting") {
       draftingWarnings++;
       if (!draftingCodes.includes(d.code)) draftingCodes.push(d.code);
@@ -268,7 +278,7 @@ function scoreFromReports(
       codes: validityCodes,
       drafting: { warnings: draftingWarnings, codes: draftingCodes },
     },
-    advisory: advisoryOf(linted.profiles.get(profileName) ?? [], linted.diagnostics),
+    advisory: advisoryOf(selected ?? [], defaults),
     coverage: {
       rooms: roomCount,
       classified: roomCount - unclassified.length,
@@ -284,6 +294,9 @@ function scoreFromReports(
   };
 }
 
+type WarningCounts = Map<string | undefined, Map<string, number>>;
+const warningKey = (d: Diagnostic): string => `${d.code}:${d.level}:${d.span?.start}:${d.span?.end}`;
+
 /**
  * The report's `advisory` (PS5.2): the warnings `lint()` raises under the lint profile of the
  * same name and default `lint()` does not raise at the same place (same code, module, storey and
@@ -292,19 +305,21 @@ function scoreFromReports(
  * (`generic`). They are advice from an advisory code and never cap the score (design §6 Q2:
  * otherwise a profile would turn advisory code into gating by the back door).
  */
-function advisoryOf(selected: readonly Diagnostic[], base: readonly Diagnostic[]): TasteAdvisory[] {
-  const samePlace = (a: Diagnostic, b: Diagnostic): boolean =>
-    a.code === b.code &&
-    a.file === b.file &&
-    a.level === b.level &&
-    a.span?.start === b.span?.start &&
-    a.span?.end === b.span?.end;
+function advisoryOf(selected: readonly Diagnostic[], defaults: WarningCounts): TasteAdvisory[] {
   const out: TasteAdvisory[] = [];
   for (const d of selected) {
     // Misses are appended to every selected run together. They already count as
     // default drafting warnings and cannot be profile-only, even in a large loop.
     if (d.code === "W_EXPECT_UNFULFILLED") continue;
-    if (d.severity !== "warning" || d.code === undefined || base.some((b) => samePlace(b, d))) continue;
+    if (d.severity !== "warning" || d.code === undefined) continue;
+    // Iterations and placed copies share a span. Each default cancels one occurrence.
+    const counts = defaults.get(d.file);
+    const key = warningKey(d);
+    const remaining = counts?.get(key);
+    if (counts && remaining) {
+      counts.set(key, remaining - 1);
+      continue;
+    }
     const row = out.find((a) => a.code === d.code);
     if (row) row.warnings++;
     else out.push({ code: d.code, warnings: 1 });
