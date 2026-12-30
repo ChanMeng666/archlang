@@ -1986,7 +1986,12 @@ interface RepairContext {
  * too, including a piece repair may not rewrite at all. Pass the same `world`
  * used to compile a plan with imports. Only the entry source can be edited.
  */
-export function repair(source: string, world: World = NULL_WORLD): RepairResult {
+export function repair(source: string): RepairResult;
+/** Resolve imports against the same world used to compile the entry plan. */
+export function repair(source: string, world?: World): RepairResult;
+export function repair(source: string, worldOrIndex: World | number = NULL_WORLD): RepairResult {
+  // Array.map supplies the index as the second argument to a unary callback.
+  const world = typeof worldOrIndex === "number" ? NULL_WORLD : worldOrIndex;
   return inDoubles(() => repaired(source, { world, book: new Map() }));
 }
 
