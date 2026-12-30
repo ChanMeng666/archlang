@@ -36,6 +36,7 @@ export const GENERATORS: readonly {
       "playground/src/arch-language.js",
       "docs-site/.vitepress/theme/arch-highlight.js",
       "src/grammar/fixture-names.ts",
+      "src/grammar/fixture-drawing.ts",
     ],
   },
   {
