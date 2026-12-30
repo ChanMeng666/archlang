@@ -106,7 +106,8 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   // RM9.15: W_KEEP_VIOLATED suffix (was 40d23d5a).
   ["inline:pair-thickness-and-keep", "b8d00bd6d2fc3c8bfa3e9a9d20f756032a8bc55c07b2a2bc4461ad5d16fb3195"],
   // RM1.5b: a printed negative half rounds away from zero (was 6e0bab74)
-  ["inline:the-words-as-they-were", "02acbfc87c25e1bac3d3a9ac6bbd2365b01457e8ee0e70a5d67ca7c1e795d933"],
+  // RM9.737 hint text only (was 02acbfc8).
+  ["inline:the-words-as-they-were", "aedb0f3daa91c039ae310f80303e6ee54593c1c66bd2430c59f9a2e3a0501b21"],
   ["inline:the-words-on-a-room-line", "4aa3564cce6d5ced1e1b1e1d9832f464257f4a9abb0cc22dcdfab73af4414562"],
   // RM1.5b: a printed negative half rounds away from zero (was fc46b95c)
   ["inline:component-and-storeys", "fcd55f03540507a62798aa4e4fe41926bbcf9a9d9e289afbe094bd0458a95d84"],
