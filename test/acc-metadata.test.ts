@@ -84,6 +84,22 @@ describe("T4.1b — accessible override", () => {
     expect(svg).toContain('<desc id="arch-desc">Explicit accessible description.</desc>');
   });
 
+  it("documents why the illustrative views keep accTitle and ignore accDescr", () => {
+    for (const view of ["iso", "axon"] as const) {
+      const c = compile(WITH, { accessible: true, view });
+      expect(c.errors).toEqual([]);
+      expect(c.svg).toContain('<title id="arch-title">Explicit accessible title</title>');
+      expect(descOf(c.svg)).toMatch(/^An illustrative .* view of T, looking from the south-west and above\.$/);
+      expect(c.svg).not.toContain("Explicit accessible description.");
+    }
+    const reference = readFileSync(join(__dirname, "../docs/language-reference.md"), "utf8");
+    const metadata = reference.split("### Accessible metadata")[1]!.split("\n## ")[0]!;
+    const exception = metadata.split("\n\n").find((p) => p.includes("`--view iso`"));
+    expect(exception).toBeDefined();
+    expect(exception).toContain("`--view axon`");
+    expect(exception).toContain("ignore `accDescr`");
+  });
+
   it("xml-escapes the explicit values", () => {
     const src = `plan "T" {
   units mm
