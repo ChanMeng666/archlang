@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of furniture, so the new order can change which ones appear.
 - In the playground, completing a room name after `against` or `on` keeps the chosen side, such as
   `.top`. Choosing a wall or replacing a dotted name in a label expression removes the old side.
+- Stair warnings now point to the nearest drop, name both openings when two cut the landing, and
+  include the upper flight's written riser count in a redraw. Escalator warnings identify the blocked
+  leg and flag reversed ends on a one-way run. Shaft hints distinguish different kinds and directions,
+  and no longer ask for a direction on an elevator. A garage door's headroom accounts for openings
+  in the floor above.
 
 ### Internal
 
@@ -30,14 +35,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nightly tests run in parallel shards with combined Windows and Node 22 reports.
 - The offline candidate comparison records failed attempts and resumes with the remaining budget.
 - An [offline window replay](tools/window-swing/) draws a trial swing from a host-supplied face, angle, sash width and pivot.
-
-### Fixed
-
-- Stair warnings now point to the nearest drop, name both openings when two cut the landing, and
-  include the upper flight's written riser count in a redraw. Escalator warnings identify the blocked
-  leg and flag reversed ends on a one-way run. Shaft hints distinguish different kinds and directions,
-  and no longer ask for a direction on an elevator. A garage door's headroom accounts for openings
-  in the floor above.
 
 ## [1.84.1] - 2026-12-30
 
