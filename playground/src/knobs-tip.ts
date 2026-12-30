@@ -35,35 +35,32 @@ export interface KnobsTipOpts {
 
 /** Mount the tip: show once when eligible and not yet spent; otherwise hide the static chip. */
 export function mountKnobsTip({ el, openPlan, eligible }: KnobsTipOpts): KnobsTip {
-  const spent = () => readStr(KEYS.knobsTip) !== null;
   let on = false;
-
-  function hide() {
-    on = false;
-    el?.setAttribute("hidden", "");
-  }
 
   function dismiss() {
     writeStr(KEYS.knobsTip, "1");
-    hide();
+    on = false;
+    if (el) el.hidden = true;
   }
 
   if (!el) return { dismiss, visible: () => false };
 
-  const tryBtn = el.querySelector<HTMLButtonElement>("#knobsTipTry");
-  const dismissBtn = el.querySelector<HTMLButtonElement>("#knobsTipDismiss");
-  tryBtn?.addEventListener("click", () => {
+  el.querySelector("#knobsTipTry")?.addEventListener("click", () => {
     dismiss();
     openPlan(KNOBS_TIP_PLAN);
   });
-  dismissBtn?.addEventListener("click", () => dismiss());
+  el.querySelector("#knobsTipDismiss")?.addEventListener("click", dismiss);
 
-  if (eligible && !spent()) {
-    on = true;
-    el.removeAttribute("hidden");
-  } else {
-    hide();
+  on = eligible && readStr(KEYS.knobsTip) === null;
+  el.hidden = !on;
+  if (on) {
+    // Keep the tip still when a pointer press transfers focus to Dismiss.
+    // The toolbar may already have focus when this lazy module arrives.
+    const toolbar = el.parentElement?.querySelector(".pz-toolbar");
+    const raise = () => el.classList.add("raised");
+    if (toolbar?.matches(":focus-within")) raise();
+    else toolbar?.addEventListener("focusin", raise, { once: true });
   }
 
-  return { dismiss, visible: () => on && !el.hasAttribute("hidden") };
+  return { dismiss, visible: () => on && !el.hidden };
 }

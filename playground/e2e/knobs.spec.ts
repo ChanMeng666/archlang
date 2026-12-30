@@ -107,6 +107,20 @@ test.describe("knobs", () => {
     expect(phone.y + phone.height).toBeLessThan((await toolbar.boundingBox())!.y);
   });
 
+  test("the raised tip stays under the pointer through mouse release", async ({ page }) => {
+    await page.setViewportSize({ width: 427, height: 300 });
+    await page.goto("/");
+    await waitForPlan(page);
+    const dismiss = page.locator("#knobsTipDismiss");
+    await dismiss.press("Tab");
+    await expect(page.getByRole("button", { name: "Zoom out" })).toBeFocused();
+    const box = (await dismiss.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(page.locator("#knobsTip")).toBeHidden();
+  });
+
   test("parametric gets a slider per plain-number let, each with its label", async ({ page }) => {
     await page.goto(`/${await shareHash(example("parametric"))}`);
     await waitForPlan(page);

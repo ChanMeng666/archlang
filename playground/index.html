@@ -214,7 +214,7 @@
       }
       @media (width < 448px), (width < 600px) and (orientation: portrait) {
         /* Keep the phone's initial layout until focus enters the toolbar. */
-        .knobs-tip:not(:has(~ .pz-toolbar:focus-within)) {
+        .knobs-tip:not(.raised) {
           bottom: 8px;
           padding-block: 8px;
         }
