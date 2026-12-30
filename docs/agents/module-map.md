@@ -523,6 +523,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `manifest.ts` | CLI capability manifest — the whole `archlang` API surface as one structured document, so an AI agent can discover commands, flags, formats, elements, lint profiles, error codes, and fixture categories in a single `archlang manifest… | none |
 | `many.ts` | Array operations for lists of any length (card RM9.508). | none |
 | `markdown.ts` | Markdown embedding helpers — extract ` ```arch ` fenced blocks from a Markdown document and rewrite each to an image reference, mirroring mermaid-cli's markdown mode. | none |
+| `measurement-grid.ts` | Decision coordinates only. Like clear spans, use 0.000001 mm ticks. Coordinate differences within MODEL_RANGE_MM fit exactly in a number. Their products need bigint. The caller pays for the edges before reading them. | none |
 | `naming.ts` | How a lint, taste or resolver MESSAGE names a room that has no label (plan-soundness PS2.22, PS2.29), and where a thing stands on the storey. | none |
 | `next.ts` | `nextDiagnostic(input)` — the ONE thing to fix first (plan-soundness PS5.3), chosen by a fixed precedence over everything `arch validate` knows about a plan: | none |
 | `num-format-exact.ts` | The number printer no drawing or summary reads. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |

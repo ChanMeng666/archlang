@@ -412,6 +412,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   selectors such as `segment containing top-left.top`.
 - Function name suggestions check the argument count. Built-ins such as `len` now
   skip variable suggestions of the wrong type.
+- Briefs now check straight-sided room areas on a 0.000001 mm coordinate grid.
+  Moving a component by a tenth of a millimetre no longer changes the result at
+  a half-square-millimetre tie. Totals also keep fractional areas when other rooms overlap.
+- Site coverage and floor area ratio checks round exact half-millionths up for
+  straight outlines. Axis-aligned setbacks now report a 0.0005 mm shortfall as
+  0.001 mm even when the lot starts at a fractional coordinate.
+  A lot with no area at this precision is now reported as unmeasured.
+- `keep fixed` now reports a 0.0005 mm difference at a rectangular room's right
+  or bottom edge as 0.001 mm even when the room starts at a fractional coordinate.
 
 ## [1.83.0] - 2026-12-28
 

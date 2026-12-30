@@ -2987,6 +2987,7 @@ function resolveBody(
     const north = ast.north;
     let walls: WallScan | undefined;
     const common = {
+      grid: g,
       snap,
       scan: (read: (plan: ResolvedPlan) => WallScan) => (walls ??= read(ir)),
       ...(extras.level ? { level: extras.level.level } : {}),

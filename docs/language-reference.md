@@ -5073,6 +5073,7 @@ margin.
 `lot-edge-between-sides` (an edge exactly 45° off, or within the tolerance under a bearing),
 `no-lot-edge-on-side`, `storey-omitted`, `exterior-walls-enclose-nothing`,
 `ring-inside-building-unread`,
+`zero-lot-area` (the lot has no area on the 0.000001 mm grid used for coverage and floor area ratios),
 `open-exterior-wall`, `no-building`, `too-much-work` (a storey of more than 500 exterior wall segments, or outlines past
 the count this check reads). It is reported broken only when what was measured already breaks it:
 a storey left out can only add cover and floor, and can only stand nearer. A row with `unknown`
