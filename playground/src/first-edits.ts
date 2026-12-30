@@ -13,7 +13,7 @@ import { invertedEffects } from "@codemirror/commands";
 import { StateEffect, type Transaction } from "@codemirror/state";
 import type { EditOrigin } from "../worker/event-core.js";
 import type { PageEvents } from "./telemetry.js";
-import { builtInNameFor, lfSource, sourceDigest } from "./source-digest.js";
+import { lfSource } from "./source-digest.js";
 
 /**
  * The origin of `src`, given the bundled plan it is word for word (`name`, if any) and the plan
@@ -35,13 +35,7 @@ export const editOrigin = (origin: string | undefined): EditOrigin =>
  */
 export async function bundledName(src: string, builtIns: Readonly<Record<string, string>> | undefined) {
   const [examples, samples] = await Promise.all([import("./examples.js"), import("./samples.js")]);
-  const name = examples.exampleNameFor(src) ?? samples.sampleNameFor(src);
-  if (name !== undefined || !builtIns) return name;
-  try {
-    return builtInNameFor(await sourceDigest(src), builtIns);
-  } catch {
-    return undefined; // no Web Crypto: no plan is known by its fingerprint
-  }
+  return samples.sampleNameFor(src) ?? examples.exampleNameForText(src, builtIns, "event");
 }
 
 /**
