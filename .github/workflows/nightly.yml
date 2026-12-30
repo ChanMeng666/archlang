@@ -389,10 +389,10 @@ jobs:
           if-no-files-found: ignore
 
   # ---------------------------------------------------------------------------
-  # Coverage of `src/` (REPORT-ONLY). It used to run on ci.yml's Node 22 leg, where the
-  # instrumented suite (≈ 43 min) was every PR's long pole; the uninstrumented `npm test`
-  # there and in `full-matrix` above stays the pass/fail signal. Nothing here gates:
-  # there are no thresholds, the zero-coverage script always exits 0, and the job is
+  # Coverage of `src/` (REPORT-ONLY). The instrumented suite (about 43 min) used to
+  # slow down every PR on Node 22. The uninstrumented Vitest shards in ci.yml and
+  # nightly's `full-matrix` determine whether the tests pass. Coverage has no thresholds.
+  # The zero-coverage script always exits 0, and the job is
   # `continue-on-error` and NOT among `report`'s needs, so even a red step (an
   # instrumentation timeout, a missing summary file) can neither turn the night red nor
   # write the pinned issue. Read it in the run's job summary and the `coverage-summary`
