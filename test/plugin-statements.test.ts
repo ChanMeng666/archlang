@@ -238,3 +238,35 @@ it("bounded work in run detection", () => {
     else expect(run).toBeNull();
   }
 });
+
+it("input validation for statement reads", () => {
+  const src = plan(post);
+  let expr: Expr = { t: "num", value: 0 };
+  for (let i = 2; i < MAX_NEST_DEPTH; i++) expr = { t: "call", callee: "abs", args: [expr] };
+  const plugin: typeof marker = {
+    ...builtin,
+    parse(ctx) {
+      const node = builtin.parse(ctx);
+      if (node.kind !== "column") throw new Error("expected a column");
+      node.at.x = { t: "if", cond: { t: "bool", value: true }, then: node.at.x, else: expr };
+      return node;
+    },
+  };
+  const read = () => describe(src, { plugins: [plugin], facts: ["depends"] }).depends!;
+  expect(read().elements.map((e) => e.id)).toEqual(["column_1"]);
+  expr = { t: "call", callee: "abs", args: [expr] };
+  expect(read().unknown?.map((e) => e.reason)).toEqual(["reads-invalid"]);
+  expect(impact(src, src, { plugins: [plugin] }).unknown?.map((e) => e.reason)).toContain("reads-invalid");
+});
+
+it("bounded work at the parser limits", () => {
+  const expr = "abs(".repeat(MAX_NEST_DEPTH - 1) + "1" + ")".repeat(MAX_NEST_DEPTH - 1);
+  const nested = "if true { ".repeat(MAX_NEST_DEPTH - 1) + `marker (${expr},0)` + " }".repeat(MAX_NEST_DEPTH - 1);
+  const src = plan(`if false { ${nested} }\n${post}`);
+  const opts = { plugins: [marker] };
+  expect(parse(src, createRegistry(opts.plugins)).diagnostics).toEqual([]);
+  const r = impact(src, src, opts);
+  expect(r.ok).toBe(true);
+  expect(r.coverage.elements.status).toBe("compared");
+  expect(r.coverage.id_deltas.status).toBe("compared");
+});

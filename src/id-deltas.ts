@@ -600,7 +600,37 @@ function selection() {
   return { record, args, signature };
 }
 
+export function reservePluginStatements(plan: PlanNode | undefined): void {
+  if (!plan) return;
+  const seen = new Set<ComponentDef>();
+  const modules = new Set<Statement[]>();
+  const reserve = (body: Statement[]) => {
+    const lists = [body];
+    for (const list of lists) {
+      chargeSteps(list.length);
+      for (const s of list) {
+        if (isPluginStatement(s)) reserveStatement(s);
+        else for (const children of statementBodies(s)) lists.push(children);
+      }
+    }
+  };
+  reserve(plan.body);
+  walkComponents(plan.components, (c) => {
+    chargeSteps(1);
+    if (seen.has(c)) return false;
+    seen.add(c);
+    const body = moduleBindings(c)?.body;
+    if (body && !modules.has(body)) {
+      modules.add(body);
+      reserve(body);
+    }
+    reserve(c.body);
+    return true;
+  });
+}
+
 function declarations(plan: PlanNode | undefined, statementIds: Map<string, number>) {
+  reservePluginStatements(plan);
   const sites = new Map<Statement, number>();
   const literals = new Set<Statement>();
   const strips = new Map<string, number>();
@@ -616,8 +646,7 @@ function declarations(plan: PlanNode | undefined, statementIds: Map<string, numb
       const fields = children.length
         ? Object.fromEntries(Object.entries(s).filter(([, v]) => !children.includes(v)))
         : s;
-      if (isPluginStatement(s)) reserveStatement(fields);
-      else reserveValue(fields);
+      if (!isPluginStatement(s)) reserveValue(fields);
       const head = stripped(fields) as Statement;
       const { text, literal } = inputs.record(head, scope);
       if (literal && body === plan?.body) literals.add(s);

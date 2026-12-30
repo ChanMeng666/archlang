@@ -290,8 +290,13 @@ const parseCache = new Map<string, { src: string; out: ParseResult }>();
 const PARSE_CACHE_MAX = 32;
 
 // Parser provenance belongs to the node, even if a plugin returns a built-in kind.
-const pluginStatements = new WeakSet<Statement>();
-export const isPluginStatement = (s: Statement): boolean => pluginStatements.has(s);
+const nativeStatements = new WeakSet<Statement>();
+export const isPluginStatement = (s: Statement): boolean => !nativeStatements.has(s);
+
+export function inheritParser<T extends Statement>(original: Statement, copy: T): T {
+  if (nativeStatements.has(original)) nativeStatements.add(copy);
+  return copy;
+}
 
 /** Clear the parse stage memo (called by `clearCache`). */
 export function clearParseCache(): void {
@@ -1086,19 +1091,12 @@ class Parser {
             plan.imports.push(imp);
             break;
           }
-          case "strip": {
-            const strip = this.#parseStrip();
-            strip.span = this.#spanFrom(start);
-            plan.body.push(strip);
-            break;
-          }
-          // A storey. Kept in `body` in source order (like `strip`) so every
-          // statement walker — the formatter, the cursor, `repair` — sees it; the
-          // level machinery in `ir.ts` partitions on it.
+          case "strip":
           case "level": {
-            const lvl = this.#parseLevel(plan.components);
-            lvl.span = this.#spanFrom(start);
-            plan.body.push(lvl);
+            const node = t.value === "strip" ? this.#parseStrip() : this.#parseLevel(plan.components);
+            node.span = this.#spanFrom(start);
+            nativeStatements.add(node);
+            plan.body.push(node);
             break;
           }
           // Elements, `let`, instances, control flow, and assignment all flow
@@ -3087,9 +3085,12 @@ class Parser {
         this.#lastIdSpan = undefined;
         const outerRefs = takeRefSpans();
         node = def.parse(this.#ctx);
-        if (def.parse !== BUILTIN_REGISTRY.byKeyword.get(t.value)?.parse) pluginStatements.add(node);
         commitRefSpans(node, outerRefs, this.src);
         if (this.#lastIdSpan && (node as { id?: string }).id) recordIdSpan(node, this.#lastIdSpan);
+        if (def.parse !== BUILTIN_REGISTRY.byKeyword.get(t.value)?.parse) {
+          nativeStatements.delete(node);
+          return node;
+        }
       }
       // An ident immediately followed by "=" is an assignment.
       else if (this.#peek(1).type === "equals") node = this.#parseAssign();
@@ -3114,6 +3115,7 @@ class Parser {
         );
       }
     }
+    nativeStatements.add(node);
     return node;
   }
 

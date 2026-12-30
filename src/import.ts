@@ -21,7 +21,7 @@ import type { World } from "./world.js";
 import { offsetToLineCol } from "./diagnostics.js";
 import { plainDigits } from "./num-format.js";
 import { literalOf } from "./expr.js";
-import { parse } from "./parser.js";
+import { inheritParser, parse } from "./parser.js";
 import { setReads } from "./registry.js";
 import { pushAll } from "./many.js";
 
@@ -113,7 +113,7 @@ function bindingsOf(body: Statement[], registry: Registry): Statement[] {
         break;
       case "set": {
         const over = s.over.filter((o) => setReads(registry, s.target, o.key));
-        if (over.length > 0) out.push({ ...s, over });
+        if (over.length > 0) out.push(inheritParser(s, { ...s, over }));
         break;
       }
       case "zone":
@@ -122,13 +122,13 @@ function bindingsOf(body: Statement[], registry: Registry): Statement[] {
       case "for":
       case "while": {
         const inner = bindingsOf(s.body, registry);
-        if (inner.length > 0) out.push({ ...s, body: inner });
+        if (inner.length > 0) out.push(inheritParser(s, { ...s, body: inner }));
         break;
       }
       case "if": {
         const then = bindingsOf(s.then, registry);
         const els = s.else ? bindingsOf(s.else, registry) : [];
-        if (then.length > 0 || els.length > 0) out.push({ ...s, then, ...(s.else ? { else: els } : {}) });
+        if (then.length > 0 || els.length > 0) out.push(inheritParser(s, { ...s, then, ...(s.else ? { else: els } : {}) }));
         break;
       }
     }
