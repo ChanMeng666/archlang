@@ -1,5 +1,9 @@
 # AF115 time per unit on main `0fe8f4526`
 
+Each ratio compares median time per unit within one family and stage. A row is flagged
+when the large/small ratio exceeds **K = 3**. All three runs flagged exactly the same
+two rows, `OPENING_HEAVY/describe` and `STACKED_WALLS/compile`.
+
 | Family | Stage | Medium / small (runs 1 · 2 · 3) | Large / small (runs 1 · 2 · 3) |
 | --- | --- | ---: | ---: |
 | BALANCED | resolve | 0.68 · 0.78 · 1.03 | 0.41 · 0.59 · 0.53 |
