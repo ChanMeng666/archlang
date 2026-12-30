@@ -16,7 +16,8 @@ import { chargeSteps, type Expr, MAX_NEST_DEPTH, StepLimitSignal, withStepMeter 
 import { isPluginElement } from "./ir/side-tables.js";
 import { fmt3 } from "./num-format.js";
 import { tailEdge } from "./vertical.js";
-import type { ResolvedElement, ResolvedLevel, ResolvedPlan, RFurniture, ROpening, RWall } from "./ir.js";
+import { FAMILY_OF } from "./elements/fixtures-glyphs.js";
+import type { RClearAllow, ResolvedElement, ResolvedLevel, ResolvedPlan, RFurniture, ROpening, RWall } from "./ir.js";
 
 /** The `_` fields the core stamps on a resolved element of any kind (zone, file, instance,
  *  placement, authorship, the error value): its bookkeeping, never a plugin's value. */
@@ -96,6 +97,14 @@ export function sameFingerprint(a: string, b: string, plugin = false): boolean {
   return JSON.stringify(stripped(left, false, right)) === b;
 }
 
+/** What the `allow` of one clear zone lets in: families, not words, in an order of their own, since neither the
+ *  alias written nor the order of the clauses changes what is let in. */
+export const allowKey = (list: readonly RClearAllow[] | undefined): string =>
+  (list ?? [])
+    .map((a) => `${FAMILY_OF.get(a.kind) ?? a.kind}${a.within === undefined ? "" : ` within ${fmt3(a.within)}`}`)
+    .sort()
+    .join(", ");
+
 /**
  * What the source says of an element that the resolver keeps under `_`, where {@link keyOf} drops it with
  * the bookkeeping (RM9.546), and that the drawing or a check reads: each in the form it takes effect in. A
@@ -112,7 +121,14 @@ export function writtenAside(e: ResolvedElement): Record<string, unknown> {
   const printed = (v: number | undefined): string | null => (v === undefined ? null : fmt3(v));
   switch (e.kind) {
     case "furniture":
-      return { mirror: e._mirror, clear: [e._clear?.front, e._clear?.sides].map(printed), facing: e._facing };
+      return {
+        mirror: e._mirror,
+        clear: [e._clear?.front, e._clear?.sides].map(printed),
+        ...(e._clear?.frontAllow || e._clear?.sidesAllow
+          ? { allow: [e._clear.frontAllow, e._clear.sidesAllow].map(allowKey) }
+          : {}),
+        facing: e._facing,
+      };
     case "stair":
       return { mirror: e._mirror, tail: tailEdge(e) };
     case "elevator":

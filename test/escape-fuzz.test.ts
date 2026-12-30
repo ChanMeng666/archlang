@@ -482,11 +482,16 @@ describe("escaping fuzz — ASCII plan", () => {
       fc.asyncProperty(hostile, async (payload) => {
         await yieldToEventLoop();
         const { scene } = compileInjection("roomLabel", payload, { annotate: true });
-        for (const row of renderAscii(scene, { cols: 60 }).split("\n")) {
+        const txt = renderAscii(scene, { cols: 60 });
+        // One room can add one zero-cell FSI/PDI pair around a nonempty name on a single row.
+        // Reject any extra or unmatched isolate and keep the full width check on the enclosed text.
+        const visible = txt.replace(/\u2068([^\n\u2068\u2069]+)\u2069/u, "$1");
+        expect(visible).not.toMatch(/[\u2068\u2069]/);
+        for (const row of visible.split("\n")) {
           expect([...row].length).toBeLessThanOrEqual(60);
         }
       }),
-      { numRuns: width.numRuns },
+      { numRuns: width.numRuns, examples: [["\u{10800}"]] },
     );
   });
 });

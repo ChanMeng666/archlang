@@ -16,6 +16,7 @@
 import type {
   ExprPoint,
   FloorClause,
+  FurnitureAllow,
   FurnitureNode,
   FurniturePlace,
   RoofEdges,
@@ -306,7 +307,11 @@ export function statementText(s: LeafStatement): Doc {
       // ADR 0029: `rotate` before `facing` (the pair parses so that resolve can refuse it), then
       // the `clear` zones in their canonical order, then the trailing `in`.
       const facing = s.facing ? ` facing ${s.facing.target}` : "";
-      const clear = `${s.clear?.front !== undefined ? ` clear front ${exprStr(s.clear.front)}` : ""}${s.clear?.sides !== undefined ? ` clear sides ${exprStr(s.clear.sides)}` : ""}`;
+      const allowed = (list: readonly FurnitureAllow[] | undefined): string =>
+        (list ?? [])
+          .map((a) => ` allow ${a.kind}${a.within !== undefined ? ` within ${exprStr(a.within)}` : ""}`)
+          .join("");
+      const clear = `${s.clear?.front !== undefined ? ` clear front ${exprStr(s.clear.front)}${allowed(s.clear.frontAllow)}` : ""}${s.clear?.sides !== undefined ? ` clear sides ${exprStr(s.clear.sides)}${allowed(s.clear.sidesAllow)}` : ""}`;
       return `furniture ${id}${s.category} ${pos}${s.size ? ` size ${sizeStr(s.size)}` : ""}${s.label ? ` label ${exprStr(s.label)}` : ""}${s.rotate ? ` rotate ${exprStr(s.rotate)}` : ""}${facing}${s.mirror ? " mirror" : ""}${clear}${roomTail}`;
     }
     case "strip": {
