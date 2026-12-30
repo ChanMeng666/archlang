@@ -83,7 +83,8 @@ const BASELINE: [string, string][] = WHOLE.digestFirst([
   ["inline:polygon-ridge", "4388091732654fb18754765112911c72df6f4f21448e02f0928d37e9719714e1"],
   // RM9.637b (was d6345bf3). The tied 15% edit spanned the Verge/Edges split at x=3000 and made Edges unreachable.
   // RM9.675 (was 5c1596b3). Hint only for the Verge/Edges split between the jambs.
-  ["inline:edge-words-as-names", "f5394147448036903a6f6fca49c97043a63d68133f0b8bcac161113a767a891e"],
+  // RM9.718 (was f5394147). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:edge-words-as-names", "b4bea3da38b00085061cb4fc9ad7d2e595ca097226af583a052b6dabba996249"],
   ["inline:malformed-polygon-roof", "0ba7ac9520c0538791f1ada59975a6ffa60a0f56600db556dec8e47617a0967d"],
   ["inline:edges-reassigned-after-roof", "e8c0df8662be99885eecfd517004d11f92da09f79aca00df469af5637acf21dd"],
   ["inline:edges-called-after-roof", "a7f4067e0f25f67889e29655a1b60749c33a9b6a0933c4423644a4ce228bd150"],

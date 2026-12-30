@@ -1,8 +1,8 @@
 /**
  * The write-back revision guard, `--expected-hash <sha256>` (card CR5).
  *
- * `fix`, `finish`, `repair -o`, `fmt --write` and `reroll --write` rewrite a `.arch` file, by
- * default the input itself. Two agents editing one file in parallel can then overwrite each other:
+ * `fix`, `finish`, `transform`, `repair -o`, `fmt --write`, `reroll --write` and `md --in-place`
+ * can rewrite the input file. Two agents editing one file in parallel can then overwrite each other:
  * the second rewrite is computed from bytes the first has already replaced. The guard is the
  * optimistic-concurrency check an edit API makes with a revision id:
  *
@@ -63,6 +63,8 @@ export const writeGuardSeam: { beforeRecheck?: (path: string) => void } = {};
 export interface GuardedSource {
   /** The input decoded as UTF-8, exactly as `readInput` decodes it. */
   source: string;
+  /** False only on read-only paths that keep their own handling of undecodable bytes. */
+  lossless: boolean;
   /** SHA-256 of the bytes read: the `source_hash` field. */
   hash: string;
   /**
@@ -74,6 +76,24 @@ export interface GuardedSource {
 }
 
 const HEX64 = /^[0-9a-f]{64}$/i;
+
+/** Keep previews that only read the file. Transform has always required UTF-8 even for a preview. */
+function needsUtf8(command: string, args: Args, input: string): boolean {
+  switch (command) {
+    case "edit":
+      return false; // The library reports invalid-text with the requested locks.
+    case "fmt":
+    case "reroll":
+      return !!args.write && input !== "-";
+    case "repair":
+      return !!args.o && args.o !== "-";
+    case "fix":
+    case "finish":
+      return !args.dryRun && (args.o ?? input) !== "-";
+    default:
+      return true;
+  }
+}
 
 /** The first 12 hex digits, for a message; the JSON carries the whole hash. */
 const short = (hash: string): string => `${hash.slice(0, 12)}…`;
@@ -166,6 +186,25 @@ export function readGuarded(
   const hash = sha256Hex(bytes);
   if (expected !== undefined && expected !== hash)
     return { code: staleSource(io, args, input, expected, hash, hash, "read", more) };
+  const source = bytes.toString("utf8");
+  // A decoder substitution always produces U+FFFD, but an author can also write U+FFFD.
+  // Only that case needs a round trip. Buffer keeps a leading BOM in the text.
+  const lossless = !source.includes("\uFFFD") || bytes.equals(Buffer.from(source));
+  if (!lossless && needsUtf8(command, args, input)) {
+    const error = "the text is not valid UTF-8, so nothing was written";
+    if (args.json)
+      emitJson(io, {
+        ok: false,
+        wrote: false,
+        reason: "invalid-text",
+        error,
+        ...(args.refactor ? { message: error } : {}),
+        ...(command === "transform" ? { scale: args.factor } : {}),
+        source_hash: hash,
+      });
+    else if (!args.quiet) io.stderr.write(`✗ ${input} (invalid-text): ${error}\n`);
+    return { code: EXIT.USER };
+  }
   const recheck = (): number | undefined => {
     if (expected === undefined || input === "-") return undefined;
     const path = resolvePath(input);
@@ -178,7 +217,7 @@ export function readGuarded(
     }
     return now === expected ? undefined : staleSource(io, args, input, expected, now, hash, "write");
   };
-  return { source: bytes.toString("utf8"), hash, recheck };
+  return { source, lossless, hash, recheck };
 }
 
 /** `withSource` (`src/cli/io.ts`) for an in-place writer: the same entry ladder, through {@link readGuarded}. */
