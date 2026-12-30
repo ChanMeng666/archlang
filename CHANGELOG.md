@@ -357,6 +357,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The SVG north arrow keeps bearings such as 44.999° instead of rounding them to 45°.
 - The reference explains where polygon labels start, how a two-point fence with
   `close` is measured and why a curved room can miss a thin outdoor overlap.
+- In the 3D preview, separate floor openings stay open in either order, even when
+  one fits into the bend of an L-shaped opening. Short windows keep their glass
+  under the slab above. Paired corner windows share the wall below and above them.
+  Their linings and sills meet on the diagonal. Curved window frames fit thin walls.
+  Furniture follows a raised floor, including when placed by coordinates. Outdoor
+  mounting heights use the ground at each piece.
 
 ## [1.83.0] - 2026-12-28
 
