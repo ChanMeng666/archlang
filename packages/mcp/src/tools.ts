@@ -1035,7 +1035,13 @@ const closestName = (coreNamespace as { closestName?: (name: string, keys: strin
 function registerCalls(server: McpServer) {
   return <S extends z.ZodRawShape>(
     name: string,
-    config: Omit<Parameters<McpServer["registerTool"]>[1], "inputSchema"> & { inputSchema: S },
+    config: {
+      title: string;
+      annotations: typeof TOOL_ANNOTATIONS & { title: string };
+      description: string;
+      inputSchema: S;
+      _meta?: Record<string, unknown>;
+    },
     handler: (args: z.output<z.ZodObject<S>>) => Promise<CallToolResult>,
   ) => {
     const shape = config.inputSchema;
