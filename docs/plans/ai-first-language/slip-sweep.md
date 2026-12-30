@@ -88,14 +88,27 @@ The small plans isolate the edit and omit unrelated geometry.
 
 ### What silence means
 
-Under [RM9.0 §3.2](../product-roadmap/design/rm9.0-coverage-classes.md#32-声明不查的类),
-optional room names are CV22. A missing item, a door preference or a different intended
-use known only from a brief falls under CV27. Those limits belong with AF121.
-Deleting an object can leave a valid plan. Reversing a door need not obstruct anything.
-A room can satisfy the checks for either declared use. These examples alone establish
-no new rule requirement. Check a suspected physical defect separately against the
-relevant class, such as CV01 for a blocked swing or CV12 for an unclassified kitchen.
-This report changes no rules.
+[RM9.0 §3.2](../product-roadmap/design/rm9.0-coverage-classes.md#32-声明不查的类)
+treats room names as optional (CV22). CV27 applies when only a brief could tell us
+that an item was required, a door should swing the other way or a room was meant
+for another use. Those limits belong with AF121. Some silent edits leave clues
+in the plan itself.
+
+### Candidates for new rules
+
+- **Sanitary fixtures in a living room.** In `two-storey.arch`, changing the
+  upstairs room `bath` from `bath` to `living` leaves a WC, basin and shower.
+  In `materials.arch` (`r_wc`) and `transit-hall.arch` (`r_wc_m`), changing
+  `wc` to `living` leaves toilets and basins. In all three, the declared use
+  conflicts with the fixtures visible in the source.
+- **All rooms disappear.** In `parametric.arch`, deleting the sole `room`
+  statement inside the loop removes all three rooms while leaving the walls,
+  openings and furniture. At the measured revision,
+  [the enclosure check](https://github.com/ChanMeng666/archlang/blob/0fe8f452682b016419a080f7b83632ce65ddddff/src/lint/rules/enclosure.ts#L1145)
+  returns early when there are no rooms, so `W_FLOOR_UNASSIGNED` never runs
+  its coverage check.
+
+Both cases can be investigated without a brief. This sweep changes no rules.
 
 ## Full run
 
