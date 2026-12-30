@@ -357,6 +357,7 @@ const BASELINE: [string, string][] = WHOLE.rows([
   "table:swing-building-plans#SWING_BUILDING_PLANS[4][1]",
   "table:swing-building-plans#SWING_BUILDING_PLANS[5][1]",
   "table:void-rail-plans#VOID_INLINE_ROWS[inline:void-rectangles]",
+  // RM9.780: the shared WHOLE row assigns w3 to room a by overlap even with its centre outside.
   "table:void-rail-plans#VOID_INLINE_ROWS[inline:void-placed]",
   "table:void-rail-plans#VOID_INLINE_ROWS[inline:void-in-tiling]",
   "table:void-rail-plans#VOID_INLINE_ROWS[inline:balcony-rails]",

@@ -1164,7 +1164,8 @@ const R11: TasteCriterionDef = {
 /**
  * R12 · dwelling aspect. Over the windows of habitable rooms (living, dining, kitchen, bedroom,
  * office), pooled over storeys: the number of distinct compass `facing`s
- * (as `describe().windows[].facing` reads one, from each habitable room a window serves), a glazed door to the outside counting as one; a roof window looks
+ * (one per window, in compass order among the habitable rooms it serves),
+ * a glazed door to the outside counting as one; a roof window looks
  * out on no side. 0 → 0; 1 → 0.5, or 0 when the plan declares `site` and that
  * one facing is the POLE side (the opposite of the site's `equator_side`); 2 or more → 1. A plan
  * that reads as non-residential (`dwellingReading`, PS2.18) is skipped (`non-dwelling`); a
@@ -1205,15 +1206,16 @@ const R12: TasteCriterionDef = {
       const facings = new Set<CompassLetter>();
       for (const { el, rooms } of s.light.windows) {
         work.n += Math.max(1, rooms.length);
-        // A shared window has one id but can give two rooms opposite outlooks.
-        let serves = false;
+        // A partition window counts once. Break ties clockwise from north, independent of room order.
+        let rank = FACINGS.length;
         for (const { room, facing } of rooms) {
-          if (!habitable.has(room)) continue;
-          serves = true;
-          facings.add(facing);
-          all.add(facing);
+          if (habitable.has(room)) rank = Math.min(rank, FACINGS.indexOf(facing));
         }
-        if (serves && ids.length < MAX_EVIDENCE) ids.push(el.id);
+        const outlook = FACINGS[rank];
+        if (outlook === undefined) continue;
+        facings.add(outlook);
+        all.add(outlook);
+        if (ids.length < MAX_EVIDENCE) ids.push(el.id);
       }
       for (const [room, { doors, roof }] of s.light.other) {
         work.n += doors.length + roof.length;

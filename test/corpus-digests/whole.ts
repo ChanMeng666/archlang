@@ -1600,8 +1600,9 @@ export const WHOLE = digestTable("WHOLE", [
     "table:void-rail-plans#VOID_INLINE_ROWS[inline:void-in-tiling]",
   ],
 
+  // RM9.780: w3 overlaps room a despite its centre being outside the wall (was ea2e65fd).
   [
-    "ea2e65fdd926b5026f71b932336c40046b3791ce6966bf5152c37388e0d9174c",
+    "54d17204d311abac7acf039763245143b43555894a809be2955e6e3147d63248",
     "table:void-rail-plans#VOID_INLINE_ROWS[inline:void-placed]",
   ],
 

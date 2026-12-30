@@ -480,8 +480,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Moving a bedroom that just meets the width limit no longer makes strict validation fail.
   Default `lint` checks garage width, clear depth and vehicle door width to 0.001 mm.
   A bay drawn 2650.6 mm wide is reported as 2650 mm wide and 50 mm short of 2700 mm.
-  `score --taste` measures door gaps before rounding, counts shared windows from each
-  room, shows their floor and recognises circles drawn with arcs. These changes and
+  `score --taste` measures door gaps before rounding, counts each shared window once
+  in compass order, shows its floor and recognises circles drawn with arcs. These changes and
   the direct overlap check for circular bathrooms can change scores. The report counts
   repeated profile warnings and distinguishes a rounded score of 1 from meeting the
   target. R9 names a room that misses its own proportion target. The Chinese profile
