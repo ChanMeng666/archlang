@@ -41,6 +41,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   floor area in square metres. A warning about a fixed partition beside the arc now names the
   adjoining room correctly. Pinned labels are checked against the curve, and the GeoJSON example
   keeps the room. `archlang explain E_ROOM_POLY_DEGENERATE` shows how two arcs can enclose a room.
+- Curved rooms now count both sides of a narrow strip of floor and count a shared straight edge
+  only once. A room can report its net area where two curved walls nearly meet at a tangent.
+  The unassigned floor warning accounts for a round room touching a wall. Wall quantities count
+  both exposed faces across a narrow gap between curved walls. On very large storeys with curved
+  walls, face lengths may be omitted.
 
 ### Internal
 
