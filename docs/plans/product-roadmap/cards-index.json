@@ -829,6 +829,7 @@
     {"id":"RM9.822","title":"修复建议拆出画图路径后的三处小余项","status":"todo","depends":"依赖 RM9.771","rulings":[],"topic":"复核与找错留下的卡（2026-12-30 第二批）","anchor":"rm9-822"},
     {"id":"RM9.823","title":"普通的 Vite 应用加载不了核心包（外部用户，issue 2728）","status":"todo","depends":"依赖无","rulings":[],"topic":"复核与找错留下的卡（2026-12-30 第二批）","anchor":"rm9-823"},
     {"id":"RM9.824","title":"线与弧几乎相切时，另外三种情形的净面积（PR 2730 的余项）","status":"todo","depends":"依赖无","rulings":[],"topic":"复核与找错留下的卡（2026-12-30 第二批）","anchor":"rm9-824"},
+    {"id":"RM9.825","title":"夜间检查的四项测试拆开并行跑","status":"todo","depends":"依赖无","rulings":[],"topic":"复核与找错留下的卡（2026-12-30 第二批）","anchor":"rm9-825"},
     {"id":"RM9.727","title":"用一套自愿公开的完整设计走通投稿、审核与撤下","status":"todo","depends":"依赖 AF40","rulings":["RM-D87"],"topic":"社区作品 / 网友创意画廊（2026-12-29）","anchor":"rm9-727"},
     {"id":"RM9.728","title":"在网站成批浏览网友作品并分享单件设计","status":"parked","depends":"依赖 RM9.727","rulings":[],"topic":"社区作品 / 网友创意画廊（2026-12-29）","anchor":"rm9-728"},
     {"id":"RM9.729","title":"作者从演练场或本机文件轻松投稿到画廊","status":"parked","depends":"依赖 RM9.727、RM9.728","rulings":[],"topic":"社区作品 / 网友创意画廊（2026-12-29）","anchor":"rm9-729"},
