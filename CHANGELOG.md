@@ -364,6 +364,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Furniture follows a raised floor, including when placed by coordinates. Outdoor
   mounting heights use the ground at each piece.
 
+### Changed
+
+- Common mistakes now explains why a sliding door can still have a blocked approach and
+  why two diameter labels can coincide after mirroring.
+- In the repository only: tests reproduce the diagnostics in both Common mistakes tables
+  through the CLI, check their fixes and cover the exit codes and curve dimensions.
+
 ## [1.83.0] - 2026-12-28
 
 ### Added
