@@ -22,8 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of furniture, so the new order can change which ones appear.
 - In the playground, completing a room name after `against` or `on` keeps the chosen side, such as
   `.top`. Choosing a wall or replacing a dotted name in a label expression removes the old side.
-- Plugin statements get input validation in comparisons and dependency reports. Lint uses bounded work
-  and reports incomplete checks in its coverage summary.
+- Plugin statements get input validation in comparisons and dependency reports. The opening-overlap
+  check uses bounded work; if it stops early, the coverage summary says so (`opening-budget`).
 
 ### Internal
 

@@ -211,7 +211,6 @@ export type LintSkipReason =
   /** Comparing the storey's pieces with one another or with its walls and polygon rooms passed the step
    *  budget (`pairAllowance`, `src/lint/storey-allowance.ts`): the pieces the rule had not reached are not judged. */
   | "furniture-budget"
-  | "opening-budget"
   /** Reading which rooms the storey's demolished walls leave joined passed the step budget
    *  (`src/analyze/demolished-runs.ts`; RM9.543): no rule reports how a room is reached there. */
   | "open-run-budget"
@@ -245,7 +244,9 @@ export type LintSkipReason =
   /** An outward probe could be in an enclosed courtyard that was not checked. */
   | "walled-courts-budget"
   /** The storey's direct arrivals are known but the search for transfers could not finish. */
-  | "arrival-budget";
+  | "arrival-budget"
+  /** The opening-overlap check stopped before it could finish this storey. */
+  | "opening-budget";
 
 /** What each family checks, as the human coverage line names it. */
 export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
@@ -325,7 +326,6 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "curved-front-wall": "a curved wall crosses the space in front of a sink, basin or WC",
   "unsized-column": "a column drawn by a plugin has no size to measure to",
   "front-budget": "too many fixtures, columns and walls on the storey to read what stands in front of each",
-  "opening-budget": "the step limit stopped the opening checks on this storey",
   "furniture-budget":
     "too much furniture, or too many walls and doors round it, to compare it all on this storey, so the pieces not yet reached are not judged, or a reach-in closet is judged as a room to walk into",
   "plan-budget":
@@ -348,6 +348,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
     "courtyard access could not be checked, so a door into a closed courtyard may count as an entrance",
   "arrival-budget":
     "the step limit stopped the transfer search, so routes from stairs, lifts and escalators were not fully checked",
+  "opening-budget": "the step limit stopped the opening-overlap check on this storey",
 };
 
 /**

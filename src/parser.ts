@@ -268,17 +268,8 @@ const tokenSpan = ({ start, end }: Token): Span => ({ start, end });
 
 /** Thrown internally by `eat*` helpers; always caught within the parser. */
 class ParseError extends Error {
-  constructor(
-    public override message: string,
-    public span: Span,
-    public hints?: string[],
-    /** A did-you-mean for the word at `word` (AF2), and whether its fix may be machine-applicable. */
-    public spelt?: { word: Span; s: { word: string; unique: boolean }; closed: boolean },
-    /** What the grammar would have read at the failing token (AF4, `Diagnostic.expected`). */
-    public expected?: Expected,
-    public code = "E_PARSE",
-  ) {
-    super(message);
+  constructor(readonly diagnostic: Diagnostic) {
+    super(diagnostic.message);
   }
 }
 
@@ -353,13 +344,18 @@ function parseImpl(src: string, registry: Registry, lexer: (src: string) => LexR
   }
   plan.comments = comments;
   if (imperial) plan.imperial = imperial;
-  const diagnostics = [...lexDiags, ...p.diagnostics];
   // W7: `while`/reassignment soft-deprecation — purely syntactic, over the plan body
   // and every locally-declared component; see `src/while-deprecation.ts`'s header.
-  checkWhileDeprecation(plan, (d) => diagnostics.push(d));
+  try {
+    checkWhileDeprecation(plan, p.diag);
+  } catch {
+    return {
+      diagnostics: [{ severity: "error", code: "E_PARSE", span: plan.headerSpan, message: "Invalid plugin statement" }],
+    };
+  }
   // The lexer needs no such flag: its diagnostics are all errors, so one that dropped any
   // has kept errors, and the cap sees them.
-  return { plan, diagnostics: capDiagnostics(diagnostics, src.length, p.droppedError) };
+  return { plan, diagnostics: capDiagnostics([...lexDiags, ...p.diagnostics], src.length, p.droppedError) };
 }
 
 // Keep the parsed delimiters beside the AST. A rejected statement can have no
@@ -390,6 +386,7 @@ class Parser {
     if (this.diagnostics.length <= MAX_DIAGNOSTICS || isLimitClass(d)) this.diagnostics.push(d);
     else if (d.severity === "error") this.droppedError = true;
   }
+  readonly diag = (d: Diagnostic) => this.#report(d);
   /** Facade passed to element parse functions (see registry.ts). */
   readonly #ctx: ParseCtx & Pick<ExprTokens, "report" | "exprEnd">;
   /** Statement-start keywords for recovery resync — fixed keywords + this
@@ -434,7 +431,7 @@ class Parser {
       failAt: (msg, span) => this.#fail(msg, this.#peek(), { span }),
       failNear: (msg, near, t, span) => this.#fail(msg, t, { span, near }),
       failExpected: (msg, expected, at) => this.#fail(msg, at?.t, { span: at?.span, near: at?.near, expected }),
-      diag: (d) => this.#report(d),
+      diag: this.diag,
       isLanguageWord: (word) => this.#isLanguageWord(word),
       report: (code, message, span) => this.#report({ severity: "error", message, code, span }),
     };
@@ -472,19 +469,27 @@ class Parser {
     const live = this.#reportable();
     const s = near && t.type === "ident" && live ? suggestion(t.value, near) : null;
     const site = at.expected ?? near;
-    const expected = site && live ? this.#expectedAt(t, span, site) : undefined;
-    if (!s) throw new ParseError(msg, span, hints, undefined, expected, at.code);
-    throw new ParseError(
-      msg,
+    const expected = expectedFields(site && live ? this.#expectedAt(t, span, site) : undefined);
+    if (!s) {
+      throw new ParseError({
+        severity: "error",
+        message: msg,
+        code: at.code ?? "E_PARSE",
+        span,
+        ...(hints ? { hints } : {}),
+        ...expected,
+      });
+    }
+    const closed = near!.length > 1 && !this.#isLanguageWord(t.value) && !this.#elsewhere(t.value);
+    throw new ParseError({
+      severity: "error",
+      message: msg,
+      code: "E_PARSE",
       span,
-      [...(hints ?? []), `did you mean \`${s.word}\`?`],
-      {
-        word: tokenSpan(t),
-        s,
-        closed: near!.length > 1 && !this.#isLanguageWord(t.value) && !this.#elsewhere(t.value),
-      },
-      expected,
-    );
+      hints: [...(hints ?? []), `did you mean \`${s.word}\`?`],
+      ...fixesFrom(spellingFix(tokenSpan(t), s, closed)),
+      ...expected,
+    });
   }
 
   /**
@@ -566,23 +571,6 @@ class Parser {
   /** Where the last expression the parser read stopped (AF4), and whether `%` would have continued it. */
   #exprStop = -1;
   #exprStopModulo = true;
-
-  /** Only the spelling branch of `#fail` supplies `spelt`, always with `E_PARSE`.
-   *  A `failCode` call supplies no candidate words and keeps its own diagnostic code. */
-  #parseErrorDiag(e: ParseError): Diagnostic {
-    const { message, span, hints, spelt } = e;
-    const details = { span, ...(hints ? { hints } : {}) };
-    const expected = expectedFields(e.expected);
-    if (!spelt) return { severity: "error", message, code: e.code, ...details, ...expected };
-    return {
-      severity: "error",
-      message,
-      code: "E_PARSE",
-      ...details,
-      ...fixesFrom(spellingFix(spelt.word, spelt.s, spelt.closed)),
-      ...expected,
-    };
-  }
 
   /**
    * What may begin a statement in `scope` (AF4): a statement keyword, a name (`x = …`, `part(…)`)
@@ -675,14 +663,7 @@ class Parser {
    */
   #afterUses(t: Token, sameLine: boolean): boolean {
     const toks = this.toks;
-    let lo = 0;
-    let hi = toks.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (toks[mid]!.start < t.start) lo = mid + 1;
-      else hi = mid;
-    }
-    let i = lo - 1;
+    let i = this.#indexOf(t) - 1;
     if (sameLine && toks[i]?.line !== t.line) return false;
     const end = i;
     while (i >= 0 && toks[i]!.type === "ident" && USE_SET.has(toks[i]!.value)) i--;
@@ -920,7 +901,7 @@ class Parser {
       plan.bodyStart = this.#eat("lcurly").end;
     } catch (e) {
       if (!(e instanceof ParseError)) throw e;
-      this.#report(this.#parseErrorDiag(e));
+      this.#report(e.diagnostic);
       while (!this.#isType("eof") && !this.#isType("lcurly")) {
         const t = this.#peek();
         if (t.type === "ident" && this.#statementStarts.has(t.value)) break;
@@ -1098,13 +1079,7 @@ class Parser {
             plan.body.push(this.#parseOneBodyStatement(plan.components));
         }
       } catch (e) {
-        if (e instanceof ParseError) {
-          this.#report(this.#parseErrorDiag(e));
-          this.#synchronize(start);
-          plan.body.push({ kind: "error", id: "", line: t.line, message: e.message, span: this.#spanFrom(start) });
-        } else {
-          throw e;
-        }
+        plan.body.push(this.#recover(e, t));
       } finally {
         this.#lead = t.value;
       }
@@ -1119,7 +1094,7 @@ class Parser {
     } catch (e) {
       if (!(e instanceof ParseError)) throw e;
       if (this.#isType("eof")) this.#missingClose();
-      else this.#report(this.#parseErrorDiag(e));
+      else this.#report(e.diagnostic);
     }
     this.#checkLevels(plan);
     this.#checkDatum(plan);
@@ -2905,15 +2880,9 @@ class Parser {
           if (self === undefined || keep.kind !== "keep") return keep;
           // Every other form is checked once in each instance, in its own frame (PS4.8).
           if (mayStandInComponent(keep)) return keep;
-          const msg = COMPONENT_KEEP_REFUSED;
-          this.#report({
-            severity: "error",
-            message: msg,
-            code: "E_KEEP_PLACEMENT",
-            span: this.#spanFrom(t.start),
-            hints: ["move the keep to the plan's root"],
-          });
-          return { kind: "error", id: "", line: t.line, message: msg };
+          return this.#refused(t, COMPONENT_KEEP_REFUSED, { code: "E_KEEP_PLACEMENT" }, [
+            "move the keep to the plan's root",
+          ]);
         },
       },
     ],
@@ -2921,8 +2890,8 @@ class Parser {
   ]);
 
   /** Report the consumed statement and keep its place in the body for recovery. */
-  #refused(t: Token, message: string, { code } = { code: "E_PARSE" }): Statement {
-    this.#report({ severity: "error", message, code, span: this.#spanFrom(t.start) });
+  #refused(t: Token, message: string, { code } = { code: "E_PARSE" }, hints?: string[]): Statement {
+    this.#report({ severity: "error", message, code, span: this.#spanFrom(t.start), ...(hints ? { hints } : {}) });
     return { kind: "error", id: "", line: t.line, message };
   }
 
@@ -3127,6 +3096,13 @@ class Parser {
     return [];
   }
 
+  #recover(e: unknown, t: Token): Statement {
+    if (!(e instanceof ParseError)) throw e;
+    this.#report(e.diagnostic);
+    this.#synchronize(t.start);
+    return { kind: "error", id: "", line: t.line, message: e.message, span: this.#spanFrom(t.start) };
+  }
+
   #parseBlockBodyInner(components: Map<string, ComponentDef>, selfName?: string): Statement[] {
     const open = this.#eat("lcurly");
     this.#lead = "";
@@ -3136,19 +3112,7 @@ class Parser {
       try {
         body.push(this.#parseOneBodyStatement(components, selfName));
       } catch (e) {
-        if (e instanceof ParseError) {
-          this.#report(this.#parseErrorDiag(e));
-          this.#synchronize(stmtTok.start);
-          body.push({
-            kind: "error",
-            id: "",
-            line: stmtTok.line,
-            message: e.message,
-            span: this.#spanFrom(stmtTok.start),
-          });
-        } else {
-          throw e;
-        }
+        body.push(this.#recover(e, stmtTok));
       } finally {
         this.#lead = stmtTok.value;
       }

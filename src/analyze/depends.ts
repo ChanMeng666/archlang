@@ -138,15 +138,14 @@ export interface DerivedWallDepends {
   omitted?: "budget";
 }
 
-/** An element whose dependencies nothing proves (AF27): one of a plugin's kind (a new kind or
- *  a replaced built-in). */
+/** An element whose dependencies could not be established after plugin input validation. */
 export interface DependsUnknown {
   id: string;
   kind: string;
   /**
-   * Why. `reads-undeclared`: its plugin declares no `ElementDef.reads`. `reads-invalid`: the
-   * declaration is malformed (an entry that is not an expression, an id that is not a string or
-   * names no element of the storey, or `reads` threw). `no-statement`: its resolved element
+   * `reads-undeclared` means a required `ElementDef.reads` declaration is absent.
+   * `reads-invalid` means the declaration is invalid or the built-in reader failed input
+   * validation on a plugin statement without using `reads`. `no-statement`: its resolved element
    * carries no span that finds the statement it came from, so it has no `span` either.
    */
   reason: "reads-undeclared" | "reads-invalid" | "no-statement";
@@ -168,7 +167,7 @@ export interface DependsFacts {
   /** Present (true) only when a contact was left out of some row: the storey's contact search
    *  ran past its probe budget, or an element touched more than 64 room edges (`./contacts.ts`). */
   contacts_truncated?: true;
-  /** The elements whose dependencies nothing proves (a plugin's own kind, AF27), sorted by id;
+  /** The elements whose dependencies could not be established, sorted by id,
    *  present only when there is one. */
   unknown?: DependsUnknown[];
   /** The plan's keeps as static facts (`./keep-facts.ts`), present only when it declares one:
@@ -198,7 +197,7 @@ export interface StatementIndex {
   /** The `strip` line a room came from. `statement` finds none for it: the strip is the statement. */
   stripRoom(span: Span | undefined, file: string | undefined): StripRoom | undefined;
   /** What `s` reads; `undefined` when nothing proves it (a plugin with no `reads`), `null` when
-   *  its plugin's declaration is malformed (`statementReads`). */
+   *  plugin input validation fails (`statementReads`). */
   reads(s: Statement): Reads | null | undefined;
   /** Whether an element of `kind` whose statement is not found may still be given a row: a
    *  kind the core reads itself, with no plugin def for it. */
@@ -567,6 +566,16 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
           const parts = [index.reads(line.shared), index.reads(line.own)];
           const before = line.previous && roomOfLine.get(line.previous);
           roomOfLine.set(line.own.rooms[0]!, e.id);
+          if (parts.includes(null)) {
+            unknown.push({
+              id: e.id,
+              kind: e.kind,
+              reason: "reads-invalid",
+              span: [e.span!.start, e.span!.end],
+              ...(e._file !== undefined ? { file: e._file } : {}),
+            });
+            continue;
+          }
           let steps = before !== undefined ? before.length + 3 : 0;
           for (const p of parts) if (p) steps += stepsOfReads(p, undefined);
           if (!fits(steps)) {

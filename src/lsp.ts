@@ -23,7 +23,7 @@ import type { ParamDoc, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY } from "./element-docs.js";
 import { pluginDefOf } from "./registry.js";
 import { lex, type Token } from "./lexer.js";
-import { parse } from "./parser.js";
+import { isPluginStatement, parse } from "./parser.js";
 import { exprChildren } from "./cursor.js";
 import { statementReads } from "./cursor-reads.js";
 import { eachStatement, nodeAt, statementBodies, statementExprs } from "./cursor-walk.js";
@@ -216,14 +216,14 @@ function analyze(source: string, registry: Registry, cursor?: Span, tokens = lex
   if (!plan) return undefined;
   const ids = new Set<unknown>();
   eachStatement(plan, (s) => ids.add((s as { id?: unknown }).id));
-  // A plugin statement's expressions are read through its `reads` (`pluginDefOf`), and none of
-  // an opaque one's are: its span is refused instead (`rename`).
+  // Input validation applies to both built-in and declared reads of plugin statements.
+  // An opaque statement's span is refused by `rename`.
   const plugged = new Map<Statement, readonly Expr[]>();
   const opaque = dropped(source, tokens, diagnostics);
   eachStatement(plan, (s) => {
     if (s.kind === "error" && s.span) opaque.push(s.span);
     const p = pluginDefOf(registry, s.kind);
-    if (!p) return;
+    if (!p && !isPluginStatement(s)) return;
     const r = statementReads(s, p);
     const sp = s.span;
     const ok = r && sp && !r.ids.some((id) => !ids.has(id)) && r.exprs.every((e) => within(e, sp, source));

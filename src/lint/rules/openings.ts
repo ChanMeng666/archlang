@@ -1049,21 +1049,16 @@ function onOneRun(ctx: LintContext, p: WallSegment, q: WallSegment): boolean {
 const PAIR_SLACK_MM = 2;
 
 /**
- * The pairs of openings that may overlap, or leave a pier under `min`, on one run, as `[later,
- * earlier]` indices into `all` in the order the pair loop visits them (later ascending, then
- * earlier). Openings are grouped by their straight run ({@link inLineRunOf}) and swept along it in
- * order of position, so only neighbours within reach are compared; collinear stretches of one
- * wall that no run joins (a gap between them) are compared pairwise, as before. Charged to
- * `ctx.work.inLineRunTests` before the work: one test per opening for its group, the sort, and
- * one per pair compared.
+ * Bounded work for the opening-overlap check. Return candidates in diagnostic order
+ * as `[later, earlier]` indices into `all`.
  */
 function overlapCandidates(
   ctx: LintContext,
   all: readonly OnRun[],
   min: number,
   nameOf: (o: OnRun) => string,
+  storey: StoreyAllowance,
 ): Array<[number, number]> {
-  const storey = storeyAllowance(undefined);
   const plan = pairAllowance(ctx.building.planSteps, FREE_PAIR_STEPS * 4 * DIAGNOSTIC_STEPS);
   const take = (n: number) => storey.take(n) && plan.take(n);
   const pairs: Array<[number, number]> = [];
@@ -1133,7 +1128,12 @@ function overlapCandidates(
       for (let a = 0; a < b; a++) {
         const p = ids[a]!;
         const q = ids[b]!;
-        if (groupOf[p] !== groupOf[q] && sameRun(all[p]!.seg, all[q]!.seg) && !add(p, q)) return ordered();
+        const later = all[q]!;
+        if (groupOf[p] === groupOf[q] || !sameRun(all[p]!.seg, later.seg)) continue;
+        if (!take(1)) return ordered();
+        const earlier = alongOf(later, all[p]!);
+        if (Math.max(later.lo, earlier.lo) - Math.min(later.hi, earlier.hi) > min + PAIR_SLACK_MM) continue;
+        if (!add(p, q)) return ordered();
       }
     }
   }
@@ -1166,14 +1166,14 @@ function doubleDoor(p: Hosted, q: Hosted): boolean {
  * pier thinner than a mullion (`minMullionMm`) between them. One warning per pair, on the
  * later-declared opening, naming both by the rooms they serve.
  */
-export const openingOverlap: LintRule = {
+export const openingOverlap = {
   name: "opening-overlap",
   family: "openings",
   layer: "validity",
   category: "suspicious",
   stage: "openings",
   codes: ["W_OPENING_OVERLAP"],
-  check(ctx: LintContext): Diagnostic[] {
+  check(ctx: LintContext, storey = storeyAllowance(undefined)): Diagnostic[] {
     const out: Diagnostic[] = [];
     const all = openingsOnRuns(ctx);
     const work = moveWork(ctx);
@@ -1250,7 +1250,7 @@ export const openingOverlap: LintRule = {
       }
       return name;
     };
-    for (const [j, i] of overlapCandidates(ctx, all, min, nameOf)) {
+    for (const [j, i] of overlapCandidates(ctx, all, min, nameOf, storey)) {
       const later = all[j]!;
       {
         const earlier = all[i]!;
@@ -1302,7 +1302,7 @@ export const openingOverlap: LintRule = {
     }
     return out;
   },
-};
+} satisfies LintRule;
 
 // ─── PS2.3 ─────────────────────────────────────────────────────────────────────────────
 
