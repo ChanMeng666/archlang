@@ -36,6 +36,7 @@ import {
   ovalPath,
   parseHexColor,
   rectPoly,
+  roundedL,
   roundedRectPath,
   SYMBOL_INK_MIX,
   symbolInk,
@@ -357,6 +358,58 @@ describe("glyph-lib — the path factory", () => {
     expect(g.nodes[1]!.paint.stroke).toBe(g.ink);
     // …and it reaches the SVG as one `<path>` with true arcs, minor (large-arc 0).
     expect(svgFor(g.nodes[0]!)).toMatch(/^<path d="M [^"]* A 10 10 0 0 1 [^"]*Z"/);
+  });
+});
+
+describe("drawing paths shared by the fixture families", () => {
+  it("keeps the body and detail pens, fills and square-corner order", () => {
+    const sizes = sceneOf().sizes;
+    const g = glyphCtx(DEFAULT_THEME, sizes);
+    const rect = { x: 2, y: 3, w: 8, h: 4 };
+    g.rounded(rect, 0);
+    g.roundedDetail(rect, 0);
+    g.roundedDetail(rect, 0, "#fedcba");
+    const prim = {
+      t: "path",
+      loops: [
+        {
+          start: { x: 2, y: 3 },
+          edges: [
+            { t: "line", to: { x: 10, y: 3 } },
+            { t: "line", to: { x: 10, y: 7 } },
+            { t: "line", to: { x: 2, y: 7 } },
+            { t: "line", to: { x: 2, y: 3 } },
+          ],
+        },
+      ],
+    };
+    expect(g.nodes).toEqual([
+      { layer: "furniture", prim, paint: { fill: g.body, stroke: g.ink, width: sizes.thin }, lineWeight: "thin" },
+      ...["none", "#fedcba"].map((fill) => ({
+        layer: "furniture",
+        prim,
+        paint: { fill, stroke: g.stroke, width: weightWidth("extraThin", sizes) },
+        lineWeight: "extraThin",
+      })),
+    ]);
+  });
+
+  it("keeps the L's sharp seam and starts the two outlines on opposite sides of the first fillet", () => {
+    const rect = { x: 0, y: 0, w: 100, h: 80 };
+    const seam = { x: 30, y: 40 };
+    const entry = roundedL(rect, seam, 10, "entry");
+    const exit = roundedL(rect, seam, 10, "exit");
+    const corner = { t: "arc", to: { x: 10, y: 0 }, center: { x: 10, y: 10 }, r: 10, sweep: 1 };
+    expect(entry.start).toEqual({ x: 0, y: 10 });
+    expect(exit.start).toEqual({ x: 10, y: 0 });
+    expect(entry.edges[0]).toEqual(corner);
+    expect(exit.edges.at(-1)).toEqual(corner);
+    for (const loop of [entry, exit]) {
+      expect(loop.edges).toHaveLength(11);
+      expect(loop.edges).toContainEqual({ t: "line", to: seam });
+      expect(loop.edges.filter((e) => e.t === "arc")).toHaveLength(5);
+      expect(loop.edges.at(-1)?.to).toEqual(loop.start);
+    }
   });
 });
 
