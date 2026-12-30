@@ -33,7 +33,7 @@ export interface CliRun {
 
 export interface CliRunOptions {
   /** Standard input, for the `-` input operand. Absent: an empty stdin, as `spawnSync` gives. */
-  input?: string;
+  input?: string | Buffer;
   /** The working directory the run resolves relative paths against. Absent: the current one. */
   cwd?: string;
   /** `"throw"`: an exception the CLI does not catch is thrown to the caller, not turned into status 1. */
@@ -83,7 +83,7 @@ export async function runArch(args: readonly string[], opts: CliRunOptions = {})
   const io: CliIo = {
     stdout: sink(out),
     stderr: sink(err),
-    readStdin: () => Buffer.from(opts.input ?? "", "utf8"),
+    readStdin: () => (Buffer.isBuffer(opts.input) ? Buffer.from(opts.input) : Buffer.from(opts.input ?? "", "utf8")),
     cwd: () => process.cwd(),
     env: process.env,
   };

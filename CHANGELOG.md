@@ -59,6 +59,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   another room no longer counts as an outside exit through a thick wall. Window
   advice recognises deep curved bays, and equal spans on a curved face go to the
   first room written.
+- On invalid UTF-8, `archlang md` with the default output or `-o` now exits 2 instead of 0
+  before writing Markdown or images. For a selected non-UTF-8 file, `arch-render` warns
+  and skips it if it has no `arch` block. With an `arch` block the job fails even with error
+  cards enabled, and `in-place` commits nothing from the run. With the default `version: latest`,
+  an action pinned to `v1.84.1` or earlier can still report success without writing that file
+  when the CLI refuses it. Update the action pin in `uses:` to a release containing this fix.
+  JSON previews of source edits flag decoding loss with `lossless: false`.
+  `fmt`, `repair`, `fix` and `finish` warn on stderr when streaming lossy source to stdout.
+  For a `relative-room` dry run on that input, `reason` changes from `unsupported-shape` to
+  `invalid-text` and `error_kind` from `arguments` to `source`, matching a write.
+  The scale report lists a `let` as scaled only when a number in its declaration changed.
+  `lets.follows` lists the `let` names that follow the scale without a number changing in
+  their own declaration, including aliases, derived areas and zero.
 
 ### Internal
 
